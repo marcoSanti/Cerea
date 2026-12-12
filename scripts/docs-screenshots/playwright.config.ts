@@ -24,6 +24,9 @@ export default defineConfig({
 				: {
 						...server.env,
 						PUBLIC_APP_NAME: "Cerea",
+						// A plain deployment: no cloud environments (the e2e stack turns them on), so the
+						// Agents panel shows no sign-in notice for them.
+						CLOUD_ENVIRONMENTS: "off",
 						MODELS: JSON.stringify([
 							...JSON.parse(server.env.MODELS),
 							{ id: "test-org/test-model", displayName: "GPT-OSS 120B" },

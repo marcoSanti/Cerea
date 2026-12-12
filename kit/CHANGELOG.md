@@ -7,6 +7,7 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+- **User guides and screenshots match the new look (#610).** The chat, knowledge and project, Agents panel and admin guides use the names on the refreshed screens (the Tools and Resources rows, the Appearance choices, the project page's sections and its closed Advanced section, the approval card's button order, the Artifacts list's type labels, the starter-suggestions switch), and every screenshot is retaken from the current build with sample data; the five that had been taken by hand (approval card, Resources → Knowledge, Usage, the user menu and the Auto reviewer card) now come from `scripts/docs-screenshots/`, which also gets shots of the Appearance settings and the project page. No product change.
 - **Artifacts:** the Artifacts tabs no longer list the files and artifacts of archived chats (they come back if the chat is unarchived), and each row, the chat cards and the side pane header show the type as a small icon with a short label (DOCX, PDF, XLSX, PPTX, CSV, MD, HTML...), so Word, PDF and text documents are told apart at a glance.
 
 - **One background tone (#605).** The Background tone setting is gone; every page uses the warm tone.

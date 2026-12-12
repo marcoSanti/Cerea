@@ -156,7 +156,7 @@ test("record a, the chat", async ({ browser, page, db, session, mockOpenAI }) =>
 		});
 		const view = rec.view;
 		await view.goto(`${E2E_APP_BASE}/`);
-		await expect(view.getByText("What can I help you with today, Ada?")).toBeVisible();
+		await expect(view.getByText("Draft a document")).toBeVisible();
 		await view.waitForTimeout(800);
 		rec.mark();
 		await view.waitForTimeout(800);

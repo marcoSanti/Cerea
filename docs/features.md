@@ -75,7 +75,7 @@ the gateway.
   _(Pystino)_ ([Pystino docs](https://github.com/paoloviviani/Pystino/blob/main/docs/provider-catalogue.md#self-hosted-servers-vllm-sglang-llamacpp)).
 - **Your own models and look**: a global system prompt and private custom
   models (a base model plus a prompt) under Resources → Customize models, a
-  searchable list of every chat at `/chats`, and accent and background palettes
+  searchable list of every chat at `/chats`, and accent colours and sidebar styles
   ([docs/chat.md](chat.md)).
 - **The `/code` agents panel**: coding agents on your own machines through
   **galopin**, with a file explorer, scheduled actions (a prompt sent to a
