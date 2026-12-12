@@ -23,12 +23,14 @@ import { collections } from "$lib/server/database";
 import { logger } from "$lib/server/logger";
 import { isMachineOnline, MachineLink } from "$lib/server/code/machines";
 import { localConnectorsEnabled } from "$lib/server/codeEnabled";
-import { loadSwitches } from "./deploymentModes";
+import { isEnabled, loadSwitches } from "./deploymentModes";
 import { isBrowserRuntimeServer } from "$lib/server/browser/contract";
 import { machineMode, type McpServer } from "$lib/types/machineProtocol";
 import type { CodeDevice } from "$lib/types/CodeAgent";
 import type { McpConnectorView, McpLocalView } from "$lib/types/McpConnector";
 import {
+	FILES_CONNECTOR_NAME,
+	FILES_DESCRIPTION,
 	localConnectorId,
 	localServerUrl,
 	parseLocalConnectorId,
@@ -142,6 +144,9 @@ function viewOf(
 	online: boolean,
 	enabled: boolean
 ): McpConnectorView {
+	// The built-in files connector always says what it is, in the user's words.
+	const description =
+		server.description ?? (server.name === FILES_CONNECTOR_NAME ? FILES_DESCRIPTION : undefined);
 	const deviceId = device._id.toString();
 	const state: McpLocalView["state"] = online ? server.state : "offline";
 	const local: McpLocalView = {
@@ -149,7 +154,7 @@ function viewOf(
 		machineName: device.name,
 		server: server.name,
 		transport: server.transport,
-		...(server.description ? { description: server.description } : {}),
+		...(description ? { description } : {}),
 		state,
 		...(state === "offline"
 			? { detail: `${device.name} is not connected. Start galopin there to use it.` }
@@ -162,6 +167,7 @@ function viewOf(
 		id: localConnectorId(deviceId, server.name),
 		key: localConnectorId(deviceId, server.name),
 		// Off until the person turns it on: a server on their machine is theirs to opt in to.
+		// The built-in files connector (ADR 0138) is the exception: on until turned off.
 		enabled,
 		name: localDisplayName(server.name, device.name),
 		// Nothing to show: the address is internal and the machine is named beside it.
@@ -198,7 +204,7 @@ export async function localConnectorViews(userId: ObjectId): Promise<McpConnecto
 					device,
 					server,
 					online,
-					switches.on.has(localConnectorId(device._id.toString(), server.name))
+					isEnabled(localConnectorId(device._id.toString(), server.name), undefined, switches)
 				)
 			);
 	});

@@ -35,7 +35,8 @@ import { REMEMBER_FOR_PROJECT_TOOL_NAME } from "./memoryTool";
 import { MAX_FETCHES_PER_TURN } from "./webFetchTool";
 import type { BuiltinTool, BuiltinToolContext, BuiltinToolResult } from "./types";
 
-export const ADD_KNOWLEDGE_FILE_TOOL_NAME = "add_knowledge_file";
+import { ADD_KNOWLEDGE_FILE_TOOL_NAME } from "./toolNames";
+export { ADD_KNOWLEDGE_FILE_TOOL_NAME };
 export const REPLACE_KNOWLEDGE_FILE_TOOL_NAME = "replace_knowledge_file";
 export const LIST_KNOWLEDGE_FILES_TOOL_NAME = "list_knowledge_files";
 

@@ -28,6 +28,7 @@
 import type { ObjectId } from "mongodb";
 import { collections } from "$lib/server/database";
 import { logger } from "$lib/server/logger";
+import { isFilesConnectorId } from "./localUrl";
 import type { ConnectorMode } from "$lib/types/McpConnector";
 import { CONNECTOR_MODES } from "$lib/types/McpConnector";
 import type { McpServerConfig } from "./httpClient";
@@ -49,6 +50,13 @@ export const DEFAULT_POLICY: ConnectorPolicy = {
 export const baseKey = (name: string) => `base:${name}`;
 export const connectorKey = (id: string) => `connector:${id}`;
 export const isLocalKey = (key: string) => key.startsWith("local:");
+
+/**
+ * Whether a connector is on until the user turns it off: every connector, except the servers on
+ * their machines, which are opt-in; the built-in `cerea-files` (ADR 0138) is the exception to the
+ * exception. Its switch is kept in `off`, like any default-on connector.
+ */
+export const isDefaultOn = (key: string) => !isLocalKey(key) || isFilesConnectorId(key);
 
 export function isConnectorMode(value: unknown): value is ConnectorMode {
 	return typeof value === "string" && (CONNECTOR_MODES as readonly string[]).includes(value);
@@ -162,7 +170,7 @@ export function isEnabled(
 	if (policy?.mode === "locked") return true;
 	// Unknown switches fail closed: only what nobody can switch off stays on.
 	if (switches.unreadable) return false;
-	if (isLocalKey(key)) return switches.on.has(key);
+	if (!isDefaultOn(key)) return switches.on.has(key);
 	return !switches.off.has(key);
 }
 
@@ -175,7 +183,7 @@ export const MAX_SWITCHES = 500;
  * Each list is capped at `MAX_SWITCHES` (the API refuses a new switch past it first).
  */
 export async function setSwitch(userId: ObjectId, key: string, enabled: boolean): Promise<void> {
-	const defaultOn = !isLocalKey(key);
+	const defaultOn = isDefaultOn(key);
 	const now = new Date();
 	const add = enabled === defaultOn ? undefined : defaultOn ? "off" : "on";
 	const remove = add === "off" ? "on" : add === "on" ? "off" : defaultOn ? "off" : "on";

@@ -9,11 +9,20 @@ const env = vi.hoisted(() => ({ servers: [{ name: "search", url: "https://search
 vi.mock("$lib/server/mcp/registry", () => ({ getMcpServers: () => env.servers }));
 // The servers on this person's own machines.
 vi.mock("$lib/server/mcp/local", () => ({
-	localConnectorViews: async () => [{ key: "local:mine:notes" }],
+	localConnectorViews: async () => [
+		{ key: "local:mine:notes" },
+		{ key: "local:aaaaaaaaaaaaaaaaaaaaaaaa:cerea-files" },
+	],
 }));
 
 import { collections, ready } from "$lib/server/database";
-import { baseKey, loadSwitches, MAX_SWITCHES, setPolicy } from "$lib/server/mcp/deploymentModes";
+import {
+	baseKey,
+	isEnabled,
+	loadSwitches,
+	MAX_SWITCHES,
+	setPolicy,
+} from "$lib/server/mcp/deploymentModes";
 import { PUT } from "./+server";
 
 const userId = new ObjectId();
@@ -72,6 +81,21 @@ describe("PUT /api/v2/mcp/switches", () => {
 		expect((await loadSwitches(userId)).on.has("local:mine:notes")).toBe(true);
 		expect((await call({ key: "local:theirs:mail", enabled: true })).status).toBe(404);
 		expect((await loadSwitches(userId)).on.has("local:theirs:mail")).toBe(false);
+	});
+
+	it("keeps the built-in files connector on until it is switched off, and the choice persists (ADR 0138)", async () => {
+		const key = "local:aaaaaaaaaaaaaaaaaaaaaaaa:cerea-files";
+		// Nothing stored: on, unlike the other servers on a machine.
+		expect(isEnabled(key, undefined, await loadSwitches(userId))).toBe(true);
+		expect(isEnabled("local:mine:notes", undefined, await loadSwitches(userId))).toBe(false);
+		expect((await call({ key, enabled: false })).status).toBe(200);
+		const off = await loadSwitches(userId);
+		expect(off.off.has(key)).toBe(true);
+		expect(isEnabled(key, undefined, off)).toBe(false);
+		expect((await call({ key, enabled: true })).status).toBe(200);
+		const back = await loadSwitches(userId);
+		expect(back.off.size + back.on.size).toBe(0);
+		expect(isEnabled(key, undefined, back)).toBe(true);
 	});
 
 	it("refuses a new switch past the cap, and still changes one already kept (review L3)", async () => {

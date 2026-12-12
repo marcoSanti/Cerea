@@ -45,7 +45,8 @@ import { lockForAssistantTurn } from "$lib/server/documents/live/turnLock";
 import { EDITOR_TOOL, editorNewsFor } from "$lib/server/euroOffice/store";
 
 export const DOC_OUTLINE_TOOL_NAME = "doc_outline";
-export const DOC_READ_TOOL_NAME = "doc_read";
+import { DOC_READ_TOOL_NAME } from "./toolNames";
+export { DOC_READ_TOOL_NAME };
 export const DOC_EDIT_TOOL_NAME = "doc_edit";
 export const DOC_CREATE_TOOL_NAME = "doc_create";
 export const DOC_CREATE_FROM_TEMPLATE_TOOL_NAME = "doc_create_from_template";

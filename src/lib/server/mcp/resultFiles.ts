@@ -1,5 +1,12 @@
 import { fileTypeFromBuffer } from "file-type";
 import { documentMime } from "$lib/server/files/extractDocument";
+import { pdfPageCount } from "$lib/server/files/pdfPageCount";
+import { unzipSync } from "fflate";
+import {
+	DOC_READ_TOOL_NAME,
+	LOOK_DOC_TOOL_NAME,
+	ADD_KNOWLEDGE_FILE_TOOL_NAME,
+} from "$lib/server/textGeneration/builtinTools/toolNames";
 import { MAX_DELIVERABLE_BYTES, storeDeliverable } from "$lib/server/execution/deliverables";
 import type { PersistedDeliverableRef } from "$lib/types/ParkedCall";
 import type { Conversation } from "$lib/types/Conversation";
@@ -191,15 +198,45 @@ function formatSize(bytes: number): string {
 	return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-/** The note that replaces a stored file's bytes. */
-export function savedNote(name: string, size: number): string {
+/**
+ * How many pages (slides for a deck) a stored document has, when that is cheap to tell: a PDF's own
+ * count, the slides of a pptx. Never a priced call (no OCR, no model); undefined when unknown.
+ */
+export async function pageCountOf(name: string, bytes: Uint8Array): Promise<number | undefined> {
+	try {
+		const ext = extensionOf(name);
+		if (ext === "pdf") return (await pdfPageCount(bytes)) ?? undefined;
+		if (ext === "pptx") {
+			let slides = 0;
+			unzipSync(bytes, {
+				filter: (entry) => {
+					if (/^ppt\/slides\/slide\d+\.xml$/.test(entry.name)) slides += 1;
+					return false; // counted from the directory; nothing is unpacked
+				},
+			});
+			return slides > 0 ? slides : undefined;
+		}
+	} catch {
+		/* unknown is fine */
+	}
+	return undefined;
+}
+
+/**
+ * The note that replaces a stored file's bytes. A document gets its next step named (the assistant
+ * reads it when the task needs it: reading is priced per page, so nothing is read up front).
+ */
+export function savedNote(name: string, size: number, pages?: number): string {
 	const ext = extensionOf(name);
 	const kind = KIND_LABEL[ext];
-	const detail = kind ? `${formatSize(size)}, ${kind}` : formatSize(size);
-	const how = DOCUMENT_EXTENSIONS.has(ext)
-		? `open it with doc_read/look_doc or at /mnt/data/${name} in code`
-		: `use it at /mnt/data/${name} in code`;
-	return `[file saved to this conversation: ${name} (${detail}); ${how}]`;
+	const count = pages
+		? `, ${pages} ${ext === "pptx" ? "slide" : "page"}${pages === 1 ? "" : "s"}`
+		: "";
+	const detail = `${formatSize(size)}${kind ? `, ${kind}` : ""}${count}`;
+	if (DOCUMENT_EXTENSIONS.has(ext)) {
+		return `[file saved to this conversation: ${name} (${detail}). Read it with ${DOC_READ_TOOL_NAME} (text) or ${LOOK_DOC_TOOL_NAME} (pages as images); ${ADD_KNOWLEDGE_FILE_TOOL_NAME} can take it as is.]`;
+	}
+	return `[file saved to this conversation: ${name} (${detail}); use it at /mnt/data/${name} in code]`;
 }
 
 export function notSavedNote(reason: string): string {
@@ -371,7 +408,7 @@ class Saver {
 			});
 			if (!stored.ok) return notSavedNote(stored.error);
 			this.refs.push(stored.ref);
-			return savedNote(stored.ref.name, stored.ref.size);
+			return savedNote(stored.ref.name, stored.ref.size, await pageCountOf(stored.ref.name, bytes));
 		} catch (err) {
 			logger.warn({ err, tool: this.ctx.tool }, "[mcp] a file a tool returned could not be saved");
 			return notSavedNote("the store failed");
