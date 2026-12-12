@@ -244,7 +244,11 @@ func (s *Server) resolve(p string, write bool) (resolved, error) {
 	}
 	realAnc, err1 := filepath.EvalSymlinks(anc)
 	realRoot, err2 := filepath.EvalSymlinks(root.Path)
-	if err1 == nil && err2 == nil {
+	// Fail closed: a path whose real location cannot be worked out is not shown.
+	if err1 != nil || err2 != nil {
+		return resolved{}, notFound(abs)
+	}
+	{
 		back, err := filepath.Rel(realRoot, realAnc)
 		if err != nil || back == ".." || strings.HasPrefix(back, ".."+string(filepath.Separator)) {
 			return resolved{}, bad("%s leaves the shared folder", abs)
