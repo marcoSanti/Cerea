@@ -19,7 +19,7 @@
 {#if size === "sm"}
 	<span class="inline-flex shrink-0 items-center gap-1 text-ink-muted" aria-hidden="true">
 		<Icon class="size-4" />
-		{#if tag}<span class="text-xxs font-semibold tracking-wide tabular-nums">{tag}</span>{/if}
+		{#if tag}<span class="text-xxs font-semibold tracking-normal whitespace-nowrap">{tag}</span>{/if}
 	</span>
 {:else}
 	<div
@@ -29,7 +29,7 @@
 		data-tag={tag}
 	>
 		<Icon class="size-5" />
-		<span class="h-2.5 text-[10px] leading-none font-semibold tracking-wide tabular-nums">
+		<span class="h-2.5 text-[10px] leading-none font-semibold tracking-normal whitespace-nowrap">
 			{tag ?? ""}
 		</span>
 	</div>
