@@ -19,7 +19,8 @@
 {#if size === "sm"}
 	<span class="inline-flex shrink-0 items-center gap-1 text-ink-muted" aria-hidden="true">
 		<Icon class="size-4" />
-		{#if tag}<span class="text-xxs font-semibold tracking-normal whitespace-nowrap">{tag}</span>{/if}
+		{#if tag}<span class="text-xxs font-semibold tracking-normal whitespace-nowrap">{tag}</span
+			>{/if}
 	</span>
 {:else}
 	<div
