@@ -1,6 +1,6 @@
 <!--
 	One placeholder shape: a text `line`, a `block`, or a `circle`. Colours come from the text
-	token mixed into transparency, so it follows light/dark and the Warm/Neutral/Cool tones with no
+	token mixed into transparency, so it follows light/dark with no
 	palette of its own. The shimmer is a slow highlight sweep; `prefers-reduced-motion` freezes it.
 	Decorative: the region around it carries `aria-busy` and the "Loading…" label.
 -->

@@ -216,10 +216,10 @@ describe.skipIf(!TEST_DATABASE_URL)("project files, with the real pipeline", () 
 	});
 
 	it("a file the assistant adds with the tool is searched by every member's chat, replaced, and removed", async () => {
-		const { createProjectFilesBuiltins } =
-			await import("$lib/server/textGeneration/builtinTools/projectFilesTool");
+		const { createKnowledgeFileBuiltins } =
+			await import("$lib/server/textGeneration/builtinTools/knowledgeFilesTool");
 		const { ownerId, memberId, project } = await makeProject();
-		const tools = createProjectFilesBuiltins({ project, token: "member-token" });
+		const tools = createKnowledgeFileBuiltins({ project, token: "member-token" });
 		const run = (name: string, args: Record<string, unknown>) =>
 			tools
 				.find((tool) => tool.name === name)
@@ -234,7 +234,7 @@ describe.skipIf(!TEST_DATABASE_URL)("project files, with the real pipeline", () 
 				_id: project._id,
 			})) as never as import("$lib/types/Project").Project;
 
-		const added = await run("add_project_file", {
+		const added = await run("add_knowledge_file", {
 			name: "Ferries",
 			text: "The ferry to Elba leaves from Piombino at nine. ".repeat(10),
 		});
@@ -252,7 +252,7 @@ describe.skipIf(!TEST_DATABASE_URL)("project files, with the real pipeline", () 
 		expect(context).not.toContain("Pinned project files");
 
 		// Replaced: the new text is what is found; the old is gone.
-		await run("replace_project_file", {
+		await run("replace_knowledge_file", {
 			name: "Ferries.md",
 			text: "The hydrofoil to Giglio leaves from Porto Santo Stefano at noon. ".repeat(10),
 		});

@@ -517,8 +517,9 @@ export interface MessageMemoryUpdate {
 	/** uuid of the remember/forget tool call that produced this. */
 	uuid: string;
 	/**
-	 * `file_added` and `file_replaced` are the project-file tools (`add_project_file`,
-	 * `replace_project_file`): `text` is the file's name, `documentId` the stored row,
+	 * `file_added` and `file_replaced` are the knowledge-file tools (`add_knowledge_file`,
+	 * `replace_knowledge_file`): `text` is the file's name, `documentId` the stored row, `scope`
+	 * where it went (the project's files, or a knowledge base: `knowledgeBaseId` and its name),
 	 * and the card offers Remove (added) or only Open (replaced: the old text is gone).
 	 */
 	action: "remembered" | "forgot" | "file_added" | "file_replaced";
@@ -533,8 +534,13 @@ export interface MessageMemoryUpdate {
 	 * (`remember_for_project` / `forget_for_project`) rather than the person's
 	 * own: names the list so the card's undo calls the project's route.
 	 */
-	scope?: "project";
+	scope?: "project" | "knowledge_base";
 	projectId?: string;
+	/** For `scope: "knowledge_base"`: the base the file went to, for the card and its Remove. */
+	knowledgeBaseId?: string;
+	knowledgeBaseName?: string;
+	/** What a file came from, for the card: a file or artifact name, or a site. */
+	source?: string;
 }
 
 /**

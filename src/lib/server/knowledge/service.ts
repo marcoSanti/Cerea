@@ -257,7 +257,7 @@ export async function callerFrom(locals: App.Locals): Promise<Caller> {
 }
 
 /** Reachable: owner, shared to this caller by email, or shared to one of their groups. */
-function mayReach(base: VectorStore, caller: Caller): boolean {
+export function mayReach(base: VectorStore, caller: Caller): boolean {
 	if (base.ownerId.equals(caller.userId)) return true;
 	return base.shares.some(
 		(share) =>
@@ -1321,7 +1321,7 @@ export async function attachFile(
 					{ _id: twin._id, status: "failed" },
 					{ $set: { status: "pending", error: "", updatedAt: new Date() } }
 				);
-				if (claimed.modifiedCount === 1) startIngest(twin._id, token);
+				if (claimed.modifiedCount === 1) ingestQueue.start(twin._id, token);
 			}
 			const current = await collections.knowledgeDocuments.findOne({ _id: twin._id });
 			return documentObject(current ?? twin, null);
@@ -1348,7 +1348,7 @@ export async function attachFile(
 	if (opts?.background) {
 		// The row is the response: the file-sweep grace and twin dedup both
 		// read it, and the overlay is already unblocked. Ingest follows.
-		startIngest(document._id, token);
+		ingestQueue.start(document._id, token);
 		return documentObject(document, stored.filename ?? null);
 	}
 	const ingested = await ingestDocument(document._id, token);

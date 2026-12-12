@@ -17,11 +17,7 @@
 		ACCENTS,
 		ACCENT_SWATCHES,
 		DEFAULT_ACCENT,
-		DEFAULT_NEUTRAL,
-		NEUTRALS,
-		NEUTRAL_SWATCHES,
 		parseAccent,
-		parseNeutral,
 		parseSidebar,
 		parseBackground,
 		SIDEBARS,
@@ -31,7 +27,6 @@
 		type Sidebar,
 		type Background,
 		type Accent,
-		type Neutral,
 	} from "$lib/utils/palettes";
 
 	import { goto } from "$app/navigation";
@@ -70,11 +65,6 @@
 		green: m["settings.application.accent.option.green"],
 		rose: m["settings.application.accent.option.rose"],
 		orange: m["settings.application.accent.option.orange"],
-	};
-	const NEUTRAL_LABELS: Record<Neutral, () => string> = {
-		neutral: m["settings.application.neutral.option.neutral"],
-		cool: m["settings.application.neutral.option.cool"],
-		warm: m["settings.application.neutral.option.warm"],
 	};
 
 	const SIDEBAR_LABELS: Record<Sidebar, () => string> = {
@@ -324,27 +314,6 @@
 							colour: ACCENT_SWATCHES[a],
 						}))}
 						onchange={(v) => settings.instantSet({ accent: parseAccent(v) })}
-					/>
-				</div>
-
-				<div class="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
-					<div>
-						<div class="text-sm font-medium text-ink">
-							{m["settings.application.neutral.title"]()}
-						</div>
-						<p class="text-xs text-ink-faint">
-							{m["settings.application.neutral.description"]()}
-						</p>
-					</div>
-					<SwatchGroup
-						label={m["settings.application.neutral.title"]()}
-						value={parseNeutral($settings.neutral) ?? DEFAULT_NEUTRAL}
-						options={NEUTRALS.map((n) => ({
-							value: n,
-							label: NEUTRAL_LABELS[n](),
-							colour: NEUTRAL_SWATCHES[n],
-						}))}
-						onchange={(v) => settings.instantSet({ neutral: parseNeutral(v) })}
 					/>
 				</div>
 

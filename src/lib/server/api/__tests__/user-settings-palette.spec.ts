@@ -9,7 +9,7 @@ import { GET, POST } from "../../../../routes/api/v2/user/settings/+server";
 import { POST as legacyPOST } from "../../../../routes/settings/(nav)/+server";
 
 /**
- * The accent and tone ride on the settings both endpoints save: validated
+ * The accent, sidebar and background ride on the settings both endpoints save: validated
  * against the fixed lists, unknown values ignored (not a 400, not a wipe), and
  * an older client that omits them must leave a saved choice alone.
  */
@@ -46,46 +46,38 @@ describe.each([
 		await collections.settings.deleteMany({});
 	}, 20000);
 
-	it("persists a valid accent and neutral", async () => {
+	it("persists a valid accent", async () => {
 		const { locals } = await createTestUser();
-		expect((await save(locals, { accent: "teal", neutral: "warm" })).status).toBe(200);
-		const s = await stored(locals);
-		expect([s?.accent, s?.neutral]).toEqual(["teal", "warm"]);
+		expect((await save(locals, { accent: "teal" })).status).toBe(200);
+		expect((await stored(locals))?.accent).toBe("teal");
 	});
 
-	it("saves an old tone id as the tone that replaced it", async () => {
+	it("accepts a background tone from an older client and stores nothing for it", async () => {
 		const { locals } = await createTestUser();
-		for (const [old, now] of [
-			["gray", "neutral"],
-			["slate", "cool"],
-			["stone", "warm"],
-			// A stored "neutral" stays the pure greys.
-			["neutral", "neutral"],
-		]) {
-			expect((await save(locals, { neutral: old })).status).toBe(200);
-			expect((await stored(locals))?.neutral).toBe(now);
+		for (const neutral of ["neutral", "cool", "warm", "slate", 7]) {
+			const res = await save(locals, { accent: "teal", neutral, directPaste: true });
+			expect(res.status).toBe(200);
+			const s = await stored(locals);
+			expect(s && "neutral" in s).toBe(false);
+			// The rest of the save still went through.
+			expect([s?.accent, s?.directPaste]).toEqual(["teal", true]);
 		}
 	});
 
 	it("persists the defaults explicitly, so going back to blue sticks", async () => {
 		const { locals } = await createTestUser();
-		await save(locals, { accent: "teal", neutral: "neutral" });
-		await save(locals, { accent: "blue", neutral: "warm" });
-		const s = await stored(locals);
-		expect([s?.accent, s?.neutral]).toEqual(["blue", "warm"]);
+		await save(locals, { accent: "teal" });
+		await save(locals, { accent: "blue" });
+		expect((await stored(locals))?.accent).toBe("blue");
 	});
 
 	it("ignores an unknown value instead of failing the save or wiping the choice", async () => {
 		const { locals } = await createTestUser();
-		await save(locals, { accent: "teal", neutral: "warm" });
-		const res = await save(locals, {
-			accent: "chartreuse",
-			neutral: 7,
-			directPaste: true,
-		});
+		await save(locals, { accent: "teal" });
+		const res = await save(locals, { accent: "chartreuse", directPaste: true });
 		expect(res.status).toBe(200);
 		const s = await stored(locals);
-		expect([s?.accent, s?.neutral]).toEqual(["teal", "warm"]);
+		expect(s?.accent).toBe("teal");
 		// The rest of the save still went through.
 		expect(s?.directPaste).toBe(true);
 	});
@@ -96,15 +88,13 @@ describe.each([
 		const s = await stored(locals);
 		expect(s).not.toBeNull();
 		expect(s && "accent" in s).toBe(false);
-		expect(s && "neutral" in s).toBe(false);
 	});
 
 	it("leaves a saved choice alone when a client omits the fields", async () => {
 		const { locals } = await createTestUser();
-		await save(locals, { accent: "violet", neutral: "cool" });
+		await save(locals, { accent: "violet" });
 		await save(locals, { directPaste: true });
-		const s = await stored(locals);
-		expect([s?.accent, s?.neutral]).toEqual(["violet", "cool"]);
+		expect((await stored(locals))?.accent).toBe("violet");
 	});
 });
 
@@ -115,38 +105,42 @@ describe("GET /api/v2/user/settings palette", () => {
 	}, 20000);
 
 	const read = async (locals: App.Locals) =>
-		superjson.parse<{ accent: string; neutral: string }>(
+		superjson.parse<{ accent: string; neutral?: string }>(
 			await (await testRequest(GET, { path: "/api/v2/user/settings", locals })).text()
 		);
 
 	it("reports the defaults for a person who never chose", async () => {
 		const { locals } = await createTestUser();
 		const s = await read(locals);
-		expect([s.accent, s.neutral]).toEqual(["blue", "warm"]);
+		expect(s.accent).toBe("blue");
+		expect(s).not.toHaveProperty("neutral");
 	});
 
-	it("reads a tone saved under its old name as its replacement", async () => {
+	it("ignores a background tone still stored from before the setting was removed", async () => {
 		const { locals, user } = await createTestUser();
-		await collections.settings.insertOne({
-			userId: user._id,
-			neutral: "slate",
-			createdAt: new Date(),
-			updatedAt: new Date(),
-			activeModel: "m",
-			streamingMode: "smooth",
-			directPaste: false,
-			hapticsEnabled: true,
-		} as never);
-		expect((await read(locals)).neutral).toBe("cool");
-		expect(await paletteAttributesFor(locals)).toBe('data-neutral="cool"');
+		for (const neutral of ["neutral", "cool", "slate"]) {
+			await collections.settings.deleteMany({});
+			await collections.settings.insertOne({
+				userId: user._id,
+				accent: "teal",
+				neutral,
+				createdAt: new Date(),
+				updatedAt: new Date(),
+				activeModel: "m",
+				streamingMode: "smooth",
+				directPaste: false,
+				hapticsEnabled: true,
+			} as never);
+			expect(await read(locals)).not.toHaveProperty("neutral");
+			expect(await paletteAttributesFor(locals)).toBe('data-accent="teal"');
+		}
 	});
 
-	it("reports what was chosen, and the default for a stored value it does not know", async () => {
+	it("reports what was chosen", async () => {
 		const { locals, user } = await createTestUser();
 		await collections.settings.insertOne({
 			userId: user._id,
 			accent: "orange",
-			neutral: "not-a-tone",
 			createdAt: new Date(),
 			updatedAt: new Date(),
 			// Fields the type requires and this test does not care about.
@@ -156,7 +150,7 @@ describe("GET /api/v2/user/settings palette", () => {
 			hapticsEnabled: true,
 		} as never);
 		const s = await read(locals);
-		expect([s.accent, s.neutral]).toEqual(["orange", "warm"]);
+		expect(s.accent).toBe("orange");
 	});
 });
 
@@ -216,16 +210,16 @@ describe("paletteAttributesFor (the server-rendered <html>)", () => {
 	it("is empty for the defaults and for a person with no settings", async () => {
 		const { locals } = await createTestUser();
 		expect(await paletteAttributesFor(locals)).toBe("");
-		await post(locals, { accent: "blue", neutral: "warm" });
+		await post(locals, { accent: "blue" });
 		expect(await paletteAttributesFor(locals)).toBe("");
 	});
 
 	it("carries only what differs from the default", async () => {
 		const { locals } = await createTestUser();
-		await post(locals, { accent: "teal", neutral: "warm" });
+		await post(locals, { accent: "teal" });
 		expect(await paletteAttributesFor(locals)).toBe('data-accent="teal"');
-		await post(locals, { accent: "teal", neutral: "neutral" });
-		expect(await paletteAttributesFor(locals)).toBe('data-accent="teal" data-neutral="neutral"');
+		await post(locals, { accent: "teal", sidebar: "flat" });
+		expect(await paletteAttributesFor(locals)).toBe('data-accent="teal" data-sidebar="flat"');
 	});
 
 	it("never throws: a request with no identity renders the default", async () => {
