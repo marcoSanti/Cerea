@@ -148,7 +148,7 @@ yours. Details: [Running galopin in a container](agent-machines-reference.md#run
 
 ## On a Mac
 
-On a Mac, use the **Cerea desktop app**. It runs galopin, keeps it running while the app is open, and stays in the menu bar when its window is closed. Install it by pasting this in Terminal (the Mac's own, one line):
+On a Mac, use the **Cerea desktop app**. It runs galopin, keeps it running while the app is open, and stays in the menu bar when its window is closed. Its window shows one card for the pairing: **Connected to Cerea** while the connection is up (with what Cerea can then use on that computer: coding sessions, the browser and your connectors), and **Paired with Cerea, not connected** after **Stop**, which cuts the connection and keeps the pairing. Install it by pasting this in Terminal (the Mac's own, one line):
 
 ```sh
 curl -fsSL https://github.com/paoloviviani/Cerea/releases/latest/download/Cerea-Desktop-PREVIEW-install-macos.sh | sh
@@ -165,12 +165,12 @@ A computer paired from the desktop app is connectors-only by default, so for a c
 
 ![The Agents panel on a phone.](assets/screenshots/agents-phone.webp)
 
-**Chats | Recent | Agents**, at the top of the sidebar under the logo, switches it
+The switch **Chats | Recent | Agents**, at the top of the sidebar next to the logo, changes it
 between them (**Recent** mixes chats and sessions, newest first; see
 [Chat](chat.md)), and the button below it follows: **New session** asks for the
 computer and the folder (starting on the ones you used last; a **Pair a computer**
 dialog opens instead if none is paired yet). The Agents side is a tree: paired
-computers, each with its workspaces, each with its sessions.
+computers (each is a heading), each with its workspaces, each with its sessions.
 
 - **A workspace** is a folder on the computer. Add one by typing its absolute
   path. A computer can be set to refuse folders outside the ones its owner listed.
@@ -222,7 +222,7 @@ computers, each with its workspaces, each with its sessions.
 - **The ··· menu** on a computer opens its settings, today the
   [delegate profiles](agent-machines-reference.md#delegate-profiles): which
   model a session's helpers run on.
-- **Schedules** (at the foot of the sidebar, the same row as in Chats) send a prompt to one of your sessions on a
+- **Schedules** (under **Tools** at the foot of the sidebar, the same row as in Chats) send a prompt to one of your sessions on a
   timetable; see [Scheduled actions](agent-machines-reference.md#scheduled-actions).
 
 You need to have signed in to the chat within the last 7 days to use the panel;
@@ -242,8 +242,9 @@ Every session has one **permission setting**, the selector in its composer.
 | **Auto**  | each kind of action runs, goes to your reviewer model, or comes to you, as you set in Resources → Agents                          |
 | **Allow** | hands off: everything runs, except a fixed floor (credential files, the computer's own settings, `.git` and CI writes, and loops) |
 
-When a card appears you can **Allow once**, **Always allow (this session)** for
-that command, or **Deny**. There are no computer limits: you choose the step per
+When a card appears you can **Deny** (on the left), **Always allow (this session)**
+for that command, or **Allow once** (on the right). On a phone the buttons stack,
+with Deny last. There are no computer limits: you choose the step per
 session, and your rows decide Auto. Allow never asks (calls to your other computers excepted): only the computer's own files and
 what its owner refused there are refused, and the chat cannot loosen that. On
 Ask and Auto a fixed floor still comes to you. The full rules, the **Permissions** dialog and the

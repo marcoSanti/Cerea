@@ -161,8 +161,8 @@ What a page can and cannot do:
 - **Its own tools run quietly.** Some tools exist only for the page (saving its work, refreshing a view); the
   assistant never sees them. The page may call those without asking, as long as they belong to its own connector.
 - **Its other tool calls ask you first.** When the page wants to call a tool the assistant can also use, the card says "The view
-  from _connector_ wants to call _tool_" with the arguments, and you choose **Allow once**, **Allow this tool for
-  the rest of the conversation** or **Deny**, exactly as for the assistant's own calls. If you have set the
+  from _connector_ wants to call _tool_" with the arguments, and you choose **Deny**, **Allow this tool for
+  the rest of the conversation** or **Allow once**, exactly as for the assistant's own calls. If you have set the
   conversation to allow tools without asking, the call runs. Only that connector's tools can be called.
 - **Its messages are drafts.** If the page proposes a message to the assistant, it lands in your message box
   for you to read and send. It is never sent for you.

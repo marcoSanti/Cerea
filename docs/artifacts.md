@@ -202,7 +202,8 @@ older chat, use an **Artifacts** tab:
 - the **Chats** page (`/chats`) has an **Artifacts** tab (`?tab=artifacts`):
   the same for chats that are in no project.
 
-Each row is one artifact, newest first: its name, what kind it is, its latest
+Each row is one artifact, newest first: a small icon with a short label for
+what kind it is (DOCX, PDF, XLSX, PPTX, CSV, MD, HTML…), its name, its latest
 version and how many versions there are, the chat it came from and when. The
 name and the chat open that chat with the artifact in the side panel; the
 download button saves the latest version. A box above the list filters by
@@ -210,7 +211,8 @@ name, and more rows load as you scroll. Files you attached to a message are
 not listed, only what the assistant made: text artifacts, files from its code
 and Office documents from the document tools.
 
-The tab lists **only your own chats**. In a shared project, the artifacts of
+The tab lists **only your own chats**, and leaves out archived ones: their
+artifacts come back when you unarchive the chat. In a shared project, the artifacts of
 a colleague's chats are not listed and not counted. There is nothing to delete
 on the tab: an artifact belongs to its chat and goes when you delete the chat
 (or after the retention period, for files); to free its history, open it and use

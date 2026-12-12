@@ -28,7 +28,8 @@ change: only bases you can read are searched.
 Create and fill a base from the **Resources** page, under **Knowledge**
 (`/resources?tab=kb`). Upload PDFs, Office documents or text files. Each is
 **read once, at upload**, and you can open a document to see the text that
-search actually uses.
+search actually uses. The embedding model and the reader are under a closed
+**Advanced** section on the base's page.
 
 **Accepted files:** PDF, Word, Excel, PowerPoint, OpenDocument, e-books, and
 text files (Markdown, CSV, JSON, plain text). The type is decided from the
@@ -43,10 +44,11 @@ that is not text fails its own document with the same reason.
 - Your bases are **yours to own and to share**. Sharing a base lets somebody
   read and search it; **only you can change it** (add or remove documents,
   re-read, retry, reindex, share, delete). There is no "editor" role.
-- **You choose the embedding model for each base.** A new base follows the
+- **You choose the embedding model for each base**, under **Advanced** as
+  **Search model**. A new base follows the
   administrator's default, shown as "Default (name)". The selector lists the
   embedding models you can use; with only one it is plain text. On an existing
-  base, picking another asks first ("Changing the embedder reindexes all N
+  base, picking another asks first ("Changing the search model reindexes all N
   documents"), then reindexes with the new model, billed to you. Only the owner
   can change it; other members see the model's name. A base on a model you chose
   never counts as "older" when the administrator moves the default. A base
@@ -73,29 +75,38 @@ at once.
 
 ### What every chat in a project is given
 
-Six things, always in this order. The first three are sent **in full on every
-message**; the last three are **searched**, so only what matches your question
-arrives. The page lists them at the top, in this order:
+Six things. The first three are sent **in full on every message** (the page
+groups the first two under **Sent with every message**); the last three are
+**searched** (the page's **Searched when relevant**), so only what matches your
+question arrives. An index on the left of the page jumps to each:
 
-1. **Standing instructions**: prepended to the system prompt of every
+1. **Instructions**: prepended to the system prompt of every
    chat in the project (in full).
-2. **Pinned project files**: the files you pin (in full; see [Project files](#project-files)).
-3. **Project notes**: the project's shared notes (in full; see [Project notes](#project-notes)).
+2. **Project notes**: the project's shared notes (in full; see [Project notes](#project-notes)).
+3. **Pinned project files**: the files you pin, in **Project files** (in full; see [Project files](#project-files)).
 4. **Project files**, the others, searched on every turn (up to
-   the project's retrieval limit, six passages by default, shared with the next two).
+   **Passages per reply**, six by default, shared with the next two).
 5. **Linked knowledge bases**, searched on every turn, as the reader.
 6. **Past chats**: the project's own earlier chats, searched, when you
    turn that on (see [Past chats](#past-chats)).
 
-The page also holds the project's **name and description**, its **chats** (each
-with a link, **Remove from project** and, for your own chats, **Delete**), an
-**Artifacts** tab with what the assistant made in your own chats of the project
-(see [The Artifacts tabs](artifacts.md#the-artifacts-tabs)),
-**sharing** and the **defaults for
-new chats**: web search on or off; when the project leaves it unset, your own
-web search setting applies. A project no longer picks the [connectors](connectors.md) new
-chats start with: that setting is retired, and connectors are switched on and
-off for you in Resources → Connectors.
+![A project's Settings tab: instructions, notes, files, linked knowledge bases, sharing.](assets/screenshots/project-settings.webp)
+
+The page has three tabs. **Chats** lists the project's chats (each with a link,
+**Remove from project** and, for your own chats, **Delete**). **Artifacts** shows what the
+assistant made in your own chats of the project (see
+[The Artifacts tabs](artifacts.md#the-artifacts-tabs)). **Settings** holds the
+**Name** and **Description**, the six things above, **New chats and sharing**
+(**Web search on by default**: when the project leaves it unset, your own web search setting applies;
+the **Agent workspace**, where coding agents are on; and **Sharing**), a closed **Advanced**
+section and the **Danger zone**. A project no longer picks the
+[connectors](connectors.md) new chats start with: connectors are switched on and off for you
+in Resources → Connectors.
+
+**Advanced** holds the project's **Search index** (its state, **Reindex**, and the
+**Search model**): see [The search index](#project-files) below.
+
+![The Advanced section of a project, opened: the search index and the search model.](assets/screenshots/project-advanced.webp)
 
 **Who can change what.** Everyone who can see the project can **add** to what it
 knows (files and notes) and can change or remove **what they added**. The owner
@@ -157,9 +168,9 @@ project**: every member's chats search them, and they go when the project goes.
   place where a project shares documents), and a member who leaves a project
   stops searching them. Linked knowledge bases are different: see below.
 - **The search index.** The files' passages live in the project's own space,
-  which is made the first time something is added to it. Under the files, the
-  page shows its state (**Searchable**, **Preparing**, **Failed**); the owner can
-  **Reindex** it, **Retry** what failed and pick the **embedding model** (one for
+  which is made the first time something is added to it. Under **Advanced** on the
+  page, **Search index** shows its state (**Searchable**, **Preparing**, **Failed**); the owner can
+  **Reindex** it, **Retry** what failed and pick the **Search model** (one for
   the whole project). The reading and the embeddings are billed to the member
   who adds the file. If the owner chose a model a member is not granted, that
   member cannot add files (the page says so) and does not search it.
@@ -257,10 +268,10 @@ searchable store, and that is a decision worth making rather than discovering.
 - Each chat is kept once: as it grows, its copy in the space is replaced, never duplicated.
 - With the switch off, transcripts already indexed are **not searched**, while
   the files still are; nothing is deleted.
-- The search index card under **Project files** shows the state of the space
+- **Search index** under **Advanced** shows the state of the space
   (indexed, indexing, failed or not indexed). The project's owner can
   **Reindex** it, or **Retry** what failed; a failure says why in plain words. The
-  owner can also pick the index's embedding model there, with the same
+  owner can also pick the **Search model** there, with the same
   confirmation as on a base. In a shared project, a member who is not granted the
   model you chose does not add their chats to the index, and cannot search it.
   The chat is skipped, and the index does not show as failed.
@@ -325,7 +336,7 @@ is the gateway's OCR models you may use, shown as the gateway lists them: the
 built-in extractor's engines and any remote OCR model alike.
 
 - **Each knowledge base** has a **Read documents with** choice, on the create
-  form and in the base's settings, starting as the default. Changing it applies
+  form and under **Advanced** in the base's settings, starting as the default. Changing it applies
   to files added from then on; documents already read keep their text.
 - **Each user** has a default reader for **chat uploads** in their settings
   (Application), starting as the administrator's default.

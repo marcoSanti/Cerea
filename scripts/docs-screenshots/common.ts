@@ -3,6 +3,7 @@
  * account and chats, the document chat, the fake machine and its shop-api scenario.
  */
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import type { Db, ObjectId } from "mongodb";
 import type { Browser, Page } from "playwright/test";
 import {
@@ -185,12 +186,19 @@ export async function docChat(
 	).toBeVisible({ timeout: 30_000 });
 }
 
+/** The computer reports the version this release ships, so the panel shows no upgrade notice. */
+const APP_VERSION = (
+	JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as {
+		version: string;
+	}
+).version;
+
 export async function connectFake(
 	name: string,
 	sub: string,
 	model = emptyModel(),
 	mcp?: FakeMcpOptions,
-	agentVersion = "0.64.0"
+	agentVersion = APP_VERSION
 ): Promise<FakeMachine> {
 	const res = await fetch(`${MOCK_OIDC_ISSUER}/__control/mint`, {
 		method: "POST",
@@ -232,7 +240,7 @@ export function sessionRow(
 	title: string,
 	minutesAgo: number,
 	pending: number,
-	mode: "ask" | "allow" = "ask"
+	mode: "ask" | "allow" | "auto" = "ask"
 ): Session {
 	const at = new Date(Date.now() - minutesAgo * MIN).toISOString();
 	return {

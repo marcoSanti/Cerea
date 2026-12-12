@@ -43,13 +43,13 @@ there it can also be set to follow this choice.
 
 ## Chats
 
-![A new chat with the greeting, the starter suggestions and the composer.](assets/screenshots/chat-new-chat.webp)
+![A new chat: the logo and name above the composer, with the starter suggestions.](assets/screenshots/chat-new-chat.webp)
 
 The sidebar has the logo at the top (it goes home), then the **Chats | Recent |
 Agents** switch (**Agents** only where [coding agents](agent-machines.md) are on)
 and a **New chat**
 button that follows it: in Agents it reads **New session**. In Chats, below are two
-trees, **Projects** and **Chats**. At the foot are **Schedules** and
+trees, **Projects** and **Chats**. At the foot are **Tools** and
 **Resources**, then your name. Click your name for your menu: a small quota
 summary (what you have spent against your limit, or the spend alone when there
 is none; it links to Settings → Usage), **Settings**, **Admin** for
@@ -61,6 +61,14 @@ schedule or settings page by typing part of its name. A chat keeps
 the model it was started with. Projects group chats that share
 standing context and knowledge; each project has a page of its own, opened from
 its row's `⋯` menu (**Project settings**). See [Knowledge and projects](knowledge.md).
+
+A new chat opens on the logo and the product name (or a greeting), with the
+composer under it. On a desktop, four starter suggestions sit above the
+composer when an administrator has turned **Show starter suggestions on the new
+chat screen** on ([Administering the chat](chat-admin.md#the-sections));
+a phone never shows them. **Settings**, **Resources**, **Tools** and **Admin**
+open as pages with the same header and a row of tabs under it; on a phone the
+tabs become a switcher.
 
 In each of the two trees the **name** is a link and the small **chevron** beside
 it opens and closes the list: click **Projects** to see all your projects on a
@@ -134,7 +142,7 @@ hour's silence, that message reaches the model with a short prefix such as
 up a week later does not read as one sitting. The prefix is added for the model
 only: it is never saved and never shown in the transcript.
 
-**Archiving.** To tidy your lists without deleting a chat, open its `⋯` menu (in the sidebar, or on a row of the **Chats** page) and choose **Archive**. It takes effect at once: the chat leaves the sidebar's Chats and Recent lists, the **Chats** page and any project list, and nothing is deleted. Archived chats are under **Chats → Archived** (`/chats?tab=archived`), newest archived first, with the same search and paging as the Chats tab; each row has **Unarchive** and **Delete**. Search on the Chats tab leaves archived chats out, and search on the Archived tab looks only in them. An archived chat still opens from its address, and sending a message in it unarchives it. Archiving is for your own chats only, in a shared project too. **Archiving a chat that is in a project takes it out of the project**, the way **Remove from project** does (its files, knowledge and memory stay as that does), and **Unarchive does not put it back**: it returns as a normal chat, and you can move it into a project again. Archived chats still count toward retention and appear in your export (as `archivedAt`). Their artifacts stay in the **Artifacts** tab, and a schedule that targets an archived chat keeps running (and posting to the chat does not unarchive it).
+**Archiving.** To tidy your lists without deleting a chat, open its `⋯` menu (in the sidebar, or on a row of the **Chats** page) and choose **Archive**. It takes effect at once: the chat leaves the sidebar's Chats and Recent lists, the **Chats** page and any project list, and nothing is deleted. Archived chats are under **Chats → Archived** (`/chats?tab=archived`), newest archived first, with the same search and paging as the Chats tab; each row has **Unarchive** and **Delete**. Search on the Chats tab leaves archived chats out, and search on the Archived tab looks only in them. An archived chat still opens from its address, and sending a message in it unarchives it. Archiving is for your own chats only, in a shared project too. **Archiving a chat that is in a project takes it out of the project**, the way **Remove from project** does (its files, knowledge and memory stay as that does), and **Unarchive does not put it back**: it returns as a normal chat, and you can move it into a project again. Archived chats still count toward retention and appear in your export (as `archivedAt`). Their artifacts leave the **Artifacts** tab until you unarchive the chat, and a schedule that targets an archived chat keeps running (and posting to the chat does not unarchive it).
 
 **Deleting.** Deleting a chat removes everything it stored: attachments
 and the text read from them, code-run files, its indexed transcript, and
@@ -181,21 +189,28 @@ transcription model, not to your browser's vendor.
 
 ## Appearance
 
-Your messages sit on the right in a light blue bubble (in dark mode a deep shade
-of your accent colour, navy for the default Blue),
-at most 85% of the width, so your turns and the replies are easy to tell apart
-when you scroll; replies stay on the left in a neutral bubble. A long message
-of yours folds behind **Show more**. Text is set in Inter, 16px in the chat.
+Your messages sit on the right in a light bubble (in dark mode a deep shade of
+your accent colour, navy for the default Blue), at most 85% of the width, so
+your turns and the replies are easy to tell apart when you scroll. The
+assistant's replies have no bubble or border: they run down a narrow reading
+column on the left. A long message of yours folds behind **Show more**. Text
+is set in Inter, 16px in the chat.
 
-**Settings → Application settings → Appearance** has three choices:
+![Settings, Application settings: Appearance.](assets/screenshots/settings-appearance.webp)
+
+**Settings → Application settings → Appearance** has these choices:
 
 - **Theme:** System, Light or Dark. Kept in this browser, so each device can
   differ.
 - **Accent colour:** Blue, Violet, Teal, Green, Rose or Orange. It colours
   buttons, links and the selected chat.
-- **Background tone:** Warm (the default), Neutral or Cool: warm, pure or cool greys behind the text.
+- **Sidebar:** **Flat** blends into the page; **Contrast** (the default) stands apart as
+  its own surface.
+- **Background pattern:** **None** (the default), **Glow** or **Bold**: a touch of your accent
+  behind the page. It is off while your system asks for reduced transparency or more
+  contrast.
 
-The accent colour and the background tone are saved on your account and
+The accent colour, the sidebar and the background pattern are saved on your account and
 applied before the page draws, so they follow you to every device.
 
 Every combination keeps text and buttons at a contrast of 4.5:1 or better, in
@@ -476,9 +491,9 @@ rule applies to **Attach from URL**.
 
 ## Tool approvals
 
-![An approval card in a chat: what the tool wants to do, a risk tag, and Allow once, Deny or Allow for this chat.](assets/screenshots/chat-approval-card.webp)
+![An approval card in a chat: what the tool wants to do, with Deny on the left and Allow for this chat and Allow once on the right.](assets/screenshots/chat-approval-card.webp)
 
-Some tools act outside the chat, so by default (**Tools ask first**) they wait for you. (A [sub-agent](#plans-and-sub-agents) cannot wait for you, so it only uses what you have already allowed.) When the assistant wants to open a page that neither you nor a search result supplied, or to use a tool from a [connector](connectors.md), the answer pauses on an approval card showing what it wants to do and with what. You choose: allow this once, allow this tool for the rest of the chat, or deny. If it wants several, you approve each one. A card you leave unanswered is **denied** when its time runs out.
+Some tools act outside the chat, so by default (**Tools ask first**) they wait for you. (A [sub-agent](#plans-and-sub-agents) cannot wait for you, so it only uses what you have already allowed.) When the assistant wants to open a page that neither you nor a search result supplied, or to use a tool from a [connector](connectors.md), the answer pauses on an approval card showing what it wants to do and with what. You choose: **Deny** (on the left), **Allow for this chat** (this tool, for the rest of the chat) or **Allow once** (on the right). On a phone the buttons stack, with Deny last. If it wants several, you approve each one. A card you leave unanswered is **denied** when its time runs out.
 
 The **shield** in the composer shows and changes the policy for **this chat
 only**: it is a plain icon while the chat asks first, and says **Allow** (with a
@@ -631,7 +646,7 @@ signed-in user has them; they are not part of the coding agents.
 
 - Open a chat's **⋯** menu in the sidebar and choose **Schedule…**. The
   editor opens on that chat.
-- Open **Schedules** at the foot of the sidebar and choose **New schedule**. One page lists chat and agent schedules, each marked **Chat** or **Agent**; the filter (**All · Chats · Agents**) starts on the side you came from.
+- Open **Tools** at the foot of the sidebar, then **Schedules**, and choose **New schedule**. One page lists chat and agent schedules, each marked **Chat** or **Agent**; the filter (**All · Chats · Agents**) starts on the side you came from.
 - Ask the assistant: "remind me every Friday at 4 pm to send the weekly report".
   It proposes the schedule on a card, with its name, timetable, where it runs
   and the prompt it will send, and the schedule exists only if you press

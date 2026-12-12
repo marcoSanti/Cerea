@@ -43,6 +43,12 @@ rules:
 (`SHOTS_ONLY=<regexp on the test title>` shoots a subset), then
 `uv run --with pillow python scripts/docs-screenshots/finish.py` writes the WebP files. Look at each one.
 
+Every image a doc page uses comes from these scripts (none is taken by hand): `shots.spec.ts` also shoots the
+Settings, Resources and project pages and the approval cards, with sample data seeded in Mongo or answered by
+`page.route` where the mock gateway has none (the Usage figures). The stack runs with cloud environments off and the
+fake computer reports the current version, so the Agents panel shows no notices a plain deployment would not. When a
+step breaks because a screen moved, fix the step; do not keep the old image.
+
 `office.spec.ts` shoots the office work (native documents, the export menu, a deck, a table) and, given a
 real Euro-Office server, the Office editor: start `ghcr.io/euro-office/documentserver:v9.3.8` on loopback
 (`-e JWT_ENABLED=true -e JWT_SECRET=<48+ characters> -e ALLOW_PRIVATE_IP_ADDRESS=true`, memory 3g) and set
