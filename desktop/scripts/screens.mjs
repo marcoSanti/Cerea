@@ -541,6 +541,14 @@ const FOLDERS = [
 	{ path: "/mnt/usb-drive/photos", write: false },
 ];
 const TOOLS = ["opencode", "claude"];
+// Waits until the app has set its own browser up (the row turns into a check).
+const browserReady = (c) =>
+	until(
+		() => c.hook("galopininfo", "GINFO"),
+		(i) => i.browser.owner === "app",
+		"the app's browser to be set up",
+		40000
+	);
 const galopin = (c) => open(c.hook, "galopin");
 await session(
 	"g-notinstalled",
@@ -576,8 +584,18 @@ await session(
 );
 await session(
 	"g-running",
-	{ server: addr(main), serverName: "Acme Cerea", paired: addr(main), mcp: MCP, tools: TOOLS },
+	{
+		server: addr(main),
+		serverName: "Acme Cerea",
+		paired: addr(main),
+		credsExtra: { mode: "connectors" },
+		mcp: MCP_PLAIN,
+		// a stand-in galopin whose `run` stays up, so the card really reads Connected
+		folders: FOLDERS,
+		tools: TOOLS,
+	},
 	async (c) => {
+		await browserReady(c);
 		await galopin(c);
 		await c.sleep(1000);
 		await c.ui(`document.getElementById('g-primary').click(); return 1`);
@@ -594,14 +612,6 @@ await session(
 // This computer, connectors only (what the desktop app pairs by default): the capability list.
 const CONN = { credsExtra: { mode: "connectors" } };
 const base = { server: addr(main), serverName: "Acme Cerea", paired: addr(main), tools: TOOLS };
-// Waits until the app has set its own browser up (the row turns into a check).
-const browserReady = (c) =>
-	until(
-		() => c.hook("galopininfo", "GINFO"),
-		(i) => i.browser.owner === "app",
-		"the app's browser to be set up",
-		40000
-	);
 await session("g-connectors", { ...base, ...CONN, mcp: MCP_PLAIN, folders: FOLDERS }, async (c) => {
 	await browserReady(c);
 	await galopin(c);

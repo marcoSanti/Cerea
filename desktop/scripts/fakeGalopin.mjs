@@ -11,10 +11,16 @@ export function writeFakeGalopin(file, realGalopin, store) {
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 const [cmd, sub, ...rest] = process.argv.slice(2);
-if (cmd !== "files") {
+if (cmd === "run") {
+	// stays up, as a connected galopin run does
+	process.on("SIGTERM", () => process.exit(0));
+	console.log("link: connected (stand-in)");
+	setInterval(() => {}, 1000);
+} else if (cmd !== "files") {
 	const r = spawnSync(${JSON.stringify(realGalopin)}, process.argv.slice(2), { stdio: "inherit" });
 	process.exit(r.status ?? 1);
 }
+if (cmd === "files") {
 const args = [];
 for (let i = 0; i < rest.length; i++) rest[i] === "--creds" ? i++ : args.push(rest[i]);
 const f = ${JSON.stringify(store)};
@@ -32,6 +38,7 @@ else {
 	else if (sub === "set")
 		list = list.map((d) => (d.path === path ? { ...d, write: args.includes("--write") } : d));
 	writeFileSync(f, JSON.stringify(list));
+}
 }
 `
 	);

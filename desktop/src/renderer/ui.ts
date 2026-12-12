@@ -329,6 +329,8 @@ function renderGalopinLoading() {
 
 interface CapRow {
 	on: boolean;
+	/** A cross the user cannot fix stays grey instead of red. */
+	neutral?: boolean;
 	title: string;
 	text: string;
 	/** A second line, in the muted style (a state that is not the row's main fact). */
@@ -339,7 +341,7 @@ interface CapRow {
 function capRow(r: CapRow): HTMLLIElement {
 	const li = document.createElement("li");
 	const mark = document.createElement("span");
-	mark.className = `mark ${r.on ? "on" : "off"}`;
+	mark.className = `mark ${r.on ? "on" : "off"}${r.neutral ? " neutral" : ""}`;
 	mark.textContent = r.on ? "✓" : "✗";
 	mark.setAttribute("role", "img");
 	mark.setAttribute("aria-label", r.on ? "On" : "Off");
@@ -395,7 +397,12 @@ function capabilityRows(i: GalopinInfo, files: FilesResult | undefined): CapRow[
 						: undefined,
 		});
 	} else if (i.codeAgents === "not-allowed") {
-		rows.push({ on: false, title: "Coding agents", text: "Not available on your account." });
+		rows.push({
+			on: false,
+			neutral: true,
+			title: "Coding agents",
+			text: "Not available on your account.",
+		});
 	} else {
 		rows.push({
 			on: false,

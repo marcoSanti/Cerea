@@ -85,3 +85,12 @@ export function pairingFor(creds: Creds | undefined, server: ServerIdentity): Pa
 	if (issuer && issuer !== server.idp) return other();
 	return { state: "ok" };
 }
+
+/** The machine id galopin enrolled with: its `machine-id` file beside credentials.json (one line). */
+export function readMachineId(file: string): string | undefined {
+	try {
+		return readFileSync(file, "utf8").trim() || undefined;
+	} catch {
+		return undefined;
+	}
+}

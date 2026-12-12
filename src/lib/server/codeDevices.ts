@@ -51,6 +51,8 @@ export async function requireCodeAgents(locals: App.Locals): Promise<void> {
 
 export interface CodeDeviceView {
 	id: string;
+	/** The machine id galopin enrolled with (its `machine-id` file): how the desktop app finds its own computer. */
+	machineId: string;
 	name: string;
 	status: CodeDevice["status"];
 	backends: CodeDevice["backends"];
@@ -97,6 +99,7 @@ export function deviceView(device: CodeDevice, online: boolean): CodeDeviceView 
 	const upgrade = upgradeRunView(device.upgradeRun, new Date(), device.agentVersion);
 	return {
 		id: device._id.toString(),
+		machineId: device.machineId,
 		name: device.name,
 		status: device.status,
 		backends: device.backends,

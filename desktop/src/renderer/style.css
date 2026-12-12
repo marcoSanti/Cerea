@@ -779,6 +779,9 @@ details label,
 	color: var(--accent);
 }
 .caps .mark.off {
+	color: var(--err);
+}
+.caps .mark.off.neutral {
 	color: var(--muted);
 }
 .caps .muted {

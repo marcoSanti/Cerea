@@ -18,20 +18,28 @@ export function codeAgentsAllowed(body: unknown): boolean | undefined {
 }
 
 /**
- * Whether this computer is confirmed in the Agents panel, from `/api/v2/code/devices`. The list
- * does not carry galopin's machine id, so the computer is matched by the name it registers (its host
- * name): a pending row with that name reads as "waiting for confirmation", a paired one as
+ * Whether this computer is confirmed in the Agents panel, from `/api/v2/code/devices`. The computer
+ * is matched by the machine id galopin keeps in its `machine-id` file (the server sends it as
+ * `machineId`); only a server that sends no id (older, or null) is matched by the name the computer
+ * registers (its host name). A pending row reads as "waiting for confirmation", a paired one as
  * confirmed, none as unknown.
  */
 export function confirmationOf(
 	body: unknown,
-	hostName: string
+	hostName: string,
+	machineId?: string
 ): "pending" | "confirmed" | "unknown" {
 	const v = unwrapSuperjson(body) as { devices?: unknown } | null;
 	if (!Array.isArray(v?.devices)) return "unknown";
-	const mine = (v.devices as { name?: unknown; status?: unknown }[]).filter(
-		(d) => typeof d?.name === "string" && d.name.toLowerCase() === hostName.toLowerCase()
-	);
+	type Row = { name?: unknown; status?: unknown; machineId?: unknown };
+	const rows = v.devices as Row[];
+	const hasIds = rows.some((d) => typeof d?.machineId === "string" && d.machineId);
+	const mine =
+		machineId && hasIds
+			? rows.filter((d) => d?.machineId === machineId)
+			: rows.filter(
+					(d) => typeof d?.name === "string" && d.name.toLowerCase() === hostName.toLowerCase()
+				);
 	if (mine.some((d) => d.status === "pending")) return "pending";
 	if (mine.some((d) => d.status === "paired")) return "confirmed";
 	return "unknown";
@@ -47,12 +55,17 @@ export interface AccountFacts {
 export async function readAccount(
 	get: GetJson,
 	hostName: string,
-	wantConfirmation: boolean
+	wantConfirmation: boolean,
+	machineId?: string
 ): Promise<AccountFacts> {
 	const flag = codeAgentsAllowed(await get("/api/v2/feature-flags").catch(() => undefined));
 	const confirmation =
 		wantConfirmation && flag !== false
-			? confirmationOf(await get("/api/v2/code/devices").catch(() => undefined), hostName)
+			? confirmationOf(
+					await get("/api/v2/code/devices").catch(() => undefined),
+					hostName,
+					machineId
+				)
 			: "unknown";
 	return {
 		codeAgents: flag === undefined ? "unknown" : flag ? "allowed" : "not-allowed",

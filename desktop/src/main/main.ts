@@ -56,7 +56,7 @@ import { APP_LOG, ProfileLogs } from "./profileLogs.ts";
 import { mcpSummary, signInState, toolsInfo } from "./galopinInfo.ts";
 import { readAccount, type AccountFacts } from "./account.ts";
 import { parseFilesList } from "./files.ts";
-import { pairingMode, readCreds } from "./pairing.ts";
+import { pairingMode, readCreds, readMachineId } from "./pairing.ts";
 import { notPairedMessage, refreshProfile, setupRefusal, type GuardDeps } from "./profileGuard.ts";
 import { guardCerea, mayOpenExternally, NavChain, UI_CSP, type GuardState } from "./navGuard.ts";
 import { resolveUiFile, UI_ORIGIN } from "./uiProtocol.ts";
@@ -831,6 +831,7 @@ function registerWindowBrowserIpc(): void {
 const accountCache = new Map<string, { at: number; agent: boolean; facts: AccountFacts }>();
 const ACCOUNT_TTL_MS = 20_000;
 async function accountFor(p: Profile, agent: boolean): Promise<AccountFacts> {
+	const machineId = readMachineId(join(galopin.configDir(), "machine-id"));
 	const hit = accountCache.get(p.id);
 	if (hit && hit.agent === agent && Date.now() - hit.at < ACCOUNT_TTL_MS) return hit.facts;
 	const ses = session.fromPartition(ceraePartition(p.id));
@@ -842,7 +843,7 @@ async function accountFor(p: Profile, agent: boolean): Promise<AccountFacts> {
 		});
 		return res.ok ? ((await res.json()) as unknown) : undefined;
 	};
-	const facts = await readAccount(get, hostname(), agent);
+	const facts = await readAccount(get, hostname(), agent, machineId);
 	accountCache.set(p.id, { at: Date.now(), agent, facts });
 	return facts;
 }
