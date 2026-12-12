@@ -7,6 +7,7 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+- **One background tone (#605).** The Background tone setting is gone; every page uses the warm tone.
 - **The assistant adds to your knowledge bases (#606).** Ask it to keep something and it can now add it to a knowledge base of yours that the chat uses (attached to the chat or linked to its project), as well as to the project's files: text it writes, a file of the conversation (including one a tool or code made), an artifact, or a web page or document. Only bases you own are written (a shared base stays read-only), nothing is created, and web pages follow the same rules and approval as reading them. The chat shows a card with the base, the source and **Remove**. The tools are renamed `add_knowledge_file`, `replace_knowledge_file` and `list_knowledge_files`. No setting added.
 - **Quieter project settings and menus (#600).** The project settings page is about a third shorter: one card per group with dividers instead of a card per item, one line of help per section, plain list rows for files, notes and shares, and a stacked share form and full-width buttons on a phone. The knowledge base, Settings, Models and Schedules help text is shorter too, with the same warnings. Italian updated ("Aggiunta da te"). No setting added or removed.
 

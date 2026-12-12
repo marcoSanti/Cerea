@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { ACCENTS, ACCENT_SWATCHES, NEUTRALS, NEUTRAL_SWATCHES } from "../lib/utils/palettes";
+import { ACCENTS, ACCENT_SWATCHES } from "../lib/utils/palettes";
 
 /*
  * The palettes' contrast floor, measured from the shipped CSS rather than from
@@ -19,7 +19,7 @@ type Vars = Record<string, string>;
 function rules(css: string): Map<string, Vars> {
 	const out = new Map<string, Vars>();
 	for (const [, selector, body] of strip(css).matchAll(/([^{}@]+)\{([^{}]*)\}/g)) {
-		// `a, b { … }` applies to both selectors; the default tone is written that way.
+		// `a, b { … }` applies to both selectors.
 		for (const sel of selector.split(",").map((x) => x.trim())) {
 			const vars: Vars = out.get(sel) ?? {};
 			for (const [, name, value] of body.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) {
@@ -88,17 +88,16 @@ function contrast(a: string, b: string): number {
 	return (hi + 0.05) / (lo + 0.05);
 }
 
-/** What `<html class="dark"? data-accent data-neutral>` resolves every variable to. */
-function resolve(accent: string, neutral: string, dark: boolean): Vars {
+/** What `<html class="dark"? data-accent>` resolves every variable to. The one tone, warm, always applies. */
+function resolve(accent: string, tone: string, dark: boolean): Vars {
 	const vars: Vars = { ...defaultGray, ...defaultBlue, ...tokens.get(":root") };
 	if (dark) Object.assign(vars, tokens.get(".dark"));
-	const layers = [`:root[data-neutral="${neutral}"]`, `:root[data-accent="${accent}"]`];
-	if (dark)
-		layers.push(`:root.dark[data-neutral="${neutral}"]`, `:root.dark[data-accent="${accent}"]`);
-	// Neutral and accent set disjoint variables, so their order between each other is moot;
+	if (tone !== "warm") throw new Error(`unknown tone ${tone}`);
+	const layers = [":root:root", `:root[data-accent="${accent}"]`];
+	if (dark) layers.push(":root.dark:root", `:root.dark[data-accent="${accent}"]`);
+	// The tone and the accent set disjoint variables, so their order between each other is moot;
 	// the dark rules over the light ones is the cascade's (0,3,0) over (0,2,0).
-	// Blue is the default accent: no attribute, so no rule. The default tone is
-	// `neutral`, whose rules also match a bare <html>.
+	// Blue is the default accent: no attribute, so no rule.
 	for (const selector of layers) Object.assign(vars, palettes.get(selector));
 	return vars;
 }
@@ -203,7 +202,7 @@ function pairs(accent: string, neutral: string, dark: boolean): Pair[] {
 }
 
 const accents = ["blue", ...ACCENTS.filter((a) => a !== "blue")];
-const neutrals = [...NEUTRALS];
+const neutrals = ["warm"];
 
 describe("palette contrast (WCAG AA, 4.5:1)", () => {
 	for (const accent of accents) {
@@ -222,13 +221,14 @@ describe("palette contrast (WCAG AA, 4.5:1)", () => {
 });
 
 describe("palettes.css shape", () => {
-	it("defines exactly the accents and tones the picker offers", () => {
+	it("defines exactly the accents the picker offers, and no tone attribute", () => {
 		const found = (key: string) =>
 			[...palettes.keys()]
 				.map((s) => s.match(new RegExp(`^:root\\[${key}="(\\w+)"\\]$`))?.[1])
 				.filter((v): v is string => !!v);
 		expect(new Set(found("data-accent"))).toEqual(new Set(ACCENTS.filter((a) => a !== "blue")));
-		expect(new Set(found("data-neutral"))).toEqual(new Set(NEUTRALS));
+		expect(found("data-neutral")).toEqual([]);
+		expect(read("./palettes.css")).not.toMatch(/data-neutral/);
 	});
 
 	it("overrides in the dark block every token the light block overrides", () => {
@@ -243,9 +243,18 @@ describe("palettes.css shape", () => {
 		}
 	});
 
+	it("overrides in the dark block every token the tone overrides in light", () => {
+		const dark = palettes.get(":root.dark:root") ?? {};
+		for (const name of Object.keys(palettes.get(":root:root") ?? {}).filter((n) =>
+			n.startsWith("--colour-")
+		)) {
+			expect(Object.keys(dark), `the tone sets ${name}`).toContain(name);
+		}
+	});
+
 	it("keeps every accent's hover step distinct from its resting step", () => {
 		for (const accent of accents.filter((a) => a !== "blue")) {
-			const v = resolve(accent, "neutral", false);
+			const v = resolve(accent, "warm", false);
 			expect(v["--color-blue-700"]).not.toBe(v["--color-blue-600"]);
 			expect(v["--colour-accent-solid-hover"]).not.toBe(v["--colour-accent-solid"]);
 		}
@@ -254,12 +263,7 @@ describe("palettes.css shape", () => {
 	it("paints the picker's swatches with the colours the palettes really use", () => {
 		for (const accent of accents) {
 			expect(ACCENT_SWATCHES[accent as keyof typeof ACCENT_SWATCHES], accent).toBe(
-				resolve(accent, "neutral", false)["--colour-accent-solid"]
-			);
-		}
-		for (const neutral of neutrals) {
-			expect(NEUTRAL_SWATCHES[neutral as keyof typeof NEUTRAL_SWATCHES], neutral).toBe(
-				resolve("blue", neutral, false)["--color-gray-500"]
+				resolve(accent, "warm", false)["--colour-accent-solid"]
 			);
 		}
 	});
@@ -284,20 +288,6 @@ function oklabL(hex: string): number {
 	return 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
 }
 
-/** CIE76 ΔE: the metric the tone prototypes were measured in. */
-function deltaE(a: string, b: string): number {
-	const lab = (hex: string) => {
-		const [r, g, bl] = linear(hex);
-		const f = (t: number) => (t > 216 / 24389 ? Math.cbrt(t) : ((24389 / 27) * t + 16) / 116);
-		const fx = f((0.4124564 * r + 0.3575761 * g + 0.1804375 * bl) / 0.95047);
-		const fy = f(0.2126729 * r + 0.7151522 * g + 0.072175 * bl);
-		const fz = f((0.0193339 * r + 0.119192 * g + 0.9503041 * bl) / 1.08883);
-		return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
-	};
-	const [p, q] = [lab(a), lab(b)];
-	return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
-}
-
 describe("dark elevation ladder", () => {
 	for (const neutral of neutrals) {
 		it(`${neutral}: page < sidebar < card < composer, in steady lightness steps`, () => {
@@ -320,28 +310,10 @@ describe("dark elevation ladder", () => {
 	}
 });
 
-describe("the tones are clearly different", () => {
-	it("Cool is at least ΔE 3.5 from Neutral and from Warm on the light page", () => {
-		const page = (n: string, dark: boolean) => hexOf(resolve("blue", n, dark), "--colour-bg");
-		expect(deltaE(page("neutral", false), page("cool", false))).toBeGreaterThanOrEqual(3.5);
-		expect(deltaE(page("cool", false), page("warm", false))).toBeGreaterThanOrEqual(3.5);
-	});
-	it("Warm (the default) is a faint warmth, told apart from the pure greys", () => {
-		const page = (n: string, dark: boolean) => hexOf(resolve("blue", n, dark), "--colour-bg");
-		expect(deltaE(page("neutral", false), page("warm", false))).toBeGreaterThanOrEqual(1.2);
-		expect(hexOf(resolve("blue", "neutral", false), "--colour-bg")).toBe("#fafafa");
-		expect(hexOf(resolve("blue", "neutral", true), "--colour-bg")).toBe("#0e0e0e");
-	});
-	it("dark pages are told apart too", () => {
-		const page = (n: string) => hexOf(resolve("blue", n, true), "--colour-bg");
-		expect(deltaE(page("neutral"), page("cool"))).toBeGreaterThanOrEqual(2);
-		expect(deltaE(page("neutral"), page("warm"))).toBeGreaterThanOrEqual(0.5);
-		expect(deltaE(page("cool"), page("warm"))).toBeGreaterThanOrEqual(2);
-	});
-	it("Cool never turns navy: light page and ink stay near-neutral in lightness", () => {
-		const v = resolve("blue", "cool", false);
-		expect(oklabL(hexOf(v, "--colour-bg"))).toBeGreaterThan(0.95);
-		expect(oklabL(hexOf(v, "--colour-text"))).toBeLessThan(0.2);
+describe("the warm tone", () => {
+	it("is a faint warmth: an off-white page in light, a warm near-black in dark", () => {
+		expect(hexOf(resolve("blue", "warm", false), "--colour-bg")).toBe("#fbfaf7");
+		expect(hexOf(resolve("blue", "warm", true), "--colour-bg")).toBe("#0f0e0c");
 	});
 });
 

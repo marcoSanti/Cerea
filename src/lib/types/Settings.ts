@@ -1,5 +1,5 @@
 import { defaultModel } from "$lib/server/models";
-import type { Accent, Background, Neutral, Sidebar } from "$lib/utils/palettes";
+import type { Accent, Background, Sidebar } from "$lib/utils/palettes";
 import type { PushEventPrefs } from "$lib/utils/pushEvents";
 import type { Timestamps } from "./Timestamps";
 import type { User } from "./User";
@@ -176,8 +176,8 @@ export interface Settings extends Timestamps {
 
 	/**
 	 * The person's colour choices (Settings → Appearance), applied as
-	 * `data-accent` / `data-neutral` on `<html>` — see `$lib/utils/palettes`.
-	 * Absent means the default (blue, gray). Stored on the account, not in
+	 * `data-accent` / `data-sidebar` / `data-background` on `<html>` — see `$lib/utils/palettes`.
+	 * Absent means the default (blue). Stored on the account, not in
 	 * the browser, so they follow the person across devices.
 	 */
 	accent?: Accent;
@@ -186,7 +186,6 @@ export interface Settings extends Timestamps {
 	 * "no choice": the cookie, then Accept-Language, then English (`$lib/i18n/resolve`).
 	 */
 	locale?: string;
-	neutral?: Neutral;
 	/** Sidebar surface and the main-area background (Settings → Appearance). Absent means flat / none. */
 	sidebar?: Sidebar;
 	background?: Background;
@@ -228,7 +227,6 @@ export const DEFAULT_SETTINGS = {
 	directPaste: false,
 	hapticsEnabled: true,
 	accent: "blue",
-	neutral: "warm",
 	sidebar: "contrast",
 	background: "none",
 } satisfies SettingsEditable;
