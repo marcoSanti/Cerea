@@ -75,7 +75,7 @@ test("create a project on its page, attach a base afterwards, add a document, re
 	await expect(levels.nth(1)).toContainText("Project notes");
 	await expect(levels.nth(2)).toContainText("Project files");
 	await expect(levels.nth(3)).toContainText("Linked knowledge bases");
-	await expect(page.getByRole("heading", { name: "Read in full on every message" })).toBeVisible();
+	await expect(page.getByRole("heading", { name: "Sent with every message" })).toBeVisible();
 
 	// Link a knowledge base that exists only now.
 	const now = new Date();

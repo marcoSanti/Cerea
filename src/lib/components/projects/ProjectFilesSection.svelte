@@ -248,12 +248,12 @@
 			tags={{ strong }}
 		/>
 	</p>
-	<p class="mb-3 text-xs text-ink-muted" data-testid="project-files-quota">
-		{m["projects.documents.quota"]({ count: number(fileCount), max: number(maxFiles) })}
-	</p>
 
 	<div class="mb-3">
-		<div class="mb-1 flex justify-between text-xs text-ink-muted">
+		<div class="mb-1 flex flex-wrap justify-between gap-x-4 text-xs text-ink-muted">
+			<span data-testid="project-files-quota">
+				{m["projects.documents.quota"]({ count: number(fileCount), max: number(maxFiles) })}
+			</span>
 			<span>
 				{m["projects.documents.usage"]({
 					used: number(used),
@@ -319,11 +319,11 @@
 				</button>
 			</div>
 		{:else}
-			<ul class="space-y-2">
+			<ul class="divide-y divide-line">
 				{#each documents as doc (doc.id)}
-					<li class={s.card(doc.status !== "failed")}>
+					<li>
 						<div
-							class="flex flex-col gap-2 px-4 py-2.5 sm:flex-row sm:items-start sm:justify-between sm:gap-3"
+							class="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-3"
 						>
 							<div class="min-w-0 flex-1">
 								<p class="flex items-center gap-1.5 text-sm font-medium">
@@ -344,21 +344,19 @@
 										<span class="{s.PILL} {s.PILL_TONES.busy}"
 											>{m["projects.documents.preparing"]()}</span
 										>
-									{:else if doc.status === "ready"}
-										<span class="{s.PILL} {s.PILL_TONES.neutral}"
-											>{m["projects.documents.searchable"]()}</span
-										>
-									{:else}
+										·
+									{:else if doc.status !== "ready"}
 										<span class="{s.PILL} {s.PILL_TONES.bad}"
 											>{doc.hasText
 												? m["projects.documents.not_searchable"]()
 												: m["projects.documents.unreadable"]()}</span
 										>
+										·
 									{/if}
 									{#if doc.chars > 0}
-										· {m["projects.documents.chars"]({ count: number(doc.chars) })}
+										{m["projects.documents.chars"]({ count: number(doc.chars) })} ·
 									{/if}
-									· {#if doc.origin === "assistant"}
+									{#if doc.origin === "assistant"}
 										{doc.mine
 											? m["projects.documents.added_by_assistant_mine"]()
 											: m["projects.documents.added_by_assistant"]({ who: doc.addedBy })}
@@ -408,7 +406,7 @@
 									</button>
 									<button
 										type="button"
-										class={s.CARD_DESTRUCTIVE}
+										class={s.CARD_ACTION_DANGER}
 										aria-label={m["projects.documents.remove_label"]({ name: doc.name })}
 										onclick={() => remove(doc)}
 									>
@@ -424,7 +422,7 @@
 		{/if}
 	</div>
 	{#if showIndex}
-		<div class="mt-4">
+		<div class="mt-4 border-t border-line pt-4">
 			<ProjectPastChatsIndex {projectId} {shared} enabled />
 		</div>
 	{/if}

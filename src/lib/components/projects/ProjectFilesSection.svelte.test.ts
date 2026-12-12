@@ -241,7 +241,8 @@ describe("ProjectFilesSection", () => {
 			const before = calls.filter((c) => c.method === "GET" && c.url.endsWith(ROOT)).length;
 			files[0] = { ...files[0], status: "ready", hasText: true, chars: 300 };
 			await vi.advanceTimersByTimeAsync(3100);
-			await vi.waitFor(() => expect(shown("Searchable")).toBe(true));
+			await vi.waitFor(() => expect(shown("300 characters")).toBe(true));
+			expect(shown("Preparing")).toBe(false);
 			expect(
 				calls.filter((c) => c.method === "GET" && c.url.endsWith(ROOT)).length
 			).toBeGreaterThan(before);

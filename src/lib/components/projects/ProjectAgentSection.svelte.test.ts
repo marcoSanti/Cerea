@@ -104,7 +104,7 @@ describe("ProjectAgentSection", () => {
 	it("says it is personal, and explains what the permission word covers", async () => {
 		const screen = mount();
 		await expect
-			.element(screen.getByText("Only you: other members of a shared project set their own."))
+			.element(screen.getByText("Only for you: other members set their own."))
 			.toBeVisible();
 		await expect
 			.element(screen.getByText(/A session that already exists keeps its own/))

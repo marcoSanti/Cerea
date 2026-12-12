@@ -44,7 +44,6 @@
 	import { base } from "$app/paths";
 	import { goto } from "$app/navigation";
 	import { m } from "$lib/paraglide/messages";
-	import Rich from "$lib/i18n/Rich.svelte";
 	import { page } from "$app/state";
 	import { webSearchUnavailableReason } from "$lib/utils/webSearchAvailability";
 	import Switch from "$lib/components/Switch.svelte";
@@ -77,7 +76,6 @@
 	import LucideFolderOpen from "~icons/lucide/folder-open";
 	import LucideShapes from "~icons/lucide/shapes";
 	import ArtifactsList from "$lib/components/artifacts/ArtifactsList.svelte";
-	import LucideLibrary from "~icons/lucide/library";
 
 	interface ProjectConversation {
 		id: string;
@@ -502,22 +500,6 @@
 			!creating &&
 			!!project
 	);
-	/**
-	 * The level numbers a user sees, counted over the levels that are actually on
-	 * the page, in the order they are drawn (instructions, notes, then the
-	 * searched ones: files, linked knowledge bases, past chats): a create form has
-	 * no Notes or Files yet. The element ids keep their fixed names
-	 * (project-level-2 is the files, -3 the notes …): links and tests address those.
-	 */
-	const levelNo = $derived.by(() => {
-		const shown = [
-			"instructions",
-			...(!creating && project && memoryOn ? ["notes"] : []),
-			...(!creating && project ? ["files"] : []),
-			...(knowledgeOn ? ["knowledge", "past_chats"] : []),
-		];
-		return (level: string) => shown.indexOf(level) + 1;
-	});
 	/** The searched group is there when something in it is: files (saved project) or the knowledge sections. */
 	const searchedOn = $derived(knowledgeOn || (!creating && !!project));
 	/** The settings tab's index: the groups, and the numbered levels under them. */
@@ -525,20 +507,14 @@
 		{ id: "project-group-full", label: m["projects.page.group.full"]() },
 		{
 			id: "project-level-1",
-			label: m["projects.page.index.level"]({
-				n: levelNo("instructions"),
-				title: m["projects.page.level.instructions"](),
-			}),
+			label: m["projects.page.level.instructions"](),
 			nested: true,
 		},
 		...(!creating && project && memoryOn
 			? [
 					{
 						id: "project-level-3",
-						label: m["projects.page.index.level"]({
-							n: levelNo("notes"),
-							title: m["projects.page.level.notes"](),
-						}),
+						label: m["projects.page.level.notes"](),
 						nested: true,
 					},
 				]
@@ -550,10 +526,7 @@
 						? [
 								{
 									id: "project-level-2",
-									label: m["projects.page.index.level"]({
-										n: levelNo("files"),
-										title: m["projects.page.level.files"](),
-									}),
+									label: m["projects.page.level.files"](),
 									nested: true,
 								},
 							]
@@ -562,18 +535,12 @@
 						? [
 								{
 									id: "project-level-4",
-									label: m["projects.page.index.level"]({
-										n: levelNo("knowledge"),
-										title: m["projects.page.level.knowledge"](),
-									}),
+									label: m["projects.page.level.knowledge"](),
 									nested: true,
 								},
 								{
 									id: "project-level-5",
-									label: m["projects.page.index.level"]({
-										n: levelNo("past_chats"),
-										title: m["projects.page.level.past_chats"](),
-									}),
+									label: m["projects.page.level.past_chats"](),
 									nested: true,
 								},
 							]
@@ -585,8 +552,6 @@
 		...(project?.owned ? [{ id: "project-danger", label: m["projects.page.danger.title"]() }] : []),
 	]);
 </script>
-
-{#snippet strong(text: string)}<strong>{text}</strong>{/snippet}
 
 {#if moving}
 	<MoveToProjectModal
@@ -729,11 +694,7 @@
 					title={m["projects.page.group.full"]()}
 					note={m["projects.page.group.full_note"]()}
 				>
-					<SettingsSection
-						id="project-level-1"
-						pill={m["projects.page.pill.full"]({ n: levelNo("instructions") })}
-						title={m["projects.page.level.instructions"]()}
-					>
+					<SettingsSection id="project-level-1" title={m["projects.page.level.instructions"]()}>
 						<textarea
 							id="project-instructions"
 							form="project-form"
@@ -743,14 +704,10 @@
 							bind:value={instructions}
 							disabled={busy || !owned}
 						></textarea>
-						<p class={s.HINT}>{m["projects.page.instructions.hint"]()}</p>
 					</SettingsSection>
 
 					{#if !creating && project && memoryOn}
-						<SettingsSection
-							id="project-level-3"
-							pill={m["projects.page.pill.full"]({ n: levelNo("notes") })}
-						>
+						<SettingsSection id="project-level-3">
 							{#key project.id}
 								<ProjectMemorySection projectId={project.id} />
 							{/key}
@@ -765,10 +722,7 @@
 						note={m["projects.page.group.searched_note"]()}
 					>
 						{#if !creating && project}
-							<SettingsSection
-								id="project-level-2"
-								pill={m["projects.page.pill.files"]({ n: levelNo("files") })}
-							>
+							<SettingsSection id="project-level-2">
 								{#key project.id}
 									<ProjectFilesSection
 										projectId={project.id}
@@ -782,8 +736,6 @@
 							<SettingsSection
 								id="project-level-4"
 								testid="project-knowledge"
-								active={attached.length > 0}
-								pill={m["projects.page.pill.searched"]({ n: levelNo("knowledge") })}
 								title={m["projects.page.kb.title"]({ count: attached.length })}
 							>
 								{#snippet actions()}
@@ -792,18 +744,12 @@
 									</a>
 								{/snippet}
 								{#if attachedRows.length === 0}
-									<div class={s.EMPTY}>
-										<LucideLibrary class={s.EMPTY_ICON} />
-										<p class={s.EMPTY_TITLE}>{m["projects.page.kb.none.title"]()}</p>
-										<p class={s.EMPTY_DETAIL}>
-											{m["projects.page.kb.none.detail"]()}
-										</p>
-									</div>
+									<p class="mb-3 text-sm text-ink-muted">{m["projects.page.kb.none.title"]()}</p>
 								{:else}
 									<ul class="mb-3 space-y-1.5">
 										{#each attachedRows as row (row.id)}
 											<li
-												class="flex items-center justify-between gap-2 rounded-lg bg-accent-subtle px-3 py-1.5 text-sm"
+												class="flex min-h-11 items-center justify-between gap-2 rounded-lg bg-sunken px-3 py-1.5 text-sm"
 											>
 												<span class="min-w-0 truncate">{row.name}</span>
 												{#if owned}
@@ -825,7 +771,7 @@
 								{/if}
 
 								{#if owned}
-									<label for="project-kb-search" class={s.LABEL}
+									<label for="project-kb-search" class="sr-only"
 										>{m["projects.page.kb.attach_label"]()}</label
 									>
 									{#if stores.length === 0}
@@ -840,7 +786,7 @@
 										/>
 										<ul class="mt-2 max-h-52 space-y-1 overflow-y-auto">
 											{#each candidates as store (store.id)}
-												<li class="flex items-center justify-between gap-2 text-sm">
+												<li class="flex min-h-11 items-center justify-between gap-2 text-sm">
 													<span class="min-w-0 truncate">
 														{store.name}
 														<span class="text-xs text-ink-faint">
@@ -876,29 +822,22 @@
 										</ul>
 									{/if}
 								{/if}
-								<p class={s.HINT}>
-									<Rich parts={m["projects.page.kb.sharing_note"].parts({})} tags={{ strong }} />
-								</p>
+								<p class="{s.HINT} mt-3">{m["projects.page.kb.sharing_note"]()}</p>
 							</SettingsSection>
 
-							<SettingsSection
-								id="project-level-5"
-								active={indexPastChats}
-								pill={m["projects.page.pill.searched"]({ n: levelNo("past_chats") })}
-								title={m["projects.page.level.past_chats"]()}
-							>
+							<SettingsSection id="project-level-5" title={m["projects.page.level.past_chats"]()}>
 								<div class="space-y-3">
-									<label class="flex items-start gap-2 text-sm">
+									<label class="flex min-h-11 items-start gap-2 text-sm">
 										<input
 											type="checkbox"
 											form="project-form"
 											bind:checked={indexPastChats}
 											disabled={busy || !owned}
-											class="mt-0.5 accent-blue-600"
+											class="mt-0.5 size-4 accent-blue-600"
 										/>
 										<span>
 											{m["projects.page.past.label"]()}
-											<span class="block text-xs text-ink-muted">
+											<span class="mt-0.5 block text-xs text-ink-muted">
 												{m["projects.page.past.detail"]()}
 											</span>
 										</span>
@@ -913,7 +852,7 @@
 											type="number"
 											min="1"
 											max="20"
-											class="{s.INPUT} w-32"
+											class="{s.INPUT} sm:w-32"
 											bind:value={retrievalLimit}
 											disabled={busy || !owned}
 										/>
@@ -935,110 +874,117 @@
 				{/if}
 
 				<SettingsGroup id="project-group-new" title={m["projects.page.group.new_chats"]()}>
-					<div class="space-y-4">
-						<SettingsSection title={m["projects.page.defaults.title"]()}>
-							<div class="flex items-center gap-2">
-								<Switch
-									name="project-default-websearch"
-									bind:checked={defaultWebSearch}
-									disabled={busy || !owned || !!webSearchUnavailable}
-								/>
-								<span class="text-sm text-ink">{m["projects.page.defaults.web_search"]()}</span>
-							</div>
-							{#if webSearchUnavailable}
-								<p class="mt-1 text-xs text-warn">
-									{webSearchUnavailable}
-								</p>
-							{/if}
-						</SettingsSection>
-
-						{#if agentOn && project}
-							<SettingsSection id="project-agent" title={m["projects.agent.title"]()}>
-								<ProjectAgentSection projectId={project.id} />
-							</SettingsSection>
-						{/if}
-
-						{#if project?.owned}
-							<SettingsSection id="project-share" title={m["projects.page.share.title"]()}>
-								<form class="flex flex-wrap items-end gap-2" onsubmit={share}>
-									<div>
-										<label for="project-share-kind" class={s.LABEL}
-											>{m["projects.page.share.with"]()}</label
-										>
-										<select id="project-share-kind" class={s.INPUT} bind:value={shareKind}>
-											<option value="user">{m["projects.page.share.person"]()}</option>
-											<option value="group">{m["projects.page.share.group"]()}</option>
-										</select>
-									</div>
-									<div class="min-w-48 flex-1">
-										<label for="project-share-who" class={s.LABEL}>
-											{shareKind === "user"
-												? m["projects.page.share.email"]()
-												: m["projects.page.share.group_name"]()}
-										</label>
-										{#if shareKind === "group" && groups.length > 0}
-											<select id="project-share-who" class={s.INPUT} bind:value={shareWith}>
-												<option value="">{m["projects.page.share.choose"]()}</option>
-												{#each groups as group (group.id)}
-													<option value={group.name}>{group.name}</option>
-												{/each}
-											</select>
-										{:else}
-											<input
-												id="project-share-who"
-												class={s.INPUT}
-												placeholder={shareKind === "user"
-													? m["projects.page.share.email_placeholder"]()
-													: m["projects.page.share.group_placeholder"]()}
-												bind:value={shareWith}
-											/>
-										{/if}
-									</div>
-									<button type="submit" disabled={busy || !shareWith.trim()} class={s.PRIMARY}>
-										<LucideShare2 class="size-4" />
-										{m["projects.page.share.button"]()}
-									</button>
-								</form>
-
-								{#if project.shares.length > 0}
-									<ul class="mt-3 space-y-1">
-										{#each project.shares as entry (entry.kind + entry.principal)}
-											<li class="flex items-center justify-between gap-2 text-sm">
-												<span class="min-w-0 truncate">
-													{entry.principal}
-													<span class="text-xs text-ink-faint">
-														{entry.kind === "user"
-															? m["projects.page.share.kind_user"]()
-															: m["projects.page.share.kind_group"]()}
-													</span>
-												</span>
-												<button
-													type="button"
-													onclick={() => unshare(entry.kind, entry.principal)}
-													disabled={busy}
-													class={s.CARD_DESTRUCTIVE}
-												>
-													<LucideTrash2 class="size-3" />
-													{m["projects.page.share.remove"]()}
-												</button>
-											</li>
-										{/each}
-									</ul>
-								{/if}
-
-								{#if notice}
-									<p class="{s.NOTICE} mt-2">{notice}</p>
-								{/if}
-								<p class={s.HINT}>
-									<Rich parts={m["projects.page.share.note"].parts({})} tags={{ strong }} />
-								</p>
-							</SettingsSection>
-						{:else if project}
-							<p class="{s.HINT} mb-6">
-								{m["projects.page.shared_note"]()}
+					<SettingsSection>
+						<div class="flex min-h-11 items-center gap-3">
+							<Switch
+								name="project-default-websearch"
+								bind:checked={defaultWebSearch}
+								disabled={busy || !owned || !!webSearchUnavailable}
+							/>
+							<span class="text-sm text-ink">{m["projects.page.defaults.web_search"]()}</span>
+						</div>
+						{#if webSearchUnavailable}
+							<p class="mt-1 text-xs text-warn">
+								{webSearchUnavailable}
 							</p>
 						{/if}
-					</div>
+					</SettingsSection>
+
+					{#if agentOn && project}
+						<SettingsSection id="project-agent" title={m["projects.agent.title"]()}>
+							<ProjectAgentSection projectId={project.id} />
+						</SettingsSection>
+					{/if}
+
+					{#if project?.owned}
+						<SettingsSection id="project-share" title={m["projects.page.share.title"]()}>
+							<form
+								class="grid gap-3 sm:grid-cols-[9rem_minmax(0,1fr)_auto] sm:items-end"
+								onsubmit={share}
+							>
+								<div>
+									<label for="project-share-kind" class={s.LABEL}
+										>{m["projects.page.share.with"]()}</label
+									>
+									<select id="project-share-kind" class={s.SELECT_NATIVE} bind:value={shareKind}>
+										<option value="user">{m["projects.page.share.person"]()}</option>
+										<option value="group">{m["projects.page.share.group"]()}</option>
+									</select>
+								</div>
+								<div class="min-w-0">
+									<label for="project-share-who" class={s.LABEL}>
+										{shareKind === "user"
+											? m["projects.page.share.email"]()
+											: m["projects.page.share.group_name"]()}
+									</label>
+									{#if shareKind === "group" && groups.length > 0}
+										<select id="project-share-who" class={s.SELECT_NATIVE} bind:value={shareWith}>
+											<option value="">{m["projects.page.share.choose"]()}</option>
+											{#each groups as group (group.id)}
+												<option value={group.name}>{group.name}</option>
+											{/each}
+										</select>
+									{:else}
+										<input
+											id="project-share-who"
+											class={s.INPUT}
+											placeholder={shareKind === "user"
+												? m["projects.page.share.email_placeholder"]()
+												: m["projects.page.share.group_placeholder"]()}
+											bind:value={shareWith}
+										/>
+									{/if}
+								</div>
+								<button
+									type="submit"
+									disabled={busy || !shareWith.trim()}
+									class="{s.PRIMARY} max-sm:justify-center"
+								>
+									<LucideShare2 class="size-4" />
+									{m["projects.page.share.button"]()}
+								</button>
+							</form>
+
+							{#if project.shares.length > 0}
+								<ul class="mt-3 divide-y divide-line">
+									{#each project.shares as entry (entry.kind + entry.principal)}
+										<li class="flex min-h-11 items-center justify-between gap-2 py-1.5 text-sm">
+											<span class="min-w-0 truncate">
+												{entry.principal}
+												<span class="text-xs text-ink-faint">
+													{entry.kind === "user"
+														? m["projects.page.share.kind_user"]()
+														: m["projects.page.share.kind_group"]()}
+												</span>
+											</span>
+											<button
+												type="button"
+												onclick={() => unshare(entry.kind, entry.principal)}
+												disabled={busy}
+												class={s.CARD_ACTION_DANGER}
+											>
+												<LucideTrash2 class="size-3" />
+												{m["projects.page.share.remove"]()}
+											</button>
+										</li>
+									{/each}
+								</ul>
+							{/if}
+
+							{#if notice}
+								<p class="{s.NOTICE} mt-2">{notice}</p>
+							{/if}
+							<p class="{s.HINT} mt-3">
+								{m["projects.page.share.note"]()}
+							</p>
+						</SettingsSection>
+					{:else if project}
+						<SettingsSection>
+							<p class="text-xs text-ink-muted">
+								{m["projects.page.shared_note"]()}
+							</p>
+						</SettingsSection>
+					{/if}
 				</SettingsGroup>
 
 				{#if owned}
@@ -1065,14 +1011,14 @@
 						aria-labelledby="project-danger-title"
 						class="scroll-mt-2 rounded-lg border border-danger/25 p-4 pb-4"
 					>
-						<h2 id="project-danger-title" class="mb-3 text-base font-semibold text-danger">
+						<h2 id="project-danger-title" class="mb-3 text-sm font-semibold text-danger">
 							{m["projects.page.danger.title"]()}
 						</h2>
 						<button
 							type="button"
 							onclick={() => (deletingProject = true)}
 							disabled={busy}
-							class={s.CARD_DESTRUCTIVE}
+							class="{s.CARD_DESTRUCTIVE} max-sm:w-full max-sm:justify-center"
 						>
 							<LucideTrash2 class="size-3" />
 							{m["projects.page.delete.button"]()}
@@ -1122,8 +1068,8 @@
 						</button>
 					</div>
 
-					<section class={s.card(false)}>
-						<div class="p-4">
+					<section>
+						<div>
 							<h2 class={s.SECTION_TITLE}>
 								{m["projects.page.chats.title"]({ count: conversations.length })}
 							</h2>

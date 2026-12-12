@@ -262,9 +262,9 @@
 </script>
 
 <div data-testid="project-agent" class="space-y-3" {hidden}>
-	<p class="text-xs text-ink-muted">{m["projects.agent.description"]()}</p>
-	<p class="text-xs font-medium text-ink-muted" data-testid="project-agent-personal">
-		{m["projects.agent.only_you"]()}
+	<p class="text-xs text-ink-muted">
+		{m["projects.agent.description"]()}
+		<span data-testid="project-agent-personal">{m["projects.agent.only_you"]()}</span>
 	</p>
 
 	{#if sk.visible}
@@ -344,7 +344,7 @@
 			<div
 				role="radiogroup"
 				aria-labelledby="project-agent-permission"
-				class="flex flex-wrap gap-2"
+				class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap"
 			>
 				{#each PERMISSIONS as p (p.mode)}
 					<button
@@ -362,7 +362,6 @@
 				{/each}
 			</div>
 			<p class={s.HINT}>{m["projects.agent.permission_hint"]()}</p>
-			<p class={s.HINT}>{m["projects.agent.permission_scope"]()}</p>
 		</div>
 
 		{#if deviceId}

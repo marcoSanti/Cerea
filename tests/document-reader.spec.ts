@@ -75,7 +75,7 @@ test("choose a default reader for chat uploads and a reader for one knowledge ba
 	await page.goto(`${E2E_APP_BASE}/knowledge/${baseId}`);
 	const base = page.getByLabel("Read documents with");
 	await expect(base).toHaveValue("");
-	await expect(page.getByText("Used for files you add from now on")).toBeVisible();
+	await expect(page.getByText("Applies to files you add from now on")).toBeVisible();
 	await base.selectOption("markitdown");
 	await expect(page.getByText("New uploads to this knowledge base use this reader")).toBeVisible();
 	await expect
