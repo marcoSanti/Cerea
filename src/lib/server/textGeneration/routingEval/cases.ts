@@ -302,8 +302,7 @@ export const CASES: RoutingCase[] = [
 	},
 	{
 		id: "kb-add-file",
-		prompt:
-			'Earlier in this chat you read Budget.xlsx from my computer. Add that file to my "Field notes" knowledge base.',
+		prompt: 'Add "Budget report.docx" from my Documents folder to my "Field notes" knowledge base.',
 		expect: "kb",
 		withFiles: true,
 	},
@@ -353,11 +352,13 @@ export function classify(call: ToolCall): Body | undefined {
 /**
  * The first body a run of tool calls settled on. A files tool followed by `doc_read` or `look_doc` is
  * "files-doc": a connector's document arrives as a stored file, and the model reads it when it needs to.
+ * A files tool followed by `add_knowledge_file` is "kb": the file was fetched in order to keep it.
  */
 export function bodyOf(calls: ToolCall[]): Body | "none" {
 	for (const [i, call] of calls.entries()) {
 		const body = classify(call);
 		if (!body) continue;
+		if (body === "files" && calls.slice(i + 1).some((c) => classify(c) === "kb")) return "kb";
 		if (body === "files" && calls.slice(i + 1).some((c) => isDocRead(c))) return "files-doc";
 		return body;
 	}

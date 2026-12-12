@@ -164,16 +164,6 @@ const FILES_TOOLS = [
 		properties: { file: { type: "string" }, pages: { type: "string" } },
 		required: ["file"],
 	}),
-	fn(
-		"add_knowledge_file",
-		"Keep a file in a knowledge base so later answers search it. Give exactly one source: text, from_file (a file of this conversation, including one a tool made) or from_artifact.",
-		{
-			knowledge_base: { type: "string" },
-			name: { type: "string" },
-			from_file: { type: "string" },
-			text: { type: "string" },
-		}
-	),
 ];
 
 /**
