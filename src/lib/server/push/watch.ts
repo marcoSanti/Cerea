@@ -16,6 +16,10 @@
  *   for one thing.
  * - **A chat generation** (`chatTurnFinished`), default off.
  *
+ * A root session that ends (busy to idle, nothing asked, no subagent at work) is also told to
+ * `code/chatWake.ts` (`sessionEnded`): when a chat started it, that chat is picked up and the
+ * wake sends the notification, so the generic "An agent finished" push is left out.
+ *
  * State here is in memory and bounded; a restart forgets a turn in flight,
  * which loses one notification and never sends a wrong one.
  */
@@ -56,6 +60,16 @@ interface Deps {
 		envelope: Envelope,
 		send: (body: string) => void
 	) => void;
+	/**
+	 * A root session ended (ADR 0106 amendment). Resolves true when a chat will be picked up for it,
+	 * which then owns the notification. Absent in specs of the push triggers alone.
+	 */
+	sessionEnded?: (
+		userId: ObjectId,
+		deviceId: string,
+		sessionId: string,
+		outcome: "ended" | "failed"
+	) => Promise<boolean>;
 }
 
 const realDeps: Deps = {
@@ -69,6 +83,9 @@ const realDeps: Deps = {
 			.then((m) => m.observeRelayAsk(u, d, e, send))
 			.catch((err) => logger.warn({ err: String(err) }, "relay: could not record an ask"));
 	},
+	// Loaded when used: the wake reaches the machine link, which reaches this module.
+	sessionEnded: async (u, d, s, o) =>
+		(await import("$lib/server/code/chatWake")).onAgentSessionEnded(u, d, s, o),
 };
 
 const MAX_TRACKED = 2000;
@@ -91,6 +108,13 @@ const scheduledSessions = new Map<
  */
 const workingChildren = new Map<string, Map<string, number>>();
 const announced = new Map<string, number>();
+/** Asks (approvals, questions) not yet answered, by `device:requestId`, with the root session they belong to. */
+const openAsks = new Map<string, string>();
+
+function hasOpenAsk(rootKey: string): boolean {
+	for (const root of openAsks.values()) if (root === rootKey) return true;
+	return false;
+}
 
 /** Forget children that stopped reporting (a missed idle) and keep the map bounded. */
 function pruneChildren(now: number) {
@@ -153,6 +177,8 @@ export function observeMachineEvent(
 		case "permission.asked":
 		case "question.asked": {
 			const id = event.request.id;
+			if (openAsks.size >= MAX_TRACKED) openAsks.delete(openAsks.keys().next().value as string);
+			openAsks.set(`${deviceId}:${id}`, key(deviceId, envelope.rootSessionId ?? sessionId));
 			if (!firstTime(`${deviceId}:${id}`, deps.now())) return;
 			let sent = false;
 			const push = (note?: string) => {
@@ -230,6 +256,12 @@ export function observeMachineEvent(
 			turnEnded(userId, deviceId, envelope, turn, deps);
 			return;
 		}
+		case "permission.replied":
+			openAsks.delete(`${deviceId}:${event.requestId}`);
+			return;
+		case "question.resolved":
+			openAsks.delete(`${deviceId}:${event.requestId}`);
+			return;
 		case "error": {
 			const turn = turns.get(key(deviceId, sessionId));
 			if (turn) turn.failed = true;
@@ -283,15 +315,33 @@ function turnEnded(
 	}
 	// A subagent finishing is part of its parent's turn, not an event.
 	if (envelope.rootSessionId && envelope.rootSessionId !== sessionId) return;
-	if (deps.now() - turn.busySince < LONG_TURN_MS) return;
-	deps.notify(userId, "agentTurn", {
-		title: turn.failed ? "An agent stopped with an error" : "An agent finished",
-		body: turn.failed
-			? "A long coding turn ended with an error."
-			: "A long coding turn has finished.",
-		path: agentUrl(deviceId, sessionId),
-		tag: `turn-${sessionId}`,
-	});
+	const generic = () => {
+		if (deps.now() - turn.busySince < LONG_TURN_MS) return;
+		deps.notify(userId, "agentTurn", {
+			title: turn.failed ? "An agent stopped with an error" : "An agent finished",
+			body: turn.failed
+				? "A long coding turn ended with an error."
+				: "A long coding turn has finished.",
+			path: agentUrl(deviceId, sessionId),
+			tag: `turn-${sessionId}`,
+		});
+	};
+	// Not an end while an approval or a question is open, or a subagent is at work: the end that
+	// follows the answer (or the subagent's report) is the one that counts.
+	const rk = key(deviceId, sessionId);
+	if (!deps.sessionEnded || hasOpenAsk(rk) || workingChildren.get(rk)?.size) {
+		generic();
+		return;
+	}
+	deps.sessionEnded(userId, deviceId, sessionId, turn.failed ? "failed" : "ended").then(
+		(claimed) => {
+			if (!claimed) generic();
+		},
+		(err) => {
+			logger.warn({ err: String(err) }, "chat wake: could not queue");
+			generic();
+		}
+	);
 }
 
 /**
@@ -366,6 +416,7 @@ export function _resetWatchState(): void {
 	scheduledSessions.clear();
 	workingChildren.clear();
 	announced.clear();
+	openAsks.clear();
 }
 
 /** Log-and-continue wrapper for the call sites: a push must never break what it reports. */

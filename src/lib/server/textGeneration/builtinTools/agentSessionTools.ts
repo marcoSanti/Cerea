@@ -15,6 +15,9 @@ import {
 	workspaceNameOn,
 } from "$lib/server/code/agentSessions";
 import { authTimeFresh, sessionAuthFresh } from "$lib/server/code/stepUp";
+import { rememberChat, wakesAvailable } from "$lib/server/code/chatWake";
+import { isGatewayPreset } from "$lib/server/identity/gatewayLogin";
+import { scheduleGrantUsable } from "$lib/server/schedules/grants";
 import { getProjectAgentProfile, profileView } from "$lib/server/projectAgentProfiles";
 import { narrowSessionToProfile } from "$lib/server/code/sessionConnectors";
 import { MessageUpdateType, type MessageAgentSessionUpdate } from "$lib/types/MessageUpdate";
@@ -31,7 +34,9 @@ import type { BuiltinTool, BuiltinToolResult } from "./types";
  * (`code/agentSessions.ts`).
  *
  * - Not waiting: `agent_start` and `agent_send` return as soon as the prompt is accepted; the
- *   result is read later with `agent_read`.
+ *   result is read later with `agent_read`. When the session finishes or fails, this chat is
+ *   picked up automatically (`code/chatWake.ts`): both tools remember the chat, and the first
+ *   `agent_start` of a chat without the user's background sign-in says so on its card, once.
  * - Only the caller's own machines: every id is resolved against the caller's devices, and any
  *   other id is refused as if it did not exist.
  * - `agent_start` and `agent_send` act, so they go through the approval policy (ADR 0075, gated
@@ -148,9 +153,11 @@ function card(
 	action: "started" | "prompted",
 	device: CodeDevice,
 	session: Session,
-	workspace: string
+	workspace: string,
+	wake?: "needs-access"
 ): MessageAgentSessionUpdate {
 	return {
+		...(wake ? { wake } : {}),
 		type: MessageUpdateType.AgentSession,
 		action,
 		deviceId: device._id.toString(),
@@ -166,6 +173,51 @@ async function workspaceLabel(link: MachineLink, workspaceId: string): Promise<s
 		return (await workspaceNameOn(link, workspaceId)) ?? workspaceId;
 	} catch {
 		return workspaceId;
+	}
+}
+
+// -- picking the chat up again --------------------------------------------------------------------
+
+/** Note the chat for the session, so its end wakes it. Never fails the call. */
+async function remember(
+	userId: ObjectId,
+	ctx: AgentToolContext,
+	device: CodeDevice,
+	session: Session,
+	workspace: string
+): Promise<void> {
+	if (!ctx.conversationId || !wakesAvailable()) return;
+	await rememberChat(userId, {
+		deviceId: device._id.toString(),
+		sessionId: session.id,
+		conversationId: ctx.conversationId,
+		workspaceId: session.workspaceId,
+		title: clip(session.title, MAX_TITLE),
+		machine: device.name,
+		workspace,
+	});
+}
+
+/**
+ * Whether this start should ask for the background sign-in the wake needs: the user has none the
+ * background can use, and this chat has not asked yet. Asked once per chat, on the first start.
+ */
+async function needsWakeAccess(userId: ObjectId, ctx: AgentToolContext): Promise<boolean> {
+	if (!ctx.conversationId || !wakesAvailable() || !isGatewayPreset()) return false;
+	try {
+		if (await scheduleGrantUsable(userId)) return false;
+		const asked = await collections.conversations.countDocuments(
+			{
+				_id: ctx.conversationId,
+				messages: {
+					$elemMatch: { updates: { $elemMatch: { type: "agentSession", wake: "needs-access" } } },
+				},
+			},
+			{ limit: 1 }
+		);
+		return asked === 0;
+	} catch {
+		return false;
 	}
 }
 
@@ -339,6 +391,8 @@ async function startSession(
 		outcome: "ok",
 	});
 	const word = { ask: "Ask", auto: "Auto", allow: "Allow", deny: "Deny" }[permissionMode];
+	await remember(userId, ctx, device, session, workspace);
+	const askAccess = await needsWakeAccess(userId, ctx);
 	return {
 		text: JSON.stringify({
 			started: true,
@@ -349,9 +403,15 @@ async function startSession(
 			machine: device.name,
 			workspace,
 			permissionMode: word,
-			note: "The prompt was sent; the session is working on it. Do not wait: read the result later with agent_read when the user asks.",
+			note:
+				"The prompt was sent; the session is working on it. Do not wait. " +
+				(wakesAvailable() && !askAccess
+					? "When it finishes or fails this chat is picked up again with a message naming the session: read the result then with agent_read."
+					: "Read the result later with agent_read when the user asks."),
 		}),
-		extraUpdates: [card("started", device, session, workspace)],
+		extraUpdates: [
+			card("started", device, session, workspace, askAccess ? "needs-access" : undefined),
+		],
 	};
 }
 
@@ -416,6 +476,7 @@ async function sendToSession(
 	}
 	await recordCodeAuditRow(userId, { action: "agent.send", ...audit, outcome: "ok" });
 	const workspace = await workspaceLabel(link, session.workspaceId);
+	await remember(userId, ctx, device, session, workspace);
 	return {
 		text: JSON.stringify({
 			prompted: true,
@@ -423,7 +484,9 @@ async function sendToSession(
 			workspaceId: session.workspaceId,
 			sessionId: session.id,
 			title: session.title,
-			note: "The prompt was sent; the session keeps its own permission setting. Do not wait: read the result later with agent_read when the user asks.",
+			note: wakesAvailable()
+				? "The prompt was sent; the session keeps its own permission setting. Do not wait: when it finishes or fails this chat is picked up again with a message naming the session; read the result then with agent_read."
+				: "The prompt was sent; the session keeps its own permission setting. Do not wait: read the result later with agent_read when the user asks.",
 		}),
 		extraUpdates: [card("prompted", device, session, workspace)],
 	};
@@ -651,8 +714,9 @@ export function createAgentSessionBuiltins(options: {
 			name: AGENT_START_TOOL_NAME,
 			preprompt:
 				"agent_start and agent_send hand work to a coding agent on the user's own machine and return at once: " +
-				"never wait for the result. Tell the user the session was started or prompted, and read it with agent_read " +
-				"only later (when they ask, or in a later turn). Write the prompt self-contained: the agent cannot see this chat." +
+				"never wait for the result. Tell the user the session was started or prompted. When it finishes or fails " +
+				"this chat is picked up again by a message naming the session (read it then with agent_read; until then " +
+				"read it only when the user asks). Write the prompt self-contained: the agent cannot see this chat." +
 				defaultLine,
 			definition: {
 				type: "function",

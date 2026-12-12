@@ -708,8 +708,36 @@ least one paired computer:
   agent from repository content, so it is marked as untrusted outside text, like a fetched web page.
 
 **Nothing waits.** `agent_start` and `agent_send` return as soon as the prompt is accepted; the chat
-reads the result later with `agent_read`, when the user asks. The chat keeps a card for each
-start or send (title, computer and workspace, live state, **Open in /code**).
+reads the result with `agent_read` when the session ends (see [When a session ends](#when-a-session-ends))
+or when the user asks. The chat keeps a card for each start or send (title, computer and workspace,
+live state, **Open in /code**).
+
+### When a session ends
+
+A chat picks up by itself when a session it started, or last prompted, **finishes or fails**. Only that
+chat is picked up. A session waiting for an approval or a question does not count: its card reaches
+the user by notification as before, and the end that follows the answer is the one that picks the chat
+up.
+
+- **What the chat gets.** A short message naming each session and how it ended (for example
+  `[Agent session "Fix the build" on Laptop finished]`) and the ids `agent_read` takes. Never the
+  session's own text: the chat reads that with `agent_read`, whose output stays untrusted.
+- **Sessions ending together** (within about 20 seconds, at most a minute after the first) make one
+  pick-up. A chat that is still answering is waited for: the pick-up runs when its turn has ended.
+- **At most five pick-ups per chat per hour.** Past that the end only notifies, marks the chat unread and
+  leaves a line on the session's card.
+- **Access.** The turn runs on the user's background sign-in, the one scheduled chats use. The first
+  `agent_start` of a chat that has none says so on its card, once, with a **Sign in to allow it** button.
+  Without it a session's end still notifies and marks the chat unread, but runs no turn, and the card says how
+  to allow it. Off a gateway no per-user sign-in is needed.
+- **Approvals follow the chat's own setting.** On manual approval a tool that needs one is parked as a
+  card in the chat, with a notification, and goes on when the user answers; on always-allow it just runs.
+  (A scheduled chat on Ask refuses such a tool; a pick-up does not.)
+- **Switches.** Pick-ups need `CODE_AGENTS_ENABLED` and scheduled actions not switched off
+  (`CHAT_SCHEDULES_ENABLED`); there is no setting of their own.
+- **Restarts.** The pick-up waits in a small queue in the database (`chatWakes`), claimed with a lease like
+  a schedule, so a restart between the end and the turn loses nothing and two instances never run the same one.
+  Which chat started which session is kept 30 days after the session's last prompt (`agentSessionChats`).
 
 **Permission posture.** `agent_start` and `agent_send` act on a computer, so they follow the chat's
 tool-approval policy (the approval card on Ask; no card on always-allow); `agent_sessions` and

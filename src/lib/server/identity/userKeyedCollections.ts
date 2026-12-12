@@ -564,6 +564,28 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		},
 	},
 	{
+		name: "agentSessionChats",
+		owner: "userId",
+		// Unique on (userId, deviceId, sessionId): a collision means both accounts kept a row for one
+		// session id of one machine, which only one of them can own; the target's stays.
+		mergeRule: "reassign-unique-keep-target",
+		eraseRule: "by-owner",
+		ownerField: "userId",
+		merge: (stray, target) =>
+			reassignWithUniqueConflict(collections.agentSessionChats, "userId", stray, target),
+		erase: (userId) => eraseByField(collections.agentSessionChats, "userId", userId),
+	},
+	{
+		name: "chatWakes",
+		owner: "userId",
+		// A pick-up queued for a chat that moves with the account (its conversation is reassigned).
+		mergeRule: "reassign",
+		eraseRule: "by-owner",
+		ownerField: "userId",
+		merge: (stray, target) => reassignSimple(collections.chatWakes, "userId", stray, target),
+		erase: (userId) => eraseByField(collections.chatWakes, "userId", userId),
+	},
+	{
 		name: "projects",
 		owner: "userId",
 		mergeRule: "reassign",

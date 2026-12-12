@@ -1691,7 +1691,10 @@ export async function* runMcpFlow({
 						webFetchAllowedUrls: allowedFetchUrls,
 						...(imageGeneration?.askFirst ? { askBeforeImages: true } : {}),
 						// Nobody to ask: a call that needs approval is refused, as a sub-agent's is.
-						...(locals?.scheduledRun ? { unattended: true } : {}),
+						// (A woken chat parks on a card instead: its person is told by push.)
+						...(locals?.scheduledRun && !locals.scheduledRun.parkApprovals
+							? { unattended: true }
+							: {}),
 					},
 				});
 				let toolMsgCount = 0;

@@ -1,0 +1,60 @@
+import type { ObjectId } from "mongodb";
+import type { Timestamps } from "./Timestamps";
+
+/**
+ * Which chat started, or last prompted, a coding-agent session (ADR 0106 amendment): the chat that
+ * is picked up when the session ends. One row per (user, machine, session); `agent_start` and
+ * `agent_send` write it, a later prompt from another chat takes it over. Owner-keyed: a session
+ * of another user never matches. Expires 30 days after its last prompt.
+ */
+export interface AgentSessionChat extends Timestamps {
+	_id: ObjectId;
+	userId: ObjectId;
+	deviceId: string;
+	sessionId: string;
+	conversationId: ObjectId;
+	/** The title and names the chat knew the session by when it was started (never the machine's later renames). */
+	title: string;
+	machine: string;
+	workspaceId: string;
+	workspace: string;
+}
+
+export type WakeOutcome = "ended" | "failed";
+
+/** One session that ended, as the woken turn's header names it. */
+export interface WakeSession {
+	deviceId: string;
+	workspaceId: string;
+	sessionId: string;
+	title: string;
+	machine: string;
+	workspace: string;
+	outcome: WakeOutcome;
+}
+
+/**
+ * A pending pick-up of a chat: the small persisted queue behind the wake. `queued` rows wait for
+ * `dueAt` (the debounce, and the wait for a running turn); a runner claims one by taking its lease
+ * (`running`), so no two instances run the same wake and a crash leaves a row whose lease expires
+ * and is claimed again. `done` rows are the record the hourly cap counts (`ranAt`), kept two days.
+ */
+export interface ChatWake extends Timestamps {
+	_id: ObjectId;
+	userId: ObjectId;
+	conversationId: ObjectId;
+	sessions: WakeSession[];
+	state: "queued" | "running" | "done";
+	/** When a queued row may run: the last session's end plus the debounce, pushed back while a turn runs. */
+	dueAt: Date;
+	leaseUntil?: Date | null;
+	leaseOwner?: string | null;
+	attempts: number;
+	/**
+	 * How it ended: `turn` (a turn was run), `capped` (the hourly cap), `no-access` (no background
+	 * grant), `switched-off`, `nothing` (every session was already going on again) or `gone` (the chat).
+	 */
+	result?: "turn" | "capped" | "no-access" | "switched-off" | "nothing" | "gone" | "failed";
+	/** When a turn was started for it: the cap counts these. */
+	ranAt?: Date;
+}

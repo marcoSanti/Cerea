@@ -21,11 +21,16 @@ export function resolveToolApprovalPolicy(
  * other turn, they are what the person's own settings and the chat say.
  */
 export function approvalStateFor(input: {
-	scheduledRun?: { permissionMode: "ask" | "allow" };
+	scheduledRun?: { permissionMode: "ask" | "allow"; parkApprovals?: true };
 	policy: "always-allow" | "manual";
 	approvedTools: readonly string[];
 }): { policy: "always-allow" | "manual"; approvedTools: Set<string> } {
-	if (input.scheduledRun && input.scheduledRun.permissionMode !== "allow") {
+	// A chat woken by a finished agent session (`parkApprovals`) follows the chat's own policy: a card.
+	if (
+		input.scheduledRun &&
+		!input.scheduledRun.parkApprovals &&
+		input.scheduledRun.permissionMode !== "allow"
+	) {
 		return { policy: "manual", approvedTools: new Set() };
 	}
 	return { policy: input.policy, approvedTools: new Set(input.approvedTools) };

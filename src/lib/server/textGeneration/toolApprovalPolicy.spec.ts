@@ -64,3 +64,17 @@ describe("approvalStateFor", () => {
 		}
 	});
 });
+
+describe("approvalStateFor for a chat woken by a finished agent session", () => {
+	it("follows the chat's own policy and grants, as an attended turn does: a card, not a refusal", () => {
+		for (const policy of ["manual", "always-allow"] as const) {
+			const state = approvalStateFor({
+				scheduledRun: { permissionMode: "allow", parkApprovals: true },
+				policy,
+				approvedTools: ["hf:do_thing"],
+			});
+			expect(state.policy).toBe(policy);
+			expect([...state.approvedTools]).toEqual(["hf:do_thing"]);
+		}
+	});
+});
