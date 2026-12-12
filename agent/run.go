@@ -406,11 +406,7 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 		MachineName: machineName,
 		Cred:        sh,
 		Hello: func() link.Hello {
-			h := buildHello(back, effectiveUpgradePolicy(pol, mc.policyPath))
-			if connectors.Configured() {
-				h.Machine.Capabilities["mcp"] = true
-			}
-			return h
+			return buildHello(back, effectiveUpgradePolicy(pol, mc.policyPath))
 		},
 		Handler: mc,
 		Binary:  mc,
@@ -619,8 +615,9 @@ func buildHello(back backend.Backend, pol policy.Policy) link.Hello {
 		// coord.* machine calls and answers the coord.* requests. Whether the
 		// owner allows it is the policy's relayedCoordination, reported apart.
 		"relayedCoordination": caps.AgentTools,
-		// Local MCP connectors (§10.2): run sets it when an mcp.json exists.
-		"mcp": false,
+		// Local MCP connectors (§10.2, §10.8): always true, since the built-in cerea-files
+		// can appear at any time and Cerea lists connectors only for machines that say so.
+		"mcp": true,
 		// session.changes (PROTOCOL.md §6): what the agent changed in a turn.
 		"sessionChanges": true,
 		// Secret rules (PROTOCOL.md §6, C175): this build reads the word "rules" for

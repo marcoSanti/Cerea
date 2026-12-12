@@ -61,6 +61,8 @@ type Config struct {
 	// LocalExclude names servers the in-process (agent session) connector path
 	// must never reach: LocalTools and LocalCall refuse them.
 	LocalExclude map[string]bool
+	// Builtins are the connectors galopin serves itself (builtin.go).
+	Builtins []*Builtin
 	// OpenCheck is how long an opened process is watched for an immediate
 	// exit (default 150 ms).
 	OpenCheck  time.Duration
@@ -161,16 +163,56 @@ func (h *Hub) Tokens() *TokenStore { return h.tokens }
 // Configured reports whether mcp.json exists, which is what makes an agent
 // machine say mcp in its hello.
 func (h *Hub) Configured() bool {
-	_, err := os.Stat(h.cfg.Path)
-	return err == nil
+	if _, err := os.Stat(h.cfg.Path); err == nil {
+		return true
+	}
+	return h.builtinPresent()
+}
+
+func (h *Hub) builtinPresent() bool {
+	for _, b := range h.cfg.Builtins {
+		if b.Present != nil && b.Present() {
+			return true
+		}
+	}
+	return false
 }
 
 func (h *Hub) fileSignature() string {
-	st, err := os.Stat(h.cfg.Path)
-	if err != nil {
-		return "absent"
+	sig := "absent"
+	if st, err := os.Stat(h.cfg.Path); err == nil {
+		sig = fmt.Sprintf("%d:%d", st.ModTime().UnixNano(), st.Size())
 	}
-	return fmt.Sprintf("%d:%d", st.ModTime().UnixNano(), st.Size())
+	for _, b := range h.cfg.Builtins {
+		if b.Signature != nil {
+			sig += "|" + b.Name + ":" + b.Signature()
+		}
+	}
+	return sig
+}
+
+// withBuiltins adds the built-in connectors that have something to offer to the
+// mcp.json entries. A built-in wins its name: the entry of mcp.json (already
+// invalid, ReservedNames) is replaced, and the built-in says so in its detail.
+func (h *Hub) withBuiltins(entries []*Entry) []*Entry {
+	for _, b := range h.cfg.Builtins {
+		if b.Present == nil || !b.Present() {
+			continue
+		}
+		desc := b.Description
+		e := &Entry{Name: b.Name, Transport: TransportBuiltin, Description: &desc, Builtin: b}
+		replaced := false
+		for i, old := range entries {
+			if old.Name == b.Name {
+				e.Note = "mcp.json also has an entry named " + b.Name + "; it is ignored"
+				entries[i], replaced = e, true
+			}
+		}
+		if !replaced {
+			entries = append(entries, e)
+		}
+	}
+	return entries
 }
 
 // Reload re-reads mcp.json. A file that does not parse leaves the servers as
@@ -186,10 +228,19 @@ func (h *Hub) Reload() {
 			h.cfg.Logf("connectors: %v (keeping the previous servers)", err)
 		}
 		h.loadErr = err.Error()
-		h.mu.Unlock()
-		return
+		// The servers of mcp.json stay as they were; the built-ins are not in that file.
+		entries = nil
+		for _, n := range h.order {
+			if e := h.entries[n]; e != nil && e.Transport != TransportBuiltin {
+				entries = append(entries, e)
+			}
+		}
+	} else {
+		h.loadErr = ""
 	}
-	h.loadErr = ""
+	h.mu.Unlock()
+	entries = h.withBuiltins(entries)
+	h.mu.Lock()
 	next := map[string]*Entry{}
 	order := make([]string, 0, len(entries))
 	for _, e := range entries {
@@ -226,8 +277,8 @@ func (h *Hub) Reload() {
 		detail := "mcp.json changed"
 		ch.shutdown("config", &detail, true)
 	}
-	if len(entries) > 0 || sig != "absent" {
-		h.cfg.Logf("connectors: %d server(s) in mcp.json", len(entries))
+	if len(entries) > 0 || h.fileSig != "absent" {
+		h.cfg.Logf("connectors: %d server(s)", len(entries))
 	}
 }
 
@@ -299,12 +350,19 @@ func (h *Hub) List() []ServerView {
 	for _, e := range entries {
 		v := ServerView{Name: e.Name, Transport: e.Transport, Description: e.Description,
 			State: e.State(), AllowedTools: e.AllowedTools, OpenChannels: counts[e.Name]}
+		if e.Transport == TransportBuiltin {
+			v.Transport = TransportStdio // the McpServer wire enum has no "builtin": it behaves as a local server
+		}
 		if e.Invalid != "" {
 			d := e.Invalid
 			v.Detail = &d
 		} else if v.State == StateReady && e.Transport != TransportStdio && h.loginNeeded(e) {
 			v.State = StateNeedsLogin
 			d := loginSentence(e.Name)
+			v.Detail = &d
+		}
+		if v.Detail == nil && e.Note != "" {
+			d := e.Note
 			v.Detail = &d
 		}
 		out = append(out, v)

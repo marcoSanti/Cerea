@@ -98,6 +98,13 @@ func (a *auditLogger) fileWrite(workspace, path string, size int, outcome string
 	a.write(map[string]any{"action": "files.write", "workspace": workspace, "path": path, "bytes": size, "outcome": outcome})
 }
 
+// filesConnector records one change made through the built-in cerea-files connector
+// (PROTOCOL.md §10.8): the tool, the absolute path, the bytes written and how it ended.
+// Never a byte of content. Reads are audited as mcp.call lines, like every connector tool.
+func (a *auditLogger) filesConnector(tool, path string, size int, outcome string) {
+	a.write(map[string]any{"action": "cerea-files." + tool, "path": path, "bytes": size, "outcome": outcome})
+}
+
 // fileDelete records one files.delete: the path and how it ended.
 func (a *auditLogger) fileDelete(workspace, path, outcome string) {
 	a.write(map[string]any{"action": "files.delete", "workspace": workspace, "path": path, "outcome": outcome})

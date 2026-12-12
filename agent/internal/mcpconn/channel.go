@@ -79,6 +79,8 @@ func (c *channel) start(ctx context.Context) *OpenError {
 			return &OpenError{"unavailable", "cannot start " + e.Name + ": the kept process ended"}
 		default:
 		}
+	case e.Transport == TransportBuiltin:
+		c.tr = startBuiltin(e.Builtin, c.sink())
 	case e.Transport == TransportStdio:
 		sc, err := startStdio(e, c.sink())
 		if err != nil {
@@ -386,7 +388,7 @@ func (c *channel) oversizeFromClient(parts []json.RawMessage) {
 		if h.Method != "" && h.hasID() {
 			id := c.clientID(h.ID)
 			c.answeredHere(id)
-			c.toCerea(rpcError(id, codeResponseLarge, tooLargeText(len(m))))
+			c.toCerea(rpcError(id, codeResponseLarge, tooLargeText(len(m), MaxMessageBytes)))
 		}
 	}
 }
@@ -394,26 +396,36 @@ func (c *channel) oversizeFromClient(parts []json.RawMessage) {
 // toolTooLarge answers a tools/call whose result does not fit the link with a
 // tool result that is an error (isError), not a JSON-RPC error: a client reads
 // it as the tool's own failure, so one oversize page does not end a run.
-func toolTooLarge(id json.RawMessage, n int) []byte {
+func toolTooLarge(id json.RawMessage, n, limit int) []byte {
 	b, _ := marshalRaw(map[string]any{
 		"jsonrpc": "2.0",
 		"id":      id,
 		"result": map[string]any{
 			"isError": true,
-			"content": []map[string]any{{"type": "text", "text": tooLargeText(n) + "; ask for less (scroll, or extract a smaller part)"}},
+			"content": []map[string]any{{"type": "text", "text": tooLargeText(n, limit) + "; ask for less (scroll, or extract a smaller part)"}},
 		},
 	})
 	return b
 }
 
-func tooLargeText(n int) string {
-	return fmt.Sprintf("message too large for the link (%d bytes, limit %d)", n, MaxMessageBytes)
+func tooLargeText(n, limit int) string {
+	return fmt.Sprintf("message too large for the link (%d bytes, limit %d)", n, limit)
+}
+
+// messageLimit is the largest message this channel's server may send: the link's cap, or the
+// larger one a built-in connector declares (cerea-files hands over documents).
+func (c *channel) messageLimit() int {
+	if b := c.entry.Builtin; b != nil && b.MaxMessage > MaxMessageBytes {
+		return b.MaxMessage
+	}
+	return MaxMessageBytes
 }
 
 // fromServer handles one message from the server: tools/list results are
 // filtered by allowedTools, tools/call outcomes audited, and what is too large
 // for the link is answered with an error instead.
 func (c *channel) fromServer(raw []byte) {
+	limit := c.messageLimit()
 	c.touch()
 	raw = bytes.TrimSpace(raw)
 	if len(raw) == 0 {
@@ -468,27 +480,27 @@ func (c *channel) fromServer(raw []byte) {
 			out = parts[0]
 		}
 	}
-	if len(out) <= MaxMessageBytes {
+	if len(out) <= limit {
 		c.toCerea(append([]byte(nil), out...))
 		return
 	}
 	for _, m := range parts {
-		if len(m) <= MaxMessageBytes {
+		if len(m) <= limit {
 			c.toCerea(append([]byte(nil), m...))
 			continue
 		}
 		var h msgHeader
 		_ = json.Unmarshal(m, &h)
-		c.logf("connectors: %s: a %d-byte message from the server does not fit the link (limit %d)", c.entry.Name, len(m), MaxMessageBytes)
+		c.logf("connectors: %s: a %d-byte message from the server does not fit the link (limit %d)", c.entry.Name, len(m), limit)
 		if !h.hasID() {
 			continue
 		}
 		if h.Method == "" && calls[string(h.ID)] { // a tool's result: the model can read the refusal and ask for less
-			c.toCerea(toolTooLarge(h.ID, len(m)))
+			c.toCerea(toolTooLarge(h.ID, len(m), limit))
 		} else if h.Method == "" { // another response: Cerea is waiting for it
-			c.toCerea(rpcError(h.ID, codeResponseLarge, tooLargeText(len(m))))
+			c.toCerea(rpcError(h.ID, codeResponseLarge, tooLargeText(len(m), limit)))
 		} else { // a request from the server: it gets the answer
-			c.toServer(rpcError(h.ID, codeResponseLarge, tooLargeText(len(m))))
+			c.toServer(rpcError(h.ID, codeResponseLarge, tooLargeText(len(m), limit)))
 		}
 	}
 }
