@@ -79,7 +79,7 @@ function installFetch(onPatch?: (row: ProjectFileView) => Response | undefined) 
 const shown = (text: string) => page.getByText(text, { exact: false }).elements().length > 0;
 const mount = () => {
 	document.body.innerHTML = "";
-	renderWithApp(ProjectFilesSection, { projectId: PROJECT, showIndex: false });
+	renderWithApp(ProjectFilesSection, { projectId: PROJECT });
 };
 
 describe("ProjectFilesSection", () => {

@@ -2762,6 +2762,7 @@
 	"knowledge.manager.add.note": "[Áďď ńóťé]",
 	"knowledge.manager.add.note_placeholder": "[Óŕ þáśťé á ńóťé — íťś ƒíŕśť ľíńé ƀéćóḿéś ťȟé ťíťľé]",
 	"knowledge.manager.add.title": "[Áďď ťó íť]",
+	"knowledge.manager.advanced": "[Áďǚáńćéď]",
 	"knowledge.manager.add_failed": "[Ćóúľď ńóť áďď ťȟáť. Ťŕý áǧáíń.]",
 	"knowledge.manager.card.documents": "[{count} ďóćúḿéńťś]",
 	"knowledge.manager.card.shared": "[śȟáŕéď · {role}]",
@@ -3253,6 +3254,7 @@
 	"projects.notes.unused": "[Ńóť úśéď áńý ḿóŕé]",
 	"projects.notes.you": "[ýóú]",
 	"projects.page.all": "[Áľľ þŕóĵéćťś]",
+	"projects.page.advanced": "[Áďǚáńćéď]",
 	"projects.page.chat_start_failed": "[Ćóúľď ńóť śťáŕť á ćȟáť. Ťŕý áǧáíń.]",
 	"projects.page.chat_start_status": "[Ćóúľď ńóť śťáŕť á ćȟáť ({status}). Ťŕý áǧáíń.]",
 	"projects.page.chats.bases": [

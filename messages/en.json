@@ -2573,6 +2573,7 @@
 	"knowledge.manager.add.note": "Add note",
 	"knowledge.manager.add.note_placeholder": "Or paste a note — its first line becomes the title",
 	"knowledge.manager.add.title": "Add to it",
+	"knowledge.manager.advanced": "Advanced",
 	"knowledge.manager.add_failed": "Could not add that. Try again.",
 	"knowledge.manager.card.documents": "{count} documents",
 	"knowledge.manager.card.shared": "shared · {role}",
@@ -3013,6 +3014,7 @@
 	"projects.notes.unused": "Not used any more",
 	"projects.notes.you": "you",
 	"projects.page.all": "All projects",
+	"projects.page.advanced": "Advanced",
 	"projects.page.chat_start_failed": "Could not start a chat. Try again.",
 	"projects.page.chat_start_status": "Could not start a chat ({status}). Try again.",
 	"projects.page.chats.bases": [

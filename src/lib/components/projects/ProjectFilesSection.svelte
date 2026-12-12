@@ -40,7 +40,6 @@
 	import type { ProjectFilesPage, ProjectFileView } from "$lib/types/ProjectFile";
 	import { readDrop } from "$lib/utils/droppedFiles";
 	import { visibleInterval } from "$lib/utils/visibleInterval";
-	import ProjectPastChatsIndex from "./ProjectPastChatsIndex.svelte";
 	import LucideFileText from "~icons/lucide/file-text";
 	import LucidePlus from "~icons/lucide/plus";
 	import LucideTrash2 from "~icons/lucide/trash-2";
@@ -49,13 +48,9 @@
 
 	interface Props {
 		projectId: string;
-		/** The project has been shared: members may lack the index's model. */
-		shared?: boolean;
-		/** Show the search index card (the knowledge pipeline is on). */
-		showIndex?: boolean;
 	}
 
-	let { projectId, shared = false, showIndex = true }: Props = $props();
+	let { projectId }: Props = $props();
 
 	let documents = $state<ProjectFileView[]>([]);
 	let used = $state(0);
@@ -421,9 +416,4 @@
 			</ul>
 		{/if}
 	</div>
-	{#if showIndex}
-		<div class="mt-4 border-t border-line pt-4">
-			<ProjectPastChatsIndex {projectId} {shared} enabled />
-		</div>
-	{/if}
 </div>

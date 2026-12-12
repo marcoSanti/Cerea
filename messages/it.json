@@ -2610,6 +2610,7 @@
 	"knowledge.manager.add.note": "Aggiungi nota",
 	"knowledge.manager.add.note_placeholder": "Oppure incolla una nota: la prima riga diventa il titolo",
 	"knowledge.manager.add.title": "Aggiungi",
+	"knowledge.manager.advanced": "Avanzate",
 	"knowledge.manager.add_failed": "Impossibile aggiungerlo. Riprova.",
 	"knowledge.manager.card.documents": "{count} documenti",
 	"knowledge.manager.card.shared": "condivisa · {role}",
@@ -3060,6 +3061,7 @@
 	"projects.notes.unused": "Non più usata",
 	"projects.notes.you": "te",
 	"projects.page.all": "Tutti i progetti",
+	"projects.page.advanced": "Avanzate",
 	"projects.page.chat_start_failed": "Impossibile avviare una chat. Riprova.",
 	"projects.page.chat_start_status": "Impossibile avviare una chat ({status}). Riprova.",
 	"projects.page.chats.bases": [

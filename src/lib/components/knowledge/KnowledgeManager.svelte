@@ -1011,29 +1011,6 @@
 					</div>
 				</div>
 
-				<EmbeddingModelPicker
-					id="kb-embedder-current"
-					models={status?.embedding_models ?? []}
-					defaultModel={status?.embedding_model ?? null}
-					value={current.embedding_chosen ? (current.embedding_model ?? "") : ""}
-					current={current.embedding_model}
-					readonly={!current.owned}
-					disabled={busy}
-					confirmCount={documents.length}
-					onconfirm={(choice) => void reindex(choice)}
-				/>
-
-				<DocumentReaderPicker
-					id="kb-reader-current"
-					models={status?.reader_models ?? []}
-					defaultReader={status?.reader_default ?? null}
-					value={current.reader_model ?? ""}
-					readonly={!canEdit}
-					disabled={busy}
-					hint={m["knowledge.reader.base_hint"]()}
-					onchange={(choice) => void saveReader(choice)}
-				/>
-
 				{#if olderModel}
 					<p class={s.NOTICE} data-testid="kb-older-model">
 						{m["knowledge.manager.older_model"]()}
@@ -1327,6 +1304,38 @@
 						</form>
 					</div>
 				{/if}
+
+				<details class="rounded-lg border border-line bg-surface" data-testid="kb-advanced">
+					<summary
+						class="flex min-h-11 cursor-pointer items-center px-4 text-sm font-medium text-ink"
+					>
+						{m["knowledge.manager.advanced"]()}
+					</summary>
+					<div class="space-y-4 border-t border-line p-4">
+						<EmbeddingModelPicker
+							id="kb-embedder-current"
+							models={status?.embedding_models ?? []}
+							defaultModel={status?.embedding_model ?? null}
+							value={current.embedding_chosen ? (current.embedding_model ?? "") : ""}
+							current={current.embedding_model}
+							readonly={!current.owned}
+							disabled={busy}
+							confirmCount={documents.length}
+							onconfirm={(choice) => void reindex(choice)}
+						/>
+
+						<DocumentReaderPicker
+							id="kb-reader-current"
+							models={status?.reader_models ?? []}
+							defaultReader={status?.reader_default ?? null}
+							value={current.reader_model ?? ""}
+							readonly={!canEdit}
+							disabled={busy}
+							hint={m["knowledge.reader.base_hint"]()}
+							onchange={(choice) => void saveReader(choice)}
+						/>
+					</div>
+				</details>
 			</div>
 		{/if}
 	</div>

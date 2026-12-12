@@ -63,6 +63,7 @@
 	import ProjectMemorySection from "./ProjectMemorySection.svelte";
 	import ProjectFilesSection from "./ProjectFilesSection.svelte";
 	import ProjectAgentSection from "./ProjectAgentSection.svelte";
+	import ProjectPastChatsIndex from "./ProjectPastChatsIndex.svelte";
 	import EmbeddingModelPicker from "$lib/components/knowledge/EmbeddingModelPicker.svelte";
 	import type { ProjectView } from "$lib/types/Project";
 	import * as s from "$lib/components/overlay/styles";
@@ -549,6 +550,9 @@
 			: []),
 		{ id: "project-group-new", label: m["projects.page.group.new_chats"]() },
 		...(agentOn ? [{ id: "project-agent", label: m["projects.agent.title"]() }] : []),
+		...(!creating && project && knowledgeOn
+			? [{ id: "project-advanced", label: m["projects.page.advanced"]() }]
+			: []),
 		...(project?.owned ? [{ id: "project-danger", label: m["projects.page.danger.title"]() }] : []),
 	]);
 </script>
@@ -724,11 +728,7 @@
 						{#if !creating && project}
 							<SettingsSection id="project-level-2">
 								{#key project.id}
-									<ProjectFilesSection
-										projectId={project.id}
-										shared={project.shares.length > 0}
-										showIndex={knowledgeOn}
-									/>
+									<ProjectFilesSection projectId={project.id} />
 								{/key}
 							</SettingsSection>
 						{/if}
@@ -986,6 +986,29 @@
 						</SettingsSection>
 					{/if}
 				</SettingsGroup>
+
+				{#if !creating && project && knowledgeOn}
+					<!-- The search index and its model: technical, so closed and out of the way. -->
+					<details
+						id="project-advanced"
+						class="scroll-mt-2 rounded-lg border border-line bg-surface"
+					>
+						<summary
+							class="flex min-h-11 cursor-pointer items-center px-4 text-sm font-medium text-ink"
+						>
+							{m["projects.page.advanced"]()}
+						</summary>
+						<div class="border-t border-line p-4">
+							{#key project.id}
+								<ProjectPastChatsIndex
+									projectId={project.id}
+									shared={project.shares.length > 0}
+									enabled
+								/>
+							{/key}
+						</div>
+					</details>
+				{/if}
 
 				{#if owned}
 					<!-- Only while there is something to save: a compact floating bar, not a

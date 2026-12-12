@@ -415,6 +415,11 @@ describe("ProjectPage sections", () => {
 		expect(document.body.querySelector('[data-testid="project-documents"]')).not.toBeNull();
 		expect(document.body.querySelector('[data-testid="project-knowledge"]')).not.toBeNull();
 		expect(text()).toContain("Sharing");
+		// The search index and its model live in a section that starts closed.
+		const advanced = document.body.querySelector("details#project-advanced") as HTMLDetailsElement;
+		expect(advanced).not.toBeNull();
+		expect(advanced.open).toBe(false);
+		expect(advanced.querySelector('[data-testid="past-chats-index"]')).not.toBeNull();
 		expect(text()).toContain("New chats and sharing");
 		expect(text()).toContain("Passages per reply");
 		expect(text()).toContain("Web search on by default");
