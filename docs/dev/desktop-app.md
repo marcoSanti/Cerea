@@ -17,9 +17,10 @@ One window, three parts:
    (`persist:cerea-browser`), that Cerea's browser use drives. The user watches it, can take over
    and hand back, and can browse in it themselves (sign in to a site once; the logins stay in that
    session, as they do in galopin's own profile today).
-3. **The galopin panel.** Pair (the Pair dialog's options), status, start and stop, `launch <tool>`
-   in a terminal, `setup <tool>` and `--remove` (each asks for an explicit confirmation in the main
-   process where it changes something), Set up browser, Edit connectors, output log.
+3. **The This computer panel** (ADR 0138). Pair (the pairing options), status, start and stop, a
+   capability list (connectors, coding agents, browser, shared folders), `launch <tool>` in a terminal
+   when coding agents are on, `setup <tool>` and `--remove` (each asks for an explicit confirmation in
+   the main process where it changes something), Edit connectors, output log.
 
 It does everything the Mac connector does today: connectors-only pairing (the default), the
 coding-agent option under the same switch, local connectors (`mcp.json` opens in the system
@@ -218,14 +219,37 @@ is not asked again. Neither is asked in a test run (`askDialog` answers from
 
 A galopin the user runs by hand in a terminal is never touched by these.
 
-### The galopin tab
+### The This computer tab
 
 A status card at the top with one sentence and one action (Pair this computer, Sign in again, Stop,
-Start); one row per coding tool (Launch, and a switch "Use galopin by default" = `setup TOOL
---default` or `--remove`; a tool not found on PATH is greyed with no buttons; galopin's own shims are
-not counted as the tool); Browser and connectors, each with a line of status; and a collapsed
-Advanced (the version, and the log, de-duplicated so a repeated line shows once with a count,
-copyable). The shims go to `<userData>/shims`
+Start), naming the server and the profile. Under it, **one capability row per thing the computer can
+give**, each with a check or a cross and its one action, from facts the main process reads
+(`galopin:info`):
+
+- **Connectors**: the count from `mcp.json` (the browser entry is not one), **Edit connectors**.
+- **Coding agents**: the pairing's mode from `credentials.json` (`creds.Mode`, `"connectors"` or none
+  for an agent computer; `pairing.ts`'s `pairingMode`) and its engine. A connectors-only pairing shows
+  a cross and **Add coding agents** (the pairing options, then `galopin:add-agents`: stop galopin,
+  `enroll --yes` for the same profile with agents on, start). Whether the account may use agents is
+  the per-user `codeAgentsEnabled` of `/api/v2/feature-flags`, read with the profile's web session
+  (`account.ts`); when false the row reads "Not available on your account" with no button. An agent
+  computer reads "Waiting for confirmation in Agents" while `/api/v2/code/devices` lists a pending
+  row with this computer's host name (the list has no machine id; the match is by name).
+- **Browser**: the embedded one, set up with pairing (`ensureAppBrowser`: after `galopin:pair`, and
+  once per start for a paired profile). A check only when `mcp.json`'s `cerea-browser` entry has
+  `--connect-file` equal to this profile's endpoint file (`browserOwner`). Any other entry is a
+  standalone browser: shown as not the app's, and replaced only after a dialog naming it (a "no" is
+  remembered until the user presses **Use this app's browser**).
+- **Folders**: `galopin files list --json` / `add` / `remove` / `set`, each with the profile's
+  `--creds`, through the validated `files:*` channels. The folder picker is opened by the main
+  process (the renderer never names a folder to add). A galopin without `files` makes the section read
+  that it needs a newer version of the app.
+
+One row per coding tool appears only when coding agents are on (Launch, and a switch "Use it through
+this computer's pairing by default" = `setup TOOL --default` or `--remove`; a tool not found on PATH is
+greyed with no buttons; galopin's own shims are not counted as the tool). A collapsed
+Advanced holds the version and the log, de-duplicated so a repeated line shows once with a count,
+copyable. The shims go to `<userData>/shims`
 (`GALOPIN_INSTALL_DIR`), a place that does not move, because the app's own galopin may live in a
 mount that does; the row says to put that folder first on PATH. "Sign-in expired" is read from
 galopin's own `invalid_grant` link error; **Sign in again** runs `galopin auth login` with the
@@ -593,14 +617,14 @@ endpoint file> --key-file <userData>/winbrowser/<id>/approval-key --state-dir ..
   seconds (a second galopin holding the pairing's lock, say) and shows the output. It never starts
   one when a service is installed (the startup dialog offers to remove it). galopin's
   instance lock stops a second copy in any case.
-- **Browser**: Set up browser runs `galopin browser setup --connect-file <endpoint file>` then
+- **Browser**: pairing runs `galopin browser setup --connect-file <endpoint file>` then
   `galopin browser enable`. These are new (agent/browser_cmd.go): `setup --connect-file` installs
   the runtime and its one dependency but **no Chrome or Chromium**, and `enable` registers
   `cerea-browser` with `--connect-file` and no profile, display or sandbox flags. galopin's own
   status says "the Cerea desktop app's browser panel".
 - **Bundled Node.** The app ships a pinned Node.js (24.22.2; `node-pins.json` holds the SHA-256 of
   each platform's tarball, checked by `scripts/fetch-node.mjs` before anything is unpacked, in CI
-  and locally) with npm, so browser use needs nothing installed. Set up browser copies it once into
+  and locally) with npm, so browser use needs nothing installed. The browser setup copies it once into
   `<userData>/node/<version>` (an AppImage mounts at a new path each start, and the connector
   entry names Node by an absolute path that must last), checks the copy against the hash recorded
   at build time and puts it first on galopin's PATH for that command. **Size:** 140 MB unpacked,
@@ -862,7 +886,7 @@ The header is the profile box (as the title), a segmented group of Browser, galo
 an icon button for Open in browser. Icons are the Lucide set the web app uses, inlined as an SVG
 sprite in `desktop/src/renderer/index.html` (the page loads nothing from outside; CSP `img-src` is
 `'self' data:`). Colours, one type scale (24/18/15/13/12 px) and one spacing scale (4 to 32 px) are CSS
-variables at the top of `style.css`, with a dark set. The galopin tab draws one status card per state
+variables at the top of `style.css`, with a dark set. The This computer tab draws one status card per state
 (dot, sentence, one action) and says "Checking this computer" until `galopin:info` answers.
 
 ## Screens for design review

@@ -8,8 +8,13 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { PairOptions, Tool } from "../shared/ipc.ts";
 
-export function enrollArgs(address: string, o: PairOptions): string[] {
+/**
+ * `replace` is a fresh enrolment over a pairing that exists (adding coding agents to a connectors-only
+ * computer): galopin then asks before overwriting, and nobody is there to answer, so `--yes` says it.
+ */
+export function enrollArgs(address: string, o: PairOptions, replace = false): string[] {
 	const a = ["enroll", "--cerea", address];
+	if (replace) a.push("--yes");
 	if (!o.agent) a.push("--connectors-only");
 	if (o.flow === "device") a.push("--device");
 	if (o.flow === "loopback") a.push("--loopback");
@@ -50,7 +55,10 @@ export function withCreds(args: string[], creds: string | undefined): string[] {
 	}
 	if (cmd === "setup" && !args.includes("--desktop")) return args;
 	if (cmd === "version" || cmd === "licenses") return args;
-	const at = cmd === "browser" || cmd === "launch" || cmd === "setup" || cmd === "auth" ? 2 : 1;
+	const at =
+		cmd === "browser" || cmd === "launch" || cmd === "setup" || cmd === "auth" || cmd === "files"
+			? 2
+			: 1;
 	return [...args.slice(0, at), "--creds", creds, ...args.slice(at)];
 }
 
@@ -59,6 +67,20 @@ export const setupArgs = (tool: Tool, remove: boolean, makeDefault: boolean) => 
 	"setup",
 	tool,
 	...(remove ? ["--remove"] : makeDefault ? ["--default"] : []),
+];
+export const filesListArgs = () => ["files", "list", "--json"];
+export const filesAddArgs = (path: string, write: boolean) => [
+	"files",
+	"add",
+	path,
+	...(write ? ["--write"] : []),
+];
+export const filesRemoveArgs = (path: string) => ["files", "remove", path];
+export const filesSetArgs = (path: string, write: boolean) => [
+	"files",
+	"set",
+	path,
+	write ? "--write" : "--no-write",
 ];
 export const serviceArgs = (action: "install" | "uninstall" | "status") => ["service", action];
 

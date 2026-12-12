@@ -217,6 +217,29 @@ disable`) and the chat never lists it among your own connectors. Setting it up,
 signing in to sites and what it refuses are in [The browser on your
 computer](browser-runtime.md).
 
+## Files on your computer
+
+galopin offers one more built-in connector, `cerea-files`, so the chat can work with
+files on your computer. It is for the chat, and it works on a connectors-only computer
+with all of its tools, changes included. It lists **no folders until you choose some**: with
+none, it offers nothing. You choose them in the
+[Cerea desktop app](agent-machines.md#on-a-mac) (the **Folders** section of the **This computer**
+tab: **Add folder**, an **Allow changes** box for each folder, off by default, and
+**Remove**) or from the command line:
+
+```
+galopin files list
+galopin files add ~/Documents            # read only
+galopin files add ~/Projects --write     # the chat may also change files here
+galopin files set ~/Projects --no-write
+galopin files remove ~/Documents
+```
+
+The list belongs to the profile (the galopin folder it was paired in). The chat can use the folders
+only while that profile is active and the app, or `galopin run`, is running. A folder that has
+gone away (an unplugged drive, a renamed folder) is skipped and shown as **Not found**.
+On a coding-agent computer, the active workspaces are listed too, read only and marked as workspaces.
+
 ## Running it as a service
 
 A connectors computer runs exactly like any galopin: keep `galopin run` up with

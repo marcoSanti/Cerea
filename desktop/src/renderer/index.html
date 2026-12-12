@@ -97,10 +97,10 @@
 				<button
 					id="tab-galopin"
 					data-pane="galopin"
-					title="This computer: pairing, coding tools, connectors"
+					title="This computer: pairing, connectors, browser, shared folders (Ctrl or Cmd+Shift+K)"
 				>
 					<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-terminal" /></svg
-					><span>galopin</span>
+					><span>This computer</span>
 				</button>
 				<button id="tab-server" data-pane="server" title="Profiles and settings">
 					<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-user" /></svg
@@ -278,9 +278,9 @@
 						<button id="g-primary" class="primary" hidden></button>
 					</div>
 					<details id="g-pair-options" hidden>
-						<summary>Pairing options</summary>
-						<label
-							><input type="checkbox" id="p-agent" /> Also let Cerea use coding agents here</label
+						<summary id="g-pair-summary">Pairing options</summary>
+						<label id="p-agent-label"
+							><input type="checkbox" id="p-agent" /> Also add coding agents on this computer</label
 						>
 						<div id="p-agent-opts" hidden>
 							<label
@@ -312,33 +312,34 @@
 							</label>
 						</div>
 					</details>
+					<div id="g-add-agents" class="row" hidden>
+						<button id="g-add-agents-go" class="primary">Add coding agents</button>
+						<button id="g-add-agents-cancel">Cancel</button>
+					</div>
 				</div>
 
-				<h3>Coding tools</h3>
-				<p class="muted section-help">
-					Start a coding tool in a terminal, set up to use this server through galopin.
-				</p>
-				<p id="g-tools-note" class="muted" hidden></p>
-				<ul id="g-tools-list" class="tools"></ul>
-
-				<h3>Browser and connectors</h3>
-				<p class="muted section-help">
-					Let Cerea use a browser on this computer, and give it your own tools and files as
-					connectors.
-				</p>
-				<div class="setting">
-					<div>
-						<strong>Browser</strong>
-						<div id="g-browser-status" class="muted"></div>
+				<h3 id="g-caps-title">What this computer gives</h3>
+				<ul id="g-caps" class="caps"></ul>
+				<div id="g-folders" hidden>
+					<h3>Shared folders</h3>
+					<p class="muted section-help" id="g-folders-help">
+						The chat can use these folders while this profile is active and the app is open.
+					</p>
+					<p id="g-folders-empty" class="muted" hidden>No folders shared yet</p>
+					<p id="g-folders-old" class="muted" hidden>
+						Sharing folders needs a newer version of this app.
+					</p>
+					<ul id="g-folders-list" class="tools"></ul>
+					<div class="row">
+						<button id="g-folder-add">Add folder&hellip;</button>
 					</div>
-					<button id="g-browser">Set up browser</button>
 				</div>
-				<div class="setting">
-					<div>
-						<strong>Connectors</strong>
-						<div id="g-conn-status" class="muted"></div>
-					</div>
-					<button id="g-connectors">Edit connectors&hellip;</button>
+
+				<div id="g-tools" hidden>
+					<h3>Coding tools</h3>
+					<p class="muted section-help" id="g-tools-help"></p>
+					<p id="g-tools-note" class="muted" hidden></p>
+					<ul id="g-tools-list" class="tools"></ul>
 				</div>
 
 				<details id="g-advanced">
@@ -358,8 +359,8 @@
 				<h2>Profiles</h2>
 				<p class="muted">
 					A profile is a server, such as a work one and a home one, with its own sign-in, browser
-					panel and computer pairing. Only the active profile's galopin runs. Switch with the box at
-					the top, or Ctrl or Cmd with Shift and 1 to 9.
+					panel and computer pairing. Only the active profile's computer connection runs. Switch
+					with the box at the top, or Ctrl or Cmd with Shift and 1 to 9.
 				</p>
 				<ul id="profile-list" class="plist"></ul>
 				<h3>Add a profile</h3>
@@ -387,7 +388,7 @@
 					><input type="checkbox" id="s-login" /> Start Cerea when I log in</label
 				>
 				<p class="muted help">
-					Off by default. It opens the app, which then keeps galopin running if this computer is
+					Off by default. It opens the app, which then keeps this computer connected if it is
 					paired.
 				</p>
 				<h3>About</h3>

@@ -265,6 +265,14 @@ its text. A connector is allowed to show apps by default.
   ([Local connectors](local-connectors.md#apps-from-local-connectors)) may
   always show apps: its server runs as you.
 
+## Files and the browser on your computer
+
+The Cerea desktop app pairs your computer for connectors only by default, and its **This
+computer** tab shows what that gives: your local connectors, the app's own browser (set up
+for you) and the folders you choose to share with the chat, none at first. Coding agents are
+an extra you can add there. See [Local connectors](local-connectors.md#files-on-your-computer)
+and [On a Mac](agent-machines.md#on-a-mac).
+
 ## For operators
 
 A deployment can also configure servers with the `MCP_SERVERS` variable (see

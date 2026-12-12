@@ -1,6 +1,6 @@
 import { dedupeLog } from "../shared/dedupe.ts";
 import { homeButtonVisible } from "../shared/home.ts";
-import type { AppState, Calls, GalopinInfo, ServerInfo } from "../shared/ipc.ts";
+import type { AppState, Calls, FilesResult, GalopinInfo, ServerInfo } from "../shared/ipc.ts";
 
 declare global {
 	interface Window {
@@ -288,14 +288,24 @@ async function run(label: string, p: Promise<unknown>) {
 }
 
 let info: GalopinInfo | undefined;
+let files: FilesResult | undefined;
+let filesAt = 0;
 let infoTimer: ReturnType<typeof setTimeout> | undefined;
-/** One fetch for any burst of changes, and only while the galopin tab is showing. */
-function scheduleInfo() {
+/** The user chose "Add coding agents": the pairing options show, with a button that re-pairs. */
+let addingAgents = false;
+/** One fetch for any burst of changes, and only while the This computer tab is showing. */
+function scheduleInfo(forceFiles = false) {
 	if (!state?.panel.open || state.panel.pane !== "galopin") return;
 	clearTimeout(infoTimer);
 	infoTimer = setTimeout(async () => {
 		try {
 			info = (await call("galopin:info")) as GalopinInfo;
+			// The folder list is galopin's to read: asked again after a change and now and then, not on every log line.
+			if (info.pairing === "ok" && (forceFiles || Date.now() - filesAt > 5000)) {
+				files = (await call("files:list").catch(() => undefined)) as FilesResult | undefined;
+				filesAt = Date.now();
+			}
+			if (info.pairing !== "ok") files = undefined;
 			renderGalopin();
 		} catch {
 			// the tab shows what it had
@@ -306,10 +316,185 @@ function scheduleInfo() {
 /** Before the first answer from the main process: a line saying so, not an empty card. */
 function renderGalopinLoading() {
 	$("g-card").className = "panel status idle";
-	$("g-headline").textContent = "Checking this computer\u2026";
+	$("g-headline").textContent = "Checking this computer…";
 	$("g-detail").textContent = "";
 	$("g-primary").hidden = true;
 	$("g-pair-options").hidden = true;
+	$("g-add-agents").hidden = true;
+	for (const id of ["g-caps-title", "g-caps", "g-folders", "g-tools"]) $(id).hidden = true;
+}
+
+interface CapRow {
+	on: boolean;
+	title: string;
+	text: string;
+	/** A second line, in the muted style (a state that is not the row's main fact). */
+	note?: string;
+	action?: { label: string; run: () => void };
+}
+
+function capRow(r: CapRow): HTMLLIElement {
+	const li = document.createElement("li");
+	const mark = document.createElement("span");
+	mark.className = `mark ${r.on ? "on" : "off"}`;
+	mark.textContent = r.on ? "✓" : "✗";
+	mark.setAttribute("role", "img");
+	mark.setAttribute("aria-label", r.on ? "On" : "Off");
+	const body = document.createElement("div");
+	const t = document.createElement("strong");
+	t.textContent = r.title;
+	const d = document.createElement("div");
+	d.className = "muted";
+	d.textContent = r.text;
+	body.append(t, d);
+	if (r.note) {
+		const n = document.createElement("div");
+		n.className = "muted note";
+		n.textContent = r.note;
+		body.append(n);
+	}
+	li.append(mark, body);
+	if (r.action) {
+		const b = document.createElement("button");
+		b.textContent = r.action.label;
+		b.onclick = r.action.run;
+		li.append(b);
+	}
+	return li;
+}
+
+/** The capability rows, one per thing this computer can give the server, from facts the main process reads. */
+function capabilityRows(i: GalopinInfo, files: FilesResult | undefined): CapRow[] {
+	const rows: CapRow[] = [];
+	rows.push({
+		on: true,
+		title: "Connectors",
+		text:
+			i.connectors === 0
+				? "No connectors yet."
+				: `${i.connectors} connector${i.connectors === 1 ? "" : "s"}.`,
+		action: {
+			label: "Edit connectors…",
+			run: () => void run("connectors", call("galopin:edit-connectors")),
+		},
+	});
+	if (i.mode === "agent") {
+		const engine = i.engine || "opencode";
+		rows.push({
+			on: true,
+			title: "Coding agents",
+			text: `On, with ${engine}.`,
+			note:
+				i.confirmation === "pending"
+					? "Waiting for confirmation in Agents."
+					: i.confirmation === "confirmed"
+						? "Confirmed in Agents."
+						: undefined,
+		});
+	} else if (i.codeAgents === "not-allowed") {
+		rows.push({ on: false, title: "Coding agents", text: "Not available on your account." });
+	} else {
+		rows.push({
+			on: false,
+			title: "Coding agents",
+			text: `Not added. This computer is paired with ${i.serverName} for connectors only.`,
+			action: { label: "Add coding agents", run: startAddingAgents },
+		});
+	}
+	rows.push(
+		i.browser.owner === "app"
+			? {
+					on: true,
+					title: "Browser",
+					text: `This app's browser. ${i.serverName} can use it while the app is open.`,
+				}
+			: i.browser.owner === "standalone"
+				? {
+						on: false,
+						title: "Browser",
+						text: "A separate browser, set up from the command line, is used instead of this app's.",
+						action: {
+							label: "Use this app's browser",
+							run: () => void run("browser", call("galopin:use-app-browser")),
+						},
+					}
+				: { on: false, title: "Browser", text: "Being set up with this app's browser." }
+	);
+	const list = files?.state === "ok" ? files.folders : [];
+	const shared = list.filter((f) => f.kind === "folder").length;
+	rows.push(
+		files?.state === "unsupported"
+			? {
+					on: false,
+					title: "Folders",
+					text: "Sharing folders needs a newer version of this app.",
+				}
+			: {
+					on: shared > 0,
+					title: "Folders",
+					text:
+						shared === 0
+							? "No folders shared yet"
+							: `${shared} folder${shared === 1 ? "" : "s"} shared with the chat.`,
+				}
+	);
+	return rows;
+}
+
+function startAddingAgents() {
+	addingAgents = true;
+	renderGalopin();
+}
+
+function renderFolders(i: GalopinInfo) {
+	const box = $("g-folders");
+	const f = files;
+	show(box, i.pairing === "ok" && !!f && f.state !== "error");
+	if (i.pairing !== "ok" || !f || f.state === "error") return;
+	const list = f.state === "ok" ? f.folders : [];
+	show($("g-folders-old"), f.state === "unsupported");
+	show($("g-folders-empty"), f.state === "ok" && list.length === 0);
+	show($("g-folders-list"), list.length > 0);
+	show($("g-folder-add"), f.state === "ok");
+	$("g-folders-help").textContent =
+		`The chat on ${i.serverName} (profile ${i.profileName}) can use these folders while this profile is active and the app is open.`;
+	$("g-folders-list").replaceChildren(
+		...list.map((d) => {
+			const li = document.createElement("li");
+			const name = document.createElement("strong");
+			name.textContent = d.path;
+			name.className = "path";
+			li.append(name);
+			const flag = document.createElement("span");
+			flag.className = "muted";
+			flag.textContent = d.missing
+				? "Not found"
+				: d.kind === "workspace"
+					? "Workspace, read only"
+					: "";
+			if (d.kind === "folder") {
+				const rm = document.createElement("button");
+				rm.textContent = "Remove";
+				rm.onclick = () =>
+					void run("folders", call("files:remove", { path: d.path })).then(() =>
+						scheduleInfo(true)
+					);
+				li.append(rm);
+				if (flag.textContent) li.append(flag);
+				const label = document.createElement("label");
+				const box = document.createElement("input");
+				box.type = "checkbox";
+				box.checked = d.write;
+				box.onchange = () =>
+					void run("folders", call("files:set", { path: d.path, write: box.checked })).then(() =>
+						scheduleInfo(true)
+					);
+				label.append(box, " Allow changes");
+				li.append(label);
+			} else if (flag.textContent) li.append(flag);
+			return li;
+		})
+	);
 }
 
 function renderGalopin() {
@@ -319,31 +504,33 @@ function renderGalopin() {
 	const headline = $("g-headline");
 	const detail = $("g-detail");
 	const primary = $<HTMLButtonElement>("g-primary");
-	const options = $("g-pair-options");
+	const options = $<HTMLDetailsElement>("g-pair-options");
 	let action: (() => void) | undefined;
 	// The card's dot: green when Cerea can reach this computer, amber when something needs the user, grey otherwise.
 	let tone: "ok" | "warn" | "idle" = "idle";
 	options.hidden = true;
 	primary.hidden = false;
 	primary.disabled = false;
+	if (i.pairing !== "ok") addingAgents = false;
+	const profileLine = i.profileName ? `Profile ${i.profileName}. ` : "";
 	if (!available) {
-		headline.textContent = "galopin is not installed with this app.";
+		headline.textContent = "This app cannot pair this computer.";
 		detail.textContent =
-			"Pairing and the coding tools below need it. Install a build of the app that includes it.";
+			"This build of the app does not include what pairing needs. Install a build that does.";
 		primary.hidden = true;
 	} else if (i.pairing === "other") {
 		tone = "warn";
 		headline.textContent = `Not paired with ${i.serverName} yet`;
-		detail.textContent = `This computer is paired with ${i.otherAddress}, not this profile's server. That pairing is left as it is.`;
+		detail.textContent = `${profileLine}This computer is paired with ${i.otherAddress}, not with ${i.serverName}. That pairing is left as it is.`;
 		primary.textContent = "Pair for this profile";
 		options.hidden = false;
-		action = pair;
+		action = () => pair(false);
 	} else if (i.pairing === "none") {
 		headline.textContent = `Not paired with ${i.serverName} yet`;
-		detail.textContent = `Pairing lets ${i.serverName} use files, connectors and a browser on this computer.`;
+		detail.textContent = `${profileLine}Pairing lets ${i.serverName} reach your connectors, use this app's browser and work with the folders you share. Coding agents can be added in the options.`;
 		primary.textContent = "Pair this computer";
 		options.hidden = false;
-		action = pair;
+		action = () => pair(false);
 	} else if (i.signIn === "expired") {
 		tone = "warn";
 		headline.textContent = "Sign-in expired";
@@ -352,21 +539,48 @@ function renderGalopin() {
 		action = () => void run("sign in", call("galopin:signin"));
 	} else if (i.running) {
 		tone = "ok";
-		headline.textContent = `Paired with ${i.serverName}, and running`;
-		detail.textContent = "Cerea can reach this computer while the app is open.";
+		headline.textContent = `Connected to ${i.serverName}`;
+		detail.textContent = `${profileLine}While this app is open, ${i.serverName} can use what is checked below. Stop cuts the connection; the pairing is kept.`;
 		primary.textContent = "Stop";
 		action = () => void run("stop", call("galopin:stop"));
 	} else {
-		headline.textContent = `Paired with ${i.serverName}, but stopped`;
-		detail.textContent = "Cerea cannot reach this computer until galopin starts.";
+		headline.textContent = `Paired with ${i.serverName}, not connected`;
+		detail.textContent = `${profileLine}${i.serverName} cannot use this computer until you start the connection.`;
 		primary.textContent = "Start";
 		action = () => void run("start", call("galopin:start"));
 	}
+	// Adding coding agents re-uses the pairing options; its own button replaces the card's action.
+	const adding = addingAgents && i.pairing === "ok" && i.mode === "connectors";
+	if (adding) {
+		options.hidden = false;
+		options.open = true;
+		$("g-pair-summary").textContent = "Coding agents";
+		$<HTMLInputElement>("p-agent").checked = true;
+		show($("p-agent-opts"), true);
+	} else {
+		$("g-pair-summary").textContent = "Pairing options";
+		$<HTMLInputElement>("p-agent").disabled = false;
+		show($("p-agent-opts"), $<HTMLInputElement>("p-agent").checked && !options.hidden);
+	}
+	show($("p-agent-label"), !adding);
+	show($("g-add-agents"), adding);
 	$("g-card").className = `panel status ${tone}`;
 	// Only the card's one action is the primary button: Stop is a quiet one.
 	primary.classList.toggle("primary", !i.running || i.signIn === "expired");
 	primary.onclick = () => action?.();
 
+	const paired = available && i.pairing === "ok";
+	show($("g-caps-title"), paired);
+	show($("g-caps"), paired);
+	$("g-caps-title").textContent = `What this computer gives ${i.serverName}`;
+	$("g-caps").replaceChildren(...(paired ? capabilityRows(i, files).map(capRow) : []));
+	renderFolders(i);
+
+	// Coding tools start a coding agent, so they show only when coding agents are on.
+	const agentOn = paired && i.mode === "agent";
+	show($("g-tools"), agentOn);
+	$("g-tools-help").textContent =
+		`Open a coding tool in a terminal, already set up to use ${i.serverName}.`;
 	const list = $("g-tools-list");
 	list.replaceChildren(
 		...i.tools.map((t) => {
@@ -395,7 +609,7 @@ function renderGalopin() {
 						"setup",
 						call("galopin:setup", { tool: t.tool, remove: !sw.checked, makeDefault: sw.checked })
 					);
-				label.append(sw, " Use galopin by default");
+				label.append(sw, " Use it through this computer's pairing by default");
 				li.append(label);
 				if (t.byDefault && i.ownsDefault) {
 					const note = document.createElement("span");
@@ -415,14 +629,6 @@ function renderGalopin() {
 		: i.defaultOwner
 			? `Coding tools started by default use the pairing of ${i.defaultOwner}, not this profile's.`
 			: "Coding tools started by default use galopin's own pairing, not this profile's.";
-	$("g-browser-status").textContent = i.browser.configured
-		? "Set up. Cerea can use it."
-		: "Not set up yet.";
-	$("g-browser").textContent = i.browser.configured ? "Set up again" : "Set up browser";
-	$("g-conn-status").textContent =
-		i.connectors === 0
-			? "No connectors yet."
-			: `${i.connectors} connector${i.connectors === 1 ? "" : "s"}.`;
 	// Another galopin on this computer (a terminal or a service): the warning, and a stop when its command is known.
 	const other = i.otherGalopins[0];
 	show($("g-other"), !!other);
@@ -441,7 +647,8 @@ function renderGalopin() {
 	$("g-version").textContent = `galopin updates with the app (${i.version || "version unknown"}).`;
 }
 
-function pair() {
+/** The pairing options as the user set them: a new pairing, or (`replace`) coding agents added to an existing one. */
+function pairArg() {
 	const agent = $<HTMLInputElement>("p-agent");
 	const checked = (id: string) => $<HTMLInputElement>(id).checked || undefined;
 	const roots = $<HTMLTextAreaElement>("p-roots")
@@ -462,7 +669,18 @@ function pair() {
 				...(roots.length ? { workspaceRoots: roots } : {}),
 			}
 		: { agent: false, flow };
-	void run("pair", call("galopin:pair", JSON.parse(JSON.stringify(arg))));
+	return JSON.parse(JSON.stringify(arg));
+}
+
+function pair(addAgents: boolean) {
+	if (addAgents) {
+		addingAgents = false;
+		void run("add coding agents", call("galopin:add-agents", { ...pairArg(), agent: true })).then(
+			() => scheduleInfo()
+		);
+		return;
+	}
+	void run("pair", call("galopin:pair", pairArg()));
 }
 
 function card(prefix: "setup" | "switch", info: ServerInfo | undefined) {
@@ -592,13 +810,18 @@ function wire() {
 		if (input.value.trim()) void call("browser:open", { url: input.value });
 		input.value = "";
 	};
-	$("g-browser").onclick = () => void run("browser", call("galopin:browser-setup"));
+	$("g-folder-add").onclick = () =>
+		void run("folders", call("files:add")).then(() => scheduleInfo(true));
+	$("g-add-agents-go").onclick = () => pair(true);
+	$("g-add-agents-cancel").onclick = () => {
+		addingAgents = false;
+		renderGalopin();
+	};
 	$("g-other-stop").onclick = () =>
 		void run(
 			"stop-other",
 			call("galopin:stop-other", { pid: Number($("g-other-stop").dataset.pid) })
 		).then(() => scheduleInfo());
-	$("g-connectors").onclick = () => void run("connectors", call("galopin:edit-connectors"));
 	const agent = $<HTMLInputElement>("p-agent");
 	agent.onchange = () => show($("p-agent-opts"), agent.checked);
 	$("g-showlog").onclick = () => {

@@ -42,19 +42,40 @@ export function toolsInfo(opts: {
 	}));
 }
 
-/** How many local connectors mcp.json lists (the browser is not one of them), and whether the browser is set up. */
-export function mcpSummary(file: string): { connectors: number; browser: boolean } {
+/**
+ * Whose `cerea-browser` entry mcp.json holds. `app` only when the entry drives THIS profile's connect
+ * file (the endpoint file the app writes for the profile, `--connect-file`); any other entry (a
+ * standalone browser from the command line, or the connect file of another profile or install) is
+ * `standalone`, which the app never reports as its own and never replaces without asking.
+ */
+export type BrowserOwner = "app" | "standalone" | "none";
+
+export function browserOwner(entry: unknown, connectFile: string | undefined): BrowserOwner {
+	if (entry === undefined || entry === null) return "none";
+	const args = (entry as { args?: unknown }).args;
+	if (!Array.isArray(args) || !connectFile) return "standalone";
+	const at = args.indexOf("--connect-file");
+	const value = at >= 0 ? args[at + 1] : undefined;
+	return typeof value === "string" && resolve(value) === resolve(connectFile)
+		? "app"
+		: "standalone";
+}
+
+/** How many local connectors mcp.json lists (the browser is not one of them), and whose browser entry it holds. */
+export function mcpSummary(
+	file: string,
+	connectFile?: string
+): { connectors: number; browser: BrowserOwner } {
 	try {
 		const servers =
 			(JSON.parse(readFileSync(file, "utf8")) as { mcpServers?: Record<string, unknown> })
 				.mcpServers ?? {};
-		const names = Object.keys(servers);
 		return {
-			connectors: names.filter((n) => n !== "cerea-browser").length,
-			browser: names.includes("cerea-browser"),
+			connectors: Object.keys(servers).filter((n) => n !== "cerea-browser").length,
+			browser: browserOwner(servers["cerea-browser"], connectFile),
 		};
 	} catch {
-		return { connectors: 0, browser: false };
+		return { connectors: 0, browser: "none" };
 	}
 }
 

@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { execFile, spawn } from "node:child_process";
-import { homedir } from "node:os";
+import { homedir, hostname } from "node:os";
 import { join } from "node:path";
 import {
 	app,
@@ -46,11 +46,17 @@ import {
 	serviceArgs,
 	setupArgs,
 	withCreds,
+	filesAddArgs,
+	filesListArgs,
+	filesRemoveArgs,
+	filesSetArgs,
 } from "./galopinArgs.ts";
 import { ensureStableGalopin, migrateGalopinPaths, stableDir } from "./stableGalopin.ts";
 import { APP_LOG, ProfileLogs } from "./profileLogs.ts";
 import { mcpSummary, signInState, toolsInfo } from "./galopinInfo.ts";
-import { readCreds } from "./pairing.ts";
+import { readAccount, type AccountFacts } from "./account.ts";
+import { parseFilesList } from "./files.ts";
+import { pairingMode, readCreds } from "./pairing.ts";
 import { notPairedMessage, refreshProfile, setupRefusal, type GuardDeps } from "./profileGuard.ts";
 import { guardCerea, mayOpenExternally, NavChain, UI_CSP, type GuardState } from "./navGuard.ts";
 import { resolveUiFile, UI_ORIGIN } from "./uiProtocol.ts";
@@ -503,6 +509,10 @@ function toggleBrowser(): void {
 	setPanel({ open: !(panelUi.open && panelUi.pane === "browser"), pane: "browser" });
 }
 
+function toggleComputer(): void {
+	setPanel({ open: !(panelUi.open && panelUi.pane === "galopin"), pane: "galopin" });
+}
+
 function makeCereaView(profile: Profile): WebContentsView {
 	const view = new WebContentsView({
 		// The deployment's own page: no Node, sandboxed, its own storage. Its one preload exposes
@@ -817,6 +827,85 @@ function registerWindowBrowserIpc(): void {
 	});
 }
 
+/** What the account may do and where this computer stands, per profile, read from the server now and then. */
+const accountCache = new Map<string, { at: number; agent: boolean; facts: AccountFacts }>();
+const ACCOUNT_TTL_MS = 20_000;
+async function accountFor(p: Profile, agent: boolean): Promise<AccountFacts> {
+	const hit = accountCache.get(p.id);
+	if (hit && hit.agent === agent && Date.now() - hit.at < ACCOUNT_TTL_MS) return hit.facts;
+	const ses = session.fromPartition(ceraePartition(p.id));
+	const get = async (path: string): Promise<unknown | undefined> => {
+		const res = await ses.fetch(`${p.server.address}${path}`, {
+			headers: { accept: "application/json" },
+			redirect: "manual",
+			signal: AbortSignal.timeout(4000),
+		});
+		return res.ok ? ((await res.json()) as unknown) : undefined;
+	};
+	const facts = await readAccount(get, hostname(), agent);
+	accountCache.set(p.id, { at: Date.now(), agent, facts });
+	return facts;
+}
+
+/** Profiles whose user kept a standalone browser when asked: not asked again until they ask for the app's. */
+const browserDeclined = new Set<string>();
+
+/** Registers the app's own browser panel as `cerea-browser` for this profile's galopin. */
+async function setupAppBrowser(): Promise<string> {
+	if (!bridgeServer) throw new IpcError("The browser panel is not ready.");
+	// The Node the app ships, unless this is a development run: then the one on PATH.
+	const node = ensureNode({
+		resources: process.resourcesPath,
+		userData: app.getPath("userData"),
+	});
+	if (node) {
+		nodeBinDir = node.binDir;
+		galopin.useNode(node.binDir);
+		line(`Using the app's own Node ${node.version}.`);
+	}
+	const file = bridgeServer.endpointFile(cur()?.id ?? "");
+	if (!file) throw new IpcError("This profile's browser panel is not ready.");
+	const a = await galopin.exec(["browser", "setup", "--connect-file", file]);
+	if (a.code !== 0) return a.output;
+	return (await galopin.exec(["browser", "enable"])).output;
+}
+
+/**
+ * The browser of a paired profile is the app's own panel (ADR 0138). It is set up with pairing, and
+ * once for a pairing that lacks it. A standalone `cerea-browser` (set up from the command line, in the
+ * galopin folder the first profile shares with it) is never replaced silently: the user is asked, in a
+ * dialog that names it, and a "Keep" is remembered until they ask for the app's browser themselves.
+ */
+async function ensureAppBrowser(why: "pair" | "start" | "user"): Promise<string> {
+	const p = cur();
+	if (!p || !bridgeServer || !galopin.paired()) return "";
+	const file = bridgeServer.endpointFile(p.id);
+	if (!file) return "";
+	const owner = mcpSummary(join(galopin.configDir(), "mcp.json"), file).browser;
+	if (owner === "app") return why === "user" ? "The app's browser is already in use." : "";
+	if (owner === "standalone") {
+		if (why !== "user" && browserDeclined.has(p.id)) return "";
+		const ok = await confirm(
+			"Use this app's browser?",
+			`Cerea is set to use a separate browser on this computer, set up from the command line (the cerea-browser entry in ${join(galopin.configDir(), "mcp.json")}). Using this app's browser replaces that entry; the separate browser's saved logins stay on disk.`,
+			"Use this app's browser"
+		);
+		if (!ok) {
+			browserDeclined.add(p.id);
+			return "Kept the separate browser.";
+		}
+	}
+	browserDeclined.delete(p.id);
+	return setupAppBrowser();
+}
+/** The same, queued behind any galopin operation, for the moments the app starts a profile. */
+function queueAppBrowser(): void {
+	void ops
+		.run(() => ensureAppBrowser("start"))
+		.then((m) => m && line(m))
+		.catch((err) => line(`browser: ${String(err)}`));
+}
+
 /** A galopin for a profile: the first uses galopin's default directory, the others their own (`--creds`). */
 function makeGalopin(p: Profile | undefined): Galopin {
 	const dir = p ? profileGalopinDir(app.getPath("userData"), p) : undefined;
@@ -918,7 +1007,10 @@ const handlers: { [C in Channel]: Handler<C> } = {
 		if (r.code === 0) {
 			galopin.start();
 			applyLoginDefault(true);
+			// The desktop app's browser is the embedded one: set up as part of pairing.
+			await ensureAppBrowser("pair").catch((err) => line(`browser: ${String(err)}`));
 		}
+		accountCache.delete(p.id);
 		pushState();
 		return r.code === 0 ? "Paired." : `Pairing failed (exit ${r.code}).`;
 	},
@@ -1008,23 +1100,55 @@ const handlers: { [C in Channel]: Handler<C> } = {
 		pushState();
 		return stopMessage(outcome);
 	},
-	"galopin:browser-setup": async () => {
-		if (!bridgeServer) throw new IpcError("The browser panel is not ready.");
-		// The Node the app ships, unless this is a development run: then the one on PATH.
-		const node = ensureNode({
-			resources: process.resourcesPath,
-			userData: app.getPath("userData"),
-		});
-		if (node) {
-			nodeBinDir = node.binDir;
-			galopin.useNode(node.binDir);
-			line(`Using the app's own Node ${node.version}.`);
+	"galopin:use-app-browser": () => ensureAppBrowser("user"),
+	"galopin:add-agents": async (o) => {
+		const p = cur();
+		if (!p) throw new IpcError("Choose a server first.");
+		const ok = await confirm(
+			"Add coding agents on this computer?",
+			`This computer is paired with ${p.server.name} for connectors only. Adding coding agents pairs it again with agents on, and it then appears as a new computer under Agents, where you confirm it. Your connectors, shared folders and browser stay.`,
+			"Add coding agents"
+		);
+		if (!ok) return "Cancelled.";
+		await galopin.stop();
+		const r = await galopin.exec(enrollArgs(p.server.address, o, true));
+		if (galopin.paired() && !TEST) galopin.start();
+		accountCache.delete(p.id);
+		pushState();
+		return r.code === 0 ? "Coding agents added." : `Adding coding agents failed (exit ${r.code}).`;
+	},
+	"files:list": async () => {
+		const r = await galopin.exec(filesListArgs(), { quiet: true });
+		return parseFilesList(r.code, r.output);
+	},
+	"files:add": async () => {
+		let path: string | undefined;
+		if (TEST) path = process.env.CEREA_DESKTOP_TEST_PICK || undefined;
+		else {
+			const r = await dialog.showOpenDialog(win!, {
+				title: "Share a folder with the chat",
+				properties: ["openDirectory", "createDirectory"],
+				defaultPath: homedir(),
+			});
+			path = r.canceled ? undefined : r.filePaths[0];
 		}
-		const file = bridgeServer.endpointFile(cur()?.id ?? "");
-		if (!file) throw new IpcError("This profile's browser panel is not ready.");
-		const a = await galopin.exec(["browser", "setup", "--connect-file", file]);
-		if (a.code !== 0) return a.output;
-		return (await galopin.exec(["browser", "enable"])).output;
+		if (!path) return "Cancelled.";
+		const r = await galopin.exec(filesAddArgs(path, false));
+		if (r.code !== 0)
+			throw new IpcError(r.output.trim().split("\n")[0] || "Could not add the folder.");
+		return `Sharing ${path} (read only).`;
+	},
+	"files:remove": async ({ path }) => {
+		const r = await galopin.exec(filesRemoveArgs(path));
+		if (r.code !== 0)
+			throw new IpcError(r.output.trim().split("\n")[0] || "Could not remove the folder.");
+		return `Stopped sharing ${path}.`;
+	},
+	"files:set": async ({ path, write }) => {
+		const r = await galopin.exec(filesSetArgs(path, write));
+		if (r.code !== 0)
+			throw new IpcError(r.output.trim().split("\n")[0] || "Could not change the folder.");
+		return write ? `The chat may change files in ${path}.` : `${path} is read only.`;
 	},
 	"galopin:edit-connectors": async () => {
 		const file = join(galopin.configDir(), "mcp.json");
@@ -1041,7 +1165,18 @@ const handlers: { [C in Channel]: Handler<C> } = {
 		const p = cur();
 		const pairing = g.pairing();
 		await refreshOthers();
-		const mcp = mcpSummary(join(g.configDir(), "mcp.json"));
+		const connectFile = p ? bridgeServer?.endpointFile(p.id) : undefined;
+		const mcp = mcpSummary(join(g.configDir(), "mcp.json"), connectFile);
+		const mode =
+			pairing.state === "ok"
+				? (pairingMode(readCreds(g.credentialsFile())) ?? "unknown")
+				: "unknown";
+		const engine =
+			pairing.state === "ok" ? (readCreds(g.credentialsFile())?.engine ?? "opencode") : "";
+		const account: AccountFacts =
+			p && pairing.state === "ok"
+				? await accountFor(p, mode === "agent")
+				: { codeAgents: "unknown", confirmation: "unknown" };
 		if (!galopinVersion && g.available) {
 			galopinVersion =
 				(await g.exec(["version"], { quiet: true })).output.trim().split("\n")[0] ?? "";
@@ -1058,8 +1193,13 @@ const handlers: { [C in Channel]: Handler<C> } = {
 			serverName: p?.server.name ?? "",
 			tools: toolsInfo({ path: process.env.PATH ?? "", home: homedir(), installDir: shimDir() }),
 			shimDir: join(shimDir(), "galopin-shims"),
-			browser: { configured: mcp.browser },
+			browser: { owner: mcp.browser },
 			connectors: mcp.connectors,
+			mode,
+			engine,
+			codeAgents: account.codeAgents,
+			confirmation: account.confirmation,
+			computerName: hostname(),
 			// The lock's holder is listed even when the scan did not see it (no ps here): its command is unknown.
 			otherGalopins: [
 				...otherGalopinList,
@@ -1124,7 +1264,12 @@ serialize(
 		"galopin:start",
 		"galopin:stop",
 		"galopin:pair",
-		"galopin:browser-setup",
+		"galopin:use-app-browser",
+		"galopin:add-agents",
+		"files:list",
+		"files:add",
+		"files:remove",
+		"files:set",
 		"galopin:signin",
 		"galopin:launch",
 		"galopin:setup",
@@ -1141,7 +1286,9 @@ serialize(
 		const needsPairing =
 			key === "galopin:start" ||
 			key === "galopin:signin" ||
-			key === "galopin:browser-setup" ||
+			key === "galopin:use-app-browser" ||
+			key === "galopin:add-agents" ||
+			key.startsWith("files:") ||
 			key === "galopin:launch" ||
 			key === "galopin:setup";
 		if (!needsPairing) return;
@@ -1236,6 +1383,14 @@ function setMenu(): void {
 				accelerator: "CmdOrCtrl+Shift+B",
 				enabled: !!cur(),
 				click: () => toggleBrowser(),
+			},
+			{
+				id: "toggle-computer",
+				label:
+					panelUi.open && panelUi.pane === "galopin" ? "Hide This Computer" : "Show This Computer",
+				accelerator: "CmdOrCtrl+Shift+K",
+				enabled: !!cur(),
+				click: () => toggleComputer(),
 			},
 			{
 				id: "return-to-cerea",
@@ -1432,6 +1587,7 @@ async function doSwitch(id: string): Promise<void> {
 		save: (st) => saveStore(app.getPath("userData"), st),
 		startGalopin: async () => {
 			if (galopin.paired() && !TEST) galopin.start();
+			if (galopin.paired()) queueAppBrowser();
 		},
 	});
 	pushState();
@@ -1697,6 +1853,7 @@ else {
 		await refreshOthers();
 		// A paired computer keeps galopin going while the app is open.
 		if (galopin.paired() && !TEST) galopin.start();
+		if (galopin.paired()) queueAppBrowser();
 		pushState();
 		watchPower();
 		// No timer refreshes the screen: state is pushed when something changes, and again when the

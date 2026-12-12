@@ -2,7 +2,13 @@ import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { dedupeLog, mcpSummary, signInState, toolsInfo } from "../src/main/galopinInfo.ts";
+import {
+	browserOwner,
+	dedupeLog,
+	mcpSummary,
+	signInState,
+	toolsInfo,
+} from "../src/main/galopinInfo.ts";
 
 describe("coding tools", () => {
 	it("finds each tool on PATH, ignores galopin's own shims, and sees a default shim", () => {
@@ -37,15 +43,53 @@ describe("coding tools", () => {
 });
 
 describe("connectors and the browser", () => {
+	const connect = "/ud/profiles/abc/galopin/browser.json";
+	const appEntry = {
+		command: "node",
+		args: [
+			"/g/runtime.mjs",
+			"--state-dir",
+			"/g",
+			"--connect-file",
+			connect,
+			"--key-file",
+			"/g/key",
+		],
+	};
 	it("counts connectors without the browser entry", () => {
 		const d = mkdtempSync(join(tmpdir(), "mcp-"));
 		const f = join(d, "mcp.json");
-		expect(mcpSummary(f)).toEqual({ connectors: 0, browser: false });
+		expect(mcpSummary(f)).toEqual({ connectors: 0, browser: "none" });
 		writeFileSync(f, JSON.stringify({ mcpServers: { notes: {}, "cerea-browser": {}, files: {} } }));
-		expect(mcpSummary(f)).toEqual({ connectors: 2, browser: true });
+		expect(mcpSummary(f)).toEqual({ connectors: 2, browser: "standalone" });
 		writeFileSync(f, "{bad");
-		expect(mcpSummary(f)).toEqual({ connectors: 0, browser: false });
+		expect(mcpSummary(f)).toEqual({ connectors: 0, browser: "none" });
 		mkdirSync(join(d, "x"));
+	});
+
+	it("reports the browser as the app's only when its connect file is this profile's", () => {
+		expect(browserOwner(undefined, connect)).toBe("none");
+		expect(browserOwner(appEntry, connect)).toBe("app");
+		// the same file spelled another way
+		expect(browserOwner(appEntry, "/ud/profiles/abc/galopin/../galopin/browser.json")).toBe("app");
+		// another profile's connect file is not this profile's
+		expect(browserOwner(appEntry, "/ud/profiles/def/galopin/browser.json")).toBe("standalone");
+		// a standalone browser: no connect file at all
+		expect(
+			browserOwner({ command: "node", args: ["/g/runtime.mjs", "--state-dir", "/g"] }, connect)
+		).toBe("standalone");
+		expect(browserOwner({ command: "node" }, connect)).toBe("standalone");
+		expect(browserOwner({ args: ["--connect-file"] }, connect)).toBe("standalone");
+		// the app has no endpoint file for the profile yet: never claimed
+		expect(browserOwner(appEntry, undefined)).toBe("standalone");
+	});
+
+	it("reads the owner from mcp.json for the given connect file", () => {
+		const d = mkdtempSync(join(tmpdir(), "mcp-"));
+		const f = join(d, "mcp.json");
+		writeFileSync(f, JSON.stringify({ mcpServers: { notes: {}, "cerea-browser": appEntry } }));
+		expect(mcpSummary(f, connect)).toEqual({ connectors: 1, browser: "app" });
+		expect(mcpSummary(f, "/other/browser.json")).toEqual({ connectors: 1, browser: "standalone" });
 	});
 });
 

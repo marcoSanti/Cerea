@@ -2217,6 +2217,17 @@ again. The agent reports this at once instead of hanging; the
 3. Delete `<config-dir>/galopin/`. Re-enrolling later mints a new computer
    id, which is paired afresh.
 
+### How the desktop app's This computer tab decides what it shows
+
+The tab reads files and asks the server; it runs no galopin command to find out.
+
+- **Connectors-only or coding agents.** From the pairing's `credentials.json`: `"mode": "connectors"` is connectors-only; no mode (an older file) or any other value is a coding-agent computer, and `"engine"` names its engine (opencode when absent).
+- **May this account use coding agents?** From the server's per-user `codeAgentsEnabled` (the gateway's `code_agents` capability), read with the profile's own web session. Signed out, offline or an older server: unknown, and the **Add coding agents** button is shown.
+- **Waiting for confirmation.** For a coding-agent computer the tab reads the account's computers from the server and looks for one with this computer's host name that is still pending. The list does not carry galopin's machine id, so the match is by name; with no match the row shows no confirmation line.
+- **Add coding agents** stops galopin, runs `galopin enroll --yes` for the same profile with agents on (a new computer id, so a new pending computer in Agents; `mcp.json` and the shared folders are kept), and starts it again. The old connectors-only row stays in Local connectors, offline, until you remove it.
+- **The browser** is the app's when `mcp.json`'s `cerea-browser` entry has `--connect-file` pointing at this profile's own endpoint file. Any other entry is a standalone browser and is never replaced without a yes in a dialog that names it. The setup is `galopin browser setup --connect-file FILE` then `galopin browser enable`, run after pairing and once for a paired profile that lacks it.
+- **Folders** come from `galopin files list --json` and change with `files add`, `files remove` and `files set`, each given the profile's `--creds`. A galopin without them (it predates the files connector) makes the section read that it needs a newer version of the app.
+
 ### Removing the retired macOS app
 
 The menu-bar app **Cerea connector** is retired: releases no longer carry it. A Mac that still has it removes it with its own files:
