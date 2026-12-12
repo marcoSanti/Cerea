@@ -7,6 +7,7 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+- **One background tone (#605).** The Background tone setting is gone; every page uses the warm tone.
 - **Quieter project settings and menus (#600).** The project settings page is about a third shorter: one card per group with dividers instead of a card per item, one line of help per section, plain list rows for files, notes and shares, and a stacked share form and full-width buttons on a phone. The knowledge base, Settings, Models and Schedules help text is shorter too, with the same warnings. Italian updated ("Aggiunta da te"). No setting added or removed.
 
 ## v0.83.0 — 2026-12-12

@@ -4,7 +4,7 @@
  * attributes on <html> (`data-sidebar`, `data-background`), set on the server so
  * the first paint is right, and their absence is today's look: flat sidebar,
  * no pattern. Plain CSS, unlayered, imported after palettes.css so these rules
- * follow its per-tone tokens in the cascade.
+ * follow the tone tokens in the cascade.
  */
 
 /*
