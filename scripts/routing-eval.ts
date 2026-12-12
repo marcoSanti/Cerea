@@ -24,6 +24,7 @@ import {
 } from "../src/lib/server/textGeneration/artifacts.ts";
 import {
 	CASES,
+	FILES_TOOL_DEFINITIONS,
 	bodyOf,
 	tally,
 	type Body,
@@ -132,13 +133,87 @@ const TOOLS = [
 	},
 ];
 
+/** What a computer paired with `cerea-files` adds (galopin's real tools), and the knowledge write. */
+const fn = (name: string, description: string, parameters: Record<string, unknown>) => ({
+	type: "function",
+	function: { name, description, parameters },
+});
+const FILES_TOOLS = [
+	...FILES_TOOL_DEFINITIONS.map((t) => fn(t.name, t.description, t.parameters)),
+	fn(
+		"add_knowledge_file",
+		"Keep a file in a knowledge base so later answers search it. Give exactly one source: text, from_file (a file of this conversation, including one a tool made) or from_artifact.",
+		{
+			type: "object",
+			properties: {
+				knowledge_base: { type: "string" },
+				name: { type: "string" },
+				from_file: { type: "string" },
+				text: { type: "string" },
+			},
+			required: ["knowledge_base"],
+		}
+	),
+	fn("doc_read", "Read the text of a document that is a file of this conversation.", {
+		type: "object",
+		properties: { file: { type: "string", description: "The file's name." } },
+		required: ["file"],
+	}),
+	fn("look_doc", "Look at pages of a document that is a file of this conversation, as images.", {
+		type: "object",
+		properties: { file: { type: "string" }, pages: { type: "string" } },
+		required: ["file"],
+	}),
+	fn(
+		"add_knowledge_file",
+		"Keep a file in a knowledge base so later answers search it. Give exactly one source: text, from_file (a file of this conversation, including one a tool made) or from_artifact.",
+		{
+			knowledge_base: { type: "string" },
+			name: { type: "string" },
+			from_file: { type: "string" },
+			text: { type: "string" },
+		}
+	),
+];
+
+/**
+ * What the files connector's tools answer in the eval. A document comes back as a stored file with
+ * the note a real result carries (resultFiles.ts), never as text: reading it is a separate, priced step.
+ */
+const STORED_NOTE =
+	"[file saved to this conversation: Budget report.docx (84.0 KB, Word). Read it with doc_read (text) or look_doc (pages as images); add_knowledge_file can take it as is.]";
+function filesResult(call: ToolCall): string {
+	switch (call.name) {
+		case "list_directory":
+		case "directory_tree":
+		case "search_files":
+			return "Documents/Budget report.docx (84 KB, 2026-11-30)\nDocuments/Holiday photos/ (folder)";
+		case "get_file_info":
+			return "Documents/Budget report.docx: Word document, 84 KB";
+		case "read_document":
+			return STORED_NOTE;
+		case "doc_read":
+			return "Budget report 2027. Revenue 1.2M, costs 1.1M. Main risk: energy prices.";
+		case "look_doc":
+			return "[3 page images]";
+		default:
+			return "Done.";
+	}
+}
+
 type Message = Record<string, unknown>;
 
-async function step(base: string, key: string, model: string, messages: Message[]) {
+async function step(
+	base: string,
+	key: string,
+	model: string,
+	messages: Message[],
+	tools: unknown[]
+) {
 	const res = await fetch(`${base.replace(/\/$/, "")}/chat/completions`, {
 		method: "POST",
 		headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-		body: JSON.stringify({ model, messages, tools: TOOLS, tool_choice: "auto", max_tokens: 8000 }),
+		body: JSON.stringify({ model, messages, tools, tool_choice: "auto", max_tokens: 8000 }),
 	});
 	if (!res.ok) throw new Error(`HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
 	const json = (await res.json()) as {
@@ -152,15 +227,22 @@ async function step(base: string, key: string, model: string, messages: Message[
 	return json.choices?.[0]?.message ?? {};
 }
 
-async function runCase(base: string, key: string, model: string, prompt: string) {
+async function runCase(
+	base: string,
+	key: string,
+	model: string,
+	prompt: string,
+	withFiles = false
+) {
+	const tools = withFiles ? [...TOOLS, ...FILES_TOOLS] : TOOLS;
 	const system = `You are a helpful assistant in a chat app. ${ARTIFACT_TOOL_POINTER} Be brief.`;
 	const messages: Message[] = [
 		{ role: "system", content: system },
 		{ role: "user", content: prompt },
 	];
 	const calls: ToolCall[] = [];
-	for (let i = 0; i < 4; i++) {
-		const reply = await step(base, key, model, messages);
+	for (let i = 0; i < 5; i++) {
+		const reply = await step(base, key, model, messages, tools);
 		const toolCalls = reply.tool_calls ?? [];
 		if (toolCalls.length === 0) break;
 		messages.push({ role: "assistant", content: reply.content ?? "", tool_calls: toolCalls });
@@ -174,6 +256,7 @@ async function runCase(base: string, key: string, model: string, prompt: string)
 			const call = { name: tc.function.name, args };
 			calls.push(call);
 			let result = "Done.";
+			if (withFiles) result = filesResult(call);
 			if (call.name === "load_skill") {
 				const name = String(args.name ?? "");
 				result = (SKILLS as readonly string[]).includes(name)
@@ -182,7 +265,9 @@ async function runCase(base: string, key: string, model: string, prompt: string)
 			}
 			messages.push({ role: "tool", tool_call_id: tc.id, content: result });
 		}
-		if (bodyOf(calls) !== "none") break;
+		// A files tool is not the end: the model still has to read what it fetched (ADR 0138).
+		const body = bodyOf(calls);
+		if (body !== "none" && body !== "files") break;
 	}
 	return { got: bodyOf(calls), calls };
 }
@@ -212,7 +297,7 @@ async function main() {
 	for (const c of chosen) {
 		for (let r = 0; r < repeat; r++) {
 			try {
-				const out = await runCase(base, key, model, c.prompt);
+				const out = await runCase(base, key, model, c.prompt, c.withFiles === true);
 				results.push({ id: c.id, got: out.got });
 				transcript.push({
 					id: c.id,

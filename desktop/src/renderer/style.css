@@ -771,18 +771,21 @@ details label,
 	align-self: center;
 }
 .caps .mark {
-	font-weight: 700;
-	width: 1.2em;
-	text-align: center;
+	flex: none;
+	width: 8px;
+	height: 8px;
+	margin: 0.45em 4px 0;
+	border-radius: 50%;
+	background: var(--muted);
 }
 .caps .mark.on {
-	color: var(--accent);
+	background: var(--accent);
 }
 .caps .mark.off {
-	color: var(--err);
+	background: var(--err);
 }
 .caps .mark.off.neutral {
-	color: var(--muted);
+	background: var(--muted);
 }
 .caps .muted {
 	margin-top: 2px;

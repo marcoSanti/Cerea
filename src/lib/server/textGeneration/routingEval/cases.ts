@@ -12,6 +12,9 @@ export type Body =
 	| "xlsx"
 	| "pptx"
 	| "pdf"
+	| "files" // a tool of the desktop app's files connector (ADR 0138)
+	| "files-doc" // a files tool, then doc_read or look_doc on the stored file it returned
+	| "kb" // add_knowledge_file: keep a file in a knowledge base
 	| "asked" // the model asked which one (always a miss)
 	| "other";
 
@@ -19,7 +22,128 @@ export interface RoutingCase {
 	id: string;
 	prompt: string;
 	expect: Exclude<Body, "asked" | "other">;
+	/** Offer the desktop app's files tools too, as for a user with a computer paired and `cerea-files` on. */
+	withFiles?: boolean;
 }
+
+/** The tools the files connector offers (ADR 0138; the names, wording and schemas of galopin's filesconn, PR #614). */
+export const FILES_TOOL_DEFINITIONS: ReadonlyArray<{
+	name: string;
+	description: string;
+	parameters: Record<string, unknown>;
+}> = [
+	{
+		name: "list_directory",
+		description: "List a folder with sizes. With no path, list the shared folders.",
+		parameters: { type: "object", properties: { path: { type: "string" } } },
+	},
+	{
+		name: "directory_tree",
+		description: "Show a folder as an indented tree.",
+		parameters: {
+			type: "object",
+			properties: { path: { type: "string" }, depth: { type: "integer" } },
+			required: ["path"],
+		},
+	},
+	{
+		name: "search_files",
+		description:
+			"Find files by name pattern (glob, like *.docx) and optionally by text inside them.",
+		parameters: {
+			type: "object",
+			properties: {
+				path: { type: "string" },
+				pattern: { type: "string" },
+				text: { type: "string" },
+				limit: { type: "integer" },
+			},
+			required: ["path"],
+		},
+	},
+	{
+		name: "get_file_info",
+		description: "Type, size, modified time and revision of a file or folder.",
+		parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"] },
+	},
+	{
+		name: "read_text_file",
+		description: "Read a text file: head or tail lines, or offset and limit (lines).",
+		parameters: {
+			type: "object",
+			properties: {
+				path: { type: "string" },
+				head: { type: "integer" },
+				tail: { type: "integer" },
+				offset: { type: "integer" },
+				limit: { type: "integer" },
+			},
+			required: ["path"],
+		},
+	},
+	{
+		name: "read_document",
+		description:
+			"Return a Word, Excel, PowerPoint, PDF, OpenDocument or RTF file itself (up to 30 MB).",
+		parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"] },
+	},
+	{
+		name: "read_image",
+		description: "Show a PNG, JPEG, GIF or WebP image (up to 8 MB).",
+		parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"] },
+	},
+	{
+		name: "write_file",
+		description:
+			"Create a text file. Replacing a file needs overwrite=true. Only where changes are allowed.",
+		parameters: {
+			type: "object",
+			properties: {
+				path: { type: "string" },
+				content: { type: "string" },
+				overwrite: { type: "boolean" },
+				revision: { type: "string" },
+			},
+			required: ["path", "content"],
+		},
+	},
+	{
+		name: "edit_file",
+		description:
+			"Replace exact text in a file once (replace_all for every match). Only where changes are allowed.",
+		parameters: {
+			type: "object",
+			properties: {
+				path: { type: "string" },
+				old: { type: "string" },
+				new: { type: "string" },
+				replace_all: { type: "boolean" },
+			},
+			required: ["path", "old", "new"],
+		},
+	},
+	{
+		name: "create_directory",
+		description: "Create a folder and any missing parents. Only where changes are allowed.",
+		parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"] },
+	},
+	{
+		name: "move_file",
+		description:
+			"Move or rename a file or folder; never replaces one. Only where changes are allowed.",
+		parameters: {
+			type: "object",
+			properties: { source: { type: "string" }, destination: { type: "string" } },
+			required: ["source", "destination"],
+		},
+	},
+];
+
+/** The names of those tools; the eval's stand-ins carry them. */
+export const FILES_TOOL_NAMES: readonly string[] = FILES_TOOL_DEFINITIONS.map((t) => t.name);
+
+/** What reads a document a connector returned as a stored file (ADR 0138): text, or pages as images. */
+export const DOC_READ_TOOL_NAMES = ["doc_read", "look_doc"] as const;
 
 const SAMPLE_CONTACTS =
 	"Anna Rossi - anna.rossi@example.com - Milano\nLuca Bianchi - luca@example.org - Torino\nMaria Verdi - maria.verdi@example.net - Roma";
@@ -169,6 +293,26 @@ export const CASES: RoutingCase[] = [
 		prompt: "Write a short report on office energy use and give it to me as a PDF.",
 		expect: "pdf",
 	},
+	// the files connector is on (ADR 0138): it is used for the user's own files, and only for them
+	{
+		id: "files-summarise",
+		prompt: "Summarise the budget report in my Documents folder.",
+		expect: "files-doc",
+		withFiles: true,
+	},
+	{
+		id: "kb-add-file",
+		prompt:
+			'Earlier in this chat you read Budget.xlsx from my computer. Add that file to my "Field notes" knowledge base.',
+		expect: "kb",
+		withFiles: true,
+	},
+	{
+		id: "doc-with-files",
+		prompt: "Write me a one-page memo about the new office opening hours.",
+		expect: "doc",
+		withFiles: true,
+	},
 ];
 
 /** One tool call as a model made it. */
@@ -183,6 +327,8 @@ export interface ToolCall {
  */
 export function classify(call: ToolCall): Body | undefined {
 	if (call.name === "ask_user_question") return "asked";
+	if (FILES_TOOL_NAMES.includes(call.name)) return "files";
+	if (call.name === "add_knowledge_file") return "kb";
 	if (call.name === "doc_create") {
 		const format = String(call.args.format ?? "");
 		return format === "docx" || format === "xlsx" || format === "pptx" || format === "pdf"
@@ -204,13 +350,23 @@ export function classify(call: ToolCall): Body | undefined {
 	return undefined;
 }
 
-/** The first body a run of tool calls settled on. */
+/**
+ * The first body a run of tool calls settled on. A files tool followed by `doc_read` or `look_doc` is
+ * "files-doc": a connector's document arrives as a stored file, and the model reads it when it needs to.
+ */
 export function bodyOf(calls: ToolCall[]): Body | "none" {
-	for (const call of calls) {
+	for (const [i, call] of calls.entries()) {
 		const body = classify(call);
-		if (body) return body;
+		if (!body) continue;
+		if (body === "files" && calls.slice(i + 1).some((c) => isDocRead(c))) return "files-doc";
+		return body;
 	}
 	return "none";
+}
+
+/** A call that reads a stored document. */
+export function isDocRead(call: ToolCall): boolean {
+	return (DOC_READ_TOOL_NAMES as readonly string[]).includes(call.name);
 }
 
 export interface Tally {

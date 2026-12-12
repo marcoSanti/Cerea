@@ -91,7 +91,7 @@ chat instead of showing its contents to the model. It appears in the
 **Files** panel with a download card, the code sandbox has it at
 `/mnt/data/<name>` from the next run, and `doc_read`, `doc_edit`, `look_doc` and
 `convert_document` open it by name. The model reads a short note in place of the
-file, such as `[file saved to this conversation: report.xlsx (11.5 KB, Excel); ...]`.
+file, such as `[file saved to this conversation: report.xlsx (11.5 KB, Excel). Read it with doc_read (text) or look_doc (pages as images); add_knowledge_file can take it as is.]`.
 
 Cerea recognises a file in three forms:
 
@@ -104,10 +104,46 @@ Cerea recognises a file in three forms:
   from a `name`, `fileName` or `title` next to it, or from the call's
   `fileName` argument. Text that merely looks like base64 is left alone.
 
+A Word, Excel, PowerPoint, PDF or OpenDocument file arrives as a file of the chat,
+not as text: the note gives its name, type and size (and the page or slide count
+of a PDF or deck) and names the next step. The assistant then reads it when the
+task needs it: `doc_read` for the text, `look_doc` for the pages as images, or
+it uses the file as it is, for example to keep it in a knowledge base. Nothing is
+read up front, because reading a document is a model call billed per page and
+many tasks need no text at all.
+
 A file over 50 MB is not kept, and the result says so. If a file cannot be
 saved, the result says that instead; the call itself still succeeds. A file
 with the same name and different content becomes a new version, as for any
 other file in the chat.
+
+## Folders you share from the desktop app
+
+The desktop app offers one connector of its own, **cerea-files** ("Folders you
+share from this computer"). Unlike the other connectors on your computers it is
+**on by default** under _Use in my chats_; you can switch it off there, and your
+choice is kept. With no folder shared it offers nothing, and a computer that is
+off is skipped without a message.
+
+- **You choose the folders** in the desktop app. None is shared until you add
+  one. Each folder has an **Allow changes** box, off by default.
+- **Writing only where allowed.** The assistant can read in every shared folder,
+  and create, edit and move files only in the ones that allow changes. There is
+  no delete, and a move never replaces an existing file.
+- **Hidden files stay hidden.** Names that start with a dot are not listed,
+  searched or read.
+- **Documents arrive as files.** A Word, PDF, Excel or PowerPoint file comes back
+  as a file of the chat (see [Files a connector returns](#files-a-connector-returns));
+  the assistant reads it when it needs to, so a file you only want kept or moved is
+  never read.
+- **Keeping a file in a knowledge base.** Ask the assistant to add it to a base
+  of yours that the chat uses or its project links to; see
+  [The assistant adds to a knowledge base](knowledge.md#the-assistant-adds-to-a-knowledge-base).
+- **No extra card.** Nothing here asks beyond your _Asking before acting_
+  setting, since nothing can be deleted.
+
+The connector works only while the desktop app (or `galopin run`) is running with
+that profile. Details of the computer side: [Local connectors](local-connectors.md).
 
 ## Sending a file to a connector
 

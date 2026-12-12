@@ -25,7 +25,6 @@ import {
 	baseKey,
 	connectorKey,
 	isEnabled,
-	isLocalKey,
 	loadPolicies,
 	loadSwitches,
 	policyIn,
@@ -33,6 +32,7 @@ import {
 import { localConnectorsEnabled } from "$lib/server/codeEnabled";
 import { connectorBlurb } from "./connectorBlurb";
 import { resolveLocalSelection, localConnectorViews } from "./local";
+import { isFilesConnectorId } from "./localUrl";
 import { nameClashLosers, type NameCandidate } from "./nameClashes";
 import { connectorNameKey } from "$lib/utils/connectorName";
 
@@ -248,18 +248,25 @@ export async function resolveConnectors(userId: ObjectId | undefined): Promise<R
 		});
 	}
 
-	// The servers on their own machines: off unless they switched one on.
-	if (localConnectorsEnabled() && switches.on.size > 0) {
-		const wanted = [...switches.on].filter(isLocalKey);
+	// The servers on their own machines: off unless they switched one on, except the built-in
+	// files connector (ADR 0138), which is on unless they switched it off.
+	if (userId && localConnectorsEnabled()) {
+		const listed = await localConnectorViews(userId).catch((err) => {
+			logger.warn({ err: String(err) }, "mcp_local_listing_failed");
+			return [];
+		});
+		const wanted = listed
+			.filter((view) => isEnabled(view.id, undefined, switches))
+			.map((view) => view.id);
 		if (wanted.length > 0) {
-			const views = await localConnectorViews(userId).catch((err) => {
-				logger.warn({ err: String(err) }, "mcp_local_listing_failed");
-				return [];
-			});
+			const views = listed;
 			// A computer's server named like another connector, or like another computer's, loses.
 			const taken = new Set(connectors.map((c) => connectorNameKey(c.name)));
 			for (const view of [...views].sort((a, b) => (a.id < b.id ? -1 : 1))) {
 				if (!wanted.includes(view.id)) continue;
+				// On without being asked for: when the computer is off or has nothing to share, say
+				// nothing rather than add a notice to every turn.
+				if (isFilesConnectorId(view.id) && view.local?.state !== "ready") continue;
 				const nameKey = connectorNameKey(view.name);
 				if (taken.has(nameKey)) {
 					blocked.push({ key: view.id, name: view.name, reason: "same name" });

@@ -51,6 +51,7 @@ import { callMcpTool } from "$lib/server/mcp/httpClient";
 import { localServerUrl } from "$lib/server/mcp/localUrl";
 import { mcpLocalsFor } from "$lib/server/mcp/selection";
 import { setSwitch } from "$lib/server/mcp/deploymentModes";
+import { resolveConnectors as resolveTurnConnectors } from "$lib/server/mcp/turnConnectors";
 import type { ObjectId as TurnUserId } from "mongodb";
 
 /**
@@ -416,6 +417,61 @@ describe("the MCP panel's list and a turn's selection", () => {
 			"old · on laptop",
 		]);
 		expect(locals.unavailable.find((u) => u.name.startsWith("crm"))?.reason).toMatch(/sign-in/);
+	});
+});
+
+describe("the built-in files connector is on by default (ADR 0138)", () => {
+	const files: FakeMcpServer = {
+		name: "cerea-files",
+		tools: [{ name: "list", description: "List a folder.", handler: () => "[]" }],
+	};
+	const listed = async () => {
+		const { data } = await (
+			await testRequest(connectorsGET, { path: "/api/v2/mcp/connectors", locals: user.locals })
+		).json();
+		return data.filter((c: { local?: unknown }) => c.local) as Array<{
+			id: string;
+			enabled: boolean;
+			local: { server: string; description?: string };
+		}>;
+	};
+
+	it("is on in the panel and in a turn with no switch set, while another local server stays off", async () => {
+		const deviceId = await pair(connectorsMachine([notes, files]));
+		const byServer = Object.fromEntries((await listed()).map((c) => [c.local.server, c]));
+		expect(byServer["cerea-files"].enabled).toBe(true);
+		expect(byServer["cerea-files"].local.description).toBe("Folders you share from this computer");
+		expect(byServer.notes.enabled).toBe(false);
+
+		const turn = await resolveTurnConnectors(user.user._id);
+		expect(turn.connectors.map((c) => c.key)).toEqual([`local:${deviceId}:cerea-files`]);
+	});
+
+	it("is off when the user switched it off, and that persists", async () => {
+		const deviceId = await pair(connectorsMachine([files]));
+		const key = `local:${deviceId}:cerea-files`;
+		await setSwitch(user.user._id, key, false);
+		resetLocalListCache();
+		expect((await listed())[0].enabled).toBe(false);
+		expect((await resolveTurnConnectors(user.user._id)).connectors).toEqual([]);
+		await setSwitch(user.user._id, key, true);
+		resetLocalListCache();
+		expect((await listed())[0].enabled).toBe(true);
+	});
+
+	it("says nothing in a turn while the computer is offline", async () => {
+		const machine = connectorsMachine([files]);
+		const deviceId = await pair(machine);
+		await listed();
+		await vi.waitFor(async () => {
+			const row = await collections.codeDevices.findOne({ _id: new ObjectId(deviceId) });
+			expect(row?.mcpServers?.map((s) => s.name)).toEqual(["cerea-files"]);
+		});
+		await offline(machine, deviceId);
+		resetLocalListCache();
+		const turn = await resolveTurnConnectors(user.user._id);
+		expect(turn.connectors).toEqual([]);
+		expect(turn.blocked).toEqual([]);
 	});
 });
 

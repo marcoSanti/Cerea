@@ -201,7 +201,9 @@ or let it use the project's files.
   assistant says so and writes nothing. It cannot create a base and cannot reach one the chat does not use.
 - **Where the content comes from.** Text it writes, a file of the conversation (also one a tool or code made), an
   artifact (its latest version, kept as a `.md`, `.csv` or its natural file, without the assistant retyping it), or
-  a web page or document. A PDF or Office file is kept as the file; a web page is kept as its readable text with
+  a web page or document. A file a connector returned works the same way, for example a document from the
+  [folders you share from the desktop app](connectors.md#folders-you-share-from-the-desktop-app): ask the assistant
+  to add it to your base by name. A PDF or Office file is kept as the file; a web page is kept as its readable text with
   its address on top.
 - **Web content follows the web rules.** The address must be one you gave or search returned; otherwise the
   assistant reads it with the web tool first, and with _Asking before acting_ set to ask each time you get the

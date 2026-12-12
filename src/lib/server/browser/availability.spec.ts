@@ -53,8 +53,9 @@ vi.mock("$lib/server/database", () => {
 		},
 	};
 });
-vi.mock("$lib/server/mcp/deploymentModes", () => ({
-	loadSwitches: async () => ({ on: new Set<string>() }),
+vi.mock("$lib/server/mcp/deploymentModes", async (importOriginal) => ({
+	...(await importOriginal<typeof import("$lib/server/mcp/deploymentModes")>()),
+	loadSwitches: async () => ({ on: new Set<string>(), off: new Set<string>() }),
 }));
 
 const { browseMachinesFor } = await import("./availability");
