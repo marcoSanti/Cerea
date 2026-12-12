@@ -73,6 +73,8 @@
 	import { deleteOlderVersions } from "$lib/utils/artifactVersions";
 	import { prunedVersions } from "$lib/stores/prunedVersions.svelte";
 
+	import TypeTile from "$lib/components/artifacts/TypeTile.svelte";
+	import { artifactIcon, artifactTag, fileIcon, fileTag } from "$lib/utils/artifactIcons";
 	import LucideX from "~icons/lucide/x";
 	import LucideChevronLeft from "~icons/lucide/chevron-left";
 	import LucideChevronRight from "~icons/lucide/chevron-right";
@@ -1623,12 +1625,14 @@
 					<LucideChevronRight />
 				</button>
 			{:else if version}
+				<TypeTile icon={artifactIcon(version.type)} tag={artifactTag(version.type)} size="sm" />
 				<span class="capitalize">
 					{version.type === "code"
 						? (version.language ?? m["chat.panel.type.code"]())
 						: TYPE_LABELS[version.type]()}
 				</span>
 			{:else if fileVersion}
+				<TypeTile icon={fileIcon(fileVersion.name)} tag={fileTag(fileVersion.name)} size="sm" />
 				<span class="capitalize">
 					{fileKindLabel(fileVersion.name)}
 				</span>

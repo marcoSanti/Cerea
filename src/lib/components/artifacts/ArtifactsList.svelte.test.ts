@@ -95,6 +95,25 @@ describe("ArtifactsList", () => {
 		);
 	});
 
+	it("marks each row with an icon for its type, decorative because the type is also in words", async () => {
+		stub(() => ({ data: [FILE, TEXT] }));
+		renderWithApp(ArtifactsList, { project: "none" });
+		await vi.waitFor(() =>
+			expect(document.querySelectorAll("[data-testid=artifacts-row]").length).toBe(2)
+		);
+		const rows = [...document.querySelectorAll("[data-testid=artifacts-row]")];
+		const tiles = rows.map((row) => row.querySelector("[data-testid=artifact-type-icon]"));
+		for (const tile of tiles) {
+			expect(tile?.getAttribute("aria-hidden")).toBe("true");
+			expect(tile?.querySelector("svg")).not.toBeNull();
+		}
+		// a Word file and an html page do not share a glyph
+		expect(tiles[0]?.innerHTML).not.toBe(tiles[1]?.innerHTML);
+		expect(tiles.map((t) => t?.getAttribute("data-tag"))).toEqual(["DOCX", "HTML"]);
+		expect(rows[0].textContent).toContain("Word");
+		expect(rows[1].textContent).toContain("HTML");
+	});
+
 	it("asks for the chats outside projects with project=none, and says when there are none", async () => {
 		const asked = stub(() => ({ data: [] }));
 		renderWithApp(ArtifactsList, { project: "none" } as never);

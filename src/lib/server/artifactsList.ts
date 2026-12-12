@@ -66,7 +66,8 @@ interface ChatRow {
 
 async function ownChats({ owner, projectId }: ArtifactListScope): Promise<Map<string, string>> {
 	const rows = await collections.conversations
-		.find({ ...owner, projectId } as never)
+		// An archived chat is out of sight everywhere but the Archived tab, and so are its files.
+		.find({ ...owner, projectId, archivedAt: null } as never)
 		.project<ChatRow>({ title: 1 })
 		.toArray();
 	return new Map(rows.map((row) => [String(row._id), row.title]));
@@ -150,6 +151,7 @@ async function artifactMessages(scope: ArtifactListScope) {
 				$match: {
 					...scope.owner,
 					projectId: scope.projectId,
+					archivedAt: null,
 					messages: {
 						$elemMatch: { from: "assistant", content: { $regex: "<+artifact\\b", $options: "i" } },
 					},
