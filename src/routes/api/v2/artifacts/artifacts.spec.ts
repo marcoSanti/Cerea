@@ -163,6 +163,33 @@ describe("GET /api/v2/artifacts", () => {
 		expect((await (await list(owner.locals, "project=none")).json()).data).toEqual([]);
 	});
 
+	it("leaves out an archived chat's files and artifacts, and shows them again once unarchived", async () => {
+		const { owner, projectId } = await setup();
+		const kept = await createTestConversation(owner.locals, {
+			messages: [artifactMessage("m1", tag("kept", "Kept page", "x"), 2)],
+		});
+		const archived = await createTestConversation(owner.locals, {
+			messages: [artifactMessage("m1", tag("old", "Old page", "x"), 3)],
+		});
+		const archivedInProject = await createTestConversation(owner.locals, { projectId });
+		await file(kept._id, "kept.csv", 1);
+		await file(archived._id, "old.csv", 4);
+		await file(archivedInProject._id, "project-old.csv", 5);
+		await collections.conversations.updateMany(
+			{ _id: { $in: [archived._id, archivedInProject._id] } },
+			{ $set: { archivedAt: day(6) } }
+		);
+		const names = async (query: string) =>
+			(await (await list(owner.locals, query)).json()).data.map((i: { name: string }) => i.name);
+		expect(await names("project=none")).toEqual(["Kept page", "kept.csv"]);
+		expect(await names(`project=${projectId}`)).toEqual([]);
+		await collections.conversations.updateOne(
+			{ _id: archived._id },
+			{ $set: { archivedAt: null } }
+		);
+		expect(await names("project=none")).toEqual(["old.csv", "Old page", "Kept page", "kept.csv"]);
+	});
+
 	it("does not list uploaded attachments, only what the model made", async () => {
 		const { owner } = await setup();
 		await createTestConversation(owner.locals, {

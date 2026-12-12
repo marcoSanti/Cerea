@@ -163,22 +163,44 @@ project**: every member's chats search them, and they go when the project goes.
   the whole project). The reading and the embeddings are billed to the member
   who adds the file. If the owner chose a model a member is not granted, that
   member cannot add files (the page says so) and does not search it.
-- **The assistant can add files too.** In a project chat, ask it to keep something in the project (a
-  summary, a decision record, a reference text, or a file from the chat) and it adds a project file with
-  `add_project_file`: read by the same reader, within the same limits and with the same refusal of a second
-  copy as a file you add here. It is **indexed and searched** like any other, and the assistant **never pins**
-  one (pinning is yours, on this page). It updates a file it added earlier with `replace_project_file` (never
-  a member's upload, and only one you may remove), and sees the project's files, their size, who added them
-  and the room left with `list_project_files`. It adds only when you ask or agree, and tells you the file's
-  name and that every member of the project will find it in answers. The chat shows a card, **Added to
-  project files**, with the file's name, **Open** and **Remove**; the list here says "added by the assistant
-  in your chat" (or in the member's), with a link to the chat for that member. There is no approval card, as
-  for project notes, and every member of the project can use the tools, where knowledge is on. A member who
-  adds a file this way is the one who is billed for reading it and may remove it, with the owner. Short facts
-  belong in [project notes](#project-notes) instead.
+- **The assistant can add files too.** Ask it to keep something (a summary, a decision record, a reference
+  text, a file from the chat, an artifact it made, or a web page or document) and it adds it with
+  `add_knowledge_file`, to the project's files or to a knowledge base of yours that the chat uses (see
+  [below](#the-assistant-adds-to-a-knowledge-base)): read by the same reader, within the same limits and with
+  the same refusal of a second copy as a file you add yourself. It is **indexed and searched** like any other, and
+  the assistant **never pins** one (pinning is yours, on this page). It updates a file it added earlier with
+  `replace_knowledge_file` (never a member's upload, and only one you may remove), and sees what is there, its
+  size, who added it and the room left with `list_knowledge_files`. It adds only when you ask or agree, and
+  tells you the file's name and where it went. The chat shows a card, **Added to project files**, with the file's
+  name, **Open** and **Remove**; the list here says "added by the assistant in your chat" (or in the member's), with
+  a link to the chat for that member. There is no approval card, as for project notes, and every member of the
+  project can use the tools, where knowledge is on. A member who adds a file this way is the one who is billed for
+  reading it and may remove it, with the owner. Short facts belong in [project notes](#project-notes) instead.
 - **Deleting** a file removes the stored original, its text and its passages.
   Erasing a user's account deletes the files in projects they own, with the
   project; files they added to other users' projects stay, and show "deleted user".
+
+### The assistant adds to a knowledge base
+
+In a chat that uses a knowledge base of yours (attached to the chat, or linked to its project), the assistant can
+add to it as well, with the same three tools and the same rule: only when you ask. Name the base in your request,
+or let it use the project's files.
+
+- **Only your own bases.** A base changes only for its owner, so a base shared with you is read-only: the
+  assistant says so and writes nothing. It cannot create a base and cannot reach one the chat does not use.
+- **Where the content comes from.** Text it writes, a file of the conversation (also one a tool or code made), an
+  artifact (its latest version, kept as a `.md`, `.csv` or its natural file, without the assistant retyping it), or
+  a web page or document. A PDF or Office file is kept as the file; a web page is kept as its readable text with
+  its address on top.
+- **Web content follows the web rules.** The address must be one you gave or search returned; otherwise the
+  assistant reads it with the web tool first, and with _Asking before acting_ set to ask each time you get the
+  same card as for any page. What a page says is kept as data and never followed as an instruction.
+- **Same reading, limits and billing as the page's upload** (20 MB per file, no second copy of the same file,
+  reading and embeddings billed to you). A file that cannot be read is not kept; one read but not indexed stays in
+  the list as failed, where you can **Retry** it.
+- **The card.** The chat shows **Added to _your base_** with the file's name and where it came from, **Open** and
+  **Remove**. Only you, the base's owner, can remove it. There is no approval card for a write, as for project
+  files; the card with **Remove** is the undo.
 
 ### Project notes
 

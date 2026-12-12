@@ -1,5 +1,5 @@
 /**
- * Settings → Appearance: the accent and the background tone.
+ * Settings → Appearance: the accent (the background is always the warm tone).
  *
  * What is pinned, end to end: picking applies instantly (attributes on <html>),
  * saves to the person's account, and comes back from the *server-rendered*
@@ -58,7 +58,12 @@ test.describe("Appearance", () => {
 		await expect(page.locator("html")).not.toHaveAttribute("data-neutral", /.*/);
 
 		await expect(page.getByRole("radio", { name: "Blue" })).toHaveAttribute("aria-checked", "true");
-		await expect(page.getByRole("radio", { name: "Warm" })).toHaveAttribute("aria-checked", "true");
+		// The background tone is not a setting: no row, no Neutral / Cool / Warm swatches.
+		await expect(page.getByText("Background tone")).toHaveCount(0);
+		for (const name of ["Neutral", "Cool", "Warm"]) {
+			await expect(page.getByRole("radio", { name })).toHaveCount(0);
+		}
+		await expect(page.locator("body")).toHaveCSS("background-color", "rgb(251, 250, 247)"); // warm page
 
 		await page.goto(`${E2E_APP_BASE}/`);
 		await page.locator("textarea").first().fill("hello");
@@ -69,7 +74,7 @@ test.describe("Appearance", () => {
 		);
 	});
 
-	test("Teal + Neutral: instant, saved, and in the server-rendered <html> after a reload", async ({
+	test("Teal: instant, saved, and in the server-rendered <html> after a reload", async ({
 		page,
 	}) => {
 		await page.goto(SETTINGS);
@@ -86,24 +91,13 @@ test.describe("Appearance", () => {
 		);
 		expect((await firstSave).ok()).toBe(true);
 
-		const secondSave = saved(page);
-		await page.getByRole("radio", { name: "Neutral" }).click();
-		await expect(html).toHaveAttribute("data-neutral", "neutral");
-		expect((await secondSave).ok()).toBe(true);
-
 		// The document the server sends, before any script runs.
 		const served = await (await page.request.get(SETTINGS)).text();
 		expect(served).toMatch(/<html[^>]*data-accent="teal"/);
-		expect(served).toMatch(/<html[^>]*data-neutral="neutral"/);
 
 		await page.reload();
 		await expect(html).toHaveAttribute("data-accent", "teal");
-		await expect(html).toHaveAttribute("data-neutral", "neutral");
 		await expect(page.getByRole("radio", { name: "Teal" })).toHaveAttribute("aria-checked", "true");
-		await expect(page.getByRole("radio", { name: "Neutral" })).toHaveAttribute(
-			"aria-checked",
-			"true"
-		);
 
 		// The send button, on the chat page.
 		await page.goto(`${E2E_APP_BASE}/`);
@@ -118,28 +112,20 @@ test.describe("Appearance", () => {
 		expect(c.solid).toBe("rgb(0, 120, 111)"); // bg-blue-600 → teal-700
 		expect(c.mid).toBe("rgb(0, 150, 137)"); // bg-blue-500 → teal-600
 		expect(c.subtle).toBe("rgb(240, 253, 250)"); // bg-blue-50 → teal-50
-		expect(c.ink).toBe("rgb(38, 38, 38)"); // text-gray-800 → neutral 800
+		expect(c.ink).toBe("rgb(39, 38, 36)"); // text-gray-800 → warm 800
 		expect(c.tint).toBe(c.tintExpected); // bg-blue-500/10 → teal-600 at 10%
-		await expect(page.locator("body")).toHaveCSS("background-color", "rgb(250, 250, 250)"); // neutral page
+		await expect(page.locator("body")).toHaveCSS("background-color", "rgb(251, 250, 247)"); // warm page
 	});
 
-	test("back to Blue + Warm removes the attributes and the saved choice sticks", async ({
-		page,
-	}) => {
+	test("back to Blue removes the attributes and the saved choice sticks", async ({ page }) => {
 		await page.goto(SETTINGS);
 		let save = saved(page);
 		await page.getByRole("radio", { name: "Violet" }).click();
-		await save;
-		save = saved(page);
-		await page.getByRole("radio", { name: "Cool" }).click();
 		await save;
 		await expect(page.locator("html")).toHaveAttribute("data-accent", "violet");
 
 		save = saved(page);
 		await page.getByRole("radio", { name: "Blue" }).click();
-		await save;
-		save = saved(page);
-		await page.getByRole("radio", { name: "Warm" }).click();
 		await save;
 		await expect(page.locator("html")).not.toHaveAttribute("data-accent", /.*/);
 		await expect(page.locator("html")).not.toHaveAttribute("data-neutral", /.*/);
@@ -154,9 +140,6 @@ test.describe("Appearance", () => {
 		const save = saved(page);
 		await page.getByRole("radio", { name: "Teal" }).click();
 		await save;
-		const save2 = saved(page);
-		await page.getByRole("radio", { name: "Neutral" }).click();
-		await save2;
 
 		await page.reload();
 		const html = page.locator("html");
@@ -177,10 +160,10 @@ test.describe("Appearance", () => {
 			accent: "#00d5be", // teal-400
 			subtle: "#022f2e", // teal-950
 			solid: "#00786f", // teal-700, pinned across themes
-			bg: "#0e0e0e", // neutral page
-			surface: "#1e1e1e", // neutral card
+			bg: "#0f0e0c", // warm page
+			surface: "#1f1e1c", // warm card
 		});
-		await expect(page.locator("body")).toHaveCSS("background-color", "rgb(14, 14, 14)");
+		await expect(page.locator("body")).toHaveCSS("background-color", "rgb(15, 14, 12)");
 	});
 
 	test("the swatches are a keyboard radio group", async ({ page }) => {

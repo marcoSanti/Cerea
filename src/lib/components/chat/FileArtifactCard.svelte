@@ -16,7 +16,8 @@
 	import InlineRasterImage from "./InlineRasterImage.svelte";
 	import MiddleTruncate from "./MiddleTruncate.svelte";
 
-	import LucideFileText from "~icons/lucide/file-text";
+	import TypeTile from "$lib/components/artifacts/TypeTile.svelte";
+	import { fileIcon, fileTag } from "$lib/utils/artifactIcons";
 	import LucideDownload from "~icons/lucide/download";
 	import LucideExternalLink from "~icons/lucide/external-link";
 	import LucideRefreshCw from "~icons/lucide/refresh-cw";
@@ -113,6 +114,7 @@
 
 	let size = $derived(inlineContent !== undefined ? file.size : (resolved?.size ?? file.size));
 	let kindLabel = $derived(fileKindLabel(baseName));
+	const FileIcon = $derived(fileIcon(baseName));
 	let versionLabel = $derived(resolved && resolved.total > 1 ? ` · v${resolved.version}` : "");
 	/** "dir/ · Kind · size · v2": short, the directory only when there is one. */
 	let meta = $derived(
@@ -210,10 +212,8 @@
 	data-testid="file-artifact-card"
 >
 	<div class="flex items-center gap-2.5 @[520px]:gap-3">
-		<div
-			class="flex size-10 flex-none items-center justify-center rounded-md bg-sunken text-ink-muted @max-[380px]:hidden"
-		>
-			<LucideFileText class="size-5" />
+		<div class="flex-none @max-[380px]:hidden">
+			<TypeTile icon={FileIcon} tag={fileTag(baseName)} />
 		</div>
 		<div class="min-w-[8ch] flex-1">
 			<MiddleTruncate text={baseName} class="text-sm font-medium text-ink" />

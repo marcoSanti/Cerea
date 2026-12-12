@@ -60,3 +60,39 @@ describe("MemoryCard, project files", () => {
 		expect(document.querySelector(`a[href*="/projects/${PROJECT}"]`)).not.toBeNull();
 	});
 });
+
+describe("MemoryCard, knowledge base files", () => {
+	const BASE = "691111111111111111111ccc";
+	const inBase = (action: "file_added" | "file_replaced"): MessageMemoryUpdate => ({
+		type: MessageUpdateType.Memory,
+		uuid: "u2",
+		action,
+		text: "Heron survey.md",
+		documentId: DOC,
+		scope: "knowledge_base",
+		knowledgeBaseId: BASE,
+		knowledgeBaseName: "Field notes",
+		source: "example.org",
+	});
+
+	it("names the base and the source, and links to the base's page", async () => {
+		renderWithApp(MemoryCard, { update: inBase("file_added") });
+		await vi.waitFor(() => expect(shown("Added to Field notes")).toBe(true));
+		expect(shown("Heron survey.md")).toBe(true);
+		expect(shown("from example.org")).toBe(true);
+		expect(document.querySelector(`a[href$="/knowledge/${BASE}"]`)).not.toBeNull();
+	});
+
+	it("removes an added file through the knowledge base's own route", async () => {
+		const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
+		vi.stubGlobal("fetch", fetchMock);
+		renderWithApp(MemoryCard, { update: inBase("file_added") });
+		await vi.waitFor(() => expect(shown("Added to Field notes")).toBe(true));
+		await page.getByRole("button", { name: "Remove" }).click();
+		await vi.waitFor(() => expect(shown("removed")).toBe(true));
+		expect(fetchMock).toHaveBeenCalledWith(
+			expect.stringMatching(new RegExp(`/api/v2/gateway/vector_stores/${BASE}/files/${DOC}$`)),
+			{ method: "DELETE" }
+		);
+	});
+});
