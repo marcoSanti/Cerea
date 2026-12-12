@@ -171,7 +171,7 @@
 	{/if}
 
 	{#if adding}
-		<div class="{s.EMBEDDED} mb-3 p-4">
+		<div class="mb-3 rounded-lg bg-sunken p-4">
 			<label class={s.LABEL} for="project-memory-draft">{m["projects.notes.new.label"]()}</label>
 			<textarea
 				id="project-memory-draft"
@@ -218,10 +218,10 @@
 				})}
 			</p>
 		{/if}
-		<ul class="space-y-2">
+		<ul class="divide-y divide-line">
 			{#each notes as note, index (note.id)}
-				<li class={s.card(false)}>
-					<div class={s.CARD_BODY}>
+				<li>
+					<div class="py-3">
 						{#if editingId === note.id}
 							<textarea
 								class={s.INPUT}
@@ -254,11 +254,7 @@
 										{note.text}
 									</p>
 									<div class="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
-										<span
-											class="{s.PILL} {note.source === 'user'
-												? s.PILL_TONES.neutral
-												: s.PILL_TONES.busy}"
-										>
+										<span>
 											{note.source === "user"
 												? m["projects.notes.added_by"]({
 														who: note.mine ? m["projects.notes.you"]() : note.author,
@@ -266,8 +262,8 @@
 												: m["projects.notes.remembered_by"]({
 														who: note.mine ? m["projects.notes.you"]() : note.author,
 													})}
+											· {date(note.createdAt)}
 										</span>
-										<span>{date(note.createdAt)}</span>
 										{#if note.conversationId}
 											<a class="underline" href="{base}/conversation/{note.conversationId}">
 												{m["projects.notes.source_chat"]()}
@@ -294,7 +290,7 @@
 										</button>
 										<button
 											type="button"
-											class={s.CARD_DESTRUCTIVE}
+											class={s.CARD_ACTION_DANGER}
 											disabled={busy}
 											onclick={() => remove(note)}
 										>
@@ -310,7 +306,7 @@
 			{/each}
 		</ul>
 	{/if}
-	<p class={s.HINT}>
+	<p class="{s.HINT} mt-2">
 		{m["projects.notes.footer"]({ max: formatNumber(PROJECT_MEMORY_MAX_NOTES) })}
 	</p>
 </div>

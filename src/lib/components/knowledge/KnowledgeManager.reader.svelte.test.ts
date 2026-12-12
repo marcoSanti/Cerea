@@ -130,7 +130,7 @@ describe("a base's reader", () => {
 
 	it("says it applies to files added from now on", async () => {
 		await open();
-		expect(document.body.textContent).toContain("Used for files you add from now on");
+		expect(document.body.textContent).toContain("Applies to files you add from now on");
 	});
 
 	it("is read-only text for a viewer", async () => {

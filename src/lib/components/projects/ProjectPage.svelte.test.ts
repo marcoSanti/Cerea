@@ -306,16 +306,18 @@ describe("ProjectPage tabs", () => {
 		expect(tabs[1].getAttribute("aria-current")).toBe("page");
 	});
 
-	it("/projects/new numbers only the levels it shows, and docks Create project at the foot", async () => {
+	it("/projects/new lists only the sections it shows, and docks Create project at the foot", async () => {
 		stubApi({});
 		mountCreate(false);
 		await waitForText("Web search on by default");
 		const index = document.body.querySelector('[data-testid="settings-index"]') as HTMLElement;
 		const labels = [...index.querySelectorAll("a")].map((a) => a.textContent?.trim());
 		expect(labels).toEqual(
-			expect.arrayContaining(["1. Instructions", "2. Linked knowledge bases", "3. Past chats"])
+			expect.arrayContaining(["Instructions", "Linked knowledge bases", "Past chats"])
 		);
-		expect(labels.some((l) => l?.startsWith("4."))).toBe(false);
+		// Nothing to link to yet: no notes and no files on a project that does not exist.
+		expect(labels).not.toContain("Project notes");
+		expect(labels).not.toContain("Project files");
 		const bar = document.body.querySelector('[data-testid="save-bar"]') as HTMLElement;
 		expect(bar.getAttribute("data-docked")).toBe("true");
 		expect(bar.textContent).toContain("Create project");
@@ -372,9 +374,9 @@ describe("ProjectPage sections", () => {
 		// Two group headings, then the five levels in prompt order, each with an
 		// anchor id the page index links to.
 		const headings = [...document.body.querySelectorAll("h2")].map((h) => h.textContent?.trim());
-		expect(headings).toContain("Read in full on every message");
+		expect(headings).toContain("Sent with every message");
 		expect(headings).toContain("Searched when relevant");
-		expect(headings).toContain("New chats & sharing");
+		expect(headings).toContain("New chats and sharing");
 		// The ids keep their names (project-level-2 is the files, -3 the notes);
 		// the page draws instructions, notes, then the searched ones: files, linked bases, past chats.
 		const ids = [
@@ -412,8 +414,13 @@ describe("ProjectPage sections", () => {
 		expect(document.body.querySelector('[aria-label="Instructions"]')).not.toBeNull();
 		expect(document.body.querySelector('[data-testid="project-documents"]')).not.toBeNull();
 		expect(document.body.querySelector('[data-testid="project-knowledge"]')).not.toBeNull();
-		expect(text()).toContain("Share it");
-		expect(text()).toContain("Settings for new chats here");
+		expect(text()).toContain("Sharing");
+		// The search index and its model live in a section that starts closed.
+		const advanced = document.body.querySelector("details#project-advanced") as HTMLDetailsElement;
+		expect(advanced).not.toBeNull();
+		expect(advanced.open).toBe(false);
+		expect(advanced.querySelector('[data-testid="past-chats-index"]')).not.toBeNull();
+		expect(text()).toContain("New chats and sharing");
 		expect(text()).toContain("Passages per reply");
 		expect(text()).toContain("Web search on by default");
 		// The settings tab does not carry the conversations: they are the other
@@ -426,7 +433,7 @@ describe("ProjectPage sections", () => {
 		mountExisting(false, "settings");
 		await waitForText("Project files (0)");
 		expect((document.body.querySelector("#project-name") as HTMLInputElement).disabled).toBe(true);
-		expect(text()).not.toContain("Share it");
+		expect(text()).not.toContain("Sharing");
 		expect(button("Save changes")).toBeUndefined();
 		expect(document.body.querySelector('[data-testid="project-documents"]')).not.toBeNull();
 	});
@@ -500,7 +507,7 @@ describe("ProjectPage knowledge bases, after creation", () => {
 		await vi.waitFor(() => expect(byLabel("Link Call texts")).toBeNull());
 		expect(byLabel("Link Past proposals")).not.toBeNull();
 		const link = [...document.body.querySelectorAll("a")].find((a) =>
-			a.textContent?.includes("Create a knowledge base in Resources")
+			a.textContent?.includes("Create in Resources")
 		);
 		expect(link?.getAttribute("href")).toContain("/resources?tab=kb");
 	});

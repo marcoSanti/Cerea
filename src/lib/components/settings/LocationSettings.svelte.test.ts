@@ -49,7 +49,9 @@ describe("LocationSettings", () => {
 		expect(
 			[...select.element().querySelectorAll("option")].map((o) => o.textContent?.trim())
 		).toEqual(["Off", "A place I type", "From this device"]);
-		await expect.element(screen.getByText(/sent along with every message/)).toBeVisible();
+		await expect
+			.element(screen.getByText(/goes with every message to the company that runs the model/))
+			.toBeVisible();
 		expect(getCurrentPosition).not.toHaveBeenCalled();
 	});
 

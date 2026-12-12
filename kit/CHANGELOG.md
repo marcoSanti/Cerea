@@ -9,6 +9,8 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 - **Artifacts:** the Artifacts tabs no longer list the files and artifacts of archived chats (they come back if the chat is unarchived), and each row, the chat cards and the side pane header show the type as a small icon with a short label (DOCX, PDF, XLSX, PPTX, CSV, MD, HTML...), so Word, PDF and text documents are told apart at a glance.
 
+- **Quieter project settings and menus (#600).** The project settings page is about a third shorter: one card per group with dividers instead of a card per item, one line of help per section, plain list rows for files, notes and shares, and a stacked share form and full-width buttons on a phone. The knowledge base, Settings, Models and Schedules help text is shorter too, with the same warnings. Italian updated ("Aggiunta da te"). No setting added or removed.
+
 ## v0.83.0 — 2026-12-12
 
 Pins: Cerea `0.83.0` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.38.1`, opencode `2.4.4`, goose `1.61.1`.
