@@ -1,5 +1,15 @@
 import { fileTypeFromBuffer } from "file-type";
-import { documentMime } from "$lib/server/files/extractDocument";
+import {
+	documentMime,
+	extractDocument,
+	isExtractableDocument,
+} from "$lib/server/files/extractDocument";
+import {
+	SAMPLE_HEAD_CHARS,
+	PROSE_SAMPLE_TAIL_CHARS,
+} from "$lib/server/textGeneration/utils/largeContent";
+import { parseLocalServerUrl, FILES_CONNECTOR_NAME } from "./localUrl";
+import { MOUNT_ROOT } from "$lib/utils/execution/protocol";
 import { MAX_DELIVERABLE_BYTES, storeDeliverable } from "$lib/server/execution/deliverables";
 import type { PersistedDeliverableRef } from "$lib/types/ParkedCall";
 import type { Conversation } from "$lib/types/Conversation";
@@ -20,11 +30,30 @@ import { logger } from "$lib/server/logger";
  * `resumeElicitation`); it takes the result of `callMcpTool` and returns the same shape, cleaned.
  */
 
+/**
+ * The most extracted text one result puts in the model's context. Above it the text is stored as a
+ * file and the model gets a sample and its path (ADR 0119): a tool result is replayed in every later
+ * round, so an inlined book is paid for again and again.
+ */
+export const MAX_INLINE_DOCUMENT_CHARS = 30_000;
+
 /** A string shorter than this is never taken for a file: real files are bigger, and ids and tokens are not. */
 export const MIN_BASE64_CHARS = 1024;
 
 /** Files one result may add; past it each further one gets a note only. */
 export const MAX_FILES_PER_RESULT = 20;
+
+/**
+ * What to pass as `ResultFilesContext.extract` for a call to this server: the extraction settings
+ * when it is the desktop app's `cerea-files` connector (ADR 0138), else nothing.
+ */
+export function extractionFor(
+	server: { url?: string } | undefined,
+	token: string | undefined
+): ResultFilesContext["extract"] {
+	if (!server?.url) return undefined;
+	return parseLocalServerUrl(server.url)?.server === FILES_CONNECTOR_NAME ? { token } : undefined;
+}
 
 /** The result of a tool call, as `callMcpTool` returns it, to the extent this step reads it. */
 export interface ToolResultBody {
@@ -41,6 +70,18 @@ export interface ResultFilesContext {
 	tool: string;
 	/** The call's arguments (primitives are enough): a `fileName` argument names the file it fetched. */
 	args?: Record<string, unknown>;
+	/**
+	 * Read a document the result carries (ADR 0138): its text goes to the model in place of the bytes.
+	 * Set only for the desktop app's `cerea-files` connector. Another connector's documents are not read
+	 * here: converting one is a model call per file (priced, and sent to the reader the user's account
+	 * resolves), which a user asked for only when they shared their own folders. Absent: bytes become a note.
+	 */
+	extract?: {
+		/** The user's gateway token; without it the file stays a note and `doc_read` reads it later. */
+		token?: string;
+		/** Test seam: the extraction. Defaults to `extractDocument`. */
+		extractor?: typeof extractDocument;
+	};
 	/** Test seam: the store. Defaults to `storeDeliverable`. */
 	store?: typeof storeDeliverable;
 }
@@ -378,6 +419,64 @@ class Saver {
 		}
 	}
 
+	/**
+	 * A stored document, read: the note says where the file is and carries its text (bounded). The file
+	 * reference stays. Any failure leaves the plain note, so the model can still `doc_read` the file.
+	 */
+	private async withText(ref: PersistedDeliverableRef, b64: string, note: string): Promise<string> {
+		const { token, extractor } = this.ctx.extract ?? {};
+		if (!token) return note;
+		try {
+			const bytes = decode(b64);
+			const type = await sniff(bytes);
+			const mime = documentMime(type?.mime ?? "application/octet-stream", ref.name);
+			if (!isExtractableDocument(mime) || mime === "application/epub+zip") return note;
+			const extraction = await (extractor ?? extractDocument)({
+				bytes: new Uint8Array(bytes).buffer,
+				mime,
+				filename: ref.name,
+				token,
+			});
+			if (!extraction.ok) {
+				logger.info(
+					{ tool: this.ctx.tool, kind: extraction.kind },
+					"[mcp] a returned document was not read"
+				);
+				return `${note}\n[its text could not be read: ${extraction.reason}]`;
+			}
+			const text = extraction.text.trim();
+			if (!text) return `${note}\n[it has no text to read]`;
+			if (text.length <= MAX_INLINE_DOCUMENT_CHARS) {
+				return `${note}\n[text of ${ref.name}]\n${text}`;
+			}
+			// Too long to inline (ADR 0119): the whole text as a file of its own, and a sample here.
+			const store = this.ctx.store ?? storeDeliverable;
+			const saved = this.ctx.conversationId
+				? await store({
+						conversationId: this.ctx.conversationId,
+						...(this.ctx.userId ? { userId: this.ctx.userId } : {}),
+						name: `${ref.name}.txt`,
+						mime: "text/plain",
+						bytes: Buffer.from(text, "utf-8"),
+						tool: this.ctx.tool,
+						summary: `Text of ${ref.name}, read from what ${this.ctx.tool} returned`,
+						...(this.ctx.messageId ? { messageId: this.ctx.messageId } : {}),
+					})
+				: undefined;
+			const head = text.slice(0, SAMPLE_HEAD_CHARS);
+			const tail = text.slice(-PROSE_SAMPLE_TAIL_CHARS);
+			let where = `The text is ${text.length} characters, too long to show; read the file with doc_read.`;
+			if (saved?.ok) {
+				this.refs.push(saved.ref);
+				where = `The whole text (${text.length} characters) is at ${MOUNT_ROOT}/${saved.ref.name}: read it with code as far as needed.`;
+			}
+			return `${note}\n[text of ${ref.name}, start and end only]\n${head}\n[...]\n${tail}\n${where}`;
+		} catch (err) {
+			logger.warn({ err, tool: this.ctx.tool }, "[mcp] a returned document could not be read");
+			return note;
+		}
+	}
+
 	/** A value in a JSON tree; `owner` is the object it is a property of, for a sibling name. */
 	async walk(
 		value: unknown,
@@ -456,9 +555,12 @@ class Saver {
 				(typeof r.title === "string" ? r.title : "") ||
 				(typeof b.name === "string" ? b.name : "") ||
 				(typeof b.title === "string" ? b.title : "");
-			const note = plausibleBase64(clean)
+			const before = this.refs.length;
+			let note = plausibleBase64(clean)
 				? await this.save(clean, wanted || this.argName(), mimeType, "file", false)
 				: notSavedNote("its data was not valid base64");
+			const stored = this.refs.length > before ? this.refs[before] : undefined;
+			if (stored && this.ctx.extract) note = await this.withText(stored, clean, note);
 			const { blob: _blob, ...rest } = r;
 			void _blob;
 			return { block: { ...b, resource: { ...rest, text: note } }, note };

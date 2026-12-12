@@ -37,6 +37,17 @@ export function parseLocalConnectorId(id: string): LocalServerRef | null {
 	return { deviceId: match[1], server: match[2] };
 }
 
+/** The desktop app's built-in files connector (ADR 0138): the one local connector that is on by default. */
+export const FILES_CONNECTOR_NAME = "cerea-files";
+
+/** What the built-in files connector says it is, when the computer gives no description. */
+export const FILES_DESCRIPTION = "Folders you share from this computer";
+
+/** Whether a local connector id names the built-in files connector, on any computer. */
+export function isFilesConnectorId(id: string): boolean {
+	return parseLocalConnectorId(id)?.server === FILES_CONNECTOR_NAME;
+}
+
 export function isLocalConnectorId(id: string): boolean {
 	return id.startsWith("local:");
 }

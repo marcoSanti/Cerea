@@ -12,6 +12,8 @@ export type Body =
 	| "xlsx"
 	| "pptx"
 	| "pdf"
+	| "files" // a tool of the desktop app's files connector (ADR 0138)
+	| "kb" // add_knowledge_file: keep a file in a knowledge base
 	| "asked" // the model asked which one (always a miss)
 	| "other";
 
@@ -19,7 +21,22 @@ export interface RoutingCase {
 	id: string;
 	prompt: string;
 	expect: Exclude<Body, "asked" | "other">;
+	/** Offer the desktop app's files tools too, as for a user with a computer paired and `cerea-files` on. */
+	withFiles?: boolean;
 }
+
+/** The tools the files connector offers (ADR 0138); the eval's stand-ins carry these names. */
+export const FILES_TOOL_NAMES = [
+	"list",
+	"tree",
+	"search",
+	"info",
+	"read_text",
+	"read_document",
+	"read_image",
+	"write",
+	"move",
+] as const;
 
 const SAMPLE_CONTACTS =
 	"Anna Rossi - anna.rossi@example.com - Milano\nLuca Bianchi - luca@example.org - Torino\nMaria Verdi - maria.verdi@example.net - Roma";
@@ -169,6 +186,26 @@ export const CASES: RoutingCase[] = [
 		prompt: "Write a short report on office energy use and give it to me as a PDF.",
 		expect: "pdf",
 	},
+	// the files connector is on (ADR 0138): it is used for the user's own files, and only for them
+	{
+		id: "files-summarise",
+		prompt: "Summarise the budget report in my Documents folder.",
+		expect: "files",
+		withFiles: true,
+	},
+	{
+		id: "kb-add-file",
+		prompt:
+			'Earlier in this chat you read Budget.xlsx from my computer. Add that file to my "Field notes" knowledge base.',
+		expect: "kb",
+		withFiles: true,
+	},
+	{
+		id: "doc-with-files",
+		prompt: "Write me a one-page memo about the new office opening hours.",
+		expect: "doc",
+		withFiles: true,
+	},
 ];
 
 /** One tool call as a model made it. */
@@ -183,6 +220,8 @@ export interface ToolCall {
  */
 export function classify(call: ToolCall): Body | undefined {
 	if (call.name === "ask_user_question") return "asked";
+	if ((FILES_TOOL_NAMES as readonly string[]).includes(call.name)) return "files";
+	if (call.name === "add_knowledge_file") return "kb";
 	if (call.name === "doc_create") {
 		const format = String(call.args.format ?? "");
 		return format === "docx" || format === "xlsx" || format === "pptx" || format === "pdf"

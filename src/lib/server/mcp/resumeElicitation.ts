@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { ObjectId } from "mongodb";
 import { logger } from "$lib/server/logger";
 import { callMcpTool, getMcpToolTimeoutMs } from "./httpClient";
-import { saveResultFiles } from "./resultFiles";
+import { extractionFor, saveResultFiles } from "./resultFiles";
 import { appSnapshotFor } from "./apps/snapshot";
 import { openDurableElicitation, takeResumableElicitation } from "./elicitation";
 import { ToolResultStatus } from "$lib/types/Tool";
@@ -356,6 +356,7 @@ async function runApprovedCall(
 					messageId: owner?.messageId,
 					tool: mcp.toolName,
 					args: call.args,
+					extract: extractionFor(server, token),
 				});
 		const response = saved
 			? { ...raw, text: saved.text, structured: saved.structured, content: saved.content }
@@ -680,6 +681,7 @@ export async function resumeParkedToolCall({
 					messageId: pending.messageId,
 					tool: pending.tool,
 					args: pending.args,
+					extract: extractionFor(server, token),
 				});
 		const response = saved
 			? { ...raw, text: saved.text, structured: saved.structured, content: saved.content }

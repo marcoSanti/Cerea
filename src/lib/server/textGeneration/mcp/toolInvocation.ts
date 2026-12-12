@@ -7,7 +7,7 @@ import {
 	MessageToolUpdateType,
 	MessageUpdateType,
 } from "$lib/types/MessageUpdate";
-import { saveResultFiles } from "$lib/server/mcp/resultFiles";
+import { extractionFor, saveResultFiles } from "$lib/server/mcp/resultFiles";
 import { ToolResultStatus } from "$lib/types/Tool";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
 import type { McpToolMapping } from "$lib/server/mcp/tools";
@@ -80,6 +80,8 @@ export interface ExecuteToolCallsParams {
 	roundContent?: string;
 	/** Omit and elicitation requests raised by these calls are declined. */
 	elicitation?: { conversationId: ObjectId; generationId?: string; messageId?: string };
+	/** The user's gateway token: reads the documents `cerea-files` returns (ADR 0138). */
+	token?: string;
 	/** Identity the turn runs as, for a builtin that has to be resumable later. */
 	owner?: { userId?: ObjectId; sessionId?: string };
 	/** Locally-executed tools, dispatched before the MCP mapping lookup. */
@@ -263,6 +265,7 @@ export async function* executeToolCalls({
 	roundContent,
 	elicitation,
 	owner,
+	token,
 	builtinTools,
 	guard,
 	clientKind,
@@ -864,6 +867,7 @@ export async function* executeToolCalls({
 							messageId: elicitation?.messageId,
 							tool: p.call.name,
 							args: p.paramsClean,
+							extract: extractionFor(serverCfg, token),
 						}
 					);
 			const toolResponse: McpToolTextResponse = resultFiles

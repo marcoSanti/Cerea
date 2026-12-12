@@ -132,13 +132,54 @@ const TOOLS = [
 	},
 ];
 
+/** What a computer paired with `cerea-files` on adds (the machine's names, short descriptions), and the knowledge write. */
+const path = { type: "string", description: "A path under a shared folder." };
+const fn = (name: string, description: string, properties: Record<string, unknown>) => ({
+	type: "function",
+	function: {
+		name,
+		description,
+		parameters: { type: "object", properties, required: Object.keys(properties).slice(0, 1) },
+	},
+});
+const FILES_TOOLS = [
+	fn("list", "List a folder.", { path }),
+	fn("tree", "Show a folder's tree.", { path, depth: { type: "number" } }),
+	fn("search", "Find files by name or text.", { query: { type: "string" }, path }),
+	fn("info", "Size, type and date of a file.", { path }),
+	fn("read_text", "Read a text file.", { path, offset: { type: "number" } }),
+	fn("read_document", "Read a Word, PDF, Excel or PowerPoint file.", { path }),
+	fn("read_image", "Read an image.", { path }),
+	fn("write", "Write a file, in a folder that allows changes.", {
+		path,
+		content: { type: "string" },
+	}),
+	fn("move", "Move a file; never replaces one.", { from: path, to: path }),
+	fn(
+		"add_knowledge_file",
+		"Keep a file in a knowledge base so later answers search it. Give exactly one source: text, from_file (a file of this conversation, including one a tool made) or from_artifact.",
+		{
+			knowledge_base: { type: "string" },
+			name: { type: "string" },
+			from_file: { type: "string" },
+			text: { type: "string" },
+		}
+	),
+];
+
 type Message = Record<string, unknown>;
 
-async function step(base: string, key: string, model: string, messages: Message[]) {
+async function step(
+	base: string,
+	key: string,
+	model: string,
+	messages: Message[],
+	tools: unknown[]
+) {
 	const res = await fetch(`${base.replace(/\/$/, "")}/chat/completions`, {
 		method: "POST",
 		headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-		body: JSON.stringify({ model, messages, tools: TOOLS, tool_choice: "auto", max_tokens: 8000 }),
+		body: JSON.stringify({ model, messages, tools, tool_choice: "auto", max_tokens: 8000 }),
 	});
 	if (!res.ok) throw new Error(`HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
 	const json = (await res.json()) as {
@@ -152,7 +193,14 @@ async function step(base: string, key: string, model: string, messages: Message[
 	return json.choices?.[0]?.message ?? {};
 }
 
-async function runCase(base: string, key: string, model: string, prompt: string) {
+async function runCase(
+	base: string,
+	key: string,
+	model: string,
+	prompt: string,
+	withFiles = false
+) {
+	const tools = withFiles ? [...TOOLS, ...FILES_TOOLS] : TOOLS;
 	const system = `You are a helpful assistant in a chat app. ${ARTIFACT_TOOL_POINTER} Be brief.`;
 	const messages: Message[] = [
 		{ role: "system", content: system },
@@ -160,7 +208,7 @@ async function runCase(base: string, key: string, model: string, prompt: string)
 	];
 	const calls: ToolCall[] = [];
 	for (let i = 0; i < 4; i++) {
-		const reply = await step(base, key, model, messages);
+		const reply = await step(base, key, model, messages, tools);
 		const toolCalls = reply.tool_calls ?? [];
 		if (toolCalls.length === 0) break;
 		messages.push({ role: "assistant", content: reply.content ?? "", tool_calls: toolCalls });
@@ -212,7 +260,7 @@ async function main() {
 	for (const c of chosen) {
 		for (let r = 0; r < repeat; r++) {
 			try {
-				const out = await runCase(base, key, model, c.prompt);
+				const out = await runCase(base, key, model, c.prompt, c.withFiles === true);
 				results.push({ id: c.id, got: out.got });
 				transcript.push({
 					id: c.id,

@@ -44,6 +44,10 @@ const BUDGET = {
 	skillsIndex: 3_500,
 	/** The two guard sentences (`MODEL_GUIDANCE`), always sent. */
 	modelGuidance: 800,
+	/** The catalogue line of the on-by-default `cerea-files` connector, in every turn of a user who has it. */
+	filesCatalogueLine: 200,
+	/** Its ~9 tool definitions, once the model loads it (ADR 0138): short descriptions from the machine. */
+	filesToolDefinitions: 3_000,
 };
 
 /**
@@ -249,5 +253,63 @@ describe("prompt size budget", () => {
 		);
 		for (const line of lines) expect(sent.system).toContain(line);
 		expect(sent.system).not.toContain("Do NOT call a tool");
+	});
+
+	it("the on-by-default cerea-files connector: one catalogue line until loaded, small tool definitions after (ADR 0138)", async () => {
+		const { connectorCatalogNotice } = await import("./builtinTools/loadToolsTool");
+		const { FILES_DESCRIPTION } = await import("$lib/server/mcp/localUrl");
+		const base = connectorCatalogNotice([]);
+		expect(base).toBe("");
+		const withFiles = connectorCatalogNotice([
+			{
+				key: "local:aaaaaaaaaaaaaaaaaaaaaaaa:cerea-files",
+				name: "cerea-files · on my-laptop",
+				kind: "local",
+				alwaysLoaded: false,
+				summary: FILES_DESCRIPTION,
+				blurb: "",
+				toolNames: [],
+				open: async () => ({ unavailable: "" }),
+			} as never,
+		]);
+		// The two header sentences are shared by every connector; the connector's own cost is its line.
+		const line = withFiles.split("\n").pop() ?? "";
+		console.info(`[budget] cerea-files catalogue line=${line.length}`);
+		expect(
+			line.length,
+			HOW_TO_FIX("The cerea-files catalogue line", line.length, BUDGET.filesCatalogueLine)
+		).toBeLessThanOrEqual(BUDGET.filesCatalogueLine);
+
+		// What the machine's built-in server lists (the galopin side's names and wording, as of ADR 0138):
+		// nine tools, a sentence each. Loaded only when the request needs files, like any connector.
+		const path = { type: "string", description: "A path under a shared folder." };
+		const tool = (name: string, description: string, properties: Record<string, unknown>) => ({
+			type: "function",
+			function: {
+				name,
+				description,
+				parameters: { type: "object", properties, required: Object.keys(properties).slice(0, 1) },
+			},
+		});
+		const definitions = [
+			tool("list", "List a folder.", { path }),
+			tool("tree", "Show a folder's tree.", { path, depth: { type: "number" } }),
+			tool("search", "Find files by name or text.", { query: { type: "string" }, path }),
+			tool("info", "Size, type and date of a file.", { path }),
+			tool("read_text", "Read a text file.", { path, offset: { type: "number" } }),
+			tool("read_document", "Read a Word, PDF, Excel or PowerPoint file.", { path }),
+			tool("read_image", "Read an image.", { path }),
+			tool("write", "Write a file, in a folder that allows changes.", {
+				path,
+				content: { type: "string" },
+			}),
+			tool("move", "Move a file; never replaces one.", { from: path, to: path }),
+		];
+		const size = JSON.stringify(definitions).length;
+		console.info(`[budget] cerea-files tools=${size} for ${definitions.length} tools`);
+		expect(
+			size,
+			HOW_TO_FIX("The cerea-files tool definitions", size, BUDGET.filesToolDefinitions)
+		).toBeLessThanOrEqual(BUDGET.filesToolDefinitions);
 	});
 });

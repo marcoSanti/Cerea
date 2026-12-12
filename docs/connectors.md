@@ -104,10 +104,46 @@ Cerea recognises a file in three forms:
   from a `name`, `fileName` or `title` next to it, or from the call's
   `fileName` argument. Text that merely looks like base64 is left alone.
 
+Word, PDF, Excel, PowerPoint and OpenDocument files that come from
+[the folders you share from the desktop app](#folders-you-share-from-the-desktop-app) are also
+read: the assistant gets the text of the file next to the note, so it can answer
+from it at once. Long text is kept as a file of its own (`<name>.txt`) with a
+sample in the answer, as for any long content. Documents that other connectors
+return are kept as files only; the assistant opens them with `doc_read` when
+you ask, because reading a document is a model call and it is made only for
+files you chose to share.
+
 A file over 50 MB is not kept, and the result says so. If a file cannot be
 saved, the result says that instead; the call itself still succeeds. A file
 with the same name and different content becomes a new version, as for any
 other file in the chat.
+
+## Folders you share from the desktop app
+
+The desktop app offers one connector of its own, **cerea-files** ("Folders you
+share from this computer"). Unlike the other connectors on your computers it is
+**on by default** under _Use in my chats_; you can switch it off there, and your
+choice is kept. With no folder shared it offers nothing, and a computer that is
+off is skipped without a message.
+
+- **You choose the folders** in the desktop app. None is shared until you add
+  one. Each folder has an **Allow changes** box, off by default.
+- **Writing only where allowed.** The assistant can read in every shared folder,
+  and create, edit and move files only in the ones that allow changes. There is
+  no delete, and a move never replaces an existing file.
+- **Hidden files stay hidden.** Names that start with a dot are not listed,
+  searched or read.
+- **Documents are readable.** A Word, PDF, Excel or PowerPoint file comes back as
+  a file of the chat (see [Files a connector returns](#files-a-connector-returns))
+  and its text is read for the assistant.
+- **Keeping a file in a knowledge base.** Ask the assistant to add it to a base
+  of yours that the chat uses or its project links to; see
+  [The assistant adds to a knowledge base](knowledge.md#the-assistant-adds-to-a-knowledge-base).
+- **No extra card.** Nothing here asks beyond your _Asking before acting_
+  setting, since nothing can be deleted.
+
+The connector works only while the desktop app (or `galopin run`) is running with
+that profile. Details of the computer side: [Local connectors](local-connectors.md).
 
 ## Sending a file to a connector
 

@@ -3,11 +3,22 @@ import { CASES, bodyOf, classify, tally } from "./cases";
 
 describe("routing eval cases", () => {
 	it("has about thirty distinct requests covering every body", () => {
-		expect(CASES.length).toBeGreaterThanOrEqual(30);
+		expect(CASES.length).toBeGreaterThanOrEqual(33);
 		expect(new Set(CASES.map((c) => c.id)).size).toBe(CASES.length);
 		expect(new Set(CASES.map((c) => c.prompt)).size).toBe(CASES.length);
 		expect(new Set(CASES.map((c) => c.expect))).toEqual(
-			new Set(["doc", "table", "deck-md", "deck-html", "docx", "xlsx", "pptx", "pdf"])
+			new Set([
+				"doc",
+				"table",
+				"deck-md",
+				"deck-html",
+				"docx",
+				"xlsx",
+				"pptx",
+				"pdf",
+				"files",
+				"kb",
+			])
 		);
 	});
 
@@ -24,6 +35,21 @@ describe("routing eval cases", () => {
 				c.id
 			).toBe(false);
 		}
+	});
+});
+
+describe("the files connector cases (ADR 0138)", () => {
+	it("offers the files tools to the cases that need them, and still checks a document is written", () => {
+		const withFiles = CASES.filter((c) => c.withFiles);
+		expect(withFiles.map((c) => c.expect).sort()).toEqual(["doc", "files", "kb"]);
+		expect(CASES.filter((c) => !c.withFiles && ["files", "kb"].includes(c.expect))).toEqual([]);
+	});
+
+	it("reads a files tool and add_knowledge_file as the body", () => {
+		expect(classify({ name: "list", args: { path: "Documents" } })).toBe("files");
+		expect(classify({ name: "read_document", args: {} })).toBe("files");
+		expect(classify({ name: "add_knowledge_file", args: { from_file: "a.xlsx" } })).toBe("kb");
+		expect(bodyOf([{ name: "search", args: {} }])).toBe("files");
 	});
 });
 
