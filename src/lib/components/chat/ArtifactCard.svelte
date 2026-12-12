@@ -4,15 +4,9 @@
 	import { artifactOpKey } from "$lib/utils/artifacts";
 	import { getArtifactsContext } from "$lib/utils/artifactsContext";
 
-	import LucideCode from "~icons/lucide/code-xml";
-	import LucideImage from "~icons/lucide/image";
-	import LucideFileText from "~icons/lucide/file-text";
-	import LucideAtom from "~icons/lucide/atom";
-	import LucideTable from "~icons/lucide/table";
 	import LucideTriangleAlert from "~icons/lucide/triangle-alert";
-	import LucideAppWindow from "~icons/lucide/app-window";
-	import LucideWorkflow from "~icons/lucide/workflow";
-	import LucidePresentation from "~icons/lucide/presentation";
+	import TypeTile from "$lib/components/artifacts/TypeTile.svelte";
+	import { artifactIcon, artifactTag } from "$lib/utils/artifactIcons";
 	import LucideLoaderCircle from "~icons/lucide/loader-circle";
 
 	interface Props {
@@ -143,11 +137,19 @@
 		data-testid="artifact-card-deleted"
 		class="my-2 flex w-full max-w-md items-center gap-3 rounded-lg border border-line bg-surface py-3 pr-4 pl-3.5 opacity-80 shadow-sm dark:bg-raised"
 	>
-		<div
-			class="flex size-10 flex-none items-center justify-center rounded-md bg-sunken text-ink-muted"
-		>
-			<LucideTriangleAlert class="size-5 text-warn" />
-		</div>
+		{#if streaming || missing}
+			<div
+				class="flex size-10 flex-none items-center justify-center rounded-md bg-sunken text-ink-muted"
+			>
+				{#if streaming}
+					<LucideLoaderCircle class="size-5 animate-spin" />
+				{:else}
+					<LucideTriangleAlert class="size-5 text-warn" />
+				{/if}
+			</div>
+		{:else}
+			<TypeTile icon={artifactIcon(version?.type)} tag={artifactTag(version?.type)} />
+		{/if}
 		<div class="min-w-0 flex-1">
 			<p class="truncate text-sm font-medium text-ink">{title}</p>
 			<p class="truncate text-xs text-ink-faint">{subtitle}</p>
@@ -184,22 +186,9 @@
 				<LucideLoaderCircle class="size-5 animate-spin" />
 			{:else if missing}
 				<LucideTriangleAlert class="size-5 text-warn" />
-			{:else if version?.type === "html"}
-				<LucideAppWindow class="size-5" />
-			{:else if version?.type === "react"}
-				<LucideAtom class="size-5" />
-			{:else if version?.type === "svg"}
-				<LucideImage class="size-5" />
-			{:else if version?.type === "markdown"}
-				<LucideFileText class="size-5" />
-			{:else if version?.type === "mermaid"}
-				<LucideWorkflow class="size-5" />
-			{:else if version?.type === "slides"}
-				<LucidePresentation class="size-5" />
-			{:else if version?.type === "table"}
-				<LucideTable class="size-5" />
 			{:else}
-				<LucideCode class="size-5" />
+				{@const Icon = artifactIcon(version?.type)}
+				<Icon class="size-5" />
 			{/if}
 		</div>
 		<div class="min-w-0 flex-1">

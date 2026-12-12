@@ -7,6 +7,8 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+- **Artifacts:** the Artifacts tabs no longer list the files and artifacts of archived chats (they come back if the chat is unarchived), and each row, the chat cards and the side pane header show the type as a small icon with a short label (DOCX, PDF, XLSX, PPTX, CSV, MD, HTML...), so Word, PDF and text documents are told apart at a glance.
+
 ## v0.83.0 — 2026-12-12
 
 Pins: Cerea `0.83.0` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.38.1`, opencode `2.4.4`, goose `1.61.1`.

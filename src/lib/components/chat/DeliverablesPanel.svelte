@@ -16,18 +16,12 @@
 
 	import SidePane from "./SidePane.svelte";
 
-	import LucideCodeXml from "~icons/lucide/code-xml";
 	import LucideLayoutDashboard from "~icons/lucide/layout-dashboard";
 	import LucideFileText from "~icons/lucide/file-text";
+	import { artifactIcon, fileIcon } from "$lib/utils/artifactIcons";
 	import LucideDownload from "~icons/lucide/download";
-	import LucideImage from "~icons/lucide/image";
 	import LucideExternalLink from "~icons/lucide/external-link";
-	import LucideAtom from "~icons/lucide/atom";
 	import LucideRefreshCw from "~icons/lucide/refresh-cw";
-	import LucideTable from "~icons/lucide/table";
-	import LucideAppWindow from "~icons/lucide/app-window";
-	import LucideWorkflow from "~icons/lucide/workflow";
-	import LucidePresentation from "~icons/lucide/presentation";
 
 	// How long produced files are kept (Administration → Storage), 0 when they never expire.
 	const retentionDays = $derived(
@@ -158,17 +152,6 @@
 		code: m["chat.artifact.kind.code"],
 	};
 
-	const ARTIFACT_ICONS = {
-		html: LucideAppWindow,
-		react: LucideAtom,
-		svg: LucideImage,
-		markdown: LucideFileText,
-		mermaid: LucideWorkflow,
-		slides: LucidePresentation,
-		table: LucideTable,
-		code: LucideCodeXml,
-	} as const;
-
 	function latestArtifactVersion(identifier: string) {
 		const artifact = registry?.artifacts.get(identifier);
 		return artifact?.versions[artifact.versions.length - 1];
@@ -238,10 +221,11 @@
 			<div class="scrollbar-custom min-h-0 flex-1 overflow-y-auto bg-surface p-4">
 				{#snippet fileRow(file: DeliverableFile)}
 					{@const target = artifactTarget(file)}
+					{@const FileIcon = fileIcon(file.name)}
 					<li
 						class="flex items-center gap-2 rounded-lg border border-line bg-surface px-2 py-1.5 text-xs"
 					>
-						<LucideFileText class="size-3.5 shrink-0 text-ink-faint" />
+						<FileIcon class="size-3.5 shrink-0 text-ink-faint" />
 						<span class="min-w-0 flex-1">
 							<span class="block truncate font-mono text-ink" title={file.name}>
 								{file.name}
@@ -340,8 +324,9 @@
 						<ul class="space-y-2">
 							{#each list as item (paneKey(item))}
 								{#if item.kind === "artifact"}
-									{@const Icon =
-										ARTIFACT_ICONS[latestArtifactVersion(item.identifier)?.type ?? "markdown"]}
+									{@const Icon = artifactIcon(
+										latestArtifactVersion(item.identifier)?.type ?? "markdown"
+									)}
 									<li
 										class="flex items-center gap-2 rounded-lg border border-line bg-surface px-2 py-1.5 text-xs"
 									>
@@ -398,10 +383,11 @@
 									{#if stored}
 										{@render fileRow(stored)}
 									{:else}
+										{@const FileIcon = fileIcon(item.name)}
 										<li
 											class="flex items-center gap-2 rounded-lg border border-line bg-surface px-2 py-1.5 text-xs"
 										>
-											<LucideFileText class="size-3.5 shrink-0 text-ink-faint" />
+											<FileIcon class="size-3.5 shrink-0 text-ink-faint" />
 											<span class="min-w-0 flex-1">
 												<span class="block truncate font-mono text-ink" title={item.name}>
 													{item.name}

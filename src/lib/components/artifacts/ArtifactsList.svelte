@@ -24,7 +24,9 @@
 	import { formatRelativeTime } from "$lib/utils/relativeTime";
 	import { formatDateTime } from "$lib/i18n/format";
 	import { FULL_DATE_TIME } from "$lib/i18n/dateOptions";
-	import { fileKindLabel, fileKindOf, formatFileSize } from "$lib/utils/filePreview";
+	import { fileKindLabel, formatFileSize } from "$lib/utils/filePreview";
+	import TypeTile from "./TypeTile.svelte";
+	import { artifactIcon, artifactTag, fileIcon, fileTag } from "$lib/utils/artifactIcons";
 	import InfiniteScroll from "$lib/components/InfiniteScroll.svelte";
 	import * as s from "$lib/components/overlay/styles";
 	import RowMenu from "$lib/components/nav/RowMenu.svelte";
@@ -32,22 +34,14 @@
 	import { deleteOlderVersions } from "$lib/utils/artifactVersions";
 	import LucideTrash2 from "~icons/lucide/trash-2";
 
-	import LucideCodeXml from "~icons/lucide/code-xml";
-	import LucideFileText from "~icons/lucide/file-text";
 	import LucideDownload from "~icons/lucide/download";
-	import LucideImage from "~icons/lucide/image";
-	import LucideAtom from "~icons/lucide/atom";
-	import LucideTable from "~icons/lucide/table";
 	import LucideX from "~icons/lucide/x";
 	import LucideSearch from "~icons/lucide/search";
-	import LucideAppWindow from "~icons/lucide/app-window";
 	import LucideShapes from "~icons/lucide/shapes";
-	import LucideWorkflow from "~icons/lucide/workflow";
 	import { delayedLoading } from "$lib/utils/delayedLoading.svelte";
 	import SkeletonBusy from "$lib/components/skeleton/SkeletonBusy.svelte";
 	import SkeletonRows from "$lib/components/skeleton/SkeletonRows.svelte";
 	import Skeleton from "$lib/components/skeleton/Skeleton.svelte";
-	import LucidePresentation from "~icons/lucide/presentation";
 
 	interface Row {
 		kind: "file" | "artifact";
@@ -202,39 +196,8 @@
 			: m[`chat.artifact.kind.${artifactKind(row.type)}`]();
 	}
 
-	function iconFor(row: Row) {
-		if (row.kind === "artifact") {
-			switch (artifactKind(row.type)) {
-				case "html":
-					return LucideAppWindow;
-				case "react":
-					return LucideAtom;
-				case "mermaid":
-					return LucideWorkflow;
-				case "slides":
-					return LucidePresentation;
-				case "table":
-					return LucideTable;
-				case "svg":
-					return LucideImage;
-				case "code":
-					return LucideCodeXml;
-				default:
-					return LucideFileText;
-			}
-		}
-		switch (fileKindOf(row.name, row.type)) {
-			case "spreadsheet":
-				return LucideTable;
-			case "image":
-				return LucideImage;
-			case "code":
-			case "data":
-				return LucideCodeXml;
-			default:
-				return LucideFileText;
-		}
-	}
+	const iconFor = (row: Row) =>
+		row.kind === "artifact" ? artifactIcon(row.type) : fileIcon(row.name, row.type);
 </script>
 
 <div class="flex flex-col gap-4 pb-6" data-testid="artifacts-list">
@@ -317,12 +280,14 @@
 	{:else if rows.length > 0}
 		<ul class="flex flex-col gap-2" data-testid="artifacts-rows">
 			{#each rows as row (rowKey(row))}
-				{@const Icon = iconFor(row)}
 				<li
-					class="{s.card(false)} flex items-start gap-3 py-3 pr-3 pl-4"
+					class="{s.card(false)} flex items-start gap-3 py-3 pr-3 pl-3"
 					data-testid="artifacts-row"
 				>
-					<Icon class="mt-0.5 size-5 shrink-0 text-ink-faint" />
+					<TypeTile
+						icon={iconFor(row)}
+						tag={row.kind === "artifact" ? artifactTag(row.type) : fileTag(row.name)}
+					/>
 					<div class="min-w-0 flex-1">
 						<a
 							href={openHref(row)}
