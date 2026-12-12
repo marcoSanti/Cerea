@@ -43,14 +43,23 @@
 	// A project file the assistant added or replaced: the same row of the transcript, with a link to
 	// the project's files instead of a note's undo. A replaced file has no undo: the old text is gone.
 	const isFile = $derived(update.action === "file_added" || update.action === "file_replaced");
+	const inBase = $derived(update.scope === "knowledge_base" && Boolean(update.knowledgeBaseId));
 	const filesLink = $derived(
-		update.projectId ? `${base}/projects/${update.projectId}?tab=settings#project-level-2` : null
+		inBase
+			? `${base}/knowledge/${update.knowledgeBaseId}`
+			: update.projectId
+				? `${base}/projects/${update.projectId}?tab=settings#project-level-2`
+				: null
 	);
 	const label = $derived(
 		update.action === "file_added"
-			? m["chat.memory.file_added"]()
+			? inBase
+				? m["chat.memory.file_added_to"]({ target: update.knowledgeBaseName ?? "" })
+				: m["chat.memory.file_added"]()
 			: update.action === "file_replaced"
-				? m["chat.memory.file_replaced"]()
+				? inBase
+					? m["chat.memory.file_replaced_in"]({ target: update.knowledgeBaseName ?? "" })
+					: m["chat.memory.file_replaced"]()
 				: update.action === "remembered"
 					? m["chat.memory.remembered"]()
 					: m["chat.memory.forgot"]()
@@ -62,8 +71,10 @@
 		try {
 			// A project note undoes through the project's own routes; the rest of
 			// this is identical, which is why the card does not fork.
-			const root =
-				update.scope === "project" && update.projectId
+			// A file in a knowledge base is removed through the base's own route (its owner's).
+			const root = inBase
+				? `${base}/api/v2/gateway/vector_stores/${update.knowledgeBaseId}/files`
+				: update.scope === "project" && update.projectId
 					? `${base}/api/v2/projects/${update.projectId}/${isFile ? "documents" : "memory"}`
 					: `${base}/api/v2/memory`;
 			const response = isFile
@@ -94,7 +105,7 @@
 	// button that fails is worse than a button that is absent.
 	const canUndo = $derived(
 		update.action === "file_added"
-			? Boolean(update.documentId && update.projectId)
+			? Boolean(update.documentId && (update.projectId || update.knowledgeBaseId))
 			: update.action === "forgot" || Boolean(update.memoryId)
 	);
 </script>
@@ -113,6 +124,11 @@
 		>
 			{update.text}
 		</span>
+		{#if isFile && update.source}
+			<span class="min-w-0 shrink truncate text-xs text-ink-faint" title={update.source}
+				>{m["chat.memory.from_source"]({ source: update.source })}</span
+			>
+		{/if}
 		{#if isFile && filesLink && !undone}
 			<a href={filesLink} class="shrink-0 text-xs text-ink-faint underline hover:text-ink"
 				>{m["chat.memory.open_files"]()}</a

@@ -24,7 +24,9 @@ import type { DocumentCapabilities } from "$lib/server/documents/client";
 import { createWebFetchStructuredBuiltin } from "./webFetchStructuredTool";
 import { createMemoryBuiltins } from "./memoryTool";
 import type { Project } from "$lib/types/Project";
-import { createProjectFilesBuiltins } from "./projectFilesTool";
+import { createKnowledgeFileBuiltins } from "./knowledgeFilesTool";
+import type { WriteTargets } from "$lib/server/knowledge/assistantFiles";
+import { WEB_FETCH_TOOL_NAME } from "./fetchUrlUtils";
 import { configuredBackend } from "$lib/server/fetching";
 import { createBrowseTool, type BrowseToolParams } from "./browseTool";
 import type { BuiltinTool } from "./types";
@@ -113,11 +115,18 @@ export function getEnabledBuiltinTools(params: {
 	projectMemoryProjectId?: ObjectId;
 	/**
 	 * The conversation's project, set only when the caller has confirmed this person is still a
-	 * member and the knowledge switch is on. Adds the project-file tools (`add_project_file`,
-	 * `replace_project_file`, `list_project_files`) that write the project's space; independent
+	 * member and the knowledge switch is on. Adds the knowledge-file tools (`add_knowledge_file`,
+	 * `replace_knowledge_file`, `list_knowledge_files`) that write the project's space; independent
 	 * of memory.
 	 */
 	projectFilesProject?: Project;
+	/**
+	 * The user's own knowledge bases attached to this chat or linked to its project, resolved by the
+	 * caller with the knowledge switch on (`targets`), and the same question for each call
+	 * (`resolve`). Only bases the person owns can be written. Offers the same three tools when there
+	 * is at least one, with or without a project.
+	 */
+	knowledgeWrite?: { targets: WriteTargets; resolve: () => Promise<WriteTargets> };
 	/**
 	 * Whether `ask_user_question` joins this conversation even outside the ML
 	 * Assistant preset (which always has it): the deployment switch
@@ -327,15 +336,6 @@ export function getEnabledBuiltinTools(params: {
 		})
 	);
 
-	if (params.projectFilesProject) {
-		tools.push(
-			...createProjectFilesBuiltins({
-				project: params.projectFilesProject,
-				token: params.token,
-			})
-		);
-	}
-
 	// The gateway's own search backends, metered to this caller. Two switches:
 	// the caller's `webSearchEnabled` (the user's opt-out and the project
 	// default, folded by runMcpFlow; there is no per-chat switch), and the
@@ -373,6 +373,29 @@ export function getEnabledBuiltinTools(params: {
 				persist: params.webFetchCache
 					? { conversationId: params.conv._id, userId: params.webFetchCache.userId }
 					: undefined,
+			})
+		);
+	}
+
+	// Keeping something in the project's files or in a knowledge base of the user's. After
+	// `web_fetch`, because `from_url` is offered exactly when `web_fetch` is, under its rules.
+	if (params.projectFilesProject || (params.knowledgeWrite?.targets.writable.length ?? 0) > 0) {
+		const fetchTool = tools.some((tool) => tool.name === WEB_FETCH_TOOL_NAME);
+		tools.push(
+			...createKnowledgeFileBuiltins({
+				...(params.projectFilesProject ? { project: params.projectFilesProject } : {}),
+				...(params.knowledgeWrite ? { knowledge: params.knowledgeWrite } : {}),
+				token: params.token,
+				artifactTurnBlocks: params.artifactTurnBlocks,
+				...(fetchTool && params.allowedFetchUrls
+					? {
+							fetch: {
+								allowedUrls: params.allowedFetchUrls,
+								toolApprovalPolicy: params.toolApprovalPolicy,
+								approvedTools: params.approvedTools,
+							},
+						}
+					: {}),
 			})
 		);
 	}
