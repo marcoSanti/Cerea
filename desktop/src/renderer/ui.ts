@@ -262,7 +262,10 @@ let busy: string | null = null;
 function log(line: string) {
 	logLines = [...logLines.slice(-499), line];
 	// While pairing or signing in, galopin's own words (a link to open, a code to type) are the news.
-	if ((busy === "pair" || busy === "sign in") && !line.startsWith("$"))
+	if (
+		(busy === "pair" || busy === "sign in" || busy === "add coding agents") &&
+		!line.startsWith("$")
+	)
 		$("g-detail").textContent = line;
 	if (logShown) renderLog();
 	scheduleInfo();
@@ -349,7 +352,7 @@ function capRow(r: CapRow): HTMLLIElement {
 	body.append(t, d);
 	if (r.note) {
 		const n = document.createElement("div");
-		n.className = "muted note";
+		n.className = "muted";
 		n.textContent = r.note;
 		body.append(n);
 	}
