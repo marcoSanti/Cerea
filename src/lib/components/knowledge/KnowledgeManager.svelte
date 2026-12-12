@@ -844,9 +844,7 @@
 					<ul class={s.TIPS_LIST}>
 						<li>{m["knowledge.manager.tips.project"]()}</li>
 						<li>{m["knowledge.manager.tips.sharing"]()}</li>
-						<li>{m["knowledge.manager.tips.open"]()}</li>
 						<li>{m["knowledge.manager.tips.scan"]()}</li>
-						<li>{m["knowledge.manager.tips.update"]()}</li>
 					</ul>
 				</div>
 			</div>
@@ -969,7 +967,7 @@
 							</p>
 						</div>
 					</div>
-					<div class="flex gap-2">
+					<div class="flex flex-wrap items-center gap-2">
 						<button onclick={backToList} class={s.SECONDARY}>
 							<LucideArrowLeft class="size-4" />
 							{m["knowledge.manager.detail.all"]()}
@@ -1012,29 +1010,6 @@
 						{/if}
 					</div>
 				</div>
-
-				<EmbeddingModelPicker
-					id="kb-embedder-current"
-					models={status?.embedding_models ?? []}
-					defaultModel={status?.embedding_model ?? null}
-					value={current.embedding_chosen ? (current.embedding_model ?? "") : ""}
-					current={current.embedding_model}
-					readonly={!current.owned}
-					disabled={busy}
-					confirmCount={documents.length}
-					onconfirm={(choice) => void reindex(choice)}
-				/>
-
-				<DocumentReaderPicker
-					id="kb-reader-current"
-					models={status?.reader_models ?? []}
-					defaultReader={status?.reader_default ?? null}
-					value={current.reader_model ?? ""}
-					readonly={!canEdit}
-					disabled={busy}
-					hint={m["knowledge.reader.base_hint"]()}
-					onchange={(choice) => void saveReader(choice)}
-				/>
 
 				{#if olderModel}
 					<p class={s.NOTICE} data-testid="kb-older-model">
@@ -1281,24 +1256,27 @@
 				{#if current.owned}
 					<div>
 						<h3 class={s.SECTION_TITLE}>{m["knowledge.manager.share.title"]()}</h3>
-						<form class="flex flex-wrap items-end gap-2" onsubmit={share}>
+						<form
+							class="grid gap-3 sm:grid-cols-[9rem_minmax(0,1fr)_auto] sm:items-end"
+							onsubmit={share}
+						>
 							<div>
 								<label for="kb-share-kind" class={s.LABEL}
 									>{m["knowledge.manager.share.with"]()}</label
 								>
-								<select id="kb-share-kind" class={s.INPUT} bind:value={shareKind}>
+								<select id="kb-share-kind" class={s.SELECT_NATIVE} bind:value={shareKind}>
 									<option value="user">{m["knowledge.manager.share.person"]()}</option>
 									<option value="group">{m["knowledge.manager.share.group"]()}</option>
 								</select>
 							</div>
-							<div class="min-w-48 flex-1">
+							<div class="min-w-0">
 								<label for="kb-share-who" class={s.LABEL}>
 									{shareKind === "user"
 										? m["knowledge.manager.share.email"]()
 										: m["knowledge.manager.share.group_name"]()}
 								</label>
 								{#if shareKind === "group" && groups.length > 0}
-									<select id="kb-share-who" class={s.INPUT} bind:value={shareWith}>
+									<select id="kb-share-who" class={s.SELECT_NATIVE} bind:value={shareWith}>
 										<option value="">{m["knowledge.manager.share.choose"]()}</option>
 										{#each groups as group (group.id)}
 											<option value={group.name}>{group.name}</option>
@@ -1315,13 +1293,49 @@
 									/>
 								{/if}
 							</div>
-							<button type="submit" disabled={busy || !shareWith.trim()} class={s.PRIMARY}>
+							<button
+								type="submit"
+								disabled={busy || !shareWith.trim()}
+								class="{s.PRIMARY} max-sm:justify-center"
+							>
 								<LucideShare2 class="size-4" />
 								{m["knowledge.manager.share.button"]()}
 							</button>
 						</form>
 					</div>
 				{/if}
+
+				<details class="rounded-lg border border-line bg-surface" data-testid="kb-advanced">
+					<summary
+						class="flex min-h-11 cursor-pointer items-center px-4 text-sm font-medium text-ink"
+					>
+						{m["knowledge.manager.advanced"]()}
+					</summary>
+					<div class="space-y-4 border-t border-line p-4">
+						<EmbeddingModelPicker
+							id="kb-embedder-current"
+							models={status?.embedding_models ?? []}
+							defaultModel={status?.embedding_model ?? null}
+							value={current.embedding_chosen ? (current.embedding_model ?? "") : ""}
+							current={current.embedding_model}
+							readonly={!current.owned}
+							disabled={busy}
+							confirmCount={documents.length}
+							onconfirm={(choice) => void reindex(choice)}
+						/>
+
+						<DocumentReaderPicker
+							id="kb-reader-current"
+							models={status?.reader_models ?? []}
+							defaultReader={status?.reader_default ?? null}
+							value={current.reader_model ?? ""}
+							readonly={!canEdit}
+							disabled={busy}
+							hint={m["knowledge.reader.base_hint"]()}
+							onchange={(choice) => void saveReader(choice)}
+						/>
+					</div>
+				</details>
 			</div>
 		{/if}
 	</div>

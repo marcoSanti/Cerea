@@ -102,6 +102,14 @@ export const CARD_ACTION =
 export const CARD_DESTRUCTIVE =
 	"flex min-h-8 items-center gap-1.5 rounded-lg border border-danger/25 bg-danger-subtle px-2.5 py-1 text-xs font-medium text-danger hover:border-danger/50 focus-visible:shadow-focus focus-visible:outline-hidden disabled:opacity-50 max-sm:min-h-11";
 
+/**
+ * A destructive action inside a list row (Remove, Delete): the small neutral button with danger
+ * text, so a list of rows is not a column of red fills. The solid and tinted forms stay for the
+ * one action that ends something big.
+ */
+export const CARD_ACTION_DANGER =
+	"flex min-h-8 items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1 text-xs font-medium text-danger hover:bg-danger-subtle focus-visible:shadow-focus focus-visible:outline-hidden disabled:opacity-50 max-sm:min-h-11";
+
 /** A section of cards, with its count in the heading. */
 export const SECTION_TITLE = "mb-3 text-sm font-medium text-ink";
 export const GRID = "grid grid-cols-1 gap-3 md:grid-cols-2";

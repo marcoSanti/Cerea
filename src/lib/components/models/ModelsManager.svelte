@@ -379,9 +379,6 @@
 					<h4 class={s.TIPS_TITLE}>{m["models.manager.tips.title"]()}</h4>
 					<ul class={s.TIPS_LIST}>
 						<li>
-							<Rich parts={m["models.manager.tips.default"].parts({})} tags={{ strong }} />
-						</li>
-						<li>
 							<Rich parts={m["models.manager.tips.custom"].parts({})} tags={{ strong }} />
 						</li>
 						<li>{m["models.manager.tips.router"]()}</li>

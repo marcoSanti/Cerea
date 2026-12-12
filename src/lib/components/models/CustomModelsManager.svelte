@@ -389,9 +389,6 @@
 						<li>
 							<Rich parts={m["models.custom.tips.inherits"].parts({})} tags={{ strong }} />
 						</li>
-						<li>
-							<Rich parts={m["models.custom.tips.order"].parts({})} tags={{ strong }} />
-						</li>
 						<li>{m["models.custom.tips.private"]()}</li>
 						<li>{m["models.custom.tips.delete"]()}</li>
 					</ul>
