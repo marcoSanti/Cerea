@@ -342,7 +342,6 @@ function capRow(r: CapRow): HTMLLIElement {
 	const li = document.createElement("li");
 	const mark = document.createElement("span");
 	mark.className = `mark ${r.on ? "on" : "off"}${r.neutral ? " neutral" : ""}`;
-	mark.textContent = r.on ? "✓" : "✗";
 	mark.setAttribute("role", "img");
 	mark.setAttribute("aria-label", r.on ? "On" : "Off");
 	const body = document.createElement("div");
