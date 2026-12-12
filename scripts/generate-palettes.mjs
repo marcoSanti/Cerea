@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /*
  * Regenerates src/styles/palettes.css — the user-selectable accent and
- * neutral-tone palettes.
+ * background-tone palettes.
  *
  *   node scripts/generate-palettes.mjs && npx prettier --write src/styles/palettes.css
  *
@@ -88,13 +88,11 @@ const ACCENTS = {
 };
 
 /*
- * -- neutrals ---------------------------------------------------------------
+ * -- background tone ---------------------------------------------------------------
  *
- * Three background tones (Neutral, Cool, Warm) on ONE OKLCH lightness ladder.
- * They differ only in hue and chroma, so they behave identically (same
- * contrast, same elevation steps) and read as clearly different. Neutral is the
- * pure greys (no chroma); Warm (the default) has a faint warmth, an off-white
- * and grey, never beige; Cool is hue 255, faint enough never to drift toward navy.
+ * One background tone, Warm, on an OKLCH lightness ladder: a faint warmth, an
+ * off-white and grey, never beige. It is the only tone (Neutral and Cool were
+ * removed), so it is not selected by an attribute: it applies to every page.
  *
  * Dark mode has an explicit elevation ladder, a steady lightness step per
  * level: page < sidebar < card (surface) < composer (surface-raised) < border.
@@ -120,18 +118,9 @@ const DARK_LADDER = { page: 0.165, sidebar: 0.2, card: 0.235, composer: 0.27, bo
 // Hairlines are quiet: default borders sit one small step off the ground (the ladder's 200
 // is for hover fills), and the quiet step is barely there. `strong` stays for focus edges.
 const LIGHT_BORDER = { border: 0.94, quiet: 0.962 };
-// Neutral keeps the classic, firmer hairlines: the ladder's own 200 and 100 in light,
-// a lighter edge in dark.
-const CLASSIC_BORDERS = { light: { border: 0.928, quiet: 0.967 }, dark: 0.31 };
-// One chroma per tone keeps the ramp simple; the low-lightness steps clip anyway.
-const TONES = {
-	// Pure greys: light page #fafafa, dark page #0e0e0e.
-	neutral: { hue: 0, chroma: 0, borders: CLASSIC_BORDERS },
-	cool: { hue: 255, chroma: 0.018 },
-	// The default: a faint warmth (page is about #faf9f7), off-white and grey, never beige.
-	warm: { hue: 85, chroma: 0.004 },
-};
-const DEFAULT_TONE = "warm";
+// A faint warmth (page is about #faf9f7), off-white and grey, never beige. One chroma keeps the
+// ramp simple; the low-lightness steps clip anyway.
+const WARM = { hue: 85, chroma: 0.004 };
 
 function oklchHex(L, C, H) {
 	return oklchToHex(`oklch(${L * 100}% ${C} ${H})`);
@@ -146,11 +135,11 @@ out(`/*
  *
  * Cerea-only on purpose: tokens.css is shared byte-for-byte with the console
  * (tokens.drift.test.ts), so nothing here may live in it. The palette choice is
- * two attributes on <html> — \`data-accent\` and \`data-neutral\` (appearance.css adds
+ * attributes on <html> — \`data-accent\` (appearance.css adds
  * \`data-sidebar\` and \`data-background\`) — set on the server
  * from the person's settings so the first paint is already right. The default
- * (blue, warm) is the *absence* of an attribute, so with neither present none
- * of this applies and the look is exactly tokens.css.
+ * (blue) is the *absence* of an attribute. The warm background tone is not selectable
+ * and applies to every page.
  *
  * How it reaches the components without touching them: Tailwind 4 compiles
  * \`bg-blue-600\` to \`background-color: var(--color-blue-600)\`, so remapping the
@@ -192,23 +181,17 @@ function accentBlock(name, { from, steps }) {
 	out(`}`);
 }
 
-function neutralBlock(name, { hue, chroma, borders }) {
-	const lightBorder = borders?.light ?? LIGHT_BORDER;
-	const darkBorder = borders?.dark ?? DARK_LADDER.border;
+function toneBlock({ hue, chroma }) {
+	const lightBorder = LIGHT_BORDER;
+	const darkBorder = DARK_LADDER.border;
 	const at = (L) => oklchHex(L, chroma, hue);
 	const g = Object.fromEntries(STEPS.map((step) => [step, at(LADDER[step])]));
 	const note = (L) => `oklch(${L} ${chroma} ${hue})`;
-	// The default tone is the *absence* of the attribute, so its rules must
-	// also match an unattributed <html>.
-	const sel = (dark) => {
-		const root = dark ? ":root.dark" : ":root";
-		return (
-			`${root}[data-neutral="${name}"]` +
-			(name === DEFAULT_TONE ? `,\n${root}:not([data-neutral])` : "")
-		);
-	};
+	// The one tone applies to every <html>. \`:root:root\` doubles the specificity, so these rules
+	// beat tokens.css and are beaten by the accent / sidebar / background attributes, as before.
+	const sel = (dark) => (dark ? ":root.dark:root" : ":root:root");
 	out();
-	out(`/* -- neutral tone: ${name} (oklch hue ${hue}, chroma ${chroma}) */`);
+	out(`/* -- background tone: warm (oklch hue ${hue}, chroma ${chroma}) */`);
 	out(`${sel(false)} {`);
 	for (const step of STEPS) out(`\t--color-gray-${step}: ${g[step]}; /* ${note(LADDER[step])} */`);
 	out(`}`);
@@ -243,7 +226,7 @@ function neutralBlock(name, { hue, chroma, borders }) {
 }
 
 for (const [name, spec] of Object.entries(ACCENTS)) accentBlock(name, spec);
-for (const [name, tone] of Object.entries(TONES)) neutralBlock(name, tone);
+toneBlock(WARM);
 
 writeFileSync(`${root}src/styles/palettes.css`, lines.join("\n") + "\n");
 console.log(`wrote src/styles/palettes.css (${lines.length} lines)`);

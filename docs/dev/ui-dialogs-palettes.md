@@ -43,16 +43,20 @@ on the server**, so a manager that fetched in its component body answered 502
 with `Failed to parse URL from /chat/api/v2/...`. Every manager loads in
 `onMount`, which the workspace tabs also rely on.
 
-## Palettes: accent and background tone
+## Palettes: accent, and the one warm tone
 
 **Settings → Application settings → Appearance** offers an accent (Blue,
-Violet, Teal, Green, Rose, Orange) and a background tone (Warm, the default; Neutral, the pure greys; Cool),
-stored as `Settings.accent` / `Settings.neutral` (`utils/palettes.ts`). The
+Violet, Teal, Green, Rose, Orange), stored as `Settings.accent` (`utils/palettes.ts`). The
+background is always the warm tone: Neutral and Cool were removed (2026-12), so there is no setting,
+no `Settings.neutral` and no `data-neutral` attribute. The warm greys are written for `:root:root` /
+`:root.dark:root` (doubled so they keep the specificity they had as the default tone), apply to every
+page, and the settings endpoints drop a `neutral` an older client still sends. A `neutral` left
+in a stored row is never read. The
 theme (System, Light, Dark) is separate and stays in `localStorage`. Three
 things to know:
 
-- **The defaults (Blue, Warm) are the absence of an attribute.** A stored `neutral` is the pure greys and keeps `data-neutral="neutral"`; `dots` is gone and a stored one reads as no pattern. `paletteAttributes()` emits
-  `data-accent` / `data-neutral` on `<html>` only for a non-default choice, so
+- **The defaults (Blue) are the absence of an attribute.** `dots` is gone and a stored one reads as no pattern. `paletteAttributes()` emits
+  `data-accent` / `data-sidebar` / `data-background` on `<html>` only for a non-default choice, so
   a person who never picked one, and a page drawn before settings load, is the
   unthemed app. `hooks/handle.ts` fills `%paletteAttrs%` in `app.html` from the
   stored settings (`server/paletteSettings.ts`), so there is no flash.
@@ -72,7 +76,7 @@ A region shows **either its skeleton or its complete content**, never half, and
 never a line of "Loading…" text. The pieces live in `src/lib/components/skeleton/`:
 
 - `Skeleton` (line, block, circle) is one shimmering shape, coloured from the text
-  token so it follows light/dark and the Warm/Neutral/Cool tones; the shimmer is
+  token so it follows light/dark; the shimmer is
   frozen under `prefers-reduced-motion`.
 - `SkeletonRows` (sidebar and list rows), `SkeletonMessage`, `SkeletonFormRow`
   (settings rows) and `SkeletonCard` are the composed ones. Give them the same

@@ -2,60 +2,61 @@ import { describe, expect, it } from "vitest";
 import {
 	ACCENTS,
 	BACKGROUNDS,
-	NEUTRALS,
 	SIDEBARS,
 	applyPalette,
 	paletteAttributes,
 	parseAccent,
 	parseBackground,
-	parseNeutral,
 	parseSidebar,
 } from "./palettes";
 
+const element = () => {
+	const attrs = new Map<string, string>();
+	return {
+		attrs,
+		setAttribute: (k: string, v: string) => void attrs.set(k, v),
+		removeAttribute: (k: string) => void attrs.delete(k),
+	};
+};
+
 describe("palette values", () => {
-	it("offers the six accents and three tones, blue and warm (the defaults) first", () => {
+	it("offers the six accents, blue (the default) first", () => {
 		expect([...ACCENTS]).toEqual(["blue", "violet", "teal", "green", "rose", "orange"]);
-		expect([...NEUTRALS]).toEqual(["warm", "neutral", "cool"]);
 	});
 
 	it("parses only the fixed lists", () => {
 		expect(parseAccent("teal")).toBe("teal");
-		expect(parseNeutral("warm")).toBe("warm");
 		for (const bad of ["Teal", "red", "", null, undefined, 3, {}, "teal ", "__proto__"]) {
 			expect(parseAccent(bad)).toBeUndefined();
-			expect(parseNeutral(bad)).toBeUndefined();
 		}
-		// Each list's values are not the other's.
 		expect(parseAccent("cool")).toBeUndefined();
-		expect(parseNeutral("teal")).toBeUndefined();
 	});
 });
 
-describe("old tone ids", () => {
-	it("read as the tone that replaced them", () => {
-		expect(parseNeutral("gray")).toBe("neutral");
-		expect(parseNeutral("slate")).toBe("cool");
-		expect(parseNeutral("stone")).toBe("warm");
-		expect(parseNeutral("constructor")).toBeUndefined();
-		expect(paletteAttributes({ neutral: "slate" })).toBe('data-neutral="cool"');
-		expect(paletteAttributes({ neutral: "stone" })).toBe("");
-		// Warm is the default (no attribute); a stored Neutral is the pure greys and keeps its attribute.
-		expect(paletteAttributes({ neutral: "neutral" })).toBe('data-neutral="neutral"');
+describe("the removed background tone", () => {
+	it("is ignored wherever it is still stored or sent: every page is warm, with no attribute", () => {
+		for (const neutral of ["neutral", "cool", "warm", "gray", "slate", "stone", 7]) {
+			const stored = { neutral } as Record<string, unknown>;
+			expect(paletteAttributes(stored)).toBe("");
+			expect(paletteAttributes({ accent: "teal", ...stored })).toBe('data-accent="teal"');
+			const el = element();
+			applyPalette(el as unknown as HTMLElement, stored);
+			expect(el.attrs.size).toBe(0);
+		}
 	});
 });
 
 describe("paletteAttributes", () => {
 	it("is empty for the defaults, absent and unknown values", () => {
 		expect(paletteAttributes({})).toBe("");
-		expect(paletteAttributes({ accent: "blue", neutral: "warm" })).toBe("");
-		expect(paletteAttributes({ accent: "chartreuse", neutral: 7 })).toBe("");
+		expect(paletteAttributes({ accent: "blue" })).toBe("");
+		expect(paletteAttributes({ accent: "chartreuse" })).toBe("");
 	});
 
 	it("emits just the attributes that differ", () => {
 		expect(paletteAttributes({ accent: "teal" })).toBe('data-accent="teal"');
-		expect(paletteAttributes({ neutral: "cool" })).toBe('data-neutral="cool"');
-		expect(paletteAttributes({ accent: "violet", neutral: "neutral" })).toBe(
-			'data-accent="violet" data-neutral="neutral"'
+		expect(paletteAttributes({ accent: "violet", sidebar: "flat" })).toBe(
+			'data-accent="violet" data-sidebar="flat"'
 		);
 	});
 
@@ -65,23 +66,14 @@ describe("paletteAttributes", () => {
 });
 
 describe("applyPalette", () => {
-	const element = () => {
-		const attrs = new Map<string, string>();
-		return {
-			attrs,
-			setAttribute: (k: string, v: string) => void attrs.set(k, v),
-			removeAttribute: (k: string) => void attrs.delete(k),
-		};
-	};
-
 	it("sets, changes and removes the attributes, treating the defaults as none", () => {
 		const el = element();
-		applyPalette(el as unknown as HTMLElement, { accent: "teal", neutral: "neutral" });
+		applyPalette(el as unknown as HTMLElement, { accent: "teal", sidebar: "flat" });
 		expect([...el.attrs]).toEqual([
 			["data-accent", "teal"],
-			["data-neutral", "neutral"],
+			["data-sidebar", "flat"],
 		]);
-		applyPalette(el as unknown as HTMLElement, { accent: "rose", neutral: "warm" });
+		applyPalette(el as unknown as HTMLElement, { accent: "rose" });
 		expect([...el.attrs]).toEqual([["data-accent", "rose"]]);
 		applyPalette(el as unknown as HTMLElement, { accent: "blue" });
 		expect(el.attrs.size).toBe(0);
@@ -101,9 +93,7 @@ describe("sidebar and background", () => {
 	});
 
 	it("emits attributes only for non-defaults; old settings without the fields emit none", () => {
-		expect(paletteAttributes({ accent: "teal", neutral: "neutral" })).toBe(
-			'data-accent="teal" data-neutral="neutral"'
-		);
+		expect(paletteAttributes({ accent: "teal" })).toBe('data-accent="teal"');
 		// Contrast is the default now, so it is the flat choice that is written down.
 		expect(paletteAttributes({ sidebar: "contrast", background: "none" })).toBe("");
 		expect(paletteAttributes({ sidebar: "flat" })).toBe('data-sidebar="flat"');
