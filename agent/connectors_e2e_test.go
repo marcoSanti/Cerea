@@ -298,15 +298,16 @@ func TestConnectorsLinkDropClosesEveryChannel(t *testing.T) {
 	}
 }
 
-// An agent machine says mode agent and carries mcp: false until run sets it
-// for an mcp.json; a connectors machine's hello matches its fixture's shape.
+// An agent machine says mode agent and always carries mcp: true (the built-in cerea-files can
+// appear at any time, with or without an mcp.json); a connectors machine's hello matches its
+// fixture's shape.
 func TestAgentHelloSaysAgentMode(t *testing.T) {
 	h := buildHello(newE2EFakeBackend(), policy.Default())
 	if h.Machine.Mode != "agent" {
 		t.Errorf("mode = %q", h.Machine.Mode)
 	}
-	if v, ok := h.Machine.Capabilities["mcp"]; !ok || v {
-		t.Errorf("mcp capability = %v, %v", v, ok)
+	if v, ok := h.Machine.Capabilities["mcp"]; !ok || !v {
+		t.Errorf("mcp capability = %v, %v: it is always true", v, ok)
 	}
 }
 

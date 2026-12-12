@@ -438,7 +438,9 @@ another file in place instead, which must exist, and only its top-level `mcpServ
 `galopin run --connectors-only` runs no coding agent (so does a plain `galopin run` on a machine enrolled with `--connectors-only`). Its `hello` carries `"backends": []` and
 `"machine": {"mode": "connectors", "capabilities": {"mcp": true, …}}`. A machine running a
 backend sends `"mode": "agent"` (an older galopin omits `mode`; read as `"agent"`), and also
-`"mcp": true` when it has an `mcp.json`, so an agent machine can serve connectors as well.
+`"mcp": true`, always: the built-in `cerea-files` (§10.8) can appear at any time, with or without
+an `mcp.json`, and Cerea lists connectors only for machines that say so (`mcp.list` may then
+answer an empty list). An older galopin sends `mcp: true` only when it has an `mcp.json`.
 Cerea lists a `connectors` machine under the workspace's **Local connectors** tab, where its
 pairing is approved, and never in the Agents panel. `galopin enroll --connectors-only`
 enrolls such a machine without touching opencode. A connectors machine answers every
@@ -617,8 +619,8 @@ only through `mcp.*`.
 least one shared folder or, on an agent pairing, one active workspace. With none, it is not
 listed and `mcp.open` answers `not_found`. A shared folder that is missing (an unplugged drive)
 still counts and is reported as `(not found)` by its `list_directory`; it is skipped, never
-fatal. The machine's `hello` carries `mcp: true` when `mcp.json` exists or the connector has
-something to offer when the link connects. It is for Cerea's chat only: a coding agent's own
+fatal. The machine's `hello` always carries `mcp: true` (§10.2), so a folder added later shows up
+without a reconnect. It is for Cerea's chat only: a coding agent's own
 connector list (`connector_list`, `galopin launch`) never carries it.
 
 **The name is reserved.** An `mcp.json` entry named `cerea-files` is `invalid` ("belongs to a
