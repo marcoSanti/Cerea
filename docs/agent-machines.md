@@ -148,15 +148,26 @@ yours. Details: [Running galopin in a container](agent-machines-reference.md#run
 
 ## On a Mac
 
-On a Mac, use the **Cerea desktop app**. It runs galopin, keeps it running while the app is open, and stays in the menu bar when its window is closed. Its window shows one card for the pairing: **Connected to Cerea** while the connection is up (with what Cerea can then use on that computer: coding sessions, the browser and your connectors), and **Paired with Cerea, not connected** after **Stop**, which cuts the connection and keeps the pairing. Install it by pasting this in Terminal (the Mac's own, one line):
+On a Mac, use the **Cerea desktop app**. It runs galopin, keeps it running while the app is open, and stays in the menu bar when its window is closed. Install it by pasting this in Terminal (the Mac's own, one line):
 
 ```sh
 curl -fsSL https://github.com/paoloviviani/Cerea/releases/latest/download/Cerea-Desktop-PREVIEW-install-macos.sh | sh
 ```
 
+The app's **This computer** tab (Window, Show This Computer, or Ctrl or Cmd+Shift+K) is where a computer is paired and where you see what it gives. At the top, one card says where the pairing stands: **Not paired with Cerea yet**, **Connected to Cerea** while the connection is up (**Stop** cuts it and keeps the pairing), or **Paired with Cerea, not connected** after Stop. It names the server and the profile it is for. Under it, one row per thing the computer can give, each with a check or a cross and its one action:
+
+- **Connectors.** Checked once the computer is paired. Shows how many you have and **Edit connectors**.
+- **Coding agents.** A computer paired from the app is **connectors-only by default**: installing the app never installs a coding agent. The row is crossed, with **Add coding agents**, which pairs the same profile again with agents on (you choose the engine and the other options first; the computer then shows up in **Agents** for you to confirm, as for any new computer). If your account may not use coding agents, the row reads **Not available on your account** and offers nothing. When agents are on, the row names the engine, and reads **Waiting for confirmation in Agents** until you have confirmed the computer there.
+- **Browser.** The app's browser is the app's own browser panel. It is set up for you when the computer is paired (and once for a profile paired before), with nothing to click. A separate browser set up from the command line in the same galopin folder is not shown as the app's, and the app never replaces it without asking: it names it and asks first, and **Use this app's browser** is the row's button if you said no.
+- **Folders.** The folders the chat may use on this computer, none by default (**No folders shared yet**). **Add folder** opens a folder picker; each folder has an **Allow changes** box (off by default) and **Remove**. A folder that has gone away shows **Not found**. See [Local connectors](local-connectors.md#files-on-your-computer).
+
+**Coding tools** (with **Launch**) appears under these rows only when coding agents are on.
+
+Each profile has its own pairing and its own folders; only the active profile's computer is connected.
+
 The **Cerea connector** menu-bar app is retired, and releases no longer carry it. A Mac that still has it can remove it: quit it from the menu bar, delete **Cerea connector** from Applications and `~/Library/LaunchAgents/org.cerea.connector.plist`, then see [Removing the retired macOS app](agent-machines-reference.md#removing-the-retired-macos-app).
 
-A computer paired from the desktop app is connectors-only by default, so for a coding agent on a Mac, use the galopin command line (see [Keeping it running](agent-machines-reference.md#keeping-it-running)).
+To add a coding agent from the command line instead, see [Keeping it running](agent-machines-reference.md#keeping-it-running).
 
 ## The panel
 

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { Galopin } from "../src/main/galopin.ts";
-import { pairingFor, readCreds } from "../src/main/pairing.ts";
+import { pairingFor, pairingMode, readCreds, readMachineId } from "../src/main/pairing.ts";
 import { loadStore, profileGalopinDir, reconcileDefault } from "../src/main/profiles.ts";
 
 const mine = { origin: "https://cerea.mine.example", idp: "https://auth.mine.example" };
@@ -193,5 +193,35 @@ describe("a profile and galopin's default directory", () => {
 		);
 		expect(g.paired()).toBe(false);
 		expect(g.pairing().state).toBe("other");
+	});
+});
+
+describe("what a pairing gives", () => {
+	const dir = mkdtempSync(join(tmpdir(), "mode-"));
+	const read = (body: object) => {
+		const f = join(dir, `c${Math.random()}.json`);
+		writeFileSync(f, JSON.stringify(body));
+		return readCreds(f);
+	};
+	it("reads the credential's mode: connectors only, or coding agents (older files have no mode)", () => {
+		expect(pairingMode(read({ cerea_origin: "https://x", mode: "connectors" }))).toBe("connectors");
+		expect(pairingMode(read({ cerea_origin: "https://x" }))).toBe("agent");
+		expect(pairingMode(read({ cerea_origin: "https://x", mode: "other" }))).toBe("agent");
+		expect(pairingMode(read({ cerea_origin: "https://x", engine: "goose" }))?.toString()).toBe(
+			"agent"
+		);
+		expect(read({ engine: "goose" })?.engine).toBe("goose");
+		expect(pairingMode(undefined)).toBeUndefined();
+	});
+});
+
+describe("the machine id", () => {
+	it("is read from the machine-id file, trimmed, and absent when there is none", () => {
+		const d = mkdtempSync(join(tmpdir(), "mid-"));
+		writeFileSync(join(d, "machine-id"), "abc123\n");
+		expect(readMachineId(join(d, "machine-id"))).toBe("abc123");
+		writeFileSync(join(d, "empty"), "\n");
+		expect(readMachineId(join(d, "empty"))).toBeUndefined();
+		expect(readMachineId(join(d, "nope"))).toBeUndefined();
 	});
 });

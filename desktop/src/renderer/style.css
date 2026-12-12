@@ -85,10 +85,8 @@ h2 {
 	margin: 0 0 var(--sp-2);
 }
 h3 {
-	font-size: var(--fs-xs);
+	font-size: var(--fs-sm);
 	font-weight: 600;
-	letter-spacing: 0.04em;
-	text-transform: uppercase;
 	color: var(--muted);
 	margin: var(--sp-5) 0 var(--sp-1);
 }
@@ -751,6 +749,46 @@ details label,
 	grid-column: 1 / -1;
 	font-size: var(--fs-xs);
 	color: var(--muted);
+}
+.caps {
+	list-style: none;
+	padding: 0;
+	margin: 0;
+	border: 1px solid var(--line);
+	border-radius: var(--radius-lg);
+}
+.caps li {
+	display: grid;
+	grid-template-columns: auto 1fr auto;
+	gap: 2px var(--sp-3);
+	align-items: start;
+	padding: var(--sp-3) var(--sp-4);
+}
+.caps li + li {
+	border-top: 1px solid var(--line);
+}
+.caps li > button {
+	align-self: center;
+}
+.caps .mark {
+	font-weight: 700;
+	width: 1.2em;
+	text-align: center;
+}
+.caps .mark.on {
+	color: var(--accent);
+}
+.caps .mark.off {
+	color: var(--err);
+}
+.caps .mark.off.neutral {
+	color: var(--muted);
+}
+.caps .muted {
+	margin-top: 2px;
+}
+.tools li .path {
+	overflow-wrap: anywhere;
 }
 .setting {
 	display: flex;

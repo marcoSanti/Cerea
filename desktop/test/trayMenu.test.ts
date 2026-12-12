@@ -21,12 +21,12 @@ describe("the tray menu's words", () => {
 		);
 	});
 
-	it("says galopin is not running when it does not run, paired or not", () => {
+	it("says this computer is not connected when galopin does not run, paired or not", () => {
 		expect(
 			trayLabels({ profile: "Work", server: "Cerea Main", running: false, paired: true }).status
-		).toBe("galopin is not running");
+		).toBe("This computer is not connected");
 		expect(trayLabels({ profile: "Work", running: false, paired: false }).status).toBe(
-			"galopin is not running"
+			"This computer is not connected"
 		);
 	});
 

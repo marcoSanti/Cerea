@@ -4,18 +4,23 @@
 //   SMOKE_SHOTS  where screenshots go (default /var/tmp/desktop2-tmp), device scale factor 1
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { writeFakeGalopin } from "./fakeGalopin.mjs";
 
 const root = join(import.meta.dirname, "..");
 const SHOTS = process.env.SMOKE_SHOTS ?? "/var/tmp/desktop2-tmp";
 mkdirSync(SHOTS, { recursive: true });
 const tmp = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "cerea-desktop-smoke2-"));
 
+// What the fake server says about the account (the app reads it for the "Coding agents" row).
+let agentsAllowed = true;
 const fake = http.createServer((req, res) => {
 	const send = (t, b) => (res.setHeader("content-type", t), res.end(b));
+	if (req.url === "/api/v2/feature-flags")
+		return send("application/json", JSON.stringify({ json: { codeAgentsEnabled: agentsAllowed } }));
 	if (req.url === "/galopin/enroll.json")
 		send(
 			"application/json",
@@ -335,6 +340,198 @@ try {
 			"a pairing for another server is not used, not overwritten, and the card says Not paired (galopin-not-paired.png)"
 		);
 		await app.stop();
+	}
+
+	// ---- 4. This computer: what a connectors-only pairing gives, the browser, and the shared folders
+	{
+		const home4 = join(tmp, "home4");
+		const cfg4 = join(home4, ".config", "galopin");
+		mkdirSync(cfg4, { recursive: true });
+		const creds4 = join(cfg4, "credentials.json");
+		writeFileSync(
+			creds4,
+			JSON.stringify({
+				cerea_origin: address,
+				issuer: "https://idp.example.org",
+				client_id: "opencode-enrollment",
+				mode: "connectors",
+			})
+		);
+		const mcp4 = join(cfg4, "mcp.json");
+		// A browser set up from the command line, in the folder the first profile shares with it.
+		const standalone = {
+			command: "node",
+			args: ["/somewhere/runtime.mjs", "--state-dir", cfg4],
+		};
+		writeFileSync(mcp4, JSON.stringify({ mcpServers: { notes: {}, "cerea-browser": standalone } }));
+		// A galopin that answers the files commands from a file, and the real one for everything else.
+		const realGalopin = join(root, "resources", "galopin", "galopin");
+		const store = join(tmp, "files.json");
+		writeFileSync(store, JSON.stringify([]));
+		const fakeGalopin = join(tmp, "fake-galopin.mjs");
+		writeFakeGalopin(fakeGalopin, realGalopin, store);
+		const shared = join(tmp, "shared-docs");
+		mkdirSync(shared, { recursive: true });
+		const ud4 = join(tmp, "ud-computer");
+		mkdirSync(ud4, { recursive: true });
+		writeFileSync(
+			join(ud4, "config.json"),
+			JSON.stringify({
+				server: { address, origin: address, name: "Smoke Cerea", idp: "https://idp.example.org" },
+			})
+		);
+		const env4 = {
+			HOME: home4,
+			XDG_CONFIG_HOME: join(home4, ".config"),
+			GALOPIN_BIN: fakeGalopin,
+			CEREA_DESKTOP_TEST_PICK: shared,
+		};
+		const read = (app, js) => app.hook(`uieval ${js}`, "UIEVAL");
+		const rows = (app) =>
+			read(
+				app,
+				"return [...document.querySelectorAll('#g-caps li')].map(li => ({ text: li.textContent.replace(/^[\\u2713\\u2717]/, '').replace(/\\s+/g, ' ').trim(), button: li.querySelector('button')?.textContent ?? null }))"
+			);
+		const open = async (app) => {
+			await app.hook("panelset " + JSON.stringify({ open: true, pane: "galopin" }));
+			for (let i = 0; i < 40; i++) {
+				const n = (await rows(app)).length;
+				if (n) return;
+				await wait(250);
+			}
+			throw new Error("the capability list never showed");
+		};
+
+		// 4a. the standalone browser is kept when the user says no, and the row says so
+		{
+			const app = launch(ud4, env4);
+			await app.ready;
+			await wait(2500);
+			await open(app);
+			const r = await rows(app);
+			const by = (t) => r.find((x) => x.text.startsWith(t));
+			assert.equal(by("Connectors").button, "Edit connectors\u2026", JSON.stringify(r));
+			assert.match(by("Coding agents").text, /Not added/);
+			assert.equal(by("Coding agents").button, "Add coding agents");
+			assert.match(by("Browser").text, /separate browser/);
+			assert.equal(by("Browser").button, "Use this app's browser");
+			assert.match(by("Folders").text, /No folders shared yet/);
+			assert.equal(
+				JSON.parse(readFileSync(mcp4, "utf8")).mcpServers["cerea-browser"].args[1],
+				"--state-dir",
+				"the standalone browser was not replaced without a yes"
+			);
+			const hidden = await read(app, "return document.getElementById('g-tools').hidden");
+			assert.equal(hidden, true, "no coding tools on a connectors-only pairing");
+			const noSetup = await read(app, "return !document.getElementById('g-browser')");
+			assert.equal(noSetup, true, "there is no Set up browser button");
+			const info = await app.hook("galopininfo", "GINFO");
+			assert.equal(info.mode, "connectors");
+			assert.equal(info.codeAgents, "allowed");
+			assert.equal(info.browser.owner, "standalone");
+			await app.hook(`screenshot ${join(SHOTS, "this-computer-connectors.png")}`, "SHOT");
+			step(
+				"a connectors-only pairing lists its capabilities; a standalone browser is not the app's and is kept without a yes"
+			);
+
+			// 4b. shared folders: add, allow changes, remove
+			await read(
+				app,
+				"[...document.querySelectorAll('#g-folders button')].find(b => /Add folder/.test(b.textContent)).click(); return 1"
+			);
+			for (let i = 0; i < 40 && !JSON.parse(readFileSync(store, "utf8")).length; i++)
+				await wait(250);
+			assert.deepEqual(JSON.parse(readFileSync(store, "utf8")), [{ path: shared, write: false }]);
+			await wait(600);
+			await read(
+				app,
+				"document.getElementById('g-folders-list').querySelector('input[type=checkbox]').click(); return 1"
+			);
+			for (let i = 0; i < 40 && !JSON.parse(readFileSync(store, "utf8"))[0]?.write; i++)
+				await wait(250);
+			assert.equal(
+				JSON.parse(readFileSync(store, "utf8"))[0].write,
+				true,
+				"Allow changes reached galopin"
+			);
+			await wait(600);
+			await app.hook(`screenshot ${join(SHOTS, "this-computer-folders.png")}`, "SHOT");
+			await read(
+				app,
+				"[...document.querySelectorAll('#g-folders-list button')].find(b => b.textContent === 'Remove').click(); return 1"
+			);
+			for (let i = 0; i < 40 && JSON.parse(readFileSync(store, "utf8")).length; i++)
+				await wait(250);
+			assert.deepEqual(JSON.parse(readFileSync(store, "utf8")), []);
+			step("shared folders: add (picker), Allow changes and Remove reach galopin");
+			await app.stop();
+		}
+
+		// 4c. a yes replaces the standalone browser with the app's; the row is then a check
+		{
+			const app = launch(ud4, { ...env4, CEREA_DESKTOP_TEST_CONFIRM: "1" });
+			await app.ready;
+			let owner = "";
+			for (let i = 0; i < 60 && owner !== "app"; i++) {
+				await wait(500);
+				owner = (await app.hook("galopininfo", "GINFO")).browser.owner;
+			}
+			const entry = JSON.parse(readFileSync(mcp4, "utf8")).mcpServers["cerea-browser"];
+			assert.equal(
+				owner,
+				"app",
+				`the app's browser replaced the standalone one: ${JSON.stringify(entry)}`
+			);
+			assert.ok(entry.args.includes("--connect-file"));
+			await open(app);
+			assert.match(
+				(await rows(app)).find((x) => x.text.startsWith("Browser")).text,
+				/This app's browser/
+			);
+			step("after a yes the app's browser drives this profile's panel, and the row is a check");
+			await app.stop();
+		}
+
+		// 4d. an account that may not use coding agents is told so, with no button
+		{
+			agentsAllowed = false;
+			const app = launch(ud4, env4);
+			await app.ready;
+			await wait(1500);
+			await open(app);
+			const row = (await rows(app)).find((x) => x.text.startsWith("Coding agents"));
+			assert.match(row.text, /Not available on your account/);
+			assert.equal(row.button, null);
+			await app.hook(`screenshot ${join(SHOTS, "this-computer-no-agents.png")}`, "SHOT");
+			step("an account without coding agents reads Not available on your account, with no button");
+			await app.stop();
+			agentsAllowed = true;
+		}
+
+		// 4e. a coding-agent pairing shows its engine and the coding tools
+		{
+			writeFileSync(
+				creds4,
+				JSON.stringify({
+					cerea_origin: address,
+					issuer: "https://idp.example.org",
+					client_id: "opencode-enrollment",
+					engine: "goose",
+				})
+			);
+			const app = launch(ud4, env4);
+			await app.ready;
+			await wait(1500);
+			await open(app);
+			const row = (await rows(app)).find((x) => x.text.startsWith("Coding agents"));
+			assert.match(row.text, /On, with goose/);
+			assert.equal(row.button, null);
+			assert.equal(await read(app, "return document.getElementById('g-tools').hidden"), false);
+			await app.hook(`screenshot ${join(SHOTS, "this-computer-agents.png")}`, "SHOT");
+			step("a coding-agent pairing names its engine and shows the coding tools");
+			await app.stop();
+		}
+		assert.ok(existsSync(mcp4));
 	}
 	console.log("SMOKE2 OK");
 } catch (e) {

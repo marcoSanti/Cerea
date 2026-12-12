@@ -11,7 +11,16 @@ export interface Creds {
 	cerea?: string;
 	issuer?: string;
 	clientId?: string;
+	/** What the computer was enrolled as: `connectors` (no coding agent) or absent (a coding-agent computer). */
+	mode?: string;
+	/** The coding agent's engine (`goose`, `vibe`); absent means opencode. */
+	engine?: string;
 }
+
+/** What a pairing gives, from the credential's recorded mode (agent/enroll.go `modeConnectors`). */
+export type PairingMode = "connectors" | "agent";
+export const pairingMode = (c: Creds | undefined): PairingMode | undefined =>
+	c ? (c.mode === "connectors" ? "connectors" : "agent") : undefined;
 
 export type Pairing = { state: "none" } | { state: "ok" } | { state: "other"; address: string };
 
@@ -21,11 +30,15 @@ export function readCreds(file: string): Creds | undefined {
 			cerea_origin?: unknown;
 			issuer?: unknown;
 			client_id?: unknown;
+			mode?: unknown;
+			engine?: unknown;
 		};
 		return {
 			...(typeof c.cerea_origin === "string" ? { cerea: c.cerea_origin } : {}),
 			...(typeof c.issuer === "string" ? { issuer: c.issuer } : {}),
 			...(typeof c.client_id === "string" ? { clientId: c.client_id } : {}),
+			...(typeof c.mode === "string" ? { mode: c.mode } : {}),
+			...(typeof c.engine === "string" ? { engine: c.engine } : {}),
 		};
 	} catch {
 		return undefined;
@@ -71,4 +84,13 @@ export function pairingFor(creds: Creds | undefined, server: ServerIdentity): Pa
 	if (cerea !== server.origin) return other();
 	if (issuer && issuer !== server.idp) return other();
 	return { state: "ok" };
+}
+
+/** The machine id galopin enrolled with: its `machine-id` file beside credentials.json (one line). */
+export function readMachineId(file: string): string | undefined {
+	try {
+		return readFileSync(file, "utf8").trim() || undefined;
+	} catch {
+		return undefined;
+	}
 }

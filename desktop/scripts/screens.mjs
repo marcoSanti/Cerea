@@ -6,7 +6,7 @@
 //
 //   SCREENS_SCALE   device scale factor (default 2: sharp screenshots; 1 gives small files)
 //   SCREENS_ONLY    comma-separated session names to run (first,main,chat,g-other,g-stopped,
-//                   g-running,g-otherrunning,g-notinstalled), default all
+//                   g-running,g-otherrunning,g-notinstalled,g-connectors,g-nofolders,g-addagents,g-oldgalopin,g-noagents,g-standalone,g-agents-pending), default all
 //
 // Files are named <screen>-<theme>-<WxH>.png: light and dark (nativeTheme.themeSource), at 1440x900
 // and at the smallest window the app allows (900x560). Each session starts the real app (an unpackaged
@@ -26,8 +26,9 @@ import {
 	writeFileSync,
 } from "node:fs";
 import http from "node:http";
-import { tmpdir } from "node:os";
+import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
+import { writeFakeGalopin } from "./fakeGalopin.mjs";
 import { createRequire } from "node:module";
 import { deflateSync } from "node:zlib";
 
@@ -92,10 +93,17 @@ const states = [];
 const upWaiters = new Map();
 const downWaiters = [];
 const downQueue = [];
+// The account the stand-in servers describe; a session sets it before it starts the app.
+const account = { agents: true, devices: [] };
 function fakeCerea({ name, base = "", title, page }) {
 	const s = http.createServer((req, res) => {
 		const send = (type, body) => (res.setHeader("content-type", type), res.end(body));
-		if (req.url === `${base}/galopin/enroll.json`)
+		// What the server says about the account: the "Coding agents" row reads these (see main/account.ts).
+		if (req.url === `${base}/api/v2/feature-flags`)
+			send("application/json", JSON.stringify({ json: { codeAgentsEnabled: account.agents } }));
+		else if (req.url === `${base}/api/v2/code/devices`)
+			send("application/json", JSON.stringify({ json: { devices: account.devices } }));
+		else if (req.url === `${base}/galopin/enroll.json`)
 			send(
 				"application/json",
 				JSON.stringify({
@@ -218,6 +226,7 @@ async function session(name, opts, body) {
 				cerea_origin: opts.paired,
 				issuer: "https://idp.example.org",
 				client_id: "x",
+				...(opts.credsExtra ?? {}),
 			})
 		);
 	if (opts.mcp) writeFileSync(join(cfg, "mcp.json"), JSON.stringify(opts.mcp));
@@ -233,6 +242,15 @@ async function session(name, opts, body) {
 		CEREA_DESKTOP_USER_DATA: userData,
 	};
 	delete env.GALOPIN_BIN;
+	// A galopin that keeps the folder list in a file (the real one has no `files` commands yet).
+	if (opts.folders) {
+		const store = join(dir, "folders.json");
+		writeFileSync(store, JSON.stringify(opts.folders));
+		const fake = join(dir, "galopin-fake.mjs");
+		writeFakeGalopin(fake, join(root, "resources", "galopin", "galopin"), store);
+		env.GALOPIN_BIN = fake;
+	}
+	if (opts.testEnv) Object.assign(env, opts.testEnv);
 	const electron = join(root, "node_modules", ".bin", "electron");
 	const app = spawn(
 		electron,
@@ -515,7 +533,22 @@ const MCP = {
 		notes: { command: "z" },
 	},
 };
+// The same without a browser entry: the app sets its own up when the computer is paired.
+const MCP_PLAIN = { mcpServers: { files: { command: "y" }, notes: { command: "z" } } };
+const FOLDERS = [
+	{ path: "/home/ada/Documents", write: false },
+	{ path: "/home/ada/Projects/notes", write: true },
+	{ path: "/mnt/usb-drive/photos", write: false },
+];
 const TOOLS = ["opencode", "claude"];
+// Waits until the app has set its own browser up (the row turns into a check).
+const browserReady = (c) =>
+	until(
+		() => c.hook("galopininfo", "GINFO"),
+		(i) => i.browser.owner === "app",
+		"the app's browser to be set up",
+		40000
+	);
 const galopin = (c) => open(c.hook, "galopin");
 await session(
 	"g-notinstalled",
@@ -551,8 +584,18 @@ await session(
 );
 await session(
 	"g-running",
-	{ server: addr(main), serverName: "Acme Cerea", paired: addr(main), mcp: MCP, tools: TOOLS },
+	{
+		server: addr(main),
+		serverName: "Acme Cerea",
+		paired: addr(main),
+		credsExtra: { mode: "connectors" },
+		mcp: MCP_PLAIN,
+		// a stand-in galopin whose `run` stays up, so the card really reads Connected
+		folders: FOLDERS,
+		tools: TOOLS,
+	},
 	async (c) => {
+		await browserReady(c);
 		await galopin(c);
 		await c.sleep(1000);
 		await c.ui(`document.getElementById('g-primary').click(); return 1`);
@@ -566,6 +609,72 @@ await session(
 		await c.snap(info.signIn === "expired" ? "galopin-signin-expired" : "galopin-running");
 	}
 );
+// This computer, connectors only (what the desktop app pairs by default): the capability list.
+const CONN = { credsExtra: { mode: "connectors" } };
+const base = { server: addr(main), serverName: "Acme Cerea", paired: addr(main), tools: TOOLS };
+await session("g-connectors", { ...base, ...CONN, mcp: MCP_PLAIN, folders: FOLDERS }, async (c) => {
+	await browserReady(c);
+	await galopin(c);
+	await c.sleep(1500);
+	await c.snap("galopin-connectors-only");
+});
+await session("g-nofolders", { ...base, ...CONN, mcp: MCP_PLAIN, folders: [] }, async (c) => {
+	await browserReady(c);
+	await galopin(c);
+	await c.sleep(1500);
+	await c.snap("galopin-no-folders");
+});
+await session("g-addagents", { ...base, ...CONN, mcp: MCP_PLAIN, folders: [] }, async (c) => {
+	await browserReady(c);
+	await galopin(c);
+	await c.sleep(1200);
+	await c.ui(
+		`[...document.querySelectorAll('#g-caps button')].find(b => b.textContent === 'Add coding agents').click(); return 1`
+	);
+	await c.sleep(600);
+	await c.snap("galopin-add-agents");
+});
+await session("g-oldgalopin", { ...base, ...CONN, mcp: MCP_PLAIN }, async (c) => {
+	// The real galopin has no `files` commands yet: the section says the app needs updating.
+	await browserReady(c);
+	await galopin(c);
+	await c.sleep(1500);
+	await c.snap("galopin-needs-update");
+});
+account.agents = false;
+await session("g-noagents", { ...base, ...CONN, mcp: MCP_PLAIN, folders: [] }, async (c) => {
+	await browserReady(c);
+	await galopin(c);
+	await c.sleep(1500);
+	await c.snap("galopin-no-agents-account");
+});
+account.agents = true;
+await session(
+	"g-standalone",
+	{
+		...base,
+		...CONN,
+		mcp: { mcpServers: { "cerea-browser": { command: "node", args: ["/x/runtime.mjs"] } } },
+		folders: [],
+	},
+	async (c) => {
+		await galopin(c);
+		await c.sleep(2500);
+		await c.snap("galopin-standalone-browser");
+	}
+);
+account.devices = [{ name: hostname(), status: "pending" }];
+await session(
+	"g-agents-pending",
+	{ ...base, credsExtra: { engine: "goose" }, mcp: MCP_PLAIN, folders: FOLDERS },
+	async (c) => {
+		await browserReady(c);
+		await galopin(c);
+		await c.sleep(1800);
+		await c.snap("galopin-agents-pending");
+	}
+);
+account.devices = [];
 await session(
 	"g-otherrunning",
 	{ server: addr(main), serverName: "Acme Cerea", paired: addr(main), mcp: MCP, tools: TOOLS },

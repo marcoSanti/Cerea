@@ -25,7 +25,15 @@ export interface Calls {
 	"galopin:stop": undefined;
 	"galopin:launch": { tool: Tool; dir?: string };
 	"galopin:setup": { tool: Tool; remove: boolean; makeDefault: boolean };
-	"galopin:browser-setup": undefined;
+	/** The user's own request to use this app's browser where a standalone one is set up (asks first). */
+	"galopin:use-app-browser": undefined;
+	/** Re-enrol this profile's computer with coding agents on (`agent` must be true). */
+	"galopin:add-agents": PairOptions;
+	"files:list": undefined;
+	/** The folder is chosen in a picker the main process opens: the renderer never names one to add. */
+	"files:add": undefined;
+	"files:remove": { path: string };
+	"files:set": { path: string; write: boolean };
 	"galopin:stop-other": { pid: number };
 	"galopin:edit-connectors": undefined;
 	"galopin:logs": undefined;
@@ -69,6 +77,21 @@ export interface PairOptions {
 	safeDirs?: string[];
 }
 
+export interface FolderEntry {
+	path: string;
+	/** The folder allows changes (the chat may write, edit, create and move in it). */
+	write: boolean;
+	/** The folder is not there (an unplugged drive, a renamed folder). */
+	missing: boolean;
+	/** A workspace of a coding agent is listed read-only and cannot be removed here. */
+	kind: "folder" | "workspace";
+}
+
+export type FilesResult =
+	| { state: "ok"; folders: FolderEntry[] }
+	| { state: "unsupported" }
+	| { state: "error"; message: string };
+
 export class IpcError extends Error {}
 
 /** A profile id as the main process generates them: 12 lower-case hex characters, nothing else. */
@@ -105,6 +128,13 @@ function arg(v: unknown, what: string, max = 500): string {
 		throw new IpcError(`bad ${what}`);
 	return s;
 }
+/** A folder the user shares with the chat: an absolute path galopin gets as an argument. */
+function folderPath(v: unknown, what: string): string {
+	const s = arg(v, what, 4096);
+	if (!s.startsWith("/") && !/^[A-Za-z]:[\\/]/.test(s))
+		throw new IpcError(`${what} must be an absolute path`);
+	return s;
+}
 function pathList(v: unknown, what: string): string[] {
 	if (!Array.isArray(v) || v.length > 20) throw new IpcError(`bad ${what}`);
 	return v.map((p) => {
@@ -131,7 +161,9 @@ export function validate<C extends Channel>(channel: C, raw: unknown): Calls[C] 
 		case "galopin:status":
 		case "galopin:start":
 		case "galopin:stop":
-		case "galopin:browser-setup":
+		case "galopin:use-app-browser":
+		case "files:list":
+		case "files:add":
 		case "galopin:edit-connectors":
 		case "galopin:logs":
 		case "app:open-cerea":
@@ -186,6 +218,15 @@ export function validate<C extends Channel>(channel: C, raw: unknown): Calls[C] 
 				throw new IpcError("bad pid");
 			return out({ pid: o.pid });
 		}
+		case "files:remove": {
+			const o = obj(["path"]);
+			return out({ path: folderPath(o.path, "path") });
+		}
+		case "files:set": {
+			const o = obj(["path", "write"]);
+			return out({ path: folderPath(o.path, "path"), write: bool(o.write, "write") });
+		}
+		case "galopin:add-agents":
 		case "galopin:pair": {
 			const o = obj([
 				"agent",
@@ -217,6 +258,8 @@ export function validate<C extends Channel>(channel: C, raw: unknown): Calls[C] 
 			if (o.workspaceRoots !== undefined)
 				p.workspaceRoots = pathList(o.workspaceRoots, "workspaceRoots");
 			if (o.safeDirs !== undefined) p.safeDirs = pathList(o.safeDirs, "safeDirs");
+			if (channel === "galopin:add-agents" && !p.agent)
+				throw new IpcError("adding coding agents needs agent: true");
 			if (!p.agent) {
 				// Connectors-only computers take none of the agent options.
 				for (const k of Object.keys(p))
@@ -307,7 +350,12 @@ export const CHANNELS: Channel[] = [
 	"galopin:stop",
 	"galopin:launch",
 	"galopin:setup",
-	"galopin:browser-setup",
+	"galopin:use-app-browser",
+	"galopin:add-agents",
+	"files:list",
+	"files:add",
+	"files:remove",
+	"files:set",
 	"galopin:stop-other",
 	"galopin:edit-connectors",
 	"galopin:logs",
@@ -372,8 +420,19 @@ export interface GalopinInfo {
 	serverName: string;
 	tools: { tool: Tool; label: string; installed: boolean; byDefault: boolean }[];
 	shimDir: string;
-	browser: { configured: boolean };
+	/** Whose browser mcp.json holds: the app's (drives this profile's panel), a standalone one, or none. */
+	browser: { owner: "app" | "standalone" | "none" };
 	connectors: number;
+	/** How this computer was paired: connectors only, or with coding agents. Unknown until it is paired. */
+	mode: "connectors" | "agent" | "unknown";
+	/** The coding agent's engine, on an agent pairing. */
+	engine: string;
+	/** Whether the account may use coding agents (read from the server; unknown when it cannot be). */
+	codeAgents: "allowed" | "not-allowed" | "unknown";
+	/** An agent computer: waiting for confirmation in Agents, confirmed there, or not known. */
+	confirmation: "pending" | "confirmed" | "unknown";
+	/** The name this computer registers under. */
+	computerName: string;
 	/** Other galopin copies of this user (started in a terminal or a service), not the app's own. */
 	otherGalopins: { pid: number; command: string; fromConnector: boolean }[];
 

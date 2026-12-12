@@ -46,6 +46,13 @@ function baseDevice(overrides: Record<string, unknown> = {}): CodeDevice {
 	} as never as CodeDevice;
 }
 
+describe("deviceView: the machine id", () => {
+	it("carries the machine id galopin enrolled with, so the desktop app can find its own computer", () => {
+		const d = baseDevice();
+		expect(deviceView(d, true).machineId).toBe(d.machineId);
+	});
+});
+
 describe("deviceView: the re-enroll flag", () => {
 	it("is absent when enrolledIssuer matches the configured issuer and nothing is revoked", () => {
 		const view = deviceView(baseDevice({ enrolledIssuer: CONFIGURED_ISSUER }), true);

@@ -32,6 +32,6 @@ export function trayLabels(t: TrayInput): TrayLabels {
 			? `Another galopin is running (PID ${t.other}, started from a terminal or a service)`
 			: t.running && t.paired
 				? `Connected to ${t.server || t.profile}`
-				: "galopin is not running";
+				: "This computer is not connected";
 	return { tooltip: `Cerea: ${t.profile}`, status };
 }

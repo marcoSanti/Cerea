@@ -120,4 +120,40 @@ describe("IPC validation", () => {
 		expect(() => validate("browser:open", { url: "https://a\0b" })).toThrow(IpcError);
 		expect(() => validate("browser:open", { url: "x".repeat(5000) })).toThrow(IpcError);
 	});
+
+	it("validates the shared folder calls: absolute paths, no leading dash, no control characters", () => {
+		expect(validate("files:remove", { path: "/home/u/Documents" })).toEqual({
+			path: "/home/u/Documents",
+		});
+		expect(validate("files:remove", { path: "C:\\Users\\u" })).toEqual({ path: "C:\\Users\\u" });
+		expect(validate("files:set", { path: "/data", write: true })).toEqual({
+			path: "/data",
+			write: true,
+		});
+		for (const bad of ["relative/dir", "~/docs", "-rf", "--write", "", "/a\nb", "/a\0b", 5, null]) {
+			expect(() => validate("files:remove", { path: bad })).toThrow(IpcError);
+			expect(() => validate("files:set", { path: bad, write: false })).toThrow(IpcError);
+		}
+		expect(() => validate("files:set", { path: "/data", write: "yes" })).toThrow(IpcError);
+		expect(() => validate("files:set", { path: "/data" })).toThrow(IpcError);
+		expect(() => validate("files:set", { path: "/data", write: true, extra: 1 })).toThrow(IpcError);
+		expect(() => validate("files:remove", "/data")).toThrow(IpcError);
+		// the picker is the main process's: the renderer names no folder to add
+		expect(validate("files:add", undefined)).toBeUndefined();
+		expect(() => validate("files:add", { path: "/etc" })).toThrow(IpcError);
+		expect(validate("files:list", undefined)).toBeUndefined();
+	});
+
+	it("adds coding agents only with agent options, validated like a pairing", () => {
+		expect(validate("galopin:add-agents", { agent: true, engine: "goose" })).toEqual({
+			agent: true,
+			engine: "goose",
+		});
+		expect(() => validate("galopin:add-agents", { agent: false })).toThrow(IpcError);
+		expect(() => validate("galopin:add-agents", { agent: true, group: "--yes" })).toThrow(IpcError);
+		expect(() => validate("galopin:add-agents", { agent: true, safeDirs: ["x"] })).toThrow(
+			IpcError
+		);
+		expect(validate("galopin:use-app-browser", undefined)).toBeUndefined();
+	});
 });

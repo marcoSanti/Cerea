@@ -321,8 +321,9 @@ A user whose groups may use local connectors but not agents can set up a
 browser on their own computer.
 
 **On a Mac**, the [Cerea desktop app](agent-machines.md#on-a-mac)
-does it without a terminal: it bundles Node.js, runs galopin, and sets up the
-browser from its window.
+does it without a terminal: it bundles Node.js, runs galopin, and sets up its own
+browser panel as the computer's browser when it pairs the computer. Nothing to click:
+the **This computer** tab shows **Browser** checked.
 
 **With the command line** (on a Mac, or on Linux, including a computer with no
 screen: `galopin browser enable --headless`):

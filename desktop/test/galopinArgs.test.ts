@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
 	enrollArgs,
+	filesAddArgs,
+	filesListArgs,
+	filesRemoveArgs,
+	filesSetArgs,
 	galopinConfigDir,
 	serviceArgs,
 	setupArgs,
@@ -61,6 +65,40 @@ describe("galopin command lines", () => {
 
 	it("never passes --yes: galopin's own confirmations stay", () => {
 		expect(enrollArgs(addr, { agent: true, defaultGroup: true })).not.toContain("--yes");
+	});
+
+	it("passes --yes only when re-pairing over an existing pairing (adding coding agents)", () => {
+		const a = enrollArgs(addr, { agent: true, engine: "goose" }, true);
+		expect(a).toEqual(["enroll", "--cerea", addr, "--yes", "--engine", "goose"]);
+		expect(a).not.toContain("--connectors-only");
+	});
+
+	it("builds the files commands and gives them --creds after the subcommand", () => {
+		const c = "/ud/profiles/abc/galopin/credentials.json";
+		expect(filesListArgs()).toEqual(["files", "list", "--json"]);
+		expect(filesAddArgs("/data/a b", false)).toEqual(["files", "add", "/data/a b"]);
+		expect(filesAddArgs("/data", true)).toEqual(["files", "add", "/data", "--write"]);
+		expect(filesRemoveArgs("/data")).toEqual(["files", "remove", "/data"]);
+		expect(filesSetArgs("/data", true)).toEqual(["files", "set", "/data", "--write"]);
+		expect(filesSetArgs("/data", false)).toEqual(["files", "set", "/data", "--no-write"]);
+		expect(withCreds(filesListArgs(), c)).toEqual(["files", "list", "--creds", c, "--json"]);
+		expect(withCreds(filesAddArgs("/d", true), c)).toEqual([
+			"files",
+			"add",
+			"--creds",
+			c,
+			"/d",
+			"--write",
+		]);
+		expect(withCreds(filesSetArgs("/d", false), c)).toEqual([
+			"files",
+			"set",
+			"--creds",
+			c,
+			"/d",
+			"--no-write",
+		]);
+		expect(withCreds(filesRemoveArgs("/d"), undefined)).toEqual(["files", "remove", "/d"]);
 	});
 
 	it("builds setup and service commands", () => {
