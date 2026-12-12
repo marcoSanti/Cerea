@@ -91,7 +91,7 @@ chat instead of showing its contents to the model. It appears in the
 **Files** panel with a download card, the code sandbox has it at
 `/mnt/data/<name>` from the next run, and `doc_read`, `doc_edit`, `look_doc` and
 `convert_document` open it by name. The model reads a short note in place of the
-file, such as `[file saved to this conversation: report.xlsx (11.5 KB, Excel); ...]`.
+file, such as `[file saved to this conversation: report.xlsx (11.5 KB, Excel). Read it with doc_read (text) or look_doc (pages as images); add_knowledge_file can take it as is.]`.
 
 Cerea recognises a file in three forms:
 
@@ -104,14 +104,13 @@ Cerea recognises a file in three forms:
   from a `name`, `fileName` or `title` next to it, or from the call's
   `fileName` argument. Text that merely looks like base64 is left alone.
 
-Word, PDF, Excel, PowerPoint and OpenDocument files that come from
-[the folders you share from the desktop app](#folders-you-share-from-the-desktop-app) are also
-read: the assistant gets the text of the file next to the note, so it can answer
-from it at once. Long text is kept as a file of its own (`<name>.txt`) with a
-sample in the answer, as for any long content. Documents that other connectors
-return are kept as files only; the assistant opens them with `doc_read` when
-you ask, because reading a document is a model call and it is made only for
-files you chose to share.
+A Word, Excel, PowerPoint, PDF or OpenDocument file arrives as a file of the chat,
+not as text: the note gives its name, type and size (and the page or slide count
+of a PDF or deck) and names the next step. The assistant then reads it when the
+task needs it: `doc_read` for the text, `look_doc` for the pages as images, or
+it uses the file as it is, for example to keep it in a knowledge base. Nothing is
+read up front, because reading a document is a model call billed per page and
+many tasks need no text at all.
 
 A file over 50 MB is not kept, and the result says so. If a file cannot be
 saved, the result says that instead; the call itself still succeeds. A file
@@ -133,9 +132,10 @@ off is skipped without a message.
   no delete, and a move never replaces an existing file.
 - **Hidden files stay hidden.** Names that start with a dot are not listed,
   searched or read.
-- **Documents are readable.** A Word, PDF, Excel or PowerPoint file comes back as
-  a file of the chat (see [Files a connector returns](#files-a-connector-returns))
-  and its text is read for the assistant.
+- **Documents arrive as files.** A Word, PDF, Excel or PowerPoint file comes back
+  as a file of the chat (see [Files a connector returns](#files-a-connector-returns));
+  the assistant reads it when it needs to, so a file you only want kept or moved is
+  never read.
 - **Keeping a file in a knowledge base.** Ask the assistant to add it to a base
   of yours that the chat uses or its project links to; see
   [The assistant adds to a knowledge base](knowledge.md#the-assistant-adds-to-a-knowledge-base).

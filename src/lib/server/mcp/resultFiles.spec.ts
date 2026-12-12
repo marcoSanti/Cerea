@@ -1,14 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import { pdfBytes, realPng, tinyXlsx } from "./resultFilesFixtures";
 import {
-	saveResultFiles,
-	safeFileName,
-	MIN_BASE64_CHARS,
-	MAX_INLINE_DOCUMENT_CHARS,
-	extractionFor,
-} from "./resultFiles";
-import { localServerUrl } from "./localUrl";
+	pdfBytes,
+	pdfWithPages,
+	realPng,
+	tinyDocx,
+	tinyPptx,
+	tinyXlsx,
+} from "./resultFilesFixtures";
+import { saveResultFiles, safeFileName, MIN_BASE64_CHARS, pageCountOf } from "./resultFiles";
+import * as extractModule from "$lib/server/files/extractDocument";
 import type { storeDeliverable } from "$lib/server/execution/deliverables";
 
 vi.mock("$lib/server/logger", () => ({
@@ -57,7 +58,7 @@ describe("saveResultFiles", () => {
 		expect(parsed.name).toBe("ore_guardia.xlsx");
 		expect(parsed.size).toBe(xlsx.length);
 		expect(parsed.value).toMatch(
-			/^\[file saved to this conversation: ore_guardia\.xlsx \(\d+\.\d KB, Excel\); open it with doc_read\/look_doc or at \/mnt\/data\/ore_guardia\.xlsx in code\]$/
+			/^\[file saved to this conversation: ore_guardia\.xlsx \(\d+\.\d KB, Excel\)\. Read it with doc_read \(text\) or look_doc \(pages as images\); add_knowledge_file can take it as is\.\]$/
 		);
 		expect(out.text).not.toContain(b64.slice(0, 60));
 		expect(calls).toHaveLength(1);
@@ -117,7 +118,7 @@ describe("saveResultFiles", () => {
 			ctx(second.store)
 		);
 		expect(second.calls.map((c) => c.name)).toEqual(["file-1.png", "file-2.pdf"]);
-		expect(out.text).toContain("/mnt/data/file-2.pdf");
+		expect(out.text).toContain("file-2.pdf (1.2 KB, PDF)");
 	});
 
 	it("saves a resource blob under its uri's name and the block without the blob", async () => {
@@ -214,7 +215,7 @@ describe("safeFileName", () => {
 	});
 });
 
-describe("documents the files connector returns (ADR 0138)", () => {
+describe("documents a connector returns (ADR 0138)", () => {
 	const docResult = (name: string, bytes: Buffer, mime = "application/octet-stream") => ({
 		text: "",
 		content: [
@@ -228,91 +229,45 @@ describe("documents the files connector returns (ADR 0138)", () => {
 			},
 		],
 	});
-	const extractor = (text: string, ok = true) =>
-		vi.fn(async () =>
-			ok
-				? { ok: true as const, text, pages: 1 }
-				: {
-						ok: false as const,
-						kind: "reader_failed" as never,
-						reason: "the reader refused it",
-						status: 502,
-					}
+
+	it.each([
+		["Letter.docx", tinyDocx(), "Word"],
+		["Report.pdf", pdfWithPages(3), "PDF, 3 pages"],
+		["Deck.pptx", tinyPptx(4), "PowerPoint, 4 slides"],
+	])("stores %s as a file and names the next step, reading nothing", async (name, bytes, kind) => {
+		const extract = vi.spyOn(extractModule, "extractDocument");
+		const { store } = fakeStore();
+		const out = await saveResultFiles(docResult(name, bytes), ctx(store));
+		expect(extract).not.toHaveBeenCalled();
+		extract.mockRestore();
+		expect(out.refs.map((r) => r.name)).toEqual([name]);
+		expect(out.text).toContain(`[file saved to this conversation: ${name} (`);
+		expect(out.text).toContain(kind);
+		expect(out.text).toContain(
+			"Read it with doc_read (text) or look_doc (pages as images); add_knowledge_file can take it as is."
 		);
+		expect(out.text.length).toBeLessThan(300);
+		expect(out.text).not.toContain(bytes.toString("base64").slice(0, 60));
+	});
 
-	it("gives the model the text of a document in place of its bytes, and keeps the file reference", async () => {
+	it("leaves a file that is not a document with the code path, and no next-step line", async () => {
 		const { store } = fakeStore();
-		const read = extractor("Quarterly summary\n\nRevenue grew.");
-		const out = await saveResultFiles(docResult("Report.xlsx", tinyXlsx()), {
-			...ctx(store),
-			extract: { token: "tok", extractor: read as never },
-		});
-		expect(read).toHaveBeenCalledTimes(1);
-		expect((read.mock.calls as unknown as unknown[][])[0][0]).toMatchObject({
-			filename: "Report.xlsx",
-			mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-			token: "tok",
-		});
-		expect(out.text).toContain("[file saved to this conversation: Report.xlsx");
-		expect(out.text).toContain("Revenue grew.");
-		expect(out.refs.map((r) => r.name)).toEqual(["Report.xlsx"]);
-		expect(out.text).not.toContain(tinyXlsx().toString("base64").slice(0, 60));
+		const out = await saveResultFiles(docResult("p.png", realPng()), ctx(store));
+		expect(out.text).toContain("file saved to this conversation: p.png");
+		expect(out.text).not.toContain("doc_read");
+	});
+});
+
+describe("pageCountOf", () => {
+	it("counts a PDF's pages and a deck's slides from the file itself", async () => {
+		expect(await pageCountOf("a.pdf", pdfWithPages(5))).toBe(5);
+		expect(await pageCountOf("a.pptx", tinyPptx(7))).toBe(7);
 	});
 
-	it("reads a pdf too, and leaves a document it cannot read as the note with the reason", async () => {
-		const { store } = fakeStore();
-		const ok = await saveResultFiles(docResult("a.pdf", pdfBytes()), {
-			...ctx(store),
-			extract: { token: "tok", extractor: extractor("Page one") as never },
-		});
-		expect(ok.text).toContain("Page one");
-		const failed = await saveResultFiles(docResult("b.pdf", pdfBytes()), {
-			...ctx(store),
-			extract: { token: "tok", extractor: extractor("", false) as never },
-		});
-		expect(failed.text).toContain("[file saved to this conversation: b.pdf");
-		expect(failed.text).toContain("its text could not be read: the reader refused it");
-		expect(failed.refs).toHaveLength(1);
-	});
-
-	it("puts text over the cap in a file of its own and shows a sample (ADR 0119)", async () => {
-		const { store, calls } = fakeStore();
-		const long = `START ${"word ".repeat(MAX_INLINE_DOCUMENT_CHARS / 4)}END`;
-		const out = await saveResultFiles(docResult("Book.pdf", pdfBytes()), {
-			...ctx(store),
-			extract: { token: "tok", extractor: extractor(long) as never },
-		});
-		expect(out.text.length).toBeLessThan(MAX_INLINE_DOCUMENT_CHARS / 2);
-		expect(out.text).toContain("START");
-		expect(out.text).toContain("END");
-		expect(out.text).toContain("/mnt/data/Book.pdf.txt");
-		expect(calls.map((c) => c.name)).toEqual(["Book.pdf", "Book.pdf.txt"]);
-		expect(out.refs.map((r) => r.name)).toEqual(["Book.pdf", "Book.pdf.txt"]);
-	});
-
-	it("reads nothing for another connector, without a token, or for a file that is not a document", async () => {
-		const { store } = fakeStore();
-		const read = extractor("text");
-		const other = await saveResultFiles(docResult("a.pdf", pdfBytes()), ctx(store));
-		expect(other.text).not.toContain("text of");
-		const noToken = await saveResultFiles(docResult("a.pdf", pdfBytes()), {
-			...ctx(store),
-			extract: { extractor: read as never },
-		});
-		expect(noToken.text).not.toContain("text of");
-		const png = await saveResultFiles(docResult("p.png", realPng()), {
-			...ctx(store),
-			extract: { token: "tok", extractor: read as never },
-		});
-		expect(png.text).toContain("file saved to this conversation: p.png");
-		expect(read).not.toHaveBeenCalled();
-	});
-
-	it("applies to the desktop app's cerea-files connector only", () => {
-		const url = (server: string) => localServerUrl("a".repeat(24), "b".repeat(24), server);
-		expect(extractionFor({ url: url("cerea-files") }, "tok")).toEqual({ token: "tok" });
-		expect(extractionFor({ url: url("notes") }, "tok")).toBeUndefined();
-		expect(extractionFor({ url: "https://example.org/mcp" }, "tok")).toBeUndefined();
-		expect(extractionFor(undefined, "tok")).toBeUndefined();
+	it("says nothing for other types or a file it cannot read", async () => {
+		expect(await pageCountOf("a.docx", tinyDocx())).toBeUndefined();
+		expect(await pageCountOf("a.xlsx", tinyXlsx())).toBeUndefined();
+		expect(await pageCountOf("bad.pdf", Buffer.from("not a pdf"))).toBeUndefined();
+		expect(await pageCountOf("bad.pptx", Buffer.from("not a zip"))).toBeUndefined();
 	});
 });

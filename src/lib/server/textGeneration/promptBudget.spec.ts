@@ -13,6 +13,7 @@
  * capabilities fixture and the 15 built-in skills. Connectors, memory and projects add to it.
  */
 import { describe, expect, it, vi } from "vitest";
+import { FILES_TOOL_DEFINITIONS } from "./routingEval/cases";
 import fixture from "$lib/server/documents/capabilities.fixture.json";
 
 vi.mock("$lib/server/logger", () => ({
@@ -280,31 +281,11 @@ describe("prompt size budget", () => {
 			HOW_TO_FIX("The cerea-files catalogue line", line.length, BUDGET.filesCatalogueLine)
 		).toBeLessThanOrEqual(BUDGET.filesCatalogueLine);
 
-		// What the machine's built-in server lists (the galopin side's names and wording, as of ADR 0138):
-		// nine tools, a sentence each. Loaded only when the request needs files, like any connector.
-		const path = { type: "string", description: "A path under a shared folder." };
-		const tool = (name: string, description: string, properties: Record<string, unknown>) => ({
-			type: "function",
-			function: {
-				name,
-				description,
-				parameters: { type: "object", properties, required: Object.keys(properties).slice(0, 1) },
-			},
-		});
-		const definitions = [
-			tool("list", "List a folder.", { path }),
-			tool("tree", "Show a folder's tree.", { path, depth: { type: "number" } }),
-			tool("search", "Find files by name or text.", { query: { type: "string" }, path }),
-			tool("info", "Size, type and date of a file.", { path }),
-			tool("read_text", "Read a text file.", { path, offset: { type: "number" } }),
-			tool("read_document", "Read a Word, PDF, Excel or PowerPoint file.", { path }),
-			tool("read_image", "Read an image.", { path }),
-			tool("write", "Write a file, in a folder that allows changes.", {
-				path,
-				content: { type: "string" },
-			}),
-			tool("move", "Move a file; never replaces one.", { from: path, to: path }),
-		];
+		// What the machine's built-in server lists: galopin's real eleven tools, with their schemas
+		// (ADR 0138). Loaded only when the request needs files, like any connector.
+		// Measured as the machine side measures them: name, description and schema of each tool
+		// (the function wrapper a request adds is a fixed ~35 characters per tool on top).
+		const definitions = FILES_TOOL_DEFINITIONS;
 		const size = JSON.stringify(definitions).length;
 		console.info(`[budget] cerea-files tools=${size} for ${definitions.length} tools`);
 		expect(

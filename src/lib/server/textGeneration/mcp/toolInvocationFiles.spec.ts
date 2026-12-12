@@ -83,7 +83,7 @@ describe("a file a connector returns, through executeToolCalls", () => {
 		const toolMessage = complete.summary.toolMessages.find((m) => m.role === "tool");
 		const modelText = JSON.stringify(toolMessage);
 		expect(modelText).toContain("file saved to this conversation: ore_guardia.xlsx");
-		expect(modelText).toContain("/mnt/data/ore_guardia.xlsx");
+		expect(modelText).toContain("add_knowledge_file can take it as is");
 		expect(modelText).toContain(String(xlsx.length));
 		expect(modelText).not.toContain(b64.slice(0, 60));
 		expect(JSON.stringify(complete.summary.toolRuns)).not.toContain(b64.slice(0, 60));

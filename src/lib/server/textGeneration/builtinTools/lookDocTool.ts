@@ -22,7 +22,8 @@ import {
 } from "../mcp/pictureMessages";
 import type { BuiltinTool } from "./types";
 
-export const LOOK_DOC_TOOL_NAME = "look_doc";
+import { LOOK_DOC_TOOL_NAME } from "./toolNames";
+export { LOOK_DOC_TOOL_NAME };
 
 /** Images per call: each costs the model about a thousand tokens or more. */
 export const LOOK_DOC_MAX_PAGES = 6;

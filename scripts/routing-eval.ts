@@ -24,6 +24,7 @@ import {
 } from "../src/lib/server/textGeneration/artifacts.ts";
 import {
 	CASES,
+	FILES_TOOL_DEFINITIONS,
 	bodyOf,
 	tally,
 	type Body,
@@ -132,29 +133,37 @@ const TOOLS = [
 	},
 ];
 
-/** What a computer paired with `cerea-files` on adds (the machine's names, short descriptions), and the knowledge write. */
-const path = { type: "string", description: "A path under a shared folder." };
-const fn = (name: string, description: string, properties: Record<string, unknown>) => ({
+/** What a computer paired with `cerea-files` adds (galopin's real tools), and the knowledge write. */
+const fn = (name: string, description: string, parameters: Record<string, unknown>) => ({
 	type: "function",
-	function: {
-		name,
-		description,
-		parameters: { type: "object", properties, required: Object.keys(properties).slice(0, 1) },
-	},
+	function: { name, description, parameters },
 });
 const FILES_TOOLS = [
-	fn("list", "List a folder.", { path }),
-	fn("tree", "Show a folder's tree.", { path, depth: { type: "number" } }),
-	fn("search", "Find files by name or text.", { query: { type: "string" }, path }),
-	fn("info", "Size, type and date of a file.", { path }),
-	fn("read_text", "Read a text file.", { path, offset: { type: "number" } }),
-	fn("read_document", "Read a Word, PDF, Excel or PowerPoint file.", { path }),
-	fn("read_image", "Read an image.", { path }),
-	fn("write", "Write a file, in a folder that allows changes.", {
-		path,
-		content: { type: "string" },
+	...FILES_TOOL_DEFINITIONS.map((t) => fn(t.name, t.description, t.parameters)),
+	fn(
+		"add_knowledge_file",
+		"Keep a file in a knowledge base so later answers search it. Give exactly one source: text, from_file (a file of this conversation, including one a tool made) or from_artifact.",
+		{
+			type: "object",
+			properties: {
+				knowledge_base: { type: "string" },
+				name: { type: "string" },
+				from_file: { type: "string" },
+				text: { type: "string" },
+			},
+			required: ["knowledge_base"],
+		}
+	),
+	fn("doc_read", "Read the text of a document that is a file of this conversation.", {
+		type: "object",
+		properties: { file: { type: "string", description: "The file's name." } },
+		required: ["file"],
 	}),
-	fn("move", "Move a file; never replaces one.", { from: path, to: path }),
+	fn("look_doc", "Look at pages of a document that is a file of this conversation, as images.", {
+		type: "object",
+		properties: { file: { type: "string" }, pages: { type: "string" } },
+		required: ["file"],
+	}),
 	fn(
 		"add_knowledge_file",
 		"Keep a file in a knowledge base so later answers search it. Give exactly one source: text, from_file (a file of this conversation, including one a tool made) or from_artifact.",
@@ -166,6 +175,31 @@ const FILES_TOOLS = [
 		}
 	),
 ];
+
+/**
+ * What the files connector's tools answer in the eval. A document comes back as a stored file with
+ * the note a real result carries (resultFiles.ts), never as text: reading it is a separate, priced step.
+ */
+const STORED_NOTE =
+	"[file saved to this conversation: Budget report.docx (84.0 KB, Word). Read it with doc_read (text) or look_doc (pages as images); add_knowledge_file can take it as is.]";
+function filesResult(call: ToolCall): string {
+	switch (call.name) {
+		case "list_directory":
+		case "directory_tree":
+		case "search_files":
+			return "Documents/Budget report.docx (84 KB, 2026-11-30)\nDocuments/Holiday photos/ (folder)";
+		case "get_file_info":
+			return "Documents/Budget report.docx: Word document, 84 KB";
+		case "read_document":
+			return STORED_NOTE;
+		case "doc_read":
+			return "Budget report 2027. Revenue 1.2M, costs 1.1M. Main risk: energy prices.";
+		case "look_doc":
+			return "[3 page images]";
+		default:
+			return "Done.";
+	}
+}
 
 type Message = Record<string, unknown>;
 
@@ -207,7 +241,7 @@ async function runCase(
 		{ role: "user", content: prompt },
 	];
 	const calls: ToolCall[] = [];
-	for (let i = 0; i < 4; i++) {
+	for (let i = 0; i < 5; i++) {
 		const reply = await step(base, key, model, messages, tools);
 		const toolCalls = reply.tool_calls ?? [];
 		if (toolCalls.length === 0) break;
@@ -222,6 +256,7 @@ async function runCase(
 			const call = { name: tc.function.name, args };
 			calls.push(call);
 			let result = "Done.";
+			if (withFiles) result = filesResult(call);
 			if (call.name === "load_skill") {
 				const name = String(args.name ?? "");
 				result = (SKILLS as readonly string[]).includes(name)
@@ -230,7 +265,9 @@ async function runCase(
 			}
 			messages.push({ role: "tool", tool_call_id: tc.id, content: result });
 		}
-		if (bodyOf(calls) !== "none") break;
+		// A files tool is not the end: the model still has to read what it fetched (ADR 0138).
+		const body = bodyOf(calls);
+		if (body !== "none" && body !== "files") break;
 	}
 	return { got: bodyOf(calls), calls };
 }

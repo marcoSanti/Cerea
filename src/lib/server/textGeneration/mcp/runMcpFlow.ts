@@ -1670,7 +1670,6 @@ export async function* runMcpFlow({
 					elicitation: { conversationId: conv._id, generationId, messageId },
 					// A parked call resumes with no request behind it, so the identity it
 					// should act as has to be recorded now, while there still is one.
-					token: turnToken,
 					owner: {
 						userId: locals?.user?._id,
 						sessionId: locals?.sessionId,

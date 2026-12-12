@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CASES, bodyOf, classify, tally } from "./cases";
+import { CASES, FILES_TOOL_NAMES, bodyOf, classify, tally } from "./cases";
 
 describe("routing eval cases", () => {
 	it("has about thirty distinct requests covering every body", () => {
@@ -16,7 +16,7 @@ describe("routing eval cases", () => {
 				"xlsx",
 				"pptx",
 				"pdf",
-				"files",
+				"files-doc",
 				"kb",
 			])
 		);
@@ -41,15 +41,38 @@ describe("routing eval cases", () => {
 describe("the files connector cases (ADR 0138)", () => {
 	it("offers the files tools to the cases that need them, and still checks a document is written", () => {
 		const withFiles = CASES.filter((c) => c.withFiles);
-		expect(withFiles.map((c) => c.expect).sort()).toEqual(["doc", "files", "kb"]);
-		expect(CASES.filter((c) => !c.withFiles && ["files", "kb"].includes(c.expect))).toEqual([]);
+		expect(withFiles.map((c) => c.expect).sort()).toEqual(["doc", "files-doc", "kb"]);
+		expect(CASES.filter((c) => !c.withFiles && ["files-doc", "kb"].includes(c.expect))).toEqual([]);
 	});
 
 	it("reads a files tool and add_knowledge_file as the body", () => {
-		expect(classify({ name: "list", args: { path: "Documents" } })).toBe("files");
+		expect(classify({ name: "list_directory", args: { path: "Documents" } })).toBe("files");
 		expect(classify({ name: "read_document", args: {} })).toBe("files");
 		expect(classify({ name: "add_knowledge_file", args: { from_file: "a.xlsx" } })).toBe("kb");
-		expect(bodyOf([{ name: "search", args: {} }])).toBe("files");
+		expect(bodyOf([{ name: "search_files", args: {} }])).toBe("files");
+	});
+
+	it("carries exactly the eleven tools galopin's files connector offers, and no delete", () => {
+		expect([...FILES_TOOL_NAMES]).toEqual([
+			"list_directory",
+			"directory_tree",
+			"search_files",
+			"get_file_info",
+			"read_text_file",
+			"read_document",
+			"read_image",
+			"write_file",
+			"edit_file",
+			"create_directory",
+			"move_file",
+		]);
+	});
+
+	it("counts a files tool followed by doc_read or look_doc as the expected path", () => {
+		const find = { name: "search_files", args: {} };
+		expect(bodyOf([find, { name: "doc_read", args: { file: "Budget.docx" } }])).toBe("files-doc");
+		expect(bodyOf([find, { name: "look_doc", args: {} }])).toBe("files-doc");
+		expect(bodyOf([find, { name: "read_document", args: {} }])).toBe("files");
 	});
 });
 
