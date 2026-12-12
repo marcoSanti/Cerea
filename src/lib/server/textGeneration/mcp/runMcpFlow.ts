@@ -374,6 +374,11 @@ export async function* runMcpFlow({
 	const filesProject = await (
 		await import("$lib/server/projects")
 	).projectForFiles(conv.projectId, locals);
+	// The user's own knowledge bases of this chat (attached, or linked to its project) that the
+	// assistant may add files to: only those they own.
+	const knowledgeWrite = await (
+		await import("$lib/server/knowledge/assistantFiles")
+	).knowledgeWriteFor(conv._id, locals);
 	const modelSupportsTools = Boolean(model.supportsTools);
 	// Canonical blocks this turn's artifact calls already appended, in order.
 	// Later rounds validate against earlier rounds' blocks through this, since
@@ -512,6 +517,7 @@ export async function* runMcpFlow({
 		memoryEnabled: memoryAllowed,
 		...(memoryProject ? { projectMemoryProjectId: memoryProject._id } : {}),
 		...(filesProject ? { projectFilesProject: filesProject } : {}),
+		...(knowledgeWrite ? { knowledgeWrite } : {}),
 		askUserQuestionEnabled: (
 			await import("$lib/server/askUserQuestionEnabled")
 		).askUserQuestionEnabled(),

@@ -110,6 +110,12 @@ export interface KnowledgeDocument extends Timestamps {
 	 */
 	projectFile?: ProjectFileInfo;
 	/**
+	 * Present on a document the **assistant** added to a knowledge base from a chat (the
+	 * knowledge-file tools, ADR 0137 amendment): `userId` is the base's owner, whose chat it was.
+	 * It is what lets the assistant replace its own earlier file and never a person's upload.
+	 */
+	assistantAdded?: { userId: ObjectId; conversationId?: ObjectId };
+	/**
 	 * Indexing waits for a token to pay for it: a file migrated from a project's
 	 * context documents has its text already and is embedded the first time a
 	 * member of its project is signed in and asks (`kickDeferredIndexing`),
