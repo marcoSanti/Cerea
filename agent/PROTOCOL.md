@@ -603,6 +603,97 @@ every other call while it is `user` (a call held longer than 25 s fails with a r
 before each step and shows "You are driving" until it answers `agent`. A runtime that cannot be taken
 over always answers `agent`; one without the tool is read as `agent`.
 
+### 10.8 The built-in files connector `cerea-files` (ADR 0138)
+
+galopin offers one connector of its own, **`cerea-files`**, beside the servers of `mcp.json` and
+the browser runtime: the files of the folders the user chose, as MCP tools. It runs **inside
+galopin** (the Go MCP SDK over an in-process pipe: no subprocess, no Node), on the file layer the
+explorer uses (§9: `os.Root` confinement, the deny list, revisions), so one set of file rules
+serves the chat and the coding agents. It works on a connectors-only machine too: it is reached
+only through `mcp.*`.
+
+**Listing.** `mcp.list` shows it (`transport: "stdio"`, the wire enum has no other local kind;
+`description` "Files in the folders you chose on this computer") whenever the machine has at
+least one shared folder or, on an agent pairing, one active workspace. With none, it is not
+listed and `mcp.open` answers `not_found`. A shared folder that is missing (an unplugged drive)
+still counts and is reported as `(not found)` by its `list_directory`; it is skipped, never
+fatal. The machine's `hello` carries `mcp: true` when `mcp.json` exists or the connector has
+something to offer when the link connects. It is for Cerea's chat only: a coding agent's own
+connector list (`connector_list`, `galopin launch`) never carries it.
+
+**The name is reserved.** An `mcp.json` entry named `cerea-files` is `invalid` ("belongs to a
+connector built into galopin"). While the connector is offered, the built-in is what `mcp.list`
+shows, with `detail` "mcp.json also has an entry named cerea-files; it is ignored"; with no
+folder, the invalid entry is listed so the reason can be read. The connector has no
+`allowedTools` ceiling of its own: its tools are the whole surface.
+
+**The folder list** is `files.json` in galopin's config directory, beside `credentials.json`
+(`--creds` or `--state-dir` points the commands at another one), mode 0600:
+`{"folders":[{"path":"/abs/path","write":false}]}`. It is re-read on every tool call, and the
+hub's change poll (5 s) notices a change to it, to a folder going missing or back, and to the
+workspaces, listing or unlisting the connector and closing its channels (`closed`, reason
+`config`) when the last folder goes. A corrupt file offers no folders until it is fixed; it is
+never overwritten.
+
+```
+galopin files list [--json] [--creds PATH]
+galopin files add PATH [--write] [--creds PATH]
+galopin files remove PATH [--creds PATH]
+galopin files set PATH --write|--no-write [--creds PATH]
+```
+
+Flags may stand anywhere among the arguments. Paths are made absolute (`~` is the home
+directory); `add` needs an existing folder, `remove` does not. `add` of a shared folder changes
+nothing unless `--write` is given (then it turns changes on). `list --json` prints exactly one
+object, which the desktop app reads:
+
+```json
+{
+	"folders": [
+		{ "path": "/home/u/Documents", "write": false, "missing": false, "kind": "folder" },
+		{ "path": "/home/u/code/app", "write": false, "missing": false, "kind": "workspace" }
+	]
+}
+```
+
+`kind: "workspace"` rows are the machine's active workspaces (an agent pairing only): always
+`write: false`, listed after the folders, and absent when a shared folder has the same path.
+`missing` is true when the path is not a folder now. Failures print `error: …` on stderr and exit
+non-zero; nothing is printed to stdout.
+
+**Rules, for every path of every tool.** Paths are absolute and must lie inside a shared folder
+(the longest matching one decides); `..` and symlinks that leave it are refused by `os.Root`;
+galopin's deny list applies, also through a symlink; and **any dot-named segment, file or folder,
+is invisible**: never listed, searched, read, written or moved, as spelled and as the path
+resolves through symlinks (a plain name linking to a dot file is as hidden as the dot file). Such
+a path answers "not found", exactly as a missing one. A symlink that leaves the folder, dangles
+or leads to a hidden name is not listed. The writing tools work only in a folder with
+`write: true`; elsewhere they answer "the folder … does not allow changes". **There is no delete
+tool**, and nothing replaces an existing file unless `write_file` is told `overwrite: true`
+(which is checked against the file's revision, so a file changed since it was read is a conflict,
+not a loss). A move never replaces its target and stays in one shared folder.
+
+| Kind    | Tool               | Arguments                                     | Notes                                                                                                                                               |
+| ------- | ------------------ | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| reading | `list_directory`   | `path?`                                       | With sizes. No path: the shared folders, each `changes allowed`, `read-only`, `workspace, read-only` or `not found`.                                |
+| reading | `directory_tree`   | `path`, `depth?` (2, at most 6)               | Indented, at most 1000 entries; symlinks are not followed.                                                                                          |
+| reading | `search_files`     | `path`, `pattern?`, `text?`, `limit?`         | Name glob (case-insensitive) and/or text in text files up to 1 MiB; bounded by entries, bytes and time; `limit` 50, at most 200.                    |
+| reading | `get_file_info`    | `path`                                        | Type, size, modified, revision, folder and its access.                                                                                              |
+| reading | `read_text_file`   | `path`, `head?`, `tail?`, `offset?`, `limit?` | Lines; default the first 2000, output at most 100 KiB; ends with `[lines a-b; N bytes; revision R]`. A binary file is refused.                      |
+| reading | `read_document`    | `path`                                        | `.docx .xlsx .pptx .pdf .odt .ods .odp .doc .xls .ppt .rtf`, up to 30 MB, returned as an MCP embedded resource `{uri:"file:///…", mimeType, blob}`. |
+| reading | `read_image`       | `path`                                        | `.png .jpg .jpeg .gif .webp` up to 8 MB, as image content.                                                                                          |
+| writing | `write_file`       | `path`, `content`, `overwrite?`, `revision?`  | Text up to 1 MiB; the folder must exist. Replaces only with `overwrite: true`.                                                                      |
+| writing | `edit_file`        | `path`, `old`, `new`, `replace_all?`          | Exact string replace; `old` must occur once unless `replace_all`.                                                                                   |
+| writing | `create_directory` | `path`                                        | With missing parents.                                                                                                                               |
+| writing | `move_file`        | `source`, `destination`                       | Rename or move; never replaces (`renameat2 NOREPLACE` where the system has it).                                                                     |
+
+The tool descriptions and schemas together are about 2,200 characters. Because `read_document`
+hands a document over whole, this connector's results may be larger than the 8 MiB message cap
+(§10.3): its cap is 41 MiB (30 MB as base64 and a margin), still inside the link's 160 MiB frame
+limit. **Audit:** every `tools/call` is an `mcp.call` line (§10.4); each change also writes a
+`cerea-files.<tool>` line with the absolute path, the bytes written and the outcome, never
+content.
+
 ## 11. Relayed coordination across a user's computers (ADR 0121)
 
 An agent on one of a user's computers can list, read, message and start sessions on another computer of the **same user**, through Cerea. galopin decides and asks (the card), Cerea enforces and routes, the target's galopin delivers. Every addition is optional or a new op: a peer that does not know one ignores it or answers `unsupported`.

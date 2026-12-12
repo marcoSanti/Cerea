@@ -187,6 +187,11 @@ permissions and the review log. Treat it as opencode with the gateway wired in.
 config, your own left untouched; see `galopin launch --help` and
 [the reference](../docs/agent-machines-reference.md)).
 
+`galopin files list|add|remove|set` chooses the folders this computer shares with the
+Cerea chat through the built-in `cerea-files` connector (read-only unless you add
+`--write`; no delete; names starting with a dot are never visible; see PROTOCOL.md
+§10.8).
+
 Every launched tool also gets the Cerea connectors (this computer's own, and your
 Cerea ones while the Resources switch is on) as one MCP server in its temporary
 config, behind a per-launch secret; the tool's own approval rules apply

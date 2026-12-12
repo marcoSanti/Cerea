@@ -53,9 +53,19 @@ type connectorsRig struct {
 
 func newConnectorsRig(t *testing.T, idle time.Duration) *connectorsRig {
 	t.Helper()
+	return newConnectorsRigWith(t, idle, connectorsConfig(t), nil)
+}
+
+// newConnectorsRigWith is the rig with its own mcp.json body and a hook that runs on the state
+// directory before the machine starts (to put a files.json there).
+func newConnectorsRigWith(t *testing.T, idle time.Duration, mcpJSON string, setup func(dir string)) *connectorsRig {
+	t.Helper()
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, mcpConfigFileName), []byte(connectorsConfig(t)), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, mcpConfigFileName), []byte(mcpJSON), 0o600); err != nil {
 		t.Fatal(err)
+	}
+	if setup != nil {
+		setup(dir)
 	}
 	pol := policy.Default()
 	mc := &machine{pol: pol, mcpIdle: idle}

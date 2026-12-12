@@ -8,7 +8,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
+	"galopin/internal/filesconn"
 	"galopin/internal/link"
 	"galopin/internal/mcpconn"
 )
@@ -67,6 +69,7 @@ func resolveMcpConfig(flagValue string, getenv func(string) string, stateDir str
 // sends, so it may be built before the link exists.
 func (mc *machine) startConnectors(stateDir, mcpPath string) *mcpconn.Hub {
 	hub := mcpconn.New(mcpconn.Config{
+		Builtins: []*mcpconn.Builtin{mc.filesBuiltin(stateDir)},
 		Path:     mcpPath,
 		StateDir: stateDir,
 		Lookup:   os.LookupEnv,
@@ -82,7 +85,7 @@ func (mc *machine) startConnectors(stateDir, mcpPath string) *mcpconn.Hub {
 		// (and the user's Chrome window) running for the grace period.
 		KeepAlive: map[string]bool{browserConnectorName: true},
 		// ...and it is for Cerea's browse tool only, never an agent session's connector.
-		LocalExclude: map[string]bool{browserConnectorName: true},
+		LocalExclude: map[string]bool{browserConnectorName: true, filesconn.Name: true},
 		// Zero is the 10 minutes of PROTOCOL.md §10.6; tests shorten it.
 		IdleTimeout: mc.mcpIdle,
 		Audit:       func(server, tool, outcome string) { mc.audit.mcpCall(server, tool, outcome) },
@@ -197,4 +200,53 @@ func (mc *machine) opMcp(ctx context.Context, op string, args json.RawMessage) (
 		return map[string]any{}, nil
 	}
 	return nil, opErrf("unsupported", "unknown op %q", op)
+}
+
+// filesMaxMessage is the message cap of cerea-files: a document is handed over
+// whole, up to filesconn.MaxDocumentBytes, which is a third larger as base64.
+const filesMaxMessage = filesconn.MaxDocumentBytes*4/3 + 1<<20
+
+// filesBuiltin is the built-in connector cerea-files (PROTOCOL.md §10.8, ADR 0138): the
+// folders of files.json beside credentials.json, plus (on an agent pairing) the active
+// workspaces, read-only. The list is read on every call, so a change needs no restart.
+func (mc *machine) filesBuiltin(stateDir string) *mcpconn.Builtin {
+	var warnMu sync.Mutex
+	var warned string
+	srv := filesconn.New(filesconn.Options{
+		Source: func() []filesconn.Root {
+			cfg, err := filesconn.Load(stateDir)
+			if err != nil {
+				warnMu.Lock()
+				first := warned != err.Error()
+				warned = err.Error()
+				warnMu.Unlock()
+				if first {
+					logf("connectors: %v (no shared folders until it is fixed)", err)
+				}
+				cfg = filesconn.Config{}
+			}
+			var ws []string
+			if mc.workspaces != nil {
+				for _, w := range mc.workspaces.List(false) {
+					ws = append(ws, w.Path)
+				}
+			}
+			return filesconn.Roots(cfg, ws)
+		},
+		Deny:    mc.pol.EffectiveFileDeny(),
+		Version: agentVersion,
+		Audit: func(op, path string, size int, outcome string) {
+			if mc.audit != nil {
+				mc.audit.filesConnector(op, path, size, outcome)
+			}
+		},
+	})
+	return &mcpconn.Builtin{
+		Name:        filesconn.Name,
+		Description: filesconn.Description,
+		Present:     srv.Present,
+		Signature:   srv.Signature,
+		Serve:       srv.Serve,
+		MaxMessage:  filesMaxMessage,
+	}
 }

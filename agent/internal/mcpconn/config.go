@@ -16,6 +16,9 @@ const (
 	TransportStdio Transport = "stdio"
 	TransportHTTP  Transport = "http"
 	TransportSSE   Transport = "sse"
+	// TransportBuiltin is a connector galopin serves itself, in-process (builtin.go). It never
+	// comes from mcp.json, and mcp.list reports it as "stdio".
+	TransportBuiltin Transport = "builtin"
 )
 
 // Server states as mcp.list reports them (PROTOCOL.md §10.3).
@@ -46,6 +49,24 @@ type Entry struct {
 
 	// Invalid is why the entry cannot start (never a value of a variable).
 	Invalid string
+
+	// Builtin is the in-process server of a TransportBuiltin entry.
+	Builtin *Builtin `json:"-"`
+	// Note is a remark mcp.list carries beside a ready entry (a shadowed mcp.json entry).
+	Note string `json:"-"`
+}
+
+// ReservedNames are the names of galopin's built-in connectors: an mcp.json entry with one is
+// invalid, and the built-in is what Cerea sees (PROTOCOL.md §10.8).
+var ReservedNames = []string{"cerea-files"}
+
+func reserved(name string) bool {
+	for _, n := range ReservedNames {
+		if n == name {
+			return true
+		}
+	}
+	return false
 }
 
 // State is the entry's own state; needs-login is the hub's to add.
@@ -118,6 +139,10 @@ func parseEntry(name string, raw json.RawMessage, lookup func(string) (string, b
 	var r rawEntry
 	if err := json.Unmarshal(raw, &r); err != nil {
 		e.Invalid = "the entry is not a valid server object"
+		return e
+	}
+	if reserved(name) {
+		e.Invalid = "the name " + name + " belongs to a connector built into galopin; rename this entry"
 		return e
 	}
 	e.Description = r.Description

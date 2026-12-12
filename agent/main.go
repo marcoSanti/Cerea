@@ -50,6 +50,8 @@ Commands:
             proxy ('goose setup').
   connectors  List, test and sign in to the MCP servers this machine offers
             to the chat ('connectors list|test|login').
+  files     Choose the folders this computer shares with the chat through the
+            built-in cerea-files connector ('files list|add|remove|set').
   browser   Set up and offer a browser to Cerea's browse tool ('browser
             setup|enable|disable|status').
   policy    Show, or locally tighten, this machine's policy.json.
@@ -101,6 +103,8 @@ func main() {
 		err = runGoose(os.Args[2:])
 	case "connectors":
 		err = runConnectors(os.Args[2:])
+	case "files":
+		err = runFiles(os.Args[2:])
 	case "browser":
 		err = runBrowser(os.Args[2:])
 	case "service":
