@@ -3,7 +3,7 @@ import { collections } from "$lib/server/database";
 import { logger } from "$lib/server/logger";
 import type { Message } from "$lib/types/Message";
 import { MessageUpdateType } from "$lib/types/MessageUpdate";
-import { collectArtifacts, type ArtifactKind } from "$lib/utils/artifacts";
+import { artifactFileName, collectArtifacts, type ArtifactKind } from "$lib/utils/artifacts";
 import { versionWriteFor } from "$lib/utils/turnVersions";
 import { turnLockKey, withTurnLock } from "$lib/server/execution/turnRows";
 import { lockForAssistantTurn } from "$lib/server/documents/live/turnLock";
@@ -390,6 +390,83 @@ export function resolveArtifactOp(
 }
 
 /**
+ * The conversation's artifact history as the tool sees it: the earlier assistant messages (with
+ * the owner's edits) plus the blocks this turn already appended, and the versions the owner
+ * deleted. Shared with the knowledge-file tool, which stores an artifact's latest version.
+ */
+export async function artifactHistory(
+	ctx: BuiltinToolContext,
+	turnBlocks: readonly string[]
+): Promise<{ history: HistoryMessage[]; pruned: ReadonlySet<string> }> {
+	let history: HistoryMessage[] = [];
+	let pruned: ReadonlySet<string> = new Set();
+	if (ctx.conversationId) {
+		const conv = await collections.conversations.findOne(
+			{ _id: ctx.conversationId },
+			{ projection: { messages: 1, prunedArtifactVersions: 1 } }
+		);
+		pruned = new Set(conv?.prunedArtifactVersions ?? []);
+		const stored = (await withArtifactEdits(
+			ctx.conversationId,
+			conv?.messages ?? []
+		)) as HistoryMessage[];
+		// The message this turn writes into may already be stored with
+		// this turn's earlier blocks in it; those come from `turnBlocks`
+		// below instead, so they are counted once, and in order.
+		history = stored.filter((m) => m?.from === "assistant" && m.id !== ctx.messageId);
+	}
+	if (turnBlocks.length > 0) {
+		history = [
+			...history,
+			{
+				id: ctx.messageId ?? "current-turn",
+				from: "assistant" as const,
+				content: turnBlocks.join("\n\n"),
+				oneVersionPerTurn: true as const,
+			},
+		];
+	}
+	return { history, pruned };
+}
+
+/**
+ * The latest version of an artifact of this conversation as a file: its natural name and its
+ * text. A deleted latest version is refused, never returned.
+ */
+export async function latestArtifactAsFile(
+	ctx: BuiltinToolContext,
+	turnBlocks: readonly string[],
+	identifier: string
+): Promise<{ ok: true; name: string; content: string } | { ok: false; error: string }> {
+	if (!ctx.conversationId)
+		return { ok: false, error: "There is no conversation to take an artifact from." };
+	const { history, pruned } = await artifactHistory(ctx, turnBlocks);
+	const registry = collectArtifacts(
+		history.filter((m) => m.from === "assistant"),
+		undefined,
+		pruned
+	);
+	const latest = registry.artifacts.get(identifier)?.versions.at(-1);
+	if (!latest) {
+		const known = [...registry.artifacts.keys()];
+		return {
+			ok: false,
+			error:
+				`There is no artifact "${identifier}" in this conversation.` +
+				(known.length > 0 ? ` Known identifiers: ${known.join(", ")}.` : ""),
+		};
+	}
+	if (latest.deleted) {
+		return {
+			ok: false,
+			error: `The latest version of artifact "${identifier}" was deleted by the user.`,
+		};
+	}
+	const extension = /\.([A-Za-z0-9]+)$/.exec(artifactFileName(latest))?.[1] ?? "txt";
+	return { ok: true, name: `${latest.title}.${extension}`, content: latest.content };
+}
+
+/**
  * The `artifact` builtin: one tool with `command` create/update/rewrite.
  *
  * Execution writes a canonical inline block into the assistant message's
@@ -450,38 +527,13 @@ export function createArtifactTool(params: { turnBlocks?: string[] } = {}): Buil
 		data: ArtifactArgs,
 		ctx: BuiltinToolContext
 	): Promise<BuiltinToolResult> {
-		let history: HistoryMessage[] = [];
-		let pruned: ReadonlySet<string> = new Set();
+		let history: HistoryMessage[];
+		let pruned: ReadonlySet<string>;
 		try {
-			if (ctx.conversationId) {
-				const conv = await collections.conversations.findOne(
-					{ _id: ctx.conversationId },
-					{ projection: { messages: 1, prunedArtifactVersions: 1 } }
-				);
-				pruned = new Set(conv?.prunedArtifactVersions ?? []);
-				const stored = (await withArtifactEdits(
-					ctx.conversationId,
-					conv?.messages ?? []
-				)) as HistoryMessage[];
-				// The message this turn writes into may already be stored with
-				// this turn's earlier blocks in it; those come from `turnBlocks`
-				// below instead, so they are counted once, and in order.
-				history = stored.filter((m) => m?.from === "assistant" && m.id !== ctx.messageId);
-			}
+			({ history, pruned } = await artifactHistory(ctx, turnBlocks));
 		} catch (err) {
 			logger.warn({ err: String(err) }, "[artifact] failed to load conversation history");
 			return { error: "The conversation history could not be read. Retry the call." };
-		}
-		if (turnBlocks.length > 0) {
-			history = [
-				...history,
-				{
-					id: ctx.messageId ?? "current-turn",
-					from: "assistant" as const,
-					content: turnBlocks.join("\n\n"),
-					oneVersionPerTurn: true as const,
-				},
-			];
 		}
 		if (data.command === "read") {
 			const read = readArtifact(history, pruned, data);

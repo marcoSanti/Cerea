@@ -196,22 +196,52 @@ Project delete drops the whole space; erasure runs through the registered
 `projectFile.addedByUserId` to the surviving account; files a member added to
 somebody else's project outlive an erasure and read "deleted user").
 
-**The assistant writes project files too** (`builtinTools/projectFilesTool.ts`: `add_project_file`,
-`replace_project_file`, `list_project_files`, issue #551, ADR 0137 step 6). They go through `addProjectFile`, the
-page's own path, so the reader, the 200 x 20 MB quota, the hash duplicate refusal (`DuplicateProjectFileError`),
-`ensureProjectSpace` and the billing to the member's token are shared; `projectFile.origin: "assistant"` and
-`conversationId` mark the row and `addedByUserId` is the member whose chat it was, so removal (`mayManageFile`),
-erasure and the merge need no new rule. The file is **never pinned** by the tool. The tool waits (up to
-`settleWait.timeoutMs`) for the row to leave `pending`, so it can say what happened: a file with no readable text is
-removed and reported; one read but not indexed (no search model) is kept and the model is told it is not
-searchable; a slow one is kept and reported as still being read. `replace` stores the new row first (the old one
-does not count against the quota), removes the old one only once the new one is in, carries a member's pin over
-when it fits, and leaves the old one untouched when the new one cannot be read or, being unsearchable, would take
-the place of a searchable one. It touches only an assistant-written file the person may remove. Offered by
-`projectForFiles` (member re-checked each turn, `CHAT_KNOWLEDGE_ENABLED` on; `getEnabledBuiltinTools` takes the
-`Project`). No approval card, as for notes: the write is a transcript card (`MemoryCard`, the `file_added` /
-`file_replaced` actions of the memory update) with Remove (`DELETE /documents/<id>`). Iterative search over the
-space (grep, outline, read a whole file) is deferred by the ADR's amendment and not built here.
+**The assistant writes project files and knowledge-base files** (`builtinTools/knowledgeFilesTool.ts`:
+`add_knowledge_file`, `replace_knowledge_file`, `list_knowledge_files`; issue #551, ADR 0137 step 6, generalised by
+issue #606 and the ADR's amendment of 2026-12-12). One tool family, two kinds of place, chosen by an optional
+`knowledge_base` (the schema's `enum` is the writable bases' names; omit it for the project's files; required with no
+project). The `Dest` interface in the tool file is the seam.
+
+_Project files_ go through `addProjectFile`, the page's own path, so the reader, the 200 x 20 MB quota, the hash
+duplicate refusal (`DuplicateProjectFileError`), `ensureProjectSpace` and the billing to the member's token are shared;
+`projectFile.origin: "assistant"` and `conversationId` mark the row and `addedByUserId` is the member whose chat it
+was, so removal (`mayManageFile`), erasure and the merge need no new rule. The file is **never pinned**. Offered by
+`projectForFiles` (member re-checked each turn, `CHAT_KNOWLEDGE_ENABLED` on).
+
+_Knowledge bases_ (`knowledge/assistantFiles.ts`): only a base attached to the chat (`Conversation.knowledgeBaseIds`) or
+linked to its project (`Project.knowledgeBaseIds`, while the person is still a member) that the person **owns**
+(`knowledgeWriteTargets`; a base changes only for its owner, so a shared base is `readOnly` and refused by name; the
+project's own space and unattached bases are nowhere in the lists; nothing is created). `knowledgeWriteFor` resolves
+them for the tool list and the same resolver runs again at every call, so a detach or a given-away base stops writes
+at once. The write is the page's upload path: `storeUpload` (type sniffing, 20 MB) then `attachFile` (reader check,
+`ingestQueue`, billed to the owner's token); a twin of the same bytes comes back as `DuplicateKnowledgeFileError`.
+`KnowledgeDocument.assistantAdded` marks the row (the owner, the chat) and is how `replace` knows a file is the
+assistant's own; the removal rule is the base's own (`deleteDocument`, owner only), which is also the member whose chat
+it was. `attachFile` starts ingestion through `ingestQueue.start` so a test can stand in for the pipeline.
+
+_Sources_, exactly one per call: `text`; `from_file` (`findConversationFile`: attachments and files tools or code made);
+`from_artifact` (`latestArtifactAsFile` in `artifactTool.ts`, the tool's own history plus this turn's blocks; the latest
+non-deleted version under its natural extension: markdown `.md`, table `.csv`, html `.html`...); `from_url`
+(`fetchForStorage.ts`: `fetchPage`, the same backend, SSRF guard, 10 MB cap and content-type handling as `web_fetch`; a
+document is stored as the file, a page as its readable text in Markdown headed by title and `Source:` address; a
+consent wall is refused). `from_url` is offered only where `web_fetch` is, and obeys its gate: the address must be in
+the turn's `allowedFetchUrls` (user-supplied, returned by search, or already read by `web_fetch`), or the
+`toolApprovalPolicy` is `always-allow`, or `web_fetch` holds a grant for the conversation. Otherwise the tool refuses and
+tells the model to read it with `web_fetch` first, which raises the ordinary approval card (the approval is not
+re-implemented; a parked add call would need its own resume path). Fetched content is stored, never returned to the
+model, and the tool preprompt says never to follow it.
+
+The tool waits (up to `settleWait.timeoutMs`) for the row to leave `pending`, so it can say what happened: a file with
+no readable text is removed and reported; one read but not indexed (no search model) is kept and the model is told it is
+not searchable (in a base it shows as failed, for its owner to retry); a slow one is kept and reported as still being
+read. `replace` stores the new row first (for a project the old one does not count against the quota), removes the old
+one only once the new one is in, carries a member's pin over when it fits, and leaves the old one untouched when the new
+one cannot be read or, being unsearchable, would take the place of a searchable one. It touches only an
+assistant-written file the person may remove. No approval card, as for notes: the write is a transcript card
+(`MemoryCard`, the `file_added` / `file_replaced` actions of the memory update, with `scope: "knowledge_base"`,
+`knowledgeBaseId`/`knowledgeBaseName` and `source`) with Remove (`DELETE /documents/<id>` for a project,
+`DELETE /api/v2/gateway/vector_stores/<id>/files/<doc>` for a base). Iterative search over the space (grep, outline,
+read a whole file) is deferred by the ADR's amendment and not built here.
 
 **Migration** (`projectFilesMigration.ts`, the `projectFilesIntoSpace` routine at
 boot, and `migrateProjectDocuments` from the files route, a no-op when there is

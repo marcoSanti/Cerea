@@ -44,13 +44,13 @@ import { MessageUpdateType } from "$lib/types/MessageUpdate";
 import type { Project } from "$lib/types/Project";
 import { getEnabledBuiltinTools } from "./index";
 import {
-	ADD_PROJECT_FILE_TOOL_NAME,
-	LIST_PROJECT_FILES_TOOL_NAME,
-	REPLACE_PROJECT_FILE_TOOL_NAME,
-	createProjectFilesBuiltins,
+	ADD_KNOWLEDGE_FILE_TOOL_NAME,
+	LIST_KNOWLEDGE_FILES_TOOL_NAME,
+	REPLACE_KNOWLEDGE_FILE_TOOL_NAME,
+	createKnowledgeFileBuiltins,
 	normalizeFileName,
 	settleWait,
-} from "./projectFilesTool";
+} from "./knowledgeFilesTool";
 
 beforeAll(async () => {
 	await ready;
@@ -137,7 +137,7 @@ const conversationId = new ObjectId();
 /** The tools as a given member's chat gets them: the project is re-read, as each turn does. */
 async function toolsFor(projectId: ObjectId, userId: ObjectId | undefined) {
 	const project = (await collections.projects.findOne({ _id: projectId })) as Project;
-	const tools = createProjectFilesBuiltins({ project, token: "tok" });
+	const tools = createKnowledgeFileBuiltins({ project, token: "tok" });
 	const ctx = { uuid: "u1", toolCallId: "c1", userId, conversationId } as never;
 	const run = async (name: string, args: Record<string, unknown>) => {
 		const tool = tools.find((candidate) => candidate.name === name);
@@ -188,12 +188,12 @@ describe("which tools are offered", () => {
 		const conv = { _id: conversationId } as never;
 		const names = (projectFilesProject?: Project) =>
 			getEnabledBuiltinTools({ conv, projectFilesProject }).map((tool) => tool.name);
-		expect(names()).not.toContain(ADD_PROJECT_FILE_TOOL_NAME);
+		expect(names()).not.toContain(ADD_KNOWLEDGE_FILE_TOOL_NAME);
 		expect(names(await projectOf(projectId))).toEqual(
 			expect.arrayContaining([
-				ADD_PROJECT_FILE_TOOL_NAME,
-				REPLACE_PROJECT_FILE_TOOL_NAME,
-				LIST_PROJECT_FILES_TOOL_NAME,
+				ADD_KNOWLEDGE_FILE_TOOL_NAME,
+				REPLACE_KNOWLEDGE_FILE_TOOL_NAME,
+				LIST_KNOWLEDGE_FILES_TOOL_NAME,
 			])
 		);
 	});
@@ -224,20 +224,17 @@ describe("which tools are offered", () => {
 
 	it("tells the model when to add, what is searched, where short facts go, and that it never pins", async () => {
 		const { projectId } = await setup();
-		const [add, replace, list] = createProjectFilesBuiltins({
+		const [add, replace, list] = createKnowledgeFileBuiltins({
 			project: await projectOf(projectId),
 		});
 		expect(add.preprompt).toMatch(/only when the user asks/i);
-		expect(add.preprompt).toMatch(/Never add a file on your own/);
+		expect(add.preprompt).toMatch(/Never add on your own/);
 		expect(add.preprompt).toMatch(/project notes \(remember_for_project\)/);
-		expect(add.preprompt).toMatch(/every member of the project will find it/);
+		expect(add.preprompt).toMatch(/every member's chats in the project search them/);
 		expect(add.preprompt).toMatch(/secrets/);
-		expect(add.preprompt).toMatch(/cannot pin/);
-		const description = (add.definition as { function: { description: string } }).function
-			.description;
-		expect(description).toMatch(/every member's chats in the project\s+find it/);
+		expect(add.preprompt).toMatch(/cannot pin a file/);
 		expect(replace.preprompt).toBeUndefined();
-		expect(list.name).toBe(LIST_PROJECT_FILES_TOOL_NAME);
+		expect(list.name).toBe(LIST_KNOWLEDGE_FILES_TOOL_NAME);
 		// There is no pin parameter anywhere.
 		for (const tool of [add, replace, list]) {
 			expect(JSON.stringify(tool.definition)).not.toMatch(/"pinned?"/);
@@ -245,17 +242,16 @@ describe("which tools are offered", () => {
 	});
 });
 
-describe("add_project_file", () => {
+describe("add_knowledge_file", () => {
 	it("stores text in the project space, as the assistant's, never pinned, and says what it did", async () => {
 		const { projectId, owner } = await setup();
 		const { run } = await toolsFor(projectId, owner.user._id);
-		const result = await run(ADD_PROJECT_FILE_TOOL_NAME, {
+		const result = await run(ADD_KNOWLEDGE_FILE_TOOL_NAME, {
 			name: "Decision record",
 			text: "# Decision\nWe use Postgres.",
 		});
 		if (!("resultText" in result)) throw new Error(JSON.stringify(result));
-		expect(result.resultText).toContain('Added the project file "Decision record.md"');
-		expect(result.resultText).toContain("Every member of the project will find it in answers");
+		expect(result.resultText).toContain('Added the file "Decision record.md" in the project');
 		expect(result.resultText).toContain(`/projects/${projectId}?tab=settings`);
 		expect(result.extraUpdates?.[0]).toMatchObject({
 			type: MessageUpdateType.Memory,
@@ -283,7 +279,7 @@ describe("add_project_file", () => {
 	it("is the chat's member who is billed and who may remove it, even in a shared project", async () => {
 		const { projectId, member } = await setup();
 		const { run } = await toolsFor(projectId, member.user._id);
-		await run(ADD_PROJECT_FILE_TOOL_NAME, { name: "Mine", text: "from a member's chat" });
+		await run(ADD_KNOWLEDGE_FILE_TOOL_NAME, { name: "Mine", text: "from a member's chat" });
 		const [row] = await rowsOf(projectId);
 		expect(row.projectFile?.addedByUserId).toEqual(member.user._id);
 		// The reading was started with that member's token.
@@ -307,7 +303,7 @@ describe("add_project_file", () => {
 			mime: "text/csv",
 		});
 		const { run } = await toolsFor(projectId, owner.user._id);
-		const result = await run(ADD_PROJECT_FILE_TOOL_NAME, { from_file: "figures.csv" });
+		const result = await run(ADD_KNOWLEDGE_FILE_TOOL_NAME, { from_file: "figures.csv" });
 		if (!("resultText" in result)) throw new Error(JSON.stringify(result));
 		expect(findFileMock).toHaveBeenCalledWith(conversationId, "figures.csv", expect.anything());
 		expect((await rowsOf(projectId))[0]).toMatchObject({ title: "figures.csv" });
@@ -320,7 +316,7 @@ describe("add_project_file", () => {
 			error: 'No file named "x.pdf" in this conversation.',
 		});
 		const { run } = await toolsFor(projectId, owner.user._id);
-		expect(await run(ADD_PROJECT_FILE_TOOL_NAME, { from_file: "x.pdf" })).toEqual({
+		expect(await run(ADD_KNOWLEDGE_FILE_TOOL_NAME, { from_file: "x.pdf" })).toEqual({
 			error: 'No file named "x.pdf" in this conversation.',
 		});
 		expect(await rowsOf(projectId)).toHaveLength(0);
@@ -330,7 +326,7 @@ describe("add_project_file", () => {
 		const { projectId, owner } = await setup();
 		ingest.fail = "It is a scan.";
 		const { run } = await toolsFor(projectId, owner.user._id);
-		const result = await run(ADD_PROJECT_FILE_TOOL_NAME, { name: "Scan", text: "words" });
+		const result = await run(ADD_KNOWLEDGE_FILE_TOOL_NAME, { name: "Scan", text: "words" });
 		expect(result).toMatchObject({ error: expect.stringContaining("It is a scan.") });
 		expect(await rowsOf(projectId)).toHaveLength(0);
 	});
@@ -340,7 +336,7 @@ describe("add_project_file", () => {
 		ingest.fail = "No embedding model is set.";
 		ingest.failKeepsText = true;
 		const { run } = await toolsFor(projectId, owner.user._id);
-		const result = await run(ADD_PROJECT_FILE_TOOL_NAME, { name: "Unsearchable", text: "words" });
+		const result = await run(ADD_KNOWLEDGE_FILE_TOOL_NAME, { name: "Unsearchable", text: "words" });
 		if (!("resultText" in result)) throw new Error(JSON.stringify(result));
 		expect(result.resultText).toContain("could not be indexed for search");
 		expect(result.resultText).not.toContain("will find it in answers");
@@ -350,19 +346,19 @@ describe("add_project_file", () => {
 	it("needs exactly one of text and from_file, and a name for text", async () => {
 		const { projectId, owner } = await setup();
 		const { run } = await toolsFor(projectId, owner.user._id);
-		expect(await run(ADD_PROJECT_FILE_TOOL_NAME, { name: "a" })).toHaveProperty("error");
+		expect(await run(ADD_KNOWLEDGE_FILE_TOOL_NAME, { name: "a" })).toHaveProperty("error");
 		expect(
-			await run(ADD_PROJECT_FILE_TOOL_NAME, { name: "a", text: "x", from_file: "b.txt" })
+			await run(ADD_KNOWLEDGE_FILE_TOOL_NAME, { name: "a", text: "x", from_file: "b.txt" })
 		).toHaveProperty("error");
-		expect(await run(ADD_PROJECT_FILE_TOOL_NAME, { text: "x" })).toHaveProperty("error");
+		expect(await run(ADD_KNOWLEDGE_FILE_TOOL_NAME, { text: "x" })).toHaveProperty("error");
 		expect(await rowsOf(projectId)).toHaveLength(0);
 	});
 
 	it("does not add the same content twice, whatever the name", async () => {
 		const { projectId, owner } = await setup();
 		const { run } = await toolsFor(projectId, owner.user._id);
-		await run(ADD_PROJECT_FILE_TOOL_NAME, { name: "One", text: "same words" });
-		const again = await run(ADD_PROJECT_FILE_TOOL_NAME, { name: "Other", text: "same words" });
+		await run(ADD_KNOWLEDGE_FILE_TOOL_NAME, { name: "One", text: "same words" });
+		const again = await run(ADD_KNOWLEDGE_FILE_TOOL_NAME, { name: "Other", text: "same words" });
 		expect(again).toHaveProperty("resultText");
 		if ("resultText" in again) {
 			expect(again.resultText).toMatch(/already has this content as "One.md"/);
@@ -375,17 +371,19 @@ describe("add_project_file", () => {
 		const { projectId, owner } = await setup();
 		await memberFile(projectId, owner.user._id, "Theirs.md", "uploaded");
 		const { run } = await toolsFor(projectId, owner.user._id);
-		const theirs = await run(ADD_PROJECT_FILE_TOOL_NAME, { name: "Theirs.md", text: "new" });
-		expect(theirs).toMatchObject({ error: expect.stringContaining("that a member added") });
-		await run(ADD_PROJECT_FILE_TOOL_NAME, { name: "Mine", text: "first" });
-		const mine = await run(ADD_PROJECT_FILE_TOOL_NAME, { name: "Mine", text: "second" });
-		expect(mine).toMatchObject({ error: expect.stringContaining(REPLACE_PROJECT_FILE_TOOL_NAME) });
+		const theirs = await run(ADD_KNOWLEDGE_FILE_TOOL_NAME, { name: "Theirs.md", text: "new" });
+		expect(theirs).toMatchObject({ error: expect.stringContaining("that a person added") });
+		await run(ADD_KNOWLEDGE_FILE_TOOL_NAME, { name: "Mine", text: "first" });
+		const mine = await run(ADD_KNOWLEDGE_FILE_TOOL_NAME, { name: "Mine", text: "second" });
+		expect(mine).toMatchObject({
+			error: expect.stringContaining(REPLACE_KNOWLEDGE_FILE_TOOL_NAME),
+		});
 	});
 
 	it("refuses past the file limit and past the size limit, leaving nothing behind", async () => {
 		const { projectId, owner } = await setup();
 		const { run } = await toolsFor(projectId, owner.user._id);
-		const tooBig = await run(ADD_PROJECT_FILE_TOOL_NAME, {
+		const tooBig = await run(ADD_KNOWLEDGE_FILE_TOOL_NAME, {
 			name: "Huge",
 			text: "x".repeat(20 * 1024 * 1024 + 1),
 		});
@@ -420,9 +418,11 @@ describe("add_project_file", () => {
 				updatedAt: new Date(),
 			})) as never
 		);
-		expect(await run(ADD_PROJECT_FILE_TOOL_NAME, { name: "One more", text: "hi" })).toMatchObject({
-			error: expect.stringContaining(`at most ${PROJECT_FILES_MAX_COUNT} files`),
-		});
+		expect(await run(ADD_KNOWLEDGE_FILE_TOOL_NAME, { name: "One more", text: "hi" })).toMatchObject(
+			{
+				error: expect.stringContaining(`at most ${PROJECT_FILES_MAX_COUNT} files`),
+			}
+		);
 	});
 
 	it("answers that the file is still being read when the reading is slow, and keeps it", async () => {
@@ -432,7 +432,7 @@ describe("add_project_file", () => {
 		settleWait.timeoutMs = 400;
 		try {
 			const { run } = await toolsFor(projectId, owner.user._id);
-			const result = await run(ADD_PROJECT_FILE_TOOL_NAME, { name: "Slow", text: "later" });
+			const result = await run(ADD_KNOWLEDGE_FILE_TOOL_NAME, { name: "Slow", text: "later" });
 			expect(result).toMatchObject({ resultText: expect.stringContaining("still being read") });
 		} finally {
 			settleWait.timeoutMs = was;
@@ -444,9 +444,9 @@ describe("add_project_file", () => {
 		const { projectId, owner } = await setup();
 		const { run } = await toolsFor(projectId, owner.user._id);
 		const results = await Promise.all([
-			run(ADD_PROJECT_FILE_TOOL_NAME, { name: "A", text: "first" }),
-			run(ADD_PROJECT_FILE_TOOL_NAME, { name: "B", text: "second" }),
-			run(ADD_PROJECT_FILE_TOOL_NAME, { name: "A", text: "third, same name" }),
+			run(ADD_KNOWLEDGE_FILE_TOOL_NAME, { name: "A", text: "first" }),
+			run(ADD_KNOWLEDGE_FILE_TOOL_NAME, { name: "B", text: "second" }),
+			run(ADD_KNOWLEDGE_FILE_TOOL_NAME, { name: "A", text: "third, same name" }),
 		]);
 		expect(results.filter((r) => "resultText" in r)).toHaveLength(2);
 		expect(results.filter((r) => "error" in r)).toHaveLength(1);
@@ -457,18 +457,23 @@ describe("add_project_file", () => {
 	it("has nowhere to write for an anonymous run", async () => {
 		const { projectId } = await setup();
 		const { run } = await toolsFor(projectId, undefined);
-		expect(await run(ADD_PROJECT_FILE_TOOL_NAME, { name: "a", text: "b" })).toHaveProperty("error");
+		expect(await run(ADD_KNOWLEDGE_FILE_TOOL_NAME, { name: "a", text: "b" })).toHaveProperty(
+			"error"
+		);
 	});
 });
 
-describe("replace_project_file", () => {
+describe("replace_knowledge_file", () => {
 	it("puts new content in place of a file the assistant wrote, and keeps one file", async () => {
 		const { projectId, owner } = await setup();
 		const { run } = await toolsFor(projectId, owner.user._id);
-		await run(ADD_PROJECT_FILE_TOOL_NAME, { name: "Plan", text: "version one" });
-		const result = await run(REPLACE_PROJECT_FILE_TOOL_NAME, { name: "Plan", text: "version two" });
+		await run(ADD_KNOWLEDGE_FILE_TOOL_NAME, { name: "Plan", text: "version one" });
+		const result = await run(REPLACE_KNOWLEDGE_FILE_TOOL_NAME, {
+			name: "Plan",
+			text: "version two",
+		});
 		if (!("resultText" in result)) throw new Error(JSON.stringify(result));
-		expect(result.resultText).toContain('Replaced the project file "Plan.md"');
+		expect(result.resultText).toContain('Replaced the file "Plan.md" in the project');
 		expect(result.extraUpdates?.[0]).toMatchObject({ action: "file_replaced", text: "Plan.md" });
 		const rows = await rowsOf(projectId);
 		expect(rows).toHaveLength(1);
@@ -478,13 +483,16 @@ describe("replace_project_file", () => {
 	it("keeps a member's pin on the replaced file when the new text fits", async () => {
 		const { projectId, owner } = await setup();
 		const { run } = await toolsFor(projectId, owner.user._id);
-		await run(ADD_PROJECT_FILE_TOOL_NAME, { name: "Plan", text: "version one" });
+		await run(ADD_KNOWLEDGE_FILE_TOOL_NAME, { name: "Plan", text: "version one" });
 		const [row] = await rowsOf(projectId);
 		await collections.knowledgeDocuments.updateOne(
 			{ _id: row._id },
 			{ $set: { "projectFile.pinned": true } }
 		);
-		const result = await run(REPLACE_PROJECT_FILE_TOOL_NAME, { name: "Plan", text: "version two" });
+		const result = await run(REPLACE_KNOWLEDGE_FILE_TOOL_NAME, {
+			name: "Plan",
+			text: "version two",
+		});
 		expect(result).toMatchObject({ resultText: expect.stringContaining("stays pinned") });
 		expect(await buildPinnedFilesBlock(projectId)).toContain("version two");
 	});
@@ -492,8 +500,8 @@ describe("replace_project_file", () => {
 	it("says nothing changed for the same content", async () => {
 		const { projectId, owner } = await setup();
 		const { run } = await toolsFor(projectId, owner.user._id);
-		await run(ADD_PROJECT_FILE_TOOL_NAME, { name: "Plan", text: "same" });
-		const result = await run(REPLACE_PROJECT_FILE_TOOL_NAME, { name: "Plan", text: "same" });
+		await run(ADD_KNOWLEDGE_FILE_TOOL_NAME, { name: "Plan", text: "same" });
+		const result = await run(REPLACE_KNOWLEDGE_FILE_TOOL_NAME, { name: "Plan", text: "same" });
 		expect(result).toMatchObject({ resultText: expect.stringContaining("nothing changed") });
 		expect(await rowsOf(projectId)).toHaveLength(1);
 	});
@@ -503,9 +511,11 @@ describe("replace_project_file", () => {
 		await memberFile(projectId, owner.user._id, "Brief.md", "uploaded");
 		const { run } = await toolsFor(projectId, owner.user._id);
 		expect(
-			await run(REPLACE_PROJECT_FILE_TOOL_NAME, { name: "Brief.md", text: "new" })
-		).toMatchObject({ error: expect.stringContaining("added by a member") });
-		expect(await run(REPLACE_PROJECT_FILE_TOOL_NAME, { name: "Nope", text: "new" })).toMatchObject({
+			await run(REPLACE_KNOWLEDGE_FILE_TOOL_NAME, { name: "Brief.md", text: "new" })
+		).toMatchObject({ error: expect.stringContaining("added by a person") });
+		expect(
+			await run(REPLACE_KNOWLEDGE_FILE_TOOL_NAME, { name: "Nope", text: "new" })
+		).toMatchObject({
 			error: expect.stringContaining('"Brief.md"'),
 		});
 		expect((await rowsOf(projectId))[0].text).toBe("uploaded");
@@ -514,18 +524,18 @@ describe("replace_project_file", () => {
 	it("replaces another member's assistant file only for the owner, not a third member", async () => {
 		const { projectId, owner, member } = await setup();
 		const { run: asMember } = await toolsFor(projectId, member.user._id);
-		await asMember(ADD_PROJECT_FILE_TOOL_NAME, { name: "Theirs", text: "member v1" });
+		await asMember(ADD_KNOWLEDGE_FILE_TOOL_NAME, { name: "Theirs", text: "member v1" });
 
 		const other = await createTestUser();
 		const { run: asOther } = await toolsFor(projectId, other.user._id);
 		// `other` is not the owner: the project's owner is `owner`, so ownedBy is false for them.
 		expect(
-			await asOther(REPLACE_PROJECT_FILE_TOOL_NAME, { name: "Theirs", text: "hijack" })
+			await asOther(REPLACE_KNOWLEDGE_FILE_TOOL_NAME, { name: "Theirs", text: "hijack" })
 		).toMatchObject({ error: expect.stringContaining("only they or the project's owner") });
 		expect((await rowsOf(projectId))[0].text).toBe("member v1");
 
 		const { run: asOwner } = await toolsFor(projectId, owner.user._id);
-		const result = await asOwner(REPLACE_PROJECT_FILE_TOOL_NAME, {
+		const result = await asOwner(REPLACE_KNOWLEDGE_FILE_TOOL_NAME, {
 			name: "Theirs",
 			text: "owner v2",
 		});
@@ -538,7 +548,7 @@ describe("replace_project_file", () => {
 	it("works with the project full to its file limit, since the old file is not counted", async () => {
 		const { projectId, owner } = await setup();
 		const { run } = await toolsFor(projectId, owner.user._id);
-		await run(ADD_PROJECT_FILE_TOOL_NAME, { name: "Last", text: "one" });
+		await run(ADD_KNOWLEDGE_FILE_TOOL_NAME, { name: "Last", text: "one" });
 		const { ensureProjectSpace } = await import("$lib/server/projects");
 		const { baseId } = await ensureProjectSpace(await projectOf(projectId), {
 			token: "tok",
@@ -567,7 +577,7 @@ describe("replace_project_file", () => {
 				updatedAt: new Date(),
 			})) as never
 		);
-		const result = await run(REPLACE_PROJECT_FILE_TOOL_NAME, { name: "Last", text: "two" });
+		const result = await run(REPLACE_KNOWLEDGE_FILE_TOOL_NAME, { name: "Last", text: "two" });
 		expect(result).toHaveProperty("resultText");
 		expect(await rowsOf(projectId)).toHaveLength(PROJECT_FILES_MAX_COUNT);
 	});
@@ -575,10 +585,13 @@ describe("replace_project_file", () => {
 	it("keeps a searchable old file when the new one could be read but not indexed", async () => {
 		const { projectId, owner } = await setup();
 		const { run } = await toolsFor(projectId, owner.user._id);
-		await run(ADD_PROJECT_FILE_TOOL_NAME, { name: "Spec.md", text: "original text" });
+		await run(ADD_KNOWLEDGE_FILE_TOOL_NAME, { name: "Spec.md", text: "original text" });
 		ingest.fail = "Embedding failed.";
 		ingest.failKeepsText = true;
-		const result = await run(REPLACE_PROJECT_FILE_TOOL_NAME, { name: "Spec.md", text: "new text" });
+		const result = await run(REPLACE_KNOWLEDGE_FILE_TOOL_NAME, {
+			name: "Spec.md",
+			text: "new text",
+		});
 		expect(result).toMatchObject({ error: expect.stringContaining("is unchanged") });
 		expect((await rowsOf(projectId))[0].text).toBe("original text");
 	});
@@ -586,9 +599,12 @@ describe("replace_project_file", () => {
 	it("keeps the old file when the new one cannot be read", async () => {
 		const { projectId, owner } = await setup();
 		const { run } = await toolsFor(projectId, owner.user._id);
-		await run(ADD_PROJECT_FILE_TOOL_NAME, { name: "Spec.md", text: "original text" });
+		await run(ADD_KNOWLEDGE_FILE_TOOL_NAME, { name: "Spec.md", text: "original text" });
 		ingest.fail = "It is a scan.";
-		const result = await run(REPLACE_PROJECT_FILE_TOOL_NAME, { name: "Spec.md", text: "new text" });
+		const result = await run(REPLACE_KNOWLEDGE_FILE_TOOL_NAME, {
+			name: "Spec.md",
+			text: "new text",
+		});
 		expect(result).toMatchObject({ error: expect.stringContaining("is unchanged") });
 		const rows = await rowsOf(projectId);
 		expect(rows).toHaveLength(1);
@@ -596,16 +612,16 @@ describe("replace_project_file", () => {
 	});
 });
 
-describe("list_project_files", () => {
+describe("list_knowledge_files", () => {
 	it("lists names, sizes, pinned, who added them and the room left", async () => {
 		const { projectId, owner } = await setup();
 		const { run } = await toolsFor(projectId, owner.user._id);
-		expect(await run(LIST_PROJECT_FILES_TOOL_NAME, {})).toMatchObject({
+		expect(await run(LIST_KNOWLEDGE_FILES_TOOL_NAME, {})).toMatchObject({
 			resultText: expect.stringContaining("no files yet"),
 		});
-		await run(ADD_PROJECT_FILE_TOOL_NAME, { name: "Plan", text: "hello" });
+		await run(ADD_KNOWLEDGE_FILE_TOOL_NAME, { name: "Plan", text: "hello" });
 		await memberFile(projectId, owner.user._id, "Brief.md", "uploaded brief");
-		const result = await run(LIST_PROJECT_FILES_TOOL_NAME, {});
+		const result = await run(LIST_KNOWLEDGE_FILES_TOOL_NAME, {});
 		if (!("resultText" in result)) throw new Error(JSON.stringify(result));
 		expect(result.resultText).toContain(
 			"- Plan.md: 5 characters, not pinned, added by the assistant in your chat (you can replace it)"

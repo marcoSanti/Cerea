@@ -67,12 +67,12 @@ test("the assistant keeps a note and a file in the project's files, and lists th
 		toolCalls: [
 			{
 				id: "call_note",
-				name: "add_project_file",
+				name: "add_knowledge_file",
 				arguments: JSON.stringify({ name: "Export decision", text: DECISION }),
 			},
 			{
 				id: "call_file",
-				name: "add_project_file",
+				name: "add_knowledge_file",
 				arguments: JSON.stringify({ from_file: "budget.md" }),
 			},
 		],
@@ -136,7 +136,7 @@ test("the assistant keeps a note and a file in the project's files, and lists th
 
 	// A later turn in the same chat lists the files: the answer reaches the model.
 	await mockOpenAI.setDefaultScenario({
-		toolCalls: [{ id: "call_list", name: "list_project_files", arguments: "{}" }],
+		toolCalls: [{ id: "call_list", name: "list_knowledge_files", arguments: "{}" }],
 		content: ["Those", " are", " the", " files."],
 		chunkDelayMs: 10,
 		finishReason: "stop",
