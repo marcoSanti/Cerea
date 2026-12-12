@@ -85,10 +85,8 @@ h2 {
 	margin: 0 0 var(--sp-2);
 }
 h3 {
-	font-size: var(--fs-xs);
+	font-size: var(--fs-sm);
 	font-weight: 600;
-	letter-spacing: 0.04em;
-	text-transform: uppercase;
 	color: var(--muted);
 	margin: var(--sp-5) 0 var(--sp-1);
 }

@@ -340,7 +340,7 @@ function renderGalopin() {
 		action = pair;
 	} else if (i.pairing === "none") {
 		headline.textContent = `Not paired with ${i.serverName} yet`;
-		detail.textContent = `Pairing lets ${i.serverName} use files, connectors and a browser on this computer.`;
+		detail.textContent = `Pairing lets ${i.serverName} run coding sessions, use a browser and reach your connectors and files on this computer.`;
 		primary.textContent = "Pair this computer";
 		options.hidden = false;
 		action = pair;
@@ -352,13 +352,13 @@ function renderGalopin() {
 		action = () => void run("sign in", call("galopin:signin"));
 	} else if (i.running) {
 		tone = "ok";
-		headline.textContent = `Paired with ${i.serverName}, and running`;
-		detail.textContent = "Cerea can reach this computer while the app is open.";
+		headline.textContent = `Connected to ${i.serverName}`;
+		detail.textContent = `While this app is open, ${i.serverName} can run coding sessions, use the browser and reach the connectors on this computer. Stop cuts the connection; the pairing is kept.`;
 		primary.textContent = "Stop";
 		action = () => void run("stop", call("galopin:stop"));
 	} else {
-		headline.textContent = `Paired with ${i.serverName}, but stopped`;
-		detail.textContent = "Cerea cannot reach this computer until galopin starts.";
+		headline.textContent = `Paired with ${i.serverName}, not connected`;
+		detail.textContent = `${i.serverName} cannot use this computer (coding sessions, browser, connectors) until you start the connection.`;
 		primary.textContent = "Start";
 		action = () => void run("start", call("galopin:start"));
 	}

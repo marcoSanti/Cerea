@@ -7,6 +7,7 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+- **Desktop app: the pairing card says what pairing gives.** "Paired with Cerea, and running" is now "Connected to Cerea", with what Cerea can then use on this computer (coding sessions, the browser, the connectors); a stopped connection says the same about what is cut off. Section titles are in sentence case, not capitals.
 - **Quieter project settings and menus (#600).** The project settings page is about a third shorter: one card per group with dividers instead of a card per item, one line of help per section, plain list rows for files, notes and shares, and a stacked share form and full-width buttons on a phone. The knowledge base, Settings, Models and Schedules help text is shorter too, with the same warnings. Italian updated ("Aggiunta da te"). No setting added or removed.
 
 ## v0.83.0 — 2026-12-12
