@@ -7,6 +7,8 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+- **Agents:** a new setting, _Sessions started from a chat begin in_ (Plan, Ask, Auto or Allow; default Ask), sets the step for sessions a chat starts when no project agent profile applies. A project's profile still comes first.
+
 ## v0.85.0 — 2026-12-13
 
 Pins: Cerea `0.85.0` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.38.1`, opencode `2.4.4`, goose `1.61.1`.

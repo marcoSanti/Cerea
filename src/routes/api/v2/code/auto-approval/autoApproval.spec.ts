@@ -73,6 +73,44 @@ const mine = {
 	perClass: { edit: "reviewer" },
 };
 
+describe("the session start step setting", () => {
+	const stepOf = async (userId: ObjectId) =>
+		(
+			(await (await GET_SETTINGS(as(userId))).json()) as {
+				settings: { sessionStartStep: string };
+			}
+		).settings.sessionStartStep;
+
+	it("defaults to Ask, round-trips each step, and is kept by a save that omits it", async () => {
+		expect(await stepOf(alice)).toBe("ask");
+		for (const step of ["deny", "auto", "allow", "ask"]) {
+			expect(
+				await status(
+					() => PUT_SETTINGS(as(alice, { ...mine, sessionStartStep: step })) as Promise<Response>
+				)
+			).toBe(200);
+			expect(await stepOf(alice)).toBe(step);
+		}
+		await PUT_SETTINGS(as(alice, { ...mine, sessionStartStep: "auto" }));
+		await PUT_SETTINGS(as(alice, mine));
+		expect(await stepOf(alice)).toBe("auto");
+		expect(await stepOf(bob)).toBe("ask");
+	});
+
+	it("refuses a value that is not a step and reads a bad stored one as Ask", async () => {
+		expect(
+			await status(
+				() => PUT_SETTINGS(as(alice, { ...mine, sessionStartStep: "root" })) as Promise<Response>
+			)
+		).toBe(400);
+		await collections.agentReviewUserSettings.insertOne({
+			userId: alice,
+			sessionStartStep: 7,
+		} as never);
+		expect(await stepOf(alice)).toBe("ask");
+	});
+});
+
 describe("GET /api/v2/code/auto-approval", () => {
 	it("says noDecisionModel only when the catalogue is empty (or there is no gateway), never when it is merely unreachable", async () => {
 		const flag = async () =>

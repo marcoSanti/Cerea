@@ -3,7 +3,7 @@
  * machine's permission asks while a session is on Auto, and the log of what the reviewer did. The
  * administrator only switches the reviewer on for the deployment.
  */
-import type { PermissionClass } from "$lib/types/machineProtocol";
+import type { PermissionClass, PermissionStep } from "$lib/types/machineProtocol";
 
 /** What happens to a class in Auto (ADR 0109 amendment): it runs with no card, a decision-model
  * reviewer answers the card, or the user does. `rules` (Secret rules, C175, ADR 0107 amendment) is
@@ -55,6 +55,9 @@ export interface AgentReviewSettings {
 	/** `loop` is always "you": the reviewer has no transcript. */
 	perClass: Record<PermissionClass, ReviewAnswerer>;
 	maxPerHourPerMachine: number;
+	/** The step a session started from a chat begins in when no project profile applies; the model
+	 * never chooses it. Plan ("deny"), Ask, Auto or Allow; anything else reads as Ask. */
+	sessionStartStep: PermissionStep;
 	updatedAt?: Date;
 	/** Earlier deployment-level documents carried this; nothing reads it any more. */
 	testedFingerprint?: string | null;
