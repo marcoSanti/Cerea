@@ -60,7 +60,7 @@ function testMs(raw: string | undefined, fallback: number): number {
 
 export const wakeConfig = {
 	/** Sessions ending within this of each other make one wake. */
-	debounceMs: testMs(config.CHAT_WAKE_DEBOUNE_MS, 20_000),
+	debounceMs: testMs(config.CHAT_WAKE_DEBOUNCE_MS, 20_000),
 	/** A burst of ends never delays the wake longer than this after the first. */
 	maxDebounceMs: 60_000,
 	/** How long a wake waits before looking again at a chat whose turn is still generating. */

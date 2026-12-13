@@ -7,7 +7,7 @@
  *
  * The stack runs without a gateway preset, so no background grant is needed (`backgroundToken`
  * answers ok without a token); the grant's own paths are in `chatWake.spec.ts`. The debounce and
- * the runner's tick are scaled down by `CHAT_WAKE_DEBOUNE_MS` / `CHAT_WAKE_TICK_MS` in
+ * the runner's tick are scaled down by `CHAT_WAKE_DEBOUNCE_MS` / `CHAT_WAKE_TICK_MS` in
  * `playwright.config.ts` (test knobs, 2 s and 0.5 s here; production is 20 s and 10 s).
  */
 import { randomUUID } from "node:crypto";
