@@ -276,6 +276,9 @@ export default defineConfig({
 				GENERATION_REAP_INTERVAL_MS: "1000",
 				GENERATION_REAP_AFTER_MS: "5000",
 				GENERATION_HEARTBEAT_MS: "1000",
+				// A chat picks up an ended agent session after 20 s by default (ADR 0106); the wake spec waits 2 s.
+				CHAT_WAKE_DEBOUNE_MS: "2000",
+				CHAT_WAKE_TICK_MS: "500",
 				// The /code surface's own tests mount it; the flag is the same
 				// gate production sets (the route 404s without it).
 				CODE_AGENTS_ENABLED: "true",

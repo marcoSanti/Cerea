@@ -31,6 +31,7 @@
 
 import { ObjectId } from "mongodb";
 import { collections } from "$lib/server/database";
+import { config } from "$lib/server/config";
 import { logger } from "$lib/server/logger";
 import { onExit } from "$lib/server/exitHandler";
 import { codeAgentsEnabled } from "$lib/server/codeEnabled";
@@ -51,9 +52,15 @@ import { notifyUser } from "$lib/server/push/notify";
 import { MessageUpdateType } from "$lib/types/MessageUpdate";
 import type { ChatWake, WakeOutcome, WakeSession } from "$lib/types/AgentWake";
 
+/** A test-only override (ms) from the environment; anything but a positive number is the default. */
+function testMs(raw: string | undefined, fallback: number): number {
+	const parsed = raw ? parseInt(raw, 10) : NaN;
+	return parsed > 0 ? parsed : fallback;
+}
+
 export const wakeConfig = {
 	/** Sessions ending within this of each other make one wake. */
-	debounceMs: 20_000,
+	debounceMs: testMs(config.CHAT_WAKE_DEBOUNE_MS, 20_000),
 	/** A burst of ends never delays the wake longer than this after the first. */
 	maxDebounceMs: 60_000,
 	/** How long a wake waits before looking again at a chat whose turn is still generating. */
@@ -63,7 +70,7 @@ export const wakeConfig = {
 	/** Automatic wakes (turns) per chat per hour; past it an end only pushes. */
 	maxPerHour: 5,
 	leaseMs: 2 * 60_000,
-	tickMs: 10_000,
+	tickMs: testMs(config.CHAT_WAKE_TICK_MS, 10_000),
 	maxAttempts: 3,
 	maxPerTick: 10,
 };
