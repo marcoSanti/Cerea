@@ -8,6 +8,7 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 ## Unreleased
 
 - **Auto reviewer: read-only commands outside the workspace no longer come to you.** The default reviewer policy said both "read-only inspection is fine" and "nothing outside the workspace", so a plain `ls` of a backup disk scored as a coin toss (37%) and asked. It now says read-only inspection is fine anywhere on the computer, and keeps saying no to changing, deleting or moving anything outside the workspace, reading credentials or keys, sending data elsewhere and escalating privileges. Users on the default policy get the new text automatically; a policy you wrote yourself is unchanged. Three standard test cases cover it.
+- **Desktop app: no sign-in choice when pairing.** The pairing options no longer ask how to sign in: the app always uses the browser on this computer, and switches to a code typed on another device by itself when the identity provider needs it. `galopin enroll --device` and `--loopback` stay for the command line.
 ## v0.85.0 — 2026-12-13
 
 Pins: Cerea `0.85.0` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.38.1`, opencode `2.4.4`, goose `1.61.1`.
