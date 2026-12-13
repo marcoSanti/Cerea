@@ -7,6 +7,8 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+- **Projects: no remarks about retrieved passages, no self-echo.** Answers in a project no longer end with remarks about the retrieved passages, and a chat no longer gets its own recent turns back as passages.
+- **Chats pick themselves up to 20 times an hour.** A chat whose coding-agent sessions end now carries on by itself up to 20 times per hour (was 5) before it only notifies.
 - **Desktop app: no sign-in choice when pairing.** The pairing options no longer ask how to sign in: the app always uses the browser on this computer, and switches to a code typed on another device by itself when the identity provider needs it. `galopin enroll --device` and `--loopback` stay for the command line.
 ## v0.85.0 — 2026-12-13
 

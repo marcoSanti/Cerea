@@ -1487,7 +1487,7 @@
 	"chat.agent_session.state_working": "Working",
 	"chat.agent_session.wake_needs_access": "To let this chat carry on by itself when an agent finishes, give it your background sign-in. Until then it only tells you.",
 	"chat.agent_session.wake_needs_access_action": "Sign in to allow it",
-	"chat.agent_session.wake_paused": "This chat already carried on by itself five times in the last hour, so this time it only tells you.",
+	"chat.agent_session.wake_paused": "This chat already carried on by itself {count} times in the last hour, so this time it only tells you.",
 	"chat.code_card.collapse": "Collapse code output",
 	"chat.code_card.expand": "Expand code output",
 	"chat.code_card.failed": "Failed",

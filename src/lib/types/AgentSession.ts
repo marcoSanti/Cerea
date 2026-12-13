@@ -29,7 +29,7 @@ export interface AgentSessionCard {
 	 * A one-line note under the card about the chat picking itself up when the session ends (ADR 0106
 	 * amendment). `needs-access`: it cannot without the user's background sign-in, shown once on the
 	 * first start from a chat and again when a session ends with no access. `paused`: this chat has
-	 * been picked up five times in the last hour, so this end only notified.
+	 * been picked up `WAKE_MAX_PER_HOUR` times in the last hour, so this end only notified.
 	 */
 	wake?: "needs-access" | "paused";
 }
