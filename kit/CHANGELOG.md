@@ -7,6 +7,7 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+- **Desktop app: no sign-in choice when pairing.** The pairing options no longer ask how to sign in: the app always uses the browser on this computer, and switches to a code typed on another device by itself when the identity provider needs it. `galopin enroll --device` and `--loopback` stay for the command line.
 ## v0.85.0 — 2026-12-13
 
 Pins: Cerea `0.85.0` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.38.1`, opencode `2.4.4`, goose `1.61.1`.

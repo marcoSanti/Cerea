@@ -664,12 +664,12 @@ function pairArg() {
 		.value.split("\n")
 		.map((l) => l.trim())
 		.filter(Boolean);
-	const flow = $<HTMLSelectElement>("p-flow").value as "auto" | "device" | "loopback";
+	// No sign-in choice in the app: galopin picks the flow (the browser here, the code where the
+	// identity provider needs it). `galopin enroll --device|--loopback` stays for the command line.
 	const arg = agent.checked
 		? {
 				agent: true,
 				engine: $<HTMLSelectElement>("p-engine").value as "opencode" | "goose" | "vibe",
-				flow,
 				defaultGroup: checked("p-default-group"),
 				noTerminal: checked("p-no-terminal"),
 				noFiles: checked("p-no-files"),
@@ -677,7 +677,7 @@ function pairArg() {
 				allowProjectConfig: checked("p-project-config"),
 				...(roots.length ? { workspaceRoots: roots } : {}),
 			}
-		: { agent: false, flow };
+		: { agent: false };
 	return JSON.parse(JSON.stringify(arg));
 }
 
