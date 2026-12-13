@@ -215,7 +215,7 @@ describe("projectContext with conversation-attached bases", () => {
 		expect(context).toBe("Answer in British English.");
 	});
 
-	it("still indexes past chats into the search alongside attached bases", async () => {
+	it("does not search a space that holds only past chats, whatever the switch says (ADR 0139)", async () => {
 		const project = makeProject({
 			knowledgeBaseIds: ["b1b1b1b1b1b1b1b1b1b1b1b1"],
 			indexPastChats: true,
@@ -232,7 +232,6 @@ describe("projectContext with conversation-attached bases", () => {
 		expect(searchedBases().sort()).toEqual([
 			"b1b1b1b1b1b1b1b1b1b1b1b1",
 			"c1c1c1c1c1c1c1c1c1c1c1c1",
-			"d1d1d1d1d1d1d1d1d1d1d1d1",
 		]);
 	});
 
@@ -360,9 +359,9 @@ describe("projectContext: the levels, in order", () => {
 		});
 	}
 
-	it("puts instructions, pinned files, notes, then the searched files, linked bases and past chats", async () => {
+	it("puts instructions, pinned files, notes, then the searched files and linked bases", async () => {
 		const context = (await build(ownerId, true)) as string;
-		const at = ["LEVEL1", "LEVEL2", "LEVEL3", "LEVEL4A", "LEVEL4B", "LEVEL5"].map((tag) =>
+		const at = ["LEVEL1", "LEVEL2", "LEVEL3", "LEVEL4A", "LEVEL4B"].map((tag) =>
 			context.indexOf(tag)
 		);
 		expect(at.every((index) => index >= 0)).toBe(true);
@@ -411,18 +410,23 @@ describe("projectContext: the levels, in order", () => {
 		expect(callers.get(spaceId.toString())).toBe(ownerId.toString());
 	});
 
-	it("leaves the past chats out of the space while that switch is off, and still searches the files", async () => {
+	it("never returns past-chat transcripts in the prompt, with the switch on or off (ADR 0139)", async () => {
 		const database = await import("$lib/server/database");
-		await database.collections.projects.updateOne(
-			{ _id: projectId },
-			{ $set: { indexPastChats: false } }
-		);
-		await build(ownerId, true);
-		const spaceCall = searchBaseMock.mock.calls.find((call) => call[0] === spaceId.toString());
-		expect(spaceCall?.[4]).toEqual({ excludeSourceRefPrefix: "chat:conversation:" });
+		for (const indexPastChats of [true, false]) {
+			await database.collections.projects.updateOne(
+				{ _id: projectId },
+				{ $set: { indexPastChats } }
+			);
+			searchBaseMock.mockClear();
+			const context = (await build(ownerId, true)) as string;
+			expect(context).not.toContain("past chat");
+			expect(context).not.toContain("LEVEL5");
+			const spaceCall = searchBaseMock.mock.calls.find((call) => call[0] === spaceId.toString());
+			expect(spaceCall?.[4]).toEqual({ excludeSourceRefPrefix: "chat:conversation:" });
+		}
 	});
 
-	it("does not search a space that holds no file while past chats are off", async () => {
+	it("does not search a space that holds no file", async () => {
 		const database = await import("$lib/server/database");
 		await database.collections.projects.updateOne(
 			{ _id: projectId },

@@ -42,6 +42,8 @@ export const EXTERNAL_BUILTIN_TOOLS: ReadonlySet<string> = new Set([
 	"agent_read",
 	// What a browsing sub-agent read on the web (ADR 0116).
 	"browse",
+	// Earlier chats of the project, written by its members and by models (ADR 0139).
+	"search_past_chats",
 ]);
 
 /**

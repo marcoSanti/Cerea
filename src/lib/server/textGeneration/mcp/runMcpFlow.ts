@@ -375,6 +375,13 @@ export async function* runMcpFlow({
 	const filesProject = await (
 		await import("$lib/server/projects")
 	).projectForFiles(conv.projectId, locals);
+	// Searching the project's earlier chats (ADR 0139): a member, knowledge on, the switch on.
+	const pastChatsProject = await (
+		await import("$lib/server/projects")
+	).projectForPastChats(conv.projectId, locals);
+	const pastChatsCaller = pastChatsProject
+		? await (await import("$lib/server/knowledge/service")).callerFrom(locals as App.Locals)
+		: undefined;
 	// The user's own knowledge bases of this chat (attached, or linked to its project) that the
 	// assistant may add files to: only those they own.
 	const knowledgeWrite = await (
@@ -518,6 +525,9 @@ export async function* runMcpFlow({
 		memoryEnabled: memoryAllowed,
 		...(memoryProject ? { projectMemoryProjectId: memoryProject._id } : {}),
 		...(filesProject ? { projectFilesProject: filesProject } : {}),
+		...(pastChatsProject && pastChatsCaller
+			? { pastChats: { project: pastChatsProject, caller: pastChatsCaller } }
+			: {}),
 		...(knowledgeWrite ? { knowledgeWrite } : {}),
 		askUserQuestionEnabled: (
 			await import("$lib/server/askUserQuestionEnabled")
