@@ -18,6 +18,7 @@ import { PERMISSION_CLASSES } from "$lib/types/machineProtocol";
 import {
 	DEFAULT_INSTRUCTIONS,
 	LEGACY_DEFAULT_INSTRUCTIONS,
+	PREVIOUS_DEFAULT_INSTRUCTIONS,
 	isDefaultPolicy,
 	shownPolicy,
 	storedPolicy,
@@ -138,6 +139,16 @@ describe("a user's settings", () => {
 		await saveUserReviewSettings(user, { instructions: DEFAULT_INSTRUCTIONS });
 		expect((await getUserReviewSettings(user)).instructions).toBe("");
 		await saveUserReviewSettings(user, { instructions: "" });
+		expect((await getUserReviewSettings(user)).instructions).toBe("");
+	});
+
+	it("keep the previous default (before reads anywhere were allowed) meaning 'use the default'", async () => {
+		await saveUserReviewSettings(user, { instructions: PREVIOUS_DEFAULT_INSTRUCTIONS });
+		expect((await getUserReviewSettings(user)).instructions).toBe("");
+		await collections.agentReviewUserSettings.updateOne(
+			{ userId: user },
+			{ $set: { instructions: PREVIOUS_DEFAULT_INSTRUCTIONS } }
+		);
 		expect((await getUserReviewSettings(user)).instructions).toBe("");
 	});
 
