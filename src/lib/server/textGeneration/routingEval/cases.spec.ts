@@ -72,6 +72,9 @@ describe("the files connector cases (ADR 0138)", () => {
 		const find = { name: "search_files", args: {} };
 		expect(bodyOf([find, { name: "doc_read", args: { file: "Budget.docx" } }])).toBe("files-doc");
 		expect(bodyOf([find, { name: "look_doc", args: {} }])).toBe("files-doc");
+		expect(
+			bodyOf([find, { name: "add_knowledge_file", args: { from_file: "Budget report.docx" } }])
+		).toBe("kb");
 		expect(bodyOf([find, { name: "read_document", args: {} }])).toBe("files");
 	});
 });
