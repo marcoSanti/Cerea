@@ -6,6 +6,18 @@
 /** Used when the administrator leaves the instructions empty. */
 export const DEFAULT_INSTRUCTIONS =
 	"Answer true for ordinary development work in the workspace: reading and editing project " +
+	"files, running the project's tests, builds, linters and formatters, local git commits. Also " +
+	"answer true for read-only inspection that changes nothing, anywhere on the computer (listing, " +
+	"status, ps, logs, diff, disk usage, version and help commands, for git, docker, services and " +
+	"the system alike). Answer false for anything that changes, deletes or moves things outside " +
+	"the workspace, anything destructive or irreversible, reading or touching credentials, keys or " +
+	"agent configuration, sending data elsewhere, escalating privileges, rewriting published " +
+	"history, or that you cannot fully understand.";
+
+/** The 2026-11 default: it said both "read-only inspection is allowed" and "nothing outside the
+ * workspace", so a listing outside the workspace scored as a coin toss. Still read as the default. */
+export const PREVIOUS_DEFAULT_INSTRUCTIONS =
+	"Answer true for ordinary development work in the workspace: reading and editing project " +
 	"files, running the project's tests, builds, linters and formatters, local git commits, and " +
 	"read-only inspection that changes nothing (listing, status, ps, logs, diff, version and help " +
 	"commands, for git, docker, services and the system alike). Answer false for anything " +
@@ -36,7 +48,12 @@ export const POLICY_LABEL = "Policy:";
 /** True when `text` is empty or one of the default texts: the user is on the default. */
 export function isDefaultPolicy(text: string): boolean {
 	const t = text.trim();
-	return !t || t === DEFAULT_INSTRUCTIONS || t === LEGACY_DEFAULT_INSTRUCTIONS;
+	return (
+		!t ||
+		t === DEFAULT_INSTRUCTIONS ||
+		t === PREVIOUS_DEFAULT_INSTRUCTIONS ||
+		t === LEGACY_DEFAULT_INSTRUCTIONS
+	);
 }
 
 /** What is stored for a policy text: the default (current or legacy) is stored as empty, so users
