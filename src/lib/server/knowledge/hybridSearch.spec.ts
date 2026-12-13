@@ -251,6 +251,24 @@ describe.skipIf(!TEST_DATABASE_URL)("hybrid search", () => {
 		expect(titles(hidden)).not.toContain("Chat transcript");
 		expect(hidden.data.some((d) => d.source_ref?.startsWith("chat:"))).toBe(false);
 
+		// A list of prefixes leaves out only those: this chat, not the other.
+		const other = await svc.search(
+			id,
+			owner,
+			"tok",
+			{ query: "KX-90417/B", max_num_results: 10 },
+			{ excludeSourceRefPrefix: ["chat:two"] }
+		);
+		expect(titles(other)).toContain("Chat transcript");
+		const same = await svc.search(
+			id,
+			owner,
+			"tok",
+			{ query: "KX-90417/B", max_num_results: 10 },
+			{ excludeSourceRefPrefix: ["chat:one"] }
+		);
+		expect(titles(same)).not.toContain("Chat transcript");
+
 		// A passage whose document row is gone ("no row, no passage") never ranks.
 		const row = await pg.query(
 			"SELECT document_id FROM knowledge_chunks WHERE text LIKE '%Turin%'"

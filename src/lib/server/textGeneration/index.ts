@@ -214,6 +214,7 @@ async function* textGenerationWithoutTitle(
 				question: lastUser?.content ?? "",
 				token: ctx.locals?.token,
 				locals: ctx.locals,
+				conversationId: conv._id,
 			});
 			// What the project IS (instructions, pinned files, notes) is the same text every turn, so it
 			// stays in the system prompt. What was FOUND for this question differs every turn: in the

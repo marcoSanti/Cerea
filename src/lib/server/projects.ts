@@ -348,8 +348,10 @@ export async function projectContextParts(options: {
 	token: string | undefined;
 	/** The generation's locals: who is asking, for the store's reach checks. */
 	locals: App.Locals | undefined;
+	/** The conversation being answered: its own transcript is never retrieved back into it. */
+	conversationId?: ObjectId | string;
 }): Promise<{ standing?: string; retrieved?: string }> {
-	const { project, question, token, locals } = options;
+	const { project, question, token, locals, conversationId } = options;
 	const parts: string[] = [];
 	const retrievedParts: string[] = [];
 
@@ -432,6 +434,7 @@ export async function projectContextParts(options: {
 							baseId: spaceId,
 							caller: await memoryCaller(spaceId, project),
 							chats: project.indexPastChats,
+							excludeConversationId: conversationId,
 						}
 					: undefined,
 		});
@@ -445,9 +448,7 @@ export async function projectContextParts(options: {
 		const fromFiles = passages.filter((hit) => inSpace(hit) && !isChat(hit));
 		if (fromFiles.length > 0) {
 			retrievedParts.push(
-				"The following passages come from this project's files. Use them where " +
-					"they are relevant and say which one you used; ignore them where they are " +
-					`not.\n\n${fenceRetrievedPassages("this project's files", render(fromFiles))}`
+				`The following passages come from this project's files. ${PASSAGE_USE}\n\n${fenceRetrievedPassages("this project's files", render(fromFiles))}`
 			);
 		}
 		const fromKnowledge = passages.filter((hit) => !inSpace(hit));
@@ -458,9 +459,7 @@ export async function projectContextParts(options: {
 			const source =
 				conversationBases.length > 0 ? "this conversation's knowledge" : "this project's knowledge";
 			retrievedParts.push(
-				`The following passages come from ${source}. Use them where ` +
-					"they are relevant and say which one you used; ignore them where they are " +
-					`not.\n\n${fenceRetrievedPassages(source, render(fromKnowledge))}`
+				`The following passages come from ${source}. ${PASSAGE_USE}\n\n${fenceRetrievedPassages(source, render(fromKnowledge))}`
 			);
 		}
 
@@ -468,9 +467,7 @@ export async function projectContextParts(options: {
 		const fromPastChats = passages.filter((hit) => inSpace(hit) && isChat(hit));
 		if (fromPastChats.length > 0) {
 			retrievedParts.push(
-				"The following passages come from this project's own past conversations. Use them " +
-					"where they are relevant and say which one you used; ignore them where they are " +
-					`not.\n\n${fenceRetrievedPassages("this project's past chats", render(fromPastChats))}`
+				`The following passages come from this project's own past conversations. ${PASSAGE_USE}\n\n${fenceRetrievedPassages("this project's past chats", render(fromPastChats))}`
 			);
 		}
 	}
@@ -481,8 +478,23 @@ export async function projectContextParts(options: {
 	};
 }
 
+/** What the model is told to do with retrieved passages; one sentence for all three kinds. */
+const PASSAGE_USE =
+	"Use them where they help and say which one you used. If none helps, answer without mentioning them.";
+
 /** A passage, and the base it came from — the split between levels 4 and 5. */
 type RetrievedPassage = GatewaySearchHit & { baseId: string };
+
+/** What a search of the project's own space leaves out: all chats when off, else just this one. */
+function spaceFilter(memory: {
+	chats: boolean;
+	excludeConversationId?: ObjectId | string;
+}): { excludeSourceRefPrefix: string | string[] } | undefined {
+	if (!memory.chats) return { excludeSourceRefPrefix: CONVERSATION_SOURCE_PREFIX };
+	return memory.excludeConversationId
+		? { excludeSourceRefPrefix: [conversationSourceRef(memory.excludeConversationId)] }
+		: undefined;
+}
 
 async function retrieve(options: {
 	bases: string[];
@@ -495,7 +507,13 @@ async function retrieve(options: {
 	 * The project's own space, read as its owner (see the header). `chats` off
 	 * leaves the past-chat transcripts in it out of the results.
 	 */
-	memory?: { baseId: string; caller: Caller | undefined; chats: boolean };
+	memory?: {
+		baseId: string;
+		caller: Caller | undefined;
+		chats: boolean;
+		/** With chats on, this conversation's own transcript is still left out. */
+		excludeConversationId?: ObjectId | string;
+	};
 }): Promise<RetrievedPassage[]> {
 	const { bases, question, limit, token, projectName, caller, memory } = options;
 	const hits: RetrievedPassage[] = [];
@@ -508,9 +526,7 @@ async function retrieve(options: {
 				isSpace && memory.caller ? memory.caller : caller,
 				token,
 				{ query: question, max_num_results: limit },
-				isSpace && !memory.chats
-					? { excludeSourceRefPrefix: CONVERSATION_SOURCE_PREFIX }
-					: undefined
+				isSpace ? spaceFilter(memory) : undefined
 			);
 			hits.push(...answer.data.map((hit) => ({ ...hit, baseId })));
 		} catch (err) {
