@@ -209,6 +209,11 @@ export function attachmentMountNotice(name: string): string {
 	return `Its full text is below, already read. The file is also available to code at ${MOUNT_ROOT}/${name} (its current version, if it has been edited), for computation such as counting, searching at scale or transforming, not to read it again.`;
 }
 
+/** The short line beside an attached image: its path, for view_image and code. */
+export function imageMountNotice(name: string): string {
+	return `[image attached: ${MOUNT_ROOT}/${name}]`;
+}
+
 export type CapVerdict = "ok" | "file" | "total";
 
 /** Whether `size` more bytes fit under both caps, `mountedBytes` already in. */

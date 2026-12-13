@@ -8,6 +8,7 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 ## Unreleased
 
 - **A chat picks up when an agent session it started ends (#618, ADR 0106).** When a coding-agent session that a chat started or last prompted finishes or fails, that chat carries on by itself: it reads the result and goes on with the task, then marks the chat unread and sends a notification. Several sessions ending together make one pick-up, a chat that is still answering is waited for, and a chat is picked up at most five times an hour (after that it only notifies and leaves a card). It runs on the user's background sign-in, asked for once on the chat's first start; without it the chat only notifies and shows a line saying how to allow it. A tool that needs approval is parked as a card, as in any chat. An open chat shows the pick-up as it happens, with no reload; a scheduled run into an open chat does too. No setting added; it follows the coding-agents and schedules switches.
+- Photos you attach: the assistant finds and zooms into them in fewer steps. It is told each photo's path, accepts crop regions written as fractions in either place, and is reminded when a phone photo is stored sideways so its measurements match what it sees.
 
 ## v0.84.0 — 2026-12-12
 
