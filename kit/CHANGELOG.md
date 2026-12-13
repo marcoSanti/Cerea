@@ -7,6 +7,8 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+- Photos you attach: the assistant finds and zooms into them in fewer steps. It is told each photo's path, accepts crop regions written as fractions in either place, and is reminded when a phone photo is stored sideways so its measurements match what it sees.
+
 ## v0.84.0 — 2026-12-12
 
 Pins: Cerea `0.84.0` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.38.1`, opencode `2.4.4`, goose `1.61.1`.

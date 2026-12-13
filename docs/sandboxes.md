@@ -61,7 +61,7 @@ What differs is the engine, which the tool's description says:
   and 8 MB each per run; a figure drawn with matplotlib is saved as `figure-N.png` for the model, as in the browser.
   An image the code saves is shown to the user, not to the model: when the model can see images it
   has the `view_image` tool (the file at `/mnt/output/<name>` or `/mnt/data/<name>`, with an optional
-  `crop` and `rotate`) to look at it, for example to zoom into a region of a photographed page.
+  `crop` and `rotate`) to look at it, for example to zoom into a region of a photographed page. It measures a phone photo upright (EXIF applied) while PIL opens the raw file sideways, so its result says to use `PIL.ImageOps.exif_transpose` for such a photo; working crops belong in the working directory, only deliverables in `/mnt/output/`.
 - **Rich output.** Results come back as text, like the browser's: a DataFrame prints as a table. (A
   full Jupyter kernel, with inline HTML tables and widgets, is not used: the exec daemon in the image,
   `sandbox/exec-image/execd.py`, is a small standard-library program that keeps one interpreter and
