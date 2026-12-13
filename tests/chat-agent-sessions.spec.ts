@@ -36,8 +36,11 @@ test.describe("chat drives agent sessions: real machine", () => {
 	test.describe.configure({ timeout: 360_000 });
 
 	let machine: Machine | null = null;
+	let noWakes: ReturnType<typeof setInterval> | null = null;
 
 	test.afterEach(async () => {
+		if (noWakes) clearInterval(noWakes);
+		noWakes = null;
 		await machine?.stop();
 		machine = null;
 	});
@@ -50,6 +53,16 @@ test.describe("chat drives agent sessions: real machine", () => {
 	}) => {
 		const sub = `e2e-${randomUUID()}`;
 		const userId = await seedUser(db, session.sessionId, sub);
+		// A chat is woken when a session it started ends (ADR 0106, 2 s in this stack), and that turn
+		// would replay this test's scripted tool call as a second card. This spec scripts every turn
+		// itself, so the chat is made to forget its sessions as they are remembered; the wake itself
+		// is proven in chat-wakes-on-session-end.spec.ts.
+		noWakes = setInterval(() => {
+			void Promise.all([
+				db.collection("agentSessionChats").deleteMany({ userId }),
+				db.collection("chatWakes").deleteMany({ userId }),
+			]).catch(() => undefined);
+		}, 50);
 		// Every acting tool asks first: the card is part of what is proven.
 		await db
 			.collection("settings")

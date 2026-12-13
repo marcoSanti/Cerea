@@ -580,13 +580,19 @@
 		/>
 	</div>
 
+	<!-- The bottom margin is 8px on a phone, where the shell's safe-area padding
+	     adds the home indicator's room. A narrow desktop window (the desktop
+	     app with its tool panel open leaves ~540px, so this is the phone
+	     layout) has no such padding and a mouse: there the margin matches the
+	     wide layout's 16px, so the composer's border and 24px corners are not
+	     jammed against the window edge. -->
 	<!-- --scrollbar-gutter (measured by chatScroll) keeps the composer text
 	     aligned with the message column, whose content box is narrowed by
 	     the scroller's scrollbar-gutter on classic-scrollbar platforms. -->
 	<div
 		bind:clientHeight={composerHeight}
 		class={[
-			"composer-fade pointer-events-none absolute inset-x-0 bottom-0 z-0 mx-auto flex w-full max-w-[48rem] flex-col items-center justify-center bg-linear-to-t from-page via-page to-page/0 px-[calc(0.875rem+var(--scrollbar-gutter,0px))] pt-2 *:pointer-events-auto max-sm:pt-0 max-sm:pb-2 sm:px-[calc(1.25rem+var(--scrollbar-gutter,0px))] md:pb-4",
+			"composer-fade pointer-events-none absolute inset-x-0 bottom-0 z-0 mx-auto flex w-full max-w-[48rem] flex-col items-center justify-center bg-linear-to-t from-page via-page to-page/0 px-[calc(0.875rem+var(--scrollbar-gutter,0px))] pt-2 *:pointer-events-auto max-sm:pt-0 max-sm:pb-2 sm:px-[calc(1.25rem+var(--scrollbar-gutter,0px))] md:pb-4 max-sm:pointer-fine:pb-4",
 			// The first screen of a chat: the composer is the anchor, lifted off the floor so the
 			// greeting, the starters and the box read as one group (from `md` up; on a phone the
 			// composer stays at the bottom, where the keyboard and the thumb are). The page fade
