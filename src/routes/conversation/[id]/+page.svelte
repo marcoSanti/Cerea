@@ -41,6 +41,7 @@
 	import "katex/dist/katex.min.css";
 	import { updateDebouncer } from "$lib/utils/updates.js";
 	import { loading } from "$lib/stores/loading.js";
+	import { useActiveGenerationsStore } from "$lib/stores/activeGenerations.svelte";
 	import { streamStart } from "$lib/utils/haptics";
 	import { requireAuthUser } from "$lib/utils/auth.js";
 	import {
@@ -60,6 +61,7 @@
 	// Obtain the conversations store during component init (context must be read
 	// synchronously, not inside async callbacks or event handlers).
 	const convsStore = useConversationsStore();
+	const activeGenerations = useActiveGenerationsStore();
 
 	let convId = $derived(page.params.id ?? "");
 	let pending = $state(false);
@@ -922,6 +924,28 @@
 		} else if (!pending) {
 			$loading = false;
 		}
+	});
+
+	// A turn the server starts with nobody typing (a woken chat, a scheduled run) shows up live:
+	// the watcher's feed reports it for this conversation, and an idle page reloads its messages
+	// once per change, then the usual re-attach streams the reply. A turn this tab started is
+	// left to its own stream.
+	let lastServerTurnKey = "";
+	$effect(() => {
+		const running = activeGenerations.has(convId);
+		const parked = activeGenerations.parkedStatus(convId);
+		const latest = activeGenerations.latestMessageId(convId);
+		const key = `${running}:${parked ?? ""}:${latest ?? ""}`;
+		untrack(() => {
+			const previous = lastServerTurnKey;
+			lastServerTurnKey = key;
+			if (key === previous || !browser) return;
+			// Something of this conversation is live, or its latest turn is a message this page lacks.
+			const unseen = latest !== undefined && !messages.some((m) => m.id === latest);
+			if (!running && !parked && !unseen) return;
+			if ($loading || pending || writeMessageInFlight || reattachController) return;
+			void Promise.all([safeInvalidate(UrlDependency.Conversation), convsStore.refresh()]);
+		});
 	});
 
 	// No discovery here, by design: the reattach subscription is keyed by the

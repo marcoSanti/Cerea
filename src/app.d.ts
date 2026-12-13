@@ -29,7 +29,14 @@ declare global {
 			 * Set only on a turn the scheduler runs (`schedules/chatScheduleExecutor.ts`):
 			 * nobody is watching, so no browser sandbox, no approval cards, no questions.
 			 */
-			scheduledRun?: { permissionMode: "ask" | "allow" };
+			scheduledRun?: {
+				permissionMode: "ask" | "allow";
+				/**
+				 * A chat picking up after a coding-agent session it started ended (ADR 0106): a tool that needs
+				 * approval is parked as a card, as in any turn, instead of refused, and it resumes on the click.
+				 */
+				parkApprovals?: true;
+			};
 			/**
 			 * The id of the desktop window the turn was sent from (ADR 0122), when its page has the
 			 * browser link up. Only a hint: `windowFor` checks it is this user's live window.

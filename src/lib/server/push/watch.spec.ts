@@ -310,3 +310,78 @@ describe("the reviewer interposes on permission asks (ADR 0107)", () => {
 		expect(notify).toHaveBeenCalledOnce();
 	});
 });
+
+describe("a root session ending (ADR 0106 amendment: the chat that started it picks up)", () => {
+	const asked = (id = "p1"): NormalizedEvent =>
+		({ kind: "permission.asked", request: { id } }) as unknown as NormalizedEvent;
+	const replied = (id = "p1"): NormalizedEvent =>
+		({
+			kind: "permission.replied",
+			requestId: id,
+			decision: "once",
+			by: "user",
+		}) as NormalizedEvent;
+	const sessionEnded = vi.fn(async (..._args: unknown[]) => true);
+	const wakeDeps = { ...deps, sessionEnded };
+	const flush = () => new Promise((r) => setTimeout(r, 0));
+
+	beforeEach(() => sessionEnded.mockClear().mockResolvedValue(true));
+
+	it("tells the wake a finished root session, however short the turn, and leaves the push to it", async () => {
+		observeMachineEvent(me, "dev1", envelope(status("busy")), wakeDeps);
+		clock += LONG_TURN_MS + 1;
+		observeMachineEvent(me, "dev1", envelope(status("idle")), wakeDeps);
+		await flush();
+		expect(sessionEnded).toHaveBeenCalledWith(me, "dev1", "s1", "ended");
+		expect(notify).not.toHaveBeenCalled();
+	});
+
+	it("says failed when an error came in the turn", async () => {
+		observeMachineEvent(me, "dev1", envelope(status("busy")), wakeDeps);
+		observeMachineEvent(me, "dev1", envelope({ kind: "error", message: "x" }), wakeDeps);
+		observeMachineEvent(me, "dev1", envelope(status("idle")), wakeDeps);
+		await flush();
+		expect(sessionEnded).toHaveBeenCalledWith(me, "dev1", "s1", "failed");
+	});
+
+	it("keeps the ordinary long-turn push when no chat remembered the session", async () => {
+		sessionEnded.mockResolvedValue(false);
+		observeMachineEvent(me, "dev1", envelope(status("busy")), wakeDeps);
+		clock += LONG_TURN_MS + 1;
+		observeMachineEvent(me, "dev1", envelope(status("idle")), wakeDeps);
+		await flush();
+		expect(notify).toHaveBeenCalledOnce();
+		expect(firstCall()[2].title).toBe("An agent finished");
+	});
+
+	it("is not an end while an approval is open: only the end after the answer wakes the chat", async () => {
+		observeMachineEvent(me, "dev1", envelope(status("busy")), wakeDeps);
+		observeMachineEvent(me, "dev1", envelope(asked("p1")), wakeDeps);
+		observeMachineEvent(me, "dev1", envelope(status("idle")), wakeDeps);
+		await flush();
+		expect(sessionEnded).not.toHaveBeenCalled();
+
+		observeMachineEvent(me, "dev1", envelope(replied("p1")), wakeDeps);
+		observeMachineEvent(me, "dev1", envelope(status("busy")), wakeDeps);
+		observeMachineEvent(me, "dev1", envelope(status("idle")), wakeDeps);
+		await flush();
+		expect(sessionEnded).toHaveBeenCalledOnce();
+	});
+
+	it("is not an end for a subagent, nor while a subagent is still at work", async () => {
+		observeMachineEvent(me, "dev1", envelope(status("busy"), "child", "root"), wakeDeps);
+		observeMachineEvent(me, "dev1", envelope(status("busy"), "root", "root"), wakeDeps);
+		observeMachineEvent(me, "dev1", envelope(status("idle"), "root", "root"), wakeDeps);
+		await flush();
+		expect(sessionEnded).not.toHaveBeenCalled();
+		observeMachineEvent(me, "dev1", envelope(status("idle"), "child", "root"), wakeDeps);
+		await flush();
+		expect(sessionEnded).not.toHaveBeenCalled();
+		// The report starts another turn of the root; its end is the one.
+		observeMachineEvent(me, "dev1", envelope(status("busy"), "root", "root"), wakeDeps);
+		observeMachineEvent(me, "dev1", envelope(status("idle"), "root", "root"), wakeDeps);
+		await flush();
+		expect(sessionEnded).toHaveBeenCalledOnce();
+		expect(sessionEnded).toHaveBeenCalledWith(me, "dev1", "root", "ended");
+	});
+});

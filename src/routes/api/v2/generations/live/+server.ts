@@ -1,5 +1,5 @@
 import type { RequestHandler } from "./$types";
-import type { ObjectId } from "mongodb";
+import { ObjectId } from "mongodb";
 import { collections } from "$lib/server/database";
 import { authCondition } from "$lib/server/auth";
 
@@ -24,7 +24,7 @@ const IDLE_TICKS_BEFORE_CLOSE = 2;
 // How long a failed turn keeps its sidebar flag (the state doc itself lives a week).
 const FAILED_WINDOW_MS = 24 * 60 * 60 * 1000;
 
-export const GET: RequestHandler = async ({ locals, request }) => {
+export const GET: RequestHandler = async ({ locals, request, url }) => {
 	let auth: ReturnType<typeof authCondition>;
 	try {
 		auth = authCondition(locals);
@@ -45,6 +45,12 @@ export const GET: RequestHandler = async ({ locals, request }) => {
 			// generationIds seen running on the previous tick, to detect endings.
 			let prevRunning = new Set<string>();
 			let idleTicks = 0;
+
+			// A client that looks in on the chat it shows (see GenerationLiveWatcher) names it with
+			// `conv`; each sync then says which message the conversation's latest turn answers in, so
+			// a short turn the server ran on its own (begun and ended between two looks) is still seen.
+			const watchedRaw = url.searchParams.get("conv");
+			const watched = watchedRaw && ObjectId.isValid(watchedRaw) ? new ObjectId(watchedRaw) : null;
 
 			const titlesFor = async (ids: ObjectId[]) => {
 				const map = new Map<string, string>();
@@ -123,7 +129,21 @@ export const GET: RequestHandler = async ({ locals, request }) => {
 					}));
 				}
 
-				send("sync", { running: runningPayload, ended: endedPayload, parked: parkedPayload });
+				const latest = watched
+					? await collections.generations.findOne(
+							{ conversationId: watched, ...auth },
+							{ sort: { createdAt: -1 }, projection: { messageId: 1 } }
+						)
+					: null;
+
+				send("sync", {
+					running: runningPayload,
+					ended: endedPayload,
+					parked: parkedPayload,
+					...(watched && latest
+						? { latest: { conversationId: watched.toString(), messageId: latest.messageId } }
+						: {}),
+				});
 				prevRunning = currentIds;
 				// Failed turns are terminal: they never change server-side, so unlike
 				// the parked states they must not hold the feed open. The last sync

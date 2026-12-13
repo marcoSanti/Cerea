@@ -71,6 +71,7 @@ import type { ProjectMemory } from "$lib/types/ProjectMemory";
 import type { CodeSessionConnectorsRow } from "$lib/types/CodeSessionConnectors";
 import type { CodeReviewMarkRow } from "$lib/types/CodeReviewMark";
 import type { ProjectAgentProfileRow } from "$lib/types/ProjectAgentProfileRow";
+import type { AgentSessionChat, ChatWake } from "$lib/types/AgentWake";
 import type { ProjectDocument } from "$lib/types/ProjectDocument";
 import type { CodeAuditEntry, CodeDevice } from "$lib/types/CodeAgent";
 import type { CloudEnvironment, CloudEnvToken } from "$lib/types/CloudEnvironment";
@@ -296,6 +297,10 @@ export class Database {
 		// One person's default coding-agent target for a project's chats (ADR 0106):
 		// per (project, user), because a project can be shared and a machine is one user's.
 		const projectAgentProfiles = db.collection<ProjectAgentProfileRow>("projectAgentProfiles");
+		// Which chat a coding-agent session was started or last prompted from, and the queue of
+		// pick-ups for when it ends (ADR 0106 amendment).
+		const agentSessionChats = db.collection<AgentSessionChat>("agentSessionChats");
+		const chatWakes = db.collection<ChatWake>("chatWakes");
 		const mcpConnectors = db.collection<McpConnector>("mcpConnectors");
 		// How the deployment offers its own connectors (`.env` servers and the administrator's):
 		// off, on or locked, and whether it is always loaded (ADR 0104). A missing row means on.
@@ -390,6 +395,8 @@ export class Database {
 			projectDocuments,
 			toolRuns,
 			projectAgentProfiles,
+			agentSessionChats,
+			chatWakes,
 			vectorStores,
 			knowledgeDocuments,
 			knowledgeConfig,
@@ -464,6 +471,8 @@ export class Database {
 			projectDocuments,
 			toolRuns,
 			projectAgentProfiles,
+			agentSessionChats,
+			chatWakes,
 			mcpConnectors,
 			connectorModes,
 			connectorSwitches,
@@ -716,6 +725,33 @@ export class Database {
 		projectAgentProfiles
 			.createIndex({ userId: 1 })
 			.catch((e) => logger.error(e, "Error creating index for projectAgentProfiles by userId"));
+		// One row per (user, machine, session); expires 30 days after the last prompt.
+		agentSessionChats
+			.createIndex({ userId: 1, deviceId: 1, sessionId: 1 }, { unique: true })
+			.catch((e) => logger.error(e, "Error creating index for agentSessionChats"));
+		agentSessionChats
+			.createIndex({ updatedAt: 1 }, { expireAfterSeconds: 30 * 24 * 60 * 60 })
+			.catch((e) => logger.error(e, "Error creating TTL index for agentSessionChats"));
+		// At most one queued pick-up per chat (a second session ending joins it); the runner's sweep
+		// and the hourly cap read the rest.
+		chatWakes
+			.createIndex(
+				{ conversationId: 1 },
+				{ unique: true, partialFilterExpression: { state: "queued" } }
+			)
+			.catch((e) => logger.error(e, "Error creating index for chatWakes by conversation"));
+		chatWakes
+			.createIndex({ state: 1, dueAt: 1 })
+			.catch((e) => logger.error(e, "Error creating index for chatWakes by due"));
+		chatWakes
+			.createIndex({ conversationId: 1, ranAt: -1 })
+			.catch((e) => logger.error(e, "Error creating index for chatWakes by ranAt"));
+		chatWakes
+			.createIndex({ userId: 1 })
+			.catch((e) => logger.error(e, "Error creating index for chatWakes by userId"));
+		chatWakes
+			.createIndex({ createdAt: 1 }, { expireAfterSeconds: 2 * 24 * 60 * 60 })
+			.catch((e) => logger.error(e, "Error creating TTL index for chatWakes"));
 		// Deployment-scope names are unique across the deployment: two
 		// administrators must not publish two different procedures under one
 		// `@name`. Partial, so the per-owner user rows above are untouched.

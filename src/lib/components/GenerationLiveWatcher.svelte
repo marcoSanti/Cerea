@@ -44,17 +44,28 @@
 	function open() {
 		if (!browser || source) return;
 		clearTimeout(reopenTimer);
-		const es = new EventSource(`${base}/api/v2/generations/live`);
+		// Looking in on the open chat: each sync also says which message its latest turn answers in.
+		const watched = page.params.id;
+		const query = watched ? `?conv=${encodeURIComponent(watched)}` : "";
+		const es = new EventSource(`${base}/api/v2/generations/live${query}`);
 		source = es;
 
 		es.addEventListener("sync", (event) => {
-			let payload: { running: RunningEntry[]; ended: EndedEntry[]; parked?: ParkedEntry[] };
+			let payload: {
+				running: RunningEntry[];
+				ended: EndedEntry[];
+				parked?: ParkedEntry[];
+				latest?: { conversationId: string; messageId: string };
+			};
 			try {
 				payload = JSON.parse((event as MessageEvent).data);
 			} catch {
 				return;
 			}
 
+			if (payload.latest) {
+				activeGenerations.setLatest(payload.latest.conversationId, payload.latest.messageId);
+			}
 			activeGenerations.setRunning(payload.running.map((run) => run.conversationId));
 			activeGenerations.setParked(payload.parked ?? []);
 			for (const run of payload.running) {
@@ -101,11 +112,46 @@
 	// the time their window lapses, so only a timer can retire them.
 	const PRUNE_INTERVAL_MS = 60_000;
 
+	// An idle feed is closed, so a turn the server starts on its own (a woken chat, a scheduled
+	// run) into the conversation on screen would go unseen. While a conversation is open, the
+	// tab is visible and nothing of this tab's is running, look again now and then: the feed
+	// opens, reports the run if there is one, and closes itself two ticks after the last.
+	// Spacing grows while nothing turns up; it starts over on a return to the tab or another chat.
+	const LOOK_AGAIN_MS = [5_000, 10_000, 20_000, 30_000];
+	let lookStep = 0;
+	let lookTimer: ReturnType<typeof setTimeout> | undefined;
+
+	function scheduleLook() {
+		clearTimeout(lookTimer);
+		if (!browser || document.hidden || !page.params.id) return;
+		const wait = LOOK_AGAIN_MS[Math.min(lookStep, LOOK_AGAIN_MS.length - 1)];
+		lookTimer = setTimeout(() => {
+			if (!document.hidden && page.params.id && !get(loading) && !source) {
+				lookStep += 1;
+				open();
+			}
+			scheduleLook();
+		}, wait);
+	}
+
+	function restartLooking() {
+		lookStep = 0;
+		scheduleLook();
+	}
+
+	$effect(() => {
+		void page.params.id;
+		restartLooking();
+	});
+
 	onMount(() => {
+		document.addEventListener("visibilitychange", restartLooking);
 		// Catch runs already in flight (e.g. started elsewhere before this load).
 		open();
 		const stopPrune = visibleInterval(() => activeGenerations.pruneExpired(), PRUNE_INTERVAL_MS);
 		return () => {
+			document.removeEventListener("visibilitychange", restartLooking);
+			clearTimeout(lookTimer);
 			stopPrune();
 			close();
 		};

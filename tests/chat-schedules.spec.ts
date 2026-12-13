@@ -33,6 +33,7 @@ test("schedule a chat from its menu, run it now, and read the answer in the same
 	api,
 	mockOpenAI,
 }) => {
+	test.setTimeout(120_000);
 	await seedUser(db, session.sessionId, `e2e-${randomUUID()}`);
 	await mockOpenAI.setDefaultScenario({
 		content: ["The", " week", " in", " brief."],
@@ -132,6 +133,28 @@ test("schedule a chat from its menu, run it now, and read the answer in the same
 		{ timeout: 30_000 }
 	);
 	await expect(page.getByTestId("unread-dot")).toHaveCount(0);
+
+	// A run that starts while the chat is open shows up there by itself, with no reload: the
+	// chat stays on screen in this tab, a second tab presses Run now.
+	await mockOpenAI.setDefaultScenario({
+		content: ["Second", " run", " seen", " live."],
+		finishReason: "stop",
+	});
+	const other = await page.context().newPage();
+	await other.goto(`${E2E_APP_BASE}/tools/schedules`);
+	await other
+		.getByTestId("schedule-row")
+		.filter({ hasText: "Weekly news" })
+		.getByRole("button", { name: "Run now" })
+		.click();
+	// The chat's tab is the one in front again (a hidden tab does not look).
+	await page.bringToFront();
+	await expect(page.locator('[data-message-role="assistant"]').last()).toContainText(
+		"Second run seen live.",
+		{ timeout: 30_000 }
+	);
+	await expect(page.getByText(/\[Scheduled run of "Weekly news"/)).toHaveCount(2);
+	await other.close();
 
 	// Deleting the schedule removes it; the chat and its answer stay.
 	await page.goto(`${E2E_APP_BASE}/tools/schedules`);

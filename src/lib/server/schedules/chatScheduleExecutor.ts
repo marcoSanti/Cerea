@@ -53,15 +53,10 @@ import { isSelectableCatalogueId } from "$lib/server/visibleModels";
 import { isSelectableModel } from "$lib/server/customModels";
 import { projectAccess, viewerPrincipals } from "$lib/server/projects";
 import { notifyUser } from "$lib/server/push/notify";
-import { reapAfterMs } from "$lib/server/generation/reaper";
-import { MessageUpdateStatus, MessageUpdateType } from "$lib/types/MessageUpdate";
 import type { Schedule } from "$lib/types/Schedule";
 import type { User } from "$lib/types/User";
 import { registerExecutor, type ExecutorOutcome } from "./executors";
 import {
-	accessTokenFor,
-	GrantMissingError,
-	GrantRefusedError,
 	enableScheduleUse,
 	NEEDS_GRANT,
 	SIGN_IN_AGAIN,
@@ -70,15 +65,20 @@ import {
 } from "./grants";
 import { clampPermission, userApprovalPolicy, type SchedulePermission } from "./permission";
 import { runStamp, scheduledChatHeader } from "./runHeader";
+import {
+	backgroundToken,
+	chatRunConfig,
+	conversationBusy,
+	driveTurn,
+	httpMessage,
+	objectId,
+	readTurn,
+	releaseTurnSlot,
+	takeTurnSlot,
+	type TurnReport,
+} from "./chatTurn";
 
-/** How long a run waits for its turn before it reports `sent` and lets the turn carry on. */
-export const chatRunConfig = {
-	earlyWindowMs: 25_000,
-	/** Scheduled turns running in this process at once; a tick cannot start more. */
-	maxConcurrent: 4,
-};
-
-let runningTurns = 0;
+export { chatRunConfig, conversationBusy };
 
 export { SIGN_IN_AGAIN };
 
@@ -127,11 +127,6 @@ export function parseChatTarget(input: unknown): ChatTarget | null {
 	};
 }
 
-function objectId(raw: string | undefined): ObjectId | null {
-	if (!raw || !ObjectId.isValid(raw)) return null;
-	return new ObjectId(raw);
-}
-
 async function ownedConversation(userId: ObjectId, id: string | undefined) {
 	const _id = objectId(id);
 	if (!_id) return null;
@@ -153,77 +148,6 @@ async function projectLabel(
 	return access ? access.project.name || "Project" : null;
 }
 
-/** True while a turn of this conversation is generating or parked on a person. */
-export async function conversationBusy(conversationId: ObjectId, now: Date): Promise<boolean> {
-	// Busy means a turn is generating right now: a run with a live heartbeat. Not
-	// the turn-state document, which a stop does not reliably settle (a turn parked
-	// on a card, a question or the wait tool keeps its state when the user presses
-	// Stop, and a run that died stays "running" until the turn cap). The heartbeat
-	// is the reaper's own test of a live run.
-	const live = new Date(now.getTime() - reapAfterMs());
-	const row = await collections.generations.findOne(
-		{ conversationId, status: "running", lastHeartbeatAt: { $gt: live } },
-		{ projection: { _id: 1 } }
-	);
-	return row !== null;
-}
-
-interface TurnReport {
-	/** The text of an error the turn ended on. */
-	error?: { message: string; statusCode?: number };
-	finished: boolean;
-}
-
-/** Read a turn's JSON-lines stream to its end. Never throws. */
-async function readTurn(response: Response): Promise<TurnReport> {
-	const report: TurnReport = { finished: false };
-	if (!response.body) return report;
-	const reader = response.body.getReader();
-	const decoder = new TextDecoder();
-	let buffer = "";
-	const take = (line: string) => {
-		const text = line.trim();
-		if (!text) return;
-		try {
-			const event = JSON.parse(text) as {
-				type?: string;
-				status?: string;
-				message?: string;
-				statusCode?: number;
-			};
-			if (event.type !== MessageUpdateType.Status) return;
-			if (event.status === MessageUpdateStatus.Error) {
-				report.error = {
-					message: event.message ?? "The turn ended on an error.",
-					...(typeof event.statusCode === "number" ? { statusCode: event.statusCode } : {}),
-				};
-			} else if (event.status === MessageUpdateStatus.Finished) {
-				report.finished = true;
-			}
-		} catch {
-			// Padding and keep-alives are not events.
-		}
-	};
-	try {
-		for (;;) {
-			const { value, done } = await reader.read();
-			if (done) break;
-			// The route enqueues strings, not bytes: a body made of either reads the same here.
-			buffer += typeof value === "string" ? value : decoder.decode(value, { stream: true });
-			const lines = buffer.split("\n");
-			buffer = lines.pop() ?? "";
-			lines.forEach(take);
-		}
-		take(buffer);
-	} catch (err) {
-		logger.warn({ err }, "scheduled_chat_stream_failed");
-		report.error ??= {
-			message: `The turn's stream broke off${err instanceof Error ? `: ${err.message}` : "."}`,
-		};
-	}
-	return report;
-}
-
 /** What a turn that outlived the run (or any turn) leaves behind: the unread mark and the push. */
 async function announce(
 	schedule: Schedule,
@@ -243,48 +167,6 @@ async function announce(
 		path: `/conversation/${conversationId.toString()}`,
 		tag: `schedule-${schedule._id.toString()}`,
 	}).catch(() => undefined);
-}
-
-/** Drive the conversation route as the schedule's owner. */
-async function driveTurn(input: {
-	user: User;
-	token: string | undefined;
-	scheduleId: ObjectId;
-	conversationId: ObjectId;
-	parentMessageId: string | undefined;
-	text: string;
-	timezone: string;
-	permissionMode: SchedulePermission;
-}): Promise<Response> {
-	const { POST } = await import("../../../routes/conversation/[id]/+server");
-	const form = new FormData();
-	form.set(
-		"data",
-		JSON.stringify({
-			inputs: input.text,
-			...(input.parentMessageId ? { id: input.parentMessageId } : {}),
-			timezone: input.timezone,
-		})
-	);
-	const locals: App.Locals = {
-		sessionId: `schedule:${input.scheduleId.toString()}`,
-		user: input.user,
-		isAdmin: false,
-		...(input.token ? { token: input.token } : {}),
-		timezone: input.timezone,
-		scheduledRun: { permissionMode: input.permissionMode },
-	};
-	const request = new Request(`http://localhost/conversation/${input.conversationId}`, {
-		method: "POST",
-		body: form,
-	});
-	return POST({
-		request,
-		locals,
-		params: { id: input.conversationId.toString() },
-		// Its own bucket: the per-address limit must not be shared with every other schedule.
-		getClientAddress: () => `schedule:${input.user._id.toString()}`,
-	} as unknown as Parameters<typeof POST>[0]);
 }
 
 async function createChatFor(input: {
@@ -317,17 +199,6 @@ async function createChatFor(input: {
 	if (!id) throw new Error("The new chat could not be made.");
 	await collections.conversations.updateOne({ _id: id }, { $set: { title: input.title } });
 	return id;
-}
-
-function httpMessage(err: unknown): { status?: number; message: string } {
-	const e = err as { status?: unknown; body?: { message?: unknown }; message?: unknown };
-	const message =
-		typeof e?.body?.message === "string"
-			? e.body.message
-			: err instanceof Error
-				? err.message
-				: String(err);
-	return { ...(typeof e?.status === "number" ? { status: e.status } : {}), message };
 }
 
 registerExecutor({
@@ -469,25 +340,17 @@ registerExecutor({
 		}
 
 		// The person's own access token, from their background grant.
-		let token: string | undefined;
-		if (isGatewayPreset()) {
-			try {
-				token = (await accessTokenFor(schedule.userId, { forSchedule: true })).value;
-			} catch (err) {
-				if (err instanceof GrantMissingError) {
-					// Not the schedule's fault and the user fixes it by signing in: skip, stay enabled.
-					return { status: "skipped-no-access", detail: NEEDS_GRANT };
-				}
-				if (err instanceof GrantRefusedError) {
-					// The grant is already dropped; the schedule stays on and resumes after the next sign-in.
-					return { status: "skipped-no-access", detail: SIGN_IN_AGAIN };
-				}
-				return {
-					status: "failed",
-					detail: `Could not get access for the run: ${err instanceof Error ? err.message : String(err)}`,
-				};
+		const access = await backgroundToken(schedule.userId);
+		if (!access.ok) {
+			// Not the schedule's fault and the user fixes it by signing in: skip, stay enabled.
+			if (access.reason === "missing") return { status: "skipped-no-access", detail: NEEDS_GRANT };
+			// The grant is already dropped; the schedule stays on and resumes after the next sign-in.
+			if (access.reason === "refused") {
+				return { status: "skipped-no-access", detail: SIGN_IN_AGAIN };
 			}
+			return { status: "failed", detail: `Could not get access for the run: ${access.message}` };
 		}
+		const token = access.token;
 
 		// Which conversation, and is its last turn over.
 		let conversationId: ObjectId | null = null;
@@ -594,7 +457,7 @@ registerExecutor({
 			now,
 		})}\n\n${schedule.prompt}`;
 
-		if (runningTurns >= chatRunConfig.maxConcurrent) {
+		if (!takeTurnSlot()) {
 			return {
 				status: "skipped-still-running",
 				detail: "Too many scheduled chats were running at once, so this run was skipped.",
@@ -602,29 +465,30 @@ registerExecutor({
 			};
 		}
 		let response: Response;
-		runningTurns += 1;
 		try {
 			response = await driveTurn({
 				user,
 				token,
-				scheduleId: schedule._id,
+				sessionId: `schedule:${schedule._id.toString()}`,
 				conversationId,
 				parentMessageId,
 				text,
 				timezone: schedule.timezone,
 				// Never looser than the person's policy as it is now, whatever was stored.
-				permissionMode: clampPermission(
-					target.permissionMode,
-					await userApprovalPolicy(schedule.userId)
-				),
+				scheduledRun: {
+					permissionMode: clampPermission(
+						target.permissionMode,
+						await userApprovalPolicy(schedule.userId)
+					),
+				},
 			});
 		} catch (err) {
-			runningTurns -= 1;
+			releaseTurnSlot();
 			return { status: "failed", detail: httpMessage(err).message, result };
 		}
 
 		const turn = readTurn(response).finally(() => {
-			runningTurns -= 1;
+			releaseTurnSlot();
 		});
 		const early = await Promise.race([
 			turn,

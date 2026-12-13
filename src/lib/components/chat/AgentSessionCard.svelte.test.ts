@@ -158,4 +158,33 @@ describe("AgentSessionCard", () => {
 			.element(screen.getByRole("region", { name: "Session: Fix the flaky login test" }))
 			.toBeVisible();
 	});
+
+	it("says, once and in one line, that the chat cannot pick itself up without the sign-in, and how to allow it", async () => {
+		machine();
+		const screen = mount({ wake: "needs-access" });
+		await expect.element(screen.getByTestId("agent-session-wake")).toBeVisible();
+		await expect.element(screen.getByTestId("agent-session-wake-sign-in")).toBeVisible();
+		expect(
+			screen.baseElement
+				.querySelector('[data-testid="agent-session-wake-sign-in"]')
+				?.getAttribute("href")
+		).toContain("/login?next=");
+	});
+
+	it("says a chat that picked itself up five times this hour only told the user this time", async () => {
+		machine();
+		const screen = mount({ action: "ended", wake: "paused" });
+		await expect.element(screen.getByTestId("agent-session-wake")).toBeVisible();
+		await expect.element(screen.getByText(/Ended · Studio laptop › cerea/)).toBeVisible();
+		expect(
+			screen.baseElement.querySelector('[data-testid="agent-session-wake-sign-in"]')
+		).toBeNull();
+	});
+
+	it("draws no wake line on an ordinary card", async () => {
+		machine();
+		const screen = mount();
+		await expect.element(screen.getByText("Fix the flaky login test")).toBeVisible();
+		expect(screen.baseElement.querySelector('[data-testid="agent-session-wake"]')).toBeNull();
+	});
 });

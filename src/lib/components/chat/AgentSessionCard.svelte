@@ -92,7 +92,9 @@
 	let route = $derived(
 		(update.action === "started"
 			? m["chat.agent_session.route_started"]
-			: m["chat.agent_session.route_prompted"])({
+			: update.action === "ended"
+				? m["chat.agent_session.route_ended"]
+				: m["chat.agent_session.route_prompted"])({
 			device: update.labels.device,
 			workspace: update.labels.workspace,
 		})
@@ -174,6 +176,23 @@
 		<p class="mt-2 text-xs text-ink-muted" data-testid="agent-session-offline">
 			{m["chat.agent_session.offline_line"]({ device: update.labels.device })}
 		</p>
+	{/if}
+
+	{#if update.wake}
+		<p class="mt-2 text-xs text-ink-muted" data-testid="agent-session-wake" data-wake={update.wake}>
+			{update.wake === "needs-access"
+				? m["chat.agent_session.wake_needs_access"]()
+				: m["chat.agent_session.wake_paused"]()}
+		</p>
+		{#if update.wake === "needs-access"}
+			<a
+				href="{base}/login?next={encodeURIComponent(`${page.url.pathname}${page.url.search}`)}"
+				class="{s.CARD_ACTION} mt-1.5 w-fit"
+				data-testid="agent-session-wake-sign-in"
+			>
+				{m["chat.agent_session.wake_needs_access_action"]()}
+			</a>
+		{/if}
 	{/if}
 
 	{#if live && !codeReauth.required}

@@ -641,7 +641,9 @@ Schedules live under **Tools** in the sidebar (`/tools/schedules`; `/schedules` 
 A **scheduled chat** sends a prompt of yours again on a timetable and lets the
 assistant answer, with nobody at the screen: "every Monday at 08:00, summarise
 the news on space travel", "every Friday, remind me to send the report". Every
-signed-in user has them; they are not part of the coding agents.
+signed-in user has them; they are not part of the coding agents. If the chat a
+schedule posts to is open when a run starts, the run appears there by itself: the
+message, the reply as it is written, and any approval card, with no reload.
 
 **Making one.** Three ways:
 
