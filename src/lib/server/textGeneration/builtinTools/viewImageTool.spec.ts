@@ -200,6 +200,59 @@ function pngHeader(side: number): Buffer {
 	]);
 }
 
+describe("view_image crop units and rotated photos", () => {
+	const upright = { width: 600, height: 800 };
+	const region = { x: 0.18, y: 0.42, width: 0.6, height: 0.14 };
+	const expected = { x: 108, y: 336, width: 360, height: 112 };
+
+	it("takes crop_unit beside the crop, inside it, or implied by values between 0 and 1", () => {
+		for (const args of [
+			{ crop: region, crop_unit: "fraction" },
+			{ crop: { ...region, crop_unit: "fraction" } },
+			{ crop: region },
+		]) {
+			expect(parseCrop(args, upright)).toEqual({ ok: true, box: expected });
+		}
+	});
+
+	it("keeps pixels for values above 1, and refuses a bad unit", () => {
+		expect(parseCrop({ crop: { x: 10, y: 20, width: 100, height: 50 } }, upright)).toEqual({
+			ok: true,
+			box: { x: 10, y: 20, width: 100, height: 50 },
+		});
+		expect(parseCrop({ crop: region, crop_unit: "inches" }, upright)).toMatchObject({ ok: false });
+	});
+
+	it("names the likely causes when the box is empty", () => {
+		const out = parseCrop(
+			{ crop: { x: 0, y: 0, width: 0.001, height: 0.001 }, crop_unit: "pixels" },
+			upright
+		);
+		expect(out).toMatchObject({ ok: false });
+		expect(JSON.stringify(out)).toMatch(/wrong unit.*crop_unit.*upright/);
+	});
+
+	it("crops a sideways photo by fractions and says it is stored rotated", async () => {
+		files.find.mockResolvedValue(found(await image(800, 600, 6)));
+		for (const args of [
+			{ crop: { x: 0, y: 0.5, width: 1, height: 0.25 }, crop_unit: "fraction" },
+			{ crop: { x: 0, y: 0.5, width: 1, height: 0.25, crop_unit: "fraction" } },
+		]) {
+			const result = await run({ file: "photo.jpg", ...args });
+			expect(await shownSize(result)).toMatchObject({ width: 600, height: 200 });
+			if (!("resultText" in result)) throw new Error("no text");
+			expect(result.resultText).toContain("PIL.ImageOps.exif_transpose(Image.open(path))");
+		}
+	});
+
+	it("does not mention rotation for an upright photo", async () => {
+		files.find.mockResolvedValue(found(await image(800, 600)));
+		const result = await run({ file: "photo.jpg" });
+		if (!("resultText" in result)) throw new Error("no text");
+		expect(result.resultText).not.toContain("exif_transpose");
+	});
+});
+
 describe("view_image caps", () => {
 	it("holds the per-turn image cap against parallel calls of one round", async () => {
 		files.find.mockResolvedValue(found(await image(100, 100)));

@@ -38,11 +38,12 @@ export function parseCrop(
 ): { ok: true; box: Box | undefined } | { ok: false; error: string } {
 	const raw = args.crop;
 	if (raw === undefined || raw === null) return { ok: true, box: undefined };
-	const unit = args.crop_unit ?? "pixels";
-	if (unit !== "pixels" && unit !== "fraction") {
+	const value = raw as Record<string, unknown>;
+	// The unit may sit beside `crop` or inside it; models write it both ways.
+	const written = args.crop_unit ?? (typeof raw === "object" ? value?.crop_unit : undefined);
+	if (written !== undefined && written !== "pixels" && written !== "fraction") {
 		return { ok: false, error: '`crop_unit` is "pixels" (the default) or "fraction".' };
 	}
-	const value = raw as Record<string, unknown>;
 	const numbers = ["x", "y", "width", "height"].map((key) => value?.[key]);
 	if (
 		typeof raw !== "object" ||
@@ -54,6 +55,9 @@ export function parseCrop(
 		};
 	}
 	const [x, y, w, h] = numbers as number[];
+	// No unit given and every value a proportion: a pixel box this small would show nothing, so read fractions.
+	const looksFractional = [x, y, w, h].every((n) => n >= 0 && n <= 1) && w > 0 && h > 0;
+	const unit = written ?? (looksFractional ? "fraction" : "pixels");
 	const scaleX = unit === "fraction" ? size.width : 1;
 	const scaleY = unit === "fraction" ? size.height : 1;
 	const left = Math.max(0, Math.round(x * scaleX));
@@ -64,9 +68,10 @@ export function parseCrop(
 		return {
 			ok: false,
 			error:
-				`\`crop\` leaves nothing to show: the picture is ${size.width} x ${size.height} px ` +
-				`(as you see it, upright) and the box must cover at least ${MIN_CROP_PX} px on each side inside it` +
-				(unit === "fraction" ? " (give x, y, width, height as 0 to 1)." : "."),
+				`\`crop\` leaves nothing to show: read as ${unit === "fraction" ? "fractions (0 to 1)" : "pixels"}, ` +
+				`it covers under ${MIN_CROP_PX} px inside the picture, which is ${size.width} x ${size.height} px as you see it (upright). ` +
+				'Likely causes: the wrong unit (set `crop_unit` to "fraction" or "pixels"), `crop_unit` left out of the call, ' +
+				"or coordinates measured on the sideways file instead of the upright picture.",
 		};
 	}
 	return { ok: true, box: { x: left, y: top, width: right - left, height: bottom - top } };
@@ -180,6 +185,7 @@ async function showImage(
 			const out = await sharp(bytes, SHARP_INPUT).metadata();
 			shown = { width: out.width ?? size.width, height: out.height ?? size.height };
 		}
+		const stored = metadata.orientation !== undefined && metadata.orientation !== 1;
 		const area = crop.box
 			? `region x ${crop.box.x}, y ${crop.box.y}, ${crop.box.width} x ${crop.box.height} px`
 			: "the whole picture";
@@ -189,7 +195,10 @@ async function showImage(
 				`Showing ${area}${rotate.degrees ? `, turned ${rotate.degrees} degrees clockwise` : ""}` +
 				` (${shown.width} x ${shown.height} px before it is fitted to your image limits), next to this result. ` +
 				// The picture rides in this turn's requests only: a later turn replays this text, not it.
-				"Shown to you as an image in this turn only; call view_image again to see it later.",
+				"Shown to you as an image in this turn only; call view_image again to see it later." +
+				(stored
+					? " This photo is stored rotated; in code open it with PIL.ImageOps.exif_transpose(Image.open(path)) so coordinates match."
+					: ""),
 			imagesOf: `${file.name}, ${area}`,
 			images: [
 				{

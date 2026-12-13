@@ -1,6 +1,6 @@
 import { thinkBlockCapturePattern } from "$lib/utils/thinkTags";
 import { currentTimeLine, gapMarker } from "./clock";
-import { attachmentMountNotice } from "$lib/utils/execution/attachmentNames";
+import { attachmentMountNotice, imageMountNotice } from "$lib/utils/execution/attachmentNames";
 import type { MessageFile } from "$lib/types/Message";
 import type { EndpointMessage } from "$lib/server/endpoints/endpoints";
 import type { OpenAI } from "openai";
@@ -475,6 +475,11 @@ export async function prepareMessagesWithFiles(
 		/** The delegate tool is offered this turn: a chunked read can use sub-agents. */
 		delegateToolOffered?: boolean;
 		/**
+		 * view_image is offered this turn: with the code tool, each attached image then carries a
+		 * short line with its sandbox path, in the user message beside its image part.
+		 */
+		viewImageToolOffered?: boolean;
+		/**
 		 * Artifacts are on this turn: past artifact operations are sent as one-line
 		 * notes (no content) and the current versions follow the last user message.
 		 * Absent, the history is sent as stored (artifacts off for the model).
@@ -521,7 +526,8 @@ export async function prepareMessagesWithFiles(
 					message.files,
 					isMultimodal,
 					options?.codeToolOffered === true,
-					options?.delegateToolOffered === true
+					options?.delegateToolOffered === true,
+					options?.codeToolOffered === true || options?.viewImageToolOffered === true
 				);
 
 				let messageText = message.content;
@@ -749,24 +755,38 @@ async function prepareFiles(
 	files: MessageFile[],
 	isMultimodal: boolean,
 	codeToolOffered: boolean,
-	delegateToolOffered = false
+	delegateToolOffered = false,
+	imagePathOffered = false
 ): Promise<{
-	imageParts: OpenAI.Chat.Completions.ChatCompletionContentPartImage[];
+	imageParts: Array<
+		| OpenAI.Chat.Completions.ChatCompletionContentPartImage
+		| OpenAI.Chat.Completions.ChatCompletionContentPartText
+	>;
 	textContent: string;
 }> {
 	const imageFiles = files.filter((file) => file.mime.startsWith("image/"));
 	const textFiles = files.filter(isTextFile);
 
-	let imageParts: OpenAI.Chat.Completions.ChatCompletionContentPartImage[] = [];
+	let imageParts: Array<
+		| OpenAI.Chat.Completions.ChatCompletionContentPartImage
+		| OpenAI.Chat.Completions.ChatCompletionContentPartText
+	> = [];
 	if (isMultimodal && imageFiles.length > 0) {
 		const processedFiles = await Promise.all(imageFiles.map((file) => imageProcessor(file)));
-		imageParts = processedFiles.map((file) => ({
-			type: "image_url" as const,
-			image_url: {
-				url: `data:${file.mime};base64,${file.image.toString("base64")}`,
-				detail: "auto",
-			},
-		}));
+		imageParts = processedFiles.flatMap((file, i) => {
+			const mountName = imageFiles[i].mountName;
+			const part = {
+				type: "image_url" as const,
+				image_url: {
+					url: `data:${file.mime};base64,${file.image.toString("base64")}`,
+					detail: "auto" as const,
+				},
+			};
+			// The path rides in the user message that carries the picture, never in the system prompt.
+			return imagePathOffered && mountName
+				? [{ type: "text" as const, text: imageMountNotice(mountName) }, part]
+				: [part];
+		});
 	}
 
 	let textContent = "";

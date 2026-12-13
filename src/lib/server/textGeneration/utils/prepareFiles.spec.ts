@@ -1298,6 +1298,34 @@ describe("prepareMessagesWithFiles images", () => {
 			.map((part) => Buffer.from((part.image_url?.url ?? "").split(",")[1], "base64"));
 	};
 
+	it("names an attached image's /mnt/data path beside it when view_image or code is offered", async () => {
+		const messages = userWith(await noisy(64, 6));
+		const withMount: EndpointMessage[] = [
+			{
+				...messages[0],
+				files: [
+					{ ...(messages[0].files ?? [])[0], mountName: "17971524588902258982727509672009.jpg" },
+				],
+			},
+		];
+		const processor = realImageProcessor(DEFAULT_IMAGE_PROCESSOR_OPTIONS);
+		const partsOf = async (options?: {
+			viewImageToolOffered?: boolean;
+			codeToolOffered?: boolean;
+		}) =>
+			(await prepareMessagesWithFiles(withMount, processor, true, options))[0].content as Array<{
+				type: string;
+				text?: string;
+			}>;
+		const offered = await partsOf({ viewImageToolOffered: true });
+		const note = "[image attached: /mnt/data/17971524588902258982727509672009.jpg]";
+		expect(offered.map((p) => p.type)).toEqual(["text", "text", "image_url"]);
+		expect(offered[1].text).toBe(note);
+		expect(offered[0].text).not.toContain("/mnt/data");
+		expect((await partsOf({ codeToolOffered: true }))[1].text).toBe(note);
+		expect((await partsOf()).map((p) => p.type)).toEqual(["text", "image_url"]);
+	});
+
 	const history = () => realImageProcessor(historyImageOptions(DEFAULT_IMAGE_PROCESSOR_OPTIONS));
 
 	it("holds all of a request's images to the total budget, shrinking the oldest first", async () => {
