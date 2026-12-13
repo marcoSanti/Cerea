@@ -379,9 +379,14 @@ export async function* runMcpFlow({
 	const pastChatsProject = await (
 		await import("$lib/server/projects")
 	).projectForPastChats(conv.projectId, locals);
-	const pastChatsCaller = pastChatsProject
-		? await (await import("$lib/server/knowledge/service")).callerFrom(locals as App.Locals)
-		: undefined;
+	// Searching the chat's own knowledge (`search_knowledge`): the stores the automatic retrieval uses.
+	const knowledgeScope = await (
+		await import("$lib/server/projects")
+	).knowledgeScopeFor(conv.projectId, conv.knowledgeBaseIds, locals);
+	const pastChatsCaller =
+		pastChatsProject || knowledgeScope
+			? await (await import("$lib/server/knowledge/service")).callerFrom(locals as App.Locals)
+			: undefined;
 	// The user's own knowledge bases of this chat (attached, or linked to its project) that the
 	// assistant may add files to: only those they own.
 	const knowledgeWrite = await (
@@ -525,6 +530,9 @@ export async function* runMcpFlow({
 		memoryEnabled: memoryAllowed,
 		...(memoryProject ? { projectMemoryProjectId: memoryProject._id } : {}),
 		...(filesProject ? { projectFilesProject: filesProject } : {}),
+		...(knowledgeScope && pastChatsCaller
+			? { knowledgeSearch: { scope: knowledgeScope, caller: pastChatsCaller } }
+			: {}),
 		...(pastChatsProject && pastChatsCaller
 			? { pastChats: { project: pastChatsProject, caller: pastChatsCaller } }
 			: {}),

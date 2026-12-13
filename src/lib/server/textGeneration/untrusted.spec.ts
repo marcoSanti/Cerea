@@ -58,6 +58,8 @@ import type { BuiltinTool } from "./builtinTools";
 // decides which side it is on.
 const BUILTIN_TABLE: Record<string, "external" | "internal"> = {
 	web_fetch: "external",
+	search_past_chats: "external",
+	search_knowledge: "external",
 	web_fetch_structured: "external",
 	web_search: "external",
 	doc_read: "external",
@@ -110,6 +112,15 @@ function everyBuiltin(): BuiltinTool[] {
 		memoryEnabled: true,
 		projectMemoryProjectId: new ObjectId(),
 		projectFilesProject: { _id: new ObjectId(), userId: new ObjectId() } as never,
+		token: "t",
+		pastChats: {
+			project: { _id: new ObjectId(), userId: new ObjectId() } as never,
+			caller: { userId: new ObjectId(), email: null, groups: [], isAdmin: false },
+		},
+		knowledgeSearch: {
+			scope: { bases: ["a".repeat(24)] },
+			caller: { userId: new ObjectId(), email: null, groups: [], isAdmin: false },
+		},
 		modelArtifacts: { supportsArtifacts: true, supportsTools: true, artifactsMode: "tool" },
 		delegation: { models: [{ id: "m", name: "m" } as never] },
 		agentSessions: {},

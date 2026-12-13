@@ -60,6 +60,7 @@ import type { Project, ProjectView } from "$lib/types/Project";
 import type { Conversation } from "$lib/types/Conversation";
 import type { Message } from "$lib/types/Message";
 import type { User } from "$lib/types/User";
+import { isAcknowledgement } from "$lib/server/retrievalSkip";
 import { fenceRetrievedPassages } from "$lib/server/textGeneration/untrusted";
 
 /** How a viewer is named in a share: their address, and their groups. */
@@ -390,33 +391,24 @@ export async function projectContextParts(options: {
 	}
 
 	const conversationBases = options.knowledgeBaseIds ?? [];
-	// Linked bases never include a project's own space: existing data may carry
-	// one (the past-chats base once could be attached), and searching it here
-	// would read a project's files twice, or another project's outright.
-	const bases = await withoutMemoryBases([
-		...(project?.knowledgeBaseIds ?? []),
-		...conversationBases,
-	]);
-	// The project's own space is searched for its files only (past chats are a
-	// tool, ADR 0139): with no file in it, embedding the question buys nothing.
-	const spaceId = project?.memoryBaseId;
-	const searchSpace = Boolean(
-		spaceId &&
-		ObjectId.isValid(spaceId) &&
-		(await collections.knowledgeDocuments.countDocuments(
-			{ storeId: new ObjectId(spaceId), projectFile: { $exists: true } },
-			{ limit: 1 }
-		)) > 0
-	);
-	if (spaceId && searchSpace) bases.push(spaceId);
-	// Deduped: a base attached to both the project and the conversation must
-	// not be searched twice — its passages would crowd the budget with copies.
-	const uniqueBases = [...new Set(bases)];
+	const {
+		bases: uniqueBases,
+		spaceId,
+		searchSpace,
+	} = await knowledgeScope(project, conversationBases);
 
 	// The caller is the reader: reach checks run against this person, and the
 	// query's embedding is metered to their token. No signed-in user means
 	// nothing to check against and nothing to bill — no retrieval.
-	if (token && uniqueBases.length > 0 && question.trim() && knowledgeEnabled() && locals?.user) {
+	// A bare "ok" or "go ahead" asks nothing: no search (`isAcknowledgement`).
+	if (
+		token &&
+		uniqueBases.length > 0 &&
+		question.trim() &&
+		!isAcknowledgement(question) &&
+		knowledgeEnabled() &&
+		locals?.user
+	) {
 		const caller = await callerFrom(locals);
 		const passages = await retrieve({
 			bases: uniqueBases,
@@ -468,6 +460,125 @@ export async function projectContextParts(options: {
 		...(parts.length > 0 ? { standing: parts.join("\n\n") } : {}),
 		...(retrievedParts.length > 0 ? { retrieved: retrievedParts.join("\n\n") } : {}),
 	};
+}
+
+/**
+ * The stores a chat's knowledge comes from: the project's linked bases and the conversation's own
+ * (never a project's own space among them: existing data may carry one, and searching it there would
+ * read a project's files twice, or another project's outright), plus the project's space while it
+ * holds a file (past chats are a tool, ADR 0139, not part of this). Deduped, since a base attached to
+ * both would crowd the budget with copies.
+ */
+async function knowledgeScope(
+	project: Project | undefined,
+	conversationBases: string[]
+): Promise<{ bases: string[]; spaceId: string | undefined; searchSpace: boolean }> {
+	const bases = await withoutMemoryBases([
+		...(project?.knowledgeBaseIds ?? []),
+		...conversationBases,
+	]);
+	const spaceId = project?.memoryBaseId;
+	const searchSpace = Boolean(
+		spaceId &&
+		ObjectId.isValid(spaceId) &&
+		(await collections.knowledgeDocuments.countDocuments(
+			{ storeId: new ObjectId(spaceId), projectFile: { $exists: true } },
+			{ limit: 1 }
+		)) > 0
+	);
+	if (spaceId && searchSpace) bases.push(spaceId);
+	return { bases: [...new Set(bases)], spaceId, searchSpace };
+}
+
+/** What `search_knowledge` may search this turn: the same stores as the automatic retrieval. */
+export interface KnowledgeScope {
+	project?: Project;
+	bases: string[];
+	spaceId?: string;
+}
+
+/**
+ * The scope for `search_knowledge`, or `undefined` when the chat has nothing to search, knowledge is
+ * off, or nobody is signed in. A project counts only for a current member (`projectForMember`): the
+ * tool is called on purpose, so it re-checks what the automatic retrieval trusts.
+ */
+export async function knowledgeScopeFor(
+	projectId: ObjectId | undefined,
+	conversationBases: string[] | undefined,
+	locals: App.Locals | undefined
+): Promise<KnowledgeScope | undefined> {
+	if (!locals?.user || !knowledgeEnabled()) return undefined;
+	const project = projectId ? await projectForMember(projectId, locals) : undefined;
+	const scope = await knowledgeScope(project, conversationBases ?? []);
+	if (scope.bases.length === 0) return undefined;
+	return {
+		...(project ? { project } : {}),
+		bases: scope.bases,
+		...(scope.searchSpace && scope.spaceId ? { spaceId: scope.spaceId } : {}),
+	};
+}
+
+/** One passage `search_knowledge` returns, with where it came from. */
+export interface KnowledgeHit {
+	document: string;
+	base: string;
+	text: string;
+}
+
+/**
+ * Search the chat's own knowledge (the project's files and the attached bases) with the model's
+ * words: the same reader and access rules as the automatic retrieval (`retrieve`: the project space
+ * as its owner where it is the owner's own, every other base as the reader, a base the reader cannot
+ * reach is skipped), the same transcript exclusion. `only` limits it to one base by name or id.
+ */
+export async function searchKnowledge(options: {
+	scope: KnowledgeScope;
+	caller: Caller;
+	token: string;
+	query: string;
+	limit: number;
+	only?: string;
+}): Promise<KnowledgeHit[]> {
+	const { scope, caller, token, query, limit, only } = options;
+	const stores = await collections.vectorStores
+		.find({
+			_id: { $in: scope.bases.filter((id) => ObjectId.isValid(id)).map((id) => new ObjectId(id)) },
+		})
+		.project<{ _id: ObjectId; name?: string }>({ name: 1 })
+		.toArray();
+	const names = new Map(
+		stores.map((store) => [store._id.toString(), store.name ?? "Knowledge base"])
+	);
+	const label = (id: string) =>
+		id === scope.spaceId ? "Project files" : (names.get(id) ?? "Knowledge base");
+	let bases = scope.bases;
+	if (only?.trim()) {
+		const wanted = only.trim().toLowerCase();
+		bases = bases.filter((id) => id === wanted || label(id).toLowerCase() === wanted);
+		if (bases.length === 0) {
+			bases = scope.bases.filter((id) => label(id).toLowerCase().includes(wanted));
+		}
+	}
+	if (bases.length === 0) return [];
+	const passages = await retrieve({
+		bases,
+		question: query,
+		limit,
+		token,
+		projectName: scope.project?.name,
+		caller,
+		memory:
+			scope.project && scope.spaceId && bases.includes(scope.spaceId)
+				? { baseId: scope.spaceId, caller: await memoryCaller(scope.spaceId, scope.project) }
+				: undefined,
+	});
+	return passages
+		.filter((hit) => !hit.source_ref?.startsWith(CONVERSATION_SOURCE_PREFIX))
+		.map((hit) => ({
+			document: hit.title || "untitled",
+			base: label(hit.baseId),
+			text: hit.text,
+		}));
 }
 
 /** A passage, and the base it came from — the split between levels 4 and 5. */

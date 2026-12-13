@@ -84,7 +84,9 @@ question arrives. An index on the left of the page jumps to each:
    chat in the project (in full).
 2. **Project notes**: the project's shared notes (in full; see [Project notes](#project-notes)).
 3. **Pinned project files**: the files you pin, in **Project files** (in full; see [Project files](#project-files)).
-4. **Project files**, the others, searched on every turn (up to
+4. **Project files**, the others, searched on every turn, except for a bare
+   acknowledgement ("ok", "go ahead", "vai", "grazie", "sì", "no"), which asks
+   nothing and gets no search (up to
    **Passages per reply**, six by default, shared with the next one).
 5. **Linked knowledge bases**, searched on every turn, as the reader.
 6. **Past chats**: the project's own earlier chats, when you turn that on. They
@@ -259,6 +261,18 @@ linking shares nothing, and only the base's owner adds to it.
   library several projects and several users read, material that must outlive
   the project, a library for plain chats outside any project, or a base on its
   own embedding model.
+
+### Searching again from a chat
+
+Besides the search on every message, the assistant has a tool, **search
+knowledge**, for the project's files and the knowledge bases the chat uses (the
+project's linked bases and the ones attached to the chat). It uses it when the
+passages it was given do not answer, to try again with different words, or to
+look in a specific document or base you name. The result lists each passage with
+its document and base, and the tool follows the same access rules as the search on
+every message: the project's files are read as the project, every other base as
+you. It is offered only in a chat that has at least one of these, and shows in the
+chat like any tool call.
 
 ### Past chats
 

@@ -231,3 +231,100 @@ describe("search_past_chats", () => {
 		expect(searchBaseMock).not.toHaveBeenCalled();
 	});
 });
+
+describe("search_knowledge", () => {
+	const scope = (over: Record<string, unknown> = {}) =>
+		({
+			project: project(),
+			bases: ["b1b1b1b1b1b1b1b1b1b1b1b1", spaceId.toString()],
+			spaceId: spaceId.toString(),
+			...over,
+		}) as never;
+
+	async function run(args: Record<string, unknown>, userId = memberId, sc = scope()) {
+		const { createKnowledgeSearchBuiltins } = await import("./knowledgeSearchTool");
+		const [found] = createKnowledgeSearchBuiltins({
+			scope: sc,
+			caller: caller(userId),
+			token: "tok",
+		});
+		return found.execute(args, ctx(userId));
+	}
+
+	beforeEach(async () => {
+		await collections.vectorStores.insertOne({
+			_id: new ObjectId("b1b1b1b1b1b1b1b1b1b1b1b1"),
+			name: "Field notes",
+			ownerId: memberId,
+			embeddingModel: "e",
+			dimensions: 384,
+			chunkChars: 100,
+			chunkOverlap: 0,
+			shares: [],
+			createdAt: new Date(),
+			updatedAt: new Date(),
+		} as never);
+	});
+
+	it("is offered by getEnabledBuiltinTools only with a knowledgeSearch scope", () => {
+		const conv = { _id: currentChat } as never;
+		expect(getEnabledBuiltinTools({ conv, token: "tok" }).map((t) => t.name)).not.toContain(
+			"search_knowledge"
+		);
+		const offered = getEnabledBuiltinTools({
+			conv,
+			token: "tok",
+			knowledgeSearch: { scope: scope(), caller: caller(memberId) },
+		}).find((t) => t.name === "search_knowledge");
+		expect(offered?.definition.function.description?.length).toBeLessThan(1200);
+	});
+
+	it("searches the project space as its owner and other bases as the reader, never transcripts", async () => {
+		searchBaseMock.mockImplementation(async (id: string) => ({
+			data: [
+				{ ...hit(ownChat, "chat words"), title: "a chat" },
+				{
+					...hit(
+						ownChat,
+						id === spaceId.toString() ? "Ferry leaves at nine." : "Pump 3 is the spare."
+					),
+					source_ref: null,
+					title: id === spaceId.toString() ? "ferry.md" : "pumps.md",
+				},
+			],
+		}));
+		const result = (await run({ query: "ferry" })) as { resultText: string };
+		const callers = new Map(
+			searchBaseMock.mock.calls.map((c) => [
+				c[0] as string,
+				(c[1] as { userId: ObjectId }).userId.toString(),
+			])
+		);
+		expect(callers.get(spaceId.toString())).toBe(ownerId.toString());
+		expect(callers.get("b1b1b1b1b1b1b1b1b1b1b1b1")).toBe(memberId.toString());
+		for (const c of searchBaseMock.mock.calls) {
+			expect(c[4]).toEqual(
+				c[0] === spaceId.toString() ? { excludeSourceRefPrefix: "chat:conversation:" } : undefined
+			);
+		}
+		expect(result.resultText).toContain("[Passages retrieved from this chat's knowledge");
+		expect(result.resultText).toContain("## ferry.md (Project files)");
+		expect(result.resultText).toContain("## pumps.md (Field notes)");
+		expect(result.resultText).not.toContain("chat words");
+	});
+
+	it("limits the search to one base by name or id", async () => {
+		searchBaseMock.mockResolvedValue({ data: [] });
+		expect(await run({ query: "x", base: "field NOTES" })).toEqual({
+			resultText: "Nothing in this chat's files or knowledge bases matched.",
+		});
+		expect(searchBaseMock.mock.calls.map((c) => c[0])).toEqual(["b1b1b1b1b1b1b1b1b1b1b1b1"]);
+		searchBaseMock.mockClear();
+		await run({ query: "x", base: spaceId.toString() });
+		expect(searchBaseMock.mock.calls.map((c) => c[0])).toEqual([spaceId.toString()]);
+	});
+
+	it("refuses an empty query", async () => {
+		expect(await run({ query: " " })).toHaveProperty("error");
+	});
+});

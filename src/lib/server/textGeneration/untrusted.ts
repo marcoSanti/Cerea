@@ -44,6 +44,8 @@ export const EXTERNAL_BUILTIN_TOOLS: ReadonlySet<string> = new Set([
 	"browse",
 	// Earlier chats of the project, written by its members and by models (ADR 0139).
 	"search_past_chats",
+	// The files and knowledge bases of the chat, searched on the model's words.
+	"search_knowledge",
 ]);
 
 /**

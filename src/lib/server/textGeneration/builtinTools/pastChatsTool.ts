@@ -6,12 +6,18 @@ import { searchPastChats } from "$lib/server/projects";
 import type { Project } from "$lib/types/Project";
 import { fenceRetrievedPassages } from "../untrusted";
 import type { BuiltinTool } from "./types";
+import {
+	SEARCH_DEFAULT_LIMIT,
+	SEARCH_MAX_LIMIT,
+	SEARCH_PAST_CHATS_DEFINITION,
+	SEARCH_PAST_CHATS_TOOL_NAME,
+} from "./searchToolDefinitions";
 
-export const SEARCH_PAST_CHATS_TOOL_NAME = "search_past_chats";
-
-/** Passages returned when the model gives no `limit`, and the most it may ask for. */
-export const PAST_CHATS_DEFAULT_LIMIT = 5;
-export const PAST_CHATS_MAX_LIMIT = 8;
+export {
+	SEARCH_PAST_CHATS_TOOL_NAME,
+	SEARCH_DEFAULT_LIMIT as PAST_CHATS_DEFAULT_LIMIT,
+	SEARCH_MAX_LIMIT as PAST_CHATS_MAX_LIMIT,
+};
 
 export const NO_PAST_CHAT_MATCH = "No earlier chat in this project matched.";
 
@@ -26,12 +32,6 @@ export const NO_PAST_CHAT_MATCH = "No earlier chat in this project matched.";
  * returned. Read-only, so no approval card. The output is other people's and earlier words:
  * fenced as retrieved content, and classed as external (`untrusted.ts`).
  */
-const DESCRIPTION =
-	"Search this project's earlier chats. Use it when the user refers to earlier work, a past " +
-	"decision, or a command or result from another chat in this project. Do not use it for " +
-	"what this chat or the project's notes already answer. Returns short passages, each with the " +
-	"chat's title, date and link.";
-
 export function createPastChatsBuiltins(params: {
 	project: Project;
 	caller: Caller;
@@ -43,27 +43,7 @@ export function createPastChatsBuiltins(params: {
 			name: SEARCH_PAST_CHATS_TOOL_NAME,
 			definition: {
 				type: "function" as const,
-				function: {
-					name: SEARCH_PAST_CHATS_TOOL_NAME,
-					description: DESCRIPTION,
-					parameters: {
-						type: "object",
-						properties: {
-							query: {
-								type: "string",
-								description:
-									"What to look for, in a few words that the earlier chat would contain.",
-							},
-							limit: {
-								type: "integer",
-								minimum: 1,
-								maximum: PAST_CHATS_MAX_LIMIT,
-								description: `How many passages (default ${PAST_CHATS_DEFAULT_LIMIT}).`,
-							},
-						},
-						required: ["query"],
-					},
-				},
+				function: SEARCH_PAST_CHATS_DEFINITION,
 			},
 
 			async execute(args, ctx) {
@@ -74,8 +54,8 @@ export function createPastChatsBuiltins(params: {
 				}
 				const asked = Number(args.limit);
 				const limit = Number.isFinite(asked)
-					? Math.min(PAST_CHATS_MAX_LIMIT, Math.max(1, Math.trunc(asked)))
-					: PAST_CHATS_DEFAULT_LIMIT;
+					? Math.min(SEARCH_MAX_LIMIT, Math.max(1, Math.trunc(asked)))
+					: SEARCH_DEFAULT_LIMIT;
 				try {
 					const hits = await searchPastChats({
 						project: await currentProject(project),
