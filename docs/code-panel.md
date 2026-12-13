@@ -717,7 +717,8 @@ live state, **Open in /code**).
 A chat picks up by itself when a session it started, or last prompted, **finishes or fails**. Only that
 chat is picked up. A session waiting for an approval or a question does not count: its card reaches
 the user by notification as before, and the end that follows the answer is the one that picks the chat
-up.
+up. If the chat is open when that happens, the pick-up appears in it by itself (the message, the reply
+as it is written, any approval card), with no reload.
 
 - **What the chat gets.** A short message naming each session and how it ended (for example
   `[Agent session "Fix the build" on Laptop finished]`) and the ids `agent_read` takes. Never the

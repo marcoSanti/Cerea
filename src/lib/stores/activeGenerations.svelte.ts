@@ -28,12 +28,27 @@ export interface ParkedTurn {
 	expiresAt?: number;
 }
 
-class ActiveGenerationsStore {
+export class ActiveGenerationsStore {
 	#ids = new SvelteSet<string>();
 	#parked = new SvelteMap<string, ParkedTurn>();
+	#latest = new SvelteMap<string, string>();
 
 	has(conversationId: string | ObjectId): boolean {
 		return this.#ids.has(String(conversationId));
+	}
+
+	/** The assistant message the conversation's latest turn answers in, as the live feed last said. */
+	latestMessageId(conversationId: string | ObjectId): string | undefined {
+		return this.#latest.get(String(conversationId));
+	}
+
+	setLatest(conversationId: string, messageId: string): void {
+		if (this.#latest.get(conversationId) !== messageId) this.#latest.set(conversationId, messageId);
+	}
+
+	/** The live parked state of a conversation's latest turn, if any. */
+	parkedStatus(conversationId: string | ObjectId): ParkedTurnStatus | undefined {
+		return this.#parked.get(String(conversationId))?.status;
 	}
 
 	/** Replace the running set with the latest snapshot from the server. */

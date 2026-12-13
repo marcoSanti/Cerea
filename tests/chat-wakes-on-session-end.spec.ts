@@ -206,15 +206,18 @@ test.describe("chat picks up when an agent session ends", () => {
 
 		// Within the debounce window the server runs the turn; the chat is then opened.
 		await expect.poll(() => wakeResults(db, conversationId), { timeout: 30_000 }).toEqual(["turn"]);
-		// Not opened yet: the chat is marked unread, and the list says so.
-		expect((await db.collection("conversations").findOne({}))?.scheduledUnread).toBe(true);
-		await page.goto(`${E2E_APP_BASE}/`);
-		await expect(page.getByTestId("unread-dot").first()).toBeVisible({ timeout: 15_000 });
-		// Opened, the woken turn is there: its header and the model's reply.
-		await page.goto(`${E2E_APP_BASE}/conversation/${conversationId}`);
-		await expect(userMessages(page).last()).toContainText(WOKEN);
+		// The chat stayed open the whole time: no reload, the woken turn appears by itself,
+		// its header and the model's reply, and the chat is not left marked unread.
+		await expect(userMessages(page).last()).toContainText(WOKEN, { timeout: 30_000 });
 		await expect(userMessages(page).last()).toContainText("Changelog run");
-		await expect(assistant(page).last()).toContainText("The agent finished the changelog entry.");
+		await expect(assistant(page).last()).toContainText("The agent finished the changelog entry.", {
+			timeout: 30_000,
+		});
+		await expect
+			.poll(async () => (await db.collection("conversations").findOne({}))?.scheduledUnread, {
+				timeout: 15_000,
+			})
+			.toBeFalsy();
 
 		// The woken turn ran through the real route and handed the model the session's own read.
 		const requests = (await mockOpenAI.requests()).filter(
@@ -276,8 +279,8 @@ test.describe("chat picks up when an agent session ends", () => {
 				{ timeout: 30_000 }
 			)
 			.toBe(1);
-		await page.goto(`${E2E_APP_BASE}/conversation/${conversationId}`);
-		await expect(userMessages(page).last()).toContainText(WOKEN);
+		// Still open, no reload: the woken turn and its approval card show up by themselves.
+		await expect(userMessages(page).last()).toContainText(WOKEN, { timeout: 30_000 });
 		const woken = assistant(page).last();
 		await expect(woken.getByRole("button", { name: "Allow once" })).toBeVisible({
 			timeout: 60_000,
@@ -358,8 +361,7 @@ test.describe("chat picks up when an agent session ends", () => {
 		work(agent);
 		finish(agent);
 		await expect.poll(() => wakeResults(db, conversationId), { timeout: 30_000 }).toEqual(["turn"]);
-		await page.reload();
-		await expect(userMessages(page).last()).toContainText(WOKEN);
-		await expect(assistant(page).last()).toContainText("The tests are done.");
+		await expect(userMessages(page).last()).toContainText(WOKEN, { timeout: 30_000 });
+		await expect(assistant(page).last()).toContainText("The tests are done.", { timeout: 30_000 });
 	});
 });

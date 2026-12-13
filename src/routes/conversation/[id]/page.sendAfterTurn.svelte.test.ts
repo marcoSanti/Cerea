@@ -4,6 +4,10 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { writable } from "svelte/store";
 import { page as browserPage } from "@vitest/browser/context";
 import { newConversationsStore, CONVERSATIONS_CONTEXT_KEY } from "$lib/stores/conversations.svelte";
+import {
+	ActiveGenerationsStore,
+	ACTIVE_GENERATIONS_CONTEXT_KEY,
+} from "$lib/stores/activeGenerations.svelte";
 import { PARENT_NOT_FOUND_MESSAGE } from "$lib/utils/sendRefusals";
 
 /**
@@ -162,6 +166,7 @@ async function mount() {
 		context: new Map<unknown, unknown>([
 			["settings", settings],
 			[CONVERSATIONS_CONTEXT_KEY, store],
+			[ACTIVE_GENERATIONS_CONTEXT_KEY, new ActiveGenerationsStore()],
 		]),
 	});
 	const box = () => screen.container.querySelector("textarea") as HTMLTextAreaElement;
