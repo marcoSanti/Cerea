@@ -439,29 +439,46 @@ async function generateCsrfToken(
 	).toString("base64");
 }
 
+// openid-client gives up after 3.5 s by default. A slow identity provider (seen live: 6-9 s for
+// its discovery document) then made every sign-in answer 500, so the calls get more time.
+custom.setHttpOptionsDefaults({ timeout: 15_000 });
+
 let lastIssuer: Issuer<BaseClient> | null = null;
 let lastIssuerFetchedAt: Date | null = null;
-async function getOIDCClient(settings: OIDCSettings, url: URL): Promise<BaseClient> {
-	if (
-		lastIssuer &&
-		lastIssuerFetchedAt &&
-		differenceInMinutes(new Date(), lastIssuerFetchedAt) >= 10
-	) {
-		lastIssuer = null;
-		lastIssuerFetchedAt = null;
+
+async function discoverIssuer(): Promise<Issuer<BaseClient>> {
+	if (OIDConfig.INTERNAL_URL) {
+		// Back-channel over the compose network (oidcBackchannel.ts): no
+		// hairpin through the proxy, so no CA bundle to keep in step.
+		const metadata = await discoverViaInternal(OIDConfig.PROVIDER_URL, OIDConfig.INTERNAL_URL);
+		const issuer = new Issuer(metadata);
+		// JWKS is fetched by the issuer, so it needs the headers too.
+		issuer[custom.http_options] = withForwardedHeaders(OIDConfig.PROVIDER_URL);
+		return issuer;
 	}
-	if (!lastIssuer) {
-		if (OIDConfig.INTERNAL_URL) {
-			// Back-channel over the compose network (oidcBackchannel.ts): no
-			// hairpin through the proxy, so no CA bundle to keep in step.
-			const metadata = await discoverViaInternal(OIDConfig.PROVIDER_URL, OIDConfig.INTERNAL_URL);
-			lastIssuer = new Issuer(metadata);
-			// JWKS is fetched by the issuer, so it needs the headers too.
-			lastIssuer[custom.http_options] = withForwardedHeaders(OIDConfig.PROVIDER_URL);
-		} else {
-			lastIssuer = await Issuer.discover(OIDConfig.PROVIDER_URL);
+	return Issuer.discover(OIDConfig.PROVIDER_URL);
+}
+
+async function getOIDCClient(settings: OIDCSettings, url: URL): Promise<BaseClient> {
+	const stale =
+		lastIssuer !== null &&
+		lastIssuerFetchedAt !== null &&
+		differenceInMinutes(new Date(), lastIssuerFetchedAt) >= 10;
+	if (!lastIssuer || stale) {
+		try {
+			lastIssuer = await discoverIssuer();
+			lastIssuerFetchedAt = new Date();
+		} catch (err) {
+			// A refresh that fails keeps the issuer we already have: the provider's metadata rarely
+			// changes, and an unreachable provider must not take sign-in down with it. With none yet,
+			// the error stands.
+			if (!lastIssuer) throw err;
+			logger.warn(
+				{ err: String(err) },
+				"oidc_discovery_refresh_failed: keeping the previous issuer"
+			);
+			lastIssuerFetchedAt = new Date();
 		}
-		lastIssuerFetchedAt = new Date();
 	}
 
 	const issuer = lastIssuer;
