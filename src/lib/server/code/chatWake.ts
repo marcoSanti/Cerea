@@ -19,7 +19,7 @@
  *
  * **Run.** For a claimed row, in order: the sessions are asked again (one that is working or needs
  * the user again is dropped: its own end will wake the chat); a turn of the chat still generating
- * delays the wake until it ends; more than `MAX_WAKES_PER_HOUR` turns in the last hour makes the end
+ * delays the wake until it ends; more than `WAKE_MAX_PER_HOUR` turns in the last hour makes the end
  * only a push, an unread mark and a card; no background sign-in grant does the same; otherwise the
  * turn runs through the scheduled chat's pipeline (`schedules/chatTurn.ts`) on the user's grant,
  * its message a short header naming each session and how it ended (never the session's own text,
@@ -50,7 +50,12 @@ import {
 } from "$lib/server/schedules/chatTurn";
 import { notifyUser } from "$lib/server/push/notify";
 import { MessageUpdateType } from "$lib/types/MessageUpdate";
-import type { ChatWake, WakeOutcome, WakeSession } from "$lib/types/AgentWake";
+import {
+	WAKE_MAX_PER_HOUR,
+	type ChatWake,
+	type WakeOutcome,
+	type WakeSession,
+} from "$lib/types/AgentWake";
 
 /** A test-only override (ms) from the environment; anything but a positive number is the default. */
 function testMs(raw: string | undefined, fallback: number): number {
@@ -68,7 +73,7 @@ export const wakeConfig = {
 	/** A wake still waiting after this (a turn that never ends) is dropped. */
 	maxWaitMs: 6 * 3600_000,
 	/** Automatic wakes (turns) per chat per hour; past it an end only pushes. */
-	maxPerHour: 5,
+	maxPerHour: WAKE_MAX_PER_HOUR,
 	leaseMs: 2 * 60_000,
 	tickMs: testMs(config.CHAT_WAKE_TICK_MS, 10_000),
 	maxAttempts: 3,

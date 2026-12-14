@@ -171,7 +171,7 @@ describe("AgentSessionCard", () => {
 		).toContain("/login?next=");
 	});
 
-	it("says a chat that picked itself up five times this hour only told the user this time", async () => {
+	it("says a chat that picked itself up the most times this hour only told the user this time", async () => {
 		machine();
 		const screen = mount({ action: "ended", wake: "paused" });
 		await expect.element(screen.getByTestId("agent-session-wake")).toBeVisible();

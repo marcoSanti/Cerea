@@ -1500,7 +1500,7 @@
 	"chat.agent_session.state_working": "In lavorazione",
 	"chat.agent_session.wake_needs_access": "Perché questa chat prosegua da sola quando un agente finisce, serve il tuo accesso in background. Finché non lo dai, ti avvisa soltanto.",
 	"chat.agent_session.wake_needs_access_action": "Accedi per consentirlo",
-	"chat.agent_session.wake_paused": "Questa chat è già proseguita da sola cinque volte nell'ultima ora, quindi stavolta ti avvisa soltanto.",
+	"chat.agent_session.wake_paused": "Questa chat è già proseguita da sola {count} volte nell'ultima ora, quindi stavolta ti avvisa soltanto.",
 	"chat.code_card.collapse": "Comprimi l'output del codice",
 	"chat.code_card.expand": "Espandi l'output del codice",
 	"chat.code_card.failed": "Non riuscito",

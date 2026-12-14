@@ -345,7 +345,7 @@ describe("projectContext: the levels, in order", () => {
 		});
 	});
 
-	async function build(user: ObjectId, forProject?: boolean) {
+	async function build(user: ObjectId, forProject?: boolean, conversationId?: ObjectId) {
 		const database = await import("$lib/server/database");
 		await database.ready;
 		const collections = database.collections;
@@ -357,6 +357,7 @@ describe("projectContext: the levels, in order", () => {
 			question: "q",
 			token,
 			locals: { user: { _id: user } } as unknown as App.Locals,
+			conversationId,
 		});
 	}
 
@@ -420,6 +421,15 @@ describe("projectContext: the levels, in order", () => {
 		await build(ownerId, true);
 		const spaceCall = searchBaseMock.mock.calls.find((call) => call[0] === spaceId.toString());
 		expect(spaceCall?.[4]).toEqual({ excludeSourceRefPrefix: "chat:conversation:" });
+	});
+
+	it("leaves the current conversation's own transcript out of the space, past chats on", async () => {
+		const current = new ObjectId();
+		await build(ownerId, true, current);
+		const spaceCall = searchBaseMock.mock.calls.find((call) => call[0] === spaceId.toString());
+		expect(spaceCall?.[4]).toEqual({
+			excludeSourceRefPrefix: [`chat:conversation:${current.toString()}`],
+		});
 	});
 
 	it("does not search a space that holds no file while past chats are off", async () => {

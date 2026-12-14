@@ -1553,7 +1553,7 @@
 	"chat.agent_session.state_working": "[Ŵóŕķíńǧ]",
 	"chat.agent_session.wake_needs_access": "[Ťó ľéť ťȟíś ćȟáť ćáŕŕý óń ƀý íťśéľƒ ŵȟéń áń áǧéńť ƒíńíśȟéś, ǧíǚé íť ýóúŕ ƀáćķǧŕóúńď śíǧń-íń. Úńťíľ ťȟéń íť óńľý ťéľľś ýóú.]",
 	"chat.agent_session.wake_needs_access_action": "[Śíǧń íń ťó áľľóŵ íť]",
-	"chat.agent_session.wake_paused": "[Ťȟíś ćȟáť áľŕéáďý ćáŕŕíéď óń ƀý íťśéľƒ ƒíǚé ťíḿéś íń ťȟé ľáśť ȟóúŕ, śó ťȟíś ťíḿé íť óńľý ťéľľś ýóú.]",
+	"chat.agent_session.wake_paused": "[Ťȟíś ćȟáť áľŕéáďý ćáŕŕíéď óń ƀý íťśéľƒ {count} ťíḿéś íń ťȟé ľáśť ȟóúŕ, śó ťȟíś ťíḿé íť óńľý ťéľľś ýóú.]",
 	"chat.code_card.collapse": "[Ćóľľáþśé ćóďé óúťþúť]",
 	"chat.code_card.expand": "[Éẋþáńď ćóďé óúťþúť]",
 	"chat.code_card.failed": "[Ƒáíľéď]",

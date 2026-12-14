@@ -725,7 +725,7 @@ as it is written, any approval card), with no reload.
   session's own text: the chat reads that with `agent_read`, whose output stays untrusted.
 - **Sessions ending together** (within about 20 seconds, at most a minute after the first) make one
   pick-up. A chat that is still answering is waited for: the pick-up runs when its turn has ended.
-- **At most five pick-ups per chat per hour.** Past that the end only notifies, marks the chat unread and
+- **At most twenty pick-ups per chat per hour** (`WAKE_MAX_PER_HOUR`). Past that the end only notifies, marks the chat unread and
   leaves a line on the session's card.
 - **Access.** The turn runs on the user's background sign-in, the one scheduled chats use. The first
   `agent_start` of a chat that has none says so on its card, once, with a **Sign in to allow it** button.

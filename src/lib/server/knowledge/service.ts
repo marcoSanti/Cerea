@@ -1750,7 +1750,7 @@ export async function search(
 	 * Server-side filters a caller may ask for (never from a request body): a
 	 * project's space leaves its past-chat transcripts out while that switch is off.
 	 */
-	opts?: { excludeSourceRefPrefix?: string }
+	opts?: { excludeSourceRefPrefix?: string | string[] }
 ): Promise<{
 	search_query: string;
 	data: {
@@ -1865,12 +1865,11 @@ export async function search(
 	// The store hands uuids back; the documents are keyed by their Mongo
 	// ids, which is the first 24 hex of that uuid.
 	const byId = new Map(titles.map((row) => [row._id.toString(), row]));
+	const excluded = [opts?.excludeSourceRefPrefix ?? []].flat();
 	const visible = (hit: { document_id: string }) => {
 		const document = byId.get(fromUuid(hit.document_id));
 		return (
-			document !== undefined &&
-			(!opts?.excludeSourceRefPrefix ||
-				!document.sourceRef?.startsWith(opts.excludeSourceRefPrefix))
+			document !== undefined && !excluded.some((prefix) => document.sourceRef?.startsWith(prefix))
 		);
 	};
 	// Orphans and filtered documents leave *before* fusion, so they cannot

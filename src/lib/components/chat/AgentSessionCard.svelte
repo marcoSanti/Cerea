@@ -18,6 +18,7 @@
 	import { base } from "$app/paths";
 	import { page } from "$app/state";
 	import { m } from "$lib/paraglide/messages";
+	import { WAKE_MAX_PER_HOUR } from "$lib/types/AgentWake";
 	import * as s from "$lib/components/overlay/styles";
 	import CodeReauthCard from "$lib/components/code/CodeReauthCard.svelte";
 	import { loadCodeStatus } from "$lib/codeApi";
@@ -182,7 +183,7 @@
 		<p class="mt-2 text-xs text-ink-muted" data-testid="agent-session-wake" data-wake={update.wake}>
 			{update.wake === "needs-access"
 				? m["chat.agent_session.wake_needs_access"]()
-				: m["chat.agent_session.wake_paused"]()}
+				: m["chat.agent_session.wake_paused"]({ count: WAKE_MAX_PER_HOUR })}
 		</p>
 		{#if update.wake === "needs-access"}
 			<a
