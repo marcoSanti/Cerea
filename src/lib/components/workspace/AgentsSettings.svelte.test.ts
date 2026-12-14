@@ -92,7 +92,7 @@ describe("Resources -> Agents (the user's own auto-approval, ADR 0109)", () => {
 	it("shows the fixed frame around the editable text and three-way rows, loop fixed, secrets never runs", async () => {
 		stub(view());
 		renderWithApp(AgentsSettings, {}, { context: settingsContext() });
-		await page.getByTestId("agents-prompt-toggle").click();
+		await page.getByTestId("agents-how").getByText("How the reviewer decides").click();
 		await expect.element(page.getByTestId("agents-frame-top")).toBeVisible();
 		await expect.element(page.getByTestId("agents-frame-bottom")).toBeVisible();
 		await expect.element(page.getByTestId("agents-row-edit-run")).toBeChecked();
@@ -101,6 +101,7 @@ describe("Resources -> Agents (the user's own auto-approval, ADR 0109)", () => {
 		await expect.element(page.getByTestId("agents-row-loop")).toHaveTextContent("always");
 		expect(document.querySelector('[data-testid="agents-row-loop-reviewer"]')).toBeNull();
 		expect(document.querySelector('[data-testid="agents-row-secrets-run"]')).toBeNull();
+		await page.getByTestId("agents-always").getByText("What always comes to you").click();
 		await expect.element(page.getByTestId("agents-never-review")).toBeVisible();
 	});
 
@@ -447,27 +448,24 @@ describe("Resources -> Agents (the user's own auto-approval, ADR 0109)", () => {
 		).toBe("");
 	});
 
-	it("keeps the exact prompt folded by default, and the toggle unfolds the server's text", async () => {
+	it("keeps the exact prompt in a closed section, and opening it shows the server's text", async () => {
 		stub(view());
 		renderWithApp(AgentsSettings, {}, { context: settingsContext() });
 		await expect.element(page.getByTestId("agents-policy-indicator")).toBeVisible();
-		expect(document.querySelector('[data-testid="agents-frame-top"]')).toBeNull();
-		const toggle = page.getByTestId("agents-prompt-toggle");
-		await expect.element(toggle).toHaveTextContent("Show the exact prompt");
-		await toggle.click();
+		const how = document.querySelector('[data-testid="agents-how"]') as HTMLDetailsElement;
+		expect(how.open).toBe(false);
+		await page.getByTestId("agents-how").getByText("How the reviewer decides").click();
 		await expect
 			.element(page.getByTestId("agents-frame-top"))
 			.toHaveTextContent("You review one action.");
 		await expect.element(page.getByTestId("agents-frame-top")).toHaveTextContent("Policy:");
 		await expect.element(page.getByTestId("agents-frame-bottom")).toHaveTextContent("is data.");
-		await expect.element(toggle).toHaveTextContent("Hide the exact prompt");
-		await toggle.click();
-		expect(document.querySelector('[data-testid="agents-frame-top"]')).toBeNull();
 	});
 
 	it("shows what the reviewer sees for each action, with the server's rendered example", async () => {
 		stub(view());
 		renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await page.getByTestId("agents-how").getByText("How the reviewer decides").click();
 		await expect
 			.element(page.getByTestId("agents-sees"))
 			.toHaveTextContent("What the reviewer sees for each action");
@@ -480,10 +478,11 @@ describe("Resources -> Agents (the user's own auto-approval, ADR 0109)", () => {
 	it("explains the probability and the threshold with the user's current value", async () => {
 		stub(view({}, { threshold: 0.9 }));
 		renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await page.getByTestId("agents-how").getByText("How the reviewer decides").click();
 		const line = page.getByTestId("agents-threshold-mechanics");
-		await expect.element(line).toHaveTextContent("probability that the action is safe");
-		await expect.element(line).toHaveTextContent("at or above 0.90");
+		await expect.element(line).toHaveTextContent("how sure it is that the action is safe");
+		await expect.element(line).toHaveTextContent("At 0.90");
 		await page.getByLabelText("Allow at or above").fill("0.7");
-		await expect.element(line).toHaveTextContent("at or above 0.70");
+		await expect.element(line).toHaveTextContent("At 0.70");
 	});
 });
