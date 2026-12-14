@@ -519,10 +519,18 @@ test("a phone's editor goes to its reading view while the assistant works, and i
 		timeout: 30_000,
 	});
 	await expect(page.getByTestId("office-editor-assistant-working")).toHaveCount(0);
-	const opens = (await events(request)).filter((e) => e.kind === "open");
+	// The stub sets data-mode when the editor is created, before its open reaches the mock server:
+	// wait for the server to have recorded the reopen (and for the editor to be ready) before reading.
+	await expect(page.getByTestId("stub-editor")).toHaveAttribute("data-ready", "true", {
+		timeout: 30_000,
+	});
+	const opensOf = async () => (await events(request)).filter((e) => e.kind === "open");
+	await expect
+		.poll(async () => (await opensOf()).at(-1), { timeout: 30_000 })
+		.toMatchObject({ mode: "edit", type: "mobile" });
+	const opens = await opensOf();
 	expect(opens[0]).toMatchObject({ mode: "edit", type: "mobile" });
 	expect(opens.some((e) => e.mode === "view" && e.type === "mobile")).toBe(true);
-	expect(opens.at(-1)).toMatchObject({ mode: "edit", type: "mobile" });
 	await expect
 		.poll(async () => (await rowsOf(db, seeded)).map((r) => r.tool), { timeout: 30_000 })
 		.toEqual(["doc_create", "office_editor", "doc_edit"]);

@@ -14,12 +14,17 @@ export function makeOffice(
 	options: { stamp?: string; extra?: Record<string, Uint8Array> } = {}
 ): Buffer {
 	return Buffer.from(
-		zipSync({
-			"[Content_Types].xml": strToU8("<Types/>"),
-			[MAIN[kind]]: strToU8(`<doc>${text}</doc>`),
-			"docProps/core.xml": strToU8(`<core>${options.stamp ?? "2026-01-01"}</core>`),
-			"docProps/app.xml": strToU8(`<app>${options.stamp ?? "2026-01-01"}</app>`),
-			...(options.extra ?? {}),
-		})
+		zipSync(
+			{
+				"[Content_Types].xml": strToU8("<Types/>"),
+				[MAIN[kind]]: strToU8(`<doc>${text}</doc>`),
+				"docProps/core.xml": strToU8(`<core>${options.stamp ?? "2026-01-01"}</core>`),
+				"docProps/app.xml": strToU8(`<app>${options.stamp ?? "2026-01-01"}</app>`),
+				...(options.extra ?? {}),
+			},
+			// A fixed mtime: the default is "now" (2 s resolution), so equal content zipped across a
+			// second boundary would give different bytes.
+			{ mtime: new Date("2026-01-01T00:00:00Z") }
+		)
 	);
 }
