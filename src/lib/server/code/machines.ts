@@ -1536,10 +1536,23 @@ async function onHello(
 	if (existing) {
 		deviceId = existing._id.toHexString();
 		status = existing.status;
+		// A known computer that was a connectors machine and now says it runs coding agents (the
+		// user added agents to the same pairing, which keeps its machine id): agent use is a new
+		// kind of trust, so its row goes back to pending and the Agents panel asks for a fresh
+		// Confirm. The connectors approval does not carry over to agents, and the row, with the
+		// user's connector switches, stays one row. A pending row stays pending. A cloud
+		// environment's machine is paired by Cerea itself and is never demoted.
+		const gainsAgents =
+			existing.status === "paired" &&
+			!existing.cloudEnvironmentId &&
+			machineMode(existing.machine) === "connectors" &&
+			machineMode(hello.machine) === "agent";
+		if (gainsAgents) status = "pending";
 		await collections.codeDevices.updateOne(
 			{ _id: existing._id },
 			{
 				$set: {
+					...(gainsAgents ? { status: "pending" as const } : {}),
 					name: principal.machineName,
 					sub: principal.sub,
 					iss: principal.iss,
@@ -1556,10 +1569,14 @@ async function onHello(
 					...(hello.agent.runMode ? { agentRunMode: hello.agent.runMode } : {}),
 				},
 				// A galopin that reports no capability (an older one) must not keep a stale one.
-				...(hello.agent.upgrade && hello.agent.runMode
+				...(hello.agent.upgrade && hello.agent.runMode && !gainsAgents
 					? {}
 					: {
 							$unset: {
+								...(gainsAgents ? { pairedAt: "" as const } : {}),
+								// A hello with no `machine` block (a galopin from before it) is an agent
+								// machine: the stored connectors mode must not outlive the change.
+								...(gainsAgents && !hello.machine ? { machine: "" as const } : {}),
 								...(hello.agent.upgrade ? {} : { agentUpgrade: "" as const }),
 								// Same for how it is kept running: an older galopin reports none.
 								...(hello.agent.runMode ? {} : { agentRunMode: "" as const }),

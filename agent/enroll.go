@@ -839,6 +839,9 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 	if vibe {
 		creds.Engine = engineVibe
 	}
+	// Read before the file is overwritten: adding coding agents to a connectors-only pairing keeps
+	// the machine id (see keepsMachineID).
+	keepID := !connectors && opts.cloud == nil && keepsMachineID(opts.creds, creds)
 	if err := saveCredentials(opts.creds, creds); err != nil {
 		return err
 	}
@@ -923,6 +926,8 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 		if err := createDefaultWorkspace(opts.creds, pol.WorkspaceRoots); err != nil {
 			fmt.Fprintf(os.Stderr, "warning: the default workspace was not created (%v): add one in the panel\n", err)
 		}
+	} else if keepID {
+		fmt.Fprintln(os.Stderr, "note: this computer keeps its machine id: Cerea sees the same computer, now with coding agents, and asks you to confirm it under Agents.")
 	} else if _, err := rotateMachineID(filepath.Dir(opts.creds)); err != nil {
 		return fmt.Errorf("minting a new machine id: %w", err)
 	}
@@ -1493,6 +1498,28 @@ func finishConnectorsEnroll(opts *enrollOptions) error {
 	fmt.Fprintf(os.Stderr, "next: put your MCP servers in %s (the format Claude Desktop and Claude Code use),\n", filepath.Join(dir, mcpConfigFileName))
 	fmt.Fprintf(os.Stderr, "      run 'galopin run', then approve this machine under Local connectors in the chat.\n")
 	return nil
+}
+
+// keepsMachineID reports whether this enrolment keeps the machine id already in the credentials
+// directory instead of rotating it. It does when the pairing on disk is a connectors-only one with
+// the same issuer and the same Cerea, and the machine was not revoked: the same computer is then
+// gaining coding agents, so Cerea sees a known device whose mode changed (and asks for a fresh
+// confirmation) rather than a second device beside the first. Anything else is a new identity: a
+// first enrolment, another Cerea or IdP, an agents pairing being redone, a revoked machine (whose
+// id is refused for good), or a cloud environment (named by Cerea). Keeping the id never skips
+// confirmation: Cerea decides that, from the stored row, on the hello.
+func keepsMachineID(credsPath string, next *credentials) bool {
+	prev, err := loadCredentials(credsPath)
+	if err != nil || prev == nil || prev.Mode != modeConnectors {
+		return false
+	}
+	if prev.Issuer == "" || prev.Issuer != next.Issuer || prev.CereaOrigin == "" || !sameCereaOrigin(prev.CereaOrigin, next.CereaOrigin) {
+		return false
+	}
+	dir := filepath.Dir(credsPath)
+	body, _ := fsutil.ReadFileOrEmpty(filepath.Join(dir, machineIDFileName))
+	id := strings.TrimSpace(string(body))
+	return id != "" && !revokedMarkerMatches(dir, id)
 }
 
 // sameCereaOrigin reports whether two Cerea addresses name the same deployment

@@ -1107,7 +1107,7 @@ const handlers: { [C in Channel]: Handler<C> } = {
 		if (!p) throw new IpcError("Choose a server first.");
 		const ok = await confirm(
 			"Add coding agents on this computer?",
-			`This computer is paired with ${p.server.name} for connectors only. Adding coding agents pairs it again with agents on, and it then appears as a new computer under Agents, where you confirm it. Your connectors, shared folders and browser stay.`,
+			`This computer is paired with ${p.server.name} for connectors only. Adding coding agents pairs it again with agents on. It stays the same computer, with its connector settings, shared folders and browser, and appears under Agents, where you confirm it before an agent can use it. Its connectors pause until you do.`,
 			"Add coding agents"
 		);
 		if (!ok) return "Cancelled.";

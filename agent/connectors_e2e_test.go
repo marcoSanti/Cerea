@@ -449,3 +449,65 @@ func TestLoginOpsThroughHandle(t *testing.T) {
 		}
 	}
 }
+
+// Adding coding agents to a connectors-only pairing (same Cerea, same issuer) keeps the machine
+// id, so Cerea sees the same computer; anything else rotates it.
+func TestEnrollAddingAgentsKeepsTheMachineID(t *testing.T) {
+	srv := fakeEnrollServer(t)
+	mk := func(connectors bool, cerea, creds string) *enrollOptions {
+		return &enrollOptions{
+			connectorsOnly: connectors, discover: false, issuer: srv.URL, clientID: "opencode-enrollment",
+			device: true, creds: creds, cerea: cerea, gateway: srv.URL, group: "team",
+			shimPort: defaultShimPort, yes: true, maxTerminals: 8,
+		}
+	}
+	idOf := func(creds string) string {
+		b, _ := os.ReadFile(filepath.Join(filepath.Dir(creds), machineIDFileName))
+		return strings.TrimSpace(string(b))
+	}
+	const cerea = "https://cerea.example"
+	run := func(creds string, o *enrollOptions) {
+		t.Helper()
+		if err := enroll(context.Background(), o); err != nil {
+			t.Fatalf("enroll: %v", err)
+		}
+	}
+
+	// connectors -> agents on the same Cerea: kept.
+	creds := filepath.Join(t.TempDir(), "credentials.json")
+	run(creds, mk(true, cerea, creds))
+	before := idOf(creds)
+	if before == "" {
+		t.Fatal("no machine id after the connectors enrolment")
+	}
+	run(creds, mk(false, cerea+"/chat", creds))
+	if got := idOf(creds); got != before {
+		t.Errorf("adding agents rotated the machine id: %q -> %q", before, got)
+	}
+	// A second agents enrolment is a redo, not an addition: new identity.
+	run(creds, mk(false, cerea, creds))
+	if got := idOf(creds); got == before {
+		t.Error("re-enrolling an agents machine kept its id")
+	}
+
+	// Another Cerea: rotated.
+	creds2 := filepath.Join(t.TempDir(), "credentials.json")
+	run(creds2, mk(true, cerea, creds2))
+	b2 := idOf(creds2)
+	run(creds2, mk(false, "https://other.example", creds2))
+	if idOf(creds2) == b2 {
+		t.Error("another Cerea kept the id")
+	}
+
+	// A revoked machine: rotated (its id is refused for good).
+	creds3 := filepath.Join(t.TempDir(), "credentials.json")
+	run(creds3, mk(true, cerea, creds3))
+	b3 := idOf(creds3)
+	if err := writeRevokedMarker(filepath.Dir(creds3), b3); err != nil {
+		t.Fatal(err)
+	}
+	run(creds3, mk(false, cerea, creds3))
+	if idOf(creds3) == b3 {
+		t.Error("a revoked machine kept its id")
+	}
+}
