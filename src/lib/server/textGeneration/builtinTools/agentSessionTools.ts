@@ -22,6 +22,7 @@ import { MessageUpdateType, type MessageAgentSessionUpdate } from "$lib/types/Me
 import { OpError, type Part, type PermissionStep, type Session } from "$lib/types/machineProtocol";
 import { autoClassesFor, sessionStartDefaultsFor } from "$lib/server/agentReview";
 import type { CodeDevice } from "$lib/types/CodeAgent";
+import { AGENT_START_PREPROMPT, AGENT_TARGET_LINE } from "./agentSessionPrompt";
 import type { BuiltinTool, BuiltinToolResult } from "./types";
 
 /**
@@ -677,10 +678,7 @@ const noArgs = { type: "object", properties: {}, required: [] as string[] };
 
 /** The four builtins. */
 export function createAgentSessionBuiltins(): BuiltinTool[] {
-	const targetLine =
-		" Choose the machine and workspace from the conversation with agent_sessions, and ask the user when you cannot tell; " +
-		"if the user has only one machine online with one workspace, omit both. You do not choose how the session begins or " +
-		"which model it uses: the user's own settings decide, so omit modelId unless the user asked for a model.";
+	const targetLine = AGENT_TARGET_LINE;
 
 	const run = (name: AgentSessionToolName): BuiltinTool["execute"] => {
 		return async (args, ctx) =>
@@ -709,13 +707,7 @@ export function createAgentSessionBuiltins(): BuiltinTool[] {
 		},
 		{
 			name: AGENT_START_TOOL_NAME,
-			preprompt:
-				"agent_start and agent_send hand work to a coding agent on the user's own machine and return at once: " +
-				"never wait for the result. Tell the user the session was started or prompted. When it finishes or fails " +
-				"this chat is picked up again by a message naming the session (read it then with agent_read; until then " +
-				"read it only when the user asks). Write the prompt self-contained: the agent cannot see this chat. " +
-				"If the result says the user's default model was not available on that machine, tell the user." +
-				targetLine,
+			preprompt: AGENT_START_PREPROMPT + targetLine,
 			definition: {
 				type: "function",
 				function: {

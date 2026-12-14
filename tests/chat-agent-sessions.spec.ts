@@ -382,7 +382,7 @@ test.describe("chat drives agent sessions: real machine", () => {
 			.toBe(false);
 		await turn(
 			conversationId,
-			{ name: "agent_start", args: { prompt: "Anyone there?" } },
+			{ name: "agent_start", args: { prompt: "Anyone there?", deviceId, workspaceId } },
 			"It is offline.",
 			"Try once more"
 		);
