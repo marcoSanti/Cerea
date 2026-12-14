@@ -7,6 +7,12 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+## v0.86.0 — 2026-12-14
+
+Pins: Cerea `0.86.0` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.38.1`, opencode `2.4.4`, goose `1.61.1`.
+**To update:** `cd ~/cerea/kit && sh get-kit.sh --upgrade --version v0.86.0` (or `git pull`), then `./configure --check`, then
+`docker compose pull && docker compose up -d`. No configuration changes are needed. **Machines:** galopin unchanged.
+
 - **Agents:** a new setting, _Sessions started from a chat begin in_ (Plan, Ask, Auto or Allow; default Ask), sets the step for sessions a chat starts when no project agent profile applies. A project's profile still comes first.
 
 - **Projects: past chats are searched on demand, not added to every message (ADR 0139).** A project that searches its past chats no longer puts passages from earlier chats on every message. The assistant now has a tool, **search earlier chats**, which it uses when you refer to earlier work ("which command did we use last week to fix the NAS mount?", "continue where we left off on the backup plan"); the chat shows the call with the title and date of each chat it found, and a link to yours. It never returns the chat you are in. Turns that do not refer to past work carry no chat text at all, so they are shorter and the assistant no longer comments on passages it was given. The project's **Search this project's past chats** switch keeps its meaning and its stored value; its help text now says so. Project files and linked knowledge bases are searched on every turn as before. Nothing to configure.
