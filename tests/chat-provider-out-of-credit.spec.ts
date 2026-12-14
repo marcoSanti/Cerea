@@ -39,7 +39,11 @@ test("out of credit upstream: the card offers another model, and the pick retrie
 	await expect(card).toContainText("has run out of credit");
 	await expect(page.getByTestId("turn-failed-retry")).toBeVisible();
 	// The composer keeps its model pill while the turn is in error.
-	await expect(page.getByRole("button", { name: "Model and effort" })).toBeVisible();
+	await expect(
+		page
+			.getByRole("form", { name: "file dropzone" })
+			.getByRole("button", { name: "Model and effort" })
+	).toBeVisible();
 
 	await page.getByTestId("provider-refused-choose").getByRole("button").click();
 	await page
