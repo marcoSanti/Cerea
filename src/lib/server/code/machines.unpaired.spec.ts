@@ -106,3 +106,111 @@ describe("a machine that is not paired", () => {
 		await vi.waitFor(() => expect(observed).toHaveBeenCalledTimes(1));
 	});
 });
+
+describe("a connectors machine that gains coding agents (same machine id)", () => {
+	const url = () => `ws://127.0.0.1:${port}/api/v2/code/machine`;
+	const confirm = (deviceId: string, locals: typeof user.locals) =>
+		testRequest(devicesPATCH, {
+			method: "PATCH",
+			path: `/api/v2/code/devices?id=${deviceId}`,
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ action: "confirm" }),
+			locals,
+		});
+
+	it("stays one row, goes back to pending for agents, and Confirm in the Agents panel pairs it", async () => {
+		const first = new FakeMachine(
+			url(),
+			{},
+			{ machine: { mode: "connectors", capabilities: { mcp: true } } }
+		);
+		open.push(first);
+		const hello1 = await first.hello();
+		expect(hello1.status).toBe("pending");
+		const { collections } = await import("$lib/server/database");
+		await collections.codeDevices.updateOne(
+			{ _id: new (await import("mongodb")).ObjectId(hello1.deviceId) },
+			{ $set: { status: "paired", pairedAt: new Date() } }
+		);
+		first.close();
+		await new Promise((r) => setTimeout(r, 100));
+
+		// The same machine id comes back with coding agents on.
+		const agents = new FakeMachine(url(), {}, {});
+		open.push(agents);
+		const hello2 = await agents.hello();
+		expect(hello2.deviceId).toBe(hello1.deviceId);
+		expect(hello2.status).toBe("pending");
+		const rows = await collections.codeDevices.find({ userId: user.user._id }).toArray();
+		expect(rows).toHaveLength(1);
+		expect(rows[0].status).toBe("pending");
+		expect(rows[0].pairedAt).toBeUndefined();
+		expect(rows[0].machine?.mode).not.toBe("connectors");
+
+		// Unconfirmed: the server calls nothing on it; its events are not observed.
+		await expect(new MachineLink(hello2.deviceId).workspaceList()).rejects.toThrow(/not confirmed/);
+		agents.pushEvent("s1", ask);
+		await new Promise((r) => setTimeout(r, 150));
+		expect(observed).not.toHaveBeenCalled();
+
+		// The connectors approval door is closed to it now: it is an agent machine.
+		const wrongDoor = await testRequest(
+			(await import("../../../routes/api/v2/local-connectors/machines/[id]/+server")).PATCH,
+			{
+				method: "PATCH",
+				path: `/api/v2/local-connectors/machines/${hello2.deviceId}`,
+				params: { id: hello2.deviceId },
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ action: "confirm" }),
+				locals: user.locals,
+			}
+		);
+		expect(wrongDoor.status).toBe(404);
+
+		expect((await confirm(hello2.deviceId, user.locals)).status).toBe(200);
+		await agents.waitForPaired();
+		const after = await collections.codeDevices.findOne({ userId: user.user._id });
+		expect(after?.status).toBe("paired");
+	});
+
+	it("does not demote a connectors machine that stays connectors, and another user cannot take the device", async () => {
+		const a = new FakeMachine(
+			url(),
+			{},
+			{ machine: { mode: "connectors", capabilities: { mcp: true } } }
+		);
+		open.push(a);
+		const h1 = await a.hello();
+		const { collections } = await import("$lib/server/database");
+		const { ObjectId } = await import("mongodb");
+		await collections.codeDevices.updateOne(
+			{ _id: new ObjectId(h1.deviceId) },
+			{ $set: { status: "paired", pairedAt: new Date() } }
+		);
+		a.close();
+		await new Promise((r) => setTimeout(r, 100));
+		const again = new FakeMachine(
+			url(),
+			{},
+			{ machine: { mode: "connectors", capabilities: { mcp: true } } }
+		);
+		open.push(again);
+		expect((await again.hello()).status).toBe("paired");
+		again.close();
+		await new Promise((r) => setTimeout(r, 100));
+
+		// Another user presenting the same machine id gets their own pending row, never this one.
+		const other = await createTestUser();
+		const mine = principal;
+		principal = { ...principal, userId: other.user._id, sub: other.user.hfUserId };
+		const stranger = new FakeMachine(url(), {}, {});
+		open.push(stranger);
+		const h3 = await stranger.hello();
+		principal = mine;
+		expect(h3.deviceId).not.toBe(h1.deviceId);
+		expect(h3.status).toBe("pending");
+		const original = await collections.codeDevices.findOne({ _id: new ObjectId(h1.deviceId) });
+		expect(original?.userId.toString()).toBe(user.user._id.toString());
+		expect(original?.status).toBe("paired");
+	});
+});
