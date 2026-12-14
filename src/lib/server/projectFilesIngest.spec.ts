@@ -340,7 +340,7 @@ describe.skipIf(!TEST_DATABASE_URL)("project files, with the real pipeline", () 
 		expect(failed?.error).toBeTruthy();
 	});
 
-	it("leaves past-chat transcripts out of search while their switch is off, and in when it is on", async () => {
+	it("keeps past-chat transcripts out of the prompt, and finds them with the tool, minus the current chat", async () => {
 		const { ownerId, project } = await makeProject();
 		const row = await files.addProjectFile({
 			project,
@@ -354,6 +354,8 @@ describe.skipIf(!TEST_DATABASE_URL)("project files, with the real pipeline", () 
 			async () =>
 				(await collections.knowledgeDocuments.findOne({ _id: row._id }))?.status === "ready"
 		);
+		const earlier = new ObjectId();
+		const current = new ObjectId();
 		const stored = (await collections.projects.findOne({
 			_id: project._id,
 		})) as never as import("$lib/types/Project").Project;
@@ -361,19 +363,54 @@ describe.skipIf(!TEST_DATABASE_URL)("project files, with the real pipeline", () 
 		await addText(stored.memoryBaseId as string, projects.asOwner(ownerId), "t", {
 			text: "Asked: harbour budget figures quarterly\n\nAnswered: we spent a lot on the harbour budget",
 			title: "An earlier chat",
-			source_ref: `chat:conversation:${new ObjectId()}`,
+			source_ref: `chat:conversation:${earlier}`,
+		});
+		await addText(stored.memoryBaseId as string, projects.asOwner(ownerId), "t", {
+			text: "Asked: harbour budget figures quarterly\n\nAnswered: the current chat's own harbour budget turn",
+			title: "The current chat",
+			source_ref: `chat:conversation:${current}`,
 		});
 
-		const off =
-			(await ask({ ...stored, indexPastChats: false }, ownerId, "harbour budget figures")) ?? "";
-		expect(off).toContain("this project's files");
-		expect(off).not.toContain("past conversations");
-		expect(off).not.toContain("An earlier chat");
+		for (const indexPastChats of [false, true]) {
+			const context =
+				(await ask({ ...stored, indexPastChats }, ownerId, "harbour budget figures")) ?? "";
+			expect(context).toContain("this project's files");
+			expect(context).not.toContain("past conversations");
+			expect(context).not.toContain("An earlier chat");
+		}
 
-		const on =
-			(await ask({ ...stored, indexPastChats: true }, ownerId, "harbour budget figures")) ?? "";
-		expect(on).toContain("past conversations");
-		expect(on).toContain("An earlier chat");
+		await collections.conversations.insertMany([
+			{
+				_id: earlier,
+				userId: ownerId,
+				title: "An earlier chat",
+				projectId: project._id,
+				updatedAt: new Date(),
+				createdAt: new Date(),
+				messages: [],
+			},
+			{
+				_id: current,
+				userId: ownerId,
+				title: "The current chat",
+				projectId: project._id,
+				updatedAt: new Date(),
+				createdAt: new Date(),
+				messages: [],
+			},
+		] as never);
+		const hits = await projects.searchPastChats({
+			project: stored,
+			caller: projects.asOwner(ownerId),
+			token: "t",
+			query: "harbour budget figures",
+			limit: 5,
+			excludeConversationId: current,
+		});
+		// Only transcripts (not budget.md), and never the chat it is asked from.
+		expect(hits.map((hit) => hit.title)).toEqual(["An earlier chat"]);
+		expect(hits[0].own).toBe(true);
+		await collections.conversations.deleteMany({ _id: { $in: [earlier, current] } });
 	});
 
 	it("removes a file's passages with the file, and indexes migrated documents once a member asks", async () => {

@@ -735,14 +735,27 @@ describe.skipIf(!TEST_DATABASE_URL)("deleteDerived and the knowledge lifecycle",
 			expect(await docFor(base._id, conv)).not.toBeNull();
 
 			// The owner reads what the member said; the member reads it too.
-			for (const locals of [ownerLocals, memberLocals]) {
+			// Through the tool's search (ADR 0139): the prompt no longer carries transcripts.
+			const { searchPastChats, asOwner } = await import("$lib/server/projects");
+			for (const [locals, userId] of [
+				[ownerLocals, ownerId],
+				[memberLocals, memberId],
+			] as const) {
+				const hits = await searchPastChats({
+					project: stored,
+					caller: asOwner(userId),
+					token: locals.token as string,
+					query: "quarterly budget review",
+					limit: 5,
+				});
+				expect(hits.map((hit) => hit.text).join("\n")).toContain("quarterly budget");
 				const context = await projectContext({
 					project: stored,
 					question: "quarterly budget review",
 					token: locals.token,
 					locals,
 				});
-				expect(context).toContain("quarterly budget");
+				expect(context ?? "").not.toContain("quarterly budget");
 			}
 		});
 

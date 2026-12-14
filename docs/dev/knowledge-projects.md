@@ -117,10 +117,12 @@ read and written as its owner for every member (`memoryCaller`); a base some
 member made before the base belonged to the project yields no writer, and a
 fresh one replaces it. Its name and description are rewritten the first time
 (`"… — project files"`) so nobody reads "safe to empty" over a base that holds
-files. It is searched whenever it holds a file, or past chats are on
-(`projectContext`); with the switch off, `search`'s `excludeSourceRefPrefix`
-leaves the transcripts out of the results (never from a request body: only
-`projectContext` passes it). Linked bases never include it
+files. It is searched whenever it holds a file (`projectContext`), and the
+per-turn search always leaves the transcripts out (`search`'s
+`excludeSourceRefPrefix`; never from a request body). Past chats are a tool,
+`search_past_chats` (ADR 0139): `searchPastChats` keeps only the transcripts
+(`onlySourceRefPrefix`) minus the current chat (`excludeSourceRefs`), read as the
+owner like the rest of the space, and offered when the switch is on. Linked bases never include it
 (`withoutMemoryBases`).
 
 **A project file's id** is its `KnowledgeDocument._id`, stable for its life, and
@@ -149,10 +151,10 @@ asserts it):
 3. project notes (in full);
 4. project files, the unpinned ones and the pinned too (searched, as the owner);
 5. linked knowledge bases (searched, as the reader);
-6. past chats (searched, as the owner, when on).
+6. past chats (not injected: `search_past_chats`, on demand, when the switch is on).
 
 The page draws the first and the notes under "Read in full", and the searched
-ones (files, linked bases, past chats) under "Searched when relevant"; the
+ones (files, linked bases) under "Searched when relevant"; the
 element ids keep their old numbers (`project-level-2` is the files, `-3` the
 notes). Pinned files and notes re-check that the person running the turn can
 still see the project (`projectForMember`): they are what members write into

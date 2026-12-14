@@ -1748,9 +1748,10 @@ export async function search(
 	body: { query: string; max_num_results?: number; min_score?: number },
 	/**
 	 * Server-side filters a caller may ask for (never from a request body): a
-	 * project's space leaves its past-chat transcripts out while that switch is off.
+	 * project's space leaves its past-chat transcripts out of the per-turn search (ADR 0139), and the
+	 * past-chat tool keeps only them (`onlySourceRefPrefix`) minus the current chat (`excludeSourceRefPrefix`, an exact ref).
 	 */
-	opts?: { excludeSourceRefPrefix?: string | string[] }
+	opts?: { excludeSourceRefPrefix?: string | string[]; onlySourceRefPrefix?: string }
 ): Promise<{
 	search_query: string;
 	data: {
@@ -1869,7 +1870,9 @@ export async function search(
 	const visible = (hit: { document_id: string }) => {
 		const document = byId.get(fromUuid(hit.document_id));
 		return (
-			document !== undefined && !excluded.some((prefix) => document.sourceRef?.startsWith(prefix))
+			document !== undefined &&
+			!excluded.some((prefix) => document.sourceRef?.startsWith(prefix)) &&
+			(!opts?.onlySourceRefPrefix || document.sourceRef?.startsWith(opts.onlySourceRefPrefix))
 		);
 	};
 	// Orphans and filtered documents leave *before* fusion, so they cannot

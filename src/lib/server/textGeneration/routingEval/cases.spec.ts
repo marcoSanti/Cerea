@@ -5,7 +5,10 @@ describe("routing eval cases", () => {
 	it("has about thirty distinct requests covering every body", () => {
 		expect(CASES.length).toBeGreaterThanOrEqual(33);
 		expect(new Set(CASES.map((c) => c.id)).size).toBe(CASES.length);
-		expect(new Set(CASES.map((c) => c.prompt)).size).toBe(CASES.length);
+		// A prompt may repeat where the passages (or the history) differ: that is the case.
+		expect(
+			new Set(CASES.map((c) => `${c.prompt}|${c.passages ?? ""}|${c.history?.length ?? 0}`)).size
+		).toBe(CASES.length);
 		expect(new Set(CASES.map((c) => c.expect))).toEqual(
 			new Set([
 				"doc",
@@ -18,6 +21,9 @@ describe("routing eval cases", () => {
 				"pdf",
 				"files-doc",
 				"kb",
+				"past-chats",
+				"knowledge",
+				"none",
 			])
 		);
 	});
@@ -120,5 +126,25 @@ describe("classify", () => {
 			hits: 1,
 			misses: [{ id: "doc-memo", expect: "doc", got: "docx" }],
 		});
+	});
+});
+
+describe("the search tool cases (ADR 0139)", () => {
+	it("offers each search tool to its cases, with cases that should and should not call it", () => {
+		const chats = CASES.filter((c) => c.withPastChats);
+		expect(chats.filter((c) => c.expect === "past-chats").length).toBeGreaterThanOrEqual(2);
+		expect(chats.filter((c) => c.expect !== "past-chats").length).toBeGreaterThanOrEqual(2);
+		const kb = CASES.filter((c) => c.withKnowledge);
+		expect(kb.filter((c) => c.expect === "knowledge").length).toBeGreaterThanOrEqual(1);
+		expect(kb.filter((c) => c.expect === "none").length).toBeGreaterThanOrEqual(2);
+		expect(CASES.filter((c) => !c.withPastChats && c.expect === "past-chats")).toEqual([]);
+		expect(CASES.filter((c) => !c.withKnowledge && c.expect === "knowledge")).toEqual([]);
+	});
+
+	it("reads the two search tools as their bodies, and a plain answer as none", () => {
+		expect(classify({ name: "search_past_chats", args: { query: "nas" } })).toBe("past-chats");
+		expect(classify({ name: "search_knowledge", args: { query: "payroll" } })).toBe("knowledge");
+		expect(bodyOf([])).toBe("none");
+		expect(tally([{ id: "chats-percent-no", got: "none" }]).hits).toBe(1);
 	});
 });
