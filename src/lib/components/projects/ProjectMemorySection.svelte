@@ -36,6 +36,8 @@
 	import LucidePlus from "~icons/lucide/plus";
 	import LucidePencil from "~icons/lucide/pencil";
 	import LucideTrash2 from "~icons/lucide/trash-2";
+	import LucideX from "~icons/lucide/x";
+	import Modal from "$lib/components/Modal.svelte";
 
 	interface Props {
 		projectId: string;
@@ -52,6 +54,9 @@
 	let editingId = $state<string | null>(null);
 	let editDraft = $state("");
 	let busy = $state(false);
+	/** The note shown in full in the overlay; the row only previews it. */
+	let openId = $state<string | null>(null);
+	const openNote = $derived(notes.find((note) => note.id === openId) ?? null);
 
 	const budget = $derived(
 		fitMemoriesToBudget(
@@ -137,11 +142,30 @@
 		try {
 			await api<void>(`/${note.id}`, { method: "DELETE" });
 			notes = notes.filter((row) => row.id !== note.id);
+			if (openId === note.id) closeNote();
 		} catch (err) {
 			failure = err instanceof Error ? err.message : m["projects.notes.delete_failed"]();
 		} finally {
 			busy = false;
 		}
+	}
+
+	function openFull(note: ProjectMemoryView, edit = false) {
+		openId = note.id;
+		editingId = edit ? note.id : null;
+		editDraft = note.text;
+	}
+
+	function closeNote() {
+		openId = null;
+		editingId = null;
+	}
+
+	function who(note: ProjectMemoryView): string {
+		const name = note.mine ? m["projects.notes.you"]() : note.author;
+		return note.source === "user"
+			? m["projects.notes.added_by"]({ who: name })
+			: m["projects.notes.remembered_by"]({ who: name });
 	}
 
 	function date(iso: string): string {
@@ -220,88 +244,46 @@
 		{/if}
 		<ul class="divide-y divide-line">
 			{#each notes as note, index (note.id)}
-				<li>
-					<div class="py-3">
-						{#if editingId === note.id}
-							<textarea
-								class={s.INPUT}
-								rows="3"
-								aria-label={m["projects.notes.edit_label"]()}
-								bind:value={editDraft}
-								maxlength={PROJECT_MEMORY_TEXT_MAX_CHARS}
-							></textarea>
-							<div class="mt-3 flex gap-2">
-								<button
-									type="button"
-									class={s.PRIMARY}
-									disabled={!editDraft.trim() || busy}
-									onclick={() => saveEdit(note.id)}
-								>
-									{m["projects.notes.save"]()}
-								</button>
-								<button type="button" class={s.SECONDARY} onclick={() => (editingId = null)}>
-									{m["projects.notes.cancel"]()}
-								</button>
-							</div>
-						{:else}
-							<div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-								<div class="min-w-0">
-									<p
-										class="text-sm whitespace-pre-wrap text-ink {omitted.has(index)
-											? 'opacity-60'
-											: ''}"
-									>
-										{note.text}
-									</p>
-									<div class="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
-										<span>
-											{note.source === "user"
-												? m["projects.notes.added_by"]({
-														who: note.mine ? m["projects.notes.you"]() : note.author,
-													})
-												: m["projects.notes.remembered_by"]({
-														who: note.mine ? m["projects.notes.you"]() : note.author,
-													})}
-											· {date(note.createdAt)}
-										</span>
-										{#if note.conversationId}
-											<a class="underline" href="{base}/conversation/{note.conversationId}">
-												{m["projects.notes.source_chat"]()}
-											</a>
-										{/if}
-										{#if omitted.has(index)}
-											<span class="{s.PILL} {s.PILL_TONES.bad}">{m["projects.notes.unused"]()}</span
-											>
-										{/if}
-									</div>
-								</div>
-								{#if note.canManage}
-									<div class="flex flex-wrap gap-2 sm:shrink-0">
-										<button
-											type="button"
-											class={s.CARD_ACTION}
-											onclick={() => {
-												editingId = note.id;
-												editDraft = note.text;
-											}}
-										>
-											<LucidePencil class="size-3.5" />
-											{m["projects.notes.edit"]()}
-										</button>
-										<button
-											type="button"
-											class={s.CARD_ACTION_DANGER}
-											disabled={busy}
-											onclick={() => remove(note)}
-										>
-											<LucideTrash2 class="size-3.5" />
-											{m["projects.notes.delete"]()}
-										</button>
-									</div>
-								{/if}
-							</div>
-						{/if}
-					</div>
+				<li class="flex flex-col gap-2 py-1 sm:flex-row sm:items-start sm:gap-3">
+					<button
+						type="button"
+						class="-mx-2 min-w-0 flex-1 rounded-lg px-2 py-2 text-left hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent"
+						data-testid="project-memory-row"
+						onclick={() => openFull(note)}
+					>
+						<span
+							class="line-clamp-2 text-sm break-words whitespace-pre-wrap text-ink {omitted.has(
+								index
+							)
+								? 'opacity-60'
+								: ''}"
+						>
+							{note.text}
+						</span>
+						<span class="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
+							<span>{who(note)} · {date(note.createdAt)}</span>
+							{#if omitted.has(index)}
+								<span class="{s.PILL} {s.PILL_TONES.bad}">{m["projects.notes.unused"]()}</span>
+							{/if}
+						</span>
+					</button>
+					{#if note.canManage}
+						<div class="flex flex-wrap gap-2 pb-2 sm:shrink-0 sm:pt-2">
+							<button type="button" class={s.CARD_ACTION} onclick={() => openFull(note, true)}>
+								<LucidePencil class="size-3.5" />
+								{m["projects.notes.edit"]()}
+							</button>
+							<button
+								type="button"
+								class={s.CARD_ACTION_DANGER}
+								disabled={busy}
+								onclick={() => remove(note)}
+							>
+								<LucideTrash2 class="size-3.5" />
+								{m["projects.notes.delete"]()}
+							</button>
+						</div>
+					{/if}
 				</li>
 			{/each}
 		</ul>
@@ -310,3 +292,85 @@
 		{m["projects.notes.footer"]({ max: formatNumber(PROJECT_MEMORY_MAX_NOTES) })}
 	</p>
 </div>
+
+{#if openNote}
+	<Modal sheet width="w-full sm:max-w-xl" labelledBy="project-note-title" onclose={closeNote}>
+		<div
+			class="flex flex-col gap-4 p-5 max-sm:min-h-[90dvh] sm:p-6"
+			data-testid="project-note-dialog"
+		>
+			<div class="flex items-start justify-between gap-3">
+				<h2 id="project-note-title" class="text-md font-semibold text-ink">
+					{m["projects.notes.detail_title"]()}
+				</h2>
+				<button
+					type="button"
+					class="rounded-lg p-1 text-ink-muted hover:bg-hover hover:text-ink"
+					aria-label={m["projects.notes.close"]()}
+					onclick={closeNote}
+				>
+					<LucideX class="size-5" />
+				</button>
+			</div>
+			{#if failure}
+				<p class={s.ERROR} role="alert">{failure}</p>
+			{/if}
+			{#if editingId === openNote.id}
+				<textarea
+					class={s.INPUT}
+					rows="8"
+					aria-label={m["projects.notes.edit_label"]()}
+					bind:value={editDraft}
+					maxlength={PROJECT_MEMORY_TEXT_MAX_CHARS}
+				></textarea>
+				<div class="flex gap-2">
+					<button
+						type="button"
+						class={s.PRIMARY}
+						disabled={!editDraft.trim() || busy}
+						onclick={() => saveEdit(openNote.id)}
+					>
+						{m["projects.notes.save"]()}
+					</button>
+					<button type="button" class={s.SECONDARY} onclick={() => (editingId = null)}>
+						{m["projects.notes.cancel"]()}
+					</button>
+				</div>
+			{:else}
+				<p class="text-sm break-words whitespace-pre-wrap text-ink">{openNote.text}</p>
+				<div class="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
+					<span>{who(openNote)} · {date(openNote.createdAt)}</span>
+					{#if openNote.conversationId}
+						<a class="underline" href="{base}/conversation/{openNote.conversationId}">
+							{m["projects.notes.source_chat"]()}
+						</a>
+					{/if}
+				</div>
+				<div class="mt-auto flex flex-wrap gap-2">
+					{#if openNote.canManage}
+						<button
+							type="button"
+							class={s.CARD_ACTION}
+							onclick={() => {
+								editingId = openNote.id;
+								editDraft = openNote.text;
+							}}
+						>
+							<LucidePencil class="size-3.5" />
+							{m["projects.notes.edit"]()}
+						</button>
+						<button
+							type="button"
+							class={s.CARD_ACTION_DANGER}
+							disabled={busy}
+							onclick={() => remove(openNote)}
+						>
+							<LucideTrash2 class="size-3.5" />
+							{m["projects.notes.delete"]()}
+						</button>
+					{/if}
+				</div>
+			{/if}
+		</div>
+	</Modal>
+{/if}
