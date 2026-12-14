@@ -279,6 +279,8 @@ export default defineConfig({
 				// A chat picks up an ended agent session after 20 s by default (ADR 0106); the wake spec waits 2 s.
 				CHAT_WAKE_DEBOUNCE_MS: "2000",
 				CHAT_WAKE_TICK_MS: "500",
+				// Specs that script every turn themselves sign in as `e2e-nowake-…` and are never woken.
+				CHAT_WAKE_TEST_SKIP_SUB_PREFIX: "e2e-nowake-",
 				// The /code surface's own tests mount it; the flag is the same
 				// gate production sets (the route 404s without it).
 				CODE_AGENTS_ENABLED: "true",
