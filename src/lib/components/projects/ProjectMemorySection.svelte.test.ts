@@ -93,9 +93,66 @@ describe("ProjectMemorySection", () => {
 		expect(shown("Added by Olga Owner")).toBe(true);
 		// An erased author reads as "deleted user", and a model-written note links its chat.
 		expect(shown("deleted user")).toBe(true);
+		// The source chat is linked from the overlay, not the row (a link cannot sit in a button).
+		await page.getByTestId("project-memory-row").nth(1).click();
+		await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).not.toBeNull());
 		const link = document.querySelector('a[href$="/conversation/691111111111111111119999"]');
 		expect(link).not.toBeNull();
 		expect(shown("Project notes (2)")).toBe(true);
+	});
+
+	it("previews each note on two lines and opens it in full in an overlay", async () => {
+		const long = "A long note about release practice. " + "word ".repeat(200);
+		notes = [note("691111111111111111111111", long, { mine: true })];
+		document.body.innerHTML = "";
+		renderWithApp(ProjectMemorySection, { projectId: PROJECT });
+		await vi.waitFor(() => expect(shown("A long note about release practice.")).toBe(true));
+		const preview = document.querySelector(
+			'[data-testid="project-memory-row"] .line-clamp-2'
+		) as HTMLElement;
+		expect(getComputedStyle(preview).webkitLineClamp).toBe("2");
+		// Clamped for real: the box is two lines tall, not the full text.
+		const lineHeight = parseFloat(getComputedStyle(preview).lineHeight);
+		expect(preview.getBoundingClientRect().height).toBeLessThan(lineHeight * 2.5);
+		expect(document.querySelector('[role="dialog"]')).toBeNull();
+
+		const row = page.getByTestId("project-memory-row").first();
+		await row.click();
+		await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).not.toBeNull());
+		const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
+		expect(dialog.textContent).toContain(long.trim());
+		expect(dialog.textContent).toContain("Added by you");
+
+		const rowEl = row.element() as HTMLElement;
+		await page.getByRole("button", { name: "Close" }).click();
+		await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
+		expect(document.activeElement).toBe(rowEl);
+	});
+
+	it("closes the overlay on Escape and returns focus to the row", async () => {
+		await vi.waitFor(() => expect(shown("Staging resets on Mondays.")).toBe(true));
+		const rowEl = page.getByTestId("project-memory-row").first().element() as HTMLElement;
+		rowEl.focus();
+		rowEl.click();
+		await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).not.toBeNull());
+		window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+		await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
+		expect(document.activeElement).toBe(rowEl);
+	});
+
+	it("deletes a note from the overlay and closes it", async () => {
+		await vi.waitFor(() => expect(shown("Deploys go through the release branch.")).toBe(true));
+		await page.getByTestId("project-memory-row").first().click();
+		await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).not.toBeNull());
+		const dialog = page.getByRole("dialog");
+		await dialog.getByRole("button", { name: "Delete" }).click();
+		await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
+		expect(
+			calls.some(
+				(call) => call.method === "DELETE" && call.url.endsWith(`${ROOT}/691111111111111111111111`)
+			)
+		).toBe(true);
+		expect(shown("Deploys go through the release branch.")).toBe(false);
 	});
 
 	it("adds a note through the project's route and appends it as the viewer's own", async () => {
@@ -147,6 +204,9 @@ describe("ProjectMemorySection", () => {
 			)
 		).toBe(true);
 
+		// The edit happened in the overlay, which stays open on the saved note.
+		await page.getByRole("button", { name: "Close" }).click();
+		await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
 		await page.getByRole("button", { name: "Delete" }).first().click();
 		await vi.waitFor(() => expect(shown("Deploys go through main.")).toBe(false));
 		expect(
