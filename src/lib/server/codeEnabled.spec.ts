@@ -16,7 +16,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import { collections, ready } from "$lib/server/database";
 import { createTestLocals } from "$lib/server/api/__tests__/testHelpers";
-import { forgetGatewaySession } from "$lib/server/gatewaySession";
+import { forgetGatewaySession, forgetGatewayUser } from "$lib/server/gatewaySession";
 
 const env = vi.hoisted(() => ({ values: {} as Record<string, string> }));
 vi.mock("$lib/server/config", async (original) => {
@@ -220,6 +220,93 @@ describe("codeAgentsAllowedFor", () => {
 			await codeAgentsAccessFor(createTestLocals({ sessionId: ended.sessionId, token: "tok" }))
 		).toBe("refused");
 		forgetGatewaySession(ended.sessionId);
+	});
+
+	describe("a turn the server starts (wake, schedule)", () => {
+		const wake = (userId: ObjectId) =>
+			createTestLocals({
+				sessionId: `wake:${new ObjectId().toString()}`,
+				token: "tok",
+				user: { _id: userId } as never,
+				scheduledRun: { permissionMode: "allow", parkApprovals: true },
+			});
+		const idOf = () => insertedUserIds[insertedUserIds.length - 1];
+
+		it("in a gateway blip rides the same user's valid answer from an interactive session", async () => {
+			gatewayPreset();
+			const a = await makeSession({ code_agents: true });
+			const userId = idOf();
+			stubMe({ status: 200, body: a.body });
+			expect(
+				await codeAgentsAccessFor(createTestLocals({ sessionId: a.sessionId, token: "tok" }))
+			).toBe("granted");
+			stubMe({ down: true });
+			expect(await codeAgentsAccessFor(wake(userId))).toBe("granted");
+			forgetGatewaySession(a.sessionId);
+			forgetGatewayUser(userId.toString());
+		});
+
+		it("regression: a woken turn lost agent_read (own wake: session has no history, one failed check)", async () => {
+			gatewayPreset();
+			const a = await makeSession({ code_agents: true });
+			const userId = idOf();
+			stubMe({ status: 200, body: a.body });
+			await codeAgentsAccessFor(createTestLocals({ sessionId: a.sessionId, token: "tok" }));
+			stubMe({ down: true });
+			const locals = wake(userId);
+			// The session-keyed path the woken turn used to take: nothing to ride, tools withheld.
+			const asBefore = { ...locals, scheduledRun: undefined };
+			expect(await codeAgentsAccessFor(asBefore)).not.toBe("granted");
+			// Now: granted from the user's recent valid check.
+			expect(await codeAgentsAccessFor(locals)).toBe("granted");
+			forgetGatewaySession(a.sessionId);
+			forgetGatewayUser(userId.toString());
+		});
+
+		it("cold cache with a reachable gateway is valid, never unconfirmed", async () => {
+			gatewayPreset();
+			const a = await makeSession({ code_agents: true });
+			const userId = idOf();
+			stubMe({ status: 200, body: a.body });
+			expect(await codeAgentsAccessFor(wake(userId))).toBe("granted");
+			forgetGatewayUser(userId.toString());
+		});
+
+		it("with no recent valid answer is unconfirmed, not granted", async () => {
+			gatewayPreset();
+			await makeSession({ code_agents: true });
+			const userId = idOf();
+			stubMe({ down: true });
+			expect(await codeAgentsAccessFor(wake(userId))).toBe("unconfirmed");
+			forgetGatewayUser(userId.toString());
+		});
+
+		it("never rides another user's valid answer", async () => {
+			gatewayPreset();
+			const a = await makeSession({ code_agents: true });
+			stubMe({ status: 200, body: a.body });
+			await codeAgentsAccessFor(createTestLocals({ sessionId: a.sessionId, token: "tok" }));
+			await makeSession({ code_agents: true });
+			const otherUser = idOf();
+			stubMe({ down: true });
+			expect(await codeAgentsAccessFor(wake(otherUser))).toBe("unconfirmed");
+			forgetGatewaySession(a.sessionId);
+			forgetGatewayUser(otherUser.toString());
+		});
+
+		it("a refusal wins at once over an earlier yes", async () => {
+			gatewayPreset();
+			const a = await makeSession({ code_agents: true });
+			const userId = idOf();
+			stubMe({ status: 200, body: a.body });
+			await codeAgentsAccessFor(createTestLocals({ sessionId: a.sessionId, token: "tok" }));
+			stubMe({ status: 401 });
+			expect(await codeAgentsAccessFor(wake(userId))).toBe("refused");
+			stubMe({ down: true });
+			expect(await codeAgentsAccessFor(wake(userId))).toBe("refused");
+			forgetGatewaySession(a.sessionId);
+			forgetGatewayUser(userId.toString());
+		});
 	});
 
 	it("an answer the gateway refused (401): refused", async () => {

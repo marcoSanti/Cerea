@@ -1,5 +1,10 @@
 import { config } from "$lib/server/config";
-import { gatewaySessionCheck, recentValidGatewayOutcome } from "$lib/server/gatewaySession";
+import {
+	gatewayServerTurnCheck,
+	gatewaySessionCheck,
+	recentValidGatewayOutcome,
+	recentValidGatewayOutcomeForUser,
+} from "$lib/server/gatewaySession";
 import { isGatewayPreset } from "$lib/server/identity/gatewayLogin";
 import { schedulesEnabled } from "$lib/server/schedules/limits";
 
@@ -73,19 +78,29 @@ export async function codeAgentsAllowedFor(locals: App.Locals): Promise<boolean>
  * it differs only in what is said, and in not hiding a tool the person already has.
  */
 export async function codeAgentsAccessFor(
-	locals: Pick<App.Locals, "sessionId" | "token">
+	locals: Pick<App.Locals, "sessionId" | "token"> &
+		Partial<Pick<App.Locals, "user" | "scheduledRun">>
 ): Promise<"granted" | "refused" | "unconfirmed"> {
 	if (!codeAgentsEnabled()) return "refused";
 	if (!isGatewayPreset()) return "granted";
 	if (!locals.token) return "refused";
-	const outcome = await gatewaySessionCheck(locals.sessionId, locals.token);
+	// A turn the server starts (a wake, a schedule) has no sign-in session: it asks by user, and
+	// when the gateway cannot be asked it may ride *that user's* newest valid answer from any of
+	// their sessions, within the same grace. Another user's answer is never read.
+	const serverTurn = Boolean(locals.scheduledRun && locals.user);
+	const outcome =
+		serverTurn && locals.user
+			? await gatewayServerTurnCheck(locals.user._id, locals.token)
+			: await gatewaySessionCheck(locals.sessionId, locals.token);
 	// A refusal denies at once; an unreachable gateway rides the person's
 	// own last valid answer within the grace, and nothing else does.
 	const answer =
 		outcome?.kind === "valid"
 			? outcome
 			: outcome && outcome.kind !== "ended"
-				? recentValidGatewayOutcome(locals.sessionId)
+				? serverTurn && locals.user
+					? recentValidGatewayOutcomeForUser(locals.user._id)
+					: recentValidGatewayOutcome(locals.sessionId)
 				: null;
 	if (!answer) {
 		return outcome && (outcome.kind === "open" || outcome.kind === "unavailable")
