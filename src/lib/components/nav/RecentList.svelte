@@ -40,6 +40,7 @@
 		codeTreeCache,
 		isCodeTreeFresh,
 		loadDeviceTree,
+		useCodeTreePoll,
 	} from "$lib/stores/codeTreeCache.svelte";
 	import {
 		codeDeviceList,
@@ -59,7 +60,6 @@
 
 	let { conversations, hasMore, onloadmore, agentsEnabled }: Props = $props();
 
-	const TREE_POLL_MS = 8000;
 	let now = $state(Date.now());
 
 	// Project names: the sidebar's own projects cache, filled here only when
@@ -148,7 +148,7 @@
 		if (!agentsEnabled) return stopClock;
 		const stopPoll = useCodeDevicePoll();
 		void refreshTrees(true);
-		const stopTreePoll = visibleInterval(() => void refreshTrees(false), TREE_POLL_MS);
+		const stopTreePoll = useCodeTreePoll(() => loadable.map((d) => d.id));
 		const onFocus = () => {
 			void refreshCodeDevices();
 			void refreshTrees(false);
