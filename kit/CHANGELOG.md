@@ -7,6 +7,12 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+## v0.87.1 — 2026-12-14
+
+Pins: Cerea `0.87.1` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.38.1`, opencode `2.4.4`, goose `1.61.1`.
+**To update:** `cd ~/cerea/kit && sh get-kit.sh --upgrade --version v0.87.1` (or `git pull`), then `./configure --check`, then
+`docker compose pull && docker compose up -d`. No configuration changes are needed. **Machines:** galopin unchanged.
+
 - **Sign-in survives a slow identity provider.** The chat gave up on the provider's discovery document after 3.5 s, so when the provider answered in 6–9 s every sign-in page answered 500. It now waits up to 15 s, and a refresh that fails keeps the provider settings it already had instead of failing the request.
 ## v0.87.0 — 2026-12-14
 
