@@ -816,3 +816,79 @@ describe("an open question when the turn stops streaming (C170)", () => {
 		expect(present).toBe(true);
 	});
 });
+
+describe("a turn whose provider ran out of credit", () => {
+	const broke = {
+		type: "status",
+		status: "error",
+		message: "401 AuthenticationError: Insufficient Balance.",
+	};
+	const recovery = (onpick = vi.fn()) => ({
+		modelName: "Deep Chat",
+		models: [
+			{ id: "a/deep", name: "Deep Chat" },
+			{ id: "b/other", name: "Other Model" },
+		],
+		currentId: "a/deep",
+		recentIds: [],
+		onpick,
+		onmore: vi.fn(),
+	});
+	const mount = (extra: Record<string, unknown>, update: object = broke) =>
+		render(ChatMessage, {
+			message: { id: "c1", from: "assistant", content: "", children: [], updates: [update] },
+			loading: false,
+			isLast: true,
+			readOnly: false,
+			...extra,
+		} as never);
+
+	it("says so in plain words with Choose another model beside Retry", () => {
+		const { baseElement } = mount({ onretry: vi.fn(), providerRecovery: recovery() });
+		const card = baseElement.querySelector('[data-testid="provider-refused"]');
+		expect(card?.textContent).toContain("The provider behind Deep Chat has run out of credit");
+		expect(card?.textContent).toContain("Choose another model");
+		expect(card?.textContent).not.toContain("AuthenticationError");
+		expect(baseElement.querySelector('[data-testid="turn-failed-retry"]')).not.toBeNull();
+	});
+
+	it("hands the picked model to the caller", async () => {
+		const onpick = vi.fn();
+		const { baseElement } = mount({ onretry: vi.fn(), providerRecovery: recovery(onpick) });
+		const trigger = baseElement.querySelector(
+			'[data-testid="provider-refused-choose"] button'
+		) as HTMLElement;
+		trigger.focus();
+		trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+		await vi.waitFor(() => {
+			expect(document.querySelector('[role="menuitem"]')).not.toBeNull();
+		});
+		const row = [...document.querySelectorAll('[role="menuitem"]')].find((el) =>
+			el.textContent?.includes("Other Model")
+		) as HTMLElement;
+		row.click();
+		expect(onpick).toHaveBeenCalledWith("b/other");
+	});
+
+	it("shows the same card on a woken turn that failed, and says 'refused the key' for a bad key", () => {
+		const woken = {
+			type: "turnState",
+			state: "failed",
+			reason: "401 Incorrect API key provided: sk-abc.",
+			serverNow: 0,
+		};
+		const { baseElement } = mount({ onretry: vi.fn(), providerRecovery: recovery() }, woken);
+		const card = baseElement.querySelector('[data-testid="provider-refused"]');
+		expect(card?.textContent).toContain("refused the key");
+	});
+
+	it("keeps the plain banner for a rate limit, or where nobody can switch model", () => {
+		const { baseElement } = mount(
+			{ onretry: vi.fn(), providerRecovery: recovery() },
+			{ type: "status", status: "error", message: "429 Rate limit reached. Try again in 20s." }
+		);
+		expect(baseElement.querySelector('[data-testid="provider-refused"]')).toBeNull();
+		const plain = mount({ onretry: vi.fn() });
+		expect(plain.baseElement.querySelector('[data-testid="provider-refused"]')).toBeNull();
+	});
+});

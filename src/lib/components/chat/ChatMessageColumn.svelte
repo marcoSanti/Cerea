@@ -61,6 +61,8 @@
 		onshowAlternateMsg?: (payload: { id: Message["id"] }) => void;
 		/** The "provider refused this thinking level" card's pick, threaded to ChatMessage (see it). */
 		onchangeeffort?: ComponentProps<typeof ChatMessage>["onchangeeffort"];
+		/** Another model for a turn whose provider ran out of credit, threaded to ChatMessage (see it). */
+		providerRecovery?: ComponentProps<typeof ChatMessage>["providerRecovery"];
 		/** Pluggable approval-card answer path, threaded to ChatMessage (see it). */
 		onanswerElicitation?: (
 			request: ElicitationRequestPayload,
@@ -120,6 +122,7 @@
 		conversationKey = undefined,
 		onretry,
 		onchangeeffort,
+		providerRecovery,
 		onshowAlternateMsg,
 		onanswerElicitation,
 		subagentFor,
@@ -513,6 +516,7 @@
 											}
 										: undefined}
 									{onchangeeffort}
+									{providerRecovery}
 									onshowAlternateMsg={(payload) => {
 										chatScroll.notifyBranchSwitch();
 										onshowAlternateMsg?.(payload);

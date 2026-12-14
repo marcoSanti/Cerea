@@ -7,6 +7,8 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+- Chat: when the provider behind a single model has run out of credit (or refused the key), the failed turn now offers Choose another model beside Retry, and a pick switches the chat and runs that turn on it. The composer keeps its model pill after a failed turn.
+
 ## v0.87.1 — 2026-12-14
 
 Pins: Cerea `0.87.1` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.38.1`, opencode `2.4.4`, goose `1.61.1`.
