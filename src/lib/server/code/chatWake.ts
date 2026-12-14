@@ -83,6 +83,18 @@ export const wakeConfig = {
 const HOUR_MS = 3600_000;
 const instanceId = new ObjectId().toHexString();
 
+/**
+ * Test-only, set by the e2e stack (never in a deployment's environment): users whose sign-in id
+ * starts with this prefix are never picked up, so a spec that scripts every turn itself is not
+ * raced by a wake. Unset (the default) the check costs nothing.
+ */
+async function skippedForTest(userId: ObjectId): Promise<boolean> {
+	const prefix = config.CHAT_WAKE_TEST_SKIP_SUB_PREFIX;
+	if (!prefix) return false;
+	const user = await collections.users.findOne({ _id: userId }, { projection: { hfUserId: 1 } });
+	return !!user?.hfUserId?.startsWith(prefix);
+}
+
 /** The deployment's switches: coding agents on, and schedules (the background grant) not switched off. */
 export function wakesAvailable(): boolean {
 	return codeAgentsEnabled() && schedulesEnabled();
@@ -201,6 +213,7 @@ export async function onAgentSessionEnded(
 	now: Date = new Date()
 ): Promise<boolean> {
 	if (!wakesAvailable()) return false;
+	if (await skippedForTest(userId)) return false;
 	const remembered = await collections.agentSessionChats.findOne({ userId, deviceId, sessionId });
 	if (!remembered) return false;
 	const conversation = await collections.conversations.findOne(
