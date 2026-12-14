@@ -128,7 +128,7 @@ describe("AgentSessionCard", () => {
 		apiMock.listAgents.mockResolvedValue({ agents: [] });
 		const screen = mount();
 		await expect
-			.element(screen.getByTestId("agent-session-state"))
+			.element(screen.getByTestId("agent-session-removed"))
 			.toHaveTextContent("No longer on this computer");
 	});
 

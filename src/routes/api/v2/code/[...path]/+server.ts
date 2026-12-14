@@ -64,6 +64,7 @@ import {
 	reviewMarkSchema,
 	saveReviewMark,
 } from "$lib/server/code/reviewMarks";
+import { isSessionAlreadyGone, readableBackendMessage } from "$lib/server/code/sessionRemoval";
 import {
 	OpError,
 	delegateProfilesBody,
@@ -276,10 +277,21 @@ async function callOp<T>(fn: () => Promise<T>): Promise<T> {
 					error(413, err.message);
 					break;
 				default:
-					error(502, err.message);
+					error(502, readableBackendMessage(err.message));
 			}
 		}
 		throw err;
+	}
+}
+
+/** Archiving or deleting a session that is no longer on the computer is the state asked
+ * for, not a failure: the machine's "not found" and opencode's `SessionNotFoundError`
+ * both count as done. Other errors pass through to `callOp`. */
+async function orAlreadyGone(call: Promise<unknown>): Promise<void> {
+	try {
+		await call;
+	} catch (err) {
+		if (!isSessionAlreadyGone(err)) throw err;
 	}
 }
 
@@ -2306,8 +2318,9 @@ export const POST: RequestHandler = async (event) => {
 
 	const archiveAgentMatch = new RegExp(`^v1/agents/(${ID})/archive$`).exec(path);
 	if (archiveAgentMatch) {
+		// Already gone from the computer is the state asked for: the row just goes.
 		await callOp(() =>
-			link.sessionArchive({ sessionId: decodeURIComponent(archiveAgentMatch[1]) })
+			orAlreadyGone(link.sessionArchive({ sessionId: decodeURIComponent(archiveAgentMatch[1]) }))
 		);
 		return superjsonResponse({ ok: true });
 	}
@@ -2386,7 +2399,7 @@ export const DELETE: RequestHandler = async (event) => {
 
 	// agentMatch is guaranteed here: the guard above requires one of the two.
 	const sessionId = decodeURIComponent((agentMatch as RegExpExecArray)[1]);
-	await callOp(() => link.sessionDelete({ sessionId }));
+	await callOp(() => orAlreadyGone(link.sessionDelete({ sessionId })));
 	// The session is gone on the machine; what it was sent goes with it.
 	await deleteAttachments(codeAttachmentKey(device._id.toHexString(), sessionId)).catch((err) =>
 		logger.error({ err, sessionId }, "failed to delete a deleted session's attachments")

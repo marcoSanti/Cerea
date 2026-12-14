@@ -224,7 +224,7 @@ test("tags inside thinking are ignored", async ({ page, mockOpenAI, db, session 
 		{ timeout: 30_000 }
 	);
 	// No card, no panel entry: the rehearsal inside reasoning never parsed.
-	// (The header's "Open files panel" button always exists, so match card
+	// (The header's "Open the In this chat panel" button always exists, so match card
 	// labels only.)
 	await expect(page.locator('[aria-label^="Open file: "]')).toHaveCount(0, {
 		timeout: 30_000,

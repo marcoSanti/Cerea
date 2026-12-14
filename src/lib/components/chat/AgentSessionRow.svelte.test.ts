@@ -134,6 +134,45 @@ describe("AgentSessionRow", () => {
 	});
 });
 
+describe("Agent sessions section: what the computer confirms", () => {
+	it("drops a row the computer's fresh list no longer holds (removed elsewhere)", async () => {
+		machines([{ id: "d1", online: true }]);
+		apiMock.listAgents.mockResolvedValue({ agents: [] });
+		const screen = renderPanel();
+		await expect.element(screen.getByTestId("agent-session-row")).not.toBeInTheDocument();
+		expect(agentSessionRemovals["d1:ses 1"]).toBe("gone");
+	});
+
+	it("keeps the row, with its state, while its computer is offline", async () => {
+		machines([{ id: "d1", online: false }]);
+		apiMock.listAgents.mockResolvedValue({ agents: [] });
+		const screen = renderPanel();
+		await expect
+			.element(screen.getByTestId("agent-session-row-state"))
+			.toHaveTextContent("Offline");
+		expect(apiMock.listAgents).not.toHaveBeenCalled();
+		expect(agentSessionRemovals["d1:ses 1"]).toBeUndefined();
+	});
+
+	it("keeps the row when the computer cannot be read", async () => {
+		machines([{ id: "d1", online: true }]);
+		apiMock.listAgents.mockRejectedValue(new Error("unreachable"));
+		const screen = renderPanel();
+		await expect.element(screen.getByTestId("agent-session-row")).toBeVisible();
+		await vi.waitFor(() => expect(apiMock.listAgents).toHaveBeenCalled());
+		expect(agentSessionRemovals["d1:ses 1"]).toBeUndefined();
+	});
+
+	it("keeps a row the computer still lists", async () => {
+		machines([{ id: "d1", online: true }]);
+		const screen = renderPanel();
+		await expect
+			.element(screen.getByTestId("agent-session-row-state"))
+			.toHaveTextContent("Working");
+		expect(agentSessionRemovals["d1:ses 1"]).toBeUndefined();
+	});
+});
+
 describe("Agent sessions section", () => {
 	async function openMenu(item: "archive" | "delete") {
 		machines([{ id: "d1", online: true }]);
@@ -202,6 +241,30 @@ describe("AgentSessionCard after a removal", () => {
 			{ page: { data } }
 		);
 		await expect.element(screen.getByTestId("agent-session-removed")).toHaveTextContent("Archived");
+		expect(screen.baseElement.querySelector("a")).toBeNull();
+	});
+
+	it("reads No longer on this computer once a fresh list lacks the session", async () => {
+		machines([{ id: "d1", online: true }]);
+		apiMock.listAgents.mockResolvedValue({ agents: [] });
+		const screen = renderWithApp(
+			AgentSessionCard,
+			{
+				update: {
+					type: MessageUpdateType.AgentSession,
+					action: "prompted",
+					deviceId: "d1",
+					workspaceId: "w1",
+					sessionId: "ses 1",
+					title: SESSION.title,
+					labels: { device: "Studio laptop", workspace: "cerea" },
+				},
+			},
+			{ page: { data } }
+		);
+		await expect
+			.element(screen.getByTestId("agent-session-removed"))
+			.toHaveTextContent("No longer on this computer");
 		expect(screen.baseElement.querySelector("a")).toBeNull();
 	});
 });

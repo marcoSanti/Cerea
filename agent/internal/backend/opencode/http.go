@@ -356,7 +356,13 @@ func (b *Backend) RenameSession(ctx context.Context, _ string, sessionID, title 
 func (b *Backend) DeleteSession(ctx context.Context, _ string, sessionID string) error {
 	b.att.Forget(sessionID)
 	b.diffs.Forget(sessionID)
-	return b.doJSON(ctx, http.MethodDelete, "/api/session/"+url.PathEscape(sessionID), nil, nil)
+	err := b.doJSON(ctx, http.MethodDelete, "/api/session/"+url.PathEscape(sessionID), nil, nil)
+	if notFound(err) {
+		// Already deleted (from another place, or by opencode itself): the
+		// state the caller asked for.
+		return nil
+	}
+	return err
 }
 
 // forgetSelection drops the record of the agent/model last written to a session, so the next

@@ -30,7 +30,11 @@
 		useCodeTreePoll,
 	} from "$lib/stores/codeTreeCache.svelte";
 	import { agentSessionRemovals, removalKey } from "$lib/stores/agentSessionRemovals.svelte";
-	import { agentSessionState, type AgentSessionState } from "$lib/utils/agentSessionState";
+	import {
+		agentSessionGone,
+		agentSessionState,
+		type AgentSessionState,
+	} from "$lib/utils/agentSessionState";
 	import type { MessageAgentSessionUpdate } from "$lib/types/MessageUpdate";
 	import LucideCodeXml from "~icons/lucide/code-xml";
 	import LucideCircleHelp from "~icons/lucide/circle-help";
@@ -49,7 +53,22 @@
 	let tree = $derived(codeTreeCache.trees[update.deviceId]);
 	type State = AgentSessionState;
 	/** Archived or deleted from the chat's side pane in this browser. */
-	let removal = $derived(agentSessionRemovals[removalKey(update.deviceId, update.sessionId)]);
+	let storedRemoval = $derived(agentSessionRemovals[removalKey(update.deviceId, update.sessionId)]);
+	/** A list of this computer's sessions read after the card appeared, with this session in none of
+	 * it: removed from /code or elsewhere. */
+	const shownAt = Date.now();
+	let gone = $derived(
+		agentSessionGone(
+			device,
+			tree,
+			codeTreeCache.fetchedAt[update.deviceId],
+			update.sessionId,
+			shownAt
+		)
+	);
+	let removal = $derived(
+		storedRemoval ?? (live && !codeReauth.required && gone ? "gone" : undefined)
+	);
 
 	let state = $derived<State>(
 		agentSessionState(device, tree, update.sessionId, codeDeviceList.loading)
@@ -118,7 +137,7 @@
 	});
 	// First read, and the machine coming online after the card mounted.
 	$effect(() => {
-		if (device?.online && !tree) read();
+		if (device?.online) read();
 	});
 </script>
 
@@ -145,7 +164,9 @@
 			<span class="{s.PILL} {s.PILL_TONES.neutral}" data-testid="agent-session-removed">
 				{removal === "deleted"
 					? m["chat.agent_session.state_deleted"]()
-					: m["chat.agent_session.state_archived"]()}
+					: removal === "gone"
+						? m["chat.agent_session.state_missing"]()
+						: m["chat.agent_session.state_archived"]()}
 			</span>
 		{:else if live && !codeReauth.required}
 			<span

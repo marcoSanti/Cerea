@@ -26,11 +26,14 @@
 	import {
 		codeTreeCache,
 		dropCachedAgent,
-		isCodeTreeFresh,
 		loadDeviceTree,
 		useCodeTreePoll,
 	} from "$lib/stores/codeTreeCache.svelte";
-	import { agentSessionState, type AgentSessionState } from "$lib/utils/agentSessionState";
+	import {
+		agentSessionGone,
+		agentSessionState,
+		type AgentSessionState,
+	} from "$lib/utils/agentSessionState";
 	import type { ChatAgentSession } from "$lib/utils/agentSessions";
 	import * as s from "$lib/components/overlay/styles";
 	import TypeTile from "$lib/components/artifacts/TypeTile.svelte";
@@ -44,8 +47,23 @@
 	let tree = $derived(codeTreeCache.trees[session.deviceId]);
 	/** The list has been read and this computer is not in it: removed or revoked. */
 	let removed = $derived(!device && !codeDeviceList.loading && codeDeviceList.fetchedAt > 0);
+	/** Only a list read after this row appeared can say the session is gone. */
+	const shownAt = Date.now();
+	let gone = $derived(
+		agentSessionGone(
+			device,
+			tree,
+			codeTreeCache.fetchedAt[session.deviceId],
+			session.sessionId,
+			shownAt
+		)
+	);
 	let liveState = $derived<AgentSessionState>(
-		agentSessionState(device, tree, session.sessionId, codeDeviceList.loading)
+		(() => {
+			const state = agentSessionState(device, tree, session.sessionId, codeDeviceList.loading);
+			// Absent from a list that may predate the row: not yet known to be gone.
+			return state === "missing" && !gone ? "checking" : state;
+		})()
 	);
 
 	const TONES: Record<AgentSessionState, keyof typeof s.PILL_TONES> = {
@@ -97,10 +115,6 @@
 		await loadDeviceTree(session.deviceId);
 	}
 
-	function read() {
-		if (!live || !device?.online) return;
-		if (!isCodeTreeFresh(session.deviceId)) void loadDeviceTree(session.deviceId);
-	}
 	onMount(() => {
 		if (page.data.codeAgentsEnabled !== true) return;
 		void loadCodeStatus();
@@ -117,8 +131,16 @@
 			stopRead();
 		};
 	});
+	// Ask the computer once it is known to be online, so the list can confirm the session.
+	let asked = false;
 	$effect(() => {
-		if (device?.online && !tree) read();
+		if (!live || !device?.online || asked) return;
+		asked = true;
+		void loadDeviceTree(session.deviceId);
+	});
+	// The computer says it is gone (removed from /code or elsewhere): the panel drops the row.
+	$effect(() => {
+		if (gone) markAgentSessionRemoved(session.deviceId, session.sessionId, "gone");
 	});
 </script>
 

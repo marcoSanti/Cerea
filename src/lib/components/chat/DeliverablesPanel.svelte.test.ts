@@ -63,7 +63,7 @@ describe("DeliverablesPanel", () => {
 	it("shows a legible empty state when the chat generated nothing", async () => {
 		vi.stubGlobal("fetch", listResponse([]));
 		const screen = await mountOpen();
-		await expect.element(screen.getByRole("heading", { name: "Files" })).toBeVisible();
+		await expect.element(screen.getByRole("heading", { name: "In this chat" })).toBeVisible();
 		await expect.element(screen.getByText("No files yet")).toBeVisible();
 		screen.unmount();
 	});

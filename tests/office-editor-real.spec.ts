@@ -37,9 +37,9 @@ test("typing in the real editor, Save a version, and closing: one named snapshot
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.goto(`${E2E_APP_BASE}/conversation/${conversationId.toString()}`);
 	await waitForHydration(page);
-	await page.getByRole("button", { name: "Open files panel" }).click();
+	await page.getByRole("button", { name: "Open the In this chat panel" }).click();
 	await page
-		.getByLabel("Files panel", { exact: true })
+		.getByLabel("In this chat", { exact: true })
 		.getByRole("button", { name: `Open ${NAME} in panel` })
 		.click();
 	await expect(panel(page).locator("iframe")).toBeVisible({ timeout: 120_000 });

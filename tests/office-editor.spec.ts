@@ -143,15 +143,15 @@ async function openFile(page: Page, seeded: Seeded, italian = false) {
 		await page.waitForTimeout(2000);
 		await page.getByRole("button", { name: "Apri il pannello dei file" }).click();
 		await page
-			.getByLabel("Pannello dei file", { exact: true })
+			.getByLabel("In questa chat", { exact: true })
 			.getByRole("button", { name: `Apri ${NAME} nel pannello` })
 			.click();
 		return;
 	}
 	await waitForHydration(page);
-	await page.getByRole("button", { name: "Open files panel" }).click();
+	await page.getByRole("button", { name: "Open the In this chat panel" }).click();
 	await page
-		.getByLabel("Files panel", { exact: true })
+		.getByLabel("In this chat", { exact: true })
 		.getByRole("button", { name: `Open ${NAME} in panel` })
 		.click();
 }
@@ -310,9 +310,9 @@ test("a phone gets the phone editor", async ({ page, request, db, seedConversati
 	await serverUp(page, request, seeded);
 	await page.goto(`${E2E_APP_BASE}/conversation/${seeded.conversationId}`);
 	await waitForHydration(page);
-	await page.getByRole("button", { name: "Open files panel" }).click();
+	await page.getByRole("button", { name: "Open the In this chat panel" }).click();
 	await page
-		.getByLabel("Files panel", { exact: true })
+		.getByLabel("In this chat", { exact: true })
 		.getByRole("button", { name: `Open ${NAME} in panel` })
 		.click();
 	await expect(page.getByTestId("stub-editor")).toHaveAttribute("data-type", "mobile", {
@@ -474,9 +474,9 @@ test("a phone's editor goes to its reading view while the assistant works, and i
 	await mockOpenAI.setDefaultScenario({ ...slowEdit, initialDelayMs: 9000 });
 	await page.getByPlaceholder("Ask anything").fill("change Acme to Beta in hello.docx");
 	await page.getByRole("button", { name: "Send message" }).click();
-	await page.getByRole("button", { name: "Open files panel" }).click();
+	await page.getByRole("button", { name: "Open the In this chat panel" }).click();
 	await page
-		.getByLabel("Files panel", { exact: true })
+		.getByLabel("In this chat", { exact: true })
 		.getByRole("button", { name: `Open ${NAME} in panel` })
 		.click();
 	const editor = page.getByTestId("stub-editor");
@@ -510,9 +510,9 @@ test("a phone's editor goes to its reading view while the assistant works, and i
 		)
 		.toBeUndefined();
 	// Opening the file again gives the phone's editor for editing, on the assistant's version, no note.
-	await page.getByRole("button", { name: "Open files panel" }).click();
+	await page.getByRole("button", { name: "Open the In this chat panel" }).click();
 	await page
-		.getByLabel("Files panel", { exact: true })
+		.getByLabel("In this chat", { exact: true })
 		.getByRole("button", { name: `Open ${NAME} in panel` })
 		.click();
 	await expect(page.getByTestId("stub-editor")).toHaveAttribute("data-mode", "edit", {
@@ -655,9 +655,9 @@ test("a desktop offers Full and Text view only, opens for reading, and Edit work
 	// A reload opens for reading again, never straight into editing.
 	await page.reload();
 	await waitForHydration(page);
-	await page.getByRole("button", { name: "Open files panel" }).click();
+	await page.getByRole("button", { name: "Open the In this chat panel" }).click();
 	await page
-		.getByLabel("Files panel", { exact: true })
+		.getByLabel("In this chat", { exact: true })
 		.getByRole("button", { name: `Open ${NAME} in panel` })
 		.click();
 	await expect(page.getByTestId("stub-editor")).toHaveAttribute("data-mode", "view", {
@@ -691,9 +691,9 @@ test("the text view opens the reflowed phone editor in the desktop pane, and is 
 	// A reload: the pane opens straight into the text view.
 	await page.reload();
 	await waitForHydration(page);
-	await page.getByRole("button", { name: "Open files panel" }).click();
+	await page.getByRole("button", { name: "Open the In this chat panel" }).click();
 	await page
-		.getByLabel("Files panel", { exact: true })
+		.getByLabel("In this chat", { exact: true })
 		.getByRole("button", { name: `Open ${NAME} in panel` })
 		.click();
 	await expect(page.getByTestId("stub-editor")).toHaveAttribute("data-type", "mobile", {
