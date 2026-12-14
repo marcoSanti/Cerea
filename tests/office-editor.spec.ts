@@ -141,7 +141,7 @@ async function openFile(page: Page, seeded: Seeded, italian = false) {
 		// The helpers below ask in English; the Italian page has its own names.
 		await page.waitForLoadState("load");
 		await page.waitForTimeout(2000);
-		await page.getByRole("button", { name: "Apri il pannello dei file" }).click();
+		await page.getByRole("button", { name: "Apri il pannello In questa chat" }).click();
 		await page
 			.getByLabel("In questa chat", { exact: true })
 			.getByRole("button", { name: `Apri ${NAME} nel pannello` })
