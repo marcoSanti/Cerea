@@ -50,14 +50,16 @@ describe("a memory card at 390px with a 130% root font size", () => {
 		await expect.element(page.getByText(TEXT)).toBeVisible();
 		const text = page.getByText(TEXT).element() as HTMLElement;
 		const pill = page.getByText("Remembered for you").element() as HTMLElement;
-		const card = text.closest("div.rounded-lg") as HTMLElement;
+		const card = text.closest("li") as HTMLElement;
 
 		const lineHeight = parseFloat(getComputedStyle(pill).lineHeight);
 		expect(pill.getBoundingClientRect().height).toBeLessThan(lineHeight * 1.5);
 		expect(text.getBoundingClientRect().width).toBeGreaterThan(
 			card.getBoundingClientRect().width * 0.6
 		);
-		// Nothing pokes out of the card sideways.
-		expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth);
+		// Nothing readable pokes out of the screen sideways (the row's hover
+		// area extends 8px past the list by design, inside the panel padding).
+		expect(text.getBoundingClientRect().right).toBeLessThanOrEqual(390);
+		expect(pill.getBoundingClientRect().right).toBeLessThanOrEqual(390);
 	});
 });
