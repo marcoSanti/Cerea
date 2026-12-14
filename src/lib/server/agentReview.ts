@@ -30,7 +30,12 @@ import {
 import type { AutoClasses } from "$lib/types/machineProtocol";
 import { probeDecisionModels } from "$lib/server/agentReviewModels";
 import { reviewerDegraded } from "$lib/server/review/health";
-import { PERMISSION_CLASSES, type PermissionClass } from "$lib/types/machineProtocol";
+import {
+	PERMISSION_CLASSES,
+	PERMISSION_STEPS,
+	type PermissionClass,
+	type PermissionStep,
+} from "$lib/types/machineProtocol";
 
 export const REVIEW_LOG_TTL_SECONDS = 90 * 24 * 60 * 60;
 
@@ -51,6 +56,7 @@ export function defaultSettings(): AgentReviewSettings {
 		instructions: "",
 		perClass: { ...PER_CLASS_DEFAULTS },
 		maxPerHourPerMachine: MAX_PER_HOUR_DEFAULT,
+		sessionStartStep: "ask",
 	};
 }
 
@@ -93,6 +99,10 @@ export function normalize(
 		instructions: typeof raw.instructions === "string" ? storedPolicy(raw.instructions) : "",
 		perClass,
 		maxPerHourPerMachine: cap,
+		// A stored value that is not a step reads as Ask.
+		sessionStartStep: PERMISSION_STEPS.includes(raw.sessionStartStep as PermissionStep)
+			? (raw.sessionStartStep as PermissionStep)
+			: "ask",
 		updatedAt: raw.updatedAt,
 	};
 }
@@ -167,7 +177,17 @@ export async function saveUserReviewSettings(
 		perClass?: Partial<AgentReviewSettings["perClass"]>;
 	}
 ): Promise<AgentReviewSettings> {
-	const next = normalize({ ...input, perClass: { ...PER_CLASS_DEFAULTS, ...input.perClass } });
+	// The start step is saved with the rest, but a save that does not carry it keeps the stored one.
+	const keptStep =
+		input.sessionStartStep === undefined
+			? ((await collections.agentReviewUserSettings.findOne({ userId }))?.sessionStartStep ??
+				undefined)
+			: input.sessionStartStep;
+	const next = normalize({
+		...input,
+		sessionStartStep: keptStep,
+		perClass: { ...PER_CLASS_DEFAULTS, ...input.perClass },
+	});
 	if (
 		typeof input.threshold === "number" &&
 		(input.threshold < THRESHOLD_MIN || input.threshold > THRESHOLD_MAX)
@@ -233,6 +253,11 @@ export function autoClassMap(perClass: AgentReviewSettings["perClass"]): AutoCla
 		else out[c] = c !== "loop" && c !== "secrets" && v === "run" ? "run" : "ask";
 	}
 	return out;
+}
+
+/** The step a session started from a chat begins in when no project profile applies (default Ask). */
+export async function sessionStartStepFor(userId: ObjectId): Promise<PermissionStep> {
+	return (await getUserReviewSettings(userId)).sessionStartStep;
 }
 
 export async function autoClassesFor(userId: ObjectId): Promise<AutoClasses> {

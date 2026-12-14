@@ -18,6 +18,7 @@ import type { MachinePrincipal } from "$lib/server/code/machineAuth";
 import { PATCH as devicesPATCH } from "../../../../routes/api/v2/code/devices/+server";
 import { FakeMachine } from "../../../../../tests/fake-machine";
 import { resumeParkedToolCall } from "$lib/server/mcp/resumeElicitation";
+import { saveUserReviewSettings } from "$lib/server/agentReview";
 import { saveProjectAgentProfile } from "$lib/server/projectAgentProfiles";
 import { getEnabledBuiltinTools } from "./index";
 import {
@@ -198,6 +199,7 @@ beforeEach(async () => {
 afterEach(async () => {
 	for (const m of machines.splice(0)) m.close();
 	await collections.projectAgentProfiles.deleteMany({});
+	await collections.agentReviewUserSettings.deleteMany({});
 	await collections.projects.deleteMany({});
 	await collections.codeAudit.deleteMany({});
 	await cleanupTestData();
@@ -367,6 +369,54 @@ describe("agent_start", () => {
 			workspaceId: "ws2",
 			permissionMode: "ask",
 		});
+	});
+
+	it("with no profile starts on the user's own default step: Auto carries their class map", async () => {
+		await saveUserReviewSettings(person.user._id, {
+			sessionStartStep: "auto",
+			perClass: { edit: "run", web: "you" },
+		});
+		const out = parse(
+			await run(AGENT_START_TOOL_NAME, { deviceId, workspaceId: "ws1", prompt: "x" })
+		);
+		expect(out.permissionMode).toBe("Auto");
+		const created = ops("session.setPermissionMode")[0].args as {
+			autoClasses?: Record<string, string>;
+		};
+		expect(created.autoClasses).toMatchObject({ edit: "run", web: "ask" });
+	});
+
+	it("a project profile that applies wins over the user's default step", async () => {
+		await saveUserReviewSettings(person.user._id, { sessionStartStep: "deny" });
+		const projectId = await projectWithConversation();
+		await saveProjectAgentProfile(projectId, person.user._id, {
+			deviceId,
+			workspaceId: "ws1",
+			permissionMode: "allow",
+		});
+		const out = parse(await run(AGENT_START_TOOL_NAME, { prompt: "x" }));
+		expect(machine.model.sessions.find((s) => s.id === out.sessionId)).toMatchObject({
+			permissionMode: "allow",
+		});
+	});
+
+	it("a target other than the profile's starts on the user's default, not the profile's", async () => {
+		await saveUserReviewSettings(person.user._id, { sessionStartStep: "deny" });
+		const out = parse(
+			await run(AGENT_START_TOOL_NAME, { deviceId, workspaceId: "ws1", prompt: "x" })
+		);
+		expect(out.permissionMode).toBe("Plan");
+	});
+
+	it("an invalid stored step reads as Ask", async () => {
+		await collections.agentReviewUserSettings.insertOne({
+			userId: person.user._id,
+			sessionStartStep: "bogus",
+		} as never);
+		const out = parse(
+			await run(AGENT_START_TOOL_NAME, { deviceId, workspaceId: "ws1", prompt: "x" })
+		);
+		expect(out.permissionMode).toBe("Ask");
 	});
 
 	it("asks the model to choose when there is no profile and no target", async () => {

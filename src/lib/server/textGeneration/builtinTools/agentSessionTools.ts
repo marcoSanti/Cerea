@@ -22,7 +22,7 @@ import { getProjectAgentProfile, profileView } from "$lib/server/projectAgentPro
 import { narrowSessionToProfile } from "$lib/server/code/sessionConnectors";
 import { MessageUpdateType, type MessageAgentSessionUpdate } from "$lib/types/MessageUpdate";
 import { OpError, type Part, type PermissionStep, type Session } from "$lib/types/machineProtocol";
-import { autoClassesFor } from "$lib/server/agentReview";
+import { autoClassesFor, sessionStartStepFor } from "$lib/server/agentReview";
 import type { CodeDevice } from "$lib/types/CodeAgent";
 import type { ProjectAgentProfile } from "$lib/types/AgentSession";
 import type { BuiltinTool, BuiltinToolResult } from "./types";
@@ -318,7 +318,10 @@ async function startSession(
 		profile !== null && deviceId === profile.deviceId && workspaceId === profile.workspaceId;
 	const modeId = input.modeId ?? (useProfile ? profile.modeId : undefined);
 	const modelId = input.modelId ?? (useProfile ? profile.modelId : undefined);
-	const permissionMode: PermissionStep = useProfile ? profile.permissionMode : "ask";
+	// With no profile for this target, the user's own default step (Ask unless they chose another).
+	const permissionMode: PermissionStep = useProfile
+		? profile.permissionMode
+		: await sessionStartStepFor(userId);
 
 	const found = await deviceFor(userId, deviceId, modelId, workspaceId);
 	if ("error" in found) return found;
@@ -390,7 +393,7 @@ async function startSession(
 		mode: permissionMode,
 		outcome: "ok",
 	});
-	const word = { ask: "Ask", auto: "Auto", allow: "Allow", deny: "Deny" }[permissionMode];
+	const word = { ask: "Ask", auto: "Auto", allow: "Allow", deny: "Plan" }[permissionMode];
 	await remember(userId, ctx, device, session, workspace);
 	const askAccess = await needsWakeAccess(userId, ctx);
 	return {

@@ -15,7 +15,11 @@
 	import { Popover } from "bits-ui";
 	import LucideInfo from "~icons/lucide/info";
 	import { m } from "$lib/paraglide/messages";
-	import { PERMISSION_CLASSES, type PermissionClass } from "$lib/types/machineProtocol";
+	import {
+		PERMISSION_CLASSES,
+		type PermissionClass,
+		type PermissionStep,
+	} from "$lib/types/machineProtocol";
 	import {
 		INSTRUCTIONS_MAX,
 		PER_CLASS_DEFAULTS,
@@ -64,6 +68,7 @@
 	let frame = $state<FrameView | null>(null);
 	let showPrompt = $state(false);
 	let perClass = $state<Record<PermissionClass, ReviewAnswerer>>({ ...PER_CLASS_DEFAULTS });
+	let sessionStartStep = $state<PermissionStep>("ask");
 	let saved = $state<string>("");
 
 	let busy = $state(false);
@@ -81,7 +86,7 @@
 	const storedInstructions = () => (isDefault ? "" : instructions.trim());
 
 	const snapshot = () =>
-		JSON.stringify([enabled, modelId, threshold, storedInstructions(), perClass]);
+		JSON.stringify([enabled, modelId, threshold, storedInstructions(), perClass, sessionStartStep]);
 	const dirty = $derived(snapshot() !== saved);
 
 	const marker = $derived(FENCE_MARKERS.find((x) => instructions.includes(x)) ?? null);
@@ -102,6 +107,7 @@
 			threshold: number;
 			instructions: string;
 			perClass: Record<PermissionClass, ReviewAnswerer>;
+			sessionStartStep?: PermissionStep | null;
 		};
 		deploymentEnabled: boolean;
 		killSwitchOn: boolean;
@@ -115,6 +121,7 @@
 		frame = data.frame;
 		instructions = s.instructions.trim() ? s.instructions : data.frame.defaultInstructions;
 		perClass = { ...PER_CLASS_DEFAULTS, ...s.perClass, loop: "you" };
+		sessionStartStep = s.sessionStartStep ?? "ask";
 		deploymentEnabled = data.deploymentEnabled;
 		killSwitchOn = data.killSwitchOn;
 		decisionModels = data.decisionModels;
@@ -181,6 +188,7 @@
 					threshold,
 					instructions: storedInstructions(),
 					perClass,
+					sessionStartStep,
 				}),
 			});
 			if (!response.ok) throw new Error(await problem(response));
@@ -497,6 +505,29 @@
 						data-testid="agents-sees-example">{frame.example.input}</pre>
 				</div>
 			{/if}
+
+			<div class="flex flex-col gap-1" data-testid="agents-start-step">
+				<label for="agents-start-step-select" class="text-sm font-medium"
+					>{m["workspace.agents.start_step"]()}</label
+				>
+				<select
+					id="agents-start-step-select"
+					class={SELECT_NATIVE}
+					bind:value={sessionStartStep}
+					data-testid="agents-start-step-select"
+				>
+					<option value="deny">{m["code.permission_mode.plan"]()}</option>
+					<option value="ask">{m["code.permission_mode.ask"]()}</option>
+					<option value="auto">{m["code.permission_mode.auto"]()}</option>
+					<option value="allow">{m["code.permission_mode.allow"]()}</option>
+				</select>
+				<p class="text-sm text-ink-muted">{m["workspace.agents.start_step_help"]()}</p>
+				{#if sessionStartStep === "auto" && noDecisionModel}
+					<p class="text-sm text-warn" data-testid="agents-start-step-no-model">
+						{m["code.auto.no_model"]()}
+					</p>
+				{/if}
+			</div>
 
 			<fieldset class="flex flex-col gap-2">
 				<legend class="text-sm font-medium">{m["workspace.agents.rows"]()}</legend>

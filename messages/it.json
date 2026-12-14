@@ -4008,6 +4008,8 @@
 	"workspace.agents.frame_bottom_label": "Fisso, dopo la tua policy",
 	"workspace.agents.count": "{n} di {max} caratteri",
 	"workspace.agents.marker": "Il testo non può contenere \"{marker}\": segna la cornice fissa.",
+	"workspace.agents.start_step": "Le sessioni avviate da una chat iniziano in",
+	"workspace.agents.start_step_help": "Il profilo agente di un progetto, se impostato, ha la precedenza. I limiti del computer valgono comunque.",
 	"workspace.agents.rows": "In Auto, per tipo di azione",
 	"workspace.agents.rows_detail": "Viene eseguito: nessuna scheda. Revisore: il revisore risponde alla scheda; con il revisore disattivato o non raggiungibile arriva a te. Tu: arriva a te. Regole sui segreti (solo accesso esterno): viene eseguito a meno che un segreto lasci il computer.",
 	"workspace.agents.row.reviewer_asks": "Salvato come Revisore, ma al momento chiede a te: non è definito nessun modello decisionale del revisore.",

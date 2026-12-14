@@ -116,6 +116,21 @@ describe("Resources -> Agents (the user's own auto-approval, ADR 0109)", () => {
 		expect(JSON.parse(String(put?.init?.body))).toEqual({ keys: ["connector:a"] });
 	});
 
+	it("chooses the step sessions started from a chat begin in, sends it on save, and hints when Auto has no reviewer", async () => {
+		stub(view({ decisionModels: [] }));
+		renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		const select = page.getByTestId("agents-start-step-select");
+		await expect.element(select).toHaveValue("ask");
+		expect(document.querySelector('[data-testid="agents-start-step-no-model"]')).toBeNull();
+		await select.selectOptions("auto");
+		await expect.element(page.getByTestId("agents-start-step-no-model")).toBeVisible();
+		await page.getByRole("button", { name: /save/i }).click();
+		const put = calls.find(
+			(c) => c.url.includes("/auto-approval/settings") && c.init?.method === "PUT"
+		);
+		expect(JSON.parse(String(put?.init?.body)).sessionStartStep).toBe("auto");
+	});
+
 	it("links the user's own review log", async () => {
 		stub(view());
 		renderWithApp(AgentsSettings, {}, { context: settingsContext() });

@@ -16,7 +16,8 @@ import {
 import { probeDecisionModels } from "$lib/server/agentReviewModels";
 import { reviewFrameView } from "$lib/server/review/frame";
 import { resendAutoMap } from "$lib/server/review/resend";
-import { PERMISSION_CLASSES } from "$lib/types/machineProtocol";
+import { PERMISSION_CLASSES, PERMISSION_STEPS } from "$lib/types/machineProtocol";
+import type { PermissionStep } from "$lib/types/machineProtocol";
 import { INSTRUCTIONS_MAX } from "$lib/types/AgentReview";
 
 const body = z.object({
@@ -24,6 +25,7 @@ const body = z.object({
 	decisionModelId: z.string().trim().max(200).nullable(),
 	threshold: z.number(),
 	instructions: z.string().max(INSTRUCTIONS_MAX + 200),
+	sessionStartStep: z.enum(PERMISSION_STEPS as [string, ...string[]]).nullish(),
 	perClass: z
 		.record(z.enum(PERMISSION_CLASSES), z.enum(["run", "reviewer", "you", "rules"]))
 		.optional(),
@@ -39,6 +41,7 @@ async function view(userId: import("mongodb").ObjectId, token: string | undefine
 			threshold: settings.threshold,
 			instructions: settings.instructions,
 			perClass: settings.perClass,
+			sessionStartStep: settings.sessionStartStep,
 		},
 		/** The fixed prompt around the user's policy and the default policy text, from the server's own constants. */
 		frame: reviewFrameView(),
@@ -69,7 +72,10 @@ export const PUT: RequestHandler = async ({ locals, request }) => {
 		}
 	}
 	try {
-		await saveUserReviewSettings(locals.user._id, parsed.data);
+		await saveUserReviewSettings(locals.user._id, {
+			...parsed.data,
+			sessionStartStep: (parsed.data.sessionStartStep ?? undefined) as PermissionStep | undefined,
+		});
 	} catch (err) {
 		if (err instanceof SettingsInvalid) error(400, err.message);
 		throw err;

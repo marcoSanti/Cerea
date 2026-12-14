@@ -3949,6 +3949,8 @@
 	"workspace.agents.frame_bottom_label": "Fixed, after your policy",
 	"workspace.agents.count": "{n} of {max} characters",
 	"workspace.agents.marker": "The text may not contain \"{marker}\": it marks the fixed frame.",
+	"workspace.agents.start_step": "Sessions started from a chat begin in",
+	"workspace.agents.start_step_help": "A project's agent profile, when set, comes first. The computer's own limits still apply.",
 	"workspace.agents.rows": "On Auto, per kind of action",
 	"workspace.agents.rows_detail": "Runs: no card. Reviewer: the reviewer answers the card; with the reviewer off or unreachable it comes to you. You: it comes to you. Secret rules (outside access only): it runs unless a secret would leave the computer.",
 	"workspace.agents.row.reviewer_asks": "Saved as Reviewer, but it currently asks you: no reviewer decision model is defined.",
