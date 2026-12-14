@@ -350,6 +350,8 @@ export async function projectContextParts(options: {
 	token: string | undefined;
 	/** The generation's locals: who is asking, for the store's reach checks. */
 	locals: App.Locals | undefined;
+	/** The conversation being answered. Transcripts are never retrieved per turn (ADR 0139), so it is not needed here; callers may still pass it. */
+	conversationId?: ObjectId | string;
 }): Promise<{ standing?: string; retrieved?: string }> {
 	const { project, question, token, locals } = options;
 	const parts: string[] = [];
@@ -436,9 +438,7 @@ export async function projectContextParts(options: {
 		const fromFiles = passages.filter((hit) => inSpace(hit) && !isChat(hit));
 		if (fromFiles.length > 0) {
 			retrievedParts.push(
-				"The following passages come from this project's files. Use them where " +
-					"they are relevant and say which one you used; ignore them where they are " +
-					`not.\n\n${fenceRetrievedPassages("this project's files", render(fromFiles))}`
+				`The following passages come from this project's files. ${PASSAGE_USE}\n\n${fenceRetrievedPassages("this project's files", render(fromFiles))}`
 			);
 		}
 		const fromKnowledge = passages.filter((hit) => !inSpace(hit) && !isChat(hit));
@@ -449,9 +449,7 @@ export async function projectContextParts(options: {
 			const source =
 				conversationBases.length > 0 ? "this conversation's knowledge" : "this project's knowledge";
 			retrievedParts.push(
-				`The following passages come from ${source}. Use them where ` +
-					"they are relevant and say which one you used; ignore them where they are " +
-					`not.\n\n${fenceRetrievedPassages(source, render(fromKnowledge))}`
+				`The following passages come from ${source}. ${PASSAGE_USE}\n\n${fenceRetrievedPassages(source, render(fromKnowledge))}`
 			);
 		}
 	}
@@ -581,6 +579,10 @@ export async function searchKnowledge(options: {
 		}));
 }
 
+/** What the model is told to do with retrieved passages; one sentence for both kinds. */
+const PASSAGE_USE =
+	"Use them where they help and say which one you used. If none helps, answer without mentioning them.";
+
 /** A passage, and the base it came from — the split between levels 4 and 5. */
 type RetrievedPassage = GatewaySearchHit & { baseId: string };
 
@@ -709,7 +711,7 @@ export async function searchPastChats(options: {
 		{
 			onlySourceRefPrefix: CONVERSATION_SOURCE_PREFIX,
 			...(excludeConversationId
-				? { excludeSourceRefs: [conversationSourceRef(excludeConversationId)] }
+				? { excludeSourceRefPrefix: [conversationSourceRef(excludeConversationId)] }
 				: {}),
 		}
 	);

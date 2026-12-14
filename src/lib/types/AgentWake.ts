@@ -1,6 +1,9 @@
 import type { ObjectId } from "mongodb";
 import type { Timestamps } from "./Timestamps";
 
+/** Automatic wakes (turns) a chat gets per hour from its sessions ending; past it an end only notifies. */
+export const WAKE_MAX_PER_HOUR = 20;
+
 /**
  * Which chat started, or last prompted, a coding-agent session (ADR 0106 amendment): the chat that
  * is picked up when the session ends. One row per (user, machine, session); `agent_start` and

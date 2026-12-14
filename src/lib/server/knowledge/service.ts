@@ -1751,11 +1751,7 @@ export async function search(
 	 * project's space leaves its past-chat transcripts out of the per-turn search (ADR 0139), and the
 	 * past-chat tool keeps only them (`onlySourceRefPrefix`) minus the current chat (`excludeSourceRefs`).
 	 */
-	opts?: {
-		excludeSourceRefPrefix?: string;
-		onlySourceRefPrefix?: string;
-		excludeSourceRefs?: string[];
-	}
+	opts?: { excludeSourceRefPrefix?: string | string[]; onlySourceRefPrefix?: string }
 ): Promise<{
 	search_query: string;
 	data: {
@@ -1870,16 +1866,13 @@ export async function search(
 	// The store hands uuids back; the documents are keyed by their Mongo
 	// ids, which is the first 24 hex of that uuid.
 	const byId = new Map(titles.map((row) => [row._id.toString(), row]));
+	const excluded = [opts?.excludeSourceRefPrefix ?? []].flat();
 	const visible = (hit: { document_id: string }) => {
 		const document = byId.get(fromUuid(hit.document_id));
 		return (
 			document !== undefined &&
-			(!opts?.excludeSourceRefPrefix ||
-				!document.sourceRef?.startsWith(opts.excludeSourceRefPrefix)) &&
-			(!opts?.onlySourceRefPrefix || document.sourceRef?.startsWith(opts.onlySourceRefPrefix)) &&
-			!(opts?.excludeSourceRefs && document.sourceRef
-				? opts.excludeSourceRefs.includes(document.sourceRef)
-				: false)
+			!excluded.some((prefix) => document.sourceRef?.startsWith(prefix)) &&
+			(!opts?.onlySourceRefPrefix || document.sourceRef?.startsWith(opts.onlySourceRefPrefix))
 		);
 	};
 	// Orphans and filtered documents leave *before* fusion, so they cannot

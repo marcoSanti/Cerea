@@ -350,7 +350,7 @@ describe("projectContext: the levels, in order", () => {
 		});
 	});
 
-	async function build(user: ObjectId, forProject?: boolean) {
+	async function build(user: ObjectId, forProject?: boolean, conversationId?: ObjectId) {
 		const database = await import("$lib/server/database");
 		await database.ready;
 		const collections = database.collections;
@@ -362,6 +362,7 @@ describe("projectContext: the levels, in order", () => {
 			question: "q",
 			token,
 			locals: { user: { _id: user } } as unknown as App.Locals,
+			conversationId,
 		});
 	}
 
