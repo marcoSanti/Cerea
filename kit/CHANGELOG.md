@@ -7,6 +7,12 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+## v0.87.0 — 2026-12-14
+
+Pins: Cerea `0.87.0` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.38.1`, opencode `2.4.4`, goose `1.61.1`.
+**To update:** `cd ~/cerea/kit && sh get-kit.sh --upgrade --version v0.87.0` (or `git pull`), then `./configure --check`, then
+`docker compose pull && docker compose up -d`. No configuration changes are needed. **First start:** the projects' agent profiles are removed (one collection is dropped); users set their own defaults under Settings → Agents → New coding sessions. **Machines:** galopin unchanged.
+
 - Chat: when the gateway is unreachable, the coding-agent tools (`agent_*`) stay offered and a call says plainly that access could not be checked and nothing was sent to the computer, instead of the model seeing "Unknown MCP function". A known tool that a turn does not offer is now reported as unavailable, not unknown.
 - **Agents: the browser asks each computer for its sessions once every 8 seconds, not once per card.** The sidebar, the Recent list and every agent card in a chat each polled the same list on their own (three requests per interval with three cards, and a burst after a turn). They now share one poll and one in-flight read, which still pauses in a background tab and stops when nothing needs it. Session states update as quickly as before.
 - **Agents: one set of defaults for every new coding session; a project's agent settings are gone (ADR 0106).** Settings → Agents has a new **New coding sessions** group with **Begin in** (Plan, Ask, Auto or Allow; Ask by default, your earlier "Sessions started from a chat begin in" choice is kept) and **Model** (a model from your catalogue, or **Computer's default**, the default). They apply to every new session: from the Agents panel (the dialog preselects them), from a chat, or by a woken chat turn; a computer that does not offer your model uses its own default and says so. The schedule editor starts a new schedule from them. A project no longer has an **Agent workspace**: the assistant picks the computer and workspace from the conversation (or asks), and your own defaults apply. Nothing to configure; the old per-project settings are removed.
