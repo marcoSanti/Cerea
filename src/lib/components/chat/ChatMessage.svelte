@@ -33,6 +33,8 @@
 	import SilenceNotice from "./SilenceNotice.svelte";
 	import TurnFailedActions from "./TurnFailedActions.svelte";
 	import EffortRefusedCard from "./EffortRefusedCard.svelte";
+	import ProviderRefusedCard from "./ProviderRefusedCard.svelte";
+	import { parseProviderRefusal, type ProviderRecovery } from "$lib/utils/providerCredit";
 	import { parseEffortRefusal, type ReasoningEffort } from "$lib/utils/reasoningEfforts";
 	import TurnFailedBanner from "./TurnFailedBanner.svelte";
 	import {
@@ -145,6 +147,12 @@
 			expected: ReasoningEffort[];
 		}) => void;
 		/**
+		 * Another model for a turn whose provider ran out of credit or refused the
+		 * key: the composer picker's data and where a pick goes. Without it the
+		 * plain failure banner shows.
+		 */
+		providerRecovery?: ProviderRecovery;
+		/**
 		 * Pluggable answer path for approval cards: when set, the agent-style
 		 * approval (see ToolApprovalCard) answers through it instead of the
 		 * conversation elicitation endpoint. Absent on chat routes, where the
@@ -219,6 +227,7 @@
 		onretry,
 		onshowAlternateMsg,
 		onchangeeffort,
+		providerRecovery,
 		onanswerElicitation,
 		subagentFor,
 		subagentCard,
@@ -992,6 +1001,8 @@
 	let streamError = $derived(failedReason ? undefined : streamErrorOf(message));
 	// A provider turning down the thinking level gets its own card, with a way out.
 	let effortRefusal = $derived(parseEffortRefusal(streamError));
+	// So does one whose provider ran out of credit, or refused the key: Retry alone fails again.
+	let providerRefusal = $derived(parseProviderRefusal(failedReason ?? streamError));
 	let errorOnly = $derived(
 		!!streamError && !loading && blocks.length === 0 && !message.content && !message.files?.length
 	);
@@ -1389,6 +1400,12 @@
 					conversationId={convId}
 					messageId={message.id}
 					canWake={!readOnly}
+				/>
+			{:else if providerRefusal && providerRecovery && isLast && !loading}
+				<ProviderRefusedCard
+					refusal={providerRefusal}
+					recovery={providerRecovery}
+					onretry={onretry ? () => onretry?.({ id: message.id }) : undefined}
 				/>
 			{:else if failedReason}
 				<TurnFailedBanner reason={failedReason} isLatest={isLatestFailedTurn} />

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { m } from "$lib/paraglide/messages";
+	import type { ProviderRecovery } from "$lib/utils/providerCredit";
 	import { modelLabel, settingsModelId } from "$lib/utils/customModelEntries";
 	import type { Message } from "$lib/types/Message";
 	import { onDestroy, tick, untrack } from "svelte";
@@ -671,13 +672,13 @@
 		globalThis.localStorage?.setItem(RECENT_MODELS_KEY, JSON.stringify(recentIds));
 	}
 
-	async function pickModel(id: string) {
-		if (requireAuthUser()) return;
+	async function pickModel(id: string): Promise<boolean> {
+		if (requireAuthUser()) return false;
 		rememberModel(id);
 		const convId = page.params?.id;
 		if (!convId) {
 			settings.instantSet({ activeModel: id });
-			return;
+			return true;
 		}
 		const response = await fetch(`${base}/conversation/${convId}`, {
 			method: "PATCH",
@@ -686,9 +687,10 @@
 		});
 		if (!response.ok) {
 			error.set(m["chat.window.switch_failed"]());
-			return;
+			return false;
 		}
 		await Promise.all([safeInvalidate(UrlDependency.Conversation), convsStore.refresh()]);
+		return true;
 	}
 
 	/** In a conversation, effort is that conversation's; on a new chat it is
@@ -715,6 +717,35 @@
 		}
 		pickedEffort = { value };
 	}
+
+	/** The out-of-credit card's pick: switch this chat to the model, then run the failed turn on it. */
+	let failedTurnId = $derived(
+		[...messages].reverse().find((message) => message.from === "assistant")?.id
+	);
+	let providerRecovery = $derived<ProviderRecovery | undefined>(
+		isReadOnly
+			? undefined
+			: {
+					modelName: modelLabel(currentModel),
+					models: pickerModels,
+					currentId: currentModel.id,
+					recentIds,
+					onpick: async (id: string) => {
+						const turn = failedTurnId;
+						if (id === currentModel.id) {
+							if (turn) onretry?.({ id: turn });
+							return;
+						}
+						const switched = await pickModel(id);
+						await tick();
+						if (switched && turn) onretry?.({ id: turn });
+					},
+					onmore: () => {
+						if (requireAuthUser()) return;
+						pickerOpen = true;
+					},
+				}
+	);
 
 	/** The refusal card's pick: remember what the provider takes, switch, and go again. */
 	async function changeEffort(payload: {
@@ -818,6 +849,7 @@
 		conversationKey={page.params?.id}
 		{onretry}
 		onchangeeffort={changeEffort}
+		{providerRecovery}
 		{onshowAlternateMsg}
 		centerIntroWhenEmpty
 		bind:this={column}
@@ -1024,73 +1056,69 @@
 								class="flex w-full flex-1 rounded-card border-none bg-transparent"
 								class:paste-glow={pastedLongContent}
 							>
-								{#if lastIsError}
-									<ChatInput placeholder={m["chat.window.ask"]()} disabled={true} />
-								{:else}
-									<ChatInput
-										placeholder={isReadOnly ? m["chat.window.read_only"]() : m["chat.window.ask"]()}
-										{loading}
-										bind:value={draft}
-										{draftKey}
-										bind:files
-										bind:knowledgeBases
-										bind:autoApproveTools
-										mimeTypes={activeMimeTypes}
-										onsubmit={handleSubmit}
-										{onPaste}
-										disabled={isReadOnly || lastIsError}
-										{modelIsMultimodal}
-										bind:focused
-									>
-										{#snippet children()}
-											{#if models.find((m) => m.id === currentModel.id)}
-												<!-- Opens the picker, not the Models dialog. This control draws a
+								<ChatInput
+									placeholder={isReadOnly ? m["chat.window.read_only"]() : m["chat.window.ask"]()}
+									{loading}
+									bind:value={draft}
+									{draftKey}
+									bind:files
+									bind:knowledgeBases
+									bind:autoApproveTools
+									mimeTypes={activeMimeTypes}
+									onsubmit={handleSubmit}
+									{onPaste}
+									disabled={isReadOnly || lastIsError}
+									{modelIsMultimodal}
+									bind:focused
+								>
+									{#snippet children()}
+										{#if models.find((m) => m.id === currentModel.id)}
+											<!-- Opens the picker, not the Models dialog. This control draws a
 											     caret and sits in the composer row, so it reads as "change what
 											     this chat runs on" — which is what it does. The Models dialog
 											     is a management surface: it sets the *default* and edits
 											     per-model settings. -->
-												<ModelEffortPicker
-													models={pickerModels}
-													currentId={currentModel.id}
-													{recentIds}
-													efforts={effortLevels}
-													effort={shownEffort}
-													onpickModel={pickModel}
-													onpickEffort={pickEffort}
-													onmore={() => {
-														if (requireAuthUser()) return;
-														pickerOpen = true;
-													}}
-													triggerClass="inline-flex h-8 min-w-0 max-w-56 items-center gap-1.5 rounded-full px-2.5 text-sm font-medium text-ink-muted transition-colors hover:bg-hover hover:text-ink focus-visible:shadow-focus focus-visible:outline-hidden"
-												>
-													{#if currentModel.logoUrl}
-														<img
-															src={currentModel.logoUrl}
-															alt=""
-															class="size-3 flex-none rounded-sm border bg-surface"
-														/>
-													{/if}
-													<span class="truncate">{modelLabel(currentModel)}</span>
-												</ModelEffortPicker>
-											{:else}
-												<span class="inline-flex items-center text-xs text-ink-faint line-through">
-													{currentModel.id}
-												</span>
-											{/if}
-										{/snippet}
-										{#snippet trailingActions()}
-											<!-- Desktop only (see `trailingControls`'s own comment):
+											<ModelEffortPicker
+												models={pickerModels}
+												currentId={currentModel.id}
+												{recentIds}
+												efforts={effortLevels}
+												effort={shownEffort}
+												onpickModel={pickModel}
+												onpickEffort={pickEffort}
+												onmore={() => {
+													if (requireAuthUser()) return;
+													pickerOpen = true;
+												}}
+												triggerClass="inline-flex h-8 min-w-0 max-w-56 items-center gap-1.5 rounded-full px-2.5 text-sm font-medium text-ink-muted transition-colors hover:bg-hover hover:text-ink focus-visible:shadow-focus focus-visible:outline-hidden"
+											>
+												{#if currentModel.logoUrl}
+													<img
+														src={currentModel.logoUrl}
+														alt=""
+														class="size-3 flex-none rounded-sm border bg-surface"
+													/>
+												{/if}
+												<span class="truncate">{modelLabel(currentModel)}</span>
+											</ModelEffortPicker>
+										{:else}
+											<span class="inline-flex items-center text-xs text-ink-faint line-through">
+												{currentModel.id}
+											</span>
+										{/if}
+									{/snippet}
+									{#snippet trailingActions()}
+										<!-- Desktop only (see `trailingControls`'s own comment):
 											     the error-state ChatInput above has no pill row to
 											     wrap, so its pinned corner button is never at risk
 											     of drifting from it — only this one is. -->
-											{#if !narrowViewport.current}
-												{@render trailingControls(false)}
-											{/if}
-										{/snippet}
-									</ChatInput>
-								{/if}
+										{#if !narrowViewport.current}
+											{@render trailingControls(false)}
+										{/if}
+									{/snippet}
+								</ChatInput>
 
-								{#if narrowViewport.current || lastIsError}
+								{#if narrowViewport.current}
 									{@render trailingControls(true)}
 								{/if}
 							</div>
