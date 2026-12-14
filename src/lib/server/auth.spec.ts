@@ -36,6 +36,7 @@ vi.mock("openid-client", () => {
 		custom: {
 			http_options: Symbol("http_options"),
 			clock_tolerance: Symbol("clock_tolerance"),
+			setHttpOptionsDefaults: () => {},
 		},
 		generators: {
 			codeVerifier: () => "test-code-verifier",
