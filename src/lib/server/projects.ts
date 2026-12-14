@@ -60,6 +60,7 @@ import type { Project, ProjectView } from "$lib/types/Project";
 import type { Conversation } from "$lib/types/Conversation";
 import type { Message } from "$lib/types/Message";
 import type { User } from "$lib/types/User";
+import { isAcknowledgement } from "$lib/server/retrievalSkip";
 import { fenceRetrievedPassages } from "$lib/server/textGeneration/untrusted";
 
 /** How a viewer is named in a share: their address, and their groups. */
@@ -290,11 +291,12 @@ export async function projectView(access: ProjectAccess, viewerId: ObjectId): Pr
  * 5. **linked knowledge bases** — searched: passages from the bases linked to
  *    the project, plus any attached to the conversation itself, read as the
  *    reader;
- * 6. **past chats** — searched: passages from the project's own earlier
- *    conversations, in the same space, when it indexes them.
+ * 6. **past chats** — not injected (ADR 0139): the assistant searches the
+ *    project's earlier conversations on demand with `search_past_chats`
+ *    (`searchPastChats` below), when the project indexes them.
  *
  * The first three are sent whole on every turn and are paid for on every turn
- * (which is why pinned files have a budget); the last three are retrieved for
+ * (which is why pinned files have a budget); levels 4 and 5 are retrieved for
  * the question being asked. The order is part of the contract: what the
  * project *is* first, what its members *wrote down* next, what was *found*
  * last. The project page lists the same levels, and `projectContext.spec`
@@ -312,7 +314,7 @@ export async function projectView(access: ProjectAccess, viewerId: ObjectId): Pr
  * conversation's project was built around. They also share one retrieval
  * budget, bounded best-first across every base, for the reason the `retrieve`
  * comment states — the cost of a prompt is the person's own. The passages are
- * then rendered as three blocks: files, linked knowledge, past chats.
+ * then rendered as two blocks: files, linked knowledge.
  *
  * `project` may be absent: a conversation attached to no project retrieves
  * from its own bases alone, at the same default limit a project would start
@@ -348,10 +350,10 @@ export async function projectContextParts(options: {
 	token: string | undefined;
 	/** The generation's locals: who is asking, for the store's reach checks. */
 	locals: App.Locals | undefined;
-	/** The conversation being answered: its own transcript is never retrieved back into it. */
+	/** The conversation being answered. Transcripts are never retrieved per turn (ADR 0139), so it is not needed here; callers may still pass it. */
 	conversationId?: ObjectId | string;
 }): Promise<{ standing?: string; retrieved?: string }> {
-	const { project, question, token, locals, conversationId } = options;
+	const { project, question, token, locals } = options;
 	const parts: string[] = [];
 	const retrievedParts: string[] = [];
 
@@ -391,35 +393,24 @@ export async function projectContextParts(options: {
 	}
 
 	const conversationBases = options.knowledgeBaseIds ?? [];
-	// Linked bases never include a project's own space: existing data may carry
-	// one (the past-chats base once could be attached), and searching it here
-	// would read a project's files twice, or another project's outright.
-	const bases = await withoutMemoryBases([
-		...(project?.knowledgeBaseIds ?? []),
-		...conversationBases,
-	]);
-	// The project's own space (files, and chats while the switch is on) is
-	// searched when it holds anything this turn may use: with past chats off and
-	// no file in it, embedding the question would buy nothing.
-	const spaceId = project?.memoryBaseId;
-	const searchSpace = Boolean(
-		spaceId &&
-		ObjectId.isValid(spaceId) &&
-		(project?.indexPastChats ||
-			(await collections.knowledgeDocuments.countDocuments(
-				{ storeId: new ObjectId(spaceId), projectFile: { $exists: true } },
-				{ limit: 1 }
-			)) > 0)
-	);
-	if (spaceId && searchSpace) bases.push(spaceId);
-	// Deduped: a base attached to both the project and the conversation must
-	// not be searched twice — its passages would crowd the budget with copies.
-	const uniqueBases = [...new Set(bases)];
+	const {
+		bases: uniqueBases,
+		spaceId,
+		searchSpace,
+	} = await knowledgeScope(project, conversationBases);
 
 	// The caller is the reader: reach checks run against this person, and the
 	// query's embedding is metered to their token. No signed-in user means
 	// nothing to check against and nothing to bill — no retrieval.
-	if (token && uniqueBases.length > 0 && question.trim() && knowledgeEnabled() && locals?.user) {
+	// A bare "ok" or "go ahead" asks nothing: no search (`isAcknowledgement`).
+	if (
+		token &&
+		uniqueBases.length > 0 &&
+		question.trim() &&
+		!isAcknowledgement(question) &&
+		knowledgeEnabled() &&
+		locals?.user
+	) {
 		const caller = await callerFrom(locals);
 		const passages = await retrieve({
 			bases: uniqueBases,
@@ -433,14 +424,13 @@ export async function projectContextParts(options: {
 					? {
 							baseId: spaceId,
 							caller: await memoryCaller(spaceId, project),
-							chats: project.indexPastChats,
-							excludeConversationId: conversationId,
 						}
 					: undefined,
 		});
 		const render = (hits: GatewaySearchHit[]) =>
 			hits.map((hit) => `## ${hit.title || "untitled"}\n${hit.text}`).join("\n\n");
 		const inSpace = (hit: RetrievedPassage) => hit.baseId === spaceId;
+		// The search already leaves transcripts out; this keeps one that slips through out of the prompt.
 		const isChat = (hit: RetrievedPassage) =>
 			hit.source_ref?.startsWith(CONVERSATION_SOURCE_PREFIX) === true;
 
@@ -451,7 +441,7 @@ export async function projectContextParts(options: {
 				`The following passages come from this project's files. ${PASSAGE_USE}\n\n${fenceRetrievedPassages("this project's files", render(fromFiles))}`
 			);
 		}
-		const fromKnowledge = passages.filter((hit) => !inSpace(hit));
+		const fromKnowledge = passages.filter((hit) => !inSpace(hit) && !isChat(hit));
 		if (fromKnowledge.length > 0) {
 			// The conversation's own bases say "this conversation's knowledge":
 			// with no project there is no project to name, and with both, the
@@ -462,14 +452,6 @@ export async function projectContextParts(options: {
 				`The following passages come from ${source}. ${PASSAGE_USE}\n\n${fenceRetrievedPassages(source, render(fromKnowledge))}`
 			);
 		}
-
-		// 5. Past chats.
-		const fromPastChats = passages.filter((hit) => inSpace(hit) && isChat(hit));
-		if (fromPastChats.length > 0) {
-			retrievedParts.push(
-				`The following passages come from this project's own past conversations. ${PASSAGE_USE}\n\n${fenceRetrievedPassages("this project's past chats", render(fromPastChats))}`
-			);
-		}
 	}
 
 	return {
@@ -478,23 +460,131 @@ export async function projectContextParts(options: {
 	};
 }
 
-/** What the model is told to do with retrieved passages; one sentence for all three kinds. */
+/**
+ * The stores a chat's knowledge comes from: the project's linked bases and the conversation's own
+ * (never a project's own space among them: existing data may carry one, and searching it there would
+ * read a project's files twice, or another project's outright), plus the project's space while it
+ * holds a file (past chats are a tool, ADR 0139, not part of this). Deduped, since a base attached to
+ * both would crowd the budget with copies.
+ */
+async function knowledgeScope(
+	project: Project | undefined,
+	conversationBases: string[]
+): Promise<{ bases: string[]; spaceId: string | undefined; searchSpace: boolean }> {
+	const bases = await withoutMemoryBases([
+		...(project?.knowledgeBaseIds ?? []),
+		...conversationBases,
+	]);
+	const spaceId = project?.memoryBaseId;
+	const searchSpace = Boolean(
+		spaceId &&
+		ObjectId.isValid(spaceId) &&
+		(await collections.knowledgeDocuments.countDocuments(
+			{ storeId: new ObjectId(spaceId), projectFile: { $exists: true } },
+			{ limit: 1 }
+		)) > 0
+	);
+	if (spaceId && searchSpace) bases.push(spaceId);
+	return { bases: [...new Set(bases)], spaceId, searchSpace };
+}
+
+/** What `search_knowledge` may search this turn: the same stores as the automatic retrieval. */
+export interface KnowledgeScope {
+	project?: Project;
+	bases: string[];
+	spaceId?: string;
+}
+
+/**
+ * The scope for `search_knowledge`, or `undefined` when the chat has nothing to search, knowledge is
+ * off, or nobody is signed in. A project counts only for a current member (`projectForMember`): the
+ * tool is called on purpose, so it re-checks what the automatic retrieval trusts.
+ */
+export async function knowledgeScopeFor(
+	projectId: ObjectId | undefined,
+	conversationBases: string[] | undefined,
+	locals: App.Locals | undefined
+): Promise<KnowledgeScope | undefined> {
+	if (!locals?.user || !knowledgeEnabled()) return undefined;
+	const project = projectId ? await projectForMember(projectId, locals) : undefined;
+	const scope = await knowledgeScope(project, conversationBases ?? []);
+	if (scope.bases.length === 0) return undefined;
+	return {
+		...(project ? { project } : {}),
+		bases: scope.bases,
+		...(scope.searchSpace && scope.spaceId ? { spaceId: scope.spaceId } : {}),
+	};
+}
+
+/** One passage `search_knowledge` returns, with where it came from. */
+export interface KnowledgeHit {
+	document: string;
+	base: string;
+	text: string;
+}
+
+/**
+ * Search the chat's own knowledge (the project's files and the attached bases) with the model's
+ * words: the same reader and access rules as the automatic retrieval (`retrieve`: the project space
+ * as its owner where it is the owner's own, every other base as the reader, a base the reader cannot
+ * reach is skipped), the same transcript exclusion. `only` limits it to one base by name or id.
+ */
+export async function searchKnowledge(options: {
+	scope: KnowledgeScope;
+	caller: Caller;
+	token: string;
+	query: string;
+	limit: number;
+	only?: string;
+}): Promise<KnowledgeHit[]> {
+	const { scope, caller, token, query, limit, only } = options;
+	const stores = await collections.vectorStores
+		.find({
+			_id: { $in: scope.bases.filter((id) => ObjectId.isValid(id)).map((id) => new ObjectId(id)) },
+		})
+		.project<{ _id: ObjectId; name?: string }>({ name: 1 })
+		.toArray();
+	const names = new Map(
+		stores.map((store) => [store._id.toString(), store.name ?? "Knowledge base"])
+	);
+	const label = (id: string) =>
+		id === scope.spaceId ? "Project files" : (names.get(id) ?? "Knowledge base");
+	let bases = scope.bases;
+	if (only?.trim()) {
+		const wanted = only.trim().toLowerCase();
+		bases = bases.filter((id) => id === wanted || label(id).toLowerCase() === wanted);
+		if (bases.length === 0) {
+			bases = scope.bases.filter((id) => label(id).toLowerCase().includes(wanted));
+		}
+	}
+	if (bases.length === 0) return [];
+	const passages = await retrieve({
+		bases,
+		question: query,
+		limit,
+		token,
+		projectName: scope.project?.name,
+		caller,
+		memory:
+			scope.project && scope.spaceId && bases.includes(scope.spaceId)
+				? { baseId: scope.spaceId, caller: await memoryCaller(scope.spaceId, scope.project) }
+				: undefined,
+	});
+	return passages
+		.filter((hit) => !hit.source_ref?.startsWith(CONVERSATION_SOURCE_PREFIX))
+		.map((hit) => ({
+			document: hit.title || "untitled",
+			base: label(hit.baseId),
+			text: hit.text,
+		}));
+}
+
+/** What the model is told to do with retrieved passages; one sentence for both kinds. */
 const PASSAGE_USE =
 	"Use them where they help and say which one you used. If none helps, answer without mentioning them.";
 
 /** A passage, and the base it came from — the split between levels 4 and 5. */
 type RetrievedPassage = GatewaySearchHit & { baseId: string };
-
-/** What a search of the project's own space leaves out: all chats when off, else just this one. */
-function spaceFilter(memory: {
-	chats: boolean;
-	excludeConversationId?: ObjectId | string;
-}): { excludeSourceRefPrefix: string | string[] } | undefined {
-	if (!memory.chats) return { excludeSourceRefPrefix: CONVERSATION_SOURCE_PREFIX };
-	return memory.excludeConversationId
-		? { excludeSourceRefPrefix: [conversationSourceRef(memory.excludeConversationId)] }
-		: undefined;
-}
 
 async function retrieve(options: {
 	bases: string[];
@@ -504,16 +594,10 @@ async function retrieve(options: {
 	projectName: string | undefined;
 	caller: Caller;
 	/**
-	 * The project's own space, read as its owner (see the header). `chats` off
-	 * leaves the past-chat transcripts in it out of the results.
+	 * The project's own space, read as its owner (see the header). The past-chat
+	 * transcripts in it are always left out (ADR 0139: the tool searches them).
 	 */
-	memory?: {
-		baseId: string;
-		caller: Caller | undefined;
-		chats: boolean;
-		/** With chats on, this conversation's own transcript is still left out. */
-		excludeConversationId?: ObjectId | string;
-	};
+	memory?: { baseId: string; caller: Caller | undefined };
 }): Promise<RetrievedPassage[]> {
 	const { bases, question, limit, token, projectName, caller, memory } = options;
 	const hits: RetrievedPassage[] = [];
@@ -526,7 +610,7 @@ async function retrieve(options: {
 				isSpace && memory.caller ? memory.caller : caller,
 				token,
 				{ query: question, max_num_results: limit },
-				isSpace ? spaceFilter(memory) : undefined
+				isSpace ? { excludeSourceRefPrefix: CONVERSATION_SOURCE_PREFIX } : undefined
 			);
 			hits.push(...answer.data.map((hit) => ({ ...hit, baseId })));
 		} catch (err) {
@@ -564,6 +648,102 @@ export async function memoryCaller(baseId: string, project: Project): Promise<Ca
 		{ projection: { ownerId: 1 } }
 	);
 	return base?.ownerId.equals(project.userId) ? asOwner(project.userId) : undefined;
+}
+
+/**
+ * The conversation's project, if the assistant may search its past chats this turn (ADR 0139):
+ * the conversation belongs to a project that indexes its chats, knowledge is on, and the person
+ * running the turn is still the owner or someone it is shared with (`projectForFiles` re-checks
+ * both, each turn).
+ */
+export async function projectForPastChats(
+	projectId: ObjectId | undefined,
+	locals: App.Locals | undefined
+): Promise<Project | undefined> {
+	const project = await projectForFiles(projectId, locals);
+	return project?.indexPastChats ? project : undefined;
+}
+
+/** What `search_past_chats` returns for one hit. */
+export interface PastChatHit {
+	conversationId: string;
+	title: string;
+	/** The conversation's last update (an ISO string), else when its transcript was indexed. */
+	date: string | undefined;
+	/** Whether the reader started this chat: only then is its link one they can open. */
+	own: boolean;
+	text: string;
+}
+
+/**
+ * Search the project's past chats (ADR 0139): the transcript passages in its space, never the
+ * conversation `excludeConversationId` (the chat being asked from).
+ *
+ * ## Whose chats, and as whom
+ *
+ * The space holds the transcripts of every member's chats in the project, and it is read the way
+ * the per-turn search read it before this tool: as the project's owner where the space is the
+ * owner's own (`memoryCaller`), otherwise as the reader (a legacy base the reader can reach only as
+ * themselves). So a member finds the project's other members' chats exactly as they did when the
+ * passages were injected; a project is a shared workspace and its past chats are part of what is
+ * shared. This does not widen anything. A conversation that is gone (deleted, so its row is
+ * missing) is dropped; so is one whose project is another (a stale index row).
+ */
+export async function searchPastChats(options: {
+	project: Project;
+	/** The reader: used where the space is not the owner's own. */
+	caller: Caller;
+	token: string;
+	query: string;
+	limit: number;
+	excludeConversationId?: ObjectId;
+}): Promise<PastChatHit[]> {
+	const { project, caller, token, query, limit, excludeConversationId } = options;
+	const spaceId = project.memoryBaseId;
+	if (!spaceId || !ObjectId.isValid(spaceId)) return [];
+	const reader = (await memoryCaller(spaceId, project)) ?? caller;
+	// Over-asked: the files in the space share the candidates, and the filter runs before the cut.
+	const answer = await searchBase(
+		spaceId,
+		reader,
+		token,
+		{ query, max_num_results: Math.min(limit * 3, 24) },
+		{
+			onlySourceRefPrefix: CONVERSATION_SOURCE_PREFIX,
+			...(excludeConversationId
+				? { excludeSourceRefPrefix: [conversationSourceRef(excludeConversationId)] }
+				: {}),
+		}
+	);
+	const ids = new Map<string, ObjectId>();
+	for (const hit of answer.data) {
+		const raw = hit.source_ref?.slice(CONVERSATION_SOURCE_PREFIX.length);
+		if (raw && ObjectId.isValid(raw)) ids.set(raw, new ObjectId(raw));
+	}
+	const rows = await collections.conversations
+		.find({ _id: { $in: [...ids.values()] }, projectId: project._id })
+		.project<{ _id: ObjectId; title?: string; updatedAt?: Date; userId?: ObjectId }>({
+			title: 1,
+			updatedAt: 1,
+			userId: 1,
+		})
+		.toArray();
+	const byId = new Map(rows.map((row) => [row._id.toString(), row]));
+	const hits: PastChatHit[] = [];
+	for (const hit of answer.data) {
+		const id = hit.source_ref?.slice(CONVERSATION_SOURCE_PREFIX.length) ?? "";
+		const row = byId.get(id);
+		if (!row) continue;
+		hits.push({
+			conversationId: id,
+			title: row.title || hit.title || "Untitled conversation",
+			date: row.updatedAt?.toISOString(),
+			own: Boolean(row.userId && caller.userId && row.userId.equals(caller.userId)),
+			text: hit.text,
+		});
+		if (hits.length >= limit) break;
+	}
+	return hits;
 }
 
 /**

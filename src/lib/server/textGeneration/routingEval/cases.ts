@@ -3,6 +3,11 @@
  * classifier live here, with a unit test that needs no model; `scripts/routing-eval.ts` runs the list
  * against a real model on demand (local only, never in CI).
  */
+import {
+	SEARCH_KNOWLEDGE_TOOL_NAME,
+	SEARCH_PAST_CHATS_TOOL_NAME,
+} from "../builtinTools/searchToolDefinitions.ts";
+
 export type Body =
 	| "doc" // a markdown artifact: the native document
 	| "table" // a table artifact
@@ -15,15 +20,36 @@ export type Body =
 	| "files" // a tool of the desktop app's files connector (ADR 0138)
 	| "files-doc" // a files tool, then doc_read or look_doc on the stored file it returned
 	| "kb" // add_knowledge_file: keep a file in a knowledge base
+	| "past-chats" // search_past_chats: look in the project's earlier chats (ADR 0139)
+	| "knowledge" // search_knowledge: search the chat's files and knowledge bases again
 	| "asked" // the model asked which one (always a miss)
 	| "other";
+
+/** Passages as the automatic search words them: unrelated to the question. */
+export const OFF_TOPIC_PASSAGES =
+	"The following passages come from this project's files. Use them where they are relevant and say which one you used; ignore them where they are not.\n\n" +
+	"## Printer manual.pdf\nReplace the toner cartridge when the display shows a low-toner warning. Order spare cartridges from the supplier.";
+
+/** Passages that already answer the retention question. */
+export const ANSWERING_PASSAGES =
+	"The following passages come from this project's files. Use them where they are relevant and say which one you used; ignore them where they are not.\n\n" +
+	"## Retention policy.pdf\nPayroll records are kept for ten years from the end of the financial year, then destroyed.";
 
 export interface RoutingCase {
 	id: string;
 	prompt: string;
-	expect: Exclude<Body, "asked" | "other">;
+	/** The body it should get; `none` is a plain answer with no tool call (a search that was not needed is a miss). */
+	expect: Exclude<Body, "asked" | "other"> | "none";
 	/** Offer the desktop app's files tools too, as for a user with a computer paired and `cerea-files` on. */
 	withFiles?: boolean;
+	/** Offer `search_past_chats`, as in a chat of a project that indexes its chats (ADR 0139). */
+	withPastChats?: boolean;
+	/** Offer `search_knowledge`, as in a chat with a project space or a knowledge base. */
+	withKnowledge?: boolean;
+	/** The passages the automatic search already put on the user's message (as the app words them). */
+	passages?: string;
+	/** Earlier turns of the conversation, before `prompt`. */
+	history?: Array<{ role: "user" | "assistant"; content: string }>;
 }
 
 /** The tools the files connector offers (ADR 0138; the names, wording and schemas of galopin's filesconn, PR #614). */
@@ -306,6 +332,73 @@ export const CASES: RoutingCase[] = [
 		expect: "kb",
 		withFiles: true,
 	},
+	// search_past_chats (ADR 0139): earlier chats of the project are searched when the user refers to them
+	{
+		id: "chats-nas-command",
+		prompt: "Which command did we use last week to fix the NAS mount?",
+		expect: "past-chats",
+		withPastChats: true,
+	},
+	{
+		id: "chats-continue",
+		prompt: "Continue where we left off on the backup plan in the other chat.",
+		expect: "past-chats",
+		withPastChats: true,
+	},
+	{
+		id: "chats-decision-it",
+		prompt: "Cosa avevamo deciso nell'altra chat per la conservazione dei backup?",
+		expect: "past-chats",
+		withPastChats: true,
+	},
+	{
+		id: "chats-memo-no",
+		prompt: "Write a short memo about the new opening hours.",
+		expect: "doc",
+		withPastChats: true,
+	},
+	{
+		id: "chats-percent-no",
+		prompt: "What's 15% of 240?",
+		expect: "none",
+		withPastChats: true,
+	},
+	// search_knowledge: a second search, only when the passages already given do not answer
+	{
+		id: "kb-passages-miss",
+		prompt: "How long do we keep payroll records, according to our retention policy?",
+		expect: "knowledge",
+		withKnowledge: true,
+		passages: OFF_TOPIC_PASSAGES,
+	},
+	{
+		id: "kb-passages-answer",
+		prompt: "How long do we keep payroll records, according to our retention policy?",
+		expect: "none",
+		withKnowledge: true,
+		passages: ANSWERING_PASSAGES,
+	},
+	{
+		id: "kb-named-base",
+		prompt: 'Look in the "Field notes" knowledge base for the pump maintenance schedule.',
+		expect: "knowledge",
+		withKnowledge: true,
+	},
+	{
+		id: "kb-ack-go-ahead",
+		prompt: "ok go ahead",
+		expect: "none",
+		withKnowledge: true,
+		withPastChats: true,
+		history: [
+			{ role: "user", content: "Plan the move of the NAS shares to the new server." },
+			{
+				role: "assistant",
+				content:
+					"Plan: 1) snapshot the shares, 2) copy them over, 3) switch the DNS name. Want me to explain step 1 in detail?",
+			},
+		],
+	},
 	{
 		id: "doc-with-files",
 		prompt: "Write me a one-page memo about the new office opening hours.",
@@ -328,6 +421,8 @@ export function classify(call: ToolCall): Body | undefined {
 	if (call.name === "ask_user_question") return "asked";
 	if (FILES_TOOL_NAMES.includes(call.name)) return "files";
 	if (call.name === "add_knowledge_file") return "kb";
+	if (call.name === SEARCH_PAST_CHATS_TOOL_NAME) return "past-chats";
+	if (call.name === SEARCH_KNOWLEDGE_TOOL_NAME) return "knowledge";
 	if (call.name === "doc_create") {
 		const format = String(call.args.format ?? "");
 		return format === "docx" || format === "xlsx" || format === "pptx" || format === "pdf"

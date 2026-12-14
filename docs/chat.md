@@ -134,7 +134,7 @@ of its instructions, and the exact time of day, which is added for the model onl
 to your latest message (never saved, never shown). The instructions, the tool
 list and the earlier messages are therefore identical from one turn to the next,
 which is what lets a provider's prompt cache serve them instead of reading the
-whole conversation again each minute. The same goes for what a project's knowledge or past chats return for your
+whole conversation again each minute. The same goes for what a project's files or knowledge return for your
 question: it is added to your latest message for the model, while the project's
 instructions and pinned files stay with the system instructions. When you write after more than an
 hour's silence, that message reaches the model with a short prefix such as

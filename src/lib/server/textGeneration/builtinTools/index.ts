@@ -25,6 +25,10 @@ import { createWebFetchStructuredBuiltin } from "./webFetchStructuredTool";
 import { createMemoryBuiltins } from "./memoryTool";
 import type { Project } from "$lib/types/Project";
 import { createKnowledgeFileBuiltins } from "./knowledgeFilesTool";
+import { createPastChatsBuiltins } from "./pastChatsTool";
+import { createKnowledgeSearchBuiltins } from "./knowledgeSearchTool";
+import type { KnowledgeScope } from "$lib/server/projects";
+import type { Caller } from "$lib/server/knowledge/service";
 import type { WriteTargets } from "$lib/server/knowledge/assistantFiles";
 import { WEB_FETCH_TOOL_NAME } from "./fetchUrlUtils";
 import { configuredBackend } from "$lib/server/fetching";
@@ -41,6 +45,8 @@ export {
 	REMEMBER_FOR_PROJECT_TOOL_NAME,
 	FORGET_FOR_PROJECT_TOOL_NAME,
 } from "./memoryTool";
+export { SEARCH_PAST_CHATS_TOOL_NAME } from "./pastChatsTool";
+export { SEARCH_KNOWLEDGE_TOOL_NAME } from "./knowledgeSearchTool";
 export { isNestedAgentTool } from "./nestedAgent";
 export { DELEGATE_TOOL_NAME, RESEARCH_TOOL_NAME } from "./delegateTool";
 export { CONVERT_DOCUMENT_TOOL_NAME } from "./convertDocumentTool";
@@ -120,6 +126,17 @@ export function getEnabledBuiltinTools(params: {
 	 * of memory.
 	 */
 	projectFilesProject?: Project;
+	/**
+	 * Searching the project's earlier chats (`search_past_chats`, ADR 0139): the caller resolved that
+	 * the chat's project indexes its chats, knowledge is on and this person is a member; `caller`
+	 * is the reader. Absent offers no tool.
+	 */
+	pastChats?: { project: Project; caller: Caller };
+	/**
+	 * Searching the chat's own knowledge (`search_knowledge`): present when the chat has a project
+	 * space with files or a knowledge base, knowledge is on and a user is signed in.
+	 */
+	knowledgeSearch?: { scope: KnowledgeScope; caller: Caller };
 	/**
 	 * The user's own knowledge bases attached to this chat or linked to its project, resolved by the
 	 * caller with the knowledge switch on (`targets`), and the same question for each call
@@ -398,6 +415,16 @@ export function getEnabledBuiltinTools(params: {
 					: {}),
 			})
 		);
+	}
+
+	if (params.knowledgeSearch && params.token) {
+		tools.push(
+			...createKnowledgeSearchBuiltins({ ...params.knowledgeSearch, token: params.token })
+		);
+	}
+
+	if (params.pastChats && params.token) {
+		tools.push(...createPastChatsBuiltins({ ...params.pastChats, token: params.token }));
 	}
 
 	// `web_fetch_structured` needs a real, answering browser (it returns
