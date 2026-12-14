@@ -401,5 +401,15 @@ test.describe("chat drives agent sessions: real machine", () => {
 		);
 		await expect(cards.first()).toHaveAttribute("data-state", "offline", { timeout: 60_000 });
 		await expect(cards.first().getByTestId("agent-session-offline")).toBeVisible();
+
+		// The sessions this chat started are also listed in the Files panel, in their own section,
+		// each with the same live state as its card (the computer is offline now).
+		await page.getByRole("button", { name: "Open files panel" }).click();
+		const panel = page.getByLabel("Files panel", { exact: true });
+		await expect(panel.getByTestId("agent-sessions-heading")).toHaveText("Agent sessions");
+		const rows = panel.getByTestId("agent-session-row");
+		await expect(rows.first()).toBeVisible();
+		await expect(rows.first().getByTestId("agent-session-row-route")).toContainText(started.name);
+		await expect(rows.first()).toHaveAttribute("data-state", "offline", { timeout: 60_000 });
 	});
 });
