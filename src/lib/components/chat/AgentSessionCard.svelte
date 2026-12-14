@@ -13,7 +13,6 @@
 	  only: no state, no link to a page that would 404.
 -->
 <script lang="ts">
-	import { visibleInterval } from "$lib/utils/visibleInterval";
 	import { onMount } from "svelte";
 	import { base } from "$app/paths";
 	import { page } from "$app/state";
@@ -24,7 +23,12 @@
 	import { loadCodeStatus } from "$lib/codeApi";
 	import { codeDeviceList, useCodeDevicePoll } from "$lib/stores/codeDeviceList.svelte";
 	import { codeReauth } from "$lib/stores/codeReauth.svelte";
-	import { codeTreeCache, isCodeTreeFresh, loadDeviceTree } from "$lib/stores/codeTreeCache.svelte";
+	import {
+		codeTreeCache,
+		isCodeTreeFresh,
+		loadDeviceTree,
+		useCodeTreePoll,
+	} from "$lib/stores/codeTreeCache.svelte";
 	import type { MessageAgentSessionUpdate } from "$lib/types/MessageUpdate";
 	import LucideCodeXml from "~icons/lucide/code-xml";
 	import LucideCircleHelp from "~icons/lucide/circle-help";
@@ -37,8 +41,6 @@
 	}
 
 	let { update }: Props = $props();
-
-	const POLL_MS = 8000;
 
 	let live = $derived(page.data.codeAgentsEnabled === true);
 	let device = $derived(codeDeviceList.devices.find((d) => d.id === update.deviceId));
@@ -113,9 +115,16 @@
 		if (!live) return;
 		void loadCodeStatus();
 		const stopPoll = useCodeDevicePoll();
-		const stopRead = visibleInterval(() => {
-			if (state === "working" || state === "needs-you") read();
-		}, POLL_MS);
+		// The shared tree poll: a card only asks for its machine while its session
+		// is moving, and every card of the chat shares the one request.
+		const stopRead = useCodeTreePoll(() =>
+			live &&
+			!codeReauth.required &&
+			device?.online &&
+			(state === "working" || state === "needs-you")
+				? [update.deviceId]
+				: []
+		);
 		return () => {
 			stopPoll();
 			stopRead();
