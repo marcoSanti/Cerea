@@ -709,7 +709,10 @@ least one paired computer:
 **Nothing waits.** `agent_start` and `agent_send` return as soon as the prompt is accepted; the chat
 reads the result with `agent_read` when the session ends (see [When a session ends](#when-a-session-ends))
 or when the user asks. The chat keeps a card for each start or send (title, computer and workspace,
-live state, **Open in /code**).
+live state, **Open in /code**). The same sessions are listed in the chat's
+[Artifacts panel](artifacts.md#the-artifacts-panel) under **Agent sessions**, where each can also be
+archived or deleted as in /code; an earlier card then reads **Archived** or **Deleted** until the page
+is reloaded.
 
 ### When a session ends
 

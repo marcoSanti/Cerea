@@ -191,6 +191,17 @@ artifact in the panel with its versions and preview; each file has its own
 The panel is **per chat**: it lists the open chat's files, not other
 chats', and files older than the retention period are gone.
 
+Below them, an **Agent sessions** section lists the coding-agent sessions
+this chat started or prompted, newest first: the title, the computer and
+workspace, a state (working, needs you, idle, ended, offline), when the chat
+last prompted it, and **Open in /code**. A computer that has been removed
+shows "Computer removed" and no link. Each item's menu offers **Archive** and
+**Delete**, the same operations and confirmation as the session list in
+[/code](code-panel.md#driving-agents-from-the-chat); either one takes the item
+out of the section. The section is built from the chat's own messages, so it
+outlasts the 30 days after which the chat stops being picked up for a session.
+The Artifacts tabs across chats do not list agent sessions.
+
 ## The Artifacts tabs
 
 The panel shows one chat. To find something the assistant made in an

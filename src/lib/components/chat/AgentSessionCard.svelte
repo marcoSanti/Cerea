@@ -29,6 +29,8 @@
 		loadDeviceTree,
 		useCodeTreePoll,
 	} from "$lib/stores/codeTreeCache.svelte";
+	import { agentSessionRemovals, removalKey } from "$lib/stores/agentSessionRemovals.svelte";
+	import { agentSessionState, type AgentSessionState } from "$lib/utils/agentSessionState";
 	import type { MessageAgentSessionUpdate } from "$lib/types/MessageUpdate";
 	import LucideCodeXml from "~icons/lucide/code-xml";
 	import LucideCircleHelp from "~icons/lucide/circle-help";
@@ -45,28 +47,12 @@
 	let live = $derived(page.data.codeAgentsEnabled === true);
 	let device = $derived(codeDeviceList.devices.find((d) => d.id === update.deviceId));
 	let tree = $derived(codeTreeCache.trees[update.deviceId]);
-	let session = $derived(tree?.agents.find((a) => a.id === update.sessionId));
-
-	type State = "checking" | "offline" | "missing" | "needs-you" | "working" | "error" | "idle";
+	type State = AgentSessionState;
+	/** Archived or deleted from the chat's side pane in this browser. */
+	let removal = $derived(agentSessionRemovals[removalKey(update.deviceId, update.sessionId)]);
 
 	let state = $derived<State>(
-		!device
-			? codeDeviceList.loading
-				? "checking"
-				: "offline"
-			: !device.online || tree?.off
-				? "offline"
-				: !tree
-					? "checking"
-					: !session
-						? "missing"
-						: session.state === "waiting-permission"
-							? "needs-you"
-							: session.state === "running"
-								? "working"
-								: session.state === "error"
-									? "error"
-									: "idle"
+		agentSessionState(device, tree, update.sessionId, codeDeviceList.loading)
 	);
 
 	const TONES: Record<State, keyof typeof s.PILL_TONES> = {
@@ -155,7 +141,13 @@
 				</p>
 			</div>
 		</div>
-		{#if live && !codeReauth.required}
+		{#if removal}
+			<span class="{s.PILL} {s.PILL_TONES.neutral}" data-testid="agent-session-removed">
+				{removal === "deleted"
+					? m["chat.agent_session.state_deleted"]()
+					: m["chat.agent_session.state_archived"]()}
+			</span>
+		{:else if live && !codeReauth.required}
 			<span
 				class="{s.PILL} {s.PILL_TONES[TONES[state]]}"
 				role="status"
@@ -178,7 +170,9 @@
 		{/if}
 	</div>
 
-	{#if live && codeReauth.required}
+	{#if removal}
+		<!-- Gone from /code: nothing to open. -->
+	{:else if live && codeReauth.required}
 		<div class="mt-2">
 			<CodeReauthCard compact />
 		</div>
@@ -205,7 +199,7 @@
 		{/if}
 	{/if}
 
-	{#if live && !codeReauth.required}
+	{#if live && !codeReauth.required && !removal}
 		<div class="mt-2.5">
 			<a
 				{href}

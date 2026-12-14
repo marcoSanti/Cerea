@@ -19,6 +19,7 @@
 	import { clientArtifactEdits } from "$lib/stores/artifactEdits.svelte";
 	import { runFiles } from "$lib/stores/runFiles.svelte";
 	import { collectPaneItems } from "$lib/utils/paneItems";
+	import { collectAgentSessions } from "$lib/utils/agentSessions";
 	import { sidePane } from "$lib/stores/sidePane.svelte";
 	import { DESKTOP_MEDIA_QUERY } from "$lib/utils/isDesktop.svelte";
 
@@ -366,6 +367,7 @@
 	// One ordered list of everything the pane can show, so its next/previous walks
 	// artifacts and dashboards together instead of each view navigating only its
 	// own kind.
+	let chatAgentSessions = $derived(collectAgentSessions(messages));
 	let paneItems = $derived(
 		collectPaneItems(messages, artifactRegistry, trackioDashboards, fileRegistry)
 	);
@@ -1175,7 +1177,12 @@
 	/>
 	<PreviewPane onsend={canSendFix ? sendFixRequest : undefined} />
 	<TrackioPane items={paneItems} />
-	<DeliverablesPanel items={paneItems} registry={artifactRegistry} {fileRegistry} />
+	<DeliverablesPanel
+		items={paneItems}
+		registry={artifactRegistry}
+		{fileRegistry}
+		agentSessions={chatAgentSessions}
+	/>
 </div>
 
 <!-- Outside the composer's wrapper on purpose: that subtree is

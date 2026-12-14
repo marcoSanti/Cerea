@@ -15,6 +15,9 @@
 	import * as styles from "$lib/components/overlay/styles";
 
 	import SidePane from "./SidePane.svelte";
+	import { agentSessionRemovals, removalKey } from "$lib/stores/agentSessionRemovals.svelte";
+	import AgentSessionRow from "./AgentSessionRow.svelte";
+	import type { ChatAgentSession } from "$lib/utils/agentSessions";
 
 	import LucideLayoutDashboard from "~icons/lucide/layout-dashboard";
 	import LucideFileText from "~icons/lucide/file-text";
@@ -63,9 +66,16 @@
 		 * files-only list (no caller passes pane items yet, e.g. in tests).
 		 */
 		items?: PaneItem[];
+		/** The coding-agent sessions this chat started or prompted: their own section. */
+		agentSessions?: ChatAgentSession[];
 	}
 
-	let { fileRegistry, registry, items }: Props = $props();
+	let { fileRegistry, registry, items, agentSessions: allAgentSessions = [] }: Props = $props();
+	// A session archived or deleted from here (or just now, anywhere in this browser) leaves the
+	// section, as it leaves the /code list.
+	let agentSessions = $derived(
+		allAgentSessions.filter((s) => !agentSessionRemovals[removalKey(s.deviceId, s.sessionId)])
+	);
 
 	interface DeliverableFile {
 		name: string;
@@ -303,6 +313,8 @@
 								{@render fileRow(file)}
 							{/each}
 						</ul>
+					{:else if list.length === 0 && agentSessions.length > 0}
+						<!-- Only agent sessions: the section below is the content. -->
 					{:else if list.length === 0}
 						<div class={styles.EMPTY}>
 							<LucideFileText class={styles.EMPTY_ICON} />
@@ -449,6 +461,19 @@
 							{@render fileRow(file)}
 						{/each}
 					</ul>
+				{/if}
+
+				{#if unified && agentSessions.length > 0}
+					<section class="mt-6" aria-label={m["chat.deliverables.agent_sessions"]()}>
+						<p class={styles.SECTION_TITLE} data-testid="agent-sessions-heading">
+							{m["chat.deliverables.agent_sessions"]()}
+						</p>
+						<ul class="space-y-2">
+							{#each agentSessions as session (`${session.deviceId}:${session.sessionId}`)}
+								<AgentSessionRow {session} />
+							{/each}
+						</ul>
+					</section>
 				{/if}
 
 				<div class="mt-6 border-t border-line pt-4">
