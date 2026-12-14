@@ -115,7 +115,9 @@ const mountConversation = async () => {
 describe("conversation Markdown export", () => {
 	it("shows a menu button opening the artifacts pane, not an export button", async () => {
 		const screen = await mountConversation();
-		await expect.element(screen.getByRole("button", { name: "Open files panel" })).toBeVisible();
+		await expect
+			.element(screen.getByRole("button", { name: "Open the In this chat panel" }))
+			.toBeVisible();
 		const buttons = await screen
 			.getByRole("button", { name: "Save this chat as Markdown" })
 			.elements();
@@ -135,7 +137,9 @@ describe("conversation Markdown export", () => {
 				]),
 			}
 		);
-		const buttons = await screen.getByRole("button", { name: "Open files panel" }).elements();
+		const buttons = await screen
+			.getByRole("button", { name: "Open the In this chat panel" })
+			.elements();
 		expect(buttons).toHaveLength(0);
 		screen.unmount();
 	});
@@ -160,7 +164,9 @@ describe("conversation Markdown export", () => {
 		// actionability retry loop never settles on this page because the scroll
 		// controller continuously re-measures layout.
 		(
-			screen.getByRole("button", { name: "Open files panel" }).element() as HTMLButtonElement
+			screen
+				.getByRole("button", { name: "Open the In this chat panel" })
+				.element() as HTMLButtonElement
 		).click();
 		const exportButtonLocator = screen.getByRole("button", {
 			name: "Save this chat as Markdown",

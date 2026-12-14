@@ -88,7 +88,7 @@ A coding session ([/code](code-panel.md#connectors-for-an-agent)) can use your c
 
 When a connector's tool returns a file, Cerea keeps it as a file of the
 chat instead of showing its contents to the model. It appears in the
-**Files** panel with a download card, the code sandbox has it at
+**In this chat** panel with a download card, the code sandbox has it at
 `/mnt/data/<name>` from the next run, and `doc_read`, `doc_edit`, `look_doc` and
 `convert_document` open it by name. The model reads a short note in place of the
 file, such as `[file saved to this conversation: report.xlsx (11.5 KB, Excel). Read it with doc_read (text) or look_doc (pages as images); add_knowledge_file can take it as is.]`.

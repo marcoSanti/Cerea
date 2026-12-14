@@ -1183,8 +1183,8 @@
 	"app.loading_bar.label": "[Ĺóáďíńǧ ćȟáť]",
 	"app.skeleton.loading": "[Ĺóáďíńǧ…]",
 	"app.mobile_nav.close_menu": "[Ćľóśé ḿéńú]",
-	"app.mobile_nav.files_title": "[Ƒíľéś áńď ćȟáť éẋþóŕť]",
-	"app.mobile_nav.open_files": "[Óþéń ƒíľéś þáńéľ]",
+	"app.mobile_nav.files_title": "[Íń ťȟíś ćȟáť]",
+	"app.mobile_nav.open_files": "[Óþéń ťȟé Íń ťȟíś ćȟáť þáńéľ]",
 	"app.mobile_nav.open_menu": "[Óþéń ḿéńú]",
 	"app.model_picker.clear_search": "[Ćľéáŕ ťȟé śéáŕćȟ]",
 	"app.model_picker.custom_badge": "[ćúśťóḿ]",
@@ -1586,7 +1586,7 @@
 	"chat.deliverables.empty_detail_unified": "[Ďóćúḿéńťś, ďíáǧŕáḿś, ťáƀľéś, ŕéþóŕťś áńď íḿáǧéś ťȟé áśśíśťáńť ḿáķéś íń ťȟíś ćȟáť śȟóŵ úþ ȟéŕé.]",
 	"chat.deliverables.file": "[Ƒíľé]",
 	"chat.deliverables.from_chat": "[Ƒíľéś ƒŕóḿ ťȟíś ćȟáť]",
-	"chat.deliverables.in_chat": "[Íń ťȟíś ćȟáť]",
+	"chat.deliverables.in_chat": "[Ƒíľéś áńď áŕťíƒáćťś]",
 	"chat.deliverables.kept": [
 		{
 			"declarations": [
@@ -1623,7 +1623,7 @@
 	"chat.deliverables.open": "[Óþéń]",
 	"chat.deliverables.open_in_panel": "[Óþéń {name} íń þáńéľ]",
 	"chat.deliverables.open_named": "[Óþéń {name}]",
-	"chat.deliverables.panel_label": "[Ƒíľéś þáńéľ]",
+	"chat.deliverables.panel_label": "[Íń ťȟíś ćȟáť]",
 	"chat.deliverables.reload_label": "[Ŕéľóáď ƒíľéś]",
 	"chat.deliverables.reload_title": "[Ŕéľóáď ťȟé ľíśť]",
 	"chat.deliverables.save_heading": "[Śáǚé ťȟíś ćȟáť]",
@@ -1632,7 +1632,7 @@
 	"chat.deliverables.size_b": "[{value} Ɓ]",
 	"chat.deliverables.size_kb": "[{value} ĶƁ]",
 	"chat.deliverables.size_mb": "[{value} ḾƁ]",
-	"chat.deliverables.title": "[Ƒíľéś]",
+	"chat.deliverables.title": "[Íń ťȟíś ćȟáť]",
 	"chat.deliverables.try_again": "[Ťŕý áǧáíń]",
 	"chat.dictation.network": "[Ďíćťáťíóń ńééďś á ńéťŵóŕķ ćóńńéćťíóń ťó ýóúŕ ƀŕóŵśéŕ'ś śþééćȟ śéŕǚíćé.]",
 	"chat.dictation.no_microphone": "[Ńó ḿíćŕóþȟóńé ƒóúńď.]",

@@ -6,6 +6,26 @@ export type AgentSessionState =
 	"checking" | "offline" | "missing" | "needs-you" | "working" | "error" | "idle";
 
 /**
+ * The computer has confirmed this session is gone: it is online, its session
+ * list was read successfully at or after `since` (the moment the viewer began
+ * asking, so a list read before the session was created cannot condemn it), and
+ * the session is in none of it. /code lists only live sessions (an archived one
+ * leaves the list the same way a deleted one does), so absence is the whole
+ * signal. An offline or unread computer confirms nothing.
+ */
+export function agentSessionGone(
+	device: CodeDeviceView | undefined,
+	tree: DeviceSubtree | undefined,
+	fetchedAt: number | undefined,
+	sessionId: string,
+	since: number
+): boolean {
+	if (!device?.online || !tree || tree.off) return false;
+	if (fetchedAt === undefined || fetchedAt < since) return false;
+	return !tree.agents.some((a) => a.id === sessionId);
+}
+
+/**
  * The one place a session's state is read from the /code data the client keeps
  * (the machine list and the machine's session tree): the chat card and the
  * side pane's row agree because both call this.

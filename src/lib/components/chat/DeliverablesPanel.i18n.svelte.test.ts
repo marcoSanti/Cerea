@@ -1,4 +1,4 @@
-/** The Files panel in the `en-XA` pseudo-locale: no word is spelled out in the template. */
+/** The chat side panel in the `en-XA` pseudo-locale: no word is spelled out in the template. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import DeliverablesPanel from "./DeliverablesPanel.svelte";
@@ -15,7 +15,7 @@ const FILE = {
 	createdAt: "2026-10-25T10:00:00.000Z",
 };
 
-describe("Files panel, in the pseudo-locale", () => {
+describe("The chat side panel, in the pseudo-locale", () => {
 	beforeEach(() => {
 		vi.stubGlobal(
 			"fetch",

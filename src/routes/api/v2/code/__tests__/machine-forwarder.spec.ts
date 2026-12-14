@@ -326,6 +326,49 @@ describe("the forwarder over a live machine link", () => {
 			expect(await collections.codeReviewMarks.countDocuments({ userId: user.user._id })).toBe(0);
 			machine.close();
 		});
+
+		it("deleting a session the computer no longer has counts as deleted", async () => {
+			const machine = await connectAndPair();
+			const deviceId = machine.deviceId as string;
+			const { workspace } = await createWorkspace(machine, deviceId);
+			const { agent } = await createSession(machine, deviceId, workspace.id);
+			machine.onOp("session.delete", () => {
+				throw new OpError(
+					"backend",
+					`opencode DELETE /api/session/${agent.id}: status 404: {"_tag":"SessionNotFoundError"}`
+				);
+			});
+			const res = await forwarder(
+				forwarderDELETE,
+				`/api/v2/code/v1/agents/${agent.id}?device=${deviceId}`,
+				{ method: "DELETE", locals: user.locals }
+			);
+			expect(res.status).toBe(200);
+			machine.close();
+		});
+
+		it("another delete error is shown in words, not as the raw request", async () => {
+			const machine = await connectAndPair();
+			const deviceId = machine.deviceId as string;
+			const { workspace } = await createWorkspace(machine, deviceId);
+			const { agent } = await createSession(machine, deviceId, workspace.id);
+			machine.onOp("session.delete", () => {
+				throw new OpError(
+					"backend",
+					`opencode DELETE /api/session/${agent.id}: status 500: {"_tag":"Boom"}`
+				);
+			});
+			const res = await forwarder(
+				forwarderDELETE,
+				`/api/v2/code/v1/agents/${agent.id}?device=${deviceId}`,
+				{ method: "DELETE", locals: user.locals }
+			);
+			expect(res.status).toBe(502);
+			const text = await res.text();
+			expect(text).toContain("could not do that");
+			expect(text).not.toContain("opencode DELETE");
+			machine.close();
+		});
 	});
 
 	describe("what the agent changed (session.changes)", () => {
