@@ -1,7 +1,7 @@
 import type { ObjectId } from "mongodb";
 import { z } from "zod";
 import { collections } from "$lib/server/database";
-import { codeAgentsAllowedFor, codeAgentsEnabled } from "$lib/server/codeEnabled";
+import { codeAgentsAccessFor, codeAgentsEnabled } from "$lib/server/codeEnabled";
 import { projectForMember } from "$lib/server/projects";
 import { recordCodeAuditRow } from "$lib/server/code/audit";
 import { isMachineOnline, MachineLink } from "$lib/server/code/machines";
@@ -103,7 +103,20 @@ export interface AgentToolContext {
 	userId: ObjectId | undefined;
 	conversationId?: ObjectId;
 	sessionId?: string;
+	/**
+	 * Re-checks, at call time, that the gateway still grants this person coding agents. Absent
+	 * only where there is no gateway to ask. "unconfirmed" (the gateway cannot be reached and no
+	 * recent valid answer exists) is a refusal to act, with its own message.
+	 */
+	access?: () => Promise<AgentAccess>;
 }
+
+export type AgentAccess = "granted" | "refused" | "unconfirmed";
+
+export const AGENTS_UNREACHABLE_MESSAGE =
+	"Coding agents can't be reached right now: this deployment could not check your access (its gateway is not answering). " +
+	"Try again in a few minutes; nothing was sent to the computer.";
+export const AGENTS_REFUSED_MESSAGE = "Coding agents are not available to this account right now.";
 
 type ToolOutcome = { text: string; extraUpdates?: MessageAgentSessionUpdate[] } | { error: string };
 
@@ -602,6 +615,12 @@ export async function runAgentSessionTool(
 	const { userId } = ctx;
 	if (!userId) return { error: "Driving coding agents needs a signed-in account." };
 	if (!codeAgentsEnabled()) return { error: "Coding agents are switched off here." };
+	// Access is decided here, at the call, and nothing below runs unless it is confirmed.
+	if (ctx.access) {
+		const access = await ctx.access().catch((): AgentAccess => "unconfirmed");
+		if (access === "unconfirmed") return { error: AGENTS_UNREACHABLE_MESSAGE };
+		if (access !== "granted") return { error: AGENTS_REFUSED_MESSAGE };
+	}
 	if (!(await signInFresh(userId, ctx.sessionId))) return { error: SIGN_IN_REFUSAL };
 
 	try {
@@ -651,29 +670,56 @@ function asBuiltinResult(outcome: ToolOutcome): BuiltinToolResult {
 
 /**
  * Whether the turn offers the four tools, and the caller's default target for the conversation's
- * project: /code on for the deployment, the caller holds `code_agents` and has a paired machine.
- * `undefined` withholds them.
+ * project: /code on for the deployment and a paired machine. `access` re-decides at each call
+ * whether the caller holds `code_agents`. An explicit refusal (capability off, session ended)
+ * withholds the tools, as the gateway's own word; a gateway that cannot be asked does not, so the
+ * tool list does not change under the model (and the prompt cache) in an outage: the call itself
+ * is refused with a clear message and sends nothing to a machine.
  */
-export async function agentSessionsFor(
+export async function agentSessionsOffer(
 	locals: App.Locals | undefined,
 	projectId: ObjectId | undefined
-): Promise<{ profile: ProjectAgentProfile | null } | undefined> {
+): Promise<
+	| { offered: { profile: ProjectAgentProfile | null; access: () => Promise<AgentAccess> } }
+	| { reason: string }
+> {
 	const user = locals?.user;
-	if (!locals || !user || !codeAgentsEnabled()) return undefined;
+	if (!locals || !user) return { reason: "" };
+	if (!codeAgentsEnabled()) return { reason: "coding agents are switched off on this deployment" };
 	try {
-		if (!(await codeAgentsAllowedFor(locals))) return undefined;
+		const access = await codeAgentsAccessFor(locals);
+		if (access === "refused") {
+			return { reason: "this account does not have coding agents on this deployment" };
+		}
 		const paired = await collections.codeDevices.countDocuments(
 			{ userId: user._id, status: "paired" },
 			{ limit: 1 }
 		);
-		if (paired === 0) return undefined;
+		if (paired === 0) {
+			return { reason: "no computer is paired (the user pairs one on the Code page)" };
+		}
 		// A profile is read only while the person can still see the project.
 		const project = await projectForMember(projectId, locals);
 		const row = project ? await getProjectAgentProfile(project._id, user._id) : null;
-		return { profile: row ? profileView(row) : null };
+		return {
+			offered: {
+				profile: row ? profileView(row) : null,
+				access: () => codeAgentsAccessFor(locals),
+			},
+		};
 	} catch {
-		return undefined;
+		return { reason: "its availability could not be checked just now" };
 	}
+}
+
+export async function agentSessionsFor(
+	locals: App.Locals | undefined,
+	projectId: ObjectId | undefined
+): Promise<
+	{ profile: ProjectAgentProfile | null; access: () => Promise<AgentAccess> } | undefined
+> {
+	const offer = await agentSessionsOffer(locals, projectId);
+	return "offered" in offer ? offer.offered : undefined;
 }
 
 const noArgs = { type: "object", properties: {}, required: [] as string[] };
@@ -681,6 +727,7 @@ const noArgs = { type: "object", properties: {}, required: [] as string[] };
 /** The four builtins. `profile` is the caller's own default target for this chat's project, if any. */
 export function createAgentSessionBuiltins(options: {
 	profile?: ProjectAgentProfile | null;
+	access?: () => Promise<AgentAccess>;
 }): BuiltinTool[] {
 	const profile = options.profile ?? null;
 	const defaultLine = profile
@@ -693,7 +740,12 @@ export function createAgentSessionBuiltins(options: {
 				await runAgentSessionTool(
 					name,
 					args,
-					{ userId: ctx.userId, conversationId: ctx.conversationId, sessionId: ctx.sessionId },
+					{
+						userId: ctx.userId,
+						conversationId: ctx.conversationId,
+						sessionId: ctx.sessionId,
+						access: options.access,
+					},
 					profile
 				)
 			);

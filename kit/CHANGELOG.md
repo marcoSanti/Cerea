@@ -7,6 +7,8 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+- Chat: when the gateway is unreachable, the coding-agent tools (`agent_*`) stay offered and a call says plainly that access could not be checked and nothing was sent to the computer, instead of the model seeing "Unknown MCP function". A known tool that a turn does not offer is now reported as unavailable, not unknown.
+
 ## v0.86.0 — 2026-12-14
 
 Pins: Cerea `0.86.0` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.38.1`, opencode `2.4.4`, goose `1.61.1`.

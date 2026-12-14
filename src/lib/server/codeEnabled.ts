@@ -62,9 +62,22 @@ export function localConnectorsEnabled(): boolean {
  *   switch alone decides, as today.
  */
 export async function codeAgentsAllowedFor(locals: App.Locals): Promise<boolean> {
-	if (!codeAgentsEnabled()) return false;
-	if (!isGatewayPreset()) return true;
-	if (!locals.token) return false;
+	return (await codeAgentsAccessFor(locals)) === "granted";
+}
+
+/**
+ * The same decision as `codeAgentsAllowedFor`, with the "denied" told apart (the chat's agent
+ * tools need the difference): "granted"; "refused" (a definite no: the gateway's word, no token,
+ * a session it ended); "unconfirmed" (the gateway could not be asked and no valid answer is within
+ * the grace, so nobody can say yes or no). "unconfirmed" is a denial wherever something is done;
+ * it differs only in what is said, and in not hiding a tool the person already has.
+ */
+export async function codeAgentsAccessFor(
+	locals: Pick<App.Locals, "sessionId" | "token">
+): Promise<"granted" | "refused" | "unconfirmed"> {
+	if (!codeAgentsEnabled()) return "refused";
+	if (!isGatewayPreset()) return "granted";
+	if (!locals.token) return "refused";
 	const outcome = await gatewaySessionCheck(locals.sessionId, locals.token);
 	// A refusal denies at once; an unreachable gateway rides the person's
 	// own last valid answer within the grace, and nothing else does.
@@ -74,9 +87,13 @@ export async function codeAgentsAllowedFor(locals: App.Locals): Promise<boolean>
 			: outcome && outcome.kind !== "ended"
 				? recentValidGatewayOutcome(locals.sessionId)
 				: null;
-	if (!answer) return false;
-	if (answer.capabilities === "absent") return true;
-	return answer.capabilities.code_agents;
+	if (!answer) {
+		return outcome && (outcome.kind === "open" || outcome.kind === "unavailable")
+			? "unconfirmed"
+			: "refused";
+	}
+	if (answer.capabilities === "absent") return "granted";
+	return answer.capabilities.code_agents ? "granted" : "refused";
 }
 
 /**

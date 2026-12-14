@@ -30,7 +30,8 @@ vi.mock("$lib/server/config", async (original) => {
 	};
 });
 
-const { codeAgentsAllowedFor, consoleAllowedFor, byokAllowedFor } = await import("./codeEnabled");
+const { codeAgentsAllowedFor, codeAgentsAccessFor, consoleAllowedFor, byokAllowedFor } =
+	await import("./codeEnabled");
 
 const GATEWAY_BASE = "http://gateway.invalid/v1";
 
@@ -196,6 +197,29 @@ describe("codeAgentsAllowedFor", () => {
 
 		expect(await codeAgentsAllowedFor(createTestLocals({ sessionId, token: "tok" }))).toBe(false);
 		forgetGatewaySession(sessionId);
+	});
+
+	it("tells an unreachable gateway (unconfirmed) from a refusal, and rides a recent yes", async () => {
+		gatewayPreset();
+		const down = await makeSession({ code_agents: true });
+		stubMe({ down: true });
+		const downLocals = createTestLocals({ sessionId: down.sessionId, token: "tok" });
+		expect(await codeAgentsAccessFor(downLocals)).toBe("unconfirmed");
+		forgetGatewaySession(down.sessionId);
+
+		const refused = await makeSession({ code_agents: false });
+		stubMe({ status: 200, body: refused.body });
+		expect(
+			await codeAgentsAccessFor(createTestLocals({ sessionId: refused.sessionId, token: "tok" }))
+		).toBe("refused");
+		forgetGatewaySession(refused.sessionId);
+
+		const ended = await makeSession({ code_agents: true });
+		stubMe({ status: 401 });
+		expect(
+			await codeAgentsAccessFor(createTestLocals({ sessionId: ended.sessionId, token: "tok" }))
+		).toBe("refused");
+		forgetGatewaySession(ended.sessionId);
 	});
 
 	it("an answer the gateway refused (401): refused", async () => {

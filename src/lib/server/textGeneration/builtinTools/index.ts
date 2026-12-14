@@ -250,7 +250,10 @@ export function getEnabledBuiltinTools(params: {
 	 * machine. `profile` is their own default target for this chat's project, when there is one.
 	 * Offered to a scheduled run too: the approval policy refuses them there unless it is on Allow.
 	 */
-	agentSessions?: { profile?: ProjectAgentProfile | null };
+	agentSessions?: {
+		profile?: ProjectAgentProfile | null;
+		access?: () => Promise<import("./agentSessionTools").AgentAccess>;
+	};
 	/**
 	 * Browser use (`browse`, ADR 0116): present only when the deployment switch is on and the
 	 * caller found an online machine of the user's with a browser runtime
@@ -483,7 +486,12 @@ export function getEnabledBuiltinTools(params: {
 	}
 
 	if (params.agentSessions && params.toolsEnabled) {
-		tools.push(...createAgentSessionBuiltins({ profile: params.agentSessions.profile }));
+		tools.push(
+			...createAgentSessionBuiltins({
+				profile: params.agentSessions.profile,
+				access: params.agentSessions.access,
+			})
+		);
 	}
 
 	// A computer, or this app's own window (ADR 0122), or a refusal the tool must still say aloud.
