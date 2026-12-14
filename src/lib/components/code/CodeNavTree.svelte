@@ -20,7 +20,6 @@
 	lands where the action put them.
 -->
 <script lang="ts">
-	import { visibleInterval } from "$lib/utils/visibleInterval";
 	import { agentDisplayTitle } from "$lib/utils/codeAgentTitle";
 	import * as s from "$lib/components/overlay/styles";
 	import { delayedLoading } from "$lib/utils/delayedLoading.svelte";
@@ -58,6 +57,7 @@
 		dropCachedTree,
 		isCodeTreeFresh,
 		loadDeviceTree,
+		useCodeTreePoll,
 		type DeviceSubtree,
 	} from "$lib/stores/codeTreeCache.svelte";
 	import { forgetTranscript, transcriptKey } from "$lib/stores/agentTranscriptCache";
@@ -361,7 +361,8 @@
 	);
 
 	function reloadDevice(deviceId: string) {
-		return loadDeviceTree(deviceId);
+		// After a mutation: never folded into a read that began before it.
+		return loadDeviceTree(deviceId, { force: true });
 	}
 
 	// The device list itself is the shared poll (`codeDeviceList.svelte.ts`,
@@ -379,7 +380,6 @@
 				device.status === "paired" && device.online !== false && isDeviceExpanded(device.id)
 		)
 	);
-	const TREE_POLL_MS = 8000;
 	// Each device's subtree is painted in as it answers, not held behind
 	// whichever device is slowest (X4): a `Promise.all` that only assigns
 	// `trees` once every promise has settled meant one slow machine blocked
@@ -409,7 +409,7 @@
 		const stopDevicePoll = useCodeDevicePoll();
 		const stopCloudPoll = useCloudPoll();
 		void refreshTrees({ ifStale: true });
-		const stopTreePoll = visibleInterval(() => void refreshTrees(), TREE_POLL_MS);
+		const stopTreePoll = useCodeTreePoll(() => loadableDevices.map((d) => d.id));
 		const onFocus = () => {
 			void refreshCodeDevices();
 			void refreshTrees();

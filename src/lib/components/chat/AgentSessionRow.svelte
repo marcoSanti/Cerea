@@ -15,7 +15,6 @@
 	import { page } from "$app/state";
 	import { m } from "$lib/paraglide/messages";
 	import { formatDateTime } from "$lib/i18n/format";
-	import { visibleInterval } from "$lib/utils/visibleInterval";
 	import { archiveAgent, deleteAgent, loadCodeStatus } from "$lib/codeApi";
 	import { forgetTranscript, transcriptKey } from "$lib/stores/agentTranscriptCache";
 	import { markAgentSessionRemoved } from "$lib/stores/agentSessionRemovals.svelte";
@@ -29,6 +28,7 @@
 		dropCachedAgent,
 		isCodeTreeFresh,
 		loadDeviceTree,
+		useCodeTreePoll,
 	} from "$lib/stores/codeTreeCache.svelte";
 	import { agentSessionState, type AgentSessionState } from "$lib/utils/agentSessionState";
 	import type { ChatAgentSession } from "$lib/utils/agentSessions";
@@ -38,8 +38,6 @@
 	import LucideExternalLink from "~icons/lucide/external-link";
 
 	let { session }: { session: ChatAgentSession } = $props();
-
-	const POLL_MS = 8000;
 
 	let live = $derived(page.data.codeAgentsEnabled === true && !codeReauth.required);
 	let device = $derived(codeDeviceList.devices.find((d) => d.id === session.deviceId));
@@ -107,9 +105,13 @@
 		if (page.data.codeAgentsEnabled !== true) return;
 		void loadCodeStatus();
 		const stopPoll = useCodeDevicePoll();
-		const stopRead = visibleInterval(() => {
-			if (liveState === "working" || liveState === "needs-you") read();
-		}, POLL_MS);
+		// The shared tree poll (one request per computer for every card and row): a row asks only
+		// while its session is moving.
+		const stopRead = useCodeTreePoll(() =>
+			live && device?.online && (liveState === "working" || liveState === "needs-you")
+				? [session.deviceId]
+				: []
+		);
 		return () => {
 			stopPoll();
 			stopRead();
