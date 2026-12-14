@@ -90,7 +90,8 @@ import { getCapabilities as getDocumentCapabilities } from "$lib/server/document
 import { approvalStateFor, resolveToolApprovalPolicy } from "../toolApprovalPolicy";
 import { schedulesEnabled } from "$lib/server/schedules/limits";
 import { toPrimitive } from "./toolParams";
-import { agentSessionsFor } from "../builtinTools/agentSessionTools";
+import { agentSessionsOffer, AGENT_SESSION_TOOL_NAMES } from "../builtinTools/agentSessionTools";
+import { notOfferedNotes } from "../builtinTools/notOffered";
 
 export type RunMcpFlowContext = Pick<
 	TextGenerationContext,
@@ -468,7 +469,9 @@ export async function* runMcpFlow({
 	const imageGeneration = await imageGenerationPromise;
 	// The chat drives coding-agent sessions (ADR 0106): /code on, the person holds `code_agents`,
 	// and a paired machine exists. Resolved here (network-free but two reads), like the memory flags.
-	const agentSessions = artifactToolsEnabled ? await agentSessionsFor(locals) : undefined;
+	const agentOffer = artifactToolsEnabled ? await agentSessionsOffer(locals) : undefined;
+	const agentSessions = agentOffer && "offered" in agentOffer ? agentOffer.offered : undefined;
+	const agentToolsWhy = agentOffer && "reason" in agentOffer ? agentOffer.reason : "";
 	// Browser use (ADR 0116): the switch, then the user's online machines that run a browser.
 	const browse = artifactToolsEnabled
 		? await (async () => {
@@ -1660,16 +1663,25 @@ export async function* runMcpFlow({
 					(await connectorRuntime?.loadForCalls(calls.map((call) => call.name))) ?? [];
 				// A tool name more than one unloaded connector offers is not guessed at: the call fails
 				// with the choice, and the model loads the one it means.
-				const unknownToolNotes = Object.fromEntries(
-					autoLoads
+				const unknownToolNotes = Object.fromEntries([
+					// A known builtin this turn does not offer is unavailable, not unknown.
+					...Object.entries(
+						notOfferedNotes(
+							new Set(builtinTools.map((tool) => tool.name)),
+							agentToolsWhy
+								? Object.fromEntries([...AGENT_SESSION_TOOL_NAMES].map((n) => [n, agentToolsWhy]))
+								: {}
+						)
+					),
+					...autoLoads
 						.filter((report) => report.status === "ambiguous")
 						.map((report) => [
 							report.name,
 							`${report.name} is offered by more than one connector (ambiguous: ${
 								"candidates" in report ? report.candidates.join(", ") : ""
 							}). Call load_tools with the one you mean, then call it again.`,
-						])
-				);
+						]),
+				]);
 				const exec = executeToolCalls({
 					calls,
 					unknownToolNotes,

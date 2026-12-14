@@ -1,3 +1,4 @@
+import { codeAgentsAccessFor } from "$lib/server/codeEnabled";
 import { randomUUID } from "node:crypto";
 import type { ObjectId } from "mongodb";
 import { logger } from "$lib/server/logger";
@@ -228,6 +229,8 @@ async function runApprovedCall(
 					userId: owner.userId,
 					conversationId: owner.conversationId,
 					sessionId: owner.sessionId,
+					// The click may come long after the turn: the gateway is asked again.
+					access: () => codeAgentsAccessFor({ sessionId: owner.sessionId ?? "", token }),
 				}).catch((err) => ({ error: err instanceof Error ? err.message : String(err) }))
 			: { error: "There is no conversation to run this from." };
 		if ("error" in made) {
