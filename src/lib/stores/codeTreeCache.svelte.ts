@@ -6,6 +6,7 @@ import { reconcileById } from "$lib/utils/reconcileById";
 import { clearCodeDeviceList } from "$lib/stores/codeDeviceList.svelte";
 import { codeEnrollment } from "$lib/stores/codeEnrollment.svelte";
 import { onCodeReauth } from "$lib/stores/codeReauth.svelte";
+import { visibleInterval } from "$lib/utils/visibleInterval";
 
 /** One paired device's live subtree, read through the proxy. */
 export interface DeviceSubtree {
@@ -53,7 +54,23 @@ export function isCodeTreeFresh(deviceId: string, now = Date.now()): boolean {
  * `off`; with nothing cached it records an empty, `off` tree as before.
  * A read that started before a newer one for the same device is discarded.
  */
-export async function loadDeviceTree(deviceId: string): Promise<void> {
+export function loadDeviceTree(deviceId: string, opts: { force?: boolean } = {}): Promise<void> {
+	// Every caller that asks while a read of this device is already on the wire
+	// (the tree, the Recent list, each chat card, a focus event) shares it: one
+	// request, not one per component. A `force` read (after a mutation, whose
+	// effect a read begun earlier may predate) starts its own and supersedes.
+	const running = inflight.get(deviceId);
+	if (running && !opts.force) return running;
+	const run = readDeviceTree(deviceId).finally(() => {
+		if (inflight.get(deviceId) === run) inflight.delete(deviceId);
+	});
+	inflight.set(deviceId, run);
+	return run;
+}
+
+const inflight = new Map<string, Promise<void>>();
+
+async function readDeviceTree(deviceId: string): Promise<void> {
 	const seq = (seqs.get(deviceId) ?? 0) + 1;
 	seqs.set(deviceId, seq);
 	const gen = generation;
@@ -84,6 +101,34 @@ export async function loadDeviceTree(deviceId: string): Promise<void> {
 	if (workspaces !== prev.workspaces) prev.workspaces = workspaces;
 	if (agents !== prev.agents) prev.agents = agents;
 	if (prev.off) prev.off = false;
+}
+
+/** One interval for every mounted consumer (the nav tree, the Recent list, each
+ * chat's agent cards): it asks each device that any of them still wants once
+ * per tick, however many are mounted, stops with the last one, and — being a
+ * `visibleInterval` — asks nothing while the tab is hidden. */
+export const TREE_POLL_MS = CODE_CACHE_STALE_MS;
+const pollWanted = new Set<() => Iterable<string>>();
+let stopTreePoll: (() => void) | null = null;
+
+export function useCodeTreePoll(wanted: () => Iterable<string>): () => void {
+	// A fresh entry per subscription, so two consumers with the same getter are two refs.
+	const entry = () => wanted();
+	pollWanted.add(entry);
+	if (!stopTreePoll) {
+		stopTreePoll = visibleInterval(() => {
+			const ids = new Set<string>();
+			for (const get of pollWanted) for (const id of get()) ids.add(id);
+			for (const id of ids) void loadDeviceTree(id);
+		}, TREE_POLL_MS);
+	}
+	return () => {
+		pollWanted.delete(entry);
+		if (pollWanted.size === 0 && stopTreePoll) {
+			stopTreePoll();
+			stopTreePoll = null;
+		}
+	};
 }
 
 /** A session was archived or deleted here and the daemon said yes: its row

@@ -32,6 +32,8 @@
 	import LucidePlus from "~icons/lucide/plus";
 	import LucidePencil from "~icons/lucide/pencil";
 	import LucideTrash2 from "~icons/lucide/trash-2";
+	import LucideX from "~icons/lucide/x";
+	import Modal from "$lib/components/Modal.svelte";
 
 	const settings = useSettingsStore();
 
@@ -45,6 +47,9 @@
 	let editingId = $state<string | null>(null);
 	let editDraft = $state("");
 	let busy = $state(false);
+	/** The memory shown in full in the overlay; the row only previews it. */
+	let openId = $state<string | null>(null);
+	const openMemory = $derived(memories.find((memory) => memory.id === openId) ?? null);
 
 	// The setting is read from the shared store rather than from the list
 	// response, so a change made here is reflected everywhere at once and
@@ -149,6 +154,7 @@
 		try {
 			await api<void>(`/${memory.id}`, { method: "DELETE" });
 			memories = memories.filter((row) => row.id !== memory.id);
+			if (openId === memory.id) closeMemory();
 		} catch (err) {
 			failure = err instanceof Error ? err.message : m["memory.manager.delete_failed"]();
 		} finally {
@@ -180,9 +186,21 @@
 		}
 	}
 
-	function beginEdit(memory: MemoryView) {
-		editingId = memory.id;
+	function openFull(memory: MemoryView, edit = false) {
+		openId = memory.id;
+		editingId = edit ? memory.id : null;
 		editDraft = memory.text;
+	}
+
+	function closeMemory() {
+		openId = null;
+		editingId = null;
+	}
+
+	function sourceLabel(memory: MemoryView): string {
+		return memory.source === "user"
+			? m["memory.manager.source.user"]()
+			: m["memory.manager.source.assistant"]();
 	}
 </script>
 
@@ -296,87 +314,60 @@
 				</button>
 			</div>
 		{:else}
-			<div class="space-y-2">
+			<ul class="divide-y divide-line">
 				{#each memories as memory, index (memory.id)}
-					<div class={s.card(false)}>
-						<div class={s.CARD_BODY}>
-							{#if editingId === memory.id}
-								<textarea
-									class="{s.INPUT} max-h-[50vh] min-h-[4.5rem] resize-none overflow-y-auto"
-									rows="3"
-									aria-label={m["memory.manager.edit"]()}
-									use:autogrow={editDraft}
-									bind:value={editDraft}
-									maxlength={MEMORY_TEXT_MAX_CHARS}
-									onkeydown={(event) =>
-										editorKeys(
-											event,
-											() => saveEdit(memory.id),
-											() => (editingId = null)
-										)}
-								></textarea>
-								<div class="mt-3 flex gap-2">
-									<button
-										type="button"
-										class={s.PRIMARY}
-										disabled={!editDraft.trim() || busy}
-										onclick={() => saveEdit(memory.id)}
-									>
-										{m["memory.manager.save"]()}
-									</button>
-									<button type="button" class={s.SECONDARY} onclick={() => (editingId = null)}>
-										{m["memory.manager.cancel"]()}
-									</button>
-								</div>
-							{:else}
-								<div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-									<div class="min-w-0">
-										<p class="text-sm text-ink {omitted.has(index) ? 'opacity-60' : ''}">
-											{memory.text}
-										</p>
-										<div class="mt-1.5 flex flex-wrap items-center gap-1.5">
-											<span
-												class="{s.PILL} {memory.source === 'user'
-													? s.PILL_TONES.neutral
-													: s.PILL_TONES.busy}"
-											>
-												{memory.source === "user"
-													? m["memory.manager.source.user"]()
-													: m["memory.manager.source.assistant"]()}
-											</span>
-											{#if omitted.has(index)}
-												<!--
-													The one thing this screen knows that nothing else
-													can tell you: stored, but past the prompt budget
-													and therefore no longer reaching the model.
-												-->
-												<span class="{s.PILL} {s.PILL_TONES.bad}"
-													>{m["memory.manager.unused"]()}</span
-												>
-											{/if}
-										</div>
-									</div>
-									<div class="flex flex-wrap gap-2 sm:shrink-0">
-										<button type="button" class={s.CARD_ACTION} onclick={() => beginEdit(memory)}>
-											<LucidePencil class="size-3.5" />
-											{m["memory.manager.edit"]()}
-										</button>
-										<button
-											type="button"
-											class={s.CARD_DESTRUCTIVE}
-											disabled={busy}
-											onclick={() => remove(memory)}
-										>
-											<LucideTrash2 class="size-3.5" />
-											{m["memory.manager.delete"]()}
-										</button>
-									</div>
-								</div>
-							{/if}
+					<li class="flex flex-col gap-2 py-1 sm:flex-row sm:items-start sm:gap-3">
+						<button
+							type="button"
+							class="-mx-2 min-w-0 flex-1 rounded-lg px-2 py-2 text-left hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent"
+							data-testid="memory-row"
+							onclick={() => openFull(memory)}
+						>
+							<span
+								class="line-clamp-2 text-sm break-words whitespace-pre-wrap text-ink {omitted.has(
+									index
+								)
+									? 'opacity-60'
+									: ''}"
+							>
+								{memory.text}
+							</span>
+							<span class="mt-1.5 flex flex-wrap items-center gap-1.5">
+								<span
+									class="{s.PILL} {memory.source === 'user'
+										? s.PILL_TONES.neutral
+										: s.PILL_TONES.busy}"
+								>
+									{sourceLabel(memory)}
+								</span>
+								{#if omitted.has(index)}
+									<!--
+										The one thing this screen knows that nothing else
+										can tell you: stored, but past the prompt budget
+										and therefore no longer reaching the model.
+									-->
+									<span class="{s.PILL} {s.PILL_TONES.bad}">{m["memory.manager.unused"]()}</span>
+								{/if}
+							</span>
+						</button>
+						<div class="flex flex-wrap gap-2 pb-2 sm:shrink-0 sm:pt-2">
+							<button type="button" class={s.CARD_ACTION} onclick={() => openFull(memory, true)}>
+								<LucidePencil class="size-3.5" />
+								{m["memory.manager.edit"]()}
+							</button>
+							<button
+								type="button"
+								class={s.CARD_DESTRUCTIVE}
+								disabled={busy}
+								onclick={() => remove(memory)}
+							>
+								<LucideTrash2 class="size-3.5" />
+								{m["memory.manager.delete"]()}
+							</button>
 						</div>
-					</div>
+					</li>
 				{/each}
-			</div>
+			</ul>
 		{/if}
 
 		<div class="{s.TIPS} mt-6">
@@ -396,3 +387,87 @@
 		</div>
 	</div>
 </div>
+
+{#if openMemory}
+	<Modal sheet width="w-full sm:max-w-xl" labelledBy="memory-detail-title" onclose={closeMemory}>
+		<div class="flex flex-col gap-4 p-5 max-sm:min-h-[90dvh] sm:p-6" data-testid="memory-dialog">
+			<div class="flex items-start justify-between gap-3">
+				<h2 id="memory-detail-title" class="text-md font-semibold text-ink">
+					{m["memory.manager.detail_title"]()}
+				</h2>
+				<button
+					type="button"
+					class="rounded-lg p-1 text-ink-muted hover:bg-hover hover:text-ink"
+					aria-label={m["memory.manager.close"]()}
+					onclick={closeMemory}
+				>
+					<LucideX class="size-5" />
+				</button>
+			</div>
+			{#if failure}
+				<p class={s.ERROR} role="alert">{failure}</p>
+			{/if}
+			{#if editingId === openMemory.id}
+				<textarea
+					class="{s.INPUT} max-h-[50vh] min-h-[8rem] resize-none overflow-y-auto"
+					rows="8"
+					aria-label={m["memory.manager.edit"]()}
+					use:autogrow={editDraft}
+					bind:value={editDraft}
+					maxlength={MEMORY_TEXT_MAX_CHARS}
+					onkeydown={(event) =>
+						editorKeys(
+							event,
+							() => saveEdit(openMemory.id),
+							() => (editingId = null)
+						)}
+				></textarea>
+				<div class="flex gap-2">
+					<button
+						type="button"
+						class={s.PRIMARY}
+						disabled={!editDraft.trim() || busy}
+						onclick={() => saveEdit(openMemory.id)}
+					>
+						{m["memory.manager.save"]()}
+					</button>
+					<button type="button" class={s.SECONDARY} onclick={() => (editingId = null)}>
+						{m["memory.manager.cancel"]()}
+					</button>
+				</div>
+			{:else}
+				<p class="text-sm break-words whitespace-pre-wrap text-ink">{openMemory.text}</p>
+				<div class="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
+					<span>{sourceLabel(openMemory)}</span>
+					{#if openMemory.conversationId}
+						<a class="underline" href="{base}/conversation/{openMemory.conversationId}">
+							{m["memory.manager.source_chat"]()}
+						</a>
+					{/if}
+				</div>
+				<div class="mt-auto flex flex-wrap gap-2">
+					<button
+						type="button"
+						class={s.CARD_ACTION}
+						onclick={() => {
+							editingId = openMemory.id;
+							editDraft = openMemory.text;
+						}}
+					>
+						<LucidePencil class="size-3.5" />
+						{m["memory.manager.edit"]()}
+					</button>
+					<button
+						type="button"
+						class={s.CARD_DESTRUCTIVE}
+						disabled={busy}
+						onclick={() => remove(openMemory)}
+					>
+						<LucideTrash2 class="size-3.5" />
+						{m["memory.manager.delete"]()}
+					</button>
+				</div>
+			{/if}
+		</div>
+	</Modal>
+{/if}

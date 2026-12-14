@@ -154,6 +154,86 @@ describe("MemoryManager", () => {
 		).toBe(true);
 	});
 
+	it("previews each memory on two lines and opens it in full in an overlay", async () => {
+		const long = "A long memory about writing style. " + "word ".repeat(60);
+		memories = [fact("691111111111111111111111", long.trim())];
+		calls = [];
+		document.body.innerHTML = "";
+		renderWithApp(MemoryManager, {}, settingsContext(true));
+		await vi.waitFor(() =>
+			expect(document.querySelector('[data-testid="memory-row"]')).not.toBeNull()
+		);
+		const preview = document.querySelector(
+			'[data-testid="memory-row"] .line-clamp-2'
+		) as HTMLElement;
+		expect(getComputedStyle(preview).webkitLineClamp).toBe("2");
+		const lineHeight = parseFloat(getComputedStyle(preview).lineHeight);
+		expect(preview.getBoundingClientRect().height).toBeLessThan(lineHeight * 2.5);
+		expect(document.querySelector('[role="dialog"]')).toBeNull();
+
+		const row = page.getByTestId("memory-row").first();
+		await row.click();
+		await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).not.toBeNull());
+		const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
+		expect(dialog.textContent).toContain(long.trim());
+		expect(dialog.textContent).toContain("You added this");
+
+		const rowEl = row.element() as HTMLElement;
+		await page.getByRole("button", { name: "Close" }).click();
+		await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
+		expect(document.activeElement).toBe(rowEl);
+	});
+
+	it("closes the overlay on Escape and returns focus to the row", async () => {
+		await vi.waitFor(() =>
+			expect(document.querySelector('[data-testid="memory-row"]')).not.toBeNull()
+		);
+		const rowEl = page.getByTestId("memory-row").first().element() as HTMLElement;
+		rowEl.focus();
+		rowEl.click();
+		await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).not.toBeNull());
+		window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+		await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
+		expect(document.activeElement).toBe(rowEl);
+	});
+
+	it("links the source chat from the overlay, not the row", async () => {
+		memories = [
+			{
+				...fact("691111111111111111111111", "Likes tea.", "model"),
+				conversationId: "692222222222222222222222",
+			},
+		];
+		document.body.innerHTML = "";
+		renderWithApp(MemoryManager, {}, settingsContext(true));
+		await vi.waitFor(() =>
+			expect(document.querySelector('[data-testid="memory-row"]')).not.toBeNull()
+		);
+		expect(document.querySelector('[data-testid="memory-row"] a')).toBeNull();
+		await page.getByTestId("memory-row").first().click();
+		await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).not.toBeNull());
+		expect(
+			document.querySelector('[role="dialog"] a[href$="/conversation/692222222222222222222222"]')
+		).not.toBeNull();
+	});
+
+	it("deletes a memory from the overlay and closes it", async () => {
+		await vi.waitFor(() =>
+			expect(document.querySelector('[data-testid="memory-row"]')).not.toBeNull()
+		);
+		await page.getByTestId("memory-row").first().click();
+		await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).not.toBeNull());
+		await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+		await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
+		expect(
+			calls.some(
+				(call) =>
+					call.method === "DELETE" && call.url.endsWith("/api/v2/memory/691111111111111111111111")
+			)
+		).toBe(true);
+		expect(page.getByText("Prefers concise answers.").elements()).toHaveLength(0);
+	});
+
 	it("shows the off notice — and that nothing is sent — when the switch is off", async () => {
 		document.body.innerHTML = "";
 		renderWithApp(MemoryManager, {}, settingsContext(false));
