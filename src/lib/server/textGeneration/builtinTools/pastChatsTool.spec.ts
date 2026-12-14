@@ -157,7 +157,7 @@ describe("search_past_chats", () => {
 		expect(body).toMatchObject({ query: "nas mount" });
 		expect(opts).toEqual({
 			onlySourceRefPrefix: "chat:conversation:",
-			excludeSourceRefs: [`chat:conversation:${currentChat.toString()}`],
+			excludeSourceRefPrefix: [`chat:conversation:${currentChat.toString()}`],
 		});
 	});
 

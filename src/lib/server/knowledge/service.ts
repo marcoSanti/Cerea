@@ -1749,7 +1749,7 @@ export async function search(
 	/**
 	 * Server-side filters a caller may ask for (never from a request body): a
 	 * project's space leaves its past-chat transcripts out of the per-turn search (ADR 0139), and the
-	 * past-chat tool keeps only them (`onlySourceRefPrefix`) minus the current chat (`excludeSourceRefs`).
+	 * past-chat tool keeps only them (`onlySourceRefPrefix`) minus the current chat (`excludeSourceRefPrefix`, an exact ref).
 	 */
 	opts?: { excludeSourceRefPrefix?: string | string[]; onlySourceRefPrefix?: string }
 ): Promise<{
