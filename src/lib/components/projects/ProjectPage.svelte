@@ -62,7 +62,6 @@
 	import DeleteProjectModal from "./DeleteProjectModal.svelte";
 	import ProjectMemorySection from "./ProjectMemorySection.svelte";
 	import ProjectFilesSection from "./ProjectFilesSection.svelte";
-	import ProjectAgentSection from "./ProjectAgentSection.svelte";
 	import ProjectPastChatsIndex from "./ProjectPastChatsIndex.svelte";
 	import EmbeddingModelPicker from "$lib/components/knowledge/EmbeddingModelPicker.svelte";
 	import type { ProjectView } from "$lib/types/Project";
@@ -495,12 +494,6 @@
 		await goto(`${base}/projects`);
 	}
 
-	/** The user's own agent workspace: only with /code on for them, on a saved project. */
-	const agentOn = $derived(
-		(page.data as { codeAgentsEnabled?: boolean }).codeAgentsEnabled === true &&
-			!creating &&
-			!!project
-	);
 	/** The searched group is there when something in it is: files (saved project) or the knowledge sections. */
 	const searchedOn = $derived(knowledgeOn || (!creating && !!project));
 	/** The settings tab's index: the groups, and the numbered levels under them. */
@@ -549,7 +542,6 @@
 				]
 			: []),
 		{ id: "project-group-new", label: m["projects.page.group.new_chats"]() },
-		...(agentOn ? [{ id: "project-agent", label: m["projects.agent.title"]() }] : []),
 		...(!creating && project && knowledgeOn
 			? [{ id: "project-advanced", label: m["projects.page.advanced"]() }]
 			: []),
@@ -889,12 +881,6 @@
 							</p>
 						{/if}
 					</SettingsSection>
-
-					{#if agentOn && project}
-						<SettingsSection id="project-agent" title={m["projects.agent.title"]()}>
-							<ProjectAgentSection projectId={project.id} />
-						</SettingsSection>
-					{/if}
 
 					{#if project?.owned}
 						<SettingsSection id="project-share" title={m["projects.page.share.title"]()}>

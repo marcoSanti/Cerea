@@ -6,6 +6,9 @@ const api = vi.hoisted(() => ({
 	listProviders: vi.fn(),
 	createAgent: vi.fn(),
 	setPermissionMode: vi.fn(),
+	getAutoApproval: vi.fn<() => Promise<unknown>>(async () => ({ available: false, perClass: {} })),
+	listProviderModels: vi.fn(),
+	setAgentModel: vi.fn(),
 }));
 
 vi.mock("$lib/codeApi", async (importOriginal) => ({
@@ -58,6 +61,14 @@ describe("AgentDialog new session", () => {
 		api.listProviders.mockResolvedValue({ providers: [{ id: "opencode", available: true }] });
 		api.createAgent.mockResolvedValue({ agent: { id: "a1" } });
 		api.setPermissionMode.mockResolvedValue({ ok: true });
+		api.getAutoApproval.mockResolvedValue({
+			available: false,
+			perClass: {},
+			sessionStart: { step: "ask", modelId: null },
+		});
+		api.listProviderModels.mockResolvedValue({ models: [] });
+		api.setAgentModel.mockReset();
+		api.setAgentModel.mockResolvedValue({ ok: true });
 	});
 
 	it("says session, not agent", async () => {
@@ -90,5 +101,60 @@ describe("AgentDialog new session", () => {
 		await screen.getByRole("button", { name: "Start session" }).click();
 		await vi.waitFor(() => expect(onCreated).toHaveBeenCalled());
 		expect(api.setPermissionMode).toHaveBeenCalledWith("d1", "a1", "ask", { auto: true });
+	});
+
+	it("preselects Begin in and Model from the user's defaults, and they can still be changed", async () => {
+		api.getAutoApproval.mockResolvedValue({
+			available: true,
+			perClass: {},
+			sessionStart: { step: "auto", modelId: "pystino/beta" },
+		});
+		api.listProviderModels.mockResolvedValue({
+			models: [
+				{ id: "pystino/alpha", label: "Alpha", isDefault: true },
+				{ id: "pystino/beta", label: "Beta" },
+			],
+		});
+		const onCreated = vi.fn();
+		const screen = mount(onCreated);
+		await expect
+			.element(screen.getByRole("button", { name: "Auto", exact: true }))
+			.toHaveAttribute("aria-pressed", "true");
+		await expect.element(screen.getByTestId("agent-model")).toHaveValue("pystino/beta");
+		await screen.getByRole("button", { name: "Start session" }).click();
+		await vi.waitFor(() => expect(onCreated).toHaveBeenCalled());
+		expect(api.setPermissionMode).toHaveBeenCalledWith("d1", "a1", "ask", { auto: true });
+		expect(api.setAgentModel).toHaveBeenCalledWith("d1", "a1", "pystino/beta");
+	});
+
+	it("starts on Ask and the computer's default when the user set nothing", async () => {
+		api.listProviderModels.mockResolvedValue({
+			models: [{ id: "pystino/alpha", label: "Alpha", isDefault: true }],
+		});
+		const screen = mount();
+		await expect
+			.element(screen.getByRole("button", { name: "Ask", exact: true }))
+			.toHaveAttribute("aria-pressed", "true");
+		await expect.element(screen.getByTestId("agent-model")).toHaveValue("");
+		await screen.getByRole("button", { name: "Start session" }).click();
+		await vi.waitFor(() => expect(api.createAgent).toHaveBeenCalled());
+		expect(api.setAgentModel).not.toHaveBeenCalled();
+	});
+
+	it("says so when the default model is not on this computer, and uses its own", async () => {
+		api.getAutoApproval.mockResolvedValue({
+			available: true,
+			perClass: {},
+			sessionStart: { step: "deny", modelId: "pystino/missing" },
+		});
+		api.listProviderModels.mockResolvedValue({
+			models: [{ id: "pystino/alpha", label: "Alpha", isDefault: true }],
+		});
+		const screen = mount();
+		await expect.element(screen.getByTestId("agent-model-note")).toBeVisible();
+		await expect.element(screen.getByTestId("agent-model")).toHaveValue("");
+		await expect
+			.element(screen.getByRole("button", { name: "Plan", exact: true }))
+			.toHaveAttribute("aria-pressed", "true");
 	});
 });

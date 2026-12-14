@@ -101,7 +101,7 @@ assistant made in your own chats of the project (see
 [The Artifacts tabs](artifacts.md#the-artifacts-tabs)). **Settings** holds the
 **Name** and **Description**, the six things above, **New chats and sharing**
 (**Web search on by default**: when the project leaves it unset, your own web search setting applies;
-the **Agent workspace**, where coding agents are on; and **Sharing**), a closed **Advanced**
+and **Sharing**), a closed **Advanced**
 section and the **Danger zone**. A project no longer picks the
 [connectors](connectors.md) new chats start with: connectors are switched on and off for you
 in Resources → Connectors.
@@ -305,21 +305,14 @@ This is a different thing from [personal memory](chat.md#memory), a short list
 of facts about you that goes into every chat, and from the project's
 [notes](#project-notes) above, a short list of shared notes sent in full.
 
-### Agent workspace
+### Coding sessions
 
-If coding agents are on for you and you have paired a computer, the project's
-**Settings** tab has an **Agent workspace** card: the computer and workspace the
-coding sessions started from this project's chats run on, and a permission word
-(Plan, Ask or Allow; Ask by default). Sessions the chat starts use that word;
-a session that already exists keeps its own. It has its own **Save** and
-**Remove**, apart from the page's Save changes.
-
-It is **yours alone**. A computer belongs to one user, so in a shared project
-each member sets their own target, and nobody sees anyone else's. With no
-computer paired the card says so and points to the Agents panel. In a chat, each
-session the assistant starts or prompts leaves a card in the chat with
-its live state (working, needs you, idle, failed, offline) and an **Open in
-/code** link.
+A project has no coding-agent settings. The computer and workspace a chat uses are picked by the
+assistant from the conversation (it lists your computers with `agent_sessions` and asks you when it
+cannot tell), and how a session begins and which model it uses are your own defaults, under
+**Settings → Agents → New coding sessions**. Each session the assistant starts or prompts leaves a card
+in the chat with its live state (working, needs you, idle, failed, offline) and an **Open in /code**
+link.
 
 ## Sharing
 

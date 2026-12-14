@@ -11,7 +11,6 @@ import { createExecuteCodeBuiltin, EXECUTE_CODE_TOOL_NAME } from "./executeCodeT
 import { executionBackend } from "$lib/server/codeExecution/backend";
 import { createScheduleTool } from "./scheduleTool";
 import { createAgentSessionBuiltins } from "./agentSessionTools";
-import type { ProjectAgentProfile } from "$lib/types/AgentSession";
 import { createConvertDocumentBuiltin } from "./convertDocumentTool";
 import { createDocumentBuiltins, type DocumentTurnState } from "./documentTools";
 import { createLookDocBuiltins } from "./lookDocTool";
@@ -247,11 +246,10 @@ export function getEnabledBuiltinTools(params: {
 	/**
 	 * The chat drives coding-agent sessions (`agent_*`, ADR 0106): present only when the caller
 	 * resolved that /code is on for the deployment, the person holds `code_agents` and has a paired
-	 * machine. `profile` is their own default target for this chat's project, when there is one.
+	 * machine.
 	 * Offered to a scheduled run too: the approval policy refuses them there unless it is on Allow.
 	 */
 	agentSessions?: {
-		profile?: ProjectAgentProfile | null;
 		access?: () => Promise<import("./agentSessionTools").AgentAccess>;
 	};
 	/**
@@ -486,12 +484,7 @@ export function getEnabledBuiltinTools(params: {
 	}
 
 	if (params.agentSessions && params.toolsEnabled) {
-		tools.push(
-			...createAgentSessionBuiltins({
-				profile: params.agentSessions.profile,
-				access: params.agentSessions.access,
-			})
-		);
+		tools.push(...createAgentSessionBuiltins({ access: params.agentSessions.access }));
 	}
 
 	// A computer, or this app's own window (ADR 0122), or a refusal the tool must still say aloud.

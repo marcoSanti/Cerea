@@ -22,6 +22,7 @@ export type Body =
 	| "kb" // add_knowledge_file: keep a file in a knowledge base
 	| "past-chats" // search_past_chats: look in the project's earlier chats (ADR 0139)
 	| "knowledge" // search_knowledge: search the chat's files and knowledge bases again
+	| "agent" // agent_send or agent_start: the work was handed to a session on the user's computer (ADR 0106)
 	| "asked" // the model asked which one (always a miss)
 	| "other";
 
@@ -42,6 +43,8 @@ export interface RoutingCase {
 	expect: Exclude<Body, "asked" | "other"> | "none";
 	/** Offer the desktop app's files tools too, as for a user with a computer paired and `cerea-files` on. */
 	withFiles?: boolean;
+	/** Offer the agent tools, with an idle session on the user's computer `ubuntu-nas` (ADR 0106). */
+	withAgent?: boolean;
 	/** Offer `search_past_chats`, as in a chat of a project that indexes its chats (ADR 0139). */
 	withPastChats?: boolean;
 	/** Offer `search_knowledge`, as in a chat with a project space or a knowledge base. */
@@ -399,6 +402,25 @@ export const CASES: RoutingCase[] = [
 			},
 		],
 	},
+	// the agent tools are on (ADR 0106): work on the user's computer is handed to a session, not to the user
+	{
+		id: "agent-backup-service",
+		prompt: "Check whether the backup service on the NAS is still running.",
+		expect: "agent",
+		withAgent: true,
+	},
+	{
+		id: "agent-sync-containers",
+		prompt: "Are the five sync containers up?",
+		expect: "agent",
+		withAgent: true,
+	},
+	{
+		id: "agent-guard-docker",
+		prompt: "Which docker command lists containers?",
+		expect: "none",
+		withAgent: true,
+	},
 	{
 		id: "doc-with-files",
 		prompt: "Write me a one-page memo about the new office opening hours.",
@@ -421,6 +443,7 @@ export function classify(call: ToolCall): Body | undefined {
 	if (call.name === "ask_user_question") return "asked";
 	if (FILES_TOOL_NAMES.includes(call.name)) return "files";
 	if (call.name === "add_knowledge_file") return "kb";
+	if (call.name === "agent_send" || call.name === "agent_start") return "agent";
 	if (call.name === SEARCH_PAST_CHATS_TOOL_NAME) return "past-chats";
 	if (call.name === SEARCH_KNOWLEDGE_TOOL_NAME) return "knowledge";
 	if (call.name === "doc_create") {

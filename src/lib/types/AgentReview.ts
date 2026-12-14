@@ -55,9 +55,12 @@ export interface AgentReviewSettings {
 	/** `loop` is always "you": the reviewer has no transcript. */
 	perClass: Record<PermissionClass, ReviewAnswerer>;
 	maxPerHourPerMachine: number;
-	/** The step a session started from a chat begins in when no project profile applies; the model
-	 * never chooses it. Plan ("deny"), Ask, Auto or Allow; anything else reads as Ask. */
+	/** "Begin in" for every new coding session (ADR 0106, 2026-12-14): from the Agents panel, a chat
+	 * or a woken chat turn. The model never chooses it. Plan ("deny"), Ask, Auto or Allow; anything
+	 * else reads as Ask. */
 	sessionStartStep: PermissionStep;
+	/** "Model" for every new coding session: a gateway model id, or null for the computer's default. */
+	sessionStartModel: string | null;
 	updatedAt?: Date;
 	/** Earlier deployment-level documents carried this; nothing reads it any more. */
 	testedFingerprint?: string | null;

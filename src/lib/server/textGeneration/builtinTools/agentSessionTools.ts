@@ -2,9 +2,9 @@ import type { ObjectId } from "mongodb";
 import { z } from "zod";
 import { collections } from "$lib/server/database";
 import { codeAgentsAccessFor, codeAgentsEnabled } from "$lib/server/codeEnabled";
-import { projectForMember } from "$lib/server/projects";
 import { recordCodeAuditRow } from "$lib/server/code/audit";
 import { isMachineOnline, MachineLink } from "$lib/server/code/machines";
+import { allowsModel, isGatewayModel } from "$lib/server/code/modelPolicy";
 import {
 	AgentStepError,
 	busyReason,
@@ -18,13 +18,11 @@ import { authTimeFresh, sessionAuthFresh } from "$lib/server/code/stepUp";
 import { rememberChat, wakesAvailable } from "$lib/server/code/chatWake";
 import { isGatewayPreset } from "$lib/server/identity/gatewayLogin";
 import { scheduleGrantUsable } from "$lib/server/schedules/grants";
-import { getProjectAgentProfile, profileView } from "$lib/server/projectAgentProfiles";
-import { narrowSessionToProfile } from "$lib/server/code/sessionConnectors";
 import { MessageUpdateType, type MessageAgentSessionUpdate } from "$lib/types/MessageUpdate";
 import { OpError, type Part, type PermissionStep, type Session } from "$lib/types/machineProtocol";
-import { autoClassesFor, sessionStartStepFor } from "$lib/server/agentReview";
+import { autoClassesFor, sessionStartDefaultsFor } from "$lib/server/agentReview";
 import type { CodeDevice } from "$lib/types/CodeAgent";
-import type { ProjectAgentProfile } from "$lib/types/AgentSession";
+import { AGENT_START_PREPROMPT, AGENT_TARGET_LINE } from "./agentSessionPrompt";
 import type { BuiltinTool, BuiltinToolResult } from "./types";
 
 /**
@@ -236,10 +234,7 @@ async function needsWakeAccess(userId: ObjectId, ctx: AgentToolContext): Promise
 
 // -- agent_sessions ----------------------------------------------------------------------------
 
-async function listSessions(
-	userId: ObjectId,
-	profile: ProjectAgentProfile | null
-): Promise<ToolOutcome> {
+async function listSessions(userId: ObjectId): Promise<ToolOutcome> {
 	const devices = await collections.codeDevices
 		.find({ userId, status: "paired" })
 		.sort({ name: 1 })
@@ -282,61 +277,97 @@ async function listSessions(
 			}
 		})
 	);
-	return {
-		text: JSON.stringify({
-			machines,
-			projectDefault: profile
-				? {
-						deviceId: profile.deviceId,
-						workspaceId: profile.workspaceId,
-						machine: profile.labels.device,
-						workspace: profile.labels.workspace,
-						permissionMode: profile.permissionMode,
-						...(profile.modeId ? { modeId: profile.modeId } : {}),
-						...(profile.modelId ? { modelId: profile.modelId } : {}),
-					}
-				: null,
-		}),
-	};
+	return { text: JSON.stringify({ machines }) };
 }
 
 // -- agent_start -------------------------------------------------------------------------------
 
+/** What the model is told when it names no target and none follows from the user's machines. */
+export const NO_TARGET_ERROR =
+	"Say which machine and workspace: call agent_sessions to see them and pick one that fits the " +
+	"conversation, or ask the user which to use.";
+
+/**
+ * The target when the model named none: the user's only online machine with its only workspace.
+ * Anything else (none, several, an offline machine's workspaces unknown) is not a guess.
+ */
+async function singleTarget(
+	userId: ObjectId
+): Promise<{ deviceId: string; workspaceId: string } | null> {
+	const devices = await collections.codeDevices
+		.find({ userId, status: "paired" })
+		.limit(MAX_LISTED_MACHINES)
+		.toArray();
+	const online = devices.filter((d) => isMachineOnline(d._id.toString()));
+	if (online.length !== 1) return null;
+	const deviceId = online[0]._id.toString();
+	try {
+		const { workspaces } = await new MachineLink(deviceId).workspaceList();
+		return workspaces.length === 1 ? { deviceId, workspaceId: workspaces[0].id } : null;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * The model for a new session (ADR 0106, 2026-12-14): the one the model asked for, else the user's
+ * default when this computer offers it, else the computer's own default, with a plain note.
+ */
+async function sessionModel(
+	link: MachineLink,
+	device: CodeDevice,
+	workspaceId: string,
+	explicit: string | undefined,
+	preferred: string | null
+): Promise<{ modelId: string | undefined; note?: string }> {
+	if (explicit) return { modelId: explicit };
+	if (!preferred) return { modelId: undefined };
+	// Offered by this computer itself (a gateway id is not trusted until the computer lists it),
+	// and drivable under its policy.
+	let models: Awaited<ReturnType<MachineLink["backendModels"]>>["models"] = [];
+	try {
+		models = (await link.backendModels({ workspaceId })).models;
+	} catch {
+		/* unreachable: treated as not offered, the call itself will say if the machine is gone */
+	}
+	const offered = models.find((m) => m.id === preferred);
+	if (offered && allowsModel(device, offered) && isGatewayModel(offered)) {
+		return { modelId: preferred };
+	}
+	const fallback = models.find((m) => m.isDefault);
+	const used = fallback?.label || fallback?.id;
+	return {
+		modelId: undefined,
+		note: `Your default model is not available on ${device.name}; it uses ${used ?? "the computer's default model"}.`,
+	};
+}
+
 async function startSession(
 	userId: ObjectId,
 	args: Record<string, unknown>,
-	ctx: AgentToolContext,
-	profile: ProjectAgentProfile | null
+	ctx: AgentToolContext
 ): Promise<ToolOutcome> {
 	const parsed = startSchema.safeParse(args);
 	if (!parsed.success) {
 		return {
-			error: `agent_start needs a prompt (at most ${MAX_AGENT_PROMPT_LENGTH} characters), and a machine and workspace unless the project names a default.`,
+			error: `agent_start needs a prompt (at most ${MAX_AGENT_PROMPT_LENGTH} characters), and a machine and workspace (ids from agent_sessions).`,
 		};
 	}
 	const input = parsed.data;
-	// The project's default fills what the model left out; a workspace is only borrowed with its machine.
-	const deviceId = input.deviceId ?? profile?.deviceId;
-	const workspaceId =
-		input.workspaceId ??
-		(deviceId && deviceId === profile?.deviceId ? profile.workspaceId : undefined);
-	if (!deviceId || !workspaceId) {
-		return {
-			error:
-				"Say which machine and workspace (ids from agent_sessions): this chat's project has no default for them.",
-		};
+	let deviceId = input.deviceId;
+	let workspaceId = input.workspaceId;
+	if (!deviceId && !workspaceId) {
+		const only = await singleTarget(userId);
+		if (!only) return { error: NO_TARGET_ERROR };
+		({ deviceId, workspaceId } = only);
 	}
-	// The profile's own target gets the profile's mode, model and word; any other target asks.
-	const useProfile =
-		profile !== null && deviceId === profile.deviceId && workspaceId === profile.workspaceId;
-	const modeId = input.modeId ?? (useProfile ? profile.modeId : undefined);
-	const modelId = input.modelId ?? (useProfile ? profile.modelId : undefined);
-	// With no profile for this target, the user's own default step (Ask unless they chose another).
-	const permissionMode: PermissionStep = useProfile
-		? profile.permissionMode
-		: await sessionStartStepFor(userId);
+	if (!deviceId || !workspaceId) return { error: NO_TARGET_ERROR };
+	const modeId = input.modeId;
+	// Begin in: the user's own default (Ask unless they chose another); the model never picks it.
+	const defaults = await sessionStartDefaultsFor(userId);
+	const permissionMode: PermissionStep = defaults.step;
 
-	const found = await deviceFor(userId, deviceId, modelId, workspaceId);
+	const found = await deviceFor(userId, deviceId, input.modelId, workspaceId);
 	if ("error" in found) return found;
 	const { device } = found;
 	if (!isMachineOnline(deviceId)) return { error: offline(device) };
@@ -352,6 +383,8 @@ async function startSession(
 		return { error: "That workspace is not on this computer. Use agent_sessions to see them." };
 	}
 
+	const chosen = await sessionModel(link, device, workspaceId, input.modelId, defaults.modelId);
+	const modelId = chosen.modelId;
 	const title = input.title ?? clip(input.prompt.split("\n")[0], 80);
 	const audit = {
 		deviceId,
@@ -368,19 +401,6 @@ async function startSession(
 			permissionMode,
 			...(permissionMode === "auto" ? { autoClasses: await autoClassesFor(userId) } : {}),
 			prompt: input.prompt,
-			// The project's connectors narrow the user's list for the sessions it starts (profile's own target only).
-			...(useProfile && profile.connectorKeys?.length
-				? {
-						afterCreate: async (created: Session) => {
-							await narrowSessionToProfile(
-								userId,
-								deviceId,
-								created.id,
-								profile.connectorKeys ?? []
-							);
-						},
-					}
-				: {}),
 		});
 	} catch (err) {
 		const step = err instanceof AgentStepError ? err.step : "create";
@@ -419,7 +439,9 @@ async function startSession(
 			machine: device.name,
 			workspace,
 			permissionMode: word,
+			...(chosen.note ? { modelNote: chosen.note } : {}),
 			note:
+				(chosen.note ? `${chosen.note} ` : "") +
 				"The prompt was sent; the session is working on it. Do not wait. " +
 				(wakesAvailable() && !askAccess
 					? "When it finishes or fails this chat is picked up again with a message naming the session: read the result then with agent_read."
@@ -603,13 +625,11 @@ async function readSession(userId: ObjectId, args: Record<string, unknown>): Pro
 /**
  * Run one of the four tools for a caller. The one body behind both the tool's `execute` and the
  * approval click's resume: every refusal (switch, sign-in, ownership, offline) is decided here.
- * `profile` is read from the conversation's project when the caller did not pass it.
  */
 export async function runAgentSessionTool(
 	name: string,
 	args: Record<string, unknown>,
-	ctx: AgentToolContext,
-	profile?: ProjectAgentProfile | null
+	ctx: AgentToolContext
 ): Promise<ToolOutcome> {
 	if (!AGENT_SESSION_TOOL_NAMES.has(name)) return { error: `Unknown tool: ${name}` };
 	const { userId } = ctx;
@@ -626,9 +646,9 @@ export async function runAgentSessionTool(
 	try {
 		switch (name) {
 			case AGENT_SESSIONS_TOOL_NAME:
-				return await listSessions(userId, profile ?? (await profileFor(userId, ctx)));
+				return await listSessions(userId);
 			case AGENT_START_TOOL_NAME:
-				return await startSession(userId, args, ctx, profile ?? (await profileFor(userId, ctx)));
+				return await startSession(userId, args, ctx);
 			case AGENT_SEND_TOOL_NAME:
 				return await sendToSession(userId, args, ctx);
 			default:
@@ -637,22 +657,6 @@ export async function runAgentSessionTool(
 	} catch (err) {
 		return { error: opMessage(err, "reaching the machine") };
 	}
-}
-
-/** The caller's profile for the conversation's project, as the API shape. */
-async function profileFor(
-	userId: ObjectId,
-	ctx: AgentToolContext
-): Promise<ProjectAgentProfile | null> {
-	if (!ctx.conversationId) return null;
-	const conversation = await collections.conversations.findOne(
-		{ _id: ctx.conversationId, userId },
-		{ projection: { projectId: 1 } }
-	);
-	if (!conversation?.projectId) return null;
-	const row = await getProjectAgentProfile(conversation.projectId, userId);
-	if (!row) return null;
-	return profileView(row);
 }
 
 /**
@@ -669,20 +673,17 @@ function asBuiltinResult(outcome: ToolOutcome): BuiltinToolResult {
 }
 
 /**
- * Whether the turn offers the four tools, and the caller's default target for the conversation's
- * project: /code on for the deployment and a paired machine. `access` re-decides at each call
- * whether the caller holds `code_agents`. An explicit refusal (capability off, session ended)
- * withholds the tools, as the gateway's own word; a gateway that cannot be asked does not, so the
- * tool list does not change under the model (and the prompt cache) in an outage: the call itself
- * is refused with a clear message and sends nothing to a machine.
+ * Whether the turn offers the four tools: /code on for the deployment and a paired machine.
+ * There is no per-project target any more (ADR 0106, 2026-12-14): the model picks the machine and
+ * workspace from the conversation with `agent_sessions`. `access` re-decides at each call whether
+ * the caller holds `code_agents`. An explicit refusal (capability off, session ended) withholds
+ * the tools, as the gateway's own word; a gateway that cannot be asked does not, so the tool list
+ * does not change under the model (and the prompt cache) in an outage: the call itself is refused
+ * with a clear message and sends nothing to a machine.
  */
 export async function agentSessionsOffer(
-	locals: App.Locals | undefined,
-	projectId: ObjectId | undefined
-): Promise<
-	| { offered: { profile: ProjectAgentProfile | null; access: () => Promise<AgentAccess> } }
-	| { reason: string }
-> {
+	locals: App.Locals | undefined
+): Promise<{ offered: { access: () => Promise<AgentAccess> } } | { reason: string }> {
 	const user = locals?.user;
 	if (!locals || !user) return { reason: "" };
 	if (!codeAgentsEnabled()) return { reason: "coding agents are switched off on this deployment" };
@@ -698,56 +699,36 @@ export async function agentSessionsOffer(
 		if (paired === 0) {
 			return { reason: "no computer is paired (the user pairs one on the Code page)" };
 		}
-		// A profile is read only while the person can still see the project.
-		const project = await projectForMember(projectId, locals);
-		const row = project ? await getProjectAgentProfile(project._id, user._id) : null;
-		return {
-			offered: {
-				profile: row ? profileView(row) : null,
-				access: () => codeAgentsAccessFor(locals),
-			},
-		};
+		return { offered: { access: () => codeAgentsAccessFor(locals) } };
 	} catch {
 		return { reason: "its availability could not be checked just now" };
 	}
 }
 
 export async function agentSessionsFor(
-	locals: App.Locals | undefined,
-	projectId: ObjectId | undefined
-): Promise<
-	{ profile: ProjectAgentProfile | null; access: () => Promise<AgentAccess> } | undefined
-> {
-	const offer = await agentSessionsOffer(locals, projectId);
+	locals: App.Locals | undefined
+): Promise<{ access: () => Promise<AgentAccess> } | undefined> {
+	const offer = await agentSessionsOffer(locals);
 	return "offered" in offer ? offer.offered : undefined;
 }
 
 const noArgs = { type: "object", properties: {}, required: [] as string[] };
 
-/** The four builtins. `profile` is the caller's own default target for this chat's project, if any. */
-export function createAgentSessionBuiltins(options: {
-	profile?: ProjectAgentProfile | null;
-	access?: () => Promise<AgentAccess>;
-}): BuiltinTool[] {
-	const profile = options.profile ?? null;
-	const defaultLine = profile
-		? ` This project's default target: workspace "${profile.labels.workspace}" on "${profile.labels.device}" (deviceId ${profile.deviceId}, workspaceId ${profile.workspaceId}), permission ${profile.permissionMode}; omit deviceId and workspaceId to use it.`
-		: " This chat has no default target: choose a machine and workspace from agent_sessions.";
+/** The four builtins. */
+export function createAgentSessionBuiltins(
+	options: { access?: () => Promise<AgentAccess> } = {}
+): BuiltinTool[] {
+	const targetLine = AGENT_TARGET_LINE;
 
 	const run = (name: AgentSessionToolName): BuiltinTool["execute"] => {
 		return async (args, ctx) =>
 			asBuiltinResult(
-				await runAgentSessionTool(
-					name,
-					args,
-					{
-						userId: ctx.userId,
-						conversationId: ctx.conversationId,
-						sessionId: ctx.sessionId,
-						access: options.access,
-					},
-					profile
-				)
+				await runAgentSessionTool(name, args, {
+					userId: ctx.userId,
+					conversationId: ctx.conversationId,
+					sessionId: ctx.sessionId,
+					access: options.access,
+				})
 			);
 	};
 
@@ -759,7 +740,7 @@ export function createAgentSessionBuiltins(options: {
 				function: {
 					name: AGENT_SESSIONS_TOOL_NAME,
 					description:
-						"List the user's paired coding machines with their workspaces and recent sessions (state: idle, working, needs-you, error, offline) and the project's default target if any. Call it before agent_start or agent_send to get ids.",
+						"List the user's paired coding machines with their workspaces and recent sessions (state: idle, working, needs-you, error, offline). Call it before agent_start or agent_send to get ids.",
 					parameters: noArgs,
 				},
 			},
@@ -767,19 +748,14 @@ export function createAgentSessionBuiltins(options: {
 		},
 		{
 			name: AGENT_START_TOOL_NAME,
-			preprompt:
-				"agent_start and agent_send hand work to a coding agent on the user's own machine and return at once: " +
-				"never wait for the result. Tell the user the session was started or prompted. When it finishes or fails " +
-				"this chat is picked up again by a message naming the session (read it then with agent_read; until then " +
-				"read it only when the user asks). Write the prompt self-contained: the agent cannot see this chat." +
-				defaultLine,
+			preprompt: AGENT_START_PREPROMPT + targetLine,
 			definition: {
 				type: "function",
 				function: {
 					name: AGENT_START_TOOL_NAME,
 					description:
 						"Start a new coding-agent session on one of the user's machines and send it a prompt. Returns at once with the session ids; the work runs on the machine and is read later with agent_read. The user approves the call as for other acting tools." +
-						defaultLine,
+						targetLine,
 					parameters: {
 						type: "object",
 						properties: {
@@ -791,7 +767,7 @@ export function createAgentSessionBuiltins(options: {
 							workspaceId: { type: "string", description: "Workspace id on that machine." },
 							title: { type: "string", description: "A short session title." },
 							modeId: { type: "string", description: "Agent mode; omit for the default." },
-							modelId: { type: "string", description: "Model id; omit for the default." },
+							modelId: { type: "string", description: "Model id; omit to use the user's default." },
 						},
 						required: ["prompt"],
 					},

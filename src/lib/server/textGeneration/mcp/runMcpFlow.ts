@@ -469,9 +469,7 @@ export async function* runMcpFlow({
 	const imageGeneration = await imageGenerationPromise;
 	// The chat drives coding-agent sessions (ADR 0106): /code on, the person holds `code_agents`,
 	// and a paired machine exists. Resolved here (network-free but two reads), like the memory flags.
-	const agentOffer = artifactToolsEnabled
-		? await agentSessionsOffer(locals, conv.projectId)
-		: undefined;
+	const agentOffer = artifactToolsEnabled ? await agentSessionsOffer(locals) : undefined;
 	const agentSessions = agentOffer && "offered" in agentOffer ? agentOffer.offered : undefined;
 	const agentToolsWhy = agentOffer && "reason" in agentOffer ? agentOffer.reason : "";
 	// Browser use (ADR 0116): the switch, then the user's online machines that run a browser.

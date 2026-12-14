@@ -23,6 +23,10 @@ import {
 	ARTIFACT_TOOL_POINTER,
 } from "../src/lib/server/textGeneration/artifacts.ts";
 import {
+	AGENT_START_PREPROMPT,
+	AGENT_TARGET_LINE,
+} from "../src/lib/server/textGeneration/builtinTools/agentSessionPrompt.ts";
+import {
 	SEARCH_KNOWLEDGE_DEFINITION,
 	SEARCH_PAST_CHATS_DEFINITION,
 } from "../src/lib/server/textGeneration/builtinTools/searchToolDefinitions.ts";
@@ -195,6 +199,70 @@ function filesResult(call: ToolCall): string {
 	}
 }
 
+/** The agent tools as a chat with a computer paired offers them (short descriptions; the wording the model reads is the preprompt). */
+const AGENT_TOOLS = [
+	fn(
+		"agent_sessions",
+		"List the user's paired coding machines with their workspaces and recent sessions (state: idle, working, needs-you, error, offline). Call it before agent_start or agent_send to get ids.",
+		{ type: "object", properties: {}, required: [] }
+	),
+	fn(
+		"agent_start",
+		"Start a new coding-agent session on one of the user's machines and send it a prompt. Returns at once; the work runs on the machine and is read later with agent_read.",
+		{
+			type: "object",
+			properties: {
+				prompt: { type: "string", description: "What the agent should do, self-contained." },
+				deviceId: { type: "string" },
+				workspaceId: { type: "string" },
+			},
+			required: ["prompt"],
+		}
+	),
+	fn(
+		"agent_send",
+		"Send a prompt to an existing coding-agent session. Refused while the session is working or waiting for the user. Returns at once.",
+		{
+			type: "object",
+			properties: {
+				deviceId: { type: "string" },
+				sessionId: { type: "string" },
+				prompt: { type: "string" },
+			},
+			required: ["deviceId", "sessionId", "prompt"],
+		}
+	),
+	fn("agent_read", "Read a coding-agent session: its state and its last answer.", {
+		type: "object",
+		properties: { deviceId: { type: "string" }, sessionId: { type: "string" } },
+		required: ["deviceId", "sessionId"],
+	}),
+];
+function agentResult(call: ToolCall): string | undefined {
+	switch (call.name) {
+		case "agent_sessions":
+			return JSON.stringify({
+				machines: [
+					{
+						id: "d1",
+						name: "ubuntu-nas",
+						state: "online",
+						workspaces: [{ id: "w1", name: "home" }],
+						sessions: [{ id: "s1", title: "Backup scripts", workspaceId: "w1", state: "idle" }],
+					},
+				],
+			});
+		case "agent_start":
+		case "agent_send":
+			return JSON.stringify({
+				started: true,
+				note: "The prompt was sent; the session is working on it. Do not wait.",
+			});
+		default:
+			return undefined;
+	}
+}
+
 /** The two search tools as a chat offers them (the real wording), and what they answer in the eval. */
 const SEARCH_TOOLS = {
 	pastChats: fn(
@@ -257,12 +325,14 @@ async function runCase(base: string, key: string, model: string, c: (typeof CASE
 	const tools = [
 		...TOOLS,
 		...(withFiles ? FILES_TOOLS : []),
+		...(c.withAgent ? AGENT_TOOLS : []),
 		...(c.withPastChats ? [SEARCH_TOOLS.pastChats] : []),
 		...(c.withKnowledge ? [SEARCH_TOOLS.knowledge] : []),
 	];
 	// What the automatic search put on the latest message, as the app does (for the model only).
 	const prompt = c.passages ? `${c.prompt}\n\n${c.passages}` : c.prompt;
-	const system = `You are a helpful assistant in a chat app. ${ARTIFACT_TOOL_POINTER} Be brief.`;
+	const agentNote = c.withAgent ? ` ${AGENT_START_PREPROMPT}${AGENT_TARGET_LINE}` : "";
+	const system = `You are a helpful assistant in a chat app. ${ARTIFACT_TOOL_POINTER}${agentNote} Be brief.`;
 	const messages: Message[] = [
 		{ role: "system", content: system },
 		...(c.history ?? []),
@@ -285,7 +355,7 @@ async function runCase(base: string, key: string, model: string, c: (typeof CASE
 			calls.push(call);
 			let result = "Done.";
 			if (withFiles) result = filesResult(call);
-			result = searchResult(call) ?? result;
+			result = searchResult(call) ?? agentResult(call) ?? result;
 			if (call.name === "load_skill") {
 				const name = String(args.name ?? "");
 				result = (SKILLS as readonly string[]).includes(name)

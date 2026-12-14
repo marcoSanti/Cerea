@@ -29,7 +29,9 @@ describe("the relayed-coordination switch (Resources, Agents)", () => {
 		const { view } = mount({});
 		const toggle = view.getByRole("checkbox");
 		await expect.element(toggle).toBeChecked();
-		await expect.element(view.getByText(/each use still asks/)).toBeVisible();
+		await expect.element(view.getByText(/each use still asks/).first()).toBeVisible();
+		// The details are in a closed "How it works" section.
+		await view.getByText("How it works").click();
 		await expect.element(view.getByText(/read, message and start sessions/)).toBeVisible();
 	});
 

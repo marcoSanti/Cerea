@@ -117,7 +117,25 @@ describe("Resources -> Agents (the user's own auto-approval, ADR 0109)", () => {
 		expect(JSON.parse(String(put?.init?.body))).toEqual({ keys: ["connector:a"] });
 	});
 
-	it("chooses the step sessions started from a chat begin in, sends it on save, and hints when Auto has no reviewer", async () => {
+	it("chooses the model for new coding sessions from the catalogue, the computer's default first, and sends it on save", async () => {
+		stub(view({ sessionModels: [{ id: "pystino/alpha", name: "Alpha" }] }));
+		renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await expect.element(page.getByText("New coding sessions")).toBeVisible();
+		await expect.element(page.getByText("Begin in")).toBeVisible();
+		const select = page.getByTestId("agents-start-model-select");
+		await expect.element(select).toHaveValue("");
+		await expect
+			.element(page.getByRole("option", { name: "Computer's default" }))
+			.toBeInTheDocument();
+		await select.selectOptions("pystino/alpha");
+		await page.getByRole("button", { name: /save/i }).click();
+		const put = calls.find(
+			(c) => c.url.includes("/auto-approval/settings") && c.init?.method === "PUT"
+		);
+		expect(JSON.parse(String(put?.init?.body)).sessionStartModel).toBe("pystino/alpha");
+	});
+
+	it("chooses the step new coding sessions begin in, sends it on save, and hints when Auto has no reviewer", async () => {
 		stub(view({ decisionModels: [] }));
 		renderWithApp(AgentsSettings, {}, { context: settingsContext() });
 		const select = page.getByTestId("agents-start-step-select");

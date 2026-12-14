@@ -36,6 +36,7 @@
 		updateSchedule,
 		type Recurrence,
 		type ScheduleView,
+		getAutoApproval,
 	} from "$lib/codeApi";
 	import { codeDeviceList } from "$lib/stores/codeDeviceList.svelte";
 	import type {
@@ -141,6 +142,13 @@
 	// A schedule's third step is Auto (ADR 0109): an unattended run is routed by the owner's rows
 	// and never hands off.
 	const thirdLabel = $derived(m["code.permission_mode.auto"]());
+	// A new schedule starts from the user's "New coding sessions" defaults (Settings → Agents); an
+	// existing one keeps its own values, and so does any value the user has already changed.
+	let sessionDefaults = $state<{ step: string; modelId: string | null } | null>(null);
+	function applyModelDefault() {
+		const wanted = sessionDefaults?.modelId;
+		if (!editing && !modelId && wanted && models.some((x) => x.id === wanted)) modelId = wanted;
+	}
 	let enabled = $state(untrack(() => editing?.enabled) ?? true);
 	let stopAfter = $state(
 		untrack(() => (editing?.maxOccurrences != null ? String(editing.maxOccurrences) : ""))
@@ -220,6 +228,7 @@
 			if (deviceId !== id) return;
 			modes = modeList.modes;
 			models = modelList.models;
+			applyModelDefault();
 			if (!modeId) modeId = modes.find((x) => x.id === "plan")?.id ?? modes[0]?.id ?? "";
 		} catch (err) {
 			machineNote = err instanceof Error ? err.message : m["code.schedule_editor.could_not_read"]();
@@ -252,6 +261,22 @@
 			.then((status) => (grant = status))
 			.catch(() => (grant = null));
 		return () => unsubscribe?.();
+	});
+
+	onMount(() => {
+		if (editing) return;
+		void getAutoApproval()
+			.then((a) => {
+				if (!a.sessionStart) return;
+				sessionDefaults = a.sessionStart;
+				// A schedule's third step is Auto: Allow (hands off) is not offered to an unattended run.
+				if (stored.permissionMode === undefined) {
+					const step = a.sessionStart.step;
+					permissionMode = step === "deny" ? "deny" : step === "ask" ? "ask" : "allow";
+				}
+				applyModelDefault();
+			})
+			.catch(() => {});
 	});
 
 	onMount(() => {

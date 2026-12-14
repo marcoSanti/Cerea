@@ -16,6 +16,7 @@ import {
 import { probeDecisionModels } from "$lib/server/agentReviewModels";
 import { reviewFrameView } from "$lib/server/review/frame";
 import { resendAutoMap } from "$lib/server/review/resend";
+import { visibleModels } from "$lib/server/visibleModels";
 import { PERMISSION_CLASSES, PERMISSION_STEPS } from "$lib/types/machineProtocol";
 import type { PermissionStep } from "$lib/types/machineProtocol";
 import { INSTRUCTIONS_MAX } from "$lib/types/AgentReview";
@@ -26,12 +27,27 @@ const body = z.object({
 	threshold: z.number(),
 	instructions: z.string().max(INSTRUCTIONS_MAX + 200),
 	sessionStartStep: z.enum(PERMISSION_STEPS as [string, ...string[]]).nullish(),
+	/** A model id from the user's catalogue; null is the computer's default; absent keeps the stored one. */
+	sessionStartModel: z.string().trim().min(1).max(200).nullish(),
 	perClass: z
 		.record(z.enum(PERMISSION_CLASSES), z.enum(["run", "reviewer", "you", "rules"]))
 		.optional(),
 });
 
-async function view(userId: import("mongodb").ObjectId, token: string | undefined) {
+/** The models this user's catalogue shows, for the "Model" default of new coding sessions. */
+async function sessionModels(locals: App.Locals): Promise<{ id: string; name: string }[]> {
+	try {
+		return (await visibleModels(locals)).map((model) => ({
+			id: model.id,
+			name: model.displayName || model.name || model.id,
+		}));
+	} catch {
+		return [];
+	}
+}
+
+async function view(locals: App.Locals, userId: import("mongodb").ObjectId) {
+	const token = locals.token;
 	const settings = await getUserReviewSettings(userId);
 	const probe = await probeDecisionModels(token);
 	return {
@@ -42,7 +58,10 @@ async function view(userId: import("mongodb").ObjectId, token: string | undefine
 			instructions: settings.instructions,
 			perClass: settings.perClass,
 			sessionStartStep: settings.sessionStartStep,
+			sessionStartModel: settings.sessionStartModel,
 		},
+		/** What "Model" under "New coding sessions" may be set to. */
+		sessionModels: await sessionModels(locals),
 		/** The fixed prompt around the user's policy and the default policy text, from the server's own constants. */
 		frame: reviewFrameView(),
 		/** The administrator's switch: while off, Auto has no reviewer whatever is set here. */
@@ -56,7 +75,7 @@ async function view(userId: import("mongodb").ObjectId, token: string | undefine
 export const GET: RequestHandler = async ({ locals }) => {
 	await requireCodeAgents(locals);
 	if (!locals.user) error(401, "Login required");
-	return json(await view(locals.user._id, locals.token));
+	return json(await view(locals, locals.user._id));
 };
 
 export const PUT: RequestHandler = async ({ locals, request }) => {
@@ -71,10 +90,23 @@ export const PUT: RequestHandler = async ({ locals, request }) => {
 			error(400, `${parsed.data.decisionModelId} is not a decision model you can use.`);
 		}
 	}
+	// The model must be one this user's catalogue shows. An unchanged stored value is not asked
+	// again, so a model that has since left the catalogue does not block saving other settings.
+	const wantedModel = parsed.data.sessionStartModel;
+	if (wantedModel) {
+		const stored = (await getUserReviewSettings(locals.user._id)).sessionStartModel;
+		if (wantedModel !== stored) {
+			const offered = await sessionModels(locals);
+			if (!offered.some((model) => model.id === wantedModel)) {
+				error(400, `${wantedModel} is not a model you can use.`);
+			}
+		}
+	}
 	try {
 		await saveUserReviewSettings(locals.user._id, {
 			...parsed.data,
 			sessionStartStep: (parsed.data.sessionStartStep ?? undefined) as PermissionStep | undefined,
+			sessionStartModel: parsed.data.sessionStartModel,
 		});
 	} catch (err) {
 		if (err instanceof SettingsInvalid) error(400, err.message);
@@ -92,5 +124,5 @@ export const PUT: RequestHandler = async ({ locals, request }) => {
 		},
 		"agent_review_user_settings_changed"
 	);
-	return json(await view(locals.user._id, locals.token));
+	return json(await view(locals, locals.user._id));
 };
