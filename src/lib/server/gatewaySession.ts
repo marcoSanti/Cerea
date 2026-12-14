@@ -80,6 +80,26 @@ export type GatewaySessionOutcome =
 /** The `valid` outcome, which is what a caller may ride through a blip. */
 export type ValidGatewaySessionOutcome = Extract<GatewaySessionOutcome, { kind: "valid" }>;
 
+type MeBody = Extract<Awaited<ReturnType<typeof me>>, { ok: true }>["value"];
+
+function capabilitiesOf(body: MeBody): ValidGatewaySessionOutcome["capabilities"] {
+	return body.capabilities === undefined
+		? ("absent" as const)
+		: {
+				code_agents: body.capabilities?.code_agents === true,
+				local_connectors:
+					body.capabilities !== null &&
+					(body.capabilities.local_connectors === undefined ||
+						body.capabilities.local_connectors === true),
+				byok_allowed: body.capabilities?.byok === true,
+				console_allowed: body.capabilities?.console !== false,
+				chat_unconfigured:
+					body.capabilities !== null &&
+					body.capabilities.code_agents === null &&
+					body.capabilities.local_connectors === null,
+			};
+}
+
 const TTL_MS = 60_000;
 const FAIL_OPEN_GRACE_MS = 5 * 60_000;
 const MAX_ENTRIES = 5_000;
@@ -94,6 +114,10 @@ const lastGoodAnswerAt = new Map<string, number>();
  * cannot be asked right now is not a refusal, and one hiccup must not hide
  * /code from everyone for the length of the /v1/me cache. */
 const lastValid = new Map<string, { at: number; outcome: ValidGatewaySessionOutcome }>();
+
+/** Each *user's* newest valid answer, from any of their sessions. Only the server-started turns
+ * (a wake, a schedule: no sign-in session of their own) read it, and only by their own user id. */
+const lastValidByUser = new Map<string, { at: number; outcome: ValidGatewaySessionOutcome }>();
 
 /** The session's last valid answer, when it is at most `FAIL_OPEN_GRACE_MS`
  * old — the same five minutes the machine link's fail-open allows itself
@@ -181,6 +205,7 @@ export async function gatewaySessionCheck(
 	const result = await me(token, gwOptions);
 
 	let outcome: GatewaySessionOutcome;
+	let userKey: string | undefined;
 	if (!result.ok && !result.refused) {
 		// Network error or 5xx: bounded fail-open.
 		const lastGood = lastGoodAnswerAt.get(sessionId);
@@ -197,6 +222,7 @@ export async function gatewaySessionCheck(
 		const body = result.value;
 		const session = await collections.sessions.findOne({ sessionId });
 		const user = session ? await collections.users.findOne({ _id: session.userId }) : null;
+		userKey = session?.userId.toString();
 		// A user who hasn't logged in since this app started resolving through
 		// the gateway carries no `gatewayUserId` yet: nothing to compare, so no
 		// mismatch — the next login (`gatewayLogin.ts`) is what backfills it.
@@ -215,22 +241,7 @@ export async function gatewaySessionCheck(
 			// gateway that speaks capabilities but does not grant this one
 			// (`{}`, a null, or no usable `code_agents` boolean all deny;
 			// `codeAgentsAllowedFor` turns "absent" into the allowance).
-			const capabilities =
-				body.capabilities === undefined
-					? ("absent" as const)
-					: {
-							code_agents: body.capabilities?.code_agents === true,
-							local_connectors:
-								body.capabilities !== null &&
-								(body.capabilities.local_connectors === undefined ||
-									body.capabilities.local_connectors === true),
-							byok_allowed: body.capabilities?.byok === true,
-							console_allowed: body.capabilities?.console !== false,
-							chat_unconfigured:
-								body.capabilities !== null &&
-								body.capabilities.code_agents === null &&
-								body.capabilities.local_connectors === null,
-						};
+			const capabilities = capabilitiesOf(body);
 			outcome = {
 				kind: "valid",
 				isAdmin: body.is_admin === true,
@@ -249,13 +260,19 @@ export async function gatewaySessionCheck(
 	if (cache.size >= MAX_ENTRIES) {
 		cache.clear();
 		lastValid.clear();
+		lastValidByUser.clear();
 	}
 	cache.set(sessionId, { at: now, outcome });
 	// Remember the session's newest valid word, and drop it the moment the
 	// gateway refuses the session: a 401/403 is the gateway's newest word
 	// about it, and an older "yes" must not ride out a refusal.
-	if (outcome.kind === "valid") lastValid.set(sessionId, { at: now, outcome });
-	else if (outcome.kind === "ended") lastValid.delete(sessionId);
+	if (outcome.kind === "valid") {
+		lastValid.set(sessionId, { at: now, outcome });
+		if (userKey) lastValidByUser.set(userKey, { at: now, outcome });
+	} else if (outcome.kind === "ended") {
+		lastValid.delete(sessionId);
+		if (userKey) lastValidByUser.delete(userKey);
+	}
 	return outcome;
 }
 
@@ -263,4 +280,69 @@ export function forgetGatewaySession(sessionId: string): void {
 	cache.delete(sessionId);
 	lastGoodAnswerAt.delete(sessionId);
 	lastValid.delete(sessionId);
+}
+
+export function forgetGatewayUser(userId: string): void {
+	lastValidByUser.delete(userId);
+	serverTurnCache.delete(userId);
+}
+
+const serverTurnCache = new Map<string, { at: number; outcome: GatewaySessionOutcome }>();
+
+/**
+ * The gateway check for a turn the server starts itself (a chat wake, a schedule): it carries the
+ * user's background token but no sign-in session of its own (`wake:<conversation>`), so the
+ * session-keyed check above has nothing to look up. This asks `/v1/me` with that token, keyed by
+ * user, and answers like `gatewaySessionCheck`: `valid`, `ended` (the gateway refused the token,
+ * or it names another person), or `open`/`unavailable` when it cannot be asked. For an
+ * unreachable gateway, `recentValidGatewayOutcomeForUser` is what may stand in, and only for the
+ * same user, within the same grace.
+ */
+export async function gatewayServerTurnCheck(
+	userId: ObjectId,
+	token: string,
+	options: GatewaySessionOptions = {}
+): Promise<GatewaySessionOutcome | null> {
+	const baseUrl = (options.baseUrl ?? config.OPENAI_BASE_URL ?? "").replace(/\/$/, "");
+	const userToken = options.userToken ?? config.USE_USER_TOKEN === "true";
+	if (!baseUrl || !userToken || !token) return null;
+	const now = (options.now ?? Date.now)();
+	const key = userId.toString();
+	const hit = serverTurnCache.get(key);
+	if (hit && now - hit.at < TTL_MS) return hit.outcome;
+	const result = await me(token, { baseUrl, fetchImpl: options.fetchImpl });
+	let outcome: GatewaySessionOutcome;
+	if (!result.ok && !result.refused) {
+		outcome = { kind: "unavailable" };
+	} else if (!result.ok) {
+		outcome = { kind: "ended" };
+	} else {
+		const user = await collections.users.findOne({ _id: userId });
+		const body = result.value;
+		if (!user || (user.gatewayUserId !== undefined && user.gatewayUserId !== body.id)) {
+			outcome = { kind: "ended" };
+		} else {
+			outcome = {
+				kind: "valid",
+				isAdmin: body.is_admin === true,
+				groups: Array.isArray(body.groups) ? body.groups.map(String) : [],
+				capabilities: capabilitiesOf(body),
+			};
+		}
+	}
+	if (serverTurnCache.size >= MAX_ENTRIES) serverTurnCache.clear();
+	serverTurnCache.set(key, { at: now, outcome });
+	if (outcome.kind === "valid") lastValidByUser.set(key, { at: now, outcome });
+	else if (outcome.kind === "ended") lastValidByUser.delete(key);
+	return outcome;
+}
+
+/** The user's newest valid answer from any of their sessions, at most the grace old. Never another user's. */
+export function recentValidGatewayOutcomeForUser(
+	userId: ObjectId | string,
+	now: number = Date.now()
+): ValidGatewaySessionOutcome | null {
+	const hit = lastValidByUser.get(userId.toString());
+	if (!hit || now - hit.at >= FAIL_OPEN_GRACE_MS) return null;
+	return hit.outcome;
 }

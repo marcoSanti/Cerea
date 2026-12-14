@@ -25,6 +25,8 @@ import {
 	AGENT_SEND_TOOL_NAME,
 	AGENT_SESSIONS_TOOL_NAME,
 	AGENT_START_TOOL_NAME,
+	AGENTS_REFUSED_MESSAGE,
+	AGENTS_UNREACHABLE_MESSAGE,
 	MAX_LAST_ANSWER_CHARS,
 	MAX_TRANSCRIPT_CHARS,
 	agentSessionsFor,
@@ -33,11 +35,15 @@ import {
 } from "./agentSessionTools";
 import { EXTERNAL_BUILTIN_TOOLS, UNTRUSTED_DESCRIPTION_SUFFIX } from "../untrusted";
 
-const flags = vi.hoisted(() => ({ codeAgents: true }));
+const flags = vi.hoisted(() => ({
+	codeAgents: true,
+	access: "granted" as "granted" | "refused" | "unconfirmed",
+}));
 vi.mock("$lib/server/codeEnabled", async (original) => ({
 	...(await original<typeof import("$lib/server/codeEnabled")>()),
 	codeAgentsEnabled: () => flags.codeAgents,
 	codeAgentsAllowedFor: async () => true,
+	codeAgentsAccessFor: async () => flags.access,
 }));
 
 let httpServer: Server;
@@ -707,7 +713,7 @@ describe("agent_read", () => {
 });
 
 describe("offering the tools", () => {
-	const names = (agentSessions?: true, extra: object = {}) =>
+	const names = (agentSessions?: object, extra: object = {}) =>
 		getEnabledBuiltinTools({
 			conv: { _id: new ObjectId(), webSearch: false },
 			toolsEnabled: true,
@@ -722,15 +728,15 @@ describe("offering the tools", () => {
 			AGENT_SEND_TOOL_NAME,
 			AGENT_READ_TOOL_NAME,
 		]) {
-			expect(names(true)).toContain(name);
+			expect(names({})).toContain(name);
 			expect(names()).not.toContain(name);
 		}
-		expect(names(true, { toolsEnabled: false })).not.toContain(AGENT_START_TOOL_NAME);
+		expect(names({}, { toolsEnabled: false })).not.toContain(AGENT_START_TOOL_NAME);
 		expect(EXTERNAL_BUILTIN_TOOLS.has(AGENT_READ_TOOL_NAME)).toBe(true);
 		const tools = getEnabledBuiltinTools({
 			conv: { _id: new ObjectId(), webSearch: false },
 			toolsEnabled: true,
-			agentSessions: true,
+			agentSessions: {},
 		});
 		const read = tools.find((t) => t.name === AGENT_READ_TOOL_NAME);
 		expect(read?.definition.function.description?.endsWith(UNTRUSTED_DESCRIPTION_SUFFIX)).toBe(
@@ -751,7 +757,7 @@ describe("offering the tools", () => {
 	});
 
 	it("is resolved for a person with /code, a paired machine, and nothing otherwise", async () => {
-		expect(await agentSessionsFor(person.locals)).toBe(true);
+		expect(await agentSessionsFor(person.locals)).toMatchObject({});
 		flags.codeAgents = false;
 		expect(await agentSessionsFor(person.locals)).toBeUndefined();
 		flags.codeAgents = true;
@@ -777,6 +783,65 @@ async function projectWithConversation(): Promise<ObjectId> {
 	await collections.conversations.updateOne({ _id: conversationId }, { $set: { projectId } });
 	return projectId;
 }
+
+describe("a gateway outage", () => {
+	afterEach(() => {
+		flags.access = "granted";
+	});
+
+	it("keeps the four tools offered, and a call says so and sends nothing to the machine", async () => {
+		const before = await agentSessionsFor(person.locals);
+		flags.access = "unconfirmed";
+		const during = await agentSessionsFor(person.locals);
+		expect(during).toBeDefined();
+		const names = (o: typeof during) =>
+			createAgentSessionBuiltins({ access: o?.access }).map((t) => t.name);
+		// The tool list is the same on an outage turn as on a normal one (prompt cache).
+		expect(names(during)).toEqual(names(before));
+
+		const tools = createAgentSessionBuiltins({ access: during?.access });
+		const opsBefore = machine.opLog.length;
+		for (const tool of tools) {
+			const out = await tool.execute(
+				{ prompt: "do it", deviceId, sessionId: "x", workspaceId: "ws1" },
+				{ uuid: "u", toolCallId: "c", ...ctx() }
+			);
+			expect("error" in out && out.error).toBe(AGENTS_UNREACHABLE_MESSAGE);
+		}
+		expect(machine.opLog.length).toBe(opsBefore);
+		expect(AGENTS_UNREACHABLE_MESSAGE).toContain("nothing was sent to the computer");
+	});
+
+	it("hides the tools on an explicit refusal, and a call that still comes is refused", async () => {
+		flags.access = "refused";
+		expect(await agentSessionsFor(person.locals)).toBeUndefined();
+		const opsBefore = machine.opLog.length;
+		const out = await runAgentSessionTool(
+			AGENT_READ_TOOL_NAME,
+			{},
+			{
+				...ctx(),
+				access: async () => "refused",
+			}
+		);
+		expect(errorOf(out)).toBe(AGENTS_REFUSED_MESSAGE);
+		expect(machine.opLog.length).toBe(opsBefore);
+	});
+
+	it("treats a failing access check as unconfirmed", async () => {
+		const out = await runAgentSessionTool(
+			AGENT_SESSIONS_TOOL_NAME,
+			{},
+			{
+				...ctx(),
+				access: async () => {
+					throw new Error("boom");
+				},
+			}
+		);
+		expect(errorOf(out)).toBe(AGENTS_UNREACHABLE_MESSAGE);
+	});
+});
 
 describe("the approval click (resume)", () => {
 	async function park(
