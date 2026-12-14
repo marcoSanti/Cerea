@@ -413,7 +413,7 @@ To see what reaches you, tap the **shield** beside the control (its name carries
 
 **Pairing sets no limits.** The Pair-a-machine dialog has no limits table and prints no `--limit`; a computer that still sends limits (an older galopin) is read as if it sent none. On Ask and Auto repeating agents still stop at the floor: a loop is always a card there (on Allow it runs, since Allow never asks), and the transcript says _Stopped: the agent was repeating the same action_ as a plain line, not as an error, when the agent is cut off.
 
-Scheduled actions offer Plan, Ask and Auto. A schedule's Auto runs under your own rows, like a session on Auto. A project's agent profile (Project → Coding agent) can set the default step for sessions started from its chats to Plan, Ask, Auto or Allow, so "this project is hands off" is a project setting and leaves your reviewer settings alone. Where no profile applies (another computer or workspace, or no profile), a session started from a chat begins in **Sessions started from a chat begin in** (Settings, Agents): Plan, Ask (the default), Auto or Allow. Auto uses your per-kind rows, with the same hint as the composer when no reviewer model is set; Allow stays under the computer's own limits (ADR 0097). The model never chooses the step. It applies to every chat turn that starts a session, a turn woken by a finished session included; schedules keep their own step.
+Scheduled actions offer Plan, Ask and Auto. A schedule's Auto runs under your own rows, like a session on Auto. Your defaults for **New coding sessions** (Settings → Agents) give every new session its first step and model: **Begin in** (Plan, Ask (the default), Auto or Allow) and **Model** (one model from your catalogue, or **Computer's default**, the default). They apply to a session started from the Agents panel (the new-session dialog preselects them and you can change them for that session), from a chat, or by a chat turn woken by a finished session. Auto uses your per-kind rows, with the same hint as the composer when no reviewer model is set; Allow stays under the computer's own limits (ADR 0097). The model never chooses the step or the model. If a computer does not offer your default model, the session uses the computer's own default and says so (in the dialog, and in the result the chat reads). Schedules keep their own step and model; the schedule editor starts a new schedule from these defaults.
 
 ## The review log
 
@@ -435,7 +435,6 @@ Your agents use **one list** of connectors, in **Resources → Agents → Connec
 
 - **Agents you run from Cerea** (a coding session, whichever engine): a session inherits the list, and each call still goes through the session's Plan, Ask, Allow or Auto word, as before. The session's Permissions sheet (the shield beside the permission step) shows what it inherits, with "from Resources → Agents". There you can **turn one off for this session**; a session can only narrow the list, never add to it. A server on the session's own computer shows "on this computer"; the servers of your other computers are not served to it.
 - **Apps on your computers** (goose Desktop, Claude Code in a terminal, any MCP client, through galopin's local endpoint, see [Using your own goose](agent-machines-reference.md#your-own-goose-through-galopin)): one switch under the list, **Apps on my computers may use these connectors too (their own approvals apply)**, **on by default**. While it is on they get the list's Cerea connectors; switched off, they get none. An app's own approval applies and every call is recorded in the review log.
-- **As a project default**: under the project's **Agent workspace**, tick the connectors that sessions started from that project's chats are limited to. It narrows your list for those sessions only (it never adds a connector that is not on your list); leave none ticked to use the whole list. A session that already exists keeps its own.
 
 Earlier versions had two lists, one for sessions and one for your own agents. They were merged: your list is what both had on, nothing was lost, the apps switch started on, and a session starts with nothing turned off.
 
@@ -743,8 +742,7 @@ as it is written, any approval card), with no reload.
 **Permission posture.** `agent_start` and `agent_send` act on a computer, so they follow the chat's
 tool-approval policy (the approval card on Ask; no card on always-allow); `agent_sessions` and
 `agent_read` never ask. A scheduled chat run on Ask refuses the two acting tools, as it refuses any
-tool that needs approval. A new session gets the project profile's permission word, or **Ask** when
-there is no profile (or the model names a different computer or workspace than the profile's); the
+tool that needs approval. A new session begins in the user's **Begin in** (Settings → Agents → New coding sessions, Ask by default) and uses their **Model** when the computer offers it (else the computer's default, with a note in the result); the
 fixed floor still applies. The approvals a running session raises appear in the Needs-you inbox,
 as for any session. The computer pays with its own credential, as for scheduled runs.
 
@@ -754,13 +752,16 @@ plain message. The tools follow the [7-day sign-in](#the-7-day-sign-in) rule: ol
 refuse and tell the user to sign in again. Every start and send writes a `/code` audit row
 (`agent.start`, `agent.send`) with the source chat id, never the prompt.
 
-**The project agent profile.** Under a project's settings each user can name their own default
-computer and workspace (and mode, model and permission word) for that project's chats. It is stored per
-project and user (`projectAgentProfiles`), never on the project: a project can be shared, a computer is
-one user's. The API is `GET | PUT | DELETE /api/v2/projects/[id]/agent-profile`, for the caller's own
-profile and any user who can open the project; the computer and workspace are validated like a
-schedule's, and the names shown are resolved by the server. The chat is told the project's default
-target in its tool preprompt. A profile is erased with the project and with its user.
+**The target comes from the conversation.** There is no per-project computer or workspace (the project
+agent profile was removed, ADR 0106 amendment 2026-12-14). The tool preprompt tells the model to choose
+a computer and workspace with `agent_sessions` and to ask the user when it cannot tell; `agent_start`
+without `deviceId` and `workspaceId` is refused with that advice, except when the user has exactly one
+online computer with exactly one workspace, which it then uses. The model never chooses the step or
+overrides the model default (it may pass an explicit `modelId`, which wins). The defaults are
+`sessionStartStep` and `sessionStartModel` on the user's `agentReviewUserSettings` row, set through
+`PUT /api/v2/code/auto-approval/settings` (the model must be in the catalogue the user sees) and read by
+`GET /api/v2/code/auto-approval` for the panel's dialog and the schedule editor. The old
+`projectAgentProfiles` collection is dropped at start (`dropProjectAgentProfiles`).
 
 ## When it does not work
 

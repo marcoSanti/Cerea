@@ -275,23 +275,6 @@ export async function setSessionConnectorKeys(
 	return inherited.filter((k) => wanted.has(k));
 }
 
-/**
- * A project's agent profile narrows the sessions the project starts to the connectors it names
- * (those still on the user's list; one that has since left the list is ignored). A profile with
- * no connectors does not narrow.
- */
-export async function narrowSessionToProfile(
-	userId: ObjectId,
-	deviceId: string,
-	sessionId: string,
-	only: string[]
-): Promise<void> {
-	if (only.length === 0) return;
-	const inherited = (await connectorOptions(userId, deviceId)).map((o) => o.key);
-	const keep = inherited.filter((k) => only.includes(k));
-	await setSessionConnectorKeys(userId, deviceId, sessionId, keep);
-}
-
 export interface SessionConnectorsNow {
 	/** On and usable now, resolved by the chat's own resolver. */
 	cerea: TurnConnector[];

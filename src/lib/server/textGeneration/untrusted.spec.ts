@@ -123,7 +123,7 @@ function everyBuiltin(): BuiltinTool[] {
 		},
 		modelArtifacts: { supportsArtifacts: true, supportsTools: true, artifactsMode: "tool" },
 		delegation: { models: [{ id: "m", name: "m" } as never] },
-		agentSessions: {},
+		agentSessions: true,
 		browse: {
 			machines: [{ id: "a".repeat(24), name: "Laptop" }],
 			settings: {

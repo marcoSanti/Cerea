@@ -69,6 +69,9 @@
 	let showPrompt = $state(false);
 	let perClass = $state<Record<PermissionClass, ReviewAnswerer>>({ ...PER_CLASS_DEFAULTS });
 	let sessionStartStep = $state<PermissionStep>("ask");
+	/** "" is the computer's default. */
+	let sessionStartModel = $state("");
+	let sessionModels = $state<{ id: string; name: string }[]>([]);
 	let saved = $state<string>("");
 
 	let busy = $state(false);
@@ -86,7 +89,15 @@
 	const storedInstructions = () => (isDefault ? "" : instructions.trim());
 
 	const snapshot = () =>
-		JSON.stringify([enabled, modelId, threshold, storedInstructions(), perClass, sessionStartStep]);
+		JSON.stringify([
+			enabled,
+			modelId,
+			threshold,
+			storedInstructions(),
+			perClass,
+			sessionStartStep,
+			sessionStartModel,
+		]);
 	const dirty = $derived(snapshot() !== saved);
 
 	const marker = $derived(FENCE_MARKERS.find((x) => instructions.includes(x)) ?? null);
@@ -108,7 +119,9 @@
 			instructions: string;
 			perClass: Record<PermissionClass, ReviewAnswerer>;
 			sessionStartStep?: PermissionStep | null;
+			sessionStartModel?: string | null;
 		};
+		sessionModels?: { id: string; name: string }[];
 		deploymentEnabled: boolean;
 		killSwitchOn: boolean;
 		decisionModels: string[];
@@ -122,6 +135,8 @@
 		instructions = s.instructions.trim() ? s.instructions : data.frame.defaultInstructions;
 		perClass = { ...PER_CLASS_DEFAULTS, ...s.perClass, loop: "you" };
 		sessionStartStep = s.sessionStartStep ?? "ask";
+		sessionStartModel = s.sessionStartModel ?? "";
+		sessionModels = data.sessionModels ?? [];
 		deploymentEnabled = data.deploymentEnabled;
 		killSwitchOn = data.killSwitchOn;
 		decisionModels = data.decisionModels;
@@ -189,6 +204,7 @@
 					instructions: storedInstructions(),
 					perClass,
 					sessionStartStep,
+					sessionStartModel: sessionStartModel || null,
 				}),
 			});
 			if (!response.ok) throw new Error(await problem(response));
@@ -506,27 +522,49 @@
 				</div>
 			{/if}
 
-			<div class="flex flex-col gap-1" data-testid="agents-start-step">
-				<label for="agents-start-step-select" class="text-sm font-medium"
-					>{m["workspace.agents.start_step"]()}</label
-				>
-				<select
-					id="agents-start-step-select"
-					class={SELECT_NATIVE}
-					bind:value={sessionStartStep}
-					data-testid="agents-start-step-select"
-				>
-					<option value="deny">{m["code.permission_mode.plan"]()}</option>
-					<option value="ask">{m["code.permission_mode.ask"]()}</option>
-					<option value="auto">{m["code.permission_mode.auto"]()}</option>
-					<option value="allow">{m["code.permission_mode.allow"]()}</option>
-				</select>
-				<p class="text-sm text-ink-muted">{m["workspace.agents.start_step_help"]()}</p>
-				{#if sessionStartStep === "auto" && noDecisionModel}
-					<p class="text-sm text-warn" data-testid="agents-start-step-no-model">
-						{m["code.auto.no_model"]()}
-					</p>
-				{/if}
+			<div class="flex flex-col gap-3" data-testid="agents-start-step">
+				<h3 class="text-sm font-medium">{m["workspace.agents.start_title"]()}</h3>
+				<p class="text-sm text-ink-muted">{m["workspace.agents.start_help"]()}</p>
+				<div class="flex flex-col gap-1">
+					<label for="agents-start-step-select" class="text-sm font-medium"
+						>{m["workspace.agents.start_step"]()}</label
+					>
+					<select
+						id="agents-start-step-select"
+						class={SELECT_NATIVE}
+						bind:value={sessionStartStep}
+						data-testid="agents-start-step-select"
+					>
+						<option value="deny">{m["code.permission_mode.plan"]()}</option>
+						<option value="ask">{m["code.permission_mode.ask"]()}</option>
+						<option value="auto">{m["code.permission_mode.auto"]()}</option>
+						<option value="allow">{m["code.permission_mode.allow"]()}</option>
+					</select>
+					{#if sessionStartStep === "auto" && noDecisionModel}
+						<p class="text-sm text-warn" data-testid="agents-start-step-no-model">
+							{m["code.auto.no_model"]()}
+						</p>
+					{/if}
+				</div>
+				<div class="flex flex-col gap-1">
+					<label for="agents-start-model-select" class="text-sm font-medium"
+						>{m["workspace.agents.start_model"]()}</label
+					>
+					<select
+						id="agents-start-model-select"
+						class={SELECT_NATIVE}
+						bind:value={sessionStartModel}
+						data-testid="agents-start-model-select"
+					>
+						<option value="">{m["workspace.agents.start_model_default"]()}</option>
+						{#each sessionModels as model (model.id)}
+							<option value={model.id}>{model.name}</option>
+						{/each}
+						{#if sessionStartModel && !sessionModels.some((x) => x.id === sessionStartModel)}
+							<option value={sessionStartModel}>{sessionStartModel}</option>
+						{/if}
+					</select>
+				</div>
 			</div>
 
 			<fieldset class="flex flex-col gap-2">

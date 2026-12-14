@@ -57,6 +57,7 @@ export function defaultSettings(): AgentReviewSettings {
 		perClass: { ...PER_CLASS_DEFAULTS },
 		maxPerHourPerMachine: MAX_PER_HOUR_DEFAULT,
 		sessionStartStep: "ask",
+		sessionStartModel: null,
 	};
 }
 
@@ -103,6 +104,10 @@ export function normalize(
 		sessionStartStep: PERMISSION_STEPS.includes(raw.sessionStartStep as PermissionStep)
 			? (raw.sessionStartStep as PermissionStep)
 			: "ask",
+		sessionStartModel:
+			typeof raw.sessionStartModel === "string" && raw.sessionStartModel.trim()
+				? raw.sessionStartModel.trim()
+				: null,
 		updatedAt: raw.updatedAt,
 	};
 }
@@ -177,15 +182,24 @@ export async function saveUserReviewSettings(
 		perClass?: Partial<AgentReviewSettings["perClass"]>;
 	}
 ): Promise<AgentReviewSettings> {
-	// The start step is saved with the rest, but a save that does not carry it keeps the stored one.
+	// The start step and model are saved with the rest, but a save that does not carry them keeps
+	// the stored ones.
+	const stored =
+		input.sessionStartStep === undefined || input.sessionStartModel === undefined
+			? await collections.agentReviewUserSettings.findOne({ userId })
+			: null;
 	const keptStep =
 		input.sessionStartStep === undefined
-			? ((await collections.agentReviewUserSettings.findOne({ userId }))?.sessionStartStep ??
-				undefined)
+			? (stored?.sessionStartStep ?? undefined)
 			: input.sessionStartStep;
+	const keptModel =
+		input.sessionStartModel === undefined
+			? (stored?.sessionStartModel ?? null)
+			: input.sessionStartModel;
 	const next = normalize({
 		...input,
 		sessionStartStep: keptStep,
+		sessionStartModel: keptModel,
 		perClass: { ...PER_CLASS_DEFAULTS, ...input.perClass },
 	});
 	if (
@@ -255,9 +269,13 @@ export function autoClassMap(perClass: AgentReviewSettings["perClass"]): AutoCla
 	return out;
 }
 
-/** The step a session started from a chat begins in when no project profile applies (default Ask). */
-export async function sessionStartStepFor(userId: ObjectId): Promise<PermissionStep> {
-	return (await getUserReviewSettings(userId)).sessionStartStep;
+/** The user's "New coding sessions" defaults (ADR 0106, 2026-12-14): Begin in (default Ask) and
+ * Model (null: the computer's default). */
+export async function sessionStartDefaultsFor(
+	userId: ObjectId
+): Promise<{ step: PermissionStep; modelId: string | null }> {
+	const s = await getUserReviewSettings(userId);
+	return { step: s.sessionStartStep, modelId: s.sessionStartModel };
 }
 
 export async function autoClassesFor(userId: ObjectId): Promise<AutoClasses> {
@@ -372,6 +390,8 @@ export async function autoApprovalAvailability(
 	degraded: boolean;
 	/** The catalogue has no `kind: decision` model for this user, so Auto falls back to Ask. */
 	noDecisionModel: boolean;
+	/** The user's "New coding sessions" defaults: the panel's dialog preselects them. */
+	sessionStart: { step: PermissionStep; modelId: string | null };
 }> {
 	const s = await effectiveReviewSettings(userId);
 	const probe = await probeDecisionModels(token);
@@ -381,5 +401,6 @@ export async function autoApprovalAvailability(
 		degraded: reviewerDegraded(),
 		// An unreachable catalogue is unknown, not empty: only a reachable empty list, or no gateway, says none.
 		noDecisionModel: probe.models.length === 0 && (probe.reachable || !probe.configured),
+		sessionStart: { step: s.sessionStartStep, modelId: s.sessionStartModel },
 	};
 }

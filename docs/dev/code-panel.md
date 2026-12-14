@@ -15,9 +15,9 @@ is `docs/adr/0106-chat-drives-agent-sessions.md` in the ai-stack repository, the
 - `src/lib/server/code/agentSessions.ts`: the session-starting code **shared** with the scheduled
   executor (`scheduleAgentExecutor.ts`): create/reuse, mode/model, the permission word, the prompt.
   Change it there so the two cannot drift.
-- `src/lib/server/projectAgentProfiles.ts` and `routes/api/v2/projects/[id]/agent-profile`: a user's own
-  default target per project (`projectAgentProfiles`, unique on project and user), registered in
-  `userKeyedCollections.ts` and deleted with the project.
+- The user's defaults for new sessions (`sessionStartStep`, `sessionStartModel`, ADR 0106 amendment
+  2026-12-14): `agentReview.ts` (`sessionStartDefaultsFor`) and `startSession` in `agentSessionTools.ts`
+  (`sessionModel` falls back to the computer's default with a note). There is no per-project target.
 - The shapes both sides share: `src/lib/types/AgentSession.ts` and `MessageAgentSessionUpdate`.
 - Rules to keep: only the caller's own devices (any other id reads as not existing); the 7-day
   sign-in refusal; `agent_send` never changes a session's permission word; every start and send

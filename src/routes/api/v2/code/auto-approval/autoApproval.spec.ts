@@ -8,6 +8,7 @@ import superjson from "superjson";
 import { ObjectId } from "mongodb";
 
 const state = vi.hoisted(() => ({
+	catalogue: ["pystino/alpha", "pystino/beta"] as string[],
 	models: ["judge"] as string[],
 	reachable: true,
 	configured: true,
@@ -18,6 +19,11 @@ vi.mock("$lib/server/codeDevices", async (importOriginal) => ({
 }));
 vi.mock("$lib/server/logger", () => ({
 	logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+}));
+vi.mock("$lib/server/visibleModels", () => ({
+	visibleModels: vi.fn(async () =>
+		state.catalogue.map((id) => ({ id, name: id, displayName: id.split("/")[1] }))
+	),
 }));
 vi.mock("$lib/server/agentReviewModels", () => ({
 	probeDecisionModels: vi.fn(async () => ({
@@ -108,6 +114,72 @@ describe("the session start step setting", () => {
 			sessionStartStep: 7,
 		} as never);
 		expect(await stepOf(alice)).toBe("ask");
+	});
+});
+
+describe("the session start model setting", () => {
+	const view = async (userId: ObjectId) =>
+		(await (await GET_SETTINGS(as(userId))).json()) as {
+			settings: { sessionStartModel: string | null };
+			sessionModels: { id: string; name: string }[];
+		};
+
+	it("defaults to the computer's default, lists the catalogue, and round-trips a catalogue model", async () => {
+		const first = await view(alice);
+		expect(first.settings.sessionStartModel).toBeNull();
+		expect(first.sessionModels.map((x) => x.id)).toEqual(["pystino/alpha", "pystino/beta"]);
+		expect(
+			await status(
+				() =>
+					PUT_SETTINGS(
+						as(alice, { ...mine, sessionStartModel: "pystino/beta" })
+					) as Promise<Response>
+			)
+		).toBe(200);
+		expect((await view(alice)).settings.sessionStartModel).toBe("pystino/beta");
+		expect((await view(bob)).settings.sessionStartModel).toBeNull();
+	});
+
+	it("is kept by a save that omits it, and null goes back to the computer's default", async () => {
+		await PUT_SETTINGS(as(alice, { ...mine, sessionStartModel: "pystino/alpha" }));
+		await PUT_SETTINGS(as(alice, mine));
+		expect((await view(alice)).settings.sessionStartModel).toBe("pystino/alpha");
+		await PUT_SETTINGS(as(alice, { ...mine, sessionStartModel: null }));
+		expect((await view(alice)).settings.sessionStartModel).toBeNull();
+	});
+
+	it("refuses a model that is not in the user's catalogue, but keeps a stored one that has left it", async () => {
+		expect(
+			await status(
+				() =>
+					PUT_SETTINGS(
+						as(alice, { ...mine, sessionStartModel: "pystino/ghost" })
+					) as Promise<Response>
+			)
+		).toBe(400);
+		expect((await view(alice)).settings.sessionStartModel).toBeNull();
+		await PUT_SETTINGS(as(alice, { ...mine, sessionStartModel: "pystino/beta" }));
+		state.catalogue = ["pystino/alpha"];
+		// Saving something else with the same stored model is not blocked.
+		expect(
+			await status(
+				() =>
+					PUT_SETTINGS(
+						as(alice, { ...mine, threshold: 0.8, sessionStartModel: "pystino/beta" })
+					) as Promise<Response>
+			)
+		).toBe(200);
+		state.catalogue = ["pystino/alpha", "pystino/beta"];
+	});
+
+	it("reaches the panel's dialog with the step through GET /auto-approval", async () => {
+		await PUT_SETTINGS(
+			as(alice, { ...mine, sessionStartStep: "deny", sessionStartModel: "pystino/alpha" })
+		);
+		const answer = superjson.parse<{ sessionStart: { step: string; modelId: string | null } }>(
+			await (await GET(as(alice))).text()
+		);
+		expect(answer.sessionStart).toEqual({ step: "deny", modelId: "pystino/alpha" });
 	});
 });
 

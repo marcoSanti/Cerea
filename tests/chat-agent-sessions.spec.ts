@@ -45,7 +45,7 @@ test.describe("chat drives agent sessions: real machine", () => {
 		machine = null;
 	});
 
-	test("start, read, prompt, refusals and the card, through a project's chat", async ({
+	test("start, read, prompt, refusals and the card, through a chat", async ({
 		page,
 		db,
 		session,
@@ -109,29 +109,29 @@ test.describe("chat drives agent sessions: real machine", () => {
 			(await codeGet<{ agents: CodeAgent[] }>(`v1/agents?device=${deviceId}`)).agents ?? [];
 		const agentNamed = async (title: string) => (await agents()).find((a) => a.title === title);
 
-		// -- A project with an agent profile on that machine + workspace, permission Allow. --
-		const projectRes = await page.request.post(`${E2E_APP_URL}/api/v2/projects`, {
-			headers: { origin: E2E_APP_URL },
-			data: { name: "Agents project" },
-		});
-		expect(projectRes.ok()).toBe(true);
-		const { id: projectId } = (await projectRes.json()) as { id: string };
-		expect(projectId).toBeTruthy();
-		const putProfile = async (permissionMode: "ask" | "allow") => {
-			const res = await page.request.put(
-				`${E2E_APP_URL}/api/v2/projects/${projectId}/agent-profile`,
-				{ headers: { origin: E2E_APP_URL }, data: { deviceId, workspaceId, permissionMode } }
-			);
+		// -- The user's own "Begin in" for new coding sessions (Settings -> Agents), here Allow. --
+		const putBeginIn = async (sessionStartStep: "ask" | "allow") => {
+			const res = await page.request.put(`${E2E_APP_URL}/api/v2/code/auto-approval/settings`, {
+				headers: { origin: E2E_APP_URL },
+				data: {
+					enabled: false,
+					decisionModelId: null,
+					threshold: 0.85,
+					instructions: "",
+					sessionStartStep,
+				},
+			});
 			expect(res.ok(), await res.text()).toBe(true);
-			return (await res.json()) as { permissionMode: string; labels: { device: string } };
+			return ((await res.json()) as { settings: { sessionStartStep: string } }).settings
+				.sessionStartStep;
 		};
-		expect((await putProfile("allow")).permissionMode).toBe("allow");
+		expect(await putBeginIn("allow")).toBe("allow");
 
 		// -- Chat helpers. --
-		const newConversation = async (inProject: boolean): Promise<string> => {
+		const newConversation = async (): Promise<string> => {
 			const res = await page.request.post(`${E2E_APP_URL}/conversation`, {
 				headers: { origin: E2E_APP_URL, "content-type": "application/json" },
-				data: { model: "test-org/test-model", ...(inProject ? { projectId } : {}) },
+				data: { model: "test-org/test-model" },
 			});
 			expect(res.ok(), await res.text()).toBe(true);
 			return ((await res.json()) as { conversationId: string }).conversationId;
@@ -190,8 +190,8 @@ test.describe("chat drives agent sessions: real machine", () => {
 			await last.getByRole("button", { name: "Allow once" }).click();
 		};
 
-		// ===== a. In the project: agent_sessions, then agent_start with the profile's defaults. =====
-		const conversationId = await newConversation(true);
+		// ===== a. agent_sessions, then agent_start with no target: the only machine and workspace. =====
+		const conversationId = await newConversation();
 		await page.goto(`${E2E_APP_BASE}/conversation/${conversationId}`);
 		await turn(
 			conversationId,
@@ -207,13 +207,14 @@ test.describe("chat drives agent sessions: real machine", () => {
 		expect(listed).toContain("[Result of agent_sessions");
 		expect(listed).toContain(started.name);
 		expect(listed).toContain(workspaceId);
-		expect(listed).toContain('"permissionMode":"allow"');
+		// There is no per-project target any more: the model picks from this list.
+		expect(listed).not.toContain("projectDefault");
 		// Nothing was gated or created yet.
 		expect(await agents()).toHaveLength(0);
 
 		await turn(
 			conversationId,
-			// No deviceId / workspaceId: the project's default fills them.
+			// No deviceId / workspaceId: the user has one online machine with one workspace.
 			{ name: "agent_start", args: { prompt: FIRST_PROMPT, title: "Changelog run" } },
 			"Started the session.",
 			"Start an agent on the changelog"
@@ -228,7 +229,7 @@ test.describe("chat drives agent sessions: real machine", () => {
 		await turnTwo.getByRole("button", { name: "Allow once" }).click();
 		await expect(turnTwo).toContainText("Started the session.", { timeout: 60_000 });
 
-		// The session exists on the machine, in that workspace, with the profile's word.
+		// The session exists on the machine, in that workspace, with the user's Begin in (Allow).
 		await expect
 			.poll(async () => (await agentNamed("Changelog run"))?.permissionMode, {
 				timeout: 30_000,
@@ -250,7 +251,7 @@ test.describe("chat drives agent sessions: real machine", () => {
 		// b (part). The card's state settles: the real opencode answers and the session goes idle.
 		await expect(card).toHaveAttribute("data-state", "idle", { timeout: 90_000 });
 
-		// "Open in /code" lands on that session, under the profile's Allow.
+		// "Open in /code" lands on that session, under the user's Begin in (Allow).
 		await card.getByRole("link", { name: /Open .* in \/code/ }).click();
 		await expect(page).toHaveURL(
 			new RegExp(`/code\\?device=${deviceId}&ws=.*&agent=${created.id}`)
@@ -276,8 +277,8 @@ test.describe("chat drives agent sessions: real machine", () => {
 		expect(read).toContain('"state":"idle"');
 		expect(read).toContain(MACHINE_ANSWER);
 
-		// ===== c. agent_send keeps the session's own word, not the profile's (now Ask). =====
-		expect((await putProfile("ask")).permissionMode).toBe("ask");
+		// ===== c. agent_send keeps the session's own word, not the user's Begin in (now Ask). =====
+		expect(await putBeginIn("ask")).toBe("ask");
 		await turn(
 			conversationId,
 			{ name: "agent_send", args: { deviceId, sessionId: created.id, prompt: SECOND_PROMPT } },
@@ -303,7 +304,7 @@ test.describe("chat drives agent sessions: real machine", () => {
 				{ timeout: 60_000 }
 			)
 			.toBe(true);
-		// ...and the session still has its own word, neither the profile's Ask nor a reset.
+		// ...and the session still has its own word, neither the new Begin in (Ask) nor a reset.
 		await expect
 			.poll(async () => (await agentNamed("Changelog run"))?.state, {
 				timeout: 90_000,
@@ -312,8 +313,8 @@ test.describe("chat drives agent sessions: real machine", () => {
 		expect((await agentNamed("Changelog run"))?.permissionMode).toBe("allow");
 		expect(await agents()).toHaveLength(1);
 
-		// ===== d. Outside the project, agent_start creates the session on Ask. =====
-		const looseId = await newConversation(false);
+		// ===== d. With explicit ids, agent_start begins in the user's current Begin in (Ask). =====
+		const looseId = await newConversation();
 		await page.goto(`${E2E_APP_BASE}/conversation/${looseId}`);
 		await turn(
 			looseId,
@@ -322,7 +323,7 @@ test.describe("chat drives agent sessions: real machine", () => {
 				args: { prompt: "Look around the repo", title: "Loose run", deviceId, workspaceId },
 			},
 			"Started the loose one.",
-			"Start one outside the project"
+			"Start another one"
 		);
 		await approve("agent_start");
 		await expect(assistant(page).last()).toContainText("Started the loose one.", {
