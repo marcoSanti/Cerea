@@ -63,6 +63,7 @@ import type { ConfigKey } from "$lib/types/ConfigKey";
 import type { Skill } from "$lib/types/Skill";
 import type { Memory } from "$lib/types/Memory";
 import { dropPerModelPrompts } from "$lib/server/dropPerModelPrompts";
+import { dropProjectAgentProfiles } from "$lib/server/dropProjectAgentProfiles";
 import type { Schedule, ScheduleCount, ScheduleGrant, ScheduleRun } from "$lib/types/Schedule";
 import type { ToolRun } from "$lib/types/ToolRun";
 import type { PushSubscriptionRow } from "$lib/types/PushSubscription";
@@ -70,7 +71,6 @@ import type { CustomModel } from "$lib/types/CustomModel";
 import type { ProjectMemory } from "$lib/types/ProjectMemory";
 import type { CodeSessionConnectorsRow } from "$lib/types/CodeSessionConnectors";
 import type { CodeReviewMarkRow } from "$lib/types/CodeReviewMark";
-import type { ProjectAgentProfileRow } from "$lib/types/ProjectAgentProfileRow";
 import type { AgentSessionChat, ChatWake } from "$lib/types/AgentWake";
 import type { ProjectDocument } from "$lib/types/ProjectDocument";
 import type { CodeAuditEntry, CodeDevice } from "$lib/types/CodeAgent";
@@ -294,9 +294,6 @@ export class Database {
 		// The Tools history: one row per upload to Transcription / Document extraction, owning the
 		// file and results in the bucket under `tool:<id>` (see `ToolRun`).
 		const toolRuns = db.collection<ToolRun>("toolRuns");
-		// One person's default coding-agent target for a project's chats (ADR 0106):
-		// per (project, user), because a project can be shared and a machine is one user's.
-		const projectAgentProfiles = db.collection<ProjectAgentProfileRow>("projectAgentProfiles");
 		// Which chat a coding-agent session was started or last prompted from, and the queue of
 		// pick-ups for when it ends (ADR 0106 amendment).
 		const agentSessionChats = db.collection<AgentSessionChat>("agentSessionChats");
@@ -394,7 +391,6 @@ export class Database {
 			projectMemories,
 			projectDocuments,
 			toolRuns,
-			projectAgentProfiles,
 			agentSessionChats,
 			chatWakes,
 			vectorStores,
@@ -470,7 +466,6 @@ export class Database {
 			projectMemories,
 			projectDocuments,
 			toolRuns,
-			projectAgentProfiles,
 			agentSessionChats,
 			chatWakes,
 			mcpConnectors,
@@ -718,13 +713,6 @@ export class Database {
 		toolRuns
 			.createIndex({ userId: 1, tool: 1, _id: -1 })
 			.catch((e) => logger.error(e, "Error creating index for toolRuns by user"));
-		// One profile per (project, user); also the lookup a chat in the project makes.
-		projectAgentProfiles
-			.createIndex({ projectId: 1, userId: 1 }, { unique: true })
-			.catch((e) => logger.error(e, "Error creating index for projectAgentProfiles"));
-		projectAgentProfiles
-			.createIndex({ userId: 1 })
-			.catch((e) => logger.error(e, "Error creating index for projectAgentProfiles by userId"));
 		// One row per (user, machine, session); expires 30 days after the last prompt.
 		agentSessionChats
 			.createIndex({ userId: 1, deviceId: 1, sessionId: 1 }, { unique: true })
@@ -964,6 +952,11 @@ export class Database {
 		dropPerModelPrompts(settings)
 			.then((n) => n > 0 && logger.info({ n }, "[settings] Dropped stored per-model prompts"))
 			.catch((e) => logger.error(e, "Error dropping stored per-model prompts"));
+		// The project agent profile is gone (ADR 0106, 2026-12-14); drop what is still stored.
+		// Floats like the build above: nothing reads the collection any more.
+		dropProjectAgentProfiles(this.getClient().db(settings.dbName))
+			.then((dropped) => dropped && logger.info("[projects] Dropped the old agent profiles"))
+			.catch((e) => logger.error(e, "Error dropping the old project agent profiles"));
 		// Not unique any more (ADR 0093 §3.3): with resolution keyed on
 		// `gatewayUserId`, one `(issuer, hfUserId)` can legitimately appear on a
 		// stale record and on the record it will merge into — the old unique

@@ -51,7 +51,7 @@ rename it" in the connectors list, and it works again once it is renamed.
 ## Coding agents
 
 Your connectors can also reach a coding agent on one of your computers, off by
-default: switch them on for one session or as a project's default. The agent
+default: switch them on for one session. The agent
 then has `connector_list` and `connector_call`, Cerea runs each call with your
 own sign-in or key, and the credential never reaches the computer. See
 [Connectors for an agent](code-panel.md#connectors-for-an-agent).

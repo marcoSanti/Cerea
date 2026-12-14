@@ -1,0 +1,22 @@
+/**
+ * The wording the chat shows the model about the coding-agent tools (ADR 0106), kept apart from the
+ * tools' code so the routing eval (`scripts/routing-eval.ts`) can send the same text without loading
+ * the server.
+ */
+
+/** Said once, with the tools (the `preprompt` of `agent_start`). */
+export const AGENT_START_PREPROMPT =
+	"agent_start and agent_send hand work to a coding agent on the user's own machine and return at once: " +
+	"never wait for the result. Tell the user the session was started or prompted. When it finishes or fails " +
+	"this chat is picked up again by a message naming the session (read it then with agent_read; until then " +
+	"read it only when the user asks). Write the prompt self-contained: the agent cannot see this chat. " +
+	"When something has to be done or checked on one of the user's computers (running commands, reading logs " +
+	"or service status, editing files), do it yourself: prompt an idle session there with agent_send, or start " +
+	"one with agent_start. Do not give the user commands to run, unless they ask for the commands themselves. " +
+	"If the result says the user's default model was not available on that machine, tell the user.";
+
+/** Which machine and workspace, and what the model does not choose. */
+export const AGENT_TARGET_LINE =
+	" Choose the machine and workspace from the conversation with agent_sessions, and ask the user when you cannot tell; " +
+	"if the user has only one machine online with one workspace, omit both. You do not choose how the session begins or " +
+	"which model it uses: the user's own settings decide, so omit modelId unless the user asked for a model.";

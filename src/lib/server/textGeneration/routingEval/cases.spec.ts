@@ -23,6 +23,7 @@ describe("routing eval cases", () => {
 				"kb",
 				"past-chats",
 				"knowledge",
+				"agent",
 				"none",
 			])
 		);
@@ -146,5 +147,16 @@ describe("the search tool cases (ADR 0139)", () => {
 		expect(classify({ name: "search_knowledge", args: { query: "payroll" } })).toBe("knowledge");
 		expect(bodyOf([])).toBe("none");
 		expect(tally([{ id: "chats-percent-no", got: "none" }]).hits).toBe(1);
+	});
+
+	it("counts a prompt or a start on a session as the agent body", () => {
+		expect(classify({ name: "agent_send", args: {} })).toBe("agent");
+		expect(
+			bodyOf([
+				{ name: "agent_sessions", args: {} },
+				{ name: "agent_start", args: {} },
+			])
+		).toBe("agent");
+		expect(bodyOf([{ name: "agent_sessions", args: {} }])).toBe("none");
 	});
 });

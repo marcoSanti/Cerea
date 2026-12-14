@@ -8,7 +8,7 @@ import { randomUUID } from "node:crypto";
 import { WebSocketServer } from "ws";
 import { ObjectId } from "mongodb";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { collections, ready } from "$lib/server/database";
+import { collections, Database, ready } from "$lib/server/database";
 import { cleanupTestData, createTestUser } from "$lib/server/api/__tests__/testHelpers";
 import { testRequest } from "$lib/server/__tests__/testRequest";
 import { OpError, type Part, type Session } from "$lib/types/machineProtocol";
@@ -19,7 +19,6 @@ import { PATCH as devicesPATCH } from "../../../../routes/api/v2/code/devices/+s
 import { FakeMachine } from "../../../../../tests/fake-machine";
 import { resumeParkedToolCall } from "$lib/server/mcp/resumeElicitation";
 import { saveUserReviewSettings } from "$lib/server/agentReview";
-import { saveProjectAgentProfile } from "$lib/server/projectAgentProfiles";
 import { getEnabledBuiltinTools } from "./index";
 import {
 	AGENT_READ_TOOL_NAME,
@@ -198,7 +197,6 @@ beforeEach(async () => {
 
 afterEach(async () => {
 	for (const m of machines.splice(0)) m.close();
-	await collections.projectAgentProfiles.deleteMany({});
 	await collections.agentReviewUserSettings.deleteMany({});
 	await collections.projects.deleteMany({});
 	await collections.codeAudit.deleteMany({});
@@ -206,16 +204,9 @@ afterEach(async () => {
 });
 
 describe("agent_sessions", () => {
-	it("lists the caller's own machines with workspaces and sessions, and the project default", async () => {
+	it("lists the caller's own machines with workspaces and sessions", async () => {
 		addSession(machine, { title: "Refactor", status: "busy" });
 		addSession(machine, { title: "Review", pendingPermissions: 1 });
-		const projectId = await projectWithConversation();
-		const saved = await saveProjectAgentProfile(projectId, person.user._id, {
-			deviceId,
-			workspaceId: "ws1",
-			permissionMode: "allow",
-		});
-		expect(saved.ok).toBe(true);
 
 		const out = parse(await run(AGENT_SESSIONS_TOOL_NAME, {}));
 		const [m] = out.machines as Array<{ sessions: Array<{ title: string; state: string }> }>;
@@ -228,12 +219,7 @@ describe("agent_sessions", () => {
 			["Refactor", "working"],
 			["Review", "needs-you"],
 		]);
-		expect(out.projectDefault).toMatchObject({
-			deviceId,
-			workspaceId: "ws1",
-			workspace: "repo",
-			permissionMode: "allow",
-		});
+		expect(out.projectDefault).toBeUndefined();
 	});
 
 	it("never shows another user's machine", async () => {
@@ -255,7 +241,7 @@ describe("agent_sessions", () => {
 });
 
 describe("agent_start", () => {
-	it("without a project profile starts on Ask, sends the prompt and returns at once with the ids", async () => {
+	it("with no settings starts on Ask, sends the prompt and returns at once with the ids", async () => {
 		const outcome = await run(AGENT_START_TOOL_NAME, {
 			deviceId,
 			workspaceId: "ws1",
@@ -290,88 +276,7 @@ describe("agent_start", () => {
 		]);
 	});
 
-	it("with a project profile uses its machine, workspace, mode, model and permission word", async () => {
-		const projectId = await projectWithConversation();
-		await saveProjectAgentProfile(projectId, person.user._id, {
-			deviceId,
-			workspaceId: "ws1",
-			permissionMode: "allow",
-			modeId: "build",
-			modelId: "pystino/mock-model",
-		});
-		const out = parse(await run(AGENT_START_TOOL_NAME, { prompt: "Ship it" }));
-		const session = machine.model.sessions.find((s) => s.id === out.sessionId);
-		expect(session).toMatchObject({
-			permissionMode: "allow",
-			modeId: "build",
-			modelId: "pystino/mock-model",
-		});
-		expect(ops("session.setPermissionMode")[0].args).toMatchObject({ mode: "allow" });
-	});
-
-	it("narrows the user's list to the project's connectors for the session it starts, before the prompt", async () => {
-		const { seal } = await import("$lib/server/mcp/secretBox");
-		const connector = {
-			_id: new ObjectId(),
-			userId: person.user._id,
-			scope: "user" as const,
-			name: "Tracker",
-			url: "https://tracker.test/mcp",
-			auth: "token" as const,
-			tokenSealed: seal("t"),
-			createdAt: new Date(),
-			updatedAt: new Date(),
-		};
-		const second = { ...connector, _id: new ObjectId(), name: "Notes" };
-		await collections.mcpConnectors.insertMany([connector, second]);
-		try {
-			const projectId = await projectWithConversation();
-			const key = `connector:${connector._id}`;
-			const secondKey = `connector:${second._id}`;
-			const { setUserList } = await import("$lib/server/code/sessionConnectors");
-			await setUserList(person.user._id, { keys: [key, secondKey] });
-			await saveProjectAgentProfile(projectId, person.user._id, {
-				deviceId,
-				workspaceId: "ws1",
-				permissionMode: "ask",
-				connectorKeys: [key],
-			});
-			const out = parse(await run(AGENT_START_TOOL_NAME, { prompt: "Go" }));
-			const row = await collections.codeSessionConnectors.findOne({
-				userId: person.user._id,
-				deviceId,
-				sessionId: out.sessionId as string,
-			});
-			// The project narrows the list to its connector: the other is off for this session.
-			expect(row?.off).toEqual([secondKey]);
-		} finally {
-			await collections.mcpConnectors.deleteMany({ _id: { $in: [connector._id, second._id] } });
-			await collections.codeSessionConnectors.deleteMany({ userId: person.user._id });
-		}
-	});
-
-	it("falls back to Ask when the model names a target other than the profile's", async () => {
-		const projectId = await projectWithConversation();
-		await saveProjectAgentProfile(projectId, person.user._id, {
-			deviceId,
-			workspaceId: "ws1",
-			permissionMode: "allow",
-		});
-		machine.model.workspaces.push({
-			id: "ws2",
-			name: "docs",
-			path: "/work/docs",
-			createdAt: new Date().toISOString(),
-			isGitRepo: true,
-		});
-		const out = parse(await run(AGENT_START_TOOL_NAME, { prompt: "x", workspaceId: "ws2" }));
-		expect(machine.model.sessions.find((s) => s.id === out.sessionId)).toMatchObject({
-			workspaceId: "ws2",
-			permissionMode: "ask",
-		});
-	});
-
-	it("with no profile starts on the user's own default step: Auto carries their class map", async () => {
+	it("starts on the user's Begin in: Auto carries their class map", async () => {
 		await saveUserReviewSettings(person.user._id, {
 			sessionStartStep: "auto",
 			perClass: { edit: "run", web: "you" },
@@ -386,26 +291,99 @@ describe("agent_start", () => {
 		expect(created.autoClasses).toMatchObject({ edit: "run", web: "ask" });
 	});
 
-	it("a project profile that applies wins over the user's default step", async () => {
+	it("starts on Plan, then Allow, as the user's Begin in says", async () => {
 		await saveUserReviewSettings(person.user._id, { sessionStartStep: "deny" });
-		const projectId = await projectWithConversation();
-		await saveProjectAgentProfile(projectId, person.user._id, {
-			deviceId,
-			workspaceId: "ws1",
-			permissionMode: "allow",
-		});
-		const out = parse(await run(AGENT_START_TOOL_NAME, { prompt: "x" }));
-		expect(machine.model.sessions.find((s) => s.id === out.sessionId)).toMatchObject({
+		const plan = parse(
+			await run(AGENT_START_TOOL_NAME, { deviceId, workspaceId: "ws1", prompt: "x" })
+		);
+		expect(plan.permissionMode).toBe("Plan");
+		await saveUserReviewSettings(person.user._id, { sessionStartStep: "allow" });
+		const allow = parse(
+			await run(AGENT_START_TOOL_NAME, { deviceId, workspaceId: "ws1", prompt: "x" })
+		);
+		expect(allow.permissionMode).toBe("Allow");
+		expect(machine.model.sessions.find((x) => x.id === allow.sessionId)).toMatchObject({
 			permissionMode: "allow",
 		});
 	});
 
-	it("a target other than the profile's starts on the user's default, not the profile's", async () => {
-		await saveUserReviewSettings(person.user._id, { sessionStartStep: "deny" });
-		const out = parse(
-			await run(AGENT_START_TOOL_NAME, { deviceId, workspaceId: "ws1", prompt: "x" })
-		);
-		expect(out.permissionMode).toBe("Plan");
+	it("never reads an old project agent profile", async () => {
+		const projectId = await projectWithConversation();
+		const db = (await Database.getInstance()).getClient().db(collections.conversations.dbName);
+		await db.collection("projectAgentProfiles").insertOne({
+			projectId,
+			userId: person.user._id,
+			deviceId,
+			workspaceId: "ws1",
+			permissionMode: "allow",
+			modelId: "pystino/mock-model",
+			steps: 2,
+		});
+		// No target named: the old profile does not supply one (the only machine does), and its
+		// word and model do not apply.
+		const out = parse(await run(AGENT_START_TOOL_NAME, { prompt: "x" }));
+		expect(out.permissionMode).toBe("Ask");
+		const session = machine.model.sessions.find((x) => x.id === out.sessionId);
+		expect(session?.modelId ?? null).toBeNull();
+	});
+
+	describe("the user's default model", () => {
+		const offer = (...ids: Array<[string, boolean]>) => {
+			machine.model.models = ids.map(([id, isDefault]) => ({
+				id,
+				label: id.split("/")[1],
+				providerId: id.split("/")[0],
+				isDefault,
+			}));
+		};
+		const start = () => run(AGENT_START_TOOL_NAME, { deviceId, workspaceId: "ws1", prompt: "x" });
+
+		it("is used when the computer offers it", async () => {
+			offer(["pystino/alpha", true], ["pystino/beta", false]);
+			await saveUserReviewSettings(person.user._id, { sessionStartModel: "pystino/beta" });
+			const out = parse(await start());
+			expect(machine.model.sessions.find((x) => x.id === out.sessionId)?.modelId).toBe(
+				"pystino/beta"
+			);
+			expect(out.modelNote).toBeUndefined();
+		});
+
+		it("is not set when there is none: the computer's default runs", async () => {
+			offer(["pystino/alpha", true]);
+			const out = parse(await start());
+			expect(ops("session.setModel")).toHaveLength(0);
+			expect(
+				machine.model.sessions.find((x) => x.id === out.sessionId)?.modelId ?? null
+			).toBeNull();
+		});
+
+		it("falls back to the computer's default, and says so in plain words", async () => {
+			offer(["pystino/alpha", true]);
+			await saveUserReviewSettings(person.user._id, { sessionStartModel: "pystino/missing" });
+			const out = parse(await start());
+			expect(ops("session.setModel")).toHaveLength(0);
+			expect(out.modelNote).toBe(
+				"Your default model is not available on build box; it uses alpha."
+			);
+			expect(String(out.note)).toContain("Your default model is not available on build box");
+		});
+
+		it("is beaten by a model the model names", async () => {
+			offer(["pystino/alpha", true], ["pystino/beta", false], ["pystino/gamma", false]);
+			await saveUserReviewSettings(person.user._id, { sessionStartModel: "pystino/beta" });
+			const out = parse(
+				await run(AGENT_START_TOOL_NAME, {
+					deviceId,
+					workspaceId: "ws1",
+					prompt: "x",
+					modelId: "pystino/gamma",
+				})
+			);
+			expect(machine.model.sessions.find((x) => x.id === out.sessionId)?.modelId).toBe(
+				"pystino/gamma"
+			);
+			expect(out.modelNote).toBeUndefined();
+		});
 	});
 
 	it("an invalid stored step reads as Ask", async () => {
@@ -419,9 +397,31 @@ describe("agent_start", () => {
 		expect(out.permissionMode).toBe("Ask");
 	});
 
-	it("asks the model to choose when there is no profile and no target", async () => {
+	it("tells the model to pick with agent_sessions when it names no target and there are several", async () => {
+		machine.model.workspaces.push({
+			id: "ws2",
+			name: "docs",
+			path: "/work/docs",
+			createdAt: new Date().toISOString(),
+			isGitRepo: true,
+		});
 		expect(errorOf(await run(AGENT_START_TOOL_NAME, { prompt: "x" }))).toContain("agent_sessions");
+		// A machine without a workspace named is not a target either.
+		expect(errorOf(await run(AGENT_START_TOOL_NAME, { prompt: "x", deviceId }))).toContain(
+			"agent_sessions"
+		);
 		expect(ops("session.create")).toHaveLength(0);
+	});
+
+	it("tells the model to pick when the user has two machines online", async () => {
+		await pairFor(person);
+		expect(errorOf(await run(AGENT_START_TOOL_NAME, { prompt: "x" }))).toContain("agent_sessions");
+	});
+
+	it("uses the user's only online machine with its only workspace when none is named", async () => {
+		const out = parse(await run(AGENT_START_TOOL_NAME, { prompt: "x" }));
+		expect(out).toMatchObject({ started: true, deviceId, workspaceId: "ws1" });
+		expect(ops("session.create")).toHaveLength(1);
 	});
 
 	it("refuses another user's machine as if it did not exist, and touches nothing on it", async () => {
@@ -707,7 +707,7 @@ describe("agent_read", () => {
 });
 
 describe("offering the tools", () => {
-	const names = (agentSessions?: object, extra: object = {}) =>
+	const names = (agentSessions?: true, extra: object = {}) =>
 		getEnabledBuiltinTools({
 			conv: { _id: new ObjectId(), webSearch: false },
 			toolsEnabled: true,
@@ -722,15 +722,15 @@ describe("offering the tools", () => {
 			AGENT_SEND_TOOL_NAME,
 			AGENT_READ_TOOL_NAME,
 		]) {
-			expect(names({})).toContain(name);
+			expect(names(true)).toContain(name);
 			expect(names()).not.toContain(name);
 		}
-		expect(names({}, { toolsEnabled: false })).not.toContain(AGENT_START_TOOL_NAME);
+		expect(names(true, { toolsEnabled: false })).not.toContain(AGENT_START_TOOL_NAME);
 		expect(EXTERNAL_BUILTIN_TOOLS.has(AGENT_READ_TOOL_NAME)).toBe(true);
 		const tools = getEnabledBuiltinTools({
 			conv: { _id: new ObjectId(), webSearch: false },
 			toolsEnabled: true,
-			agentSessions: {},
+			agentSessions: true,
 		});
 		const read = tools.find((t) => t.name === AGENT_READ_TOOL_NAME);
 		expect(read?.definition.function.description?.endsWith(UNTRUSTED_DESCRIPTION_SUFFIX)).toBe(
@@ -742,30 +742,22 @@ describe("offering the tools", () => {
 		);
 	});
 
-	it("tells the model the project's default target, and that results are read later", () => {
-		const tool = createAgentSessionBuiltins({
-			profile: {
-				deviceId: "d1",
-				workspaceId: "w1",
-				permissionMode: "ask",
-				labels: { device: "build box", workspace: "repo" },
-				updatedAt: new Date().toISOString(),
-			},
-		}).find((t) => t.name === AGENT_START_TOOL_NAME);
-		expect(tool?.definition.function.description).toContain('"repo" on "build box"');
+	it("tells the model to pick the target and leave the step and model to the user, and that results are read later", () => {
+		const tool = createAgentSessionBuiltins().find((t) => t.name === AGENT_START_TOOL_NAME);
 		expect(tool?.preprompt).toContain("never wait");
+		expect(tool?.preprompt).toContain("agent_sessions");
+		expect(tool?.preprompt).not.toContain("project");
+		expect(tool?.definition.function.description).not.toContain("project");
 	});
 
 	it("is resolved for a person with /code, a paired machine, and nothing otherwise", async () => {
-		expect(await agentSessionsFor(person.locals, undefined)).toEqual({ profile: null });
+		expect(await agentSessionsFor(person.locals)).toBe(true);
 		flags.codeAgents = false;
-		expect(await agentSessionsFor(person.locals, undefined)).toBeUndefined();
+		expect(await agentSessionsFor(person.locals)).toBeUndefined();
 		flags.codeAgents = true;
 		const stranger = await createTestUser();
-		expect(await agentSessionsFor(stranger.locals, undefined)).toBeUndefined();
-		expect(
-			await agentSessionsFor({ ...person.locals, user: undefined }, undefined)
-		).toBeUndefined();
+		expect(await agentSessionsFor(stranger.locals)).toBeUndefined();
+		expect(await agentSessionsFor({ ...person.locals, user: undefined })).toBeUndefined();
 	});
 });
 

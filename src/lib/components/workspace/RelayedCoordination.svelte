@@ -7,6 +7,7 @@
 <script lang="ts">
 	import { page } from "$app/state";
 	import { m } from "$lib/paraglide/messages";
+	import { SECTION_HEADING, SECTION_LEDE } from "$lib/components/overlay/styles";
 	import Switch from "$lib/components/Switch.svelte";
 	import { useSettingsStore } from "$lib/stores/settings";
 
@@ -29,24 +30,34 @@
 <section
 	id="relayed-coordination"
 	aria-labelledby="relay-title"
-	class="flex flex-col gap-3"
+	class="flex flex-col"
 	data-testid="relayed-coordination"
 >
-	<h2 id="relay-title" class="text-lg font-semibold">{m["workspace.agents.relay.title"]()}</h2>
-	<div class="flex items-start gap-3">
-		<Switch
-			name="relayedCoordinationEnabled"
-			bind:checked={getEnabled, setEnabled}
-			disabled={!availableHere}
-		/>
-		<div class="text-sm">
-			<p class="font-medium">{m["workspace.agents.relay.label"]()}</p>
-			<p class="mt-1 text-ink-muted">{m["workspace.agents.relay.detail"]()}</p>
-			{#if !availableHere}
-				<p class="mt-1 text-ink-muted" data-testid="relay-off-here">
-					{m["workspace.agents.relay.off_here"]()}
-				</p>
-			{/if}
+	<div class="mb-2">
+		<h3 id="relay-title" class={SECTION_HEADING}>{m["workspace.agents.relay.title"]()}</h3>
+		<p class={SECTION_LEDE}>{m["workspace.agents.relay.lede"]()}</p>
+	</div>
+	<div class="flex flex-col divide-y divide-line rounded-lg border border-line bg-surface">
+		<div class="flex items-start gap-3 p-4">
+			<Switch
+				name="relayedCoordinationEnabled"
+				bind:checked={getEnabled, setEnabled}
+				disabled={!availableHere}
+			/>
+			<div class="text-sm">
+				<p class="font-medium">{m["workspace.agents.relay.label"]()}</p>
+				{#if !availableHere}
+					<p class="mt-1 text-xs text-ink-muted" data-testid="relay-off-here">
+						{m["workspace.agents.relay.off_here"]()}
+					</p>
+				{/if}
+			</div>
 		</div>
+		<details class="p-4" data-testid="relay-how">
+			<summary class="cursor-pointer text-sm font-medium"
+				>{m["workspace.agents.how_works"]()}</summary
+			>
+			<p class="mt-2 text-xs text-ink-muted">{m["workspace.agents.relay.detail"]()}</p>
+		</details>
 	</div>
 </section>

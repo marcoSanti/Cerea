@@ -15,6 +15,7 @@ const api = vi.hoisted(() => ({
 	createWorkspace: vi.fn(),
 	createSchedule: vi.fn(),
 	updateSchedule: vi.fn(),
+	getAutoApproval: vi.fn(),
 }));
 
 vi.mock("$lib/codeApi", async (importOriginal) => ({
@@ -36,6 +37,7 @@ const session = (id: string, title: string) => ({
 
 beforeEach(() => {
 	for (const fn of Object.values(api)) fn.mockReset();
+	api.getAutoApproval.mockResolvedValue({ available: false, perClass: {} });
 	codeDeviceList.devices = [
 		{
 			id: "d1",
@@ -106,6 +108,60 @@ describe("ScheduleEditor permission mode", () => {
 		await expect
 			.element(screen.getByText(/Actions that are always refused stay refused/))
 			.toBeVisible();
+	});
+});
+
+describe("ScheduleEditor starts from the new-session defaults", () => {
+	it("prefills Begin in and the model for a new schedule, when the computer offers the model", async () => {
+		api.getAutoApproval.mockResolvedValue({
+			available: true,
+			perClass: {},
+			sessionStart: { step: "deny", modelId: "pystino/m" },
+		});
+		const { screen } = mount();
+		await expect
+			.element(screen.getByRole("radio", { name: "Plan" }))
+			.toHaveAttribute("aria-checked", "true");
+		await screen.getByLabelText("1. Computer").selectOptions("d1");
+		await expect.element(screen.getByLabelText("Model")).toHaveValue("pystino/m");
+	});
+
+	it("keeps the computer's default when it does not offer the user's model, and Auto for Allow", async () => {
+		api.getAutoApproval.mockResolvedValue({
+			available: true,
+			perClass: {},
+			sessionStart: { step: "allow", modelId: "pystino/other" },
+		});
+		const { screen } = mount();
+		await expect
+			.element(screen.getByRole("radio", { name: "Auto" }))
+			.toHaveAttribute("aria-checked", "true");
+		await screen.getByLabelText("1. Computer").selectOptions("d1");
+		await expect.element(screen.getByLabelText("Model")).toHaveValue("");
+	});
+
+	it("leaves an existing schedule's own values alone", async () => {
+		api.getAutoApproval.mockResolvedValue({
+			available: true,
+			perClass: {},
+			sessionStart: { step: "deny", modelId: null },
+		});
+		const { screen } = mount({
+			editing: {
+				id: "sch1",
+				kind: "agent",
+				name: "n",
+				prompt: "p",
+				enabled: true,
+				recurrence: { type: "daily", at: "09:00" },
+				timezone: "UTC",
+				target: { deviceId: "d1", workspaceId: "w1", permissionMode: "ask" },
+			},
+		});
+		await expect
+			.element(screen.getByRole("radio", { name: "Ask" }))
+			.toHaveAttribute("aria-checked", "true");
+		expect(api.getAutoApproval).not.toHaveBeenCalled();
 	});
 });
 

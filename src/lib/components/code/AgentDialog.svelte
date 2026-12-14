@@ -52,8 +52,16 @@
 	import { engineLabel } from "$lib/utils/engineLabel";
 	import LucideCodeXml from "~icons/lucide/code-xml";
 	import LucideTriangleAlert from "~icons/lucide/triangle-alert";
-	import { createAgent, listProviders, setPermissionMode } from "$lib/codeApi";
-	import { stepToWire } from "$lib/types/machineProtocol";
+	import {
+		createAgent,
+		getAutoApproval,
+		listProviderModels,
+		listProviders,
+		setAgentModel,
+		setPermissionMode,
+		type CodeProviderModel,
+	} from "$lib/codeApi";
+	import { stepToWire, type PermissionStep } from "$lib/types/machineProtocol";
 	import type { CodeAgentSession, CodeWorkspace } from "$lib/types/CodeAgent";
 	import * as s from "$lib/components/overlay/styles";
 
@@ -70,7 +78,20 @@
 	let provider = $state("");
 	// Plan · Ask · Auto · Allow, as in the session's own selector. The session starts on the
 	// plan or build agent; Auto and Allow set its permission word right after.
-	let posture = $state<"plan" | "ask" | "auto" | "allow">("plan");
+	// It starts from the user's "Begin in" (Settings → Agents), Ask until that has loaded.
+	let posture = $state<"plan" | "ask" | "auto" | "allow">("ask");
+	let defaultModelId = $state<string | null>(null);
+	// "" is the computer's default; else a model id the computer offers.
+	let modelId = $state("");
+	let models = $state<CodeProviderModel[]>([]);
+	let modelNote = $state(false);
+	/** The panel's four words for the stored steps ("deny" is Plan). */
+	const POSTURE_OF: Record<PermissionStep, "plan" | "ask" | "auto" | "allow"> = {
+		deny: "plan",
+		ask: "ask",
+		auto: "auto",
+		allow: "allow",
+	};
 	const POSTURES = ["plan", "ask", "auto", "allow"] as const;
 	const LABELS = {
 		plan: () => m["code.agent_dialog.plan"](),
@@ -89,16 +110,43 @@
 	let failure = $state<string | null>(null);
 
 	onMount(async () => {
+		// The user's defaults for new sessions; best effort, the dialog works without them.
+		const defaults = getAutoApproval()
+			.then((a) => {
+				if (a.sessionStart) {
+					posture = POSTURE_OF[a.sessionStart.step] ?? "ask";
+					defaultModelId = a.sessionStart.modelId;
+				}
+			})
+			.catch(() => {});
 		try {
 			const result = await listProviders(deviceId);
 			providers = result.providers.filter((p) => p.available);
 			provider = providers[0]?.id ?? "opencode";
+			await defaults;
+			await loadModels();
 		} catch (err) {
 			failure = err instanceof Error ? err.message : m["code.agent_dialog.could_not_providers"]();
 		} finally {
 			busy = false;
 		}
 	});
+
+	/** The computer's models for this provider; the user's default is preselected when it offers it. */
+	async function loadModels() {
+		models = [];
+		modelId = "";
+		modelNote = false;
+		try {
+			models = (await listProviderModels(deviceId, provider, workspace.id)).models;
+		} catch {
+			// The list is optional: without it the session uses the computer's default.
+		}
+		if (defaultModelId) {
+			if (models.some((x) => x.id === defaultModelId)) modelId = defaultModelId;
+			else modelNote = models.length > 0;
+		}
+	}
 
 	async function handleCreate() {
 		if (busy) return;
@@ -119,6 +167,13 @@
 				} catch {
 					// The session exists and starts on Ask, the safe word; the selector
 					// inside it shows what it is and can change it.
+				}
+			}
+			if (modelId) {
+				try {
+					await setAgentModel(deviceId, created.agent.id, modelId);
+				} catch {
+					// The session exists on the computer's default; its model pill can change it.
 				}
 			}
 			oncreated(created.agent);
@@ -183,6 +238,7 @@
 						class={s.INPUT}
 						style="font-size: 16px;"
 						bind:value={provider}
+						onchange={() => void loadModels()}
 						disabled={busy || providers.length === 0}
 					>
 						{#if providers.length === 0}
@@ -229,6 +285,28 @@
 				{/each}
 			</div>
 			<p class={s.HINT}>{HINTS[posture]()}</p>
+
+			{#if models.length > 0}
+				<label class="{s.LABEL} mt-4" for="agent-model">{m["code.agent_dialog.model"]()}</label>
+				<select
+					id="agent-model"
+					class={s.INPUT}
+					style="font-size: 16px;"
+					bind:value={modelId}
+					disabled={busy}
+					data-testid="agent-model"
+				>
+					<option value="">{m["code.agent_dialog.model_default"]()}</option>
+					{#each models as model (model.id)}
+						<option value={model.id}>{model.label}</option>
+					{/each}
+				</select>
+				{#if modelNote}
+					<p class={s.HINT} data-testid="agent-model-note">
+						{m["code.agent_dialog.model_unavailable"]()}
+					</p>
+				{/if}
+			{/if}
 
 			<!-- flex-wrap, not fixed widths: side-by-side whenever both buttons
 			     fit (they do from ~264px viewports up with the reduced

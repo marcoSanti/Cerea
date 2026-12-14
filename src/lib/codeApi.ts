@@ -238,6 +238,11 @@ export async function getAutoApproval(): Promise<{
 	>;
 	degraded?: boolean;
 	noDecisionModel?: boolean;
+	/** "New coding sessions" in Settings: where a new session begins and with which model (null: the computer's default). */
+	sessionStart?: {
+		step: import("$lib/types/machineProtocol").PermissionStep;
+		modelId: string | null;
+	};
 }> {
 	return unwrap(
 		await fetch(`${root()}/auto-approval`, { signal: AbortSignal.timeout(DEVICE_TIMEOUT_MS) })
