@@ -7,6 +7,7 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+- Phone: a drawer gesture whose touch ended on an element that had been removed (the end never reaches the page) can no longer leave an invisible layer over the whole window; the next touch ends the stale gesture and a shut drawer's layer never takes taps. Suspected cause of "taps do nothing after deleting a cloud environment" on Android (C239); the trigger is not proven.
 - Chat: when the provider behind a single model has run out of credit (or refused the key), the failed turn now offers Choose another model beside Retry, and a pick switches the chat and runs that turn on it. The composer keeps its model pill after a failed turn.
 
 ## v0.87.1 — 2026-12-14
