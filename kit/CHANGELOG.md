@@ -7,7 +7,16 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+## v0.88.0 — 2026-12-15
+
+Pins: Cerea `0.88.0` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.39.0`, other images unchanged.
+**To update:** `cd ~/cerea/kit && sh get-kit.sh --upgrade --version v0.88.0` (or `git pull`), then `./configure --check`, then `docker compose pull && docker compose up -d`. No configuration changes are needed. **First start:** the gateway applies two migrations (`0093`, `0094`; nullable columns only). **Machines:** galopin changed (deleting a session that is already gone succeeds); update the desktop app or `galopin` when convenient.
+
+- **Gateway (Pystino 0.39.0): quotas show what running requests hold.** The quota bar draws what requests still running have reserved as a hatched segment after what was spent; requests abandoned for over an hour are closed with an estimate and release their reservation; a request reserves its prompt plus the model's typical answer instead of its whole `max_tokens`; counters reconcile with the ledger every 4 hours. Reports say what the comparison with the provider's figures does not cover, and where days are cut (`GATEWAY_BILLING_TIMEZONE`, default Europe/Rome).
+- **Gateway: a provider that is out of credit** is marked in the console, skipped in aliases (one probe every 10 minutes; a success clears it) and announced to administrators by mail once. Melious's own reported cost is recorded, and the *provider reported* billing mode is offered for it.
 - Chat: when the provider behind a single model has run out of credit (or refused the key), the failed turn now offers Choose another model beside Retry, and a pick switches the chat and runs that turn on it. The composer keeps its model pill after a failed turn.
+- Chat: agent sessions removed elsewhere (from /code, another browser) leave the side panel once the computer confirms it; deleting or archiving one that is already gone succeeds, and other failures are shown in words. The side panel is now called **In this chat** (its first section: Files and artifacts).
+- Desktop: Add coding agents keeps the same computer; re-pairing a connectors-only device no longer leaves an offline row.
 
 ## v0.87.1 — 2026-12-14
 
