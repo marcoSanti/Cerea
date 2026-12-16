@@ -418,7 +418,8 @@ function pushEnded(
 	const onlyTasks = sessions.length === 0;
 	const failed =
 		sessions.some((s) => s.outcome === "failed") || tasks.some((t) => t.outcome === "failed");
-	return notifyUser(userId, "agentTurn", {
+	// A task's end is background work like a scheduled run: the user's setting for those decides.
+	return notifyUser(userId, onlyTasks ? "scheduleRun" : "agentTurn", {
 		title: onlyTasks
 			? failed
 				? "A background task failed"
@@ -441,11 +442,13 @@ async function announceTurn(
 	report: TurnReport,
 	after = "an agent session"
 ): Promise<void> {
+	// A task's end is background work like a scheduled run: the user's setting for those decides.
+	const event = after === "a background task" ? "scheduleRun" : "agentTurn";
 	await markUnread(conversationId);
 	const path = `/conversation/${conversationId.toString()}`;
 	const tag = `wake-${conversationId.toString()}`;
 	if (report.error) {
-		await notifyUser(userId, "agentTurn", {
+		await notifyUser(userId, event, {
 			title: "Your chat could not carry on",
 			body: `It stopped with an error after ${after} ended.`,
 			path,
@@ -466,7 +469,7 @@ async function announceTurn(
 		}).catch(() => undefined);
 		return;
 	}
-	await notifyUser(userId, "agentTurn", {
+	await notifyUser(userId, event, {
 		title: "Your chat carried on",
 		body: `It has an answer after ${after} ended.`,
 		path,
