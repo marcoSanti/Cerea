@@ -9,18 +9,9 @@
 #      environment at once. After this script the code is not in any process's environment;
 #   4. run the agent.
 #
-# Before all that it checks that the agent's commands can be isolated (see GALOPIN_AGENT_SHELL below).
-#
 # A container that cannot enroll and has no enrolment exits non-zero: the manager does not restart
 # it, and Cerea's start mints a fresh code.
 set -eu
-
-# The agent's commands run through galopin-agent-shell (GALOPIN_AGENT_SHELL, set by the image). When this machine
-# cannot create the namespaces it needs, nothing starts: an unwrapped agent would see galopin's credentials.
-if [ -n "${GALOPIN_AGENT_SHELL:-}" ] && ! "$GALOPIN_AGENT_SHELL" -c true 2>/dev/null; then
-    echo "galopin-hosted: the agent's commands cannot be isolated here (user namespaces unavailable): not starting" >&2
-    exit 4
-fi
 
 state="${XDG_CONFIG_HOME:-$HOME/.config}/galopin"
 seed=/opt/galopin-seed/galopin/browser

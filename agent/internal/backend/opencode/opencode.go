@@ -637,10 +637,6 @@ func (b *Backend) runOnce(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	env, err = withAgentShell(env)
-	if err != nil {
-		return err
-	}
 	env = append(env, "OPENCODE_SERVER_PASSWORD="+b.cfg.Password)
 	env = append(env, b.toolEnv()...)
 	cmd.Env = env

@@ -11,8 +11,6 @@
 #     proxy's allow-list). The entrypoint seeds them into galopin's state on first start;
 #   - it starts with `galopin cloud-enroll` (a one-time code from the environment) instead of an
 #     identity-provider sign-in, then runs the agent;
-#   - the agent's commands run in a private user, process and mount namespace (galopin-agent-shell), so they
-#     cannot read the credentials of galopin and opencode;
 #   - it runs as uid 1000 with a home on a named volume and a read-only root file system; there is no
 #     Docker socket and nothing is mounted from the host.
 #
@@ -55,20 +53,13 @@ ENV PLAYWRIGHT_BROWSERS_PATH=
 # other TCP tools that ignore the variables (the entrypoint writes its config for this machine's proxy;
 # static binaries are not intercepted). netcat-openbsd is there for `nc -X connect -x` by hand.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends proxychains4 netcat-openbsd bubblewrap \
+    && apt-get install -y --no-install-recommends proxychains4 netcat-openbsd \
     && rm -rf /var/lib/apt/lists/*
 COPY packaging/hosted/cerea-ssh-proxy /usr/local/bin/cerea-ssh-proxy
 COPY packaging/hosted/cerea-egress.conf /etc/ssh/ssh_config.d/cerea-egress.conf
 RUN chmod 0755 /usr/local/bin/cerea-ssh-proxy \
     && chmod 0644 /etc/ssh/ssh_config.d/cerea-egress.conf \
     && grep -q '^Include /etc/ssh/ssh_config.d/' /etc/ssh/ssh_config
-
-# The agent's commands run in a private user, process and mount namespace (bubblewrap, unprivileged: the
-# container has no capabilities and no-new-privileges), where galopin's and opencode's credentials are
-# not visible: /proc/<pid>/environ of their processes and galopin's state directory (packaging/hosted/
-# galopin-agent-shell). galopin points opencode's SHELL at it; the entrypoint refuses to start without it.
-COPY packaging/hosted/galopin-agent-shell /usr/local/bin/galopin-agent-shell
-RUN chmod 0755 /usr/local/bin/galopin-agent-shell
 
 COPY packaging/docker-hosted-entrypoint.sh /usr/local/bin/galopin-hosted-entrypoint
 RUN chmod 0755 /usr/local/bin/galopin-hosted-entrypoint
@@ -81,7 +72,6 @@ WORKDIR /home/galopin
 # opened plain sh.
 ENV HOME=/home/galopin \
     GALOPIN_HOSTED=1 \
-    GALOPIN_AGENT_SHELL=/usr/local/bin/galopin-agent-shell \
     SHELL=/bin/bash
 
 # galopin.version: the galopin inside, read by the sandbox manager (image inspect) so Cerea offers
