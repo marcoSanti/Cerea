@@ -167,6 +167,22 @@ suite it prints, then update the docs that name the version. Pystino names the
 same release in `apps/gateway/src/gateway/client_scripts/opencode-install.sh`
 and `docs/coding-agents.md`: change both there too.
 
+### Routing eval
+
+`scripts/routing-eval.ts` checks, against a real model, which tool or document body the assistant
+chooses for about 55 requests (native documents, Office files, files and search tools, coding agents,
+background tasks). It is local and on demand, never in CI, and spends a real model's tokens.
+
+- **Endpoint and model.** The owner's Qwen4 on the DGX Spark: `OPENAI_BASE_URL=http://192.168.85.88:8000/v1`,
+  `MODEL=Qwen/Qwen4-35B-A3B-FP8`. It is the production model and may be serving something else
+  (a bake-off): the script is sequential (concurrency 1); keep it that way.
+- **Key.** It is in `~/qwen4-test/api.key` on the Spark (`ssh -o BatchMode=yes cpe-user@192.168.85.88`).
+  Copy it into a mode-600 file (`umask 077`) and pass it as `OPENAI_API_KEY="$(cat file)"`; never print it,
+  paste it into a brief or commit it, and delete the file afterwards.
+- **Run.** `node scripts/routing-eval.ts --list`, then `REPEAT=3 CASE=id,id node scripts/routing-eval.ts`
+  (no `CASE` runs all). The table and the hit rate go to the console, the transcripts to `eval-output/`
+  (not committed). State the repeat count with any score.
+
 ## 5. Releasing
 
 Small, frequent releases; every release gets a changelog entry and a GitHub

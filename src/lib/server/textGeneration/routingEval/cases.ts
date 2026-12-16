@@ -439,7 +439,7 @@ export const CASES: RoutingCase[] = [
 	{
 		id: "task-many-documents",
 		prompt:
-			"Go through all 60 supplier contracts in the shared drive, pull out every notice period and renewal date, and give me one complete list when you are done.",
+			"Go through all 60 supplier contracts listed at https://example.test/contracts (one PDF each), pull out every notice period and renewal date, and give me one complete list when you are done.",
 		expect: "task-start",
 		withTasks: true,
 	},
