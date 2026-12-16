@@ -7,6 +7,7 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+- Kit: upgrades are supported from v0.50.0 or later (kit/README.md "Upgrading"). `scripts/release/upgrade-check.sh FROM TO` installs a release, seeds a user's chats, files, a knowledge base and a project, upgrades, and checks sign-in and the data; the release script runs it from that floor, and the `upgrade-check` workflow runs it by hand.
 - Machines: the pinned coding agents move to opencode `2.5.1` and goose `1.63.0` (both pass galopin's full real-agent suites). Nothing changes in how they are used; new pairings install these releases, existing computers keep theirs until updated. galopin changed (embedded pin), so note it for `galopin-last-changed.sh` at release.
 
 ## v0.88.0 — 2026-12-15
