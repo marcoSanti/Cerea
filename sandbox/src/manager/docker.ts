@@ -71,6 +71,8 @@ export interface DockerApi {
 	inspectVolume(name: string): Promise<VolumeInfo | null>;
 	removeVolume(name: string): Promise<void>;
 	listVolumes(labelFilters: string[]): Promise<VolumeInfo[]>;
+	/** The options of a Docker network (read-only), or null when it does not exist. */
+	inspectNetwork(name: string): Promise<{ Name?: string; Options?: Record<string, string> } | null>;
 }
 
 export interface DockerTarget {
@@ -197,6 +199,16 @@ export class DockerClient implements DockerApi {
 			Labels: labels,
 		});
 		if (r.status !== 201) this.fail(r, "creating the volume");
+	}
+
+	async inspectNetwork(name: string) {
+		const r = await this.request("GET", `/networks/${encodeURIComponent(name)}`);
+		if (r.status === 404) return null;
+		if (r.status !== 200) this.fail(r, "inspecting the network");
+		return JSON.parse(r.body.toString("utf8")) as {
+			Name?: string;
+			Options?: Record<string, string>;
+		};
 	}
 
 	async inspectVolume(name: string): Promise<VolumeInfo | null> {

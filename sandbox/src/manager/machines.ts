@@ -57,6 +57,11 @@ export interface MachineEnv {
 export function volumeName(id: string): string {
 	return `${VOLUME_PREFIX}${id}`;
 }
+/** The Docker network option that takes the host's address off the machines bridge. */
+export const ISOLATED_OPTION = "com.docker.network.bridge.gateway_mode_ipv4";
+/** How long a look at the machines network is trusted. */
+export const NETWORK_CHECK_TTL_MS = 30_000;
+
 export function machineContainerName(id: string): string {
 	return `${NAME_PREFIX}m-${id}`;
 }
@@ -78,6 +83,10 @@ export class MachineManager {
 	private audit: Audit;
 	private now: () => number;
 	private adopted = false;
+	private networkCheck: {
+		at: number;
+		state: Awaited<ReturnType<MachineManager["networkState"]>>;
+	} | null = null;
 
 	constructor(deps: {
 		config: ManagerConfig;
@@ -114,6 +123,55 @@ export class MachineManager {
 			503,
 			"runsc_unavailable",
 			"hosted machines need the gVisor runtime (runsc) registered with Docker: they never run without it"
+		);
+	}
+
+	/**
+	 * Whether the machines network is isolated (no host address on its bridge): the check is the network's
+	 * own option, read from Docker and remembered for NETWORK_CHECK_TTL_MS. A failed look counts as "not
+	 * known", which refuses as well: the guard is only worth anything if it fails closed.
+	 */
+	async networkState(): Promise<{
+		ok: boolean;
+		reason: "isolated" | "missing" | "not_isolated" | "unreadable";
+	}> {
+		const now = this.now();
+		if (this.networkCheck && now - this.networkCheck.at < NETWORK_CHECK_TTL_MS) {
+			return this.networkCheck.state;
+		}
+		let state: { ok: boolean; reason: "isolated" | "missing" | "not_isolated" | "unreadable" };
+		try {
+			const net = await this.docker.inspectNetwork(this.config.machines.network);
+			if (!net) state = { ok: false, reason: "missing" };
+			else if (net.Options?.[ISOLATED_OPTION] === "isolated")
+				state = { ok: true, reason: "isolated" };
+			else state = { ok: false, reason: "not_isolated" };
+		} catch {
+			state = { ok: false, reason: "unreadable" };
+		}
+		this.networkCheck = { at: now, state };
+		return state;
+	}
+
+	private async requireIsolatedNetwork(
+		owner: string,
+		action: string,
+		actor: string
+	): Promise<void> {
+		const state = await this.networkState();
+		if (state.ok) return;
+		this.audit.write({
+			action,
+			outcome: "denied",
+			kind: KIND_MACHINE,
+			owner,
+			actor,
+			detail: { reason: "network_not_isolated", network: state.reason },
+		});
+		throw new HttpError(
+			503,
+			"network_not_isolated",
+			`the machines network ${this.config.machines.network} is not isolated (${ISOLATED_OPTION}=isolated, Docker 28 or newer), so no cloud environment starts on it: recreate it as described in docs/sandboxes.md ("Network isolation"), then try again`
 		);
 	}
 
@@ -241,6 +299,7 @@ export class MachineManager {
 		this.requireEnabled(req.owner, "machine.create", actor);
 		const enrolment = this.checkEnrolment(req.enrolment);
 		await this.requireRunsc(req.owner, "machine.create", actor);
+		await this.requireIsolatedNetwork(req.owner, "machine.create", actor);
 		if (!this.adopted) {
 			throw new HttpError(
 				503,
@@ -344,6 +403,7 @@ export class MachineManager {
 
 	/** Creates the container from the spec and starts it. The previous container, if any, is already gone. */
 	private async launch(env: MachineEnv, enrolment?: Enrolment): Promise<void> {
+		await this.requireIsolatedNetwork(env.owner, "machine.launch", "service");
 		await this.docker.ensureImage(this.config.machines.image);
 		env.containerId = await this.docker.createContainer(
 			machineContainerName(env.id),
@@ -464,6 +524,7 @@ export class MachineManager {
 		if (env.state === "running") return env;
 		if (env.busy) throw new HttpError(409, "busy", "the hosted machine is changing state");
 		await this.requireRunsc(owner, "machine.start", actor);
+		await this.requireIsolatedNetwork(owner, "machine.start", actor);
 		env.busy = true;
 		try {
 			// An exited container still holds its name: it goes before a new one is made.
@@ -795,6 +856,10 @@ export class MachineManager {
 			enabled: this.config.machinesEnabled,
 			runtime: P_RUNTIME,
 			runsc_registered: await this.runscRegistered(),
+			// Whether the machines network is isolated: "no" means no environment can start until the operator
+			// recreates it (the reason says whether it is not isolated, missing or could not be read).
+			network_isolated: (await this.networkState()).ok,
+			network_check: (await this.networkState()).reason,
 			environments: this.envs.size,
 			ready: this.adopted,
 			// The galopin version a machine started now would run: the operator's to keep current.
