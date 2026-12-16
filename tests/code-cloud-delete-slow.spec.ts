@@ -24,7 +24,13 @@ test("a slow removal with sessions and the chat open leaves the page live", asyn
 	const problems: string[] = [];
 	page.on("pageerror", (e) => problems.push(`pageerror ${e}`));
 	page.on("console", (m) => {
-		if (m.type() === "warning" && m.text().includes("cloud delete")) problems.push(m.text());
+		// "not settled after 5 s" is expected: the removal here takes 7 s on purpose
+		if (
+			m.type() === "warning" &&
+			m.text().includes("cloud delete") &&
+			!m.text().includes("not settled")
+		)
+			problems.push(m.text());
 	});
 	try {
 		await page.goto(`${E2E_APP_BASE}/code`);
