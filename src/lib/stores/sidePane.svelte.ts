@@ -10,15 +10,7 @@ export const SIDE_PANE_DEFAULT_FRACTION = "33vw";
 
 /** Which view owns the pane. One slot, so the views are mutually exclusive. */
 export type SidePaneView =
-	| "artifact"
-	| "trackio"
-	| "library"
-	| "preview"
-	| "diff"
-	| "files"
-	| "terminal"
-	| "tasks"
-	| "backgroundTask";
+	"artifact" | "trackio" | "library" | "preview" | "diff" | "files" | "terminal" | "tasks";
 
 /**
  * A one-shot rendered view of a single fence or file: no registry entry, no
@@ -78,8 +70,6 @@ class SidePaneStore {
 	 */
 	preview = $state<FencePreview | null>(null);
 	identifier = $state<string | null>(null);
-	/** The background task whose thread shows, when `view` is "backgroundTask" (ADR 0143). */
-	backgroundTaskId = $state<string | null>(null);
 	/** 1-based version to display; null follows the latest version (including streaming growth) */
 	version = $state<number | null>(null);
 	tab = $state<"preview" | "code">("preview");
@@ -227,18 +217,6 @@ class SidePaneStore {
 		this.autoOpenedKeys.add(key);
 		if (!allowed) return;
 		this.openArtifact(identifier, null);
-	}
-
-	/**
-	 * A background task's thread, opened from the Background work list: Back returns to the list,
-	 * like an artifact opened from it.
-	 */
-	openBackgroundTask(taskId: string) {
-		this.noteOpening("backgroundTask");
-		this.view = "backgroundTask";
-		this.backgroundTaskId = taskId;
-		this.open = true;
-		this.revealNonce += 1;
 	}
 
 	openTrackio(url: string, label: string) {
@@ -424,7 +402,6 @@ class SidePaneStore {
 		this.trackio = null;
 		this.preview = null;
 		this.identifier = null;
-		this.backgroundTaskId = null;
 		this.version = null;
 		this.tab = "preview";
 		this.userPinnedTab = false;

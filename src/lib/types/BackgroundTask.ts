@@ -79,17 +79,3 @@ export interface BackgroundTaskView {
 	updatedAt: string;
 	finishedAt?: string;
 }
-
-/** One line of a task's thread, as the side view shows it. */
-export interface BackgroundTaskThreadEntry {
-	/** `user`: what the task was asked; `step`: a tool call it made; `assistant`: what it wrote. */
-	kind: "user" | "step" | "assistant";
-	text: string;
-}
-
-/** A task with what the side view needs: its thread as readable lines and how it ended. */
-export interface BackgroundTaskDetail extends BackgroundTaskView {
-	thread: BackgroundTaskThreadEntry[];
-	result?: string;
-	error?: string;
-}

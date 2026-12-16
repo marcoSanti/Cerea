@@ -141,7 +141,7 @@ async function executeRun(task: BackgroundTask, runId: string, env: RunEnv): Pro
 
 	const blocked = new Set<string>();
 	let steps = 0;
-	let activity: string | undefined;
+	let activity: string | undefined = "starting";
 	let lastThread: ChatCompletionMessageParam[] = task.thread;
 	let lastProgressAt = 0;
 
@@ -177,8 +177,6 @@ async function executeRun(task: BackgroundTask, runId: string, env: RunEnv): Pro
 			}
 		},
 		activity(text) {
-			// The run's own start and end lines say nothing the state does not.
-			if (text.startsWith("Background task")) return;
 			activity = singleLine(text, 80);
 			progress();
 		},

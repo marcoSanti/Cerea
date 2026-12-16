@@ -17,14 +17,7 @@
 	import SidePane from "./SidePane.svelte";
 	import { agentSessionRemovals, removalKey } from "$lib/stores/agentSessionRemovals.svelte";
 	import AgentSessionRow from "./AgentSessionRow.svelte";
-	import BackgroundTaskRow from "./BackgroundTaskRow.svelte";
-	import BackgroundScheduleRow from "./BackgroundScheduleRow.svelte";
 	import type { ChatAgentSession } from "$lib/utils/agentSessions";
-	import { cancelChatTask, listChatTasks } from "$lib/backgroundTasksApi";
-	import { listSchedules } from "$lib/codeApi";
-	import { taskIsLive } from "$lib/utils/backgroundWork";
-	import type { BackgroundTaskView } from "$lib/types/BackgroundTask";
-	import type { ScheduleView } from "$lib/types/Schedule";
 
 	import LucideLayoutDashboard from "~icons/lucide/layout-dashboard";
 	import LucideFileText from "~icons/lucide/file-text";
@@ -73,76 +66,16 @@
 		 * files-only list (no caller passes pane items yet, e.g. in tests).
 		 */
 		items?: PaneItem[];
-		/** The coding-agent sessions this chat started or prompted: part of its Background work. */
+		/** The coding-agent sessions this chat started or prompted: their own section. */
 		agentSessions?: ChatAgentSession[];
-		/** Sends a message as the user (Resume asks the assistant to continue a task); false when it cannot now. */
-		onsend?: (text: string) => boolean;
 	}
 
-	let {
-		fileRegistry,
-		registry,
-		items,
-		agentSessions: allAgentSessions = [],
-		onsend,
-	}: Props = $props();
+	let { fileRegistry, registry, items, agentSessions: allAgentSessions = [] }: Props = $props();
 	// A session archived or deleted from here (or just now, anywhere in this browser) leaves the
 	// section, as it leaves the /code list.
 	let agentSessions = $derived(
 		allAgentSessions.filter((s) => !agentSessionRemovals[removalKey(s.deviceId, s.sessionId)])
 	);
-
-	// Background work (ADR 0143): the chat's background tasks and schedules, read while the pane is
-	// open on this list, and again every few seconds while one task is working.
-	let tasks = $state<BackgroundTaskView[]>([]);
-	let schedules = $state<ScheduleView[]>([]);
-	let backgroundFailed = $state(false);
-	let cancelling = $state<Record<string, boolean>>({});
-	let cancelError = $state(false);
-	const BACKGROUND_POLL_MS = 4_000;
-
-	async function loadTasks(id: string): Promise<void> {
-		try {
-			const next = await listChatTasks(id);
-			// A different chat opened while this was loading: its list is not this one's.
-			if (id === conversationId) tasks = next;
-			backgroundFailed = false;
-		} catch {
-			backgroundFailed = true;
-		}
-	}
-
-	async function loadSchedules(id: string): Promise<void> {
-		try {
-			const { schedules: all } = await listSchedules();
-			if (id !== conversationId) return;
-			schedules = all.filter(
-				(row) =>
-					row.kind === "chat" &&
-					(row.target.conversationId === id || row.target.dedicatedConversationId === id)
-			);
-		} catch {
-			// Schedules are an extra here: no list (a sign-in that is too old, no access) is no rows.
-			schedules = [];
-		}
-	}
-
-	async function cancelTask(task: BackgroundTaskView): Promise<void> {
-		if (!conversationId) return;
-		cancelling[task.id] = true;
-		cancelError = false;
-		try {
-			await cancelChatTask(conversationId, task.id);
-		} catch {
-			cancelError = true;
-		}
-		cancelling[task.id] = false;
-		await loadTasks(conversationId);
-	}
-
-	function resumeTask(task: BackgroundTaskView): void {
-		if (onsend?.(m["chat.background.resume_message"]({ title: task.title }))) sidePane.close();
-	}
 
 	interface DeliverableFile {
 		name: string;
@@ -199,17 +132,6 @@
 			// re-reads rather than showing the previous chat's list.
 			void load(id);
 		}
-	});
-
-	$effect(() => {
-		if (!(sidePane.open && sidePane.view === "library" && conversationId)) return;
-		const id = conversationId;
-		void loadTasks(id);
-		void loadSchedules(id);
-		const timer = setInterval(() => {
-			if (tasks.some((task) => taskIsLive(task.state))) void loadTasks(id);
-		}, BACKGROUND_POLL_MS);
-		return () => clearInterval(timer);
 	});
 
 	function downloadUrl(sha256: string): string {
@@ -541,36 +463,14 @@
 					</ul>
 				{/if}
 
-				{#if unified && (tasks.length > 0 || agentSessions.length > 0 || schedules.length > 0 || backgroundFailed)}
-					<section class="mt-6" aria-label={m["chat.background.heading"]()}>
-						<p class={styles.SECTION_TITLE} data-testid="background-work-heading">
-							{m["chat.background.heading"]()}
+				{#if unified && agentSessions.length > 0}
+					<section class="mt-6" aria-label={m["chat.deliverables.agent_sessions"]()}>
+						<p class={styles.SECTION_TITLE} data-testid="agent-sessions-heading">
+							{m["chat.deliverables.agent_sessions"]()}
 						</p>
-						{#if backgroundFailed && tasks.length === 0}
-							<p class="mb-2 text-xs text-ink-muted" data-testid="background-work-failed">
-								{m["chat.background.load_failed"]()}
-							</p>
-						{/if}
-						{#if cancelError}
-							<p class="mb-2 text-xs text-danger" role="alert">
-								{m["chat.background.cancel_failed"]()}
-							</p>
-						{/if}
 						<ul class="space-y-2">
-							{#each tasks as task (task.id)}
-								<BackgroundTaskRow
-									{task}
-									busy={cancelling[task.id] === true}
-									onopen={(row) => sidePane.openBackgroundTask(row.id)}
-									onresume={onsend ? resumeTask : undefined}
-									oncancel={cancelTask}
-								/>
-							{/each}
 							{#each agentSessions as session (`${session.deviceId}:${session.sessionId}`)}
 								<AgentSessionRow {session} />
-							{/each}
-							{#each schedules as schedule (schedule.id)}
-								<BackgroundScheduleRow {schedule} />
 							{/each}
 						</ul>
 					</section>

@@ -10,7 +10,6 @@
 	import PreviewPane from "./PreviewPane.svelte";
 	import TrackioPane from "./TrackioPane.svelte";
 	import DeliverablesPanel from "./DeliverablesPanel.svelte";
-	import BackgroundTaskPane from "./BackgroundTaskPane.svelte";
 	import { collectArtifacts, splitArtifactSegments } from "$lib/utils/artifacts";
 	import { MessageUpdateType, type MessageArtifactDraftUpdate } from "$lib/types/MessageUpdate";
 	import { setArtifactsContext } from "$lib/utils/artifactsContext";
@@ -1211,9 +1210,7 @@
 		registry={artifactRegistry}
 		{fileRegistry}
 		agentSessions={chatAgentSessions}
-		onsend={canSendFix ? sendFixRequest : undefined}
 	/>
-	<BackgroundTaskPane />
 </div>
 
 <!-- Outside the composer's wrapper on purpose: that subtree is
