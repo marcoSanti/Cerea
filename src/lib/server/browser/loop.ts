@@ -1428,6 +1428,24 @@ async function runInner(
 				.map((e) => `${e.role}|${e.name}|${e.value ?? ""}`)
 		);
 
+	/**
+	 * The state signature and the long field values too: what a month picker in a single-page app
+	 * changes when the address, the controls and the short fields stay as they were.
+	 */
+	const switchSignature = (): string =>
+		fingerprint([
+			stateSignature(),
+			...[...elements.values()]
+				.filter(
+					(e) =>
+						["textbox", "searchbox"].includes(e.role) && (e.value ?? "").length >= COPY_MIN_LENGTH
+				)
+				.map((e) => `${e.name}|${e.value}`),
+			...[...elements.values()]
+				.filter((e) => e.role === "textbox" && !e.value)
+				.map((e) => `${e.name}|`),
+		]);
+
 	/** The page as a circle is judged by it: what is on it, not the refs the runtime gave it this time. */
 	const cycleState = (): string =>
 		fingerprint([
@@ -2063,6 +2081,7 @@ async function runInner(
 
 			const lookBefore = (c: Classification) => ({
 				fp: pageState(),
+				sig: switchSignature(),
 				url: finalUrl,
 				expanded: wantedRef ? expandedRefs.has(wantedRef) : false,
 				lines: isWriteCommit(action, c) ? [...pageLines] : [],
@@ -2079,7 +2098,12 @@ async function runInner(
 				if (
 					!isWriteCommit(action, c) &&
 					["click", "select", "navigate"].includes(action.type) &&
-					(moved || ["navigated", "updated"].includes(changeKind(lastChange)))
+					(moved ||
+						["navigated", "updated", "text"].includes(changeKind(lastChange)) ||
+						// A picker that closed on a choice reports "closed", but the page now says another month.
+						lastChange.textAdded.length > 0 ||
+						lastChange.textRemoved.length > 0 ||
+						before.sig !== switchSignature())
 				)
 					writes.noteSwitch();
 				const again = repeatOf(action);
