@@ -186,6 +186,12 @@ export async function startMachine(input: {
 	policy?: MachinePolicy;
 	/** The app to dial; the stack's own by default (a spec that runs a second app passes its URL). */
 	cerea?: string;
+	/** Run no coding agent, only the machine's connectors (`run --connectors-only`). */
+	connectorsOnly?: boolean;
+	/** The machine's `mcp.json` `mcpServers`, written to its state dir before it starts. */
+	mcpServers?: Record<string, unknown>;
+	/** A folder shared through the built-in `cerea-files` connector (`galopin files add`). */
+	sharedFolder?: string;
 }): Promise<Machine> {
 	const name = input.name ?? `e2e-box-${randomUUID().slice(0, 6)}`;
 	const root = mkdtempSync(join(e2eScratch(), "machine-"));
@@ -298,11 +304,21 @@ export async function startMachine(input: {
 			...(policy.relayedCoordination ? { relayedCoordination: policy.relayedCoordination } : {}),
 		})
 	);
+	if (input.sharedFolder) {
+		execFileSync(agentBinary(), ["files", "add", input.sharedFolder, "--state-dir", stateDir], {
+			stdio: "pipe",
+			env: { ...process.env, HOME: join(root, "home") },
+		});
+	}
+	if (input.mcpServers) {
+		writeFileSync(join(stateDir, "mcp.json"), JSON.stringify({ mcpServers: input.mcpServers }));
+	}
 	let output = "";
 	const child: ChildProcess = spawn(
 		agentBinary(),
 		[
 			"run",
+			...(input.connectorsOnly ? ["--connectors-only"] : []),
 			"--state-dir",
 			stateDir,
 			"--creds",

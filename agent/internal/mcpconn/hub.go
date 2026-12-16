@@ -387,9 +387,17 @@ func newChannelID() string {
 func (h *Hub) Open(ctx context.Context, name string) (string, *OpenError) {
 	ch, oerr := h.open(ctx, name, nil)
 	if oerr != nil {
+		h.logOpenFailed(name, oerr)
 		return "", oerr
 	}
 	return ch.id, nil
+}
+
+// logOpenFailed says why an open was refused. The refusal travels to Cerea as an answer to
+// mcp.open and, until this line, left nothing here: a connector that would not start was
+// invisible on the machine (an empty log is a finding, AGENTS.md).
+func (h *Hub) logOpenFailed(name string, oerr *OpenError) {
+	h.cfg.Logf("connectors: %s: could not open a channel (%s): %s", name, oerr.Code, oerr.Message)
 }
 
 // open is Open's work; setup, when given, runs on the new channel before it
@@ -536,6 +544,7 @@ func (h *Hub) Message(channelID string, raw []byte) {
 	h.mu.Unlock()
 	if ch == nil {
 		// Cerea may be holding a channel galopin has closed: say so.
+		h.cfg.Logf("connectors: a message for channel %s, which is not open here; telling Cerea it is closed", channelID)
 		h.cfg.Closed(channelID, "closed", nil)
 		return
 	}

@@ -72,3 +72,49 @@ func TestLocalClientUnknownServer(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestLocalClientFailuresLeaveALineNamingTheConnector(t *testing.T) {
+	var logs logSink
+	// A server that does not exist: the open is refused, and the machine says so.
+	body := `{"mcpServers": {"ghost": {"command": "/nonexistent/galopin-test-command"}}}`
+	r := newRig(t, body, func(c *Config) { c.Logf = logs.logf })
+	if _, err := r.hub.LocalTools(t_ctx(t), "ghost"); err == nil {
+		t.Fatal("a missing command listed tools")
+	}
+	if got := logs.waitFor(t, "ghost: could not open a channel"); !strings.Contains(got, "cannot start ghost") {
+		t.Errorf("open line = %q", got)
+	}
+	if got := logs.waitFor(t, "ghost: listing its tools"); !strings.Contains(got, "cannot start ghost") {
+		t.Errorf("listing line = %q", got)
+	}
+
+	// The same through the link: an mcp.open that is refused is logged, not only answered.
+	if _, oerr := r.hub.Open(t_ctx(t), "ghost"); oerr == nil {
+		t.Fatal("a missing command opened")
+	}
+	if n := len(logs.matching("ghost: could not open a channel (unavailable)")); n < 2 {
+		t.Errorf("open lines = %d, want one per refusal", n)
+	}
+}
+
+func TestLocalClientSaysWhenTheConnectorDoesNotAnswer(t *testing.T) {
+	var logs logSink
+	r := newRig(t, fakeConfig("hang", ""), func(c *Config) { c.Logf = logs.logf })
+	_, err := r.hub.LocalCall(t_ctx(t), "fake", "read_file", nil, 600*time.Millisecond)
+	if err == nil || !strings.Contains(err.Error(), "did not answer within") {
+		t.Fatalf("err = %v", err)
+	}
+	if got := logs.waitFor(t, "fake: calling read_file"); !strings.Contains(got, "did not answer within") {
+		t.Errorf("call line = %q", got)
+	}
+}
+
+func TestAMessageForAChannelThatIsNotOpenIsLogged(t *testing.T) {
+	var logs logSink
+	r := newRig(t, fakeConfig("", ""), func(c *Config) { c.Logf = logs.logf })
+	r.hub.Message("ch_gone", []byte(`{"jsonrpc":"2.0","id":1,"method":"ping"}`))
+	logs.waitFor(t, "channel ch_gone, which is not open here")
+	if c := r.nextClosed(); c.channel != "ch_gone" {
+		t.Errorf("closed = %+v", c)
+	}
+}

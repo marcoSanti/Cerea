@@ -239,6 +239,8 @@ func (c *channel) end(why, reason string, detail *string, emit bool) {
 				stopped += ": " + sc.ExitStatus()
 			}
 			c.logf("connectors: %s: stopped (channel %s, %s)", c.entry.Name, c.id, stopped)
+		} else {
+			c.logf("connectors: %s: stopped (channel %s, %s)", c.entry.Name, c.id, why)
 		}
 	}
 	if c.localClosed != nil {
