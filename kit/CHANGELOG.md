@@ -7,6 +7,7 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+- Phone: a drawer gesture whose touch ended on an element that had been removed (the end never reaches the page) can no longer leave an invisible layer over the whole window; the next touch ends the stale gesture and a shut drawer's layer never takes taps. Suspected cause of "taps do nothing after deleting a cloud environment" on Android (C239); the trigger is not proven.
 - Machines: the pinned coding agents move to opencode `2.5.1` and goose `1.63.0` (both pass galopin's full real-agent suites). Nothing changes in how they are used; new pairings install these releases, existing computers keep theirs until updated. galopin changed (embedded pin), so note it for `galopin-last-changed.sh` at release.
 
 ## v0.88.0 — 2026-12-15
