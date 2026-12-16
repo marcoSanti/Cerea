@@ -214,6 +214,7 @@ export function createBackgroundTaskTools(
 				deps,
 				models: params.models,
 				allowed: tools.allowed,
+				withinTurn: true,
 			});
 			return {
 				resultText:
