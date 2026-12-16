@@ -323,7 +323,7 @@ async function executeRun(task: BackgroundTask, runId: string, env: RunEnv): Pro
 			]);
 			const next = await claimResume(ended.userId, ended._id, thread).catch(() => null);
 			if (next) {
-				startRun(next.task, next.runId, env);
+				startRun(next.task, next.runId, { ...env, withinTurn: false });
 				return;
 			}
 		}

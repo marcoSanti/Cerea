@@ -841,6 +841,33 @@ describe("task_send", () => {
 		release();
 	});
 
+	it("a resume with no background grant ends needing the user, and with a refused one fails", async () => {
+		const conversationId = await seedConversation();
+		const { openai, requests } = scripted([{ content: "first" }, { content: "second" }]);
+		const { start, send } = toolsFor(depsFor(openai));
+		const id = idOf(text(await start.execute({ task: "A job to finish" }, ctxFor(conversationId))));
+		await until(async () => (await stateOf(id)) === "done");
+		const before = requests.length;
+		const { NEEDS_GRANT } = await import("$lib/server/schedules/grants");
+
+		flags.token = { ok: false, reason: "missing", message: "x" };
+		text(await send.execute({ task_id: id, message: "Once more please" }, ctxFor(conversationId)));
+		await until(async () => (await stateOf(id)) === "needs_user");
+		expect((await taskById(id)).error).toBe(NEEDS_GRANT);
+
+		flags.token = { ok: false, reason: "refused", message: "x" };
+		text(await send.execute({ task_id: id, message: "And again please" }, ctxFor(conversationId)));
+		await until(async () => (await stateOf(id)) === "failed");
+		expect((await taskById(id)).error).toBe(BACKGROUND_REFUSED);
+		expect(requests).toHaveLength(before);
+
+		// With the grant back, the same task goes on.
+		flags.token = { ok: true, token: "fresh" };
+		text(await send.execute({ task_id: id, message: "Now please" }, ctxFor(conversationId)));
+		await until(async () => (await stateOf(id)) === "done");
+		expect((await taskById(id)).result).toBe("second");
+	});
+
 	it("another conversation's task is not found", async () => {
 		const mine = await seedConversation();
 		const other = await seedConversation();
