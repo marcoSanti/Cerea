@@ -51,6 +51,45 @@ const timesheet = (targetReadBack: string, withQuery = false): FakePage[] => {
 	return pages;
 };
 
+/** One address, a single-page app: the Month button opens a popup, a choice closes it and shows another month. */
+const spaTimesheet = (): FakePage[] => {
+	const sheet = (id: string, extract: string): FakePage => ({
+		id,
+		url: "https://app.example.com/timesheet",
+		title: "Timesheet",
+		elements: [
+			{ ref: "e1", role: "textbox", name: "Description" },
+			{
+				ref: "e2",
+				role: "button",
+				name: "Month",
+				onClick: {
+					toggle: [
+						{
+							ref: "e5",
+							role: "option",
+							name: "December-2026",
+							onClick: { morph: "dec", toast: "December-2026" },
+						},
+					],
+				},
+			},
+			{
+				ref: "e3",
+				role: "button",
+				name: "Actions",
+				onClick: {
+					toggle: [
+						{ ref: "e4", role: "link", name: "Save", onClick: { toast: "Successfully saved." } },
+					],
+				},
+			},
+		],
+		extract: { tables: [], lists: [], text: extract },
+	});
+	return [sheet("nov", TEXT), sheet("dec", "")];
+};
+
 function run(script: ScriptedTurn[], targetReadBack = TEXT, withQuery = false) {
 	const runtime = new FakeBrowserRuntime(timesheet(targetReadBack, withQuery), "oct");
 	const model = scriptedModel(script);
@@ -160,6 +199,35 @@ describe("a copy that is claimed without the target read back", () => {
 		const t = run([...copyToNovember(), extract("e11"), answerTurn("Copied.")], TEXT.slice(0, 20));
 		const result = await t.go();
 		expect(result.result).toMatch(/Not verified:/);
+	});
+});
+
+describe("a month chosen in a popup of a single-page app", () => {
+	it("counts as a switch: the copy typed after it is not taken for the month it was read from", async () => {
+		const runtime = new FakeBrowserRuntime(spaTimesheet(), "nov");
+		const model = scriptedModel([
+			extract("e1"),
+			click("e2"),
+			click("e5"),
+			act({ type: "fill", ref: "e1", text: TEXT }),
+			click("e3"),
+			click("e4"),
+			extract("e1"),
+			answerTurn("Copied into December."),
+		]);
+		const result = await runBrowseLoop(
+			{ goal: "copy the text to December" },
+			{
+				runtime,
+				grantKey: FAKE_BROWSER_KEY,
+				complete: model.complete,
+				approve: async () => ({ verdict: "approved", id: "approval" }),
+				rules: { allow: [], deny: [] },
+				ceiling: "ask",
+				budgets: { maxSteps: 40, maxTokens: 500_000, maxSeconds: 120 },
+			}
+		);
+		expect(result.result).not.toMatch(/same page state it was read from/);
 	});
 });
 

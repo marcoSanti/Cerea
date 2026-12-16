@@ -132,7 +132,8 @@ async function refuseWhileCreating(userId: ObjectId, id: string): Promise<void> 
 
 function managerFailure(err: unknown): CloudError {
 	if (err instanceof SandboxError) {
-		if (err.code === "runsc_unavailable") {
+		// The operator's to fix (the machines network is not isolated): the user hears the same thing as for a missing runtime.
+		if (err.code === "runsc_unavailable" || err.code === "network_not_isolated") {
 			return new CloudError(
 				503,
 				"runsc_unavailable",

@@ -67,6 +67,8 @@ export interface FakeEffect {
 	reveal?: FakeElement[];
 	/** Show these elements if they are not on the page, take them away if they are (a menu button). */
 	toggle?: FakeElement[];
+	/** Same address, other content: the page takes the elements and extract of this page (a single-page app's month picker). */
+	morph?: string;
 	/** Show a line of text on the page (a toast): the next diff lists it as added text. */
 	toast?: string;
 	/** Fail with this message. */
@@ -426,6 +428,13 @@ export class FakeBrowserRuntime implements BrowserRuntime {
 					if (this.current.elements.some((e) => refs.has(e.ref)))
 						this.current.elements = this.current.elements.filter((e) => !refs.has(e.ref));
 					else this.current.elements.push(...effect.toggle.map((e) => ({ ...e })));
+				}
+				if (effect?.morph) {
+					const to = this.pages.get(effect.morph);
+					if (!to) return { ok: false, error: `No such page ${effect.morph}.` };
+					this.current.elements = to.elements.map((e) => ({ ...e }));
+					this.current.extract = to.extract;
+					this.current.query = to.query;
 				}
 				if (effect?.toast)
 					this.texts.set(this.currentId, [...(this.texts.get(this.currentId) ?? []), effect.toast]);

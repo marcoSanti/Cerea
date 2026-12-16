@@ -40,6 +40,15 @@ export class FakeDocker implements DockerApi {
 	execAnswers: Record<string, Partial<ExecResult>> = {};
 	private n = 0;
 
+	/** The machines network as Docker reports it: isolated unless a test says otherwise. */
+	networkOptions: Record<string, string> | null = {
+		"com.docker.network.bridge.gateway_mode_ipv4": "isolated",
+	};
+	networkInspects = 0;
+	async inspectNetwork(name: string) {
+		this.networkInspects++;
+		return this.networkOptions === null ? null : { Name: name, Options: this.networkOptions };
+	}
 	async runtimes() {
 		return this.runtimeList;
 	}
