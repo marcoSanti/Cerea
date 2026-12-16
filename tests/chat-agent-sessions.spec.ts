@@ -396,7 +396,7 @@ test.describe("chat drives agent sessions: real machine", () => {
 		// each with the same live state as its card (the computer is offline now).
 		await page.getByRole("button", { name: "Open the In this chat panel" }).click();
 		const panel = page.getByLabel("In this chat", { exact: true });
-		await expect(panel.getByTestId("agent-sessions-heading")).toHaveText("Agent sessions");
+		await expect(panel.getByTestId("background-work-heading")).toHaveText("Background work");
 		const rows = panel.getByTestId("agent-session-row");
 		await expect(rows.first()).toBeVisible();
 		await expect(rows.first().getByTestId("agent-session-row-route")).toContainText(started.name);
