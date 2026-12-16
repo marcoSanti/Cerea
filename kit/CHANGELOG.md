@@ -7,6 +7,7 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+- Chat: a long tool phase is no longer cut off after 20 tool rounds. A turn now runs up to 80 rounds, 20 minutes or 2.5 million tokens, whichever comes first, and when it stops there the answer says so, says where it got to and what is left, and tells the user they can say "continue" (it no longer claims to be continuing). The answer's info dot shows "Stopped at this turn's limit".
 - Browser: a task that picks another month in a pop-up menu inside a web app is no longer told its copy was typed "in the same page state it was read from"; the choice now counts as a switch even when the menu simply closes.
 - **Cloud environments: the sandbox manager checks that the machines network is isolated** before it creates or starts an environment, and refuses with a clear message (naming the network and the recreate steps in `docs/sandboxes.md`, "Network isolation") when it is not. The socket proxy allows one read-only look at that one network for this. The sandbox health answer says whether the network is isolated. **If you upgraded across 0.72.0 and have not recreated the network yet, cloud environments will not start until you do** (`./configure --check` prints the steps).
 - Desktop: a smaller menu-bar icon

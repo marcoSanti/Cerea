@@ -243,6 +243,12 @@
 					<dd class="text-right">{when}</dd>
 				</dl>
 
+				{#if stats?.stoppedAt}
+					<p class="mt-3 text-xs font-medium" data-testid="turn-info-limit">
+						{m["chat.turn_details.stopped_at_limit"]()}
+					</p>
+				{/if}
+
 				{#if redaction}
 					<div class="border-border mt-3 border-t pt-3" data-testid="turn-info-redaction">
 						<h3 class="mb-1.5 text-xs font-semibold tracking-wide text-ink-muted uppercase">

@@ -240,6 +240,8 @@ type Round = {
 	error?: Error;
 	/** The gateway's closing chunk (no choices): usage, `pystino_cost`, `pystino_redaction`. */
 	report?: Record<string, unknown>;
+	/** Runs when this round is requested: lets a test move the clock. */
+	onRequest?: () => void;
 };
 
 function chunk(choice: Record<string, unknown>) {
@@ -286,6 +288,7 @@ function scriptRounds(rounds: Round[]) {
 			const round = rounds[next++];
 			if (!round)
 				throw new Error(`upstream called ${next} times but only ${rounds.length} scripted`);
+			round.onRequest?.();
 			if (round.error) throw round.error;
 			return streamFor(round);
 		}
@@ -1512,16 +1515,16 @@ describe("runMcpFlow termination", () => {
 		const toolRound: Round = {
 			toolCalls: [{ id: "call_1", name: "do_thing", arguments: "{}" }],
 		};
-		// The 21st request is the no-tools answer; it fails here, so the turn
+		// The 81st request is the no-tools answer; it fails here, so the turn
 		// ends on the canned message.
-		scriptRounds([...Array.from({ length: 20 }, () => toolRound), { error: new Error("down") }]);
+		scriptRounds([...Array.from({ length: 80 }, () => toolRound), { error: new Error("down") }]);
 
 		const { updates, result } = await runFlow();
 
 		// "not_applicable" would make the caller re-run the turn with no tools and
-		// discard all twenty rounds of work.
+		// discard all eighty rounds of work.
 		expect(result).toBe("exhausted");
-		expect(mocks.create).toHaveBeenCalledTimes(21);
+		expect(mocks.create).toHaveBeenCalledTimes(81);
 		expect(finalAnswer(updates)).toBeDefined();
 	});
 
@@ -1797,20 +1800,20 @@ describe("runMcpFlow and the generic tool preprompt", () => {
 	it("answers through a no-tools call when the round budget runs out", async () => {
 		const toolRound: Round = { toolCalls: [{ id: "call_1", name: "do_thing", arguments: "{}" }] };
 		scriptRounds([
-			...Array.from({ length: 20 }, () => toolRound),
+			...Array.from({ length: 80 }, () => toolRound),
 			{ content: "Here is what I found, and what I could not." },
 		]);
 		const { updates, result } = await runFlow();
 		expect(result).toBe("completed");
-		expect(mocks.create).toHaveBeenCalledTimes(21);
+		expect(mocks.create).toHaveBeenCalledTimes(81);
 		expect(finalAnswer(updates)).toBe("Here is what I found, and what I could not.");
 		expect(streamedText(updates)).toContain("Here is what I found");
 		// The extra call has no tools, says to answer now, and keeps every tool result.
-		const extra = mocks.create.mock.calls[20][0];
+		const extra = mocks.create.mock.calls[80][0];
 		expect(extra.tools).toBeUndefined();
 		expect(extra.tool_choice).toBeUndefined();
 		expect(String(extra.messages.at(-1)?.content)).toContain("Answer the person now");
-		expect(extra.messages.filter((m: { role: string }) => m.role === "tool")).toHaveLength(20);
+		expect(extra.messages.filter((m: { role: string }) => m.role === "tool")).toHaveLength(80);
 	});
 
 	it("answers through a no-tools call when the final round after tools is only reasoning", async () => {
@@ -1828,7 +1831,7 @@ describe("runMcpFlow and the generic tool preprompt", () => {
 
 	it("falls back to the canned message when the no-tools call is empty too", async () => {
 		const toolRound: Round = { toolCalls: [{ id: "call_1", name: "do_thing", arguments: "{}" }] };
-		scriptRounds([...Array.from({ length: 20 }, () => toolRound), { content: "" }]);
+		scriptRounds([...Array.from({ length: 80 }, () => toolRound), { content: "" }]);
 		const { updates, result } = await runFlow();
 		expect(result).toBe("exhausted");
 		expect(finalAnswer(updates)).toContain("couldn't reach an answer");
@@ -2759,7 +2762,7 @@ describe("runMcpFlow and look_doc", () => {
 			let next = 0;
 			const rounds = [
 				{ toolCalls: [{ id: "call_1", name: "look_doc", arguments: '{"file":"deck.pptx"}' }] },
-				...Array.from({ length: 19 }, (_, i) => ({
+				...Array.from({ length: 79 }, (_, i) => ({
 					toolCalls: [{ id: `call_${i + 2}`, name: "do_thing", arguments: "{}" }],
 				})),
 				{ content: "answer from the text" },
@@ -2800,5 +2803,90 @@ describe("runMcpFlow and look_doc", () => {
 			expect(result).toBe("not_applicable");
 			expect(mocks.create).toHaveBeenCalledTimes(1);
 		});
+	});
+});
+
+describe("runMcpFlow turn limits", () => {
+	const toolRound: Round = { toolCalls: [{ id: "call_1", name: "do_thing", arguments: "{}" }] };
+	const lastStats = (updates: MessageUpdate[]) =>
+		updates
+			.filter((u) => u.type === MessageUpdateType.TurnStats)
+			.map((u) => (u.type === MessageUpdateType.TurnStats ? u.stats : undefined))
+			.at(-1);
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it("lets a turn run past the old 20-round cap and end naturally at round 30", async () => {
+		scriptRounds([
+			...Array.from({ length: 29 }, () => toolRound),
+			{ content: "all done after thirty rounds" },
+		]);
+		const { updates, result } = await runFlow();
+		expect(result).toBe("completed");
+		expect(mocks.create).toHaveBeenCalledTimes(30);
+		expect(finalAnswer(updates)).toBe("all done after thirty rounds");
+		expect(lastStats(updates)?.stoppedAt).toBeUndefined();
+	});
+
+	it("stops at the round ceiling and records it", async () => {
+		scriptRounds([
+			...Array.from({ length: 80 }, () => toolRound),
+			{ content: "Stopped at the limit; 80 steps done." },
+		]);
+		const { updates, result } = await runFlow();
+		expect(result).toBe("completed");
+		expect(mocks.create).toHaveBeenCalledTimes(81);
+		expect(lastStats(updates)?.stoppedAt).toBe("rounds");
+		const instruction = String(mocks.create.mock.calls[80][0].messages.at(-1)?.content);
+		expect(instruction).toContain("limit");
+		expect(instruction).toContain("continue");
+	});
+
+	it("stops at the wall-clock budget and records it", async () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		vi.setSystemTime(new Date("2026-12-16T10:00:00Z"));
+		scriptRounds([
+			toolRound,
+			toolRound,
+			{
+				...toolRound,
+				onRequest: () => vi.setSystemTime(new Date("2026-12-16T10:21:00Z")),
+			},
+			{ content: "Stopped at the time limit." },
+		]);
+		const { updates, result } = await runFlow();
+		expect(result).toBe("completed");
+		// Rounds 1-3 run (the clock moves during the third); the 4th request is the no-tools answer.
+		expect(mocks.create).toHaveBeenCalledTimes(4);
+		expect(mocks.create.mock.calls[3][0].tools).toBeUndefined();
+		expect(lastStats(updates)?.stoppedAt).toBe("time");
+	});
+
+	it("stops at the token budget and records it", async () => {
+		scriptRounds([
+			toolRound,
+			{
+				...toolRound,
+				report: { usage: { prompt_tokens: 2_400_000, completion_tokens: 200_000 } },
+			},
+			{ content: "Stopped at the token limit." },
+		]);
+		const { updates, result } = await runFlow();
+		expect(result).toBe("completed");
+		expect(mocks.create).toHaveBeenCalledTimes(3);
+		expect(mocks.create.mock.calls[2][0].tools).toBeUndefined();
+		expect(lastStats(updates)?.stoppedAt).toBe("tokens");
+	});
+
+	it("never tells the model, or promises the user, that it is continuing", async () => {
+		const { turnLimitInstruction } = await import("./runMcpFlow");
+		for (const limit of ["rounds", "time", "tokens"] as const) {
+			const text = turnLimitInstruction(limit);
+			expect(text).not.toMatch(/continuing/i);
+			expect(text).not.toMatch(/will continue/i);
+			expect(text).toContain("continue");
+		}
 	});
 });

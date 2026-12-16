@@ -4172,6 +4172,7 @@
 	"chat.turn_details.speed": "Velocità",
 	"chat.turn_details.cost": "Costo",
 	"chat.turn_details.time": "Tempo",
+	"chat.turn_details.stopped_at_limit": "Fermato al limite di questo turno",
 	"chat.turn_details.ms": "{n} ms",
 	"chat.turn_details.seconds": "{n} s",
 	"chat.turn_details.per_second": "{n} token/s",
