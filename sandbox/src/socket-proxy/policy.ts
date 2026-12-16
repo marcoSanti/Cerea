@@ -95,6 +95,7 @@ const QUERY_KEYS: Record<string, string[]> = {
 	volumeInspect: [],
 	volumeRemove: [],
 	volumeList: ["filters"],
+	networkInspect: [],
 };
 
 /** Names a route, or null when the endpoint is not one the manager uses. */
@@ -105,6 +106,8 @@ export function route(method: string, pathname: string) {
 	if (method === "GET" && p === "/version") return { name: "version" };
 	if (method === "GET" && p === "/info") return { name: "info" };
 	if (method === "GET" && p === "/volumes") return { name: "volumeList" };
+	const mn = /^\/networks\/([^/]+)$/.exec(p);
+	if (mn && method === "GET") return { name: "networkInspect", network: decodeURIComponent(mn[1]) };
 	if (method === "POST" && p === "/volumes/create") return { name: "volumeCreate" };
 	const m0 = /^\/volumes\/([^/]+)$/.exec(p);
 	if (m0 && method === "GET") return { name: "volumeInspect", volume: decodeURIComponent(m0[1]) };
@@ -593,6 +596,14 @@ export async function authorize(
 	// The daemon's info names its runtimes (the manager checks for runsc); only a proxy that
 	// serves hosted machines answers it.
 	if (r.name === "info" && !cfg.machineImages?.length) return deny("endpoint not allowed");
+	// A read-only look at the one machines network, so the manager can check that it is isolated.
+	// Nothing else about networks is reachable: not the list, not another network, not a write.
+	if (r.name === "networkInspect") {
+		if (!cfg.machineNetwork || (r as { network?: string }).network !== cfg.machineNetwork) {
+			return deny("not the hosted machines network");
+		}
+		target = `/networks/${encodeURIComponent(cfg.machineNetwork)}`;
+	}
 	if (r.name === "volumeCreate") {
 		const problem = validateVolumeCreate(body, cfg);
 		if (problem) return deny(problem);

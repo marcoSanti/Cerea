@@ -190,3 +190,31 @@ describe("class P image inspect", () => {
 		assert.equal((await ask("POST", `/images/${m.image}/json`)).allow, false);
 	});
 });
+
+describe("class P network inspect", () => {
+	const ask = (method: string, url: string, c: PolicyConfig = cfg) =>
+		authorize(method, url, undefined, c, deps);
+	it("allows a read of the machines network, and only that", async () => {
+		const v = await ask("GET", `/v1.47/networks/${m.network}`);
+		assert.equal(v.allow, true);
+		assert.equal((v as { path: string }).path, `/networks/${m.network}`);
+		assert.equal((await ask("GET", "/networks")).allow, false);
+		assert.equal((await ask("GET", "/networks/bridge")).allow, false);
+		assert.equal((await ask("GET", `/networks/${m.network}?verbose=true`)).allow, false);
+		assert.equal((await ask("GET", `/networks/${m.network.slice(0, 8)}`)).allow, false);
+	});
+	it("allows no network write", async () => {
+		for (const [method, url] of [
+			["POST", `/networks/${m.network}/connect`],
+			["POST", `/networks/${m.network}/disconnect`],
+			["DELETE", `/networks/${m.network}`],
+			["POST", "/networks/create"],
+		]) {
+			assert.equal((await ask(method, url)).allow, false, `${method} ${url}`);
+		}
+	});
+	it("allows nothing when hosted machines are off on the proxy", async () => {
+		const off: PolicyConfig = { instance: "unit", runtimes: ["runc"], images: [config.execImage] };
+		assert.equal((await ask("GET", `/networks/${m.network}`, off)).allow, false);
+	});
+});
