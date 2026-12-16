@@ -7,6 +7,8 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+- Desktop: a smaller menu-bar icon
+
 ## v0.88.0 — 2026-12-15
 
 Pins: Cerea `0.88.0` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.39.0`, other images unchanged.

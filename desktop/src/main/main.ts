@@ -328,17 +328,20 @@ async function refreshOthers(): Promise<void> {
 }
 
 function trayIcon(): Electron.NativeImage {
-	// The app's tray mark: a 96 x 36 px template image (48 x 18 pt at 2x), with 1 pt clear on
-	// every side. Linux and Windows scale it to the tray's 16 px height.
-	const img = nativeImage.createFromPath(
-		join(__dirname, "..", "..", "build", "trayTemplate@2x.png")
-	);
+	// The app's tray mark: a 40 x 18 pt template image (trayTemplate.png at 1x, trayTemplate@2x.png at
+	// 2x), the glyph about 36 x 13.5 pt with 2 pt clear on each side.
+	const build = join(__dirname, "..", "..", "build");
 	if (process.platform === "darwin") {
-		// macOS tints a template image for a light or dark menu bar.
+		// Electron picks the @2x file next to this one on a Retina display; macOS tints a template
+		// image for a light or dark menu bar.
+		const img = nativeImage.createFromPath(join(build, "trayTemplate.png"));
 		img.setTemplateImage(true);
 		return img;
 	}
-	return img.resize({ height: 16 });
+	// Linux and Windows scale the larger file to the tray's 16 px height.
+	return nativeImage
+		.createFromPath(join(build, "trayTemplate@2x.png"))
+		.resize({ height: 16 });
 }
 
 /**
