@@ -146,7 +146,7 @@ async function until(check: () => Promise<boolean>, ms = 5_000) {
 	throw new Error("timed out waiting");
 }
 const onlyTask = async () => {
-	const rows = await collections.backgroundTasks.find({}).toArray();
+	const rows = await collections.backgroundTasks.find({ userId: person.user._id }).toArray();
 	return rows.length === 1 ? rows[0] : null;
 };
 
@@ -292,7 +292,7 @@ describe("Continue in background", () => {
 		expect(answer).toMatchObject({ ok: false, reason: "limit" });
 		release();
 		expect(text(await call)).toContain("Answer in the turn.");
-		expect(await collections.backgroundTasks.countDocuments({})).toBe(1);
+		expect(await collections.backgroundTasks.countDocuments({ userId: person.user._id })).toBe(1);
 	});
 
 	it("is gone for a call that finished, another user's, or another chat's", async () => {
@@ -322,7 +322,7 @@ describe("Continue in background", () => {
 		release();
 		await call;
 		expect(await requestHandoff(ctx.uuid, who)).toEqual({ ok: false, reason: "gone" });
-		expect(await collections.backgroundTasks.countDocuments({})).toBe(0);
+		expect(await collections.backgroundTasks.countDocuments({ userId: person.user._id })).toBe(0);
 	});
 });
 

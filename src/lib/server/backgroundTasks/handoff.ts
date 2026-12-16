@@ -69,6 +69,8 @@ export async function startBackgroundTask(
 		deps: input.deps,
 		models: input.models,
 		allowed: input.allowed,
+		// Started inside the turn that holds the deps: its token may stand in for a missing grant.
+		withinTurn: true,
 	});
 	return { id: created.task._id.toString(), title: created.task.title };
 }
