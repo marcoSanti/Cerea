@@ -38,6 +38,7 @@ import {
 } from "$lib/server/textGeneration/builtinTools/nestedAgent";
 import {
 	baseForModel,
+	RESEARCH_SYSTEM_PROMPT,
 	describeCall,
 	failureMessages,
 	singleLine,
@@ -199,7 +200,7 @@ async function executeRun(task: BackgroundTask, runId: string, env: RunEnv): Pro
 		const spec: NestedAgentSpec = {
 			label: "task",
 			displayName: "Background task",
-			systemPrompt: TASK_SYSTEM_PROMPT,
+			systemPrompt: task.preset === "research" ? RESEARCH_SYSTEM_PROMPT : TASK_SYSTEM_PROMPT,
 			task: "",
 			history: task.thread,
 			allowedTools: env.allowed,

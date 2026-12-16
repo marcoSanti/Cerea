@@ -6,19 +6,16 @@ import {
 	resolveSubAgentModel,
 	resolveSubAgentTools,
 	singleLine,
-	SUBAGENT_MAX_STEPS,
-	SUBAGENT_TIMEOUT_MS,
-	SUBAGENT_TOKEN_BUDGET,
 	TASK_MAX_CHARS,
 	TASK_MIN_CHARS,
 	TITLE_MAX,
 	type DelegateModel,
 } from "./delegateTool";
 import { logger } from "$lib/server/logger";
+import { startBackgroundTask, startedText } from "$lib/server/backgroundTasks/handoff";
 import {
 	cancelTask,
 	claimResume,
-	createTask,
 	getTask,
 	listTasks,
 	parseTaskId,
@@ -195,38 +192,22 @@ export function createBackgroundTaskTools(
 			const tools = resolveSubAgentTools(deps, args.tools);
 			if ("error" in tools) return { error: tools.error };
 
-			let created: Awaited<ReturnType<typeof createTask>>;
 			try {
-				created = await createTask({
-					userId: who.userId,
-					conversationId: who.conversationId,
-					...(ctx.messageId ? { originMessageId: ctx.messageId } : {}),
+				const started = await startBackgroundTask({
+					ctx,
+					deps,
+					models: params.models,
 					title: titleArg || deriveTitle(task),
 					task,
-					model: picked.model?.id ?? deps.completionBase.model,
-					tools: [...tools.allowed],
-					budgets: {
-						maxSteps: SUBAGENT_MAX_STEPS,
-						maxTokens: SUBAGENT_TOKEN_BUDGET,
-						timeoutMs: SUBAGENT_TIMEOUT_MS,
-					},
+					allowed: tools.allowed,
+					...(picked.model ? { model: picked.model.id } : {}),
 				});
+				return { resultText: startedText(started.id, started.title) };
 			} catch (err) {
 				if (err instanceof TaskLimitError) return { error: err.message };
 				logger.warn({ err: String(err) }, "[task] could not start a background task");
 				return { error: "The task could not be started. Try again, or do the work in this turn." };
 			}
-			startRun(created.task, created.runId, {
-				deps,
-				models: params.models,
-				allowed: tools.allowed,
-			});
-			return {
-				resultText:
-					`Started background task ${created.task._id.toString()} "${created.task.title}". ` +
-					"It works on the server and keeps going after this turn. You will be woken when it finishes, fails or needs the user; do not wait or poll. " +
-					"Tell the user it is running, and carry on with anything else they asked.",
-			};
 		},
 	};
 

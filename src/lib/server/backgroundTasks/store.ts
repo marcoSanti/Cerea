@@ -63,6 +63,7 @@ export async function createTask(input: {
 	task: string;
 	model?: string;
 	tools: string[];
+	preset?: "research";
 	budgets: BackgroundTaskBudgets;
 	/** A thread to start from (a sub-agent moved to the background keeps its own). */
 	thread?: ChatCompletionMessageParam[];
@@ -78,6 +79,7 @@ export async function createTask(input: {
 		task: input.task,
 		...(input.model ? { model: input.model } : {}),
 		tools: input.tools,
+		...(input.preset ? { preset: input.preset } : {}),
 		budgets: input.budgets,
 		state: "running",
 		thread: input.thread ?? [{ role: "user", content: input.task }],

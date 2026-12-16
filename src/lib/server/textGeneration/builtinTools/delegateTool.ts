@@ -15,6 +15,13 @@ import { redactSecrets } from "./nestedAgentCallLog";
 import { LOAD_TOOLS_TOOL_NAME } from "./loadToolsTool";
 import { logger } from "$lib/server/logger";
 import {
+	registerLiveSubAgent,
+	unregisterLiveSubAgent,
+	type HandoffAnswer,
+	type LiveSubAgent,
+} from "$lib/server/backgroundTasks/liveSubAgents";
+import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
+import {
 	MessageUpdateType,
 	type MessageSubAgentUpdate,
 	type SubAgentStep,
@@ -251,6 +258,8 @@ interface SharedState {
 }
 
 interface RunParams {
+	/** Offered the `background` argument and the "Continue in background" move (ADR 0143). */
+	background?: boolean;
 	label: string;
 	displayName: string;
 	title: string;
@@ -329,9 +338,73 @@ async function runSubAgent(
 	state.active += 1;
 	state.started += 1;
 	card.emit();
+
+	// The user may ask this call to carry on as a background task (`liveSubAgents.ts`): the loop
+	// then stops at once, and its thread so far becomes the task's. The loop runs on its own
+	// signal, which a Stop of the turn also ends, so a task never inherits a turn's stop.
+	const ownAbort = new AbortController();
+	const stopWithTurn = () => ownAbort.abort();
+	ctx.abortSignal?.addEventListener("abort", stopWithTurn, { once: true });
+	let thread: ChatCompletionMessageParam[] = [];
+	let asked: (() => void) | undefined;
+	const handoffAsked = new Promise<"handoff">((resolve) => {
+		asked = () => resolve("handoff");
+	});
+	let live: LiveSubAgent | undefined;
+	if (params.background && ctx.userId && ctx.conversationId) {
+		const userId = ctx.userId;
+		live = {
+			uuid: ctx.uuid,
+			userId: userId.toString(),
+			conversationId: ctx.conversationId.toString(),
+			async handoff(): Promise<HandoffAnswer> {
+				const { hasRoomForTask } = await import("$lib/server/backgroundTasks/handoff");
+				if (!(await hasRoomForTask(userId))) {
+					const { TaskLimitError } = await import("$lib/server/backgroundTasks/store");
+					const { maxRunningTasksPerUser } = await import("$lib/server/backgroundTasks/limits");
+					return {
+						ok: false,
+						reason: "limit",
+						message: new TaskLimitError(maxRunningTasksPerUser()).message,
+					};
+				}
+				asked?.();
+				return { ok: true };
+			},
+		};
+		registerLiveSubAgent(live);
+	}
+	spec.onThread = (next) => {
+		thread = next;
+	};
+
 	let outcome: BuiltinToolResult;
+	let moved = false;
 	try {
-		outcome = await runNestedAgent(spec, ctx, runDeps);
+		const run = runNestedAgent(spec, { ...ctx, abortSignal: ownAbort.signal }, runDeps);
+		const first = await Promise.race([
+			run.then((result) => ({ result }) as const),
+			handoffAsked.then(() => "handoff" as const),
+		]);
+		if (first === "handoff") {
+			ownAbort.abort();
+			await run.catch(() => undefined);
+			const { moveToBackground } = await import("$lib/server/backgroundTasks/handoff");
+			moved = true;
+			outcome = await moveToBackground({
+				ctx,
+				deps,
+				models,
+				title: params.title,
+				task: params.task,
+				allowed: params.allowed,
+				model: modelId,
+				...(params.preset ? { preset: params.preset } : {}),
+				thread,
+			});
+		} else {
+			outcome = first.result;
+		}
 	} catch (err) {
 		logger.warn({ err: String(err), label: params.label }, "[delegate] sub-agent crashed");
 		outcome = {
@@ -339,6 +412,18 @@ async function runSubAgent(
 		};
 	} finally {
 		state.active -= 1;
+		ctx.abortSignal?.removeEventListener("abort", stopWithTurn);
+		if (live) unregisterLiveSubAgent(ctx.uuid, live);
+	}
+
+	if (moved) {
+		if ("resultText" in outcome) {
+			card.finish("background");
+			return outcome;
+		}
+		// It could not be moved: the loop was stopped, so say so.
+		card.finish("failed");
+		return outcome;
 	}
 
 	if ("resultText" in outcome) {
@@ -441,6 +526,51 @@ export interface DelegateToolsParams {
 	models: DelegateModel[];
 	/** Offer the `research` preset too (web search is available this turn). */
 	research: boolean;
+	/**
+	 * Background tasks are available (ADR 0143): the sub-agents take a `background` argument, and a
+	 * running one can be moved to the background.
+	 */
+	background?: boolean;
+}
+
+const BACKGROUND_ARG = {
+	type: "boolean",
+	description:
+		"Set true for long work: it runs as a background task (like task_start) instead of making this turn wait, returns at once, and you are woken with the result.",
+} as const;
+
+/** Start a sub-agent call as a background task at once (the `background` argument). */
+async function startInBackground(
+	deps: NestedAgentDeps,
+	models: DelegateModel[],
+	ctx: BuiltinToolContext,
+	input: {
+		title: string;
+		task: string;
+		allowed: ReadonlySet<string>;
+		model?: DelegateModel;
+		preset?: "research";
+	}
+): Promise<BuiltinToolResult> {
+	const { startBackgroundTask, startedText } = await import("$lib/server/backgroundTasks/handoff");
+	const { TaskLimitError } = await import("$lib/server/backgroundTasks/store");
+	try {
+		const started = await startBackgroundTask({
+			ctx,
+			deps,
+			models,
+			title: input.title,
+			task: input.task,
+			allowed: input.allowed,
+			...(input.model ? { model: input.model.id } : {}),
+			...(input.preset ? { preset: input.preset } : {}),
+		});
+		return { resultText: startedText(started.id, started.title) };
+	} catch (err) {
+		if (err instanceof TaskLimitError) return { error: err.message };
+		logger.warn({ err: String(err) }, "[delegate] could not start a background task");
+		return { error: "The task could not be started. Do the work in this turn." };
+	}
 }
 
 /**
@@ -491,6 +621,7 @@ export function createDelegateTools(params: DelegateToolsParams): NestedAgentBui
 								"Optional: the tools it may use, a subset of this chat's server-side tools (web search, web fetch, connectors). Default: all of them.",
 						},
 						model: { type: "string", description: modelHint },
+						...(params.background ? { background: BACKGROUND_ARG } : {}),
 					},
 					required: ["task"],
 				},
@@ -524,10 +655,20 @@ export function createDelegateTools(params: DelegateToolsParams): NestedAgentBui
 			if ("error" in pickedTools) return { error: pickedTools.error };
 			const { allowed, dropped } = pickedTools;
 
+			if (params.background && args.background === true) {
+				return startInBackground(deps, params.models, ctx, {
+					title: titleArg || deriveTitle(task),
+					task,
+					allowed,
+					model,
+				});
+			}
+
 			return runSubAgent(
 				state,
 				params.models,
 				{
+					background: params.background,
 					label: "delegate",
 					displayName: "Sub-agent",
 					title: titleArg || deriveTitle(task),
@@ -566,6 +707,7 @@ export function createDelegateTools(params: DelegateToolsParams): NestedAgentBui
 								type: "string",
 								description: "A few words naming the research, shown to the person.",
 							},
+							...(params.background ? { background: BACKGROUND_ARG } : {}),
 						},
 						required: ["question"],
 					},
@@ -594,10 +736,19 @@ export function createDelegateTools(params: DelegateToolsParams): NestedAgentBui
 					};
 				}
 				const titleArg = typeof args.title === "string" ? singleLine(args.title, TITLE_MAX) : "";
+				if (params.background && args.background === true) {
+					return startInBackground(deps, params.models, ctx, {
+						title: titleArg || deriveTitle(question),
+						task: question,
+						allowed,
+						preset: "research",
+					});
+				}
 				return runSubAgent(
 					state,
 					params.models,
 					{
+						background: params.background,
 						label: "research",
 						displayName: "Research agent",
 						title: titleArg || deriveTitle(question),

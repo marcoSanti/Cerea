@@ -41,3 +41,26 @@ export async function cancelChatTask(
 		)
 	).task;
 }
+
+/**
+ * Ask a working sub-agent's call to carry on as a background task ("Continue in background"):
+ * `ok`, `gone` (it has finished, or is not working here), `limit` (the user has the most tasks
+ * running at once) or `failed`.
+ */
+export async function moveSubAgentToBackground(
+	conversationId: string,
+	cardId: string
+): Promise<"ok" | "gone" | "limit" | "failed"> {
+	try {
+		const res = await fetch(
+			`${base}/api/v2/conversations/${encodeURIComponent(conversationId)}/subagents/${encodeURIComponent(cardId)}/background`,
+			{ method: "POST" }
+		);
+		if (res.ok) return "ok";
+		if (res.status === 404) return "gone";
+		if (res.status === 409) return "limit";
+		return "failed";
+	} catch {
+		return "failed";
+	}
+}

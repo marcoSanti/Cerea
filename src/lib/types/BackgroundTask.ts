@@ -43,6 +43,8 @@ export interface BackgroundTask extends Timestamps {
 	task: string;
 	/** The catalogue model the task runs on; absent means the conversation's own at that time. */
 	model?: string;
+	/** `research`: the web research agent's prompt; absent is a general sub-agent. */
+	preset?: "research";
 	/** The tools it may use: names of the server-side tools and connector tools it was started with. */
 	tools: string[];
 	budgets: BackgroundTaskBudgets;

@@ -355,4 +355,75 @@ test.describe("background tasks", () => {
 		expect(seen).toContain("Find out what colour the sky is.");
 		expect(seen).toContain("The sky is blue (daytime).");
 	});
+
+	test("a working sub-agent is moved to the background from its card and carries on there", async ({
+		page,
+		db,
+		session,
+		mockOpenAI,
+	}) => {
+		const { conversationId } = await setup(page, db, session.sessionId);
+		await page.goto(`${E2E_APP_BASE}/conversation/${conversationId}`);
+		// The delegate call's own requests wait a long time; the task's, after the move, answer soon.
+		await mockOpenAI.setScenario(conversationId, {
+			toolCalls: [
+				call("delegate", {
+					title: "Licence comparison",
+					task: "Compare the licences of the three tools.",
+				}),
+			],
+			content: "The comparison carries on in the background.".split(/(?<= )/),
+			chunkDelayMs: 10,
+			finishReason: "stop",
+			routes: [
+				{
+					contains: TASK_PROMPT,
+					scenario: { nonStreamContent: "All three are Apache-2.0.", nonStreamDelayMs: 500 },
+				},
+				{
+					contains: "You are a sub-agent working for another assistant",
+					scenario: { nonStreamContent: "unused", nonStreamDelayMs: 60_000 },
+				},
+			],
+		} satisfies ScenarioSelector);
+		await page
+			.getByPlaceholder("Ask anything")
+			.fill("Compare the licences at https://example.test/tools");
+		await page.getByRole("button", { name: "Send message" }).click();
+		const card = page.getByTestId("subagent-card");
+		await expect(card.getByTestId("subagent-status")).toContainText("Working", { timeout: 60_000 });
+		await card.getByTestId("subagent-to-background").click();
+		await expect(card.getByTestId("subagent-status")).toContainText("Continues in background", {
+			timeout: 30_000,
+		});
+		// The turn ends on its own, with the assistant's words.
+		await expect(assistant(page).last()).toContainText(
+			"The comparison carries on in the background.",
+			{
+				timeout: 60_000,
+			}
+		);
+
+		const row = await taskRow(db, conversationId);
+		expect(row?.title).toBe("Licence comparison");
+		// It kept its thread: the brief first, the note that it was moved last (or what it did after).
+		expect(row?.thread?.[0]).toMatchObject({
+			role: "user",
+			content: "Compare the licences of the three tools.",
+		});
+		const id = String(row?._id);
+		await mockOpenAI.setScenario(conversationId, {
+			toolCalls: [call("task_read", { task_id: id })],
+			content: "The licence comparison is done.".split(/(?<= )/),
+			chunkDelayMs: 10,
+			finishReason: "stop",
+		} satisfies ScenarioSelector);
+		await expect
+			.poll(async () => (await taskRow(db, conversationId))?.state, { timeout: 30_000 })
+			.toBe("done");
+		expect((await taskRow(db, conversationId))?.result).toContain("Apache-2.0");
+		await expect(assistant(page).last()).toContainText("The licence comparison is done.", {
+			timeout: 30_000,
+		});
+	});
 });

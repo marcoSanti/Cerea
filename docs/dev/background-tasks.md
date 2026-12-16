@@ -50,3 +50,14 @@ The stored tool allowlist is intersected with what the resuming turn offers. A
 large thread is compacted first (`compact.ts`: older tool results cut short,
 then the oldest rounds replaced by one note, never splitting a call from its
 result).
+
+**Continue in background.** `delegate` and `research` take a `background` argument (offered
+where tasks are): it starts a task at once (`handoff.ts`, `startBackgroundTask`). A call that is
+already working registers in `liveSubAgents.ts` under its card id; the card's button
+(`POST /api/v2/conversations/:id/subagents/:uuid/background`) asks it to move: the loop is
+stopped (it runs on its own abort signal, which a Stop of the turn also ends, so a task never
+inherits a turn's stop), its thread so far plus a note that it was moved becomes the task's thread,
+the call returns a note to the model, and the card reads "Continues in background". Only a
+round that finished is kept: the call in flight when the user clicks is redone by the task. The
+registry is per process: a click that reaches another instance finds nothing and says it has
+already finished.

@@ -486,6 +486,7 @@ export function getEnabledBuiltinTools(params: {
 			...createDelegateTools({
 				models: params.delegation.models,
 				research: tools.some((tool) => tool.name === WEB_SEARCH_TOOL_NAME),
+				background: params.backgroundTasks === true,
 			})
 		);
 	}
