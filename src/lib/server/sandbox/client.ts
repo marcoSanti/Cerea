@@ -72,6 +72,9 @@ const healthSchema = z.object({
 			enabled: z.boolean().nullish(),
 			runtime: z.string().nullish(),
 			runsc_registered: z.boolean().nullish(),
+			/** Whether the machines network is isolated (absent from an older manager), and what the check saw. */
+			network_isolated: z.boolean().nullish(),
+			network_check: z.string().nullish(),
 			environments: z.number().nullish(),
 			ready: z.boolean().nullish(),
 			/** The galopin version a machine started now would run (the sandbox host's configured image); absent from an older manager. */

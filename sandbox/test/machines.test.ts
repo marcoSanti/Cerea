@@ -769,3 +769,65 @@ describe("per-class switches (ADR 0134): one manager can serve either class or b
 		}
 	});
 });
+
+describe("class P: the machines network must be isolated", () => {
+	const OPT = "com.docker.network.bridge.gateway_mode_ipv4";
+	it("refuses to create when the network is not isolated, and says so in health", async () => {
+		const s = await ready();
+		s.docker.networkOptions = {};
+		await assert.rejects(
+			s.machines.create({ owner: "u1", environment: E1 }),
+			(e: HttpError) => e.code === "network_not_isolated" && /not isolated/.test(e.message)
+		);
+		assert.equal(s.docker.created.length, 0);
+		assert.equal(s.docker.volumes.size, 0);
+		assert.ok(actions(s.audit).includes("machine.create:denied"));
+		const h = await s.machines.health();
+		assert.equal(h.network_isolated, false);
+		assert.equal(h.network_check, "not_isolated");
+	});
+	it("refuses when the network is missing or cannot be read (fails closed)", async () => {
+		const s = await ready();
+		s.docker.networkOptions = null;
+		await assert.rejects(
+			s.machines.create({ owner: "u1", environment: E1 }),
+			(e: HttpError) => e.code === "network_not_isolated"
+		);
+		const t = await ready();
+		t.docker.inspectNetwork = async () => {
+			throw new Error("refused");
+		};
+		await assert.rejects(
+			t.machines.create({ owner: "u1", environment: E1 }),
+			(e: HttpError) => e.code === "network_not_isolated"
+		);
+		assert.equal((await t.machines.health()).network_check, "unreadable");
+	});
+	it("refuses a start of a stopped machine, and starts once the network is isolated", async () => {
+		let t = 1_000_000;
+		const s = await ready({}, () => t);
+		await s.machines.create({ owner: "u1", environment: E1 });
+		await s.machines.stop("u1", E1);
+		s.docker.networkOptions = {};
+		t += 31_000; // past the cache
+		await assert.rejects(
+			s.machines.start("u1", E1),
+			(e: HttpError) => e.code === "network_not_isolated"
+		);
+		s.docker.networkOptions = { [OPT]: "isolated" };
+		t += 31_000;
+		assert.equal((await s.machines.start("u1", E1)).state, "running");
+	});
+	it("remembers a look briefly, and looks again after that", async () => {
+		let t = 1_000_000;
+		const s = await ready({}, () => t);
+		await s.machines.create({ owner: "u1", environment: E1 });
+		await s.machines.health();
+		await s.machines.health();
+		const n = s.docker.networkInspects;
+		assert.ok(n <= 2, `inspected ${n} times`);
+		t += 31_000;
+		await s.machines.health();
+		assert.equal(s.docker.networkInspects, n + 1);
+	});
+});
