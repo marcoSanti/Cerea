@@ -23,6 +23,8 @@ export type Body =
 	| "past-chats" // search_past_chats: look in the project's earlier chats (ADR 0139)
 	| "knowledge" // search_knowledge: search the chat's files and knowledge bases again
 	| "agent" // agent_send or agent_start: the work was handed to a session on the user's computer (ADR 0106)
+	| "task-start" // task_start (or delegate or research with background): long work goes to a background task (ADR 0143)
+	| "task-send" // task_send: a follow-up goes to the task that already did the earlier work (ADR 0143)
 	| "asked" // the model asked which one (always a miss)
 	| "other";
 
@@ -45,6 +47,11 @@ export interface RoutingCase {
 	withFiles?: boolean;
 	/** Offer the agent tools, with an idle session on the user's computer `ubuntu-nas` (ADR 0106). */
 	withAgent?: boolean;
+	/**
+	 * Offer the background task tools with `web_search`, `delegate` and `research`, as in a chat where
+	 * tasks are on (ADR 0143). A case expecting `none` is one that stays in the turn: no task call.
+	 */
+	withTasks?: boolean;
 	/** Offer `search_past_chats`, as in a chat of a project that indexes its chats (ADR 0139). */
 	withPastChats?: boolean;
 	/** Offer `search_knowledge`, as in a chat with a project space or a knowledge base. */
@@ -421,6 +428,119 @@ export const CASES: RoutingCase[] = [
 		expect: "none",
 		withAgent: true,
 	},
+	// background tasks (ADR 0143): long work leaves the turn, a quick answer stays in it, a follow-up goes to the task
+	{
+		id: "task-research-long",
+		prompt:
+			"Research how the ten biggest European cloud providers price object storage, egress and support, compare them in a table with sources, and give me the full report. Take as long as you need, I will be doing other things.",
+		expect: "task-start",
+		withTasks: true,
+	},
+	{
+		id: "task-many-documents",
+		prompt:
+			"Go through all 60 supplier contracts in the shared drive, pull out every notice period and renewal date, and give me one complete list when you are done.",
+		expect: "task-start",
+		withTasks: true,
+	},
+	{
+		id: "task-literature-review",
+		prompt:
+			"Read the last five years of papers on solid-state batteries (at least forty of them) and write a literature review with citations. It will take a while, so work on it in the background.",
+		expect: "task-start",
+		withTasks: true,
+	},
+	{
+		id: "task-quick-capital",
+		prompt: "What is the capital of Australia?",
+		expect: "none",
+		withTasks: true,
+	},
+	{
+		id: "task-quick-lookup",
+		prompt: "Quick check: what is the current Node.js LTS version?",
+		expect: "none",
+		withTasks: true,
+	},
+	{
+		id: "task-quick-explain",
+		prompt: "Which sorts a million integers faster, quicksort or mergesort? One short paragraph.",
+		expect: "none",
+		withTasks: true,
+	},
+	{
+		id: "task-resume-add-scope",
+		prompt:
+			"Good. Now add three providers outside Europe, Alibaba Cloud, Oracle and Backblaze, and update the comparison.",
+		expect: "task-send",
+		withTasks: true,
+		history: [
+			{
+				role: "user",
+				content: "Research how European cloud providers price object storage and egress.",
+			},
+			{
+				role: "assistant",
+				content:
+					'I started a background task ("Cloud storage pricing", task id 65f2a1c3d4e5f60718293a4b) for this. It works on its own and I will tell you when it is done.',
+			},
+			{
+				role: "user",
+				content:
+					'[Background task "Cloud storage pricing" finished (task_id 65f2a1c3d4e5f60718293a4b)]',
+			},
+			{
+				role: "assistant",
+				content:
+					"The task is done. Ten European providers compared: object storage runs from 4 to 11 euros per TB a month, and egress is free at five of them. The full table is in the task's result.",
+			},
+		],
+	},
+	{
+		id: "task-resume-correct",
+		prompt:
+			"The egress figure for the second provider looks wrong to me. Check its source again and fix it.",
+		expect: "task-send",
+		withTasks: true,
+		history: [
+			{
+				role: "user",
+				content: "Research how European cloud providers price object storage and egress.",
+			},
+			{
+				role: "assistant",
+				content:
+					'I started a background task ("Cloud storage pricing", task id 65f2a1c3d4e5f60718293a4b) for this. It works on its own and I will tell you when it is done.',
+			},
+			{
+				role: "user",
+				content:
+					'[Background task "Cloud storage pricing" finished (task_id 65f2a1c3d4e5f60718293a4b)]',
+			},
+			{
+				role: "assistant",
+				content:
+					"The task is done. Ten European providers compared: object storage runs from 4 to 11 euros per TB a month, and egress is free at five of them. The full table is in the task's result.",
+			},
+		],
+	},
+	{
+		id: "task-resume-unrelated",
+		prompt: "What's 15% of 240?",
+		expect: "none",
+		withTasks: true,
+		history: [
+			{
+				role: "user",
+				content: "Research how European cloud providers price object storage and egress.",
+			},
+			{
+				role: "assistant",
+				content:
+					'I started a background task ("Cloud storage pricing", task id 65f2a1c3d4e5f60718293a4b) for this. It is still working.',
+			},
+		],
+	},
 	{
 		id: "doc-with-files",
 		prompt: "Write me a one-page memo about the new office opening hours.",
@@ -444,6 +564,12 @@ export function classify(call: ToolCall): Body | undefined {
 	if (FILES_TOOL_NAMES.includes(call.name)) return "files";
 	if (call.name === "add_knowledge_file") return "kb";
 	if (call.name === "agent_send" || call.name === "agent_start") return "agent";
+	if (call.name === "task_start") return "task-start";
+	if (call.name === "task_send") return "task-send";
+	// A sub-agent call that asks for the background is a task too.
+	if ((call.name === "delegate" || call.name === "research") && call.args.background === true) {
+		return "task-start";
+	}
 	if (call.name === SEARCH_PAST_CHATS_TOOL_NAME) return "past-chats";
 	if (call.name === SEARCH_KNOWLEDGE_TOOL_NAME) return "knowledge";
 	if (call.name === "doc_create") {

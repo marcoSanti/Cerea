@@ -27,6 +27,17 @@ import {
 	AGENT_TARGET_LINE,
 } from "../src/lib/server/textGeneration/builtinTools/agentSessionPrompt.ts";
 import {
+	BACKGROUND_ARG_DESCRIPTION,
+	BACKGROUND_TASK_PREPROMPT,
+	DELEGATE_PREPROMPT,
+	RESEARCH_PREPROMPT,
+	TASK_CANCEL_DESCRIPTION,
+	TASK_READ_DESCRIPTION,
+	TASK_SEND_DESCRIPTION,
+	TASK_START_DESCRIPTION,
+	TASKS_DESCRIPTION,
+} from "../src/lib/server/textGeneration/builtinTools/backgroundTaskPrompt.ts";
+import {
 	SEARCH_KNOWLEDGE_DEFINITION,
 	SEARCH_PAST_CHATS_DEFINITION,
 } from "../src/lib/server/textGeneration/builtinTools/searchToolDefinitions.ts";
@@ -263,6 +274,83 @@ function agentResult(call: ToolCall): string | undefined {
 	}
 }
 
+/**
+ * The background task tools as a chat offers them (ADR 0143): the real descriptions and preprompts
+ * (`backgroundTaskPrompt.ts`), short schemas, and the tools a model weighs them against (web search,
+ * `delegate`, `research`).
+ */
+const TASK_TOOLS = [
+	fn("web_search", "Search the web and return the top results with short snippets.", {
+		type: "object",
+		properties: { query: { type: "string" } },
+		required: ["query"],
+	}),
+	fn(
+		"delegate",
+		"Hand a self-contained sub-task to a sub-agent that works on its own, in a fresh context, and returns only its final answer. It cannot see this conversation: put everything it needs in `task`.",
+		{
+			type: "object",
+			properties: {
+				task: { type: "string" },
+				title: { type: "string" },
+				background: { type: "boolean", description: BACKGROUND_ARG_DESCRIPTION },
+			},
+			required: ["task"],
+		}
+	),
+	fn(
+		"research",
+		"Research a question on the web with a sub-agent that plans queries, reads primary sources, cross-checks them and returns a concise, cited answer.",
+		{
+			type: "object",
+			properties: {
+				question: { type: "string" },
+				title: { type: "string" },
+				background: { type: "boolean", description: BACKGROUND_ARG_DESCRIPTION },
+			},
+			required: ["question"],
+		}
+	),
+	fn("task_start", TASK_START_DESCRIPTION, {
+		type: "object",
+		properties: { task: { type: "string" }, title: { type: "string" } },
+		required: ["task"],
+	}),
+	fn("task_send", TASK_SEND_DESCRIPTION, {
+		type: "object",
+		properties: { task_id: { type: "string" }, message: { type: "string" } },
+		required: ["task_id", "message"],
+	}),
+	fn("task_read", TASK_READ_DESCRIPTION, {
+		type: "object",
+		properties: { task_id: { type: "string" } },
+		required: ["task_id"],
+	}),
+	fn("tasks", TASKS_DESCRIPTION, { type: "object", properties: {} }),
+	fn("task_cancel", TASK_CANCEL_DESCRIPTION, {
+		type: "object",
+		properties: { task_id: { type: "string" } },
+		required: ["task_id"],
+	}),
+];
+function taskResult(call: ToolCall): string | undefined {
+	switch (call.name) {
+		case "task_start":
+			return 'Started background task 65f2a1c3d4e5f60718293b5c "Task". It works on the server and keeps going after this turn. You will be woken when it finishes; do not wait or poll.';
+		case "task_send":
+			return "Continuing the task with your message and its earlier work. You will be woken when it ends; do not wait or poll.";
+		case "tasks":
+			return '- 65f2a1c3d4e5f60718293a4b: "Cloud storage pricing" is done, 14 steps';
+		case "web_search":
+			return "1. Example result: a short snippet about the question.";
+		case "delegate":
+		case "research":
+			return "The sub-agent's answer: see the sources it cites.";
+		default:
+			return undefined;
+	}
+}
+
 /** The two search tools as a chat offers them (the real wording), and what they answer in the eval. */
 const SEARCH_TOOLS = {
 	pastChats: fn(
@@ -326,13 +414,17 @@ async function runCase(base: string, key: string, model: string, c: (typeof CASE
 		...TOOLS,
 		...(withFiles ? FILES_TOOLS : []),
 		...(c.withAgent ? AGENT_TOOLS : []),
+		...(c.withTasks ? TASK_TOOLS : []),
 		...(c.withPastChats ? [SEARCH_TOOLS.pastChats] : []),
 		...(c.withKnowledge ? [SEARCH_TOOLS.knowledge] : []),
 	];
 	// What the automatic search put on the latest message, as the app does (for the model only).
 	const prompt = c.passages ? `${c.prompt}\n\n${c.passages}` : c.prompt;
 	const agentNote = c.withAgent ? ` ${AGENT_START_PREPROMPT}${AGENT_TARGET_LINE}` : "";
-	const system = `You are a helpful assistant in a chat app. ${ARTIFACT_TOOL_POINTER}${agentNote} Be brief.`;
+	const taskNote = c.withTasks
+		? ` ${DELEGATE_PREPROMPT} ${RESEARCH_PREPROMPT} ${BACKGROUND_TASK_PREPROMPT}`
+		: "";
+	const system = `You are a helpful assistant in a chat app. ${ARTIFACT_TOOL_POINTER}${agentNote}${taskNote} Be brief.`;
 	const messages: Message[] = [
 		{ role: "system", content: system },
 		...(c.history ?? []),
@@ -355,7 +447,7 @@ async function runCase(base: string, key: string, model: string, c: (typeof CASE
 			calls.push(call);
 			let result = "Done.";
 			if (withFiles) result = filesResult(call);
-			result = searchResult(call) ?? agentResult(call) ?? result;
+			result = searchResult(call) ?? agentResult(call) ?? taskResult(call) ?? result;
 			if (call.name === "load_skill") {
 				const name = String(args.name ?? "");
 				result = (SKILLS as readonly string[]).includes(name)

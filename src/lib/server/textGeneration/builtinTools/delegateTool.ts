@@ -8,6 +8,11 @@ import {
 	type NestedAgentObserver,
 	type NestedAgentSpec,
 } from "./nestedAgent";
+import {
+	BACKGROUND_ARG_DESCRIPTION,
+	DELEGATE_PREPROMPT,
+	RESEARCH_PREPROMPT,
+} from "./backgroundTaskPrompt";
 import { WEB_SEARCH_TOOL_NAME } from "./gatewaySearchTool";
 import { WEB_FETCH_TOOL_NAME } from "./fetchUrlUtils";
 import { WEB_FETCH_STRUCTURED_TOOL_NAME } from "./webFetchStructuredTool";
@@ -535,8 +540,7 @@ export interface DelegateToolsParams {
 
 const BACKGROUND_ARG = {
 	type: "boolean",
-	description:
-		"Set true for long work: it runs as a background task (like task_start) instead of making this turn wait, returns at once, and you are woken with the result.",
+	description: BACKGROUND_ARG_DESCRIPTION,
 } as const;
 
 /** Start a sub-agent call as a background task at once (the `background` argument). */
@@ -627,11 +631,7 @@ export function createDelegateTools(params: DelegateToolsParams): NestedAgentBui
 				},
 			},
 		},
-		preprompt:
-			"DELEGATION: use delegate for a self-contained sub-task, for comparisons or lookups that can run side by side, or for long reading that would bloat this conversation. " +
-			"Write a full brief, since the sub-agent sees nothing else, and put independent sub-tasks in the same step so they run in parallel. " +
-			"Do not delegate a quick lookup, work that needs the conversation's context, or a step you must do yourself (code in the browser, a plan, a question for the person). " +
-			"Check what comes back before relying on it.",
+		preprompt: DELEGATE_PREPROMPT,
 		async execute(args, ctx) {
 			const deps = state.deps;
 			if (!deps) return { error: "Sub-agents are not available in this turn." };
@@ -713,9 +713,7 @@ export function createDelegateTools(params: DelegateToolsParams): NestedAgentBui
 					},
 				},
 			},
-			preprompt:
-				"RESEARCH: for a question that needs several searches and sources, call research with a self-contained question instead of searching page by page yourself; it returns a cited answer. " +
-				"Use web_search directly for a single quick lookup.",
+			preprompt: RESEARCH_PREPROMPT,
 			async execute(args, ctx) {
 				const deps = state.deps;
 				if (!deps) return { error: "Sub-agents are not available in this turn." };

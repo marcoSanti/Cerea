@@ -61,3 +61,10 @@ the call returns a note to the model, and the card reads "Continues in backgroun
 round that finished is kept: the call in flight when the user clicks is redone by the task. The
 registry is per process: a click that reaches another instance finds nothing and says it has
 already finished.
+
+**Routing eval.** `scripts/routing-eval.ts` has nine cases for the choice between a background task and
+the turn (`routingEval/cases.ts`, `withTasks`): three long requests that should start a task, three
+quick ones that should stay in the turn (`none`: no task call), two follow-ups that should resume the
+earlier task with `task_send`, and one unrelated question after a task started. The model is shown the
+real tool wording and preprompts (`builtinTools/backgroundTaskPrompt.ts`). Run it locally and on demand,
+like the rest of the eval; it is never in CI.

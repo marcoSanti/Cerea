@@ -25,6 +25,14 @@ import {
 import { compactThread } from "$lib/server/backgroundTasks/compact";
 import { abortRun, startRun } from "$lib/server/backgroundTasks/runner";
 import type { BackgroundTask } from "$lib/types/BackgroundTask";
+import {
+	BACKGROUND_TASK_PREPROMPT,
+	TASK_CANCEL_DESCRIPTION,
+	TASK_READ_DESCRIPTION,
+	TASK_SEND_DESCRIPTION,
+	TASK_START_DESCRIPTION,
+	TASKS_DESCRIPTION,
+} from "./backgroundTaskPrompt";
 
 /**
  * The chat's background tasks (ADR 0143): sub-agents that outlive the turn.
@@ -137,12 +145,7 @@ export function createBackgroundTaskTools(
 			type: "function",
 			function: {
 				name: TASK_START_TOOL_NAME,
-				description:
-					"Start a background task: a sub-agent that works on its own on the server, in a fresh context, " +
-					"and keeps working after this turn ends, even if the user closes the tab. It returns at once with a task id. " +
-					"When it finishes, fails or needs the user you are woken with the result. It cannot see this conversation: put everything it needs in `task`. " +
-					"Use it for long work: research across many sources, reading many documents, anything that would take the user minutes of waiting. " +
-					"Do not use it for a quick lookup you can finish in this turn (use web_search, or delegate).",
+				description: TASK_START_DESCRIPTION,
 				parameters: {
 					type: "object",
 					properties: {
@@ -167,11 +170,7 @@ export function createBackgroundTaskTools(
 				},
 			},
 		},
-		preprompt:
-			"BACKGROUND TASKS: for long work (research over many sources, many documents, anything taking minutes) call task_start with a full brief and then carry on, or end your turn and tell the user it is running: you will be woken with the result, and need not wait or poll. " +
-			"A quick lookup stays in this turn. When a task ends, read it with task_read; check what it says before relying on it. " +
-			"To follow up on a task (a question about what it found, a correction, the next step) use task_send: it continues the same task with its earlier work, which is better than starting a new one. " +
-			"Use tasks to see this chat's tasks, and task_cancel to stop one the user no longer wants.",
+		preprompt: BACKGROUND_TASK_PREPROMPT,
 		async execute(args, ctx) {
 			const who = identity(ctx);
 			if ("error" in who) return who;
@@ -218,8 +217,7 @@ export function createBackgroundTaskTools(
 			type: "function",
 			function: {
 				name: TASK_READ_TOOL_NAME,
-				description:
-					"Read a background task of this conversation: its state, its progress while it works, and its result when it is done.",
+				description: TASK_READ_DESCRIPTION,
 				parameters: {
 					type: "object",
 					properties: {
@@ -243,7 +241,7 @@ export function createBackgroundTaskTools(
 			type: "function",
 			function: {
 				name: TASKS_TOOL_NAME,
-				description: "List the background tasks of this conversation with their states.",
+				description: TASKS_DESCRIPTION,
 				parameters: { type: "object", properties: {} },
 			},
 		},
@@ -264,8 +262,7 @@ export function createBackgroundTaskTools(
 			type: "function",
 			function: {
 				name: TASK_CANCEL_TOOL_NAME,
-				description:
-					"Stop a background task of this conversation that is working, waiting for the user or interrupted. What it found so far stays readable.",
+				description: TASK_CANCEL_DESCRIPTION,
 				parameters: {
 					type: "object",
 					properties: {
@@ -297,11 +294,7 @@ export function createBackgroundTaskTools(
 			type: "function",
 			function: {
 				name: TASK_SEND_TOOL_NAME,
-				description:
-					"Send a message to a background task of this conversation and continue it, with everything it did before: " +
-					"a follow-up question, a correction, or the next step. It works on a task that is working (the message is taken at its next step), " +
-					"and on one that is done, failed, cancelled, interrupted or waiting for the user (it starts a new run on the same thread, with fresh step, token and time budgets). " +
-					"Prefer it to starting a new task when the work builds on what the task already found.",
+				description: TASK_SEND_DESCRIPTION,
 				parameters: {
 					type: "object",
 					properties: {
