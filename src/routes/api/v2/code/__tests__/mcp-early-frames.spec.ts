@@ -139,3 +139,35 @@ describe("frames that arrive before the channel is registered", () => {
 		await expect.poll(() => events.length).toBe(1);
 	});
 });
+
+describe("a client that connects without negotiating", () => {
+	it("initializes the server on the channel, as a reconnect of a known legacy server does", async () => {
+		const fake = new FakeMachine(
+			`ws://127.0.0.1:${port}/api/v2/code/machine`,
+			{},
+			{
+				machine: { mode: "connectors", capabilities: { mcp: true } },
+				mcp: {
+					servers: [{ name: "demo", tools: [{ name: "echo", handler: async () => "pong" }] }],
+				},
+			}
+		);
+		machine = fake;
+		const { deviceId } = await fake.hello();
+		await testRequest(devicesPATCH, {
+			method: "PATCH",
+			path: `/api/v2/code/devices?id=${deviceId}`,
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ action: "confirm" }),
+			locals: user.locals,
+		});
+		await fake.waitForPaired();
+		const { MachineMcpTransport } = await import("$lib/server/mcp/localTransport");
+		const { createMcpClient } = await import("$lib/server/mcp/client");
+		const client = createMcpClient("session", { negotiate: false });
+		await client.connect(new MachineMcpTransport(deviceId, "demo"));
+		const listed = await client.listTools();
+		expect(listed.tools.map((t) => t.name)).toEqual(["echo"]);
+		await client.close();
+	});
+});

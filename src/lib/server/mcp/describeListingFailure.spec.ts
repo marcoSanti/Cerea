@@ -13,7 +13,18 @@ describe("describeListingFailure: what the chat is told about a connector that w
 					'cannot start stagehand: npx: exec: "npx": executable file not found in $PATH'
 				)
 			)
-		).toBe("it did not start (the command was not found or cannot be run on that computer)");
+		).toBe("it did not start (the command or its interpreter was not found on that computer)");
+	});
+
+	it("says a node script whose node is missing did not start", () => {
+		expect(
+			describeListingFailure(
+				new OpError(
+					"unavailable",
+					"cannot start playwright: exit status 127: env: node: No such file or directory"
+				)
+			)
+		).toBe("it did not start (the command or its interpreter was not found on that computer)");
 	});
 
 	it("says a server that ended while it started exited as it started", () => {

@@ -139,3 +139,11 @@ func TestStdioServerFindsToolsBesideItsCommandOnAMinimalPath(t *testing.T) {
 		t.Fatalf("tools = %+v, %v", tools, err)
 	}
 }
+
+func TestStdioServerGetsTheDesktopAppsNodeDirOnItsPath(t *testing.T) {
+	dir := t.TempDir()
+	env, _ := withToolPath([]string{"PATH=/usr/bin:/bin", "GALOPIN_NODE_DIR=" + dir}, "node")
+	if got := strings.Join(env, "|"); !strings.Contains(got, dir) {
+		t.Fatalf("env = %q", got)
+	}
+}

@@ -122,6 +122,7 @@ export interface Machine {
 	workspace: string;
 	refreshToken: string;
 	logs(): string;
+	restart(): Promise<void>;
 	stop(): Promise<void>;
 }
 
@@ -314,46 +315,56 @@ export async function startMachine(input: {
 		writeFileSync(join(stateDir, "mcp.json"), JSON.stringify({ mcpServers: input.mcpServers }));
 	}
 	let output = "";
-	const child: ChildProcess = spawn(
-		agentBinary(),
-		[
-			"run",
-			...(input.connectorsOnly ? ["--connectors-only"] : []),
-			"--state-dir",
-			stateDir,
-			"--creds",
-			creds,
-			"--cerea",
-			input.cerea ?? E2E_APP_URL,
-			"--no-shim",
-			"--opencode-config",
-			opencodeConfig,
-			"--machine-name",
-			name,
-		],
-		{
-			// Detached: galopin leads its own process group, so stopping it
-			// takes its opencode child with it (stopTree kills the group).
-			detached: true,
-			env: {
-				...process.env,
-				HOME: home,
-				XDG_CONFIG_HOME: join(home, ".config"),
-				XDG_DATA_HOME: join(home, ".local/share"),
-				XDG_STATE_HOME: join(home, ".local/state"),
-				TMPDIR: tmp,
-				// Shared across runs: opencode installs its provider packages here on first start,
-				// and a cold install per test would dominate the run.
-				XDG_CACHE_HOME:
-					process.env.PYSTINO_E2E_OPENCODE_CACHE ?? join(E2E_CACHE_ROOT, "opencode-cache"),
-			},
-			stdio: ["ignore", "pipe", "pipe"],
-		}
-	);
-	child.stdout?.on("data", (chunk) => (output += chunk));
-	child.stderr?.on("data", (chunk) => (output += chunk));
+	const launch = (): ChildProcess => {
+		const child: ChildProcess = spawn(
+			agentBinary(),
+			[
+				"run",
+				...(input.connectorsOnly ? ["--connectors-only"] : []),
+				"--state-dir",
+				stateDir,
+				"--creds",
+				creds,
+				"--cerea",
+				input.cerea ?? E2E_APP_URL,
+				"--no-shim",
+				"--opencode-config",
+				opencodeConfig,
+				"--machine-name",
+				name,
+			],
+			{
+				// Detached: galopin leads its own process group, so stopping it
+				// takes its opencode child with it (stopTree kills the group).
+				detached: true,
+				env: {
+					...process.env,
+					HOME: home,
+					XDG_CONFIG_HOME: join(home, ".config"),
+					XDG_DATA_HOME: join(home, ".local/share"),
+					XDG_STATE_HOME: join(home, ".local/state"),
+					TMPDIR: tmp,
+					// Shared across runs: opencode installs its provider packages here on first start,
+					// and a cold install per test would dominate the run.
+					XDG_CACHE_HOME:
+						process.env.PYSTINO_E2E_OPENCODE_CACHE ?? join(E2E_CACHE_ROOT, "opencode-cache"),
+				},
+				stdio: ["ignore", "pipe", "pipe"],
+			}
+		);
+		child.stdout?.on("data", (chunk) => (output += chunk));
+		child.stderr?.on("data", (chunk) => (output += chunk));
+		return child;
+	};
+	let child = launch();
 
 	return {
+		/** Stop galopin and start it again on the same state, as the desktop app does on a restart. */
+		restart: async () => {
+			await stopTree(child);
+			output += "\n--- restarted ---\n";
+			child = launch();
+		},
 		name,
 		root,
 		workspace,

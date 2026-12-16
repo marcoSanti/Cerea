@@ -36,6 +36,7 @@ import { startOnce } from "./startOnce.ts";
 import { BrowserPanel } from "./browserPanel.ts";
 import { Control } from "./control.ts";
 import { ensureNode } from "./nodeRuntime.ts";
+import { createAppNode } from "./appNode.ts";
 import { findRuntime, fromCereaPage, openPageOf, WindowBrowser } from "./windowBrowser.ts";
 import { linuxLogin, linuxLoginEnabled } from "./login.ts";
 import { findGalopin, Galopin, galopinEnv } from "./galopin.ts";
@@ -157,7 +158,11 @@ let store: Store = { active: null, profiles: [] };
 const router = new BridgeRouter();
 /** Profile operations (switch, add, remove) run one at a time, in order. */
 const ops = new Mutex();
-let nodeBinDir: string | undefined;
+/** The app's own Node, for every galopin it starts (appNode.ts). */
+const appNode = createAppNode(
+	() => ensureNode({ resources: process.resourcesPath, userData: app.getPath("userData") }),
+	(e) => console.error("the app's own Node could not be installed:", e)
+);
 const guard: GuardState = { origin: "" };
 const control = new Control();
 // The browser runtime starting on a task opens the panel (a user who closes it keeps the task going).
@@ -856,13 +861,9 @@ const browserDeclined = new Set<string>();
 async function setupAppBrowser(): Promise<string> {
 	if (!bridgeServer) throw new IpcError("The browser panel is not ready.");
 	// The Node the app ships, unless this is a development run: then the one on PATH.
-	const node = ensureNode({
-		resources: process.resourcesPath,
-		userData: app.getPath("userData"),
-	});
+	const node = appNode.get();
 	if (node) {
-		nodeBinDir = node.binDir;
-		galopin.useNode(node.binDir);
+		appNode.apply(galopin);
 		line(`Using the app's own Node ${node.version}.`);
 	}
 	const file = bridgeServer.endpointFile(cur()?.id ?? "");
@@ -928,7 +929,7 @@ function makeGalopin(p: Profile | undefined): Galopin {
 				}
 			: undefined
 	);
-	if (nodeBinDir) g.useNode(nodeBinDir);
+	appNode.apply(g);
 	return g;
 }
 

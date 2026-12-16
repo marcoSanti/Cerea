@@ -52,6 +52,10 @@ type Config struct {
 	// channel is retired and the process parked (not stopped); default 1 hour.
 	KeepAliveIdle time.Duration
 
+	// Trace logs every connector frame by method and size (never params or results, which can
+	// carry user data or secrets). galopin sets it from GALOPIN_MCP_TRACE=1 or --mcp-trace.
+	Trace bool
+
 	IdleTimeout time.Duration // default 10 min
 	PollEvery   time.Duration // default 5 s
 	MaxChannels int           // per server, default 4
@@ -391,6 +395,13 @@ func (h *Hub) Open(ctx context.Context, name string) (string, *OpenError) {
 		return "", oerr
 	}
 	return ch.id, nil
+}
+
+// Tracef logs one trace line when the trace switch is on.
+func (h *Hub) Tracef(format string, args ...any) {
+	if h.cfg.Trace {
+		h.cfg.Logf("connectors trace: "+format, args...)
+	}
 }
 
 // logOpenFailed says why an open was refused. The refusal travels to Cerea as an answer to

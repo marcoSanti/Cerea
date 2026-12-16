@@ -203,7 +203,7 @@ export function describeListingFailure(err: unknown): string {
 			message
 		)
 	) {
-		return "it did not start (the command was not found or cannot be run on that computer)";
+		return "it did not start (the command or its interpreter was not found on that computer)";
 	}
 	if (
 		/cannot start |closed during the (server\/discover|version negotiation) probe|local server (crashed|exited)|exited before|exit status/.test(

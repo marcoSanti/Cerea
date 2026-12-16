@@ -44,7 +44,7 @@ test.describe("loading a local connector from the chat", () => {
 		{
 			title: "a command that is not there says it did not start, and galopin logs it",
 			kind: "missing",
-			expectReason: /could not be loaded \(it did not start \(the command was not found/,
+			expectReason: /could not be loaded \(it did not start \(the command or its interpreter was not found/,
 			expectLog: /demo: could not open a channel \(unavailable\): cannot start demo/,
 		},
 		{
@@ -142,4 +142,100 @@ test.describe("loading a local connector from the chat", () => {
 			expect(answer).not.toContain("/nonexistent");
 		});
 	}
+
+	test("a connector still works after galopin restarts, in the same chat and in a new one", async ({
+		page,
+		db,
+		session,
+		mockOpenAI,
+	}) => {
+		const sub = `e2e-${randomUUID()}`;
+		const userId = await seedUser(db, session.sessionId, sub);
+		machine = await startMachine({
+			sub,
+			connectorsOnly: true,
+			mcpServers: {
+				demo: { command: process.execPath, args: [SERVER], env: { PROBE_MODE: "error" } },
+			},
+		});
+		await expect
+			.poll(async () => db.collection("codeDevices").findOne({ name: machine?.name }), {
+				timeout: 30_000,
+			})
+			.not.toBeNull();
+		const device = await db.collection("codeDevices").findOne({ name: machine?.name });
+		const deviceId = String(device?._id);
+		const confirm = await page.request.patch(`${E2E_APP_URL}/api/v2/code/devices?id=${deviceId}`, {
+			headers: { origin: E2E_APP_URL, "content-type": "application/json" },
+			data: { action: "confirm" },
+		});
+		expect(confirm.ok(), await confirm.text()).toBe(true);
+		await db
+			.collection("connectorSwitches")
+			.insertOne({ userId, on: [`local:${deviceId}:demo`], off: [] } as never);
+
+		await db
+			.collection("settings")
+			.updateOne({ userId }, { $set: { toolApprovalPolicy: "always-allow" } });
+		const newChat = async () => {
+			const res = await page.request.post(`${E2E_APP_URL}/conversation`, {
+				headers: { origin: E2E_APP_URL, "content-type": "application/json" },
+				data: { model: "test-org/test-model" },
+			});
+			const id = ((await res.json()) as { conversationId: string }).conversationId;
+			await page.goto(`${E2E_APP_URL}/conversation/${id}`);
+			return id;
+		};
+		let turns = 0;
+		/** One turn whose model makes one tool call; the text of the tool's answer or error. */
+		const turn = async (conversationId: string, tool: string, args: object) => {
+			turns += 1;
+			await mockOpenAI.setScenario(conversationId, {
+				toolCalls: [{ id: `call_${turns}`, name: tool, arguments: JSON.stringify(args) }],
+				content: [`Done ${turns}.`],
+				finishReason: "stop",
+			});
+			await page.getByPlaceholder("Ask anything").fill(`go ${turns}`);
+			await page.getByRole("button", { name: "Send message" }).click();
+			let answer = "";
+			await expect
+				.poll(
+					async () => {
+						const conv = await db
+							.collection("conversations")
+							.findOne({ _id: new ObjectId(conversationId) });
+						const text = JSON.stringify(conv?.messages ?? []);
+						if (!text.includes(`Done ${turns}.`)) return "";
+						const found = [
+							...text.matchAll(/"(?:outputs":\[\{"text|message)":"((?:[^"\\]|\\.)*)"/g),
+						].map((m) => m[1]);
+						answer = found.at(-1) ?? "none";
+						return answer;
+					},
+					{ timeout: 60_000 }
+				)
+				.not.toBe("");
+			return answer;
+		};
+
+		const first = await newChat();
+		expect(await turn(first, "load_tools", { connectors: ["demo"] })).toMatch(/^Loaded demo/);
+		expect(await turn(first, "echo", { text: "before" })).toContain("before");
+
+		await machine.restart();
+		await expect
+			.poll(() => machine?.logs().split("--- restarted ---")[1] ?? "", { timeout: 30_000 })
+			.toContain("link: connected");
+		await expect
+			.poll(() => machine?.logs().split("--- restarted ---")[1] ?? "")
+			.toContain("paired");
+
+		const answerSame = await turn(first, "echo", { text: "after, same chat" });
+		console.log("SAME", answerSame);
+		const second = await newChat();
+		const answerNew = await turn(second, "load_tools", { connectors: ["demo"] });
+		console.log("NEW", answerNew, "\n", machine.logs());
+		expect(answerNew).toMatch(/^Loaded demo/);
+		expect(answerSame).toContain("after, same chat");
+	});
 });

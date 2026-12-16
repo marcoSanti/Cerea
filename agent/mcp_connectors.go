@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"galopin/internal/filesconn"
 	"galopin/internal/link"
@@ -74,6 +75,7 @@ func (mc *machine) startConnectors(stateDir, mcpPath string) *mcpconn.Hub {
 		StateDir: stateDir,
 		Lookup:   os.LookupEnv,
 		Logf:     logf,
+		Trace:    os.Getenv("GALOPIN_MCP_TRACE") == "1",
 		// The browser runtime's approval key (PROTOCOL.md §10.7): refreshed when the runtime
 		// starts, and again before the first action of a task runs under it.
 		BeforeStart: mc.browserBeforeStart(stateDir),
@@ -130,6 +132,28 @@ var _ link.McpHandler = (*machine)(nil)
 
 // opMcp answers mcp.list, mcp.open, mcp.close, mcp.login and mcp.loginComplete (PROTOCOL.md §10.3).
 func (mc *machine) opMcp(ctx context.Context, op string, args json.RawMessage) (any, *link.OpError) {
+	start := time.Now()
+	res, oerr := mc.opMcpInner(ctx, op, args)
+	if mc.mcp != nil {
+		var a struct {
+			Server    string `json:"server"`
+			ChannelID string `json:"channelId"`
+		}
+		_ = json.Unmarshal(args, &a)
+		outcome := "ok"
+		if oerr != nil {
+			outcome = oerr.Code + ": " + oerr.Message
+		} else if m, ok := res.(map[string]any); ok && a.ChannelID == "" {
+			if id, ok := m["channelId"].(string); ok {
+				a.ChannelID = id
+			}
+		}
+		mc.mcp.Tracef("link request %s: connector %q, channel %q, %s, %d ms", op, a.Server, a.ChannelID, outcome, time.Since(start).Milliseconds())
+	}
+	return res, oerr
+}
+
+func (mc *machine) opMcpInner(ctx context.Context, op string, args json.RawMessage) (any, *link.OpError) {
 	switch op {
 	case "mcp.list":
 		servers := []mcpconn.ServerView{}

@@ -207,6 +207,12 @@ func withToolPath(env []string, command string) ([]string, string) {
 	if home, err := os.UserHomeDir(); err == nil {
 		extra = append(extra, filepath.Join(home, ".volta", "bin"), filepath.Join(home, ".local", "bin"))
 	}
+	// The desktop app's own Node, when it passes one (GALOPIN_NODE_DIR).
+	for _, kv := range env {
+		if strings.HasPrefix(kv, "GALOPIN_NODE_DIR=") {
+			extra = append(extra, kv[len("GALOPIN_NODE_DIR="):])
+		}
+	}
 	extra = append(extra, "/opt/homebrew/bin", "/usr/local/bin")
 	seen := map[string]bool{}
 	var dirs []string

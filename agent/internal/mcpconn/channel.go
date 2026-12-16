@@ -311,6 +311,9 @@ func (c *channel) fromClient(raw []byte) {
 			c.logf("connectors: %s: dropping a message that is not JSON-RPC", c.entry.Name)
 			continue
 		}
+		if c.hub.cfg.Trace {
+			c.hub.Tracef("%s: channel %s: from Cerea: %s id=%s, %d bytes", c.entry.Name, c.id, traceMethod(h.Method), h.ID, len(m))
+		}
 		if h.Method != "" && h.hasID() {
 			c.mu.Lock()
 			c.reqIDs[string(h.ID)] = true
@@ -451,6 +454,21 @@ func (c *channel) fromServer(raw []byte) {
 			msgHeader
 			Result json.RawMessage `json:"result"`
 			Error  json.RawMessage `json:"error"`
+		}
+		if c.hub.cfg.Trace {
+			var t struct {
+				msgHeader
+				Error json.RawMessage `json:"error"`
+			}
+			if json.Unmarshal(m, &t) == nil {
+				what := "response"
+				if t.Method != "" {
+					what = traceMethod(t.Method)
+				} else if len(t.Error) > 0 && string(t.Error) != "null" {
+					what = "error response"
+				}
+				c.hub.Tracef("%s: channel %s: from the server: %s id=%s, %d bytes", c.entry.Name, c.id, what, t.ID, len(m))
+			}
 		}
 		if json.Unmarshal(m, &h) != nil || h.Method != "" || !h.hasID() {
 			continue
@@ -668,4 +686,16 @@ func setRequestID(msg, id json.RawMessage) json.RawMessage {
 		return msg
 	}
 	return out
+}
+
+// traceMethod is a method name as it is safe to log: a JSON-RPC method is a protocol word, but
+// a frame that is not one must not put its own text in the log.
+func traceMethod(m string) string {
+	if m == "" {
+		return "response"
+	}
+	if len(m) > 64 || strings.ContainsAny(m, " \n\t\"") {
+		return "(unreadable method)"
+	}
+	return m
 }
