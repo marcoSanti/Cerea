@@ -13,6 +13,10 @@ import { saveGrant } from "$lib/server/schedules/grants";
 
 const flags = vi.hoisted(() => ({
 	max: 3,
+	token: { ok: true, token: undefined } as
+		| { ok: true; token: string | undefined }
+		| { ok: false; reason: "missing" | "refused" | "error"; message: string },
+	mcpError: "",
 	turn: vi.fn(),
 	notify: vi.fn(async () => ({})),
 }));
@@ -21,6 +25,17 @@ vi.mock("$lib/server/backgroundTasks/limits", () => ({
 	backgroundTasksEnabled: () => true,
 	DEFAULT_MAX_RUNNING_TASKS_PER_USER: 3,
 }));
+vi.mock("$lib/server/schedules/chatTurn", async (original) => ({
+	...(await original<typeof import("$lib/server/schedules/chatTurn")>()),
+	backgroundToken: async () => flags.token,
+}));
+vi.mock("$lib/server/mcp/httpClient", async (original) => ({
+	...(await original<typeof import("$lib/server/mcp/httpClient")>()),
+	callMcpTool: async () => {
+		throw new Error(flags.mcpError);
+	},
+}));
+vi.mock("$lib/server/mcp/clientPool", () => ({ getClient: async () => ({}) }));
 vi.mock("$lib/server/push/notify", () => ({ notifyUser: flags.notify }));
 vi.mock("../../../routes/conversation/[id]/+server", () => ({
 	POST: (event: unknown) => flags.turn(event),
@@ -29,7 +44,8 @@ vi.mock("../../../routes/conversation/+server", () => ({ POST: vi.fn() }));
 
 const { createBackgroundTaskTools } =
 	await import("$lib/server/textGeneration/builtinTools/backgroundTaskTools");
-const { recoverTasks, abortRunsOf } = await import("./runner");
+const { recoverTasks, abortRunsOf, BACKGROUND_REFUSED, CONNECTOR_AUTH_FAILURE } =
+	await import("./runner");
 const { deleteConversationTasks, markInterrupted, finishRun, listTasks, takePending } =
 	await import("./store");
 const { runDueWakes, wakeHeader, wakeParent } = await import("$lib/server/code/chatWake");
@@ -184,6 +200,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
 	flags.max = 3;
+	flags.token = { ok: true, token: undefined };
 	flags.turn
 		.mockReset()
 		.mockImplementation(
@@ -365,6 +382,120 @@ describe("task_start and the run", () => {
 		});
 		expect(back).toBeNull();
 		expect(await stateOf(id)).toBe("done");
+	});
+});
+
+describe("the background grant", () => {
+	const run = async (conversationId: ObjectId) => {
+		const { openai, requests } = scripted([{ content: "Answer." }]);
+		const { start } = toolsFor(depsFor(openai));
+		const id = idOf(
+			text(await start.execute({ task: "Find the sky colour" }, ctxFor(conversationId)))
+		);
+		return { id, requests };
+	};
+
+	it("runs when the grant gives a token", async () => {
+		flags.token = { ok: true, token: "fresh" };
+		const { id } = await run(await seedConversation());
+		await until(async () => (await stateOf(id)) === "done");
+	});
+
+	it("a refused grant ends the task failed, with the reason, and wakes the chat; the model is never called", async () => {
+		flags.token = { ok: false, reason: "refused", message: "x" };
+		const conversationId = await seedConversation();
+		const { id, requests } = await run(conversationId);
+		await until(async () => (await stateOf(id)) === "failed");
+		const row = await taskById(id);
+		expect(row.error).toBe(BACKGROUND_REFUSED);
+		expect(requests).toHaveLength(0);
+		expect((await collections.chatWakes.findOne({ conversationId }))?.tasks?.[0].outcome).toBe(
+			"failed"
+		);
+	});
+
+	it("a missing grant still runs a task started in the turn, on the turn's token", async () => {
+		flags.token = { ok: false, reason: "missing", message: "x" };
+		const { id } = await run(await seedConversation());
+		await until(async () => (await stateOf(id)) === "done");
+	});
+
+	it("an error reading the grant also lets a task started in the turn run", async () => {
+		flags.token = { ok: false, reason: "error", message: "x" };
+		const { id } = await run(await seedConversation());
+		await until(async () => (await stateOf(id)) === "done");
+	});
+
+	it("a run that starts outside its turn with no grant ends needing the user, with the schedules' words", async () => {
+		const conversationId = await seedConversation();
+		const { startRun } = await import("./runner");
+		const { createTask } = await import("./store");
+		const { NEEDS_GRANT } = await import("$lib/server/schedules/grants");
+		const { openai, requests } = scripted([{ content: "Answer." }]);
+		const created = await createTask({
+			userId: person.user._id,
+			conversationId,
+			title: "Later",
+			task: "Find the sky colour",
+			tools: ["web_search"],
+			budgets: { maxSteps: 5, maxTokens: 1000, timeoutMs: 10000 },
+		});
+		flags.token = { ok: false, reason: "missing", message: "x" };
+		startRun(created.task, created.runId, {
+			deps: depsFor(openai),
+			models: [],
+			allowed: new Set(["web_search"]),
+			withinTurn: false,
+		});
+		await until(async () => (await stateOf(created.task._id.toString())) === "needs_user");
+		expect((await taskById(created.task._id.toString())).error).toBe(NEEDS_GRANT);
+		expect(requests).toHaveLength(0);
+		expect((await collections.chatWakes.findOne({ conversationId }))?.tasks?.[0].outcome).toBe(
+			"needs_user"
+		);
+	});
+});
+
+describe("connector credentials", () => {
+	it("a connector that refuses its sign-in ends the task needing the user, naming it", async () => {
+		flags.mcpError = "401 Unauthorized";
+		const conversationId = await seedConversation();
+		const { openai } = scripted([
+			{ calls: [{ name: "crm_lookup", args: { q: "x" } }] },
+			{ content: "The CRM would not let me in." },
+		]);
+		const deps = depsFor(openai);
+		deps.mapping = { crm_lookup: { server: "crm", tool: "lookup" } } as never;
+		deps.servers = [{ name: "crm", url: "http://crm.invalid" }] as never;
+		deps.mcpTools = [
+			{
+				type: "function",
+				function: { name: "crm_lookup", description: "look up", parameters: { type: "object" } },
+			},
+		];
+		const { start } = toolsFor(deps);
+		const id = idOf(
+			text(await start.execute({ task: "Look the customer up" }, ctxFor(conversationId)))
+		);
+		await until(async () => (await stateOf(id)) === "needs_user");
+		const row = await taskById(id);
+		expect(row.error).toContain("(crm)");
+		expect(row.result).toContain("CRM");
+	});
+
+	it("tells an authentication failure from other errors", () => {
+		for (const bad of [
+			"401 Unauthorized",
+			"HTTP 403",
+			"invalid_token",
+			"Token expired",
+			"authentication failed",
+		]) {
+			expect(CONNECTOR_AUTH_FAILURE.test(bad), bad).toBe(true);
+		}
+		for (const fine of ["timeout after 120s", "HTTP 500", "page 4010 not found", "no results"]) {
+			expect(CONNECTOR_AUTH_FAILURE.test(fine), fine).toBe(false);
+		}
 	});
 });
 
@@ -708,6 +839,33 @@ describe("task_send", () => {
 		expect(row.runs).toBe(1);
 		expect(row.result).toBe("first answer");
 		release();
+	});
+
+	it("a resume with no background grant ends needing the user, and with a refused one fails", async () => {
+		const conversationId = await seedConversation();
+		const { openai, requests } = scripted([{ content: "first" }, { content: "second" }]);
+		const { start, send } = toolsFor(depsFor(openai));
+		const id = idOf(text(await start.execute({ task: "A job to finish" }, ctxFor(conversationId))));
+		await until(async () => (await stateOf(id)) === "done");
+		const before = requests.length;
+		const { NEEDS_GRANT } = await import("$lib/server/schedules/grants");
+
+		flags.token = { ok: false, reason: "missing", message: "x" };
+		text(await send.execute({ task_id: id, message: "Once more please" }, ctxFor(conversationId)));
+		await until(async () => (await stateOf(id)) === "needs_user");
+		expect((await taskById(id)).error).toBe(NEEDS_GRANT);
+
+		flags.token = { ok: false, reason: "refused", message: "x" };
+		text(await send.execute({ task_id: id, message: "And again please" }, ctxFor(conversationId)));
+		await until(async () => (await stateOf(id)) === "failed");
+		expect((await taskById(id)).error).toBe(BACKGROUND_REFUSED);
+		expect(requests).toHaveLength(before);
+
+		// With the grant back, the same task goes on.
+		flags.token = { ok: true, token: "fresh" };
+		text(await send.execute({ task_id: id, message: "Now please" }, ctxFor(conversationId)));
+		await until(async () => (await stateOf(id)) === "done");
+		expect((await taskById(id)).result).toBe("second");
 	});
 
 	it("another conversation's task is not found", async () => {
