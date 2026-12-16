@@ -8,6 +8,7 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 ## Unreleased
 
 - Desktop: a smaller menu-bar icon
+- Machines: the pinned coding agents move to opencode `2.5.1` and goose `1.63.0` (both pass galopin's full real-agent suites). Nothing changes in how they are used; new pairings install these releases, existing computers keep theirs until updated. galopin changed (embedded pin), so note it for `galopin-last-changed.sh` at release.
 
 ## v0.88.0 — 2026-12-15
 
