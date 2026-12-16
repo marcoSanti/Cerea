@@ -1339,6 +1339,55 @@
 	"chat.approval.relay.word.ask": "[Áśķ]",
 	"chat.approval.relay.word.auto": "[Áúťó]",
 	"chat.approval.relay.word.plan": "[Þľáń]",
+	"chat.background.heading": "[Ɓáćķǧŕóúńď ŵóŕķ]",
+	"chat.background.tag_task": "[ŤÁŚĶ]",
+	"chat.background.tag_schedule": "[ŚĆȞÉĎÚĹÉ]",
+	"chat.background.state_working": "[Ŵóŕķíńǧ]",
+	"chat.background.state_needs_you": "[Ńééďś ýóú]",
+	"chat.background.state_done": "[Ďóńé]",
+	"chat.background.state_failed": "[Ƒáíľéď]",
+	"chat.background.state_interrupted": "[Íńťéŕŕúþťéď]",
+	"chat.background.state_cancelled": "[Ćáńćéľľéď]",
+	"chat.background.state_scheduled": "[Śćȟéďúľéď]",
+	"chat.background.state_paused": "[Þáúśéď]",
+	"chat.background.steps": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "[{count} śťéþ]",
+				"countPlural=other": "[{count} śťéþś]"
+			}
+		}
+	],
+	"chat.background.run_number": "[Ŕúń {count}]",
+	"chat.background.next_run": "[Ńéẋť ŕúń {when}]",
+	"chat.background.open": "[Óþéń]",
+	"chat.background.open_label": "[Óþéń {title}]",
+	"chat.background.open_schedule_label": "[Óþéń ťȟé śćȟéďúľé {title}]",
+	"chat.background.resume": "[Ŕéśúḿé]",
+	"chat.background.resume_label": "[Ŕéśúḿé {title}]",
+	"chat.background.cancel": "[Ćáńćéľ]",
+	"chat.background.cancel_label": "[Ćáńćéľ {title}]",
+	"chat.background.cancel_failed": "[Ťȟé ťáśķ ćóúľď ńóť ƀé ćáńćéľľéď. Ťŕý áǧáíń.]",
+	"chat.background.resume_message": "[Ćóńťíńúé ťȟé ƀáćķǧŕóúńď ťáśķ “{title}” ƒŕóḿ ŵȟéŕé íť śťóþþéď.]",
+	"chat.background.load_failed": "[Ɓáćķǧŕóúńď ŵóŕķ ćóúľď ńóť ƀé ľóáďéď.]",
+	"chat.background.panel_label": "[Ɓáćķǧŕóúńď ťáśķ]",
+	"chat.background.panel_title": "[Ɓáćķǧŕóúńď ťáśķ]",
+	"chat.background.loading": "[Ĺóáďíńǧ…]",
+	"chat.background.back": "[Ɓáćķ ťó ťȟé ľíśť]",
+	"chat.background.asked": "[Áśķéď]",
+	"chat.background.step": "[Śťéþ]",
+	"chat.background.wrote": "[Ŵŕóťé]",
+	"chat.background.result": "[Ŕéśúľť]",
+	"chat.background.why_stopped": "[Ŵȟý íť śťóþþéď]",
+	"chat.background.needs_approval": "[Íť ńééďś ýóúŕ áþþŕóǚáľ ťó úśé {tools}. Áśķ ťȟé áśśíśťáńť ťó ćóńťíńúé óńćé ýóú ȟáǚé áľľóŵéď íť.]",
+	"chat.background.empty_thread": "[Ńóťȟíńǧ ýéť.]",
 	"chat.mcp_app.closed": "[Ťȟé ǚíéŵ ťŕíéď ťó ŕéáćȟ óúťśíďé íťś óŵń áŕéá áńď ŵáś ćľóśéď.]",
 	"chat.mcp_app.dismiss": "[Ďíśḿíśś]",
 	"chat.mcp_app.insert": "[Íńśéŕť]",
@@ -1574,7 +1623,6 @@
 	"chat.composer_chips.remove": "[Ŕéḿóǚé {name}]",
 	"chat.deliverables.agent_ended": "[Éńďéď]",
 	"chat.deliverables.agent_removed": "[Ćóḿþúťéŕ ŕéḿóǚéď]",
-	"chat.deliverables.agent_sessions": "[Áǧéńť śéśśíóńś]",
 	"chat.deliverables.agent_tag": "[ÁǦÉŃŤ]",
 	"chat.deliverables.artifact": "[Áŕťíƒáćť]",
 	"chat.deliverables.couldnt_load": "[Ćóúľďń'ť ľóáď ťȟé ƒíľéś]",
