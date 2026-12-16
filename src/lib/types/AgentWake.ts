@@ -36,6 +36,15 @@ export interface WakeSession {
 	outcome: WakeOutcome;
 }
 
+/** One background task that ended (ADR 0143), as the woken turn's header names it. */
+export interface WakeTask {
+	taskId: string;
+	title: string;
+	outcome: "done" | "failed" | "needs_user" | "interrupted";
+	/** The assistant message the task was started in: the wake goes to the branch that holds it. */
+	originMessageId?: string;
+}
+
 /**
  * A pending pick-up of a chat: the small persisted queue behind the wake. `queued` rows wait for
  * `dueAt` (the debounce, and the wait for a running turn); a runner claims one by taking its lease
@@ -47,6 +56,8 @@ export interface ChatWake extends Timestamps {
 	userId: ObjectId;
 	conversationId: ObjectId;
 	sessions: WakeSession[];
+	/** Background tasks that ended, joined into the same wake as sessions. Absent on rows made before tasks. */
+	tasks?: WakeTask[];
 	state: "queued" | "running" | "done";
 	/** When a queued row may run: the last session's end plus the debounce, pushed back while a turn runs. */
 	dueAt: Date;

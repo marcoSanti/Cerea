@@ -401,7 +401,8 @@ export interface MessagePlanUpdate {
 	version: number;
 }
 
-export type SubAgentStatus = "running" | "done" | "failed" | "stopped";
+/** `background`: the user moved it to a background task; it carries on there (ADR 0143). */
+export type SubAgentStatus = "running" | "done" | "failed" | "stopped" | "background";
 
 /** One tool call a sub-agent made, as the card's step list shows it. */
 export interface SubAgentStep {

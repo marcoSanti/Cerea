@@ -6,6 +6,7 @@ import { askUserQuestionBuiltin } from "./askUserQuestion";
 import { createGatewaySearchBuiltins, WEB_SEARCH_TOOL_NAME } from "./gatewaySearchTool";
 import { createPlanTool } from "./planTool";
 import { createDelegateTools, type DelegateModel } from "./delegateTool";
+import { createBackgroundTaskTools } from "./backgroundTaskTools";
 import { createWebFetchBuiltin } from "./webFetchTool";
 import { createExecuteCodeBuiltin, EXECUTE_CODE_TOOL_NAME } from "./executeCodeTool";
 import { executionBackend } from "$lib/server/codeExecution/backend";
@@ -48,6 +49,13 @@ export { SEARCH_PAST_CHATS_TOOL_NAME } from "./pastChatsTool";
 export { SEARCH_KNOWLEDGE_TOOL_NAME } from "./knowledgeSearchTool";
 export { isNestedAgentTool } from "./nestedAgent";
 export { DELEGATE_TOOL_NAME, RESEARCH_TOOL_NAME } from "./delegateTool";
+export {
+	TASK_START_TOOL_NAME,
+	TASK_READ_TOOL_NAME,
+	TASKS_TOOL_NAME,
+	TASK_CANCEL_TOOL_NAME,
+	TASK_SEND_TOOL_NAME,
+} from "./backgroundTaskTools";
 export { CONVERT_DOCUMENT_TOOL_NAME } from "./convertDocumentTool";
 export { LOOK_DOC_TOOL_NAME } from "./lookDocTool";
 export { DOC_EXTRACT_TOOL_NAME } from "./docExtractTool";
@@ -198,6 +206,11 @@ export function getEnabledBuiltinTools(params: {
 	 * means neither tool is offered. Needs `toolsEnabled` as well.
 	 */
 	delegation?: { models: DelegateModel[] };
+	/**
+	 * Background tasks (ADR 0143): sub-agents that outlive the turn. The caller has resolved the
+	 * deployment switch and that a user is signed in; needs `delegation` and `toolsEnabled` as well.
+	 */
+	backgroundTasks?: true;
 	/**
 	 * What the document service says it can do (`getCapabilities`, cached a
 	 * minute), resolved by the caller: a network read has no place in this
@@ -473,8 +486,14 @@ export function getEnabledBuiltinTools(params: {
 			...createDelegateTools({
 				models: params.delegation.models,
 				research: tools.some((tool) => tool.name === WEB_SEARCH_TOOL_NAME),
+				background: params.backgroundTasks === true,
 			})
 		);
+	}
+
+	// Background tasks (ADR 0143): the same sub-agent loop, run past the turn.
+	if (params.toolsEnabled && params.delegation && params.backgroundTasks) {
+		tools.push(...createBackgroundTaskTools({ models: params.delegation.models }));
 	}
 
 	// The assistant may propose a schedule; it exists only once the person confirms it on the

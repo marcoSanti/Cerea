@@ -9,6 +9,7 @@ import "$lib/server/schedules/chatScheduleExecutor";
 import { registerReviewTester } from "$lib/server/agentReview";
 import { makeReviewTester } from "$lib/server/review/tester";
 import { ScheduleRunner } from "$lib/server/schedules/scheduler";
+import { BackgroundTaskRunner } from "$lib/server/backgroundTasks/runner";
 import { ChatWakeRunner } from "$lib/server/code/chatWake";
 import { initExitHandler } from "$lib/server/exitHandler";
 import { assertModelModeValid } from "$lib/server/modelMode";
@@ -118,6 +119,8 @@ export async function initServer(): Promise<void> {
 	ScheduleRunner.getInstance();
 	// A chat picks up when an agent session it started ends (ADR 0106 amendment).
 	ChatWakeRunner.getInstance();
+	// Background tasks (ADR 0143): those running when the server stopped are interrupted, and their chats told.
+	BackgroundTaskRunner.getInstance();
 	// A restart strands in-flight background ingests with no token to re-drive
 	// them: fail whatever was still pending before this boot began, so the
 	// list says what happened instead of spinning forever. Not awaited — the
