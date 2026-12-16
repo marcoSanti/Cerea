@@ -626,9 +626,34 @@ address (`SANDBOX_EGRESS_IP`) on the same network, is the one thing it can reach
   `cerea-sandbox_sandbox-machines`, and the commands run in `kit/sandbox`.) Nothing relies on the gateway
   address: the subnet's first address may now be given to a machine like any other.
 
+- **The manager checks it too.** Before it creates or starts a cloud environment, and when it replaces one,
+  the manager reads the machines network's options (the socket proxy answers that one read-only look, for that
+  one network, and nothing else about networks). When the isolated option is missing, or the network cannot be
+  read, it refuses with `network_not_isolated`, which names the network and points here; nothing starts, and the
+  environments already running are left alone. The sandbox `/v1/health` answer carries `network_isolated`
+  (true or false) and `network_check` (`isolated`, `not_isolated`, `missing` or `unreadable`); a user who tries
+  to create or start an environment is told the server cannot run hosted environments safely right now, as for a
+  missing runtime, and the operator's log and audit trail carry the reason. The look is remembered for
+  30 seconds, so recreating the network takes effect within the half minute.
 - An integration test (`sandbox/test/network.integration.test.ts`, in CI) brings the network up from the kit's
   compose file and checks that a machine cannot connect to the host, on the old gateway address or on `docker0`,
   while the proxy still tunnels an allowed host and refuses another.
+
+### What the agent's commands can read
+
+Inside a cloud environment galopin and opencode run as the same user as the commands the agent runs, and that
+user cannot be switched at run time (no capabilities, `no-new-privileges`). So each command the agent runs
+(opencode's bash tool, and what it starts) goes through `galopin-agent-shell`, which `galopin` names as
+opencode's shell (`GALOPIN_AGENT_SHELL`, set by the image): it runs the command in a private user, process
+and mount namespace, without any privilege. In there the command sees only its own processes (not galopin's
+or opencode's, nor what they hold in their environment), galopin's state directory (`~/.config/galopin`:
+credentials, configuration) is empty and read-only, and the variables galopin and opencode use between them
+are not set. The workspace, the rest of the home, the network and the tools are as they were: editing, git
+and tests work as usual. The image checks at start-up that the namespaces can be made and refuses to start
+otherwise, rather than run the agent unwrapped. Terminals opened by the user are not wrapped (they are the user's
+own). This relies on gVisor's own implementation of user namespaces, the runtime cloud environments always use.
+Nothing to configure; a cloud environment started before the upgrade picks it up on its next **Start**, after
+the image is updated (see below). `sandbox/test/agentshell.integration.test.ts` proves it against the image.
 
 ### Reaching services from a cloud environment
 

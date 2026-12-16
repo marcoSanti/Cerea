@@ -1,0 +1,51 @@
+#!/bin/bash
+# The shell opencode starts for the agent's commands in a cloud environment (galopin sets SHELL to this
+# file for opencode alone: see GALOPIN_AGENT_SHELL). It runs the command, the way `bash -c` would, in a
+# private user, process and mount namespace, so that a command the agent runs
+#   - sees only its own processes: galopin and opencode, and what they hold in their environment
+#     (/proc/<pid>/environ), are not there;
+#   - finds galopin's state directory (credentials.json, opencode.json) empty;
+#   - does not inherit the variables galopin and opencode use among themselves.
+# Everything else is as it was: the workspace and the rest of the home are the same files, the network
+# is the same, git and the tests run as usual. The root of the new mount namespace is built from the
+# old one's top-level directories one by one, never the old /proc: a recursive bind of "/" would leave
+# the old /proc under the new one, and `umount /proc` would bring it back.
+#
+# No privilege is needed: the container runs as a plain user with every capability dropped and
+# no-new-privileges, and an unprivileged user namespace is all this uses (bubblewrap, not setuid).
+# It does not change who the command runs as: it can still do whatever that user can do to the
+# files it can see. A machine that cannot create the namespaces gets a refusal, not an unwrapped shell.
+set -u
+
+state="${XDG_CONFIG_HOME:-${HOME:-/home/galopin}/.config}/galopin"
+
+args=(--unshare-user --unshare-pid --unshare-uts --unshare-cgroup-try --die-with-parent --new-session)
+for d in /*; do
+    name="${d#/}"
+    case "$name" in
+        proc|dev|sys) continue ;;
+    esac
+    if [ -L "$d" ]; then
+        args+=(--symlink "$(readlink "$d")" "$d")
+    elif [ -d "$d" ]; then
+        args+=(--bind "$d" "$d")
+    fi
+done
+args+=(--proc /proc --dev /dev)
+[ -d /sys ] && args+=(--ro-bind /sys /sys)
+# galopin's state directory is empty (and read-only) in here; a state directory that does not exist yet
+# is left alone (bwrap would create it).
+if [ -d "$state" ]; then
+    args+=(--tmpfs "$state" --remount-ro "$state")
+fi
+# The variables galopin and opencode use among themselves are removed before bwrap starts: bwrap is
+# the first process of the new namespace, so what it was started with would show in its own environ.
+scrub=()
+for v in GALOPIN_TOOL_TOKEN GALOPIN_TOOL_URL OPENCODE_SERVER_PASSWORD OPENCODE_SERVER_USERNAME \
+    OPENCODE_CONFIG OPENCODE_CONFIG_CONTENT OPENCODE_CONFIG_DIR GALOPIN_SHIM_SECRET \
+    GALOPIN_ACCESS_TOKEN GALOPIN_REFRESH_TOKEN GALOPIN_CREDENTIAL GALOPIN_ENROL_CODE; do
+    scrub+=(-u "$v")
+done
+
+# Where the command starts: the directory opencode started this in, when it is there.
+exec env "${scrub[@]}" bwrap "${args[@]}" --chdir "$PWD" -- /bin/bash "$@"
