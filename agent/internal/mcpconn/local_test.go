@@ -3,6 +3,7 @@ package mcpconn
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -116,5 +117,25 @@ func TestAMessageForAChannelThatIsNotOpenIsLogged(t *testing.T) {
 	logs.waitFor(t, "channel ch_gone, which is not open here")
 	if c := r.nextClosed(); c.channel != "ch_gone" {
 		t.Errorf("closed = %+v", c)
+	}
+}
+
+// A node bin script whose `#!/usr/bin/env node` finds node only beside the script: under a
+// desktop app's minimal PATH it did not start, and nothing said so.
+func TestStdioServerFindsToolsBesideItsCommandOnAMinimalPath(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(dir+"/mynode", []byte("#!/bin/sh\nexec "+os.Args[0]+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	script := dir + "/server"
+	if err := os.WriteFile(script, []byte("#!/usr/bin/env mynode\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", "/usr/bin:/bin")
+	body := `{"mcpServers": {"beside": {"command": "` + script + `", "env": {"MCPFAKE_SERVER": "1"}}}}`
+	r := newRig(t, body, nil)
+	tools, err := r.hub.LocalTools(t_ctx(t), "beside")
+	if err != nil || len(tools) != 3 {
+		t.Fatalf("tools = %+v, %v", tools, err)
 	}
 }
