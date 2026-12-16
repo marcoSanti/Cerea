@@ -7,6 +7,7 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+- Chat: the assistant can start long work, such as research across many sources or reading many documents, as a background task. It keeps working after the answer is sent and after you close the tab. When it finishes, fails or needs you, the chat picks up and tells you what is ready, and the assistant can read the result, continue or cancel it. A server restart stops running tasks and the chat is told. The most tasks one user may have working at once is `BACKGROUND_TASKS_MAX_PER_USER` (default 3).
 - Machines: the pinned coding agents move to opencode `2.5.1` and goose `1.63.0` (both pass galopin's full real-agent suites). Nothing changes in how they are used; new pairings install these releases, existing computers keep theirs until updated. galopin changed (embedded pin), so note it for `galopin-last-changed.sh` at release.
 
 ## v0.88.0 — 2026-12-15

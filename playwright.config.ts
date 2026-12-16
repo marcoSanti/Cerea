@@ -281,6 +281,9 @@ export default defineConfig({
 				CHAT_WAKE_TICK_MS: "500",
 				// Specs that script every turn themselves sign in as `e2e-nowake-…` and are never woken.
 				CHAT_WAKE_TEST_SKIP_SUB_PREFIX: "e2e-nowake-",
+				// A background task whose run died (no heartbeat for 3 s) is found in 1 s, not in 2 minutes.
+				BACKGROUND_TASKS_SWEEP_MS: "1000",
+				BACKGROUND_TASKS_STALE_MS: "3000",
 				// The /code surface's own tests mount it; the flag is the same
 				// gate production sets (the route 404s without it).
 				CODE_AGENTS_ENABLED: "true",

@@ -114,8 +114,23 @@ export interface NestedAgentSpec {
 	/** Sentence-cased, for model-facing error text: "Research agent LLM error". */
 	displayName: string;
 	systemPrompt: string;
-	/** The single user message the run starts from. */
+	/** The single user message the run starts from (appended after `history` when there is one). */
 	task: string;
+	/**
+	 * A thread to carry on from (a background task being resumed): the run's messages so far, without
+	 * the system message. `task` is then the new user message, or empty when it is already in it.
+	 */
+	history?: ChatCompletionMessageParam[];
+	/**
+	 * Called with the thread (everything but the system message) when the run starts and after each
+	 * round, so a surface that keeps it durable never loses more than the round in flight.
+	 */
+	onThread?(thread: ChatCompletionMessageParam[]): void | Promise<void>;
+	/**
+	 * Messages a user sent to the run while it works, taken at the start of each round and added to
+	 * the thread as user messages.
+	 */
+	pullMessages?(): string[] | Promise<string[]>;
 	allowedTools: ReadonlySet<string>;
 	/**
 	 * Where an allowlisted MCP tool has to come from, when the name alone is not
@@ -303,8 +318,19 @@ export async function runNestedAgent(
 			role: "system",
 			content: withAdminInstructions(`${spec.systemPrompt}\n\n${UNTRUSTED_SYSTEM_LINE}`),
 		},
-		{ role: "user", content: spec.task },
+		...(spec.history ?? []),
+		...(spec.task ? [{ role: "user" as const, content: spec.task }] : []),
 	];
+	// The thread as a surface that keeps it sees it: all but the system message.
+	const emitThread = async () => {
+		if (!spec.onThread) return;
+		try {
+			await spec.onThread(messages.slice(1));
+		} catch (err) {
+			logger.warn({ err: String(err) }, `[${spec.label}] keeping the thread failed`);
+		}
+	};
+	await emitThread();
 
 	// The parent's tool set and tool_choice never reach the sub-agent; stream
 	// is overridden per request below.
@@ -416,6 +442,11 @@ export async function runNestedAgent(
 
 	for (let iteration = 0; iteration < spec.maxIterations; iteration += 1) {
 		if (ctx.abortSignal?.aborted) return { error: "Aborted by user" };
+
+		const steering = (await spec.pullMessages?.()) ?? [];
+		if (steering.length > 0) {
+			messages = [...messages, ...steering.map((content) => ({ role: "user" as const, content }))];
+		}
 
 		if (timedOut()) {
 			logger.warn({ iteration }, `[${spec.label}] time limit reached; forcing summary`);
@@ -661,6 +692,7 @@ export async function runNestedAgent(
 			logger.warn({ iteration }, `[${spec.label}] repetition guard activated`);
 			messages = [...messages, { role: "user", content: spec.stop.repetition }];
 		}
+		await emitThread();
 	}
 
 	logger.warn({}, `[${spec.label}] iteration limit reached; extracting summary`);
