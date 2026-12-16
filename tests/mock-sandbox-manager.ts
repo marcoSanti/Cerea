@@ -30,6 +30,7 @@ export interface MockMachine {
 export function createMockManager(): { server: Server; machines: Map<string, MockMachine> } {
 	const machines = new Map<string, MockMachine>(); // "owner/id"
 	let createDelayMs = 0;
+	let deleteDelayMs = 0;
 	const view = (m: MockMachine) => ({
 		id: m.id,
 		kind: "machine",
@@ -69,12 +70,14 @@ export function createMockManager(): { server: Server; machines: Map<string, Moc
 		if (path === "/__control/reset") {
 			machines.clear();
 			createDelayMs = 0;
+			deleteDelayMs = 0;
 			return send(200, {});
 		}
 		if (path === "/__control/delay") {
 			return body((b) => {
 				createDelayMs = Number(b.ms) || 0;
-				send(200, { ms: createDelayMs });
+				deleteDelayMs = Number(b.deleteMs) || 0;
+				send(200, { ms: createDelayMs, deleteMs: deleteDelayMs });
 			});
 		}
 		if (path === "/__control/idle" || path === "/__control/settle") {
@@ -153,8 +156,11 @@ export function createMockManager(): { server: Server; machines: Map<string, Moc
 		)
 			return send(409, { error: { code: "environment_busy", message: "still being created" } });
 		if (!pm[2] && req.method === "DELETE") {
-			machines.delete(`${owner}/${m.id}`);
-			return send(204);
+			// a real removal waits for the container to stop
+			return void setTimeout(() => {
+				machines.delete(`${owner}/${m.id}`);
+				send(204);
+			}, deleteDelayMs);
 		}
 		if (pm[2] === "stop") {
 			m.state = "stopped";
