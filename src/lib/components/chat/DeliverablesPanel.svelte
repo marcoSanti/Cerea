@@ -206,6 +206,10 @@
 			minute: "2-digit",
 		});
 	}
+
+	// The choice lives for this visit to the panel only: each save asks again.
+	let saveFormat = $state<"markdown" | "json">("markdown");
+	let saveWithTools = $state(true);
 </script>
 
 {#if sidePane.open && sidePane.view === "library"}
@@ -481,13 +485,33 @@
 					<p class="mb-3 text-xs text-ink-muted">
 						{m["chat.deliverables.save_hint"]()}
 					</p>
+					<fieldset class="mb-3 flex gap-4 text-sm text-ink">
+						<legend class="sr-only">{m["chat.deliverables.save_format"]()}</legend>
+						<label class="flex items-center gap-1.5">
+							<input type="radio" name="save-format" value="markdown" bind:group={saveFormat} />
+							{m["chat.deliverables.save_format_markdown"]()}
+						</label>
+						<label class="flex items-center gap-1.5">
+							<input type="radio" name="save-format" value="json" bind:group={saveFormat} />
+							{m["chat.deliverables.save_format_json"]()}
+						</label>
+					</fieldset>
+					<label class="mb-3 flex items-center gap-2 text-sm text-ink">
+						<input type="checkbox" bind:checked={saveWithTools} />
+						{m["chat.deliverables.save_with_tools"]()}
+					</label>
 					<button
 						type="button"
 						class={styles.SECONDARY}
 						disabled={!$exportConversation.canExport || $exportConversation.loading}
-						aria-label={m["chat.deliverables.save_label"]()}
-						title={m["chat.deliverables.save_label"]()}
-						onclick={() => $exportConversation.run()}
+						aria-label={saveFormat === "json"
+							? m["chat.deliverables.save_label_json"]()
+							: m["chat.deliverables.save_label"]()}
+						title={saveFormat === "json"
+							? m["chat.deliverables.save_label_json"]()
+							: m["chat.deliverables.save_label"]()}
+						onclick={() =>
+							$exportConversation.run({ format: saveFormat, includeToolCalls: saveWithTools })}
 					>
 						<LucideDownload />
 						{m["chat.deliverables.save_heading"]()}

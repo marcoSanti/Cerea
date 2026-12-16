@@ -158,6 +158,27 @@ describe("DeliverablesPanel", () => {
 		// Playwright's actionability checks settle on chat surfaces.
 		(button.element() as HTMLButtonElement).click();
 		await vi.waitFor(() => expect(run).toHaveBeenCalledOnce());
+		expect(run).toHaveBeenCalledWith({ format: "markdown", includeToolCalls: true });
+		screen.unmount();
+	});
+
+	it("offers JSON and a switch for tool calls in the save action", async () => {
+		vi.stubGlobal("fetch", listResponse([]));
+		const run = vi.fn();
+		exportConversation.set({ canExport: true, loading: false, run });
+		const screen = await mountOpen();
+		(screen.getByRole("radio", { name: "JSON" }).element() as HTMLInputElement).click();
+		(
+			screen
+				.getByRole("checkbox", { name: "Include tool calls and results" })
+				.element() as HTMLInputElement
+		).click();
+		const button = screen.getByRole("button", { name: "Save this chat as JSON" });
+		await expect.element(button).toBeVisible();
+		(button.element() as HTMLButtonElement).click();
+		await vi.waitFor(() =>
+			expect(run).toHaveBeenCalledWith({ format: "json", includeToolCalls: false })
+		);
 		screen.unmount();
 	});
 

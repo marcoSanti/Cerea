@@ -66,10 +66,15 @@
 	import { error } from "$lib/stores/errors";
 	import ModelSwitch from "./ModelSwitch.svelte";
 	import ModelPicker from "./ModelPicker.svelte";
-	import { exportConversation as exportConversationStore } from "$lib/stores/exportConversation";
+	import {
+		exportConversation as exportConversationStore,
+		type ExportConversationOptions,
+	} from "$lib/stores/exportConversation";
+	import { exportConversationToJson } from "$lib/utils/exportConversationJson";
 	import LucidePanelRight from "~icons/lucide/panel-right";
 	import {
 		downloadMarkdown,
+		downloadText,
 		exportConversationToMarkdown,
 		exportFilename,
 	} from "$lib/utils/exportConversationMarkdown";
@@ -248,15 +253,24 @@
 	// visible branch already in the page (content + reasoning are loaded),
 	// then downloaded via a blob-URL anchor. Disabled mid-generation so the
 	// file always matches the settled transcript, never a partial stream.
-	function exportConversation() {
+	function exportConversation(options?: ExportConversationOptions) {
 		const id = page.params.id ?? "";
-		const markdown = exportConversationToMarkdown({
+		const input = {
 			title: conversationTitle,
 			conversationId: id,
 			messages,
 			model: modelLabel(currentModel),
-		});
-		downloadMarkdown(exportFilename(conversationTitle, id), markdown);
+			includeToolCalls: options?.includeToolCalls ?? true,
+		};
+		if (options?.format === "json") {
+			downloadText(
+				exportFilename(conversationTitle, id, "json"),
+				exportConversationToJson(input),
+				"application/json;charset=utf-8"
+			);
+			return;
+		}
+		downloadMarkdown(exportFilename(conversationTitle, id), exportConversationToMarkdown(input));
 	}
 
 	// Mirrored into the store so MobileNav (mounted in the root layout, outside
