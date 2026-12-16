@@ -3371,7 +3371,6 @@
 	"mcp.connectors.outcome.refused": "This connector does not need a sign-in, or you cannot sign in to it from here.",
 	"mcp.connectors.outcome_connected": "Connected.",
 	"mcp.connectors.own_app": "own app details",
-	"mcp.connectors.pill_on": "on",
 	"mcp.connectors.ready": "Ready",
 	"mcp.connectors.redirect_uri_add": "Address to give the provider (redirect URI):",
 	"mcp.connectors.redirect_uri_row": "Give the provider this address (redirect URI):",
@@ -3436,11 +3435,6 @@
 			}
 		}
 	],
-	"mcp.manager.tip_check": "• Use Check to see whether a connector is working",
-	"mcp.manager.tip_enable": "• Turn a connector on to let the assistant use it in your chats",
-	"mcp.manager.tip_on_demand": "• The assistant loads a connector's tools when it needs them",
-	"mcp.manager.tip_trust": "• Only connect to services you trust",
-	"mcp.manager.tips_heading": "Quick tips",
 	"mcp.manager.title": "Connectors",
 	"nav.footer.account": "Account",
 	"nav.footer.dark": "Dark theme",

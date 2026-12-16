@@ -86,19 +86,6 @@
 			     redundancy. The deployment's own servers (the `.env` base list and
 			     the administrator's connectors) sit in one group inside it. -->
 			<ConnectorsSection />
-
-			<!-- Help Text -->
-			<div class="rounded-lg bg-sunken p-4">
-				<h4 class="mb-2 text-sm font-medium text-ink">
-					{m["mcp.manager.tips_heading"]()}
-				</h4>
-				<ul class="space-y-1 text-xs text-ink-muted">
-					<li>{m["mcp.manager.tip_trust"]()}</li>
-					<li>{m["mcp.manager.tip_enable"]()}</li>
-					<li>{m["mcp.manager.tip_on_demand"]()}</li>
-					<li>{m["mcp.manager.tip_check"]()}</li>
-				</ul>
-			</div>
 		</div>
 	</div>
 </div>

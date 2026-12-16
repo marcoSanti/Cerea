@@ -3641,7 +3641,6 @@
 	"mcp.connectors.outcome.refused": "[Ťȟíś ćóńńéćťóŕ ďóéś ńóť ńééď á śíǧń-íń, óŕ ýóú ćáńńóť śíǧń íń ťó íť ƒŕóḿ ȟéŕé.]",
 	"mcp.connectors.outcome_connected": "[Ćóńńéćťéď.]",
 	"mcp.connectors.own_app": "[óŵń áþþ ďéťáíľś]",
-	"mcp.connectors.pill_on": "[óń]",
 	"mcp.connectors.ready": "[Ŕéáďý]",
 	"mcp.connectors.redirect_uri_add": "[Áďďŕéśś ťó ǧíǚé ťȟé þŕóǚíďéŕ (ŕéďíŕéćť ÚŔÍ):]",
 	"mcp.connectors.redirect_uri_row": "[Ǧíǚé ťȟé þŕóǚíďéŕ ťȟíś áďďŕéśś (ŕéďíŕéćť ÚŔÍ):]",
@@ -3716,11 +3715,6 @@
 			}
 		}
 	],
-	"mcp.manager.tip_check": "[• Úśé Ćȟéćķ ťó śéé ŵȟéťȟéŕ á ćóńńéćťóŕ íś ŵóŕķíńǧ]",
-	"mcp.manager.tip_enable": "[• Ťúŕń á ćóńńéćťóŕ óń ťó ľéť ťȟé áśśíśťáńť úśé íť íń ýóúŕ ćȟáťś]",
-	"mcp.manager.tip_on_demand": "[• Ťȟé áśśíśťáńť ľóáďś á ćóńńéćťóŕ'ś ťóóľś ŵȟéń íť ńééďś ťȟéḿ]",
-	"mcp.manager.tip_trust": "[• Óńľý ćóńńéćť ťó śéŕǚíćéś ýóú ťŕúśť]",
-	"mcp.manager.tips_heading": "[Ǫúíćķ ťíþś]",
 	"mcp.manager.title": "[Ćóńńéćťóŕś]",
 	"nav.footer.account": "[Áććóúńť]",
 	"nav.footer.dark": "[Ďáŕķ ťȟéḿé]",

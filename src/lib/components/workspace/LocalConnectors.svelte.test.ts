@@ -317,7 +317,7 @@ describe("LocalConnectors", () => {
 		await expect.element(screen.getByRole("heading", { name: "laptop" })).toBeInTheDocument();
 		const body = text(screen);
 		for (const word of [
-			"on",
+			"Ready",
 			"Needs sign-in",
 			"Disabled",
 			"Invalid",

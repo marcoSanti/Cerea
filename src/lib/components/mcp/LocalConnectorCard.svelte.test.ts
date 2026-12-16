@@ -73,11 +73,11 @@ describe("LocalConnectorCard", () => {
 	});
 	afterEach(() => vi.unstubAllGlobals());
 
-	it("names the server, shows its description and a green 'on' pill while ready, and not the computer", async () => {
+	it("names the server, shows its description and a green 'Ready' pill while ready, and not the computer", async () => {
 		const screen = mount(localOf("notes", { description: "My notes folder" }));
 		await expect.element(screen.getByText("notes", { exact: true })).toBeInTheDocument();
 		await expect.element(screen.getByText("My notes folder")).toBeInTheDocument();
-		expect(pill(screen).textContent?.trim()).toBe("on");
+		expect(pill(screen).textContent?.trim()).toBe("Ready");
 		expect(pill(screen).className).toContain("bg-ok-subtle");
 		// The computer is the section above the card; the card does not say it again.
 		expect(screen.baseElement.textContent).not.toContain("on laptop");

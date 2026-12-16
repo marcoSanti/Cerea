@@ -80,7 +80,7 @@
 		{#if local.state === "ready"}
 			<span data-testid="local-pill" class="{s.PILL} {s.PILL_TONES.good}">
 				<LucideCircleCheck class="size-3" />
-				{m["mcp.connectors.pill_on"]()}
+				{m["mcp.connectors.ready"]()}
 			</span>
 		{:else}
 			<span data-testid="local-pill" class="{s.PILL} {s.PILL_TONES.neutral}">
