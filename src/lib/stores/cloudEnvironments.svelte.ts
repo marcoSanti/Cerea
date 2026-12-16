@@ -238,7 +238,36 @@ export async function restartCloud(id: string): Promise<boolean> {
 }
 export const renameCloud = (id: string, name: string) =>
 	run(id, "rename", () => renameEnvironment(id, name));
-export const deleteCloud = (id: string) => run(id, "delete", () => deleteEnvironment(id));
+/**
+ * C239 was reported three times and never reproduced. If a delete has not settled after this long,
+ * say what the page looks like (once, in the console), so the next report carries the evidence.
+ */
+const DELETE_SETTLE_MS = 5000;
+function warnIfDeleteHangs(id: string): () => void {
+	const timer = setTimeout(() => {
+		if (typeof document === "undefined") return;
+		const lock = (el: Element) => getComputedStyle(el).pointerEvents;
+		console.warn("cloud delete: not settled after 5 s", {
+			id,
+			busy: cloud.busy[id] ?? null,
+			environments: cloud.environments.length,
+			bodyPointerEvents: lock(document.body),
+			bodyOverflow: document.body.style.overflow,
+			inert: document.querySelectorAll("[inert]").length,
+			overlays: document.querySelectorAll("[data-dialog-overlay],[data-menu-content]").length,
+			url: location.pathname + location.search,
+		});
+	}, DELETE_SETTLE_MS);
+	return () => clearTimeout(timer);
+}
+export async function deleteCloud(id: string): Promise<boolean> {
+	const stop = warnIfDeleteHangs(id);
+	try {
+		return await run(id, "delete", () => deleteEnvironment(id));
+	} finally {
+		stop();
+	}
+}
 
 /** The environment a machine row is, by the device's `cloudEnvironmentId`. */
 export function cloudFor(environmentId: string | undefined): EnvironmentView | undefined {
