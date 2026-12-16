@@ -830,7 +830,7 @@ func toolsConfig(toolsDir string) map[string]any {
 }
 
 // todoToolConfig is the config fragment that turns on opencode 2's todowrite
-// tool (`experimental.todo`, off by default; verified against 2.4.4).
+// tool (`experimental.todo`, off by default; verified against 2.5.1).
 func todoToolConfig() map[string]any {
 	return map[string]any{"experimental": map[string]any{"todo": true}}
 }

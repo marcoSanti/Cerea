@@ -1613,7 +1613,7 @@ in `agent/`.
 
 **Prerequisite:** `opencode` on the PATH, at the release galopin is tested
 against (currently 2.3.0; the one place it is written is
-`agent/packaging/opencode-version`): `npm i -g @opencode/cli@2.4.4` (the opencode 2 package: `opencode-ai` is the 1.x line), or the pairing dialog's **Install opencode**
+`agent/packaging/opencode-version`): `npm i -g @opencode/cli@2.5.1` (the opencode 2 package: `opencode-ai` is the 1.x line), or the pairing dialog's **Install opencode**
 option, which has the served installer download that release and verify its
 sha256 (recorded in `agent/packaging/opencode-sha256`) before installing it. A newer
 opencode usually works, but it can change something galopin relies on; a daily
