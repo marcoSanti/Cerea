@@ -44,7 +44,8 @@ test.describe("loading a local connector from the chat", () => {
 		{
 			title: "a command that is not there says it did not start, and galopin logs it",
 			kind: "missing",
-			expectReason: /could not be loaded \(it did not start \(the command or its interpreter was not found/,
+			expectReason:
+				/could not be loaded \(it did not start \(the command or its interpreter was not found/,
 			expectLog: /demo: could not open a channel \(unavailable\): cannot start demo/,
 		},
 		{
