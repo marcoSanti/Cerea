@@ -6,16 +6,16 @@
  * (`galopinDist.ts`) bakes in, kept equal by `gooseVersion.spec.ts`. Change all
  * three with `agent/packaging/bump-goose.sh <version>`.
  */
-export const GOOSE_VERSION = "1.61.1";
+export const GOOSE_VERSION = "1.63.0";
 
 /** Archive name -> sha256 (hex). */
 export const GOOSE_SHA256: Record<string, string> = {
 	"goose-aarch64-apple-darwin.tar.gz":
-		"e9e697504fbf0df389ebff883fd12cc675da654239b1d2d9825addcfa373f6c8",
+		"853313024acb9430620321b9df012bb4de7fd11d62614e1b95012a86fe5563ca",
 	"goose-aarch64-unknown-linux-gnu.tar.gz":
-		"f1ce19c3358df0b0270c844908bb08f5ca246f64692c5b95aeecbaa783dd925f",
+		"7b86555205552bd91c17d5e27c57adff5b4202b88194a177500ab57c5d363958",
 	"goose-x86_64-apple-darwin.tar.gz":
-		"9e8b22ed662464357f7af6c1cf88863eb4543fe9c68ed1a61194aa48105427c2",
+		"6219342e264140578505d8d7e4758ed310bb1a2dcd4fea8023e445ac242a05f5",
 	"goose-x86_64-unknown-linux-gnu.tar.gz":
-		"f578c76447adf07f561201f1984318accc8f907f53e8bc07c350fe31b9c4264b",
+		"8d193e48ebb5deb9fe8f1f151b49127d04c7cfa8d174beb9084ab0c7e7f0842e",
 };

@@ -9,7 +9,7 @@ import (
 // opencode 2 ships its todo tool off; galopin turns it on (experimental.todo in
 // the config layer). The call asks for no permission (nothing to answer, no
 // card on Ask), its input is the whole list, and galopin turns that into a todo
-// event live and into Transcript.Todos on a reload. Verified on 2.4.4.
+// event live and into Transcript.Todos on a reload. Verified on 2.5.1.
 func TestTodowriteFillsTheTasksList(t *testing.T) {
 	r := newPermRig(t, permRigOpts{})
 	s := r.session("todos", "")
