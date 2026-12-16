@@ -8,6 +8,7 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 ## Unreleased
 
 - **Cloud environments: the sandbox manager checks that the machines network is isolated** before it creates or starts an environment, and refuses with a clear message (naming the network and the recreate steps in `docs/sandboxes.md`, "Network isolation") when it is not. The socket proxy allows one read-only look at that one network for this. The sandbox health answer says whether the network is isolated. **If you upgraded across 0.72.0 and have not recreated the network yet, cloud environments will not start until you do** (`./configure --check` prints the steps).
+- Desktop: a smaller menu-bar icon
 - Phone: a drawer gesture whose touch ended on an element that had been removed (the end never reaches the page) can no longer leave an invisible layer over the whole window; the next touch ends the stale gesture and a shut drawer's layer never takes taps. Suspected cause of "taps do nothing after deleting a cloud environment" on Android (C239); the trigger is not proven.
 - Machines: the pinned coding agents move to opencode `2.5.1` and goose `1.63.0` (both pass galopin's full real-agent suites). Nothing changes in how they are used; new pairings install these releases, existing computers keep theirs until updated. galopin changed (embedded pin), so note it for `galopin-last-changed.sh` at release.
 
