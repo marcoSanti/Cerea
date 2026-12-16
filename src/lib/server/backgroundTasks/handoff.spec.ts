@@ -48,6 +48,8 @@ function scripted(script: Array<Reply | ((req: Req) => Promise<Reply>)>) {
 			if (opts?.signal?.aborted) reject(new Error("aborted"));
 			opts?.signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
 		});
+		// Nobody may be racing it when it fires (a call that finished first): not an unhandled rejection.
+		aborted.catch(() => undefined);
 		const reply = typeof step === "function" ? await Promise.race([step(req), aborted]) : step;
 		if (opts?.signal?.aborted) throw new Error("aborted");
 		return {
