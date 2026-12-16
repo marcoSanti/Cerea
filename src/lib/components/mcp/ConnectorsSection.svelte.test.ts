@@ -317,7 +317,6 @@ describe("ConnectorsSection: connectors on the person's computers", () => {
 });
 
 describe("ConnectorsSection: cards on a phone, and the detail sheet", () => {
-
 	/** List endpoint plus the local tools route, answering by connector id. */
 	function stub(
 		list: McpConnectorView[],
