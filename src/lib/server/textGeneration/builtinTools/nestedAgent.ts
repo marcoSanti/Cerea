@@ -446,6 +446,7 @@ export async function runNestedAgent(
 		const steering = (await spec.pullMessages?.()) ?? [];
 		if (steering.length > 0) {
 			messages = [...messages, ...steering.map((content) => ({ role: "user" as const, content }))];
+			await emitThread();
 		}
 
 		if (timedOut()) {

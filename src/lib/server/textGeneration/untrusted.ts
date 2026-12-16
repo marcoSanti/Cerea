@@ -82,6 +82,7 @@ export const BUILTIN_TOOL_NAMES: ReadonlySet<string> = new Set([
 	"agent_send",
 	"task_start",
 	"task_cancel",
+	"task_send",
 ]);
 
 /** `isExternalTool` for a call known only by name (replayed history, resumed calls). */

@@ -23,7 +23,7 @@ durable record. Files:
   `hooks/init.ts`) marks every running task interrupted at start-up and sweeps
   those whose heartbeat stopped (another instance died).
 - `builtinTools/backgroundTaskTools.ts`: `task_start`, `task_read`, `tasks`,
-  `task_cancel`. They are bound to the turn's request plumbing like `delegate`
+  `task_send`, `task_cancel`. They are bound to the turn's request plumbing like `delegate`
   (`NestedAgentBuiltinTool`): the run keeps using that turn's model client and tool
   list after the turn ends. Offered where `delegate` is, and in woken and
   scheduled turns too.
@@ -40,3 +40,13 @@ A tool that needs the user's approval is refused inside the run
 on its own card, and `task_send` continues the task once they are approved.
 
 **Test knobs** (e2e only): `BACKGROUND_TASKS_SWEEP_MS`, `BACKGROUND_TASKS_STALE_MS`.
+
+**`task_send` and resume.** A running task takes the message at its next round
+(`pending`, `takePending`); a message that arrives as the run ends starts the
+next run itself. Any other state is claimed atomically (`claimResume`): the
+thread keeps its messages, `runs` goes up, the last outcome is cleared, the
+per-user cap is settled after the claim (past it the task goes back as it was).
+The stored tool allowlist is intersected with what the resuming turn offers. A
+large thread is compacted first (`compact.ts`: older tool results cut short,
+then the oldest rounds replaced by one note, never splitting a call from its
+result).

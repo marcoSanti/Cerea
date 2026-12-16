@@ -46,7 +46,15 @@ import {
 } from "$lib/server/textGeneration/builtinTools/delegateTool";
 import { onBackgroundTaskEnded } from "$lib/server/code/chatWake";
 import type { BackgroundTask, BackgroundTaskOutcome } from "$lib/types/BackgroundTask";
-import { finishRun, heartbeat, markInterrupted, saveThread, takePending } from "./store";
+import { compactThread } from "./compact";
+import {
+	claimResume,
+	finishRun,
+	heartbeat,
+	markInterrupted,
+	saveThread,
+	takePending,
+} from "./store";
 
 export const TASK_SYSTEM_PROMPT = [
 	"You are a sub-agent working in the background for another assistant, which is talking with a user. You cannot see their conversation: the task below is everything you know, and you cannot ask questions.",
@@ -244,6 +252,18 @@ async function executeRun(task: BackgroundTask, runId: string, env: RunEnv): Pro
 				blocked: [...blocked],
 				thread: lastThread,
 			});
+		}
+		// A message that came in as the run was ending: the task goes on with it, nobody is woken.
+		if (ended && kind !== "cancelled" && (ended.pending?.length ?? 0) > 0) {
+			const thread = compactThread([
+				...ended.thread,
+				...(ended.pending ?? []).map((text) => ({ role: "user" as const, content: text })),
+			]);
+			const next = await claimResume(ended.userId, ended._id, thread).catch(() => null);
+			if (next) {
+				startRun(next.task, next.runId, env);
+				return;
+			}
 		}
 		if (ended && kind !== "cancelled") {
 			await onBackgroundTaskEnded(ended, kind).catch((err) =>

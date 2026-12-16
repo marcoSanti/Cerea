@@ -136,6 +136,7 @@ function toolsFor(deps: NestedAgentDeps) {
 		read: by("task_read"),
 		list: by("tasks"),
 		cancel: by("task_cancel"),
+		send: by("task_send"),
 	};
 }
 
@@ -540,5 +541,184 @@ describe("deleting the chat", () => {
 		expect(await takePending(_id, "r1")).toEqual(["one", "two"]);
 		expect(await takePending(_id, "r1")).toEqual([]);
 		expect(await takePending(_id, "other")).toEqual([]);
+	});
+});
+
+describe("task_send", () => {
+	it("continues a finished task on its own thread, with a fresh run, and wakes the chat again", async () => {
+		const conversationId = await seedConversation();
+		const { openai, requests } = scripted([
+			{ content: "The sky is blue." },
+			{ content: "At sunset it is orange." },
+		]);
+		const { start, send, read } = toolsFor(depsFor(openai));
+		const id = idOf(
+			text(
+				await start.execute({ title: "Sky", task: "Find the sky colour" }, ctxFor(conversationId))
+			)
+		);
+		await until(async () => (await stateOf(id)) === "done");
+		await collections.chatWakes.deleteMany({});
+
+		const sent = text(
+			await send.execute({ task_id: id, message: "And at sunset?" }, ctxFor(conversationId))
+		);
+		expect(sent).toContain("run 2");
+		await until(async () => (await taskById(id)).runs === 2 && (await stateOf(id)) === "done");
+		const row = await taskById(id);
+		expect(row.result).toBe("At sunset it is orange.");
+		// The second run saw its whole earlier thread: the brief, its answer, and the new message.
+		const seen = JSON.stringify(requests.at(-1)?.messages);
+		expect(seen).toContain("Find the sky colour");
+		expect(seen).toContain("The sky is blue.");
+		expect(seen).toContain("And at sunset?");
+		expect(row.thread.map((m) => m.role)).toEqual(["user", "assistant", "user", "assistant"]);
+		expect(text(await read.execute({ task_id: id }, ctxFor(conversationId)))).toContain("run 2");
+		expect((await collections.chatWakes.findOne({ conversationId }))?.tasks?.[0].outcome).toBe(
+			"done"
+		);
+	});
+
+	it("hands a message to a working task, which takes it at its next step", async () => {
+		const conversationId = await seedConversation();
+		let release!: () => void;
+		const gate = new Promise<void>((resolve) => (release = resolve));
+		const { openai, requests } = scripted([
+			async () => (await gate, { calls: [{ name: "web_search", args: { query: "sky" } }] }),
+			{ content: "Done, and I also looked at sunsets." },
+		]);
+		const { start, send } = toolsFor(depsFor(openai));
+		const id = idOf(
+			text(await start.execute({ task: "Find the sky colour" }, ctxFor(conversationId)))
+		);
+		const sent = text(
+			await send.execute({ task_id: id, message: "Also check sunsets." }, ctxFor(conversationId))
+		);
+		expect(sent).toContain("next step");
+		release();
+		await until(async () => (await stateOf(id)) === "done");
+		const row = await taskById(id);
+		expect(row.runs).toBe(1);
+		expect(JSON.stringify(requests.at(-1)?.messages)).toContain("Also check sunsets.");
+		expect(row.thread.some((m) => m.role === "user" && m.content === "Also check sunsets.")).toBe(
+			true
+		);
+	});
+
+	it("resumes an interrupted task from where it stopped", async () => {
+		const conversationId = await seedConversation();
+		const _id = new ObjectId();
+		await collections.backgroundTasks.insertOne({
+			_id,
+			userId: person.user._id,
+			conversationId,
+			title: "Long read",
+			task: "read it all",
+			tools: ["web_search"],
+			budgets: { maxSteps: 25, maxTokens: 400000, timeoutMs: 480000 },
+			state: "interrupted",
+			thread: [
+				{ role: "user", content: "read it all" },
+				{
+					role: "assistant",
+					content: null,
+					tool_calls: [
+						{ id: "c1", type: "function", function: { name: "web_search", arguments: "{}" } },
+					],
+				},
+				{ role: "tool", tool_call_id: "c1", content: "page one says A" },
+			],
+			runs: 1,
+			createdAt: new Date(),
+			updatedAt: new Date(),
+		});
+		const { openai, requests } = scripted([{ content: "Page one says A; that is all." }]);
+		const { send } = toolsFor(depsFor(openai));
+		expect(
+			text(
+				await send.execute(
+					{ task_id: _id.toString(), message: "Carry on." },
+					ctxFor(conversationId)
+				)
+			)
+		).toContain("run 2");
+		await until(async () => (await stateOf(_id.toString())) === "done");
+		const seen = JSON.stringify(requests.at(-1)?.messages);
+		expect(seen).toContain("page one says A");
+		expect(seen).toContain("Carry on.");
+	});
+
+	it("goes on from a task that needed approval once the tool is approved", async () => {
+		const conversationId = await seedConversation();
+		const deps = (openai: OpenAI, approved: boolean) => {
+			const d = depsFor(openai);
+			d.mapping = { crm_lookup: { server: "crm", tool: "lookup" } } as never;
+			d.servers = [{ name: "crm", url: "http://crm.invalid" }] as never;
+			d.mcpTools = [
+				{
+					type: "function",
+					function: { name: "crm_lookup", description: "look up", parameters: { type: "object" } },
+				},
+			];
+			d.toolApproval = { policy: "manual", approvedTools: new Set(approved ? ["crm:lookup"] : []) };
+			return d;
+		};
+		const first = scripted([
+			{ calls: [{ name: "crm_lookup", args: { q: "x" } }] },
+			{ content: "It needs approval." },
+		]);
+		const { start } = toolsFor(deps(first.openai, false));
+		const id = idOf(
+			text(await start.execute({ task: "Look the customer up" }, ctxFor(conversationId)))
+		);
+		await until(async () => (await stateOf(id)) === "needs_user");
+		// A later turn, the tool now approved: the stored allowlist still covers it.
+		const second = scripted([{ content: "Looked it up." }]);
+		const { send } = toolsFor(deps(second.openai, true));
+		expect(
+			text(
+				await send.execute({ task_id: id, message: "It is approved now." }, ctxFor(conversationId))
+			)
+		).toContain("run 2");
+		await until(async () => (await stateOf(id)) === "done");
+		const row = await taskById(id);
+		expect(row.blocked).toEqual([]);
+		expect(row.result).toBe("Looked it up.");
+	});
+
+	it("refuses past the limit and leaves the task as it was", async () => {
+		flags.max = 1;
+		const conversationId = await seedConversation();
+		let release!: () => void;
+		const gate = new Promise<void>((resolve) => (release = resolve));
+		const { openai } = scripted([{ content: "first answer" }]);
+		const { start, send } = toolsFor(depsFor(openai));
+		const id = idOf(text(await start.execute({ task: "A job to finish" }, ctxFor(conversationId))));
+		await until(async () => (await stateOf(id)) === "done");
+		// Another task is working, so the one slot is taken.
+		const busy = scripted([async () => (await gate, { content: "late" })]);
+		const { start: startBusy } = toolsFor(depsFor(busy.openai));
+		await startBusy.execute({ task: "A slow job that waits" }, ctxFor(conversationId));
+		const refused = text(
+			await send.execute({ task_id: id, message: "Once more please" }, ctxFor(conversationId))
+		);
+		expect(refused).toContain("ERR");
+		const row = await taskById(id);
+		expect(row.state).toBe("done");
+		expect(row.runs).toBe(1);
+		expect(row.result).toBe("first answer");
+		release();
+	});
+
+	it("another conversation's task is not found", async () => {
+		const mine = await seedConversation();
+		const other = await seedConversation();
+		const { openai } = scripted([{ content: "x" }]);
+		const { start, send } = toolsFor(depsFor(openai));
+		const id = idOf(text(await start.execute({ task: "A job to finish" }, ctxFor(mine))));
+		await until(async () => (await stateOf(id)) === "done");
+		expect(
+			text(await send.execute({ task_id: id, message: "hello there" }, ctxFor(other)))
+		).toContain("no such task");
 	});
 });

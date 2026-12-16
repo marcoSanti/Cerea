@@ -198,7 +198,7 @@ test.describe("background tasks", () => {
 			originMessageId: origin,
 			title: "Long read",
 			task: "Read it all.",
-			tools: ["web_search"],
+			tools: ["web_fetch"],
 			budgets: { maxSteps: 25, maxTokens: 400000, timeoutMs: 480000 },
 			state: "running",
 			thread: [{ role: "user", content: "Read it all." }],
@@ -227,5 +227,132 @@ test.describe("background tasks", () => {
 		await expect(assistant(page).last()).toContainText("was interrupted before it had an answer", {
 			timeout: 30_000,
 		});
+
+		// The user says to carry on: the model resumes the task with task_send, on the same thread.
+		await mockOpenAI.setScenario(conversationId, {
+			toolCalls: [
+				call("task_send", { task_id: String(_id), message: "Carry on from where you stopped." }),
+			],
+			content: "I asked it to carry on.".split(/(?<= )/),
+			chunkDelayMs: 10,
+			finishReason: "stop",
+			routes: [
+				{
+					contains: TASK_PROMPT,
+					scenario: {
+						nonStreamContent: "Finished the long read: it says A and B.",
+						nonStreamDelayMs: 1_000,
+					},
+				},
+			],
+		} satisfies ScenarioSelector);
+		await page
+			.getByPlaceholder("Ask anything")
+			.fill("Carry on with the long read at https://example.test/long");
+		await page.getByRole("button", { name: "Send message" }).click();
+		await expect(assistant(page).last()).toContainText("I asked it to carry on.", {
+			timeout: 60_000,
+		});
+		await mockOpenAI.setScenario(conversationId, {
+			toolCalls: [call("task_read", { task_id: String(_id) })],
+			content: "The long read is finished.".split(/(?<= )/),
+			chunkDelayMs: 10,
+			finishReason: "stop",
+		} satisfies ScenarioSelector);
+		await expect
+			.poll(async () => (await db.collection("backgroundTasks").findOne({ _id }))?.state, {
+				timeout: 30_000,
+			})
+			.toBe("done");
+		const resumed = await db.collection("backgroundTasks").findOne({ _id });
+		expect(resumed?.runs).toBe(2);
+		expect(resumed?.result).toContain("says A and B");
+		await expect(assistant(page).last()).toContainText("The long read is finished.", {
+			timeout: 30_000,
+		});
+	});
+
+	test("task_send continues a finished task with its earlier work", async ({
+		page,
+		db,
+		session,
+		mockOpenAI,
+	}) => {
+		const { conversationId } = await setup(page, db, session.sessionId);
+		await page.goto(`${E2E_APP_BASE}/conversation/${conversationId}`);
+		await say(
+			page,
+			mockOpenAI,
+			conversationId,
+			{
+				name: "task_start",
+				args: { title: "Sky colour", task: "Find out what colour the sky is." },
+			},
+			"Started the sky research.",
+			"Research the sky colour at https://example.test/sky in the background",
+			{ answer: "The sky is blue (daytime).", delayMs: 500 }
+		);
+		await expect(assistant(page).last()).toContainText("Started the sky research.", {
+			timeout: 60_000,
+		});
+		await expect.poll(async () => (await taskRow(db, conversationId))?.state).toBe("running");
+		const id = String((await taskRow(db, conversationId))?._id);
+		await mockOpenAI.setScenario(conversationId, {
+			toolCalls: [call("task_read", { task_id: id })],
+			content: "The sky research is done.".split(/(?<= )/),
+			chunkDelayMs: 10,
+			finishReason: "stop",
+		} satisfies ScenarioSelector);
+		await expect(assistant(page).last()).toContainText("The sky research is done.", {
+			timeout: 30_000,
+		});
+
+		// A follow-up: the model sends it to the same task.
+		await mockOpenAI.setScenario(conversationId, {
+			toolCalls: [call("task_send", { task_id: id, message: "And at sunset?" })],
+			content: "I asked the task about sunsets.".split(/(?<= )/),
+			chunkDelayMs: 10,
+			finishReason: "stop",
+			routes: [
+				{
+					contains: TASK_PROMPT,
+					scenario: { nonStreamContent: "At sunset it is orange.", nonStreamDelayMs: 500 },
+				},
+			],
+		} satisfies ScenarioSelector);
+		await page
+			.getByPlaceholder("Ask anything")
+			.fill("And what about at sunset? https://example.test/sunset");
+		await page.getByRole("button", { name: "Send message" }).click();
+		await expect(assistant(page).last()).toContainText("I asked the task about sunsets.", {
+			timeout: 60_000,
+		});
+		await mockOpenAI.setScenario(conversationId, {
+			toolCalls: [call("task_read", { task_id: id })],
+			content: "At sunset the sky is orange.".split(/(?<= )/),
+			chunkDelayMs: 10,
+			finishReason: "stop",
+		} satisfies ScenarioSelector);
+		await expect
+			.poll(async () => (await taskRow(db, conversationId))?.runs, { timeout: 30_000 })
+			.toBe(2);
+		await expect(assistant(page).last()).toContainText("At sunset the sky is orange.", {
+			timeout: 30_000,
+		});
+		const row = await taskRow(db, conversationId);
+		expect(row?.state).toBe("done");
+		expect(row?.result).toBe("At sunset it is orange.");
+		// The second run was sent its whole earlier thread: the brief, its first answer, the follow-up.
+		const second = (await mockOpenAI.requests()).filter(
+			(r) =>
+				r.path === "/v1/chat/completions" &&
+				r.conversationId === conversationId &&
+				JSON.stringify(r.body).includes(TASK_PROMPT) &&
+				JSON.stringify(r.body).includes("And at sunset?")
+		);
+		expect(second.length).toBeGreaterThan(0);
+		const seen = JSON.stringify(second.at(-1)?.body);
+		expect(seen).toContain("Find out what colour the sky is.");
+		expect(seen).toContain("The sky is blue (daytime).");
 	});
 });

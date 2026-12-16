@@ -17,12 +17,15 @@ import {
 import { logger } from "$lib/server/logger";
 import {
 	cancelTask,
+	claimResume,
 	createTask,
 	getTask,
 	listTasks,
 	parseTaskId,
+	queueMessage,
 	TaskLimitError,
 } from "$lib/server/backgroundTasks/store";
+import { compactThread } from "$lib/server/backgroundTasks/compact";
 import { abortRun, startRun } from "$lib/server/backgroundTasks/runner";
 import type { BackgroundTask } from "$lib/types/BackgroundTask";
 
@@ -38,11 +41,13 @@ export const TASK_START_TOOL_NAME = "task_start";
 export const TASK_READ_TOOL_NAME = "task_read";
 export const TASKS_TOOL_NAME = "tasks";
 export const TASK_CANCEL_TOOL_NAME = "task_cancel";
+export const TASK_SEND_TOOL_NAME = "task_send";
 export const TASK_TOOL_NAMES: ReadonlySet<string> = new Set([
 	TASK_START_TOOL_NAME,
 	TASK_READ_TOOL_NAME,
 	TASKS_TOOL_NAME,
 	TASK_CANCEL_TOOL_NAME,
+	TASK_SEND_TOOL_NAME,
 ]);
 
 const RESULT_CHARS = 14_000;
@@ -168,6 +173,7 @@ export function createBackgroundTaskTools(
 		preprompt:
 			"BACKGROUND TASKS: for long work (research over many sources, many documents, anything taking minutes) call task_start with a full brief and then carry on, or end your turn and tell the user it is running: you will be woken with the result, and need not wait or poll. " +
 			"A quick lookup stays in this turn. When a task ends, read it with task_read; check what it says before relying on it. " +
+			"To follow up on a task (a question about what it found, a correction, the next step) use task_send: it continues the same task with its earlier work, which is better than starting a new one. " +
 			"Use tasks to see this chat's tasks, and task_cancel to stop one the user no longer wants.",
 		async execute(args, ctx) {
 			const who = identity(ctx);
@@ -303,7 +309,80 @@ export function createBackgroundTaskTools(
 		},
 	};
 
-	return [start, read, list, cancel];
+	const send: NestedAgentBuiltinTool = {
+		name: TASK_SEND_TOOL_NAME,
+		bind,
+		definition: {
+			type: "function",
+			function: {
+				name: TASK_SEND_TOOL_NAME,
+				description:
+					"Send a message to a background task of this conversation and continue it, with everything it did before: " +
+					"a follow-up question, a correction, or the next step. It works on a task that is working (the message is taken at its next step), " +
+					"and on one that is done, failed, cancelled, interrupted or waiting for the user (it starts a new run on the same thread, with fresh step, token and time budgets). " +
+					"Prefer it to starting a new task when the work builds on what the task already found.",
+				parameters: {
+					type: "object",
+					properties: {
+						task_id: { type: "string", description: "The id from task_start or tasks." },
+						message: {
+							type: "string",
+							description:
+								"What to tell the task. It sees its own earlier work, not this conversation: include what it needs.",
+						},
+					},
+					required: ["task_id", "message"],
+				},
+			},
+		},
+		async execute(args, ctx): Promise<BuiltinToolResult> {
+			if (!deps) return { error: "Background tasks are not available in this turn." };
+			const found = await ownTask(ctx, args.task_id);
+			if ("error" in found) return found;
+			const { task } = found;
+			const message = typeof args.message === "string" ? args.message.trim() : "";
+			if (message.length < 2) return { error: "task_send needs a `message` for the task." };
+			if (message.length > TASK_MAX_CHARS) {
+				return { error: `The message is too long (limit ${TASK_MAX_CHARS} characters).` };
+			}
+			if (task.state === "running") {
+				const queued = await queueMessage(task.userId, task._id, message);
+				if (queued) {
+					return {
+						resultText: `Sent to task ${task._id.toString()}: it takes the message at its next step. You will be woken when it ends.`,
+					};
+				}
+				// It ended meanwhile: carry on as for a task that is not running.
+			}
+			// The tools it was started with, within what this turn offers now.
+			const tools = resolveSubAgentTools(deps, task.tools);
+			if ("error" in tools) return { error: tools.error };
+			const thread = compactThread([...task.thread, { role: "user", content: message }]);
+			let claimed: Awaited<ReturnType<typeof claimResume>>;
+			try {
+				claimed = await claimResume(task.userId, task._id, thread);
+			} catch (err) {
+				if (err instanceof TaskLimitError) return { error: err.message };
+				logger.warn({ err: String(err) }, "[task] could not resume a background task");
+				return { error: "The task could not be continued. Try again." };
+			}
+			if (!claimed) {
+				return { error: "The task is working: send the message again in a moment." };
+			}
+			startRun(claimed.task, claimed.runId, {
+				deps,
+				models: params.models,
+				allowed: tools.allowed,
+			});
+			return {
+				resultText:
+					`Continuing task ${task._id.toString()} "${singleLine(task.title, 60)}" (run ${claimed.task.runs}) with your message and its earlier work. ` +
+					"You will be woken when it ends; do not wait or poll.",
+			};
+		},
+	};
+
+	return [start, send, read, list, cancel];
 }
 
 export function isBackgroundTaskTool(tool: Pick<BuiltinTool, "name">): boolean {

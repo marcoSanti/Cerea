@@ -96,6 +96,7 @@ const BUILTIN_TABLE: Record<string, "external" | "internal"> = {
 	tasks: "external",
 	task_start: "internal",
 	task_cancel: "internal",
+	task_send: "internal",
 	// What a browsing sub-agent read on the web (ADR 0116).
 	browse: "external",
 	// Built where the turn's skills and connectors are resolved, not here.

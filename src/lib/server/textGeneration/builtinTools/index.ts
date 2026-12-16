@@ -54,6 +54,7 @@ export {
 	TASK_READ_TOOL_NAME,
 	TASKS_TOOL_NAME,
 	TASK_CANCEL_TOOL_NAME,
+	TASK_SEND_TOOL_NAME,
 } from "./backgroundTaskTools";
 export { CONVERT_DOCUMENT_TOOL_NAME } from "./convertDocumentTool";
 export { LOOK_DOC_TOOL_NAME } from "./lookDocTool";
