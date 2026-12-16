@@ -339,9 +339,7 @@ function trayIcon(): Electron.NativeImage {
 		return img;
 	}
 	// Linux and Windows scale the larger file to the tray's 16 px height.
-	return nativeImage
-		.createFromPath(join(build, "trayTemplate@2x.png"))
-		.resize({ height: 16 });
+	return nativeImage.createFromPath(join(build, "trayTemplate@2x.png")).resize({ height: 16 });
 }
 
 /**

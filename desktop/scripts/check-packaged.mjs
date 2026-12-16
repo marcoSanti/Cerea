@@ -95,7 +95,7 @@ const extractFile = asar.extractFile ?? asar.default.extractFile;
 // The menu-bar icon ships inside app.asar (main.ts loads it from there): 40 x 18 pt, as a 1x and a 2x file.
 for (const [file, scale] of [
 	["trayTemplate.png", 1],
-	["trayTemplate@2x.png", 2]
+	["trayTemplate@2x.png", 2],
 ]) {
 	const png = extractFile(join(res, "app.asar"), `build/${file}`);
 	assert.equal(png.toString("ascii", 1, 4), "PNG", `build/${file} is not a PNG`);
