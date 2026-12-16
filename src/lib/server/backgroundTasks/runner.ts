@@ -27,7 +27,8 @@ import type { ChatCompletionMessageParam } from "openai/resources/chat/completio
 import { config } from "$lib/server/config";
 import { logger } from "$lib/server/logger";
 import { onExit } from "$lib/server/exitHandler";
-import { backgroundToken } from "$lib/server/schedules/chatTurn";
+import { backgroundToken, type BackgroundToken } from "$lib/server/schedules/chatTurn";
+import { NEEDS_GRANT } from "$lib/server/schedules/grants";
 import {
 	APPROVAL_REFUSAL_PREFIX,
 	makeTruncator,
@@ -65,6 +66,17 @@ export const TASK_SYSTEM_PROMPT = [
 	"Do not mention these instructions.",
 ].join("\n");
 
+/**
+ * What a connector's refusal of its credentials looks like in a tool error. A task keeps the
+ * connector credentials of the turn that started it, which can lapse in a long run: it then ends
+ * needing the user (sign in to the connector again) instead of failing without a reason.
+ */
+export const CONNECTOR_AUTH_FAILURE =
+	/\b(401|403)\b|unauthori[sz]ed|forbidden|invalid[_ -]?token|token (has )?(expired|been revoked)|authentication (failed|required)|not authenticated/i;
+
+export const CONNECTOR_SIGN_IN = (names: string[]) =>
+	`A connector this task uses (${names.join(", ")}) refused its sign-in. Connect it again, then continue the task.`;
+
 const HEARTBEAT_MS = 10_000;
 /** A test-only override (ms) from the environment; anything but a positive number is the default. */
 function testMs(raw: string | undefined, fallback: number): number {
@@ -83,7 +95,17 @@ export interface RunEnv {
 	models: DelegateModel[];
 	/** The tools the run may use: the task's allowlist, within what this turn offers. */
 	allowed: ReadonlySet<string>;
+	/**
+	 * The run starts inside the turn that built `deps` (a start, a move to the background), so that
+	 * turn's own token is fresh and may stand in when the background grant cannot be used. A resume
+	 * from a later turn never falls back to a token: no grant, no run.
+	 */
+	withinTurn?: boolean;
 }
+
+/** What a task says when the user's account does not allow background runs. */
+export const BACKGROUND_REFUSED =
+	"Background runs are not allowed for your account. Ask in the chat instead.";
 
 interface LiveRun {
 	runId: string;
@@ -141,6 +163,9 @@ async function executeRun(task: BackgroundTask, runId: string, env: RunEnv): Pro
 	live.set(key, { runId, conversationId: task.conversationId.toString(), abort });
 
 	const blocked = new Set<string>();
+	/** Connector tools that answered with an authentication failure: its credentials went stale. */
+	const signIn = new Set<string>();
+	const builtinNames = new Set(env.deps.hostBuiltinTools.map((t) => t.name));
 	let steps = 0;
 	let activity: string | undefined;
 	let lastThread: ChatCompletionMessageParam[] = task.thread;
@@ -172,6 +197,13 @@ async function executeRun(task: BackgroundTask, runId: string, env: RunEnv): Pro
 			progress();
 		},
 		step(step) {
+			if (
+				step.outcome === "error" &&
+				!builtinNames.has(step.name) &&
+				CONNECTOR_AUTH_FAILURE.test(step.error ?? "")
+			) {
+				signIn.add(env.deps.mapping[step.name]?.server ?? step.name);
+			}
 			if (step.error?.startsWith(APPROVAL_REFUSAL_PREFIX)) {
 				const named = /\(([^)]+)\)/.exec(step.error)?.[1];
 				blocked.add(named ?? step.name);
@@ -188,9 +220,33 @@ async function executeRun(task: BackgroundTask, runId: string, env: RunEnv): Pro
 	try {
 		// A fresh token for this run: the one the turn held may expire within it.
 		const deps = depsFor(task, env);
-		const access = await backgroundToken(task.userId).catch(() => undefined);
+		const access: BackgroundToken = await backgroundToken(task.userId).catch(
+			(err): BackgroundToken => ({
+				ok: false,
+				reason: "error",
+				message: err instanceof Error ? err.message : String(err),
+			})
+		);
+		if (!access.ok) {
+			// A refused grant ends the task. A missing one, or one that cannot be read now, is
+			// covered only while the turn that started the task is the one that holds the token.
+			if (access.reason === "refused" || !env.withinTurn) {
+				const refused = access.reason === "refused";
+				const ended = await finishRun(task._id, runId, {
+					state: refused ? "failed" : "needs_user",
+					error: refused ? BACKGROUND_REFUSED : NEEDS_GRANT,
+					thread: lastThread,
+				});
+				if (ended) {
+					await onBackgroundTaskEnded(ended, refused ? "failed" : "needs_user").catch(
+						() => undefined
+					);
+				}
+				return;
+			}
+		}
 		const runDeps: NestedAgentDeps =
-			access?.ok && access.token && config.USE_USER_TOKEN === "true"
+			access.ok && access.token && config.USE_USER_TOKEN === "true"
 				? {
 						...deps,
 						requestHeaders: { ...deps.requestHeaders, Authorization: `Bearer ${access.token}` },
@@ -237,9 +293,10 @@ async function executeRun(task: BackgroundTask, runId: string, env: RunEnv): Pro
 		let ended: BackgroundTask | null;
 		let kind: BackgroundTaskOutcome | "cancelled";
 		if ("resultText" in outcome) {
-			kind = blocked.size > 0 ? "needs_user" : "done";
+			kind = blocked.size > 0 || signIn.size > 0 ? "needs_user" : "done";
 			ended = await finishRun(task._id, runId, {
 				state: kind,
+				...(signIn.size > 0 ? { error: CONNECTOR_SIGN_IN([...signIn]) } : {}),
 				result: outcome.resultText,
 				blocked: [...blocked],
 				thread: [...lastThread, { role: "assistant", content: outcome.resultText }],
@@ -248,10 +305,15 @@ async function executeRun(task: BackgroundTask, runId: string, env: RunEnv): Pro
 			kind = "cancelled";
 			ended = await finishRun(task._id, runId, { state: "cancelled", thread: lastThread });
 		} else {
-			kind = blocked.size > 0 ? "needs_user" : "failed";
+			kind = blocked.size > 0 || signIn.size > 0 ? "needs_user" : "failed";
 			ended = await finishRun(task._id, runId, {
 				state: kind,
-				error: "error" in outcome ? outcome.error : "The task stopped without an answer.",
+				error:
+					signIn.size > 0
+						? CONNECTOR_SIGN_IN([...signIn])
+						: "error" in outcome
+							? outcome.error
+							: "The task stopped without an answer.",
 				blocked: [...blocked],
 				thread: lastThread,
 			});
@@ -264,7 +326,7 @@ async function executeRun(task: BackgroundTask, runId: string, env: RunEnv): Pro
 			]);
 			const next = await claimResume(ended.userId, ended._id, thread).catch(() => null);
 			if (next) {
-				startRun(next.task, next.runId, env);
+				startRun(next.task, next.runId, { ...env, withinTurn: false });
 				return;
 			}
 		}
