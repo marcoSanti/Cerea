@@ -100,6 +100,13 @@
 		// Ignore touch events when a modal is open (app is inert)
 		if (document.getElementById("app")?.hasAttribute("inert")) return;
 
+		// A finger going down with no other finger on the screen means the last gesture is over. If
+		// its end never arrived (a touch's events go to the element it started on, and when the
+		// row it touched is removed mid-touch they never reach `window`), the drawer would stay
+		// "being dragged" for good: its overlay, invisible when the drawer is shut, then covers the
+		// whole window and every tap does nothing until a reload (C239).
+		if (e.touches.length <= 1 && (isDragging || potentialDrag)) resetDragState();
+
 		const touch = e.changedTouches[0];
 		touchstart = touch;
 		dragStartTime = Date.now();
@@ -301,6 +308,7 @@
 	<button
 		type="button"
 		class="fixed inset-0 z-20 cursor-default bg-black/30 md:hidden"
+		class:pointer-events-none={!isOpen}
 		style="opacity: {Math.max(0, Math.min(1, (100 + tween.current) / 100))}; will-change: opacity;"
 		onclick={closeDrawer}
 		aria-label={m["app.mobile_nav.close_menu"]()}

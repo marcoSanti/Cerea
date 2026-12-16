@@ -147,8 +147,8 @@ has the whole window (it scrolls rather than clips, down to 900 x 560).
 
 ### The menu-bar icon
 
-The app has a tray icon: the Cerea Connector's own mark (`desktop/build/trayTemplate@2x.png`, a
-96 × 36 px template image: 48 × 18 pt at 2x, with 1 pt of clear space on every side, shipped in
+The app has a tray icon: the Cerea Connector's own mark (`desktop/build/trayTemplate.png` and
+`trayTemplate@2x.png`, a 40 × 18 pt template image at 1x and 2x, the glyph about 36 × 13.5 pt, shipped in
 `app.asar` through `electron-builder.yml`'s `files`), loaded as a template image on a Mac so macOS
 tints it for a light or dark menu bar; Windows and Linux get the same mark at 16 px. It is created
 once, after the app is ready (`makeTray` in `main.ts`), and it stays while the window is closed:
