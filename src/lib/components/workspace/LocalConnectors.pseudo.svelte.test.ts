@@ -34,7 +34,34 @@ const machines = [
 function mount(list: unknown[]) {
 	vi.stubGlobal(
 		"fetch",
-		vi.fn(async () => Response.json({ machines: list }))
+		vi.fn(async (input: RequestInfo | URL) =>
+			String(input).includes("/api/v2/mcp/connectors")
+				? Response.json({
+						data: (list as typeof machines).flatMap((machine) =>
+							machine.servers.map((server) => ({
+								id: `local:${machine.id}:${server.name}`,
+								key: `connector:local:${machine.id}:${server.name}`,
+								enabled: true,
+								name: server.name,
+								url: "",
+								auth: "none",
+								scope: "user",
+								manageable: false,
+								connected: server.state === "ready",
+								canAuthorize: false,
+								updatedAt: new Date().toISOString(),
+								local: {
+									deviceId: machine.id,
+									machineName: machine.name,
+									server: server.name,
+									transport: server.transport,
+									state: server.state,
+								},
+							}))
+						),
+					})
+				: Response.json({ machines: list })
+		)
 	);
 	return renderWithApp(LocalConnectors, {} as never, {
 		page: {
@@ -72,7 +99,7 @@ describe("Local connectors, in the pseudo-locale", () => {
 		const screen = mount(machines);
 		await expect.element(screen.getByTestId("local-machine")).toBeVisible();
 		await expect
-			.element(screen.getByText(m["workspace.local.state.ready"]({}, { locale: "en-XA" })))
+			.element(screen.getByText(m["workspace.local.connected"]({}, { locale: "en-XA" })))
 			.toBeVisible();
 		expect(unbracketedText(document.body, [...DATA, /^stdio$|^http$/])).toEqual([]);
 	});

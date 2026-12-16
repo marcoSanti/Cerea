@@ -7,6 +7,7 @@ import { describe, expect, it, vi, afterEach } from "vitest";
 
 import LocalConnectors from "./LocalConnectors.svelte";
 import type { LocalMachineView } from "$lib/types/LocalConnectors";
+import type { McpConnectorView } from "$lib/types/McpConnector";
 import { renderWithApp, unmountRendered } from "../__tests__/renderWithApp";
 
 vi.mock("$env/dynamic/public", () => ({ env: { PUBLIC_APP_NAME: "chat-ui" } }));
@@ -21,6 +22,33 @@ function machine(overrides: Partial<LocalMachineView> & { id: string }): LocalMa
 		servers: [],
 		...overrides,
 	};
+}
+
+/** The connector list the page reads beside the computers: one row per server a computer offers. */
+function connectorsOf(machines: LocalMachineView[]): McpConnectorView[] {
+	return machines.flatMap((machine) =>
+		machine.servers.map((server) => ({
+			id: server.id,
+			key: `connector:${server.id}`,
+			enabled: true,
+			name: `${server.name} · on ${machine.name}`,
+			url: "",
+			auth: "none" as const,
+			scope: "user" as const,
+			manageable: false,
+			connected: server.state === "ready",
+			canAuthorize: false,
+			updatedAt: new Date().toISOString(),
+			local: {
+				deviceId: machine.id,
+				machineName: machine.name,
+				server: server.name,
+				transport: server.transport,
+				state: server.state,
+				...(server.detail ? { detail: server.detail } : {}),
+			},
+		}))
+	);
 }
 
 interface Seen {
@@ -42,6 +70,8 @@ function stubApi(
 				url: String(input),
 				body: init?.body as string,
 			};
+			if (call.url.includes("/api/v2/mcp/connectors"))
+				return Response.json({ data: connectorsOf(list()) });
 			if (call.method === "GET") return Response.json({ machines: list() });
 			seen.push(call);
 			return answer(call) ?? Response.json({});
@@ -97,8 +127,9 @@ describe("LocalConnectors", () => {
 			.toBeInTheDocument();
 		const byId = (id: string) =>
 			on.baseElement.querySelector(`[data-testid="${id}"]`)?.textContent ?? "";
-		// Status stays visible; the setup steps are folded away until asked for.
-		expect(byId("local-browser-states")).toContain("Browser ready");
+		// The status is on the computer's own section; the card is the setup steps, folded away until asked for.
+		expect(on.baseElement.querySelector('[data-testid="local-browser-states"]')).toBeNull();
+		expect(text(on)).toContain("Browser: ready");
 		expect(on.baseElement.querySelector('[data-testid="local-browser-setup-steps"]')).toBeNull();
 		expect(on.baseElement.querySelector('[data-testid="local-browser-install"]')).toBeNull();
 		expect(text(on)).not.toContain("Node.js 22.18");
@@ -118,8 +149,6 @@ describe("LocalConnectors", () => {
 		);
 		expect(byId("local-browser-run")).toBe("~/.local/bin/galopin run");
 		expect(text(on)).toContain("Node.js 22.18");
-		expect(byId("local-browser-states")).toContain("Browser ready");
-		expect(byId("local-browser-states")).toContain("No browser registered yet");
 	});
 
 	it("shows the machine's browser instead of saying it lists no servers", async () => {
@@ -132,7 +161,7 @@ describe("LocalConnectors", () => {
 		await expect.element(screen.getByText("Browser: ready")).toBeInTheDocument();
 		await expect.element(screen.getByText("Browser: not responding")).toBeInTheDocument();
 		// Only the machine with neither server nor browser says it lists none.
-		expect(text(screen).match(/It lists no servers yet/g)?.length).toBe(1);
+		expect(text(screen).match(/It offers no connectors yet/g)?.length).toBe(1);
 	});
 
 	it("hides the browser card without local-connectors access", async () => {
@@ -197,7 +226,7 @@ describe("LocalConnectors", () => {
 		stubApi(() => [machine({ id: "m1" })]);
 		const screen = mount();
 
-		await expect.element(screen.getByText("Your computers (1)")).toBeInTheDocument();
+		await expect.element(screen.getByRole("heading", { name: "laptop" })).toBeInTheDocument();
 		expect(screen.baseElement.querySelector('[data-testid="local-howto"]')).toBeNull();
 		await screen.getByRole("button", { name: "Add a computer" }).click();
 		await expect
@@ -224,7 +253,7 @@ describe("LocalConnectors", () => {
 		expect(seen[0].method).toBe("PATCH");
 		expect(seen[0].url).toContain("/api/v2/local-connectors/machines/m1");
 		expect(JSON.parse(seen[0].body as string)).toEqual({ action: "confirm" });
-		await expect.element(screen.getByText("Your computers (1)")).toBeInTheDocument();
+		await expect.element(screen.getByRole("heading", { name: "laptop" })).toBeInTheDocument();
 	});
 
 	it("asks for a fresh sign-in when approval is refused for an old one", async () => {
@@ -285,9 +314,17 @@ describe("LocalConnectors", () => {
 			}),
 		]);
 		const screen = mount();
-		await expect.element(screen.getByText("Your computers (2)")).toBeInTheDocument();
+		await expect.element(screen.getByRole("heading", { name: "laptop" })).toBeInTheDocument();
 		const body = text(screen);
-		for (const word of ["Ready", "Needs sign-in", "Disabled", "Invalid", "Offline", "Connected"]) {
+		for (const word of [
+			"on",
+			"Needs sign-in",
+			"Disabled",
+			"Invalid",
+			"Offline",
+			"Connected",
+			"Revoke",
+		]) {
 			expect(body, word).toContain(word);
 		}
 		expect(body).toContain("Needs a sign-in");
@@ -303,7 +340,7 @@ describe("LocalConnectors", () => {
 			seen
 		);
 		const screen = mount();
-		await expect.element(screen.getByText("Your computers (2)")).toBeInTheDocument();
+		await expect.element(screen.getByRole("heading", { name: "laptop" })).toBeInTheDocument();
 		const revokes = screen.getByRole("button", { name: "Revoke" });
 		await expect.element(revokes).toBeInTheDocument();
 		expect(screen.baseElement.querySelectorAll("button").length).toBeGreaterThan(0);
@@ -311,7 +348,7 @@ describe("LocalConnectors", () => {
 		await vi.waitFor(() => expect(seen).toHaveLength(1));
 		expect(seen[0]).toMatchObject({ method: "DELETE" });
 		expect(seen[0].url).toContain("/machines/m1");
-		expect(text(screen)).toContain("Managed in the Agents panel");
+		expect(text(screen)).toContain("Manage in Agents");
 	});
 
 	describe("browser actions on a computer's card", () => {

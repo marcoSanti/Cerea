@@ -14,8 +14,6 @@
 
 	// What is on for this person: their switches, the administrator's locked ones included.
 	const enabledCount = $derived($enabledConnectorsCount);
-	const onMachines = $derived($connectors.filter((c) => c.local));
-	const onMachinesReady = $derived(onMachines.filter((c) => c.local?.state === "ready").length);
 	// Everything listed below: the built-in servers, the connectors in Resources and the ones on machines.
 	const serverCount = $derived($allMcpServers.length + $connectors.length);
 
@@ -64,13 +62,7 @@
 						{m["mcp.manager.set_up"]({ count: serverCount })}
 					</p>
 					<p class="text-xs text-ink-muted">
-						{onMachines.length
-							? m["mcp.manager.enabled_machines"]({
-									count: enabledCount,
-									ready: onMachinesReady,
-									total: onMachines.length,
-								})
-							: m["mcp.manager.enabled"]({ count: enabledCount })}
+						{m["mcp.manager.enabled"]({ count: enabledCount })}
 					</p>
 				</div>
 			</div>
