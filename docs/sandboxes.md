@@ -456,11 +456,13 @@ hosted agent machines and the default-deny egress proxy they need (a later phase
 
 !!! info "A user's own hosted agent, in a gVisor container on your server"
 
-    A cloud environment is galopin with opencode, git, node, uv and a headless browser, running in a
+    A cloud environment is galopin with opencode, git, node, uv and a headless Chromium with Playwright, running in a
     container this host starts for **one user**, with its home on a volume of its own. A user may have
     several (3 by default). Each shows up in the Agents panel as one more computer, with the same approvals
     and Plan / Ask / Allow. It is **off by
     default**. The design, and what is left for later, are in ADR 0130 (class P of ADR 0115).
+
+    Cloud environments include a headless Chromium with Playwright for your coding agents; browsing from the chat needs the desktop app's browser.
 
 Cloud environments have **their own switch, manager address and token**, independent of code
 execution (`--sandbox`): you can have either, both, on this host or on another.
