@@ -10,7 +10,15 @@
  * `agent/` in this checkout.
  */
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -181,6 +189,51 @@ export interface MachinePolicy {
 	safeDirsUnderHome?: string[];
 }
 
+/**
+ * One Chromium cache for every machine of the e2e, kept apart from the developer's own
+ * `~/.cache/ms-playwright`: `setup` runs `playwright install`, which deletes the browser versions
+ * the pinned package does not want, and it must never do that to a cache other work depends on.
+ */
+function playwrightCache(): string {
+	return join(E2E_CACHE_ROOT, "ms-playwright");
+}
+
+/** Why the real Playwright engine cannot be exercised here, or null when it can. */
+export function playwrightEngineUnavailable(): string | null {
+	if (process.env.CI && !process.env.E2E_PLAYWRIGHT_ENGINE) {
+		return "this spec installs @playwright/mcp from npm and downloads a Chromium, which the CI job is not set up for; set E2E_PLAYWRIGHT_ENGINE=1 to run it";
+	}
+	try {
+		execFileSync("node", ["--version"], { stdio: "pipe" });
+		execFileSync("npm", ["--version"], { stdio: "pipe" });
+	} catch {
+		return "node and npm are needed to install @playwright/mcp";
+	}
+	return null;
+}
+
+function setUpPlaywrightEngine(stateDir: string, home: string): void {
+	const browserDir = join(stateDir, "browser");
+	mkdirSync(browserDir, { recursive: true });
+	// Setup downloads Chromium into <state>/browser/ms-playwright: point that at the shared cache,
+	// so only the first machine of a run downloads it.
+	mkdirSync(playwrightCache(), { recursive: true });
+	symlinkSync(playwrightCache(), join(browserDir, "ms-playwright"));
+	const env = {
+		...process.env,
+		HOME: home,
+		npm_config_cache: join(E2E_CACHE_ROOT, "npm-cache"),
+	};
+	const run = (...args: string[]) =>
+		execFileSync(agentBinary(), ["browser", ...args, "--state-dir", stateDir], {
+			env,
+			stdio: "pipe",
+			timeout: 300_000,
+		});
+	run("setup", "--engine", "playwright");
+	run("enable", "--engine", "playwright", "--headless");
+}
+
 export async function startMachine(input: {
 	sub: string;
 	name?: string;
@@ -193,6 +246,13 @@ export async function startMachine(input: {
 	mcpServers?: Record<string, unknown>;
 	/** A folder shared through the built-in `cerea-files` connector (`galopin files add`). */
 	sharedFolder?: string;
+	/**
+	 * Set the real Playwright browser engine up and enable it, as a user would
+	 * (`galopin browser setup --engine playwright`, then `enable --engine playwright --headless`):
+	 * the pinned `@playwright/mcp` is installed from its lockfile (needs npm's registry) and driven
+	 * by a Chromium downloaded once into a cache the run's machines share.
+	 */
+	playwrightEngine?: boolean;
 }): Promise<Machine> {
 	const name = input.name ?? `e2e-box-${randomUUID().slice(0, 6)}`;
 	const root = mkdtempSync(join(e2eScratch(), "machine-"));
@@ -311,6 +371,7 @@ export async function startMachine(input: {
 			env: { ...process.env, HOME: join(root, "home") },
 		});
 	}
+	if (input.playwrightEngine) setUpPlaywrightEngine(stateDir, home);
 	if (input.mcpServers) {
 		writeFileSync(join(stateDir, "mcp.json"), JSON.stringify({ mcpServers: input.mcpServers }));
 	}

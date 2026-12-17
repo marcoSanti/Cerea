@@ -217,8 +217,12 @@ func readPlaywrightInfo(p browserPaths) (*playwrightInfo, error) {
 // devtools stay off.
 func playwrightArgs(p browserPaths, info *playwrightInfo, headless, noSandbox bool) []string {
 	args := []string{p.pwCLI, "--user-data-dir", p.pwProfile}
+	// Playwright MCP launches the "chrome" channel unless told otherwise, so the downloaded
+	// Chromium has to be named: without it every call fails on a machine with no Google Chrome.
 	if info.Browser == "chrome" {
 		args = append(args, "--browser", "chrome")
+	} else {
+		args = append(args, "--browser", "chromium")
 	}
 	if headless {
 		args = append(args, "--headless")

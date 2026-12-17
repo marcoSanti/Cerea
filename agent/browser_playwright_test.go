@@ -163,8 +163,10 @@ func TestPlaywrightEnableWritesTheManagedEntryInPlaceOfTheCereaOne(t *testing.T)
 	if !contains(e.Args, "--no-webmcp") {
 		t.Errorf("WebMCP must be off: %v", e.Args)
 	}
-	// A display and a working sandbox: a window, sandboxed, bundled Chromium (no --browser).
-	if contains(e.Args, "--headless") || contains(e.Args, "--no-sandbox") || contains(e.Args, "--browser") {
+	// A display and a working sandbox: a window, sandboxed, the bundled Chromium. Playwright MCP
+	// launches Google Chrome unless told otherwise (found by the e2e on a machine without Chrome:
+	// "Chromium distribution 'chrome' is not found"), so the entry must say "chromium".
+	if contains(e.Args, "--headless") || contains(e.Args, "--no-sandbox") || argAfter(e.Args, "--browser") != "chromium" {
 		t.Errorf("args %v", e.Args)
 	}
 	for _, a := range e.Args {
