@@ -72,7 +72,15 @@ func newBrowserRig(t *testing.T) *fakeBrowserRig {
 				pkg := filepath.Join(dir, "node_modules", "playwright-core")
 				_ = os.MkdirAll(pkg, 0o755)
 				_ = os.WriteFile(filepath.Join(pkg, "package.json"), []byte(`{"version":"`+playwrightVersion()+`"}`), 0o644)
+				mcp := filepath.Join(dir, "node_modules", "@playwright", "mcp")
+				_ = os.MkdirAll(mcp, 0o755)
+				_ = os.WriteFile(filepath.Join(mcp, "cli.js"), []byte("//"), 0o644)
+				_ = os.WriteFile(filepath.Join(mcp, "package.json"), []byte(`{"version":"`+playwrightMCPVersion()+`"}`), 0o644)
 				return nil, nil
+			case contains(args, "--input-type=module") && len(args) == 4:
+				return []byte(r.chromeSelfTest + "\n"), nil
+			case contains(args, "--input-type=module"):
+				return []byte(r.selfTest + "\n"), nil
 			case contains(args, "--self-test") && contains(args, "--channel"):
 				return []byte(r.chromeSelfTest + "\n"), nil
 			case contains(args, "--self-test"):

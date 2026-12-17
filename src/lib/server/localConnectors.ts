@@ -6,7 +6,7 @@ import { isMachineOnline } from "$lib/server/code/machines";
 import { localConnectorsEnabled } from "$lib/server/codeEnabled";
 import { localConnectorId } from "$lib/server/mcp/localUrl";
 import { serversOf, servesLocalConnectors } from "$lib/server/mcp/local";
-import { isBrowserRuntimeServer } from "$lib/server/browser/contract";
+import { isBrowserServer } from "$lib/server/browser/contract";
 import { machineMode } from "$lib/types/machineProtocol";
 import type { CodeDevice } from "$lib/types/CodeAgent";
 import type { LocalMachineView, LocalServerView } from "$lib/types/LocalConnectors";
@@ -47,7 +47,7 @@ async function machineView(device: CodeDevice): Promise<LocalMachineView> {
 	const { servers } =
 		device.status === "paired" ? await serversOf(device) : { servers: [] as never[] };
 	const views: LocalServerView[] = servers
-		.filter((server) => !isBrowserRuntimeServer(server.name))
+		.filter((server) => !isBrowserServer(server.name))
 		.map((server) => ({
 			id: localConnectorId(id, server.name),
 			name: server.name,
@@ -57,7 +57,7 @@ async function machineView(device: CodeDevice): Promise<LocalMachineView> {
 			...(server.detail ? { detail: server.detail } : {}),
 			...(server.allowedTools ? { allowedTools: server.allowedTools } : {}),
 		}));
-	const runtime = servers.find((server) => isBrowserRuntimeServer(server.name));
+	const runtime = servers.find((server) => isBrowserServer(server.name));
 	const browser = !runtime
 		? undefined
 		: !online

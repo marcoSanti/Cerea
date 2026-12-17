@@ -41,8 +41,21 @@ export const RUNTIME_TOOLS = [
 ] as const;
 export type RuntimeToolName = (typeof RUNTIME_TOOLS)[number];
 
+/**
+ * The other engine's well-known name (ADR 0144): Playwright MCP, managed by `galopin browser enable
+ * --engine playwright`, in place of `cerea-browser`. The chat model drives it directly through its
+ * tools; the `browse` loop never does.
+ */
+export const PLAYWRIGHT_BROWSER_SERVER = "cerea-playwright";
+
+/** The loop's runtime: the one the `browse` tool routes to. Never the Playwright engine. */
 export function isBrowserRuntimeServer(name: string): boolean {
 	return name === BROWSER_RUNTIME_SERVER;
+}
+
+/** Either managed browser engine: for listing a computer's browser, never for routing `browse`. */
+export function isBrowserServer(name: string): boolean {
+	return name === BROWSER_RUNTIME_SERVER || name === PLAYWRIGHT_BROWSER_SERVER;
 }
 
 // ----- elements and snapshots -------------------------------------------------------------
