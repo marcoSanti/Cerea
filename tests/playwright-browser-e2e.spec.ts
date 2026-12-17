@@ -162,12 +162,9 @@ test.describe("the chat drives the Playwright browser", () => {
 		await page.getByRole("button", { name: "Send message" }).click();
 	}
 
-	const loadBrowser = async (page: Page, mock: MockOpenAIControl, id: string) => {
-		await turn(page, mock, id, [{ name: "load_tools", args: { connectors: [SERVER] } }], "Loaded.");
-		await expect(page.locator('[data-message-role="assistant"]').last()).toContainText("Loaded.", {
-			timeout: 90_000,
-		});
-	};
+	// The browser's tools are in every turn and its switch is on from the start (ADR 0144): nothing
+	// to load, and no `load_tools` call in the script.
+	const loadBrowser = async (_page: Page, _mock: MockOpenAIControl, _id: string) => {};
 
 	const card = (page: Page) => page.getByTestId("browse-approval");
 

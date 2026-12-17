@@ -17,6 +17,8 @@
  */
 
 /** A server name as `mcp.json` allows it (PROTOCOL.md §10.1). */
+import { isPlaywrightConfig } from "$lib/server/browser/playwrightHints";
+
 export const LOCAL_SERVER_NAME = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
 const OBJECT_ID = /^[0-9a-f]{24}$/;
 
@@ -46,6 +48,19 @@ export const FILES_DESCRIPTION = "Folders you share from this computer";
 /** Whether a local connector id names the built-in files connector, on any computer. */
 export function isFilesConnectorId(id: string): boolean {
 	return parseLocalConnectorId(id)?.server === FILES_CONNECTOR_NAME;
+}
+
+/**
+ * Whether a local connector id names the managed Playwright browser (ADR 0144), on any computer. It is
+ * judged by the machine address like every other check of that server (`isPlaywrightConfig`), never by
+ * a display name.
+ */
+export function isPlaywrightConnectorId(id: string): boolean {
+	const ref = parseLocalConnectorId(id);
+	return (
+		ref !== null &&
+		isPlaywrightConfig({ name: "", url: localServerUrl("", ref.deviceId, ref.server) })
+	);
 }
 
 export function isLocalConnectorId(id: string): boolean {

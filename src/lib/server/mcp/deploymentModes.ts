@@ -28,7 +28,7 @@
 import type { ObjectId } from "mongodb";
 import { collections } from "$lib/server/database";
 import { logger } from "$lib/server/logger";
-import { isFilesConnectorId } from "./localUrl";
+import { isFilesConnectorId, isPlaywrightConnectorId } from "./localUrl";
 import type { ConnectorMode } from "$lib/types/McpConnector";
 import { CONNECTOR_MODES } from "$lib/types/McpConnector";
 import type { McpServerConfig } from "./httpClient";
@@ -54,9 +54,10 @@ export const isLocalKey = (key: string) => key.startsWith("local:");
 /**
  * Whether a connector is on until the user turns it off: every connector, except the servers on
  * their machines, which are opt-in; the built-in `cerea-files` (ADR 0138) is the exception to the
- * exception. Its switch is kept in `off`, like any default-on connector.
+ * exception, and so is the managed Playwright browser (ADR 0144), as `browse` was. Its switch is kept in `off`, like any default-on connector.
  */
-export const isDefaultOn = (key: string) => !isLocalKey(key) || isFilesConnectorId(key);
+export const isDefaultOn = (key: string) =>
+	!isLocalKey(key) || isFilesConnectorId(key) || isPlaywrightConnectorId(key);
 
 export function isConnectorMode(value: unknown): value is ConnectorMode {
 	return typeof value === "string" && (CONNECTOR_MODES as readonly string[]).includes(value);

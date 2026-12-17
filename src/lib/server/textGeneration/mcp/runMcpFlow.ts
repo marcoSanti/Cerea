@@ -22,6 +22,7 @@ import type {
 	ChatCompletionMessageToolCall,
 } from "openai/resources/chat/completions";
 import type { Stream } from "openai/streaming";
+import { isPlaywrightConfig } from "$lib/server/browser/playwrightHints";
 import { buildToolPreprompt, unavailableConnectorsNotice } from "../utils/toolPrompt";
 import type { EndpointMessage } from "../../endpoints/endpoints";
 import { executeToolCalls, type NormalizedToolCall } from "./toolInvocation";
@@ -902,6 +903,14 @@ async function* runMcpFlowInner({
 		// One line for each connector the assistant can load (ADR 0104).
 		const catalogNotice = connectorCatalogNotice(turnConnectors);
 		if (catalogNotice) prepromptPieces.push(catalogNotice);
+		// The user's browser, when this turn has one loaded (ADR 0144): said once, plainly, so a request
+		// to look at or do something on a site leads to browser_* calls with no coaxing.
+		const browserServer = servers.find((s) => isPlaywrightConfig(s));
+		if (browserServer) {
+			prepromptPieces.push(
+				`BROWSER: the user has a browser on their computer ("${browserServer.name}"). When they ask you to look something up on a website, open a page, read it or do something there, use its browser_* tools (start with browser_navigate, then browser_snapshot) instead of answering from memory; they are asked before anything that commits.`
+			);
+		}
 		if (typeof userPreprompt === "string" && userPreprompt.trim().length > 0) {
 			prepromptPieces.push(userPreprompt);
 		}
