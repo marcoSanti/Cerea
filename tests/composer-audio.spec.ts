@@ -242,10 +242,25 @@ test("dictation by the transcription model puts the transcript in the message bo
 	// The timer counts while recording.
 	await expect(page.getByTestId("recording-timer")).toBeVisible();
 	await expect(page.getByTestId("recording-timer")).not.toHaveText("0:00");
-	await page.getByRole("button", { name: "Confirm and transcribe" }).click();
+	await page.getByRole("button", { name: "Stop and transcribe" }).click();
 
+	// The text goes into the box first; nothing is sent.
 	await expect(page.getByPlaceholder("Ask anything")).toHaveValue(MOCK_TRANSCRIPT);
+	await expect(page).toHaveURL(`${E2E_APP_BASE}/`);
 	const heard = transcriptions(await mockOpenAI.requests());
 	expect(heard).toHaveLength(1);
 	expect(heard[0].body).toMatchObject({ authorization: "Bearer e2e-listener-token" });
+
+	// The person sends it themselves: the message is marked, and the model is told.
+	await mockOpenAI.setDefaultScenario("plainText");
+	await page.getByRole("button", { name: "Send message" }).click();
+	await page.waitForURL(/\/conversation\/[a-f0-9]{24}/);
+	await expect(page.locator('[data-message-role="assistant"]').last()).toContainText(
+		"Hello from the mock server."
+	);
+	await expect(page.getByTestId("dictated-mark")).toBeVisible();
+	const chat = (await mockOpenAI.requests())
+		.filter((r) => r.path === "/v1/chat/completions")
+		.at(-1);
+	expect(JSON.stringify(chat?.body)).toContain("dictated by voice");
 });

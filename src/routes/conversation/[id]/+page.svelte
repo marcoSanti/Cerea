@@ -246,11 +246,14 @@
 		prompt,
 		messageId: explicitMessageId,
 		isRetry = false,
+		dictated = false,
 		resumeElicitationId,
 		resentAfterSync = false,
 		staleAt,
 	}: {
 		prompt?: string;
+		/** Some of the prompt was spoken (see `Message.dictated`). */
+		dictated?: boolean;
 		messageId?: ReturnType<typeof v4>;
 		isRetry?: boolean;
 		resumeElicitationId?: string;
@@ -368,6 +371,7 @@
 							from: "user",
 							content: prompt,
 							files: messageToRetry.files,
+							...(messageToRetry.dictated ? { dictated: true } : {}),
 						},
 						messageId,
 						userMessageId
@@ -409,6 +413,7 @@
 						from: "user",
 						content: prompt ?? "",
 						files: base64Files,
+						...(dictated ? { dictated: true } : {}),
 					},
 					messageId,
 					userMessageId
@@ -450,6 +455,7 @@
 					inputs: prompt,
 					messageId,
 					isRetry,
+					dictated,
 					...(sentUserId ? { userMessageId: sentUserId } : {}),
 					...(sentAssistantId ? { assistantMessageId: sentAssistantId } : {}),
 					...(resumeElicitationId ? { resumeElicitationId } : {}),
@@ -796,6 +802,7 @@
 		// On a hard refresh page.state is empty, so both values are undefined
 		// and we skip straight to the background-generation check below.
 		const pendingText = page.state.pendingMessage as string | undefined;
+		const pendingDictated = page.state.pendingDictated === true;
 		if (pendingText) {
 			const nonce = page.state.pendingFilesNonce as string | undefined;
 			files = nonce ? consumePendingFiles(nonce) : [];
@@ -803,15 +810,18 @@
 			// Back/Forward re-runs onMount, and a lingering pendingMessage
 			// would resubmit the prompt (without files, whose nonce is spent).
 			replaceState("", {});
-			await writeMessage({ prompt: pendingText });
+			await writeMessage({
+				prompt: pendingText,
+				dictated: pendingDictated,
+			});
 		}
 
 		// Resume a generation still in flight for this conversation on load.
 		reattachToRun();
 	});
 
-	async function onMessage(content: string) {
-		await writeMessage({ prompt: content });
+	async function onMessage(content: string, opts?: { dictated?: boolean }) {
+		await writeMessage({ prompt: content, dictated: opts?.dictated === true });
 	}
 
 	async function onRetry(payload: {

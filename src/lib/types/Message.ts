@@ -51,6 +51,14 @@ export type Message = Partial<Timestamps> & {
 	interrupted?: boolean;
 
 	/**
+	 * Some of this user message's text came from voice (a model transcript or the
+	 * browser's dictation), so it may hold recognition errors. The conversation marks
+	 * it with a microphone and the model is told (`prepareFiles.ts`). Stays on the
+	 * message when it is edited; typing alone never sets it. Absent otherwise.
+	 */
+	dictated?: boolean | null;
+
+	/**
 	 * The coding-agent panel's own id for this message, on the machine's own
 	 * transcript (`consumeAgentUpdates`, from an `AgentMessageBoundaryUpdate`).
 	 * Absent for an ordinary chat message — nothing sets it outside `/code`.

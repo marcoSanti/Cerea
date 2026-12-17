@@ -134,6 +134,7 @@ export async function POST({ request, locals, params, getClientAddress }) {
 		inputs: newPrompt,
 		id: messageId,
 		is_retry: isRetry,
+		dictated,
 		resumeElicitationId,
 		userMessageId: proposedUserId,
 		assistantMessageId: proposedAssistantId,
@@ -153,6 +154,8 @@ export async function POST({ request, locals, params, getClientAddress }) {
 					.transform((s) => s.replace(/\r\n/g, "\n"))
 			),
 			is_retry: z.optional(z.boolean()),
+			/** Some of the text was spoken (a transcript or the browser's dictation). */
+			dictated: z.optional(z.boolean()),
 			/** Continue the tool call a durable elicitation parked, before generating. */
 			resumeElicitationId: z.optional(z.string().uuid()),
 			/**
@@ -448,6 +451,8 @@ export async function POST({ request, locals, params, getClientAddress }) {
 					from: "user",
 					content: newPrompt,
 					files: uploadedFiles,
+					// An edit keeps what the first version was: dictated stays dictated.
+					...(messageToRetry.dictated || dictated ? { dictated: true } : {}),
 					createdAt: new Date(),
 					updatedAt: new Date(),
 				},
@@ -497,6 +502,7 @@ export async function POST({ request, locals, params, getClientAddress }) {
 				from: "user",
 				content: newPrompt ?? "",
 				files: uploadedFiles,
+				...(dictated ? { dictated: true } : {}),
 				createdAt: new Date(),
 				updatedAt: new Date(),
 			},

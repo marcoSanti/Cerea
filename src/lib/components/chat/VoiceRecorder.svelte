@@ -3,9 +3,6 @@
 	import { onMount, onDestroy } from "svelte";
 	import LucideX from "~icons/lucide/x";
 	import LucideCheck from "~icons/lucide/check";
-	import IconArrowUp from "~icons/lucide/arrow-up";
-	import LucideLoaderCircle from "~icons/lucide/loader-circle";
-	import IconLoading from "$lib/components/icons/IconLoading.svelte";
 	import AudioWaveform from "$lib/components/voice/AudioWaveform.svelte";
 	import {
 		MAX_RECORDING_BYTES,
@@ -13,19 +10,20 @@
 		formatRecordingTime,
 	} from "$lib/utils/dictation";
 
+	/**
+	 * The recording strip that replaces the composer while the microphone is on. Its one
+	 * confirming control stops the recording and hands the audio over; where the text goes
+	 * (the composer, never a send) is the caller's. Transcribing happens back in the composer.
+	 */
 	interface Props {
-		isTranscribing: boolean;
-		isTouchDevice: boolean;
 		oncancel: () => void;
 		onconfirm: (audioBlob: Blob) => void;
-		onsend: (audioBlob: Blob) => void;
 		onerror: (message: string) => void;
 		/** A message that is not a failure: the recording was ended at the time limit. */
 		onnotice?: (message: string) => void;
 	}
 
-	let { isTranscribing, isTouchDevice, oncancel, onconfirm, onsend, onerror, onnotice }: Props =
-		$props();
+	let { oncancel, onconfirm, onerror, onnotice }: Props = $props();
 
 	let elapsed = $state(0);
 	let timer: ReturnType<typeof setInterval> | null = null;
@@ -182,11 +180,7 @@
 		if (audioBlob && audioBlob.size > MAX_RECORDING_BYTES) {
 			onerror(m["chat.voice.too_long"]({ minutes: Math.round(MAX_RECORDING_SECONDS / 60) }));
 		} else if (audioBlob && audioBlob.size > 0) {
-			if (isTouchDevice) {
-				onsend(audioBlob);
-			} else {
-				onconfirm(audioBlob);
-			}
+			onconfirm(audioBlob);
 		} else {
 			onerror(m["chat.voice.nothing"]());
 		}
@@ -213,47 +207,27 @@
 		<LucideX class="size-4" />
 	</button>
 
-	<!-- Waveform / Loading -->
+	<!-- Waveform -->
 	<div class="flex h-12 flex-1 items-center overflow-hidden pr-1.5 pl-2.5">
-		{#if isTranscribing}
-			<div class="flex h-full w-full items-center justify-center">
-				<IconLoading classNames="text-ink-faint" />
-			</div>
-		{:else}
-			<AudioWaveform {frequencyData} minHeight={4} maxHeight={40} />
-		{/if}
+		<AudioWaveform {frequencyData} minHeight={4} maxHeight={40} />
 	</div>
 
-	{#if !isTranscribing}
-		<span
-			class="mr-2 text-sm text-ink-muted tabular-nums"
-			role="timer"
-			data-testid="recording-timer"
-			aria-label={m["chat.voice.recording_time"]({ time: formatRecordingTime(elapsed) })}
-			>{formatRecordingTime(elapsed)}</span
-		>
-	{/if}
+	<span
+		class="mr-2 text-sm text-ink-muted tabular-nums"
+		role="timer"
+		data-testid="recording-timer"
+		aria-label={m["chat.voice.recording_time"]({ time: formatRecordingTime(elapsed) })}
+		>{formatRecordingTime(elapsed)}</span
+	>
 
-	<!-- Confirm/Send button -->
+	<!-- Done: stops the recording and turns it into text in the composer. Never sends. -->
 	<button
 		type="button"
-		class="btn grid size-8 place-items-center rounded-full border shadow-sm transition-none disabled:opacity-50 sm:size-7 {isTouchDevice
-			? 'border-transparent bg-black text-white hover:bg-hover'
-			: 'bg-surface text-black hover:bg-hover dark:border-transparent'}"
+		class="btn grid size-8 place-items-center rounded-full border bg-surface text-black shadow-sm transition-none hover:bg-hover sm:size-7 dark:border-transparent"
 		onclick={handleConfirm}
-		disabled={isTranscribing}
-		aria-label={isTranscribing
-			? m["chat.voice.transcribing"]()
-			: isTouchDevice
-				? m["chat.voice.send"]()
-				: m["chat.voice.confirm"]()}
+		aria-label={m["chat.voice.confirm"]()}
+		title={m["chat.voice.confirm"]()}
 	>
-		{#if isTranscribing}
-			<LucideLoaderCircle class="size-4 animate-spin" />
-		{:else if isTouchDevice}
-			<IconArrowUp class="size-4" />
-		{:else}
-			<LucideCheck class="size-4" />
-		{/if}
+		<LucideCheck class="size-4" />
 	</button>
 </div>

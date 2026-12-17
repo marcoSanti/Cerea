@@ -44,6 +44,8 @@ type MessageUpdateRequestOptions = {
 	inputs?: string;
 	messageId?: string;
 	isRetry: boolean;
+	/** Some of `inputs` was spoken: the message is marked and the model is told. */
+	dictated?: boolean;
 	isContinue?: boolean;
 	/** Ids this tab minted for the messages the send creates; the server stores exactly them. */
 	userMessageId?: string;
@@ -89,6 +91,7 @@ export async function fetchMessageUpdates(
 		inputs: opts.inputs,
 		id: opts.messageId,
 		is_retry: opts.isRetry,
+		...(opts.dictated ? { dictated: true } : {}),
 		...(opts.userMessageId ? { userMessageId: opts.userMessageId } : {}),
 		...(opts.assistantMessageId ? { assistantMessageId: opts.assistantMessageId } : {}),
 		...(opts.resumeElicitationId ? { resumeElicitationId: opts.resumeElicitationId } : {}),

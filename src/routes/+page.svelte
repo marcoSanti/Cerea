@@ -59,7 +59,7 @@
 
 	const settings = useSettingsStore();
 
-	async function createConversation(message: string) {
+	async function createConversation(message: string, opts?: { dictated?: boolean }) {
 		try {
 			$loading = true;
 
@@ -157,7 +157,11 @@
 				lastActivityAt: new Date(),
 			});
 			await goto(`${base}/conversation/${conversationId}`, {
-				state: { pendingMessage: message, pendingFilesNonce },
+				state: {
+					pendingMessage: message,
+					pendingFilesNonce,
+					...(opts?.dictated ? { pendingDictated: true } : {}),
+				},
 			});
 		} catch (err) {
 			error.set((err as Error).message || ERROR_MESSAGES.default);
@@ -248,7 +252,7 @@
 	<div class="flex h-full min-h-0 flex-1"><AgentsFirstRun /></div>
 {:else if hasModels}
 	<ChatWindow
-		onmessage={(message) => createConversation(message)}
+		onmessage={(message, opts) => createConversation(message, opts)}
 		loading={$loading}
 		{currentModel}
 		models={data.models}

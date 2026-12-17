@@ -27,6 +27,7 @@
 
 	import IconArrowUp from "~icons/lucide/arrow-up";
 	import IconMic from "~icons/lucide/mic";
+	import LucideLoaderCircle from "~icons/lucide/loader-circle";
 
 	import ChatInput from "./ChatInput.svelte";
 	import AskQuestion from "./AskQuestion.svelte";
@@ -34,7 +35,12 @@
 	import { firstQuestionFor } from "$lib/stores/pendingQuestion";
 	import { shouldShowPendingPlaceholder } from "$lib/utils/pendingPlaceholder";
 	import VoiceRecorder from "./VoiceRecorder.svelte";
-	import { appendTranscript, transcribeRecording } from "$lib/utils/transcribeRecording";
+	import {
+		insertTranscript,
+		recordingAnchor,
+		transcribeRecording,
+	} from "$lib/utils/transcribeRecording";
+	import type { DictationAnchor } from "$lib/utils/dictation";
 	import StopGeneratingBtn from "../StopGeneratingBtn.svelte";
 	import type { Model } from "$lib/types/Model";
 	import FileDropzone from "./FileDropzone.svelte";
@@ -115,7 +121,7 @@
 		models: Model[];
 		preprompt?: string | undefined;
 		files?: File[];
-		onmessage?: (content: string) => void;
+		onmessage?: (content: string, opts?: { dictated?: boolean }) => void;
 		onstop?: () => void;
 		onretry?: (payload: {
 			id: Message["id"];
@@ -396,15 +402,25 @@
 	let transcriptionEnabled = $derived(
 		!!(page.data as { transcriptionEnabled?: boolean }).transcriptionEnabled
 	);
-	let isTouchDevice = $derived(browser && navigator.maxTouchPoints > 0);
 
 	const handleSubmit = () => {
-		if (requireAuthUser() || loading || !draft) return;
+		if (requireAuthUser() || loading || !draft || isTranscribing) return;
 		tap();
 		column?.notifySend();
-		onmessage?.(draft);
+		lastSentDictated = dictated;
+		onmessage?.(draft, dictated ? { dictated: true } : undefined);
 		draft = "";
+		dictated = false;
 	};
+
+	// Some of the draft was spoken (a model transcript or the browser's dictation):
+	// the message goes out marked. Kept when the text is edited; typing alone never
+	// sets it; an emptied box starts over.
+	let dictated = $state(false);
+	let lastSentDictated = false;
+	$effect(() => {
+		if (!draft) dictated = false;
+	});
 
 	// A fresh send the server never accepted (rejected before the reply
 	// stream opened, or failed before it could be sent) puts its text back in
@@ -415,7 +431,10 @@
 	// failed one stays retrievable from the thread's retry.
 	$effect(() => {
 		if (!sendFailedText) return;
-		if (!draft) draft = sendFailedText;
+		if (!draft) {
+			draft = sendFailedText;
+			dictated = lastSentDictated;
+		}
 		sendFailedText = null;
 	});
 
@@ -797,31 +816,26 @@
 		pendingComposerPayload.set(undefined);
 	});
 
+	/** The composer, for its caret: the recorder takes its place while recording. */
+	let composerInput: ReturnType<typeof ChatInput> | undefined = $state();
+	let recordingAnchorState: DictationAnchor = { before: "", after: "" };
+
+	function startRecording() {
+		recordingAnchorState = recordingAnchor(draft, composerInput?.caret() ?? null);
+		isRecording = true;
+	}
+
+	// The transcript goes into the composer, at the caret the recording started from, and
+	// is never sent: the person reads it, fixes it and sends it themselves.
 	async function handleRecordingConfirm(audioBlob: Blob) {
 		isRecording = false;
 		isTranscribing = true;
 
 		try {
 			const text = await transcribeRecording(audioBlob);
-			if (text) draft = appendTranscript(draft, text);
-		} catch (err) {
-			console.error("Could not turn your voice into text:", err);
-			$error = m["chat.window.voice_failed"]();
-		} finally {
-			isTranscribing = false;
-		}
-	}
-
-	async function handleRecordingSend(audioBlob: Blob) {
-		isRecording = false;
-		isTranscribing = true;
-
-		try {
-			const text = await transcribeRecording(audioBlob);
 			if (text) {
-				// Set draft and send immediately
-				draft = appendTranscript(draft, text);
-				handleSubmit();
+				draft = insertTranscript(draft, recordingAnchorState, text).value;
+				dictated = true;
 			}
 		} catch (err) {
 			console.error("Could not turn your voice into text:", err);
@@ -1044,15 +1058,12 @@
 					     mic/send controls inline (item 2) — too little room here
 					     let the pill row grow wide enough to sit under them. -->
 					<div class="flex w-full items-center">
-						{#if isRecording || isTranscribing}
+						{#if isRecording}
 							<VoiceRecorder
-								{isTranscribing}
-								{isTouchDevice}
 								oncancel={() => {
 									isRecording = false;
 								}}
 								onconfirm={handleRecordingConfirm}
-								onsend={handleRecordingSend}
 								onerror={handleRecordingError}
 								onnotice={(message) => ($error = message)}
 							/>
@@ -1072,9 +1083,15 @@
 								class:paste-glow={pastedLongContent}
 							>
 								<ChatInput
-									placeholder={isReadOnly ? m["chat.window.read_only"]() : m["chat.window.ask"]()}
+									bind:this={composerInput}
+									placeholder={isReadOnly
+										? m["chat.window.read_only"]()
+										: isTranscribing
+											? m["chat.voice.transcribing"]()
+											: m["chat.window.ask"]()}
 									{loading}
 									bind:value={draft}
+									bind:dictated
 									{draftKey}
 									bind:files
 									bind:knowledgeBases
@@ -1169,23 +1186,31 @@
 								class="{pinned
 									? 'absolute right-10 bottom-2 mr-1.5 size-8'
 									: 'size-8'} btn self-end rounded-full text-ink-muted transition-colors hover:bg-hover hover:text-ink focus-visible:shadow-focus"
-								disabled={isReadOnly}
-								onclick={() => {
-									isRecording = true;
-								}}
-								aria-label={m["chat.window.record"]()}
+								disabled={isReadOnly || isTranscribing}
+								onclick={startRecording}
+								aria-label={isTranscribing
+									? m["chat.voice.transcribing"]()
+									: m["chat.window.record"]()}
 							>
-								<IconMic class="size-4" />
+								{#if isTranscribing}
+									<LucideLoaderCircle class="size-4 animate-spin" />
+								{:else}
+									<IconMic class="size-4" />
+								{/if}
 							</button>
+							<span class="sr-only" role="status"
+								>{isTranscribing ? m["chat.voice.transcribing"]() : ""}</span
+							>
 						{/if}
 						<button
 							class="{pinned
 								? 'absolute right-2 bottom-2 size-8'
 								: 'size-8'} btn self-end rounded-full transition-colors focus-visible:shadow-focus {!draft ||
-							isReadOnly
+							isReadOnly ||
+							isTranscribing
 								? 'bg-sunken text-ink-faint'
 								: 'bg-accent-solid text-white enabled:hover:bg-accent-solid-hover'}"
-							disabled={!draft || isReadOnly}
+							disabled={!draft || isReadOnly || isTranscribing}
 							type="submit"
 							aria-label={m["chat.window.send"]()}
 							name="submit"

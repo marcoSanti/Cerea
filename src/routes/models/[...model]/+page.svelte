@@ -34,7 +34,7 @@
 			.join("/")
 	);
 
-	async function createConversation(message: string) {
+	async function createConversation(message: string, opts?: { dictated?: boolean }) {
 		try {
 			loading = true;
 
@@ -73,7 +73,11 @@
 				lastActivityAt: new Date(),
 			});
 			await goto(`${base}/conversation/${conversationId}`, {
-				state: { pendingMessage: message, pendingFilesNonce },
+				state: {
+					pendingMessage: message,
+					pendingFilesNonce,
+					...(opts?.dictated ? { pendingDictated: true } : {}),
+				},
 			});
 		} catch (err) {
 			error.set(ERROR_MESSAGES.default);
@@ -176,7 +180,7 @@
 </svelte:head>
 
 <ChatWindow
-	onmessage={(message) => createConversation(message)}
+	onmessage={(message, opts) => createConversation(message, opts)}
 	{loading}
 	currentModel={findCurrentModel(data.models, data.oldModels, modelId)}
 	models={data.models}
