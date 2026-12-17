@@ -84,6 +84,16 @@ export function playwrightOutDirs(stateDir: string): string[] {
 }
 
 /**
+ * Where a download goes when the client never says (Playwright MCP attaches with `noDefaults` and
+ * sends no `Browser.setDownloadBehavior`): the `traces` folder, which is the artifacts directory it
+ * reads `<guid>` files from, and from which it copies a finished download into the output folder.
+ * Only the exact folder `playwrightOutDirs` names, never one the client chose.
+ */
+export function playwrightDefaultDownloadDir(dirs: string[]): string | undefined {
+	return dirs.find((d) => isAbsolute(d) && basename(d) === "traces");
+}
+
+/**
  * Where the runtime may ask the app to save downloads: a directory it made itself under a temp
  * directory (`cerea-browser-*`, or Playwright's `playwright-artifacts-*`), or one of `exact`, the
  * managed Playwright engine's own output directories (compared as whole paths). `roots` are the
