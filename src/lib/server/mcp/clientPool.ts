@@ -4,7 +4,7 @@ import { createMcpClient, type McpClientKind } from "./client";
 import type { McpServerConfig } from "./httpClient";
 import { mcpFetch } from "$lib/server/urlSafety";
 import { isLocalServerUrl, parseLocalServerUrl } from "./localUrl";
-import { BROWSER_RUNTIME_SERVER } from "$lib/server/browser/contract";
+import { isBrowserServer } from "$lib/server/browser/contract";
 import {
 	forgetLocalEra,
 	knownLocalEra,
@@ -172,7 +172,7 @@ export async function getClient(
 			client,
 			lastUsedAt: Date.now(),
 			activeCalls: 0,
-			keep: parseLocalServerUrl(server.url)?.server === BROWSER_RUNTIME_SERVER,
+			keep: isBrowserServer(parseLocalServerUrl(server.url)?.server ?? ""),
 		};
 		pool.set(key, entry);
 		entries.set(client, entry);

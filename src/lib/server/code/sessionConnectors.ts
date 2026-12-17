@@ -21,7 +21,7 @@
  * nothing moves). It stamps `savedAt`, not `updatedAt`, because the collection's 365-day TTL
  * is on `updatedAt` and a user's list must not expire. A session's row holds only `off`.
  */
-import { isBrowserRuntimeServer } from "$lib/server/browser/contract";
+import { isBrowserServer } from "$lib/server/browser/contract";
 import type { ObjectId } from "mongodb";
 import { collections } from "$lib/server/database";
 import { logger } from "$lib/server/logger";
@@ -91,8 +91,8 @@ async function computerOptions(device: CodeDevice): Promise<AgentConnectorOption
 	const { servers } = await serversOf(device);
 	const options: AgentConnectorOption[] = [];
 	for (const s of servers) {
-		// The browser runtime is `browse`'s, never a connector an agent can opt in to.
-		if (isBrowserRuntimeServer(s.name)) continue;
+		// The browser (either engine) is the chat's, never a connector an agent can opt in to.
+		if (isBrowserServer(s.name)) continue;
 		const label = localServerLabel(s.name, s.description);
 		options.push({
 			key: localConnectorId(deviceId, s.name),

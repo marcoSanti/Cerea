@@ -1,0 +1,8 @@
+{
+	"name": "cerea-playwright-mcp-install",
+	"private": true,
+	"description": "Installed by `galopin browser setup --engine playwright`; do not edit.",
+	"dependencies": {
+		"@playwright/mcp": "0.0.87"
+	}
+}
