@@ -284,174 +284,39 @@ describe("ConnectorsSection: adding a token to a connector the probe could not w
 	});
 });
 
-describe("ConnectorsSection: servers on the person's own machines (ADR 0102)", () => {
+describe("ConnectorsSection: connectors on the person's computers", () => {
 	beforeEach(() => {
 		vi.unstubAllGlobals();
 		connectors.set([]);
 	});
 
-	function local(
-		server: string,
-		state: NonNullable<McpConnectorView["local"]>["state"],
-		extra: Partial<NonNullable<McpConnectorView["local"]>> = {}
-	): McpConnectorView {
-		return connector({
-			id: `local:dev1:${server}`,
-			name: `${server} · on laptop`,
-			url: "",
-			connected: state === "ready",
-			canAuthorize: state === "needs-login" && (extra.transport ?? "stdio") === "http",
-			auth: state === "needs-login" ? "oauth" : "none",
-			manageable: false,
-			local: {
-				deviceId: "dev1",
-				machineName: "laptop",
-				server,
-				transport: "stdio",
-				state,
-				...extra,
-			},
-		});
-	}
-
-	const pills = (screen: ReturnType<typeof mount>) =>
-		[...screen.baseElement.querySelectorAll('[data-testid="local-pill"]')].map((el) =>
-			el.textContent?.trim()
-		);
-
-	it("lists them in their own section, named for the server, with the machine on a second line, with a green 'on' pill while ready", async () => {
-		stubApi([MINE(), local("notes", "ready", { description: "My notes folder" })]);
-		const screen = mount();
-
-		await expect
-			.element(screen.getByText("On your computers (1)", { exact: false }))
-			.toBeInTheDocument();
-		// Not among the person's own, which still counts one.
-		await expect
-			.element(screen.getByText("Your connectors (1)", { exact: true }))
-			.toBeInTheDocument();
-		await expect.element(screen.getByText("notes", { exact: true })).toBeInTheDocument();
-		await expect.element(screen.getByText("My notes folder")).toBeInTheDocument();
-		expect(pills(screen)).toEqual(["on"]);
-		const pill = screen.baseElement.querySelector('[data-testid="local-pill"]') as HTMLElement;
-		expect(pill.className).toContain("bg-ok-subtle");
-	});
-
-	it("says why a server is not on: offline, needs login (with the command), disabled, invalid (with the detail)", async () => {
+	it("does not list them: each one is drawn under its computer in the Connectors tab", async () => {
 		stubApi([
-			local("a", "offline", { detail: "laptop is not connected. Start galopin there to use it." }),
-			local("b", "needs-login", {
-				transport: "sse",
-				detail: "Run `galopin connectors login b` on this machine.",
+			MINE(),
+			connector({
+				id: "local:dev1:notes",
+				name: "notes · on laptop",
+				url: "",
+				manageable: false,
+				local: {
+					deviceId: "dev1",
+					machineName: "laptop",
+					server: "notes",
+					transport: "stdio",
+					state: "ready",
+				},
 			}),
-			local("c", "disabled"),
-			local("d", "invalid", { detail: "${API_KEY} is not set" }),
 		]);
 		const screen = mount();
 		await expect
-			.element(screen.getByText("On your computers (4)", { exact: false }))
-			.toBeInTheDocument();
-		expect(pills(screen)).toEqual(["Offline", "Needs sign-in", "Disabled", "Invalid"]);
-		const body = screen.baseElement.textContent ?? "";
-		expect(body).toContain("Start galopin there to use it.");
-		expect(body).toContain("galopin connectors login b");
-		expect(body).toContain("${API_KEY} is not set");
-		// Nothing to switch on while it is unavailable, and nothing a machine's file defines is editable here.
-		const buttons = [...screen.baseElement.querySelectorAll("button")].map((b) =>
-			b.textContent?.trim()
-		);
-		for (const forbidden of ["Edit", "Check", "Remove", "Sign in"]) {
-			expect(
-				buttons.some((b) => b === forbidden || b?.includes(forbidden)),
-				forbidden
-			).toBe(false);
-		}
-	});
-
-	it("shows nothing for a person with no local connectors", async () => {
-		stubApi([MINE()]);
-		const screen = mount();
-		await expect
 			.element(screen.getByText("Your connectors (1)", { exact: true }))
 			.toBeInTheDocument();
-		expect(screen.baseElement.querySelector('[data-testid="local-section"]')).toBeNull();
-	});
-
-	it("starts a chat-side sign-in for a local http server that needs one, and returns to this page", async () => {
-		const seen: { url: string; body: Record<string, unknown> }[] = [];
-		const landing = `${window.location.href.split("#")[0]}#local-signin`;
-		vi.stubGlobal(
-			"fetch",
-			vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-				const url = String(input);
-				if (url.includes("/api/v2/mcp/connectors") && (init?.method ?? "GET") === "GET") {
-					return Response.json({ data: [local("crm", "needs-login", { transport: "http" })] });
-				}
-				seen.push({ url, body: JSON.parse(String(init?.body ?? "{}")) });
-				// A same-page address, so following it does not leave the test.
-				return Response.json({ authorizeUrl: landing });
-			})
-		);
-		const screen = mount();
-		await expect.element(screen.getByText("crm", { exact: true })).toBeInTheDocument();
-		await screen.getByRole("button", { name: "Sign in" }).click();
-
-		await vi.waitFor(() => expect(seen).toHaveLength(1));
-		expect(seen[0].url).toContain("/api/v2/local-connectors/oauth/start");
-		expect(seen[0].body.connectorId).toBe("local:dev1:crm");
-		expect(typeof seen[0].body.next).toBe("string");
-		expect(window.location.hash).toBe("#local-signin");
-		window.location.hash = "";
-	});
-
-	it("shows a clear error when the machine cannot be signed in to (offline)", async () => {
-		vi.stubGlobal(
-			"fetch",
-			vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-				const url = String(input);
-				if (url.includes("/api/v2/mcp/connectors") && (init?.method ?? "GET") === "GET") {
-					return Response.json({ data: [local("crm", "needs-login", { transport: "http" })] });
-				}
-				return Response.json(
-					{ message: "laptop is offline. Start galopin there first." },
-					{ status: 409 }
-				);
-			})
-		);
-		const screen = mount();
-		await expect.element(screen.getByText("crm", { exact: true })).toBeInTheDocument();
-		await screen.getByRole("button", { name: "Sign in" }).click();
-		await expect
-			.element(screen.getByText("laptop is offline. Start galopin there first."))
-			.toBeInTheDocument();
+		expect(screen.baseElement.querySelector('[data-testid="local-connector"]')).toBeNull();
+		expect(screen.baseElement.textContent).not.toContain("On your computers");
 	});
 });
 
 describe("ConnectorsSection: cards on a phone, and the detail sheet", () => {
-	const LONG = ["kdrive-personal", "kdrive-photos"];
-
-	function localOf(
-		server: string,
-		extra: Partial<NonNullable<McpConnectorView["local"]>> = {}
-	): McpConnectorView {
-		return connector({
-			id: `local:dev1:${server}`,
-			name: `${server} · on laptop`,
-			url: "",
-			connected: (extra.state ?? "ready") === "ready",
-			manageable: false,
-			local: {
-				deviceId: "dev1",
-				machineName: "laptop",
-				server,
-				transport: "stdio",
-				state: "ready",
-				description: `kDrive (${server}) — a deliberately long description that cannot fit on one line of a phone card, so it has to be clamped to two lines at most and never push the switch out of view`,
-				...extra,
-			},
-		});
-	}
-
 	/** List endpoint plus the local tools route, answering by connector id. */
 	function stub(
 		list: McpConnectorView[],
@@ -481,114 +346,6 @@ describe("ConnectorsSection: cards on a phone, and the detail sheet", () => {
 	afterEach(() => {
 		vi.unstubAllGlobals();
 		connectors.set([]);
-	});
-
-	it("keeps each server name whole at 390px and puts the switch in a footer row", async () => {
-		stub([...LONG.map((name) => localOf(name)), localOf("calendar")]);
-		const screen = mount();
-		await expect
-			.element(screen.getByText("On your computers (3)", { exact: false }))
-			.toBeInTheDocument();
-
-		const names = [
-			...screen.baseElement.querySelectorAll('[data-testid="card-name"]'),
-		] as HTMLElement[];
-		expect(names.map((n) => n.textContent?.trim())).toEqual([...LONG, "calendar"]);
-		for (const name of names) {
-			// Not an ellipsis: nothing hides part of the name, so two servers never look alike.
-			expect(getComputedStyle(name).textOverflow).not.toBe("ellipsis");
-			expect(name.scrollWidth).toBeLessThanOrEqual(name.clientWidth);
-			expect(name.getBoundingClientRect().width).toBeGreaterThan(200);
-		}
-		// The machine is its own small line, and the description is clamped.
-		const card = screen.baseElement.querySelector('[data-testid="local-connector"]') as HTMLElement;
-		expect(card.textContent).toContain("on laptop");
-		const description = card.querySelector('[data-testid="card-description"]') as HTMLElement;
-		expect(getComputedStyle(description).textOverflow).toBe("ellipsis");
-		expect(description.getAttribute("title")).toBe(description.textContent?.trim());
-
-		// The footer row: the short label, then the switch, below the pills.
-		const footers = [
-			...(card.parentElement as HTMLElement).querySelectorAll('[data-testid="card-footer"]'),
-		];
-		expect(footers).toHaveLength(3);
-		const footer = card.querySelector('[data-testid="card-footer"]') as HTMLElement;
-		const shortLabel = [...footer.querySelectorAll("span")].find(
-			(el) => el.textContent === "Use in chats"
-		) as HTMLElement;
-		expect(getComputedStyle(shortLabel).display).not.toBe("none");
-		const pill = card.querySelector('[data-testid="local-pill"]') as HTMLElement;
-		expect(footer.getBoundingClientRect().top).toBeGreaterThan(
-			pill.getBoundingClientRect().bottom - 1
-		);
-		expect(footer.querySelector('[role="switch"]')).not.toBeNull();
-	});
-
-	it("opens the detail sheet from the card with the full name, machine, state, transport, allowed tools and the tool names", async () => {
-		const asked = stub(
-			[
-				localOf("kdrive-personal", {
-					allowedTools: ["search", "read"],
-					description: "The full description of the server, in every word.",
-				}),
-			],
-			() =>
-				Response.json({
-					tools: [{ name: "search", description: "Search files" }, { name: "read" }],
-				})
-		);
-		const screen = mount();
-		await expect.element(screen.getByText("kdrive-personal", { exact: true })).toBeInTheDocument();
-		expect(document.querySelector('[data-testid="connector-detail"]')).toBeNull();
-
-		// A click on the card body, not on its name button.
-		(screen.baseElement.querySelector('[data-testid="card-description"]') as HTMLElement).click();
-		const sheet = page.getByTestId("connector-detail");
-		await expect.element(sheet).toBeVisible();
-		await expect.element(sheet).toHaveTextContent("kdrive-personal");
-		await expect.element(sheet).toHaveTextContent("on laptop");
-		await expect
-			.element(sheet)
-			.toHaveTextContent("The full description of the server, in every word.");
-		await expect.element(sheet).toHaveTextContent("On");
-		await expect.element(sheet).toHaveTextContent("stdio");
-		await expect.element(sheet).toHaveTextContent("search, read");
-		await expect.element(sheet).toHaveTextContent("Search files");
-		expect(asked).toEqual(["local:dev1:kdrive-personal"]);
-		await expect.element(page.getByRole("dialog")).toBeInTheDocument();
-	});
-
-	it("opens from the keyboard through the name, and not from the switch", async () => {
-		stub([localOf("notes")]);
-		const screen = mount();
-		await expect.element(screen.getByText("notes", { exact: true })).toBeInTheDocument();
-
-		(screen.baseElement.querySelector('[role="switch"]') as HTMLElement).click();
-		expect(document.querySelector('[data-testid="connector-detail"]')).toBeNull();
-
-		await screen.getByRole("button", { name: "notes" }).click();
-		await expect.element(page.getByTestId("connector-detail")).toBeVisible();
-	});
-
-	it("says why the tools could not be listed", async () => {
-		stub([localOf("notes")], () => Response.json({ error: "laptop is offline" }));
-		const screen = mount();
-		await screen.getByRole("button", { name: "notes" }).click();
-		await expect
-			.element(page.getByTestId("connector-detail"))
-			.toHaveTextContent("Couldn't load the tools: laptop is offline");
-	});
-
-	it("does not ask for tools of a server that is not on, and says so", async () => {
-		const asked = stub([
-			localOf("notes", { state: "offline", detail: "laptop is not connected." }),
-		]);
-		const screen = mount();
-		await screen.getByRole("button", { name: "notes" }).click();
-		const sheet = page.getByTestId("connector-detail");
-		await expect.element(sheet).toHaveTextContent("Offline");
-		await expect.element(sheet).toHaveTextContent("laptop is not connected.");
-		expect(asked).toEqual([]);
 	});
 
 	it("shows a remote connector's last-checked tools", async () => {

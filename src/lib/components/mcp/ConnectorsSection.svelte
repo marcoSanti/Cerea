@@ -33,8 +33,6 @@
 	import LucideLogIn from "~icons/lucide/log-in";
 	import LucidePencil from "~icons/lucide/pencil";
 	import LucidePlug from "~icons/lucide/plug";
-	import LucideLaptop from "~icons/lucide/laptop";
-	import { startLocalSignIn } from "$lib/localConnectorsApi";
 	import Switch from "$lib/components/Switch.svelte";
 	import Rich from "$lib/i18n/Rich.svelte";
 	import ServerCardFrame from "./ServerCardFrame.svelte";
@@ -44,7 +42,7 @@
 	import { allMcpServers } from "$lib/stores/mcpServers";
 	import type { MCPServer } from "$lib/types/Tool";
 	import ConnectorDetailSheet from "./ConnectorDetailSheet.svelte";
-	import type { McpConnectorView, McpLocalView } from "$lib/types/McpConnector";
+	import type { McpConnectorView } from "$lib/types/McpConnector";
 	import {
 		connectors,
 		connectorsLoaded,
@@ -95,10 +93,6 @@
 		].sort((a, b) => a.name.localeCompare(b.name))
 	);
 	const isAdmin = $derived(page.data.gatewayIsAdmin === true);
-	// A third kind (ADR 0102): servers on the person's own machines. Not theirs to add or edit
-	// here (the machine's `mcp.json` defines them), only to use and, for an http one that asks,
-	// to sign in to; the tokens stay on the machine.
-	const onMachines = $derived($connectors.filter((c) => c.local));
 
 	let name = $state("");
 	/** The name the server refused as taken (C169), shown next to the name field. */
@@ -256,27 +250,6 @@
 		} catch (err) {
 			failure = err instanceof Error ? err.message : m["mcp.connectors.error.sign_in_start"]();
 			busy = false;
-		}
-	}
-
-	/**
-	 * Sign in to a local http connector: the machine starts the OAuth flow and keeps the tokens;
-	 * this only carries the browser to the provider and back, the same way a remote connector's
-	 * sign-in does (a full navigation to the consent screen).
-	 */
-	async function signInLocal(connector: McpConnectorView) {
-		busy = true;
-		busyConnector = connector.id;
-		failure = null;
-		try {
-			// Back to this very page, minus the previous outcome, so the result shows here.
-			const back = new URL(page.url);
-			for (const key of ["mcp", "mcpDetail", "mcpConnector"]) back.searchParams.delete(key);
-			window.location.href = await startLocalSignIn(connector.id, `${back.pathname}${back.search}`);
-		} catch (err) {
-			failure = err instanceof Error ? err.message : m["mcp.connectors.error.sign_in_start"]();
-			busy = false;
-			busyConnector = null;
 		}
 	}
 
@@ -451,7 +424,6 @@
 </script>
 
 {#snippet hint(text: string)}<span class="font-normal text-ink-faint">{text}</span>{/snippet}
-{#snippet code(text: string)}<code class="font-mono">{text}</code>{/snippet}
 
 <div class="space-y-3">
 	{#if adding}
@@ -1014,98 +986,6 @@
 		</ServerCardFrame>
 	{/snippet}
 
-	{#snippet localCard(connector: McpConnectorView, local: McpLocalView)}
-		<ServerCardFrame
-			name={local.server}
-			machine={local.machineName}
-			description={local.description ??
-				m["mcp.connectors.server_description"]({ transport: local.transport })}
-			toggleLabel={connector.connected
-				? m["mcp.card.toggle_label"]()
-				: m["mcp.connectors.unavailable"]()}
-			toggleLabelShort={connector.connected
-				? m["mcp.card.toggle_label_short"]()
-				: m["mcp.connectors.unavailable"]()}
-			toggleTitle={connector.connected
-				? m["mcp.connectors.on_for_new"]()
-				: m["mcp.connectors.unavailable_title"]()}
-			testid="local-connector"
-			onopen={() => (detail = connector)}
-		>
-			{#snippet pills()}
-				{#if local.state === "ready"}
-					<span data-testid="local-pill" class="{s.PILL} {s.PILL_TONES.good}">
-						<LucideCircleCheck class="size-3" />
-						{m["mcp.connectors.pill_on"]()}
-					</span>
-				{:else}
-					<span data-testid="local-pill" class="{s.PILL} {s.PILL_TONES.neutral}">
-						<LucideTriangleAlert class="size-3" />
-						{local.state === "offline"
-							? m["mcp.detail.state.offline"]()
-							: local.state === "needs-login"
-								? m["mcp.detail.state.needs_login"]()
-								: local.state === "disabled"
-									? m["mcp.detail.state.disabled"]()
-									: m["mcp.detail.state.invalid"]()}
-					</span>
-				{/if}
-				<span class="text-xs text-ink-muted">{local.transport}</span>
-				{#if local.allowedTools}
-					<span
-						class="text-xs text-ink-faint"
-						title={m["mcp.connectors.allowed_only"]({ tools: local.allowedTools.join(", ") })}
-					>
-						{m["mcp.connectors.tools_allowed"]({ count: local.allowedTools.length })}
-					</span>
-				{/if}
-			{/snippet}
-			{#snippet toggle()}
-				<Switch
-					name={`use-connector-${connector.id}`}
-					disabled={!connector.connected}
-					bind:checked={
-						() => connector.enabled && connector.connected, (on) => setOn(connector, on)
-					}
-				/>
-			{/snippet}
-
-			{#if local.state === "needs-login" && local.transport === "http"}
-				<p class="mb-2 rounded-sm bg-sunken px-2 py-1 text-xs wrap-break-word text-ink-muted">
-					{m["mcp.connectors.needs_sign_in_local"]({ machine: local.machineName })}
-					<span class="text-ink-faint">
-						<Rich
-							parts={m["mcp.connectors.needs_sign_in_help"].parts({
-								command: `galopin connectors login ${local.server}`,
-							})}
-							tags={{ code }}
-						/>
-					</span>
-				</p>
-			{:else if local.state !== "ready" && local.detail}
-				<p
-					class="mb-2 line-clamp-3 rounded-sm bg-sunken px-2 py-1 text-xs wrap-break-word text-ink-muted"
-				>
-					{local.detail}
-				</p>
-			{/if}
-
-			{#if local.state === "needs-login" && local.transport === "http"}
-				<div class="flex flex-wrap gap-1">
-					<button
-						onclick={() => signInLocal(connector)}
-						disabled={busy}
-						title={m["mcp.connectors.sign_in_local_title"]({ machine: local.machineName })}
-						class="flex min-h-8 items-center gap-1.5 rounded-lg bg-accent-solid px-2.5 py-1 text-xs font-medium text-white hover:bg-accent-solid-hover disabled:opacity-50 max-sm:min-h-11"
-					>
-						<LucideLogIn class="size-3" />
-						{m["mcp.connectors.sign_in"]()}
-					</button>
-				</div>
-			{/if}
-		</ServerCardFrame>
-	{/snippet}
-
 	{#if detail}
 		<ConnectorDetailSheet connector={detail} onclose={() => (detail = null)} />
 	{/if}
@@ -1214,36 +1094,6 @@
 							<ServerCard server={item.server} fromEnv={isAdmin} />
 						{:else}
 							{@render connectorCard(item.connector)}
-						{/if}
-					{/each}
-				</div>
-			</div>
-		{/if}
-
-		{#if page.data.localConnectorsDenied}
-			<p class="text-xs text-ink-muted" data-testid="local-denied-note">
-				{page.data.localConnectorsDenied === "not_configured"
-					? m["mcp.connectors.local_denied_not_configured"]()
-					: m["mcp.connectors.local_denied_groups"]()}
-			</p>
-		{/if}
-
-		{#if onMachines.length > 0}
-			<!-- Servers on the person's own machines (ADR 0102): defined in each machine's
-			     mcp.json, so nothing here is added or edited. Only the person's own are ever
-			     listed. -->
-			<div data-testid="local-section">
-				<h3 class="flex items-center gap-1.5 text-sm font-medium text-ink-muted">
-					<LucideLaptop class="size-4" />
-					{m["mcp.connectors.on_machines"]({ count: onMachines.length })}
-				</h3>
-				<p class="text-xs text-ink-muted">
-					<Rich parts={m["mcp.connectors.on_machines_hint"].parts()} tags={{ code }} />
-				</p>
-				<div class="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
-					{#each onMachines as connector (connector.id)}
-						{#if connector.local}
-							{@render localCard(connector, connector.local)}
 						{/if}
 					{/each}
 				</div>
