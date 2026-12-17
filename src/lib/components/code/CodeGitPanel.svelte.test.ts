@@ -1,7 +1,8 @@
 import CodeGitPanel from "./CodeGitPanel.svelte";
 import { render } from "vitest-browser-svelte";
 import { userEvent } from "@vitest/browser/context";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest";
+import { warmEditor } from "./warmEditor.testutil";
 
 /**
  * The git panel (ADR 0135 part 4) against a controllable fake of the
@@ -73,6 +74,9 @@ beforeEach(() => {
 });
 
 describe("CodeGitPanel", () => {
+	// The compare view loads CodeMirror (and the file's grammar) on first use.
+	beforeAll(() => warmEditor("changed.ts"));
+
 	it("lists staged files and changes (untracked among them), and the branch", async () => {
 		const { screen } = mount();
 		await expect.element(screen.getByTestId("git-staged")).toHaveTextContent("src/staged.ts");
