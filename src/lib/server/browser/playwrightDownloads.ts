@@ -22,7 +22,7 @@ import type { MessageFileUpdate } from "$lib/types/MessageUpdate";
 import { FILE_CHUNK_BYTES, type DownloadResult } from "./contract";
 import { saveBrowserDownloads, type BrowseFile } from "./downloads";
 import { pullFile } from "./fileTransfer";
-import { PLAYWRIGHT_SERVER } from "./playwrightGate";
+import { isPlaywrightConfig } from "./playwrightHints";
 
 const FILES_SERVER = "cerea-files";
 const PIECE_TIMEOUT_MS = 60_000;
@@ -70,7 +70,7 @@ export interface PlaywrightDownloadDeps {
 
 function filesServerFor(serverCfg: McpServerConfig): McpServerConfig | undefined {
 	const ref = parseLocalServerUrl(serverCfg.url);
-	if (!ref || serverCfg.name !== PLAYWRIGHT_SERVER) return undefined;
+	if (!ref || !isPlaywrightConfig(serverCfg)) return undefined;
 	return { name: FILES_SERVER, url: localServerUrl(ref.userId, ref.deviceId, FILES_SERVER) };
 }
 

@@ -114,6 +114,20 @@ test.describe("service worker", () => {
 		expect(registrationUrl).toBe(`${E2E_APP_ORIGIN}${E2E_APP_BASE}/`);
 
 		const cdp = await context.newCDPSession(page);
+		// What the worker did with each push, read from the browser's own log of push events and
+		// displayed notifications. `registration.getNotifications()` is not a reliable read-back
+		// here: Chromium sometimes answers [] for a notification it has just displayed (seen about
+		// 2 in 100 runs, with the display event logged), and a "nothing was shown" check after a
+		// fixed wait proves nothing about a push the worker had not finished handling.
+		const log: { event: string; title?: string; at: number }[] = [];
+		cdp.on("BackgroundService.backgroundServiceEventReceived", ({ backgroundServiceEvent: e }) => {
+			const meta = Object.fromEntries(e.eventMetadata.map((m) => [m.key, m.value]));
+			log.push({ event: e.eventName, title: meta["Title"], at: log.length });
+		});
+		for (const service of ["pushMessaging", "notifications"] as const) {
+			await cdp.send("BackgroundService.startObserving", { service });
+			await cdp.send("BackgroundService.setRecording", { shouldRecord: true, service });
+		}
 		await cdp.send("ServiceWorker.enable");
 		const registrationId = await new Promise<string>((resolve) => {
 			cdp.on("ServiceWorker.workerRegistrationUpdated", (e) => {
@@ -121,8 +135,9 @@ test.describe("service worker", () => {
 				if (r) resolve(r.registrationId);
 			});
 		});
-		const push = (event: string, title: string) =>
-			cdp.send("ServiceWorker.deliverPushMessage", {
+		const push = async (event: string, title: string) => {
+			const handled = log.filter((e) => e.event === "Push event completed").length;
+			await cdp.send("ServiceWorker.deliverPushMessage", {
 				origin: E2E_APP_ORIGIN,
 				registrationId,
 				data: JSON.stringify({
@@ -134,20 +149,21 @@ test.describe("service worker", () => {
 					tag: event,
 				}),
 			});
-		const shown = () =>
-			page.evaluate(async () => {
-				const reg = await navigator.serviceWorker.ready;
-				return (await reg.getNotifications()).map((n) => n.title);
-			});
+			// The worker has finished with this push: whatever it was going to show is shown.
+			await expect
+				.poll(() => log.filter((e) => e.event === "Push event completed").length)
+				.toBe(handled + 1);
+		};
+		const displayed = () =>
+			log.filter((e) => e.event === "Notification displayed").map((e) => e.title);
 
 		// A real push while the window is visible and focused: skipped.
 		await page.bringToFront();
 		await push("permission", "Needs you");
-		await page.waitForTimeout(1000);
-		expect(await shown()).toEqual([]);
+		expect(displayed()).toEqual([]);
 
 		// The test notification is always shown.
 		await push("test", "Notifications are on");
-		await expect.poll(shown).toEqual(["Notifications are on"]);
+		expect(displayed()).toEqual(["Notifications are on"]);
 	});
 });

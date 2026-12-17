@@ -47,10 +47,10 @@ import { SCRIPT_SCOPE_KEY, scopeKey, scopeOrigin } from "./siteScope";
 import { createElicitationApprover, type ApprovalAsk, type Approver } from "./approvals";
 import type { ResolvedFile } from "$lib/server/textGeneration/mcp/fileReferences";
 import type { FileToStage, StagedFile } from "./stageFile";
-import { PLAYWRIGHT_SERVER } from "./playwrightHints";
+import { PLAYWRIGHT_SERVER, isPlaywrightConfig } from "./playwrightHints";
 
 /** The name the managed entry goes by in a machine's `mcp.json` (galopin `browser enable`). */
-export { PLAYWRIGHT_SERVER };
+export { PLAYWRIGHT_SERVER, isPlaywrightConfig };
 
 /**
  * The reasons only this gate gives. They are kept out of `classifier.ts` (the runtime and galopin
@@ -65,17 +65,6 @@ const asClassification = (c: GateClassification): Classification => c as Classif
 
 export function isPlaywrightServer(name: string): boolean {
 	return name === PLAYWRIGHT_SERVER;
-}
-
-/**
- * Whether a server config is the managed Playwright server. A local connector goes by its display
- * name ("Browser · on <machine>", `localDisplayName`), never by the name `mcp.json` gives it, so
- * the machine address (`machine://<device>/cerea-playwright?user=...`) is what identifies it.
- */
-export function isPlaywrightConfig(cfg: { name: string; url: string }): boolean {
-	if (isPlaywrightServer(cfg.name)) return true;
-	const m = /^machine:\/\/[^/]+\/([^/?#]+)/i.exec(cfg.url);
-	return m !== null && m[1] === PLAYWRIGHT_SERVER;
 }
 
 // ----- what the gate says about each tool -------------------------------------------------

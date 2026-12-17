@@ -502,7 +502,7 @@ export async function getOpenAiToolsForMcp(
 			// Annotations stay off the tool definition: strict providers reject unknown fields.
 			pushToolDefinition(
 				plainName,
-				withPlaywrightHint(server.name, tool.name, tool.description),
+				withPlaywrightHint(server, tool.name, tool.description),
 				tool.parameters
 			);
 			mapping[plainName] = {

@@ -2,7 +2,8 @@
 # The entrypoint of the galopin-hosted image (agent/Dockerfile.hosted), the container Cerea's sandbox
 # manager runs for a cloud environment (ADR 0130).
 #
-#   1. seed the browser runtime from the image into galopin's state (first start only);
+#   1. link the image's Chromium into galopin's state for the coding agents, and make sure the chat's
+#      browser is off (it waits for the live view);
 #   2. write a proxychains config for the egress proxy (see below);
 #   3. not enrolled yet: enroll with the one-time code the manager passed (GALOPIN_ENROL_CODE,
 #      GALOPIN_CEREA_URL). `galopin cloud-enroll` reads the code and removes it from its own
@@ -18,22 +19,20 @@ seed=/opt/galopin-seed/galopin/browser
 mkdir -p "$state"
 chmod 0700 "$state"
 
-# Seed the browser runtime: the (small) runtime is copied so galopin may rewrite it, Chromium is
-# linked from the image so it does not fill the volume.
-if [ -d "$seed" ] && [ ! -e "$state/browser/browser.json" ]; then
-    mkdir -p "$state/browser"
-    chmod 0700 "$state/browser"
-    rm -rf "$state/browser/runtime"
-    cp -a "$seed/runtime" "$state/browser/runtime"
-    # A real directory of links, not one link: Playwright takes a lock inside the browsers directory
-    # and the image's own copy is read-only.
+# Chromium and Playwright are for the coding agents here (tests, scripts, scraping), not for the chat's
+# `browse` tool: that waits for the live view, so it is never enabled in a cloud environment. Chromium is
+# linked from the image so it does not fill the volume. A real directory of links, not one link: Playwright
+# takes a lock inside the browsers directory and the image's own copy is read-only. `playwright-core` is
+# importable by node through the image's NODE_PATH (Dockerfile.hosted).
+if [ -d "$seed/ms-playwright" ]; then
     mkdir -p "$state/browser/ms-playwright"
     for d in "$seed"/ms-playwright/*; do ln -sfn "$d" "$state/browser/ms-playwright/$(basename "$d")"; done
-    if PLAYWRIGHT_BROWSERS_PATH="$state/browser/ms-playwright" galopin browser setup >&2; then
-        galopin browser enable --headless >&2 || echo "galopin-hosted: the browser could not be enabled (the agent still runs)" >&2
-    else
-        echo "galopin-hosted: the browser did not start here (the agent still runs)" >&2
-    fi
+    export PLAYWRIGHT_BROWSERS_PATH="$state/browser/ms-playwright"
+fi
+# An environment started by an earlier image may still offer the chat's browser: take it away, once.
+if grep -qs '"cerea-\(browser\|playwright\)"' "$state/mcp.json" 2>/dev/null; then
+    galopin browser disable >&2 && echo "galopin-hosted: the chat's browser was switched off here (Chromium and Playwright stay for your agents)" >&2 \
+        || echo "galopin-hosted: could not switch the chat's browser off" >&2
 fi
 
 # proxychains for TCP tools that ignore HTTPS_PROXY (a database client, a dynamic binary of your own): the config
