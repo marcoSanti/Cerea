@@ -268,7 +268,9 @@ try {
 	const expectBytes = Buffer.from("a,b\n1,2\n");
 	assert.deepEqual(readFileSync(dlPath), expectBytes, "the downloaded bytes are the page's");
 	assert.ok(!existsSync(join(home, "Downloads")), "nothing went to ~/Downloads");
-	step(`a download landed in playwright-out as Playwright reports it: ${dlPath.slice(pwOut.length)}`);
+	step(
+		`a download landed in playwright-out as Playwright reports it: ${dlPath.slice(pwOut.length)}`
+	);
 	// the file served by read_download is the one in the output folder (cerea-files is a link-served
 	// builtin, so it is read through the filesconn test entry point against this real folder)
 	const goRun = spawnSync(
@@ -285,8 +287,14 @@ try {
 			},
 		}
 	);
-	assert.equal(goRun.status, 0, `read_download against the real folder:\n${goRun.stdout}${goRun.stderr}`);
-	step("read_download returns the real download's size, sha256 and bytes and refuses stage, ../x, .x");
+	assert.equal(
+		goRun.status,
+		0,
+		`read_download against the real folder:\n${goRun.stdout}${goRun.stderr}`
+	);
+	step(
+		"read_download returns the real download's size, sha256 and bytes and refuses stage, ../x, .x"
+	);
 
 	// 7. uploads: a staged copy (browser.stage's layout) reaches the page's file field; others are refused
 	const stageId = "0123456789abcdef0123456789abcdef";
@@ -310,7 +318,9 @@ try {
 		bad2.isError || /not allowed|outside|denied|refus/i.test(text(bad2)),
 		`a file outside playwright-out is refused: ${text(bad2)}`
 	);
-	step(`a path outside playwright-out is refused: ${text(bad2).replace(/\s+/g, " ").slice(0, 110)}`);
+	step(
+		`a path outside playwright-out is refused: ${text(bad2).replace(/\s+/g, " ").slice(0, 110)}`
+	);
 	const ok2 = await call("browser_file_upload", { paths: [upPath] });
 	assert.ok(!ok2.isError, text(ok2));
 	const upSnap2 = text(await call("browser_snapshot"));
@@ -342,7 +352,13 @@ try {
 		// Playwright's own setInputFiles reads a local file and hands it over in the page (no CDP file
 		// path), so the bridge's rule is checked with the raw command a runtime would send
 		const ws = new WebSocket(readFileSync(endpointFile, "utf8").trim());
-		await new Promise((r, j) => (ws.once("open", r), ws.once("error", j), ws.once("close", (c, why) => j(new Error(`closed ${c} ${why}`)))));
+		await new Promise(
+			(r, j) => (
+				ws.once("open", r),
+				ws.once("error", j),
+				ws.once("close", (c, why) => j(new Error(`closed ${c} ${why}`)))
+			)
+		);
 		let seq = 0;
 		const pending = new Map();
 		ws.on("message", (m) => {
@@ -361,13 +377,21 @@ try {
 				if (d.method === "Target.attachedToTarget" && d.params.targetInfo.url.startsWith(fx.base))
 					r(d.params.sessionId);
 			});
-			await send("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
+			await send("Target.setAutoAttach", {
+				autoAttach: true,
+				waitForDebuggerOnStart: false,
+				flatten: true,
+			});
 		});
 		await send("Page.navigate", { url: `${fx.base}/upload` }, sessionId); // the form post left the page
 		await new Promise((r) => setTimeout(r, 1000));
 		const doc = (await send("DOM.getDocument", {}, sessionId)).result.root;
 		const nodeId = (
-			await send("DOM.querySelector", { nodeId: doc.nodeId, selector: "input[type=file]" }, sessionId)
+			await send(
+				"DOM.querySelector",
+				{ nodeId: doc.nodeId, selector: "input[type=file]" },
+				sessionId
+			)
 		).result.nodeId;
 		for (const files of [[outside], [join(stageDir, "..", "..", "x")]]) {
 			const r = await send("DOM.setFileInputFiles", { nodeId, files }, sessionId);
