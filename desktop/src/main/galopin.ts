@@ -112,17 +112,33 @@ export class Galopin {
 	}
 
 	/** Run a command to the end, streaming its lines. */
-	exec(rawArgs: string[], opts: { quiet?: boolean } = {}): Promise<RunResult> {
+	exec(
+		rawArgs: string[],
+		opts: {
+			quiet?: boolean;
+			/** Added to galopin's environment for this command only. */
+			env?: NodeJS.ProcessEnv;
+			/** Every chunk galopin prints, as it comes (the sign-in address of a pairing). */
+			onText?: (text: string) => void;
+			/** Ends the command (galopin is stopped, the result is its exit as killed). */
+			signal?: AbortSignal;
+		} = {}
+	): Promise<RunResult> {
 		const args = withCreds(rawArgs, this.credsPath);
 		return new Promise((resolve) => {
 			if (!this.bin)
 				return resolve({ code: null, output: "galopin is not installed with this app." });
 			if (!opts.quiet) this.onLine(`$ galopin ${args.join(" ")}`);
-			const child = spawn(this.bin, args, { env: this.env, stdio: ["ignore", "pipe", "pipe"] });
+			const child = spawn(this.bin, args, {
+				env: opts.env ? { ...this.env, ...opts.env } : this.env,
+				stdio: ["ignore", "pipe", "pipe"],
+				...(opts.signal ? { signal: opts.signal } : {}),
+			});
 			let output = "";
 			const feed = (b: Buffer) => {
 				const text = b.toString();
 				output += text;
+				opts.onText?.(text);
 				if (!opts.quiet) for (const l of text.split(/\r?\n/)) if (l) this.onLine(l);
 			};
 			child.stdout.on("data", feed);

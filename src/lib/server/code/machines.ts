@@ -16,6 +16,7 @@ import { randomUUID } from "node:crypto";
 import type { WebSocket } from "ws";
 import { ObjectId } from "mongodb";
 import { collections } from "$lib/server/database";
+import { consumeAppPairing } from "$lib/server/code/appPairing";
 import { logger } from "$lib/server/logger";
 import {
 	MachineAuthError,
@@ -1666,6 +1667,13 @@ async function onHello(
 			}
 		}
 	} else {
+		// The desktop app asked, from its signed-in window, for exactly this machine (appPairing.ts):
+		// a connectors computer arrives paired, once. Anything else waits for the person's Confirm.
+		const byApp =
+			!principal.cloudEnvironmentId &&
+			machineMode(hello.machine) === "connectors" &&
+			(await consumeAppPairing(principal.userId, principal.machineId, now));
+		const arrivesPaired = !!principal.cloudEnvironmentId || byApp;
 		const inserted = await collections.codeDevices.insertOne({
 			_id: new ObjectId(),
 			userId: principal.userId,
@@ -1673,10 +1681,9 @@ async function onHello(
 			name: principal.machineName,
 			// Cerea paired a cloud environment's machine itself, at enrolment: there is no one to
 			// confirm it, and nothing else can reach this row's machine id.
-			status: principal.cloudEnvironmentId ? "paired" : "pending",
-			...(principal.cloudEnvironmentId
-				? { cloudEnvironmentId: principal.cloudEnvironmentId, pairedAt: now }
-				: {}),
+			status: arrivesPaired ? "paired" : "pending",
+			...(arrivesPaired ? { pairedAt: now } : {}),
+			...(principal.cloudEnvironmentId ? { cloudEnvironmentId: principal.cloudEnvironmentId } : {}),
 			sub: principal.sub,
 			iss: principal.iss,
 			enrolledIssuer: principal.iss,
@@ -1693,7 +1700,7 @@ async function onHello(
 			updatedAt: now,
 		});
 		deviceId = inserted.insertedId.toHexString();
-		status = principal.cloudEnvironmentId ? "paired" : "pending";
+		status = arrivesPaired ? "paired" : "pending";
 	}
 
 	// A newer connection for the same machine replaces an older one (§3).

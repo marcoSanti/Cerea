@@ -571,6 +571,198 @@ try {
 		}
 		assert.ok(existsSync(mcp4));
 	}
+
+	// ---- 5. pairing at first sign-in: a profile is added, the user is signed in, and the computer ends up
+	// paired with no second sign-in in another browser and no Approve step (ADR 0138)
+	{
+		const asked = [];
+		const authorized = [];
+		let machinesAllowed = true;
+		const pairServer = http.createServer((req, res) => {
+			const send = (t, b, code = 200) => (
+				(res.statusCode = code),
+				res.setHeader("content-type", t),
+				res.end(b)
+			);
+			const origin = `http://127.0.0.1:${pairServer.address().port}`;
+			if (req.url === "/galopin/enroll.json")
+				send(
+					"application/json",
+					JSON.stringify({ issuer: origin, gateway: origin, clientId: "opencode-enrollment" })
+				);
+			else if (req.url === "/manifest.webmanifest")
+				send("application/manifest+json", JSON.stringify({ name: "Pair Cerea", icons: [] }));
+			else if (req.url === "/api/v2/user")
+				send("application/json", JSON.stringify({ json: { id: "u1" } }));
+			else if (req.url === "/api/v2/feature-flags")
+				send("application/json", JSON.stringify({ json: { codeAgentsEnabled: false } }));
+			else if (req.url.startsWith("/authorize")) {
+				// the identity provider knows the user: straight back to galopin's listener
+				authorized.push(req.url);
+				const u = new URL(req.url, origin);
+				res.statusCode = 302;
+				res.setHeader(
+					"location",
+					`${u.searchParams.get("redirect_uri")}?code=c&state=${u.searchParams.get("state")}`
+				);
+				res.end();
+			} else if (req.method === "POST" && req.url === "/api/v2/local-connectors/own-machine") {
+				let body = "";
+				req.on("data", (c) => (body += c));
+				req.on("end", () => {
+					asked.push({ body: JSON.parse(body), cookie: req.headers.cookie ?? "" });
+					if (machinesAllowed) send("application/json", JSON.stringify({ paired: false }));
+					else send("application/json", JSON.stringify({ message: "off" }), 404);
+				});
+			} else {
+				res.setHeader("set-cookie", "smoke-session=1; Path=/; HttpOnly");
+				send("text/html", "<!doctype html><title>Pair Cerea</title><h1>Signed in</h1>");
+			}
+		});
+		await new Promise((r) => pairServer.listen(0, "127.0.0.1", r));
+		const pairAddress = `http://127.0.0.1:${pairServer.address().port}`;
+		const realGalopin = join(root, "resources", "galopin", "galopin");
+		const store = join(tmp, "files5.json");
+		writeFileSync(store, JSON.stringify([]));
+		const fakeGalopin = join(tmp, "fake-galopin-5.mjs");
+		writeFakeGalopin(fakeGalopin, realGalopin, store);
+		const envFor = (home) => ({
+			HOME: home,
+			XDG_CONFIG_HOME: join(home, ".config"),
+			GALOPIN_BIN: fakeGalopin,
+			FAKE_IDP: pairAddress,
+			FAKE_GALOPIN_BROWSER_OK: "1",
+		});
+		const addServer = (app) =>
+			app.hook(
+				`uieval document.getElementById('setup-address').value = ${JSON.stringify(pairAddress)}; document.getElementById('setup-form').requestSubmit(); await new Promise(r => setTimeout(r, 1500)); document.getElementById('setup-use').click(); await new Promise(r => setTimeout(r, 1500)); return 1`,
+				"UIEVAL"
+			);
+		const until = async (what, fn, tries = 200) => {
+			for (let i = 0; i < tries; i++) {
+				if (await fn()) return;
+				await wait(150);
+			}
+			throw new Error(`timed out waiting for ${what}`);
+		};
+
+		// 5a. a fresh profile signs in and ends up paired, once
+		{
+			const home = join(tmp, "home5");
+			mkdirSync(home, { recursive: true });
+			const ud5 = join(tmp, "ud-autopair");
+			const app = launch(ud5, envFor(home));
+			await app.ready;
+			await addServer(app);
+			await until("the app to ask the server for its own pairing", () => asked.length > 0).catch(
+				async (e) => {
+					console.error((await app.hook("applog", "APPLOG")).join("\n"));
+					throw e;
+				}
+			);
+			assert.equal(asked.length, 1, "one pairing ask");
+			assert.equal(
+				asked[0].body.machineId,
+				"smoke-machine-1234567890",
+				"it names this computer's own machine"
+			);
+			assert.equal(authorized.length, 1, "the sign-in page was opened once, by the app");
+			assert.match(
+				asked[0].cookie,
+				/smoke-session=1/,
+				"the ask rides the profile's own signed-in session"
+			);
+			// the profile's own galopin directory (a default directory goes to the CLI's pairing, none here)
+			const cfg = JSON.parse(readFileSync(join(ud5, "config.json"), "utf8"));
+			const gdir = (p = cfg.profiles[0]) =>
+				p.defaultGalopin
+					? join(home, ".config", "galopin")
+					: join(ud5, "profiles", p.id, "galopin");
+			const c = JSON.parse(readFileSync(join(gdir(), "credentials.json"), "utf8"));
+			assert.equal(c.mode, "connectors", "connectors only, as before");
+			const eargs = JSON.parse(readFileSync(join(gdir(), "enroll-args.json"), "utf8"));
+			assert.ok(eargs.includes("--loopback") && eargs.includes("--connectors-only"));
+			assert.ok(!eargs.includes("--yes") && !eargs.includes("--device"));
+			await until("galopin to be paired and running", async () => {
+				const st = await app.hook("state", "STATE");
+				return st.galopin.paired && st.galopin.running;
+			});
+			await app.hook("panelset " + JSON.stringify({ open: true, pane: "galopin" }));
+			await wait(1500);
+			await app.hook(`screenshot ${join(SHOTS, "autopair-paired.png")}`, "SHOT");
+			const after = JSON.parse(readFileSync(join(ud5, "config.json"), "utf8"));
+			assert.ok(
+				after.profiles.every((p) => !p.pairDue),
+				"the one try is used up"
+			);
+			step(
+				"a new profile signs in and the computer is paired in the app, with no second sign-in and no Approve (autopair-paired.png)"
+			);
+			await app.stop();
+
+			// restart: nothing is asked again
+			const again = launch(ud5, envFor(home));
+			await again.ready;
+			await wait(3000);
+			assert.equal(asked.length, 1, "a restart does not pair again");
+			await again.stop();
+			step("a restart asks nothing more");
+		}
+
+		// 5b. a server that does not let computers connect is told plainly; nothing is kept that would retry
+		{
+			machinesAllowed = false;
+			asked.length = 0;
+			const home = join(tmp, "home5b");
+			mkdirSync(home, { recursive: true });
+			const app = launch(join(tmp, "ud-autopair-refused"), envFor(home));
+			await app.ready;
+			await addServer(app);
+			await until("the ask", () => asked.length > 0);
+			await until("the plain message", async () => {
+				const d = await app.hook("dialogs", "DIALOGS");
+				return d.asked.some((x) => /does not let computers connect/.test(x.message));
+			});
+			await wait(1000);
+			assert.equal(asked.length, 1, "no loop");
+			const st = await app.hook("state", "STATE");
+			assert.equal(st.galopin.paired, false, "no pairing is kept");
+			assert.equal(st.galopin.running, false);
+			step("a server that refuses computers is told so once, nothing is kept, nothing loops");
+			await app.stop();
+			machinesAllowed = true;
+		}
+
+		// 5c. a profile that already had a pairing is left alone
+		{
+			asked.length = 0;
+			const home = join(tmp, "home5c");
+			const cfg = join(home, ".config", "galopin");
+			mkdirSync(cfg, { recursive: true });
+			writeFileSync(
+				join(cfg, "credentials.json"),
+				JSON.stringify({
+					cerea_origin: pairAddress,
+					issuer: pairAddress,
+					client_id: "opencode-enrollment",
+					mode: "connectors",
+				})
+			);
+			const app = launch(join(tmp, "ud-autopair-existing"), envFor(home));
+			await app.ready;
+			await addServer(app);
+			await wait(4000);
+			assert.equal(asked.length, 0, "an existing pairing is not touched");
+			assert.equal(
+				JSON.parse(readFileSync(join(cfg, "credentials.json"), "utf8")).issuer,
+				pairAddress
+			);
+			step("a profile that is paired already is left as it is");
+			await app.stop();
+		}
+		pairServer.close();
+	}
+
 	console.log("SMOKE2 OK");
 } catch (e) {
 	failed = e;

@@ -16,6 +16,7 @@ import {
 	removeProfile,
 	setPanelWidth,
 	dismissPanelNote,
+	clearPairDue,
 	renameProfile,
 	saveStore,
 	lacksIdentity,
@@ -248,6 +249,27 @@ describe("storage and migration", () => {
 		expect(s.profiles.map((p) => p.name)).toEqual(["ok", "second owner"]);
 		expect(s.profiles.filter((p) => p.defaultGalopin)).toHaveLength(1);
 		expect(s.active).toBe(ok);
+	});
+
+	it("marks a new profile as due its one pairing at first sign-in, kept across restarts until tried", () => {
+		const ud = dir();
+		const a = addProfile(empty, srv("work.example.org"));
+		expect(a.profile.pairDue).toBe(true);
+		saveStore(ud, a.store);
+		expect(loadStore(ud).profiles[0].pairDue).toBe(true);
+		const done = clearPairDue(a.store, a.profile.id);
+		expect(done.profiles[0].pairDue).toBeUndefined();
+		saveStore(ud, done);
+		expect(loadStore(ud).profiles[0].pairDue).toBeUndefined();
+		// a profile saved before this version, or a hand-edited value, is never due
+		writeFileSync(
+			join(ud, "config.json"),
+			JSON.stringify({
+				...done,
+				profiles: [{ ...done.profiles[0], pairDue: "yes" }],
+			})
+		);
+		expect(loadStore(ud).profiles[0].pairDue).toBeUndefined();
 	});
 
 	it("remembers per profile that the browser panel's one-time note was dismissed", () => {
