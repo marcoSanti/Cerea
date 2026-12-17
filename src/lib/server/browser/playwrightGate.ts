@@ -45,6 +45,8 @@ import { decide, ceilingOf, type Ceiling } from "./policy";
 import { hostOf, type SiteRules } from "./siteRules";
 import { SCRIPT_SCOPE_KEY, scopeKey, scopeOrigin } from "./siteScope";
 import { createElicitationApprover, type ApprovalAsk, type Approver } from "./approvals";
+import type { ResolvedFile } from "$lib/server/textGeneration/mcp/fileReferences";
+import type { FileToStage, StagedFile } from "./stageFile";
 
 /** The name the managed entry goes by in a machine's `mcp.json` (galopin `browser enable --engine playwright`). */
 export const PLAYWRIGHT_SERVER = "cerea-playwright";
@@ -127,6 +129,8 @@ export interface PlaywrightState {
 	scopes: Set<string>;
 	/** Calls to one browser run in order: facts, a card and a dispatch must not interleave. */
 	tail: Promise<void>;
+	/** Files staged on the machine and not yet removed (each call removes its own; this is the backstop for the task's end). */
+	staged: Set<StagedFile>;
 }
 
 const MAX_STATES = 64;
@@ -139,6 +143,7 @@ function freshState(): PlaywrightState {
 		ownedTabs: new Set(),
 		scopes: new Set(),
 		tail: Promise.resolve(),
+		staged: new Set(),
 	};
 }
 
@@ -519,9 +524,29 @@ export interface PlaywrightGateDeps {
 	scopes?: { has(key: string): Promise<boolean>; add(key: string): Promise<void> };
 	/** The folders the user shares from the machine (absolute paths); undefined when they could not be read. */
 	sharedFolders: () => Promise<string[] | undefined>;
+	/**
+	 * Conversation files the model may name in `paths` as `{"$file": "<name>"}` (ADR 0144). Absent
+	 * (no conversation, or a machine that cannot stage): a reference is refused.
+	 */
+	uploads?: UploadDeps;
 }
 
-export type GateVerdict = { allow: true } | { allow: false; message: string; aborted?: boolean };
+export interface UploadDeps {
+	/** One file of this conversation by the name the model wrote: this branch's, never a withheld one, within the size limit. */
+	resolve: (written: string) => Promise<ResolvedFile>;
+	/** Puts the bytes on the computer, in a private folder; throws with words the model may read. */
+	stage: (file: FileToStage, signal?: AbortSignal) => Promise<StagedFile>;
+}
+
+export type GateVerdict =
+	| {
+			allow: true;
+			/** The call's arguments as they are to be sent (a staged path in place of a reference). */
+			args?: Record<string, unknown>;
+			/** Removes what the gate staged for this call; run when the call is over. */
+			cleanup?: () => Promise<void>;
+	  }
+	| { allow: false; message: string; aborted?: boolean };
 
 const refuse = (reason: string): GateVerdict => ({
 	allow: false,
@@ -570,6 +595,8 @@ interface Judged {
 	escape?: boolean;
 	/** The site the card names, when it is not the current page's. */
 	site?: string;
+	/** After the user said yes: put the files on the machine and rewrite the call (or refuse). */
+	stage?: () => Promise<GateVerdict>;
 }
 
 function blankStart(state: PlaywrightState): string {
@@ -660,7 +687,16 @@ export async function judgePlaywrightCall(
 ): Promise<GateVerdict> {
 	const judged = await planCall(state, deps, tool, args);
 	if ("allow" in judged) return judged;
-	return settle(state, deps, tool, judged);
+	const verdict = await settle(state, deps, tool, judged);
+	if (!verdict.allow || !judged.stage) return verdict;
+	return judged.stage();
+}
+
+/** Removes every file the gate staged for this browser that is still on the machine (the task's end). */
+export async function releasePlaywrightStaged(state: PlaywrightState): Promise<void> {
+	const all = [...state.staged];
+	state.staged.clear();
+	await Promise.all(all.map((f) => f.release()));
 }
 
 async function planCall(
@@ -780,36 +816,32 @@ async function planCall(
 		}
 
 		case "browser_drop": {
-			const paths = Array.isArray(args.paths)
-				? args.paths.filter((p): p is string => typeof p === "string")
-				: [];
-			if (paths.length === 0) {
+			const planned = await planFiles(state, deps, args);
+			if ("allow" in planned) return planned;
+			if (!planned.entries.length) {
 				return {
 					classification: { class: "commit", reason: "drag" },
 					sentence: `Drop data onto the page on ${site}`,
 					shotTarget: targetOf(args),
 				};
 			}
-			const refused = await outsideShared(deps, paths);
-			if (refused) return refuse(refused);
 			return {
 				classification: { class: "commit", reason: "upload" },
-				sentence: `Drop ${fileNames(paths)} from your computer onto the page on ${site}`,
+				sentence: `Drop ${planned.names} from ${planned.from} onto the page on ${site}`,
 				shotTarget: targetOf(args),
+				stage: planned.stage,
 			};
 		}
 
 		case "browser_file_upload": {
-			const paths = Array.isArray(args.paths)
-				? args.paths.filter((p): p is string => typeof p === "string")
-				: [];
+			const planned = await planFiles(state, deps, args);
+			if ("allow" in planned) return planned;
 			// No paths cancels the file chooser: nothing leaves the computer.
-			if (paths.length === 0) return read;
-			const refused = await outsideShared(deps, paths);
-			if (refused) return refuse(refused);
+			if (!planned.entries.length) return read;
 			return {
 				classification: { class: "commit", reason: "upload" },
-				sentence: `Upload ${fileNames(paths)} from your computer to ${site}`,
+				sentence: `Upload ${planned.names} from ${planned.from} to ${site}`,
+				stage: planned.stage,
 			};
 		}
 
@@ -856,6 +888,145 @@ async function outsideShared(
 	}
 	if (paths.every((p) => insideShared(p, folders))) return undefined;
 	return "Only files inside a folder the user shares from this computer can be sent to a page.";
+}
+
+/** One entry of a call's `paths`: a path on the computer, or a file of the conversation. */
+type PathEntry = { path: string } | { ref: string };
+
+const MAX_UPLOAD_FILES = 10;
+
+/**
+ * Reads a `paths` argument. An entry is a path (it must be inside a folder the user shares) or a
+ * reference to a conversation file, `{"$file": "<name>"}` as in a connector's arguments; the same
+ * object written as a string is read as the reference too, since a model held to the tool's
+ * "array of strings" schema can only write it that way. Nothing is read or staged here: that is
+ * `stage`, which the caller runs after the user said yes.
+ */
+function pathEntries(value: unknown): PathEntry[] | string {
+	if (value === undefined || value === null) return [];
+	if (!Array.isArray(value)) return "paths must be a list.";
+	const out: PathEntry[] = [];
+	for (const item of value) {
+		let obj: unknown = item;
+		if (typeof item === "string" && item.trim().startsWith("{") && item.includes("$file")) {
+			try {
+				obj = JSON.parse(item);
+			} catch {
+				obj = item;
+			}
+		}
+		if (typeof obj === "string") {
+			out.push({ path: obj });
+		} else if (obj && typeof obj === "object" && !Array.isArray(obj) && "$file" in obj) {
+			const keys = Object.keys(obj);
+			const ref = (obj as Record<string, unknown>)["$file"];
+			if (keys.length !== 1 || typeof ref !== "string" || !ref.trim()) {
+				return 'A file reference is {"$file": "<name of a file of this conversation>"} and nothing else.';
+			}
+			out.push({ ref: ref.trim() });
+		} else {
+			return 'Each of paths is a path on this computer or {"$file": "<name>"}.';
+		}
+	}
+	return out;
+}
+
+interface PlannedFiles {
+	entries: PathEntry[];
+	/** What the card says was chosen: a name, or "N files". */
+	names: string;
+	/** Where it comes from, for the card: "your computer", "this conversation", or both. */
+	from: string;
+	stage?: () => Promise<GateVerdict>;
+}
+
+/**
+ * Judges the files a call hands the page. Paths on the computer must be inside a shared folder
+ * (as before); a conversation file is resolved now (so a missing, withheld or too big file is
+ * refused before anything is asked) and staged on the machine only after the approval, from the
+ * same bytes: the file is read again and must still have the digest the card was for.
+ */
+async function planFiles(
+	state: PlaywrightState,
+	deps: PlaywrightGateDeps,
+	args: Record<string, unknown>
+): Promise<PlannedFiles | GateVerdict> {
+	const entries = pathEntries(args.paths);
+	if (typeof entries === "string") return refuse(entries);
+	if (entries.length === 0) return { entries, names: "", from: "" };
+	if (entries.length > MAX_UPLOAD_FILES) {
+		return refuse(`At most ${MAX_UPLOAD_FILES} files can be sent in one call.`);
+	}
+	const paths = entries.flatMap((e) => ("path" in e ? [e.path] : []));
+	if (paths.length > 0) {
+		const refused = await outsideShared(deps, paths);
+		if (refused) return refuse(refused);
+	}
+	const refs = entries.flatMap((e) => ("ref" in e ? [e.ref] : []));
+	const names = entries.map((e) => ("path" in e ? e.path : e.ref));
+	if (refs.length === 0) {
+		return { entries, names: fileNames(names), from: "your computer" };
+	}
+	const uploads = deps.uploads;
+	if (!uploads) {
+		return refuse(
+			"A file of the conversation cannot be put into the page here: this browser's computer cannot take it (update galopin there)."
+		);
+	}
+	const found = new Map<string, Extract<ResolvedFile, { ok: true }>>();
+	for (const ref of refs) {
+		if (found.has(ref)) continue;
+		const file = await uploads.resolve(ref);
+		if (!file.ok) return refuse(file.error);
+		found.set(ref, file);
+	}
+	const shown = entries.map((e) => ("path" in e ? e.path : (found.get(e.ref)?.name ?? e.ref)));
+	const from =
+		paths.length === 0
+			? "this conversation"
+			: refs.length === 0
+				? "your computer"
+				: "this conversation and your computer";
+	const stage = async (): Promise<GateVerdict> => {
+		const staged: StagedFile[] = [];
+		const undo = async () => {
+			for (const f of staged) state.staged.delete(f);
+			await Promise.all(staged.map((f) => f.release()));
+		};
+		try {
+			const rewritten: string[] = [];
+			for (const e of entries) {
+				if ("path" in e) {
+					rewritten.push(e.path);
+					continue;
+				}
+				// Read again: what is sent is what the card was for.
+				const again = await uploads.resolve(e.ref);
+				if (!again.ok) throw new Error(again.error);
+				if (again.sha256 !== found.get(e.ref)?.sha256) {
+					throw new Error(`${again.name} changed while you decided`);
+				}
+				const file = await uploads.stage({
+					name: again.name,
+					bytes: again.bytes,
+					sha256: again.sha256,
+				});
+				staged.push(file);
+				state.staged.add(file);
+				rewritten.push(file.path);
+			}
+			return {
+				allow: true,
+				args: { ...args, paths: rewritten },
+				cleanup: undo,
+			};
+		} catch (err) {
+			await undo();
+			const why = err instanceof Error ? err.message : String(err);
+			return refuse(`The file could not be put on the computer (${why}). Nothing was sent.`);
+		}
+	};
+	return { entries, names: fileNames(shown), from, stage };
 }
 
 function navigateJudged(
@@ -1186,6 +1357,8 @@ export interface PlaywrightWiring {
 	toolUuid: string;
 	userId?: ObjectId;
 	conversationId?: string;
+	/** The assistant message the call belongs to: limits a `$file` to that branch's files. */
+	messageId?: string;
 	/** The chat's tool-approval policy; absent (a caller that never set one) asks, never allows. */
 	policy?: "always-allow" | "manual";
 	unattended?: boolean;
@@ -1211,6 +1384,36 @@ export async function playwrightDepsFor(w: PlaywrightWiring): Promise<Playwright
 			add: (key) => mongoKeptStore.scopeAdd(ref.deviceId, userId, conversationId, key),
 		};
 	}
+	let uploads: UploadDeps | undefined;
+	if (ref && w.conversationId && /^[0-9a-f]{24}$/.test(w.conversationId)) {
+		const deviceId = ref.deviceId;
+		const conversationId = w.conversationId;
+		const messageId = w.messageId;
+		uploads = {
+			resolve: async (written) => {
+				const [{ ObjectId }, { resolveConversationFile }, { browserSettings }] = await Promise.all([
+					import("mongodb"),
+					import("$lib/server/textGeneration/mcp/fileReferences"),
+					import("./settings"),
+				]);
+				return resolveConversationFile(
+					written,
+					{ conversationId: new ObjectId(conversationId), ...(messageId ? { messageId } : {}) },
+					{ maxBytes: browserSettings().maxFileBytes }
+				);
+			},
+			stage: async (file, signal) => {
+				const [{ MachineLink, deviceMachineCapabilities }, { stageFile }] = await Promise.all([
+					import("$lib/server/code/machines"),
+					import("./stageFile"),
+				]);
+				if (deviceMachineCapabilities(deviceId)?.browserStage !== true) {
+					throw new Error("that computer's galopin is too old to take a file: update it");
+				}
+				return stageFile(new MachineLink(deviceId), file, signal);
+			},
+		};
+	}
 	const approve =
 		w.sink && !w.unattended
 			? createElicitationApprover({
@@ -1233,6 +1436,7 @@ export async function playwrightDepsFor(w: PlaywrightWiring): Promise<Playwright
 		...(w.unattended ? { unattended: true } : {}),
 		...(scopes ? { scopes } : {}),
 		sharedFolders: () => listSharedFolders(w.serverCfg, w.signal),
+		...(uploads ? { uploads } : {}),
 		...w.overrides,
 	};
 }

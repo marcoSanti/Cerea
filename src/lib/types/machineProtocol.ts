@@ -155,6 +155,9 @@ export interface Machine {
 		files?: boolean;
 		fileSearch?: boolean;
 		fileWatch?: boolean;
+		/** `browser.stage` / `browser.unstage` work (§10.7): a conversation file written to a private
+		 * folder of the browser state, for a browser tool that takes a path. Absent: an older galopin. */
+		browserStage?: boolean;
 		fileWrite?: boolean;
 		/** `git.*` work (§9.3, ADR 0135): the small git panel. Absent reads false. */
 		git?: boolean;
@@ -843,6 +846,8 @@ export const OP_NAMES = [
 	"session.compact",
 	"session.attachment",
 	"session.revert",
+	"browser.stage",
+	"browser.unstage",
 	"files.list",
 	"files.stat",
 	"files.read",

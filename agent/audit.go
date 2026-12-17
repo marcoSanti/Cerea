@@ -122,6 +122,12 @@ func (a *auditLogger) fileUpload(workspace, dir, name string, size int, outcome 
 	a.write(map[string]any{"action": "files.upload", "workspace": workspace, "dir": dir, "name": name, "bytes": size, "outcome": outcome})
 }
 
+// browserStage records one file staged for the browser: its name, size and how it ended
+// (when it was whole, or why it was refused). Never a byte of the content.
+func (a *auditLogger) browserStage(name string, size int64, outcome string) {
+	a.write(map[string]any{"action": "browser.stage", "name": name, "bytes": size, "outcome": outcome})
+}
+
 // refusal records a policy veto: which op was refused and why, never the
 // arguments that op carried.
 func (a *auditLogger) refusal(op, reason string) {

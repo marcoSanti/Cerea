@@ -10,6 +10,7 @@ import {
 	insideShared,
 	judgePlaywrightCall,
 	observePlaywrightResult,
+	releasePlaywrightStaged,
 	parseDialog,
 	parseFound,
 	parseEvaluateResult,
@@ -21,7 +22,9 @@ import {
 	type GateCallResult,
 	type PlaywrightGateDeps,
 	type PlaywrightState,
+	type UploadDeps,
 } from "./playwrightGate";
+import type { ResolvedFile } from "$lib/server/textGeneration/mcp/fileReferences";
 
 const SHOP = "https://shop.example.com/cart";
 
@@ -1330,5 +1333,214 @@ describe("diffs and frames (recorded from a real Kimai run, trimmed)", () => {
 		await h.judge("browser_click", { target: "f1e999" });
 		await h.judge("browser_click", { target: "f1e998" });
 		expect(h.asks.map((a) => a.reason)).toEqual(["verb", "unknown-element"]);
+	});
+});
+
+describe("browser_file_upload and browser_drop with a file of the conversation (ADR 0144, staging)", () => {
+	const REPORT = Buffer.from("%PDF-report");
+	const files: Record<string, ResolvedFile> = {
+		"report.pdf": {
+			ok: true,
+			name: "report.pdf",
+			bytes: REPORT,
+			sha256: "a".repeat(64),
+			note: "/mnt/data/report.pdf",
+		},
+		"/mnt/data/report.pdf": {
+			ok: true,
+			name: "report.pdf",
+			bytes: REPORT,
+			sha256: "a".repeat(64),
+			note: "/mnt/data/report.pdf",
+		},
+		"secret.pdf": { ok: false, error: 'File "secret.pdf" was withheld by a privacy rule.' },
+	};
+
+	function uploadsHarness(over: Partial<PlaywrightGateDeps> = {}) {
+		const log: string[] = [];
+		const released: string[] = [];
+		let n = 0;
+		const uploads: UploadDeps = {
+			resolve: async (written) => {
+				log.push(`resolve ${written}`);
+				return (
+					files[written] ?? { ok: false, error: `File "${written}" is not in this conversation.` }
+				);
+			},
+			stage: async (file) => {
+				n += 1;
+				const path = `/home/me/.config/galopin/browser/stage/${String(n).padStart(32, "0")}/${file.name}`;
+				log.push(`stage ${file.name} ${file.bytes.length}`);
+				return {
+					path,
+					release: async () => {
+						released.push(path);
+					},
+				};
+			},
+		};
+		return { h: harness({ uploads, ...over }), log, released, uploads };
+	}
+
+	it("asks (reason upload, no site allowance), stages after yes, rewrites paths, cleans up", async () => {
+		const { h, log, released } = uploadsHarness({ rules: { allow: ["example.com"], deny: [] } });
+		const verdict = await h.judge("browser_file_upload", { paths: [{ $file: "report.pdf" }] });
+		expect(h.asks).toHaveLength(1);
+		expect(h.asks[0]).toMatchObject({
+			reason: "upload",
+			sentence: expect.stringContaining("report.pdf"),
+		});
+		expect(h.asks[0].sentence).toContain("this conversation");
+		expect(h.asks[0].siteScope).toBeUndefined();
+		// staged only after the answer
+		expect(log).toEqual(["resolve report.pdf", "resolve report.pdf", "stage report.pdf 11"]);
+		expect(verdict).toMatchObject({ allow: true });
+		if (!verdict.allow) throw new Error("unreachable");
+		const staged = `/home/me/.config/galopin/browser/stage/${"1".padStart(32, "0")}/report.pdf`;
+		expect(verdict.args).toEqual({ paths: [staged] });
+		expect(h.state.staged.size).toBe(1);
+		expect(released).toEqual([]);
+		await verdict.cleanup?.();
+		expect(released).toEqual([staged]);
+		expect(h.state.staged.size).toBe(0);
+	});
+
+	it("a refused card stages nothing", async () => {
+		const { h, log } = uploadsHarness();
+		h.answer.current = { verdict: "denied", id: "a1" } as ApprovalOutcome;
+		const verdict = await h.judge("browser_file_upload", { paths: [{ $file: "report.pdf" }] });
+		expect(verdict).toMatchObject({ allow: false });
+		expect(log.filter((l) => l.startsWith("stage"))).toEqual([]);
+		expect(h.state.staged.size).toBe(0);
+	});
+
+	it("reads the reference written as a string, mixes it with a shared-folder path, keeps the order", async () => {
+		const { h } = uploadsHarness();
+		const verdict = await h.judge("browser_file_upload", {
+			paths: ["/Users/me/Documents/a.pdf", '{"$file": "/mnt/data/report.pdf"}'],
+		});
+		expect(h.asks[0].sentence).toContain("2 files");
+		if (!verdict.allow) throw new Error(JSON.stringify(verdict));
+		const paths = (verdict.args as { paths: string[] }).paths;
+		expect(paths[0]).toBe("/Users/me/Documents/a.pdf");
+		expect(paths[1]).toMatch(/\/stage\/0+1\/report\.pdf$/);
+	});
+
+	it("browser_drop takes the same references", async () => {
+		const { h } = uploadsHarness();
+		const verdict = await h.judge("browser_drop", {
+			target: "e5",
+			paths: [{ $file: "report.pdf" }],
+		});
+		expect(h.asks[0]).toMatchObject({ reason: "upload" });
+		expect(verdict).toMatchObject({
+			allow: true,
+			args: { target: "e5", paths: [expect.any(String)] },
+		});
+	});
+
+	it("refuses a withheld or missing file before asking", async () => {
+		const { h } = uploadsHarness();
+		for (const name of ["secret.pdf", "nope.pdf"]) {
+			expect(await h.judge("browser_file_upload", { paths: [{ $file: name }] })).toMatchObject({
+				allow: false,
+			});
+		}
+		expect(h.asks).toHaveLength(0);
+	});
+
+	it("refuses a reference with other keys, a non-text entry, and a reference when nothing can stage", async () => {
+		const { h } = uploadsHarness();
+		for (const paths of [[{ $file: "report.pdf", extra: 1 }], [{ $file: 3 }], [42]]) {
+			expect(await h.judge("browser_file_upload", { paths })).toMatchObject({ allow: false });
+		}
+		const bare = harness();
+		expect(
+			await bare.judge("browser_file_upload", { paths: [{ $file: "report.pdf" }] })
+		).toMatchObject({ allow: false, message: expect.stringContaining("update galopin") });
+		expect(h.asks).toHaveLength(0);
+		expect(bare.asks).toHaveLength(0);
+	});
+
+	it("a path outside the shared folders is refused, and so is a staging path the model made up", async () => {
+		const { h, log } = uploadsHarness();
+		for (const path of [
+			"/etc/passwd",
+			"/home/me/.config/galopin/browser/stage/" + "1".repeat(32) + "/report.pdf",
+		]) {
+			expect(await h.judge("browser_file_upload", { paths: [path] })).toMatchObject({
+				allow: false,
+				message: expect.stringContaining("shares"),
+			});
+		}
+		expect(
+			await h.judge("browser_file_upload", { paths: [{ $file: "report.pdf" }, "/etc/passwd"] })
+		).toMatchObject({ allow: false });
+		expect(h.asks).toHaveLength(0);
+		expect(log).toEqual([]);
+	});
+
+	it("an unattended run, or a run with nobody to ask, refuses and stages nothing", async () => {
+		const away = uploadsHarness({ approve: undefined, unattended: true });
+		expect(
+			await away.h.judge("browser_file_upload", { paths: [{ $file: "report.pdf" }] })
+		).toMatchObject({ allow: false });
+		expect(away.log.filter((l) => l.startsWith("stage"))).toEqual([]);
+		const alone = uploadsHarness({ approve: undefined });
+		expect(
+			await alone.h.judge("browser_drop", { target: "e5", paths: [{ $file: "report.pdf" }] })
+		).toMatchObject({ allow: false });
+		expect(alone.log.filter((l) => l.startsWith("stage"))).toEqual([]);
+	});
+
+	it("refuses when the file changed while the user decided, and when staging fails, leaving nothing behind", async () => {
+		const first = uploadsHarness();
+		let reads = 0;
+		const original = first.uploads.resolve;
+		first.uploads.resolve = async (w) => {
+			const got = await original(w);
+			reads += 1;
+			return reads > 1 && got.ok ? { ...got, sha256: "b".repeat(64) } : got;
+		};
+		expect(
+			await first.h.judge("browser_file_upload", { paths: [{ $file: "report.pdf" }] })
+		).toMatchObject({
+			allow: false,
+			message: expect.stringContaining("changed while you decided"),
+		});
+		expect(first.log.filter((l) => l.startsWith("stage"))).toEqual([]);
+
+		const second = uploadsHarness();
+		const stage = second.uploads.stage;
+		let calls = 0;
+		second.uploads.stage = async (f, s) => {
+			calls += 1;
+			if (calls === 2) throw new Error("disk full");
+			return stage(f, s);
+		};
+		const verdict = await second.h.judge("browser_file_upload", {
+			paths: [{ $file: "report.pdf" }, { $file: "/mnt/data/report.pdf" }],
+		});
+		expect(verdict).toMatchObject({ allow: false, message: expect.stringContaining("disk full") });
+		expect(second.released).toHaveLength(1);
+		expect(second.h.state.staged.size).toBe(0);
+	});
+
+	it("releasePlaywrightStaged removes whatever a task left staged", async () => {
+		const { h, released } = uploadsHarness();
+		await h.judge("browser_file_upload", { paths: [{ $file: "report.pdf" }] });
+		expect(h.state.staged.size).toBe(1);
+		await releasePlaywrightStaged(h.state);
+		expect(released).toHaveLength(1);
+		expect(h.state.staged.size).toBe(0);
+	});
+
+	it("paths inside a shared folder keep working as before", async () => {
+		const { h, log } = uploadsHarness();
+		expect(
+			await h.judge("browser_file_upload", { paths: ["/Users/me/Documents/invoice.pdf"] })
+		).toEqual({ allow: true });
+		expect(log).toEqual([]);
+		expect(h.asks[0].sentence).toContain("your computer");
 	});
 });

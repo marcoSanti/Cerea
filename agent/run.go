@@ -360,6 +360,9 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 	mc.AttachAudit(auditLog)
 	mc.AttachReportState(stateDir)
 	mc.AttachActivity(stateDir)
+	if err := mc.AttachBrowserStage(stateDir); err != nil {
+		logf("browser staging is off: %v", err)
+	}
 	if d, ok := back.(interface{ DroppedBroadExceptions() []string }); ok {
 		for _, x := range d.DroppedBroadExceptions() {
 			logf("permissions: dropped a saved approval that allowed every edit (%s); it asks again, one file at a time", x)
@@ -615,7 +618,7 @@ func buildHello(back backend.Backend, pol policy.Policy) link.Hello {
 	h.Machine = link.MachineInfo{Mode: "agent", Capabilities: map[string]bool{
 		// fileWrite: this build implements files.write; whether the owner
 		// allows it is the policy's fileWrite, reported separately.
-		"files": true, "fileSearch": true, "fileWatch": true, "fileWrite": true, "git": true, "fileUpload": true, "fileDownload": true, "fileDelete": true, "folderDownload": true, "terminal": terminal.Supported,
+		"files": true, "fileSearch": true, "fileWatch": true, "fileWrite": true, "git": true, "fileUpload": true, "fileDownload": true, "fileDelete": true, "folderDownload": true, "browserStage": true, "terminal": terminal.Supported,
 		// Delegate profiles (PROTOCOL.md §6): the profiles.list/set ops, with
 		// the agent tools they are for.
 		"delegateProfiles": caps.AgentTools && pol.AgentToolsAllowed(),
@@ -925,6 +928,9 @@ func runConnectorsOnly(ctx context.Context, opts *runOptions, credsPath, stateDi
 	mc.upgradeSelf = selfUpgrade(credsPath)
 	mc.policyPath = filepath.Join(stateDir, policyFileName)
 	mc.AttachAudit(auditLog)
+	if err := mc.AttachBrowserStage(stateDir); err != nil {
+		logf("browser staging is off: %v", err)
+	}
 	connectors := mc.startConnectors(stateDir, mcpPath)
 	defer connectors.Shutdown()
 	go connectors.Watch(ctx)
@@ -998,7 +1004,7 @@ func buildConnectorsHello(pol policy.Policy) link.Hello {
 	h.Backends = []link.BackendInfo{}
 	h.Machine = link.MachineInfo{Mode: "connectors", Capabilities: map[string]bool{
 		"files": false, "fileSearch": false, "fileWatch": false, "fileWrite": false, "git": false,
-		"terminal": false, "delegateProfiles": false, "mcp": true,
+		"terminal": false, "delegateProfiles": false, "mcp": true, "browserStage": true,
 	}}
 	h.Policy.Files = policy.FilesOff
 	h.Policy.FileWrite = policy.FileWriteDenied

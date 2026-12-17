@@ -870,6 +870,23 @@ export class MachineLink {
 	}): Promise<FilesReadResult> {
 		return this.call("files.download", args);
 	}
+	/** One chunk of a file staged for the browser's file fields (§10.7): the first (offset 0)
+	 * opens the stage, later ones continue in order, the one that reaches `size` closes it if the
+	 * bytes hash to `sha256` and answers the absolute `path`. Capability `browserStage`. */
+	browserStage(args: {
+		id: string;
+		name: string;
+		size: number;
+		sha256: string;
+		offset: number;
+		data: string;
+	}): Promise<{ received: number; complete: boolean; path?: string }> {
+		return this.call("browser.stage", args);
+	}
+	/** Removes a stage's folder and file; an unknown id is not an error. */
+	browserUnstage(args: { id: string }): Promise<{ removed: boolean }> {
+		return this.call("browser.unstage", args);
+	}
 	/** The chunked upload (§9.3): begin names the file under `dir` (`path` may hold
 	 * "/", the folders made when `mkdirs`) and its size (up to 200 MiB); chunks
 	 * follow in order; commit renames the temp file into place. An existing

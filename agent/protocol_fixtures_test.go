@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"galopin/internal/backend"
+	"galopin/internal/browserstage"
 	"galopin/internal/files"
 	"galopin/internal/link"
 	"galopin/internal/mcpconn"
@@ -696,6 +697,12 @@ func resultTarget(op string) any {
 		return &files.GitBranchResult{}
 	case "files.unwatch":
 		return &struct{}{}
+	case "browser.stage":
+		return &browserstage.Result{}
+	case "browser.unstage":
+		return &struct {
+			Removed bool `json:"removed"`
+		}{}
 	case "terminal.list":
 		return &struct {
 			Terminals []terminal.Snapshot `json:"terminals"`
