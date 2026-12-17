@@ -58,7 +58,8 @@ RUN set -eu; \
     npm ci --ignore-scripts --no-audit --no-fund; \
     PLAYWRIGHT_BROWSERS_PATH=/opt/galopin-seed/galopin/browser/ms-playwright node_modules/.bin/playwright install chromium; \
     node_modules/.bin/playwright install-deps chromium; \
-    rm -rf /var/lib/apt/lists/* /root/.cache /root/.npm; \
+    # the base image left a root-owned ~/.npm, which would make the user's own `npx` fail with EACCES
+    rm -rf /var/lib/apt/lists/* /root/.cache /root/.npm /home/galopin/.npm; \
     chmod -R a+rX /opt/playwright-agents /opt/galopin-seed
 # The entrypoint points PLAYWRIGHT_BROWSERS_PATH at the seeded browsers (every revision in the seed).
 # The chat's own browser is not enabled in a cloud environment.
