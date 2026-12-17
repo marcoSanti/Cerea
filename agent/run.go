@@ -998,7 +998,7 @@ func connectorsHello(pol policy.Policy, agentUnavailable string) link.Hello {
 
 // buildConnectorsHello is the hello of a connectors-only machine
 // (PROTOCOL.md §10.2): no backend, mode "connectors", every capability false
-// but mcp, and a policy that offers nothing of a coding machine.
+// but mcp and browserStage, and a policy that offers nothing of a coding machine.
 func buildConnectorsHello(pol policy.Policy) link.Hello {
 	h := buildHelloBase(pol)
 	h.Backends = []link.BackendInfo{}

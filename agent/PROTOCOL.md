@@ -437,7 +437,7 @@ another file in place instead, which must exist, and only its top-level `mcpServ
 ### 10.2 Connectors-only mode
 
 `galopin run --connectors-only` runs no coding agent (so does a plain `galopin run` on a machine enrolled with `--connectors-only`). Its `hello` carries `"backends": []` and
-`"machine": {"mode": "connectors", "capabilities": {"mcp": true, …}}`. A machine running a
+`"machine": {"mode": "connectors", "capabilities": {"mcp": true, "browserStage": true, …}}` (every other capability false). A machine running a
 backend sends `"mode": "agent"` (an older galopin omits `mode`; read as `"agent"`), and also
 `"mcp": true`, always: the built-in `cerea-files` (§10.8) can appear at any time, with or without
 an `mcp.json`, and Cerea lists connectors only for machines that say so (`mcp.list` may then

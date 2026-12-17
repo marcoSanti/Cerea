@@ -1191,7 +1191,7 @@ func TestConnectorsHelloMatchesItsFixture(t *testing.T) {
 	want, got := map[string]bool{}, map[string]bool{}
 	for k, v := range built.Machine.Capabilities {
 		want[k] = true
-		if v != (k == "mcp") {
+		if v != (k == "mcp" || k == "browserStage") {
 			t.Errorf("capability %s = %v", k, v)
 		}
 	}
