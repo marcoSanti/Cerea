@@ -588,6 +588,50 @@ describe("runMcpFlow turn stats and redaction", () => {
 		expect(updates.filter((u) => u.type === MessageUpdateType.TurnStats)).toHaveLength(2);
 	});
 
+	it("counts a tool round whose usage frame arrives after finish_reason 'tool_calls', cached tokens included", async () => {
+		scriptRounds([
+			{
+				toolCalls: [{ id: "call_1", name: "do_thing", arguments: "{}" }],
+				finishReason: "tool_calls",
+				report: {
+					usage: {
+						prompt_tokens: 20_000,
+						completion_tokens: 40,
+						prompt_tokens_details: { cached_tokens: 0 },
+					},
+				},
+			},
+			{
+				toolCalls: [{ id: "call_2", name: "do_thing", arguments: "{}" }],
+				finishReason: "tool_calls",
+				report: {
+					usage: {
+						prompt_tokens: 22_000,
+						completion_tokens: 40,
+						prompt_tokens_details: { cached_tokens: 20_000 },
+					},
+				},
+			},
+			{
+				content: "done",
+				report: {
+					usage: {
+						prompt_tokens: 24_000,
+						completion_tokens: 30,
+						prompt_tokens_details: { cached_tokens: 22_000 },
+					},
+				},
+			},
+		]);
+		const { updates } = await runFlow();
+		const all = updates.filter((u) => u.type === MessageUpdateType.TurnStats);
+		expect(all).toHaveLength(3);
+		const stats = statsOf(updates);
+		expect(stats?.inputTokens).toBe(66_000);
+		expect(stats?.cachedInputTokens).toBe(42_000);
+		expect(stats?.outputTokens).toBe(110);
+	});
+
 	it("blocks the turn when any call was blocked", async () => {
 		scriptRounds([
 			{
