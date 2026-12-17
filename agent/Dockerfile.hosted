@@ -49,7 +49,7 @@ RUN set -eu; \
 # For the coding agents: `require('playwright-core')` works from any directory. The entrypoint points
 # PLAYWRIGHT_BROWSERS_PATH at Chromium. The chat's own browser is not enabled in a cloud environment.
 ENV PLAYWRIGHT_BROWSERS_PATH= \
-    NODE_PATH=/opt/galopin-seed/galopin/browser/runtime/node_modules
+    NODE_PATH=/opt/galopin-seed/galopin/browser/playwright-mcp/node_modules
 
 # Reaching the internet from a cloud environment: its only route is the egress proxy (an allow-list), named by
 # HTTPS_PROXY. HTTP(S) tools follow it. ssh does not, so an ssh_config.d file sends ssh (and git over ssh)
