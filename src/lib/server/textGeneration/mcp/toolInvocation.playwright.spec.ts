@@ -300,7 +300,8 @@ describe("the Playwright gate at the approval hook", () => {
 
 	describe("a conversation file into a page (staging)", () => {
 		const REPORT = Buffer.from("%PDF-report");
-		const staged = (id: string, name: string) => `/state/browser/stage/${id}/${name}`;
+		const staged = (id: string, name: string) =>
+			`/state/browser/playwright-out/stage/${id}/${name}`;
 
 		function arrange() {
 			serve();

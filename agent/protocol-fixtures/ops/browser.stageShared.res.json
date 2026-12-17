@@ -1,0 +1,17 @@
+{
+	"_meta": {
+		"spec": "§10.7",
+		"direction": "M→C",
+		"op": "browser.stageShared"
+	},
+	"frame": {
+		"type": "res",
+		"id": "r1",
+		"ok": true,
+		"result": {
+			"received": 2048,
+			"complete": true,
+			"path": "/home/dev/.config/galopin/browser/playwright-out/stage/fedcba9876543210fedcba9876543210/invoice.pdf"
+		}
+	}
+}

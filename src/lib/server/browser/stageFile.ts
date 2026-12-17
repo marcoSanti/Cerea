@@ -22,6 +22,10 @@ export interface StageLink {
 		offset: number;
 		data: string;
 	}): Promise<{ received: number; complete: boolean; path?: string }>;
+	browserStageShared(args: {
+		id: string;
+		path: string;
+	}): Promise<{ received: number; complete: boolean; path?: string }>;
 	browserUnstage(args: { id: string }): Promise<{ removed: boolean }>;
 }
 
@@ -71,6 +75,27 @@ export async function stageFile(
 		} while (offset < file.bytes.length);
 		if (!path) throw new StageError("the computer did not take the whole file");
 		return { path, release };
+	} catch (err) {
+		await release();
+		throw err;
+	}
+}
+
+/**
+ * A file of a folder the user shares, copied by galopin into a stage on the same computer: no
+ * bytes cross the link, and the machine applies the shared-folder rules (inside a shared folder,
+ * no dot names, nothing on the deny list, no link out) again. Every file Playwright is given is
+ * one of these stages, never the shared file itself.
+ */
+export async function stageShared(link: StageLink, path: string): Promise<StagedFile> {
+	const id = randomBytes(16).toString("hex");
+	const release = async () => {
+		await link.browserUnstage({ id }).catch(() => undefined);
+	};
+	try {
+		const res = await link.browserStageShared({ id, path });
+		if (!res.complete || !res.path) throw new StageError("the computer did not stage the file");
+		return { path: res.path, release };
 	} catch (err) {
 		await release();
 		throw err;

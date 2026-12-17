@@ -847,6 +847,7 @@ export const OP_NAMES = [
 	"session.attachment",
 	"session.revert",
 	"browser.stage",
+	"browser.stageShared",
 	"browser.unstage",
 	"files.list",
 	"files.stat",

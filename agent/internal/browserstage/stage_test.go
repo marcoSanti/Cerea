@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"galopin/internal/files"
 	"os"
 	"path/filepath"
 	"strings"
@@ -175,5 +176,70 @@ func TestNewRemovesWhatAnEarlierRunLeft(t *testing.T) {
 	}
 	if entries, _ := os.ReadDir(root); len(entries) != 0 {
 		t.Fatalf("left over: %v", entries)
+	}
+}
+
+func TestPutFileCopiesIntoAStageAndRefusesWhatGrewOrIsTooBig(t *testing.T) {
+	s := newStager(t)
+	src := filepath.Join(t.TempDir(), "in.txt")
+	_ = os.WriteFile(src, []byte("hello"), 0o600)
+	open := func() *os.File {
+		f, err := os.Open(src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	r, err := s.PutFile(id1, open(), 5, "in.txt")
+	if err != nil || !r.Complete || r.Path != filepath.Join(s.Root(), id1, "in.txt") {
+		t.Fatalf("%+v %v", r, err)
+	}
+	if got, _ := os.ReadFile(r.Path); string(got) != "hello" {
+		t.Fatalf("content %q", got)
+	}
+	if st, _ := os.Stat(r.Path); st.Mode().Perm() != 0o600 {
+		t.Fatalf("mode %v", st.Mode().Perm())
+	}
+	// it is a stage like any other
+	if removed, _ := s.Remove(id1); !removed {
+		t.Fatal("not removable")
+	}
+	// announced size smaller than the file (it grew), larger (it shrank), over the limit, bad name
+	if _, err := s.PutFile(id2, open(), 3, "in.txt"); code(err) != "invalid" {
+		t.Fatalf("grew: %v", err)
+	}
+	if _, err := s.PutFile(id2, open(), 9, "in.txt"); code(err) != "invalid" {
+		t.Fatalf("shrank: %v", err)
+	}
+	if _, err := s.PutFile(id2, open(), MaxFileBytes+1, "in.txt"); code(err) != "too_large" {
+		t.Fatalf("too big: %v", err)
+	}
+	if _, err := s.PutFile(id2, open(), 5, "../x"); code(err) != "invalid" {
+		t.Fatalf("name: %v", err)
+	}
+	if entries, _ := os.ReadDir(s.Root()); len(entries) != 0 {
+		t.Fatalf("a refused copy left %v", entries)
+	}
+}
+
+// The Playwright engine's output folder is also where downloads are read from, by plain top-level
+// file name. The staging folder sits inside it, and must never be a regular file of that folder:
+// a stage is reachable only by naming `stage/<id>/<file>`, which a plain name cannot.
+func TestTheStageFolderIsNotATopLevelRegularFileOfTheOutputFolder(t *testing.T) {
+	out := t.TempDir()
+	s, err := New(filepath.Join(out, "stage"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := []byte("staged")
+	if _, err := s.Put(chunk(id1, "report.txt", body, 0, body)); err != nil {
+		t.Fatal(err)
+	}
+	svc := files.New(nil)
+	for _, name := range []string{"stage", "stage/" + id1, id1} {
+		if f, _, err := svc.OpenRegular(out, name); err == nil {
+			f.Close()
+			t.Errorf("%q opened as a regular file of the output folder", name)
+		}
 	}
 }

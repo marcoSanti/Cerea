@@ -47,9 +47,10 @@ import { SCRIPT_SCOPE_KEY, scopeKey, scopeOrigin } from "./siteScope";
 import { createElicitationApprover, type ApprovalAsk, type Approver } from "./approvals";
 import type { ResolvedFile } from "$lib/server/textGeneration/mcp/fileReferences";
 import type { FileToStage, StagedFile } from "./stageFile";
+import { PLAYWRIGHT_SERVER } from "./playwrightHints";
 
 /** The name the managed entry goes by in a machine's `mcp.json` (galopin `browser enable --engine playwright`). */
-export const PLAYWRIGHT_SERVER = "cerea-playwright";
+export { PLAYWRIGHT_SERVER };
 
 /**
  * The reasons only this gate gives. They are kept out of `classifier.ts` (the runtime and galopin
@@ -536,6 +537,12 @@ export interface UploadDeps {
 	resolve: (written: string) => Promise<ResolvedFile>;
 	/** Puts the bytes on the computer, in a private folder; throws with words the model may read. */
 	stage: (file: FileToStage, signal?: AbortSignal) => Promise<StagedFile>;
+	/**
+	 * Copies a file of a shared folder, on the computer itself, into the same kind of private
+	 * folder. Playwright is only ever given staged files (it may read nothing else), so a shared
+	 * path is staged too and never handed over as it is.
+	 */
+	stageShared: (path: string, signal?: AbortSignal) => Promise<StagedFile>;
 }
 
 export type GateVerdict =
@@ -963,14 +970,12 @@ async function planFiles(
 		if (refused) return refuse(refused);
 	}
 	const refs = entries.flatMap((e) => ("ref" in e ? [e.ref] : []));
-	const names = entries.map((e) => ("path" in e ? e.path : e.ref));
-	if (refs.length === 0) {
-		return { entries, names: fileNames(names), from: "your computer" };
-	}
+	// Playwright may read only what is under its own output folder, so every file it is given is a
+	// staged copy (a shared file included): without a way to stage there is nothing to give it.
 	const uploads = deps.uploads;
 	if (!uploads) {
 		return refuse(
-			"A file of the conversation cannot be put into the page here: this browser's computer cannot take it (update galopin there)."
+			"A file cannot be put into the page here: this browser's computer cannot take one (update galopin there)."
 		);
 	}
 	const found = new Map<string, Extract<ResolvedFile, { ok: true }>>();
@@ -997,7 +1002,10 @@ async function planFiles(
 			const rewritten: string[] = [];
 			for (const e of entries) {
 				if ("path" in e) {
-					rewritten.push(e.path);
+					const copy = await uploads.stageShared(e.path);
+					staged.push(copy);
+					state.staged.add(copy);
+					rewritten.push(copy.path);
 					continue;
 				}
 				// Read again: what is sent is what the card was for.
@@ -1411,6 +1419,16 @@ export async function playwrightDepsFor(w: PlaywrightWiring): Promise<Playwright
 					throw new Error("that computer's galopin is too old to take a file: update it");
 				}
 				return stageFile(new MachineLink(deviceId), file, signal);
+			},
+			stageShared: async (path) => {
+				const [{ MachineLink, deviceMachineCapabilities }, { stageShared }] = await Promise.all([
+					import("$lib/server/code/machines"),
+					import("./stageFile"),
+				]);
+				if (deviceMachineCapabilities(deviceId)?.browserStage !== true) {
+					throw new Error("that computer's galopin is too old to take a file: update it");
+				}
+				return stageShared(new MachineLink(deviceId), path);
 			},
 		};
 	}

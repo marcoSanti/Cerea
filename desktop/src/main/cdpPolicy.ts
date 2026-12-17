@@ -125,8 +125,8 @@ export function uploadFileOk(
 	const file = resolve(path);
 	const sub = dirname(file);
 	const root = dirname(sub);
-	// A file galopin staged for the Playwright engine (`browser.stage`): <state>/browser/stage/<32 hex>/<name>.
-	const staged = /[\\/]browser[\\/]stage[\\/][0-9a-f]{32}$/.test(sub);
+	// A file galopin staged for the Playwright engine (`browser.stage`): <state>/browser/playwright-out/stage/<32 hex>/<name>.
+	const staged = /[\\/]browser[\\/]playwright-out[\\/]stage[\\/][0-9a-f]{32}$/.test(sub);
 	if (
 		!staged &&
 		!(

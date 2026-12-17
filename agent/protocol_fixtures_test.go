@@ -697,7 +697,7 @@ func resultTarget(op string) any {
 		return &files.GitBranchResult{}
 	case "files.unwatch":
 		return &struct{}{}
-	case "browser.stage":
+	case "browser.stage", "browser.stageShared":
 		return &browserstage.Result{}
 	case "browser.unstage":
 		return &struct {

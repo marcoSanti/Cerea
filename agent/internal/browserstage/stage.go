@@ -16,6 +16,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"hash"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -215,6 +216,72 @@ func (s *Stager) Put(c Chunk) (*Result, error) {
 	}
 	st.path = filepath.Join(s.root, c.ID, st.name)
 	return &Result{Received: st.received, Complete: true, Path: st.path}, nil
+}
+
+// PutFile stages a file that is already on this computer (a file of a shared folder, opened by
+// the caller under the shared-folder rules): it is copied into a new stage with the same checks
+// as Put, so every file a browser tool is given is one of this package's. src is closed here.
+func (s *Stager) PutFile(id string, src *os.File, size int64, name string) (*Result, error) {
+	defer src.Close()
+	if !idRe.MatchString(id) {
+		return nil, fail("invalid", "id must be 32 lowercase hex characters")
+	}
+	if err := validName(name); err != nil {
+		return nil, err
+	}
+	if size < 0 || size > MaxFileBytes {
+		return nil, fail("too_large", "a staged file is at most %d MiB", MaxFileBytes>>20)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sweepLocked()
+	if len(s.stages) >= MaxStages {
+		return nil, fail("too_large", "too many files are staged at once")
+	}
+	root, err := os.OpenRoot(s.root)
+	if err != nil {
+		return nil, fail("unavailable", "the staging folder is not available")
+	}
+	defer root.Close()
+	if err := root.Mkdir(id, 0o700); err != nil {
+		return nil, fail("invalid", "that stage already exists")
+	}
+	drop := func() { _ = os.RemoveAll(filepath.Join(s.root, id)) }
+	dir, err := root.OpenRoot(id)
+	if err != nil {
+		drop()
+		return nil, fail("unavailable", "cannot open the stage")
+	}
+	defer dir.Close()
+	dst, err := dir.OpenFile(".part", os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		drop()
+		return nil, fail("unavailable", "cannot write the stage")
+	}
+	// One byte more than announced shows a file that grew while it was copied.
+	n, err := io.Copy(dst, io.LimitReader(src, size+1))
+	if err == nil && n != size {
+		drop()
+		_ = dst.Close()
+		return nil, fail("invalid", "the file changed while it was copied")
+	}
+	if err == nil {
+		err = dst.Sync()
+	}
+	if cerr := dst.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		drop()
+		return nil, fail("unavailable", "cannot write the stage")
+	}
+	path := filepath.Join(s.root, id, name)
+	if err := os.Rename(filepath.Join(s.root, id, ".part"), path); err != nil {
+		drop()
+		return nil, fail("unavailable", "cannot finish the stage")
+	}
+	s.stages[id] = &stage{name: name, size: size, received: size, at: s.now(), path: path}
+	return &Result{Received: size, Complete: true, Path: path}, nil
 }
 
 // Remove deletes a stage's folder and file. An unknown id is not an error.

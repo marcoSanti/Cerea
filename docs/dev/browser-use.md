@@ -202,8 +202,10 @@ of its own, so every call to it is judged in Cerea before `tools/call`:
   `browser_take_screenshot` of the target. "Allow on this site for this chat" is offered for the
   model's own scripts (`<origin>|script`) and kept in the same store as the browse tool's.
 - **Uploads from the conversation (staging).** `browser_file_upload` and `browser_drop` take paths
-  on the machine. An entry of `paths` is such a path (it must be inside a folder the user shares;
-  anything else is refused) or `{"$file": "<name>"}`, the reference a connector's arguments use
+  on the machine. Playwright MCP refuses any path outside its output folder (`--output-dir`), so it is only ever
+  given a staged copy. An entry of `paths` is a path on the computer (it must be inside a folder the user
+  shares, anything else is refused; galopin copies it into a stage with `browser.stageShared`, and the
+  shared file itself is never handed over) or `{"$file": "<name>"}`, the reference a connector's arguments use
   (the same object written as a string is read the same way, for a model held to the tool's string
   schema). A reference is resolved at once (`resolveConversationFile`: this branch's files only, a
   withheld file refused with the rule's words, the `CHAT_BROWSER_MAX_FILE_MB` limit) so a bad one is
@@ -211,14 +213,17 @@ of its own, so every call to it is judged in Cerea before `tools/call`:
   site allowance) names the file and says it comes from this conversation. Only after the yes does
   `stage` run (`UploadDeps`, wired in `playwrightDepsFor`): the file is read again and must still
   have the digest the card was for, then `stageFile` (`stageFile.ts`) sends it to galopin's
-  `browser.stage` op in 3 MiB chunks (PROTOCOL.md §10.7: `<state>/browser/stage/<id>/<name>`, 0700,
+  `browser.stage` op in 3 MiB chunks (PROTOCOL.md §10.7: `<state>/browser/playwright-out/stage/<id>/<name>`, 0700,
   size and sha256 checked, capability `browserStage`, an older galopin is told to update). The
   verdict carries the call's `args` with the staged paths and a `cleanup`; `toolInvocation.ts`
   sends those args, keeps the reference in the card, the stored call and the logs, and runs
   `cleanup` (`browser.unstage`) when the call is over. `PlaywrightState.staged` and
   `releasePlaywrightStaged` are the backstop for a task's end; galopin removes a stage after an hour
-  and everything at start. The desktop bridge's `uploadFileOk` accepts exactly
-  `<...>/browser/stage/<32 hex>/<file>` (a real file of this user in a folder only they can write).
+  and everything at start. The stage folder is inside the output folder, which `read_download`
+  serves by plain top-level file name only, so a stage is never exposed as a download. The model is
+  told about `{"$file": ...}` in the descriptions of `browser_file_upload` and `browser_drop`
+  (`playwrightHints.ts`, applied in `mcp/tools.ts`). The desktop bridge's `uploadFileOk` accepts exactly
+  `<...>/browser/playwright-out/stage/<32 hex>/<file>` (a real file of this user in a folder only they can write).
 - **Not in the gate:** `browser_run_code_unsafe`, `browser_network_request` and `browser_close` are
   refused if they ever arrive (galopin takes them out of `allowedTools`); any tool the table does
   not name is refused. The recorded real outputs the tests replay are

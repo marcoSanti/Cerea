@@ -883,6 +883,14 @@ export class MachineLink {
 	}): Promise<{ received: number; complete: boolean; path?: string }> {
 		return this.call("browser.stage", args);
 	}
+	/** Copies a file of a shared folder of this computer into a new stage (§10.7); no bytes cross the
+	 * link. The same checks as the explorer of the shared folders. Capability `browserStage`. */
+	browserStageShared(args: {
+		id: string;
+		path: string;
+	}): Promise<{ received: number; complete: boolean; path?: string }> {
+		return this.call("browser.stageShared", args);
+	}
 	/** Removes a stage's folder and file; an unknown id is not an error. */
 	browserUnstage(args: { id: string }): Promise<{ removed: boolean }> {
 		return this.call("browser.unstage", args);

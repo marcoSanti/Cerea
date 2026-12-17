@@ -8,7 +8,7 @@ const ID = "0123456789abcdef0123456789abcdef";
 
 function staged(id = ID, name = "report.pdf") {
 	const state = mkdtempSync(join(tmpdir(), "galopin-state-"));
-	const dir = join(state, "browser", "stage", id);
+	const dir = join(state, "browser", "playwright-out", "stage", id);
 	mkdirSync(dir, { recursive: true, mode: 0o700 });
 	chmodSync(dir, 0o700);
 	const file = join(dir, name);
@@ -17,13 +17,17 @@ function staged(id = ID, name = "report.pdf") {
 }
 
 describe("uploadFileOk accepts the files galopin staged for the Playwright engine", () => {
-	it("accepts <state>/browser/stage/<id>/<name>", () => {
+	it("accepts <state>/browser/playwright-out/stage/<id>/<name>", () => {
 		expect(uploadFileOk(staged().file)).toBe(true);
 	});
 
-	it("refuses a folder that is not a 32 hex stage id, or not under browser/stage", () => {
+	it("refuses a folder that is not a 32 hex stage id, or not under browser/playwright-out/stage", () => {
 		expect(uploadFileOk(staged("not-an-id").file)).toBe(false);
 		const state = mkdtempSync(join(tmpdir(), "galopin-state-"));
+		const old = join(state, "browser", "stage", ID);
+		mkdirSync(old, { recursive: true, mode: 0o700 });
+		writeFileSync(join(old, "a.txt"), "x");
+		expect(uploadFileOk(join(old, "a.txt"))).toBe(false);
 		const dir = join(state, "elsewhere", ID);
 		mkdirSync(dir, { recursive: true, mode: 0o700 });
 		writeFileSync(join(dir, "a.txt"), "x");

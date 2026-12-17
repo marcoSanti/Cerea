@@ -276,6 +276,25 @@ func (s *Server) resolve(p string, write bool) (resolved, error) {
 	return resolved{root: root, rel: rel, abs: abs}, nil
 }
 
+// OpenShared opens one regular file inside a shared folder for a reader that copies its bytes
+// elsewhere on this computer (the browser's upload staging): the same rules as the tools, the
+// path must be absolute and inside a shared folder, no dot names, nothing on the deny list, no
+// link out of the folder. It returns the open file (the caller closes it), its size and its name.
+func (s *Server) OpenShared(p string) (*os.File, int64, string, error) {
+	res, err := s.resolve(p, false)
+	if err != nil {
+		return nil, 0, "", err
+	}
+	if res.rel == "." {
+		return nil, 0, "", bad("%s is a folder, not a file", res.abs)
+	}
+	f, pr, err := s.svc.OpenRegular(res.root.Path, res.rel)
+	if err != nil {
+		return nil, 0, "", bad("%s cannot be read: %v", res.abs, err)
+	}
+	return f, pr.Size, filepath.Base(filepath.FromSlash(res.rel)), nil
+}
+
 // visible reports whether a listed entry of dir may be shown: no dot name, not
 // on the deny list, and a symlink only when it stays inside the root and does
 // not lead to a dot name or a denied file.
