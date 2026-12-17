@@ -923,6 +923,9 @@ func (l *Link) dispatch(ctx context.Context, typ websocket.MessageType, raw []by
 		go l.handleReq(ctx, req.ID, req.Op, req.Args)
 	case "mcp":
 		if !l.Paired() || l.cfg.Mcp == nil {
+			// Dropped without a word until now: a connector's traffic that never arrived left
+			// no trace on the machine.
+			l.cfg.Logf("link: dropping a connector frame (paired %v, connectors served %v)", l.Paired(), l.cfg.Mcp != nil)
 			return
 		}
 		var f struct {
@@ -930,6 +933,7 @@ func (l *Link) dispatch(ctx context.Context, typ websocket.MessageType, raw []by
 			Message   json.RawMessage `json:"message"`
 		}
 		if json.Unmarshal(raw, &f) != nil || f.ChannelID == "" || len(f.Message) == 0 {
+			l.cfg.Logf("link: dropping a connector frame that is not readable")
 			return
 		}
 		l.cfg.Mcp.HandleMcp(f.ChannelID, f.Message)

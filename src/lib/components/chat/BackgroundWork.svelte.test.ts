@@ -1,0 +1,279 @@
+/**
+ * The chat's Background work (ADR 0143) in the side pane: tasks with their states, progress and
+ * Open / Resume / Cancel, the chat's schedules beside them, and the side view of a task's thread.
+ * The network is the API client, replaced here.
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import DeliverablesPanel from "./DeliverablesPanel.svelte";
+import BackgroundTaskPane from "./BackgroundTaskPane.svelte";
+import BackgroundTaskRow from "./BackgroundTaskRow.svelte";
+import { sidePane } from "$lib/stores/sidePane.svelte";
+import { exportConversation } from "$lib/stores/exportConversation";
+import type { BackgroundTaskDetail, BackgroundTaskView } from "$lib/types/BackgroundTask";
+import type { ScheduleView } from "$lib/types/Schedule";
+
+const api = vi.hoisted(() => ({
+	listChatTasks: vi.fn(),
+	getChatTask: vi.fn(),
+	cancelChatTask: vi.fn(),
+	listSchedules: vi.fn(),
+}));
+vi.mock("$lib/backgroundTasksApi", () => ({
+	listChatTasks: api.listChatTasks,
+	getChatTask: api.getChatTask,
+	cancelChatTask: api.cancelChatTask,
+}));
+vi.mock("$lib/codeApi", async (importOriginal) => ({
+	...(await importOriginal<typeof import("$lib/codeApi")>()),
+	listSchedules: api.listSchedules,
+}));
+
+const view = (over: Partial<BackgroundTaskView> = {}): BackgroundTaskView => ({
+	id: "t1",
+	conversationId: "conv123456",
+	title: "Sky colour",
+	state: "running",
+	runs: 1,
+	progress: { steps: 3, activity: "reading example.org/sky" },
+	createdAt: "2026-12-16T10:00:00.000Z",
+	updatedAt: "2026-12-16T10:01:00.000Z",
+	...over,
+});
+
+const schedule = (over: Partial<ScheduleView> = {}): ScheduleView =>
+	({
+		id: "s1",
+		kind: "chat",
+		name: "Friday report",
+		target: { conversationId: "conv123456", mode: "continue" },
+		targetLabel: "",
+		prompt: "Send the report",
+		recurrence: { type: "weekly", day: 5, at: "16:00" },
+		timezone: "UTC",
+		enabled: true,
+		nextRunAt: new Date("2026-12-18T16:00:00Z"),
+		firedCount: 0,
+		createdAt: new Date(),
+		updatedAt: new Date(),
+		...over,
+	}) as ScheduleView;
+
+const mount = (onsend?: (text: string) => boolean) => {
+	sidePane.openLibrary();
+	return renderWithApp(
+		DeliverablesPanel,
+		{ items: [], onsend },
+		{ page: { route: { id: "/conversation/[id]" }, params: { id: "conv123456" }, data: {} } }
+	);
+};
+
+beforeEach(() => {
+	sidePane.reset();
+	exportConversation.reset();
+	vi.stubGlobal(
+		"fetch",
+		vi.fn(async () => new Response(JSON.stringify({ files: [] }), { status: 200 }))
+	);
+	api.listChatTasks.mockReset().mockResolvedValue([]);
+	api.getChatTask.mockReset();
+	api.cancelChatTask.mockReset().mockResolvedValue(view({ state: "cancelled" }));
+	api.listSchedules.mockReset().mockResolvedValue({ schedules: [], limit: 20 });
+});
+
+afterEach(() => {
+	vi.unstubAllGlobals();
+	sidePane.reset();
+	exportConversation.reset();
+});
+
+describe("Background work in In this chat", () => {
+	it("lists the chat's tasks with their state and progress, and its schedules", async () => {
+		api.listChatTasks.mockResolvedValue([
+			view(),
+			view({ id: "t2", title: "Old read", state: "done", progress: { steps: 12 }, runs: 2 }),
+		]);
+		api.listSchedules.mockResolvedValue({
+			schedules: [
+				schedule(),
+				schedule({ id: "s2", name: "Another chat's", target: { conversationId: "other" } }),
+				schedule({ id: "s3", name: "A coding one", kind: "agent", target: {} }),
+			],
+			limit: 20,
+		});
+		const screen = mount();
+		await expect
+			.element(screen.getByTestId("background-work-heading"))
+			.toHaveTextContent("Background work");
+		const rows = screen.getByTestId("background-task-row");
+		await expect.element(rows.first()).toHaveAttribute("data-state", "running");
+		await expect.element(screen.getByText("Working")).toBeVisible();
+		await expect.element(screen.getByText("3 steps")).toBeVisible();
+		await expect.element(screen.getByText("reading example.org/sky")).toBeVisible();
+		await expect.element(screen.getByText("Done")).toBeVisible();
+		await expect.element(screen.getByText("Run 2")).toBeVisible();
+		// Only this chat's schedule.
+		await expect.element(screen.getByText("Friday report")).toBeVisible();
+		await expect.element(screen.getByText("Scheduled")).toBeVisible();
+		await expect.element(screen.getByText("Another chat's")).not.toBeInTheDocument();
+		await expect.element(screen.getByText("A coding one")).not.toBeInTheDocument();
+		screen.unmount();
+	});
+
+	it("shows no section for a chat with no background work", async () => {
+		const screen = mount();
+		await expect.element(screen.getByText("No files yet")).toBeVisible();
+		await expect.element(screen.getByTestId("background-work-heading")).not.toBeInTheDocument();
+		screen.unmount();
+	});
+
+	it("cancels a working task, and the row follows the server's state", async () => {
+		api.listChatTasks
+			.mockResolvedValueOnce([view()])
+			.mockResolvedValue([view({ state: "cancelled", progress: { steps: 3 } })]);
+		const screen = mount(() => true);
+		await screen.getByRole("button", { name: "Cancel Sky colour" }).click();
+		await vi.waitFor(() => expect(api.cancelChatTask).toHaveBeenCalledWith("conv123456", "t1"));
+		await expect.element(screen.getByText("Cancelled")).toBeVisible();
+		// Nothing left to cancel; it can be resumed.
+		await expect
+			.element(screen.getByRole("button", { name: "Cancel Sky colour" }))
+			.not.toBeInTheDocument();
+		await expect.element(screen.getByRole("button", { name: "Resume Sky colour" })).toBeVisible();
+		screen.unmount();
+	});
+
+	it("says so when a task could not be cancelled", async () => {
+		api.cancelChatTask.mockRejectedValue(new Error("status 500"));
+		api.listChatTasks.mockResolvedValue([view()]);
+		const screen = mount();
+		await screen.getByRole("button", { name: "Cancel Sky colour" }).click();
+		await expect
+			.element(screen.getByText("The task could not be cancelled. Try again."))
+			.toBeVisible();
+		screen.unmount();
+	});
+
+	it("resumes by asking the assistant in the chat, and closes the pane", async () => {
+		api.listChatTasks.mockResolvedValue([view({ state: "interrupted" })]);
+		const send = vi.fn(() => true);
+		const screen = mount(send);
+		await expect.element(screen.getByText("Interrupted")).toBeVisible();
+		await screen.getByRole("button", { name: "Resume Sky colour" }).click();
+		expect(send).toHaveBeenCalledWith(
+			"Continue the background task “Sky colour” from where it stopped."
+		);
+		expect(sidePane.open).toBe(false);
+		screen.unmount();
+	});
+
+	it("keeps the pane open when the chat cannot take a message now", async () => {
+		api.listChatTasks.mockResolvedValue([view({ state: "needs_user" })]);
+		const screen = mount(() => false);
+		await expect.element(screen.getByText("Needs you")).toBeVisible();
+		await screen.getByRole("button", { name: "Resume Sky colour" }).click();
+		expect(sidePane.open).toBe(true);
+		screen.unmount();
+	});
+
+	it("opens a task's side view from its row", async () => {
+		api.listChatTasks.mockResolvedValue([view({ state: "done" })]);
+		const screen = mount();
+		await screen.getByRole("button", { name: "Open Sky colour" }).click();
+		expect(sidePane.view).toBe("backgroundTask");
+		expect(sidePane.backgroundTaskId).toBe("t1");
+		screen.unmount();
+	});
+
+	it("offers no Resume while it works, and no Cancel once it is over", async () => {
+		const screen = renderWithApp(BackgroundTaskRow, {
+			task: view(),
+			onopen: () => undefined,
+			onresume: () => undefined,
+			oncancel: () => undefined,
+		});
+		await expect
+			.element(screen.getByRole("button", { name: "Resume Sky colour" }))
+			.not.toBeInTheDocument();
+		await expect.element(screen.getByRole("button", { name: "Cancel Sky colour" })).toBeVisible();
+		screen.unmount();
+		const done = renderWithApp(BackgroundTaskRow, {
+			task: view({ state: "done" }),
+			onopen: () => undefined,
+			onresume: () => undefined,
+			oncancel: () => undefined,
+		});
+		await expect
+			.element(done.getByRole("button", { name: "Cancel Sky colour" }))
+			.not.toBeInTheDocument();
+		await expect.element(done.getByRole("button", { name: "Resume Sky colour" })).toBeVisible();
+		done.unmount();
+	});
+});
+
+describe("A background task's side view", () => {
+	const detail = (over: Partial<BackgroundTaskDetail> = {}): BackgroundTaskDetail => ({
+		...view({ state: "done", progress: { steps: 2 } }),
+		thread: [
+			{ kind: "user", text: "Find the colour of the sky." },
+			{ kind: "step", text: "search “sky colour”" },
+			{ kind: "assistant", text: "The sky is blue." },
+		],
+		result: "The sky is blue.",
+		...over,
+	});
+
+	const mountPane = () => {
+		sidePane.openBackgroundTask("t1");
+		return renderWithApp(
+			BackgroundTaskPane,
+			{},
+			{ page: { route: { id: "/conversation/[id]" }, params: { id: "conv123456" }, data: {} } }
+		);
+	};
+
+	it("shows what it was asked, its steps, the result and its state", async () => {
+		api.getChatTask.mockResolvedValue(detail());
+		const screen = mountPane();
+		await expect
+			.element(screen.getByTestId("background-task-pane-state"))
+			.toHaveTextContent("Done");
+		await expect.element(screen.getByText("Find the colour of the sky.")).toBeVisible();
+		await expect.element(screen.getByText("search “sky colour”")).toBeVisible();
+		await expect
+			.element(screen.getByTestId("background-task-result"))
+			.toHaveTextContent("The sky is blue.");
+		expect(api.getChatTask).toHaveBeenCalledWith("conv123456", "t1");
+		screen.unmount();
+	});
+
+	it("names the tools a task needs approved, and why one failed", async () => {
+		api.getChatTask.mockResolvedValue(
+			detail({
+				state: "needs_user",
+				blocked: ["crm:lookup"],
+				result: undefined,
+				error: "It ran out of steps.",
+			})
+		);
+		const screen = mountPane();
+		await expect.element(screen.getByText(/needs your approval to use crm:lookup/)).toBeVisible();
+		await expect.element(screen.getByText("It ran out of steps.")).toBeVisible();
+		screen.unmount();
+	});
+
+	it("goes back to the list", async () => {
+		api.getChatTask.mockResolvedValue(detail());
+		const screen = mountPane();
+		await screen.getByRole("button", { name: "Back to the list" }).click();
+		expect(sidePane.view).toBe("library");
+		screen.unmount();
+	});
+
+	it("says so when the task cannot be loaded", async () => {
+		api.getChatTask.mockRejectedValue(new Error("status 404"));
+		const screen = mountPane();
+		await expect.element(screen.getByText("Background work could not be loaded.")).toBeVisible();
+		screen.unmount();
+	});
+});

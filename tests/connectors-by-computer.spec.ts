@@ -1,0 +1,87 @@
+/**
+ * Resources > Connectors: connectors that run on the user's computers are listed once, under their
+ * computer, and Revoke is in that computer's section. Real app, fake computers.
+ */
+import { randomUUID } from "node:crypto";
+import { test, expect, E2E_APP_BASE, MOCK_OIDC_ISSUER, E2E_APP_URL } from "./fixtures";
+import { seedUser } from "./machineHarness";
+import { FakeMachine, emptyModel, type FakeMcpServer } from "./fake-machine";
+
+async function connect(name: string, mode: "connectors" | undefined, servers: FakeMcpServer[]) {
+	const res = await fetch(`${MOCK_OIDC_ISSUER}/__control/mint`, {
+		method: "POST",
+		body: JSON.stringify({ sub: "ada-sub" }),
+	});
+	const { access_token: token } = (await res.json()) as { access_token: string };
+	const fake = new FakeMachine(
+		`${E2E_APP_URL.replace(/^http/, "ws")}/api/v2/code/machine`,
+		{
+			authorization: `Bearer ${token}`,
+			"x-pystino-machine-id": randomUUID(),
+			"x-pystino-machine-name": name,
+		},
+		{
+			machine: { ...(mode ? { mode } : {}), capabilities: { mcp: true, files: true } } as never,
+			mcp: { servers },
+			policy: { workspaceRoots: [], allowFreeModels: false },
+			hostname: name,
+		},
+		emptyModel()
+	);
+	return { fake, hello: await fake.hello() };
+}
+
+test("each computer is a section with its connectors and its Revoke", async ({
+	page,
+	db,
+	session,
+}) => {
+	test.setTimeout(120_000);
+	await seedUser(db, session.sessionId, "ada-sub");
+	const studio = await connect("Studio laptop", "connectors", [
+		{ name: "notes", description: "My notes folder" },
+		{ name: "crm", transport: "http", state: "needs-login" },
+	]);
+	const dev = await connect("Dev box", undefined, [{ name: "build-tools" }]);
+	try {
+		await page.goto(`${E2E_APP_BASE}/resources?tab=mcp`);
+		const json = { "content-type": "application/json" };
+		const approve = await page.request.patch(
+			`${E2E_APP_BASE}/api/v2/local-connectors/machines/${studio.hello.deviceId}`,
+			{ data: { action: "confirm" }, headers: json }
+		);
+		expect(approve.ok()).toBe(true);
+		const pair = await page.request.patch(
+			`${E2E_APP_BASE}/api/v2/code/devices?id=${dev.hello.deviceId}`,
+			{ data: { action: "confirm" }, headers: json }
+		);
+		expect(pair.ok()).toBe(true);
+		await page.reload();
+		const laptop = page.getByRole("region", { name: "Studio laptop" });
+		await expect(laptop).toBeVisible({ timeout: 30_000 });
+		await expect(laptop.getByText("Connectors only")).toBeVisible();
+		await expect(laptop.getByText("Connected", { exact: true })).toBeVisible();
+		await expect(laptop.getByTestId("local-connector")).toHaveCount(2);
+		await expect(laptop.getByRole("button", { name: "Sign in" })).toBeVisible();
+		await expect(laptop.getByRole("button", { name: "Revoke" })).toBeVisible();
+
+		const box = page.getByRole("region", { name: "Dev box" });
+		await expect(box.getByText("Coding agents and connectors")).toBeVisible();
+		await expect(box.getByTestId("local-connector")).toHaveCount(1);
+		// An agent computer is unpaired in Agents, not here.
+		await expect(box.getByRole("button", { name: "Revoke" })).toHaveCount(0);
+		await expect(box.getByRole("link", { name: "Manage in Agents" })).toBeVisible();
+
+		// Each connector appears once on the page, and there is no second list of them.
+		await expect(page.getByTestId("local-connector")).toHaveCount(3);
+		await expect(page.getByTestId("local-section")).toHaveCount(0);
+
+		page.once("dialog", (dialog) => void dialog.accept());
+		await laptop.getByRole("button", { name: "Revoke" }).click();
+		await expect(page.getByRole("region", { name: "Studio laptop" })).toHaveCount(0);
+		await expect(page.getByTestId("local-connector")).toHaveCount(1);
+	} finally {
+		studio.fake.close();
+		dev.fake.close();
+	}
+});

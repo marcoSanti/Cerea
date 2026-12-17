@@ -14,8 +14,6 @@
 
 	// What is on for this person: their switches, the administrator's locked ones included.
 	const enabledCount = $derived($enabledConnectorsCount);
-	const onMachines = $derived($connectors.filter((c) => c.local));
-	const onMachinesReady = $derived(onMachines.filter((c) => c.local?.state === "ready").length);
 	// Everything listed below: the built-in servers, the connectors in Resources and the ones on machines.
 	const serverCount = $derived($allMcpServers.length + $connectors.length);
 
@@ -64,13 +62,7 @@
 						{m["mcp.manager.set_up"]({ count: serverCount })}
 					</p>
 					<p class="text-xs text-ink-muted">
-						{onMachines.length
-							? m["mcp.manager.enabled_machines"]({
-									count: enabledCount,
-									ready: onMachinesReady,
-									total: onMachines.length,
-								})
-							: m["mcp.manager.enabled"]({ count: enabledCount })}
+						{m["mcp.manager.enabled"]({ count: enabledCount })}
 					</p>
 				</div>
 			</div>
@@ -94,19 +86,6 @@
 			     redundancy. The deployment's own servers (the `.env` base list and
 			     the administrator's connectors) sit in one group inside it. -->
 			<ConnectorsSection />
-
-			<!-- Help Text -->
-			<div class="rounded-lg bg-sunken p-4">
-				<h4 class="mb-2 text-sm font-medium text-ink">
-					{m["mcp.manager.tips_heading"]()}
-				</h4>
-				<ul class="space-y-1 text-xs text-ink-muted">
-					<li>{m["mcp.manager.tip_trust"]()}</li>
-					<li>{m["mcp.manager.tip_enable"]()}</li>
-					<li>{m["mcp.manager.tip_on_demand"]()}</li>
-					<li>{m["mcp.manager.tip_check"]()}</li>
-				</ul>
-			</div>
 		</div>
 	</div>
 </div>

@@ -123,6 +123,24 @@ export const GET: RequestHandler = async ({ locals }) => {
 					"conversations.json"
 				);
 			}),
+		// The chat's background tasks (ADR 0143), each with its thread.
+		collections.backgroundTasks
+			.find({ userId: locals.user._id })
+			.toArray()
+			.then((tasks) => {
+				zipfile.addBuffer(
+					Buffer.from(
+						JSON.stringify(
+							tasks.map(({ userId: _owner, runId: _run, ...task }) => task),
+							null,
+							2
+						)
+					),
+					"background-tasks.json"
+				);
+			})
+			// An extra: never let it fail the rest of the export.
+			.catch((err) => logger.warn({ err }, "export_background_tasks_failed")),
 		// The public artifact links (ADR 0120): what each shows and who may open it. The
 		// token is never stored, so it cannot be exported; the frozen content stays with
 		// the conversation's own artifact.

@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -37,13 +38,16 @@ type stdioConn struct {
 // startStdio starts the entry's process. Newline-delimited JSON-RPC goes over
 // its stdin and stdout; its stderr goes to galopin's log, never over the link.
 func startStdio(e *Entry, s *sink) (*stdioConn, error) {
-	cmd := exec.Command(e.Command, e.Args...)
 	// The environment minus galopin's and opencode's own secrets, plus the
 	// entry's env (which is where a server's own secrets live).
 	env := terminal.ScrubEnv(os.Environ())
 	for k, v := range e.Env {
 		env = append(env, k+"="+v)
 	}
+	// A desktop app started from the Dock or Finder has a minimal PATH, not the shell's: the
+	// command (and `#!/usr/bin/env node` behind it) must still be found.
+	env, command := withToolPath(env, e.Command)
+	cmd := exec.Command(command, e.Args...)
 	cmd.Env = env
 	cmd.Dir = e.Cwd
 	setProcAttrs(cmd)
@@ -181,4 +185,62 @@ func compactJSON(b []byte) ([]byte, error) {
 		return nil, err
 	}
 	return buf.Bytes(), nil
+}
+
+// withToolPath adds to PATH the places a server's tools usually live when the process was not
+// started from a shell: the directory of the command itself (a node bin script sits beside its
+// node under nvm, volta and the like), Homebrew's and the user's own bin directories. They go
+// after the PATH it has, so nothing that resolved before resolves differently. A bare command
+// is looked up on that whole PATH, not on galopin's own.
+func withToolPath(env []string, command string) ([]string, string) {
+	current := ""
+	idx := -1
+	for i, kv := range env {
+		if strings.HasPrefix(kv, "PATH=") {
+			current, idx = kv[len("PATH="):], i
+		}
+	}
+	var extra []string
+	if filepath.IsAbs(command) {
+		extra = append(extra, filepath.Dir(command))
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		extra = append(extra, filepath.Join(home, ".volta", "bin"), filepath.Join(home, ".local", "bin"))
+	}
+	// The desktop app's own Node, when it passes one (GALOPIN_NODE_DIR).
+	for _, kv := range env {
+		if strings.HasPrefix(kv, "GALOPIN_NODE_DIR=") {
+			extra = append(extra, kv[len("GALOPIN_NODE_DIR="):])
+		}
+	}
+	extra = append(extra, "/opt/homebrew/bin", "/usr/local/bin")
+	seen := map[string]bool{}
+	var dirs []string
+	for _, d := range filepath.SplitList(current) {
+		if d != "" && !seen[d] {
+			seen[d] = true
+			dirs = append(dirs, d)
+		}
+	}
+	for _, d := range extra {
+		if st, err := os.Stat(d); err == nil && st.IsDir() && !seen[d] {
+			seen[d] = true
+			dirs = append(dirs, d)
+		}
+	}
+	joined := "PATH=" + strings.Join(dirs, string(filepath.ListSeparator))
+	if idx >= 0 {
+		env[idx] = joined
+	} else {
+		env = append(env, joined)
+	}
+	if !strings.ContainsRune(command, filepath.Separator) {
+		for _, d := range dirs {
+			p := filepath.Join(d, command)
+			if st, err := os.Stat(p); err == nil && !st.IsDir() && st.Mode()&0o111 != 0 {
+				return env, p
+			}
+		}
+	}
+	return env, command
 }

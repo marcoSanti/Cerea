@@ -495,6 +495,8 @@ a click on the approval card creates. Coordination between agents is the session
 
 Full reference: [docs/dev/schedules.md](docs/dev/schedules.md).
 
+Background tasks (the chat's sub-agents that outlive the turn): [docs/dev/background-tasks.md](docs/dev/background-tasks.md).
+
 ### Large content as files
 
 A text attachment, extracted document or long paste past 25% of the model's
