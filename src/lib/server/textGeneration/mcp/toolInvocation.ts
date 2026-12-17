@@ -546,6 +546,9 @@ export async function* executeToolCalls({
 
 	// The managed Playwright server's calls run one at a time, in call order: the gate reads
 	// facts, may ask, and dispatches, and none of that may interleave with the next call.
+	// What the gate staged on a computer for a call (a conversation file for a file field): removed
+	// when the call is over, whatever way it ended.
+	const gateCleanups = new Map<(typeof prepared)[number], () => Promise<void>>();
 	const runCall = async (p: (typeof prepared)[number], index: number): Promise<void> => {
 		// Check abort before starting each tool call
 		if (abortSignal?.aborted) {
@@ -800,6 +803,7 @@ export async function* executeToolCalls({
 		// dispatched. A refusal is an ordinary tool error the model recovers from: it does not stop
 		// the turn, and it is not a failure of the tool, so the blocker is not told.
 		let playwright: ReturnType<typeof playwrightStateFor> | undefined;
+		let gatedArgs: Record<string, unknown> = argsObj;
 		if (isPlaywrightServer(mappingEntry.server)) {
 			// One browser per computer: the run takes the computer's lease before anything else
 			// touches the page, the gate's own fact-reading calls included.
@@ -827,12 +831,19 @@ export async function* executeToolCalls({
 					toolUuid: p.uuid,
 					userId: owner?.userId,
 					conversationId: elicitation?.conversationId?.toString(),
+					messageId: elicitation?.messageId,
 					policy: toolApproval?.policy,
 					unattended: toolApproval?.unattended,
 					rules: browserSettings().rules,
 				});
 				const verdict = await judgePlaywrightCall(state, deps, mappingEntry.tool, argsObj);
 				if (!verdict.allow) refusal = verdict.message;
+				else {
+					// A staged file's path replaces the reference in what is sent; the card, the stored
+					// call and the logs keep the reference.
+					if (verdict.args) gatedArgs = verdict.args;
+					if (verdict.cleanup) gateCleanups.set(p, verdict.cleanup);
+				}
 			} catch (err) {
 				logger.warn(
 					{ err: String(err) },
@@ -860,7 +871,7 @@ export async function* executeToolCalls({
 		// reference. A refusal (unknown, withheld, too big) is an ordinary tool error and nothing
 		// was dispatched or booked.
 		const fileRefs = await resolveFileReferences(
-			argsObj,
+			gatedArgs,
 			elicitation?.conversationId
 				? { conversationId: elicitation.conversationId, messageId: elicitation.messageId }
 				: undefined
@@ -1193,6 +1204,11 @@ export async function* executeToolCalls({
 			try {
 				await runCall(p, index);
 			} finally {
+				try {
+					await gateCleanups.get(p)?.();
+				} catch {
+					// galopin sweeps what is left; a failed removal never fails the call
+				}
 				release();
 			}
 		});

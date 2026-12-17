@@ -152,7 +152,8 @@ func TestConnectorsMachineHello(t *testing.T) {
 		t.Errorf("mode = %v", machine["mode"])
 	}
 	for k, v := range machine["capabilities"].(map[string]any) {
-		if (k == "mcp") != (v == true) {
+		// mcp, and browserStage (the browser engine is a connector: it needs no coding agent).
+		if (k == "mcp" || k == "browserStage") != (v == true) {
 			t.Errorf("capability %s = %v", k, v)
 		}
 	}

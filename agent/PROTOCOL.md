@@ -140,7 +140,7 @@ Cerea enforces the store's rules (15-minute floor, per-user cap, kill switch), t
 
 With the machine powers (§9), `hello` also carries `"machine":Machine`, and `Policy` gains the power fields:
 `Policy = {…, "files":"read", "fileDeny":[…], "terminal":"allowed", "maxTerminals":8, "commandShell":"allowed", "agentTools":"allowed", "projectConfig":"denied", "backgroundSubagents":"allowed", "relayedCoordination":"allowed"}` (the last five are omitted by older machines, §4; there is no `fileWrite` field yet, §9)
-`Machine = {"capabilities":{"files":true,"fileSearch":true,"fileWatch":true,"fileWrite":true,"git":true,"fileUpload":true,"fileDownload":true,"folderDownload":true,"terminal":true,"delegateProfiles":true,"relayedCoordination":true}}`: a capability means "this galopin implements it on this OS", and the policy means "the owner allows it"; both must hold. `terminal` is false on non-Unix builds. Two more frame shapes exist only there: `notice` (§9.5) and binary terminal frames (§9.2). Two more error codes: `"conflict"` (`files.write` revision mismatch, `error.details = {revision}`) and `"too_large"` (over a cap). An error object may carry an optional `details` object; a peer that does not know it ignores it.
+`Machine = {"capabilities":{"files":true,"fileSearch":true,"fileWatch":true,"fileWrite":true,"git":true,"fileUpload":true,"browserStage":true,"fileDownload":true,"folderDownload":true,"terminal":true,"delegateProfiles":true,"relayedCoordination":true}}`: a capability means "this galopin implements it on this OS", and the policy means "the owner allows it"; both must hold. `terminal` is false on non-Unix builds. Two more frame shapes exist only there: `notice` (§9.5) and binary terminal frames (§9.2). Two more error codes: `"conflict"` (`files.write` revision mismatch, `error.details = {revision}`) and `"too_large"` (over a cap). An error object may carry an optional `details` object; a peer that does not know it ignores it.
 
 ## 6. Operations (C→M `req.op`)
 
@@ -437,7 +437,7 @@ another file in place instead, which must exist, and only its top-level `mcpServ
 ### 10.2 Connectors-only mode
 
 `galopin run --connectors-only` runs no coding agent (so does a plain `galopin run` on a machine enrolled with `--connectors-only`). Its `hello` carries `"backends": []` and
-`"machine": {"mode": "connectors", "capabilities": {"mcp": true, …}}`. A machine running a
+`"machine": {"mode": "connectors", "capabilities": {"mcp": true, "browserStage": true, …}}` (every other capability false). A machine running a
 backend sends `"mode": "agent"` (an older galopin omits `mode`; read as `"agent"`), and also
 `"mcp": true`, always: the built-in `cerea-files` (§10.8) can appear at any time, with or without
 an `mcp.json`, and Cerea lists connectors only for machines that say so (`mcp.list` may then
@@ -605,6 +605,32 @@ every other call while it is `user` (a call held longer than 25 s fails with a r
 `wait` returns at hand-back or after at most 25 s with the state as it is; Cerea calls `control`
 before each step and shows "You are driving" until it answers `agent`. A runtime that cannot be taken
 over always answers `agent`; one without the tool is read as `agent`.
+
+**Staging a file for a browser file field (ADR 0144, ops `browser.stage` and `browser.unstage`).**
+Playwright's `browser_file_upload` and `browser_drop` take paths on the machine, and refuse any
+outside its output folder, so a file of the conversation the user approved sending is written to a private folder first. These are ordinary
+`req` ops (not machine calls, not MCP), served on a connectors-only machine too, with no workspace
+and no policy field of their own: nothing they do can write outside the folder
+`<state dir>/browser/playwright-out/stage/` (inside the Playwright engine's output folder, the only place besides its working folder it lets a model-named file be read from) (0700, emptied at start). Advertised as `hello.machine.capabilities.browserStage`;
+a Cerea that sees it absent never calls them, and an older galopin answers `unsupported`.
+
+- `browser.stage {id, name, size, sha256, offset, data}` → `{received, complete, path?}`. `id` is
+  32 lowercase hex characters chosen by Cerea (one folder, `<root>/<id>`, 0700, per staged file);
+  `name` is one plain file name (no `/`, `\`, NUL or control characters, not `.`, `..` or `.part`, at
+  most 200 bytes); `size` is at most 100 MiB (`too_large`) and `sha256` is the file's digest. The
+  first call has `offset: 0`; each later one continues exactly where the last ended (else `invalid`
+  and the stage is dropped), with at most 8 MiB decoded in `data` (base64). The call that reaches
+  `size` checks the digest (`invalid` and nothing kept if it differs), renames the hidden temp file to
+  `name` (0600) and answers `complete: true` with the absolute `path`. At most 16 stages are open
+  (`too_large`); one untouched for an hour is removed by the next call. One audit line per file
+  (name, size, outcome), never a byte.
+- `browser.stageShared {id, path}` → `{received, complete, path}`: copies a file of a shared folder
+  (§10.8; `path` absolute) into a new stage of its own, with no bytes on the link. The same rules as
+  `cerea-files`: inside a shared folder, no dot name, nothing on the deny list, no link out, a regular
+  file at most 100 MiB (else `forbidden`, `too_large` or `invalid`, nothing left behind). Playwright
+  may read only under its output folder, so a shared file is never given to it as it is.
+- `browser.unstage {id}` → `{removed}`: deletes the stage's folder and file. An unknown id is not
+  an error (`removed: false`); an id that is not 32 hex characters is `invalid`.
 
 ### 10.8 The built-in files connector `cerea-files` (ADR 0138)
 

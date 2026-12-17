@@ -1,0 +1,15 @@
+{
+	"_meta": {
+		"spec": "§10.7",
+		"direction": "C→M",
+		"op": "browser.unstage"
+	},
+	"frame": {
+		"type": "req",
+		"id": "r1",
+		"op": "browser.unstage",
+		"args": {
+			"id": "0123456789abcdef0123456789abcdef"
+		}
+	}
+}

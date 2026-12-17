@@ -1,0 +1,17 @@
+{
+	"_meta": {
+		"spec": "§10.7",
+		"direction": "M→C",
+		"op": "browser.stage"
+	},
+	"frame": {
+		"type": "res",
+		"id": "r1",
+		"ok": true,
+		"result": {
+			"received": 4,
+			"complete": true,
+			"path": "/home/dev/.config/galopin/browser/playwright-out/stage/0123456789abcdef0123456789abcdef/report.pdf"
+		}
+	}
+}

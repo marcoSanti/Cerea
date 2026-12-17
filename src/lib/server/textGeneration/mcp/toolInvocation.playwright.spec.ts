@@ -36,6 +36,24 @@ vi.mock("$lib/server/browser/approvals", () => ({
 	},
 }));
 
+const machineMock = vi.hoisted(() => ({
+	stage: vi.fn(),
+	unstage: vi.fn(),
+	capable: true,
+}));
+vi.mock("$lib/server/code/machines", () => ({
+	MachineLink: class {
+		browserStage = machineMock.stage;
+		browserUnstage = machineMock.unstage;
+	},
+	deviceMachineCapabilities: () => ({ browserStage: machineMock.capable }),
+}));
+const fileMock = vi.hoisted(() => ({ resolveConversationFile: vi.fn() }));
+vi.mock("./fileReferences", async (importOriginal) => ({
+	...(await importOriginal<typeof import("./fileReferences")>()),
+	resolveConversationFile: fileMock.resolveConversationFile,
+}));
+
 const { executeToolCalls } = await import("./toolInvocation");
 const { resetPlaywrightStates } = await import("$lib/server/browser/playwrightGate");
 
@@ -45,9 +63,13 @@ const SERVERS = [
 	{ name: "cerea-playwright", url: `machine://${DEVICE}/cerea-playwright?user=${USER}` },
 ];
 const MAPPING = Object.fromEntries(
-	["browser_snapshot", "browser_click", "browser_evaluate", "browser_take_screenshot"].map(
-		(tool) => [tool, { fnName: tool, server: "cerea-playwright", tool }]
-	)
+	[
+		"browser_snapshot",
+		"browser_click",
+		"browser_evaluate",
+		"browser_take_screenshot",
+		"browser_file_upload",
+	].map((tool) => [tool, { fnName: tool, server: "cerea-playwright", tool }])
 );
 
 const SNAPSHOT_TEXT = [
@@ -129,6 +151,10 @@ beforeEach(() => {
 	approverMock.asks.length = 0;
 	approverMock.answer = { verdict: "approved", id: "a1" } as ApprovalOutcome;
 	approverMock.created.mockClear();
+	machineMock.stage.mockReset();
+	machineMock.unstage.mockReset();
+	machineMock.capable = true;
+	fileMock.resolveConversationFile.mockReset();
 });
 
 describe("the Playwright gate at the approval hook", () => {
@@ -270,5 +296,64 @@ describe("the Playwright gate at the approval hook", () => {
 		// the page's facts decide, and they name nothing.
 		await drain([call("browser_click", { target: "e5" })], new ObjectId());
 		expect(approverMock.asks).toHaveLength(0);
+	});
+
+	describe("a conversation file into a page (staging)", () => {
+		const REPORT = Buffer.from("%PDF-report");
+		const staged = (id: string, name: string) =>
+			`/state/browser/playwright-out/stage/${id}/${name}`;
+
+		function arrange() {
+			serve();
+			fileMock.resolveConversationFile.mockResolvedValue({
+				ok: true,
+				name: "report.pdf",
+				bytes: REPORT,
+				sha256: "c".repeat(64),
+				note: "/mnt/data/report.pdf",
+			});
+			machineMock.stage.mockImplementation(
+				async (a: { id: string; name: string; size: number }) => ({
+					received: a.size,
+					complete: true,
+					path: staged(a.id, a.name),
+				})
+			);
+			machineMock.unstage.mockResolvedValue({ removed: true });
+		}
+
+		it("asks, stages after the yes, dispatches the staged path, then removes it; the call keeps the reference", async () => {
+			arrange();
+			const events = await drain([
+				call("browser_snapshot", {}, "c1"),
+				call("browser_file_upload", { paths: [{ $file: "report.pdf" }] }, "c2"),
+			]);
+			expect(approverMock.asks).toHaveLength(1);
+			expect(approverMock.asks[0]).toMatchObject({ reason: "upload" });
+			expect(machineMock.stage).toHaveBeenCalledTimes(1);
+			const upload = dispatched().find((d) => d.tool === "browser_file_upload");
+			const id = machineMock.stage.mock.calls[0][0].id as string;
+			expect(upload?.args).toEqual({ paths: [staged(id, "report.pdf")] });
+			expect(machineMock.unstage).toHaveBeenCalledWith({ id });
+			// the bytes are in the stage call only, never in what the page of the card or call keeps
+			expect(JSON.stringify(toolUpdates(events))).not.toContain("%PDF");
+			expect(summary(events)).toBeDefined();
+		});
+
+		it("a refused card stages nothing and dispatches nothing", async () => {
+			arrange();
+			approverMock.answer = { verdict: "denied", id: "a1" } as ApprovalOutcome;
+			await drain([call("browser_file_upload", { paths: [{ $file: "report.pdf" }] })]);
+			expect(machineMock.stage).not.toHaveBeenCalled();
+			expect(dispatched().map((d) => d.tool)).not.toContain("browser_file_upload");
+		});
+
+		it("an older galopin cannot stage: nothing is staged or sent", async () => {
+			arrange();
+			machineMock.capable = false;
+			await drain([call("browser_file_upload", { paths: [{ $file: "report.pdf" }] })]);
+			expect(machineMock.stage).not.toHaveBeenCalled();
+			expect(dispatched().map((d) => d.tool)).not.toContain("browser_file_upload");
+		});
 	});
 });

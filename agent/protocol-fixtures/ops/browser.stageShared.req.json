@@ -1,0 +1,16 @@
+{
+	"_meta": {
+		"spec": "§10.7",
+		"direction": "C→M",
+		"op": "browser.stageShared"
+	},
+	"frame": {
+		"type": "req",
+		"id": "r1",
+		"op": "browser.stageShared",
+		"args": {
+			"id": "fedcba9876543210fedcba9876543210",
+			"path": "/home/dev/Documents/invoice.pdf"
+		}
+	}
+}

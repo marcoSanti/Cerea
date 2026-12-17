@@ -273,6 +273,7 @@ func (mc *machine) filesBuiltin(stateDir string) *mcpconn.Builtin {
 			}
 		},
 	})
+	mc.sharedFiles = srv
 	return &mcpconn.Builtin{
 		Name:        filesconn.Name,
 		Description: filesconn.Description,

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"galopin/internal/backend"
+	"galopin/internal/browserstage"
 	"galopin/internal/files"
 	"galopin/internal/link"
 	"galopin/internal/mcpconn"
@@ -696,6 +697,12 @@ func resultTarget(op string) any {
 		return &files.GitBranchResult{}
 	case "files.unwatch":
 		return &struct{}{}
+	case "browser.stage", "browser.stageShared":
+		return &browserstage.Result{}
+	case "browser.unstage":
+		return &struct {
+			Removed bool `json:"removed"`
+		}{}
 	case "terminal.list":
 		return &struct {
 			Terminals []terminal.Snapshot `json:"terminals"`
@@ -1184,7 +1191,7 @@ func TestConnectorsHelloMatchesItsFixture(t *testing.T) {
 	want, got := map[string]bool{}, map[string]bool{}
 	for k, v := range built.Machine.Capabilities {
 		want[k] = true
-		if v != (k == "mcp") {
+		if v != (k == "mcp" || k == "browserStage") {
 			t.Errorf("capability %s = %v", k, v)
 		}
 	}

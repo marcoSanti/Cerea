@@ -148,9 +148,18 @@ export function uploadFileOk(
 	const file = resolve(path);
 	const sub = dirname(file);
 	const root = dirname(sub);
-	if (!/^upload-\d+$/.test(basename(sub))) return false;
-	if (!/^cerea-browser-/.test(basename(root))) return false;
-	if (!downloadDirOk(root, roots) || !downloadDirSafe(root, uid)) return false;
+	// A file galopin staged for the Playwright engine (`browser.stage`): <state>/browser/playwright-out/stage/<32 hex>/<name>.
+	const staged = /[\\/]browser[\\/]playwright-out[\\/]stage[\\/][0-9a-f]{32}$/.test(sub);
+	if (
+		!staged &&
+		!(
+			/^upload-\d+$/.test(basename(sub)) &&
+			/^cerea-browser-/.test(basename(root)) &&
+			downloadDirOk(root, roots) &&
+			downloadDirSafe(root, uid)
+		)
+	)
+		return false;
 	try {
 		const dir = lstatSync(sub);
 		if (!dir.isDirectory() || dir.isSymbolicLink() || (dir.mode & 0o022) !== 0) return false;

@@ -61,6 +61,7 @@
 				"fileDownload": true,
 				"fileDelete": true,
 				"folderDownload": true,
+				"browserStage": true,
 				"terminal": true,
 				"delegateProfiles": true,
 				"mcp": true,
