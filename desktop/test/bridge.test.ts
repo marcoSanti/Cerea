@@ -11,6 +11,7 @@ import {
 	type Transport,
 } from "../src/main/cdpBridge.ts";
 import { Control } from "../src/main/control.ts";
+import { playwrightOutDirs } from "../src/main/cdpPolicy.ts";
 
 class FakePage implements PageTarget {
 	sent: { method: string; params: Json; child?: string }[] = [];
@@ -91,10 +92,10 @@ class FakeHost implements TargetHost {
 	}
 }
 
-function rig() {
+function rig(downloadDirs?: () => string[]) {
 	const host = new FakeHost();
 	const control = new Control();
-	const bridge = new CdpBridge(host, control);
+	const bridge = new CdpBridge(host, control, undefined, downloadDirs);
 	const out: Json[] = [];
 	let recv: (d: string) => void = () => {};
 	const transport: Transport = {
@@ -171,7 +172,7 @@ describe("CDP bridge", () => {
 		control.set("user");
 		expect(
 			((await call("Input.dispatchMouseEvent", {}, sid)).error as { message: string }).message
-		).toMatch(/No session/);
+		).toMatch(/taken over the browser/);
 		control.set("agent");
 		const sid2 = (
 			out.filter((m) => m.method === "Target.attachedToTarget").at(-1)!.params as {
@@ -419,6 +420,38 @@ describe("CDP bridge", () => {
 		}
 	});
 
+	it("accepts galopin's managed Playwright output directories, exactly, once they are safe", async () => {
+		const { mkdtempSync, mkdirSync } = await import("node:fs");
+		const { tmpdir } = await import("node:os");
+		const { join } = await import("node:path");
+		const state = mkdtempSync(join(tmpdir(), "galopin-state-"));
+		const out = join(state, "browser", "playwright-out");
+		mkdirSync(join(out, "traces"), { recursive: true, mode: 0o700 });
+		mkdirSync(join(out, "other"), { recursive: true, mode: 0o700 });
+		const { call } = rig(() => playwrightOutDirs(state));
+		const set = (downloadPath: string) =>
+			call("Browser.setDownloadBehavior", { behavior: "allowAndName", downloadPath });
+		expect((await set(out)).result).toBeTruthy();
+		expect((await set(join(out, "traces"))).result).toBeTruthy();
+		for (const bad of [
+			join(out, "other"),
+			join(out, "traces", "x"),
+			join(state, "browser"),
+			`${out}/../playwright-out/other`,
+		]) {
+			expect(((await set(bad)).error as { message: string } | undefined)?.message, bad).toMatch(
+				/not allowed/
+			);
+		}
+		// without the extra directories (a bridge not told of any) the same path is refused
+		const plain = rig();
+		const r = await plain.call("Browser.setDownloadBehavior", {
+			behavior: "allowAndName",
+			downloadPath: out,
+		});
+		expect((r.error as { message: string }).message).toMatch(/not allowed/);
+	});
+
 	it("registers a child session only for a frame or worker of a panel page", async () => {
 		const { host, call, out } = rig();
 		await call("Target.setAutoAttach", { autoAttach: true, flatten: true });
@@ -509,7 +542,7 @@ describe("CDP bridge", () => {
 		expect(fresh.attached).toBe(false);
 		expect(
 			((await call("Runtime.evaluate", {}, sid)).error as { message: string }).message
-		).toMatch(/No session/);
+		).toMatch(/taken over the browser/);
 		control.set("agent");
 		const attached = out.filter((m) => m.method === "Target.attachedToTarget");
 		expect(attached.length).toBe(3); // the first one, and both tabs again

@@ -445,6 +445,43 @@ runtime by `sync-contract.mjs`) is how Cerea and the runtime know: `control {wai
 - The "paused" semantics of ADR 0116 are the same shape as a verification: the task waits for the
   user, the wait is not task time, the page is checked afresh afterwards, and a lost lease ends it.
 
+### Playwright drives the embedded browser (ADR 0144)
+
+With `galopin browser enable --engine playwright` on a desktop-app computer, the chat's Playwright
+MCP drives this app's own panel (its logins, the live view and take-over), never a second Chrome.
+No debugging port exists or may be opened (ADR 0117 option (a) stays rejected): the entry is
+`galopin browser mcp-launch --connect-file <profile>/cdp-endpoint --state-dir <galopin dir>`. At
+channel open the launcher reads the per-start endpoint (0600, new at each app start) and execs the
+pinned `@playwright/mcp` with `PLAYWRIGHT_MCP_CDP_ENDPOINT=ws+unix://<socket>:/cdp/<secret>` in its
+environment (not its arguments, which `ps` shows to other users), `--no-webmcp`, no `--caps`,
+`--output-dir <state>/browser/playwright-out`. The socket is 0600 and the secret per profile; `mcp.json`, galopin's output and the
+app's log never hold it. Without a connect file (CLI, standalone) the engine keeps its own-profile
+launch. The connect file is found as `cerea-browser`'s is: `--connect-file`, or what the app's own
+setup recorded. Every bridge rule applies unchanged: the deny-by-default `cdpPolicy`, the Cerea
+window unreachable, the navigation guard, one runtime connection at a time (a newcomer is refused
+while a task is active, so `cerea-browser` and `cerea-playwright` cannot both drive; `enable
+--engine` also replaces the other entry).
+
+What changed in the bridge, and only this:
+
+- `downloadDirOk` also accepts, as whole paths, galopin's Playwright output folder
+  (`<galopin dir>/browser/playwright-out`) and its `traces` folder (`playwrightOutDirs`), still
+  subject to `downloadDirSafe`. Playwright MCP 0.0.87 attaches with `noDefaults`, so it sends no
+  `Browser.setDownloadBehavior` today; the allowance is for when it does. `uploadFileOk` is unchanged:
+  `browser_file_upload` of any other path is refused (uploads are a later item).
+- A command on a session the bridge detached at take-over answers "The user has taken over the
+  browser ...", not "No session". Playwright sees its pages close at take-over; its next call that
+  needs a page (`browser_navigate` opens one with `Target.createTarget`) fails with that message,
+  and after hand-back the same call works. There is no `control` tool to wait on: the call fails
+  instead of being held 25 s.
+- The This computer tab's Browser row treats `cerea-playwright` as the browser as it does
+  `cerea-browser` (`mcpSummary`): "app" when its `--connect-file` is this profile's, and the app keeps
+  the engine when it re-registers its browser.
+
+`desktop/scripts/smoke-playwright.mjs` (CI, under Xvfb) runs the real galopin and a stdio MCP client
+against the real app: navigate, snapshot, click, the page is a tab of the panel, take-over, hand-back,
+a wrong secret refused.
+
 While the runtime works (a command in the last 4 s), a transparent shield view covers the panel so
 a stray click cannot disturb it, and the UI says "Cerea is browsing. Watch, or take over." The
 user's own browsing in the panel is never blocked when no task runs. Live view in the chat
@@ -865,6 +902,8 @@ failure there never fails the Cerea release; rerun the script.
   renderer sandbox. Xvfb has no tray host, so it checks the no-tray path (closing the window quits)
   and skips the tray-only checks; on a machine with a host it checks the "Open Cerea" and "Quit
   Cerea" menu. Locally it needs Electron's libraries (the Playwright image has them).
+- **Playwright smoke** (`desktop/scripts/smoke-playwright.mjs`, in CI under Xvfb): the Playwright
+  engine through galopin's launcher against the real app (see "Playwright drives the embedded browser").
 - **macOS smoke**: in progress (PR #416, `ci/desktop-smoke-macos`, not merged): the same smoke on
   a GitHub macOS runner, with fake `org.cerea.galopin` and `org.cerea.connector` LaunchAgents so
   both startup dialogs are exercised. Until it lands, no macOS app is run by CI and the Mac

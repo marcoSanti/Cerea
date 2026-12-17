@@ -8,7 +8,7 @@
  */
 import { lstatSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, isAbsolute, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { guardPanel } from "./navGuard.ts";
 
 /** Domains a page session may use. Everything else (Target, Browser, Storage, SystemInfo, IO,
@@ -74,16 +74,29 @@ export function checkPageCommand(method: string, params: Record<string, unknown>
 }
 
 /**
+ * The directories galopin's managed Playwright engine writes to, under its state directory
+ * (`<state>/browser/playwright-out`, and the `traces` folder Playwright MCP derives from it as its
+ * artifacts directory). Exactly these two paths, nothing under or beside them.
+ */
+export function playwrightOutDirs(stateDir: string): string[] {
+	const out = resolve(stateDir, "browser", "playwright-out");
+	return [out, join(out, "traces")];
+}
+
+/**
  * Where the runtime may ask the app to save downloads: a directory it made itself under a temp
- * directory (`cerea-browser-*`, or Playwright's `playwright-artifacts-*`). `roots` are the temp
- * directories to accept (the app's and the runtime's can differ when TMPDIR is set).
+ * directory (`cerea-browser-*`, or Playwright's `playwright-artifacts-*`), or one of `exact`, the
+ * managed Playwright engine's own output directories (compared as whole paths). `roots` are the
+ * temp directories to accept (the app's and the runtime's can differ when TMPDIR is set).
  */
 export function downloadDirOk(
 	dir: string,
-	roots: string[] = [tmpdir(), "/tmp", "/var/tmp", process.env.TMPDIR ?? ""]
+	roots: string[] = [tmpdir(), "/tmp", "/var/tmp", process.env.TMPDIR ?? ""],
+	exact: string[] = []
 ): boolean {
 	if (!isAbsolute(dir) || dir.includes("\0") || dir.split(/[\\/]/).includes("..")) return false;
 	const norm = resolve(dir);
+	if (exact.some((e) => isAbsolute(e) && resolve(e) === norm)) return true;
 	if (!/^(cerea-browser-|playwright-artifacts-)[A-Za-z0-9_.-]+$/.test(basename(norm))) return false;
 	const parent = dirname(norm);
 	return roots.some((r) => r && resolve(r) === parent);
