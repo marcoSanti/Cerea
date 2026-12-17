@@ -60,6 +60,9 @@ RUN set -eu; \
     node_modules/.bin/playwright install-deps chromium; \
     # the base image left a root-owned ~/.npm, which would make the user's own `npx` fail with EACCES
     rm -rf /var/lib/apt/lists/* /root/.cache /root/.npm /home/galopin/.npm; \
+    # `npx playwright ...` finds the CLI from any directory (npx looks for node_modules up the tree, and the
+    # global prefix is on the user's volume, so it cannot be baked in): / is the end of that walk
+    ln -s /opt/playwright-agents/node_modules /node_modules; \
     chmod -R a+rX /opt/playwright-agents /opt/galopin-seed
 # The entrypoint points PLAYWRIGHT_BROWSERS_PATH at the seeded browsers (every revision in the seed).
 # The chat's own browser is not enabled in a cloud environment.
