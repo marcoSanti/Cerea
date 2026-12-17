@@ -452,9 +452,9 @@ MCP drives this app's own panel (its logins, the live view and take-over), never
 No debugging port exists or may be opened (ADR 0117 option (a) stays rejected): the entry is
 `galopin browser mcp-launch --connect-file <profile>/cdp-endpoint --state-dir <galopin dir>`. At
 channel open the launcher reads the per-start endpoint (0600, new at each app start) and execs the
-pinned `@playwright/mcp` with `--cdp-endpoint ws+unix://<socket>:/cdp/<secret>`, `--no-webmcp`, no
-`--caps`, `--output-dir <state>/browser/playwright-out`. The secret is on that one process's command
-line only (the socket is 0600 and the secret is per profile); `mcp.json`, galopin's output and the
+pinned `@playwright/mcp` with `PLAYWRIGHT_MCP_CDP_ENDPOINT=ws+unix://<socket>:/cdp/<secret>` in its
+environment (not its arguments, which `ps` shows to other users), `--no-webmcp`, no `--caps`,
+`--output-dir <state>/browser/playwright-out`. The socket is 0600 and the secret per profile; `mcp.json`, galopin's output and the
 app's log never hold it. Without a connect file (CLI, standalone) the engine keeps its own-profile
 launch. The connect file is found as `cerea-browser`'s is: `--connect-file`, or what the app's own
 setup recorded. Every bridge rule applies unchanged: the deny-by-default `cdpPolicy`, the Cerea

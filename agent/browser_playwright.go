@@ -372,7 +372,7 @@ func playwrightEnableDesktop(env *browserEnv, p browserPaths, connectFile string
 // playwrightLaunch is what the desktop-mode entry runs ('galopin browser mcp-launch'): at channel
 // open it reads the app's per-start endpoint and replaces itself with the pinned Playwright MCP,
 // which attaches over `ws+unix://<socket>:/cdp/<secret>` (no debugging port exists). The endpoint is
-// handed over on the command line of that one process and is never printed, logged or stored here.
+// handed over in the environment of that one process (never its arguments) and is never printed, logged or stored here.
 func playwrightLaunch(env *browserEnv, f browserFlags) error {
 	if f.connectFile == "" || !filepath.IsAbs(f.connectFile) {
 		return errors.New("mcp-launch needs --connect-file with an absolute path")
@@ -397,8 +397,16 @@ func playwrightLaunch(env *browserEnv, f browserFlags) error {
 		return err
 	}
 	tighten(p.pwOut)
-	argv := []string{info.Node, p.pwCLI, "--cdp-endpoint", endpoint, "--no-webmcp", "--output-dir", p.pwOut}
-	return env.exec(info.Node, argv, os.Environ())
+	// By environment, not argv: any local user can read a process's arguments with ps (macOS, Linux
+	// without hidepid), but not its environment. @playwright/mcp reads PLAYWRIGHT_MCP_CDP_ENDPOINT.
+	argv := []string{info.Node, p.pwCLI, "--no-webmcp", "--output-dir", p.pwOut}
+	envv := []string{}
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(kv, "PLAYWRIGHT_MCP_CDP_ENDPOINT=") {
+			envv = append(envv, kv)
+		}
+	}
+	return env.exec(info.Node, argv, append(envv, "PLAYWRIGHT_MCP_CDP_ENDPOINT="+endpoint))
 }
 
 // dropOtherEngine removes the other engine's entry: one engine at a time, since a browser profile
