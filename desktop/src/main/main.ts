@@ -1917,3 +1917,12 @@ else {
 		void Promise.allSettled([galopin?.stop(), bridgeServer?.close()]).finally(() => app.quit());
 	});
 }
+
+/** The origin of a URL, or "" when it is not one (used to recognise the profile's server). */
+function ceraeOrigin(url: string): string {
+	try {
+		return new URL(url).origin;
+	} catch {
+		return "";
+	}
+}
