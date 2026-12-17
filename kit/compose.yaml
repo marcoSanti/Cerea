@@ -605,9 +605,6 @@ services:
       # Browser use (ADR 0116): the `browse` tool, off unless exactly "true". Empty values take the
       # chat's defaults (a saved Administration value overrides these).
       CHAT_BROWSER_ENABLED: ${CHAT_BROWSER_ENABLED:-}
-      # Which engine the chat offers (ADR 0144): "cerea" (default) the `browse` tool, "playwright" no
-      # `browse`, the chat model drives a computer's Playwright MCP.
-      CHAT_BROWSER_ENGINE: ${CHAT_BROWSER_ENGINE:-}
       CHAT_BROWSER_MODEL: ${CHAT_BROWSER_MODEL:-}
       CHAT_BROWSER_MAX_STEPS: ${CHAT_BROWSER_MAX_STEPS:-}
       CHAT_BROWSER_MAX_TOKENS: ${CHAT_BROWSER_MAX_TOKENS:-}
