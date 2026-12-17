@@ -157,7 +157,7 @@ func TestPlaywrightEnableWritesTheManagedEntryInPlaceOfTheCereaOne(t *testing.T)
 	if e.Command != "/fake/bin/node" || e.Args[0] != p.pwCLI {
 		t.Errorf("%s %v", e.Command, e.Args)
 	}
-	if argAfter(e.Args, "--user-data-dir") != p.pwProfile || argAfter(e.Args, "--output-dir") != p.pwOut || argAfter(e.Args, "--snapshot-mode") != "full" {
+	if argAfter(e.Args, "--user-data-dir") != p.pwProfile || argAfter(e.Args, "--output-dir") != p.pwOut || contains(e.Args, "--snapshot-mode") {
 		t.Errorf("args %v", e.Args)
 	}
 	if !contains(e.Args, "--no-webmcp") {

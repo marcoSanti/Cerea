@@ -226,7 +226,10 @@ func playwrightArgs(p browserPaths, info *playwrightInfo, headless, noSandbox bo
 	if noSandbox {
 		args = append(args, "--no-sandbox")
 	}
-	return append(args, "--no-webmcp", "--output-dir", p.pwOut, "--snapshot-mode", "full")
+	// No --snapshot-mode: the default (0.0.87 has only "full" and "none") returns a link to a snapshot
+	// file and a small diff from acting calls, and the page text only from browser_snapshot,
+	// browser_find and browser_evaluate. The files sit in the 0700 output folder.
+	return append(args, "--no-webmcp", "--output-dir", p.pwOut)
 }
 
 func playwrightEnable(env *browserEnv, f browserFlags) error {

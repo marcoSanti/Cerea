@@ -1,7 +1,8 @@
 {
 	"_meta": {
-		"source": "@playwright/mcp 0.0.87 (playwright-core 1.66.0-alpha-2026-12-10), real tools/call outputs against a local test page (a form with a Save submit button, a plain Count button, a link), headless Chromium, launched like galopin's managed entry: --no-webmcp --snapshot-mode full, no --caps. The port is normalised to PORT; screenshot image data is shortened. Regenerate by re-running the same calls.",
-		"protocolVersion": "2025-06-18"
+		"source": "@playwright/mcp 0.0.87 (playwright-core 1.66.0-alpha-2026-12-10), real tools/call outputs against a local test page (a form with a Save submit button, a plain Count button, a link), headless Chromium, launched like galopin's managed entry: --no-webmcp, no --caps and no --snapshot-mode flag. The port is normalised to PORT; screenshot image data is shortened. Regenerate by re-running the same calls.",
+		"protocolVersion": "2025-06-18",
+		"snapshotMode": "default (the server default \"full\"): acting calls return a link to a snapshot file in --output-dir plus a small diff; page text inline only from browser_snapshot, browser_find and browser_evaluate. The entry does NOT pass --snapshot-mode."
 	},
 	"calls": [
 		{

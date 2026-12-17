@@ -533,7 +533,7 @@ driven by the chat model itself as the local connector `cerea-playwright` (never
 (sha512 per tarball), into `<state dir>/browser/playwright-mcp`; it prefers an installed Chrome
 (`--browser chrome`) and otherwise downloads Playwright's Chromium into galopin's directory. The
 entry launches with `--user-data-dir <state dir>/browser/playwright-profile`, `--output-dir
-<state dir>/browser/playwright-out`, `--no-webmcp`, `--snapshot-mode full`, `--headless` when
+<state dir>/browser/playwright-out`, `--no-webmcp`, `--headless` when
 there is no display, `--no-sandbox` where `setup` found the sandbox unusable, and no `--caps`. The
 ceiling (`allowedTools`) is `playwrightTools` in `browser_playwright.go`: never
 `browser_run_code_unsafe`, `browser_network_request` or `browser_close`. The hub allows one process
