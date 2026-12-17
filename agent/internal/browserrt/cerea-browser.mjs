@@ -1,4 +1,4 @@
-// cerea-browser runtime 0.1.0; source-hash: 745644e1b9e7731176e20b3718d862db9d5997743baea607d88da2b6b07f877c
+// cerea-browser runtime 0.1.0; source-hash: 0e5a244a125432cb46b61f66dc1c3b6d3b314f617122f76209822a462b6dac1b
 // inlined: @hono/node-server@2.1.8 @modelcontextprotocol/sdk@1.32.2 ajv@8.20.0 ajv-formats@3.0.1 content-type@1.0.5 fast-deep-equal@3.1.3 fast-uri@3.1.9 hono@4.13.18 jpeg-js@0.4.4 json-schema-traverse@1.0.0 tldts@7.4.26 zod@3.25.76 zod-to-json-schema@3.25.2
 import { createRequire as __cr } from "node:module";
 const require = __cr(import.meta.url);

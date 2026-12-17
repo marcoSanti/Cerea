@@ -163,3 +163,48 @@ describe("the runtime is not one of the user's connectors", () => {
 		expect(resolved.unavailable).toEqual([]);
 	});
 });
+
+describe("the Playwright engine (ADR 0144), per computer", () => {
+	const playwright = (st = "ready") => ({
+		name: "cerea-playwright",
+		transport: "stdio",
+		state: st,
+	});
+
+	it("is never what `browse` routes to", async () => {
+		device("Laptop", [playwright()]);
+		expect(await browseMachinesFor({ user } as never)).toEqual([]);
+	});
+
+	it("leaves `browse` to the computers that run cerea-browser, beside Playwright computers", async () => {
+		device("Mac", [playwright()]);
+		const desk = device("Desk", [runtime()]);
+		expect(await browseMachinesFor({ user } as never)).toEqual([{ id: desk, name: "Desk" }]);
+	});
+
+	it("is the machine's browser in settings, and not one of its connectors there", async () => {
+		device("Laptop", [playwright(), calendar]);
+		device("Desk", [playwright("invalid")]);
+		const views = await localMachineViews(userId);
+		const by = Object.fromEntries(views.map((v) => [v.name, v.browser]));
+		expect(by).toEqual({ Laptop: "ready", Desk: "problem" });
+		expect(views.find((v) => v.name === "Laptop")?.servers.map((s) => s.name)).toEqual([
+			"calendar",
+		]);
+	});
+
+	it('is the chat\'s "Browser · on <machine>" connector, with no deployment switch', async () => {
+		const id = device("Mac", [playwright(), calendar]);
+		device("Desk", [runtime()]);
+		const views = await localConnectorViews(userId);
+		expect(views.map((v) => v.local?.server).sort()).toEqual(["calendar", "cerea-playwright"]);
+		expect(views.find((v) => v.local?.server === "cerea-playwright")?.name).toBe(
+			"Browser · on Mac"
+		);
+		const resolved = await resolveLocalSelection({
+			connectorIds: [localConnectorId(id, "cerea-playwright")],
+			userId,
+		});
+		expect(resolved.servers.map((s) => s.name)).toEqual(["Browser · on Mac"]);
+	});
+});
