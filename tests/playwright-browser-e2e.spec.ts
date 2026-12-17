@@ -2,8 +2,8 @@
  * The chat drives the Playwright browser end to end, with approvals (ADR 0144, #666 + #667).
  *
  * Nothing is stubbed between the chat and the page except the model: a real `galopin run
- * --connectors-only`, paired to the app, with `galopin browser setup --engine playwright` and
- * `enable --engine playwright --headless` run as a user would run them (the real pinned
+ * --connectors-only`, paired to the app, with `galopin browser setup` and
+ * `enable --headless` run as a user would run them (the real pinned
  * `@playwright/mcp`, headless Chromium), a local page with a form, and a
  * scripted model that calls the browser tools. What is read back is what the user sees (the
  * approval card, with its screenshot) and what the page's own server received.

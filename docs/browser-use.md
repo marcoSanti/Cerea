@@ -34,9 +34,10 @@ address. Browser use _acts_.
   deployment's limit (100 MB unless the administrator changed it; a document or recording over 30 MB
   is not kept, the attachment limit of chat uploads). Files a privacy rule withholds stay withheld:
   they are listed, reported as withheld, and no tool can read them.
-- **Uploads send a file from a shared folder to a website, and always ask you.** The card says which
-  file goes to which site; a file outside the folders you share is refused without asking. There is
-  no "allow for this site" for an upload.
+- **Uploads send a file to a website, and always ask you.** Name the file (a file of this chat, or one
+  in a folder you share from your computer). The card says which file goes to which site; a file
+  outside the folders you share, or a chat file a privacy rule withheld, is refused without asking.
+  There is no "allow for this site" for an upload, and a scheduled run cannot upload.
 - **One task at a time per computer.** A second chat, or a background task, that needs the same
   browser is told it is busy and tries again later.
 - **Stop works.** Stopping the turn stops the calls; a long task runs up to the turn's time and token
