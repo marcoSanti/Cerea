@@ -386,33 +386,6 @@ describe("LocalConnectors", () => {
 			expect(openButton(screen)).toBeNull();
 		});
 
-		it("names the Playwright browser's state: ready, in use, offline, with no Open browser or default", async () => {
-			stubApi(() => [
-				machine({ id: "m1", name: "a", browser: "ready", browserEngine: "playwright" }),
-				machine({ id: "m2", name: "b", browser: "busy", browserEngine: "playwright" }),
-				machine({
-					id: "m3",
-					name: "c",
-					browser: "offline",
-					browserEngine: "playwright",
-					online: false,
-				}),
-			]);
-			const screen = mount({ browserUseEnabled: true });
-			await expect.element(screen.getByText("Browser: ready (Playwright)")).toBeInTheDocument();
-			expect(text(screen)).toContain("Browser: in use by a task (Playwright)");
-			expect(text(screen)).toContain("Browser: set up but not running (Playwright)");
-			expect(openButton(screen)).toBeNull();
-			expect(text(screen)).not.toContain("Use for browsing by default");
-		});
-
-		it("shows our browser's in-use state too, with Open browser held back while a task has it", async () => {
-			stubApi(() => [machine({ id: "m1", name: "a", browser: "busy", browserEngine: "cerea" })]);
-			const screen = mount({ browserUseEnabled: true });
-			await expect.element(screen.getByText("Browser: in use by a task")).toBeInTheDocument();
-			expect(openButton(screen)?.hasAttribute("disabled")).toBe(true);
-		});
-
 		it("opens a page tied to no chat, and says where", async () => {
 			const seen: Seen[] = [];
 			stubApi(
@@ -483,6 +456,19 @@ describe("LocalConnectors", () => {
 			];
 			await vi.waitFor(() => expect(boxes()).toHaveLength(2));
 			expect(boxes().map((b) => b.checked)).toEqual([true, false]);
+		});
+	});
+
+	describe("the browser's state", () => {
+		it("says a computer that still has the retired browser needs galopin updated, with no Open browser", async () => {
+			stubApi(() => [machine({ id: "m1", name: "a", browser: "problem", browserRetired: true })]);
+			const screen = mount({ browserUseEnabled: true });
+			await expect
+				.element(screen.getByText(/Browser: an old version, update galopin/))
+				.toBeInTheDocument();
+			expect(
+				screen.baseElement.querySelector('[data-testid="local-machine-open-browser"]')
+			).toBeNull();
 		});
 	});
 });

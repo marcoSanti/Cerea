@@ -76,18 +76,14 @@ func (mc *machine) startConnectors(stateDir, mcpPath string) *mcpconn.Hub {
 		Lookup:   os.LookupEnv,
 		Logf:     logf,
 		Trace:    os.Getenv("GALOPIN_MCP_TRACE") == "1",
-		// The browser runtime's approval key (PROTOCOL.md §10.7): refreshed when the runtime
-		// starts, and again before the first action of a task runs under it.
-		BeforeStart: mc.browserBeforeStart(stateDir),
-		BeforeCall:  mc.browserKeyReady(stateDir),
-		// The browser runtime owns one profile, so it is one process: Chromium refuses a second
+		// The browser owns one profile, so it is one process: Chromium refuses a second
 		// on the same profile. Cerea keeps one channel per server open anyway.
-		ServerLimits: map[string]int{browserConnectorName: 1, playwrightConnectorName: 1},
+		ServerLimits: map[string]int{playwrightConnectorName: 1},
 		// ...and it outlives its channel: no idle stop, and a link that drops leaves it
 		// (and the user's Chrome window) running for the grace period.
-		KeepAlive: map[string]bool{browserConnectorName: true, playwrightConnectorName: true},
-		// ...and it is for Cerea's browse tool only, never an agent session's connector.
-		LocalExclude: map[string]bool{browserConnectorName: true, playwrightConnectorName: true, filesconn.Name: true},
+		KeepAlive: map[string]bool{playwrightConnectorName: true},
+		// ...and it is for Cerea's chat only, never an agent session's connector.
+		LocalExclude: map[string]bool{playwrightConnectorName: true, legacyBrowserConnectorName: true, filesconn.Name: true},
 		// Zero is the 10 minutes of PROTOCOL.md §10.6; tests shorten it.
 		IdleTimeout: mc.mcpIdle,
 		Audit:       func(server, tool, outcome string) { mc.audit.mcpCall(server, tool, outcome) },

@@ -16,6 +16,8 @@
 <script lang="ts">
 	import { visibleInterval } from "$lib/utils/visibleInterval";
 	import { m } from "$lib/paraglide/messages";
+	import { useNotificationsStore } from "$lib/stores/notifications.svelte";
+	import { openBrowser, setBrowserDefault } from "$lib/browserApi";
 	import { onMount } from "svelte";
 	import { page } from "$app/state";
 	import { base } from "$app/paths";
@@ -33,8 +35,6 @@
 		listLocalMachines,
 		revokeLocalMachine,
 	} from "$lib/localConnectorsApi";
-	import { openBrowser, setBrowserDefault } from "$lib/browserApi";
-	import { useNotificationsStore } from "$lib/stores/notifications.svelte";
 	import type { LocalMachineView } from "$lib/types/LocalConnectors";
 	import LucideLaptop from "~icons/lucide/laptop";
 	import LucideTriangleAlert from "~icons/lucide/triangle-alert";
@@ -83,6 +83,7 @@
 	let failure = $state<string | null>(null);
 	let busy = $state<string | null>(null);
 	let needsFreshSignIn = $state(false);
+
 	const toasts = useNotificationsStore();
 	let openingBrowser = $state<string | null>(null);
 
@@ -586,18 +587,17 @@ loginctl enable-linger "$USER"`;
 				{#if machine.browser}
 					<div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
 						<p class="text-xs text-ink-muted" data-testid="local-machine-browser">
-							{machine.browser === "ready"
-								? m["workspace.local.browser.line_ready"]()
-								: machine.browser === "busy"
-									? m["workspace.local.browser.line_busy"]()
-									: machine.browser === "offline"
-										? m["workspace.local.browser.line_offline"]()
-										: m["workspace.local.browser.line_problem"]()}{machine.browserEngine ===
-							"playwright"
-								? m["workspace.local.browser.engine_playwright"]()
-								: ""}
+							{machine.browserRetired
+								? m["workspace.local.browser.line_old"]()
+								: machine.browser === "ready"
+									? m["workspace.local.browser.line_ready"]()
+									: machine.browser === "busy"
+										? m["workspace.local.browser.line_busy"]()
+										: machine.browser === "offline"
+											? m["workspace.local.browser.line_offline"]()
+											: m["workspace.local.browser.line_problem"]()}
 						</p>
-						{#if machine.browserEngine !== "playwright" && (machine.browser === "ready" || machine.browser === "busy") && machine.online && page.data.browserUseEnabled}
+						{#if (machine.browser === "ready" || machine.browser === "busy") && machine.online && page.data.browserUseEnabled && !machine.browserRetired}
 							<button
 								type="button"
 								class={s.CARD_ACTION}
@@ -610,7 +610,7 @@ loginctl enable-linger "$USER"`;
 									: m["workspace.local.browser.open"]()}
 							</button>
 						{/if}
-						{#if machine.browserEngine !== "playwright" && ((machine.browser === "ready" && machine.online && page.data.browserUseEnabled) || machine.browserDefault)}
+						{#if ((machine.browser === "ready" || machine.browser === "busy") && machine.online && page.data.browserUseEnabled && !machine.browserRetired) || machine.browserDefault}
 							<!-- the choice stays visible (and removable) while the browser is not ready -->
 							<label class="flex items-center gap-1.5 text-xs text-ink-muted">
 								<input

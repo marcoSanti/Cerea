@@ -1,8 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { OpenAI } from "openai";
-import { TurnStatsCollector, type CallReport } from "$lib/server/turnStats";
+import { TurnStatsCollector } from "$lib/server/turnStats";
 import { runNestedAgent, type NestedAgentDeps, type NestedAgentSpec } from "./nestedAgent";
-import { openAiComplete } from "./browseTool";
 import type { BuiltinTool } from "./types";
 
 /**
@@ -153,53 +152,5 @@ describe("a delegation turn", () => {
 		const snap = stats.snapshot();
 		expect(Object.keys(snap).filter((k) => k.startsWith("subAgent"))).toEqual([]);
 		expect(Object.values(snap).every((v) => v !== undefined)).toBe(true);
-	});
-});
-
-describe("a browse turn", () => {
-	it("reports each of the browse loop's model calls", async () => {
-		const stats = new TurnStatsCollector();
-		mainCall(stats);
-		const create = vi.fn(async () => ({
-			choices: [{ finish_reason: "stop", message: { content: "ok", tool_calls: [] } }],
-			usage: { prompt_tokens: 41_200, completion_tokens: 3_100, total_tokens: 44_300 },
-			pystino_cost: "0.0200 USD",
-		}));
-		const complete = openAiComplete(
-			{
-				openai: { chat: { completions: { create } } },
-				completionBase: { model: "chat-model" },
-				requestHeaders: {},
-				reportUsage: (report: CallReport) => stats.reportSubAgent(report),
-			} as unknown as NestedAgentDeps,
-			"chat-model",
-			true
-		);
-		const turn = await complete({ messages: [{ role: "user", content: "go" }] });
-		expect(turn.totalTokens).toBe(44_300);
-		expect(stats.snapshot()).toMatchObject({
-			subAgentCalls: 1,
-			subAgentInputTokens: 41_200,
-			subAgentOutputTokens: 3_100,
-			inputTokens: 42_200,
-			outputTokens: 3_300,
-			cost: "0.0300 USD",
-		});
-	});
-
-	it("works with no reporter bound (a test seam, or a turn without one)", async () => {
-		const create = vi.fn(async () => ({
-			choices: [{ finish_reason: "stop", message: { content: "ok", tool_calls: [] } }],
-		}));
-		const complete = openAiComplete(
-			{
-				openai: { chat: { completions: { create } } },
-				completionBase: { model: "m" },
-				requestHeaders: {},
-			} as unknown as NestedAgentDeps,
-			"m",
-			true
-		);
-		await expect(complete({ messages: [] })).resolves.toMatchObject({ content: "ok" });
 	});
 });

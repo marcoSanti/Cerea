@@ -1,6 +1,5 @@
 import { AGENT_SESSION_TOOL_NAMES } from "./agentSessionTools";
 import { TASK_TOOL_NAMES } from "./backgroundTaskTools";
-import { BROWSE_TOOL_NAME } from "./browseTool";
 import { CONVERT_DOCUMENT_TOOL_NAME } from "./convertDocumentTool";
 import { DELEGATE_TOOL_NAME, RESEARCH_TOOL_NAME } from "./delegateTool";
 import { DOC_EXTRACT_TOOL_NAME } from "./docExtractTool";
@@ -22,7 +21,12 @@ import {
 import { PLAN_TOOL_NAME } from "./planTool";
 import { SCHEDULE_TOOL_NAME } from "./scheduleTool";
 import { SEARCH_KNOWLEDGE_TOOL_NAME, SEARCH_PAST_CHATS_TOOL_NAME } from "./searchToolDefinitions";
-import { ADD_KNOWLEDGE_FILE_TOOL_NAME, DOC_READ_TOOL_NAME, LOOK_DOC_TOOL_NAME } from "./toolNames";
+import {
+	ADD_KNOWLEDGE_FILE_TOOL_NAME,
+	BROWSE_TOOL_NAME,
+	DOC_READ_TOOL_NAME,
+	LOOK_DOC_TOOL_NAME,
+} from "./toolNames";
 import { TRANSCRIBE_TOOL_NAME } from "./transcribeTool";
 import { VIEW_IMAGE_TOOL_NAME } from "./viewImageTool";
 import { WEB_FETCH_STRUCTURED_TOOL_NAME } from "./webFetchStructuredTool";

@@ -1,25 +1,26 @@
 /**
- * "Open browser" (ADR 0116, C109): open a page on one of the user's computers with no task.
+ * "Open browser" on the Playwright browser (ADR 0144, ADR 0116's C109): opens a page on one of the
+ * user's computers with no task.
  *
- * Used by the composer's menu, a computer's Connectors card and the `browse` tool's `open_only`.
- * With a conversation, the page is tied to it exactly like the page a browse task leaves open:
- * its resume token is kept per device, user and conversation (`kept.ts`), so the next `browse` in
- * that chat continues on it with no `use_tab` approval. Without one, the page is the user's own
- * tab (a `use_tab` approval for the agent, as for any tab they opened).
+ * Used by the composer's menu and a computer's Connectors card. It is the user's own action, so there
+ * is no approval card: Cerea calls the computer's managed Playwright server (`cerea-playwright`)
+ * with `browser_tabs` (a new tab) and `browser_navigate`, the same two tools a task would use. It is
+ * still one browser per computer: refused, with the lease's own sentence, while a task holds it. On
+ * the desktop app the page shows in the app's own browser panel; on a standalone computer with a
+ * window it opens that window; with no window the browser says so and nothing is opened.
  *
- * Never while a task holds the machine's browser (one task per machine, `lease.ts`): that is
- * "busy". The address must be http(s); a site on the deny list is refused before and, by the
- * runtime, after redirects.
+ * The address must be http(s); a site on the deny list is refused.
  */
 
 import { randomUUID } from "node:crypto";
 import type { ObjectId } from "mongodb";
+import { callMcpTool, type McpServerConfig } from "$lib/server/mcp/httpClient";
+import { localServerUrl } from "$lib/server/mcp/localUrl";
 import type { BrowseMachine } from "./availability";
-import { BrowserRuntimeError, type BrowserRuntime } from "./contract";
-import { mongoKeptStore, type KeptStore } from "./kept";
 import { mongoLeaseStore, type LeaseStore } from "./lease";
-import { rememberConversationDevice, type ChoiceStore } from "./machineChoice";
-import { McpBrowserRuntime, mcpRuntimeCall, mcpRuntimeKeepAlive } from "./runtimeClient";
+import { rememberConversationDevice } from "./machineChoice";
+import { PLAYWRIGHT_BROWSER_SERVER } from "./contract";
+import { busyMessage } from "./playwrightLease";
 import { browserSettings, type BrowserSettings } from "./settings";
 import { hostOf, matchesAny } from "./siteRules";
 
@@ -27,22 +28,21 @@ export type OpenResult =
 	| { ok: true; machine: string; title: string; url: string; tied: boolean }
 	| {
 			ok: false;
-			code: "busy" | "denied" | "bad_url" | "runtime";
+			code: "busy" | "denied" | "bad_url" | "runtime" | "headless";
 			status: number;
 			message: string;
 	  };
 
 export interface OpenDeps {
 	leases?: LeaseStore;
-	keptStore?: KeptStore;
-	choiceStore?: ChoiceStore;
 	rules?: BrowserSettings["rules"];
-	runtimeFor?: (machine: BrowseMachine) => BrowserRuntime;
+	/** Test seam: the call to the computer's Playwright server. */
+	call?: (server: McpServerConfig, tool: string, args: Record<string, unknown>) => Promise<string>;
 	/** Remembers the conversation's computer; default: the conversation's `browserDeviceId`. */
 	remember?: (userId: ObjectId, conversationId: string, deviceId: string) => Promise<void>;
 }
 
-/** A start address from a user or a model: empty is a blank page, otherwise http(s) only. */
+/** A start address from a user: empty is a blank page, otherwise http(s) only. */
 export function parseOpenUrl(raw: unknown): { url?: string } | { error: string } {
 	if (raw === undefined || raw === null || raw === "") return {};
 	if (typeof raw !== "string") return { error: "The address must be text." };
@@ -59,6 +59,23 @@ export function parseOpenUrl(raw: unknown): { url?: string } | { error: string }
 	} catch {
 		return { error: "That is not an address that can be opened." };
 	}
+}
+
+async function defaultCall(
+	server: McpServerConfig,
+	tool: string,
+	args: Record<string, unknown>
+): Promise<string> {
+	const res = await callMcpTool(server, tool, args, { timeoutMs: 30_000 });
+	if (res.isError) throw new Error(res.text || `${tool} failed`);
+	return res.text ?? "";
+}
+
+/** `### Page` lines of a Playwright MCP result: the title and URL it reports, when it does. */
+function pageOf(text: string, fallbackUrl: string): { title: string; url: string } {
+	const url = /Page URL:\s*(\S+)/.exec(text)?.[1] ?? fallbackUrl;
+	const title = /Page Title:\s*(.*)/.exec(text)?.[1]?.trim() ?? "";
+	return { title, url };
 }
 
 export async function openBrowserPage(options: {
@@ -82,56 +99,46 @@ export async function openBrowserPage(options: {
 			};
 		}
 	}
+	if (machine.headless) {
+		return {
+			ok: false,
+			code: "headless",
+			status: 409,
+			message: "This computer's browser runs without a window.",
+		};
+	}
 	const lease = await (deps.leases ?? mongoLeaseStore)
 		.acquire(machine.id, userId, `open:${randomUUID()}`)
 		.catch(() => null);
 	if (!lease) {
-		return {
-			ok: false,
-			code: "busy",
-			status: 409,
-			message: `The browser on ${machine.name} is busy with a task. Try again when it finishes.`,
-		};
+		return { ok: false, code: "busy", status: 409, message: busyMessage(machine.name) };
 	}
 	try {
-		const runtime =
-			deps.runtimeFor?.(machine) ??
-			new McpBrowserRuntime(
-				mcpRuntimeCall({ userId: userId.toString(), deviceId: machine.id }),
-				mcpRuntimeKeepAlive({ userId: userId.toString(), deviceId: machine.id })
-			);
-		let page;
+		const server: McpServerConfig = {
+			name: PLAYWRIGHT_BROWSER_SERVER,
+			url: localServerUrl(userId.toString(), machine.id, PLAYWRIGHT_BROWSER_SERVER),
+		};
+		const call = deps.call ?? defaultCall;
+		let text = "";
 		try {
-			page = await runtime.open({
-				...(options.url ? { url: options.url } : {}),
-				// Always sent, even empty: the runtime then forgets a list it was given before.
-				deny: rules.deny,
-			});
+			// A tab of its own, so the user's page never replaces the one a task left open.
+			await call(server, "browser_tabs", { action: "new" });
+			if (options.url) text = await call(server, "browser_navigate", { url: options.url });
 		} catch (err) {
-			const message =
-				err instanceof BrowserRuntimeError && err.kind === "unavailable"
-					? `${machine.name} did not answer.`
-					: err instanceof Error
-						? err.message.replace(/^The browser runtime reported an error in open: /, "")
-						: "The browser could not open the page.";
-			const old = /unknown tool/i.test(message);
+			const message = err instanceof Error ? err.message : "The browser could not open the page.";
 			return {
 				ok: false,
 				code: "runtime",
 				status: 502,
-				message: old
+				message: /not found|unknown tool|not allowed/i.test(message)
 					? `The browser on ${machine.name} is too old to open pages: update galopin there and run "galopin browser setup" again.`
 					: message,
 			};
 		}
 		if (conversationId) {
-			const store = deps.keptStore ?? mongoKeptStore;
-			// An explicit "Open browser" moves the chat to this computer: the page kept on any other
-			// one is forgotten (one write), so there is one kept page per conversation.
-			await store.clearOthers(userId, conversationId, machine.id).catch(() => undefined);
-			await store.set(machine.id, userId, conversationId, page);
 			await (deps.remember ?? rememberConversationDevice)(userId, conversationId, machine.id);
 		}
+		const page = pageOf(text, options.url ?? "about:blank");
 		return {
 			ok: true,
 			machine: machine.name,

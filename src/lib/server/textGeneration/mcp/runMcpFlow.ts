@@ -22,6 +22,7 @@ import type {
 	ChatCompletionMessageToolCall,
 } from "openai/resources/chat/completions";
 import type { Stream } from "openai/streaming";
+import { isPlaywrightConfig } from "$lib/server/browser/playwrightHints";
 import { buildToolPreprompt, unavailableConnectorsNotice } from "../utils/toolPrompt";
 import type { EndpointMessage } from "../../endpoints/endpoints";
 import { executeToolCalls, type NormalizedToolCall } from "./toolInvocation";
@@ -67,7 +68,6 @@ import {
 import { stripThink } from "$lib/utils/stripThink";
 import { getEnabledBuiltinTools, isNestedAgentTool, shouldSkipMcpFlow } from "../builtinTools";
 import { ARTIFACT_TOOL_NAME } from "../builtinTools/artifactTool";
-import { modelTakesImages } from "../builtinTools/browseTool";
 import { artifactsEnabledForTurn, artifactsModeForTurn, type ArtifactsMode } from "../artifacts";
 import { extractArtifactDraft } from "./artifactDraft";
 import { EXECUTE_CODE_TOOL_NAME } from "../builtinTools/executeCodeTool";
@@ -522,53 +522,6 @@ async function* runMcpFlowInner({
 	const agentOffer = artifactToolsEnabled ? await agentSessionsOffer(locals) : undefined;
 	const agentSessions = agentOffer && "offered" in agentOffer ? agentOffer.offered : undefined;
 	const agentToolsWhy = agentOffer && "reason" in agentOffer ? agentOffer.reason : "";
-	// Browser use (ADR 0116): the switch, then the user's online machines that run a browser.
-	const browse = artifactToolsEnabled
-		? await (async () => {
-				const { browseMachinesFor } = await import("$lib/server/browser/availability");
-				const { browserSettings } = await import("$lib/server/browser/settings");
-				const { ceilingOf } = await import("$lib/server/browser/policy");
-				const machines = await browseMachinesFor(locals);
-				// A desktop window with its link up is a browser too (ADR 0122): the turn names it by id,
-				// and it must be this user's, on this session, and linked to this process.
-				const { windowForTurn } = await import("$lib/server/browser/windowRegistry");
-				const windowId = locals?.browserWindowId;
-				const window = browserSettings().enabled ? windowForTurn(locals) : undefined;
-				// A window the turn names but this process does not hold: with several replicas another
-				// probably holds it, so refuse; with one it is simply gone (`windowRefusal`).
-				let refusal: string | undefined;
-				if (windowId && !window && !locals?.scheduledRun && browserSettings().enabled) {
-					const { chatReplicas } = await import("$lib/server/code/relay/facts");
-					const { windowRefusal } = await import("$lib/server/browser/windowTarget");
-					const replicas = chatReplicas();
-					logger.info({ replicas }, "[browse] the turn's window is not linked here");
-					refusal = windowRefusal({
-						windowId,
-						hasWindow: false,
-						scheduledRun: false,
-						replicas,
-					});
-				}
-				if (machines.length === 0 && !window && !refusal) return undefined;
-				return {
-					machines,
-					...(refusal ? { refusal } : {}),
-					...(window ? { window } : {}),
-					settings: browserSettings(),
-					ceiling: ceilingOf(toolApprovalPolicy),
-					unattended: Boolean(locals?.scheduledRun),
-					language: locals?.locale,
-					chatModelSeesImages: modelTakesImages(model, forceMultimodal),
-					userId: locals?.user?._id,
-					token: turnToken,
-					// The user's own words: the only thing a `machine` hint may be checked against.
-					latestUserText: () =>
-						String(
-							[...messages].reverse().find((message) => message.from === "user")?.content ?? ""
-						),
-				};
-			})()
-		: undefined;
 	const builtinTools = getEnabledBuiltinTools({
 		conv,
 		...(imageGeneration ? { imageGeneration } : {}),
@@ -622,7 +575,6 @@ async function* runMcpFlowInner({
 		...(locals?.scheduledRun ? { unattended: true } : {}),
 		...(locals?.user && schedulesEnabled() ? { scheduling: { timezone: locals.timezone } } : {}),
 		...(agentSessions ? { agentSessions } : {}),
-		...(browse ? { browse } : {}),
 	});
 	// Skills (Phase 1, ADR 0072): the `load_skill` builtin joins when the
 	// turn has any enabled skill, so the model loads a body mid-turn through
@@ -951,6 +903,14 @@ async function* runMcpFlowInner({
 		// One line for each connector the assistant can load (ADR 0104).
 		const catalogNotice = connectorCatalogNotice(turnConnectors);
 		if (catalogNotice) prepromptPieces.push(catalogNotice);
+		// The user's browser, when this turn has one loaded (ADR 0144): said once, plainly, so a request
+		// to look at or do something on a site leads to browser_* calls with no coaxing.
+		const browserServer = servers.find((s) => isPlaywrightConfig(s));
+		if (browserServer) {
+			prepromptPieces.push(
+				`BROWSER: the user has a browser on their computer ("${browserServer.name}"). When they ask you to look something up on a website, open a page, read it or do something there, use its browser_* tools (start with browser_navigate, then browser_snapshot) instead of answering from memory; they are asked before anything that commits.`
+			);
+		}
 		if (typeof userPreprompt === "string" && userPreprompt.trim().length > 0) {
 			prepromptPieces.push(userPreprompt);
 		}

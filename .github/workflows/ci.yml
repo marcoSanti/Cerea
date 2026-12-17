@@ -305,8 +305,8 @@ jobs:
           else
             echo "sandbox=false" >> "$GITHUB_OUTPUT"
           fi
-          # the browser runtime (ADR 0116): its sources, the bundle galopin embeds, or this workflow
-          if grep -qE '^(browser-runtime/|agent/internal/browserrt/|src/lib/server/browser/|\.github/workflows/ci\.yml$)' <<<"$changed"; then
+          # the old browser runtime, kept only as the desktop bridge smoke's driver (ADR 0144): its sources, or this workflow
+          if grep -qE '^(browser-runtime/|\.github/workflows/ci\.yml$)' <<<"$changed"; then
             echo "browser=true" >> "$GITHUB_OUTPUT"
           else
             echo "browser=false" >> "$GITHUB_OUTPUT"
@@ -388,9 +388,10 @@ jobs:
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/v1/health && break; sleep 1; done
           SANDBOX_INTEGRATION_URL=http://127.0.0.1:8080 npx vitest run --project=server src/lib/server/codeExecution/sandboxSessions.integration.spec.ts || { tail -40 "$RUNNER_TEMP/manager.log"; exit 1; }
 
-  # The browser runtime (ADR 0116), browser-runtime/: format, strict types, its tests against local
-  # fixture pages in a real Chromium, and a check that the bundle galopin embeds is the one the
-  # sources make. Nothing here touches an external site.
+  # The retired browser runtime (ADR 0116, retired by ADR 0144), browser-runtime/: nothing ships it
+  # any more; it stays as the driver of the desktop app's bridge smoke tests (desktop/scripts) and
+  # its fixture pages. Format, strict types and its own tests against local fixture pages in a real
+  # Chromium. Nothing here touches an external site.
   browser-runtime:
     needs: changes
     if: github.event_name != 'schedule' && needs.changes.outputs.browser == 'true'
@@ -411,19 +412,6 @@ jobs:
       - run: npx playwright-core install --with-deps chromium
       # Hosted runners restrict user namespaces, so Chromium's sandbox is off for the fixtures.
       - run: npm test
-        env:
-          CEREA_TEST_NO_SANDBOX: "1"
-      - name: The embedded bundle is current
-        run: |
-          npm run bundle
-          git diff --exit-code -- ../agent/internal/browserrt
-      # The browsing loop against the real runtime and this Chromium, on the timesheet fixture
-      # (src/lib/server/browser/spaTask.e2e.spec.ts): skipped where there is no Chromium, so it runs here.
-      - name: The browsing loop completes the fixture task
-        working-directory: .
-        run: |
-          npm ci
-          npx vitest run src/lib/server/browser/spaTask.e2e.spec.ts
         env:
           CEREA_TEST_NO_SANDBOX: "1"
 

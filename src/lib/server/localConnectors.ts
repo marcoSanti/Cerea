@@ -6,6 +6,7 @@ import { isMachineOnline } from "$lib/server/code/machines";
 import { localConnectorsEnabled } from "$lib/server/codeEnabled";
 import { localConnectorId } from "$lib/server/mcp/localUrl";
 import { serversOf, servesLocalConnectors } from "$lib/server/mcp/local";
+import { HEADLESS_MARKER } from "$lib/server/browser/availability";
 import { isBrowserServer, PLAYWRIGHT_BROWSER_SERVER } from "$lib/server/browser/contract";
 import { machineMode } from "$lib/types/machineProtocol";
 import type { CodeDevice } from "$lib/types/CodeAgent";
@@ -58,11 +59,14 @@ async function machineView(device: CodeDevice): Promise<LocalMachineView> {
 			...(server.allowedTools ? { allowedTools: server.allowedTools } : {}),
 		}));
 	const runtime = servers.find((server) => isBrowserServer(server.name));
+	// The retired runtime (`cerea-browser`) answers nothing the chat can use: the computer's galopin
+	// replaces it at its next `browser setup` (the desktop app runs it at start).
+	const retired = runtime?.name !== PLAYWRIGHT_BROWSER_SERVER;
 	const browser = !runtime
 		? undefined
 		: !online
 			? ("offline" as const)
-			: runtime.state === "ready"
+			: runtime.state === "ready" && !retired
 				? device.browserLease && device.browserLease.until.getTime() > Date.now()
 					? ("busy" as const)
 					: ("ready" as const)
@@ -79,14 +83,10 @@ async function machineView(device: CodeDevice): Promise<LocalMachineView> {
 		...(device.mcpServersAt ? { serversAt: device.mcpServersAt.toISOString() } : {}),
 		servers: views,
 		...(browser ? { browser } : {}),
-		...(browser && runtime
-			? {
-					browserEngine:
-						runtime.name === PLAYWRIGHT_BROWSER_SERVER
-							? ("playwright" as const)
-							: ("cerea" as const),
-				}
-			: {}),
+		...(browser && retired ? { browserRetired: true as const } : {}),
 		...(browser && device.browserDefault ? { browserDefault: true } : {}),
+		...(browser && runtime?.description?.includes(HEADLESS_MARKER)
+			? { browserHeadless: true }
+			: {}),
 	};
 }

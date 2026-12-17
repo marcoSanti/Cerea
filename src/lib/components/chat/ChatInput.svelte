@@ -15,6 +15,9 @@
 	} from "$lib/components/overlay/styles";
 	import LucideImage from "~icons/lucide/image";
 	import LucideCamera from "~icons/lucide/camera";
+	import OpenBrowserModal from "./OpenBrowserModal.svelte";
+	import { listBrowserComputers, type BrowserComputer } from "$lib/browserApi";
+	import LucideGlobe from "~icons/lucide/globe";
 	import LucideFile from "~icons/lucide/file";
 	import LucideMicrophone from "~icons/lucide/mic";
 	import LucideWand from "~icons/lucide/wand-sparkles";
@@ -23,9 +26,6 @@
 	import LucideChevronRight from "~icons/lucide/chevron-right";
 	import LucideLibrary from "~icons/lucide/library";
 	import UrlFetchModal from "./UrlFetchModal.svelte";
-	import OpenBrowserModal from "./OpenBrowserModal.svelte";
-	import { listBrowserComputers, type BrowserComputer } from "$lib/browserApi";
-	import LucideGlobe from "~icons/lucide/globe";
 	import LucideMic from "~icons/lucide/mic";
 	import PermissionShield from "./PermissionShield.svelte";
 	import { fileMatchesAllowlist } from "$lib/utils/mimeMatch";

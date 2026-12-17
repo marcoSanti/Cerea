@@ -574,18 +574,23 @@ sensitive; the focus check lives in the service worker.
 
 Full reference: [docs/dev/push-notifications.md](docs/dev/push-notifications.md).
 
-### Browser use (ADR 0116)
+### Browser use (ADR 0144, ADR 0116)
 
-The `browse` tool runs a sub-agent on a computer's `cerea-browser` MCP server
-(contract in `contract.ts`). One task per computer (a lease on the device row);
-actions are classified and commits ask for approval, held in process. `browse`
-is an external built-in and not a sub-agent tool.
+The chat model drives a computer's browser itself: a computer offers Microsoft's Playwright MCP as the
+managed local connector `cerea-playwright` (`galopin browser setup` and `enable`; it shows as
+"Browser · on <computer>"), and every call it makes passes Cerea's gate (`playwrightGate.ts`) before it
+is sent. The gate classifies the call (`classifier.ts`), applies the rules (`policy.ts`: reads and typing
+run, commits ask, the site lists, "allow on this site for this chat" in `kept.ts`) and asks through
+`approvals.ts`. Nothing on the machine decides an approval. One task holds a computer's browser at a
+time (`playwrightLease.ts`); downloads reach the conversation through `cerea-files`
+(`playwrightDownloads.ts`). The old `browse` tool, its sub-agent loop and the `cerea-browser` runtime
+are gone; their messages still render (`BrowseCard`, the `Browse` update type), and the tool name stays
+reserved (`BROWSE_TOOL_NAME`).
 
-Full reference: [docs/dev/browser-use.md](docs/dev/browser-use.md). An `upload` action puts one
-file of the conversation into a page: always a commit that asks, resolved like a `$file`
-reference, never covered by a site list (draft ADR 0127).
+Full reference: [docs/dev/browser-use.md](docs/dev/browser-use.md). An upload is always a commit that
+asks and is never covered by a site list (draft ADR 0127).
 
-**Desktop app (Electron):** `desktop/`. The embedded browser is driven by browser-runtime through a CDP bridge in the app's main process over a Unix socket, never a debugging port. Design, decision and security rules: [docs/dev/desktop-app.md](docs/dev/desktop-app.md).
+**Desktop app (Electron):** `desktop/`. The embedded browser is driven by Playwright MCP (galopin's `mcp-launch`) through a CDP bridge in the app's main process over a Unix socket, never a debugging port. Design, decision and security rules: [docs/dev/desktop-app.md](docs/dev/desktop-app.md).
 
 ### The plan tool and sub-agents
 

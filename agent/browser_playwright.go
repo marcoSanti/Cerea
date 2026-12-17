@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"galopin/internal/browserrt"
 	"galopin/internal/mcpconn"
+	"galopin/internal/pwmcp"
 )
 
 // The Playwright engine (ADR 0144): Microsoft's @playwright/mcp, driven by the chat model itself,
@@ -56,17 +56,14 @@ type playwrightInfo struct {
 }
 
 // desktopConnectFile is the desktop app's endpoint file when this computer is the app's: given on
-// the command line, or already recorded by the app's own setup (browser.json, the same detection
-// the cerea engine's connect mode uses). Empty for a CLI or standalone computer.
+// the command line, or already recorded (by this setup, or on a computer being migrated from the
+// retired runtime, in its browser.json). Empty for a CLI or standalone computer.
 func desktopConnectFile(p browserPaths, f browserFlags, fromSetup bool) (string, error) {
 	cf := f.connectFile
 	if cf == "" && fromSetup {
-		if b, err := readBrowserInfo(p); err == nil {
-			cf = b.ConnectFile
-		}
+		cf = legacyConnectFile(p)
 	}
-	if cf == "" && !fromSetup {
-		// enable: what this engine's own setup recorded
+	if cf == "" {
 		if pw, err := readPlaywrightInfo(p); err == nil {
 			cf = pw.ConnectFile
 		}
@@ -81,7 +78,7 @@ func playwrightMCPVersion() string {
 	var p struct {
 		Dependencies map[string]string `json:"dependencies"`
 	}
-	_ = json.Unmarshal(browserrt.PlaywrightMCPPackageJSON, &p)
+	_ = json.Unmarshal(pwmcp.PackageJSON, &p)
 	return p.Dependencies["@playwright/mcp"]
 }
 
@@ -123,7 +120,22 @@ try {
 } finally { await rm(dir, { recursive: true, force: true }); }
 `
 
+// playwrightSetup installs the browser and, on a computer that still has the retired runtime, moves
+// it over (browser_migrate.go).
 func playwrightSetup(ctx context.Context, env *browserEnv, f browserFlags) error {
+	p := pathsFor(env.stateDir)
+	legacy := env.hasLegacyBrowser(p)
+	old := env.legacyEntry()
+	if err := playwrightInstall(ctx, env, f); err != nil {
+		return err
+	}
+	if !legacy {
+		return nil
+	}
+	return migrateLegacyBrowser(env, f, p, old)
+}
+
+func playwrightInstall(ctx context.Context, env *browserEnv, f browserFlags) error {
 	p := pathsFor(env.stateDir)
 	node, err := env.lookPath("node")
 	if err != nil {
@@ -147,11 +159,11 @@ func playwrightSetup(ctx context.Context, env *browserEnv, f browserFlags) error
 		return err
 	}
 	tighten(p.dir)
-	if err := writeFileAtomic(filepath.Join(p.pwDir, "package.json"), browserrt.PlaywrightMCPPackageJSON, 0o600); err != nil {
+	if err := writeFileAtomic(filepath.Join(p.pwDir, "package.json"), pwmcp.PackageJSON, 0o600); err != nil {
 		return err
 	}
 	// The lock carries each tarball's sha512: `npm ci` installs those exact artifacts or fails.
-	if err := writeFileAtomic(filepath.Join(p.pwDir, "package-lock.json"), browserrt.PlaywrightMCPLock, 0o600); err != nil {
+	if err := writeFileAtomic(filepath.Join(p.pwDir, "package-lock.json"), pwmcp.Lock, 0o600); err != nil {
 		return err
 	}
 	pinned := playwrightMCPVersion()
@@ -176,7 +188,7 @@ func playwrightSetup(ctx context.Context, env *browserEnv, f browserFlags) error
 			return err
 		}
 		env.say("Playwright will drive the Cerea desktop app's browser panel (%s). No browser was installed.", connectFile)
-		env.say("Done. Next: galopin browser enable --engine playwright")
+		env.say("Done. Next: galopin browser enable")
 		return nil
 	}
 	browsersEnv := []string{"PLAYWRIGHT_BROWSERS_PATH=" + p.browsers}
@@ -236,18 +248,18 @@ func playwrightSetup(ctx context.Context, env *browserEnv, f browserFlags) error
 	if !st.Sandbox {
 		env.say("Note: the browser's sandbox does not work on this machine (a restricted user namespace or a container), so it will run without it. Pages it opens are then not isolated from your user account: use it for sites you trust, or fix the restriction and run setup again.")
 	}
-	env.say("Done. Next: galopin browser enable --engine playwright")
+	env.say("Done. Next: galopin browser enable")
 	return nil
 }
 
 func readPlaywrightInfo(p browserPaths) (*playwrightInfo, error) {
 	b, err := os.ReadFile(p.pwInfo)
 	if err != nil {
-		return nil, errors.New("the Playwright engine is not set up yet: run 'galopin browser setup --engine playwright' first")
+		return nil, errors.New("the Playwright engine is not set up yet: run 'galopin browser setup' first")
 	}
 	var info playwrightInfo
 	if err := json.Unmarshal(b, &info); err != nil {
-		return nil, fmt.Errorf("%s is unreadable: run 'galopin browser setup --engine playwright' again", p.pwInfo)
+		return nil, fmt.Errorf("%s is unreadable: run 'galopin browser setup' again", p.pwInfo)
 	}
 	return &info, nil
 }
@@ -283,7 +295,7 @@ func playwrightEnable(env *browserEnv, f browserFlags) error {
 		return err
 	}
 	if _, err := os.Stat(p.pwCLI); err != nil {
-		return errors.New("the Playwright engine is not installed: run 'galopin browser setup --engine playwright' first")
+		return errors.New("the Playwright engine is not installed: run 'galopin browser setup' first")
 	}
 	connectFile, err := desktopConnectFile(p, f, false)
 	if err != nil {
@@ -307,18 +319,24 @@ func playwrightEnable(env *browserEnv, f browserFlags) error {
 	tighten(p.dir)
 	tighten(p.pwProfile)
 	tighten(p.pwOut)
+	// Cerea reads this to say, for Open browser, that there is no window to show a page in.
+	description := "Browser for Cerea's chat, Playwright MCP (managed by 'galopin browser'; do not edit)"
+	if headless {
+		description += "; the browser runs without a window"
+	}
 	entry := browserEntry{
 		Command:      info.Node,
 		Args:         playwrightArgs(p, info, headless, noSandbox),
 		Env:          map[string]string{"PLAYWRIGHT_BROWSERS_PATH": p.browsers},
-		Description:  "Browser for Cerea's chat, Playwright MCP (managed by 'galopin browser'; do not edit)",
+		Description:  description,
 		AllowedTools: playwrightTools,
+		Cwd:          p.pwOut,
 	}
 	raw, _ := json.Marshal(entry)
 	if _, err := editMcpServers(env.mcpPath, playwrightConnectorName, raw); err != nil {
 		return err
 	}
-	env.dropOtherEngine(browserConnectorName)
+	env.dropLegacyEntry()
 	mode := "with a window"
 	if headless {
 		mode = "headless"
@@ -329,7 +347,7 @@ func playwrightEnable(env *browserEnv, f browserFlags) error {
 	if noSandbox {
 		env.say("Chromium runs without its sandbox on this machine.")
 	}
-	env.say("galopin picks the change up by itself if it is running; otherwise start it with 'galopin run'. Switch back with 'galopin browser enable --engine cerea'.")
+	env.say("galopin picks the change up by itself if it is running; otherwise start it with 'galopin run'.")
 	return nil
 }
 
@@ -361,15 +379,16 @@ func playwrightEnableDesktop(env *browserEnv, p browserPaths, connectFile string
 		Env:          map[string]string{},
 		Description:  "Browser for Cerea's chat, Playwright MCP in the Cerea desktop app (managed by 'galopin browser'; do not edit)",
 		AllowedTools: playwrightTools,
+		Cwd:          p.pwOut,
 	}
 	raw, _ := json.Marshal(entry)
 	if _, err := editMcpServers(env.mcpPath, playwrightConnectorName, raw); err != nil {
 		return err
 	}
-	env.dropOtherEngine(browserConnectorName)
+	env.dropLegacyEntry()
 	env.say("Enabled the local connector %q in %s (the Cerea desktop app's browser panel).", playwrightConnectorName, env.mcpPath)
 	env.say("Downloads and screenshots go to %s", p.pwOut)
-	env.say("Open the desktop app for the browser to answer. Switch back with 'galopin browser enable --engine cerea'.")
+	env.say("Open the desktop app for the browser to answer.")
 	return nil
 }
 
@@ -387,7 +406,7 @@ func playwrightLaunch(env *browserEnv, f browserFlags) error {
 		return err
 	}
 	if _, err := os.Stat(p.pwCLI); err != nil {
-		return errors.New("the Playwright engine is not installed: run 'galopin browser setup --engine playwright' first")
+		return errors.New("the Playwright engine is not installed: run 'galopin browser setup' first")
 	}
 	raw, err := os.ReadFile(f.connectFile)
 	if err != nil {
@@ -403,6 +422,11 @@ func playwrightLaunch(env *browserEnv, f browserFlags) error {
 	tighten(p.pwOut)
 	// By environment, not argv: any local user can read a process's arguments with ps (macOS, Linux
 	// without hidepid), but not its environment. @playwright/mcp reads PLAYWRIGHT_MCP_CDP_ENDPOINT.
+	// Playwright MCP also allows file access under its working directory: make that the output folder,
+	// the only root.
+	if err := os.Chdir(p.pwOut); err != nil {
+		return err
+	}
 	argv := []string{info.Node, p.pwCLI, "--no-webmcp", "--output-dir", p.pwOut}
 	envv := []string{}
 	for _, kv := range os.Environ() {
@@ -413,31 +437,30 @@ func playwrightLaunch(env *browserEnv, f browserFlags) error {
 	return env.exec(info.Node, argv, append(envv, "PLAYWRIGHT_MCP_CDP_ENDPOINT="+endpoint))
 }
 
-// dropOtherEngine removes the other engine's entry: one engine at a time, since a browser profile
-// has one driver and Cerea offers one browser. Not finding it is the normal case.
-func (e *browserEnv) dropOtherEngine(name string) {
-	removed, err := editMcpServers(e.mcpPath, name, nil)
-	if err != nil {
-		e.say("Could not remove the %q entry from %s: %v", name, e.mcpPath, err)
-		return
-	}
-	if removed {
-		e.say("Replaced the local connector %q (one browser engine at a time).", name)
-	}
-}
-
-func playwrightStatus(ctx context.Context, env *browserEnv, p browserPaths, entry *mcpconn.Entry) error {
+func playwrightStatus(ctx context.Context, env *browserEnv) error {
+	p := pathsFor(env.stateDir)
 	line := func(k, v string) { env.say("%-12s %s", k+":", v) }
-	line("engine", "playwright (Playwright MCP, driven by the chat model)")
+	line("browser", "Playwright MCP, driven by the chat model")
+	var entry *mcpconn.Entry
+	if entries, err := mcpconn.Load(env.mcpPath, os.LookupEnv); err == nil {
+		for _, e := range entries {
+			switch e.Name {
+			case playwrightConnectorName:
+				entry = e
+			case legacyBrowserConnectorName:
+				line("old runtime", "the retired \"cerea-browser\" entry is still in mcp.json (run 'galopin browser setup' to replace it)")
+			}
+		}
+	}
 	if v := installedPlaywrightMCP(p); v == "" {
-		line("playwright", "not installed (run 'galopin browser setup --engine playwright')")
+		line("playwright", "not installed (run 'galopin browser setup')")
 	} else if v != playwrightMCPVersion() {
 		line("playwright", "@playwright/mcp "+v+" (this galopin pins "+playwrightMCPVersion()+"; run setup)")
 	} else {
 		line("playwright", "@playwright/mcp "+v)
 	}
 	if info, err := readPlaywrightInfo(p); err != nil {
-		line("browser", "not checked (run 'galopin browser setup --engine playwright')")
+		line("chrome", "not checked (run 'galopin browser setup')")
 	} else {
 		sandbox := "sandboxed"
 		if !info.Sandbox {
@@ -447,7 +470,11 @@ func playwrightStatus(ctx context.Context, env *browserEnv, p browserPaths, entr
 		if info.Browser == "chrome" {
 			label = "Google Chrome " + info.Version + " (installed)"
 		}
-		line("browser", fmt.Sprintf("%s, %s; node %s", label, sandbox, info.NodeVer))
+		line("chrome", fmt.Sprintf("%s, %s; node %s", label, sandbox, info.NodeVer))
+	}
+	if entry == nil {
+		line("registered", "no (run 'galopin browser enable')")
+		return nil
 	}
 	if entry.Invalid != "" {
 		line("registered", "yes, but invalid: "+entry.Invalid)

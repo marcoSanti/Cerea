@@ -2,7 +2,7 @@
 // galopin's launcher, as a chat would. Run under xvfb: `npm run smoke`.
 //
 //   1. the app starts with a profile and writes its per-start endpoint file
-//   2. the real galopin sets the engine up in connect mode (`browser setup/enable --engine playwright
+//   2. the real galopin sets the engine up in connect mode (`browser setup/enable
 //      --connect-file`), and mcp.json holds the launcher entry, never the endpoint
 //   3. a chat-less MCP client starts the entry exactly as galopin would (command + args from mcp.json)
 //      and drives navigate, snapshot and click on a local page; the page is a tab of the app's browser
@@ -144,14 +144,8 @@ try {
 	step("the app started and wrote its per-start endpoint file");
 
 	// 2. the real galopin, connect mode
-	galopinRun("setup", "--engine", "playwright", "--connect-file", endpointFile);
-	const enabled = galopinRun(
-		"enable",
-		"--engine",
-		"playwright",
-		"--mcp-config",
-		join(state, "mcp.json")
-	);
+	galopinRun("setup", "--connect-file", endpointFile);
+	const enabled = galopinRun("enable", "--mcp-config", join(state, "mcp.json"));
 	assert.ok(
 		!enabled.includes(secret) && !enabled.includes("/cdp/"),
 		"enable never prints the endpoint"
@@ -258,9 +252,10 @@ try {
 		"Playwright to report the finished download",
 		20_000
 	);
-	// Playwright prints it relative to its working directory (the app's, ../..): resolve like it
+	// Playwright prints it relative to its working directory, which galopin sets to the output
+	// folder (playwright-out) so that folder is its only file root: resolve like it
 	const reported = dlPath;
-	dlPath = resolve(root, dlPath);
+	dlPath = resolve(pwOut, dlPath);
 	assert.ok(
 		dlPath.startsWith(pwOut + "/") && existsSync(dlPath),
 		`the download is inside playwright-out: ${reported} -> ${dlPath}`

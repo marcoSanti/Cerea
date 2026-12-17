@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"galopin/internal/browserrt"
 	"galopin/internal/mcpconn"
+	"galopin/internal/pwmcp"
 )
 
 func pwEntry(t *testing.T, r *fakeBrowserRig) browserEntry {
@@ -36,24 +36,24 @@ func argAfter(args []string, flag string) string {
 
 func TestPlaywrightSetupInstallsThePinnedLockedPackageAndIsIdempotent(t *testing.T) {
 	r := newBrowserRig(t)
-	if err := r.run(t, "setup", "--engine", "playwright"); err != nil {
+	if err := r.run(t, "setup"); err != nil {
 		t.Fatal(err)
 	}
 	p := pathsFor(r.state)
-	if got, _ := os.ReadFile(filepath.Join(p.pwDir, "package-lock.json")); string(got) != string(browserrt.PlaywrightMCPLock) {
+	if got, _ := os.ReadFile(filepath.Join(p.pwDir, "package-lock.json")); string(got) != string(pwmcp.Lock) {
 		t.Error("the lockfile was not written")
 	}
 	var pkg struct {
 		Dependencies map[string]string `json:"dependencies"`
 	}
-	if err := json.Unmarshal(browserrt.PlaywrightMCPPackageJSON, &pkg); err != nil {
+	if err := json.Unmarshal(pwmcp.PackageJSON, &pkg); err != nil {
 		t.Fatal(err)
 	}
 	// A pin, not a range.
 	if v := pkg.Dependencies["@playwright/mcp"]; v == "" || strings.ContainsAny(v, "^~*<>|x") {
 		t.Errorf("@playwright/mcp must be pinned exactly: %q", v)
 	}
-	if !strings.Contains(string(browserrt.PlaywrightMCPLock), "sha512-") {
+	if !strings.Contains(string(pwmcp.Lock), "sha512-") {
 		t.Error("the lock carries no integrity hashes")
 	}
 	npmRuns := 0
@@ -68,16 +68,12 @@ func TestPlaywrightSetupInstallsThePinnedLockedPackageAndIsIdempotent(t *testing
 	if npmRuns != 1 {
 		t.Errorf("npm ran %d times", npmRuns)
 	}
-	// The cerea runtime is not touched.
-	if _, err := os.Stat(p.bundle); err == nil {
-		t.Error("the playwright engine's setup wrote the cerea runtime")
-	}
 	info, err := readPlaywrightInfo(p)
 	if err != nil || info.Browser != "chromium" || !info.Sandbox {
 		t.Fatalf("%+v %v", info, err)
 	}
 	// Twice: nothing is installed again.
-	if err := r.run(t, "setup", "--engine", "playwright"); err != nil {
+	if err := r.run(t, "setup"); err != nil {
 		t.Fatal(err)
 	}
 	npmRuns = 0
@@ -97,7 +93,7 @@ func TestPlaywrightSetupInstallsThePinnedLockedPackageAndIsIdempotent(t *testing
 func TestPlaywrightSetupUsesChromeWhenItStartsAndNeedsNode(t *testing.T) {
 	r := newBrowserRig(t)
 	r.chrome = true
-	if err := r.run(t, "setup", "--engine", "playwright"); err != nil {
+	if err := r.run(t, "setup"); err != nil {
 		t.Fatal(err)
 	}
 	info, _ := readPlaywrightInfo(pathsFor(r.state))
@@ -109,25 +105,22 @@ func TestPlaywrightSetupUsesChromeWhenItStartsAndNeedsNode(t *testing.T) {
 	}
 	r2 := newBrowserRig(t)
 	r2.hasNode = false
-	if err := r2.run(t, "setup", "--engine", "playwright"); err == nil || !strings.Contains(err.Error(), "Node.js is not installed") {
+	if err := r2.run(t, "setup"); err == nil || !strings.Contains(err.Error(), "Node.js is not installed") {
 		t.Errorf("%v", err)
 	}
 	r3 := newBrowserRig(t)
 	r3.nodeVersion = "v20.1.0"
-	if err := r3.run(t, "setup", "--engine", "playwright"); err == nil || !strings.Contains(err.Error(), "too old") {
+	if err := r3.run(t, "setup"); err == nil || !strings.Contains(err.Error(), "too old") {
 		t.Errorf("%v", err)
 	}
 }
 
-func TestPlaywrightEnableWritesTheManagedEntryInPlaceOfTheCereaOne(t *testing.T) {
+func TestPlaywrightEnableWritesTheManagedEntryAndKeepsTheRest(t *testing.T) {
 	r := newBrowserRig(t)
-	if err := r.run(t, "enable", "--engine", "playwright"); err == nil || !strings.Contains(err.Error(), "setup --engine playwright") {
+	if err := r.run(t, "enable"); err == nil || !strings.Contains(err.Error(), "setup") {
 		t.Fatalf("enable before setup: %v", err)
 	}
 	if err := r.run(t, "setup"); err != nil {
-		t.Fatal(err)
-	}
-	if err := r.run(t, "setup", "--engine", "playwright"); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(r.mcp, []byte(`{"extra":{"keep":true},"mcpServers":{"notes":{"command":"x"}}}`), 0o640); err != nil {
@@ -136,16 +129,7 @@ func TestPlaywrightEnableWritesTheManagedEntryInPlaceOfTheCereaOne(t *testing.T)
 	if err := r.run(t, "enable"); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := readServers(t, r.mcp)[browserConnectorName]; !ok {
-		t.Fatal("cerea engine not enabled")
-	}
-	if err := r.run(t, "enable", "--engine", "playwright"); err != nil {
-		t.Fatal(err)
-	}
 	servers := readServers(t, r.mcp)
-	if _, ok := servers[browserConnectorName]; ok {
-		t.Error("two engines at once: cerea-browser is still there")
-	}
 	if _, ok := servers["notes"]; !ok || len(servers) != 2 {
 		t.Errorf("servers %v", servers)
 	}
@@ -154,6 +138,10 @@ func TestPlaywrightEnableWritesTheManagedEntryInPlaceOfTheCereaOne(t *testing.T)
 	}
 	p := pathsFor(r.state)
 	e := pwEntry(t, r)
+	// Playwright MCP allows file access under its working directory too: the output folder is the only root.
+	if e.Cwd != pathsFor(r.state).pwOut {
+		t.Errorf("the entry's cwd is %q, not the output folder", e.Cwd)
+	}
 	if e.Command != "/fake/bin/node" || e.Args[0] != p.pwCLI {
 		t.Errorf("%s %v", e.Command, e.Args)
 	}
@@ -204,43 +192,32 @@ func TestPlaywrightEnableWritesTheManagedEntryInPlaceOfTheCereaOne(t *testing.T)
 	if len(got.AllowedTools) != len(playwrightTools) || !contains(got.AllowedTools, "browser_navigate") || !contains(got.AllowedTools, "browser_evaluate") {
 		t.Errorf("ceiling %v", got.AllowedTools)
 	}
-	// Back to cerea: the playwright entry goes.
-	if err := r.run(t, "enable", "--engine", "cerea"); err != nil {
-		t.Fatal(err)
-	}
-	servers = readServers(t, r.mcp)
-	if _, ok := servers[playwrightConnectorName]; ok {
-		t.Error("two engines at once: cerea-playwright is still there")
-	}
-	if _, ok := servers[browserConnectorName]; !ok || len(servers) != 2 {
-		t.Errorf("servers %v", servers)
-	}
 }
 
 func TestPlaywrightEnableHeadlessWithoutADisplayChromeAndNoSandbox(t *testing.T) {
 	r := newBrowserRig(t)
 	r.chrome = true
 	r.chromeSelfTest = `{"ok":true,"sandbox":false,"version":"142.0.7"}`
-	if err := r.run(t, "setup", "--engine", "playwright"); err != nil {
+	if err := r.run(t, "setup"); err != nil {
 		t.Fatal(err)
 	}
 	r.env.getenv = func(string) string { return "" }
-	if err := r.run(t, "enable", "--engine", "playwright"); err != nil {
+	if err := r.run(t, "enable"); err != nil {
 		t.Fatal(err)
 	}
 	args := pwEntry(t, r).Args
 	if !contains(args, "--headless") || !contains(args, "--no-sandbox") || argAfter(args, "--browser") != "chrome" {
 		t.Errorf("args %v", args)
 	}
-	if err := r.run(t, "enable", "--engine", "playwright", "--headed"); err == nil || !strings.Contains(err.Error(), "needs a display") {
+	if err := r.run(t, "enable", "--headed"); err == nil || !strings.Contains(err.Error(), "needs a display") {
 		t.Errorf("headed without a display: %v", err)
 	}
 	r.env.getenv = func(k string) string { return map[string]string{"DISPLAY": ":0"}[k] }
-	if err := r.run(t, "enable", "--engine", "playwright", "--headless"); err != nil || !contains(pwEntry(t, r).Args, "--headless") {
+	if err := r.run(t, "enable", "--headless"); err != nil || !contains(pwEntry(t, r).Args, "--headless") || !strings.Contains(pwEntry(t, r).Description, "runs without a window") {
 		t.Errorf("--headless: %v", err)
 	}
 	// With a display, working sandbox, and --no-sandbox asked for.
-	if err := r.run(t, "enable", "--engine", "playwright", "--no-sandbox"); err != nil || !contains(pwEntry(t, r).Args, "--no-sandbox") {
+	if err := r.run(t, "enable", "--no-sandbox"); err != nil || !contains(pwEntry(t, r).Args, "--no-sandbox") {
 		t.Errorf("--no-sandbox: %v", err)
 	}
 }
@@ -249,8 +226,8 @@ func TestPlaywrightEngineFlagsAreChecked(t *testing.T) {
 	r := newBrowserRig(t)
 	for _, args := range [][]string{
 		{"enable", "--engine", "selenium"},
-		{"setup", "--engine", "playwright", "--bundled"},
-		{"setup", "--engine", "playwright", "--connect-file", "relative/path"},
+		{"setup", "--bundled"},
+		{"setup", "--connect-file", "relative/path"},
 	} {
 		if err := r.run(t, args...); err == nil {
 			t.Errorf("%v accepted", args)
@@ -260,10 +237,10 @@ func TestPlaywrightEngineFlagsAreChecked(t *testing.T) {
 
 func TestPlaywrightDisableRemovesEitherEngineAndKeepsTheProfile(t *testing.T) {
 	r := newBrowserRig(t)
-	if err := r.run(t, "setup", "--engine", "playwright"); err != nil {
+	if err := r.run(t, "setup"); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.run(t, "enable", "--engine", "playwright"); err != nil {
+	if err := r.run(t, "enable"); err != nil {
 		t.Fatal(err)
 	}
 	r.out.Reset()
@@ -297,16 +274,10 @@ func TestBrowserStatusNamesTheEngine(t *testing.T) {
 	if err := r.run(t, "status"); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(r.out.String(), "engine:") || !strings.Contains(r.out.String(), "cerea") {
+	if !strings.Contains(r.out.String(), "Playwright MCP") {
 		t.Errorf("%s", r.out.String())
 	}
 
-	if err := r.run(t, "setup", "--engine", "playwright"); err != nil {
-		t.Fatal(err)
-	}
-	if err := r.run(t, "enable", "--engine", "playwright"); err != nil {
-		t.Fatal(err)
-	}
 	r.env.check = func(_ context.Context, cfg mcpconn.Config, name string) (*mcpconn.CheckResult, error) {
 		if name != playwrightConnectorName {
 			t.Errorf("checked %s", name)
@@ -318,7 +289,7 @@ func TestBrowserStatusNamesTheEngine(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := r.out.String()
-	for _, want := range []string{"engine:", "playwright (Playwright MCP", "@playwright/mcp " + playwrightMCPVersion(), "responding:", "yes (Playwright 1.66.0, 22 tools)"} {
+	for _, want := range []string{"browser:", "Playwright MCP, driven by the chat model", "@playwright/mcp " + playwrightMCPVersion(), "responding:", "yes (Playwright 1.66.0, 22 tools)"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("status lacks %q:\n%s", want, out)
 		}
@@ -333,7 +304,7 @@ func TestBrowserStatusNamesTheEngine(t *testing.T) {
 }
 
 func TestPlaywrightIsNeverAnAgentSessionConnector(t *testing.T) {
-	if !isBrowserConnector(playwrightConnectorName) || !isBrowserConnector(browserConnectorName) || isBrowserConnector("notes") {
+	if !isBrowserConnector(playwrightConnectorName) || !isBrowserConnector(legacyBrowserConnectorName) || isBrowserConnector("notes") {
 		t.Error("isBrowserConnector")
 	}
 }
@@ -343,6 +314,7 @@ func TestPlaywrightIsNeverAnAgentSessionConnector(t *testing.T) {
 const fakeEndpoint = "ws+unix:///run/user/1000/cerea/bridge.sock:/cdp/SECRETSECRETSECRET"
 
 type launched struct {
+	cwd  string
 	path string
 	argv []string
 	envv []string
@@ -360,9 +332,13 @@ func (l *launched) endpoint() string {
 func rigWithLauncher(t *testing.T, r *fakeBrowserRig) *launched {
 	t.Helper()
 	got := &launched{}
+	// mcp-launch changes the working directory; put it back when the test ends.
+	orig, _ := os.Getwd()
+	t.Cleanup(func() { _ = os.Chdir(orig) })
 	r.env.executable = func() (string, error) { return "/opt/cerea/galopin", nil }
 	r.env.exec = func(path string, argv, envv []string) error {
 		got.path, got.argv, got.envv = path, argv, envv
+		got.cwd, _ = os.Getwd()
 		return nil
 	}
 	return got
@@ -372,7 +348,7 @@ func TestPlaywrightDesktopSetupInstallsOnlyTheMCPAndEnableWritesTheLauncherEntry
 	r := newBrowserRig(t)
 	rigWithLauncher(t, r)
 	cf := filepath.Join(r.state, "profile", "cdp-endpoint")
-	if err := r.run(t, "setup", "--engine", "playwright", "--connect-file", cf); err != nil {
+	if err := r.run(t, "setup", "--connect-file", cf); err != nil {
 		t.Fatal(err)
 	}
 	if r.ranChromiumInstall() {
@@ -391,7 +367,7 @@ func TestPlaywrightDesktopSetupInstallsOnlyTheMCPAndEnableWritesTheLauncherEntry
 	if err := os.WriteFile(r.mcp, []byte(`{"mcpServers":{"cerea-browser":{"command":"old"}}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.run(t, "enable", "--engine", "playwright"); err != nil {
+	if err := r.run(t, "enable"); err != nil {
 		t.Fatal(err)
 	}
 	e := pwEntry(t, r)
@@ -402,8 +378,8 @@ func TestPlaywrightDesktopSetupInstallsOnlyTheMCPAndEnableWritesTheLauncherEntry
 	if strings.Join(e.Args, " ") != strings.Join(want, " ") {
 		t.Errorf("args %v", e.Args)
 	}
-	if _, still := readServers(t, r.mcp)[browserConnectorName]; still {
-		t.Error("cerea-browser was kept beside cerea-playwright: one driver at a time")
+	if _, still := readServers(t, r.mcp)[legacyBrowserConnectorName]; still {
+		t.Error("cerea-browser was kept beside cerea-playwright: one browser at a time")
 	}
 	if len(e.AllowedTools) != len(playwrightTools) {
 		t.Errorf("tools %v", e.AllowedTools)
@@ -423,14 +399,14 @@ func TestPlaywrightDesktopIsDetectedFromTheAppsOwnBrowserSetup(t *testing.T) {
 	r := newBrowserRig(t)
 	rigWithLauncher(t, r)
 	cf := filepath.Join(r.state, "profile", "cdp-endpoint")
-	// the app's own setup records the connect file in browser.json (the cerea engine's connect mode)
+	// the app's own setup records the connect file in browser.json
 	if err := r.run(t, "setup", "--connect-file", cf); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.run(t, "setup", "--engine", "playwright"); err != nil {
+	if err := r.run(t, "setup"); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.run(t, "enable", "--engine", "playwright"); err != nil {
+	if err := r.run(t, "enable"); err != nil {
 		t.Fatal(err)
 	}
 	if got := argAfter(pwEntry(t, r).Args, "--connect-file"); got != cf {
@@ -441,10 +417,10 @@ func TestPlaywrightDesktopIsDetectedFromTheAppsOwnBrowserSetup(t *testing.T) {
 func TestPlaywrightStandaloneKeepsItsOwnProfileLaunchWithoutAConnectFile(t *testing.T) {
 	r := newBrowserRig(t)
 	rigWithLauncher(t, r)
-	if err := r.run(t, "setup", "--engine", "playwright"); err != nil {
+	if err := r.run(t, "setup"); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.run(t, "enable", "--engine", "playwright"); err != nil {
+	if err := r.run(t, "enable"); err != nil {
 		t.Fatal(err)
 	}
 	e := pwEntry(t, r)
@@ -457,7 +433,7 @@ func TestMcpLaunchReadsTheEndpointAtOpenAndNeverPrintsIt(t *testing.T) {
 	r := newBrowserRig(t)
 	got := rigWithLauncher(t, r)
 	cf := filepath.Join(r.state, "cdp-endpoint")
-	if err := r.run(t, "setup", "--engine", "playwright", "--connect-file", cf); err != nil {
+	if err := r.run(t, "setup", "--connect-file", cf); err != nil {
 		t.Fatal(err)
 	}
 	// no file yet (the app is not running): a plain message, no exec
@@ -486,6 +462,9 @@ func TestMcpLaunchReadsTheEndpointAtOpenAndNeverPrintsIt(t *testing.T) {
 				t.Errorf("argv (readable with ps) holds the endpoint: %v", got.argv)
 			}
 		}
+		if want, _ := filepath.EvalSymlinks(p.pwOut); got.cwd != want {
+			t.Errorf("the launcher's working directory is %q, not the output folder %q", got.cwd, want)
+		}
 		if argAfter(got.argv, "--output-dir") != p.pwOut || !contains(got.argv, "--no-webmcp") || contains(got.argv, "--caps") {
 			t.Errorf("flags %v", got.argv)
 		}
@@ -502,7 +481,7 @@ func TestMcpLaunchRefusesAMalformedEndpointWithoutQuotingIt(t *testing.T) {
 	r := newBrowserRig(t)
 	got := rigWithLauncher(t, r)
 	cf := filepath.Join(r.state, "cdp-endpoint")
-	if err := r.run(t, "setup", "--engine", "playwright", "--connect-file", cf); err != nil {
+	if err := r.run(t, "setup", "--connect-file", cf); err != nil {
 		t.Fatal(err)
 	}
 	for _, body := range []string{"http://127.0.0.1:9222/devtools/browser/TOPSECRET", "ws+unix:///s:/cdp/TOPSECRET extra", ""} {

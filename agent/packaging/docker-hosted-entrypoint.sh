@@ -30,7 +30,7 @@ if [ -d "$seed/ms-playwright" ]; then
     export PLAYWRIGHT_BROWSERS_PATH="$state/browser/ms-playwright"
 fi
 # An environment started by an earlier image may still offer the chat's browser: take it away, once.
-if grep -qs '"cerea-browser"' "$state/mcp.json" 2>/dev/null; then
+if grep -qs '"cerea-\(browser\|playwright\)"' "$state/mcp.json" 2>/dev/null; then
     galopin browser disable >&2 && echo "galopin-hosted: the chat's browser was switched off here (Chromium and Playwright stay for your agents)" >&2 \
         || echo "galopin-hosted: could not switch the chat's browser off" >&2
 fi

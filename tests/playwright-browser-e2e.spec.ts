@@ -2,8 +2,8 @@
  * The chat drives the Playwright browser end to end, with approvals (ADR 0144, #666 + #667).
  *
  * Nothing is stubbed between the chat and the page except the model: a real `galopin run
- * --connectors-only`, paired to the app, with `galopin browser setup --engine playwright` and
- * `enable --engine playwright --headless` run as a user would run them (the real pinned
+ * --connectors-only`, paired to the app, with `galopin browser setup` and
+ * `enable --headless` run as a user would run them (the real pinned
  * `@playwright/mcp`, headless Chromium), a local page with a form, and a
  * scripted model that calls the browser tools. What is read back is what the user sees (the
  * approval card, with its screenshot) and what the page's own server received.
@@ -229,12 +229,9 @@ test.describe("the chat drives the Playwright browser", () => {
 		await page.getByRole("button", { name: "Send message" }).click();
 	}
 
-	const loadBrowser = async (page: Page, mock: MockOpenAIControl, id: string) => {
-		await turn(page, mock, id, [{ name: "load_tools", args: { connectors: [SERVER] } }], "Loaded.");
-		await expect(page.locator('[data-message-role="assistant"]').last()).toContainText("Loaded.", {
-			timeout: 90_000,
-		});
-	};
+	// The browser's tools are in every turn and its switch is on from the start (ADR 0144): nothing
+	// to load, and no `load_tools` call in the script.
+	const loadBrowser = async (_page: Page, _mock: MockOpenAIControl, _id: string) => {};
 
 	const card = (page: Page) => page.getByTestId("browse-approval");
 

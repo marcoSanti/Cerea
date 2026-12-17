@@ -32,7 +32,6 @@ import type { Caller } from "$lib/server/knowledge/service";
 import type { WriteTargets } from "$lib/server/knowledge/assistantFiles";
 import { WEB_FETCH_TOOL_NAME } from "./fetchUrlUtils";
 import { configuredBackend } from "$lib/server/fetching";
-import { createBrowseTool, type BrowseToolParams } from "./browseTool";
 import type { BuiltinTool } from "./types";
 import { EXTERNAL_BUILTIN_TOOLS, withUntrustedSuffix } from "../untrusted";
 
@@ -63,7 +62,7 @@ export { TRANSCRIBE_TOOL_NAME } from "./transcribeTool";
 export { VIEW_IMAGE_TOOL_NAME } from "./viewImageTool";
 export { GENERATE_IMAGE_TOOL_NAME } from "./generateImageTool";
 export { SCHEDULE_TOOL_NAME } from "./scheduleTool";
-export { BROWSE_TOOL_NAME } from "./browseTool";
+export { BROWSE_TOOL_NAME } from "./toolNames";
 export {
 	AGENT_SESSIONS_TOOL_NAME,
 	AGENT_START_TOOL_NAME,
@@ -265,12 +264,6 @@ export function getEnabledBuiltinTools(params: {
 	agentSessions?: {
 		access?: () => Promise<import("./agentSessionTools").AgentAccess>;
 	};
-	/**
-	 * Browser use (`browse`, ADR 0116): present only when the deployment switch is on and the
-	 * caller found an online machine of the user's with a browser runtime
-	 * (`browseMachinesFor`, a network read like the others). Absent offers no tool.
-	 */
-	browse?: BrowseToolParams;
 }): BuiltinTool[] {
 	const tools: BuiltinTool[] = [];
 
@@ -504,15 +497,6 @@ export function getEnabledBuiltinTools(params: {
 
 	if (params.agentSessions && params.toolsEnabled) {
 		tools.push(...createAgentSessionBuiltins({ access: params.agentSessions.access }));
-	}
-
-	// A computer, or this app's own window (ADR 0122), or a refusal the tool must still say aloud.
-	if (
-		params.browse &&
-		params.toolsEnabled &&
-		(params.browse.machines.length > 0 || params.browse.window || params.browse.refusal)
-	) {
-		tools.push(createBrowseTool(params.browse));
 	}
 
 	// External tools carry the guard sentence in their description (untrusted.ts).

@@ -114,7 +114,7 @@ galopin auth     sign in again with no re-enroll ('login', alias 'refresh'),
 galopin serve    the local refreshing proxy shim alone (opencode with no /code panel)
 galopin run      serve, plus supervise opencode (or an ACP agent) and dial out to Cerea
 galopin models   'models refresh': re-discover the gateway's models, no re-enroll
-galopin browser  'setup', 'enable', 'disable', 'status': the browser Cerea's browse tool drives
+galopin browser  'setup', 'enable', 'disable', 'status': the browser Cerea's chat drives (Playwright MCP)
                  on this machine (see below)
 galopin policy   show, or locally tighten, this machine's policy.json
 galopin licenses the third-party licence notices compiled into the binary
@@ -500,36 +500,35 @@ policy is never writable over the link (§4). The **file editor is on by default
 (`enroll --no-file-write` turns it off; `enroll --allow-file-write` is accepted and
 restates the default).
 
-## The browser runtime: `galopin browser`
+## The browser: `galopin browser`
 
-ADR 0116. `browser-runtime/` at the repository root is a Node/TypeScript MCP server
-(Playwright's AI snapshot, pinned, with our own runtime around it: pruned snapshots
-with stable refs, diffs, batched actions with approval checks, model-free extract,
-screenshots, downloads). `npm run bundle` there writes one ES module into
-`internal/browserrt/`, which galopin embeds (a test fails when it is stale), so the
-binary carries its runtime and needs no source checkout.
+ADR 0144 (it replaced ADR 0116's own runtime, `cerea-browser`, and the `browse` tool). galopin installs
+Microsoft's `@playwright/mcp` into its own directory and offers it to the chat as the local connector
+`cerea-playwright`; the chat model drives it and Cerea's gate judges every call (nothing here decides an
+approval).
 
 ```
-galopin browser setup     check Node (20+), write the runtime and install playwright-core
-                          and Chromium into <state dir>/browser, try the browser once
-galopin browser enable    add the local connector "cerea-browser" to mcp.json (persistent
-                          profile in <state dir>/browser/profile; a window when there is a display)
+galopin browser setup     check Node (22.18+), install the pinned @playwright/mcp (npm ci from a lockfile)
+                          into <state dir>/browser/playwright-mcp, and Chrome or Chromium; try it once.
+                          A computer with the retired "cerea-browser" entry is moved over (see below)
+galopin browser enable    add the local connector "cerea-playwright" to mcp.json (profile in
+                          <state dir>/browser/playwright-profile; a window when there is a display)
 galopin browser disable   remove it (the profile stays; --remove-profile deletes it)
-galopin browser status    installed, registered, key fetched, answering
+galopin browser status    installed, registered, answering
 ```
 
-It uses the existing local-connector path (§10 of PROTOCOL.md): the entry is a stdio server
-that galopin starts when the chat opens it. Just before it starts, galopin fetches the
-device's approval key with the machine call `browser.key` (PROTOCOL.md §10.7) and writes it
-0600 to `<state dir>/browser/key`; the runtime verifies Cerea's signed approvals with it.
-Nothing is installed system-wide. See `docs/browser-runtime.md`.
+It uses the existing local-connector path (§10 of PROTOCOL.md): the entry is a stdio server that
+galopin starts when the chat opens it. Nothing is installed system-wide. See `docs/browser-runtime.md`.
 
-### The Playwright engine (ADR 0144)
+**Moving off the retired runtime** (`browser_migrate.go`): `setup` replaces a `cerea-browser` entry with
+`cerea-playwright` (headless or headed as it was), moves the old profile (`browser/profile`, with its
+logins) to `browser/playwright-profile` when that does not exist, and deletes `browser/runtime`, the
+approval key and `browser.json`. `--engine playwright` is accepted and does nothing; other values fail. galopin changed: note it for `galopin-last-changed.sh` at release.
 
-`--engine playwright` on `setup` and `enable` swaps the runtime for Microsoft's `@playwright/mcp`,
-driven by the chat model itself as the local connector `cerea-playwright` (never both engines:
-`enable` replaces the other entry, `disable` removes either). `setup` installs the exact version
-`internal/browserrt/playwrightmcp/package.json` pins, with `npm ci` against the lockfile beside it
+### The Playwright browser (ADR 0144)
+
+`enable` writes the entry (`disable` removes it, and a retired `cerea-browser` one). `setup` installs the exact version
+`internal/pwmcp/package.json` pins, with `npm ci` against the lockfile beside it
 (sha512 per tarball), into `<state dir>/browser/playwright-mcp`; it prefers an installed Chrome
 (`--browser chrome`) and otherwise downloads Playwright's Chromium into galopin's directory. The
 entry launches with `--user-data-dir <state dir>/browser/playwright-profile`, `--output-dir

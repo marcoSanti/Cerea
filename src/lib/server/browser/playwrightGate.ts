@@ -49,7 +49,7 @@ import type { ResolvedFile } from "$lib/server/textGeneration/mcp/fileReferences
 import type { FileToStage, StagedFile } from "./stageFile";
 import { PLAYWRIGHT_SERVER, isPlaywrightConfig } from "./playwrightHints";
 
-/** The name the managed entry goes by in a machine's `mcp.json` (galopin `browser enable --engine playwright`). */
+/** The name the managed entry goes by in a machine's `mcp.json` (galopin `browser enable`). */
 export { PLAYWRIGHT_SERVER, isPlaywrightConfig };
 
 /**

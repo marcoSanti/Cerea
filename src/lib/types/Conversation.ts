@@ -24,9 +24,8 @@ export interface Conversation extends Timestamps {
 	loadedConnectors?: string[];
 
 	/**
-	 * The computer this conversation browses on (ADR 0116, `browser/machineChoice.ts`): set when a
-	 * browse task or the composer's "Open browser" used one, and from then on the only one this
-	 * conversation uses (it never jumps to another; a user's own "Open browser" is the way to move).
+	 * The computer this conversation's "Open browser" used (`browser/machineChoice.ts`): from then on the
+	 * composer's Open browser offers it first.
 	 */
 	browserDeviceId?: string;
 

@@ -197,7 +197,7 @@ export async function localConnectorViews(userId: ObjectId): Promise<McpConnecto
 	const switches = await loadSwitches(userId);
 	return devices.flatMap((device, index) => {
 		const online = isMachineOnline(device._id.toString());
-		// The browser runtime (ADR 0116) is the `browse` tool's, never a connector of the user's own.
+		// The retired browser runtime (ADR 0116, ADR 0144) is never a connector of the user's own.
 		return lists[index].servers
 			.filter((server) => !isBrowserRuntimeServer(server.name))
 			.map((server) =>
@@ -257,7 +257,7 @@ export async function resolveLocalSelection(options: {
 		const device = byId.get(deviceId);
 		// Not this person's, or not paired any more: nothing to say about it.
 		if (!device) continue;
-		// The browser runtime is reached by `browse` only; no chat connector can name it.
+		// The retired browser runtime cannot be named by a chat connector.
 		if (isBrowserRuntimeServer(server)) continue;
 		const name = localDisplayName(server, device.name);
 		// The same server name on two machines with the same label: the first listed wins (C169).

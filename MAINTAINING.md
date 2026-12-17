@@ -342,10 +342,6 @@ serve` holds hundreds of MB of RSS and the extraction lands in RAM.
   0.67.10 caps fallback, 0.67.11 and 0.67.12 provider identity, ADR 0125),
   and each was announced as the fix. Verify the user-visible result end to
   end; a test that stubs the layer under suspicion proves nothing about it.
-- **Building galopin's embedded runtime with `node_modules` symlinked from
-  another worktree.** `npm run bundle` in `browser-runtime` then writes
-  different path comments into the bundle, and CI's embed check fails
-  (0.67.8). Run `npm ci` in the worktree first.
 - **A new engine or provider: say per model which models go through galopin's
   proxy** (ADR 0125). A blanket stamp is the 0.67.11 hole.
 - **Rerunning past a flaky test is not a fix.** C171, C173, C183 and C192

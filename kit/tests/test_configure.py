@@ -478,7 +478,7 @@ class TestFreshInstall(unittest.TestCase):
         self.assertEqual(build(existing=on).values["CHAT_BROWSER_ENABLED"], "true")
         self.assertEqual(build(existing=on, browser=False).values["CHAT_BROWSER_ENABLED"], "")
         compose = (ROOT / "compose.yaml").read_text()
-        for key in ("ENABLED", "MODEL", "MAX_STEPS", "MAX_TOKENS", "MAX_SECONDS", "SITES_ALLOW", "SITES_DENY"):
+        for key in ("ENABLED", "MAX_FILE_MB", "SITES_ALLOW", "SITES_DENY"):
             self.assertIn(f"CHAT_BROWSER_{key}: ${{CHAT_BROWSER_{key}:-}}", compose)
             self.assertIn(f"CHAT_BROWSER_{key}=", (ROOT / ".env.example").read_text())
 

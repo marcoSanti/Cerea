@@ -210,8 +210,9 @@ tools, not the pages: a tool you leave out has no app either.
 
 ## A browser as a local connector
 
-`galopin browser enable` offers a browser to Cerea's `browse` tool as the well-known
-local connector `cerea-browser`: it adds the entry to this same `mcp.json` (the
+`galopin browser enable` offers a browser to Cerea's chat as the well-known
+local connector `cerea-playwright` (Microsoft's Playwright MCP; the chat shows it as "Browser · on
+<computer>"): it adds the entry to this same `mcp.json` (the
 entry is managed by galopin; leave it alone, and remove it with `galopin browser
 disable`) and the chat never lists it among your own connectors. Setting it up,
 signing in to sites and what it refuses are in [The browser on your

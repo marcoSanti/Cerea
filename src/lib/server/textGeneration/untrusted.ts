@@ -43,7 +43,7 @@ export const EXTERNAL_BUILTIN_TOOLS: ReadonlySet<string> = new Set([
 	// What a background task wrote from the web and connectors (ADR 0143).
 	"task_read",
 	"tasks",
-	// What a browsing sub-agent read on the web (ADR 0116).
+	// What the retired `browse` sub-agent read on the web (ADR 0116): the name stays reserved.
 	"browse",
 	// Earlier chats of the project, written by its members and by models (ADR 0139).
 	"search_past_chats",

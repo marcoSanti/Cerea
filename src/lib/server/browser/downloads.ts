@@ -21,7 +21,14 @@ import { MessageUpdateType, type MessageFileUpdate } from "$lib/types/MessageUpd
 import { DEFAULT_MAX_FILE_BYTES, type DownloadResult } from "./contract";
 import { overLimit } from "./fileTransfer";
 import { browserFileMemory, fileMemoryBudget } from "./byteBudget";
-import type { BrowseFile } from "./loop";
+
+export interface BrowseFile {
+	name: string;
+	size: number;
+	/** The note the chat model reads: where the file went, or why it did not. */
+	note: string;
+	saved: boolean;
+}
 
 export interface SaveDownloadsContext {
 	conversationId: ObjectId;

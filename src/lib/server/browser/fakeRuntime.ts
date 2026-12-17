@@ -1,15 +1,12 @@
 /**
  * A fake browser runtime for tests: the contract (`contract.ts`) over a scripted page model, in
  * process. It stands in for the engine on a user's machine, so the loop, the approvals and the
- * downloads are tested end to end without a browser.
+ * downloads are tested end to end without a browser. After ADR 0144 it serves the file-transfer and
+ * download tests (`fileTransfer.spec.ts`, `downloads*.spec.ts`).
  *
  * It behaves like the real runtime where the contract says so: refs are stable, `diff` reports
  * only what changed since the last snapshot (a full snapshot after navigation), `act` stops at
- * the first failure, and **a commit-class action without a grant matching it exactly is refused**
- * (the runtime's own half of ADR 0116 §4, using the same classifier and digest as Cerea).
- *
- * `asRuntimeCall()` serves the same behaviour at the wire level (JSON text, MCP image blocks), so
- * `McpBrowserRuntime` is tested against it too.
+ * the first failure (it no longer checks approval grants: the gate that does is Cerea's own).
  */
 
 import {
@@ -35,18 +32,12 @@ import {
 	type Snapshot,
 	type SnapshotElement,
 	BrowserRuntimeError,
-	browserActionSchema,
-	extractRequestSchema,
-	fileReadRequestSchema,
-	fileWriteRequestSchema,
 	type FileChunk,
 	type FileReadRequest,
 	type FileWriteRequest,
 	type FileWriteResult,
 } from "./contract";
 import { createHash, randomBytes } from "node:crypto";
-import { actionDigest, classifyAction } from "./classifier";
-import { verifyGrant } from "./grants";
 
 function originOf(url: string): string {
 	try {
@@ -56,7 +47,6 @@ function originOf(url: string): string {
 		return "";
 	}
 }
-import type { RuntimeCall } from "./runtimeClient";
 
 export interface FakeEffect {
 	/** Navigate to the page with this id. */
@@ -93,9 +83,6 @@ export interface FakePage {
 	/** The page refuses an anonymous automated browser: snapshot and diff say so (it never blocks `act`). */
 	blocked?: { kind: string; hint: string };
 }
-
-/** The device key the fake runtime verifies grants with. */
-export const FAKE_BROWSER_KEY = Buffer.alloc(32, 7);
 
 /** A 1x1 PNG. */
 export const TINY_PNG_BASE64 =
@@ -348,12 +335,7 @@ export class FakeBrowserRuntime implements BrowserRuntime {
 				results.push({ ok: false, error: `No tab ${action.tab}.` });
 				break;
 			}
-			const ctx = {
-				element: element ? this.strip(element) : undefined,
-				currentUrl: this.current.url,
-				...(tabPage ? { tab: { id: tabPage.id, url: tabPage.url, title: tabPage.title } } : {}),
-			};
-			// The runtime's own refusals: a non-web address, and a commit without a valid grant.
+			// The runtime's own refusal: a non-web address.
 			if (
 				action.type === "navigate" &&
 				!/^https?:\/\//i.test(action.url) &&
@@ -363,40 +345,6 @@ export class FakeBrowserRuntime implements BrowserRuntime {
 				break;
 			}
 			const grant = approvals?.find((a) => a.index === index);
-			if (classifyAction(action, ctx).class === "commit") {
-				if (!grant) {
-					results.push({ ok: false, refused: "approval_required", error: "approval required" });
-					break;
-				}
-				const checked = verifyGrant(
-					this.options.key ?? FAKE_BROWSER_KEY,
-					grant,
-					this.options.now?.() ?? Date.now()
-				);
-				if (checked === "expired") {
-					results.push({ ok: false, refused: "approval_expired", error: "approval expired" });
-					break;
-				}
-				if (checked === "bad" || grant.digest !== actionDigest(action, ctx)) {
-					results.push({
-						ok: false,
-						refused: "approval_mismatch",
-						error: "approval does not match",
-					});
-					break;
-				}
-				if (this.options.spendGrants && !grant.id.startsWith("site:")) {
-					if (this.spent.has(grant.id)) {
-						results.push({
-							ok: false,
-							refused: "approval_mismatch",
-							error: "This approval was already used for an earlier action.",
-						});
-						break;
-					}
-					this.spent.add(grant.id);
-				}
-			}
 			const outcome = this.perform(action, element, downloads, index, grant?.id);
 			results.push(outcome);
 			if (!outcome.ok) break;
@@ -728,62 +676,5 @@ export class FakeBrowserRuntime implements BrowserRuntime {
 
 	async keepAlive(): Promise<void> {
 		this.pings += 1;
-	}
-
-	/** The same runtime at the wire level: what an MCP server would answer, for `McpBrowserRuntime`. */
-	asRuntimeCall(): RuntimeCall {
-		return async (tool, args) => {
-			const json = (value: unknown) => ({
-				text: JSON.stringify(value),
-				isError: false as const,
-			});
-			try {
-				switch (tool) {
-					case "snapshot":
-						return json(await this.snapshot());
-					case "diff":
-						return json(await this.diff());
-					case "act": {
-						const actions = (args.actions as unknown[]).map((a) => browserActionSchema.parse(a));
-						return json(await this.act(actions, args.approvals as ApprovalGrant[] | undefined));
-					}
-					case "extract":
-						return json(await this.extract(extractRequestSchema.parse(args)));
-					case "query":
-						return json(await this.query({ selector: String(args.selector ?? "") }));
-					case "screenshot": {
-						const shot = await this.screenshot(args.ref as string | undefined);
-						return {
-							text: "",
-							isError: false,
-							content: [{ type: "image", data: shot.base64, mimeType: shot.mime }],
-						};
-					}
-					case "download":
-						return json(await this.download());
-					case "file_read":
-						return json(await this.fileRead(fileReadRequestSchema.parse(args)));
-					case "file_write":
-						return json(await this.fileWrite(fileWriteRequestSchema.parse(args)));
-					case "tabs":
-						return json(await this.tabs(args.deny ? { deny: args.deny as string[] } : undefined));
-					case "resume":
-						return json(await this.resume(String(args.token ?? "")));
-					case "control":
-						return json(await this.control({ wait: args.wait === true }));
-					case "open":
-						return json(
-							await this.open({
-								...(typeof args.url === "string" ? { url: args.url } : {}),
-								...(Array.isArray(args.deny) ? { deny: args.deny as string[] } : {}),
-							})
-						);
-					case "end_task":
-						return json(await this.endTask(args.keep === true ? { keep: true } : undefined));
-				}
-			} catch (err) {
-				return { text: err instanceof Error ? err.message : String(err), isError: true };
-			}
-		};
 	}
 }

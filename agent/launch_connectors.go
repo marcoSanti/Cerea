@@ -349,7 +349,7 @@ func (ls *launchSession) startLaunchConnectors(ctx context.Context) *launchConne
 		hub = mcpconn.New(mcpconn.Config{
 			Path: path, StateDir: ls.stateDir, Lookup: os.LookupEnv,
 			Logf:         func(f string, a ...any) { ls.logf(f, a...) },
-			LocalExclude: map[string]bool{browserConnectorName: true, playwrightConnectorName: true},
+			LocalExclude: map[string]bool{playwrightConnectorName: true, legacyBrowserConnectorName: true},
 		})
 		src.local.hub = hub
 	}

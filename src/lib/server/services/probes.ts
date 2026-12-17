@@ -458,12 +458,9 @@ export async function probeMail(): Promise<ProbeResult> {
 export async function probeBrowser(): Promise<ProbeResult> {
 	const settings = browserSettings();
 	if (!settings.enabled) return off();
-	const model = settings.model || undefined;
 	if (!localConnectorsEnabled()) return { health: "degraded", note: "browser_needs_connectors" };
 	if (!sealingAvailable()) return { health: "degraded", note: "browser_needs_key" };
-	return model
-		? { health: "ok", note: "browser_model", param: shortParam(model) }
-		: { health: "ok", note: "browser_ok" };
+	return { health: "ok", note: "browser_ok" };
 }
 
 export async function probeLocal(): Promise<ProbeResult> {

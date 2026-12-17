@@ -32,7 +32,8 @@ import {
 import { localConnectorsEnabled } from "$lib/server/codeEnabled";
 import { connectorBlurb } from "./connectorBlurb";
 import { resolveLocalSelection, localConnectorViews } from "./local";
-import { isFilesConnectorId } from "./localUrl";
+import { isFilesConnectorId, isPlaywrightConnectorId } from "./localUrl";
+import { mongoChoiceStore } from "$lib/server/browser/machineChoice";
 import { nameClashLosers, type NameCandidate } from "./nameClashes";
 import { connectorNameKey } from "$lib/utils/connectorName";
 
@@ -262,11 +263,30 @@ export async function resolveConnectors(userId: ObjectId | undefined): Promise<R
 			const views = listed;
 			// A computer's server named like another connector, or like another computer's, loses.
 			const taken = new Set(connectors.map((c) => connectorNameKey(c.name)));
+			// The browser is offered the way `browse` was: its tools are in every turn, never behind
+			// `load_tools`. One computer's browser only, so the tool names do not collide: the user's
+			// default computer ("Use for browsing by default") when its browser is ready, else the first
+			// ready one. The others stay in the catalogue for `load_tools`.
+			const ready = [...views]
+				.filter(
+					(v) =>
+						wanted.includes(v.id) && isPlaywrightConnectorId(v.id) && v.local?.state === "ready"
+				)
+				.sort((a, b) => (a.id < b.id ? -1 : 1));
+			let loadedBrowser: string | undefined = ready[0]?.id;
+			if (ready.length > 1 && userId) {
+				const preferred = await mongoChoiceStore.defaultDevice(userId).catch(() => undefined);
+				loadedBrowser = ready.find((v) => v.id.split(":")[1] === preferred)?.id ?? loadedBrowser;
+			}
 			for (const view of [...views].sort((a, b) => (a.id < b.id ? -1 : 1))) {
 				if (!wanted.includes(view.id)) continue;
 				// On without being asked for: when the computer is off or has nothing to share, say
 				// nothing rather than add a notice to every turn.
-				if (isFilesConnectorId(view.id) && view.local?.state !== "ready") continue;
+				if (
+					(isFilesConnectorId(view.id) || isPlaywrightConnectorId(view.id)) &&
+					view.local?.state !== "ready"
+				)
+					continue;
 				const nameKey = connectorNameKey(view.name);
 				if (taken.has(nameKey)) {
 					blocked.push({ key: view.id, name: view.name, reason: "same name" });
@@ -279,7 +299,7 @@ export async function resolveConnectors(userId: ObjectId | undefined): Promise<R
 					key: view.id,
 					name: view.name,
 					kind: "local",
-					alwaysLoaded: false,
+					alwaysLoaded: view.id === loadedBrowser,
 					summary: summaryOf(view.local?.description, tools),
 					blurb: connectorBlurb(view.local?.description),
 					toolNames: tools.map((t) => t.name),

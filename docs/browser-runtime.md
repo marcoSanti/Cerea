@@ -1,202 +1,96 @@
 # The browser on your computer
 
-!!! info "For users who want Cerea's browse tool to use a browser on their own computer"
+!!! info "For users who want Cerea's chat to use a browser on their own computer"
 
-    `galopin browser` sets up and manages the browser that Cerea's `browse` tool
-    drives on a computer you control: your laptop, or a development server. For
-    what the tool does and how approvals work, see [Browser use](browser-use.md);
-    for local connectors in general, see [Local connectors](local-connectors.md).
+    `galopin browser` sets up and manages the browser that Cerea's chat drives on a computer you
+    control: your laptop, or a development server. For what the assistant does with it and how
+    approvals work, see [Browser use](browser-use.md); for local connectors in general, see
+    [Local connectors](local-connectors.md).
 
-The browser is a small program (the **browser runtime**) with a Chromium of its
-own. galopin offers it to the chat as a [local connector](local-connectors.md)
-named `cerea-browser`, so it travels over the link galopin already has: no port is
-opened. It keeps its **own profile** on your computer, so you can sign in to a
-site by hand once and the browse tool can use that session. Nothing is installed
-system-wide, and nothing is sent anywhere by the runtime itself (it has no
-telemetry).
+The browser is Microsoft's **Playwright MCP**, installed by galopin into its own directory and
+offered to the chat as a [local connector](local-connectors.md) named `cerea-playwright`, so it
+travels over the link galopin already has: no port is opened. It keeps its **own profile** on your
+computer, so you can sign in to a site by hand once and the assistant can use that session. Nothing is
+installed system-wide, and nothing is sent anywhere by the browser itself (it has no telemetry).
+
+(Until ADR 0144 the browser was Cerea's own runtime, `cerea-browser`, driven by a `browse` tool. It is
+gone: see "Moving from the old browser" below.)
 
 ## Set it up
 
-You need Node.js 22.18 or newer (from [nodejs.org](https://nodejs.org) or your package
-manager) and a computer that [runs galopin](agent-machines.md).
+You need Node.js 22.18 or newer (from [nodejs.org](https://nodejs.org) or your package manager) and a
+computer that [runs galopin](agent-machines.md).
 
 ```sh
 galopin browser setup     # once, and again after a galopin update
 galopin browser enable    # offer it to Cerea
 galopin browser status    # installed? offered? answering?
+galopin browser disable   # take it away again (the profile and its logins are kept)
 ```
 
-`setup` writes the runtime into `<config-dir>/galopin/browser/runtime`, installs
-its npm dependency there (a pinned `playwright-core`, installed with `npm ci` from a lockfile that
-carries the tarball's sha512, so that exact file is fetched or the install fails), starts the browser once to check
-it works, and prints each step.
+`setup` writes the pinned package files into `<config-dir>/galopin/browser/playwright-mcp`, installs
+`@playwright/mcp` there with `npm ci` from a lockfile that carries every tarball's sha512 (those exact
+files are fetched or the install fails), starts the browser once to check it works, and prints each step.
 
-- **An installed Google Chrome is used when there is one**, and then no browser is
-  downloaded at all. It runs with galopin's own profile, never your own Chrome profile
-  (which is locked while Chrome runs and private to you).
-- Only when there is no Chrome, or it will not start under the runtime, or you ask for it
-  with `setup --bundled`, is Playwright's Chromium downloaded into
+- **An installed Google Chrome is used when there is one**, and then no browser is downloaded at all.
+  It runs with galopin's own profile, never your own Chrome profile (which is locked while Chrome runs
+  and private to you).
+- Only when there is no Chrome, or it will not start, is Playwright's Chromium downloaded into
   `<config-dir>/galopin/browser/ms-playwright`.
-- If an earlier setup downloaded Chromium and Chrome is now used, `setup` offers to remove
-  the downloaded copy; `setup --prune` removes it without asking.
-- `status` says which one is in use: "Google Chrome 142.0 (installed)" or "Chromium 158.0
-  (bundled)".
+- `enable` shows the window when the computer has a display; `enable --headless` never does (for a
+  server). `--no-sandbox` is added by itself when Chromium's sandbox does not work here (see below).
+- There is no engine choice: Playwright is the only browser. `--engine playwright` is still accepted and does nothing (older desktop apps pass it); any other `--engine` value fails.
 
-`enable` adds the `cerea-browser` entry to your `mcp.json` (every other entry is
-kept) and creates the profile in `<config-dir>/galopin/browser/profile`. The
-window is **shown when the computer has a display**, so you can watch and sign in;
-without one (a server) the browser runs headless. `--headed` and `--headless`
-choose. `galopin run` picks the change up by itself.
+galopin picks the change up by itself if it is running; otherwise start it with `galopin run`.
 
-`disable` removes the entry. The profile, with your logins, is kept unless you
-add `--remove-profile`.
+### What the browser may do (the ceiling)
+
+galopin launches Playwright MCP with no capability groups and a short list of tools: reading a page,
+clicking, typing, choosing, uploading a file from your shared folders, handling a dialog, tabs and
+screenshots. It does **not** offer `browser_run_code_unsafe` (arbitrary code in galopin),
+`browser_network_request` (full request headers, cookies included) or `browser_close`, and it has no
+coordinate clicks, cookie and storage access, network routing or devtools. That list is the most a
+compromised browser could do. What the assistant is **allowed** to do inside it is Cerea's decision,
+made before each call (see [Browser use](browser-use.md)).
 
 ## Signing in to a site
 
-Sign in once, by hand, in the profile's browser. With a window, `galopin browser
-enable --headed` and start a browse task that opens the site's sign-in page;
-sign in in the window. On a server, use a computer with a display for the first
-sign-in and copy the profile directory, or run the browser there with remote
-access of your own. The runtime never types your password: the browse tool does
-not know it.
+The browser keeps its own profile in `<config-dir>/galopin/browser/playwright-profile`. Sign in to a
+site once, by hand: with a window (`enable` on a computer with a display), or in the desktop app's
+panel. The assistant then works in that session. `galopin browser disable --remove-profile` deletes the
+profile and its logins.
 
-## Your own tabs, and keeping the last page
+## In the desktop app
 
-The browse task works in pages it opened itself. A tab you opened is never used unless
-you approve it: the agent can list the open tabs (`tabs`) and ask to use one
-(`use_tab`), which always raises an approval card (reason: your own tab). The tab is lent,
-not taken: when the task ends it is let go and never closed.
+With `--connect-file PATH` (the Cerea desktop app passes it), no browser is installed or tried: the
+entry starts `galopin browser mcp-launch`, which reads the app's per-start endpoint when the channel
+opens and starts Playwright MCP against the app's own browser panel (its logins, its live view and
+**Take over**) over a private socket. The endpoint is never written to `mcp.json` or the log. The app
+runs `setup` and `enable` for you at pairing.
 
-When a task ends, Cerea can ask the runtime to **keep the last page open**
-(`end_task` with `keep`). Only a page the task opened itself is kept (the `open` tool opens a page of its own with no task and returns the same kind of token, which is how Cerea's "Open browser" ties a page to a chat): **a tab you lent is
-never kept**, it is released and stays yours. The runtime gives back a random token, and a
-later task that presents it (`resume`) gets that page back with no new approval. If the
-page was **moved since** (a different address, query included; a fragment alone does not
-count), `resume` **refuses** with `page_changed`, gives back its title and address, and
-the token is spent: Cerea then asks you to lend the tab (`use_tab`) or opens a new one.
-Only a changed title still resumes, and says so. Without the token a kept page is just
-one of your tabs. A token works once, for 24 hours, and only while the page is open; the
-idle close never closes a kept page. When a task stops because the browser reached a site on
-the administrator's deny list, Cerea closes the page instead of keeping it.
+## Moving from the old browser
 
-## Verification steps (CAPTCHAs)
-
-The runtime recognises reCAPTCHA, hCaptcha, Cloudflare Turnstile and the common "verify
-you are human" pages, says so in the snapshot (`challenge`), and **refuses any action on
-the widget**, whatever approval comes with it: the user solves it, in the window. It does
-not try to solve or avoid them. It also pauses a random 150 to 600 ms between actions and
-batches (`--pace MIN-MAX`, or `--pace off`), as a person would.
-
-## Pages that refuse an anonymous browser (`blocked`)
-
-Besides `challenge` (which pauses the task for the user), the snapshot and the diff carry an
-optional `blocked: {kind, hint}` when the page refuses or degrades an anonymous automated
-browser: `unusual-traffic` (Google's `/sorry/` page on a Google host), `captcha` (a reCAPTCHA or
-hCaptcha frame or widget), `interstitial` (Cloudflare's "Just a moment..." check, which is served
-as a 403), `http-403` and `http-429` (the status of the page's own response). `hint` is one
-sentence for the model to pass on: accept the site's cookies or sign in to the site in the
-desktop browser panel, or take over. The text of the snapshot and of the diff says it too (`blocked: <kind> (<hint>)`). It never
-pauses a task and is never acted on: detection only reads the page (`src/blocked.ts`). The
-runtime changes nothing about how the browser presents itself (a test scans its sources for
-fingerprint changes). The field is additive and optional: an older Cerea strips it.
-
-## Reading pages: clickables, long fields, `query`, marks, settling
-
-All of this is fixed code of the runtime; no script of the agent's ever runs in a page.
-
-- **Clickables.** Playwright's snapshot drops an inline element with no role (an `<a>` with no
-  `href`, a `<span ng-click>`) and its pointer cursor with it. The runtime finds the elements that
-  show a pointer cursor or carry a click-handler attribute (`onclick`, `ng-click`, `@click`, ...),
-  have a short visible text and hold nothing else to click, and lists each as
-  `[c1] clickable "Name"` in its cell or block. A `c<N>` ref is checked against what the snapshot showed
-  when it is used: a page that changed since gives "not on this page any more", never a click
-  on something else. Only `click` works on one, and it is classified by its name like any control.
-- **Long values.** `value=` in a snapshot is cut at 500 characters and says how many there are;
-  `extract` with a field's ref and `query` return the whole value (up to 2000 characters from `query`).
-  Never a password's or a hidden field's.
-- **`query {selector, limit?}`.** `querySelectorAll` run by the runtime; for each match: text,
-  value, `href`, `name`, `type`, `id`, `title`, `placeholder`, `role`, `maxlength`, `aria-*`, its ref
-  (or `inside`, the nearest listed element). A read, capped at 50 matches.
-- **`screenshot {marks, maxWidth}`.** The marks are drawn **outside the page**: the runtime reads the
-  boxes of the listed controls (twice, before and after a plain screenshot), takes the screenshot with
-  nothing added to the page's DOM, and draws each ref on the picture in its own process (`marks.ts`, a
-  pure-JS compositor over the pinned `jpeg-js`). A page cannot observe, restyle or forge a label. A control whose
-  box moved between the two readings, is off the picture or has no area gets no label. The result is a JPEG, at
-  most `maxWidth` pixels wide.
-- **Settling.** After a navigation, click, fill, press or `wait_for` with no argument the runtime
-  waits until the page has loaded, no request is in flight and the DOM has been quiet for 250 ms, up to
-  8 seconds. Requests are counted from the browser's own events (WebSockets and event streams are not),
-  so there is no fixed sleep, and a page that never rests does not hold the call.
-
-## What the runtime refuses
-
-The runtime is the second line of defence behind Cerea's approvals. It checks
-every action itself:
-
-- an action that **submits a form, spends, sends, deletes, publishes or signs,
-  starts a download, uploads a file, or leaves the site** runs only with an approval that Cerea
-  signed for exactly that action on exactly that page (for an upload, for exactly that file: its
-  name, size and checksum; the runtime recomputes them from the bytes it was given); an approval that is
-  missing, expired, edited, for another action or already used is refused;
-- it never opens an address that is not `http` or `https` (no `file:`, `javascript:`
-  or `data:` pages), whatever was approved;
-- it dismisses JavaScript dialogs (`confirm` answers no) and says so, and it does
-  not open file pickers, so a page cannot hang a task;
-- page text is handed to the model as content, with hidden and look-alike
-  characters removed, never as instructions. A page can still say anything to
-  the model: it cannot approve its own buttons.
-
-Cerea gives the computer a **key** for these signatures the first time the browser
-is used (over the same link, `browser.key`; see `agent/PROTOCOL.md` §10.7). galopin
-keeps it in `<config-dir>/galopin/browser/key` (mode 0600) and the runtime reads
-it from there; `disable` deletes it. An approval can be used once: the runtime remembers
-the ones it has spent (until they expire) in `used-grants.json` in the same directory, so
-a restart does not forget them, and it refuses an approval whose expiry is more than 15
-minutes ahead of this computer's clock. The key is never shown, logged or put on a
-command line.
-
-## What the runtime cannot know
-
-The facts the runtime reports about a control (is it a submit button, which form does it
-belong to, where does its form send data, is it a download link) are read by a small script
-that runs **in the page's own JavaScript world**, because that is where the page's elements
-are. A hostile page can therefore lie about its own controls: make a submit button look
-like a plain one, or the other way round. This lets a page deceive the runtime only about
-that page: the runtime still judges the site the action runs on by the address the browser
-is actually at, a link's target and a form's action are resolved by the browser, and
-leaving the site, downloading and non-web addresses are decided from those, not from what
-the page says about itself. A page can attack its own site and no other. When the
-facts cannot be read at all (a page too busy to answer), the control is marked
-`metaUnknown` and treated as a commit.
-
-## One browser at a time
-
-The runtime has one browser (one profile) per computer, and galopin allows one
-channel to it at a time. Each browse task opens its own page, starting blank, and closes it
-when the task ends (or after ten minutes without a call); a page you opened is never
-used, and a page the task opened that leaves the site is reported, not followed. Two tasks at once
-on one computer are refused by Cerea. If you also open the same profile in
-another Chromium, the runtime says the profile is already in use.
+On a computer that still has the old `cerea-browser` entry, `galopin browser setup` finishes the move:
+it replaces the entry with `cerea-playwright` (with a window or headless as the old one was), **moves
+the old profile, with its logins, to the new browser** when the new profile does not exist yet, and
+deletes the old runtime and its approval key. Where the desktop app's panel is the browser, the panel's
+logins are the ones used; a standalone browser's old profile stays where it is. The desktop app runs
+the move at its next start. A computer whose galopin was not updated keeps the old entry, which the chat
+no longer uses (Connectors says so).
 
 ## Sandbox
 
-Chromium runs in its own sandbox when the computer allows it. Some systems
-restrict the user namespaces the sandbox needs (Ubuntu 24.04 and containers do,
-by default). `setup` notices, says so, and `enable` then starts Chromium without
-its sandbox: pages the browser opens are then not isolated from your user account,
-so use the browser for sites you trust, or lift the restriction and run `setup`
-again.
+Chromium runs in its own sandbox when the computer allows it. Some systems restrict the user namespaces
+the sandbox needs (Ubuntu 24.04 and containers do, by default). `setup` notices, says so, and `enable`
+then starts the browser without its sandbox: pages it opens are then not isolated from your user
+account, so use the browser for sites you trust, or lift the restriction and run `setup` again.
 
 ## If something is off
 
-| `galopin browser status` says         | What to do                                                                                      |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `runtime: not installed`              | Run `galopin browser setup`.                                                                    |
-| `playwright: ... (this galopin pins)` | galopin was updated: run `galopin browser setup` again.                                         |
-| `registered: no`                      | Run `galopin browser enable`.                                                                   |
-| `key: not fetched yet`                | Normal until the browser is first used. It needs `galopin run` and a Cerea with browser use on. |
-| `responding: no: ...`                 | The reason follows; `galopin connectors test cerea-browser` shows the runtime's own message.    |
-
-The runtime can also run by hand: `node <config-dir>/galopin/browser/runtime/cerea-browser.mjs
---profile DIR --headless` speaks MCP over stdio, or over Streamable HTTP on
-loopback with `--http PORT --token TOKEN`. `--help` lists the options.
+| `galopin browser status` says         | What to do                                                                            |
+| ------------------------------------- | ------------------------------------------------------------------------------------- |
+| `playwright: not installed`           | Run `galopin browser setup`.                                                          |
+| `playwright: ... (this galopin pins)` | galopin was updated: run `galopin browser setup` again.                               |
+| `registered: no`                      | Run `galopin browser enable`.                                                         |
+| `old runtime: ... still in mcp.json`  | Run `galopin browser setup`: it replaces the retired entry.                           |
+| `responding: no: ...`                 | The reason follows; `galopin connectors test cerea-playwright` shows its own message. |

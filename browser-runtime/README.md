@@ -1,7 +1,9 @@
-# cerea-browser: the browser runtime
+# cerea-browser: the retired browser runtime
 
-ADR 0116, phase 1. A Node/TypeScript MCP server (stdio and Streamable HTTP) over a pinned
-`playwright-core`. galopin embeds it (`npm run bundle`) and manages it (`galopin browser`).
+**Retired (ADR 0144).** Playwright MCP is the browser now, and galopin no longer embeds or installs this
+runtime. It stays in the repository only as the driver and the fixture pages of the desktop app's bridge
+smoke tests (`desktop/scripts/smoke.mjs`, `smoke-playwright.mjs`, `screens.mjs`); porting them to Playwright
+MCP and deleting this directory is a follow-up. Its contract files are frozen copies.
 
 Tools (contract: `src/contract.ts`, a copy of Cerea's `src/lib/server/browser/contract.ts`):
 `snapshot`, `diff`, `act`, `extract`, `screenshot`, `download`, `open` (a page of its own, no task), plus `end_task`.
@@ -11,7 +13,6 @@ npm ci
 npx playwright-core install chromium
 npm test                    # fixture pages on 127.0.0.1 only, a real Chromium
 npm run lint                # prettier + tsc
-npm run bundle              # writes ../agent/internal/browserrt/ (commit the result)
 node scripts/sync-contract.mjs   # re-copy contract, classifier, site rules from Cerea
 node src/main.ts --profile /tmp/p --headless          # MCP over stdio
 node src/main.ts --profile /tmp/p --http 8765 --token T --key-file KEY

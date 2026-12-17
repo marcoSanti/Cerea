@@ -4,9 +4,9 @@ import { ObjectId } from "mongodb";
 
 const state = vi.hoisted(() => ({
 	enabled: true,
-	ready: [] as Array<{ id: string; name: string }>,
+	ready: [] as Array<{ id: string; name: string; headless?: boolean }>,
 	rules: { allow: [] as string[], deny: [] as string[] },
-	runtimeOpen: vi.fn(),
+	call: vi.fn(),
 	held: new Set<string>(),
 }));
 vi.mock("$lib/server/browser/settings", async (orig) => ({
@@ -14,19 +14,14 @@ vi.mock("$lib/server/browser/settings", async (orig) => ({
 	browserEnabled: () => state.enabled,
 	browserSettings: () => ({
 		enabled: state.enabled,
-		model: "",
-		budgets: { maxSteps: 1, maxTokens: 1, maxSeconds: 1 },
 		rules: state.rules,
 	}),
 }));
 vi.mock("$lib/server/browser/availability", () => ({ browseMachinesFor: async () => state.ready }));
-vi.mock("$lib/server/browser/runtimeClient", async (orig) => {
-	const real = await orig<typeof import("$lib/server/browser/runtimeClient")>();
-	class FakeRuntime {
-		open = state.runtimeOpen;
-	}
-	return { ...real, McpBrowserRuntime: FakeRuntime };
-});
+vi.mock("$lib/server/mcp/httpClient", async (orig) => ({
+	...(await orig<typeof import("$lib/server/mcp/httpClient")>()),
+	callMcpTool: (_server: unknown, tool: string, args: unknown) => state.call(tool, args),
+}));
 vi.mock("$lib/server/browser/lease", () => ({
 	mongoLeaseStore: {
 		async acquire(deviceId: string) {
@@ -94,12 +89,10 @@ beforeEach(async () => {
 	state.ready = [];
 	state.rules = { allow: [], deny: [] };
 	state.held.clear();
-	state.runtimeOpen.mockReset();
-	state.runtimeOpen.mockResolvedValue({
-		token: "tok",
-		id: "t1",
-		title: "Home",
-		url: "https://a.example.com/",
+	state.call.mockReset();
+	state.call.mockResolvedValue({
+		text: "### Page\n- Page URL: https://a.example.com/\n- Page Title: Home",
+		isError: false,
 	});
 	await collections.codeDevices.deleteMany({});
 });
@@ -119,7 +112,7 @@ describe("POST /api/v2/browser/open", () => {
 		expect(await status(post(owner, { deviceId: theirs }))).toBe(404);
 		expect(await status(post(owner, { deviceId: gone }))).toBe(404);
 		expect(await status(post(owner, { nope: 1 }))).toBe(400);
-		expect(state.runtimeOpen).not.toHaveBeenCalled();
+		expect(state.call).not.toHaveBeenCalled();
 	});
 
 	it("says '<computer> is offline' (409) when its browser is not ready", async () => {
@@ -145,10 +138,10 @@ describe("POST /api/v2/browser/open", () => {
 		const denied = await post(owner, { deviceId: id, url: "https://bank.example.org/" });
 		expect(denied.status).toBe(403);
 		expect((await denied.json()).error).toBe("denied");
-		expect(state.runtimeOpen).not.toHaveBeenCalled();
+		expect(state.call).not.toHaveBeenCalled();
 	});
 
-	it("says busy (409) while a browse task holds the machine", async () => {
+	it("says busy (409) while a task holds the machine", async () => {
 		const id = await device(owner, "Laptop");
 		state.ready = [{ id, name: "Laptop" }];
 		state.held.add(id);
@@ -157,10 +150,21 @@ describe("POST /api/v2/browser/open", () => {
 		const body = await response.json();
 		expect(body.error).toBe("busy");
 		expect(body.message).toContain("busy");
-		expect(state.runtimeOpen).not.toHaveBeenCalled();
+		expect(state.call).not.toHaveBeenCalled();
 	});
 
-	it("opens a page tied to the conversation: kept token and the chat's computer", async () => {
+	it("says plainly that a browser with no window cannot show a page (409), and opens nothing", async () => {
+		const id = await device(owner, "Server");
+		state.ready = [{ id, name: "Server", headless: true }];
+		const response = await post(owner, { deviceId: id, url: "https://a.example.com/" });
+		expect(response.status).toBe(409);
+		const body = await response.json();
+		expect(body.error).toBe("headless");
+		expect(body.message).toBe("This computer's browser runs without a window.");
+		expect(state.call).not.toHaveBeenCalled();
+	});
+
+	it("opens a page in a new tab through the Playwright server, tied to the chat's computer", async () => {
 		const id = await device(owner, "Laptop");
 		state.ready = [{ id, name: "Laptop" }];
 		const conv = await conversation(owner);
@@ -171,36 +175,12 @@ describe("POST /api/v2/browser/open", () => {
 		});
 		expect(response.status).toBe(200);
 		expect(await response.json()).toMatchObject({ opened: true, computer: "Laptop", tied: true });
-		expect(state.runtimeOpen).toHaveBeenCalledWith({ url: "https://a.example.com/", deny: [] });
-		const device_ = await collections.codeDevices.findOne({ _id: new ObjectId(id) });
-		expect(device_?.browserKept?.[conv]?.token).toBe("tok");
+		expect(state.call.mock.calls).toEqual([
+			["browser_tabs", { action: "new" }],
+			["browser_navigate", { url: "https://a.example.com/" }],
+		]);
 		const stored = await collections.conversations.findOne({ _id: new ObjectId(conv) });
 		expect(stored?.browserDeviceId).toBe(id);
-	});
-
-	it("moving a chat to a computer forgets its kept page on all the user's other computers", async () => {
-		const a = await device(owner, "A");
-		const b = await device(owner, "B");
-		const c = await device(owner, "C");
-		const other = await device(stranger, "Theirs");
-		const conv = await conversation(owner);
-		const kept = { token: "old", at: new Date() };
-		for (const id of [a, b, other]) {
-			await collections.codeDevices.updateOne(
-				{ _id: new ObjectId(id) },
-				{ $set: { [`browserKept.${conv}`]: kept } }
-			);
-		}
-		state.ready = [{ id: c, name: "C" }];
-		expect((await post(owner, { deviceId: c, conversationId: conv })).status).toBe(200);
-		const keptOn = async (id: string) =>
-			(await collections.codeDevices.findOne({ _id: new ObjectId(id) }))?.browserKept?.[conv]
-				?.token;
-		expect(await keptOn(a)).toBeUndefined();
-		expect(await keptOn(b)).toBeUndefined();
-		expect(await keptOn(c)).toBe("tok");
-		// Somebody else's computer is never touched.
-		expect(await keptOn(other)).toBe("old");
 	});
 
 	it("without a conversation, ties nothing", async () => {
@@ -208,9 +188,6 @@ describe("POST /api/v2/browser/open", () => {
 		state.ready = [{ id, name: "Laptop" }];
 		const response = await post(owner, { deviceId: id });
 		expect(await response.json()).toMatchObject({ opened: true, tied: false });
-		expect(
-			(await collections.codeDevices.findOne({ _id: new ObjectId(id) }))?.browserKept
-		).toBeUndefined();
 	});
 });
 

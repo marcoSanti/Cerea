@@ -1,10 +1,8 @@
 <!--
-	Browser use (ADR 0116): whether the assistant may do tasks in a real browser on a user's own
-	machine, which model runs the browsing agent, the budgets for one task and the site lists.
-	Off by default. A section of the Assistant tab (`/admin/assistant#browser`).
+	Browser use (ADR 0144): whether browser setup is offered to users, the largest file the browser
+	may download, and the site lists. Off by default. A section of the Assistant tab (`/admin/assistant#browser`).
 -->
 <script lang="ts">
-	import { SELECT_NATIVE } from "$lib/components/overlay/styles";
 	import { delayedLoading } from "$lib/utils/delayedLoading.svelte";
 	import SkeletonBusy from "$lib/components/skeleton/SkeletonBusy.svelte";
 	import SkeletonFormRow from "$lib/components/skeleton/SkeletonFormRow.svelte";
@@ -15,30 +13,18 @@
 
 	type Status = {
 		enabled: boolean;
-		model: string | null;
-		max_steps: number;
-		max_tokens: number;
-		max_seconds: number;
 		max_file_mb?: number;
 		sites_allow: string[];
 		sites_deny: string[];
-		limits: Record<"maxSteps" | "maxTokens" | "maxSeconds", { min: number; max: number }> & {
-			maxFileMb?: { min: number; max: number };
-		};
-		available_models: { id: string; name: string }[];
+		limits: { maxFileMb?: { min: number; max: number } };
 		configurable: boolean;
 	};
 
 	let enabled = $state(false);
-	let model = $state("");
-	let maxSteps = $state(40);
-	let maxTokens = $state(200000);
-	let maxSeconds = $state(300);
 	let maxFileMb = $state(100);
 	let allow = $state("");
 	let deny = $state("");
 	let saved = $state("");
-	let available = $state<Status["available_models"]>([]);
 	let limits = $state<Status["limits"] | null>(null);
 	let configurable = $state(true);
 	let loading = $state(true);
@@ -47,19 +33,13 @@
 	let failure = $state<string | null>(null);
 	let note = $state<string | null>(null);
 
-	const snapshot = () =>
-		JSON.stringify([enabled, model, maxSteps, maxTokens, maxSeconds, maxFileMb, allow, deny]);
+	const snapshot = () => JSON.stringify([enabled, maxFileMb, allow, deny]);
 	const dirty = $derived(snapshot() !== saved);
 
 	function apply(data: Status) {
-		available = data.available_models;
 		limits = data.limits;
 		configurable = data.configurable;
 		enabled = data.enabled;
-		model = data.model ?? "";
-		maxSteps = data.max_steps;
-		maxTokens = data.max_tokens;
-		maxSeconds = data.max_seconds;
 		maxFileMb = data.max_file_mb ?? 100;
 		allow = data.sites_allow.join("\n");
 		deny = data.sites_deny.join("\n");
@@ -103,10 +83,6 @@
 				headers: { "content-type": "application/json" },
 				body: JSON.stringify({
 					enabled,
-					model: model || null,
-					max_steps: Number(maxSteps),
-					max_tokens: Number(maxTokens),
-					max_seconds: Number(maxSeconds),
 					max_file_mb: Number(maxFileMb),
 					sites_allow: lines(allow),
 					sites_deny: lines(deny),
@@ -171,74 +147,10 @@
 			<span class="flex flex-col gap-0.5">
 				<span class="font-medium">{m["admin.browser.enable.title"]()}</span>
 				<span class="text-xs text-ink-faint">
-					<Rich
-						parts={m["admin.browser.enable.description"].parts({ browse: "browse" })}
-						tags={{ code }}
-					/>
+					{m["admin.browser.enable.description"]()}
 				</span>
 			</span>
 		</label>
-
-		<div class="flex flex-col gap-2">
-			<label class="flex flex-col gap-1">
-				<span class="text-sm font-medium">{m["admin.browser.model.label"]()}</span>
-				<select
-					class={SELECT_NATIVE}
-					bind:value={model}
-					disabled={busy || !configurable}
-					data-testid="browser-model"
-				>
-					<option value="">{m["admin.browser.model.same"]()}</option>
-					{#each available as option (option.id)}
-						<option value={option.id}>{option.name}</option>
-					{/each}
-				</select>
-			</label>
-			<p class="text-xs text-ink-faint">{m["admin.browser.model.hint"]()}</p>
-		</div>
-
-		<div class="flex flex-col gap-2">
-			<h3 class="text-sm font-medium">{m["admin.browser.budgets.title"]()}</h3>
-			<div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-				<label class="flex flex-col gap-1 text-sm">
-					<span>{m["admin.browser.budgets.steps"]()}</span>
-					<input
-						type="number"
-						class="min-h-9 rounded-lg border border-line bg-surface px-3 py-2 text-sm focus:border-line-strong focus:outline-hidden focus-visible:shadow-focus max-sm:min-h-11"
-						bind:value={maxSteps}
-						min={limits?.maxSteps.min}
-						max={limits?.maxSteps.max}
-						disabled={busy || !configurable}
-						data-testid="browser-max-steps"
-					/>
-				</label>
-				<label class="flex flex-col gap-1 text-sm">
-					<span>{m["admin.browser.budgets.tokens"]()}</span>
-					<input
-						type="number"
-						class="min-h-9 rounded-lg border border-line bg-surface px-3 py-2 text-sm focus:border-line-strong focus:outline-hidden focus-visible:shadow-focus max-sm:min-h-11"
-						bind:value={maxTokens}
-						min={limits?.maxTokens.min}
-						max={limits?.maxTokens.max}
-						disabled={busy || !configurable}
-						data-testid="browser-max-tokens"
-					/>
-				</label>
-				<label class="flex flex-col gap-1 text-sm">
-					<span>{m["admin.browser.budgets.seconds"]()}</span>
-					<input
-						type="number"
-						class="min-h-9 rounded-lg border border-line bg-surface px-3 py-2 text-sm focus:border-line-strong focus:outline-hidden focus-visible:shadow-focus max-sm:min-h-11"
-						bind:value={maxSeconds}
-						min={limits?.maxSeconds.min}
-						max={limits?.maxSeconds.max}
-						disabled={busy || !configurable}
-						data-testid="browser-max-seconds"
-					/>
-				</label>
-			</div>
-			<p class="text-xs text-ink-faint">{m["admin.browser.budgets.hint"]()}</p>
-		</div>
 
 		<div class="flex flex-col gap-2">
 			<label class="flex max-w-xs flex-col gap-1 text-sm">

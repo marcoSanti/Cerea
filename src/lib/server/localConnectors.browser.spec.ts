@@ -47,11 +47,12 @@ beforeEach(() => {
 });
 
 describe("a computer's browser state", () => {
-	it("says which engine, for Playwright and for ours", async () => {
+	it("says which engine: Playwright, or the retired runtime an older galopin still has", async () => {
 		state.servers = [{ name: "cerea-playwright", state: "ready" }];
-		expect(await viewOf(device())).toMatchObject({ browser: "ready", browserEngine: "playwright" });
+		expect(await viewOf(device())).toMatchObject({ browser: "ready" });
 		state.servers = [{ name: "cerea-browser", state: "ready" }];
-		expect(await viewOf(device())).toMatchObject({ browser: "ready", browserEngine: "cerea" });
+		// Never "ready": the chat cannot use it until galopin replaces it (`galopin browser setup`).
+		expect(await viewOf(device())).toMatchObject({ browser: "problem", browserRetired: true });
 	});
 
 	it("is in use while a task holds the lease, and ready again once it has lapsed", async () => {
@@ -69,7 +70,6 @@ describe("a computer's browser state", () => {
 		state.online = false;
 		expect(await viewOf(device())).toMatchObject({
 			browser: "offline",
-			browserEngine: "playwright",
 		});
 		state.online = true;
 		state.servers = [{ name: "cerea-playwright", state: "error" }];
@@ -77,7 +77,7 @@ describe("a computer's browser state", () => {
 		state.servers = [];
 		const none = await viewOf(device());
 		expect(none.browser).toBeUndefined();
-		expect(none.browserEngine).toBeUndefined();
+		expect(none.browserRetired).toBeUndefined();
 	});
 
 	it("never lists the browser as a connector", async () => {

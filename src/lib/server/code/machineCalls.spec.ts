@@ -175,9 +175,9 @@ afterEach(async () => {
 });
 
 describe("the link", () => {
-	it("advertises schedule, connector, browser and coord calls in the welcome", () => {
+	it("advertises schedule, connector and coord calls in the welcome", () => {
 		expect(machine.features).toEqual({
-			machineCalls: ["schedule", "connector", "browser", "coord"],
+			machineCalls: ["schedule", "connector", "coord"],
 		});
 	});
 

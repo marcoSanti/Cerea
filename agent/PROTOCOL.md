@@ -530,81 +530,17 @@ supervises it like opencode (process group, parent-death signal). Its stderr goe
 galopin's log, never over the link. Cerea keeps at most one channel per (person, server) open
 between turns and closes it after 10 idle minutes of its own.
 
-### 10.7 The browser runtime (ADR 0116)
+### 10.7 The browser (ADR 0144)
 
-A machine can offer a browser to Cerea's `browse` tool as a local MCP server named
-`cerea-browser` (§10.1). It is never listed among the user's connectors. Its tools
-(`snapshot`, `diff`, `act`, `extract`, `query`, `screenshot`, `download`) and their arguments and results
-are defined by `src/lib/server/browser/contract.ts`, which is the contract.
-
-**Approval grants.** `act` refuses a commit-class action (submitting a form, a pay/send/delete
-style control, a download, leaving the site) unless the call carries a grant for it:
-`{index, id, digest, exp, sig}`. The runtime recomputes `digest` from the action it is about
-to run (the rules are in the `approvalGrantSchema` comment: kind, ref, value, page URL
-without its fragment, the element's accessible name), recomputes
-`sig = HMAC-SHA256(key, id|digest|exp)` (lowercase hex), compares it in constant time, and
-checks `exp` (epoch ms) against its clock. A runtime also refuses every non-http(s) address
-except `about:blank`.
-
-**Machine-readable results (optional, additive).** An `act` result may carry `code` and `reason`
-beside the human `error`: `code` is `refused`, `refused_stale` (a lapsed approval, or a page that
-moved under it: Cerea asks once more) or `refused_user` (no key, a bad signature, an id already
-spent, a clock too far off: never asked again); `reason` is one of `approval_required`,
-`approval_expired`, `approval_mismatch`, `no_key`, `bad_signature`, `approval_spent`,
-`clock_skew`, `scheme`, `challenge`. A failure that ends the task rather than the model's step
-carries `code` `busy`, `window_gone`, `too_large`, `unreachable`, `incompatible` or
-`runtime_error`; the window socket's JSON-RPC error puts it in `error.data.code` (an app that
-predates it sends none). Every field is optional: an older runtime or app is read by its exact
-sentences, which are the fallback in one place in Cerea's loop.
-
-**The key (machine call family `browser`).** The key is 32 random bytes per device, made by
-Cerea the first time it is asked, kept sealed on the device row, and never shown anywhere
-else. The machine fetches it over the authenticated link (a `call` frame, §5), when
-`galopin browser enable` registers the runtime and again on each runtime start:
-
-The call is not made by a session: `sessionId` and `rootSessionId` are the fixed string
-`browser`, and `caller` is `{workspaceId:"", permissionMode:"ask", coordination:[]}`.
-
-- `browser.key {}` → `{"key":"<base64url, 32 bytes>","alg":"HMAC-SHA256"}`. `forbidden` for an
-  unpaired machine, `unavailable` when browser use is off or Cerea cannot keep the key.
-
-Welcome lists the family in `features.machineCalls` (`"browser"`); a galopin uses it only
-when listed, and a Cerea that predates it ignores the unknown call.
-
-**Downloads.** `act` reports each file a page offered as `{name, mime?, actionIndex,
-grantId?}`, and `download` returns `{name, mime, size, base64?, actionIndex?, grantId?}`.
-`actionIndex` is the action of the batch that produced it and `grantId` the id of the grant
-that action ran under. Cerea keeps only files whose `grantId` is one it issued for this task.
-
-**Task lifetime.** Cerea keeps one MCP channel to the runtime (one process, one profile) for all
-calls of a task, pings it while the task waits (an approval can take an hour; the machine closes a
-channel idle for 10 minutes, §10.6), and calls `end_task {}` → `{closed}` when a task ends, by
-result, stop, budget or error, so the task's pages close. `download` returns only files with
-provenance unless `{all: true}` is passed, which Cerea never does. A control whose subtree changed
-gets a new ref, so `act` answers `ok: false` ("no element with ref …"), never a refusal; Cerea then
-looks at the page again and never reads that as an approval. An element whose metadata the runtime
-could not read carries `metaUnknown: true`, and Cerea treats any action on it as a commit.
-`press.key` has no control characters; `\n`, `\r` and a lone space are not key names.
-
-A page with no host (`about:blank`) is judged against the task's last real site, and with none
-every site counts as new; `navigate about:blank` is refused. Only the task's first navigation from
-a blank start page, to its start address, is exempt (Cerea sends a grant for it, bound to the
-action as a new-site navigation). `fill.text` has no line breaks or control characters.
-
-**Tabs, verifications, a page left open.** `tabs {deny?}` → `{tabs:[{id,title,url,mine}]}` lists the
-open pages (a user's own tab shows its address without query, fragment or credentials; hosts on
-`deny` are left out). `act` takes `{type:"use_tab", tab}`, always a commit (reason `user-tab`),
-whose grant digest is `["use_tab", id, "", url, title, "user-tab", "", "0"]` over the tab as `tabs`
-showed it. A page showing a bot check carries `challenge:{kind}` on `snapshot` and `diff`, and `act`
-answers `refused: "challenge"`; Cerea pauses for the user and never solves it. `end_task {keep?}` →
-`{closed, kept?:{token,id,title,url}}` (never for a tab the user opened) and `resume {token}` →
-`{id,title,url,changed,was?}` or `{refused:"page_changed",title,url}` let the next task of the same
-conversation continue on the kept page. `control {wait?}` → `{state:"agent"|"user"}` says who is
-driving: `user` while a person has taken the browser over in the Cerea desktop app. The runtime holds
-every other call while it is `user` (a call held longer than 25 s fails with a readable error), and
-`wait` returns at hand-back or after at most 25 s with the state as it is; Cerea calls `control`
-before each step and shows "You are driving" until it answers `agent`. A runtime that cannot be taken
-over always answers `agent`; one without the tool is read as `agent`.
+A machine can offer a browser to Cerea's chat as a local MCP server named `cerea-playwright`
+(§10.1): Microsoft's Playwright MCP, installed and launched by `galopin browser` with a ceiling of
+tools galopin chooses. It is never listed among the user's connectors. Its tools are Playwright
+MCP's own; the chat model calls them, and Cerea judges every call before it is sent (the approval
+gate; nothing on the machine decides an approval). There is no machine call family for the browser:
+the `browser` family (`browser.key`, the runtime's approval key) and the runtime it served,
+`cerea-browser` with its `browse` tool (ADR 0116), are gone. A Cerea that sends `"browser"` in
+`features.machineCalls`, or a galopin that still registers `cerea-browser`, is read as an older
+version: galopin replaces the entry at its next `browser setup`.
 
 **Staging a file for a browser file field (ADR 0144, ops `browser.stage` and `browser.unstage`).**
 Playwright's `browser_file_upload` and `browser_drop` take paths on the machine, and refuse any
