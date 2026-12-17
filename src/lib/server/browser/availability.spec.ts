@@ -7,6 +7,7 @@ import { ObjectId } from "mongodb";
 
 const state = vi.hoisted(() => ({
 	browser: "true",
+	engine: "",
 	sealing: true,
 	connectors: true,
 	access: "ok" as "ok" | "not_granted",
@@ -19,6 +20,9 @@ vi.mock("$lib/server/config", () => ({
 	config: {
 		get CHAT_BROWSER_ENABLED() {
 			return state.browser;
+		},
+		get CHAT_BROWSER_ENGINE() {
+			return state.engine;
 		},
 	},
 }));
@@ -88,6 +92,7 @@ const calendar = { name: "calendar", transport: "stdio", state: "ready" };
 
 beforeEach(() => {
 	state.browser = "true";
+	state.engine = "";
 	state.sealing = true;
 	state.connectors = true;
 	state.access = "ok";
@@ -161,5 +166,68 @@ describe("the runtime is not one of the user's connectors", () => {
 		});
 		expect(resolved.servers.map((s) => s.name)).toEqual(["calendar · on Laptop"]);
 		expect(resolved.unavailable).toEqual([]);
+	});
+});
+
+describe("the Playwright engine (ADR 0144)", () => {
+	const playwright = (st = "ready") => ({
+		name: "cerea-playwright",
+		transport: "stdio",
+		state: st,
+	});
+
+	it("is never what `browse` routes to, whichever engine is chosen", async () => {
+		device("Laptop", [playwright()]);
+		expect(await browseMachinesFor({ user } as never)).toEqual([]);
+		state.engine = "playwright";
+		expect(await browseMachinesFor({ user } as never)).toEqual([]);
+	});
+
+	it("withdraws `browse` altogether when the operator chose it, even on a cerea-browser machine", async () => {
+		const laptop = device("Laptop", [runtime()]);
+		expect(await browseMachinesFor({ user } as never)).toEqual([{ id: laptop, name: "Laptop" }]);
+		state.engine = "playwright";
+		expect(await browseMachinesFor({ user } as never)).toEqual([]);
+	});
+
+	it("is the machine's browser in settings, and not one of its connectors there", async () => {
+		device("Laptop", [playwright(), calendar]);
+		device("Desk", [playwright("invalid")]);
+		const views = await localMachineViews(userId);
+		const by = Object.fromEntries(views.map((v) => [v.name, v.browser]));
+		expect(by).toEqual({ Laptop: "ready", Desk: "problem" });
+		expect(views.find((v) => v.name === "Laptop")?.servers.map((s) => s.name)).toEqual([
+			"calendar",
+		]);
+	});
+
+	it("is not offered in the chat with the default engine", async () => {
+		const id = device("Laptop", [playwright(), calendar]);
+		expect((await localConnectorViews(userId)).map((v) => v.local?.server)).toEqual(["calendar"]);
+		const resolved = await resolveLocalSelection({
+			connectorIds: [localConnectorId(id, "cerea-playwright")],
+			userId,
+		});
+		expect(resolved.servers).toEqual([]);
+	});
+
+	it('is the chat\'s "Browser · on <machine>" connector when the operator chose it', async () => {
+		state.engine = "playwright";
+		const id = device("Laptop", [playwright(), calendar]);
+		const views = await localConnectorViews(userId);
+		expect(views.map((v) => v.local?.server).sort()).toEqual(["calendar", "cerea-playwright"]);
+		expect(views.find((v) => v.local?.server === "cerea-playwright")?.name).toBe(
+			"Browser · on Laptop"
+		);
+		const resolved = await resolveLocalSelection({
+			connectorIds: [localConnectorId(id, "cerea-playwright")],
+			userId,
+		});
+		expect(resolved.servers.map((s) => s.name)).toEqual(["Browser · on Laptop"]);
+		// The loop's own runtime stays out of the list either way.
+		device("Desk", [runtime()]);
+		expect((await localConnectorViews(userId)).map((v) => v.local?.server)).not.toContain(
+			"cerea-browser"
+		);
 	});
 });

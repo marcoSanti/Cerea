@@ -5,6 +5,9 @@
  * | key                        | meaning                                              | default     |
  * |----------------------------|------------------------------------------------------|-------------|
  * | CHAT_BROWSER_ENABLED       | the `browse` tool exists at all (exactly `"true"`)   | off         |
+ * | CHAT_BROWSER_ENGINE        | `cerea`: the `browse` tool drives a computer's       | cerea       |
+ * |                            | cerea-browser; `playwright`: no `browse`, the chat   |             |
+ * |                            | model uses the computer's cerea-playwright (0144)    |             |
  * | CHAT_BROWSER_MODEL         | the model the browsing sub-agent runs on             | the chat's  |
  * | CHAT_BROWSER_MAX_STEPS     | model rounds one task may take                       | 40          |
  * | CHAT_BROWSER_MAX_TOKENS    | tokens one task may spend, all requests summed       | 200 000     |
@@ -17,7 +20,13 @@
 
 import { config } from "$lib/server/config";
 import { parseSiteList, type SiteRules } from "./siteRules";
-import { DEFAULT_MAX_FILE_BYTES, HARD_MAX_FILE_BYTES, MIN_MAX_FILE_BYTES } from "./contract";
+import {
+	DEFAULT_MAX_FILE_BYTES,
+	HARD_MAX_FILE_BYTES,
+	MIN_MAX_FILE_BYTES,
+	PLAYWRIGHT_BROWSER_SERVER,
+	isBrowserRuntimeServer,
+} from "./contract";
 
 const MB = 1024 * 1024;
 
@@ -59,6 +68,26 @@ export interface BrowserSettings {
 
 export function browserEnabled(): boolean {
 	return config.CHAT_BROWSER_ENABLED === "true";
+}
+
+export type BrowserEngine = "cerea" | "playwright";
+
+/**
+ * Which browser engine the chat offers (ADR 0144; operator environment only): `cerea` (the default,
+ * and any other value) is the `browse` tool; `playwright` withdraws `browse` and offers a
+ * computer's Playwright MCP as a connector of its own ("Browser · on <computer>").
+ */
+export function browserEngine(): BrowserEngine {
+	return config.CHAT_BROWSER_ENGINE === "playwright" ? "playwright" : "cerea";
+}
+
+/**
+ * Whether a computer's server of this name stays out of the chat's connector list: the loop's
+ * runtime always does (it is `browse`'s), the Playwright engine unless it is the chosen engine.
+ */
+export function isHiddenFromChatConnectors(name: string): boolean {
+	if (name === PLAYWRIGHT_BROWSER_SERVER) return browserEngine() !== "playwright";
+	return isBrowserRuntimeServer(name);
 }
 
 /** A whole number within the limits; the default when the value is empty or not a number. */

@@ -524,6 +524,23 @@ device's approval key with the machine call `browser.key` (PROTOCOL.md §10.7) a
 0600 to `<state dir>/browser/key`; the runtime verifies Cerea's signed approvals with it.
 Nothing is installed system-wide. See `docs/browser-runtime.md`.
 
+### The Playwright engine (ADR 0144)
+
+`--engine playwright` on `setup` and `enable` swaps the runtime for Microsoft's `@playwright/mcp`,
+driven by the chat model itself as the local connector `cerea-playwright` (never both engines:
+`enable` replaces the other entry, `disable` removes either). `setup` installs the exact version
+`internal/browserrt/playwrightmcp/package.json` pins, with `npm ci` against the lockfile beside it
+(sha512 per tarball), into `<state dir>/browser/playwright-mcp`; it prefers an installed Chrome
+(`--browser chrome`) and otherwise downloads Playwright's Chromium into galopin's directory. The
+entry launches with `--user-data-dir <state dir>/browser/playwright-profile`, `--output-dir
+<state dir>/browser/playwright-out`, `--no-webmcp`, `--snapshot-mode full`, `--headless` when
+there is no display, `--no-sandbox` where `setup` found the sandbox unusable, and no `--caps`. The
+ceiling (`allowedTools`) is `playwrightTools` in `browser_playwright.go`: never
+`browser_run_code_unsafe`, `browser_network_request` or `browser_close`. The hub allows one process
+(`ServerLimits`) and keeps it (`KeepAlive`); no agent session gets it as a connector. Bumping the pin:
+change `package.json`, run `npm install --package-lock-only --ignore-scripts` there, review the
+diff, and run `browser_playwright_it_test.go` (`GALOPIN_PLAYWRIGHT_MCP_DIR`).
+
 ## opencode's stderr in the log
 
 galopin keeps the last 8 KB (40 lines) of each `opencode serve` process's

@@ -14,7 +14,7 @@ import { logger } from "$lib/server/logger";
 import { sealingAvailable } from "$lib/server/mcp/secretBox";
 import { localDevicesOf, serversOf } from "$lib/server/mcp/local";
 import { BROWSER_RUNTIME_SERVER } from "./contract";
-import { browserEnabled } from "./settings";
+import { browserEnabled, browserEngine } from "./settings";
 
 export interface BrowseMachine {
 	id: string;
@@ -28,6 +28,9 @@ export async function browseMachinesFor(
 	const userId = options.userId ?? locals?.user?._id;
 	// Without CHAT_SECRET_KEY there is no key to sign grants with: nothing is offered.
 	if (!userId || !browserEnabled() || !localConnectorsEnabled() || !sealingAvailable()) return [];
+	// With the Playwright engine (ADR 0144) the chat model drives the browser through the
+	// computer's own connector: `browse` is not offered.
+	if (browserEngine() === "playwright") return [];
 	try {
 		if (locals && (await localConnectorsAccessFor(locals as App.Locals)) !== "ok") return [];
 		const devices = (await localDevicesOf(userId)).filter((d) => isMachineOnline(d._id.toString()));

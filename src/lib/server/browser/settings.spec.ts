@@ -74,3 +74,21 @@ describe("browser settings", () => {
 		expect(boundedNumber("", "maxSteps")).toBe(40);
 	});
 });
+
+describe("browserEngine (ADR 0144)", () => {
+	it("is cerea unless the operator says exactly playwright", async () => {
+		const { browserEngine, isHiddenFromChatConnectors } = await import("./settings");
+		for (const value of [undefined, "", "cerea", "Playwright", "other"]) {
+			env.values = value === undefined ? {} : { CHAT_BROWSER_ENGINE: value };
+			expect(browserEngine()).toBe("cerea");
+			expect(isHiddenFromChatConnectors("cerea-playwright")).toBe(true);
+			expect(isHiddenFromChatConnectors("cerea-browser")).toBe(true);
+			expect(isHiddenFromChatConnectors("calendar")).toBe(false);
+		}
+		env.values = { CHAT_BROWSER_ENGINE: "playwright" };
+		expect(browserEngine()).toBe("playwright");
+		expect(isHiddenFromChatConnectors("cerea-playwright")).toBe(false);
+		expect(isHiddenFromChatConnectors("cerea-browser")).toBe(true);
+		env.values = {};
+	});
+});

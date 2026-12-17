@@ -24,7 +24,8 @@ import { logger } from "$lib/server/logger";
 import { isMachineOnline, MachineLink } from "$lib/server/code/machines";
 import { localConnectorsEnabled } from "$lib/server/codeEnabled";
 import { isEnabled, loadSwitches } from "./deploymentModes";
-import { isBrowserRuntimeServer } from "$lib/server/browser/contract";
+import { PLAYWRIGHT_BROWSER_SERVER } from "$lib/server/browser/contract";
+import { isHiddenFromChatConnectors } from "$lib/server/browser/settings";
 import { machineMode, type McpServer } from "$lib/types/machineProtocol";
 import type { CodeDevice } from "$lib/types/CodeAgent";
 import type { McpConnectorView, McpLocalView } from "$lib/types/McpConnector";
@@ -126,7 +127,8 @@ export async function serversOf(
 /** "<server> · on <machine>": the one name a local connector goes by, in the panel, the
  * composer's list and the turn's server names. */
 export function localDisplayName(server: string, machineName: string): string {
-	return `${server} · on ${machineName}`;
+	// The Playwright engine (ADR 0144) is the computer's browser, in the user's words.
+	return `${server === PLAYWRIGHT_BROWSER_SERVER ? "Browser" : server} · on ${machineName}`;
 }
 
 /** The paired devices of a person that can serve connectors, newest first. */
@@ -198,7 +200,7 @@ export async function localConnectorViews(userId: ObjectId): Promise<McpConnecto
 		const online = isMachineOnline(device._id.toString());
 		// The browser runtime (ADR 0116) is the `browse` tool's, never a connector of the user's own.
 		return lists[index].servers
-			.filter((server) => !isBrowserRuntimeServer(server.name))
+			.filter((server) => !isHiddenFromChatConnectors(server.name))
 			.map((server) =>
 				viewOf(
 					device,
@@ -256,8 +258,9 @@ export async function resolveLocalSelection(options: {
 		const device = byId.get(deviceId);
 		// Not this person's, or not paired any more: nothing to say about it.
 		if (!device) continue;
-		// The browser runtime is reached by `browse` only; no chat connector can name it.
-		if (isBrowserRuntimeServer(server)) continue;
+		// The browser runtime is reached by `browse` only; no chat connector can name it. The
+		// Playwright engine (ADR 0144) can only when the operator chose it.
+		if (isHiddenFromChatConnectors(server)) continue;
 		const name = localDisplayName(server, device.name);
 		// The same server name on two machines with the same label: the first listed wins (C169).
 		if (claimed.has(connectorNameKey(name))) {
