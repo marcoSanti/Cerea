@@ -610,18 +610,33 @@ function blankStart(state: PlaywrightState): string {
 	return state.pageUrl && hostOf(state.pageUrl) ? state.pageUrl : "about:blank";
 }
 
+/**
+ * The desktop bridge answers every command with this while the user has the browser to themselves
+ * (`TAKEN_OVER_MESSAGE`, desktop/src/main/control.ts). A fact read that gets it did not fail on the
+ * page: nothing about the element is unknown, the browser is simply not Cerea's right now.
+ */
+const TAKEN_OVER = /user has taken over the browser/i;
+
+/** The gate's own read ran into a take-over: the call is answered with the bridge's words, unasked. */
+class TakenOverError extends Error {}
+
 async function readFacts(deps: PlaywrightGateDeps, target: string): Promise<Facts | undefined> {
+	let res: GateCallResult;
 	try {
-		const res = await deps.call("browser_evaluate", {
+		res = await deps.call("browser_evaluate", {
 			...targetArgs(target),
 			function: FACTS_FUNCTION,
 		});
-		if (res.isError) return undefined;
-		const parsed = factsSchema.safeParse(parseEvaluateResult(res.text));
-		return parsed.success ? parsed.data : undefined;
-	} catch {
+	} catch (err) {
+		if (TAKEN_OVER.test(String(err))) throw new TakenOverError(String(err));
 		return undefined;
 	}
+	if (res.isError) {
+		if (TAKEN_OVER.test(res.text)) throw new TakenOverError(res.text);
+		return undefined;
+	}
+	const parsed = factsSchema.safeParse(parseEvaluateResult(res.text));
+	return parsed.success ? parsed.data : undefined;
 }
 
 /**
@@ -632,9 +647,11 @@ async function readFacts(deps: PlaywrightGateDeps, target: string): Promise<Fact
 async function elementFor(
 	state: PlaywrightState,
 	deps: PlaywrightGateDeps,
-	target: string
+	target: string,
+	said?: string
 ): Promise<SnapshotElement> {
 	const ref = target.slice(0, 64);
+	const described = said ? { described: said.slice(0, 120) } : {};
 	const cached = isRefTarget(target) ? state.refs.get(target) : undefined;
 	const facts = await readFacts(deps, target);
 	if (!facts) {
@@ -643,6 +660,7 @@ async function elementFor(
 			role: cached?.role ?? "clickable",
 			name: cached?.name ?? "",
 			...(cached?.href ? { href: cached.href } : {}),
+			...described,
 			metaUnknown: true,
 		};
 	}
@@ -672,6 +690,7 @@ async function elementFor(
 		...(facts.form && facts.actionHost ? { formActionHost: facts.actionHost } : {}),
 		...(facts.download ? { download: true } : {}),
 		...(cached?.disabled ? { disabled: true } : {}),
+		...described,
 	};
 }
 
@@ -692,11 +711,17 @@ export async function judgePlaywrightCall(
 	tool: string,
 	args: Record<string, unknown>
 ): Promise<GateVerdict> {
-	const judged = await planCall(state, deps, tool, args);
-	if ("allow" in judged) return judged;
-	const verdict = await settle(state, deps, tool, judged);
-	if (!verdict.allow || !judged.stage) return verdict;
-	return judged.stage();
+	try {
+		const judged = await planCall(state, deps, tool, args);
+		if ("allow" in judged) return judged;
+		const verdict = await settle(state, deps, tool, judged);
+		if (!verdict.allow || !judged.stage) return verdict;
+		return judged.stage();
+	} catch (err) {
+		// The user has the browser: say so as an un-gated call would hear it. No card, nothing sent.
+		if (err instanceof TakenOverError) return { allow: false, message: err.message };
+		throw err;
+	}
 }
 
 /** Removes every file the gate staged for this browser that is still on the machine (the task's end). */
@@ -741,7 +766,7 @@ async function planCall(
 		case "browser_click": {
 			const target = targetOf(args);
 			if (!target) return refuse("browser_click needs a target (a ref from the latest snapshot).");
-			const element = await elementFor(state, deps, target);
+			const element = await elementFor(state, deps, target, str(args.element));
 			return elementActionJudged(
 				state,
 				deps,
@@ -771,7 +796,7 @@ async function planCall(
 					action,
 				};
 			}
-			const element = await elementFor(state, deps, target);
+			const element = await elementFor(state, deps, target, str(args.element));
 			return elementActionJudged(state, deps, action, element, target, baseCtx);
 		}
 
@@ -1126,7 +1151,7 @@ async function elementActionJudged(
 		...(allowanceKind ? { allowanceKind } : {}),
 		shotTarget: target,
 		recheck: async () => {
-			const again = await elementFor(state, deps, target);
+			const again = await elementFor(state, deps, target, element.described);
 			const ctx2 = baseCtx({ element: again });
 			return actionDigest(action, ctx2) === digest;
 		},
