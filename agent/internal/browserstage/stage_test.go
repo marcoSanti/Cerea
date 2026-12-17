@@ -93,7 +93,7 @@ func TestStageRefusesNamesAndIdsThatLeaveTheRoot(t *testing.T) {
 		}
 	}
 	entries, _ := os.ReadDir(filepath.Dir(s.Root()))
-	if len(entries) != 1 {
+	if len(entries) > 1 { // the root itself at most (it is made at the first stage)
 		t.Fatalf("something was written beside the root: %v", entries)
 	}
 }
@@ -241,5 +241,22 @@ func TestTheStageFolderIsNotATopLevelRegularFileOfTheOutputFolder(t *testing.T) 
 			f.Close()
 			t.Errorf("%q opened as a regular file of the output folder", name)
 		}
+	}
+}
+
+// A computer that never uploads keeps no browser folders: the files connector appears when the
+// browser's output folder exists, so staging must not create it at start (found when #670 and
+// #671 were merged together: every connectors-only machine listed cerea-files).
+func TestNewCreatesNothingUntilTheFirstStage(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "playwright-out")
+	s, err := New(filepath.Join(out, "stage"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(out); !os.IsNotExist(err) {
+		t.Fatalf("New created %s", out)
+	}
+	if s.Has("00000000000000000000000000000001") {
+		t.Fatal("unexpected stage")
 	}
 }
