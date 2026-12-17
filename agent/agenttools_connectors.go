@@ -357,8 +357,8 @@ func (at *agentTools) connectorCallTool(ctx context.Context, tc *toolCaller, cal
 	if err != nil {
 		return "", to, err
 	}
-	if id == localIDPrefix+browserConnectorName || id == localIDPrefix+playwrightConnectorName {
-		return "", to, refuse("the browser is not a connector an agent can use; Cerea's browse tool drives it")
+	if isBrowserConnector(strings.TrimPrefix(id, localIDPrefix)) {
+		return "", to, refuse("the browser is not a connector an agent can use; Cerea's chat drives it")
 	}
 	name := at.connectorName(tc.session.ID, id)
 	meta := map[string]any{

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"galopin/internal/browserrt"
 	"galopin/internal/mcpconn"
+	"galopin/internal/pwmcp"
 )
 
 func pwEntry(t *testing.T, r *fakeBrowserRig) browserEntry {
@@ -40,20 +40,20 @@ func TestPlaywrightSetupInstallsThePinnedLockedPackageAndIsIdempotent(t *testing
 		t.Fatal(err)
 	}
 	p := pathsFor(r.state)
-	if got, _ := os.ReadFile(filepath.Join(p.pwDir, "package-lock.json")); string(got) != string(browserrt.PlaywrightMCPLock) {
+	if got, _ := os.ReadFile(filepath.Join(p.pwDir, "package-lock.json")); string(got) != string(pwmcp.Lock) {
 		t.Error("the lockfile was not written")
 	}
 	var pkg struct {
 		Dependencies map[string]string `json:"dependencies"`
 	}
-	if err := json.Unmarshal(browserrt.PlaywrightMCPPackageJSON, &pkg); err != nil {
+	if err := json.Unmarshal(pwmcp.PackageJSON, &pkg); err != nil {
 		t.Fatal(err)
 	}
 	// A pin, not a range.
 	if v := pkg.Dependencies["@playwright/mcp"]; v == "" || strings.ContainsAny(v, "^~*<>|x") {
 		t.Errorf("@playwright/mcp must be pinned exactly: %q", v)
 	}
-	if !strings.Contains(string(browserrt.PlaywrightMCPLock), "sha512-") {
+	if !strings.Contains(string(pwmcp.Lock), "sha512-") {
 		t.Error("the lock carries no integrity hashes")
 	}
 	npmRuns := 0
@@ -67,10 +67,6 @@ func TestPlaywrightSetupInstallsThePinnedLockedPackageAndIsIdempotent(t *testing
 	}
 	if npmRuns != 1 {
 		t.Errorf("npm ran %d times", npmRuns)
-	}
-	// The cerea runtime is not touched.
-	if _, err := os.Stat(p.bundle); err == nil {
-		t.Error("the playwright engine's setup wrote the cerea runtime")
 	}
 	info, err := readPlaywrightInfo(p)
 	if err != nil || info.Browser != "chromium" || !info.Sandbox {
@@ -119,33 +115,22 @@ func TestPlaywrightSetupUsesChromeWhenItStartsAndNeedsNode(t *testing.T) {
 	}
 }
 
-func TestPlaywrightEnableWritesTheManagedEntryInPlaceOfTheCereaOne(t *testing.T) {
+func TestPlaywrightEnableWritesTheManagedEntryAndKeepsTheRest(t *testing.T) {
 	r := newBrowserRig(t)
-	if err := r.run(t, "enable", "--engine", "playwright"); err == nil || !strings.Contains(err.Error(), "setup --engine playwright") {
+	if err := r.run(t, "enable"); err == nil || !strings.Contains(err.Error(), "setup") {
 		t.Fatalf("enable before setup: %v", err)
 	}
 	if err := r.run(t, "setup"); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.run(t, "setup", "--engine", "playwright"); err != nil {
-		t.Fatal(err)
-	}
 	if err := os.WriteFile(r.mcp, []byte(`{"extra":{"keep":true},"mcpServers":{"notes":{"command":"x"}}}`), 0o640); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.run(t, "enable"); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := readServers(t, r.mcp)[browserConnectorName]; !ok {
-		t.Fatal("cerea engine not enabled")
-	}
+	// --engine playwright is still accepted (the desktop app of the first ADR 0144 release passes it).
 	if err := r.run(t, "enable", "--engine", "playwright"); err != nil {
 		t.Fatal(err)
 	}
 	servers := readServers(t, r.mcp)
-	if _, ok := servers[browserConnectorName]; ok {
-		t.Error("two engines at once: cerea-browser is still there")
-	}
 	if _, ok := servers["notes"]; !ok || len(servers) != 2 {
 		t.Errorf("servers %v", servers)
 	}
@@ -201,17 +186,6 @@ func TestPlaywrightEnableWritesTheManagedEntryInPlaceOfTheCereaOne(t *testing.T)
 	}
 	if len(got.AllowedTools) != len(playwrightTools) || !contains(got.AllowedTools, "browser_navigate") || !contains(got.AllowedTools, "browser_evaluate") {
 		t.Errorf("ceiling %v", got.AllowedTools)
-	}
-	// Back to cerea: the playwright entry goes.
-	if err := r.run(t, "enable", "--engine", "cerea"); err != nil {
-		t.Fatal(err)
-	}
-	servers = readServers(t, r.mcp)
-	if _, ok := servers[playwrightConnectorName]; ok {
-		t.Error("two engines at once: cerea-playwright is still there")
-	}
-	if _, ok := servers[browserConnectorName]; !ok || len(servers) != 2 {
-		t.Errorf("servers %v", servers)
 	}
 }
 
@@ -295,16 +269,10 @@ func TestBrowserStatusNamesTheEngine(t *testing.T) {
 	if err := r.run(t, "status"); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(r.out.String(), "engine:") || !strings.Contains(r.out.String(), "cerea") {
+	if !strings.Contains(r.out.String(), "Playwright MCP") {
 		t.Errorf("%s", r.out.String())
 	}
 
-	if err := r.run(t, "setup", "--engine", "playwright"); err != nil {
-		t.Fatal(err)
-	}
-	if err := r.run(t, "enable", "--engine", "playwright"); err != nil {
-		t.Fatal(err)
-	}
 	r.env.check = func(_ context.Context, cfg mcpconn.Config, name string) (*mcpconn.CheckResult, error) {
 		if name != playwrightConnectorName {
 			t.Errorf("checked %s", name)
@@ -316,7 +284,7 @@ func TestBrowserStatusNamesTheEngine(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := r.out.String()
-	for _, want := range []string{"engine:", "playwright (Playwright MCP", "@playwright/mcp " + playwrightMCPVersion(), "responding:", "yes (Playwright 1.66.0, 22 tools)"} {
+	for _, want := range []string{"browser:", "Playwright MCP, driven by the chat model", "@playwright/mcp " + playwrightMCPVersion(), "responding:", "yes (Playwright 1.66.0, 22 tools)"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("status lacks %q:\n%s", want, out)
 		}
@@ -331,7 +299,7 @@ func TestBrowserStatusNamesTheEngine(t *testing.T) {
 }
 
 func TestPlaywrightIsNeverAnAgentSessionConnector(t *testing.T) {
-	if !isBrowserConnector(playwrightConnectorName) || !isBrowserConnector(browserConnectorName) || isBrowserConnector("notes") {
+	if !isBrowserConnector(playwrightConnectorName) || !isBrowserConnector(legacyBrowserConnectorName) || isBrowserConnector("notes") {
 		t.Error("isBrowserConnector")
 	}
 }
@@ -390,8 +358,8 @@ func TestPlaywrightDesktopSetupInstallsOnlyTheMCPAndEnableWritesTheLauncherEntry
 	if strings.Join(e.Args, " ") != strings.Join(want, " ") {
 		t.Errorf("args %v", e.Args)
 	}
-	if _, still := readServers(t, r.mcp)[browserConnectorName]; still {
-		t.Error("cerea-browser was kept beside cerea-playwright: one driver at a time")
+	if _, still := readServers(t, r.mcp)[legacyBrowserConnectorName]; still {
+		t.Error("cerea-browser was kept beside cerea-playwright: one browser at a time")
 	}
 	if len(e.AllowedTools) != len(playwrightTools) {
 		t.Errorf("tools %v", e.AllowedTools)

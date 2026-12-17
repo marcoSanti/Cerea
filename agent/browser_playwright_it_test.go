@@ -18,7 +18,7 @@ import (
 
 // A real @playwright/mcp under galopin's own hub (ADR 0144). It needs the pinned package
 // installed ('galopin browser setup --engine playwright', or `npm ci` against
-// internal/browserrt/playwrightmcp) and a Chromium:
+// internal/pwmcp) and a Chromium:
 //
 //	GALOPIN_PLAYWRIGHT_MCP_DIR=<install dir containing node_modules>
 //	GALOPIN_PLAYWRIGHT_CHROMIUM=<chromium executable>   (optional; else Playwright's own)

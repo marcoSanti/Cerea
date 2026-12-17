@@ -385,7 +385,7 @@ func TestConnectorListNeverOffersTheBrowserRuntimeToAnAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.mc.mcp = mcpconn.New(mcpconn.Config{Path: filepath.Join(dir, mcpConfigFileName), StateDir: dir, Logf: t.Logf,
-		LocalExclude: map[string]bool{browserConnectorName: true},
+		LocalExclude: map[string]bool{legacyBrowserConnectorName: true},
 		Audit:        func(server, tool, outcome string) { r.mc.audit.mcpCall(server, tool, outcome) }})
 	t.Cleanup(r.mc.mcp.Shutdown)
 	fc.list = `{"connectors":[],"local":["notes","cerea-browser"]}`
