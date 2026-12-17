@@ -29,8 +29,13 @@ export interface LocalMachineView {
 	/** When the servers below were last read from the machine. */
 	serversAt?: string;
 	servers: LocalServerView[];
-	/** The machine's browser runtime (ADR 0116), when it has registered one; absent otherwise. */
-	browser?: "ready" | "offline" | "problem";
+	/**
+	 * The machine's browser (ADR 0116, 0144), when it has registered one; absent otherwise. `busy` is a
+	 * ready browser a task holds right now (one task per computer).
+	 */
+	browser?: "ready" | "busy" | "offline" | "problem";
+	/** Which engine the browser is: ours (`cerea-browser`) or Playwright MCP (`cerea-playwright`). */
+	browserEngine?: "cerea" | "playwright";
 	/** This computer is the user's default for browsing. */
 	browserDefault?: boolean;
 }

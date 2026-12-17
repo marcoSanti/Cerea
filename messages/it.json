@@ -3802,6 +3802,8 @@
 	"workspace.local.browser.note_have": "Hai già galopin per gli agenti? Salta l'installazione e la registrazione: bastano i comandi di configurazione e attivazione.",
 	"workspace.local.browser.more": "Altro nella guida all'uso del browser",
 	"workspace.local.browser.line_ready": "Browser: pronto",
+	"workspace.local.browser.line_busy": "Browser: in uso da un'attività",
+	"workspace.local.browser.engine_playwright": " (con Playwright)",
 	"workspace.local.browser.line_offline": "Browser: configurato ma non in esecuzione",
 	"workspace.local.browser.line_problem": "Browser: non risponde",
 	"workspace.local.browser.open": "Apri il browser",

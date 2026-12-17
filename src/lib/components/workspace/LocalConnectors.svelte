@@ -588,15 +588,20 @@ loginctl enable-linger "$USER"`;
 						<p class="text-xs text-ink-muted" data-testid="local-machine-browser">
 							{machine.browser === "ready"
 								? m["workspace.local.browser.line_ready"]()
-								: machine.browser === "offline"
-									? m["workspace.local.browser.line_offline"]()
-									: m["workspace.local.browser.line_problem"]()}
+								: machine.browser === "busy"
+									? m["workspace.local.browser.line_busy"]()
+									: machine.browser === "offline"
+										? m["workspace.local.browser.line_offline"]()
+										: m["workspace.local.browser.line_problem"]()}{machine.browserEngine ===
+							"playwright"
+								? m["workspace.local.browser.engine_playwright"]()
+								: ""}
 						</p>
-						{#if machine.browser === "ready" && machine.online && page.data.browserUseEnabled}
+						{#if machine.browserEngine !== "playwright" && (machine.browser === "ready" || machine.browser === "busy") && machine.online && page.data.browserUseEnabled}
 							<button
 								type="button"
 								class={s.CARD_ACTION}
-								disabled={openingBrowser === machine.id}
+								disabled={openingBrowser === machine.id || machine.browser === "busy"}
 								data-testid="local-machine-open-browser"
 								onclick={() => void openBrowserOn(machine)}
 							>
@@ -605,7 +610,7 @@ loginctl enable-linger "$USER"`;
 									: m["workspace.local.browser.open"]()}
 							</button>
 						{/if}
-						{#if (machine.browser === "ready" && machine.online && page.data.browserUseEnabled) || machine.browserDefault}
+						{#if machine.browserEngine !== "playwright" && ((machine.browser === "ready" && machine.online && page.data.browserUseEnabled) || machine.browserDefault)}
 							<!-- the choice stays visible (and removable) while the browser is not ready -->
 							<label class="flex items-center gap-1.5 text-xs text-ink-muted">
 								<input

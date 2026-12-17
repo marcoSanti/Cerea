@@ -47,6 +47,11 @@ type Options struct {
 	Audit func(op, path string, size int, outcome string)
 	// Version is reported in the MCP initialize answer.
 	Version string
+	// Downloads returns the folder the browser engine saves downloads in ("" when
+	// there is none). It serves only read_download, which Cerea calls to bring a
+	// download into the conversation; the folder is not one of the shared folders
+	// and no other tool reaches it. Optional.
+	Downloads func() string
 }
 
 // Server is the connector.
@@ -68,7 +73,15 @@ func New(o Options) *Server {
 
 // Present reports whether the connector has anything to serve: at least one
 // shared folder or workspace (a missing one counts: it is reported, not hidden).
-func (s *Server) Present() bool { return len(s.o.Source()) > 0 }
+func (s *Server) Present() bool { return len(s.o.Source()) > 0 || s.downloadsDir() != "" }
+
+// downloadsDir is the browser downloads folder, or "" when there is none.
+func (s *Server) downloadsDir() string {
+	if s.o.Downloads == nil {
+		return ""
+	}
+	return s.o.Downloads()
+}
 
 // Signature is a string that changes when the roots change.
 func (s *Server) Signature() string {
@@ -79,6 +92,7 @@ func (s *Server) Signature() string {
 	for _, r := range s.o.Source() {
 		fmt.Fprintf(&b, "%s|%v|%v|%s;", r.Path, r.Write, r.Missing, r.Kind)
 	}
+	fmt.Fprintf(&b, "downloads|%s;", s.downloadsDir())
 	return b.String()
 }
 
@@ -88,6 +102,15 @@ type tool struct {
 }
 
 func (s *Server) tools() []tool {
+	list := s.baseTools()
+	if s.downloadsDir() != "" {
+		list = append(list, tool{"read_download", "For Cerea only: one piece of a file the browser downloaded (the name; length 0 asks for its size and sha256).",
+			`{"type":"object","properties":{"name":{"type":"string"},"offset":{"type":"integer"},"length":{"type":"integer"}},"required":["name"]}`, s.readDownload})
+	}
+	return list
+}
+
+func (s *Server) baseTools() []tool {
 	return []tool{
 		{"list_directory", "List a folder with sizes. With no path, list the shared folders.",
 			`{"type":"object","properties":{"path":{"type":"string"}}}`, s.listDirectory},

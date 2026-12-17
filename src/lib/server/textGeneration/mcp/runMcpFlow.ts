@@ -26,6 +26,10 @@ import { buildToolPreprompt, unavailableConnectorsNotice } from "../utils/toolPr
 import type { EndpointMessage } from "../../endpoints/endpoints";
 import { executeToolCalls, type NormalizedToolCall } from "./toolInvocation";
 import {
+	createBrowserLeaseScope,
+	type BrowserLeaseScope,
+} from "$lib/server/browser/playwrightLease";
+import {
 	hasPictureMessage,
 	isPictureMessage,
 	isRejectedRequest,
@@ -290,7 +294,35 @@ function carriesReport(chunk: unknown): boolean {
 	return Boolean(c.usage || c.pystino_redaction || c.pystino_cost);
 }
 
-export async function* runMcpFlow({
+/**
+ * One turn of the tool loop. The turn holds the lease on the computers whose Playwright browser it
+ * drives (ADR 0144) from its first call to that browser until this generator ends, however it ends.
+ */
+export async function* runMcpFlow(
+	args: Omit<RunMcpFlowInnerArgs, "browserLeases">
+): AsyncGenerator<MessageUpdate, McpFlowResult, undefined> {
+	const browserLeases = createBrowserLeaseScope();
+	try {
+		return yield* runMcpFlowInner({ ...args, browserLeases });
+	} finally {
+		await browserLeases.releaseAll();
+	}
+}
+
+type RunMcpFlowInnerArgs = RunMcpFlowContext & {
+	preprompt?: string;
+	/** What was retrieved for this turn's question: sent on the latest user message, not in the system prompt. */
+	turnContext?: string;
+	/** The administrator's block, already at the start of `preprompt`: moved to the very front here. */
+	adminInstructions?: string;
+	abortSignal?: AbortSignal;
+	abortController?: AbortController;
+	promptedAt?: Date;
+	browserLeases: BrowserLeaseScope;
+};
+
+async function* runMcpFlowInner({
+	browserLeases,
 	model,
 	conv,
 	messages,
@@ -308,16 +340,7 @@ export async function* runMcpFlow({
 	abortSignal,
 	abortController,
 	promptedAt,
-}: RunMcpFlowContext & {
-	preprompt?: string;
-	/** What was retrieved for this turn's question: sent on the latest user message, not in the system prompt. */
-	turnContext?: string;
-	/** The administrator's block, already at the start of `preprompt`: moved to the very front here. */
-	adminInstructions?: string;
-	abortSignal?: AbortSignal;
-	abortController?: AbortController;
-	promptedAt?: Date;
-}): AsyncGenerator<MessageUpdate, McpFlowResult, undefined> {
+}: RunMcpFlowInnerArgs): AsyncGenerator<MessageUpdate, McpFlowResult, undefined> {
 	// Helper to check if generation should be aborted via DB polling
 	// Also triggers the abort controller to cancel active streams/requests
 	const checkAborted = (): boolean => {
@@ -1039,6 +1062,8 @@ export async function* runMcpFlow({
 			// A sub-agent never gets to park the turn on an approval card: it may
 			// use what this conversation already approved, and is refused the rest.
 			toolApproval: { policy: toolApprovalPolicy, approvedTools },
+			// A delegate of this turn shares the turn's hold on the browser: it is not another task.
+			browserLeases,
 		};
 		const nestedAgentNames = new Set<string>();
 		for (const tool of builtinTools) {
@@ -1753,6 +1778,8 @@ export async function* runMcpFlow({
 						userId: locals?.user?._id,
 						sessionId: locals?.sessionId,
 					},
+					browserLeases,
+					...(locals?.token ? { gatewayToken: locals.token } : {}),
 					builtinTools,
 					guard,
 					toolBlocker,
