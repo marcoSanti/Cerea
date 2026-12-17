@@ -9,10 +9,17 @@ import { writable } from "svelte/store";
  * destroy, so a stale enabled button never survives a navigation away from
  * the conversation that produced it.
  */
+export interface ExportConversationOptions {
+	format: "markdown" | "json";
+	/** Every tool call with its arguments and result, not only the names. */
+	includeToolCalls: boolean;
+}
+
 export interface ExportConversationState {
 	canExport: boolean;
 	loading: boolean;
-	run: () => void;
+	/** Without options: Markdown with tool calls (what the choice in the panel starts as). */
+	run: (options?: ExportConversationOptions) => void;
 }
 
 const DEFAULT_STATE: ExportConversationState = {

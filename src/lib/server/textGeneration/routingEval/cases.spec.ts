@@ -24,6 +24,8 @@ describe("routing eval cases", () => {
 				"past-chats",
 				"knowledge",
 				"agent",
+				"task-start",
+				"task-send",
 				"none",
 			])
 		);
@@ -158,5 +160,51 @@ describe("the search tool cases (ADR 0139)", () => {
 			])
 		).toBe("agent");
 		expect(bodyOf([{ name: "agent_sessions", args: {} }])).toBe("none");
+	});
+});
+
+describe("the background task cases (ADR 0143)", () => {
+	it("has long work that should start a task, quick work that should stay in the turn, and follow-ups that should resume one", () => {
+		const tasks = CASES.filter((c) => c.withTasks);
+		expect(tasks.filter((c) => c.expect === "task-start").length).toBeGreaterThanOrEqual(3);
+		expect(tasks.filter((c) => c.expect === "none").length).toBeGreaterThanOrEqual(3);
+		expect(tasks.filter((c) => c.expect === "task-send").length).toBeGreaterThanOrEqual(2);
+		expect(CASES.filter((c) => !c.withTasks && /^task-/.test(c.expect))).toEqual([]);
+	});
+
+	it("gives every resume case the earlier turns that name the task it should continue", () => {
+		for (const c of CASES.filter((x) => x.expect === "task-send")) {
+			expect(
+				c.history?.some((m) => /task id [0-9a-f]{24}/.test(m.content)),
+				c.id
+			).toBe(true);
+		}
+	});
+
+	it("reads task_start, task_send and a background sub-agent call as task bodies", () => {
+		expect(classify({ name: "task_start", args: { task: "x" } })).toBe("task-start");
+		expect(classify({ name: "task_send", args: {} })).toBe("task-send");
+		expect(classify({ name: "delegate", args: { task: "x", background: true } })).toBe(
+			"task-start"
+		);
+		expect(classify({ name: "research", args: { question: "x", background: true } })).toBe(
+			"task-start"
+		);
+		// In the turn: a plain delegate, a search, or a read of a task.
+		expect(classify({ name: "delegate", args: { task: "x" } })).toBeUndefined();
+		expect(classify({ name: "web_search", args: {} })).toBeUndefined();
+		expect(classify({ name: "task_read", args: {} })).toBeUndefined();
+		expect(
+			bodyOf([
+				{ name: "web_search", args: {} },
+				{ name: "delegate", args: {} },
+			])
+		).toBe("none");
+		expect(
+			bodyOf([
+				{ name: "tasks", args: {} },
+				{ name: "task_send", args: {} },
+			])
+		).toBe("task-send");
 	});
 });

@@ -21,6 +21,8 @@
 	import { base } from "$app/paths";
 	import Rich from "$lib/i18n/Rich.svelte";
 	import * as s from "$lib/components/overlay/styles";
+	import LocalConnectorCard from "$lib/components/mcp/LocalConnectorCard.svelte";
+	import { connectors, refreshConnectors } from "$lib/stores/mcpConnectors";
 	import CopyToClipBoardBtn from "$lib/components/CopyToClipBoardBtn.svelte";
 	import { usePublicConfig } from "$lib/utils/PublicConfig.svelte";
 	import { onAppResume } from "$lib/utils/appResume";
@@ -30,11 +32,10 @@
 		confirmLocalMachine,
 		listLocalMachines,
 		revokeLocalMachine,
-		startLocalSignIn,
 	} from "$lib/localConnectorsApi";
 	import { openBrowser, setBrowserDefault } from "$lib/browserApi";
 	import { useNotificationsStore } from "$lib/stores/notifications.svelte";
-	import type { LocalMachineView, LocalServerView } from "$lib/types/LocalConnectors";
+	import type { LocalMachineView } from "$lib/types/LocalConnectors";
 	import LucideLaptop from "~icons/lucide/laptop";
 	import LucideTriangleAlert from "~icons/lucide/triangle-alert";
 	import LucideCheck from "~icons/lucide/check";
@@ -82,7 +83,6 @@
 	let failure = $state<string | null>(null);
 	let busy = $state<string | null>(null);
 	let needsFreshSignIn = $state(false);
-	let signingIn = $state<string | null>(null);
 	const toasts = useNotificationsStore();
 	let openingBrowser = $state<string | null>(null);
 
@@ -116,20 +116,6 @@
 		}
 	}
 
-	/** Chat-side sign-in for a local http server: carries the browser to the provider and back. */
-	async function signIn(server: LocalServerView) {
-		signingIn = server.id;
-		failure = null;
-		try {
-			const back = new URL(page.url);
-			for (const key of ["mcp", "mcpDetail", "mcpConnector"]) back.searchParams.delete(key);
-			window.location.href = await startLocalSignIn(server.id, `${back.pathname}${back.search}`);
-		} catch (err) {
-			failure = err instanceof Error ? err.message : m["workspace.local.could_not_sign_in"]();
-			signingIn = null;
-		}
-	}
-
 	const pending = $derived(machines.filter((m) => m.status === "pending"));
 	const paired = $derived(machines.filter((m) => m.status === "paired"));
 	/** The how-to is the page until a connectors machine is paired. */
@@ -142,7 +128,7 @@
 	async function refresh() {
 		const mine = ++epoch;
 		try {
-			const list = await listLocalMachines();
+			const [list] = await Promise.all([listLocalMachines(), refreshConnectors()]);
 			if (mine === epoch) {
 				machines = list;
 				failure = null;
@@ -209,22 +195,6 @@
 	}
 
 	const reauthHref = $derived(`${base}/login?reauth=1&next=${base}/resources?tab=mcp`);
-
-	/** One word for a server's state, and the pill tone it takes. */
-	function stateOf(server: LocalServerView): { label: string; tone: s.PillTone } {
-		switch (server.state) {
-			case "ready":
-				return { label: m["workspace.local.state.ready"](), tone: "good" };
-			case "needs-login":
-				return { label: m["workspace.local.state.needs_login"](), tone: "busy" };
-			case "disabled":
-				return { label: m["workspace.local.state.disabled"](), tone: "neutral" };
-			case "offline":
-				return { label: m["workspace.local.state.offline"](), tone: "neutral" };
-			default:
-				return { label: m["workspace.local.state.invalid"](), tone: "bad" };
-		}
-	}
 
 	// i18n: literal (sample files and commands the person copies: not words to translate)
 	const MCP_JSON = `{
@@ -473,22 +443,6 @@ loginctl enable-linger "$USER"`;
 				</p>
 			</div>
 		{/if}
-		{#if paired.some((machine) => machine.browser !== undefined || machine.mode === "connectors")}
-			<ul class="mt-3 space-y-1 text-xs text-ink-muted" data-testid="local-browser-states">
-				{#each paired as machine (machine.id)}
-					<li>
-						<span class="font-medium text-ink">{machine.name}</span>:
-						{machine.browser === "ready"
-							? m["workspace.local.browser.state_ready"]()
-							: machine.browser === "offline"
-								? m["workspace.local.browser.state_offline"]()
-								: machine.browser === "problem"
-									? m["workspace.local.browser.state_problem"]()
-									: m["workspace.local.browser.state_none"]()}
-					</li>
-				{/each}
-			</ul>
-		{/if}
 	</div>
 {/snippet}
 
@@ -541,17 +495,11 @@ loginctl enable-linger "$USER"`;
 			{@render browserCard()}
 		{/if}
 
-		<section aria-labelledby="local-pending-title">
-			<h3 id="local-pending-title" class={s.SECTION_TITLE}>
-				{pending.length > 0
-					? m["workspace.local.pending_title_count"]({ count: pending.length })
-					: m["workspace.local.pending_title"]()}
-			</h3>
-			{#if pending.length === 0}
-				<p class="text-xs text-ink-muted">
-					{m["workspace.local.pending_empty"]()}
-				</p>
-			{:else}
+		{#if pending.length > 0}
+			<section aria-labelledby="local-pending-title">
+				<h3 id="local-pending-title" class={s.SECTION_TITLE}>
+					{m["workspace.local.pending_title_count"]({ count: pending.length })}
+				</h3>
 				<ul class="flex flex-col gap-2">
 					{#each pending as machine (machine.id)}
 						<li
@@ -584,149 +532,116 @@ loginctl enable-linger "$USER"`;
 						</li>
 					{/each}
 				</ul>
-			{/if}
-		</section>
-
-		{#if paired.length > 0}
-			<section aria-labelledby="local-machines-title">
-				<h3 id="local-machines-title" class={s.SECTION_TITLE}>
-					{m["workspace.local.machines_title"]({ count: paired.length })}
-				</h3>
-				<div class={s.GRID}>
-					{#each paired as machine (machine.id)}
-						<div class={s.card(machine.online)} data-testid="local-machine">
-							<div class={s.CARD_BODY}>
-								<div class="mb-2 flex items-start justify-between gap-2">
-									<div class="min-w-0">
-										<h4 class={s.CARD_TITLE}>{machine.name}</h4>
-										<p class={s.CARD_SUBTITLE}>
-											{machine.mode === "connectors"
-												? m["workspace.local.mode_connectors"]()
-												: m["workspace.local.mode_agent"]()}
-										</p>
-									</div>
-									<span
-										class="{s.PILL} {s.PILL_TONES[machine.online ? 'good' : 'neutral']} shrink-0"
-									>
-										{machine.online
-											? m["workspace.local.connected"]()
-											: m["workspace.local.offline"]()}
-									</span>
-								</div>
-
-								{#if machine.browser}
-									<p class="mb-2 text-xs text-ink-muted" data-testid="local-machine-browser">
-										{machine.browser === "ready"
-											? m["workspace.local.browser.line_ready"]()
-											: machine.browser === "offline"
-												? m["workspace.local.browser.line_offline"]()
-												: m["workspace.local.browser.line_problem"]()}
-									</p>
-									{#if machine.browser === "ready" && machine.online && page.data.browserUseEnabled}
-										<div class="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-											<button
-												type="button"
-												class={s.CARD_ACTION}
-												disabled={openingBrowser === machine.id}
-												data-testid="local-machine-open-browser"
-												onclick={() => void openBrowserOn(machine)}
-											>
-												{openingBrowser === machine.id
-													? m["workspace.local.browser.opening"]()
-													: m["workspace.local.browser.open"]()}
-											</button>
-											<label class="flex items-center gap-1.5 text-xs text-ink-muted">
-												<input
-													type="checkbox"
-													checked={machine.browserDefault === true}
-													data-testid="local-machine-browser-default"
-													onchange={(e) =>
-														void toggleBrowserDefault(machine, e.currentTarget.checked)}
-												/>
-												{m["workspace.local.browser.default_label"]()}
-											</label>
-										</div>
-									{/if}
-									{#if machine.browser !== "ready" && machine.browserDefault}
-										<!-- keep the choice visible (and removable) while the browser is not ready -->
-										<label class="mb-2 flex items-center gap-1.5 text-xs text-ink-muted">
-											<input
-												type="checkbox"
-												checked
-												data-testid="local-machine-browser-default"
-												onchange={(e) =>
-													void toggleBrowserDefault(machine, e.currentTarget.checked)}
-											/>
-											{m["workspace.local.browser.default_label"]()}
-										</label>
-									{/if}
-								{/if}
-								{#if machine.servers.length === 0 && machine.browser}
-									<!-- the browser is the machine's offer: never "no servers" beside it -->
-								{:else if machine.servers.length === 0}
-									<p class="text-xs text-ink-muted">
-										{machine.online
-											? m["workspace.local.no_servers_online"]()
-											: m["workspace.local.no_servers_offline"]()}
-									</p>
-								{:else}
-									<ul class="mb-3 flex flex-col gap-1.5">
-										{#each machine.servers as server (server.id)}
-											{@const state = stateOf(server)}
-											<li class="flex flex-col gap-0.5" data-testid="local-server">
-												<div class="flex items-center gap-2">
-													<span class="min-w-0 flex-1 truncate text-sm text-ink">{server.name}</span
-													>
-													<span class="text-xs text-ink-muted">{server.transport}</span>
-													<span class="{s.PILL} {s.PILL_TONES[state.tone]}">{state.label}</span>
-												</div>
-												{#if server.state === "needs-login" && server.transport === "http"}
-													<p class="text-xs wrap-break-word text-ink-muted">
-														{m["workspace.local.needs_login"]({ name: machine.name })}
-													</p>
-													<div class="flex flex-wrap items-center gap-2">
-														<button
-															type="button"
-															class={s.CARD_ACTION}
-															disabled={signingIn === server.id}
-															onclick={() => void signIn(server)}
-														>
-															{m["workspace.local.sign_in"]()}
-														</button>
-														<span class="text-xs text-ink-muted">
-															<Rich
-																parts={m["workspace.local.login_help"].parts({ name: server.name })}
-																tags={{ code: inlineCode }}
-															/>
-														</span>
-													</div>
-												{:else if server.state !== "ready" && server.detail}
-													<p class="text-xs wrap-break-word text-ink-muted">{server.detail}</p>
-												{/if}
-											</li>
-										{/each}
-									</ul>
-								{/if}
-
-								{#if machine.mode === "connectors"}
-									<button
-										type="button"
-										class={s.CARD_DESTRUCTIVE}
-										disabled={busy === machine.id}
-										onclick={() => void remove(machine, "revoke")}
-									>
-										<LucideTrash2 class="size-3" />
-										{m["workspace.local.revoke"]()}
-									</button>
-								{:else}
-									<p class="text-xs text-ink-muted">{m["workspace.local.managed"]()}</p>
-								{/if}
-							</div>
-						</div>
-					{/each}
-				</div>
 			</section>
 		{/if}
+
+		{#each paired as machine (machine.id)}
+			{@const mine = $connectors.filter((c) => c.local?.deviceId === machine.id)}
+			<section
+				class="rounded-lg border border-line bg-surface p-4"
+				aria-labelledby="local-machine-{machine.id}"
+				data-testid="local-machine"
+			>
+				<div class="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+					<div class="flex min-w-0 items-start gap-2">
+						<LucideLaptop class="mt-0.5 size-4 shrink-0 text-ink-muted" />
+						<div class="min-w-0">
+							<h3 id="local-machine-{machine.id}" class="{s.SECTION_TITLE} !mb-0 break-words">
+								{machine.name}
+							</h3>
+							<p class="text-xs text-ink-muted">
+								{machine.mode === "connectors"
+									? m["workspace.local.mode_connectors"]()
+									: m["workspace.local.mode_agent"]()}
+							</p>
+						</div>
+					</div>
+					<div class="flex items-center gap-2">
+						<span class="{s.PILL} {s.PILL_TONES[machine.online ? 'good' : 'neutral']} shrink-0">
+							{machine.online ? m["workspace.local.connected"]() : m["workspace.local.offline"]()}
+						</span>
+						{#if machine.mode === "connectors"}
+							<button
+								type="button"
+								class={s.CARD_DESTRUCTIVE}
+								disabled={busy === machine.id}
+								data-testid="local-machine-revoke"
+								onclick={() => void remove(machine, "revoke")}
+							>
+								<LucideTrash2 class="size-3" />
+								{m["workspace.local.revoke"]()}
+							</button>
+						{:else}
+							<a
+								class="text-xs text-accent hover:underline"
+								href="{base}/resources?tab=agents"
+								data-testid="local-machine-managed"
+							>
+								{m["workspace.local.managed"]()}
+							</a>
+						{/if}
+					</div>
+				</div>
+
+				{#if machine.browser}
+					<div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+						<p class="text-xs text-ink-muted" data-testid="local-machine-browser">
+							{machine.browser === "ready"
+								? m["workspace.local.browser.line_ready"]()
+								: machine.browser === "offline"
+									? m["workspace.local.browser.line_offline"]()
+									: m["workspace.local.browser.line_problem"]()}
+						</p>
+						{#if machine.browser === "ready" && machine.online && page.data.browserUseEnabled}
+							<button
+								type="button"
+								class={s.CARD_ACTION}
+								disabled={openingBrowser === machine.id}
+								data-testid="local-machine-open-browser"
+								onclick={() => void openBrowserOn(machine)}
+							>
+								{openingBrowser === machine.id
+									? m["workspace.local.browser.opening"]()
+									: m["workspace.local.browser.open"]()}
+							</button>
+						{/if}
+						{#if (machine.browser === "ready" && machine.online && page.data.browserUseEnabled) || machine.browserDefault}
+							<!-- the choice stays visible (and removable) while the browser is not ready -->
+							<label class="flex items-center gap-1.5 text-xs text-ink-muted">
+								<input
+									type="checkbox"
+									checked={machine.browserDefault === true}
+									data-testid="local-machine-browser-default"
+									onchange={(e) => void toggleBrowserDefault(machine, e.currentTarget.checked)}
+								/>
+								{m["workspace.local.browser.default_label"]()}
+							</label>
+						{/if}
+					</div>
+				{/if}
+
+				{#if !machine.online && mine.length > 0}
+					<p class="mt-3 text-xs text-ink-muted" data-testid="local-machine-offline-note">
+						{m["workspace.local.offline_note"]()}
+					</p>
+				{/if}
+				{#if mine.length > 0}
+					<div class="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+						{#each mine as connector (connector.id)}
+							{#if connector.local}
+								<LocalConnectorCard {connector} local={connector.local} />
+							{/if}
+						{/each}
+					</div>
+				{:else if !machine.browser}
+					<p class="mt-3 text-xs text-ink-muted">
+						{machine.online
+							? m["workspace.local.no_servers_online"]()
+							: m["workspace.local.no_servers_offline"]()}
+					</p>
+				{/if}
+			</section>
+		{/each}
 
 		{#if hasMachine}
 			<section>

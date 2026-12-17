@@ -131,6 +131,8 @@ export interface ScenarioScript {
 	finishReason?: "stop" | "length" | "tool_calls";
 	/** Body for non-streaming requests (title generation, tool-call id recovery). */
 	nonStreamContent?: string;
+	/** How long a non-streaming request waits before it answers (a sub-agent's slow call). */
+	nonStreamDelayMs?: number;
 	/**
 	 * What Pystino reports on the usage chunk (streaming, when the request asks
 	 * for `stream_options.include_usage`) or in the body (non-streaming). Left
@@ -740,6 +742,7 @@ export async function startMockOpenAI(port: number = MOCK_OPENAI_PORT): Promise<
 
 			// ── Non-streaming: title generation and tool-call id recovery ──────────
 			if (!wantsStream) {
+				if (script.nonStreamDelayMs) await sleep(script.nonStreamDelayMs);
 				json(res, 200, {
 					...(report ?? {}),
 					id: "chatcmpl-mock",

@@ -255,6 +255,7 @@ const SAME_AS_ENGLISH = new Set(
 		"Word",
 		"PDF",
 		"Markdown",
+		"JSON",
 		"Dashboard",
 		"Workspace",
 		"Computer",

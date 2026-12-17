@@ -91,6 +91,12 @@ const BUILTIN_TABLE: Record<string, "external" | "internal"> = {
 	agent_sessions: "external",
 	agent_start: "internal",
 	agent_send: "internal",
+	// What a background task wrote from the web (ADR 0143); starting and cancelling only act.
+	task_read: "external",
+	tasks: "external",
+	task_start: "internal",
+	task_cancel: "internal",
+	task_send: "internal",
 	// What a browsing sub-agent read on the web (ADR 0116).
 	browse: "external",
 	// Built where the turn's skills and connectors are resolved, not here.
@@ -124,6 +130,7 @@ function everyBuiltin(): BuiltinTool[] {
 		modelArtifacts: { supportsArtifacts: true, supportsTools: true, artifactsMode: "tool" },
 		delegation: { models: [{ id: "m", name: "m" } as never] },
 		agentSessions: {},
+		backgroundTasks: true,
 		browse: {
 			machines: [{ id: "a".repeat(24), name: "Laptop" }],
 			settings: {

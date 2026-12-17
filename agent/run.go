@@ -62,6 +62,9 @@ Usage:
                       (goose with galopin's own config; what a machine enrolled
                       with --engine goose runs by itself), "acp" (any ACP
                       agent — PROTOCOL.md §2).
+  --mcp-trace         Log every connector frame (method and size only) and every
+                      mcp.* request with its outcome and duration. The same as
+                      GALOPIN_MCP_TRACE=1 in the environment.
   --connectors-only   Run no coding agent: only this machine's MCP servers
                       (mcp.json, beside the credentials) are offered to the
                       chat. A machine enrolled with 'enroll --connectors-only'
@@ -89,6 +92,7 @@ type runOptions struct {
 	credsPath      string
 	stateDir       string
 	mcpConfig      string
+	mcpTrace       bool
 	noShim         bool
 	backendKind    string
 	connectorsOnly bool
@@ -110,6 +114,7 @@ func runRun(args []string) error {
 	fs.StringVar(&opts.credsPath, "creds", "", "")
 	fs.StringVar(&opts.stateDir, "state-dir", "", "")
 	fs.StringVar(&opts.mcpConfig, "mcp-config", "", "")
+	fs.BoolVar(&opts.mcpTrace, "mcp-trace", false, "")
 	fs.BoolVar(&opts.noShim, "no-shim", false, "")
 	fs.StringVar(&opts.backendKind, "backend", "", "")
 	fs.BoolVar(&opts.connectorsOnly, "connectors-only", false, "")
@@ -197,6 +202,9 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 		}
 	}
 
+	if opts.mcpTrace {
+		os.Setenv("GALOPIN_MCP_TRACE", "1")
+	}
 	stateDir := resolveStateDir(opts.stateDir, credsPath)
 	if n := procreap.Init(stateDir); len(n) > 0 {
 		logf("stopped %d child process group(s) left by a previous galopin", len(n))

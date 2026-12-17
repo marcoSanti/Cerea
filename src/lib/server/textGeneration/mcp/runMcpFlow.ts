@@ -68,6 +68,7 @@ import { artifactsEnabledForTurn, artifactsModeForTurn, type ArtifactsMode } fro
 import { extractArtifactDraft } from "./artifactDraft";
 import { EXECUTE_CODE_TOOL_NAME } from "../builtinTools/executeCodeTool";
 import { DELEGATE_TOOL_NAME } from "../builtinTools/delegateTool";
+import { backgroundTasksEnabled } from "$lib/server/backgroundTasks/limits";
 import { VIEW_IMAGE_TOOL_NAME } from "../builtinTools/viewImageTool";
 import { resolveWebSearchFor } from "$lib/server/webSearch/config";
 import {
@@ -590,6 +591,9 @@ export async function* runMcpFlow({
 		toolsEnabled: artifactToolsEnabled,
 		artifactTurnBlocks,
 		...(delegation ? { delegation } : {}),
+		...(delegation && locals?.user && backgroundTasksEnabled()
+			? { backgroundTasks: true as const }
+			: {}),
 		// A scheduled run has nobody to park on: its sandbox and questions are withheld, and
 		// it never proposes a schedule of its own.
 		...(locals?.scheduledRun ? { unattended: true } : {}),

@@ -5,7 +5,8 @@
 // Tools: read_file, write_file and boom (its result is an error). MCPFAKE_MODE
 // changes its behaviour: "crash" (exit 3 on a tools/call, "kaboom" on
 // stderr), "exit-at-once" (exit 1 with an ENOENT line at start) and "big" (a
-// 9 MiB tools/call result) and "html" (a 3 MiB result of '<' characters, which
+// 9 MiB tools/call result), "hang" (initializes, then never answers tools/list or
+// tools/call) and "html" (a 3 MiB result of '<' characters, which
 // a HTML-escaping encoder would grow six-fold). The text of a tools/call result ends with
 // $FAKE_VALUE.
 //
@@ -67,6 +68,9 @@ func Run() {
 				reply(r.ID, map[string]any{"protocolVersion": "2025-03-26", "capabilities": map[string]any{"tools": map[string]any{}, "resources": map[string]any{}},
 					"serverInfo": map[string]any{"name": "fake", "version": "1"}})
 			case "tools/list":
+				if mode == "hang" {
+					return
+				}
 				tools := []map[string]any{}
 				for _, n := range []string{"read_file", "write_file", "boom"} {
 					tool := map[string]any{"name": n, "inputSchema": map[string]any{"type": "object"}}
@@ -78,6 +82,8 @@ func Run() {
 				reply(r.ID, map[string]any{"tools": tools, "extra": "kept"})
 			case "tools/call":
 				switch {
+				case mode == "hang":
+					return
 				case mode == "crash":
 					fmt.Fprintln(os.Stderr, "kaboom")
 					os.Exit(3)

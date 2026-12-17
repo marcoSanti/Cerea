@@ -72,6 +72,7 @@ import type { ProjectMemory } from "$lib/types/ProjectMemory";
 import type { CodeSessionConnectorsRow } from "$lib/types/CodeSessionConnectors";
 import type { CodeReviewMarkRow } from "$lib/types/CodeReviewMark";
 import type { AgentSessionChat, ChatWake } from "$lib/types/AgentWake";
+import type { BackgroundTask } from "$lib/types/BackgroundTask";
 import type { ProjectDocument } from "$lib/types/ProjectDocument";
 import type { CodeAuditEntry, CodeDevice } from "$lib/types/CodeAgent";
 import type { CloudEnvironment, CloudEnvToken } from "$lib/types/CloudEnvironment";
@@ -298,6 +299,8 @@ export class Database {
 		// pick-ups for when it ends (ADR 0106 amendment).
 		const agentSessionChats = db.collection<AgentSessionChat>("agentSessionChats");
 		const chatWakes = db.collection<ChatWake>("chatWakes");
+		// Sub-agents of a chat that run past its turns (ADR 0143), with their threads.
+		const backgroundTasks = db.collection<BackgroundTask>("backgroundTasks");
 		const mcpConnectors = db.collection<McpConnector>("mcpConnectors");
 		// How the deployment offers its own connectors (`.env` servers and the administrator's):
 		// off, on or locked, and whether it is always loaded (ADR 0104). A missing row means on.
@@ -393,6 +396,7 @@ export class Database {
 			toolRuns,
 			agentSessionChats,
 			chatWakes,
+			backgroundTasks,
 			vectorStores,
 			knowledgeDocuments,
 			knowledgeConfig,
@@ -468,6 +472,7 @@ export class Database {
 			toolRuns,
 			agentSessionChats,
 			chatWakes,
+			backgroundTasks,
 			mcpConnectors,
 			connectorModes,
 			connectorSwitches,
@@ -740,6 +745,13 @@ export class Database {
 		chatWakes
 			.createIndex({ createdAt: 1 }, { expireAfterSeconds: 2 * 24 * 60 * 60 })
 			.catch((e) => logger.error(e, "Error creating TTL index for chatWakes"));
+		// A chat's tasks, and a user's running ones (the concurrency cap).
+		backgroundTasks
+			.createIndex({ conversationId: 1, createdAt: 1 })
+			.catch((e) => logger.error(e, "Error creating index for backgroundTasks by conversation"));
+		backgroundTasks
+			.createIndex({ userId: 1, state: 1 })
+			.catch((e) => logger.error(e, "Error creating index for backgroundTasks by user"));
 		// Deployment-scope names are unique across the deployment: two
 		// administrators must not publish two different procedures under one
 		// `@name`. Partial, so the per-owner user rows above are untouched.

@@ -710,7 +710,7 @@ least one paired computer:
 reads the result with `agent_read` when the session ends (see [When a session ends](#when-a-session-ends))
 or when the user asks. The chat keeps a card for each start or send (title, computer and workspace,
 live state, **Open in /code**). The same sessions are listed in the chat's
-[Artifacts panel](artifacts.md#the-artifacts-panel) under **Agent sessions**, where each can also be
+[Artifacts panel](artifacts.md#the-artifacts-panel) under **Background work**, where each can also be
 archived or deleted as in /code; an earlier card then reads **Archived** or **Deleted** until the page
 is reloaded.
 

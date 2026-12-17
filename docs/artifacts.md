@@ -191,16 +191,30 @@ artifact in the panel with its versions and preview; each file has its own
 The panel is **per chat**: it lists the open chat's files, not other
 chats', and files older than the retention period are gone.
 
-Below them, an **Agent sessions** section lists the coding-agent sessions
-this chat started or prompted, newest first: the title, the computer and
-workspace, a state (working, needs you, idle, ended, offline), when the chat
-last prompted it, and **Open in /code**. A computer that has been removed
-shows "Computer removed" and no link. Each item's menu offers **Archive** and
-**Delete**, the same operations and confirmation as the session list in
-[/code](code-panel.md#driving-agents-from-the-chat); either one takes the item
-out of the section. The section is built from the chat's own messages, so it
-outlasts the 30 days after which the chat stops being picked up for a session.
-The Artifacts tabs across chats do not list agent sessions.
+Below them, a **Background work** section lists what works on its own for this
+chat: its background tasks, the coding-agent sessions it started or prompted,
+and its schedules. Each item shows its state and how far it has got.
+
+- A **background task** is long work the assistant started and that keeps going
+  after its answer, even if you close the tab. Its state is Working, Needs you
+  (it could not use a tool until you allow it), Done, Failed, Interrupted (the
+  server restarted while it worked) or Cancelled. **Open** shows what it was
+  asked, the steps it took, what it wrote and why it stopped; **Cancel** stops
+  it; **Resume** asks the assistant, in the chat, to continue it from where it
+  stopped. When a task ends, the chat picks up and tells you what is ready, and
+  you get the same notification as for a scheduled run, if you have those on.
+- A **coding-agent session** shows the title, the computer and workspace, a
+  state (working, needs you, idle, ended, offline), when the chat last prompted
+  it, and **Open in /code**. A computer that has been removed shows "Computer
+  removed" and no link. Each item's menu offers **Archive** and **Delete**, the
+  same operations and confirmation as the session list in
+  [/code](code-panel.md#driving-agents-from-the-chat); either one takes the item
+  out of the section. These rows are built from the chat's own messages, so they
+  outlast the 30 days after which the chat stops being picked up for a session.
+- A **schedule** of this chat shows whether it is scheduled or paused and when
+  it runs next; **Open** goes to the schedules page.
+
+The Artifacts tabs across chats do not list background work.
 
 ## The Artifacts tabs
 

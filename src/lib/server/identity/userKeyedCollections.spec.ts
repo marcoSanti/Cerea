@@ -62,6 +62,7 @@ const ALL_COLLECTIONS: Record<string, boolean> = {
 	scheduleCounts: true, // the per-user schedule cap counter, _id is the user; rebuilt on merge, dropped with the schedules
 	scheduleRuns: true, // one row per occurrence considered: the record of what a schedule did
 	agentSessionChats: true, // which chat started or last prompted a coding-agent session (ADR 0106); owner-keyed, merged and erased with the account
+	backgroundTasks: true, // a chat's background sub-agents and their threads (ADR 0143); owner-keyed, merged and erased with the account
 	chatWakes: true, // the queue of chat pick-ups after an agent session ends; owner-keyed, merged and erased with the account
 	scheduleGrants: true, // a person's background OIDC grant for scheduled chats; owner-keyed, dropped on merge, revoked and erased with the account
 	pushSubscriptions: true, // the browsers a person turned Web Push on for; owner-keyed

@@ -9,6 +9,13 @@ import {
 } from "$lib/utils/artifacts";
 import { userEditPlacements } from "$lib/utils/userEditCards";
 import { isMessageToolCallUpdate } from "$lib/utils/messageUpdates";
+import {
+	buildToolTimeline,
+	type ExportFileRef,
+	type ExportToolStep,
+	type ExportToolTimeline,
+	type ExportTurnEvent,
+} from "$lib/utils/exportToolTimeline";
 
 /**
  * Per-conversation Markdown export.
@@ -42,9 +49,11 @@ import { isMessageToolCallUpdate } from "$lib/utils/messageUpdates";
  *   ordinary message content and pass through verbatim: language and title=
  *   annotation survive, so the file identity survives the export.
  * - Tool calls are summarized to their names with multiplicity
- *   (`_Used 5 tools: `ask_user_question` ×5._`). Arguments and results are
- *   omitted: they can carry huge/base64 payloads and are call internals, not
- *   conversation text.
+ *   (`_Used 5 tools: `ask_user_question` ×5._`) unless `includeToolCalls` is set. Then each
+ *   call is a collapsed `<details>` block, in call order, after the thinking and before the
+ *   answer: arguments as JSON, the approval outcome, the result in full, sub-agent and browse
+ *   steps, code runs, background tasks and agent sessions (see `exportToolTimeline.ts`).
+ *   Images and files are named references, never inline bytes.
  * - The user's own hand edits of a document or a table are a short user note where they
  *   happened (`_Edited "<title>" by hand (v2)._`), as in the chat: the new text is not repeated,
  *   it is the document's current version.
@@ -59,6 +68,8 @@ export interface ExportConversationInput {
 	messages: Message[];
 	/** Model display name for `## Assistant (…)` headings. */
 	model?: string;
+	/** Every tool call with its arguments and result, not just the names. */
+	includeToolCalls?: boolean;
 }
 
 const LANGUAGE_FOR_ARTIFACT_KIND: Record<string, string> = {
@@ -85,13 +96,17 @@ export function slugifyTitle(title: string): string {
 	return slug || "conversation";
 }
 
-/** `<slug>-<shortid>.md`, where the short id is the trailing 6 of the conversation id. */
-export function exportFilename(title: string, conversationId: string): string {
+/** `<slug>-<shortid>.md` (or `.json`), where the short id is the trailing 6 of the conversation id. */
+export function exportFilename(
+	title: string,
+	conversationId: string,
+	extension: "md" | "json" = "md"
+): string {
 	const short =
 		String(conversationId)
 			.replace(/[^a-zA-Z0-9]/g, "")
 			.slice(-6) || "export";
-	return `${slugifyTitle(title)}-${short}.md`;
+	return `${slugifyTitle(title)}-${short}.${extension}`;
 }
 
 function normalizeWhitespace(text: string): string {
@@ -222,7 +237,118 @@ function renderUserMessage(message: Message): string {
 	return `## User\n\n${sections.filter((s) => s.length > 0).join("\n\n")}`;
 }
 
-function renderAssistantMessage(message: Message, model?: string): string {
+/** A fence one backtick longer than any run inside the text, so the content can never close it. */
+function fence(text: string, lang = ""): string {
+	const longest = Math.max(2, ...[...text.matchAll(/`+/g)].map((m) => m[0].length));
+	const ticks = "`".repeat(longest + 1);
+	return `${ticks}${lang}\n${text}\n${ticks}`;
+}
+
+function formatBytes(size: number): string {
+	if (size < 1024) return `${size} B`;
+	if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
+	return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function fileLine(ref: ExportFileRef): string {
+	const label = ref.kind === "image" ? "Image" : ref.kind === "audio" ? "Audio" : "File";
+	const parts = [ref.name, ref.mimeType, ref.size != null ? formatBytes(ref.size) : undefined];
+	return `- ${label}: ${parts.filter(Boolean).join(", ") || "unnamed"}`;
+}
+
+function inlineCode(text: string): string {
+	return `\`${text.replace(/`/g, "'").replace(/\s+/g, " ").trim()}\``;
+}
+
+function renderToolStep(step: ExportToolStep): string {
+	const state = step.result
+		? step.result.status === "error"
+			? "error"
+			: "done"
+		: step.subAgent || step.browse
+			? "no result"
+			: "no result";
+	const lines: string[] = [];
+	lines.push(`<details>\n<summary>Tool: ${inlineCode(step.name)} (${state})</summary>`);
+	const args = step.arguments;
+	const hasArgs = args && typeof args === "object" ? Object.keys(args).length > 0 : Boolean(args);
+	if (hasArgs) {
+		lines.push(
+			`**Arguments**\n\n${fence(typeof args === "string" ? args : JSON.stringify(args, null, 2), typeof args === "string" ? "" : "json")}`
+		);
+	}
+	if (step.approval) {
+		const note = step.approval.note ? ` (${step.approval.note})` : "";
+		lines.push(`**Approval:** ${step.approval.outcome}${note}`);
+	}
+	if (step.subAgent) {
+		const sa = step.subAgent;
+		const head = `**Sub-agent${sa.preset ? ` (${sa.preset})` : ""}:** ${sa.title}, ${sa.model}, ${sa.status}`;
+		const list = sa.steps.map(
+			(s) => `${s.outcome === "ok" ? "-" : `- [${s.outcome}]`} ${s.tool}: ${s.label}`
+		);
+		lines.push([head, ...list].join("\n"));
+	}
+	if (step.browse) {
+		const b = step.browse;
+		const head = `**Browser task:** ${b.goal} (${b.model}, ${b.status})`;
+		const list = b.steps.map(
+			(s, i) =>
+				`${i + 1}. ${s.action}${s.page ? ` on "${s.page}"` : ""} [${s.state}]${s.note ? `: ${s.note}` : ""}`
+		);
+		const tail = [
+			b.finalUrl ? `Ended on ${b.finalUrl}` : "",
+			b.stoppedReason ? `Stopped: ${b.stoppedReason}` : "",
+		].filter(Boolean);
+		lines.push([head, ...list, ...tail].join("\n"));
+	}
+	if (step.codeRun) {
+		const c = step.codeRun;
+		const parts = [`**Code run:** ${c.ok ? "ok" : "failed"}`];
+		if (c.stdout) parts.push(`stdout\n\n${fence(c.stdout)}`);
+		if (c.stderr) parts.push(`stderr\n\n${fence(c.stderr)}`);
+		if (c.result) parts.push(`result\n\n${fence(c.result)}`);
+		if (c.error) parts.push(`error\n\n${fence(c.error)}`);
+		if (c.files.length > 0) parts.push(c.files.map(fileLine).join("\n"));
+		lines.push(parts.join("\n\n"));
+	}
+	if (step.result) {
+		const r = step.result;
+		const parts = [r.status === "error" ? "**Error**" : "**Result**"];
+		if (r.text) parts.push(fence(r.text));
+		if (r.data !== undefined) parts.push(fence(JSON.stringify(r.data, null, 2), "json"));
+		if (r.files.length > 0) parts.push(r.files.map(fileLine).join("\n"));
+		if (r.hasApp) parts.push("_Showed an interactive page in the chat._");
+		if (!r.text && r.data === undefined && r.files.length === 0 && r.status === "success") {
+			parts.push("_No output._");
+		}
+		lines.push(parts.join("\n\n"));
+	}
+	return `${lines.join("\n\n")}\n\n</details>`;
+}
+
+function renderTurnEvent(event: ExportTurnEvent): string {
+	if (event.kind === "backgroundTask") {
+		const body = [
+			`**Background task** ${inlineCode(event.taskId)}: ${event.state}${event.followUp ? " (follow-up)" : ""}`,
+			event.summary,
+			event.text ? fence(event.text) : "",
+		].filter(Boolean);
+		return `<details>\n<summary>Background task (${event.state})</summary>\n\n${body.join("\n\n")}\n\n</details>`;
+	}
+	const where = [event.machine, event.workspace].filter(Boolean).join(" / ");
+	return `_Agent session ${event.action}: ${event.title}${where ? ` (${where})` : ""} — ${inlineCode(event.sessionId)}._`;
+}
+
+function renderToolTimeline(timeline: ExportToolTimeline): string[] {
+	return [...timeline.steps.map(renderToolStep), ...timeline.events.map(renderTurnEvent)];
+}
+
+function renderAssistantMessage(
+	message: Message,
+	model?: string,
+	includeToolCalls = false
+): string {
 	const heading = model ? `## Assistant (${model})` : "## Assistant";
 	const sections: string[] = [];
 	const reasoning = collectReasoning(message);
@@ -232,7 +358,9 @@ function renderAssistantMessage(message: Message, model?: string): string {
 		);
 	}
 	const toolNames = collectToolNames(message);
-	if (toolNames.length > 0) {
+	if (includeToolCalls) {
+		sections.push(...renderToolTimeline(buildToolTimeline(message)));
+	} else if (toolNames.length > 0) {
 		sections.push(
 			`_Used ${toolNames.length} tool${toolNames.length === 1 ? "" : "s"}: ${formatToolNamesWithCounts(toolNames).join(", ")}._`
 		);
@@ -267,7 +395,7 @@ export function exportConversationToMarkdown(input: ExportConversationInput): st
 		const rendered =
 			message.from === "user"
 				? renderUserMessage(message)
-				: renderAssistantMessage(message, input.model);
+				: renderAssistantMessage(message, input.model, input.includeToolCalls);
 		const notes = (edits.get(message.id) ?? []).flatMap(({ messageId, edit }) => {
 			const key = artifactEditKey(messageId, edit.id);
 			const version = registry?.artifacts
@@ -287,7 +415,12 @@ export function exportConversationToMarkdown(input: ExportConversationInput): st
  * the artifact panel's file download. Client-side only.
  */
 export function downloadMarkdown(filename: string, markdown: string): void {
-	const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
+	downloadText(filename, markdown, "text/markdown;charset=utf-8");
+}
+
+/** Same download for any text format (the JSON export). */
+export function downloadText(filename: string, text: string, mime: string): void {
+	const blob = new Blob([text], { type: mime });
 	const url = URL.createObjectURL(blob);
 	const a = document.createElement("a");
 	a.href = url;
