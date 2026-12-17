@@ -66,7 +66,13 @@ export class Galopin {
 
 	/** Run every later galopin command with this directory first on PATH (the app's own Node). */
 	useNode(binDir: string): void {
-		this.env = { ...this.env, PATH: `${binDir}${delimiter}${this.env.PATH ?? ""}` };
+		if ((this.env.PATH ?? "").split(delimiter)[0] === binDir) return;
+		// GALOPIN_NODE_DIR lets galopin itself find the app's node for a connector it starts.
+		this.env = {
+			...this.env,
+			PATH: `${binDir}${delimiter}${this.env.PATH ?? ""}`,
+			GALOPIN_NODE_DIR: binDir,
+		};
 	}
 
 	configDir(): string {

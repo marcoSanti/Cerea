@@ -59,14 +59,30 @@ export class MachineMcpTransport implements Transport {
 	async start(): Promise<void> {
 		if (this.channelId || this.closed) throw new Error("This transport was already started.");
 		const link = new MachineLink(this.deviceId);
-		const { channelId } = await link.mcpOpen(this.server);
+		let channelId: string;
+		try {
+			({ channelId } = await link.mcpOpen(this.server));
+		} catch (err) {
+			logger.warn(
+				{ deviceId: this.deviceId, connector: this.server, err: String(err) },
+				"[mcp] local connector: the machine refused or did not answer mcp.open"
+			);
+			throw err;
+		}
+		logger.debug(
+			{ deviceId: this.deviceId, connector: this.server, channelId },
+			"[mcp] local connector: channel opened"
+		);
 		if (this.closed) {
 			// Closed while the machine was opening it.
 			void link.mcpClose(channelId).catch(() => {});
 			return;
 		}
 		this.channelId = channelId;
-		this.sessionId = channelId;
+		// Not `sessionId`: the SDK reads a transport that has one as an HTTP session it is
+		// resuming, and skips the `initialize` handshake of a legacy connect. A channel is a new
+		// process, which has to be initialized (a reconnect of a known legacy server sent
+		// `tools/call` to a server that had never been initialized).
 		this.unregister = registerMcpChannel(this.deviceId, channelId, (event) => this.onEvent(event));
 	}
 
@@ -84,6 +100,19 @@ export class MachineMcpTransport implements Transport {
 			return;
 		}
 		// The machine ended the channel, or the link dropped: nothing more will arrive on it.
+		const ending =
+			event.reason === "crashed" || event.reason === "exited" || event.reason === "config";
+		(ending ? logger.warn : logger.debug).call(
+			logger,
+			{
+				deviceId: this.deviceId,
+				connector: this.server,
+				channelId: this.channelId,
+				reason: event.reason,
+				detail: event.detail,
+			},
+			"[mcp] local connector: channel ended"
+		);
 		this.closed = true;
 		this.unregister?.();
 		this.unregister = null;
