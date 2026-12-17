@@ -1,6 +1,7 @@
 import CodeMergeView from "./CodeMergeView.svelte";
 import { render } from "vitest-browser-svelte";
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeAll } from "vitest";
+import { warmEditor } from "./warmEditor.testutil";
 
 /** The compare view (ADR 0135 part 4): side by side with room, one column without. */
 const OLD = "line 1\nremoved line\nline 3\n";
@@ -18,6 +19,8 @@ const layout = (s: ReturnType<typeof render>) =>
 	s.baseElement.querySelector('[data-testid="merge-view"]')?.getAttribute("data-layout");
 
 describe("CodeMergeView", () => {
+	beforeAll(() => warmEditor("a.txt"));
+
 	it("is side by side when wide: two editors, the labels, the changes marked", async () => {
 		const screen = mount(900, { originalLabel: "Before", modifiedLabel: "After" });
 		await expect.poll(() => layout(screen)).toBe("side");
