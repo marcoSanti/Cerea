@@ -13,9 +13,11 @@ import (
 
 	"galopin/internal/backend"
 	backendopencode "galopin/internal/backend/opencode"
+	"galopin/internal/browserstage"
 	"galopin/internal/checkout"
 	"galopin/internal/decide"
 	"galopin/internal/files"
+	"galopin/internal/filesconn"
 	"galopin/internal/link"
 	"galopin/internal/mcpconn"
 	"galopin/internal/permrules"
@@ -36,10 +38,15 @@ type machine struct {
 	// uploadMeta remembers what each chunked upload is for (workspace, folder,
 	// path), so the commit can audit it.
 	uploadMeta sync.Map
-	workspaces *workspaces.Registry
-	back       backend.Backend
-	mat        *sessions.Materializer
-	pol        policy.Policy
+	// stager holds the files Cerea stages for the browser's file fields (browser.stage); nil
+	// until AttachBrowserStage.
+	stager *browserstage.Stager
+	// sharedFiles is the cerea-files connector: the rules for what counts as a shared file.
+	sharedFiles *filesconn.Server
+	workspaces  *workspaces.Registry
+	back        backend.Backend
+	mat         *sessions.Materializer
+	pol         policy.Policy
 	// live is the permission part of the policy as it stands now (it can only
 	// tighten while the agent runs); the materializer reads the same one.
 	live *policy.Live
@@ -126,6 +133,19 @@ func (mc *machine) AttachLink(lnk *link.Link) { mc.lnk = lnk }
 // AttachAudit wires the local audit log (run.go; nil in tests that don't
 // need one).
 func (mc *machine) AttachAudit(a *auditLogger) { mc.audit = a }
+
+// AttachBrowserStage opens the staging folder (<state dir>/browser/playwright-out/stage, 0700: inside
+// the Playwright engine's output folder, the only place besides its working folder that it lets a
+// model-named file be read from) for the files
+// Cerea stages for the browser (PROTOCOL.md §10.7), removing what an earlier run left there.
+func (mc *machine) AttachBrowserStage(stateDir string) error {
+	st, err := browserstage.New(filepath.Join(stateDir, "browser", "playwright-out", "stage"))
+	if err != nil {
+		return err
+	}
+	mc.stager = st
+	return nil
+}
 
 // AttachActivity wires the activity file a hosted environment's manager reads (activity.go).
 func (mc *machine) AttachActivity(dir string) { mc.activity = newActivityTouch(dir) }
@@ -259,7 +279,7 @@ func (mc *machine) enrichAll(sessions []backend.Session, workspaceIDs []string) 
 func (mc *machine) Handle(ctx context.Context, op string, args json.RawMessage) (any, *link.OpError) {
 	// A connectors-only machine (galopin run --connectors-only) has no backend:
 	// everything but the connector ops is unsupported there.
-	if mc.back == nil && !strings.HasPrefix(op, "mcp.") && op != "machine.upgrade" {
+	if mc.back == nil && !strings.HasPrefix(op, "mcp.") && !strings.HasPrefix(op, "browser.") && op != "machine.upgrade" {
 		return nil, opErrf("unsupported", "this machine only serves connectors: %s needs a coding agent", op)
 	}
 	if opIsActivity(op) {
@@ -268,6 +288,8 @@ func (mc *machine) Handle(ctx context.Context, op string, args json.RawMessage) 
 	switch op {
 	case "mcp.list", "mcp.open", "mcp.close", "mcp.login", "mcp.loginComplete":
 		return mc.opMcp(ctx, op, args)
+	case "browser.stage", "browser.stageShared", "browser.unstage":
+		return mc.opBrowserStage(op, args)
 	case "files.list", "files.stat", "files.read", "files.status", "files.download":
 		return mc.opFiles(ctx, op, args)
 	case "files.find", "files.grep", "files.watch", "files.unwatch":
@@ -2447,4 +2469,66 @@ func (mc *machine) terminalStateNotice(snap terminal.Snapshot) {
 		return
 	}
 	_ = mc.lnk.PublishNotice(map[string]string{"terminalId": snap.ID}, terminal.Notice{Kind: "terminal.state", Terminal: &snap})
+}
+
+// opBrowserStage answers browser.stage and browser.unstage (PROTOCOL.md §10.7): the bytes of one
+// conversation file the user approved sending to a page, written to a private folder under
+// galopin's browser state so a tool that takes a path can name it. No workspace, no policy field:
+// nothing here can write anywhere but that folder.
+func (mc *machine) opBrowserStage(op string, args json.RawMessage) (any, *link.OpError) {
+	if mc.stager == nil {
+		return nil, opErrf("unavailable", "this machine has no browser staging folder")
+	}
+	var a struct {
+		ID     string `json:"id"`
+		Name   string `json:"name"`
+		Size   int64  `json:"size"`
+		SHA256 string `json:"sha256"`
+		Offset int64  `json:"offset"`
+		Data   string `json:"data"`
+		Path   string `json:"path"`
+	}
+	if err := json.Unmarshal(args, &a); err != nil {
+		return nil, invalidArgs(err)
+	}
+	fromErr := func(err error) *link.OpError {
+		var se *browserstage.Error
+		if errors.As(err, &se) {
+			return opErrf(se.Code, "%s", se.Msg)
+		}
+		return opErrf("unavailable", "%v", err)
+	}
+	if op == "browser.unstage" {
+		removed, err := mc.stager.Remove(a.ID)
+		if err != nil {
+			return nil, fromErr(err)
+		}
+		return map[string]any{"removed": removed}, nil
+	}
+	if op == "browser.stageShared" {
+		if mc.sharedFiles == nil {
+			return nil, opErrf("unavailable", "this machine shares no folders")
+		}
+		f, size, name, err := mc.sharedFiles.OpenShared(a.Path)
+		if err != nil {
+			mc.audit.browserStage(filepath.Base(a.Path), 0, "refused")
+			return nil, opErrf("forbidden", "%v", err)
+		}
+		res, err := mc.stager.PutFile(a.ID, f, size, name)
+		if err != nil {
+			mc.audit.browserStage(name, size, fromErr(err).Code)
+			return nil, fromErr(err)
+		}
+		mc.audit.browserStage(name, size, "ok")
+		return res, nil
+	}
+	res, err := mc.stager.Put(browserstage.Chunk{ID: a.ID, Name: a.Name, Size: a.Size, SHA256: a.SHA256, Offset: a.Offset, Data: a.Data})
+	if err != nil {
+		mc.audit.browserStage(a.Name, a.Size, fromErr(err).Code)
+		return nil, fromErr(err)
+	}
+	if res.Complete {
+		mc.audit.browserStage(a.Name, a.Size, "ok")
+	}
+	return res, nil
 }

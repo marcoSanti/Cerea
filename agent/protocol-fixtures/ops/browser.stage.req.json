@@ -1,0 +1,20 @@
+{
+	"_meta": {
+		"spec": "§10.7",
+		"direction": "C→M",
+		"op": "browser.stage"
+	},
+	"frame": {
+		"type": "req",
+		"id": "r1",
+		"op": "browser.stage",
+		"args": {
+			"id": "0123456789abcdef0123456789abcdef",
+			"name": "report.pdf",
+			"size": 4,
+			"sha256": "dfb8b48c3a682a28b07b529062dbcf4b24bff460c9516d2cc68c857601ba99fb",
+			"offset": 0,
+			"data": "AAH/gA=="
+		}
+	}
+}

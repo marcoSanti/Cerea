@@ -1,6 +1,7 @@
 import { forgetLocalConnection, getClient, releaseClient, retainClient } from "./clientPool";
 import { withUntrustedSuffix } from "$lib/server/textGeneration/untrusted";
 import { isLocalServerUrl } from "./localUrl";
+import { withPlaywrightHint } from "$lib/server/browser/playwrightHints";
 import type { McpServerConfig } from "./httpClient";
 import { logger } from "$lib/server/logger";
 import { readToolUiMeta, visibleToModel, type ToolUiMeta } from "$lib/utils/mcpApp";
@@ -499,7 +500,11 @@ export async function getOpenAiToolsForMcp(
 			}
 
 			// Annotations stay off the tool definition: strict providers reject unknown fields.
-			pushToolDefinition(plainName, tool.description, tool.parameters);
+			pushToolDefinition(
+				plainName,
+				withPlaywrightHint(server.name, tool.name, tool.description),
+				tool.parameters
+			);
 			mapping[plainName] = {
 				fnName: plainName,
 				server: server.name,

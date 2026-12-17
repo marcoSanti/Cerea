@@ -25,7 +25,8 @@
 				"git": false,
 				"terminal": false,
 				"delegateProfiles": false,
-				"mcp": true
+				"mcp": true,
+				"browserStage": true
 			}
 		},
 		"policy": {
