@@ -912,6 +912,9 @@
 	// Below `sm` the pill row is one nowrap, scrolling line, and the layout
 	// (the ring's width, which of two rows carries the model picker) follows.
 	const narrowViewport = new MediaQuery("(max-width: 639px)");
+	/** The pinned mic/stop/send group's measured width (phones only): the pill
+	 * row stops short of it, plus its 8px inset and an 8px breather. */
+	let pinnedClusterWidth = $state(40);
 
 	async function applyEffort(effort: string | null) {
 		if (applying || effort === (agent?.effort ?? null)) return;
@@ -984,7 +987,7 @@
 		"relative flex w-full max-w-4xl flex-1 flex-col rounded-card border border-line bg-surface shadow-sm transition-shadow focus-within:border-line-strong focus-within:shadow-md dark:bg-raised": true,
 		"max-sm:mb-4": focused && isVirtualKeyboard(),
 	}}
-	style:--composer-actions-width={narrowViewport.current ? "44px" : "120px"}
+	style:--composer-actions-width={narrowViewport.current ? `${pinnedClusterWidth + 16}px` : "120px"}
 >
 	<!-- The pill row's own width cap (ChatInput.svelte) reserves this much
 	     for whatever trailingActions renders. 44px covered the ring alone
@@ -1211,10 +1214,10 @@
 					     mode/model/effort row below the form, trailing it right
 					     the way chat's trailing actions clear its model line. -->
 						{#if recorderEnabled && !narrowViewport.current}
-							{@render micButton(false)}
+							{@render micButton()}
 						{/if}
 						{#if !narrowViewport.current}
-							{@render sendControl(false)}
+							{@render sendControl()}
 						{/if}
 					{/snippet}
 				</ChatInput>
@@ -1232,10 +1235,20 @@
 			     the two: never both, so there is only ever one "Send
 			     message"/stop control in the accessibility tree. -->
 				{#if narrowViewport.current}
-					{#if recorderEnabled}
-						{@render micButton(true)}
-					{/if}
-					{@render sendControl(true)}
+					<!-- One pinned group, mic then stop then send: each button sits in the
+					     flow beside the last, so no state (running, transcribing, steer
+					     chevron) can make two of them overlap. Its measured width is what
+					     the pill row reserves. -->
+					<div
+						bind:offsetWidth={pinnedClusterWidth}
+						data-testid="composer-cluster"
+						class="absolute right-2 bottom-2 flex items-end gap-1.5"
+					>
+						{#if recorderEnabled}
+							{@render micButton()}
+						{/if}
+						{@render sendControl()}
+					</div>
 				{/if}
 			</div>
 		{/if}
@@ -1399,12 +1412,10 @@
 	/>
 {/if}
 
-{#snippet micButton(pinned: boolean)}
+{#snippet micButton()}
 	<button
 		type="button"
-		class="{pinned
-			? 'absolute right-12 bottom-2 size-8'
-			: 'size-8'} btn self-end rounded-full text-ink-muted transition-colors hover:bg-hover hover:text-ink focus-visible:shadow-focus"
+		class="btn size-8 self-end rounded-full text-ink-muted transition-colors hover:bg-hover hover:text-ink focus-visible:shadow-focus"
 		disabled={isTranscribing}
 		onclick={startRecording}
 		aria-label={isTranscribing ? m["chat.voice.transcribing"]() : m["chat.window.record"]()}
@@ -1418,14 +1429,12 @@
 	<span class="sr-only" role="status">{isTranscribing ? m["chat.voice.transcribing"]() : ""}</span>
 {/snippet}
 
-{#snippet sendControl(pinned: boolean)}
+{#snippet sendControl()}
 	<!-- One cluster, pinned or inline: while a turn runs it is stop, then
 	     send (a steer) with its "Stop and send" chevron; otherwise send alone.
 	     Pinned (mobile) the cluster is what floats over the corner, so the
 	     buttons stay together at the width of a thumb. -->
-	<span
-		class="{pinned ? 'absolute right-2 bottom-2' : ''} flex flex-none items-end gap-1.5 self-end"
-	>
+	<span class="flex flex-none items-end gap-1.5 self-end">
 		{#if running}
 			<!-- The stop control, exactly where chat's sits: ChatWindow swaps the
 			     send button for StopGeneratingBtn in this same spot while a turn
@@ -1437,9 +1446,7 @@
 				onClick={onstop}
 				showBorder={true}
 				showText
-				classNames="{pinned
-					? 'h-8 min-w-8'
-					: 'h-8 min-w-8'} self-end rounded-full border border-line bg-surface transition-colors hover:bg-hover md:px-2.5"
+				classNames="h-8 min-w-8 self-end rounded-full border border-line bg-surface transition-colors hover:bg-hover md:px-2.5"
 			/>
 		{/if}
 		{#if !running || steerSupported}
