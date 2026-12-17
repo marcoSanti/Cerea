@@ -1,0 +1,8 @@
+{
+	"name": "cerea-playwright-agents",
+	"private": true,
+	"description": "The Playwright that coding agents get in a cloud environment (agent/Dockerfile.hosted), installed at /opt/playwright-agents. A stable release, separate from the Playwright MCP's pin in agent/internal/pwmcp.",
+	"dependencies": {
+		"playwright": "1.66.0"
+	}
+}
