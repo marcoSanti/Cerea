@@ -43,7 +43,7 @@ import {
 } from "./classifier";
 import { decide, ceilingOf, type Ceiling } from "./policy";
 import { hostOf, type SiteRules } from "./siteRules";
-import { SCRIPT_SCOPE_KEY, scopeKey, scopeOrigin } from "./siteScope";
+import { SCRIPT_CHAT_ALLOWANCE, SCRIPT_SCOPE_KEY, scopeKey, scopeOrigin } from "./siteScope";
 import { createElicitationApprover, type ApprovalAsk, type Approver } from "./approvals";
 import type { ResolvedFile } from "$lib/server/textGeneration/mcp/fileReferences";
 import type { FileToStage, StagedFile } from "./stageFile";
@@ -889,11 +889,10 @@ async function planCall(
 		case "browser_evaluate": {
 			const fn = str(args.function) ?? "";
 			const target = targetOf(args);
-			const origin = scopeOrigin(currentUrl);
 			return {
 				classification: { class: "commit", reason: "script" },
 				sentence: `Run a script on ${site}${target ? " (on an element)" : ""}: ${quoted(fn.replace(/\s+/g, " "), 200)}`,
-				...(origin ? { allowanceKind: SCRIPT_SCOPE_KEY } : {}),
+				allowanceKind: SCRIPT_SCOPE_KEY,
 				shotTarget: target,
 			};
 		}
@@ -1177,7 +1176,13 @@ async function settle(
 	if (decision.verdict === "deny") return refuse(decision.reason);
 
 	const origin = scopeOrigin(currentUrl);
-	const allowance = j.allowanceKind && origin ? `${origin}|${j.allowanceKind}` : undefined;
+	// Scripts are allowed for the chat on any site (ADR 0144, amended); other asks per site.
+	const allowance =
+		j.allowanceKind === SCRIPT_SCOPE_KEY
+			? SCRIPT_CHAT_ALLOWANCE
+			: j.allowanceKind && origin
+				? `${origin}|${j.allowanceKind}`
+				: undefined;
 	if (allowance) {
 		if (state.scopes.has(allowance)) return { allow: true };
 		if (await deps.scopes?.has(allowance).catch(() => false)) {

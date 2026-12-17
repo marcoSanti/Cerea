@@ -113,6 +113,25 @@ describe("the browse approver (the existing approval card, a durable row, a wait
 		});
 	});
 
+	it("a script ask offers 'Allow scripts in this chat' instead", async () => {
+		const h = harness();
+		const pending = h.approve({ ...ask, reason: "script", siteScope: true });
+		const raised = await h.requested();
+		expect(raised.request.fields?.[0]).toMatchObject({
+			options: [
+				{ value: "once", label: "Allow this action" },
+				{ value: "site", label: "Allow scripts in this chat" },
+			],
+		});
+		await submitElicitationAnswer({
+			elicitationId: raised.request.elicitationId,
+			conversationId: h.conversationId,
+			action: "accept",
+			content: { scope: "site" },
+		});
+		await expect(pending).resolves.toMatchObject({ verdict: "approved", scope: "site" });
+	});
+
 	it("does not accept the site scope on a hard commit, whatever the client sends", async () => {
 		const h = harness();
 		const pending = h.approve(ask);

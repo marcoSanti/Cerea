@@ -855,6 +855,16 @@ describe("ToolApprovalCard, a browsing sub-agent's ask (ADR 0116)", () => {
 		expect(baseElement.querySelector('[data-testid="browse-approval-screenshot"]')).toBeNull();
 	});
 
+	it("a script ask offers 'Allow scripts in this chat', not the site wording", async () => {
+		const { baseElement } = render(ToolApprovalCard, {
+			conversationId: "c1",
+			request: browseRequest({ screenshot: undefined, reason: "script", siteScope: true }),
+		});
+		const labels = [...baseElement.querySelectorAll("button")].map((b) => b.textContent?.trim());
+		expect(labels).toContain("Allow scripts in this chat");
+		expect(labels).not.toContain("Allow on this site for this chat");
+	});
+
 	it("offers 'Allow on this site for this chat' only for an ask that allows it", async () => {
 		const { baseElement, getByRole } = render(ToolApprovalCard, {
 			conversationId: "c1",

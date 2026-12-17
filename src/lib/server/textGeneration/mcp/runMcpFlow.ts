@@ -908,7 +908,7 @@ async function* runMcpFlowInner({
 		const browserServer = servers.find((s) => isPlaywrightConfig(s));
 		if (browserServer) {
 			prepromptPieces.push(
-				`BROWSER: the user has a browser on their computer ("${browserServer.name}"). When they ask you to look something up on a website, open a page, read it or do something there, use its browser_* tools (start with browser_navigate, then browser_snapshot) instead of answering from memory; they are asked before anything that commits.`
+				`BROWSER: the user has a browser on their computer ("${browserServer.name}"). When they ask you to look something up on a website, open a page, read it or do something there, use its browser_* tools (start with browser_navigate, then browser_snapshot) instead of answering from memory; they are asked before anything that commits. Use browser_evaluate only to read or compute from the page; act on the page through clicks, typing, selects and uploads (the actions the user approves), never through a script.`
 			);
 		}
 		if (typeof userPreprompt === "string" && userPreprompt.trim().length > 0) {

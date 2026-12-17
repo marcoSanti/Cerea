@@ -21,14 +21,21 @@ export function isPlaywrightConfig(cfg: { name: string; url: string }): boolean 
 const FILE_HINT =
 	'To send a file of this conversation, write {"$file": "<file name>"} in paths in place of a path (a file on the computer must be inside a folder the user shares), and the user is always asked first.';
 
-/** The description to show for one tool of a server: unchanged unless it is a file tool of the managed server. */
+/** The one rule for scripts, in the system prompt and on browser_evaluate (see `runMcpFlow.ts`). */
+export const SCRIPT_HINT =
+	"Use it only to read or compute from the page. Act on the page through clicks, typing, selects and uploads (the actions the user approves), never through a script.";
+
+/** The description to show for one tool of a server: unchanged unless it is a file or script tool of the managed server. */
 export function withPlaywrightHint(
 	server: { name: string; url: string },
 	tool: string,
 	description: string | undefined
 ): string | undefined {
 	if (!isPlaywrightConfig(server)) return description;
-	if (tool !== "browser_file_upload" && tool !== "browser_drop") return description;
-	if (description?.includes(FILE_HINT)) return description;
-	return description ? `${description.trimEnd()} ${FILE_HINT}` : FILE_HINT;
+	let hint: string;
+	if (tool === "browser_file_upload" || tool === "browser_drop") hint = FILE_HINT;
+	else if (tool === "browser_evaluate") hint = SCRIPT_HINT;
+	else return description;
+	if (description?.includes(hint)) return description;
+	return description ? `${description.trimEnd()} ${hint}` : hint;
 }

@@ -257,3 +257,57 @@ describe("stripRedactionValues", () => {
 		expect(JSON.stringify(out)).not.toContain("Mario Rossi");
 	});
 });
+
+describe("cached prompt tokens", () => {
+	// The gateway's streamed usage frame for an Anthropic call, as Pystino's usage_to_openai writes
+	// it (translate/anthropic_chat.py): prompt_tokens is input 50 + cache read 1000 + write 200.
+	const frame = (prompt: number, cached: number) => ({
+		id: "x",
+		choices: [],
+		usage: {
+			prompt_tokens: prompt,
+			completion_tokens: 30,
+			total_tokens: prompt + 30,
+			prompt_tokens_details: { cached_tokens: cached, cache_write_tokens: 200 },
+		},
+	});
+
+	it("reads cached_tokens, and prompt_tokens already includes them (the gateway's contract)", () => {
+		const r = readCallReport(frame(1250, 1000));
+		expect(r.inputTokens).toBe(1250);
+		expect(r.cachedInputTokens).toBe(1000);
+	});
+
+	it("a provider that reports cached beyond the whole prompt has them added", () => {
+		const r = readCallReport(frame(50, 1000));
+		expect(r.inputTokens).toBe(1050);
+		expect(r.cachedInputTokens).toBe(1000);
+	});
+
+	it("a frame with no prompt_tokens_details leaves cached unset", () => {
+		const r = readCallReport({ usage: { prompt_tokens: 10, completion_tokens: 1 } });
+		expect(r.inputTokens).toBe(10);
+		expect(r.cachedInputTokens).toBeUndefined();
+	});
+
+	it("sums over a tool-loop turn: every call's prompt counts, a call with no usage adds nothing", () => {
+		const c = new TurnStatsCollector();
+		for (const [p, k] of [
+			[1000, 0],
+			[2000, 1000],
+			[3000, 2000],
+		]) {
+			c.begin().absorb(frame(p, k));
+		}
+		c.begin(); // a call whose stream carried no usage frame
+		const s = c.snapshot();
+		expect(s.inputTokens).toBe(6000);
+		expect(s.cachedInputTokens).toBe(3000);
+	});
+
+	it("a turn with no cached figure at all leaves the field out", () => {
+		const c = new TurnStatsCollector();
+		c.begin().absorb({ usage: { prompt_tokens: 10, completion_tokens: 1 } });
+		expect(c.snapshot()).not.toHaveProperty("cachedInputTokens");
+	});
+});

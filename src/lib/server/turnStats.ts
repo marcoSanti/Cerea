@@ -162,7 +162,10 @@ export function aggregateRedaction(calls: TurnRedaction[]): TurnRedaction | unde
 
 /** What one model call reported, read from a usage chunk or a response body. */
 export type CallReport = {
+	/** The whole prompt of the call, cached tokens included. */
 	inputTokens?: number;
+	/** The part of it the provider served from its prompt cache. */
+	cachedInputTokens?: number;
 	outputTokens?: number;
 	reasoningTokens?: number;
 	cost?: string;
@@ -179,8 +182,19 @@ export function readCallReport(body: unknown): CallReport {
 	const usage = (b.usage ?? undefined) as Record<string, unknown> | undefined;
 	const details = (usage?.completion_tokens_details ?? undefined) as
 		Record<string, unknown> | undefined;
+	const promptDetails = (usage?.prompt_tokens_details ?? undefined) as
+		Record<string, unknown> | undefined;
+	let inputTokens = num(usage?.prompt_tokens);
+	const cached = num(promptDetails?.cached_tokens);
+	// The gateway's contract (OpenAI's): `prompt_tokens` includes the cached ones. A provider that
+	// reports the other convention (cached beyond the whole prompt) gets them added, so the total
+	// is always the whole prompt.
+	if (inputTokens !== undefined && cached !== undefined && cached > inputTokens) {
+		inputTokens += cached;
+	}
 	return {
-		inputTokens: num(usage?.prompt_tokens),
+		inputTokens,
+		cachedInputTokens: cached,
 		outputTokens: num(usage?.completion_tokens),
 		reasoningTokens: num(details?.reasoning_tokens),
 		cost: parseCost(b.pystino_cost),
@@ -192,6 +206,7 @@ export function readCallReport(body: unknown): CallReport {
 export function mergeCallReport(prev: CallReport, next: CallReport): CallReport {
 	return {
 		inputTokens: next.inputTokens ?? prev.inputTokens,
+		cachedInputTokens: next.cachedInputTokens ?? prev.cachedInputTokens,
 		outputTokens: next.outputTokens ?? prev.outputTokens,
 		reasoningTokens: next.reasoningTokens ?? prev.reasoningTokens,
 		cost: next.cost ?? prev.cost,
@@ -323,6 +338,10 @@ export class TurnStatsCollector {
 				.filter((c): c is string => !!c)
 		);
 		const subIn = sumOf(sub.map((r) => r.inputTokens));
+		const cachedIn = sumOf([
+			sumOf(this.calls.map((c) => c.report.cachedInputTokens)),
+			sumOf(sub.map((r) => r.cachedInputTokens)),
+		]);
 		const subOut = sumOf(sub.map((r) => r.outputTokens));
 		const subReasoning = sumOf(sub.map((r) => r.reasoningTokens));
 		// Totals are the main model plus the sub-agents. Speed and first-token time above
@@ -330,6 +349,7 @@ export class TurnStatsCollector {
 		const stats: TurnStats = {
 			model: this.opts.model,
 			inputTokens: sumOf([sumOf(this.calls.map((c) => c.report.inputTokens)), subIn]),
+			...(cachedIn !== undefined ? { cachedInputTokens: cachedIn } : {}),
 			outputTokens: sumOf([outTokens, subOut]),
 			reasoningTokens: sumOf([
 				sumOf(this.calls.map((c) => c.report.reasoningTokens)),

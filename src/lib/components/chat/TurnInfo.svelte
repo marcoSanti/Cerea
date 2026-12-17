@@ -217,7 +217,16 @@
 					<dt class="text-ink-muted">{m["chat.turn_details.model"]()}</dt>
 					<dd class="text-right" data-testid="turn-info-model">{blank(stats?.model)}</dd>
 					<dt class="text-ink-muted">{m["chat.turn_details.input"]()}</dt>
-					<dd class="text-right">{formatCount(stats?.inputTokens)}</dd>
+					<dd class="text-right" data-testid="turn-info-input">
+						{#if stats?.inputTokens != null && stats.cachedInputTokens}
+							{m["chat.turn_details.input_cached"]({
+								new: formatCount(Math.max(0, stats.inputTokens - stats.cachedInputTokens)),
+								cached: formatCount(stats.cachedInputTokens),
+							})}
+						{:else}
+							{formatCount(stats?.inputTokens)}
+						{/if}
+					</dd>
 					<dt class="text-ink-muted">{m["chat.turn_details.output"]()}</dt>
 					<dd class="text-right">{formatCount(stats?.outputTokens)}</dd>
 					{#if stats?.reasoningTokens != null}

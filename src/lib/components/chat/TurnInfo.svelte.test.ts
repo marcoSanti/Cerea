@@ -188,6 +188,24 @@ describe("the overlay", () => {
 	});
 });
 
+describe("cached input tokens", () => {
+	it("shows the new part and the cached part when the turn had cached tokens", async () => {
+		const screen = renderWithApp(TurnInfo, {
+			message: msg({ ...STATS, inputTokens: 1_086_725, cachedInputTokens: 1_012_000 }),
+		});
+		await screen.getByTestId("turn-info-dot").click();
+		await expect
+			.element(screen.getByTestId("turn-info-input"))
+			.toHaveTextContent("74,725 new + 1,012,000 cached");
+	});
+
+	it("shows the plain total for an old message with no cached figure", async () => {
+		const screen = renderWithApp(TurnInfo, { message: msg(STATS) });
+		await screen.getByTestId("turn-info-dot").click();
+		await expect.element(screen.getByTestId("turn-info-input")).toHaveTextContent("1,200");
+	});
+});
+
 describe("the helpers' share", () => {
 	const WITH_HELPERS: TurnStats = {
 		...STATS,

@@ -45,7 +45,10 @@ export type TurnRedaction = {
 export type TurnStats = {
 	/** The model's display name, as the user saw it in the picker. */
 	model?: string;
+	/** Every prompt token of the turn, the cached ones included. */
 	inputTokens?: number;
+	/** The part of `inputTokens` the provider served from its prompt cache; old messages have none. */
+	cachedInputTokens?: number;
 	outputTokens?: number;
 	reasoningTokens?: number;
 	/**
