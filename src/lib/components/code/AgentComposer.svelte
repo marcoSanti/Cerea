@@ -37,7 +37,7 @@
 -->
 <script lang="ts">
 	import { m } from "$lib/paraglide/messages";
-	import { untrack } from "svelte";
+	import { tick, untrack } from "svelte";
 	import { MediaQuery } from "svelte/reactivity";
 	import { DropdownMenu } from "bits-ui";
 	import ComposerFileChips from "$lib/components/chat/ComposerFileChips.svelte";
@@ -53,6 +53,7 @@
 		transcribeRecording,
 	} from "$lib/utils/transcribeRecording";
 	import type { DictationAnchor } from "$lib/utils/dictation";
+	import { DictationWriter } from "$lib/utils/liveDictation";
 	import { pastedAttachments } from "$lib/utils/composerFiles";
 	import { FileDrag } from "$lib/utils/fileDrag.svelte";
 	import { useSettingsStore } from "$lib/stores/settings";
@@ -266,15 +267,46 @@
 	let composerInput: ReturnType<typeof ChatInput> | undefined = $state();
 	let recordingAnchorState: DictationAnchor = { before: "", after: "" };
 
+	// Live mode (the transcription model has one): the composer stays and the text grows in it.
+	// The same recorder and writer as chat; this composer has no "dictated" mark to set.
+	let recordingLive = $state(false);
+	let liveWriter: DictationWriter | null = null;
+	const transcriptionLive = $derived(
+		!!(page.data as { transcriptionLive?: boolean }).transcriptionLive
+	);
+
 	function startRecording() {
 		recordingAnchorState = recordingAnchor(draft, composerInput?.caret() ?? null);
+		recordingLive = transcriptionLive;
+		liveWriter = recordingLive ? new DictationWriter(recordingAnchorState) : null;
 		isRecording = true;
+	}
+
+	function endRecording() {
+		isRecording = false;
+		recordingLive = false;
+		liveWriter = null;
+	}
+
+	async function liveText(text: string) {
+		const result = liveWriter?.apply(draft, text);
+		if (!result) return;
+		draft = result.value;
+		await tick();
+		composerInput?.setCaret(result.caret);
+	}
+
+	// Cancel in live mode takes the dictated words back out (unless the user has edited them).
+	function recordingCancel() {
+		const back = liveWriter?.revert(draft);
+		if (back !== null && back !== undefined) draft = back;
+		endRecording();
 	}
 
 	// The transcript goes into the composer at the caret the recording started from,
 	// and is never sent: the person reads it, fixes it and sends it themselves.
 	async function recordingConfirm(audio: Blob) {
-		isRecording = false;
+		endRecording();
 		isTranscribing = true;
 		try {
 			const text = await transcribeRecording(audio);
@@ -335,7 +367,7 @@
 	async function submit() {
 		if (enrollmentExpired || offline) return;
 		const message = draft.trim();
-		if (!message || busy || isTranscribing) return;
+		if (!message || busy || isTranscribing || isRecording) return;
 		// A draft that names a command — panel or the machine's own — runs it
 		// instead of posting a message. The ChatInput Enter path parses the
 		// same rule and calls onslashcommand directly (below), so this
@@ -1001,16 +1033,8 @@
 		<ComposerFileChips bind:files compact />
 	</div>
 	<div class="flex w-full items-center">
-		{#if isRecording}
-			<VoiceRecorder
-				oncancel={() => (isRecording = false)}
-				onconfirm={recordingConfirm}
-				onerror={(message) => {
-					isRecording = false;
-					errorToast.set(message);
-				}}
-				onnotice={(message) => errorToast.set(message)}
-			/>
+		{#if isRecording && !recordingLive}
+			<!-- File mode: the strip takes the composer's place (rendered below). -->
 		{:else if drag.active && fileUploadEnabled}
 			<!-- Files are being dragged over the window: the input gives its
 			     row to the dropzone, exactly as the chat composer does. The
@@ -1210,7 +1234,7 @@
 					     snippet's comment for why. The usage ring moved to the
 					     mode/model/effort row below the form, trailing it right
 					     the way chat's trailing actions clear its model line. -->
-						{#if recorderEnabled && !narrowViewport.current}
+						{#if recorderEnabled && !isRecording && !narrowViewport.current}
 							{@render micButton(false)}
 						{/if}
 						{#if !narrowViewport.current}
@@ -1232,7 +1256,7 @@
 			     the two: never both, so there is only ever one "Send
 			     message"/stop control in the accessibility tree. -->
 				{#if narrowViewport.current}
-					{#if recorderEnabled}
+					{#if recorderEnabled && !isRecording}
 						{@render micButton(true)}
 					{/if}
 					{@render sendControl(true)}
@@ -1240,6 +1264,33 @@
 			</div>
 		{/if}
 	</div>
+	{#if isRecording}
+		<!-- One recorder for both modes, so a live recording that has to fall back to a file
+		     carries on in the same strip. Live: below the composer, which stays. -->
+		<VoiceRecorder
+			live={recordingLive}
+			ontext={liveText}
+			onlivestop={(result) => {
+				endRecording();
+				if (!result.complete) errorToast.set(m["chat.voice.live_incomplete"]());
+			}}
+			onlivefail={() => {
+				endRecording();
+				errorToast.set(m["chat.voice.live_stopped"]());
+			}}
+			onlivefallback={() => {
+				recordingLive = false;
+				liveWriter = null;
+			}}
+			oncancel={recordingCancel}
+			onconfirm={recordingConfirm}
+			onerror={(message) => {
+				endRecording();
+				errorToast.set(message);
+			}}
+			onnotice={(message) => errorToast.set(message)}
+		/>
+	{/if}
 	{#if autoLine}
 		<!-- Why Auto is not what it seems, where the user looks: nobody opens the shield's
 		     sheet (which carries the same line). One muted line that truncates. -->

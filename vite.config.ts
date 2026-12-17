@@ -115,7 +115,13 @@ function machineLinkDevUpgrade() {
 		name: "machine-link-dev-upgrade",
 		configureServer(server) {
 			server.httpServer?.on("upgrade", (req, socket, head) => {
-				if (new URL(req.url ?? "/", "http://internal").pathname !== "/api/v2/code/machine") return;
+				const pathname = new URL(req.url ?? "/", "http://internal").pathname;
+				if (
+					pathname !== "/api/v2/code/machine" &&
+					pathname !== "/api/v2/code/terminal" &&
+					pathname !== "/api/transcribe/live"
+				)
+					return;
 				const upgradeHandler = (globalThis as Record<symbol, unknown>)[MACHINE_UPGRADE];
 				if (typeof upgradeHandler === "function") {
 					(upgradeHandler as (req: unknown, socket: unknown, head: unknown) => void)(

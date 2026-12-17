@@ -4644,5 +4644,10 @@
 	"workspace.local.browser.open": "Apri il browser",
 	"workspace.local.browser.open_failed": "Impossibile aprire il browser.",
 	"workspace.local.browser.opened": "Aperto su {computer}",
-	"workspace.local.browser.opening": "Apertura in corso…"
+	"workspace.local.browser.opening": "Apertura in corso…",
+	"chat.voice.confirm_live": "Ferma la dettatura",
+	"chat.voice.finishing": "Completamento in corso…",
+	"chat.voice.live_region": "Testo dettato",
+	"chat.voice.live_stopped": "La dettatura dal vivo si è interrotta. Il testo finora è rimasto.",
+	"chat.voice.live_incomplete": "Potrebbero mancare le ultime parole. Controlla il testo prima di inviarlo."
 }

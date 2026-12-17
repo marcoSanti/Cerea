@@ -10,6 +10,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { pathToFileURL } from "node:url";
+import { WebSocketServer } from "ws";
 import { UNTRUSTED_PICTURE_INTRO_START } from "../src/lib/server/textGeneration/untrusted.ts";
 import { MODELS_FIXTURE } from "../src/lib/server/__fixtures__/models.ts";
 
@@ -60,6 +61,14 @@ export const MOCK_REVISED_PROMPT = "a red fox on a green hill at golden hour, ph
 
 /** What the mock transcription model hears, whatever the audio. */
 export const MOCK_TRANSCRIPT = "The launch is on Tuesday, said the mock voice.";
+
+/**
+ * What the mock's live transcription says, one piece per chunk of audio it receives (a delta
+ * each), then in full when the client commits. Offered only after `/__control/live-transcription`
+ * `{enabled: true}`, which adds `realtime_transcription` to the mock whisper's card.
+ */
+export const MOCK_LIVE_PIECES = ["The launch ", "is on Tuesday, ", "said the mock voice."];
+export const MOCK_LIVE_TRANSCRIPT = MOCK_LIVE_PIECES.join("");
 
 /** An 8x8 red JPEG: what the mock extractor renders a scanned page as. */
 const SCAN_PAGE_JPEG =
@@ -334,6 +343,8 @@ export async function startMockOpenAI(port: number = MOCK_OPENAI_PORT): Promise<
 	const tagUsage = new Map<string, { requests: number; cost: number }>();
 	/** The image model in the catalogue, and how it answers: drawn, or refused by the provider. */
 	const image = { enabled: false, mode: "ok" as "ok" | "refuse" };
+	/** Live transcription: the mock whisper's card lists `realtime_transcription` while enabled. */
+	const live = { enabled: false };
 	/**
 	 * `POST /v1/decisions` (Pystino's decision route, ADR 0100): what the reviewer's predicate answers.
 	 * `rules` are checked in order against the request's input text; `probability` is the default.
@@ -391,6 +402,13 @@ export async function startMockOpenAI(port: number = MOCK_OPENAI_PORT): Promise<
 			return;
 		}
 
+		if (url.pathname === "/__control/live-transcription" && req.method === "POST") {
+			const parsed = JSON.parse((await readBody(req)) || "{}") as { enabled?: boolean };
+			if (typeof parsed.enabled === "boolean") live.enabled = parsed.enabled;
+			json(res, 200, { ok: true });
+			return;
+		}
+
 		if (url.pathname === "/__control/decisions" && req.method === "POST") {
 			const parsed = JSON.parse((await readBody(req)) || "{}") as Partial<typeof decisions>;
 			if (typeof parsed.probability === "number") decisions.probability = parsed.probability;
@@ -406,6 +424,7 @@ export async function startMockOpenAI(port: number = MOCK_OPENAI_PORT): Promise<
 			decisions.mode = "ok";
 			image.enabled = false;
 			image.mode = "ok";
+			live.enabled = false;
 			overrides.clear();
 			recorded.length = 0;
 			tagUsage.clear();
@@ -463,16 +482,15 @@ export async function startMockOpenAI(port: number = MOCK_OPENAI_PORT): Promise<
 			// by the boot-time catalogue fetch, which takes the plain path and
 			// gets the OpenRouter-shaped `MODELS_FIXTURE` below unchanged.
 			if (url.searchParams.has("include")) {
-				json(
-					res,
-					200,
-					image.enabled
-						? {
-								...KNOWLEDGE_MODELS_FIXTURE,
-								data: [...KNOWLEDGE_MODELS_FIXTURE.data, MOCK_IMAGE_MODEL],
-							}
-						: KNOWLEDGE_MODELS_FIXTURE
+				const data = KNOWLEDGE_MODELS_FIXTURE.data.map((card) =>
+					live.enabled && card.id === "mock-whisper"
+						? { ...card, supported_features: ["realtime_transcription"] }
+						: card
 				);
+				json(res, 200, {
+					...KNOWLEDGE_MODELS_FIXTURE,
+					data: image.enabled ? [...data, MOCK_IMAGE_MODEL] : data,
+				});
 				return;
 			}
 			// The per-caller list: a user holding the BYOK token also sees their own
@@ -880,6 +898,52 @@ export async function startMockOpenAI(port: number = MOCK_OPENAI_PORT): Promise<
 
 		json(res, 404, { error: "not found", path: url.pathname });
 	}
+
+	// Pystino's `GET /v1/realtime?intent=transcription` (OpenAI Realtime transcription contract):
+	// a delta per audio chunk, the whole text when the client commits.
+	const realtime = new WebSocketServer({ noServer: true });
+	server.on("upgrade", (req, socket, head) => {
+		const url = new URL(req.url ?? "/", "http://mock");
+		if (url.pathname !== "/v1/realtime" || url.searchParams.get("intent") !== "transcription") {
+			socket.destroy();
+			return;
+		}
+		realtime.handleUpgrade(req, socket, head, (ws) => {
+			const events: string[] = [];
+			recorded.push({
+				method: "GET",
+				path: "/v1/realtime",
+				conversationId: null,
+				stream: true,
+				body: { authorization: req.headers.authorization ?? null, events },
+				at: Date.now(),
+			});
+			let chunks = 0;
+			ws.send(JSON.stringify({ type: "session.created" }));
+			ws.on("message", (data) => {
+				const event = JSON.parse(String(data)) as { type?: string };
+				events.push(String(event.type));
+				if (event.type === "input_audio_buffer.append") {
+					const piece = MOCK_LIVE_PIECES[chunks++];
+					if (piece !== undefined) {
+						ws.send(
+							JSON.stringify({
+								type: "conversation.item.input_audio_transcription.delta",
+								delta: piece,
+							})
+						);
+					}
+				} else if (event.type === "input_audio_buffer.commit") {
+					ws.send(
+						JSON.stringify({
+							type: "conversation.item.input_audio_transcription.completed",
+							transcript: MOCK_LIVE_TRANSCRIPT,
+						})
+					);
+				}
+			});
+		});
+	});
 
 	await new Promise<void>((resolve) => server.listen(port, "127.0.0.1", resolve));
 	const actualPort = (server.address() as AddressInfo).port;

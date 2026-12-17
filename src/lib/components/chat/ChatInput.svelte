@@ -156,6 +156,17 @@
 		return { start: textareaElement.selectionStart, end: textareaElement.selectionEnd };
 	}
 
+	/**
+	 * Puts the caret at `pos` when the box has focus. Live dictation rewrites the draft while
+	 * the user may be typing in it; the browser moves the caret to the end on every write.
+	 */
+	export function setCaret(pos: number): void {
+		if (!textareaElement || typeof document === "undefined") return;
+		if (document.activeElement !== textareaElement) return;
+		const at = Math.max(0, Math.min(pos, textareaElement.value.length));
+		textareaElement.setSelectionRange(at, at);
+	}
+
 	// The tool-approval gate (ADR 0075) resolves chat override, then the
 	// user's setting, then `manual`. Inside a conversation the flip is
 	// PATCHed onto it; on the home page there is nothing to PATCH yet, so

@@ -1,14 +1,16 @@
 /** The flags that depend on the transcription catalogue: one probe per request, and a slow gateway means off. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { resolveMock, imageMock, state } = vi.hoisted(() => ({
+const { resolveMock, liveMock, imageMock, state } = vi.hoisted(() => ({
 	resolveMock: vi.fn(),
+	liveMock: vi.fn(),
 	imageMock: vi.fn(),
 	state: { value: "model", pair: false },
 }));
 
 vi.mock("$lib/server/transcription", () => ({
 	resolveTranscriptionModel: resolveMock,
+	resolveLiveTranscriptionModel: liveMock,
 	legacyTranscriptionConfigured: () => state.pair,
 }));
 vi.mock("$lib/server/imageGeneration", () => ({ resolveImageModel: imageMock }));
@@ -51,6 +53,7 @@ beforeEach(() => {
 	state.pair = false;
 	imageMock.mockResolvedValue({ model: null, source: "none" });
 	resolveMock.mockResolvedValue({ model: null, source: "none" });
+	liveMock.mockResolvedValue(null);
 });
 
 describe("feature flags: image generation", () => {
@@ -98,5 +101,37 @@ describe("feature flags: transcription", () => {
 			dictationBrowser: false,
 			dictationMode: "model",
 		});
+	});
+});
+
+describe("feature flags: live dictation", () => {
+	it("is on only when the transcription model has a live mode", async () => {
+		resolveMock.mockResolvedValue({ model: "voxtral", source: "stored" });
+		liveMock.mockResolvedValue("voxtral");
+		expect(await flags("tok")).toMatchObject({
+			transcriptionEnabled: true,
+			transcriptionLive: true,
+		});
+		liveMock.mockResolvedValue(null);
+		expect(await flags("tok")).toMatchObject({
+			transcriptionEnabled: true,
+			transcriptionLive: false,
+		});
+	});
+
+	it("stays off when the live lookup fails, and without a token", async () => {
+		resolveMock.mockResolvedValue({ model: "voxtral", source: "stored" });
+		liveMock.mockRejectedValue(new Error("down"));
+		expect(await flags("tok")).toMatchObject({ transcriptionLive: false });
+		liveMock.mockClear();
+		expect(await flags(undefined)).toMatchObject({ transcriptionLive: false });
+		expect(liveMock).not.toHaveBeenCalled();
+	});
+
+	it("is off when dictation by a model is off, whatever the model can do", async () => {
+		state.value = "off";
+		resolveMock.mockResolvedValue({ model: "voxtral", source: "stored" });
+		liveMock.mockResolvedValue("voxtral");
+		expect(await flags("tok")).toMatchObject({ transcriptionLive: false });
 	});
 });

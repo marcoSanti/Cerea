@@ -13,13 +13,15 @@ import {
 	test,
 	expect,
 	E2E_APP_BASE,
+	MOCK_OPENAI_ORIGIN,
 	waitForHydration,
 	type MockOpenAIControl,
 } from "./fixtures.ts";
-import { MOCK_TRANSCRIPT } from "./mock-openai.ts";
+import { MOCK_LIVE_PIECES, MOCK_TRANSCRIPT } from "./mock-openai.ts";
 import type { Db } from "mongodb";
+import type { APIRequestContext } from "playwright/test";
 
-async function signIn(db: Db, sessionId: string): Promise<void> {
+async function signIn(db: Db, sessionId: string, token = "e2e-listener-token"): Promise<void> {
 	// No stored transcription choice: the first model of the catalogue decides.
 	await db.collection("knowledgeConfig").deleteMany({});
 	const now = new Date();
@@ -39,7 +41,7 @@ async function signIn(db: Db, sessionId: string): Promise<void> {
 		updatedAt: now,
 		authTime: now,
 		oauth: {
-			token: { value: "e2e-listener-token", expiresAt: new Date(now.getTime() + 3600 * 1000) },
+			token: { value: token, expiresAt: new Date(now.getTime() + 3600 * 1000) },
 		},
 	});
 	await db
@@ -263,4 +265,104 @@ test("dictation by the transcription model puts the transcript in the message bo
 		.filter((r) => r.path === "/v1/chat/completions")
 		.at(-1);
 	expect(JSON.stringify(chat?.body)).toContain("dictated by voice");
+});
+
+// -- live dictation (ADR 0146) -----------------------------------------------------------------
+
+/** A silent microphone: the real AudioContext and worklet capture it, so the real pcm16 path runs. */
+const silentMicrophone = () => {
+	Object.defineProperty(navigator, "mediaDevices", {
+		configurable: true,
+		value: {
+			getUserMedia: async () => {
+				const context = new AudioContext();
+				await context.resume();
+				const tone = context.createOscillator();
+				const gain = context.createGain();
+				gain.gain.value = 0.001;
+				const destination = context.createMediaStreamDestination();
+				tone.connect(gain).connect(destination);
+				tone.start();
+				return destination.stream;
+			},
+		},
+	});
+};
+
+async function liveModel(request: APIRequestContext, enabled: boolean) {
+	await request.post(`${MOCK_OPENAI_ORIGIN}/__control/live-transcription`, { data: { enabled } });
+}
+
+const realtimeSessions = (requests: Recorded[]) =>
+	requests.filter((r) => r.path === "/v1/realtime");
+
+test.describe("live dictation", () => {
+	// A token of their own: the server remembers a user's catalogue for a short while, and the
+	// other specs here sign in with the shared one while the model has no live mode.
+	test.afterEach(async ({ request }) => liveModel(request, false));
+
+	test("streams into the message box as the user speaks, and nothing is sent by itself", async ({
+		page,
+		db,
+		session,
+		mockOpenAI,
+		request,
+	}) => {
+		await signIn(db, session.sessionId, "e2e-live-listener-token");
+		await liveModel(request, true);
+		await page.addInitScript(silentMicrophone);
+		await page.goto(`${E2E_APP_BASE}/`);
+		await waitForHydration(page);
+
+		await page.getByRole("button", { name: "Start voice recording" }).click();
+		// The strip says it is live, and the composer stays: the words grow in it.
+		await expect(page.getByRole("button", { name: "Stop dictating" })).toBeVisible();
+		const box = page.getByPlaceholder("Ask anything");
+		await expect(box).toBeVisible();
+		await expect(box).toHaveValue(new RegExp(MOCK_LIVE_PIECES[0].trim()), { timeout: 15_000 });
+		await expect(box).toHaveValue(/is on Tuesday/, { timeout: 15_000 });
+		// Typed meanwhile: kept.
+		await box.fill(`${await box.inputValue()} (typed)`);
+		await expect(page.getByTestId("live-dictation-text")).toBeAttached();
+
+		await page.getByRole("button", { name: "Stop dictating" }).click();
+		await expect(page.getByTestId("recording-timer")).toBeHidden();
+		await expect(box).toHaveValue(/\(typed\)/);
+		await expect(box).toHaveValue(/said the mock voice\./);
+		await expect(page).toHaveURL(`${E2E_APP_BASE}/`);
+
+		// The gateway's realtime socket was dialled as the signed-in user, and no file was posted.
+		const requests = await mockOpenAI.requests();
+		const sessions = realtimeSessions(requests);
+		expect(sessions).toHaveLength(1);
+		expect(sessions[0].body.authorization).toBe("Bearer e2e-live-listener-token");
+		expect(sessions[0].body.events).toContain("input_audio_buffer.commit");
+		expect(transcriptions(requests)).toHaveLength(0);
+
+		// Sent by the user: marked as dictated.
+		await mockOpenAI.setDefaultScenario("plainText");
+		await page.getByRole("button", { name: "Send message" }).click();
+		await page.waitForURL(/\/conversation\/[a-f0-9]{24}/);
+		await expect(page.getByTestId("dictated-mark")).toBeVisible();
+	});
+
+	test("without a live model the microphone records a file, as before", async ({
+		page,
+		db,
+		session,
+		mockOpenAI,
+		request,
+	}) => {
+		await signIn(db, session.sessionId, "e2e-file-listener-token");
+		await liveModel(request, false);
+		await page.addInitScript(silentMicrophone);
+		await page.goto(`${E2E_APP_BASE}/`);
+		await waitForHydration(page);
+		await page.getByRole("button", { name: "Start voice recording" }).click();
+		await page.getByRole("button", { name: "Stop and transcribe" }).click();
+		await expect(page.getByPlaceholder("Ask anything")).toHaveValue(MOCK_TRANSCRIPT);
+		const requests = await mockOpenAI.requests();
+		expect(realtimeSessions(requests)).toHaveLength(0);
+		expect(transcriptions(requests)).toHaveLength(1);
+	});
 });

@@ -23,6 +23,8 @@ import { MACHINE_PATH, MACHINE_PROTOCOL, TERMINAL_PATH } from "$lib/types/machin
 import { authenticateMachineRequest } from "$lib/server/code/machineAuth";
 import { acceptMachineConnection } from "$lib/server/code/machines";
 import { handleTerminalUpgrade } from "$lib/server/code/terminalServer";
+import { handleLiveTranscriptionUpgrade } from "$lib/server/liveTranscriptionProxy";
+import { LIVE_TRANSCRIBE_PATH } from "$lib/types/liveTranscription";
 import { logger } from "$lib/server/logger";
 
 const MACHINE_UPGRADE_SYMBOL = Symbol.for("cerea.machineUpgrade");
@@ -79,8 +81,9 @@ async function handleUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer)
  * `server.js`/the dev plugin forward every upgrade on the raw `http.Server`
  * to whatever single function is registered here — there is one seam, not
  * one per endpoint — so this dispatches by pathname between the machine
- * link (`MACHINE_PATH`) and the browser terminal socket (`TERMINAL_PATH`,
- * `terminalServer.ts`) rather than either module registering its own.
+ * link (`MACHINE_PATH`), the browser terminal socket (`TERMINAL_PATH`,
+ * `terminalServer.ts`) and live dictation (`LIVE_TRANSCRIBE_PATH`,
+ * `liveTranscriptionProxy.ts`) rather than either module registering its own.
  */
 export function registerMachineUpgrade(): void {
 	(globalThis as Record<symbol, unknown>)[MACHINE_UPGRADE_SYMBOL] = (
@@ -91,6 +94,10 @@ export function registerMachineUpgrade(): void {
 		const url = new URL(req.url ?? "/", "http://internal");
 		if (url.pathname === `${base}${TERMINAL_PATH}`) {
 			void handleTerminalUpgrade(req, socket, head);
+			return;
+		}
+		if (url.pathname === `${base}${LIVE_TRANSCRIBE_PATH}`) {
+			void handleLiveTranscriptionUpgrade(req, socket, head);
 			return;
 		}
 		void handleUpgrade(req, socket, head);

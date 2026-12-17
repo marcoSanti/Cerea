@@ -46,6 +46,9 @@ import { GatewayCallFailed, GatewayTimeout } from "$lib/server/gatewayServer";
 import {
 	TRANSCRIPTION_MAX_BYTES,
 	clearTranscriptionModelCache,
+	clearLiveModelCache,
+	hasLiveFeature,
+	resolveLiveTranscriptionModel,
 	resolveTranscription,
 	resolveTranscriptionModel,
 	transcribeAudio,
@@ -54,6 +57,7 @@ import {
 beforeEach(() => {
 	vi.clearAllMocks();
 	clearTranscriptionModelCache();
+	clearLiveModelCache();
 	state.stored = null;
 	state.env = "";
 	state.gatewayUrl = "http://gw";
@@ -264,5 +268,50 @@ describe("transcribeAudio", () => {
 		expect(await call()).toMatchObject({ ok: false, kind: "refused", reason: "Unsupported audio" });
 		postForm.mockRejectedValueOnce(new Error("boom"));
 		expect(await call()).toMatchObject({ ok: false, kind: "unreachable", status: 502 });
+	});
+});
+
+describe("which mode the microphone uses: live only for a model with realtime_transcription", () => {
+	const cards = (features: unknown) => ({
+		data: [{ id: "voxtral", kind: "transcription", supported_features: features }],
+	});
+
+	it("reads the feature from the model card, in any case, and every field may be null", () => {
+		expect(hasLiveFeature({ supported_features: ["realtime_transcription"] })).toBe(true);
+		expect(hasLiveFeature({ supported_features: ["Realtime_Transcription"] })).toBe(true);
+		expect(hasLiveFeature({ supported_features: ["tool_images"] })).toBe(false);
+		expect(hasLiveFeature({ supported_features: null })).toBe(false);
+		expect(hasLiveFeature({})).toBe(false);
+	});
+
+	it("is the resolved model when its card lists the feature", async () => {
+		get.mockResolvedValue(cards(["realtime_transcription"]));
+		expect(await resolveLiveTranscriptionModel("tok")).toBe("voxtral");
+	});
+
+	it("is none (file mode) when the card has no such feature, or null features", async () => {
+		get.mockResolvedValue(cards(["something_else"]));
+		expect(await resolveLiveTranscriptionModel("a")).toBeNull();
+		get.mockResolvedValue(cards(null));
+		expect(await resolveLiveTranscriptionModel("b")).toBeNull();
+	});
+
+	it("judges the model that file dictation would use: a stored choice without the feature is file mode", async () => {
+		state.stored = "whisper";
+		get.mockResolvedValue({
+			data: [
+				{ id: "whisper", kind: "transcription", supported_features: [] },
+				{ id: "voxtral", kind: "transcription", supported_features: ["realtime_transcription"] },
+			],
+		});
+		expect(await resolveLiveTranscriptionModel("tok")).toBeNull();
+		state.stored = "voxtral";
+		clearLiveModelCache();
+		expect(await resolveLiveTranscriptionModel("tok")).toBe("voxtral");
+	});
+
+	it("is none when the gateway cannot be asked", async () => {
+		get.mockRejectedValue(new Error("down"));
+		expect(await resolveLiveTranscriptionModel("tok")).toBeNull();
 	});
 });

@@ -41,6 +41,7 @@
 		transcribeRecording,
 	} from "$lib/utils/transcribeRecording";
 	import type { DictationAnchor } from "$lib/utils/dictation";
+	import { DictationWriter } from "$lib/utils/liveDictation";
 	import StopGeneratingBtn from "../StopGeneratingBtn.svelte";
 	import type { Model } from "$lib/types/Model";
 	import FileDropzone from "./FileDropzone.svelte";
@@ -404,7 +405,8 @@
 	);
 
 	const handleSubmit = () => {
-		if (requireAuthUser() || loading || !draft || isTranscribing) return;
+		// Never while the microphone is live: the words are still arriving.
+		if (requireAuthUser() || loading || !draft || isTranscribing || isRecording) return;
 		tap();
 		column?.notifySend();
 		lastSentDictated = dictated;
@@ -820,15 +822,60 @@
 	let composerInput: ReturnType<typeof ChatInput> | undefined = $state();
 	let recordingAnchorState: DictationAnchor = { before: "", after: "" };
 
+	// Live mode (the transcription model has one): the composer stays and the text grows in it.
+	let recordingLive = $state(false);
+	let liveWriter: DictationWriter | null = null;
+	const transcriptionLive = $derived(
+		!!(page.data as { transcriptionLive?: boolean }).transcriptionLive
+	);
+
 	function startRecording() {
 		recordingAnchorState = recordingAnchor(draft, composerInput?.caret() ?? null);
+		recordingLive = transcriptionLive;
+		liveWriter = recordingLive ? new DictationWriter(recordingAnchorState) : null;
 		isRecording = true;
+	}
+
+	async function handleLiveText(text: string) {
+		const result = liveWriter?.apply(draft, text);
+		if (!result) return;
+		draft = result.value;
+		dictated = true;
+		await tick();
+		composerInput?.setCaret(result.caret);
+	}
+
+	// Stop: the text stays in the box, editable, and nothing is sent.
+	function handleLiveStop(result: { complete: boolean }) {
+		isRecording = false;
+		recordingLive = false;
+		liveWriter = null;
+		if (!result.complete) $error = m["chat.voice.live_incomplete"]();
+	}
+
+	// The connection broke: what was dictated so far stays.
+	function handleLiveFail() {
+		isRecording = false;
+		recordingLive = false;
+		liveWriter = null;
+		$error = m["chat.voice.live_stopped"]();
+	}
+
+	// Cancel in live mode takes the dictated words back out (unless the user has edited them).
+	function handleRecordingCancel() {
+		const back = liveWriter?.revert(draft);
+		if (back !== null && back !== undefined) draft = back;
+		isRecording = false;
+		recordingLive = false;
+		liveWriter = null;
 	}
 
 	// The transcript goes into the composer, at the caret the recording started from, and
 	// is never sent: the person reads it, fixes it and sends it themselves.
 	async function handleRecordingConfirm(audioBlob: Blob) {
 		isRecording = false;
+		recordingLive = false;
+		liveWriter = null;
 		isTranscribing = true;
 
 		try {
@@ -848,6 +895,8 @@
 	function handleRecordingError(message: string) {
 		console.error("Recording problem:", message);
 		isRecording = false;
+		recordingLive = false;
+		liveWriter = null;
 		$error = message;
 	}
 </script>
@@ -1058,15 +1107,8 @@
 					     mic/send controls inline (item 2) — too little room here
 					     let the pill row grow wide enough to sit under them. -->
 					<div class="flex w-full items-center">
-						{#if isRecording}
-							<VoiceRecorder
-								oncancel={() => {
-									isRecording = false;
-								}}
-								onconfirm={handleRecordingConfirm}
-								onerror={handleRecordingError}
-								onnotice={(message) => ($error = message)}
-							/>
+						{#if isRecording && !recordingLive}
+							<!-- File mode: the strip takes the composer's place (rendered below). -->
 						{:else if drag.active && isFileUploadEnabled}
 							<FileDropzone bind:files bind:onDrag={drag.active} mimeTypes={activeMimeTypes} />
 						{:else}
@@ -1156,6 +1198,24 @@
 							</div>
 						{/if}
 					</div>
+					{#if isRecording}
+						<!-- One recorder for both modes, so a live recording that has to fall back to a
+						     file carries on in the same strip. Live: below the composer, which stays. -->
+						<VoiceRecorder
+							live={recordingLive}
+							ontext={handleLiveText}
+							onlivestop={handleLiveStop}
+							onlivefail={handleLiveFail}
+							onlivefallback={() => {
+								recordingLive = false;
+								liveWriter = null;
+							}}
+							oncancel={handleRecordingCancel}
+							onconfirm={handleRecordingConfirm}
+							onerror={handleRecordingError}
+							onnotice={(message) => ($error = message)}
+						/>
+					{/if}
 				</form>
 
 				{#snippet trailingControls(pinned: boolean)}
@@ -1179,7 +1239,7 @@
 								? 'absolute right-2 bottom-2 size-8'
 								: 'size-8'} self-end rounded-full border border-line bg-surface transition-colors hover:bg-hover"
 						/>
-					{:else}
+					{:else if !isRecording}
 						{#if transcriptionEnabled}
 							<button
 								type="button"

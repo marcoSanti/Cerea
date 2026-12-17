@@ -49,6 +49,8 @@ export interface FeatureFlags {
 	isAdmin: boolean;
 	/** The composer shows the record-and-transcribe microphone: the Voice mode is "model" and this user can use a transcription model. */
 	transcriptionEnabled: boolean;
+	/** The transcription model has a live mode (`realtime_transcription`): the microphone streams text into the composer instead of recording a file. */
+	transcriptionLive: boolean;
 	/** How dictation works: "browser" (Web Speech), "model" (record, then transcribe through the gateway) or "off". Administration -> Voice. */
 	dictationMode: "browser" | "model" | "off";
 	/** The composers show the browser's dictation button (where supported). Differs from `dictationMode === "browser"` only for the old values with the deprecated pair set. */
