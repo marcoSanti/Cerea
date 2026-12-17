@@ -252,6 +252,17 @@ test("Pyodide outputs appear as file artifacts with previews, versions and expor
 	expect(markdown).toContain("- Generated file: hello.pdf");
 	expect(markdown).toContain("- Generated file: hello.docx");
 
+	// The same save as JSON, structured.
+	await library.getByRole("radio", { name: "JSON" }).check();
+	const jsonPromise = page.waitForEvent("download");
+	await library.getByRole("button", { name: "Save this chat as JSON" }).click();
+	const jsonDownload = await jsonPromise;
+	expect(jsonDownload.suggestedFilename()).toMatch(/\.json$/);
+	const exported = JSON.parse(await readFile((await jsonDownload.path()) as string, "utf-8"));
+	expect(exported.format).toBe("cerea-conversation-export");
+	expect(exported.includesToolCalls).toBe(true);
+	expect(JSON.stringify(exported)).toContain("hello.pdf");
+
 	// Everything survives a reload: rows, registry entries and bytes.
 	await page.reload();
 	await waitForHydration(page);
