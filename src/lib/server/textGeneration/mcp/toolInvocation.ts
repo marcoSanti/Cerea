@@ -53,6 +53,12 @@ import {
 	playwrightStateFor,
 } from "$lib/server/browser/playwrightGate";
 import { browserSettings } from "$lib/server/browser/settings";
+import type { BrowserLeaseScope } from "$lib/server/browser/playwrightLease";
+import {
+	downloadNotes,
+	parseDownloadEvents,
+	savePlaywrightDownloads,
+} from "$lib/server/browser/playwrightDownloads";
 
 export type Primitive = string | number | boolean;
 
@@ -92,6 +98,13 @@ export interface ExecuteToolCallsParams {
 	elicitation?: { conversationId: ObjectId; generationId?: string; messageId?: string };
 	/** Identity the turn runs as, for a builtin that has to be resumable later. */
 	owner?: { userId?: ObjectId; sessionId?: string };
+	/**
+	 * One browser per computer (ADR 0144): the run's hold on the computers whose Playwright browser it
+	 * uses, taken at the first call and given back by the caller when the run ends. Absent: no lease.
+	 */
+	browserLeases?: BrowserLeaseScope;
+	/** The user's gateway token, for a downloaded document the privacy pipelines read. */
+	gatewayToken?: string;
 	/** Locally-executed tools, dispatched before the MCP mapping lookup. */
 	builtinTools?: BuiltinTool[];
 	/** Policy gate consulted around every MCP dispatch (not builtins) — see toolGuard.ts. */
@@ -273,6 +286,8 @@ export async function* executeToolCalls({
 	roundContent,
 	elicitation,
 	owner,
+	browserLeases,
+	gatewayToken,
 	builtinTools,
 	guard,
 	clientKind,
@@ -786,6 +801,19 @@ export async function* executeToolCalls({
 		// the turn, and it is not a failure of the tool, so the blocker is not told.
 		let playwright: ReturnType<typeof playwrightStateFor> | undefined;
 		if (isPlaywrightServer(mappingEntry.server)) {
+			// One browser per computer: the run takes the computer's lease before anything else
+			// touches the page, the gate's own fact-reading calls included.
+			const busy = browserLeases ? await browserLeases.ensure(serverCfg.url) : undefined;
+			if (busy !== undefined) {
+				results.push({ index, error: busy, uuid: p.uuid, paramsClean: p.paramsClean });
+				updatesQueue.push({
+					type: MessageUpdateType.Tool,
+					subtype: MessageToolUpdateType.Error,
+					uuid: p.uuid,
+					message: busy,
+				});
+				return;
+			}
 			const state = playwrightStateFor(
 				playwrightKey({ serverCfg, conversationId: elicitation?.conversationId?.toString() })
 			);
@@ -1008,7 +1036,7 @@ export async function* executeToolCalls({
 
 			const { annotated: toolText } = processToolOutput(toolResponse.text ?? "");
 			// Which file each reference stood for, for the model to check (not sent to the connector).
-			const annotated = withFileRefNotes(toolText, fileRefs.notes);
+			let annotated = withFileRefNotes(toolText, fileRefs.notes);
 
 			if (guardTicket !== undefined) {
 				// Raw text, not the annotated form: the guard parses identifiers out
@@ -1054,6 +1082,21 @@ export async function* executeToolCalls({
 					text: toolResponse.text ?? "",
 					isError: false,
 				});
+				// A download the call finished goes into the conversation like a `browse` download.
+				const downloaded = elicitation?.conversationId
+					? parseDownloadEvents(toolResponse.text ?? "")
+					: [];
+				if (downloaded.length > 0 && elicitation?.conversationId) {
+					const files = await savePlaywrightDownloads(downloaded, {
+						serverCfg,
+						conversationId: elicitation.conversationId,
+						...(gatewayToken ? { token: gatewayToken } : {}),
+						emitFile: (update) => updatesQueue.push(update),
+						maxBytes: browserSettings().maxFileBytes,
+						signal: abortSignal,
+					});
+					annotated = `${annotated}\n\n${downloadNotes(files)}`;
+				}
 			}
 			// A tool linked to an MCP App page: read and kept for the card. Never fails the call.
 			const app = await appSnapshotFor({

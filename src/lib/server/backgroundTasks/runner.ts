@@ -245,13 +245,16 @@ async function executeRun(task: BackgroundTask, runId: string, env: RunEnv): Pro
 				return;
 			}
 		}
+		// A task outlives the turn that started it: it never uses that turn's hold on the browser
+		// (the turn gave it back), it takes its own (ADR 0144).
+		const ownDeps: NestedAgentDeps = { ...deps, browserLeases: undefined };
 		const runDeps: NestedAgentDeps =
 			access.ok && access.token && config.USE_USER_TOKEN === "true"
 				? {
-						...deps,
+						...ownDeps,
 						requestHeaders: { ...deps.requestHeaders, Authorization: `Bearer ${access.token}` },
 					}
-				: deps;
+				: ownDeps;
 
 		const spec: NestedAgentSpec = {
 			label: "task",

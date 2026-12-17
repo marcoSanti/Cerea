@@ -3743,6 +3743,8 @@
 	"workspace.local.browser.note_have": "Already have galopin for agents? Skip the install and the enrol: the setup and enable commands are enough.",
 	"workspace.local.browser.more": "More in the browser use guide",
 	"workspace.local.browser.line_ready": "Browser: ready",
+	"workspace.local.browser.line_busy": "Browser: in use by a task",
+	"workspace.local.browser.engine_playwright": " (Playwright)",
 	"workspace.local.browser.line_offline": "Browser: set up but not running",
 	"workspace.local.browser.line_problem": "Browser: not responding",
 	"workspace.local.browser.open": "Open browser",
