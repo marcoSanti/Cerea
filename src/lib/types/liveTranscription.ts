@@ -29,6 +29,8 @@ export const LIVE_CLIENT_EVENTS = [
 	"input_audio_buffer.append",
 	"input_audio_buffer.commit",
 	"input_audio_buffer.clear",
+	// Pystino extension: end now and have the cost reported before the close.
+	"pystino.session.end",
 ] as const;
 
 export const LIVE_DELTA_EVENT = "conversation.item.input_audio_transcription.delta";

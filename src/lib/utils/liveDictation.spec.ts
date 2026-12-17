@@ -170,7 +170,7 @@ describe("LiveDictation", () => {
 		expect(result).toEqual({ text: "Run the tests.", complete: true });
 		expect(socket.closedWith).toBe(1000);
 		// The commit followed every chunk of audio.
-		expect(socket.types.at(-1)).toBe("input_audio_buffer.commit");
+		expect(socket.types.at(-2)).toBe("input_audio_buffer.commit");
 	});
 
 	it("gives up waiting after the timeout and keeps the text so far", async () => {
@@ -186,16 +186,32 @@ describe("LiveDictation", () => {
 		expect(socket.types).not.toContain("input_audio_buffer.commit");
 	});
 
-	it("an error while dictating, or a dropped socket, fails the session and keeps the text", async () => {
-		const first = await started();
-		first.socket.serve(delta("kept"));
-		first.socket.serve({ type: "error", error: { message: "x" } });
-		expect(first.onfail).toHaveBeenCalledTimes(1);
-		expect(first.d.text).toBe("kept");
+	it("a dropped socket (whatever the close code) fails the session and keeps the text", async () => {
+		const { d, socket, onfail } = await started();
+		socket.serve(delta("kept"));
+		socket.drop();
+		expect(onfail).toHaveBeenCalledTimes(1);
+		expect(d.text).toBe("kept");
+	});
 
-		const second = await started();
-		second.socket.drop();
-		expect(second.onfail).toHaveBeenCalledTimes(1);
+	it("an error event or a gateway extension event while dictating is not a failure", async () => {
+		const { d, socket, onfail } = await started();
+		socket.serve(delta("kept"));
+		socket.serve({ type: "error", error: { code: "x", message: "x" } });
+		socket.serve({ type: "pystino.transcription.usage", usage: { seconds: 3 } });
+		socket.serve({ type: "conversation.item.input_audio_transcription.failed" });
+		expect(onfail).not.toHaveBeenCalled();
+		expect(d.text).toBe("kept");
+	});
+
+	it("asks the gateway to end the session cleanly once the final text is in", async () => {
+		const { d, socket, node } = await started();
+		node.audio();
+		const pending = d.stop();
+		await vi.waitFor(() => expect(socket.types).toContain("input_audio_buffer.commit"));
+		socket.serve(completed("Done."));
+		await pending;
+		expect(socket.types.at(-1)).toBe("pystino.session.end");
 	});
 
 	it("a drop after Stop is not a failure", async () => {

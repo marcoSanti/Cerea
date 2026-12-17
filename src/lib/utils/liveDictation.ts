@@ -317,10 +317,9 @@ export class LiveDictation {
 			return;
 		}
 		if (this.transcript.handle(event)) this.handlers.ontext(this.transcript.text);
-		if (!this.stopping) {
-			if (event.type === "error") this.finish(false, true);
-			return;
-		}
+		// While dictating an `error` event does not end the session (a close follows when it
+		// must); the gateway's extension events (`pystino.*`) are ignored.
+		if (!this.stopping) return;
 		// After Stop: the final text, or a refusal of the (empty) commit, ends the wait.
 		if (event.type === LIVE_COMPLETED_EVENT) this.finish(true, false);
 		else if (event.type === "error" || event.type === LIVE_FAILED_EVENT) this.finish(false, false);
@@ -381,6 +380,14 @@ export class LiveDictation {
 		if (this.ended) return;
 		this.ended = true;
 		if (this.timeout) clearTimeout(this.timeout);
+		// A finished session asks the gateway to close it cleanly (and report its cost).
+		if (complete && this.socket?.readyState === WebSocket.OPEN) {
+			try {
+				this.socket.send(JSON.stringify({ type: "pystino.session.end" }));
+			} catch {
+				/* going away */
+			}
+		}
 		this.close();
 		if (failed) this.handlers.onfail();
 		this.waiter?.(complete);

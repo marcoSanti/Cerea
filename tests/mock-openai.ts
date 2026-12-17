@@ -908,6 +908,18 @@ export async function startMockOpenAI(port: number = MOCK_OPENAI_PORT): Promise<
 			socket.destroy();
 			return;
 		}
+		// Like Pystino: the model is required and must have a live mode, decided before the accept.
+		const refuse = (status: number, code: string) => {
+			socket.write(
+				`HTTP/1.1 ${status} Refused\r\nConnection: close\r\nContent-Type: application/json\r\n\r\n${JSON.stringify({ error: { code } })}`
+			);
+			socket.destroy();
+		};
+		const wanted = url.searchParams.get("model");
+		if (!wanted) return refuse(400, "model_required");
+		if (!live.enabled || wanted !== "mock-whisper") {
+			return refuse(409, "realtime_transcription_unavailable");
+		}
 		realtime.handleUpgrade(req, socket, head, (ws) => {
 			const events: string[] = [];
 			recorded.push({
@@ -915,7 +927,7 @@ export async function startMockOpenAI(port: number = MOCK_OPENAI_PORT): Promise<
 				path: "/v1/realtime",
 				conversationId: null,
 				stream: true,
-				body: { authorization: req.headers.authorization ?? null, events },
+				body: { authorization: req.headers.authorization ?? null, model: wanted, events },
 				at: Date.now(),
 			});
 			let chunks = 0;

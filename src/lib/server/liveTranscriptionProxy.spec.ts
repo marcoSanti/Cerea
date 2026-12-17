@@ -48,8 +48,11 @@ beforeAll(async () => {
 	gatewayHttp = createServer((_req, res) => res.writeHead(404).end());
 	gateway = new WebSocketServer({ noServer: true });
 	gatewayHttp.on("upgrade", (req, socket, head) => {
-		if (req.headers.authorization === "Bearer refuse") {
-			socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+		const refusal = /^Bearer refuse-(\d+)$/.exec(String(req.headers.authorization));
+		if (refusal) {
+			socket.write(
+				`HTTP/1.1 ${refusal[1]} Refused\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`
+			);
 			socket.destroy();
 			return;
 		}
@@ -156,10 +159,33 @@ describe("live transcription proxy: who may connect", () => {
 		expect(await connect()).toEqual({ ok: false, status: 403 });
 	});
 
-	it("answers 409 when the gateway refuses the socket, before the browser's upgrade completes", async () => {
-		state.auth = { user: { _id: "u1" }, token: "refuse" };
+	it("maps every refusal the gateway makes before it accepts to file mode, and busy to 429", async () => {
+		for (const [gatewayStatus, expected] of [
+			[401, 409],
+			[400, 409],
+			[403, 409],
+			[404, 409],
+			[409, 409],
+			[429, 429],
+		] as const) {
+			state.auth = { user: { _id: "u1" }, token: `refuse-${gatewayStatus}` };
+			expect(await connect()).toEqual({ ok: false, status: expected });
+		}
+	});
+
+	it("puts the resolved model, url-encoded, on the gateway URL and in session.update", async () => {
+		state.model = "org/live model";
 		const out = await connect();
-		expect(out.ok).toBe(false);
+		if (!out.ok) throw new Error("did not connect");
+		await vi.waitFor(() => expect(seen[0]?.messages).toHaveLength(1));
+		expect(seen[0].url).toBe("/v1/realtime?intent=transcription&model=org%2Flive%20model");
+		const update = JSON.parse(seen[0].messages[0]);
+		expect(update.session.input_audio_transcription.model).toBe("org/live model");
+		// Nothing the gateway refuses: no prompt, no delay, no server turn detection.
+		expect(update.session.input_audio_transcription).not.toHaveProperty("prompt");
+		expect(update.session).not.toHaveProperty("delay");
+		expect(update.session.turn_detection).toBeNull();
+		out.ws.close();
 	});
 });
 
@@ -186,7 +212,7 @@ describe("live transcription proxy: relay", () => {
 
 		const gw = seen[0];
 		expect(gw.headers.authorization).toBe("Bearer user-token");
-		expect(gw.url).toBe("/v1/realtime?intent=transcription");
+		expect(gw.url).toBe("/v1/realtime?intent=transcription&model=live-model");
 		expect(JSON.parse(gw.messages[0])).toMatchObject({
 			type: "session.update",
 			session: {
@@ -198,7 +224,7 @@ describe("live transcription proxy: relay", () => {
 		out.ws.close();
 	});
 
-	it("forwards the language, and only the three audio events", async () => {
+	it("forwards the language, and only the audio events and the end request", async () => {
 		const out = await connect(undefined, "/api/transcribe/live?language=it");
 		if (!out.ok) throw new Error("did not connect");
 		out.ws.send(JSON.stringify({ type: "session.update", session: { model: "other" } }));
@@ -206,12 +232,14 @@ describe("live transcription proxy: relay", () => {
 		out.ws.send("not json");
 		out.ws.send(append(chunk));
 		out.ws.send(JSON.stringify({ type: "input_audio_buffer.commit" }));
-		await vi.waitFor(() => expect(seen[0].messages).toHaveLength(3));
+		out.ws.send(JSON.stringify({ type: "pystino.session.end" }));
+		await vi.waitFor(() => expect(seen[0].messages).toHaveLength(4));
 		const types = seen[0].messages.map((m) => JSON.parse(m).type);
 		expect(types).toEqual([
 			"session.update",
 			"input_audio_buffer.append",
 			"input_audio_buffer.commit",
+			"pystino.session.end",
 		]);
 		expect(JSON.parse(seen[0].messages[0]).session.input_audio_transcription).toEqual({
 			model: "live-model",

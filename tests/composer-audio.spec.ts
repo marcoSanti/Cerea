@@ -336,6 +336,7 @@ test.describe("live dictation", () => {
 		const sessions = realtimeSessions(requests);
 		expect(sessions).toHaveLength(1);
 		expect(sessions[0].body.authorization).toBe("Bearer e2e-live-listener-token");
+		expect(sessions[0].body.model).toBe("mock-whisper");
 		expect(sessions[0].body.events).toContain("input_audio_buffer.commit");
 		expect(transcriptions(requests)).toHaveLength(0);
 

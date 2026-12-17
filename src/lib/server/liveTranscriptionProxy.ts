@@ -98,11 +98,14 @@ function originAllowed(req: IncomingMessage): boolean {
 	}
 }
 
-/** `https://gateway/v1` -> `wss://gateway/v1/realtime?intent=transcription`. */
-function upstreamUrl(): string | null {
+/**
+ * `https://gateway/v1` -> `wss://gateway/v1/realtime?intent=transcription&model=<model>`. The model is
+ * required: the gateway decides access and quota on it before it accepts the socket.
+ */
+function upstreamUrl(model: string): string | null {
 	const root = config.OPENAI_BASE_URL?.trim().replace(/\/+$/, "");
 	if (!root) return null;
-	return `${root.replace(/^http/i, "ws")}/realtime?intent=transcription`;
+	return `${root.replace(/^http/i, "ws")}/realtime?intent=transcription&model=${encodeURIComponent(model)}`;
 }
 
 const wss = new WebSocketServer({ noServer: true, maxPayload: LIVE_MAX_FRAME_BYTES });
@@ -155,8 +158,8 @@ export async function handleLiveTranscriptionUpgrade(
 		writeHttpRejection(socket, 403, "Dictation by a transcription model is not turned on.");
 		return;
 	}
-	const target = upstreamUrl();
-	const model = target ? await resolveLiveTranscriptionModel(auth.token).catch(() => null) : null;
+	const model = await resolveLiveTranscriptionModel(auth.token).catch(() => null);
+	const target = model ? upstreamUrl(model) : null;
 	if (!target || !model) {
 		// The composer falls back to recording a file when this is the answer.
 		writeHttpRejection(socket, 409, "The transcription model has no live mode.");
@@ -199,7 +202,10 @@ export async function handleLiveTranscriptionUpgrade(
 	});
 	upstream.once("unexpected-response", (_req, res) => {
 		logger.warn({ status: res.statusCode, userId: opts.userId }, "live transcription: refused");
-		refuse(res.statusCode === 403 ? 403 : 409, "The live transcription service refused this.");
+		// Whatever the gateway refuses with before it accepts (401, 400, 403, 404, 409, 429) the
+		// composer treats as "record a file instead"; too many sessions is told apart as busy.
+		if (res.statusCode === 429) refuse(429, "Live transcription is busy.");
+		else refuse(409, "The live transcription service refused this.");
 	});
 	upstream.once("open", () => {
 		if (settled) return;
