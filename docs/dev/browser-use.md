@@ -244,6 +244,19 @@ of its own, so every call to it is judged in Cerea before `tools/call`:
   model reads. The folder is not a shared folder: `read_download` is the only tool that reaches it, and
   the connector is present on a computer with that folder even with no shared folders. The model
   also sees `read_download` among `cerea-files`' tools (its description says it is for Cerea).
+- **Context control** (`playwrightTrim.ts`, applied in `runMcpFlow.ts` to every request: `forModel`).
+  `browser_snapshot` returns the whole tree inline (5k tokens on a form, 54k docs.python.org, 205k a long
+  Wikipedia article) and `browser_find` up to 54k; acting calls return ~70-200 tokens. A pure function of
+  the messages, so a rebuilt history gives the request the earlier rounds sent: (1) only the latest page
+  text (a `### Snapshot` YAML block in any result, or a `browser_find` `### Result`) stays whole; older
+  ones become `[older page snapshot removed; take a new browser_snapshot if needed]`, in pairs
+  (`trimmedCount`: the prefix changes on every second page read); diffs, events, download lines and refs in
+  diffs stay verbatim. (2) A page text over `PAGE_TEXT_CAP_CHARS` (96k chars, a constant) is cut at a line
+  (never inside a ref line), the fence is closed and a note says to use `browser_snapshot` `target`/`depth`
+  or `browser_find` `maxResults`. Identified only by `isPlaywrightConfig` (via `playwrightToolOf`). The
+  stored result, the card, `parseDownloadEvents` and the gate's ref cache read the untrimmed text: trimming
+  only touches `messagesOpenAI` on its way to the model. Measured (`reports-drafts/2026-12-17-...`):
+  GitHub 30 to 80 rounds to the 2.5M budget, docs.python.org 24 to 69, local form fixture 51 to 80.
 - **One browser per computer** (`playwrightLease.ts`). The same lease field as `browse`
   (`browserLease`). A run takes it at its first `cerea-playwright` call on a computer (before the
   gate's own fact reads) and gives it back when the run ends: `runMcpFlow` is a wrapper that owns the

@@ -41,6 +41,7 @@ import { hasTruncatedToolCall, parseToolArguments, withParseableArguments } from
 import { createToolBlocker } from "./toolBlocker";
 import type { TextGenerationContext } from "../types";
 import { buildImageRefResolver } from "./fileRefs";
+import { playwrightToolOf, trimPlaywrightPageText } from "$lib/server/browser/playwrightTrim";
 import { prepareMessagesWithFiles } from "$lib/server/textGeneration/utils/prepareFiles";
 import {
 	historyImageOptions,
@@ -765,6 +766,13 @@ async function* runMcpFlowInner({
 			...shapedMcpTools.filter((tool) => !builtinNames.has(tool.function.name)),
 		];
 		let advertisedToolNames = oaTools.map((tool) => tool.function.name);
+		// What the model reads of the managed Playwright server's page text (ADR 0144 section 5):
+		// old snapshots replaced by a note, a huge one cut. A pure function of the messages, applied
+		// to every request, so a later turn's rebuilt history gets the same prefix; what is stored,
+		// shown and parsed (downloads, the gate's refs) stays whole. `mapping` and `servers` are
+		// appended to as connectors load, so the lookup is made per call.
+		const forModel = (messages: ChatCompletionMessageParam[]): ChatCompletionMessageParam[] =>
+			trimPlaywrightPageText(messages, playwrightToolOf(mapping, servers));
 		// The turn's connectors, loaded on demand. It changes `servers`, `mapping`, `oaTools` and
 		// `shapedMcpTools` in place, appending, so the request's start does not change.
 		connectorRuntime = createConnectorRuntime({
@@ -1121,7 +1129,7 @@ async function* runMcpFlowInner({
 		): AsyncGenerator<MessageUpdate, string | null> {
 			// Pictures from look_doc ride along unless the endpoint already refused them this turn.
 			const rescueMessages = (): ChatCompletionMessageParam[] => [
-				...(pictureState.unavailable ? withoutPictures(messagesOpenAI) : messagesOpenAI),
+				...forModel(pictureState.unavailable ? withoutPictures(messagesOpenAI) : messagesOpenAI),
 				{ role: "user" as const, content: instruction },
 			];
 			const request: ChatCompletionCreateParamsStreaming = {
@@ -1270,7 +1278,10 @@ async function* runMcpFlowInner({
 			const startRound = (round: ChatCompletionCreateParamsStreaming) => {
 				// Every round, whatever built its messages: a request ending on an assistant
 				// message is a prefill, which recent Anthropic models reject with a 400.
-				const request = { ...round, messages: endOnUserTurn(round.messages, "tool-loop") };
+				const request = {
+					...round,
+					messages: forModel(endOnUserTurn(round.messages, "tool-loop")),
+				};
 				return withUpstreamRetry(
 					() =>
 						openai.chat.completions.create(request, {
@@ -1641,7 +1652,7 @@ async function* runMcpFlowInner({
 							openai.chat.completions.create(
 								{
 									...completionBase,
-									messages: endOnUserTurn(messagesOpenAI, "tool-loop"),
+									messages: forModel(endOnUserTurn(messagesOpenAI, "tool-loop")),
 									stream: false,
 								},
 								{
