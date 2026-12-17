@@ -36,6 +36,11 @@ export interface FencePreview {
 	 * buildDocxSrcdoc — the postMessage hook plus the fit-to-width script.
 	 */
 	kind: "html" | "svg" | "mermaid" | "pdf" | "docx" | "slides";
+	/**
+	 * The message file this preview shows, when it is one: the pane then offers a
+	 * Download of that file (not of the converted preview) under its real name.
+	 */
+	download?: { url: string; name: string };
 	/** Shown in the pane header: the annotated filename, or a generic label. */
 	title: string;
 	/**
