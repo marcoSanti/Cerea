@@ -173,7 +173,7 @@ describe("Agent sessions section: what the computer confirms", () => {
 	});
 });
 
-describe("Agent sessions section", () => {
+describe("Background work section: agent sessions", () => {
 	async function openMenu(item: "archive" | "delete") {
 		machines([{ id: "d1", online: true }]);
 		const screen = renderPanel();
@@ -185,12 +185,12 @@ describe("Agent sessions section", () => {
 		return screen;
 	}
 
-	it("groups sessions under their own heading and drops the empty state", async () => {
+	it("groups sessions under the Background work heading and drops the empty state", async () => {
 		machines([{ id: "d1", online: true }]);
 		const screen = renderPanel();
 		await expect
-			.element(screen.getByTestId("agent-sessions-heading"))
-			.toHaveTextContent("Agent sessions");
+			.element(screen.getByTestId("background-work-heading"))
+			.toHaveTextContent("Background work");
 		await expect.element(screen.getByText("No files yet")).not.toBeInTheDocument();
 	});
 

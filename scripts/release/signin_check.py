@@ -205,7 +205,10 @@ if chat:
         check_user()
         first = consents[mark:]
         print("   consent decisions:", first)
-        assert any("offline_access" in c[1] and c[2] for c in first), "no offline_access consent on the first sign-in"
+        # RESIGNIN=true: the person signed in before (upgrade-check.sh, after the upgrade), so the IdP
+        # remembers the consent and the first sign-in of this new browser may show no screen.
+        if os.environ.get("RESIGNIN") != "true":
+            assert any("offline_access" in c[1] and c[2] for c in first), "no offline_access consent on the first sign-in"
         state = grant_state()
         print("   background access:", state)
         assert state.get("granted") is True and state.get("active") is True, state
@@ -259,5 +262,10 @@ if chat:
         # And they stay signed in on the next visit: no loop back to the sign-in.
         r = step("GET", f"{origin}/chat/")
         assert r.status_code == 200, r.status_code
+
+# A caller's own checks, run as the signed-in person (upgrade-check.sh seeds and verifies data this
+# way): the file runs with this script's names, `client`, `origin` and `step` among them.
+if os.environ.get("AFTER_SIGNIN"):
+    exec(compile(open(os.environ["AFTER_SIGNIN"]).read(), os.environ["AFTER_SIGNIN"], "exec"), globals())
 
 print("E2E_OK")

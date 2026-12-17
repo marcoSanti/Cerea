@@ -1,0 +1,313 @@
+/**
+ * Background tasks as the tools, the runner and the panel read and write them (ADR 0143). Every
+ * function is owner-scoped by `userId`: another user's task id is "not found", never "not yours".
+ *
+ * Only the live run (`runId`) may write a task's outcome, so a run that lost its task (cancelled,
+ * deleted, swept as interrupted) cannot bring it back.
+ */
+
+import { ObjectId } from "mongodb";
+import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
+import { collections } from "$lib/server/database";
+import { maxRunningTasksPerUser } from "./limits";
+import type {
+	BackgroundTask,
+	BackgroundTaskBudgets,
+	BackgroundTaskState,
+	BackgroundTaskView,
+} from "$lib/types/BackgroundTask";
+
+export class TaskLimitError extends Error {
+	constructor(readonly limit: number) {
+		super(
+			`You already have ${limit} background tasks running, the most at once. ` +
+				"Wait for one to finish (you will be told), or cancel one with task_cancel, then start this one."
+		);
+		this.name = "TaskLimitError";
+	}
+}
+
+/** Tasks of one chat that stay listed; older final ones are dropped by the chat's deletion only. */
+export const MAX_TASKS_PER_CONVERSATION = 50;
+
+export function toView(task: BackgroundTask): BackgroundTaskView {
+	return {
+		id: task._id.toString(),
+		conversationId: task.conversationId.toString(),
+		title: task.title,
+		state: task.state,
+		runs: task.runs,
+		...(task.progress ? { progress: task.progress } : {}),
+		...(task.blocked && task.blocked.length > 0 ? { blocked: task.blocked } : {}),
+		createdAt: task.createdAt.toISOString(),
+		updatedAt: task.updatedAt.toISOString(),
+		...(task.finishedAt ? { finishedAt: task.finishedAt.toISOString() } : {}),
+	};
+}
+
+export function parseTaskId(raw: unknown): ObjectId | null {
+	return typeof raw === "string" && ObjectId.isValid(raw) && raw.length === 24
+		? new ObjectId(raw)
+		: null;
+}
+
+/**
+ * Make a task running with its first run. The per-user cap is settled after the insert, like the
+ * schedules': two starts racing both insert, and the later one is taken back.
+ */
+export async function createTask(input: {
+	userId: ObjectId;
+	conversationId: ObjectId;
+	originMessageId?: string;
+	title: string;
+	task: string;
+	model?: string;
+	tools: string[];
+	preset?: "research";
+	budgets: BackgroundTaskBudgets;
+	/** A thread to start from (a sub-agent moved to the background keeps its own). */
+	thread?: ChatCompletionMessageParam[];
+}): Promise<{ task: BackgroundTask; runId: string }> {
+	const now = new Date();
+	const runId = new ObjectId().toHexString();
+	const task: BackgroundTask = {
+		_id: new ObjectId(),
+		userId: input.userId,
+		conversationId: input.conversationId,
+		...(input.originMessageId ? { originMessageId: input.originMessageId } : {}),
+		title: input.title,
+		task: input.task,
+		...(input.model ? { model: input.model } : {}),
+		tools: input.tools,
+		...(input.preset ? { preset: input.preset } : {}),
+		budgets: input.budgets,
+		state: "running",
+		thread: input.thread ?? [{ role: "user", content: input.task }],
+		runs: 1,
+		runId,
+		heartbeatAt: now,
+		progress: { steps: 0 },
+		createdAt: now,
+		updatedAt: now,
+	};
+	await collections.backgroundTasks.insertOne(task);
+	const limit = maxRunningTasksPerUser();
+	const running = await collections.backgroundTasks.countDocuments({
+		userId: input.userId,
+		state: "running",
+	});
+	if (running > limit) {
+		await collections.backgroundTasks.deleteOne({ _id: task._id });
+		throw new TaskLimitError(limit);
+	}
+	return { task, runId };
+}
+
+export async function getTask(userId: ObjectId, id: ObjectId): Promise<BackgroundTask | null> {
+	return collections.backgroundTasks.findOne({ _id: id, userId });
+}
+
+/** The tasks of one chat, oldest first. */
+export async function listTasks(
+	userId: ObjectId,
+	conversationId: ObjectId
+): Promise<BackgroundTask[]> {
+	return collections.backgroundTasks
+		.find({ userId, conversationId }, { projection: { thread: 0 } })
+		.sort({ createdAt: 1 })
+		.limit(MAX_TASKS_PER_CONVERSATION)
+		.toArray() as Promise<BackgroundTask[]>;
+}
+
+/** The live run says it is still alive, and learns whether its task is still its own. */
+export async function heartbeat(
+	taskId: ObjectId,
+	runId: string,
+	progress?: BackgroundTask["progress"]
+): Promise<boolean> {
+	const now = new Date();
+	const res = await collections.backgroundTasks.updateOne(
+		{ _id: taskId, runId, state: "running" },
+		{
+			$set: { heartbeatAt: now, updatedAt: now, ...(progress ? { progress } : {}) },
+		}
+	);
+	return res.matchedCount > 0;
+}
+
+export async function saveThread(
+	taskId: ObjectId,
+	runId: string,
+	thread: ChatCompletionMessageParam[]
+): Promise<void> {
+	await collections.backgroundTasks.updateOne(
+		{ _id: taskId, runId, state: "running" },
+		{ $set: { thread, updatedAt: new Date() } }
+	);
+}
+
+/** Messages queued for a running task: taken and cleared at its next round. */
+export async function takePending(taskId: ObjectId, runId: string): Promise<string[]> {
+	const row = await collections.backgroundTasks.findOneAndUpdate(
+		{ _id: taskId, runId, state: "running", "pending.0": { $exists: true } },
+		{ $set: { pending: [] } },
+		{ returnDocument: "before", projection: { pending: 1 } }
+	);
+	return row?.value?.pending ?? [];
+}
+
+/** End the live run with an outcome. False when the run no longer owns the task. */
+export async function finishRun(
+	taskId: ObjectId,
+	runId: string,
+	outcome: {
+		state: Exclude<BackgroundTaskState, "running">;
+		result?: string;
+		error?: string;
+		blocked?: string[];
+		thread?: ChatCompletionMessageParam[];
+	}
+): Promise<BackgroundTask | null> {
+	const now = new Date();
+	const row = await collections.backgroundTasks.findOneAndUpdate(
+		{ _id: taskId, runId, state: "running" },
+		{
+			$set: {
+				state: outcome.state,
+				...(outcome.result !== undefined ? { result: outcome.result } : {}),
+				...(outcome.error !== undefined ? { error: outcome.error } : {}),
+				blocked: outcome.blocked ?? [],
+				...(outcome.thread ? { thread: outcome.thread } : {}),
+				updatedAt: now,
+				finishedAt: now,
+			},
+			$unset: { runId: "", heartbeatAt: "" },
+		},
+		{ returnDocument: "after" }
+	);
+	return row?.value ?? null;
+}
+
+/** Cancel a task that is not running a run of this process (needs you, or running elsewhere). */
+export async function cancelTask(userId: ObjectId, id: ObjectId): Promise<BackgroundTask | null> {
+	const now = new Date();
+	const row = await collections.backgroundTasks.findOneAndUpdate(
+		{ _id: id, userId, state: { $in: ["running", "needs_user", "interrupted"] } },
+		{
+			$set: { state: "cancelled", updatedAt: now, finishedAt: now },
+			$unset: { runId: "", heartbeatAt: "" },
+		},
+		{ returnDocument: "after" }
+	);
+	return row?.value ?? null;
+}
+
+/**
+ * Running tasks whose run is gone become `interrupted`. At start-up that is every running task
+ * (this process has none yet); later it is those with no heartbeat for `staleMs` (another
+ * instance died). Returns the tasks marked.
+ */
+export async function markInterrupted(staleMs?: number): Promise<BackgroundTask[]> {
+	const now = new Date();
+	const filter =
+		staleMs === undefined
+			? { state: "running" as const }
+			: { state: "running" as const, heartbeatAt: { $lt: new Date(now.getTime() - staleMs) } };
+	const rows = await collections.backgroundTasks
+		.find(filter, { projection: { thread: 0 } })
+		.toArray();
+	const marked: BackgroundTask[] = [];
+	for (const row of rows as BackgroundTask[]) {
+		const res = await collections.backgroundTasks.updateOne(
+			{ _id: row._id, state: "running", runId: row.runId },
+			{
+				$set: { state: "interrupted", updatedAt: now, finishedAt: now },
+				$unset: { runId: "", heartbeatAt: "" },
+			}
+		);
+		if (res.matchedCount > 0) marked.push({ ...row, state: "interrupted" });
+	}
+	return marked;
+}
+
+/** Delete a chat's tasks with it. */
+export async function deleteConversationTasks(
+	conversationId: ObjectId | ObjectId[]
+): Promise<void> {
+	const ids = Array.isArray(conversationId) ? conversationId : [conversationId];
+	if (ids.length === 0) return;
+	const { abortRunsOf } = await import("./runner");
+	await abortRunsOf(ids);
+	await collections.backgroundTasks.deleteMany({ conversationId: { $in: ids } });
+}
+
+/** A message sent to a running task: it takes it at its next round. False when it is not running. */
+export async function queueMessage(
+	userId: ObjectId,
+	id: ObjectId,
+	message: string
+): Promise<boolean> {
+	const res = await collections.backgroundTasks.updateOne(
+		{ _id: id, userId, state: "running" },
+		{ $push: { pending: message }, $set: { updatedAt: new Date() } }
+	);
+	return res.matchedCount > 0;
+}
+
+/**
+ * Start a new run of a task that is not running: the thread (with the new message in it) is
+ * kept, the run counter goes up, and the last run's outcome is cleared. The per-user cap is
+ * settled after the claim, like a start: past it the task goes back to how it was. Returns null
+ * when the task is running, or not the user's; throws `TaskLimitError` past the cap.
+ */
+export async function claimResume(
+	userId: ObjectId,
+	id: ObjectId,
+	thread: ChatCompletionMessageParam[]
+): Promise<{ task: BackgroundTask; runId: string } | null> {
+	const now = new Date();
+	const runId = new ObjectId().toHexString();
+	const before = await collections.backgroundTasks.findOneAndUpdate(
+		{ _id: id, userId, state: { $ne: "running" } },
+		{
+			$set: {
+				state: "running",
+				thread,
+				runId,
+				heartbeatAt: now,
+				updatedAt: now,
+				pending: [],
+				progress: { steps: 0 },
+			},
+			$inc: { runs: 1 },
+			$unset: { result: "", error: "", blocked: "", finishedAt: "" },
+		},
+		{ returnDocument: "before" }
+	);
+	const prior = before?.value;
+	if (!prior) return null;
+	const limit = maxRunningTasksPerUser();
+	const running = await collections.backgroundTasks.countDocuments({ userId, state: "running" });
+	if (running > limit) {
+		// Back to how it was, if the claim is still ours.
+		await collections.backgroundTasks.updateOne(
+			{ _id: id, runId },
+			{
+				$set: {
+					state: prior.state,
+					thread: prior.thread,
+					runs: prior.runs,
+					updatedAt: now,
+					...(prior.result !== undefined ? { result: prior.result } : {}),
+					...(prior.error !== undefined ? { error: prior.error } : {}),
+					...(prior.blocked ? { blocked: prior.blocked } : {}),
+					...(prior.finishedAt ? { finishedAt: prior.finishedAt } : {}),
+				},
+				$unset: { runId: "", heartbeatAt: "" },
+			}
+		);
+		throw new TaskLimitError(limit);
+	}
+	const task = await collections.backgroundTasks.findOne({ _id: id, userId });
+	return task ? { task, runId } : null;
+}
