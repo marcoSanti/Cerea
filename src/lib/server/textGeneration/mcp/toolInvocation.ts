@@ -45,7 +45,7 @@ import { AGENT_ACTING_TOOLS } from "../builtinTools/agentSessionTools";
 import type { QueuedApprovalCall } from "$lib/types/McpElicitation";
 import {
 	enterPlaywright,
-	isPlaywrightServer,
+	isPlaywrightConfig,
 	judgePlaywrightCall,
 	observePlaywrightResult,
 	playwrightDepsFor,
@@ -300,6 +300,11 @@ export async function* executeToolCalls({
 	const toolMessages: ChatCompletionMessageParam[] = [];
 	const toolRuns: ToolRun[] = [];
 	const serverLookup = serverMap(servers);
+	/** Whether a tool's server (by the name the chat knows it by) is the managed Playwright one. */
+	const isPlaywrightName = (name: string): boolean => {
+		const cfg = serverLookup.get(name);
+		return cfg ? isPlaywrightConfig(cfg) : false;
+	};
 	// Pre-emit call + ETA updates and prepare tasks
 	type TaskResult = {
 		index: number;
@@ -454,7 +459,7 @@ export async function* executeToolCalls({
 		const mappingEntry = mapping[p.call.name];
 		// The managed Playwright server has its own gate (ADR 0144): an allowed read never opens the
 		// generic MCP card, and a commit opens the browser's card, from the dispatch below.
-		if (mappingEntry && isPlaywrightServer(mappingEntry.server)) return null;
+		if (mappingEntry && isPlaywrightName(mappingEntry.server)) return null;
 		if (mappingEntry) {
 			return {
 				qualifiedName: `${mappingEntry.server}:${mappingEntry.tool}`,
@@ -804,7 +809,7 @@ export async function* executeToolCalls({
 		// the turn, and it is not a failure of the tool, so the blocker is not told.
 		let playwright: ReturnType<typeof playwrightStateFor> | undefined;
 		let gatedArgs: Record<string, unknown> = argsObj;
-		if (isPlaywrightServer(mappingEntry.server)) {
+		if (isPlaywrightName(mappingEntry.server)) {
 			// One browser per computer: the run takes the computer's lease before anything else
 			// touches the page, the gate's own fact-reading calls included.
 			const busy = browserLeases ? await browserLeases.ensure(serverCfg.url) : undefined;
@@ -1194,7 +1199,7 @@ export async function* executeToolCalls({
 	};
 	const tasks = prepared.map((p, index) => {
 		const server = mapping[p.call.name]?.server;
-		if (!server || !isPlaywrightServer(server) || p.argsObj === null) return runCall(p, index);
+		if (!server || !isPlaywrightName(server) || p.argsObj === null) return runCall(p, index);
 		const serverCfg = serverLookup.get(server);
 		if (!serverCfg) return runCall(p, index);
 		const state = playwrightStateFor(

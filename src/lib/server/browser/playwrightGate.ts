@@ -67,6 +67,17 @@ export function isPlaywrightServer(name: string): boolean {
 	return name === PLAYWRIGHT_SERVER;
 }
 
+/**
+ * Whether a server config is the managed Playwright server. A local connector goes by its display
+ * name ("Browser · on <machine>", `localDisplayName`), never by the name `mcp.json` gives it, so
+ * the machine address (`machine://<device>/cerea-playwright?user=...`) is what identifies it.
+ */
+export function isPlaywrightConfig(cfg: { name: string; url: string }): boolean {
+	if (isPlaywrightServer(cfg.name)) return true;
+	const m = /^machine:\/\/[^/]+\/([^/?#]+)/i.exec(cfg.url);
+	return m !== null && m[1] === PLAYWRIGHT_SERVER;
+}
+
 // ----- what the gate says about each tool -------------------------------------------------
 
 /** Tools that only look: allowed, subject to the deny list on the page they look at. */
@@ -430,7 +441,7 @@ export const FACTS_FUNCTION = `(el) => {
     method: fm === 'get' ? 'get' : 'post',
     actionHost: form ? host(fa || location.href) : '',
     submits: isSubmit,
-    formSubmit: form ? (!!submitControl || textFields === 1) : undefined,
+    formSubmit: form ? (!!submitControl || textFields === 1) : null,
     search: !!((t && t.closest && t.closest('[role=search]')) || type === 'search' || (form && fm === 'get' && textFields === 1)),
     editable: !!((el && el.isContentEditable) || (attr('role') === 'textbox' && tag !== 'input' && tag !== 'textarea')),
     download: !!(t && t.hasAttribute && t.hasAttribute('download')),
