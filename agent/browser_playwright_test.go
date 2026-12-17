@@ -310,14 +310,24 @@ const fakeEndpoint = "ws+unix:///run/user/1000/cerea/bridge.sock:/cdp/SECRETSECR
 type launched struct {
 	path string
 	argv []string
+	envv []string
+}
+
+func (l *launched) endpoint() string {
+	for _, kv := range l.envv {
+		if v, ok := strings.CutPrefix(kv, "PLAYWRIGHT_MCP_CDP_ENDPOINT="); ok {
+			return v
+		}
+	}
+	return ""
 }
 
 func rigWithLauncher(t *testing.T, r *fakeBrowserRig) *launched {
 	t.Helper()
 	got := &launched{}
 	r.env.executable = func() (string, error) { return "/opt/cerea/galopin", nil }
-	r.env.exec = func(path string, argv, _ []string) error {
-		got.path, got.argv = path, argv
+	r.env.exec = func(path string, argv, envv []string) error {
+		got.path, got.argv, got.envv = path, argv, envv
 		return nil
 	}
 	return got
@@ -433,8 +443,13 @@ func TestMcpLaunchReadsTheEndpointAtOpenAndNeverPrintsIt(t *testing.T) {
 		if got.path != "/fake/bin/node" || got.argv[1] != p.pwCLI {
 			t.Errorf("%+v", got)
 		}
-		if argAfter(got.argv, "--cdp-endpoint") != ep {
-			t.Errorf("endpoint %v", got.argv)
+		if got.endpoint() != ep {
+			t.Errorf("endpoint not in the environment: %v", got.envv)
+		}
+		for _, a := range got.argv {
+			if strings.Contains(a, "SECRET") || strings.Contains(a, "ws+unix") || a == "--cdp-endpoint" {
+				t.Errorf("argv (readable with ps) holds the endpoint: %v", got.argv)
+			}
 		}
 		if argAfter(got.argv, "--output-dir") != p.pwOut || !contains(got.argv, "--no-webmcp") || contains(got.argv, "--caps") {
 			t.Errorf("flags %v", got.argv)
