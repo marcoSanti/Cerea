@@ -120,7 +120,7 @@ func (at *agentTools) connectorsFor(ctx context.Context, tc *toolCaller) ([]conn
 		hub := at.mc.mcp
 		// The browser runtime is offered to Cerea's browse tool only (ADR 0116): never to an
 		// agent session as a connector, whatever the list says.
-		if hub == nil || name == browserConnectorName {
+		if hub == nil || isBrowserConnector(name) {
 			continue
 		}
 		tools, lerr := hub.LocalTools(ctx, name)
@@ -357,7 +357,7 @@ func (at *agentTools) connectorCallTool(ctx context.Context, tc *toolCaller, cal
 	if err != nil {
 		return "", to, err
 	}
-	if id == localIDPrefix+browserConnectorName {
+	if id == localIDPrefix+browserConnectorName || id == localIDPrefix+playwrightConnectorName {
 		return "", to, refuse("the browser is not a connector an agent can use; Cerea's browse tool drives it")
 	}
 	name := at.connectorName(tc.session.ID, id)

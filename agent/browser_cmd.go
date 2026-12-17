@@ -30,11 +30,26 @@ import (
 
 const browserConnectorName = "cerea-browser"
 
+// playwrightConnectorName is the other engine's entry (ADR 0144): Playwright MCP, managed by
+// galopin. It replaces cerea-browser in mcp.json, never sits beside it.
+const playwrightConnectorName = "cerea-playwright"
+
+// isBrowserConnector reports whether a server name is one of the managed browser engines. Neither
+// is ever offered to an agent session as a connector.
+func isBrowserConnector(name string) bool {
+	return name == browserConnectorName || name == playwrightConnectorName
+}
+
+const (
+	engineCerea      = "cerea"
+	enginePlaywright = "playwright"
+)
+
 const browserUsage = `galopin browser — the browser Cerea's browse tool uses on this machine.
 
 Usage:
-  galopin browser setup   [--bundled] [--prune] [--connect-file PATH] [--state-dir PATH] [--creds PATH]
-  galopin browser enable  [--headed | --headless] [--no-sandbox] [--connect-file PATH] [--state-dir PATH] [--creds PATH] [--mcp-config PATH]
+  galopin browser setup   [--engine cerea|playwright] [--bundled] [--prune] [--connect-file PATH] [--state-dir PATH] [--creds PATH]
+  galopin browser enable  [--engine cerea|playwright] [--headed | --headless] [--no-sandbox] [--connect-file PATH] [--state-dir PATH] [--creds PATH] [--mcp-config PATH]
   galopin browser disable [--remove-profile] [--state-dir PATH] [--creds PATH] [--mcp-config PATH]
   galopin browser status  [--state-dir PATH] [--creds PATH] [--mcp-config PATH]
 
@@ -53,9 +68,16 @@ Usage:
            With --connect-file PATH (the Cerea desktop app), no browser is installed or tried:
            the runtime is set up to drive the desktop app's own browser panel, whose address
            the app writes to PATH each time it starts. 'enable' then registers that.
-  disable  Remove the connector from mcp.json. The profile is kept unless
+  --engine playwright
+           The other engine (ADR 0144): Microsoft's Playwright MCP, driven by the chat model
+           itself, offered as the local connector "cerea-playwright". 'setup' installs a pinned
+           @playwright/mcp from a lockfile into galopin's own directory (npm ci, nothing
+           system-wide) and tries the browser; 'enable' writes its entry in place of
+           "cerea-browser": one engine at a time ('enable --engine cerea' switches back). It
+           keeps its own profile, so logins are not shared between the two engines.
+  disable  Remove the connector (either engine) from mcp.json. The profile is kept unless
            --remove-profile is given.
-  status   Say whether the runtime is installed, offered to Cerea and answering.
+  status   Say which engine is enabled, and whether the runtime is installed, offered to Cerea and answering.
 
 Files live in <state dir>/browser (the state directory is <config-dir>/galopin by default).
 `
@@ -102,7 +124,11 @@ func realBrowserEnv() *browserEnv {
 }
 
 // browserPaths are galopin's own browser files.
-type browserPaths struct{ dir, runtime, bundle, profile, browsers, key, info string }
+type browserPaths struct {
+	dir, runtime, bundle, profile, browsers, key, info string
+	// The Playwright engine: the install, its profile and output folder, and what its setup learned.
+	pwDir, pwCLI, pwProfile, pwOut, pwInfo string
+}
 
 func pathsFor(stateDir string) browserPaths {
 	dir := filepath.Join(stateDir, "browser")
@@ -110,6 +136,11 @@ func pathsFor(stateDir string) browserPaths {
 		dir: dir, runtime: filepath.Join(dir, "runtime"), bundle: filepath.Join(dir, "runtime", "cerea-browser.mjs"),
 		profile: filepath.Join(dir, "profile"), browsers: filepath.Join(dir, "ms-playwright"),
 		key: filepath.Join(dir, "key"), info: filepath.Join(dir, "browser.json"),
+		pwDir:     filepath.Join(dir, "playwright-mcp"),
+		pwCLI:     filepath.Join(dir, "playwright-mcp", "node_modules", "@playwright", "mcp", "cli.js"),
+		pwProfile: filepath.Join(dir, "playwright-profile"),
+		pwOut:     filepath.Join(dir, "playwright-out"),
+		pwInfo:    filepath.Join(dir, "playwright.json"),
 	}
 }
 
@@ -151,6 +182,7 @@ type browserFlags struct {
 	connectorsOptions
 	headed, headless, noSandbox, removeProfile, bundled, prune bool
 	connectFile                                                string
+	engine                                                     string
 }
 
 func runBrowserWith(ctx context.Context, env *browserEnv, args []string) error {
@@ -167,6 +199,7 @@ func runBrowserWith(ctx context.Context, env *browserEnv, args []string) error {
 	fs.BoolVar(&f.bundled, "bundled", false, "")
 	fs.BoolVar(&f.prune, "prune", false, "")
 	fs.StringVar(&f.connectFile, "connect-file", "", "")
+	fs.StringVar(&f.engine, "engine", "", "")
 	if err := fs.Parse(rest); err != nil {
 		return err
 	}
@@ -175,6 +208,12 @@ func runBrowserWith(ctx context.Context, env *browserEnv, args []string) error {
 	}
 	if f.headed && f.headless {
 		return errors.New("--headed and --headless contradict each other")
+	}
+	if f.engine != "" && f.engine != engineCerea && f.engine != enginePlaywright {
+		return fmt.Errorf("--engine is %q or %q, not %q", engineCerea, enginePlaywright, f.engine)
+	}
+	if f.engine == enginePlaywright && (f.connectFile != "" || f.bundled || f.prune) {
+		return errors.New("--connect-file, --bundled and --prune belong to the cerea engine; the playwright engine drives a browser of its own")
 	}
 	if env.stateDir == "" {
 		dir, err := connectorsStateDir(&f.connectorsOptions)
@@ -192,8 +231,14 @@ func runBrowserWith(ctx context.Context, env *browserEnv, args []string) error {
 	}
 	switch sub {
 	case "setup":
+		if f.engine == enginePlaywright {
+			return playwrightSetup(ctx, env, f)
+		}
 		return browserSetup(ctx, env, f)
 	case "enable":
+		if f.engine == enginePlaywright {
+			return playwrightEnable(env, f)
+		}
 		return browserEnable(env, f)
 	case "disable":
 		return browserDisable(env, f)
@@ -489,6 +534,7 @@ func browserEnable(env *browserEnv, f browserFlags) error {
 	if _, err = editMcpServers(env.mcpPath, browserConnectorName, raw); err != nil {
 		return err
 	}
+	env.dropOtherEngine(playwrightConnectorName)
 	mode := "headless"
 	if headed {
 		mode = "with a window"
@@ -518,6 +564,7 @@ func browserEnableDesktop(env *browserEnv, p browserPaths, info *browserInfo) er
 	if _, err := editMcpServers(env.mcpPath, browserConnectorName, raw); err != nil {
 		return err
 	}
+	env.dropOtherEngine(playwrightConnectorName)
 	env.say("Enabled the local connector %q in %s (the Cerea desktop app's browser panel).", browserConnectorName, env.mcpPath)
 	env.say("Open the desktop app for the browser to answer. Cerea hands this machine its approval key the first time the browser is used.")
 	return nil
@@ -525,23 +572,33 @@ func browserEnableDesktop(env *browserEnv, p browserPaths, info *browserInfo) er
 
 func browserDisable(env *browserEnv, f browserFlags) error {
 	p := pathsFor(env.stateDir)
-	removed, err := editMcpServers(env.mcpPath, browserConnectorName, nil)
-	if err != nil {
-		return err
+	any := false
+	for _, name := range []string{browserConnectorName, playwrightConnectorName} {
+		removed, err := editMcpServers(env.mcpPath, name, nil)
+		if err != nil {
+			return err
+		}
+		if removed {
+			any = true
+			env.say("Removed the local connector %q from %s.", name, env.mcpPath)
+		}
 	}
-	if removed {
-		env.say("Removed the local connector %q from %s.", browserConnectorName, env.mcpPath)
-	} else {
+	if !any {
 		env.say("The browser was not enabled: nothing to remove.")
 	}
 	_ = os.Remove(p.key)
-	if f.removeProfile {
-		if err := os.RemoveAll(p.profile); err != nil {
-			return err
+	for _, profile := range []string{p.profile, p.pwProfile} {
+		if f.removeProfile {
+			if _, err := os.Stat(profile); err != nil {
+				continue
+			}
+			if err := os.RemoveAll(profile); err != nil {
+				return err
+			}
+			env.say("Removed the profile %s (its logins are gone).", profile)
+		} else if _, err := os.Stat(profile); err == nil {
+			env.say("The profile %s is kept (its logins stay); --remove-profile deletes it.", profile)
 		}
-		env.say("Removed the profile %s (its logins are gone).", p.profile)
-	} else if _, err := os.Stat(p.profile); err == nil {
-		env.say("The profile %s is kept (its logins stay); --remove-profile deletes it.", p.profile)
 	}
 	return nil
 }
@@ -550,6 +607,14 @@ func browserStatus(ctx context.Context, env *browserEnv) error {
 	p := pathsFor(env.stateDir)
 	line := func(k, v string) { env.say("%-12s %s", k+":", v) }
 
+	if entries, err := mcpconn.Load(env.mcpPath, os.LookupEnv); err == nil {
+		for _, e := range entries {
+			if e.Name == playwrightConnectorName {
+				return playwrightStatus(ctx, env, p, e)
+			}
+		}
+	}
+	line("engine", "cerea (the browse tool's own runtime)")
 	if b, err := os.ReadFile(p.bundle); err != nil {
 		line("runtime", "not installed (run 'galopin browser setup')")
 	} else if bytes.Equal(b, browserrt.Bundle) {

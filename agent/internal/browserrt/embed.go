@@ -21,3 +21,14 @@ var PackageJSON []byte
 //
 //go:embed package-lock.json
 var PackageLock []byte
+
+// PlaywrightMCPPackageJSON pins @playwright/mcp, the managed Playwright engine (ADR 0144).
+//
+//go:embed playwrightmcp/package.json
+var PlaywrightMCPPackageJSON []byte
+
+// PlaywrightMCPLock pins @playwright/mcp and the playwright-core it needs by sha512 integrity;
+// setup installs with `npm ci`, which fetches those artifacts or fails.
+//
+//go:embed playwrightmcp/package-lock.json
+var PlaywrightMCPLock []byte

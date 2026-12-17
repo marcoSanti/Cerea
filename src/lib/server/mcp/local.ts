@@ -24,7 +24,7 @@ import { logger } from "$lib/server/logger";
 import { isMachineOnline, MachineLink } from "$lib/server/code/machines";
 import { localConnectorsEnabled } from "$lib/server/codeEnabled";
 import { isEnabled, loadSwitches } from "./deploymentModes";
-import { isBrowserRuntimeServer } from "$lib/server/browser/contract";
+import { PLAYWRIGHT_BROWSER_SERVER, isBrowserRuntimeServer } from "$lib/server/browser/contract";
 import { machineMode, type McpServer } from "$lib/types/machineProtocol";
 import type { CodeDevice } from "$lib/types/CodeAgent";
 import type { McpConnectorView, McpLocalView } from "$lib/types/McpConnector";
@@ -126,7 +126,8 @@ export async function serversOf(
 /** "<server> · on <machine>": the one name a local connector goes by, in the panel, the
  * composer's list and the turn's server names. */
 export function localDisplayName(server: string, machineName: string): string {
-	return `${server} · on ${machineName}`;
+	// The Playwright engine (ADR 0144) is the computer's browser, in the user's words.
+	return `${server === PLAYWRIGHT_BROWSER_SERVER ? "Browser" : server} · on ${machineName}`;
 }
 
 /** The paired devices of a person that can serve connectors, newest first. */

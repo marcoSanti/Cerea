@@ -1,0 +1,362 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"galopin/internal/browserrt"
+	"galopin/internal/mcpconn"
+)
+
+// The Playwright engine (ADR 0144): Microsoft's @playwright/mcp, driven by the chat model itself,
+// offered to Cerea as the managed local connector "cerea-playwright". galopin owns the ceiling:
+// which tools exist, no capability groups, no page-registered tools, one process, its own profile
+// and output folder. Cerea owns the judgement (approvals), not this file.
+
+// playwrightTools is the ceiling: Playwright MCP 0.0.87's core and tabs tools, less the three
+// that cannot be offered to a model: browser_run_code_unsafe (arbitrary code in the process on this
+// machine), browser_network_request (full request headers, cookies and Authorization included),
+// and browser_close (nothing a task needs). Launched without --caps, the opt-in groups
+// (coordinate clicks, cookies and storage, network routing, devtools) do not exist at all.
+var playwrightTools = []string{
+	"browser_snapshot", "browser_find", "browser_console_messages", "browser_network_requests",
+	"browser_take_screenshot", "browser_wait_for", "browser_navigate", "browser_navigate_back",
+	"browser_click", "browser_type", "browser_press_key", "browser_fill_form",
+	"browser_select_option", "browser_hover", "browser_drag", "browser_drop",
+	"browser_file_upload", "browser_handle_dialog", "browser_evaluate", "browser_tabs",
+	"browser_resize", "browser_emulate_media",
+}
+
+// playwrightRefused are the tools a managed entry must never list, whatever else changes.
+var playwrightRefused = []string{"browser_run_code_unsafe", "browser_network_request", "browser_close"}
+
+// playwrightInfo is what `setup --engine playwright` learned, kept in playwright.json.
+type playwrightInfo struct {
+	Node    string `json:"node"`
+	NodeVer string `json:"nodeVersion"`
+	// MCP is the @playwright/mcp version installed.
+	MCP string `json:"mcp"`
+	// Browser is "chrome" (an installed Google Chrome) or "chromium" (downloaded into galopin's
+	// directory); Version is its version.
+	Browser    string `json:"browser"`
+	Version    string `json:"version"`
+	ChromePath string `json:"chromePath,omitempty"`
+	// Sandbox says whether Chromium's own sandbox works here; when it does not, the entry says
+	// --no-sandbox, as the cerea runtime does.
+	Sandbox bool `json:"sandbox"`
+}
+
+func playwrightMCPVersion() string {
+	var p struct {
+		Dependencies map[string]string `json:"dependencies"`
+	}
+	_ = json.Unmarshal(browserrt.PlaywrightMCPPackageJSON, &p)
+	return p.Dependencies["@playwright/mcp"]
+}
+
+func installedPlaywrightMCP(p browserPaths) string {
+	b, err := os.ReadFile(filepath.Join(p.pwDir, "node_modules", "@playwright", "mcp", "package.json"))
+	if err != nil {
+		return ""
+	}
+	var v struct {
+		Version string `json:"version"`
+	}
+	_ = json.Unmarshal(b, &v)
+	return v.Version
+}
+
+// playwrightSelfTest starts the browser once, headless on a throw-away profile, with its sandbox
+// and failing that without, and prints {"ok":true,"sandbox":bool,"version":"..."}. It runs inside
+// the install directory so playwright-core resolves from there.
+const playwrightSelfTest = `
+import { chromium } from "playwright-core";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+const channel = process.argv[1] || undefined;
+const dir = await mkdtemp(join(tmpdir(), "cerea-pw-selftest-"));
+let last = "";
+try {
+  for (const sandbox of [true, false]) {
+    try {
+      const ctx = await chromium.launchPersistentContext(dir, { headless: true, chromiumSandbox: sandbox, ...(channel ? { channel } : {}) });
+      const version = ctx.browser()?.version() ?? "";
+      await ctx.close();
+      console.log(JSON.stringify({ ok: true, sandbox, version }));
+      process.exit(0);
+    } catch (e) { last = String(e && e.message || e).split("\n")[0]; }
+  }
+  console.log(JSON.stringify({ ok: false, error: last }));
+  process.exit(1);
+} finally { await rm(dir, { recursive: true, force: true }); }
+`
+
+func playwrightSetup(ctx context.Context, env *browserEnv, f browserFlags) error {
+	p := pathsFor(env.stateDir)
+	node, err := env.lookPath("node")
+	if err != nil {
+		return errors.New("Node.js is not installed (or not on PATH). The Playwright engine needs Node 22.18 or newer: install it from https://nodejs.org or with your package manager, then run this again. galopin installs nothing system-wide")
+	}
+	out, err := env.run(ctx, "", nil, node, "--version")
+	if err != nil {
+		return fmt.Errorf("could not run %s --version: %w", node, err)
+	}
+	version := strings.TrimSpace(string(out))
+	if !nodeOK(version) {
+		return fmt.Errorf("Node %s is too old: the Playwright engine needs Node %d.%d or newer", version, nodeMinMajor, nodeMinMinor)
+	}
+	npm, err := env.lookPath("npm")
+	if err != nil {
+		return errors.New("npm is not installed (it normally comes with Node.js); the engine is installed with it")
+	}
+	env.say("Node %s at %s", version, node)
+
+	if err := os.MkdirAll(p.pwDir, 0o700); err != nil {
+		return err
+	}
+	tighten(p.dir)
+	if err := writeFileAtomic(filepath.Join(p.pwDir, "package.json"), browserrt.PlaywrightMCPPackageJSON, 0o600); err != nil {
+		return err
+	}
+	// The lock carries each tarball's sha512: `npm ci` installs those exact artifacts or fails.
+	if err := writeFileAtomic(filepath.Join(p.pwDir, "package-lock.json"), browserrt.PlaywrightMCPLock, 0o600); err != nil {
+		return err
+	}
+	pinned := playwrightMCPVersion()
+	if installedPlaywrightMCP(p) == pinned && pinned != "" {
+		env.say("@playwright/mcp %s is already installed", pinned)
+	} else {
+		env.say("Installing @playwright/mcp %s (npm ci from a lockfile with sha512 hashes, into %s) ...", pinned, p.pwDir)
+		if out, err := env.run(ctx, p.pwDir, nil, npm, "ci", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"); err != nil {
+			return fmt.Errorf("npm install failed: %w\n%s", err, tail(out))
+		}
+	}
+
+	browsersEnv := []string{"PLAYWRIGHT_BROWSERS_PATH=" + p.browsers}
+	type selfTest struct {
+		OK      bool   `json:"ok"`
+		Sandbox bool   `json:"sandbox"`
+		Version string `json:"version"`
+		Error   string `json:"error"`
+	}
+	try := func(channel string) (*selfTest, error) {
+		args := []string{"--input-type=module", "-e", playwrightSelfTest}
+		if channel != "" {
+			args = append(args, channel)
+		}
+		out, err := env.run(ctx, p.pwDir, browsersEnv, node, args...)
+		var st selfTest
+		if jerr := json.Unmarshal(lastLine(out), &st); jerr != nil || !st.OK {
+			msg := firstNonEmpty(st.Error, string(tail(out)))
+			if err != nil {
+				msg = fmt.Sprintf("%v: %s", err, msg)
+			}
+			return nil, errors.New(msg)
+		}
+		return &st, nil
+	}
+	info := playwrightInfo{Node: node, NodeVer: version, MCP: pinned}
+	var st *selfTest
+	if chrome := env.findChrome(); chrome != "" {
+		env.say("Found Google Chrome at %s", chrome)
+		if got, err := try("chrome"); err == nil {
+			st = got
+			info.Browser, info.Version, info.ChromePath = "chrome", got.Version, chrome
+			env.say("Google Chrome %s starts: nothing is downloaded.", got.Version)
+		} else {
+			env.say("Google Chrome did not start (%v); using Chromium instead.", err)
+		}
+	}
+	if st == nil {
+		env.say("Installing Chromium into %s ...", p.browsers)
+		cli := filepath.Join("node_modules", "playwright-core", "cli.js")
+		if out, err := env.run(ctx, p.pwDir, browsersEnv, node, cli, "install", "chromium"); err != nil {
+			return fmt.Errorf("installing Chromium failed: %w\n%s", err, tail(out))
+		}
+		got, err := try("")
+		if err != nil {
+			return fmt.Errorf("the browser did not start: %w", err)
+		}
+		st = got
+		info.Browser, info.Version = "chromium", got.Version
+		env.say("Chromium %s starts.", got.Version)
+	}
+	info.Sandbox = st.Sandbox
+	body, _ := json.MarshalIndent(info, "", "\t")
+	if err := writeFileAtomic(p.pwInfo, append(body, '\n'), 0o600); err != nil {
+		return err
+	}
+	if !st.Sandbox {
+		env.say("Note: the browser's sandbox does not work on this machine (a restricted user namespace or a container), so it will run without it. Pages it opens are then not isolated from your user account: use it for sites you trust, or fix the restriction and run setup again.")
+	}
+	env.say("Done. Next: galopin browser enable --engine playwright")
+	return nil
+}
+
+func readPlaywrightInfo(p browserPaths) (*playwrightInfo, error) {
+	b, err := os.ReadFile(p.pwInfo)
+	if err != nil {
+		return nil, errors.New("the Playwright engine is not set up yet: run 'galopin browser setup --engine playwright' first")
+	}
+	var info playwrightInfo
+	if err := json.Unmarshal(b, &info); err != nil {
+		return nil, fmt.Errorf("%s is unreadable: run 'galopin browser setup --engine playwright' again", p.pwInfo)
+	}
+	return &info, nil
+}
+
+// playwrightArgs is Playwright MCP's command line. No key and no secret is ever an argument. There
+// is deliberately no --caps: coordinate clicks, cookie and storage access, network routing and
+// devtools stay off.
+func playwrightArgs(p browserPaths, info *playwrightInfo, headless, noSandbox bool) []string {
+	args := []string{p.pwCLI, "--user-data-dir", p.pwProfile}
+	if info.Browser == "chrome" {
+		args = append(args, "--browser", "chrome")
+	}
+	if headless {
+		args = append(args, "--headless")
+	}
+	if noSandbox {
+		args = append(args, "--no-sandbox")
+	}
+	// No --snapshot-mode: the default (0.0.87 has only "full" and "none") returns a link to a snapshot
+	// file and a small diff from acting calls, and the page text only from browser_snapshot,
+	// browser_find and browser_evaluate. The files sit in the 0700 output folder.
+	return append(args, "--no-webmcp", "--output-dir", p.pwOut)
+}
+
+func playwrightEnable(env *browserEnv, f browserFlags) error {
+	p := pathsFor(env.stateDir)
+	info, err := readPlaywrightInfo(p)
+	if err != nil {
+		return err
+	}
+	if _, err := os.Stat(p.pwCLI); err != nil {
+		return errors.New("the Playwright engine is not installed: run 'galopin browser setup --engine playwright' first")
+	}
+	if f.headed {
+		if !env.hasDisplay() {
+			return errors.New("--headed needs a display, and this machine has none")
+		}
+	}
+	headless := !env.hasDisplay() || f.headless
+	noSandbox := f.noSandbox || !info.Sandbox
+	for _, d := range []string{p.pwProfile, p.pwOut} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			return err
+		}
+	}
+	tighten(p.dir)
+	tighten(p.pwProfile)
+	tighten(p.pwOut)
+	entry := browserEntry{
+		Command:      info.Node,
+		Args:         playwrightArgs(p, info, headless, noSandbox),
+		Env:          map[string]string{"PLAYWRIGHT_BROWSERS_PATH": p.browsers},
+		Description:  "Browser for Cerea's chat, Playwright MCP (managed by 'galopin browser'; do not edit)",
+		AllowedTools: playwrightTools,
+	}
+	raw, _ := json.Marshal(entry)
+	if _, err := editMcpServers(env.mcpPath, playwrightConnectorName, raw); err != nil {
+		return err
+	}
+	env.dropOtherEngine(browserConnectorName)
+	mode := "with a window"
+	if headless {
+		mode = "headless"
+	}
+	env.say("Enabled the local connector %q in %s (%s).", playwrightConnectorName, env.mcpPath, mode)
+	env.say("Profile (your logins stay here): %s", p.pwProfile)
+	env.say("Downloads and screenshots go to %s", p.pwOut)
+	if noSandbox {
+		env.say("Chromium runs without its sandbox on this machine.")
+	}
+	env.say("galopin picks the change up by itself if it is running; otherwise start it with 'galopin run'. Switch back with 'galopin browser enable --engine cerea'.")
+	return nil
+}
+
+// dropOtherEngine removes the other engine's entry: one engine at a time, since a browser profile
+// has one driver and Cerea offers one browser. Not finding it is the normal case.
+func (e *browserEnv) dropOtherEngine(name string) {
+	removed, err := editMcpServers(e.mcpPath, name, nil)
+	if err != nil {
+		e.say("Could not remove the %q entry from %s: %v", name, e.mcpPath, err)
+		return
+	}
+	if removed {
+		e.say("Replaced the local connector %q (one browser engine at a time).", name)
+	}
+}
+
+func playwrightStatus(ctx context.Context, env *browserEnv, p browserPaths, entry *mcpconn.Entry) error {
+	line := func(k, v string) { env.say("%-12s %s", k+":", v) }
+	line("engine", "playwright (Playwright MCP, driven by the chat model)")
+	if v := installedPlaywrightMCP(p); v == "" {
+		line("playwright", "not installed (run 'galopin browser setup --engine playwright')")
+	} else if v != playwrightMCPVersion() {
+		line("playwright", "@playwright/mcp "+v+" (this galopin pins "+playwrightMCPVersion()+"; run setup)")
+	} else {
+		line("playwright", "@playwright/mcp "+v)
+	}
+	if info, err := readPlaywrightInfo(p); err != nil {
+		line("browser", "not checked (run 'galopin browser setup --engine playwright')")
+	} else {
+		sandbox := "sandboxed"
+		if !info.Sandbox {
+			sandbox = "no sandbox on this machine"
+		}
+		label := "Chromium " + info.Version + " (downloaded)"
+		if info.Browser == "chrome" {
+			label = "Google Chrome " + info.Version + " (installed)"
+		}
+		line("browser", fmt.Sprintf("%s, %s; node %s", label, sandbox, info.NodeVer))
+	}
+	if entry.Invalid != "" {
+		line("registered", "yes, but invalid: "+entry.Invalid)
+		return nil
+	}
+	mode := "with a window"
+	for _, a := range entry.Args {
+		if a == "--headless" {
+			mode = "headless"
+		}
+	}
+	state := "yes, " + mode
+	if entry.Disabled {
+		state = "yes, but disabled in mcp.json"
+	}
+	line("registered", state+" ("+env.mcpPath+")")
+	if entry.Disabled {
+		return nil
+	}
+	cctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	res, err := env.check(cctx, mcpconn.Config{Path: env.mcpPath, StateDir: env.stateDir, Logf: func(string, ...any) {}}, playwrightConnectorName)
+	if err != nil {
+		line("responding", "no: "+err.Error())
+		return exitError{code: 1, err: errors.New("the Playwright engine does not answer")}
+	}
+	have := map[string]bool{}
+	for _, t := range res.Tools {
+		have[t] = true
+	}
+	var missing []string
+	for _, t := range []string{"browser_navigate", "browser_snapshot", "browser_click"} {
+		if !have[t] {
+			missing = append(missing, t)
+		}
+	}
+	if len(missing) > 0 {
+		line("responding", "yes, but without "+strings.Join(missing, ", "))
+		return exitError{code: 1, err: errors.New("the Playwright engine is missing tools")}
+	}
+	line("responding", fmt.Sprintf("yes (%s %s, %d tools)", res.ServerName, res.ServerVersion, len(res.Tools)))
+	return nil
+}
