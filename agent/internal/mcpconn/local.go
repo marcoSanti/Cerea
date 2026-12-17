@@ -171,12 +171,13 @@ func (h *Hub) session(ctx context.Context, name string) (*localSession, error) {
 		c.localClosed = s.closed
 	})
 	if oerr != nil {
+		h.logOpenFailed(name, oerr)
 		return nil, &LocalError{Message: oerr.Message}
 	}
 	s.ch = ch
 	if err := s.initialize(ctx); err != nil {
 		ch.shutdown("closed", nil, false)
-		return nil, err
+		return nil, localFailure(err, 0)
 	}
 	if h.localSessions == nil {
 		h.localSessions = map[string]*localSession{}
@@ -192,8 +193,28 @@ func withLimit(ctx context.Context, d time.Duration) (context.Context, context.C
 	return context.WithTimeout(ctx, d)
 }
 
+// localFailure turns what a request ended with into the error the caller gets: a deadline is
+// said as "did not answer within N s" rather than as the bare context error.
+func localFailure(err error, limit time.Duration) error {
+	if errors.Is(err, context.DeadlineExceeded) {
+		if limit <= 0 {
+			limit = localDefaultLimit
+		}
+		return &LocalError{Message: fmt.Sprintf("the connector did not answer within %s", limit.Round(time.Second))}
+	}
+	return err
+}
+
 // LocalTools lists a connector's tools (the machine's allowedTools applies).
 func (h *Hub) LocalTools(ctx context.Context, name string) ([]Tool, error) {
+	tools, err := h.localTools(ctx, name)
+	if err != nil {
+		h.cfg.Logf("connectors: %s: listing its tools for an agent session failed: %v", name, err)
+	}
+	return tools, err
+}
+
+func (h *Hub) localTools(ctx context.Context, name string) ([]Tool, error) {
 	if h.cfg.LocalExclude[name] {
 		return nil, &LocalError{Message: "this connector is not available to agent sessions"}
 	}
@@ -201,7 +222,7 @@ func (h *Hub) LocalTools(ctx context.Context, name string) ([]Tool, error) {
 	defer cancel()
 	s, err := h.session(ctx, name)
 	if err != nil {
-		return nil, err
+		return nil, localFailure(err, 0)
 	}
 	var all []Tool
 	cursor := ""
@@ -212,7 +233,7 @@ func (h *Hub) LocalTools(ctx context.Context, name string) ([]Tool, error) {
 		}
 		raw, err := s.request(ctx, "tools/list", params)
 		if err != nil {
-			return nil, err
+			return nil, localFailure(err, 0)
 		}
 		var res struct {
 			Tools      []Tool `json:"tools"`
@@ -232,6 +253,14 @@ func (h *Hub) LocalTools(ctx context.Context, name string) ([]Tool, error) {
 
 // LocalCall runs one tool of a connector. limit bounds the whole call.
 func (h *Hub) LocalCall(ctx context.Context, name, tool string, args json.RawMessage, limit time.Duration) (CallResult, error) {
+	res, err := h.localCall(ctx, name, tool, args, limit)
+	if err != nil {
+		h.cfg.Logf("connectors: %s: calling %s for an agent session failed: %v", name, tool, err)
+	}
+	return res, err
+}
+
+func (h *Hub) localCall(ctx context.Context, name, tool string, args json.RawMessage, limit time.Duration) (CallResult, error) {
 	if h.cfg.LocalExclude[name] {
 		return CallResult{}, &LocalError{Message: "this connector is not available to agent sessions"}
 	}
@@ -239,17 +268,14 @@ func (h *Hub) LocalCall(ctx context.Context, name, tool string, args json.RawMes
 	defer cancel()
 	s, err := h.session(ctx, name)
 	if err != nil {
-		return CallResult{}, err
+		return CallResult{}, localFailure(err, limit)
 	}
 	if len(args) == 0 {
 		args = json.RawMessage(`{}`)
 	}
 	raw, err := s.request(ctx, "tools/call", map[string]any{"name": tool, "arguments": args})
 	if err != nil {
-		if errors.Is(err, context.DeadlineExceeded) {
-			return CallResult{}, &LocalError{Message: fmt.Sprintf("the connector did not answer within %s", limit.Round(time.Second))}
-		}
-		return CallResult{}, err
+		return CallResult{}, localFailure(err, limit)
 	}
 	var res struct {
 		IsError bool              `json:"isError"`

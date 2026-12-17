@@ -146,6 +146,9 @@ interface ConnectionState {
 	machineCapabilities: Record<string, boolean>;
 	/** One listener per open MCP channel (§10.3), by channel id. */
 	mcpChannels: Map<string, (event: McpChannelEvent) => void>;
+	/** What arrived for a channel nobody listens to yet, until its `mcp.open` answer is read
+	 * (see `registerMcpChannel`). */
+	mcpEarly: Map<string, { at: number; events: McpChannelEvent[] }>;
 	authDeadline: ReturnType<typeof setTimeout> | null;
 	pingInterval: ReturnType<typeof setInterval> | null;
 	lastPongAt: number;
@@ -157,11 +160,32 @@ export type McpChannelEvent =
 	| { kind: "message"; message: unknown }
 	| { kind: "closed"; reason: McpClosedReason; detail: string | null };
 
+const EARLY_MCP_TTL_MS = 10_000;
+const EARLY_MCP_CHANNELS = 16;
+const EARLY_MCP_EVENTS = 32;
+
+/** Keep what came for a channel that has no listener yet, briefly and in small amounts: a
+ * channel closed on our side meanwhile is never registered, so its frames expire unread. */
+function holdEarlyMcpEvent(state: ConnectionState, channelId: string, event: McpChannelEvent) {
+	const now = Date.now();
+	for (const [id, entry] of state.mcpEarly) {
+		if (now - entry.at > EARLY_MCP_TTL_MS) state.mcpEarly.delete(id);
+	}
+	let entry = state.mcpEarly.get(channelId);
+	if (!entry) {
+		if (state.mcpEarly.size >= EARLY_MCP_CHANNELS) return;
+		entry = { at: now, events: [] };
+		state.mcpEarly.set(channelId, entry);
+	}
+	if (entry.events.length < EARLY_MCP_EVENTS) entry.events.push(event);
+}
+
 /** End every MCP channel of a connection: the machine is gone, so nothing will answer what is
  * pending on them, and a listener left waiting would hang a turn. */
 function closeMcpChannels(state: ConnectionState, detail: string): void {
 	const listeners = [...state.mcpChannels.values()];
 	state.mcpChannels.clear();
+	state.mcpEarly.clear();
 	for (const listener of listeners) {
 		try {
 			listener({ kind: "closed", reason: "closed", detail });
@@ -1062,6 +1086,20 @@ export function registerMcpChannel(
 		return () => {};
 	}
 	state.mcpChannels.set(channelId, listener);
+	// What the machine sent for this channel before the open's answer was read: the answer and
+	// the frames behind it can arrive in one read, and the code that registers runs only after
+	// the frames of that read have all been handled. Without this a frame (a server's first
+	// message, or the channel's `closed`) was dropped, and the client waited for it.
+	const early = state.mcpEarly.get(channelId);
+	if (early) {
+		state.mcpEarly.delete(channelId);
+		queueMicrotask(() => {
+			for (const event of early.events) {
+				if (state.mcpChannels.get(channelId) !== listener) return;
+				listener(event);
+			}
+		});
+	}
 	return () => {
 		if (state.mcpChannels.get(channelId) === listener) state.mcpChannels.delete(channelId);
 	};
@@ -1375,18 +1413,23 @@ export function acceptMachineConnection(
 			case "mcp": {
 				// Traffic of one channel (§10.3). A frame for a channel nobody listens on (closed
 				// on our side meanwhile) is dropped: the machine already closed or will close it.
+				const event: McpChannelEvent | null = frame.closed
+					? {
+							kind: "closed",
+							reason: (frame.closed.reason as McpClosedReason) ?? "closed",
+							detail: frame.closed.detail ?? null,
+						}
+					: frame.message !== undefined
+						? { kind: "message", message: frame.message }
+						: null;
+				if (!event) return;
 				const listener = state.mcpChannels.get(frame.channelId);
-				if (!listener) return;
-				if (frame.closed) {
-					state.mcpChannels.delete(frame.channelId);
-					listener({
-						kind: "closed",
-						reason: (frame.closed.reason as McpClosedReason) ?? "closed",
-						detail: frame.closed.detail ?? null,
-					});
-				} else if (frame.message !== undefined) {
-					listener({ kind: "message", message: frame.message });
+				if (!listener) {
+					holdEarlyMcpEvent(state, frame.channelId, event);
+					return;
 				}
+				if (event.kind === "closed") state.mcpChannels.delete(frame.channelId);
+				listener(event);
 				return;
 			}
 			case "credential": {
@@ -1658,6 +1701,7 @@ async function onHello(
 		mode: machineMode(hello.machine),
 		machineCapabilities: hello.machine?.capabilities ?? {},
 		mcpChannels: new Map(),
+		mcpEarly: new Map(),
 		authDeadline: null,
 		pingInterval: null,
 		lastPongAt: Date.now(),

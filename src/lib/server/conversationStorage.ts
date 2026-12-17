@@ -21,6 +21,7 @@ import { deleteTurnRecords } from "$lib/server/generation/turnRecords";
 import { deleteConversationWebFetchCache } from "$lib/server/webFetchCache";
 import { deleteConversationBrowserScopes } from "$lib/server/browser/kept";
 import { deleteConversationSharedArtifacts } from "$lib/server/sharing/shares";
+import { deleteConversationTasks } from "$lib/server/backgroundTasks/store";
 import type { Conversation } from "$lib/types/Conversation";
 
 /**
@@ -92,6 +93,7 @@ export async function deleteConversationStorage(
 		releaseSandboxes(conversationId),
 		deleteConversationSharedArtifacts(conversationId),
 		deleteTurnRecords(conversationId),
+		deleteConversationTasks(conversationId),
 	]);
 	// The first two log their own failures. These do not, and they are the
 	// privacy ones; the daily orphan sweep retries what they leave.
@@ -128,6 +130,10 @@ export async function deleteConversationStorage(
 	const turnRecords = results[8];
 	if (turnRecords.status === "rejected") {
 		logger.error({ err: turnRecords.reason }, "conversation_turn_records_delete_failed");
+	}
+	const tasks = results[9];
+	if (tasks.status === "rejected") {
+		logger.error({ err: tasks.reason }, "conversation_background_tasks_delete_failed");
 	}
 	if (derived.status === "rejected") {
 		logger.error(

@@ -22,6 +22,9 @@
 	import LucideBot from "~icons/lucide/bot";
 	import LucideSearch from "~icons/lucide/search";
 	import MarkdownRenderer from "./MarkdownRenderer.svelte";
+	import { page } from "$app/state";
+	import { moveSubAgentToBackground } from "$lib/backgroundTasksApi";
+	import LucideListChecks from "~icons/lucide/list-checks";
 
 	interface Props {
 		update: MessageSubAgentUpdate;
@@ -36,8 +39,25 @@
 	let isOpen = $state(false);
 	let stepsOpen = $state(false);
 
+	// "Continue in background" (ADR 0143): only while the call works in a chat that exists.
+	let moving = $state(false);
+	let moveError = $state<string | null>(null);
+	const conversationId = $derived(page.params?.id);
+	async function moveToBackground() {
+		if (!conversationId || moving) return;
+		moving = true;
+		moveError = null;
+		const result = await moveSubAgentToBackground(conversationId, update.uuid);
+		if (result === "gone") moveError = m["chat.subagent.to_background_gone"]();
+		else if (result === "limit") moveError = m["chat.subagent.to_background_limit"]();
+		else if (result === "failed") moveError = m["chat.subagent.to_background_failed"]();
+		moving = false;
+	}
+
 	const failure = $derived(tool.find(isMessageToolErrorUpdate)?.message);
 	const answer = $derived.by(() => {
+		// A call moved to the background returns a note for the assistant, not an answer.
+		if (update.status === "background") return undefined;
 		for (const entry of tool) {
 			if (isMessageToolResultUpdate(entry) && entry.result.status === ToolResultStatus.Success) {
 				return entry.result.outputs
@@ -50,7 +70,8 @@
 
 	// A card still "running" in a message nobody is streaming (the turn was cut
 	// off, or this is a reload of one) is not working: it reads as stopped.
-	const phase = $derived.by((): "working" | "done" | "failed" | "stopped" => {
+	const phase = $derived.by((): "working" | "done" | "failed" | "stopped" | "background" => {
+		if (update.status === "background") return "background";
 		if (answer !== undefined || update.status === "done") return "done";
 		if (failure !== undefined && update.status !== "stopped") return "failed";
 		if (update.status === "failed") return "failed";
@@ -64,6 +85,7 @@
 			done: m["chat.subagent.phase.done"](),
 			failed: m["chat.subagent.phase.failed"](),
 			stopped: m["chat.subagent.phase.stopped"](),
+			background: m["chat.subagent.phase.background"](),
 		}[phase]
 	);
 	// The closed card's one-line taste of the answer: markdown marks off, so it
@@ -112,6 +134,9 @@
 			{:else if phase === "done"}
 				<LucideCheck class="size-3.5 text-ok" />
 				<span class="text-ink-faint">{label}</span>
+			{:else if phase === "background"}
+				<LucideListChecks class="size-3.5 text-ink-faint" />
+				<span class="text-ink-faint">{label}</span>
 			{:else if phase === "failed"}
 				<LucideTriangleAlert class="size-3.5 text-warn" />
 				<span class="text-ink-faint">{label}</span>
@@ -127,12 +152,35 @@
 		/>
 	</button>
 
-	{#if phase === "working" && update.activity}
-		<div class="px-2.5 pb-2">
-			<p class="truncate text-xs text-ink-faint" data-testid="subagent-activity">
-				{update.activity}
+	{#if phase === "working" && (update.activity || (loading && conversationId))}
+		<div class="flex items-center gap-2 px-2.5 pb-2">
+			<p class="min-w-0 flex-1 truncate text-xs text-ink-faint" data-testid="subagent-activity">
+				{update.activity ?? ""}
 			</p>
+			{#if loading && conversationId}
+				<button
+					type="button"
+					class="flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-accent hover:bg-accent-subtle disabled:opacity-50"
+					data-testid="subagent-to-background"
+					aria-label={m["chat.subagent.to_background_label"]({ title: update.title })}
+					title={m["chat.subagent.to_background_label"]({ title: update.title })}
+					disabled={moving}
+					onclick={moveToBackground}
+				>
+					<LucideListChecks class="size-3.5" />
+					{m["chat.subagent.to_background"]()}
+				</button>
+			{/if}
 		</div>
+		{#if moveError}
+			<p
+				class="px-2.5 pb-2 text-xs text-warn"
+				role="alert"
+				data-testid="subagent-to-background-error"
+			>
+				{moveError}
+			</p>
+		{/if}
 	{:else if !isOpen && preview}
 		<!-- The padding sits on the wrapper: on the clamped line itself it would
 		     show the start of a third line under the clamp. -->

@@ -561,6 +561,16 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		erase: (userId) => eraseByField(collections.chatWakes, "userId", userId),
 	},
 	{
+		name: "backgroundTasks",
+		owner: "userId",
+		// A chat's sub-agents with their threads (ADR 0143); the chat moves with the account.
+		mergeRule: "reassign",
+		eraseRule: "by-owner",
+		ownerField: "userId",
+		merge: (stray, target) => reassignSimple(collections.backgroundTasks, "userId", stray, target),
+		erase: (userId) => eraseByField(collections.backgroundTasks, "userId", userId),
+	},
+	{
 		name: "projects",
 		owner: "userId",
 		mergeRule: "reassign",

@@ -53,6 +53,13 @@ vi.mock("$lib/server/database", () => ({
 	collections: {
 		messageEvents: { countDocuments: async () => 0, insertOne: async () => ({}) },
 		conversations: { find: () => ({ toArray: async () => [CONVERSATION] }) },
+		backgroundTasks: {
+			find: () => ({
+				toArray: async () => [
+					{ _id: new ObjectId(), userId: new ObjectId(), title: "Sky", thread: [{ role: "user" }] },
+				],
+			}),
+		},
 	},
 }));
 
@@ -73,5 +80,9 @@ describe("data export", () => {
 		expect(text).toContain("secret.pdf");
 		expect(text).toContain("withheld by privacy rule 'no-health' (pipeline 'strict')");
 		expect(state.added.filter((f) => f.name.startsWith("file-"))).toHaveLength(0);
+		// The chat's background tasks go with it, with their threads and without the owner id.
+		const tasks = state.added.find((f) => f.name === "background-tasks.json")?.text ?? "";
+		expect(tasks).toContain('"Sky"');
+		expect(tasks).not.toContain("userId");
 	});
 });

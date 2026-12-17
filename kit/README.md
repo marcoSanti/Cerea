@@ -130,6 +130,12 @@ git checkout vX.Y.Z
 Each release pins the image versions it was tested with, inside `compose.yaml`, so you
 never type one. Back up first (see Backup and restore).
 
+Upgrades are supported from v0.50.0 or later; an older install upgrades to v0.50.0 first
+(`sh get-kit.sh --upgrade --version v0.50.0`, then the two commands above), and from there to
+the release you want. The release process proves it: it installs the kit at that floor,
+seeds a user's chats, files, a knowledge base and a project, upgrades, and checks
+everything is still there (`scripts/release/upgrade-check.sh`).
+
 An upgrade lands on a tested pair of versions: check the
 [CHANGELOG](https://github.com/paoloviviani/Cerea/blob/stable/kit/CHANGELOG.md),
 then run the commands. The CHANGELOG also says when a release needs

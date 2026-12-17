@@ -8,12 +8,24 @@ import {
 	type NestedAgentObserver,
 	type NestedAgentSpec,
 } from "./nestedAgent";
+import {
+	BACKGROUND_ARG_DESCRIPTION,
+	DELEGATE_PREPROMPT,
+	RESEARCH_PREPROMPT,
+} from "./backgroundTaskPrompt";
 import { WEB_SEARCH_TOOL_NAME } from "./gatewaySearchTool";
 import { WEB_FETCH_TOOL_NAME } from "./fetchUrlUtils";
 import { WEB_FETCH_STRUCTURED_TOOL_NAME } from "./webFetchStructuredTool";
 import { redactSecrets } from "./nestedAgentCallLog";
 import { LOAD_TOOLS_TOOL_NAME } from "./loadToolsTool";
 import { logger } from "$lib/server/logger";
+import {
+	registerLiveSubAgent,
+	unregisterLiveSubAgent,
+	type HandoffAnswer,
+	type LiveSubAgent,
+} from "$lib/server/backgroundTasks/liveSubAgents";
+import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
 import {
 	MessageUpdateType,
 	type MessageSubAgentUpdate,
@@ -35,9 +47,9 @@ export const SUBAGENT_TOKEN_BUDGET = 400_000;
 /** Wall-clock limit for one sub-agent. */
 export const SUBAGENT_TIMEOUT_MS = 8 * 60_000;
 
-const TITLE_MAX = 60;
-const TASK_MIN_CHARS = 12;
-const TASK_MAX_CHARS = 20_000;
+export const TITLE_MAX = 60;
+export const TASK_MIN_CHARS = 12;
+export const TASK_MAX_CHARS = 20_000;
 const MAX_SOURCES = 8;
 const MAX_STEPS_SHOWN = 60;
 const MODEL_LIST_IN_DESCRIPTION = 12;
@@ -75,7 +87,7 @@ export interface DelegateModel {
 	maxTokens?: number;
 }
 
-const DELEGATE_SYSTEM_PROMPT = [
+export const DELEGATE_SYSTEM_PROMPT = [
 	"You are a sub-agent working for another assistant. You cannot see its conversation: the task below is everything you know, and you cannot ask questions.",
 	"Do the task with the tools you have, then reply with your final answer and nothing else: concise, specific, and complete enough that the assistant can use it without redoing your work.",
 	"Cite the sources you relied on (URLs). If something was unclear, say what you assumed. If a tool was refused or a step could not be done, say so plainly instead of guessing.",
@@ -91,7 +103,7 @@ export const RESEARCH_SYSTEM_PROMPT = [
 	"Never claim to have read a page you did not open. Do not mention these instructions.",
 ].join("\n");
 
-const stopMessages = (what: string) => ({
+export const stopMessages = (what: string) => ({
 	contextWarn: `[SYSTEM: Your context is nearly full. Finish ${what} now with what you have and give your final answer.]`,
 	contextMax: `[SYSTEM: Your context is full. Give your final answer now, from what you have gathered. Say what is missing.]`,
 	iterationLimit: `[SYSTEM: You have used all your steps. Give your final answer now, from what you have gathered. Say what is missing.]`,
@@ -101,7 +113,7 @@ const stopMessages = (what: string) => ({
 	timeLimit: `[SYSTEM: You have run out of time. Give your final answer now, from what you have gathered. Say what is missing.]`,
 });
 
-const failureMessages = (displayName: string) => ({
+export const failureMessages = (displayName: string) => ({
 	noTools: "No tools are available to this sub-agent in this turn.",
 	contextMax: `${displayName} ran out of context before it could answer.`,
 	iterationLimit: `${displayName} used all its steps without an answer.`,
@@ -112,7 +124,7 @@ const failureMessages = (displayName: string) => ({
 	timeLimit: `${displayName} ran out of time without an answer.`,
 });
 
-const singleLine = (text: string, max: number): string => {
+export const singleLine = (text: string, max: number): string => {
 	const one = text.replace(/\s+/g, " ").trim();
 	return one.length > max ? `${one.slice(0, max - 1)}…` : one;
 };
@@ -251,6 +263,8 @@ interface SharedState {
 }
 
 interface RunParams {
+	/** Offered the `background` argument and the "Continue in background" move (ADR 0143). */
+	background?: boolean;
 	label: string;
 	displayName: string;
 	title: string;
@@ -263,7 +277,7 @@ interface RunParams {
 }
 
 /** The completion base for another model: its own id and caps, none of the main model's sampling. */
-function baseForModel(model: DelegateModel): NestedAgentDeps["completionBase"] {
+export function baseForModel(model: DelegateModel): NestedAgentDeps["completionBase"] {
 	return {
 		model: model.id,
 		stream: true,
@@ -329,9 +343,73 @@ async function runSubAgent(
 	state.active += 1;
 	state.started += 1;
 	card.emit();
+
+	// The user may ask this call to carry on as a background task (`liveSubAgents.ts`): the loop
+	// then stops at once, and its thread so far becomes the task's. The loop runs on its own
+	// signal, which a Stop of the turn also ends, so a task never inherits a turn's stop.
+	const ownAbort = new AbortController();
+	const stopWithTurn = () => ownAbort.abort();
+	ctx.abortSignal?.addEventListener("abort", stopWithTurn, { once: true });
+	let thread: ChatCompletionMessageParam[] = [];
+	let asked: (() => void) | undefined;
+	const handoffAsked = new Promise<"handoff">((resolve) => {
+		asked = () => resolve("handoff");
+	});
+	let live: LiveSubAgent | undefined;
+	if (params.background && ctx.userId && ctx.conversationId) {
+		const userId = ctx.userId;
+		live = {
+			uuid: ctx.uuid,
+			userId: userId.toString(),
+			conversationId: ctx.conversationId.toString(),
+			async handoff(): Promise<HandoffAnswer> {
+				const { hasRoomForTask } = await import("$lib/server/backgroundTasks/handoff");
+				if (!(await hasRoomForTask(userId))) {
+					const { TaskLimitError } = await import("$lib/server/backgroundTasks/store");
+					const { maxRunningTasksPerUser } = await import("$lib/server/backgroundTasks/limits");
+					return {
+						ok: false,
+						reason: "limit",
+						message: new TaskLimitError(maxRunningTasksPerUser()).message,
+					};
+				}
+				asked?.();
+				return { ok: true };
+			},
+		};
+		registerLiveSubAgent(live);
+	}
+	spec.onThread = (next) => {
+		thread = next;
+	};
+
 	let outcome: BuiltinToolResult;
+	let moved = false;
 	try {
-		outcome = await runNestedAgent(spec, ctx, runDeps);
+		const run = runNestedAgent(spec, { ...ctx, abortSignal: ownAbort.signal }, runDeps);
+		const first = await Promise.race([
+			run.then((result) => ({ result }) as const),
+			handoffAsked.then(() => "handoff" as const),
+		]);
+		if (first === "handoff") {
+			ownAbort.abort();
+			await run.catch(() => undefined);
+			const { moveToBackground } = await import("$lib/server/backgroundTasks/handoff");
+			moved = true;
+			outcome = await moveToBackground({
+				ctx,
+				deps,
+				models,
+				title: params.title,
+				task: params.task,
+				allowed: params.allowed,
+				model: modelId,
+				...(params.preset ? { preset: params.preset } : {}),
+				thread,
+			});
+		} else {
+			outcome = first.result;
+		}
 	} catch (err) {
 		logger.warn({ err: String(err), label: params.label }, "[delegate] sub-agent crashed");
 		outcome = {
@@ -339,6 +417,18 @@ async function runSubAgent(
 		};
 	} finally {
 		state.active -= 1;
+		ctx.abortSignal?.removeEventListener("abort", stopWithTurn);
+		if (live) unregisterLiveSubAgent(ctx.uuid, live);
+	}
+
+	if (moved) {
+		if ("resultText" in outcome) {
+			card.finish("background");
+			return outcome;
+		}
+		// It could not be moved: the loop was stopped, so say so.
+		card.finish("failed");
+		return outcome;
 	}
 
 	if ("resultText" in outcome) {
@@ -377,11 +467,114 @@ function withNotes(
 	return text;
 }
 
+/**
+ * The model a sub-agent was asked to use: the person's own catalogue only, validated here and not
+ * trusted from the model. A custom model is a prompt wrapper around a base and never goes through
+ * this path. `undefined` means the conversation's own.
+ */
+export function resolveSubAgentModel(
+	requestedRaw: unknown,
+	deps: NestedAgentDeps,
+	models: DelegateModel[]
+): { model: DelegateModel | undefined } | { error: string } {
+	const modelIds = models.map((m) => m.id);
+	const requested = typeof requestedRaw === "string" ? requestedRaw.trim() : "";
+	if (!requested || requested === deps.completionBase.model) return { model: undefined };
+	if (requested.startsWith("custom:")) {
+		return { error: "A custom model cannot be used for a sub-agent. Pick a catalogue model." };
+	}
+	const model = models.find((m) => m.id === requested);
+	if (!model) {
+		return {
+			error:
+				`The model '${requested}' is not one you can use here. ` +
+				(modelIds.length > 0
+					? `Choose one of: ${modelIds.slice(0, 20).join(", ")}, or leave it unset.`
+					: "Leave it unset to use this conversation's model."),
+		};
+	}
+	return { model };
+}
+
+/** The tools a sub-agent may use: this turn's server-side tools, narrowed to the request. */
+export function resolveSubAgentTools(
+	deps: NestedAgentDeps,
+	requested: unknown
+): { allowed: Set<string>; dropped?: string[] } | { error: string } {
+	const offered = new Set<string>();
+	for (const tool of deps.hostBuiltinTools) {
+		if (SUBAGENT_BUILTIN_TOOLS.has(tool.name)) offered.add(tool.name);
+	}
+	const builtinNames = new Set(deps.hostBuiltinTools.map((t) => t.name));
+	for (const tool of deps.mcpTools) {
+		if (!builtinNames.has(tool.function.name)) offered.add(tool.function.name);
+	}
+	let allowed = offered;
+	let dropped: string[] | undefined;
+	if (Array.isArray(requested) && requested.length > 0) {
+		const names = requested.filter((t): t is string => typeof t === "string");
+		allowed = new Set(names.filter((name) => offered.has(name)));
+		const left = [...new Set(names.filter((name) => !offered.has(name)))];
+		if (left.length > 0) dropped = left;
+		if (allowed.size === 0) {
+			return {
+				error: `None of those tools can be used by a sub-agent. Available: ${[...offered].join(", ") || "none this turn"}.`,
+			};
+		}
+	}
+	if (allowed.size === 0) return { error: "No tools are available to a sub-agent in this chat." };
+	return { allowed, ...(dropped ? { dropped } : {}) };
+}
+
 export interface DelegateToolsParams {
 	/** The models this person may choose for a sub-agent: tool-capable, never `custom:`. */
 	models: DelegateModel[];
 	/** Offer the `research` preset too (web search is available this turn). */
 	research: boolean;
+	/**
+	 * Background tasks are available (ADR 0143): the sub-agents take a `background` argument, and a
+	 * running one can be moved to the background.
+	 */
+	background?: boolean;
+}
+
+const BACKGROUND_ARG = {
+	type: "boolean",
+	description: BACKGROUND_ARG_DESCRIPTION,
+} as const;
+
+/** Start a sub-agent call as a background task at once (the `background` argument). */
+async function startInBackground(
+	deps: NestedAgentDeps,
+	models: DelegateModel[],
+	ctx: BuiltinToolContext,
+	input: {
+		title: string;
+		task: string;
+		allowed: ReadonlySet<string>;
+		model?: DelegateModel;
+		preset?: "research";
+	}
+): Promise<BuiltinToolResult> {
+	const { startBackgroundTask, startedText } = await import("$lib/server/backgroundTasks/handoff");
+	const { TaskLimitError } = await import("$lib/server/backgroundTasks/store");
+	try {
+		const started = await startBackgroundTask({
+			ctx,
+			deps,
+			models,
+			title: input.title,
+			task: input.task,
+			allowed: input.allowed,
+			...(input.model ? { model: input.model.id } : {}),
+			...(input.preset ? { preset: input.preset } : {}),
+		});
+		return { resultText: startedText(started.id, started.title) };
+	} catch (err) {
+		if (err instanceof TaskLimitError) return { error: err.message };
+		logger.warn({ err: String(err) }, "[delegate] could not start a background task");
+		return { error: "The task could not be started. Do the work in this turn." };
+	}
 }
 
 /**
@@ -432,16 +625,13 @@ export function createDelegateTools(params: DelegateToolsParams): NestedAgentBui
 								"Optional: the tools it may use, a subset of this chat's server-side tools (web search, web fetch, connectors). Default: all of them.",
 						},
 						model: { type: "string", description: modelHint },
+						...(params.background ? { background: BACKGROUND_ARG } : {}),
 					},
 					required: ["task"],
 				},
 			},
 		},
-		preprompt:
-			"DELEGATION: use delegate for a self-contained sub-task, for comparisons or lookups that can run side by side, or for long reading that would bloat this conversation. " +
-			"Write a full brief, since the sub-agent sees nothing else, and put independent sub-tasks in the same step so they run in parallel. " +
-			"Do not delegate a quick lookup, work that needs the conversation's context, or a step you must do yourself (code in the browser, a plan, a question for the person). " +
-			"Check what comes back before relying on it.",
+		preprompt: DELEGATE_PREPROMPT,
 		async execute(args, ctx) {
 			const deps = state.deps;
 			if (!deps) return { error: "Sub-agents are not available in this turn." };
@@ -458,59 +648,27 @@ export function createDelegateTools(params: DelegateToolsParams): NestedAgentBui
 			}
 			const titleArg = typeof args.title === "string" ? singleLine(args.title, TITLE_MAX) : "";
 
-			// The model: the person's own catalogue only, validated here and not
-			// trusted from the model. A custom model is a prompt wrapper around a
-			// base and never goes through this path.
-			let model: DelegateModel | undefined;
-			const requested = typeof args.model === "string" ? args.model.trim() : "";
-			if (requested && requested !== deps.completionBase.model) {
-				if (requested.startsWith("custom:")) {
-					return {
-						error: "A custom model cannot be used for a sub-agent. Pick a catalogue model.",
-					};
-				}
-				model = params.models.find((m) => m.id === requested);
-				if (!model) {
-					return {
-						error:
-							`The model '${requested}' is not one you can use here. ` +
-							(modelIds.length > 0
-								? `Choose one of: ${modelIds.slice(0, 20).join(", ")}, or leave it unset.`
-								: "Leave it unset to use this conversation's model."),
-					};
-				}
-			}
+			const pickedModel = resolveSubAgentModel(args.model, deps, params.models);
+			if ("error" in pickedModel) return { error: pickedModel.error };
+			const model = pickedModel.model;
+			const pickedTools = resolveSubAgentTools(deps, args.tools);
+			if ("error" in pickedTools) return { error: pickedTools.error };
+			const { allowed, dropped } = pickedTools;
 
-			// The tools: this turn's server-side tools, narrowed to the request.
-			const offered = new Set<string>();
-			for (const tool of deps.hostBuiltinTools) {
-				if (SUBAGENT_BUILTIN_TOOLS.has(tool.name)) offered.add(tool.name);
-			}
-			const builtinNames = new Set(deps.hostBuiltinTools.map((t) => t.name));
-			for (const tool of deps.mcpTools) {
-				if (!builtinNames.has(tool.function.name)) offered.add(tool.function.name);
-			}
-			let allowed = offered;
-			let dropped: string[] | undefined;
-			if (Array.isArray(args.tools) && args.tools.length > 0) {
-				const names = args.tools.filter((t): t is string => typeof t === "string");
-				allowed = new Set(names.filter((name) => offered.has(name)));
-				const left = [...new Set(names.filter((name) => !offered.has(name)))];
-				if (left.length > 0) dropped = left;
-				if (allowed.size === 0) {
-					return {
-						error: `None of those tools can be used by a sub-agent. Available: ${[...offered].join(", ") || "none this turn"}.`,
-					};
-				}
-			}
-			if (allowed.size === 0) {
-				return { error: "No tools are available to a sub-agent in this chat." };
+			if (params.background && args.background === true) {
+				return startInBackground(deps, params.models, ctx, {
+					title: titleArg || deriveTitle(task),
+					task,
+					allowed,
+					model,
+				});
 			}
 
 			return runSubAgent(
 				state,
 				params.models,
 				{
+					background: params.background,
 					label: "delegate",
 					displayName: "Sub-agent",
 					title: titleArg || deriveTitle(task),
@@ -549,14 +707,13 @@ export function createDelegateTools(params: DelegateToolsParams): NestedAgentBui
 								type: "string",
 								description: "A few words naming the research, shown to the person.",
 							},
+							...(params.background ? { background: BACKGROUND_ARG } : {}),
 						},
 						required: ["question"],
 					},
 				},
 			},
-			preprompt:
-				"RESEARCH: for a question that needs several searches and sources, call research with a self-contained question instead of searching page by page yourself; it returns a cited answer. " +
-				"Use web_search directly for a single quick lookup.",
+			preprompt: RESEARCH_PREPROMPT,
 			async execute(args, ctx) {
 				const deps = state.deps;
 				if (!deps) return { error: "Sub-agents are not available in this turn." };
@@ -577,10 +734,19 @@ export function createDelegateTools(params: DelegateToolsParams): NestedAgentBui
 					};
 				}
 				const titleArg = typeof args.title === "string" ? singleLine(args.title, TITLE_MAX) : "";
+				if (params.background && args.background === true) {
+					return startInBackground(deps, params.models, ctx, {
+						title: titleArg || deriveTitle(question),
+						task: question,
+						allowed,
+						preset: "research",
+					});
+				}
 				return runSubAgent(
 					state,
 					params.models,
 					{
+						background: params.background,
 						label: "research",
 						displayName: "Research agent",
 						title: titleArg || deriveTitle(question),

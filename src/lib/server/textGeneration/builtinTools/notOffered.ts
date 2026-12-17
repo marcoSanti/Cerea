@@ -1,4 +1,5 @@
 import { AGENT_SESSION_TOOL_NAMES } from "./agentSessionTools";
+import { TASK_TOOL_NAMES } from "./backgroundTaskTools";
 import { BROWSE_TOOL_NAME } from "./browseTool";
 import { CONVERT_DOCUMENT_TOOL_NAME } from "./convertDocumentTool";
 import { DELEGATE_TOOL_NAME, RESEARCH_TOOL_NAME } from "./delegateTool";
@@ -36,6 +37,7 @@ import {
 /** Every builtin the app can offer a turn, whether or not this turn does. */
 export const KNOWN_BUILTIN_TOOL_NAMES: ReadonlySet<string> = new Set([
 	...AGENT_SESSION_TOOL_NAMES,
+	...TASK_TOOL_NAMES,
 	BROWSE_TOOL_NAME,
 	CONVERT_DOCUMENT_TOOL_NAME,
 	DELEGATE_TOOL_NAME,

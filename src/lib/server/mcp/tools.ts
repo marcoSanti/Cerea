@@ -187,13 +187,33 @@ const ANNOTATION_HINTS = [
  * Only the class of failure, never the raw message: that can carry a URL with
  * a query string, or a server's own error body, and it is going into a prompt.
  */
-function describeListingFailure(err: unknown): string {
+export function describeListingFailure(err: unknown): string {
 	if (err instanceof EmptyLocalListing) {
 		return "the connector started but listed no tools";
 	}
 	const message = String(err instanceof Error ? err.message : err).toLowerCase();
 	if (/\b(401|403)\b|unauthori[sz]ed|forbidden/.test(message)) {
 		return "the server refused the credential (not signed in, or the token is missing or wrong)";
+	}
+	// A server on the person's machine (galopin's own refusals and the channel's endings). These
+	// come before the timeout class: "the machine did not answer mcp.open" is a computer that
+	// is not answering, which is a different advice from a server that is slow.
+	if (
+		/cannot start .*(executable file not found|no such file|not found|permission denied|exec format)/.test(
+			message
+		)
+	) {
+		return "it did not start (the command or its interpreter was not found on that computer)";
+	}
+	if (
+		/cannot start |closed during the (server\/discover|version negotiation) probe|local server (crashed|exited)|exited before|exit status/.test(
+			message
+		)
+	) {
+		return "it exited as it started";
+	}
+	if (/machine is not connected|not confirmed yet|not connected/.test(message)) {
+		return "that computer is not connected right now";
 	}
 	if (/abort|timed? ?out|timeout/.test(message)) return "the server did not answer in time";
 	return "the server could not be reached or did not answer as an MCP server";
@@ -408,11 +428,21 @@ export async function getOpenAiToolsForMcp(
 				cache.set(key, { fetchedAt: now, ttlMs, tools });
 				return tools;
 			} catch (err) {
+				// The raw reason stays here, in the log, with the connector's name: the chat gets
+				// only the class (`describeListingFailure`).
+				const reason = describeListingFailure(err);
 				logger.warn(
-					{ server: server.name, url: server.url, err: String(err) },
+					{
+						server: server.name,
+						connector: server.name,
+						local: isLocalServerUrl(server.url),
+						url: server.url,
+						err: String(err),
+						reason,
+					},
 					"[mcp] failed to list tools for server"
 				);
-				unavailable.push({ name: server.name, reason: describeListingFailure(err) });
+				unavailable.push({ name: server.name, reason });
 				return [];
 			}
 		})

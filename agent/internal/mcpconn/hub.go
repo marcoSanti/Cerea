@@ -52,6 +52,10 @@ type Config struct {
 	// channel is retired and the process parked (not stopped); default 1 hour.
 	KeepAliveIdle time.Duration
 
+	// Trace logs every connector frame by method and size (never params or results, which can
+	// carry user data or secrets). galopin sets it from GALOPIN_MCP_TRACE=1 or --mcp-trace.
+	Trace bool
+
 	IdleTimeout time.Duration // default 10 min
 	PollEvery   time.Duration // default 5 s
 	MaxChannels int           // per server, default 4
@@ -387,9 +391,24 @@ func newChannelID() string {
 func (h *Hub) Open(ctx context.Context, name string) (string, *OpenError) {
 	ch, oerr := h.open(ctx, name, nil)
 	if oerr != nil {
+		h.logOpenFailed(name, oerr)
 		return "", oerr
 	}
 	return ch.id, nil
+}
+
+// Tracef logs one trace line when the trace switch is on.
+func (h *Hub) Tracef(format string, args ...any) {
+	if h.cfg.Trace {
+		h.cfg.Logf("connectors trace: "+format, args...)
+	}
+}
+
+// logOpenFailed says why an open was refused. The refusal travels to Cerea as an answer to
+// mcp.open and, until this line, left nothing here: a connector that would not start was
+// invisible on the machine (an empty log is a finding, AGENTS.md).
+func (h *Hub) logOpenFailed(name string, oerr *OpenError) {
+	h.cfg.Logf("connectors: %s: could not open a channel (%s): %s", name, oerr.Code, oerr.Message)
 }
 
 // open is Open's work; setup, when given, runs on the new channel before it
@@ -536,6 +555,7 @@ func (h *Hub) Message(channelID string, raw []byte) {
 	h.mu.Unlock()
 	if ch == nil {
 		// Cerea may be holding a channel galopin has closed: say so.
+		h.cfg.Logf("connectors: a message for channel %s, which is not open here; telling Cerea it is closed", channelID)
 		h.cfg.Closed(channelID, "closed", nil)
 		return
 	}
