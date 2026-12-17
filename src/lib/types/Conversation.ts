@@ -24,6 +24,12 @@ export interface Conversation extends Timestamps {
 	loadedConnectors?: string[];
 
 	/**
+	 * The computer this conversation's "Open browser" used (`browser/machineChoice.ts`): from then on the
+	 * composer's Open browser offers it first.
+	 */
+	browserDeviceId?: string;
+
+	/**
 	 * When the user last really talked in this chat: they sent a message, an
 	 * assistant turn finished (or failed in front of them), or a scheduled run
 	 * posted. The sidebar groups and sorts by it. Housekeeping never moves it

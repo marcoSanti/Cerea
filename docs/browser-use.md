@@ -21,7 +21,8 @@ address. Browser use _acts_.
   the chat as **Browser · on <computer>** (Resources, Connectors lists the computers and whether each
   browser is ready, in use by a task, or not running). The assistant calls its tools (open a page,
   read it, click, type, take a screenshot) like any other tool, and each call is a step in the chat.
-  Which computer is the one you picked for the chat; there is no separate "default computer".
+  The assistant uses the computer whose browser connector you picked for the chat.
+- **Open browser.** The composer's **+** menu has **Open browser…** (an optional address; a bare `example.com` becomes `https://example.com`), and each computer's card in Connectors has an **Open browser** button beside its browser state. It opens a page for you to sign in or look at, with no task: in the desktop app it shows in the app's browser panel, on a computer with a window it opens that window, and where the browser runs without a window it says **This computer's browser runs without a window.** It is your own action, so there is no approval card; it is refused while a task holds that computer's browser ("busy"). **Use for browsing by default** on a computer's card picks the one the list shows first when you have several.
 - **You are asked before anything that commits.** An approval card appears with a plain sentence
   ("Click 'Pay €120' on shop.example.com"), the site, why you are asked and a picture of the page.
   **Allow this action** lets that one action run. **Deny** tells the assistant it was refused; it

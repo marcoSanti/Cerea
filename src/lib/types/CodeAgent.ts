@@ -384,6 +384,10 @@ export interface CodeDevice {
 	browserLease?: { holder: string; until: Date };
 	/** "Allow on this site for this chat" allowances, by conversation id (`browser/kept.ts`). */
 	browserScopes?: Record<string, { since: Date; at: Date; keys: string[] }>;
+	/** This user's default computer for Open browser (one per user, set from Connectors; `browser/machineChoice.ts`). */
+	browserDefault?: boolean;
+	/** When `browserDefault` was set: if several are ever set, the latest wins. */
+	browserDefaultAt?: Date;
 	/** Agent-schedule creates in flight on this machine (`server/code/deviceScheduleSlots.ts`). */
 	scheduleClaims?: { count: number; movedAt: Date };
 	userId: ObjectId;

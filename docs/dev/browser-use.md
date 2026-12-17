@@ -9,7 +9,7 @@ health probe; the engine itself has no deployment switch. User docs in `docs/bro
 **Retired (ADR 0144, decision 8):** the `browse` tool, its sub-agent loop (`loop.ts`), the
 `cerea-browser` runtime package galopin embedded (`agent/internal/browserrt`), the desktop app's own
 runtime for the chat in its window (ADR 0122: the window channel, the window ticket endpoint and the app's
-`windowBrowser.ts`), "Open browser" and the default computer for browsing (C109), the `browser.key` machine
+`windowBrowser.ts`), the `browser.key` machine
 call and its sealed per-device key, and the browse-only admin settings (model and budgets). `git log` before
 the "Retire browse" merge has them. What stays of them, and why:
 
@@ -38,6 +38,19 @@ would be galopin's (possibly `$HOME`). galopin therefore starts the child with i
 changes directory before it execs (`browser_playwright_test.go` asserts both). The output folder is the only
 root; uploads reach the page only as a staged copy inside it (`stage/<id>/`, `browser.stage`, `browser.stageShared`).
 
+## Open browser (C109, restored on Playwright)
+
+`src/lib/server/browser/open.ts`: the user's own action, so no gate card. Cerea calls the computer's managed
+Playwright server (`machine://` url, `cerea-playwright`) with `browser_tabs {action: "new"}` and then
+`browser_navigate {url}` (a bare host gets `https://`; the deny list is checked first). It takes the computer's
+lease first and refuses with `busyMessage` while a task holds it. `availability.ts` lists the computers whose
+`cerea-playwright` is ready; galopin writes "the browser runs without a window" in the entry's description for
+`enable --headless` (`HEADLESS_MARKER`), and then Open browser answers "This computer's browser runs without a
+window." and opens nothing. Endpoints `/api/v2/browser/{computers,open,default}`, the composer's `OpenBrowserModal`
+and the Connectors card; `browserDefault` on the device row picks which computer the list shows first
+(`machineChoice.ts`), `Conversation.browserDeviceId` remembers the chat's last one. The gate learns nothing from
+these calls; its refs are forgotten on the page change as usual.
+
 ## Migrating a computer
 
 `galopin browser setup` (the desktop app runs it at pairing and at every start that finds the old entry)
@@ -45,7 +58,7 @@ replaces a `cerea-browser` entry in `mcp.json` with `cerea-playwright` (headless
 one was), deletes the old runtime and its key, and moves the old standalone profile (`browser/profile`, its
 logins) to the new one (`browser/playwright-profile`) when that does not exist yet. On the desktop app's own
 panel the logins are the panel's, kept as they were; a standalone browser's logins are not used there and
-its profile stays on disk. There is no `--engine` flag. A computer whose galopin is older than this keeps the old entry, which Cerea
+its profile stays on disk. `--engine playwright` is still accepted and does nothing (older desktop apps pass it); any other value fails. A computer whose galopin is older than this keeps the old entry, which Cerea
 no longer uses: its row says to update galopin.
 
 ## The Playwright gate (ADR 0144)

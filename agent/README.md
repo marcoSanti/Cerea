@@ -523,7 +523,7 @@ galopin starts when the chat opens it. Nothing is installed system-wide. See `do
 **Moving off the retired runtime** (`browser_migrate.go`): `setup` replaces a `cerea-browser` entry with
 `cerea-playwright` (headless or headed as it was), moves the old profile (`browser/profile`, with its
 logins) to `browser/playwright-profile` when that does not exist, and deletes `browser/runtime`, the
-approval key and `browser.json`. There is no `--engine` flag. galopin changed: note it for `galopin-last-changed.sh` at release.
+approval key and `browser.json`. `--engine playwright` is accepted and does nothing; other values fail. galopin changed: note it for `galopin-last-changed.sh` at release.
 
 ### The Playwright browser (ADR 0144)
 

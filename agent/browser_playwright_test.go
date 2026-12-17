@@ -213,7 +213,7 @@ func TestPlaywrightEnableHeadlessWithoutADisplayChromeAndNoSandbox(t *testing.T)
 		t.Errorf("headed without a display: %v", err)
 	}
 	r.env.getenv = func(k string) string { return map[string]string{"DISPLAY": ":0"}[k] }
-	if err := r.run(t, "enable", "--headless"); err != nil || !contains(pwEntry(t, r).Args, "--headless") {
+	if err := r.run(t, "enable", "--headless"); err != nil || !contains(pwEntry(t, r).Args, "--headless") || !strings.Contains(pwEntry(t, r).Description, "runs without a window") {
 		t.Errorf("--headless: %v", err)
 	}
 	// With a display, working sandbox, and --no-sandbox asked for.
@@ -225,7 +225,7 @@ func TestPlaywrightEnableHeadlessWithoutADisplayChromeAndNoSandbox(t *testing.T)
 func TestPlaywrightEngineFlagsAreChecked(t *testing.T) {
 	r := newBrowserRig(t)
 	for _, args := range [][]string{
-		{"enable", "--engine", "playwright"},
+		{"enable", "--engine", "selenium"},
 		{"setup", "--bundled"},
 		{"setup", "--connect-file", "relative/path"},
 	} {

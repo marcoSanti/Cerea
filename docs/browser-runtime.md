@@ -39,7 +39,7 @@ files are fetched or the install fails), starts the browser once to check it wor
   `<config-dir>/galopin/browser/ms-playwright`.
 - `enable` shows the window when the computer has a display; `enable --headless` never does (for a
   server). `--no-sandbox` is added by itself when Chromium's sandbox does not work here (see below).
-- There is no engine choice: Playwright is the only browser, and `--engine` does not exist.
+- There is no engine choice: Playwright is the only browser. `--engine playwright` is still accepted and does nothing (older desktop apps pass it); any other `--engine` value fails.
 
 galopin picks the change up by itself if it is running; otherwise start it with `galopin run`.
 

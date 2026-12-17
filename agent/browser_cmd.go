@@ -154,6 +154,8 @@ type browserFlags struct {
 	connectorsOptions
 	headed, headless, noSandbox, removeProfile bool
 	connectFile                                string
+	// engine is only here so that `--engine playwright`, which older desktop apps pass, still works.
+	engine string
 }
 
 func runBrowserWith(ctx context.Context, env *browserEnv, args []string) error {
@@ -168,6 +170,7 @@ func runBrowserWith(ctx context.Context, env *browserEnv, args []string) error {
 	fs.BoolVar(&f.noSandbox, "no-sandbox", false, "")
 	fs.BoolVar(&f.removeProfile, "remove-profile", false, "")
 	fs.StringVar(&f.connectFile, "connect-file", "", "")
+	fs.StringVar(&f.engine, "engine", "", "")
 	if err := fs.Parse(rest); err != nil {
 		return err
 	}
@@ -176,6 +179,12 @@ func runBrowserWith(ctx context.Context, env *browserEnv, args []string) error {
 	}
 	if f.headed && f.headless {
 		return errors.New("--headed and --headless contradict each other")
+	}
+	switch f.engine {
+	case "", "playwright":
+		// Playwright is the only browser: `--engine playwright` does nothing (older desktop apps pass it).
+	default:
+		return fmt.Errorf("--engine %q is not known: Playwright is the only browser engine, and --engine playwright is accepted for older apps; the old cerea engine is gone (ADR 0144)", f.engine)
 	}
 	if env.stateDir == "" {
 		dir, err := connectorsStateDir(&f.connectorsOptions)

@@ -221,17 +221,29 @@ func TestFindChromePerOperatingSystem(t *testing.T) {
 	}
 }
 
-func TestThereIsNoEngineSwitch(t *testing.T) {
+func TestEnginePlaywrightIsAcceptedAsANoOpAndAnyOtherEngineIsRefused(t *testing.T) {
 	r := newBrowserRig(t)
 	for _, sub := range []string{"setup", "enable"} {
-		for _, e := range []string{"cerea", "playwright"} {
-			if err := r.run(t, sub, "--engine", e); err == nil {
-				t.Errorf("%s --engine %s was accepted", sub, e)
+		if sub == "enable" {
+			if err := r.run(t, "setup"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := r.run(t, sub, "--engine", "playwright"); err != nil {
+			t.Errorf("%s --engine playwright: %v", sub, err)
+		}
+	}
+	n := len(r.calls)
+	for _, e := range []string{"cerea", "selenium"} {
+		for _, sub := range []string{"setup", "enable"} {
+			err := r.run(t, sub, "--engine", e)
+			if err == nil || !strings.Contains(err.Error(), "is not known") || !strings.Contains(err.Error(), e) {
+				t.Errorf("%s --engine %s: %v", sub, e, err)
 			}
 		}
 	}
-	if len(r.calls) != 0 {
-		t.Error("something ran")
+	if len(r.calls) != n {
+		t.Error("a refused engine ran something")
 	}
 }
 

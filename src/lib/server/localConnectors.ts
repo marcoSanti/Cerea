@@ -6,6 +6,7 @@ import { isMachineOnline } from "$lib/server/code/machines";
 import { localConnectorsEnabled } from "$lib/server/codeEnabled";
 import { localConnectorId } from "$lib/server/mcp/localUrl";
 import { serversOf, servesLocalConnectors } from "$lib/server/mcp/local";
+import { HEADLESS_MARKER } from "$lib/server/browser/availability";
 import { isBrowserServer, PLAYWRIGHT_BROWSER_SERVER } from "$lib/server/browser/contract";
 import { machineMode } from "$lib/types/machineProtocol";
 import type { CodeDevice } from "$lib/types/CodeAgent";
@@ -83,5 +84,9 @@ async function machineView(device: CodeDevice): Promise<LocalMachineView> {
 		servers: views,
 		...(browser ? { browser } : {}),
 		...(browser && retired ? { browserRetired: true as const } : {}),
+		...(browser && device.browserDefault ? { browserDefault: true } : {}),
+		...(browser && runtime?.description?.includes(HEADLESS_MARKER)
+			? { browserHeadless: true }
+			: {}),
 	};
 }

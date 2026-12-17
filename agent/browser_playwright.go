@@ -319,11 +319,16 @@ func playwrightEnable(env *browserEnv, f browserFlags) error {
 	tighten(p.dir)
 	tighten(p.pwProfile)
 	tighten(p.pwOut)
+	// Cerea reads this to say, for Open browser, that there is no window to show a page in.
+	description := "Browser for Cerea's chat, Playwright MCP (managed by 'galopin browser'; do not edit)"
+	if headless {
+		description += "; the browser runs without a window"
+	}
 	entry := browserEntry{
 		Command:      info.Node,
 		Args:         playwrightArgs(p, info, headless, noSandbox),
 		Env:          map[string]string{"PLAYWRIGHT_BROWSERS_PATH": p.browsers},
-		Description:  "Browser for Cerea's chat, Playwright MCP (managed by 'galopin browser'; do not edit)",
+		Description:  description,
 		AllowedTools: playwrightTools,
 		Cwd:          p.pwOut,
 	}

@@ -21,6 +21,7 @@
 	"lib/components/chat/FileArtifactCard.svelte": 2,
 	"lib/components/chat/McpAppFrame.svelte": 1,
 	"lib/components/chat/ModelSwitch.svelte": 1,
+	"lib/components/chat/OpenBrowserModal.svelte": 1,
 	"lib/components/chat/OpenReasoningResults.svelte": 4,
 	"lib/components/chat/PlanCard.svelte": 4,
 	"lib/components/chat/RunOutput.svelte": 2,

@@ -15,6 +15,9 @@
 	} from "$lib/components/overlay/styles";
 	import LucideImage from "~icons/lucide/image";
 	import LucideCamera from "~icons/lucide/camera";
+	import OpenBrowserModal from "./OpenBrowserModal.svelte";
+	import { listBrowserComputers, type BrowserComputer } from "$lib/browserApi";
+	import LucideGlobe from "~icons/lucide/globe";
 	import LucideFile from "~icons/lucide/file";
 	import LucideMicrophone from "~icons/lucide/mic";
 	import LucideWand from "~icons/lucide/wand-sparkles";
@@ -284,6 +287,18 @@
 	let knowledgeStoresFailed = $state(false);
 
 	const signedIn = $derived(Boolean(page.data.user));
+
+	// "Open browser…" (ADR 0116, C109): offered only when browser use is on and at least one of the
+	// user's computers has its browser ready. Read when the composer mounts and each time the menu opens.
+	let browserComputers = $state<BrowserComputer[]>([]);
+	let isBrowserModalOpen = $state(false);
+	const browserOffered = $derived(chatTools && signedIn && Boolean(page.data.browserUseEnabled));
+	async function refreshBrowserComputers() {
+		browserComputers = browserOffered ? await listBrowserComputers(page.params.id) : [];
+	}
+	$effect(() => {
+		void refreshBrowserComputers();
+	});
 
 	async function loadKnowledgeStores() {
 		if (knowledgeStoresLoading) return;
@@ -1090,6 +1105,7 @@
 									return;
 								}
 								isDropdownOpen = open;
+								if (open && browserOffered) void refreshBrowserComputers();
 							}}
 						>
 							<DropdownMenu.Trigger
@@ -1138,6 +1154,20 @@
 											<div class="flex flex-col leading-tight">
 												<span>{m["chat.input.create_image"]()}</span>
 												<span class={MENU_HINT}>{m["chat.input.create_image_hint"]()}</span>
+											</div>
+										</DropdownMenu.Item>
+									{/if}
+
+									{#if browserOffered && browserComputers.length > 0}
+										<DropdownMenu.Item
+											class={MENU_ITEM}
+											data-testid="open-browser-item"
+											onSelect={() => (isBrowserModalOpen = true)}
+										>
+											<LucideGlobe class="size-4 shrink-0 text-ink-muted" />
+											<div class="flex flex-col leading-tight">
+												<span>{m["chat.input.open_browser"]()}</span>
+												<span class={MENU_HINT}>{m["chat.input.open_browser_hint"]()}</span>
 											</div>
 										</DropdownMenu.Item>
 									{/if}
@@ -1301,6 +1331,11 @@
 		</div>
 	{/if}
 
+	<OpenBrowserModal
+		bind:open={isBrowserModalOpen}
+		computers={browserComputers}
+		conversationId={page.params.id}
+	/>
 	<UrlFetchModal
 		bind:open={isUrlModalOpen}
 		acceptMimeTypes={mimeTypes}

@@ -36,6 +36,10 @@ export interface LocalMachineView {
 	browser?: "ready" | "busy" | "offline" | "problem";
 	/** The computer's galopin still has the retired browser (`cerea-browser`): it is replaced at its next `galopin browser setup`. */
 	browserRetired?: true;
+	/** This computer is the user's default for Open browser. */
+	browserDefault?: boolean;
+	/** The browser runs without a window (`galopin browser enable --headless`): Open browser says so. */
+	browserHeadless?: boolean;
 }
 
 /** `GET /api/v2/local-connectors/tools`: one local server's tool names, or why they could not be listed. */
