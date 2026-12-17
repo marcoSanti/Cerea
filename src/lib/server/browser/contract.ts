@@ -117,6 +117,8 @@ export const snapshotElementSchema = z.object({
 	disabled: z.boolean().optional(),
 	/** The runtime could not read this element's metadata: Cerea treats any action on it as a commit. */
 	metaUnknown: z.literal(true).optional(),
+	/** What the assistant called the element (Playwright's `element` argument). Its words, never the page's: only ever shown in a sentence, as quoted. */
+	described: z.string().max(120).optional(),
 	/** A field's current value; never for a password field. */
 	value: z.string().max(500).optional(),
 });

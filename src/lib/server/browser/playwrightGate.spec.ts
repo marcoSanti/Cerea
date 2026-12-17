@@ -459,6 +459,30 @@ describe("browser_click", () => {
 		expect(h.asks.map((a) => a.reason)).toEqual(["unknown-element", "unknown-element"]);
 	});
 
+	it("answers a take-over during the fact read with the bridge's words: no card, nothing dispatched", async () => {
+		const TAKEN =
+			"### Error\nThe user has taken over the browser and is using it themselves. Do nothing until they hand it back.";
+		const h = harness({
+			call: async () => ({ text: TAKEN, isError: true }),
+		});
+		const verdict = await h.judge("browser_click", {
+			element: "month input",
+			target: "#timesheetMonth",
+		});
+		expect(verdict).toEqual({ allow: false, message: TAKEN });
+		expect(h.asks).toHaveLength(0);
+	});
+
+	it("names an element the page gave no label by the model's own words, never as the page's", async () => {
+		const h = harness({}, { "#timesheetMonth": "fail" });
+		await h.judge("browser_click", { element: "month input", target: "#timesheetMonth" });
+		expect(h.asks).toHaveLength(1);
+		expect(h.asks[0].sentence).toBe(
+			'Click "month input" (as the assistant describes it, at "#timesheetMonth"; the page gives it no label) on shop.example.com'
+		);
+		expect(h.asks[0].sentence).not.toContain("unlabelled");
+	});
+
 	it("takes the target from `ref` or `selector` when a version names it so, and refuses a click with none", async () => {
 		const h = harness({}, { e6: { tag: "button" } });
 		expect(await h.judge("browser_click", { ref: "e6", element: "the Save button" })).toEqual({

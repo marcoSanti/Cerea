@@ -219,6 +219,26 @@ describe("the Playwright gate at the approval hook", () => {
 		expect(dispatched().at(-1)?.tool).toBe("browser_click");
 	});
 
+	it("a take-over during the gate's fact read is the click's tool error: no card, nothing dispatched", async () => {
+		const TAKEN =
+			"### Error\nThe user has taken over the browser and is using it themselves. Do nothing until they hand it back.";
+		serve();
+		const conversationId = new ObjectId();
+		await drain([call("browser_snapshot")], conversationId);
+		mcpMock.callMcpTool.mockImplementation(async (_s: unknown, tool: string) =>
+			tool === "browser_evaluate" ? { text: TAKEN, isError: true } : { text: "", isError: false }
+		);
+		const events = await drain(
+			[call("browser_click", { element: "month input", target: "#timesheetMonth" })],
+			conversationId
+		);
+		expect(approverMock.asks).toHaveLength(0);
+		expect(dispatched().some((d) => d.tool === "browser_click")).toBe(false);
+		const errors = toolUpdates(events).filter((u) => u.subtype === MessageToolUpdateType.Error);
+		expect(errors).toHaveLength(1);
+		expect((errors[0] as { message: string }).message).toContain("taken over the browser");
+	});
+
 	it("a denial is a tool error the model reads; the click is never dispatched, the turn goes on, and the blocker is not told", async () => {
 		serve();
 		approverMock.answer = { verdict: "denied" };

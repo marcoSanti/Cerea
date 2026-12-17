@@ -515,10 +515,16 @@ export function describeTarget(el: SnapshotElement | undefined, generic: string)
 	const name = sanitizeText(el.name).trim();
 	if (name) return quoted(name, 80);
 	const noun = ROLE_NOUN[el.role] ?? "element";
+	const said = el.described ? sanitizeText(el.described).trim() : "";
 	const hint = el.hint ? sanitizeText(el.hint).trim() : "";
 	const form = el.formLabel ? sanitizeText(el.formLabel).trim() : "";
 	const where = form ? ` in the ${quoted(form, 60)} form` : "";
 	if (hint) return `the ${quoted(hint, 60)} ${noun} (no label)${where}`;
+	// The page gave nothing: the assistant's own description, said to be the assistant's.
+	if (said) {
+		const at = el.ref && !/^e\d+$/i.test(el.ref) ? `, at ${quoted(el.ref, 60)}` : "";
+		return `${quoted(said, 60)} (as the assistant describes it${at}; the page gives it no label)${where}`;
+	}
 	return `an unlabelled ${noun}${where}`;
 }
 
