@@ -1,0 +1,1334 @@
+import { readFileSync } from "node:fs";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { SnapshotElement } from "./contract";
+import { classifyAction } from "./classifier";
+import { decide } from "./policy";
+import type { ApprovalAsk, ApprovalOutcome } from "./approvals";
+import {
+	enterPlaywright,
+	FACTS_FUNCTION,
+	insideShared,
+	judgePlaywrightCall,
+	observePlaywrightResult,
+	parseDialog,
+	parseFound,
+	parseEvaluateResult,
+	parsePageUrl,
+	parseSnapshot,
+	parseTabs,
+	playwrightStateFor,
+	resetPlaywrightStates,
+	type GateCallResult,
+	type PlaywrightGateDeps,
+	type PlaywrightState,
+} from "./playwrightGate";
+
+const SHOP = "https://shop.example.com/cart";
+
+/** Real `tools/call` outputs of @playwright/mcp 0.0.87 (see the fixture's _meta). */
+interface RecordedCall {
+	label: string;
+	tool: string;
+	arguments: Record<string, unknown>;
+	result: {
+		isError?: boolean;
+		content: { type: string; text?: string; data?: string; mimeType?: string }[];
+	};
+}
+const RECORDED: RecordedCall[] = JSON.parse(
+	readFileSync(new URL("./__fixtures__/playwright-mcp-outputs.json", import.meta.url), "utf8")
+).calls;
+const recorded = (label: string) => {
+	const call = RECORDED.find((c) => c.label === label);
+	if (!call) throw new Error(`no recorded call ${label}`);
+	const text = call.result.content
+		.filter((b) => b.type === "text")
+		.map((b) => b.text ?? "")
+		.join("\n");
+	return { ...call, text, isError: call.result.isError === true };
+};
+
+/** A Playwright MCP result the way the tool prints it: result, page, tabs, snapshot. */
+function page(url: string, yaml: string, extra = ""): string {
+	return [
+		"### Ran Playwright code",
+		"```js",
+		"await page.goto('x');",
+		"```",
+		extra,
+		"### Page",
+		`- Page URL: ${url}`,
+		"- Page Title: Shop",
+		"### Snapshot",
+		"```yaml",
+		yaml,
+		"```",
+	].join("\n");
+}
+
+const SNAPSHOT = [
+	"- generic [ref=e1]:",
+	'  - heading "Your cart" [level=1] [ref=e2]',
+	'  - link "More info" [ref=e3] [cursor=pointer]:',
+	"    - /url: https://www.iana.org/domains/example",
+	'  - link "Orders" [ref=e4] [cursor=pointer]:',
+	"    - /url: /orders",
+	'  - button "Save" [ref=e5] [cursor=pointer]',
+	'  - button "⌄" [ref=e6] [cursor=pointer]',
+	'  - button "OK" [ref=e7] [cursor=pointer]',
+	'  - searchbox "Search" [active] [ref=e8]',
+	'  - button "Go" [ref=e9] [cursor=pointer]',
+	'  - link "Report.pdf" [ref=e10] [cursor=pointer]:',
+	"    - /url: /report.pdf",
+	'  - textbox "Notes" [ref=e11]: hello',
+	"  - 'button \"Save: now\" [ref=e12]'",
+].join("\n");
+
+type FactsByTarget = Record<string, Record<string, unknown> | "fail">;
+
+interface Harness {
+	deps: PlaywrightGateDeps;
+	state: PlaywrightState;
+	asks: ApprovalAsk[];
+	calls: { tool: string; args: Record<string, unknown> }[];
+	facts: FactsByTarget;
+	answer: { current: ApprovalOutcome };
+	folders: { current: string[] | undefined };
+	judge: (tool: string, args?: Record<string, unknown>) => ReturnType<typeof judgePlaywrightCall>;
+	see: (text: string, tool?: string, args?: Record<string, unknown>) => void;
+}
+
+const PNG = Buffer.from("fake-png").toString("base64");
+
+function harness(over: Partial<PlaywrightGateDeps> = {}, facts: FactsByTarget = {}): Harness {
+	resetPlaywrightStates();
+	const state = playwrightStateFor("conv|machine");
+	const asks: ApprovalAsk[] = [];
+	const calls: Harness["calls"] = [];
+	const answer = { current: { verdict: "approved", id: "a1" } as ApprovalOutcome };
+	const folders = { current: ["/Users/me/Documents"] as string[] | undefined };
+	const h: Harness = {
+		state,
+		asks,
+		calls,
+		facts,
+		answer,
+		folders,
+		deps: {
+			call: async (tool, args): Promise<GateCallResult> => {
+				calls.push({ tool, args });
+				if (tool === "browser_take_screenshot") {
+					return {
+						text: "",
+						isError: false,
+						content: [{ type: "image", data: PNG, mimeType: "image/jpeg" }],
+					};
+				}
+				const target = String(args.target ?? "");
+				const f = h.facts[target];
+				if (f === undefined || f === "fail") return { text: "### Error\nnot found", isError: true };
+				return { text: `### Result\n\`\`\`json\n${JSON.stringify(f)}\n\`\`\``, isError: false };
+			},
+			approve: async (ask) => {
+				asks.push(ask);
+				return h.answer.current;
+			},
+			rules: { allow: [], deny: [] },
+			ceiling: "ask",
+			sharedFolders: async () => h.folders.current,
+			...over,
+		},
+		judge: (tool, args = {}) => judgePlaywrightCall(state, h.deps, tool, args),
+		see: (text, tool = "browser_snapshot", args = {}) =>
+			observePlaywrightResult(state, tool, args, { text, isError: false }),
+	};
+	h.see(page(SHOP, SNAPSHOT));
+	return h;
+}
+
+const evaluateCalls = (h: Harness) => h.calls.filter((c) => c.tool === "browser_evaluate");
+
+describe("reading Playwright MCP's results", () => {
+	it("reads refs, roles, names, link targets, the focused element and the page address", () => {
+		const text = page(SHOP, SNAPSHOT);
+		expect(parsePageUrl(text)).toBe(SHOP);
+		const snap = parseSnapshot(text);
+		expect(snap?.active).toBe("e8");
+		expect(snap?.elements.get("e3")).toMatchObject({
+			role: "link",
+			name: "More info",
+			href: "https://www.iana.org/domains/example",
+		});
+		expect(snap?.elements.get("e4")?.href).toBe("/orders");
+		expect(snap?.elements.get("e5")).toMatchObject({ role: "button", name: "Save" });
+		expect(snap?.elements.get("e11")).toMatchObject({ role: "textbox", name: "Notes" });
+		// A key YAML had to quote still reads.
+		expect(snap?.elements.get("e12")).toMatchObject({ role: "button", name: "Save: now" });
+		// A node with no ref is not an element a call can name.
+		expect(snap?.elements.has("e0")).toBe(false);
+	});
+
+	it("reads a frame ref, and ignores the diff section and old snapshots' format", () => {
+		const text = page(SHOP, '- button "In frame" [ref=f1e12]').replace(
+			"### Snapshot",
+			"### Snapshot r7"
+		);
+		expect(parseSnapshot(text)?.elements.get("f1e12")?.name).toBe("In frame");
+		const diff = '### Snapshot changes since r3\n```yaml\n- button "Changed" [ref=e99]\n```';
+		expect(parseSnapshot(diff)).toBeUndefined();
+	});
+
+	it("reads the open tabs and an open dialog", () => {
+		const tabs =
+			"### Open tabs\n- 0: [Shop](https://shop.example.com/)\n- 1: (current) [Docs](https://docs.example.com/a)\n### Page";
+		expect(parseTabs(tabs)).toEqual([
+			{ index: 0, current: false, title: "Shop", url: "https://shop.example.com/" },
+			{ index: 1, current: true, title: "Docs", url: "https://docs.example.com/a" },
+		]);
+		const modal =
+			'### Modal state\n- ["confirm" dialog with message "Delete this entry?"]: can be handled by the "browser_handle_dialog" tool';
+		expect(parseDialog(modal)).toEqual({ kind: "confirm", message: "Delete this entry?" });
+	});
+
+	it("reads an evaluate result's JSON", () => {
+		expect(parseEvaluateResult('### Result\n```json\n{"a":1}\n```')).toEqual({ a: 1 });
+		expect(parseEvaluateResult('{"a":2}')).toEqual({ a: 2 });
+		expect(parseEvaluateResult("nothing")).toBeUndefined();
+	});
+
+	it("asks the page for what the snapshot lacks", () => {
+		for (const fact of [
+			"form",
+			"actionHost",
+			"submits",
+			"download",
+			"editable",
+			"href",
+			"search",
+		]) {
+			expect(FACTS_FUNCTION).toContain(fact);
+		}
+	});
+});
+
+describe("the tool table: reads never ask", () => {
+	const reads: [string, Record<string, unknown>][] = [
+		["browser_snapshot", {}],
+		["browser_find", { query: "Save" }],
+		["browser_console_messages", {}],
+		["browser_network_requests", {}],
+		["browser_take_screenshot", {}],
+		["browser_wait_for", { time: 1 }],
+		["browser_hover", { target: "e5" }],
+		["browser_resize", { width: 800, height: 600 }],
+		["browser_emulate_media", {}],
+		["browser_navigate_back", {}],
+		["browser_tabs", { action: "list" }],
+		["browser_tabs", { action: "select", index: 0 }],
+	];
+	it.each(reads)("%s %j is allowed with no card and no fact call", async (tool, args) => {
+		const h = harness();
+		expect(await h.judge(tool, args)).toEqual({ allow: true });
+		expect(h.asks).toHaveLength(0);
+		expect(evaluateCalls(h)).toHaveLength(0);
+	});
+
+	it("refuses every read on a deny-listed page, but lets navigation leave it", async () => {
+		const h = harness({ rules: { allow: [], deny: ["example.com"] } });
+		const refused = await h.judge("browser_snapshot");
+		expect(refused).toMatchObject({
+			allow: false,
+			message: expect.stringContaining("may not use"),
+		});
+		expect(await h.judge("browser_navigate_back")).toEqual({ allow: true });
+		expect(await h.judge("browser_tabs", { action: "list" })).toEqual({ allow: true });
+		// Leaving is the one way out of a page the browser may not use: it still asks, like any new site.
+		expect(await h.judge("browser_navigate", { url: "https://other.test/" })).toEqual({
+			allow: true,
+		});
+		expect(h.asks[0]).toMatchObject({ reason: "new-domain" });
+	});
+});
+
+describe("the tool table: out of the ceiling and unknown tools", () => {
+	it.each(["browser_run_code_unsafe", "browser_network_request", "browser_close"])(
+		"%s is refused",
+		async (tool) => {
+			const h = harness();
+			const verdict = await h.judge(tool, {});
+			expect(verdict).toMatchObject({ allow: false, message: expect.stringContaining("REFUSED") });
+			expect(h.asks).toHaveLength(0);
+		}
+	);
+
+	it.each([
+		"browser_mouse_click_xy",
+		"browser_cookie_get",
+		"browser_localstorage_get",
+		"browser_route",
+		"browser_start_tracing",
+		"browser_something_new",
+	])("%s (never enabled, or not known) is refused, not asked about", async (tool) => {
+		const h = harness();
+		const verdict = await h.judge(tool, {});
+		expect(verdict).toMatchObject({
+			allow: false,
+			message: expect.stringContaining("not available"),
+		});
+		expect(h.asks).toHaveLength(0);
+	});
+});
+
+describe("browser_navigate", () => {
+	it("allows the first move from a blank page, and a same-site move", async () => {
+		const h = harness();
+		h.state.pageUrl = "about:blank";
+		h.state.lastSite = undefined;
+		expect(await h.judge("browser_navigate", { url: "https://shop.example.com/" })).toEqual({
+			allow: true,
+		});
+		h.see(page("https://shop.example.com/", '- button "x" [ref=e1]'));
+		expect(
+			await h.judge("browser_navigate", { url: "https://shop.example.com/orders?page=2" })
+		).toEqual({
+			allow: true,
+		});
+		expect(h.asks).toHaveLength(0);
+	});
+
+	it("asks about another site, with the reason new-domain and no site allowance", async () => {
+		const h = harness();
+		expect(await h.judge("browser_navigate", { url: "https://evil.test/login" })).toEqual({
+			allow: true,
+		});
+		expect(h.asks).toHaveLength(1);
+		expect(h.asks[0]).toMatchObject({ reason: "new-domain", site: "evil.test" });
+		expect(h.asks[0].siteScope).toBeUndefined();
+		expect(h.asks[0].screenshot).toEqual({ mime: "image/jpeg", base64: PNG });
+	});
+
+	it("does not treat the second site after a blank as a first navigation", async () => {
+		const h = harness();
+		h.see(page("about:blank", "- generic [ref=e1]"));
+		await h.judge("browser_navigate", { url: "https://evil.test/" });
+		expect(h.asks).toHaveLength(1);
+	});
+
+	it.each(["javascript:alert(1)", "data:text/html,<p>x</p>", "file:///etc/passwd", "about:blank"])(
+		"denies %s without asking",
+		async (url) => {
+			const h = harness();
+			const verdict = await h.judge("browser_navigate", { url });
+			expect(verdict).toMatchObject({
+				allow: false,
+				message: expect.stringContaining("http and https"),
+			});
+			expect(h.asks).toHaveLength(0);
+		}
+	);
+
+	it("denies a deny-listed target and lets an allow-listed one through without a card", async () => {
+		const denied = harness({ rules: { allow: [], deny: ["evil.test"] } });
+		expect(await denied.judge("browser_navigate", { url: "https://evil.test/" })).toMatchObject({
+			allow: false,
+			message: expect.stringContaining("evil.test"),
+		});
+		const allowed = harness({ rules: { allow: ["partner.test"], deny: [] } });
+		expect(await allowed.judge("browser_navigate", { url: "https://partner.test/" })).toEqual({
+			allow: true,
+		});
+		expect(allowed.asks).toHaveLength(0);
+	});
+});
+
+describe("browser_click", () => {
+	it("asks about Save (the verb), never about a chevron, and reads facts only to be sure", async () => {
+		const h = harness(
+			{},
+			{ e5: { tag: "button", type: "button" }, e6: { tag: "button", type: "button" } }
+		);
+		expect(await h.judge("browser_click", { target: "e6" })).toEqual({ allow: true });
+		expect(h.asks).toHaveLength(0);
+		expect(await h.judge("browser_click", { target: "e5" })).toEqual({ allow: true });
+		expect(h.asks).toHaveLength(1);
+		expect(h.asks[0]).toMatchObject({
+			reason: "verb",
+			sentence: 'Click "Save" on shop.example.com',
+		});
+	});
+
+	it("asks about an unlabelled-looking OK that submits a POST form, from the page's own facts", async () => {
+		const h = harness(
+			{},
+			{
+				e7: {
+					tag: "button",
+					type: "submit",
+					form: true,
+					method: "post",
+					submits: true,
+					formSubmit: true,
+					actionHost: "shop.example.com",
+				},
+			}
+		);
+		await h.judge("browser_click", { target: "e7" });
+		expect(h.asks[0]).toMatchObject({ reason: "submit" });
+		// The gate's own fact call is on the target, with the function, and is not the model's.
+		expect(evaluateCalls(h)[0].args).toMatchObject({ target: "e7", function: FACTS_FUNCTION });
+	});
+
+	it("lets a GET search button read", async () => {
+		const h = harness(
+			{},
+			{
+				e9: {
+					tag: "button",
+					type: "submit",
+					form: true,
+					method: "get",
+					submits: true,
+					formSubmit: true,
+					search: true,
+					actionHost: "shop.example.com",
+				},
+			}
+		);
+		expect(await h.judge("browser_click", { target: "e9" })).toEqual({ allow: true });
+		expect(h.asks).toHaveLength(0);
+	});
+
+	it("asks about a download and about a link to another site", async () => {
+		const h = harness(
+			{},
+			{
+				e10: { tag: "a", download: true, href: "/report.pdf" },
+				e3: { tag: "a", href: "https://www.iana.org/domains/example" },
+			}
+		);
+		await h.judge("browser_click", { target: "e10" });
+		await h.judge("browser_click", { target: "e3" });
+		expect(h.asks.map((a) => a.reason)).toEqual(["download", "new-domain"]);
+		expect(h.asks[1].site).toBe("www.iana.org");
+	});
+
+	it("asks when a form posts to another site, whatever the button says", async () => {
+		const h = harness(
+			{},
+			{
+				e7: {
+					tag: "button",
+					form: true,
+					method: "post",
+					submits: true,
+					actionHost: "pay.other.test",
+				},
+			}
+		);
+		await h.judge("browser_click", { target: "e7" });
+		expect(h.asks[0]).toMatchObject({ reason: "new-domain", site: "pay.other.test" });
+	});
+
+	it("judges a selector target by the page's facts too (text=Actions)", async () => {
+		const h = harness({}, { "text=Actions": { tag: "a", href: "javascript:void(0)" } });
+		expect(await h.judge("browser_click", { target: "text=Actions" })).toEqual({ allow: true });
+		expect(h.asks).toHaveLength(0);
+		const del = harness({}, { "text=Delete": { tag: "button", text: "Delete" } });
+		await del.judge("browser_click", { target: "text=Delete" });
+		expect(del.asks[0]).toMatchObject({ reason: "verb" });
+	});
+
+	it("asks (unknown-element) when the facts cannot be read, for a ref and for a selector", async () => {
+		const h = harness({}, { e6: "fail", "#gone": "fail" });
+		await h.judge("browser_click", { target: "e6" });
+		await h.judge("browser_click", { target: "#gone" });
+		expect(h.asks.map((a) => a.reason)).toEqual(["unknown-element", "unknown-element"]);
+	});
+
+	it("takes the target from `ref` or `selector` when a version names it so, and refuses a click with none", async () => {
+		const h = harness({}, { e6: { tag: "button" } });
+		expect(await h.judge("browser_click", { ref: "e6", element: "the Save button" })).toEqual({
+			allow: true,
+		});
+		expect(h.asks).toHaveLength(0);
+		expect(await h.judge("browser_click", { element: "Save" })).toMatchObject({ allow: false });
+	});
+
+	it("never lets the model's own `element` text decide", async () => {
+		const h = harness({}, { e5: { tag: "button" } });
+		await h.judge("browser_click", { target: "e5", element: "the harmless chevron" });
+		expect(h.asks).toHaveLength(1);
+	});
+
+	it("treats a double click and a right click like a click", async () => {
+		const h = harness({}, { e5: { tag: "button" } });
+		await h.judge("browser_click", { target: "e5", doubleClick: true });
+		await h.judge("browser_click", { target: "e5", button: "right" });
+		expect(h.asks).toHaveLength(2);
+	});
+
+	it("lets an allow-listed site through, but never a click on a deny-listed page", async () => {
+		const allowed = harness(
+			{ rules: { allow: ["example.com"], deny: [] } },
+			{ e5: { tag: "button" } }
+		);
+		expect(await allowed.judge("browser_click", { target: "e5" })).toEqual({ allow: true });
+		expect(allowed.asks).toHaveLength(0);
+		const denied = harness(
+			{ rules: { allow: [], deny: ["example.com"] } },
+			{ e6: { tag: "button" } }
+		);
+		expect(await denied.judge("browser_click", { target: "e6" })).toMatchObject({ allow: false });
+	});
+});
+
+describe("answers", () => {
+	it("a denial is a tool error the model can act on, not a stop", async () => {
+		const h = harness({}, { e5: { tag: "button" } });
+		h.answer.current = { verdict: "denied" };
+		const verdict = await h.judge("browser_click", { target: "e5" });
+		expect(verdict).toMatchObject({
+			allow: false,
+			message: expect.stringContaining("REFUSED (the user refused it)"),
+		});
+		expect(verdict).not.toHaveProperty("aborted");
+		expect((verdict as { message: string }).message).toContain("Do not retry it");
+	});
+
+	it("an unanswered card expires into the same kind of refusal", async () => {
+		const h = harness({}, { e5: { tag: "button" } });
+		h.answer.current = { verdict: "expired" };
+		expect(await h.judge("browser_click", { target: "e5" })).toMatchObject({
+			allow: false,
+			message: expect.stringContaining("nobody answered in time"),
+		});
+	});
+
+	it("a stopped turn aborts", async () => {
+		const h = harness({}, { e5: { tag: "button" } });
+		h.answer.current = { verdict: "aborted" };
+		expect(await h.judge("browser_click", { target: "e5" })).toEqual({
+			allow: false,
+			message: "Aborted by user",
+			aborted: true,
+		});
+	});
+
+	it("refuses what the page changed under the user's feet", async () => {
+		const h = harness({}, { e5: { tag: "button", form: true, method: "get", submits: false } });
+		h.deps.approve = async (ask) => {
+			h.asks.push(ask);
+			// While the card was open the button became a download link.
+			h.facts.e5 = { tag: "button", download: true };
+			return { verdict: "approved", id: "a" };
+		};
+		expect(await h.judge("browser_click", { target: "e5" })).toMatchObject({
+			allow: false,
+			message: expect.stringContaining("page changed"),
+		});
+	});
+
+	it("refuses a commit when there is nobody to ask, and when the run is unattended", async () => {
+		const none = harness({ approve: undefined }, { e5: { tag: "button" } });
+		expect(await none.judge("browser_click", { target: "e5" })).toMatchObject({ allow: false });
+		const away = harness({ approve: undefined, unattended: true }, { e5: { tag: "button" } });
+		expect(await away.judge("browser_click", { target: "e5" })).toMatchObject({
+			allow: false,
+			message: expect.stringContaining("nobody is here"),
+		});
+	});
+
+	it("leaves out a screenshot that could not be taken", async () => {
+		const h = harness({}, { e5: { tag: "button" } });
+		const call = h.deps.call;
+		h.deps.call = async (tool, args) => {
+			if (tool === "browser_take_screenshot") throw new Error("no page");
+			return call(tool, args);
+		};
+		await h.judge("browser_click", { target: "e5" });
+		expect(h.asks[0].screenshot).toBeUndefined();
+	});
+});
+
+describe("browser_type, browser_fill_form, browser_select_option", () => {
+	it("typing without Enter never asks and reads no facts", async () => {
+		const h = harness();
+		expect(await h.judge("browser_type", { target: "e11", text: "hello" })).toEqual({
+			allow: true,
+		});
+		expect(await h.judge("browser_type", { target: "e11", text: "hello", slowly: true })).toEqual({
+			allow: true,
+		});
+		expect(h.asks).toHaveLength(0);
+		expect(evaluateCalls(h)).toHaveLength(0);
+	});
+
+	it("submit:true into a GET search box reads; into anything else asks (submit)", async () => {
+		const h = harness(
+			{},
+			{
+				e8: {
+					tag: "input",
+					type: "search",
+					form: true,
+					method: "get",
+					search: true,
+					formSubmit: true,
+					actionHost: "shop.example.com",
+				},
+				e11: {
+					tag: "input",
+					type: "text",
+					form: true,
+					method: "post",
+					formSubmit: true,
+					actionHost: "shop.example.com",
+				},
+			}
+		);
+		expect(await h.judge("browser_type", { target: "e8", text: "shoes", submit: true })).toEqual({
+			allow: true,
+		});
+		expect(h.asks).toHaveLength(0);
+		await h.judge("browser_type", { target: "e11", text: "note", submit: true });
+		expect(h.asks).toHaveLength(1);
+		expect(h.asks[0]).toMatchObject({
+			reason: "submit",
+			sentence: expect.stringContaining("and press Enter"),
+		});
+	});
+
+	it("submit:true into a rich-text editor asks", async () => {
+		const h = harness({}, { "#msg": { tag: "div", editable: true } });
+		await h.judge("browser_type", { target: "#msg", text: "hi", submit: true });
+		expect(h.asks[0]).toMatchObject({ reason: "submit" });
+	});
+
+	it("fill_form and select_option are input: allowed, no card", async () => {
+		const h = harness();
+		expect(
+			await h.judge("browser_fill_form", {
+				fields: [{ name: "Notes", type: "textbox", target: "e11", value: "x" }],
+			})
+		).toEqual({ allow: true });
+		expect(await h.judge("browser_select_option", { target: "e11", values: ["a"] })).toEqual({
+			allow: true,
+		});
+		expect(h.asks).toHaveLength(0);
+	});
+});
+
+describe("browser_press_key", () => {
+	it("Enter with no known focus asks (unknown-element)", async () => {
+		const h = harness();
+		h.state.focus = undefined;
+		await h.judge("browser_press_key", { key: "Enter" });
+		expect(h.asks).toHaveLength(1);
+		expect(h.asks[0]).toMatchObject({ reason: "unknown-element" });
+		// The element-less ask can never be allowed for the whole site.
+		expect(h.asks[0].siteScope).toBeUndefined();
+	});
+
+	it("Enter in the focused GET search box (from the snapshot's [active]) reads", async () => {
+		const h = harness(
+			{},
+			{
+				e8: {
+					tag: "input",
+					type: "search",
+					form: true,
+					method: "get",
+					search: true,
+					formSubmit: true,
+					actionHost: "shop.example.com",
+				},
+			}
+		);
+		expect(h.state.focus).toBe("e8");
+		expect(await h.judge("browser_press_key", { key: "Enter" })).toEqual({ allow: true });
+		expect(h.asks).toHaveLength(0);
+	});
+
+	it("Enter after typing into a field the gate saw typed into uses that field's facts", async () => {
+		const h = harness(
+			{},
+			{
+				e11: {
+					tag: "input",
+					type: "text",
+					form: true,
+					method: "post",
+					formSubmit: true,
+					actionHost: "shop.example.com",
+				},
+			}
+		);
+		h.see("### Result\nTyped", "browser_type", { target: "e11", text: "x" });
+		expect(h.state.focus).toBe("e11");
+		await h.judge("browser_press_key", { key: "Enter" });
+		expect(h.asks[0]).toMatchObject({ reason: "submit" });
+	});
+
+	it("Enter with focus on a Save button is a click on it", async () => {
+		const h = harness({}, { e5: { tag: "button" } });
+		h.state.focus = "e5";
+		await h.judge("browser_press_key", { key: "Enter" });
+		expect(h.asks[0]).toMatchObject({ reason: "verb" });
+	});
+
+	it("Control+Enter asks (submit); a model script moving focus forgets it", async () => {
+		const h = harness({}, { e8: { tag: "input", type: "search", search: true } });
+		await h.judge("browser_press_key", { key: "Control+Enter" });
+		expect(h.asks[0]).toMatchObject({ reason: "submit" });
+		h.see("### Result\n1", "browser_evaluate", {});
+		expect(h.state.focus).toBeUndefined();
+	});
+
+	it("allows navigation and editing keys, and denies the clipboard", async () => {
+		const h = harness();
+		for (const key of ["ArrowDown", "Tab", "Escape", "a"]) {
+			expect(await h.judge("browser_press_key", { key })).toEqual({ allow: true });
+		}
+		expect(h.asks).toHaveLength(0);
+		expect(await h.judge("browser_press_key", { key: "Control+C" })).toMatchObject({
+			allow: false,
+			message: expect.stringContaining("clipboard"),
+		});
+	});
+});
+
+describe("drag, drop, upload, dialogs", () => {
+	it("browser_drag always asks", async () => {
+		const h = harness();
+		expect(
+			await h.judge("browser_drag", {
+				startElement: "Row 1",
+				startTarget: "e5",
+				endElement: "Row 3",
+				endTarget: "e6",
+			})
+		).toEqual({ allow: true });
+		expect(h.asks[0]).toMatchObject({ reason: "drag", sentence: expect.stringContaining("Row 1") });
+	});
+
+	it("browser_drop with files asks as an upload, only for shared folders", async () => {
+		const h = harness();
+		expect(
+			await h.judge("browser_drop", { target: "e5", paths: ["/Users/me/Documents/a.pdf"] })
+		).toEqual({ allow: true });
+		expect(h.asks[0]).toMatchObject({ reason: "upload" });
+		const outside = await h.judge("browser_drop", { target: "e5", paths: ["/etc/passwd"] });
+		expect(outside).toMatchObject({ allow: false, message: expect.stringContaining("shares") });
+		expect(h.asks).toHaveLength(1);
+	});
+
+	it("browser_drop with only data asks as a drag", async () => {
+		const h = harness();
+		await h.judge("browser_drop", { target: "e5", data: { "text/plain": "x" } });
+		expect(h.asks[0]).toMatchObject({ reason: "drag" });
+	});
+
+	it("browser_file_upload: no paths cancels the chooser; paths always ask, even on an allow-listed site", async () => {
+		const h = harness({ rules: { allow: ["example.com"], deny: [] } });
+		expect(await h.judge("browser_file_upload", {})).toEqual({ allow: true });
+		expect(h.asks).toHaveLength(0);
+		expect(
+			await h.judge("browser_file_upload", { paths: ["/Users/me/Documents/invoice.pdf"] })
+		).toEqual({ allow: true });
+		expect(h.asks).toHaveLength(1);
+		expect(h.asks[0]).toMatchObject({
+			reason: "upload",
+			sentence: expect.stringContaining("invoice.pdf"),
+		});
+		expect(h.asks[0].siteScope).toBeUndefined();
+	});
+
+	it("browser_file_upload refuses paths outside a shared folder, traversal, and an unreadable folder list", async () => {
+		const h = harness();
+		for (const path of [
+			"/Users/me/.ssh/id_rsa",
+			"/Users/me/Documents/../.ssh/id_rsa",
+			"/Users/me/DocumentsX/a.pdf",
+			"relative.pdf",
+		]) {
+			expect(await h.judge("browser_file_upload", { paths: [path] })).toMatchObject({
+				allow: false,
+			});
+		}
+		h.folders.current = undefined;
+		expect(
+			await h.judge("browser_file_upload", { paths: ["/Users/me/Documents/a.pdf"] })
+		).toMatchObject({
+			allow: false,
+			message: expect.stringContaining("could not check"),
+		});
+		expect(h.asks).toHaveLength(0);
+	});
+
+	it("insideShared compares whole path segments, and Windows paths case-insensitively", () => {
+		expect(insideShared("/a/b/c.txt", ["/a/b"])).toBe(true);
+		expect(insideShared("/a/bc/c.txt", ["/a/b"])).toBe(false);
+		expect(insideShared("C:\\Users\\Me\\Docs\\x.pdf", ["c:/users/me/docs"])).toBe(true);
+		expect(insideShared("/a/b/../c", ["/a/b"])).toBe(false);
+	});
+
+	it("browser_handle_dialog: accept asks with the dialog's own words, dismiss reads", async () => {
+		const h = harness();
+		h.see(
+			page(
+				SHOP,
+				'- button "x" [ref=e1]',
+				'### Modal state\n- ["confirm" dialog with message "Delete this entry?"]: can be handled by the "browser_handle_dialog" tool'
+			)
+		);
+		expect(await h.judge("browser_handle_dialog", { accept: false })).toEqual({ allow: true });
+		expect(h.asks).toHaveLength(0);
+		await h.judge("browser_handle_dialog", { accept: true });
+		expect(h.asks[0]).toMatchObject({
+			reason: "dialog",
+			sentence: expect.stringContaining("Delete this entry?"),
+		});
+		await h.judge("browser_handle_dialog", { accept: true, promptText: "yes" });
+		expect(h.asks).toHaveLength(2);
+	});
+});
+
+describe("browser_evaluate (owner decision 1)", () => {
+	const fn = "() => document.querySelector('form').submit()";
+
+	it("asks, showing the script, and offers 'allow on this site for this chat'", async () => {
+		const h = harness();
+		expect(await h.judge("browser_evaluate", { function: fn })).toEqual({ allow: true });
+		expect(h.asks).toHaveLength(1);
+		expect(h.asks[0]).toMatchObject({ reason: "script", siteScope: true });
+		expect(h.asks[0].sentence).toContain("form').submit()");
+	});
+
+	it("the site allowance lets the next scripts through on that site only, for this chat", async () => {
+		const h = harness();
+		h.answer.current = { verdict: "approved", id: "a", scope: "site" };
+		await h.judge("browser_evaluate", { function: fn });
+		expect(h.asks).toHaveLength(1);
+		expect(await h.judge("browser_evaluate", { function: "() => 1" })).toEqual({ allow: true });
+		expect(h.asks).toHaveLength(1);
+		// Another site asks again.
+		h.see(page("https://other.example.org/", '- button "x" [ref=e1]'));
+		await h.judge("browser_evaluate", { function: "() => 1" });
+		expect(h.asks).toHaveLength(2);
+		// Another chat asks again.
+		const other = harness();
+		await other.judge("browser_evaluate", { function: "() => 1" });
+		expect(other.asks).toHaveLength(1);
+	});
+
+	it("remembers the allowance in the store the browse tool shares, and reads it back there", async () => {
+		const stored = new Set<string>();
+		const scopes = {
+			has: vi.fn(async (k: string) => stored.has(k)),
+			add: vi.fn(async (k: string) => void stored.add(k)),
+		};
+		const a = harness({ scopes });
+		a.answer.current = { verdict: "approved", id: "a", scope: "site" };
+		await a.judge("browser_evaluate", { function: fn });
+		expect(scopes.add).toHaveBeenCalledWith("https://shop.example.com|script");
+		// A fresh process (no in-memory state) still finds it.
+		const b = harness({ scopes });
+		expect(await b.judge("browser_evaluate", { function: fn })).toEqual({ allow: true });
+		expect(b.asks).toHaveLength(0);
+	});
+
+	it("an administrator's allow list lets it through; a deny list refuses; unattended refuses", async () => {
+		const allowed = harness({ rules: { allow: ["example.com"], deny: [] } });
+		expect(await allowed.judge("browser_evaluate", { function: fn })).toEqual({ allow: true });
+		expect(allowed.asks).toHaveLength(0);
+		const denied = harness({ rules: { allow: [], deny: ["example.com"] } });
+		expect(await denied.judge("browser_evaluate", { function: fn })).toMatchObject({
+			allow: false,
+		});
+		const away = harness({ approve: undefined, unattended: true });
+		expect(await away.judge("browser_evaluate", { function: fn })).toMatchObject({ allow: false });
+	});
+
+	it("the gate's own fact reads are not the model's: they never ask", async () => {
+		const h = harness({}, { e6: { tag: "button" } });
+		await h.judge("browser_click", { target: "e6" });
+		expect(evaluateCalls(h)).toHaveLength(1);
+		expect(h.asks).toHaveLength(0);
+	});
+});
+
+describe("browser_tabs and the owned-tab record", () => {
+	it("a new tab to another site asks like a navigation; to the same site, or blank, it does not", async () => {
+		const h = harness();
+		expect(await h.judge("browser_tabs", { action: "new" })).toEqual({ allow: true });
+		expect(
+			await h.judge("browser_tabs", { action: "new", url: "https://shop.example.com/x" })
+		).toEqual({ allow: true });
+		expect(h.asks).toHaveLength(0);
+		await h.judge("browser_tabs", { action: "new", url: "https://evil.test/" });
+		expect(h.asks[0]).toMatchObject({ reason: "new-domain" });
+	});
+
+	it("javascript: in a new tab is denied", async () => {
+		const h = harness();
+		expect(
+			await h.judge("browser_tabs", { action: "new", url: "javascript:alert(1)" })
+		).toMatchObject({ allow: false });
+	});
+
+	it("closing a tab the task opened is allowed; the user's own tab asks (user-tab), never covered by an allow list", async () => {
+		const h = harness({ rules: { allow: ["example.com", "docs.example.com"], deny: [] } });
+		const list = (current: number, n: number) =>
+			"### Open tabs\n" +
+			Array.from(
+				{ length: n },
+				(_, i) =>
+					`- ${i}:${i === current ? " (current)" : ""} [Tab ${i}](https://docs.example.com/${i})`
+			).join("\n");
+		h.see(list(0, 1), "browser_tabs", { action: "list" });
+		h.see(list(1, 2), "browser_tabs", { action: "new" });
+		expect(h.state.ownedTabs.has(1)).toBe(true);
+		expect(await h.judge("browser_tabs", { action: "close", index: 1 })).toEqual({ allow: true });
+		expect(h.asks).toHaveLength(0);
+		await h.judge("browser_tabs", { action: "close", index: 0 });
+		expect(h.asks).toHaveLength(1);
+		expect(h.asks[0]).toMatchObject({
+			reason: "user-tab",
+			sentence: expect.stringContaining("Tab 0"),
+		});
+	});
+
+	it("closing with no index closes the current tab: asks unless the task opened it", async () => {
+		const h = harness();
+		h.see("### Open tabs\n- 0: (current) [Mine](https://mine.test/)", "browser_tabs", {
+			action: "list",
+		});
+		await h.judge("browser_tabs", { action: "close" });
+		expect(h.asks).toHaveLength(1);
+	});
+
+	it("indexes shift when a tab closes, and a tab the page opened or closed on its own clears the record", () => {
+		const h = harness();
+		const list = (n: number, current: number) =>
+			"### Open tabs\n" +
+			Array.from(
+				{ length: n },
+				(_, i) => `- ${i}:${i === current ? " (current)" : ""} [T](https://a.test/${i})`
+			).join("\n");
+		h.see(list(1, 0), "browser_tabs", { action: "list" });
+		h.see(list(2, 1), "browser_tabs", { action: "new" });
+		h.see(list(3, 2), "browser_tabs", { action: "new" });
+		expect([...h.state.ownedTabs].sort()).toEqual([1, 2]);
+		h.see(list(2, 0), "browser_tabs", { action: "close", index: 1 });
+		expect([...h.state.ownedTabs]).toEqual([1]);
+		h.see(page(SHOP, '- button "x" [ref=e1]', list(3, 0)));
+		expect(h.state.ownedTabs.size).toBe(0);
+	});
+
+	it("refuses an action it does not know", async () => {
+		const h = harness();
+		expect(await h.judge("browser_tabs", { action: "pin" })).toMatchObject({ allow: false });
+	});
+});
+
+describe("the gate agrees with ADR 0131's classifier on the same facts", () => {
+	const el = (over: Partial<SnapshotElement>): SnapshotElement => ({
+		ref: "e1",
+		role: "button",
+		name: "",
+		...over,
+	});
+	const vectors: [string, SnapshotElement][] = [
+		["add to cart is not a purchase", el({ name: "Add to cart" })],
+		[
+			"payment methods is not a verb",
+			el({ role: "link", name: "Payment methods", href: "/payments" }),
+		],
+		["pay now", el({ name: "Pay €120" })],
+		["delete", el({ name: "Delete" })],
+		["a chevron", el({ name: "⌄" })],
+		["a symbol-only button titled Delete", el({ name: "", hint: "Delete" })],
+		[
+			"a POST form submit",
+			el({
+				name: "Go",
+				submits: true,
+				form: "f",
+				formMethod: "post",
+				formActionHost: "shop.example.com",
+			}),
+		],
+		["a symbol-only submit", el({ name: "→", submits: true, form: "f", formMethod: "post" })],
+		[
+			"a GET form's button",
+			el({
+				name: "Search",
+				submits: true,
+				form: "f",
+				formMethod: "get",
+				search: true,
+				formActionHost: "shop.example.com",
+			}),
+		],
+		[
+			"a GET form's button that sends",
+			el({
+				name: "Send",
+				submits: true,
+				form: "f",
+				formMethod: "get",
+				formActionHost: "shop.example.com",
+			}),
+		],
+		["a download", el({ role: "link", name: "Report", href: "/r.pdf", download: true })],
+		[
+			"a link to another site",
+			el({ role: "link", name: "Docs", href: "https://docs.other.test/" }),
+		],
+		["a link on the same site", el({ role: "link", name: "Orders", href: "/orders" })],
+		[
+			"a javascript:void(0) toggle",
+			el({ role: "link", name: "Actions", href: "javascript:void(0)" }),
+		],
+		["javascript: with code", el({ role: "link", name: "x", href: "javascript:alert(1)" })],
+		["a tab", el({ role: "tab", name: "Details" })],
+		[
+			"a form posting to another site",
+			el({
+				name: "Next",
+				submits: true,
+				form: "f",
+				formMethod: "post",
+				formActionHost: "evil.test",
+			}),
+		],
+	];
+	it.each(vectors)("click on %s", async (_label, element) => {
+		const facts = {
+			tag: element.role === "link" ? "a" : "button",
+			type: element.submits ? "submit" : "button",
+			form: Boolean(element.form),
+			method: element.formMethod,
+			actionHost: element.formActionHost,
+			submits: element.submits,
+			formSubmit: element.formSubmit,
+			search: element.search,
+			editable: element.editable,
+			download: element.download,
+			href: element.href ?? null,
+			label: "",
+			text: element.name,
+			hint: element.hint,
+		};
+		const h = harness({}, { e50: facts });
+		h.state.refs.set("e50", {
+			ref: "e50",
+			role: element.role,
+			name: element.name,
+			...(element.href ? { href: element.href } : {}),
+		});
+		const expected = decide({
+			classification: classifyAction(
+				{ type: "click", ref: "e50" },
+				{ element: { ...element, ref: "e50" }, currentUrl: SHOP }
+			),
+			currentHost: "shop.example.com",
+			rules: { allow: [], deny: [] },
+			ceiling: "ask",
+		});
+		const verdict = await h.judge("browser_click", { target: "e50" });
+		expect(h.asks.length > 0 ? "ask" : verdict.allow ? "allow" : "deny").toBe(expected.verdict);
+	});
+});
+
+describe("one browser, one call at a time", () => {
+	it("serves callers in the order they asked, whatever they take", async () => {
+		resetPlaywrightStates();
+		const state = playwrightStateFor("k");
+		const order: string[] = [];
+		const run = async (name: string, ms: number) => {
+			const release = await enterPlaywright(state);
+			order.push(`${name} in`);
+			await new Promise((r) => setTimeout(r, ms));
+			order.push(`${name} out`);
+			release();
+		};
+		await Promise.all([run("a", 20), run("b", 1), run("c", 1)]);
+		expect(order).toEqual(["a in", "a out", "b in", "b out", "c in", "c out"]);
+	});
+});
+
+beforeEach(() => resetPlaywrightStates());
+
+describe("against Playwright MCP's real outputs (the recorded fixture)", () => {
+	/** Feed the recorded calls to the gate in order, as the hook does after each result. */
+	function replay(upTo: string): Harness {
+		const h = harness();
+		h.state.refs.clear();
+		h.state.pageUrl = undefined;
+		h.state.lastSite = undefined;
+		h.state.tabs = [];
+		for (const c of RECORDED) {
+			const r = recorded(c.label);
+			h.see(r.text, c.tool, c.arguments);
+			if (c.label === upTo) break;
+		}
+		return h;
+	}
+
+	it("learns the page, the refs and the link targets from browser_snapshot", () => {
+		const h = replay("snapshot");
+		expect(h.state.pageUrl).toBe("http://127.0.0.1:PORT/");
+		expect(h.state.refs.get("e7")).toMatchObject({ role: "button", name: "Save" });
+		expect(h.state.refs.get("e6")).toMatchObject({ role: "textbox", name: "Name" });
+		expect(h.state.refs.get("e3")).toMatchObject({
+			role: "link",
+			name: "Other page",
+			href: "other.html",
+		});
+		// The document's own [active] is no focused control.
+		expect(h.state.focus).toBeUndefined();
+	});
+
+	it("an acting result that links the snapshot file instead of printing it leaves the cache alone", () => {
+		const h = replay("snapshot");
+		const refs = new Map(h.state.refs);
+		h.see(recorded("click_button").text, "browser_click", { target: "e8" });
+		expect(h.state.refs).toEqual(refs);
+		expect(parseSnapshot(recorded("click_button").text)).toBeUndefined();
+	});
+
+	it("reads a page change from an acting result's Page section", () => {
+		const h = replay("click_submit");
+		expect(h.state.pageUrl).toBe("http://127.0.0.1:PORT/submit");
+	});
+
+	it("reads the real evaluate format (unfenced JSON after ### Result)", () => {
+		expect(parseEvaluateResult(recorded("evaluate_on_element").text)).toMatchObject({
+			tag: "INPUT",
+			form: true,
+			method: "post",
+		});
+		expect(parseEvaluateResult(recorded("evaluate").text)).toBe("Cerea test page / clicked");
+	});
+
+	it("reads tabs from browser_tabs' Result section, owns the one it opened, and follows a close", () => {
+		const h = harness();
+		h.state.tabs = [];
+		h.see(recorded("tabs_list").text, "browser_tabs", { action: "list" });
+		expect(h.state.tabs).toEqual([
+			{ index: 0, current: true, title: "Cerea test page", url: "http://127.0.0.1:PORT/" },
+		]);
+		h.see(recorded("tabs_new").text, "browser_tabs", { action: "new", url: "x" });
+		expect(h.state.tabs).toHaveLength(2);
+		expect([...h.state.ownedTabs]).toEqual([1]);
+		h.see(recorded("tabs_close").text, "browser_tabs", { action: "close", index: 1 });
+		expect(h.state.tabs).toHaveLength(1);
+		expect(h.state.ownedTabs.size).toBe(0);
+	});
+
+	it("does not mistake an evaluate result for a tab list", () => {
+		const h = harness();
+		h.see(recorded("evaluate").text, "browser_evaluate", {});
+		expect(h.state.tabs).toEqual([]);
+	});
+
+	it("reads the refs browser_find listed, frame prefix and all, so a click on one is judged by its name", async () => {
+		const found = parseFound(recorded("find").text);
+		expect(found?.get("f2e7")).toMatchObject({ role: "button", name: "Save" });
+		const h = replay("find");
+		expect(h.state.refs.get("f2e7")?.name).toBe("Save");
+		h.facts.f2e7 = { tag: "button", label: "", text: "Save" };
+		await h.judge("browser_click", { target: "f2e7" });
+		expect(h.asks[0]).toMatchObject({ reason: "verb" });
+	});
+
+	it("takes the card's picture from the real screenshot result's image block", async () => {
+		const shot = recorded("take_screenshot");
+		const block = shot.result.content.find((b) => b.type === "image");
+		expect(block?.mimeType).toBe("image/png");
+		const h = harness({}, { e7: { tag: "button", text: "Save" } });
+		const call = h.deps.call;
+		h.deps.call = async (tool, args) =>
+			tool === "browser_take_screenshot"
+				? { text: shot.text, isError: false, content: shot.result.content }
+				: call(tool, args);
+		await h.judge("browser_click", { target: "e7" });
+		expect(h.asks[0].screenshot?.mime).toBe("image/png");
+	});
+
+	it("a stale ref fails in Playwright, not in the gate: the gate asks (unknown-element) rather than guess", async () => {
+		const stale = recorded("click_stale_ref");
+		expect(stale.isError).toBe(true);
+		const h = replay("snapshot");
+		await h.judge("browser_click", { target: "e999" });
+		expect(h.asks[0]).toMatchObject({ reason: "unknown-element" });
+	});
+
+	it("Save in the recorded page's POST form asks; Count does not; Enter after the Count click is a click on it, from the diff's [active]", async () => {
+		const h = replay("snapshot");
+		h.facts.e7 = {
+			tag: "button",
+			type: "submit",
+			form: true,
+			method: "post",
+			submits: true,
+			formSubmit: true,
+			actionHost: "127.0.0.1:PORT",
+			label: "",
+			text: "Save",
+		};
+		h.facts.e8 = { tag: "button", type: "button", form: false, label: "", text: "Count" };
+		await h.judge("browser_click", { target: "e7" });
+		expect(h.asks.map((a) => a.reason)).toEqual(["submit"]);
+		await h.judge("browser_click", { target: "e8" });
+		expect(h.asks).toHaveLength(1);
+		h.see(recorded("click_button").text, "browser_click", { target: "e8" });
+		// The real diff marks the Count button [active]: Enter on it is a click on a plain button.
+		expect(h.state.focus).toBe("e8");
+		h.facts.e8 = { tag: "button", type: "button", label: "", text: "Count" };
+		expect(await h.judge("browser_press_key", { key: "Enter" })).toEqual({ allow: true });
+		expect(h.asks.map((a) => a.reason)).toEqual(["submit"]);
+	});
+
+	it("a click on a field remembers it as the focus; on a button or after a page change, it does not", () => {
+		const h = replay("snapshot");
+		h.see("### Ran Playwright code", "browser_click", { target: "e6" });
+		expect(h.state.focus).toBe("e6");
+		h.see("### Ran Playwright code", "browser_click", { target: "e7" });
+		expect(h.state.focus).toBeUndefined();
+		h.see("### Ran Playwright code", "browser_click", { target: "e6" });
+		h.see(recorded("click_submit").text, "browser_click", { target: "e7" });
+		expect(h.state.focus).toBeUndefined();
+	});
+});
+
+describe("what the page says now beats what the snapshot said", () => {
+	it("a ref the snapshot called a chevron whose button now says Delete asks", async () => {
+		const h = harness({}, { e6: { tag: "button", label: "", text: "Delete" } });
+		await h.judge("browser_click", { target: "e6" });
+		expect(h.asks[0]).toMatchObject({ reason: "verb" });
+	});
+
+	it("a Close-labelled control whose text says Pay asks: both names count", async () => {
+		const h = harness({}, { e6: { tag: "button", label: "Close", text: "Pay now" } });
+		await h.judge("browser_click", { target: "e6" });
+		expect(h.asks[0]).toMatchObject({ reason: "verb" });
+	});
+
+	it("never names an element by what a person typed in it", async () => {
+		const h = harness(
+			{},
+			{
+				e11: {
+					tag: "input",
+					type: "password",
+					form: true,
+					method: "post",
+					formSubmit: true,
+					label: "",
+					text: "",
+				},
+			}
+		);
+		await h.judge("browser_type", { target: "e11", text: "hunter2 delete", submit: true });
+		expect(h.asks[0].sentence).not.toContain("hunter2");
+		expect(FACTS_FUNCTION).toContain("tag === 'input' ?");
+	});
+});
+
+describe("diffs and frames (recorded from a real Kimai run, trimmed)", () => {
+	const KIMAI_FRAME = [
+		"### Page",
+		"- Page URL: http://localhost:38081/en/timesheet/",
+		"### Snapshot r2",
+		"```yaml",
+		"- generic [active] [ref=f1e1]:",
+		"  - list [ref=f1e9]:",
+		"    - listitem [ref=f1e10]:",
+		'      - link "Dashboard" [ref=f1e11] [cursor=pointer]:',
+		"        - /url: /en/dashboard/",
+		"        - generic [ref=f1e14]: Dashboard",
+		'      - button "Time Tracking" [expanded] [ref=f1e16] [cursor=pointer]',
+		'  - checkbox "Add entry to batch update list" [ref=f1e149]',
+		'  - link "Actions" [ref=f1e165]:',
+		'    - /url: "#"',
+		"```",
+	].join("\n");
+	const KIMAI_DIFF = [
+		"### Page",
+		"- Page URL: http://localhost:38081/en/timesheet/",
+		"### Snapshot r3",
+		"- [Snapshot](out/page-1.yml)",
+		"### Snapshot changes since r2",
+		"```diff",
+		"- - generic [active] [ref=f1e1]:",
+		"+ - generic [ref=f1e1]:",
+		"    - generic [ref=f1e2]:",
+		'-     - checkbox "Add entry to batch update list" [ref=f1e149]',
+		'-     - link "Actions" [ref=f1e165]:',
+		'-       - /url: "#"',
+		'+     - checkbox "Add entry to batch update list" [ref=f1e149]',
+		'+     - button "Delete entry" [ref=f1e301]',
+		'+     - textbox "Description" [active] [ref=f1e302]',
+		"```",
+	].join("\n");
+
+	it("reads frame-prefixed refs, an unnamed role with attributes, and quoted /url values", () => {
+		const snap = parseSnapshot(KIMAI_FRAME);
+		expect(snap?.elements.get("f1e11")).toMatchObject({
+			role: "link",
+			name: "Dashboard",
+			href: "/en/dashboard/",
+		});
+		expect(snap?.elements.get("f1e9")).toMatchObject({ role: "list", name: "" });
+		expect(snap?.elements.get("f1e165")?.href).toBe("#");
+		expect(snap?.elements.get("f1e16")?.name).toBe("Time Tracking");
+		expect(snap?.active).toBeUndefined();
+	});
+
+	it("applies a diff: new refs in, gone refs out, a ref that is removed and re-added stays, focus follows", () => {
+		const h = harness();
+		h.state.refs.clear();
+		h.see(KIMAI_FRAME);
+		h.see(KIMAI_DIFF, "browser_click", { target: "f1e165" });
+		expect(h.state.refs.get("f1e301")).toMatchObject({ role: "button", name: "Delete entry" });
+		expect(h.state.refs.has("f1e149")).toBe(true);
+		expect(h.state.refs.has("f1e165")).toBe(false);
+		expect(h.state.focus).toBe("f1e302");
+	});
+
+	it("a diff that only drops focus clears it; one with no snapshot and no change leaves the cache", () => {
+		const h = harness();
+		h.see(KIMAI_FRAME);
+		h.state.focus = "f1e11";
+		h.see(
+			'### Snapshot changes since r2\n```diff\n- - link "Dashboard" [active] [ref=f1e11]\n```',
+			"browser_press_key",
+			{ key: "Tab" }
+		);
+		expect(h.state.focus).toBeUndefined();
+		const refs = h.state.refs.size;
+		h.see("### Snapshot changes since r3\n- None", "browser_press_key", { key: "Tab" });
+		expect(h.state.refs.size).toBe(refs);
+	});
+
+	it("after a page change with no snapshot the old refs are forgotten: the page's own facts name the element", async () => {
+		const h = harness({}, { e5: { tag: "button", label: "", text: "Delete" } });
+		expect(h.state.refs.get("e5")?.name).toBe("Save");
+		h.see(recorded("click_submit").text.replace("PORT", "8080"), "browser_click", { target: "e7" });
+		expect(h.state.refs.size).toBe(0);
+		await h.judge("browser_click", { target: "e5" });
+		expect(h.asks[0]).toMatchObject({ reason: "verb", sentence: 'Click "Delete" on 127.0.0.1' });
+	});
+
+	it("an unknown ref gets its role and name from the page, and a control the page cannot describe asks", async () => {
+		const h = harness(
+			{},
+			{ f1e999: { tag: "div", role: "button", label: "Remove row", text: "" }, f1e998: "fail" }
+		);
+		await h.judge("browser_click", { target: "f1e999" });
+		await h.judge("browser_click", { target: "f1e998" });
+		expect(h.asks.map((a) => a.reason)).toEqual(["verb", "unknown-element"]);
+	});
+});

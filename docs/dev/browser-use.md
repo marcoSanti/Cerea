@@ -174,3 +174,34 @@ exactly `true`; user docs in `docs/browser-use.md`. What is not obvious:
   `CHAT_BROWSER_MODEL` is set, else the chat's. Before 2026-12-02 a configured browser model was
   always text-only (`vision: false`), and a chat model that took images but had tool images switched off was text-only too. The card (`MessageBrowseUpdate.vision`) and the result
   (`page_view`, `BrowseResult.sees_screenshots`) say which.
+
+## The Playwright gate (ADR 0144)
+
+Code: `src/lib/server/browser/playwrightGate.ts`; hook: `toolInvocation.ts` (the `cerea-playwright`
+server is skipped by `approvalTargetFor` and gated in the dispatch). The managed server has no hook
+of its own, so every call to it is judged in Cerea before `tools/call`:
+
+- **What it knows.** Per conversation and machine, from results only: ref to role, name and `/url`
+  (the `browser_snapshot` YAML and `browser_find`), the `Page URL:` line, the open tabs, the dialog,
+  the focused field. Acting results link the snapshot file instead of printing it (0.0.87's
+  default), with a small `### Snapshot changes since rN` diff: the gate applies the diff (removed
+  refs out, added refs in, `[active]` is the focus), forgets every ref when the page address changes
+  with no snapshot, and for any ref it does not know takes role and name from its own fact read (an
+  unreadable element asks). Frame refs (`f1e12`) are refs like any other. Calls to one browser run one at a time.
+- **Element facts** (form, method, action host, submit, download, contenteditable, search) come from
+  the gate's own `browser_evaluate` on the target, never from the model's `element` text. Its
+  `FACTS_FUNCTION` lifts the target to its control, names it by the snapshot's name plus the page's
+  own label and text (never a field's value), and a failed read is `metaUnknown` (a commit). These
+  calls are not gated and never reach the transcript. A page that patches its own prototypes can
+  lie to them; the machine's `allowedTools` is the only runtime-side limit.
+- **Decision.** The call becomes a `BrowserAction` and `classifyAction` and `decide` run unchanged,
+  with `browserSettings().rules` and `ceilingOf(policy)`. What has no `BrowserAction` (script, drag,
+  dialog, upload by path, closing a tab) goes straight to `decide` with the reasons `script`,
+  `drag`, `dialog`, `upload`, `user-tab`. A refusal is an ordinary tool error, never a stopped turn.
+- **Asking** is `createElicitationApprover` (the card waits in process, like a sub-agent's), with a
+  `browser_take_screenshot` of the target. "Allow on this site for this chat" is offered for the
+  model's own scripts (`<origin>|script`) and kept in the same store as the browse tool's.
+- **Not in the gate:** `browser_run_code_unsafe`, `browser_network_request` and `browser_close` are
+  refused if they ever arrive (galopin takes them out of `allowedTools`); any tool the table does
+  not name is refused. The recorded real outputs the tests replay are
+  `__fixtures__/playwright-mcp-outputs.json`; regenerate them with the pin.
