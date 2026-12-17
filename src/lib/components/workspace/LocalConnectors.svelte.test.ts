@@ -386,6 +386,33 @@ describe("LocalConnectors", () => {
 			expect(openButton(screen)).toBeNull();
 		});
 
+		it("names the Playwright browser's state: ready, in use, offline, with no Open browser or default", async () => {
+			stubApi(() => [
+				machine({ id: "m1", name: "a", browser: "ready", browserEngine: "playwright" }),
+				machine({ id: "m2", name: "b", browser: "busy", browserEngine: "playwright" }),
+				machine({
+					id: "m3",
+					name: "c",
+					browser: "offline",
+					browserEngine: "playwright",
+					online: false,
+				}),
+			]);
+			const screen = mount({ browserUseEnabled: true });
+			await expect.element(screen.getByText("Browser: ready (Playwright)")).toBeInTheDocument();
+			expect(text(screen)).toContain("Browser: in use by a task (Playwright)");
+			expect(text(screen)).toContain("Browser: set up but not running (Playwright)");
+			expect(openButton(screen)).toBeNull();
+			expect(text(screen)).not.toContain("Use for browsing by default");
+		});
+
+		it("shows our browser's in-use state too, with Open browser held back while a task has it", async () => {
+			stubApi(() => [machine({ id: "m1", name: "a", browser: "busy", browserEngine: "cerea" })]);
+			const screen = mount({ browserUseEnabled: true });
+			await expect.element(screen.getByText("Browser: in use by a task")).toBeInTheDocument();
+			expect(openButton(screen)?.hasAttribute("disabled")).toBe(true);
+		});
+
 		it("opens a page tied to no chat, and says where", async () => {
 			const seen: Seen[] = [];
 			stubApi(

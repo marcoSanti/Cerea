@@ -255,6 +255,14 @@ func (mc *machine) filesBuiltin(stateDir string) *mcpconn.Builtin {
 		},
 		Deny:    mc.pol.EffectiveFileDeny(),
 		Version: agentVersion,
+		// The Playwright engine's download folder, read only, for read_download (ADR 0144).
+		Downloads: func() string {
+			out := pathsFor(stateDir).pwOut
+			if st, err := os.Stat(out); err != nil || !st.IsDir() {
+				return ""
+			}
+			return out
+		},
 		Audit: func(op, path string, size int, outcome string) {
 			if mc.audit != nil {
 				mc.audit.filesConnector(op, path, size, outcome)

@@ -6,7 +6,7 @@ import { isMachineOnline } from "$lib/server/code/machines";
 import { localConnectorsEnabled } from "$lib/server/codeEnabled";
 import { localConnectorId } from "$lib/server/mcp/localUrl";
 import { serversOf, servesLocalConnectors } from "$lib/server/mcp/local";
-import { isBrowserServer } from "$lib/server/browser/contract";
+import { isBrowserServer, PLAYWRIGHT_BROWSER_SERVER } from "$lib/server/browser/contract";
 import { machineMode } from "$lib/types/machineProtocol";
 import type { CodeDevice } from "$lib/types/CodeAgent";
 import type { LocalMachineView, LocalServerView } from "$lib/types/LocalConnectors";
@@ -63,7 +63,9 @@ async function machineView(device: CodeDevice): Promise<LocalMachineView> {
 		: !online
 			? ("offline" as const)
 			: runtime.state === "ready"
-				? ("ready" as const)
+				? device.browserLease && device.browserLease.until.getTime() > Date.now()
+					? ("busy" as const)
+					: ("ready" as const)
 				: ("problem" as const);
 	return {
 		id,
@@ -77,6 +79,14 @@ async function machineView(device: CodeDevice): Promise<LocalMachineView> {
 		...(device.mcpServersAt ? { serversAt: device.mcpServersAt.toISOString() } : {}),
 		servers: views,
 		...(browser ? { browser } : {}),
+		...(browser && runtime
+			? {
+					browserEngine:
+						runtime.name === PLAYWRIGHT_BROWSER_SERVER
+							? ("playwright" as const)
+							: ("cerea" as const),
+				}
+			: {}),
 		...(browser && device.browserDefault ? { browserDefault: true } : {}),
 	};
 }

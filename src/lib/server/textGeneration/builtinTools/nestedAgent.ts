@@ -14,6 +14,10 @@ import type { McpServerConfig } from "$lib/server/mcp/httpClient";
 import { MessageToolUpdateType, MessageUpdateType } from "$lib/types/MessageUpdate";
 import { recordNestedAgentCalls, type LoggedCall } from "./nestedAgentCallLog";
 import { executeToolCalls, type NormalizedToolCall } from "../mcp/toolInvocation";
+import {
+	createBrowserLeaseScope,
+	type BrowserLeaseScope,
+} from "$lib/server/browser/playwrightLease";
 import { createSchemaPreflightGuard } from "$lib/server/mcp/preflightGuard";
 import { composeGuards, type ToolCallGuard } from "../mcp/toolGuard";
 import { parseToolArguments, withParseableArguments } from "../mcp/toolArgs";
@@ -90,6 +94,11 @@ export interface NestedAgentDeps {
 		policy: "always-allow" | "manual";
 		approvedTools: ReadonlySet<string>;
 	};
+	/**
+	 * The hold on each computer's Playwright browser (ADR 0144). A sub-agent a turn starts shares the
+	 * turn's; a run with none (a background task) takes its own and gives it back when it ends.
+	 */
+	browserLeases?: BrowserLeaseScope;
 }
 
 /** What a run reports as it goes, for a surface that shows it live. */
@@ -258,6 +267,21 @@ export async function runNestedAgent(
 	spec: NestedAgentSpec,
 	ctx: BuiltinToolContext,
 	deps: NestedAgentDeps
+): Promise<BuiltinToolResult> {
+	if (deps.browserLeases) return runNestedAgentLeased(spec, ctx, deps, deps.browserLeases);
+	const own = createBrowserLeaseScope();
+	try {
+		return await runNestedAgentLeased(spec, ctx, deps, own);
+	} finally {
+		await own.releaseAll();
+	}
+}
+
+async function runNestedAgentLeased(
+	spec: NestedAgentSpec,
+	ctx: BuiltinToolContext,
+	deps: NestedAgentDeps,
+	browserLeases: BrowserLeaseScope
 ): Promise<BuiltinToolResult> {
 	const allowedBuiltins = deps.hostBuiltinTools.filter((tool) => spec.allowedTools.has(tool.name));
 	const builtinNames = new Set(allowedBuiltins.map((tool) => tool.name));
@@ -611,6 +635,7 @@ export async function runNestedAgent(
 				toPrimitive,
 				processToolOutput: (text) => ({ annotated: text, sources: [] }),
 				abortSignal: runSignal,
+				browserLeases,
 				builtinTools: allowedBuiltins,
 				// Preflight only. The budget guard stays absent by design — the
 				// allowlist is what keeps a sub-agent from spending — but checking

@@ -205,3 +205,31 @@ of its own, so every call to it is judged in Cerea before `tools/call`:
   refused if they ever arrive (galopin takes them out of `allowedTools`); any tool the table does
   not name is refused. The recorded real outputs the tests replay are
   `__fixtures__/playwright-mcp-outputs.json`; regenerate them with the pin.
+
+### Parity with `browse`: downloads, one task per browser, panel state (ADR 0144 §7)
+
+- **Downloads into the chat** (`playwrightDownloads.ts`). A finished download is a line of the
+  result's `### Events` section (`- Downloaded file X to "<path>"`; only that section, never the
+  snapshot's fenced page text). Cerea takes the file NAME (last part of the path, however rendered)
+  and reads the file through the machine's `cerea-files` connector with its `read_download` tool
+  (galopin `internal/filesconn/download.go`): that one folder (Playwright's `--output-dir`,
+  `<state>/browser/playwright-out`), read only, a plain name only (no path, no dot name, no link out,
+  regular files only, the deny list applies), `length: 0` for `{size, sha256}`, then pieces of at
+  most 3 MiB. The pieces go through `pullFile` (size and sha256 checked) and `saveBrowserDownloads`:
+  the same attachment path, deployment limit (`CHAT_BROWSER_MAX_FILE_MB`), byte budget, withheld
+  handling and `File` update as a `browse` download. The note is appended to the tool result the
+  model reads. The folder is not a shared folder: `read_download` is the only tool that reaches it, and
+  the connector is present on a computer with that folder even with no shared folders. The model
+  also sees `read_download` among `cerea-files`' tools (its description says it is for Cerea).
+- **One browser per computer** (`playwrightLease.ts`). The same lease field as `browse`
+  (`browserLease`). A run takes it at its first `cerea-playwright` call on a computer (before the
+  gate's own fact reads) and gives it back when the run ends: `runMcpFlow` is a wrapper that owns the
+  scope and releases it in a `finally`; a delegate of the turn shares it (`NestedAgentDeps.browserLeases`);
+  a background task (ADR 0143) makes its own and releases it when its run ends
+  (`runNestedAgent` with no scope; the runner drops the turn's). A second run gets the tool error
+  "The browser on <computer> is busy with another task; try again when it finishes."; an expired lease
+  is free. Calls of one run, overlapping ones included, share one acquisition.
+- **Panel.** `LocalMachineView.browser` is `ready`, `busy` (a live lease), `offline` or `problem`;
+  `browserEngine` says `cerea` or `playwright`. The Resources > Connectors computer section shows the
+  state with " (Playwright)" for that engine, and has no Open browser or default-for-browsing for it
+  (both belong to `browse`). The desktop app's own "This computer" tab is the desktop worker's.
