@@ -102,7 +102,15 @@ export function createElicitationApprover(options: {
 					options: [
 						{ value: "once", label: ask.challenge ? "Continue" : "Allow this action" },
 						...(ask.siteScope && !ask.challenge
-							? [{ value: "site", label: "Allow on this site for this chat" }]
+							? [
+									{
+										value: "site",
+										label:
+											ask.reason === "script"
+												? "Allow scripts in this chat"
+												: "Allow on this site for this chat",
+									},
+								]
 							: []),
 					],
 				},

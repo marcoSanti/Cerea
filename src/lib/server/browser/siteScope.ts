@@ -45,9 +45,12 @@ function chordOf(raw: string): string | undefined {
 
 /**
  * The Playwright gate's one extra allowance (ADR 0144): the user may allow the model's own
- * scripts (`browser_evaluate`) on a site for this chat. Stored under `<origin>|script`.
+ * scripts (`browser_evaluate`) for this chat, on any site (one card per chat at most). Stored
+ * under `SCRIPT_CHAT_ALLOWANCE`, in the same per-conversation record as the site allowances. The
+ * site deny list is checked first and still refuses.
  */
 export const SCRIPT_SCOPE_KEY = "script";
+export const SCRIPT_CHAT_ALLOWANCE = "*|script";
 
 /** The allowance key for an ask, or undefined when only "Allow this action" is offered. */
 export function scopeKey(

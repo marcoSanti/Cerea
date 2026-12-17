@@ -814,7 +814,9 @@
 							disabled={submitting !== null}
 							data-testid="browse-approval-site"
 							class="min-h-11 rounded-lg border border-line px-3 py-1.5 text-sm text-ink transition-colors hover:bg-hover focus-visible:shadow-focus focus-visible:outline-hidden disabled:opacity-50 max-sm:order-2 sm:min-h-9"
-							>{m["chat.approval.browse.allow_site"]()}</button
+							>{browse.reason === "script"
+								? m["chat.approval.browse.allow_scripts"]()
+								: m["chat.approval.browse.allow_site"]()}</button
 						>
 					{/if}
 					{#if !galopin && !onceOnly && !proposesSchedule && !browse && !relay}

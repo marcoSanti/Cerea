@@ -18,6 +18,16 @@ describe("what the model is told about files for the managed Playwright server",
 		expect(withPlaywrightHint(PW, "browser_drop", undefined)).toContain("$file");
 	});
 
+	it("tells the model that browser_evaluate is for reading, once, on the managed server only", () => {
+		const out = withPlaywrightHint(PW, "browser_evaluate", "Evaluate JavaScript on page");
+		expect(out).toContain("only to read or compute from the page");
+		expect(out).toContain("never through a script");
+		expect(withPlaywrightHint(PW, "browser_evaluate", out)).toBe(out);
+		expect(
+			withPlaywrightHint({ name: "other", url: "https://x.example/mcp" }, "browser_evaluate", "E")
+		).toBe("E");
+	});
+
 	it("leaves every other tool and every other server alone", () => {
 		expect(withPlaywrightHint(PW, "browser_click", "Click")).toBe("Click");
 		const other = {

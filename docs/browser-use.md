@@ -27,7 +27,7 @@ address. Browser use _acts_.
   ("Click 'Pay €120' on shop.example.com"), the site, why you are asked and a picture of the page.
   **Allow this action** lets that one action run. **Deny** tells the assistant it was refused; it
   must choose another path or stop. A script the assistant writes for the page asks too, and offers
-  **Allow on this site for this chat** (it lapses after an hour without use).
+  **Allow scripts in this chat** (on any site, so one card per chat at most; it lapses after an hour without use). A site on the deny list still refuses scripts.
 - **Approvals reach you wherever you are.** An ask also appears in the **Needs you** bar (the same one
   agent asks use, on every page, on a phone too) and sends the usual push notification ("Permission"
   events), so you can answer from your phone with the chat closed.

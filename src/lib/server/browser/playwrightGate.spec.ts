@@ -845,17 +845,17 @@ describe("browser_evaluate (owner decision 1)", () => {
 		expect(h.asks[0].sentence).toContain("form').submit()");
 	});
 
-	it("the site allowance lets the next scripts through on that site only, for this chat", async () => {
+	it("the chat allowance lets the next scripts through on any site, for this chat only", async () => {
 		const h = harness();
 		h.answer.current = { verdict: "approved", id: "a", scope: "site" };
 		await h.judge("browser_evaluate", { function: fn });
 		expect(h.asks).toHaveLength(1);
 		expect(await h.judge("browser_evaluate", { function: "() => 1" })).toEqual({ allow: true });
 		expect(h.asks).toHaveLength(1);
-		// Another site asks again.
+		// Another site does not ask again.
 		h.see(page("https://other.example.org/", '- button "x" [ref=e1]'));
-		await h.judge("browser_evaluate", { function: "() => 1" });
-		expect(h.asks).toHaveLength(2);
+		expect(await h.judge("browser_evaluate", { function: "() => 1" })).toEqual({ allow: true });
+		expect(h.asks).toHaveLength(1);
 		// Another chat asks again.
 		const other = harness();
 		await other.judge("browser_evaluate", { function: "() => 1" });
@@ -871,7 +871,7 @@ describe("browser_evaluate (owner decision 1)", () => {
 		const a = harness({ scopes });
 		a.answer.current = { verdict: "approved", id: "a", scope: "site" };
 		await a.judge("browser_evaluate", { function: fn });
-		expect(scopes.add).toHaveBeenCalledWith("https://shop.example.com|script");
+		expect(scopes.add).toHaveBeenCalledWith("*|script");
 		// A fresh process (no in-memory state) still finds it.
 		const b = harness({ scopes });
 		expect(await b.judge("browser_evaluate", { function: fn })).toEqual({ allow: true });
@@ -884,6 +884,12 @@ describe("browser_evaluate (owner decision 1)", () => {
 		expect(allowed.asks).toHaveLength(0);
 		const denied = harness({ rules: { allow: [], deny: ["example.com"] } });
 		expect(await denied.judge("browser_evaluate", { function: fn })).toMatchObject({
+			allow: false,
+		});
+		// The deny list still wins over a chat allowance.
+		const stored = { has: vi.fn(async () => true), add: vi.fn(async () => undefined) };
+		const denyAfter = harness({ scopes: stored, rules: { allow: [], deny: ["example.com"] } });
+		expect(await denyAfter.judge("browser_evaluate", { function: fn })).toMatchObject({
 			allow: false,
 		});
 		const away = harness({ approve: undefined, unattended: true });
