@@ -8,9 +8,15 @@
 # After the release, step 7 attaches the desktop preview builds (scripts/release/desktop-assets.sh);
 # its failure is a warning only.
 #
+# Step 5 also runs the upgrade check (scripts/release/upgrade-check.sh) from the oldest supported
+# version (kit/README.md "Upgrading") to the new tag; pass --skip-upgrade-check, or set
+# SKIP_UPGRADE_CHECK=1, to leave it out.
+#
 # Needs: gh (authenticated, with workflow and contents write), git, docker.
 set -uo pipefail
-V=${1:?usage: release.sh X.Y.Z}
+V=${1:?usage: release.sh X.Y.Z [--skip-upgrade-check]}
+SKIP_UPGRADE_CHECK=${SKIP_UPGRADE_CHECK:-0}
+[ "${2:-}" = --skip-upgrade-check ] && SKIP_UPGRADE_CHECK=1
 T=v$V
 cd "$(git rev-parse --show-toplevel)" || exit 1
 REPO=${CEREA_REPO:-$(gh repo view --json nameWithOwner -q .nameWithOwner)}
@@ -112,6 +118,19 @@ grep -qx E2E_OK "$log" || { tail -30 "$log"; stop "fresh-kit test (full log: $lo
 grep -E "^(chat|gateway|documents|seeded) " "$log"
 echo E2E_OK
 echo "fresh-kit log: $log"
+
+# 5b. The upgrade check: the oldest supported release upgrades to this one with its data intact.
+# It runs after the images exist (it pulls them) and before `stable` moves, so a failure here
+# stops the release before anyone is pointed at it. The floor is the one kit/README.md names.
+if [ "$SKIP_UPGRADE_CHECK" != 1 ]; then
+	floor=$(git show "$SHA:kit/README.md" | sed -n 's/.*Upgrades are supported from \(v[0-9][0-9.]*\) or later.*/\1/p' | head -1)
+	[[ $floor =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || stop "kit/README.md names no oldest supported version"
+	ulog="$logdir/$T-upgrade-check.log"
+	scripts/release/upgrade-check.sh "$floor" "$T" >"$ulog" 2>&1
+	grep -q "^UPGRADE_OK " "$ulog" || { tail -30 "$ulog"; stop "upgrade check $floor -> $T (full log: $ulog)"; }
+	grep -E "^(UPGRADE_OK|verified)" "$ulog"
+	echo "upgrade-check log: $ulog"
+fi
 
 # 6. stable, then the GitHub release from the changelog entry.
 gh api -X PATCH "repos/$REPO/git/refs/heads/stable" -f "sha=$SHA" >/dev/null || stop "stable"

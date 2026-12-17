@@ -221,6 +221,19 @@ notes.
    verified and what was not, e.g. "not checked on a real Mac"; "done" means
    the user-visible result was checked.
 
+Step 5 of `release.sh` also runs the upgrade check
+(`scripts/release/upgrade-check.sh FROM TO`, about 3 minutes with the images already pulled): it
+installs the kit at the oldest supported release, seeds a user's data through the chat's API
+(a chat with an attachment, a knowledge base with a file, a project with a chat), upgrades to
+the new tag the way `kit/README.md` says, and checks sign-in and the data. The oldest supported
+release is the one `kit/README.md` "Upgrading" names ("Upgrades are supported from vX.Y.Z or
+later"; `release.sh` reads it from there). Raise it when a change makes older installs
+unupgradable (a removed migration path, say), in the same commit that says so in the
+CHANGELOG; do not lower it without a passing run from the older tag. `--skip-upgrade-check` (or
+`SKIP_UPGRADE_CHECK=1`) leaves it out. By hand, from any two releases, run the `upgrade-check`
+workflow (Actions, "Run workflow"), or the script on a machine with ports 38080, 38443 and
+38000 free; it uses its own compose project `upgchk-<pid>` and removes only that.
+
 The fresh-kit test needs Docker, `uv`, `gh`, and ports 80/443 free on the
 machine that runs it (or other free ports: set `HTTP_PORT`, `HTTPS_PORT` and `GATEWAY_PORT` (the
 gateway's loopback port, 8000), for
