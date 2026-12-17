@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { m } from "$lib/paraglide/messages";
+	import LucideDownload from "~icons/lucide/download";
 	import { browser } from "$app/environment";
 	import { onMount, onDestroy } from "svelte";
 	import SidePane from "./SidePane.svelte";
@@ -112,6 +113,19 @@
 
 {#if sidePane.open && sidePane.view === "preview" && payload}
 	<SidePane label={m["chat.preview.label"]()} title={payload.title}>
+		{#snippet actions()}
+			{#if payload.download}
+				<a
+					href={payload.download.url}
+					download={payload.download.name}
+					class="flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm text-ink-muted hover:bg-hover hover:text-ink"
+					data-testid="file-download"
+				>
+					<LucideDownload class="size-4" />
+					{m["chat.uploaded.download"]()}
+				</a>
+			{/if}
+		{/snippet}
 		{#snippet children(resizing)}
 			<div class="flex h-full flex-col">
 				<div class="relative min-h-0 flex-1">
@@ -126,7 +140,11 @@
 						/>
 					{:else if payload.kind === "pdf"}
 						<!-- A PDF is drawn in the page by pdf.js on every device. -->
-						<PdfViewer title={payload.title} dataUrl={payload.content} />
+						<PdfViewer
+							title={payload.title}
+							dataUrl={payload.content}
+							showDownload={!payload.download}
+						/>
 					{:else}
 						<iframe
 							bind:this={iframeEl}

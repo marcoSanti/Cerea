@@ -143,6 +143,18 @@
 	// A PDF that cannot be shown (too large, gone) falls back to the details panel.
 	let pdfFailed = $state(false);
 
+	// What the side pane's Download saves: the message's own file, under its real name.
+	// A recording or upload still in the composer is a blob URL, minted below at the same
+	// moment; a stored one is the store's URL.
+	function sideDownload(): { url: string; name: string } | undefined {
+		const url = file.binary
+			? URL.createObjectURL(file.binary)
+			: file.type === "base64"
+				? `data:${file.mime || "application/octet-stream"};base64,${file.value}`
+				: outputBase + "/" + file.value;
+		return { url, name: file.name };
+	}
+
 	async function openPdfPreview(): Promise<void> {
 		if (officeBusy) return;
 		officeBusy = true;
@@ -158,7 +170,10 @@
 				for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
 				source = new Blob([bytes], { type: "application/pdf" });
 			}
-			sidePane.openPreview(await pdfPayloadFromSource(file.name, source));
+			sidePane.openPreview({
+				...(await pdfPayloadFromSource(file.name, source)),
+				download: sideDownload(),
+			});
 		} catch (err) {
 			officeError = err instanceof Error ? err.message : m["chat.uploaded.preview_unavailable"]();
 			pdfFailed = true;
@@ -175,13 +190,17 @@
 		try {
 			const fileUrl = outputBase + "/" + file.value;
 			if (officeMode === "pdf") {
-				sidePane.openPreview(await pdfPayloadFor(file.name, previewUrlFor(fileUrl, file.name)));
+				sidePane.openPreview({
+					...(await pdfPayloadFor(file.name, previewUrlFor(fileUrl, file.name))),
+					download: sideDownload(),
+				});
 			} else {
 				const res = await fetch(fileUrl);
 				if (!res.ok) throw new Error(m["chat.uploaded.gone"]());
-				sidePane.openPreview(
-					await slidesPayloadFor(file.name, new Uint8Array(await res.arrayBuffer()))
-				);
+				sidePane.openPreview({
+					...(await slidesPayloadFor(file.name, new Uint8Array(await res.arrayBuffer()))),
+					download: sideDownload(),
+				});
 			}
 		} catch (err) {
 			officeError = err instanceof Error ? err.message : m["chat.uploaded.preview_unavailable"]();
@@ -400,6 +419,20 @@
 	}
 </script>
 
+{#snippet downloadLink(extra: string)}
+	<!-- The same link in every overlay: the file's real name, the same URL as the chip's. -->
+	<a
+		href={fileUrl}
+		download={file.name}
+		class="flex items-center gap-1.5 rounded-lg border border-white/25 bg-black px-3 py-1.5 text-sm text-white {extra}"
+		data-testid="file-download"
+		onclick={(e) => e.stopPropagation()}
+	>
+		<LucideDownload />
+		{m["chat.uploaded.download"]()}
+	</a>
+{/snippet}
+
 {#snippet link(text: string)}<a href={`${base}/settings`} class="underline">{text}</a>{/snippet}
 
 {#if showModal && isClickable}
@@ -435,15 +468,7 @@
 					{pdfFailed && officeError ? officeError : m["chat.uploaded.no_preview"]()}
 				</p>
 				<div class="flex flex-wrap gap-2">
-					<a
-						href={fileUrl}
-						download={file.name}
-						class="flex items-center gap-1.5 rounded-lg bg-black px-3 py-1.5 text-sm text-white"
-						data-testid="file-download"
-					>
-						<LucideDownload />
-						{m["chat.uploaded.download"]()}
-					</a>
+					{@render downloadLink("")}
 				</div>
 			</div>
 		{:else if audioPanel}
@@ -479,27 +504,34 @@
 						{file.extractionError?.reason ?? m["chat.uploaded.transcript_none"]()}
 					</p>
 				{/if}
+				<div class="flex flex-wrap gap-2">
+					{@render downloadLink("")}
+				</div>
 			</div>
 		{:else if isImage(file.mime)}
-			{#if file.type === "hash"}
-				<img
-					src={outputBase + "/" + file.value}
-					alt={m["chat.uploaded.input_alt"]()}
-					class="aspect-auto"
-				/>
-			{:else}
-				<!-- handle the case where this is a base64 encoded image -->
-				<img
-					src={`data:${file.mime};base64,${file.value}`}
-					alt={m["chat.uploaded.input_alt"]()}
-					class="aspect-auto"
-				/>
-			{/if}
+			<div class="relative">
+				{#if file.type === "hash"}
+					<img
+						src={outputBase + "/" + file.value}
+						alt={m["chat.uploaded.input_alt"]()}
+						class="aspect-auto"
+					/>
+				{:else}
+					<!-- handle the case where this is a base64 encoded image -->
+					<img
+						src={`data:${file.mime};base64,${file.value}`}
+						alt={m["chat.uploaded.input_alt"]()}
+						class="aspect-auto"
+					/>
+				{/if}
+				{@render downloadLink("absolute right-3 bottom-3 shadow-md")}
+			</div>
 		{:else if isPlainText(file.mime)}
 			<div class="relative flex h-full w-full flex-col gap-2 p-4">
-				<div class="flex items-center gap-1">
+				<div class="flex items-center gap-1 pr-8">
 					<LucideFileText />
 					<h3 class="text-lg font-semibold">{file.name}</h3>
+					{@render downloadLink("ml-3 mr-8")}
 				</div>
 				{#if file.mime === "application/vnd.chatui.clipboard"}
 					<p class="text-sm text-ink-faint">
