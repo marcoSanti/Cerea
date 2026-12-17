@@ -423,7 +423,9 @@ func TestRunConnectorsOnlyServesConnectors(t *testing.T) {
 	if hello["machine"].(map[string]any)["mode"] != "connectors" || len(hello["backends"].([]any)) != 0 {
 		t.Errorf("hello = %v", hello)
 	}
-	if servers := res["result"].(map[string]any)["servers"].([]any); len(servers) != 3 {
+	// The three servers of mcp.json and the built-in cerea-files (always offered since the browser's
+	// download folder is read through it, ADR 0144).
+	if servers := res["result"].(map[string]any)["servers"].([]any); len(servers) != 4 {
 		t.Errorf("mcp.list = %v", res)
 	}
 	cancel()

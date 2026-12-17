@@ -138,6 +138,10 @@ func TestPlaywrightEnableWritesTheManagedEntryAndKeepsTheRest(t *testing.T) {
 	}
 	p := pathsFor(r.state)
 	e := pwEntry(t, r)
+	// Playwright MCP allows file access under its working directory too: the output folder is the only root.
+	if e.Cwd != pathsFor(r.state).pwOut {
+		t.Errorf("the entry's cwd is %q, not the output folder", e.Cwd)
+	}
 	if e.Command != "/fake/bin/node" || e.Args[0] != p.pwCLI {
 		t.Errorf("%s %v", e.Command, e.Args)
 	}
@@ -310,6 +314,7 @@ func TestPlaywrightIsNeverAnAgentSessionConnector(t *testing.T) {
 const fakeEndpoint = "ws+unix:///run/user/1000/cerea/bridge.sock:/cdp/SECRETSECRETSECRET"
 
 type launched struct {
+	cwd  string
 	path string
 	argv []string
 	envv []string
@@ -327,9 +332,13 @@ func (l *launched) endpoint() string {
 func rigWithLauncher(t *testing.T, r *fakeBrowserRig) *launched {
 	t.Helper()
 	got := &launched{}
+	// mcp-launch changes the working directory; put it back when the test ends.
+	orig, _ := os.Getwd()
+	t.Cleanup(func() { _ = os.Chdir(orig) })
 	r.env.executable = func() (string, error) { return "/opt/cerea/galopin", nil }
 	r.env.exec = func(path string, argv, envv []string) error {
 		got.path, got.argv, got.envv = path, argv, envv
+		got.cwd, _ = os.Getwd()
 		return nil
 	}
 	return got
@@ -452,6 +461,9 @@ func TestMcpLaunchReadsTheEndpointAtOpenAndNeverPrintsIt(t *testing.T) {
 			if strings.Contains(a, "SECRET") || strings.Contains(a, "ws+unix") || a == "--cdp-endpoint" {
 				t.Errorf("argv (readable with ps) holds the endpoint: %v", got.argv)
 			}
+		}
+		if want, _ := filepath.EvalSymlinks(p.pwOut); got.cwd != want {
+			t.Errorf("the launcher's working directory is %q, not the output folder %q", got.cwd, want)
 		}
 		if argAfter(got.argv, "--output-dir") != p.pwOut || !contains(got.argv, "--no-webmcp") || contains(got.argv, "--caps") {
 			t.Errorf("flags %v", got.argv)

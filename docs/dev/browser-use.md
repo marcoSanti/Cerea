@@ -30,6 +30,14 @@ the "Retire browse" merge has them. What stays of them, and why:
   pages of the desktop app's bridge smoke tests (`desktop/scripts/smoke.mjs`); porting them to Playwright MCP
   and deleting it is a follow-up.
 
+## The child's working directory
+
+Playwright MCP allows file access under `--output-dir` **and under its own working directory**, which
+would be galopin's (possibly `$HOME`). galopin therefore starts the child with its working directory set to
+`<state>/browser/playwright-out`: the own-profile entry carries `"cwd"` in `mcp.json`, and `browser mcp-launch`
+changes directory before it execs (`browser_playwright_test.go` asserts both). The output folder is the only
+root; uploads reach the page only as a staged copy inside it (`stage/<id>/`, `browser.stage`, `browser.stageShared`).
+
 ## Migrating a computer
 
 `galopin browser setup` (the desktop app runs it at pairing and at every start that finds the old entry)

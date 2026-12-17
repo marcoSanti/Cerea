@@ -266,6 +266,9 @@ type browserEntry struct {
 	Env          map[string]string `json:"env"`
 	Description  string            `json:"description"`
 	AllowedTools []string          `json:"allowedTools"`
+	// Cwd is the working directory the child starts in: Playwright MCP allows file access under its
+	// own working directory as well as --output-dir, so it is the output folder, the only root.
+	Cwd string `json:"cwd,omitempty"`
 }
 
 func browserDisable(env *browserEnv, f browserFlags) error {

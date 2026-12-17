@@ -325,6 +325,7 @@ func playwrightEnable(env *browserEnv, f browserFlags) error {
 		Env:          map[string]string{"PLAYWRIGHT_BROWSERS_PATH": p.browsers},
 		Description:  "Browser for Cerea's chat, Playwright MCP (managed by 'galopin browser'; do not edit)",
 		AllowedTools: playwrightTools,
+		Cwd:          p.pwOut,
 	}
 	raw, _ := json.Marshal(entry)
 	if _, err := editMcpServers(env.mcpPath, playwrightConnectorName, raw); err != nil {
@@ -373,6 +374,7 @@ func playwrightEnableDesktop(env *browserEnv, p browserPaths, connectFile string
 		Env:          map[string]string{},
 		Description:  "Browser for Cerea's chat, Playwright MCP in the Cerea desktop app (managed by 'galopin browser'; do not edit)",
 		AllowedTools: playwrightTools,
+		Cwd:          p.pwOut,
 	}
 	raw, _ := json.Marshal(entry)
 	if _, err := editMcpServers(env.mcpPath, playwrightConnectorName, raw); err != nil {
@@ -415,6 +417,11 @@ func playwrightLaunch(env *browserEnv, f browserFlags) error {
 	tighten(p.pwOut)
 	// By environment, not argv: any local user can read a process's arguments with ps (macOS, Linux
 	// without hidepid), but not its environment. @playwright/mcp reads PLAYWRIGHT_MCP_CDP_ENDPOINT.
+	// Playwright MCP also allows file access under its working directory: make that the output folder,
+	// the only root.
+	if err := os.Chdir(p.pwOut); err != nil {
+		return err
+	}
 	argv := []string{info.Node, p.pwCLI, "--no-webmcp", "--output-dir", p.pwOut}
 	envv := []string{}
 	for _, kv := range os.Environ() {
