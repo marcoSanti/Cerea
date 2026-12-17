@@ -1165,7 +1165,7 @@ describe("against Playwright MCP's real outputs (the recorded fixture)", () => {
 		expect(h.asks[0]).toMatchObject({ reason: "unknown-element" });
 	});
 
-	it("Save in the recorded page's POST form asks; Count does not; Enter after the Count click has no known focus", async () => {
+	it("Save in the recorded page's POST form asks; Count does not; Enter after the Count click is a click on it, from the diff's [active]", async () => {
 		const h = replay("snapshot");
 		h.facts.e7 = {
 			tag: "button",
@@ -1184,8 +1184,11 @@ describe("against Playwright MCP's real outputs (the recorded fixture)", () => {
 		await h.judge("browser_click", { target: "e8" });
 		expect(h.asks).toHaveLength(1);
 		h.see(recorded("click_button").text, "browser_click", { target: "e8" });
-		await h.judge("browser_press_key", { key: "Enter" });
-		expect(h.asks.map((a) => a.reason)).toEqual(["submit", "unknown-element"]);
+		// The real diff marks the Count button [active]: Enter on it is a click on a plain button.
+		expect(h.state.focus).toBe("e8");
+		h.facts.e8 = { tag: "button", type: "button", label: "", text: "Count" };
+		expect(await h.judge("browser_press_key", { key: "Enter" })).toEqual({ allow: true });
+		expect(h.asks.map((a) => a.reason)).toEqual(["submit"]);
 	});
 
 	it("a click on a field remembers it as the focus; on a button or after a page change, it does not", () => {
@@ -1231,5 +1234,101 @@ describe("what the page says now beats what the snapshot said", () => {
 		await h.judge("browser_type", { target: "e11", text: "hunter2 delete", submit: true });
 		expect(h.asks[0].sentence).not.toContain("hunter2");
 		expect(FACTS_FUNCTION).toContain("tag === 'input' ?");
+	});
+});
+
+describe("diffs and frames (recorded from a real Kimai run, trimmed)", () => {
+	const KIMAI_FRAME = [
+		"### Page",
+		"- Page URL: http://localhost:38081/en/timesheet/",
+		"### Snapshot r2",
+		"```yaml",
+		"- generic [active] [ref=f1e1]:",
+		"  - list [ref=f1e9]:",
+		"    - listitem [ref=f1e10]:",
+		'      - link "Dashboard" [ref=f1e11] [cursor=pointer]:',
+		"        - /url: /en/dashboard/",
+		"        - generic [ref=f1e14]: Dashboard",
+		'      - button "Time Tracking" [expanded] [ref=f1e16] [cursor=pointer]',
+		'  - checkbox "Add entry to batch update list" [ref=f1e149]',
+		'  - link "Actions" [ref=f1e165]:',
+		'    - /url: "#"',
+		"```",
+	].join("\n");
+	const KIMAI_DIFF = [
+		"### Page",
+		"- Page URL: http://localhost:38081/en/timesheet/",
+		"### Snapshot r3",
+		"- [Snapshot](out/page-1.yml)",
+		"### Snapshot changes since r2",
+		"```diff",
+		"- - generic [active] [ref=f1e1]:",
+		"+ - generic [ref=f1e1]:",
+		"    - generic [ref=f1e2]:",
+		'-     - checkbox "Add entry to batch update list" [ref=f1e149]',
+		'-     - link "Actions" [ref=f1e165]:',
+		'-       - /url: "#"',
+		'+     - checkbox "Add entry to batch update list" [ref=f1e149]',
+		'+     - button "Delete entry" [ref=f1e301]',
+		'+     - textbox "Description" [active] [ref=f1e302]',
+		"```",
+	].join("\n");
+
+	it("reads frame-prefixed refs, an unnamed role with attributes, and quoted /url values", () => {
+		const snap = parseSnapshot(KIMAI_FRAME);
+		expect(snap?.elements.get("f1e11")).toMatchObject({
+			role: "link",
+			name: "Dashboard",
+			href: "/en/dashboard/",
+		});
+		expect(snap?.elements.get("f1e9")).toMatchObject({ role: "list", name: "" });
+		expect(snap?.elements.get("f1e165")?.href).toBe("#");
+		expect(snap?.elements.get("f1e16")?.name).toBe("Time Tracking");
+		expect(snap?.active).toBeUndefined();
+	});
+
+	it("applies a diff: new refs in, gone refs out, a ref that is removed and re-added stays, focus follows", () => {
+		const h = harness();
+		h.state.refs.clear();
+		h.see(KIMAI_FRAME);
+		h.see(KIMAI_DIFF, "browser_click", { target: "f1e165" });
+		expect(h.state.refs.get("f1e301")).toMatchObject({ role: "button", name: "Delete entry" });
+		expect(h.state.refs.has("f1e149")).toBe(true);
+		expect(h.state.refs.has("f1e165")).toBe(false);
+		expect(h.state.focus).toBe("f1e302");
+	});
+
+	it("a diff that only drops focus clears it; one with no snapshot and no change leaves the cache", () => {
+		const h = harness();
+		h.see(KIMAI_FRAME);
+		h.state.focus = "f1e11";
+		h.see(
+			'### Snapshot changes since r2\n```diff\n- - link "Dashboard" [active] [ref=f1e11]\n```',
+			"browser_press_key",
+			{ key: "Tab" }
+		);
+		expect(h.state.focus).toBeUndefined();
+		const refs = h.state.refs.size;
+		h.see("### Snapshot changes since r3\n- None", "browser_press_key", { key: "Tab" });
+		expect(h.state.refs.size).toBe(refs);
+	});
+
+	it("after a page change with no snapshot the old refs are forgotten: the page's own facts name the element", async () => {
+		const h = harness({}, { e5: { tag: "button", label: "", text: "Delete" } });
+		expect(h.state.refs.get("e5")?.name).toBe("Save");
+		h.see(recorded("click_submit").text.replace("PORT", "8080"), "browser_click", { target: "e7" });
+		expect(h.state.refs.size).toBe(0);
+		await h.judge("browser_click", { target: "e5" });
+		expect(h.asks[0]).toMatchObject({ reason: "verb", sentence: 'Click "Delete" on 127.0.0.1' });
+	});
+
+	it("an unknown ref gets its role and name from the page, and a control the page cannot describe asks", async () => {
+		const h = harness(
+			{},
+			{ f1e999: { tag: "div", role: "button", label: "Remove row", text: "" }, f1e998: "fail" }
+		);
+		await h.judge("browser_click", { target: "f1e999" });
+		await h.judge("browser_click", { target: "f1e998" });
+		expect(h.asks.map((a) => a.reason)).toEqual(["verb", "unknown-element"]);
 	});
 });

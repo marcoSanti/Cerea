@@ -33,13 +33,7 @@ export type CommitReason =
 	| "bad-url"
 	| "clipboard"
 	| "user-tab"
-	| "upload"
-	/** The Playwright gate (ADR 0144): a script the model wrote runs in the page. */
-	| "script"
-	/** The Playwright gate: a native dialog (confirm, prompt) is accepted. */
-	| "dialog"
-	/** The Playwright gate: a drag, or data dropped on the page. */
-	| "drag";
+	| "upload";
 
 export interface Classification {
 	class: ActionClass;

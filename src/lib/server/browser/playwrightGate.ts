@@ -49,6 +49,17 @@ import { createElicitationApprover, type ApprovalAsk, type Approver } from "./ap
 /** The name the managed entry goes by in a machine's `mcp.json` (galopin `browser enable --engine playwright`). */
 export const PLAYWRIGHT_SERVER = "cerea-playwright";
 
+/**
+ * The reasons only this gate gives. They are kept out of `classifier.ts` (the runtime and galopin
+ * embed a copy of it): `decide` only compares a reason with `user-tab` and `upload`, so a reason
+ * it does not know is an ordinary commit.
+ */
+export type GateReason = "script" | "dialog" | "drag";
+type GateClassification = Omit<Classification, "reason"> & {
+	reason?: Classification["reason"] | GateReason;
+};
+const asClassification = (c: GateClassification): Classification => c as Classification;
+
 export function isPlaywrightServer(name: string): boolean {
 	return name === PLAYWRIGHT_SERVER;
 }
@@ -310,6 +321,56 @@ export function parseSnapshot(text: string): ParsedSnapshot | undefined {
 	return fence ? parseTree(fence[1]) : undefined;
 }
 
+export interface ParsedDiff {
+	added: Map<string, CachedElement>;
+	/** Refs on `-` lines that no `+` line brings back (a ref that moves appears on both). */
+	removed: Set<string>;
+	/** The control a `+` line marks `[active]`, and whether a `-` line gave focus up. */
+	active?: string;
+	lostFocus: boolean;
+}
+
+/**
+ * The `### Snapshot changes since rN` diff an acting result carries when it links the snapshot
+ * file instead of printing it. Context lines (two spaces) are not changes but are read for
+ * nesting, so a `/url` on a changed link finds its link.
+ */
+export function parseDiff(text: string): ParsedDiff | undefined {
+	const body = sectionBody(text, /^### Snapshot changes since r\d+\s*$/m);
+	if (body === undefined) return undefined;
+	const fence = /```diff\n([\s\S]*?)\n```/.exec(body);
+	if (!fence) return undefined;
+	const plus: string[] = [];
+	const minus: string[] = [];
+	const nest: string[] = [];
+	for (const raw of fence[1].split("\n")) {
+		const sign = raw[0];
+		const rest = raw.slice(2);
+		if (sign === "-") minus.push(rest);
+		else {
+			nest.push(rest);
+			if (sign === "+") plus.push(rest);
+		}
+	}
+	// Added lines parsed with their context so a `+ - /url:` finds the link it belongs to, but
+	// only the `+` lines' elements are kept.
+	const everything = parseTree(nest.join("\n"));
+	const addedOnly = parseTree(plus.join("\n"));
+	const added = new Map<string, CachedElement>();
+	for (const ref of addedOnly.elements.keys()) {
+		const full = everything.elements.get(ref);
+		if (full) added.set(ref, full);
+	}
+	const gone = parseTree(minus.join("\n"));
+	const removed = new Set([...gone.elements.keys()].filter((ref) => !added.has(ref)));
+	return {
+		added,
+		removed,
+		...(addedOnly.active ? { active: addedOnly.active } : {}),
+		lostFocus: gone.active !== undefined,
+	};
+}
+
 /** The elements `browser_find` listed in its "### Result" (refs the model may then name). */
 export function parseFound(text: string): Map<string, CachedElement> | undefined {
 	const body = sectionBody(text, /^### Result\s*$/m);
@@ -358,7 +419,7 @@ export const FACTS_FUNCTION = `(el) => {
   const fa = attr('formaction') || formAttr('action');
   const label = form ? (formAttr('aria-label') || formAttr('name') || formAttr('id') || '') : '';
   return {
-    tag, type,
+    tag, type, role: String(attr('role') || '').slice(0, 40),
     form: !!form,
     method: fm === 'get' ? 'get' : 'post',
     actionHost: form ? host(fa || location.href) : '',
@@ -378,6 +439,7 @@ export const FACTS_FUNCTION = `(el) => {
 const factsSchema = z
 	.object({
 		tag: z.string().max(40).optional(),
+		role: z.string().max(40).optional(),
 		type: z.string().max(40).optional(),
 		form: z.boolean().optional(),
 		method: z.enum(["get", "post"]).optional(),
@@ -494,7 +556,7 @@ export function insideShared(path: string, folders: readonly string[]): boolean 
 }
 
 interface Judged {
-	classification: Classification;
+	classification: GateClassification;
 	sentence: string;
 	action?: BrowserAction;
 	ctx?: ClassifyContext;
@@ -561,7 +623,7 @@ async function elementFor(
 	const href = facts.href ?? cached?.href ?? undefined;
 	return {
 		ref,
-		role: cached?.role ?? ROLE_OF_TAG(facts),
+		role: cached?.role ?? (facts.role?.trim() || ROLE_OF_TAG(facts)),
 		name,
 		...(facts.type ? { inputType: facts.type.slice(0, 32) } : {}),
 		...(facts.form ? { form: "form", formMethod: facts.method ?? "post" } : {}),
@@ -901,7 +963,7 @@ async function settle(
 ): Promise<GateVerdict> {
 	const currentUrl = blankStart(state);
 	const decision = decide({
-		classification: j.classification,
+		classification: asClassification(j.classification),
 		...(j.escape ? {} : { currentHost: hostOf(currentUrl) }),
 		rules: deps.rules,
 		ceiling: deps.ceiling,
@@ -1005,12 +1067,25 @@ export function observePlaywrightResult(
 	if (snapshot) {
 		state.refs = snapshot.elements;
 		state.focus = snapshot.active;
-	} else if (tool === "browser_find") {
+	}
+	// A new page starts with nothing focused and no refs the gate knows of: what a snapshot said
+	// about the old one says nothing about it. The page's own facts name what is clicked until the
+	// model takes a snapshot.
+	if (moved && !snapshot) {
+		state.focus = undefined;
+		state.refs = new Map();
+	}
+	const diff = snapshot ? undefined : parseDiff(text);
+	if (diff) {
+		for (const ref of diff.removed) state.refs.delete(ref);
+		for (const [ref, el] of diff.added) state.refs.set(ref, el);
+		if (diff.active) state.focus = diff.active;
+		else if (diff.lostFocus) state.focus = undefined;
+	}
+	if (!snapshot && tool === "browser_find") {
 		const found = parseFound(text);
 		if (found) for (const [ref, el] of found) state.refs.set(ref, el);
 	}
-	// A new page starts with nothing focused that the gate knows of.
-	if (moved && !snapshot) state.focus = undefined;
 
 	const tabs = parseTabs(text, tool === "browser_tabs");
 	if (tabs) {
@@ -1062,7 +1137,7 @@ export function observePlaywrightResult(
 			// A click focuses a field it lands on; anything else leaves no focus the gate can name.
 			const t = targetOf(args);
 			const role = t && isRefTarget(t) ? state.refs.get(t)?.role : undefined;
-			if (!snapshot && !moved) {
+			if (!snapshot && !diff && !moved) {
 				state.focus =
 					t && role && ["textbox", "searchbox", "combobox"].includes(role) ? t : undefined;
 			}

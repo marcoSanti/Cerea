@@ -183,8 +183,11 @@ of its own, so every call to it is judged in Cerea before `tools/call`:
 
 - **What it knows.** Per conversation and machine, from results only: ref to role, name and `/url`
   (the `browser_snapshot` YAML and `browser_find`), the `Page URL:` line, the open tabs, the dialog,
-  the focused field. An acting result that links the snapshot file instead of printing it (an
-  output folder is set) changes nothing in the cache. Calls to one browser run one at a time.
+  the focused field. Acting results link the snapshot file instead of printing it (0.0.87's
+  default), with a small `### Snapshot changes since rN` diff: the gate applies the diff (removed
+  refs out, added refs in, `[active]` is the focus), forgets every ref when the page address changes
+  with no snapshot, and for any ref it does not know takes role and name from its own fact read (an
+  unreadable element asks). Frame refs (`f1e12`) are refs like any other. Calls to one browser run one at a time.
 - **Element facts** (form, method, action host, submit, download, contenteditable, search) come from
   the gate's own `browser_evaluate` on the target, never from the model's `element` text. Its
   `FACTS_FUNCTION` lifts the target to its control, names it by the snapshot's name plus the page's
