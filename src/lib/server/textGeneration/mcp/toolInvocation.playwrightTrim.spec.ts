@@ -114,7 +114,8 @@ describe("Playwright context control across rounds", () => {
 					e.update.type === MessageUpdateType.Tool &&
 					e.update.subtype === MessageToolUpdateType.Result
 				) {
-					shown.push(e.update.result.outputs?.[0]?.text ?? "");
+					const result = e.update.result;
+					if ("outputs" in result) shown.push(String(result.outputs?.[0]?.text ?? ""));
 				}
 			}
 		}
