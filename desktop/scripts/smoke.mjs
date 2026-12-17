@@ -1433,8 +1433,20 @@ try {
 	const visible = await measure("visible ");
 	await hook("hide");
 	await new Promise((r) => setTimeout(r, 3000));
-	const hidden = await measure("hidden  ");
-	assert.ok(hidden < BUDGET, `hidden idle CPU ${hidden.toFixed(2)}% exceeds ${BUDGET}%`);
+	// A shared macOS runner has bursts of its own: a bare Electron there idles at 0.5 to 1.0% visible
+	// (the floor step above), and one 10 s window of the hidden app read 1.05% against the 1% budget
+	// while the same app read 0.1 to 0.7% on other runs. The budget is about what the app does when
+	// idle, not about one window's neighbours, so on a Mac it is the median of three windows (a
+	// burst spoils one, never two). Linux keeps its single, longer window.
+	const hiddenReadings = [await measure("hidden  ")];
+	if (MAC) {
+		hiddenReadings.push(await measure("hidden 2"), await measure("hidden 3"));
+	}
+	const hidden = [...hiddenReadings].sort((a, b) => a - b)[Math.floor(hiddenReadings.length / 2)];
+	assert.ok(
+		hidden < BUDGET,
+		`hidden idle CPU ${hidden.toFixed(2)}% exceeds ${BUDGET}% (windows: ${hiddenReadings.map((x) => x.toFixed(2)).join(", ")})`
+	);
 	step(`hidden idle CPU ${hidden.toFixed(2)}% < ${BUDGET}% (visible ${visible.toFixed(2)}%)`);
 
 	// 4b. another galopin on this computer (started in a terminal, not by the app): the app finds it
