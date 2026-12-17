@@ -248,7 +248,7 @@ func TestPlaywrightEngineFlagsAreChecked(t *testing.T) {
 	for _, args := range [][]string{
 		{"enable", "--engine", "selenium"},
 		{"setup", "--engine", "playwright", "--bundled"},
-		{"setup", "--engine", "playwright", "--connect-file", "/x"},
+		{"setup", "--engine", "playwright", "--connect-file", "relative/path"},
 	} {
 		if err := r.run(t, args...); err == nil {
 			t.Errorf("%v accepted", args)
@@ -333,5 +333,169 @@ func TestBrowserStatusNamesTheEngine(t *testing.T) {
 func TestPlaywrightIsNeverAnAgentSessionConnector(t *testing.T) {
 	if !isBrowserConnector(playwrightConnectorName) || !isBrowserConnector(browserConnectorName) || isBrowserConnector("notes") {
 		t.Error("isBrowserConnector")
+	}
+}
+
+// ---- the desktop app's own browser (ADR 0144): the launcher entry and mcp-launch ----
+
+const fakeEndpoint = "ws+unix:///run/user/1000/cerea/bridge.sock:/cdp/SECRETSECRETSECRET"
+
+type launched struct {
+	path string
+	argv []string
+}
+
+func rigWithLauncher(t *testing.T, r *fakeBrowserRig) *launched {
+	t.Helper()
+	got := &launched{}
+	r.env.executable = func() (string, error) { return "/opt/cerea/galopin", nil }
+	r.env.exec = func(path string, argv, _ []string) error {
+		got.path, got.argv = path, argv
+		return nil
+	}
+	return got
+}
+
+func TestPlaywrightDesktopSetupInstallsOnlyTheMCPAndEnableWritesTheLauncherEntry(t *testing.T) {
+	r := newBrowserRig(t)
+	rigWithLauncher(t, r)
+	cf := filepath.Join(r.state, "profile", "cdp-endpoint")
+	if err := r.run(t, "setup", "--engine", "playwright", "--connect-file", cf); err != nil {
+		t.Fatal(err)
+	}
+	if r.ranChromiumInstall() {
+		t.Error("a browser was installed though the desktop app owns it")
+	}
+	for _, c := range r.calls {
+		if contains(c.args, "--input-type=module") {
+			t.Errorf("the browser was tried: %v", c.args)
+		}
+	}
+	info, err := readPlaywrightInfo(pathsFor(r.state))
+	if err != nil || info.ConnectFile != cf || info.Browser != "desktop" {
+		t.Fatalf("%+v %v", info, err)
+	}
+	// enable, with nothing said: the recorded connect file makes it the app's browser.
+	if err := os.WriteFile(r.mcp, []byte(`{"mcpServers":{"cerea-browser":{"command":"old"}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.run(t, "enable", "--engine", "playwright"); err != nil {
+		t.Fatal(err)
+	}
+	e := pwEntry(t, r)
+	if e.Command != "/opt/cerea/galopin" {
+		t.Errorf("command %q", e.Command)
+	}
+	want := []string{"browser", "mcp-launch", "--connect-file", cf, "--state-dir", r.state}
+	if strings.Join(e.Args, " ") != strings.Join(want, " ") {
+		t.Errorf("args %v", e.Args)
+	}
+	if _, still := readServers(t, r.mcp)[browserConnectorName]; still {
+		t.Error("cerea-browser was kept beside cerea-playwright: one driver at a time")
+	}
+	if len(e.AllowedTools) != len(playwrightTools) {
+		t.Errorf("tools %v", e.AllowedTools)
+	}
+	for _, bad := range playwrightRefused {
+		if contains(e.AllowedTools, bad) {
+			t.Errorf("refused tool %s listed", bad)
+		}
+	}
+	b, _ := os.ReadFile(r.mcp)
+	if strings.Contains(string(b), "SECRET") || strings.Contains(string(b), "ws+unix") {
+		t.Errorf("mcp.json carries the endpoint: %s", b)
+	}
+}
+
+func TestPlaywrightDesktopIsDetectedFromTheAppsOwnBrowserSetup(t *testing.T) {
+	r := newBrowserRig(t)
+	rigWithLauncher(t, r)
+	cf := filepath.Join(r.state, "profile", "cdp-endpoint")
+	// the app's own setup records the connect file in browser.json (the cerea engine's connect mode)
+	if err := r.run(t, "setup", "--connect-file", cf); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.run(t, "setup", "--engine", "playwright"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.run(t, "enable", "--engine", "playwright"); err != nil {
+		t.Fatal(err)
+	}
+	if got := argAfter(pwEntry(t, r).Args, "--connect-file"); got != cf {
+		t.Errorf("connect file %q", got)
+	}
+}
+
+func TestPlaywrightStandaloneKeepsItsOwnProfileLaunchWithoutAConnectFile(t *testing.T) {
+	r := newBrowserRig(t)
+	rigWithLauncher(t, r)
+	if err := r.run(t, "setup", "--engine", "playwright"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.run(t, "enable", "--engine", "playwright"); err != nil {
+		t.Fatal(err)
+	}
+	e := pwEntry(t, r)
+	if e.Command == "/opt/cerea/galopin" || argAfter(e.Args, "--user-data-dir") == "" {
+		t.Errorf("%+v", e)
+	}
+}
+
+func TestMcpLaunchReadsTheEndpointAtOpenAndNeverPrintsIt(t *testing.T) {
+	r := newBrowserRig(t)
+	got := rigWithLauncher(t, r)
+	cf := filepath.Join(r.state, "cdp-endpoint")
+	if err := r.run(t, "setup", "--engine", "playwright", "--connect-file", cf); err != nil {
+		t.Fatal(err)
+	}
+	// no file yet (the app is not running): a plain message, no exec
+	err := r.run(t, "mcp-launch", "--connect-file", cf)
+	if err == nil || !strings.Contains(err.Error(), "open the app") || got.path != "" {
+		t.Fatalf("%v %+v", err, got)
+	}
+	// the app starts and writes its endpoint; the launcher, run afterwards, uses the new secret
+	for _, ep := range []string{fakeEndpoint, strings.Replace(fakeEndpoint, "SECRETSECRETSECRET", "SECOND", 1)} {
+		r.out.Reset()
+		if err := os.WriteFile(cf, []byte(ep+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.run(t, "mcp-launch", "--connect-file", cf); err != nil {
+			t.Fatal(err)
+		}
+		p := pathsFor(r.state)
+		if got.path != "/fake/bin/node" || got.argv[1] != p.pwCLI {
+			t.Errorf("%+v", got)
+		}
+		if argAfter(got.argv, "--cdp-endpoint") != ep {
+			t.Errorf("endpoint %v", got.argv)
+		}
+		if argAfter(got.argv, "--output-dir") != p.pwOut || !contains(got.argv, "--no-webmcp") || contains(got.argv, "--caps") {
+			t.Errorf("flags %v", got.argv)
+		}
+		if strings.Contains(r.out.String(), "SECRET") || strings.Contains(r.out.String(), "ws+unix") {
+			t.Errorf("the endpoint was printed: %s", r.out.String())
+		}
+	}
+	if st, err := os.Stat(pathsFor(r.state).pwOut); err != nil || st.Mode().Perm()&0o077 != 0 {
+		t.Errorf("output folder: %v %v", st, err)
+	}
+}
+
+func TestMcpLaunchRefusesAMalformedEndpointWithoutQuotingIt(t *testing.T) {
+	r := newBrowserRig(t)
+	got := rigWithLauncher(t, r)
+	cf := filepath.Join(r.state, "cdp-endpoint")
+	if err := r.run(t, "setup", "--engine", "playwright", "--connect-file", cf); err != nil {
+		t.Fatal(err)
+	}
+	for _, body := range []string{"http://127.0.0.1:9222/devtools/browser/TOPSECRET", "ws+unix:///s:/cdp/TOPSECRET extra", ""} {
+		_ = os.WriteFile(cf, []byte(body), 0o600)
+		err := r.run(t, "mcp-launch", "--connect-file", cf)
+		if err == nil || strings.Contains(err.Error(), "TOPSECRET") || got.path != "" {
+			t.Errorf("%q: %v %+v", body, err, got)
+		}
+	}
+	if err := r.run(t, "mcp-launch"); err == nil {
+		t.Error("no --connect-file accepted")
 	}
 }

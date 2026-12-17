@@ -50,6 +50,31 @@ type playwrightInfo struct {
 	// Sandbox says whether Chromium's own sandbox works here; when it does not, the entry says
 	// --no-sandbox, as the cerea runtime does.
 	Sandbox bool `json:"sandbox"`
+	// ConnectFile is set when the engine drives the Cerea desktop app's browser panel instead of a
+	// browser of its own: the file the app writes its per-start endpoint to.
+	ConnectFile string `json:"connectFile,omitempty"`
+}
+
+// desktopConnectFile is the desktop app's endpoint file when this computer is the app's: given on
+// the command line, or already recorded by the app's own setup (browser.json, the same detection
+// the cerea engine's connect mode uses). Empty for a CLI or standalone computer.
+func desktopConnectFile(p browserPaths, f browserFlags, fromSetup bool) (string, error) {
+	cf := f.connectFile
+	if cf == "" && fromSetup {
+		if b, err := readBrowserInfo(p); err == nil {
+			cf = b.ConnectFile
+		}
+	}
+	if cf == "" && !fromSetup {
+		// enable: what this engine's own setup recorded
+		if pw, err := readPlaywrightInfo(p); err == nil {
+			cf = pw.ConnectFile
+		}
+	}
+	if cf != "" && !filepath.IsAbs(cf) {
+		return "", errors.New("--connect-file needs an absolute path")
+	}
+	return cf, nil
 }
 
 func playwrightMCPVersion() string {
@@ -139,6 +164,21 @@ func playwrightSetup(ctx context.Context, env *browserEnv, f browserFlags) error
 		}
 	}
 
+	// The desktop app owns the browser: nothing to download or try.
+	connectFile, err := desktopConnectFile(p, f, true)
+	if err != nil {
+		return err
+	}
+	if connectFile != "" {
+		info := playwrightInfo{Node: node, NodeVer: version, MCP: pinned, Browser: "desktop", Version: "app", Sandbox: true, ConnectFile: connectFile}
+		body, _ := json.MarshalIndent(info, "", "\t")
+		if err := writeFileAtomic(p.pwInfo, append(body, '\n'), 0o600); err != nil {
+			return err
+		}
+		env.say("Playwright will drive the Cerea desktop app's browser panel (%s). No browser was installed.", connectFile)
+		env.say("Done. Next: galopin browser enable --engine playwright")
+		return nil
+	}
 	browsersEnv := []string{"PLAYWRIGHT_BROWSERS_PATH=" + p.browsers}
 	type selfTest struct {
 		OK      bool   `json:"ok"`
@@ -241,6 +281,13 @@ func playwrightEnable(env *browserEnv, f browserFlags) error {
 	if _, err := os.Stat(p.pwCLI); err != nil {
 		return errors.New("the Playwright engine is not installed: run 'galopin browser setup --engine playwright' first")
 	}
+	connectFile, err := desktopConnectFile(p, f, false)
+	if err != nil {
+		return err
+	}
+	if connectFile != "" {
+		return playwrightEnableDesktop(env, p, connectFile)
+	}
 	if f.headed {
 		if !env.hasDisplay() {
 			return errors.New("--headed needs a display, and this machine has none")
@@ -280,6 +327,78 @@ func playwrightEnable(env *browserEnv, f browserFlags) error {
 	}
 	env.say("galopin picks the change up by itself if it is running; otherwise start it with 'galopin run'. Switch back with 'galopin browser enable --engine cerea'.")
 	return nil
+}
+
+// playwrightEnableDesktop registers the engine in connect mode: Playwright drives the Cerea desktop
+// app's own browser panel, reached through the endpoint file the app rewrites at each start. The
+// entry runs galopin itself ('browser mcp-launch'), so mcp.json holds the file's path and never the
+// secret in it.
+func playwrightEnableDesktop(env *browserEnv, p browserPaths, connectFile string) error {
+	info, _ := readPlaywrightInfo(p)
+	exe, err := env.executable()
+	if err != nil {
+		return fmt.Errorf("could not find galopin's own path: %w", err)
+	}
+	tighten(p.dir)
+	if err := os.MkdirAll(p.pwOut, 0o700); err != nil {
+		return err
+	}
+	tighten(p.pwOut)
+	if info != nil && info.ConnectFile != connectFile {
+		info.ConnectFile = connectFile
+		body, _ := json.MarshalIndent(info, "", "\t")
+		if err := writeFileAtomic(p.pwInfo, append(body, '\n'), 0o600); err != nil {
+			return err
+		}
+	}
+	entry := browserEntry{
+		Command:      exe,
+		Args:         []string{"browser", "mcp-launch", "--connect-file", connectFile, "--state-dir", env.stateDir},
+		Env:          map[string]string{},
+		Description:  "Browser for Cerea's chat, Playwright MCP in the Cerea desktop app (managed by 'galopin browser'; do not edit)",
+		AllowedTools: playwrightTools,
+	}
+	raw, _ := json.Marshal(entry)
+	if _, err := editMcpServers(env.mcpPath, playwrightConnectorName, raw); err != nil {
+		return err
+	}
+	env.dropOtherEngine(browserConnectorName)
+	env.say("Enabled the local connector %q in %s (the Cerea desktop app's browser panel).", playwrightConnectorName, env.mcpPath)
+	env.say("Downloads and screenshots go to %s", p.pwOut)
+	env.say("Open the desktop app for the browser to answer. Switch back with 'galopin browser enable --engine cerea'.")
+	return nil
+}
+
+// playwrightLaunch is what the desktop-mode entry runs ('galopin browser mcp-launch'): at channel
+// open it reads the app's per-start endpoint and replaces itself with the pinned Playwright MCP,
+// which attaches over `ws+unix://<socket>:/cdp/<secret>` (no debugging port exists). The endpoint is
+// handed over on the command line of that one process and is never printed, logged or stored here.
+func playwrightLaunch(env *browserEnv, f browserFlags) error {
+	if f.connectFile == "" || !filepath.IsAbs(f.connectFile) {
+		return errors.New("mcp-launch needs --connect-file with an absolute path")
+	}
+	p := pathsFor(env.stateDir)
+	info, err := readPlaywrightInfo(p)
+	if err != nil {
+		return err
+	}
+	if _, err := os.Stat(p.pwCLI); err != nil {
+		return errors.New("the Playwright engine is not installed: run 'galopin browser setup --engine playwright' first")
+	}
+	raw, err := os.ReadFile(f.connectFile)
+	if err != nil {
+		return errors.New("the Cerea desktop app's browser is not available: open the app (it writes its browser's address when it starts), then try again")
+	}
+	endpoint := strings.TrimSpace(string(raw))
+	if !strings.HasPrefix(endpoint, "ws+unix://") || strings.ContainsAny(endpoint, " \t\r\n\x00") {
+		return errors.New("the Cerea desktop app's browser address file is not in the expected form: restart the app")
+	}
+	if err := os.MkdirAll(p.pwOut, 0o700); err != nil {
+		return err
+	}
+	tighten(p.pwOut)
+	argv := []string{info.Node, p.pwCLI, "--cdp-endpoint", endpoint, "--no-webmcp", "--output-dir", p.pwOut}
+	return env.exec(info.Node, argv, os.Environ())
 }
 
 // dropOtherEngine removes the other engine's entry: one engine at a time, since a browser profile
@@ -323,9 +442,12 @@ func playwrightStatus(ctx context.Context, env *browserEnv, p browserPaths, entr
 		return nil
 	}
 	mode := "with a window"
-	for _, a := range entry.Args {
+	for i, a := range entry.Args {
 		if a == "--headless" {
 			mode = "headless"
+		}
+		if a == "mcp-launch" && i > 0 && entry.Args[i-1] == "browser" {
+			mode = "in the Cerea desktop app's browser panel"
 		}
 	}
 	state := "yes, " + mode

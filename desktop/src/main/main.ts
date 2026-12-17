@@ -32,6 +32,7 @@ import {
 } from "./layout.ts";
 import { BridgeRouter, CdpBridge } from "./cdpBridge.ts";
 import { startBridgeServer, type BridgeServer } from "./bridgeServer.ts";
+import { playwrightOutDirs } from "./cdpPolicy.ts";
 import { startOnce } from "./startOnce.ts";
 import { BrowserPanel } from "./browserPanel.ts";
 import { Control } from "./control.ts";
@@ -658,7 +659,14 @@ function loadActive(): void {
 		);
 		panel.setLayout(lastRect);
 		control.panelShowing = () => panel?.showing ?? false;
-		router.set(new CdpBridge(panel, control, (m) => line(`[bridge] ${m}`)));
+		router.set(
+			new CdpBridge(
+				panel,
+				control,
+				(m) => line(`[bridge] ${m}`),
+				() => playwrightOutDirs(galopin.configDir())
+			)
+		);
 		startWindowBrowser(p);
 	} else {
 		panel = undefined;
@@ -858,7 +866,7 @@ async function accountFor(p: Profile, agent: boolean): Promise<AccountFacts> {
 const browserDeclined = new Set<string>();
 
 /** Registers the app's own browser panel as `cerea-browser` for this profile's galopin. */
-async function setupAppBrowser(): Promise<string> {
+async function setupAppBrowser(engine?: "playwright"): Promise<string> {
 	if (!bridgeServer) throw new IpcError("The browser panel is not ready.");
 	// The Node the app ships, unless this is a development run: then the one on PATH.
 	const node = appNode.get();
@@ -868,9 +876,11 @@ async function setupAppBrowser(): Promise<string> {
 	}
 	const file = bridgeServer.endpointFile(cur()?.id ?? "");
 	if (!file) throw new IpcError("This profile's browser panel is not ready.");
-	const a = await galopin.exec(["browser", "setup", "--connect-file", file]);
+	// A computer on the Playwright engine stays on it: the app's panel is the browser either way.
+	const eng = engine ? ["--engine", engine] : [];
+	const a = await galopin.exec(["browser", "setup", ...eng, "--connect-file", file]);
 	if (a.code !== 0) return a.output;
-	return (await galopin.exec(["browser", "enable"])).output;
+	return (await galopin.exec(["browser", "enable", ...eng, "--connect-file", file])).output;
 }
 
 /**
@@ -884,7 +894,7 @@ async function ensureAppBrowser(why: "pair" | "start" | "user"): Promise<string>
 	if (!p || !bridgeServer || !galopin.paired()) return "";
 	const file = bridgeServer.endpointFile(p.id);
 	if (!file) return "";
-	const owner = mcpSummary(join(galopin.configDir(), "mcp.json"), file).browser;
+	const { browser: owner, engine } = mcpSummary(join(galopin.configDir(), "mcp.json"), file);
 	if (owner === "app") return why === "user" ? "The app's browser is already in use." : "";
 	if (owner === "standalone") {
 		if (why !== "user" && browserDeclined.has(p.id)) return "";
@@ -899,7 +909,7 @@ async function ensureAppBrowser(why: "pair" | "start" | "user"): Promise<string>
 		}
 	}
 	browserDeclined.delete(p.id);
-	return setupAppBrowser();
+	return setupAppBrowser(engine);
 }
 /** The same, queued behind any galopin operation, for the moments the app starts a profile. */
 function queueAppBrowser(): void {
