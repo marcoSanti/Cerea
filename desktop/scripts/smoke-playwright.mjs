@@ -252,9 +252,10 @@ try {
 		"Playwright to report the finished download",
 		20_000
 	);
-	// Playwright prints it relative to its working directory (the app's, ../..): resolve like it
+	// Playwright prints it relative to its working directory, which galopin sets to the output
+	// folder (playwright-out) so that folder is its only file root: resolve like it
 	const reported = dlPath;
-	dlPath = resolve(root, dlPath);
+	dlPath = resolve(pwOut, dlPath);
 	assert.ok(
 		dlPath.startsWith(pwOut + "/") && existsSync(dlPath),
 		`the download is inside playwright-out: ${reported} -> ${dlPath}`
