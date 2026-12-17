@@ -431,10 +431,14 @@ jobs:
             [ "$SHELL" = /bin/bash ]
             test -x /bin/bash
             test -d /opt/galopin-seed/galopin/browser/ms-playwright
-            node /opt/galopin-seed/galopin/browser/runtime/node_modules/playwright-core/cli.js --version
+            node /opt/galopin-seed/galopin/browser/playwright-mcp/node_modules/playwright-core/cli.js --version
             # agents can import playwright-core from anywhere (NODE_PATH); the chat browser is not enabled here
             cd /tmp && node -e "require(\"playwright-core\")"
-            [ "$NODE_PATH" = /opt/galopin-seed/galopin/browser/runtime/node_modules ]
+            [ "$NODE_PATH" = /opt/galopin-seed/galopin/browser/playwright-mcp/node_modules ]
+            # what coding agents do with it: launch Chromium and take a screenshot (the entrypoint
+            # points PLAYWRIGHT_BROWSERS_PATH at the seeded Chromium; bypassed here, so set it)
+            cd /tmp && PLAYWRIGHT_BROWSERS_PATH=/opt/galopin-seed/galopin/browser/ms-playwright node -e "(async () => { const { chromium } = require(\"playwright-core\"); const b = await chromium.launch({ args: [\"--no-sandbox\"] }); const p = await b.newPage(); await p.setContent(\"<h1>ok</h1>\"); await p.screenshot({ path: \"/tmp/shot.png\" }); await b.close(); })()"
+            test -s /tmp/shot.png
             # reaching services from a cloud environment (C238): ssh goes through the egress proxy when one is set
             command -v cerea-ssh-proxy proxychains4 nc >/dev/null
             test -f /etc/ssh/ssh_config.d/cerea-egress.conf
