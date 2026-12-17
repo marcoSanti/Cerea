@@ -74,20 +74,28 @@ type Stager struct {
 	stages map[string]*stage
 }
 
-// New makes the root (0700) and removes what an earlier run left in it.
+// New removes what an earlier run left in the root. It does not create the root (nor the output
+// folder it lives in): that happens at the first stage, so a computer that never uploads keeps no
+// browser folders, and the files connector, which appears when the browser's output folder exists,
+// does not appear because of staging.
 func New(root string) (*Stager, error) {
-	if err := os.MkdirAll(root, 0o700); err != nil {
-		return nil, err
-	}
-	_ = os.Chmod(root, 0o700)
 	entries, err := os.ReadDir(root)
-	if err != nil {
+	if err != nil && !os.IsNotExist(err) {
 		return nil, err
 	}
 	for _, e := range entries {
 		_ = os.RemoveAll(filepath.Join(root, e.Name()))
 	}
 	return &Stager{root: root, now: time.Now, stages: map[string]*stage{}}, nil
+}
+
+// openRoot makes the root (0700) on first use and opens it.
+func (s *Stager) openRoot() (*os.Root, error) {
+	if err := os.MkdirAll(s.root, 0o700); err != nil {
+		return nil, err
+	}
+	_ = os.Chmod(s.root, 0o700)
+	return os.OpenRoot(s.root)
 }
 
 // Root is the staging folder.
@@ -160,7 +168,7 @@ func (s *Stager) Put(c Chunk) (*Result, error) {
 		if len(s.stages) >= MaxStages {
 			return nil, fail("too_large", "too many files are staged at once")
 		}
-		root, err := os.OpenRoot(s.root)
+		root, err := s.openRoot()
 		if err != nil {
 			return nil, fail("unavailable", "the staging folder is not available")
 		}
@@ -238,7 +246,7 @@ func (s *Stager) PutFile(id string, src *os.File, size int64, name string) (*Res
 	if len(s.stages) >= MaxStages {
 		return nil, fail("too_large", "too many files are staged at once")
 	}
-	root, err := os.OpenRoot(s.root)
+	root, err := s.openRoot()
 	if err != nil {
 		return nil, fail("unavailable", "the staging folder is not available")
 	}
