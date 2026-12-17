@@ -230,8 +230,8 @@ function setUpPlaywrightEngine(stateDir: string, home: string): void {
 			stdio: "pipe",
 			timeout: 300_000,
 		});
-	run("setup", "--engine", "playwright");
-	run("enable", "--engine", "playwright", "--headless");
+	run("setup");
+	run("enable", "--headless");
 }
 
 export async function startMachine(input: {
@@ -248,7 +248,7 @@ export async function startMachine(input: {
 	sharedFolder?: string;
 	/**
 	 * Set the real Playwright browser engine up and enable it, as a user would
-	 * (`galopin browser setup --engine playwright`, then `enable --engine playwright --headless`):
+	 * (`galopin browser setup`, then `enable --headless`):
 	 * the pinned `@playwright/mcp` is installed from its lockfile (needs npm's registry) and driven
 	 * by a Chromium downloaded once into a cache the run's machines share.
 	 */
