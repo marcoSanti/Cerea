@@ -29,7 +29,7 @@ if [ -d "$seed" ] && [ ! -e "$state/browser/browser.json" ]; then
     # and the image's own copy is read-only.
     mkdir -p "$state/browser/ms-playwright"
     for d in "$seed"/ms-playwright/*; do ln -sfn "$d" "$state/browser/ms-playwright/$(basename "$d")"; done
-    if PLAYWRIGHT_BROWSERS_PATH="$state/browser/ms-playwright" galopin browser setup --bundled >&2; then
+    if PLAYWRIGHT_BROWSERS_PATH="$state/browser/ms-playwright" galopin browser setup >&2; then
         galopin browser enable --headless >&2 || echo "galopin-hosted: the browser could not be enabled (the agent still runs)" >&2
     else
         echo "galopin-hosted: the browser did not start here (the agent still runs)" >&2

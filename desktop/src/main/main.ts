@@ -38,7 +38,6 @@ import { BrowserPanel } from "./browserPanel.ts";
 import { Control } from "./control.ts";
 import { ensureNode } from "./nodeRuntime.ts";
 import { createAppNode } from "./appNode.ts";
-import { findRuntime, fromCereaPage, openPageOf, WindowBrowser } from "./windowBrowser.ts";
 import { linuxLogin, linuxLoginEnabled } from "./login.ts";
 import { findGalopin, Galopin, galopinEnv } from "./galopin.ts";
 import {
@@ -154,7 +153,6 @@ const startBridge = startOnce(
 	(err) => line(`The browser panel is off: ${err instanceof Error ? err.message : String(err)}`)
 );
 /** The chat's own link to this profile's browser panel (ADR 0122); none while no profile is shown. */
-let windowBrowser: WindowBrowser | undefined;
 let store: Store = { active: null, profiles: [] };
 const router = new BridgeRouter();
 /** Profile operations (switch, add, remove) run one at a time, in order. */
@@ -299,7 +297,6 @@ function settleLoginAtStart(): void {
 	saveStore(app.getPath("userData"), store);
 }
 const pushState = () => {
-	syncOpenPage();
 	push("state", appState());
 	refreshTray();
 };
@@ -436,11 +433,6 @@ async function makeTray(): Promise<void> {
 	}
 }
 
-/** What the browser panel shows, told to the server for the model (`openPageOf`): only while open. */
-function syncOpenPage(tabs = panel?.state().tabs ?? []): void {
-	windowBrowser?.panel(openPageOf(panelUi.open && panelUi.pane === "browser" && !!cur(), tabs));
-}
-
 // ---- the Cerea window -----------------------------------------------------------------------
 
 // ---- the tool panel -------------------------------------------------------------------------
@@ -522,14 +514,9 @@ function toggleComputer(): void {
 
 function makeCereaView(profile: Profile): WebContentsView {
 	const view = new WebContentsView({
-		// The deployment's own page: no Node, sandboxed, its own storage. Its one preload exposes
-		// the narrow browser bridge, and only to the main frame on this profile's origin (ADR 0122).
+		// The deployment's own page: no Node, sandboxed, its own storage, no preload: it gets nothing
+		// from the app (the browser is driven by galopin through the bridge, ADR 0144).
 		webPreferences: {
-			preload: join(__dirname, "..", "preload", "cerea.js"),
-			additionalArguments: [
-				`--cerea-origin=${profile.server.origin}`,
-				`--cerea-base=${basePathOf(profile)}`,
-			],
 			partition: ceraePartition(profile.id),
 			sandbox: true,
 			contextIsolation: true,
@@ -627,7 +614,6 @@ const cur = (): Profile | undefined => activeProfile(store);
 function loadActive(): void {
 	const p = cur();
 	// The old panel goes on every path, including the last profile having been removed.
-	disposeWindowBrowser();
 	panel?.dispose();
 	panel = undefined;
 	bridgeServer?.setActive(p?.id ?? null);
@@ -652,7 +638,7 @@ function loadActive(): void {
 		panel = new BrowserPanel(
 			win,
 			control,
-			(st) => (syncOpenPage(st.tabs), push("state", { ...appState(), browser: st })),
+			(st) => push("state", { ...appState(), browser: st }),
 			() => bridgeConnected,
 			panelPartition(p.id),
 			() => ceraeView?.webContents.focus()
@@ -667,7 +653,6 @@ function loadActive(): void {
 				() => playwrightOutDirs(galopin.configDir())
 			)
 		);
-		startWindowBrowser(p);
 	} else {
 		panel = undefined;
 		router.set(undefined);
@@ -687,94 +672,6 @@ function loadActive(): void {
 }
 
 let lastRect = { x: 0, y: 0, width: 0, height: 0, visible: false };
-
-// ---- the window browser: the chat drives this app's own panel, no galopin (ADR 0122) -----------
-
-function disposeWindowBrowser(): void {
-	void windowBrowser?.dispose();
-	windowBrowser = undefined;
-}
-
-/** One runtime per profile, started with its Cerea view, stopped when the view goes. */
-function startWindowBrowser(p: Profile): void {
-	// A profile saved before the server named its session cookie asks once; a key waits for the answer.
-	let cookieProbe: Promise<void> | undefined;
-	windowBrowser = new WindowBrowser({
-		dir: join(app.getPath("userData"), "winbrowser", p.id),
-		// Its own endpoint (a second secret on the same bridge): a refusal of this runtime is its own.
-		endpointFile: () => bridgeServer?.windowEndpointFile(p.id),
-		onLinked: () => syncOpenPage(),
-		runtime: findRuntime({
-			resources: process.resourcesPath,
-			devRoot: join(__dirname, "..", ".."),
-			packaged: app.isPackaged,
-		}),
-		// The cookie's name is the server's own word (enroll.json, stored with the profile); the page
-		// never names it. The URL carries the base path so a cookie with `Path=/chat` is found.
-		cookieName: async () => {
-			await cookieProbe;
-			return (
-				store.profiles.find((q) => q.id === p.id)?.server.sessionCookie ?? p.server.sessionCookie
-			);
-		},
-		readCookies: async (name) =>
-			(
-				await session
-					.fromPartition(ceraePartition(p.id))
-					.cookies.get({ url: `${p.server.address}/`, name })
-			).map((c) => ({
-				value: c.value,
-				httpOnly: c.httpOnly === true,
-				secure: c.secure === true,
-				hostOnly: c.hostOnly === true,
-				domain: c.domain ?? "",
-				path: c.path ?? "",
-			})),
-		https: p.server.origin.startsWith("https:"),
-		host: new URL(p.server.origin).hostname,
-		postToPage: (json) => {
-			const frame = ceraeView?.webContents.mainFrame;
-			// Only to the Cerea page itself: not to another page the view may be showing.
-			if (frame && ceraeOrigin(frame.url) === p.server.origin)
-				frame.send("winbrowser:message", json);
-		},
-		// Same as a galopin runtime task (#377): a sign of life opens the panel on the Browser tab and
-		// drives "Browser working" (`control.onTaskStart`).
-		onTask: () => control.touch(),
-		// The task is over (`end_task`): a second runtime may take the browser now, not after 30 s.
-		taskEnded: () => control.taskEnded(),
-		busyRefused: () => control.recentlyRefused(20_000),
-		log: line,
-	});
-	windowBrowser.start();
-	if (!p.server.sessionCookie) {
-		cookieProbe = probe(p.server.address)
-			.then((info) => {
-				if (!info.sessionCookie) return;
-				store = {
-					...store,
-					profiles: store.profiles.map((q) =>
-						q.id === p.id ? { ...q, server: { ...q.server, sessionCookie: info.sessionCookie } } : q
-					),
-				};
-				saveStore(app.getPath("userData"), store);
-			})
-			.catch((err) =>
-				line(
-					`Could not read this server's session cookie for the browser panel: ${err instanceof Error ? err.message : String(err)}`
-				)
-			);
-	}
-}
-
-/** The profile's base path (`""` or `"/chat"`), with no trailing slash. */
-function basePathOf(p: Profile): string {
-	try {
-		return new URL(p.server.address).pathname.replace(/\/+$/, "");
-	} catch {
-		return "";
-	}
-}
 
 /**
  * Back to the chat in the Cerea view (the header's "Back to chat", the Window menu's "Return to
@@ -804,43 +701,6 @@ function cereaAwayNow(): boolean {
 	);
 }
 
-function ceraeOrigin(url: string): string {
-	try {
-		return new URL(url).origin;
-	} catch {
-		return "";
-	}
-}
-
-/** The two IPC channels of the Cerea view's preload; every message is checked as it arrives. */
-function registerWindowBrowserIpc(): void {
-	const allowed = (e: { sender: unknown; senderFrame?: { url: string } | null }) => {
-		const p = cur();
-		return (
-			!!p &&
-			fromCereaPage(e, {
-				view: ceraeView,
-				origin: p.server.origin,
-				basePath: basePathOf(p),
-				profileActive: store.active === p.id,
-			})
-		);
-	};
-	ipcMain.on("winbrowser:available", (e) => {
-		const ok = allowed(e) && !!windowBrowser?.available;
-		if (!ok)
-			line(
-				`[window browser] the page asked for the app's browser and was told no: ${
-					!windowBrowser ? "no window browser for this profile" : windowBrowser.unavailableWhy
-				}`
-			);
-		e.returnValue = ok;
-	});
-	ipcMain.on("winbrowser:send", (e, json: unknown) => {
-		if (allowed(e)) windowBrowser?.handleFromPage(json);
-	});
-}
-
 /** What the account may do and where this computer stands, per profile, read from the server now and then. */
 const accountCache = new Map<string, { at: number; agent: boolean; facts: AccountFacts }>();
 const ACCOUNT_TTL_MS = 20_000;
@@ -865,8 +725,13 @@ async function accountFor(p: Profile, agent: boolean): Promise<AccountFacts> {
 /** Profiles whose user kept a standalone browser when asked: not asked again until they ask for the app's. */
 const browserDeclined = new Set<string>();
 
-/** Registers the app's own browser panel as `cerea-browser` for this profile's galopin. */
-async function setupAppBrowser(engine?: "playwright"): Promise<string> {
+/**
+ * Registers the app's own browser panel as the Playwright browser (`cerea-playwright`) for this
+ * profile's galopin. `galopin browser setup`
+ * also moves a computer off the retired `cerea-browser` entry. The app needs the galopin it ships
+ * (no `--engine` flag exists any more).
+ */
+async function setupAppBrowser(): Promise<string> {
 	if (!bridgeServer) throw new IpcError("The browser panel is not ready.");
 	// The Node the app ships, unless this is a development run: then the one on PATH.
 	const node = appNode.get();
@@ -876,31 +741,32 @@ async function setupAppBrowser(engine?: "playwright"): Promise<string> {
 	}
 	const file = bridgeServer.endpointFile(cur()?.id ?? "");
 	if (!file) throw new IpcError("This profile's browser panel is not ready.");
-	// A computer on the Playwright engine stays on it: the app's panel is the browser either way.
-	const eng = engine ? ["--engine", engine] : [];
-	const a = await galopin.exec(["browser", "setup", ...eng, "--connect-file", file]);
+	const a = await galopin.exec(["browser", "setup", "--connect-file", file]);
 	if (a.code !== 0) return a.output;
-	return (await galopin.exec(["browser", "enable", ...eng, "--connect-file", file])).output;
+	return (await galopin.exec(["browser", "enable", "--connect-file", file])).output;
 }
 
 /**
- * The browser of a paired profile is the app's own panel (ADR 0138). It is set up with pairing, and
- * once for a pairing that lacks it. A standalone `cerea-browser` (set up from the command line, in the
- * galopin folder the first profile shares with it) is never replaced silently: the user is asked, in a
- * dialog that names it, and a "Keep" is remembered until they ask for the app's browser themselves.
+ * The browser of a paired profile is the app's own panel (ADR 0138), driven by Playwright (ADR 0144).
+ * It is set up with pairing, and once for a pairing that lacks it. The retired `cerea-browser` entry
+ * (the app's own or a standalone one) is replaced without asking: it is gone from Cerea, so nothing is
+ * lost; logins made in a standalone one stay on disk. A standalone Playwright browser (set up from the
+ * command line) is never replaced silently: the user is asked, in a dialog that names it, and a
+ * "Keep" is remembered until they ask for the app's browser themselves.
  */
 async function ensureAppBrowser(why: "pair" | "start" | "user"): Promise<string> {
 	const p = cur();
 	if (!p || !bridgeServer || !galopin.paired()) return "";
 	const file = bridgeServer.endpointFile(p.id);
 	if (!file) return "";
-	const { browser: owner, engine } = mcpSummary(join(galopin.configDir(), "mcp.json"), file);
-	if (owner === "app") return why === "user" ? "The app's browser is already in use." : "";
-	if (owner === "standalone") {
+	const { browser: owner, retired } = mcpSummary(join(galopin.configDir(), "mcp.json"), file);
+	if (owner === "app" && !retired)
+		return why === "user" ? "The app's browser is already in use." : "";
+	if (owner === "standalone" && !retired) {
 		if (why !== "user" && browserDeclined.has(p.id)) return "";
 		const ok = await confirm(
 			"Use this app's browser?",
-			`Cerea is set to use a separate browser on this computer, set up from the command line (the cerea-browser entry in ${join(galopin.configDir(), "mcp.json")}). Using this app's browser replaces that entry; the separate browser's saved logins stay on disk.`,
+			`Cerea is set to use a separate browser on this computer, set up from the command line (the cerea-playwright entry in ${join(galopin.configDir(), "mcp.json")}). Using this app's browser replaces that entry; the separate browser's saved logins stay on disk.`,
 			"Use this app's browser"
 		);
 		if (!ok) {
@@ -909,7 +775,8 @@ async function ensureAppBrowser(why: "pair" | "start" | "user"): Promise<string>
 		}
 	}
 	browserDeclined.delete(p.id);
-	return setupAppBrowser(engine);
+	if (retired) line("Replacing the retired cerea-browser entry with the app's Playwright browser.");
+	return setupAppBrowser();
 }
 /** The same, queued behind any galopin operation, for the moments the app starts a profile. */
 function queueAppBrowser(): void {
@@ -1585,7 +1452,6 @@ async function doSwitch(id: string): Promise<void> {
 	store = await switchTo(store, id, {
 		stopGalopin: () => galopin.stop(),
 		detachRuntime: () => {
-			disposeWindowBrowser();
 			router.set(undefined);
 			control.set("agent");
 		},
@@ -1761,10 +1627,9 @@ async function createWindow(): Promise<void> {
 		placeCerea();
 		pushState();
 	});
-	// Closing the window: the panel and the window browser let go first, before Electron destroys
+	// Closing the window: the panel lets go first, before Electron destroys
 	// their views (the panel used to lay out views that were already destroyed: an error dialog).
 	win.on("close", () => {
-		disposeWindowBrowser();
 		panel?.dispose();
 		panel = undefined;
 		router.set(undefined);
@@ -1845,7 +1710,6 @@ else {
 			line(`Could not check this server's sign-in settings: ${String(e)}`)
 		);
 		registerIpc();
-		registerWindowBrowserIpc();
 		await makeTray();
 		// Opened at login (or with --hidden) and the tray can bring the window back: the tray icon only.
 		const hidden = startsHidden({
@@ -1878,7 +1742,6 @@ else {
 				window: () => win,
 				cereaView: () => ceraeView,
 				panel: () => panel,
-				windowBrowser: () => windowBrowser,
 				tray: () => tray,
 				trayTip: () => trayTip,
 				trayMenu: () => trayMenu,
@@ -1915,10 +1778,6 @@ else {
 		flushWidth();
 		tray?.destroy();
 		tray = undefined;
-		void Promise.allSettled([
-			galopin?.stop(),
-			windowBrowser?.dispose(),
-			bridgeServer?.close(),
-		]).finally(() => app.quit());
+		void Promise.allSettled([galopin?.stop(), bridgeServer?.close()]).finally(() => app.quit());
 	});
 }

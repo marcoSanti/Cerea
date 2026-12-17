@@ -358,12 +358,15 @@ try {
 			})
 		);
 		const mcp4 = join(cfg4, "mcp.json");
-		// A browser set up from the command line, in the folder the first profile shares with it.
+		// A Playwright browser set up from the command line, in the folder the first profile shares with it.
 		const standalone = {
 			command: "node",
-			args: ["/somewhere/runtime.mjs", "--state-dir", cfg4],
+			args: ["/somewhere/cli.js", "--user-data-dir", join(cfg4, "browser", "playwright-profile")],
 		};
-		writeFileSync(mcp4, JSON.stringify({ mcpServers: { notes: {}, "cerea-browser": standalone } }));
+		writeFileSync(
+			mcp4,
+			JSON.stringify({ mcpServers: { notes: {}, "cerea-playwright": standalone } })
+		);
 		// A galopin that answers the files commands from a file, and the real one for everything else.
 		const realGalopin = join(root, "resources", "galopin", "galopin");
 		const store = join(tmp, "files.json");
@@ -417,8 +420,8 @@ try {
 			assert.equal(by("Browser").button, "Use this app's browser");
 			assert.match(by("Folders").text, /No folders shared yet/);
 			assert.equal(
-				JSON.parse(readFileSync(mcp4, "utf8")).mcpServers["cerea-browser"].args[1],
-				"--state-dir",
+				JSON.parse(readFileSync(mcp4, "utf8")).mcpServers["cerea-playwright"].args[1],
+				"--user-data-dir",
 				"the standalone browser was not replaced without a yes"
 			);
 			const hidden = await read(app, "return document.getElementById('g-tools').hidden");
@@ -476,7 +479,7 @@ try {
 				await wait(500);
 				owner = (await app.hook("galopininfo", "GINFO")).browser.owner;
 			}
-			const entry = JSON.parse(readFileSync(mcp4, "utf8")).mcpServers["cerea-browser"];
+			const entry = JSON.parse(readFileSync(mcp4, "utf8")).mcpServers["cerea-playwright"];
 			assert.equal(
 				owner,
 				"app",
@@ -489,6 +492,41 @@ try {
 				/This app's browser/
 			);
 			step("after a yes the app's browser drives this profile's panel, and the row is a check");
+			await app.stop();
+		}
+
+		// 4c2. the retired cerea-browser entry (ADR 0144) is replaced with no question: it is gone from Cerea
+		{
+			writeFileSync(
+				mcp4,
+				JSON.stringify({
+					mcpServers: {
+						notes: {},
+						"cerea-browser": {
+							command: "node",
+							args: ["/somewhere/runtime.mjs", "--state-dir", cfg4],
+						},
+					},
+				})
+			);
+			const app = launch(ud4, env4);
+			await app.ready;
+			let owner = "";
+			for (let i = 0; i < 60 && owner !== "app"; i++) {
+				await wait(500);
+				owner = (await app.hook("galopininfo", "GINFO")).browser.owner;
+			}
+			const servers = JSON.parse(readFileSync(mcp4, "utf8")).mcpServers;
+			assert.equal(
+				owner,
+				"app",
+				`the app's Playwright browser replaced the retired one: ${JSON.stringify(servers)} ${JSON.stringify(await app.hook("applog", "APPLOG"))}`
+			);
+			assert.ok(!servers["cerea-browser"], "the retired entry is gone");
+			assert.ok(servers["cerea-playwright"].args.includes("--connect-file"));
+			step(
+				"the retired cerea-browser entry is replaced by the app's Playwright browser with no question"
+			);
 			await app.stop();
 		}
 

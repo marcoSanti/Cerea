@@ -29,14 +29,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createRequire } from "node:module";
 
-const SMOKE_WINDOW = "smokewindow".padEnd(32, "0");
 const smokeStates = [];
 const uaHeaders = [];
 const uaReports = [];
 const siteReports = [];
-const upWaiters = new Map();
-const downWaiters = [];
-const downQueue = [];
 const here = import.meta.dirname;
 const MAC = process.platform === "darwin";
 const root = join(here, "..");
@@ -140,59 +136,21 @@ const st = () => ({ host: location.hostname, cookie: document.cookie, ls: localS
 		let body = "";
 		req.on("data", (c) => (body += c));
 		req.on("end", () => (smokeStates.push(JSON.parse(body)), res.end("ok")));
-	} else if (req.url === "/smoke/up" && req.method === "POST") {
-		// What the app sent to the page (answers), as the page relays them to the server.
-		let body = "";
-		req.on("data", (c) => (body += c));
-		req.on("end", () => {
-			const msg = JSON.parse(body);
-			(upWaiters.get(msg.id) ?? (() => {}))(msg);
-			res.end("ok");
-		});
-	} else if (req.url === "/smoke/down") {
-		// What the server sends to the page: held until there is something to send.
-		const give = (m) => res.end(m);
-		if (downQueue.length) give(downQueue.shift());
-		else downWaiters.push(give);
-		res.on("close", () =>
-			downWaiters.splice(0, downWaiters.length, ...downWaiters.filter((w) => w !== give))
-		);
 	} else
 		(res.setHeader("set-cookie", "hf-chat=smoke-session-secret; HttpOnly; Path=/"),
 			send(
 				"text/html",
 				`<!doctype html><title>Smoke Cerea page</title><h1>Hello from the fake Cerea</h1>
 <script>
-// The part of Cerea's page that relays between the server and the app (src/lib/utils/desktopBrowser.ts).
+// The Cerea page gets nothing from the app: no bridge (ADR 0144 retired the window browser, ADR 0122).
 (async () => {
   const b = window.cereaDesktop && window.cereaDesktop.browser;
-  await fetch('/smoke/state', { method: 'POST', body: JSON.stringify({ path: location.pathname, exposed: !!b, available: !!(b && b.available), keys: b ? Object.keys(b).sort() : [] }) });
-  if (!b || !b.available) return;
-  b.onMessage((m) => fetch('/smoke/up', { method: 'POST', body: m }));
-  b.send(JSON.stringify({ jsonrpc: '2.0', method: 'cerea/window', params: { windowId: '${SMOKE_WINDOW}' } }));
-  for (;;) { const t = await (await fetch('/smoke/down')).text(); if (t) b.send(t); }
+  await fetch('/smoke/state', { method: 'POST', body: JSON.stringify({ path: location.pathname, exposed: !!b }) });
 })();
 </script>`
 			));
 });
 await new Promise((r) => fake.listen(0, "127.0.0.1", r));
-// The fake server's side of the window browser link: messages down to the page, answers up.
-function serverCall(id, name, args = {}) {
-	const reply = new Promise((resolve, reject) => {
-		upWaiters.set(id, resolve);
-		setTimeout(() => reject(new Error(`no answer to ${name} (${id})`)), 60000);
-	});
-	const text = JSON.stringify({
-		jsonrpc: "2.0",
-		id,
-		method: "tools/call",
-		params: { name, arguments: args },
-	});
-	const w = downWaiters.shift();
-	if (w) w(text);
-	else downQueue.push(text);
-	return reply;
-}
 const address = `http://127.0.0.1:${fake.address().port}`;
 writeFileSync(
 	join(userData, "config.json"),
@@ -280,7 +238,7 @@ await new Promise((r) => fakeRedirect.listen(0, "127.0.0.1", r));
 address3 = `http://127.0.0.1:${fakeRedirect.address().port}`;
 
 // A stand-in Cerea that lives under /chat, as the kit deploys it: the profile is added by its
-// bare site (the app finds /chat), and the page under /chat must get the app's browser bridge.
+// bare site (the app finds /chat), and the page under /chat loads.
 const chatStates = [];
 const fakeChat = http.createServer((req, res) => {
 	const send = (type, body) => (res.setHeader("content-type", type), res.end(body));
@@ -559,425 +517,6 @@ try {
 		step(`galopin status ran (${JSON.stringify(g.output.slice(0, 80))})`);
 	} else
 		console.log("skip galopin status: no resources/galopin/galopin (run `npm run galopin:build`)");
-
-	// 2b. the chat in this window drives the panel directly (ADR 0122): the Cerea page gets the
-	// bridge, the page relays the server's messages, the app's own runtime answers on the real panel
-	{
-		const states = () => smokeStates.filter((x) => x.path === "/");
-		for (let i = 0; i < 50 && states().length === 0; i++)
-			await new Promise((r) => setTimeout(r, 200));
-		const st = states()[0];
-		assert.ok(st, "the Cerea page reported what it sees");
-		assert.deepEqual(
-			st.keys,
-			["available", "onMessage", "send"],
-			"the page gets exactly the bridge"
-		);
-		assert.equal(st.available, true, "the app can run a browser for the page");
-		const wb = await hook("winbrowser", "WINBROWSER");
-		assert.equal(wb.available, true);
-		// the app derived this window's grant key from the session cookie (HttpOnly, so not from the page)
-		const { createHmac } = await import("node:crypto");
-		const { readFileSync } = await import("node:fs");
-		const profileId = (await hook("state", "STATE")).profiles[0].id;
-		const keyFile = join(userData, "winbrowser", profileId, "approval-key");
-		for (let i = 0; i < 50 && !existsSync(keyFile); i++)
-			await new Promise((r) => setTimeout(r, 200));
-		assert.equal(
-			readFileSync(keyFile, "utf8").trim(),
-			createHmac("sha256", "smoke-session-secret")
-				.update(`cerea-window-grant-key|${SMOKE_WINDOW}`)
-				.digest("base64url"),
-			"the grant key is the one the server derives"
-		);
-		step("window browser: the app derived the window's grant key from the session cookie");
-		const got = await serverCall("s1", "open", { url: `${fx.base}/form` });
-		assert.ok(!got.error, JSON.stringify(got));
-		assert.ok(!got.result.isError, JSON.stringify(got.result));
-		const token = got.result.structuredContent.token;
-		assert.ok((await serverCall("s2", "resume", { token })).result, "resume");
-		const nav = await serverCall("s3", "act", {
-			actions: [{ type: "navigate", url: `${fx.base}/form` }],
-		});
-		assert.ok(
-			!nav.error && nav.result.structuredContent.results[0].ok === true,
-			JSON.stringify(nav)
-		);
-		const snap = await serverCall("s4", "snapshot");
-		assert.ok(!snap.error && !snap.result.isError, JSON.stringify(snap));
-		assert.match(snap.result.structuredContent.text, /button "Save"/);
-		const tabsNow = await hook("tabs", "TABS");
-		assert.ok(
-			tabsNow.some((t) => t.url.startsWith(fx.base)),
-			"the page is a tab of the panel"
-		);
-		step("window browser: key, open, resume, navigate and snapshot on the real panel, no galopin");
-		// Files of 30 MB through the window channel, in chunks (ADR 0133): the page relays every call, the
-		// preload and the main process cap each at one chunk, and the real panel saves and serves the file.
-		{
-			const wkey = createHmac("sha256", "smoke-session-secret")
-				.update(`cerea-window-grant-key|${SMOKE_WINDOW}`)
-				.digest();
-			const grantFor = (snapshot, action, id) => {
-				const element =
-					"ref" in action && action.ref
-						? snapshot.elements.find((e) => e.ref === action.ref)
-						: undefined;
-				const digest = actionDigest(action, { element, currentUrl: snapshot.url });
-				const exp = Date.now() + 60_000;
-				return { index: 0, id, digest, exp, sig: signGrant(wkey, id, digest, exp) };
-			};
-			let n = 0;
-			const win = async (name, args = {}) => {
-				const r = await serverCall(`big${(n += 1)}`, name, args);
-				assert.ok(!r.error, `${name}: ${JSON.stringify(r.error)}`);
-				return r.result;
-			};
-			const json = (r) => JSON.parse(r.content.find((b) => b.type === "text").text);
-			const readChunk = async (args) => {
-				const r = await win("file_read", args);
-				assert.ok(!r.isError, JSON.stringify(r.content).slice(0, 200));
-				return json(r);
-			};
-			const writeChunk = async (args) => {
-				// Cerea tells the runtime the deployment's limit with every chunk (here, the default 100 MB).
-				const r = await win("file_write", { maxFileBytes: 100 * MIB, ...args });
-				assert.ok(!r.isError, JSON.stringify(r.content).slice(0, 300));
-				return json(r);
-			};
-			const onPage = async (path) => {
-				const r = await win("act", { actions: [{ type: "navigate", url: `${fx.base}${path}` }] });
-				assert.ok(r.structuredContent.results[0].ok, JSON.stringify(r.structuredContent));
-				return (await win("snapshot")).structuredContent;
-			};
-			const thirty = sizedBytes(30);
-
-			// a download of 30 MB, approved, listed without bytes and pulled whole
-			const downloads = await onPage("/downloads3");
-			const link = downloads.elements.find((e) => e.name === "Thirty megabytes");
-			const click = { type: "click", ref: link.ref };
-			const done = await win("act", {
-				actions: [click],
-				approvals: [grantFor(downloads, click, "smoke-big-download")],
-			});
-			assert.ok(done.structuredContent.results[0].ok, JSON.stringify(done.structuredContent));
-			const listed = (await win("download")).structuredContent.files;
-			assert.equal(listed.length, 1);
-			assert.equal(listed[0].size, 30 * MIB);
-			assert.equal(listed[0].base64, undefined, "no bytes inside the result");
-			const pulled = await pullFile(readChunk, listed[0]);
-			assert.ok(pulled.equals(thirty), "the 30 MB file arrives byte for byte");
-			step(
-				"window browser: a 30 MB download is listed by id and sha256 and pulled in chunks, byte for byte"
-			);
-
-			// a file over the limit the app is told is refused, cleanly, and nothing is kept
-			const again = await onPage("/downloads3");
-			const link2 = again.elements.find((e) => e.name === "Thirty megabytes");
-			const click2 = { type: "click", ref: link2.ref };
-			const over = await win("act", {
-				actions: [click2],
-				approvals: [grantFor(again, click2, "smoke-big-over")],
-				maxFileBytes: 30 * MIB - 1,
-			});
-			assert.ok(over.structuredContent.results[0].ok, JSON.stringify(over.structuredContent));
-			const refusedFiles = (await win("download")).structuredContent.files;
-			assert.equal(refusedFiles[0].id, undefined);
-			assert.match(refusedFiles[0].skipped, /MB is over this deployment's 30 MB limit/);
-			step(
-				"window browser: a download over the limit is refused with the limit named, and not kept"
-			);
-
-			// an upload of 30 MB staged in chunks, approved, sent by the form: the fake server gets every byte
-			const form = await onPage("/upload");
-			const field = form.elements.find((e) => e.name === "Invoice");
-			const attach = await pushFile(writeChunk, "thirty.bin", thirty);
-			const upload = { type: "upload", ref: field.ref, file: "/mnt/data/thirty.bin", attach };
-			const before = fx.hits.uploads.length;
-			const chosen = await win("act", {
-				actions: [upload],
-				approvals: [grantFor(form, upload, "smoke-big-upload")],
-			});
-			assert.ok(chosen.structuredContent.results[0].ok, JSON.stringify(chosen.structuredContent));
-			const afterChoice = (await win("snapshot")).structuredContent;
-			const send = { type: "click", ref: afterChoice.elements.find((e) => e.name === "Send").ref };
-			const sent = await win("act", {
-				actions: [send],
-				approvals: [grantFor(afterChoice, send, "smoke-big-send")],
-			});
-			assert.ok(sent.structuredContent.results[0].ok, JSON.stringify(sent.structuredContent));
-			const received = await until(
-				async () => fx.hits.uploads,
-				(u) => u.length > before,
-				"the fake server to receive the 30 MB upload",
-				60_000
-			);
-			assert.equal(received.at(-1).filename, "thirty.bin");
-			assert.ok(received.at(-1).bytes.equals(thirty), "the server received 30 MB byte for byte");
-			step(
-				"window browser: a 30 MB upload is staged in chunks, approved, and the form's server gets it byte for byte"
-			);
-
-			// one byte over the limit is refused when staged, in the runtime, and nothing is left staged
-			const tooBig = Buffer.alloc(30 * MIB + 1, 7);
-			const refusedStage = await win("file_write", {
-				id: "e".repeat(32),
-				name: "over.bin",
-				size: tooBig.length,
-				sha256: "0".repeat(64),
-				offset: 0,
-				data: tooBig.subarray(0, CHUNK).toString("base64"),
-				maxFileBytes: 30 * MIB,
-			});
-			assert.equal(refusedStage.isError, true);
-			assert.match(
-				refusedStage.content[0].text,
-				/not staged: 30(\.1)? MB is over this deployment's 30 MB limit/
-			);
-			step(
-				"window browser: a file one byte over the limit is refused by the runtime, and not staged"
-			);
-
-			// the old way, a file inside an act call, never reaches the runtime: the app refuses a big call
-			const huge = await serverCall("big-huge", "act", {
-				actions: [],
-				pad: "A".repeat(300 * 1024),
-			});
-			assert.match(huge.error?.message ?? "", /too large/, JSON.stringify(huge).slice(0, 200));
-			await win("end_task");
-			step(
-				"window browser: an act call carrying a big payload (a file the old way) is refused by the app"
-			);
-		}
-		// A single-page app with a slow load and a project name that is an <a> with a click handler and
-		// no href (browser-runtime/test/spaFixture.ts): the panel's runtime lists the name as a
-		// clickable target apart from the row's arrow, clicking it opens the page once it has loaded,
-		// and a long field is read whole with query.
-		{
-			const spa = await serverCall("s4a", "act", {
-				actions: [
-					{ type: "navigate", url: `${fx.base}/spa?d=600#/timesheetEmployee` },
-					{ type: "wait_for", text: "Alpha Platform" },
-				],
-			});
-			assert.ok(
-				!spa.error && spa.result.structuredContent.results.every((r) => r.ok),
-				JSON.stringify(spa)
-			);
-			const grid = await serverCall("s4b", "snapshot");
-			const text = grid.result.structuredContent.text;
-			assert.match(text, /\[c1\] clickable "Alpha Platform"/, text);
-			const name = grid.result.structuredContent.elements.find((e) => e.name === "Alpha Platform");
-			const opened = await serverCall("s4c", "act", {
-				actions: [{ type: "click", ref: name.ref }],
-			});
-			assert.ok(
-				!opened.error && opened.result.structuredContent.results[0].ok,
-				JSON.stringify(opened)
-			);
-			assert.match(opened.result.structuredContent.url, /#\/timesheetProject/);
-			const header = await serverCall("s4d", "snapshot");
-			assert.match(header.result.structuredContent.text, /Project Timesheet: Alpha Platform/);
-			const q = await serverCall("s4e", "query", {
-				selector: "textarea[name=ProjectShortDescription]",
-			});
-			assert.ok(!q.error && !q.result.isError, JSON.stringify(q));
-			assert.equal(q.result.structuredContent.matches[0].valueLength, 980);
-			assert.equal(q.result.structuredContent.matches[0].value.length, 980);
-			step(
-				"window browser: a no-href project name is a clickable target, opens the slow page, and query reads the 980-character field whole"
-			);
-		}
-		// not allowed: a tool the runtime does not have, and a method that is not a call
-		const refused = await serverCall("s5", "evaluate", { expression: "1" });
-		assert.match(refused.error.message, /tool not allowed/);
-		step("window browser: a tool outside the contract is refused by the app");
-		// the same hook a galopin task uses: the panel opened on the Browser tab, "working" shows
-		{
-			const pn = await hook("panel", "PANEL");
-			assert.equal(pn.open, true, "a window task opens the panel");
-			assert.equal(pn.pane, "browser");
-			assert.equal(pn.working, true);
-			assert.match((await hook("uimetrics", "UIMETRICS")).tabBrowser, /Browser working/);
-			step("window browser: a window task opens the panel on the Browser tab and shows 'working'");
-		}
-		// the session cookie is HttpOnly: main reads it, the page does not
-		{
-			const c = await hook("httponly", "HTTPONLY");
-			assert.equal(c.value, "secret-value");
-			assert.equal(c.httpOnly, true);
-			assert.ok(!String(c.page).includes("smoke-httponly"), "document.cookie does not show it");
-			step(
-				"an HttpOnly cookie in the Cerea partition is readable by main and hidden from the page"
-			);
-		}
-		await serverCall("s6", "end_task", {});
-		// the same Cerea page opened in the panel gets no bridge (only the Cerea view has the preload)
-		const nav2 = await serverCall("s7", "act", {
-			actions: [{ type: "navigate", url: `${address}/in-the-panel` }],
-		});
-		assert.ok(!nav2.error, JSON.stringify(nav2));
-		for (let i = 0; i < 50 && !smokeStates.some((x) => x.path === "/in-the-panel"); i++)
-			await new Promise((r) => setTimeout(r, 200));
-		const inPanel = smokeStates.find((x) => x.path === "/in-the-panel");
-		assert.ok(inPanel, "the page loaded in the panel reported");
-		assert.equal(inPanel.exposed, false, "the panel's page, even on Cerea's origin, has no bridge");
-		// The panel's user agent: ours and the engine's, without the framework's token (the page, its
-		// popup and the requests of both). The Cerea window's own session is not touched.
-		const ua = await serverCall("s7b", "act", {
-			actions: [{ type: "navigate", url: `${address}/ua-probe?opener` }],
-		});
-		assert.ok(!ua.error, JSON.stringify(ua));
-		for (let i = 0; i < 50 && uaReports.length < 2; i++)
-			await new Promise((r) => setTimeout(r, 200));
-		assert.equal(uaReports.length, 2, "the panel page and its popup both reported a user agent");
-		assert.equal(uaHeaders.length, 2, "and both requests reached the server");
-		for (const v of [...uaReports.map((r) => r.ua), ...uaHeaders.map((h) => h.header)]) {
-			assert.match(v, /cerea-desktop\//, `the panel names the app: ${v}`);
-			assert.match(v, /Chrome\//, `and the engine: ${v}`);
-			assert.doesNotMatch(v, /Electron\//, `and not the framework: ${v}`);
-		}
-		assert.equal(uaReports[0].ua, uaHeaders[0].header, "navigator.userAgent equals the header");
-		step(
-			"the panel's user agent (page, popup and request header) names cerea-desktop and Chrome, not Electron"
-		);
-		// "Clear data for this site" (the panel's trash button and its confirmation): two sites with
-		// a cookie, localStorage and sessionStorage each; clearing the active one empties it and
-		// reloads the tab, and the other keeps everything. The port is the same: only the host differs.
-		// `localhost` and `127.0.0.1` are two sites; the same stand-in server answers on both.
-		const viaName = http.createServer(fake.listeners("request")[0]);
-		await new Promise((r) => viaName.listen(0, "localhost", r));
-		const port = new URL(address).port;
-		const siteA = `http://localhost:${viaName.address().port}`;
-		const siteB = `http://127.0.0.1:${port}`;
-		// The runtime may not leave a site without approval: the user's own navigation (a new,
-		// active tab) opens the second site, as the address bar would.
-		const goto = async (id, url, host, n) => {
-			if (id === "s7c") {
-				const r = await serverCall(id, "act", { actions: [{ type: "navigate", url }] });
-				assert.ok(!r.error, JSON.stringify(r));
-			} else await hook(`usernav ${url}`);
-			for (let i = 0; i < 50 && siteReports.filter((x) => x.host === host).length < n; i++)
-				await new Promise((r2) => setTimeout(r2, 200));
-			assert.equal(siteReports.filter((x) => x.host === host).length, n, `${host} reported`);
-		};
-		await goto("s7c", `${siteB}/clear-probe?set`, "127.0.0.1", 1);
-		await goto("s7d", `${siteA}/clear-probe?set`, "localhost", 1);
-		const cleared = () =>
-			hook("uieval return !document.getElementById('clear-confirm').hidden", "UIEVAL");
-		await new Promise((r) => setTimeout(r, 500));
-		await hook("uiclick nav-clear");
-		for (let i = 0; i < 25 && !(await cleared()); i++) await new Promise((r) => setTimeout(r, 200));
-		const text = await hook(
-			"uieval return document.getElementById('clear-text').textContent",
-			"UIEVAL"
-		);
-		assert.equal(
-			text,
-			"Clear cookies and stored data for localhost in this profile? You'll be signed out of it."
-		);
-		await hook("uiclick clear-yes");
-		for (let i = 0; i < 50 && siteReports.filter((x) => x.host === "localhost").length < 2; i++)
-			await new Promise((r) => setTimeout(r, 200));
-		const aAfter = siteReports.filter((x) => x.host === "localhost")[1];
-		assert.ok(aAfter, "the tab reloaded after the clear");
-		assert.deepEqual(
-			aAfter,
-			{ host: "localhost", cookie: "", ls: "", ss: "" },
-			"the site is empty"
-		);
-		await goto("s7e", `${siteB}/clear-probe`, "127.0.0.1", 2);
-		assert.deepEqual(
-			siteReports.filter((x) => x.host === "127.0.0.1")[1],
-			{ host: "127.0.0.1", cookie: "k=127.0.0.1", ls: "127.0.0.1", ss: "" },
-			"the other site keeps its cookie and localStorage (sessionStorage is per tab, and this is a new one)"
-		);
-		step(
-			"Clear data for this site: the active site's cookie, localStorage and sessionStorage are gone and the tab reloaded; another site keeps its cookie and localStorage"
-		);
-		// tidy up the way a user would: clear the second site too (the profile-isolation check below
-		// lists the panel's cookies and must not find the probe's)
-		await hook("uiclick nav-clear");
-		for (let i = 0; i < 25 && !(await cleared()); i++) await new Promise((r) => setTimeout(r, 200));
-		await hook("uiclick clear-yes");
-		await new Promise((r) => setTimeout(r, 1000));
-		// the probe tabs are the user's, not the task's: close them so the Cerea origin leaves the panel
-		await hook(
-			`uieval for (const t of [...document.querySelectorAll('#tabs .tab')]) { const u = t.querySelector('label, .tab-label, [title]')?.title ?? ''; if (u.includes('/clear-probe') || u.includes('/ua-probe')) t.querySelector('.tab-close').click(); } return 1`,
-			"UIEVAL"
-		);
-		viaName.close();
-		await serverCall("s8", "end_task", {});
-		// #377's focus rule holds for the window runtime too (same bridge): with the panel hidden,
-		// Page.bringToFront is refused
-		await hook("uiclick side-close");
-		await new Promise((r) => setTimeout(r, 500));
-		assert.equal((await hook("panel", "PANEL")).open, false);
-		const via = await serverCall("s9", "open", { url: `${fx.base}/form` });
-		assert.ok(!via.error, JSON.stringify(via));
-		const { WebSocket } = await import("ws");
-		// a second runtime (a galopin task, say) while the window's task is running is refused, not let
-		// in: it is closed at once with the reason, and the running task is not cut off
-		{
-			const ws = new WebSocket(readFileSync(endpointFile, "utf8").trim());
-			const closedWith = await new Promise((r, j) => {
-				const t = setTimeout(
-					() => j(new Error("a second runtime was neither served nor refused")),
-					10_000
-				);
-				ws.once(
-					"close",
-					(code, reason) => (clearTimeout(t), r({ code, reason: reason.toString() }))
-				);
-				ws.once("error", () => undefined);
-			});
-			assert.equal(closedWith.reason, "Another task is using this browser.");
-			const still = await serverCall("s9b", "snapshot", {});
-			assert.ok(!still.error && !still.result.isError, "the running window task was not cut off");
-			step("window browser: a second runtime is refused while a task runs, and the task goes on");
-		}
-		// "working" ends after 30 s without a sign of life: then the panel takes a runtime again
-		await new Promise((r) => setTimeout(r, 31_000));
-		{
-			const ws = new WebSocket(readFileSync(endpointFile, "utf8").trim());
-			await new Promise((r, j) => (ws.once("open", r), ws.once("error", j)));
-			let session;
-			const pending = new Map();
-			let n = 0;
-			ws.on("message", (m) => {
-				const d = JSON.parse(m.toString());
-				if (d.method === "Target.attachedToTarget" && !session) session = d.params.sessionId;
-				if (d.id && pending.has(d.id)) pending.get(d.id)(d);
-			});
-			const send = (method, params = {}, sessionId) =>
-				new Promise((r, j) => {
-					const id = ++n;
-					const t = setTimeout(() => j(new Error(`no answer to ${method}`)), 10_000);
-					pending.set(id, (d) => (clearTimeout(t), r(d)));
-					ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
-				});
-			await send("Target.setAutoAttach", {
-				autoAttach: true,
-				waitForDebuggerOnStart: false,
-				flatten: true,
-			});
-			await new Promise((r) => setTimeout(r, 500));
-			assert.ok(session, "a session on a panel page");
-			// the first command started a task and opened the panel: hide it again (same task, so it stays
-			// hidden), as a user who closed the panel mid-task would
-			await hook("uiclick side-close");
-			await new Promise((r) => setTimeout(r, 500));
-			assert.equal((await hook("panel", "PANEL")).open, false);
-			const r = await send("Page.bringToFront", {}, session);
-			assert.match(r.error?.message ?? "", /not showing/, "bringToFront is refused while hidden");
-			ws.close();
-		}
-		step("window browser: Page.bringToFront is refused while the panel is hidden");
-		step("window browser: the panel's own page, on Cerea's origin, gets no bridge");
-		// "working" ends after 30 s without a sign of life: wait it out so the next part sees a fresh task
-		await new Promise((r) => setTimeout(r, 31_000));
-		await hook('panelset {"open":false}');
-	}
 
 	// 3. the browser panel, driven by browser-runtime over the bridge
 	const rtKey = Buffer.from("smoke-runtime-approval-key-32byt");
@@ -1751,8 +1290,8 @@ try {
 		const backCereA = await hook("cerea", "CEREA");
 		assert.equal(backCereA.url, `${address}/`);
 		step("first sign-in: server, provider, upstream provider and back, all in the app window");
-		// 3c. a Cerea under /chat, added by its bare site: stored with /chat, and the page there gets
-		// the app's own browser (the bridge's origin and base-path checks, end to end)
+		// 3c. a Cerea under /chat, added by its bare site: stored with /chat, and the page there loads
+		// (the app gives the page no bridge: ADR 0144 retired the window browser)
 		const added4 = await hook(`addprofile ${address4}`, "PROFILES");
 		assert.ok(Array.isArray(added4), JSON.stringify(added4));
 		const p4 = added4[added4.length - 1];
@@ -1762,8 +1301,8 @@ try {
 			await new Promise((r) => setTimeout(r, 250));
 		assert.deepEqual(
 			chatStates[0],
-			{ path: "/chat/", exposed: true, available: true },
-			"the page under /chat gets the app's browser"
+			{ path: "/chat/", exposed: false, available: false },
+			"the page under /chat gets no bridge"
 		);
 		// the same server outside the base path (the page went there itself): no bridge
 		assert.deepEqual(
@@ -1771,11 +1310,9 @@ try {
 			{ path: "/outside", exposed: false, available: false },
 			"a page of the same server outside /chat gets no bridge"
 		);
-		const wb4 = await hook("winbrowser", "WINBROWSER");
-		assert.equal(wb4.available, true, "the app can run a browser for the /chat profile");
 		await hook("switchprofile 0", "PROFILES");
 		await new Promise((r) => setTimeout(r, 1500));
-		step("a Cerea under /chat, added by its bare site, gets the app's own browser");
+		step("a Cerea under /chat, added by its bare site, loads and gets no bridge");
 		// 3d. Back to chat: the view left the chat for another page of the server (as the console
 		// does); the header offers "Back to chat", and it brings the chat back
 		await hook("switchprofile 3", "PROFILES");

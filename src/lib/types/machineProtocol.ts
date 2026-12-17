@@ -1183,7 +1183,6 @@ export const MACHINE_CALL_OPS = [
 	"schedule.delete",
 	"connector.list",
 	"connector.call",
-	"browser.key",
 	"coord.list",
 	"coord.resolve",
 	"coord.read",

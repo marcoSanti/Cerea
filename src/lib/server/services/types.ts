@@ -93,7 +93,6 @@ export const NOTE_CODES = [
 	"mail_down",
 	"mail_elsewhere",
 	"browser_ok",
-	"browser_model",
 	"browser_needs_connectors",
 	"browser_needs_key",
 	"local_ok",

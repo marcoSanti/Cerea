@@ -15,7 +15,6 @@ import {
 	type Tray,
 } from "electron";
 import type { BrowserPanel } from "./browserPanel.ts";
-import type { WindowBrowser } from "./windowBrowser.ts";
 import type { Layout } from "./layout.ts";
 import type { Control } from "./control.ts";
 import { ceraePartition, panelPartition, type Profile, type Store } from "./profiles.ts";
@@ -28,7 +27,6 @@ export interface TestHookDeps {
 	window(): BrowserWindow | undefined;
 	cereaView(): WebContentsView | undefined;
 	panel(): BrowserPanel | undefined;
-	windowBrowser(): WindowBrowser | undefined;
 	tray(): Tray | undefined;
 	trayTip(): string;
 	trayMenu(): Electron.Menu | undefined;
@@ -133,11 +131,7 @@ export function testHooks(deps: TestHookDeps): void {
 						connectorPrompt: st.connectorPrompt ?? null,
 					})}\n`
 				);
-			} else if (cmd === "winbrowser")
-				write(
-					`WINBROWSER ${JSON.stringify({ available: !!deps.windowBrowser()?.available, running: !!deps.windowBrowser()?.running })}\n`
-				);
-			else if (cmd === "targetids") {
+			} else if (cmd === "targetids") {
 				// The real DevTools target ids of the local UI and the Cerea view, for the smoke test to aim at.
 				void (async () => {
 					const dbg = win()!.webContents.debugger;
@@ -282,8 +276,9 @@ export function testHooks(deps: TestHookDeps): void {
 				})();
 			} else if (cmd.startsWith("usernav ")) panel()?.openForUser(cmd.slice(8));
 			else if (cmd.startsWith("control ")) {
-				// `agent` is the Hand back button; `timeout` is any other return to the agent (not explicit).
-				if (cmd.endsWith("user")) deps.control.set("user");
+				// `touch` is a task's sign of life (a call over the bridge); `agent` is the Hand back button; `timeout` is any other return to the agent (not explicit).
+				if (cmd.endsWith("touch")) deps.control.touch();
+				else if (cmd.endsWith("user")) deps.control.set("user");
 				else if (cmd.endsWith("timeout")) deps.control.set("agent");
 				else deps.control.handBack();
 			} else if (cmd === "tabs") write(`TABS ${JSON.stringify(panel()?.state().tabs ?? [])}\n`);

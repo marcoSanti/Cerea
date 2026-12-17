@@ -15,9 +15,8 @@ yarn.lock
 # The generated docs build output (mkdocs), like .svelte-kit above.
 site
 
-# The browser runtime is linted by its own `npm run lint` (prettier and tsc); the bundle is generated.
+# The (retired) browser runtime is linted by its own `npm run lint` (prettier and tsc).
 browser-runtime
-agent/internal/browserrt
 
 # The desktop app is linted by its own `npm run lint` (prettier and tsc), like the browser runtime.
 desktop

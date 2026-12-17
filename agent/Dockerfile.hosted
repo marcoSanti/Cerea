@@ -27,23 +27,23 @@ FROM ${GALOPIN_BASE}
 USER root
 ENV DEBIAN_FRONTEND=noninteractive
 
-# The browser runtime and Chromium come from galopin's own `browser setup`, so the Playwright version
-# is the one galopin pins (browser-runtime/package.json) and the library list is the one that
-# version asks for (`install-deps`), not a copy that drifts. --bundled: Playwright's Chromium, never
-# a system Chrome. The directory is root's and world-readable: the container's user reads it and
+# Chromium comes from galopin's own `browser setup`, so the Playwright version is the one galopin
+# pins (agent/internal/pwmcp/package.json) and the library list is the one that version asks for
+# (`install-deps`), not a copy that drifts. There is no system Chrome in the image, so setup uses
+# Playwright's Chromium. The directory is root's and world-readable: the container's user reads it and
 # can't change it.
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/galopin-seed/galopin/browser/ms-playwright
 RUN set -eu; \
     mkdir -p /opt/galopin-seed/galopin; \
-    # The first setup writes the runtime and downloads Chromium, then fails its own start-up test:
+    # The first setup installs Playwright MCP and downloads Chromium, then fails its own start-up test:
     # the system libraries are not there yet. install-deps adds them, and the second run proves it.
-    galopin browser setup --bundled --state-dir /opt/galopin-seed/galopin || true; \
-    node /opt/galopin-seed/galopin/browser/runtime/node_modules/playwright-core/cli.js install-deps chromium; \
-    galopin browser setup --bundled --state-dir /opt/galopin-seed/galopin; \
+    galopin browser setup --state-dir /opt/galopin-seed/galopin || true; \
+    node /opt/galopin-seed/galopin/browser/playwright-mcp/node_modules/playwright-core/cli.js install-deps chromium; \
+    galopin browser setup --state-dir /opt/galopin-seed/galopin; \
     rm -rf /var/lib/apt/lists/* /root/.cache /root/.npm; \
     chmod -R a+rX /opt/galopin-seed; \
     # the self-test left a profile and a key under the seed: neither belongs in an image
-    rm -rf /opt/galopin-seed/galopin/browser/profile /opt/galopin-seed/galopin/browser/key; \
+    rm -rf /opt/galopin-seed/galopin/browser/playwright-profile; \
     test -d /opt/galopin-seed/galopin/browser/ms-playwright
 ENV PLAYWRIGHT_BROWSERS_PATH=
 

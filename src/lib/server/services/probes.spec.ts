@@ -26,7 +26,7 @@ const h = vi.hoisted(() => ({
 		tick: null as number | null,
 		localOn: true,
 		sealing: true,
-		browser: { enabled: false, model: "" },
+		browser: { enabled: false },
 	},
 }));
 
@@ -146,7 +146,7 @@ beforeEach(() => {
 		tick: null,
 		localOn: true,
 		sealing: true,
-		browser: { enabled: false, model: "" },
+		browser: { enabled: false },
 	});
 	h.knowledge = null;
 	h.connectors = [];
@@ -427,9 +427,9 @@ describe("connectors", () => {
 		expect(await probes.probeLocal()).toEqual({ health: "ok", note: "local_ok", param: "1/2" });
 	});
 
-	it("browser use: off, needs connectors, needs the key, ok with and without a model", async () => {
+	it("browser use: off, needs connectors, needs the key, ok", async () => {
 		expect(await probes.probeBrowser()).toMatchObject({ health: "off" });
-		h.state.browser = { enabled: true, model: "" };
+		h.state.browser = { enabled: true };
 		h.state.localOn = false;
 		expect(await probes.probeBrowser()).toMatchObject({
 			health: "degraded",
@@ -443,12 +443,6 @@ describe("connectors", () => {
 		});
 		h.state.sealing = true;
 		expect(await probes.probeBrowser()).toEqual({ health: "ok", note: "browser_ok" });
-		h.state.browser.model = "m1";
-		expect(await probes.probeBrowser()).toEqual({
-			health: "ok",
-			note: "browser_model",
-			param: "m1",
-		});
 	});
 });
 

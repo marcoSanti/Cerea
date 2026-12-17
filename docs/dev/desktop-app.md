@@ -236,10 +236,13 @@ give**, each with a check or a cross and its one action, from facts the main pro
   computer reads "Waiting for confirmation in Agents" while `/api/v2/code/devices` lists a pending
   row with this computer's host name (the list has no machine id; the match is by name).
 - **Browser**: the embedded one, set up with pairing (`ensureAppBrowser`: after `galopin:pair`, and
-  once per start for a paired profile). A check only when `mcp.json`'s `cerea-browser` entry has
-  `--connect-file` equal to this profile's endpoint file (`browserOwner`). Any other entry is a
-  standalone browser: shown as not the app's, and replaced only after a dialog naming it (a "no" is
-  remembered until the user presses **Use this app's browser**).
+  once per start for a paired profile). A check only when `mcp.json`'s `cerea-playwright` entry has
+  `--connect-file` equal to this profile's endpoint file (`browserOwner`). Any other `cerea-playwright`
+  entry is a standalone browser: shown as not the app's, and replaced only after a dialog naming it (a
+  "no" is remembered until the user presses **Use this app's browser**). The retired `cerea-browser`
+  entry (ADR 0144), the app's own or a standalone one, is replaced at every start with no question
+  (`mcpSummary` reports it `retired`; `galopin browser setup` moves the computer over). The setup is
+  The app needs the galopin it ships (there is no `--engine` flag).
 - **Folders**: `galopin files list --json` / `add` / `remove` / `set`, each with the profile's
   `--creds`, through the validated `files:*` channels. The folder picker is opened by the main
   process (the renderer never names a folder to add). A galopin without `files` makes the section read
@@ -302,10 +305,8 @@ from another's lines.
 
 ## How the chat drives the embedded browser (the core decision)
 
-Today galopin offers `browser-runtime` (a Node MCP server over `playwright-core`) as the local
-connector `cerea-browser`; the runtime launches its own Chromium with a persistent profile, and
-approvals are grants signed with a per-machine key. The question is how the runtime reaches the
-app's browser.
+(Written for ADR 0116's `cerea-browser` runtime, now retired by ADR 0144; the analysis stands for the
+Playwright launcher below.) The question is how the browser's driver reaches the app's browser.
 
 ### Options
 
@@ -447,7 +448,7 @@ runtime by `sync-contract.mjs`) is how Cerea and the runtime know: `control {wai
 
 ### Playwright drives the embedded browser (ADR 0144)
 
-With `galopin browser enable --engine playwright` on a desktop-app computer, the chat's Playwright
+With `galopin browser enable --connect-file …` on a desktop-app computer (the app runs it), the chat's Playwright
 MCP drives this app's own panel (its logins, the live view and take-over), never a second Chrome.
 No debugging port exists or may be opened (ADR 0117 option (a) stays rejected): the entry is
 `galopin browser mcp-launch --connect-file <profile>/cdp-endpoint --state-dir <galopin dir>`. At
@@ -456,11 +457,9 @@ pinned `@playwright/mcp` with `--cdp-endpoint ws+unix://<socket>:/cdp/<secret>`,
 `--caps`, `--output-dir <state>/browser/playwright-out`. The secret is on that one process's command
 line only (the socket is 0600 and the secret is per profile); `mcp.json`, galopin's output and the
 app's log never hold it. Without a connect file (CLI, standalone) the engine keeps its own-profile
-launch. The connect file is found as `cerea-browser`'s is: `--connect-file`, or what the app's own
-setup recorded. Every bridge rule applies unchanged: the deny-by-default `cdpPolicy`, the Cerea
+launch. The connect file is `--connect-file`, or what the app's own setup recorded. Every bridge rule applies unchanged: the deny-by-default `cdpPolicy`, the Cerea
 window unreachable, the navigation guard, one runtime connection at a time (a newcomer is refused
-while a task is active, so `cerea-browser` and `cerea-playwright` cannot both drive; `enable
---engine` also replaces the other entry).
+while a task is active; `setup` and `enable` replace a retired `cerea-browser` entry).
 
 What changed in the bridge, and only this:
 
@@ -474,8 +473,7 @@ What changed in the bridge, and only this:
   needs a page (`browser_navigate` opens one with `Target.createTarget`) fails with that message,
   and after hand-back the same call works. There is no `control` tool to wait on: the call fails
   instead of being held 25 s.
-- The This computer tab's Browser row treats `cerea-playwright` as the browser as it does
-  `cerea-browser` (`mcpSummary`): "app" when its `--connect-file` is this profile's, and the app keeps
+- The This computer tab's Browser row treats `cerea-playwright` as the browser (`mcpSummary`): "app" when its `--connect-file` is this profile's, and the app keeps
   the engine when it re-registers its browser.
 
 `desktop/scripts/smoke-playwright.mjs` (CI, under Xvfb) runs the real galopin and a stdio MCP client
@@ -559,72 +557,20 @@ What it does is tell the truth, in two layers:
   channel from the app's own UI, not a bridge or runtime tool, and available while a task holds the
   tab.
 
-## The chat drives the panel directly: the window browser (ADR 0122)
+## Retired: the chat drives the panel directly, the window browser (ADR 0122)
 
-The galopin path above needs a paired computer and galopin running. Since ADR 0122 the chat in the
-app's own window does not: the app runs the runtime itself and the chat page relays.
-
-- `src/main/windowBrowser.ts` (no Electron imports, unit tested): one `WindowBrowser` per profile,
-  made in `loadActive` after the bridge and the endpoint file exist, disposed on a switch (in
-  `detachRuntime` and at the top of `loadActive`), a removal and quit. It spawns the shipped Node
-  with the shipped runtime (`resources/browser-runtime/cerea-browser.mjs`, staged by
-  `scripts/stage-runtime.mjs` from the bundle galopin embeds, with `playwright-core`; a development
-  run uses `browser-runtime/src/main.ts` and `node` on PATH) as `--connect-file <the profile's
-endpoint file> --key-file <userData>/winbrowser/<id>/approval-key --state-dir ...`, and speaks
-  MCP over stdio (a few lines of newline-delimited JSON-RPC; no SDK in the app). It reuses the
-  bridge's endpoint and secret, so the bridge, its policy and `Control` are unchanged. The bridge
-  keeps one runtime connection at a time (a newer replaces an older): a galopin task and a window
-  task on one panel interrupt each other.
-- **The page's API** (`src/preload/cerea.ts`): the Cerea view's only preload, exposing
-  `window.cereaDesktop.browser = { available, send, onMessage }` to the main frame of a document
-  whose origin is the profile's and whose path is under its base path (`--cerea-origin=` and
-  `--cerea-base=` in `additionalArguments`); any other document the view shows and every subframe get
-  nothing. Two IPC channels, `winbrowser:available` (sync) and
-  `winbrowser:send`, are checked in main on **every** message by `fromCereaPage`: the sender is the
-  active profile's Cerea view, the frame is its main frame, its URL origin matches and its path is
-  under the base path, the profile is active. Replies go to that main frame only, and only while it shows the server's origin.
-- **What is relayed**: `parsePageMessage` accepts `tools/call` for the runtime's tool names
-  (`RUNTIME_TOOLS`, a test compares it to `browser-runtime/src/contract.ts`) and the page's
-  `cerea/window {windowId}`, five a minute. **The page never names the cookie.** Its name is the
-  server's own word (`sessionCookie` in `enroll.json`, kept with the profile); the app reads that
-  cookie from the Cerea view's cookie jar at the profile's base-path URL and uses it only when there
-  is exactly one, it is `HttpOnly`, on https `Secure`, host-only with the server's host as its domain,
-  and at path `/` (a cookie script on the page could set, or a sibling host with `Domain=`, is none of
-  these; the deployment should use a `__Host-` cookie name). Otherwise no key is written, an old one is removed, and the runtime accepts no
-  approval. The key is derived with the same function the server uses and written 0600 to the key
-  file. Caps: 256 KiB per request, 40 calls per 10 s, 8 in flight, 20 MiB per answer, and only
-  `content`, `structuredContent` and `isError` cross back. The runtime child gets a minimal
-  environment (`runtimeEnv`: PATH, HOME, locale and temp variables; no inherited secrets, no
-  `NODE_OPTIONS`), and an output buffer overflow kills it and fails the waiting calls.
-- **A second driver is refused, not let in.** The bridge keeps one runtime connection; a newcomer
-  replaces an idle one, but while the current one has sent a command in the last 30 s the newcomer
-  is closed (`BUSY_MESSAGE`, "Another task is using this browser."). The window browser's own
-  `touch()` does not count as a command, or its own runtime would be refused. The window runtime connects
-  with its own secret on the same bridge (`cdp-endpoint-window`, `windowEndpointFile`), so only a refusal of
-  that runtime is worded as "Another task is using this browser."; a refused galopin runtime is not. When its runtime
-  failed right after a refusal, the page gets that message and the card says it (`busy` stop).
-- **The panel opens when a task starts**: the first call of a task is `control.touch()`, the same
-  sign of life a galopin runtime task gives, so the panel opens on the Browser tab and "Browser
-  working" shows. The runtime uses the same bridge, so the focus rules apply to it too.
-- **The open-page notice**: so "this page" is never a guess, the app tells the server what the
-  panel shows (`cerea/panel`, `openPageOf` in `windowBrowser.ts`): the active tab's title (300
-  characters at most) and address, only while the panel is open on the Browser tab, only for http
-  and https, with no query or fragment and any secret-looking path segment redacted
-  (`redactSecretSegments`: no token or search leaves the machine). It is sent once per change, at
-  most once a second (the latest value always goes out), a closed panel at once, and again when the
-  page links the window to the server. The server gives the model an OPEN PAGE note, and the
-  `browse` tool's `on_open_page` argument works in that very tab (`browseTool.ts`).
-- **Tests**: `windowBrowser.test.ts` (parsing, sender checks, runtime lookup, a fake runtime over
-  pipes: one per profile, stopped on dispose, key file and its HttpOnly/Secure/single-cookie rules,
-  rate limits, crash loop, environment, buffer overflow),
-  `preloadCerea.test.ts` (exposure on the matching origin and main frame only), and smoke step 2b:
-  the real app, a fake Cerea page that relays between a fake server and the bridge, `open`,
-  `resume`, `navigate` and `snapshot` on the real panel, the app-derived key equal to the server's,
-  a tool outside the contract refused, the same page loaded in the panel getting no bridge, the panel
-  opening and "working" showing, `Page.bringToFront` refused while the panel is hidden, and an
-  HttpOnly cookie set in the Cerea partition being readable by main (Electron's own `session`, which a
-  node unit test cannot load; not tested against a real IdP login).
-  The smoke test runs in CI; locally it needs Electron's libraries (the Playwright image has them).
+Between ADR 0122 and ADR 0144 the chat in the app's window could drive the panel with no galopin and no
+paired computer: the app ran Cerea's own runtime (`cerea-browser.mjs`, staged into
+`resources/browser-runtime/`) as a child process, and the chat page relayed MCP between it and the server
+over a WebSocket (`windowBrowser.ts`, a narrow preload exposing `window.cereaDesktop.browser`, the
+server's `windowChannel.ts` and a one-shot ticket). That belonged to the `browse` tool, which is
+retired (ADR 0144, decision 8), so it is gone: the app has no runtime of its own, the Cerea view has **no
+preload**, and the chat's browser is always Playwright MCP launched by galopin (`mcp-launch`) against
+the bridge. Consequences to know: the app's panel is used only on a paired computer; a chat sent from
+the app's window uses the computer's "Browser · on <computer>" connector like any other chat. The
+bridge itself is unchanged, and still has the second endpoint secret the window runtime used
+(`windowEndpointFile`, dormant: a follow-up removes it). `git log` before the "Retire browse" merge
+has the old code and its tests.
 
 ## galopin as a bundled sidecar
 
@@ -654,11 +600,12 @@ endpoint file> --key-file <userData>/winbrowser/<id>/approval-key --state-dir ..
   seconds (a second galopin holding the pairing's lock, say) and shows the output. It never starts
   one when a service is installed (the startup dialog offers to remove it). galopin's
   instance lock stops a second copy in any case.
-- **Browser**: pairing runs `galopin browser setup --connect-file <endpoint file>` then
-  `galopin browser enable`. These are new (agent/browser_cmd.go): `setup --connect-file` installs
-  the runtime and its one dependency but **no Chrome or Chromium**, and `enable` registers
-  `cerea-browser` with `--connect-file` and no profile, display or sandbox flags. galopin's own
-  status says "the Cerea desktop app's browser panel".
+- **Browser**: pairing runs `galopin browser setup --connect-file <endpoint file>`
+  then `galopin browser enable --connect-file <endpoint file>`
+  (agent/browser_playwright.go): `setup --connect-file` installs the pinned `@playwright/mcp` but **no
+  Chrome or Chromium**, and `enable` registers `cerea-playwright` as the `mcp-launch` launcher with
+  `--connect-file` and no profile, display or sandbox flags. galopin's own status says "in the Cerea
+  desktop app's browser panel".
 - **Bundled Node.** The app ships a pinned Node.js (24.22.2; `node-pins.json` holds the SHA-256 of
   each platform's tarball, checked by `scripts/fetch-node.mjs` before anything is unpacked, in CI
   and locally) with npm, so browser use needs nothing installed. The browser setup copies it once into
@@ -699,25 +646,19 @@ endpoint file> --key-file <userData>/winbrowser/<id>/approval-key --state-dir ..
   idle measurement), then Linux and macOS packages as run artifacts. See "Testing". Nothing is published and no
   release is touched. The smoke tests run the app unpackaged, so every packaging job then runs
   `scripts/check-packaged.mjs` on electron-builder's output (`release/linux-unpacked/resources`,
-  `release/mac-arm64/Cerea.app/Contents/Resources`, `release/mac/…` for x64): the runtime and
-  `node_modules/playwright-core` are there, the **packaged** Node runs `cerea-browser.mjs --help`
-  and imports `playwright-core` from a copy outside the source tree (so `desktop/node_modules` cannot
-  stand in for a missing one), and galopin and the app report the Cerea version; the deb, AppImage
-  and zip are listed too. **What it guards:** electron-builder (app-builder-lib 26,
-  `util/filter.js`) always drops a `node_modules` directly under an `extraResources` entry's `from`,
-  whatever its `filter`, which would ship `browser-runtime/` without `playwright-core`
-  (`ERR_MODULE_NOT_FOUND` at the first browse). The entry therefore copies from `resources` with the
-  filter `browser-runtime/**/*`, where that `node_modules` is no longer at the root.
+  `release/mac-arm64/Cerea.app/Contents/Resources`, `release/mac/…` for x64): the
+  packaged Node and galopin are there and run, and galopin and the app report the Cerea
+  version; the deb, AppImage and zip are listed too. (Until ADR 0144 it also guarded the shipped browser
+  runtime and its `node_modules/playwright-core`; the app ships neither now.)
 
 ## Security
 
 - `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`, `webSecurity: true` on
   every web contents; no `<webview>` (attaching one is refused).
 - **The local UI has a preload** exposing `window.cerea.call(channel, arg)` for the channels in
-  `shared/ipc.ts` and `window.cerea.on` for three events. **The Cerea view has one narrow preload**
-  (ADR 0122): `window.cereaDesktop.browser = { available, send, onMessage }`, only in the main
-  frame on the profile's origin, checked again in main on every message. The browser panel's pages
-  have no preload and no Node: they are web pages.
+  `shared/ipc.ts` and `window.cerea.on` for three events. **The Cerea view has no preload** (the
+  window browser's, ADR 0122, is retired). The browser panel's pages have no preload and no Node: they
+  are web pages.
 - **Every IPC argument is validated again in the main process** (`validate()`: closed object
   shapes, enums, no leading dash in anything that becomes a galopin argument, absolute paths, no
   NUL, size limits) and the sender is checked to be the UI's main frame. Replies are plain strings:
@@ -888,6 +829,8 @@ failure there never fails the Cerea release; rerun the script.
   what it found.
 - 2026-11-26: the app's window drives its own embedded browser directly (ADR 0122); the galopin
   path stays unchanged for agents and other computers.
+- 2026-12-17: the old browse engine is retired (ADR 0144): the app's window no longer runs a browser runtime
+  of its own, the Cerea view has no preload, and `cerea-browser` entries are replaced by Playwright at start.
 - 2026-11-29: the app is the only desktop runtime; the connector app and the background service
   are retired (ADR 0124).
 

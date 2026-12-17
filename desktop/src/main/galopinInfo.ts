@@ -43,7 +43,7 @@ export function toolsInfo(opts: {
 }
 
 /**
- * Whose `cerea-browser` entry mcp.json holds. `app` only when the entry drives THIS profile's connect
+ * Whose browser entry (`cerea-playwright`, or the retired `cerea-browser`) mcp.json holds. `app` only when the entry drives THIS profile's connect
  * file (the endpoint file the app writes for the profile, `--connect-file`); any other entry (a
  * standalone browser from the command line, or the connect file of another profile or install) is
  * `standalone`, which the app never reports as its own and never replaces without asking.
@@ -61,19 +61,20 @@ export function browserOwner(entry: unknown, connectFile: string | undefined): B
 		: "standalone";
 }
 
-/** The two managed browser entries: galopin's own runtime and the Playwright engine (ADR 0144). Either is the browser, not a connector. */
-const BROWSER_ENTRIES = ["cerea-browser", "cerea-playwright"] as const;
+/** The managed browser entries: Playwright MCP (ADR 0144) and the retired runtime an older galopin may still have. Either is the browser, not a connector. */
+const BROWSER_ENTRIES = ["cerea-playwright", "cerea-browser"] as const;
 
 /**
  * How many local connectors mcp.json lists (the browser is not one of them), and whose browser entry it
- * holds. `engine` is "playwright" when that entry is the Playwright engine's (galopin keeps one browser
- * entry at a time, so there is at most one; the first found wins if a hand edit left both). The Playwright
- * engine drives this app's panel through `galopin browser mcp-launch --connect-file <file>`, the same flag.
+ * holds. `engine` is "playwright" when that entry is Playwright's (galopin keeps one browser entry at a
+ * time; the Playwright one wins if a hand edit left both), `retired` when it is the old `cerea-browser`,
+ * which the app replaces at start (`galopin browser setup` moves the computer over). Playwright drives
+ * this app's panel through `galopin browser mcp-launch --connect-file <file>`, the same flag.
  */
 export function mcpSummary(
 	file: string,
 	connectFile?: string
-): { connectors: number; browser: BrowserOwner; engine?: "playwright" } {
+): { connectors: number; browser: BrowserOwner; engine?: "playwright"; retired?: true } {
 	try {
 		const servers =
 			(JSON.parse(readFileSync(file, "utf8")) as { mcpServers?: Record<string, unknown> })
@@ -85,6 +86,7 @@ export function mcpSummary(
 			).length,
 			browser: browserOwner(name ? servers[name] : undefined, connectFile),
 			...(name === "cerea-playwright" ? { engine: "playwright" as const } : {}),
+			...(name === "cerea-browser" ? { retired: true as const } : {}),
 		};
 	} catch {
 		return { connectors: 0, browser: "none" };

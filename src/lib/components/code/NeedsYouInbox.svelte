@@ -67,7 +67,6 @@
 	import LucideExternalLink from "~icons/lucide/external-link";
 	import ToolApprovalCard from "$lib/components/chat/ToolApprovalCard.svelte";
 	import AskQuestion from "$lib/components/chat/AskQuestion.svelte";
-	import ElicitationForm from "$lib/components/chat/ElicitationForm.svelte";
 	import AlwaysCappedScope from "./AlwaysCappedScope.svelte";
 	import FirstTurnScope from "./FirstTurnScope.svelte";
 	import { ceilingOfPolicy, isCapped } from "$lib/utils/permissionRules";
@@ -639,20 +638,11 @@
 									<LucideExternalLink class="size-3.5" />
 								</a>
 							</div>
-							{#if item.request.browse}
-								<ToolApprovalCard
-									conversationId={item.conversationId}
-									request={item.request}
-									expiresAt={item.expiresAt}
-								/>
-							{:else}
-								<!-- "Which computer?": a plain question, answered like any form. -->
-								<ElicitationForm
-									conversationId={item.conversationId}
-									request={item.request}
-									expiresAt={item.expiresAt}
-								/>
-							{/if}
+							<ToolApprovalCard
+								conversationId={item.conversationId}
+								request={item.request}
+								expiresAt={item.expiresAt}
+							/>
 						</li>
 					{/each}
 				</ul>

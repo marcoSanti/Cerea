@@ -33,8 +33,6 @@
 		listLocalMachines,
 		revokeLocalMachine,
 	} from "$lib/localConnectorsApi";
-	import { openBrowser, setBrowserDefault } from "$lib/browserApi";
-	import { useNotificationsStore } from "$lib/stores/notifications.svelte";
 	import type { LocalMachineView } from "$lib/types/LocalConnectors";
 	import LucideLaptop from "~icons/lucide/laptop";
 	import LucideTriangleAlert from "~icons/lucide/triangle-alert";
@@ -83,38 +81,6 @@
 	let failure = $state<string | null>(null);
 	let busy = $state<string | null>(null);
 	let needsFreshSignIn = $state(false);
-	const toasts = useNotificationsStore();
-	let openingBrowser = $state<string | null>(null);
-
-	/** "Open browser" on a computer's card: a page tied to no chat (a user tab for the agent). */
-	async function openBrowserOn(machine: LocalMachineView) {
-		openingBrowser = machine.id;
-		failure = null;
-		try {
-			await openBrowser({ deviceId: machine.id });
-			toasts?.pushMessage(m["workspace.local.browser.opened"]({ computer: machine.name }));
-		} catch (err) {
-			// i18n: server text (busy, offline)
-			failure = err instanceof Error ? err.message : m["workspace.local.browser.open_failed"]();
-		} finally {
-			openingBrowser = null;
-		}
-	}
-
-	/** One default per user: turning it on here turns it off on the others. */
-	async function toggleBrowserDefault(machine: LocalMachineView, on: boolean) {
-		failure = null;
-		try {
-			await setBrowserDefault(on ? machine.id : null);
-			machines = machines.map((x) => ({
-				...x,
-				browserDefault: on && x.id === machine.id ? true : undefined,
-			}));
-		} catch (err) {
-			failure = err instanceof Error ? err.message : m["workspace.local.browser.default_failed"]();
-			void refresh();
-		}
-	}
 
 	const pending = $derived(machines.filter((m) => m.status === "pending"));
 	const paired = $derived(machines.filter((m) => m.status === "paired"));
@@ -586,42 +552,16 @@ loginctl enable-linger "$USER"`;
 				{#if machine.browser}
 					<div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
 						<p class="text-xs text-ink-muted" data-testid="local-machine-browser">
-							{machine.browser === "ready"
-								? m["workspace.local.browser.line_ready"]()
-								: machine.browser === "busy"
-									? m["workspace.local.browser.line_busy"]()
-									: machine.browser === "offline"
-										? m["workspace.local.browser.line_offline"]()
-										: m["workspace.local.browser.line_problem"]()}{machine.browserEngine ===
-							"playwright"
-								? m["workspace.local.browser.engine_playwright"]()
-								: ""}
+							{machine.browserRetired
+								? m["workspace.local.browser.line_old"]()
+								: machine.browser === "ready"
+									? m["workspace.local.browser.line_ready"]()
+									: machine.browser === "busy"
+										? m["workspace.local.browser.line_busy"]()
+										: machine.browser === "offline"
+											? m["workspace.local.browser.line_offline"]()
+											: m["workspace.local.browser.line_problem"]()}
 						</p>
-						{#if machine.browserEngine !== "playwright" && (machine.browser === "ready" || machine.browser === "busy") && machine.online && page.data.browserUseEnabled}
-							<button
-								type="button"
-								class={s.CARD_ACTION}
-								disabled={openingBrowser === machine.id || machine.browser === "busy"}
-								data-testid="local-machine-open-browser"
-								onclick={() => void openBrowserOn(machine)}
-							>
-								{openingBrowser === machine.id
-									? m["workspace.local.browser.opening"]()
-									: m["workspace.local.browser.open"]()}
-							</button>
-						{/if}
-						{#if machine.browserEngine !== "playwright" && ((machine.browser === "ready" && machine.online && page.data.browserUseEnabled) || machine.browserDefault)}
-							<!-- the choice stays visible (and removable) while the browser is not ready -->
-							<label class="flex items-center gap-1.5 text-xs text-ink-muted">
-								<input
-									type="checkbox"
-									checked={machine.browserDefault === true}
-									data-testid="local-machine-browser-default"
-									onchange={(e) => void toggleBrowserDefault(machine, e.currentTarget.checked)}
-								/>
-								{m["workspace.local.browser.default_label"]()}
-							</label>
-						{/if}
 					</div>
 				{/if}
 

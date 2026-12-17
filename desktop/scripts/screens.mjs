@@ -44,7 +44,6 @@ const SIZES = [
 	[900, 560],
 ];
 const THEMES = ["light", "dark"];
-const SMOKE_WINDOW = "screenswindow".padEnd(32, "0");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const { startFixtures } = await import(join(rtDir, "test", "fixtures.ts"));
@@ -90,9 +89,6 @@ const ICON = png();
 
 // ---- stand-in servers -----------------------------------------------------------------------
 const states = [];
-const upWaiters = new Map();
-const downWaiters = [];
-const downQueue = [];
 // The account the stand-in servers describe; a session sets it before it starts the app.
 const account = { agents: true, devices: [] };
 function fakeCerea({ name, base = "", title, page }) {
@@ -123,21 +119,6 @@ function fakeCerea({ name, base = "", title, page }) {
 			let body = "";
 			req.on("data", (c) => (body += c));
 			req.on("end", () => (states.push(JSON.parse(body)), res.end("ok")));
-		} else if (req.url === "/smoke/up" && req.method === "POST") {
-			let body = "";
-			req.on("data", (c) => (body += c));
-			req.on("end", () => {
-				const msg = JSON.parse(body);
-				(upWaiters.get(msg.id) ?? (() => {}))(msg);
-				res.end("ok");
-			});
-		} else if (req.url === "/smoke/down") {
-			const give = (m) => res.end(m);
-			if (downQueue.length) give(downQueue.shift());
-			else downWaiters.push(give);
-			res.on("close", () =>
-				downWaiters.splice(0, downWaiters.length, ...downWaiters.filter((w) => w !== give))
-			);
 		} else if (req.url === "/outside") {
 			res.setHeader("set-cookie", `hf-chat=s; HttpOnly; Path=/`);
 			send("text/html", `<!doctype html><title>Admin console</title><h1>Console</h1>`);
@@ -148,33 +129,7 @@ function fakeCerea({ name, base = "", title, page }) {
 	});
 	return new Promise((r) => s.listen(0, "127.0.0.1", () => r(s)));
 }
-// The part of Cerea's page that relays between the server and the app (as in smoke.mjs).
-const RELAY = `<script>
-(async () => {
-  const b = window.cereaDesktop && window.cereaDesktop.browser;
-  await fetch('/smoke/state', { method: 'POST', body: JSON.stringify({ path: location.pathname, available: !!(b && b.available) }) });
-  if (!b || !b.available) return;
-  b.onMessage((m) => fetch('/smoke/up', { method: 'POST', body: m }));
-  b.send(JSON.stringify({ jsonrpc: '2.0', method: 'cerea/window', params: { windowId: '${SMOKE_WINDOW}' } }));
-  for (;;) { const t = await (await fetch('/smoke/down')).text(); if (t) b.send(t); }
-})();
-</script>`;
-function serverCall(id, name, args = {}) {
-	const reply = new Promise((resolve, reject) => {
-		upWaiters.set(id, resolve);
-		setTimeout(() => reject(new Error(`no answer to ${name}`)), 30000);
-	});
-	const text = JSON.stringify({
-		jsonrpc: "2.0",
-		id,
-		method: "tools/call",
-		params: { name, arguments: args },
-	});
-	const w = downWaiters.shift();
-	if (w) w(text);
-	else downQueue.push(text);
-	return reply;
-}
+const RELAY = "";
 
 const main = await fakeCerea({ name: "Acme Cerea", title: "Acme Cerea" });
 const home = await fakeCerea({ name: "Home Cerea", title: "Home Cerea" });
@@ -444,9 +399,8 @@ await session("main", { server: addr(main), serverName: "Acme Cerea" }, async (c
 		(t) => !t.some((x) => x.url.includes("crash-me")),
 		"the tab to close"
 	);
-	// A task running through the window browser: "Browser working", the dot.
-	for (let i = 0; i < 100 && !states.some((x) => x.available); i++) await sleep(200);
-	await serverCall("w1", "open", { url: `${fx.base}/form` });
+	// A task running through the browser (a sign of life on the bridge): "Browser working", the dot.
+	await hook("control touch");
 	await until(
 		() => hook("state", "STATE"),
 		(s) => s.panel.working,
@@ -528,7 +482,7 @@ await session(
 // ---- galopin states ---------------------------------------------------------------------------
 const MCP = {
 	mcpServers: {
-		"cerea-browser": { command: "x" },
+		"cerea-playwright": { command: "x" },
 		files: { command: "y" },
 		notes: { command: "z" },
 	},
@@ -654,7 +608,7 @@ await session(
 	{
 		...base,
 		...CONN,
-		mcp: { mcpServers: { "cerea-browser": { command: "node", args: ["/x/runtime.mjs"] } } },
+		mcp: { mcpServers: { "cerea-playwright": { command: "node", args: ["/x/runtime.mjs"] } } },
 		folders: [],
 	},
 	async (c) => {

@@ -8,7 +8,6 @@ import type { IncomingMessage } from "node:http";
 import { describe, expect, it, vi } from "vitest";
 import { base } from "$app/paths";
 import { registerMachineUpgrade } from "$lib/server/code/machineServer";
-import { WINDOW_PATH } from "$lib/server/browser/windowChannel";
 import { MACHINE_PATH, TERMINAL_PATH } from "$lib/types/machineProtocol";
 
 const MACHINE_UPGRADE_SYMBOL = Symbol.for("cerea.machineUpgrade");
@@ -32,7 +31,6 @@ describe("the upgrade handlers", () => {
 	for (const [name, path] of [
 		["machine link", MACHINE_PATH],
 		["terminal", TERMINAL_PATH],
-		["window browser", WINDOW_PATH],
 	] as const) {
 		it(`${name}: a socket error while the checks run is handled, not thrown`, async () => {
 			const socket = fakeSocket();

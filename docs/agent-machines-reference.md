@@ -2225,7 +2225,7 @@ The tab reads files and asks the server; it runs no galopin command to find out.
 - **May this account use coding agents?** From the server's per-user `codeAgentsEnabled` (the gateway's `code_agents` capability), read with the profile's own web session. Signed out, offline or an older server: unknown, and the **Add coding agents** button is shown.
 - **Waiting for confirmation.** For a coding-agent computer the tab reads the account's computers from the server and looks for one with this computer's host name that is still pending. The list does not carry galopin's machine id, so the match is by name; with no match the row shows no confirmation line.
 - **Add coding agents** stops galopin, runs `galopin enroll --yes` for the same profile with agents on (a new computer id, so a new pending computer in Agents; `mcp.json` and the shared folders are kept), and starts it again. The old connectors-only row stays in Local connectors, offline, until you remove it.
-- **The browser** is the app's when `mcp.json`'s `cerea-browser` entry has `--connect-file` pointing at this profile's own endpoint file. Any other entry is a standalone browser and is never replaced without a yes in a dialog that names it. The setup is `galopin browser setup --connect-file FILE` then `galopin browser enable`, run after pairing and once for a paired profile that lacks it.
+- **The browser** is the app's when `mcp.json`'s `cerea-playwright` entry runs `browser mcp-launch --connect-file FILE` for this profile's own endpoint file. Any other `cerea-playwright` entry is a standalone browser and is never replaced without a yes in a dialog that names it; the retired `cerea-browser` entry (ADR 0144) is replaced with no question. The setup is `galopin browser setup --connect-file FILE` then `galopin browser enable --connect-file FILE` (setup also moves a computer off the retired entry), run after pairing and at every start that finds the browser missing or retired.
 - **Folders** come from `galopin files list --json` and change with `files add`, `files remove` and `files set`, each given the profile's `--creds`. A galopin without them (it predates the files connector) makes the section read that it needs a newer version of the app.
 
 ### Removing the retired macOS app
@@ -2273,7 +2273,7 @@ Linux (or `$XDG_CONFIG_HOME`), `~/Library/Application Support` on macOS.
    - If you ran `galopin run` by hand, stop it with Ctrl-C.
 3. **Undo what galopin added to other tools, before deleting anything.**
    - Browser: `galopin browser disable --remove-profile`. It removes the
-     `cerea-browser` entry from `mcp.json`, deletes the approval key, and
+     `cerea-playwright` entry (and a retired `cerea-browser` one) from `mcp.json`, and
      deletes the browser profile (its saved logins). Without
      `--remove-profile` the profile is kept.
    - goose, if you ran `galopin goose setup`: `galopin goose setup --remove`.

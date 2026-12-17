@@ -34,10 +34,8 @@ export interface LocalMachineView {
 	 * ready browser a task holds right now (one task per computer).
 	 */
 	browser?: "ready" | "busy" | "offline" | "problem";
-	/** Which engine the browser is: ours (`cerea-browser`) or Playwright MCP (`cerea-playwright`). */
-	browserEngine?: "cerea" | "playwright";
-	/** This computer is the user's default for browsing. */
-	browserDefault?: boolean;
+	/** The computer's galopin still has the retired browser (`cerea-browser`): it is replaced at its next `galopin browser setup`. */
+	browserRetired?: true;
 }
 
 /** `GET /api/v2/local-connectors/tools`: one local server's tool names, or why they could not be listed. */

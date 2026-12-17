@@ -605,10 +605,6 @@ services:
       # Browser use (ADR 0116): the `browse` tool, off unless exactly "true". Empty values take the
       # chat's defaults (a saved Administration value overrides these).
       CHAT_BROWSER_ENABLED: ${CHAT_BROWSER_ENABLED:-}
-      CHAT_BROWSER_MODEL: ${CHAT_BROWSER_MODEL:-}
-      CHAT_BROWSER_MAX_STEPS: ${CHAT_BROWSER_MAX_STEPS:-}
-      CHAT_BROWSER_MAX_TOKENS: ${CHAT_BROWSER_MAX_TOKENS:-}
-      CHAT_BROWSER_MAX_SECONDS: ${CHAT_BROWSER_MAX_SECONDS:-}
       CHAT_BROWSER_MAX_FILE_MB: ${CHAT_BROWSER_MAX_FILE_MB:-}
       CHAT_BROWSER_SITES_ALLOW: ${CHAT_BROWSER_SITES_ALLOW:-}
       CHAT_BROWSER_SITES_DENY: ${CHAT_BROWSER_SITES_DENY:-}

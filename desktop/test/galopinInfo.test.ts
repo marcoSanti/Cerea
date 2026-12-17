@@ -61,7 +61,7 @@ describe("connectors and the browser", () => {
 		const f = join(d, "mcp.json");
 		expect(mcpSummary(f)).toEqual({ connectors: 0, browser: "none" });
 		writeFileSync(f, JSON.stringify({ mcpServers: { notes: {}, "cerea-browser": {}, files: {} } }));
-		expect(mcpSummary(f)).toEqual({ connectors: 2, browser: "standalone" });
+		expect(mcpSummary(f)).toEqual({ connectors: 2, browser: "standalone", retired: true });
 		writeFileSync(f, "{bad");
 		expect(mcpSummary(f)).toEqual({ connectors: 0, browser: "none" });
 		mkdirSync(join(d, "x"));
@@ -90,9 +90,9 @@ describe("connectors and the browser", () => {
 			browser: "standalone",
 			engine: "playwright",
 		});
-		// the cerea engine reports no engine
+		// the retired runtime's entry is reported as retired: the app replaces it at start
 		writeFileSync(f, JSON.stringify({ mcpServers: { "cerea-browser": appEntry } }));
-		expect(mcpSummary(f, connect)).toEqual({ connectors: 0, browser: "app" });
+		expect(mcpSummary(f, connect)).toEqual({ connectors: 0, browser: "app", retired: true });
 	});
 
 	it("reports the browser as the app's only when its connect file is this profile's", () => {
@@ -116,8 +116,12 @@ describe("connectors and the browser", () => {
 		const d = mkdtempSync(join(tmpdir(), "mcp-"));
 		const f = join(d, "mcp.json");
 		writeFileSync(f, JSON.stringify({ mcpServers: { notes: {}, "cerea-browser": appEntry } }));
-		expect(mcpSummary(f, connect)).toEqual({ connectors: 1, browser: "app" });
-		expect(mcpSummary(f, "/other/browser.json")).toEqual({ connectors: 1, browser: "standalone" });
+		expect(mcpSummary(f, connect)).toEqual({ connectors: 1, browser: "app", retired: true });
+		expect(mcpSummary(f, "/other/browser.json")).toEqual({
+			connectors: 1,
+			browser: "standalone",
+			retired: true,
+		});
 	});
 });
 

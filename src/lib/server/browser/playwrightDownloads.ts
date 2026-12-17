@@ -20,9 +20,8 @@ import { callMcpTool, type McpServerConfig } from "$lib/server/mcp/httpClient";
 import { localServerUrl, parseLocalServerUrl } from "$lib/server/mcp/localUrl";
 import type { MessageFileUpdate } from "$lib/types/MessageUpdate";
 import { FILE_CHUNK_BYTES, type DownloadResult } from "./contract";
-import { saveBrowserDownloads } from "./downloads";
+import { saveBrowserDownloads, type BrowseFile } from "./downloads";
 import { pullFile } from "./fileTransfer";
-import type { BrowseFile } from "./loop";
 import { PLAYWRIGHT_SERVER } from "./playwrightGate";
 
 const FILES_SERVER = "cerea-files";

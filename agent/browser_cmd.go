@@ -38,10 +38,6 @@ func isBrowserConnector(name string) bool {
 	return name == playwrightConnectorName || name == legacyBrowserConnectorName
 }
 
-// enginePlaywright is the only engine. `--engine playwright` is still accepted (the desktop app
-// and scripts written for ADR 0144's first release pass it); `--engine cerea` is refused.
-const enginePlaywright = "playwright"
-
 const browserUsage = `galopin browser: the browser Cerea's chat uses on this machine (Playwright MCP).
 
 Usage:
@@ -158,7 +154,6 @@ type browserFlags struct {
 	connectorsOptions
 	headed, headless, noSandbox, removeProfile bool
 	connectFile                                string
-	engine                                     string
 }
 
 func runBrowserWith(ctx context.Context, env *browserEnv, args []string) error {
@@ -173,7 +168,6 @@ func runBrowserWith(ctx context.Context, env *browserEnv, args []string) error {
 	fs.BoolVar(&f.noSandbox, "no-sandbox", false, "")
 	fs.BoolVar(&f.removeProfile, "remove-profile", false, "")
 	fs.StringVar(&f.connectFile, "connect-file", "", "")
-	fs.StringVar(&f.engine, "engine", "", "")
 	if err := fs.Parse(rest); err != nil {
 		return err
 	}
@@ -182,13 +176,6 @@ func runBrowserWith(ctx context.Context, env *browserEnv, args []string) error {
 	}
 	if f.headed && f.headless {
 		return errors.New("--headed and --headless contradict each other")
-	}
-	switch f.engine {
-	case "", enginePlaywright:
-	case "cerea":
-		return errors.New("--engine cerea is gone: Playwright is the browser (ADR 0144). Run without --engine")
-	default:
-		return fmt.Errorf("--engine %q is not known: Playwright is the only browser engine, run without --engine", f.engine)
 	}
 	if env.stateDir == "" {
 		dir, err := connectorsStateDir(&f.connectorsOptions)

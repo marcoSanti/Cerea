@@ -110,7 +110,6 @@
 		mail_down: (v) => m["admin.services.note.mail_down"]({ value: v }),
 		mail_elsewhere: (v) => m["admin.services.note.mail_elsewhere"]({ value: v }),
 		browser_ok: (v) => m["admin.services.note.browser_ok"]({ value: v }),
-		browser_model: (v) => m["admin.services.note.browser_model"]({ value: v }),
 		browser_needs_connectors: (v) =>
 			m["admin.services.note.browser_needs_connectors"]({ value: v }),
 		browser_needs_key: (v) => m["admin.services.note.browser_needs_key"]({ value: v }),

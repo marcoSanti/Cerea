@@ -17,9 +17,8 @@
 		"start": "npm run build && electron . --no-sandbox",
 		"lint": "prettier --check . && tsc --noEmit",
 		"format": "prettier --write .",
-		"runtime:stage": "node scripts/stage-runtime.mjs",
 		"package": "node scripts/package.mjs",
-		"dist": "npm run build && npm run runtime:stage && node scripts/package.mjs",
+		"dist": "npm run build && node scripts/package.mjs",
 		"check:packaged": "node scripts/check-packaged.mjs",
 		"galopin:build": "node scripts/build-galopin.mjs"
 	},
@@ -30,7 +29,6 @@
 		"electron": "45.3.0",
 		"electron-builder": "26.8.1",
 		"esbuild": "^0.28.2",
-		"playwright-core": "1.65.2",
 		"prettier": "3.9.5",
 		"typescript": "^5.9.0",
 		"vitest": "^3.2.0",

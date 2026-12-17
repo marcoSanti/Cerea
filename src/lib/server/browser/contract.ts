@@ -17,12 +17,13 @@
 import { z } from "zod";
 
 /**
- * The well-known name a runtime goes by in a machine's `mcp.json`. Identified by name so it is
- * never mixed into the user's own connector list (`isBrowserRuntimeServer`).
+ * The well-known name the RETIRED runtime goes by in a machine's `mcp.json` (ADR 0144). An older
+ * galopin may still have it; it is never mixed into the user's own connector list
+ * (`isBrowserRuntimeServer`) and the chat cannot use it.
  */
 export const BROWSER_RUNTIME_SERVER = "cerea-browser";
 
-/** The protocol's tools. */
+/** The retired runtime's tools: the contract the file-transfer code and its fake still speak. */
 export const RUNTIME_TOOLS = [
 	"snapshot",
 	"diff",
@@ -42,18 +43,17 @@ export const RUNTIME_TOOLS = [
 export type RuntimeToolName = (typeof RUNTIME_TOOLS)[number];
 
 /**
- * The other engine's well-known name (ADR 0144): Playwright MCP, managed by `galopin browser enable
- * --engine playwright`, in place of `cerea-browser`. The chat model drives it directly through its
- * tools; the `browse` loop never does.
+ * The browser's well-known name (ADR 0144): Playwright MCP, managed by `galopin browser enable`. The
+ * chat model drives it directly through its tools, behind Cerea's gate (`playwrightGate.ts`).
  */
 export const PLAYWRIGHT_BROWSER_SERVER = "cerea-playwright";
 
-/** The loop's runtime: the one the `browse` tool routes to. Never the Playwright engine. */
+/** The retired runtime's entry: kept out of every connector list; never the Playwright browser. */
 export function isBrowserRuntimeServer(name: string): boolean {
 	return name === BROWSER_RUNTIME_SERVER;
 }
 
-/** Either managed browser engine: for listing a computer's browser, never for routing `browse`. */
+/** Either managed browser entry (Playwright, or the retired one): for listing a computer's browser. */
 export function isBrowserServer(name: string): boolean {
 	return name === BROWSER_RUNTIME_SERVER || name === PLAYWRIGHT_BROWSER_SERVER;
 }

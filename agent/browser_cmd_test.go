@@ -221,15 +221,14 @@ func TestFindChromePerOperatingSystem(t *testing.T) {
 	}
 }
 
-func TestBrowserEngineCereaIsGone(t *testing.T) {
+func TestThereIsNoEngineSwitch(t *testing.T) {
 	r := newBrowserRig(t)
 	for _, sub := range []string{"setup", "enable"} {
-		if err := r.run(t, sub, "--engine", "cerea"); err == nil || !strings.Contains(err.Error(), "--engine cerea is gone") {
-			t.Errorf("%s: %v", sub, err)
+		for _, e := range []string{"cerea", "playwright"} {
+			if err := r.run(t, sub, "--engine", e); err == nil {
+				t.Errorf("%s --engine %s was accepted", sub, e)
+			}
 		}
-	}
-	if err := r.run(t, "setup", "--engine", "nope"); err == nil {
-		t.Error("an unknown engine was accepted")
 	}
 	if len(r.calls) != 0 {
 		t.Error("something ran")

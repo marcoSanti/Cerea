@@ -46,7 +46,7 @@ import { hostOf, type SiteRules } from "./siteRules";
 import { SCRIPT_SCOPE_KEY, scopeKey, scopeOrigin } from "./siteScope";
 import { createElicitationApprover, type ApprovalAsk, type Approver } from "./approvals";
 
-/** The name the managed entry goes by in a machine's `mcp.json` (galopin `browser enable --engine playwright`). */
+/** The name the managed entry goes by in a machine's `mcp.json` (galopin `browser enable`). */
 export const PLAYWRIGHT_SERVER = "cerea-playwright";
 
 /**
