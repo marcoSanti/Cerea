@@ -359,6 +359,8 @@ test.describe("live dictation", () => {
 		await page.goto(`${E2E_APP_BASE}/`);
 		await waitForHydration(page);
 		await page.getByRole("button", { name: "Start voice recording" }).click();
+		// Let the recorder collect a chunk first, as the file-mode spec above does.
+		await expect(page.getByTestId("recording-timer")).not.toHaveText("0:00");
 		await page.getByRole("button", { name: "Stop and transcribe" }).click();
 		await expect(page.getByPlaceholder("Ask anything")).toHaveValue(MOCK_TRANSCRIPT);
 		const requests = await mockOpenAI.requests();
