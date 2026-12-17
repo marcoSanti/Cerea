@@ -4464,6 +4464,7 @@
 	"chat.turn_details.speed": "[Śþééď]",
 	"chat.turn_details.cost": "[Ćóśť]",
 	"chat.turn_details.time": "[Ťíḿé]",
+	"chat.turn_details.stopped_at_limit": "[Śťóþþéď áť ťȟíś ťúŕń'ś ľíḿíť]",
 	"chat.turn_details.ms": "[{n} ḿś]",
 	"chat.turn_details.seconds": "[{n} ś]",
 	"chat.turn_details.per_second": "[{n} ťóķéńś/ś]",

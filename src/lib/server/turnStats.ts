@@ -262,6 +262,21 @@ export class TurnStatsCollector {
 	}
 	private now = (): number => (this.opts.now ?? Date.now)();
 
+	private limit: TurnStats["stoppedAt"];
+
+	/** The turn's tool phase ended at a limit (rounds, time or tokens) rather than naturally. */
+	markLimit(limit: NonNullable<TurnStats["stoppedAt"]>): void {
+		this.limit = limit;
+	}
+
+	/** Input plus output tokens the main model's calls reported so far (sub-agents not counted). */
+	get mainTokens(): number {
+		return (
+			(sumOf(this.calls.map((c) => c.report.inputTokens)) ?? 0) +
+			(sumOf(this.calls.map((c) => c.report.outputTokens)) ?? 0)
+		);
+	}
+
 	begin(): CallTimer {
 		const call = new CallTimer(() => this.now(), this.now());
 		this.calls.push(call);
@@ -333,6 +348,7 @@ export class TurnStatsCollector {
 			cost,
 			at: this.startedAt,
 			redaction,
+			stoppedAt: this.limit,
 		};
 		// No undefined keys: the database would store them as null.
 		return Object.fromEntries(

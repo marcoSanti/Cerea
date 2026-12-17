@@ -122,7 +122,33 @@ export type McpFlowResult =
 // getting somewhere should not be cut short; when the budget does run out the
 // turn still answers — the no-tools call after the loop asks for the answer
 // itself instead of leaving the person with the last round's preamble.
-const MAX_TOOL_ROUNDS = 20;
+//
+// A turn stops at whichever of three limits comes first: the round ceiling, a
+// wall-clock budget for the whole turn, or a token budget (input plus output
+// over the main model's rounds; each round re-sends the context, so this is
+// what the turn costs). Constants, not settings.
+export const MAX_TOOL_ROUNDS = 80;
+/** The tool phase of one turn, from its start; matches the 20-minute per-round idle limit. */
+export const MAX_TURN_MS = 20 * 60 * 1000;
+export const MAX_TURN_TOKENS = 2_500_000;
+
+/** Which limit ended a tool phase. */
+export type TurnLimit = "rounds" | "time" | "tokens";
+
+/**
+ * What the model is told when the turn hit its limit. It goes to the model, not
+ * the UI. It must never promise to continue: nothing runs after this answer
+ * until the person sends another message.
+ */
+export function turnLimitInstruction(limit: TurnLimit): string {
+	const what =
+		limit === "rounds"
+			? "its limit on tool rounds"
+			: limit === "time"
+				? "its time limit"
+				: "its limit on work";
+	return `[SYSTEM: This turn has reached ${what}, so no more tools can be used in it, and nothing will run after this reply until the person writes again. Answer the person now. Say that you stopped at the turn's limit, say exactly how far you got and what is still left to do, and tell them they can write "continue" to carry on from there. Do not say you will carry on or keep working on it in this reply; you will not.]`;
+}
 
 /**
  * What the model is told when a tool call was cut off by the output limit. The cause is nearly
@@ -1032,6 +1058,9 @@ export async function* runMcpFlow({
 		} => ({ annotated: text, sources: [] });
 
 		const maxToolRounds = MAX_TOOL_ROUNDS;
+		const turnStartedAt = Date.now();
+		/** The limit that ended the tool phase, when one did. */
+		let hitLimit: TurnLimit | undefined;
 
 		let lastAssistantContent = "";
 		let streamedContent = false;
@@ -1062,11 +1091,13 @@ export async function* runMcpFlow({
 		 * that dies mid-way returns what arrived, so a partial answer still
 		 * beats the canned fallback.
 		 */
-		const answerWithoutTools = async function* (): AsyncGenerator<MessageUpdate, string | null> {
+		const answerWithoutTools = async function* (
+			instruction: string = ANSWER_NOW_INSTRUCTION
+		): AsyncGenerator<MessageUpdate, string | null> {
 			// Pictures from look_doc ride along unless the endpoint already refused them this turn.
 			const rescueMessages = (): ChatCompletionMessageParam[] => [
 				...(pictureState.unavailable ? withoutPictures(messagesOpenAI) : messagesOpenAI),
-				{ role: "user" as const, content: ANSWER_NOW_INSTRUCTION },
+				{ role: "user" as const, content: instruction },
 			];
 			const request: ChatCompletionCreateParamsStreaming = {
 				...completionBase,
@@ -1150,10 +1181,14 @@ export async function* runMcpFlow({
 		const endWithAnswerWithoutTools = async function* (
 			reason: "budget_exhausted" | "empty_final_round",
 			rounds: number,
-			lastRoundText: string
+			lastRoundText: string,
+			limit?: TurnLimit
 		): AsyncGenerator<MessageUpdate, McpFlowResult> {
-			logger.warn({ reason, rounds }, "[mcp] answering without tools");
-			const text = yield* answerWithoutTools();
+			logger.warn({ reason, rounds, limit }, "[mcp] answering without tools");
+			if (limit) turnStats.markLimit(limit);
+			const text = yield* answerWithoutTools(
+				limit ? turnLimitInstruction(limit) : ANSWER_NOW_INSTRUCTION
+			);
 			if (checkAborted()) return "aborted";
 			if (text !== null && visibleOf(text).length > 0) {
 				yield { type: MessageUpdateType.FinalAnswer, text, interrupted: false };
@@ -1173,12 +1208,22 @@ export async function* runMcpFlow({
 			return reason === "budget_exhausted" ? "exhausted" : "completed";
 		};
 
-		for (let loop = 0; loop < maxToolRounds; loop += 1) {
+		for (let loop = 0; ; loop += 1) {
 			// Check for abort at the start of each loop iteration
 			if (checkAborted()) {
 				logger.info({ loop }, "[mcp] aborting at start of loop iteration");
 				return "aborted";
 			}
+			// The limits are checked between rounds, so a round in flight finishes.
+			hitLimit =
+				loop >= maxToolRounds
+					? "rounds"
+					: Date.now() - turnStartedAt >= MAX_TURN_MS
+						? "time"
+						: turnStats.mainTokens >= MAX_TURN_TOKENS
+							? "tokens"
+							: undefined;
+			if (hitLimit) break;
 
 			lastAssistantContent = "";
 			streamedContent = false;
@@ -1906,11 +1951,20 @@ export async function* runMcpFlow({
 		}
 		// The budget ran out. Not "not_applicable": that re-runs the turn with no
 		// tools and discards every tool result this turn produced.
-		logger.warn({ maxRounds: maxToolRounds }, "[mcp] tool-round budget exhausted");
+		logger.warn(
+			{
+				limit: hitLimit,
+				rounds: roundsWithTools,
+				elapsedMs: Date.now() - turnStartedAt,
+				tokens: turnStats.mainTokens,
+			},
+			"[mcp] turn budget exhausted"
+		);
 		return yield* endWithAnswerWithoutTools(
 			"budget_exhausted",
-			maxToolRounds,
-			lastAssistantContent
+			roundsWithTools,
+			lastAssistantContent,
+			hitLimit ?? "rounds"
 		);
 	} catch (err) {
 		const msg = String(err ?? "");
