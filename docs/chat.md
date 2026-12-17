@@ -179,6 +179,16 @@ confirm, the recording is transcribed through the gateway as you and the text
 is added to your message. That audio goes to the provider that serves the
 transcription model, not to your browser's vendor.
 
+When that model can transcribe live (the gateway lists it with the
+`realtime_transcription` feature), the microphone streams instead: the words
+appear in the message box while you speak, at the place you started from, and
+you can keep typing or correcting. Stop finishes the last words and leaves the
+text in the box; nothing is sent until you send it, and the message is marked as
+dictated. The audio goes through Cerea's server to the gateway as you, and is
+not stored. If live dictation cannot start, that recording is made and
+transcribed as a file; if the connection breaks midway, the text so far stays.
+The agent composer does the same. Live mode has a 30 minute limit.
+
 !!! warning "Your browser may send the audio to its vendor"
 
     Cerea ships no speech model and never receives the audio: your browser does

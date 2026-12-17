@@ -4,6 +4,13 @@ import { writable } from "svelte/store";
 import { page as browserPage } from "@vitest/browser/context";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
 import AgentComposer from "./AgentComposer.svelte";
+import {
+	FakeSocket,
+	FakeWorkletNode,
+	completed,
+	delta,
+	stubLiveGlobals,
+} from "$lib/utils/liveDictation.testutil";
 
 vi.mock("$env/dynamic/public", () => ({
 	env: { PUBLIC_APP_ASSETS: "chatui", PUBLIC_APP_NAME: "chat-ui" },
@@ -84,7 +91,7 @@ afterEach(() => {
 
 const sent = vi.fn(async () => {});
 
-function mount(transcriptionEnabled: boolean) {
+function mount(transcriptionEnabled: boolean, transcriptionLive = false) {
 	const store = writable({ directPaste: false });
 	return renderWithApp(
 		AgentComposer,
@@ -99,7 +106,7 @@ function mount(transcriptionEnabled: boolean) {
 			onchanged: () => {},
 		},
 		{
-			page: { data: { transcriptionEnabled } },
+			page: { data: { transcriptionEnabled, transcriptionLive } },
 			context: new Map<unknown, unknown>([["settings", { subscribe: store.subscribe }]]),
 		}
 	);
@@ -131,6 +138,55 @@ for (const [label, width] of [
 			await browserPage.viewport(width, 800);
 			mount(false);
 			expect(document.querySelector('button[aria-label="Start voice recording"]')).toBeNull();
+		});
+	});
+}
+
+for (const [label, width] of [
+	["desktop", 1200],
+	["mobile", 400],
+] as const) {
+	describe(`AgentComposer live dictation (${label})`, () => {
+		beforeEach(() => {
+			vi.stubGlobal("AudioContext", stubLiveGlobals());
+		});
+		const box = () => document.querySelector("textarea") as HTMLTextAreaElement;
+		const press = async (name: string | RegExp) => {
+			const button = browserPage.getByRole("button", { name });
+			await expect.element(button).toBeVisible();
+			(button.element() as HTMLElement).click();
+		};
+
+		it("grows the text in the composer, keeps what was typed, and never sends", async () => {
+			await browserPage.viewport(width, 800);
+			mount(true, true);
+			await press("Start voice recording");
+			await vi.waitFor(() => expect(FakeWorkletNode.instances).toHaveLength(1));
+			FakeWorkletNode.instances[0].audio();
+			const socket = FakeSocket.instances[0];
+			socket.serve(delta("run the"));
+			await expect.poll(() => box()?.value).toBe("run the");
+			await browserPage.getByPlaceholder(/./).first().fill("run the (urgent)");
+			socket.serve(delta(" tests"));
+			await expect.poll(() => box()?.value).toBe("run the tests (urgent)");
+			await press(/stop dictating/i);
+			await vi.waitFor(() => expect(socket.types).toContain("input_audio_buffer.commit"));
+			socket.serve(completed("run the tests"));
+			await expect.element(browserPage.getByTestId("recording-timer")).not.toBeInTheDocument();
+			expect(box().value).toBe("run the tests (urgent)");
+			expect(sent).not.toHaveBeenCalled();
+			// Nothing went to the file route.
+			expect(fetched.filter((f) => f.url.endsWith("/api/transcribe"))).toHaveLength(0);
+		});
+
+		it("records a file for this recording when live mode cannot start", async () => {
+			await browserPage.viewport(width, 800);
+			mount(true, true);
+			FakeSocket.failOpen = true;
+			await press("Start voice recording");
+			await press(/stop and transcribe/i);
+			await expect.poll(() => box()?.value).toBe("run the tests again");
+			expect(sent).not.toHaveBeenCalled();
 		});
 	});
 }

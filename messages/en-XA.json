@@ -4914,5 +4914,10 @@
 	"workspace.local.browser.open": "[Óþéń ƀŕóŵśéŕ]",
 	"workspace.local.browser.open_failed": "[Ćóúľď ńóť óþéń ťȟé ƀŕóŵśéŕ.]",
 	"workspace.local.browser.opened": "[Óþéńéď óń {computer}]",
-	"workspace.local.browser.opening": "[Óþéńíńǧ…]"
+	"workspace.local.browser.opening": "[Óþéńíńǧ…]",
+	"chat.voice.confirm_live": "[Śťóþ ďíćťáťíńǧ]",
+	"chat.voice.finishing": "[Ƒíńíśȟíńǧ…]",
+	"chat.voice.live_region": "[Ďíćťáťéď ťéẋť]",
+	"chat.voice.live_stopped": "[Ĺíǚé ďíćťáťíóń śťóþþéď. Ťȟé ťéẋť śó ƒáŕ íś ķéþť.]",
+	"chat.voice.live_incomplete": "[Ťȟé ľáśť ŵóŕďś ḿáý ƀé ḿíśśíńǧ. Ćȟéćķ ťȟé ťéẋť ƀéƒóŕé ýóú śéńď íť.]"
 }

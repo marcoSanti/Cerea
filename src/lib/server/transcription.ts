@@ -24,6 +24,7 @@ import { collections } from "$lib/server/database";
 import { gateway, GatewayCallFailed, GatewayTimeout } from "$lib/server/gatewayServer";
 import { logger } from "$lib/server/logger";
 import type { ExtractionFailureKind } from "$lib/types/Message";
+import { LIVE_TRANSCRIPTION_FEATURE } from "$lib/types/liveTranscription";
 
 /** The gateway's own upload cap (`GATEWAY_TRANSCRIPTION__MAX_UPLOAD_BYTES`, 25 MB by default). */
 export const TRANSCRIPTION_MAX_BYTES = 25 * 1024 * 1024;
@@ -120,26 +121,39 @@ export const CATALOGUE_TIMEOUT_MS = 2000;
  * gateway, and whether the gateway answered (an empty list with `reachable`
  * true means "none granted to you", not "could not ask").
  */
-export async function probeTranscriptionModels(
-	token: string
-): Promise<{ models: string[]; reachable: boolean; configured: boolean }> {
+export async function probeTranscriptionModels(token: string): Promise<{
+	models: string[];
+	/** Those of `models` whose upstream has a native live mode (`realtime_transcription`). */
+	liveModels: string[];
+	reachable: boolean;
+	configured: boolean;
+}> {
 	// No gateway, no catalogue: nothing to ask (and nothing to warn about).
-	if (!config.OPENAI_BASE_URL) return { models: [], reachable: false, configured: false };
+	if (!config.OPENAI_BASE_URL) {
+		return { models: [], liveModels: [], reachable: false, configured: false };
+	}
 	try {
-		const answer = await gateway.get<{ data: { id: string; kind?: string }[] }>(
-			token,
-			"models?include=transcription",
-			{ timeoutMs: CATALOGUE_TIMEOUT_MS }
-		);
+		const answer = await gateway.get<{
+			data: { id: string; kind?: string | null; supported_features?: string[] | null }[];
+		}>(token, "models?include=transcription", { timeoutMs: CATALOGUE_TIMEOUT_MS });
+		const cards = answer.data.filter((card) => card.kind === "transcription");
 		return {
-			models: answer.data.filter((card) => card.kind === "transcription").map((card) => card.id),
+			models: cards.map((card) => card.id),
+			liveModels: cards.filter(hasLiveFeature).map((card) => card.id),
 			reachable: true,
 			configured: true,
 		};
 	} catch (err) {
 		logger.warn({ err }, "transcription_unavailable: could not list models");
-		return { models: [], reachable: false, configured: true };
+		return { models: [], liveModels: [], reachable: false, configured: true };
 	}
+}
+
+/** Every field of a card is nullish (the gateway sends nulls for what it does not set). */
+export function hasLiveFeature(card: { supported_features?: string[] | null }): boolean {
+	return (card.supported_features ?? []).some(
+		(feature) => String(feature).toLowerCase() === LIVE_TRANSCRIPTION_FEATURE
+	);
 }
 
 /** The `kind: transcription` models this token may use, straight from the gateway (empty on failure). */
@@ -314,5 +328,43 @@ export async function transcribeAudio(options: TranscribeOptions): Promise<Trans
 		}
 		logger.warn({ filename, model, status, err }, "transcription_failed");
 		return { ok: false, kind, status, reason };
+	}
+}
+
+// -- live mode ----------------------------------------------------------------
+
+const liveListed = new Map<string, { at: number; ids: Promise<string[]> }>();
+
+/** The models with a native live mode this token may use, remembered briefly like the list above. */
+function liveModelsFor(token: string, now = Date.now()): Promise<string[]> {
+	const key = createHash("sha256").update(token).digest("hex");
+	const hit = liveListed.get(key);
+	if (hit && now - hit.at < CACHE_MS) return hit.ids;
+	const ids = probeTranscriptionModels(token).then((probe) => probe.liveModels);
+	liveListed.set(key, { at: now, ids });
+	if (liveListed.size > 500) {
+		for (const [k, v] of liveListed) if (now - v.at >= CACHE_MS) liveListed.delete(k);
+	}
+	return ids;
+}
+
+export function clearLiveModelCache(): void {
+	liveListed.clear();
+}
+
+/**
+ * The model live dictation would use for this user: the one file dictation uses
+ * (admin choice, env, first available) when its gateway card lists
+ * `realtime_transcription`; otherwise null and the microphone records a file as
+ * before. The deprecated direct route has no live mode.
+ */
+export async function resolveLiveTranscriptionModel(token: string): Promise<string | null> {
+	if (legacyTranscriptionConfigured()) return null;
+	const { model } = await resolveTranscriptionModel(token);
+	if (!model) return null;
+	try {
+		return (await liveModelsFor(token)).includes(model) ? model : null;
+	} catch {
+		return null;
 	}
 }

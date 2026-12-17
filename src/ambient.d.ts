@@ -14,11 +14,17 @@ declare module "ws" {
 	import type { Duplex } from "node:stream";
 	import type { EventEmitter } from "node:events";
 
+	export interface WebSocketClientOptions {
+		headers?: Record<string, string>;
+		maxPayload?: number;
+		handshakeTimeout?: number;
+	}
+
 	export class WebSocket extends EventEmitter {
 		constructor(
 			address: string,
-			protocolsOrOptions?: string | string[] | { headers?: Record<string, string> },
-			options?: { headers?: Record<string, string> }
+			protocolsOrOptions?: string | string[] | WebSocketClientOptions,
+			options?: WebSocketClientOptions
 		);
 		/** The subprotocol the server chose ("" when none). */
 		readonly protocol: string;

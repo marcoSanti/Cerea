@@ -13,6 +13,10 @@ vi.mock("$lib/server/code/machineAuth", () => ({
 	})),
 }));
 vi.mock("$lib/server/code/machines", () => ({ acceptMachineConnection: vi.fn() }));
+const live = vi.hoisted(() => ({ handle: vi.fn() }));
+vi.mock("$lib/server/liveTranscriptionProxy", () => ({
+	handleLiveTranscriptionUpgrade: live.handle,
+}));
 
 const { registerMachineUpgrade } = await import("./machineServer");
 
@@ -39,5 +43,14 @@ describe("the machine upgrade under a base path", () => {
 		const socket = upgrade("/api/v2/code/machine");
 		await vi.waitFor(() => expect(socket.destroy).toHaveBeenCalled());
 		expect(socket.write).not.toHaveBeenCalled();
+	});
+
+	it("hands /chat/api/transcribe/live to live dictation, and not the bare path", async () => {
+		upgrade("/chat/api/transcribe/live?language=it");
+		expect(live.handle).toHaveBeenCalledTimes(1);
+		live.handle.mockClear();
+		const socket = upgrade("/api/transcribe/live");
+		await vi.waitFor(() => expect(socket.destroy).toHaveBeenCalled());
+		expect(live.handle).not.toHaveBeenCalled();
 	});
 });

@@ -9,7 +9,16 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { writable } from "svelte/store";
 import { page as browserPage } from "@vitest/browser/context";
 import { CONVERSATIONS_CONTEXT_KEY } from "$lib/stores/conversations.svelte";
+import { get } from "svelte/store";
+import { error } from "$lib/stores/errors";
 import { sidePane } from "$lib/stores/sidePane.svelte";
+import {
+	FakeSocket,
+	FakeWorkletNode,
+	completed,
+	delta,
+	stubLiveGlobals,
+} from "$lib/utils/liveDictation.testutil";
 
 vi.mock("$env/dynamic/public", () => ({
 	env: { PUBLIC_APP_ASSETS: "chatui", PUBLIC_APP_NAME: "chat-ui" },
@@ -120,13 +129,17 @@ beforeEach(() => {
 });
 afterEach(() => {
 	vi.unstubAllGlobals();
+	error.set(undefined);
 	sidePane.reset();
 	document.body.innerHTML = "";
 });
 
 const model = { id: "m", name: "M", providers: [] } as never;
 
-async function mount(onmessage: (content: string, opts?: { dictated?: boolean }) => void) {
+async function mount(
+	onmessage: (content: string, opts?: { dictated?: boolean }) => void,
+	data: Record<string, unknown> = {}
+) {
 	await browserPage.viewport(1280, 800);
 	return renderWithApp(
 		ChatWindow,
@@ -141,7 +154,7 @@ async function mount(onmessage: (content: string, opts?: { dictated?: boolean })
 			page: {
 				route: { id: "/conversation/[id]" },
 				params: { id: "conv-voice" },
-				data: { transcriptionEnabled: true },
+				data: { transcriptionEnabled: true, ...data },
 			},
 			context: new Map<unknown, unknown>([
 				["settings", writable({ directPaste: false })],
@@ -233,5 +246,156 @@ describe("the model transcript in the chat composer", () => {
 		await browserPage.getByPlaceholder("Ask anything").fill("typed after");
 		await press("Send message");
 		expect(onmessage).toHaveBeenCalledWith("typed after", undefined);
+	});
+});
+
+describe("live dictation in the chat composer", () => {
+	beforeEach(() => {
+		vi.stubGlobal("AudioContext", stubLiveGlobals());
+	});
+
+	const mountLive = (onmessage = vi.fn()) => mount(onmessage, { transcriptionLive: true });
+	const socket = () => FakeSocket.instances[0];
+	async function startLive() {
+		await press("Start voice recording");
+		await vi.waitFor(() => expect(FakeWorkletNode.instances).toHaveLength(1));
+		FakeWorkletNode.instances[0].audio();
+	}
+
+	it("grows the text in the composer, in order, and keeps the composer on screen", async () => {
+		const onmessage = vi.fn();
+		await mountLive(onmessage);
+		await startLive();
+		expect(box()).toBeTruthy();
+		for (const piece of ["run ", "the ", "tests"]) {
+			socket().serve(delta(piece));
+		}
+		await expect.poll(() => box()?.value).toBe("run the tests");
+		socket().serve(delta(" again"));
+		await expect.poll(() => box()?.value).toBe("run the tests again");
+		expect(onmessage).not.toHaveBeenCalled();
+		await expect.element(browserPage.getByTestId("recording-timer")).toBeVisible();
+	});
+
+	it("writes at the caret the dictation started from", async () => {
+		await mountLive();
+		await browserPage.getByPlaceholder("Ask anything").fill("first last");
+		box().focus();
+		box().setSelectionRange(5, 5);
+		await startLive();
+		socket().serve(delta("run the tests"));
+		await expect.poll(() => box()?.value).toBe("first run the tests last");
+	});
+
+	it("never overwrites what the user types while dictating", async () => {
+		await mountLive();
+		await startLive();
+		socket().serve(delta("run the"));
+		await expect.poll(() => box()?.value).toBe("run the");
+		await browserPage.getByPlaceholder("Ask anything").fill("run the (urgent)");
+		socket().serve(delta(" tests"));
+		await expect.poll(() => box()?.value).toBe("run the tests (urgent)");
+		socket().serve(completed("run the tests."));
+		await expect.poll(() => box()?.value).toContain("(urgent)");
+	});
+
+	it("stop waits for the final text, leaves it in the composer, and sends nothing", async () => {
+		const onmessage = vi.fn();
+		await mountLive(onmessage);
+		await startLive();
+		socket().serve(delta("run the tess"));
+		await expect.poll(() => box()?.value).toBe("run the tess");
+		await press(/stop dictating/i);
+		await vi.waitFor(() => expect(socket().types).toContain("input_audio_buffer.commit"));
+		// Still waiting on the final text: the recorder strip is still there.
+		await expect.element(browserPage.getByTestId("recording-timer")).toBeVisible();
+		socket().serve(completed("Run the tests."));
+		await expect.poll(() => box()?.value).toBe("Run the tests.");
+		await expect.element(browserPage.getByTestId("recording-timer")).not.toBeInTheDocument();
+		expect(onmessage).not.toHaveBeenCalled();
+	});
+
+	it("sends the message marked as dictated, only when the user sends it", async () => {
+		const onmessage = vi.fn();
+		await mountLive(onmessage);
+		await startLive();
+		socket().serve(delta("run the tests"));
+		await press(/stop dictating/i);
+		await vi.waitFor(() => expect(socket().types).toContain("input_audio_buffer.commit"));
+		socket().serve(completed("run the tests"));
+		await expect.element(browserPage.getByRole("button", { name: "Send message" })).toBeVisible();
+		await press("Send message");
+		expect(onmessage).toHaveBeenCalledWith("run the tests", { dictated: true });
+	});
+
+	it("cannot be sent while the microphone is still live", async () => {
+		const onmessage = vi.fn();
+		await mountLive(onmessage);
+		await startLive();
+		socket().serve(delta("half a sentence"));
+		await expect.poll(() => box()?.value).toBe("half a sentence");
+		box().focus();
+		box().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+		expect(onmessage).not.toHaveBeenCalled();
+	});
+
+	it("keeps the text so far and says so when the connection breaks", async () => {
+		const onmessage = vi.fn();
+		await mountLive(onmessage);
+		await startLive();
+		socket().serve(delta("run the"));
+		await expect.poll(() => box()?.value).toBe("run the");
+		socket().drop();
+		await expect.poll(() => get(error)).toMatch(/live dictation stopped.*text so far is kept/i);
+		expect(box().value).toBe("run the");
+		await expect.element(browserPage.getByTestId("recording-timer")).not.toBeInTheDocument();
+		expect(onmessage).not.toHaveBeenCalled();
+	});
+
+	it("says the last words may be missing when the final text never comes", async () => {
+		await mountLive();
+		await startLive();
+		socket().serve(delta("run the"));
+		await press(/stop dictating/i);
+		await vi.waitFor(() => expect(socket().types).toContain("input_audio_buffer.commit"), {
+			timeout: 2000,
+		});
+		socket().drop();
+		await expect.poll(() => get(error)).toMatch(/last words may be missing/i);
+		expect(box().value).toBe("run the");
+	});
+
+	it("takes the dictated words back out on cancel", async () => {
+		await mountLive();
+		await browserPage.getByPlaceholder("Ask anything").fill("keep this");
+		await startLive();
+		socket().serve(delta("dictated"));
+		await expect.poll(() => box()?.value).toBe("keep this dictated");
+		await press("Cancel recording");
+		await expect.poll(() => box()?.value).toBe("keep this");
+	});
+
+	it("records a file for this recording when live mode cannot start", async () => {
+		FakeSocket.failOpen = true;
+		const onmessage = vi.fn();
+		await mountLive(onmessage);
+		await press("Start voice recording");
+		await expect
+			.element(browserPage.getByRole("button", { name: /stop and transcribe/i }))
+			.toBeVisible();
+		await press(/stop and transcribe/i);
+		await expect.poll(() => box()?.value).toBe("run the tests again");
+		expect(onmessage).not.toHaveBeenCalled();
+		await press("Send message");
+		expect(onmessage).toHaveBeenCalledWith("run the tests again", { dictated: true });
+	});
+
+	it("without a live model the microphone records a file, as before", async () => {
+		await mount(vi.fn(), { transcriptionLive: false });
+		await press("Start voice recording");
+		await expect.element(browserPage.getByTestId("recording-timer")).toBeVisible();
+		expect(FakeSocket.instances).toHaveLength(0);
+		await press(/stop and transcribe/i);
+		await expect.poll(() => box()?.value).toBe("run the tests again");
 	});
 });

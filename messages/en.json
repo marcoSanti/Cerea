@@ -4581,5 +4581,10 @@
 	"workspace.local.browser.open": "Open browser",
 	"workspace.local.browser.open_failed": "Could not open the browser.",
 	"workspace.local.browser.opened": "Opened on {computer}",
-	"workspace.local.browser.opening": "Opening…"
+	"workspace.local.browser.opening": "Opening…",
+	"chat.voice.confirm_live": "Stop dictating",
+	"chat.voice.finishing": "Finishing…",
+	"chat.voice.live_region": "Dictated text",
+	"chat.voice.live_stopped": "Live dictation stopped. The text so far is kept.",
+	"chat.voice.live_incomplete": "The last words may be missing. Check the text before you send it."
 }

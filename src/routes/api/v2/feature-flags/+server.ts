@@ -1,6 +1,9 @@
 import { usageEnabled } from "$lib/server/usage/enabled";
 import { resolveImageModel } from "$lib/server/imageGeneration";
-import { resolveTranscriptionModel } from "$lib/server/transcription";
+import {
+	resolveLiveTranscriptionModel,
+	resolveTranscriptionModel,
+} from "$lib/server/transcription";
 import type { RequestHandler } from "@sveltejs/kit";
 import { superjsonResponse } from "$lib/server/api/utils/superjsonResponse";
 import { loginEnabled, OIDConfig } from "$lib/server/auth";
@@ -36,12 +39,13 @@ export const GET: RequestHandler = async ({ locals }) => {
 	// gateway means "no model", so the audio features stay off rather than the
 	// page waiting on them.
 	// The two catalogue probes run side by side; the image one backs the "Create an image" item.
-	const [transcriptionModel, imageModel] = locals.token
+	const [transcriptionModel, imageModel, liveModel] = locals.token
 		? await Promise.all([
 				resolveTranscriptionModel(locals.token).then((r) => r.model),
 				resolveImageModel(locals.token).then((r) => r.model),
+				resolveLiveTranscriptionModel(locals.token).catch(() => null),
 			])
-		: [null, null];
+		: [null, null, null];
 	const offers = dictationOffersFor(Boolean(transcriptionModel));
 
 	return superjsonResponse({
@@ -49,6 +53,8 @@ export const GET: RequestHandler = async ({ locals }) => {
 		isAdmin: locals.isAdmin,
 		// Per user: the recorder is on offer and there is something to transcribe with.
 		transcriptionEnabled: offers.recorder,
+		// Per user: that model has a native live mode, so the microphone streams into the composer.
+		transcriptionLive: offers.recorder && Boolean(liveModel),
 		dictationMode: dictationMode(),
 		// The browser's dictation button (old values keep their old behaviour).
 		dictationBrowser: offers.browser,
