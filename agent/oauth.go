@@ -403,9 +403,19 @@ func loopbackCallback(listener net.Listener, state string, timeout time.Duration
 	}
 }
 
+// noBrowserEnv is set by the Cerea desktop app, which opens the sign-in page itself in its own
+// window (already signed in there) instead of the system browser. galopin then prints the page's
+// address on a line of its own, `authorize-url: <url>`, and opens nothing.
+const noBrowserEnv = "GALOPIN_NO_BROWSER"
+
+func noBrowser() bool { return os.Getenv(noBrowserEnv) == "1" }
+
 // openBrowser is best effort on every platform: the URL is always printed,
 // so a box whose opener is missing (or lies) still completes by pasting.
 func openBrowser(url string) {
+	if noBrowser() {
+		return
+	}
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
 	case "darwin":
@@ -461,7 +471,11 @@ func runLoopbackFlow(ctx context.Context, doc *discovery, clientID string) (*tok
 		"code_challenge_method": {"S256"},
 	}
 	authURL := doc.AuthorizationEndpoint + "?" + authQuery.Encode()
-	fmt.Fprintf(os.Stderr, "opening your browser at:\n  %s\n", authURL)
+	if noBrowser() {
+		fmt.Fprintf(os.Stderr, "authorize-url: %s\n", authURL)
+	} else {
+		fmt.Fprintf(os.Stderr, "opening your browser at:\n  %s\n", authURL)
+	}
 	openBrowser(authURL)
 
 	code, err := loopbackCallback(listener, state, 5*time.Minute)

@@ -101,6 +101,43 @@ TOOL` (not `--desktop`) takes no `--creds`: its shims follow the default pairing
   and no partition is orphaned.
 - Up to 9 profiles; the same address cannot be added twice.
 
+### Pairing at first sign-in (ADR 0138)
+
+A profile that was just added pairs its computer once, when the user is first seen signed in inside
+the app: no second sign-in in the system browser and no Approve step in the web app. The CLI's
+`galopin enroll` is unchanged and keeps both (the device-code confirmation is what stops a phish).
+
+1. The profile carries `pairDue` (set by `profile:add`, never for a profile that existed before,
+   cleared the moment the pairing is tried, whatever the outcome: "once"). On a page load of the
+   server's origin the app asks `GET /api/v2/user` over the profile's own session; signed in and no
+   pairing in the profile's galopin directory starts `autoPair.ts`. A profile that already has a
+   pairing (the CLI's) is left as it is and only has `pairDue` cleared.
+2. `galopin enroll --cerea <address> --connectors-only --loopback` runs with `GALOPIN_NO_BROWSER=1`:
+   galopin opens nothing and prints `authorize-url: <address>`. The app opens it, only if it is on the
+   profile's own identity provider and returns to `http://127.0.0.1:<port>/callback`, in a window on the
+   profile's session, where the provider already knows the user. The window shows itself only if a page
+   needs the user (a consent, an expired sign-in) after 4 s; closing it cancels the pairing. The code
+   flow is the same PKCE one with a one-use loopback listener, so the tokens reach this galopin only.
+3. After enrolling, the app reads the machine id galopin wrote (`machine-id`) and POSTs it to
+   `/api/v2/local-connectors/own-machine` over the same session. The server (`code/appPairing.ts`) records
+   one expectation for (this session's user, this machine id), valid ten minutes, and the first hello of
+   that machine under that user arrives `paired` instead of `pending`. Single use; connectors machines
+   only (a coding-agent computer keeps its explicit Confirm in Agents); needs the sign-in to be younger
+   than 7 days like Approve; a row that connected first is confirmed in the same call; a removed
+   (revoked) computer stays removed. Then the app starts galopin, sets up the browser entry and applies
+   the one-time start-at-login default, as the Pair button does.
+
+**Threat model.** Nothing in the flow can be started by a third party. The sign-in address comes from the
+app's own galopin child, and is opened only on the profile's identity provider with a loopback return; the
+pairing ask needs the user's own web session cookie and names the machine id read from this computer's own
+galopin directory. A computer somebody else enrols into the user's account (a device-code phish) has
+another machine id, so it stays `pending` until the user confirms it in the web app, as before.
+
+**A server that does not let computers connect** (local connectors off: the endpoint answers 404) is told to the user once, in plain words, and the pairing made is set aside
+so nothing retries in a loop. A sign-in older than 7 days says so and leaves the panel's Pair for a second
+go. Neither adds a setting. Not covered: an account whose group lacks local connectors is refused only at the
+link (4404), as it is for the CLI, so the app starts galopin and its status shows the server's reason.
+
 ### The window: the chat, and a side area that is a tool
 
 The Cerea view takes the window; the **side area** at the right (Browser, galopin and Profiles,

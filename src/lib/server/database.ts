@@ -75,6 +75,7 @@ import type { AgentSessionChat, ChatWake } from "$lib/types/AgentWake";
 import type { BackgroundTask } from "$lib/types/BackgroundTask";
 import type { ProjectDocument } from "$lib/types/ProjectDocument";
 import type { CodeAuditEntry, CodeDevice } from "$lib/types/CodeAgent";
+import type { CodeAppPairing } from "$lib/server/code/appPairing";
 import type { CloudEnvironment, CloudEnvToken } from "$lib/types/CloudEnvironment";
 import type { CodeRelayEvent, CodeRelayLedgerRow, CodeRelayTicket } from "$lib/types/CodeRelay";
 import { config } from "$lib/server/config";
@@ -324,6 +325,8 @@ export class Database {
 		// only agent state this app persists: who paired what, and whether
 		// the pairing completed.
 		const codeDevices = db.collection<CodeDevice>("codeDevices");
+		// One-time pairings the desktop app asks for for its own galopin (appPairing.ts).
+		const codeAppPairings = db.collection<CodeAppPairing>("codeAppPairings");
 		// Hosted agent environments (ADR 0130): several per user, and the access tokens handed to them.
 		const cloudEnvironments = db.collection<CloudEnvironment>("cloudEnvironments");
 		const cloudEnvTokens = db.collection<CloudEnvToken>("cloudEnvTokens");
@@ -416,6 +419,7 @@ export class Database {
 			withheldDownloadTokens,
 			localConnectorOauth,
 			codeDevices,
+			codeAppPairings,
 			cloudEnvironments,
 			cloudEnvTokens,
 			codeAudit,
@@ -482,6 +486,7 @@ export class Database {
 			withheldDownloadTokens,
 			localConnectorOauth,
 			codeDevices,
+			codeAppPairings,
 			cloudEnvironments,
 			cloudEnvTokens,
 			codeAudit,
@@ -1305,6 +1310,14 @@ export class Database {
 		codeDevices
 			.createIndex({ userId: 1, machineId: 1 }, { unique: true })
 			.catch((e) => logger.error(e, "Error creating unique index for codeDevices by machineId"));
+
+		// A pairing is single use and short lived: one per (user, machine), gone at expiry.
+		codeAppPairings
+			.createIndex({ userId: 1, machineId: 1 }, { unique: true })
+			.catch((e) => logger.error(e, "Error creating index for codeAppPairings"));
+		codeAppPairings
+			.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
+			.catch((e) => logger.error(e, "Error creating TTL index for codeAppPairings"));
 
 		// Several cloud environments per user, each in its own slot (unique per user, so the per-user
 		// limit holds under a race); the one-time code and the credential are found by hash.

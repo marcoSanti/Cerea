@@ -35,6 +35,11 @@ export interface Profile {
 	panelWidth?: number;
 	/** The one-time note in the browser panel about sites that block anonymous browsers was dismissed. */
 	panelNoteSeen?: boolean;
+	/**
+	 * The profile was just added and has not yet had its one pairing at first sign-in (autoPair.ts).
+	 * Cleared when that is tried, whatever the outcome; never set for a profile that existed before.
+	 */
+	pairDue?: boolean;
 }
 
 export interface Store {
@@ -180,6 +185,7 @@ export function readStore(userData: string): { store: Store; migrated: boolean }
 				defaultGalopin?: unknown;
 				panelWidth?: unknown;
 				panelNoteSeen?: unknown;
+				pairDue?: unknown;
 			};
 			const server = serverOf(q.server);
 			if (!isProfileId(q.id) || !server || profiles.some((x) => x.id === q.id)) continue;
@@ -192,6 +198,7 @@ export function readStore(userData: string): { store: Store; migrated: boolean }
 					? { panelWidth: Math.min(4000, Math.max(0, Math.round(q.panelWidth))) }
 					: {}),
 				...(q.panelNoteSeen === true ? { panelNoteSeen: true } : {}),
+				...(q.pairDue === true ? { pairDue: true } : {}),
 			});
 		}
 		// At most one profile owns galopin's default directory: the first that says so.
@@ -251,6 +258,7 @@ export function addProfile(
 		name: cleanName(name, server.name),
 		server,
 		defaultGalopin: s.profiles.length === 0,
+		pairDue: true,
 	};
 	return {
 		store: { ...s, active: s.active ?? profile.id, profiles: [...s.profiles, profile] },
@@ -263,6 +271,18 @@ export function setPanelWidth(s: Store, id: string, width: number): Store {
 	return {
 		...s,
 		profiles: s.profiles.map((p) => (p.id === id ? { ...p, panelWidth: Math.round(width) } : p)),
+	};
+}
+
+/** The profile's pairing at first sign-in was tried (or is not wanted): it is not tried again. */
+export function clearPairDue(s: Store, id: string): Store {
+	return {
+		...s,
+		profiles: s.profiles.map((p) => {
+			if (p.id !== id || !p.pairDue) return p;
+			const { pairDue: _due, ...rest } = p;
+			return rest;
+		}),
 	};
 }
 

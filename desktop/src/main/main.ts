@@ -56,7 +56,8 @@ import {
 import { ensureStableGalopin, migrateGalopinPaths, stableDir } from "./stableGalopin.ts";
 import { APP_LOG, ProfileLogs } from "./profileLogs.ts";
 import { mcpSummary, signInState, toolsInfo } from "./galopinInfo.ts";
-import { readAccount, type AccountFacts } from "./account.ts";
+import { readAccount, unwrapSuperjson, type AccountFacts } from "./account.ts";
+import { autoPair } from "./autoPair.ts";
 import { parseFilesList } from "./files.ts";
 import { pairingMode, readCreds, readMachineId } from "./pairing.ts";
 import { notPairedMessage, refreshProfile, setupRefusal, type GuardDeps } from "./profileGuard.ts";
@@ -79,6 +80,7 @@ import {
 	saveStore,
 	setPanelWidth,
 	dismissPanelNote,
+	clearPairDue,
 	switchTo,
 	loadStore,
 	type Profile,
@@ -597,6 +599,10 @@ function makeCereaView(profile: Profile): WebContentsView {
 	};
 	wc.on("did-navigate", followAway);
 	wc.on("did-navigate-in-page", followAway);
+	// The first time the user is signed in on a server just added, this computer is paired with it.
+	wc.on("did-finish-load", () => {
+		if (ceraeOrigin(wc.getURL()) === profile.server.origin) void maybeAutoPair(profile.id);
+	});
 	const ses = session.fromPartition(ceraePartition(profile.id));
 	// What Cerea may ask the OS for: the clipboard (copy buttons) and notifications.
 	// Only the chosen server itself (not the identity provider, not a frame of another origin) is asked.
@@ -917,6 +923,136 @@ function queueAppBrowser(): void {
 		.run(() => ensureAppBrowser("start"))
 		.then((m) => m && line(m))
 		.catch((err) => line(`browser: ${String(err)}`));
+}
+
+/** The sign-in page of a pairing, in the profile's own session (where the user is already known to the provider). */
+function openSignInWindow(p: Profile, url: string): { closed: Promise<void>; close(): void } {
+	const w = new BrowserWindow({
+		width: 520,
+		height: 720,
+		show: false,
+		...(win && !win.isDestroyed() ? { parent: win } : {}),
+		title: `Cerea \u2014 ${p.name}`,
+		webPreferences: {
+			partition: ceraePartition(p.id),
+			sandbox: true,
+			contextIsolation: true,
+			nodeIntegration: false,
+			webSecurity: true,
+			devTools: !app.isPackaged,
+		},
+	});
+	w.setMenuBarVisibility(false);
+	// Web pages only (https, or http on this computer): the provider, its upstream, and the return to galopin.
+	const web = (u: string) => {
+		try {
+			const x = new URL(u);
+			return (
+				x.protocol === "https:" ||
+				(x.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(x.hostname))
+			);
+		} catch {
+			return false;
+		}
+	};
+	const guardNav = (e: Electron.Event, u: string) => {
+		if (!web(u)) e.preventDefault();
+	};
+	w.webContents.on("will-navigate", guardNav);
+	w.webContents.on("will-redirect", guardNav);
+	w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+	// Normally the provider knows the user and answers at once; a page to act on (a consent, a sign-in
+	// that has expired) is shown after a few seconds.
+	const timer = setTimeout(() => {
+		if (!w.isDestroyed()) w.show();
+	}, 4000);
+	const closed = new Promise<void>((resolve) =>
+		w.once("closed", () => (clearTimeout(timer), resolve()))
+	);
+	void w.loadURL(url).catch(() => {});
+	return {
+		closed,
+		close: () => {
+			clearTimeout(timer);
+			if (!w.isDestroyed()) w.destroy();
+		},
+	};
+}
+
+/** At most one pairing at first sign-in at a time. */
+let autoPairing = false;
+
+/**
+ * The one pairing at first sign-in (autoPair.ts): when a profile that was just added shows the user
+ * signed in, and this computer has no pairing for it yet. Whatever happens, it is not tried again; the
+ * panel's Pair stays for a second go.
+ */
+async function maybeAutoPair(id: string): Promise<void> {
+	const p = cur();
+	if (!p || p.id !== id || !p.pairDue || autoPairing || !galopin.available) return;
+	if (galopin.pairing().state !== "none") {
+		// Paired already (the CLI did it) or paired with another server: nothing to do, nothing to ask.
+		store = clearPairDue(store, p.id);
+		saveStore(app.getPath("userData"), store);
+		return;
+	}
+	const ses = session.fromPartition(ceraePartition(p.id));
+	try {
+		const res = await ses.fetch(`${p.server.address}/api/v2/user`, {
+			headers: { accept: "application/json" },
+			redirect: "manual",
+			signal: AbortSignal.timeout(5000),
+		});
+		const who = res.ok ? (unwrapSuperjson(await res.json()) as { id?: unknown } | null) : null;
+		if (!who || typeof who.id !== "string") return; // not signed in yet: the next page load asks again
+	} catch {
+		return;
+	}
+	autoPairing = true;
+	store = clearPairDue(store, p.id);
+	saveStore(app.getPath("userData"), store);
+	const g = galopin;
+	try {
+		line("Pairing this computer with the server you signed in to.");
+		const r = await autoPair({
+			address: p.server.address,
+			idp: p.server.idp,
+			exec: (args, o) => g.exec(args, o),
+			openSignIn: (url) => openSignInWindow(p, url),
+			machineId: () => readMachineId(join(g.configDir(), "machine-id")),
+			ask: async (machineId) => {
+				const res = await ses.fetch(`${p.server.address}/api/v2/local-connectors/own-machine`, {
+					method: "POST",
+					headers: { "content-type": "application/json", accept: "application/json" },
+					body: JSON.stringify({ machineId }),
+					redirect: "manual",
+					signal: AbortSignal.timeout(10_000),
+				});
+				return { status: res.status };
+			},
+		});
+		if (r.ok) {
+			if (cur()?.id === p.id) {
+				g.start();
+				applyLoginDefault(true);
+				await ensureAppBrowser("pair").catch((err) => line(`browser: ${String(err)}`));
+			}
+		} else {
+			line(r.message);
+			// The server will not let this computer in: no pairing is kept that would only retry.
+			if (r.why === "refused" || r.why === "reauth") g.unpairLocal();
+			await askDialog({
+				type: "info",
+				message: r.message,
+				buttons: ["OK"],
+				defaultId: 0,
+			});
+		}
+	} finally {
+		autoPairing = false;
+		accountCache.delete(p.id);
+		pushState();
+	}
 }
 
 /** A galopin for a profile: the first uses galopin's default directory, the others their own (`--creds`). */

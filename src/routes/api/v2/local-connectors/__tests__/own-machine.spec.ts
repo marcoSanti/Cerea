@@ -1,0 +1,253 @@
+/**
+ * The desktop app pairs its own galopin without a second approval (appPairing.ts, ADR 0138). The
+ * real route, the real machine link and real Mongo; the machine is a fake over a real WebSocket.
+ * Each rule has a test that fails without its guard: the session, the machine id the app named,
+ * single use, expiry, the deployment's switch, and that a computer the app did not name still
+ * waits for the person's own Confirm.
+ */
+import { vi } from "vitest";
+
+const overrides = vi.hoisted(
+	() =>
+		({
+			PUBLIC_ORIGIN: "https://chat.example.org",
+			LOCAL_CONNECTORS_ENABLED: "true",
+			CODE_AGENTS_ENABLED: "true",
+		}) as Record<string, string>
+);
+
+vi.mock("$lib/server/config", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("$lib/server/config")>();
+	return {
+		...actual,
+		get config() {
+			return new Proxy(actual.config, {
+				get(target, prop, receiver) {
+					if (typeof prop === "string" && prop in overrides) return overrides[prop];
+					return Reflect.get(target, prop, receiver);
+				},
+			});
+		},
+	};
+});
+
+import { createServer, type Server } from "node:http";
+import { randomUUID } from "node:crypto";
+import { WebSocketServer } from "ws";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { collections, ready } from "$lib/server/database";
+import {
+	cleanupTestData,
+	createTestUser,
+	type TestUser,
+} from "$lib/server/api/__tests__/testHelpers";
+import { testRequest } from "$lib/server/__tests__/testRequest";
+import { acceptMachineConnection } from "$lib/server/code/machines";
+import type { MachinePrincipal } from "$lib/server/code/machineAuth";
+import { APP_PAIRING_TTL_MS, consumeAppPairing } from "$lib/server/code/appPairing";
+import { FakeMachine } from "../../../../../../tests/fake-machine";
+import { POST } from "../own-machine/+server";
+
+let httpServer: Server;
+let wss: WebSocketServer;
+let port: number;
+let principal: MachinePrincipal;
+let user: TestUser;
+let machines: FakeMachine[] = [];
+
+beforeAll(async () => {
+	await ready;
+	wss = new WebSocketServer({ noServer: true });
+	httpServer = createServer();
+	httpServer.on("upgrade", (req, socket, head) => {
+		wss.handleUpgrade(req, socket, head, (ws) => {
+			acceptMachineConnection(ws, req, principal, "test-token");
+		});
+	});
+	await new Promise<void>((resolve) => httpServer.listen(0, "127.0.0.1", resolve));
+	const address = httpServer.address();
+	port = typeof address === "object" && address ? address.port : 0;
+}, 30_000);
+
+afterAll(async () => {
+	wss.close();
+	await new Promise<void>((resolve) => httpServer.close(() => resolve()));
+});
+
+const principalFor = (owner: TestUser, machineId = randomUUID()): MachinePrincipal => ({
+	userId: owner.user._id,
+	sub: owner.user.hfUserId,
+	iss: "http://fake-issuer.invalid",
+	exp: Math.floor(Date.now() / 1000) + 3600,
+	machineId,
+	machineName: "laptop",
+});
+
+async function freshSignIn(owner: TestUser, at = new Date()) {
+	await collections.sessions.updateOne(
+		{ sessionId: owner.locals.sessionId },
+		{ $set: { authTime: at } }
+	);
+}
+
+beforeEach(async () => {
+	overrides.LOCAL_CONNECTORS_ENABLED = "true";
+	user = await createTestUser();
+	await freshSignIn(user);
+	principal = principalFor(user);
+});
+
+afterEach(async () => {
+	for (const m of machines) m.close();
+	machines = [];
+	await collections.codeAppPairings.deleteMany({});
+	await cleanupTestData();
+});
+
+function connectors(): FakeMachine {
+	const m = new FakeMachine(
+		`ws://127.0.0.1:${port}/api/v2/code/machine`,
+		{},
+		{
+			backends: [],
+			machine: { mode: "connectors", capabilities: { mcp: true } },
+			mcp: { servers: [] },
+		}
+	);
+	machines.push(m);
+	return m;
+}
+
+function agents(): FakeMachine {
+	const m = new FakeMachine(`ws://127.0.0.1:${port}/api/v2/code/machine`, {}, {});
+	machines.push(m);
+	return m;
+}
+
+const ask = (body: unknown, owner: TestUser | null = user, contentType = "application/json") =>
+	testRequest(POST, {
+		method: "POST",
+		path: "/api/v2/local-connectors/own-machine",
+		headers: { "content-type": contentType },
+		body: typeof body === "string" ? body : JSON.stringify(body),
+		locals: owner ? owner.locals : ({} as TestUser["locals"]),
+	});
+
+describe("the desktop app's own pairing", () => {
+	it("lets the named connectors machine in paired, with no Confirm", async () => {
+		const res = await ask({ machineId: principal.machineId });
+		expect(res.status).toBe(200);
+		expect(await res.json()).toMatchObject({ paired: false });
+
+		const { status } = await connectors().hello();
+		expect(status).toBe("paired");
+		const row = await collections.codeDevices.findOne({ machineId: principal.machineId });
+		expect(row?.status).toBe("paired");
+		expect(row?.pairedAt).toBeInstanceOf(Date);
+	});
+
+	it("is single use: the same machine id reconnecting later is not paired again after a revoke", async () => {
+		await ask({ machineId: principal.machineId });
+		await connectors().hello();
+		expect(await collections.codeAppPairings.countDocuments({})).toBe(0);
+		// A second computer with the same id (the row is gone) arrives pending: the record was used up.
+		await collections.codeDevices.deleteMany({ machineId: principal.machineId });
+		const again = await connectors().hello();
+		expect(again.status).toBe("pending");
+	});
+
+	it("does not pair a computer the app did not name (a device-code phish stays pending)", async () => {
+		await ask({ machineId: randomUUID() });
+		const { status } = await connectors().hello();
+		expect(status).toBe("pending");
+	});
+
+	it("does not pair a machine of another user", async () => {
+		const other = await createTestUser();
+		await freshSignIn(other);
+		await ask({ machineId: principal.machineId }, other);
+		const { status } = await connectors().hello();
+		expect(status).toBe("pending");
+	});
+
+	it("expires: after ten minutes the machine waits for the person's Confirm", async () => {
+		await ask({ machineId: principal.machineId });
+		await collections.codeAppPairings.updateOne(
+			{ machineId: principal.machineId },
+			{ $set: { expiresAt: new Date(Date.now() - 1000) } }
+		);
+		expect(await consumeAppPairing(user.user._id, principal.machineId)).toBe(false);
+		await ask({ machineId: principal.machineId });
+		await collections.codeAppPairings.updateOne(
+			{ machineId: principal.machineId },
+			{ $set: { expiresAt: new Date(Date.now() - 1000) } }
+		);
+		const { status } = await connectors().hello();
+		expect(status).toBe("pending");
+		expect(APP_PAIRING_TTL_MS).toBe(10 * 60_000);
+	});
+
+	it("never pairs a coding-agent computer: that stays an explicit Confirm", async () => {
+		await ask({ machineId: principal.machineId });
+		const { status } = await agents().hello();
+		expect(status).toBe("pending");
+	});
+
+	it("confirms the row of a machine that connected first", async () => {
+		const m = connectors();
+		const { status } = await m.hello();
+		expect(status).toBe("pending");
+		const res = await ask({ machineId: principal.machineId });
+		expect(await res.json()).toEqual({ paired: true });
+		await m.waitForPaired();
+		expect(
+			(await collections.codeDevices.findOne({ machineId: principal.machineId }))?.status
+		).toBe("paired");
+	});
+
+	it("does not bring back a computer that was removed", async () => {
+		await connectors().hello();
+		await collections.codeDevices.updateOne(
+			{ machineId: principal.machineId },
+			{ $set: { status: "revoked" } }
+		);
+		const res = await ask({ machineId: principal.machineId });
+		expect(res.status).toBe(409);
+	});
+
+	it("needs a signed-in user", async () => {
+		const res = await ask({ machineId: principal.machineId }, null);
+		expect([401, 403]).toContain(res.status);
+		expect(await collections.codeAppPairings.countDocuments({})).toBe(0);
+	});
+
+	it("takes the user from the session, never from the body", async () => {
+		const other = await createTestUser();
+		await ask({ machineId: principal.machineId, userId: other.user._id.toString() });
+		const row = await collections.codeAppPairings.findOne({ machineId: principal.machineId });
+		expect(row?.userId.toString()).toBe(user.user._id.toString());
+	});
+
+	it("asks for a fresh sign-in when the session's is older than 7 days", async () => {
+		await freshSignIn(user, new Date(Date.now() - 8 * 24 * 3600_000));
+		const res = await ask({ machineId: principal.machineId });
+		expect(res.status).toBe(401);
+		expect(await res.json()).toMatchObject({ code: "reauth_required" });
+		expect(await collections.codeAppPairings.countDocuments({})).toBe(0);
+	});
+
+	it("is refused when the deployment has local connectors off, and records nothing", async () => {
+		overrides.LOCAL_CONNECTORS_ENABLED = "false";
+		const res = await ask({ machineId: principal.machineId });
+		expect(res.status).toBe(404);
+		expect(await collections.codeAppPairings.countDocuments({})).toBe(0);
+	});
+
+	it("rejects a body that is not JSON or names no machine", async () => {
+		expect((await ask({ machineId: "" })).status).toBe(400);
+		expect((await ask({ machineId: "a b; drop" })).status).toBe(400);
+		expect((await ask({})).status).toBe(400);
+		// a form post (the shape a cross-site page can send) is refused before it reaches the route
+		expect([400, 403]).toContain((await ask("machineId=x", user, "text/plain")).status);
+	});
+});

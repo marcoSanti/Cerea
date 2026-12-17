@@ -9,13 +9,49 @@ export function writeFakeGalopin(file, realGalopin, store) {
 		file,
 		`#!${process.execPath}
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import http from "node:http";
+import { dirname, join } from "node:path";
 const [cmd, sub, ...rest] = process.argv.slice(2);
 if (cmd === "run") {
 	// stays up, as a connected galopin run does
 	process.on("SIGTERM", () => process.exit(0));
 	console.log("link: connected (stand-in)");
 	setInterval(() => {}, 1000);
+} else if (cmd === "enroll" && process.env.GALOPIN_NO_BROWSER === "1") {
+	// The desktop app's pairing at first sign-in: the loopback sign-in without a system browser. Prints the
+	// address of the sign-in page (on the identity provider FAKE_IDP) and finishes when it is sent back here.
+	const argv = process.argv.slice(2);
+	const at = (f) => argv[argv.indexOf(f) + 1];
+	const file = argv.includes("--creds")
+		? at("--creds")
+		: join(process.env.XDG_CONFIG_HOME, "galopin", "credentials.json");
+	const srv = http.createServer((req, res) => {
+		res.end("You can close this window.");
+		if (!req.url.startsWith("/callback")) return;
+		mkdirSync(dirname(file), { recursive: true });
+		writeFileSync(
+			file,
+			JSON.stringify({
+				cerea_origin: at("--cerea"),
+				issuer: process.env.FAKE_IDP,
+				client_id: "opencode-enrollment",
+				...(argv.includes("--connectors-only") ? { mode: "connectors" } : {}),
+			})
+		);
+		writeFileSync(join(dirname(file), "machine-id"), "smoke-machine-1234567890\\n");
+		writeFileSync(join(dirname(file), "enroll-args.json"), JSON.stringify(argv));
+		setTimeout(() => process.exit(0), 50);
+	});
+	srv.listen(0, "127.0.0.1", () => {
+		const back = "http://127.0.0.1:" + srv.address().port + "/callback";
+		console.error(
+			"authorize-url: " + process.env.FAKE_IDP + "/authorize?client_id=opencode-enrollment&state=s&redirect_uri=" + encodeURIComponent(back)
+		);
+	});
+	setTimeout(() => process.exit(1), 60000);
+} else if (cmd === "browser" && process.env.FAKE_GALOPIN_BROWSER_OK === "1") {
+	process.exit(0);
 } else if (cmd !== "files") {
 	const r = spawnSync(${JSON.stringify(realGalopin)}, process.argv.slice(2), { stdio: "inherit" });
 	process.exit(r.status ?? 1);
