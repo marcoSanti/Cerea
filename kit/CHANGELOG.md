@@ -7,6 +7,15 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+## v0.89.1 — 2026-12-17
+
+Pins: Cerea `0.89.1` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.40.0`, other images unchanged.
+**To update:** `cd ~/cerea/kit && sh get-kit.sh --upgrade --version v0.89.1` (or `git pull`), then `docker compose pull && docker compose up -d`. No configuration changes; galopin is unchanged since 0.89.0.
+
+- **Voice: the transcript goes into the composer first.** Stopping a recording transcribes it into the message box at the caret, on every device; nothing is sent until you press send (the recorder's send-straight-away button is gone). While it transcribes, the composer stays visible with "Transcribing…", and what you type meanwhile is kept. Where a transcription model is set, it is the one microphone button; the browser's own dictation is the fallback.
+- **Voice: dictated messages are marked.** A message whose text came from voice shows a small microphone ("Dictated"), and the model is told it was transcribed automatically and may contain recognition errors, so it infers the meaning from context. Not in the code agent's composer yet (its messages go straight to the computer's agent).
+- Release script: the anonymous-pull check reads OCI image manifests (`docker buildx imagetools inspect`).
+
 ## v0.89.0 — 2026-12-17
 
 Pins: Cerea `0.89.0` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.40.0`, other images unchanged.
