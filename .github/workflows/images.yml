@@ -432,13 +432,22 @@ jobs:
             test -x /bin/bash
             test -d /opt/galopin-seed/galopin/browser/ms-playwright
             node /opt/galopin-seed/galopin/browser/playwright-mcp/node_modules/playwright-core/cli.js --version
-            # agents can import playwright-core from anywhere (NODE_PATH); the chat browser is not enabled here
-            cd /tmp && node -e "require(\"playwright-core\")"
-            [ "$NODE_PATH" = /opt/galopin-seed/galopin/browser/playwright-mcp/node_modules ]
+            # agents get a stable Playwright (agent/playwright-agents), importable from anywhere (NODE_PATH),
+            # its CLI on PATH; the chat browser is not enabled here
+            want_pw=$(node -p "require(\"/opt/playwright-agents/package.json\").dependencies.playwright")
+            [ "$NODE_PATH" = /opt/playwright-agents/node_modules ]
+            cd /tmp
+            [ "$(node -p "require(\"playwright/package.json\").version")" = "$want_pw" ]
+            [ "$(node -p "require(\"playwright-core/package.json\").version")" = "$want_pw" ]
+            [ "$(npx --no-install playwright --version)" = "Version $want_pw" ]
+            [ "$(playwright --version)" = "Version $want_pw" ]
             # what coding agents do with it: launch Chromium and take a screenshot (the entrypoint
             # points PLAYWRIGHT_BROWSERS_PATH at the seeded Chromium; bypassed here, so set it)
-            cd /tmp && PLAYWRIGHT_BROWSERS_PATH=/opt/galopin-seed/galopin/browser/ms-playwright node -e "(async () => { const { chromium } = require(\"playwright-core\"); const b = await chromium.launch({ args: [\"--no-sandbox\"] }); const p = await b.newPage(); await p.setContent(\"<h1>ok</h1>\"); await p.screenshot({ path: \"/tmp/shot.png\" }); await b.close(); })()"
+            PLAYWRIGHT_BROWSERS_PATH=/opt/galopin-seed/galopin/browser/ms-playwright node -e "(async () => { const { chromium } = require(\"playwright\"); const b = await chromium.launch({ args: [\"--no-sandbox\"] }); const p = await b.newPage(); await p.setContent(\"<h1>ok</h1>\"); await p.screenshot({ path: \"/tmp/shot.png\" }); await b.close(); })()"
             test -s /tmp/shot.png
+            # the CLI too: `npx playwright screenshot`
+            PLAYWRIGHT_BROWSERS_PATH=/opt/galopin-seed/galopin/browser/ms-playwright npx --no-install playwright screenshot --browser chromium "data:text/html,<h1>ok</h1>" /tmp/cli.png
+            test -s /tmp/cli.png
             # reaching services from a cloud environment (C238): ssh goes through the egress proxy when one is set
             command -v cerea-ssh-proxy proxychains4 nc >/dev/null
             test -f /etc/ssh/ssh_config.d/cerea-egress.conf

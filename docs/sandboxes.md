@@ -462,7 +462,7 @@ hosted agent machines and the default-deny egress proxy they need (a later phase
     and Plan / Ask / Allow. It is **off by
     default**. The design, and what is left for later, are in ADR 0130 (class P of ADR 0115).
 
-    Cloud environments include a headless Chromium with Playwright for your coding agents; browsing from the chat needs the desktop app's browser.
+    Cloud environments include a headless Chromium with Playwright 1.66.0 (a stable release) for your coding agents; browsing from the chat needs the desktop app's browser. Agents use Playwright directly: `require("playwright")` works from any directory, and `npx playwright screenshot <url> out.png` works from a shell.
 
 Cloud environments have **their own switch, manager address and token**, independent of code
 execution (`--sandbox`): you can have either, both, on this host or on another.
