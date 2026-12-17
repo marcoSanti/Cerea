@@ -1587,3 +1587,36 @@ describe("browser_file_upload and browser_drop with a file of the conversation (
 		expect(log).toEqual([]);
 	});
 });
+
+describe("the gate's own element read", () => {
+	// Playwright MCP prints a browser_evaluate result as JSON only while every value is JSON: one
+	// `undefined` turns the whole result into a JS literal (`{ tag: 'a', formSubmit: undefined }`),
+	// which the gate cannot parse, so every link and every button outside a form asked as "could not
+	// tell what it does" (found by the real-galopin e2e).
+	it("returns nothing JSON cannot carry, for an element outside any form", () => {
+		const link = {
+			tagName: "A",
+			type: undefined,
+			form: null,
+			isContentEditable: false,
+			innerText: "Other site",
+			getAttribute: (n: string) => (n === "href" ? "http://other.example/x" : null),
+			hasAttribute: () => false,
+			closest(selector: string) {
+				return selector.startsWith("button, a[href]") ? this : null;
+			},
+		};
+		const g = globalThis as Record<string, unknown>;
+		g.document = { baseURI: "http://site.example/" };
+		g.location = { href: "http://site.example/" };
+		try {
+			const facts = (0, eval)(FACTS_FUNCTION)(link) as Record<string, unknown>;
+			expect(facts.tag).toBe("a");
+			expect(Object.entries(facts).filter(([, v]) => v === undefined)).toEqual([]);
+			expect(JSON.parse(JSON.stringify(facts))).toEqual(facts);
+		} finally {
+			delete g.document;
+			delete g.location;
+		}
+	});
+});

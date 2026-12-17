@@ -59,9 +59,11 @@ const { resetPlaywrightStates } = await import("$lib/server/browser/playwrightGa
 
 const DEVICE = "0123456789abcdef01234567";
 const USER = "76543210fedcba9876543210";
-const SERVERS = [
-	{ name: "cerea-playwright", url: `machine://${DEVICE}/cerea-playwright?user=${USER}` },
-];
+// A local connector goes by "<server> · on <machine>" (localDisplayName), "Browser" for this one:
+// the gate has to find it by its machine:// url, not by the name it has in a manifest (found by the
+// real-galopin e2e, where the generic approval card opened and the gate never ran).
+const SERVER_NAME = "Browser · on e2e-box";
+const SERVERS = [{ name: SERVER_NAME, url: `machine://${DEVICE}/cerea-playwright?user=${USER}` }];
 const MAPPING = Object.fromEntries(
 	[
 		"browser_snapshot",
@@ -69,7 +71,7 @@ const MAPPING = Object.fromEntries(
 		"browser_evaluate",
 		"browser_take_screenshot",
 		"browser_file_upload",
-	].map((tool) => [tool, { fnName: tool, server: "cerea-playwright", tool }])
+	].map((tool) => [tool, { fnName: tool, server: SERVER_NAME, tool }])
 );
 
 const SNAPSHOT_TEXT = [

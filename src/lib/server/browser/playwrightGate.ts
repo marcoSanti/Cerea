@@ -47,10 +47,10 @@ import { SCRIPT_SCOPE_KEY, scopeKey, scopeOrigin } from "./siteScope";
 import { createElicitationApprover, type ApprovalAsk, type Approver } from "./approvals";
 import type { ResolvedFile } from "$lib/server/textGeneration/mcp/fileReferences";
 import type { FileToStage, StagedFile } from "./stageFile";
-import { PLAYWRIGHT_SERVER } from "./playwrightHints";
+import { PLAYWRIGHT_SERVER, isPlaywrightConfig } from "./playwrightHints";
 
 /** The name the managed entry goes by in a machine's `mcp.json` (galopin `browser enable --engine playwright`). */
-export { PLAYWRIGHT_SERVER };
+export { PLAYWRIGHT_SERVER, isPlaywrightConfig };
 
 /**
  * The reasons only this gate gives. They are kept out of `classifier.ts` (the runtime and galopin
@@ -430,7 +430,7 @@ export const FACTS_FUNCTION = `(el) => {
     method: fm === 'get' ? 'get' : 'post',
     actionHost: form ? host(fa || location.href) : '',
     submits: isSubmit,
-    formSubmit: form ? (!!submitControl || textFields === 1) : undefined,
+    formSubmit: form ? (!!submitControl || textFields === 1) : null,
     search: !!((t && t.closest && t.closest('[role=search]')) || type === 'search' || (form && fm === 'get' && textFields === 1)),
     editable: !!((el && el.isContentEditable) || (attr('role') === 'textbox' && tag !== 'input' && tag !== 'textarea')),
     download: !!(t && t.hasAttribute && t.hasAttribute('download')),
