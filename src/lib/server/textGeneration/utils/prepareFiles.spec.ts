@@ -1,7 +1,11 @@
 import { markUntrustedResult } from "../untrusted";
 import { describe, expect, it } from "vitest";
 import sharp from "sharp";
-import { prepareMessagesWithFiles, REPLAY_BOUNDARY_STEP_TURNS } from "./prepareFiles";
+import {
+	DICTATED_NOTE,
+	prepareMessagesWithFiles,
+	REPLAY_BOUNDARY_STEP_TURNS,
+} from "./prepareFiles";
 import { placeholderResult } from "./interruptedCalls";
 import type { EndpointMessage } from "$lib/server/endpoints/endpoints";
 import {
@@ -1388,5 +1392,41 @@ describe("prepareMessagesWithFiles images", () => {
 		const [sent] = bytesOf(await prepareMessagesWithFiles(userWith(sideways), processor, true));
 		const meta = await sharp(sent).metadata();
 		expect([meta.width, meta.height, meta.orientation]).toEqual([200, 300, undefined]);
+	});
+});
+
+describe("a message dictated by voice", () => {
+	const history = (dictated: boolean | null | undefined): EndpointMessage[] => [
+		{ from: "user", content: "fix the buug in the parser", dictated },
+		{ from: "assistant", content: "Done." },
+		{ from: "user", content: "and add a test" },
+	];
+
+	it("carries the note, on that message only", async () => {
+		const prepared = await prepareMessagesWithFiles(history(true), imageProcessor, false);
+		expect(prepared).toEqual([
+			{ role: "user", content: `${DICTATED_NOTE}\nfix the buug in the parser` },
+			{ role: "assistant", content: "Done." },
+			{ role: "user", content: "and add a test" },
+		]);
+		expect(DICTATED_NOTE).toMatch(/dictated by voice and transcribed automatically/);
+		expect(DICTATED_NOTE).toMatch(/ask only if it is really ambiguous/);
+	});
+
+	it("is not sent for a message that was typed (flag absent, null or false)", async () => {
+		for (const flag of [undefined, null, false]) {
+			const prepared = await prepareMessagesWithFiles(history(flag), imageProcessor, false);
+			expect(JSON.stringify(prepared)).not.toContain("dictated by voice");
+		}
+	});
+
+	it("is byte-identical on every replay, so the prompt cache holds", async () => {
+		const first = await prepareMessagesWithFiles(history(true), imageProcessor, false);
+		const later = await prepareMessagesWithFiles(
+			[...history(true), { from: "assistant", content: "ok" }, { from: "user", content: "thanks" }],
+			imageProcessor,
+			false
+		);
+		expect(JSON.stringify(later.slice(0, 3))).toBe(JSON.stringify(first));
 	});
 });

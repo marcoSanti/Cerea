@@ -72,13 +72,10 @@ function mount(over: Record<string, unknown> = {}) {
 	const handlers = {
 		oncancel: vi.fn(),
 		onconfirm: vi.fn(),
-		onsend: vi.fn(),
 		onerror: vi.fn(),
 		onnotice: vi.fn(),
 	};
 	render(VoiceRecorder, {
-		isTranscribing: false,
-		isTouchDevice: false,
 		...handlers,
 		...over,
 	} as never);
@@ -100,7 +97,7 @@ describe("the microphone recorder", () => {
 		const h = mount();
 		await flush();
 		FakeRecorder.instances[0].emit(1000);
-		await browserPage.getByRole("button", { name: /confirm and transcribe/i }).click();
+		await browserPage.getByRole("button", { name: /stop and transcribe/i }).click();
 		await flush();
 		expect(h.onconfirm).toHaveBeenCalledTimes(1);
 		const blob = h.onconfirm.mock.calls[0][0] as Blob;
@@ -109,20 +106,20 @@ describe("the microphone recorder", () => {
 		expect(tracks.stop).toHaveBeenCalled();
 	});
 
-	it("sends straight away on a touch device", async () => {
-		const h = mount({ isTouchDevice: true });
+	it("has one done control on a touch device too, which never sends", async () => {
+		const h = mount();
 		await flush();
 		FakeRecorder.instances[0].emit(10);
-		await browserPage.getByRole("button", { name: /send message/i }).click();
+		expect(document.querySelector('button[aria-label="Send message"]')).toBeNull();
+		await browserPage.getByRole("button", { name: /stop and transcribe/i }).click();
 		await flush();
-		expect(h.onsend).toHaveBeenCalledTimes(1);
-		expect(h.onconfirm).not.toHaveBeenCalled();
+		expect(h.onconfirm).toHaveBeenCalledTimes(1);
 	});
 
 	it("says so when nothing was recorded", async () => {
 		const h = mount();
 		await flush();
-		await browserPage.getByRole("button", { name: /confirm and transcribe/i }).click();
+		await browserPage.getByRole("button", { name: /stop and transcribe/i }).click();
 		await flush();
 		expect(h.onerror).toHaveBeenCalledWith(expect.stringMatching(/nothing was recorded/i));
 		expect(h.onconfirm).not.toHaveBeenCalled();
@@ -142,7 +139,7 @@ describe("the microphone recorder", () => {
 		const h = mount();
 		await flush();
 		FakeRecorder.instances[0].emit(25 * 1024 * 1024 + 1);
-		await browserPage.getByRole("button", { name: /confirm and transcribe/i }).click();
+		await browserPage.getByRole("button", { name: /stop and transcribe/i }).click();
 		await flush();
 		expect(h.onerror).toHaveBeenCalledWith(expect.stringMatching(/too long to transcribe/i));
 		expect(h.onconfirm).not.toHaveBeenCalled();

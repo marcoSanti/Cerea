@@ -118,6 +118,8 @@
 		 * empty, saved debounced while typing, dropped the moment the value
 		 * empties (a landed send clears it; a refused one never does). */
 		draftKey?: string | null;
+		/** Set when the browser's dictation writes into the draft: some of the text is spoken. */
+		dictated?: boolean;
 	}
 
 	let {
@@ -140,7 +142,19 @@
 		slashCommands = null,
 		onslashcommand,
 		draftKey = null,
+		dictated = $bindable(false),
 	}: Props = $props();
+
+	/**
+	 * Where the caret is, or null while the box was never focused (then a transcript is
+	 * added at the end). The chat window reads it when a recording starts, because the
+	 * box is replaced by the recorder and its own selection is gone by the time the text
+	 * is ready.
+	 */
+	export function caret(): { start: number; end: number } | null {
+		if (!textareaElement || !textareaEverFocused) return null;
+		return { start: textareaElement.selectionStart, end: textareaElement.selectionEnd };
+	}
 
 	// The tool-approval gate (ADR 0075) resolves chat override, then the
 	// user's setting, then `manual`. Inside a conversation the flip is
@@ -598,14 +612,17 @@
 	onMount(() => {
 		dictationSupported = getSpeechRecognition() !== null;
 	});
-	// The administrator's choice ("browser"), with the support check. With
-	// "model" the chat window's recorder is the microphone instead.
+	// One microphone: where the transcription model is there, the recorder is it
+	// (the chat window's and the agent composer's own button), and the browser's
+	// dictation is the fallback. Otherwise the administrator's choice
+	// ("browser"), with the support check.
 	const showDictation = $derived(
-		dictationOffered(
-			(page.data as { dictationBrowser?: boolean }).dictationBrowser ??
-				parseDictationMode((page.data as { dictationMode?: string }).dictationMode) === "browser",
-			dictationSupported
-		)
+		!(page.data as { transcriptionEnabled?: boolean }).transcriptionEnabled &&
+			dictationOffered(
+				(page.data as { dictationBrowser?: boolean }).dictationBrowser ??
+					parseDictationMode((page.data as { dictationMode?: string }).dictationMode) === "browser",
+				dictationSupported
+			)
 	);
 
 	/** Ends the session now: no late result is applied. Safe to call anytime. */
@@ -680,6 +697,7 @@
 			const next = composeDictation(dictationAnchorState, joinTranscript(event.results));
 			lastDictated = next.value;
 			value = next.value;
+			if (next.value.trim() && joinTranscript(event.results).trim()) dictated = true;
 			void tick().then(() => {
 				if (rec === recognition) ta.setSelectionRange(next.caret, next.caret);
 			});

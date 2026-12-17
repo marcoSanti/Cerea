@@ -406,6 +406,10 @@ function replayAssistantTurn(
 	return replayed;
 }
 
+/** Sent with a user message that came, wholly or partly, from voice. */
+export const DICTATED_NOTE =
+	"(This message was dictated by voice and transcribed automatically: it may contain recognition errors (wrong words, missing punctuation, misheard names). Infer the intended meaning from context; ask only if it is really ambiguous.)";
+
 /**
  * Prepare chat messages for OpenAI-compatible multimodal payloads.
  * - Processes images via the provided imageProcessor (resize/convert) when multimodal is enabled.
@@ -519,7 +523,14 @@ export async function prepareMessagesWithFiles(
 				message.from === "user" && index > 0
 					? gapMarker(messages[index - 1].createdAt, message.createdAt, options?.timezone)
 					: null;
-			const stamped = (text: string) => (marker ? `${marker}\n${text}` : text);
+			// A message the user dictated says so, in the same way and at the same place
+			// on every replay (it is a fixed string chosen by a stored flag), so the
+			// provider's prompt cache holds from turn to turn.
+			const dictation = message.from === "user" && message.dictated === true;
+			const stamped = (text: string) => {
+				const prefixes = [marker, dictation ? DICTATED_NOTE : null].filter(Boolean);
+				return prefixes.length ? `${prefixes.join("\n")}\n${text}` : text;
+			};
 			if (message.from === "user" && message.files && message.files.length > 0) {
 				const { imageParts, textContent } = await prepareFiles(
 					imageProcessor,

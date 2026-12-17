@@ -46,8 +46,13 @@
 	import VoiceRecorder from "$lib/components/chat/VoiceRecorder.svelte";
 	import IconMic from "~icons/lucide/mic";
 	import { page } from "$app/state";
-	import { browser } from "$app/environment";
-	import { appendTranscript, transcribeRecording } from "$lib/utils/transcribeRecording";
+	import LucideLoaderCircle from "~icons/lucide/loader-circle";
+	import {
+		insertTranscript,
+		recordingAnchor,
+		transcribeRecording,
+	} from "$lib/utils/transcribeRecording";
+	import type { DictationAnchor } from "$lib/utils/dictation";
 	import { pastedAttachments } from "$lib/utils/composerFiles";
 	import { FileDrag } from "$lib/utils/fileDrag.svelte";
 	import { useSettingsStore } from "$lib/stores/settings";
@@ -256,17 +261,24 @@
 	const recorderEnabled = $derived(
 		!!(page.data as { transcriptionEnabled?: boolean }).transcriptionEnabled
 	);
-	const isTouchDevice = $derived(browser && navigator.maxTouchPoints > 0);
 
-	async function transcribeInto(audio: Blob, send: boolean) {
+	/** The composer, for its caret: the recorder takes its place while recording. */
+	let composerInput: ReturnType<typeof ChatInput> | undefined = $state();
+	let recordingAnchorState: DictationAnchor = { before: "", after: "" };
+
+	function startRecording() {
+		recordingAnchorState = recordingAnchor(draft, composerInput?.caret() ?? null);
+		isRecording = true;
+	}
+
+	// The transcript goes into the composer at the caret the recording started from,
+	// and is never sent: the person reads it, fixes it and sends it themselves.
+	async function recordingConfirm(audio: Blob) {
 		isRecording = false;
 		isTranscribing = true;
 		try {
 			const text = await transcribeRecording(audio);
-			if (text) {
-				draft = appendTranscript(draft, text);
-				if (send) void submit();
-			}
+			if (text) draft = insertTranscript(draft, recordingAnchorState, text).value;
 		} catch (err) {
 			console.error("Could not turn your voice into text:", err);
 			errorToast.set(m["chat.window.voice_failed"]());
@@ -274,8 +286,6 @@
 			isTranscribing = false;
 		}
 	}
-	const recordingConfirm = (audio: Blob) => transcribeInto(audio, false);
-	const recordingSend = (audio: Blob) => transcribeInto(audio, true);
 	let files = $state<File[]>([]);
 	let focused = $state(false);
 	let busy = $state(false);
@@ -325,7 +335,7 @@
 	async function submit() {
 		if (enrollmentExpired || offline) return;
 		const message = draft.trim();
-		if (!message || busy) return;
+		if (!message || busy || isTranscribing) return;
 		// A draft that names a command — panel or the machine's own — runs it
 		// instead of posting a message. The ChatInput Enter path parses the
 		// same rule and calls onslashcommand directly (below), so this
@@ -991,13 +1001,10 @@
 		<ComposerFileChips bind:files compact />
 	</div>
 	<div class="flex w-full items-center">
-		{#if isRecording || isTranscribing}
+		{#if isRecording}
 			<VoiceRecorder
-				{isTranscribing}
-				{isTouchDevice}
 				oncancel={() => (isRecording = false)}
 				onconfirm={recordingConfirm}
-				onsend={recordingSend}
 				onerror={(message) => {
 					isRecording = false;
 					errorToast.set(message);
@@ -1018,7 +1025,10 @@
 		{:else}
 			<div class="flex w-full flex-1 rounded-card border-none bg-transparent">
 				<ChatInput
-					placeholder={m["code.composer.placeholder"]()}
+					bind:this={composerInput}
+					placeholder={isTranscribing
+						? m["chat.voice.transcribing"]()
+						: m["code.composer.placeholder"]()}
 					bind:value={draft}
 					{draftKey}
 					{mimeTypes}
@@ -1395,11 +1405,17 @@
 		class="{pinned
 			? 'absolute right-12 bottom-2 size-8'
 			: 'size-8'} btn self-end rounded-full text-ink-muted transition-colors hover:bg-hover hover:text-ink focus-visible:shadow-focus"
-		onclick={() => (isRecording = true)}
-		aria-label={m["chat.window.record"]()}
+		disabled={isTranscribing}
+		onclick={startRecording}
+		aria-label={isTranscribing ? m["chat.voice.transcribing"]() : m["chat.window.record"]()}
 	>
-		<IconMic class="size-4" />
+		{#if isTranscribing}
+			<LucideLoaderCircle class="size-4 animate-spin" />
+		{:else}
+			<IconMic class="size-4" />
+		{/if}
 	</button>
+	<span class="sr-only" role="status">{isTranscribing ? m["chat.voice.transcribing"]() : ""}</span>
 {/snippet}
 
 {#snippet sendControl(pinned: boolean)}

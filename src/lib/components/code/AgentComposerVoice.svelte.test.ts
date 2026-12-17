@@ -54,6 +54,7 @@ let fetched: { url: string; type: string | null }[] = [];
 
 beforeEach(() => {
 	fetched = [];
+	sent.mockClear();
 	vi.stubGlobal("MediaRecorder", FakeRecorder);
 	vi.stubGlobal("AudioContext", FakeAudioContext);
 	Object.defineProperty(navigator, "mediaDevices", {
@@ -81,6 +82,8 @@ afterEach(() => {
 	document.body.innerHTML = "";
 });
 
+const sent = vi.fn(async () => {});
+
 function mount(transcriptionEnabled: boolean) {
 	const store = writable({ directPaste: false });
 	return renderWithApp(
@@ -91,7 +94,7 @@ function mount(transcriptionEnabled: boolean) {
 			agent: null,
 			running: false,
 			steerSupported: true,
-			onsend: async () => {},
+			onsend: sent,
 			onstop: async () => true,
 			onchanged: () => {},
 		},
@@ -112,18 +115,16 @@ for (const [label, width] of [
 			mount(true);
 			await browserPage.getByRole("button", { name: "Start voice recording" }).click();
 			await expect.element(browserPage.getByTestId("recording-timer")).toBeVisible();
-			await browserPage
-				.getByRole("button", { name: /confirm and transcribe|send message/i })
-				.first()
-				.click();
+			await browserPage.getByRole("button", { name: /stop and transcribe/i }).click();
 			await expect
 				.poll(() => fetched.filter((f) => f.url.endsWith("/api/transcribe")).length)
 				.toBe(1);
 			expect(fetched[0].type).toBe("audio/webm");
-			// On a touch device the recording would send; here the text lands in the box.
+			// Never sent by the recorder, on any device: the text lands in the box.
 			await expect
 				.element(browserPage.getByPlaceholder(/./).first())
 				.toHaveValue("run the tests again");
+			expect(sent).not.toHaveBeenCalled();
 		});
 
 		it("has no microphone when the model option is off", async () => {

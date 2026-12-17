@@ -18,6 +18,7 @@
 	import LucideRotateCw from "~icons/lucide/rotate-cw";
 
 	import LucidePen from "~icons/lucide/pen";
+	import LucideMic from "~icons/lucide/mic";
 	import LucideCopy from "~icons/lucide/copy";
 	import LucideCheck from "~icons/lucide/check";
 	import UploadedFile from "./UploadedFile.svelte";
@@ -1668,6 +1669,18 @@
 						{loading}
 						onshowAlternateMsg={(payload) => onshowAlternateMsg?.(payload)}
 					/>
+				{/if}
+				{#if message.dictated && !editMode}
+					<!-- Some of this message was spoken; the model was told. -->
+					<span
+						class="flex h-5 items-center px-1 text-ink-faint"
+						role="img"
+						data-testid="dictated-mark"
+						title={m["chat.message.dictated"]()}
+						aria-label={m["chat.message.dictated"]()}
+					>
+						<LucideMic class="size-3.5" />
+					</span>
 				{/if}
 				{#if (alternatives.length > 1 && editMsdgId === null) || !editMode}
 					{#if onretry && !loading}
