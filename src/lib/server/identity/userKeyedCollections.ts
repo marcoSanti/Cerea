@@ -776,6 +776,18 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		erase: (userId) => eraseByField(collections.codeAudit, "userId", userId),
 	},
 	{
+		name: "codeAppPairings",
+		owner: "userId",
+		mergeRule: "delete-stray",
+		eraseRule: "by-owner",
+		ownerField: "userId",
+		// A ten-minute expectation of the desktop app's own galopin (appPairing.ts), bound to the
+		// stray's session: carrying it to the target would let the target's account take in a machine
+		// it never asked for. Erased with the account.
+		merge: (stray) => deleteStrayRows(collections.codeAppPairings, "userId", stray),
+		erase: (userId) => eraseByField(collections.codeAppPairings, "userId", userId),
+	},
+	{
 		name: "codeRelayTickets",
 		owner: "userId",
 		mergeRule: "delete-stray",
