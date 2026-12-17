@@ -61,18 +61,30 @@ export function browserOwner(entry: unknown, connectFile: string | undefined): B
 		: "standalone";
 }
 
-/** How many local connectors mcp.json lists (the browser is not one of them), and whose browser entry it holds. */
+/** The two managed browser entries: galopin's own runtime and the Playwright engine (ADR 0144). Either is the browser, not a connector. */
+const BROWSER_ENTRIES = ["cerea-browser", "cerea-playwright"] as const;
+
+/**
+ * How many local connectors mcp.json lists (the browser is not one of them), and whose browser entry it
+ * holds. `engine` is "playwright" when that entry is the Playwright engine's (galopin keeps one browser
+ * entry at a time, so there is at most one; the first found wins if a hand edit left both). The Playwright
+ * engine drives this app's panel through `galopin browser mcp-launch --connect-file <file>`, the same flag.
+ */
 export function mcpSummary(
 	file: string,
 	connectFile?: string
-): { connectors: number; browser: BrowserOwner } {
+): { connectors: number; browser: BrowserOwner; engine?: "playwright" } {
 	try {
 		const servers =
 			(JSON.parse(readFileSync(file, "utf8")) as { mcpServers?: Record<string, unknown> })
 				.mcpServers ?? {};
+		const name = BROWSER_ENTRIES.find((n) => servers[n] !== undefined && servers[n] !== null);
 		return {
-			connectors: Object.keys(servers).filter((n) => n !== "cerea-browser").length,
-			browser: browserOwner(servers["cerea-browser"], connectFile),
+			connectors: Object.keys(servers).filter(
+				(n) => !(BROWSER_ENTRIES as readonly string[]).includes(n)
+			).length,
+			browser: browserOwner(name ? servers[name] : undefined, connectFile),
+			...(name === "cerea-playwright" ? { engine: "playwright" as const } : {}),
 		};
 	} catch {
 		return { connectors: 0, browser: "none" };

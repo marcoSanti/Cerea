@@ -18,6 +18,7 @@ import {
 	downloadDirSafe,
 	isForwardableTargetEvent,
 } from "./cdpPolicy.ts";
+import { TAKEN_OVER_MESSAGE } from "./control.ts";
 
 export type Json = Record<string, unknown>;
 
@@ -151,7 +152,8 @@ class Connection {
 		private readonly host: TargetHost,
 		private readonly gate: Gate,
 		private readonly transport: Transport,
-		private readonly log: (m: string) => void
+		private readonly log: (m: string) => void,
+		private readonly downloadDirs: () => string[] = () => []
 	) {
 		transport.onMessage((d) => void this.onMessage(d));
 		transport.onClose(() => this.dispose());
@@ -385,7 +387,12 @@ class Connection {
 		const page = this.sessions.get(sessionId);
 		const viaChild = page ? undefined : this.child.get(sessionId);
 		const target = page ?? viaChild;
-		if (!target) throw new Error(`No session ${sessionId}`);
+		// A runtime that kept a session across a take-over (Playwright does not learn of the detach
+		// before its next call) is told why, not "No session".
+		if (!target)
+			throw new Error(
+				this.gate.current() === "user" ? TAKEN_OVER_MESSAGE : `No session ${sessionId}`
+			);
 		this.gate.activity();
 		await this.gate.pass(method, target.id);
 		checkPageCommand(method, params);
@@ -486,7 +493,7 @@ class Connection {
 				if (
 					params.behavior !== "deny" &&
 					dir !== undefined &&
-					!(downloadDirOk(dir) && downloadDirSafe(dir))
+					!(downloadDirOk(dir, undefined, this.downloadDirs()) && downloadDirSafe(dir))
 				) {
 					throw new Error("That download directory is not allowed.");
 				}
@@ -543,7 +550,9 @@ export class CdpBridge {
 	constructor(
 		private readonly host: TargetHost,
 		private readonly gate: Gate,
-		private readonly log: (m: string) => void = () => {}
+		private readonly log: (m: string) => void = () => {},
+		/** Exact extra directories a runtime may save downloads in: the Playwright engine's output folders. */
+		private readonly downloadDirs: () => string[] = () => []
 	) {}
 
 	/**
@@ -558,7 +567,7 @@ export class CdpBridge {
 			return transport.close(BUSY_MESSAGE);
 		}
 		this.current?.dispose();
-		this.current = new Connection(this.host, this.gate, transport, this.log);
+		this.current = new Connection(this.host, this.gate, transport, this.log, this.downloadDirs);
 	}
 
 	disconnect(): void {

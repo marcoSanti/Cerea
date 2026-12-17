@@ -67,6 +67,34 @@ describe("connectors and the browser", () => {
 		mkdirSync(join(d, "x"));
 	});
 
+	it("treats the Playwright engine's entry as the browser too, and the app's when it carries this connect file", () => {
+		const d = mkdtempSync(join(tmpdir(), "mcp-"));
+		const f = join(d, "mcp.json");
+		const pw = {
+			command: "/app/galopin",
+			args: ["browser", "mcp-launch", "--connect-file", connect, "--state-dir", "/g"],
+		};
+		writeFileSync(f, JSON.stringify({ mcpServers: { notes: {}, "cerea-playwright": pw } }));
+		expect(mcpSummary(f, connect)).toEqual({ connectors: 1, browser: "app", engine: "playwright" });
+		// its own-profile launch (a standalone computer) is not the app's
+		writeFileSync(
+			f,
+			JSON.stringify({
+				mcpServers: {
+					"cerea-playwright": { command: "node", args: ["cli.js", "--user-data-dir", "/g/p"] },
+				},
+			})
+		);
+		expect(mcpSummary(f, connect)).toEqual({
+			connectors: 0,
+			browser: "standalone",
+			engine: "playwright",
+		});
+		// the cerea engine reports no engine
+		writeFileSync(f, JSON.stringify({ mcpServers: { "cerea-browser": appEntry } }));
+		expect(mcpSummary(f, connect)).toEqual({ connectors: 0, browser: "app" });
+	});
+
 	it("reports the browser as the app's only when its connect file is this profile's", () => {
 		expect(browserOwner(undefined, connect)).toBe("none");
 		expect(browserOwner(appEntry, connect)).toBe("app");

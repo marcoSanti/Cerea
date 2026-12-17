@@ -75,6 +75,8 @@ jobs:
           sudo chmod 4755 "$helper"
           SMOKE_IDLE_SECONDS=20 SMOKE_REQUIRE_SANDBOX=1 xvfb-run -a node scripts/smoke.mjs
           xvfb-run -a node scripts/smoke2.mjs
+          # The Playwright engine drives the app's own browser (ADR 0144); npm ci of the pinned @playwright/mcp.
+          xvfb-run -a node scripts/smoke-playwright.mjs
 
   linux:
     needs: check

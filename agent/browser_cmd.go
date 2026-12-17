@@ -50,6 +50,7 @@ const browserUsage = `galopin browser — the browser Cerea's browse tool uses o
 Usage:
   galopin browser setup   [--engine cerea|playwright] [--bundled] [--prune] [--connect-file PATH] [--state-dir PATH] [--creds PATH]
   galopin browser enable  [--engine cerea|playwright] [--headed | --headless] [--no-sandbox] [--connect-file PATH] [--state-dir PATH] [--creds PATH] [--mcp-config PATH]
+  galopin browser mcp-launch --connect-file PATH [--state-dir PATH]
   galopin browser disable [--remove-profile] [--state-dir PATH] [--creds PATH] [--mcp-config PATH]
   galopin browser status  [--state-dir PATH] [--creds PATH] [--mcp-config PATH]
 
@@ -75,6 +76,11 @@ Usage:
            system-wide) and tries the browser; 'enable' writes its entry in place of
            "cerea-browser": one engine at a time ('enable --engine cerea' switches back). It
            keeps its own profile, so logins are not shared between the two engines.
+           With --connect-file PATH (the Cerea desktop app), or on a computer the app already set
+           up that way, the Playwright engine drives the app's own browser panel (its logins, its
+           live view and take-over) instead of a browser of its own: 'setup' then installs only
+           @playwright/mcp, and the entry starts 'galopin browser mcp-launch', which reads the
+           app's per-start endpoint when the channel opens. That secret is never written to mcp.json.
   disable  Remove the connector (either engine) from mcp.json. The profile is kept unless
            --remove-profile is given.
   status   Say which engine is enabled, and whether the runtime is installed, offered to Cerea and answering.
@@ -97,6 +103,10 @@ type browserEnv struct {
 	exists func(path string) bool
 	// confirm asks the user a yes/no question; false when there is nobody to ask.
 	confirm func(question string) bool
+	// executable is galopin's own path (os.Executable); exec replaces this process with the command
+	// (both swapped in tests).
+	executable func() (string, error)
+	exec       func(path string, argv, envv []string) error
 }
 
 func realBrowserEnv() *browserEnv {
@@ -119,7 +129,9 @@ func realBrowserEnv() *browserEnv {
 			st, err := os.Stat(path)
 			return err == nil && !st.IsDir()
 		},
-		confirm: askYesNo,
+		confirm:    askYesNo,
+		executable: os.Executable,
+		exec:       execReplace,
 	}
 }
 
@@ -212,8 +224,8 @@ func runBrowserWith(ctx context.Context, env *browserEnv, args []string) error {
 	if f.engine != "" && f.engine != engineCerea && f.engine != enginePlaywright {
 		return fmt.Errorf("--engine is %q or %q, not %q", engineCerea, enginePlaywright, f.engine)
 	}
-	if f.engine == enginePlaywright && (f.connectFile != "" || f.bundled || f.prune) {
-		return errors.New("--connect-file, --bundled and --prune belong to the cerea engine; the playwright engine drives a browser of its own")
+	if f.engine == enginePlaywright && (f.bundled || f.prune) {
+		return errors.New("--bundled and --prune belong to the cerea engine; the playwright engine drives a browser of its own (or, with --connect-file, the Cerea desktop app's)")
 	}
 	if env.stateDir == "" {
 		dir, err := connectorsStateDir(&f.connectorsOptions)
@@ -240,6 +252,8 @@ func runBrowserWith(ctx context.Context, env *browserEnv, args []string) error {
 			return playwrightEnable(env, f)
 		}
 		return browserEnable(env, f)
+	case "mcp-launch":
+		return playwrightLaunch(env, f)
 	case "disable":
 		return browserDisable(env, f)
 	case "status":
