@@ -1,0 +1,269 @@
+{
+  "_meta": {
+    "source": "@playwright/mcp 0.0.87 (playwright-core 1.66.0-alpha-2026-12-10), real tools/call outputs against a local test page (a form with a Save submit button, a plain Count button, a link), headless Chromium, launched like galopin's managed entry: --no-webmcp --snapshot-mode full, no --caps. The port is normalised to PORT; screenshot image data is shortened. Regenerate by re-running the same calls.",
+    "protocolVersion": "2025-06-18"
+  },
+  "calls": [
+    {
+      "label": "navigate",
+      "tool": "browser_navigate",
+      "arguments": {
+        "url": "http://127.0.0.1:PORT/"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "### Ran Playwright code\n```js\nawait page.goto('http://127.0.0.1:PORT/');\n```\n### Page\n- Page URL: http://127.0.0.1:PORT/\n- Page Title: Cerea test page\n### Snapshot r1\n- [Snapshot](out/page-2026-12-17T06-32-11-574Z.yml)"
+          }
+        ]
+      }
+    },
+    {
+      "label": "snapshot",
+      "tool": "browser_snapshot",
+      "arguments": {},
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "### Page\n- Page URL: http://127.0.0.1:PORT/\n- Page Title: Cerea test page\n### Snapshot r1\n```yaml\n- generic [active] [ref=e1]:\n  - heading \"Timesheet\" [level=1] [ref=e2]\n  - link \"Other page\" [ref=e3] [cursor=pointer]:\n    - /url: other.html\n  - generic [ref=e4]:\n    - generic [ref=e5]:\n      - text: Name\n      - textbox \"Name\" [ref=e6]\n    - button \"Save\" [ref=e7]\n  - button \"Count\" [ref=e8]\n  - paragraph [ref=e9]: idle\n```"
+          }
+        ]
+      }
+    },
+    {
+      "label": "type",
+      "tool": "browser_type",
+      "arguments": {
+        "element": "Name field",
+        "target": "e6",
+        "text": "Ada"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "### Ran Playwright code\n```js\nawait page.getByRole('textbox', { name: 'Name' }).fill('Ada');\n```"
+          }
+        ]
+      }
+    },
+    {
+      "label": "click_button",
+      "tool": "browser_click",
+      "arguments": {
+        "element": "Count button",
+        "target": "e8"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "### Ran Playwright code\n```js\nawait page.getByRole('button', { name: 'Count' }).click();\n```\n### Page\n- Page URL: http://127.0.0.1:PORT/\n- Page Title: Cerea test page\n### Snapshot r2\n- [Snapshot](out/page-2026-12-17T06-32-12-234Z.yml)\n### Snapshot changes since r1\n```diff\n- - generic [active] [ref=e1]:\n+ - generic [ref=e1]:\n    - generic [ref=e4]:\n      - generic [ref=e5]:\n-       - textbox \"Name\" [ref=e6]\n+       - textbox \"Name\" [ref=e6]: Ada\n-   - button \"Count\" [ref=e8]\n+   - button \"Count\" [active] [ref=e8]\n-   - paragraph [ref=e9]: idle\n+   - paragraph [ref=e9]: clicked\n```"
+          }
+        ]
+      }
+    },
+    {
+      "label": "evaluate",
+      "tool": "browser_evaluate",
+      "arguments": {
+        "function": "() => document.title + ' / ' + document.getElementById('out').textContent"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "### Result\n\"Cerea test page / clicked\"\n### Ran Playwright code\n```js\nawait page.evaluate('() => document.title + \\' / \\' + document.getElementById(\\'out\\').textContent');\n```"
+          }
+        ]
+      }
+    },
+    {
+      "label": "evaluate_on_element",
+      "tool": "browser_evaluate",
+      "arguments": {
+        "target": "e6",
+        "function": "(el) => ({ tag: el.tagName, type: el.type, form: !!el.form, method: el.form && el.form.method, action: el.form && el.form.action })"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "### Result\n{\n  \"tag\": \"INPUT\",\n  \"type\": \"text\",\n  \"form\": true,\n  \"method\": \"post\",\n  \"action\": \"http://127.0.0.1:PORT/submit\"\n}\n### Ran Playwright code\n```js\nawait page.getByRole('textbox', { name: 'Name' }).evaluate('(el) => ({ tag: el.tagName, type: el.type, form: !!el.form, method: el.form && el.form.method, action: el.form && el.form.action })');\n```"
+          }
+        ]
+      }
+    },
+    {
+      "label": "tabs_list",
+      "tool": "browser_tabs",
+      "arguments": {
+        "action": "list"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "### Result\n- 0: (current) [Cerea test page](http://127.0.0.1:PORT/)"
+          }
+        ]
+      }
+    },
+    {
+      "label": "tabs_new",
+      "tool": "browser_tabs",
+      "arguments": {
+        "action": "new",
+        "url": "http://127.0.0.1:PORT/other.html"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "### Result\n- 0: [Cerea test page](http://127.0.0.1:PORT/)\n- 1: (current) [Other](http://127.0.0.1:PORT/other.html)\n### Ran Playwright code\n```js\nawait page.goto('http://127.0.0.1:PORT/other.html');\n```\n### Open tabs\n- 0: [Cerea test page](http://127.0.0.1:PORT/)\n- 1: (current) [Other](http://127.0.0.1:PORT/other.html)\n### Page\n- Page URL: http://127.0.0.1:PORT/other.html\n- Page Title: Other\n### Snapshot r3\n- [Snapshot](out/page-2026-12-17T06-32-13-396Z.yml)"
+          }
+        ]
+      }
+    },
+    {
+      "label": "tabs_list_two",
+      "tool": "browser_tabs",
+      "arguments": {
+        "action": "list"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "### Result\n- 0: [Cerea test page](http://127.0.0.1:PORT/)\n- 1: (current) [Other](http://127.0.0.1:PORT/other.html)"
+          }
+        ]
+      }
+    },
+    {
+      "label": "tabs_close",
+      "tool": "browser_tabs",
+      "arguments": {
+        "action": "close",
+        "index": 1
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "### Result\n- 0: (current) [Cerea test page](http://127.0.0.1:PORT/)"
+          }
+        ]
+      }
+    },
+    {
+      "label": "snapshot_after_tabs",
+      "tool": "browser_snapshot",
+      "arguments": {},
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "### Page\n- Page URL: http://127.0.0.1:PORT/\n- Page Title: Cerea test page\n### Snapshot r2\n```yaml\n- generic [ref=e1]:\n  - heading \"Timesheet\" [level=1] [ref=e2]\n  - link \"Other page\" [ref=e3] [cursor=pointer]:\n    - /url: other.html\n  - generic [ref=e4]:\n    - generic [ref=e5]:\n      - text: Name\n      - textbox \"Name\" [ref=e6]: Ada\n    - button \"Save\" [ref=e7]\n  - button \"Count\" [active] [ref=e8]\n  - paragraph [ref=e9]: clicked\n```"
+          }
+        ]
+      }
+    },
+    {
+      "label": "click_submit",
+      "tool": "browser_click",
+      "arguments": {
+        "element": "Save button",
+        "target": "e7"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "### Ran Playwright code\n```js\nawait page.getByRole('button', { name: 'Save' }).click();\n```\n### Page\n- Page URL: http://127.0.0.1:PORT/submit\n- Page Title: Saved\n### Snapshot r4\n- [Snapshot](out/page-2026-12-17T06-32-14-047Z.yml)"
+          }
+        ]
+      }
+    },
+    {
+      "label": "click_stale_ref",
+      "tool": "browser_click",
+      "arguments": {
+        "element": "gone",
+        "target": "e999"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "### Error\nError: Ref e999 not found in the current page snapshot. Try capturing new snapshot."
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "press_key",
+      "tool": "browser_press_key",
+      "arguments": {
+        "key": "Enter"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "### Ran Playwright code\n```js\n// Press Enter\nawait page.keyboard.press('Enter');\n```\n### Page\n- Page URL: http://127.0.0.1:PORT/submit\n- Page Title: Saved\n### Snapshot r4\n- [Snapshot](out/page-2026-12-17T06-32-14-572Z.yml)\n### Snapshot changes since r4\n- None"
+          }
+        ]
+      }
+    },
+    {
+      "label": "navigate_back",
+      "tool": "browser_navigate_back",
+      "arguments": {},
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "### Ran Playwright code\n```js\nawait page.goBack();\n```\n### Page\n- Page URL: http://127.0.0.1:PORT/\n- Page Title: Cerea test page\n### Snapshot r5\n- [Snapshot](out/page-2026-12-17T06-32-14-631Z.yml)"
+          }
+        ]
+      }
+    },
+    {
+      "label": "find",
+      "tool": "browser_find",
+      "arguments": {
+        "text": "Name"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "### Result\nFound 2 matches for \"Name\":\n\n- generic [active] [ref=f2e1]:\n  - link \"Other page\" [ref=f2e3] [cursor=pointer]:\n    - /url: other.html\n  - generic [ref=f2e4]:\n    - generic [ref=f2e5]:\n      - text: Name\n      - textbox \"Name\" [ref=f2e6]: Ada\n    - button \"Save\" [ref=f2e7]\n  - button \"Count\" [ref=f2e8]\n  - paragraph [ref=f2e9]: idle"
+          }
+        ]
+      }
+    },
+    {
+      "label": "take_screenshot",
+      "tool": "browser_take_screenshot",
+      "arguments": {},
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "### Result\n- [Screenshot of viewport](out/page-2026-12-17T06-32-14-698Z.png)\n### Ran Playwright code\n```js\n// Screenshot viewport and save it as out/page-2026-12-17T06-32-14-698Z.png\nawait page.screenshot({\n  path: 'out/page-2026-12-17T06-32-14-698Z.png',\n  scale: 'css',\n  type: 'png'\n});\n```"
+          },
+          {
+            "type": "image",
+            "data": "<base64 image data omitted>",
+            "mimeType": "image/png"
+          }
+        ]
+      }
+    }
+  ]
+}
