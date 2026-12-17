@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	whoamiNonce,
@@ -733,6 +736,38 @@ describe("two runtimes on one panel", () => {
 		// A tab that was only listed or attached is not brought forward.
 		await call("Target.setAutoAttach", { autoAttach: true, flatten: true });
 		expect(host.activated).toEqual([targetId]);
+	});
+
+	it("saves a download for a Playwright client that never asks, in its artifacts folder only", () => {
+		const state = mkdtempSync(join(tmpdir(), "cerea-state-"));
+		try {
+			mkdirSync(join(state, "browser", "playwright-out"), { recursive: true, mode: 0o700 });
+			const dirs = playwrightOutDirs(state);
+			const { host } = rig(() => dirs);
+			expect(host.downloadDirs).toEqual([dirs[1]]);
+			expect(dirs[1]).toBe(join(state, "browser", "playwright-out", "traces"));
+			expect(statSync(dirs[1]).isDirectory()).toBe(true);
+			// Nothing is set when galopin names no such folder.
+			expect(rig().host.downloadDirs).toEqual([]);
+		} finally {
+			rmSync(state, { recursive: true, force: true });
+		}
+	});
+
+	it("lets go of the default download folder when the Playwright client goes", () => {
+		const state = mkdtempSync(join(tmpdir(), "cerea-state-"));
+		try {
+			mkdirSync(join(state, "browser", "playwright-out"), { recursive: true, mode: 0o700 });
+			const dirs = playwrightOutDirs(state);
+			const host = new FakeHost();
+			const bridge = new CdpBridge(host, new Control(), undefined, () => dirs);
+			bridge.connect({ send: () => {}, onMessage: () => {}, onClose: () => {}, close: () => {} });
+			expect(host.downloadDirs).toEqual([dirs[1]]);
+			bridge.disconnect();
+			expect(host.downloadDirs.at(-1)).toBeNull();
+		} finally {
+			rmSync(state, { recursive: true, force: true });
+		}
 	});
 
 	it("tells the runtime about a download: when it starts, how far it is, and that it is done", async () => {

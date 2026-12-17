@@ -10,6 +10,7 @@
  * construction: there is no code path from a socket message to any other webContents.
  */
 
+import { mkdirSync } from "node:fs";
 import {
 	checkPageCommand,
 	checkUrl,
@@ -17,6 +18,7 @@ import {
 	downloadDirOk,
 	downloadDirSafe,
 	isForwardableTargetEvent,
+	playwrightDefaultDownloadDir,
 } from "./cdpPolicy.ts";
 import { TAKEN_OVER_MESSAGE } from "./control.ts";
 
@@ -167,6 +169,29 @@ class Connection {
 			host.onDownload((d) => this.onDownload(d)),
 			gate.onChange(() => this.modeChanged())
 		);
+		this.defaultDownloadDir();
+	}
+
+	/** Set while this connection holds the Playwright default download folder (cleared when it ends). */
+	private heldDefaultDir = false;
+	/**
+	 * Playwright MCP sends no `Browser.setDownloadBehavior`, so without this a download in the app's
+	 * panel would fall to Electron's save dialog and Playwright would never see it. The app sets the
+	 * folder itself, to exactly the artifacts folder under galopin's Playwright output directory, made
+	 * private if it is not there yet. A runtime that asks for its own folder replaces it (policy
+	 * unchanged); nothing is set when galopin names no such folder.
+	 */
+	private defaultDownloadDir(): void {
+		try {
+			const dir = playwrightDefaultDownloadDir(this.downloadDirs());
+			if (!dir) return;
+			mkdirSync(dir, { recursive: true, mode: 0o700 });
+			if (!downloadDirOk(dir, undefined, this.downloadDirs()) || !downloadDirSafe(dir)) return;
+			this.host.setDownloadDir(dir);
+			this.heldDefaultDir = true;
+		} catch (err) {
+			this.log(`no default download folder: ${err instanceof Error ? err.message : String(err)}`);
+		}
 	}
 
 	private lastMode: "agent" | "user" = "agent";
@@ -201,6 +226,7 @@ class Connection {
 		if (this.closed) return;
 		this.closed = true;
 		for (const u of this.unsub) u();
+		if (this.heldDefaultDir) this.host.setDownloadDir(null);
 		for (const t of this.sessions.values()) t.detach();
 		this.sessions.clear();
 		this.child.clear();

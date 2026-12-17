@@ -233,3 +233,11 @@ of its own, so every call to it is judged in Cerea before `tools/call`:
   `browserEngine` says `cerea` or `playwright`. The Resources > Connectors computer section shows the
   state with " (Playwright)" for that engine, and has no Open browser or default-for-browsing for it
   (both belong to `browse`). The desktop app's own "This computer" tab is the desktop worker's.
+- **Both ways Playwright runs.** On its own profile Playwright saves a download into the output
+  folder itself. Attached to the desktop app's panel (`connectOverCDP` with `noDefaults`) it sends no
+  `Browser.setDownloadBehavior`, so the bridge (`cdpBridge.ts`, `defaultDownloadDir`) sets the
+  download folder itself when the connection opens, to exactly `<state>/browser/playwright-out/traces`
+  (`playwrightDefaultDownloadDir`: the artifacts folder Playwright reads `<guid>` files from and copies
+  finished downloads out of into the output folder), created private if missing and checked with
+  `downloadDirOk` and `downloadDirSafe`; it is cleared when the connection ends and any folder the
+  client asks for still goes through the unchanged policy. Not run here: the desktop smoke under Xvfb.
