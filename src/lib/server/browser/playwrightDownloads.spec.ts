@@ -12,7 +12,10 @@ vi.mock("../logger", () => ({
 const DEVICE = "0123456789abcdef01234567";
 const USER = "76543210fedcba9876543210";
 // The display name a local connector really has (the gate finds it by its address).
-const cfg = { name: "Browser · on e2e-box", url: `machine://${DEVICE}/cerea-playwright?user=${USER}` };
+const cfg = {
+	name: "Browser · on e2e-box",
+	url: `machine://${DEVICE}/cerea-playwright?user=${USER}`,
+};
 const sha = (b: Buffer) => createHash("sha256").update(b).digest("hex");
 
 describe("parseDownloadEvents", () => {
