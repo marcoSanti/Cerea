@@ -51,3 +51,6 @@ desktop/resources/
 documents/tests/data/native-document.md
 # Byte-exact Markdown the document editor must hand back unchanged (round-trip test).
 src/lib/utils/__fixtures__/documentMemo.md
+
+# Recorded real tool outputs: byte-for-byte as the server printed them (ADR 0144)
+src/lib/server/browser/__fixtures__/playwright-mcp-outputs.json

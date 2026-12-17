@@ -82,6 +82,9 @@
 		clipboard: m["chat.approval.browse.reason.clipboard"],
 		"user-tab": m["chat.approval.browse.reason.user-tab"],
 		upload: m["chat.approval.browse.reason.upload"],
+		script: m["chat.approval.browse.reason.script"],
+		dialog: m["chat.approval.browse.reason.dialog"],
+		drag: m["chat.approval.browse.reason.drag"],
 	};
 	const browseReason = $derived(browse?.reason ? BROWSE_REASONS[browse.reason]?.() : undefined);
 

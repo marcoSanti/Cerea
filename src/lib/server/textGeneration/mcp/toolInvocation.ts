@@ -43,6 +43,16 @@ import { WEB_FETCH_STRUCTURED_TOOL_NAME } from "../builtinTools/webFetchStructur
 import { SCHEDULE_TOOL_NAME, parseScheduleToolArgs } from "../builtinTools/scheduleTool";
 import { AGENT_ACTING_TOOLS } from "../builtinTools/agentSessionTools";
 import type { QueuedApprovalCall } from "$lib/types/McpElicitation";
+import {
+	enterPlaywright,
+	isPlaywrightServer,
+	judgePlaywrightCall,
+	observePlaywrightResult,
+	playwrightDepsFor,
+	playwrightKey,
+	playwrightStateFor,
+} from "$lib/server/browser/playwrightGate";
+import { browserSettings } from "$lib/server/browser/settings";
 
 export type Primitive = string | number | boolean;
 
@@ -427,6 +437,9 @@ export async function* executeToolCalls({
 	function approvalTargetFor(p: (typeof prepared)[number]): ApprovalTarget | null {
 		if (p.argsObj === null || refusedByBlocker.has(p)) return null;
 		const mappingEntry = mapping[p.call.name];
+		// The managed Playwright server has its own gate (ADR 0144): an allowed read never opens the
+		// generic MCP card, and a commit opens the browser's card, from the dispatch below.
+		if (mappingEntry && isPlaywrightServer(mappingEntry.server)) return null;
 		if (mappingEntry) {
 			return {
 				qualifiedName: `${mappingEntry.server}:${mappingEntry.tool}`,
@@ -516,7 +529,9 @@ export async function* executeToolCalls({
 		}
 	}
 
-	const tasks = prepared.map(async (p, index) => {
+	// The managed Playwright server's calls run one at a time, in call order: the gate reads
+	// facts, may ask, and dispatches, and none of that may interleave with the next call.
+	const runCall = async (p: (typeof prepared)[number], index: number): Promise<void> => {
 		// Check abort before starting each tool call
 		if (abortSignal?.aborted) {
 			const message = "Aborted by user";
@@ -766,6 +781,52 @@ export async function* executeToolCalls({
 		}
 		const client = clientMap.get(mappingEntry.server);
 
+		// The managed Playwright server (ADR 0144): Cerea's gate judges the call before it is
+		// dispatched. A refusal is an ordinary tool error the model recovers from: it does not stop
+		// the turn, and it is not a failure of the tool, so the blocker is not told.
+		let playwright: ReturnType<typeof playwrightStateFor> | undefined;
+		if (isPlaywrightServer(mappingEntry.server)) {
+			const state = playwrightStateFor(
+				playwrightKey({ serverCfg, conversationId: elicitation?.conversationId?.toString() })
+			);
+			let refusal: string | undefined;
+			try {
+				const deps = await playwrightDepsFor({
+					serverCfg,
+					client,
+					signal: abortSignal,
+					sink: elicitationSink,
+					toolUuid: p.uuid,
+					userId: owner?.userId,
+					conversationId: elicitation?.conversationId?.toString(),
+					policy: toolApproval?.policy,
+					unattended: toolApproval?.unattended,
+					rules: browserSettings().rules,
+				});
+				const verdict = await judgePlaywrightCall(state, deps, mappingEntry.tool, argsObj);
+				if (!verdict.allow) refusal = verdict.message;
+			} catch (err) {
+				logger.warn(
+					{ err: String(err) },
+					"[browser] the Playwright gate failed; the call was not run"
+				);
+				refusal = abortSignal?.aborted
+					? "Aborted by user"
+					: "REFUSED. Cerea could not check this browser action, so it was not run. Try again, or stop.";
+			}
+			if (refusal !== undefined) {
+				results.push({ index, error: refusal, uuid: p.uuid, paramsClean: p.paramsClean });
+				updatesQueue.push({
+					type: MessageUpdateType.Tool,
+					subtype: MessageToolUpdateType.Error,
+					uuid: p.uuid,
+					message: refusal,
+				});
+				return;
+			}
+			playwright = state;
+		}
+
 		// `{"$file": ...}` references become the file's content only here, after approval and
 		// just before the call: the card, the guard, the stored message and the logs all keep the
 		// reference. A refusal (unknown, withheld, too big) is an ordinary tool error and nothing
@@ -987,6 +1048,13 @@ export async function* executeToolCalls({
 				{ server: mappingEntry.server, tool: mappingEntry.tool },
 				"[mcp] tool call completed"
 			);
+			// What the page showed becomes what the gate judges the next call against.
+			if (playwright) {
+				observePlaywrightResult(playwright, mappingEntry.tool, argsObj, {
+					text: toolResponse.text ?? "",
+					isError: false,
+				});
+			}
 			// A tool linked to an MCP App page: read and kept for the card. Never fails the call.
 			const app = await appSnapshotFor({
 				server: serverCfg,
@@ -1069,6 +1137,22 @@ export async function* executeToolCalls({
 				message,
 			});
 		}
+	};
+	const tasks = prepared.map((p, index) => {
+		const server = mapping[p.call.name]?.server;
+		if (!server || !isPlaywrightServer(server) || p.argsObj === null) return runCall(p, index);
+		const serverCfg = serverLookup.get(server);
+		if (!serverCfg) return runCall(p, index);
+		const state = playwrightStateFor(
+			playwrightKey({ serverCfg, conversationId: elicitation?.conversationId?.toString() })
+		);
+		return enterPlaywright(state).then(async (release) => {
+			try {
+				await runCall(p, index);
+			} finally {
+				release();
+			}
+		});
 	});
 
 	// kick off and stream as they finish

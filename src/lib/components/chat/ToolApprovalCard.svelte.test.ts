@@ -794,6 +794,20 @@ describe("ToolApprovalCard, a browsing sub-agent's ask (ADR 0116)", () => {
 		expect(baseElement.textContent ?? "").not.toContain("Allow on this site");
 	});
 
+	it.each([
+		["script", "small program of its own"],
+		["dialog", "answers yes to a question the page is asking"],
+		["drag", "drags something on the page"],
+	])("the Playwright gate's reason %s is explained on the card", (reason, words) => {
+		const { baseElement } = render(ToolApprovalCard, {
+			conversationId: "c1",
+			request: browseRequest({ sentence: "Do it on example.com", site: "example.com", reason }),
+		});
+		expect(
+			baseElement.querySelector('[data-testid="browse-approval-reason"]')?.textContent
+		).toContain(words);
+	});
+
 	it("shows the sentence, the site, why it asks and the element's picture", () => {
 		const { baseElement } = render(ToolApprovalCard, {
 			conversationId: "c1",

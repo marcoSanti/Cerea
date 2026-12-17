@@ -43,6 +43,12 @@ function chordOf(raw: string): string | undefined {
 	return [...new Set(names)].sort().concat(key).join("+");
 }
 
+/**
+ * The Playwright gate's one extra allowance (ADR 0144): the user may allow the model's own
+ * scripts (`browser_evaluate`) on a site for this chat. Stored under `<origin>|script`.
+ */
+export const SCRIPT_SCOPE_KEY = "script";
+
 /** The allowance key for an ask, or undefined when only "Allow this action" is offered. */
 export function scopeKey(
 	action: BrowserAction,
