@@ -107,6 +107,52 @@ describe("a tool call started by a page", () => {
 		expect(x).toBe(y);
 	});
 
+	it("runs a read-only tool without asking under manual (ADR 0147)", async () => {
+		fake.toolMeta.mockResolvedValue({
+			listed: true,
+			ui: undefined,
+			annotations: { readOnlyHint: true },
+		});
+
+		const outcome = await callToolFromPage(base());
+
+		expect(outcome.ok).toBe(true);
+		expect(fake.issue).not.toHaveBeenCalled();
+		expect(fake.callMcpTool).toHaveBeenCalledTimes(1);
+	});
+
+	it("still asks for a writing tool, or one that is read-only but destructive", async () => {
+		for (const annotations of [
+			{ readOnlyHint: false },
+			{ readOnlyHint: true, destructiveHint: true },
+			undefined,
+		]) {
+			fake.issue.mockClear();
+			fake.toolMeta.mockResolvedValue({ listed: true, ui: undefined, annotations });
+
+			expect(await callToolFromPage(base())).toMatchObject({
+				ok: false,
+				code: "approval_required",
+			});
+		}
+		expect(fake.callMcpTool).not.toHaveBeenCalled();
+	});
+
+	it("keeps the managed Playwright server's own gate for a read-only tool", async () => {
+		fake.resolve.mockResolvedValue({
+			key: "connector:1",
+			name: "cerea-playwright",
+			url: "http://playwright-mcp:8931/mcp",
+		});
+		fake.toolMeta.mockResolvedValue({
+			listed: true,
+			ui: undefined,
+			annotations: { readOnlyHint: true },
+		});
+
+		expect(await callToolFromPage(base())).toMatchObject({ ok: false, code: "approval_required" });
+	});
+
 	it("refuses a second page call while an approval is already waiting", async () => {
 		fake.issue.mockResolvedValue({ ok: false });
 
