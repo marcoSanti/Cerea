@@ -74,6 +74,7 @@ describe("Administration, in the pseudo-locale", () => {
 		usePseudoLocale();
 		stub({
 			"/admin/delegation": { enabled: true, configurable: false },
+			"/admin/code-mode": { enabled: true, configurable: false },
 			"/admin/instructions": { instructions: "", visible: true, max: 4000, configurable: false },
 			"/admin/transcription": {
 				model: "whisper",
@@ -121,6 +122,7 @@ describe("Administration, in the pseudo-locale", () => {
 		renderWithApp(Assistant, {});
 		await expect.element(page.getByText(en("admin.instructions.title"))).toBeVisible();
 		await expect.element(page.getByText(en("admin.delegation.title"))).toBeVisible();
+		await expect.element(page.getByText(en("admin.code_mode.title"))).toBeVisible();
 		await expect.element(page.getByText(en("admin.voice.option.browser.title"))).toBeVisible();
 		await expect.element(page.getByText(en("admin.images.label"))).toBeVisible();
 		await expect.element(page.getByText(en("admin.titles.label"))).toBeVisible();
