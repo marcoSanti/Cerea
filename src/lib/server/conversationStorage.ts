@@ -22,6 +22,7 @@ import { deleteConversationWebFetchCache } from "$lib/server/webFetchCache";
 import { deleteConversationBrowserScopes } from "$lib/server/browser/kept";
 import { deleteConversationSharedArtifacts } from "$lib/server/sharing/shares";
 import { deleteConversationTasks } from "$lib/server/backgroundTasks/store";
+import { collections } from "$lib/server/database";
 import type { Conversation } from "$lib/types/Conversation";
 
 /**
@@ -80,6 +81,18 @@ async function releaseSandboxes(conversationId: Conversation["_id"] | Conversati
 	}
 }
 
+/**
+ * A helper paused for the user's approval (C317) keeps its working thread in `subAgentRuns`:
+ * conversation content, so it goes with the conversation like its background tasks do.
+ */
+async function deleteConversationSubAgentRuns(
+	conversationId: Conversation["_id"] | Conversation["_id"][]
+): Promise<void> {
+	const ids = Array.isArray(conversationId) ? conversationId : [conversationId];
+	if (ids.length === 0) return;
+	await collections.subAgentRuns.deleteMany({ conversationId: { $in: ids } });
+}
+
 export async function deleteConversationStorage(
 	conversationId: Conversation["_id"] | Conversation["_id"][]
 ): Promise<void> {
@@ -94,6 +107,7 @@ export async function deleteConversationStorage(
 		deleteConversationSharedArtifacts(conversationId),
 		deleteTurnRecords(conversationId),
 		deleteConversationTasks(conversationId),
+		deleteConversationSubAgentRuns(conversationId),
 	]);
 	// The first two log their own failures. These do not, and they are the
 	// privacy ones; the daily orphan sweep retries what they leave.
