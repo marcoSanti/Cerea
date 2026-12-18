@@ -7,6 +7,16 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+## v0.91.0 — 2026-12-18
+
+Pins: Cerea `0.91.0` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.42.0`, other images unchanged.
+**To update:** `cd ~/cerea/kit && sh get-kit.sh --upgrade --version v0.91.0` (or `git pull`), then `docker compose pull && docker compose up -d`. No configuration changes needed.
+Highlights:
+- **Tool approvals (ADR 0147):** read-only connector tools always run without asking, also in helpers, background tasks, scheduled runs and connector pages. Helpers ask through your turn when a tool changes something. The permission menu now says what it does.
+- **Mermaid diagrams** in Markdown documents and artifacts, drawn in the editor, the read view, shared links and Word/PDF exports.
+- **A "How Cerea compares" docs page.**
+- **Optional local GPU models** (Voxtral Realtime and Granite Guardian on vLLM; `kit/tools/models/compose.gpu.example.yaml`), served through Pystino 0.42.0, which can use a local yes/no model for decisions and a vLLM upstream for live dictation.
+
 - **Local models on a GPU (optional example).** `tools/models/compose.gpu.example.yaml` runs two vLLM servers on one NVIDIA card (an A30 was tested): Voxtral Mini 4B Realtime for file and live transcription, and IBM Granite Guardian 4.1 8B in INT8 (a community build) as a yes/no decision model. Pinned, on the stack's own network with no host port, capped, with healthchecks and a model cache volume; the README, "Local models on a GPU", has the memory split, its limits and the Pystino console steps. Nothing changes unless you include it.
 
 ## v0.90.1 — 2026-12-18
