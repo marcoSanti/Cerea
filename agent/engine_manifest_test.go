@@ -24,9 +24,9 @@ func TestEngineManifestGoldenFiles(t *testing.T) {
 	for name, got := range map[string]string{
 		"g1.json.golden": string(p1),
 		"g2.json.golden": string(p2),
-		"g3.yaml": gooseEngineConfigYAML("a"),
-		"v1.toml": vibeConfigTOML("127.0.0.1:1234", "sec", vibeModels(gm)),
-		"v2.toml": vibeConfigTOML("127.0.0.1:1234", "sec", nil),
+		"g3.yaml":        gooseEngineConfigYAML("a"),
+		"v1.toml":        vibeConfigTOML("127.0.0.1:1234", "sec", vibeModels(gm)),
+		"v2.toml":        vibeConfigTOML("127.0.0.1:1234", "sec", nil),
 	} {
 		want, err := os.ReadFile(filepath.Join("testdata", "engines", name))
 		if err != nil {
