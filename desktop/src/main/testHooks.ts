@@ -122,6 +122,21 @@ export function testHooks(deps: TestHookDeps): void {
 						`HTTPONLY ${JSON.stringify({ value: read?.value, httpOnly: read?.httpOnly, page: seen })}\n`
 					);
 				})();
+			} else if (cmd === "media") {
+				// getUserMedia in the Cerea view (fake devices): audio alone must work, video must not.
+				void (async () => {
+					const probe = (c: string) =>
+						cereaView()?.webContents.executeJavaScript(
+							`navigator.mediaDevices.getUserMedia(${c}).then(s => { s.getTracks().forEach(t => t.stop()); return "ok"; }, e => e.name)`
+						);
+					write(
+						`MEDIA ${JSON.stringify({
+							audio: await probe("{audio:true}"),
+							video: await probe("{video:true}"),
+							both: await probe("{audio:true,video:true}"),
+						})}\n`
+					);
+				})();
 			} else if (cmd === "dialogs") {
 				const st = deps.store();
 				write(

@@ -1126,6 +1126,17 @@ try {
 		assert.equal(st.profiles[0].active, true);
 		assert.match(st.profiles[0].id, /^[a-f0-9]{12}$/);
 		await hook("cookie work", "COOKIES");
+		// The microphone (voice input): Chromium's fake devices; the Cerea view gets audio alone, never video.
+		{
+			const m = await hook("media", "MEDIA");
+			assert.equal(m.audio, "ok", "getUserMedia({audio}) works in the Cerea view");
+			assert.notEqual(
+				m.video,
+				"ok",
+				`the camera is refused in the Cerea view: ${JSON.stringify(m)}`
+			);
+			assert.notEqual(m.both, "ok", "audio with video is refused in the Cerea view");
+		}
 		// a runtime connection on the first profile's panel, to be cut off by the switch
 		const ep = fs.readFileSync(endpointFile, "utf8").trim();
 		const ws = new WebSocket(ep);
