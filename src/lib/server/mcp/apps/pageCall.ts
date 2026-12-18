@@ -7,6 +7,7 @@ import type { Settings } from "$lib/types/Settings";
 import { visibleToApp, visibleToModel } from "$lib/utils/mcpApp";
 import { callMcpTool, getMcpToolTimeoutMs } from "../httpClient";
 import { getToolUiMeta } from "../tools";
+import { runsWithoutAsking } from "../readOnlyTool";
 import { McpAppError, resolveAppServer } from "./resource";
 import { pageCallAllowed } from "./pageCallLimit";
 import { approvalHash, consumeApproval, issueApproval } from "./pageApprovals";
@@ -97,9 +98,10 @@ export async function callToolFromPage(input: PageCallInput): Promise<PageCallOu
 		throw err;
 	}
 
-	const { listed, ui } = await getToolUiMeta(server, tool, { signal }).catch(() => ({
+	const { listed, ui, annotations } = await getToolUiMeta(server, tool, { signal }).catch(() => ({
 		listed: false,
 		ui: undefined,
+		annotations: undefined,
 	}));
 	if (!listed || !visibleToApp(ui)) {
 		return {
@@ -116,6 +118,13 @@ export async function callToolFromPage(input: PageCallInput): Promise<PageCallOu
 	// read from the connector's own listing above, never from the page.
 	const pageOnly = !visibleToModel(ui);
 
+	// A read-only tool never asks (ADR 0147, part 1), the same shared rule as the model's calls; the
+	// managed Playwright server keeps its own gate and is not covered.
+	const readOnly = runsWithoutAsking(
+		{ fnName: tool, server: server.name, tool, annotations },
+		server
+	);
+
 	// The model's gate (ADR 0075), with the page's own grants: under `manual` a call runs only when the
 	// conversation holds a grant for the page (never the model's grant: separate lists).
 	// Grants are keyed by the connector's key, not its name: two connectors may share a name.
@@ -123,7 +132,7 @@ export async function callToolFromPage(input: PageCallInput): Promise<PageCallOu
 	const qualified = `${server.name}:${tool}`;
 	const policy = resolveToolApprovalPolicy(conversation, settings);
 	const granted = (conversation.approvedAppTools ?? []).includes(grantKey);
-	if (policy === "manual" && !granted && !pageOnly) {
+	if (policy === "manual" && !granted && !pageOnly && !readOnly) {
 		const hash = approvalHash({ userId, connector, tool, args });
 		if (!approval) {
 			// The 409 path costs something too: asking is rate limited like calling.
@@ -188,6 +197,7 @@ export async function callToolFromPage(input: PageCallInput): Promise<PageCallOu
 			tool,
 			source: "app",
 			pageOnly,
+			readOnly,
 			granted,
 			approval: approval?.choice ?? null,
 		},

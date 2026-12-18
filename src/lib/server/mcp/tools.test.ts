@@ -497,6 +497,17 @@ describe("tools that link to an MCP App page", () => {
 		expect(missing).toEqual({ listed: false });
 	});
 
+	it("carries the tool's annotations, for the read-only rule on a page's call", async () => {
+		mcpMock.responses.set(SERVER_A.url, {
+			tools: [{ ...searchTool, annotations: { readOnlyHint: true, title: "x" } }],
+		});
+
+		expect(await getToolUiMeta(SERVER_A, "search")).toEqual({
+			listed: true,
+			annotations: { readOnlyHint: true },
+		});
+	});
+
 	it("reads a tool with no declaration as listed, with no link", async () => {
 		mcpMock.responses.set(SERVER_A.url, { tools: [searchTool] });
 
