@@ -201,6 +201,11 @@ export interface MessageToolCallUpdate extends MessageToolUpdateBase<MessageTool
 	 */
 	originalId?: string;
 	argumentsRaw?: string;
+	/**
+	 * The call ran without an approval card because its connector marks the tool read-only
+	 * (Ask mode). Shown on the tool row so the user can see why it was not asked.
+	 */
+	readOnlyNoAsk?: true;
 }
 
 export interface MessageToolResultUpdate extends MessageToolUpdateBase<MessageToolUpdateType.Result> {

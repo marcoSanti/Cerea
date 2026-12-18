@@ -538,6 +538,9 @@
 								class="rounded-lg bg-sunken p-2 font-mono text-xs break-all whitespace-pre-wrap">{formatInput(
 									inputParameters
 								)}</pre>
+							{#if update.readOnlyNoAsk}
+								<p class="text-xs">{m["chat.tool.read_only_ran"]()}</p>
+							{/if}
 						</div>
 					{:else if update.subtype === MessageToolUpdateType.Error}
 						<div class="space-y-1">

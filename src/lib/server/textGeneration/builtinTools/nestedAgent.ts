@@ -12,6 +12,7 @@ import { logger } from "$lib/server/logger";
 import type { McpToolMapping, OpenAiTool } from "$lib/server/mcp/tools";
 import type { McpServerConfig } from "$lib/server/mcp/httpClient";
 import { MessageToolUpdateType, MessageUpdateType } from "$lib/types/MessageUpdate";
+import { runsWithoutAsking } from "$lib/server/mcp/readOnlyTool";
 import { recordNestedAgentCalls, type LoggedCall } from "./nestedAgentCallLog";
 import { executeToolCalls, type NormalizedToolCall } from "../mcp/toolInvocation";
 import {
@@ -219,7 +220,8 @@ export const APPROVAL_REFUSAL_PREFIX = "This tool needs the person's approval";
  */
 export function createSubAgentApprovalGuard(
 	mapping: Record<string, McpToolMapping>,
-	approval: NestedAgentDeps["toolApproval"]
+	approval: NestedAgentDeps["toolApproval"],
+	servers: ReadonlyArray<{ name: string; url: string }> = []
 ): ToolCallGuard {
 	return {
 		allowParking: false,
@@ -228,6 +230,15 @@ export function createSubAgentApprovalGuard(
 			const entry = mapping[call.fnName];
 			const qualified = entry ? `${entry.server}:${entry.tool}` : call.fnName;
 			if (approval?.approvedTools.has(qualified)) return { allow: true };
+			// A connector's read-only tool needs no card in the main chat, so a sub-agent may use it too.
+			if (
+				runsWithoutAsking(
+					entry,
+					servers.find((s) => s.name === entry?.server)
+				)
+			) {
+				return { allow: true };
+			}
 			return {
 				allow: false,
 				message:
@@ -328,7 +339,7 @@ async function runNestedAgentLeased(
 	// Preflight first: it books nothing, which is the ordering composeGuards requires.
 	// The approval gate follows it, and is always there: a sub-agent never runs
 	// an MCP tool the person would have been asked about in the main chat.
-	const approvalGuard = createSubAgentApprovalGuard(deps.mapping, deps.toolApproval);
+	const approvalGuard = createSubAgentApprovalGuard(deps.mapping, deps.toolApproval, deps.servers);
 	const preflightGuard = [
 		createSchemaPreflightGuard(deps.mapping),
 		approvalGuard,

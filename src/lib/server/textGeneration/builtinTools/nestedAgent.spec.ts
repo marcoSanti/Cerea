@@ -436,6 +436,50 @@ describe("approvals inside a sub-agent", () => {
 	});
 });
 
+describe("the sub-agent guard and a connector's read-only tools", () => {
+	const mapping = {
+		srv_read: {
+			fnName: "srv_read",
+			server: "srv",
+			tool: "read",
+			annotations: { readOnlyHint: true },
+		},
+		srv_both: {
+			fnName: "srv_both",
+			server: "srv",
+			tool: "both",
+			annotations: { readOnlyHint: true, destructiveHint: true },
+		},
+		srv_write: { fnName: "srv_write", server: "srv", tool: "write" },
+		pw_snap: {
+			fnName: "pw_snap",
+			server: "Browser · on box",
+			tool: "snap",
+			annotations: { readOnlyHint: true },
+		},
+	};
+	const servers = [
+		{ name: "srv", url: "https://srv.test/mcp" },
+		{ name: "Browser · on box", url: "machine://dev1/cerea-playwright?user=u" },
+	];
+	const verdictFor = (fnName: string) =>
+		createSubAgentApprovalGuard(
+			mapping,
+			{ policy: "manual", approvedTools: new Set() },
+			servers
+		).before({ serverUrl: "u", tool: "t", fnName, args: {}, callUuid: "x" });
+
+	it("allows a read-only tool and refuses the others", async () => {
+		expect(await verdictFor("srv_read")).toEqual({ allow: true });
+		expect(await verdictFor("srv_write")).toMatchObject({ allow: false });
+		expect(await verdictFor("srv_both")).toMatchObject({ allow: false });
+	});
+
+	it("never allows the managed Playwright server on a hint", async () => {
+		expect(await verdictFor("pw_snap")).toMatchObject({ allow: false });
+	});
+});
+
 describe("a sub-agent's limits", () => {
 	it("stops after maxIterations and answers from what it has, without tools", async () => {
 		const { openai, requests } = upstream([

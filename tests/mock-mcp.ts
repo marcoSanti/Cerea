@@ -47,6 +47,8 @@ function buildServer(record: (call: RecordedToolCall) => void, withSlow: boolean
 		"echo",
 		{
 			description: "Echoes back the text it is given.",
+			// Declared read-only: the chat runs it without an approval card (ADR 0147). `add` declares nothing.
+			annotations: { readOnlyHint: true },
 			inputSchema: fromJsonSchema<{ text: string }>({
 				type: "object",
 				properties: { text: { type: "string", description: "Text to echo back" } },
