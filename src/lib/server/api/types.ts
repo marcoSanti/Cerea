@@ -71,6 +71,11 @@ export interface FeatureFlags {
 	 */
 	pyodidePyPiInstallAllowed: boolean;
 	/**
+	 * What the chat's second tool-approval option is on this deployment (ADR 0147): `allow` (every
+	 * call runs) or `auto` (a decision model reviews each call that writes). Ask is always the first.
+	 */
+	chatSecondOption: "allow" | "auto";
+	/**
 	 * Whether the deployment runs the model's `execute_code` in the server sandbox
 	 * (`CHAT_CODE_EXECUTION=server`). The sandbox has no network and no package installs, so
 	 * the PyPI setting is hidden then.

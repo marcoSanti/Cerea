@@ -1049,7 +1049,10 @@ describe("executeToolCalls in a run nobody is watching (a scheduled chat)", () =
 		expect(refusal).toMatchObject({
 			message: expect.stringContaining("needs the person's approval (hf:do_thing)"),
 		});
-		expect(refusal).toMatchObject({ message: expect.stringContaining("nobody to ask") });
+		expect(refusal).toMatchObject({
+			message: expect.stringContaining("this run is unattended"),
+		});
+		expect(refusal).toMatchObject({ message: expect.stringContaining("cannot be used") });
 	});
 
 	it("still runs a tool the policy and the conversation already approve: what counts as approved is decided before (`approvalStateFor`)", async () => {
@@ -1063,6 +1066,91 @@ describe("executeToolCalls in a run nobody is watching (a scheduled chat)", () =
 	it("runs everything under always-allow, which only an Allow schedule is given", async () => {
 		await drain([CALL], undefined, undefined, undefined, { ...unattended, policy: "always-allow" });
 		expect(mcpMock.callMcpTool).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe("executeToolCalls under Auto (ADR 0147): a reviewer in front of the card", () => {
+	const base = {
+		policy: "manual" as const,
+		approvedTools: new Set<string>(),
+		webFetchAllowedUrls: new Set<string>(),
+	};
+	const reviewerOf = (allow: boolean) => {
+		const review = vi.fn(async (_ask: { tool: string; args: Record<string, unknown> }) => ({
+			allow,
+			reason: allow ? "ok" : "not sure",
+		}));
+		return { review };
+	};
+	const elicitation = () => ({
+		conversationId: new ObjectId(),
+		generationId: "gen-1",
+		messageId: "m1",
+	});
+
+	it("runs a call the reviewer allows, with no card", async () => {
+		await ready;
+		const reviewer = reviewerOf(true);
+		const events = await drain([CALL], elicitation(), undefined, undefined, { ...base, reviewer });
+		expect(reviewer.review).toHaveBeenCalledTimes(1);
+		expect(reviewer.review.mock.calls[0]?.[0]).toMatchObject({ tool: "hf:do_thing" });
+		expect(mcpMock.callMcpTool).toHaveBeenCalledTimes(1);
+		expect(summaryOf(events).awaitingInput).toBeUndefined();
+	});
+
+	it("opens the card for a call the reviewer sends on", async () => {
+		await ready;
+		const reviewer = reviewerOf(false);
+		const events = await drain([CALL], elicitation(), undefined, undefined, { ...base, reviewer });
+		expect(mcpMock.callMcpTool).not.toHaveBeenCalled();
+		expect(summaryOf(events).awaitingInput).toBe(true);
+	});
+
+	it("opens the card when the reviewer fails: never a silent allow", async () => {
+		await ready;
+		const reviewer = {
+			review: vi.fn(async () => {
+				throw new Error("down");
+			}),
+		};
+		const events = await drain([CALL], elicitation(), undefined, undefined, { ...base, reviewer });
+		expect(mcpMock.callMcpTool).not.toHaveBeenCalled();
+		expect(summaryOf(events).awaitingInput).toBe(true);
+	});
+
+	it("does not ask the reviewer about a call already approved for the conversation", async () => {
+		const reviewer = reviewerOf(false);
+		await drain([CALL], undefined, undefined, undefined, {
+			...base,
+			approvedTools: new Set(["hf:do_thing"]),
+			reviewer,
+		});
+		expect(reviewer.review).not.toHaveBeenCalled();
+		expect(mcpMock.callMcpTool).toHaveBeenCalledTimes(1);
+	});
+
+	it("in an unattended run runs what the reviewer allows and tells the model about the rest", async () => {
+		await ready;
+		const allowed = reviewerOf(true);
+		await drain([CALL], elicitation(), undefined, undefined, {
+			...base,
+			unattended: true,
+			reviewer: allowed,
+		});
+		expect(mcpMock.callMcpTool).toHaveBeenCalledTimes(1);
+
+		mcpMock.callMcpTool.mockClear();
+		const events = await drain([CALL], elicitation(), undefined, undefined, {
+			...base,
+			unattended: true,
+			reviewer: reviewerOf(false),
+		});
+		expect(mcpMock.callMcpTool).not.toHaveBeenCalled();
+		expect(summaryOf(events).awaitingInput).toBeUndefined();
+		const [refusal] = toolUpdatesOf(events).filter(
+			(u) => u.subtype === MessageToolUpdateType.Error
+		);
+		expect(refusal).toMatchObject({ message: expect.stringContaining("this run is unattended") });
 	});
 });
 

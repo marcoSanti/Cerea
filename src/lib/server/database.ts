@@ -17,6 +17,7 @@ import type {
 	UserAgentReviewSettings,
 } from "$lib/types/AgentReview";
 import type { ImageConfig } from "$lib/types/ImageConfig";
+import type { ChatToolAutoConfig } from "$lib/types/ChatToolReview";
 import type { Project } from "$lib/types/Project";
 import type {
 	LocalConnectorOauth,
@@ -266,6 +267,8 @@ export class Database {
 		const agentReviewUserSettings =
 			db.collection<UserAgentReviewSettings>("agentReviewUserSettings");
 		const imageConfig = db.collection<ImageConfig>("imageConfig");
+		// Auto for the chat's tools (ADR 0147): the administrator's one settings document.
+		const chatToolAutoConfig = db.collection<ChatToolAutoConfig>("chatToolAutoConfig");
 		// Append-only: every change to that configuration, kept because
 		// "which model was this base built with, and who moved the default"
 		// gets asked long after the change (ADR 0070).
@@ -410,6 +413,7 @@ export class Database {
 			agentReviewLog,
 			agentReviewUserSettings,
 			imageConfig,
+			chatToolAutoConfig,
 			knowledgeConfigHistory,
 			mcpConnectors,
 			connectorModes,

@@ -44,6 +44,8 @@ import { WEB_FETCH_STRUCTURED_TOOL_NAME } from "../builtinTools/webFetchStructur
 import { SCHEDULE_TOOL_NAME, parseScheduleToolArgs } from "../builtinTools/scheduleTool";
 import { AGENT_ACTING_TOOLS } from "../builtinTools/agentSessionTools";
 import type { QueuedApprovalCall } from "$lib/types/McpElicitation";
+import type { ToolReviewer } from "$lib/types/ChatToolReview";
+import { unattendedRefusalText } from "../builtinTools/unattendedRefusal";
 import {
 	enterPlaywright,
 	isPlaywrightConfig,
@@ -140,6 +142,12 @@ export interface ExecuteToolCallsParams {
 		 * covers it). Off or absent, image generation runs without asking.
 		 */
 		askBeforeImages?: boolean;
+		/**
+		 * Auto (ADR 0147): the policy is `manual` and a reviewer stands in front of the card. A call
+		 * that would open one is first put to the reviewer, which lets it run or leaves it to the
+		 * card (or, unattended, to the refusal). Cards that always confirm skip it.
+		 */
+		reviewer?: ToolReviewer;
 	};
 	/**
 	 * The turn's blocker. Told about every failure that came from the tool
@@ -541,28 +549,49 @@ export async function* executeToolCalls({
 	// one at a time" — the old one-park refusal for a second gated call is
 	// gone). Precomputed up front, like `parkingCalls` above, so which call is
 	// "first" cannot depend on a race between concurrent tasks.
-	const approvalQueue: Array<{ p: (typeof prepared)[number]; target: ApprovalTarget }> =
-		toolApproval
-			? prepared.flatMap((p) => {
-					const target = approvalTargetFor(p);
-					if (!target) return [];
-					if (target.alwaysConfirm) return [{ p, target }];
-					const manual = toolApproval.policy === "manual";
-					const granted = toolApproval.approvedTools.has(target.qualifiedName);
-					// A connector's read-only tool runs without a card (ADR 0075); see `ranAsReadOnly`.
-					return manual && !granted && !ranAsReadOnly(p) ? [{ p, target }] : [];
-				})
-			: [];
-	// Nobody to ask in a scheduled run: what would open a card is refused, and the model is
-	// told so it can carry on without the call (the sub-agent's rule, in the same words).
+	let approvalQueue: Array<{ p: (typeof prepared)[number]; target: ApprovalTarget }> = toolApproval
+		? prepared.flatMap((p) => {
+				const target = approvalTargetFor(p);
+				if (!target) return [];
+				if (target.alwaysConfirm) return [{ p, target }];
+				const manual = toolApproval.policy === "manual";
+				const granted = toolApproval.approvedTools.has(target.qualifiedName);
+				// A connector's read-only tool runs without a card (ADR 0075); see `ranAsReadOnly`.
+				return manual && !granted && !ranAsReadOnly(p) ? [{ p, target }] : [];
+			})
+		: [];
+	// Auto (ADR 0147): the reviewer sees each call that would open a card, all at once, and lets the
+	// ones it is sure of run. The rest stay in the queue, in call order, for the card (or the
+	// refusal below). Cards that always confirm never go to it.
+	if (toolApproval?.reviewer && approvalQueue.some((c) => !c.target.alwaysConfirm)) {
+		const reviewer = toolApproval.reviewer;
+		const verdicts = await Promise.all(
+			approvalQueue.map(async (c) => {
+				if (c.target.alwaysConfirm) return false;
+				try {
+					const v = await reviewer.review(
+						{ tool: c.target.qualifiedName, args: c.target.args ?? c.p.argsObj ?? {} },
+						abortSignal
+					);
+					return v.allow;
+				} catch (err) {
+					// A reviewer that fails is a card, never a silent allow.
+					logger.warn(
+						{ err: String(err) },
+						"[mcp] the tool reviewer failed; the call goes to the user"
+					);
+					return false;
+				}
+			})
+		);
+		approvalQueue = approvalQueue.filter((_, i) => !verdicts[i]);
+	}
+	// Nobody to ask in an unattended run (a scheduled one): what would open a card is refused, and
+	// the model is told so, in words it can act on: the call can't be used here, carry on without it.
 	const refusedUnattended = new Map<(typeof prepared)[number], string>();
 	if (toolApproval?.unattended) {
 		for (const { p, target } of approvalQueue.splice(0)) {
-			refusedUnattended.set(
-				p,
-				`This tool needs the person's approval (${target.qualifiedName}), and this scheduled run has nobody to ask. ` +
-					"Do not retry it. Carry on with the other tools, or say in your answer that this step needs the person's approval."
-			);
+			refusedUnattended.set(p, unattendedRefusalText(target.qualifiedName));
 		}
 	}
 

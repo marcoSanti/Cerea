@@ -702,6 +702,88 @@ describe("a sub-agent that asks the person (ADR 0147)", () => {
 		}
 	});
 
+	it("under Auto, runs a writing call the reviewer allows, without pausing or refusing", async () => {
+		const { openai } = upstream([
+			{ calls: [{ name: "srv_do", args: { a: 1 } }] },
+			{ content: "done" },
+		]);
+		const pauses: Array<{ paused: PausedNestedRun; ask: SubAgentCallAsk }> = [];
+		const review = vi.fn(async () => ({ allow: true as const, reason: "ok" }));
+		const result = await runNestedAgent(
+			relaySpec(pauses),
+			ctx(),
+			relayDeps(openai, [], {
+				toolApproval: {
+					policy: "manual",
+					approvedTools: new Set(),
+					relay: true,
+					reviewer: { review },
+				},
+			})
+		);
+		expect(review).toHaveBeenCalledWith({ tool: "srv:do", args: { a: 1 } }, undefined);
+		expect(mocks.callMcpTool).toHaveBeenCalledTimes(1);
+		expect(pauses).toHaveLength(0);
+		expect(result).toEqual({ resultText: "done" });
+	});
+
+	it("under Auto, a call the reviewer sends on pauses for the card, and without a relay is refused", async () => {
+		const review = vi.fn(async () => ({ allow: false as const, reason: "not sure" }));
+		const reviewer = { review };
+		const pauses: Array<{ paused: PausedNestedRun; ask: SubAgentCallAsk }> = [];
+		const first = upstream([{ calls: [{ name: "srv_do" }] }]);
+		const paused = await runNestedAgent(
+			relaySpec(pauses),
+			ctx(),
+			relayDeps(first.openai, [], {
+				toolApproval: { policy: "manual", approvedTools: new Set(), relay: true, reviewer },
+			})
+		);
+		expect(paused).toEqual({ awaitingInput: true });
+		expect(pauses).toHaveLength(1);
+
+		const second = upstream([{ calls: [{ name: "srv_do" }] }, { content: "done" }]);
+		await runNestedAgent(
+			relaySpec([]),
+			ctx(),
+			relayDeps(second.openai, [], {
+				toolApproval: { policy: "manual", approvedTools: new Set(), reviewer },
+			})
+		);
+		expect(mocks.callMcpTool).not.toHaveBeenCalled();
+		expect(second.requests[1].req.messages.find((m) => m.role === "tool")?.content).toContain(
+			APPROVAL_REFUSAL_PREFIX
+		);
+	});
+
+	it("never asks the reviewer about a read-only call", async () => {
+		const { openai } = upstream([{ calls: [{ name: "srv_read" }] }, { content: "done" }]);
+		const review = vi.fn(async () => ({ allow: false as const, reason: "no" }));
+		await runNestedAgent(
+			relaySpec([]),
+			ctx(),
+			relayDeps(openai, [], {
+				toolApproval: { policy: "manual", approvedTools: new Set(), reviewer: { review } },
+			})
+		);
+		expect(review).not.toHaveBeenCalled();
+		expect(mocks.callMcpTool).toHaveBeenCalledTimes(1);
+	});
+
+	it("in an unattended run the refusal says nobody is here to approve", async () => {
+		const { openai, requests } = upstream([{ calls: [{ name: "srv_do" }] }, { content: "done" }]);
+		await runNestedAgent(
+			spec({ allowedTools: new Set(["srv_do"]) }),
+			ctx(),
+			relayDeps(openai, [], {
+				toolApproval: { policy: "manual", approvedTools: new Set(), unattended: true },
+			})
+		);
+		const text = requests[1].req.messages.find((m) => m.role === "tool")?.content as string;
+		expect(text).toContain(APPROVAL_REFUSAL_PREFIX);
+		expect(text).toContain("this run is unattended");
+	});
+
 	it("refuses the call as before when the ask cannot be opened", async () => {
 		const { openai, requests } = upstream([{ calls: [{ name: "srv_do" }] }, { content: "done" }]);
 		const result = await runNestedAgent(

@@ -94,6 +94,8 @@ import {
 import { configuredBackend } from "$lib/server/fetching";
 import { getCapabilities as getDocumentCapabilities } from "$lib/server/documents/client";
 import { approvalStateFor, resolveToolApprovalPolicy } from "../toolApprovalPolicy";
+import type { ToolReviewer } from "$lib/types/ChatToolReview";
+import { chatToolReviewer, gateFor, getChatToolAutoConfig } from "$lib/server/review/chatTools";
 import { resumeAnsweredSubAgents } from "../builtinTools/subAgentApprovals";
 import { schedulesEnabled } from "$lib/server/schedules/limits";
 import { toPrimitive } from "./toolParams";
@@ -407,6 +409,29 @@ async function* runMcpFlowInner({
 		policy: resolveToolApprovalPolicy(conv, serverSettings),
 		approvedTools: conv.approvedTools ?? [],
 	});
+	// The chat's second option is Allow or Auto, as the administrator chose (ADR 0147). Under Auto the
+	// gate is `manual` with a reviewer in front of each card, so a call the reviewer is not sure of
+	// still reaches the person, and an unattended run is refused it. A deployment set to Auto
+	// without a usable reviewer gives the person cards (Ask), never Allow. The builtins keep reading
+	// `toolApprovalPolicy` (their own checks run after the gate cleared a call).
+	let gatePolicy: "always-allow" | "manual" = toolApprovalPolicy;
+	let toolReviewer: ToolReviewer | undefined;
+	let autoReview = false;
+	if (toolApprovalPolicy === "always-allow" && locals?.user) {
+		const autoConfig = await getChatToolAutoConfig();
+		const gate = gateFor(toolApprovalPolicy, autoConfig);
+		gatePolicy = gate.gatePolicy;
+		autoReview = gate.autoReview;
+		if (gate.useReviewer) {
+			toolReviewer = chatToolReviewer({
+				userId: locals.user._id,
+				conversationId: conv._id.toString(),
+				conversationTitle: conv.title ?? "",
+				turnToken: locals.token,
+				config: autoConfig,
+			});
+		}
+	}
 	// Resolved here, not inside getEnabledBuiltinTools: an async network probe
 	// has no business in that otherwise-synchronous decision function, the
 	// same reason searchModelIds is resolved by this caller too. Only probed
@@ -562,6 +587,7 @@ async function* runMcpFlowInner({
 		webFetchCache: { userId: identityUser?._id as import("mongodb").ObjectId | undefined },
 		playwrightReachable,
 		toolApprovalPolicy,
+		...(autoReview ? { autoReview: true } : {}),
 		approvedTools,
 		artifactsOverride,
 		modelArtifacts: {
@@ -1035,9 +1061,11 @@ async function* runMcpFlowInner({
 			// through this turn's card, which parks (ADR 0147); a scheduled run has nobody to ask, so
 			// there it is refused.
 			toolApproval: {
-				policy: toolApprovalPolicy,
+				policy: gatePolicy,
 				approvedTools,
-				relay: toolApprovalPolicy === "manual" && !locals?.scheduledRun,
+				relay: gatePolicy === "manual" && !locals?.scheduledRun,
+				...(toolReviewer ? { reviewer: toolReviewer } : {}),
+				...(locals?.scheduledRun && !locals.scheduledRun.parkApprovals ? { unattended: true } : {}),
 			},
 			// A delegate of this turn shares the turn's hold on the browser: it is not another task.
 			browserLeases,
@@ -1787,8 +1815,9 @@ async function* runMcpFlowInner({
 					// The pre-call checkpoint (ADR 0075): every MCP call is gated the
 					// same way `web_fetch` already is, under the policy resolved above.
 					toolApproval: {
-						policy: toolApprovalPolicy,
+						policy: gatePolicy,
 						approvedTools,
+						...(toolReviewer ? { reviewer: toolReviewer } : {}),
 						webFetchAllowedUrls: allowedFetchUrls,
 						...(imageGeneration?.askFirst ? { askBeforeImages: true } : {}),
 						// Nobody to ask: a call that needs approval is refused, as a sub-agent's is.

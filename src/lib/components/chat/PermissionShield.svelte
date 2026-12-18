@@ -9,6 +9,7 @@
 	import { DropdownMenu } from "bits-ui";
 	import { base } from "$app/paths";
 	import { goto } from "$app/navigation";
+	import { page } from "$app/state";
 	import LucideShield from "~icons/lucide/shield";
 	import LucideShieldCheck from "~icons/lucide/shield-check";
 	import LucideCheck from "~icons/lucide/check";
@@ -27,9 +28,15 @@
 
 	const nonDefault = $derived(mode !== "ask");
 	const shieldLabel = $derived(m["chat.input.shield_label"]());
-	const modeLabel = $derived(
-		mode === "allow" ? m["chat.input.shield_allow"]() : m["chat.input.shield_ask"]()
+	// The deployment's second option is Allow or Auto (ADR 0147): one label, the stored value is the same.
+	const auto = $derived(page.data.chatSecondOption === "auto");
+	const secondLabel = $derived(
+		auto ? m["chat.input.shield_auto"]() : m["chat.input.shield_allow"]()
 	);
+	const secondHint = $derived(
+		auto ? m["chat.input.shield_auto_hint"]() : m["chat.input.shield_allow_hint"]()
+	);
+	const modeLabel = $derived(mode === "allow" ? secondLabel : m["chat.input.shield_ask"]());
 	const itemClass = `${MENU_ITEM} items-start py-1.5`;
 </script>
 
@@ -39,9 +46,7 @@
 		data-testid="permission-shield"
 		data-mode={mode}
 		aria-label="{shieldLabel}: {modeLabel}"
-		title={mode === "allow"
-			? m["chat.input.shield_allow_hint"]()
-			: m["chat.input.shield_ask_hint"]()}
+		title={mode === "allow" ? secondHint : m["chat.input.shield_ask_hint"]()}
 		class={[
 			"flex h-7 flex-none items-center gap-1.5 rounded-full text-xs font-medium transition-colors disabled:opacity-60 max-sm:h-8",
 			nonDefault
@@ -82,9 +87,8 @@
 				>
 					{#snippet children({ checked })}
 						<span class="min-w-0 flex-1">
-							<span class="block">{m["chat.input.shield_allow"]()}</span>
-							<span class="block text-xs text-ink-muted">{m["chat.input.shield_allow_hint"]()}</span
-							>
+							<span class="block">{secondLabel}</span>
+							<span class="block text-xs text-ink-muted">{secondHint}</span>
 						</span>
 						{#if checked}<LucideCheck class="mt-0.5 size-4 shrink-0 text-ink-muted" />{/if}
 					{/snippet}

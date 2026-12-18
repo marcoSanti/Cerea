@@ -33,7 +33,7 @@ durable record. Files:
   current context. The turn continues the branch holding the task's origin
   (`wakeParent`). Same cap (20 per chat per hour) and same background-grant check.
 
-**Approvals.** A background task has no turn to park (a turn's sub-agent does:
+**Approvals.** (Auto, ADR 0147: the turn's `toolApproval.reviewer` also stands in front of a task's writing call, in `runNestedAgent`; a call it allows runs, one it sends on is refused as below.) A background task has no turn to park (a turn's sub-agent does:
 [plan-and-subagents.md](plan-and-subagents.md#approvals), ADR 0147), so its
 `NestedAgentSpec` carries no `relay`. A tool that needs the user's approval is
 refused inside the run

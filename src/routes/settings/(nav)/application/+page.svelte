@@ -501,7 +501,10 @@
 							{ value: "manual", label: m["settings.application.tool_approvals.option.manual"]() },
 							{
 								value: "always-allow",
-								label: m["settings.application.tool_approvals.option.always_allow"](),
+								label:
+									page.data.chatSecondOption === "auto"
+										? m["settings.application.tool_approvals.option.auto"]()
+										: m["settings.application.tool_approvals.option.always_allow"](),
 							},
 						]}
 						onchange={(v) => setToolApprovalPolicy(v)}
