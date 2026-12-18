@@ -7,6 +7,8 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+- **Local models on a GPU (optional example).** `tools/models/compose.gpu.example.yaml` runs two vLLM servers on one NVIDIA card (an A30 was tested): Voxtral Mini 4B Realtime for file and live transcription, and IBM Granite Guardian 4.1 8B in INT8 (a community build) as a yes/no decision model. Pinned, on the stack's own network with no host port, capped, with healthchecks and a model cache volume; the README, "Local models on a GPU", has the memory split, its limits and the Pystino console steps. Nothing changes unless you include it.
+
 ## v0.90.1 — 2026-12-18
 
 Pins: Cerea `0.90.1` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.41.0`, other images unchanged.
