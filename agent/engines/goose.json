@@ -1,0 +1,39 @@
+{
+  "id": "goose",
+  "display_name": "goose",
+  "pin": "goose",
+  "home_dir": "goose",
+  "binary": {
+    "install_dir": "galopin-goose",
+    "path": "goose",
+    "args": ["acp"],
+    "override_env": "GALOPIN_GOOSE_BIN"
+  },
+  "env": {
+    "strip_prefixes": [
+      "GOOSE_", "OPENAI_", "ANTHROPIC_", "AZURE_OPENAI_", "DATABRICKS_", "GEMINI_", "GOOGLE_API_KEY",
+      "OLLAMA_", "OPENROUTER_", "XAI_", "GROQ_", "MISTRAL_", "TETRATE_", "LITELLM_", "SNOWFLAKE_",
+      "VENICE_", "KIMI_", "DEEPSEEK_", "CEREBRAS_", "GITHUB_COPILOT_"
+    ],
+    "set": {
+      "GOOSE_PATH_ROOT": "{home}",
+      "GOOSE_MODE": "{safe_mode}",
+      "GOOSE_DISABLE_KEYRING": "1",
+      "GOOSE_TELEMETRY_OFF": "1",
+      "GOOSE_PROVIDER": "{provider_id}"
+    }
+  },
+  "wiring": {
+    "type": "config-file",
+    "provider_id": "galopin",
+    "dirs": ["config/custom_providers", "data", "state"],
+    "files": [
+      {"path": "config/custom_providers/galopin.json", "template": "goose/provider.json.tmpl", "session_header": true},
+      {"path": "config/config.yaml", "template": "goose/config.yaml.tmpl"}
+    ]
+  },
+  "modes": {"safe": "approve", "hidden": ["auto", "smart_approve"]},
+  "flags": {"usage": true, "compact_command": "/compact", "session_meta": {"client": "galopin"}},
+  "model_source": "goose-provider-json",
+  "extensions": ["goose-session-store"]
+}

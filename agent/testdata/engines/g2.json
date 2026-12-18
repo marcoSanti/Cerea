@@ -1,0 +1,18 @@
+{
+  "name": "galopin",
+  "engine": "openai",
+  "display_name": "Cerea (galopin proxy)",
+  "description": "Models and billing of the Cerea gateway, through galopin's local proxy. galopin must be running ('galopin run' or 'galopin serve').",
+  "base_url": "http://127.0.0.1:1234/v1/chat/completions",
+  "models": [
+    {
+      "name": "REPLACE-WITH-MODEL-ID",
+      "context_limit": 131072
+    }
+  ],
+  "supports_streaming": true,
+  "requires_auth": false,
+  "headers": {
+    "Authorization": "Bearer sec"
+  }
+}

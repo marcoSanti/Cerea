@@ -373,6 +373,9 @@ func runEnroll(args []string) error {
 		return fmt.Errorf("--device and --loopback conflict: pick one flow")
 	}
 	if !validEngine(opts.engine) {
+		if _, rejected := engineRejected[opts.engine]; rejected {
+			return fmt.Errorf("--engine %q: %v", opts.engine, engineRefusal(opts.engine))
+		}
 		return fmt.Errorf("--engine %q: want %q, %q or %q", opts.engine, engineOpencode, engineGoose, engineVibe)
 	}
 	set := map[string]bool{}

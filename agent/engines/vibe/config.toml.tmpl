@@ -1,0 +1,36 @@
+# Written by galopin (enroll / run / models refresh); edits are overwritten.
+active_model = {{toml .DefaultModel}}
+allowed_models = {{tomls .ModelIDs}}
+enable_telemetry = false
+enable_update_checks = false
+enable_auto_update = false
+enable_auto_approve = false
+enable_connectors = false
+experimental_enable_model_catalog = false
+applied_migrations = ["bash_read_only_defaults_v1"]
+outside_workdir = "ask"
+default_agent = {{toml .SafeMode}}
+
+[tools.bash]
+permission = "ask"
+allowlist = []
+
+[tools.read_file]
+permission = "ask"
+
+[tools.{{.AskUserTool}}]
+permission = "always"
+[[providers]]
+name = {{toml .ProviderID}}
+api_base = {{toml (printf "http://%s/v1" .ShimAddr)}}
+api_style = "openai"
+extra_headers = { Authorization = {{toml (printf "Bearer %s" .Secret)}} }
+{{range .Models}}
+[[models]]
+name = {{toml .ID}}
+provider = {{toml $.ProviderID}}
+alias = {{toml .ID}}
+{{if .Display}}display_name = {{toml .Display}}
+{{end}}max_context_length = {{.Context}}
+{{if .Images}}supports_images = true
+{{end}}{{end}}

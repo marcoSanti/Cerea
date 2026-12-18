@@ -1,0 +1,6 @@
+# Written by galopin (enroll / run / models refresh); edits are overwritten.
+GOOSE_PROVIDER: galopin
+GOOSE_MODEL: a
+GOOSE_MODE: approve
+GOOSE_DISABLE_KEYRING: true
+GOOSE_TELEMETRY_ENABLED: false
