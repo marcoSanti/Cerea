@@ -353,6 +353,7 @@ export async function listMcpServerTools(
 		name: string;
 		description?: string;
 		inputSchema?: Record<string, unknown>;
+		annotations?: McpToolAnnotations;
 		ui?: ToolUiMeta;
 	}>
 > {
@@ -369,22 +370,28 @@ export async function listMcpServerTools(
 		name: t.name,
 		...(t.description ? { description: t.description } : {}),
 		...(t.inputSchema ? { inputSchema: t.inputSchema } : {}),
+		...(t.annotations ? { annotations: t.annotations } : {}),
 		...(t.ui ? { ui: t.ui } : {}),
 	}));
 }
 
 /**
- * One tool's MCP App link and visibility, from the same per-server listing the chat uses (a cold
- * listing is fetched). `listed` is false for a tool the server does not list.
+ * One tool's MCP App link and visibility, and its annotations (for the read-only rule), from the
+ * same per-server listing the chat uses (a cold listing is fetched). `listed` is false for a tool
+ * the server does not list.
  */
 export async function getToolUiMeta(
 	server: McpServerConfig,
 	toolName: string,
 	opts: { signal?: AbortSignal } = {}
-): Promise<{ listed: boolean; ui?: ToolUiMeta }> {
+): Promise<{ listed: boolean; ui?: ToolUiMeta; annotations?: McpToolAnnotations }> {
 	const tools = await listMcpServerTools(server, opts);
 	const tool = tools.find((t) => t.name === toolName);
-	return { listed: Boolean(tool), ...(tool?.ui ? { ui: tool.ui } : {}) };
+	return {
+		listed: Boolean(tool),
+		...(tool?.ui ? { ui: tool.ui } : {}),
+		...(tool?.annotations ? { annotations: tool.annotations } : {}),
+	};
 }
 
 export async function getOpenAiToolsForMcp(
