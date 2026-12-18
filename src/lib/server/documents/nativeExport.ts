@@ -6,6 +6,9 @@
  *   links, code, quotes, dividers, strikethrough, pictures, and formulas as real Word equations (OMML).
  * - PDF: Gotenberg's Chromium over the chat's own Markdown rendering (KaTeX formulas, highlighted code, task
  *   lists, pictures) where Gotenberg is deployed; otherwise the document service's PDF (formulas as pictures).
+ * - Mermaid diagrams (```mermaid fences): drawn by the stack's boxed browser (`mermaidRender.ts`) and embedded
+ *   as pictures, the source kept as their description, in every export (`diagrams.ts`). Where no browser is
+ *   deployed, or a diagram does not parse, the fence stays a code block and `notes` says so.
  *
  * Pictures are the one thing a converter cannot find by itself. A picture's address in the Markdown is a
  * `data:` image, or a reference the caller resolves (`resolvePicture`: the editor stores pictures as files of
@@ -25,6 +28,7 @@ import {
 	isGotenbergEnabled,
 	markdownToHtml,
 } from "$lib/server/office/gotenberg";
+import { embedDiagrams, type DiagramRenderer } from "$lib/server/documents/diagrams";
 
 /** Pictures in one document (the document service's own cap). */
 export const MAX_PICTURES = 20;
@@ -242,6 +246,8 @@ export async function exportNativeDocument(options: {
 	fileStem?: string;
 	resolvePicture?: ResolvePicture;
 	signal?: AbortSignal;
+	/** A stand-in for the diagram renderer (tests); by default the stack's boxed browser. */
+	renderDiagrams?: DiagramRenderer;
 }): Promise<NativeExport> {
 	const { format, signal } = options;
 	if (options.markdown.length > MAX_MARKDOWN_CHARS) {
@@ -251,7 +257,11 @@ export async function exportNativeDocument(options: {
 		);
 	}
 	const body = stripFrontMatter(options.markdown);
-	const { markdown, pictures } = await preparePictures(body, options.resolvePicture);
+	const drawn = await embedDiagrams(body, {
+		pictureCount: pictureReferences(body).length,
+		render: options.renderDiagrams,
+	});
+	const { markdown, pictures } = await preparePictures(drawn.markdown, options.resolvePicture);
 	if (format === "pdf" && isGotenbergEnabled()) {
 		const html = markdownToHtml(inlinePictures(markdown, pictures));
 		const bytes = await convertHtmlToPdf(html, {
@@ -260,7 +270,7 @@ export async function exportNativeDocument(options: {
 			maxBytes: MAX_PDF_HTML_BYTES,
 			pageNumbers: true,
 		});
-		return { bytes, contentType: "application/pdf", engine: "gotenberg", notes: [] };
+		return { bytes, contentType: "application/pdf", engine: "gotenberg", notes: drawn.notes };
 	}
 	if (!isDocumentsConfigured()) {
 		throw new ExportError("unavailable", "This deployment cannot make this file.");
@@ -279,7 +289,7 @@ export async function exportNativeDocument(options: {
 		bytes: made.bytes,
 		contentType: made.content_type,
 		engine: "documents",
-		notes: made.notes,
+		notes: [...drawn.notes, ...made.notes],
 	};
 }
 

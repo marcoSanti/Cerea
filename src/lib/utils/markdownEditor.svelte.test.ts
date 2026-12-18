@@ -38,6 +38,12 @@ const labels: EditorLabels = {
 	link: "Link",
 	linkConfirm: "Apply",
 	linkPlaceholder: "Paste a link",
+	preview: "Preview",
+	previewHide: "Hide",
+	previewEdit: "Edit",
+	diagramDrawing: "Drawing the diagram…",
+	diagramError: (reason) => `This diagram could not be drawn: ${reason}`,
+	diagramErrorGeneric: "This diagram could not be drawn.",
 };
 
 const roots: HTMLElement[] = [];
@@ -368,4 +374,64 @@ describe("equations", () => {
 		await expect.poll(() => root.querySelectorAll(".katex").length).toBeGreaterThan(0);
 		await editor.destroy();
 	});
+});
+
+describe("mermaid diagrams", () => {
+	const flow = "```mermaid\ngraph TD\n  A[Start] --> B[Finish]\n```\n";
+	const source = `Before\n\n${flow}\nAfter\n`;
+
+	it("shows the diagram under the source, which stays the document's text", async () => {
+		const root = mount();
+		const editor = await createMarkdownEditor(root, source, labels);
+		await expect.poll(() => root.querySelector(".preview svg"), { timeout: 20_000 }).not.toBeNull();
+		expect(root.querySelector(".preview")?.textContent).toContain("Start");
+		expect(root.querySelector(".preview-label")?.textContent).toBe("Preview");
+		expect(editor.getMarkdown()).toBe(source);
+		await editor.destroy();
+	}, 40_000);
+
+	it("draws the diagram again after the source is edited, and the text follows the edit", async () => {
+		const root = mount();
+		const editor = await createMarkdownEditor(root, source, labels);
+		await expect.poll(() => root.querySelector(".preview svg"), { timeout: 20_000 }).not.toBeNull();
+		await typeAfter(root, "B[Finish", "ed");
+		await expect
+			.poll(() => root.querySelector(".preview")?.textContent, { timeout: 20_000 })
+			.toContain("Finished");
+		expect(editor.getMarkdown()).toContain("B[Finished]");
+		await editor.destroy();
+	}, 60_000);
+
+	it("says so, with a short reason, when the source does not parse, and keeps the source", async () => {
+		const root = mount();
+		const bad = "```mermaid\ngraph TD\n  A --> \n  B -->> ((\n```\n";
+		const editor = await createMarkdownEditor(root, bad, labels);
+		await expect
+			.poll(() => root.querySelector(".preview .diagram-error")?.textContent, { timeout: 20_000 })
+			.toContain("This diagram could not be drawn");
+		expect(editor.getMarkdown()).toBe(bad);
+		await editor.destroy();
+	}, 40_000);
+
+	it("leaves other code blocks without a preview, and formulas keep theirs", async () => {
+		const root = mount();
+		const editor = await createMarkdownEditor(
+			root,
+			"```js\nconst a = 1;\n```\n\n$$\nx^2\n$$\n",
+			labels
+		);
+		await expect.poll(() => root.querySelectorAll(".katex").length).toBeGreaterThan(0);
+		expect(root.querySelectorAll(".preview svg:not(.katex svg)").length).toBe(0);
+		await editor.destroy();
+	});
+
+	it("keeps undo working: undoing the edit restores the source and the diagram", async () => {
+		const root = mount();
+		const editor = await createMarkdownEditor(root, source, labels);
+		await expect.poll(() => root.querySelector(".preview svg"), { timeout: 20_000 }).not.toBeNull();
+		await typeAfter(root, "B[Finish", "ed");
+		await userEvent.keyboard("{Control>}z{/Control}");
+		await expect.poll(() => editor.getMarkdown(), { timeout: 5000 }).toBe(source);
+		await editor.destroy();
+	}, 60_000);
 });
