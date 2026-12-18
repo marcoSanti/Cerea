@@ -533,7 +533,9 @@ nothing fetched). When the editor gains a feature, add it to both paths and to t
 `documents/tests/data/native-document.md` (`test_native_exports.py` and `nativeExport.integration.spec.ts` export it
 every way); a feature an export cannot do is named in the result's `notes`, never dropped silently. Pictures are
 fetched by the exporter (a `data:` image or a reference the caller resolves), never by a converter; an address on
-the web is refused.
+the web is refused. Mermaid fences are drawn by `server/documents/diagrams.ts` (the `fetch` profile's browser,
+`mermaidRender.ts`, bundled Mermaid, nothing fetched) and embedded as pictures in every export; without a renderer
+the fence stays a code block and `notes` says so.
 
 Full reference: [docs/dev/document-tools.md](docs/dev/document-tools.md).
 
@@ -595,10 +597,14 @@ asks and is never covered by a site list (draft ADR 0127).
 ### The plan tool and sub-agents
 
 `update_plan` persists `Conversation.plan`; `delegate` and `research` run
-`runNestedAgent` on a fresh message array. Sub-agent approvals are not relayed:
-their MCP calls pass `createSubAgentApprovalGuard`. Never give a sub-agent a way
-to open an approval prompt without persisting its loop. The two replace-by-uuid
-copies for `SubAgent` updates must stay in step.
+`runNestedAgent` on a fresh message array. A sub-agent's MCP call that needs
+approval pauses the run and asks through the parent turn's card (ADR 0147): the
+loop is persisted in `subAgentRuns` (`subAgentApprovals.ts`), the answer is recorded
+on the run, and the turn resumes it before the model runs. A run with no turn to
+park (a background task, a scheduled run) has no `spec.relay`, and
+`createSubAgentApprovalGuard` refuses. Never give a sub-agent a way to open an
+approval prompt without persisting its loop. The two replace-by-uuid copies for
+`SubAgent` updates must stay in step.
 
 Full reference: [docs/dev/plan-and-subagents.md](docs/dev/plan-and-subagents.md).
 

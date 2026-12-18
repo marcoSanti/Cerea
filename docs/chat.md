@@ -504,12 +504,12 @@ rule applies to **Attach from URL**.
 
 ![An approval card in a chat: what the tool wants to do, with Deny on the left and Allow for this chat and Allow once on the right.](assets/screenshots/chat-approval-card.webp)
 
-Some tools act outside the chat, so by default (**Tools ask first**) they wait for you. (A [sub-agent](#plans-and-sub-agents) cannot wait for you, so it only uses what you have already allowed.) When the assistant wants to open a page that neither you nor a search result supplied, or to use a tool from a [connector](connectors.md), the answer pauses on an approval card showing what it wants to do and with what. You choose: **Deny** (on the left), **Allow for this chat** (this tool, for the rest of the chat) or **Allow once** (on the right). On a phone the buttons stack, with Deny last. If it wants several, you approve each one. A card you leave unanswered is **denied** when its time runs out.
+Some tools act outside the chat, so by default (**Tools ask first**) they wait for you. A [connector](connectors.md) tool that only reads never waits: when its connector marks it read-only, it runs without a card in every chat, in [sub-agents](#plans-and-sub-agents), background tasks and scheduled chats, and the tool's details say it ran without asking. No setting turns this off. The mark comes from the connector, so add connectors you trust. (A [sub-agent](#plans-and-sub-agents) that needs your approval pauses and asks you the same way; a background task or a scheduled chat cannot, so it refuses.) When the assistant wants to open a page that neither you nor a search result supplied, or to use a connector tool that is not marked read-only, the answer pauses on an approval card showing what it wants to do and with what. You choose: **Deny** (on the left), **Allow for this chat** (this tool, for the rest of the chat) or **Allow once** (on the right). On a phone the buttons stack, with Deny last. If it wants several, you approve each one. A card you leave unanswered is **denied** when its time runs out.
 
 The **shield** in the composer shows and changes the policy for **this chat
 only**: it is a plain icon while the chat asks first, and says **Allow** (with a
 tint) when you let tools run without asking. Click it to choose **Ask** or
-**Allow**, or open **Per-tool settings…** for the app-wide default, which lives
+**Allow**, or open **Default for new chats…** for the app-wide default, which lives
 in your settings.
 Python the assistant runs in the [in-browser sandbox](pyodide.md) never asks first: it runs in your own browser, with no network access, so it cannot act outside the chat.
 
@@ -562,11 +562,21 @@ steps it took. The assistant starts one with its `delegate` tool, and several
 - **What it can use.** The same server-side tools as the chat: web search,
   fetching pages, and the [connectors](connectors.md) you have switched on. It
   cannot run code in your browser, make a plan, or start sub-agents of its own.
-- **Approvals.** A sub-agent cannot stop to ask you. It may use a connector tool
-  only when this chat already allows it (you chose "allow this tool for
-  the rest of the chat", or tools are auto-approved); otherwise the call
-  is refused, the card shows it as refused, and the assistant is told which tool
-  needs your approval and can ask for it itself.
+- **Approvals.** A sub-agent uses a connector tool that its connector marks
+  read-only, or one this chat already allows (you chose "allow this tool for the
+  rest of the chat", or tools are auto-approved), without asking. When it wants
+  a tool that writes or acts, it **pauses and asks you**: the approval card appears
+  in the message, named after the helper that wants it ("Research helper" or
+  "Helper" and its title), and the sub-agent's card says **Waiting for you**. Allow
+  it and the call runs and the sub-agent carries on; deny it and the sub-agent is
+  told you declined and carries on without it. "Allow for this chat" covers every
+  helper from then on. Several sub-agents that wait at once ask one at a time, in
+  order, and the message goes on once you have answered them all. The wait can
+  last as long as you take (even past a restart of the server) and does not use up
+  the sub-agent's eight minutes. **Stop** ends a waiting sub-agent with the rest
+  of the message. In a background task or a [scheduled chat](#scheduled-chats)
+  nobody can answer: the tool is refused, and the assistant is told which one needs
+  your approval.
 - **Limits.** **Three** run at once (a fourth is refused until one returns) and
   one message may start **ten** in all; the eleventh is refused, and the assistant
   is told to finish the rest itself or say what is left. Each sub-agent stops after

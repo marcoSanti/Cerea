@@ -37,6 +37,7 @@ import type { Client } from "@modelcontextprotocol/client";
 import type { ObjectId } from "mongodb";
 import { openToolApprovalPrompt } from "../builtinTools/toolApproval";
 import { GENERATE_IMAGE_TOOL_NAME } from "../builtinTools/generateImageTool";
+import { runsWithoutAsking } from "$lib/server/mcp/readOnlyTool";
 import { parseImageArgs } from "$lib/server/imageGeneration";
 import { WEB_FETCH_TOOL_NAME, webFetchNeedsApproval } from "../builtinTools/webFetchTool";
 import { WEB_FETCH_STRUCTURED_TOOL_NAME } from "../builtinTools/webFetchStructuredTool";
@@ -335,6 +336,20 @@ export async function* executeToolCalls({
 		return { call, argsObj, paramsClean, uuid: randomUUID() };
 	});
 
+	/**
+	 * A connector call that runs without a card only because its connector marks it read-only: Ask
+	 * mode, not already granted, not a managed-browser call, not refused by the blocker. The call
+	 * update says so. (A function, hoisted: the Call updates below are emitted before the rest of
+	 * the round's state exists.)
+	 */
+	function ranAsReadOnly(p: (typeof prepared)[number]): boolean {
+		if (!toolApproval || toolApproval.policy !== "manual" || p.argsObj === null) return false;
+		if (toolBlocker?.blocked(p.call.name)) return false;
+		const entry = mapping[p.call.name];
+		if (!entry || toolApproval.approvedTools.has(`${entry.server}:${entry.tool}`)) return false;
+		return runsWithoutAsking(entry, serverLookup.get(entry.server));
+	}
+
 	for (const [index, p] of prepared.entries()) {
 		yield {
 			type: "update",
@@ -343,6 +358,7 @@ export async function* executeToolCalls({
 				subtype: MessageToolUpdateType.Call,
 				uuid: p.uuid,
 				call: { name: p.call.name, parameters: p.paramsClean },
+				...(ranAsReadOnly(p) ? { readOnlyNoAsk: true } : {}),
 				...(p.call.id?.trim() ? { originalId: p.call.id } : {}),
 				...(p.call.arguments?.trim() && isValidJsonObject(p.call.arguments)
 					? { argumentsRaw: p.call.arguments }
@@ -533,7 +549,8 @@ export async function* executeToolCalls({
 					if (target.alwaysConfirm) return [{ p, target }];
 					const manual = toolApproval.policy === "manual";
 					const granted = toolApproval.approvedTools.has(target.qualifiedName);
-					return manual && !granted ? [{ p, target }] : [];
+					// A connector's read-only tool runs without a card (ADR 0075); see `ranAsReadOnly`.
+					return manual && !granted && !ranAsReadOnly(p) ? [{ p, target }] : [];
 				})
 			: [];
 	// Nobody to ask in a scheduled run: what would open a card is refused, and the model is

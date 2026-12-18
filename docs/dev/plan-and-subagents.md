@@ -23,15 +23,13 @@ turn has tool calling on (`toolsEnabled`).
     may use: tool-capable, not the router, never `custom:`), resolved by the
     caller; another model gets its own id and caps, none of the main model's
     sampling.
-  - **Approvals are not relayed.** The approval card works by parking the turn
-    and resuming it (`toolApproval.ts`, `resumeElicitation.ts`); a sub-agent is
-    an in-memory loop inside one tool call and cannot be parked. So its MCP calls
-    pass `createSubAgentApprovalGuard`: allowed under `always-allow` or when the
-    conversation already approved `server:tool`, otherwise refused with a message
-    the model reads, shown as "refused" on the card and named in the result so the
-    main model can make the call itself (which asks the person). `web_fetch` and
-    `web_fetch_structured` gate themselves in `execute`. Do not give a sub-agent a
-    way to open an approval prompt without first persisting its loop.
+  - **Approvals.** A sub-agent's MCP call that needs the person's say (Ask mode, not
+    granted for the conversation, not read-only per ADR 0147) pauses the run and asks
+    through the parent turn's card (ADR 0147, C317). See [Approvals](#approvals) below.
+    A run with no way to ask (a background task, a scheduled run, a turn with no
+    conversation) keeps the refusal: `createSubAgentApprovalGuard` stays in the chain as
+    the last line of defence, and is the only gate those runs have. `web_fetch` and
+    `web_fetch_structured` gate themselves in `execute` and are not relayed.
   - Limits: 25 rounds, a cumulative token budget, an eight-minute deadline (the
     run then answers with what it has), three at once per turn (one counter for
     both tools), Stop through the turn's abort signal. The per-turn fetch caps live
@@ -40,3 +38,75 @@ turn has tool calling on (`toolsEnabled`).
     `applyUpdateToMessage` and `consumeMessageUpdates`) drives `SubAgentCard`;
     the card takes the answer or error from the call's own Tool result. The two
     replace-by-uuid copies must stay in step, like the final-answer merge.
+
+## Approvals
+
+The approval card works by parking the turn and resuming it (`toolApproval.ts`,
+`resumeElicitation.ts`). A sub-agent is an in-memory loop inside one tool call, so it
+cannot simply wait: it **pauses**, writing its whole loop to the database first. Never give a
+sub-agent a way to open an approval prompt without persisting its loop.
+
+**Pause** (`runNestedAgent`, `subAgentApprovals.ts`). With `deps.toolApproval.relay` (set by
+`runMcpFlow` for a Ask-mode turn that is not a scheduled run) and a `spec.relay` (set by
+`runSubAgent` when the call has a conversation, a message and an elicitation sink), each round
+is split: calls that need no approval run at once; the rest are asked about one at a time, in
+order. `subAgentCallAsk` decides (always-allow, granted `server:tool`, a connector's read-only
+tool and the managed browser need no card). For the first call that needs one,
+`relay.pause(paused, ask)`:
+
+1. inserts a `subAgentRuns` row (`SubAgentRun`): the thread (`PausedNestedRun`: messages
+   without the system one, round index, tokens spent, repeat counts, the round's settled tool
+   messages and the calls still waiting, milliseconds worked), the helper's brief
+   (`params`: title, tools, model), the parent's `toolUuid`/`toolCallId`, the card state and
+   the ask;
+2. opens the card with `openToolApprovalPrompt({ subAgent })`: an `mcpElicitations` row of
+   kind `tool-approval` whose `pending.toolUuid`/`toolCallId` are the **parent's** call and
+   whose `pending.subAgent` names the run; `request.helper` makes the card say who asks. While
+   another card of the turn is pending, the ask is pushed onto that row's `queue` instead
+   (one card at a time, in order; a per-turn lock makes "open or queue" atomic across the
+   helpers of one turn). A helper's entries in the queue carry `subAgent`;
+3. sets the card to `waiting`, emits the turn state `awaiting_input`, and the run returns
+   `{ awaitingInput: true }`. The parent's call gets no result, so the turn parks like any
+   other approval. The producer ends when all its inline calls are done, which is what lets
+   `roundJoin` resume the turn.
+
+If anything fails (state over 8 MB, the insert, the card) the call is refused as without a relay.
+
+**Answer.** The answer endpoint queues a parked row of kind `approval` as for any approval.
+`resumeParkedToolCall` does not run a helper's call: it records the decision on the run
+(`decideSubAgentRun`: `waiting` to `answered`, with `{ allow }`), applies "allow for this
+conversation" to `conversations.approvedTools`, and pops the queue. A queued helper call
+covered by the grant is decided at once; another opens its own card (`noteOpenAsk`).
+The deny-timeout sweep denies a helper's card like any other.
+
+**Resume.** When the round is complete, `resumeParkedCallInner` first runs
+`resumeSubAgents(ctx)` (`textGeneration/index.ts`): `runMcpFlow` with `resumeSubAgentsOnly`
+builds the turn's deps as usual, then `resumeAnsweredSubAgents` claims the `answered` runs
+(a claim with a lease, so a process that died is picked up again), and each run goes through
+the delegate tool's `resumeRun` with the parent call's own uuid and call id. The loop starts
+from the stored thread and counters: it applies the decision to the first waiting call (an
+allow runs it through an always-allow copy of the guard, for that call only; a deny gives the
+model a "the person declined" message), then goes on with the round. The next waiting call of
+the round is checked against the grants again, so one click on "allow for this conversation"
+covers the rest. A call that needs another approval pauses again with a new run row. The
+parent's `Tool` result and the card updates are yielded like any update, so they are in the turn
+before the model is asked. Afterwards the sweeper checks for runs still `waiting`: if there are,
+the turn parks again and the model does not run. Runs left `answered` (their tool is no longer
+offered) are closed with an error on the parent's call. Nothing is held in memory, so the
+resume works on another process, after a restart.
+
+**Budgets.** The sub-agent's eight minutes count work only: `activeMs` is stored and the
+resumed deadline is what is left. Rounds, tokens and repeat counts carry across. The turn cap
+(`CHAT_TURN_MAX_MINUTES`) is armed per producer run in the conversation route, and a parked
+turn has no producer, so the wait does not count against it, as for a parked main-turn call.
+The per-turn count of sub-agents started is not charged again for a resumed run.
+
+**Stop.** `endRoundOnStop` abandons the turn's `subAgentRuns` (`stopSubAgentRuns`), stores a
+`stopped` card update for each next to the turn state, and the open card is cancelled with the
+other approvals.
+
+**Auto (C313).** A reviewer decision slots in at `callAsk`: a call the reviewer allows is not
+asked about, one it escalates pauses as above. The reviewer is not built.
+
+`subAgentRuns` is erased with the conversation (`userKeyedCollections.ts`) and expires after
+seven days.

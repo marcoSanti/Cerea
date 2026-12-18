@@ -38,6 +38,10 @@ import {
 	TOOL_APPROVAL_SCOPE_FIELD,
 } from "$lib/server/textGeneration/builtinTools/toolApproval";
 import type { PendingToolApprovalCall, QueuedApprovalCall } from "$lib/types/McpElicitation";
+import {
+	decideSubAgentRun,
+	noteOpenAsk,
+} from "$lib/server/textGeneration/builtinTools/subAgentApprovals";
 import { collections } from "$lib/server/database";
 import {
 	resolveFileReferences,
@@ -554,25 +558,29 @@ export async function resumeParkedToolCall({
 		const imageBudget = { made: 0 };
 		const updates: MessageUpdate[] = [settled];
 		const side: MessageUpdate[] = [];
-		updates.push(
-			accepted
-				? await runApprovedCall(
-						pending,
-						pending.toolUuid,
-						extraServers,
-						signal,
-						token,
-						{
-							conversationId,
-							userId: pending.userId,
-							messageId: pending.messageId,
-							imageBudget,
-							sessionId: pending.sessionId,
-						},
-						side
-					)
-				: toolApprovalDenied(pending.toolUuid, pending.tool)
-		);
+		// A helper's call is not run here: the answer is recorded on the paused run, which carries on
+		// when the turn resumes (ADR 0147). The parent's call has no result until it finishes.
+		if (pending.subAgent) await decideSubAgentRun(pending.subAgent.runId, accepted);
+		else
+			updates.push(
+				accepted
+					? await runApprovedCall(
+							pending,
+							pending.toolUuid,
+							extraServers,
+							signal,
+							token,
+							{
+								conversationId,
+								userId: pending.userId,
+								messageId: pending.messageId,
+								imageBudget,
+								sessionId: pending.sessionId,
+							},
+							side
+						)
+					: toolApprovalDenied(pending.toolUuid, pending.tool)
+			);
 		updates.push(...side);
 
 		// Grants made just now: a later queue entry for the SAME tool must see
@@ -583,6 +591,12 @@ export async function resumeParkedToolCall({
 		let queue: PendingToolApprovalCall["queue"] = pending.queue;
 		while (queue.length > 0) {
 			const [next, ...rest] = queue;
+			if (next.subAgent && grantedNow.has(next.tool)) {
+				// A helper's call the click just covered: it runs when its run carries on.
+				await decideSubAgentRun(next.subAgent.runId, true);
+				queue = rest;
+				continue;
+			}
 			if (grantedNow.has(next.tool)) {
 				const queuedSide: MessageUpdate[] = [];
 				updates.push(
@@ -620,10 +634,14 @@ export async function resumeParkedToolCall({
 				args: next.args,
 				...(next.mcp ? { mcp: next.mcp } : {}),
 				queue: rest,
+				...(next.subAgent ? { subAgent: next.subAgent } : {}),
 				userId: pending.userId,
 				sessionId: pending.sessionId,
 			});
 			if (opened.opened) {
+				if (next.subAgent && opened.elicitationId) {
+					await noteOpenAsk(next.subAgent.runId, opened.elicitationId);
+				}
 				return { resumed: true, updates, parkedAgain: true, grantedTools };
 			}
 			// Could not be shown: deny rather than lose the call silently, and
@@ -632,7 +650,8 @@ export async function resumeParkedToolCall({
 				{ tool: next.tool, reason: opened.reason },
 				"[tool-approval] could not open the next queued prompt"
 			);
-			updates.push(toolApprovalDenied(next.toolUuid, next.tool));
+			if (next.subAgent) await decideSubAgentRun(next.subAgent.runId, false);
+			else updates.push(toolApprovalDenied(next.toolUuid, next.tool));
 			queue = rest;
 		}
 

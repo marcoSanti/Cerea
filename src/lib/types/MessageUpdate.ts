@@ -201,6 +201,11 @@ export interface MessageToolCallUpdate extends MessageToolUpdateBase<MessageTool
 	 */
 	originalId?: string;
 	argumentsRaw?: string;
+	/**
+	 * The call ran without an approval card because its connector marks the tool read-only
+	 * (Ask mode). Shown on the tool row so the user can see why it was not asked.
+	 */
+	readOnlyNoAsk?: true;
 }
 
 export interface MessageToolResultUpdate extends MessageToolUpdateBase<MessageToolUpdateType.Result> {
@@ -401,8 +406,11 @@ export interface MessagePlanUpdate {
 	version: number;
 }
 
-/** `background`: the user moved it to a background task; it carries on there (ADR 0143). */
-export type SubAgentStatus = "running" | "done" | "failed" | "stopped" | "background";
+/**
+ * `background`: the user moved it to a background task; it carries on there (ADR 0143).
+ * `waiting`: it paused on a call the person has to approve, and the turn is parked on that card (ADR 0147).
+ */
+export type SubAgentStatus = "running" | "waiting" | "done" | "failed" | "stopped" | "background";
 
 /** One tool call a sub-agent made, as the card's step list shows it. */
 export interface SubAgentStep {

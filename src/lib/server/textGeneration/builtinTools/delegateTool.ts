@@ -26,6 +26,8 @@ import {
 	type LiveSubAgent,
 } from "$lib/server/backgroundTasks/liveSubAgents";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
+import type { PausedCard, SubAgentRun } from "$lib/types/SubAgentRun";
+import { pauseSubAgent } from "./subAgentApprovals";
 import {
 	MessageUpdateType,
 	type MessageSubAgentUpdate,
@@ -182,13 +184,14 @@ export function describeCall(
  */
 function createCardState(
 	ctx: BuiltinToolContext,
-	base: { title: string; model: string; preset?: "research" }
+	base: { title: string; model: string; preset?: "research" },
+	restored?: PausedCard
 ) {
-	const steps: SubAgentStep[] = [];
-	const stepIndex = new Map<string, number>();
-	const fetched: string[] = [];
-	const blocked = new Set<string>();
-	let activity: string | undefined = "starting";
+	const steps: SubAgentStep[] = restored ? [...restored.steps] : [];
+	const stepIndex = new Map<string, number>(restored?.stepIndex ?? []);
+	const fetched: string[] = restored ? [...restored.fetched] : [];
+	const blocked = new Set<string>(restored?.blocked ?? []);
+	let activity: string | undefined = restored ? "carrying on" : "starting";
 	let status: SubAgentStatus = "running";
 
 	const emit = () => {
@@ -199,7 +202,7 @@ function createCardState(
 			model: base.model,
 			...(base.preset ? { preset: base.preset } : {}),
 			status,
-			...(status === "running" && activity ? { activity } : {}),
+			...((status === "running" || status === "waiting") && activity ? { activity } : {}),
 			steps: steps.slice(-MAX_STEPS_SHOWN),
 		};
 		ctx.elicitationSink?.emit(update);
@@ -243,6 +246,30 @@ function createCardState(
 		emit,
 		fetched,
 		blocked,
+		/** What a run resumed elsewhere needs to carry on this card. */
+		snapshot(): PausedCard {
+			return {
+				title: base.title,
+				model: base.model,
+				...(base.preset ? { preset: base.preset } : {}),
+				steps: [...steps],
+				stepIndex: [...stepIndex],
+				fetched: [...fetched],
+				blocked: [...blocked],
+			};
+		},
+		/** Paused on a call the person has to approve (ADR 0147). */
+		waiting() {
+			status = "waiting";
+			activity = "waiting for your approval";
+			emit();
+		},
+		/** The ask could not be shown: the run carries on without it. */
+		running() {
+			status = "running";
+			activity = "carrying on";
+			emit();
+		},
 		finish(next: SubAgentStatus) {
 			status = next;
 			activity = undefined;
@@ -289,12 +316,15 @@ async function runSubAgent(
 	state: SharedState,
 	models: DelegateModel[],
 	params: RunParams,
-	ctx: BuiltinToolContext
+	ctx: BuiltinToolContext,
+	/** A paused run to carry on, with the person's answer about the call it asked on (ADR 0147). */
+	resume?: { run: SubAgentRun; allow: boolean }
 ): Promise<BuiltinToolResult> {
 	const deps = state.deps;
 	if (!deps) return { error: "Sub-agents are not available in this turn." };
 	if (ctx.abortSignal?.aborted) return { error: "Aborted by user" };
-	if (state.started >= MAX_SUBAGENTS_PER_TURN) {
+	// The caps count what a turn starts: a run carried on after an answer was counted when it began.
+	if (!resume && state.started >= MAX_SUBAGENTS_PER_TURN) {
 		return {
 			error:
 				`This turn has already started ${MAX_SUBAGENTS_PER_TURN} sub-agents, the most one turn may. ` +
@@ -319,11 +349,15 @@ async function runSubAgent(
 	const modelId = params.model?.id ?? deps.completionBase.model;
 	const modelLabel = params.model?.name ?? models.find((m) => m.id === modelId)?.name ?? modelId;
 
-	const card = createCardState(ctx, {
-		title: params.title,
-		model: modelLabel,
-		...(params.preset ? { preset: params.preset } : {}),
-	});
+	const card = createCardState(
+		ctx,
+		{
+			title: params.title,
+			model: modelLabel,
+			...(params.preset ? { preset: params.preset } : {}),
+		},
+		resume?.run.card
+	);
 	const spec: NestedAgentSpec = {
 		label: params.label,
 		displayName: params.displayName,
@@ -338,11 +372,35 @@ async function runSubAgent(
 		stop: stopMessages("the task"),
 		failure: failureMessages(params.displayName),
 		progress: { start: `${params.displayName} started`, done: `${params.displayName} finished` },
+		// A call that needs the person's approval pauses the run and asks through this turn's card,
+		// when there is a turn to park (ADR 0147). Without one the call is refused, as ever.
+		...(ctx.conversationId && ctx.messageId && ctx.elicitationSink
+			? {
+					relay: {
+						pause: (paused, ask) =>
+							pauseSubAgent({
+								ctx,
+								tool: params.label === "research" ? "research" : "delegate",
+								params: {
+									title: params.title,
+									allowed: [...params.allowed],
+									...(params.model ? { model: params.model.id } : {}),
+									...(params.droppedTools ? { dropped: params.droppedTools } : {}),
+								},
+								paused,
+								ask,
+								card,
+							}),
+					},
+				}
+			: {}),
+		...(resume ? { resume: { paused: resume.run.paused, allow: resume.allow } } : {}),
 	};
 
 	state.active += 1;
-	state.started += 1;
-	card.emit();
+	if (!resume) state.started += 1;
+	if (resume) card.running();
+	else card.emit();
 
 	// The user may ask this call to carry on as a background task (`liveSubAgents.ts`): the loop
 	// then stops at once, and its thread so far becomes the task's. The loop runs on its own
@@ -356,7 +414,7 @@ async function runSubAgent(
 		asked = () => resolve("handoff");
 	});
 	let live: LiveSubAgent | undefined;
-	if (params.background && ctx.userId && ctx.conversationId) {
+	if (!resume && params.background && ctx.userId && ctx.conversationId) {
 		const userId = ctx.userId;
 		live = {
 			uuid: ctx.uuid,
@@ -420,6 +478,10 @@ async function runSubAgent(
 		ctx.abortSignal?.removeEventListener("abort", stopWithTurn);
 		if (live) unregisterLiveSubAgent(ctx.uuid, live);
 	}
+
+	// Paused on a call the person has to approve: the loop is kept, the card says it waits, and the
+	// turn parks on the approval. Nothing more to report until it is answered.
+	if ("awaitingInput" in outcome) return outcome;
 
 	if (moved) {
 		if ("resultText" in outcome) {
@@ -588,6 +650,27 @@ export function createDelegateTools(params: DelegateToolsParams): NestedAgentBui
 		state.deps = deps;
 	};
 
+	const resumeRun = (run: SubAgentRun, ctx: BuiltinToolContext): Promise<BuiltinToolResult> => {
+		const research = run.tool === "research";
+		return runSubAgent(
+			state,
+			params.models,
+			{
+				label: run.tool,
+				displayName: research ? "Research agent" : "Sub-agent",
+				title: run.params.title,
+				task: "",
+				systemPrompt: research ? RESEARCH_SYSTEM_PROMPT : DELEGATE_SYSTEM_PROMPT,
+				allowed: new Set(run.params.allowed),
+				...(research ? { preset: "research" as const } : {}),
+				model: run.params.model ? params.models.find((m) => m.id === run.params.model) : undefined,
+				droppedTools: run.params.dropped,
+			},
+			ctx,
+			{ run, allow: run.decision?.allow === true }
+		);
+	};
+
 	const modelIds = params.models.map((m) => m.id);
 	const shown = modelIds.slice(0, MODEL_LIST_IN_DESCRIPTION);
 	const modelHint =
@@ -598,6 +681,7 @@ export function createDelegateTools(params: DelegateToolsParams): NestedAgentBui
 	const delegate: NestedAgentBuiltinTool = {
 		name: DELEGATE_TOOL_NAME,
 		bind,
+		resumeRun,
 		definition: {
 			type: "function",
 			function: {
@@ -688,6 +772,7 @@ export function createDelegateTools(params: DelegateToolsParams): NestedAgentBui
 		tools.push({
 			name: RESEARCH_TOOL_NAME,
 			bind,
+			resumeRun,
 			definition: {
 				type: "function",
 				function: {

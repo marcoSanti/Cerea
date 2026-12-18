@@ -7,7 +7,13 @@ import { logger } from "$lib/server/logger";
 import { mcpLocalsFor } from "$lib/server/mcp/selection";
 import { onExit } from "$lib/server/exitHandler";
 import { buildSubtree } from "$lib/utils/tree/buildSubtree";
-import { textGeneration } from "$lib/server/textGeneration";
+import { resumeSubAgents, textGeneration } from "$lib/server/textGeneration";
+import {
+	closeUnresumedSubAgents,
+	hasAnsweredSubAgentRuns,
+	hasWaitingSubAgentRuns,
+	stopSubAgentRuns,
+} from "$lib/server/textGeneration/builtinTools/subAgentApprovals";
 import {
 	buildCodeExecutionResolvedUpdate,
 	codeResumeResultText,
@@ -414,6 +420,23 @@ async function resumeParkedCallInner(park: ParkedCall): Promise<void> {
 			messageId: message.id,
 		};
 
+		// Helpers (sub-agents) that paused on an approval carry on first, now that the round is
+		// complete (ADR 0147); their results are in the turn before the model runs. One that asks
+		// again parks the turn once more.
+		if (!skipModel && (await hasAnsweredSubAgentRuns(conv._id, message.id))) {
+			for await (const event of resumeSubAgents(ctx)) apply(event);
+			for (const update of await closeUnresumedSubAgents(
+				conv._id,
+				message.id,
+				"The helper could not carry on, because helpers are not available in this chat any more."
+			)) {
+				apply(update);
+			}
+			if (await hasWaitingSubAgentRuns(conv._id, message.id)) {
+				skipModel = true;
+				apply(await turnAwaitingInput(turnKey));
+			}
+		}
 		if (!skipModel) for await (const event of textGeneration(ctx)) apply(event);
 		// A resumed turn may park again — on another wait, or on a question. Either
 		// way this run's lifecycle closes with `finished`, matching what the route
@@ -512,6 +535,16 @@ export async function endRoundOnStop(
 			}
 		);
 		if (closed.matchedCount > 0 && approval.pending) messages.add(approval.pending.messageId);
+	}
+	// Helpers paused on an approval: abandoned, and their cards say they were stopped.
+	const stoppedHelpers = await stopSubAgentRuns(conversationId);
+	for (const [messageId, updates] of stoppedHelpers) {
+		messages.add(messageId);
+		await collections.conversations
+			.updateOne({ _id: conversationId, "messages.id": messageId }, {
+				$push: { "messages.$.updates": { $each: updates } },
+			} as never)
+			.catch((err) => logger.error({ err }, "[parked] failed to persist the stopped helpers"));
 	}
 	for (const row of rows) {
 		const claimed = await collections.parkedCalls.updateOne(

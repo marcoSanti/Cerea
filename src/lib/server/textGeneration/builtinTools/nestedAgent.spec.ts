@@ -37,6 +37,8 @@ const { runNestedAgent, createSubAgentApprovalGuard, APPROVAL_REFUSAL_PREFIX } =
 	await import("./nestedAgent");
 import type { NestedAgentDeps, NestedAgentObserver, NestedAgentSpec } from "./nestedAgent";
 import type { BuiltinTool } from "./types";
+import type { PausedNestedRun } from "$lib/types/SubAgentRun";
+import type { SubAgentCallAsk } from "./nestedAgent";
 import { UNTRUSTED_SYSTEM_LINE, markUntrustedResult } from "../untrusted";
 
 type Req = {
@@ -436,6 +438,50 @@ describe("approvals inside a sub-agent", () => {
 	});
 });
 
+describe("the sub-agent guard and a connector's read-only tools", () => {
+	const mapping = {
+		srv_read: {
+			fnName: "srv_read",
+			server: "srv",
+			tool: "read",
+			annotations: { readOnlyHint: true },
+		},
+		srv_both: {
+			fnName: "srv_both",
+			server: "srv",
+			tool: "both",
+			annotations: { readOnlyHint: true, destructiveHint: true },
+		},
+		srv_write: { fnName: "srv_write", server: "srv", tool: "write" },
+		pw_snap: {
+			fnName: "pw_snap",
+			server: "Browser · on box",
+			tool: "snap",
+			annotations: { readOnlyHint: true },
+		},
+	};
+	const servers = [
+		{ name: "srv", url: "https://srv.test/mcp" },
+		{ name: "Browser · on box", url: "machine://dev1/cerea-playwright?user=u" },
+	];
+	const verdictFor = (fnName: string) =>
+		createSubAgentApprovalGuard(
+			mapping,
+			{ policy: "manual", approvedTools: new Set() },
+			servers
+		).before({ serverUrl: "u", tool: "t", fnName, args: {}, callUuid: "x" });
+
+	it("allows a read-only tool and refuses the others", async () => {
+		expect(await verdictFor("srv_read")).toEqual({ allow: true });
+		expect(await verdictFor("srv_write")).toMatchObject({ allow: false });
+		expect(await verdictFor("srv_both")).toMatchObject({ allow: false });
+	});
+
+	it("never allows the managed Playwright server on a hint", async () => {
+		expect(await verdictFor("pw_snap")).toMatchObject({ allow: false });
+	});
+});
+
 describe("a sub-agent's limits", () => {
 	it("stops after maxIterations and answers from what it has, without tools", async () => {
 		const { openai, requests } = upstream([
@@ -567,5 +613,333 @@ describe("a sub-agent refused over quota", () => {
 		} finally {
 			vi.useRealTimers();
 		}
+	});
+});
+
+describe("a sub-agent that asks the person (ADR 0147)", () => {
+	const relayMapping = {
+		srv_do: { fnName: "srv_do", server: "srv", tool: "do" },
+		srv_read: {
+			fnName: "srv_read",
+			server: "srv",
+			tool: "read",
+			annotations: { readOnlyHint: true },
+		},
+	};
+	const defs = ["srv_do", "srv_read"].map((name) => ({
+		type: "function" as const,
+		function: { name, description: name, parameters: { type: "object", properties: {} } },
+	}));
+	const relayDeps = (
+		openai: OpenAI,
+		approved: string[] = [],
+		extra: Partial<NestedAgentDeps> = {}
+	) =>
+		deps(openai, {
+			mapping: relayMapping,
+			mcpTools: defs,
+			toolApproval: { policy: "manual", approvedTools: new Set(approved), relay: true },
+			...extra,
+		});
+	const relaySpec = (
+		pauses: Array<{ paused: PausedNestedRun; ask: SubAgentCallAsk }>,
+		extra: Partial<NestedAgentSpec> = {}
+	) =>
+		spec({
+			allowedTools: new Set(["web_search", "srv_do", "srv_read"]),
+			relay: {
+				pause: async (paused, ask) => {
+					pauses.push({ paused, ask });
+					return true;
+				},
+			},
+			...extra,
+		});
+
+	it("pauses on a writing call instead of refusing it, dispatches nothing, and hands over its state", async () => {
+		const { openai } = upstream([{ calls: [{ name: "srv_do", args: { a: 1 } }], tokens: 7 }]);
+		const pauses: Array<{ paused: PausedNestedRun; ask: SubAgentCallAsk }> = [];
+
+		const result = await runNestedAgent(relaySpec(pauses), ctx(), relayDeps(openai));
+
+		expect(result).toEqual({ awaitingInput: true });
+		expect(mocks.callMcpTool).not.toHaveBeenCalled();
+		expect(pauses).toHaveLength(1);
+		const { paused, ask } = pauses[0];
+		expect(ask).toEqual({
+			tool: "srv:do",
+			args: { a: 1 },
+			mcp: { server: "srv", toolName: "do" },
+		});
+		expect(paused.iteration).toBe(0);
+		expect(paused.spentTokens).toBe(7);
+		expect(paused.round.waiting.map((c) => c.name)).toEqual(["srv_do"]);
+		// The thread so far ends on the assistant's round of calls, which still need their results.
+		expect(paused.thread.at(-1)?.role).toBe("assistant");
+		expect(paused.thread[0]).toMatchObject({ role: "user", content: "the brief" });
+	});
+
+	it("still refuses when the turn offers no relay, or the run has no means to keep itself", async () => {
+		const pauses: Array<{ paused: PausedNestedRun; ask: SubAgentCallAsk }> = [];
+		const first = upstream([{ calls: [{ name: "srv_do" }] }, { content: "done" }]);
+		await runNestedAgent(
+			relaySpec(pauses),
+			ctx(),
+			relayDeps(first.openai, [], { toolApproval: { policy: "manual", approvedTools: new Set() } })
+		);
+		const second = upstream([{ calls: [{ name: "srv_do" }] }, { content: "done" }]);
+		await runNestedAgent(
+			spec({ allowedTools: new Set(["srv_do"]) }),
+			ctx(),
+			relayDeps(second.openai)
+		);
+		expect(pauses).toHaveLength(0);
+		expect(mocks.callMcpTool).not.toHaveBeenCalled();
+		for (const run of [first, second]) {
+			expect(run.requests[1].req.messages.find((m) => m.role === "tool")?.content).toContain(
+				APPROVAL_REFUSAL_PREFIX
+			);
+		}
+	});
+
+	it("refuses the call as before when the ask cannot be opened", async () => {
+		const { openai, requests } = upstream([{ calls: [{ name: "srv_do" }] }, { content: "done" }]);
+		const result = await runNestedAgent(
+			spec({
+				allowedTools: new Set(["srv_do"]),
+				relay: { pause: async () => false },
+			}),
+			ctx(),
+			relayDeps(openai)
+		);
+		expect(mocks.callMcpTool).not.toHaveBeenCalled();
+		expect(requests[1].req.messages.find((m) => m.role === "tool")?.content).toContain(
+			APPROVAL_REFUSAL_PREFIX
+		);
+		expect(result).toEqual({ resultText: "done" });
+	});
+
+	it("runs the round's read-only call now and keeps only the writing call waiting", async () => {
+		const { openai } = upstream([{ calls: [{ name: "srv_read" }, { name: "srv_do" }] }]);
+		const pauses: Array<{ paused: PausedNestedRun; ask: SubAgentCallAsk }> = [];
+
+		await runNestedAgent(relaySpec(pauses), ctx(), relayDeps(openai));
+
+		expect(mocks.callMcpTool).toHaveBeenCalledTimes(1);
+		expect(mocks.callMcpTool.mock.calls[0][1]).toBe("read");
+		const { paused } = pauses[0];
+		expect(paused.round.waiting.map((c) => c.name)).toEqual(["srv_do"]);
+		expect(paused.round.done).toHaveLength(1);
+		expect(paused.round.done[0]).toMatchObject({ role: "tool" });
+		expect(paused.round.done[0].content).toContain("mcp ok");
+	});
+
+	async function pausedOnWrite() {
+		const first = upstream([{ calls: [{ name: "srv_read" }, { name: "srv_do", args: { a: 1 } }] }]);
+		const pauses: Array<{ paused: PausedNestedRun; ask: SubAgentCallAsk }> = [];
+		await runNestedAgent(relaySpec(pauses), ctx(), relayDeps(first.openai));
+		mocks.callMcpTool.mockClear();
+		// What the database holds: plain JSON, nothing shared with the process that paused.
+		return JSON.parse(JSON.stringify(pauses[0].paused)) as PausedNestedRun;
+	}
+
+	it("carries on after an allow: the call runs once and the run finishes with its answer", async () => {
+		const paused = await pausedOnWrite();
+		const next = upstream([{ content: "all done" }]);
+
+		const result = await runNestedAgent(
+			relaySpec([], { task: "", resume: { paused, allow: true } }),
+			ctx(),
+			relayDeps(next.openai)
+		);
+
+		expect(result).toEqual({ resultText: "all done" });
+		expect(mocks.callMcpTool).toHaveBeenCalledTimes(1);
+		expect(mocks.callMcpTool.mock.calls[0][1]).toBe("do");
+		expect(mocks.callMcpTool.mock.calls[0][2]).toEqual({ a: 1 });
+		// The model sees both results, for the call that ran before the pause and for the approved one.
+		const toolMessages = next.requests[0].req.messages.filter((m) => m.role === "tool");
+		expect(toolMessages).toHaveLength(2);
+		expect(toolMessages.map((m) => m.content)).toEqual([
+			expect.stringContaining("Result of srv_read"),
+			expect.stringContaining("Result of srv_do"),
+		]);
+		// The thread the run resumed from is the one it paused with: one brief, nothing doubled.
+		expect(next.requests[0].req.messages.filter((m) => m.role === "user")).toHaveLength(1);
+	});
+
+	it("carries on after a deny: the call never runs and the model is told the person declined", async () => {
+		const paused = await pausedOnWrite();
+		const next = upstream([{ content: "without it" }]);
+		const steps: Array<{ outcome: string; error?: string }> = [];
+
+		const result = await runNestedAgent(
+			relaySpec([], {
+				task: "",
+				resume: { paused, allow: false },
+				observer: { step: (s) => steps.push(s) },
+			}),
+			ctx(),
+			relayDeps(next.openai)
+		);
+
+		expect(result).toEqual({ resultText: "without it" });
+		expect(mocks.callMcpTool).not.toHaveBeenCalled();
+		const declined = next.requests[0].req.messages
+			.filter((m) => m.role === "tool")
+			.map((m) => m.content as string)
+			.find((content) => content.includes("declined"));
+		expect(declined).toContain("srv:do");
+		expect(declined).toContain("Do not retry");
+		expect(steps).toEqual([expect.objectContaining({ outcome: "refused" })]);
+	});
+
+	it("asks again for the next writing call of the round, and runs it unasked once the tool is granted", async () => {
+		const first = upstream([
+			{
+				calls: [
+					{ name: "srv_do", args: { n: 1 } },
+					{ name: "srv_do", args: { n: 2 } },
+				],
+			},
+		]);
+		const pauses: Array<{ paused: PausedNestedRun; ask: SubAgentCallAsk }> = [];
+		await runNestedAgent(relaySpec(pauses), ctx(), relayDeps(first.openai));
+		expect(pauses[0].paused.round.waiting).toHaveLength(2);
+
+		// No grant: the second call asks as well, and the run pauses a second time.
+		const again: Array<{ paused: PausedNestedRun; ask: SubAgentCallAsk }> = [];
+		const noGrant = upstream([{ content: "unused" }]);
+		const secondResult = await runNestedAgent(
+			relaySpec(again, { task: "", resume: { paused: pauses[0].paused, allow: true } }),
+			ctx(),
+			relayDeps(noGrant.openai)
+		);
+		expect(secondResult).toEqual({ awaitingInput: true });
+		expect(again).toHaveLength(1);
+		expect(again[0].ask.args).toEqual({ n: 2 });
+		expect(again[0].paused.round.waiting).toHaveLength(1);
+		expect(mocks.callMcpTool).toHaveBeenCalledTimes(1);
+		expect(noGrant.create).not.toHaveBeenCalled();
+
+		// "Allow for this conversation": the same click covers the second call.
+		mocks.callMcpTool.mockClear();
+		const granted = upstream([{ content: "both ran" }]);
+		const none: Array<{ paused: PausedNestedRun; ask: SubAgentCallAsk }> = [];
+		const done = await runNestedAgent(
+			relaySpec(none, { task: "", resume: { paused: pauses[0].paused, allow: true } }),
+			ctx(),
+			relayDeps(granted.openai, ["srv:do"])
+		);
+		expect(done).toEqual({ resultText: "both ran" });
+		expect(none).toHaveLength(0);
+		expect(mocks.callMcpTool).toHaveBeenCalledTimes(2);
+	});
+
+	it("keeps counting where it stopped: the budget it spent before pausing still counts", async () => {
+		const first = upstream([{ calls: [{ name: "srv_do" }], tokens: 10 }]);
+		const pauses: Array<{ paused: PausedNestedRun; ask: SubAgentCallAsk }> = [];
+		await runNestedAgent(relaySpec(pauses, { maxTotalTokens: 15 }), ctx(), relayDeps(first.openai));
+		expect(pauses[0].paused.spentTokens).toBe(10);
+
+		const next = upstream([
+			{ calls: [{ name: "srv_read" }], tokens: 10 },
+			{ content: "from what I have" },
+		]);
+		const result = await runNestedAgent(
+			relaySpec([], {
+				task: "",
+				maxTotalTokens: 15,
+				resume: { paused: pauses[0].paused, allow: true },
+			}),
+			ctx(),
+			relayDeps(next.openai)
+		);
+
+		// 10 before the pause and 10 after: over 15, so the next round is the forced summary.
+		expect(next.requests).toHaveLength(2);
+		expect(next.requests[1].req.tools).toBeUndefined();
+		expect(JSON.stringify(next.requests[1].req.messages)).toContain("budget-spent");
+		expect(result).toEqual({ resultText: "from what I have" });
+	});
+
+	it("keeps counting rounds across the pause", async () => {
+		const first = upstream([{ calls: [{ name: "srv_do" }] }]);
+		const pauses: Array<{ paused: PausedNestedRun; ask: SubAgentCallAsk }> = [];
+		await runNestedAgent(relaySpec(pauses, { maxIterations: 2 }), ctx(), relayDeps(first.openai));
+
+		const next = upstream([
+			{ calls: [{ name: "srv_read", args: { q: 1 } }] },
+			{ content: "enough" },
+		]);
+		await runNestedAgent(
+			relaySpec([], {
+				task: "",
+				maxIterations: 2,
+				resume: { paused: pauses[0].paused, allow: true },
+			}),
+			ctx(),
+			relayDeps(next.openai)
+		);
+
+		// Round 0 paused, round 1 ran one read, and round 2 does not exist: the summary comes instead.
+		expect(next.requests).toHaveLength(2);
+		expect(next.requests[1].req.tools).toBeUndefined();
+		expect(JSON.stringify(next.requests[1].req.messages)).toContain("iteration-limit");
+	});
+
+	it("does not count the time it waited, only the time it worked", async () => {
+		const slow = (ms: number) => async () => {
+			await new Promise((resolve) => setTimeout(resolve, ms));
+			return { calls: [{ name: "srv_do" }] };
+		};
+		const pauses: Array<{ paused: PausedNestedRun; ask: SubAgentCallAsk }> = [];
+		await runNestedAgent(
+			relaySpec(pauses, { deadlineMs: 120 }),
+			ctx(),
+			relayDeps(upstream([slow(80)]).openai)
+		);
+		const { paused } = pauses[0];
+		expect(paused.activeMs).toBeGreaterThanOrEqual(70);
+
+		// The person takes their time: 200 ms is more than the whole deadline, and costs nothing.
+		await new Promise((resolve) => setTimeout(resolve, 200));
+		const quick = upstream([{ content: "in time" }]);
+		const result = await runNestedAgent(
+			relaySpec([], { task: "", deadlineMs: 120, resume: { paused, allow: true } }),
+			ctx(),
+			relayDeps(quick.openai)
+		);
+		expect(result).toEqual({ resultText: "in time" });
+
+		// Work counts: another 80 ms of it after the 80 before the pause is over the 120 allowed.
+		const late = upstream([
+			async () => {
+				await new Promise((resolve) => setTimeout(resolve, 80));
+				return { calls: [{ name: "srv_read" }] };
+			},
+			{ content: "out of time" },
+		]);
+		await runNestedAgent(
+			relaySpec([], { task: "", deadlineMs: 120, resume: { paused, allow: true } }),
+			ctx(),
+			relayDeps(late.openai)
+		);
+		expect(JSON.stringify(late.requests.at(-1)?.req.messages)).toContain("time-up");
+	});
+
+	it("does nothing on resume when the turn was stopped meanwhile", async () => {
+		const paused = await pausedOnWrite();
+		const next = upstream([{ content: "unused" }]);
+		const stop = new AbortController();
+		stop.abort();
+		const result = await runNestedAgent(
+			relaySpec([], { task: "", resume: { paused, allow: true } }),
+			ctx({ abortSignal: stop.signal }),
+			relayDeps(next.openai)
+		);
+		expect(result).toEqual({ error: "Aborted by user" });
+		expect(mocks.callMcpTool).not.toHaveBeenCalled();
+		expect(next.create).not.toHaveBeenCalled();
 	});
 });
