@@ -7,6 +7,12 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+## v0.91.1 — 2026-12-18
+
+Pins: Cerea `0.91.1` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.42.0`, other images unchanged.
+**To update:** `cd ~/cerea/kit && sh get-kit.sh --upgrade --version v0.91.1` (or `git pull`), then `docker compose pull && docker compose up -d`. No configuration changes needed.
+- **Deleting a chat also deletes its paused helpers.** A helper waiting for your approval keeps its working thread; it used to stay until its 7-day expiry after the chat was deleted.
+
 ## v0.91.0 — 2026-12-18
 
 Pins: Cerea `0.91.0` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.42.0`, other images unchanged.
