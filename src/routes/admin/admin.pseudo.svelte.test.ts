@@ -74,6 +74,14 @@ describe("Administration, in the pseudo-locale", () => {
 		usePseudoLocale();
 		stub({
 			"/admin/delegation": { enabled: true, configurable: false },
+			"/admin/chat-tool-approval": {
+				settings: { mode: "allow", decisionModelId: null, threshold: 0.85, instructions: "" },
+				frame: { top: "", bottom: "", defaultInstructions: "" },
+				killSwitchOn: false,
+				decisionModels: [],
+				catalogue: "ok",
+				limits: { instructionsMax: 2000, thresholdMin: 0.5, thresholdMax: 0.99 },
+			},
 			"/admin/instructions": { instructions: "", visible: true, max: 4000, configurable: false },
 			"/admin/transcription": {
 				model: "whisper",
@@ -121,6 +129,7 @@ describe("Administration, in the pseudo-locale", () => {
 		renderWithApp(Assistant, {});
 		await expect.element(page.getByText(en("admin.instructions.title"))).toBeVisible();
 		await expect.element(page.getByText(en("admin.delegation.title"))).toBeVisible();
+		await expect.element(page.getByText(en("admin.chat_tools.title"))).toBeVisible();
 		await expect.element(page.getByText(en("admin.voice.option.browser.title"))).toBeVisible();
 		await expect.element(page.getByText(en("admin.images.label"))).toBeVisible();
 		await expect.element(page.getByText(en("admin.titles.label"))).toBeVisible();
