@@ -2,7 +2,8 @@ import { vi } from "vitest";
 
 const state = vi.hoisted(() => ({
 	available: true,
-	runWithTools: undefined as undefined | ((...a: unknown[]) => unknown),
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any
+	runWithTools: undefined as undefined | ((...a: any[]) => unknown),
 	startRun: undefined as undefined | ((...a: unknown[]) => unknown),
 }));
 
