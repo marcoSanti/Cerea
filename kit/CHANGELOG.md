@@ -7,6 +7,13 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+## v0.90.1 — 2026-12-18
+
+Pins: Cerea `0.90.1` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.41.0`, other images unchanged.
+**To update:** `cd ~/cerea/kit && sh get-kit.sh --upgrade --version v0.90.1` (or `git pull`), then `docker compose pull && docker compose up -d`, and update the desktop app. No configuration changes; galopin is unchanged since 0.89.0.
+
+- **Desktop app: the microphone works for voice input.** The app refused the Cerea page's microphone request even after macOS allowed it. It now grants the microphone to your Cerea server's own page only, audio only (never the camera, the identity provider, other sites or the app's browser tabs), and asks macOS first when needed.
+
 ## v0.90.0 — 2026-12-18
 
 Pins: Cerea `0.90.0` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.41.0`, other images unchanged.
