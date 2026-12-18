@@ -57,7 +57,7 @@
 				: m["chat.panel.diagram.error_generic"]()}
 		</p>
 		<pre
-			class="overflow-x-auto rounded-md bg-gray-800 p-3 text-xs text-gray-100 dark:bg-gray-900"
+			class="overflow-x-auto rounded-md border border-line bg-sunken p-3 text-xs text-ink"
 			aria-label={m["chat.panel.diagram.source"]()}><code>{code}</code></pre>
 	{/if}
 </figure>
