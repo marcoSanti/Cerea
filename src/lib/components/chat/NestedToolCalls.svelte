@@ -41,7 +41,7 @@
 				aria-label={isOpen ? m["chat.tool_calls.collapse"]() : m["chat.tool_calls.expand"]()}
 			>
 				<span
-					class="shrink-0 text-sm font-medium transition-colors group-hover/header:text-gray-600 dark:group-hover/header:text-gray-300 {isOpen
+					class="shrink-0 text-sm font-medium transition-colors group-hover/header:text-ink-muted {isOpen
 						? 'text-ink-muted'
 						: 'text-ink-faint'}"
 				>
