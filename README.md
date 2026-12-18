@@ -71,26 +71,30 @@ Cerea with its gateway Pystino, next to other self-hosted chat apps, agent platf
 LLM gateways.
 
 Key: ✓ built in · ~ partial, add-on or paid tier · — not offered · ? not verified ·
-■ ours alone. Checked 18 November 2026.
+■ ours alone. Checked 18 December 2026.
 
-|                                                       |   Open WebUI    | LibreChat |   Onyx   |      Dify       | LiteLLM  | Envoy AI GW |   Coder   |  **Cerea + Pystino**  |
-| ----------------------------------------------------- | :-------------: | :-------: | :------: | :-------------: | :------: | :---------: | :-------: | :-------------------: |
-| Chat UI for end users                                 |        ✓        |     ✓     |    ✓     |        ✓        |    —     |      —      |     ~     |         **✓**         |
-| Agents with tools                                     |        ✓        |     ✓     |    ✓     |        ✓        |    —     |      —      |     ✓     |         **✓**         |
-| MCP                                                   |        ~        |     ✓     |    ✓     |        ✓        |   ✓ gw   |    ✓ gw     |     ?     | **✓ incl. your own**  |
-| Knowledge bases / search                              |        ✓        |     ✓     |    ✓     |        ✓        |    —     |      —      |     —     |         **✓**         |
-| Code execution                                        |        ✓        |     ✓     |    ✓     |        ✓        |    —     |      —      |     ✓     |         **✓**         |
-| ■ Office files: create, edit, version                 |        —        |     —     |    —     |        —        |    —     |      —      |     —     |         **✓**         |
-| Coding agents on your own machines, from the chat     |        —        |     —     |    —     |        —        |    —     |      —      |     ~     |         **✓**         |
-| ■ Browser use in your own signed-in browser           |        —        |     —     |    —     |        —        |    —     |      —      |     —     |         **✓**         |
-| Visual workflow builder                               |        —        |     —     |    —     |        ✓        |    —     |      —      |     —     |         **—**         |
-| Budgets / rate limits per user or group               |        —        |     ~     |    ?     |        ?        |    ✓     |      ✓      |     ~     |         **✓**         |
-| PII redaction before the model                        |        ~        |     —     |    ?     |        —        |    ✓     |      —      |     ?     |         **✓**         |
-| One sign-in across chat, gateway and agents           |        —        |     —     |    —     |        —        |    —     |      —      |     ~     |         **✓**         |
-| ■ From your phone, tools running on your own computer |        —        |     —     |    —     |        —        |    —     |      —      |     —     |         **✓**         |
-| Licence                                               | custom, not OSI |    MIT    | MIT + EE | modified Apache | MIT + EE | Apache-2.0  | AGPL + EE | **Apache-2.0, no EE** |
+|                                                     |      Open WebUI      | LibreChat |     LobeHub      |   Onyx   |          n8n          | LiteLLM  |     Bifrost     |   Coder   |  **Cerea + Pystino**  |
+| --------------------------------------------------- | :------------------: | :-------: | :--------------: | :------: | :-------------------: | :------: | :-------------: | :-------: | :-------------------: |
+| Chat UI for end users                               |          ✓           |     ✓     |        ✓         |    ✓     |           ~           |    ~     |        —        |     ~     |         **✓**         |
+| Agents with tools                                   |          ✓           |     ✓     |        ✓         |    ✓     |           ✓           |    —     |        —        |     ✓     |         **✓**         |
+| MCP                                                 |    ✓ (own: paid)     |     ✓     | ✓ (own: desktop) |    ✓     |           ✓           |   ✓ gw   |      ✓ gw       |     ✓     | **✓ incl. your own**  |
+| Knowledge bases / search                            |          ✓           |     ✓     |        ✓         |    ✓     |           ✓           |    —     |        —        |     —     |         **✓**         |
+| Code execution                                      |          ✓           |     ✓     |        ✓         |    ✓     |           ✓           |    —     |        —        |     ✓     |         **✓**         |
+| ■ Office files: create, edit, version               |          —           |     —     |        ~         |    ~     |           —           |    —     |        —        |     —     |         **✓**         |
+| Coding agents on your own machines, from the chat   |          ~           |     ~     |        ✓         |    —     |           —           |    —     |        —        |     ~     |         **✓**         |
+| Browser use in your own signed-in browser           |          ?           |     —     |        ~         |    —     |           —           |    —     |        —        |     —     |         **✓**         |
+| Visual workflow builder                             |          —           |     —     |        —         |    —     |           ✓           |    —     |        —        |     —     |         **—**         |
+| Budgets / rate limits per user or group             |          —           |     ~     |        ?         |    ~     |           —           |    ✓     |        ✓        |     ~     |         **✓**         |
+| PII redaction before the model                      |          ~           |     —     |        ?         |    ~     |           ~           |    ✓     |        ~        |     ?     |         **✓**         |
+| One sign-in across chat, gateway and agents         |          —           |     ~     |        —         |    —     |           —           |    ~     |        ~        |     ~     |         **✓**         |
+| From your phone, tools running on your own computer |          ~           |     ?     |        ?         |    —     |           —           |    —     |        —        |     —     |         **✓**         |
+| Scheduled and background agent tasks                |          ✓           |     ~     |        ✓         |    ✓     |           ✓           |    —     |        —        |     ?     |         **✓**         |
+| Licence                                             | custom, not OSI + EE |    MIT    | custom, not OSI  | MIT + EE | source-available + EE | MIT + EE | Apache-2.0 + EE | AGPL + EE | **Apache-2.0, no EE** |
 
 Corrections welcome: please open an issue.
+
+The evidence behind every cell, what each project does and does not do, and where
+others are ahead of Cerea: [How Cerea compares](https://paoloviviani.github.io/Cerea/docs/comparison/).
 
 ## Cerea and Pystino
 
