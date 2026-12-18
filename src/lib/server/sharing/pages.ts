@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { m } from "$lib/paraglide/messages";
 import { escapeHTML } from "$lib/utils/markedLight";
 import { processBlocksSync } from "$lib/utils/marked";
+import { isMermaidLanguage } from "$lib/utils/mermaid/config";
 import { MAX_TABLE_RENDER_ROWS, parseCsvTable } from "$lib/utils/csv";
 import { artifactFileName, type ArtifactKind } from "$lib/utils/artifacts";
 import { buildArtifactSrcdoc } from "$lib/utils/previewSrcdoc";
@@ -66,6 +67,7 @@ h1.title{font-size:1.4rem;margin:0 0 4px}
 .grid{overflow:auto;max-height:75vh}
 .grid th{position:sticky;top:0;background:#f3f4f6;color:#111827}
 .doc img{max-width:100%}
+.doc .diagram{text-align:center}.doc .diagram img{background:#fff;border-radius:6px}
 .note{color:#6b7280;font-size:.85rem;margin-top:8px}
 `;
 
@@ -151,10 +153,19 @@ export function wrapperPage(
 	return shell(title(share), bandFor(share), body, { nonce, script, frameSrc: true, locale });
 }
 
-function renderMarkdown(content: string): string {
+function renderMarkdown(content: string, diagrams: ReadonlyMap<string, string>): string {
 	return processBlocksSync(content)
 		.flatMap((block) => block.tokens)
-		.map((token) => (token.type === "code" ? `<pre><code>${token.code}</code></pre>` : token.html))
+		.map((token) => {
+			if (token.type !== "code") return token.html;
+			// A drawn diagram (`sharing/diagrams.ts`): a picture whose description is its source.
+			const picture = isMermaidLanguage(token.lang) ? diagrams.get(token.rawCode) : undefined;
+			if (picture) {
+				const alt = escapeHTML(token.rawCode.replace(/\s+/g, " ").trim().slice(0, 300));
+				return `<p class="diagram"><img src="${picture}" alt="${alt}"></p>`;
+			}
+			return `<pre><code>${token.code}</code></pre>`;
+		})
 		.join("\n");
 }
 
@@ -197,13 +208,14 @@ export function downloadName(share: SharedArtifact): string {
 export function viewerPage(
 	share: SharedArtifact,
 	filePath: string,
-	locale: string
+	locale: string,
+	diagrams: ReadonlyMap<string, string> = new Map()
 ): { html: string; csp: string } {
 	const snapshot = share.snapshot;
 	let content = "";
 	if (snapshot.kind === "text") {
 		if (snapshot.type === "markdown")
-			content = `<div class="doc">${renderMarkdown(withoutFileRefs(snapshot.content))}</div>`;
+			content = `<div class="doc">${renderMarkdown(withoutFileRefs(snapshot.content), diagrams)}</div>`;
 		else if (snapshot.type === "table") content = renderTable(snapshot.content);
 		else content = `<div class="doc"><pre>${escapeHTML(snapshot.content)}</pre></div>`;
 	}

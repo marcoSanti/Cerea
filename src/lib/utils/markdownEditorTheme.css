@@ -360,3 +360,16 @@
 	scroll-padding-bottom: 96px;
 	overflow-x: hidden;
 }
+
+/* A mermaid block's drawn diagram under its source, and the line that says it did not parse. */
+.cerea-md .milkdown .preview svg {
+	display: block;
+	max-width: 100%;
+	height: auto;
+	margin: 0 auto;
+}
+.cerea-md .milkdown .preview .diagram-error {
+	margin: 0;
+	font-size: 12px;
+	color: var(--colour-danger);
+}

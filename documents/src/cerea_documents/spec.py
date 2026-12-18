@@ -1114,6 +1114,11 @@ def markdown_blocks(text: str) -> tuple[dict[str, Any], list[dict[str, Any]], li
             if i >= len(lines):
                 raise InvalidRequest("markdown: a ``` code fence is never closed", reason="markdown")
             blocks.append({"type": "code", "text": "\n".join(code), **({"language": lang} if lang else {})})
+            if lang.split(" ")[0].lower() == "mermaid":
+                notes.append(
+                    "a mermaid diagram is shown as its source: this service draws no diagrams (the app draws "
+                    "them and sends each as a picture whose description is the source)"
+                )
             i += 1
             continue
         if _HTML.search(_BR.sub("", ln)):

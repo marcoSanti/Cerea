@@ -145,6 +145,12 @@
 			link: m["chat.panel.edit.link"](),
 			linkConfirm: m["chat.panel.edit.link_confirm"](),
 			linkPlaceholder: m["chat.panel.edit.link_placeholder"](),
+			preview: m["chat.panel.edit.preview"](),
+			previewHide: m["chat.panel.edit.preview_hide"](),
+			previewEdit: m["chat.panel.edit.preview_edit"](),
+			diagramDrawing: m["chat.panel.diagram.drawing"](),
+			diagramError: (reason: string) => m["chat.panel.diagram.error"]({ reason }),
+			diagramErrorGeneric: m["chat.panel.diagram.error_generic"](),
 		};
 	}
 

@@ -62,6 +62,26 @@ def greet(name: str) -> str:
     return f"hello {name}"  # a comment
 ```
 
+## Diagrams
+
+A flowchart and a sequence diagram, each a code block in Mermaid (the editor shows the drawing under the source):
+
+```mermaid
+graph TD
+  A[Start] --> B{Ready?}
+  B -- yes --> C[Ship it]
+  B -- no --> D[Fix it]
+  D --> B
+```
+
+```mermaid
+sequenceDiagram
+  participant U as User
+  participant S as Server
+  U->>S: Export the document
+  S-->>U: A file with the diagrams drawn
+```
+
 ## Table
 
 | Item | Qty | Price | Note |

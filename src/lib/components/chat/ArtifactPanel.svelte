@@ -1402,6 +1402,7 @@
 						class="prose prose-sm max-w-none dark:prose-invert prose-headings:font-semibold prose-pre:bg-gray-800 dark:prose-pre:bg-gray-900"
 					>
 						<MarkdownRenderer
+							diagrams
 							content={conversationId
 								? showFileRefs(previewedContent, base, conversationId)
 								: previewedContent}
