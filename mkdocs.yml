@@ -118,6 +118,7 @@ validation:
 nav:
   - Home: index.md
   - Features: features.md
+  - "How Cerea compares": comparison.md
   - Using Cerea:
       - Chat: chat.md
       - Artifacts: artifacts.md
