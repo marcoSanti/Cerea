@@ -88,6 +88,38 @@ The sandbox lease is kept in the chat process's memory. With several chat replic
 next call may land on another one, which leases a second sandbox; the first is released by the idle
 timeout. Run a single replica, or accept the extra start-up.
 
+## Code mode: calling the chat's tools from code
+
+When an administrator turns on **Code mode** (Administration → Assistant → Code mode, on by
+default) and `execute_code` runs on the server sandbox, the code can call the conversation's
+tools through a `tools` Python module:
+
+```python
+rows = tools.call("search_issues", query="label:bug")
+```
+
+Each call goes through the same path as a call the assistant makes itself: the tools enabled
+for the conversation, the "ask before using" gate, the blocker and the audit. A tool set to
+ask shows its approval card with the code run as the caller, and the run waits for the answer
+(up to about three minutes; the run's own time limit stops while it waits). Nothing is added to
+the sandbox: it still has no network and no credentials.
+
+How it works: the sandbox has no network, so the `tools` module writes each request as a file
+in `/workspace/.bridge/` and the chat answers through the sandbox manager's file API. The chat
+chooses the run id and ignores the sandbox's own `active` file. Up to four calls can be in
+flight.
+
+Limits: 100 calls per run, 4 MiB per result and 16 MiB per run. `execute_code`, `agent_start`,
+`agent_send` and the browsing agent cannot be called this way. What a run prints after making
+tool calls is treated as untrusted data, like any tool result.
+
+In the transcript the calls appear folded under the code run. Calls that failed, were declined
+or are waiting for approval stay visible. Turn the setting off and the `tools` module is not
+offered; code that does not use it runs as before.
+
+Known limit: a background thread left running by an earlier run in the same sandbox could still
+make calls during a later run, which are then attributed to that later run.
+
 ## The switch
 
 One setting, `SANDBOX`, in `.env`. `./configure` writes the rest.

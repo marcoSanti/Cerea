@@ -147,6 +147,22 @@ class Tools(unittest.TestCase):
         r = self.run_code("tools.call('a')\nwhile True:\n    pass", timeout=1)
         self.assertIsNotNone(r["timeout"])
 
+    def test_per_call_overhead_is_measured(self):
+        """Sandbox-side file round trip only (the stand-in chat polls every 10 ms). The chat side's
+        manager latency is measured on a real stack by the evaluation, not here."""
+        self.serve(lambda r: {"ok": True, "text": "x"})
+        r = self.run_code(
+            "import time\n"
+            "t = time.perf_counter()\n"
+            "for i in range(40): tools.call('a', i=i)\n"
+            "print((time.perf_counter() - t) / 40 * 1000)\n",
+            timeout=30,
+        )
+        self.assertTrue(r["ok"], r)
+        per_call_ms = float(r["stdout"].strip())
+        print(f"\n[overhead] sequential call: {per_call_ms:.1f} ms")
+        self.assertLess(per_call_ms, 250)
+
     def test_calls_overlap(self):
         chat = self.serve(lambda r: {"ok": True, "text": r["name"]}, delay=0.4)
         started = time.monotonic()
