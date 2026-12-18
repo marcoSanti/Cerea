@@ -70,18 +70,24 @@
 
 	// A card still "running" in a message nobody is streaming (the turn was cut
 	// off, or this is a reload of one) is not working: it reads as stopped.
-	const phase = $derived.by((): "working" | "done" | "failed" | "stopped" | "background" => {
-		if (update.status === "background") return "background";
-		if (answer !== undefined || update.status === "done") return "done";
-		if (failure !== undefined && update.status !== "stopped") return "failed";
-		if (update.status === "failed") return "failed";
-		if (update.status === "stopped") return "stopped";
-		return loading ? "working" : "stopped";
-	});
+	const phase = $derived.by(
+		(): "working" | "waiting" | "done" | "failed" | "stopped" | "background" => {
+			if (update.status === "background") return "background";
+			if (answer !== undefined || update.status === "done") return "done";
+			if (failure !== undefined && update.status !== "stopped") return "failed";
+			if (update.status === "failed") return "failed";
+			if (update.status === "stopped") return "stopped";
+			// Paused on an approval: the turn is parked on the card, so nothing is streaming, and it is
+			// waiting rather than cut off (ADR 0147).
+			if (update.status === "waiting") return "waiting";
+			return loading ? "working" : "stopped";
+		}
+	);
 
 	const label = $derived(
 		{
 			working: m["chat.subagent.phase.working"](),
+			waiting: m["chat.subagent.phase.waiting"](),
 			done: m["chat.subagent.phase.done"](),
 			failed: m["chat.subagent.phase.failed"](),
 			stopped: m["chat.subagent.phase.stopped"](),
@@ -131,6 +137,8 @@
 		<span class="ml-auto flex shrink-0 items-center gap-1 text-xs" data-testid="subagent-status">
 			{#if phase === "working"}
 				<span class="router-shimmer text-ink-faint">{label}</span>
+			{:else if phase === "waiting"}
+				<span class="text-ink-faint" data-testid="subagent-waiting">{label}</span>
 			{:else if phase === "done"}
 				<LucideCheck class="size-3.5 text-ok" />
 				<span class="text-ink-faint">{label}</span>
@@ -152,12 +160,12 @@
 		/>
 	</button>
 
-	{#if phase === "working" && (update.activity || (loading && conversationId))}
+	{#if (phase === "working" || phase === "waiting") && (update.activity || (loading && conversationId))}
 		<div class="flex items-center gap-2 px-2.5 pb-2">
 			<p class="min-w-0 flex-1 truncate text-xs text-ink-faint" data-testid="subagent-activity">
 				{update.activity ?? ""}
 			</p>
-			{#if loading && conversationId}
+			{#if phase === "working" && loading && conversationId}
 				<button
 					type="button"
 					class="flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-accent hover:bg-accent-subtle disabled:opacity-50"

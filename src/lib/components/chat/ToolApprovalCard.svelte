@@ -136,6 +136,16 @@
 	 * which session is blocked on this click.
 	 */
 	let subagentLabel = $derived.by(() => {
+		// One of the chat's own helpers (ADR 0147): named, so it is plain the ask is not the assistant's.
+		const helper = request.helper;
+		if (helper) {
+			const title = helper.title.trim();
+			return helper.kind === "research"
+				? m["chat.approval.helper_research"]()
+				: title
+					? m["chat.approval.helper_named"]({ title })
+					: m["chat.approval.helper"]();
+		}
 		if (!request.childSessionId) return null;
 		const title = request.childTitle?.trim();
 		return title ? m["chat.approval.subagent_named"]({ title }) : m["chat.approval.subagent"]();

@@ -56,6 +56,18 @@ describe("the sub-agent card", () => {
 		expect(q(baseElement, "subagent-card")?.getAttribute("data-status")).toBe("working");
 	});
 
+	it("paused on an approval: waiting for the person, not stopped, with no one streaming (ADR 0147)", () => {
+		const { baseElement } = render(SubAgentCard, {
+			update: state({ status: "waiting", activity: "waiting for your approval" }),
+			loading: false,
+		});
+		expect(q(baseElement, "subagent-status")?.textContent).toContain("Waiting for you");
+		expect(q(baseElement, "subagent-card")?.getAttribute("data-status")).toBe("waiting");
+		expect(q(baseElement, "subagent-activity")?.textContent).toContain("waiting for your approval");
+		// Nothing runs to be moved to the background while it waits.
+		expect(q(baseElement, "subagent-to-background")).toBeNull();
+	});
+
 	it("when finished: done, the answer previewed, no live line", () => {
 		const { baseElement } = render(SubAgentCard, {
 			update: state({ status: "done", activity: undefined }),

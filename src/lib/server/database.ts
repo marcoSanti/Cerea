@@ -33,6 +33,7 @@ import type { TurnState } from "$lib/types/TurnState";
 import type { McpElicitation } from "$lib/types/McpElicitation";
 import type { ParkedCall } from "$lib/types/ParkedCall";
 import type { NestedAgentCall } from "$lib/types/NestedAgentCall";
+import type { SubAgentRun } from "$lib/types/SubAgentRun";
 import type { Settings } from "$lib/types/Settings";
 import type { User } from "$lib/types/User";
 import type { MessageEvent } from "$lib/types/MessageEvent";
@@ -240,6 +241,7 @@ export class Database {
 		const mcpElicitations = db.collection<McpElicitation>("mcpElicitations");
 		const parkedCalls = db.collection<ParkedCall>("parkedCalls");
 		const nestedAgentCalls = db.collection<NestedAgentCall>("nestedAgentCalls");
+		const subAgentRuns = db.collection<SubAgentRun>("subAgentRuns");
 		const semaphores = db.collection<Semaphore>("semaphores");
 		const configCollection = db.collection<ConfigKey>("config");
 		const migrationResults = db.collection<MigrationResult>("migrationResults");
@@ -441,6 +443,7 @@ export class Database {
 			mcpElicitations,
 			parkedCalls,
 			nestedAgentCalls,
+			subAgentRuns,
 			settings,
 			users,
 			sessions,
@@ -509,6 +512,7 @@ export class Database {
 			mcpElicitations,
 			parkedCalls,
 			nestedAgentCalls,
+			subAgentRuns,
 			settings,
 			users,
 			sessions,
@@ -927,6 +931,17 @@ export class Database {
 		parkedCalls
 			.createIndex({ createdAt: 1 }, { expireAfterSeconds: 7 * 24 * 60 * 60 })
 			.catch((e) => logger.error(e, "Error creating TTL index for parkedCalls by createdAt"));
+
+		// Paused sub-agent runs (ADR 0147): found by id, and by the turn they belong to.
+		subAgentRuns
+			.createIndex({ runId: 1 }, { unique: true })
+			.catch((e) => logger.error(e, "Error creating index for subAgentRuns by runId"));
+		subAgentRuns
+			.createIndex({ conversationId: 1, messageId: 1, status: 1 })
+			.catch((e) => logger.error(e, "Error creating index for subAgentRuns by turn"));
+		subAgentRuns
+			.createIndex({ createdAt: 1 }, { expireAfterSeconds: 7 * 24 * 60 * 60 })
+			.catch((e) => logger.error(e, "Error creating TTL index for subAgentRuns by createdAt"));
 
 		mcpElicitations
 			.createIndex({ elicitationId: 1 }, { unique: true })

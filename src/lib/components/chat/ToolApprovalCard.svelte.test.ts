@@ -1049,3 +1049,53 @@ describe("ToolApprovalCard, a request to another computer", () => {
 		expect(screen.baseElement.querySelector("[data-testid='relay-badge']")).toBeNull();
 	});
 });
+
+describe("ToolApprovalCard, a helper's ask (ADR 0147)", () => {
+	const helperAsk = (helper?: ElicitationRequestPayload["helper"]) =>
+		({
+			...request("Notes:update_note", { id: "n1", body: "x" }),
+			message: "A helper wants to call Notes:update_note.",
+			...(helper ? { helper } : {}),
+		}) as ElicitationRequestPayload;
+	const title = (el: HTMLElement) =>
+		el.querySelector('[data-testid="approval-title"]')?.textContent ?? "";
+
+	it("says the research helper is the one asking", () => {
+		const { baseElement } = render(ToolApprovalCard, {
+			conversationId: "c1",
+			request: helperAsk({ kind: "research", title: "Licence of A" }),
+		});
+		expect(title(baseElement)).toContain("Research helper");
+	});
+
+	it("names a delegated helper by its task's title", () => {
+		const { baseElement } = render(ToolApprovalCard, {
+			conversationId: "c1",
+			request: helperAsk({ kind: "delegate", title: "Update the notes" }),
+		});
+		expect(title(baseElement)).toContain("Helper “Update the notes”");
+	});
+
+	it("a card for the assistant's own call names no helper", () => {
+		const { baseElement } = render(ToolApprovalCard, {
+			conversationId: "c1",
+			request: helperAsk(),
+		});
+		expect(title(baseElement)).not.toContain("elper");
+	});
+
+	it("keeps the helper's name on the settled row", async () => {
+		const screen = render(ToolApprovalCard, {
+			conversationId: "c1",
+			request: helperAsk({ kind: "research", title: "Licence of A" }),
+			resolved: {
+				type: "elicitation",
+				subtype: "resolved",
+				elicitationId: "gp_1",
+				action: "accept",
+				resolution: "user",
+			} as never,
+		});
+		await expect.element(screen.getByText("Research helper")).toBeVisible();
+	});
+});

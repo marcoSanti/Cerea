@@ -29,6 +29,8 @@ import type { BuiltinTool, BuiltinToolContext, BuiltinToolResult } from "./types
 import { LOAD_TOOLS_TOOL_NAME } from "./loadToolsTool";
 import { toPrimitive } from "../mcp/toolParams";
 import { readCallReport, type CallReport } from "$lib/server/turnStats";
+import type { PausedNestedRun, SubAgentRun } from "$lib/types/SubAgentRun";
+import { isPlaywrightConfig } from "$lib/server/browser/playwrightHints";
 
 /**
  * The loop behind a sub-agent tool: a complete nested agent run on a fresh
@@ -94,6 +96,12 @@ export interface NestedAgentDeps {
 	toolApproval?: {
 		policy: "always-allow" | "manual";
 		approvedTools: ReadonlySet<string>;
+		/**
+		 * A run this turn starts may pause on a call that needs approval and ask through the turn's
+		 * card (ADR 0147), when its spec brings the means to keep the paused loop. Absent for a
+		 * background task and a scheduled run, which have nobody to ask: those refuse, as before.
+		 */
+		relay?: boolean;
 	};
 	/**
 	 * The hold on each computer's Playwright browser (ADR 0144). A sub-agent a turn starts shares the
@@ -159,6 +167,18 @@ export interface NestedAgentSpec {
 	 * absence the allowlist is what compensates for.
 	 */
 	guard?: ToolCallGuard;
+	/**
+	 * Lets a call that needs the person's approval pause the run instead of being refused (ADR 0147).
+	 * `pause` receives the loop's whole state to keep, and the call to ask about; it returns whether
+	 * the ask is now open, in which case the run stops with `{ awaitingInput: true }` and is carried
+	 * on later through `resume`. When it returns false the call is refused as without a relay.
+	 * Ignored unless the turn's `toolApproval.relay` is set.
+	 */
+	relay?: {
+		pause(paused: PausedNestedRun, ask: SubAgentCallAsk): Promise<boolean>;
+	};
+	/** Carry on a paused run: its state, and what the person decided about the call it asked on. */
+	resume?: { paused: PausedNestedRun; allow: boolean };
 	maxIterations: number;
 	/**
 	 * Cumulative tokens (every request's `total_tokens`, summed) after which the
@@ -200,6 +220,11 @@ export interface NestedAgentSpec {
  */
 export interface NestedAgentBuiltinTool extends BuiltinTool {
 	bind(deps: NestedAgentDeps): void;
+	/**
+	 * Carry on a run that paused on a call the person had to approve (ADR 0147), now that they have
+	 * answered. `ctx` is the parent call's own: the same uuid and call id the run started under.
+	 */
+	resumeRun?(run: SubAgentRun, ctx: BuiltinToolContext): Promise<BuiltinToolResult>;
 }
 
 export function isNestedAgentTool(tool: BuiltinTool): tool is NestedAgentBuiltinTool {
@@ -209,14 +234,49 @@ export function isNestedAgentTool(tool: BuiltinTool): tool is NestedAgentBuiltin
 /** What a sub-agent's refusal of an unapproved MCP tool starts with; the card and the caller key off it. */
 export const APPROVAL_REFUSAL_PREFIX = "This tool needs the person's approval";
 
+/** A call a sub-agent made that needs the person's approval, as the card shows it. */
+export interface SubAgentCallAsk {
+	/** Grant key: `server:tool`. */
+	tool: string;
+	args: Record<string, unknown>;
+	mcp: { server: string; toolName: string };
+}
+
 /**
- * The gate that stands in for the approval card inside a sub-agent. The main
- * loop meets an unapproved tool by parking the turn on a question and resuming
- * it when the person answers (`toolApproval.ts`, `resumeElicitation.ts`); a
- * sub-agent is an in-memory loop inside one tool call and cannot be parked, so
- * it never gets to ask. It may use a tool the conversation already approved
- * (or any tool under `always-allow`), and is told plainly about the rest, so
- * that it can carry on without it and say so in its answer.
+ * Whether a sub-agent's MCP call needs the person's approval, and if so what to ask. Null when it
+ * does not (the policy is always-allow, the conversation approved the tool, a connector marks it
+ * read-only: ADR 0147), when it is no connector call, and for the managed browser, which keeps its
+ * own gate and is never asked about on a sub-agent's behalf.
+ */
+export function subAgentCallAsk(
+	mapping: Record<string, McpToolMapping>,
+	approval: NestedAgentDeps["toolApproval"],
+	servers: ReadonlyArray<{ name: string; url: string }>,
+	call: { name: string; arguments: string }
+): SubAgentCallAsk | null {
+	if (approval?.policy === "always-allow") return null;
+	const entry = mapping[call.name];
+	if (!entry) return null;
+	const server = servers.find((s) => s.name === entry.server);
+	if (server && isPlaywrightConfig(server)) return null;
+	const qualified = `${entry.server}:${entry.tool}`;
+	if (approval?.approvedTools.has(qualified)) return null;
+	// A connector's read-only tool needs no card in the main chat, so a sub-agent may use it too.
+	if (runsWithoutAsking(entry, server)) return null;
+	return {
+		tool: qualified,
+		args: parseToolArguments(call.arguments) ?? {},
+		mcp: { server: entry.server, toolName: entry.tool },
+	};
+}
+
+/**
+ * The gate every MCP call of a sub-agent passes. A call the person already approved (or any call
+ * under `always-allow`, or a connector's read-only tool) goes through. Any other is refused with a
+ * message the model reads, unless the run was given a relay (ADR 0147): it then never reaches this
+ * guard unasked, because the loop pauses on it and asks through the parent turn's card first, and
+ * runs it through an always-allow copy of this guard once the person said yes. The refusal stays the
+ * last line of defence, and is all a run without a relay (a background task) ever gets.
  */
 export function createSubAgentApprovalGuard(
 	mapping: Record<string, McpToolMapping>,
@@ -345,6 +405,22 @@ async function runNestedAgentLeased(
 		approvalGuard,
 		...(spec.guard ? [spec.guard] : []),
 	].reduce(composeGuards);
+	// What a call the person said yes to runs through: the same checks, and the approval gate open.
+	// Used for that one call only, never for the rest of a round.
+	const approvedGuard = [
+		createSchemaPreflightGuard(deps.mapping),
+		createSubAgentApprovalGuard(deps.mapping, { policy: "always-allow", approvedTools: new Set() }),
+		...(spec.guard ? [spec.guard] : []),
+	].reduce(composeGuards);
+	const relay =
+		spec.relay && deps.toolApproval?.relay === true && deps.toolApproval.policy === "manual"
+			? spec.relay
+			: undefined;
+	const callAsk = (call: NormalizedToolCall) =>
+		relay && !builtinNames.has(call.name)
+			? subAgentCallAsk(deps.mapping, deps.toolApproval, deps.servers, call)
+			: null;
+	const resumed = spec.resume?.paused;
 
 	let messages: ChatCompletionMessageParam[] = [
 		// The administrator's instructions lead every sub-agent's brief too: they
@@ -353,8 +429,8 @@ async function runNestedAgentLeased(
 			role: "system",
 			content: withAdminInstructions(`${spec.systemPrompt}\n\n${UNTRUSTED_SYSTEM_LINE}`),
 		},
-		...(spec.history ?? []),
-		...(spec.task ? [{ role: "user" as const, content: spec.task }] : []),
+		...(resumed ? resumed.thread : (spec.history ?? [])),
+		...(spec.task && !resumed ? [{ role: "user" as const, content: spec.task }] : []),
 	];
 	// The thread as a surface that keeps it sees it: all but the system message.
 	const emitThread = async () => {
@@ -387,7 +463,13 @@ async function runNestedAgentLeased(
 
 	// The run's own clock. A user's Stop ends everything at once; the deadline
 	// ends the work but still lets the run answer with what it found.
-	const deadlineSignal = spec.deadlineMs ? AbortSignal.timeout(spec.deadlineMs) : undefined;
+	// Time spent waiting for the person's answer is not the run's time: a resumed run gets what is left.
+	const startedAt = Date.now();
+	const baseActiveMs = resumed?.activeMs ?? 0;
+	const activeMs = () => baseActiveMs + (Date.now() - startedAt);
+	const deadlineSignal = spec.deadlineMs
+		? AbortSignal.timeout(Math.max(1, spec.deadlineMs - baseActiveMs))
+		: undefined;
 	const runSignal =
 		ctx.abortSignal && deadlineSignal
 			? AbortSignal.any([ctx.abortSignal, deadlineSignal])
@@ -466,180 +548,48 @@ async function runNestedAgentLeased(
 		}
 	};
 
-	let totalTokens = 0;
-	let spentTokens = 0;
-	let warned = false;
-	const callCounts = new Map<string, number>();
-	let repetitionNudged = false;
-	let lengthCutRetries = 0;
+	let totalTokens = resumed?.totalTokens ?? 0;
+	let spentTokens = resumed?.spentTokens ?? 0;
+	let warned = resumed?.warned ?? false;
+	const callCounts = new Map<string, number>(resumed?.callCounts ?? []);
+	let repetitionNudged = resumed?.repetitionNudged ?? false;
+	let lengthCutRetries = resumed?.lengthCutRetries ?? 0;
 
-	emitProgress(0, spec.progress.start);
+	/** One round of calls: what runs now, and what waits on the person's say (ADR 0147). */
+	interface Round {
+		iteration: number;
+		repeatCounts: Map<string, number>;
+		/** Tool messages settled so far: refusals first, then calls in the order they ran. */
+		done: ChatCompletionMessageParam[];
+		/** Calls the allowlist rejected: reported with the first calls that run. */
+		refusedCalls: LoggedCall[];
+		immediate: NormalizedToolCall[];
+		/** Calls that need approval, in order; asked about one at a time. */
+		gated: NormalizedToolCall[];
+		/** The person's answer about `gated[0]`, when the run was resumed on it. */
+		decision?: boolean;
+	}
 
-	for (let iteration = 0; iteration < spec.maxIterations; iteration += 1) {
-		if (ctx.abortSignal?.aborted) return { error: "Aborted by user" };
-
-		const steering = (await spec.pullMessages?.()) ?? [];
-		if (steering.length > 0) {
-			messages = [...messages, ...steering.map((content) => ({ role: "user" as const, content }))];
-			await emitThread();
-		}
-
-		if (timedOut()) {
-			logger.warn({ iteration }, `[${spec.label}] time limit reached; forcing summary`);
-			emitProgress(iteration, "Time limit reached — wrapping up");
-			return forcedSummary(
-				spec.stop.timeLimit ?? spec.stop.iterationLimit,
-				spec.failure.timeLimit ?? spec.failure.iterationLimit
-			);
-		}
-		if (spec.maxTotalTokens !== undefined && spentTokens >= spec.maxTotalTokens) {
-			logger.warn(
-				{ spentTokens, iteration },
-				`[${spec.label}] token budget spent; forcing summary`
-			);
-			emitProgress(iteration, "Token budget spent — wrapping up");
-			return forcedSummary(
-				spec.stop.budget ?? spec.stop.iterationLimit,
-				spec.failure.budget ?? spec.failure.iterationLimit
-			);
-		}
-		if (totalTokens >= contextMaxAt) {
-			logger.warn(
-				{ totalTokens, iteration },
-				`[${spec.label}] context max reached; forcing summary`
-			);
-			emitProgress(iteration, "Context limit reached — wrapping up");
-			return forcedSummary(spec.stop.contextMax, spec.failure.contextMax);
-		}
-		if (!warned && totalTokens >= contextWarnAt) {
-			warned = true;
-			messages = [...messages, { role: "user", content: spec.stop.contextWarn }];
-		}
-
-		let response: Awaited<ReturnType<typeof complete>>;
-		try {
-			response = await completeWithRetry(true, iteration, runSignal);
-		} catch (err) {
-			if (ctx.abortSignal?.aborted) return { error: "Aborted by user" };
-			if (timedOut()) {
-				emitProgress(iteration, "Time limit reached — wrapping up");
-				return forcedSummary(
-					spec.stop.timeLimit ?? spec.stop.iterationLimit,
-					spec.failure.timeLimit ?? spec.failure.iterationLimit
-				);
-			}
-			const message = err instanceof Error ? err.message : String(err);
-			logger.warn({ err: message, iteration }, `[${spec.label}] sub-agent LLM call failed`);
-			const failure = classifyGatewayError(err);
-			if (failure.kind === "quota") {
-				return { error: `${spec.displayName} could not run. ${quotaNoticeForModel(failure)}` };
-			}
-			if (failure.kind === "rate_limit") return { error: spec.failure.rateLimited };
-			return { error: `${spec.displayName} agent LLM error: ${message}` };
-		}
-
-		totalTokens =
-			response.usage?.total_tokens ??
-			// No usage from this provider: a rough absolute estimate keeps the
-			// budget stop functional instead of never firing.
-			Math.ceil(JSON.stringify(messages).length / 4);
-		// Every request re-sends the context, so the sum of what each one cost
-		// is what the person is billed for the run.
-		spentTokens += totalTokens;
-
-		const msg = response.choices[0]?.message;
-		const finishReason = response.choices[0]?.finish_reason;
-		const toolCalls = msg?.tool_calls ?? [];
-		if (!msg || toolCalls.length === 0) {
-			// Cut by the output limit is not a finished summary — with reasoning
-			// models it usually died mid-think. Nudge it to answer within budget;
-			// after two cuts, surface whatever content exists rather than looping.
-			if (finishReason === "length" && lengthCutRetries < MAX_LENGTH_CUT_RETRIES) {
-				lengthCutRetries += 1;
-				logger.warn(
-					{ iteration, attempt: lengthCutRetries },
-					`[${spec.label}] response cut by the output limit; nudging to finish`
-				);
-				messages = [
-					...messages,
-					{
-						role: "assistant",
-						content:
-							msg?.content?.trim() || "(Response cut off by the output limit mid-reasoning.)",
-					},
-					{
-						role: "user",
-						content:
-							"[SYSTEM: Your previous response hit the output limit before it finished. Continue: finish the step or produce the summary now, with minimal further reasoning.]",
-					},
-				];
-				continue;
-			}
-			const content = msg?.content ?? "";
-			emitProgress(iteration + 1, spec.progress.done);
-			return content ? { resultText: content } : { error: spec.failure.noSummary };
-		}
-
-		// Wire-safe rebuild: only role/content/tool_calls go back. The raw
-		// message can carry provider fields (reasoning_content and friends)
-		// that OpenAI-compatible backends reject when echoed; content is
-		// always present — the streamed preamble, else null. Omitting the key
-		// reads as `undefined` on backends that validate presence (llmbase
-		// 400s), and "" breaks the kind that rejects empty text next to
-		// tool_calls.
-		messages = [
-			...messages,
-			{
-				role: "assistant",
-				// Same guard as the parent loop: an unparseable payload echoed back
-				// 400s every later request of the run. See withParseableArguments.
-				tool_calls: withParseableArguments(toolCalls),
-				content:
-					typeof msg.content === "string" && msg.content.trim().length > 0 ? msg.content : null,
-			},
-		];
-
-		const allowedCalls: NormalizedToolCall[] = [];
-		const refusedCalls: LoggedCall[] = [];
-		const refusals: ChatCompletionMessageParam[] = [];
-		const repeatCounts = new Map<string, number>();
-		let sawRepetition = false;
-		for (const call of toolCalls) {
-			const name = call.function?.name ?? "";
-			const rawArguments = call.function?.arguments ?? "";
-			// Counted before the allowlist splits them: a refused call repeated is
-			// the loop this log exists to make visible, and it never reaches the
-			// executor to be counted later.
-			const key = `${name}|${stableStringify(parseToolArguments(rawArguments) ?? rawArguments)}`;
-			const count = (callCounts.get(key) ?? 0) + 1;
-			callCounts.set(key, count);
-			if (count >= REPETITION_THRESHOLD) sawRepetition = true;
-			repeatCounts.set(call.id, count);
-
-			if (!availableNames.has(name)) {
-				refusals.push({
-					role: "tool",
-					tool_call_id: call.id,
-					content: `Tool '${name}' not available for ${spec.label}.`,
-				});
-				refusedCalls.push({ id: call.id, name, arguments: rawArguments, repeatCount: count });
-				continue;
-			}
-			allowedCalls.push({ id: call.id, name, arguments: rawArguments });
-		}
-
+	/** Run calls through the executor, settle their messages on the round and report each step. */
+	const runCalls = async (
+		round: Round,
+		calls: NormalizedToolCall[],
+		guard: ToolCallGuard,
+		refused: LoggedCall[] = []
+	): Promise<void> => {
+		const { iteration } = round;
 		let toolMessages: ChatCompletionMessageParam[] = [];
-		if (allowedCalls.length > 0) {
+		if (calls.length > 0) {
 			observer?.calling?.(
-				allowedCalls.map(({ id, name, arguments: args }) => ({ id, name, arguments: args }))
+				calls.map(({ id, name, arguments: args }) => ({ id, name, arguments: args }))
 			);
 			emitProgress(
 				iteration + 1,
 				// One per line: the UI renders each as its own row.
-				allowedCalls.map((call) => `▸ ${call.name} ${call.arguments.slice(0, 80)}`).join("\n")
+				calls.map((call) => `▸ ${call.name} ${call.arguments.slice(0, 80)}`).join("\n")
 			);
 			const exec = executeToolCalls({
-				calls: allowedCalls,
+				calls,
 				mapping: deps.mapping,
 				servers: deps.servers,
 				parseArgs: parseToolArguments,
@@ -648,11 +598,11 @@ async function runNestedAgentLeased(
 				abortSignal: runSignal,
 				browserLeases,
 				builtinTools: allowedBuiltins,
-				// Preflight only. The budget guard stays absent by design — the
+				// Preflight and the approval gate. The budget guard stays absent by design — the
 				// allowlist is what keeps a sub-agent from spending — but checking
 				// a call against its own schema is not a policy, it is the round
 				// trip and the iteration this run would otherwise lose.
-				guard: preflightGuard,
+				guard,
 				// No `elicitation`: the sub-agent has no chat to ask, so an
 				// input-required response comes back as an ordinary tool error.
 			});
@@ -666,15 +616,13 @@ async function runNestedAgentLeased(
 			}
 		}
 
-		messages = [
-			...messages,
-			...refusals,
+		round.done.push(
 			...toolMessages.map((message) =>
 				message.role === "tool" && typeof message.content === "string"
 					? { ...message, content: spec.truncateOutput(message.content) }
 					: message
-			),
-		];
+			)
+		);
 
 		// Refusals never reach executeToolCalls, so they carry their own name,
 		// arguments and count rather than being reconstructed from the message.
@@ -685,7 +633,7 @@ async function runNestedAgentLeased(
 					resultOf.set(message.tool_call_id, message.content);
 				}
 			}
-			for (const call of allowedCalls) {
+			for (const call of calls) {
 				const content = resultOf.get(call.id);
 				const failed = content === undefined || content.startsWith("Error: ");
 				observer.step({
@@ -700,7 +648,7 @@ async function runNestedAgentLeased(
 					...(failed && content ? { error: content.slice(7) } : {}),
 				});
 			}
-			for (const call of refusedCalls) {
+			for (const call of refused) {
 				observer.step({
 					id: call.id,
 					name: call.name,
@@ -714,15 +662,294 @@ async function runNestedAgentLeased(
 			ctx,
 			spec.label,
 			iteration,
-			allowedCalls.map((call) => ({
+			calls.map((call) => ({
 				id: call.id,
 				name: call.name,
 				arguments: call.arguments,
-				repeatCount: repeatCounts.get(call.id) ?? 1,
+				repeatCount: round.repeatCounts.get(call.id) ?? 1,
 			})),
 			toolMessages,
-			refusedCalls
+			refused
 		);
+	};
+
+	/** The person said no: the call is not run, and the model is told so it can carry on without it. */
+	const declineCall = (round: Round, call: NormalizedToolCall, ask: SubAgentCallAsk | null) => {
+		const message =
+			`The person declined to run ${ask?.tool ?? call.name}. Do not retry it. ` +
+			"Carry on with the other tools, or say in your answer that the person did not allow this step.";
+		round.done.push({ role: "tool", tool_call_id: call.id, content: `Error: ${message}` });
+		observer?.step?.({
+			id: call.id,
+			name: call.name,
+			arguments: call.arguments,
+			outcome: "refused",
+			error: message,
+		});
+		recordNestedAgentCalls(
+			ctx,
+			spec.label,
+			round.iteration,
+			[],
+			[],
+			[
+				{
+					id: call.id,
+					name: call.name,
+					arguments: call.arguments,
+					repeatCount: round.repeatCounts.get(call.id) ?? 1,
+				},
+			]
+		);
+	};
+
+	/**
+	 * Finish a round: run what needs no approval, then each call that needs it in turn. A call that
+	 * still needs the person's say pauses the run: its state is kept (`spec.relay.pause`) and the
+	 * round stays unfinished until `resume` brings the answer.
+	 */
+	const finishRound = async (round: Round): Promise<"paused" | "done"> => {
+		await runCalls(round, round.immediate, preflightGuard, round.refusedCalls);
+		let queue = round.gated;
+		let decision = round.decision;
+		while (queue.length > 0) {
+			if (ctx.abortSignal?.aborted) return "done";
+			const [call, ...rest] = queue;
+			if (decision !== undefined) {
+				// The answer is for this call alone; the next one is asked about, or runs on a grant.
+				if (decision) await runCalls(round, [call], approvedGuard);
+				else declineCall(round, call, subAgentCallAsk(deps.mapping, undefined, deps.servers, call));
+				decision = undefined;
+				queue = rest;
+				continue;
+			}
+			const ask = callAsk(call);
+			if (!ask) {
+				// Covered since it was queued (the person allowed the tool for the conversation).
+				await runCalls(round, [call], preflightGuard);
+				queue = rest;
+				continue;
+			}
+			let asked = false;
+			try {
+				asked =
+					(await relay?.pause(
+						{
+							thread: messages.slice(1),
+							iteration: round.iteration,
+							totalTokens,
+							spentTokens,
+							warned,
+							repetitionNudged,
+							lengthCutRetries,
+							callCounts: [...callCounts],
+							activeMs: activeMs(),
+							round: {
+								done: round.done,
+								waiting: queue,
+								repeatCounts: [...round.repeatCounts],
+							},
+						},
+						ask
+					)) === true;
+			} catch (err) {
+				logger.warn({ err: String(err) }, `[${spec.label}] could not pause to ask the person`);
+			}
+			if (asked) return "paused";
+			// Could not ask: refused, as for a run that has no relay.
+			await runCalls(round, [call], preflightGuard);
+			queue = rest;
+		}
+		return "done";
+	};
+
+	if (!resumed) emitProgress(0, spec.progress.start);
+
+	let resumeRound: Round | undefined = resumed
+		? {
+				iteration: resumed.iteration,
+				repeatCounts: new Map(resumed.round.repeatCounts),
+				done: [...resumed.round.done],
+				refusedCalls: [],
+				immediate: [],
+				gated: resumed.round.waiting,
+				decision: spec.resume?.allow,
+			}
+		: undefined;
+
+	for (
+		let iteration = resumed ? resumed.iteration : 0;
+		iteration < spec.maxIterations;
+		iteration += 1
+	) {
+		let round: Round;
+		let sawRepetition = false;
+		if (resumeRound) {
+			round = resumeRound;
+			resumeRound = undefined;
+			sawRepetition = [...round.repeatCounts.values()].some((n) => n >= REPETITION_THRESHOLD);
+		} else {
+			if (ctx.abortSignal?.aborted) return { error: "Aborted by user" };
+
+			const steering = (await spec.pullMessages?.()) ?? [];
+			if (steering.length > 0) {
+				messages = [
+					...messages,
+					...steering.map((content) => ({ role: "user" as const, content })),
+				];
+				await emitThread();
+			}
+
+			if (timedOut()) {
+				logger.warn({ iteration }, `[${spec.label}] time limit reached; forcing summary`);
+				emitProgress(iteration, "Time limit reached — wrapping up");
+				return forcedSummary(
+					spec.stop.timeLimit ?? spec.stop.iterationLimit,
+					spec.failure.timeLimit ?? spec.failure.iterationLimit
+				);
+			}
+			if (spec.maxTotalTokens !== undefined && spentTokens >= spec.maxTotalTokens) {
+				logger.warn(
+					{ spentTokens, iteration },
+					`[${spec.label}] token budget spent; forcing summary`
+				);
+				emitProgress(iteration, "Token budget spent — wrapping up");
+				return forcedSummary(
+					spec.stop.budget ?? spec.stop.iterationLimit,
+					spec.failure.budget ?? spec.failure.iterationLimit
+				);
+			}
+			if (totalTokens >= contextMaxAt) {
+				logger.warn(
+					{ totalTokens, iteration },
+					`[${spec.label}] context max reached; forcing summary`
+				);
+				emitProgress(iteration, "Context limit reached — wrapping up");
+				return forcedSummary(spec.stop.contextMax, spec.failure.contextMax);
+			}
+			if (!warned && totalTokens >= contextWarnAt) {
+				warned = true;
+				messages = [...messages, { role: "user", content: spec.stop.contextWarn }];
+			}
+
+			let response: Awaited<ReturnType<typeof complete>>;
+			try {
+				response = await completeWithRetry(true, iteration, runSignal);
+			} catch (err) {
+				if (ctx.abortSignal?.aborted) return { error: "Aborted by user" };
+				if (timedOut()) {
+					emitProgress(iteration, "Time limit reached — wrapping up");
+					return forcedSummary(
+						spec.stop.timeLimit ?? spec.stop.iterationLimit,
+						spec.failure.timeLimit ?? spec.failure.iterationLimit
+					);
+				}
+				const message = err instanceof Error ? err.message : String(err);
+				logger.warn({ err: message, iteration }, `[${spec.label}] sub-agent LLM call failed`);
+				const failure = classifyGatewayError(err);
+				if (failure.kind === "quota") {
+					return { error: `${spec.displayName} could not run. ${quotaNoticeForModel(failure)}` };
+				}
+				if (failure.kind === "rate_limit") return { error: spec.failure.rateLimited };
+				return { error: `${spec.displayName} agent LLM error: ${message}` };
+			}
+
+			totalTokens =
+				response.usage?.total_tokens ??
+				// No usage from this provider: a rough absolute estimate keeps the
+				// budget stop functional instead of never firing.
+				Math.ceil(JSON.stringify(messages).length / 4);
+			// Every request re-sends the context, so the sum of what each one cost
+			// is what the person is billed for the run.
+			spentTokens += totalTokens;
+
+			const msg = response.choices[0]?.message;
+			const finishReason = response.choices[0]?.finish_reason;
+			const toolCalls = msg?.tool_calls ?? [];
+			if (!msg || toolCalls.length === 0) {
+				// Cut by the output limit is not a finished summary — with reasoning
+				// models it usually died mid-think. Nudge it to answer within budget;
+				// after two cuts, surface whatever content exists rather than looping.
+				if (finishReason === "length" && lengthCutRetries < MAX_LENGTH_CUT_RETRIES) {
+					lengthCutRetries += 1;
+					logger.warn(
+						{ iteration, attempt: lengthCutRetries },
+						`[${spec.label}] response cut by the output limit; nudging to finish`
+					);
+					messages = [
+						...messages,
+						{
+							role: "assistant",
+							content:
+								msg?.content?.trim() || "(Response cut off by the output limit mid-reasoning.)",
+						},
+						{
+							role: "user",
+							content:
+								"[SYSTEM: Your previous response hit the output limit before it finished. Continue: finish the step or produce the summary now, with minimal further reasoning.]",
+						},
+					];
+					continue;
+				}
+				const content = msg?.content ?? "";
+				emitProgress(iteration + 1, spec.progress.done);
+				return content ? { resultText: content } : { error: spec.failure.noSummary };
+			}
+
+			// Wire-safe rebuild: only role/content/tool_calls go back. The raw
+			// message can carry provider fields (reasoning_content and friends)
+			// that OpenAI-compatible backends reject when echoed; content is
+			// always present — the streamed preamble, else null. Omitting the key
+			// reads as `undefined` on backends that validate presence (llmbase
+			// 400s), and "" breaks the kind that rejects empty text next to
+			// tool_calls.
+			messages = [
+				...messages,
+				{
+					role: "assistant",
+					// Same guard as the parent loop: an unparseable payload echoed back
+					// 400s every later request of the run. See withParseableArguments.
+					tool_calls: withParseableArguments(toolCalls),
+					content:
+						typeof msg.content === "string" && msg.content.trim().length > 0 ? msg.content : null,
+				},
+			];
+
+			const allowedCalls: NormalizedToolCall[] = [];
+			const refusedCalls: LoggedCall[] = [];
+			const refusals: ChatCompletionMessageParam[] = [];
+			const repeatCounts = new Map<string, number>();
+			for (const call of toolCalls) {
+				const name = call.function?.name ?? "";
+				const rawArguments = call.function?.arguments ?? "";
+				// Counted before the allowlist splits them: a refused call repeated is
+				// the loop this log exists to make visible, and it never reaches the
+				// executor to be counted later.
+				const key = `${name}|${stableStringify(parseToolArguments(rawArguments) ?? rawArguments)}`;
+				const count = (callCounts.get(key) ?? 0) + 1;
+				callCounts.set(key, count);
+				if (count >= REPETITION_THRESHOLD) sawRepetition = true;
+				repeatCounts.set(call.id, count);
+
+				if (!availableNames.has(name)) {
+					refusals.push({
+						role: "tool",
+						tool_call_id: call.id,
+						content: `Tool '${name}' not available for ${spec.label}.`,
+					});
+					refusedCalls.push({ id: call.id, name, arguments: rawArguments, repeatCount: count });
+					continue;
+				}
+				allowedCalls.push({ id: call.id, name, arguments: rawArguments });
+			}
+			const immediate: NormalizedToolCall[] = [];
+			const gated: NormalizedToolCall[] = [];
+			for (const call of allowedCalls) (callAsk(call) ? gated : immediate).push(call);
+			round = { iteration, repeatCounts, done: refusals, refusedCalls, immediate, gated };
+		}
+
+		if ((await finishRound(round)) === "paused") return { awaitingInput: true };
+		messages = [...messages, ...round.done];
 
 		if (sawRepetition && !repetitionNudged) {
 			repetitionNudged = true;
