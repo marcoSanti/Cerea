@@ -24,6 +24,10 @@ mac:
   target: [zip]
   # Unsigned for now; see docs/dev/desktop-app.md.
   identity: null
+  # The text of the system's microphone prompt (voice input). Unsigned: no entitlement is needed;
+  # if the hardened runtime is ever enabled, com.apple.security.device.audio-input is required.
+  extendInfo:
+    NSMicrophoneUsageDescription: Cerea uses the microphone when you dictate a message.
 linux:
   category: Utility
   target: [AppImage, deb]

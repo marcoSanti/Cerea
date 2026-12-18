@@ -16,12 +16,14 @@ import {
 	net,
 	session,
 	shell,
+	systemPreferences,
 	Tray,
 	WebContentsView,
 	type IpcMainInvokeEvent,
 	type WebContents,
 } from "electron";
 import { Mutex, serialize } from "./mutex.ts";
+import { permissionHandlers } from "./permissions.ts";
 import {
 	clampPanelWidth,
 	computeLayout,
@@ -129,6 +131,10 @@ import {
 
 // Test hooks exist only in an unpackaged run: a packaged app ignores these variables.
 const TEST = !app.isPackaged && process.env.CEREA_DESKTOP_TEST === "1";
+// Test only: Chromium's fake microphone and camera devices (not the fake UI: it would skip the permission handler under test), so the smoke can run getUserMedia headless.
+if (TEST) {
+	app.commandLine.appendSwitch("use-fake-device-for-media-stream");
+}
 
 // The app's own settings, and nothing else, live in userData; a test points it elsewhere.
 if (process.env.CEREA_DESKTOP_USER_DATA)
@@ -591,22 +597,17 @@ function makeCereaView(profile: Profile): WebContentsView {
 		if (ceraeOrigin(wc.getURL()) === profile.server.origin) void maybeAutoPair(profile.id);
 	});
 	const ses = session.fromPartition(ceraePartition(profile.id));
-	// What Cerea may ask the OS for: the clipboard (copy buttons) and notifications.
-	// Only the chosen server itself (not the identity provider, not a frame of another origin) is asked.
-	const granted = (perm: string, origin: string | undefined) =>
-		["clipboard-sanitized-write", "notifications"].includes(perm) &&
-		!!origin &&
-		origin === guard.origin;
-	ses.setPermissionRequestHandler((_wc, perm, cb, details) => {
-		let o: string | undefined;
-		try {
-			o = new URL(details.requestingUrl).origin;
-		} catch {
-			o = undefined;
-		}
-		cb(granted(perm, o));
+	// What Cerea may ask the OS for (see permissions.ts): the clipboard, notifications and the
+	// microphone, for the chosen server only.
+	const perms = permissionHandlers(() => guard.origin, {
+		platform: process.platform,
+		status: () => systemPreferences.getMediaAccessStatus("microphone"),
+		ask: () => systemPreferences.askForMediaAccess("microphone"),
 	});
-	ses.setPermissionCheckHandler((_wc, perm, requestingOrigin) => granted(perm, requestingOrigin));
+	ses.setPermissionRequestHandler((_wc, perm, cb, details) => perms.request(perm, details, cb));
+	ses.setPermissionCheckHandler((_wc, perm, requestingOrigin, details) =>
+		perms.check(perm, requestingOrigin, details)
+	);
 	return view;
 }
 

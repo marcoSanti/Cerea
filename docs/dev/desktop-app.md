@@ -923,3 +923,12 @@ other browser screens are the usual panel) and `page-stopped` (a tab whose rende
 purpose, with Reload). Not captured because the app's own UI never shows them: a chat file arriving
 (downloads go to the chat, a native view) and the `moved: ...` hand-back result (it goes to the task,
 not to the panel).
+
+## Microphone (voice input)
+
+The Cerea view's session grants the microphone (`media`) only to the profile's server origin, in the
+main frame, and only for audio (`desktop/src/main/permissions.ts`); video, the identity provider,
+other frames and the browser panel's session stay denied, and the permission check handler follows
+the same rule. On macOS the app asks the system (`askForMediaAccess`) first if access is not yet
+granted, and `mac.extendInfo` carries `NSMicrophoneUsageDescription`. The build is unsigned, so no
+entitlement is needed; with the hardened runtime, `com.apple.security.device.audio-input` would be.
