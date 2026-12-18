@@ -7,6 +7,14 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+## v0.90.0 — 2026-12-18
+
+Pins: Cerea `0.90.0` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.41.0`, other images unchanged.
+**To update:** `cd ~/cerea/kit && sh get-kit.sh --upgrade --version v0.90.0` (or `git pull`), then `docker compose pull && docker compose up -d`. No configuration changes; galopin is unchanged since 0.89.0.
+
+- **Live dictation (ADR 0146).** When the transcription model has a live mode (Pystino 0.41.0 lists it as `realtime_transcription`; today Mistral's Voxtral Realtime through the Mistral provider), the text grows in the composer while you speak, through Cerea's server with your own access: no audio is stored. It is never sent by itself and is marked as dictated. A model without a live mode, or any refusal, uses the file route as in 0.89.1. Same in the code agent's composer.
+- **Agent composer on phones:** the microphone, stop and send controls sit in one row and no longer overlap; the mode buttons scroll clear of them.
+
 ## v0.89.1 — 2026-12-17
 
 Pins: Cerea `0.89.1` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.40.0`, other images unchanged.
