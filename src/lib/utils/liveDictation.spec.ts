@@ -4,6 +4,7 @@ vi.mock("$app/paths", () => ({ base: "/chat" }));
 
 import { DictationWriter, LiveDictation, LiveTranscript, pcmToBase64 } from "./liveDictation";
 import { dictationAnchor } from "./dictation";
+import { LIVE_COMPLETED_EVENT, LIVE_DELTA_EVENT } from "$lib/types/liveTranscription";
 import {
 	FakeSocket,
 	FakeWorkletNode,
@@ -99,6 +100,31 @@ describe("DictationWriter", () => {
 		const next = w.put("something else entirely", "hello there");
 		expect(next.value.startsWith("something else entirely")).toBe(true);
 		expect(next.value).toContain("there");
+	});
+
+	it("lands the final words after a delta and typing: the completed text merges with what the user typed", () => {
+		const w = writer("", 0);
+		const t = new LiveTranscript();
+		t.handle({ type: LIVE_DELTA_EVENT, delta: "The launch is on Tuesday, " });
+		let draft = w.put("", t.text).value;
+		draft += " (typed)";
+		// The completed event carries the whole transcript, the delta text plus the last words.
+		t.handle({
+			type: LIVE_COMPLETED_EVENT,
+			transcript: "The launch is on Tuesday, said the mock voice.",
+		});
+		expect(w.put(draft, t.text).value).toBe(
+			"The launch is on Tuesday, said the mock voice. (typed)"
+		);
+	});
+
+	it("does not bring back words the user's own edit removed (a replace of the box counts as the user's text)", () => {
+		const w = writer("", 0);
+		let draft = w.put("", "The launch is on Tuesday,").value;
+		draft = w.put(draft, "The launch is on Tuesday, said the mock voice.").value;
+		// The box is replaced wholesale with a value that lacks the last words (e.g. a stale read).
+		draft = "The launch is on Tuesday, (typed)";
+		expect(w.apply(draft, "The launch is on Tuesday, said the mock voice.")).toBeNull();
 	});
 
 	it("takes the dictation back out on cancel when the draft is untouched, never when edited", () => {

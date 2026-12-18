@@ -322,7 +322,10 @@ test.describe("live dictation", () => {
 		await expect(box).toHaveValue(new RegExp(MOCK_LIVE_PIECES[0].trim()), { timeout: 15_000 });
 		await expect(box).toHaveValue(/is on Tuesday/, { timeout: 15_000 });
 		// Typed meanwhile: kept.
-		await box.fill(`${await box.inputValue()} (typed)`);
+		// At the live end of the box, not a read-then-fill: the next streamed words can land between
+		// the read and the fill, and the fill would then put the stale text back over them.
+		await box.press("End");
+		await box.pressSequentially(" (typed)");
 		await expect(page.getByTestId("live-dictation-text")).toBeAttached();
 
 		await page.getByRole("button", { name: "Stop dictating" }).click();
