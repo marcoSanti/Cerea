@@ -29,9 +29,17 @@
 		loading?: boolean;
 		/** Assistant-written blocks may auto-run in the execution sandbox. */
 		autorun?: boolean;
+		/** A document's read view: mermaid fences are drawn as diagrams. */
+		diagrams?: boolean;
 	}
 
-	let { content, sources = [], loading = false, autorun = false }: Props = $props();
+	let {
+		content,
+		sources = [],
+		loading = false,
+		autorun = false,
+		diagrams = false,
+	}: Props = $props();
 
 	// Lightweight blocks used for SSR and the initial client render. Full markdown
 	// rendering is deferred to the shared worker pool (or async processBlocks fallback)
@@ -93,5 +101,5 @@
 </script>
 
 {#each blocks as block, index (loading && index === blocks.length - 1 ? `stream-${index}` : block.id)}
-	<MarkdownBlock tokens={block.tokens} {loading} {autorun} />
+	<MarkdownBlock tokens={block.tokens} {loading} {autorun} {diagrams} />
 {/each}

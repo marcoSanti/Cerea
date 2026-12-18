@@ -94,6 +94,7 @@ import {
 import { configuredBackend } from "$lib/server/fetching";
 import { getCapabilities as getDocumentCapabilities } from "$lib/server/documents/client";
 import { approvalStateFor, resolveToolApprovalPolicy } from "../toolApprovalPolicy";
+import { resumeAnsweredSubAgents } from "../builtinTools/subAgentApprovals";
 import { schedulesEnabled } from "$lib/server/schedules/limits";
 import { toPrimitive } from "./toolParams";
 import { agentSessionsOffer, AGENT_SESSION_TOOL_NAMES } from "../builtinTools/agentSessionTools";
@@ -320,6 +321,8 @@ type RunMcpFlowInnerArgs = RunMcpFlowContext & {
 	abortController?: AbortController;
 	promptedAt?: Date;
 	browserLeases: BrowserLeaseScope;
+	/** Only carry on the helpers that paused on an approval (ADR 0147), then end: no model round. */
+	resumeSubAgentsOnly?: boolean;
 };
 
 async function* runMcpFlowInner({
@@ -340,6 +343,7 @@ async function* runMcpFlowInner({
 	adminInstructions,
 	abortSignal,
 	abortController,
+	resumeSubAgentsOnly,
 	promptedAt,
 }: RunMcpFlowInnerArgs): AsyncGenerator<MessageUpdate, McpFlowResult, undefined> {
 	// Helper to check if generation should be aborted via DB polling
@@ -1027,9 +1031,14 @@ async function* runMcpFlowInner({
 			mcpTools: shapedMcpTools,
 			hostBuiltinTools: builtinTools,
 			contextLengthTokens: targetContextLength,
-			// A sub-agent never gets to park the turn on an approval card: it may
-			// use what this conversation already approved, and is refused the rest.
-			toolApproval: { policy: toolApprovalPolicy, approvedTools },
+			// A sub-agent uses what this conversation already approved. For the rest it pauses and asks
+			// through this turn's card, which parks (ADR 0147); a scheduled run has nobody to ask, so
+			// there it is refused.
+			toolApproval: {
+				policy: toolApprovalPolicy,
+				approvedTools,
+				relay: toolApprovalPolicy === "manual" && !locals?.scheduledRun,
+			},
 			// A delegate of this turn shares the turn's hold on the browser: it is not another task.
 			browserLeases,
 		};
@@ -1039,6 +1048,21 @@ async function* runMcpFlowInner({
 				tool.bind(nestedAgentDeps);
 				nestedAgentNames.add(tool.name);
 			}
+		}
+
+		// A turn resumed after the person answered a helper's approval: the helpers carry on first,
+		// and their results are written to the turn before the model is asked anything.
+		if (resumeSubAgentsOnly) {
+			if (messageId) {
+				yield* resumeAnsweredSubAgents({
+					conversationId: conv._id,
+					messageId,
+					generationId,
+					tools: builtinTools,
+					abortSignal,
+				});
+			}
+			return "completed";
 		}
 
 		const parseArgs = parseToolArguments;

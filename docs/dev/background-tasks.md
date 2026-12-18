@@ -33,8 +33,10 @@ durable record. Files:
   current context. The turn continues the branch holding the task's origin
   (`wakeParent`). Same cap (20 per chat per hour) and same background-grant check.
 
-**Approvals.** A sub-agent cannot park on a card the way the chat's loop does.
-A tool that needs the user's approval is refused inside the run
+**Approvals.** A background task has no turn to park (a turn's sub-agent does:
+[plan-and-subagents.md](plan-and-subagents.md#approvals), ADR 0147), so its
+`NestedAgentSpec` carries no `relay`. A tool that needs the user's approval is
+refused inside the run
 (`createSubAgentApprovalGuard`); a run that was refused something ends
 `needs_user` with the tools named in `blocked`. The woken chat can ask for them
 on its own card, and `task_send` continues the task once they are approved.

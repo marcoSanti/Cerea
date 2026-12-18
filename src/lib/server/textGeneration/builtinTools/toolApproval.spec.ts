@@ -26,7 +26,7 @@ describe("openToolApprovalPrompt (ADR 0075)", () => {
 			queue: [],
 		});
 
-		expect(opened).toEqual({ opened: true });
+		expect(opened).toMatchObject({ opened: true });
 
 		const emitted = updates.find(isMessageElicitationRequestUpdate);
 		expect(emitted?.toolUuid).toBe("call-uuid");

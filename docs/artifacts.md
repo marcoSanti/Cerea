@@ -107,14 +107,15 @@ An administrator can set the brand colour, font and logo under
 A Markdown document can be downloaded as a **Word** file or a **PDF**, and everything the document editor can
 write comes with it:
 
-| In the document                                  | In Word                                             | In the PDF                         |
-| ------------------------------------------------ | --------------------------------------------------- | ---------------------------------- |
-| Headings, bold, italic, ~~strikethrough~~, links | the same, as real Word styles                       | the same                           |
-| Formulas (`$x^2$`, `$$ ... $$`)                  | **real Word equations** you can edit (not pictures) | typeset as in the chat (see below) |
-| Task lists (`- [ ]`, `- [x]`)                    | Word check boxes you can tick                       | boxes                              |
-| Pictures added in the editor                     | embedded pictures                                   | embedded pictures                  |
-| Tables, with bold, links and formulas in cells   | Word tables, alignment kept                         | the same                           |
-| Code, quotes, dividers, nested lists             | Code and Quote styles, a rule, real numbering       | the same; code in colour           |
+| In the document                                  | In Word                                                     | In the PDF                         |
+| ------------------------------------------------ | ----------------------------------------------------------- | ---------------------------------- |
+| Headings, bold, italic, ~~strikethrough~~, links | the same, as real Word styles                               | the same                           |
+| Formulas (`$x^2$`, `$$ ... $$`)                  | **real Word equations** you can edit (not pictures)         | typeset as in the chat (see below) |
+| Task lists (`- [ ]`, `- [x]`)                    | Word check boxes you can tick                               | boxes                              |
+| Pictures added in the editor                     | embedded pictures                                           | embedded pictures                  |
+| Diagrams (a code block in language `mermaid`)    | a **picture** of the diagram, its source as the description | a picture of the diagram           |
+| Tables, with bold, links and formulas in cells   | Word tables, alignment kept                                 | the same                           |
+| Code, quotes, dividers, nested lists             | Code and Quote styles, a rule, real numbering               | the same; code in colour           |
 
 - **Formulas in Word.** Common LaTeX becomes a Word equation: fractions, powers and indices, roots, sums,
   products and integrals with their limits, limits, Greek letters, brackets, matrices, `cases`, aligned
@@ -124,6 +125,10 @@ write comes with it:
   and tables, with page numbers) where an administrator runs the [document converter](office.md) (the stack's
   `office` profile). Without it the PDF is made by the document service: the same content, with formulas drawn as
   pictures (matrices and aligned equations are shown as LaTeX source there).
+- **Diagrams** are drawn by the stack's [page renderer](browser.md) (the `fetch` profile), with the Mermaid
+  library bundled in Cerea: nothing is fetched from the internet. Where no renderer is deployed, or a diagram
+  does not parse, it stays a code block with its source and the export says so. A document takes at most 20
+  pictures and diagrams together. A shared document's page shows its diagrams the same way.
 - **Pictures** must be in the document itself (pasted or uploaded in the editor, stored with the conversation).
   A link to a picture on the web is refused with a message, because an export never fetches anything from the
   internet.

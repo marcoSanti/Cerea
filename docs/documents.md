@@ -26,6 +26,11 @@ In your own chat, press **Edit** at the top of the pane.
 - A formula **on its own line** is a **code block** whose language is **LaTeX**:
   add a code block (or type `/` and choose **Equation block**), choose **LaTeX** in
   the block's language list, and the formula shows drawn under its code.
+- A **diagram** is a code block whose language is **mermaid** (a flowchart, a sequence
+  diagram, and the rest of [Mermaid](https://mermaid.js.org)'s kinds): the diagram shows drawn
+  under its source, and is drawn again a moment after you stop typing. If the source does not
+  parse, the block says so under the code. When you read the document (and on its shared page)
+  the diagram shows alone, in the light or dark theme; Word and PDF downloads carry it as a picture.
 - **Done** saves your changes and closes the editor. **Cancel** closes it without
   saving (it asks first if you typed something). If you leave the document in
   another way (you open another one, or close the pane), what you typed is saved.

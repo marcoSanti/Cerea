@@ -93,6 +93,11 @@ export interface ElicitationRequestPayload {
 	childSessionId?: string;
 	childTitle?: string | null;
 	/**
+	 * Set when the asker is one of the chat's own helpers (a `delegate` or `research` sub-agent,
+	 * ADR 0147): the card names it, since the tool and its arguments alone do not say who wants it.
+	 */
+	helper?: { kind: "delegate" | "research"; title: string };
+	/**
 	 * A browser approval's ask (ADR 0116, ADR 0144): the sentence the card shows ("Click 'Pay €120' on
 	 * shop.example.com") and, when the runtime could take one, a picture of the element. The card
 	 * reads this in place of the tool name and arguments; `toolApproval` is still set, so every
@@ -203,9 +208,22 @@ export interface PendingToolApprovalCall extends PendingCallBase {
 	 * being refused outright). Popped one at a time as each prompt resolves.
 	 */
 	queue: QueuedApprovalCall[];
+	/**
+	 * Set when the call is a sub-agent's (ADR 0147): the run that is paused on it. An answer does not
+	 * run the call here; it records the decision on that run, which carries on when the turn resumes.
+	 * `toolUuid` and `toolCallId` are then the parent's `delegate` or `research` call.
+	 */
+	subAgent?: SubAgentAsk;
 	/** Who the turn belongs to, so the deny-timeout sweep can resume with no request to read an identity from. */
 	userId?: ObjectId;
 	sessionId?: string;
+}
+
+/** The helper a paused tool call belongs to. */
+export interface SubAgentAsk {
+	runId: string;
+	kind: "delegate" | "research";
+	title: string;
 }
 
 /** One call waiting behind the currently-shown tool-approval prompt. */
@@ -215,4 +233,6 @@ export interface QueuedApprovalCall {
 	tool: string;
 	args: Record<string, unknown>;
 	mcp?: { server: string; toolName: string };
+	/** A paused sub-agent's call (ADR 0147), when the queued call is one. */
+	subAgent?: SubAgentAsk;
 }

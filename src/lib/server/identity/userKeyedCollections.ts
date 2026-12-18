@@ -1080,6 +1080,16 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 			eraseByOwnerOrConversation(collections.parkedCalls, "userId", userId, ctx),
 	},
 	{
+		name: "subAgentRuns",
+		owner: "conversationId (userId is only the identity a resume acts as)",
+		mergeRule: "follows-conversation",
+		eraseRule: "by-conversation",
+		// A paused helper's thread (ADR 0147): short-lived (a TTL on `createdAt`), and it only
+		// ever resumes as the person whose turn it belongs to.
+		merge: async () => 0,
+		erase: (_userId, ctx) => eraseByConversation(collections.subAgentRuns, ctx),
+	},
+	{
 		name: "nestedAgentCalls",
 		owner: "conversationId (carries no owner field of its own)",
 		mergeRule: "follows-conversation",
