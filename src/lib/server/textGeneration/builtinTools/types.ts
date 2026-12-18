@@ -2,6 +2,40 @@ import type { ObjectId } from "mongodb";
 import type { OpenAiTool } from "$lib/server/mcp/tools";
 import type { MessageUpdate } from "$lib/types/MessageUpdate";
 import type { ElicitationSink } from "$lib/server/mcp/elicitation";
+import type { BridgeCallOutcome, BridgeToolView } from "$lib/server/codeExecution/toolBridge";
+
+/** A call a code run makes that needs the person's approval, as the card shows it. */
+export interface NestedApprovalTarget {
+	toolUuid: string;
+	/** Grant key: server-qualified for an MCP tool, else the builtin's name. */
+	tool: string;
+	args: Record<string, unknown>;
+	mcp?: { server: string; toolName: string };
+}
+
+export type NestedApprovalDecision =
+	{ allow: true; forConversation?: boolean } | { allow: false; reason: string };
+
+/**
+ * The conversation's tools as code in a sandbox may call them (ADR 0141, code mode). Handed to a
+ * builtin by `executeToolCalls`, which owns the turn's tool set, approval state, blocker and
+ * guard: a call made here takes the same path a model's call takes, as the same user.
+ */
+export interface NestedTools {
+	/** The tools this turn offers to code (the turn's own set, minus what code may not call). */
+	list(): BridgeToolView[];
+	call(
+		name: string,
+		args: Record<string, unknown>,
+		options: {
+			/** The `execute_code` call the nested one belongs to. */
+			parentUuid: string;
+			/** Asked when the call needs the person's approval; the run waits for the answer. */
+			ask: (target: NestedApprovalTarget) => Promise<NestedApprovalDecision>;
+			signal?: AbortSignal;
+		}
+	): Promise<BridgeCallOutcome>;
+}
 
 /** A picture a tool shows the model (look_doc's pages). */
 export interface BuiltinToolImage {
@@ -61,6 +95,8 @@ export interface BuiltinToolContext {
 	 * making a 30s network call keeps going long after its result is discarded.
 	 */
 	abortSignal?: AbortSignal;
+	/** Present when the turn can run a code run's calls (code mode): see `NestedTools`. */
+	nestedTools?: NestedTools;
 }
 
 /**

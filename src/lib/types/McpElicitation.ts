@@ -214,6 +214,13 @@ export interface PendingToolApprovalCall extends PendingCallBase {
 	 * `toolUuid` and `toolCallId` are then the parent's `delegate` or `research` call.
 	 */
 	subAgent?: SubAgentAsk;
+	/**
+	 * Set when the call is one a code run makes through its `tools` module (ADR 0141): the run is
+	 * live in a sandbox, waiting for this answer, and the turn is not parked on it. An answer is
+	 * recorded here and read by the waiting run; nothing is resumed, and the deny-timeout sweep
+	 * leaves the prompt to the run, which ends it at its own limit.
+	 */
+	codeRun?: { executionId: string };
 	/** Who the turn belongs to, so the deny-timeout sweep can resume with no request to read an identity from. */
 	userId?: ObjectId;
 	sessionId?: string;

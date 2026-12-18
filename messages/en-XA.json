@@ -2428,6 +2428,21 @@
 	"chat.tool.size_mb": "[{value} ḾƁ]",
 	"chat.tool.spawned": "[Śþáŵńéď]",
 	"chat.tool.spawning": "[Śþáŵńíńǧ]",
+	"chat.code_mode.calls": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "[{count} ťóóľ ćáľľ ḿáďé ƀý ťȟíś ćóďé]",
+				"countPlural=other": "[{count} ťóóľ ćáľľś ḿáďé ƀý ťȟíś ćóďé]"
+			}
+		}
+	],
 	"chat.tool_calls.called": [
 		{
 			"declarations": [

@@ -2267,6 +2267,16 @@
 	"chat.tool.size_mb": "{value} MB",
 	"chat.tool.spawned": "Spawned",
 	"chat.tool.spawning": "Spawning",
+	"chat.code_mode.calls": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} tool call made by this code",
+				"countPlural=other": "{count} tool calls made by this code"
+			}
+		}
+	],
 	"chat.tool_calls.called": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],

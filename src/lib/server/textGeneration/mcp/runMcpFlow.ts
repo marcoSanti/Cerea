@@ -94,6 +94,7 @@ import {
 import { configuredBackend } from "$lib/server/fetching";
 import { getCapabilities as getDocumentCapabilities } from "$lib/server/documents/client";
 import { approvalStateFor, resolveToolApprovalPolicy } from "../toolApprovalPolicy";
+import { codeModeAvailable } from "$lib/server/codeExecution/codeMode";
 import { resumeAnsweredSubAgents } from "../builtinTools/subAgentApprovals";
 import { schedulesEnabled } from "$lib/server/schedules/limits";
 import { toPrimitive } from "./toolParams";
@@ -1776,6 +1777,8 @@ async function* runMcpFlowInner({
 					browserLeases,
 					...(locals?.token ? { gatewayToken: locals.token } : {}),
 					builtinTools,
+					// Code mode (ADR 0141): a code run may call this turn's tools, the set the model was sent.
+					...(codeModeAvailable() ? { toolDefinitions: oaTools } : {}),
 					guard,
 					toolBlocker,
 					// Pictures a tool returns are fitted to the same image limits as the user's attachments.

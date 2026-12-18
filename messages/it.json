@@ -2298,6 +2298,16 @@
 	"chat.tool.size_mb": "{value} MB",
 	"chat.tool.spawned": "Avviata",
 	"chat.tool.spawning": "Avvio in corso",
+	"chat.code_mode.calls": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} chiamata a uno strumento fatta da questo codice",
+				"countPlural=other": "{count} chiamate a strumenti fatte da questo codice"
+			}
+		}
+	],
 	"chat.tool_calls.called": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],
