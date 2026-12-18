@@ -235,3 +235,21 @@ describe("a deleted conversation's turn records", () => {
 		}
 	});
 });
+
+describe("a deleted conversation's paused helpers", () => {
+	afterEach(async () => {
+		await collections.subAgentRuns.deleteMany({});
+	});
+
+	it("are removed with it, and only its own", async () => {
+		const gone = new ObjectId();
+		const kept = new ObjectId();
+		await collections.subAgentRuns.insertMany([
+			{ runId: "r-gone", conversationId: gone, thread: [{ role: "user", content: "secret" }] },
+			{ runId: "r-kept", conversationId: kept, thread: [] },
+		] as never);
+		await deleteConversationStorage(gone);
+		expect(await collections.subAgentRuns.countDocuments({ conversationId: gone })).toBe(0);
+		expect(await collections.subAgentRuns.countDocuments({ conversationId: kept })).toBe(1);
+	});
+});
