@@ -112,11 +112,7 @@ def _roundtrip(body: dict) -> dict:
                 raise ToolsUnavailable("the run ended before the call was answered")
             time.sleep(delay)
             delay = min(_POLL_MAX, delay * 1.5)
-        try:
-            with open(res, "rb") as f:
-                reply = json.loads(f.read())
-        except ValueError as exc:
-            raise ToolError(f"the chat's answer could not be read ({exc})") from exc
+        reply = _read_answer(res)
     finally:
         with _state:
             _inflight -= 1
@@ -130,6 +126,19 @@ def _roundtrip(body: dict) -> dict:
     if not isinstance(reply, dict):
         raise ToolError("the chat's answer was not understood")
     return reply
+
+
+def _read_answer(path: str) -> dict:
+    """The answer file exists as soon as the chat starts writing it: read until it parses."""
+    last: Exception | None = None
+    for _ in range(100):
+        try:
+            with open(path, "rb") as f:
+                return json.loads(f.read())
+        except ValueError as exc:  # still being written
+            last = exc
+            time.sleep(0.02)
+    raise ToolError(f"the chat's answer could not be read ({last})")
 
 
 def begin_run(run: str | None) -> None:

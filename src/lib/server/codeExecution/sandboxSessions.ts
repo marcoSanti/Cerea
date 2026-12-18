@@ -21,6 +21,12 @@ import {
 } from "$lib/server/sandbox/client";
 import { MOUNT_ROOT, OUTPUT_ROOT } from "$lib/utils/execution/protocol";
 import { outcomeFieldsSchema } from "./outcomeSchema";
+import {
+	BRIDGE_EXEC_EXTRA_SECONDS,
+	serveBridge,
+	type BridgeHandler,
+	type BridgeRelay,
+} from "./toolBridge";
 
 /** The surface of `SandboxClient` this module needs, so a test can stand in for the manager. */
 export type SandboxApi = Pick<
@@ -58,6 +64,11 @@ export interface SessionRunRequest {
 	figuresSource: string;
 	/** The files the code may read, in /mnt/data. */
 	files: StageFile[];
+	/**
+	 * Code mode (ADR 0141): answers the run's calls to the conversation's tools. Present only for a
+	 * run that uses them; the run then also gets the time its calls spend waiting.
+	 */
+	bridge?: BridgeHandler;
 }
 
 /** A file the code wrote to the output folder, with its bytes. */
@@ -296,23 +307,46 @@ export class SandboxSessions {
 			await this.verify(session);
 			await this.stage(session, request.files);
 			let exec: SandboxExecResult;
+			let relay: BridgeRelay | undefined;
 			try {
-				exec = await this.client.exec(
-					session.leaseId,
-					{
-						cmd: ["python", "/opt/execd/run.py"],
-						stdin: JSON.stringify({
-							code: request.code,
-							timeout: request.timeoutSeconds,
-							figures: request.figuresSource,
-						}),
-						// The daemon enforces the run's limit itself, and run.py kills it past a grace;
-						// this is the manager's own backstop on top of both.
-						timeoutSeconds: request.timeoutSeconds + 30,
-					},
-					session.owner
-				);
+				if (request.bridge) {
+					relay = await serveBridge({
+						api: this.client,
+						leaseId: session.leaseId,
+						owner: session.owner,
+						handler: request.bridge,
+					});
+				}
+				const execute = (extraSeconds: number) =>
+					this.client.exec(
+						session.leaseId,
+						{
+							cmd: ["python", "/opt/execd/run.py"],
+							stdin: JSON.stringify({
+								code: request.code,
+								timeout: request.timeoutSeconds,
+								figures: request.figuresSource,
+								...(relay ? { bridge: { run: relay.runId } } : {}),
+							}),
+							// The daemon enforces the run's limit itself, and run.py kills it past a grace;
+							// this is the manager's own backstop on top of both. A run that calls tools
+							// is also given the time its calls wait (the run's own clock stops then).
+							timeoutSeconds: request.timeoutSeconds + 30 + extraSeconds,
+						},
+						session.owner
+					);
+				try {
+					exec = await execute(relay ? BRIDGE_EXEC_EXTRA_SECONDS : 0);
+				} catch (err) {
+					// A manager whose longest command is shorter than the run plus the waiting time.
+					if (relay && err instanceof SandboxError && err.code === "bad_timeout") {
+						exec = await execute(0);
+					} else throw err;
+				}
+				await relay?.stop();
+				relay = undefined;
 			} catch (err) {
+				await relay?.stop();
 				if (err instanceof SandboxError && err.code === "oom_killed") {
 					// The manager saw the kernel's out-of-memory kill and has released the sandbox
 					// (its reservation is free); the next call starts a fresh one.
