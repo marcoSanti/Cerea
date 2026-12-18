@@ -228,7 +228,7 @@
 		}
 	}
 
-	// Arriving at #tool-approvals (the composer shield's "Per-tool settings"):
+	// Arriving at #tool-approvals (the composer shield's "Default for new chats"):
 	// scroll the settings pane only, never the fixed app shell.
 	// Once the pane has revealed: the anchor is inside content that is hidden until then.
 	let anchored = false;

@@ -564,7 +564,7 @@ describe("ChatInput: composer toolbar order and attach-menu cascade", () => {
 			expect(items).toHaveLength(2);
 			expect(items[0]).toContain("Ask");
 			expect(items[1]).toContain("Allow");
-			expect(document.body.textContent).toContain("Per-tool settings…");
+			expect(document.body.textContent).toContain("Default for new chats…");
 		});
 
 		it("choosing Allow in a chat PATCHes the override, never the settings", async () => {
