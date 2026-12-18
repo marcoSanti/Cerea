@@ -274,24 +274,39 @@ export async function transcribeAudio(options: TranscribeOptions): Promise<Trans
 		};
 	}
 
-	const form = new FormData();
-	form.set("file", new Blob([bytes as BlobPart], { type: mime }), filename);
-	form.set("model", model);
-	// `verbose_json` carries the language and duration where the provider has them.
-	form.set("response_format", "verbose_json");
-	// A language code ("en", "pt-BR"); anything longer is not one.
-	if (options.language) form.set("language", options.language.trim().slice(0, 16));
+	const buildForm = (format: "verbose_json" | "json") => {
+		const form = new FormData();
+		form.set("file", new Blob([bytes as BlobPart], { type: mime }), filename);
+		form.set("model", model);
+		// `verbose_json` carries the language and duration where the provider has them.
+		form.set("response_format", format);
+		// A language code ("en", "pt-BR"); anything longer is not one.
+		if (options.language) form.set("language", options.language.trim().slice(0, 16));
+		return form;
+	};
+	const call = (format: "verbose_json" | "json") =>
+		gateway.postForm<TranscriptionAnswer>(token, "audio/transcriptions", buildForm(format), {
+			timeoutMs: TRANSCRIPTION_TIMEOUT_MS,
+			headers: options.billHeaders,
+		});
 
 	try {
-		const answer = await gateway.postForm<TranscriptionAnswer>(
-			token,
-			"audio/transcriptions",
-			form,
-			{
-				timeoutMs: TRANSCRIPTION_TIMEOUT_MS,
-				headers: options.billHeaders,
+		let answer: TranscriptionAnswer;
+		try {
+			answer = await call("verbose_json");
+		} catch (err) {
+			// Some servers (vLLM serving Voxtral) only know the plain JSON form and refuse
+			// `verbose_json` with a 400: ask again for the plain one, which has the text.
+			if (
+				err instanceof GatewayCallFailed &&
+				err.status === 400 &&
+				/verbose_json/i.test(err.message)
+			) {
+				answer = await call("json");
+			} else {
+				throw err;
 			}
-		);
+		}
 		const text = cleanText(answer.text);
 		const seconds = Number(answer.usage?.audio_duration_seconds ?? answer.duration);
 		return {

@@ -194,6 +194,28 @@ describe("transcribeAudio", () => {
 		expect((form.get("file") as File).name).toBe("a.mp3");
 	});
 
+	it("asks again for plain JSON when the server refuses verbose_json (vLLM Voxtral)", async () => {
+		postForm
+			.mockRejectedValueOnce(
+				new GatewayCallFailed(
+					400,
+					"Currently do not support verbose_json for voxtral-mini-4b-realtime"
+				)
+			)
+			.mockResolvedValueOnce({ text: "hello there" });
+		const out = await transcribeAudio({
+			bytes: new Uint8Array([1, 2, 3]),
+			mime: "audio/webm",
+			filename: "dictation.webm",
+			token: "tok",
+			model: "voxtral-mini-4b-realtime",
+		});
+		expect(out).toMatchObject({ ok: true, text: "hello there" });
+		expect(postForm).toHaveBeenCalledTimes(2);
+		expect((postForm.mock.calls[0][2] as FormData).get("response_format")).toBe("verbose_json");
+		expect((postForm.mock.calls[1][2] as FormData).get("response_format")).toBe("json");
+	});
+
 	it("treats a transcript of dots as empty", async () => {
 		postForm.mockResolvedValue({ text: "..." });
 		const result = await transcribeAudio({
