@@ -879,6 +879,77 @@ for larger models, use a GPU: the example has commented-out CUDA variants
 (not tested by the kit). The model volumes only cache downloads, so there is
 nothing to back up.
 
+### Local models on a GPU (live speech to text, a decision model)
+
+`tools/models/compose.gpu.example.yaml` runs two vLLM servers on one NVIDIA card
+(an A30, 24 GB, was tested; Ampere or newer, BF16 and INT8, nothing needs FP8):
+
+- `voxtral`: Voxtral Mini 4B Realtime (`mistralai/Voxtral-Mini-4B-Realtime-2602`,
+  Apache-2.0, BF16), for file transcription and for live transcription. About 8
+  GB to download.
+- `guardian`: IBM Granite Guardian 4.1 8B (Apache-2.0), a model that answers
+  yes or no to a question about a text, served from a community INT8 (W8A8)
+  build because the BF16 model does not leave room for Voxtral. About 9 GB. It is
+  the *decision model* behind Pystino's `/v1/decisions` route, for instance as the
+  reviewer of a coding agent's tool calls.
+
+Both are pinned (vLLM `v0.35.0`, the INT8 build to a commit), reachable only on
+the stack's network (no host port, no API key), capped in CPU and memory and run
+without capabilities. It needs the NVIDIA driver and the NVIDIA Container
+Toolkit on the host (`docker info` lists an `nvidia` runtime). `voxtral` builds
+a three-line image on your machine (vLLM plus the `soundfile` and `soxr`
+libraries Voxtral needs, which vLLM's own image lacks), so run it from this
+directory:
+
+```sh
+docker compose -f compose.yaml -f tools/models/compose.gpu.example.yaml up -d --build voxtral guardian
+```
+
+(or put `COMPOSE_FILE=compose.yaml:tools/models/compose.gpu.example.yaml` in
+`.env`). The first start downloads the weights into the `local-models-hf` volume
+and compiles; the healthchecks allow 10 minutes. `guardian` starts after
+`voxtral` is healthy, because each server measures the card's free memory when it
+starts.
+
+**Memory is the constraint.** vLLM takes a fixed share of the card's memory for
+each server (`--gpu-memory-utilization`), and the two must sum to under 1:
+`voxtral` 0.49 (11.3 GiB measured) and `guardian` 0.45 (10.3 GiB), 21.7 GiB of a
+24 GiB card, nothing idle to spare. Voxtral's attention cache is large (about
+1.2 MB for each 80 ms of audio), so within 0.49 it holds one unbroken stream of
+about **2 minutes** (`--max-model-len 1536`). Pystino ends a live *turn* at
+each commit and starts the next on a new stream, so dictation and captions that
+pause are unaffected; an uninterrupted monologue of more than two minutes is
+cut. On a larger card, or with the guardian elsewhere, raise
+`VOXTRAL_GPU_MEMORY_UTILIZATION` and `VOXTRAL_MAX_MODEL_LEN` (Voxtral alone at 0.65
+holds a one-hour stream). The guardian judges texts of up to 4,096 tokens
+(`GUARDIAN_MAX_MODEL_LEN`), one or two at a time. Set `VOXTRAL_GPU` and
+`GUARDIAN_GPU` to different card indexes to give each its own.
+
+In the Pystino console (Admin, Providers and Models):
+
+1. Add a provider of type **vLLM** with base URL `http://voxtral:8000/v1` and no
+   key, and a model of kind **Transcription**, upstream name
+   `voxtral-mini-4b-realtime`. Its price is zero (a self-hosted provider needs
+   none). For live transcription add the feature `realtime_transcription` to the
+   model (its page, **Other features**): Pystino cannot tell from vLLM which model
+   has the live route, so you say it, and it is honoured on vLLM and OpenAI
+   providers only. Dictation in Cerea then shows the text as you speak; without it
+   the file route is used.
+2. Add a second provider of type **vLLM** with base URL `http://guardian:8000/v1`
+   and a model of kind **Decision**, upstream name `granite-guardian-4.1-8b` (the
+   name must contain `granite-guardian-4`: it selects Granite Guardian's judging
+   format). Grant it to the group that may use it, or make it public. `POST
+   /v1/decisions` with `predicate` questions then answers with the probability of
+   yes against no (this needs a Pystino release with decision models on yes/no
+   models; see its documentation, "Decision models").
+
+Measured on the A30 (45 s of a LibriVox reading): file transcription 8.8 s (45 s
+of audio, about 5x real time); live transcription's first text 0.9 s after the
+audio starts and the last 0.45 s after it ends; a judgement of two questions about
+a tool call 0.25 s, about 350 prompt tokens. The INT8 build of the guardian is a
+third party's (not IBM's) and was checked on a few examples here, not benchmarked
+against IBM's BF16 model: judge it on your own cases before relying on it.
+
 ## Artifact share links
 
 A user can share one frozen version of an artifact by a link (the artifact panel's **Share link…**; ADR 0120), to signed-in users of this deployment or to anyone. **Signed-in links always live on the app's own origin**, at `https://<host>/s/<token>` (the visitor's normal session decides, and a visitor without one is sent to sign in and back). **Anyone's links** use the address you choose with `./configure`:

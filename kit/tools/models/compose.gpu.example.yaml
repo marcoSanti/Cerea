@@ -1,0 +1,138 @@
+# Local models on one NVIDIA GPU: live speech to text and a decision (judge) model,
+# two vLLM servers sharing one 24 GB card. Optional, and independent of
+# compose.override.example.yaml (embeddings and CPU speech to text): include this
+# file with -f, or name it in COMPOSE_FILE in .env, then
+#
+#   docker compose -f compose.yaml -f tools/models/compose.gpu.example.yaml up -d --build voxtral guardian
+#
+# (the README, "Local models on a GPU", has the Pystino console steps). Run it from
+# the kit directory: the build path below is relative to it.
+#
+#   voxtral   Voxtral Mini 4B Realtime (mistralai/Voxtral-Mini-4B-Realtime-2602,
+#             Apache-2.0, BF16). File transcription at /v1/audio/transcriptions and
+#             live transcription at /v1/realtime (13 languages, about 480 ms delay).
+#   guardian  IBM Granite Guardian 4.1 8B (ibm-granite/granite-guardian-4.1-8b,
+#             Apache-2.0), served from a community INT8 (SmoothQuant + GPTQ W8A8)
+#             build of it, because the 8B model in BF16 (16 GB) does not leave room
+#             for Voxtral on a 24 GB card. A judge: it answers yes/no to a question
+#             about a text, and Pystino turns the probabilities into a decision.
+#
+# What it needs: an NVIDIA driver and the NVIDIA Container Toolkit (the `nvidia`
+# runtime) on the host, and an Ampere or newer card with about 24 GB (an A30 was
+# tested; this is INT8 and BF16, nothing needs FP8). Both models are public and
+# need no Hugging Face token; set HF_TOKEN in .env only if downloads are rate
+# limited. The first start downloads about 9 GB and 9.5 GB into the cache volume.
+#
+# Both listen on the stack's own network only, so the gateway reaches them as
+# http://voxtral:8000/v1 and http://guardian:8000/v1. No host port, no API key, no
+# proxy route. (To try one from the host, add `ports: ["127.0.0.1:8001:8000"]`.)
+# The image is pinned: a restart never pulls a new release.
+#
+# Memory. vLLM takes `--gpu-memory-utilization` of the card's memory as a hard
+# budget for everything it holds on it (weights, activations, KV cache), so the two
+# fractions must sum to less than 1, and the card must be idle of other jobs. The
+# guardian starts after voxtral is healthy, because each server measures the free
+# memory when it starts. Measured on an A30 (24 GiB):
+#   voxtral   0.49  11.3 GiB: 8.4 GiB of weights, about 1.4 GiB of activations, 2.2
+#             GiB of KV cache. Voxtral's KV cache is large (about 1.2 MB per 80 ms
+#             of audio), so this holds ONE uninterrupted stream of about 2 minutes
+#             (--max-model-len 1536, 1,800 tokens of cache). A session is a series
+#             of turns and each turn is its own stream, so dictation and live
+#             captions that pause are fine; one unbroken monologue over 2 minutes
+#             is not. Voxtral alone could take 0.65 and a one-hour stream.
+#   guardian  0.45  10.3 GiB: 9.0 GiB of weights, 0.8 GiB of KV cache (4,608
+#             tokens: a judged text of up to 4,096 tokens, one at a time).
+# Together 0.94, 21.7 GiB: there is no slack on a 24 GiB card, which is why the
+# lengths are this small. A card with more memory can raise both fractions and
+# `--max-model-len`; a second card lets each model have one to itself
+# (set VOXTRAL_GPU and GUARDIAN_GPU to different card indexes).
+services:
+  voxtral:
+    # vLLM's image plus the audio libraries Voxtral needs (vllm-audio/Dockerfile,
+    # three lines): built on this machine, published nowhere, so a plain
+    # `docker compose pull` skips it (see the MCP example).
+    build: ./tools/models/vllm-audio
+    image: cerea-vllm-audio:0.35.0
+    pull_policy: never
+    restart: unless-stopped
+    runtime: nvidia
+    command:
+      - mistralai/Voxtral-Mini-4B-Realtime-2602
+      - --served-model-name=voxtral-mini-4b-realtime
+      - --host=0.0.0.0
+      - --port=8000
+      # Mistral's own checkpoint format (params.json and consolidated.safetensors):
+      # the one vLLM has a native Voxtral Realtime implementation for. Named
+      # explicitly, so it does not depend on vLLM recognising the repository.
+      - --tokenizer-mode=mistral
+      - --config-format=mistral
+      - --load-format=mistral
+      - '--compilation-config={"cudagraph_mode":"PIECEWISE"}'
+      - --gpu-memory-utilization=${VOXTRAL_GPU_MEMORY_UTILIZATION:-0.49}
+      # One text token is 80 ms of audio, so 1536 is about 2 minutes of one
+      # stream (see Memory above). The model's own default is 131072 (3 hours).
+      - --max-model-len=${VOXTRAL_MAX_MODEL_LEN:-1536}
+      - --max-num-seqs=${VOXTRAL_MAX_NUM_SEQS:-4}
+    environment:
+      NVIDIA_VISIBLE_DEVICES: ${VOXTRAL_GPU:-all}
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+      VLLM_DISABLE_COMPILE_CACHE: "1"
+      # HF_TOKEN: ${HF_TOKEN}      # only if Hugging Face rate-limits the download
+    volumes:
+      - local-models-hf:/root/.cache/huggingface
+    shm_size: 2g
+    cpus: ${VOXTRAL_CPUS:-4}
+    mem_limit: ${VOXTRAL_MEM_LIMIT:-16g}
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 600s             # the first start downloads the model and compiles
+
+  guardian:
+    image: ${VLLM_IMAGE:-vllm/vllm-openai:v0.35.0}
+    restart: unless-stopped
+    runtime: nvidia
+    depends_on:
+      voxtral:
+        condition: service_healthy
+    command:
+      # A community quantisation (not IBM's) of ibm-granite/granite-guardian-4.1-8b:
+      # SmoothQuant + GPTQ, INT8 weights and activations, compressed-tensors, which
+      # vLLM runs on Ampere with no flag. Pinned to a commit, so what runs is what
+      # was checked. IBM publishes no INT8 build.
+      - marcusnogueira/granite-guardian-4.1-8b-smoothquant-w8a8
+      - --revision=d7b5761947c2eb8a9fe0d06a6c68badd34ca17e0
+      # The name Pystino sees. It must contain "granite-guardian-4": Pystino picks
+      # Granite Guardian's judging format from it.
+      - --served-model-name=granite-guardian-4.1-8b
+      - --host=0.0.0.0
+      - --port=8000
+      - --gpu-memory-utilization=${GUARDIAN_GPU_MEMORY_UTILIZATION:-0.45}
+      # A judged text and its criterion: 4096 tokens, the most this card's cache holds.
+      - --max-model-len=${GUARDIAN_MAX_MODEL_LEN:-4096}
+      - --max-num-seqs=${GUARDIAN_MAX_NUM_SEQS:-2}
+    environment:
+      NVIDIA_VISIBLE_DEVICES: ${GUARDIAN_GPU:-all}
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+      # HF_TOKEN: ${HF_TOKEN}      # only if Hugging Face rate-limits the download
+    volumes:
+      - local-models-hf:/root/.cache/huggingface
+    shm_size: 2g
+    cpus: ${GUARDIAN_CPUS:-4}
+    mem_limit: ${GUARDIAN_MEM_LIMIT:-16g}
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 600s
+
+volumes:
+  # Downloaded weights only: safe to delete, nothing to back up.
+  local-models-hf:
