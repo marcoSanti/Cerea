@@ -75,6 +75,7 @@ const ALL_COLLECTIONS: Record<string, boolean> = {
 	mcpElicitations: true, // conversation-keyed, no owner field of its own
 	parkedCalls: true,
 	nestedAgentCalls: true, // conversation-keyed, no owner field of its own
+	subAgentRuns: true, // conversation-keyed (a paused helper's loop, ADR 0147); userId is only the identity a resume acts as
 	settings: true,
 	users: false, // the account itself, not user-keyed content
 	sessions: true,

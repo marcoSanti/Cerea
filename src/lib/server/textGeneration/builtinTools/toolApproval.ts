@@ -2,7 +2,11 @@ import { randomUUID } from "crypto";
 import { ObjectId } from "mongodb";
 import { collections } from "$lib/server/database";
 import { logger } from "$lib/server/logger";
-import type { ElicitationRequestPayload, QueuedApprovalCall } from "$lib/types/McpElicitation";
+import type {
+	ElicitationRequestPayload,
+	QueuedApprovalCall,
+	SubAgentAsk,
+} from "$lib/types/McpElicitation";
 import type { ElicitationSink } from "$lib/server/mcp/elicitation";
 import { getElicitationTimeoutMs } from "$lib/server/mcp/elicitationConfig";
 import { MessageElicitationUpdateType, MessageUpdateType } from "$lib/types/MessageUpdate";
@@ -11,6 +15,20 @@ import { MessageElicitationUpdateType, MessageUpdateType } from "$lib/types/Mess
 export const TOOL_APPROVAL_SCOPE_FIELD = "scope";
 export const TOOL_APPROVAL_ONCE = "once";
 export const TOOL_APPROVAL_CONVERSATION = "conversation";
+
+const turnLocks = new Map<string, Promise<unknown>>();
+
+/** Runs `task` after every earlier task with the same key has finished. */
+function withTurnLock<T>(key: string, task: () => Promise<T>): Promise<T> {
+	const previous = turnLocks.get(key) ?? Promise.resolve();
+	const run = previous.then(task, task);
+	const tail = run.catch(() => undefined);
+	turnLocks.set(key, tail);
+	void tail.then(() => {
+		if (turnLocks.get(key) === tail) turnLocks.delete(key);
+	});
+	return run;
+}
 
 /**
  * Parks a call gated by the global tool-approval policy
@@ -35,6 +53,7 @@ export async function openToolApprovalPrompt({
 	args,
 	mcp,
 	queue,
+	subAgent,
 	userId,
 	sessionId,
 }: {
@@ -47,71 +66,122 @@ export async function openToolApprovalPrompt({
 	args: Record<string, unknown>;
 	mcp?: { server: string; toolName: string };
 	queue: QueuedApprovalCall[];
+	/**
+	 * The helper the call belongs to (ADR 0147). The card names it, and an answer is recorded on the
+	 * paused run instead of running the call. Only one card of a turn shows at a time: a helper's ask
+	 * made while another is open waits in that one's queue, and `queued` says so.
+	 */
+	subAgent?: SubAgentAsk;
 	userId?: ObjectId;
 	sessionId?: string;
-}): Promise<{ opened: boolean; reason?: string }> {
-	const elicitationId = randomUUID();
-	const expiresAt = new Date(Date.now() + getElicitationTimeoutMs());
-	const request: ElicitationRequestPayload = {
-		elicitationId,
-		server: tool,
-		mode: "form",
-		message: `The assistant wants to call ${tool}.`,
-		fields: [
-			{
-				kind: "select",
-				name: TOOL_APPROVAL_SCOPE_FIELD,
-				title: "Allow this call?",
-				required: true,
-				multiple: false,
-				options: [
-					{ value: TOOL_APPROVAL_ONCE, label: "Allow this one call" },
-					{
-						value: TOOL_APPROVAL_CONVERSATION,
-						label: "Allow this tool for the rest of the conversation",
-					},
-				],
-			},
-		],
-		toolApproval: { tool, args },
-	};
-	const now = new Date();
+}): Promise<{ opened: boolean; queued?: boolean; elicitationId?: string; reason?: string }> {
+	// Helpers of one turn run side by side in one process: which of them opens the card and which
+	// queues behind it is decided one at a time, or both would find nothing open and show a card.
+	if (!subAgent) {
+		return openPrompt();
+	}
+	return withTurnLock(`${sink.conversationId}:${messageId}`, openPrompt);
 
-	try {
-		await collections.mcpElicitations.insertOne({
-			_id: new ObjectId(),
-			elicitationId,
-			conversationId: sink.conversationId,
-			...(sink.generationId ? { generationId: sink.generationId } : {}),
-			status: "pending",
-			request,
-			expiresAt,
-			pending: {
-				kind: "tool-approval",
+	async function openPrompt(): Promise<{
+		opened: boolean;
+		queued?: boolean;
+		elicitationId?: string;
+		reason?: string;
+	}> {
+		if (subAgent) {
+			const entry: QueuedApprovalCall = {
+				toolUuid,
+				toolCallId,
 				tool,
 				args,
-				messageId,
-				toolCallId,
-				toolUuid,
-				queue,
 				...(mcp ? { mcp } : {}),
-				...(userId ? { userId } : {}),
-				...(sessionId ? { sessionId } : {}),
-			},
-			createdAt: now,
-			updatedAt: now,
-		});
-	} catch (err) {
-		logger.error({ err, tool }, "[tool-approval] failed to record prompt");
-		return { opened: false, reason: "could not be recorded" };
-	}
+				subAgent,
+			};
+			try {
+				// Atomic: an ask answered a moment ago matches nothing, and this one opens its own card.
+				const carrier = await collections.mcpElicitations.updateOne(
+					{
+						conversationId: sink.conversationId,
+						status: "pending",
+						"pending.kind": "tool-approval",
+						"pending.messageId": messageId,
+						expiresAt: { $gt: new Date() },
+					},
+					{ $push: { "pending.queue": { $each: [entry, ...queue] } } } as never
+				);
+				if (carrier.matchedCount > 0) return { opened: true, queued: true };
+			} catch (err) {
+				logger.error({ err, tool }, "[tool-approval] failed to queue behind an open prompt");
+				return { opened: false, reason: "could not be recorded" };
+			}
+		}
+		const elicitationId = randomUUID();
+		const expiresAt = new Date(Date.now() + getElicitationTimeoutMs());
+		const request: ElicitationRequestPayload = {
+			elicitationId,
+			server: tool,
+			mode: "form",
+			message: subAgent
+				? `A helper wants to call ${tool}.`
+				: `The assistant wants to call ${tool}.`,
+			fields: [
+				{
+					kind: "select",
+					name: TOOL_APPROVAL_SCOPE_FIELD,
+					title: "Allow this call?",
+					required: true,
+					multiple: false,
+					options: [
+						{ value: TOOL_APPROVAL_ONCE, label: "Allow this one call" },
+						{
+							value: TOOL_APPROVAL_CONVERSATION,
+							label: "Allow this tool for the rest of the conversation",
+						},
+					],
+				},
+			],
+			toolApproval: { tool, args },
+			...(subAgent ? { helper: { kind: subAgent.kind, title: subAgent.title } } : {}),
+		};
+		const now = new Date();
 
-	sink.emit({
-		type: MessageUpdateType.Elicitation,
-		subtype: MessageElicitationUpdateType.Request,
-		request,
-		expiresAt: expiresAt.getTime(),
-		toolUuid,
-	});
-	return { opened: true };
+		try {
+			await collections.mcpElicitations.insertOne({
+				_id: new ObjectId(),
+				elicitationId,
+				conversationId: sink.conversationId,
+				...(sink.generationId ? { generationId: sink.generationId } : {}),
+				status: "pending",
+				request,
+				expiresAt,
+				pending: {
+					kind: "tool-approval",
+					tool,
+					args,
+					messageId,
+					toolCallId,
+					toolUuid,
+					queue,
+					...(subAgent ? { subAgent } : {}),
+					...(mcp ? { mcp } : {}),
+					...(userId ? { userId } : {}),
+					...(sessionId ? { sessionId } : {}),
+				},
+				createdAt: now,
+				updatedAt: now,
+			});
+		} catch (err) {
+			logger.error({ err, tool }, "[tool-approval] failed to record prompt");
+			return { opened: false, reason: "could not be recorded" };
+		}
+
+		sink.emit({
+			type: MessageUpdateType.Elicitation,
+			subtype: MessageElicitationUpdateType.Request,
+			request,
+			expiresAt: expiresAt.getTime(),
+			toolUuid,
+		});
+		return { opened: true, elicitationId };
+	}
 }

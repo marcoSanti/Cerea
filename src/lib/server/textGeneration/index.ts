@@ -82,6 +82,42 @@ export async function* textGeneration(ctx: TextGenerationContext) {
 	}
 }
 
+/**
+ * Carry on the helpers (sub-agents) of a parked turn that paused on an approval and now have the
+ * person's answer (ADR 0147), and stop there: no model round. The caller then runs the turn
+ * normally if none of them asked again. The helpers need the turn's request plumbing, which only
+ * the tool flow builds, so this runs it as far as that and no further.
+ */
+export async function* resumeSubAgents(
+	ctx: TextGenerationContext
+): AsyncGenerator<MessageUpdate, void, undefined> {
+	const messages = await withArtifactEdits(ctx.conv._id, ctx.messages);
+	const processed = await preprocessMessages(
+		messages,
+		ctx.conv._id,
+		modelReadsImages(ctx.model, ctx.forceMultimodal),
+		ctx.conv.messages,
+		ctx.model.contextLength
+	);
+	yield* runMcpFlow({
+		model: ctx.model,
+		conv: ctx.conv,
+		messages: processed,
+		forceMultimodal: ctx.forceMultimodal,
+		forceTools: ctx.forceTools,
+		reasoningEffort: ctx.reasoningEffort,
+		reasoningOverride: ctx.reasoningOverride,
+		artifactsOverride: ctx.artifactsOverride,
+		locals: ctx.locals,
+		abortSignal: ctx.abortController.signal,
+		abortController: ctx.abortController,
+		promptedAt: ctx.promptedAt,
+		generationId: ctx.generationId,
+		messageId: ctx.messageId,
+		resumeSubAgentsOnly: true,
+	});
+}
+
 async function* textGenerationWithoutTitle(
 	ctx: TextGenerationContext,
 	done: AbortController
