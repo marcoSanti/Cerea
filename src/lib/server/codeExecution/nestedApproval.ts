@@ -98,7 +98,9 @@ export async function askNestedApproval(options: {
 			}
 			return { allow: true, ...(forConversation ? { forConversation: true } : {}) };
 		}
-		if (!row || signal.aborted || Date.now() >= deadline) {
+		// The card's own expiry counts too: past it the click is refused, so waiting on is pointless.
+		const limit = Math.min(deadline, row?.expiresAt?.getTime() ?? Infinity);
+		if (!row || signal.aborted || Date.now() >= limit) {
 			// Closed by compare-and-set, so an answer that lands in the same instant wins or loses once.
 			const closed = await collections.mcpElicitations.updateOne(
 				{ elicitationId, conversationId, status: "pending" },
