@@ -1,39 +1,56 @@
 {
-  "id": "claude",
-  "display_name": "Claude Code (ACP adapter)",
-  "pin": "claude-agent-acp",
-  "binary": {
-    "install_dir": "galopin-claude",
-    "path": "node_modules/.bin/claude-agent-acp",
-    "override_env": "GALOPIN_CLAUDE_ACP_BIN"
-  },
-  "env": {
-    "strip_prefixes": [
-      "ANTHROPIC_", "CLAUDE_CODE_USE_", "CLAUDE_CODE_SKIP_", "CLAUDE_CODE_OAUTH_TOKEN", "AWS_BEARER_TOKEN_BEDROCK",
-      "OPENAI_", "AZURE_OPENAI_", "OPENROUTER_", "GEMINI_", "GOOGLE_API_KEY", "MISTRAL_", "XAI_", "GROQ_", "DEEPSEEK_",
-      "CEREBRAS_", "LITELLM_", "OLLAMA_"
-    ],
-    "set": {
-      "DISABLE_AUTOUPDATER": "1",
-      "DISABLE_TELEMETRY": "1",
-      "DISABLE_ERROR_REPORTING": "1",
-      "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"
-    },
-    "loopback_no_proxy": true
-  },
-  "wiring": {
-    "type": "env",
-    "env": {
-      "ANTHROPIC_BASE_URL": "{proxy_url}",
-      "ANTHROPIC_AUTH_TOKEN": "{proxy_token}",
-      "ANTHROPIC_API_KEY": "",
-      "ANTHROPIC_CUSTOM_HEADERS": "",
-      "CLAUDE_CODE_USE_BEDROCK": "0",
-      "CLAUDE_CODE_USE_VERTEX": "0",
-      "CLAUDE_CODE_USE_FOUNDRY": "0",
-      "AWS_BEARER_TOKEN_BEDROCK": ""
-    }
-  },
-  "modes": {"safe": "default", "hidden": ["acceptEdits", "bypassPermissions", "dontAsk", "auto"]},
-  "flags": {"compact_command": "/compact"}
+	"id": "claude",
+	"display_name": "Claude Code (ACP adapter)",
+	"pin": "claude-agent-acp",
+	"binary": {
+		"install_dir": "galopin-claude",
+		"path": "node_modules/.bin/claude-agent-acp",
+		"override_env": "GALOPIN_CLAUDE_ACP_BIN"
+	},
+	"env": {
+		"strip_prefixes": [
+			"ANTHROPIC_",
+			"CLAUDE_CODE_USE_",
+			"CLAUDE_CODE_SKIP_",
+			"CLAUDE_CODE_OAUTH_TOKEN",
+			"AWS_BEARER_TOKEN_BEDROCK",
+			"OPENAI_",
+			"AZURE_OPENAI_",
+			"OPENROUTER_",
+			"GEMINI_",
+			"GOOGLE_API_KEY",
+			"MISTRAL_",
+			"XAI_",
+			"GROQ_",
+			"DEEPSEEK_",
+			"CEREBRAS_",
+			"LITELLM_",
+			"OLLAMA_"
+		],
+		"set": {
+			"DISABLE_AUTOUPDATER": "1",
+			"DISABLE_TELEMETRY": "1",
+			"DISABLE_ERROR_REPORTING": "1",
+			"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"
+		},
+		"loopback_no_proxy": true
+	},
+	"wiring": {
+		"type": "env",
+		"env": {
+			"ANTHROPIC_BASE_URL": "{proxy_url}",
+			"ANTHROPIC_AUTH_TOKEN": "{proxy_token}",
+			"ANTHROPIC_API_KEY": "",
+			"ANTHROPIC_CUSTOM_HEADERS": "",
+			"CLAUDE_CODE_USE_BEDROCK": "0",
+			"CLAUDE_CODE_USE_VERTEX": "0",
+			"CLAUDE_CODE_USE_FOUNDRY": "0",
+			"AWS_BEARER_TOKEN_BEDROCK": ""
+		}
+	},
+	"modes": {
+		"safe": "default",
+		"hidden": ["acceptEdits", "bypassPermissions", "dontAsk", "auto"]
+	},
+	"flags": { "compact_command": "/compact" }
 }

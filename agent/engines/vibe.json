@@ -1,44 +1,60 @@
 {
-  "id": "vibe",
-  "display_name": "Mistral Vibe",
-  "pin": "vibe",
-  "home_dir": "vibe",
-  "min_context": 13334,
-  "binary": {
-    "install_dir": "galopin-vibe",
-    "path": "venv/bin/python",
-    "args": ["-m", "vibe.acp.entrypoint"],
-    "override_env": "GALOPIN_VIBE_BIN",
-    "override_args": []
-  },
-  "env": {
-    "strip_prefixes": [
-      "VIBE_", "MISTRAL_", "OPENAI_", "ANTHROPIC_", "AZURE_OPENAI_", "GEMINI_", "GOOGLE_API_KEY",
-      "OLLAMA_", "OPENROUTER_", "XAI_", "GROQ_", "DEEPSEEK_", "CEREBRAS_", "LITELLM_"
-    ],
-    "set": {
-      "VIBE_HOME": "{home}",
-      "PYTHONUNBUFFERED": "1",
-      "PYTHONDONTWRITEBYTECODE": "1"
-    },
-    "loopback_no_proxy": true
-  },
-  "wiring": {
-    "type": "config-file",
-    "provider_id": "galopin",
-    "dirs": ["", "logs"],
-    "files": [
-      {"path": "config.toml", "template": "vibe/config.toml.tmpl"}
-    ]
-  },
-  "modes": {"safe": "ask", "hidden": ["accept-edits", "auto-approve", "smart-approve"]},
-  "flags": {
-    "compact_command": "/compact",
-    "efforts": true, "effort_default": "off",
-    "mcp_http": true,
-    "rewind": true, "fork": true, "subagents": true,
-    "hidden_commands": ["reload"]
-  },
-  "model_source": "vibe-config-toml",
-  "extensions": ["vibe-efforts", "vibe-trust", "vibe-instructions"]
+	"id": "vibe",
+	"display_name": "Mistral Vibe",
+	"pin": "vibe",
+	"home_dir": "vibe",
+	"min_context": 13334,
+	"binary": {
+		"install_dir": "galopin-vibe",
+		"path": "venv/bin/python",
+		"args": ["-m", "vibe.acp.entrypoint"],
+		"override_env": "GALOPIN_VIBE_BIN",
+		"override_args": []
+	},
+	"env": {
+		"strip_prefixes": [
+			"VIBE_",
+			"MISTRAL_",
+			"OPENAI_",
+			"ANTHROPIC_",
+			"AZURE_OPENAI_",
+			"GEMINI_",
+			"GOOGLE_API_KEY",
+			"OLLAMA_",
+			"OPENROUTER_",
+			"XAI_",
+			"GROQ_",
+			"DEEPSEEK_",
+			"CEREBRAS_",
+			"LITELLM_"
+		],
+		"set": {
+			"VIBE_HOME": "{home}",
+			"PYTHONUNBUFFERED": "1",
+			"PYTHONDONTWRITEBYTECODE": "1"
+		},
+		"loopback_no_proxy": true
+	},
+	"wiring": {
+		"type": "config-file",
+		"provider_id": "galopin",
+		"dirs": ["", "logs"],
+		"files": [{ "path": "config.toml", "template": "vibe/config.toml.tmpl" }]
+	},
+	"modes": {
+		"safe": "ask",
+		"hidden": ["accept-edits", "auto-approve", "smart-approve"]
+	},
+	"flags": {
+		"compact_command": "/compact",
+		"efforts": true,
+		"effort_default": "off",
+		"mcp_http": true,
+		"rewind": true,
+		"fork": true,
+		"subagents": true,
+		"hidden_commands": ["reload"]
+	},
+	"model_source": "vibe-config-toml",
+	"extensions": ["vibe-efforts", "vibe-trust", "vibe-instructions"]
 }

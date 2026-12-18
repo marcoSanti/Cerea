@@ -22,8 +22,8 @@ func TestEngineManifestGoldenFiles(t *testing.T) {
 	p1, _ := gooseProviderJSON("127.0.0.1:1234", "sec<&>", gooseModels(gm), true)
 	p2, _ := gooseProviderJSON("127.0.0.1:1234", "sec", nil, false)
 	for name, got := range map[string]string{
-		"g1.json": string(p1),
-		"g2.json": string(p2),
+		"g1.json.golden": string(p1),
+		"g2.json.golden": string(p2),
 		"g3.yaml": gooseEngineConfigYAML("a"),
 		"v1.toml": vibeConfigTOML("127.0.0.1:1234", "sec", vibeModels(gm)),
 		"v2.toml": vibeConfigTOML("127.0.0.1:1234", "sec", nil),
