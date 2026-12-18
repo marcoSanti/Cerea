@@ -120,3 +120,30 @@ guidance tells the model to keep these references when it rewrites a document.
 `@floating-ui/*` and others) are all MIT. KaTeX (MIT), CodeMirror (MIT) and DOMPurify
 (MPL-2.0 OR Apache-2.0) were already dependencies. Adding the package needs `npm install
 --force` because of an existing peer-dependency conflict in the repository.
+
+## Mermaid diagrams (C273)
+
+A code block in language `mermaid` is a diagram everywhere a document is shown or exported.
+
+- **One setup**: `utils/mermaid/config.ts` (`securityLevel: "strict"`, no click callbacks, `htmlLabels: false`,
+  `neutral` or `dark` theme), used by the read view, the editor, the server renderer and the shared page. The
+  Mermaid artifact's own sandboxed frame has the same settings but loads Mermaid from the CDN (that frame has no
+  build); everything else bundles the `mermaid` package (a lazy chunk, loaded by the first diagram).
+- **Read view**: `MarkdownRenderer diagrams` (the pane passes it) draws a closed fence with
+  `MermaidDiagram.svelte`; a diagram that does not parse shows its source and a short reason. The chat's own
+  code blocks keep the preview button.
+- **Editor**: Crepe's code-block preview (`renderPreview`, `previewDiagram` in `markdownEditor.ts`): the drawing
+  under the source, redrawn 350 ms after the last keystroke; Crepe sanitises the SVG. Undo, copy and paste are
+  the code block's own.
+- **Exports** (`server/documents/diagrams.ts`, `mermaidRender.ts`): each closed fence is drawn to a PNG (light
+  theme, twice the screen resolution) by the stack's boxed browser (`PLAYWRIGHT_WS_ENDPOINT`, the same
+  `route.fulfill` jail as the slides PDF: the page is served from memory, every other request is aborted, the
+  CSP allows only the two scripts served there, the source reaches the page as data) and put back as a picture
+  whose description is the source; the pictures then follow the picture rules (`nativeExport.ts`). No renderer,
+  a failure or a diagram that does not parse leaves the code block and adds a note. The document service itself
+  draws nothing: a fence that reaches it stays a code block with a note. Why this renderer: Gotenberg's Chromium
+  runs without JavaScript, a Node-side DOM cannot measure text, and a render in the page would have to travel
+  with every download link and miss every export that does not start in the page.
+- **Shared page** (`server/sharing/diagrams.ts`): the viewer runs no script, so the diagrams are drawn by the
+  same renderer, kept in a small cache by source, and embedded as `data:` pictures.
+- **Not done**: a Markdown deck's (`slides`) diagrams, and a PDF at vector quality (the PNGs are at 2x).

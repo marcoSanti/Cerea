@@ -309,9 +309,10 @@ def test_the_fixture_exports_both_ways() -> None:
     md = FIXTURE.read_text()
     report, data = build("docx", md)
     assert report["verify"]["ok"]
-    assert not report.get("notes")  # Word takes every formula
+    # Word takes every formula; the only note is the diagrams, which this service shows as source
+    assert len(report["notes"]) == 1 and "mermaid diagram" in report["notes"][0]
     d = docx.Document(io.BytesIO(data))
-    assert len([p for p in d.paragraphs if p.style.name.startswith("Heading")]) == 7
+    assert len([p for p in d.paragraphs if p.style.name.startswith("Heading")]) == 8
     assert len(d.tables) == 1
     assert len(xp(data, "//m:oMath")) == 11  # 3 inline, 6 display, 1 in a task, 1 in a table cell
     assert len(xp(data, "//m:oMathPara")) == 6
@@ -320,6 +321,8 @@ def test_the_fixture_exports_both_ways() -> None:
     assert xp(data, "//w:tc//m:oMath")  # a formula in a table cell
     assert len(xp(data, "//w:strike")) >= 3
     assert len(xp(data, "//w:p[w:pPr/w:pBdr/w:bottom]")) == 1  # the divider
+    text_all = "".join(xp(data, "//w:t/text()"))
+    assert "graph TD" in text_all and "sequenceDiagram" in text_all  # the diagrams stay readable as source
 
     report, pdf = build("pdf", md)
     assert report["verify"]["ok"]
@@ -418,3 +421,27 @@ def test_raw_html_is_still_refused_but_br_is_a_line_break() -> None:
         build("docx", "a <!-- c --> b")
     assert runs("a<br/>b")[0]["text"] == "a\nb"
     build("docx", "x < y and a <b")  # a stray angle bracket is text
+
+
+# ---- Mermaid diagrams (the app draws them; this service keeps what it is given) ---------------------
+
+
+def test_a_mermaid_fence_is_source_in_a_code_block_with_a_note_never_dropped() -> None:
+    _meta, blocks, notes = markdown_blocks("# T\n\n```mermaid\ngraph TD\n  A-->B\n```\n\nafter")
+    code = [b for b in blocks if b["type"] == "code"]
+    assert code and code[0]["language"] == "mermaid" and "A-->B" in code[0]["text"]
+    assert len(notes) == 1 and "mermaid diagram" in notes[0]
+    report, data = build("docx", "```mermaid\ngraph TD\n  A-->B\n```")
+    assert "A-->B" in "".join(xp(data, "//w:t/text()"))
+    assert any("mermaid diagram" in n for n in report["notes"])
+
+
+def test_a_drawn_diagram_is_a_picture_whose_description_is_its_source_in_word() -> None:
+    source = "graph TD  A(Start) --> B(Finish)"
+    md = f"![Diagram: {source}]({DATA_URL})"
+    report, data = build("docx", md)
+    assert len(xp(data, "//w:drawing")) == 1
+    assert xp(data, "//w:drawing//@descr") == [f"Diagram: {source}"]
+    assert not report.get("notes")
+    pdf_report, _pdf = build("pdf", md)
+    assert pdf_report["verify"]["ok"] and not pdf_report.get("notes")

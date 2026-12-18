@@ -533,7 +533,9 @@ nothing fetched). When the editor gains a feature, add it to both paths and to t
 `documents/tests/data/native-document.md` (`test_native_exports.py` and `nativeExport.integration.spec.ts` export it
 every way); a feature an export cannot do is named in the result's `notes`, never dropped silently. Pictures are
 fetched by the exporter (a `data:` image or a reference the caller resolves), never by a converter; an address on
-the web is refused.
+the web is refused. Mermaid fences are drawn by `server/documents/diagrams.ts` (the `fetch` profile's browser,
+`mermaidRender.ts`, bundled Mermaid, nothing fetched) and embedded as pictures in every export; without a renderer
+the fence stays a code block and `notes` says so.
 
 Full reference: [docs/dev/document-tools.md](docs/dev/document-tools.md).
 

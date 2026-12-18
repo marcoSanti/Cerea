@@ -6,6 +6,8 @@
  * browser. `preserveSource` keeps every block the user did not touch byte-identical.
  */
 import type { Ctx } from "@milkdown/kit/ctx";
+import { isMermaidLanguage } from "./mermaid/config";
+import { isDark, renderDiagram } from "./mermaid/render";
 
 /**
  * A document that starts with a front-matter block (`---` ... `---`): the block is set aside before
@@ -68,6 +70,13 @@ export interface EditorLabels {
 	link: string;
 	linkConfirm: string;
 	linkPlaceholder: string;
+	/** The code block's preview (a drawn diagram, a formula): its heading and the Hide / Edit toggle. */
+	preview: string;
+	previewHide: string;
+	previewEdit: string;
+	diagramDrawing: string;
+	diagramError: (reason: string) => string;
+	diagramErrorGeneric: string;
 }
 
 export interface MarkdownEditor {
@@ -132,7 +141,16 @@ export async function createMarkdownEditor(
 				buildTopBar: (builder: { getGroup: (key: string) => { group: { items: unknown[] } } }) =>
 					useInlineEquation(builder.getGroup("block").group.items, "math", insertInlineEquation),
 			},
-			[Crepe.Feature.CodeMirror]: { languages: [latex.latexLanguage] },
+			[Crepe.Feature.CodeMirror]: {
+				languages: [latex.latexLanguage],
+				// A mermaid block shows its diagram under the source (the formula blocks do the same).
+				renderPreview: (language: string, content: string, apply: (value: string | null) => void) =>
+					previewDiagram(language, content, apply, labels),
+				previewLabel: labels.preview,
+				previewLoading: labels.diagramDrawing,
+				previewToggleText: (previewOnly: boolean) =>
+					previewOnly ? labels.previewEdit : labels.previewHide,
+			},
 			[Crepe.Feature.Toolbar]: {
 				latexLabel: labels.inlineEquation,
 				buildToolbar: (builder: { getGroup: (key: string) => { group: { items: unknown[] } } }) =>
@@ -299,6 +317,39 @@ export async function createMarkdownEditor(
 		onChange: (fn) => void listeners.push(fn),
 		focus: () => (root.querySelector(".ProseMirror") as HTMLElement | null)?.focus(),
 	};
+}
+
+/** The wait after the last keystroke before a diagram is drawn again. */
+export const DIAGRAM_DEBOUNCE_MS = 350;
+
+const escapeText = (text: string) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/**
+ * The preview of a mermaid code block (Crepe's `renderPreview`): the diagram, drawn again a moment after
+ * the source stops changing. `undefined` tells Crepe the answer comes later through `apply`; any other
+ * language has no preview from here (the formula blocks have theirs). Crepe sanitises the SVG itself.
+ */
+export function previewDiagram(
+	language: string,
+	content: string,
+	apply: (value: string | null) => void,
+	labels: Pick<EditorLabels, "diagramError" | "diagramErrorGeneric">
+): null | undefined {
+	if (!isMermaidLanguage(language)) return null;
+	if (content.trim().length === 0) return null;
+	const dark = isDark();
+	setTimeout(() => {
+		void renderDiagram(content, dark).then((made) => {
+			apply(
+				made.ok
+					? made.svg
+					: `<p class="diagram-error" role="alert">${escapeText(
+							made.error ? labels.diagramError(made.error) : labels.diagramErrorGeneric
+						)}</p>`
+			);
+		});
+	}, DIAGRAM_DEBOUNCE_MS);
+	return undefined;
 }
 
 /**

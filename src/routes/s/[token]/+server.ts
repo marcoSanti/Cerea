@@ -15,6 +15,8 @@ import {
 	signInRedirect,
 	viewerOf,
 } from "$lib/server/sharing/serve";
+import { sharedDiagrams } from "$lib/server/sharing/diagrams";
+import { withoutFileRefs } from "$lib/utils/documentFiles";
 import {
 	downloadName,
 	isSandboxedShare,
@@ -36,9 +38,19 @@ export const GET: RequestHandler = async (event) => {
 	await countShareView(share, viewerOf(event));
 
 	const prefix = `${prefixFor(event)}/${token}`;
+	const snapshot = share.snapshot;
+	const diagrams =
+		snapshot.kind === "text" && snapshot.type === "markdown"
+			? await sharedDiagrams(withoutFileRefs(snapshot.content))
+			: undefined;
 	const page = isSandboxedShare(share)
 		? wrapperPage(share, `${prefix}/doc`, locale)
-		: viewerPage(share, `${prefix}/file/${encodeURIComponent(downloadName(share))}`, locale);
+		: viewerPage(
+				share,
+				`${prefix}/file/${encodeURIComponent(downloadName(share))}`,
+				locale,
+				diagrams
+			);
 	return new Response(page.html, {
 		headers: publicHeaders({
 			"Content-Type": "text/html; charset=utf-8",
