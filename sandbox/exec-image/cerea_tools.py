@@ -13,7 +13,7 @@ A call that is refused, declined, over a limit or that fails raises a subclass o
 the message the tool or the chat gave. While a call waits (the tool is working, or the person is
 deciding on its approval card) the run's time limit does not run.
 
-One call is in flight at a time: calls from several threads are made in turn.
+Calls may overlap (several threads, or `asyncio.gather` over `acall`): the chat answers up to four\nat a time and the rest wait their turn.
 """
 
 from __future__ import annotations
@@ -59,19 +59,26 @@ _KINDS = {
     "limit": ToolLimit,
 }
 
-_lock = threading.Lock()
-_seq: dict[str, int] = {}
-#: The daemon installs these: they stop and restart the run's clock around a wait.
+_state = threading.Lock()
+_seq = 0
+_inflight = 0
+#: The run this module answers to. The chat names it, the daemon sets it before the code starts, and
+#: the chat only serves requests that carry it: nothing the code writes can claim another run.
+_run: str | None = None
+#: The daemon installs these: they stop and restart the run's clock while calls are waiting.
 _pause = lambda: None  # noqa: E731
 _resume = lambda: None  # noqa: E731
 
 
-def _active_run() -> str | None:
+def _active() -> bool:
+    """The chat marks a run live by writing its id here, and removes it when the run ends."""
+    if _run is None:
+        return False
     try:
         with open(os.path.join(BRIDGE_DIR, "active")) as f:
-            return f.read().strip() or None
+            return f.read().strip() == _run
     except OSError:
-        return None
+        return False
 
 
 def _write_atomic(path: str, data: bytes) -> None:
@@ -82,45 +89,55 @@ def _write_atomic(path: str, data: bytes) -> None:
 
 
 def _roundtrip(body: dict) -> dict:
-    run = _active_run()
-    if run is None:
+    global _seq, _inflight
+    if not _active():
         raise ToolsUnavailable("tools are not available in this run")
-    with _lock:
-        n = _seq.get(run, 0) + 1
-        _seq[run] = n
-        if len(_seq) > 8:  # only the current run matters
-            for old in builtins.list(_seq):
-                if old != run:
-                    del _seq[old]
-        payload = json.dumps({**body, "id": n}).encode()
-        if len(payload) > MAX_REQUEST_BYTES:
-            raise ToolLimit(f"the call's arguments are too large ({len(payload)} bytes)")
-        req = os.path.join(BRIDGE_DIR, f"req-{run}-{n}.json")
-        res = os.path.join(BRIDGE_DIR, f"res-{run}-{n}.json")
-        _write_atomic(req, payload)
-        _pause()
+    run = _run
+    payload_probe = json.dumps(body).encode()
+    if len(payload_probe) > MAX_REQUEST_BYTES:
+        raise ToolLimit(f"the call's arguments are too large ({len(payload_probe)} bytes)")
+    with _state:
+        _seq += 1
+        n = _seq
+        _inflight += 1
+        if _inflight == 1:
+            _pause()
+    req = os.path.join(BRIDGE_DIR, f"req-{run}-{n}.json")
+    res = os.path.join(BRIDGE_DIR, f"res-{run}-{n}.json")
+    try:
+        _write_atomic(req, json.dumps({**body, "id": n}).encode())
+        delay = _POLL_START
+        while not os.path.exists(res):
+            if not _active():
+                raise ToolsUnavailable("the run ended before the call was answered")
+            time.sleep(delay)
+            delay = min(_POLL_MAX, delay * 1.5)
         try:
-            delay = _POLL_START
-            while not os.path.exists(res):
-                if _active_run() != run:
-                    raise ToolsUnavailable("the run ended before the call was answered")
-                time.sleep(delay)
-                delay = min(_POLL_MAX, delay * 1.5)
+            with open(res, "rb") as f:
+                reply = json.loads(f.read())
+        except ValueError as exc:
+            raise ToolError(f"the chat's answer could not be read ({exc})") from exc
+    finally:
+        with _state:
+            _inflight -= 1
+            if _inflight == 0:
+                _resume()
+        for path in (req, res):
             try:
-                with open(res, "rb") as f:
-                    reply = json.loads(f.read())
-            except ValueError as exc:
-                raise ToolError(f"the chat's answer could not be read ({exc})") from exc
-        finally:
-            _resume()
-            for path in (req, res):
-                try:
-                    os.unlink(path)
-                except OSError:
-                    pass
+                os.unlink(path)
+            except OSError:
+                pass
     if not isinstance(reply, dict):
         raise ToolError("the chat's answer was not understood")
     return reply
+
+
+def begin_run(run: str | None) -> None:
+    """Called by the daemon before each run: the run this module answers to (None: no tools)."""
+    global _run, _seq
+    with _state:
+        _run = run
+        _seq = 0
 
 
 def _raise_for(reply: dict) -> None:
