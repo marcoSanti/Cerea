@@ -406,7 +406,7 @@
 
 	const handleSubmit = () => {
 		// Never while the microphone is live: the words are still arriving.
-		if (requireAuthUser() || loading || !draft || isTranscribing || isRecording) return;
+		if (requireAuthUser() || loading || (!draft && !files.length) || isTranscribing || isRecording) return;
 		tap();
 		column?.notifySend();
 		lastSentDictated = dictated;
@@ -1265,12 +1265,12 @@
 						<button
 							class="{pinned
 								? 'absolute right-2 bottom-2 size-8'
-								: 'size-8'} btn self-end rounded-full transition-colors focus-visible:shadow-focus {!draft ||
+								: 'size-8'} btn self-end rounded-full transition-colors focus-visible:shadow-focus {!draft && !files.length ||
 							isReadOnly ||
 							isTranscribing
 								? 'bg-sunken text-ink-faint'
 								: 'bg-accent-solid text-white enabled:hover:bg-accent-solid-hover'}"
-							disabled={!draft || isReadOnly || isTranscribing}
+							disabled={(!draft && !files.length) || isReadOnly || isTranscribing}
 							type="submit"
 							aria-label={m["chat.window.send"]()}
 							name="submit"

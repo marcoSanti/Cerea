@@ -856,7 +856,7 @@
 			!event.shiftKey &&
 			!isCompositionOn &&
 			!isVirtualKeyboard() &&
-			value.trim() !== ""
+			(value.trim() !== "" || files.length > 0)
 		) {
 			event.preventDefault();
 			cancelDictation();

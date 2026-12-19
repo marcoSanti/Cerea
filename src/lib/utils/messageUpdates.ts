@@ -88,7 +88,7 @@ export async function fetchMessageUpdates(
 	const form = new FormData();
 
 	const optsJSON = JSON.stringify({
-		inputs: opts.inputs,
+		inputs: opts.inputs || undefined,
 		id: opts.messageId,
 		is_retry: opts.isRetry,
 		...(opts.dictated ? { dictated: true } : {}),

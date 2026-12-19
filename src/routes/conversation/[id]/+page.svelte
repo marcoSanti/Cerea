@@ -803,15 +803,17 @@
 		// and we skip straight to the background-generation check below.
 		const pendingText = page.state.pendingMessage as string | undefined;
 		const pendingDictated = page.state.pendingDictated === true;
-		if (pendingText) {
-			const nonce = page.state.pendingFilesNonce as string | undefined;
+		const pendingNonce = page.state.pendingFilesNonce as string | undefined;
+		// A first message may be files alone: the text is empty, the nonce is set.
+		if (pendingText || pendingNonce) {
+			const nonce = pendingNonce;
 			files = nonce ? consumePendingFiles(nonce) : [];
 			// Clear the history entry before submitting: returning to it via
 			// Back/Forward re-runs onMount, and a lingering pendingMessage
 			// would resubmit the prompt (without files, whose nonce is spent).
 			replaceState("", {});
 			await writeMessage({
-				prompt: pendingText,
+				prompt: pendingText ?? "",
 				dictated: pendingDictated,
 			});
 		}
