@@ -30,7 +30,13 @@ import { assertSafeBrowserRequest, isValidUrl } from "$lib/server/urlSafety";
 import { config } from "$lib/server/config";
 import { logger } from "$lib/server/logger";
 import type { FetchedPage } from "./index";
-import { ACCEPT_LANGUAGE, fetchBytes, isPageContentType, pageFromBytes, probeContentType } from "./bytes";
+import {
+	ACCEPT_LANGUAGE,
+	fetchBytes,
+	isPageContentType,
+	pageFromBytes,
+	probeContentType,
+} from "./bytes";
 import type { Page } from "playwright";
 import { readablePageText } from "./readable";
 import { extractMainLinks } from "./links";
