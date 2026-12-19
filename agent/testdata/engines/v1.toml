@@ -1,0 +1,41 @@
+# Written by galopin (enroll / run / models refresh); edits are overwritten.
+active_model = "a"
+allowed_models = ["a", "b"]
+enable_telemetry = false
+enable_update_checks = false
+enable_auto_update = false
+enable_auto_approve = false
+enable_connectors = false
+experimental_enable_model_catalog = false
+applied_migrations = ["bash_read_only_defaults_v1"]
+outside_workdir = "ask"
+default_agent = "ask"
+
+[tools.bash]
+permission = "ask"
+allowlist = []
+
+[tools.read_file]
+permission = "ask"
+
+[tools.galopin_ask_user]
+permission = "always"
+[[providers]]
+name = "galopin"
+api_base = "http://127.0.0.1:1234/v1"
+api_style = "openai"
+extra_headers = { Authorization = "Bearer sec" }
+
+[[models]]
+name = "a"
+provider = "galopin"
+alias = "a"
+max_context_length = 131072
+
+[[models]]
+name = "b"
+provider = "galopin"
+alias = "b"
+display_name = "B \"x\""
+max_context_length = 13334
+supports_images = true

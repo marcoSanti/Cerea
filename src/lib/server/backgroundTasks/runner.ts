@@ -48,6 +48,7 @@ import {
 } from "$lib/server/textGeneration/builtinTools/delegateTool";
 import { onBackgroundTaskEnded } from "$lib/server/code/chatWake";
 import type { BackgroundTask, BackgroundTaskOutcome } from "$lib/types/BackgroundTask";
+import { heartbeatIntervalMs } from "./heartbeatInterval";
 import { compactThread } from "./compact";
 import {
 	claimResume,
@@ -77,7 +78,6 @@ export const CONNECTOR_AUTH_FAILURE =
 export const CONNECTOR_SIGN_IN = (names: string[]) =>
 	`A connector this task uses (${names.join(", ")}) refused its sign-in. Connect it again, then continue the task.`;
 
-const HEARTBEAT_MS = 10_000;
 /** A test-only override (ms) from the environment; anything but a positive number is the default. */
 function testMs(raw: string | undefined, fallback: number): number {
 	const parsed = raw ? parseInt(raw, 10) : NaN;
@@ -86,6 +86,7 @@ function testMs(raw: string | undefined, fallback: number): number {
 /** A running task with no heartbeat for this long lost its process (another instance died). */
 const STALE_MS = testMs(config.BACKGROUND_TASKS_STALE_MS, 2 * 60_000);
 const SWEEP_MS = testMs(config.BACKGROUND_TASKS_SWEEP_MS, 60_000);
+const HEARTBEAT_MS = heartbeatIntervalMs(STALE_MS);
 const PROGRESS_EVERY_MS = 2_000;
 
 /** What a run needs from the turn that starts it. */

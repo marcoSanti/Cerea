@@ -1,0 +1,21 @@
+{
+  "name": {{json .ProviderID}},
+  "engine": "openai",
+  "display_name": "Cerea (galopin proxy)",
+  "description": {{json "Models and billing of the Cerea gateway, through galopin's local proxy. galopin must be running ('galopin run' or 'galopin serve')."}},
+  "base_url": {{json (printf "http://%s/v1/chat/completions" .ShimAddr)}},
+  "models": [
+{{- range $i, $m := .Models}}{{if $i}},{{end}}
+    {
+      "name": {{json $m.ID}},
+      "context_limit": {{$m.Context}}
+    }
+{{- end}}
+  ],
+  "supports_streaming": true,
+  "requires_auth": false,
+  "headers": {
+    "Authorization": {{json (printf "Bearer %s" .Secret)}}
+  }{{if .SessionHeader}},
+  "session_id_header_override": "x-session-id"{{end}}
+}

@@ -20,11 +20,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"sort"
 	"strings"
 	"time"
 
-	backendacp "galopin/internal/backend/acp"
 	"galopin/internal/policy"
 	"galopin/packaging"
 )
@@ -39,23 +37,30 @@ const (
 	// goose's provider id for galopin's proxy, in the engine's own config and
 	// in the user's (galopin goose setup).
 	gooseProviderID = "galopin"
-	// The ACP agent modes: approve asks before every tool call (goose 1.60
-	// removed chat mode). Every other mode skips asks and is hidden (acp Config.HiddenModes).
-	gooseModeApprove = "approve"
 )
 
-// gooseHiddenModes are goose's modes that stop asking (auto: never; smart_approve:
-// only for "sensitive" tools by goose's own judgement).
-var gooseHiddenModes = []string{"auto", "smart_approve"}
+// goose's manifest is engines/goose.json (C314): its modes (approve asks before
+// every tool call, goose 1.60 removed chat mode; auto never asks and smart_approve
+// asks only for "sensitive" tools by goose's own judgement, so both are hidden),
+// its strip list, its pin and its wiring live there.
+var (
+	gooseManifest    = manifestEngine("goose")
+	gooseModeApprove = gooseManifest.Modes.Safe
+	gooseHiddenModes = gooseManifest.Modes.Hidden
+	// gooseEnvOverride names the one way to run a goose other than the verified copy.
+	gooseEnvOverride = gooseManifest.Binary.OverrideEnv
+	// gooseInstallDirName is where the install line puts the pinned goose, beside
+	// galopin and in a directory of galopin's own: it never replaces a goose the
+	// user installed themselves (~/.local/bin/goose, Homebrew).
+	gooseInstallDirName = gooseManifest.Binary.InstallDir
+)
 
 func validEngine(e string) bool {
-	return e == "" || e == engineOpencode || e == engineGoose || e == engineVibe
+	return e == "" || e == engineOpencode || manifestEngine(e) != nil
 }
 
 // gooseRootFor is the supervised goose's GOOSE_PATH_ROOT, beside the credentials.
-func gooseRootFor(credsPath string) string {
-	return filepath.Join(filepath.Dir(credsPath), "goose")
-}
+func gooseRootFor(credsPath string) string { return gooseManifest.homeFor(credsPath) }
 
 // gooseModel is one entry of the generated provider's models list.
 type gooseModel struct {
@@ -67,17 +72,9 @@ type gooseModel struct {
 // only, sorted by id so the file is stable).
 func gooseModels(models []gatewayModel) []gooseModel {
 	var out []gooseModel
-	for _, m := range models {
-		if m.ID == "" || (m.Kind != "" && m.Kind != "chat") {
-			continue
-		}
-		ctx := m.ContextWindow
-		if ctx <= 0 {
-			ctx = defaultContextWindow
-		}
-		out = append(out, gooseModel{ID: m.ID, Context: ctx})
+	for _, m := range gooseManifest.engineModels(models) {
+		out = append(out, gooseModel{ID: m.ID, Context: m.Context})
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out
 }
 
@@ -108,30 +105,13 @@ type gooseModelSpec struct {
 // the exact session; it is for the engine's file only (the user's own sessions
 // are not Cerea's).
 func gooseProviderJSON(shimAddr, secret string, models []gooseModel, sessionHeader bool) ([]byte, error) {
-	spec := gooseProviderSpec{
-		Name:              gooseProviderID,
-		Engine:            "openai",
-		DisplayName:       "Cerea (galopin proxy)",
-		Description:       "Models and billing of the Cerea gateway, through galopin's local proxy. galopin must be running ('galopin run' or 'galopin serve').",
-		BaseURL:           "http://" + shimAddr + "/v1/chat/completions",
-		SupportsStreaming: true,
-		RequiresAuth:      false,
-		Headers:           map[string]string{"Authorization": "Bearer " + secret},
+	em := make([]engineModel, len(models))
+	for i, m := range models {
+		em[i] = engineModel{ID: m.ID, Context: m.Context}
 	}
-	if sessionHeader {
-		spec.SessionIDHeaderOverride = "x-session-id"
-	}
-	for _, m := range models {
-		spec.Models = append(spec.Models, gooseModelSpec{Name: m.ID, ContextLimit: m.Context})
-	}
-	if len(spec.Models) == 0 {
-		spec.Models = []gooseModelSpec{{Name: placeholderModelID, ContextLimit: defaultContextWindow}}
-	}
-	body, err := json.MarshalIndent(spec, "", "  ")
-	if err != nil {
-		return nil, err
-	}
-	return append(body, '\n'), nil
+	f := gooseManifest.fileFor("config/custom_providers/" + gooseProviderID + ".json")
+	f.SessionHeader = sessionHeader
+	return gooseManifest.renderFile(f, gooseManifest.templateData(shimAddr, secret, em, sessionHeader))
 }
 
 func gooseDefaultModel(models []gooseModel) string {
@@ -179,36 +159,20 @@ func gooseModelProvider(root string) func(modelID string) string {
 // gooseEngineConfigYAML is the supervised goose's config.yaml. GOOSE_MODE is
 // also set in the environment (goose_engine.go gooseEnv): both say approve.
 func gooseEngineConfigYAML(defaultModel string) string {
-	return "# Written by galopin (enroll / run / models refresh); edits are overwritten.\n" +
-		"GOOSE_PROVIDER: " + gooseProviderID + "\n" +
-		"GOOSE_MODEL: " + defaultModel + "\n" +
-		"GOOSE_MODE: " + gooseModeApprove + "\n" +
-		"GOOSE_DISABLE_KEYRING: true\n" +
-		"GOOSE_TELEMETRY_ENABLED: false\n"
+	data := gooseManifest.templateData("", "", []engineModel{{ID: defaultModel}}, false)
+	b, err := gooseManifest.renderFile(gooseManifest.fileFor("config/config.yaml"), data)
+	if err != nil {
+		panic(err) // the embedded template is checked by tests
+	}
+	return string(b)
 }
 
 // writeGooseEngineConfig writes (or rewrites) the supervised goose's config
 // under root from the credentials' proxy and the discovered models, and makes
 // its session store the user's own.
 func writeGooseEngineConfig(root string, creds *credentials, models []gatewayModel) error {
-	if creds.ShimPort == 0 || creds.ShimSecret == "" {
-		return fmt.Errorf("the credential file records no proxy port or secret: re-run 'galopin enroll'")
-	}
-	gm := gooseModels(models)
-	provider, err := gooseProviderJSON(fmt.Sprintf("127.0.0.1:%d", creds.ShimPort), creds.ShimSecret, gm, true)
-	if err != nil {
+	if err := gooseManifest.writeConfig(root, creds, models); err != nil {
 		return err
-	}
-	for _, d := range []string{"config/custom_providers", "data", "state"} {
-		if err := os.MkdirAll(filepath.Join(root, d), 0o700); err != nil {
-			return err
-		}
-	}
-	if err := writeFileAtomic(filepath.Join(root, "config", "custom_providers", gooseProviderID+".json"), provider, 0o600); err != nil {
-		return fmt.Errorf("writing goose provider: %w", err)
-	}
-	if err := writeFileAtomic(filepath.Join(root, "config", "config.yaml"), []byte(gooseEngineConfigYAML(gooseDefaultModel(gm))), 0o600); err != nil {
-		return fmt.Errorf("writing goose config: %w", err)
 	}
 	return linkGooseSessions(root)
 }
@@ -274,73 +238,24 @@ func linkGooseSessions(root string) error {
 	return os.Symlink(target, link)
 }
 
-// gooseStripPrefixes are the inherited environment variables that would hand
-// goose another provider's credentials or configuration; the engine's provider
-// is galopin's proxy and nothing else.
-var gooseStripPrefixes = []string{
-	"GOOSE_", "OPENAI_", "ANTHROPIC_", "AZURE_OPENAI_", "DATABRICKS_", "GEMINI_", "GOOGLE_API_KEY",
-	"OLLAMA_", "OPENROUTER_", "XAI_", "GROQ_", "MISTRAL_", "TETRATE_", "LITELLM_", "SNOWFLAKE_",
-	"VENICE_", "KIMI_", "DEEPSEEK_", "CEREBRAS_", "GITHUB_COPILOT_",
-}
-
 // gooseEnv is the supervised goose's environment: the caller's, with every
 // provider credential and GOOSE_* setting removed and galopin's put in.
-func gooseEnv(root string, base []string) []string {
-	out := make([]string, 0, len(base)+6)
-	for _, kv := range base {
-		name, _, _ := strings.Cut(kv, "=")
-		strip := false
-		for _, p := range gooseStripPrefixes {
-			if strings.HasPrefix(name, p) {
-				strip = true
-				break
-			}
-		}
-		if !strip {
-			out = append(out, kv)
-		}
-	}
-	return append(out,
-		"GOOSE_PATH_ROOT="+root,
-		"GOOSE_MODE="+gooseModeApprove,
-		"GOOSE_DISABLE_KEYRING=1",
-		"GOOSE_TELEMETRY_OFF=1",
-		"GOOSE_PROVIDER="+gooseProviderID,
-	)
-}
-
-// gooseEnvOverride names the one way to run a goose other than the verified copy.
-const gooseEnvOverride = "GALOPIN_GOOSE_BIN"
-
-// gooseInstallDirName is where the install line puts the pinned goose, beside
-// galopin and in a directory of galopin's own: it never replaces a goose the
-// user installed themselves (~/.local/bin/goose, Homebrew).
-const gooseInstallDirName = "galopin-goose"
+func gooseEnv(root string, base []string) []string { return gooseManifest.environ(root, base) }
 
 // gooseBinary is the goose galopin runs: the verified, pinned copy the install
 // line put in galopin's own directory. A goose from PATH is not used, whatever it
 // is. An override is possible only by setting GALOPIN_GOOSE_BIN, which `run` logs
 // loudly (see gooseOverrideWarning).
 func gooseBinary() (string, error) {
-	if b := os.Getenv(gooseEnvOverride); b != "" {
-		return b, nil
+	cmd, err := gooseManifest.command()
+	if err != nil {
+		return "", err
 	}
-	if exe, err := os.Executable(); err == nil {
-		p := filepath.Join(filepath.Dir(exe), gooseInstallDirName, "goose")
-		if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
-			return p, nil
-		}
-	}
-	return "", fmt.Errorf("goose %s is not installed for galopin: run the install line with '--engine goose' (curl ... | sh -s -- --engine goose); a goose elsewhere is used only if you set %s", packaging.GooseVersion(), gooseEnvOverride)
+	return cmd[0], nil
 }
 
 // gooseOverrideWarning is non-empty when goose comes from the override, and says so.
-func gooseOverrideWarning() string {
-	if b := os.Getenv(gooseEnvOverride); b != "" {
-		return fmt.Sprintf("WARNING: running goose from %s=%s, not the verified pinned copy galopin installs. It is not checked by galopin and may behave differently (permissions, modes, protocol).", gooseEnvOverride, b)
-	}
-	return ""
-}
+func gooseOverrideWarning() string { return gooseManifest.overrideWarning() }
 
 // gooseInstalledNote says whether goose is there and whether it is the pinned release.
 func gooseInstalledNote() string {
@@ -368,46 +283,7 @@ func gooseVersionOf(bin string) string {
 	return f[len(f)-1]
 }
 
-// startGooseBackend starts the ACP backend over `goose acp` with galopin's
-// config and the session guards of ADR 0110.
+// startGooseBackend starts the ACP backend over `goose acp` (see startEngineBackend).
 func startGooseBackend(ctx context.Context, opts *runOptions, credsPath, stateDir string, pol policy.Policy, protect func(string, string) bool, logf func(string, ...any)) (runningBackend, error) {
-	bin, err := gooseBinary()
-	if err != nil {
-		return nil, err
-	}
-	if w := gooseOverrideWarning(); w != "" {
-		logf("%s", w)
-	}
-	if v := gooseVersionOf(bin); v != "" && v != packaging.GooseVersion() {
-		logf("warning: goose %s found, galopin is tested with %s (agent/packaging/goose-version)", v, packaging.GooseVersion())
-	}
-	root := gooseRootFor(credsPath)
-	if _, err := os.Stat(filepath.Join(root, "config", "config.yaml")); err != nil {
-		return nil, fmt.Errorf("galopin's goose config is missing under %s: re-run 'galopin enroll --engine goose'", root)
-	}
-	// The sessions link must exist even if the config was written by an older run.
-	if err := linkGooseSessions(root); err != nil {
-		return nil, err
-	}
-	acpBackend := backendacp.New(backendacp.Config{
-		Command:        []string{bin, "acp"},
-		Env:            gooseEnv(root, os.Environ()),
-		StartupTimeout: 90 * time.Second,
-		Tools:          pol.AgentToolsAllowed(),
-		Protect:        protect,
-		SessionMeta:    map[string]any{"client": "galopin"},
-		Usage:          true,
-		CompactCommand: "/compact",
-		// Only a model of galopin's custom provider (config.yaml GOOSE_PROVIDER, whose
-		// file's base URL is galopin's proxy) is a gateway model; one of any other
-		// provider is local, and the free-model gate refuses it.
-		ModelProvider: gooseModelProvider(root),
-		HiddenModes:   gooseHiddenModes,
-		ForceMode:     gooseModeApprove,
-		Logf:          func(format string, args ...any) { logf(format, args...) },
-	})
-	if err := acpBackend.Start(ctx); err != nil {
-		return nil, fmt.Errorf("starting goose: %w", err)
-	}
-	return acpBackend, nil
+	return startEngineBackend(ctx, gooseManifest, credsPath, pol, protect, logf)
 }

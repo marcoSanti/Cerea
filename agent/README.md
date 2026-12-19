@@ -104,6 +104,28 @@ sha256 for the served `install.sh`. The installer needs `uv`; it builds
 no `galopin vibe setup` (pointing the user's own Vibe at the proxy): it would mean
 writing a provider into the user's `~/.vibe/config.toml`, and is not built.
 
+## Engine manifests
+
+goose and Vibe are not Go files per engine any more: each is a manifest in
+`agent/engines/<id>.json` (embedded in the binary), read by one generic engine
+(`engine_manifest.go`, `engine_generic.go`) that builds the ACP backend's config. A manifest
+says where the pinned binary is, the private home galopin writes, which inherited variables
+are stripped, how the agent is pointed at galopin's proxy, the safe mode and the hidden modes,
+and the extras the agent supports. The wiring is one of three types:
+
+- `config-file`: templated files in a private home (`engines/<id>/*.tmpl`), as goose and Vibe use;
+- `env`: variables set on the agent, as the Claude Code ACP adapter needs (the token is then in
+  the agent's environment, which every command it runs inherits, so a config file is preferred);
+- `none`: the agent cannot be redirected to the gateway; the engine is refused.
+
+The list is closed: manifests are embedded, there is no user-supplied command, a binary must
+have a hash-pinned release (`enginePins`), and a manifest with no always-ask mode is not
+offered. A manifest that fails these rules is kept out of the offered list with the reason
+(`engineRejected`); `engines/claude.json` is in that state until the adapter has a pinned,
+hash-verified install. Vibe-private behaviour (trust list, effort record, AGENTS.md hand-over)
+stays code, named in the manifest's `extensions`. Adding an engine is a manifest, its templates,
+a pin, and a test run against a fake model. Decision record: backlog C314.
+
 ## Running
 
 ```
