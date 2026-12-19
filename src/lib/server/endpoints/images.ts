@@ -1,4 +1,4 @@
-import type { Sharp } from "sharp";
+import type { Metadata, Sharp } from "sharp";
 import sharp from "sharp";
 import type { MessageFile } from "$lib/types/Message";
 import { z, type util } from "zod";
@@ -57,7 +57,7 @@ export class ImageTooLargeError extends Error {
 }
 
 /** Reads an image's header, refusing one whose pixel count is past `IMAGE_PIXEL_LIMIT` before anything decodes it. */
-export async function readImageMetadata(buffer: Buffer, name = "image"): Promise<sharp.Metadata> {
+export async function readImageMetadata(buffer: Buffer, name = "image"): Promise<Metadata> {
 	// The header only: reading it decodes nothing, so sharp's own limit is lifted here to be able to say how big it is.
 	const metadata = await sharp(buffer, { limitInputPixels: false }).metadata();
 	if (
