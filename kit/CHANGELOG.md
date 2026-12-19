@@ -7,6 +7,17 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+## v0.92.0 — 2026-12-19
+
+Pins: Cerea `0.92.0` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.43.0`, other images unchanged.
+**To update:** `cd ~/cerea/kit && sh get-kit.sh --upgrade --version v0.92.0` (or `git pull`), then `docker compose pull && docker compose up -d`. Update galopin on each agent machine (re-run the install line). No configuration changes needed.
+Highlights:
+- **Auto for the chat's tools (ADR 0147).** Administration → Assistant → "Tool approvals in chat": the chat's second option is Allow (the default) or Auto. With Auto, a decision model you choose (with a threshold and a policy text) reviews each writing call and lets it run or sends it to the user as a card. It never refuses on its own, and when the reviewer cannot decide it asks the user. Runs with nobody to ask now tell the model plainly that the call cannot be used.
+- **Code mode (ADR 0141).** Code run by `execute_code` in the server sandbox can call the conversation's tools, so one run can look up and filter many results. On by default; Administration → Assistant → Code mode switches it off for the instance. Tools set to ask still ask. It has not been run against a real sandbox manager before this release.
+- **Dictation fallback.** When a recorded clip is refused with `verbose_json` (vLLM serving Voxtral), Cerea asks again for plain JSON, so the microphone works with that model.
+- **galopin engines are data.** goose and Mistral Vibe are described by manifests read by one generic engine; their behaviour is unchanged.
+- **Pystino 0.43.0:** users' own quotas, API-key quotas now enforced, a failing target of a routed alias is skipped for 30 seconds, console changes. See its changelog.
+
 ## v0.91.1 — 2026-12-18
 
 Pins: Cerea `0.91.1` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.42.0`, other images unchanged.
