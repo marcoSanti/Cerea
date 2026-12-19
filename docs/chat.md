@@ -128,6 +128,8 @@ embedding a passage, searching.
 
 **When an answer stops on an error.** If a reply fails part-way (a spent allowance, an upstream failure, the turn limit), the text and tool steps written so far stay on screen with the error beneath them, and the assistant is sent exactly what you see. **Retry** answers again from scratch; the failed attempt is not shown to the assistant. **Continue** keeps it and asks the assistant to go on from where it stopped.
 
+**How long one message can work.** The tool phase of one message stops after **80** rounds of tool calls, **20 minutes** or **2.5 million** tokens (input and output over all rounds), whichever comes first. The assistant then says that it stopped at the limit and what is left, and you can write "continue" to carry on from there. These limits are fixed, not settings.
+
 **What the model knows about time.** Every reply is generated knowing today's
 date **in your timezone** (the one your browser reports), as one line at the end
 of its instructions, and the exact time of day, which is added for the model only
@@ -489,7 +491,7 @@ off, it is off everywhere. Otherwise a project that turns it off in its defaults
 keeps it off for the chats inside that project, and everything else searches.
 
 When you paste a link, or search finds one, the assistant can also **fetch the
-page** and read it. Some sites stay empty until JavaScript has run. If the assistant reports a page as empty, your deployment may not have the headless browser that reads pages the way a browser does; that is an operator's choice.
+page** and read it. Plain fetches and the headless browser both send `Accept-Language: en-US,en;q=0.9`, because some servers refuse a request that has none. Some sites stay empty until JavaScript has run. If the assistant reports a page as empty, your deployment may not have the headless browser that reads pages the way a browser does; that is an operator's choice.
 
 Fetching refuses addresses on the deployment's internal networks, so a page or a
 model cannot point it at internal services: the `10.0.0.0/8` range and the
