@@ -71,6 +71,10 @@ func pidAliveOwned(pid int) bool {
 	if err != nil {
 		return false
 	}
+	// On Linux FindProcess holds a pidfd until the Process is released or
+	// garbage collected; this runs on every authorised request and in a
+	// sweep over every registered launch, so release it here.
+	defer p.Release()
 	err = p.Signal(syscall.Signal(0))
 	switch {
 	case err == nil:
