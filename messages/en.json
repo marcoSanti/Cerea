@@ -4634,5 +4634,119 @@
 	"chat.voice.finishing": "Finishing…",
 	"chat.voice.live_region": "Dictated text",
 	"chat.voice.live_stopped": "Live dictation stopped. The text so far is kept.",
-	"chat.voice.live_incomplete": "The last words may be missing. Check the text before you send it."
+	"chat.voice.live_incomplete": "The last words may be missing. Check the text before you send it.",
+	"select.start": "Select",
+	"select.all": "Select all",
+	"select.none": "Clear selection",
+	"select.count": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} selected",
+				"countPlural=other": "{count} selected"
+			}
+		}
+	],
+	"select.row": "Select {title}",
+	"select.chats.archived": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} chat archived. Find it under Archived.",
+				"countPlural=other": "{count} chats archived. Find them under Archived."
+			}
+		}
+	],
+	"select.chats.unarchived": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} chat unarchived. It is a normal chat again, not in a project.",
+				"countPlural=other": "{count} chats unarchived. They are normal chats again, not in projects."
+			}
+		}
+	],
+	"select.chats.deleted": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} chat deleted.",
+				"countPlural=other": "{count} chats deleted."
+			}
+		}
+	],
+	"select.chats.failed": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Could not finish {count} chat. It stays selected.",
+				"countPlural=other": "Could not finish {count} chats. They stay selected."
+			}
+		}
+	],
+	"select.chats.delete_title": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Delete {count} chat",
+				"countPlural=other": "Delete {count} chats"
+			}
+		}
+	],
+	"select.chats.delete_body": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Delete the selected chat? This cannot be undone.",
+				"countPlural=other": "Delete the {count} selected chats? This cannot be undone."
+			}
+		}
+	],
+	"select.projects.deleted": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} project deleted.",
+				"countPlural=other": "{count} projects deleted."
+			}
+		}
+	],
+	"select.projects.failed": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Could not delete {count} project. It stays selected.",
+				"countPlural=other": "Could not delete {count} projects. They stay selected."
+			}
+		}
+	],
+	"select.projects.delete_title": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Delete {count} project",
+				"countPlural=other": "Delete {count} projects"
+			}
+		}
+	],
+	"select.projects.delete_body": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Delete the selected project? Its notes, files and search index are deleted too. This cannot be undone.",
+				"countPlural=other": "Delete the {count} selected projects? Their notes, files and search index are deleted too. This cannot be undone."
+			}
+		}
+	]
 }

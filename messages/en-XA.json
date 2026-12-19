@@ -4972,5 +4972,174 @@
 	"chat.voice.finishing": "[Ƒíńíśȟíńǧ…]",
 	"chat.voice.live_region": "[Ďíćťáťéď ťéẋť]",
 	"chat.voice.live_stopped": "[Ĺíǚé ďíćťáťíóń śťóþþéď. Ťȟé ťéẋť śó ƒáŕ íś ķéþť.]",
-	"chat.voice.live_incomplete": "[Ťȟé ľáśť ŵóŕďś ḿáý ƀé ḿíśśíńǧ. Ćȟéćķ ťȟé ťéẋť ƀéƒóŕé ýóú śéńď íť.]"
+	"chat.voice.live_incomplete": "[Ťȟé ľáśť ŵóŕďś ḿáý ƀé ḿíśśíńǧ. Ćȟéćķ ťȟé ťéẋť ƀéƒóŕé ýóú śéńď íť.]",
+	"select.start": "[Śéľéćť]",
+	"select.all": "[Śéľéćť áľľ]",
+	"select.none": "[Ćľéáŕ śéľéćťíóń]",
+	"select.count": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "[{count} śéľéćťéď]",
+				"countPlural=other": "[{count} śéľéćťéď]"
+			}
+		}
+	],
+	"select.row": "[Śéľéćť {title}]",
+	"select.chats.archived": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "[{count} ćȟáť áŕćȟíǚéď. Ƒíńď íť úńďéŕ Áŕćȟíǚéď.]",
+				"countPlural=other": "[{count} ćȟáťś áŕćȟíǚéď. Ƒíńď ťȟéḿ úńďéŕ Áŕćȟíǚéď.]"
+			}
+		}
+	],
+	"select.chats.unarchived": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "[{count} ćȟáť úńáŕćȟíǚéď. Íť íś á ńóŕḿáľ ćȟáť áǧáíń, ńóť íń á þŕóĵéćť.]",
+				"countPlural=other": "[{count} ćȟáťś úńáŕćȟíǚéď. Ťȟéý áŕé ńóŕḿáľ ćȟáťś áǧáíń, ńóť íń þŕóĵéćťś.]"
+			}
+		}
+	],
+	"select.chats.deleted": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "[{count} ćȟáť ďéľéťéď.]",
+				"countPlural=other": "[{count} ćȟáťś ďéľéťéď.]"
+			}
+		}
+	],
+	"select.chats.failed": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "[Ćóúľď ńóť ƒíńíśȟ {count} ćȟáť. Íť śťáýś śéľéćťéď.]",
+				"countPlural=other": "[Ćóúľď ńóť ƒíńíśȟ {count} ćȟáťś. Ťȟéý śťáý śéľéćťéď.]"
+			}
+		}
+	],
+	"select.chats.delete_title": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "[Ďéľéťé {count} ćȟáť]",
+				"countPlural=other": "[Ďéľéťé {count} ćȟáťś]"
+			}
+		}
+	],
+	"select.chats.delete_body": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "[Ďéľéťé ťȟé śéľéćťéď ćȟáť? Ťȟíś ćáńńóť ƀé úńďóńé.]",
+				"countPlural=other": "[Ďéľéťé ťȟé {count} śéľéćťéď ćȟáťś? Ťȟíś ćáńńóť ƀé úńďóńé.]"
+			}
+		}
+	],
+	"select.projects.deleted": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "[{count} þŕóĵéćť ďéľéťéď.]",
+				"countPlural=other": "[{count} þŕóĵéćťś ďéľéťéď.]"
+			}
+		}
+	],
+	"select.projects.failed": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "[Ćóúľď ńóť ďéľéťé {count} þŕóĵéćť. Íť śťáýś śéľéćťéď.]",
+				"countPlural=other": "[Ćóúľď ńóť ďéľéťé {count} þŕóĵéćťś. Ťȟéý śťáý śéľéćťéď.]"
+			}
+		}
+	],
+	"select.projects.delete_title": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "[Ďéľéťé {count} þŕóĵéćť]",
+				"countPlural=other": "[Ďéľéťé {count} þŕóĵéćťś]"
+			}
+		}
+	],
+	"select.projects.delete_body": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "[Ďéľéťé ťȟé śéľéćťéď þŕóĵéćť? Íťś ńóťéś, ƒíľéś áńď śéáŕćȟ íńďéẋ áŕé ďéľéťéď ťóó. Ťȟíś ćáńńóť ƀé úńďóńé.]",
+				"countPlural=other": "[Ďéľéťé ťȟé {count} śéľéćťéď þŕóĵéćťś? Ťȟéíŕ ńóťéś, ƒíľéś áńď śéáŕćȟ íńďéẋ áŕé ďéľéťéď ťóó. Ťȟíś ćáńńóť ƀé úńďóńé.]"
+			}
+		}
+	]
 }
