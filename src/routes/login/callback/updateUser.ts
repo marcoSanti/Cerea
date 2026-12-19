@@ -111,7 +111,7 @@ export async function updateUser(params: {
 		// it is "username" it adds that key instead. Either way the base
 		// `name` above no longer throws for a provider that omits it, which
 		// is the whole point — the transform below is what names the user.
-		.setKey(nameClaim, z.string().optional())
+		.extend({ [nameClaim]: z.string().optional() })
 		.refine(
 			(data) =>
 				Boolean(

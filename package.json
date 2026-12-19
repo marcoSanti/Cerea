@@ -150,7 +150,7 @@
 		"web-haptics": "^0.0.6",
 		"web-push": "3.6.7",
 		"ws": "8.21.1",
-		"zod": "^3.22.3"
+		"zod": "^4.6.7"
 	},
 	"overrides": {
 		"@reflink/reflink": "file:stub/@reflink/reflink",

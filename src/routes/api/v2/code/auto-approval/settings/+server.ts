@@ -30,7 +30,7 @@ const body = z.object({
 	/** A model id from the user's catalogue; null is the computer's default; absent keeps the stored one. */
 	sessionStartModel: z.string().trim().min(1).max(200).nullish(),
 	perClass: z
-		.record(z.enum(PERMISSION_CLASSES), z.enum(["run", "reviewer", "you", "rules"]))
+		.partialRecord(z.enum(PERMISSION_CLASSES), z.enum(["run", "reviewer", "you", "rules"]))
 		.optional(),
 });
 
