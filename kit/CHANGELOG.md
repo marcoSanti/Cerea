@@ -7,6 +7,14 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+## v0.93.0 — 2026-12-19
+
+Pins: Cerea `0.93.0` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.44.0`, other images unchanged.
+**To update:** `cd ~/cerea/kit && sh get-kit.sh --upgrade --version v0.93.0` (or `git pull`), then `docker compose pull && docker compose up -d`. No configuration changes needed.
+Highlights:
+- **Fetching sends a default `Accept-Language` header** (plain fetch and the browser context), because some servers answer HTTP 500 to a request without one.
+- **Pystino 0.44.0:** failover, the attempt limit and the circuit breaker are configurable (Routing screen) and administrators are mailed about errors routing hid; administrators can mark a provider healthy; Eden AI's reported cost can bill; one page for a user's own usage; refresh prices from a provider. See its changelog.
+
 ## v0.92.0 — 2026-12-19
 
 Pins: Cerea `0.92.0` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.43.0`, other images unchanged.
