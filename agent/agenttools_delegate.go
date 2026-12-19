@@ -1,9 +1,5 @@
 package main
 
-import (
-	"galopin/internal/decide"
-)
-
 // Delegates (ADR 0099). A session created by session_spawn is a delegate of
 // its spawner: a direct link, read from the persisted spawn markers, not
 // transitive. Between the two, and only these, a card is not raised for the
@@ -35,10 +31,4 @@ func (at *agentTools) IsDelegatePair(callerID, targetID string) delegateDirectio
 		return callerIsDelegate
 	}
 	return notDelegates
-}
-
-// machineHolds reports whether the owner denied the agents class locally: a
-// machine that refuses delegation beats the delegate relationship.
-func (at *agentTools) machineHolds(tool string) bool {
-	return at.mc.live.Permission().Denied(decide.ClassAgents)
 }

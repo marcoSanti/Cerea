@@ -21,7 +21,6 @@ import (
 	"net/url"
 	"os"
 	"regexp"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -195,18 +194,6 @@ func (b *Backend) noteSession(s backend.Session) {
 	}
 }
 
-// forgetChild drops a subagent session from the child maps: opencode has
-// answered 404 for it (the session was deleted), and keeping it would make
-// every later updateSelector retry a PATCH that can only fail again. Its
-// persisted overlay is left alone — harmless, and cleanup there is not
-// worth the write.
-func (b *Backend) forgetChild(sessionID string) {
-	b.perm.childMu.Lock()
-	delete(b.perm.childAgent, sessionID)
-	delete(b.perm.parentOf, sessionID)
-	b.perm.childMu.Unlock()
-}
-
 // childTitleAgent matches the suffix opencode puts on a subagent session's title
 // when its task tool creates it: "<description> (@<agent> subagent)". Anchored at
 // the end, so only opencode's own suffix counts, not anything the model wrote
@@ -243,24 +230,6 @@ func (b *Backend) rootOf(sessionID string) string {
 		seen[parent] = true
 		current = parent
 	}
-}
-
-// descendantsOf is every subagent session known under root, at any depth.
-func (b *Backend) descendantsOf(root string) []string {
-	b.perm.childMu.Lock()
-	ids := make([]string, 0, len(b.perm.parentOf))
-	for id := range b.perm.parentOf {
-		ids = append(ids, id)
-	}
-	b.perm.childMu.Unlock()
-	var out []string
-	for _, id := range ids {
-		if id != root && b.rootOf(id) == root {
-			out = append(out, id)
-		}
-	}
-	sort.Strings(out)
-	return out
 }
 
 // selectorOf is the selector in force for a session: its root's.
@@ -375,13 +344,6 @@ func (b *Backend) RemoveException(ctx context.Context, workspaceDir, sessionID, 
 		return next, nil
 	})
 	return found, err
-}
-
-func (b *Backend) isChild(sessionID string) bool {
-	b.perm.childMu.Lock()
-	defer b.perm.childMu.Unlock()
-	_, ok := b.perm.childAgent[sessionID]
-	return ok
 }
 
 // OnProcessStart implements backend.RuleHost.

@@ -1103,25 +1103,6 @@ func (l *Link) PublishNotice(scope map[string]string, event any) error {
 	return l.writeFrame(ctx, map[string]any{"type": "notice", "scope": scope, "event": event})
 }
 
-func (l *Link) readFrame(ctx context.Context, v any) error {
-	l.mu.Lock()
-	conn := l.conn
-	l.mu.Unlock()
-	if conn == nil {
-		return errors.New("link: not connected")
-	}
-	raw, err := l.readRaw(ctx, conn)
-	if err != nil {
-		return err
-	}
-	return json.Unmarshal(raw, v)
-}
-
-func (l *Link) readRaw(ctx context.Context, conn *websocket.Conn) ([]byte, error) {
-	_, raw, err := conn.Read(ctx)
-	return raw, err
-}
-
 func (l *Link) readTyped(ctx context.Context, conn *websocket.Conn) (websocket.MessageType, []byte, error) {
 	return conn.Read(ctx)
 }

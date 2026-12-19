@@ -97,10 +97,6 @@ func defaultDeviceHooks() deviceFlowHooks {
 	}
 }
 
-func runDeviceFlow(ctx context.Context, doc *discovery, clientID string) (*tokenSet, error) {
-	return runDeviceFlowWithHooks(ctx, doc, clientID, defaultDeviceHooks())
-}
-
 // runDeviceFlowWithHooks polls until the human approves at the verification
 // URI, the code expires, or the issuer refuses. The sleep comes before the
 // first poll on purpose: RFC 8628 §3.5 says the client waits at least

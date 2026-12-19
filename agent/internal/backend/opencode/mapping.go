@@ -352,17 +352,6 @@ func modeFromAgentMap(m map[string]any) (backend.Mode, bool) {
 	return backend.Mode{ID: id, Label: id, Description: getStr(m, "description"), Model: modelRefString(getMap(m, "model"))}, true
 }
 
-func fileDiffFromMap(m map[string]any) backend.FileDiff {
-	return backend.FileDiff{
-		Path:      getStr(m, "path", "file"),
-		Status:    backend.FileDiffStatus(getStr(m, "status")),
-		Before:    getStr(m, "before"),
-		After:     getStr(m, "after"),
-		Additions: getInt(m, "additions"),
-		Deletions: getInt(m, "deletions"),
-	}
-}
-
 func todoFromMap(m map[string]any) backend.Todo {
 	st := backend.TodoStatus(getStr(m, "status"))
 	switch st {
