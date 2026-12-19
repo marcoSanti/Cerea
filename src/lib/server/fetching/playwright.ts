@@ -30,7 +30,7 @@ import { assertSafeBrowserRequest, isValidUrl } from "$lib/server/urlSafety";
 import { config } from "$lib/server/config";
 import { logger } from "$lib/server/logger";
 import type { FetchedPage } from "./index";
-import { fetchBytes, isPageContentType, pageFromBytes, probeContentType } from "./bytes";
+import { ACCEPT_LANGUAGE, fetchBytes, isPageContentType, pageFromBytes, probeContentType } from "./bytes";
 import type { Page } from "playwright";
 import { readablePageText } from "./readable";
 import { extractMainLinks } from "./links";
@@ -131,7 +131,10 @@ export async function probePlaywrightHealth(): Promise<PlaywrightHealth> {
 	return result;
 }
 
-export const BROWSER_EXTRA_HEADERS = { "Accept-Encoding": "gzip, deflate" };
+export const BROWSER_EXTRA_HEADERS = {
+	"Accept-Encoding": "gzip, deflate",
+	"Accept-Language": ACCEPT_LANGUAGE,
+};
 const NAVIGATION_TIMEOUT_MS = 30_000;
 // A bounded window given to client-side rendering after `domcontentloaded`,
 // which fires before a React/Vue/etc. page has produced anything — the whole
