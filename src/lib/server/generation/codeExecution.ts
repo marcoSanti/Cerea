@@ -53,7 +53,7 @@ export async function submitCodeExecutionResult({
 		},
 		{ $set: { outcome, resumeAt: now, updatedAt: now } }
 	);
-	if (!claimed?.value) {
+	if (!claimed) {
 		// Answered already, or claimed/resumed by the sweeper in the meantime:
 		// there is nothing left to answer.
 		return { ok: false, status: 409, error: "Already answered." };

@@ -88,7 +88,7 @@ export async function claimDue(
 		},
 		{ returnDocument: "before" }
 	);
-	const before = claimed?.value;
+	const before = claimed;
 	if (!before?.nextRunAt) return null;
 	return { schedule: { ...before, nextRunAt: next }, scheduledFor: before.nextRunAt };
 }
@@ -219,7 +219,7 @@ async function settleLate(
 		{ $inc: { consecutiveFailures: 1 }, $set: { lastStatus: "failed", updatedAt: new Date() } },
 		{ returnDocument: "after" }
 	);
-	const row = after?.value;
+	const row = after;
 	if (!row) return;
 	const reason =
 		late.disable ??
@@ -363,13 +363,13 @@ export async function runNow(userId: ObjectId, id: string): Promise<ScheduleRun>
 		{ $set: { leaseUntil: new Date(now.getTime() + LEASE_MS), leaseOwner: owner } },
 		{ returnDocument: "after" }
 	);
-	if (!claimed?.value) {
+	if (!claimed) {
 		const exists = await collections.schedules.countDocuments({ _id, userId });
 		throw exists
 			? new ScheduleError(409, "A run of this schedule is already starting.")
 			: new ScheduleError(404, "No such schedule.");
 	}
-	const schedule = claimed.value;
+	const schedule = claimed;
 	try {
 		const outcome = await execute(schedule, now, "manual", now);
 		return await record(schedule, now, "manual", now, outcome);

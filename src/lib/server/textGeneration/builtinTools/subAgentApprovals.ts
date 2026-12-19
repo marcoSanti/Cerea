@@ -196,8 +196,7 @@ async function claimAnswered(conversationId: ObjectId, messageId: string): Promi
 			{ $set: { status: "running", takenAt: now, updatedAt: now } },
 			{ returnDocument: "after", sort: { createdAt: 1 } }
 		);
-		// Driver v5: findOneAndUpdate returns ModifyResult unless told otherwise.
-		const doc = taken?.value ?? null;
+		const doc = taken ?? null;
 		if (!doc) return claimed;
 		claimed.push(doc);
 	}

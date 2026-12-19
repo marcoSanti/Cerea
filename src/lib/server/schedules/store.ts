@@ -276,8 +276,8 @@ export async function updateSchedule(
 		{ $set: set, ...(Object.keys(unset).length ? { $unset: unset } : {}) },
 		{ returnDocument: "after" }
 	);
-	if (!updated?.value) throw new ScheduleError(404, "No such schedule.");
-	return updated.value;
+	if (!updated) throw new ScheduleError(404, "No such schedule.");
+	return updated;
 }
 
 /** Remove the schedule. Its run rows stay: they are the record of what ran. */
@@ -288,11 +288,11 @@ export async function deleteSchedule(
 ): Promise<void> {
 	void options;
 	const removed = await collections.schedules.findOneAndDelete({ _id: parseId(id), userId });
-	if (!removed?.value) throw new ScheduleError(404, "No such schedule.");
+	if (!removed) throw new ScheduleError(404, "No such schedule.");
 	await releaseScheduleSlot(userId);
 	// Whatever the kind kept for it (chat: the grant, when it was the last) goes with it.
 	try {
-		await getExecutor(removed.value.kind)?.afterDelete?.(removed.value);
+		await getExecutor(removed.kind)?.afterDelete?.(removed);
 	} catch (err) {
 		logger.warn({ err, scheduleId: id }, "schedule_after_delete_failed");
 	}

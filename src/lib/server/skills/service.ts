@@ -606,14 +606,13 @@ export async function removeSkillFile(
 	id: ObjectId,
 	path: string
 ): Promise<Skill> {
-	// Driver v5: findOneAndUpdate returns ModifyResult unless told otherwise.
 	const result = await collections.skills.findOneAndUpdate(
 		{ _id: id, userId, ...USER_SCOPE },
 		{ $pull: { files: { path } }, $set: { updatedAt: new Date() } },
 		{ returnDocument: "after" }
 	);
-	if (!result?.value) invalid("skill not found");
-	return result.value;
+	if (!result) invalid("skill not found");
+	return result;
 }
 
 /** Same, for a deployment row — the admin panel's file management. */
@@ -623,8 +622,8 @@ export async function removeDeploymentSkillFile(id: ObjectId, path: string): Pro
 		{ $pull: { files: { path } }, $set: { updatedAt: new Date() } },
 		{ returnDocument: "after" }
 	);
-	if (!result?.value) invalid("skill not found");
-	return result.value;
+	if (!result) invalid("skill not found");
+	return result;
 }
 
 export interface ResolvedSkillBody {

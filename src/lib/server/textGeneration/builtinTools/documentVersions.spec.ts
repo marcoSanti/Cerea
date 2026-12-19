@@ -536,7 +536,7 @@ describe("versions of a file", () => {
 			return Collection.prototype.updateOne.call(
 				collections.codeExecutionOutputs,
 				filter,
-				update,
+				update as never,
 				options
 			);
 		});
