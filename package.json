@@ -125,7 +125,7 @@
 		"mermaid": "11.17.2",
 		"mime-types": "^2.1.35",
 		"mongodb": "^5.8.0",
-		"openai": "^4.44.0",
+		"openai": "^6.49.0",
 		"openid-client": "^5.4.2",
 		"pdfjs-dist": "6.3.289",
 		"pg": "^8.23.0",
