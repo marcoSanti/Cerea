@@ -1,0 +1,229 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+	MAX_CALLS_PER_RUN,
+	serveBridge,
+	withRunBudget,
+	type BridgeCallOutcome,
+	type BridgeHandler,
+} from "./toolBridge";
+import type { SandboxApi } from "./sandboxSessions";
+
+/** A sandbox that holds the bridge folder in memory; `post` plays the code writing a request. */
+function fakeSandbox() {
+	const files = new Map<string, string>();
+	const waiters: Array<() => void> = [];
+	let active = true;
+	const execCalls: string[][] = [];
+	const api: Pick<SandboxApi, "exec" | "putFile"> = {
+		async exec(_id, req) {
+			const cmd = req.cmd ?? [];
+			execCalls.push(cmd);
+			if (cmd[0] === "python" && cmd[2] === "wait") {
+				const [run, n] = [cmd[3], cmd[4]];
+				const key = `req-${run}-${n}.json`;
+				for (;;) {
+					if (files.has(key)) {
+						return {
+							exit_code: 0,
+							stdout: `${files.get(key)}\n`,
+							stderr: "",
+							timed_out: false,
+						} as never;
+					}
+					if (!active) return { exit_code: 4, stdout: "", stderr: "", timed_out: false } as never;
+					await new Promise<void>((r) => {
+						waiters.push(r);
+						setTimeout(r, 50);
+					});
+				}
+			}
+			if (cmd[0] === "rm" && cmd.includes("/workspace/.bridge/active")) {
+				active = false;
+				waiters.splice(0).forEach((w) => w());
+			}
+			return { exit_code: 0, stdout: "", stderr: "", timed_out: false } as never;
+		},
+		async putFile(_id, path, data) {
+			files.set(path.replace(".bridge/", ""), Buffer.from(data).toString());
+		},
+	};
+	return {
+		api,
+		files,
+		execCalls,
+		post(run: string, n: number, body: object) {
+			files.set(`req-${run}-${n}.json`, JSON.stringify({ ...body, id: n }));
+			waiters.splice(0).forEach((w) => w());
+		},
+		async answer(run: string, n: number): Promise<Record<string, unknown>> {
+			for (let i = 0; i < 200; i++) {
+				const raw = files.get(`res-${run}-${n}.json`);
+				if (raw) return JSON.parse(raw);
+				await new Promise((r) => setTimeout(r, 5));
+			}
+			throw new Error("no answer");
+		},
+	};
+}
+
+const ok = (text: string, structured?: unknown): BridgeCallOutcome => ({
+	ok: true,
+	text,
+	...(structured !== undefined ? { structured } : {}),
+});
+
+describe("serveBridge", () => {
+	it("answers a list and a call under the run's own id", async () => {
+		const sb = fakeSandbox();
+		const handler: BridgeHandler = {
+			list: async () => [{ name: "a", description: "d" }],
+			call: vi.fn(async (name, args) => ok(`${name}:${JSON.stringify(args)}`, { n: 1 })),
+		};
+		const relay = await serveBridge({ api: sb.api, leaseId: "l", owner: "o", handler });
+		expect(sb.files.get("active")).toBe(relay.runId);
+		sb.post(relay.runId, 1, { op: "list" });
+		expect(await sb.answer(relay.runId, 1)).toEqual({
+			ok: true,
+			tools: [{ name: "a", description: "d" }],
+		});
+		sb.post(relay.runId, 2, { op: "call", name: "a", arguments: { x: 1 } });
+		expect(await sb.answer(relay.runId, 2)).toEqual({
+			ok: true,
+			text: 'a:{"x":1}',
+			structured: { n: 1 },
+		});
+		await relay.stop();
+	});
+
+	it("never reads a request that names another run", async () => {
+		const sb = fakeSandbox();
+		const call = vi.fn(async () => ok(""));
+		const relay = await serveBridge({
+			api: sb.api,
+			leaseId: "l",
+			owner: "o",
+			handler: { list: async () => [], call },
+		});
+		sb.post("someone-else", 1, { op: "call", name: "a", arguments: {} });
+		await new Promise((r) => setTimeout(r, 120));
+		await relay.stop();
+		expect(call).not.toHaveBeenCalled();
+	});
+
+	it("serves calls at the same time", async () => {
+		const sb = fakeSandbox();
+		let running = 0;
+		let peak = 0;
+		const handler: BridgeHandler = {
+			list: async () => [],
+			async call(name) {
+				running += 1;
+				peak = Math.max(peak, running);
+				await new Promise((r) => setTimeout(r, 60));
+				running -= 1;
+				return ok(name);
+			},
+		};
+		const relay = await serveBridge({ api: sb.api, leaseId: "l", owner: "o", handler });
+		for (const n of [1, 2, 3])
+			sb.post(relay.runId, n, { op: "call", name: `t${n}`, arguments: {} });
+		expect(await Promise.all([1, 2, 3].map((n) => sb.answer(relay.runId, n)))).toEqual([
+			{ ok: true, text: "t1" },
+			{ ok: true, text: "t2" },
+			{ ok: true, text: "t3" },
+		]);
+		expect(peak).toBeGreaterThanOrEqual(2);
+		await relay.stop();
+	});
+
+	it("turns a throwing handler into a failed answer, and a bad request into one too", async () => {
+		const sb = fakeSandbox();
+		const relay = await serveBridge({
+			api: sb.api,
+			leaseId: "l",
+			owner: "o",
+			handler: {
+				list: async () => [],
+				call: async () => {
+					throw new Error("boom");
+				},
+			},
+		});
+		sb.post(relay.runId, 1, { op: "call", name: "a", arguments: {} });
+		expect(await sb.answer(relay.runId, 1)).toMatchObject({
+			ok: false,
+			kind: "failed",
+			error: "boom",
+		});
+		sb.post(relay.runId, 2, { op: "nonsense" });
+		expect(await sb.answer(relay.runId, 2)).toMatchObject({ ok: false, kind: "failed" });
+		await relay.stop();
+	});
+
+	it("stop removes the marker first and aborts calls that are still waiting", async () => {
+		const sb = fakeSandbox();
+		let aborted = false;
+		const relay = await serveBridge({
+			api: sb.api,
+			leaseId: "l",
+			owner: "o",
+			handler: {
+				list: async () => [],
+				call: (_n, _a, signal) =>
+					new Promise((resolve) =>
+						signal.addEventListener("abort", () => {
+							aborted = true;
+							resolve({ ok: false, kind: "declined", error: "the run ended" });
+						})
+					),
+			},
+		});
+		sb.post(relay.runId, 1, { op: "call", name: "a", arguments: {} });
+		await new Promise((r) => setTimeout(r, 30));
+		await relay.stop();
+		expect(aborted).toBe(true);
+		const removeAt = sb.execCalls.findIndex((c) => c[0] === "rm");
+		expect(removeAt).toBeGreaterThan(-1);
+	});
+});
+
+describe("withRunBudget", () => {
+	const base = (outcome: BridgeCallOutcome): BridgeHandler => ({
+		list: async () => [],
+		call: async () => outcome,
+	});
+
+	it("allows the owner's 100 calls and refuses the 101st with a limit, not a cut", async () => {
+		const h = withRunBudget(base(ok("x")));
+		const signal = new AbortController().signal;
+		for (let i = 0; i < MAX_CALLS_PER_RUN; i++)
+			expect((await h.call("a", {}, signal)).ok).toBe(true);
+		const over = await h.call("a", {}, signal);
+		expect(over).toMatchObject({ ok: false, kind: "limit" });
+	});
+
+	it("refuses a result over the per-call bytes, and one that passes the run's total", async () => {
+		const signal = new AbortController().signal;
+		const big = withRunBudget(base(ok("x".repeat(100))), { maxResultBytes: 50 });
+		expect(await big.call("a", {}, signal)).toMatchObject({ ok: false, kind: "limit" });
+		const total = withRunBudget(base(ok("x".repeat(40))), {
+			maxResultBytes: 50,
+			maxRunResultBytes: 100,
+		});
+		expect((await total.call("a", {}, signal)).ok).toBe(true);
+		expect((await total.call("a", {}, signal)).ok).toBe(true);
+		expect(await total.call("a", {}, signal)).toMatchObject({ ok: false, kind: "limit" });
+	});
+
+	it("counts failed calls against the cap and stops when the waiting time is used up", async () => {
+		const signal = new AbortController().signal;
+		let t = 0;
+		const h = withRunBudget(
+			{ list: async () => [], call: async () => ((t += 100), ok("x")) },
+			{ maxWaitMs: 150, now: () => t }
+		);
+		expect((await h.call("a", {}, signal)).ok).toBe(true);
+		expect((await h.call("a", {}, signal)).ok).toBe(true);
+		expect(await h.call("a", {}, signal)).toMatchObject({ ok: false, kind: "limit" });
+	});
+});

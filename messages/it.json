@@ -2300,6 +2300,16 @@
 	"chat.tool.size_mb": "{value} MB",
 	"chat.tool.spawned": "Avviata",
 	"chat.tool.spawning": "Avvio in corso",
+	"chat.code_mode.calls": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} chiamata a uno strumento fatta da questo codice",
+				"countPlural=other": "{count} chiamate a strumenti fatte da questo codice"
+			}
+		}
+	],
 	"chat.tool_calls.called": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],
@@ -2494,6 +2504,11 @@
 	"admin.delegation.description": "Permette all'assistente di affidare un'attività secondaria a un sotto-agente che lavora da solo e restituisce solo la sua risposta, fino a tre alla volta. Il preset {#code}{preset}{/code} è un sotto-agente che cerca sul web e legge le fonti. Ogni sotto-agente effettua le proprie chiamate al modello, addebitate all'utente come qualsiasi messaggio, e può usare gli strumenti della chat, compresi quelli dei connettori che la chat già consente. Non mostra mai una scheda di approvazione: uno strumento che richiede approvazione viene rifiutato.",
 	"admin.delegation.saved": "Salvato. Vale dal prossimo messaggio che chiunque invii.",
 	"admin.delegation.title": "Sotto-agenti",
+	"admin.code_mode.allow.description": "Offerto dove il codice gira in un sandbox sul server. Disattivandolo, {#code}{execute_code}{/code} non offre più il modulo {#code}{tools}{/code}: il codice gira come prima e non può chiamare strumenti.",
+	"admin.code_mode.allow.title": "Consenti al codice di chiamare strumenti",
+	"admin.code_mode.description": "Permette al codice che l'assistente esegue nel sandbox sul server di chiamare gli strumenti della chat tramite un modulo {#code}{tools}{/code}, con cicli e filtri, così al modello torna solo ciò che il codice stampa. Ogni chiamata passa dagli stessi controlli di una chiamata dell'assistente, comprese le schede di approvazione. Richiede il sandbox sul server: senza, non cambia nulla.",
+	"admin.code_mode.saved": "Salvato. Vale dal prossimo messaggio che chiunque invii.",
+	"admin.code_mode.title": "Modalità codice",
 	"admin.browser.title": "Uso del browser",
 	"admin.browser.description": "Permette all'assistente di svolgere un compito in un vero browser su uno dei computer dell'utente, con le sue credenziali. Chiede conferma all'utente prima di qualsiasi azione che comporti un impegno: pagare, inviare, eliminare, pubblicare, scaricare o lasciare il sito. Serve un computer con il browser configurato (con {#code}galopin browser setup{/code}; l'app desktop lo fa da sola).",
 	"admin.browser.enable.title": "Consenti l'uso del browser",

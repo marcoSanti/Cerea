@@ -22,7 +22,13 @@ const SWEEP_INTERVAL_MS = 30_000;
 async function claimExpired(): Promise<McpElicitation | null> {
 	const now = new Date();
 	const claimed = await collections.mcpElicitations.findOneAndUpdate(
-		{ status: "pending", "pending.kind": "tool-approval", expiresAt: { $lte: now } },
+		{
+			status: "pending",
+			"pending.kind": "tool-approval",
+			// A code run's own prompt is ended by the run, which is waiting on it (ADR 0141).
+			"pending.codeRun": { $exists: false },
+			expiresAt: { $lte: now },
+		},
 		{ $set: { status: "resolved", action: "decline", resolvedAt: now, updatedAt: now } },
 		{ returnDocument: "after" }
 	);

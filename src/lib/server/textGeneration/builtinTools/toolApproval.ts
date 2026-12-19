@@ -54,6 +54,7 @@ export async function openToolApprovalPrompt({
 	mcp,
 	queue,
 	subAgent,
+	codeRun,
 	userId,
 	sessionId,
 }: {
@@ -72,6 +73,8 @@ export async function openToolApprovalPrompt({
 	 * made while another is open waits in that one's queue, and `queued` says so.
 	 */
 	subAgent?: SubAgentAsk;
+	/** The code run that waits on this card (ADR 0141): the card names it, and nothing parks. */
+	codeRun?: { executionId: string };
 	userId?: ObjectId;
 	sessionId?: string;
 }): Promise<{ opened: boolean; queued?: boolean; elicitationId?: string; reason?: string }> {
@@ -123,7 +126,9 @@ export async function openToolApprovalPrompt({
 			mode: "form",
 			message: subAgent
 				? `A helper wants to call ${tool}.`
-				: `The assistant wants to call ${tool}.`,
+				: codeRun
+					? `Code the assistant is running wants to call ${tool}.`
+					: `The assistant wants to call ${tool}.`,
 			fields: [
 				{
 					kind: "select",
@@ -163,6 +168,7 @@ export async function openToolApprovalPrompt({
 					toolUuid,
 					queue,
 					...(subAgent ? { subAgent } : {}),
+					...(codeRun ? { codeRun } : {}),
 					...(mcp ? { mcp } : {}),
 					...(userId ? { userId } : {}),
 					...(sessionId ? { sessionId } : {}),

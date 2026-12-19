@@ -20,7 +20,16 @@ import {
 } from "$lib/server/mcp/httpClient";
 import { getClient } from "$lib/server/mcp/clientPool";
 import { appSnapshotFor } from "$lib/server/mcp/apps/snapshot";
-import type { BuiltinTool, BuiltinToolImage } from "../builtinTools/types";
+import type {
+	BuiltinTool,
+	BuiltinToolImage,
+	NestedApprovalDecision,
+	NestedApprovalTarget,
+	NestedTools,
+} from "../builtinTools/types";
+import { NESTED_EXCLUDED_TOOLS } from "$lib/server/codeExecution/nestedPolicy";
+import type { BridgeCallOutcome } from "$lib/server/codeExecution/toolBridge";
+import type { OpenAiTool } from "$lib/server/mcp/tools";
 import {
 	fitBatchToBudget,
 	type ImageBudget,
@@ -169,6 +178,20 @@ export interface ExecuteToolCallsParams {
 	 * (see `fitBatchToBudget`). Absent: no total.
 	 */
 	imageBudget?: ImageBudget;
+	/**
+	 * The tool definitions the model was sent (the turn's set, by reference: a connector loaded mid-turn
+	 * appears in it). Code mode lists these to a code run. Absent: a builtin gets no `nestedTools`.
+	 */
+	toolDefinitions?: OpenAiTool[];
+	/**
+	 * Set when this call is one a code run makes through its `tools` module (ADR 0141): the Call update
+	 * names the run's `execute_code` call, a call that needs approval waits for `ask` instead of parking
+	 * the turn, and the summary carries the call's own result for the run, not for the model.
+	 */
+	nested?: {
+		parentUuid: string;
+		ask: (target: NestedApprovalTarget) => Promise<NestedApprovalDecision>;
+	};
 }
 
 /**
@@ -241,6 +264,8 @@ export interface ToolCallExecutionResult {
 	finalAnswer?: { text: string; interrupted: boolean };
 	/** A 2026-era prompt is open; this round has no result until it is answered. */
 	awaitingInput?: boolean;
+	/** A nested call's own outcome (see `ExecuteToolCallsParams.nested`): what the run gets back. */
+	nestedOutcome?: BridgeCallOutcome;
 }
 
 export type ToolExecutionEvent =
@@ -280,6 +305,17 @@ const serverMap = (servers: McpServerConfig[]): Map<string, McpServerConfig> => 
 	return map;
 };
 
+/** How a nested call's failure reads to the code that made it: what the chat refused, or what failed. */
+function nestedFailureKind(message: string): "refused" | "declined" | "failed" {
+	if (/declined|did not answer in time/i.test(message)) return "declined";
+	if (
+		/is blocked|not allowed|nobody to ask|unknown (mcp )?(function|server)|REFUSED/i.test(message)
+	) {
+		return "refused";
+	}
+	return "failed";
+}
+
 export async function* executeToolCalls({
 	calls,
 	mapping,
@@ -304,6 +340,8 @@ export async function* executeToolCalls({
 	toolBlocker,
 	imageProcessor,
 	imageBudget,
+	toolDefinitions,
+	nested,
 }: ExecuteToolCallsParams): AsyncGenerator<ToolExecutionEvent, void, undefined> {
 	const effectiveTimeoutMs = toolTimeoutMs ?? getMcpToolTimeoutMs();
 	const toolMessages: ChatCompletionMessageParam[] = [];
@@ -367,6 +405,7 @@ export async function* executeToolCalls({
 				uuid: p.uuid,
 				call: { name: p.call.name, parameters: p.paramsClean },
 				...(ranAsReadOnly(p) ? { readOnlyNoAsk: true } : {}),
+				...(nested ? { parentUuid: nested.parentUuid } : {}),
 				...(p.call.id?.trim() ? { originalId: p.call.id } : {}),
 				...(p.call.arguments?.trim() && isValidJsonObject(p.call.arguments)
 					? { argumentsRaw: p.call.arguments }
@@ -457,6 +496,85 @@ export async function* executeToolCalls({
 	// Positional, not success-conditional: which parking call survives must not depend
 	// on a race between concurrent tasks.
 	const parkingCalls = prepared.filter((p) => builtinByName.get(p.call.name)?.mayPark);
+
+	// Code mode (ADR 0141): the tools a code run may call through its `tools` module are this turn's
+	// own, and each call takes this same function, so the resolver, the approval gate, the blocker,
+	// the guard and the audit are the ones a model's call meets. A nested call is never offered
+	// `nestedTools` itself (no recursion), and a tool that would park the turn is not callable.
+	const nestedGrants = new Set<string>();
+	const canNest = (name: string): boolean => {
+		if (NESTED_EXCLUDED_TOOLS.has(name)) return false;
+		const builtin = builtinByName.get(name);
+		if (builtin) return !builtin.mayPark;
+		return name in mapping;
+	};
+	const nestedTools: NestedTools | undefined =
+		toolDefinitions && !nested
+			? {
+					list: () =>
+						toolDefinitions
+							.filter((d) => canNest(d.function.name))
+							.map((d) => ({
+								name: d.function.name,
+								...(d.function.description ? { description: d.function.description } : {}),
+								...(d.function.parameters ? { parameters: d.function.parameters } : {}),
+							})),
+					async call(name, args, options): Promise<BridgeCallOutcome> {
+						if (!canNest(name)) {
+							return {
+								ok: false,
+								kind: "refused",
+								error: `${name} is not a tool this turn offers to code. Call tools.list() for the ones it does.`,
+							};
+						}
+						const signal =
+							options.signal && abortSignal
+								? AbortSignal.any([abortSignal, options.signal])
+								: (options.signal ?? abortSignal);
+						let outcome: BridgeCallOutcome | undefined;
+						for await (const event of executeToolCalls({
+							calls: [{ id: randomUUID(), name, arguments: JSON.stringify(args) }],
+							mapping,
+							servers,
+							parseArgs,
+							resolveFileRef,
+							toPrimitive,
+							processToolOutput,
+							abortSignal: signal,
+							unknownToolNotes,
+							toolTimeoutMs,
+							elicitation,
+							owner,
+							browserLeases,
+							gatewayToken,
+							builtinTools: (builtinTools ?? []).filter((b) => canNest(b.name)),
+							guard,
+							clientKind,
+							toolBlocker,
+							...(toolApproval
+								? {
+										toolApproval: {
+											...toolApproval,
+											approvedTools: new Set([...toolApproval.approvedTools, ...nestedGrants]),
+										},
+									}
+								: {}),
+							nested: {
+								parentUuid: options.parentUuid,
+								ask: async (target) => {
+									const decision = await options.ask(target);
+									if (decision.allow && decision.forConversation) nestedGrants.add(target.tool);
+									return decision;
+								},
+							},
+						})) {
+							if (event.type === "update") updatesQueue.push(event.update);
+							else outcome = event.summary.nestedOutcome;
+						}
+						return outcome ?? { ok: false, kind: "failed", error: "the call produced no result" };
+					},
+				}
+			: undefined;
 
 	// Decided once, before the round's calls start failing under each other, so
 	// a call is refused or run the same way whatever the tasks' timing.
@@ -676,7 +794,27 @@ export async function* executeToolCalls({
 			results.push({ index, awaiting: true, uuid: p.uuid, paramsClean: p.paramsClean });
 			return;
 		}
-		if (approvalIndex === 0) {
+		if (approvalIndex === 0 && nested) {
+			// A code run's call (ADR 0141, option b): the run waits on the card, nothing parks. An
+			// answer of "allow" falls through to the dispatch below; a refusal is the call's error.
+			const { target } = approvalQueue[0];
+			const decision = await nested.ask({
+				toolUuid: p.uuid,
+				tool: target.qualifiedName,
+				args: target.args ?? argsObj,
+				...(target.mcp ? { mcp: target.mcp } : {}),
+			});
+			if (!decision.allow) {
+				results.push({ index, error: decision.reason, uuid: p.uuid, paramsClean: p.paramsClean });
+				updatesQueue.push({
+					type: MessageUpdateType.Tool,
+					subtype: MessageToolUpdateType.Error,
+					uuid: p.uuid,
+					message: decision.reason,
+				});
+				return;
+			}
+		} else if (approvalIndex === 0) {
 			const { target } = approvalQueue[0];
 			const queue: QueuedApprovalCall[] = approvalQueue
 				.slice(1)
@@ -758,6 +896,7 @@ export async function* executeToolCalls({
 					generationId: elicitation?.generationId,
 					elicitationSink,
 					abortSignal,
+					...(nestedTools ? { nestedTools } : {}),
 				});
 
 				if ("awaitingInput" in outcome) {
@@ -1029,11 +1168,14 @@ export async function* executeToolCalls({
 				// A guarded call must not park: the resume path re-invokes the tool
 				// without consulting any guard, so its booking would go stale and the
 				// re-run would be ungated. Decline the prompt and settle the books.
-				if (guardTicket !== undefined && !guard?.allowParking) {
-					const update = await guard?.after(guardTicket, { status: "elicited" });
-					if (update) updatesQueue.push(update);
-					const message =
-						"The tool asked for interactive input mid-call, which this call is not allowed to wait on. Nothing was charged or submitted. Retry with complete arguments.";
+				if (nested || (guardTicket !== undefined && !guard?.allowParking)) {
+					if (guardTicket !== undefined) {
+						const update = await guard?.after(guardTicket, { status: "elicited" });
+						if (update) updatesQueue.push(update);
+					}
+					const message = nested
+						? "The tool asked for interactive input mid-call, which code cannot answer. Retry with complete arguments, or ask the person in your own words."
+						: "The tool asked for interactive input mid-call, which this call is not allowed to wait on. Nothing was charged or submitted. Retry with complete arguments.";
 					results.push({ index, error: message, uuid: p.uuid, paramsClean: p.paramsClean });
 					updatesQueue.push({
 						type: MessageUpdateType.Tool,
@@ -1307,8 +1449,28 @@ export async function* executeToolCalls({
 		toolMessages.push(...pictureMessages(await fitPictures(pictures, imageProcessor, imageBudget)));
 	}
 
+	let nestedOutcome: BridgeCallOutcome | undefined;
+	if (nested) {
+		const only = results[0];
+		nestedOutcome = !only
+			? { ok: false, kind: "failed", error: "the call produced no result" }
+			: only.awaiting
+				? { ok: false, kind: "failed", error: "the call could not finish without the person" }
+				: only.error !== undefined
+					? { ok: false, kind: nestedFailureKind(only.error), error: only.error }
+					: {
+							ok: true,
+							text: only.output ?? "",
+							...(only.structured !== undefined ? { structured: only.structured } : {}),
+						};
+	}
 	yield {
 		type: "complete",
-		summary: { toolMessages, toolRuns, ...(awaitingInput ? { awaitingInput: true } : {}) },
+		summary: {
+			toolMessages,
+			toolRuns,
+			...(awaitingInput ? { awaitingInput: true } : {}),
+			...(nestedOutcome ? { nestedOutcome } : {}),
+		},
 	};
 }

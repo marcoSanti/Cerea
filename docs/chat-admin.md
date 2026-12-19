@@ -285,6 +285,18 @@ gateway; a hidden model is billed to each user whose chat or task calls it
 (titles are billed to the user whose chat it is); and a user who calls the
 gateway directly can still see it in the gateway's own model list.
 
+## Code mode
+
+**Allow code to call tools** decides whether code the assistant runs in a
+[server sandbox](sandboxes.md) can call the chat's tools through a `tools`
+module (ADR 0141). It is on by default and changes nothing without the server
+sandbox. Each call goes through the same checks as a call the assistant makes
+itself, including approval cards. Switch it off to compare a deployment with
+and without it. The value is stored in the chat's configuration (changing it is
+logged with who made the change) and overrides `CHAT_CODE_MODE`; with
+`ENABLE_CONFIG_MANAGER` off it can only be set in the environment. It applies
+to the next message anyone sends.
+
 ## Sub-agents
 
 **Allow sub-agents** decides whether tool-capable models are offered the

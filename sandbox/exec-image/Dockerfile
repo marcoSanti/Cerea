@@ -13,7 +13,7 @@ COPY requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir --root-user-action=ignore --only-binary=:all: --require-hashes --no-deps -r /tmp/requirements.txt \
  && rm /tmp/requirements.txt \
  && MPLCONFIGDIR=/tmp/mpl python -c "import numpy, pandas, matplotlib, scipy, PIL, openpyxl, docx, pptx, xlsxwriter, reportlab, pypdf, seaborn, lxml, sklearn, sympy"
-COPY execd.py run.py /opt/execd/
+COPY execd.py run.py cerea_tools.py bridge.py /opt/execd/
 # The paths the model is told (/mnt/data for attachments, /mnt/output for deliverables), pointing into
 # the sandbox's one writable workspace: the root file system is read-only.
 RUN mkdir -p /mnt /workspace && ln -s /workspace/data /mnt/data && ln -s /workspace/output /mnt/output

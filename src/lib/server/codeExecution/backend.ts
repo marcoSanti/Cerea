@@ -6,6 +6,7 @@ import type { MessageUpdate } from "$lib/types/MessageUpdate";
 import { browserBackend } from "./browserBackend";
 import { serverBackend } from "./serverBackend";
 import { sandboxSettings } from "$lib/server/sandbox/boot";
+import type { BridgeHandler } from "./toolBridge";
 import { sandboxHealthKnown, sandboxUsable } from "./sandboxHealth";
 
 /**
@@ -110,6 +111,19 @@ export interface ExecutionBackend {
 		request: BackendRunRequest,
 		emit: (update: MessageUpdate) => void
 	): Promise<BackendRunStarted>;
+	/**
+	 * Code mode (ADR 0141): run the code now, in the turn, while `bridge` answers its calls to the
+	 * conversation's tools, and return its outcome. Unlike `startRun` nothing is parked: the turn
+	 * waits on this call, which is how a call that needs approval can hold the run on a live card.
+	 * Null when this backend cannot (not a server sandbox, or it cannot be reached before the code
+	 * has run): the caller then runs the code the ordinary way, where `tools` raises.
+	 */
+	runWithTools?(
+		request: BackendRunRequest,
+		bridge: BridgeHandler,
+		emit: (update: MessageUpdate) => void,
+		executionId?: string
+	): Promise<{ executionId: string; outcome: CodeExecutionOutcome } | null>;
 	/** The runner is paused (or returning): keep the pending call alive, never shortening it. */
 	pause(conversationId: ObjectId, executionId: string): Promise<PauseResult>;
 	/** Record the runner's outcome on the pending call and wake the turn. */
