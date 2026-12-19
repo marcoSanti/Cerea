@@ -1,4 +1,4 @@
-import sharp from "sharp";
+import sharp, { type Metadata } from "sharp";
 import { MOUNT_ROOT, OUTPUT_ROOT } from "$lib/utils/execution/protocol";
 import { logger } from "$lib/server/logger";
 import {
@@ -140,7 +140,7 @@ async function showImage(
 		};
 	}
 
-	let metadata: sharp.Metadata;
+	let metadata: Metadata;
 	try {
 		metadata = await readImageMetadata(file.bytes, file.name);
 	} catch (err) {
