@@ -406,7 +406,8 @@
 
 	const handleSubmit = () => {
 		// Never while the microphone is live: the words are still arriving.
-		if (requireAuthUser() || loading || (!draft && !files.length) || isTranscribing || isRecording) return;
+		if (requireAuthUser() || loading || (!draft && !files.length) || isTranscribing || isRecording)
+			return;
 		tap();
 		column?.notifySend();
 		lastSentDictated = dictated;
@@ -1265,7 +1266,8 @@
 						<button
 							class="{pinned
 								? 'absolute right-2 bottom-2 size-8'
-								: 'size-8'} btn self-end rounded-full transition-colors focus-visible:shadow-focus {!draft && !files.length ||
+								: 'size-8'} btn self-end rounded-full transition-colors focus-visible:shadow-focus {(!draft &&
+								!files.length) ||
 							isReadOnly ||
 							isTranscribing
 								? 'bg-sunken text-ink-faint'

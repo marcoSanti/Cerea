@@ -22,7 +22,9 @@ function pressEnter(files: File[]) {
 	);
 	const box = screen.container.querySelector("textarea") as HTMLTextAreaElement;
 	box.focus();
-	box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+	box.dispatchEvent(
+		new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })
+	);
 	return { onsubmit, screen };
 }
 
