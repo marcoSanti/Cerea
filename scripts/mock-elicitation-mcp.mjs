@@ -22,9 +22,6 @@ import {
 
 const PORT = Number(process.env.MOCK_ELICITATION_MCP_PORT ?? 8792);
 
-// Long enough to test walking away; the MCP SDK default is 60s.
-const PATIENT_MS = 60 * 60_000;
-
 const report = (tool, result) =>
 	`${tool}: user chose "${result.action}"` +
 	(result.content ? `\n${JSON.stringify(result.content, null, 2)}` : "");
