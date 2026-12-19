@@ -322,6 +322,10 @@ export async function submitElicitationAnswer({
 
 	// A tool approval is applied by the server, not by the browser's next request: the approved
 	// call runs even if the tab is closed, and the turn resumes only when its round is complete.
+	if (doc.pending?.kind === "tool-approval" && doc.pending.codeRun) {
+		// A code run is waiting live for this answer (ADR 0141): it reads the row. No turn resumes.
+		return { ok: true, resume: false, messageId: doc.pending.messageId };
+	}
 	if (doc.pending?.kind === "tool-approval") {
 		await queueApprovalResume({
 			elicitationId,

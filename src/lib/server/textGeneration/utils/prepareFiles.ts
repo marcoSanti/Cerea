@@ -23,6 +23,7 @@ import {
 import { ToolResultStatus } from "$lib/types/Tool";
 import { isValidJsonObject } from "$lib/server/textGeneration/mcp/toolInvocation";
 import { logger } from "$lib/server/logger";
+import { withoutNestedToolUpdates } from "$lib/utils/nestedToolCalls";
 import { placeholderResult } from "./interruptedCalls";
 import {
 	buildCurrentArtifactsBlock,
@@ -214,7 +215,8 @@ function replayAssistantTurn(
 	message: EndpointMessage,
 	includeReasoning: boolean
 ): AssistantReplayMessage[] {
-	const updates = message.updates ?? [];
+	// The calls a code run made through its `tools` module are not calls the model issued.
+	const updates = withoutNestedToolUpdates(message.updates ?? []);
 	const { visible, parts } = splitReasoning(message.content, message.reasoning);
 	// `parts` holds every recovered reasoning block across the whole turn, and
 	// `remainingVisible` the full visible text: when tools ran, the

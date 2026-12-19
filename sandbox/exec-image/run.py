@@ -62,6 +62,15 @@ def kill_daemon() -> None:
             pass
 
 
+def parse_status(line: bytes) -> dict | None:
+    """A progress line from the daemon ({"paused": bool, ...}), or None for the final reply."""
+    try:
+        value = json.loads(line)
+    except ValueError:
+        return None
+    return value if isinstance(value, dict) and "paused" in value and "ok" not in value else None
+
+
 def main() -> int:
     raw = sys.stdin.buffer.read()
     try:
@@ -83,11 +92,25 @@ def main() -> int:
         s.settimeout(timeout + GRACE)
         try:
             s.sendall(raw.rstrip(b"\n") + b"\n")
-            while b"\n" not in buf:
+            final = None
+            while final is None:
+                if b"\n" in buf:
+                    first, _, buf = buf.partition(b"\n")
+                    status = parse_status(first)
+                    if status is None:
+                        final = first
+                    elif status.get("paused"):
+                        # The code is waiting on a tool call: its clock is stopped, so ours is too.
+                        s.settimeout(None)
+                    else:
+                        s.settimeout(float(status.get("remaining") or timeout) + GRACE)
+                    continue
                 chunk = s.recv(65536)
                 if not chunk:
+                    final = buf  # the connection closed
                     break
                 buf += chunk
+            buf = final
         except socket.timeout:
             kill_daemon()
             print(json.dumps({

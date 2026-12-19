@@ -23,7 +23,9 @@ os.environ.update(
     EXECD_SOCKET=os.path.join(TMP, "execd.sock"),
     EXECD_PIDFILE=os.path.join(TMP, "execd.pid"),
     EXECD_CLIENT_GRACE="2",
+    EXECD_BRIDGE_DIR=os.path.join(TMP, "bridge"),
 )
+os.makedirs(os.environ["EXECD_BRIDGE_DIR"], exist_ok=True)
 sys.path.insert(0, str(HERE))
 import execd  # noqa: E402
 
@@ -146,6 +148,34 @@ class Client(unittest.TestCase):
         subprocess.run(["pkill", "-f", f"{HERE}/execd.py serve"], check=False)
         if os.path.exists(sock):
             os.unlink(sock)
+
+    def test_a_run_waiting_on_a_tool_call_is_not_stopped_by_any_clock(self):
+        """The daemon's alarm and watchdog and the client's deadline all stop while a call waits."""
+        bridge = os.environ["EXECD_BRIDGE_DIR"]
+        Path(bridge, "active").write_text("r1")
+
+        def chat():
+            path = Path(bridge, "req-r1-1.json")
+            for _ in range(500):
+                if path.exists():
+                    break
+                time.sleep(0.02)
+            time.sleep(4)  # well past the run's 1 s limit, its watchdog grace and the client's grace
+            Path(bridge, "res-r1-1.json").write_text(json.dumps({"ok": True, "text": "done"}))
+
+        import threading
+
+        threading.Thread(target=chat, daemon=True).start()
+        proc = subprocess.run(
+            [sys.executable, str(HERE / "run.py")],
+            input=json.dumps({"code": "print(tools.call('slow'))", "timeout": 1, "bridge": {"run": "r1"}}).encode(),
+            capture_output=True,
+            timeout=60,
+            env=os.environ,
+        )
+        reply = json.loads(proc.stdout.decode().strip().splitlines()[-1])
+        self.assertEqual((reply["ok"], reply["stdout"]), (True, "done\n"), reply)
+        self.assertIsNone(reply["timeout"])
 
     def test_two_calls_share_one_interpreter(self):
         self.assertEqual(self.call("counter = 10")["ok"], True)

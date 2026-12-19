@@ -181,6 +181,7 @@ export async function backfillApprovalResumes(): Promise<number> {
 		.find({
 			status: "resolved",
 			"pending.kind": "tool-approval",
+			"pending.codeRun": { $exists: false },
 			consumedAt: { $exists: false },
 			resolvedAt: { $gte: since },
 		})

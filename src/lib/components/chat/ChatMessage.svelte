@@ -101,6 +101,8 @@
 	import type { Snippet } from "svelte";
 	import { page } from "$app/state";
 	import { setMessageRunContext } from "$lib/utils/execution/messageContext";
+	import NestedToolCalls from "./NestedToolCalls.svelte";
+	import { nestedToolUuids } from "$lib/utils/nestedToolCalls";
 	import { isCodeExecutionDisabled } from "$lib/utils/execution/codeExecutionDisabled";
 	import { runFiles } from "$lib/stores/runFiles.svelte";
 	import ImageLightbox from "./ImageLightbox.svelte";
@@ -373,6 +375,8 @@
 		type: "codeExecution";
 		request: MessageCodeExecutionRequestUpdate;
 		resolved?: MessageCodeExecutionResolvedUpdate;
+		/** Calls the run made through its `tools` module (ADR 0141), shown folded under the card. */
+		nested?: Array<{ uuid: string; updates: MessageToolUpdate[] }>;
 	};
 
 	type Block =
@@ -584,7 +588,24 @@
 			}
 		}
 
+		// Calls a code run made through its `tools` module belong to its card, not to rows of their own.
+		const nestedUuids = nestedToolUuids(updates);
+		const nestedByParent = new Map<string, Map<string, MessageToolUpdate[]>>();
+		const parentOf = new Map<string, string>();
 		for (const update of updates) {
+			if (!isMessageToolUpdate(update) || !nestedUuids.has(update.uuid)) continue;
+			if (isMessageToolCallUpdate(update) && update.parentUuid) {
+				parentOf.set(update.uuid, update.parentUuid);
+			}
+			const parent = parentOf.get(update.uuid);
+			if (!parent) continue;
+			const children = nestedByParent.get(parent) ?? new Map<string, MessageToolUpdate[]>();
+			children.set(update.uuid, [...(children.get(update.uuid) ?? []), update]);
+			nestedByParent.set(parent, children);
+		}
+
+		for (const update of updates) {
+			if (isMessageToolUpdate(update) && nestedUuids.has(update.uuid)) continue;
 			if (
 				isMessageToolUpdate(update) &&
 				codeToolUuids.has(update.uuid) &&
@@ -786,6 +807,14 @@
 			}
 		}
 
+		for (const block of res) {
+			if (block.type !== "codeExecution" || !block.request.toolUuid) continue;
+			const children = nestedByParent.get(block.request.toolUuid);
+			if (children) {
+				block.nested = [...children].map(([uuid, frames]) => ({ uuid, updates: frames }));
+			}
+		}
+
 		// If content remains unmatched (e.g., persisted stream markers), append the remainder
 		// Skip when a FinalAnswer already provided the authoritative text.
 		if (!sawFinalAnswer && message.content && contentCursor < message.content.length) {
@@ -884,6 +913,7 @@
 					kind: "codeExecution",
 					request: block.request,
 					resolved: block.resolved,
+					nested: block.nested,
 				});
 			} else if (block.type === "plan") {
 				// Never folded into the collapsible summary: the plan stays visible.
@@ -1168,6 +1198,9 @@
 									request={block.request}
 									resolved={block.resolved}
 								/>
+								{#if block.nested?.length}
+									<NestedToolCalls calls={block.nested} loading={isLast && loading} />
+								{/if}
 							</div>
 						{:else if block.type === "plan"}
 							<div data-exclude-from-copy>
@@ -1292,6 +1325,9 @@
 									request={unit.request}
 									resolved={unit.resolved}
 								/>
+								{#if unit.nested?.length}
+									<NestedToolCalls calls={unit.nested} loading={isLast && loading} />
+								{/if}
 							</div>
 						{:else if unit.kind === "plan"}
 							<div data-exclude-from-copy>

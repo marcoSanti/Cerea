@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import mimeTypes from "mime-types";
 import type { ObjectId } from "mongodb";
 import { logger } from "$lib/server/logger";
@@ -304,6 +304,48 @@ export function createServerBackend(deps: ServerBackendDeps = defaultDeps): Exec
 			// Not awaited: the turn is parked, and the answer wakes it.
 			void finish(sessions, request, files, executionId);
 			return { executionId, expiresAt };
+		},
+
+		async runWithTools(request, bridge, emit, id) {
+			const sessions = deps.sessions();
+			if (!sessions || !(await deps.healthy())) return null;
+			let files: SessionRunRequest["files"];
+			try {
+				files = await deps.stageFiles(request.call.conversationId, request.call.messageId);
+				await sessions.prepare(sessionRequest(request, files));
+			} catch (err) {
+				if (err instanceof SandboxUnavailable) return null;
+				throw err;
+			}
+			const executionId = id ?? randomUUID();
+			emit({
+				type: MessageUpdateType.CodeExecution,
+				subtype: MessageCodeExecutionUpdateType.Request,
+				executionId,
+				code: request.code,
+				toolUuid: request.call.toolUuid,
+				expiresAt: Date.now() + request.limits.deadlineMs,
+				runner: "server",
+			});
+			let outcome: CodeExecutionOutcome;
+			try {
+				const result = await sessions.run({ ...sessionRequest(request, files), bridge });
+				outcome = await buildOutcome(deps, request, result);
+			} catch (err) {
+				logger.error({ err, executionId }, "[execute_code] the server sandbox run failed");
+				outcome = {
+					ok: false,
+					stdout: "",
+					stderr: "",
+					error:
+						err instanceof SandboxUnavailable
+							? `The server sandbox became unavailable before the code ran: ${err.message}`
+							: "The server sandbox failed while running the code.",
+					files: [],
+					engine: "server",
+				};
+			}
+			return { executionId, outcome };
 		},
 
 		// The page cannot pause a server run; a browser fallback's pause is the browser's.

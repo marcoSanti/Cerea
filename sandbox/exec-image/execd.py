@@ -44,7 +44,13 @@ import socket
 import sys
 import threading
 import traceback
+import time
 import types
+
+try:  # code mode: the `tools` module (ADR 0141); a run never fails for want of it
+    import cerea_tools
+except Exception:  # noqa: BLE001
+    cerea_tools = None
 
 SOCKET = os.environ.get("EXECD_SOCKET", "/tmp/execd.sock")
 PIDFILE = os.environ.get("EXECD_PIDFILE", "/tmp/execd.pid")
@@ -58,6 +64,68 @@ MAX_LISTED_FILES = 200
 MAX_REQUEST_BYTES = 8 * 1024 * 1024
 WATCHDOG_GRACE_SECONDS = 5
 _MATPLOTLIB_MENTION = re.compile(r"\b(matplotlib|pylab|seaborn)\b")
+
+
+class RunClock:
+    """A run's time limit, which stops while its tool calls wait (code mode, ADR 0141).
+
+    The alarm, the watchdog and the client's own deadline all measure the same thing: the time the
+    code itself has run. While a call to the chat is waiting (the tool working, or the person
+    deciding on an approval card) none of them counts. `notify` tells the client (run.py) so it
+    stops its own deadline too.
+    """
+
+    def __init__(self, timeout: float, notify=None) -> None:
+        self.cond = threading.Condition()
+        self.remaining = max(0.5, float(timeout))
+        self.started = time.monotonic()
+        self.paused = False
+        self.done = False
+        self.notify = notify or (lambda _msg: None)
+
+    def start(self) -> None:
+        with self.cond:
+            self.started = time.monotonic()
+            signal.setitimer(signal.ITIMER_REAL, self.remaining)
+
+    def pause(self) -> None:
+        with self.cond:
+            if self.paused or self.done:
+                return
+            self.remaining = max(0.5, self.remaining - (time.monotonic() - self.started))
+            self.paused = True
+            signal.setitimer(signal.ITIMER_REAL, 0)
+            self.cond.notify_all()
+        self.notify({"paused": True})
+
+    def resume(self) -> None:
+        with self.cond:
+            if not self.paused or self.done:
+                return
+            self.paused = False
+            self.started = time.monotonic()
+            signal.setitimer(signal.ITIMER_REAL, self.remaining)
+            left = self.remaining
+            self.cond.notify_all()
+        self.notify({"paused": False, "remaining": left})
+
+    def finish(self) -> None:
+        with self.cond:
+            self.done = True
+            self.cond.notify_all()
+
+    def wait_expired(self, grace: float) -> bool:
+        """Block until the run is done (False) or its time plus the grace has run out (True)."""
+        with self.cond:
+            while not self.done:
+                if self.paused:
+                    self.cond.wait()
+                    continue
+                left = self.remaining - (time.monotonic() - self.started) + grace
+                if left <= 0:
+                    return True
+                self.cond.wait(left)
+            return False
 
 
 class RunTimeout(BaseException):
@@ -160,11 +228,19 @@ class Interpreter:
     """The persistent namespace and the figure module."""
 
     def __init__(self) -> None:
-        self.namespace: dict = {"__name__": "__main__"}
+        self.namespace: dict = self.fresh_namespace()
         self.figures: types.ModuleType | None = None
 
+    @staticmethod
+    def fresh_namespace() -> dict:
+        namespace: dict = {"__name__": "__main__"}
+        if cerea_tools is not None:
+            sys.modules["tools"] = cerea_tools
+            namespace["tools"] = cerea_tools
+        return namespace
+
     def reset(self) -> None:
-        self.namespace = {"__name__": "__main__"}
+        self.namespace = self.fresh_namespace()
 
     def load_figures(self, source: str | None) -> None:
         if self.figures is not None or not source:
@@ -189,7 +265,19 @@ class Interpreter:
         except Exception:
             pass
 
-    def run(self, code: str, timeout: float, figures_source: str | None = None) -> dict:
+    def run(
+        self,
+        code: str,
+        timeout: float,
+        figures_source: str | None = None,
+        clock: RunClock | None = None,
+        bridge_run: str | None = None,
+    ) -> dict:
+        clock = clock or RunClock(timeout)
+        if cerea_tools is not None:
+            cerea_tools.begin_run(bridge_run)
+            cerea_tools._pause = clock.pause
+            cerea_tools._resume = clock.resume
         self.load_figures(figures_source)
         stdout, stderr = io.StringIO(), io.StringIO()
         value = None
@@ -203,7 +291,7 @@ class Interpreter:
             raise RunTimeout()
 
         previous = signal.signal(signal.SIGALRM, on_alarm)
-        signal.setitimer(signal.ITIMER_REAL, max(0.5, float(timeout)))
+        clock.start()
         try:
             with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
                 try:
@@ -219,8 +307,13 @@ class Interpreter:
                 except BaseException as exc:  # noqa: BLE001 - the model's code may raise anything
                     error = describe_error(exc)
         finally:
+            clock.finish()
             signal.setitimer(signal.ITIMER_REAL, 0)
             signal.signal(signal.SIGALRM, previous)
+            if cerea_tools is not None:
+                cerea_tools.begin_run(None)
+                cerea_tools._pause = lambda: None
+                cerea_tools._resume = lambda: None
             self.figures_step("sweep")
 
         reply: dict = {
@@ -305,13 +398,22 @@ def handle(conn: socket.socket, interpreter: Interpreter) -> None:
         return
     timeout = float(request.get("timeout") or 60)
     figures_source = request.get("figures") if isinstance(request.get("figures"), str) else None
-    done = threading.Event()
+    bridge = request.get("bridge")
+    bridge_run = bridge.get("run") if isinstance(bridge, dict) and isinstance(bridge.get("run"), str) else None
+
+    def notify(message: dict) -> None:
+        try:
+            conn.sendall(json.dumps(message).encode() + b"\n")
+        except OSError:
+            pass
+
+    clock = RunClock(timeout, notify)
 
     def watchdog() -> None:
         # A C call (a long numpy operation) can sit through SIGALRM. Past the grace the interpreter
         # is replaced, as on the alarm path. (One that holds the GIL starves this thread too: the
         # client's own deadline and kill are the last resort.)
-        if done.wait(timeout + WATCHDOG_GRACE_SECONDS):
+        if not clock.wait_expired(WATCHDOG_GRACE_SECONDS):
             return
         reply = {
             "ok": False, "stdout": "", "stderr": "", "result": None,
@@ -325,8 +427,8 @@ def handle(conn: socket.socket, interpreter: Interpreter) -> None:
             restart()
 
     threading.Thread(target=watchdog, daemon=True).start()
-    reply = interpreter.run(code, timeout, figures_source)
-    done.set()
+    reply = interpreter.run(code, timeout, figures_source, clock, bridge_run)
+    clock.finish()
     if reply.get("timeout"):
         retire()
     conn.sendall(json.dumps(reply).encode() + b"\n")

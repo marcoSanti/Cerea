@@ -1,0 +1,140 @@
+<!--
+	Whether code the model runs in the server sandbox may call the conversation's tools (code mode,
+	ADR 0141). On by default; this is the deployment's off switch.
+
+	A section of the Assistant tab (`/admin/assistant#code-mode`).
+-->
+<script lang="ts">
+	import { delayedLoading } from "$lib/utils/delayedLoading.svelte";
+	import SkeletonBusy from "$lib/components/skeleton/SkeletonBusy.svelte";
+	import SkeletonFormRow from "$lib/components/skeleton/SkeletonFormRow.svelte";
+	import { onMount } from "svelte";
+	import { base } from "$app/paths";
+	import { m } from "$lib/paraglide/messages";
+	import Rich from "$lib/i18n/Rich.svelte";
+
+	let enabled = $state(true);
+	let saved = $state(true);
+	let configurable = $state(true);
+	let loading = $state(true);
+	const sk = delayedLoading(() => loading);
+	let busy = $state(false);
+	let failure = $state<string | null>(null);
+	let note = $state<string | null>(null);
+
+	const dirty = $derived(enabled !== saved);
+
+	async function load() {
+		try {
+			const response = await fetch(`${base}/api/v2/admin/code-mode`);
+			if (!response.ok) {
+				const parsed = (await response.json().catch(() => null)) as { message?: string } | null;
+				throw new Error(
+					parsed?.message ?? m["admin.common.error_status"]({ status: response.status })
+				);
+			}
+			const data = await response.json();
+			enabled = data.enabled;
+			saved = data.enabled;
+			configurable = data.configurable;
+		} catch (err) {
+			failure = err instanceof Error ? err.message : m["admin.common.read_failed"]();
+		} finally {
+			loading = false;
+		}
+	}
+
+	onMount(load);
+
+	async function save() {
+		busy = true;
+		failure = null;
+		note = null;
+		try {
+			const response = await fetch(`${base}/api/v2/admin/code-mode`, {
+				method: "PATCH",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ enabled }),
+			});
+			if (!response.ok) {
+				const parsed = (await response.json().catch(() => null)) as { message?: string } | null;
+				throw new Error(
+					parsed?.message ?? m["admin.common.error_status"]({ status: response.status })
+				);
+			}
+			saved = enabled;
+			note = m["admin.code_mode.saved"]();
+		} catch (err) {
+			failure = err instanceof Error ? err.message : m["admin.common.save_failed"]();
+		} finally {
+			busy = false;
+		}
+	}
+</script>
+
+{#snippet code(text: string)}<code>{text}</code>{/snippet}
+
+<section id="code-mode" class="flex scroll-mt-4 flex-col gap-5 rounded-lg border border-line p-5">
+	<div class="flex flex-col gap-1">
+		<h2 class="font-medium">{m["admin.code_mode.title"]()}</h2>
+		<p class="text-xs text-ink-faint">
+			<Rich parts={m["admin.code_mode.description"].parts({ tools: "tools" })} tags={{ code }} />
+		</p>
+	</div>
+
+	{#if failure}
+		<p class="rounded-lg border border-danger/25 bg-danger-subtle p-3 text-sm text-danger">
+			{failure}
+		</p>
+	{/if}
+
+	{#if sk.visible}
+		<SkeletonBusy label={m["admin.common.loading"]()}>
+			<SkeletonFormRow count={3} />
+		</SkeletonBusy>
+	{:else if loading}
+		<!-- inside the delay: nothing yet -->
+	{:else}
+		{#if !configurable}
+			<p class="rounded-lg bg-hover px-3 py-2 text-sm text-ink-muted">
+				<Rich
+					parts={m["admin.common.env_only"].parts({ name: "CHAT_CODE_MODE" })}
+					tags={{ code }}
+				/>
+			</p>
+		{/if}
+
+		<label class="flex cursor-pointer items-start gap-3 rounded-lg border border-line p-3 text-sm">
+			<input
+				type="checkbox"
+				bind:checked={enabled}
+				disabled={!configurable || busy}
+				class="mt-1"
+				data-testid="code-mode-toggle"
+			/>
+			<span class="flex flex-col gap-0.5">
+				<span class="font-medium">{m["admin.code_mode.allow.title"]()}</span>
+				<span class="text-xs text-ink-faint">
+					<Rich
+						parts={m["admin.code_mode.allow.description"].parts({
+							tools: "tools",
+							execute_code: "execute_code",
+						})}
+						tags={{ code }}
+					/>
+				</span>
+			</span>
+		</label>
+
+		<div class="flex items-center justify-between gap-3">
+			<p class="text-xs text-ink-faint">{note ?? ""}</p>
+			<button
+				onclick={save}
+				disabled={!configurable || busy || !dirty}
+				class="btn min-h-9 rounded-lg bg-accent-solid px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-solid-hover disabled:opacity-50 max-sm:min-h-11"
+			>
+				{busy ? m["admin.common.saving"]() : m["admin.common.save"]()}
+			</button>
+		</div>
+	{/if}
+</section>

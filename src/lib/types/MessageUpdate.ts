@@ -206,6 +206,13 @@ export interface MessageToolCallUpdate extends MessageToolUpdateBase<MessageTool
 	 * (Ask mode). Shown on the tool row so the user can see why it was not asked.
 	 */
 	readOnlyNoAsk?: true;
+	/**
+	 * Set when a code run made this call through its `tools` module (ADR 0141): the uuid of the
+	 * `execute_code` call that made it. The call is part of the run, not of the model's own turn:
+	 * the page shows it folded under the run, and a replay to the model leaves it out (the model
+	 * sees what the run printed, never the calls behind it).
+	 */
+	parentUuid?: string;
 }
 
 export interface MessageToolResultUpdate extends MessageToolUpdateBase<MessageToolUpdateType.Result> {
