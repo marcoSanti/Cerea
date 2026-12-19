@@ -12,6 +12,7 @@
 	import BrowserSection from "$lib/components/admin/BrowserSection.svelte";
 	import SlidesSection from "$lib/components/admin/SlidesSection.svelte";
 	import VoiceSection from "$lib/components/admin/VoiceSection.svelte";
+	import ChatToolApprovalSection from "$lib/components/admin/ChatToolApprovalSection.svelte";
 	import ImagesSection from "$lib/components/admin/ImagesSection.svelte";
 	import TitleModelSection from "$lib/components/admin/TitleModelSection.svelte";
 	import StartersSection from "$lib/components/admin/StartersSection.svelte";
@@ -23,6 +24,7 @@
 <div class="flex flex-col gap-6">
 	<InstructionsSection />
 	<SubAgentsSection />
+	<ChatToolApprovalSection />
 	<CodeModeSection />
 	<BrowserSection />
 	<VoiceSection />

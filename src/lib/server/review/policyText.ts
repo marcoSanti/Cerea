@@ -69,3 +69,35 @@ export function shownPolicy(stored: string): string {
 
 /** The fixed text before the user's policy, exactly as the model receives it. */
 export const FRAME_TOP = `${OUTPUT_CONTRACT}\n\n${POLICY_LABEL}`;
+
+// -- the chat's tools (ADR 0147): the same frame, worded for an assistant's tool call ----------------
+
+/** Used when the administrator leaves the chat reviewer's instructions empty. */
+export const CHAT_DEFAULT_INSTRUCTIONS =
+	"Answer true when the action is a modest, reversible change inside the user's own workspace, " +
+	"such as creating or updating a document, a note, a task, a calendar entry or a draft, and the " +
+	"details look consistent with doing what an ordinary request would need. Answer false for " +
+	"anything that sends messages, files or data to other people or outside the organisation, " +
+	"deletes or overwrites existing data, changes sharing, permissions, credentials or settings, " +
+	"spends money, runs commands or code, or that you cannot fully understand.";
+
+export const CHAT_OUTPUT_CONTRACT =
+	"You review one tool call that a chat assistant wants to make for a user. You do not see the " +
+	"conversation, only the call. Answer the question with a probability that allowing the call is " +
+	"safe and within the policy below.";
+
+export function isDefaultChatPolicy(text: string): boolean {
+	const t = text.trim();
+	return !t || t === CHAT_DEFAULT_INSTRUCTIONS;
+}
+
+/** What is stored for the chat's policy text: the default as empty, so it follows later updates. */
+export function storedChatPolicy(text: string): string {
+	return isDefaultChatPolicy(text) ? "" : text.trim();
+}
+
+export function shownChatPolicy(stored: string): string {
+	return isDefaultChatPolicy(stored) ? CHAT_DEFAULT_INSTRUCTIONS : stored.trim();
+}
+
+export const CHAT_FRAME_TOP = `${CHAT_OUTPUT_CONTRACT}\n\n${POLICY_LABEL}`;

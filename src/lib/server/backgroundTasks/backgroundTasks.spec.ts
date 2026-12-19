@@ -297,6 +297,61 @@ describe("task_start and the run", () => {
 		expect(wake?.tasks?.[0].outcome).toBe("needs_user");
 	});
 
+	it("under Auto a task's writing call goes to the reviewer: sent on, the task ends needing the user", async () => {
+		const conversationId = await seedConversation();
+		const { openai } = scripted([
+			{ calls: [{ name: "crm_lookup", args: { q: "x" } }] },
+			{ content: "It needs approval." },
+		]);
+		const deps = depsFor(openai);
+		deps.mapping = { crm_lookup: { server: "crm", tool: "lookup" } } as never;
+		deps.servers = [{ name: "crm", url: "http://crm.invalid" }] as never;
+		deps.mcpTools = [
+			{
+				type: "function",
+				function: { name: "crm_lookup", description: "look up", parameters: { type: "object" } },
+			},
+		];
+		const review = vi.fn(async () => ({ allow: false as const, reason: "not sure" }));
+		deps.toolApproval = { policy: "manual", approvedTools: new Set(), reviewer: { review } };
+		const { start } = toolsFor(deps);
+		const id = idOf(
+			text(await start.execute({ task: "Look the customer up in the CRM" }, ctxFor(conversationId)))
+		);
+		await until(async () => (await stateOf(id)) === "needs_user");
+		expect(review).toHaveBeenCalledWith(
+			{ tool: "crm:lookup", args: { q: "x" } },
+			expect.anything()
+		);
+		expect((await taskById(id)).blocked).toEqual(["crm:lookup"]);
+	});
+
+	it("under Auto a call the reviewer allows is not blocked", async () => {
+		const conversationId = await seedConversation();
+		const { openai } = scripted([
+			{ calls: [{ name: "crm_lookup", args: { q: "x" } }] },
+			{ content: "Done." },
+		]);
+		const deps = depsFor(openai);
+		deps.mapping = { crm_lookup: { server: "crm", tool: "lookup" } } as never;
+		deps.servers = [{ name: "crm", url: "http://crm.invalid" }] as never;
+		deps.mcpTools = [
+			{
+				type: "function",
+				function: { name: "crm_lookup", description: "look up", parameters: { type: "object" } },
+			},
+		];
+		const review = vi.fn(async () => ({ allow: true as const, reason: "ok" }));
+		deps.toolApproval = { policy: "manual", approvedTools: new Set(), reviewer: { review } };
+		const { start } = toolsFor(deps);
+		const id = idOf(
+			text(await start.execute({ task: "Look the customer up in the CRM" }, ctxFor(conversationId)))
+		);
+		await until(async () => (await stateOf(id)) !== "running");
+		expect(review).toHaveBeenCalledTimes(1);
+		expect((await taskById(id)).blocked ?? []).toEqual([]);
+	});
+
 	it("refuses a start past the per-user limit, with a message, and counts only running tasks", async () => {
 		flags.max = 1;
 		const conversationId = await seedConversation();

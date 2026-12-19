@@ -105,6 +105,12 @@ export function getEnabledBuiltinTools(params: {
 	allowedFetchUrls?: Set<string>;
 	/** The global tool-approval policy (ADR 0075). Absent means `manual`. */
 	toolApprovalPolicy?: "always-allow" | "manual";
+	/**
+	 * Auto (ADR 0147): the policy above reads `always-allow` so a call the reviewer let through runs,
+	 * but a builtin that fetches an address on its own (the knowledge tool) keeps `manual`'s rule: a
+	 * page nobody supplied is read through `web_fetch` first, where the reviewer sees it.
+	 */
+	autoReview?: boolean;
 	/** Tools this conversation has already approved (server-qualified names for MCP). */
 	approvedTools?: Set<string>;
 	/**
@@ -415,7 +421,7 @@ export function getEnabledBuiltinTools(params: {
 					? {
 							fetch: {
 								allowedUrls: params.allowedFetchUrls,
-								toolApprovalPolicy: params.toolApprovalPolicy,
+								toolApprovalPolicy: params.autoReview ? "manual" : params.toolApprovalPolicy,
 								approvedTools: params.approvedTools,
 							},
 						}

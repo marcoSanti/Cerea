@@ -504,13 +504,19 @@ rule applies to **Attach from URL**.
 
 ![An approval card in a chat: what the tool wants to do, with Deny on the left and Allow for this chat and Allow once on the right.](assets/screenshots/chat-approval-card.webp)
 
-Some tools act outside the chat, so by default (**Tools ask first**) they wait for you. A [connector](connectors.md) tool that only reads never waits: when its connector marks it read-only, it runs without a card in every chat, in [sub-agents](#plans-and-sub-agents), background tasks and scheduled chats, and the tool's details say it ran without asking. No setting turns this off. The mark comes from the connector, so add connectors you trust. (A [sub-agent](#plans-and-sub-agents) that needs your approval pauses and asks you the same way; a background task or a scheduled chat cannot, so it refuses.) When the assistant wants to open a page that neither you nor a search result supplied, or to use a connector tool that is not marked read-only, the answer pauses on an approval card showing what it wants to do and with what. You choose: **Deny** (on the left), **Allow for this chat** (this tool, for the rest of the chat) or **Allow once** (on the right). On a phone the buttons stack, with Deny last. If it wants several, you approve each one. A card you leave unanswered is **denied** when its time runs out.
+Some tools act outside the chat, so by default (**Tools ask first**) they wait for you. A [connector](connectors.md) tool that only reads never waits: when its connector marks it read-only, it runs without a card in every chat, in [sub-agents](#plans-and-sub-agents), background tasks and scheduled chats, and the tool's details say it ran without asking. No setting turns this off. The mark comes from the connector, so add connectors you trust. (A [sub-agent](#plans-and-sub-agents) that needs your approval pauses and asks you the same way. A background task that needs it stops and waits for you: it ends "needs you", and the chat asks on its own card. A scheduled chat has nobody to ask, so the call is not run and the assistant is told the run is unattended and the call cannot be used; the run goes on without it.) When the assistant wants to open a page that neither you nor a search result supplied, or to use a connector tool that is not marked read-only, the answer pauses on an approval card showing what it wants to do and with what. You choose: **Deny** (on the left), **Allow for this chat** (this tool, for the rest of the chat) or **Allow once** (on the right). On a phone the buttons stack, with Deny last. If it wants several, you approve each one. A card you leave unanswered is **denied** when its time runs out.
 
 The **shield** in the composer shows and changes the policy for **this chat
 only**: it is a plain icon while the chat asks first, and says **Allow** (with a
 tint) when you let tools run without asking. Click it to choose **Ask** or
 **Allow**, or open **Default for new chats…** for the app-wide default, which lives
 in your settings.
+
+There are always two choices: **Ask** and one more. Your administrator decides whether
+the other one is **Allow** (every call runs) or **Auto**. With **Auto**, a reviewing model
+looks at each call that would change something and lets it run, or asks you with the usual
+card when it is not sure. It never refuses a call by itself, and there are no reviewer
+settings for you to change. See [Tool approvals in chat](chat-admin.md#tool-approvals-in-chat).
 Python the assistant runs in the [in-browser sandbox](pyodide.md) never asks first: it runs in your own browser, with no network access, so it cannot act outside the chat.
 
 ## Location

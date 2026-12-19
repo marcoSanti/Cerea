@@ -31,6 +31,8 @@ import { toPrimitive } from "../mcp/toolParams";
 import { readCallReport, type CallReport } from "$lib/server/turnStats";
 import type { PausedNestedRun, SubAgentRun } from "$lib/types/SubAgentRun";
 import { isPlaywrightConfig } from "$lib/server/browser/playwrightHints";
+import type { ToolReviewer } from "$lib/types/ChatToolReview";
+import { unattendedRefusalText } from "./unattendedRefusal";
 
 /**
  * The loop behind a sub-agent tool: a complete nested agent run on a fresh
@@ -102,6 +104,14 @@ export interface NestedAgentDeps {
 		 * background task and a scheduled run, which have nobody to ask: those refuse, as before.
 		 */
 		relay?: boolean;
+		/**
+		 * Auto (ADR 0147): the policy is `manual` and a call that needs approval goes to the reviewer
+		 * first. If it allows, the call runs; if it escalates, it goes on as under Ask (the card
+		 * through `relay`, or the refusal).
+		 */
+		reviewer?: ToolReviewer;
+		/** A scheduled run: the refusal says nobody is here to approve, not that a sub-agent cannot ask. */
+		unattended?: boolean;
 	};
 	/**
 	 * The hold on each computer's Playwright browser (ADR 0144). A sub-agent a turn starts shares the
@@ -298,6 +308,9 @@ export function createSubAgentApprovalGuard(
 				)
 			) {
 				return { allow: true };
+			}
+			if (approval?.unattended) {
+				return { allow: false, message: unattendedRefusalText(qualified) };
 			}
 			return {
 				allow: false,
@@ -564,6 +577,8 @@ async function runNestedAgentLeased(
 		/** Calls the allowlist rejected: reported with the first calls that run. */
 		refusedCalls: LoggedCall[];
 		immediate: NormalizedToolCall[];
+		/** Calls the reviewer (Auto) allowed: they run through the open gate, after `immediate`. */
+		reviewed: NormalizedToolCall[];
 		/** Calls that need approval, in order; asked about one at a time. */
 		gated: NormalizedToolCall[];
 		/** The person's answer about `gated[0]`, when the run was resumed on it. */
@@ -710,6 +725,7 @@ async function runNestedAgentLeased(
 	 */
 	const finishRound = async (round: Round): Promise<"paused" | "done"> => {
 		await runCalls(round, round.immediate, preflightGuard, round.refusedCalls);
+		if (round.reviewed.length > 0) await runCalls(round, round.reviewed, approvedGuard);
 		let queue = round.gated;
 		let decision = round.decision;
 		while (queue.length > 0) {
@@ -772,6 +788,7 @@ async function runNestedAgentLeased(
 				done: [...resumed.round.done],
 				refusedCalls: [],
 				immediate: [],
+				reviewed: [],
 				gated: resumed.round.waiting,
 				decision: spec.resume?.allow,
 			}
@@ -943,9 +960,32 @@ async function runNestedAgentLeased(
 				allowedCalls.push({ id: call.id, name, arguments: rawArguments });
 			}
 			const immediate: NormalizedToolCall[] = [];
+			const reviewed: NormalizedToolCall[] = [];
 			const gated: NormalizedToolCall[] = [];
-			for (const call of allowedCalls) (callAsk(call) ? gated : immediate).push(call);
-			round = { iteration, repeatCounts, done: refusals, refusedCalls, immediate, gated };
+			// Auto: what would need a card goes to the reviewer first, all calls of the round at once.
+			const reviewer = deps.toolApproval?.reviewer;
+			const allowedByReviewer = new Set<string>();
+			if (reviewer) {
+				await Promise.all(
+					allowedCalls.map(async (call) => {
+						if (builtinNames.has(call.name)) return;
+						const ask = subAgentCallAsk(deps.mapping, deps.toolApproval, deps.servers, call);
+						if (!ask) return;
+						try {
+							const v = await reviewer.review({ tool: ask.tool, args: ask.args }, ctx.abortSignal);
+							if (v.allow) allowedByReviewer.add(call.id);
+						} catch (err) {
+							// A reviewer that fails is a card, never a silent allow.
+							logger.warn({ err: String(err) }, `[${spec.label}] the tool reviewer failed`);
+						}
+					})
+				);
+			}
+			for (const call of allowedCalls) {
+				if (allowedByReviewer.has(call.id)) reviewed.push(call);
+				else (callAsk(call) ? gated : immediate).push(call);
+			}
+			round = { iteration, repeatCounts, done: refusals, refusedCalls, immediate, reviewed, gated };
 		}
 
 		if ((await finishRound(round)) === "paused") return { awaitingInput: true };

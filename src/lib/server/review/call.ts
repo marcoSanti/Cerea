@@ -6,7 +6,7 @@
 import { isQuotaError } from "$lib/server/gatewayErrors";
 import { config } from "$lib/server/config";
 import { gateway, GatewayCallFailed, GatewayTimeout } from "$lib/server/gatewayServer";
-import { decisionBody, type AskFields } from "./frame";
+import { chatDecisionBody, decisionBody, type AskFields } from "./frame";
 
 export type DecisionResult =
 	| { ok: true; probability: number }
@@ -23,13 +23,19 @@ export async function askDecisionModel(args: {
 	instructions: string;
 	fields: AskFields;
 	timeoutMs?: number;
+	/** A chat tool call (ADR 0147) is framed for a tool call, not a coding agent's action. */
+	frame?: "agent" | "chat";
 }): Promise<DecisionResult> {
 	let answer: unknown;
 	try {
 		answer = await gateway.post<unknown>(
 			args.token,
 			"decisions",
-			decisionBody(args.modelId, args.instructions, args.fields),
+			(args.frame === "chat" ? chatDecisionBody : decisionBody)(
+				args.modelId,
+				args.instructions,
+				args.fields
+			),
 			{ timeoutMs: args.timeoutMs ?? reviewTimeoutMs() }
 		);
 	} catch (err) {

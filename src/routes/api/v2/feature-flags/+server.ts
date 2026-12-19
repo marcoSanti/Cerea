@@ -18,6 +18,7 @@ import type { FeatureFlags } from "$lib/server/api/types";
 import { dictationMode, dictationOffersFor } from "$lib/server/dictation";
 import { codeRunTimeoutMs } from "$lib/server/codeRunLimit";
 import { executionBackend, serverExecutionConfigured } from "$lib/server/codeExecution/backend";
+import { getChatToolAutoConfig, secondOptionOf } from "$lib/server/review/chatTools";
 
 export const GET: RequestHandler = async ({ locals }) => {
 	// Mirror the title-generation resolution (generateFromDefaultEndpoint): the
@@ -64,6 +65,7 @@ export const GET: RequestHandler = async ({ locals }) => {
 		imageGeneration: Boolean(imageModel),
 		taskModelId,
 		pyodidePyPiInstallAllowed: config.CHAT_PYODIDE_PYPI_DISABLED !== "true",
+		chatSecondOption: secondOptionOf(await getChatToolAutoConfig()),
 		codeRunTimeoutSeconds: Math.round(codeRunTimeoutMs() / 1000),
 		// The model's code runs in the server sandbox, which never installs packages: the PyPI setting
 		// only concerns the browser runner, so the settings page hides it.

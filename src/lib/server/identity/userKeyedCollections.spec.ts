@@ -36,6 +36,7 @@ const ALL_COLLECTIONS: Record<string, boolean> = {
 	knowledgeConfig: false,
 	knowledgeConfigHistory: false,
 	imageConfig: false, // the deployment's image model choice and approval switch, not user content
+	chatToolAutoConfig: false, // the deployment's chat Auto choice (ADR 0147), not user content
 	voiceConfig: false, // the deployment's transcription model choice, not user content
 	mcpConnectors: true,
 	connectorSwitches: true, // a person's own connector on/off switches; owner-keyed, one row each

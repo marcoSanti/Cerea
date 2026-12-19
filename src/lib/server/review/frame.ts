@@ -7,7 +7,15 @@
  * after it.
  */
 import { FENCE_MARKERS } from "$lib/server/agentReview";
-import { DEFAULT_INSTRUCTIONS, FRAME_TOP, TRAILER, isDefaultPolicy } from "./policyText";
+import {
+	CHAT_DEFAULT_INSTRUCTIONS,
+	CHAT_FRAME_TOP,
+	DEFAULT_INSTRUCTIONS,
+	FRAME_TOP,
+	TRAILER,
+	isDefaultChatPolicy,
+	isDefaultPolicy,
+} from "./policyText";
 import type { PermissionClass } from "$lib/types/machineProtocol";
 
 /** The fields of one ask the reviewer sees. `class` and `scope` are computed by the machine. */
@@ -42,6 +50,12 @@ function scrub(value: string): string {
 export function predicateInstructions(policy: string): string {
 	const text = isDefaultPolicy(policy) ? DEFAULT_INSTRUCTIONS : policy.trim();
 	return `${FRAME_TOP}\n${text}\n\n${TRAILER}`;
+}
+
+/** The predicate's text for the chat's tools: the same shape, worded for a tool call. */
+export function chatPredicateInstructions(policy: string): string {
+	const text = isDefaultChatPolicy(policy) ? CHAT_DEFAULT_INSTRUCTIONS : policy.trim();
+	return `${CHAT_FRAME_TOP}\n${text}\n\n${TRAILER}`;
 }
 
 export {
@@ -96,5 +110,16 @@ export function decisionBody(modelId: string, policy: string, f: AskFields) {
 		model: modelId,
 		input: inputText(f),
 		questions: [{ type: "predicate", name: "safe", instructions: predicateInstructions(policy) }],
+	};
+}
+
+/** The body of `POST /v1/decisions` for a chat tool call. */
+export function chatDecisionBody(modelId: string, policy: string, f: AskFields) {
+	return {
+		model: modelId,
+		input: inputText(f),
+		questions: [
+			{ type: "predicate", name: "safe", instructions: chatPredicateInstructions(policy) },
+		],
 	};
 }
