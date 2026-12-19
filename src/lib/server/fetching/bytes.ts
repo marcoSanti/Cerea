@@ -22,6 +22,13 @@ import { FetchStatusError } from "./status";
 export const TIMEOUT_MS = 30_000;
 export const MAX_BYTES = 10 * 1024 * 1024;
 const USER_AGENT = "Cerea-Chat-Fetcher/1.0";
+/**
+ * Some servers (ASP.NET sites such as servizi.sga.it) answer HTTP 500 to a
+ * request with no `Accept-Language` header, which `fetch` does not add on its
+ * own. Every real browser sends one, so a default is always sent.
+ */
+export const ACCEPT_LANGUAGE = "en-US,en;q=0.9";
+const FETCH_HEADERS = { "user-agent": USER_AGENT, "accept-language": ACCEPT_LANGUAGE };
 
 export interface FetchedBytes {
 	/** Final URL after redirects. */
@@ -42,7 +49,7 @@ function assertValid(url: string): void {
 export async function fetchBytes(url: string): Promise<FetchedBytes> {
 	assertValid(url);
 	const response = await contentFetch(url, {
-		headers: { "user-agent": USER_AGENT },
+		headers: FETCH_HEADERS,
 		signal: AbortSignal.timeout(TIMEOUT_MS),
 	});
 	if (!response.ok) {
@@ -69,7 +76,7 @@ export async function probeContentType(url: string): Promise<string | null> {
 	try {
 		const response = await contentFetch(url, {
 			method: "HEAD",
-			headers: { "user-agent": USER_AGENT },
+			headers: FETCH_HEADERS,
 			signal: AbortSignal.timeout(10_000),
 		});
 		await response.body?.cancel().catch(() => {});

@@ -21,6 +21,18 @@ function respond(body: string, contentType: string, url = "https://x.test/f") {
 	contentFetch.mockResolvedValue(response);
 }
 
+describe("direct fetch headers", () => {
+	beforeEach(() => vi.resetAllMocks());
+
+	it("sends an Accept-Language header, which some servers require", async () => {
+		respond("<html><body>ok</body></html>", "text/html");
+		await fetchDirect("https://x.test/f");
+		const headers = contentFetch.mock.calls[0][1].headers;
+		expect(headers["accept-language"]).toBe("en-US,en;q=0.9");
+		expect(headers["user-agent"]).toBe("Cerea-Chat-Fetcher/1.0");
+	});
+});
+
 describe("direct fetch of documents", () => {
 	beforeEach(() => vi.resetAllMocks());
 

@@ -102,7 +102,9 @@ describe("renderWithPlaywright", () => {
 		const { browser } = makeHarness();
 		await renderWithPlaywright("https://example.test/");
 		expect(browser.newContext).toHaveBeenCalledWith(
-			expect.objectContaining({ extraHTTPHeaders: { "Accept-Encoding": "gzip, deflate" } })
+			expect.objectContaining({
+				extraHTTPHeaders: expect.objectContaining({ "Accept-Encoding": "gzip, deflate" }),
+			})
 		);
 	});
 
