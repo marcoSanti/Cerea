@@ -40,10 +40,7 @@
 	"lib/components/code/RowMenu.svelte": 2,
 	"lib/components/code/SubagentCard.svelte": 7,
 	"lib/components/code/WorkspaceScreen.svelte": 1,
-	"lib/components/icons/IconLoading.svelte": 6,
-	"lib/components/icons/IconPro.svelte": 1,
 	"lib/components/nav/TreeBranch.svelte": 1,
-	"lib/components/players/AudioPlayer.svelte": 17,
 	"lib/components/voice/AudioWaveform.svelte": 1,
 	"routes/+layout.svelte": 1,
 	"routes/+page.svelte": 3

@@ -124,28 +124,6 @@ func tomlStrings(ss []string) string {
 	return "[" + strings.Join(q, ", ") + "]"
 }
 
-// vibeFloorTOML is the tool-permission half of galopin's fixed floor, in Vibe's own
-// config (the other half is galopin's decision on every ask, and the hidden modes):
-//
-//   - every tool that can reach files or the shell asks: read_file and grep are
-//     "always" in Vibe by default inside the working directory, the shell has an
-//     allowlist of read-only commands that run unasked; here they all go through
-//     galopin's decision (protected paths, secrets, the machine's deny list);
-//   - outside_workdir = "ask": a path outside the workspace is an ask, never an
-//     automatic refusal Vibe decides on its own and galopin never sees;
-//   - enable_auto_approve = false: Vibe itself refuses its auto-approve mode and
-//     the --yolo flag, whatever asks for it;
-//   - no catalogue, connector, update or telemetry traffic: nothing but the gateway.
-func vibeFloorTOML() string {
-	// The floor is the head of engines/vibe/config.toml.tmpl; this renders it alone.
-	b, err := vibeManifest.renderFile(vibeManifest.fileFor("config.toml"), vibeManifest.templateData("", "", nil, false))
-	if err != nil {
-		panic(err)
-	}
-	s := string(b)
-	return s[strings.Index(s, "enable_telemetry"):strings.Index(s, "[[providers]]")]
-}
-
 // vibeConfigTOML renders galopin's config.toml for the proxy at shimAddr. The proxy
 // secret rides as an Authorization header (no key variable: Vibe asks for none), so
 // the one file, in galopin's own directory, is all Vibe needs and nothing secret is

@@ -354,20 +354,3 @@ func equalStrings(a, b []string) bool {
 	}
 	return true
 }
-
-// OwnRules renders policy's key→action map as rules (pattern "*"), sorted by
-// key so equal maps are equal rules.
-func OwnRules(m map[string]Action) []Rule {
-	keys := make([]string, 0, len(m))
-	for k, a := range m {
-		if k != "" && a.Valid() {
-			keys = append(keys, k)
-		}
-	}
-	sort.Strings(keys)
-	out := make([]Rule, 0, len(keys))
-	for _, k := range keys {
-		out = append(out, Rule{k, "*", m[k]})
-	}
-	return out
-}

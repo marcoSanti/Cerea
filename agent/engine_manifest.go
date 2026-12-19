@@ -182,15 +182,6 @@ func (m *engineManifest) validate() error {
 	return nil
 }
 
-func (m *engineManifest) hasExtension(name string) bool {
-	for _, e := range m.Extensions {
-		if e == name {
-			return true
-		}
-	}
-	return false
-}
-
 // loadEngineManifests parses and validates every embedded manifest. A manifest that
 // fails validation is returned in rejected with the reason, never in engines.
 func loadEngineManifests() (engines map[string]*engineManifest, rejected map[string]error) {

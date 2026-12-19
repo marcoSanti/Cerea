@@ -1778,17 +1778,6 @@ func (mc *machine) commander() (backend.Commander, bool) {
 	return commander, ok
 }
 
-// modesOrEmpty lists the backend's modes, an empty slice when it cannot
-// answer — the escalation gate then treats any named agent as an
-// escalation while an overlay mode is set (PROTOCOL.md §6).
-func (mc *machine) modesOrEmpty(ctx context.Context, dir string) []backend.Mode {
-	modes, err := mc.back.Modes(ctx, dir)
-	if err != nil {
-		return nil
-	}
-	return modes
-}
-
 // resolveCommand answers the run path's command record plus its template
 // expanded with the caller's arguments. Backends whose commands carry
 // server-side templates resolve both halves; the rest (ACP has nothing to

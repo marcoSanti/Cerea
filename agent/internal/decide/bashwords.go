@@ -574,18 +574,6 @@ func (pr Protected) unknownReaches(lit string, dirs []string) (string, bool) {
 // change no program that runs.
 var plainEnv = map[string]bool{"LC_ALL": true, "LANG": true, "TZ": true, "NO_COLOR": true, "CI": true, "FORCE_COLOR": true}
 
-// plainShell reports whether a command line is only simple commands joined by
-// | ; && || and newlines: no redirect to a file (only /dev/null and fd
-// duplication), no command or process substitution, no background job, here-
-// document, subshell, block or function, and no environment assignment outside
-// a tiny allowlist (GIT_SSH_COMMAND, PAGER, LD_PRELOAD and the like run code).
-// A stored exception applies only to such a line (audit H1): its patterns name
-// the commands that run, and nothing else rides along.
-func plainShell(src string) bool {
-	_, ok := plainCalls(src)
-	return ok
-}
-
 // plainCalls is plainShell and, when the line is plain, the text of each simple
 // command in it, for matching an exception against every one of them.
 func plainCalls(src string) ([]string, bool) {

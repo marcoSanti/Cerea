@@ -12,8 +12,6 @@ package opencode
 // (agent/packaging/opencode-version).
 
 import (
-	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"net/url"
 	"sort"
@@ -485,9 +483,6 @@ func answersFromForm(answer map[string]any) [][]string {
 	}
 }
 
-// toBase64 is a helper for tests.
-func toBase64(b []byte) string { return base64.StdEncoding.EncodeToString(b) }
-
 // asmState is the per-process state the event adapter keeps: what a 2.x event
 // leaves out and the 1.x one it becomes needs.
 type asmState struct {
@@ -892,15 +887,6 @@ func toAnySlices(in [][]string) []any {
 		out = append(out, row)
 	}
 	return out
-}
-
-// jsonObject decodes raw into a map (nil on any error).
-func jsonObject(raw []byte) map[string]any {
-	var m map[string]any
-	if json.Unmarshal(raw, &m) != nil {
-		return nil
-	}
-	return m
 }
 
 // knownDirs is the set of directories sessions were seen in; the caller holds mu.

@@ -288,12 +288,6 @@ func (r *registry) all() []*sessionState {
 	return out
 }
 
-func (r *registry) put(st *sessionState) {
-	r.sessionMu.Lock()
-	r.sessions[st.id] = st
-	r.sessionMu.Unlock()
-}
-
 func (r *registry) isGone(id string) bool {
 	r.sessionMu.Lock()
 	defer r.sessionMu.Unlock()

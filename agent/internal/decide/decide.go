@@ -35,14 +35,6 @@ func (v Verdict) String() string {
 	}
 }
 
-// stricter is the less permissive of two verdicts.
-func stricter(a, b Verdict) Verdict {
-	if a < b {
-		return a
-	}
-	return b
-}
-
 // Category is the kind of call a permission key stands for.
 type Category string
 
@@ -683,15 +675,6 @@ func CoordinationFor(p Policy, s State, key string, delegate bool, target permru
 		answer = permrules.Allow
 	}
 	return answer, ""
-}
-
-func contains(l []string, k string) bool {
-	for _, x := range l {
-		if x == k {
-			return true
-		}
-	}
-	return false
 }
 
 // AskAlwaysOK reports whether a human's "always allow" on this request is an
