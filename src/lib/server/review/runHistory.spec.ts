@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
-import type { ToolReviewer } from "#lib/types/ChatToolReview.ts";
+import type { ToolReviewAsk, ToolReviewer } from "#lib/types/ChatToolReview.ts";
 import {
 	callsOfThread,
 	delegatingPrompt,
@@ -69,7 +69,7 @@ describe("recording a run", () => {
 
 describe("withRunContext", () => {
 	it("adds the context to an ask that has none, and leaves one that has", async () => {
-		const review = vi.fn(async () => ({ allow: false as const, reason: "x" }));
+		const review = vi.fn(async (_ask: ToolReviewAsk) => ({ allow: false as const, reason: "x" }));
 		const inner: ToolReviewer = { review };
 		const r = withRunContext(inner, () => ({
 			userMessages: [{ text: "deploy it", origin: "typed" }],
@@ -82,7 +82,7 @@ describe("withRunContext", () => {
 		expect(review.mock.calls[1][0].context).toBe(own);
 	});
 	it("a context that cannot be built never blocks the review", async () => {
-		const review = vi.fn(async () => ({ allow: true as const, reason: "ok" }));
+		const review = vi.fn(async (_ask: ToolReviewAsk) => ({ allow: true as const, reason: "ok" }));
 		const r = withRunContext({ review }, () => {
 			throw new Error("boom");
 		});

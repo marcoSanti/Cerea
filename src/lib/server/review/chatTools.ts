@@ -26,12 +26,7 @@ import {
 	THRESHOLD_MAX,
 	THRESHOLD_MIN,
 } from "#lib/types/AgentReview.ts";
-import type {
-	ChatToolAutoConfig,
-	ToolReview,
-	ToolReviewAsk,
-	ToolReviewer,
-} from "#lib/types/ChatToolReview.ts";
+import type { ChatToolAutoConfig, ToolReview, ToolReviewer } from "#lib/types/ChatToolReview.ts";
 import { askDecisionModel } from "./call";
 import { askFieldsFor, ARGS_SHOWN_MAX } from "./askFields";
 import { tooLong } from "./frame";

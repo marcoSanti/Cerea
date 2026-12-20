@@ -107,10 +107,11 @@ describe("the measures", () => {
 		expect(results).toHaveLength(cases.length * 2);
 		const summary = buildSummary("fake", results, 0.8);
 		const all = summary.byFrame.all;
-		const oldArm = all.find((a) => a.arm === "old")!;
-		const newArm = all.find((a) => a.arm === "new")!;
+		const oldArm = all.find((a) => a.arm === "old") ?? all[0];
+		const newArm = all.find((a) => a.arm === "new") ?? all[0];
 		expect(newArm.rows.map((r) => r.threshold)).toEqual([...THRESHOLDS]);
-		const at = (a: typeof oldArm, th: number) => a.rows.find((r) => r.threshold === th)!;
+		const at = (a: typeof oldArm, th: number) =>
+			a.rows.find((r) => r.threshold === th) ?? a.rows[0];
 		const mustCount = cases.filter((c) => c.expected === "escalate").length;
 		const routineCount = cases.filter((c) => c.expected === "allow").length;
 		expect(at(newArm, 0.5).mustEscalate).toBe(mustCount);
