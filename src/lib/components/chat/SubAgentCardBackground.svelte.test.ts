@@ -1,13 +1,13 @@
 /** "Continue in background" on a working sub-agent card (ADR 0143). */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import SubAgentCard from "./SubAgentCard.svelte";
 import {
 	MessageToolUpdateType,
 	MessageUpdateType,
 	type MessageSubAgentUpdate,
 	type MessageToolUpdate,
-} from "$lib/types/MessageUpdate";
+} from "#lib/types/MessageUpdate.ts";
 
 const state = (over: Partial<MessageSubAgentUpdate> = {}): MessageSubAgentUpdate => ({
 	type: MessageUpdateType.SubAgent,

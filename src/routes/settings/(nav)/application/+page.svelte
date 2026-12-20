@@ -1,18 +1,18 @@
 <script lang="ts">
-	import { SELECT_NATIVE } from "$lib/components/overlay/styles";
-	import Select from "$lib/components/Select.svelte";
-	import { APP_VERSION } from "$lib/utils/appVersion";
+	import { SELECT_NATIVE } from "#lib/components/overlay/styles.ts";
+	import Select from "#lib/components/Select.svelte";
+	import { APP_VERSION } from "#lib/utils/appVersion.ts";
 	import LucideTrash2 from "~icons/lucide/trash-2";
 
-	import { useSettingsStore } from "$lib/stores/settings";
-	import { m } from "$lib/paraglide/messages";
-	import { forgetLocaleCookie, localeLabel, rememberLocaleCookie } from "$lib/i18n/locale";
-	import { parseLocale, selectableLocales } from "$lib/i18n/resolve";
-	import type { StreamingMode } from "$lib/types/Settings";
-	import LocationSettings from "$lib/components/settings/LocationSettings.svelte";
-	import { parseLocationMode } from "$lib/utils/location";
-	import Switch from "$lib/components/Switch.svelte";
-	import SwatchGroup from "$lib/components/settings/SwatchGroup.svelte";
+	import { useSettingsStore } from "#lib/stores/settings.ts";
+	import { m } from "#lib/paraglide/messages.js";
+	import { forgetLocaleCookie, localeLabel, rememberLocaleCookie } from "#lib/i18n/locale.ts";
+	import { parseLocale, selectableLocales } from "#lib/i18n/resolve.ts";
+	import type { StreamingMode } from "#lib/types/Settings.ts";
+	import LocationSettings from "#lib/components/settings/LocationSettings.svelte";
+	import { parseLocationMode } from "#lib/utils/location.ts";
+	import Switch from "#lib/components/Switch.svelte";
+	import SwatchGroup from "#lib/components/settings/SwatchGroup.svelte";
 	import {
 		ACCENTS,
 		ACCENT_SWATCHES,
@@ -27,28 +27,28 @@
 		type Sidebar,
 		type Background,
 		type Accent,
-	} from "$lib/utils/palettes";
+	} from "#lib/utils/palettes.ts";
 
 	import { goto } from "$app/navigation";
-	import { error } from "$lib/stores/errors";
+	import { error } from "#lib/stores/errors.ts";
 	import { base } from "$app/paths";
 	import { page } from "$app/state";
-	import { webSearchUnavailableReason } from "$lib/utils/webSearchAvailability";
-	import { usePublicConfig } from "$lib/utils/PublicConfig.svelte";
-	import { useAPIClient, handleResponse } from "$lib/APIClient";
+	import { webSearchUnavailableReason } from "#lib/utils/webSearchAvailability.ts";
+	import { usePublicConfig } from "#lib/utils/PublicConfig.svelte.ts";
+	import { useAPIClient, handleResponse } from "#lib/APIClient.ts";
 	import { onMount, tick } from "svelte";
-	import { scrollToAnchor } from "$lib/utils/scrollToAnchor";
+	import { scrollToAnchor } from "#lib/utils/scrollToAnchor.ts";
 	import { MediaQuery } from "svelte/reactivity";
 	import { browser } from "$app/environment";
-	import { getThemePreference, setTheme, type ThemePreference } from "$lib/switchTheme";
-	import { supportsHaptics } from "$lib/utils/haptics";
-	import DeleteAllConversationsModal from "$lib/components/DeleteAllConversationsModal.svelte";
-	import SegmentedGroup from "$lib/components/settings/SegmentedGroup.svelte";
-	import ScheduleAccessSettings from "$lib/components/settings/ScheduleAccessSettings.svelte";
-	import DocumentReaderSetting from "$lib/components/settings/DocumentReaderSetting.svelte";
-	import { delayedLoading } from "$lib/utils/delayedLoading.svelte";
-	import SkeletonBusy from "$lib/components/skeleton/SkeletonBusy.svelte";
-	import SkeletonFormRow from "$lib/components/skeleton/SkeletonFormRow.svelte";
+	import { getThemePreference, setTheme, type ThemePreference } from "#lib/switchTheme.ts";
+	import { supportsHaptics } from "#lib/utils/haptics.ts";
+	import DeleteAllConversationsModal from "#lib/components/DeleteAllConversationsModal.svelte";
+	import SegmentedGroup from "#lib/components/settings/SegmentedGroup.svelte";
+	import ScheduleAccessSettings from "#lib/components/settings/ScheduleAccessSettings.svelte";
+	import DocumentReaderSetting from "#lib/components/settings/DocumentReaderSetting.svelte";
+	import { delayedLoading } from "#lib/utils/delayedLoading.svelte.ts";
+	import SkeletonBusy from "#lib/components/skeleton/SkeletonBusy.svelte";
+	import SkeletonFormRow from "#lib/components/skeleton/SkeletonFormRow.svelte";
 
 	// The pattern is off under these system settings (appearance.css); say so.
 	const patternOff = new MediaQuery(

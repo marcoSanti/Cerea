@@ -8,7 +8,7 @@
  * so a turn (`resolveConnectors`) and the connector lists agree on the winner.
  */
 
-import { connectorNameKey } from "$lib/utils/connectorName";
+import { connectorNameKey } from "#lib/utils/connectorName.ts";
 
 export interface NameCandidate {
 	key: string;

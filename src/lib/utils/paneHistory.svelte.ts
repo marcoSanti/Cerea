@@ -2,7 +2,7 @@ import { browser } from "$app/environment";
 import { pushState, replaceState } from "$app/navigation";
 import { page } from "$app/state";
 import { tick, untrack } from "svelte";
-import { sidePane } from "$lib/stores/sidePane.svelte";
+import { sidePane } from "#lib/stores/sidePane.svelte.ts";
 
 /**
  * The browser history behind the phone's full-screen side pane.

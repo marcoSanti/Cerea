@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { fade } from "svelte/transition";
 	import Portal from "./Portal.svelte";
-	import IconDazzled from "$lib/components/icons/IconDazzled.svelte";
+	import IconDazzled from "#lib/components/icons/IconDazzled.svelte";
 
 	interface Props {
 		message?: string;

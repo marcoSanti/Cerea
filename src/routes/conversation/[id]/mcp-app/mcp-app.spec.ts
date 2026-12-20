@@ -10,15 +10,15 @@ const fake = vi.hoisted(() => ({
 	logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
-vi.mock("$lib/server/config", () => ({
+vi.mock("#lib/server/config.ts", () => ({
 	config: {
 		get PUBLIC_ORIGIN() {
 			return fake.publicOrigin;
 		},
 	},
 }));
-vi.mock("$lib/server/auth", () => ({ authCondition: () => ({}) }));
-vi.mock("$lib/server/database", () => ({
+vi.mock("#lib/server/auth.ts", () => ({ authCondition: () => ({}) }));
+vi.mock("#lib/server/database.ts", () => ({
 	collections: {
 		conversations: {
 			findOne: vi.fn(async () =>
@@ -29,7 +29,7 @@ vi.mock("$lib/server/database", () => ({
 		settings: { findOne: vi.fn(async () => ({ toolApprovalPolicy: "manual" })) },
 	},
 }));
-vi.mock("$lib/server/execution/deliverables", async () => {
+vi.mock("#lib/server/execution/deliverables.ts", async () => {
 	const { Readable } = await import("node:stream");
 	return {
 		MCP_APP_FILE_TOOL: "mcp_app",
@@ -44,9 +44,9 @@ vi.mock("$lib/server/execution/deliverables", async () => {
 		),
 	};
 });
-vi.mock("$lib/server/logger", () => ({ logger: fake.logger }));
-vi.mock("$lib/server/mcp/appsPolicy", () => ({ appsAllowedFor: fake.allowed }));
-vi.mock("$lib/server/mcp/apps/pageCall", () => ({ callToolFromPage: fake.callToolFromPage }));
+vi.mock("#lib/server/logger.ts", () => ({ logger: fake.logger }));
+vi.mock("#lib/server/mcp/appsPolicy.ts", () => ({ appsAllowedFor: fake.allowed }));
+vi.mock("#lib/server/mcp/apps/pageCall.ts", () => ({ callToolFromPage: fake.callToolFromPage }));
 
 const page = await import("./[sha256]/+server");
 const call = await import("./call/+server");

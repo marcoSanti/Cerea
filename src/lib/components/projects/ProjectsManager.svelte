@@ -12,25 +12,25 @@
 	server, where a relative fetch has no origin.
 -->
 <script lang="ts">
-	import { delayedLoading } from "$lib/utils/delayedLoading.svelte";
-	import SkeletonBusy from "$lib/components/skeleton/SkeletonBusy.svelte";
-	import SkeletonCard from "$lib/components/skeleton/SkeletonCard.svelte";
+	import { delayedLoading } from "#lib/utils/delayedLoading.svelte.ts";
+	import SkeletonBusy from "#lib/components/skeleton/SkeletonBusy.svelte";
+	import SkeletonCard from "#lib/components/skeleton/SkeletonCard.svelte";
 	import { onMount } from "svelte";
 	import { base } from "$app/paths";
-	import { m } from "$lib/paraglide/messages";
-	import Rich from "$lib/i18n/Rich.svelte";
+	import { m } from "#lib/paraglide/messages.js";
+	import Rich from "#lib/i18n/Rich.svelte";
 	import { page } from "$app/state";
-	import type { ProjectView } from "$lib/types/Project";
-	import * as s from "$lib/components/overlay/styles";
+	import type { ProjectView } from "#lib/types/Project.ts";
+	import * as s from "#lib/components/overlay/styles.ts";
 	import LucidePlus from "~icons/lucide/plus";
 	import LucideMessageSquare from "~icons/lucide/message-square";
 	import LucideFolderOpen from "~icons/lucide/folder-open";
 	import LucideListChecks from "~icons/lucide/list-checks";
 	import LucideTrash2 from "~icons/lucide/trash-2";
-	import BulkDeleteModal from "$lib/components/BulkDeleteModal.svelte";
-	import SelectionBar from "$lib/components/SelectionBar.svelte";
-	import { projectsChanged } from "$lib/stores/projectsRevision";
-	import { useNotificationsStore } from "$lib/stores/notifications.svelte";
+	import BulkDeleteModal from "#lib/components/BulkDeleteModal.svelte";
+	import SelectionBar from "#lib/components/SelectionBar.svelte";
+	import { projectsChanged } from "#lib/stores/projectsRevision.ts";
+	import { useNotificationsStore } from "#lib/stores/notifications.svelte.ts";
 
 	const knowledgeOn = $derived(
 		(page.data as { knowledgeEnabled?: boolean }).knowledgeEnabled !== false

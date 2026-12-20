@@ -1,11 +1,11 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import {
 	isMessageElicitationRequestUpdate,
 	isMessageElicitationResolvedUpdate,
-} from "$lib/utils/messageUpdates";
-import type { QueuedApprovalCall } from "$lib/types/McpElicitation";
+} from "#lib/utils/messageUpdates.ts";
+import type { QueuedApprovalCall } from "#lib/types/McpElicitation.ts";
 
 /**
  * The tool call is stubbed rather than served over a socket: what is under test is which
@@ -32,17 +32,17 @@ vi.mock("./registry", () => ({
 }));
 
 const fetchPageMock = vi.fn();
-vi.mock("$lib/server/fetching", () => ({ fetchPage: fetchPageMock }));
+vi.mock("#lib/server/fetching/index.ts", () => ({ fetchPage: fetchPageMock }));
 
 const extractDocumentMock = vi.fn();
-vi.mock("$lib/server/files/extractDocument", () => ({ extractDocument: extractDocumentMock }));
+vi.mock("#lib/server/files/extractDocument.ts", () => ({ extractDocument: extractDocumentMock }));
 
 const accessibilitySnapshotWithPlaywright = vi.fn();
-vi.mock("$lib/server/fetching/playwright", () => ({ accessibilitySnapshotWithPlaywright }));
+vi.mock("#lib/server/fetching/playwright.ts", () => ({ accessibilitySnapshotWithPlaywright }));
 
 const generateImagesMock = vi.fn();
-vi.mock("$lib/server/imageGeneration", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/server/imageGeneration")>()),
+vi.mock("#lib/server/imageGeneration.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/server/imageGeneration.ts")>()),
 	generateImages: generateImagesMock,
 }));
 
@@ -621,8 +621,8 @@ describe("resuming a tool-approval prompt (ADR 0075)", () => {
 			resumed,
 		];
 		const { prepareMessagesWithFiles } =
-			await import("$lib/server/textGeneration/utils/prepareFiles");
-		const { markUntrustedResult } = await import("$lib/server/textGeneration/untrusted");
+			await import("#lib/server/textGeneration/utils/prepareFiles.ts");
+		const { markUntrustedResult } = await import("#lib/server/textGeneration/untrusted.ts");
 		const prepared = await prepareMessagesWithFiles(
 			[
 				{ from: "user", content: "go" },

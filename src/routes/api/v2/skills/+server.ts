@@ -19,7 +19,7 @@
 
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { z } from "zod";
-import { requireAdmin } from "$lib/server/admin";
+import { requireAdmin } from "#lib/server/admin.ts";
 import {
 	createDeploymentSkill,
 	createDeploymentSkillFromZip,
@@ -29,7 +29,7 @@ import {
 	listUserSkills,
 	skillView,
 	SkillValidationError,
-} from "$lib/server/skills/service";
+} from "#lib/server/skills/service.ts";
 
 const create = z.object({
 	/** The full SKILL.md text, frontmatter included. Validated, not trusted. */

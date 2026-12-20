@@ -9,10 +9,10 @@ import {
 	tinyXlsx,
 } from "./resultFilesFixtures";
 import { saveResultFiles, safeFileName, MIN_BASE64_CHARS, pageCountOf } from "./resultFiles";
-import * as extractModule from "$lib/server/files/extractDocument";
-import type { storeDeliverable } from "$lib/server/execution/deliverables";
+import * as extractModule from "#lib/server/files/extractDocument.ts";
+import type { storeDeliverable } from "#lib/server/execution/deliverables.ts";
 
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 

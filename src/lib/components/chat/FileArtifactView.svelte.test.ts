@@ -2,8 +2,8 @@ import FileArtifactView from "./FileArtifactView.svelte";
 import { render } from "vitest-browser-svelte";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderAsync } from "docx-preview";
-import { minimalPdf } from "$lib/utils/minimalPdf";
-import { cacheFileBytes, clearFileByteCache } from "$lib/utils/execution/fileIdentity";
+import { minimalPdf } from "#lib/utils/minimalPdf.ts";
+import { cacheFileBytes, clearFileByteCache } from "#lib/utils/execution/fileIdentity.ts";
 
 // The renderer is a real dependency with its own upstream tests; what is
 // under test here is the wiring (and, specifically, the size re-check), so

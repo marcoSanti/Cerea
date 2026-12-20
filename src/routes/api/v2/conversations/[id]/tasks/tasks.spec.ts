@@ -2,9 +2,9 @@
 import { ObjectId } from "mongodb";
 import superjson from "superjson";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { collections, ready } from "$lib/server/database";
-import { cleanupTestData, createTestUser } from "$lib/server/api/__tests__/testHelpers";
-import { testRequest } from "$lib/server/__tests__/testRequest";
+import { collections, ready } from "#lib/server/database.ts";
+import { cleanupTestData, createTestUser } from "#lib/server/api/__tests__/testHelpers.ts";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
 import { GET as list } from "./+server";
 import { GET as detail } from "./[taskId]/+server";
 import { POST as cancel } from "./[taskId]/cancel/+server";

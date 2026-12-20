@@ -6,7 +6,7 @@
 -->
 <script lang="ts">
 	import { setContext, type Snippet } from "svelte";
-	import { ALWAYS_CAPPED, type AlwaysCapped } from "$lib/utils/alwaysCappedContext";
+	import { ALWAYS_CAPPED, type AlwaysCapped } from "#lib/utils/alwaysCappedContext.ts";
 
 	interface Props {
 		capped: AlwaysCapped;

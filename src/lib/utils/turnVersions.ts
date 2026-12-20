@@ -1,4 +1,4 @@
-import type { Message } from "$lib/types/Message";
+import type { Message } from "#lib/types/Message.ts";
 
 /**
  * At most one version per assistant turn, for every file and artifact (ADR 0135 decision 3).

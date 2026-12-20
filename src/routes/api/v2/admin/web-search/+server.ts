@@ -14,14 +14,14 @@
 
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 
-import { requireAdmin } from "$lib/server/admin";
-import { logger } from "$lib/server/logger";
+import { requireAdmin } from "#lib/server/admin.ts";
+import { logger } from "#lib/server/logger.ts";
 import {
 	envWebSearchModel,
 	resolveWebSearchFor,
 	storedWebSearchModel,
 	writeWebSearchModel,
-} from "$lib/server/webSearch/config";
+} from "#lib/server/webSearch/config.ts";
 
 async function status(token: string | undefined) {
 	const resolution = await resolveWebSearchFor(token);

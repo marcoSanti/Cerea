@@ -5,11 +5,11 @@ const { state } = vi.hoisted(() => ({
 }));
 const writeMock = vi.hoisted(() => vi.fn());
 
-vi.mock("$lib/server/admin", () => ({
+vi.mock("#lib/server/admin.ts", () => ({
 	requireAdmin: vi.fn(async () => ({ email: "admin@example.org", isAdmin: true })),
 }));
-vi.mock("$lib/server/webSearch/config", async () => {
-	const { resolveWebSearch } = await import("$lib/server/webSearch/resolution");
+vi.mock("#lib/server/webSearch/config.ts", async () => {
+	const { resolveWebSearch } = await import("#lib/server/webSearch/resolution.ts");
 	return {
 		envWebSearchModel: () => state.env,
 		storedWebSearchModel: async () => state.stored,

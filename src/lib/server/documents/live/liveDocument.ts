@@ -1,8 +1,8 @@
 import type { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { storeDeliverable } from "$lib/server/execution/deliverables";
-import { logger } from "$lib/server/logger";
-import { inspectOoxml } from "$lib/server/euroOffice/ooxml";
+import { collections } from "#lib/server/database.ts";
+import { storeDeliverable } from "#lib/server/execution/deliverables.ts";
+import { logger } from "#lib/server/logger.ts";
+import { inspectOoxml } from "#lib/server/euroOffice/ooxml.ts";
 import {
 	addSession,
 	ensureLive,
@@ -20,8 +20,8 @@ import {
 	officeMime,
 	type CommitResult,
 	type SaveReason,
-} from "$lib/server/euroOffice/store";
-import type { LiveDocument } from "$lib/types/LiveDocument";
+} from "#lib/server/euroOffice/store.ts";
+import type { LiveDocument } from "#lib/types/LiveDocument.ts";
 
 /**
  * The live document and its snapshots (ADR 0135 §1; docs/dev/euro-office.md, "Live documents").

@@ -6,7 +6,7 @@
 	sent, so this is the one place a waiting message is visible.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import LucideClock from "~icons/lucide/clock";
 	import LucideX from "~icons/lucide/x";
 

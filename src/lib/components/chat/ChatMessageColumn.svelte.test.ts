@@ -1,9 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
-import { markdownPoolReady } from "$lib/utils/markdownWorkerPool";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { markdownPoolReady } from "#lib/utils/markdownWorkerPool.ts";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import ChatMessageColumnTestHost from "./ChatMessageColumnTestHost.svelte";
-import type { Message } from "$lib/types/Message";
-import { MessageUpdateType } from "$lib/types/MessageUpdate";
+import type { Message } from "#lib/types/Message.ts";
+import { MessageUpdateType } from "#lib/types/MessageUpdate.ts";
 
 const user = (id: string, text: string): Message => ({
 	id,
@@ -35,8 +35,8 @@ function scroller(container: HTMLElement): HTMLElement {
 // for the real event (every message holds its rendered blocks) instead of a
 // guessed pause.
 const waiting = vi.hoisted(() => new Map<number, number>());
-vi.mock("$lib/utils/markdownWorkerPool", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("$lib/utils/markdownWorkerPool")>();
+vi.mock("#lib/utils/markdownWorkerPool.ts", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("#lib/utils/markdownWorkerPool.ts")>();
 	return {
 		...actual,
 		renderMarkdownBlocks: (...args: Parameters<typeof actual.renderMarkdownBlocks>) => {

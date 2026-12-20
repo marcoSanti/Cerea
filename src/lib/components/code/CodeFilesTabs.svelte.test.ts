@@ -2,8 +2,8 @@ import CodeFiles from "./CodeFiles.svelte";
 import { render } from "vitest-browser-svelte";
 import { page, userEvent } from "vitest/browser";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { clearFileTabs } from "$lib/stores/codeFileTabs";
-import type { FileEntry, FilesReadResult } from "$lib/types/machineProtocol";
+import { clearFileTabs } from "#lib/stores/codeFileTabs.ts";
+import type { FileEntry, FilesReadResult } from "#lib/types/machineProtocol.ts";
 
 /**
  * Tabs in the Files pane (ADR 0135 part 4): several open files, an unsaved
@@ -27,7 +27,7 @@ const watch = vi.hoisted(() => ({
 	}>,
 }));
 
-vi.mock("$lib/codeApi", () => ({
+vi.mock("#lib/codeApi.ts", () => ({
 	CodeApiError: class CodeApiError extends Error {
 		status = 500;
 	},
@@ -49,7 +49,7 @@ vi.mock("$lib/codeApi", () => ({
 	workspaceFileZipUrl: () => "",
 	workspaceFileRawUrl: () => "",
 }));
-vi.mock("$lib/utils/codeFileWatch", () => ({
+vi.mock("#lib/utils/codeFileWatch.ts", () => ({
 	watchWorkspaceFiles: (opts: {
 		paths: string[];
 		onChange: (c: { paths: string[]; overflow: boolean }) => void;
@@ -233,7 +233,7 @@ describe("tabs", () => {
 	});
 
 	it("keeps the tab and says so when the save in the question finds the file changed on disk", async () => {
-		const { FileConflictError } = await import("$lib/codeApi");
+		const { FileConflictError } = await import("#lib/codeApi.ts");
 		api.writeWorkspaceFile.mockRejectedValue(new FileConflictError("changed", "a2"));
 		const screen = await mount();
 		await openFile(screen, "a.txt");

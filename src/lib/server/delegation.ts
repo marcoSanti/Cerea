@@ -1,4 +1,4 @@
-import { config } from "$lib/server/config";
+import { config } from "#lib/server/config.ts";
 
 /**
  * The deployment switch for sub-agents (`CHAT_DELEGATION`): the `delegate` tool
@@ -37,7 +37,7 @@ export async function delegationModelsFor(
 ): Promise<DelegationModel[]> {
 	if (!locals) return [];
 	try {
-		const { visibleModels } = await import("$lib/server/visibleModels");
+		const { visibleModels } = await import("#lib/server/visibleModels.ts");
 		return (await visibleModels(locals))
 			.filter((model) => model.supportsTools && !model.id.startsWith("custom:"))
 			.map((model) => {

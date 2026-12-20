@@ -4,7 +4,7 @@ import type { ChatCompletionMessageParam } from "openai/resources/chat/completio
 
 const insertMany = vi.fn().mockResolvedValue({ insertedCount: 0 });
 const db = vi.hoisted(() => ({ ready: true }));
-vi.mock("$lib/server/database", () => ({
+vi.mock("#lib/server/database.ts", () => ({
 	// Undefined until the connection is up, as in database.ts.
 	get collections() {
 		return db.ready

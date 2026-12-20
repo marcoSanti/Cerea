@@ -13,8 +13,8 @@
 	import LucideShield from "~icons/lucide/shield";
 	import LucideShieldCheck from "~icons/lucide/shield-check";
 	import LucideCheck from "~icons/lucide/check";
-	import { m } from "$lib/paraglide/messages";
-	import { MENU_CONTENT, MENU_ITEM } from "$lib/components/overlay/styles";
+	import { m } from "#lib/paraglide/messages.js";
+	import { MENU_CONTENT, MENU_ITEM } from "#lib/components/overlay/styles.ts";
 
 	export type ShieldMode = "ask" | "allow";
 

@@ -1,8 +1,8 @@
 <script lang="ts">
-	import * as s from "$lib/components/overlay/styles";
-	import { m } from "$lib/paraglide/messages";
+	import * as s from "#lib/components/overlay/styles.ts";
+	import { m } from "#lib/paraglide/messages.js";
 	import LucideX from "~icons/lucide/x";
-	import { getMountsStore } from "$lib/utils/execution/mounts.svelte";
+	import { getMountsStore } from "#lib/utils/execution/mounts.svelte.ts";
 
 	/**
 	 * The inventory of files currently mounted into the execution runtime.

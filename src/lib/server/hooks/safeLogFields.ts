@@ -1,5 +1,5 @@
 import type { RequestEvent } from "@sveltejs/kit";
-import { isDocumentServerRoute, loggablePath } from "$lib/server/euroOffice/hook";
+import { isDocumentServerRoute, loggablePath } from "#lib/server/euroOffice/hook.ts";
 
 /**
  * The parts of a request that are safe to write to the logs. `event.locals`

@@ -7,17 +7,17 @@ const state = vi.hoisted(() => ({
 	servers: [] as Array<{ name: string; state: string }>,
 	online: true,
 }));
-vi.mock("$lib/server/database", () => ({
+vi.mock("#lib/server/database.ts", () => ({
 	collections: {
 		codeDevices: {
 			find: () => ({ sort: () => ({ toArray: async () => state.devices }) }),
 		},
 	},
 }));
-vi.mock("$lib/server/api/utils/requireAuth", () => ({ requireAuth: vi.fn() }));
-vi.mock("$lib/server/code/machines", () => ({ isMachineOnline: () => state.online }));
-vi.mock("$lib/server/codeEnabled", () => ({ localConnectorsEnabled: () => true }));
-vi.mock("$lib/server/mcp/local", () => ({
+vi.mock("#lib/server/api/utils/requireAuth.ts", () => ({ requireAuth: vi.fn() }));
+vi.mock("#lib/server/code/machines.ts", () => ({ isMachineOnline: () => state.online }));
+vi.mock("#lib/server/codeEnabled.ts", () => ({ localConnectorsEnabled: () => true }));
+vi.mock("#lib/server/mcp/local.ts", () => ({
 	serversOf: async () => ({ servers: state.servers, live: true }),
 	servesLocalConnectors: () => true,
 }));

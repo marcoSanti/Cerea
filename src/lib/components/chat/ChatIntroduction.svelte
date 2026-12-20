@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import Logo from "$lib/components/icons/Logo.svelte";
-	import type { Model } from "$lib/types/Model";
-	import { m } from "$lib/paraglide/messages";
-	import { usePublicConfig } from "$lib/utils/PublicConfig.svelte";
+	import Logo from "#lib/components/icons/Logo.svelte";
+	import type { Model } from "#lib/types/Model.ts";
+	import { m } from "#lib/paraglide/messages.js";
+	import { usePublicConfig } from "#lib/utils/PublicConfig.svelte.ts";
 
 	const publicConfig = usePublicConfig();
 

@@ -13,19 +13,19 @@ import { describe, it, expect, beforeAll, afterEach } from "vitest";
 import { ObjectId } from "mongodb";
 import superjson from "superjson";
 
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import {
 	createTestConversation,
 	createTestLocals,
 	createTestUser,
-} from "$lib/server/api/__tests__/testHelpers";
+} from "#lib/server/api/__tests__/testHelpers.ts";
 import { POST as createConversation } from "../../../routes/conversation/+server";
 import { PATCH as patchConversation } from "../../../routes/conversation/[id]/+server";
 import {
 	PATCH as patchConversationV2,
 	GET as getConversationV2,
 } from "../../../routes/api/v2/conversations/[id]/+server";
-import type { VectorStore } from "$lib/types/VectorStore";
+import type { VectorStore } from "#lib/types/VectorStore.ts";
 
 const MODEL_ID = "test-org/test-model";
 

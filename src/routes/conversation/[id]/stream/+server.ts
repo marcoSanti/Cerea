@@ -1,6 +1,6 @@
 import type { RequestHandler } from "./$types";
-import { collections } from "$lib/server/database";
-import { authCondition } from "$lib/server/auth";
+import { collections } from "#lib/server/database.ts";
+import { authCondition } from "#lib/server/auth.ts";
 import { error } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
@@ -9,8 +9,8 @@ import {
 	isTurnAlive,
 	latestTurnGeneration,
 	turnEventsAfter,
-} from "$lib/server/generation/turnLog";
-import { logger } from "$lib/server/logger";
+} from "#lib/server/generation/turnLog.ts";
+import { logger } from "#lib/server/logger.ts";
 
 /**
  * Subscribe to a TURN: replay the turn-scoped event log after `fromSeq`, then

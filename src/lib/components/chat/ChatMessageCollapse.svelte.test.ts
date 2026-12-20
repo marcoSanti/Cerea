@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import ChatMessage from "./ChatMessage.svelte";
 
 const mount = (content: string) =>

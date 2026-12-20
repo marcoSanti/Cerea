@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import FileArtifactCard from "./FileArtifactCard.svelte";
-	import type { RunState } from "$lib/utils/execution/runs.svelte";
+	import type { RunState } from "#lib/utils/execution/runs.svelte.ts";
 
 	/**
 	 * A run's produced files as rows under a divider inside the surface that

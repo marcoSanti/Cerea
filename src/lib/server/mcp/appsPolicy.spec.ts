@@ -7,7 +7,7 @@ vi.mock("./registry", () => ({
 	getMcpServers: () => [{ name: "search", url: "https://search.test/mcp" }],
 }));
 
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import { baseKey, connectorKey, setPolicy } from "./deploymentModes";
 import { appsAllowedFor } from "./appsPolicy";
 import { parseAppsMode } from "./appsMode.parse";

@@ -12,7 +12,7 @@
 
 	Each item renders the SAME card the agent transcript uses
 	(`ToolApprovalCard` for a permission, `AskQuestion` for a question) from
-	the SAME payload mapping (`$lib/utils/codeInboxCards`, shared with
+	the SAME payload mapping (`#lib/utils/codeInboxCards.ts`, shared with
 	`machineTimeline`) — one card component, never a second rendering of an
 	approval. The context line above each card names the device and session
 	and deep-links to that agent card (`?device=&ws=&agent=`).
@@ -47,14 +47,14 @@
 	inbox.
 -->
 <script lang="ts">
-	import { visibleInterval } from "$lib/utils/visibleInterval";
-	import * as s from "$lib/components/overlay/styles";
-	import { m } from "$lib/paraglide/messages";
+	import { visibleInterval } from "#lib/utils/visibleInterval.ts";
+	import * as s from "#lib/components/overlay/styles.ts";
+	import { m } from "#lib/paraglide/messages.js";
 	import { onMount, untrack } from "svelte";
-	import { replyOutcome } from "$lib/utils/permissionReply";
+	import { replyOutcome } from "#lib/utils/permissionReply.ts";
 	import { browser } from "$app/environment";
 	import { base } from "$app/paths";
-	import type { ElicitationRequestPayload } from "$lib/types/McpElicitation";
+	import type { ElicitationRequestPayload } from "#lib/types/McpElicitation.ts";
 	import { page } from "$app/state";
 	import {
 		claimSessions,
@@ -62,15 +62,15 @@
 		isClaimed,
 		publishPending,
 		type SessionRef,
-	} from "$lib/stores/codeNeedsYou.svelte";
+	} from "#lib/stores/codeNeedsYou.svelte.ts";
 	import LucideChevronDown from "~icons/lucide/chevron-down";
 	import LucideExternalLink from "~icons/lucide/external-link";
-	import ToolApprovalCard from "$lib/components/chat/ToolApprovalCard.svelte";
-	import AskQuestion from "$lib/components/chat/AskQuestion.svelte";
+	import ToolApprovalCard from "#lib/components/chat/ToolApprovalCard.svelte";
+	import AskQuestion from "#lib/components/chat/AskQuestion.svelte";
 	import AlwaysCappedScope from "./AlwaysCappedScope.svelte";
 	import FirstTurnScope from "./FirstTurnScope.svelte";
-	import { ceilingOfPolicy, isCapped } from "$lib/utils/permissionRules";
-	import { codeDeviceList } from "$lib/stores/codeDeviceList.svelte";
+	import { ceilingOfPolicy, isCapped } from "#lib/utils/permissionRules.ts";
+	import { codeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
 	import {
 		listPendingApprovals,
 		respondPermission,
@@ -78,15 +78,15 @@
 		getAgent,
 		type PendingPermission,
 		type PendingQuestion,
-	} from "$lib/codeApi";
-	import { codeAgentStream } from "$lib/codeAgentStream";
+	} from "#lib/codeApi.ts";
+	import { codeAgentStream } from "#lib/codeAgentStream.ts";
 	import {
 		inboxAgentHref,
 		permissionToElicitation,
 		questionToElicitation,
-	} from "$lib/utils/codeInboxCards";
-	import type { ElicitationAction, ElicitationValue } from "$lib/types/McpElicitation";
-	import { MessageElicitationUpdateType, MessageUpdateType } from "$lib/types/MessageUpdate";
+	} from "#lib/utils/codeInboxCards.ts";
+	import type { ElicitationAction, ElicitationValue } from "#lib/types/McpElicitation.ts";
+	import { MessageElicitationUpdateType, MessageUpdateType } from "#lib/types/MessageUpdate.ts";
 
 	interface InboxPermissionItem {
 		kind: "permission";

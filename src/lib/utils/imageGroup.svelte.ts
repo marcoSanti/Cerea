@@ -1,6 +1,10 @@
 import { getContext, onDestroy, setContext } from "svelte";
-import { delayedLoading } from "$lib/utils/delayedLoading.svelte";
-import { createImageGroupMachine, IMAGE_GROUP_CAP_MS, type TileState } from "$lib/utils/imageGroup";
+import { delayedLoading } from "#lib/utils/delayedLoading.svelte.ts";
+import {
+	createImageGroupMachine,
+	IMAGE_GROUP_CAP_MS,
+	type TileState,
+} from "#lib/utils/imageGroup.ts";
 
 const KEY = Symbol("image-group");
 

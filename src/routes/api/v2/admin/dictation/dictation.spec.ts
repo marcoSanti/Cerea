@@ -5,16 +5,16 @@ const { state } = vi.hoisted(() => ({
 }));
 const setMock = vi.hoisted(() => vi.fn());
 
-vi.mock("$lib/server/admin", () => ({
+vi.mock("#lib/server/admin.ts", () => ({
 	requireAdmin: vi.fn(async () => {
 		if (!state.admin) throw Object.assign(new Error("forbidden"), { status: 403 });
 		return { email: "admin@example.org", isAdmin: true };
 	}),
 }));
-vi.mock("$lib/server/transcription", () => ({
+vi.mock("#lib/server/transcription.ts", () => ({
 	legacyTranscriptionConfigured: () => state.legacy,
 }));
-vi.mock("$lib/server/config", () => ({
+vi.mock("#lib/server/config.ts", () => ({
 	config: new Proxy(
 		{
 			set: async (key: string, value: string) => {

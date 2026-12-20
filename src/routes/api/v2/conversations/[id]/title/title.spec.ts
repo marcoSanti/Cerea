@@ -2,18 +2,18 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import superjson from "superjson";
 
 const { regenerate } = vi.hoisted(() => ({ regenerate: vi.fn() }));
-vi.mock("$lib/server/textGeneration/title", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("$lib/server/textGeneration/title")>();
+vi.mock("#lib/server/textGeneration/title.ts", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("#lib/server/textGeneration/title.ts")>();
 	return { ...actual, regenerateTitle: regenerate };
 });
 
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import {
 	cleanupTestData,
 	createTestConversation,
 	createTestUser,
-} from "$lib/server/api/__tests__/testHelpers";
-import { testRequest } from "$lib/server/__tests__/testRequest";
+} from "#lib/server/api/__tests__/testHelpers.ts";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
 import { POST } from "./+server";
 
 beforeAll(async () => {

@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
-vi.mock("$lib/server/database", () => ({ collections: {} }));
-vi.mock("$lib/server/generation/codeExecution", () => ({ submitCodeExecutionResult: vi.fn() }));
-vi.mock("$lib/server/generation/parkedSweeper", () => ({ sweepParkedCalls: vi.fn() }));
-vi.mock("$lib/server/execution/deliverables", () => ({ storeDeliverable: vi.fn() }));
-vi.mock("$lib/server/sandbox/boot", () => ({ sandboxSettings: () => ({ config: null }) }));
+vi.mock("#lib/server/database.ts", () => ({ collections: {} }));
+vi.mock("#lib/server/generation/codeExecution.ts", () => ({ submitCodeExecutionResult: vi.fn() }));
+vi.mock("#lib/server/generation/parkedSweeper.ts", () => ({ sweepParkedCalls: vi.fn() }));
+vi.mock("#lib/server/execution/deliverables.ts", () => ({ storeDeliverable: vi.fn() }));
+vi.mock("#lib/server/sandbox/boot.ts", () => ({ sandboxSettings: () => ({ config: null }) }));
 vi.mock("./sandboxStage", () => ({ attachmentsToStage: vi.fn() }));
 vi.mock("./sandboxHealth", () => ({
 	probeSandboxHealth: vi.fn(),

@@ -1,12 +1,12 @@
 import { describe, it, expect } from "vitest";
-import type { Message } from "$lib/types/Message";
+import type { Message } from "#lib/types/Message.ts";
 import {
 	MessageElicitationUpdateType,
 	MessageToolUpdateType,
 	MessageUpdateType,
 	type MessageUpdate,
-} from "$lib/types/MessageUpdate";
-import { ToolResultStatus } from "$lib/types/Tool";
+} from "#lib/types/MessageUpdate.ts";
+import { ToolResultStatus } from "#lib/types/Tool.ts";
 import { exportConversationToMarkdown, exportFilename } from "./exportConversationMarkdown";
 import { exportConversationToJson } from "./exportConversationJson";
 import { stripUrlCredentials } from "./exportToolTimeline";

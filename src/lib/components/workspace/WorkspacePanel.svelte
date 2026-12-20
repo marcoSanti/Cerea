@@ -21,28 +21,28 @@
 	fresh dialog open used to.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { page } from "$app/state";
 	import { base } from "$app/paths";
 	import type { LayoutData } from "../../../routes/$types";
 
-	import ModelsManager from "$lib/components/models/ModelsManager.svelte";
-	import CustomModelsManager from "$lib/components/models/CustomModelsManager.svelte";
-	import MCPServerManager from "$lib/components/mcp/MCPServerManager.svelte";
-	import KnowledgeManager from "$lib/components/knowledge/KnowledgeManager.svelte";
-	import SkillsManager from "$lib/components/skills/SkillsManager.svelte";
-	import MemoryManager from "$lib/components/memory/MemoryManager.svelte";
-	import LocalConnectors from "$lib/components/workspace/LocalConnectors.svelte";
-	import AgentsSettings from "$lib/components/workspace/AgentsSettings.svelte";
+	import ModelsManager from "#lib/components/models/ModelsManager.svelte";
+	import CustomModelsManager from "#lib/components/models/CustomModelsManager.svelte";
+	import MCPServerManager from "#lib/components/mcp/MCPServerManager.svelte";
+	import KnowledgeManager from "#lib/components/knowledge/KnowledgeManager.svelte";
+	import SkillsManager from "#lib/components/skills/SkillsManager.svelte";
+	import MemoryManager from "#lib/components/memory/MemoryManager.svelte";
+	import LocalConnectors from "#lib/components/workspace/LocalConnectors.svelte";
+	import AgentsSettings from "#lib/components/workspace/AgentsSettings.svelte";
 	import LucideBot from "~icons/lucide/bot";
 	import LucideBoxes from "~icons/lucide/boxes";
 	import LucideLibrary from "~icons/lucide/library";
-	import IconMCP from "$lib/components/icons/IconMCP.svelte";
+	import IconMCP from "#lib/components/icons/IconMCP.svelte";
 	import LucideFileText from "~icons/lucide/file-text";
 	import LucideBrain from "~icons/lucide/brain";
-	import { CUSTOM_MODELS_ID, ON_YOUR_MACHINES_ID } from "$lib/utils/workspaceTabs";
-	import { scrollWithin } from "$lib/utils/scrollWithin";
-	import PageChrome from "$lib/components/settings/PageChrome.svelte";
+	import { CUSTOM_MODELS_ID, ON_YOUR_MACHINES_ID } from "#lib/utils/workspaceTabs.ts";
+	import { scrollWithin } from "#lib/utils/scrollWithin.ts";
+	import PageChrome from "#lib/components/settings/PageChrome.svelte";
 
 	interface Props {
 		data: LayoutData;

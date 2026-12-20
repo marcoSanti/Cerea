@@ -11,20 +11,20 @@
 		SECTION_LEDE,
 		NOTICE_WARN,
 		SELECT_NATIVE,
-	} from "$lib/components/overlay/styles";
-	import { delayedLoading } from "$lib/utils/delayedLoading.svelte";
-	import SkeletonBusy from "$lib/components/skeleton/SkeletonBusy.svelte";
-	import SkeletonFormRow from "$lib/components/skeleton/SkeletonFormRow.svelte";
+	} from "#lib/components/overlay/styles.ts";
+	import { delayedLoading } from "#lib/utils/delayedLoading.svelte.ts";
+	import SkeletonBusy from "#lib/components/skeleton/SkeletonBusy.svelte";
+	import SkeletonFormRow from "#lib/components/skeleton/SkeletonFormRow.svelte";
 	import { onMount, type Snippet } from "svelte";
 	import { base } from "$app/paths";
 	import { Popover } from "bits-ui";
 	import LucideInfo from "~icons/lucide/info";
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import {
 		PERMISSION_CLASSES,
 		type PermissionClass,
 		type PermissionStep,
-	} from "$lib/types/machineProtocol";
+	} from "#lib/types/machineProtocol.ts";
 	import {
 		INSTRUCTIONS_MAX,
 		PER_CLASS_DEFAULTS,
@@ -32,10 +32,10 @@
 		THRESHOLD_MIN,
 		SECRET_RULES_CLASS,
 		type ReviewAnswerer,
-	} from "$lib/types/AgentReview";
-	import { className } from "$lib/utils/autoApproval";
-	import LocalAgentConnectors from "$lib/components/workspace/LocalAgentConnectors.svelte";
-	import RelayedCoordination from "$lib/components/workspace/RelayedCoordination.svelte";
+	} from "#lib/types/AgentReview.ts";
+	import { className } from "#lib/utils/autoApproval.ts";
+	import LocalAgentConnectors from "#lib/components/workspace/LocalAgentConnectors.svelte";
+	import RelayedCoordination from "#lib/components/workspace/RelayedCoordination.svelte";
 
 	/** The fence markers the server refuses; the same list, so the page says so before the save does. */
 	const FENCE_MARKERS = ["<<<", ">>>", "```", "</", "[[", "]]", "BEGIN ", "END "];

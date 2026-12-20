@@ -1,5 +1,5 @@
-import { m } from "$lib/paraglide/messages";
-import { intlLocale } from "$lib/i18n/format";
+import { m } from "#lib/paraglide/messages.js";
+import { intlLocale } from "#lib/i18n/format.ts";
 
 const UNITS: Array<[Intl.RelativeTimeFormatUnit, number]> = [
 	["year", 365 * 24 * 3600],

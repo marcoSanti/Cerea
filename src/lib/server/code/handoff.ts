@@ -9,7 +9,7 @@
  * agent, not replay the whole wire.
  */
 
-import type { Message, Part, Transcript } from "$lib/types/machineProtocol";
+import type { Message, Part, Transcript } from "#lib/types/machineProtocol.ts";
 
 /** The wire's own cap on the carried history (spec §4.2(a) security note):
  * the whole curated transcript already passes through Cerea, so this is a

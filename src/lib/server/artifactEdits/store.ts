@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import type { ArtifactEditorRecord } from "$lib/types/ArtifactEditor";
-import type { ArtifactEdit, Message } from "$lib/types/Message";
-import { collectArtifacts } from "$lib/utils/artifacts";
+import { collections } from "#lib/server/database.ts";
+import type { ArtifactEditorRecord } from "#lib/types/ArtifactEditor.ts";
+import type { ArtifactEdit, Message } from "#lib/types/Message.ts";
+import { collectArtifacts } from "#lib/utils/artifacts.ts";
 import { withArtifactEdits } from "./rows";
 
 /** The most Markdown one editing session saves (the same bound the share link uses is far larger). */

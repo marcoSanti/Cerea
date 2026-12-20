@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
-import { LEGACY_SIGN_IN_AGAIN } from "$lib/server/schedules/grants";
+import { collections, ready } from "#lib/server/database.ts";
+import { LEGACY_SIGN_IN_AGAIN } from "#lib/server/schedules/grants.ts";
 import { reenableGrantExpiredSchedules } from "./reenableGrantExpiredSchedules";
 
 beforeAll(async () => {

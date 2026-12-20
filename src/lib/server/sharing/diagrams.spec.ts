@@ -1,16 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 const config: Record<string, string | undefined> = {};
-vi.mock("$lib/server/config", () => ({ config }));
+vi.mock("#lib/server/config.ts", () => ({ config }));
 
 const renderDiagramPictures = vi.fn();
-vi.mock("$lib/server/documents/mermaidRender", async () => {
-	const actual = await vi.importActual<typeof import("$lib/server/documents/mermaidRender")>(
-		"$lib/server/documents/mermaidRender"
+vi.mock("#lib/server/documents/mermaidRender.ts", async () => {
+	const actual = await vi.importActual<typeof import("#lib/server/documents/mermaidRender.ts")>(
+		"#lib/server/documents/mermaidRender.ts"
 	);
 	return { ...actual, renderDiagramPictures };
 });

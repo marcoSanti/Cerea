@@ -1,5 +1,5 @@
 import { writable } from "svelte/store";
-import { normaliseEfforts, type ReasoningEffort } from "$lib/utils/reasoningEfforts";
+import { normaliseEfforts, type ReasoningEffort } from "#lib/utils/reasoningEfforts.ts";
 
 /**
  * The thinking levels a provider has told this browser session a model takes

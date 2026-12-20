@@ -4,11 +4,11 @@
 -->
 <script lang="ts">
 	import { base } from "$app/paths";
-	import { m } from "$lib/paraglide/messages";
-	import { formatDateTime } from "$lib/i18n/format";
-	import type { ScheduleView } from "$lib/types/Schedule";
-	import * as s from "$lib/components/overlay/styles";
-	import TypeTile from "$lib/components/artifacts/TypeTile.svelte";
+	import { m } from "#lib/paraglide/messages.js";
+	import { formatDateTime } from "#lib/i18n/format.ts";
+	import type { ScheduleView } from "#lib/types/Schedule.ts";
+	import * as s from "#lib/components/overlay/styles.ts";
+	import TypeTile from "#lib/components/artifacts/TypeTile.svelte";
 	import LucideCalendarClock from "~icons/lucide/calendar-clock";
 	import LucideExternalLink from "~icons/lucide/external-link";
 

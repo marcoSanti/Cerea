@@ -3,7 +3,7 @@
  *
  * Since ADR 0137 the "memory base" is the project's searchable space, "Project
  * files" in the UI: the base the server creates on first use
- * (`Project.memoryBaseId`, see `$lib/server/projects`), which holds the files
+ * (`Project.memoryBaseId`, see `#lib/server/projects.ts`), which holds the files
  * members add and, when that switch is on, the project's past chats. The code
  * names stay (`memoryBaseId`, `memoryBaseOwner`, `rejectMemoryBases`); the
  * words are the project's space. Below, "memory base" means that.
@@ -21,7 +21,7 @@
 
 import { ObjectId } from "mongodb";
 import { error } from "@sveltejs/kit";
-import { collections } from "$lib/server/database";
+import { collections } from "#lib/server/database.ts";
 
 /** The project a memory base belongs to. */
 export interface MemoryBaseOwner {

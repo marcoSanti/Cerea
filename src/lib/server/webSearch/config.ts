@@ -7,12 +7,12 @@
  */
 import { createHash } from "node:crypto";
 
-import { collections } from "$lib/server/database";
-import { config } from "$lib/server/config";
+import { collections } from "#lib/server/database.ts";
+import { config } from "#lib/server/config.ts";
 import {
 	findSearchBackends,
 	type SearchBackend,
-} from "$lib/server/textGeneration/builtinTools/gatewaySearchTool";
+} from "#lib/server/textGeneration/builtinTools/gatewaySearchTool.ts";
 import { resolveWebSearch, type WebSearchResolution } from "./resolution";
 
 export function envWebSearchModel(): string | null {

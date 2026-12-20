@@ -1,5 +1,5 @@
 import { writable, derived } from "svelte/store";
-import type { ElicitationRequestPayload } from "$lib/types/McpElicitation";
+import type { ElicitationRequestPayload } from "#lib/types/McpElicitation.ts";
 
 export interface PendingQuestion {
 	conversationId: string;

@@ -13,15 +13,15 @@
 	endpoint refuses anyone else anyway.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import CopyToClipBoardBtn from "$lib/components/CopyToClipBoardBtn.svelte";
-	import Modal from "$lib/components/Modal.svelte";
-	import Rich from "$lib/i18n/Rich.svelte";
-	import * as s from "$lib/components/overlay/styles";
-	import { startUpgrade } from "$lib/codeApi";
-	import { refreshCodeDevices } from "$lib/stores/codeDeviceList.svelte";
-	import type { CodeDeviceView } from "$lib/server/codeDevices";
-	import { GALOPIN_IMAGE } from "$lib/codeEnrollCommand";
+	import { m } from "#lib/paraglide/messages.js";
+	import CopyToClipBoardBtn from "#lib/components/CopyToClipBoardBtn.svelte";
+	import Modal from "#lib/components/Modal.svelte";
+	import Rich from "#lib/i18n/Rich.svelte";
+	import * as s from "#lib/components/overlay/styles.ts";
+	import { startUpgrade } from "#lib/codeApi.ts";
+	import { refreshCodeDevices } from "#lib/stores/codeDeviceList.svelte.ts";
+	import type { CodeDeviceView } from "#lib/server/codeDevices.ts";
+	import { GALOPIN_IMAGE } from "#lib/codeEnrollCommand.ts";
 	import {
 		DESKTOP_RELEASES_URL,
 		UPGRADE_LOG_HINT,
@@ -29,8 +29,12 @@
 		galopinNeedsUpgrade,
 		galopinUnsupported,
 		upgradeInstructions,
-	} from "$lib/galopinUpgrade";
-	import { APP_VERSION, GALOPIN_LAST_CHANGED, MIN_SUPPORTED_GALOPIN } from "$lib/utils/appVersion";
+	} from "#lib/galopinUpgrade.ts";
+	import {
+		APP_VERSION,
+		GALOPIN_LAST_CHANGED,
+		MIN_SUPPORTED_GALOPIN,
+	} from "#lib/utils/appVersion.ts";
 
 	interface Props {
 		device: CodeDeviceView;

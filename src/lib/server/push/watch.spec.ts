@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import type { Envelope, NormalizedEvent } from "$lib/types/machineProtocol";
+import type { Envelope, NormalizedEvent } from "#lib/types/machineProtocol.ts";
 import { must } from "./testSupport";
-import { LONG_TURN_MS } from "$lib/utils/pushEvents";
+import { LONG_TURN_MS } from "#lib/utils/pushEvents.ts";
 import { _resetWatchState, afterScheduleRun, chatTurnFinished, observeMachineEvent } from "./watch";
 
 const me = new ObjectId();

@@ -1,7 +1,7 @@
-import type { ArtifactKind } from "$lib/utils/artifacts";
-import type { MessageToolUpdate, MessageUpdate } from "$lib/types/MessageUpdate";
-import { isMessageToolResultUpdate } from "$lib/utils/messageUpdates";
-import { ToolResultStatus } from "$lib/types/Tool";
+import type { ArtifactKind } from "#lib/utils/artifacts.ts";
+import type { MessageToolUpdate, MessageUpdate } from "#lib/types/MessageUpdate.ts";
+import { isMessageToolResultUpdate } from "#lib/utils/messageUpdates.ts";
+import { ToolResultStatus } from "#lib/types/Tool.ts";
 
 /**
  * A file the agent showed the user with galopin's `show_user` tool (machine

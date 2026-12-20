@@ -1,6 +1,6 @@
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { CallError } from "$lib/server/code/machineCallError";
+import { collections } from "#lib/server/database.ts";
+import { CallError } from "#lib/server/code/machineCallError.ts";
 
 /**
  * The limits of relayed coordination (ADR 0121 section 10), counted in Mongo so they hold across

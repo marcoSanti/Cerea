@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	export const titles: { [key: string]: string } = {
 		get today() {
 			return m["app.nav.group_today"]();
@@ -59,8 +59,8 @@
 	import { base } from "$app/paths";
 	import { page } from "$app/state";
 
-	import Logo from "$lib/components/icons/Logo.svelte";
-	import { isAborted } from "$lib/stores/isAborted";
+	import Logo from "#lib/components/icons/Logo.svelte";
+	import { isAborted } from "#lib/stores/isAborted.ts";
 
 	import NavConversationItem from "./NavConversationItem.svelte";
 	import TreeBranch from "./nav/TreeBranch.svelte";
@@ -69,17 +69,20 @@
 	import LucideWrench from "~icons/lucide/wrench";
 	import LucideLayers from "~icons/lucide/layers";
 	import NewAgentSession from "./code/NewAgentSession.svelte";
-	import { scheduleAttention, watchScheduleAttention } from "$lib/stores/scheduleAttention.svelte";
+	import {
+		scheduleAttention,
+		watchScheduleAttention,
+	} from "#lib/stores/scheduleAttention.svelte.ts";
 	import NavFooter from "./nav/NavFooter.svelte";
 	import type { LayoutData } from "../../routes/$types";
-	import type { ConvSidebar } from "$lib/types/ConvSidebar";
+	import type { ConvSidebar } from "#lib/types/ConvSidebar.ts";
 	import InfiniteScroll from "./InfiniteScroll.svelte";
-	import { CONV_NUM_PER_PAGE } from "$lib/constants/pagination";
-	import { usePublicConfig } from "$lib/utils/PublicConfig.svelte";
-	import { useAPIClient, handleResponse } from "$lib/APIClient";
-	import { requireAuthUser } from "$lib/utils/auth";
-	import { chatDrag } from "$lib/stores/chatDrag.svelte";
-	import { useMoveConversation } from "$lib/utils/useMoveConversation";
+	import { CONV_NUM_PER_PAGE } from "#lib/constants/pagination.ts";
+	import { usePublicConfig } from "#lib/utils/PublicConfig.svelte.ts";
+	import { useAPIClient, handleResponse } from "#lib/APIClient.ts";
+	import { requireAuthUser } from "#lib/utils/auth.ts";
+	import { chatDrag } from "#lib/stores/chatDrag.svelte.ts";
+	import { useMoveConversation } from "#lib/utils/useMoveConversation.ts";
 	import LucideMessageSquare from "~icons/lucide/message-square";
 	import LucideCode from "~icons/lucide/code-xml";
 	import LucideHistory from "~icons/lucide/history";
@@ -88,11 +91,11 @@
 	import LucideSettings from "~icons/lucide/settings";
 	import CodeNavTree from "./code/CodeNavTree.svelte";
 	import CodeReauthCard from "./code/CodeReauthCard.svelte";
-	import { codeNav } from "$lib/stores/codeNav.svelte";
-	import { codeReauth } from "$lib/stores/codeReauth.svelte";
-	import { codeNeedsYou } from "$lib/stores/codeNeedsYou.svelte";
-	import { loadCodeStatus } from "$lib/codeApi";
-	import { groupConversations } from "$lib/utils/conversationGroups";
+	import { codeNav } from "#lib/stores/codeNav.svelte.ts";
+	import { codeReauth } from "#lib/stores/codeReauth.svelte.ts";
+	import { codeNeedsYou } from "#lib/stores/codeNeedsYou.svelte.ts";
+	import { loadCodeStatus } from "#lib/codeApi.ts";
+	import { groupConversations } from "#lib/utils/conversationGroups.ts";
 
 	/** The bottom block's rows, which are all the same shape. */
 	const ROW =

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { BlockToken } from "$lib/utils/markedLight";
+import type { BlockToken } from "#lib/utils/markedLight.ts";
 import { cachedMarkdownBlocks, rememberMarkdownBlocks } from "./renderedMarkdownCache";
 
 const blocks = (id: string) => [{ id, tokens: [] }] as unknown as BlockToken[];

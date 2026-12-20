@@ -66,7 +66,7 @@ If the owner prefers the English names kept, the four values are in the keys und
 
 ## Numbers, dates and units
 
-Everything goes through `$lib/i18n/format`, so `it` gets "1.234,5",
+Everything goes through `#lib/i18n/format`, so `it` gets "1.234,5",
 "18 nov 2026, 14:05" and "2 ore fa" from `Intl` with no catalogue work.
 Plural messages carry `one` and `other` (and `many`, equal to `other`, which
 Italian uses for round millions).

@@ -7,8 +7,8 @@ import { describe, expect, it, afterEach, vi } from "vitest";
 import { page } from "vitest/browser";
 
 import MemoryCard from "./MemoryCard.svelte";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
-import { MessageUpdateType, type MessageMemoryUpdate } from "$lib/types/MessageUpdate";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
+import { MessageUpdateType, type MessageMemoryUpdate } from "#lib/types/MessageUpdate.ts";
 
 const PROJECT = "691111111111111111111aaa";
 const DOC = "691111111111111111111bbb";

@@ -5,7 +5,7 @@
  * are the cost the user is charged; the engine's own counters only ever drive
  * the context ring (how full the window is), never money.
  */
-import { formatNumber } from "$lib/i18n/format";
+import { formatNumber } from "#lib/i18n/format.ts";
 
 export interface GatewayUsageTotals {
 	requests: number;

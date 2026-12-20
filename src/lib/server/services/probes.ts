@@ -11,36 +11,36 @@
 import { access, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import net from "node:net";
-import { config } from "$lib/server/config";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import { knowledgeEnabled } from "$lib/server/knowledgeEnabled";
-import { resolveExtractor } from "$lib/server/knowledge/extractorResolution";
-import { resolveWebSearch } from "$lib/server/webSearch/resolution";
-import { envWebSearchModel } from "$lib/server/webSearch/config";
-import { envImageModel, resolveImage, storedImageModel } from "$lib/server/imageGeneration";
+import { config } from "#lib/server/config.ts";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import { knowledgeEnabled } from "#lib/server/knowledgeEnabled.ts";
+import { resolveExtractor } from "#lib/server/knowledge/extractorResolution.ts";
+import { resolveWebSearch } from "#lib/server/webSearch/resolution.ts";
+import { envWebSearchModel } from "#lib/server/webSearch/config.ts";
+import { envImageModel, resolveImage, storedImageModel } from "#lib/server/imageGeneration.ts";
 import {
 	envTranscriptionModel,
 	resolveTranscription,
 	storedTranscriptionModel,
-} from "$lib/server/transcription";
-import { getCapabilities, isDocumentsConfigured } from "$lib/server/documents/client";
-import { euroOfficeState } from "$lib/server/euroOffice/config";
-import { euroOfficeHealth } from "$lib/server/euroOffice/health";
-import { gotenbergUrl } from "$lib/server/office/gotenberg";
-import { configuredBackend } from "$lib/server/fetching";
-import { probePlaywrightHealth } from "$lib/server/fetching/playwright";
-import { getMcpServers } from "$lib/server/mcp/registry";
-import { sealingAvailable } from "$lib/server/mcp/secretBox";
-import { OPENCODE_VERSION } from "$lib/codeEnrollCommand";
-import { galopinDistDir, GALOPIN_BINARIES, parseSha256Sums } from "$lib/server/galopinDist";
-import { schedulesEnabled } from "$lib/server/schedules/limits";
-import { lastTickAt, TICK_MS } from "$lib/server/schedules/scheduler";
-import { browserSettings } from "$lib/server/browser/settings";
-import { localConnectorsEnabled } from "$lib/server/codeEnabled";
-import { isMachineOnline } from "$lib/server/code/machines";
-import { galopinNeedsUpgrade } from "$lib/galopinUpgrade";
-import { GALOPIN_LAST_CHANGED } from "$lib/utils/appVersion";
+} from "#lib/server/transcription.ts";
+import { getCapabilities, isDocumentsConfigured } from "#lib/server/documents/client.ts";
+import { euroOfficeState } from "#lib/server/euroOffice/config.ts";
+import { euroOfficeHealth } from "#lib/server/euroOffice/health.ts";
+import { gotenbergUrl } from "#lib/server/office/gotenberg.ts";
+import { configuredBackend } from "#lib/server/fetching/index.ts";
+import { probePlaywrightHealth } from "#lib/server/fetching/playwright.ts";
+import { getMcpServers } from "#lib/server/mcp/registry.ts";
+import { sealingAvailable } from "#lib/server/mcp/secretBox.ts";
+import { OPENCODE_VERSION } from "#lib/codeEnrollCommand.ts";
+import { galopinDistDir, GALOPIN_BINARIES, parseSha256Sums } from "#lib/server/galopinDist.ts";
+import { schedulesEnabled } from "#lib/server/schedules/limits.ts";
+import { lastTickAt, TICK_MS } from "#lib/server/schedules/scheduler.ts";
+import { browserSettings } from "#lib/server/browser/settings.ts";
+import { localConnectorsEnabled } from "#lib/server/codeEnabled.ts";
+import { isMachineOnline } from "#lib/server/code/machines.ts";
+import { galopinNeedsUpgrade } from "#lib/galopinUpgrade.ts";
+import { GALOPIN_LAST_CHANGED } from "#lib/utils/appVersion.ts";
 import { shortParam, type ProbeResult } from "./types";
 
 export interface Card {

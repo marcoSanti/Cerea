@@ -13,8 +13,8 @@ import {
 	sampleOf,
 } from "./largeContent";
 import { prepareMessagesWithFiles } from "./prepareFiles";
-import type { EndpointMessage } from "$lib/server/endpoints/endpoints";
-import type { makeImageProcessor } from "$lib/server/endpoints/images";
+import type { EndpointMessage } from "#lib/server/endpoints/endpoints.ts";
+import type { makeImageProcessor } from "#lib/server/endpoints/images.ts";
 
 const imageProcessor = (() => {
 	throw new Error("no images here");

@@ -6,7 +6,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { isRedirect } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 
 const mocks = vi.hoisted(() => ({
 	validate: vi.fn(),
@@ -14,8 +14,8 @@ const mocks = vi.hoisted(() => ({
 	available: vi.fn(),
 }));
 
-vi.mock("$lib/server/auth", async (original) => ({
-	...(await original<typeof import("$lib/server/auth")>()),
+vi.mock("#lib/server/auth.ts", async (original) => ({
+	...(await original<typeof import("#lib/server/auth.ts")>()),
 	validateAndParseCsrfToken: mocks.validate,
 	getOIDCUserData: mocks.userData,
 	offlineAccessAvailable: mocks.available,
@@ -25,8 +25,8 @@ vi.mock("./updateUser.js", async (original) => ({
 	updateUser: vi.fn(),
 }));
 
-import { BACKGROUND_COOKIE } from "$lib/server/auth";
-import { saveGrant } from "$lib/server/schedules/grants";
+import { BACKGROUND_COOKIE } from "#lib/server/auth.ts";
+import { saveGrant } from "#lib/server/schedules/grants.ts";
 import { GET } from "./+server";
 
 await ready;
@@ -137,7 +137,7 @@ describe("an error on a sign-in that asked for offline_access", () => {
 		expect(failed?.status).toBe(400);
 		expect(jar.get(BACKGROUND_COOKIE)).toBeUndefined();
 		// And nothing process-wide was learned: another browser still asks for offline_access.
-		const { loginScopes } = await import("$lib/server/auth");
+		const { loginScopes } = await import("#lib/server/auth.ts");
 		expect(loginScopes(["openid", "offline_access"]).offline).toBe(true);
 	});
 });

@@ -1,5 +1,5 @@
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
+import { collections } from "#lib/server/database.ts";
 import { reapAfterMs } from "./reaper";
 
 /**

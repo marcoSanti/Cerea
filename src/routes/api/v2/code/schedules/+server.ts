@@ -11,10 +11,10 @@
 
 import { error } from "@sveltejs/kit";
 import type { RequestHandler } from "@sveltejs/kit";
-import { superjsonResponse } from "$lib/server/api/utils/superjsonResponse";
-import { answering, requireJsonBody, requireSchedulesAccess } from "$lib/server/schedules/api";
-import { createSchedule, listSchedules, scheduleView } from "$lib/server/schedules/store";
-import { maxSchedulesPerUser } from "$lib/server/schedules/limits";
+import { superjsonResponse } from "#lib/server/api/utils/superjsonResponse.ts";
+import { answering, requireJsonBody, requireSchedulesAccess } from "#lib/server/schedules/api.ts";
+import { createSchedule, listSchedules, scheduleView } from "#lib/server/schedules/store.ts";
+import { maxSchedulesPerUser } from "#lib/server/schedules/limits.ts";
 
 export const GET: RequestHandler = async ({ locals }) => {
 	const { userId, agents } = await requireSchedulesAccess(locals);

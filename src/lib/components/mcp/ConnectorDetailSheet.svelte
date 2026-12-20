@@ -11,11 +11,11 @@
 	that is not reachable: the sheet says why instead.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { onMount } from "svelte";
-	import Modal from "$lib/components/Modal.svelte";
-	import { listLocalServerTools } from "$lib/localConnectorsApi";
-	import type { McpConnectorView } from "$lib/types/McpConnector";
+	import Modal from "#lib/components/Modal.svelte";
+	import { listLocalServerTools } from "#lib/localConnectorsApi.ts";
+	import type { McpConnectorView } from "#lib/types/McpConnector.ts";
 	import LucideX from "~icons/lucide/x";
 
 	interface Props {

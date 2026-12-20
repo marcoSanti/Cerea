@@ -1,10 +1,10 @@
-import type { ReasoningEffort as Effort } from "$lib/utils/reasoningEfforts";
-import { thinkTagPattern } from "$lib/utils/thinkTags";
+import type { ReasoningEffort as Effort } from "#lib/utils/reasoningEfforts.ts";
+import { thinkTagPattern } from "#lib/utils/thinkTags.ts";
 import type { Filter, UpdateResult } from "mongodb";
-import { collections } from "$lib/server/database";
-import type { Conversation } from "$lib/types/Conversation";
-import { baseModelIdFor, conversationOwnerFilter } from "$lib/server/customModels";
-import { isCustomModelId } from "$lib/utils/customModelId";
+import { collections } from "#lib/server/database.ts";
+import type { Conversation } from "#lib/types/Conversation.ts";
+import { baseModelIdFor, conversationOwnerFilter } from "#lib/server/customModels.ts";
+import { isCustomModelId } from "#lib/utils/customModelId.ts";
 
 /** The mutable conversation settings both PATCH endpoints expose. */
 export interface ConversationSettingsUpdate {

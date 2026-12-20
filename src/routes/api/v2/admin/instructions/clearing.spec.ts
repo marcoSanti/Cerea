@@ -13,16 +13,16 @@ vi.mock("$env/dynamic/private", () => ({
 		ADMIN_INSTRUCTIONS_VISIBLE: "false",
 	},
 }));
-vi.mock("$lib/server/admin", () => ({
+vi.mock("#lib/server/admin.ts", () => ({
 	requireAdmin: vi.fn(async () => ({ email: "admin@example.org", isAdmin: true })),
 }));
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
-import { config } from "$lib/server/config";
+import { config } from "#lib/server/config.ts";
 import { GET, PUT } from "./+server";
-import { adminInstructionsBlock, withAdminInstructions } from "$lib/server/adminInstructions";
+import { adminInstructionsBlock, withAdminInstructions } from "#lib/server/adminInstructions.ts";
 
 const get = () => ({ locals: { token: "t" } }) as unknown as Parameters<typeof GET>[0];
 const put = (body: unknown) =>

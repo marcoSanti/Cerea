@@ -1,7 +1,7 @@
-import { collections } from "$lib/server/database";
-import type { Conversation } from "$lib/types/Conversation";
-import type { MessageFile } from "$lib/types/Message";
-import { planAttachments, type PlannedAttachment } from "$lib/utils/execution/attachmentNames";
+import { collections } from "#lib/server/database.ts";
+import type { Conversation } from "#lib/types/Conversation.ts";
+import type { MessageFile } from "#lib/types/Message.ts";
+import { planAttachments, type PlannedAttachment } from "#lib/utils/execution/attachmentNames.ts";
 
 /** Mongo's duplicate-key error: a unique index refused the write. */
 export function isDuplicateKeyError(err: unknown): boolean {

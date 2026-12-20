@@ -14,7 +14,7 @@
 	layout gives it; the page scrolls in its own panes under pinned bars.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { onMount } from "svelte";
 	import { page } from "$app/state";
 	import { goto } from "$app/navigation";
@@ -26,15 +26,15 @@
 	import WorkspaceScreen from "./WorkspaceScreen.svelte";
 	import NeedsYouInbox from "./NeedsYouInbox.svelte";
 	import CodeReauthCard from "./CodeReauthCard.svelte";
-	import { codeReauth } from "$lib/stores/codeReauth.svelte";
-	import { loadCodeStatus } from "$lib/codeApi";
-	import { codeNav } from "$lib/stores/codeNav.svelte";
-	import { codeDeviceList, useCodeDevicePoll } from "$lib/stores/codeDeviceList.svelte";
-	import { openMobileNav } from "$lib/components/MobileNav.svelte";
-	import * as s from "$lib/components/overlay/styles";
-	import { delayedLoading } from "$lib/utils/delayedLoading.svelte";
-	import SkeletonBusy from "$lib/components/skeleton/SkeletonBusy.svelte";
-	import SkeletonCard from "$lib/components/skeleton/SkeletonCard.svelte";
+	import { codeReauth } from "#lib/stores/codeReauth.svelte.ts";
+	import { loadCodeStatus } from "#lib/codeApi.ts";
+	import { codeNav } from "#lib/stores/codeNav.svelte.ts";
+	import { codeDeviceList, useCodeDevicePoll } from "#lib/stores/codeDeviceList.svelte.ts";
+	import { openMobileNav } from "#lib/components/MobileNav.svelte";
+	import * as s from "#lib/components/overlay/styles.ts";
+	import { delayedLoading } from "#lib/utils/delayedLoading.svelte.ts";
+	import SkeletonBusy from "#lib/components/skeleton/SkeletonBusy.svelte";
+	import SkeletonCard from "#lib/components/skeleton/SkeletonCard.svelte";
 
 	interface Props {
 		/** The deployment flag. The route 404s without it; this is the backstop message. */

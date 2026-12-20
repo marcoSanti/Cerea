@@ -36,12 +36,12 @@
  * prompt.
  */
 
-import { autoClassesFor } from "$lib/server/agentReview";
+import { autoClassesFor } from "#lib/server/agentReview.ts";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { collections } from "$lib/server/database";
-import { codeAgentsEnabled } from "$lib/server/codeEnabled";
-import { isMachineOnline, MachineLink } from "$lib/server/code/machines";
+import { collections } from "#lib/server/database.ts";
+import { codeAgentsEnabled } from "#lib/server/codeEnabled.ts";
+import { isMachineOnline, MachineLink } from "#lib/server/code/machines.ts";
 import {
 	applyPermissionWord,
 	busyReason,
@@ -50,11 +50,11 @@ import {
 	ownedDevice,
 	sendPrompt,
 	workspaceNameOn,
-} from "$lib/server/code/agentSessions";
-import { runStamp, scheduledRunHeader } from "$lib/server/schedules/runHeader";
-import { registerExecutor, type ExecutorOutcome } from "$lib/server/schedules/executors";
-import { OpError, type Session } from "$lib/types/machineProtocol";
-import type { Schedule } from "$lib/types/Schedule";
+} from "#lib/server/code/agentSessions.ts";
+import { runStamp, scheduledRunHeader } from "#lib/server/schedules/runHeader.ts";
+import { registerExecutor, type ExecutorOutcome } from "#lib/server/schedules/executors.ts";
+import { OpError, type Session } from "#lib/types/machineProtocol.ts";
+import type { Schedule } from "#lib/types/Schedule.ts";
 
 const label = z.string().trim().max(160);
 

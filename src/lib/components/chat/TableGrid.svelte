@@ -1,14 +1,14 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import { formatNumber } from "$lib/i18n/format";
+	import { m } from "#lib/paraglide/messages.js";
+	import { formatNumber } from "#lib/i18n/format.ts";
 	import {
 		compareTableCells,
 		MAX_TABLE_RENDER_ROWS,
 		parseCsvTable,
 		rowMatchesQuery,
 		serializeCsv,
-	} from "$lib/utils/csv";
-	import { escapeHTML } from "$lib/utils/markedLight";
+	} from "#lib/utils/csv.ts";
+	import { escapeHTML } from "#lib/utils/markedLight.ts";
 	import { base } from "$app/paths";
 	import { onDestroy, onMount, tick, untrack } from "svelte";
 

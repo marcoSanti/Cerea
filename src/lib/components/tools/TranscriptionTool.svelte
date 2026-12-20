@@ -9,11 +9,11 @@
 	not timed segments, so only .txt is offered (no .srt/.vtt).
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import { formatNumber } from "$lib/i18n/format";
-	import { getLocale } from "$lib/paraglide/runtime";
-	import * as s from "$lib/components/overlay/styles";
-	import type { ToolRunOptions, ToolRunView } from "$lib/types/ToolRun";
+	import { m } from "#lib/paraglide/messages.js";
+	import { formatNumber } from "#lib/i18n/format.ts";
+	import { getLocale } from "#lib/paraglide/runtime.js";
+	import * as s from "#lib/components/overlay/styles.ts";
+	import type { ToolRunOptions, ToolRunView } from "#lib/types/ToolRun.ts";
 	import ToolRunner, { type RunnerResult } from "./ToolRunner.svelte";
 
 	interface Props {

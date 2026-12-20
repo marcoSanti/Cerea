@@ -13,15 +13,15 @@ const { searchBaseMock, knowledge } = vi.hoisted(() => ({
 	knowledge: { on: true },
 }));
 
-vi.mock("$lib/server/knowledgeEnabled", () => ({ knowledgeEnabled: () => knowledge.on }));
-vi.mock("$lib/server/knowledge/service", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/server/knowledge/service")>()),
+vi.mock("#lib/server/knowledgeEnabled.ts", () => ({ knowledgeEnabled: () => knowledge.on }));
+vi.mock("#lib/server/knowledge/service.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/server/knowledge/service.ts")>()),
 	searchBase: searchBaseMock,
 }));
 
-import { collections, ready } from "$lib/server/database";
-import { projectForPastChats } from "$lib/server/projects";
-import type { Project } from "$lib/types/Project";
+import { collections, ready } from "#lib/server/database.ts";
+import { projectForPastChats } from "#lib/server/projects.ts";
+import type { Project } from "#lib/types/Project.ts";
 import { getEnabledBuiltinTools } from "./index";
 import {
 	createPastChatsBuiltins,

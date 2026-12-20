@@ -1,18 +1,18 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { onMount, onDestroy } from "svelte";
 	import LucideX from "~icons/lucide/x";
 	import LucideCheck from "~icons/lucide/check";
 	import LucideLoaderCircle from "~icons/lucide/loader-circle";
-	import AudioWaveform from "$lib/components/voice/AudioWaveform.svelte";
+	import AudioWaveform from "#lib/components/voice/AudioWaveform.svelte";
 	import {
 		MAX_RECORDING_BYTES,
 		MAX_RECORDING_SECONDS,
 		formatRecordingTime,
 		dictationLanguage,
-	} from "$lib/utils/dictation";
-	import { LiveDictation } from "$lib/utils/liveDictation";
-	import { LIVE_MAX_SESSION_MS } from "$lib/types/liveTranscription";
+	} from "#lib/utils/dictation.ts";
+	import { LiveDictation } from "#lib/utils/liveDictation.ts";
+	import { LIVE_MAX_SESSION_MS } from "#lib/types/liveTranscription.ts";
 
 	/**
 	 * The recording strip that replaces the composer while the microphone is on. Its one

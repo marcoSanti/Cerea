@@ -1,21 +1,21 @@
-import type { Message } from "$lib/types/Message";
-import { MessageCodeExecutionUpdateType, MessageUpdateType } from "$lib/types/MessageUpdate";
-import { extractThink, stripThink } from "$lib/utils/stripThink";
+import type { Message } from "#lib/types/Message.ts";
+import { MessageCodeExecutionUpdateType, MessageUpdateType } from "#lib/types/MessageUpdate.ts";
+import { extractThink, stripThink } from "#lib/utils/stripThink.ts";
 import {
 	artifactEditKey,
 	collectArtifacts,
 	isHtmlDeck,
 	splitArtifactSegments,
-} from "$lib/utils/artifacts";
-import { userEditPlacements } from "$lib/utils/userEditCards";
-import { isMessageToolCallUpdate } from "$lib/utils/messageUpdates";
+} from "#lib/utils/artifacts.ts";
+import { userEditPlacements } from "#lib/utils/userEditCards.ts";
+import { isMessageToolCallUpdate } from "#lib/utils/messageUpdates.ts";
 import {
 	buildToolTimeline,
 	type ExportFileRef,
 	type ExportToolStep,
 	type ExportToolTimeline,
 	type ExportTurnEvent,
-} from "$lib/utils/exportToolTimeline";
+} from "#lib/utils/exportToolTimeline.ts";
 
 /**
  * Per-conversation Markdown export.

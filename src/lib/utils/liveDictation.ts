@@ -12,7 +12,7 @@
  *   final text, with a timeout).
  */
 import { base } from "$app/paths";
-import { composeDictation, type DictationAnchor } from "$lib/utils/dictation";
+import { composeDictation, type DictationAnchor } from "#lib/utils/dictation.ts";
 import {
 	LIVE_COMPLETED_EVENT,
 	LIVE_DELTA_EVENT,
@@ -20,7 +20,7 @@ import {
 	LIVE_FINAL_TIMEOUT_MS,
 	LIVE_SAMPLE_RATE,
 	LIVE_TRANSCRIBE_PATH,
-} from "$lib/types/liveTranscription";
+} from "#lib/types/liveTranscription.ts";
 
 // -- the transcript ------------------------------------------------------------------
 

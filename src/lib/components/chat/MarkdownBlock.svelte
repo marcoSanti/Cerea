@@ -1,8 +1,8 @@
 <script lang="ts">
-	import type { Token } from "$lib/utils/markedLight";
+	import type { Token } from "#lib/utils/markedLight.ts";
 	import CodeBlock from "../CodeBlock.svelte";
 	import MermaidDiagram from "../MermaidDiagram.svelte";
-	import { isMermaidLanguage } from "$lib/utils/mermaid/config";
+	import { isMermaidLanguage } from "#lib/utils/mermaid/config.ts";
 
 	interface Props {
 		tokens: Token[];

@@ -10,10 +10,13 @@
 	message, after a reload and on the server. Open while it works, closed once it is done.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import type { MessageBrowseUpdate, MessageToolUpdate } from "$lib/types/MessageUpdate";
-	import { isMessageToolErrorUpdate, isMessageToolResultUpdate } from "$lib/utils/messageUpdates";
-	import { ToolResultStatus } from "$lib/types/Tool";
+	import { m } from "#lib/paraglide/messages.js";
+	import type { MessageBrowseUpdate, MessageToolUpdate } from "#lib/types/MessageUpdate.ts";
+	import {
+		isMessageToolErrorUpdate,
+		isMessageToolResultUpdate,
+	} from "#lib/utils/messageUpdates.ts";
+	import { ToolResultStatus } from "#lib/types/Tool.ts";
 	import LucideChevronRight from "~icons/lucide/chevron-right";
 	import LucideCheck from "~icons/lucide/check";
 	import LucideX from "~icons/lucide/x";

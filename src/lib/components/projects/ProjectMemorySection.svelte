@@ -2,7 +2,7 @@
 	A project's shared notes, as a section of the project page.
 
 	Everyone who can see the project can read and add here; a note's author and
-	the project's owner can edit or delete it (see `$lib/types/ProjectMemory`),
+	the project's owner can edit or delete it (see `#lib/types/ProjectMemory.ts`),
 	so each note carries its author, the chat it
 	came from when the assistant wrote it, and its date: with more than one
 	person writing into one list, "who put that there" is the first question.
@@ -10,34 +10,34 @@
 	Like the personal Memory screen, what is drawn is exactly what the model is
 	given. The whole list is injected, and notes past the prompt budget are
 	marked as no longer sent using the same arithmetic the server builds the
-	block with (`$lib/utils/memoryBudget`) — two copies of it would drift, and a
+	block with (`#lib/utils/memoryBudget.ts`) — two copies of it would drift, and a
 	screen that disagreed with the prompt would be worse than none.
 
 	Loads in `onMount` for the reason every manager does: this renders under
 	SSR as part of a page, where a relative fetch has no origin.
 -->
 <script lang="ts">
-	import { delayedLoading } from "$lib/utils/delayedLoading.svelte";
-	import SkeletonBusy from "$lib/components/skeleton/SkeletonBusy.svelte";
-	import SkeletonRows from "$lib/components/skeleton/SkeletonRows.svelte";
+	import { delayedLoading } from "#lib/utils/delayedLoading.svelte.ts";
+	import SkeletonBusy from "#lib/components/skeleton/SkeletonBusy.svelte";
+	import SkeletonRows from "#lib/components/skeleton/SkeletonRows.svelte";
 	import { onMount } from "svelte";
 	import { base } from "$app/paths";
-	import { m } from "$lib/paraglide/messages";
-	import { formatDate, formatNumber } from "$lib/i18n/format";
-	import * as s from "$lib/components/overlay/styles";
+	import { m } from "#lib/paraglide/messages.js";
+	import { formatDate, formatNumber } from "#lib/i18n/format.ts";
+	import * as s from "#lib/components/overlay/styles.ts";
 	import {
 		PROJECT_MEMORY_BLOCK_MAX_CHARS,
 		PROJECT_MEMORY_MAX_NOTES,
 		PROJECT_MEMORY_TEXT_MAX_CHARS,
-	} from "$lib/types/Memory";
-	import type { ProjectMemoryView } from "$lib/types/ProjectMemory";
-	import { fitMemoriesToBudget } from "$lib/utils/memoryBudget";
+	} from "#lib/types/Memory.ts";
+	import type { ProjectMemoryView } from "#lib/types/ProjectMemory.ts";
+	import { fitMemoriesToBudget } from "#lib/utils/memoryBudget.ts";
 	import LucideBrain from "~icons/lucide/brain";
 	import LucidePlus from "~icons/lucide/plus";
 	import LucidePencil from "~icons/lucide/pencil";
 	import LucideTrash2 from "~icons/lucide/trash-2";
 	import LucideX from "~icons/lucide/x";
-	import Modal from "$lib/components/Modal.svelte";
+	import Modal from "#lib/components/Modal.svelte";
 
 	interface Props {
 		projectId: string;

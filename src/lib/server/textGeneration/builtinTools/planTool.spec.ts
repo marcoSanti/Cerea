@@ -1,14 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ObjectId } from "mongodb";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
-import { MessageUpdateType } from "$lib/types/MessageUpdate";
-import type { PlanState, PlanStep } from "$lib/types/Plan";
+import { MessageUpdateType } from "#lib/types/MessageUpdate.ts";
+import type { PlanState, PlanStep } from "#lib/types/Plan.ts";
 
 const dbMock = vi.hoisted(() => ({ updateOne: vi.fn() }));
-vi.mock("$lib/server/database", () => ({
+vi.mock("#lib/server/database.ts", () => ({
 	collections: { conversations: { updateOne: dbMock.updateOne } },
 }));
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 

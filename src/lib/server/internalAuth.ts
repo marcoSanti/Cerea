@@ -11,8 +11,8 @@
  */
 import { createHash, timingSafeEqual } from "node:crypto";
 import { error } from "@sveltejs/kit";
-import { config } from "$lib/server/config";
-import { logger } from "$lib/server/logger";
+import { config } from "#lib/server/config.ts";
+import { logger } from "#lib/server/logger.ts";
 
 const PROXY_HEADERS = ["x-forwarded-for", "x-forwarded-host", "forwarded"];
 

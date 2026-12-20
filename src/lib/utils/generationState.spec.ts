@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
-import type { Message } from "$lib/types/Message";
-import { MessageUpdateStatus, MessageUpdateType } from "$lib/types/MessageUpdate";
+import type { Message } from "#lib/types/Message.ts";
+import { MessageUpdateStatus, MessageUpdateType } from "#lib/types/MessageUpdate.ts";
 import {
 	failedTurnReasonOf,
 	isAssistantGenerationTerminal,

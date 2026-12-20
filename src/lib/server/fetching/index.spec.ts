@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const config = { FETCH_BACKEND: "playwright" } as Record<string, string>;
-vi.mock("$lib/server/config", () => ({ config }));
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/config.ts", () => ({ config }));
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 const fetchDirectDetailed = vi.fn();

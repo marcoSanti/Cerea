@@ -37,12 +37,12 @@
  * package.json), passing this file's path to vite-node.
  */
 import { readFileSync } from "fs";
-import { prepareMessagesWithFiles } from "$lib/server/textGeneration/utils/prepareFiles";
-import { preservesReasoningByDefault } from "$lib/server/reasoningPolicy";
-import type { EndpointMessage } from "$lib/server/endpoints/endpoints";
-import type { makeImageProcessor } from "$lib/server/endpoints/images";
-import { MessageToolUpdateType, MessageUpdateType } from "$lib/types/MessageUpdate";
-import { ToolResultStatus } from "$lib/types/Tool";
+import { prepareMessagesWithFiles } from "#lib/server/textGeneration/utils/prepareFiles.ts";
+import { preservesReasoningByDefault } from "#lib/server/reasoningPolicy.ts";
+import type { EndpointMessage } from "#lib/server/endpoints/endpoints.ts";
+import type { makeImageProcessor } from "#lib/server/endpoints/images.ts";
+import { MessageToolUpdateType, MessageUpdateType } from "#lib/types/MessageUpdate.ts";
+import { ToolResultStatus } from "#lib/types/Tool.ts";
 import type { OpenAI } from "openai";
 
 const REPS = 2;

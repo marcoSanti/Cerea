@@ -1,7 +1,7 @@
-import { logger } from "$lib/server/logger";
-import { sandboxSettings } from "$lib/server/sandbox/boot";
-import { SandboxClient, type SandboxLimits } from "$lib/server/sandbox/client";
-import { retryUntilTrue, type BackoffOptions } from "$lib/server/sandbox/backoff";
+import { logger } from "#lib/server/logger.ts";
+import { sandboxSettings } from "#lib/server/sandbox/boot.ts";
+import { SandboxClient, type SandboxLimits } from "#lib/server/sandbox/client.ts";
+import { retryUntilTrue, type BackoffOptions } from "#lib/server/sandbox/backoff.ts";
 
 /**
  * Whether the sandbox manager is configured and answering, as `executionBackend()` needs it: a

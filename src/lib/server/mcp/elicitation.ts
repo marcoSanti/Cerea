@@ -1,21 +1,21 @@
 import { randomUUID } from "crypto";
 import { ObjectId } from "mongodb";
 import type { Client } from "@modelcontextprotocol/client";
-import { collections } from "$lib/server/database";
-import { queueApprovalResume } from "$lib/server/generation/roundJoin";
-import { logger } from "$lib/server/logger";
-import type { McpElicitation, PendingMcpCall } from "$lib/types/McpElicitation";
+import { collections } from "#lib/server/database.ts";
+import { queueApprovalResume } from "#lib/server/generation/roundJoin.ts";
+import { logger } from "#lib/server/logger.ts";
+import type { McpElicitation, PendingMcpCall } from "#lib/types/McpElicitation.ts";
 import type {
 	ElicitationAction,
 	ElicitationRequestPayload,
 	ElicitationResolution,
 	ElicitationValue,
-} from "$lib/types/McpElicitation";
+} from "#lib/types/McpElicitation.ts";
 import {
 	MessageElicitationUpdateType,
 	MessageUpdateType,
 	type MessageUpdate,
-} from "$lib/types/MessageUpdate";
+} from "#lib/types/MessageUpdate.ts";
 import { normalizeElicitationRequest, validateElicitationContent } from "./elicitationSchema";
 import { getElicitationTimeoutMs } from "./elicitationConfig";
 import type { McpCallDeadline, McpInputRequired } from "./httpClient";
@@ -333,7 +333,7 @@ export async function submitElicitationAnswer({
 			...(doc.generationId ? { generationId: doc.generationId } : {}),
 			pending: { ...doc.pending, tool: doc.pending.tool },
 		});
-		void import("$lib/server/generation/parkedSweeper").then((m) =>
+		void import("#lib/server/generation/parkedSweeper.ts").then((m) =>
 			m.sweepParkedCalls().catch((err) => logger.error({ err }, "[approval] sweep failed"))
 		);
 		return { ok: true, resume: false, messageId: doc.pending.messageId };

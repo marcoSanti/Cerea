@@ -10,7 +10,7 @@
 -->
 <script lang="ts">
 	import type { Snippet } from "svelte";
-	import SectionSwitcher, { type Section } from "$lib/components/nav/SectionSwitcher.svelte";
+	import SectionSwitcher, { type Section } from "#lib/components/nav/SectionSwitcher.svelte";
 	import {
 		PAGE_BODY,
 		PAGE_FRAME,
@@ -19,7 +19,7 @@
 		TABS_LIST,
 		TAB_OFF,
 		TAB_ON,
-	} from "$lib/components/overlay/styles";
+	} from "#lib/components/overlay/styles.ts";
 
 	interface Props {
 		title: string;

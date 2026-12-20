@@ -1,24 +1,24 @@
-import { usageEnabled } from "$lib/server/usage/enabled";
-import { resolveImageModel } from "$lib/server/imageGeneration";
+import { usageEnabled } from "#lib/server/usage/enabled.ts";
+import { resolveImageModel } from "#lib/server/imageGeneration.ts";
 import {
 	resolveLiveTranscriptionModel,
 	resolveTranscriptionModel,
-} from "$lib/server/transcription";
+} from "#lib/server/transcription.ts";
 import type { RequestHandler } from "@sveltejs/kit";
-import { superjsonResponse } from "$lib/server/api/utils/superjsonResponse";
-import { loginEnabled, OIDConfig } from "$lib/server/auth";
-import { config } from "$lib/server/config";
-import { knowledgeEnabled } from "$lib/server/knowledgeEnabled";
-import { sharingEnabled } from "$lib/server/sharing/settings";
-import { memoryEnabled } from "$lib/server/memoryEnabled";
-import { delegationEnabled } from "$lib/server/delegation";
-import { codeAgentsAllowedFor, consoleAllowedFor } from "$lib/server/codeEnabled";
-import { machineClientId, machineFlow } from "$lib/server/code/machineAuth";
-import type { FeatureFlags } from "$lib/server/api/types";
-import { dictationMode, dictationOffersFor } from "$lib/server/dictation";
-import { codeRunTimeoutMs } from "$lib/server/codeRunLimit";
-import { executionBackend, serverExecutionConfigured } from "$lib/server/codeExecution/backend";
-import { getChatToolAutoConfig, secondOptionOf } from "$lib/server/review/chatTools";
+import { superjsonResponse } from "#lib/server/api/utils/superjsonResponse.ts";
+import { loginEnabled, OIDConfig } from "#lib/server/auth.ts";
+import { config } from "#lib/server/config.ts";
+import { knowledgeEnabled } from "#lib/server/knowledgeEnabled.ts";
+import { sharingEnabled } from "#lib/server/sharing/settings.ts";
+import { memoryEnabled } from "#lib/server/memoryEnabled.ts";
+import { delegationEnabled } from "#lib/server/delegation.ts";
+import { codeAgentsAllowedFor, consoleAllowedFor } from "#lib/server/codeEnabled.ts";
+import { machineClientId, machineFlow } from "#lib/server/code/machineAuth.ts";
+import type { FeatureFlags } from "#lib/server/api/types.ts";
+import { dictationMode, dictationOffersFor } from "#lib/server/dictation.ts";
+import { codeRunTimeoutMs } from "#lib/server/codeRunLimit.ts";
+import { executionBackend, serverExecutionConfigured } from "#lib/server/codeExecution/backend.ts";
+import { getChatToolAutoConfig, secondOptionOf } from "#lib/server/review/chatTools.ts";
 
 export const GET: RequestHandler = async ({ locals }) => {
 	// Mirror the title-generation resolution (generateFromDefaultEndpoint): the
@@ -29,7 +29,7 @@ export const GET: RequestHandler = async ({ locals }) => {
 	const configuredTaskModel = config.TASK_MODEL;
 	if (config.LLM_SUMMARIZATION === "true" && configuredTaskModel?.trim()) {
 		try {
-			const { models, taskModel } = await import("$lib/server/models");
+			const { models, taskModel } = await import("#lib/server/models.ts");
 			taskModelId = (models.find((m) => m.id === configuredTaskModel) ?? taskModel)?.id ?? null;
 		} catch {
 			taskModelId = null;

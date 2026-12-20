@@ -17,7 +17,7 @@ const api = vi.hoisted(() => ({
 	gitCommit: vi.fn(),
 	gitSwitchBranch: vi.fn(),
 }));
-vi.mock("$lib/codeApi", () => ({
+vi.mock("#lib/codeApi.ts", () => ({
 	...api,
 	GitCommitError: class GitCommitError extends Error {
 		constructor(
@@ -196,7 +196,7 @@ describe("CodeGitPanel", () => {
 	});
 
 	it("shows what a hook printed when it stopped the commit, keeps the message, and tells the pane", async () => {
-		const { GitCommitError } = await import("$lib/codeApi");
+		const { GitCommitError } = await import("#lib/codeApi.ts");
 		api.gitCommit.mockRejectedValue(
 			new GitCommitError("the commit did not happen", "failed", "eslint: 2 errors\nsrc/a.ts:1 bad")
 		);

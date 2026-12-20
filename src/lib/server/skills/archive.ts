@@ -11,8 +11,8 @@
  */
 
 import { unzipSync } from "fflate";
-import { logger } from "$lib/server/logger";
-import type { SkillFile } from "$lib/types/Skill";
+import { logger } from "#lib/server/logger.ts";
+import type { SkillFile } from "#lib/types/Skill.ts";
 import { SKILL_FILE_PREFIXES, validateSkillFiles, type SkillParseFailure } from "./parse";
 
 export interface ParsedSkillArchive {

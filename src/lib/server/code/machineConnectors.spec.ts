@@ -6,9 +6,9 @@
  */
 import { ObjectId } from "mongodb";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { collections, ready } from "$lib/server/database";
-import { seal } from "$lib/server/mcp/secretBox";
-import { setPolicy, setSwitch } from "$lib/server/mcp/deploymentModes";
+import { collections, ready } from "#lib/server/database.ts";
+import { seal } from "#lib/server/mcp/secretBox.ts";
+import { setPolicy, setSwitch } from "#lib/server/mcp/deploymentModes.ts";
 import {
 	handleConnectorCall,
 	MAX_CALLS_PER_MINUTE,
@@ -26,23 +26,23 @@ import {
 	setSessionConnectorKeys,
 	SessionConnectorsError,
 } from "./sessionConnectors";
-import type { CallFrame, CallResFrame } from "$lib/types/machineProtocol";
+import type { CallFrame, CallResFrame } from "#lib/types/machineProtocol.ts";
 
 const fake = vi.hoisted(() => ({
 	call: vi.fn(),
 	list: vi.fn(),
 }));
 
-vi.mock("$lib/server/codeEnabled", async (original) => ({
-	...(await original<typeof import("$lib/server/codeEnabled")>()),
+vi.mock("#lib/server/codeEnabled.ts", async (original) => ({
+	...(await original<typeof import("#lib/server/codeEnabled.ts")>()),
 	localConnectorsEnabled: () => true,
 }));
-vi.mock("$lib/server/mcp/httpClient", async (original) => ({
-	...(await original<typeof import("$lib/server/mcp/httpClient")>()),
+vi.mock("#lib/server/mcp/httpClient.ts", async (original) => ({
+	...(await original<typeof import("#lib/server/mcp/httpClient.ts")>()),
 	callMcpTool: fake.call,
 }));
-vi.mock("$lib/server/mcp/tools", async (original) => ({
-	...(await original<typeof import("$lib/server/mcp/tools")>()),
+vi.mock("#lib/server/mcp/tools.ts", async (original) => ({
+	...(await original<typeof import("#lib/server/mcp/tools.ts")>()),
 	listMcpServerTools: fake.list,
 }));
 

@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import SchedulesPanel from "./SchedulesPanel.svelte";
-import { codeDeviceList } from "$lib/stores/codeDeviceList.svelte";
-import type { ScheduleView } from "$lib/types/Schedule";
+import { codeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
+import type { ScheduleView } from "#lib/types/Schedule.ts";
 
 const api = vi.hoisted(() => ({
 	listSchedules: vi.fn(),
@@ -11,8 +11,8 @@ const api = vi.hoisted(() => ({
 	updateSchedule: vi.fn(),
 }));
 
-vi.mock("$lib/codeApi", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/codeApi")>()),
+vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/codeApi.ts")>()),
 	...api,
 }));
 
@@ -164,7 +164,7 @@ describe("SchedulesPanel list rows", () => {
 	});
 
 	it("feeds the sidebar's attention badge: only failing or blocked schedules count", async () => {
-		const { scheduleAttention } = await import("$lib/stores/scheduleAttention.svelte");
+		const { scheduleAttention } = await import("#lib/stores/scheduleAttention.svelte.ts");
 		api.listSchedules.mockResolvedValue({
 			schedules: [
 				row({ id: "ok", lastStatus: "sent" }),

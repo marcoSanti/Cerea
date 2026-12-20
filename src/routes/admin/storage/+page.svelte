@@ -8,15 +8,15 @@
 	reads this as "everything goes after N days".
 -->
 <script lang="ts">
-	import { delayedLoading } from "$lib/utils/delayedLoading.svelte";
-	import SkeletonBusy from "$lib/components/skeleton/SkeletonBusy.svelte";
-	import SkeletonFormRow from "$lib/components/skeleton/SkeletonFormRow.svelte";
+	import { delayedLoading } from "#lib/utils/delayedLoading.svelte.ts";
+	import SkeletonBusy from "#lib/components/skeleton/SkeletonBusy.svelte";
+	import SkeletonFormRow from "#lib/components/skeleton/SkeletonFormRow.svelte";
 	import { onMount } from "svelte";
 	import { base } from "$app/paths";
-	import { m } from "$lib/paraglide/messages";
-	import { formatNumber } from "$lib/i18n/format";
-	import Rich from "$lib/i18n/Rich.svelte";
-	import SharedLinksAdmin from "$lib/components/sharing/SharedLinksAdmin.svelte";
+	import { m } from "#lib/paraglide/messages.js";
+	import { formatNumber } from "#lib/i18n/format.ts";
+	import Rich from "#lib/i18n/Rich.svelte";
+	import SharedLinksAdmin from "#lib/components/sharing/SharedLinksAdmin.svelte";
 
 	interface Summary {
 		retentionDays: number;

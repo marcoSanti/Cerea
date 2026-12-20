@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { artifactEditKey, collectArtifacts } from "./artifacts";
-import type { Message } from "$lib/types/Message";
+import type { Message } from "#lib/types/Message.ts";
 
 type M = Pick<Message, "id" | "from" | "content" | "oneVersionPerTurn" | "artifactEdits">;
 

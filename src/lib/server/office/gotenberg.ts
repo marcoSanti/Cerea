@@ -19,10 +19,10 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { Marked } from "marked";
 
-import { config } from "$lib/server/config";
-import { logger } from "$lib/server/logger";
-import { highlightCode, katexBlockExtension, katexInlineExtension } from "$lib/utils/marked";
-import { OFFICE_EXTENSIONS, extensionOf, isOfficeDocument } from "$lib/utils/officeFormats";
+import { config } from "#lib/server/config.ts";
+import { logger } from "#lib/server/logger.ts";
+import { highlightCode, katexBlockExtension, katexInlineExtension } from "#lib/utils/marked.ts";
+import { OFFICE_EXTENSIONS, extensionOf, isOfficeDocument } from "#lib/utils/officeFormats.ts";
 
 /**
  * The version of what the converter produced, part of every preview's cache

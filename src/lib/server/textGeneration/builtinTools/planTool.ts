@@ -1,10 +1,10 @@
 import { z } from "zod";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import type { Conversation } from "$lib/types/Conversation";
-import type { PlanState, PlanStep } from "$lib/types/Plan";
-import { MessageUpdateType, type MessagePlanUpdate } from "$lib/types/MessageUpdate";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import type { Conversation } from "#lib/types/Conversation.ts";
+import type { PlanState, PlanStep } from "#lib/types/Plan.ts";
+import { MessageUpdateType, type MessagePlanUpdate } from "#lib/types/MessageUpdate.ts";
 import type { BuiltinTool } from "./types";
 
 export const PLAN_TOOL_NAME = "update_plan";

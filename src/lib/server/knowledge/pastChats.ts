@@ -10,9 +10,9 @@
  */
 
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
+import { collections } from "#lib/server/database.ts";
 import { indexErrorForUser } from "./indexError";
-import type { PastChatsIndex } from "$lib/types/Project";
+import type { PastChatsIndex } from "#lib/types/Project.ts";
 
 export async function pastChatsIndex(
 	memoryBaseId: string | undefined,

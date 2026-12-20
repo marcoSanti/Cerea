@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import { POST } from "../[...path]/+server";
 
 /**
@@ -32,8 +32,8 @@ const gate = vi.hoisted(() => {
 	};
 	return state;
 });
-vi.mock("$lib/server/knowledge/db", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("$lib/server/knowledge/db")>();
+vi.mock("#lib/server/knowledge/db.ts", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("#lib/server/knowledge/db.ts")>();
 	return {
 		...actual,
 		ensureSchema: async () => {
@@ -43,7 +43,7 @@ vi.mock("$lib/server/knowledge/db", async (importOriginal) => {
 	};
 });
 
-vi.mock("$lib/server/admin", () => ({
+vi.mock("#lib/server/admin.ts", () => ({
 	callerIdentity: async (locals: App.Locals) => ({
 		email: locals.user?.email ?? null,
 		groups: [],

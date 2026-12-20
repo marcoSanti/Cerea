@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { RequestEvent } from "@sveltejs/kit";
 import { base } from "$app/paths";
-import type { SharedArtifact } from "$lib/types/SharedArtifact";
+import type { SharedArtifact } from "#lib/types/SharedArtifact.ts";
 import { publicHeaders, unavailablePage } from "./pages";
 import { shareHost, sharePath } from "./urls";
 

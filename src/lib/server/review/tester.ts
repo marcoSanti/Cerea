@@ -11,7 +11,7 @@
  * probability, and are never failures. The test never gates a save.
  */
 import cases from "./standardCases.json";
-import type { ReviewTestCase, ReviewTestReport, ReviewTester } from "$lib/server/agentReview";
+import type { ReviewTestCase, ReviewTestReport, ReviewTester } from "#lib/server/agentReview.ts";
 import { askDecisionModel } from "./call";
 import type { AskFields } from "./frame";
 import { staticEscalateReason } from "./static";

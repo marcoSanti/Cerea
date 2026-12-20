@@ -5,18 +5,18 @@
 	table; below it each entry is a stacked row, so the command and the outcome stay in view.
 -->
 <script lang="ts">
-	import { SELECT_NATIVE } from "$lib/components/overlay/styles";
-	import { delayedLoading } from "$lib/utils/delayedLoading.svelte";
-	import SkeletonBusy from "$lib/components/skeleton/SkeletonBusy.svelte";
-	import SkeletonFormRow from "$lib/components/skeleton/SkeletonFormRow.svelte";
+	import { SELECT_NATIVE } from "#lib/components/overlay/styles.ts";
+	import { delayedLoading } from "#lib/utils/delayedLoading.svelte.ts";
+	import SkeletonBusy from "#lib/components/skeleton/SkeletonBusy.svelte";
+	import SkeletonFormRow from "#lib/components/skeleton/SkeletonFormRow.svelte";
 	import { onMount } from "svelte";
 	import { base } from "$app/paths";
-	import { m } from "$lib/paraglide/messages";
-	import { formatDateTime } from "$lib/i18n/format";
-	import { FULL_DATE_TIME } from "$lib/i18n/dateOptions";
-	import { PERMISSION_CLASSES } from "$lib/types/machineProtocol";
-	import type { ReviewOutcome } from "$lib/types/AgentReview";
-	import { className } from "$lib/utils/autoApproval";
+	import { m } from "#lib/paraglide/messages.js";
+	import { formatDateTime } from "#lib/i18n/format.ts";
+	import { FULL_DATE_TIME } from "#lib/i18n/dateOptions.ts";
+	import { PERMISSION_CLASSES } from "#lib/types/machineProtocol.ts";
+	import type { ReviewOutcome } from "#lib/types/AgentReview.ts";
+	import { className } from "#lib/utils/autoApproval.ts";
 
 	interface Entry {
 		id: string;

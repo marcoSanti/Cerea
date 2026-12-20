@@ -12,13 +12,13 @@
 	import type { Snippet } from "svelte";
 	import { page } from "$app/state";
 	import { base } from "$app/paths";
-	import { m } from "$lib/paraglide/messages";
-	import PageChrome from "$lib/components/settings/PageChrome.svelte";
+	import { m } from "#lib/paraglide/messages.js";
+	import PageChrome from "#lib/components/settings/PageChrome.svelte";
 	import {
 		availableToolsSections,
 		type ToolsFlags,
 		type ToolsSection,
-	} from "$lib/utils/toolsSections";
+	} from "#lib/utils/toolsSections.ts";
 	import LucideCalendarClock from "~icons/lucide/calendar-clock";
 	import LucideScanText from "~icons/lucide/scan-text";
 	import LucideAudioLines from "~icons/lucide/audio-lines";

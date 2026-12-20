@@ -2,13 +2,13 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
-vi.mock("$lib/server/gatewayServer", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("$lib/server/gatewayServer")>();
+vi.mock("#lib/server/gatewayServer.ts", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("#lib/server/gatewayServer.ts")>();
 	return { ...actual, gateway: { ...actual.gateway, get } };
 });
 
-import { collections, ready } from "$lib/server/database";
-import { writeConfig } from "$lib/server/knowledge/service";
+import { collections, ready } from "#lib/server/database.ts";
+import { writeConfig } from "#lib/server/knowledge/service.ts";
 import {
 	clearTranscriptionModelCache,
 	resolveTranscriptionModel,

@@ -1,12 +1,12 @@
 import { assert, it, describe, afterEach, beforeAll, vi, expect } from "vitest";
 import { z } from "zod";
 import type { Cookies } from "@sveltejs/kit";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import { updateUser } from "./updateUser";
 import { ObjectId } from "mongodb";
-import { DEFAULT_SETTINGS } from "$lib/types/Settings";
-import { defaultModel } from "$lib/server/models";
-import { findUser } from "$lib/server/auth";
+import { DEFAULT_SETTINGS } from "#lib/types/Settings.ts";
+import { defaultModel } from "#lib/server/models.ts";
+import { findUser } from "#lib/server/auth.ts";
 import type { TokenSet } from "openid-client";
 
 const userData = {

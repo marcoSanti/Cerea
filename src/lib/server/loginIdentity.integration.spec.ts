@@ -7,7 +7,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
 
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import { findLoginUser } from "./loginIdentity";
 
 describe("findLoginUser against real Mongo (ADR 0093 §4.5)", () => {

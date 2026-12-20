@@ -4,9 +4,9 @@
 -->
 <script lang="ts">
 	import { base } from "$app/paths";
-	import { m } from "$lib/paraglide/messages";
-	import { formatDate, formatNumber } from "$lib/i18n/format";
-	import type { ShareLink } from "$lib/utils/shareLinks";
+	import { m } from "#lib/paraglide/messages.js";
+	import { formatDate, formatNumber } from "#lib/i18n/format.ts";
+	import type { ShareLink } from "#lib/utils/shareLinks.ts";
 
 	interface Props {
 		links: ShareLink[];

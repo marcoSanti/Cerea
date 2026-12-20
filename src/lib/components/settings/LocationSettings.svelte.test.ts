@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { userEvent } from "vitest/browser";
 import LocationSettings from "./LocationSettings.svelte";
-import type { LocationMode } from "$lib/utils/location";
+import type { LocationMode } from "#lib/utils/location.ts";
 
 type Handlers = {
 	success: (p: { coords: { latitude: number; longitude: number; accuracy: number } }) => void;

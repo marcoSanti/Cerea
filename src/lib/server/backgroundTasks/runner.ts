@@ -24,11 +24,11 @@
 
 import type { ObjectId } from "mongodb";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
-import { config } from "$lib/server/config";
-import { logger } from "$lib/server/logger";
-import { onExit } from "$lib/server/exitHandler";
-import { backgroundToken, type BackgroundToken } from "$lib/server/schedules/chatTurn";
-import { NEEDS_GRANT } from "$lib/server/schedules/grants";
+import { config } from "#lib/server/config.ts";
+import { logger } from "#lib/server/logger.ts";
+import { onExit } from "#lib/server/exitHandler.ts";
+import { backgroundToken, type BackgroundToken } from "#lib/server/schedules/chatTurn.ts";
+import { NEEDS_GRANT } from "#lib/server/schedules/grants.ts";
 import {
 	APPROVAL_REFUSAL_PREFIX,
 	makeTruncator,
@@ -36,7 +36,7 @@ import {
 	type NestedAgentDeps,
 	type NestedAgentObserver,
 	type NestedAgentSpec,
-} from "$lib/server/textGeneration/builtinTools/nestedAgent";
+} from "#lib/server/textGeneration/builtinTools/nestedAgent.ts";
 import {
 	baseForModel,
 	RESEARCH_SYSTEM_PROMPT,
@@ -45,9 +45,9 @@ import {
 	singleLine,
 	stopMessages,
 	type DelegateModel,
-} from "$lib/server/textGeneration/builtinTools/delegateTool";
-import { onBackgroundTaskEnded } from "$lib/server/code/chatWake";
-import type { BackgroundTask, BackgroundTaskOutcome } from "$lib/types/BackgroundTask";
+} from "#lib/server/textGeneration/builtinTools/delegateTool.ts";
+import { onBackgroundTaskEnded } from "#lib/server/code/chatWake.ts";
+import type { BackgroundTask, BackgroundTaskOutcome } from "#lib/types/BackgroundTask.ts";
 import { heartbeatIntervalMs } from "./heartbeatInterval";
 import { compactThread } from "./compact";
 import {

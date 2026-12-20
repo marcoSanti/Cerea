@@ -5,10 +5,10 @@
  */
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 
-vi.mock("$lib/server/config", async (importOriginal) => {
-	const original = await importOriginal<typeof import("$lib/server/config")>();
+vi.mock("#lib/server/config.ts", async (importOriginal) => {
+	const original = await importOriginal<typeof import("#lib/server/config.ts")>();
 	return {
 		...original,
 		config: new Proxy(original.config, {
@@ -20,21 +20,21 @@ vi.mock("$lib/server/config", async (importOriginal) => {
 import {
 	deleteConversationDeliverables,
 	storeDeliverable,
-} from "$lib/server/execution/deliverables";
-import { commitEditorSave } from "$lib/server/euroOffice/store";
+} from "#lib/server/execution/deliverables.ts";
+import { commitEditorSave } from "#lib/server/euroOffice/store.ts";
 import {
 	addSession,
 	ensureLive,
 	getLive,
 	removeSession,
 	saveFromEditor,
-} from "$lib/server/documents/live/liveDocument";
-import { lockActive, releaseTurnLock } from "$lib/server/documents/live/turnLock";
-import { documentKey } from "$lib/server/euroOffice/tokens";
-import { makeOffice } from "$lib/server/euroOffice/testOoxml";
+} from "#lib/server/documents/live/liveDocument.ts";
+import { lockActive, releaseTurnLock } from "#lib/server/documents/live/turnLock.ts";
+import { documentKey } from "#lib/server/euroOffice/tokens.ts";
+import { makeOffice } from "#lib/server/euroOffice/testOoxml.ts";
 
-vi.mock("$lib/server/documents/client", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/server/documents/client")>()),
+vi.mock("#lib/server/documents/client.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/server/documents/client.ts")>()),
 	outlineDocument: vi.fn(async () => ({ format: "docx", blocks: [{ id: "p1" }] })),
 	readDocument: vi.fn(async (_file: unknown, targets: unknown[]) => {
 		if (targets.includes("p99")) throw new Error("no block p99");

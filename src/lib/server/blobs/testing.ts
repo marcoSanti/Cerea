@@ -8,7 +8,7 @@ import { ObjectId } from "mongodb";
 import type { BlobBucket, BlobFilter } from "./types";
 
 async function store() {
-	const database = await import("$lib/server/database");
+	const database = await import("#lib/server/database.ts");
 	await database.ready;
 	const collections = database.collections;
 	return collections.blobStore;

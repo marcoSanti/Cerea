@@ -1,18 +1,18 @@
 import { describe, expect, it, afterEach, beforeAll } from "vitest";
 import superjson from "superjson";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
-import { CONV_NUM_PER_PAGE } from "$lib/constants/pagination";
+import { collections, ready } from "#lib/server/database.ts";
+import { CONV_NUM_PER_PAGE } from "#lib/constants/pagination.ts";
 import {
 	createTestLocals,
 	createTestUser,
 	createTestConversation,
 	cleanupTestData,
 } from "./testHelpers";
-import { testRequest } from "$lib/server/__tests__/testRequest";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
 
 import { GET, DELETE } from "../../../../routes/api/v2/conversations/+server";
-import { putBlob } from "$lib/server/blobs/testing";
+import { putBlob } from "#lib/server/blobs/testing.ts";
 
 async function parseResponse<T = unknown>(res: Response): Promise<T> {
 	return superjson.parse(await res.text()) as T;

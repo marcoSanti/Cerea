@@ -1,10 +1,10 @@
-import { useAPIClient, handleResponse } from "$lib/APIClient";
-import { UrlDependency } from "$lib/types/UrlDependency";
+import { useAPIClient, handleResponse } from "#lib/APIClient.ts";
+import { UrlDependency } from "#lib/types/UrlDependency.ts";
 import { redirect } from "@sveltejs/kit";
 import { base } from "$app/paths";
 import { browser } from "$app/environment";
 import type { PageLoad } from "./$types";
-import { takePendingConversation, type ConversationData } from "$lib/utils/pendingConversation";
+import { takePendingConversation, type ConversationData } from "#lib/utils/pendingConversation.ts";
 
 export const load: PageLoad = async ({ params, depends, fetch, url }) => {
 	depends(UrlDependency.Conversation);

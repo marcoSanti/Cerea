@@ -19,9 +19,9 @@
  * metadata instead of guessing.
  */
 
-import { getClient, releaseClient, retainClient } from "$lib/server/mcp/clientPool";
-import { logger } from "$lib/server/logger";
-import { stripAddress } from "$lib/utils/connectorUrl";
+import { getClient, releaseClient, retainClient } from "#lib/server/mcp/clientPool.ts";
+import { logger } from "#lib/server/logger.ts";
+import { stripAddress } from "#lib/utils/connectorUrl.ts";
 
 export interface McpToolSummary {
 	name: string;

@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest";
-import { ready } from "$lib/server/database";
+import { ready } from "#lib/server/database.ts";
 import { ObjectId } from "mongodb";
 import {
 	MessageToolUpdateType,
 	MessageUpdateStatus,
 	MessageUpdateType,
 	type MessageUpdate,
-} from "$lib/types/MessageUpdate";
+} from "#lib/types/MessageUpdate.ts";
 import type { McpFlowResult } from "./mcp/runMcpFlow";
 import type { TextGenerationContext } from "./types";
 
@@ -21,11 +21,13 @@ const mocks = vi.hoisted(() => ({
 	})),
 }));
 
-vi.mock("$lib/server/memoryEnabled", () => ({ memoryEnabled: mocks.memoryEnabled }));
+vi.mock("#lib/server/memoryEnabled.ts", () => ({ memoryEnabled: mocks.memoryEnabled }));
 vi.mock("./mcp/runMcpFlow", () => ({ runMcpFlow: mocks.runMcpFlow }));
-vi.mock("$lib/server/documents/live/turnLock", () => ({ releaseTurnLock: mocks.releaseTurnLock }));
+vi.mock("#lib/server/documents/live/turnLock.ts", () => ({
+	releaseTurnLock: mocks.releaseTurnLock,
+}));
 vi.mock("./generate", () => ({ generate: mocks.generate }));
-vi.mock("$lib/server/skills/prompt", () => ({
+vi.mock("#lib/server/skills/prompt.ts", () => ({
 	assembleSkillsContext: mocks.assembleSkillsContext,
 }));
 // eslint-disable-next-line require-yield
@@ -277,7 +279,7 @@ describe("textGeneration project memory", () => {
 	beforeEach(async () => {
 		// `collections` is assigned when `ready` settles: read the live binding through the module
 		// after `await ready`, never a copy destructured before it (undefined on a slow start; C208).
-		const database = await import("$lib/server/database");
+		const database = await import("#lib/server/database.ts");
 		await database.ready;
 		const collections = database.collections;
 		await collections.projects.deleteMany({ _id: { $in: [projectId, otherProjectId] } });
@@ -346,7 +348,7 @@ describe("textGeneration project memory", () => {
 	});
 
 	it("comes after the personal memory block", async () => {
-		const database = await import("$lib/server/database");
+		const database = await import("#lib/server/database.ts");
 		await database.ready;
 		const collections = database.collections;
 		await collections.settings.insertOne({ userId: ownerId, memoryEnabled: true } as never);

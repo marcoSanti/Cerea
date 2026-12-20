@@ -3,7 +3,7 @@ type SimpleSource = {
 	title?: string;
 	link: string;
 };
-import { processBlocks, fallbackBlocks, type BlockToken } from "$lib/utils/marked";
+import { processBlocks, fallbackBlocks, type BlockToken } from "#lib/utils/marked.ts";
 
 export type IncomingMessage = {
 	type: "process";

@@ -34,13 +34,13 @@
  */
 import { ObjectId } from "mongodb";
 
-import { collections } from "$lib/server/database";
-import { legacyShares } from "$lib/server/legacyShares";
-import { logger } from "$lib/server/logger";
-import { parseCodeAttachmentKey } from "$lib/server/codeAttachments";
-import { parseProjectOwnerKey } from "$lib/server/projectDocuments";
-import { deleteToolRunsById, parseToolRunOwnerKey } from "$lib/server/tools/runs";
-import { sweepOrphanPreviews } from "$lib/server/office/previewStore";
+import { collections } from "#lib/server/database.ts";
+import { legacyShares } from "#lib/server/legacyShares.ts";
+import { logger } from "#lib/server/logger.ts";
+import { parseCodeAttachmentKey } from "#lib/server/codeAttachments.ts";
+import { parseProjectOwnerKey } from "#lib/server/projectDocuments.ts";
+import { deleteToolRunsById, parseToolRunOwnerKey } from "#lib/server/tools/runs.ts";
+import { sweepOrphanPreviews } from "#lib/server/office/previewStore.ts";
 import { deleteConversationAttachments } from "./deleteConversationAttachments";
 
 export const ATTACHMENT_GRACE_MS = 24 * 60 * 60 * 1000;

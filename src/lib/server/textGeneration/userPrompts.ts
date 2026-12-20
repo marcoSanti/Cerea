@@ -1,7 +1,7 @@
-import { collections } from "$lib/server/database";
-import { conversationOwnerFilter, resolveConversationModel } from "$lib/server/customModels";
-import { logger } from "$lib/server/logger";
-import type { Conversation } from "$lib/types/Conversation";
+import { collections } from "#lib/server/database.ts";
+import { conversationOwnerFilter, resolveConversationModel } from "#lib/server/customModels.ts";
+import { logger } from "#lib/server/logger.ts";
+import type { Conversation } from "#lib/types/Conversation.ts";
 
 /**
  * The two prompts a person writes themselves, for one chat turn: their global

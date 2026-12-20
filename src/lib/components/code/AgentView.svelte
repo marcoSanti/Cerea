@@ -24,10 +24,10 @@
 	person's message back, and the stream is the transcript's source of truth.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { setContext, untrack } from "svelte";
-	import { replyOutcome } from "$lib/utils/permissionReply";
-	import { throttleTrailing } from "$lib/utils/throttleTrailing";
+	import { replyOutcome } from "#lib/utils/permissionReply.ts";
+	import { throttleTrailing } from "#lib/utils/throttleTrailing.ts";
 	import { MediaQuery } from "svelte/reactivity";
 	import { browser } from "$app/environment";
 	import { goto } from "$app/navigation";
@@ -35,12 +35,12 @@
 		ElicitationAction,
 		ElicitationRequestPayload,
 		ElicitationValue,
-	} from "$lib/types/McpElicitation";
+	} from "#lib/types/McpElicitation.ts";
 	import {
 		MessageToolUpdateType,
 		MessageUpdateType,
 		type MessageTurnStateUpdate,
-	} from "$lib/types/MessageUpdate";
+	} from "#lib/types/MessageUpdate.ts";
 	import {
 		forkedFromTitle,
 		type AgentCompactionUpdate,
@@ -50,11 +50,11 @@
 		type CodeSubagentAnchor,
 		type CodeTurnState,
 		type CodeWorkspace,
-	} from "$lib/types/CodeAgent";
-	import { codeDeviceList } from "$lib/stores/codeDeviceList.svelte";
-	import type { Message } from "$lib/types/Message";
-	import { isConversationGenerationActive } from "$lib/utils/generationState";
-	import { agentDisplayTitle } from "$lib/utils/codeAgentTitle";
+	} from "#lib/types/CodeAgent.ts";
+	import { codeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
+	import type { Message } from "#lib/types/Message.ts";
+	import { isConversationGenerationActive } from "#lib/utils/generationState.ts";
+	import { agentDisplayTitle } from "#lib/utils/codeAgentTitle.ts";
 	import {
 		fileDownloadAllowed,
 		folderDownloadAllowed,
@@ -63,11 +63,11 @@
 		fileSearchAllowed,
 		fileWatchAllowed,
 		gitAllowed,
-	} from "$lib/utils/codeFiles";
-	import { forkableMessageIds } from "$lib/utils/codeFork";
-	import { shouldShowPendingPlaceholder } from "$lib/utils/pendingPlaceholder";
-	import { consumeAgentUpdates } from "$lib/utils/consumeAgentUpdates";
-	import { codeAgentStream } from "$lib/codeAgentStream";
+	} from "#lib/utils/codeFiles.ts";
+	import { forkableMessageIds } from "#lib/utils/codeFork.ts";
+	import { shouldShowPendingPlaceholder } from "#lib/utils/pendingPlaceholder.ts";
+	import { consumeAgentUpdates } from "#lib/utils/consumeAgentUpdates.ts";
+	import { codeAgentStream } from "#lib/codeAgentStream.ts";
 	import {
 		CodeApiError,
 		cancelAgent,
@@ -87,47 +87,47 @@
 		respondQuestion,
 		sendFollowUp,
 		revertAgent,
-	} from "$lib/codeApi";
-	import type { CodeProviderMode, CodeProviderModel } from "$lib/codeApi";
-	import type { PermissionRulesResult } from "$lib/types/machineProtocol";
-	import { ceilingOf, ceilingOfPolicy, isCapped } from "$lib/utils/permissionRules";
-	import { ALWAYS_CAPPED, type AlwaysCapped } from "$lib/utils/alwaysCappedContext";
-	import { setCodeExecutionDisabled } from "$lib/utils/execution/codeExecutionDisabled";
-	import { FIRST_TURN_SUBAGENT } from "$lib/utils/firstTurnSubagent";
-	import { FirstTurnTracker } from "$lib/utils/firstTurnTracker.svelte";
-	import { error as errorToast } from "$lib/stores/errors";
+	} from "#lib/codeApi.ts";
+	import type { CodeProviderMode, CodeProviderModel } from "#lib/codeApi.ts";
+	import type { PermissionRulesResult } from "#lib/types/machineProtocol.ts";
+	import { ceilingOf, ceilingOfPolicy, isCapped } from "#lib/utils/permissionRules.ts";
+	import { ALWAYS_CAPPED, type AlwaysCapped } from "#lib/utils/alwaysCappedContext.ts";
+	import { setCodeExecutionDisabled } from "#lib/utils/execution/codeExecutionDisabled.ts";
+	import { FIRST_TURN_SUBAGENT } from "#lib/utils/firstTurnSubagent.ts";
+	import { FirstTurnTracker } from "#lib/utils/firstTurnTracker.svelte.ts";
+	import { error as errorToast } from "#lib/stores/errors.ts";
 	import { base } from "$app/paths";
 	import { page } from "$app/state";
-	import { uploadComposerFiles } from "$lib/utils/composerFiles";
-	import { keepReportedUsage } from "$lib/utils/agentUsage";
+	import { uploadComposerFiles } from "#lib/utils/composerFiles.ts";
+	import { keepReportedUsage } from "#lib/utils/agentUsage.ts";
 	import {
 		dropTranscript,
 		getTranscript,
 		putTranscript,
 		transcriptKey,
-	} from "$lib/stores/agentTranscriptCache";
-	import { AGENT_ATTACHMENT_MIME_ALLOWLIST } from "$lib/constants/mime";
+	} from "#lib/stores/agentTranscriptCache.ts";
+	import { AGENT_ATTACHMENT_MIME_ALLOWLIST } from "#lib/constants/mime.ts";
 	import {
 		CODE_SESSION_LINKS,
 		referencedSessionIds,
 		type CodeSessionLinks,
-	} from "$lib/utils/codeSessionLinks";
-	import ChatMessageColumn from "$lib/components/chat/ChatMessageColumn.svelte";
-	import ArtifactPanel from "$lib/components/chat/ArtifactPanel.svelte";
+	} from "#lib/utils/codeSessionLinks.ts";
+	import ChatMessageColumn from "#lib/components/chat/ChatMessageColumn.svelte";
+	import ArtifactPanel from "#lib/components/chat/ArtifactPanel.svelte";
 	import AgentPresentedCard from "./AgentPresentedCard.svelte";
-	import { setArtifactsContext } from "$lib/utils/artifactsContext";
-	import { presentedFilesOf, type PresentedFile } from "$lib/utils/presentedFile";
-	import { buildPresentedRegistry } from "$lib/utils/presentedArtifacts";
-	import { PresentedFilesStore } from "$lib/utils/presentedFiles.svelte";
-	import SidePane from "$lib/components/chat/SidePane.svelte";
+	import { setArtifactsContext } from "#lib/utils/artifactsContext.ts";
+	import { presentedFilesOf, type PresentedFile } from "#lib/utils/presentedFile.ts";
+	import { buildPresentedRegistry } from "#lib/utils/presentedArtifacts.ts";
+	import { PresentedFilesStore } from "#lib/utils/presentedFiles.svelte.ts";
+	import SidePane from "#lib/components/chat/SidePane.svelte";
 	import AgentHeaderRow, { type PaneId, type PaneItem } from "./AgentHeaderRow.svelte";
 	import AgentComposer from "./AgentComposer.svelte";
 	import QueuedMessages from "./QueuedMessages.svelte";
 	import AgentDialog from "./AgentDialog.svelte";
 	import AgentDiff from "./AgentDiff.svelte";
-	import { composerQuotes } from "$lib/stores/composerQuote.svelte";
-	import { codeDraftKey } from "$lib/utils/composerDraft";
-	import { quoteBlock } from "$lib/utils/diffHunks";
+	import { composerQuotes } from "#lib/stores/composerQuote.svelte.ts";
+	import { codeDraftKey } from "#lib/utils/composerDraft.ts";
+	import { quoteBlock } from "#lib/utils/diffHunks.ts";
 	import PairDeviceDialog from "./PairDeviceDialog.svelte";
 	import RetryNotice from "./RetryNotice.svelte";
 	import SubagentCard from "./SubagentCard.svelte";
@@ -136,20 +136,20 @@
 	import CodeFiles from "./CodeFiles.svelte";
 	import CodeTerminals from "./CodeTerminals.svelte";
 	import CodeTasks from "./CodeTasks.svelte";
-	import { latestPlan, planIsActive, planKey, planProgress } from "$lib/utils/codeTasks";
-	import AskQuestion from "$lib/components/chat/AskQuestion.svelte";
-	import { firstQuestionFor } from "$lib/stores/pendingQuestion";
-	import { sidePane } from "$lib/stores/sidePane.svelte";
-	import { codeNav } from "$lib/stores/codeNav.svelte";
-	import { codeEnrollment } from "$lib/stores/codeEnrollment.svelte";
+	import { latestPlan, planIsActive, planKey, planProgress } from "#lib/utils/codeTasks.ts";
+	import AskQuestion from "#lib/components/chat/AskQuestion.svelte";
+	import { firstQuestionFor } from "#lib/stores/pendingQuestion.ts";
+	import { sidePane } from "#lib/stores/sidePane.svelte.ts";
+	import { codeNav } from "#lib/stores/codeNav.svelte.ts";
+	import { codeEnrollment } from "#lib/stores/codeEnrollment.svelte.ts";
 	import LucideCodeXml from "~icons/lucide/code-xml";
 	import LucideRefreshCw from "~icons/lucide/refresh-cw";
-	import { delayedLoading } from "$lib/utils/delayedLoading.svelte";
-	import SkeletonBusy from "$lib/components/skeleton/SkeletonBusy.svelte";
-	import SkeletonMessage from "$lib/components/skeleton/SkeletonMessage.svelte";
+	import { delayedLoading } from "#lib/utils/delayedLoading.svelte.ts";
+	import SkeletonBusy from "#lib/components/skeleton/SkeletonBusy.svelte";
+	import SkeletonMessage from "#lib/components/skeleton/SkeletonMessage.svelte";
 	import LucideGitFork from "~icons/lucide/git-fork";
 	import LucideListChecks from "~icons/lucide/list-checks";
-	import * as s from "$lib/components/overlay/styles";
+	import * as s from "#lib/components/overlay/styles.ts";
 
 	/** The chat's file-artifact registry has nothing here: files the agent showed are
 	 * cards read from the computer, not outputs of a run. */

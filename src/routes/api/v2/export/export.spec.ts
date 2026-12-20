@@ -15,9 +15,9 @@ vi.mock("yazl", () => ({
 	},
 }));
 
-vi.mock("$lib/server/config", () => ({ config: { ENABLE_DATA_EXPORT: "true" } }));
-vi.mock("$lib/server/auth", () => ({ authCondition: () => ({}) }));
-vi.mock("$lib/server/files/downloadFile", () => ({ downloadFile: async () => null }));
+vi.mock("#lib/server/config.ts", () => ({ config: { ENABLE_DATA_EXPORT: "true" } }));
+vi.mock("#lib/server/auth.ts", () => ({ authCondition: () => ({}) }));
+vi.mock("#lib/server/files/downloadFile.ts", () => ({ downloadFile: async () => null }));
 
 const CONVERSATION = {
 	_id: new ObjectId(),
@@ -49,7 +49,7 @@ const CONVERSATION = {
 	],
 };
 
-vi.mock("$lib/server/database", () => ({
+vi.mock("#lib/server/database.ts", () => ({
 	collections: {
 		messageEvents: { countDocuments: async () => 0, insertOne: async () => ({}) },
 		conversations: { find: () => ({ toArray: async () => [CONVERSATION] }) },

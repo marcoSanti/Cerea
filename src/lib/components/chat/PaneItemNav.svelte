@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import { sidePane } from "$lib/stores/sidePane.svelte";
-	import { findPaneItemIndex, type PaneItem } from "$lib/utils/paneItems";
+	import { m } from "#lib/paraglide/messages.js";
+	import { sidePane } from "#lib/stores/sidePane.svelte.ts";
+	import { findPaneItemIndex, type PaneItem } from "#lib/utils/paneItems.ts";
 
 	import LucideChevronLeft from "~icons/lucide/chevron-left";
 	import LucideChevronRight from "~icons/lucide/chevron-right";

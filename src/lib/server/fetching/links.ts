@@ -5,8 +5,8 @@
  */
 
 import { parseHTML } from "linkedom";
-import { logger } from "$lib/server/logger";
-import { sanitizeText } from "$lib/server/browser/sanitize";
+import { logger } from "#lib/server/logger.ts";
+import { sanitizeText } from "#lib/server/browser/sanitize.ts";
 
 export interface PageLink {
 	text: string;

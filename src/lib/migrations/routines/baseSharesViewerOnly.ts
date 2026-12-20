@@ -1,6 +1,6 @@
 import { ObjectId } from "mongodb";
 import type { Collection } from "mongodb";
-import type { VectorStore } from "$lib/types/VectorStore";
+import type { VectorStore } from "#lib/types/VectorStore.ts";
 
 export const MIGRATION_BASE_SHARES_VIEWER_ONLY = new ObjectId("6a1c4e7b2d9f4b3a8e5c7d61");
 

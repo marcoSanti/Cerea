@@ -2,11 +2,11 @@ import type { RequestHandler } from "./$types";
 import { error, json } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { authCondition } from "$lib/server/auth";
-import { collections } from "$lib/server/database";
-import { euroOfficeConfig } from "$lib/server/euroOffice/config";
-import { requestSnapshot } from "$lib/server/euroOffice/commandService";
-import { officeExtension } from "$lib/server/euroOffice/store";
+import { authCondition } from "#lib/server/auth.ts";
+import { collections } from "#lib/server/database.ts";
+import { euroOfficeConfig } from "#lib/server/euroOffice/config.ts";
+import { requestSnapshot } from "#lib/server/euroOffice/commandService.ts";
+import { officeExtension } from "#lib/server/euroOffice/store.ts";
 
 const body = z.object({
 	name: z.string().min(1).max(512),

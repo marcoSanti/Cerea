@@ -27,8 +27,8 @@
  * accepted.
  */
 
-import { logger } from "$lib/server/logger";
-import { mcpFetch, ssrfSafeFetch } from "$lib/server/urlSafety";
+import { logger } from "#lib/server/logger.ts";
+import { mcpFetch, ssrfSafeFetch } from "#lib/server/urlSafety.ts";
 
 export interface DiscoveredOAuth {
 	issuer: string;

@@ -4,10 +4,10 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("$lib/server/config", () => ({ config: { GALOPIN_DIST_DIR: "", PUBLIC_ORIGIN: "" } }));
+vi.mock("#lib/server/config.ts", () => ({ config: { GALOPIN_DIST_DIR: "", PUBLIC_ORIGIN: "" } }));
 
 const { renderInstallScript } = await import("./galopinDist");
-const { OPENCODE_VERSION } = await import("$lib/codeEnrollCommand");
+const { OPENCODE_VERSION } = await import("#lib/codeEnrollCommand.ts");
 
 const shells: Array<[string, boolean]> = [
 	["sh", true],

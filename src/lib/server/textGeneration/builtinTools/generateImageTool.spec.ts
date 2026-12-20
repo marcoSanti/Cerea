@@ -3,16 +3,16 @@ import { ObjectId } from "mongodb";
 
 const { post, store } = vi.hoisted(() => ({ post: vi.fn(), store: vi.fn() }));
 
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
-vi.mock("$lib/server/config", () => ({ config: { OPENAI_BASE_URL: "http://gw" } }));
-vi.mock("$lib/server/database", () => ({
+vi.mock("#lib/server/config.ts", () => ({ config: { OPENAI_BASE_URL: "http://gw" } }));
+vi.mock("#lib/server/database.ts", () => ({
 	collections: { codeExecutionOutputs: { findOne: vi.fn(async () => null) } },
 }));
-vi.mock("$lib/server/execution/deliverables", () => ({ storeDeliverable: store }));
-vi.mock("$lib/server/urlSafety", () => ({ contentFetch: vi.fn() }));
-vi.mock("$lib/server/gatewayServer", async () => {
+vi.mock("#lib/server/execution/deliverables.ts", () => ({ storeDeliverable: store }));
+vi.mock("#lib/server/urlSafety.ts", () => ({ contentFetch: vi.fn() }));
+vi.mock("#lib/server/gatewayServer.ts", async () => {
 	class GatewayCallFailed extends Error {
 		constructor(
 			readonly status: number,
@@ -25,8 +25,8 @@ vi.mock("$lib/server/gatewayServer", async () => {
 	return { gateway: { get: vi.fn(), post }, GatewayCallFailed, GatewayTimeout };
 });
 
-import { GatewayCallFailed } from "$lib/server/gatewayServer";
-import { MessageCodeExecutionUpdateType, MessageUpdateType } from "$lib/types/MessageUpdate";
+import { GatewayCallFailed } from "#lib/server/gatewayServer.ts";
+import { MessageCodeExecutionUpdateType, MessageUpdateType } from "#lib/types/MessageUpdate.ts";
 import { createGenerateImageBuiltin, GENERATE_IMAGE_TOOL_NAME } from "./generateImageTool";
 import { getEnabledBuiltinTools } from "./index";
 

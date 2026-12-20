@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { DANGER_SOLID, SECONDARY } from "$lib/components/overlay/styles";
+	import { DANGER_SOLID, SECONDARY } from "#lib/components/overlay/styles.ts";
 	/**
 	 * The one confirmation for deleting a project, used by the project page and
 	 * the sidebar. The default deletes everything the project holds, its chats
@@ -7,9 +7,9 @@
 	 * The caller does the request (`ondelete` gets `keepChats` and throws on
 	 * failure, which this shows inline) so each keeps its own fetch.
 	 */
-	import { m } from "$lib/paraglide/messages";
-	import Modal from "$lib/components/Modal.svelte";
-	import type { ProjectView } from "$lib/types/Project";
+	import { m } from "#lib/paraglide/messages.js";
+	import Modal from "#lib/components/Modal.svelte";
+	import type { ProjectView } from "#lib/types/Project.ts";
 
 	interface Props {
 		project: Pick<ProjectView, "name" | "hasMemory" | "conversationCount" | "shares">;

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("$lib/server/config", () => ({
+vi.mock("#lib/server/config.ts", () => ({
 	config: { OPENAI_BASE_URL: "http://gateway.test/v1" },
 }));
 

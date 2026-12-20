@@ -11,9 +11,9 @@
  */
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import { deviceView, listDevices } from "./codeDevices";
-import type { CodeDevice } from "$lib/types/CodeAgent";
+import type { CodeDevice } from "#lib/types/CodeAgent.ts";
 
 const CONFIGURED_ISSUER = "http://127.0.0.1:18999";
 

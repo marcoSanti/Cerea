@@ -1,8 +1,8 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 
-import { collections, ready } from "$lib/server/database";
-import { findBlobs, putBlob, removeBlobs } from "$lib/server/blobs/testing";
+import { collections, ready } from "#lib/server/database.ts";
+import { findBlobs, putBlob, removeBlobs } from "#lib/server/blobs/testing.ts";
 
 // Gotenberg is the one thing replaced: the store, the bucket and Mongo are real.
 const convert = vi.hoisted(() => vi.fn());
@@ -29,10 +29,10 @@ const {
 } = await import("./previewStore");
 const { CONVERTER_VERSION } = await import("./gotenberg");
 const { deleteConversationAttachments } =
-	await import("$lib/server/files/deleteConversationAttachments");
+	await import("#lib/server/files/deleteConversationAttachments.ts");
 const { deleteConversationDeliverables, storeDeliverable, sweepExpiredDeliverables } =
-	await import("$lib/server/execution/deliverables");
-const { USER_KEYED_COLLECTIONS } = await import("$lib/server/identity/userKeyedCollections");
+	await import("#lib/server/execution/deliverables.ts");
+const { USER_KEYED_COLLECTIONS } = await import("#lib/server/identity/userKeyedCollections.ts");
 
 beforeAll(async () => {
 	await ready;

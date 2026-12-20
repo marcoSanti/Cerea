@@ -50,17 +50,17 @@
  * OCR model in the hope that it copes (`resolveOfficeReader`, docs/knowledge.md).
  */
 
-import { isQuotaError, refusalRule } from "$lib/server/gatewayErrors";
-import type { ExtractionFailureKind, WithheldByPrivacy } from "$lib/types/Message";
-import { config } from "$lib/server/config";
-import { logger } from "$lib/server/logger";
-import { gateway, GatewayCallFailed, GatewayTimeout } from "$lib/server/gatewayServer";
-import { readConfig } from "$lib/server/knowledge/service";
-import { readerModelsFor } from "$lib/server/knowledge/readers";
+import { isQuotaError, refusalRule } from "#lib/server/gatewayErrors.ts";
+import type { ExtractionFailureKind, WithheldByPrivacy } from "#lib/types/Message.ts";
+import { config } from "#lib/server/config.ts";
+import { logger } from "#lib/server/logger.ts";
+import { gateway, GatewayCallFailed, GatewayTimeout } from "#lib/server/gatewayServer.ts";
+import { readConfig } from "#lib/server/knowledge/service.ts";
+import { readerModelsFor } from "#lib/server/knowledge/readers.ts";
 import {
 	resolveExtractor,
 	type ExtractorCandidate,
-} from "$lib/server/knowledge/extractorResolution";
+} from "#lib/server/knowledge/extractorResolution.ts";
 
 /** Document types worth sending to an extractor. Images go the vision route. */
 export const DOCUMENT_MIME_ALLOWLIST = [

@@ -3,22 +3,22 @@ import { ObjectId } from "mongodb";
 
 const reindexMock = vi.hoisted(() => vi.fn(async () => ({ data: [] })));
 const retryMock = vi.hoisted(() => vi.fn(async (...args: unknown[]) => ({ args })));
-vi.mock("$lib/server/knowledge/service", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/server/knowledge/service")>()),
+vi.mock("#lib/server/knowledge/service.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/server/knowledge/service.ts")>()),
 	reindex: reindexMock,
 	retryDocument: retryMock,
 	reindexTarget: vi.fn(async () => ({})),
 }));
 
 const createMemoryMock = vi.hoisted(() => vi.fn(async () => undefined as string | undefined));
-vi.mock("$lib/server/projects", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/server/projects")>()),
+vi.mock("#lib/server/projects.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/server/projects.ts")>()),
 	createMemoryBase: createMemoryMock,
 }));
 
-import { collections, ready } from "$lib/server/database";
-import { cleanupTestData, createTestUser } from "$lib/server/api/__tests__/testHelpers";
-import { testRequest } from "$lib/server/__tests__/testRequest";
+import { collections, ready } from "#lib/server/database.ts";
+import { cleanupTestData, createTestUser } from "#lib/server/api/__tests__/testHelpers.ts";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
 import { GET, POST } from "./+server";
 import { POST as RETRY } from "./retry/+server";
 

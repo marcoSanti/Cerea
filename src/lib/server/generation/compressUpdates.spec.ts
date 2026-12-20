@@ -4,8 +4,8 @@ import {
 	MessageToolUpdateType,
 	MessageUpdateStatus,
 	MessageUpdateType,
-} from "$lib/types/MessageUpdate";
-import type { MessageUpdate } from "$lib/types/MessageUpdate";
+} from "#lib/types/MessageUpdate.ts";
+import type { MessageUpdate } from "#lib/types/MessageUpdate.ts";
 
 const call = (uuid: string): MessageUpdate => ({
 	type: MessageUpdateType.Tool,

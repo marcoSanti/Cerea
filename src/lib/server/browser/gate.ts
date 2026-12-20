@@ -4,7 +4,7 @@
  */
 import { error } from "@sveltejs/kit";
 import type { ObjectId } from "mongodb";
-import { requireAuth } from "$lib/server/api/utils/requireAuth";
+import { requireAuth } from "#lib/server/api/utils/requireAuth.ts";
 import { browseMachinesFor, type BrowseMachine } from "./availability";
 import { mongoChoiceStore, type ChoiceStore } from "./machineChoice";
 import { browserEnabled } from "./settings";

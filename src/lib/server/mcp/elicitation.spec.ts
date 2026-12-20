@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import type { Client } from "@modelcontextprotocol/client";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import {
 	handleElicitationRequest,
 	submitElicitationAnswer,
@@ -14,7 +14,7 @@ import {
 	type MessageElicitationRequestUpdate,
 	type MessageElicitationResolvedUpdate,
 	type MessageUpdate,
-} from "$lib/types/MessageUpdate";
+} from "#lib/types/MessageUpdate.ts";
 
 const elicitationTimeoutMs = vi.hoisted(() => ({ value: 30_000 }));
 vi.mock("./elicitationConfig", () => ({

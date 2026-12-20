@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import type { PreviewSlide } from "$lib/utils/pptxPreview";
+	import { m } from "#lib/paraglide/messages.js";
+	import type { PreviewSlide } from "#lib/utils/pptxPreview.ts";
 
 	/**
-	 * The slides of a deck drawn in the browser (`$lib/utils/pptxPreview`), one
+	 * The slides of a deck drawn in the browser (`#lib/utils/pptxPreview.ts`), one
 	 * image per slide. Each is an `<img>` on a data: URL — the SVG that came out
 	 * of a user's file is never put in the page as markup, so nothing in it can
 	 * run or load anything.

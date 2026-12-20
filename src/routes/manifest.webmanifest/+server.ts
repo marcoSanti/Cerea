@@ -1,14 +1,14 @@
 /**
  * The web app manifest (why it is a route and not a static file:
- * `$lib/server/manifest.ts`). Served with no session, exactly as the static
+ * `#lib/server/manifest.ts`). Served with no session, exactly as the static
  * file it replaces was: the login wall exempts this route id, because an
  * install prompt — and the analyzers that score one — resolve the manifest
  * before anyone has signed in.
  */
 import { base } from "$app/paths";
-import { config } from "$lib/server/config";
-import { codeAgentsEnabled } from "$lib/server/codeEnabled";
-import { buildWebAppManifest } from "$lib/server/manifest";
+import { config } from "#lib/server/config.ts";
+import { codeAgentsEnabled } from "#lib/server/codeEnabled.ts";
+import { buildWebAppManifest } from "#lib/server/manifest.ts";
 
 import type { RequestHandler } from "./$types";
 

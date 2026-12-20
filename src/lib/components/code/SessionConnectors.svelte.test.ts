@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { page as browserPage } from "vitest/browser";
 import { get } from "svelte/store";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import SessionConnectors from "./SessionConnectors.svelte";
 import ConnectorSwitches from "./ConnectorSwitches.svelte";
-import { error as errorToast } from "$lib/stores/errors";
+import { error as errorToast } from "#lib/stores/errors.ts";
 
 /**
  * A coding session's connector switches (ADR 0108, item 3): a list of switches by name, none on by
@@ -20,8 +20,8 @@ const api = vi.hoisted(() => ({
 vi.mock("$env/dynamic/public", () => ({
 	env: { PUBLIC_APP_ASSETS: "chatui", PUBLIC_APP_NAME: "chat-ui" },
 }));
-vi.mock("$lib/codeApi", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/codeApi")>()),
+vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/codeApi.ts")>()),
 	getSessionConnectors: api.getSessionConnectors,
 	setSessionConnectors: api.setSessionConnectors,
 }));

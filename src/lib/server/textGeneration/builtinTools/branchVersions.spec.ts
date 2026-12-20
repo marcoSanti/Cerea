@@ -8,13 +8,13 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
-import { deleteConversationDeliverables } from "$lib/server/execution/deliverables";
-import { putBlob } from "$lib/server/blobs/testing";
+import { collections, ready } from "#lib/server/database.ts";
+import { deleteConversationDeliverables } from "#lib/server/execution/deliverables.ts";
+import { putBlob } from "#lib/server/blobs/testing.ts";
 
 const service = vi.hoisted(() => ({ outlined: [] as string[], edited: [] as string[] }));
-vi.mock("$lib/server/documents/client", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/server/documents/client")>()),
+vi.mock("#lib/server/documents/client.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/server/documents/client.ts")>()),
 	outlineDocument: vi.fn(async (file: { bytes: Buffer }) => {
 		service.outlined.push(file.bytes.toString());
 		return { format: "docx", blocks: [{ id: "p1" }] };
@@ -40,7 +40,7 @@ vi.mock("$lib/server/documents/client", async (importOriginal) => ({
 
 const { createDocumentBuiltins } = await import("./documentTools");
 const { findConversationFile, listFileVersions } = await import("./conversationFiles");
-const { branchOf } = await import("$lib/server/execution/fileVersions");
+const { branchOf } = await import("#lib/server/execution/fileVersions.ts");
 
 const CAPS = {
 	engine: "test",

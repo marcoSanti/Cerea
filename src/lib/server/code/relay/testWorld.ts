@@ -10,15 +10,15 @@ import { ObjectId } from "mongodb";
 import { WebSocketServer } from "ws";
 import superjson from "superjson";
 import { expect } from "vitest";
-import { collections } from "$lib/server/database";
+import { collections } from "#lib/server/database.ts";
 import {
 	cleanupTestData,
 	createTestUser,
 	type TestUser,
-} from "$lib/server/api/__tests__/testHelpers";
-import { testRequest } from "$lib/server/__tests__/testRequest";
-import { acceptMachineConnection } from "$lib/server/code/machines";
-import type { MachinePrincipal } from "$lib/server/code/machineAuth";
+} from "#lib/server/api/__tests__/testHelpers.ts";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
+import { acceptMachineConnection } from "#lib/server/code/machines.ts";
+import type { MachinePrincipal } from "#lib/server/code/machineAuth.ts";
 import { FakeMachine } from "../../../../../tests/fake-machine";
 import {
 	GET as forwarderGET,
@@ -26,7 +26,7 @@ import {
 } from "../../../../routes/api/v2/code/[...path]/+server";
 import { PATCH as devicesPATCH } from "../../../../routes/api/v2/code/devices/+server";
 import { resetRelayViews } from "./views";
-import type { CallResFrame, Policy, Session } from "$lib/types/machineProtocol";
+import type { CallResFrame, Policy, Session } from "#lib/types/machineProtocol.ts";
 
 export interface Mach {
 	machine: FakeMachine;

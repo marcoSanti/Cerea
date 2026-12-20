@@ -1,9 +1,9 @@
-import { config } from "$lib/server/config";
+import { config } from "#lib/server/config.ts";
 import {
 	MessageReasoningUpdateType,
 	MessageUpdateType,
 	type MessageUpdate,
-} from "$lib/types/MessageUpdate";
+} from "#lib/types/MessageUpdate.ts";
 import { AbortedGenerations } from "../abortedGenerations";
 import type { TextGenerationContext } from "./types";
 import type { EndpointMessage } from "../endpoints/endpoints";

@@ -1,8 +1,8 @@
-import { Database } from "$lib/server/database";
+import { Database } from "#lib/server/database.ts";
 import { migrations } from "./routines";
 import { acquireLock, releaseLock, isDBLocked, refreshLock } from "./lock";
-import { Semaphores } from "$lib/types/Semaphore";
-import { logger } from "$lib/server/logger";
+import { Semaphores } from "#lib/types/Semaphore.ts";
+import { logger } from "#lib/server/logger.ts";
 
 export async function checkAndRunMigrations() {
 	// make sure all GUIDs are unique

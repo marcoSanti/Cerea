@@ -7,9 +7,9 @@
 	`list` shows the names instead, as an expandable "Available tools".
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import LucideHammer from "~icons/lucide/hammer";
-	import type { McpConnectorView } from "$lib/types/McpConnector";
+	import type { McpConnectorView } from "#lib/types/McpConnector.ts";
 
 	interface Props {
 		connector: Pick<McpConnectorView, "tools" | "checkedAt" | "lastError">;

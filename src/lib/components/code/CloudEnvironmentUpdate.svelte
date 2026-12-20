@@ -9,11 +9,11 @@
 	when it is current or the environment is not running.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import { cloud, restartCloud } from "$lib/stores/cloudEnvironments.svelte";
-	import type { EnvironmentView } from "$lib/types/CloudEnvironment";
-	import { galopinNeedsUpgrade } from "$lib/galopinUpgrade";
-	import { GALOPIN_LAST_CHANGED } from "$lib/utils/appVersion";
+	import { m } from "#lib/paraglide/messages.js";
+	import { cloud, restartCloud } from "#lib/stores/cloudEnvironments.svelte.ts";
+	import type { EnvironmentView } from "#lib/types/CloudEnvironment.ts";
+	import { galopinNeedsUpgrade } from "#lib/galopinUpgrade.ts";
+	import { GALOPIN_LAST_CHANGED } from "#lib/utils/appVersion.ts";
 
 	interface Props {
 		env: EnvironmentView;

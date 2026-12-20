@@ -13,14 +13,14 @@
  * pair set (the recorder was then always there, whatever the value).
  */
 
-import { config } from "$lib/server/config";
+import { config } from "#lib/server/config.ts";
 import {
 	DICTATION_MODES,
 	dictationOffers,
 	parseDictationMode,
 	type DictationMode,
 	type DictationOffers,
-} from "$lib/utils/dictation";
+} from "#lib/utils/dictation.ts";
 import { legacyTranscriptionConfigured } from "./transcription";
 
 export { DICTATION_MODES, parseDictationMode, type DictationMode };

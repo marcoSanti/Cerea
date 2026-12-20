@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from "$app/state";
-	import { m } from "$lib/paraglide/messages";
-	import NotificationSettings from "$lib/components/settings/NotificationSettings.svelte";
+	import { m } from "#lib/paraglide/messages.js";
+	import NotificationSettings from "#lib/components/settings/NotificationSettings.svelte";
 </script>
 
 {#if page.data.user}

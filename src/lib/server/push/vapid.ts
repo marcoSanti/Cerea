@@ -1,5 +1,5 @@
-import { config } from "$lib/server/config";
-import { logger } from "$lib/server/logger";
+import { config } from "#lib/server/config.ts";
+import { logger } from "#lib/server/logger.ts";
 import { b64urlDecode, derivePublicKey, type VapidKeys } from "./webpush";
 
 let warnedFor = "";

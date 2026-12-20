@@ -8,16 +8,19 @@
 
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import {
 	createTestUser,
 	createTestConversation,
 	cleanupTestData,
-} from "$lib/server/api/__tests__/testHelpers";
-import { withRunFiles, MAX_CODE_RUN_FILES_PER_CONVERSATION } from "$lib/server/execution/runFiles";
-import { deleteConversationDeliverables } from "$lib/server/execution/deliverables";
-import { MessageCodeExecutionUpdateType, MessageUpdateType } from "$lib/types/MessageUpdate";
-import type { Message } from "$lib/types/Message";
+} from "#lib/server/api/__tests__/testHelpers.ts";
+import {
+	withRunFiles,
+	MAX_CODE_RUN_FILES_PER_CONVERSATION,
+} from "#lib/server/execution/runFiles.ts";
+import { deleteConversationDeliverables } from "#lib/server/execution/deliverables.ts";
+import { MessageCodeExecutionUpdateType, MessageUpdateType } from "#lib/types/MessageUpdate.ts";
+import type { Message } from "#lib/types/Message.ts";
 
 import { POST as upload } from "../output/+server";
 import { POST as record } from "./+server";

@@ -1,9 +1,9 @@
 import type { RequestHandler } from "./$types";
-import { authCondition } from "$lib/server/auth";
-import { collections } from "$lib/server/database";
-import { requireSameOriginJson } from "$lib/server/mcp/apps/sameOrigin";
-import { callToolFromPage } from "$lib/server/mcp/apps/pageCall";
-import { MCP_APP_FILE_TOOL } from "$lib/server/execution/deliverables";
+import { authCondition } from "#lib/server/auth.ts";
+import { collections } from "#lib/server/database.ts";
+import { requireSameOriginJson } from "#lib/server/mcp/apps/sameOrigin.ts";
+import { callToolFromPage } from "#lib/server/mcp/apps/pageCall.ts";
+import { MCP_APP_FILE_TOOL } from "#lib/server/execution/deliverables.ts";
 import { error, json } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
 import { z } from "zod";

@@ -6,16 +6,16 @@ const { state, setMock } = vi.hoisted(() => ({
 	setMock: vi.fn(),
 }));
 
-vi.mock("$lib/server/admin", () => ({
+vi.mock("#lib/server/admin.ts", () => ({
 	requireAdmin: vi.fn(async () => {
 		if (!state.admin) throw Object.assign(new Error("forbidden"), { status: 403 });
 		return { email: "admin@example.org", isAdmin: true };
 	}),
 }));
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
-vi.mock("$lib/server/config", () => ({
+vi.mock("#lib/server/config.ts", () => ({
 	config: {
 		getSaved: () => state.saved,
 		HIDDEN_MODELS: "",
@@ -28,7 +28,7 @@ vi.mock("$lib/server/config", () => ({
 		},
 	},
 }));
-vi.mock("$lib/server/models", () => {
+vi.mock("#lib/server/models.ts", () => {
 	const models = [
 		{ id: "big", name: "big", displayName: "Big", supportsReasoning: true },
 		{ id: "small", name: "small", displayName: "Small", supportsReasoning: false },

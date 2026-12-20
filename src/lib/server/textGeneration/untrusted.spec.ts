@@ -6,16 +6,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import type { ChatCompletionToolMessageParam } from "openai/resources/chat/completions";
-import type { McpToolTextResponse } from "$lib/server/mcp/httpClient";
+import type { McpToolTextResponse } from "#lib/server/mcp/httpClient.ts";
 import { parseToolArguments } from "./mcp/toolArgs";
 
 const mocks = vi.hoisted(() => ({ callMcpTool: vi.fn() }));
 
-vi.mock("$lib/server/mcp/httpClient", () => ({
+vi.mock("#lib/server/mcp/httpClient.ts", () => ({
 	callMcpTool: mocks.callMcpTool,
 	getMcpToolTimeoutMs: () => 1_000,
 }));
-vi.mock("$lib/server/mcp/clientPool", () => ({
+vi.mock("#lib/server/mcp/clientPool.ts", () => ({
 	getClient: vi.fn(async () => ({
 		listTools: async () => ({
 			tools: [{ name: "find", description: "Find things.", inputSchema: { type: "object" } }],
@@ -25,20 +25,20 @@ vi.mock("$lib/server/mcp/clientPool", () => ({
 	releaseClient: () => {},
 	forgetLocalConnection: () => {},
 }));
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
-vi.mock("$lib/server/database", () => ({
+vi.mock("#lib/server/database.ts", () => ({
 	collections: { conversations: { updateOne: vi.fn() } },
 	ready: Promise.resolve(),
 }));
-vi.mock("$lib/server/fetching", () => ({ configuredBackend: () => "playwright" }));
-vi.mock("$lib/server/config", () => ({
+vi.mock("#lib/server/fetching/index.ts", () => ({ configuredBackend: () => "playwright" }));
+vi.mock("#lib/server/config.ts", () => ({
 	config: { CHAT_CODE_TOOL_ENABLED: "true", CHAT_GOTENBERG_URL: "http://gotenberg.test" },
 }));
 
 const { getEnabledBuiltinTools } = await import("./builtinTools");
-const { getOpenAiToolsForMcp, resetMcpToolsCache } = await import("$lib/server/mcp/tools");
+const { getOpenAiToolsForMcp, resetMcpToolsCache } = await import("#lib/server/mcp/tools.ts");
 const { executeToolCalls } = await import("./mcp/toolInvocation");
 const {
 	EXTERNAL_BUILTIN_TOOLS,
@@ -147,7 +147,7 @@ function everyBuiltin(): BuiltinTool[] {
 // What the turn adds outside `getEnabledBuiltinTools`: the skill pair (`includeSkillLoadBuiltin`)
 // and `load_tools`. The list the tests walk holds every built-in the turn can offer.
 async function allBuiltins(): Promise<BuiltinTool[]> {
-	const { skillLoadBuiltin, skillLoadFileBuiltin } = await import("$lib/server/skills/service");
+	const { skillLoadBuiltin, skillLoadFileBuiltin } = await import("#lib/server/skills/service.ts");
 	const { createLoadToolsBuiltin } = await import("./builtinTools/loadToolsTool");
 	return [
 		...everyBuiltin(),

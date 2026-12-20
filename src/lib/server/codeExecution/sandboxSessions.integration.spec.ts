@@ -5,8 +5,8 @@
  * cerea-sandbox-python. No external site is ever called: the sandbox has no network.
  */
 import { describe, expect, it } from "vitest";
-import { SandboxClient } from "$lib/server/sandbox/client";
-import { FIGURES_MODULE_SOURCE } from "$lib/utils/execution/figures";
+import { SandboxClient } from "#lib/server/sandbox/client.ts";
+import { FIGURES_MODULE_SOURCE } from "#lib/utils/execution/figures.ts";
 import { SandboxSessions, SANDBOX_RESTARTED_NOTICE, type StageFile } from "./sandboxSessions";
 
 const url = process.env.SANDBOX_INTEGRATION_URL ?? "";

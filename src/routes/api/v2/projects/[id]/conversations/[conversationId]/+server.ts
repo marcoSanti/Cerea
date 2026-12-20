@@ -14,9 +14,9 @@
 
 import { error, type RequestHandler } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { detachConversation } from "$lib/server/conversationProject";
-import { requireProjectAccess } from "$lib/server/projects";
+import { collections } from "#lib/server/database.ts";
+import { detachConversation } from "#lib/server/conversationProject.ts";
+import { requireProjectAccess } from "#lib/server/projects.ts";
 
 export const DELETE: RequestHandler = async ({ locals, params }) => {
 	const { project, owned, user } = await requireProjectAccess(locals, params.id);

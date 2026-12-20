@@ -20,9 +20,9 @@
 	session (Plan, Ask, Auto, Allow) and in Resources, Agents.
 -->
 <script lang="ts">
-	import * as s from "$lib/components/overlay/styles";
-	import { m } from "$lib/paraglide/messages";
-	import Rich from "$lib/i18n/Rich.svelte";
+	import * as s from "#lib/components/overlay/styles.ts";
+	import { m } from "#lib/paraglide/messages.js";
+	import Rich from "#lib/i18n/Rich.svelte";
 	import LucideTriangleAlert from "~icons/lucide/triangle-alert";
 	import { page } from "$app/state";
 	import LucideX from "~icons/lucide/x";
@@ -30,7 +30,7 @@
 		advancedChangedCount,
 		maxTerminalsProblem,
 		type EnrollPolicyChoices,
-	} from "$lib/codeEnrollPolicy";
+	} from "#lib/codeEnrollPolicy.ts";
 
 	interface Props {
 		choices: EnrollPolicyChoices;

@@ -61,7 +61,7 @@ function clientTestNoApiServer() {
 }
 
 // Paraglide's `message-modules` output is one file per message: about 3,100 modules behind
-// `$lib/paraglide/messages`, and most components import it. Under `vite dev` every client test file
+// `#lib/paraglide/messages.js`, and most components import it. Under `vite dev` every client test file
 // therefore starts by fetching thousands of modules. That slows each file down and, worse, lets a
 // pending Playwright mock route (a `vi.mock` factory that is still resolving) be overtaken by more
 // requests than Playwright keeps objects for: "route.fulfill: The object has been collected to

@@ -8,15 +8,15 @@ import { ObjectId } from "mongodb";
 
 const { getMock, embedMock } = vi.hoisted(() => ({ getMock: vi.fn(), embedMock: vi.fn() }));
 
-vi.mock("$lib/server/gatewayServer", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/server/gatewayServer")>()),
+vi.mock("#lib/server/gatewayServer.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/server/gatewayServer.ts")>()),
 	gateway: { get: getMock },
 }));
 vi.mock("./embed", () => ({ embed: embedMock }));
 
-import { collections, ready } from "$lib/server/database";
-import type { VectorStore } from "$lib/types/VectorStore";
-import { GatewayCallFailed } from "$lib/server/gatewayServer";
+import { collections, ready } from "#lib/server/database.ts";
+import type { VectorStore } from "#lib/types/VectorStore.ts";
+import { GatewayCallFailed } from "#lib/server/gatewayServer.ts";
 import {
 	KnowledgeError,
 	createStore,

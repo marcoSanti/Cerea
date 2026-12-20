@@ -1,25 +1,25 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import { formatNumber } from "$lib/i18n/format";
+	import { m } from "#lib/paraglide/messages.js";
+	import { formatNumber } from "#lib/i18n/format.ts";
 	import { onDestroy } from "svelte";
 	import { base } from "$app/paths";
 	import { page } from "$app/state";
 	import SlideImages from "./SlideImages.svelte";
 	import PdfViewer from "./PdfViewer.svelte";
 	import OfficeEditorIsland from "./OfficeEditorIsland.svelte";
-	import { chooseOfficeViewer } from "$lib/utils/officeViewer";
+	import { chooseOfficeViewer } from "#lib/utils/officeViewer.ts";
 	import {
 		fetchPreviewPdfBytes,
 		officePreviewEnabledIn,
 		previewUrlFor,
 		slidesPayloadFor,
-	} from "$lib/utils/officePreview";
+	} from "#lib/utils/officePreview.ts";
 	import LucideFileText from "~icons/lucide/file-text";
 	import LucideDownload from "~icons/lucide/download";
-	import { renderDocxPreview } from "$lib/utils/docxPreview";
-	import type { FileArtifactVersion } from "$lib/utils/fileArtifacts";
-	import { readFileBytes, triggerBrowserDownload } from "$lib/utils/fileBytes";
-	import { cachedFileBytes, fileBaseName } from "$lib/utils/execution/fileIdentity";
+	import { renderDocxPreview } from "#lib/utils/docxPreview.ts";
+	import type { FileArtifactVersion } from "#lib/utils/fileArtifacts.ts";
+	import { readFileBytes, triggerBrowserDownload } from "#lib/utils/fileBytes.ts";
+	import { cachedFileBytes, fileBaseName } from "#lib/utils/execution/fileIdentity.ts";
 	import {
 		FILE_PREVIEW_MAX_BYTES,
 		FILE_PREVIEW_TEXT_CHARS,
@@ -29,9 +29,9 @@
 		formatFileSize,
 		previewPlan,
 		type FilePreviewKind,
-	} from "$lib/utils/filePreview";
-	import { buildDocxSrcdoc, PREVIEW_ALLOW, PREVIEW_SANDBOX } from "$lib/utils/previewSrcdoc";
-	import { escapeHTML } from "$lib/utils/markedLight";
+	} from "#lib/utils/filePreview.ts";
+	import { buildDocxSrcdoc, PREVIEW_ALLOW, PREVIEW_SANDBOX } from "#lib/utils/previewSrcdoc.ts";
+	import { escapeHTML } from "#lib/utils/markedLight.ts";
 
 	/**
 	 * One version of a file artifact in the artifact panel. The bytes come from

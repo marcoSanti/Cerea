@@ -20,16 +20,16 @@
 	*this* deployment.
 -->
 <script lang="ts">
-	import { SELECT_NATIVE } from "$lib/components/overlay/styles";
+	import { SELECT_NATIVE } from "#lib/components/overlay/styles.ts";
 	import { onMount } from "svelte";
-	import { delayedLoading } from "$lib/utils/delayedLoading.svelte";
-	import SkeletonBusy from "$lib/components/skeleton/SkeletonBusy.svelte";
-	import SkeletonFormRow from "$lib/components/skeleton/SkeletonFormRow.svelte";
+	import { delayedLoading } from "#lib/utils/delayedLoading.svelte.ts";
+	import SkeletonBusy from "#lib/components/skeleton/SkeletonBusy.svelte";
+	import SkeletonFormRow from "#lib/components/skeleton/SkeletonFormRow.svelte";
 	import { base } from "$app/paths";
-	import { m } from "$lib/paraglide/messages";
-	import { formatDateTime } from "$lib/i18n/format";
-	import Rich from "$lib/i18n/Rich.svelte";
-	import { MAX_PREFIX_LENGTH, detectPreset, validatePrefix } from "$lib/embeddingPrefix";
+	import { m } from "#lib/paraglide/messages.js";
+	import { formatDateTime } from "#lib/i18n/format.ts";
+	import Rich from "#lib/i18n/Rich.svelte";
+	import { MAX_PREFIX_LENGTH, detectPreset, validatePrefix } from "#lib/embeddingPrefix.ts";
 
 	interface BaseSummary {
 		id: string;

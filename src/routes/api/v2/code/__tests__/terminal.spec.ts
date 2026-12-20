@@ -18,33 +18,33 @@ import { WebSocketServer, WebSocket } from "ws";
 import superjson from "superjson";
 import { describe, expect, it, vi, beforeAll, afterAll, beforeEach, afterEach } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
+import { collections, ready } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
 import {
 	createTestUser,
 	cleanupTestData,
 	type TestUser,
-} from "$lib/server/api/__tests__/testHelpers";
-import { testRequest } from "$lib/server/__tests__/testRequest";
-import { acceptMachineConnection } from "$lib/server/code/machines";
+} from "#lib/server/api/__tests__/testHelpers.ts";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
+import { acceptMachineConnection } from "#lib/server/code/machines.ts";
 import {
 	handleTerminalUpgrade,
 	_setRecheckIntervalMsForTests,
-} from "$lib/server/code/terminalServer";
-import type { MachinePrincipal } from "$lib/server/code/machineAuth";
+} from "#lib/server/code/terminalServer.ts";
+import type { MachinePrincipal } from "#lib/server/code/machineAuth.ts";
 import {
 	decodeBinaryFrame,
 	encodeBinaryFrame,
 	BIN_TERM_INPUT,
 	BIN_TERM_ACK,
 	MACHINE_PATH,
-} from "$lib/types/machineProtocol";
+} from "#lib/types/machineProtocol.ts";
 import { FakeMachine, type FakeMachineOptions } from "../../../../../../tests/fake-machine";
 import { GET as forwarderGET, POST as forwarderPOST } from "../[...path]/+server";
 import { PATCH as devicesPATCH } from "../devices/+server";
 
 const terminalGate = vi.hoisted(() => ({ enabled: true }));
-vi.mock("$lib/server/codeEnabled", () => ({
+vi.mock("#lib/server/codeEnabled.ts", () => ({
 	codeAgentsEnabled: () => true,
 	codeAgentsAllowedFor: async () => true,
 	codeFilesEnabled: () => true,

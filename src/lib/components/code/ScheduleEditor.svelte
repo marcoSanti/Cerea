@@ -14,12 +14,12 @@
 	schedule then fails to save so a retry does not make a second one.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { onMount, untrack } from "svelte";
 	import { page } from "$app/state";
 	import { base } from "$app/paths";
-	import { useSettingsStore } from "$lib/stores/settings";
-	import { getScheduleGrant, type ScheduleGrantStatus } from "$lib/scheduleGrantApi";
+	import { useSettingsStore } from "#lib/stores/settings.ts";
+	import { getScheduleGrant, type ScheduleGrantStatus } from "#lib/scheduleGrantApi.ts";
 	import ScheduleCreatedBy from "./ScheduleCreatedBy.svelte";
 	import LucideTriangleAlert from "~icons/lucide/triangle-alert";
 	import LucideClock from "~icons/lucide/clock";
@@ -37,18 +37,18 @@
 		type Recurrence,
 		type ScheduleView,
 		getAutoApproval,
-	} from "$lib/codeApi";
-	import { codeDeviceList } from "$lib/stores/codeDeviceList.svelte";
+	} from "#lib/codeApi.ts";
+	import { codeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
 	import type {
 		CodeAgentSession,
 		CodeDirectory,
 		CodeProviderMode,
 		CodeProviderModel,
 		CodeWorkspace,
-	} from "$lib/types/CodeAgent";
-	import { allTimezones, browserTimezone, formatWhen } from "$lib/utils/scheduleFormat";
+	} from "#lib/types/CodeAgent.ts";
+	import { allTimezones, browserTimezone, formatWhen } from "#lib/utils/scheduleFormat.ts";
 	import { weekdayNames } from "./scheduleLabels";
-	import * as s from "$lib/components/overlay/styles";
+	import * as s from "#lib/components/overlay/styles.ts";
 
 	interface Props {
 		/** The schedule being edited; absent for a new one. */

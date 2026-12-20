@@ -1,7 +1,7 @@
-import { authCondition } from "$lib/server/auth";
-import { collections } from "$lib/server/database";
-import { AbortRegistry } from "$lib/server/abortRegistry";
-import { endRoundOnStop } from "$lib/server/generation/parkedSweeper";
+import { authCondition } from "#lib/server/auth.ts";
+import { collections } from "#lib/server/database.ts";
+import { AbortRegistry } from "#lib/server/abortRegistry.ts";
+import { endRoundOnStop } from "#lib/server/generation/parkedSweeper.ts";
 import { error } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
 import { z } from "zod";

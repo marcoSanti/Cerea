@@ -18,8 +18,8 @@
  * `FLAG_CONTROLS` names the dialog control behind each exposed flag, which
  * `enrollFlags.spec.ts` checks against the flag table.
  */
-import { m } from "$lib/paraglide/messages";
-import { ENROLL_FLAGS } from "$lib/enrollFlags";
+import { m } from "#lib/paraglide/messages.js";
+import { ENROLL_FLAGS } from "#lib/enrollFlags.ts";
 
 /** `enroll`'s own default for `--max-terminals`. */
 export const DEFAULT_MAX_TERMINALS = 8;

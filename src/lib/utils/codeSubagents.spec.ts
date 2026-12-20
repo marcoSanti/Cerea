@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { CodeAgentSession, CodeWorkspace } from "$lib/types/CodeAgent";
+import type { CodeAgentSession, CodeWorkspace } from "#lib/types/CodeAgent.ts";
 import {
 	groupSpawned,
 	nestSessions,

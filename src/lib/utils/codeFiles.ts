@@ -2,7 +2,7 @@
  * The /code explorer's pure parts: git decorations for the tree (a file's
  * own letter, rolled up to every folder above it) and human sizes.
  */
-import { formatNumber } from "$lib/i18n/format";
+import { formatNumber } from "#lib/i18n/format.ts";
 
 export type GitBadge = "M" | "A" | "D" | "R" | "U" | "?";
 

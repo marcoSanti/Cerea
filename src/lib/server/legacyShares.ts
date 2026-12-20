@@ -12,7 +12,7 @@
  */
 import type { Collection, Document } from "mongodb";
 
-import { Database } from "$lib/server/database";
+import { Database } from "#lib/server/database.ts";
 
 export const LEGACY_SHARES_COLLECTION = "sharedConversations";
 

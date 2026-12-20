@@ -3,7 +3,7 @@
 	is where to find an old one. See `ChatsList`.
 -->
 <script lang="ts">
-	import ChatsList from "$lib/components/chats/ChatsList.svelte";
+	import ChatsList from "#lib/components/chats/ChatsList.svelte";
 </script>
 
 <ChatsList />

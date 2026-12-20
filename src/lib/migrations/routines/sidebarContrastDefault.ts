@@ -1,6 +1,6 @@
 import { ObjectId } from "mongodb";
 import type { Collection } from "mongodb";
-import type { Settings } from "$lib/types/Settings";
+import type { Settings } from "#lib/types/Settings.ts";
 
 export const MIGRATION_SIDEBAR_CONTRAST_DEFAULT = new ObjectId("6a0b5c2e9d3f4a1b8c7e6d61");
 

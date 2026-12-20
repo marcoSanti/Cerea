@@ -1,9 +1,9 @@
 import { base } from "$app/paths";
 import type { ObjectId } from "mongodb";
-import { logger } from "$lib/server/logger";
-import type { Caller } from "$lib/server/knowledge/service";
-import { searchPastChats } from "$lib/server/projects";
-import type { Project } from "$lib/types/Project";
+import { logger } from "#lib/server/logger.ts";
+import type { Caller } from "#lib/server/knowledge/service.ts";
+import { searchPastChats } from "#lib/server/projects.ts";
+import type { Project } from "#lib/types/Project.ts";
 import { fenceRetrievedPassages } from "../untrusted";
 import type { BuiltinTool } from "./types";
 import {
@@ -91,6 +91,6 @@ export function createPastChatsBuiltins(params: {
 /** The project row as it is now: its space may have been made since the turn began. */
 async function currentProject(project: Project): Promise<Project> {
 	if (project.memoryBaseId) return project;
-	const { collections } = await import("$lib/server/database");
+	const { collections } = await import("#lib/server/database.ts");
 	return (await collections.projects.findOne({ _id: project._id as ObjectId })) ?? project;
 }

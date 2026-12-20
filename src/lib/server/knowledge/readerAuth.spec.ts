@@ -14,16 +14,16 @@ vi.mock("./readers", () => ({
 		{ id: "mistral-ocr", local: false },
 	],
 }));
-vi.mock("$lib/server/files/extractDocument", () => ({
+vi.mock("#lib/server/files/extractDocument.ts", () => ({
 	documentMime: (mime: string) => mime,
 	isExtractableDocument: (mime: string) => mime === "application/pdf",
 }));
-vi.mock("$lib/server/admin", () => ({
+vi.mock("#lib/server/admin.ts", () => ({
 	callerIdentity: async () => ({ email: null, groups: [], isAdmin: false }),
 }));
 
-import { collections, ready } from "$lib/server/database";
-import { removeBlobs } from "$lib/server/blobs/testing";
+import { collections, ready } from "#lib/server/database.ts";
+import { removeBlobs } from "#lib/server/blobs/testing.ts";
 
 let svc: typeof import("./service");
 let queued: unknown[][] = [];

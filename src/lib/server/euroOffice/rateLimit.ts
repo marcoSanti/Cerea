@@ -1,4 +1,4 @@
-import { createSlidingWindowLimit } from "$lib/server/slidingWindowLimit";
+import { createSlidingWindowLimit } from "#lib/server/slidingWindowLimit.ts";
 
 /**
  * Rate limits for the two routes the Document Server calls. A server saves a file a few times a

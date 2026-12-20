@@ -1,7 +1,7 @@
 import { createDecipheriv, createECDH, hkdfSync, type ECDH } from "node:crypto";
 import { vi } from "vitest";
 import { b64urlEncode, generateVapidKeys } from "./webpush";
-import { config } from "$lib/server/config";
+import { config } from "#lib/server/config.ts";
 
 /** A subscription as a browser would hand it over, with the keys to decrypt it. */
 export function fakeBrowser(endpoint = `https://push.example.net/send/${crypto.randomUUID()}`) {

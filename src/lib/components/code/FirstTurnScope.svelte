@@ -8,9 +8,9 @@
 -->
 <script lang="ts">
 	import { setContext, type Snippet } from "svelte";
-	import { fetchSubagentTimeline } from "$lib/codeApi";
-	import { FIRST_TURN_SUBAGENT } from "$lib/utils/firstTurnSubagent";
-	import { FirstTurnTracker } from "$lib/utils/firstTurnTracker.svelte";
+	import { fetchSubagentTimeline } from "#lib/codeApi.ts";
+	import { FIRST_TURN_SUBAGENT } from "#lib/utils/firstTurnSubagent.ts";
+	import { FirstTurnTracker } from "#lib/utils/firstTurnTracker.svelte.ts";
 
 	interface Props {
 		deviceId: string;

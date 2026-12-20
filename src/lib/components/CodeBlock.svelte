@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import CopyToClipBoardBtn from "./CopyToClipBoardBtn.svelte";
 	import DOMPurify from "isomorphic-dompurify";
 	import LucidePlay from "~icons/lucide/play";
@@ -12,21 +12,21 @@
 		downloadTextAsFile,
 		fileBlockByteSize,
 		formatFileSize,
-	} from "$lib/utils/fileBlock";
-	import { sidePane } from "$lib/stores/sidePane.svelte";
+	} from "#lib/utils/fileBlock.ts";
+	import { sidePane } from "#lib/stores/sidePane.svelte.ts";
 	import { CODE_PILL_BUTTON, CODE_ICON_BUTTON } from "./codeChrome";
-	import { chatRunKey } from "$lib/utils/execution/keys";
-	import { getRunsStore, type RunState } from "$lib/utils/execution/runs.svelte";
-	import { isCodeExecutionDisabled } from "$lib/utils/execution/codeExecutionDisabled";
+	import { chatRunKey } from "#lib/utils/execution/keys.ts";
+	import { getRunsStore, type RunState } from "#lib/utils/execution/runs.svelte.ts";
+	import { isCodeExecutionDisabled } from "#lib/utils/execution/codeExecutionDisabled.ts";
 	import { base } from "$app/paths";
-	import { getMessageRunContext } from "$lib/utils/execution/messageContext";
+	import { getMessageRunContext } from "#lib/utils/execution/messageContext.ts";
 	import {
 		describeRunFiles,
 		noteLiveRunFiles,
 		recordRunFiles,
 		uploadAndDescribe,
-	} from "$lib/utils/execution/runFiles";
-	import { runFiles } from "$lib/stores/runFiles.svelte";
+	} from "#lib/utils/execution/runFiles.ts";
+	import { runFiles } from "#lib/stores/runFiles.svelte.ts";
 
 	interface Props {
 		code?: string;

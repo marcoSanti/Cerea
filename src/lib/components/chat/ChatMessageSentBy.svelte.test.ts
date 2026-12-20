@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import ChatMessage from "./ChatMessage.svelte";
-import { CODE_SESSION_LINKS } from "$lib/utils/codeSessionLinks";
+import { CODE_SESSION_LINKS } from "#lib/utils/codeSessionLinks.ts";
 
 const links = {
 	href: (id: string) => `/code?device=d1&ws=w1&agent=${id}`,

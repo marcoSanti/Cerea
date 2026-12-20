@@ -12,11 +12,11 @@
  */
 
 import type { RequestHandler } from "@sveltejs/kit";
-import { superjsonResponse } from "$lib/server/api/utils/superjsonResponse";
-import { requireAuth } from "$lib/server/api/utils/requireAuth";
-import { logger } from "$lib/server/logger";
-import { usageProviders } from "$lib/server/usage/registry";
-import type { UsageContext, UsageReport, UsageSection } from "$lib/server/usage/types";
+import { superjsonResponse } from "#lib/server/api/utils/superjsonResponse.ts";
+import { requireAuth } from "#lib/server/api/utils/requireAuth.ts";
+import { logger } from "#lib/server/logger.ts";
+import { usageProviders } from "#lib/server/usage/registry.ts";
+import type { UsageContext, UsageReport, UsageSection } from "#lib/server/usage/types.ts";
 
 export const GET: RequestHandler = async ({ locals }) => {
 	requireAuth(locals);

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { page as browserPage } from "vitest/browser";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import QueuedMessages from "./QueuedMessages.svelte";
 
 describe("QueuedMessages", () => {

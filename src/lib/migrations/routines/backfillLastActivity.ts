@@ -1,6 +1,6 @@
 import { ObjectId } from "mongodb";
 import type { Collection } from "mongodb";
-import type { Conversation } from "$lib/types/Conversation";
+import type { Conversation } from "#lib/types/Conversation.ts";
 
 export const MIGRATION_BACKFILL_LAST_ACTIVITY = new ObjectId("6a1f3b8e5c2d4a7b9e0c1d52");
 

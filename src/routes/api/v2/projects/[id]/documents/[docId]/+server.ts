@@ -9,13 +9,13 @@
 
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { z } from "zod";
-import { requireProjectAccess } from "$lib/server/projects";
+import { requireProjectAccess } from "#lib/server/projects.ts";
 import {
 	ProjectFileError,
 	projectFileViews,
 	removeProjectFile,
 	setFilePinned,
-} from "$lib/server/projectFiles";
+} from "#lib/server/projectFiles.ts";
 
 const patch = z.object({ pinned: z.boolean() });
 

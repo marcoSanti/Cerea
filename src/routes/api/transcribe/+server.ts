@@ -5,14 +5,14 @@ import {
 	TRANSCRIPTION_MAX_BYTES,
 	TRANSCRIPTION_CAP_MINUTES,
 	warnLegacyTranscription,
-} from "$lib/server/transcription";
-import { declaredAudio } from "$lib/server/files/audioAttachment";
-import { recorderAllowed } from "$lib/server/dictation";
+} from "#lib/server/transcription.ts";
+import { declaredAudio } from "#lib/server/files/audioAttachment.ts";
+import { recorderAllowed } from "#lib/server/dictation.ts";
 import { error, json } from "@sveltejs/kit";
-import { config } from "$lib/server/config";
-import { getApiToken } from "$lib/server/apiToken";
-import { billToHeader } from "$lib/server/billTo";
-import { logger } from "$lib/server/logger";
+import { config } from "#lib/server/config.ts";
+import { getApiToken } from "#lib/server/apiToken.ts";
+import { billToHeader } from "#lib/server/billTo.ts";
+import { logger } from "#lib/server/logger.ts";
 
 const MAX_AUDIO_SIZE = TRANSCRIPTION_MAX_BYTES; // the gateway's own cap
 const TOO_LONG = `This recording is too long to transcribe (up to about ${TRANSCRIPTION_CAP_MINUTES} minutes). Record a shorter one.`;

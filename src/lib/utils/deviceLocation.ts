@@ -4,7 +4,7 @@
  * The permission prompt appears only when `requestDeviceLocation` is called,
  * which the app does only while that setting is on.
  */
-import { roundCoordinate, type DeviceLocation } from "$lib/utils/location";
+import { roundCoordinate, type DeviceLocation } from "#lib/utils/location.ts";
 
 export type DeviceLocationResult =
 	{ ok: true; location: DeviceLocation } | { ok: false; reason: "denied" | "unavailable" };

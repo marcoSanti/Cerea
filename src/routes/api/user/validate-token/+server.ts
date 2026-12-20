@@ -1,4 +1,4 @@
-import { adminTokenManager } from "$lib/server/adminToken";
+import { adminTokenManager } from "#lib/server/adminToken.ts";
 import { z } from "zod";
 
 const validateTokenSchema = z.object({

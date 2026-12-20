@@ -1,7 +1,7 @@
-import { THINK_CLOSE, THINK_OPEN } from "$lib/utils/thinkTags";
+import { THINK_CLOSE, THINK_OPEN } from "#lib/utils/thinkTags.ts";
 import type { TextGenerationStreamOutput } from "../endpoints";
 import type OpenAI from "openai";
-import { mergeCallReport, readCallReport, type CallReport } from "$lib/server/turnStats";
+import { mergeCallReport, readCallReport, type CallReport } from "#lib/server/turnStats.ts";
 
 /**
  * Transform a stream of OpenAI.Chat.ChatCompletion into a stream of TextGenerationStreamOutput

@@ -4,8 +4,8 @@
  */
 import { json, type RequestHandler } from "@sveltejs/kit";
 import { z } from "zod";
-import { cloudErrorResponse, cloudUser } from "$lib/server/code/cloud/http";
-import { deleteFor, renameFor, statusFor } from "$lib/server/code/cloud/environments";
+import { cloudErrorResponse, cloudUser } from "#lib/server/code/cloud/http.ts";
+import { deleteFor, renameFor, statusFor } from "#lib/server/code/cloud/environments.ts";
 
 export const GET: RequestHandler = async ({ locals, params }) => {
 	try {

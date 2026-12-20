@@ -5,11 +5,11 @@
  * thousand times is drawn once), and where no renderer is deployed, or it is busy, the fence stays source.
  */
 import { createHash } from "node:crypto";
-import { mermaidFences } from "$lib/server/documents/diagrams";
+import { mermaidFences } from "#lib/server/documents/diagrams.ts";
 import {
 	isDiagramRendererConfigured,
 	renderDiagramPictures,
-} from "$lib/server/documents/mermaidRender";
+} from "#lib/server/documents/mermaidRender.ts";
 
 /** Diagrams drawn for one page; the rest stay source. */
 export const MAX_SHARED_DIAGRAMS = 10;

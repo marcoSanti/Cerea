@@ -1,12 +1,12 @@
 /** A file nobody attached (a browser download) is stored as it is: no transcription is bought. */
 import { describe, expect, it, vi } from "vitest";
-import { ready } from "$lib/server/database";
+import { ready } from "#lib/server/database.ts";
 
 const transcribeAudio = vi.hoisted(() =>
 	vi.fn(async () => ({ ok: true, text: "hello", durationSeconds: 1 }))
 );
-vi.mock("$lib/server/transcription", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/server/transcription")>()),
+vi.mock("#lib/server/transcription.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/server/transcription.ts")>()),
 	transcribeAudio,
 }));
 

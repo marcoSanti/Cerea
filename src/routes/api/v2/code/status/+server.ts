@@ -20,9 +20,9 @@
  */
 import type { RequestHandler } from "@sveltejs/kit";
 import { base } from "$app/paths";
-import { codeAgentsEnabled } from "$lib/server/codeEnabled";
-import { superjsonResponse } from "$lib/server/api/utils/superjsonResponse";
-import { authTimeFresh, freshUntil } from "$lib/server/code/stepUp";
+import { codeAgentsEnabled } from "#lib/server/codeEnabled.ts";
+import { superjsonResponse } from "#lib/server/api/utils/superjsonResponse.ts";
+import { authTimeFresh, freshUntil } from "#lib/server/code/stepUp.ts";
 
 export const GET: RequestHandler = ({ locals }) => {
 	const signedIn = Boolean(locals.user);

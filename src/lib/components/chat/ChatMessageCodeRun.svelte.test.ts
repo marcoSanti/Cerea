@@ -5,7 +5,7 @@ import {
 	MessageCodeExecutionUpdateType,
 	MessageToolUpdateType,
 	MessageUpdateType,
-} from "$lib/types/MessageUpdate";
+} from "#lib/types/MessageUpdate.ts";
 
 beforeEach(() => vi.stubGlobal("fetch", async () => new Response("{}", { status: 200 })));
 afterEach(() => vi.unstubAllGlobals());

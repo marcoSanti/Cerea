@@ -7,7 +7,7 @@
  */
 import type { ObjectId } from "mongodb";
 import { z } from "zod";
-import { collections } from "$lib/server/database";
+import { collections } from "#lib/server/database.ts";
 
 /** Rows one session may hold: a bound, not a feature. */
 export const MAX_MARK_ROWS_PER_SESSION = 2000;

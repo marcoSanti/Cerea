@@ -6,11 +6,11 @@ const mocks = vi.hoisted(() => ({
 	cache: new Map<string, unknown>(),
 }));
 
-vi.mock("$lib/server/transcription", () => ({
+vi.mock("#lib/server/transcription.ts", () => ({
 	transcribeAudio: mocks.transcribe,
 	resolveTranscriptionModel: mocks.resolve,
 }));
-vi.mock("$lib/server/files/transcriptCache", () => ({
+vi.mock("#lib/server/files/transcriptCache.ts", () => ({
 	getCachedTranscript: async (c: string, sha: string, m: string, l?: string) =>
 		mocks.cache.get(`${c}|${sha}|${m}|${l ?? ""}`) ?? null,
 	putCachedTranscript: async (
@@ -23,7 +23,7 @@ vi.mock("$lib/server/files/transcriptCache", () => ({
 		mocks.cache.set(`${c}|${sha}|${m}|${l ?? ""}`, v);
 	},
 }));
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 

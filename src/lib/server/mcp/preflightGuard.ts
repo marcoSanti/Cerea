@@ -1,6 +1,6 @@
 import { fromJsonSchema } from "@modelcontextprotocol/client";
-import { logger } from "$lib/server/logger";
-import type { GuardVerdict, ToolCallGuard } from "$lib/server/textGeneration/mcp/toolGuard";
+import { logger } from "#lib/server/logger.ts";
+import type { GuardVerdict, ToolCallGuard } from "#lib/server/textGeneration/mcp/toolGuard.ts";
 import type { McpToolMapping } from "./tools";
 
 /**

@@ -4,7 +4,7 @@
  * checks each id against the signed-in user, so an id is never a credential.
  */
 import { base } from "$app/paths";
-import type { Availability, EnvironmentView } from "$lib/types/CloudEnvironment";
+import type { Availability, EnvironmentView } from "#lib/types/CloudEnvironment.ts";
 
 export type { Availability, EnvironmentView };
 

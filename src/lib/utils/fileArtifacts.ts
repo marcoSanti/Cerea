@@ -1,11 +1,11 @@
-import type { Message } from "$lib/types/Message";
+import type { Message } from "#lib/types/Message.ts";
 import { followsOneVersionPerTurn, versionWriteFor, type VersionAuthor } from "./turnVersions";
 import { chatRunKey, isCodeRunKey } from "./execution/keys";
 import {
 	MessageCodeExecutionUpdateType,
 	MessageUpdateType,
 	type MessageCodeExecutionOutputsUpdate,
-} from "$lib/types/MessageUpdate";
+} from "#lib/types/MessageUpdate.ts";
 
 /**
  * File artifacts: outputs a Pyodide run produced, promoted to first-class

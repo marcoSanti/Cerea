@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, cleanup } from "vitest-browser-svelte";
 import ToolApprovalCard from "./ToolApprovalCard.svelte";
-import type { ElicitationRequestPayload } from "$lib/types/McpElicitation";
-import { ALWAYS_CAPPED, type AlwaysCapped } from "$lib/utils/alwaysCappedContext";
-import { FIRST_TURN_SUBAGENT, type FirstTurnSubagent } from "$lib/utils/firstTurnSubagent";
+import type { ElicitationRequestPayload } from "#lib/types/McpElicitation.ts";
+import { ALWAYS_CAPPED, type AlwaysCapped } from "#lib/utils/alwaysCappedContext.ts";
+import { FIRST_TURN_SUBAGENT, type FirstTurnSubagent } from "#lib/utils/firstTurnSubagent.ts";
 
 const sentAnswers = vi.hoisted(() => [] as Array<Record<string, unknown>>);
-vi.mock("$lib/utils/sendElicitationAnswer", () => ({
+vi.mock("#lib/utils/sendElicitationAnswer.ts", () => ({
 	sendElicitationAnswer: async (args: Record<string, unknown>) => {
 		sentAnswers.push(args);
 		return { ok: true };

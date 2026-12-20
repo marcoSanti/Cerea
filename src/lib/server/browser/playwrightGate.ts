@@ -28,9 +28,9 @@
 import { z } from "zod";
 import type { Client } from "@modelcontextprotocol/client";
 import type { ObjectId } from "mongodb";
-import { callMcpTool, type McpServerConfig } from "$lib/server/mcp/httpClient";
-import type { ElicitationSink } from "$lib/server/mcp/elicitation";
-import { localServerUrl, parseLocalServerUrl } from "$lib/server/mcp/localUrl";
+import { callMcpTool, type McpServerConfig } from "#lib/server/mcp/httpClient.ts";
+import type { ElicitationSink } from "#lib/server/mcp/elicitation.ts";
+import { localServerUrl, parseLocalServerUrl } from "#lib/server/mcp/localUrl.ts";
 import type { BrowserAction, SnapshotElement } from "./contract";
 import {
 	actionDigest,
@@ -45,7 +45,7 @@ import { decide, ceilingOf, type Ceiling } from "./policy";
 import { hostOf, type SiteRules } from "./siteRules";
 import { SCRIPT_CHAT_ALLOWANCE, SCRIPT_SCOPE_KEY, scopeKey, scopeOrigin } from "./siteScope";
 import { createElicitationApprover, type ApprovalAsk, type Approver } from "./approvals";
-import type { ResolvedFile } from "$lib/server/textGeneration/mcp/fileReferences";
+import type { ResolvedFile } from "#lib/server/textGeneration/mcp/fileReferences.ts";
 import type { FileToStage, StagedFile } from "./stageFile";
 import { PLAYWRIGHT_SERVER, isPlaywrightConfig } from "./playwrightHints";
 
@@ -1431,7 +1431,7 @@ export async function playwrightDepsFor(w: PlaywrightWiring): Promise<Playwright
 			resolve: async (written) => {
 				const [{ ObjectId }, { resolveConversationFile }, { browserSettings }] = await Promise.all([
 					import("mongodb"),
-					import("$lib/server/textGeneration/mcp/fileReferences"),
+					import("#lib/server/textGeneration/mcp/fileReferences.ts"),
 					import("./settings"),
 				]);
 				return resolveConversationFile(
@@ -1442,7 +1442,7 @@ export async function playwrightDepsFor(w: PlaywrightWiring): Promise<Playwright
 			},
 			stage: async (file, signal) => {
 				const [{ MachineLink, deviceMachineCapabilities }, { stageFile }] = await Promise.all([
-					import("$lib/server/code/machines"),
+					import("#lib/server/code/machines.ts"),
 					import("./stageFile"),
 				]);
 				if (deviceMachineCapabilities(deviceId)?.browserStage !== true) {
@@ -1452,7 +1452,7 @@ export async function playwrightDepsFor(w: PlaywrightWiring): Promise<Playwright
 			},
 			stageShared: async (path) => {
 				const [{ MachineLink, deviceMachineCapabilities }, { stageShared }] = await Promise.all([
-					import("$lib/server/code/machines"),
+					import("#lib/server/code/machines.ts"),
 					import("./stageFile"),
 				]);
 				if (deviceMachineCapabilities(deviceId)?.browserStage !== true) {

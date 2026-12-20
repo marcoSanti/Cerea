@@ -16,8 +16,8 @@
  */
 import { Lexer, marked, type Token, type Tokens } from "marked";
 import { parseHTML } from "linkedom";
-import { deckTitle, parseDeck } from "$lib/utils/slides/deck";
-import { splitColumns } from "$lib/utils/slides/columns";
+import { deckTitle, parseDeck } from "#lib/utils/slides/deck.ts";
+import { splitColumns } from "#lib/utils/slides/columns.ts";
 
 type Run = { text: string; bold?: boolean; italic?: boolean; code?: boolean; link?: string };
 type Item = string | { text?: string; runs?: Run[]; children?: Item[] };

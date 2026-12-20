@@ -28,14 +28,14 @@
 
 <script lang="ts">
 	import type { Snippet } from "svelte";
-	import type { ToolRunKind, ToolRunOptions, ToolRunView } from "$lib/types/ToolRun";
+	import type { ToolRunKind, ToolRunOptions, ToolRunView } from "#lib/types/ToolRun.ts";
 	import ToolRecent from "./ToolRecent.svelte";
 	import { base } from "$app/paths";
-	import { m } from "$lib/paraglide/messages";
-	import { formatNumber } from "$lib/i18n/format";
-	import { downloadTextAsFile, formatFileSize } from "$lib/utils/fileBlock";
-	import * as s from "$lib/components/overlay/styles";
-	import CopyToClipBoardBtn from "$lib/components/CopyToClipBoardBtn.svelte";
+	import { m } from "#lib/paraglide/messages.js";
+	import { formatNumber } from "#lib/i18n/format.ts";
+	import { downloadTextAsFile, formatFileSize } from "#lib/utils/fileBlock.ts";
+	import * as s from "#lib/components/overlay/styles.ts";
+	import CopyToClipBoardBtn from "#lib/components/CopyToClipBoardBtn.svelte";
 	import LucideUpload from "~icons/lucide/upload";
 	import LucideDownload from "~icons/lucide/download";
 	import LucideCopy from "~icons/lucide/copy";

@@ -5,11 +5,11 @@ import { Resvg } from "@resvg/resvg-js";
 import satori from "satori";
 import { html } from "satori-html";
 
-import InterRegular from "$lib/server/fonts/Inter-Regular.ttf";
-import InterBold from "$lib/server/fonts/Inter-Bold.ttf";
+import InterRegular from "#lib/server/fonts/Inter-Regular.ttf";
+import InterBold from "#lib/server/fonts/Inter-Bold.ttf";
 import { base } from "$app/paths";
-import { defaultModel, models } from "$lib/server/models";
-import { isUnlistedForUsers } from "$lib/server/hiddenModels";
+import { defaultModel, models } from "#lib/server/models.ts";
+import { isUnlistedForUsers } from "#lib/server/hiddenModels.ts";
 import { render } from "svelte/server";
 
 export const GET: RequestHandler = (async ({ params }) => {

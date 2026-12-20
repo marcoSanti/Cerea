@@ -15,7 +15,7 @@
 -->
 <script lang="ts">
 	import { page } from "$app/state";
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { base } from "$app/paths";
 	import LucideActivity from "~icons/lucide/activity";
 	import LucideBookOpen from "~icons/lucide/book-open";
@@ -26,8 +26,8 @@
 	import IconBot from "~icons/lucide/bot";
 	import LucideWandSparkles from "~icons/lucide/wand-sparkles";
 	import LucideShield from "~icons/lucide/shield";
-	import PageChrome from "$lib/components/settings/PageChrome.svelte";
-	import { SECONDARY } from "$lib/components/overlay/styles";
+	import PageChrome from "#lib/components/settings/PageChrome.svelte";
+	import { SECONDARY } from "#lib/components/overlay/styles.ts";
 	import type { LayoutServerData } from "./$types";
 
 	let { data, children }: { data: LayoutServerData; children: import("svelte").Snippet } = $props();

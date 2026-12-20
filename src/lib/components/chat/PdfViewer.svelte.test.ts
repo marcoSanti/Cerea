@@ -1,7 +1,7 @@
 import PdfViewer from "./PdfViewer.svelte";
 import { render } from "vitest-browser-svelte";
 import { describe, it, expect } from "vitest";
-import { minimalPdf } from "$lib/utils/minimalPdf";
+import { minimalPdf } from "#lib/utils/minimalPdf.ts";
 
 describe("PdfViewer download", () => {
 	it("labels the rendered-PDF download with its format when the PDF is a conversion", async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ExtractionFailureKind } from "$lib/types/Message";
+import type { ExtractionFailureKind } from "#lib/types/Message.ts";
 import { missingTextNotice } from "./missingTextNotice";
 
 const notice = (kind: ExtractionFailureKind, reason = "the specific reason") =>

@@ -13,8 +13,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import { Pool } from "pg";
-import { collections, ready } from "$lib/server/database";
-import { removeBlobs } from "$lib/server/blobs/testing";
+import { collections, ready } from "#lib/server/database.ts";
+import { removeBlobs } from "#lib/server/blobs/testing.ts";
 
 const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
 
@@ -35,14 +35,14 @@ vi.mock("$env/dynamic/private", async () => {
 	});
 	return { env };
 });
-vi.mock("$lib/server/knowledge/embed", () => ({ embed: embedMock }));
-vi.mock("$lib/server/files/extractDocument", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/server/files/extractDocument")>()),
+vi.mock("#lib/server/knowledge/embed.ts", () => ({ embed: embedMock }));
+vi.mock("#lib/server/files/extractDocument.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/server/files/extractDocument.ts")>()),
 	NO_READER_MESSAGE: "no reader",
 	resolveExtractorModel: async () => "reader",
 	extractDocument: extractMock,
 }));
-vi.mock("$lib/server/admin", () => ({
+vi.mock("#lib/server/admin.ts", () => ({
 	callerIdentity: async (locals: App.Locals) => ({
 		email: locals.user?.email ?? null,
 		groups: [],
@@ -64,9 +64,9 @@ function vectorFor(text: string): number[] {
 describe.skipIf(!TEST_DATABASE_URL)("project files, with the real pipeline", () => {
 	let pg: Pool;
 	const dbName = `cerea_pfiles_${process.pid}`;
-	let files: typeof import("$lib/server/projectFiles");
-	let projects: typeof import("$lib/server/projects");
-	let migration: typeof import("$lib/server/projectFilesMigration");
+	let files: typeof import("#lib/server/projectFiles.ts");
+	let projects: typeof import("#lib/server/projects.ts");
+	let migration: typeof import("#lib/server/projectFilesMigration.ts");
 
 	async function waitFor(cond: () => Promise<boolean>, timeoutMs = 20_000): Promise<void> {
 		const start = Date.now();
@@ -100,11 +100,11 @@ describe.skipIf(!TEST_DATABASE_URL)("project files, with the real pipeline", () 
 		await pg.query("CREATE EXTENSION IF NOT EXISTS vector");
 		process.env.CHAT_PG_URL = url.toString();
 		await ready;
-		const { ensureSchema } = await import("$lib/server/knowledge/db");
+		const { ensureSchema } = await import("#lib/server/knowledge/db.ts");
 		await ensureSchema();
-		files = await import("$lib/server/projectFiles");
-		projects = await import("$lib/server/projects");
-		migration = await import("$lib/server/projectFilesMigration");
+		files = await import("#lib/server/projectFiles.ts");
+		projects = await import("#lib/server/projects.ts");
+		migration = await import("#lib/server/projectFilesMigration.ts");
 	}, 60_000);
 
 	afterAll(async () => {
@@ -118,7 +118,7 @@ describe.skipIf(!TEST_DATABASE_URL)("project files, with the real pipeline", () 
 		] as const) {
 			await collections[name].deleteMany({});
 		}
-		const { knowledgePool } = await import("$lib/server/knowledge/db");
+		const { knowledgePool } = await import("#lib/server/knowledge/db.ts");
 		await knowledgePool().end();
 		await pg.end();
 		const admin = new Pool({ connectionString: TEST_DATABASE_URL });
@@ -168,10 +168,18 @@ describe.skipIf(!TEST_DATABASE_URL)("project files, with the real pipeline", () 
 			updatedAt: new Date(),
 		};
 		await collections.projects.insertOne(project as never);
-		return { ownerId, memberId, project: project as never as import("$lib/types/Project").Project };
+		return {
+			ownerId,
+			memberId,
+			project: project as never as import("#lib/types/Project.ts").Project,
+		};
 	}
 
-	const ask = (project: import("$lib/types/Project").Project, user: ObjectId, question: string) =>
+	const ask = (
+		project: import("#lib/types/Project.ts").Project,
+		user: ObjectId,
+		question: string
+	) =>
 		projects.projectContext({
 			project,
 			question,
@@ -200,7 +208,7 @@ describe.skipIf(!TEST_DATABASE_URL)("project files, with the real pipeline", () 
 
 		const stored = (await collections.projects.findOne({
 			_id: project._id,
-		})) as never as import("$lib/types/Project").Project;
+		})) as never as import("#lib/types/Project.ts").Project;
 		const space = await collections.vectorStores.findOne({
 			_id: new ObjectId(stored.memoryBaseId),
 		});
@@ -217,7 +225,7 @@ describe.skipIf(!TEST_DATABASE_URL)("project files, with the real pipeline", () 
 
 	it("a file the assistant adds with the tool is searched by every member's chat, replaced, and removed", async () => {
 		const { createKnowledgeFileBuiltins } =
-			await import("$lib/server/textGeneration/builtinTools/knowledgeFilesTool");
+			await import("#lib/server/textGeneration/builtinTools/knowledgeFilesTool.ts");
 		const { ownerId, memberId, project } = await makeProject();
 		const tools = createKnowledgeFileBuiltins({ project, token: "member-token" });
 		const run = (name: string, args: Record<string, unknown>) =>
@@ -232,7 +240,7 @@ describe.skipIf(!TEST_DATABASE_URL)("project files, with the real pipeline", () 
 		const fresh = async () =>
 			(await collections.projects.findOne({
 				_id: project._id,
-			})) as never as import("$lib/types/Project").Project;
+			})) as never as import("#lib/types/Project.ts").Project;
 
 		const added = await run("add_knowledge_file", {
 			name: "Ferries",
@@ -289,7 +297,7 @@ describe.skipIf(!TEST_DATABASE_URL)("project files, with the real pipeline", () 
 		);
 		const stored = (await collections.projects.findOne({
 			_id: project._id,
-		})) as never as import("$lib/types/Project").Project;
+		})) as never as import("#lib/types/Project.ts").Project;
 		await files.setFilePinned({
 			project: stored,
 			id: row._id.toString(),
@@ -327,7 +335,7 @@ describe.skipIf(!TEST_DATABASE_URL)("project files, with the real pipeline", () 
 		);
 		const stored = (await collections.projects.findOne({
 			_id: project._id,
-		})) as never as import("$lib/types/Project").Project;
+		})) as never as import("#lib/types/Project.ts").Project;
 		await files.setFilePinned({
 			project: stored,
 			id: row._id.toString(),
@@ -358,8 +366,8 @@ describe.skipIf(!TEST_DATABASE_URL)("project files, with the real pipeline", () 
 		const current = new ObjectId();
 		const stored = (await collections.projects.findOne({
 			_id: project._id,
-		})) as never as import("$lib/types/Project").Project;
-		const { addText } = await import("$lib/server/knowledge/service");
+		})) as never as import("#lib/types/Project.ts").Project;
+		const { addText } = await import("#lib/server/knowledge/service.ts");
 		await addText(stored.memoryBaseId as string, projects.asOwner(ownerId), "t", {
 			text: "Asked: harbour budget figures quarterly\n\nAnswered: we spent a lot on the harbour budget",
 			title: "An earlier chat",
@@ -429,7 +437,7 @@ describe.skipIf(!TEST_DATABASE_URL)("project files, with the real pipeline", () 
 		);
 		const stored = (await collections.projects.findOne({
 			_id: project._id,
-		})) as never as import("$lib/types/Project").Project;
+		})) as never as import("#lib/types/Project.ts").Project;
 		const storeId = new ObjectId(stored.memoryBaseId);
 		expect(await chunkCount(storeId)).toBeGreaterThan(0);
 		await files.removeProjectFile({
@@ -443,7 +451,7 @@ describe.skipIf(!TEST_DATABASE_URL)("project files, with the real pipeline", () 
 
 		// A migrated document: pinned and readable at once, embedded when a member is here.
 		const key = `project:${stored._id}`;
-		const { store } = await import("$lib/server/files/uploadFile");
+		const { store } = await import("#lib/server/files/uploadFile.ts");
 		await store(`${key}-s`, Buffer.from("legacy original"), {
 			conversation: key,
 			mime: "text/plain",

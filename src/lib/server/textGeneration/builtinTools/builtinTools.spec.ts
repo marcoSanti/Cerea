@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ObjectId } from "mongodb";
-import type { ElicitationSink } from "$lib/server/mcp/elicitation";
+import type { ElicitationSink } from "#lib/server/mcp/elicitation.ts";
 
 const mocks = vi.hoisted(() => ({
 	openAskPrompt: vi.fn(),
 }));
 
-vi.mock("$lib/server/askUserQuestion", () => ({
+vi.mock("#lib/server/askUserQuestion.ts", () => ({
 	ASK_USER_QUESTION_TOOL_NAME: "ask_user_question",
 	askUserQuestionTool: {
 		type: "function",
@@ -15,15 +15,15 @@ vi.mock("$lib/server/askUserQuestion", () => ({
 	openAskPrompt: mocks.openAskPrompt,
 }));
 
-vi.mock("$lib/server/database", () => ({
+vi.mock("#lib/server/database.ts", () => ({
 	collections: { conversations: { updateOne: vi.fn() } },
 }));
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
 const configuredBackend = vi.fn(() => "direct" as string);
-vi.mock("$lib/server/fetching", () => ({ configuredBackend }));
+vi.mock("#lib/server/fetching/index.ts", () => ({ configuredBackend }));
 
 const { getEnabledBuiltinTools, shouldSkipMcpFlow } = await import("./index");
 const { askUserQuestionBuiltin } = await import("./askUserQuestion");

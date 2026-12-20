@@ -22,7 +22,7 @@
  * and never touched by a later access-token refresh, so it tracks the
  * person's actual last authentication, not the session's age.
  */
-import { collections } from "$lib/server/database";
+import { collections } from "#lib/server/database.ts";
 
 export const STEP_UP_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 

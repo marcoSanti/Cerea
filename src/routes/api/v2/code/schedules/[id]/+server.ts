@@ -1,17 +1,17 @@
 import type { RequestHandler } from "@sveltejs/kit";
-import { superjsonResponse } from "$lib/server/api/utils/superjsonResponse";
+import { superjsonResponse } from "#lib/server/api/utils/superjsonResponse.ts";
 import {
 	answering,
 	assertKindVisible,
 	requireJsonBody,
 	requireSchedulesAccess,
-} from "$lib/server/schedules/api";
+} from "#lib/server/schedules/api.ts";
 import {
 	deleteSchedule,
 	getSchedule,
 	scheduleView,
 	updateSchedule,
-} from "$lib/server/schedules/store";
+} from "#lib/server/schedules/store.ts";
 
 export const GET: RequestHandler = async ({ locals, params }) => {
 	const access = await requireSchedulesAccess(locals);

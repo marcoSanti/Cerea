@@ -3,7 +3,7 @@ import {
 	MessageUpdateStatus,
 	MessageUpdateType,
 	type MessageUpdate,
-} from "$lib/types/MessageUpdate";
+} from "#lib/types/MessageUpdate.ts";
 import { applyStreamingMode, resolveStreamingMode, smoothStreamUpdates } from "./messageUpdates";
 
 async function* fromArray<T>(values: T[]): AsyncGenerator<T> {

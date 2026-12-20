@@ -6,14 +6,14 @@ const { state, transcribeMock, fetchMock } = vi.hoisted(() => ({
 	fetchMock: vi.fn(),
 }));
 
-vi.mock("$lib/server/dictation", () => ({ recorderAllowed: () => state.allowed }));
-vi.mock("$lib/server/apiToken", () => ({ getApiToken: () => "deployment-key" }));
-vi.mock("$lib/server/config", () => ({
+vi.mock("#lib/server/dictation.ts", () => ({ recorderAllowed: () => state.allowed }));
+vi.mock("#lib/server/apiToken.ts", () => ({ getApiToken: () => "deployment-key" }));
+vi.mock("#lib/server/config.ts", () => ({
 	config: {
 		get: (key: string) => (key === "TRANSCRIPTION_MODEL" ? "legacy-whisper" : ""),
 	},
 }));
-vi.mock("$lib/server/transcription", () => ({
+vi.mock("#lib/server/transcription.ts", () => ({
 	TRANSCRIPTION_MAX_BYTES: 25 * 1024 * 1024,
 	TRANSCRIPTION_CAP_MINUTES: 25,
 	legacyTranscriptionConfigured: () => state.legacy,

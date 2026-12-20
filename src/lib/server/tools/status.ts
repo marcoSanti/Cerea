@@ -4,10 +4,10 @@
  * enable a section or to explain why it cannot work, and the routes never trust it: they resolve
  * the same things again when a file arrives.
  */
-import { directOcrConfigured, resolveExtractorModel } from "$lib/server/files/extractDocument";
-import { readerModelsFor } from "$lib/server/knowledge/readers";
-import { probeTranscriptionModels, resolveTranscriptionModel } from "$lib/server/transcription";
-import { MAX_ATTACHMENT_BYTES, MAX_AUDIO_ATTACHMENT_BYTES } from "$lib/constants/mime";
+import { directOcrConfigured, resolveExtractorModel } from "#lib/server/files/extractDocument.ts";
+import { readerModelsFor } from "#lib/server/knowledge/readers.ts";
+import { probeTranscriptionModels, resolveTranscriptionModel } from "#lib/server/transcription.ts";
+import { MAX_ATTACHMENT_BYTES, MAX_AUDIO_ATTACHMENT_BYTES } from "#lib/constants/mime.ts";
 
 export interface ToolsStatus {
 	transcription: {

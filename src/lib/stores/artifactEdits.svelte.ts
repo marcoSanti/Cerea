@@ -1,4 +1,4 @@
-import type { ArtifactEdit, Message } from "$lib/types/Message";
+import type { ArtifactEdit, Message } from "#lib/types/Message.ts";
 
 /**
  * The hand edits saved in this page's lifetime, by the answer they follow. The conversation's

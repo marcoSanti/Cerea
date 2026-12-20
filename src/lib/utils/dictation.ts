@@ -1,4 +1,4 @@
-import { m } from "$lib/paraglide/messages";
+import { m } from "#lib/paraglide/messages.js";
 /**
  * Dictation into the composer with the browser's own speech recognition
  * (`SpeechRecognition`, `webkitSpeechRecognition` in Chrome and Safari). No

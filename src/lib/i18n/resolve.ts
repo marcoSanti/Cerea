@@ -16,8 +16,8 @@
  * flag `CHAT_PSEUDO_LOCALE=true`), and never from Accept-Language: a browser
  * that happens to ask for it must not get a page of accented English.
  */
-import { baseLocale, locales } from "$lib/paraglide/runtime.js";
-import type { Locale } from "$lib/paraglide/runtime.js";
+import { baseLocale, locales } from "#lib/paraglide/runtime.js";
+import type { Locale } from "#lib/paraglide/runtime.js";
 
 export type { Locale };
 export { baseLocale };

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Message } from "$lib/types/Message";
+	import type { Message } from "#lib/types/Message.ts";
 	import LucideChevronLeft from "~icons/lucide/chevron-left";
 	import LucideChevronRight from "~icons/lucide/chevron-right";
 

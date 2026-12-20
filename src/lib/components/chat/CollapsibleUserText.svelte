@@ -7,7 +7,7 @@
 	find-in-page still see every word.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	interface Props {
 		text: string;
 		class?: string;

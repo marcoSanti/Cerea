@@ -1,12 +1,12 @@
-import { authCondition } from "$lib/server/auth";
-import { collections } from "$lib/server/database";
+import { authCondition } from "#lib/server/auth.ts";
+import { collections } from "#lib/server/database.ts";
 import {
 	ArtifactEditError,
 	ackLock,
 	beat,
 	closeEditor,
 	saveUserVersion,
-} from "$lib/server/artifactEdits/store";
+} from "#lib/server/artifactEdits/store.ts";
 import { error, json } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
 import { z } from "zod";

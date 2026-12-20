@@ -1,14 +1,14 @@
 import type { RequestHandler } from "@sveltejs/kit";
-import type { MCPServer } from "$lib/types/Tool";
-import { requireAdmin } from "$lib/server/admin";
+import type { MCPServer } from "#lib/types/Tool.ts";
+import { requireAdmin } from "#lib/server/admin.ts";
 import {
 	baseKey,
 	isEnabled,
 	loadPolicies,
 	loadSwitches,
 	policyIn,
-} from "$lib/server/mcp/deploymentModes";
-import { getMcpServers } from "$lib/server/mcp/registry";
+} from "#lib/server/mcp/deploymentModes.ts";
+import { getMcpServers } from "#lib/server/mcp/registry.ts";
 
 /**
  * The `.env` servers, as Resources shows them (ADR 0104): each with how the

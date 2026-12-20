@@ -8,9 +8,9 @@ import { writable } from "svelte/store";
 import ChatInput from "./ChatInput.svelte";
 import { renderWithApp } from "../__tests__/renderWithApp";
 import { unbracketedWords, useEnglish, usePseudoLocale } from "../__tests__/enXaManage";
-import { connectors, connectorsFailed, connectorsLoaded } from "$lib/stores/mcpConnectors";
-import { allMcpServers } from "$lib/stores/mcpServers";
-import { m } from "$lib/paraglide/messages";
+import { connectors, connectorsFailed, connectorsLoaded } from "#lib/stores/mcpConnectors.ts";
+import { allMcpServers } from "#lib/stores/mcpServers.ts";
+import { m } from "#lib/paraglide/messages.js";
 
 vi.mock("$env/dynamic/public", () => ({
 	env: { PUBLIC_APP_ASSETS: "chatui", PUBLIC_APP_NAME: "chat-ui" },

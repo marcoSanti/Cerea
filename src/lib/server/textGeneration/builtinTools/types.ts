@@ -1,8 +1,8 @@
 import type { ObjectId } from "mongodb";
-import type { OpenAiTool } from "$lib/server/mcp/tools";
-import type { MessageUpdate } from "$lib/types/MessageUpdate";
-import type { ElicitationSink } from "$lib/server/mcp/elicitation";
-import type { BridgeCallOutcome, BridgeToolView } from "$lib/server/codeExecution/toolBridge";
+import type { OpenAiTool } from "#lib/server/mcp/tools.ts";
+import type { MessageUpdate } from "#lib/types/MessageUpdate.ts";
+import type { ElicitationSink } from "#lib/server/mcp/elicitation.ts";
+import type { BridgeCallOutcome, BridgeToolView } from "#lib/server/codeExecution/toolBridge.ts";
 
 /** A call a code run makes that needs the person's approval, as the card shows it. */
 export interface NestedApprovalTarget {

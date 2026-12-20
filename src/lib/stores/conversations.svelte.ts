@@ -22,8 +22,8 @@
 
 import { browser } from "$app/environment";
 import { getContext, setContext } from "svelte";
-import type { ConvSidebar } from "$lib/types/ConvSidebar";
-import { useAPIClient, handleResponse } from "$lib/APIClient";
+import type { ConvSidebar } from "#lib/types/ConvSidebar.ts";
+import { useAPIClient, handleResponse } from "#lib/APIClient.ts";
 
 export const CONVERSATIONS_CONTEXT_KEY = "conversationsStore";
 

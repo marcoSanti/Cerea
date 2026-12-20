@@ -11,14 +11,14 @@
 
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { requireAdmin } from "$lib/server/admin";
+import { collections } from "#lib/server/database.ts";
+import { requireAdmin } from "#lib/server/admin.ts";
 import {
 	removeDeploymentSkillFile,
 	removeSkillFile,
 	skillView,
 	SkillValidationError,
-} from "$lib/server/skills/service";
+} from "#lib/server/skills/service.ts";
 
 function requireUser(locals: App.Locals) {
 	if (!locals.user) error(401, "Login required");

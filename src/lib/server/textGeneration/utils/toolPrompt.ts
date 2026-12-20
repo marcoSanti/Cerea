@@ -1,5 +1,5 @@
 import { isoDateIn } from "./clock";
-import type { OpenAiTool } from "$lib/server/mcp/tools";
+import type { OpenAiTool } from "#lib/server/mcp/tools.ts";
 import type { BuiltinTool } from "../builtinTools/types";
 import { ARTIFACT_TOOL_POINTER, ARTIFACT_TOOL_RULE } from "../artifacts";
 import type { ArtifactsMode } from "../artifacts";

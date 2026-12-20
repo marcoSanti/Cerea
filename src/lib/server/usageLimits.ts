@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { config } from "$lib/server/config";
+import { config } from "#lib/server/config.ts";
 import JSON5 from "json5";
 
 const sanitizeJSONEnv = (val: string, fallback: string) => {

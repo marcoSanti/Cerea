@@ -1,5 +1,5 @@
 import { error } from "@sveltejs/kit";
-import { isUnlistedForUsers } from "$lib/server/hiddenModels";
+import { isUnlistedForUsers } from "#lib/server/hiddenModels.ts";
 
 /**
  * Resolve a model by namespace and optional model name.
@@ -12,9 +12,9 @@ export async function resolveModel(namespace: string, model?: string) {
 	}
 
 	try {
-		const { models } = await import("$lib/server/models");
+		const { models } = await import("#lib/server/models.ts");
 		const found = models.find((m) => m.id === modelId);
-		const { defaultModel } = await import("$lib/server/models");
+		const { defaultModel } = await import("#lib/server/models.ts");
 		if (!found || isUnlistedForUsers(found, defaultModel?.id)) {
 			error(404, "Model not found");
 		}

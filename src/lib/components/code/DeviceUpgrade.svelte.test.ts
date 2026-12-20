@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { page as browserPage } from "vitest/browser";
-import { renderWithApp, unmountRendered } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp, unmountRendered } from "#lib/components/__tests__/renderWithApp.ts";
 import DeviceUpgrade from "./DeviceUpgrade.svelte";
-import { APP_VERSION } from "$lib/utils/appVersion";
-import { GALOPIN_IMAGE } from "$lib/codeEnrollCommand";
-import type { CodeDeviceView } from "$lib/server/codeDevices";
+import { APP_VERSION } from "#lib/utils/appVersion.ts";
+import { GALOPIN_IMAGE } from "#lib/codeEnrollCommand.ts";
+import type { CodeDeviceView } from "#lib/server/codeDevices.ts";
 
 /**
  * The Upgrade button (C159): offered only to the owner of an online computer that reported
@@ -16,8 +16,8 @@ vi.mock("$env/dynamic/public", () => ({
 }));
 
 const api = vi.hoisted(() => ({ started: [] as string[] }));
-vi.mock("$lib/codeApi", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/codeApi")>()),
+vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/codeApi.ts")>()),
 	startUpgrade: async (id: string) => {
 		api.started.push(id);
 		return { started: true };

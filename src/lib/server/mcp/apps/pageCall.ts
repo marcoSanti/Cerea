@@ -1,10 +1,10 @@
 import type { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import { resolveToolApprovalPolicy } from "$lib/server/textGeneration/toolApprovalPolicy";
-import type { Conversation } from "$lib/types/Conversation";
-import type { Settings } from "$lib/types/Settings";
-import { visibleToApp, visibleToModel } from "$lib/utils/mcpApp";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import { resolveToolApprovalPolicy } from "#lib/server/textGeneration/toolApprovalPolicy.ts";
+import type { Conversation } from "#lib/types/Conversation.ts";
+import type { Settings } from "#lib/types/Settings.ts";
+import { visibleToApp, visibleToModel } from "#lib/utils/mcpApp.ts";
 import { callMcpTool, getMcpToolTimeoutMs } from "../httpClient";
 import { getToolUiMeta } from "../tools";
 import { runsWithoutAsking } from "../readOnlyTool";

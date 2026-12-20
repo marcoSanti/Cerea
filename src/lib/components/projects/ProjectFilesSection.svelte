@@ -21,25 +21,25 @@
 	relative fetch has no origin.
 -->
 <script lang="ts">
-	import { delayedLoading } from "$lib/utils/delayedLoading.svelte";
-	import SkeletonBusy from "$lib/components/skeleton/SkeletonBusy.svelte";
-	import SkeletonRows from "$lib/components/skeleton/SkeletonRows.svelte";
+	import { delayedLoading } from "#lib/utils/delayedLoading.svelte.ts";
+	import SkeletonBusy from "#lib/components/skeleton/SkeletonBusy.svelte";
+	import SkeletonRows from "#lib/components/skeleton/SkeletonRows.svelte";
 	import { onMount } from "svelte";
 	import { base } from "$app/paths";
-	import { m } from "$lib/paraglide/messages";
-	import Rich from "$lib/i18n/Rich.svelte";
-	import { formatNumber } from "$lib/i18n/format";
-	import * as s from "$lib/components/overlay/styles";
-	import { KNOWLEDGE_ACCEPT } from "$lib/constants/mime";
+	import { m } from "#lib/paraglide/messages.js";
+	import Rich from "#lib/i18n/Rich.svelte";
+	import { formatNumber } from "#lib/i18n/format.ts";
+	import * as s from "#lib/components/overlay/styles.ts";
+	import { KNOWLEDGE_ACCEPT } from "#lib/constants/mime.ts";
 	import {
 		PROJECT_DOCUMENTS_MAX_CHARS,
 		PROJECT_DOCUMENTS_WARN_CHARS,
 		PROJECT_FILE_MAX_MB,
 		PROJECT_FILES_MAX_COUNT,
-	} from "$lib/types/Memory";
-	import type { ProjectFilesPage, ProjectFileView } from "$lib/types/ProjectFile";
-	import { readDrop } from "$lib/utils/droppedFiles";
-	import { visibleInterval } from "$lib/utils/visibleInterval";
+	} from "#lib/types/Memory.ts";
+	import type { ProjectFilesPage, ProjectFileView } from "#lib/types/ProjectFile.ts";
+	import { readDrop } from "#lib/utils/droppedFiles.ts";
+	import { visibleInterval } from "#lib/utils/visibleInterval.ts";
 	import LucideFileText from "~icons/lucide/file-text";
 	import LucidePlus from "~icons/lucide/plus";
 	import LucideTrash2 from "~icons/lucide/trash-2";

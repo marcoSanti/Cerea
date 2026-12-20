@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("$lib/server/config", () => ({ config: {} }));
+vi.mock("#lib/server/config.ts", () => ({ config: {} }));
 
 import { candidateCount, fuseRanked, lexicalQuery, RRF_K } from "./hybrid";
 

@@ -7,13 +7,13 @@
  * Stored in the chat's own `config` collection like the instructions.
  */
 import { error, json, type RequestHandler } from "@sveltejs/kit";
-import { config } from "$lib/server/config";
-import { logger } from "$lib/server/logger";
-import { requireAdmin } from "$lib/server/admin";
-import { hiddenModelIds } from "$lib/server/hiddenModels";
+import { config } from "#lib/server/config.ts";
+import { logger } from "#lib/server/logger.ts";
+import { requireAdmin } from "#lib/server/admin.ts";
+import { hiddenModelIds } from "#lib/server/hiddenModels.ts";
 
 async function registry() {
-	const { models, defaultModel } = await import("$lib/server/models");
+	const { models, defaultModel } = await import("#lib/server/models.ts");
 	return { models, defaultId: defaultModel?.id };
 }
 

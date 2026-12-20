@@ -10,7 +10,7 @@
  */
 
 import { describe, expect, it, afterEach, beforeAll, vi } from "vitest";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import { createTestUser, cleanupTestData, type TestUser } from "./testHelpers";
 
 import { GET, POST } from "../../../../routes/api/v2/skills/+server";

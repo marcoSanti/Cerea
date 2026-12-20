@@ -17,10 +17,10 @@
 	and a rejection after a long upload is the worse place to learn it.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import LucideFilePlus from "~icons/lucide/file-plus";
 	import LucideX from "~icons/lucide/x";
-	import { formatNumber } from "$lib/i18n/format";
+	import { formatNumber } from "#lib/i18n/format.ts";
 
 	interface Props {
 		files: File[];

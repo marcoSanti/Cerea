@@ -1,7 +1,7 @@
 <script lang="ts">
-	import TranscriptionTool from "$lib/components/tools/TranscriptionTool.svelte";
-	import { usePublicConfig } from "$lib/utils/PublicConfig.svelte";
-	import { m } from "$lib/paraglide/messages";
+	import TranscriptionTool from "#lib/components/tools/TranscriptionTool.svelte";
+	import { usePublicConfig } from "#lib/utils/PublicConfig.svelte.ts";
+	import { m } from "#lib/paraglide/messages.js";
 	import type { PageData } from "./$types";
 
 	interface Props {

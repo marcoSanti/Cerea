@@ -28,9 +28,9 @@
  */
 
 import { error, json, type RequestHandler } from "@sveltejs/kit";
-import { config } from "$lib/server/config";
-import { knowledgeEnabled } from "$lib/server/knowledgeEnabled";
-import { logger } from "$lib/server/logger";
+import { config } from "#lib/server/config.ts";
+import { knowledgeEnabled } from "#lib/server/knowledgeEnabled.ts";
+import { logger } from "#lib/server/logger.ts";
 
 /**
  * Gateway paths the browser may reach, as anchored patterns.
@@ -125,7 +125,7 @@ async function handled(fn: () => Promise<Response>): Promise<Response> {
 	try {
 		return await fn();
 	} catch (err) {
-		const { KnowledgeError } = await import("$lib/server/knowledge/service");
+		const { KnowledgeError } = await import("#lib/server/knowledge/service.ts");
 		if (err instanceof KnowledgeError) {
 			return json({ error: { message: err.message } }, { status: err.status });
 		}
@@ -140,13 +140,13 @@ async function handleInternal(
 	event: Parameters<RequestHandler>[0]
 ): Promise<Response> {
 	const bearer = token(event.locals);
-	const { callerFrom } = await import("$lib/server/knowledge/service");
+	const { callerFrom } = await import("#lib/server/knowledge/service.ts");
 	const caller = await callerFrom(event.locals);
 	// A small router over the same paths the gateway answered, so the screens
 	// needed no edits when the store moved. `fetch` errors become 502s, like
 	// a refused forward would be.
 	try {
-		const service = await import("$lib/server/knowledge/service");
+		const service = await import("#lib/server/knowledge/service.ts");
 
 		if (path === "files" && method === "POST") {
 			const form = await event.request.formData();
@@ -315,7 +315,7 @@ async function handleInternal(
 		error(404, "Not available through this endpoint.");
 	} catch (err) {
 		if (err && typeof err === "object" && "status" in err && "body" in err) throw err;
-		const { KnowledgeError } = await import("$lib/server/knowledge/service");
+		const { KnowledgeError } = await import("#lib/server/knowledge/service.ts");
 		if (err instanceof KnowledgeError) {
 			// The service speaks HTTP already; `handled` renders the status and
 			// the message written for whoever caused it. Swallowing these into

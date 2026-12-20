@@ -38,18 +38,18 @@
 	underneath.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { onDestroy, untrack } from "svelte";
 	import { beforeNavigate } from "$app/navigation";
-	import { sidePane } from "$lib/stores/sidePane.svelte";
+	import { sidePane } from "#lib/stores/sidePane.svelte.ts";
 	import LucideRefreshCw from "~icons/lucide/refresh-cw";
 	import LucideSearch from "~icons/lucide/search";
 	import LucideUpload from "~icons/lucide/upload";
 	import LucideDownload from "~icons/lucide/download";
 	import LucideFolderPlus from "~icons/lucide/folder-plus";
 	import LucideFileArchive from "~icons/lucide/file-archive";
-	import { UPLOAD_MAX_FILE_BYTES } from "$lib/constants/transfer";
-	import { formatNumber } from "$lib/i18n/format";
+	import { UPLOAD_MAX_FILE_BYTES } from "#lib/constants/transfer.ts";
+	import { formatNumber } from "#lib/i18n/format.ts";
 	import {
 		batchProblem,
 		dirOf,
@@ -58,7 +58,7 @@
 		joinPath,
 		overFileLimit,
 		type UploadItem,
-	} from "$lib/utils/codeUpload";
+	} from "#lib/utils/codeUpload.ts";
 	import LucideArrowLeft from "~icons/lucide/arrow-left";
 	import LucideLock from "~icons/lucide/lock";
 	import CodeFileTree from "./CodeFileTree.svelte";
@@ -67,8 +67,8 @@
 	import CodeFileTabs from "./CodeFileTabs.svelte";
 	import CodeGitPanel from "./CodeGitPanel.svelte";
 	import LucideGitBranch from "~icons/lucide/git-branch";
-	import { recallTabs, rememberTabs, tabsKey, type FileTab } from "$lib/stores/codeFileTabs";
-	import { watchWorkspaceFiles } from "$lib/utils/codeFileWatch";
+	import { recallTabs, rememberTabs, tabsKey, type FileTab } from "#lib/stores/codeFileTabs.ts";
+	import { watchWorkspaceFiles } from "#lib/utils/codeFileWatch.ts";
 	import {
 		CodeApiError,
 		FileConflictError,
@@ -81,10 +81,10 @@
 		workspaceFileDownloadUrl,
 		workspaceFileZipUrl,
 		writeWorkspaceFile,
-	} from "$lib/codeApi";
-	import type { FileEntry, FilesReadResult } from "$lib/types/machineProtocol";
-	import { gitBadges, humanSize, type FileSaveBlock, type GitBadge } from "$lib/utils/codeFiles";
-	import { isInlineRasterMime } from "$lib/utils/filePreview";
+	} from "#lib/codeApi.ts";
+	import type { FileEntry, FilesReadResult } from "#lib/types/machineProtocol.ts";
+	import { gitBadges, humanSize, type FileSaveBlock, type GitBadge } from "#lib/utils/codeFiles.ts";
+	import { isInlineRasterMime } from "#lib/utils/filePreview.ts";
 
 	interface Props {
 		deviceId: string;

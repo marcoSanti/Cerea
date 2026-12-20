@@ -8,10 +8,10 @@
 	a statement of the rule and its period, with no amount and no bar.
 -->
 <script lang="ts">
-	import * as s from "$lib/components/overlay/styles";
-	import { m } from "$lib/paraglide/messages";
-	import { formatCurrency, formatNumber } from "$lib/i18n/format";
-	import type { UsageEntry } from "$lib/types/UsageReport";
+	import * as s from "#lib/components/overlay/styles.ts";
+	import { m } from "#lib/paraglide/messages.js";
+	import { formatCurrency, formatNumber } from "#lib/i18n/format.ts";
+	import type { UsageEntry } from "#lib/types/UsageReport.ts";
 
 	interface Props {
 		entry: UsageEntry;

@@ -1,20 +1,20 @@
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
 import NavMenu from "../NavMenu.svelte";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
-import { codeNav } from "$lib/stores/codeNav.svelte";
-import { codeDeviceList } from "$lib/stores/codeDeviceList.svelte";
-import { codeTreeCache, clearCodePanelCache } from "$lib/stores/codeTreeCache.svelte";
-import { codeReauth, resetCodeReauth } from "$lib/stores/codeReauth.svelte";
-import { projectsTreeCache } from "$lib/stores/projectsTreeCache.svelte";
-import { ACTIVE_GENERATIONS_CONTEXT_KEY } from "$lib/stores/activeGenerations.svelte";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
+import { codeNav } from "#lib/stores/codeNav.svelte.ts";
+import { codeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
+import { codeTreeCache, clearCodePanelCache } from "#lib/stores/codeTreeCache.svelte.ts";
+import { codeReauth, resetCodeReauth } from "#lib/stores/codeReauth.svelte.ts";
+import { projectsTreeCache } from "#lib/stores/projectsTreeCache.svelte.ts";
+import { ACTIVE_GENERATIONS_CONTEXT_KEY } from "#lib/stores/activeGenerations.svelte.ts";
 import superjson from "superjson";
-import type { ConvSidebar } from "$lib/types/ConvSidebar";
+import type { ConvSidebar } from "#lib/types/ConvSidebar.ts";
 
 vi.mock("$env/dynamic/public", () => ({ env: { PUBLIC_APP_NAME: "chat-ui" } }));
 
 const listDevices = vi.hoisted(() => vi.fn());
-vi.mock("$lib/codeApi", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/codeApi")>()),
+vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/codeApi.ts")>()),
 	listDevices,
 	listWorkspaces: vi.fn(async () => ({ workspaces: [] })),
 	listAgents: vi.fn(async () => ({ agents: [] })),

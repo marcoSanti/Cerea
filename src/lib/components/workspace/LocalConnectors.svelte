@@ -14,28 +14,28 @@
 	in the Agents panel.
 -->
 <script lang="ts">
-	import { visibleInterval } from "$lib/utils/visibleInterval";
-	import { m } from "$lib/paraglide/messages";
-	import { useNotificationsStore } from "$lib/stores/notifications.svelte";
-	import { openBrowser, setBrowserDefault } from "$lib/browserApi";
+	import { visibleInterval } from "#lib/utils/visibleInterval.ts";
+	import { m } from "#lib/paraglide/messages.js";
+	import { useNotificationsStore } from "#lib/stores/notifications.svelte.ts";
+	import { openBrowser, setBrowserDefault } from "#lib/browserApi.ts";
 	import { onMount } from "svelte";
 	import { page } from "$app/state";
 	import { base } from "$app/paths";
-	import Rich from "$lib/i18n/Rich.svelte";
-	import * as s from "$lib/components/overlay/styles";
-	import LocalConnectorCard from "$lib/components/mcp/LocalConnectorCard.svelte";
-	import { connectors, refreshConnectors } from "$lib/stores/mcpConnectors";
-	import CopyToClipBoardBtn from "$lib/components/CopyToClipBoardBtn.svelte";
-	import { usePublicConfig } from "$lib/utils/PublicConfig.svelte";
-	import { onAppResume } from "$lib/utils/appResume";
-	import { buildConnectorsCommands, GALOPIN_BIN } from "$lib/codeEnrollCommand";
+	import Rich from "#lib/i18n/Rich.svelte";
+	import * as s from "#lib/components/overlay/styles.ts";
+	import LocalConnectorCard from "#lib/components/mcp/LocalConnectorCard.svelte";
+	import { connectors, refreshConnectors } from "#lib/stores/mcpConnectors.ts";
+	import CopyToClipBoardBtn from "#lib/components/CopyToClipBoardBtn.svelte";
+	import { usePublicConfig } from "#lib/utils/PublicConfig.svelte.ts";
+	import { onAppResume } from "#lib/utils/appResume.ts";
+	import { buildConnectorsCommands, GALOPIN_BIN } from "#lib/codeEnrollCommand.ts";
 	import {
 		LocalConnectorsApiError,
 		confirmLocalMachine,
 		listLocalMachines,
 		revokeLocalMachine,
-	} from "$lib/localConnectorsApi";
-	import type { LocalMachineView } from "$lib/types/LocalConnectors";
+	} from "#lib/localConnectorsApi.ts";
+	import type { LocalMachineView } from "#lib/types/LocalConnectors.ts";
 	import LucideLaptop from "~icons/lucide/laptop";
 	import LucideTriangleAlert from "~icons/lucide/triangle-alert";
 	import LucideCheck from "~icons/lucide/check";

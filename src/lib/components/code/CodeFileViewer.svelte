@@ -27,7 +27,7 @@
 </script>
 
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { onDestroy, untrack } from "svelte";
 	import type { EditorView } from "@codemirror/view";
 	import LucideSearch from "~icons/lucide/search";
@@ -35,8 +35,8 @@
 	import LucideListOrdered from "~icons/lucide/list-ordered";
 	import CodeMergeView from "./CodeMergeView.svelte";
 	import { editorTheme, themedHighlighting } from "./codeEditorTheme";
-	import { sidePane } from "$lib/stores/sidePane.svelte";
-	import { useIsDesktop } from "$lib/utils/isDesktop.svelte";
+	import { sidePane } from "#lib/stores/sidePane.svelte.ts";
+	import { useIsDesktop } from "#lib/utils/isDesktop.svelte.ts";
 
 	interface Props {
 		/** Workspace-relative path: picks the syntax by file name. */

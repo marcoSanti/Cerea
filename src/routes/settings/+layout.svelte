@@ -9,15 +9,15 @@
 <script lang="ts">
 	import { page } from "$app/state";
 	import { base } from "$app/paths";
-	import { useSettingsStore } from "$lib/stores/settings";
-	import { m } from "$lib/paraglide/messages";
+	import { useSettingsStore } from "#lib/stores/settings.ts";
+	import { m } from "#lib/paraglide/messages.js";
 	import LucideCheck from "~icons/lucide/check";
 	import LucideCircleCheck from "~icons/lucide/circle-check";
 	import LucideSettings from "~icons/lucide/settings";
 	import LucideGauge from "~icons/lucide/gauge";
 	import LucideBell from "~icons/lucide/bell";
 	import LucideLink from "~icons/lucide/link";
-	import PageChrome from "$lib/components/settings/PageChrome.svelte";
+	import PageChrome from "#lib/components/settings/PageChrome.svelte";
 
 	interface Props {
 		children?: import("svelte").Snippet;

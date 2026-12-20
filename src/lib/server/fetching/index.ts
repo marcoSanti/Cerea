@@ -24,8 +24,8 @@
  * URL button does is a product decision.
  */
 
-import { config } from "$lib/server/config";
-import { logger } from "$lib/server/logger";
+import { config } from "#lib/server/config.ts";
+import { logger } from "#lib/server/logger.ts";
 import { FetchStatusError, SLASH_RETRY_STATUSES, toggleTrailingSlash } from "./status";
 
 export const FETCH_BACKENDS = ["direct", "playwright", "pystino"] as const;

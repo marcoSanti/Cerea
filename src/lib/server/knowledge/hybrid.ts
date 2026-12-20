@@ -10,7 +10,7 @@
  *
  * Pure functions only; the SQL lives in `service.ts` / `db.ts`.
  */
-import { config } from "$lib/server/config";
+import { config } from "#lib/server/config.ts";
 
 /** Cormack et al.'s constant; flattens the head of each list so rank 1 does not dominate. */
 export const RRF_K = 60;

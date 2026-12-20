@@ -5,8 +5,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import OpenBrowserModal from "./OpenBrowserModal.svelte";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
-import { NOTIFICATIONS_CONTEXT_KEY } from "$lib/stores/notifications.svelte";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
+import { NOTIFICATIONS_CONTEXT_KEY } from "#lib/stores/notifications.svelte.ts";
 
 vi.mock("$env/dynamic/public", () => ({ env: { PUBLIC_APP_NAME: "chat-ui" } }));
 

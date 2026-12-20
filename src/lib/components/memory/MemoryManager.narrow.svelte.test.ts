@@ -8,7 +8,7 @@ import { page } from "vitest/browser";
 import { writable } from "svelte/store";
 
 import MemoryManager from "./MemoryManager.svelte";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 
 const TEXT = "Prefers concise answers with a short example, and never a long preamble.";
 

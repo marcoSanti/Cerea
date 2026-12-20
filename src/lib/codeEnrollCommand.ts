@@ -16,7 +16,7 @@ import {
 	policyFlagArgs,
 	quoteShellArg,
 	type EnrollPolicyChoices,
-} from "$lib/codeEnrollPolicy";
+} from "#lib/codeEnrollPolicy.ts";
 
 export { quoteShellArg };
 

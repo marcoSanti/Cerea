@@ -1,11 +1,11 @@
 <script lang="ts">
-	import { visibleInterval } from "$lib/utils/visibleInterval";
-	import { m } from "$lib/paraglide/messages";
-	import Rich from "$lib/i18n/Rich.svelte";
+	import { visibleInterval } from "#lib/utils/visibleInterval.ts";
+	import { m } from "#lib/paraglide/messages.js";
+	import Rich from "#lib/i18n/Rich.svelte";
 	import LucideClock from "~icons/lucide/clock";
 	import LucidePlay from "~icons/lucide/play";
 	import { base } from "$app/paths";
-	import { serverCorrectedNow } from "$lib/utils/clockSkew.svelte";
+	import { serverCorrectedNow } from "#lib/utils/clockSkew.svelte.ts";
 
 	interface Props {
 		/** Absolute deadline, epoch ms (server clock). */

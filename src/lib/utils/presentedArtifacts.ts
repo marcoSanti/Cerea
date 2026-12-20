@@ -1,10 +1,14 @@
-import { artifactOpKey, type ArtifactRegistry, type ArtifactVersion } from "$lib/utils/artifacts";
+import {
+	artifactOpKey,
+	type ArtifactRegistry,
+	type ArtifactVersion,
+} from "#lib/utils/artifacts.ts";
 import {
 	artifactKindOfPresented,
 	presentedName,
 	referencesRelativeFiles,
 	type PresentedFile,
-} from "$lib/utils/presentedFile";
+} from "#lib/utils/presentedFile.ts";
 
 /**
  * What Cerea knows about a shown file right now, read from the computer: its

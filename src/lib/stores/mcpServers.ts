@@ -1,4 +1,4 @@
-import { m } from "$lib/paraglide/messages";
+import { m } from "#lib/paraglide/messages.js";
 /**
  * The deployment's `.env` servers, as Resources shows them (ADR 0104).
  *
@@ -13,7 +13,7 @@ import { m } from "$lib/paraglide/messages";
 import { writable } from "svelte/store";
 import { base } from "$app/paths";
 import { browser } from "$app/environment";
-import type { MCPServer, ServerStatus, MCPTool } from "$lib/types/Tool";
+import type { MCPServer, ServerStatus, MCPTool } from "#lib/types/Tool.ts";
 
 // Store for base servers
 export const allMcpServers = writable<MCPServer[]>([]);

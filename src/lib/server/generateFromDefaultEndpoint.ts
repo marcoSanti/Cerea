@@ -1,6 +1,6 @@
-import type { ReasoningEffort as Effort } from "$lib/utils/reasoningEfforts";
-import { taskModel, models } from "$lib/server/models";
-import { MessageUpdateType, type MessageUpdate } from "$lib/types/MessageUpdate";
+import type { ReasoningEffort as Effort } from "#lib/utils/reasoningEfforts.ts";
+import { taskModel, models } from "#lib/server/models.ts";
+import { MessageUpdateType, type MessageUpdate } from "#lib/types/MessageUpdate.ts";
 import type { EndpointMessage } from "./endpoints/endpoints";
 
 export async function* generateFromDefaultEndpoint({

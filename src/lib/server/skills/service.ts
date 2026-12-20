@@ -39,8 +39,8 @@
  */
 
 import { ObjectId, type UpdateFilter } from "mongodb";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
 import { documentSpecSection, withDocumentSpec } from "./documentSpec";
 import type {
 	AdminSkillView,
@@ -48,12 +48,12 @@ import type {
 	Skill,
 	SkillFile,
 	SkillView,
-} from "$lib/types/Skill";
+} from "#lib/types/Skill.ts";
 import { adminDisabledSkillNames } from "./adminSkills";
 import { builtinSkillHash, listBuiltinSkills, resetBuiltinSkillCache } from "./builtinSkills";
 import { isParsedSkill, parseSkill, type ParsedSkill } from "./parse";
 import { parseSkillZip } from "./archive";
-import type { BuiltinTool } from "$lib/server/textGeneration/builtinTools/types";
+import type { BuiltinTool } from "#lib/server/textGeneration/builtinTools/types.ts";
 
 export const LOAD_SKILL_TOOL_NAME = "load_skill";
 export const LOAD_SKILL_FILE_TOOL_NAME = "load_skill_file";

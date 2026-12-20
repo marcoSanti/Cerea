@@ -30,7 +30,7 @@ const IV_BYTES = 12;
 /**
  * The configured passphrase, or an empty string.
  *
- * From `process.env` and **not** through `$lib/server/config`, and that is a
+ * From `process.env` and **not** through `#lib/server/config.ts`, and that is a
  * decision rather than a shortcut: `config` proxies the environment *and the
  * `config` collection in Mongo*, so a key read through it could be set from
  * the database — which is the store this key protects. A credential-encryption

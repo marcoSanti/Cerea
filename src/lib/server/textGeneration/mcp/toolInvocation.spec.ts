@@ -1,32 +1,32 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ObjectId } from "mongodb";
 import sharp from "sharp";
-import { historyImageOptions, makeImageProcessor } from "$lib/server/endpoints/images";
-import { collections, ready } from "$lib/server/database";
-import { MessageToolUpdateType, MessageUpdateType } from "$lib/types/MessageUpdate";
-import { ToolResultStatus } from "$lib/types/Tool";
+import { historyImageOptions, makeImageProcessor } from "#lib/server/endpoints/images.ts";
+import { collections, ready } from "#lib/server/database.ts";
+import { MessageToolUpdateType, MessageUpdateType } from "#lib/types/MessageUpdate.ts";
+import { ToolResultStatus } from "#lib/types/Tool.ts";
 import { parseToolArguments } from "./toolArgs";
 import { createToolBlocker } from "./toolBlocker";
 import type { ExecuteToolCallsParams, NormalizedToolCall } from "./toolInvocation";
 import type { BuiltinTool } from "../builtinTools/types";
-import type { McpToolTextResponse } from "$lib/server/mcp/httpClient";
+import type { McpToolTextResponse } from "#lib/server/mcp/httpClient.ts";
 import type { ChatCompletionToolMessageParam } from "openai/resources/chat/completions";
 
 const mcpMock = vi.hoisted(() => ({
 	callMcpTool: vi.fn(),
 }));
 
-vi.mock("$lib/server/mcp/httpClient", () => ({
+vi.mock("#lib/server/mcp/httpClient.ts", () => ({
 	callMcpTool: mcpMock.callMcpTool,
 	getMcpToolTimeoutMs: () => 1_000,
 }));
 
-vi.mock("$lib/server/mcp/clientPool", () => ({
+vi.mock("#lib/server/mcp/clientPool.ts", () => ({
 	getClient: vi.fn(async () => ({})),
 }));
 
 const appMock = vi.hoisted(() => ({ appSnapshotFor: vi.fn(async () => undefined as unknown) }));
-vi.mock("$lib/server/mcp/apps/snapshot", () => ({ appSnapshotFor: appMock.appSnapshotFor }));
+vi.mock("#lib/server/mcp/apps/snapshot.ts", () => ({ appSnapshotFor: appMock.appSnapshotFor }));
 
 vi.mock("../../logger", () => ({
 	logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },

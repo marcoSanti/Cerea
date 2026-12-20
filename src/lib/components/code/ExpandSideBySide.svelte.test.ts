@@ -2,7 +2,7 @@ import Harness from "./__tests__/ExpandDiffHarness.svelte";
 import { render } from "vitest-browser-svelte";
 import { page } from "vitest/browser";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { sidePane } from "$lib/stores/sidePane.svelte";
+import { sidePane } from "#lib/stores/sidePane.svelte.ts";
 
 /**
  * Expand (ADR 0135 part 4): the review pane widens over the chat, so a laptop
@@ -16,7 +16,7 @@ const api = vi.hoisted(() => ({
 	writeWorkspaceFile: vi.fn(),
 	deleteWorkspaceFile: vi.fn(),
 }));
-vi.mock("$lib/codeApi", () => ({
+vi.mock("#lib/codeApi.ts", () => ({
 	CodeApiError: class CodeApiError extends Error {},
 	FileConflictError: class FileConflictError extends Error {},
 	...api,

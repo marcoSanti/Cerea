@@ -23,28 +23,28 @@ vi.mock("./conversationFiles", async (importOriginal) => ({
 	listFileVersions: mocks.listing,
 	branchOfCall: async () => undefined,
 }));
-vi.mock("$lib/server/files/extractDocument", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/server/files/extractDocument")>()),
+vi.mock("#lib/server/files/extractDocument.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/server/files/extractDocument.ts")>()),
 	extractDocument: mocks.extract,
 	resolvedReader: async ({ readerModel }: { readerModel?: string | null }) =>
 		readerModel?.trim() || "default-ocr",
 	readerSelectsPages: mocks.selects,
 	directOcrConfigured: mocks.direct,
 }));
-vi.mock("$lib/server/files/pdfPageCount", () => ({ pdfPageCount: mocks.pageCount }));
-vi.mock("$lib/server/files/withholdRefusedImages", () => ({
+vi.mock("#lib/server/files/pdfPageCount.ts", () => ({ pdfPageCount: mocks.pageCount }));
+vi.mock("#lib/server/files/withholdRefusedImages.ts", () => ({
 	withholdStoredFile: mocks.withholdStored,
 }));
-vi.mock("$lib/server/execution/deliverables", () => ({
+vi.mock("#lib/server/execution/deliverables.ts", () => ({
 	withholdDeliverable: mocks.withholdOutput,
 }));
-vi.mock("$lib/server/files/downloadFile", () => ({ downloadFile: mocks.download }));
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/files/downloadFile.ts", () => ({ downloadFile: mocks.download }));
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 // The cache's own store, in memory (its real read/write is tested in extractCache.spec.ts): one entry per
 // put, merged on read, keyed like the real one, so "no duplicate entries" is checkable.
-vi.mock("$lib/server/files/extractCache", () => ({
+vi.mock("#lib/server/files/extractCache.ts", () => ({
 	getCachedExtraction: async (c: string, sha: string, r: string) => {
 		const entries = mocks.blobs.filter((b) => b.key.startsWith(`${c}|${sha}|${r}|`));
 		if (entries.length === 0) return null;

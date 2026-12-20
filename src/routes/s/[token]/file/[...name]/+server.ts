@@ -6,11 +6,11 @@
  */
 import type { RequestHandler } from "./$types";
 import { Readable } from "node:stream";
-import { collections } from "$lib/server/database";
-import { isBlobNotFound } from "$lib/server/blobs/types";
-import { findActiveShare } from "$lib/server/sharing/shares";
-import { accessFor, notAvailable } from "$lib/server/sharing/serve";
-import { attachmentHeaders, downloadName } from "$lib/server/sharing/pages";
+import { collections } from "#lib/server/database.ts";
+import { isBlobNotFound } from "#lib/server/blobs/types.ts";
+import { findActiveShare } from "#lib/server/sharing/shares.ts";
+import { accessFor, notAvailable } from "#lib/server/sharing/serve.ts";
+import { attachmentHeaders, downloadName } from "#lib/server/sharing/pages.ts";
 
 export const GET: RequestHandler = async (event) => {
 	const { token, name } = event.params;

@@ -1,5 +1,5 @@
 import { base } from "$app/paths";
-import type { ArtifactEdit } from "$lib/types/Message";
+import type { ArtifactEdit } from "#lib/types/Message.ts";
 
 /**
  * The client side of the artifact-edit protocol (`routes/conversation/[id]/artifact-edit`) for an

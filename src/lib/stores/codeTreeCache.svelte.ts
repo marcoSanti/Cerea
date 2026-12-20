@@ -1,12 +1,12 @@
 import { browser } from "$app/environment";
-import { clearFileTabs } from "$lib/stores/codeFileTabs";
-import type { CodeAgentSession, CodeWorkspace } from "$lib/types/CodeAgent";
-import { listAgents, listWorkspaces } from "$lib/codeApi";
-import { reconcileById } from "$lib/utils/reconcileById";
-import { clearCodeDeviceList } from "$lib/stores/codeDeviceList.svelte";
-import { codeEnrollment } from "$lib/stores/codeEnrollment.svelte";
-import { onCodeReauth } from "$lib/stores/codeReauth.svelte";
-import { visibleInterval } from "$lib/utils/visibleInterval";
+import { clearFileTabs } from "#lib/stores/codeFileTabs.ts";
+import type { CodeAgentSession, CodeWorkspace } from "#lib/types/CodeAgent.ts";
+import { listAgents, listWorkspaces } from "#lib/codeApi.ts";
+import { reconcileById } from "#lib/utils/reconcileById.ts";
+import { clearCodeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
+import { codeEnrollment } from "#lib/stores/codeEnrollment.svelte.ts";
+import { onCodeReauth } from "#lib/stores/codeReauth.svelte.ts";
+import { visibleInterval } from "#lib/utils/visibleInterval.ts";
 
 /** One paired device's live subtree, read through the proxy. */
 export interface DeviceSubtree {

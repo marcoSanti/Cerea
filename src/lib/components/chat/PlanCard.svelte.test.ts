@@ -1,8 +1,8 @@
 import PlanCard from "./PlanCard.svelte";
 import { render } from "vitest-browser-svelte";
 import { describe, expect, it, vi } from "vitest";
-import { MessageUpdateType, type MessagePlanUpdate } from "$lib/types/MessageUpdate";
-import type { PlanStep } from "$lib/types/Plan";
+import { MessageUpdateType, type MessagePlanUpdate } from "#lib/types/MessageUpdate.ts";
+import type { PlanStep } from "#lib/types/Plan.ts";
 
 const steps: PlanStep[] = [
 	{ step: "Read the existing types", status: "completed" },

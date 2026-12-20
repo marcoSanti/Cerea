@@ -9,7 +9,7 @@
  * hit, say) simply has no snippet.
  */
 
-import { MAX_TITLE_QUERY_LENGTH } from "$lib/constants/pagination";
+import { MAX_TITLE_QUERY_LENGTH } from "#lib/constants/pagination.ts";
 
 export interface ContentSnippet {
 	/** Message text around the first match, markdown roughly stripped. */

@@ -2,11 +2,11 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { page } from "vitest/browser";
 import { createRawSnippet } from "svelte";
 import { render } from "vitest-browser-svelte";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import TogglePill from "./TogglePill.svelte";
 import AgentComposer from "./code/AgentComposer.svelte";
 import { PILL_BASE, PILL_PRESSED, PILL_REST } from "./composerPill";
-import type { CodeAgentSession } from "$lib/types/CodeAgent";
+import type { CodeAgentSession } from "#lib/types/CodeAgent.ts";
 
 /**
  * Drift guard. The agent composer's pickers once kept a private copy of
@@ -17,8 +17,8 @@ import type { CodeAgentSession } from "$lib/types/CodeAgent";
 vi.mock("$env/dynamic/public", () => ({
 	env: { PUBLIC_APP_ASSETS: "chatui", PUBLIC_APP_NAME: "chat-ui" },
 }));
-vi.mock("$lib/codeApi", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/codeApi")>()),
+vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/codeApi.ts")>()),
 	listAgentCommands: async () => ({ commands: [] }),
 	listProviderModes: async () => ({
 		modes: [{ id: "build", label: "Build", description: "" }],

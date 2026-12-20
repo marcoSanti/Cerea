@@ -4,8 +4,8 @@
  */
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { z } from "zod";
-import { requireBrowserUse } from "$lib/server/browser/gate";
-import { setDefaultDevice } from "$lib/server/browser/machineChoice";
+import { requireBrowserUse } from "#lib/server/browser/gate.ts";
+import { setDefaultDevice } from "#lib/server/browser/machineChoice.ts";
 
 const bodySchema = z.object({ deviceId: z.string().min(1).max(64).nullable() });
 

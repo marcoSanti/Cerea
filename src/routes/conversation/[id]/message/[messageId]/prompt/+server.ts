@@ -1,10 +1,10 @@
-import { buildPrompt } from "$lib/buildPrompt";
-import { authCondition } from "$lib/server/auth";
-import { collections } from "$lib/server/database";
-import { modelsFor } from "$lib/server/visibleModels";
-import { conversationOwnerFilter, resolveConversationModel } from "$lib/server/customModels";
-import { buildSubtree } from "$lib/utils/tree/buildSubtree";
-import { isMessageId } from "$lib/utils/tree/isMessageId";
+import { buildPrompt } from "#lib/buildPrompt.ts";
+import { authCondition } from "#lib/server/auth.ts";
+import { collections } from "#lib/server/database.ts";
+import { modelsFor } from "#lib/server/visibleModels.ts";
+import { conversationOwnerFilter, resolveConversationModel } from "#lib/server/customModels.ts";
+import { buildSubtree } from "#lib/utils/tree/buildSubtree.ts";
+import { isMessageId } from "#lib/utils/tree/isMessageId.ts";
 import { error } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
 

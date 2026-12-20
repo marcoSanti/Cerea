@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, beforeEach } from "vitest";
 import superjson from "superjson";
-import { collections, ready } from "$lib/server/database";
-import { authCondition } from "$lib/server/auth";
+import { collections, ready } from "#lib/server/database.ts";
+import { authCondition } from "#lib/server/auth.ts";
 import { createTestUser, cleanupTestData } from "./testHelpers";
 import { GET, POST } from "../../../../routes/api/v2/user/settings/+server";
 

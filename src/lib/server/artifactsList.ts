@@ -1,8 +1,8 @@
-import { withArtifactEdits } from "$lib/server/artifactEdits/rows";
+import { withArtifactEdits } from "#lib/server/artifactEdits/rows.ts";
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { artifactFileName, collectArtifacts } from "$lib/utils/artifacts";
-import type { Message } from "$lib/types/Message";
+import { collections } from "#lib/server/database.ts";
+import { artifactFileName, collectArtifacts } from "#lib/utils/artifacts.ts";
+import type { Message } from "#lib/types/Message.ts";
 
 /**
  * What the Artifacts tabs list (a project's, or the chats that are in no

@@ -15,14 +15,14 @@ import { createReadStream } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { Readable } from "node:stream";
-import { config } from "$lib/server/config";
-import { GALOPIN_IMAGE, OPENCODE_VERSION } from "$lib/codeEnrollCommand";
-import { APP_VERSION } from "$lib/utils/appVersion";
+import { config } from "#lib/server/config.ts";
+import { GALOPIN_IMAGE, OPENCODE_VERSION } from "#lib/codeEnrollCommand.ts";
+import { APP_VERSION } from "#lib/utils/appVersion.ts";
 import upgradeFunctions from "./galopinUpgrade.sh?raw";
 import installBody from "./galopinInstall.sh?raw";
-import { GOOSE_SHA256, GOOSE_VERSION } from "$lib/gooseVersion";
-import { OPENCODE_SHA256 } from "$lib/opencodeVersion";
-import { VIBE_LOCK_SHA256, VIBE_VERSION } from "$lib/vibeVersion";
+import { GOOSE_SHA256, GOOSE_VERSION } from "#lib/gooseVersion.ts";
+import { OPENCODE_SHA256 } from "#lib/opencodeVersion.ts";
+import { VIBE_LOCK_SHA256, VIBE_VERSION } from "#lib/vibeVersion.ts";
 
 export const GALOPIN_TARGETS = [
 	"linux-amd64",

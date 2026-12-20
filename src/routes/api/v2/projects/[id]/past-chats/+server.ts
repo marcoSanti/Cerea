@@ -5,10 +5,10 @@
  */
 
 import { error, json, type RequestHandler } from "@sveltejs/kit";
-import { knowledgeEnabled } from "$lib/server/knowledgeEnabled";
-import { requireProjectAccess } from "$lib/server/projects";
-import { pastChatsIndex } from "$lib/server/knowledge/pastChats";
-import { KnowledgeError } from "$lib/server/knowledge/service";
+import { knowledgeEnabled } from "#lib/server/knowledgeEnabled.ts";
+import { requireProjectAccess } from "#lib/server/projects.ts";
+import { pastChatsIndex } from "#lib/server/knowledge/pastChats.ts";
+import { KnowledgeError } from "#lib/server/knowledge/service.ts";
 
 export const GET: RequestHandler = async ({ locals, params }) => {
 	const { project, owned } = await requireProjectAccess(locals, params.id);
@@ -34,7 +34,7 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
 			error(404, "Past chats are not searchable in this project yet.");
 		}
 		try {
-			const { createMemoryBase } = await import("$lib/server/projects");
+			const { createMemoryBase } = await import("#lib/server/projects.ts");
 			const id = await createMemoryBase(project, {
 				embeddingModel: body.embedding_model,
 				token: locals.token,
@@ -45,7 +45,7 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
 			throw err;
 		}
 	}
-	const { callerFrom, reindex } = await import("$lib/server/knowledge/service");
+	const { callerFrom, reindex } = await import("#lib/server/knowledge/service.ts");
 	try {
 		await reindex(project.memoryBaseId, await callerFrom(locals), locals.token, {
 			...(typeof body?.embedding_model === "string"

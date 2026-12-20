@@ -1,12 +1,12 @@
-import { config } from "$lib/server/config";
+import { config } from "#lib/server/config.ts";
 import {
 	gatewayServerTurnCheck,
 	gatewaySessionCheck,
 	recentValidGatewayOutcome,
 	recentValidGatewayOutcomeForUser,
-} from "$lib/server/gatewaySession";
-import { isGatewayPreset } from "$lib/server/identity/gatewayLogin";
-import { schedulesEnabled } from "$lib/server/schedules/limits";
+} from "#lib/server/gatewaySession.ts";
+import { isGatewayPreset } from "#lib/server/identity/gatewayLogin.ts";
+import { schedulesEnabled } from "#lib/server/schedules/limits.ts";
 
 /**
  * The deployment switch for the `/code` remote-agent panel
@@ -19,7 +19,7 @@ import { schedulesEnabled } from "$lib/server/schedules/limits";
  * as a backstop.
  *
  * The machine dials out to this deployment itself — no relay, and nothing
- * capability-bearing at rest in Cerea (`$lib/server/code/machines.ts`,
+ * capability-bearing at rest in Cerea (`#lib/server/code/machines.ts`,
  * `reports/2026-09-24-thin-agent-protocol.md`).
  */
 export function codeAgentsEnabled(): boolean {

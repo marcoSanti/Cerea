@@ -1,19 +1,19 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-vi.mock("$lib/server/knowledge/readers", () => ({
+vi.mock("#lib/server/knowledge/readers.ts", () => ({
 	readerModelsFor: async () => [
 		{ id: "markitdown", local: true },
 		{ id: "mistral-ocr", local: false },
 	],
 }));
-vi.mock("$lib/server/files/extractDocument", () => ({
+vi.mock("#lib/server/files/extractDocument.ts", () => ({
 	resolveExtractorModel: async () => "markitdown",
 }));
 
-import { collections, ready } from "$lib/server/database";
-import { cleanupTestData, createTestUser } from "$lib/server/api/__tests__/testHelpers";
-import { testRequest } from "$lib/server/__tests__/testRequest";
-import { userDocumentReader } from "$lib/server/files/userReader";
+import { collections, ready } from "#lib/server/database.ts";
+import { cleanupTestData, createTestUser } from "#lib/server/api/__tests__/testHelpers.ts";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
+import { userDocumentReader } from "#lib/server/files/userReader.ts";
 import { GET, PUT } from "./+server";
 
 beforeAll(async () => {

@@ -5,8 +5,8 @@
  */
 import { error, type RequestHandler } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
-import { authCondition } from "$lib/server/auth";
-import { latestArtifactFile } from "$lib/server/artifactsList";
+import { authCondition } from "#lib/server/auth.ts";
+import { latestArtifactFile } from "#lib/server/artifactsList.ts";
 
 export const GET: RequestHandler = async ({ locals, url }) => {
 	if (!locals.user && !locals.sessionId) error(401, "Login required");

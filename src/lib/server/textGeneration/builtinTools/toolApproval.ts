@@ -1,15 +1,15 @@
 import { randomUUID } from "crypto";
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
 import type {
 	ElicitationRequestPayload,
 	QueuedApprovalCall,
 	SubAgentAsk,
-} from "$lib/types/McpElicitation";
-import type { ElicitationSink } from "$lib/server/mcp/elicitation";
-import { getElicitationTimeoutMs } from "$lib/server/mcp/elicitationConfig";
-import { MessageElicitationUpdateType, MessageUpdateType } from "$lib/types/MessageUpdate";
+} from "#lib/types/McpElicitation.ts";
+import type { ElicitationSink } from "#lib/server/mcp/elicitation.ts";
+import { getElicitationTimeoutMs } from "#lib/server/mcp/elicitationConfig.ts";
+import { MessageElicitationUpdateType, MessageUpdateType } from "#lib/types/MessageUpdate.ts";
 
 /** Scopes offered by the tool-approval card (ADR 0075). */
 export const TOOL_APPROVAL_SCOPE_FIELD = "scope";

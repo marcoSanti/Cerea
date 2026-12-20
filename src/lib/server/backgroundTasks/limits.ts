@@ -6,8 +6,8 @@
  * `CHAT_SCHEDULES_ENABLED=false` (the background-work kill switch) also stops tasks being offered.
  */
 
-import { config } from "$lib/server/config";
-import { schedulesEnabled } from "$lib/server/schedules/limits";
+import { config } from "#lib/server/config.ts";
+import { schedulesEnabled } from "#lib/server/schedules/limits.ts";
 
 export const DEFAULT_MAX_RUNNING_TASKS_PER_USER = 3;
 

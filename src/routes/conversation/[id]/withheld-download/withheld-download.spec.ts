@@ -3,17 +3,17 @@
  * token, a GET spends it. Real bucket and database.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import {
 	cleanupTestData,
 	createTestConversation,
 	createTestUser,
-} from "$lib/server/api/__tests__/testHelpers";
-import { uploadFile } from "$lib/server/files/uploadFile";
-import { deleteConversationAttachments } from "$lib/server/files/deleteConversationAttachments";
-import { downloadFile } from "$lib/server/files/downloadFile";
-import { withholdStoredFile } from "$lib/server/files/withholdRefusedImages";
-import type { MessageFile } from "$lib/types/Message";
+} from "#lib/server/api/__tests__/testHelpers.ts";
+import { uploadFile } from "#lib/server/files/uploadFile.ts";
+import { deleteConversationAttachments } from "#lib/server/files/deleteConversationAttachments.ts";
+import { downloadFile } from "#lib/server/files/downloadFile.ts";
+import { withholdStoredFile } from "#lib/server/files/withholdRefusedImages.ts";
+import type { MessageFile } from "#lib/types/Message.ts";
 import { GET, POST } from "./+server";
 
 beforeAll(async () => {

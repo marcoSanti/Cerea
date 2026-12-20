@@ -5,12 +5,12 @@
  */
 import { ObjectId } from "mongodb";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { collections, ready } from "$lib/server/database";
-import { observeMachineEvent } from "$lib/server/push/watch";
-import { withReviewNote } from "$lib/server/code/machineTimeline";
-import { MachineLink } from "$lib/server/code/machines";
-import { isAskHeld } from "$lib/server/review/wording";
-import { testRequest } from "$lib/server/__tests__/testRequest";
+import { collections, ready } from "#lib/server/database.ts";
+import { observeMachineEvent } from "#lib/server/push/watch.ts";
+import { withReviewNote } from "#lib/server/code/machineTimeline.ts";
+import { MachineLink } from "#lib/server/code/machines.ts";
+import { isAskHeld } from "#lib/server/review/wording.ts";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
 import { POST as settingsPOST } from "../../../routes/api/v2/user/settings/+server";
 import {
 	answer,
@@ -29,10 +29,10 @@ import {
 import { observeRelayAsk, primeRelayCards } from "./relay/cards";
 import { isRelayAsk, relayViewFor, resetRelayViews, views } from "./relay/views";
 import { LIMITS } from "./relay/limits";
-import type { Envelope, PermissionRequest } from "$lib/types/machineProtocol";
+import type { Envelope, PermissionRequest } from "#lib/types/machineProtocol.ts";
 
-vi.mock("$lib/server/codeEnabled", async (original) => ({
-	...(await original<typeof import("$lib/server/codeEnabled")>()),
+vi.mock("#lib/server/codeEnabled.ts", async (original) => ({
+	...(await original<typeof import("#lib/server/codeEnabled.ts")>()),
 	codeRelayedCoordinationEnabled: () => true,
 }));
 

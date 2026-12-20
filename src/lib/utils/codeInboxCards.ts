@@ -1,10 +1,10 @@
 import { base } from "$app/paths";
-import type { ElicitationField, ElicitationRequestPayload } from "$lib/types/McpElicitation";
-import type { PermissionRequest, Question } from "$lib/types/machineProtocol";
+import type { ElicitationField, ElicitationRequestPayload } from "#lib/types/McpElicitation.ts";
+import type { PermissionRequest, Question } from "#lib/types/machineProtocol.ts";
 
 /**
  * The Needs-you inbox's card payloads — the client-safe half of
- * `$lib/server/code/machineTimeline.ts`'s own mapping.
+ * `#lib/server/code/machineTimeline.ts`'s own mapping.
  *
  * The SAME card components the agent transcript uses (`ToolApprovalCard`
  * for a permission, `AskQuestion` for a question) render from

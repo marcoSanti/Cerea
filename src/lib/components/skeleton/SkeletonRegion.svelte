@@ -12,7 +12,7 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
 	import SkeletonBusy from "./SkeletonBusy.svelte";
-	import { delayedLoading } from "$lib/utils/delayedLoading.svelte";
+	import { delayedLoading } from "#lib/utils/delayedLoading.svelte.ts";
 
 	interface Props {
 		loading: boolean;

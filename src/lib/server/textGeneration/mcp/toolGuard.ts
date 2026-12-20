@@ -1,4 +1,4 @@
-import type { MessageUpdate } from "$lib/types/MessageUpdate";
+import type { MessageUpdate } from "#lib/types/MessageUpdate.ts";
 
 /**
  * A gate on outbound MCP tool calls, consulted by `executeToolCalls` around

@@ -1,7 +1,7 @@
 /**
  * The browser-side half of the terminal binary codec (PROTOCOL.md §9.2).
  * Wire-identical to `encodeBinaryFrame`/`decodeBinaryFrame` in
- * `$lib/types/machineProtocol.ts`, but built on `Uint8Array`/`DataView`
+ * `#lib/types/machineProtocol.ts`, but built on `Uint8Array`/`DataView`
  * rather than Node's `Buffer` — that module is also imported for its types
  * by server-only code, and pulling `Buffer` into the client bundle would
  * need a polyfill this deployment does not otherwise carry. Two small,
@@ -13,7 +13,7 @@ import {
 	BIN_TERM_INPUT,
 	BIN_TERM_ACK,
 	MAX_CHANNEL_ID_LEN,
-} from "$lib/types/machineProtocol";
+} from "#lib/types/machineProtocol.ts";
 
 export { BIN_TERM_OUTPUT, BIN_TERM_INPUT, BIN_TERM_ACK };
 

@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { page as browserPage } from "vitest/browser";
-import { renderWithApp, unmountRendered } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp, unmountRendered } from "#lib/components/__tests__/renderWithApp.ts";
 import NeedsYouInbox from "./NeedsYouInbox.svelte";
-import { codeDeviceList } from "$lib/stores/codeDeviceList.svelte";
-import { MessageElicitationUpdateType, MessageUpdateType } from "$lib/types/MessageUpdate";
+import { codeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
+import { MessageElicitationUpdateType, MessageUpdateType } from "#lib/types/MessageUpdate.ts";
 import { livePage } from "./codeNavPage.svelte";
 import { flushSync } from "svelte";
 
@@ -45,8 +45,8 @@ vi.mock("$env/dynamic/public", () => ({
 	env: { PUBLIC_APP_ASSETS: "chatui", PUBLIC_APP_NAME: "chat-ui" },
 }));
 
-vi.mock("$lib/codeApi", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/codeApi")>()),
+vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/codeApi.ts")>()),
 	listPendingApprovals: async (deviceId: string) =>
 		JSON.parse(
 			JSON.stringify(fake.pendingByDevice[deviceId] ?? { permissions: [], questions: [] })
@@ -68,7 +68,7 @@ vi.mock("$lib/codeApi", async (importOriginal) => ({
 	},
 }));
 
-vi.mock("$lib/codeAgentStream", () => ({
+vi.mock("#lib/codeAgentStream.ts", () => ({
 	agentStreamUrl: () => "",
 	async *codeAgentStream(_device: string, agent: string, signal: AbortSignal) {
 		if ((fake.streamFrames[agent] ?? []).length > 0) {

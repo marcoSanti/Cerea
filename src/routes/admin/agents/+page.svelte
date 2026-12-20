@@ -4,8 +4,8 @@
 	Resources, Agents. Stacked as sections of one tab, like Assistant, so more can be added.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import AgentReviewSection from "$lib/components/admin/AgentReviewSection.svelte";
+	import { m } from "#lib/paraglide/messages.js";
+	import AgentReviewSection from "#lib/components/admin/AgentReviewSection.svelte";
 </script>
 
 <svelte:head><title>{m["admin.auto.page_title"]()}</title></svelte:head>

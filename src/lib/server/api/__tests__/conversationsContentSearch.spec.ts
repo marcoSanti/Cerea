@@ -1,18 +1,18 @@
 import { describe, expect, it, afterEach, beforeAll } from "vitest";
 import superjson from "superjson";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import {
 	CONVERSATION_TEXT_INDEX_KEYS,
 	CONVERSATION_TEXT_INDEX_OPTIONS,
-} from "$lib/server/conversationTextIndex";
-import { CONV_NUM_PER_PAGE } from "$lib/constants/pagination";
+} from "#lib/server/conversationTextIndex.ts";
+import { CONV_NUM_PER_PAGE } from "#lib/constants/pagination.ts";
 import {
 	createTestLocals,
 	createTestUser,
 	createTestConversation,
 	cleanupTestData,
 } from "./testHelpers";
-import { testRequest } from "$lib/server/__tests__/testRequest";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
 import { GET } from "../../../../routes/api/v2/conversations/+server";
 
 interface Row {

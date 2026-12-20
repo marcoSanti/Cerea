@@ -1,4 +1,4 @@
-import { isPlaywrightConfig } from "$lib/server/browser/playwrightHints";
+import { isPlaywrightConfig } from "#lib/server/browser/playwrightHints.ts";
 import type { McpToolMapping } from "./tools";
 
 /**

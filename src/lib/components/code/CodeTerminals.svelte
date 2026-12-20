@@ -5,7 +5,7 @@
 	per-machine acknowledgement; CodeTerminal.svelte owns one live view.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { untrack } from "svelte";
 	import LucidePlus from "~icons/lucide/plus";
 	import LucideX from "~icons/lucide/x";
@@ -18,8 +18,8 @@
 		openTerminal as apiOpenTerminal,
 		renameTerminal,
 		closeTerminal as apiCloseTerminal,
-	} from "$lib/codeApi";
-	import type { Terminal } from "$lib/types/machineProtocol";
+	} from "#lib/codeApi.ts";
+	import type { Terminal } from "#lib/types/machineProtocol.ts";
 
 	interface Props {
 		deviceId: string;

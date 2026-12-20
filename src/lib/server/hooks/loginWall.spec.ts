@@ -18,8 +18,8 @@ import type { RequestEvent, RequestHandler } from "@sveltejs/kit";
 
 type RouteId = RequestEvent["route"]["id"];
 
-vi.mock("$lib/server/auth", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/server/auth")>()),
+vi.mock("#lib/server/auth.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/server/auth.ts")>()),
 	loginEnabled: true,
 	// The real one runs OIDC discovery over the network; what matters here is
 	// only that the wall sent the page to sign-in instead of to its handler.
@@ -27,11 +27,12 @@ vi.mock("$lib/server/auth", async (importOriginal) => ({
 		new Response(null, { status: 302, headers: { location: "https://idp.invalid/authorize" } }),
 }));
 
-const { testRequest } = await import("$lib/server/__tests__/testRequest");
+const { testRequest } = await import("#lib/server/__tests__/testRequest.ts");
 const { SIGNED_OUT_GET_ROUTES } = await import("./handle");
-const database = await import("$lib/server/database");
+const database = await import("#lib/server/database.ts");
 const { ready } = database;
-const { createTestUser, cleanupTestData } = await import("$lib/server/api/__tests__/testHelpers");
+const { createTestUser, cleanupTestData } =
+	await import("#lib/server/api/__tests__/testHelpers.ts");
 
 const ROUTES_DIR = fileURLToPath(new URL("../../../routes", import.meta.url));
 

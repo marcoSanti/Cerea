@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { page as browserPage, userEvent } from "vitest/browser";
-import { renderWithApp, unmountRendered } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp, unmountRendered } from "#lib/components/__tests__/renderWithApp.ts";
 import PairDeviceDialog from "./PairDeviceDialog.svelte";
-import { buildDockerCommand, buildEnrollCommand, GALOPIN_IMAGE } from "$lib/codeEnrollCommand";
-import { APP_VERSION } from "$lib/utils/appVersion";
-import { ENROLL_FLAGS } from "$lib/enrollFlags";
-import { FLAG_CONTROLS, exposedFlags } from "$lib/codeEnrollPolicy";
+import { buildDockerCommand, buildEnrollCommand, GALOPIN_IMAGE } from "#lib/codeEnrollCommand.ts";
+import { APP_VERSION } from "#lib/utils/appVersion.ts";
+import { ENROLL_FLAGS } from "#lib/enrollFlags.ts";
+import { FLAG_CONTROLS, exposedFlags } from "#lib/codeEnrollPolicy.ts";
 
 /**
  * The enrollment dialog prints the command a person runs on their machine,
@@ -23,8 +23,8 @@ vi.mock("$env/dynamic/public", () => ({
 
 const listed = vi.hoisted(() => ({ devices: [] as Array<Record<string, unknown>> }));
 
-vi.mock("$lib/codeApi", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/codeApi")>()),
+vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/codeApi.ts")>()),
 	listDevices: async () => ({ devices: listed.devices }),
 }));
 

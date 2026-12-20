@@ -6,25 +6,25 @@ import {
 	custom,
 	generators,
 } from "openid-client";
-import { fillLogoutTemplate } from "$lib/server/oidcLogout";
+import { fillLogoutTemplate } from "#lib/server/oidcLogout.ts";
 import type { RequestEvent } from "@sveltejs/kit";
 import { addHours, addWeeks, differenceInMinutes, subMinutes } from "date-fns";
-import { config } from "$lib/server/config";
-import { discoverViaInternal, withForwardedHeaders } from "$lib/server/oidcBackchannel";
-import { forgetGatewaySession, gatewaySessionCheck } from "$lib/server/gatewaySession";
-import { sha256 } from "$lib/utils/sha256";
+import { config } from "#lib/server/config.ts";
+import { discoverViaInternal, withForwardedHeaders } from "#lib/server/oidcBackchannel.ts";
+import { forgetGatewaySession, gatewaySessionCheck } from "#lib/server/gatewaySession.ts";
+import { sha256 } from "#lib/utils/sha256.ts";
 import { z } from "zod";
 import { dev } from "$app/environment";
 import { redirect, type Cookies } from "@sveltejs/kit";
-import { collections } from "$lib/server/database";
+import { collections } from "#lib/server/database.ts";
 import JSON5 from "json5";
-import { logger } from "$lib/server/logger";
+import { logger } from "#lib/server/logger.ts";
 import { adminTokenManager } from "./adminToken";
-import type { User } from "$lib/types/User";
-import type { Session } from "$lib/types/Session";
+import type { User } from "#lib/types/User.ts";
+import type { Session } from "#lib/types/Session.ts";
 import { base } from "$app/paths";
-import { acquireLock, isDBLocked, releaseLock } from "$lib/migrations/lock";
-import { Semaphores } from "$lib/types/Semaphore";
+import { acquireLock, isDBLocked, releaseLock } from "#lib/migrations/lock.ts";
+import { Semaphores } from "#lib/types/Semaphore.ts";
 
 export interface OIDCSettings {
 	redirectURI: string;
@@ -179,7 +179,7 @@ async function refreshSessionViaGrant(
 	current: NonNullable<Session["oauth"]>
 ): Promise<Session["oauth"] | "refused" | undefined> {
 	if (!userId) return undefined;
-	const grants = await import("$lib/server/schedules/grants");
+	const grants = await import("#lib/server/schedules/grants.ts");
 	if (!(await grants.hasGrant(userId))) return undefined;
 	try {
 		const access = await grants.accessTokenFor(userId, {

@@ -3,7 +3,7 @@
 	creates one; see `ProjectPage`.
 -->
 <script lang="ts">
-	import ProjectsManager from "$lib/components/projects/ProjectsManager.svelte";
+	import ProjectsManager from "#lib/components/projects/ProjectsManager.svelte";
 </script>
 
 <ProjectsManager />

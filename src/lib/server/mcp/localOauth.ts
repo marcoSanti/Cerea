@@ -13,12 +13,12 @@
 
 import { ObjectId } from "mongodb";
 import { base } from "$app/paths";
-import { config } from "$lib/server/config";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import { isMachineOnline, MachineLink } from "$lib/server/code/machines";
-import { localConnectorsEnabled } from "$lib/server/codeEnabled";
-import { OpError } from "$lib/types/machineProtocol";
+import { config } from "#lib/server/config.ts";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import { isMachineOnline, MachineLink } from "#lib/server/code/machines.ts";
+import { localConnectorsEnabled } from "#lib/server/codeEnabled.ts";
+import { OpError } from "#lib/types/machineProtocol.ts";
 import { localConnectorId, parseLocalConnectorId } from "./localUrl";
 import { resetLocalListCache } from "./local";
 

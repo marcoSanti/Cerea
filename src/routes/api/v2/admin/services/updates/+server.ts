@@ -4,8 +4,8 @@
  */
 
 import { json, type RequestHandler } from "@sveltejs/kit";
-import { requireAdmin } from "$lib/server/admin";
-import { checkForUpdates } from "$lib/server/services/updates";
+import { requireAdmin } from "#lib/server/admin.ts";
+import { checkForUpdates } from "#lib/server/services/updates.ts";
 
 export const POST: RequestHandler = async ({ locals }) => {
 	await requireAdmin(locals);

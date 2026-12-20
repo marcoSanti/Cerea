@@ -10,7 +10,7 @@
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { collections } from "$lib/server/database";
+import { collections } from "#lib/server/database.ts";
 import {
 	baseKey,
 	connectorKey,
@@ -19,8 +19,8 @@ import {
 	MAX_SWITCHES,
 	policyIn,
 	setSwitch,
-} from "$lib/server/mcp/deploymentModes";
-import { getMcpServers } from "$lib/server/mcp/registry";
+} from "#lib/server/mcp/deploymentModes.ts";
+import { getMcpServers } from "#lib/server/mcp/registry.ts";
 
 const body = z.object({ key: z.string().min(1).max(512), enabled: z.boolean() });
 
@@ -45,7 +45,7 @@ export const PUT: RequestHandler = async ({ locals, request }) => {
 		if (key !== connectorKey(id)) error(404, "No such connector.");
 	} else if (isLocalKey(key)) {
 		// Only a server on one of this person's own machines.
-		const { localConnectorViews } = await import("$lib/server/mcp/local");
+		const { localConnectorViews } = await import("#lib/server/mcp/local.ts");
 		if (!(await localConnectorViews(user._id)).some((view) => view.key === key)) {
 			error(404, "No such connector.");
 		}

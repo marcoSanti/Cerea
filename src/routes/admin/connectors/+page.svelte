@@ -13,25 +13,25 @@
 	it is a decision rather than an accident.
 -->
 <script lang="ts">
-	import { ConnectorNameTakenError } from "$lib/utils/connectorName";
-	import { delayedLoading } from "$lib/utils/delayedLoading.svelte";
-	import SkeletonBusy from "$lib/components/skeleton/SkeletonBusy.svelte";
-	import SkeletonFormRow from "$lib/components/skeleton/SkeletonFormRow.svelte";
-	import ScopesField from "$lib/components/mcp/ScopesField.svelte";
-	import * as s from "$lib/components/overlay/styles";
+	import { ConnectorNameTakenError } from "#lib/utils/connectorName.ts";
+	import { delayedLoading } from "#lib/utils/delayedLoading.svelte.ts";
+	import SkeletonBusy from "#lib/components/skeleton/SkeletonBusy.svelte";
+	import SkeletonFormRow from "#lib/components/skeleton/SkeletonFormRow.svelte";
+	import ScopesField from "#lib/components/mcp/ScopesField.svelte";
+	import * as s from "#lib/components/overlay/styles.ts";
 	import { onMount } from "svelte";
 	import { base } from "$app/paths";
-	import { m } from "$lib/paraglide/messages";
-	import Rich from "$lib/i18n/Rich.svelte";
+	import { m } from "#lib/paraglide/messages.js";
+	import Rich from "#lib/i18n/Rich.svelte";
 	import LucideTrash2 from "~icons/lucide/trash-2";
 	import LucidePlus from "~icons/lucide/plus";
 	import LucidePencil from "~icons/lucide/pencil";
 	import LucideRefreshCw from "~icons/lucide/refresh-cw";
-	import ConnectorTools from "$lib/components/mcp/ConnectorTools.svelte";
-	import { credentialLikeParams } from "$lib/utils/connectorUrl";
-	import type { ConnectorMode, McpConnectorView } from "$lib/types/McpConnector";
-	import type { MCPServer, MCPTool } from "$lib/types/Tool";
-	import Switch from "$lib/components/Switch.svelte";
+	import ConnectorTools from "#lib/components/mcp/ConnectorTools.svelte";
+	import { credentialLikeParams } from "#lib/utils/connectorUrl.ts";
+	import type { ConnectorMode, McpConnectorView } from "#lib/types/McpConnector.ts";
+	import type { MCPServer, MCPTool } from "#lib/types/Tool.ts";
+	import Switch from "#lib/components/Switch.svelte";
 
 	// Example values and an HTTP header name, not words. i18n: literal
 	const EXAMPLE_URL = "https://mcp.notion.com/mcp";

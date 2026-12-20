@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("$lib/server/codeEnabled", () => ({
+vi.mock("#lib/server/codeEnabled.ts", () => ({
 	codeAgentsEnabled: () => true,
 	codeAgentsAllowedFor: async () => true,
 }));

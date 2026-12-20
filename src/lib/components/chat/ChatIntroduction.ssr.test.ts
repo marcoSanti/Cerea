@@ -1,8 +1,8 @@
 import { render } from "svelte/server";
 import { describe, it, expect, vi } from "vitest";
 import ChatIntroduction from "./ChatIntroduction.svelte";
-import { getConfigManager } from "$lib/utils/PublicConfig.svelte";
-import type { Model } from "$lib/types/Model";
+import { getConfigManager } from "#lib/utils/PublicConfig.svelte.ts";
+import type { Model } from "#lib/types/Model.ts";
 
 // The component tree reads $app/state (page.url, navigating), which is
 // meaningful only inside a live SvelteKit request. A static stand-in keeps

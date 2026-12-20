@@ -1,4 +1,4 @@
-import { PREVIEW_CSP } from "$lib/utils/previewSrcdoc";
+import { PREVIEW_CSP } from "#lib/utils/previewSrcdoc.ts";
 
 /** The headers every print page carries. */
 export const PRINT_HEADERS = {

@@ -1,18 +1,18 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushSync } from "svelte";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import CodeNavTree from "./CodeNavTree.svelte";
-import NavFooter from "$lib/components/nav/NavFooter.svelte";
+import NavFooter from "#lib/components/nav/NavFooter.svelte";
 import { livePage } from "./codeNavPage.svelte";
-import { codeDeviceList } from "$lib/stores/codeDeviceList.svelte";
+import { codeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
 import {
 	clearCodePanelCache,
 	codeTreeCache,
 	dropCachedTree,
 	loadDeviceTree,
-} from "$lib/stores/codeTreeCache.svelte";
-import { clearCodeDeviceList, refreshCodeDevices } from "$lib/stores/codeDeviceList.svelte";
-import { flagCodeReauth, resetCodeReauth } from "$lib/stores/codeReauth.svelte";
+} from "#lib/stores/codeTreeCache.svelte.ts";
+import { clearCodeDeviceList, refreshCodeDevices } from "#lib/stores/codeDeviceList.svelte.ts";
+import { flagCodeReauth, resetCodeReauth } from "#lib/stores/codeReauth.svelte.ts";
 
 /**
  * The sidebar's machines and sessions outlive the tree component: leaving
@@ -35,8 +35,8 @@ vi.mock("$app/state", async () => {
 	};
 });
 
-vi.mock("$lib/codeApi", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/codeApi")>()),
+vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/codeApi.ts")>()),
 	listDevices: apiMock.listDevices,
 	listWorkspaces: apiMock.listWorkspaces,
 	listAgents: apiMock.listAgents,

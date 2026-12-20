@@ -1,7 +1,7 @@
-import { MAX_OTHER_CHARS } from "$lib/types/McpElicitation";
+import { MAX_OTHER_CHARS } from "#lib/types/McpElicitation.ts";
 import { describe, it, expect } from "vitest";
 import { normalizeElicitationRequest, validateElicitationContent } from "./elicitationSchema";
-import type { ElicitationField } from "$lib/types/McpElicitation";
+import type { ElicitationField } from "#lib/types/McpElicitation.ts";
 
 const form = (properties: Record<string, unknown>, required?: string[]) => ({
 	message: "Tell me about yourself",

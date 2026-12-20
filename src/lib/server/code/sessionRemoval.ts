@@ -1,4 +1,4 @@
-import { OpError } from "$lib/types/machineProtocol";
+import { OpError } from "#lib/types/machineProtocol.ts";
 
 /**
  * Archiving or deleting a coding-agent session that is no longer on the computer

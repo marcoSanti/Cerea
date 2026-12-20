@@ -13,12 +13,12 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import { env } from "$env/dynamic/private";
-import { collections, ready } from "$lib/server/database";
-import { callMcpTool } from "$lib/server/mcp/httpClient";
-import { getOpenAiToolsForMcp } from "$lib/server/mcp/tools";
-import { resolveConnectors as resolveSelection } from "$lib/server/mcp/testing/resolveConnectors";
-import { USER_KEYED_COLLECTIONS } from "$lib/server/identity/userKeyedCollections";
-import type { McpConnector, McpConnectorView } from "$lib/types/McpConnector";
+import { collections, ready } from "#lib/server/database.ts";
+import { callMcpTool } from "#lib/server/mcp/httpClient.ts";
+import { getOpenAiToolsForMcp } from "#lib/server/mcp/tools.ts";
+import { resolveConnectors as resolveSelection } from "#lib/server/mcp/testing/resolveConnectors.ts";
+import { USER_KEYED_COLLECTIONS } from "#lib/server/identity/userKeyedCollections.ts";
+import type { McpConnector, McpConnectorView } from "#lib/types/McpConnector.ts";
 import { startMockMcp, type MockMcp } from "../../../../../tests/mock-mcp";
 import { createTestUser, cleanupTestData, type TestUser } from "./testHelpers";
 
@@ -289,12 +289,14 @@ describe("a user's own key", () => {
 	it("is offered no tools to a user without a key, and not at all in the listing the model sees", async () => {
 		const id = await seed({ tools: [{ name: "echo" }] });
 		await setKey(a, id, KEY_A);
-		const locals = await (await import("$lib/server/mcp/selection")).mcpLocalsFor({}, b.user._id);
+		const locals = await (
+			await import("#lib/server/mcp/selection.ts")
+		).mcpLocalsFor({}, b.user._id);
 		expect(locals.connectors.map((x) => x.name)).not.toContain("keyed");
 		expect(locals.blocked).toContainEqual(
 			expect.objectContaining({ name: "keyed", reason: "needs sign-in" })
 		);
-		const own = await (await import("$lib/server/mcp/selection")).mcpLocalsFor({}, a.user._id);
+		const own = await (await import("#lib/server/mcp/selection.ts")).mcpLocalsFor({}, a.user._id);
 		expect(own.connectors.map((x) => x.name)).toContain("keyed");
 	});
 
@@ -369,7 +371,7 @@ describe("a user's own key", () => {
 });
 
 async function sealed(plain: string) {
-	return (await import("$lib/server/mcp/secretBox")).seal(plain);
+	return (await import("#lib/server/mcp/secretBox.ts")).seal(plain);
 }
 
 describe("who sees what", () => {

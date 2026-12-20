@@ -12,16 +12,16 @@
 	`/api/v2/gateway`, which attaches the session's token server-side.
 -->
 <script lang="ts">
-	import { delayedLoading } from "$lib/utils/delayedLoading.svelte";
-	import SkeletonBusy from "$lib/components/skeleton/SkeletonBusy.svelte";
-	import SkeletonCard from "$lib/components/skeleton/SkeletonCard.svelte";
-	import SkeletonRows from "$lib/components/skeleton/SkeletonRows.svelte";
+	import { delayedLoading } from "#lib/utils/delayedLoading.svelte.ts";
+	import SkeletonBusy from "#lib/components/skeleton/SkeletonBusy.svelte";
+	import SkeletonCard from "#lib/components/skeleton/SkeletonCard.svelte";
+	import SkeletonRows from "#lib/components/skeleton/SkeletonRows.svelte";
 	import { onMount, untrack } from "svelte";
 	import { base as appBase } from "$app/paths";
-	import { m } from "$lib/paraglide/messages";
-	import { formatNumber } from "$lib/i18n/format";
-	import FileDrop from "$lib/components/FileDrop.svelte";
-	import { KNOWLEDGE_ACCEPT } from "$lib/constants/mime";
+	import { m } from "#lib/paraglide/messages.js";
+	import { formatNumber } from "#lib/i18n/format.ts";
+	import FileDrop from "#lib/components/FileDrop.svelte";
+	import { KNOWLEDGE_ACCEPT } from "#lib/constants/mime.ts";
 	import {
 		GatewayError,
 		gwDelete,
@@ -32,10 +32,10 @@
 		type KnowledgeDocument,
 		type KnowledgeStatus,
 		type VectorStore,
-	} from "$lib/gateway";
+	} from "#lib/gateway.ts";
 	import LucidePlus from "~icons/lucide/plus";
 	import LucideRefreshCw from "~icons/lucide/refresh-cw";
-	import RowMenu from "$lib/components/nav/RowMenu.svelte";
+	import RowMenu from "#lib/components/nav/RowMenu.svelte";
 	import EmbeddingModelPicker from "./EmbeddingModelPicker.svelte";
 	import DocumentReaderPicker from "./DocumentReaderPicker.svelte";
 	import LucideTrash2 from "~icons/lucide/trash-2";
@@ -48,7 +48,7 @@
 	import LucideEye from "~icons/lucide/eye";
 	import LucideDownload from "~icons/lucide/download";
 	import LucideLibrary from "~icons/lucide/library";
-	import * as s from "$lib/components/overlay/styles";
+	import * as s from "#lib/components/overlay/styles.ts";
 
 	interface Props {
 		/** Open straight onto one base, for `/knowledge/<id>`. */

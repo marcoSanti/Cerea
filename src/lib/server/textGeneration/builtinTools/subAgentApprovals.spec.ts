@@ -10,15 +10,15 @@ import { ObjectId } from "mongodb";
 import type { OpenAI } from "openai";
 
 const mocks = vi.hoisted(() => ({ callMcpTool: vi.fn() }));
-vi.mock("$lib/server/mcp/httpClient", () => ({
+vi.mock("#lib/server/mcp/httpClient.ts", () => ({
 	callMcpTool: mocks.callMcpTool,
 	getMcpToolTimeoutMs: () => 5_000,
 }));
-vi.mock("$lib/server/mcp/clientPool", () => ({ getClient: async () => ({}) }));
+vi.mock("#lib/server/mcp/clientPool.ts", () => ({ getClient: async () => ({}) }));
 
-import { collections, ready } from "$lib/server/database";
-import { endRoundOnStop } from "$lib/server/generation/parkedSweeper";
-import { resumeParkedToolCall } from "$lib/server/mcp/resumeElicitation";
+import { collections, ready } from "#lib/server/database.ts";
+import { endRoundOnStop } from "#lib/server/generation/parkedSweeper.ts";
+import { resumeParkedToolCall } from "#lib/server/mcp/resumeElicitation.ts";
 import { createDelegateTools } from "./delegateTool";
 import { resumeAnsweredSubAgents } from "./subAgentApprovals";
 import type { NestedAgentBuiltinTool, NestedAgentDeps } from "./nestedAgent";
@@ -28,11 +28,11 @@ import {
 	MessageUpdateType,
 	type MessageSubAgentUpdate,
 	type MessageUpdate,
-} from "$lib/types/MessageUpdate";
+} from "#lib/types/MessageUpdate.ts";
 import {
 	isMessageElicitationRequestUpdate,
 	isMessageSubAgentUpdate,
-} from "$lib/utils/messageUpdates";
+} from "#lib/utils/messageUpdates.ts";
 
 await ready;
 

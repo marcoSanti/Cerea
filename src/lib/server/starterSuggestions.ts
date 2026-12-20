@@ -1,4 +1,4 @@
-import { config } from "$lib/server/config";
+import { config } from "#lib/server/config.ts";
 
 /**
  * Whether the empty chat offers its four starter suggestions. Off unless the

@@ -5,9 +5,9 @@
  */
 import { beforeAll, describe, expect, it } from "vitest";
 import type { RequestHandler } from "@sveltejs/kit";
-import { loginEnabled } from "$lib/server/auth";
-import { ready } from "$lib/server/database";
-import { testRequest } from "$lib/server/__tests__/testRequest";
+import { loginEnabled } from "#lib/server/auth.ts";
+import { ready } from "#lib/server/database.ts";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
 import { SIGNED_OUT_GET_ROUTES } from "./handle";
 
 beforeAll(async () => {

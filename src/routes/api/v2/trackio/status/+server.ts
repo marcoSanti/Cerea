@@ -1,7 +1,7 @@
 import { error, type RequestHandler } from "@sveltejs/kit";
-import { superjsonResponse } from "$lib/server/api/utils/superjsonResponse";
-import { config } from "$lib/server/config";
-import { fetchTrackioSpaceStatus } from "$lib/server/trackioSpace";
+import { superjsonResponse } from "#lib/server/api/utils/superjsonResponse.ts";
+import { config } from "#lib/server/config.ts";
+import { fetchTrackioSpaceStatus } from "#lib/server/trackioSpace.ts";
 
 /** `owner/name`, the only shape a Space id takes. */
 const SPACE_ID = /^[A-Za-z0-9][\w.-]*\/[\w.-]+$/;

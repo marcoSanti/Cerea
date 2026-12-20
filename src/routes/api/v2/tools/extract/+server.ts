@@ -15,10 +15,10 @@
  * Failures answer `{ error, kind }` with the helper's user-facing reason and its status.
  */
 import { json, type RequestHandler } from "@sveltejs/kit";
-import { MAX_ATTACHMENT_BYTES } from "$lib/constants/mime";
-import { requireAuth } from "$lib/server/api/utils/requireAuth";
-import { EXTRACT_MAX_SELECTED_PAGES, extractDocumentForUser } from "$lib/server/extractFile";
-import { readerModelsFor } from "$lib/server/knowledge/readers";
+import { MAX_ATTACHMENT_BYTES } from "#lib/constants/mime.ts";
+import { requireAuth } from "#lib/server/api/utils/requireAuth.ts";
+import { EXTRACT_MAX_SELECTED_PAGES, extractDocumentForUser } from "#lib/server/extractFile.ts";
+import { readerModelsFor } from "#lib/server/knowledge/readers.ts";
 import {
 	addToolRunResult,
 	createToolRun,
@@ -28,10 +28,10 @@ import {
 	readToolRunResult,
 	resultKey,
 	toView,
-} from "$lib/server/tools/runs";
-import type { ToolRun } from "$lib/types/ToolRun";
-import { logger } from "$lib/server/logger";
-import { parsePages } from "$lib/server/textGeneration/builtinTools/lookDocTool";
+} from "#lib/server/tools/runs.ts";
+import type { ToolRun } from "#lib/types/ToolRun.ts";
+import { logger } from "#lib/server/logger.ts";
+import { parsePages } from "#lib/server/textGeneration/builtinTools/lookDocTool.ts";
 
 const refuse = (status: number, error: string, kind = "unsupported") =>
 	json({ error, kind }, { status });

@@ -2,9 +2,9 @@ import { env as publicEnv } from "$env/dynamic/public";
 import { env as serverEnv } from "$env/dynamic/private";
 import { building } from "$app/environment";
 import type { Collection } from "mongodb";
-import type { ConfigKey as ConfigKeyType } from "$lib/types/ConfigKey";
-import type { Semaphore } from "$lib/types/Semaphore";
-import { Semaphores } from "$lib/types/Semaphore";
+import type { ConfigKey as ConfigKeyType } from "#lib/types/ConfigKey.ts";
+import type { Semaphore } from "#lib/types/Semaphore.ts";
+import { Semaphores } from "#lib/types/Semaphore.ts";
 
 export type PublicConfigKey = keyof typeof publicEnv;
 const keysFromEnv = { ...publicEnv, ...serverEnv };

@@ -2,7 +2,7 @@ import { currentDateLine } from "./utils/clock";
 import { artifactsEnabledForTurn, artifactsModeForTurn, injectArtifactsPrompt } from "./artifacts";
 import type { ArtifactsMode } from "./artifacts";
 import { injectExecutionPrompt } from "./executionPrompt";
-import { executionBackend } from "$lib/server/codeExecution/backend";
+import { executionBackend } from "#lib/server/codeExecution/backend.ts";
 
 /** A scheduled run has no browser to run Python in: say so, so the model neither tries nor promises it. */
 const NO_EXECUTION_PROMPT = `## Code execution

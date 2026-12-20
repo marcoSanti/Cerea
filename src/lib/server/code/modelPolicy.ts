@@ -1,5 +1,5 @@
-import type { CodeDevice } from "$lib/types/CodeAgent";
-import { isCustomModelId } from "$lib/utils/customModelId";
+import type { CodeDevice } from "#lib/types/CodeAgent.ts";
+import { isCustomModelId } from "#lib/utils/customModelId.ts";
 
 /**
  * Which models the panel may offer and drive on a machine.

@@ -1,13 +1,13 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
 
-import { collections, Database, ready } from "$lib/server/database";
+import { collections, Database, ready } from "#lib/server/database.ts";
 import {
 	type EraseContext,
 	previewErasureCounts,
 	USER_KEYED_COLLECTIONS,
 } from "./userKeyedCollections";
-import { findBlobs, putBlob, removeBlobs } from "$lib/server/blobs/testing";
+import { findBlobs, putBlob, removeBlobs } from "#lib/server/blobs/testing.ts";
 
 const NO_CONVERSATIONS: EraseContext = { conversationIds: [] };
 

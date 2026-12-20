@@ -8,7 +8,7 @@
 
 import { redirect } from "@sveltejs/kit";
 import { base } from "$app/paths";
-import { knowledgeEnabled } from "$lib/server/knowledgeEnabled";
+import { knowledgeEnabled } from "#lib/server/knowledgeEnabled.ts";
 import type { PageServerLoad } from "./$types";
 
 export const load: PageServerLoad = async () => {

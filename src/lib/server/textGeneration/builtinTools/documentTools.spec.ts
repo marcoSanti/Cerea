@@ -3,18 +3,18 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { ObjectId } from "mongodb";
 
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 const config: Record<string, string> = {};
-vi.mock("$lib/server/config", () => ({ config }));
-vi.mock("$lib/server/fetching", () => ({ configuredBackend: () => "direct" }));
+vi.mock("#lib/server/config.ts", () => ({ config }));
+vi.mock("#lib/server/fetching/index.ts", () => ({ configuredBackend: () => "direct" }));
 
 const db = vi.hoisted(() => ({
 	conversation: undefined as { messages: unknown[] } | undefined,
 	outputs: [] as Array<{ name: string; sha256: string; createdAt: Date; conversationId?: unknown }>,
 }));
-vi.mock("$lib/server/database", () => ({
+vi.mock("#lib/server/database.ts", () => ({
 	collections: {
 		conversations: { findOne: vi.fn(async () => db.conversation) },
 		// No live document: the files here have no editor session (ADR 0135).
@@ -57,14 +57,14 @@ const stored = vi.hoisted(() => ({
 	}>,
 	nextSha: "e".repeat(64),
 }));
-vi.mock("$lib/server/files/downloadFile", () => ({
+vi.mock("#lib/server/files/downloadFile.ts", () => ({
 	downloadFile: vi.fn(async (sha: string, conv: { toString(): string } | string) => {
 		const bytes = stored.attachments.get(`${conv.toString()}:${sha}`);
 		if (!bytes) throw new Error("403");
 		return { type: "base64", name: sha, value: bytes.toString("base64"), mime: "x" };
 	}),
 }));
-vi.mock("$lib/server/execution/deliverables", () => ({
+vi.mock("#lib/server/execution/deliverables.ts", () => ({
 	downloadDeliverable: vi.fn(async (_id: unknown, sha: string) => {
 		const buffer = stored.outputs.get(sha);
 		return buffer ? { buffer, name: "n", mime: "m" } : undefined;
@@ -90,9 +90,9 @@ vi.mock("$lib/server/execution/deliverables", () => ({
 const { createDocumentBuiltins, describeOperation, DOC_EDIT_TOOL_NAME, DOC_OUTLINE_TOOL_NAME } =
 	await import("./documentTools");
 const { DOC_READ_TOOL_NAME, getEnabledBuiltinTools } = await import("./index");
-const { getCapabilities, resetCapabilitiesCache } = await import("$lib/server/documents/client");
+const { getCapabilities, resetCapabilitiesCache } = await import("#lib/server/documents/client.ts");
 const { MessageCodeExecutionUpdateType, MessageUpdateType } =
-	await import("$lib/types/MessageUpdate");
+	await import("#lib/types/MessageUpdate.ts");
 
 const SECRET = "s3cret";
 const EDITED = Buffer.from("PK edited docx");

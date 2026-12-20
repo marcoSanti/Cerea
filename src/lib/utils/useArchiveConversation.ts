@@ -11,10 +11,10 @@
  */
 
 import { base } from "$app/paths";
-import { m } from "$lib/paraglide/messages";
-import { useConversationsStore } from "$lib/stores/conversations.svelte";
-import { useNotificationsStore } from "$lib/stores/notifications.svelte";
-import { projectsChanged } from "$lib/stores/projectsRevision";
+import { m } from "#lib/paraglide/messages.js";
+import { useConversationsStore } from "#lib/stores/conversations.svelte.ts";
+import { useNotificationsStore } from "#lib/stores/notifications.svelte.ts";
+import { projectsChanged } from "#lib/stores/projectsRevision.ts";
 
 export function useArchiveConversation() {
 	const convs = useConversationsStore();

@@ -22,8 +22,8 @@
  */
 import { ObjectId } from "mongodb";
 
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
 import { ensureSchema, toUuid, withClient } from "./db";
 
 type One<T> = T | T[];

@@ -1,6 +1,6 @@
-import { fetchPage } from "$lib/server/fetching";
-import { detectGate } from "$lib/server/fetching/pageQuality";
-import { readablePageText } from "$lib/server/fetching/readable";
+import { fetchPage } from "#lib/server/fetching/index.ts";
+import { detectGate } from "#lib/server/fetching/pageQuality.ts";
+import { readablePageText } from "#lib/server/fetching/readable.ts";
 import { canonicalUrl } from "./fetchUrlUtils";
 
 export type StoredFetch = { ok: true; file: File; finalUrl: string } | { ok: false; error: string };

@@ -1,8 +1,8 @@
-import type { ReasoningEffort as Effort } from "$lib/utils/reasoningEfforts";
+import type { ReasoningEffort as Effort } from "#lib/utils/reasoningEfforts.ts";
 import type { ProcessedModel } from "../models";
 import type { Endpoint } from "../endpoints/endpoints";
-import type { Conversation } from "$lib/types/Conversation";
-import type { Message } from "$lib/types/Message";
+import type { Conversation } from "#lib/types/Conversation.ts";
+import type { Message } from "#lib/types/Message.ts";
 
 export interface TextGenerationContext {
 	model: ProcessedModel;

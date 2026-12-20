@@ -2,9 +2,13 @@ import { euroOfficeConfig } from "./config";
 import { signJwt } from "./jwt";
 import { documentKey } from "./tokens";
 import { attachmentShaOf, latestVersionOf } from "./store";
-import { getLive, removeSession, snapshotWorking } from "$lib/server/documents/live/liveDocument";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
+import {
+	getLive,
+	removeSession,
+	snapshotWorking,
+} from "#lib/server/documents/live/liveDocument.ts";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
 import type { ObjectId } from "mongodb";
 
 /** Command Service error codes (the server's documentation): 0 done, 1 unknown key, 4 nothing to save. */

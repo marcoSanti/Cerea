@@ -1,18 +1,18 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import {
 	createTestLocals,
 	createTestUser,
 	createTestConversation,
 	cleanupTestData,
-} from "$lib/server/api/__tests__/testHelpers";
-import { storeDeliverable } from "$lib/server/execution/deliverables";
-import { sourceSha256 } from "$lib/server/office/previewStore";
+} from "#lib/server/api/__tests__/testHelpers.ts";
+import { storeDeliverable } from "#lib/server/execution/deliverables.ts";
+import { sourceSha256 } from "#lib/server/office/previewStore.ts";
 
 const config = vi.hoisted(() => ({}) as Record<string, string>);
-vi.mock("$lib/server/config", async (importOriginal) => {
+vi.mock("#lib/server/config.ts", async (importOriginal) => {
 	const actual = await importOriginal<{ config: Record<string, unknown> }>();
 	return {
 		...actual,

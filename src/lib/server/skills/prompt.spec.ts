@@ -6,7 +6,7 @@
 
 import { describe, it, expect, beforeAll, beforeEach } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import { assembleSkillsContext, buildSkillsPreprompt, parseSkillMentions } from "./prompt";
 import { createSkill, createSkillFromZip, LOAD_SKILL_FILE_TOOL_NAME } from "./service";
 import { zipSync, strToU8 } from "fflate";

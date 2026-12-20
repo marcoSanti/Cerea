@@ -9,17 +9,17 @@
 -->
 <script lang="ts">
 	import { base } from "$app/paths";
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { untrack } from "svelte";
-	import Modal from "$lib/components/Modal.svelte";
+	import Modal from "#lib/components/Modal.svelte";
 	import {
 		CodeApiError,
 		getAutoApproval,
 		getPermissionRules,
 		removeSavedApproval,
 		type CodeDeviceView,
-	} from "$lib/codeApi";
-	import type { PermissionRulesResult, PermissionStep } from "$lib/types/machineProtocol";
+	} from "#lib/codeApi.ts";
+	import type { PermissionRulesResult, PermissionStep } from "#lib/types/machineProtocol.ts";
 	import {
 		className,
 		classRows,
@@ -28,11 +28,11 @@
 		reasonText,
 		reviewerFor,
 		type AutoSetup,
-	} from "$lib/utils/autoApproval";
-	import { error as errorToast } from "$lib/stores/errors";
+	} from "#lib/utils/autoApproval.ts";
+	import { error as errorToast } from "#lib/stores/errors.ts";
 	import IconShield from "~icons/lucide/shield";
-	import { codeReauth } from "$lib/stores/codeReauth.svelte";
-	import * as s from "$lib/components/overlay/styles";
+	import { codeReauth } from "#lib/stores/codeReauth.svelte.ts";
+	import * as s from "#lib/components/overlay/styles.ts";
 	import SessionConnectors from "./SessionConnectors.svelte";
 
 	interface Props {

@@ -14,7 +14,7 @@
 </script>
 
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import LucideX from "~icons/lucide/x";
 	import LucideChevronDown from "~icons/lucide/chevron-down";
 

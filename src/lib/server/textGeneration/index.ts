@@ -1,4 +1,4 @@
-import { withArtifactEdits } from "$lib/server/artifactEdits/rows";
+import { withArtifactEdits } from "#lib/server/artifactEdits/rows.ts";
 import { preprocessMessages } from "../endpoints/preprocessMessages";
 
 import { generateTitleForConversation } from "./title";
@@ -6,23 +6,23 @@ import {
 	type MessageUpdate,
 	MessageUpdateType,
 	MessageUpdateStatus,
-} from "$lib/types/MessageUpdate";
+} from "#lib/types/MessageUpdate.ts";
 import { generate } from "./generate";
-import { withholdRefusedImages } from "$lib/server/files/withholdRefusedImages";
+import { withholdRefusedImages } from "#lib/server/files/withholdRefusedImages.ts";
 import { runMcpFlow } from "./mcp/runMcpFlow";
-import { mergeAsyncGenerators } from "$lib/utils/mergeAsyncGenerators";
+import { mergeAsyncGenerators } from "#lib/utils/mergeAsyncGenerators.ts";
 import type { TextGenerationContext } from "./types";
-import { logger } from "$lib/server/logger";
+import { logger } from "#lib/server/logger.ts";
 import { modelReadsImages } from "./utils/modelReadsImages";
 import { resolvePreprompt } from "./preprompt";
 import { webSearchNoticeFor } from "./webSearchNotice";
-import { locationLine } from "$lib/utils/location";
-import { collections } from "$lib/server/database";
-import { projectContextParts } from "$lib/server/projects";
+import { locationLine } from "#lib/utils/location.ts";
+import { collections } from "#lib/server/database.ts";
+import { projectContextParts } from "#lib/server/projects.ts";
 import { userPromptsFor } from "./userPrompts";
-import { adminInstructionsBlock } from "$lib/server/adminInstructions";
-import { executionBackend } from "$lib/server/codeExecution/backend";
-import { releaseTurnLock } from "$lib/server/documents/live/turnLock";
+import { adminInstructionsBlock } from "#lib/server/adminInstructions.ts";
+import { executionBackend } from "#lib/server/codeExecution/backend.ts";
+import { releaseTurnLock } from "#lib/server/documents/live/turnLock.ts";
 
 /** Updates that mean the user has already been shown something for this turn. */
 function isVisibleWork(update: MessageUpdate): boolean {
@@ -139,7 +139,7 @@ async function* textGenerationWithoutTitle(
 	// that cannot be read contributes no skills, not no answer.
 	let skillsPreprompt: string | undefined;
 	try {
-		const { assembleSkillsContext } = await import("$lib/server/skills/prompt");
+		const { assembleSkillsContext } = await import("#lib/server/skills/prompt.ts");
 		const skillsUserId = ctx.locals?.user?._id;
 		const lastUserMessage = [...messages].reverse().find((message) => message.from === "user");
 		skillsPreprompt = (await assembleSkillsContext(skillsUserId, lastUserMessage?.content ?? ""))
@@ -191,7 +191,7 @@ async function* textGenerationWithoutTitle(
 	if (searchNotice) preprompt = preprompt ? `${preprompt}\n\n${searchNotice}` : searchNotice;
 
 	// Standing facts about this person, carried in from earlier conversations
-	// (see `$lib/types/Memory`). Appended after `resolvePreprompt` for the
+	// (see `#lib/types/Memory.ts`). Appended after `resolvePreprompt` for the
 	// reason the project block below is, and *before* it: the conversation's
 	// own prompt keeps precedence over both, and a fact about the person is
 	// more general than passages retrieved for this one question, so it reads
@@ -207,11 +207,11 @@ async function* textGenerationWithoutTitle(
 	try {
 		const memoryUserId = ctx.locals?.user?._id;
 		if (memoryUserId) {
-			const { memoryEnabled } = await import("$lib/server/memoryEnabled");
+			const { memoryEnabled } = await import("#lib/server/memoryEnabled.ts");
 			if (memoryEnabled()) {
 				const settings = await collections.settings.findOne({ userId: memoryUserId as never });
 				if (settings?.memoryEnabled === true) {
-					const { memoryContext } = await import("$lib/server/memory/service");
+					const { memoryContext } = await import("#lib/server/memory/service.ts");
 					const block = await memoryContext(memoryUserId);
 					if (block) preprompt = preprompt ? `${preprompt}\n\n${block}` : block;
 				}

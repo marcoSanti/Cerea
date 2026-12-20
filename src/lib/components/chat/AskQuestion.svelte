@@ -1,23 +1,23 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import LucideArrowLeft from "~icons/lucide/arrow-left";
 	import LucideChevronDown from "~icons/lucide/chevron-down";
 	import LucideChevronUp from "~icons/lucide/chevron-up";
-	import { MAX_OTHER_CHARS } from "$lib/types/McpElicitation";
+	import { MAX_OTHER_CHARS } from "#lib/types/McpElicitation.ts";
 	import type {
 		ElicitationAction,
 		ElicitationField,
 		ElicitationRequestPayload,
 		ElicitationValue,
-	} from "$lib/types/McpElicitation";
-	import { sendElicitationAnswer } from "$lib/utils/sendElicitationAnswer";
+	} from "#lib/types/McpElicitation.ts";
+	import { sendElicitationAnswer } from "#lib/utils/sendElicitationAnswer.ts";
 	import {
 		unregisterQuestion,
 		questionDraft,
 		saveQuestionDraft,
 		clearQuestionDraft,
-	} from "$lib/stores/pendingQuestion";
-	import { isCatchAllLabel } from "$lib/utils/questionOptions";
+	} from "#lib/stores/pendingQuestion.ts";
+	import { isCatchAllLabel } from "#lib/utils/questionOptions.ts";
 
 	interface Props {
 		conversationId: string;

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 // vitest serves stylesheets imported with ?raw as empty text; only the structure is checked here
-vi.mock("$lib/server/slideDefaults", () => ({ slideDefaults: () => ({}) }));
+vi.mock("#lib/server/slideDefaults.ts", () => ({ slideDefaults: () => ({}) }));
 
 import { buildStaticPrintDocument } from "./staticPrint";
 

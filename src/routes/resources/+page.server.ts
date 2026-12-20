@@ -1,6 +1,6 @@
 import { redirect } from "@sveltejs/kit";
 import { base } from "$app/paths";
-import { workspaceRedirect } from "$lib/utils/workspaceTabs";
+import { workspaceRedirect } from "#lib/utils/workspaceTabs.ts";
 import type { PageServerLoad } from "./$types";
 
 /**

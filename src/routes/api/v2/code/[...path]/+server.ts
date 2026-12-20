@@ -1,7 +1,7 @@
 /**
  * The proxy to a paired person's machine, for the surfaces the browser may
  * use — routed per device through the in-process machine registry
- * (`$lib/server/code/machines.ts`).
+ * (`#lib/server/code/machines.ts`).
  *
  * Each allowed browser path maps to exactly one
  * typed op (`MachineLink`, spec §6), the browser never talks to the machine
@@ -9,7 +9,7 @@
  * `locals.user` and `status: "paired"` (`getPairedDevice`, C6).
  *
  * The wire speaks workspace/session/backend ops, while this route serves
- * the URLs and response shapes `$lib/codeApi.ts` expects — an "agent" in
+ * the URLs and response shapes `#lib/codeApi.ts` expects — an "agent" in
  * the UI is a `Session`; the mapping functions below are the seam.
  *
  * Deliberately NOT offered, and why:
@@ -22,49 +22,49 @@
  *   sessions, not machines.
  */
 
-import { visiblePendingPermissions } from "$lib/server/review/wording";
+import { visiblePendingPermissions } from "#lib/server/review/wording.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { error, type RequestHandler } from "@sveltejs/kit";
 import { z } from "zod";
-import { recordCodeAudit } from "$lib/server/code/audit";
-import { UPLOAD_MAX_CHUNK_BYTES, UPLOAD_MAX_FILE_BYTES } from "$lib/constants/transfer";
+import { recordCodeAudit } from "#lib/server/code/audit.ts";
+import { UPLOAD_MAX_CHUNK_BYTES, UPLOAD_MAX_FILE_BYTES } from "#lib/constants/transfer.ts";
 import {
 	codeFileWriteEnabled,
 	codeFilesEnabled,
 	codeTerminalEnabled,
-} from "$lib/server/codeEnabled";
-import { MachineLink } from "$lib/server/code/machines";
+} from "#lib/server/codeEnabled.ts";
+import { MachineLink } from "#lib/server/code/machines.ts";
 import {
 	approveTicket,
 	findTicket,
 	rejectTicket,
 	revokeTicket,
-} from "$lib/server/code/relay/tickets";
-import { getPairedDevice, requireCodeAgents } from "$lib/server/codeDevices";
-import { sessionAuthFresh } from "$lib/server/code/stepUp";
-import { mintTerminalTicket } from "$lib/server/code/terminalTickets";
-import { filterModels } from "$lib/server/code/modelPolicy";
-import { modelDrivable, modelRefusalMessage } from "$lib/server/code/agentSessions";
-import { buildHandoffHistory } from "$lib/server/code/handoff";
-import { logger } from "$lib/server/logger";
-import { promptAttachments } from "$lib/server/code/promptAttachments";
+} from "#lib/server/code/relay/tickets.ts";
+import { getPairedDevice, requireCodeAgents } from "#lib/server/codeDevices.ts";
+import { sessionAuthFresh } from "#lib/server/code/stepUp.ts";
+import { mintTerminalTicket } from "#lib/server/code/terminalTickets.ts";
+import { filterModels } from "#lib/server/code/modelPolicy.ts";
+import { modelDrivable, modelRefusalMessage } from "#lib/server/code/agentSessions.ts";
+import { buildHandoffHistory } from "#lib/server/code/handoff.ts";
+import { logger } from "#lib/server/logger.ts";
+import { promptAttachments } from "#lib/server/code/promptAttachments.ts";
 import {
 	MAX_TOOL_IMAGE_BYTES,
 	inspectImage,
 	toolImageUrl,
 	withinPixelBudget,
-} from "$lib/server/code/toolImages";
-import { codeAttachmentKey } from "$lib/server/codeAttachments";
-import { deleteAttachments, findAttachments } from "$lib/server/files/attachmentStore";
-import { autoClassesFor } from "$lib/server/agentReview";
-import { superjsonResponse } from "$lib/server/api/utils/superjsonResponse";
+} from "#lib/server/code/toolImages.ts";
+import { codeAttachmentKey } from "#lib/server/codeAttachments.ts";
+import { deleteAttachments, findAttachments } from "#lib/server/files/attachmentStore.ts";
+import { autoClassesFor } from "#lib/server/agentReview.ts";
+import { superjsonResponse } from "#lib/server/api/utils/superjsonResponse.ts";
 import {
 	deleteSessionReviewMarks,
 	listReviewMarks,
 	reviewMarkSchema,
 	saveReviewMark,
-} from "$lib/server/code/reviewMarks";
-import { isSessionAlreadyGone, readableBackendMessage } from "$lib/server/code/sessionRemoval";
+} from "#lib/server/code/reviewMarks.ts";
+import { isSessionAlreadyGone, readableBackendMessage } from "#lib/server/code/sessionRemoval.ts";
 import {
 	OpError,
 	delegateProfilesBody,
@@ -76,8 +76,8 @@ import {
 	type Directory,
 	type Session,
 	type Workspace,
-} from "$lib/types/machineProtocol";
-import type { CodeDevice } from "$lib/types/CodeAgent";
+} from "#lib/types/machineProtocol.ts";
+import type { CodeDevice } from "#lib/types/CodeAgent.ts";
 import {
 	HANDOFF_TITLE_PREFIX,
 	type CodeAgentSession,
@@ -89,8 +89,8 @@ import {
 	type CodeSubagent,
 	type CodeTurnState,
 	type CodeWorkspace,
-} from "$lib/types/CodeAgent";
-import type { CodeCommand } from "$lib/codeApi";
+} from "#lib/types/CodeAgent.ts";
+import type { CodeCommand } from "#lib/codeApi.ts";
 
 const ID = "[A-Za-z0-9_.:~-]+";
 
@@ -892,13 +892,13 @@ export const GET: RequestHandler = async (event) => {
 	if (path === "v1/permissions/pending") {
 		const pending = await callOp(() => link.permissionsPending());
 		// A relay ask renders from Cerea's record: load the ones this process has not seen.
-		const { primeRelayCards } = await import("$lib/server/code/relay/cards");
+		const { primeRelayCards } = await import("#lib/server/code/relay/cards.ts");
 		await primeRelayCards(
 			deviceId,
 			(pending.permissions ?? []).map((p) => p.request)
 		);
-		const { withReviewNote } = await import("$lib/server/code/machineTimeline");
-		const { isAskHeld } = await import("$lib/server/review/wording");
+		const { withReviewNote } = await import("#lib/server/code/machineTimeline.ts");
+		const { isAskHeld } = await import("#lib/server/review/wording.ts");
 		return superjsonResponse({
 			// An ask the reviewer is still deciding is not the user's yet: it is not listed (and
 			// so not counted, badged or notified) until it escalates or the watchdog hands it over.
@@ -1068,7 +1068,7 @@ export const GET: RequestHandler = async (event) => {
 		path
 	);
 	if (subagentTimelineMatch) {
-		const { snapshotToUpdates } = await import("$lib/server/code/machineTimeline");
+		const { snapshotToUpdates } = await import("#lib/server/code/machineTimeline.ts");
 		const childId = decodeURIComponent(subagentTimelineMatch[2]);
 		const sync = await callOp(() => link.sessionSync({ sessionId: childId }));
 		const updates =
@@ -1107,7 +1107,7 @@ export const GET: RequestHandler = async (event) => {
 		const page = await callOp(() =>
 			link.sessionHistory({ sessionId, before: before.data, limit: limit.data })
 		);
-		const { transcriptMessagesToUpdates } = await import("$lib/server/code/machineTimeline");
+		const { transcriptMessagesToUpdates } = await import("#lib/server/code/machineTimeline.ts");
 		const updates = transcriptMessagesToUpdates({ messages: page.messages }, (sha256) =>
 			toolImageUrl(deviceId, sessionId, sha256)
 		);

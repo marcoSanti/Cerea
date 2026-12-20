@@ -7,10 +7,10 @@
 	this component only searches, lists and reports the pick.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import Modal from "$lib/components/Modal.svelte";
-	import * as s from "$lib/components/overlay/styles";
-	import type { PickerModel } from "$lib/utils/modelEffortPicker";
+	import { m } from "#lib/paraglide/messages.js";
+	import Modal from "#lib/components/Modal.svelte";
+	import * as s from "#lib/components/overlay/styles.ts";
+	import type { PickerModel } from "#lib/utils/modelEffortPicker.ts";
 	import LucideCheck from "~icons/lucide/check";
 	import LucideSearch from "~icons/lucide/search";
 

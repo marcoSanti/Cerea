@@ -1,4 +1,4 @@
-import type { MessageFile, WithheldByPrivacy } from "$lib/types/Message";
+import type { MessageFile, WithheldByPrivacy } from "#lib/types/Message.ts";
 
 /** A reason is one sentence for a person; a pathological one must not flood the prompt. */
 const MAX_REASON_CHARS = 500;

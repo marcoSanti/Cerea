@@ -1,11 +1,11 @@
-import type { ReasoningEffort as Effort } from "$lib/utils/reasoningEfforts";
-import type { Conversation } from "$lib/types/Conversation";
-import type { Message } from "$lib/types/Message";
+import type { ReasoningEffort as Effort } from "#lib/utils/reasoningEfforts.ts";
+import type { Conversation } from "#lib/types/Conversation.ts";
+import type { Message } from "#lib/types/Message.ts";
 import { z } from "zod";
 import { endpointOAIParametersSchema, endpointOai } from "./openai/endpointOai";
-import type { BackendModel } from "$lib/server/models";
+import type { BackendModel } from "#lib/server/models.ts";
 import type { ObjectId } from "mongodb";
-import type { CallReport } from "$lib/server/turnStats";
+import type { CallReport } from "#lib/server/turnStats.ts";
 
 export type EndpointMessage = Omit<Message, "id">;
 

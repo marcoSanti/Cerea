@@ -8,15 +8,15 @@ import { randomUUID } from "node:crypto";
 import { WebSocketServer } from "ws";
 import { ObjectId } from "mongodb";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { collections, ready } from "$lib/server/database";
-import { cleanupTestData, createTestUser } from "$lib/server/api/__tests__/testHelpers";
-import { testRequest } from "$lib/server/__tests__/testRequest";
-import { acceptMachineConnection } from "$lib/server/code/machines";
-import type { MachinePrincipal } from "$lib/server/code/machineAuth";
+import { collections, ready } from "#lib/server/database.ts";
+import { cleanupTestData, createTestUser } from "#lib/server/api/__tests__/testHelpers.ts";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
+import { acceptMachineConnection } from "#lib/server/code/machines.ts";
+import type { MachinePrincipal } from "#lib/server/code/machineAuth.ts";
 import { PATCH as devicesPATCH } from "../../../routes/api/v2/code/devices/+server";
 import { FakeMachine } from "../../../../tests/fake-machine";
-import { createSchedule, getSchedule } from "$lib/server/schedules/store";
-import type { CallResFrame, Session } from "$lib/types/machineProtocol";
+import { createSchedule, getSchedule } from "#lib/server/schedules/store.ts";
+import type { CallResFrame, Session } from "#lib/types/machineProtocol.ts";
 import {
 	DEVICE_HEAL_AFTER_MS,
 	claimDeviceScheduleSlot,
@@ -26,8 +26,8 @@ import {
 import { MAX_ACTIVE_AGENT_SCHEDULES, MAX_CALLS_PER_HOUR } from "./machineCalls";
 
 const flags = vi.hoisted(() => ({ schedules: true }));
-vi.mock("$lib/server/codeEnabled", async (original) => ({
-	...(await original<typeof import("$lib/server/codeEnabled")>()),
+vi.mock("#lib/server/codeEnabled.ts", async (original) => ({
+	...(await original<typeof import("#lib/server/codeEnabled.ts")>()),
 	codeAgentsEnabled: () => true,
 	codeAgentsAllowedFor: async () => true,
 	codeSchedulesEnabled: () => flags.schedules,

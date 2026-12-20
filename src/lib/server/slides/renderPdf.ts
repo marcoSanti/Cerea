@@ -14,9 +14,9 @@
  *     cap on how many renders run at once.
  */
 import type { Browser } from "playwright";
-import { config } from "$lib/server/config";
-import { logger } from "$lib/server/logger";
-import { probePlaywrightHealth } from "$lib/server/fetching/playwright";
+import { config } from "#lib/server/config.ts";
+import { logger } from "#lib/server/logger.ts";
+import { probePlaywrightHealth } from "#lib/server/fetching/playwright.ts";
 
 /** The address the deck is served from inside the browser: nothing real answers there. */
 const DECK_URL = "https://deck.invalid/?print-pdf";

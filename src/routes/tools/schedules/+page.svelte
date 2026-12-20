@@ -8,8 +8,8 @@
 	`/code?view=schedules`, redirects here with `?kind=agent`.
 -->
 <script lang="ts">
-	import SchedulesPanel from "$lib/components/code/SchedulesPanel.svelte";
-	import { m } from "$lib/paraglide/messages";
+	import SchedulesPanel from "#lib/components/code/SchedulesPanel.svelte";
+	import { m } from "#lib/paraglide/messages.js";
 </script>
 
 <svelte:head>

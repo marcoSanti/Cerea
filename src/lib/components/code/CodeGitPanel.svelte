@@ -9,7 +9,7 @@
 	capability, or a folder that is not a repository, gets one plain message.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { onMount, untrack } from "svelte";
 	import LucideGitBranch from "~icons/lucide/git-branch";
 	import LucidePlus from "~icons/lucide/plus";
@@ -26,9 +26,13 @@
 		gitSwitchBranch,
 		gitUnstage,
 		GitCommitError,
-	} from "$lib/codeApi";
-	import type { GitBranchResult, GitDiffResult, GitStatusResult } from "$lib/types/machineProtocol";
-	import { gitChangeGroups, gitLetter } from "$lib/utils/codeGit";
+	} from "#lib/codeApi.ts";
+	import type {
+		GitBranchResult,
+		GitDiffResult,
+		GitStatusResult,
+	} from "#lib/types/machineProtocol.ts";
+	import { gitChangeGroups, gitLetter } from "#lib/utils/codeGit.ts";
 
 	interface Props {
 		deviceId: string;

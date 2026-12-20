@@ -1,6 +1,6 @@
-import { TEXT_MIME_ALLOWLIST } from "$lib/constants/mime";
-import type { MessageFile } from "$lib/types/Message";
-import { MOUNT_ROOT } from "$lib/utils/execution/protocol";
+import { TEXT_MIME_ALLOWLIST } from "#lib/constants/mime.ts";
+import type { MessageFile } from "#lib/types/Message.ts";
+import { MOUNT_ROOT } from "#lib/utils/execution/protocol.ts";
 
 /**
  * Large text reaches the model as a file it reads with code, not inlined.

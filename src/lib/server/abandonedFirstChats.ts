@@ -12,11 +12,11 @@
  * and stays until they delete it.
  */
 import type { Filter } from "mongodb";
-import { collections } from "$lib/server/database";
-import { deleteConversationStorage } from "$lib/server/conversationStorage";
-import type { Conversation } from "$lib/types/Conversation";
-import type { Message } from "$lib/types/Message";
-import { MessageUpdateStatus, MessageUpdateType } from "$lib/types/MessageUpdate";
+import { collections } from "#lib/server/database.ts";
+import { deleteConversationStorage } from "#lib/server/conversationStorage.ts";
+import type { Conversation } from "#lib/types/Conversation.ts";
+import type { Message } from "#lib/types/Message.ts";
+import { MessageUpdateStatus, MessageUpdateType } from "#lib/types/MessageUpdate.ts";
 
 /** Older failed chats are the user's to keep or delete. */
 const ABANDONED_WINDOW_MS = 24 * 60 * 60 * 1000;

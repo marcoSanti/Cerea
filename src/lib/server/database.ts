@@ -3,22 +3,22 @@ import {
 	CONVERSATION_TEXT_INDEX_OPTIONS,
 } from "./conversationTextIndex";
 import { MongoClient, ReadPreference, type Collection, type Document } from "mongodb";
-import type { Conversation } from "$lib/types/Conversation";
+import type { Conversation } from "#lib/types/Conversation.ts";
 import type {
 	KnowledgeConfig,
 	KnowledgeConfigChange,
 	KnowledgeDocument,
 	VectorStore,
-} from "$lib/types/VectorStore";
-import type { VoiceConfig } from "$lib/types/VoiceConfig";
+} from "#lib/types/VectorStore.ts";
+import type { VoiceConfig } from "#lib/types/VoiceConfig.ts";
 import type {
 	AgentReviewLogEntry,
 	AgentReviewSettings,
 	UserAgentReviewSettings,
-} from "$lib/types/AgentReview";
-import type { ImageConfig } from "$lib/types/ImageConfig";
-import type { ChatToolAutoConfig } from "$lib/types/ChatToolReview";
-import type { Project } from "$lib/types/Project";
+} from "#lib/types/AgentReview.ts";
+import type { ImageConfig } from "#lib/types/ImageConfig.ts";
+import type { ChatToolAutoConfig } from "#lib/types/ChatToolReview.ts";
+import type { Project } from "#lib/types/Project.ts";
 import type {
 	LocalConnectorOauth,
 	McpConnector,
@@ -27,60 +27,60 @@ import type {
 	McpOauthPending,
 	McpToken,
 	WithheldDownloadToken,
-} from "$lib/types/McpConnector";
-import type { AbortedGeneration } from "$lib/types/AbortedGeneration";
-import type { Generation, GenerationEvent } from "$lib/types/Generation";
-import type { TurnState } from "$lib/types/TurnState";
-import type { McpElicitation } from "$lib/types/McpElicitation";
-import type { ParkedCall } from "$lib/types/ParkedCall";
-import type { NestedAgentCall } from "$lib/types/NestedAgentCall";
-import type { SubAgentRun } from "$lib/types/SubAgentRun";
-import type { Settings } from "$lib/types/Settings";
-import type { User } from "$lib/types/User";
-import type { MessageEvent } from "$lib/types/MessageEvent";
-import type { Session } from "$lib/types/Session";
-import type { ConversationStats } from "$lib/types/ConversationStats";
-import type { MigrationResult } from "$lib/types/MigrationResult";
-import type { ErasureRecord } from "$lib/types/Erasure";
-import type { Semaphore } from "$lib/types/Semaphore";
-import type { CodeExecutionOutput } from "$lib/types/CodeExecutionOutput";
-import type { ArtifactEditorRecord, ArtifactEditRow } from "$lib/types/ArtifactEditor";
-import type { LiveDocument } from "$lib/types/LiveDocument";
-import type { CodeRunFiles } from "$lib/types/CodeRunFiles";
-import type { WebFetchCacheEntry } from "$lib/types/WebFetchCache";
+} from "#lib/types/McpConnector.ts";
+import type { AbortedGeneration } from "#lib/types/AbortedGeneration.ts";
+import type { Generation, GenerationEvent } from "#lib/types/Generation.ts";
+import type { TurnState } from "#lib/types/TurnState.ts";
+import type { McpElicitation } from "#lib/types/McpElicitation.ts";
+import type { ParkedCall } from "#lib/types/ParkedCall.ts";
+import type { NestedAgentCall } from "#lib/types/NestedAgentCall.ts";
+import type { SubAgentRun } from "#lib/types/SubAgentRun.ts";
+import type { Settings } from "#lib/types/Settings.ts";
+import type { User } from "#lib/types/User.ts";
+import type { MessageEvent } from "#lib/types/MessageEvent.ts";
+import type { Session } from "#lib/types/Session.ts";
+import type { ConversationStats } from "#lib/types/ConversationStats.ts";
+import type { MigrationResult } from "#lib/types/MigrationResult.ts";
+import type { ErasureRecord } from "#lib/types/Erasure.ts";
+import type { Semaphore } from "#lib/types/Semaphore.ts";
+import type { CodeExecutionOutput } from "#lib/types/CodeExecutionOutput.ts";
+import type { ArtifactEditorRecord, ArtifactEditRow } from "#lib/types/ArtifactEditor.ts";
+import type { LiveDocument } from "#lib/types/LiveDocument.ts";
+import type { CodeRunFiles } from "#lib/types/CodeRunFiles.ts";
+import type { WebFetchCacheEntry } from "#lib/types/WebFetchCache.ts";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import { mongoMemoryVersion } from "./mongoMemoryVersion";
 import { ensureLegacyOpenssl } from "./legacyOpenssl";
 import { env as privateEnv } from "$env/dynamic/private";
 import { blobStoreFromEnv } from "./blobs";
-import type { SharedArtifact, ShareSettings } from "$lib/types/SharedArtifact";
-import { logger } from "$lib/server/logger";
+import type { SharedArtifact, ShareSettings } from "#lib/types/SharedArtifact.ts";
+import { logger } from "#lib/server/logger.ts";
 import { building } from "$app/environment";
 import { onExit } from "./exitHandler";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
 import { existsSync, mkdirSync } from "fs";
 import { findRepoRoot } from "./findRepoRoot";
-import type { ConfigKey } from "$lib/types/ConfigKey";
-import type { Skill } from "$lib/types/Skill";
-import type { Memory } from "$lib/types/Memory";
-import { dropPerModelPrompts } from "$lib/server/dropPerModelPrompts";
-import { dropProjectAgentProfiles } from "$lib/server/dropProjectAgentProfiles";
-import type { Schedule, ScheduleCount, ScheduleGrant, ScheduleRun } from "$lib/types/Schedule";
-import type { ToolRun } from "$lib/types/ToolRun";
-import type { PushSubscriptionRow } from "$lib/types/PushSubscription";
-import type { CustomModel } from "$lib/types/CustomModel";
-import type { ProjectMemory } from "$lib/types/ProjectMemory";
-import type { CodeSessionConnectorsRow } from "$lib/types/CodeSessionConnectors";
-import type { CodeReviewMarkRow } from "$lib/types/CodeReviewMark";
-import type { AgentSessionChat, ChatWake } from "$lib/types/AgentWake";
-import type { BackgroundTask } from "$lib/types/BackgroundTask";
-import type { ProjectDocument } from "$lib/types/ProjectDocument";
-import type { CodeAuditEntry, CodeDevice } from "$lib/types/CodeAgent";
-import type { CodeAppPairing } from "$lib/server/code/appPairing";
-import type { CloudEnvironment, CloudEnvToken } from "$lib/types/CloudEnvironment";
-import type { CodeRelayEvent, CodeRelayLedgerRow, CodeRelayTicket } from "$lib/types/CodeRelay";
-import { config } from "$lib/server/config";
+import type { ConfigKey } from "#lib/types/ConfigKey.ts";
+import type { Skill } from "#lib/types/Skill.ts";
+import type { Memory } from "#lib/types/Memory.ts";
+import { dropPerModelPrompts } from "#lib/server/dropPerModelPrompts.ts";
+import { dropProjectAgentProfiles } from "#lib/server/dropProjectAgentProfiles.ts";
+import type { Schedule, ScheduleCount, ScheduleGrant, ScheduleRun } from "#lib/types/Schedule.ts";
+import type { ToolRun } from "#lib/types/ToolRun.ts";
+import type { PushSubscriptionRow } from "#lib/types/PushSubscription.ts";
+import type { CustomModel } from "#lib/types/CustomModel.ts";
+import type { ProjectMemory } from "#lib/types/ProjectMemory.ts";
+import type { CodeSessionConnectorsRow } from "#lib/types/CodeSessionConnectors.ts";
+import type { CodeReviewMarkRow } from "#lib/types/CodeReviewMark.ts";
+import type { AgentSessionChat, ChatWake } from "#lib/types/AgentWake.ts";
+import type { BackgroundTask } from "#lib/types/BackgroundTask.ts";
+import type { ProjectDocument } from "#lib/types/ProjectDocument.ts";
+import type { CodeAuditEntry, CodeDevice } from "#lib/types/CodeAgent.ts";
+import type { CodeAppPairing } from "#lib/server/code/appPairing.ts";
+import type { CloudEnvironment, CloudEnvToken } from "#lib/types/CloudEnvironment.ts";
+import type { CodeRelayEvent, CodeRelayLedgerRow, CodeRelayTicket } from "#lib/types/CodeRelay.ts";
+import { config } from "#lib/server/config.ts";
 
 export const CONVERSATION_STATS_COLLECTION = "conversations.stats";
 

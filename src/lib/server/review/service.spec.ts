@@ -1,9 +1,9 @@
 /** The review service (ADR 0107): routing, the allow and escalate paths, and failing closed. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import type { Envelope, PermissionClass } from "$lib/types/machineProtocol";
-import { defaultSettings } from "$lib/server/agentReview";
-import type { AgentReviewSettings } from "$lib/types/AgentReview";
+import type { Envelope, PermissionClass } from "#lib/types/machineProtocol.ts";
+import { defaultSettings } from "#lib/server/agentReview.ts";
+import type { AgentReviewSettings } from "#lib/types/AgentReview.ts";
 import type { DecisionResult } from "./call";
 import { _resetReviewState, reviewPermissionAsk, type ReviewDeps } from "./service";
 import { holdAsk, isAskHeld, reviewNoteFor } from "./wording";

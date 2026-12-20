@@ -14,16 +14,16 @@ const { state, writeMock, listMock } = vi.hoisted(() => ({
 	listMock: vi.fn(),
 }));
 
-vi.mock("$lib/server/admin", () => ({
+vi.mock("#lib/server/admin.ts", () => ({
 	requireAdmin: vi.fn(async () => {
 		if (!state.admin) throw Object.assign(new Error("forbidden"), { status: 403 });
 		return { email: "admin@example.org", isAdmin: true };
 	}),
 }));
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
-vi.mock("$lib/server/imageGeneration", () => ({
+vi.mock("#lib/server/imageGeneration.ts", () => ({
 	resolveImage: (o: {
 		storedModel: string | null;
 		envModel: string | null;

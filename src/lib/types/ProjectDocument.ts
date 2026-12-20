@@ -5,16 +5,16 @@ import type { User } from "./User";
 
 /**
  * LEGACY (ADR 0137). Context documents folded into the project's space as
- * pinned files (`KnowledgeDocument.projectFile`, `$lib/server/projectFiles`);
+ * pinned files (`KnowledgeDocument.projectFile`, `#lib/server/projectFiles.ts`);
  * this is the shape of the rows the migration reads and deletes
- * (`$lib/server/projectFilesMigration`). Nothing writes the collection any more.
+ * (`#lib/server/projectFilesMigration.ts`). Nothing writes the collection any more.
  *
  * One context document of a project: a file whose extracted text goes into the
  * prompt of every conversation in the project, **in full**.
  *
  * That is what separates it from a knowledge base (searched, a few passages
  * per question) and is why the project's documents share one character budget
- * (`PROJECT_DOCUMENTS_MAX_CHARS`, in `$lib/types/Memory` beside the memory
+ * (`PROJECT_DOCUMENTS_MAX_CHARS`, in `#lib/types/Memory.ts` beside the memory
  * limits): everything here is paid for on every message.
  *
  * ## Where the bytes are
@@ -36,7 +36,7 @@ import type { User } from "./User";
  * ## Who may touch it
  *
  * Everyone who can see the project, as for project memory
- * (`$lib/types/ProjectMemory`): the document is the project's by then, not its
+ * (`#lib/types/ProjectMemory.ts`): the document is the project's by then, not its
  * uploader's. The uploader stays on the row for display; once their account is
  * erased it reads "deleted user" and the document stays, unless the project
  * was theirs, in which case it goes with the project.

@@ -12,8 +12,8 @@
 -->
 <script lang="ts">
 	import { page } from "$app/state";
-	import { codeReauth } from "$lib/stores/codeReauth.svelte";
-	import { useCodeDevicePoll } from "$lib/stores/codeDeviceList.svelte";
+	import { codeReauth } from "#lib/stores/codeReauth.svelte.ts";
+	import { useCodeDevicePoll } from "#lib/stores/codeDeviceList.svelte.ts";
 	import NeedsYouInbox from "./NeedsYouInbox.svelte";
 
 	interface Props {

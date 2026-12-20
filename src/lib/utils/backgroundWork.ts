@@ -1,4 +1,4 @@
-import type { BackgroundTaskState } from "$lib/types/BackgroundTask";
+import type { BackgroundTaskState } from "#lib/types/BackgroundTask.ts";
 
 /** The words and tone a state has in the panel; the labels are messages. */
 export type BackgroundTone = "good" | "busy" | "bad" | "warn" | "neutral";

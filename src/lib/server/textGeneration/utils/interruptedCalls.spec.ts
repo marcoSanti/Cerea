@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { TurnTimeoutError, armTurnCap, untilCapped } from "$lib/server/generation/turnCap";
-import type { EndpointMessage } from "$lib/server/endpoints/endpoints";
+import { TurnTimeoutError, armTurnCap, untilCapped } from "#lib/server/generation/turnCap.ts";
+import type { EndpointMessage } from "#lib/server/endpoints/endpoints.ts";
 import {
 	MessageToolUpdateType,
 	MessageUpdateType,
 	type MessageUpdate,
-} from "$lib/types/MessageUpdate";
+} from "#lib/types/MessageUpdate.ts";
 import {
 	danglingToolCalls,
 	interruptedMessage,

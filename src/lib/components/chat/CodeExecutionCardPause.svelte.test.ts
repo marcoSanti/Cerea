@@ -1,9 +1,9 @@
 import CodeExecutionCard from "./CodeExecutionCard.svelte";
 import { render } from "vitest-browser-svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MessageUpdateType, MessageCodeExecutionUpdateType } from "$lib/types/MessageUpdate";
-import { NO_OUTCOME_RECORDED } from "$lib/utils/execution/protocol";
-import { setClientExecutionBackend } from "$lib/utils/execution/backend.svelte";
+import { MessageUpdateType, MessageCodeExecutionUpdateType } from "#lib/types/MessageUpdate.ts";
+import { NO_OUTCOME_RECORDED } from "#lib/utils/execution/protocol.ts";
+import { setClientExecutionBackend } from "#lib/utils/execution/backend.svelte.ts";
 
 /**
  * A live `execute_code` card whose page goes to the background: the server is
@@ -22,12 +22,12 @@ const session = vi.hoisted(() => ({
 	status: "unloaded",
 	listener: undefined as undefined | ((status: string) => void),
 }));
-vi.mock("$lib/utils/execution/runtime", () => ({ getExecutionSession: () => session }));
+vi.mock("#lib/utils/execution/runtime.ts", () => ({ getExecutionSession: () => session }));
 
 const lock = vi.hoisted(() => ({ acquire: vi.fn(async () => undefined), release: vi.fn() }));
 const paused = vi.hoisted(() => vi.fn());
-vi.mock("$lib/utils/execution/pauseResume", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("$lib/utils/execution/pauseResume")>();
+vi.mock("#lib/utils/execution/pauseResume.ts", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("#lib/utils/execution/pauseResume.ts")>();
 	return { ...actual, createWakeLock: () => lock, reportPaused: paused };
 });
 

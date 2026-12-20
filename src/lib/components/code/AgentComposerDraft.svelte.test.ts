@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { page as browserPage } from "vitest/browser";
 import { tick } from "svelte";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import AgentComposer from "./AgentComposer.svelte";
-import { composerQuotes } from "$lib/stores/composerQuote.svelte";
+import { composerQuotes } from "#lib/stores/composerQuote.svelte.ts";
 
 // The composer's MCP stores read `$env/dynamic/public` at module scope and
 // fetch on import; no SvelteKit env or API exists in the browser project.
@@ -11,8 +11,8 @@ vi.mock("$env/dynamic/public", () => ({
 	env: { PUBLIC_APP_ASSETS: "chatui", PUBLIC_APP_NAME: "chat-ui" },
 }));
 
-vi.mock("$lib/codeApi", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/codeApi")>()),
+vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/codeApi.ts")>()),
 	listAgentCommands: async () => ({ commands: [] }),
 	// `/compact` waits on this, so a test can switch agent mid-run.
 	compactAgent: async () => compactGate(),

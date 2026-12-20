@@ -1,13 +1,17 @@
-import { isUnlistedForUsers } from "$lib/server/hiddenModels";
-import { config } from "$lib/server/config";
-import { generateFromDefaultEndpoint } from "$lib/server/generateFromDefaultEndpoint";
-import { isCustomModelId } from "$lib/utils/customModelId";
-import { logger } from "$lib/server/logger";
-import { MessageUpdateType, type MessageUpdate } from "$lib/types/MessageUpdate";
-import type { Conversation } from "$lib/types/Conversation";
-import { getReturnFromGenerator } from "$lib/utils/getReturnFromGenerator";
-import { stripThink } from "$lib/utils/stripThink";
-import { pickTitleModel, storedTitleModel, type TitleModelCandidate } from "$lib/server/titleModel";
+import { isUnlistedForUsers } from "#lib/server/hiddenModels.ts";
+import { config } from "#lib/server/config.ts";
+import { generateFromDefaultEndpoint } from "#lib/server/generateFromDefaultEndpoint.ts";
+import { isCustomModelId } from "#lib/utils/customModelId.ts";
+import { logger } from "#lib/server/logger.ts";
+import { MessageUpdateType, type MessageUpdate } from "#lib/types/MessageUpdate.ts";
+import type { Conversation } from "#lib/types/Conversation.ts";
+import { getReturnFromGenerator } from "#lib/utils/getReturnFromGenerator.ts";
+import { stripThink } from "#lib/utils/stripThink.ts";
+import {
+	pickTitleModel,
+	storedTitleModel,
+	type TitleModelCandidate,
+} from "#lib/server/titleModel.ts";
 import { fallbackTitle } from "./titleFallback";
 import { sanitiseTitle } from "./titleSanitize";
 
@@ -121,7 +125,7 @@ export async function regenerateTitle(
 /** The catalogue as title-model candidates; empty when it cannot be read. */
 async function catalogue(): Promise<TitleModelCandidate[]> {
 	try {
-		const { models } = await import("$lib/server/models");
+		const { models } = await import("#lib/server/models.ts");
 		return models.map((m) => ({
 			id: m.id,
 			name: m.name,
@@ -149,7 +153,7 @@ async function titleModelFor(conv: Conversation): Promise<string> {
 
 /** Loaded on demand: only a custom model needs the database to name its base. */
 async function baseModelOf(conv: Conversation): Promise<string> {
-	const { baseModelIdFor, conversationOwnerFilter } = await import("$lib/server/customModels");
+	const { baseModelIdFor, conversationOwnerFilter } = await import("#lib/server/customModels.ts");
 	return baseModelIdFor(conv.model, conversationOwnerFilter(conv));
 }
 

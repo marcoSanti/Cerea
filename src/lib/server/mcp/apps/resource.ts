@@ -4,15 +4,15 @@ import { getClient, releaseClient, retainClient } from "../clientPool";
 import { listMcpServerTools } from "../tools";
 import { resolveConnectors } from "../turnConnectors";
 import type { ResolvedServer } from "../selection";
-import { logger } from "$lib/server/logger";
-import { config } from "$lib/server/config";
+import { logger } from "#lib/server/logger.ts";
+import { config } from "#lib/server/config.ts";
 import {
 	MAX_APP_HTML_BYTES,
 	isMcpAppMime,
 	isUiResourceUri,
 	sanitizeAppCsp,
 	type McpAppCsp,
-} from "$lib/utils/mcpApp";
+} from "#lib/utils/mcpApp.ts";
 import { appsAllowedFor } from "../appsPolicy";
 
 /** Why a page was not read; the tool's own result is never affected by it. */

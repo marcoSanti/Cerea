@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const cfg = vi.hoisted(() => ({ config: {} as Record<string, string | undefined> }));
-vi.mock("$lib/server/config", () => cfg);
+vi.mock("#lib/server/config.ts", () => cfg);
 
 import {
 	armTurnCap,

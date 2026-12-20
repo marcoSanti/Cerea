@@ -4,10 +4,10 @@
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 
-vi.mock("$lib/server/config", async (importOriginal) => {
-	const original = await importOriginal<typeof import("$lib/server/config")>();
+vi.mock("#lib/server/config.ts", async (importOriginal) => {
+	const original = await importOriginal<typeof import("#lib/server/config.ts")>();
 	return {
 		...original,
 		config: new Proxy(original.config, {
@@ -18,8 +18,8 @@ vi.mock("$lib/server/config", async (importOriginal) => {
 });
 // How often the request hook looked a session up: the server's routes must never cause one.
 const sessionLookups = vi.hoisted(() => ({ count: 0 }));
-vi.mock("$lib/server/auth", async (importOriginal) => {
-	const original = await importOriginal<typeof import("$lib/server/auth")>();
+vi.mock("#lib/server/auth.ts", async (importOriginal) => {
+	const original = await importOriginal<typeof import("#lib/server/auth.ts")>();
 	return {
 		...original,
 		authenticateRequest: (...args: Parameters<typeof original.authenticateRequest>) => {
@@ -31,27 +31,27 @@ vi.mock("$lib/server/auth", async (importOriginal) => {
 import {
 	deleteConversationDeliverables,
 	storeDeliverable,
-} from "$lib/server/execution/deliverables";
+} from "#lib/server/execution/deliverables.ts";
 import {
 	cleanupTestData,
 	createTestConversation,
 	createTestUser,
 	type TestUser,
-} from "$lib/server/api/__tests__/testHelpers";
-import { signJwt, verifyJwt } from "$lib/server/euroOffice/jwt";
-import { documentKey, mintLink } from "$lib/server/euroOffice/tokens";
-import { resetEuroOfficeHealth } from "$lib/server/euroOffice/health";
-import { resetEuroOfficeLimits } from "$lib/server/euroOffice/rateLimit";
-import { commitEditorSave } from "$lib/server/euroOffice/store";
-import { makeOffice } from "$lib/server/euroOffice/testOoxml";
-import { handleDocumentServer } from "$lib/server/euroOffice/hook";
-import { testRequest } from "$lib/server/__tests__/testRequest";
+} from "#lib/server/api/__tests__/testHelpers.ts";
+import { signJwt, verifyJwt } from "#lib/server/euroOffice/jwt.ts";
+import { documentKey, mintLink } from "#lib/server/euroOffice/tokens.ts";
+import { resetEuroOfficeHealth } from "#lib/server/euroOffice/health.ts";
+import { resetEuroOfficeLimits } from "#lib/server/euroOffice/rateLimit.ts";
+import { commitEditorSave } from "#lib/server/euroOffice/store.ts";
+import { makeOffice } from "#lib/server/euroOffice/testOoxml.ts";
+import { handleDocumentServer } from "#lib/server/euroOffice/hook.ts";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
 import { GET as fileRoute } from "./file/[token]/+server";
 import { POST as callbackRoute } from "./callback/[token]/+server";
 import { POST as sessionRoute } from "../conversation/[id]/euro-office/+server";
 import { GET as statusRoute } from "../conversation/[id]/euro-office/status/+server";
 import { POST as snapshotRoute } from "../conversation/[id]/euro-office/snapshot/+server";
-import { saveFromEditor, getLive, ensureLive } from "$lib/server/documents/live/liveDocument";
+import { saveFromEditor, getLive, ensureLive } from "#lib/server/documents/live/liveDocument.ts";
 
 const SECRET = "t".repeat(48);
 const ENV = {

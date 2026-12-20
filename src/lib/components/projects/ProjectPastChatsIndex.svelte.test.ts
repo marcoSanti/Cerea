@@ -3,8 +3,8 @@ import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
 import { page } from "vitest/browser";
 
 import ProjectPastChatsIndex from "./ProjectPastChatsIndex.svelte";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
-import type { PastChatsIndex } from "$lib/types/Project";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
+import type { PastChatsIndex } from "#lib/types/Project.ts";
 
 const ROOT = "/api/v2/projects/691111111111111111111aaa/past-chats";
 let state: PastChatsIndex & { canManage: boolean };

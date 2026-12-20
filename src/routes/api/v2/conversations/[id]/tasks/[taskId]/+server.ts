@@ -1,9 +1,9 @@
 import { error, type RequestHandler } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
-import { superjsonResponse } from "$lib/server/api/utils/superjsonResponse";
-import { requireAuth } from "$lib/server/api/utils/requireAuth";
-import { getTask, parseTaskId } from "$lib/server/backgroundTasks/store";
-import { toDetail } from "$lib/server/backgroundTasks/view";
+import { superjsonResponse } from "#lib/server/api/utils/superjsonResponse.ts";
+import { requireAuth } from "#lib/server/api/utils/requireAuth.ts";
+import { getTask, parseTaskId } from "#lib/server/backgroundTasks/store.ts";
+import { toDetail } from "#lib/server/backgroundTasks/view.ts";
 
 /** One background task of the caller's own chat, with its thread as readable lines. */
 export const GET: RequestHandler = async ({ locals, params }) => {

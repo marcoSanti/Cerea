@@ -37,9 +37,9 @@
  * `null` means the check does not apply at all: no gateway, a shared
  * deployment key (the generic preset), or no token to ask with.
  */
-import { collections } from "$lib/server/database";
-import { config } from "$lib/server/config";
-import { logger } from "$lib/server/logger";
+import { collections } from "#lib/server/database.ts";
+import { config } from "#lib/server/config.ts";
+import { logger } from "#lib/server/logger.ts";
 import { identities, me, type GatewayIdentityOptions } from "./identity/gatewayIdentity";
 import { findStrays, mergeStrays } from "./identity/gatewayLogin";
 import type { ObjectId } from "mongodb";

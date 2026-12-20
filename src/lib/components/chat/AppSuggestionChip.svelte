@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 
 	/**
 	 * A message an MCP App page suggests (ADR 0132): shown above the composer, never written

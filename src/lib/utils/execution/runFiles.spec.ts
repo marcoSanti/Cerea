@@ -14,7 +14,7 @@ const sessionMock = vi.hoisted(() => ({
 	readFile: vi.fn(async (_path: string) => new ArrayBuffer(0)),
 }));
 
-vi.mock("$lib/utils/execution/runtime", () => ({
+vi.mock("#lib/utils/execution/runtime.ts", () => ({
 	getExecutionSession: () => sessionMock,
 }));
 

@@ -8,8 +8,8 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 import type { RequestHandler } from "@sveltejs/kit";
-import { testRequest, TEST_ORIGIN } from "$lib/server/__tests__/testRequest";
-import { cleanupTestData, createTestUser } from "$lib/server/api/__tests__/testHelpers";
+import { testRequest, TEST_ORIGIN } from "#lib/server/__tests__/testRequest.ts";
+import { cleanupTestData, createTestUser } from "#lib/server/api/__tests__/testHelpers.ts";
 
 afterEach(cleanupTestData);
 

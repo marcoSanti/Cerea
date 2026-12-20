@@ -17,10 +17,10 @@
 
 import type { ObjectId } from "mongodb";
 import { base } from "$app/paths";
-import { collections } from "$lib/server/database";
-import { config } from "$lib/server/config";
-import { logger } from "$lib/server/logger";
-import { pushEventEnabled, type PushEvent } from "$lib/utils/pushEvents";
+import { collections } from "#lib/server/database.ts";
+import { config } from "#lib/server/config.ts";
+import { logger } from "#lib/server/logger.ts";
+import { pushEventEnabled, type PushEvent } from "#lib/utils/pushEvents.ts";
 import { pushFetch } from "./guard";
 import { removeByEndpoint, listSubscriptions } from "./store";
 import { vapidKeys } from "./vapid";

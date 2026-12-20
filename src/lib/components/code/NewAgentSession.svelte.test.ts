@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { renderWithApp, appNavigation } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp, appNavigation } from "#lib/components/__tests__/renderWithApp.ts";
 import NewAgentSession from "./NewAgentSession.svelte";
-import { codeDeviceList } from "$lib/stores/codeDeviceList.svelte";
-import { writeLastAgentTarget } from "$lib/utils/lastAgentTarget";
+import { codeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
+import { writeLastAgentTarget } from "#lib/utils/lastAgentTarget.ts";
 
 vi.mock("$env/dynamic/public", () => ({
 	env: { PUBLIC_APP_ASSETS: "chatui", PUBLIC_APP_NAME: "chat-ui" },
@@ -16,8 +16,8 @@ const api = vi.hoisted(() => ({
 	createAgent: vi.fn(),
 	listDevices: vi.fn(),
 }));
-vi.mock("$lib/codeApi", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/codeApi")>()),
+vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/codeApi.ts")>()),
 	...api,
 }));
 

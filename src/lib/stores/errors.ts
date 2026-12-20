@@ -1,4 +1,4 @@
-import { m } from "$lib/paraglide/messages";
+import { m } from "#lib/paraglide/messages.js";
 import { writable } from "svelte/store";
 
 // Getters, so the words are looked up in the language of the moment they are

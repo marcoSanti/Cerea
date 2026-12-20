@@ -19,13 +19,13 @@
 	panel's `confirm()` there (matching the connectors section).
 -->
 <script lang="ts">
-	import { delayedLoading } from "$lib/utils/delayedLoading.svelte";
-	import SkeletonBusy from "$lib/components/skeleton/SkeletonBusy.svelte";
-	import SkeletonCard from "$lib/components/skeleton/SkeletonCard.svelte";
+	import { delayedLoading } from "#lib/utils/delayedLoading.svelte.ts";
+	import SkeletonBusy from "#lib/components/skeleton/SkeletonBusy.svelte";
+	import SkeletonCard from "#lib/components/skeleton/SkeletonCard.svelte";
 	import { onMount, untrack } from "svelte";
 	import { base } from "$app/paths";
-	import { m } from "$lib/paraglide/messages";
-	import Rich from "$lib/i18n/Rich.svelte";
+	import { m } from "#lib/paraglide/messages.js";
+	import Rich from "#lib/i18n/Rich.svelte";
 	import LucidePlus from "~icons/lucide/plus";
 	import LucideTrash2 from "~icons/lucide/trash-2";
 	import LucideEye from "~icons/lucide/eye";
@@ -33,7 +33,7 @@
 	import LucideFileText from "~icons/lucide/file-text";
 	import LucideUpload from "~icons/lucide/upload";
 	import LucideFolder from "~icons/lucide/folder";
-	import * as s from "$lib/components/overlay/styles";
+	import * as s from "#lib/components/overlay/styles.ts";
 
 	interface UserSkill {
 		id: string;

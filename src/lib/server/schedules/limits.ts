@@ -17,7 +17,7 @@
  * `CHAT_SCHEDULES_MAX_PER_USER`: schedules one person may have (default 20).
  */
 
-import { config } from "$lib/server/config";
+import { config } from "#lib/server/config.ts";
 
 export const DEFAULT_MAX_SCHEDULES_PER_USER = 20;
 

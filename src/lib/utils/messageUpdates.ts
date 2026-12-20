@@ -1,5 +1,5 @@
-import { m } from "$lib/paraglide/messages";
-import type { MessageFile } from "$lib/types/Message";
+import { m } from "#lib/paraglide/messages.js";
+import type { MessageFile } from "#lib/types/Message.ts";
 import {
 	type MessageUpdate,
 	type MessageToolUpdate,
@@ -25,8 +25,8 @@ import {
 	MessageToolUpdateType,
 	MessageElicitationUpdateType,
 	MessageCodeExecutionUpdateType,
-} from "$lib/types/MessageUpdate";
-import type { StreamingMode } from "$lib/types/Settings";
+} from "#lib/types/MessageUpdate.ts";
+import type { StreamingMode } from "#lib/types/Settings.ts";
 
 /** A send the server refused before any reply stream opened; carries the HTTP status. */
 export class SendRefusedError extends Error {

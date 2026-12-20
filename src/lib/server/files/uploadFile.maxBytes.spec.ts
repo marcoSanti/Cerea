@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
-import { ready, collections } from "$lib/server/database";
+import { ready, collections } from "#lib/server/database.ts";
 
 await ready;
 const { writeAttachmentBytes, writeAttachment, AttachmentTooLargeError } =

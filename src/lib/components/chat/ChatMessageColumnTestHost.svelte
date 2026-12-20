@@ -6,7 +6,7 @@
 -->
 <script lang="ts">
 	import ChatMessageColumn from "./ChatMessageColumn.svelte";
-	import type { Message } from "$lib/types/Message";
+	import type { Message } from "#lib/types/Message.ts";
 
 	interface Props {
 		initial: Message[];

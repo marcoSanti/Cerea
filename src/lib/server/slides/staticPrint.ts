@@ -12,12 +12,12 @@
  */
 import { marked } from "marked";
 import { parseHTML } from "linkedom";
-import { highlightCode } from "$lib/utils/marked";
-import { deckTitle, highlightFences, parseDeck, type ParsedDeck } from "$lib/utils/slides/deck";
-import { mightHaveMath } from "$lib/utils/slides/math";
-import { deckSheets } from "$lib/utils/slides/srcdoc";
-import { sanitizeLogo } from "$lib/utils/slides/themes";
-import { slideDefaults } from "$lib/server/slideDefaults";
+import { highlightCode } from "#lib/utils/marked.ts";
+import { deckTitle, highlightFences, parseDeck, type ParsedDeck } from "#lib/utils/slides/deck.ts";
+import { mightHaveMath } from "#lib/utils/slides/math.ts";
+import { deckSheets } from "#lib/utils/slides/srcdoc.ts";
+import { sanitizeLogo } from "#lib/utils/slides/themes.ts";
+import { slideDefaults } from "#lib/server/slideDefaults.ts";
 import { splitSlides } from "./pptxSpec";
 
 /** The same content policy as the other deck documents: no network, no script, inline styles. */
@@ -159,7 +159,7 @@ export async function buildStaticPrintDocument(
 	const parsed: ParsedDeck = parseDeck(input.content);
 	const logo = sanitizeLogo(input.logo);
 	const math = mightHaveMath(input.content)
-		? (await import("$lib/utils/slides/mathSupport")).math
+		? (await import("#lib/utils/slides/mathSupport.ts")).math
 		: undefined;
 	const sheets = deckSheets(parsed, {
 		org: slideDefaults(),

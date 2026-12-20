@@ -14,15 +14,15 @@
  */
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import { recordCodeAuditRow } from "$lib/server/code/audit";
-import { CallError } from "$lib/server/code/machineCallError";
-import { connectorsNow, localAgentConnectorsNow } from "$lib/server/code/sessionConnectors";
-import { callMcpTool } from "$lib/server/mcp/httpClient";
-import { listMcpServerTools } from "$lib/server/mcp/tools";
-import type { TurnConnector } from "$lib/server/mcp/turnConnectors";
-import type { CallErrorCode, CallFrame, CallResFrame } from "$lib/types/machineProtocol";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import { recordCodeAuditRow } from "#lib/server/code/audit.ts";
+import { CallError } from "#lib/server/code/machineCallError.ts";
+import { connectorsNow, localAgentConnectorsNow } from "#lib/server/code/sessionConnectors.ts";
+import { callMcpTool } from "#lib/server/mcp/httpClient.ts";
+import { listMcpServerTools } from "#lib/server/mcp/tools.ts";
+import type { TurnConnector } from "#lib/server/mcp/turnConnectors.ts";
+import type { CallErrorCode, CallFrame, CallResFrame } from "#lib/types/machineProtocol.ts";
 
 export const CONNECTOR_CALL_OPS: string[] = ["connector.list", "connector.call"];
 

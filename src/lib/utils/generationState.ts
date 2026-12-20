@@ -1,10 +1,10 @@
-import type { Message } from "$lib/types/Message";
-import type { TurnStateSnapshot } from "$lib/types/TurnState";
+import type { Message } from "#lib/types/Message.ts";
+import type { TurnStateSnapshot } from "#lib/types/TurnState.ts";
 import {
 	MessageUpdateStatus,
 	MessageUpdateType,
 	type MessageTurnStateUpdate,
-} from "$lib/types/MessageUpdate";
+} from "#lib/types/MessageUpdate.ts";
 
 /**
  * The last in-band turn state this message carries — the client's authoritative

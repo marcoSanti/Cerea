@@ -128,7 +128,7 @@ describe("SlidesView", { timeout: 60_000 }, () => {
 	});
 
 	it("renders a designed HTML deck, shows its notes, and exports one PDF page per slide", async () => {
-		const { default: talk } = await import("$lib/utils/slides/fixtures/talk-deck.html?raw");
+		const { default: talk } = await import("#lib/utils/slides/fixtures/talk-deck.html?raw");
 		const blobs: Blob[] = [];
 		const create = vi.spyOn(URL, "createObjectURL").mockImplementation((b) => {
 			blobs.push(b as Blob);

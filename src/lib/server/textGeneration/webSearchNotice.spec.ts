@@ -6,10 +6,10 @@ const mocks = vi.hoisted(() => ({
 	project: undefined as { defaultWebSearch?: boolean } | undefined,
 }));
 
-vi.mock("$lib/server/webSearch/config", () => ({
+vi.mock("#lib/server/webSearch/config.ts", () => ({
 	resolveWebSearchFor: async () => ({ granted: mocks.granted, model: null }),
 }));
-vi.mock("$lib/server/database", () => ({
+vi.mock("#lib/server/database.ts", () => ({
 	collections: {
 		settings: { findOne: async () => mocks.settings },
 		projects: { findOne: async () => mocks.project },

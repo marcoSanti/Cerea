@@ -25,7 +25,7 @@
 import { createHash } from "node:crypto";
 import { isParsedSkill, parseSkill, validateSkillFiles, SKILL_FILE_PREFIXES } from "./parse";
 import { ADMIN_SKILL_CONTENTS } from "./adminSkills";
-import type { SkillFile } from "$lib/types/Skill";
+import type { SkillFile } from "#lib/types/Skill.ts";
 
 export interface BuiltinSkill {
 	name: string;

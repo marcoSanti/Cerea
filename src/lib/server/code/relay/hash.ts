@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { RelayOp } from "$lib/types/CodeRelay";
+import type { RelayOp } from "#lib/types/CodeRelay.ts";
 
 /**
  * What a relayed call's ticket is bound to (ADR 0121 section 5): the op, the target, the

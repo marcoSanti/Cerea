@@ -30,14 +30,14 @@ import {
 	parsePermissionRules,
 	type NormalizedEvent,
 	type Transcript,
-} from "$lib/types/machineProtocol";
-import { createArgs, updateArgs } from "$lib/server/code/machineCalls";
-import { COORD_ARG_SCHEMAS } from "$lib/server/code/machineCoord";
+} from "#lib/types/machineProtocol.ts";
+import { createArgs, updateArgs } from "#lib/server/code/machineCalls.ts";
+import { COORD_ARG_SCHEMAS } from "#lib/server/code/machineCoord.ts";
 import {
 	eventToUpdates,
 	newThinkingState,
 	snapshotToUpdates,
-} from "$lib/server/code/machineTimeline";
+} from "#lib/server/code/machineTimeline.ts";
 
 type Fixture = {
 	file: string;

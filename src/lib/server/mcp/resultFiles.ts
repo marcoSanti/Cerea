@@ -1,17 +1,17 @@
 import { fileTypeFromBuffer } from "file-type";
-import { documentMime } from "$lib/server/files/extractDocument";
-import { pdfPageCount } from "$lib/server/files/pdfPageCount";
+import { documentMime } from "#lib/server/files/extractDocument.ts";
+import { pdfPageCount } from "#lib/server/files/pdfPageCount.ts";
 import { unzipSync } from "fflate";
 import {
 	DOC_READ_TOOL_NAME,
 	LOOK_DOC_TOOL_NAME,
 	ADD_KNOWLEDGE_FILE_TOOL_NAME,
-} from "$lib/server/textGeneration/builtinTools/toolNames";
-import { MAX_DELIVERABLE_BYTES, storeDeliverable } from "$lib/server/execution/deliverables";
-import type { PersistedDeliverableRef } from "$lib/types/ParkedCall";
-import type { Conversation } from "$lib/types/Conversation";
-import type { User } from "$lib/types/User";
-import { logger } from "$lib/server/logger";
+} from "#lib/server/textGeneration/builtinTools/toolNames.ts";
+import { MAX_DELIVERABLE_BYTES, storeDeliverable } from "#lib/server/execution/deliverables.ts";
+import type { PersistedDeliverableRef } from "#lib/types/ParkedCall.ts";
+import type { Conversation } from "#lib/types/Conversation.ts";
+import type { User } from "#lib/types/User.ts";
+import { logger } from "#lib/server/logger.ts";
 
 /**
  * Files an MCP tool returns become conversation files; the model never sees their bytes.

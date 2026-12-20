@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { onDestroy } from "svelte";
-	import { confirm as hapticConfirm } from "$lib/utils/haptics";
+	import { confirm as hapticConfirm } from "#lib/utils/haptics.ts";
 
 	import LucideCopy from "~icons/lucide/copy";
 	import Tooltip from "./Tooltip.svelte";

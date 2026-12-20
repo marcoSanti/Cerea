@@ -3,13 +3,13 @@ import {
 	readWorkspaceFile,
 	statWorkspaceFile,
 	workspaceFileDownloadUrl,
-} from "$lib/codeApi";
-import type { PresentedLive } from "$lib/utils/presentedArtifacts";
+} from "#lib/codeApi.ts";
+import type { PresentedLive } from "#lib/utils/presentedArtifacts.ts";
 import {
 	artifactKindOfPresented,
 	PRESENTED_TEXT_MAX,
 	type PresentedFile,
-} from "$lib/utils/presentedFile";
+} from "#lib/utils/presentedFile.ts";
 
 /** Distinct shown paths whose text is read ahead; the rest are read when opened. */
 const READ_AHEAD = 8;

@@ -1,6 +1,6 @@
-import { thinkBlockPattern } from "$lib/utils/thinkTags";
-import type { Message } from "$lib/types/Message";
-import { followsOneVersionPerTurn, versionWriteFor } from "$lib/utils/turnVersions";
+import { thinkBlockPattern } from "#lib/utils/thinkTags.ts";
+import type { Message } from "#lib/types/Message.ts";
+import { followsOneVersionPerTurn, versionWriteFor } from "#lib/utils/turnVersions.ts";
 
 /**
  * Artifacts: substantial, self-contained pieces of content (apps, documents,

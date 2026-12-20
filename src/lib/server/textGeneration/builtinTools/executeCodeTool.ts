@@ -1,31 +1,31 @@
 import type { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import { NO_OUTCOME_RECORDED, OUTPUT_ROOT } from "$lib/utils/execution/protocol";
-import { codeRunTimeoutMs } from "$lib/server/codeRunLimit";
-import { retentionPhrase } from "$lib/server/execution/deliverables";
-import { executionBackend } from "$lib/server/codeExecution/backend";
-import { sandboxLimits } from "$lib/server/codeExecution/sandboxHealth";
-import type { SandboxLimits } from "$lib/server/sandbox/client";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import { NO_OUTCOME_RECORDED, OUTPUT_ROOT } from "#lib/utils/execution/protocol.ts";
+import { codeRunTimeoutMs } from "#lib/server/codeRunLimit.ts";
+import { retentionPhrase } from "#lib/server/execution/deliverables.ts";
+import { executionBackend } from "#lib/server/codeExecution/backend.ts";
+import { sandboxLimits } from "#lib/server/codeExecution/sandboxHealth.ts";
+import type { SandboxLimits } from "#lib/server/sandbox/client.ts";
 import {
 	CODE_EXECUTION_DEADLINE_MS,
 	codeExecutionDeadlineMs,
-} from "$lib/server/codeExecution/deadlines";
-import { turnAwaitingInput } from "$lib/server/generation/turnState";
+} from "#lib/server/codeExecution/deadlines.ts";
+import { turnAwaitingInput } from "#lib/server/generation/turnState.ts";
 import {
 	MessageCodeExecutionUpdateType,
 	MessageUpdateType,
 	type MessageCodeExecutionResolvedUpdate,
-} from "$lib/types/MessageUpdate";
+} from "#lib/types/MessageUpdate.ts";
 import { makeTruncator } from "./nestedAgent";
-import { codeModeAvailable } from "$lib/server/codeExecution/codeMode";
-import { askNestedApproval } from "$lib/server/codeExecution/nestedApproval";
-import { withRunBudget } from "$lib/server/codeExecution/toolBridge";
+import { codeModeAvailable } from "#lib/server/codeExecution/codeMode.ts";
+import { askNestedApproval } from "#lib/server/codeExecution/nestedApproval.ts";
+import { withRunBudget } from "#lib/server/codeExecution/toolBridge.ts";
 import { markUntrustedResult } from "../untrusted";
 import { randomUUID } from "node:crypto";
 import { CODE_MODE_SENTENCE } from "./codeModePrompt";
 import type { BuiltinTool } from "./types";
-import type { ParkedCall } from "$lib/types/ParkedCall";
+import type { ParkedCall } from "#lib/types/ParkedCall.ts";
 
 /**
  * `execute_code`: a Python snippet run in the USER'S OWN BROWSER sandbox, with
@@ -55,7 +55,7 @@ import type { ParkedCall } from "$lib/types/ParkedCall";
  * sandbox itself is still session-only (the worker filesystem dies with the
  * page load) — but a run's own output files ARE its deliverables, so
  * `CodeExecutionCard` additionally uploads their bytes to the per-user output
- * store (`$lib/server/execution/deliverables.ts`, GridFS behind
+ * store (`#lib/server/execution/deliverables.ts`, GridFS behind
  * `authCondition`, 30-day TTL) once the run settles, and the resolved update
  * carries the persisted references so a download card survives a reload and
  * works from another device (ADR 0073's amendment). Nothing else that runs
@@ -82,7 +82,7 @@ const EXECUTE_REFUSAL_MESSAGE =
 	"what stopped, and let them decide whether to continue in a new turn.";
 
 // The deadline the parked row waits for the browser's answer lives with the
-// backend (`$lib/server/codeExecution/deadlines`); re-exported for callers.
+// backend (`#lib/server/codeExecution/deadlines.ts`); re-exported for callers.
 export { CODE_EXECUTION_DEADLINE_MS, codeExecutionDeadlineMs };
 
 // Same shape as the sandbox's truncation, for the same reason: a run's output

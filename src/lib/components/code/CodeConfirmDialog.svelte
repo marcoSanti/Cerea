@@ -8,12 +8,12 @@
 	is redrawn from the daemon after the daemon says yes.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { onMount } from "svelte";
-	import Modal from "$lib/components/Modal.svelte";
+	import Modal from "#lib/components/Modal.svelte";
 	import LucideTrash2 from "~icons/lucide/trash-2";
 	import LucideTriangleAlert from "~icons/lucide/triangle-alert";
-	import * as s from "$lib/components/overlay/styles";
+	import * as s from "#lib/components/overlay/styles.ts";
 
 	interface Props {
 		title: string;

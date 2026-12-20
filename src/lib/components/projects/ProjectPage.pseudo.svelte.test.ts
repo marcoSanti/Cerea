@@ -8,14 +8,14 @@ import { page } from "vitest/browser";
 import { writable } from "svelte/store";
 
 import ProjectPage from "./ProjectPage.svelte";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import {
 	unbracketedWords,
 	useEnglish,
 	usePseudoLocale,
-} from "$lib/components/__tests__/enXaManage";
-import { connectors, connectorsLoaded } from "$lib/stores/mcpConnectors";
-import { m } from "$lib/paraglide/messages";
+} from "#lib/components/__tests__/enXaManage.ts";
+import { connectors, connectorsLoaded } from "#lib/stores/mcpConnectors.ts";
+import { m } from "#lib/paraglide/messages.js";
 
 vi.mock("$env/dynamic/public", () => ({
 	env: { PUBLIC_APP_ASSETS: "chatui", PUBLIC_APP_NAME: "chat-ui" },

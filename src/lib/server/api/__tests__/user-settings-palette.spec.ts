@@ -1,10 +1,10 @@
 import { describe, it, expect, beforeAll, beforeEach } from "vitest";
 import superjson from "superjson";
-import { collections, ready } from "$lib/server/database";
-import { authCondition } from "$lib/server/auth";
-import { paletteAttributesFor } from "$lib/server/paletteSettings";
+import { collections, ready } from "#lib/server/database.ts";
+import { authCondition } from "#lib/server/auth.ts";
+import { paletteAttributesFor } from "#lib/server/paletteSettings.ts";
 import { createTestUser, cleanupTestData } from "./testHelpers";
-import { testRequest } from "$lib/server/__tests__/testRequest";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
 import { GET, POST } from "../../../../routes/api/v2/user/settings/+server";
 import { POST as legacyPOST } from "../../../../routes/settings/(nav)/+server";
 

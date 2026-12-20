@@ -27,7 +27,7 @@ vi.mock("./clientPool", () => ({
 	releaseClient: () => {},
 	forgetLocalConnection: () => {},
 }));
-vi.mock("$lib/server/config", () => ({
+vi.mock("#lib/server/config.ts", () => ({
 	config: { EXA_API_KEY: "deployment-exa-key", MCP_FORWARD_HF_USER_TOKEN: "true" },
 }));
 

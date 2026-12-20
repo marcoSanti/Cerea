@@ -4,16 +4,16 @@ import { addChildren } from "./addChildren";
 import { addSibling } from "./addSibling";
 import { buildSubtree } from "./buildSubtree";
 import { promptForRetry } from "./promptForRetry";
-import { prepareMessagesWithFiles } from "$lib/server/textGeneration/utils/prepareFiles";
-import { endOnUserTurn, CONTINUE_PROMPT } from "$lib/server/textGeneration/utils/endOnUserTurn";
-import type { EndpointMessage } from "$lib/server/endpoints/endpoints";
-import type { makeImageProcessor } from "$lib/server/endpoints/images";
+import { prepareMessagesWithFiles } from "#lib/server/textGeneration/utils/prepareFiles.ts";
+import { endOnUserTurn, CONTINUE_PROMPT } from "#lib/server/textGeneration/utils/endOnUserTurn.ts";
+import type { EndpointMessage } from "#lib/server/endpoints/endpoints.ts";
+import type { makeImageProcessor } from "#lib/server/endpoints/images.ts";
 import {
 	MessageToolUpdateType,
 	MessageUpdateStatus,
 	MessageUpdateType,
 	type MessageUpdate,
-} from "$lib/types/MessageUpdate";
+} from "#lib/types/MessageUpdate.ts";
 import type { Tree } from "./tree";
 
 type Node = EndpointMessage & { id: string; ancestors?: string[]; children?: string[] };

@@ -16,15 +16,15 @@ import { randomUUID } from "node:crypto";
 import { WebSocketServer } from "ws";
 import superjson from "superjson";
 import { describe, expect, it, beforeAll, afterAll, beforeEach, afterEach } from "vitest";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import {
 	createTestUser,
 	cleanupTestData,
 	type TestUser,
-} from "$lib/server/api/__tests__/testHelpers";
-import { testRequest } from "$lib/server/__tests__/testRequest";
-import { acceptMachineConnection } from "$lib/server/code/machines";
-import type { MachinePrincipal } from "$lib/server/code/machineAuth";
+} from "#lib/server/api/__tests__/testHelpers.ts";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
+import { acceptMachineConnection } from "#lib/server/code/machines.ts";
+import type { MachinePrincipal } from "#lib/server/code/machineAuth.ts";
 import { FakeMachine, type FakeMachineOptions } from "../../../../../../tests/fake-machine";
 import {
 	DELETE as forwarderDELETE,
@@ -36,8 +36,8 @@ import { GET as devicesGET } from "../devices/+server";
 import { GET as statusGET } from "../status/+server";
 import { GET as streamGET } from "../agents/[id]/stream/+server";
 import { _RULES } from "../[...path]/+server";
-import { sanitizeReturnPath } from "$lib/server/auth";
-import { STEP_UP_WINDOW_MS } from "$lib/server/code/stepUp";
+import { sanitizeReturnPath } from "#lib/server/auth.ts";
+import { STEP_UP_WINDOW_MS } from "#lib/server/code/stepUp.ts";
 
 let httpServer: Server;
 let wss: WebSocketServer;

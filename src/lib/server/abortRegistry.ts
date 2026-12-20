@@ -1,4 +1,4 @@
-import { logger } from "$lib/server/logger";
+import { logger } from "#lib/server/logger.ts";
 
 /**
  * Tracks active upstream generation requests so they can be cancelled on demand.

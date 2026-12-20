@@ -1,5 +1,5 @@
 import ChatStarters from "./ChatStarters.svelte";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import { describe, it, expect } from "vitest";
 
 describe("ChatStarters", () => {

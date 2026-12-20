@@ -1,23 +1,23 @@
 <script lang="ts">
-	import { visibleInterval } from "$lib/utils/visibleInterval";
-	import { m } from "$lib/paraglide/messages";
-	import Rich from "$lib/i18n/Rich.svelte";
-	import { questionSummary } from "$lib/utils/questionSummary";
-	import { MAX_OTHER_CHARS } from "$lib/types/McpElicitation";
+	import { visibleInterval } from "#lib/utils/visibleInterval.ts";
+	import { m } from "#lib/paraglide/messages.js";
+	import Rich from "#lib/i18n/Rich.svelte";
+	import { questionSummary } from "#lib/utils/questionSummary.ts";
+	import { MAX_OTHER_CHARS } from "#lib/types/McpElicitation.ts";
 	import type {
 		ElicitationAction,
 		ElicitationField,
 		ElicitationRequestPayload,
 		ElicitationValue,
-	} from "$lib/types/McpElicitation";
-	import type { MessageElicitationResolvedUpdate } from "$lib/types/MessageUpdate";
+	} from "#lib/types/McpElicitation.ts";
+	import type { MessageElicitationResolvedUpdate } from "#lib/types/MessageUpdate.ts";
 	import LucideExternalLink from "~icons/lucide/external-link";
 	import LucideChevronRight from "~icons/lucide/chevron-right";
 	import BlockWrapper from "./BlockWrapper.svelte";
-	import { sendElicitationAnswer } from "$lib/utils/sendElicitationAnswer";
-	import { isCatchAllLabel } from "$lib/utils/questionOptions";
-	import { registerQuestion, unregisterQuestion } from "$lib/stores/pendingQuestion";
-	import { forDateInput } from "$lib/utils/elicitationDate";
+	import { sendElicitationAnswer } from "#lib/utils/sendElicitationAnswer.ts";
+	import { isCatchAllLabel } from "#lib/utils/questionOptions.ts";
+	import { registerQuestion, unregisterQuestion } from "#lib/stores/pendingQuestion.ts";
+	import { forDateInput } from "#lib/utils/elicitationDate.ts";
 
 	interface Props {
 		conversationId: string;

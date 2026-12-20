@@ -1,14 +1,14 @@
 import type { RequestHandler } from "./$types";
-import { authCondition } from "$lib/server/auth";
-import { collections } from "$lib/server/database";
-import { submitCodeExecutionResult } from "$lib/server/generation/codeExecution";
-import { sweepParkedCalls } from "$lib/server/generation/parkedSweeper";
-import { logger } from "$lib/server/logger";
-import { markStoredRefs, noteRunProducer } from "$lib/server/execution/deliverables";
+import { authCondition } from "#lib/server/auth.ts";
+import { collections } from "#lib/server/database.ts";
+import { submitCodeExecutionResult } from "#lib/server/generation/codeExecution.ts";
+import { sweepParkedCalls } from "#lib/server/generation/parkedSweeper.ts";
+import { logger } from "#lib/server/logger.ts";
+import { markStoredRefs, noteRunProducer } from "#lib/server/execution/deliverables.ts";
 import { error, json } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { outcomeFieldsSchema } from "$lib/server/codeExecution/outcomeSchema";
+import { outcomeFieldsSchema } from "#lib/server/codeExecution/outcomeSchema.ts";
 
 const bodySchema = z.object({
 	executionId: z.string().uuid(),

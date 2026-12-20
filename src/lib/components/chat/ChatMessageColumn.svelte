@@ -15,20 +15,20 @@
 	pending placeholder.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import type { Message } from "$lib/types/Message";
+	import { m } from "#lib/paraglide/messages.js";
+	import type { Message } from "#lib/types/Message.ts";
 	import { flushSync, untrack } from "svelte";
 	import type { ComponentProps, Snippet } from "svelte";
 
 	import ChatMessage from "./ChatMessage.svelte";
 	import ScrollToBottomBtn from "../ScrollToBottomBtn.svelte";
 	import ScrollToPreviousBtn from "../ScrollToPreviousBtn.svelte";
-	import { createChatScroll } from "$lib/utils/scroll/chatScroll.svelte";
-	import { isAssistantGenerationTerminal, lastFailedTurnId } from "$lib/utils/generationState";
-	import { NAV_EDGE_SWIPE_ZONE_PX } from "$lib/constants/gestures";
-	import type { ElicitationAction, ElicitationRequestPayload } from "$lib/types/McpElicitation";
-	import type { CodeSubagentAnchor } from "$lib/types/CodeAgent";
-	import type { PresentedFile } from "$lib/utils/presentedFile";
+	import { createChatScroll } from "#lib/utils/scroll/chatScroll.svelte.ts";
+	import { isAssistantGenerationTerminal, lastFailedTurnId } from "#lib/utils/generationState.ts";
+	import { NAV_EDGE_SWIPE_ZONE_PX } from "#lib/constants/gestures.ts";
+	import type { ElicitationAction, ElicitationRequestPayload } from "#lib/types/McpElicitation.ts";
+	import type { CodeSubagentAnchor } from "#lib/types/CodeAgent.ts";
+	import type { PresentedFile } from "#lib/utils/presentedFile.ts";
 
 	interface Props {
 		messages: Message[];

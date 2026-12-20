@@ -1,16 +1,16 @@
-import type { ToolCall, ToolResult } from "$lib/types/Tool";
-import type { PlanStep } from "$lib/types/Plan";
-import type { TurnStatus } from "$lib/types/TurnState";
+import type { ToolCall, ToolResult } from "#lib/types/Tool.ts";
+import type { PlanStep } from "#lib/types/Plan.ts";
+import type { TurnStatus } from "#lib/types/TurnState.ts";
 import type {
 	ElicitationAction,
 	ElicitationRequestPayload,
 	ElicitationResolution,
 	ElicitationValue,
-} from "$lib/types/McpElicitation";
-import type { RunOutcome } from "$lib/utils/execution/protocol";
-import type { PersistedDeliverableRef } from "$lib/types/ParkedCall";
-import type { AgentSessionCard } from "$lib/types/AgentSession";
-import type { TurnStats } from "$lib/types/TurnStats";
+} from "#lib/types/McpElicitation.ts";
+import type { RunOutcome } from "#lib/utils/execution/protocol.ts";
+import type { PersistedDeliverableRef } from "#lib/types/ParkedCall.ts";
+import type { AgentSessionCard } from "#lib/types/AgentSession.ts";
+import type { TurnStats } from "#lib/types/TurnStats.ts";
 
 export type MessageUpdate =
 	| MessageStatusUpdate
@@ -335,7 +335,7 @@ export interface MessageCodeExecutionRequestUpdate {
  * `files`, when present, is the durable side: deliverables the browser
  * uploaded to the server-side output store (30-day TTL, per-user, access
  * controlled like a message attachment — see
- * `$lib/server/execution/deliverables.ts`). A download card on replay, on
+ * `#lib/server/execution/deliverables.ts`). A download card on replay, on
  * reload, or from another device renders from these references, addressed by
  * conversation + sha256, never from `outcome`.
  */

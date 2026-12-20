@@ -1,5 +1,5 @@
-import { config } from "$lib/server/config";
-import { sanitizeOrgDefaults, type OrgSlideDefaults } from "$lib/utils/slides/themes";
+import { config } from "#lib/server/config.ts";
+import { sanitizeOrgDefaults, type OrgSlideDefaults } from "#lib/utils/slides/themes.ts";
 
 /**
  * The organisation's brand variables for slide decks (ADR 0111): an

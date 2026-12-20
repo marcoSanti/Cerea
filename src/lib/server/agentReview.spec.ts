@@ -3,8 +3,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 
 const env = vi.hoisted(() => ({ killSwitch: undefined as string | undefined }));
-vi.mock("$lib/server/config", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("$lib/server/config")>();
+vi.mock("#lib/server/config.ts", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("#lib/server/config.ts")>();
 	return {
 		...actual,
 		config: new Proxy(actual.config, {
@@ -13,8 +13,8 @@ vi.mock("$lib/server/config", async (importOriginal) => {
 	};
 });
 
-import { collections, ready } from "$lib/server/database";
-import { PERMISSION_CLASSES } from "$lib/types/machineProtocol";
+import { collections, ready } from "#lib/server/database.ts";
+import { PERMISSION_CLASSES } from "#lib/types/machineProtocol.ts";
 import {
 	DEFAULT_INSTRUCTIONS,
 	LEGACY_DEFAULT_INSTRUCTIONS,
@@ -22,8 +22,8 @@ import {
 	isDefaultPolicy,
 	shownPolicy,
 	storedPolicy,
-} from "$lib/server/review/policyText";
-import { PER_CLASS_DEFAULTS, SUMMARY_MAX } from "$lib/types/AgentReview";
+} from "#lib/server/review/policyText.ts";
+import { PER_CLASS_DEFAULTS, SUMMARY_MAX } from "#lib/types/AgentReview.ts";
 import {
 	appendReviewLog,
 	autoApprovalAvailability,

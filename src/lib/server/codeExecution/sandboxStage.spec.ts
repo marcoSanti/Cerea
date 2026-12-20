@@ -8,15 +8,17 @@ const state = vi.hoisted(() => ({
 	refuse: new Set<string>(),
 }));
 
-vi.mock("$lib/server/database", () => ({
+vi.mock("#lib/server/database.ts", () => ({
 	collections: {
 		conversations: {
 			findOne: vi.fn(async () => ({ createdAt: new Date(1000), messages: state.messages })),
 		},
 	},
 }));
-vi.mock("$lib/server/execution/fileVersions", () => ({ branchOf: vi.fn(async () => undefined) }));
-vi.mock("$lib/server/files/downloadFile", () => ({
+vi.mock("#lib/server/execution/fileVersions.ts", () => ({
+	branchOf: vi.fn(async () => undefined),
+}));
+vi.mock("#lib/server/files/downloadFile.ts", () => ({
 	storedSizes: vi.fn(async () => state.sizes),
 	downloadFile: vi.fn(async (sha: string) => {
 		state.downloads.push(sha);

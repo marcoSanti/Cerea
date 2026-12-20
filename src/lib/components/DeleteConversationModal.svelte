@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { DANGER_SOLID, SECONDARY } from "$lib/components/overlay/styles";
-	import { m } from "$lib/paraglide/messages";
-	import Modal from "$lib/components/Modal.svelte";
-	import Rich from "$lib/i18n/Rich.svelte";
+	import { DANGER_SOLID, SECONDARY } from "#lib/components/overlay/styles.ts";
+	import { m } from "#lib/paraglide/messages.js";
+	import Modal from "#lib/components/Modal.svelte";
+	import Rich from "#lib/i18n/Rich.svelte";
 	import { onMount } from "svelte";
 
 	interface Props {

@@ -1,7 +1,7 @@
-import { m } from "$lib/paraglide/messages";
+import { m } from "#lib/paraglide/messages.js";
 import { base } from "$app/paths";
 import { FILE_PREVIEW_MAX_BYTES } from "./filePreview";
-import type { FencePreview } from "$lib/stores/sidePane.svelte";
+import type { FencePreview } from "#lib/stores/sidePane.svelte.ts";
 
 /**
  * The browser's half of Office previews. Two ways to a preview, one pane:

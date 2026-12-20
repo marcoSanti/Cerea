@@ -10,8 +10,8 @@
  */
 import { error } from "@sveltejs/kit";
 import sharp from "sharp";
-import { IMAGE_PIXEL_LIMIT } from "$lib/server/endpoints/images";
-import { isThumbnailable } from "$lib/utils/thumbnailable";
+import { IMAGE_PIXEL_LIMIT } from "#lib/server/endpoints/images.ts";
+import { isThumbnailable } from "#lib/utils/thumbnailable.ts";
 
 /** The long edges a thumbnail may have; anything else is a 400, so the cache keys stay few. */
 export const THUMB_SIZES = [160, 320, 640] as const;

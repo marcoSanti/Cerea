@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { logger } from "$lib/server/logger";
+import { logger } from "#lib/server/logger.ts";
 import {
 	sanitizeJsonSchema,
 	getOpenAiToolsForMcp,
@@ -7,7 +7,7 @@ import {
 	resetMcpToolsCache,
 } from "./tools";
 import type { McpServerConfig } from "./httpClient";
-import { UNTRUSTED_DESCRIPTION_SUFFIX } from "$lib/server/textGeneration/untrusted";
+import { UNTRUSTED_DESCRIPTION_SUFFIX } from "#lib/server/textGeneration/untrusted.ts";
 
 // In-memory MCP servers keyed by URL: each listTools call is recorded so tests
 // can assert exactly which servers were (re-)listed vs served from the cache.

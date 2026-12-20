@@ -4,13 +4,13 @@
  * PATCH). The real route and Mongo; only the upstream is scripted.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import {
 	cleanupTestData,
 	createTestConversation,
 	createTestUser,
-} from "$lib/server/api/__tests__/testHelpers";
-import { streamFor } from "$lib/server/textGeneration/__tests__/replayHarness";
+} from "#lib/server/api/__tests__/testHelpers.ts";
+import { streamFor } from "#lib/server/textGeneration/__tests__/replayHarness.ts";
 
 const mocks = vi.hoisted(() => ({ create: vi.fn() }));
 
@@ -20,7 +20,7 @@ vi.mock("openai", async (importOriginal) => ({
 		chat = { completions: { create: mocks.create } };
 	},
 }));
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn(), trace: vi.fn() },
 }));
 

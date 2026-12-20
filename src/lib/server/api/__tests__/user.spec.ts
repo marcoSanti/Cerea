@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, beforeAll } from "vitest";
 import superjson from "superjson";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import { createTestLocals, createTestUser, cleanupTestData } from "./testHelpers";
-import { testRequest, TEST_ORIGIN } from "$lib/server/__tests__/testRequest";
+import { testRequest, TEST_ORIGIN } from "#lib/server/__tests__/testRequest.ts";
 import { GET as userGET } from "../../../../routes/api/v2/user/+server";
 import {
 	GET as settingsGET,

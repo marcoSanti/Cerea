@@ -1,4 +1,4 @@
-import { CHAT_DRAG_TYPE } from "$lib/stores/chatDrag.svelte";
+import { CHAT_DRAG_TYPE } from "#lib/stores/chatDrag.svelte.ts";
 
 /**
  * Whether files are being dragged over the window — the cue for a composer

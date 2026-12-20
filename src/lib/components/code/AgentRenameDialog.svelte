@@ -8,13 +8,13 @@
 	dialogs are the same gesture on different rows.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import Modal from "$lib/components/Modal.svelte";
+	import { m } from "#lib/paraglide/messages.js";
+	import Modal from "#lib/components/Modal.svelte";
 	import LucideCodeXml from "~icons/lucide/code-xml";
 	import LucideTriangleAlert from "~icons/lucide/triangle-alert";
-	import { renameAgent } from "$lib/codeApi";
-	import type { CodeAgentSession } from "$lib/types/CodeAgent";
-	import * as s from "$lib/components/overlay/styles";
+	import { renameAgent } from "#lib/codeApi.ts";
+	import type { CodeAgentSession } from "#lib/types/CodeAgent.ts";
+	import * as s from "#lib/components/overlay/styles.ts";
 
 	interface Props {
 		deviceId: string;

@@ -2,18 +2,18 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { ObjectId } from "mongodb";
 
 const { deleteDerivedMock } = vi.hoisted(() => ({ deleteDerivedMock: vi.fn() }));
-vi.mock("$lib/server/knowledge/deleteDerived", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("$lib/server/knowledge/deleteDerived")>();
+vi.mock("#lib/server/knowledge/deleteDerived.ts", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("#lib/server/knowledge/deleteDerived.ts")>();
 	return { ...actual, deleteDerived: deleteDerivedMock };
 });
 
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import {
 	cleanupTestData,
 	createTestConversation,
 	createTestUser,
-} from "$lib/server/api/__tests__/testHelpers";
-import { testRequest } from "$lib/server/__tests__/testRequest";
+} from "#lib/server/api/__tests__/testHelpers.ts";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
 import { DELETE } from "./[conversationId]/+server";
 
 beforeAll(async () => {

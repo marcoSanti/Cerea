@@ -2,14 +2,14 @@ import VoiceRecorder from "./VoiceRecorder.svelte";
 import { render } from "vitest-browser-svelte";
 import { page as browserPage } from "vitest/browser";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { MAX_RECORDING_SECONDS } from "$lib/utils/dictation";
+import { MAX_RECORDING_SECONDS } from "#lib/utils/dictation.ts";
 import {
 	FakeSocket,
 	FakeWorkletNode,
 	completed,
 	delta,
 	stubLiveGlobals,
-} from "$lib/utils/liveDictation.testutil";
+} from "#lib/utils/liveDictation.testutil.ts";
 
 /** A MediaRecorder that records whatever the test tells it to. */
 class FakeRecorder {

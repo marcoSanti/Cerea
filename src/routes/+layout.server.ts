@@ -10,8 +10,8 @@
  * visitors and sessions the gateway refuses both get `false`, which hides
  * the link and nothing else — the panel's own gate still decides.
  */
-import { editorLooksUp } from "$lib/server/euroOffice/health";
-import { callerIdentity } from "$lib/server/admin";
+import { editorLooksUp } from "#lib/server/euroOffice/health.ts";
+import { callerIdentity } from "#lib/server/admin.ts";
 import {
 	byokAllowedFor,
 	codeAgentsAllowedFor,
@@ -22,17 +22,17 @@ import {
 	codeTerminalEnabled,
 	localConnectorsAccessFor,
 	localConnectorsEnabled,
-} from "$lib/server/codeEnabled";
-import { schedulesEnabled } from "$lib/server/schedules/limits";
-import { fileRetentionDays } from "$lib/server/execution/deliverables";
-import { isGotenbergEnabled } from "$lib/server/office/gotenberg";
-import { resolveWebSearchFor } from "$lib/server/webSearch/config";
-import { starterSuggestionsEnabled } from "$lib/server/starterSuggestions";
-import { pseudoLocaleEnabled } from "$lib/server/localeSettings";
-import { baseLocale } from "$lib/i18n/resolve";
-import { slideDefaults } from "$lib/server/slideDefaults";
-import { publicOrgDefaults } from "$lib/utils/slides/themes";
-import { browserEnabled } from "$lib/server/browser/settings";
+} from "#lib/server/codeEnabled.ts";
+import { schedulesEnabled } from "#lib/server/schedules/limits.ts";
+import { fileRetentionDays } from "#lib/server/execution/deliverables.ts";
+import { isGotenbergEnabled } from "#lib/server/office/gotenberg.ts";
+import { resolveWebSearchFor } from "#lib/server/webSearch/config.ts";
+import { starterSuggestionsEnabled } from "#lib/server/starterSuggestions.ts";
+import { pseudoLocaleEnabled } from "#lib/server/localeSettings.ts";
+import { baseLocale } from "#lib/i18n/resolve.ts";
+import { slideDefaults } from "#lib/server/slideDefaults.ts";
+import { publicOrgDefaults } from "#lib/utils/slides/themes.ts";
+import { browserEnabled } from "#lib/server/browser/settings.ts";
 import type { LayoutServerLoad } from "./$types";
 
 export const load: LayoutServerLoad = async ({ locals }) => {

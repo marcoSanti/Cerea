@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 
 import DocumentReaderPicker from "./DocumentReaderPicker.svelte";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 
 describe("DocumentReaderPicker", () => {
 	it("labels the default with the reader it resolves to and lists the models as given", async () => {

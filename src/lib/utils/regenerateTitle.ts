@@ -1,5 +1,5 @@
 import { base } from "$app/paths";
-import { handleResponse } from "$lib/APIClient";
+import { handleResponse } from "#lib/APIClient.ts";
 
 /**
  * Ask the server to write a chat's title again ("Regenerate title" in a chat's

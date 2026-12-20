@@ -17,7 +17,7 @@ vi.mock("reveal.js/dist/reset.css?raw", async () => ({
 vi.mock("katex/dist/katex.min.css?raw", async () => ({
 	default: (await import("node:fs")).readFileSync("node_modules/katex/dist/katex.min.css", "utf8"),
 }));
-vi.mock("$lib/utils/slides/slides.css?raw", async () => ({
+vi.mock("#lib/utils/slides/slides.css?raw", async () => ({
 	default: (await import("node:fs")).readFileSync("src/lib/utils/slides/slides.css", "utf8"),
 }));
 vi.mock("./slides.css?raw", async () => ({

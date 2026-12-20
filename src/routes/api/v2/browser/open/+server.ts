@@ -11,12 +11,12 @@
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { authCondition } from "$lib/server/auth";
-import { collections } from "$lib/server/database";
-import { browseMachinesFor } from "$lib/server/browser/availability";
-import { requireBrowserUse } from "$lib/server/browser/gate";
-import { mongoChoiceStore } from "$lib/server/browser/machineChoice";
-import { openBrowserPage, parseOpenUrl } from "$lib/server/browser/open";
+import { authCondition } from "#lib/server/auth.ts";
+import { collections } from "#lib/server/database.ts";
+import { browseMachinesFor } from "#lib/server/browser/availability.ts";
+import { requireBrowserUse } from "#lib/server/browser/gate.ts";
+import { mongoChoiceStore } from "#lib/server/browser/machineChoice.ts";
+import { openBrowserPage, parseOpenUrl } from "#lib/server/browser/open.ts";
 
 const bodySchema = z.object({
 	deviceId: z.string().min(1).max(64),

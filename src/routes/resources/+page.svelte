@@ -4,9 +4,9 @@
 	before it became Resources), which is what the tests mount.
 -->
 <script lang="ts">
-	import WorkspacePanel from "$lib/components/workspace/WorkspacePanel.svelte";
-	import { usePublicConfig } from "$lib/utils/PublicConfig.svelte";
-	import { m } from "$lib/paraglide/messages";
+	import WorkspacePanel from "#lib/components/workspace/WorkspacePanel.svelte";
+	import { usePublicConfig } from "#lib/utils/PublicConfig.svelte.ts";
+	import { m } from "#lib/paraglide/messages.js";
 	import type { PageData } from "./$types";
 
 	interface Props {

@@ -1,6 +1,6 @@
-import { collections } from "$lib/server/database";
+import { collections } from "#lib/server/database.ts";
 import { ObjectId } from "mongodb";
-import type { Semaphores } from "$lib/types/Semaphore";
+import type { Semaphores } from "#lib/types/Semaphore.ts";
 
 /**
  * Returns the lock id if the lock was acquired, false otherwise

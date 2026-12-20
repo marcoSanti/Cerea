@@ -6,25 +6,25 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 
-vi.mock("$lib/server/models", () => ({
+vi.mock("#lib/server/models.ts", () => ({
 	defaultModel: { id: "m" },
 	models: [],
 	validateModel: () => ({ safeParse: () => ({ success: true }) }),
 }));
-vi.mock("$lib/server/hiddenModels", () => ({ isUnlistedForUsers: () => false }));
-vi.mock("$lib/server/customModels", () => ({
+vi.mock("#lib/server/hiddenModels.ts", () => ({ isUnlistedForUsers: () => false }));
+vi.mock("#lib/server/customModels.ts", () => ({
 	conversationOwnerFilter: () => ({}),
 	isSelectableModel: async () => true,
 	resolveConversationModel: async () => ({ model: { id: "m", preprompt: "" } }),
 }));
-vi.mock("$lib/server/visibleModels", () => ({
+vi.mock("#lib/server/visibleModels.ts", () => ({
 	isSelectableCatalogueId: () => true,
 	modelsFor: async () => [],
 }));
 
-import { collections, ready } from "$lib/server/database";
-import { cleanupTestData } from "$lib/server/api/__tests__/testHelpers";
-import { MessageUpdateStatus, MessageUpdateType } from "$lib/types/MessageUpdate";
+import { collections, ready } from "#lib/server/database.ts";
+import { cleanupTestData } from "#lib/server/api/__tests__/testHelpers.ts";
+import { MessageUpdateStatus, MessageUpdateType } from "#lib/types/MessageUpdate.ts";
 import { POST } from "./+server";
 
 beforeAll(async () => {

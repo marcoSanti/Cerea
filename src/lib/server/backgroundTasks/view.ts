@@ -1,12 +1,12 @@
 /** A task's thread as the side view reads it: short readable lines, never raw tool output. */
 
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
-import { describeCall } from "$lib/server/textGeneration/builtinTools/delegateTool";
+import { describeCall } from "#lib/server/textGeneration/builtinTools/delegateTool.ts";
 import type {
 	BackgroundTask,
 	BackgroundTaskDetail,
 	BackgroundTaskThreadEntry,
-} from "$lib/types/BackgroundTask";
+} from "#lib/types/BackgroundTask.ts";
 import { toView } from "./store";
 
 const TEXT_MAX = 6_000;

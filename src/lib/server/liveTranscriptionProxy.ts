@@ -21,18 +21,18 @@ import { WebSocket, WebSocketServer } from "ws";
 
 type RawData = Buffer | string;
 import { base } from "$app/paths";
-import { config } from "$lib/server/config";
-import { authenticateRequest } from "$lib/server/auth";
-import { recorderAllowed } from "$lib/server/dictation";
-import { resolveLiveTranscriptionModel } from "$lib/server/transcription";
-import { logger } from "$lib/server/logger";
+import { config } from "#lib/server/config.ts";
+import { authenticateRequest } from "#lib/server/auth.ts";
+import { recorderAllowed } from "#lib/server/dictation.ts";
+import { resolveLiveTranscriptionModel } from "#lib/server/transcription.ts";
+import { logger } from "#lib/server/logger.ts";
 import {
 	LIVE_BYTES_PER_SECOND,
 	LIVE_CLIENT_EVENTS,
 	LIVE_MAX_FRAME_BYTES,
 	LIVE_MAX_SESSION_MS,
 	LIVE_TRANSCRIBE_PATH,
-} from "$lib/types/liveTranscription";
+} from "#lib/types/liveTranscription.ts";
 
 /** Audio the browser may be ahead of real time by, and how fast it may stream on average. */
 const BURST_SECONDS = 6;

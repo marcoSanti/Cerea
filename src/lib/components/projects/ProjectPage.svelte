@@ -11,7 +11,7 @@
 
 	**Settings** — everything that configures the project: the five context
 	levels, each editable where it stands, in the order the prompt is built
-	(`projectContext` in `$lib/server/projects`): standing instructions, context
+	(`projectContext` in `#lib/server/projects.ts`): standing instructions, context
 	documents, project memory (all sent in full), then knowledge bases and past
 	chats (searched) — plus the defaults for new chats, sharing and delete.
 
@@ -36,36 +36,36 @@
 	page body runs on the server, where a relative fetch has no origin.
 -->
 <script lang="ts">
-	import { delayedLoading } from "$lib/utils/delayedLoading.svelte";
-	import SkeletonBusy from "$lib/components/skeleton/SkeletonBusy.svelte";
-	import SkeletonFormRow from "$lib/components/skeleton/SkeletonFormRow.svelte";
-	import { modelLabel } from "$lib/utils/customModelEntries";
+	import { delayedLoading } from "#lib/utils/delayedLoading.svelte.ts";
+	import SkeletonBusy from "#lib/components/skeleton/SkeletonBusy.svelte";
+	import SkeletonFormRow from "#lib/components/skeleton/SkeletonFormRow.svelte";
+	import { modelLabel } from "#lib/utils/customModelEntries.ts";
 	import { onMount } from "svelte";
 	import { base } from "$app/paths";
 	import { goto } from "$app/navigation";
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { page } from "$app/state";
-	import { webSearchUnavailableReason } from "$lib/utils/webSearchAvailability";
-	import Switch from "$lib/components/Switch.svelte";
-	import { useSettingsStore } from "$lib/stores/settings";
-	import { projectsChanged } from "$lib/stores/projectsRevision";
-	import MoveMenu from "$lib/components/MoveMenu.svelte";
-	import MoveToProjectModal from "$lib/components/MoveToProjectModal.svelte";
-	import DeleteConversationModal from "$lib/components/DeleteConversationModal.svelte";
-	import { useMoveConversation } from "$lib/utils/useMoveConversation";
-	import { projectTitle } from "$lib/stores/projectTitle";
-	import { GatewayError, gwGet, type BillableGroup, type VectorStore } from "$lib/gateway";
-	import SettingsShell from "$lib/components/settings/SettingsShell.svelte";
-	import SaveBar from "$lib/components/settings/SaveBar.svelte";
-	import SettingsGroup from "$lib/components/settings/SettingsGroup.svelte";
-	import SettingsSection from "$lib/components/settings/SettingsSection.svelte";
+	import { webSearchUnavailableReason } from "#lib/utils/webSearchAvailability.ts";
+	import Switch from "#lib/components/Switch.svelte";
+	import { useSettingsStore } from "#lib/stores/settings.ts";
+	import { projectsChanged } from "#lib/stores/projectsRevision.ts";
+	import MoveMenu from "#lib/components/MoveMenu.svelte";
+	import MoveToProjectModal from "#lib/components/MoveToProjectModal.svelte";
+	import DeleteConversationModal from "#lib/components/DeleteConversationModal.svelte";
+	import { useMoveConversation } from "#lib/utils/useMoveConversation.ts";
+	import { projectTitle } from "#lib/stores/projectTitle.ts";
+	import { GatewayError, gwGet, type BillableGroup, type VectorStore } from "#lib/gateway.ts";
+	import SettingsShell from "#lib/components/settings/SettingsShell.svelte";
+	import SaveBar from "#lib/components/settings/SaveBar.svelte";
+	import SettingsGroup from "#lib/components/settings/SettingsGroup.svelte";
+	import SettingsSection from "#lib/components/settings/SettingsSection.svelte";
 	import DeleteProjectModal from "./DeleteProjectModal.svelte";
 	import ProjectMemorySection from "./ProjectMemorySection.svelte";
 	import ProjectFilesSection from "./ProjectFilesSection.svelte";
 	import ProjectPastChatsIndex from "./ProjectPastChatsIndex.svelte";
-	import EmbeddingModelPicker from "$lib/components/knowledge/EmbeddingModelPicker.svelte";
-	import type { ProjectView } from "$lib/types/Project";
-	import * as s from "$lib/components/overlay/styles";
+	import EmbeddingModelPicker from "#lib/components/knowledge/EmbeddingModelPicker.svelte";
+	import type { ProjectView } from "#lib/types/Project.ts";
+	import * as s from "#lib/components/overlay/styles.ts";
 	import LucidePlus from "~icons/lucide/plus";
 	import LucideTrash2 from "~icons/lucide/trash-2";
 	import LucideArrowLeft from "~icons/lucide/arrow-left";
@@ -75,7 +75,7 @@
 	import LucideX from "~icons/lucide/x";
 	import LucideFolderOpen from "~icons/lucide/folder-open";
 	import LucideShapes from "~icons/lucide/shapes";
-	import ArtifactsList from "$lib/components/artifacts/ArtifactsList.svelte";
+	import ArtifactsList from "#lib/components/artifacts/ArtifactsList.svelte";
 
 	interface ProjectConversation {
 		id: string;

@@ -10,8 +10,8 @@
 import { ObjectId } from "mongodb";
 import { z } from "zod";
 import { claimScheduleSlot, releaseScheduleSlot } from "./slots";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
 import { getExecutor } from "./executors";
 import { maxSchedulesPerUser } from "./limits";
 import { isValidTimezone, nextOccurrence, validateRecurrence } from "./recurrence";
@@ -22,7 +22,7 @@ import {
 	type ScheduleRun,
 	type ScheduleRunView,
 	type ScheduleView,
-} from "$lib/types/Schedule";
+} from "#lib/types/Schedule.ts";
 
 export class ScheduleError extends Error {
 	constructor(

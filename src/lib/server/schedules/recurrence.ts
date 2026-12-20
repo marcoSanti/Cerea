@@ -23,7 +23,7 @@
 
 import { Cron } from "croner";
 import { z } from "zod";
-import type { Recurrence } from "$lib/types/Schedule";
+import type { Recurrence } from "#lib/types/Schedule.ts";
 
 export const MIN_INTERVAL_MS = 15 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;

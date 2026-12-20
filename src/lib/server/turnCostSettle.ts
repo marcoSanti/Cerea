@@ -8,10 +8,10 @@
  * overlay reads on demand only when that has not happened.
  */
 import type { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { config } from "$lib/server/config";
-import { logger } from "$lib/server/logger";
-import { turnGatewayCost, type TurnCostResult } from "$lib/server/turnCost";
+import { collections } from "#lib/server/database.ts";
+import { config } from "#lib/server/config.ts";
+import { logger } from "#lib/server/logger.ts";
+import { turnGatewayCost, type TurnCostResult } from "#lib/server/turnCost.ts";
 
 /** The credential the turn's own requests used: the user's token, or the deployment's key. */
 export function turnGatewayToken(locals: { token?: string } | undefined): string | undefined {

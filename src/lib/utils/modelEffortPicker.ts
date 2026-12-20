@@ -1,4 +1,4 @@
-import { m } from "$lib/paraglide/messages";
+import { m } from "#lib/paraglide/messages.js";
 /**
  * The pure parts of the model/effort pill (`ModelEffortPicker.svelte`): the
  * short list, search, effort labels, and the remembered recent picks.

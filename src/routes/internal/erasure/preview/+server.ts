@@ -1,7 +1,7 @@
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { z } from "zod";
-import { assertInternalRequest } from "$lib/server/internalAuth";
-import { previewErasure } from "$lib/server/identity/erasure";
+import { assertInternalRequest } from "#lib/server/internalAuth.ts";
+import { previewErasure } from "#lib/server/identity/erasure.ts";
 
 /**
  * `POST /internal/erasure/preview` (`/chat/internal/erasure/preview` on the

@@ -8,10 +8,10 @@
  * administrator's switch is on and the user turned theirs on with a decision model.
  * Off: no reviewer runs and Auto's cards come to the user.
  */
-import { storedPolicy } from "$lib/server/review/policyText";
+import { storedPolicy } from "#lib/server/review/policyText.ts";
 import { ObjectId } from "mongodb";
-import { config } from "$lib/server/config";
-import { collections } from "$lib/server/database";
+import { config } from "#lib/server/config.ts";
+import { collections } from "#lib/server/database.ts";
 import {
 	INSTRUCTIONS_MAX,
 	MAX_PER_HOUR_DEFAULT,
@@ -26,16 +26,16 @@ import {
 	type AgentReviewSettings,
 	type ReviewAnswerer,
 	type ReviewOutcome,
-} from "$lib/types/AgentReview";
-import type { AutoClasses } from "$lib/types/machineProtocol";
-import { probeDecisionModels } from "$lib/server/agentReviewModels";
-import { reviewerDegraded } from "$lib/server/review/health";
+} from "#lib/types/AgentReview.ts";
+import type { AutoClasses } from "#lib/types/machineProtocol.ts";
+import { probeDecisionModels } from "#lib/server/agentReviewModels.ts";
+import { reviewerDegraded } from "#lib/server/review/health.ts";
 import {
 	PERMISSION_CLASSES,
 	PERMISSION_STEPS,
 	type PermissionClass,
 	type PermissionStep,
-} from "$lib/types/machineProtocol";
+} from "#lib/types/machineProtocol.ts";
 
 export const REVIEW_LOG_TTL_SECONDS = 90 * 24 * 60 * 60;
 

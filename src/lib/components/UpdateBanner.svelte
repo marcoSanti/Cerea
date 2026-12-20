@@ -5,8 +5,8 @@
 	loads in full (root layout). Reload does it now.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import { reloadApp } from "$lib/utils/appReload";
+	import { m } from "#lib/paraglide/messages.js";
+	import { reloadApp } from "#lib/utils/appReload.ts";
 
 	interface Props {
 		show: boolean;

@@ -17,15 +17,15 @@
 
 import { createHash } from "node:crypto";
 import type { ObjectId } from "mongodb";
-import { config } from "$lib/server/config";
-import { collections } from "$lib/server/database";
-import { storeDeliverable } from "$lib/server/execution/deliverables";
-import { gateway, GatewayCallFailed, GatewayTimeout } from "$lib/server/gatewayServer";
-import { logger } from "$lib/server/logger";
-import { classifyGatewayError, quotaNoticeForModel } from "$lib/server/gatewayErrors";
-import { contentFetch } from "$lib/server/urlSafety";
-import type { PersistedDeliverableRef } from "$lib/types/ParkedCall";
-import type { BuiltinToolImage } from "$lib/server/textGeneration/builtinTools/types";
+import { config } from "#lib/server/config.ts";
+import { collections } from "#lib/server/database.ts";
+import { storeDeliverable } from "#lib/server/execution/deliverables.ts";
+import { gateway, GatewayCallFailed, GatewayTimeout } from "#lib/server/gatewayServer.ts";
+import { logger } from "#lib/server/logger.ts";
+import { classifyGatewayError, quotaNoticeForModel } from "#lib/server/gatewayErrors.ts";
+import { contentFetch } from "#lib/server/urlSafety.ts";
+import type { PersistedDeliverableRef } from "#lib/types/ParkedCall.ts";
+import type { BuiltinToolImage } from "#lib/server/textGeneration/builtinTools/types.ts";
 
 /** Past this the catalogue probe gives up and the tool stays off; the page does not wait. */
 export const IMAGE_CATALOGUE_TIMEOUT_MS = 2000;

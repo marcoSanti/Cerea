@@ -18,20 +18,20 @@ import { ObjectId } from "mongodb";
 
 const seen = vi.hoisted(() => ({ locals: [] as unknown[] }));
 
-vi.mock("$lib/server/textGeneration", () => ({
+vi.mock("#lib/server/textGeneration/index.ts", () => ({
 	async *textGeneration(ctx: { locals: unknown }) {
 		seen.locals.push(ctx.locals);
 	},
 }));
 
-vi.mock("$lib/server/models", () => ({
+vi.mock("#lib/server/models.ts", () => ({
 	models: [{ id: "test/model", name: "test/model", parameters: {}, getEndpoint: async () => ({}) }],
 }));
 
-import { collections, ready } from "$lib/server/database";
-import { seal } from "$lib/server/mcp/secretBox";
+import { collections, ready } from "#lib/server/database.ts";
+import { seal } from "#lib/server/mcp/secretBox.ts";
 import { sweepParkedCalls } from "./parkedSweeper";
-import type { ParkedCall } from "$lib/types/ParkedCall";
+import type { ParkedCall } from "#lib/types/ParkedCall.ts";
 
 const originalKey = process.env.CHAT_SECRET_KEY;
 const userId = new ObjectId();

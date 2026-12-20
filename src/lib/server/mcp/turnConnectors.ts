@@ -15,9 +15,9 @@
  */
 
 import type { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import type { McpConnector } from "$lib/types/McpConnector";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import type { McpConnector } from "#lib/types/McpConnector.ts";
 import type { McpServerConfig } from "./httpClient";
 import { getMcpServers } from "./registry";
 import { knownTools, type CatalogTool } from "./catalogCache";
@@ -29,13 +29,13 @@ import {
 	loadSwitches,
 	policyIn,
 } from "./deploymentModes";
-import { localConnectorsEnabled } from "$lib/server/codeEnabled";
+import { localConnectorsEnabled } from "#lib/server/codeEnabled.ts";
 import { connectorBlurb } from "./connectorBlurb";
 import { resolveLocalSelection, localConnectorViews } from "./local";
 import { isFilesConnectorId, isPlaywrightConnectorId } from "./localUrl";
-import { mongoChoiceStore } from "$lib/server/browser/machineChoice";
+import { mongoChoiceStore } from "#lib/server/browser/machineChoice.ts";
 import { nameClashLosers, type NameCandidate } from "./nameClashes";
-import { connectorNameKey } from "$lib/utils/connectorName";
+import { connectorNameKey } from "#lib/utils/connectorName.ts";
 
 import type { ResolvedServer } from "./selection";
 

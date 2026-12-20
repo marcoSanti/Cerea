@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import Modal from "./Modal.svelte";
 	import LucideX from "~icons/lucide/x";
 	import LucideBlocks from "~icons/lucide/blocks";

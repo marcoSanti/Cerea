@@ -11,12 +11,12 @@
  */
 
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import { isGatewayPreset } from "$lib/server/identity/gatewayLogin";
-import { reapAfterMs } from "$lib/server/generation/reaper";
-import { MessageUpdateStatus, MessageUpdateType } from "$lib/types/MessageUpdate";
-import type { User } from "$lib/types/User";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import { isGatewayPreset } from "#lib/server/identity/gatewayLogin.ts";
+import { reapAfterMs } from "#lib/server/generation/reaper.ts";
+import { MessageUpdateStatus, MessageUpdateType } from "#lib/types/MessageUpdate.ts";
+import type { User } from "#lib/types/User.ts";
 import { accessTokenFor, GrantMissingError, GrantRefusedError } from "./grants";
 
 /** How long a run waits for its turn before it reports `sent` and lets the turn carry on. */

@@ -1,5 +1,5 @@
 import { base } from "$app/paths";
-import { config } from "$lib/server/config";
+import { config } from "#lib/server/config.ts";
 
 /**
  * Where share links live (ADR 0120). Two shapes, chosen by the operator:

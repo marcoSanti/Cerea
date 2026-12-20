@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ status: vi.fn() }));
-vi.mock("$lib/server/tools/status", () => ({ toolsStatus: mocks.status }));
+vi.mock("#lib/server/tools/status.ts", () => ({ toolsStatus: mocks.status }));
 
 const { load: layoutLoad } = await import("./+layout.server");
 const { load: indexLoad } = await import("./+page.server");

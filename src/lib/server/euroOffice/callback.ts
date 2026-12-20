@@ -1,7 +1,7 @@
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { MAX_DELIVERABLE_BYTES } from "$lib/server/execution/deliverables";
-import { logger } from "$lib/server/logger";
+import { collections } from "#lib/server/database.ts";
+import { MAX_DELIVERABLE_BYTES } from "#lib/server/execution/deliverables.ts";
+import { logger } from "#lib/server/logger.ts";
 import { euroOfficeConfig, toServerUrl } from "./config";
 import { bearerOf, verifyJwt } from "./jwt";
 import { callerAllowed, linkAllowed } from "./rateLimit";
@@ -9,9 +9,9 @@ import {
 	removeSession,
 	saveFromEditor,
 	type EditorSaveKind,
-} from "$lib/server/documents/live/liveDocument";
-import { getLive } from "$lib/server/documents/live/liveDocumentStore";
-import { forgetLockedKey, lockedSaveRule } from "$lib/server/documents/live/turnLock";
+} from "#lib/server/documents/live/liveDocument.ts";
+import { getLive } from "#lib/server/documents/live/liveDocumentStore.ts";
+import { forgetLockedKey, lockedSaveRule } from "#lib/server/documents/live/turnLock.ts";
 import { documentKey, readLink } from "./tokens";
 
 /** The server's report is a few hundred bytes; anything larger is not one. */

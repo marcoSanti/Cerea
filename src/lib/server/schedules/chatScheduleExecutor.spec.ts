@@ -8,9 +8,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { collections, ready } from "$lib/server/database";
-import { cleanupTestData, createTestUser } from "$lib/server/api/__tests__/testHelpers";
-import { open } from "$lib/server/mcp/secretBox";
+import { collections, ready } from "#lib/server/database.ts";
+import { cleanupTestData, createTestUser } from "#lib/server/api/__tests__/testHelpers.ts";
+import { open } from "#lib/server/mcp/secretBox.ts";
 
 const flags = vi.hoisted(() => ({
 	gateway: true,
@@ -21,26 +21,26 @@ const flags = vi.hoisted(() => ({
 	notify: vi.fn(async () => ({})),
 	groups: [] as string[],
 }));
-vi.mock("$lib/server/projects", async (original) => ({
-	...(await original<typeof import("$lib/server/projects")>()),
+vi.mock("#lib/server/projects.ts", async (original) => ({
+	...(await original<typeof import("#lib/server/projects.ts")>()),
 	viewerPrincipals: async () => ({ groups: flags.groups }),
 }));
 
-vi.mock("$lib/server/identity/gatewayLogin", async (original) => ({
-	...(await original<typeof import("$lib/server/identity/gatewayLogin")>()),
+vi.mock("#lib/server/identity/gatewayLogin.ts", async (original) => ({
+	...(await original<typeof import("#lib/server/identity/gatewayLogin.ts")>()),
 	isGatewayPreset: () => flags.gateway,
 }));
-vi.mock("$lib/server/auth", async (original) => ({
-	...(await original<typeof import("$lib/server/auth")>()),
+vi.mock("#lib/server/auth.ts", async (original) => ({
+	...(await original<typeof import("#lib/server/auth.ts")>()),
 	refreshOAuthToken: (...args: unknown[]) => flags.refresh(...args),
 	revokeOAuthToken: (...args: unknown[]) => flags.revoke(...args),
 }));
-vi.mock("$lib/server/models", () => ({
+vi.mock("#lib/server/models.ts", () => ({
 	models: [{ id: "test-model" }, { id: "other-model" }],
 	defaultModel: undefined,
 	validateModel: () => z.enum(["test-model", "other-model"]),
 }));
-vi.mock("$lib/server/push/notify", () => ({ notifyUser: flags.notify }));
+vi.mock("#lib/server/push/notify.ts", () => ({ notifyUser: flags.notify }));
 vi.mock("../../../routes/conversation/[id]/+server", () => ({
 	POST: (event: unknown) => flags.turn(event),
 }));
@@ -66,7 +66,7 @@ import {
 import { getExecutor } from "./executors";
 import { runNow } from "./scheduler";
 import { createSchedule, deleteSchedule, getSchedule, scheduleView, updateSchedule } from "./store";
-import type { Schedule } from "$lib/types/Schedule";
+import type { Schedule } from "#lib/types/Schedule.ts";
 
 await ready;
 
@@ -1042,7 +1042,7 @@ describe("the background grant", () => {
 describe("when an account goes", () => {
 	it("erasing drops the grant (revoked at the IdP) and deletes the schedules", async () => {
 		const schedule = await make({ mode: "continue", conversationId: conversationId.toString() });
-		const entries = (await import("$lib/server/identity/userKeyedCollections"))
+		const entries = (await import("#lib/server/identity/userKeyedCollections.ts"))
 			.USER_KEYED_COLLECTIONS;
 		await entries
 			.find((e) => e.name === "scheduleGrants")
@@ -1060,7 +1060,7 @@ describe("when an account goes", () => {
 		const target = await createTestUser();
 		const schedule = await make({ mode: "continue", conversationId: conversationId.toString() });
 		const merge = (
-			await import("$lib/server/identity/userKeyedCollections")
+			await import("#lib/server/identity/userKeyedCollections.ts")
 		).USER_KEYED_COLLECTIONS.find((e) => e.name === "schedules")?.merge;
 		await merge?.(person.user._id, target.user._id);
 

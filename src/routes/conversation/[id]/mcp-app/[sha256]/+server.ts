@@ -1,8 +1,8 @@
 import type { RequestHandler } from "./$types";
-import { authCondition } from "$lib/server/auth";
-import { collections } from "$lib/server/database";
-import { openAppPage } from "$lib/server/execution/deliverables";
-import { appsAllowedFor } from "$lib/server/mcp/appsPolicy";
+import { authCondition } from "#lib/server/auth.ts";
+import { collections } from "#lib/server/database.ts";
+import { openAppPage } from "#lib/server/execution/deliverables.ts";
+import { appsAllowedFor } from "#lib/server/mcp/appsPolicy.ts";
 import { error } from "@sveltejs/kit";
 import { Readable } from "node:stream";
 import { ObjectId } from "mongodb";

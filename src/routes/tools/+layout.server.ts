@@ -1,6 +1,6 @@
 import { redirect } from "@sveltejs/kit";
 import { base } from "$app/paths";
-import { toolsStatus } from "$lib/server/tools/status";
+import { toolsStatus } from "#lib/server/tools/status.ts";
 import type { LayoutServerLoad } from "./$types";
 
 /**

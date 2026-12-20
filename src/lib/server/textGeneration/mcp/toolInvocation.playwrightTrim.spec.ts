@@ -6,29 +6,31 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
-import { MessageToolUpdateType, MessageUpdateType } from "$lib/types/MessageUpdate";
+import { MessageToolUpdateType, MessageUpdateType } from "#lib/types/MessageUpdate.ts";
 import { parseToolArguments } from "./toolArgs";
 import type { NormalizedToolCall } from "./toolInvocation";
 import {
 	OLD_PAGE_TEXT_NOTE,
 	playwrightToolOf,
 	trimPlaywrightPageText,
-} from "$lib/server/browser/playwrightTrim";
+} from "#lib/server/browser/playwrightTrim.ts";
 
 const mcpMock = vi.hoisted(() => ({ callMcpTool: vi.fn() }));
-vi.mock("$lib/server/mcp/httpClient", () => ({
+vi.mock("#lib/server/mcp/httpClient.ts", () => ({
 	callMcpTool: mcpMock.callMcpTool,
 	getMcpToolTimeoutMs: () => 1_000,
 }));
-vi.mock("$lib/server/mcp/clientPool", () => ({ getClient: vi.fn(async () => ({})) }));
-vi.mock("$lib/server/mcp/apps/snapshot", () => ({ appSnapshotFor: vi.fn(async () => undefined) }));
+vi.mock("#lib/server/mcp/clientPool.ts", () => ({ getClient: vi.fn(async () => ({})) }));
+vi.mock("#lib/server/mcp/apps/snapshot.ts", () => ({
+	appSnapshotFor: vi.fn(async () => undefined),
+}));
 vi.mock("../../logger", () => ({
 	logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
 const { executeToolCalls } = await import("./toolInvocation");
 const { resetPlaywrightStates, playwrightStateFor, playwrightKey } =
-	await import("$lib/server/browser/playwrightGate");
+	await import("#lib/server/browser/playwrightGate.ts");
 
 const SERVER_NAME = "Browser · on e2e-box";
 const SERVERS = [

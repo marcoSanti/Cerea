@@ -1,19 +1,19 @@
 import { createHash, randomUUID } from "node:crypto";
 import mimeTypes from "mime-types";
 import type { ObjectId } from "mongodb";
-import { logger } from "$lib/server/logger";
-import { config } from "$lib/server/config";
-import { submitCodeExecutionResult } from "$lib/server/generation/codeExecution";
-import type { storeDeliverable } from "$lib/server/execution/deliverables";
-import { sandboxSettings } from "$lib/server/sandbox/boot";
-import { SandboxClient } from "$lib/server/sandbox/client";
-import { FIGURES_MODULE_SOURCE } from "$lib/utils/execution/figures";
-import type { CodeExecutionOutcome, PersistedDeliverableRef } from "$lib/types/ParkedCall";
+import { logger } from "#lib/server/logger.ts";
+import { config } from "#lib/server/config.ts";
+import { submitCodeExecutionResult } from "#lib/server/generation/codeExecution.ts";
+import type { storeDeliverable } from "#lib/server/execution/deliverables.ts";
+import { sandboxSettings } from "#lib/server/sandbox/boot.ts";
+import { SandboxClient } from "#lib/server/sandbox/client.ts";
+import { FIGURES_MODULE_SOURCE } from "#lib/utils/execution/figures.ts";
+import type { CodeExecutionOutcome, PersistedDeliverableRef } from "#lib/types/ParkedCall.ts";
 import {
 	MessageCodeExecutionUpdateType,
 	MessageUpdateType,
 	type MessageUpdate,
-} from "$lib/types/MessageUpdate";
+} from "#lib/types/MessageUpdate.ts";
 import type { BackendRunRequest, ExecutionBackend } from "./backend";
 import { browserBackend, parkCodeCall } from "./browserBackend";
 import { sandboxHealthyNow } from "./sandboxHealth";
@@ -116,10 +116,10 @@ const defaultDeps: ServerBackendDeps = {
 	stageFiles: async (conversationId, messageId) =>
 		(await import("./sandboxStage")).attachmentsToStage(conversationId, messageId),
 	store: async (args) =>
-		(await import("$lib/server/execution/deliverables")).storeDeliverable(args),
+		(await import("#lib/server/execution/deliverables.ts")).storeDeliverable(args),
 	submit: submitCodeExecutionResult,
 	kick: () =>
-		void import("$lib/server/generation/parkedSweeper")
+		void import("#lib/server/generation/parkedSweeper.ts")
 			.then((m) => m.sweepParkedCalls())
 			.catch((err) =>
 				logger.error({ err }, "[execute_code] the sweep kicked by a server run failed")

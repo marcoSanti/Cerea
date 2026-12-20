@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { renderWithApp, unmountRendered } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp, unmountRendered } from "#lib/components/__tests__/renderWithApp.ts";
 
 const download = vi.hoisted(() => vi.fn());
-vi.mock("$lib/utils/fileBlock", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/utils/fileBlock")>()),
+vi.mock("#lib/utils/fileBlock.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/utils/fileBlock.ts")>()),
 	downloadTextAsFile: download,
 }));
 
-import type { ToolRunView } from "$lib/types/ToolRun";
+import type { ToolRunView } from "#lib/types/ToolRun.ts";
 import ToolsFrame from "./ToolsFrame.svelte";
 import TranscriptionTool from "./TranscriptionTool.svelte";
 import ExtractionTool from "./ExtractionTool.svelte";

@@ -1,15 +1,15 @@
 import type { RequestHandler } from "@sveltejs/kit";
 import { error } from "@sveltejs/kit";
-import { superjsonResponse } from "$lib/server/api/utils/superjsonResponse";
-import { requireAuth } from "$lib/server/api/utils/requireAuth";
-import { collections } from "$lib/server/database";
+import { superjsonResponse } from "#lib/server/api/utils/superjsonResponse.ts";
+import { requireAuth } from "#lib/server/api/utils/requireAuth.ts";
+import { collections } from "#lib/server/database.ts";
 import {
 	disableChatSchedules,
 	hasGrant,
 	scheduleGrantUsable,
 	stopScheduleUse,
-} from "$lib/server/schedules/grants";
-import { isGatewayPreset } from "$lib/server/identity/gatewayLogin";
+} from "#lib/server/schedules/grants.ts";
+import { isGatewayPreset } from "#lib/server/identity/gatewayLogin.ts";
 
 const REVOKED_REASON =
 	"Background access was stopped. Turn the schedule back on to let it run while you are away again.";

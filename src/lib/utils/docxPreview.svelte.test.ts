@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { zipSync, strToU8 } from "fflate";
-import { renderDocxPreview, sanitizeDocxHtml } from "$lib/utils/docxPreview";
+import { renderDocxPreview, sanitizeDocxHtml } from "#lib/utils/docxPreview.ts";
 
 /**
  * A minimal OOXML package built right here: one heading paragraph on a styled

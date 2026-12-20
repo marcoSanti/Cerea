@@ -8,7 +8,7 @@
  */
 import { test, expect, E2E_APP_URL, SESSION_COOKIE_NAME, E2E_APP_BASE } from "./fixtures.ts";
 import { ObjectId, type Db } from "mongodb";
-import type { MessageUpdate } from "$lib/types/MessageUpdate";
+import type { MessageUpdate } from "#lib/types/MessageUpdate.ts";
 
 interface StoredEvent {
 	generationId: string;

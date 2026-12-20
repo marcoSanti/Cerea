@@ -26,11 +26,11 @@
  */
 
 import type { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
 import { isFilesConnectorId, isPlaywrightConnectorId } from "./localUrl";
-import type { ConnectorMode } from "$lib/types/McpConnector";
-import { CONNECTOR_MODES } from "$lib/types/McpConnector";
+import type { ConnectorMode } from "#lib/types/McpConnector.ts";
+import { CONNECTOR_MODES } from "#lib/types/McpConnector.ts";
 import type { McpServerConfig } from "./httpClient";
 import { getMcpServers } from "./registry";
 

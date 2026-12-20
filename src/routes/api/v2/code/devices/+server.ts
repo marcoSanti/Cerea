@@ -18,23 +18,23 @@
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { collections } from "$lib/server/database";
-import { superjsonResponse } from "$lib/server/api/utils/superjsonResponse";
+import { collections } from "#lib/server/database.ts";
+import { superjsonResponse } from "#lib/server/api/utils/superjsonResponse.ts";
 import {
 	MachineLink,
 	dropMachineConnection,
 	isMachineOnline,
 	notifyDevicePaired,
-} from "$lib/server/code/machines";
-import { OpError } from "$lib/types/machineProtocol";
-import { GALOPIN_LAST_CHANGED } from "$lib/utils/appVersion";
-import { servedGalopinVersion } from "$lib/server/galopinDist";
-import { UPGRADE_TIMEOUT_MS, galopinNeedsUpgrade, type UpgradeRun } from "$lib/galopinUpgrade";
-import { getOwnedDevice, listDevices, requireCodeAgents } from "$lib/server/codeDevices";
-import { deleteCodeDeviceAttachments } from "$lib/server/codeAttachments";
-import { disableSchedulesForDevice } from "$lib/server/code/scheduleAgentExecutor";
-import { logger } from "$lib/server/logger";
-import type { CodeDevice } from "$lib/types/CodeAgent";
+} from "#lib/server/code/machines.ts";
+import { OpError } from "#lib/types/machineProtocol.ts";
+import { GALOPIN_LAST_CHANGED } from "#lib/utils/appVersion.ts";
+import { servedGalopinVersion } from "#lib/server/galopinDist.ts";
+import { UPGRADE_TIMEOUT_MS, galopinNeedsUpgrade, type UpgradeRun } from "#lib/galopinUpgrade.ts";
+import { getOwnedDevice, listDevices, requireCodeAgents } from "#lib/server/codeDevices.ts";
+import { deleteCodeDeviceAttachments } from "#lib/server/codeAttachments.ts";
+import { disableSchedulesForDevice } from "#lib/server/code/scheduleAgentExecutor.ts";
+import { logger } from "#lib/server/logger.ts";
+import type { CodeDevice } from "#lib/types/CodeAgent.ts";
 
 export const GET: RequestHandler = async ({ locals }) => {
 	await requireCodeAgents(locals);

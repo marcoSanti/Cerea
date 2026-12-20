@@ -10,8 +10,8 @@ import { describe, it, expect, beforeAll, afterEach } from "vitest";
 import { ObjectId } from "mongodb";
 import superjson from "superjson";
 
-import { collections, ready } from "$lib/server/database";
-import { createTestUser } from "$lib/server/api/__tests__/testHelpers";
+import { collections, ready } from "#lib/server/database.ts";
+import { createTestUser } from "#lib/server/api/__tests__/testHelpers.ts";
 import { POST as createConversation } from "../../../routes/conversation/+server";
 
 const MODEL_ID = "test-org/test-model";

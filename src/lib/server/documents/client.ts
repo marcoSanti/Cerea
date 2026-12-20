@@ -8,8 +8,8 @@
  * this client adds only what a client can: a deadline on every call, a cap on
  * what comes back and a plain message for every way a call can fail.
  */
-import { config } from "$lib/server/config";
-import { logger } from "$lib/server/logger";
+import { config } from "#lib/server/config.ts";
+import { logger } from "#lib/server/logger.ts";
 
 /** A call gives up after this; the service's own wall-clock limit is shorter (30 s). */
 export const DOCUMENTS_TIMEOUT_MS = 60_000;

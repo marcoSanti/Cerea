@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { zipSync, strToU8 } from "fflate";
-import { buildDocxSrcdoc } from "$lib/utils/previewSrcdoc";
-import { renderDocxPreview, wantedStyles, fixSymbolGlyphs } from "$lib/utils/docxPreview";
-import { mapSymbolText, symbolFontKind } from "$lib/utils/docxGlyphs";
+import { buildDocxSrcdoc } from "#lib/utils/previewSrcdoc.ts";
+import { renderDocxPreview, wantedStyles, fixSymbolGlyphs } from "#lib/utils/docxPreview.ts";
+import { mapSymbolText, symbolFontKind } from "#lib/utils/docxGlyphs.ts";
 
 const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";

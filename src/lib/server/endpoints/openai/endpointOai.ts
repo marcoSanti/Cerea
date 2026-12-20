@@ -1,4 +1,4 @@
-import { endOnUserTurn } from "$lib/server/textGeneration/utils/endOnUserTurn";
+import { endOnUserTurn } from "#lib/server/textGeneration/utils/endOnUserTurn.ts";
 import { z } from "zod";
 import { openAICompletionToTextGenerationStream } from "./openAICompletionToTextGenerationStream";
 import {
@@ -10,11 +10,11 @@ import type {
 	ChatCompletionCreateParamsNonStreaming,
 	ChatCompletionCreateParamsStreaming,
 } from "openai/resources/chat/completions";
-import { buildPrompt } from "$lib/buildPrompt";
-import { config } from "$lib/server/config";
-import { billToHeader } from "$lib/server/billTo";
-import { redactionRequestHeaders } from "$lib/server/turnStats";
-import { turnTagHeader } from "$lib/server/turnCost";
+import { buildPrompt } from "#lib/buildPrompt.ts";
+import { config } from "#lib/server/config.ts";
+import { billToHeader } from "#lib/server/billTo.ts";
+import { redactionRequestHeaders } from "#lib/server/turnStats.ts";
+import { turnTagHeader } from "#lib/server/turnCost.ts";
 import type { Endpoint } from "../endpoints";
 import type OpenAI from "openai";
 import {
@@ -24,14 +24,14 @@ import {
 	imageProcessorOptionsFor,
 	makeImageProcessor,
 } from "../images";
-import { prepareMessagesWithFiles } from "$lib/server/textGeneration/utils/prepareFiles";
-import { withoutContentLength } from "$lib/server/undiciCompat";
-import { guardReasoningEffort, type SdkEffort } from "$lib/server/reasoningEffort";
+import { prepareMessagesWithFiles } from "#lib/server/textGeneration/utils/prepareFiles.ts";
+import { withoutContentLength } from "#lib/server/undiciCompat.ts";
+import { guardReasoningEffort, type SdkEffort } from "#lib/server/reasoningEffort.ts";
 import {
 	linkedRequestSignal,
 	streamIdleTimeoutMs,
 	withIdleTimeout,
-} from "$lib/server/textGeneration/utils/idleTimeout";
+} from "#lib/server/textGeneration/utils/idleTimeout.ts";
 // uuid import removed (no tool call ids)
 
 export const endpointOAIParametersSchema = z.object({

@@ -1,6 +1,8 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
-vi.mock("$lib/server/logger", () => ({ logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn() } }));
+vi.mock("#lib/server/logger.ts", () => ({
+	logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn() },
+}));
 
 const { trackioSpaceId, trackioProvisionScript, fetchTrackioSpaceStatus } =
 	await import("./trackioSpace");

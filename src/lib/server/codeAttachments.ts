@@ -17,8 +17,8 @@
 
 import { error } from "@sveltejs/kit";
 
-import { getPairedDevice } from "$lib/server/codeDevices";
-import { deleteAttachmentsByPrefix } from "$lib/server/files/attachmentStore";
+import { getPairedDevice } from "#lib/server/codeDevices.ts";
+import { deleteAttachmentsByPrefix } from "#lib/server/files/attachmentStore.ts";
 
 const DEVICE_ID = /^[0-9a-f]{24}$/;
 const SESSION_ID = /^[A-Za-z0-9_.:~-]{1,200}$/;

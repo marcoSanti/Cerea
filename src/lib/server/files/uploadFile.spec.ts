@@ -14,23 +14,23 @@ import { strToU8, zipSync } from "fflate";
 
 const { extractMock } = vi.hoisted(() => ({ extractMock: vi.fn() }));
 
-vi.mock("$lib/server/files/extractDocument", async (importOriginal) => {
+vi.mock("#lib/server/files/extractDocument.ts", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("./extractDocument")>();
 	return { ...actual, extractDocument: extractMock };
 });
 
-import { collections, ready } from "$lib/server/database";
-import type { Conversation } from "$lib/types/Conversation";
+import { collections, ready } from "#lib/server/database.ts";
+import type { Conversation } from "#lib/types/Conversation.ts";
 import { uploadFile } from "./uploadFile";
 import { storeAttachment, findAttachments, deleteAttachmentsByPrefix } from "./attachmentStore";
 import { deleteConversationAttachments } from "./deleteConversationAttachments";
-import { deleteConversationStorage } from "$lib/server/conversationStorage";
+import { deleteConversationStorage } from "#lib/server/conversationStorage.ts";
 import {
 	deleteConversationDeliverables,
 	storeDeliverable,
-} from "$lib/server/execution/deliverables";
-import { listFileVersions } from "$lib/server/textGeneration/builtinTools/conversationFiles";
-import { findBlobs } from "$lib/server/blobs/testing";
+} from "#lib/server/execution/deliverables.ts";
+import { listFileVersions } from "#lib/server/textGeneration/builtinTools/conversationFiles.ts";
+import { findBlobs } from "#lib/server/blobs/testing.ts";
 
 const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 

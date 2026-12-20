@@ -1,10 +1,10 @@
 import RunOutput from "./RunOutput.svelte";
 import { render } from "vitest-browser-svelte";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { sidePane } from "$lib/stores/sidePane.svelte";
-import { ARTIFACTS_CONTEXT_KEY, type ArtifactsContext } from "$lib/utils/artifactsContext";
-import type { RunState } from "$lib/utils/execution/runs.svelte";
-import type { FileArtifactRegistry } from "$lib/utils/fileArtifacts";
+import { sidePane } from "#lib/stores/sidePane.svelte.ts";
+import { ARTIFACTS_CONTEXT_KEY, type ArtifactsContext } from "#lib/utils/artifactsContext.ts";
+import type { RunState } from "#lib/utils/execution/runs.svelte.ts";
+import type { FileArtifactRegistry } from "#lib/utils/fileArtifacts.ts";
 
 /**
  * The session underneath is a controllable fake; the
@@ -16,7 +16,7 @@ const sessionMock = vi.hoisted(() => ({
 	listFiles: vi.fn(async () => []),
 }));
 
-vi.mock("$lib/utils/execution/runtime", () => ({
+vi.mock("#lib/utils/execution/runtime.ts", () => ({
 	getExecutionSession: () => sessionMock,
 }));
 

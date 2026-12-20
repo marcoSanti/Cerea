@@ -3,18 +3,18 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { ObjectId } from "mongodb";
 
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 const config: Record<string, string> = {};
-vi.mock("$lib/server/config", () => ({ config }));
-vi.mock("$lib/server/fetching", () => ({ configuredBackend: () => "direct" }));
+vi.mock("#lib/server/config.ts", () => ({ config }));
+vi.mock("#lib/server/fetching/index.ts", () => ({ configuredBackend: () => "direct" }));
 
 const db = vi.hoisted(() => ({
 	conversation: undefined as { messages: unknown[] } | undefined,
 	outputs: [] as Array<{ name: string; sha256: string; createdAt: Date }>,
 }));
-vi.mock("$lib/server/database", () => ({
+vi.mock("#lib/server/database.ts", () => ({
 	collections: {
 		conversations: { findOne: vi.fn(async () => db.conversation), updateOne: vi.fn() },
 		codeExecutionOutputs: {
@@ -37,14 +37,14 @@ const stored = vi.hoisted(() => ({
 	saved: [] as Array<{ name: string; mime: string; bytes: Buffer }>,
 	refuse: false,
 }));
-vi.mock("$lib/server/files/downloadFile", () => ({
+vi.mock("#lib/server/files/downloadFile.ts", () => ({
 	downloadFile: vi.fn(async (sha: string) => {
 		const bytes = stored.attachments.get(sha);
 		if (!bytes) throw new Error("404");
 		return { type: "base64", name: sha, value: bytes.toString("base64"), mime: "x" };
 	}),
 }));
-vi.mock("$lib/server/execution/deliverables", () => ({
+vi.mock("#lib/server/execution/deliverables.ts", () => ({
 	markCurrentVersion: vi.fn(async () => undefined),
 	downloadDeliverable: vi.fn(async (_id: unknown, sha: string) => {
 		const buffer = stored.outputs.get(sha);
@@ -69,7 +69,7 @@ const {
 } = await import("./convertDocumentTool");
 const { getEnabledBuiltinTools } = await import("./index");
 const { MessageCodeExecutionUpdateType, MessageUpdateType } =
-	await import("$lib/types/MessageUpdate");
+	await import("#lib/types/MessageUpdate.ts");
 
 const PDF = Buffer.from("%PDF-1.7\nconverted");
 let server: http.Server;

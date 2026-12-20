@@ -1,5 +1,5 @@
-import type { EnrollmentCheck } from "$lib/codeApi";
-import { onCodeReauth } from "$lib/stores/codeReauth.svelte";
+import type { EnrollmentCheck } from "#lib/codeApi.ts";
+import { onCodeReauth } from "#lib/stores/codeReauth.svelte.ts";
 
 /**
  * Per-device enrollment liveness, as the cheap models probe last found it.

@@ -1,17 +1,17 @@
 <script lang="ts">
 	import { base } from "$app/paths";
-	import { peerTextOf } from "$lib/utils/peerEnvelope";
+	import { peerTextOf } from "#lib/utils/peerEnvelope.ts";
 	import {
 		THINK_CLOSE,
 		THINK_OPEN,
 		thinkBlockPattern,
 		thinkBlockWholePattern,
-	} from "$lib/utils/thinkTags";
-	import { m } from "$lib/paraglide/messages";
-	import type { Message } from "$lib/types/Message";
-	import { ToolResultStatus } from "$lib/types/Tool";
+	} from "#lib/utils/thinkTags.ts";
+	import { m } from "#lib/paraglide/messages.js";
+	import type { Message } from "#lib/types/Message.ts";
+	import { ToolResultStatus } from "#lib/types/Tool.ts";
 	import { tick } from "svelte";
-	import { finalAnswerAddition } from "$lib/utils/mergeFinalAnswer";
+	import { finalAnswerAddition } from "#lib/utils/mergeFinalAnswer.ts";
 
 	import CopyToClipBoardBtn from "../CopyToClipBoardBtn.svelte";
 	import TurnInfo from "./TurnInfo.svelte";
@@ -28,29 +28,29 @@
 	import OpenReasoningResults from "./OpenReasoningResults.svelte";
 	import Alternatives from "./Alternatives.svelte";
 	import MessageAvatar from "./MessageAvatar.svelte";
-	import { requireAuthUser } from "$lib/utils/auth";
+	import { requireAuthUser } from "#lib/utils/auth.ts";
 	import ToolUpdate from "./ToolUpdate.svelte";
 	import TurnWaitBanner from "./TurnWaitBanner.svelte";
 	import SilenceNotice from "./SilenceNotice.svelte";
 	import TurnFailedActions from "./TurnFailedActions.svelte";
 	import EffortRefusedCard from "./EffortRefusedCard.svelte";
 	import ProviderRefusedCard from "./ProviderRefusedCard.svelte";
-	import { parseProviderRefusal, type ProviderRecovery } from "$lib/utils/providerCredit";
-	import { parseEffortRefusal, type ReasoningEffort } from "$lib/utils/reasoningEfforts";
+	import { parseProviderRefusal, type ProviderRecovery } from "#lib/utils/providerCredit.ts";
+	import { parseEffortRefusal, type ReasoningEffort } from "#lib/utils/reasoningEfforts.ts";
 	import TurnFailedBanner from "./TurnFailedBanner.svelte";
 	import {
 		failedTurnReasonOf,
 		loopStoppedOf,
 		streamErrorOf,
 		turnStateOf,
-	} from "$lib/utils/generationState";
+	} from "#lib/utils/generationState.ts";
 	import TurnStoppedNote from "./TurnStoppedNote.svelte";
 	import ToolCallsSummary from "./ToolCallsSummary.svelte";
 	import ArtifactCard from "./ArtifactCard.svelte";
 	import ElicitationForm from "./ElicitationForm.svelte";
 	import ToolApprovalCard from "./ToolApprovalCard.svelte";
 	import LucideBot from "~icons/lucide/bot";
-	import { getCodeSessionLinks } from "$lib/utils/codeSessionLinks";
+	import { getCodeSessionLinks } from "#lib/utils/codeSessionLinks.ts";
 	import CodeExecutionCard from "./CodeExecutionCard.svelte";
 	import PlanCard from "./PlanCard.svelte";
 	import SubAgentCard from "./SubAgentCard.svelte";
@@ -59,8 +59,8 @@
 	import BackgroundTaskCard from "./BackgroundTaskCard.svelte";
 	import AgentSessionCard from "./AgentSessionCard.svelte";
 	import ProducedFilesCard from "./ProducedFilesCard.svelte";
-	import { isCodeRunKey } from "$lib/utils/execution/keys";
-	import type { PersistedDeliverableRef } from "$lib/types/ParkedCall";
+	import { isCodeRunKey } from "#lib/utils/execution/keys.ts";
+	import type { PersistedDeliverableRef } from "#lib/types/ParkedCall.ts";
 	import {
 		isMessageToolUpdate,
 		isMessageToolCallUpdate,
@@ -77,7 +77,7 @@
 		isMessageMemoryUpdate,
 		isMessageBackgroundTaskUpdate,
 		isMessageAgentSessionUpdate,
-	} from "$lib/utils/messageUpdates";
+	} from "#lib/utils/messageUpdates.ts";
 	import {
 		MessageUpdateType,
 		MessageToolUpdateType,
@@ -94,21 +94,21 @@
 		type MessageMemoryUpdate,
 		type MessageBackgroundTaskUpdate,
 		type MessageAgentSessionUpdate,
-	} from "$lib/types/MessageUpdate";
-	import type { ElicitationAction, ElicitationRequestPayload } from "$lib/types/McpElicitation";
-	import type { CodeSubagentAnchor } from "$lib/types/CodeAgent";
-	import { presentedOfToolUpdates, type PresentedFile } from "$lib/utils/presentedFile";
+	} from "#lib/types/MessageUpdate.ts";
+	import type { ElicitationAction, ElicitationRequestPayload } from "#lib/types/McpElicitation.ts";
+	import type { CodeSubagentAnchor } from "#lib/types/CodeAgent.ts";
+	import { presentedOfToolUpdates, type PresentedFile } from "#lib/utils/presentedFile.ts";
 	import type { Snippet } from "svelte";
 	import { page } from "$app/state";
-	import { setMessageRunContext } from "$lib/utils/execution/messageContext";
+	import { setMessageRunContext } from "#lib/utils/execution/messageContext.ts";
 	import NestedToolCalls from "./NestedToolCalls.svelte";
-	import { nestedToolUuids } from "$lib/utils/nestedToolCalls";
-	import { isCodeExecutionDisabled } from "$lib/utils/execution/codeExecutionDisabled";
-	import { runFiles } from "$lib/stores/runFiles.svelte";
+	import { nestedToolUuids } from "#lib/utils/nestedToolCalls.ts";
+	import { isCodeExecutionDisabled } from "#lib/utils/execution/codeExecutionDisabled.ts";
+	import { runFiles } from "#lib/stores/runFiles.svelte.ts";
 	import ImageLightbox from "./ImageLightbox.svelte";
 	import CollapsibleUserText from "./CollapsibleUserText.svelte";
-	import { splitArtifactSegments, stripArtifacts } from "$lib/utils/artifacts";
-	import type { ArtifactOperation } from "$lib/utils/artifacts";
+	import { splitArtifactSegments, stripArtifacts } from "#lib/utils/artifacts.ts";
+	import type { ArtifactOperation } from "#lib/utils/artifacts.ts";
 
 	interface Props {
 		message: Message;

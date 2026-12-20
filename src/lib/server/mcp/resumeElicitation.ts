@@ -1,61 +1,61 @@
-import { codeAgentsAccessFor } from "$lib/server/codeEnabled";
+import { codeAgentsAccessFor } from "#lib/server/codeEnabled.ts";
 import { randomUUID } from "node:crypto";
 import type { ObjectId } from "mongodb";
-import { logger } from "$lib/server/logger";
+import { logger } from "#lib/server/logger.ts";
 import { callMcpTool, getMcpToolTimeoutMs } from "./httpClient";
 import { saveResultFiles } from "./resultFiles";
 import { appSnapshotFor } from "./apps/snapshot";
 import { openDurableElicitation, takeResumableElicitation } from "./elicitation";
-import { ToolResultStatus } from "$lib/types/Tool";
+import { ToolResultStatus } from "#lib/types/Tool.ts";
 import {
 	MessageCodeExecutionUpdateType,
 	MessageElicitationUpdateType,
 	MessageToolUpdateType,
 	MessageUpdateType,
-} from "$lib/types/MessageUpdate";
-import type { MessageUpdate } from "$lib/types/MessageUpdate";
+} from "#lib/types/MessageUpdate.ts";
+import type { MessageUpdate } from "#lib/types/MessageUpdate.ts";
 import type { McpServerConfig } from "./httpClient";
-import { billToHeader } from "$lib/server/billTo";
+import { billToHeader } from "#lib/server/billTo.ts";
 import {
 	generateImages,
 	imageCapError,
 	imageResultText,
 	parseImageArgs,
-} from "$lib/server/imageGeneration";
-import { ASK_USER_QUESTION_TOOL_NAME, answerToToolResult } from "$lib/server/askUserQuestion";
+} from "#lib/server/imageGeneration.ts";
+import { ASK_USER_QUESTION_TOOL_NAME, answerToToolResult } from "#lib/server/askUserQuestion.ts";
 import {
 	WEB_FETCH_TOOL_NAME,
 	performFetch,
-} from "$lib/server/textGeneration/builtinTools/webFetchTool";
+} from "#lib/server/textGeneration/builtinTools/webFetchTool.ts";
 import {
 	WEB_FETCH_STRUCTURED_TOOL_NAME,
 	performAccessibilitySnapshot,
 	type FetchOutcome,
-} from "$lib/server/textGeneration/builtinTools/webFetchStructuredTool";
+} from "#lib/server/textGeneration/builtinTools/webFetchStructuredTool.ts";
 import {
 	openToolApprovalPrompt,
 	TOOL_APPROVAL_CONVERSATION,
 	TOOL_APPROVAL_SCOPE_FIELD,
-} from "$lib/server/textGeneration/builtinTools/toolApproval";
-import type { PendingToolApprovalCall, QueuedApprovalCall } from "$lib/types/McpElicitation";
+} from "#lib/server/textGeneration/builtinTools/toolApproval.ts";
+import type { PendingToolApprovalCall, QueuedApprovalCall } from "#lib/types/McpElicitation.ts";
 import {
 	decideSubAgentRun,
 	noteOpenAsk,
-} from "$lib/server/textGeneration/builtinTools/subAgentApprovals";
-import { collections } from "$lib/server/database";
+} from "#lib/server/textGeneration/builtinTools/subAgentApprovals.ts";
+import { collections } from "#lib/server/database.ts";
 import {
 	resolveFileReferences,
 	withFileRefNotes,
-} from "$lib/server/textGeneration/mcp/fileReferences";
-import { GENERATE_IMAGE_TOOL_NAME } from "$lib/server/textGeneration/builtinTools/generateImageTool";
+} from "#lib/server/textGeneration/mcp/fileReferences.ts";
+import { GENERATE_IMAGE_TOOL_NAME } from "#lib/server/textGeneration/builtinTools/generateImageTool.ts";
 import {
 	AGENT_ACTING_TOOLS,
 	runAgentSessionTool,
-} from "$lib/server/textGeneration/builtinTools/agentSessionTools";
+} from "#lib/server/textGeneration/builtinTools/agentSessionTools.ts";
 import {
 	SCHEDULE_TOOL_NAME,
 	createScheduleFromApproval,
-} from "$lib/server/textGeneration/builtinTools/scheduleTool";
+} from "#lib/server/textGeneration/builtinTools/scheduleTool.ts";
 
 /** One queued (or originally parked) tool-approval call, ready to run or to be denied. */
 type ApprovableCall = Pick<QueuedApprovalCall, "tool" | "args" | "mcp">;

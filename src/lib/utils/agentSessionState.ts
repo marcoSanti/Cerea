@@ -1,5 +1,5 @@
-import type { CodeDeviceView } from "$lib/codeApi";
-import type { DeviceSubtree } from "$lib/stores/codeTreeCache.svelte";
+import type { CodeDeviceView } from "#lib/codeApi.ts";
+import type { DeviceSubtree } from "#lib/stores/codeTreeCache.svelte.ts";
 
 /** What a session card or pane row says about a session's live state. */
 export type AgentSessionState =

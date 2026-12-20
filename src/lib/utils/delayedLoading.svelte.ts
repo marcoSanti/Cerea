@@ -1,7 +1,10 @@
 import { onDestroy } from "svelte";
-import { createDelayedLoadingMachine, type DelayedLoadingOptions } from "$lib/utils/delayedLoading";
+import {
+	createDelayedLoadingMachine,
+	type DelayedLoadingOptions,
+} from "#lib/utils/delayedLoading.ts";
 
-export { SKELETON_DELAY_MS, SKELETON_MIN_MS } from "$lib/utils/delayedLoading";
+export { SKELETON_DELAY_MS, SKELETON_MIN_MS } from "#lib/utils/delayedLoading.ts";
 
 /**
  * Reactive wrapper: `const d = delayedLoading(() => loading)`; render the placeholder while

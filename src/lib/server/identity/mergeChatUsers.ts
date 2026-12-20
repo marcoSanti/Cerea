@@ -18,8 +18,8 @@
  */
 import type { ObjectId } from "mongodb";
 
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
 import { USER_KEYED_COLLECTIONS } from "./userKeyedCollections";
 
 export interface MergeChatUsersResult {

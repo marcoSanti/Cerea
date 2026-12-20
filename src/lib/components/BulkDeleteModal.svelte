@@ -4,9 +4,9 @@
 	that it is running and closes when it is done.
 -->
 <script lang="ts">
-	import { DANGER_SOLID, SECONDARY } from "$lib/components/overlay/styles";
-	import { m } from "$lib/paraglide/messages";
-	import Modal from "$lib/components/Modal.svelte";
+	import { DANGER_SOLID, SECONDARY } from "#lib/components/overlay/styles.ts";
+	import { m } from "#lib/paraglide/messages.js";
+	import Modal from "#lib/components/Modal.svelte";
 
 	interface Props {
 		title: string;

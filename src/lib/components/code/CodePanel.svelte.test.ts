@@ -1,15 +1,15 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { page as browserPage } from "vitest/browser";
 import superjson from "superjson";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import CodePanel from "./CodePanel.svelte";
-import { codeDeviceList } from "$lib/stores/codeDeviceList.svelte";
+import { codeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
 import {
 	codeReauth,
 	flagCodeReauth,
 	resetCodeReauth,
 	signOutRedirect,
-} from "$lib/stores/codeReauth.svelte";
+} from "#lib/stores/codeReauth.svelte.ts";
 
 /**
  * While the sign-in is older than 7 days the panel shows ONE card and nothing
@@ -47,8 +47,8 @@ vi.mock("$env/dynamic/public", () => ({
 	env: { PUBLIC_APP_ASSETS: "chatui", PUBLIC_APP_NAME: "chat-ui" },
 }));
 
-vi.mock("$lib/codeApi", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/codeApi")>()),
+vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/codeApi.ts")>()),
 	listDevices: calls.listDevices,
 	listPendingApprovals: calls.listPendingApprovals,
 	getAgent: calls.getAgent,

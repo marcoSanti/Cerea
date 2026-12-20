@@ -5,9 +5,9 @@
  * word, the user's rows (Resources -> Agents) and the fixed floor (secrets and loops are always a
  * card). Allow never asks: that floor belongs to Ask and Auto.
  */
-import { m } from "$lib/paraglide/messages";
-import { SECRET_RULES_CLASS, type ReviewAnswerer } from "$lib/types/AgentReview";
-import { PERMISSION_CLASSES, type PermissionClass } from "$lib/types/machineProtocol";
+import { m } from "#lib/paraglide/messages.js";
+import { SECRET_RULES_CLASS, type ReviewAnswerer } from "#lib/types/AgentReview.ts";
+import { PERMISSION_CLASSES, type PermissionClass } from "#lib/types/machineProtocol.ts";
 
 /** What happens to a class. `rules` is Secret rules (outside access only): it runs, and asks the
  * user only when a secret would leave the computer. */

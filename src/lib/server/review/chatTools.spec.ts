@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 
-vi.mock("$lib/server/database", () => ({ collections: {} }));
-vi.mock("$lib/server/config", () => ({ config: { CHAT_AUTO_PERMISSIONS: "true" } }));
-vi.mock("$lib/server/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn() } }));
-vi.mock("$lib/server/schedules/grants", () => ({ accessTokenFor: vi.fn() }));
+vi.mock("#lib/server/database.ts", () => ({ collections: {} }));
+vi.mock("#lib/server/config.ts", () => ({ config: { CHAT_AUTO_PERMISSIONS: "true" } }));
+vi.mock("#lib/server/logger.ts", () => ({ logger: { info: vi.fn(), warn: vi.fn() } }));
+vi.mock("#lib/server/schedules/grants.ts", () => ({ accessTokenFor: vi.fn() }));
 
 import {
 	_resetChatReviewState,

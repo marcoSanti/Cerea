@@ -36,7 +36,7 @@ import { AttachmentMounter } from "./attachmentMounter";
 import type { AttachmentSource } from "./attachmentNames";
 import { setAttachmentSource, withAttachmentMounts } from "./attachmentMounts.svelte";
 import { mountConversationFile, mountKnowledgeFile, type KnowledgeFileRef } from "./files";
-import type { MessageFile } from "$lib/types/Message";
+import type { MessageFile } from "#lib/types/Message.ts";
 
 const pdf = (value: string, name: string, extracted?: string): AttachmentSource => ({
 	type: "hash",

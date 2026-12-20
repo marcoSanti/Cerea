@@ -13,16 +13,16 @@
  */
 
 import { error, json, type RequestHandler } from "@sveltejs/kit";
-import { collections } from "$lib/server/database";
-import { authCondition } from "$lib/server/auth";
-import { memoryEnabled } from "$lib/server/memoryEnabled";
+import { collections } from "#lib/server/database.ts";
+import { authCondition } from "#lib/server/auth.ts";
+import { memoryEnabled } from "#lib/server/memoryEnabled.ts";
 import {
 	listMemories,
 	memoryView,
 	MemoryValidationError,
 	rememberFact,
 	MEMORY_TEXT_MAX_CHARS,
-} from "$lib/server/memory/service";
+} from "#lib/server/memory/service.ts";
 import { z } from "zod";
 
 const create = z.object({

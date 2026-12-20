@@ -10,14 +10,14 @@
  */
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { z } from "zod";
-import { requireCodeAgents } from "$lib/server/codeDevices";
+import { requireCodeAgents } from "#lib/server/codeDevices.ts";
 import {
 	getUserList,
 	listChoices,
 	MAX_SESSION_CONNECTORS,
 	SessionConnectorsError,
 	setUserList,
-} from "$lib/server/code/sessionConnectors";
+} from "#lib/server/code/sessionConnectors.ts";
 
 async function caller(locals: App.Locals) {
 	await requireCodeAgents(locals);

@@ -6,9 +6,9 @@
 	so nothing here is shared between them.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import WebSearchSection from "$lib/components/admin/WebSearchSection.svelte";
-	import FetchSection from "$lib/components/admin/FetchSection.svelte";
+	import { m } from "#lib/paraglide/messages.js";
+	import WebSearchSection from "#lib/components/admin/WebSearchSection.svelte";
+	import FetchSection from "#lib/components/admin/FetchSection.svelte";
 </script>
 
 <svelte:head><title>{m["admin.web.page_title"]()}</title></svelte:head>

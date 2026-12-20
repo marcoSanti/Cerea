@@ -17,13 +17,13 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import superjson from "superjson";
 
-import { collections, ready } from "$lib/server/database";
-import { testRequest } from "$lib/server/__tests__/testRequest";
-import { sha256 } from "$lib/utils/sha256";
+import { collections, ready } from "#lib/server/database.ts";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
+import { sha256 } from "#lib/utils/sha256.ts";
 
 let gatewayOutcome: { kind: string; isAdmin?: boolean; groups?: string[] } | null = null;
 
-vi.mock("$lib/server/gatewaySession", () => ({
+vi.mock("#lib/server/gatewaySession.ts", () => ({
 	gatewaySessionCheck: async () => gatewayOutcome,
 	forgetGatewaySession: () => {},
 }));

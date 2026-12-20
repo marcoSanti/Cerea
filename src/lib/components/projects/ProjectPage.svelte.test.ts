@@ -10,10 +10,10 @@ import { writable } from "svelte/store";
 import { page } from "vitest/browser";
 
 import ProjectPage from "./ProjectPage.svelte";
-import { renderWithApp, appNavigation } from "$lib/components/__tests__/renderWithApp";
-import { connectors, connectorsLoaded } from "$lib/stores/mcpConnectors";
-import type { McpConnectorView } from "$lib/types/McpConnector";
-import type { ProjectView } from "$lib/types/Project";
+import { renderWithApp, appNavigation } from "#lib/components/__tests__/renderWithApp.ts";
+import { connectors, connectorsLoaded } from "#lib/stores/mcpConnectors.ts";
+import type { McpConnectorView } from "#lib/types/McpConnector.ts";
+import type { ProjectView } from "#lib/types/Project.ts";
 
 vi.mock("$env/dynamic/public", () => ({
 	env: { PUBLIC_APP_ASSETS: "chatui", PUBLIC_APP_NAME: "chat-ui" },

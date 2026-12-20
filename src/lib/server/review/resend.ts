@@ -5,10 +5,10 @@
  * next applied to them (the map is the session's, held by galopin).
  */
 import type { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import { autoClassesFor } from "$lib/server/agentReview";
-import { autoClassesForMachine, isMachineOnline, MachineLink } from "$lib/server/code/machines";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import { autoClassesFor } from "#lib/server/agentReview.ts";
+import { autoClassesForMachine, isMachineOnline, MachineLink } from "#lib/server/code/machines.ts";
 
 export interface ResendDeps {
 	devices: (userId: ObjectId) => Promise<string[]>;

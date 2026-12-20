@@ -1,4 +1,4 @@
-import { config } from "$lib/server/config";
+import { config } from "#lib/server/config.ts";
 
 /** The longest the administrator's instructions may be, in characters. */
 export const ADMIN_INSTRUCTIONS_MAX = 4000;

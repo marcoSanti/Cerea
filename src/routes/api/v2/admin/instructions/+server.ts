@@ -9,14 +9,14 @@
 
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { z } from "zod";
-import { config } from "$lib/server/config";
-import { logger } from "$lib/server/logger";
-import { requireAdmin } from "$lib/server/admin";
+import { config } from "#lib/server/config.ts";
+import { logger } from "#lib/server/logger.ts";
+import { requireAdmin } from "#lib/server/admin.ts";
 import {
 	ADMIN_INSTRUCTIONS_MAX,
 	adminInstructions,
 	adminInstructionsVisible,
-} from "$lib/server/adminInstructions";
+} from "#lib/server/adminInstructions.ts";
 
 const body = z.object({
 	instructions: z.string().trim().max(ADMIN_INSTRUCTIONS_MAX),

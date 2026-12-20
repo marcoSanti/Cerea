@@ -1,4 +1,4 @@
-import type { BlockToken } from "$lib/utils/markedLight";
+import type { BlockToken } from "#lib/utils/markedLight.ts";
 
 /**
  * Finished markdown renders, by their input, so a message whose component is

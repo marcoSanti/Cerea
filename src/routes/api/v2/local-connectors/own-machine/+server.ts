@@ -12,12 +12,12 @@
  * that will not be let in.
  */
 import { error, json, type RequestHandler } from "@sveltejs/kit";
-import { collections } from "$lib/server/database";
-import { requireLocalConnectors } from "$lib/server/localConnectors";
-import { notifyDevicePaired } from "$lib/server/code/machines";
-import { sessionAuthFresh } from "$lib/server/code/stepUp";
-import { mintAppPairing, validMachineId } from "$lib/server/code/appPairing";
-import { machineMode } from "$lib/types/machineProtocol";
+import { collections } from "#lib/server/database.ts";
+import { requireLocalConnectors } from "#lib/server/localConnectors.ts";
+import { notifyDevicePaired } from "#lib/server/code/machines.ts";
+import { sessionAuthFresh } from "#lib/server/code/stepUp.ts";
+import { mintAppPairing, validMachineId } from "#lib/server/code/appPairing.ts";
+import { machineMode } from "#lib/types/machineProtocol.ts";
 
 export const POST: RequestHandler = async ({ locals, request }) => {
 	const { userId } = requireLocalConnectors(locals);

@@ -28,7 +28,7 @@ import type {
 	PermissionMode,
 	PermissionRulesResult,
 	Terminal,
-} from "$lib/types/machineProtocol";
+} from "#lib/types/machineProtocol.ts";
 import superjson from "superjson";
 import { base } from "$app/paths";
 import {
@@ -36,12 +36,12 @@ import {
 	codeReauth,
 	flagCodeReauth,
 	type CodeStatus,
-} from "$lib/stores/codeReauth.svelte";
-import type { CodeDeviceView } from "$lib/server/codeDevices";
-import type { DelegateProfiles } from "$lib/types/machineProtocol";
-import type { AgentStreamUpdate } from "$lib/types/CodeAgent";
-import { type GatewayUsageResponse, type TurnSpan, turnQuery } from "$lib/utils/gatewayUsage";
-import { UPLOAD_CHUNK_BYTES } from "$lib/constants/transfer";
+} from "#lib/stores/codeReauth.svelte.ts";
+import type { CodeDeviceView } from "#lib/server/codeDevices.ts";
+import type { DelegateProfiles } from "#lib/types/machineProtocol.ts";
+import type { AgentStreamUpdate } from "#lib/types/CodeAgent.ts";
+import { type GatewayUsageResponse, type TurnSpan, turnQuery } from "#lib/utils/gatewayUsage.ts";
+import { UPLOAD_CHUNK_BYTES } from "#lib/constants/transfer.ts";
 import type {
 	CodeAgentSession,
 	CodeCommand,
@@ -52,9 +52,9 @@ import type {
 	CodeProviderModel,
 	CodeSubagent,
 	CodeWorkspace,
-} from "$lib/types/CodeAgent";
+} from "#lib/types/CodeAgent.ts";
 
-import type { Recurrence, ScheduleRunView, ScheduleView } from "$lib/types/Schedule";
+import type { Recurrence, ScheduleRunView, ScheduleView } from "#lib/types/Schedule.ts";
 
 export type { CodeCommand, CodeProviderMode, CodeProviderModel };
 export type { Recurrence, ScheduleRunView, ScheduleView };
@@ -233,14 +233,14 @@ export async function setSessionConnectors(
 export async function getAutoApproval(): Promise<{
 	available: boolean;
 	perClass: Record<
-		import("$lib/types/machineProtocol").PermissionClass,
-		import("$lib/types/AgentReview").ReviewAnswerer
+		import("#lib/types/machineProtocol.ts").PermissionClass,
+		import("#lib/types/AgentReview.ts").ReviewAnswerer
 	>;
 	degraded?: boolean;
 	noDecisionModel?: boolean;
 	/** "New coding sessions" in Settings: where a new session begins and with which model (null: the computer's default). */
 	sessionStart?: {
-		step: import("$lib/types/machineProtocol").PermissionStep;
+		step: import("#lib/types/machineProtocol.ts").PermissionStep;
 		modelId: string | null;
 	};
 }> {

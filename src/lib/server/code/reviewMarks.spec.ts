@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
-import { USER_KEYED_COLLECTIONS } from "$lib/server/identity/userKeyedCollections";
+import { collections, ready } from "#lib/server/database.ts";
+import { USER_KEYED_COLLECTIONS } from "#lib/server/identity/userKeyedCollections.ts";
 import {
 	deleteSessionReviewMarks,
 	listReviewMarks,

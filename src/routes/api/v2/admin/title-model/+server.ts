@@ -6,13 +6,13 @@
  * Stored in the chat's own `config` collection like the instructions.
  */
 import { error, json, type RequestHandler } from "@sveltejs/kit";
-import { config } from "$lib/server/config";
-import { logger } from "$lib/server/logger";
-import { requireAdmin } from "$lib/server/admin";
-import { storedTitleModel } from "$lib/server/titleModel";
+import { config } from "#lib/server/config.ts";
+import { logger } from "#lib/server/logger.ts";
+import { requireAdmin } from "#lib/server/admin.ts";
+import { storedTitleModel } from "#lib/server/titleModel.ts";
 
 async function catalogue() {
-	const { models } = await import("$lib/server/models");
+	const { models } = await import("#lib/server/models.ts");
 	return models.map((m) => ({
 		id: m.id,
 		name: m.displayName || m.name || m.id,

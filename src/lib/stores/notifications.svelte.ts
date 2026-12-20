@@ -7,7 +7,7 @@
  */
 
 import { getContext, setContext } from "svelte";
-import type { GenerationStatus } from "$lib/types/Generation";
+import type { GenerationStatus } from "#lib/types/Generation.ts";
 
 export const NOTIFICATIONS_CONTEXT_KEY = "notificationsStore";
 

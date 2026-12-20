@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { SandboxError } from "$lib/server/sandbox/client";
+import { SandboxError } from "#lib/server/sandbox/client.ts";
 import { SandboxSessions, type SandboxApi } from "./sandboxSessions";
 import { BRIDGE_EXEC_EXTRA_SECONDS, type BridgeHandler } from "./toolBridge";
 

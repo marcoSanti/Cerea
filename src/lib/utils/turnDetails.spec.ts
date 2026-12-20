@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { TurnRedaction } from "$lib/types/TurnStats";
+import type { TurnRedaction } from "#lib/types/TurnStats.ts";
 import {
 	dotLabel,
 	dotState,

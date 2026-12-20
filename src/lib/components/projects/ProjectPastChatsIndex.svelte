@@ -13,13 +13,13 @@
 	Loads in `onMount`, like the other project sections, for the SSR reason.
 -->
 <script lang="ts">
-	import { visibleInterval } from "$lib/utils/visibleInterval";
+	import { visibleInterval } from "#lib/utils/visibleInterval.ts";
 	import { onMount } from "svelte";
 	import { base } from "$app/paths";
-	import { m } from "$lib/paraglide/messages";
-	import * as s from "$lib/components/overlay/styles";
-	import EmbeddingModelPicker from "$lib/components/knowledge/EmbeddingModelPicker.svelte";
-	import type { PastChatsIndex } from "$lib/types/Project";
+	import { m } from "#lib/paraglide/messages.js";
+	import * as s from "#lib/components/overlay/styles.ts";
+	import EmbeddingModelPicker from "#lib/components/knowledge/EmbeddingModelPicker.svelte";
+	import type { PastChatsIndex } from "#lib/types/Project.ts";
 
 	interface Props {
 		projectId: string;

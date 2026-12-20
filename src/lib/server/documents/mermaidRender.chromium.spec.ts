@@ -7,10 +7,10 @@ import { describe, expect, it, vi } from "vitest";
 import { existsSync } from "node:fs";
 import { chromium } from "playwright";
 
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
-vi.mock("$lib/server/config", () => ({ config: {} }));
+vi.mock("#lib/server/config.ts", () => ({ config: {} }));
 
 const { renderDiagramPictures } = await import("./mermaidRender");
 

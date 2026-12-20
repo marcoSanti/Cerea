@@ -1,5 +1,5 @@
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
+import { collections } from "#lib/server/database.ts";
 
 /**
  * The in-flight claims behind a device's active agent-schedule cap (`MAX_ACTIVE_AGENT_SCHEDULES`).

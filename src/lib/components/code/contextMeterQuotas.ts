@@ -25,7 +25,7 @@
  * quotas behind; if some quotas did come back, they still render.
  */
 
-import type { UsageEntry, UsageSection } from "$lib/types/UsageReport";
+import type { UsageEntry, UsageSection } from "#lib/types/UsageReport.ts";
 
 export type QuotaDisplay =
 	| { kind: "hidden" }

@@ -7,7 +7,7 @@
  * The command runs the installer served by this Cerea in `--upgrade` mode
  * (`src/lib/server/galopinUpgrade.sh`), which keeps enrollment and settings.
  */
-import { quoteShellArg } from "$lib/codeEnrollPolicy";
+import { quoteShellArg } from "#lib/codeEnrollPolicy.ts";
 
 function parse(version: string | undefined | null): [number, number, number] | null {
 	const m = /^v?(\d+)\.(\d+)\.(\d+)/.exec((version ?? "").trim());

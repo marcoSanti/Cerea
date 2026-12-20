@@ -1,15 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 
 const notifyUser = vi.hoisted(() => vi.fn(async () => ({})));
-vi.mock("$lib/server/push/notify", () => ({ notifyUser }));
+vi.mock("#lib/server/push/notify.ts", () => ({ notifyUser }));
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
-import { submitElicitationAnswer } from "$lib/server/mcp/elicitation";
-import type { MessageUpdate } from "$lib/types/MessageUpdate";
+import { collections, ready } from "#lib/server/database.ts";
+import { submitElicitationAnswer } from "#lib/server/mcp/elicitation.ts";
+import type { MessageUpdate } from "#lib/types/MessageUpdate.ts";
 import {
 	isMessageElicitationRequestUpdate,
 	isMessageElicitationResolvedUpdate,
-} from "$lib/utils/messageUpdates";
+} from "#lib/utils/messageUpdates.ts";
 import { TINY_PNG_BASE64 } from "./fakeRuntime";
 import {
 	BROWSE_APPROVAL_TOOL,

@@ -1,6 +1,6 @@
-import { config } from "$lib/server/config";
-import { classifyGatewayError, quotaNoticeForModel } from "$lib/server/gatewayErrors";
-import { gateway, GatewayCallFailed } from "$lib/server/gatewayServer";
+import { config } from "#lib/server/config.ts";
+import { classifyGatewayError, quotaNoticeForModel } from "#lib/server/gatewayErrors.ts";
+import { gateway, GatewayCallFailed } from "#lib/server/gatewayServer.ts";
 import type { BuiltinTool } from "./types";
 
 /**

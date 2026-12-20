@@ -4,10 +4,10 @@
  */
 import { describe, expect, it, afterEach } from "vitest";
 import { ObjectId } from "mongodb";
-import { putBlob } from "$lib/server/blobs/testing";
-import { collections, ready } from "$lib/server/database";
+import { putBlob } from "#lib/server/blobs/testing.ts";
+import { collections, ready } from "#lib/server/database.ts";
 import { ingestDocument, storeUpload } from "./service";
-import { decodeText } from "$lib/server/files/knowledgeUpload";
+import { decodeText } from "#lib/server/files/knowledgeUpload.ts";
 
 await ready;
 

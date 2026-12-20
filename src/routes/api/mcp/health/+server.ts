@@ -2,7 +2,7 @@
  * Health check for a server the client names: can we reach it, and what tools
  * does it have?
  *
- * The transport dance moved to `$lib/server/mcp/health` so connectors could
+ * The transport dance moved to `#lib/server/mcp/health.ts` so connectors could
  * use it too. What stays here is what is specific to a *client-supplied*
  * server: the Exa key injection, the HuggingFace user-token overlay, and
  * turning a transport error into a sentence somebody can act on.
@@ -14,13 +14,13 @@
  * the thing as a connector, which the message now says.
  */
 
-import type { KeyValuePair } from "$lib/types/Tool";
-import { config } from "$lib/server/config";
-import { logger } from "$lib/server/logger";
+import type { KeyValuePair } from "#lib/types/Tool.ts";
+import { config } from "#lib/server/config.ts";
+import { logger } from "#lib/server/logger.ts";
 import type { RequestHandler } from "./$types";
-import { isValidUrl } from "$lib/server/urlSafety";
-import { listTools } from "$lib/server/mcp/health";
-import { isStrictHfMcpLogin, hasNonEmptyToken, isExaMcpServer } from "$lib/server/mcp/hf";
+import { isValidUrl } from "#lib/server/urlSafety.ts";
+import { listTools } from "#lib/server/mcp/health.ts";
+import { isStrictHfMcpLogin, hasNonEmptyToken, isExaMcpServer } from "#lib/server/mcp/hf.ts";
 
 interface HealthCheckRequest {
 	url: string;

@@ -7,17 +7,17 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import { ObjectId } from "mongodb";
 
-const { ready } = await import("$lib/server/database");
+const { ready } = await import("#lib/server/database.ts");
 await ready;
-const { collections } = await import("$lib/server/database");
+const { collections } = await import("#lib/server/database.ts");
 const { cleanupTestData, createTestConversation, createTestUser } =
-	await import("$lib/server/api/__tests__/testHelpers");
+	await import("#lib/server/api/__tests__/testHelpers.ts");
 const { storeDeliverable, downloadDeliverable, MAX_DELIVERABLE_TOTAL_BYTES_PER_CONVERSATION } =
 	await import("./deliverables");
 const { listFileVersions } =
-	await import("$lib/server/textGeneration/builtinTools/conversationFiles");
-const { createShare } = await import("$lib/server/sharing/shares");
-const { findBlobs } = await import("$lib/server/blobs/testing");
+	await import("#lib/server/textGeneration/builtinTools/conversationFiles.ts");
+const { createShare } = await import("#lib/server/sharing/shares.ts");
+const { findBlobs } = await import("#lib/server/blobs/testing.ts");
 const { sweepOrphanedDeliverableBytes } = await import("./deliverables");
 
 beforeAll(async () => {

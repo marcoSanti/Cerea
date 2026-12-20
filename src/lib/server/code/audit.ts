@@ -5,8 +5,8 @@
  */
 import { ObjectId } from "mongodb";
 import type { RequestEvent } from "@sveltejs/kit";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
 
 export interface CodeAuditInput {
 	action: string;

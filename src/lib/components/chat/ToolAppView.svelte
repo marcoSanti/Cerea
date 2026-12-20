@@ -1,7 +1,7 @@
 <script lang="ts">
-	import type { MessageToolUpdate } from "$lib/types/MessageUpdate";
-	import { isMessageToolCallUpdate, isMessageToolResultUpdate } from "$lib/utils/messageUpdates";
-	import { ToolResultStatus } from "$lib/types/Tool";
+	import type { MessageToolUpdate } from "#lib/types/MessageUpdate.ts";
+	import { isMessageToolCallUpdate, isMessageToolResultUpdate } from "#lib/utils/messageUpdates.ts";
+	import { ToolResultStatus } from "#lib/types/Tool.ts";
 	import { page } from "$app/state";
 	import McpAppFrame from "./McpAppFrame.svelte";
 

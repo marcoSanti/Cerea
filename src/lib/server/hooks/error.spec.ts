@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const { error } = vi.hoisted(() => ({ error: vi.fn() }));
-vi.mock("$lib/server/logger", () => ({ logger: { error } }));
+vi.mock("#lib/server/logger.ts", () => ({ logger: { error } }));
 
 import { handleServerError } from "./error";
 

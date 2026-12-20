@@ -23,7 +23,7 @@ const gotenberg = process.env.TEST_GOTENBERG_URL;
 const documents = process.env.TEST_DOCUMENTS_URL;
 const out = process.env.NATIVE_EXPORT_OUT;
 
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 const config: Record<string, string | undefined> = {
@@ -32,7 +32,7 @@ const config: Record<string, string | undefined> = {
 	CHAT_DOCUMENTS_URL: documents,
 	CHAT_DOCUMENTS_SECRET: process.env.TEST_DOCUMENTS_SECRET,
 };
-vi.mock("$lib/server/config", () => ({ config }));
+vi.mock("#lib/server/config.ts", () => ({ config }));
 
 const { exportNativeDocument } = await import("./nativeExport");
 

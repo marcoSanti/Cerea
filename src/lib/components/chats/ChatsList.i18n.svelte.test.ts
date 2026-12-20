@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import superjson from "superjson";
 
 import ChatsList from "./ChatsList.svelte";
-import { m } from "$lib/paraglide/messages";
+import { m } from "#lib/paraglide/messages.js";
 import { renderWithApp } from "../__tests__/renderWithApp";
 import { unbracketedWords, useEnglish, usePseudoLocale } from "../__tests__/enXaManage";
 

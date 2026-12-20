@@ -4,10 +4,10 @@
 	the last failed create or action said.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import LucideTriangleAlert from "~icons/lucide/triangle-alert";
-	import { cloud } from "$lib/stores/cloudEnvironments.svelte";
-	import { codeReauth } from "$lib/stores/codeReauth.svelte";
+	import { cloud } from "#lib/stores/cloudEnvironments.svelte.ts";
+	import { codeReauth } from "#lib/stores/codeReauth.svelte.ts";
 
 	const atLimit = $derived(cloud.enabled && cloud.used >= cloud.limit);
 </script>

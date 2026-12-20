@@ -6,7 +6,7 @@ import {
 	MAX_DISTINCT_CAPTURED_ERRORS,
 	normalizePreviewError,
 	type CapturedPreviewError,
-} from "$lib/utils/previewSrcdoc";
+} from "#lib/utils/previewSrcdoc.ts";
 
 function capture(errors: { message: string; stack?: string }[]): CapturedPreviewError[] {
 	return errors.reduce<CapturedPreviewError[]>((acc, e) => capturePreviewError(acc, e), []);

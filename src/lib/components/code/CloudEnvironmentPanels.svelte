@@ -3,9 +3,9 @@
 	delete confirmation. Inline, not a dialog: the words are short and the row stays in view.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import { cloud, deleteCloud, renameCloud } from "$lib/stores/cloudEnvironments.svelte";
-	import type { EnvironmentView } from "$lib/types/CloudEnvironment";
+	import { m } from "#lib/paraglide/messages.js";
+	import { cloud, deleteCloud, renameCloud } from "#lib/stores/cloudEnvironments.svelte.ts";
+	import type { EnvironmentView } from "#lib/types/CloudEnvironment.ts";
 
 	interface Props {
 		env: EnvironmentView;

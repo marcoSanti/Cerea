@@ -124,7 +124,7 @@ before?}` ahead of `historyDone`; without the capability (an older galopin,
   `?device=&ws=&agent=` names, and a new address remounts the view. Removals
   confirm, then redraw from the machine's answer — never an optimistic
   splice, because the machine owns the listings. The paired-device list
-  itself is one shared poll (`$lib/stores/codeDeviceList.svelte.ts`) — do not
+  itself is one shared poll (`#lib/stores/codeDeviceList.svelte.ts`) — do not
   reintroduce a second one alongside it.
 - **The machines and sessions list outlives the tree (stale-while-revalidate).**
   The device list (`codeDeviceList`) and each device's workspaces and sessions

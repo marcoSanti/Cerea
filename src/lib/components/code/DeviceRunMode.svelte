@@ -7,9 +7,9 @@
 	Mac connector is the one mode that needs the user to act, so its label is amber.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import type { CodeDeviceView } from "$lib/server/codeDevices";
-	import { knownRunMode } from "$lib/galopinRunMode";
+	import { m } from "#lib/paraglide/messages.js";
+	import type { CodeDeviceView } from "#lib/server/codeDevices.ts";
+	import { knownRunMode } from "#lib/galopinRunMode.ts";
 
 	interface Props {
 		device: CodeDeviceView;

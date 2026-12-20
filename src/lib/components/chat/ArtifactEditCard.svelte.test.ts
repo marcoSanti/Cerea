@@ -9,10 +9,10 @@ import ArtifactPanel from "./ArtifactPanel.svelte";
 import { renderWithApp } from "../__tests__/renderWithApp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page as browserPage } from "vitest/browser";
-import { sidePane } from "$lib/stores/sidePane.svelte";
-import { collectArtifacts, type ArtifactRegistry } from "$lib/utils/artifacts";
-import type { ArtifactEdit } from "$lib/types/Message";
-import type { FileArtifactRegistry } from "$lib/utils/fileArtifacts";
+import { sidePane } from "#lib/stores/sidePane.svelte.ts";
+import { collectArtifacts, type ArtifactRegistry } from "#lib/utils/artifacts.ts";
+import type { ArtifactEdit } from "#lib/types/Message.ts";
+import type { FileArtifactRegistry } from "#lib/utils/fileArtifacts.ts";
 
 const emptyFiles: FileArtifactRegistry = { artifacts: new Map() };
 const pageOverrides = {

@@ -21,18 +21,18 @@
  * nothing moves). It stamps `savedAt`, not `updatedAt`, because the collection's 365-day TTL
  * is on `updatedAt` and a user's list must not expire. A session's row holds only `off`.
  */
-import { isBrowserServer } from "$lib/server/browser/contract";
+import { isBrowserServer } from "#lib/server/browser/contract.ts";
 import type { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import { localConnectorsEnabled } from "$lib/server/codeEnabled";
-import { resolveConnectors, type TurnConnector } from "$lib/server/mcp/turnConnectors";
-import { localConnectorId, parseLocalConnectorId } from "$lib/server/mcp/localUrl";
-import { localDevicesOf, serversOf } from "$lib/server/mcp/local";
-import { policyIn, loadPolicies, isLocalKey } from "$lib/server/mcp/deploymentModes";
-import { compareConnectors, localServerLabel } from "$lib/server/mcp/connectorBlurb";
-import { ownedDevice } from "$lib/server/code/agentSessions";
-import type { CodeDevice } from "$lib/types/CodeAgent";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import { localConnectorsEnabled } from "#lib/server/codeEnabled.ts";
+import { resolveConnectors, type TurnConnector } from "#lib/server/mcp/turnConnectors.ts";
+import { localConnectorId, parseLocalConnectorId } from "#lib/server/mcp/localUrl.ts";
+import { localDevicesOf, serversOf } from "#lib/server/mcp/local.ts";
+import { policyIn, loadPolicies, isLocalKey } from "#lib/server/mcp/deploymentModes.ts";
+import { compareConnectors, localServerLabel } from "#lib/server/mcp/connectorBlurb.ts";
+import { ownedDevice } from "#lib/server/code/agentSessions.ts";
+import type { CodeDevice } from "#lib/types/CodeAgent.ts";
 
 export const MAX_SESSION_CONNECTORS = 200;
 

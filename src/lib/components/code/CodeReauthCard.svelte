@@ -11,10 +11,10 @@
 	password again.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import LucideCodeXml from "~icons/lucide/code-xml";
-	import { codeReauth } from "$lib/stores/codeReauth.svelte";
-	import * as s from "$lib/components/overlay/styles";
+	import { codeReauth } from "#lib/stores/codeReauth.svelte.ts";
+	import * as s from "#lib/components/overlay/styles.ts";
 
 	/** The sidebar's size: no page-sized padding, no filling the column. */
 	let { compact = false }: { compact?: boolean } = $props();

@@ -5,8 +5,8 @@
  */
 
 import { json, type RequestHandler } from "@sveltejs/kit";
-import { requireAdmin } from "$lib/server/admin";
-import { servicesReport } from "$lib/server/services";
+import { requireAdmin } from "#lib/server/admin.ts";
+import { servicesReport } from "#lib/server/services/index.ts";
 
 export const GET: RequestHandler = async ({ locals, url }) => {
 	await requireAdmin(locals);

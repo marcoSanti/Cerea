@@ -9,8 +9,8 @@ import {
 	imageResultText,
 	imagesForModel,
 	parseImageArgs,
-} from "$lib/server/imageGeneration";
-import { MessageCodeExecutionUpdateType, MessageUpdateType } from "$lib/types/MessageUpdate";
+} from "#lib/server/imageGeneration.ts";
+import { MessageCodeExecutionUpdateType, MessageUpdateType } from "#lib/types/MessageUpdate.ts";
 import type { PictureState } from "../mcp/pictureMessages";
 import type { BuiltinTool } from "./types";
 

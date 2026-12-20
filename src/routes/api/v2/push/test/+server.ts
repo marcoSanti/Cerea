@@ -5,8 +5,8 @@
  */
 
 import { error, json, type RequestHandler } from "@sveltejs/kit";
-import { sendTestNotification } from "$lib/server/push/notify";
-import { pushPublicKey } from "$lib/server/push/vapid";
+import { sendTestNotification } from "#lib/server/push/notify.ts";
+import { pushPublicKey } from "#lib/server/push/vapid.ts";
 
 export const POST: RequestHandler = async ({ locals }) => {
 	if (!locals.user) error(401, "Login required");

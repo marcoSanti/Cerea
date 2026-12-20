@@ -8,7 +8,7 @@
  * background, and offline or rate-limited is an answer, not an error.
  */
 
-import { APP_VERSION } from "$lib/utils/appVersion";
+import { APP_VERSION } from "#lib/utils/appVersion.ts";
 import { probeGateway } from "./probes";
 import { shortParam } from "./types";
 

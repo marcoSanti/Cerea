@@ -1,8 +1,8 @@
 /** Account-scoped JSON answers carry `Cache-Control: no-store` (audit L: minted keys, one-time passwords). */
 import { beforeAll, describe, expect, it } from "vitest";
 import type { RequestHandler } from "@sveltejs/kit";
-import { ready } from "$lib/server/database";
-import { testRequest } from "$lib/server/__tests__/testRequest";
+import { ready } from "#lib/server/database.ts";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
 
 beforeAll(async () => {
 	await ready;

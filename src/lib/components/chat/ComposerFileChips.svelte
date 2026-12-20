@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	/**
 	 * The composer's pending attachments as removable chips, above the input —
 	 * chat's strip, for any composer that keeps a bindable `File[]` (see
-	 * `$lib/utils/composerFiles`). Previews are the files' own bytes (base64),
+	 * `#lib/utils/composerFiles.ts`). Previews are the files' own bytes (base64),
 	 * so nothing is fetched before the message is sent.
 	 *
 	 * The strip is always one compact, horizontally scrolling row of small
@@ -15,9 +15,9 @@
 	 */
 	import { fly } from "svelte/transition";
 	import { cubicInOut } from "svelte/easing";
-	import type { MessageFile } from "$lib/types/Message";
-	import file2base64 from "$lib/utils/file2base64";
-	import { isAudioAttachmentMime } from "$lib/constants/mime";
+	import type { MessageFile } from "#lib/types/Message.ts";
+	import file2base64 from "#lib/utils/file2base64.ts";
+	import { isAudioAttachmentMime } from "#lib/constants/mime.ts";
 	import UploadedFile from "./UploadedFile.svelte";
 	import LucideX from "~icons/lucide/x";
 

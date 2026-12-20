@@ -9,20 +9,20 @@ import { createServer, type Server } from "node:http";
 import { randomUUID } from "node:crypto";
 import { WebSocketServer } from "ws";
 import { describe, expect, it, beforeAll, afterAll, beforeEach, afterEach } from "vitest";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import {
 	createTestUser,
 	cleanupTestData,
 	type TestUser,
-} from "$lib/server/api/__tests__/testHelpers";
-import { testRequest } from "$lib/server/__tests__/testRequest";
+} from "#lib/server/api/__tests__/testHelpers.ts";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
 import {
 	acceptMachineConnection,
 	MachineLink,
 	registerMcpChannel,
 	type McpChannelEvent,
-} from "$lib/server/code/machines";
-import type { MachinePrincipal } from "$lib/server/code/machineAuth";
+} from "#lib/server/code/machines.ts";
+import type { MachinePrincipal } from "#lib/server/code/machineAuth.ts";
 import { FakeMachine } from "../../../../../../tests/fake-machine";
 import { PATCH as devicesPATCH } from "../devices/+server";
 
@@ -162,8 +162,8 @@ describe("a client that connects without negotiating", () => {
 			locals: user.locals,
 		});
 		await fake.waitForPaired();
-		const { MachineMcpTransport } = await import("$lib/server/mcp/localTransport");
-		const { createMcpClient } = await import("$lib/server/mcp/client");
+		const { MachineMcpTransport } = await import("#lib/server/mcp/localTransport.ts");
+		const { createMcpClient } = await import("#lib/server/mcp/client.ts");
 		const client = createMcpClient("session", { negotiate: false });
 		await client.connect(new MachineMcpTransport(deviceId, "demo"));
 		const listed = await client.listTools();

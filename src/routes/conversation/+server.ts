@@ -1,31 +1,31 @@
-import { thinkTagPattern } from "$lib/utils/thinkTags";
+import { thinkTagPattern } from "#lib/utils/thinkTags.ts";
 import type { RequestHandler } from "./$types";
-import { collections } from "$lib/server/database";
+import { collections } from "#lib/server/database.ts";
 import { ObjectId } from "mongodb";
 import { error, redirect } from "@sveltejs/kit";
 import { base } from "$app/paths";
 import { z } from "zod";
-import type { Message } from "$lib/types/Message";
-import { defaultModel, models, validateModel } from "$lib/server/models";
-import { isUnlistedForUsers } from "$lib/server/hiddenModels";
+import type { Message } from "#lib/types/Message.ts";
+import { defaultModel, models, validateModel } from "#lib/server/models.ts";
+import { isUnlistedForUsers } from "#lib/server/hiddenModels.ts";
 import {
 	conversationOwnerFilter,
 	isSelectableModel,
 	resolveConversationModel,
-} from "$lib/server/customModels";
+} from "#lib/server/customModels.ts";
 import {
 	projectAccess,
 	viewerPrincipals,
 	parseAttachedKnowledgeBaseIds,
 	knowledgeBaseViews,
-} from "$lib/server/projects";
-import { isSelectableCatalogueId, modelsFor } from "$lib/server/visibleModels";
+} from "#lib/server/projects.ts";
+import { isSelectableCatalogueId, modelsFor } from "#lib/server/visibleModels.ts";
 import { v4 } from "uuid";
-import { authCondition } from "$lib/server/auth";
-import { usageLimits } from "$lib/server/usageLimits";
-import { MetricsServer } from "$lib/server/metrics";
+import { authCondition } from "#lib/server/auth.ts";
+import { usageLimits } from "#lib/server/usageLimits.ts";
+import { MetricsServer } from "#lib/server/metrics.ts";
 import superjson from "superjson";
-import { removeAbandonedFirstChats } from "$lib/server/abandonedFirstChats";
+import { removeAbandonedFirstChats } from "#lib/server/abandonedFirstChats.ts";
 
 export const POST: RequestHandler = async ({ locals, request }) => {
 	const body = await request.text();

@@ -5,7 +5,7 @@
  */
 import { error, type RequestHandler } from "@sveltejs/kit";
 import { createHash } from "node:crypto";
-import { slideDefaults } from "$lib/server/slideDefaults";
+import { slideDefaults } from "#lib/server/slideDefaults.ts";
 
 const DATA_URL = /^data:(image\/(?:png|jpeg|webp|gif|svg\+xml));base64,([a-z0-9+/=]+)$/i;
 

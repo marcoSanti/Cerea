@@ -7,10 +7,10 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 
-import { collections, Database, ready } from "$lib/server/database";
+import { collections, Database, ready } from "#lib/server/database.ts";
 
 const dropMachineConnection = vi.fn();
-vi.mock("$lib/server/code/machines", () => ({
+vi.mock("#lib/server/code/machines.ts", () => ({
 	dropMachineConnection: (...args: unknown[]) => dropMachineConnection(...args),
 }));
 
@@ -34,7 +34,7 @@ afterEach(async () => {
 	insertedErasureIds = [];
 });
 
-async function makeUser(fields: Partial<import("$lib/types/User").User>) {
+async function makeUser(fields: Partial<import("#lib/types/User.ts").User>) {
 	const doc = {
 		_id: new ObjectId(),
 		createdAt: new Date(),

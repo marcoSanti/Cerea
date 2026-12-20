@@ -1,17 +1,17 @@
 import type { ObjectId } from "mongodb";
 import { z } from "zod";
-import { logger } from "$lib/server/logger";
-import { CallError } from "$lib/server/code/machineCallError";
-import { holdAsk, releaseAsk } from "$lib/server/review/wording";
-import type { Envelope, PermissionRequest } from "$lib/types/machineProtocol";
-import type { RelayCardFacts, RelayCardView } from "$lib/types/CodeRelay";
+import { logger } from "#lib/server/logger.ts";
+import { CallError } from "#lib/server/code/machineCallError.ts";
+import { holdAsk, releaseAsk } from "#lib/server/review/wording.ts";
+import type { Envelope, PermissionRequest } from "#lib/types/machineProtocol.ts";
+import type { RelayCardFacts, RelayCardView } from "#lib/types/CodeRelay.ts";
 import { callerFacts, cardFacts, targetFacts } from "./facts";
 import { notes, setView, viewKey, viewOf, views } from "./views";
 import { ticketHash } from "./hash";
 import { askCapReason, noteAsk, serializedFor } from "./limits";
 import { findTicket, recordTicket, spoilTicket } from "./tickets";
 import { relayedCoordinationOn } from "./switch";
-import { codeRelayedCoordinationEnabled } from "$lib/server/codeEnabled";
+import { codeRelayedCoordinationEnabled } from "#lib/server/codeEnabled.ts";
 
 /**
  * The relay card (ADR 0121 sections 4 and 5): what a person reads before approving a call to

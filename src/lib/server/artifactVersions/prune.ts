@@ -1,14 +1,14 @@
-import { withArtifactEdits } from "$lib/server/artifactEdits/rows";
+import { withArtifactEdits } from "#lib/server/artifactEdits/rows.ts";
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import { withRunFiles } from "$lib/server/execution/runFiles";
-import { previewOwner, releasePreviewOwnerStrings } from "$lib/server/office/previewStore";
-import { shareStatus } from "$lib/server/sharing/shares";
-import { collectArtifacts } from "$lib/utils/artifacts";
-import { collectFileArtifacts, fileVersionKey } from "$lib/utils/fileArtifacts";
-import type { Message } from "$lib/types/Message";
-import type { SharedArtifact } from "$lib/types/SharedArtifact";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import { withRunFiles } from "#lib/server/execution/runFiles.ts";
+import { previewOwner, releasePreviewOwnerStrings } from "#lib/server/office/previewStore.ts";
+import { shareStatus } from "#lib/server/sharing/shares.ts";
+import { collectArtifacts } from "#lib/utils/artifacts.ts";
+import { collectFileArtifacts, fileVersionKey } from "#lib/utils/fileArtifacts.ts";
+import type { Message } from "#lib/types/Message.ts";
+import type { SharedArtifact } from "#lib/types/SharedArtifact.ts";
 import { maxArtifactVersions } from "./settings";
 
 /**

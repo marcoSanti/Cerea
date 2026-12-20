@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 
 import EmbeddingModelPicker from "./EmbeddingModelPicker.svelte";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 
 describe("EmbeddingModelPicker", () => {
 	it("labels the default and lists the user's models", async () => {

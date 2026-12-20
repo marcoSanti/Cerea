@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { m } from "$lib/paraglide/messages";
+import { m } from "#lib/paraglide/messages.js";
 
 // The check is a plain Node script, not app code: loaded by URL so the type
 // checker (which would try to infer it) leaves it alone.

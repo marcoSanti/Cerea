@@ -15,7 +15,7 @@
  * sorted right after its spawner. The spawner carries an informational
  * "spawned N" count.
  */
-import type { CodeAgentSession, CodeWorkspace } from "$lib/types/CodeAgent";
+import type { CodeAgentSession, CodeWorkspace } from "#lib/types/CodeAgent.ts";
 
 export type SubagentStatus = "waiting" | "running" | "failed" | "done";
 

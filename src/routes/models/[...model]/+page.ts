@@ -1,5 +1,5 @@
 import { base } from "$app/paths";
-import { isCustomModelId } from "$lib/utils/customModelId";
+import { isCustomModelId } from "#lib/utils/customModelId.ts";
 
 export async function load({ params, parent, fetch }) {
 	// Subscribing is about a catalogue model's author; a custom model has none.

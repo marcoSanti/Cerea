@@ -9,19 +9,19 @@ import { randomUUID } from "node:crypto";
 import { WebSocketServer } from "ws";
 import { describe, expect, it, beforeAll, afterAll, beforeEach, afterEach } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import {
 	createTestUser,
 	cleanupTestData,
 	type TestUser,
-} from "$lib/server/api/__tests__/testHelpers";
-import { testRequest } from "$lib/server/__tests__/testRequest";
-import { acceptMachineConnection } from "$lib/server/code/machines";
-import type { MachinePrincipal } from "$lib/server/code/machineAuth";
-import { OpError } from "$lib/types/machineProtocol";
-import { APP_VERSION } from "$lib/utils/appVersion";
-import { listDevices } from "$lib/server/codeDevices";
-import { UPGRADE_TIMEOUT_MS } from "$lib/galopinUpgrade";
+} from "#lib/server/api/__tests__/testHelpers.ts";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
+import { acceptMachineConnection } from "#lib/server/code/machines.ts";
+import type { MachinePrincipal } from "#lib/server/code/machineAuth.ts";
+import { OpError } from "#lib/types/machineProtocol.ts";
+import { APP_VERSION } from "#lib/utils/appVersion.ts";
+import { listDevices } from "#lib/server/codeDevices.ts";
+import { UPGRADE_TIMEOUT_MS } from "#lib/galopinUpgrade.ts";
 import { FakeMachine, type FakeMachineOptions } from "../../../../../../tests/fake-machine";
 import { PATCH as devicesPATCH } from "../devices/+server";
 

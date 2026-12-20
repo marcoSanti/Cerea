@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ArtifactEdit, Message } from "$lib/types/Message";
+import type { ArtifactEdit, Message } from "#lib/types/Message.ts";
 import { userEditPlacements } from "./userEditCards";
 
 const t = (s: string) => new Date(`2026-12-09T${s}Z`);

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { base } from "$app/paths";
 	import FileArtifactCard from "./FileArtifactCard.svelte";
-	import type { PersistedDeliverableRef } from "$lib/types/ParkedCall";
+	import type { PersistedDeliverableRef } from "#lib/types/ParkedCall.ts";
 
 	/**
 	 * Files a tool produced with no code block to list them under (a

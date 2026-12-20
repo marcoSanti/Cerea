@@ -12,7 +12,7 @@
 import { Pool, type PoolClient } from "pg";
 
 import { env } from "$env/dynamic/private";
-import { logger } from "$lib/server/logger";
+import { logger } from "#lib/server/logger.ts";
 import { hybridEnabled } from "./hybrid";
 
 let pool: Pool | undefined;

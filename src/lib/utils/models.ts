@@ -1,4 +1,4 @@
-import type { Model } from "$lib/types/Model";
+import type { Model } from "#lib/types/Model.ts";
 
 export const findCurrentModel = (
 	models: Model[],

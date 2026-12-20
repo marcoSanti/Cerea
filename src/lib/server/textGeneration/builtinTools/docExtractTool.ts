@@ -1,7 +1,7 @@
 import { fileTypeFromBuffer } from "file-type";
-import { maxAttachmentBytesFor } from "$lib/constants/mime";
-import { downloadFile } from "$lib/server/files/downloadFile";
-import { logger } from "$lib/server/logger";
+import { maxAttachmentBytesFor } from "#lib/constants/mime.ts";
+import { downloadFile } from "#lib/server/files/downloadFile.ts";
+import { logger } from "#lib/server/logger.ts";
 import {
 	NO_READER_MESSAGE,
 	directOcrConfigured,
@@ -11,16 +11,16 @@ import {
 	readerSelectsPages,
 	resolvedReader,
 	type ExtractionFailure,
-} from "$lib/server/files/extractDocument";
+} from "#lib/server/files/extractDocument.ts";
 import {
 	getCachedExtraction,
 	putCachedExtraction,
 	type CachedExtraction,
 	type MergedExtraction,
-} from "$lib/server/files/extractCache";
-import { pdfPageCount } from "$lib/server/files/pdfPageCount";
-import { withholdStoredFile } from "$lib/server/files/withholdRefusedImages";
-import { withholdDeliverable } from "$lib/server/execution/deliverables";
+} from "#lib/server/files/extractCache.ts";
+import { pdfPageCount } from "#lib/server/files/pdfPageCount.ts";
+import { withholdStoredFile } from "#lib/server/files/withholdRefusedImages.ts";
+import { withholdDeliverable } from "#lib/server/execution/deliverables.ts";
 import {
 	VERSION_PROPERTY,
 	branchOfCall,

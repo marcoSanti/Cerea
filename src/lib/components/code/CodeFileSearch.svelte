@@ -9,14 +9,14 @@
 	says to update it instead of showing controls that would fail.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { onDestroy, onMount } from "svelte";
 	import LucideX from "~icons/lucide/x";
 	import LucideFileText from "~icons/lucide/file-text";
-	import { findWorkspaceFiles, grepWorkspaceFiles } from "$lib/codeApi";
-	import { groupMatches, snippet, splitPath } from "$lib/utils/codeFileSearch";
-	import type { FilesGrepResult } from "$lib/types/machineProtocol";
-	import { formatNumber } from "$lib/i18n/format";
+	import { findWorkspaceFiles, grepWorkspaceFiles } from "#lib/codeApi.ts";
+	import { groupMatches, snippet, splitPath } from "#lib/utils/codeFileSearch.ts";
+	import type { FilesGrepResult } from "#lib/types/machineProtocol.ts";
+	import { formatNumber } from "#lib/i18n/format.ts";
 
 	export type SearchMode = "files" | "text";
 

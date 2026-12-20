@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
-import { ready } from "$lib/server/database";
+import { ready } from "#lib/server/database.ts";
 import {
 	attachmentResponse,
 	attachmentStreamResponse,
@@ -8,7 +8,7 @@ import {
 	openFile,
 	storedSizes,
 } from "./downloadFile";
-import { putBlob, removeBlobs } from "$lib/server/blobs/testing";
+import { putBlob, removeBlobs } from "#lib/server/blobs/testing.ts";
 
 /**
  * The download response's hardening headers: `conversation/[id]/output/[sha256]`

@@ -1,8 +1,8 @@
 /** The call to POST /v1/decisions against a fake gateway (Pystino's wire shape, ADR 0100). */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("$lib/server/config", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("$lib/server/config")>();
+vi.mock("#lib/server/config.ts", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("#lib/server/config.ts")>();
 	return {
 		...actual,
 		config: new Proxy(actual.config, {

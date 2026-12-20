@@ -1,14 +1,17 @@
 import ConversationPage from "./+page.svelte";
-import { renderWithApp, appNavigation, setPage } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp, appNavigation, setPage } from "#lib/components/__tests__/renderWithApp.ts";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { writable } from "svelte/store";
 import { page as browserPage } from "vitest/browser";
-import { newConversationsStore, CONVERSATIONS_CONTEXT_KEY } from "$lib/stores/conversations.svelte";
+import {
+	newConversationsStore,
+	CONVERSATIONS_CONTEXT_KEY,
+} from "#lib/stores/conversations.svelte.ts";
 import {
 	ActiveGenerationsStore,
 	ACTIVE_GENERATIONS_CONTEXT_KEY,
-} from "$lib/stores/activeGenerations.svelte";
-import { PARENT_NOT_FOUND_MESSAGE } from "$lib/utils/sendRefusals";
+} from "#lib/stores/activeGenerations.svelte.ts";
+import { PARENT_NOT_FOUND_MESSAGE } from "#lib/utils/sendRefusals.ts";
 
 /**
  * A send made right after a turn: the page still holds the ids it minted for the optimistic
@@ -18,7 +21,7 @@ import { PARENT_NOT_FOUND_MESSAGE } from "$lib/utils/sendRefusals";
 vi.mock("$env/dynamic/public", () => ({
 	env: { PUBLIC_APP_ASSETS: "chatui", PUBLIC_APP_NAME: "chat-ui" },
 }));
-vi.mock("$lib/stores/mcpServers", async () => {
+vi.mock("#lib/stores/mcpServers.ts", async () => {
 	const { writable, derived } = await import("svelte/store");
 	const { vi } = await import("vitest");
 	const allMcpServers = writable([]);
@@ -37,7 +40,7 @@ vi.mock("$lib/stores/mcpServers", async () => {
 		healthCheckServer: vi.fn(async () => ({ status: "unknown" })),
 	};
 });
-vi.mock("$lib/stores/mcpConnectors", async () => {
+vi.mock("#lib/stores/mcpConnectors.ts", async () => {
 	const { writable, derived } = await import("svelte/store");
 	const { vi } = await import("vitest");
 	const connectors = writable([]);

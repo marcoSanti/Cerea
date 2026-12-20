@@ -226,7 +226,7 @@ describe("syntax colours follow the page theme", () => {
 describe("Compare: Expand", () => {
 	it("offers Expand on a desktop, which expands the Files pane, and not on a phone", async () => {
 		const { page } = await import("vitest/browser");
-		const { sidePane } = await import("$lib/stores/sidePane.svelte");
+		const { sidePane } = await import("#lib/stores/sidePane.svelte.ts");
 		sidePane.reset();
 		await page.viewport(1200, 800);
 		const { screen } = await mount("keep\n");

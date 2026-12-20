@@ -1,8 +1,8 @@
 import { createServer, type Server } from "node:http";
 import { describe, expect, it, beforeAll, afterAll, afterEach } from "vitest";
 import { SignJWT, exportJWK, generateKeyPair } from "jose";
-import { ready } from "$lib/server/database";
-import { createTestUser, cleanupTestData } from "$lib/server/api/__tests__/testHelpers";
+import { ready } from "#lib/server/database.ts";
+import { createTestUser, cleanupTestData } from "#lib/server/api/__tests__/testHelpers.ts";
 import {
 	authenticateMachineRequest,
 	MachineAuthError,

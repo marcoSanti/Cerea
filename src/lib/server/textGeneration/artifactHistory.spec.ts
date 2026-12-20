@@ -3,8 +3,8 @@ import {
 	MessageToolUpdateType,
 	MessageUpdateType,
 	type MessageUpdate,
-} from "$lib/types/MessageUpdate";
-import type { EndpointMessage } from "$lib/server/endpoints/endpoints";
+} from "#lib/types/MessageUpdate.ts";
+import type { EndpointMessage } from "#lib/server/endpoints/endpoints.ts";
 import { prepareMessagesWithFiles } from "./utils/prepareFiles";
 import {
 	MAX_TAIL_ARTIFACTS,

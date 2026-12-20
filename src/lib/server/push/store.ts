@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
+import { collections } from "#lib/server/database.ts";
 import { isPushEndpointAllowed } from "./guard";
-import type { PushSubscriptionRow } from "$lib/types/PushSubscription";
+import type { PushSubscriptionRow } from "#lib/types/PushSubscription.ts";
 import { b64urlDecode } from "./webpush";
 
 /** A person's browsers beyond this are the oldest dropped: a bound on what one

@@ -7,7 +7,7 @@
 import { describe, expect, it, afterEach, vi } from "vitest";
 
 import ArtifactsList from "./ArtifactsList.svelte";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 
 vi.mock("$env/dynamic/public", () => ({
 	env: { PUBLIC_APP_ASSETS: "chatui", PUBLIC_APP_NAME: "chat-ui" },

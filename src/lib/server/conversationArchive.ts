@@ -15,9 +15,9 @@
 
 import { error } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { authCondition } from "$lib/server/auth";
-import { detachConversation } from "$lib/server/conversationProject";
+import { collections } from "#lib/server/database.ts";
+import { authCondition } from "#lib/server/auth.ts";
+import { detachConversation } from "#lib/server/conversationProject.ts";
 
 export interface ArchiveResult {
 	archivedAt: Date | null;

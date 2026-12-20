@@ -11,16 +11,16 @@
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { memoryEnabled } from "$lib/server/memoryEnabled";
+import { memoryEnabled } from "#lib/server/memoryEnabled.ts";
 import {
 	deleteProjectMemory,
 	MemoryValidationError,
 	projectMemoryViews,
 	updateProjectMemory,
 	PROJECT_MEMORY_TEXT_MAX_CHARS,
-} from "$lib/server/memory/service";
-import { collections } from "$lib/server/database";
-import { projectAccess, viewerPrincipals } from "$lib/server/projects";
+} from "#lib/server/memory/service.ts";
+import { collections } from "#lib/server/database.ts";
+import { projectAccess, viewerPrincipals } from "#lib/server/projects.ts";
 
 const patch = z.object({
 	text: z.string().trim().min(1).max(PROJECT_MEMORY_TEXT_MAX_CHARS),

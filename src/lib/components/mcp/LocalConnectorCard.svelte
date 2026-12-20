@@ -7,16 +7,16 @@
 	sign-in tokens stay on the computer.
 -->
 <script lang="ts">
-	import * as s from "$lib/components/overlay/styles";
-	import { m } from "$lib/paraglide/messages";
+	import * as s from "#lib/components/overlay/styles.ts";
+	import { m } from "#lib/paraglide/messages.js";
 	import { page } from "$app/state";
-	import Switch from "$lib/components/Switch.svelte";
-	import Rich from "$lib/i18n/Rich.svelte";
+	import Switch from "#lib/components/Switch.svelte";
+	import Rich from "#lib/i18n/Rich.svelte";
 	import ServerCardFrame from "./ServerCardFrame.svelte";
 	import ConnectorDetailSheet from "./ConnectorDetailSheet.svelte";
-	import { startLocalSignIn } from "$lib/localConnectorsApi";
-	import { setConnectorEnabled } from "$lib/stores/mcpConnectors";
-	import type { McpConnectorView, McpLocalView } from "$lib/types/McpConnector";
+	import { startLocalSignIn } from "#lib/localConnectorsApi.ts";
+	import { setConnectorEnabled } from "#lib/stores/mcpConnectors.ts";
+	import type { McpConnectorView, McpLocalView } from "#lib/types/McpConnector.ts";
 	import LucideCircleCheck from "~icons/lucide/circle-check";
 	import LucideTriangleAlert from "~icons/lucide/triangle-alert";
 	import LucideLogIn from "~icons/lucide/log-in";

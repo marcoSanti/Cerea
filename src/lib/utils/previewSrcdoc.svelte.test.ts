@@ -7,8 +7,8 @@ import {
 	PREVIEW_ALLOW,
 	PREVIEW_CSP,
 	PREVIEW_SANDBOX,
-} from "$lib/utils/previewSrcdoc";
-import { captureArtifactScreenshot } from "$lib/utils/artifactCapture";
+} from "#lib/utils/previewSrcdoc.ts";
+import { captureArtifactScreenshot } from "#lib/utils/artifactCapture.ts";
 
 describe("htmlScriptsBalanced", () => {
 	it("accepts documents whose script elements are closed", () => {

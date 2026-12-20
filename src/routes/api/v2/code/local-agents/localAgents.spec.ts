@@ -5,14 +5,14 @@
  */
 import { ObjectId } from "mongodb";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { collections, ready } from "$lib/server/database";
-import { cleanupTestData, createTestUser } from "$lib/server/api/__tests__/testHelpers";
-import { testRequest } from "$lib/server/__tests__/testRequest";
-import { seal } from "$lib/server/mcp/secretBox";
+import { collections, ready } from "#lib/server/database.ts";
+import { cleanupTestData, createTestUser } from "#lib/server/api/__tests__/testHelpers.ts";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
+import { seal } from "#lib/server/mcp/secretBox.ts";
 import { GET, PUT } from "./+server";
 
-vi.mock("$lib/server/codeEnabled", async (original) => ({
-	...(await original<typeof import("$lib/server/codeEnabled")>()),
+vi.mock("#lib/server/codeEnabled.ts", async (original) => ({
+	...(await original<typeof import("#lib/server/codeEnabled.ts")>()),
 	codeAgentsEnabled: () => true,
 	codeAgentsAllowedFor: async () => true,
 }));

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { deriveQuotaDisplay } from "./contextMeterQuotas";
-import type { UsageSection } from "$lib/types/UsageReport";
+import type { UsageSection } from "#lib/types/UsageReport.ts";
 
 const SECTIONS: UsageSection[] = [
 	{

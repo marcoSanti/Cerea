@@ -2,10 +2,10 @@
  * The words and the colour of the turn-details overlay, kept out of the
  * component so they can be tested without rendering it.
  */
-import { m } from "$lib/paraglide/messages";
-import { formatNumber } from "$lib/i18n/format";
-import { formatCost } from "$lib/utils/gatewayUsage";
-import type { RedactionEntity, TurnRedaction, TurnStats } from "$lib/types/TurnStats";
+import { m } from "#lib/paraglide/messages.js";
+import { formatNumber } from "#lib/i18n/format.ts";
+import { formatCost } from "#lib/utils/gatewayUsage.ts";
+import type { RedactionEntity, TurnRedaction, TurnStats } from "#lib/types/TurnStats.ts";
 
 export type DotState = "neutral" | "applied" | "blocked";
 

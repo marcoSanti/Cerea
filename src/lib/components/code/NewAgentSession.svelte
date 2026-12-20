@@ -10,18 +10,18 @@
 -->
 <script lang="ts">
 	import { untrack } from "svelte";
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { base } from "$app/paths";
 	import { goto } from "$app/navigation";
-	import Modal from "$lib/components/Modal.svelte";
+	import Modal from "#lib/components/Modal.svelte";
 	import AgentDialog from "./AgentDialog.svelte";
 	import WorkspaceDialog from "./WorkspaceDialog.svelte";
 	import PairDeviceDialog from "./PairDeviceDialog.svelte";
-	import { listWorkspaces } from "$lib/codeApi";
-	import { codeDeviceList, refreshCodeDevices } from "$lib/stores/codeDeviceList.svelte";
-	import { readLastAgentTarget, writeLastAgentTarget } from "$lib/utils/lastAgentTarget";
-	import type { CodeWorkspace } from "$lib/types/CodeAgent";
-	import * as s from "$lib/components/overlay/styles";
+	import { listWorkspaces } from "#lib/codeApi.ts";
+	import { codeDeviceList, refreshCodeDevices } from "#lib/stores/codeDeviceList.svelte.ts";
+	import { readLastAgentTarget, writeLastAgentTarget } from "#lib/utils/lastAgentTarget.ts";
+	import type { CodeWorkspace } from "#lib/types/CodeAgent.ts";
+	import * as s from "#lib/components/overlay/styles.ts";
 	import LucideFolder from "~icons/lucide/folder";
 
 	interface Props {

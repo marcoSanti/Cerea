@@ -1,16 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const saved: { doc: Record<string, unknown> | null } = { doc: null };
-vi.mock("$lib/server/admin", () => ({ requireAdmin: vi.fn(async () => ({ email: "a@b" })) }));
-vi.mock("$lib/server/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn() } }));
-vi.mock("$lib/server/agentReviewModels", () => ({
+vi.mock("#lib/server/admin.ts", () => ({ requireAdmin: vi.fn(async () => ({ email: "a@b" })) }));
+vi.mock("#lib/server/logger.ts", () => ({ logger: { info: vi.fn(), warn: vi.fn() } }));
+vi.mock("#lib/server/agentReviewModels.ts", () => ({
 	probeDecisionModels: vi.fn(async () => ({
 		models: ["judge"],
 		reachable: true,
 		configured: true,
 	})),
 }));
-vi.mock("$lib/server/database", () => ({
+vi.mock("#lib/server/database.ts", () => ({
 	collections: {
 		chatToolAutoConfig: {
 			findOne: vi.fn(async () => saved.doc),
@@ -20,7 +20,7 @@ vi.mock("$lib/server/database", () => ({
 		},
 	},
 }));
-vi.mock("$lib/server/config", () => ({ config: { CHAT_AUTO_PERMISSIONS: "true" } }));
+vi.mock("#lib/server/config.ts", () => ({ config: { CHAT_AUTO_PERMISSIONS: "true" } }));
 
 import { GET, PUT } from "./+server";
 

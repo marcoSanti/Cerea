@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { AgentStreamUpdate } from "$lib/types/CodeAgent";
+import type { AgentStreamUpdate } from "#lib/types/CodeAgent.ts";
 import { FirstTurnTracker } from "./firstTurnTracker.svelte";
 
 const user = (text: string): AgentStreamUpdate => ({ type: "user", text });

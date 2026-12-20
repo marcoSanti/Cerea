@@ -1,18 +1,18 @@
 import type { RequestHandler } from "./$types";
 import { error, json } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
-import { authCondition } from "$lib/server/auth";
-import { collections } from "$lib/server/database";
-import { euroOfficeConfig } from "$lib/server/euroOffice/config";
+import { authCondition } from "#lib/server/auth.ts";
+import { collections } from "#lib/server/database.ts";
+import { euroOfficeConfig } from "#lib/server/euroOffice/config.ts";
 import {
 	EDITOR_TOOL,
 	isOwnSave,
 	latestVersionOf,
 	recordedUpdateFor,
-} from "$lib/server/euroOffice/store";
-import { documentKey } from "$lib/server/euroOffice/tokens";
-import { getLive } from "$lib/server/documents/live/liveDocumentStore";
-import { lockActive } from "$lib/server/documents/live/turnLock";
+} from "#lib/server/euroOffice/store.ts";
+import { documentKey } from "#lib/server/euroOffice/tokens.ts";
+import { getLive } from "#lib/server/documents/live/liveDocumentStore.ts";
+import { lockActive } from "#lib/server/documents/live/turnLock.ts";
 
 /**
  * Where a file stands relative to the editing session the page opened on `sha`.

@@ -5,10 +5,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import MCPServerManager from "./MCPServerManager.svelte";
-import type { McpConnectorView } from "$lib/types/McpConnector";
-import { connectors } from "$lib/stores/mcpConnectors";
-import { allMcpServers } from "$lib/stores/mcpServers";
-import { m } from "$lib/paraglide/messages";
+import type { McpConnectorView } from "#lib/types/McpConnector.ts";
+import { connectors } from "#lib/stores/mcpConnectors.ts";
+import { allMcpServers } from "#lib/stores/mcpServers.ts";
+import { m } from "#lib/paraglide/messages.js";
 import { renderWithApp } from "../__tests__/renderWithApp";
 import { unbracketedWords, useEnglish, usePseudoLocale } from "../__tests__/enXaManage";
 

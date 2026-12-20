@@ -1,9 +1,9 @@
 import type { RequestHandler } from "@sveltejs/kit";
-import { superjsonResponse } from "$lib/server/api/utils/superjsonResponse";
-import { serializeModelSummary } from "$lib/server/api/utils/serializeModel";
-import type { GETModelsResponse } from "$lib/server/api/types";
-import { logger } from "$lib/server/logger";
-import { visibleModels } from "$lib/server/visibleModels";
+import { superjsonResponse } from "#lib/server/api/utils/superjsonResponse.ts";
+import { serializeModelSummary } from "#lib/server/api/utils/serializeModel.ts";
+import type { GETModelsResponse } from "#lib/server/api/types.ts";
+import { logger } from "#lib/server/logger.ts";
+import { visibleModels } from "#lib/server/visibleModels.ts";
 
 /**
  * The models this caller may actually use.

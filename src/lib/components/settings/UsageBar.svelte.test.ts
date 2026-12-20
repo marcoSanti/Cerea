@@ -1,7 +1,7 @@
 import UsageBar from "./UsageBar.svelte";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import { describe, expect, it } from "vitest";
-import type { UsageEntry } from "$lib/types/UsageReport";
+import type { UsageEntry } from "#lib/types/UsageReport.ts";
 
 describe("UsageBar", () => {
 	it("renders a progress bar for an entry with a limit", async () => {

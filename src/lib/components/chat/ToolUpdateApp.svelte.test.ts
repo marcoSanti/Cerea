@@ -5,8 +5,8 @@ import {
 	MessageToolUpdateType,
 	MessageUpdateType,
 	type MessageToolUpdate,
-} from "$lib/types/MessageUpdate";
-import { ToolResultStatus } from "$lib/types/Tool";
+} from "#lib/types/MessageUpdate.ts";
+import { ToolResultStatus } from "#lib/types/Tool.ts";
 
 const route = vi.hoisted(() => ({ params: { id: "conv1" } as Record<string, string> }));
 vi.mock("$app/state", () => ({

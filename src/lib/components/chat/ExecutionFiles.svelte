@@ -1,11 +1,11 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import LucidePaperclip from "~icons/lucide/paperclip";
 	import LucideX from "~icons/lucide/x";
 	import LucideLoaderCircle from "~icons/lucide/loader-circle";
 	import LucideTriangleAlert from "~icons/lucide/triangle-alert";
-	import { getMountsStore } from "$lib/utils/execution/mounts.svelte";
-	import { listKnowledgeFiles, type KnowledgeFileRef } from "$lib/utils/execution/files";
+	import { getMountsStore } from "#lib/utils/execution/mounts.svelte.ts";
+	import { listKnowledgeFiles, type KnowledgeFileRef } from "#lib/utils/execution/files.ts";
 
 	/**
 	 * Mount knowledge documents into the execution runtime at /mnt/data, so

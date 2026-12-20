@@ -5,9 +5,9 @@
  */
 import { json, type RequestHandler } from "@sveltejs/kit";
 import { z } from "zod";
-import { cloudErrorResponse, cloudUser, cloudUserEnabled } from "$lib/server/code/cloud/http";
-import { createFor, listFor } from "$lib/server/code/cloud/environments";
-import { cloudEnvironmentsPerUser } from "$lib/server/code/cloud/settings";
+import { cloudErrorResponse, cloudUser, cloudUserEnabled } from "#lib/server/code/cloud/http.ts";
+import { createFor, listFor } from "#lib/server/code/cloud/environments.ts";
+import { cloudEnvironmentsPerUser } from "#lib/server/code/cloud/settings.ts";
 
 export const GET: RequestHandler = async ({ locals }) => {
 	try {

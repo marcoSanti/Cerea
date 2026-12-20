@@ -20,7 +20,7 @@ import {
 const log = vi.hoisted(() => ({ warn: vi.fn(), info: vi.fn(), debug: vi.fn(), error: vi.fn() }));
 const env = vi.hoisted(() => ({ value: {} as Record<string, string> }));
 
-vi.mock("$lib/server/logger", () => ({ logger: log }));
+vi.mock("#lib/server/logger.ts", () => ({ logger: log }));
 vi.mock("./elicitationConfig", () => ({
 	isElicitationEnabled: () => true,
 	getElicitationTimeoutMs: () => 30_000,

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import LucideDownload from "~icons/lucide/download";
 	import { browser } from "$app/environment";
 	import { onMount, onDestroy } from "svelte";
@@ -7,7 +7,7 @@
 	import SlideImages from "./SlideImages.svelte";
 	import PdfViewer from "./PdfViewer.svelte";
 	import ExternalLinkModal from "../ExternalLinkModal.svelte";
-	import { sidePane } from "$lib/stores/sidePane.svelte";
+	import { sidePane } from "#lib/stores/sidePane.svelte.ts";
 	import {
 		buildArtifactSrcdoc,
 		buildDocxSrcdoc,
@@ -17,8 +17,8 @@
 		PREVIEW_ALLOW,
 		PREVIEW_SANDBOX,
 		type CapturedPreviewError,
-	} from "$lib/utils/previewSrcdoc";
-	import { parseExternalUrl } from "$lib/utils/externalLink";
+	} from "#lib/utils/previewSrcdoc.ts";
+	import { parseExternalUrl } from "#lib/utils/externalLink.ts";
 
 	/**
 	 * One-shot rendered view of a single fence or file, opened from a Preview

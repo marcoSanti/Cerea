@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { ConvSidebar } from "$lib/types/ConvSidebar";
-import type { CodeAgentSession } from "$lib/types/CodeAgent";
+import type { ConvSidebar } from "#lib/types/ConvSidebar.ts";
+import type { CodeAgentSession } from "#lib/types/CodeAgent.ts";
 import { buildRecent, RECENT_MIN_ITEMS, RECENT_WINDOW_MS, type RecentMachine } from "./recentItems";
 
 const NOW = Date.parse("2026-11-12T12:00:00Z");

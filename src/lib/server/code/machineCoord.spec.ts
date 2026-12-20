@@ -6,7 +6,7 @@
  */
 import { ObjectId } from "mongodb";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import {
 	answer,
 	errOf,
@@ -26,8 +26,8 @@ import { resetRelayViews } from "./relay/views";
 import { sweepExpiredTickets } from "./relay/tickets";
 
 const flags = vi.hoisted(() => ({ deployment: true }));
-vi.mock("$lib/server/codeEnabled", async (original) => ({
-	...(await original<typeof import("$lib/server/codeEnabled")>()),
+vi.mock("#lib/server/codeEnabled.ts", async (original) => ({
+	...(await original<typeof import("#lib/server/codeEnabled.ts")>()),
 	codeRelayedCoordinationEnabled: () => flags.deployment,
 }));
 

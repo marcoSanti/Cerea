@@ -1,4 +1,4 @@
-import type { TrackioSpaceStatus } from "$lib/server/trackioSpace";
+import type { TrackioSpaceStatus } from "#lib/server/trackioSpace.ts";
 import { base } from "$app/paths";
 
 /** Brisk while the Space is expected imminently... */

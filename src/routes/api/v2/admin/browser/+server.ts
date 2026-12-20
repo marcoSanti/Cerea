@@ -8,11 +8,11 @@
  */
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { z } from "zod";
-import { config } from "$lib/server/config";
-import { logger } from "$lib/server/logger";
-import { requireAdmin } from "$lib/server/admin";
-import { BROWSER_FILE_MB, browserSettings } from "$lib/server/browser/settings";
-import { isPublicSuffix, parseSiteList } from "$lib/server/browser/siteRules";
+import { config } from "#lib/server/config.ts";
+import { logger } from "#lib/server/logger.ts";
+import { requireAdmin } from "#lib/server/admin.ts";
+import { BROWSER_FILE_MB, browserSettings } from "#lib/server/browser/settings.ts";
+import { isPublicSuffix, parseSiteList } from "#lib/server/browser/siteRules.ts";
 
 async function status() {
 	const settings = browserSettings();

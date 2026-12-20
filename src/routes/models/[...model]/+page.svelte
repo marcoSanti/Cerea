@@ -3,18 +3,18 @@
 	import { base } from "$app/paths";
 	import { goto, replaceState } from "$app/navigation";
 	import { onMount, tick } from "svelte";
-	import { m } from "$lib/paraglide/messages";
-	import { usePublicConfig } from "$lib/utils/PublicConfig.svelte";
+	import { m } from "#lib/paraglide/messages.js";
+	import { usePublicConfig } from "#lib/utils/PublicConfig.svelte.ts";
 
-	import ChatWindow from "$lib/components/chat/ChatWindow.svelte";
-	import { findCurrentModel } from "$lib/utils/models";
-	import { useSettingsStore } from "$lib/stores/settings";
-	import { useConversationsStore } from "$lib/stores/conversations.svelte";
-	import { ERROR_MESSAGES, error } from "$lib/stores/errors";
-	import { storePendingFiles } from "$lib/utils/pendingFiles";
-	import { sanitizeUrlParam } from "$lib/utils/urlParams";
-	import { loadAttachmentsFromUrls } from "$lib/utils/loadAttachmentsFromUrls";
-	import { requireAuthUser } from "$lib/utils/auth";
+	import ChatWindow from "#lib/components/chat/ChatWindow.svelte";
+	import { findCurrentModel } from "#lib/utils/models.ts";
+	import { useSettingsStore } from "#lib/stores/settings.ts";
+	import { useConversationsStore } from "#lib/stores/conversations.svelte.ts";
+	import { ERROR_MESSAGES, error } from "#lib/stores/errors.ts";
+	import { storePendingFiles } from "#lib/utils/pendingFiles.ts";
+	import { sanitizeUrlParam } from "#lib/utils/urlParams.ts";
+	import { loadAttachmentsFromUrls } from "#lib/utils/loadAttachmentsFromUrls.ts";
+	import { requireAuthUser } from "#lib/utils/auth.ts";
 
 	let { data } = $props();
 

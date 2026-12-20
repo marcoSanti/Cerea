@@ -1,12 +1,12 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import {
 	createTestUser,
 	createTestConversation,
 	cleanupTestData,
-} from "$lib/server/api/__tests__/testHelpers";
-import { codePausedWaitMs } from "$lib/server/codeExecution/deadlines";
+} from "#lib/server/api/__tests__/testHelpers.ts";
+import { codePausedWaitMs } from "#lib/server/codeExecution/deadlines.ts";
 import { POST } from "./+server";
 
 beforeAll(async () => {

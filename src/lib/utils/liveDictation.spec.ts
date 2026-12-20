@@ -4,7 +4,7 @@ vi.mock("$app/paths", () => ({ base: "/chat" }));
 
 import { DictationWriter, LiveDictation, LiveTranscript, pcmToBase64 } from "./liveDictation";
 import { dictationAnchor } from "./dictation";
-import { LIVE_COMPLETED_EVENT, LIVE_DELTA_EVENT } from "$lib/types/liveTranscription";
+import { LIVE_COMPLETED_EVENT, LIVE_DELTA_EVENT } from "#lib/types/liveTranscription.ts";
 import {
 	FakeSocket,
 	FakeWorkletNode,

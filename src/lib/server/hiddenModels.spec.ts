@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({ saved: undefined as string | undefined, env: "" }));
-vi.mock("$lib/server/config", () => ({
+vi.mock("#lib/server/config.ts", () => ({
 	config: {
 		getSaved: () => state.saved,
 		get HIDDEN_MODELS() {

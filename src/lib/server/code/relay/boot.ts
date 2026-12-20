@@ -1,5 +1,5 @@
-import { codeRelayedCoordinationEnabled } from "$lib/server/codeEnabled";
-import { logger } from "$lib/server/logger";
+import { codeRelayedCoordinationEnabled } from "#lib/server/codeEnabled.ts";
+import { logger } from "#lib/server/logger.ts";
 import { chatReplicas } from "./facts";
 
 /**

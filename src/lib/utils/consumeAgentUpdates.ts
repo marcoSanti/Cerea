@@ -6,15 +6,15 @@ import {
 	type MessageBackgroundTaskUpdate,
 	type MessageToolCallUpdate,
 	type MessageUpdate,
-} from "$lib/types/MessageUpdate";
-import type { Message } from "$lib/types/Message";
+} from "#lib/types/MessageUpdate.ts";
+import type { Message } from "#lib/types/Message.ts";
 import type {
 	AgentCompactionUpdate,
 	AgentMessageBoundaryUpdate,
 	AgentStreamUpdate,
 	AgentQueuedUpdate,
 	AgentUsageUpdate,
-} from "$lib/types/CodeAgent";
+} from "#lib/types/CodeAgent.ts";
 
 /**
  * Apply the agent frame stream to a reactive `Message[]` the UI renders.

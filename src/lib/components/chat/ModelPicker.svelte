@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	/**
 	 * Switch the model this conversation runs on.
 	 *
@@ -32,14 +32,14 @@
 	 */
 	import { base } from "$app/paths";
 	import { page } from "$app/state";
-	import ModelPickerDialog from "$lib/components/ModelPickerDialog.svelte";
-	import { error } from "$lib/stores/errors";
-	import { useConversationsStore } from "$lib/stores/conversations.svelte";
-	import { useSettingsStore } from "$lib/stores/settings";
-	import type { Model } from "$lib/types/Model";
-	import { UrlDependency } from "$lib/types/UrlDependency";
-	import { safeInvalidate } from "$lib/utils/safeInvalidate";
-	import type { PickerModel } from "$lib/utils/modelEffortPicker";
+	import ModelPickerDialog from "#lib/components/ModelPickerDialog.svelte";
+	import { error } from "#lib/stores/errors.ts";
+	import { useConversationsStore } from "#lib/stores/conversations.svelte.ts";
+	import { useSettingsStore } from "#lib/stores/settings.ts";
+	import type { Model } from "#lib/types/Model.ts";
+	import { UrlDependency } from "#lib/types/UrlDependency.ts";
+	import { safeInvalidate } from "#lib/utils/safeInvalidate.ts";
+	import type { PickerModel } from "#lib/utils/modelEffortPicker.ts";
 
 	interface Props {
 		models: Model[];

@@ -29,7 +29,7 @@
 <script lang="ts">
 	import { tick, untrack } from "svelte";
 	import { base } from "$app/paths";
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { AppBridge, PostMessageTransport } from "@modelcontextprotocol/ext-apps/app-bridge";
 	import type { McpUiHostContext } from "@modelcontextprotocol/ext-apps/app-bridge";
 	import {
@@ -38,14 +38,14 @@
 		buildMcpAppSrcdoc,
 		cleanDomains,
 		type McpAppSnapshot,
-	} from "$lib/utils/mcpApp";
-	import { MCP_APP_STYLE_VARIABLES } from "$lib/utils/mcpAppTheme";
-	import { getAppMessageSink, MAX_APP_MESSAGE_CHARS } from "$lib/utils/appMessageDraft";
-	import { parseExternalUrl } from "$lib/utils/externalLink";
-	import { subscribeToTheme } from "$lib/switchTheme";
-	import ExternalLinkModal from "$lib/components/ExternalLinkModal.svelte";
+	} from "#lib/utils/mcpApp.ts";
+	import { MCP_APP_STYLE_VARIABLES } from "#lib/utils/mcpAppTheme.ts";
+	import { getAppMessageSink, MAX_APP_MESSAGE_CHARS } from "#lib/utils/appMessageDraft.ts";
+	import { parseExternalUrl } from "#lib/utils/externalLink.ts";
+	import { subscribeToTheme } from "#lib/switchTheme.ts";
+	import ExternalLinkModal from "#lib/components/ExternalLinkModal.svelte";
 	import LucideMaximize2 from "~icons/lucide/maximize-2";
-	import { MCP_APP_DIAG_MAX_CHARS, MCP_APP_DIAG_MAX_COUNT } from "$lib/utils/mcpApp";
+	import { MCP_APP_DIAG_MAX_CHARS, MCP_APP_DIAG_MAX_COUNT } from "#lib/utils/mcpApp.ts";
 	import LucideX from "~icons/lucide/x";
 
 	/**

@@ -7,7 +7,7 @@
  * profiles") is what its hello reported; a galopin that predates the ops
  * reports nothing and answers both `unsupported`.
  */
-import type { Policy } from "$lib/types/machineProtocol";
+import type { Policy } from "#lib/types/machineProtocol.ts";
 
 export const PROFILES_OFFLINE_DETAIL =
 	"This machine is offline. Connect it to edit its delegate profiles.";

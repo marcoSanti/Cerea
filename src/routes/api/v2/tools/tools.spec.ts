@@ -9,31 +9,32 @@ const mocks = vi.hoisted(() => ({
 	readers: vi.fn(),
 }));
 
-vi.mock("$lib/server/transcribeFile", () => ({
+vi.mock("#lib/server/transcribeFile.ts", () => ({
 	transcribeFileForUser: mocks.transcribe,
 	classifyMedia: async () => ({ mime: "audio/wav", filename: "a.wav", video: false }),
 }));
-vi.mock("$lib/server/transcription", () => ({
+vi.mock("#lib/server/transcription.ts", () => ({
 	transcriptionModelsFor: mocks.models,
 	resolveTranscriptionModel: mocks.resolve,
 }));
-vi.mock("$lib/server/extractFile", async () => {
-	const actual =
-		await vi.importActual<typeof import("$lib/server/extractFile")>("$lib/server/extractFile");
+vi.mock("#lib/server/extractFile.ts", async () => {
+	const actual = await vi.importActual<typeof import("#lib/server/extractFile.ts")>(
+		"#lib/server/extractFile.ts"
+	);
 	return { ...actual, extractDocumentForUser: mocks.extract };
 });
-vi.mock("$lib/server/knowledge/readers", () => ({ readerModelsFor: mocks.readers }));
+vi.mock("#lib/server/knowledge/readers.ts", () => ({ readerModelsFor: mocks.readers }));
 
-import { ready } from "$lib/server/database";
-import { cleanupTestData, createTestUser } from "$lib/server/api/__tests__/testHelpers";
-import { TEST_ORIGIN, testRequest } from "$lib/server/__tests__/testRequest";
+import { ready } from "#lib/server/database.ts";
+import { cleanupTestData, createTestUser } from "#lib/server/api/__tests__/testHelpers.ts";
+import { TEST_ORIGIN, testRequest } from "#lib/server/__tests__/testRequest.ts";
 import { POST as transcribe } from "./transcribe/+server";
 import { POST as extract } from "./extract/+server";
 import { GET as listRuns } from "./runs/+server";
 import { DELETE as deleteRun, GET as getRun } from "./runs/[id]/+server";
-import { collections } from "$lib/server/database";
-import { countBlobs } from "$lib/server/blobs/testing";
-import { toolRunOwnerKey } from "$lib/server/tools/runs";
+import { collections } from "#lib/server/database.ts";
+import { countBlobs } from "#lib/server/blobs/testing.ts";
+import { toolRunOwnerKey } from "#lib/server/tools/runs.ts";
 
 beforeAll(async () => {
 	await ready;

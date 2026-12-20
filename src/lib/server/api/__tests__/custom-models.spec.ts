@@ -8,9 +8,9 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
 import superjson from "superjson";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import { cleanupTestData, createTestLocals, createTestUser } from "./testHelpers";
-import { testRequest } from "$lib/server/__tests__/testRequest";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
 import { GET, POST } from "../../../../routes/api/v2/custom-models/+server";
 import {
 	DELETE,
@@ -20,7 +20,7 @@ import {
 import { GET as settingsGET } from "../../../../routes/api/v2/user/settings/+server";
 import { PATCH as patchConversation } from "../../../../routes/api/v2/conversations/[id]/+server";
 import { PATCH as patchConversationLegacy } from "../../../../routes/conversation/[id]/+server";
-import type { CustomModelView } from "$lib/types/CustomModel";
+import type { CustomModelView } from "#lib/types/CustomModel.ts";
 
 const BASE = "test-org/test-model";
 const OTHER_BASE = "test-org/text-only";

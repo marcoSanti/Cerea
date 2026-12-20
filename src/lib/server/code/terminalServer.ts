@@ -27,12 +27,15 @@ import { randomUUID } from "node:crypto";
 import { WebSocketServer, type WebSocket } from "ws";
 import { ObjectId } from "mongodb";
 import { base } from "$app/paths";
-import { config } from "$lib/server/config";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import { recordCodeAuditRow } from "$lib/server/code/audit";
-import { authTimeFresh } from "$lib/server/code/stepUp";
-import { redeemTerminalTicket, type TerminalTicketBinding } from "$lib/server/code/terminalTickets";
+import { config } from "#lib/server/config.ts";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import { recordCodeAuditRow } from "#lib/server/code/audit.ts";
+import { authTimeFresh } from "#lib/server/code/stepUp.ts";
+import {
+	redeemTerminalTicket,
+	type TerminalTicketBinding,
+} from "#lib/server/code/terminalTickets.ts";
 import {
 	MachineLink,
 	registerTerminalChannel,
@@ -40,7 +43,7 @@ import {
 	sendTerminalAck,
 	subscribeDeviceConnection,
 	subscribeTerminalNotices,
-} from "$lib/server/code/machines";
+} from "#lib/server/code/machines.ts";
 import {
 	TERMINAL_PATH,
 	OpError,
@@ -50,7 +53,7 @@ import {
 	BIN_TERM_INPUT,
 	BIN_TERM_ACK,
 	MAX_INPUT_FRAME_PAYLOAD,
-} from "$lib/types/machineProtocol";
+} from "#lib/types/machineProtocol.ts";
 
 const PING_INTERVAL_MS = 20_000;
 const PONG_DEAD_AFTER_MS = 60_000;

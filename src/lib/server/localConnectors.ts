@@ -1,16 +1,16 @@
 import { error } from "@sveltejs/kit";
 import type { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { requireAuth } from "$lib/server/api/utils/requireAuth";
-import { isMachineOnline } from "$lib/server/code/machines";
-import { localConnectorsEnabled } from "$lib/server/codeEnabled";
-import { localConnectorId } from "$lib/server/mcp/localUrl";
-import { serversOf, servesLocalConnectors } from "$lib/server/mcp/local";
-import { HEADLESS_MARKER } from "$lib/server/browser/availability";
-import { isBrowserServer, PLAYWRIGHT_BROWSER_SERVER } from "$lib/server/browser/contract";
-import { machineMode } from "$lib/types/machineProtocol";
-import type { CodeDevice } from "$lib/types/CodeAgent";
-import type { LocalMachineView, LocalServerView } from "$lib/types/LocalConnectors";
+import { collections } from "#lib/server/database.ts";
+import { requireAuth } from "#lib/server/api/utils/requireAuth.ts";
+import { isMachineOnline } from "#lib/server/code/machines.ts";
+import { localConnectorsEnabled } from "#lib/server/codeEnabled.ts";
+import { localConnectorId } from "#lib/server/mcp/localUrl.ts";
+import { serversOf, servesLocalConnectors } from "#lib/server/mcp/local.ts";
+import { HEADLESS_MARKER } from "#lib/server/browser/availability.ts";
+import { isBrowserServer, PLAYWRIGHT_BROWSER_SERVER } from "#lib/server/browser/contract.ts";
+import { machineMode } from "#lib/types/machineProtocol.ts";
+import type { CodeDevice } from "#lib/types/CodeAgent.ts";
+import type { LocalMachineView, LocalServerView } from "#lib/types/LocalConnectors.ts";
 
 /**
  * The Local connectors endpoints' shared gate: a signed-in person, and the deployment switch

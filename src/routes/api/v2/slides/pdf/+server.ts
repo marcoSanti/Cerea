@@ -8,7 +8,7 @@
  * Without a renderer the app offers the print tab instead.
  */
 import { error, json, type RequestHandler } from "@sveltejs/kit";
-import { buildPrintDocument, MAX_DECK_CHARS } from "$lib/server/slides/document";
+import { buildPrintDocument, MAX_DECK_CHARS } from "#lib/server/slides/document.ts";
 import {
 	PdfBusyError,
 	PdfTimeoutError,
@@ -16,14 +16,14 @@ import {
 	PdfUnavailableError,
 	renderDeckPdf,
 	serverPdfAvailable,
-} from "$lib/server/slides/renderPdf";
-import { logger } from "$lib/server/logger";
+} from "#lib/server/slides/renderPdf.ts";
+import { logger } from "#lib/server/logger.ts";
 import {
 	ConversionError,
 	convertDeckHtmlToPdf,
 	isGotenbergEnabled,
-} from "$lib/server/office/gotenberg";
-import { buildStaticPrintDocument } from "$lib/server/slides/staticPrint";
+} from "#lib/server/office/gotenberg.ts";
+import { buildStaticPrintDocument } from "#lib/server/slides/staticPrint.ts";
 
 export const GET: RequestHandler = async ({ locals }) => {
 	if (!locals.user && !locals.sessionId) error(401, "Login required");

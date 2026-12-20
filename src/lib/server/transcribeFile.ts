@@ -14,12 +14,12 @@
  */
 import { createHash } from "node:crypto";
 import { fileTypeFromBuffer } from "file-type";
-import { MAX_AUDIO_ATTACHMENT_BYTES } from "$lib/constants/mime";
-import { audioMime, transcriptionFilename } from "$lib/server/files/audioAttachment";
-import { getCachedTranscript, putCachedTranscript } from "$lib/server/files/transcriptCache";
-import { logger } from "$lib/server/logger";
-import { resolveTranscriptionModel, transcribeAudio } from "$lib/server/transcription";
-import type { ExtractionFailureKind } from "$lib/types/Message";
+import { MAX_AUDIO_ATTACHMENT_BYTES } from "#lib/constants/mime.ts";
+import { audioMime, transcriptionFilename } from "#lib/server/files/audioAttachment.ts";
+import { getCachedTranscript, putCachedTranscript } from "#lib/server/files/transcriptCache.ts";
+import { logger } from "#lib/server/logger.ts";
+import { resolveTranscriptionModel, transcribeAudio } from "#lib/server/transcription.ts";
+import type { ExtractionFailureKind } from "#lib/types/Message.ts";
 
 /** Video containers whose audio track the transcription server reads, by what the bytes sniff as. */
 const VIDEO_CONTAINERS = new Set([

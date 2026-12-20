@@ -1,8 +1,8 @@
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
-import type { NestedAgentCall } from "$lib/types/NestedAgentCall";
+import type { NestedAgentCall } from "#lib/types/NestedAgentCall.ts";
 
 const ARGUMENTS_MAX = 600;
 const ERROR_MAX = 600;

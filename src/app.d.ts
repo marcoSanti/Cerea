@@ -1,8 +1,8 @@
 /// <reference types="@sveltejs/kit" />
 /// <reference types="unplugin-icons/types/svelte" />
 
-import type { User } from "$lib/types/User";
-import type { McpLocals } from "$lib/server/mcp/selection";
+import type { User } from "#lib/types/User.ts";
+import type { McpLocals } from "#lib/server/mcp/selection.ts";
 
 // See https://kit.svelte.dev/docs/types#app
 // for information about these interfaces
@@ -39,8 +39,8 @@ declare global {
 			};
 			/** The MCP servers this turn runs with (`mcpLocalsFor`). */
 			mcp?: McpLocals;
-			/** The language this request is rendered in (`$lib/i18n/resolve`); set for page requests. */
-			locale?: import("$lib/i18n/resolve").Locale;
+			/** The language this request is rendered in (`#lib/i18n/resolve.ts`); set for page requests. */
+			locale?: import("#lib/i18n/resolve.ts").Locale;
 		}
 
 		interface Error {
@@ -58,7 +58,7 @@ declare global {
 			pendingDictated?: boolean;
 			/**
 			 * Set on the history entries the phone's full-screen side pane holds: how many
-			 * (1 = open, more = steps inside it). See `$lib/utils/paneHistory.svelte`.
+			 * (1 = open, more = steps inside it). See `#lib/utils/paneHistory.svelte.ts`.
 			 */
 			paneStep?: number;
 		}

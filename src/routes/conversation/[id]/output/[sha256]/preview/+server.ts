@@ -1,13 +1,13 @@
-import { authCondition } from "$lib/server/auth";
-import { collections } from "$lib/server/database";
+import { authCondition } from "#lib/server/auth.ts";
+import { collections } from "#lib/server/database.ts";
 import { error } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
 import type { RequestHandler } from "./$types";
-import { downloadFile } from "$lib/server/files/downloadFile";
-import { officeFileName } from "$lib/server/office/gotenberg";
-import { previewOwner } from "$lib/server/office/previewStore";
-import { previewResponse } from "$lib/server/office/previewResponse";
+import { downloadFile } from "#lib/server/files/downloadFile.ts";
+import { officeFileName } from "#lib/server/office/gotenberg.ts";
+import { previewOwner } from "#lib/server/office/previewStore.ts";
+import { previewResponse } from "#lib/server/office/previewResponse.ts";
 
 /**
  * The PDF preview of an Office attachment (`output/[sha256]` serves the file

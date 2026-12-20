@@ -6,8 +6,8 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { parseSkill, isParsedSkill } from "./parse";
-import { parseDeck } from "$lib/utils/slides/deck";
-import { THEME_IDS } from "$lib/utils/slides/themes";
+import { parseDeck } from "#lib/utils/slides/deck.ts";
+import { THEME_IDS } from "#lib/utils/slides/themes.ts";
 
 const dir = new URL("./builtin/", import.meta.url);
 const read = (p: string) => readFileSync(new URL(p, dir), "utf8");

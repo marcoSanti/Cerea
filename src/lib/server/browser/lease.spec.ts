@@ -1,6 +1,6 @@
 import { describe, expect, it, beforeAll } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import { mongoLeaseStore } from "./lease";
 
 await ready;

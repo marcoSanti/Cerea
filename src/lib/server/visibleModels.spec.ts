@@ -11,7 +11,7 @@
  * one place that reads it — every caller (the models route, the custom-model
  * base check) gets the same answer.
  *
- * Uses `vi.mock("$lib/server/database")` and `vi.mock("$lib/server/auth")`
+ * Uses `vi.mock("#lib/server/database.ts")` and `vi.mock("#lib/server/auth.ts")`
  * rather than the real modules: the real database module starts an
  * in-memory Mongo (AVX-ridden) and the real auth module pulls the OIDC
  * setup, and what this test needs of either is one small function each.
@@ -38,14 +38,14 @@ vi.mock("$env/dynamic/private", () => ({
 		OPENAI_API_KEY: "sk-deployment-key",
 	},
 }));
-vi.mock("$lib/server/database", () => ({
+vi.mock("#lib/server/database.ts", () => ({
 	collections: {
 		settings: {
 			findOne: vi.fn(),
 		},
 	},
 }));
-vi.mock("$lib/server/auth", () => ({
+vi.mock("#lib/server/auth.ts", () => ({
 	authCondition: vi.fn((locals: Pick<App.Locals, "user" | "sessionId">) =>
 		locals.user ? { userId: locals.user._id } : { sessionId: locals.sessionId }
 	),
@@ -89,7 +89,7 @@ describe("visibleModels installs the billing group on the per-caller fetch", () 
 
 	it("sends x-bill-to with the person's own token, from their stored billing group", async () => {
 		const { visibleModels } = await importVisibleModels();
-		const { collections } = await import("$lib/server/database");
+		const { collections } = await import("#lib/server/database.ts");
 		vi.mocked(collections.settings.findOne).mockResolvedValue({ billingOrganization: "beta" });
 
 		const models = await visibleModels({
@@ -109,7 +109,7 @@ describe("visibleModels installs the billing group on the per-caller fetch", () 
 
 	it("adds no header when no billing organisation is chosen", async () => {
 		const { visibleModels } = await importVisibleModels();
-		const { collections } = await import("$lib/server/database");
+		const { collections } = await import("#lib/server/database.ts");
 		vi.mocked(collections.settings.findOne).mockResolvedValue(null);
 
 		await visibleModels({
@@ -128,7 +128,7 @@ describe("visibleModels installs the billing group on the per-caller fetch", () 
 
 	it("never sends a header on a key-authenticated fetch: the deployment catalogue fetch carries no x-bill-to", async () => {
 		const { visibleModels } = await importVisibleModels();
-		const { collections } = await import("$lib/server/database");
+		const { collections } = await import("#lib/server/database.ts");
 		vi.mocked(collections.settings.findOne).mockResolvedValue({ billingOrganization: "beta" });
 
 		// No token: there is nobody to filter for. The only fetch is the
@@ -160,7 +160,7 @@ describe("visibleModels installs the billing group on the per-caller fetch", () 
 
 	it("against an older gateway that ignores the header, the unfiltered answer renders whole", async () => {
 		const { visibleModels } = await importVisibleModels();
-		const { collections } = await import("$lib/server/database");
+		const { collections } = await import("#lib/server/database.ts");
 		vi.mocked(collections.settings.findOne).mockResolvedValue({ billingOrganization: "beta" });
 
 		// The per-caller fetch above already answers with the whole

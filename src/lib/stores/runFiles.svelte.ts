@@ -1,5 +1,5 @@
 import { untrack } from "svelte";
-import type { MessageCodeExecutionOutputsUpdate } from "$lib/types/MessageUpdate";
+import type { MessageCodeExecutionOutputsUpdate } from "#lib/types/MessageUpdate.ts";
 
 /**
  * Output-file records made in this tab since the conversation loaded.

@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { page as browserPage } from "vitest/browser";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import HandoffDialog from "./HandoffDialog.svelte";
-import { codeDeviceList } from "$lib/stores/codeDeviceList.svelte";
-import type { CodeAgentSession } from "$lib/types/CodeAgent";
+import { codeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
+import type { CodeAgentSession } from "#lib/types/CodeAgent.ts";
 
 /**
  * The fork dialog collects the target and prefills it from the source, then
@@ -23,8 +23,8 @@ vi.mock("$env/dynamic/public", () => ({
 	env: { PUBLIC_APP_ASSETS: "chatui", PUBLIC_APP_NAME: "chat-ui" },
 }));
 
-vi.mock("$lib/codeApi", async (importOriginal) => {
-	const original = await importOriginal<typeof import("$lib/codeApi")>();
+vi.mock("#lib/codeApi.ts", async (importOriginal) => {
+	const original = await importOriginal<typeof import("#lib/codeApi.ts")>();
 	return {
 		...original,
 		handoffAgent: api.handoffAgent,

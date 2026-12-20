@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractTrackioDashboards, TRACKIO_FRAME_SANDBOX } from "$lib/utils/trackio";
+import { extractTrackioDashboards, TRACKIO_FRAME_SANDBOX } from "#lib/utils/trackio.ts";
 
 describe("trackio dashboard iframe grants", () => {
 	// The attribute string is a security contract: a Trackio Space is framed

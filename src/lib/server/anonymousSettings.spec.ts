@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import {
 	ANON_ROWS_PER_IP_PER_HOUR,
 	ANON_SETTINGS_MAX_ROWS,

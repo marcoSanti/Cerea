@@ -6,10 +6,10 @@
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 
-vi.mock("$lib/server/config", async (importOriginal) => {
-	const original = await importOriginal<typeof import("$lib/server/config")>();
+vi.mock("#lib/server/config.ts", async (importOriginal) => {
+	const original = await importOriginal<typeof import("#lib/server/config.ts")>();
 	return {
 		...original,
 		config: new Proxy(original.config, {
@@ -22,14 +22,14 @@ import {
 	MAX_DELIVERABLE_BYTES,
 	deleteConversationDeliverables,
 	storeDeliverable,
-} from "$lib/server/execution/deliverables";
+} from "#lib/server/execution/deliverables.ts";
 import { handleDocumentServerCallback, MAX_CALLBACK_BODY_BYTES } from "./callback";
 import {
 	addSession,
 	adoptSnapshot,
 	ensureLive,
 	getLive,
-} from "$lib/server/documents/live/liveDocument";
+} from "#lib/server/documents/live/liveDocument.ts";
 import { signJwt } from "./jwt";
 import { documentKey, mintLink, type FileScope } from "./tokens";
 import { LINK_PER_MINUTE, resetEuroOfficeLimits } from "./rateLimit";

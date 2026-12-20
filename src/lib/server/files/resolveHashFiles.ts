@@ -1,6 +1,6 @@
-import type { Conversation } from "$lib/types/Conversation";
-import type { MessageFile } from "$lib/types/Message";
-import { logger } from "$lib/server/logger";
+import type { Conversation } from "#lib/types/Conversation.ts";
+import type { MessageFile } from "#lib/types/Message.ts";
+import { logger } from "#lib/server/logger.ts";
 import { downloadFile } from "./downloadFile";
 import { isExtractableDocument } from "./extractDocument";
 import { uploadFile } from "./uploadFile";

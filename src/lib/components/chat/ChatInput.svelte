@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { onDestroy, onMount, tick, untrack } from "svelte";
 	import { MediaQuery } from "svelte/reactivity";
 
@@ -12,11 +12,11 @@
 		MENU_ITEM,
 		MENU_SUBTRIGGER,
 		MENU_HINT,
-	} from "$lib/components/overlay/styles";
+	} from "#lib/components/overlay/styles.ts";
 	import LucideImage from "~icons/lucide/image";
 	import LucideCamera from "~icons/lucide/camera";
 	import OpenBrowserModal from "./OpenBrowserModal.svelte";
-	import { listBrowserComputers, type BrowserComputer } from "$lib/browserApi";
+	import { listBrowserComputers, type BrowserComputer } from "#lib/browserApi.ts";
 	import LucideGlobe from "~icons/lucide/globe";
 	import LucideFile from "~icons/lucide/file";
 	import LucideMicrophone from "~icons/lucide/mic";
@@ -28,7 +28,7 @@
 	import UrlFetchModal from "./UrlFetchModal.svelte";
 	import LucideMic from "~icons/lucide/mic";
 	import PermissionShield from "./PermissionShield.svelte";
-	import { fileMatchesAllowlist } from "$lib/utils/mimeMatch";
+	import { fileMatchesAllowlist } from "#lib/utils/mimeMatch.ts";
 	import {
 		isAudioAttachmentMime,
 		attachmentsTotalFit,
@@ -36,7 +36,7 @@
 		TEXT_MIME_ALLOWLIST,
 		IMAGE_MIME_ALLOWLIST_DEFAULT,
 		AUDIO_MIME_ALLOWLIST,
-	} from "$lib/constants/mime";
+	} from "#lib/constants/mime.ts";
 
 	import {
 		composeDictation,
@@ -51,26 +51,26 @@
 		joinTranscript,
 		type DictationAnchor,
 		type SpeechRecognitionLike,
-	} from "$lib/utils/dictation";
-	import { isVirtualKeyboard } from "$lib/utils/isVirtualKeyboard";
-	import { requireAuthUser } from "$lib/utils/auth";
+	} from "#lib/utils/dictation.ts";
+	import { isVirtualKeyboard } from "#lib/utils/isVirtualKeyboard.ts";
+	import { requireAuthUser } from "#lib/utils/auth.ts";
 	import {
 		SlashCommandState,
 		matchSlashCommand,
 		type SlashCommand,
-	} from "$lib/utils/slashCommand.svelte";
-	import { getCaretCoordinates } from "$lib/utils/caretCoordinates";
+	} from "#lib/utils/slashCommand.svelte.ts";
+	import { getCaretCoordinates } from "#lib/utils/caretCoordinates.ts";
 	import { page } from "$app/state";
 	import { base } from "$app/paths";
-	import { gwGet, GatewayError, type VectorStore } from "$lib/gateway";
-	import { error as errorToast } from "$lib/stores/errors";
+	import { gwGet, GatewayError, type VectorStore } from "#lib/gateway.ts";
+	import { error as errorToast } from "#lib/stores/errors.ts";
 	import SlashCommandAutocomplete from "./SlashCommandAutocomplete.svelte";
 	import {
 		COMPOSER_DRAFT_DEBOUNCE_MS,
 		clearComposerDraft,
 		readComposerDraft,
 		writeComposerDraft,
-	} from "$lib/utils/composerDraft";
+	} from "#lib/utils/composerDraft.ts";
 
 	interface Props {
 		files?: File[];

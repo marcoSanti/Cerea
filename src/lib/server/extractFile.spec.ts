@@ -8,9 +8,9 @@ const mocks = vi.hoisted(() => ({
 	pageCount: vi.fn(),
 }));
 
-vi.mock("$lib/server/files/extractDocument", async () => {
-	const actual = await vi.importActual<typeof import("$lib/server/files/extractDocument")>(
-		"$lib/server/files/extractDocument"
+vi.mock("#lib/server/files/extractDocument.ts", async () => {
+	const actual = await vi.importActual<typeof import("#lib/server/files/extractDocument.ts")>(
+		"#lib/server/files/extractDocument.ts"
 	);
 	return {
 		...actual,
@@ -20,9 +20,9 @@ vi.mock("$lib/server/files/extractDocument", async () => {
 		directOcrConfigured: mocks.direct,
 	};
 });
-vi.mock("$lib/server/files/pdfPageCount", () => ({ pdfPageCount: mocks.pageCount }));
-vi.mock("$lib/server/config", () => ({ config: {} }));
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/files/pdfPageCount.ts", () => ({ pdfPageCount: mocks.pageCount }));
+vi.mock("#lib/server/config.ts", () => ({ config: {} }));
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 

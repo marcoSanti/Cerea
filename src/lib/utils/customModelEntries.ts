@@ -1,5 +1,5 @@
-import type { GETModelsResponse } from "$lib/server/api/types";
-import type { CustomModelView } from "$lib/types/CustomModel";
+import type { GETModelsResponse } from "#lib/server/api/types.ts";
+import type { CustomModelView } from "#lib/types/CustomModel.ts";
 
 type ModelEntry = GETModelsResponse[number];
 

@@ -14,8 +14,8 @@
 	the form scrolls under it.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import * as s from "$lib/components/overlay/styles";
+	import { m } from "#lib/paraglide/messages.js";
+	import * as s from "#lib/components/overlay/styles.ts";
 
 	interface Props {
 		/** There are unsaved changes (or, on a create form, always). */

@@ -18,10 +18,10 @@ vi.mock("$env/dynamic/private", () => ({
 		OPENAI_API_KEY: "sk-deployment-key",
 	},
 }));
-vi.mock("$lib/server/database", () => ({
+vi.mock("#lib/server/database.ts", () => ({
 	collections: { settings: { findOne: vi.fn().mockResolvedValue(null) } },
 }));
-vi.mock("$lib/server/auth", () => ({
+vi.mock("#lib/server/auth.ts", () => ({
 	authCondition: vi.fn((locals: Pick<App.Locals, "user" | "sessionId">) =>
 		locals.user ? { userId: locals.user._id } : { sessionId: locals.sessionId }
 	),

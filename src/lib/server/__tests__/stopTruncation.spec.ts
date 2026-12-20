@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { clampStoppedContent } from "$lib/server/stopTruncation";
+import { clampStoppedContent } from "#lib/server/stopTruncation.ts";
 
 const GEN_ID = "11111111-1111-4111-8111-111111111111";
 const OTHER_GEN_ID = "22222222-2222-4222-8222-222222222222";

@@ -8,12 +8,12 @@
 	closes; the toast and the sidebar update come from `useMoveConversation`.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { onMount } from "svelte";
 	import { base } from "$app/paths";
-	import Modal from "$lib/components/Modal.svelte";
-	import { useMoveConversation, type MovableChat } from "$lib/utils/useMoveConversation";
-	import type { ProjectView } from "$lib/types/Project";
+	import Modal from "#lib/components/Modal.svelte";
+	import { useMoveConversation, type MovableChat } from "#lib/utils/useMoveConversation.ts";
+	import type { ProjectView } from "#lib/types/Project.ts";
 	import LucideCheck from "~icons/lucide/check";
 	import LucideX from "~icons/lucide/x";
 	import LucideSearch from "~icons/lucide/search";

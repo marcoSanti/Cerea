@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { OpenAI } from "openai";
-import { TurnStatsCollector } from "$lib/server/turnStats";
+import { TurnStatsCollector } from "#lib/server/turnStats.ts";
 import { runNestedAgent, type NestedAgentDeps, type NestedAgentSpec } from "./nestedAgent";
 import type { BuiltinTool } from "./types";
 

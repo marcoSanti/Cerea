@@ -12,14 +12,14 @@ const { writeConfigMock, adminStatusMock, adminState } = vi.hoisted(() => ({
 	adminState: { admin: true },
 }));
 
-vi.mock("$lib/server/admin", () => ({
+vi.mock("#lib/server/admin.ts", () => ({
 	requireAdmin: vi.fn(async () => {
 		if (!adminState.admin) throw Object.assign(new Error("forbidden"), { status: 403 });
 		return { email: "admin@example.org", isAdmin: true };
 	}),
 }));
-vi.mock("$lib/server/knowledgeEnabled", () => ({ knowledgeEnabled: () => true }));
-vi.mock("$lib/server/knowledge/service", () => ({
+vi.mock("#lib/server/knowledgeEnabled.ts", () => ({ knowledgeEnabled: () => true }));
+vi.mock("#lib/server/knowledge/service.ts", () => ({
 	writeConfig: writeConfigMock,
 	adminStatus: adminStatusMock,
 }));

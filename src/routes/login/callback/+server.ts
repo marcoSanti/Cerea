@@ -9,16 +9,16 @@ import {
 	sanitizeReturnPath,
 	setLoginRetryCookie,
 	validateAndParseCsrfToken,
-} from "$lib/server/auth";
+} from "#lib/server/auth.ts";
 import { z } from "zod";
-import { logger } from "$lib/server/logger";
+import { logger } from "#lib/server/logger.ts";
 import { base } from "$app/paths";
-import { config } from "$lib/server/config";
+import { config } from "#lib/server/config.ts";
 import JSON5 from "json5";
 import { updateUser, issuerEmailSchema } from "./updateUser.js";
-import { collections } from "$lib/server/database";
-import { hasGrant } from "$lib/server/schedules/grants";
-import { sealingAvailable } from "$lib/server/mcp/secretBox";
+import { collections } from "#lib/server/database.ts";
+import { hasGrant } from "#lib/server/schedules/grants.ts";
+import { sealingAvailable } from "#lib/server/mcp/secretBox.ts";
 
 const sanitizeJSONEnv = (val: string, fallback: string) => {
 	const raw = (val ?? "").trim();

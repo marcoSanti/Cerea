@@ -1,5 +1,5 @@
 import { base } from "$app/paths";
-import { pickSafeMime } from "$lib/utils/mime";
+import { pickSafeMime } from "#lib/utils/mime.ts";
 
 export interface AttachmentLoadResult {
 	files: File[];

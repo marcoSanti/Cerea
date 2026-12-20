@@ -12,10 +12,10 @@
 import { error, type RequestHandler } from "@sveltejs/kit";
 import { z } from "zod";
 
-import { authorizeCodeAttachmentKey } from "$lib/server/codeAttachments";
-import { requireCodeAgents } from "$lib/server/codeDevices";
-import { openAttachment } from "$lib/server/files/attachmentStore";
-import { attachmentStreamResponse } from "$lib/server/files/downloadFile";
+import { authorizeCodeAttachmentKey } from "#lib/server/codeAttachments.ts";
+import { requireCodeAgents } from "#lib/server/codeDevices.ts";
+import { openAttachment } from "#lib/server/files/attachmentStore.ts";
+import { attachmentStreamResponse } from "#lib/server/files/downloadFile.ts";
 
 export const GET: RequestHandler = async ({ locals, params, request }) => {
 	await requireCodeAgents(locals);

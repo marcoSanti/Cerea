@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { render } from "vitest-browser-svelte";
 import BackgroundTaskCard from "./BackgroundTaskCard.svelte";
-import { MessageUpdateType, type MessageBackgroundTaskUpdate } from "$lib/types/MessageUpdate";
+import { MessageUpdateType, type MessageBackgroundTaskUpdate } from "#lib/types/MessageUpdate.ts";
 
 function marker(overrides: Partial<MessageBackgroundTaskUpdate> = {}): MessageBackgroundTaskUpdate {
 	return {

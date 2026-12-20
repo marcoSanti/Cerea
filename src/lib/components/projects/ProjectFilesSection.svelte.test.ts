@@ -8,8 +8,8 @@ import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
 import { page } from "vitest/browser";
 
 import ProjectFilesSection from "./ProjectFilesSection.svelte";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
-import type { ProjectFilesPage, ProjectFileView } from "$lib/types/ProjectFile";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
+import type { ProjectFilesPage, ProjectFileView } from "#lib/types/ProjectFile.ts";
 
 const PROJECT = "691111111111111111111aaa";
 const ROOT = `/api/v2/projects/${PROJECT}/documents`;

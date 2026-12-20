@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Message, Part, Transcript } from "$lib/types/machineProtocol";
+import type { Message, Part, Transcript } from "#lib/types/machineProtocol.ts";
 import { HANDOFF_HISTORY_CHAR_CAP, buildHandoffHistory } from "./handoff";
 
 function userMessage(id: string): Message {

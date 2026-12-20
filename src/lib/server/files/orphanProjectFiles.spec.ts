@@ -1,8 +1,8 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import { sweepOrphanAttachments } from "./orphanAttachments";
-import { putBlob, removeBlobs } from "$lib/server/blobs/testing";
+import { putBlob, removeBlobs } from "#lib/server/blobs/testing.ts";
 
 beforeAll(async () => {
 	await ready;

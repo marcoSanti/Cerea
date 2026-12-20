@@ -7,17 +7,17 @@
 	browser has blocked. The permission prompt appears only on the click.
 -->
 <script lang="ts">
-	import { delayedLoading } from "$lib/utils/delayedLoading.svelte";
-	import SkeletonBusy from "$lib/components/skeleton/SkeletonBusy.svelte";
-	import SkeletonFormRow from "$lib/components/skeleton/SkeletonFormRow.svelte";
-	import * as s from "$lib/components/overlay/styles";
+	import { delayedLoading } from "#lib/utils/delayedLoading.svelte.ts";
+	import SkeletonBusy from "#lib/components/skeleton/SkeletonBusy.svelte";
+	import SkeletonFormRow from "#lib/components/skeleton/SkeletonFormRow.svelte";
+	import * as s from "#lib/components/overlay/styles.ts";
 	import { onMount } from "svelte";
 	import { base } from "$app/paths";
-	import Switch from "$lib/components/Switch.svelte";
-	import { m } from "$lib/paraglide/messages";
-	import Rich from "$lib/i18n/Rich.svelte";
-	import { formatDateTime } from "$lib/i18n/format";
-	import { PUSH_EVENTS, type PushEvent } from "$lib/utils/pushEvents";
+	import Switch from "#lib/components/Switch.svelte";
+	import { m } from "#lib/paraglide/messages.js";
+	import Rich from "#lib/i18n/Rich.svelte";
+	import { formatDateTime } from "#lib/i18n/format.ts";
+	import { PUSH_EVENTS, type PushEvent } from "#lib/utils/pushEvents.ts";
 	import {
 		PushClientError,
 		currentSubscription,
@@ -26,7 +26,7 @@
 		fingerprintOf,
 		pushSupport,
 		type PushSupport,
-	} from "$lib/utils/pushClient";
+	} from "#lib/utils/pushClient.ts";
 
 	interface Device {
 		id: string;

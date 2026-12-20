@@ -1,5 +1,5 @@
 /** Helpers for the /code explorer's search (ADR 0135): pure, so they test without a browser. */
-import type { GrepMatch } from "$lib/types/machineProtocol";
+import type { GrepMatch } from "#lib/types/machineProtocol.ts";
 
 /** One file's matches, in line order. */
 export interface GrepGroup {

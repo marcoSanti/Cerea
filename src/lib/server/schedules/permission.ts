@@ -9,7 +9,7 @@
  */
 
 import type { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
+import { collections } from "#lib/server/database.ts";
 
 export type SchedulePermission = "ask" | "allow";
 

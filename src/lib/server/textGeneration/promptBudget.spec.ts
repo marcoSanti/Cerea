@@ -14,24 +14,24 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { FILES_TOOL_DEFINITIONS } from "./routingEval/cases";
-import fixture from "$lib/server/documents/capabilities.fixture.json";
+import fixture from "#lib/server/documents/capabilities.fixture.json";
 
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 const config = vi.hoisted(
 	() => ({ CHAT_CODE_TOOL_ENABLED: "true", CHAT_MEMORY_ENABLED: "true" }) as Record<string, string>
 );
-vi.mock("$lib/server/config", () => ({ config }));
-vi.mock("$lib/server/fetching", () => ({ configuredBackend: () => "direct" }));
-vi.mock("$lib/server/database", () => ({
+vi.mock("#lib/server/config.ts", () => ({ config }));
+vi.mock("#lib/server/fetching/index.ts", () => ({ configuredBackend: () => "direct" }));
+vi.mock("#lib/server/database.ts", () => ({
 	collections: new Proxy(
 		{},
 		{ get: () => ({ find: () => ({ toArray: async () => [] }), findOne: async () => null }) }
 	),
 }));
-vi.mock("$lib/server/documents/client", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/server/documents/client")>()),
+vi.mock("#lib/server/documents/client.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/server/documents/client.ts")>()),
 	getCapabilities: vi.fn(async () => fixture),
 }));
 
@@ -89,9 +89,9 @@ async function assemble() {
 	const { resolvePreprompt } = await import("./preprompt");
 	const { buildToolPreprompt } = await import("./utils/toolPrompt");
 	const { UNTRUSTED_SYSTEM_LINE } = await import("./untrusted");
-	const skills = await import("$lib/server/skills/service");
-	const { buildSkillsPreprompt } = await import("$lib/server/skills/prompt");
-	const { getCapabilities } = await import("$lib/server/documents/client");
+	const skills = await import("#lib/server/skills/service.ts");
+	const { buildSkillsPreprompt } = await import("#lib/server/skills/prompt.ts");
+	const { getCapabilities } = await import("#lib/server/documents/client.ts");
 	const { ObjectId } = await import("mongodb");
 
 	const builtins = getEnabledBuiltinTools({
@@ -168,7 +168,7 @@ describe("prompt size budget", () => {
 	it("the skills index stays small: a capped description per skill", async () => {
 		const { skills } = await assemble();
 		const { buildSkillsPreprompt, SKILL_INDEX_DESCRIPTION_MAX } =
-			await import("$lib/server/skills/prompt");
+			await import("#lib/server/skills/prompt.ts");
 		const frontmatter = skills
 			.listAdminSkills()
 			.map((s) => ({ name: s.name, description: s.description, owner: "admin" as const }));
@@ -258,7 +258,7 @@ describe("prompt size budget", () => {
 
 	it("the on-by-default cerea-files connector: one catalogue line until loaded, small tool definitions after (ADR 0138)", async () => {
 		const { connectorCatalogNotice } = await import("./builtinTools/loadToolsTool");
-		const { FILES_DESCRIPTION } = await import("$lib/server/mcp/localUrl");
+		const { FILES_DESCRIPTION } = await import("#lib/server/mcp/localUrl.ts");
 		const base = connectorCatalogNotice([]);
 		expect(base).toBe("");
 		const withFiles = connectorCatalogNotice([

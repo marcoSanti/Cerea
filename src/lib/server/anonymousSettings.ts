@@ -1,6 +1,6 @@
 import { error } from "@sveltejs/kit";
-import { collections } from "$lib/server/database";
-import { authCondition } from "$lib/server/auth";
+import { collections } from "#lib/server/database.ts";
+import { authCondition } from "#lib/server/auth.ts";
 
 /**
  * Settings rows keyed by a bare session id (a visitor on a deployment with no sign-in). The cookie

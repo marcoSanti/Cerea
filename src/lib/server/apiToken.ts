@@ -1,4 +1,4 @@
-import { config } from "$lib/server/config";
+import { config } from "#lib/server/config.ts";
 
 export function getApiToken(locals: App.Locals | undefined) {
 	if (config.USE_USER_TOKEN === "true") {

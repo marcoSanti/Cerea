@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { ArtifactKind } from "$lib/utils/artifacts";
+import type { ArtifactKind } from "#lib/utils/artifacts.ts";
 import type { Conversation } from "./Conversation";
 import type { User } from "./User";
 

@@ -7,7 +7,7 @@
  * with the rest of the code panel's cache at sign-out.
  */
 import { browser } from "$app/environment";
-import type { FileEntry, FilesReadResult } from "$lib/types/machineProtocol";
+import type { FileEntry, FilesReadResult } from "#lib/types/machineProtocol.ts";
 
 export interface FileTab {
 	path: string;

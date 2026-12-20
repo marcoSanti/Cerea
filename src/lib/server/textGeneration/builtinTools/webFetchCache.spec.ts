@@ -7,14 +7,14 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 
 const fetchPage = vi.fn();
 const extractDocument = vi.fn();
-vi.mock("$lib/server/fetching", () => ({ fetchPage }));
-vi.mock("$lib/server/files/extractDocument", () => ({ extractDocument }));
+vi.mock("#lib/server/fetching/index.ts", () => ({ fetchPage }));
+vi.mock("#lib/server/files/extractDocument.ts", () => ({ extractDocument }));
 const dropMachineConnection = vi.fn();
-vi.mock("$lib/server/code/machines", () => ({
+vi.mock("#lib/server/code/machines.ts", () => ({
 	dropMachineConnection: (...args: unknown[]) => dropMachineConnection(...args),
 }));
 
@@ -27,9 +27,9 @@ const {
 	sha256Hex,
 	getCachedFetch,
 	putCachedFetch,
-} = await import("$lib/server/webFetchCache");
-const { deleteConversationStorage } = await import("$lib/server/conversationStorage");
-const { runErasure } = await import("$lib/server/identity/erasure");
+} = await import("#lib/server/webFetchCache.ts");
+const { deleteConversationStorage } = await import("#lib/server/conversationStorage.ts");
+const { runErasure } = await import("#lib/server/identity/erasure.ts");
 
 const URL_A = "https://example.test/report.pdf";
 const bytesOf = (text: string) => new TextEncoder().encode(text).buffer as ArrayBuffer;

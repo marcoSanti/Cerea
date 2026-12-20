@@ -1,12 +1,12 @@
 import { base } from "$app/paths";
-import { getExecutionSession } from "$lib/utils/execution/runtime";
-import type { PersistedDeliverableRef } from "$lib/types/ParkedCall";
+import { getExecutionSession } from "#lib/utils/execution/runtime.ts";
+import type { PersistedDeliverableRef } from "#lib/types/ParkedCall.ts";
 import {
 	MessageCodeExecutionUpdateType,
 	MessageUpdateType,
 	type MessageCodeExecutionOutputsUpdate,
-} from "$lib/types/MessageUpdate";
-import { runFiles } from "$lib/stores/runFiles.svelte";
+} from "#lib/types/MessageUpdate.ts";
+import { runFiles } from "#lib/stores/runFiles.svelte.ts";
 import { cachedFileBytes, fileBaseName, runFileName, type RunOutputFile } from "./fileIdentity";
 
 /**
@@ -24,7 +24,7 @@ const KEEPALIVE_SAFE_BYTES = 60_000;
 
 /**
  * Upload a settled run's output files to the conversation's deliverable store
- * (per-user, 30-day TTL, content-addressed — `$lib/server/execution/deliverables.ts`).
+ * (per-user, 30-day TTL, content-addressed — `#lib/server/execution/deliverables.ts`).
  *
  * One upload for every path that runs code — the `execute_code` card, a chat
  * code block, an artifact cell — so a produced file is kept the same way

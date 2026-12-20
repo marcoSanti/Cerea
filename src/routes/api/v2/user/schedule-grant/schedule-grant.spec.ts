@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import superjson from "superjson";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
-import { cleanupTestData, createTestUser } from "$lib/server/api/__tests__/testHelpers";
-import { testRequest } from "$lib/server/__tests__/testRequest";
+import { collections, ready } from "#lib/server/database.ts";
+import { cleanupTestData, createTestUser } from "#lib/server/api/__tests__/testHelpers.ts";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
 
 const flags = vi.hoisted(() => ({ gateway: true, revoked: [] as string[] }));
-vi.mock("$lib/server/identity/gatewayLogin", async (original) => ({
-	...(await original<typeof import("$lib/server/identity/gatewayLogin")>()),
+vi.mock("#lib/server/identity/gatewayLogin.ts", async (original) => ({
+	...(await original<typeof import("#lib/server/identity/gatewayLogin.ts")>()),
 	isGatewayPreset: () => flags.gateway,
 }));
 vi.mock("openid-client", async (original) => {
@@ -28,7 +28,7 @@ import {
 	saveGrant,
 	scheduleGrantUsable,
 	SIGN_IN_AGAIN,
-} from "$lib/server/schedules/grants";
+} from "#lib/server/schedules/grants.ts";
 
 await ready;
 

@@ -8,7 +8,7 @@
  */
 
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
+import { collections } from "#lib/server/database.ts";
 
 export const LEASE_TTL_MS = 60_000;
 const RENEW_EVERY_MS = 20_000;

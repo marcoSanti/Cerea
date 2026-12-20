@@ -1,7 +1,7 @@
-import { collections } from "$lib/server/database";
-import { config } from "$lib/server/config";
-import { logger } from "$lib/server/logger";
-import { onExit } from "$lib/server/exitHandler";
+import { collections } from "#lib/server/database.ts";
+import { config } from "#lib/server/config.ts";
+import { logger } from "#lib/server/logger.ts";
+import { onExit } from "#lib/server/exitHandler.ts";
 import { markGenerationInterrupted, finalizeActiveRunsOnExit } from "./finalize";
 import { turnOrphaned } from "./turnState";
 

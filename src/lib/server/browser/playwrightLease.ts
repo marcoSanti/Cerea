@@ -14,9 +14,9 @@
 
 import { randomUUID } from "node:crypto";
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import { parseLocalServerUrl } from "$lib/server/mcp/localUrl";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import { parseLocalServerUrl } from "#lib/server/mcp/localUrl.ts";
 import { mongoLeaseStore, type Lease, type LeaseStore } from "./lease";
 
 export interface BrowserLeaseScope {

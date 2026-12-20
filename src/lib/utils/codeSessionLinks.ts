@@ -11,9 +11,9 @@
  * both render exactly as before.
  */
 import { getContext } from "svelte";
-import type { Message } from "$lib/types/Message";
-import { ToolResultStatus } from "$lib/types/Tool";
-import { MessageToolUpdateType, MessageUpdateType } from "$lib/types/MessageUpdate";
+import type { Message } from "#lib/types/Message.ts";
+import { ToolResultStatus } from "#lib/types/Tool.ts";
+import { MessageToolUpdateType, MessageUpdateType } from "#lib/types/MessageUpdate.ts";
 
 export const CODE_SESSION_LINKS = Symbol.for("cerea.codeSessionLinks");
 

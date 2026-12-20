@@ -5,11 +5,15 @@
  */
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { z } from "zod";
-import { requireAdmin } from "$lib/server/admin";
-import { logger } from "$lib/server/logger";
-import { listAllShares } from "$lib/server/sharing/shares";
-import { setSharingEnabled, sharingEnabled, sharingEnvDefault } from "$lib/server/sharing/settings";
-import { sharedOnAppOrigin } from "$lib/server/sharing/urls";
+import { requireAdmin } from "#lib/server/admin.ts";
+import { logger } from "#lib/server/logger.ts";
+import { listAllShares } from "#lib/server/sharing/shares.ts";
+import {
+	setSharingEnabled,
+	sharingEnabled,
+	sharingEnvDefault,
+} from "#lib/server/sharing/settings.ts";
+import { sharedOnAppOrigin } from "#lib/server/sharing/urls.ts";
 
 export const GET: RequestHandler = async ({ locals }) => {
 	await requireAdmin(locals);

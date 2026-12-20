@@ -1,10 +1,10 @@
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
-import { config } from "$lib/server/config";
-import { sha256 } from "$lib/utils/sha256";
-import type { User } from "$lib/types/User";
-import type { Session } from "$lib/types/Session";
-import type { Conversation } from "$lib/types/Conversation";
+import { collections, ready } from "#lib/server/database.ts";
+import { config } from "#lib/server/config.ts";
+import { sha256 } from "#lib/utils/sha256.ts";
+import type { User } from "#lib/types/User.ts";
+import type { Session } from "#lib/types/Session.ts";
+import type { Conversation } from "#lib/types/Conversation.ts";
 
 export function createTestLocals(overrides?: Partial<App.Locals>): App.Locals {
 	return {

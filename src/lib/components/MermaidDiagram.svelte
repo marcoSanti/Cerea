@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { m } from "$lib/paraglide/messages";
-	import { isDark, renderDiagram, type DiagramResult } from "$lib/utils/mermaid/render";
+	import { m } from "#lib/paraglide/messages.js";
+	import { isDark, renderDiagram, type DiagramResult } from "#lib/utils/mermaid/render.ts";
 
 	/**
 	 * A Mermaid fence of a Markdown document, drawn (read view). The same Mermaid setup as everywhere

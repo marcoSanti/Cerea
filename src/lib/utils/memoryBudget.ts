@@ -1,4 +1,4 @@
-import { MEMORY_BLOCK_MAX_CHARS } from "$lib/types/Memory";
+import { MEMORY_BLOCK_MAX_CHARS } from "#lib/types/Memory.ts";
 
 export interface MemoryBudgetResult {
 	/** Indices into the oldest-first input that fit, in the same order. */

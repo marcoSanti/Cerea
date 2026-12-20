@@ -1,11 +1,11 @@
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import type { Conversation } from "$lib/types/Conversation";
-import type { Message } from "$lib/types/Message";
-import type { TurnStatus } from "$lib/types/TurnState";
-import type { User } from "$lib/types/User";
-import { MessageUpdateType, type MessageTurnStateUpdate } from "$lib/types/MessageUpdate";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import type { Conversation } from "#lib/types/Conversation.ts";
+import type { Message } from "#lib/types/Message.ts";
+import type { TurnStatus } from "#lib/types/TurnState.ts";
+import type { User } from "#lib/types/User.ts";
+import { MessageUpdateType, type MessageTurnStateUpdate } from "#lib/types/MessageUpdate.ts";
 
 /**
  * The single vocabulary for turn lifecycle transitions. Every producer — the

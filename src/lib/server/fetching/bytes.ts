@@ -14,8 +14,8 @@
  */
 
 import { fileTypeFromBuffer } from "file-type";
-import { contentFetch, isValidUrl } from "$lib/server/urlSafety";
-import { documentMime, isExtractableDocument } from "$lib/server/files/extractDocument";
+import { contentFetch, isValidUrl } from "#lib/server/urlSafety.ts";
+import { documentMime, isExtractableDocument } from "#lib/server/files/extractDocument.ts";
 import type { FetchBackend, FetchedPage } from "./index";
 import { FetchStatusError } from "./status";
 

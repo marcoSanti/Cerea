@@ -9,8 +9,8 @@
  * any other binary is unsupported.
  */
 import { fileTypeFromBuffer } from "file-type";
-import { TEXT_MIME_ALLOWLIST } from "$lib/constants/mime";
-import { mimeMatchesAllowlist } from "$lib/utils/mimeMatch";
+import { TEXT_MIME_ALLOWLIST } from "#lib/constants/mime.ts";
+import { mimeMatchesAllowlist } from "#lib/utils/mimeMatch.ts";
 import { audioMime, unsupportedAudioMessage } from "./audioAttachment";
 import { documentMime, isExtractableDocument } from "./extractDocument";
 

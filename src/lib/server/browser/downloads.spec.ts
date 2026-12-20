@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import type { MessageFile } from "$lib/types/Message";
-import type { MessageFileUpdate } from "$lib/types/MessageUpdate";
+import type { MessageFile } from "#lib/types/Message.ts";
+import type { MessageFileUpdate } from "#lib/types/MessageUpdate.ts";
 import { saveBrowserDownloads } from "./downloads";
 import { createHash } from "node:crypto";
 

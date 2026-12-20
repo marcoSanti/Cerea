@@ -12,7 +12,7 @@
  * `requireAdmin` itself — a page that renders is not a permission.
  */
 
-import { callerIdentity } from "$lib/server/admin";
+import { callerIdentity } from "#lib/server/admin.ts";
 import type { LayoutServerLoad } from "./$types";
 
 export const load: LayoutServerLoad = async ({ locals }) => {

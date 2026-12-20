@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import { MessageUpdateType, type MessageUpdate } from "$lib/types/MessageUpdate";
+import { MessageUpdateType, type MessageUpdate } from "#lib/types/MessageUpdate.ts";
 import { generate } from "./generate";
 
 vi.mock("../abortedGenerations", () => ({

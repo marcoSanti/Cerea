@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
+import { collections } from "#lib/server/database.ts";
 
 /**
  * The per-user schedule count behind the cap: one `{ _id: userId, count }` row, moved with atomic

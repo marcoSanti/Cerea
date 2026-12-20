@@ -6,8 +6,8 @@
  * Only the caller's own entries are ever listed.
  */
 import { json, type RequestHandler } from "@sveltejs/kit";
-import { requireAuth } from "$lib/server/api/utils/requireAuth";
-import { listToolRuns } from "$lib/server/tools/runs";
+import { requireAuth } from "#lib/server/api/utils/requireAuth.ts";
+import { listToolRuns } from "#lib/server/tools/runs.ts";
 
 export const GET: RequestHandler = async ({ locals, url }) => {
 	requireAuth(locals);

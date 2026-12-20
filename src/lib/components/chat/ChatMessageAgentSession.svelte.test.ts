@@ -1,8 +1,8 @@
 /** A stored `agentSession` update becomes a card in the message, in order (ADR 0106 §4). */
 import { describe, it, expect } from "vitest";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import ChatMessage from "./ChatMessage.svelte";
-import { MessageUpdateType } from "$lib/types/MessageUpdate";
+import { MessageUpdateType } from "#lib/types/MessageUpdate.ts";
 
 const card = (action: "started" | "prompted", sessionId: string, title: string) => ({
 	type: MessageUpdateType.AgentSession,

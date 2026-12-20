@@ -1,15 +1,15 @@
 /** The Scopes field: validated on add and update; changing it signs everybody out. */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
-import { seal } from "$lib/server/mcp/secretBox";
+import { collections, ready } from "#lib/server/database.ts";
+import { seal } from "#lib/server/mcp/secretBox.ts";
 import { createTestUser, cleanupTestData } from "./testHelpers";
 
 import { POST as postOne } from "../../../../routes/api/v2/mcp/connectors/[id]/+server";
 import { POST as create } from "../../../../routes/api/v2/mcp/connectors/+server";
 
-vi.mock("$lib/server/mcp/discovery", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("$lib/server/mcp/discovery")>();
+vi.mock("#lib/server/mcp/discovery.ts", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("#lib/server/mcp/discovery.ts")>();
 	return {
 		...actual,
 		probe: async () => ({

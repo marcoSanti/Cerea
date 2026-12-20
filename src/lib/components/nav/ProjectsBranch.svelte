@@ -32,39 +32,39 @@
 	every toggle.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { base } from "$app/paths";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import TreeBranch from "./TreeBranch.svelte";
 	import TreeLeaf from "./TreeLeaf.svelte";
-	import SkeletonRegion from "$lib/components/skeleton/SkeletonRegion.svelte";
-	import SkeletonRows from "$lib/components/skeleton/SkeletonRows.svelte";
+	import SkeletonRegion from "#lib/components/skeleton/SkeletonRegion.svelte";
+	import SkeletonRows from "#lib/components/skeleton/SkeletonRows.svelte";
 	import RowMenu from "./RowMenu.svelte";
 	import NavConversationItem from "../NavConversationItem.svelte";
-	import { regenerateChatTitle } from "$lib/utils/regenerateTitle";
-	import { handleResponse, useAPIClient } from "$lib/APIClient";
-	import { useSettingsStore } from "$lib/stores/settings.js";
-	import { projectsRevision } from "$lib/stores/projectsRevision";
+	import { regenerateChatTitle } from "#lib/utils/regenerateTitle.ts";
+	import { handleResponse, useAPIClient } from "#lib/APIClient.ts";
+	import { useSettingsStore } from "#lib/stores/settings.ts";
+	import { projectsRevision } from "#lib/stores/projectsRevision.ts";
 	import {
 		areChatsFresh,
 		bindProjectsCacheOwner,
 		isProjectsFresh,
 		projectsTreeCache,
 		type ProjectConversation,
-	} from "$lib/stores/projectsTreeCache.svelte";
-	import { reconcileById } from "$lib/utils/reconcileById";
-	import { chatDrag } from "$lib/stores/chatDrag.svelte";
-	import { useMoveConversation } from "$lib/utils/useMoveConversation";
-	import { useConversationsStore } from "$lib/stores/conversations.svelte";
-	import type { ConvSidebar } from "$lib/types/ConvSidebar";
-	import type { ProjectView } from "$lib/types/Project";
+	} from "#lib/stores/projectsTreeCache.svelte.ts";
+	import { reconcileById } from "#lib/utils/reconcileById.ts";
+	import { chatDrag } from "#lib/stores/chatDrag.svelte.ts";
+	import { useMoveConversation } from "#lib/utils/useMoveConversation.ts";
+	import { useConversationsStore } from "#lib/stores/conversations.svelte.ts";
+	import type { ConvSidebar } from "#lib/types/ConvSidebar.ts";
+	import type { ProjectView } from "#lib/types/Project.ts";
 	import DeleteProjectModal from "../projects/DeleteProjectModal.svelte";
 	import LucideFolder from "~icons/lucide/folder";
 	import LucideSettings from "~icons/lucide/settings";
 	import LucideTrash2 from "~icons/lucide/trash-2";
 	import { onMount } from "svelte";
-	import { readProjectsTreeOpen, writeProjectsTreeOpen } from "$lib/utils/projectsTreeOpen";
+	import { readProjectsTreeOpen, writeProjectsTreeOpen } from "#lib/utils/projectsTreeOpen.ts";
 
 	const settings = useSettingsStore();
 	const client = useAPIClient();

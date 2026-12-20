@@ -10,7 +10,7 @@
 
 	A custom model is **private to its owner** and **never leaves Cerea**: the
 	conversation keeps the custom id, and every turn is sent to the base model
-	(`$lib/server/customModels`). It appears in the model pickers beside the
+	(`#lib/server/customModels.ts`). It appears in the model pickers beside the
 	catalogue, marked custom, with the base named.
 
 	Drawn in the MCP dialog's language (`overlay/styles.ts`), switching between
@@ -19,18 +19,18 @@
 <script lang="ts">
 	import { untrack } from "svelte";
 	import { base } from "$app/paths";
-	import { m } from "$lib/paraglide/messages";
-	import Rich from "$lib/i18n/Rich.svelte";
+	import { m } from "#lib/paraglide/messages.js";
+	import Rich from "#lib/i18n/Rich.svelte";
 	import { invalidateAll } from "$app/navigation";
-	import * as s from "$lib/components/overlay/styles";
-	import { useSettingsStore } from "$lib/stores/settings";
+	import * as s from "#lib/components/overlay/styles.ts";
+	import { useSettingsStore } from "#lib/stores/settings.ts";
 	import {
 		CUSTOM_MODEL_DESCRIPTION_MAX,
 		CUSTOM_MODEL_NAME_MAX,
 		CUSTOM_MODEL_PROMPT_MAX,
 		GLOBAL_SYSTEM_PROMPT_MAX,
 		type CustomModelView,
-	} from "$lib/types/CustomModel";
+	} from "#lib/types/CustomModel.ts";
 	import LucideSparkles from "~icons/lucide/sparkles";
 	import LucideCircleCheck from "~icons/lucide/circle-check";
 	import LucidePlus from "~icons/lucide/plus";

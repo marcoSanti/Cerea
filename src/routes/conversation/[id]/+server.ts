@@ -1,70 +1,70 @@
-import { REASONING_EFFORTS } from "$lib/utils/reasoningEfforts";
-import { promptForRetry } from "$lib/utils/tree/promptForRetry";
-import { classifyGatewayError, quotaMessageForUser } from "$lib/server/gatewayErrors";
-import { usageEnabled } from "$lib/server/usage/enabled";
-import { gatewayCurrency } from "$lib/server/usage/pystinoProvider";
-import { effectiveReasoningEffort } from "$lib/server/reasoningEffort";
-import { authCondition } from "$lib/server/auth";
-import { collections } from "$lib/server/database";
-import { validModelIdSchema } from "$lib/server/models";
-import { isSelectableCatalogueId, modelsFor } from "$lib/server/visibleModels";
+import { REASONING_EFFORTS } from "#lib/utils/reasoningEfforts.ts";
+import { promptForRetry } from "#lib/utils/tree/promptForRetry.ts";
+import { classifyGatewayError, quotaMessageForUser } from "#lib/server/gatewayErrors.ts";
+import { usageEnabled } from "#lib/server/usage/enabled.ts";
+import { gatewayCurrency } from "#lib/server/usage/pystinoProvider.ts";
+import { effectiveReasoningEffort } from "#lib/server/reasoningEffort.ts";
+import { authCondition } from "#lib/server/auth.ts";
+import { collections } from "#lib/server/database.ts";
+import { validModelIdSchema } from "#lib/server/models.ts";
+import { isSelectableCatalogueId, modelsFor } from "#lib/server/visibleModels.ts";
 import {
 	conversationOwnerFilter,
 	isSelectableModel,
 	resolveConversationModel,
-} from "$lib/server/customModels";
-import { ERROR_MESSAGES } from "$lib/stores/errors";
-import type { Message } from "$lib/types/Message";
+} from "#lib/server/customModels.ts";
+import { ERROR_MESSAGES } from "#lib/stores/errors.ts";
+import type { Message } from "#lib/types/Message.ts";
 import { error } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { deviceLocationSchema } from "$lib/utils/location";
+import { deviceLocationSchema } from "#lib/utils/location.ts";
 import {
 	MessageToolUpdateType,
 	MessageUpdateStatus,
 	MessageUpdateType,
 	MessageElicitationUpdateType,
 	type MessageUpdate,
-} from "$lib/types/MessageUpdate";
+} from "#lib/types/MessageUpdate.ts";
 import {
 	AttachmentTooLargeError,
 	UnsupportedAttachmentError,
 	uploadFile,
-} from "$lib/server/files/uploadFile";
-import { resolveHashFiles } from "$lib/server/files/resolveHashFiles";
+} from "#lib/server/files/uploadFile.ts";
+import { resolveHashFiles } from "#lib/server/files/resolveHashFiles.ts";
 import {
 	attachmentSizeRefusal,
 	attachmentsTotalFit,
 	MAX_MESSAGE_ATTACHMENTS_BYTES,
-} from "$lib/constants/mime";
-import { deleteConversationStorage } from "$lib/server/conversationStorage";
-import { convertLegacyConversation } from "$lib/utils/tree/convertLegacyConversation";
-import { isMessageId } from "$lib/utils/tree/isMessageId";
-import { buildSubtree } from "$lib/utils/tree/buildSubtree.js";
-import { addChildren } from "$lib/utils/tree/addChildren.js";
-import { addSibling } from "$lib/utils/tree/addSibling.js";
-import { usageLimits } from "$lib/server/usageLimits";
-import { textGeneration } from "$lib/server/textGeneration";
-import { indexConversation, parseAttachedKnowledgeBaseIds } from "$lib/server/projects";
-import { mcpLocalsFor } from "$lib/server/mcp/selection";
-import type { TextGenerationContext } from "$lib/server/textGeneration/types";
-import { logger } from "$lib/server/logger.js";
-import { compressUpdatesForStorage } from "$lib/server/generation/compressUpdates";
-import { applyUpdateToMessage } from "$lib/server/generation/applyUpdate";
-import { AbortRegistry } from "$lib/server/abortRegistry";
-import { recordInterruptedCalls } from "$lib/server/textGeneration/utils/interruptedCalls";
-import { settleTurnCost, turnGatewayToken } from "$lib/server/turnCostSettle";
-import { createGenerationWriter, type GenerationWriter } from "$lib/server/generation/writer";
-import { turnHeldByAnother, turnEnded, turnRunning } from "$lib/server/generation/turnState";
-import { armTurnCap, classifyTurnAbort, untilCapped } from "$lib/server/generation/turnCap";
-import { clampStoppedContent } from "$lib/server/stopTruncation";
-import { MetricsServer } from "$lib/server/metrics";
-import { randomUUID } from "$lib/utils/randomUuid";
-import { PARENT_NOT_FOUND_MESSAGE, MESSAGE_ID_IN_USE_MESSAGE } from "$lib/utils/sendRefusals";
-import { isV4Uuid } from "$lib/utils/tree/isV4Uuid";
-import { messageIdHasTurnRecords } from "$lib/server/generation/turnRecords";
-import { applyConversationSettings, saveGeneratedTitle } from "$lib/server/conversationSettings";
-import { userDocumentReader } from "$lib/server/files/userReader";
+} from "#lib/constants/mime.ts";
+import { deleteConversationStorage } from "#lib/server/conversationStorage.ts";
+import { convertLegacyConversation } from "#lib/utils/tree/convertLegacyConversation.ts";
+import { isMessageId } from "#lib/utils/tree/isMessageId.ts";
+import { buildSubtree } from "#lib/utils/tree/buildSubtree.ts";
+import { addChildren } from "#lib/utils/tree/addChildren.ts";
+import { addSibling } from "#lib/utils/tree/addSibling.ts";
+import { usageLimits } from "#lib/server/usageLimits.ts";
+import { textGeneration } from "#lib/server/textGeneration/index.ts";
+import { indexConversation, parseAttachedKnowledgeBaseIds } from "#lib/server/projects.ts";
+import { mcpLocalsFor } from "#lib/server/mcp/selection.ts";
+import type { TextGenerationContext } from "#lib/server/textGeneration/types.ts";
+import { logger } from "#lib/server/logger.ts";
+import { compressUpdatesForStorage } from "#lib/server/generation/compressUpdates.ts";
+import { applyUpdateToMessage } from "#lib/server/generation/applyUpdate.ts";
+import { AbortRegistry } from "#lib/server/abortRegistry.ts";
+import { recordInterruptedCalls } from "#lib/server/textGeneration/utils/interruptedCalls.ts";
+import { settleTurnCost, turnGatewayToken } from "#lib/server/turnCostSettle.ts";
+import { createGenerationWriter, type GenerationWriter } from "#lib/server/generation/writer.ts";
+import { turnHeldByAnother, turnEnded, turnRunning } from "#lib/server/generation/turnState.ts";
+import { armTurnCap, classifyTurnAbort, untilCapped } from "#lib/server/generation/turnCap.ts";
+import { clampStoppedContent } from "#lib/server/stopTruncation.ts";
+import { MetricsServer } from "#lib/server/metrics.ts";
+import { randomUUID } from "#lib/utils/randomUuid.ts";
+import { PARENT_NOT_FOUND_MESSAGE, MESSAGE_ID_IN_USE_MESSAGE } from "#lib/utils/sendRefusals.ts";
+import { isV4Uuid } from "#lib/utils/tree/isV4Uuid.ts";
+import { messageIdHasTurnRecords } from "#lib/server/generation/turnRecords.ts";
+import { applyConversationSettings, saveGeneratedTitle } from "#lib/server/conversationSettings.ts";
+import { userDocumentReader } from "#lib/server/files/userReader.ts";
 
 // How long a stop marker is protected from the pre-flight cleanup of a new
 // generation. A marker younger than this may still be awaiting observation by
@@ -416,7 +416,7 @@ export async function POST({ request, locals, params, getClientAddress }) {
 		// answer belong to that turn, and a new one would strand them behind an empty user
 		// message. Taken from the record rather than the request, or a turn sent while the
 		// prompt was open would move the answer onto it.
-		const { parkedMessageId } = await import("$lib/server/mcp/elicitation");
+		const { parkedMessageId } = await import("#lib/server/mcp/elicitation.ts");
 		const parkedId = await parkedMessageId(convId, resumeElicitationId);
 		const parked = conv.messages.find((message) => message.id === parkedId);
 		if (!parked || parked.from !== "assistant") {
@@ -424,7 +424,7 @@ export async function POST({ request, locals, params, getClientAddress }) {
 		}
 		// A tool approval is applied by the server (see submitElicitationAnswer): a resume
 		// request for one from a browser would run the call twice.
-		const { isServerResumed } = await import("$lib/server/mcp/elicitation");
+		const { isServerResumed } = await import("#lib/server/mcp/elicitation.ts");
 		if (await isServerResumed(convId, resumeElicitationId)) {
 			error(409, "This approval is handled automatically.");
 		}
@@ -828,7 +828,7 @@ export async function POST({ request, locals, params, getClientAddress }) {
 
 				let parkedAgain = false;
 				if (resumeElicitationId) {
-					const { resumeParkedToolCall } = await import("$lib/server/mcp/resumeElicitation");
+					const { resumeParkedToolCall } = await import("#lib/server/mcp/resumeElicitation.ts");
 					const outcome = await resumeParkedToolCall({
 						conversationId: convId,
 						elicitationId: resumeElicitationId,

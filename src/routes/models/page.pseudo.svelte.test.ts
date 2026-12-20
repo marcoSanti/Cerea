@@ -4,13 +4,13 @@ import { page } from "vitest/browser";
 import { writable } from "svelte/store";
 
 import ModelsPage from "./+page.svelte";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import {
 	unbracketedWords,
 	useEnglish,
 	usePseudoLocale,
-} from "$lib/components/__tests__/enXaManage";
-import { m } from "$lib/paraglide/messages";
+} from "#lib/components/__tests__/enXaManage.ts";
+import { m } from "#lib/paraglide/messages.js";
 
 afterEach(() => {
 	useEnglish();

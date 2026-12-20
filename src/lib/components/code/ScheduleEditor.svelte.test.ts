@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import superjson from "superjson";
-import { renderWithApp, setPage } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp, setPage } from "#lib/components/__tests__/renderWithApp.ts";
 import ScheduleEditor from "./ScheduleEditor.svelte";
-import { codeDeviceList } from "$lib/stores/codeDeviceList.svelte";
+import { codeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
 
 const api = vi.hoisted(() => ({
 	listWorkspaces: vi.fn(),
@@ -18,8 +18,8 @@ const api = vi.hoisted(() => ({
 	getAutoApproval: vi.fn(),
 }));
 
-vi.mock("$lib/codeApi", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/codeApi")>()),
+vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/codeApi.ts")>()),
 	...api,
 }));
 

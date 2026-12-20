@@ -6,10 +6,10 @@
 
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { z } from "zod";
-import { config } from "$lib/server/config";
-import { logger } from "$lib/server/logger";
-import { requireAdmin } from "$lib/server/admin";
-import { codeModeSwitchOn } from "$lib/server/codeMode";
+import { config } from "#lib/server/config.ts";
+import { logger } from "#lib/server/logger.ts";
+import { requireAdmin } from "#lib/server/admin.ts";
+import { codeModeSwitchOn } from "#lib/server/codeMode.ts";
 
 const body = z.object({ enabled: z.boolean() });
 

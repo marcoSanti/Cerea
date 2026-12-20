@@ -13,11 +13,11 @@
 
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { z } from "zod";
-import { config } from "$lib/server/config";
-import { logger } from "$lib/server/logger";
-import { requireAdmin } from "$lib/server/admin";
-import { FETCH_BACKENDS, configuredBackend } from "$lib/server/fetching";
-import { probePlaywrightHealth } from "$lib/server/fetching/playwright";
+import { config } from "#lib/server/config.ts";
+import { logger } from "#lib/server/logger.ts";
+import { requireAdmin } from "#lib/server/admin.ts";
+import { FETCH_BACKENDS, configuredBackend } from "#lib/server/fetching/index.ts";
+import { probePlaywrightHealth } from "#lib/server/fetching/playwright.ts";
 
 const body = z.object({ backend: z.enum(FETCH_BACKENDS) });
 

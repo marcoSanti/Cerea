@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import LucideTriangleAlert from "~icons/lucide/triangle-alert";
 	import LucideRotateCw from "~icons/lucide/rotate-cw";
 	import ModelEffortPicker from "./ModelEffortPicker.svelte";
-	import type { ProviderRecovery, ProviderRefusal } from "$lib/utils/providerCredit";
+	import type { ProviderRecovery, ProviderRefusal } from "#lib/utils/providerCredit.ts";
 
 	interface Props {
 		refusal: ProviderRefusal;

@@ -1,12 +1,15 @@
 import type { RequestHandler } from "./$types";
-import { authCondition } from "$lib/server/auth";
-import { collections } from "$lib/server/database";
-import { WithheldDeliverableError, downloadDeliverable } from "$lib/server/execution/deliverables";
-import { officeFileName } from "$lib/server/office/gotenberg";
-import { previewOwner } from "$lib/server/office/previewStore";
-import { previewResponse } from "$lib/server/office/previewResponse";
+import { authCondition } from "#lib/server/auth.ts";
+import { collections } from "#lib/server/database.ts";
+import {
+	WithheldDeliverableError,
+	downloadDeliverable,
+} from "#lib/server/execution/deliverables.ts";
+import { officeFileName } from "#lib/server/office/gotenberg.ts";
+import { previewOwner } from "#lib/server/office/previewStore.ts";
+import { previewResponse } from "#lib/server/office/previewResponse.ts";
 import { error } from "@sveltejs/kit";
-import { withheldMessage } from "$lib/server/files/downloadFile";
+import { withheldMessage } from "#lib/server/files/downloadFile.ts";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
 

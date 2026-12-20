@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PER_CLASS_DEFAULTS } from "$lib/types/AgentReview";
+import { PER_CLASS_DEFAULTS } from "#lib/types/AgentReview.ts";
 import {
 	classRows,
 	expectationLine,

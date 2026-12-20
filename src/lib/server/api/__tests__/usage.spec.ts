@@ -1,13 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import superjson from "superjson";
-import { ready } from "$lib/server/database";
+import { ready } from "#lib/server/database.ts";
 import { createTestLocals } from "./testHelpers";
-import { testRequest } from "$lib/server/__tests__/testRequest";
-import type { UsageProvider, UsageReport } from "$lib/server/usage/types";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
+import type { UsageProvider, UsageReport } from "#lib/server/usage/types.ts";
 
 const providersState = vi.hoisted(() => ({ providers: [] as UsageProvider[] }));
 
-vi.mock("$lib/server/usage/registry", () => ({
+vi.mock("#lib/server/usage/registry.ts", () => ({
 	get usageProviders() {
 		return providersState.providers;
 	},

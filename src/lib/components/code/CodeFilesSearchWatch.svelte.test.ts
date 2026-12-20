@@ -1,10 +1,10 @@
-import { clearFileTabs } from "$lib/stores/codeFileTabs";
+import { clearFileTabs } from "#lib/stores/codeFileTabs.ts";
 import CodeFiles from "./CodeFiles.svelte";
 import { render } from "vitest-browser-svelte";
 import { userEvent } from "vitest/browser";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import type { FileEntry, FilesReadResult } from "$lib/types/machineProtocol";
-import { FileConflictError } from "$lib/codeApi";
+import type { FileEntry, FilesReadResult } from "#lib/types/machineProtocol.ts";
+import { FileConflictError } from "#lib/codeApi.ts";
 
 /**
  * Quick open, search in files and the live refresh inside the explorer
@@ -29,7 +29,7 @@ const watch = vi.hoisted(() => ({
 	}>,
 }));
 
-vi.mock("$lib/codeApi", () => ({
+vi.mock("#lib/codeApi.ts", () => ({
 	CodeApiError: class CodeApiError extends Error {
 		status = 500;
 	},
@@ -51,7 +51,7 @@ vi.mock("$lib/codeApi", () => ({
 	workspaceFileZipUrl: () => "",
 	workspaceFileRawUrl: () => "",
 }));
-vi.mock("$lib/utils/codeFileWatch", () => ({
+vi.mock("#lib/utils/codeFileWatch.ts", () => ({
 	watchWorkspaceFiles: (options: {
 		paths: string[];
 		onChange: (c: { paths: string[]; overflow: boolean }) => void;

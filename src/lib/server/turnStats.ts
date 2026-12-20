@@ -17,7 +17,7 @@ import type {
 	RedactionValue,
 	TurnRedaction,
 	TurnStats,
-} from "$lib/types/TurnStats";
+} from "#lib/types/TurnStats.ts";
 
 export const REDACTION_SUMMARY_HEADER = "x-pystino-redaction-summary";
 export const REDACTION_VALUES_HEADER = "x-pystino-redaction-values";

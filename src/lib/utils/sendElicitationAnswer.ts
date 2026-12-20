@@ -1,7 +1,7 @@
-import { m } from "$lib/paraglide/messages";
+import { m } from "#lib/paraglide/messages.js";
 import { base } from "$app/paths";
-import { elicitationToResume } from "$lib/stores/elicitationResume";
-import type { ElicitationAction, ElicitationValue } from "$lib/types/McpElicitation";
+import { elicitationToResume } from "#lib/stores/elicitationResume.ts";
+import type { ElicitationAction, ElicitationValue } from "#lib/types/McpElicitation.ts";
 
 /** Shared, so neither answer path can forget to ask for the parked run to be continued. */
 export async function sendElicitationAnswer({

@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import type { ProviderRecovery } from "$lib/utils/providerCredit";
-	import { modelLabel, settingsModelId } from "$lib/utils/customModelEntries";
-	import type { Message } from "$lib/types/Message";
+	import { m } from "#lib/paraglide/messages.js";
+	import type { ProviderRecovery } from "#lib/utils/providerCredit.ts";
+	import { modelLabel, settingsModelId } from "#lib/utils/customModelEntries.ts";
+	import type { Message } from "#lib/types/Message.ts";
 	import { onDestroy, tick, untrack } from "svelte";
 	import LucideArrowLeft from "~icons/lucide/arrow-left";
 
@@ -11,19 +11,19 @@
 	import TrackioPane from "./TrackioPane.svelte";
 	import DeliverablesPanel from "./DeliverablesPanel.svelte";
 	import BackgroundTaskPane from "./BackgroundTaskPane.svelte";
-	import { collectArtifacts, splitArtifactSegments } from "$lib/utils/artifacts";
-	import { MessageUpdateType, type MessageArtifactDraftUpdate } from "$lib/types/MessageUpdate";
-	import { setArtifactsContext } from "$lib/utils/artifactsContext";
-	import { collectTrackioDashboards } from "$lib/utils/trackio";
-	import { trackioStatus } from "$lib/stores/trackioStatus.svelte";
-	import { collectFileArtifacts, withLiveRunFiles } from "$lib/utils/fileArtifacts";
-	import { prunedVersions } from "$lib/stores/prunedVersions.svelte";
-	import { clientArtifactEdits } from "$lib/stores/artifactEdits.svelte";
-	import { runFiles } from "$lib/stores/runFiles.svelte";
-	import { collectPaneItems } from "$lib/utils/paneItems";
-	import { collectAgentSessions } from "$lib/utils/agentSessions";
-	import { sidePane } from "$lib/stores/sidePane.svelte";
-	import { DESKTOP_MEDIA_QUERY } from "$lib/utils/isDesktop.svelte";
+	import { collectArtifacts, splitArtifactSegments } from "#lib/utils/artifacts.ts";
+	import { MessageUpdateType, type MessageArtifactDraftUpdate } from "#lib/types/MessageUpdate.ts";
+	import { setArtifactsContext } from "#lib/utils/artifactsContext.ts";
+	import { collectTrackioDashboards } from "#lib/utils/trackio.ts";
+	import { trackioStatus } from "#lib/stores/trackioStatus.svelte.ts";
+	import { collectFileArtifacts, withLiveRunFiles } from "#lib/utils/fileArtifacts.ts";
+	import { prunedVersions } from "#lib/stores/prunedVersions.svelte.ts";
+	import { clientArtifactEdits } from "#lib/stores/artifactEdits.svelte.ts";
+	import { runFiles } from "#lib/stores/runFiles.svelte.ts";
+	import { collectPaneItems } from "#lib/utils/paneItems.ts";
+	import { collectAgentSessions } from "#lib/utils/agentSessions.ts";
+	import { sidePane } from "#lib/stores/sidePane.svelte.ts";
+	import { DESKTOP_MEDIA_QUERY } from "#lib/utils/isDesktop.svelte.ts";
 
 	import IconArrowUp from "~icons/lucide/arrow-up";
 	import IconMic from "~icons/lucide/mic";
@@ -32,81 +32,81 @@
 	import ChatInput from "./ChatInput.svelte";
 	import AskQuestion from "./AskQuestion.svelte";
 	import LucideX from "~icons/lucide/x";
-	import { firstQuestionFor } from "$lib/stores/pendingQuestion";
-	import { shouldShowPendingPlaceholder } from "$lib/utils/pendingPlaceholder";
+	import { firstQuestionFor } from "#lib/stores/pendingQuestion.ts";
+	import { shouldShowPendingPlaceholder } from "#lib/utils/pendingPlaceholder.ts";
 	import VoiceRecorder from "./VoiceRecorder.svelte";
 	import {
 		insertTranscript,
 		recordingAnchor,
 		transcribeRecording,
-	} from "$lib/utils/transcribeRecording";
-	import type { DictationAnchor } from "$lib/utils/dictation";
-	import { DictationWriter } from "$lib/utils/liveDictation";
+	} from "#lib/utils/transcribeRecording.ts";
+	import type { DictationAnchor } from "#lib/utils/dictation.ts";
+	import { DictationWriter } from "#lib/utils/liveDictation.ts";
 	import StopGeneratingBtn from "../StopGeneratingBtn.svelte";
-	import type { Model } from "$lib/types/Model";
+	import type { Model } from "#lib/types/Model.ts";
 	import FileDropzone from "./FileDropzone.svelte";
 	import { base } from "$app/paths";
 	import ChatMessageColumn from "./ChatMessageColumn.svelte";
 	import ArtifactEditCard from "./ArtifactEditCard.svelte";
-	import { userEditPlacements } from "$lib/utils/userEditCards";
+	import { userEditPlacements } from "#lib/utils/userEditCards.ts";
 	import ModelEffortPicker from "./ModelEffortPicker.svelte";
 	import {
 		chatEffort,
 		readRecent,
 		withRecent,
 		RECENT_MODELS_KEY,
-	} from "$lib/utils/modelEffortPicker";
+	} from "#lib/utils/modelEffortPicker.ts";
 	import { browser } from "$app/environment";
 	import SystemPromptModal from "../SystemPromptModal.svelte";
 	import ChatIntroduction from "./ChatIntroduction.svelte";
 	import ChatStarters from "./ChatStarters.svelte";
 	import ComposerFileChips from "./ComposerFileChips.svelte";
-	import NeedsYouInbox from "$lib/components/code/NeedsYouInbox.svelte";
-	import { codeReauth } from "$lib/stores/codeReauth.svelte";
-	import { useCodeDevicePoll } from "$lib/stores/codeDeviceList.svelte";
-	import { agentSessionsOf } from "$lib/utils/agentSessionsOf";
-	import { FileDrag } from "$lib/utils/fileDrag.svelte";
-	import { pastedAttachments } from "$lib/utils/composerFiles";
-	import { chatDraftKey } from "$lib/utils/composerDraft";
-	import { setAppMessageSink, createSuggestionGate } from "$lib/utils/appMessageDraft";
+	import NeedsYouInbox from "#lib/components/code/NeedsYouInbox.svelte";
+	import { codeReauth } from "#lib/stores/codeReauth.svelte.ts";
+	import { useCodeDevicePoll } from "#lib/stores/codeDeviceList.svelte.ts";
+	import { agentSessionsOf } from "#lib/utils/agentSessionsOf.ts";
+	import { FileDrag } from "#lib/utils/fileDrag.svelte.ts";
+	import { pastedAttachments } from "#lib/utils/composerFiles.ts";
+	import { chatDraftKey } from "#lib/utils/composerDraft.ts";
+	import { setAppMessageSink, createSuggestionGate } from "#lib/utils/appMessageDraft.ts";
 	import AppSuggestionChip from "./AppSuggestionChip.svelte";
-	import { useSettingsStore } from "$lib/stores/settings";
-	import { error } from "$lib/stores/errors";
+	import { useSettingsStore } from "#lib/stores/settings.ts";
+	import { error } from "#lib/stores/errors.ts";
 	import ModelSwitch from "./ModelSwitch.svelte";
 	import ModelPicker from "./ModelPicker.svelte";
 	import {
 		exportConversation as exportConversationStore,
 		type ExportConversationOptions,
-	} from "$lib/stores/exportConversation";
-	import { exportConversationToJson } from "$lib/utils/exportConversationJson";
+	} from "#lib/stores/exportConversation.ts";
+	import { exportConversationToJson } from "#lib/utils/exportConversationJson.ts";
 	import LucidePanelRight from "~icons/lucide/panel-right";
 	import {
 		downloadMarkdown,
 		downloadText,
 		exportConversationToMarkdown,
 		exportFilename,
-	} from "$lib/utils/exportConversationMarkdown";
+	} from "#lib/utils/exportConversationMarkdown.ts";
 	import FeatureAnnouncementToast from "../FeatureAnnouncementToast.svelte";
-	import { getActiveAnnouncement } from "$lib/utils/featureAnnouncements";
-	import { usePublicConfig } from "$lib/utils/PublicConfig.svelte";
-	import { pendingComposerPayload } from "$lib/stores/pendingComposerPayload";
-	import { fileMatchesAllowlist, mimeMatchesAllowlist } from "$lib/utils/mimeMatch";
-	import { useConversationsStore } from "$lib/stores/conversations.svelte";
+	import { getActiveAnnouncement } from "#lib/utils/featureAnnouncements.ts";
+	import { usePublicConfig } from "#lib/utils/PublicConfig.svelte.ts";
+	import { pendingComposerPayload } from "#lib/stores/pendingComposerPayload.ts";
+	import { fileMatchesAllowlist, mimeMatchesAllowlist } from "#lib/utils/mimeMatch.ts";
+	import { useConversationsStore } from "#lib/stores/conversations.svelte.ts";
 	import { MediaQuery } from "svelte/reactivity";
 
-	import { isVirtualKeyboard } from "$lib/utils/isVirtualKeyboard";
-	import { requireAuthUser } from "$lib/utils/auth";
-	import { tap, error as hapticError } from "$lib/utils/haptics";
+	import { isVirtualKeyboard } from "#lib/utils/isVirtualKeyboard.ts";
+	import { requireAuthUser } from "#lib/utils/auth.ts";
+	import { tap, error as hapticError } from "#lib/utils/haptics.ts";
 	import { page } from "$app/state";
-	import { safeInvalidate } from "$lib/utils/safeInvalidate";
-	import { learnedEfforts } from "$lib/stores/learnedEfforts";
+	import { safeInvalidate } from "#lib/utils/safeInvalidate.ts";
+	import { learnedEfforts } from "#lib/stores/learnedEfforts.ts";
 	import {
 		isReasoningEffort,
 		menuEfforts,
 		nearestEffort,
 		type ReasoningEffort,
-	} from "$lib/utils/reasoningEfforts";
-	import { UrlDependency } from "$lib/types/UrlDependency";
+	} from "#lib/utils/reasoningEfforts.ts";
+	import { UrlDependency } from "#lib/types/UrlDependency.ts";
 
 	// Only this conversation's question; the store outlives a navigation by a tick.
 	let questionStore = $derived(firstQuestionFor(page.params.id));
@@ -637,7 +637,7 @@
 		IMAGE_MIME_ALLOWLIST_DEFAULT,
 		DOCUMENT_MIME_ALLOWLIST,
 		AUDIO_MIME_ALLOWLIST,
-	} from "$lib/constants/mime";
+	} from "#lib/constants/mime.ts";
 
 	let activeMimeTypes = $derived(
 		Array.from(

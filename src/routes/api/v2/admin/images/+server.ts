@@ -5,8 +5,8 @@
  */
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 
-import { requireAdmin } from "$lib/server/admin";
-import { logger } from "$lib/server/logger";
+import { requireAdmin } from "#lib/server/admin.ts";
+import { logger } from "#lib/server/logger.ts";
 import {
 	envImageModel,
 	imageAskFirst,
@@ -15,7 +15,7 @@ import {
 	resolveImage,
 	storedImageModel,
 	writeImageConfig,
-} from "$lib/server/imageGeneration";
+} from "#lib/server/imageGeneration.ts";
 
 async function status(token: string | undefined) {
 	const probe = token

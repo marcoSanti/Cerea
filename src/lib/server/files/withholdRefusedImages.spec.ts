@@ -6,14 +6,14 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
 
-import { collections, ready } from "$lib/server/database";
-import type { Conversation } from "$lib/types/Conversation";
-import type { Message, MessageFile } from "$lib/types/Message";
+import { collections, ready } from "#lib/server/database.ts";
+import type { Conversation } from "#lib/types/Conversation.ts";
+import type { Message, MessageFile } from "#lib/types/Message.ts";
 import { downloadFile, openFile } from "./downloadFile";
 import { uploadFile } from "./uploadFile";
 import { deleteConversationAttachments } from "./deleteConversationAttachments";
 import { withholdRefusedImages } from "./withholdRefusedImages";
-import { planAttachments } from "$lib/utils/execution/attachmentNames";
+import { planAttachments } from "#lib/utils/execution/attachmentNames.ts";
 
 const PNG = () =>
 	new File([Buffer.from("\x89PNG\r\n\x1a\n pixels of a face")], "face.png", { type: "image/png" });

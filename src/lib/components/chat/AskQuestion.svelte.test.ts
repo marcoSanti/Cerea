@@ -1,8 +1,8 @@
 import AskQuestion from "./AskQuestion.svelte";
 import { render } from "vitest-browser-svelte";
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
-import { clearQuestionDraft } from "$lib/stores/pendingQuestion";
-import type { ElicitationField, ElicitationRequestPayload } from "$lib/types/McpElicitation";
+import { clearQuestionDraft } from "#lib/stores/pendingQuestion.ts";
+import type { ElicitationField, ElicitationRequestPayload } from "#lib/types/McpElicitation.ts";
 
 let sent: Array<Record<string, unknown>>;
 

@@ -1,30 +1,33 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { goto, replaceState } from "$app/navigation";
-	import { takeAbandonedFirstChat } from "$lib/stores/abandonedChat";
+	import { takeAbandonedFirstChat } from "#lib/stores/abandonedChat.ts";
 	import { base } from "$app/paths";
 	import { page } from "$app/state";
-	import { usePublicConfig } from "$lib/utils/PublicConfig.svelte";
+	import { usePublicConfig } from "#lib/utils/PublicConfig.svelte.ts";
 
 	const publicConfig = usePublicConfig();
 
-	import ChatWindow from "$lib/components/chat/ChatWindow.svelte";
-	import { ERROR_MESSAGES, error } from "$lib/stores/errors";
-	import { storePendingFiles } from "$lib/utils/pendingFiles";
+	import ChatWindow from "#lib/components/chat/ChatWindow.svelte";
+	import { ERROR_MESSAGES, error } from "#lib/stores/errors.ts";
+	import { storePendingFiles } from "#lib/utils/pendingFiles.ts";
 	import superjson from "superjson";
-	import { seedPendingConversation, type ConversationData } from "$lib/utils/pendingConversation";
-	import { useSettingsStore } from "$lib/stores/settings.js";
-	import { useConversationsStore } from "$lib/stores/conversations.svelte";
-	import { findCurrentModel } from "$lib/utils/models";
-	import { sanitizeUrlParam } from "$lib/utils/urlParams";
+	import {
+		seedPendingConversation,
+		type ConversationData,
+	} from "#lib/utils/pendingConversation.ts";
+	import { useSettingsStore } from "#lib/stores/settings.ts";
+	import { useConversationsStore } from "#lib/stores/conversations.svelte.ts";
+	import { findCurrentModel } from "#lib/utils/models.ts";
+	import { sanitizeUrlParam } from "#lib/utils/urlParams.ts";
 	import { onMount, tick } from "svelte";
-	import { loading } from "$lib/stores/loading.js";
-	import { loadAttachmentsFromUrls } from "$lib/utils/loadAttachmentsFromUrls";
-	import { requireAuthUser } from "$lib/utils/auth";
-	import AgentsFirstRun from "$lib/components/code/AgentsFirstRun.svelte";
-	import { codeNav } from "$lib/stores/codeNav.svelte";
-	import { codeDeviceList } from "$lib/stores/codeDeviceList.svelte";
-	import { codeReauth } from "$lib/stores/codeReauth.svelte";
+	import { loading } from "#lib/stores/loading.ts";
+	import { loadAttachmentsFromUrls } from "#lib/utils/loadAttachmentsFromUrls.ts";
+	import { requireAuthUser } from "#lib/utils/auth.ts";
+	import AgentsFirstRun from "#lib/components/code/AgentsFirstRun.svelte";
+	import { codeNav } from "#lib/stores/codeNav.svelte.ts";
+	import { codeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
+	import { codeReauth } from "#lib/stores/codeReauth.svelte.ts";
 
 	let { data } = $props();
 

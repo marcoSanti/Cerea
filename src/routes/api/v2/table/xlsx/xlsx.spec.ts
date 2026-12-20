@@ -5,7 +5,7 @@ const docs = vi.hoisted(() => ({
 	create: vi.fn(),
 }));
 
-vi.mock("$lib/server/documents/client", () => {
+vi.mock("#lib/server/documents/client.ts", () => {
 	class DocumentsError extends Error {
 		constructor(
 			readonly kind: string,
@@ -22,7 +22,7 @@ vi.mock("$lib/server/documents/client", () => {
 });
 
 import { GET, POST } from "./+server";
-import { DocumentsError } from "$lib/server/documents/client";
+import { DocumentsError } from "#lib/server/documents/client.ts";
 
 const post = (body: unknown, locals: object = { sessionId: "s" }) =>
 	POST({

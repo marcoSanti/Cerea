@@ -1,11 +1,11 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import { sidePane } from "$lib/stores/sidePane.svelte";
-	import { subscribeToTheme } from "$lib/switchTheme";
+	import { m } from "#lib/paraglide/messages.js";
+	import { sidePane } from "#lib/stores/sidePane.svelte.ts";
+	import { subscribeToTheme } from "#lib/switchTheme.ts";
 	import SidePane from "./SidePane.svelte";
 
-	import type { PaneItem } from "$lib/utils/paneItems";
-	import { TRACKIO_FRAME_SANDBOX } from "$lib/utils/trackio";
+	import type { PaneItem } from "#lib/utils/paneItems.ts";
+	import { TRACKIO_FRAME_SANDBOX } from "#lib/utils/trackio.ts";
 	import PaneItemNav from "./PaneItemNav.svelte";
 
 	import LucideChartLine from "~icons/lucide/chart-line";
@@ -21,7 +21,7 @@
 	 * backend, which `PREVIEW_SANDBOX` deliberately withholds from artifacts.
 	 * Granting it here is safe precisely because the framed origin is never
 	 * chat-ui's — `*.hf.space` only, enforced when the URL is extracted (see
-	 * `$lib/utils/trackio`). What the sandbox still buys us is the default deny
+	 * `#lib/utils/trackio.ts`). What the sandbox still buys us is the default deny
 	 * on top-level navigation: an embedded Space cannot navigate the tab away.
 	 */
 
@@ -73,7 +73,7 @@
 	 *   is rare enough that matching the app is worth it.
 	 *
 	 * Built through `URLSearchParams` rather than string concatenation because the
-	 * extracted URL may already carry a query (see `$lib/utils/trackio`).
+	 * extracted URL may already carry a query (see `#lib/utils/trackio.ts`).
 	 */
 	let frameUrl = $derived.by(() => {
 		if (!dashboard) return undefined;

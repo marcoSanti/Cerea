@@ -1,8 +1,8 @@
 import { error, type RequestHandler } from "@sveltejs/kit";
-import { resolveModel } from "$lib/server/api/utils/resolveModel";
-import { collections } from "$lib/server/database";
-import { guardAnonymousSettingsRow } from "$lib/server/anonymousSettings";
-import { authCondition } from "$lib/server/auth";
+import { resolveModel } from "#lib/server/api/utils/resolveModel.ts";
+import { collections } from "#lib/server/database.ts";
+import { guardAnonymousSettingsRow } from "#lib/server/anonymousSettings.ts";
+import { authCondition } from "#lib/server/auth.ts";
 
 export const POST: RequestHandler = async ({ params, locals, getClientAddress }) => {
 	if (!locals.sessionId) {

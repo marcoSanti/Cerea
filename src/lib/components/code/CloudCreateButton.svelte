@@ -5,9 +5,9 @@
 	sign-in has to be renewed first (the notice says so, with its action).
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import LucideCloud from "~icons/lucide/cloud";
-	import { cloud, createCloud } from "$lib/stores/cloudEnvironments.svelte";
+	import { cloud, createCloud } from "#lib/stores/cloudEnvironments.svelte.ts";
 
 	interface Props {
 		/** `header`: the small button beside Pair; `empty`: the full-width one under it. */

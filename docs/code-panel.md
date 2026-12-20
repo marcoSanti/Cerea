@@ -832,7 +832,7 @@ The rules:
   a pending device answers 409; a malformed key answers 400.
 
 From the browser, `uploadComposerFiles(endpoint, messageId, files)` in
-`$lib/utils/composerFiles` does this and throws the server's message on
+`#lib/utils/composerFiles` does this and throws the server's message on
 refusal.
 
 #### 2. Keep the `MessageFile` references
@@ -876,7 +876,7 @@ MIME allowlist:
   today;
 - **pasting**: `pastedAttachments(clipboardData, {mimeTypes, directPaste})`,
   which turns a long paste into a clipboard chip and filters pasted files;
-- **dropping**: `FileDrag` (`$lib/utils/fileDrag.svelte`) on
+- **dropping**: `FileDrag` (`#lib/utils/fileDrag.svelte`) on
   `<svelte:window ondragenter ondragleave>`, plus `FileDropzone` with
   `bind:onDrag={drag.active}`;
 - **chips**: `ComposerFileChips`, with a bindable `files`.

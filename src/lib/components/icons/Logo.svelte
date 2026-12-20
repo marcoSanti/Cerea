@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { usePublicConfig } from "$lib/utils/PublicConfig.svelte";
+	import { usePublicConfig } from "#lib/utils/PublicConfig.svelte.ts";
 	import { RIDGE_PATH, RIDGE_VIEWBOX } from "./ridgePath";
 
 	const publicConfig = usePublicConfig();

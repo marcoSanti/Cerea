@@ -2,13 +2,13 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 
 const gatewayGetMock: ReturnType<typeof vi.fn> = vi.fn();
 
-vi.mock("$lib/server/gatewayServer", () => ({
+vi.mock("#lib/server/gatewayServer.ts", () => ({
 	gateway: { get: gatewayGetMock, post: vi.fn(), del: vi.fn() },
 }));
 
 const consoleState = vi.hoisted(() => ({ allowed: true }));
 
-vi.mock("$lib/server/codeEnabled", () => ({
+vi.mock("#lib/server/codeEnabled.ts", () => ({
 	consoleAllowedFor: async () => consoleState.allowed,
 }));
 
@@ -17,7 +17,7 @@ const configState = vi.hoisted(() => ({
 	baseUrl: "https://gateway.example/v1",
 }));
 
-vi.mock("$lib/server/config", () => ({
+vi.mock("#lib/server/config.ts", () => ({
 	config: {
 		get CHAT_USAGE_ENABLED() {
 			return configState.usageEnabled;

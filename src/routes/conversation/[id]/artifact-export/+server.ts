@@ -1,15 +1,15 @@
-import { authCondition } from "$lib/server/auth";
-import { collections } from "$lib/server/database";
-import { withArtifactEdits } from "$lib/server/artifactEdits/rows";
-import { DocumentExportError, makeDocumentFile } from "$lib/server/artifactEdits/exportDocument";
-import { noteRunProducer, storeDeliverable } from "$lib/server/execution/deliverables";
-import { collectArtifacts, type ArtifactVersion } from "$lib/utils/artifacts";
+import { authCondition } from "#lib/server/auth.ts";
+import { collections } from "#lib/server/database.ts";
+import { withArtifactEdits } from "#lib/server/artifactEdits/rows.ts";
+import { DocumentExportError, makeDocumentFile } from "#lib/server/artifactEdits/exportDocument.ts";
+import { noteRunProducer, storeDeliverable } from "#lib/server/execution/deliverables.ts";
+import { collectArtifacts, type ArtifactVersion } from "#lib/utils/artifacts.ts";
 import {
 	MessageCodeExecutionUpdateType,
 	MessageUpdateType,
 	type MessageCodeExecutionOutputsUpdate,
-} from "$lib/types/MessageUpdate";
-import type { Message } from "$lib/types/Message";
+} from "#lib/types/MessageUpdate.ts";
+import type { Message } from "#lib/types/Message.ts";
 import { error, json } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
 import { z } from "zod";

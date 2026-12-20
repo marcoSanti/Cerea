@@ -15,8 +15,8 @@ const configState = vi.hoisted(() => ({
 	codeAgentsEnabled: undefined as boolean | undefined,
 }));
 
-vi.mock("$lib/server/config", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("$lib/server/config")>();
+vi.mock("#lib/server/config.ts", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("#lib/server/config.ts")>();
 	return {
 		...actual,
 		get config() {
@@ -52,12 +52,12 @@ vi.mock("$lib/server/config", async (importOriginal) => {
 
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import superjson from "superjson";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import { createTestLocals, createTestUser, cleanupTestData } from "./testHelpers";
-import { testRequest } from "$lib/server/__tests__/testRequest";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
 import { GET as featureFlagsGET } from "../../../../routes/api/v2/feature-flags/+server";
 import { GET as publicConfigGET } from "../../../../routes/api/v2/public-config/+server";
-import type { FeatureFlags } from "$lib/server/api/types";
+import type { FeatureFlags } from "#lib/server/api/types.ts";
 
 async function parseResponse<T = unknown>(res: Response): Promise<T> {
 	return superjson.parse(await res.text()) as T;

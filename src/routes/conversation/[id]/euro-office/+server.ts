@@ -2,17 +2,17 @@ import type { RequestHandler } from "./$types";
 import { error, json } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { authCondition } from "$lib/server/auth";
-import { collections } from "$lib/server/database";
-import { statFile } from "$lib/server/files/downloadFile";
-import { euroOfficeConfig } from "$lib/server/euroOffice/config";
-import { isTurnAlive } from "$lib/server/generation/turnLog";
-import { euroOfficeHealth } from "$lib/server/euroOffice/health";
-import { buildEditorSession } from "$lib/server/euroOffice/session";
-import { attachmentShaOf, latestVersionOf, officeExtension } from "$lib/server/euroOffice/store";
-import { addSession, ensureLive, getLive } from "$lib/server/documents/live/liveDocument";
-import { lockActive } from "$lib/server/documents/live/turnLock";
-import { documentKey } from "$lib/server/euroOffice/tokens";
+import { authCondition } from "#lib/server/auth.ts";
+import { collections } from "#lib/server/database.ts";
+import { statFile } from "#lib/server/files/downloadFile.ts";
+import { euroOfficeConfig } from "#lib/server/euroOffice/config.ts";
+import { isTurnAlive } from "#lib/server/generation/turnLog.ts";
+import { euroOfficeHealth } from "#lib/server/euroOffice/health.ts";
+import { buildEditorSession } from "#lib/server/euroOffice/session.ts";
+import { attachmentShaOf, latestVersionOf, officeExtension } from "#lib/server/euroOffice/store.ts";
+import { addSession, ensureLive, getLive } from "#lib/server/documents/live/liveDocument.ts";
+import { lockActive } from "#lib/server/documents/live/turnLock.ts";
+import { documentKey } from "#lib/server/euroOffice/tokens.ts";
 
 const body = z.object({
 	name: z.string().min(1).max(512),

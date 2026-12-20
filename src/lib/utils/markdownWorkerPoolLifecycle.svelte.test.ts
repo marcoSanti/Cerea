@@ -11,7 +11,7 @@ type FakeWorkerHandle = {
 };
 const workers = vi.hoisted(() => [] as FakeWorkerHandle[]);
 
-vi.mock("$lib/workers/markdownWorker?worker", () => ({
+vi.mock("#lib/workers/markdownWorker.ts?worker", () => ({
 	default: class FakeWorker {
 		onmessage: ((event: MessageEvent) => void) | null = null;
 		onerror: ((event: Event) => void) | null = null;

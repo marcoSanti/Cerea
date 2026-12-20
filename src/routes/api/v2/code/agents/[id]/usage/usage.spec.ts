@@ -2,8 +2,8 @@ import superjson from "superjson";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
 const usageMock = vi.hoisted(() => vi.fn());
-vi.mock("$lib/server/code/sessionUsage", () => ({ sessionGatewayUsage: usageMock }));
-vi.mock("$lib/server/codeDevices", () => ({
+vi.mock("#lib/server/code/sessionUsage.ts", () => ({ sessionGatewayUsage: usageMock }));
+vi.mock("#lib/server/codeDevices.ts", () => ({
 	requireCodeAgents: vi.fn(async () => undefined),
 	getPairedDevice: vi.fn(async () => ({ _id: { toString: () => "dev" } })),
 }));

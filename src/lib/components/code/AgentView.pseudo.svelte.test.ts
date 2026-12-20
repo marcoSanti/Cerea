@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page as browserPage } from "vitest/browser";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
-import { unbracketedText } from "$lib/components/__tests__/pseudoText";
-import { m } from "$lib/paraglide/messages";
-import { overwriteGetLocale } from "$lib/paraglide/runtime.js";
-import { codeDeviceList } from "$lib/stores/codeDeviceList.svelte";
-import { sidePane } from "$lib/stores/sidePane.svelte";
-import { clearTranscripts } from "$lib/stores/agentTranscriptCache";
-import type { AgentStreamUpdate } from "$lib/types/CodeAgent";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
+import { unbracketedText } from "#lib/components/__tests__/pseudoText.ts";
+import { m } from "#lib/paraglide/messages.js";
+import { overwriteGetLocale } from "#lib/paraglide/runtime.js";
+import { codeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
+import { sidePane } from "#lib/stores/sidePane.svelte.ts";
+import { clearTranscripts } from "#lib/stores/agentTranscriptCache.ts";
+import type { AgentStreamUpdate } from "#lib/types/CodeAgent.ts";
 import AgentView from "./AgentView.svelte";
 
 /** The machine is a fake: an empty history, and a snapshot the header can draw. */
@@ -17,7 +17,7 @@ vi.mock("$env/dynamic/public", () => ({
 	env: { PUBLIC_APP_ASSETS: "chatui", PUBLIC_APP_NAME: "chat-ui" },
 }));
 
-vi.mock("$lib/codeAgentStream", () => ({
+vi.mock("#lib/codeAgentStream.ts", () => ({
 	agentStreamUrl: () => "",
 	async *codeAgentStream(_device: string, _agent: string, signal: AbortSignal) {
 		await new Promise<void>((resolve) => {
@@ -29,8 +29,8 @@ vi.mock("$lib/codeAgentStream", () => ({
 	},
 }));
 
-vi.mock("$lib/codeApi", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/codeApi")>()),
+vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/codeApi.ts")>()),
 	getAgent: async () => ({
 		agent: {
 			id: "a1",

@@ -1,5 +1,5 @@
 import { SCAN_PAGE_MARKER } from "./extractDocument";
-import type { MessageFile } from "$lib/types/Message";
+import type { MessageFile } from "#lib/types/Message.ts";
 
 type PageImages = NonNullable<MessageFile["pageImages"]>;
 

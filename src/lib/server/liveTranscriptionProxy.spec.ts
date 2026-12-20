@@ -12,7 +12,7 @@ const state = vi.hoisted(() => ({
 	recorder: true,
 }));
 
-vi.mock("$lib/server/config", () => ({
+vi.mock("#lib/server/config.ts", () => ({
 	config: {
 		get PUBLIC_ORIGIN() {
 			return "https://chat.example";
@@ -22,17 +22,17 @@ vi.mock("$lib/server/config", () => ({
 		},
 	},
 }));
-vi.mock("$lib/server/auth", () => ({
+vi.mock("#lib/server/auth.ts", () => ({
 	authenticateRequest: vi.fn(async (cookies: { get(name: string): string | undefined }) =>
 		cookies.get("session") === "good" ? state.auth : { user: undefined }
 	),
 }));
-vi.mock("$lib/server/dictation", () => ({ recorderAllowed: () => state.recorder }));
-vi.mock("$lib/server/transcription", () => ({
+vi.mock("#lib/server/dictation.ts", () => ({ recorderAllowed: () => state.recorder }));
+vi.mock("#lib/server/transcription.ts", () => ({
 	resolveLiveTranscriptionModel: vi.fn(async () => state.model),
 }));
 const log = vi.hoisted(() => ({ info: vi.fn(), warn: vi.fn() }));
-vi.mock("$lib/server/logger", () => ({ logger: log }));
+vi.mock("#lib/server/logger.ts", () => ({ logger: log }));
 
 const { handleLiveTranscriptionUpgrade } = await import("./liveTranscriptionProxy");
 

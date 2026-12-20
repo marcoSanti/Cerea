@@ -4,11 +4,11 @@ import ArtifactCard from "./ArtifactCard.svelte";
 import { renderWithApp } from "../__tests__/renderWithApp";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { page as browserPage } from "vitest/browser";
-import { sidePane } from "$lib/stores/sidePane.svelte";
-import { MessageUpdateType, type MessageArtifactDraftUpdate } from "$lib/types/MessageUpdate";
-import type { ArtifactRegistry, ArtifactVersion } from "$lib/utils/artifacts";
-import { artifactOpKey } from "$lib/utils/artifacts";
-import type { FileArtifactRegistry } from "$lib/utils/fileArtifacts";
+import { sidePane } from "#lib/stores/sidePane.svelte.ts";
+import { MessageUpdateType, type MessageArtifactDraftUpdate } from "#lib/types/MessageUpdate.ts";
+import type { ArtifactRegistry, ArtifactVersion } from "#lib/utils/artifacts.ts";
+import { artifactOpKey } from "#lib/utils/artifacts.ts";
+import type { FileArtifactRegistry } from "#lib/utils/fileArtifacts.ts";
 
 // The two artifact modes the panel serves:
 // - inline `<artifact>` blocks, folded into versions by `collectArtifacts`

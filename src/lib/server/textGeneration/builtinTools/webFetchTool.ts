@@ -1,9 +1,9 @@
-import { fetchPage } from "$lib/server/fetching";
-import { readablePageText } from "$lib/server/fetching/readable";
-import { detectGate, type GateKind } from "$lib/server/fetching/pageQuality";
-import { extractMainLinks, formatLinks } from "$lib/server/fetching/links";
-import { extractDocument } from "$lib/server/files/extractDocument";
-import { logger } from "$lib/server/logger";
+import { fetchPage } from "#lib/server/fetching/index.ts";
+import { readablePageText } from "#lib/server/fetching/readable.ts";
+import { detectGate, type GateKind } from "#lib/server/fetching/pageQuality.ts";
+import { extractMainLinks, formatLinks } from "#lib/server/fetching/links.ts";
+import { extractDocument } from "#lib/server/files/extractDocument.ts";
+import { logger } from "#lib/server/logger.ts";
 import {
 	freshWindowMs,
 	getCachedFetch,
@@ -11,9 +11,9 @@ import {
 	refreshCachedFetch,
 	sha256Hex,
 	type CacheScope,
-} from "$lib/server/webFetchCache";
+} from "#lib/server/webFetchCache.ts";
 import { canonicalUrl, isAllowedUrl, WEB_FETCH_TOOL_NAME } from "./fetchUrlUtils";
-import { toggleTrailingSlash } from "$lib/server/fetching/status";
+import { toggleTrailingSlash } from "#lib/server/fetching/status.ts";
 import type { BuiltinTool } from "./types";
 
 // A page is useful only after its markup, navigation, and boilerplate have

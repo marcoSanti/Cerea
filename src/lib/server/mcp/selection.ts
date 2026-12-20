@@ -9,10 +9,10 @@
  */
 
 import type { ObjectId } from "mongodb";
-import { logger } from "$lib/server/logger";
+import { logger } from "#lib/server/logger.ts";
 import { bearerFor } from "./oauth";
 import { resolveConnectors, type BlockedConnector, type TurnConnector } from "./turnConnectors";
-import type { McpConnector } from "$lib/types/McpConnector";
+import type { McpConnector } from "#lib/types/McpConnector.ts";
 
 export interface ResolvedServer {
 	name: string;

@@ -1,10 +1,10 @@
-import { logger } from "$lib/server/logger";
+import { logger } from "#lib/server/logger.ts";
 import {
 	MessageToolUpdateType,
 	MessageUpdateType,
 	type MessageToolErrorUpdate,
 	type MessageUpdate,
-} from "$lib/types/MessageUpdate";
+} from "#lib/types/MessageUpdate.ts";
 
 /**
  * Tool calls a turn made that never got an outcome. A call parked on the user's answer is not one

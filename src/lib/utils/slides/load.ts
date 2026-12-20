@@ -24,7 +24,7 @@ export async function loadSlidesSrcdoc(
 	const [srcdoc, deck, marked] = await Promise.all([
 		import("./srcdoc"),
 		import("./deck"),
-		import("$lib/utils/marked").catch(() => undefined),
+		import("#lib/utils/marked.ts").catch(() => undefined),
 	]);
 	const parsed = deck.parseDeck(content);
 	let logoDataUrl: string | undefined;

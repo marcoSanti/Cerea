@@ -11,8 +11,8 @@
 
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
-import type { Skill } from "$lib/types/Skill";
+import { collections, ready } from "#lib/server/database.ts";
+import type { Skill } from "#lib/types/Skill.ts";
 import { builtinSkillHash, listBuiltinSkills, resetBuiltinSkillCache } from "./builtinSkills";
 import {
 	builtinSkillStatus,

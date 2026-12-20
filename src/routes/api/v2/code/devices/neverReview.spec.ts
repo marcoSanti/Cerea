@@ -3,18 +3,18 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 
 const owner = new ObjectId();
-vi.mock("$lib/server/codeDevices", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/server/codeDevices")>()),
+vi.mock("#lib/server/codeDevices.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/server/codeDevices.ts")>()),
 	requireCodeAgents: vi.fn(async () => {}),
 }));
-vi.mock("$lib/server/code/machines", () => ({
+vi.mock("#lib/server/code/machines.ts", () => ({
 	dropMachineConnection: vi.fn(),
 	notifyDevicePaired: vi.fn(),
 	isMachineOnline: () => false,
 }));
 
-import { collections, ready } from "$lib/server/database";
-import { deviceOptedOut } from "$lib/server/agentReview";
+import { collections, ready } from "#lib/server/database.ts";
+import { deviceOptedOut } from "#lib/server/agentReview.ts";
 import { PATCH } from "./+server";
 
 beforeAll(async () => {

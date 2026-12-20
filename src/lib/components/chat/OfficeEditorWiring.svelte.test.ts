@@ -2,7 +2,7 @@ import FileArtifactView from "./FileArtifactView.svelte";
 import { render } from "vitest-browser-svelte";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { tick } from "svelte";
-import { minimalPdf } from "$lib/utils/minimalPdf";
+import { minimalPdf } from "#lib/utils/minimalPdf.ts";
 
 const state = vi.hoisted(() => ({
 	data: { euroOfficeEnabled: true } as Record<string, unknown>,

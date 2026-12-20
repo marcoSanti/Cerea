@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { MENU_CONTENT, MENU_ITEM } from "$lib/components/overlay/styles";
-	import { m } from "$lib/paraglide/messages";
+	import { MENU_CONTENT, MENU_ITEM } from "#lib/components/overlay/styles.ts";
+	import { m } from "#lib/paraglide/messages.js";
 	import { base } from "$app/paths";
 	import { page } from "$app/state";
 	import { goto } from "$app/navigation";
@@ -14,15 +14,15 @@
 	import LucideFolderInput from "~icons/lucide/folder-input";
 	import LucideArchive from "~icons/lucide/archive";
 	import LucideClock from "~icons/lucide/clock";
-	import type { ConvSidebar } from "$lib/types/ConvSidebar";
+	import type { ConvSidebar } from "#lib/types/ConvSidebar.ts";
 
-	import EditConversationModal from "$lib/components/EditConversationModal.svelte";
-	import DeleteConversationModal from "$lib/components/DeleteConversationModal.svelte";
-	import MoveToProjectModal from "$lib/components/MoveToProjectModal.svelte";
-	import { CHAT_DRAG_TYPE, chatDrag } from "$lib/stores/chatDrag.svelte";
-	import { requireAuthUser } from "$lib/utils/auth";
-	import { useArchiveConversation } from "$lib/utils/useArchiveConversation";
-	import { useActiveGenerationsStore } from "$lib/stores/activeGenerations.svelte";
+	import EditConversationModal from "#lib/components/EditConversationModal.svelte";
+	import DeleteConversationModal from "#lib/components/DeleteConversationModal.svelte";
+	import MoveToProjectModal from "#lib/components/MoveToProjectModal.svelte";
+	import { CHAT_DRAG_TYPE, chatDrag } from "#lib/stores/chatDrag.svelte.ts";
+	import { requireAuthUser } from "#lib/utils/auth.ts";
+	import { useArchiveConversation } from "#lib/utils/useArchiveConversation.ts";
+	import { useActiveGenerationsStore } from "#lib/stores/activeGenerations.svelte.ts";
 
 	const activeGenerations = useActiveGenerationsStore();
 	const archiver = useArchiveConversation();

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import NotificationSettings from "./NotificationSettings.svelte";
 
 vi.mock("$env/dynamic/public", () => ({
@@ -12,8 +12,8 @@ const client = vi.hoisted(() => ({
 	enable: vi.fn(async (_key: string) => {}),
 }));
 
-vi.mock("$lib/utils/pushClient", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/utils/pushClient")>()),
+vi.mock("#lib/utils/pushClient.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/utils/pushClient.ts")>()),
 	pushSupport: () => client.support,
 	currentSubscription: async () => client.subscription,
 	fingerprintOf: async (endpoint: string) => `fp-${endpoint}`,

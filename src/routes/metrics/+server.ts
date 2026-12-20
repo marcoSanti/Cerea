@@ -1,5 +1,5 @@
-import { config } from "$lib/server/config";
-import { MetricsServer } from "$lib/server/metrics";
+import { config } from "#lib/server/config.ts";
+import { MetricsServer } from "#lib/server/metrics.ts";
 
 export async function GET() {
 	if (config.METRICS_ENABLED !== "true") {

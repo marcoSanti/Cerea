@@ -1,4 +1,4 @@
-import { config } from "$lib/server/config";
+import { config } from "#lib/server/config.ts";
 
 /**
  * Whether `ask_user_question` joins every conversation, not only the ML

@@ -4,13 +4,13 @@ import { page } from "vitest/browser";
 import { writable } from "svelte/store";
 
 import CustomModelsManager from "./CustomModelsManager.svelte";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import {
 	unbracketedWords,
 	useEnglish,
 	usePseudoLocale,
-} from "$lib/components/__tests__/enXaManage";
-import { m } from "$lib/paraglide/messages";
+} from "#lib/components/__tests__/enXaManage.ts";
+import { m } from "#lib/paraglide/messages.js";
 
 const MODELS = [{ id: "test/glm", displayName: "GLM Flash" }];
 const EXISTING = {

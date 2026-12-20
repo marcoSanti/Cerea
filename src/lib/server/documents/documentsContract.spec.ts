@@ -12,13 +12,13 @@
  */
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
-vi.mock("$lib/server/config", () => ({ config: {} }));
-vi.mock("$lib/server/database", () => ({ collections: {} }));
-vi.mock("$lib/server/execution/deliverables", () => ({}));
-vi.mock("$lib/server/files/downloadFile", () => ({}));
+vi.mock("#lib/server/config.ts", () => ({ config: {} }));
+vi.mock("#lib/server/database.ts", () => ({ collections: {} }));
+vi.mock("#lib/server/execution/deliverables.ts", () => ({}));
+vi.mock("#lib/server/files/downloadFile.ts", () => ({}));
 
 import fixture from "./capabilities.fixture.json";
 const { createDocumentBuiltins, createFormatSpec, CREATE_SPEC_SKILL } =

@@ -8,17 +8,17 @@ import { randomUUID } from "node:crypto";
 import { WebSocketServer } from "ws";
 import { ObjectId } from "mongodb";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { collections, Database, ready } from "$lib/server/database";
-import { cleanupTestData, createTestUser } from "$lib/server/api/__tests__/testHelpers";
-import { testRequest } from "$lib/server/__tests__/testRequest";
-import { OpError, type Part, type Session } from "$lib/types/machineProtocol";
-import { MessageUpdateType } from "$lib/types/MessageUpdate";
-import { acceptMachineConnection, isMachineOnline } from "$lib/server/code/machines";
-import type { MachinePrincipal } from "$lib/server/code/machineAuth";
+import { collections, Database, ready } from "#lib/server/database.ts";
+import { cleanupTestData, createTestUser } from "#lib/server/api/__tests__/testHelpers.ts";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
+import { OpError, type Part, type Session } from "#lib/types/machineProtocol.ts";
+import { MessageUpdateType } from "#lib/types/MessageUpdate.ts";
+import { acceptMachineConnection, isMachineOnline } from "#lib/server/code/machines.ts";
+import type { MachinePrincipal } from "#lib/server/code/machineAuth.ts";
 import { PATCH as devicesPATCH } from "../../../../routes/api/v2/code/devices/+server";
 import { FakeMachine } from "../../../../../tests/fake-machine";
-import { resumeParkedToolCall } from "$lib/server/mcp/resumeElicitation";
-import { saveUserReviewSettings } from "$lib/server/agentReview";
+import { resumeParkedToolCall } from "#lib/server/mcp/resumeElicitation.ts";
+import { saveUserReviewSettings } from "#lib/server/agentReview.ts";
 import { getEnabledBuiltinTools } from "./index";
 import {
 	AGENT_READ_TOOL_NAME,
@@ -39,8 +39,8 @@ const flags = vi.hoisted(() => ({
 	codeAgents: true,
 	access: "granted" as "granted" | "refused" | "unconfirmed",
 }));
-vi.mock("$lib/server/codeEnabled", async (original) => ({
-	...(await original<typeof import("$lib/server/codeEnabled")>()),
+vi.mock("#lib/server/codeEnabled.ts", async (original) => ({
+	...(await original<typeof import("#lib/server/codeEnabled.ts")>()),
 	codeAgentsEnabled: () => flags.codeAgents,
 	codeAgentsAllowedFor: async () => true,
 	codeAgentsAccessFor: async () => flags.access,

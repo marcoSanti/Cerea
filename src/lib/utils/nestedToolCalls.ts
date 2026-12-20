@@ -3,7 +3,7 @@ import {
 	MessageUpdateType,
 	type MessageToolCallUpdate,
 	type MessageUpdate,
-} from "$lib/types/MessageUpdate";
+} from "#lib/types/MessageUpdate.ts";
 
 /**
  * Tool calls a code run made through its `tools` module (ADR 0141). Their Call update names the

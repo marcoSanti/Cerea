@@ -1,19 +1,19 @@
 import type { RequestHandler } from "@sveltejs/kit";
-import { superjsonResponse } from "$lib/server/api/utils/superjsonResponse";
-import { requireAuth } from "$lib/server/api/utils/requireAuth";
-import { collections } from "$lib/server/database";
-import { authCondition } from "$lib/server/auth";
-import type { Conversation } from "$lib/types/Conversation";
-import { CONV_NUM_PER_PAGE, MAX_TITLE_QUERY_LENGTH } from "$lib/constants/pagination";
-import { deleteConversationStorage } from "$lib/server/conversationStorage";
-import { titleSearchPattern } from "$lib/server/titleSearch";
+import { superjsonResponse } from "#lib/server/api/utils/superjsonResponse.ts";
+import { requireAuth } from "#lib/server/api/utils/requireAuth.ts";
+import { collections } from "#lib/server/database.ts";
+import { authCondition } from "#lib/server/auth.ts";
+import type { Conversation } from "#lib/types/Conversation.ts";
+import { CONV_NUM_PER_PAGE, MAX_TITLE_QUERY_LENGTH } from "#lib/constants/pagination.ts";
+import { deleteConversationStorage } from "#lib/server/conversationStorage.ts";
+import { titleSearchPattern } from "#lib/server/titleSearch.ts";
 import {
 	buildSnippet,
 	hasWholeWord,
 	textSearchString,
 	SNIPPET_MESSAGES,
 	SNIPPET_MESSAGE_CHARS,
-} from "$lib/server/contentSearch";
+} from "#lib/server/contentSearch.ts";
 
 type Row = Pick<
 	Conversation,

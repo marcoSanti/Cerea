@@ -19,9 +19,9 @@
 	`sidePane.view` is "diff"). On a phone the pane is the whole screen and Back returns from one file to the list.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { onMount, untrack } from "svelte";
-	import { sidePane } from "$lib/stores/sidePane.svelte";
+	import { sidePane } from "#lib/stores/sidePane.svelte.ts";
 	import CodeMergeView from "./CodeMergeView.svelte";
 	import LucideFileText from "~icons/lucide/file-text";
 	import LucideRefreshCw from "~icons/lucide/refresh-cw";
@@ -39,11 +39,17 @@
 		saveReviewMark,
 		writeWorkspaceFile,
 		type CodeReviewMark,
-	} from "$lib/codeApi";
-	import type { CodeChanges, CodeFileChange } from "$lib/types/CodeAgent";
-	import { applyReverts, computeHunks, pairKey, quoteBlock, type Hunk } from "$lib/utils/diffHunks";
-	import type { FileSaveBlock } from "$lib/utils/codeFiles";
-	import * as s from "$lib/components/overlay/styles";
+	} from "#lib/codeApi.ts";
+	import type { CodeChanges, CodeFileChange } from "#lib/types/CodeAgent.ts";
+	import {
+		applyReverts,
+		computeHunks,
+		pairKey,
+		quoteBlock,
+		type Hunk,
+	} from "#lib/utils/diffHunks.ts";
+	import type { FileSaveBlock } from "#lib/utils/codeFiles.ts";
+	import * as s from "#lib/components/overlay/styles.ts";
 
 	interface Props {
 		deviceId: string;

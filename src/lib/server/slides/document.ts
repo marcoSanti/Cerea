@@ -7,12 +7,12 @@
  * never from a stored record, so there is nothing here that could show one
  * user another's deck.
  */
-import { highlightCode } from "$lib/utils/marked";
-import { parseDeck, deckTitle } from "$lib/utils/slides/deck";
-import { mightHaveMath } from "$lib/utils/slides/math";
-import { buildSlidesSrcdocFrom, type PrintOptions } from "$lib/utils/slides/srcdoc";
-import { sanitizeLogo } from "$lib/utils/slides/themes";
-import { slideDefaults } from "$lib/server/slideDefaults";
+import { highlightCode } from "#lib/utils/marked.ts";
+import { parseDeck, deckTitle } from "#lib/utils/slides/deck.ts";
+import { mightHaveMath } from "#lib/utils/slides/math.ts";
+import { buildSlidesSrcdocFrom, type PrintOptions } from "#lib/utils/slides/srcdoc.ts";
+import { sanitizeLogo } from "#lib/utils/slides/themes.ts";
+import { slideDefaults } from "#lib/server/slideDefaults.ts";
 
 /** Largest deck (and logo) the print routes accept, in characters. */
 export const MAX_DECK_CHARS = 2_000_000;
@@ -30,7 +30,7 @@ export async function buildPrintDocument(
 	const parsed = parseDeck(input.content);
 	const logo = sanitizeLogo(input.logo);
 	const math = mightHaveMath(input.content)
-		? (await import("$lib/utils/slides/mathSupport")).math
+		? (await import("#lib/utils/slides/mathSupport.ts")).math
 		: undefined;
 	const html = buildSlidesSrcdocFrom(parsed, "", {
 		org: slideDefaults(),

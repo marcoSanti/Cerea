@@ -8,12 +8,12 @@
 -->
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import {
 		getScheduleGrant,
 		stopScheduleGrant,
 		type ScheduleGrantStatus,
-	} from "$lib/scheduleGrantApi";
+	} from "#lib/scheduleGrantApi.ts";
 
 	/** Called once the first request has answered (or failed), so the pane around this section
 	 * can reveal in one step instead of the section appearing a beat later. */

@@ -1,4 +1,4 @@
-import type { ArtifactEdit, Message } from "$lib/types/Message";
+import type { ArtifactEdit, Message } from "#lib/types/Message.ts";
 
 /** A hand edit that is shown as a card on the user's side of the chat. */
 export interface UserEditCard {

@@ -7,13 +7,13 @@
 	Cerea connectors too, under their own approval; it is on by default. Default list: none.
 -->
 <script lang="ts">
-	import { delayedLoading } from "$lib/utils/delayedLoading.svelte";
-	import SkeletonBusy from "$lib/components/skeleton/SkeletonBusy.svelte";
-	import SkeletonFormRow from "$lib/components/skeleton/SkeletonFormRow.svelte";
+	import { delayedLoading } from "#lib/utils/delayedLoading.svelte.ts";
+	import SkeletonBusy from "#lib/components/skeleton/SkeletonBusy.svelte";
+	import SkeletonFormRow from "#lib/components/skeleton/SkeletonFormRow.svelte";
 	import { onMount } from "svelte";
 	import { base } from "$app/paths";
-	import { m } from "$lib/paraglide/messages";
-	import { SECTION_HEADING, SECTION_LEDE } from "$lib/components/overlay/styles";
+	import { m } from "#lib/paraglide/messages.js";
+	import { SECTION_HEADING, SECTION_LEDE } from "#lib/components/overlay/styles.ts";
 
 	interface Option {
 		key: string;

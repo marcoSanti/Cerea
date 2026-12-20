@@ -9,20 +9,22 @@ const state = vi.hoisted(() => ({
 	call: vi.fn(),
 	held: new Set<string>(),
 }));
-vi.mock("$lib/server/browser/settings", async (orig) => ({
-	...(await orig<typeof import("$lib/server/browser/settings")>()),
+vi.mock("#lib/server/browser/settings.ts", async (orig) => ({
+	...(await orig<typeof import("#lib/server/browser/settings.ts")>()),
 	browserEnabled: () => state.enabled,
 	browserSettings: () => ({
 		enabled: state.enabled,
 		rules: state.rules,
 	}),
 }));
-vi.mock("$lib/server/browser/availability", () => ({ browseMachinesFor: async () => state.ready }));
-vi.mock("$lib/server/mcp/httpClient", async (orig) => ({
-	...(await orig<typeof import("$lib/server/mcp/httpClient")>()),
+vi.mock("#lib/server/browser/availability.ts", () => ({
+	browseMachinesFor: async () => state.ready,
+}));
+vi.mock("#lib/server/mcp/httpClient.ts", async (orig) => ({
+	...(await orig<typeof import("#lib/server/mcp/httpClient.ts")>()),
 	callMcpTool: (_server: unknown, tool: string, args: unknown) => state.call(tool, args),
 }));
-vi.mock("$lib/server/browser/lease", () => ({
+vi.mock("#lib/server/browser/lease.ts", () => ({
 	mongoLeaseStore: {
 		async acquire(deviceId: string) {
 			if (state.held.has(deviceId)) return null;
@@ -31,7 +33,7 @@ vi.mock("$lib/server/browser/lease", () => ({
 	},
 }));
 
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import { POST as open } from "./open/+server";
 import { PUT as setDefault } from "./default/+server";
 import { GET as computers } from "./computers/+server";
@@ -224,7 +226,7 @@ describe("PUT /api/v2/browser/default", () => {
 
 describe("the default computer, when two are flagged (a race)", () => {
 	it("is the one set last", async () => {
-		const { mongoChoiceStore } = await import("$lib/server/browser/machineChoice");
+		const { mongoChoiceStore } = await import("#lib/server/browser/machineChoice.ts");
 		const a = await device(owner, "Old");
 		const b = await device(owner, "New");
 		await collections.codeDevices.updateOne(

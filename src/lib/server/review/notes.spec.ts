@@ -1,14 +1,14 @@
 /** What the cards say: the notes the stream, the inbox and the availability read (ADR 0107). */
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
-import { autoApprovalAvailability } from "$lib/server/agentReview";
+import { collections, ready } from "#lib/server/database.ts";
+import { autoApprovalAvailability } from "#lib/server/agentReview.ts";
 import {
 	permissionRequestToUpdate,
 	permissionResolvedToUpdate,
 	withReviewNote,
-} from "$lib/server/code/machineTimeline";
-import type { PermissionRequest } from "$lib/types/machineProtocol";
+} from "#lib/server/code/machineTimeline.ts";
+import type { PermissionRequest } from "#lib/types/machineProtocol.ts";
 import { _resetHealth, noteCallFailed, noteCallOk } from "./health";
 import {
 	allowedNote,

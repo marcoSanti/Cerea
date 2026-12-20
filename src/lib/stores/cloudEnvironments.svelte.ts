@@ -9,12 +9,12 @@ import {
 	stopEnvironment,
 	type Availability,
 	type EnvironmentView,
-} from "$lib/cloudApi";
-import { cloudDefaultName } from "$lib/types/CloudEnvironment";
-import { refreshCodeDevices } from "$lib/stores/codeDeviceList.svelte";
-import { codeReauth, onCodeReauth } from "$lib/stores/codeReauth.svelte";
-import { visibleInterval } from "$lib/utils/visibleInterval";
-import { onAppResume } from "$lib/utils/appResume";
+} from "#lib/cloudApi.ts";
+import { cloudDefaultName } from "#lib/types/CloudEnvironment.ts";
+import { refreshCodeDevices } from "#lib/stores/codeDeviceList.svelte.ts";
+import { codeReauth, onCodeReauth } from "#lib/stores/codeReauth.svelte.ts";
+import { visibleInterval } from "#lib/utils/visibleInterval.ts";
+import { onAppResume } from "#lib/utils/appResume.ts";
 
 /**
  * The user's cloud environments (ADR 0130) as the Agents panel shows them. One shared state: the

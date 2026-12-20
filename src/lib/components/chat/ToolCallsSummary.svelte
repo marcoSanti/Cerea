@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import type { MessageToolUpdate } from "$lib/types/MessageUpdate";
+	import { m } from "#lib/paraglide/messages.js";
+	import type { MessageToolUpdate } from "#lib/types/MessageUpdate.ts";
 	import LucideChevronRight from "~icons/lucide/chevron-right";
 	import OpenReasoningResults from "./OpenReasoningResults.svelte";
 	import ToolUpdate from "./ToolUpdate.svelte";

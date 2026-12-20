@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 
-vi.mock("$lib/server/execution/fileVersions", () => ({ branchOf: vi.fn(async () => undefined) }));
+vi.mock("#lib/server/execution/fileVersions.ts", () => ({
+	branchOf: vi.fn(async () => undefined),
+}));
 vi.mock("../builtinTools/conversationFiles", () => ({ findConversationFile: vi.fn() }));
 
 const {

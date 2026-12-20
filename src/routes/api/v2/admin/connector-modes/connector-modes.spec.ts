@@ -5,18 +5,18 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 
 const gate = vi.hoisted(() => ({ admin: true }));
-vi.mock("$lib/server/admin", () => ({
+vi.mock("#lib/server/admin.ts", () => ({
 	requireAdmin: vi.fn(async () => {
 		if (!gate.admin) throw Object.assign(new Error("no"), { status: 403 });
 		return { email: "admin@example.org", isAdmin: true };
 	}),
 }));
-vi.mock("$lib/server/mcp/registry", () => ({
+vi.mock("#lib/server/mcp/registry.ts", () => ({
 	getMcpServers: () => [{ name: "search", url: "https://search.test/mcp" }],
 }));
 
-import { collections, ready } from "$lib/server/database";
-import { baseKey, connectorKey, loadPolicies, policyIn } from "$lib/server/mcp/deploymentModes";
+import { collections, ready } from "#lib/server/database.ts";
+import { baseKey, connectorKey, loadPolicies, policyIn } from "#lib/server/mcp/deploymentModes.ts";
 import { PUT } from "./+server";
 
 const put = (body: unknown) =>

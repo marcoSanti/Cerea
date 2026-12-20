@@ -1,7 +1,7 @@
 import sade from "sade";
 
 // @ts-expect-error: vite-node makes the var available but the typescript compiler doesn't see them
-import { config, ready } from "$lib/server/config";
+import { config, ready } from "#lib/server/config.ts";
 
 const prog = sade("config");
 await ready;

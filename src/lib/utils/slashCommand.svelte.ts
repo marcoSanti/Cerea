@@ -1,4 +1,4 @@
-import { m } from "$lib/paraglide/messages";
+import { m } from "#lib/paraglide/messages.js";
 /**
  * The `/` autocomplete's state machine, kept out of `ChatInput` so it can be
  * tested directly. No debounce and no network: it filters the list it is

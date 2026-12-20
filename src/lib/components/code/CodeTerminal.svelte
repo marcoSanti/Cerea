@@ -11,27 +11,27 @@
 	CodeTerminals.svelte, only mounts this once all of that has cleared).
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import { flagCodeReauth } from "$lib/stores/codeReauth.svelte";
+	import { m } from "#lib/paraglide/messages.js";
+	import { flagCodeReauth } from "#lib/stores/codeReauth.svelte.ts";
 	import { MediaQuery } from "svelte/reactivity";
 	import { tick } from "svelte";
 	import LucideTriangleAlert from "~icons/lucide/triangle-alert";
 	import LucideRefreshCw from "~icons/lucide/refresh-cw";
 	import LucideCopy from "~icons/lucide/copy";
 	import LucideX from "~icons/lucide/x";
-	import { bufferToText, TERMINAL_TEXT_MAX_LINES } from "$lib/utils/terminalText";
-	import ScrollToBottomBtn from "$lib/components/ScrollToBottomBtn.svelte";
-	import { subscribeToTheme } from "$lib/switchTheme";
-	import { mintTerminalTicket, terminalSocketUrl, TerminalReauthRequired } from "$lib/codeApi";
-	import { isMacPlatform } from "$lib/utils/terminalSelectHint";
-	import { terminalKeyAction } from "$lib/utils/terminalKeys";
+	import { bufferToText, TERMINAL_TEXT_MAX_LINES } from "#lib/utils/terminalText.ts";
+	import ScrollToBottomBtn from "#lib/components/ScrollToBottomBtn.svelte";
+	import { subscribeToTheme } from "#lib/switchTheme.ts";
+	import { mintTerminalTicket, terminalSocketUrl, TerminalReauthRequired } from "#lib/codeApi.ts";
+	import { isMacPlatform } from "#lib/utils/terminalSelectHint.ts";
+	import { terminalKeyAction } from "#lib/utils/terminalKeys.ts";
 	import {
 		encodeTerminalFrame,
 		decodeTerminalFrame,
 		BIN_TERM_OUTPUT,
 		BIN_TERM_INPUT,
 		BIN_TERM_ACK,
-	} from "$lib/utils/terminalBinary";
+	} from "#lib/utils/terminalBinary.ts";
 	import type { Terminal as XTerm } from "@xterm/xterm";
 	import type { FitAddon } from "@xterm/addon-fit";
 
@@ -840,7 +840,7 @@
 	 * browser's machinery: Ctrl+C always reaches the shell as SIGINT (even
 	 * over a selection) and Ctrl+V reaches it as ^V, cancel() having
 	 * suppressed the copy and paste events either way. The decision matrix
-	 * lives in `$lib/utils/terminalKeys`; the two "let the browser" answers
+	 * lives in `#lib/utils/terminalKeys.ts`; the two "let the browser" answers
 	 * step aside without preventDefault so the events fire onto xterm's own
 	 * copy/paste listeners, and the manual chord writes the clipboard here.
 	 */

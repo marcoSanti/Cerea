@@ -1,25 +1,25 @@
-import { REASONING_EFFORTS } from "$lib/utils/reasoningEfforts";
+import { REASONING_EFFORTS } from "#lib/utils/reasoningEfforts.ts";
 import type { RequestHandler } from "@sveltejs/kit";
-import { guardAnonymousSettingsRow } from "$lib/server/anonymousSettings";
-import { superjsonResponse } from "$lib/server/api/utils/superjsonResponse";
-import { collections } from "$lib/server/database";
-import { authCondition } from "$lib/server/auth";
-import { onRelaySwitchChanged, relayedCoordinationOn } from "$lib/server/code/relay/switch";
-import { requireAuth } from "$lib/server/api/utils/requireAuth";
-import { defaultModel, models, validateModel } from "$lib/server/models";
-import { isUnlistedForUsers } from "$lib/server/hiddenModels";
-import { callerByokModels } from "$lib/server/visibleModels";
-import { findCustomModel, ownerFilter } from "$lib/server/customModels";
-import { isCustomModelId } from "$lib/utils/customModelId";
-import { GLOBAL_SYSTEM_PROMPT_MAX } from "$lib/types/CustomModel";
-import { DEFAULT_SETTINGS, type SettingsEditable } from "$lib/types/Settings";
-import { resolveStreamingMode } from "$lib/utils/messageUpdates";
-import { parseAccent, parseBackground, parseSidebar } from "$lib/utils/palettes";
+import { guardAnonymousSettingsRow } from "#lib/server/anonymousSettings.ts";
+import { superjsonResponse } from "#lib/server/api/utils/superjsonResponse.ts";
+import { collections } from "#lib/server/database.ts";
+import { authCondition } from "#lib/server/auth.ts";
+import { onRelaySwitchChanged, relayedCoordinationOn } from "#lib/server/code/relay/switch.ts";
+import { requireAuth } from "#lib/server/api/utils/requireAuth.ts";
+import { defaultModel, models, validateModel } from "#lib/server/models.ts";
+import { isUnlistedForUsers } from "#lib/server/hiddenModels.ts";
+import { callerByokModels } from "#lib/server/visibleModels.ts";
+import { findCustomModel, ownerFilter } from "#lib/server/customModels.ts";
+import { isCustomModelId } from "#lib/utils/customModelId.ts";
+import { GLOBAL_SYSTEM_PROMPT_MAX } from "#lib/types/CustomModel.ts";
+import { DEFAULT_SETTINGS, type SettingsEditable } from "#lib/types/Settings.ts";
+import { resolveStreamingMode } from "#lib/utils/messageUpdates.ts";
+import { parseAccent, parseBackground, parseSidebar } from "#lib/utils/palettes.ts";
 import { z } from "zod";
-import { visibleAdminInstructions } from "$lib/server/adminInstructions";
-import { locationSettingsFields } from "$lib/utils/location";
-import { paletteFields, palettePatch } from "$lib/server/paletteSettings";
-import { localeFields, localePatch, localeUnset } from "$lib/server/localeSettings";
+import { visibleAdminInstructions } from "#lib/server/adminInstructions.ts";
+import { locationSettingsFields } from "#lib/utils/location.ts";
+import { paletteFields, palettePatch } from "#lib/server/paletteSettings.ts";
+import { localeFields, localePatch, localeUnset } from "#lib/server/localeSettings.ts";
 
 const settingsSchema = z.object({
 	// The user's opt-out from web search (the Settings switch "Use web search
@@ -27,7 +27,7 @@ const settingsSchema = z.object({
 	// as on. The tool itself also needs the console's search tier, so a missing
 	// backend withholds it.
 	webSearchEnabled: z.boolean().optional(),
-	// Absent = `manual`. See the field doc in $lib/types/Settings.
+	// Absent = `manual`. See the field doc in #lib/types/Settings.
 	toolApprovalPolicy: z.enum(["always-allow", "manual"]).optional(),
 	// Off by default and stored as absent: opt-in to letting the code
 	// sandbox's micropip reach the public PyPI index, on top of the

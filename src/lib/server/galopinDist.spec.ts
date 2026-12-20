@@ -6,12 +6,12 @@ import { join } from "node:path";
 import { createHash } from "node:crypto";
 
 const env = vi.hoisted(() => ({ GALOPIN_DIST_DIR: "", PUBLIC_ORIGIN: "" }));
-vi.mock("$lib/server/config", () => ({ config: env }));
+vi.mock("#lib/server/config.ts", () => ({ config: env }));
 
-const { GOOSE_SHA256, GOOSE_VERSION } = await import("$lib/gooseVersion");
-const { VIBE_LOCK_SHA256, VIBE_VERSION } = await import("$lib/vibeVersion");
-const { OPENCODE_SHA256 } = await import("$lib/opencodeVersion");
-const { OPENCODE_VERSION } = await import("$lib/codeEnrollCommand");
+const { GOOSE_SHA256, GOOSE_VERSION } = await import("#lib/gooseVersion.ts");
+const { VIBE_LOCK_SHA256, VIBE_VERSION } = await import("#lib/vibeVersion.ts");
+const { OPENCODE_SHA256 } = await import("#lib/opencodeVersion.ts");
+const { OPENCODE_VERSION } = await import("#lib/codeEnrollCommand.ts");
 const {
 	serveGalopinFile,
 	renderInstallScript,
@@ -104,7 +104,7 @@ describe("the public galopin files", () => {
 		const saved = env.GALOPIN_DIST_DIR;
 		const home = mkdtempSync(join(tmpdir(), "galopin-ver-"));
 		env.GALOPIN_DIST_DIR = home;
-		const { APP_VERSION } = await import("$lib/utils/appVersion");
+		const { APP_VERSION } = await import("#lib/utils/appVersion.ts");
 		expect(await servedGalopinVersion()).toBe(APP_VERSION);
 		writeFileSync(join(home, "GALOPIN_VERSION"), "9.8.7\n");
 		expect(await servedGalopinVersion()).toBe("9.8.7");

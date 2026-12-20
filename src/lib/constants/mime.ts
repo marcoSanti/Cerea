@@ -1,4 +1,4 @@
-import { mimeEssence } from "$lib/utils/mimeMatch";
+import { mimeEssence } from "#lib/utils/mimeMatch.ts";
 
 // Centralized MIME allowlists used across client and server
 // Keep these lists minimal and consistent with server processing.

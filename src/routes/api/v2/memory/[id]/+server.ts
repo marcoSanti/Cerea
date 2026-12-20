@@ -10,14 +10,14 @@
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { memoryEnabled } from "$lib/server/memoryEnabled";
+import { memoryEnabled } from "#lib/server/memoryEnabled.ts";
 import {
 	deleteMemory,
 	memoryView,
 	MemoryValidationError,
 	updateMemory,
 	MEMORY_TEXT_MAX_CHARS,
-} from "$lib/server/memory/service";
+} from "#lib/server/memory/service.ts";
 
 const patch = z.object({
 	text: z.string().trim().min(1).max(MEMORY_TEXT_MAX_CHARS),

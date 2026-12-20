@@ -10,7 +10,7 @@
 	editor uses), so the chat bundle does not grow.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { onDestroy } from "svelte";
 	import { editorTheme, themedHighlighting } from "./codeEditorTheme";
 

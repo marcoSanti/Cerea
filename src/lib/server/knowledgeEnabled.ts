@@ -1,4 +1,4 @@
-import { config } from "$lib/server/config";
+import { config } from "#lib/server/config.ts";
 
 /**
  * The deployment switch for the knowledge pipeline (`CHAT_KNOWLEDGE_ENABLED`).

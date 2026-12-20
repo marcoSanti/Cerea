@@ -1,7 +1,7 @@
 import type { ObjectId } from "mongodb";
-import type { MessageFile } from "$lib/types/Message";
-import type { GalopinUpgradeCapability, UpgradeRun } from "$lib/galopinUpgrade";
-import type { Backend, CredentialState, Machine, Policy } from "$lib/types/machineProtocol";
+import type { MessageFile } from "#lib/types/Message.ts";
+import type { GalopinUpgradeCapability, UpgradeRun } from "#lib/galopinUpgrade.ts";
+import type { Backend, CredentialState, Machine, Policy } from "#lib/types/machineProtocol.ts";
 import {
 	MessageUpdateType,
 	type MessageBackgroundTaskUpdate,
@@ -13,7 +13,7 @@ import {
 	type MessageToolErrorUpdate,
 	type MessageToolResultUpdate,
 	type MessageTurnStateUpdate,
-} from "$lib/types/MessageUpdate";
+} from "#lib/types/MessageUpdate.ts";
 
 /**
  * The `/code` surface: a remote-control panel for coding agents, NOT a chat
@@ -29,7 +29,7 @@ import {
  * Mongo — there is deliberately no second agent store.
  *
  * The update union below follows the discriminated-union style of
- * `MessageUpdate` (`$lib/types/MessageUpdate.ts`) but is agent-specific and
+ * `MessageUpdate` (`#lib/types/MessageUpdate.ts`) but is agent-specific and
  * does NOT overload chat's union: these frames travel the agent SSE bridge
  * (`api/v2/code/agents/[id]/stream`), never the chat JSONL stream.
  */
@@ -371,7 +371,7 @@ export interface CodeChanges {
  *
  * Nothing capability-bearing lives here — the row names a machine and records
  * what it last reported about itself; the only thing that can actually reach
- * it is a live socket in the in-process registry (`$lib/server/code/machines.ts`),
+ * it is a live socket in the in-process registry (`#lib/server/code/machines.ts`),
  * which a Mongo dump cannot hold. Revoking is real: the socket is closed
  * (4403) and a `machineId` marked `revoked` is refused at the next connect,
  * unlike the old daemon capability tuple this replaces.
@@ -532,7 +532,7 @@ export interface CodeAgentSession {
 	 * selector: the composer then draws none. */
 	permissionMode?: "deny" | "ask" | "allow";
 	/** ADR 0109: the per-class map; present (with `permissionMode: "ask"`) only on an Auto session. */
-	autoClasses?: import("$lib/types/machineProtocol").AutoClasses;
+	autoClasses?: import("#lib/types/machineProtocol.ts").AutoClasses;
 	/** An earlier Deny stuck in this session's stored rules: subagents
 	 * started from here have their first turn refused (start a new session
 	 * to use subagents). Absent on a machine that predates the verdict. */

@@ -1,4 +1,4 @@
-import type { AbortedGeneration } from "$lib/types/AbortedGeneration";
+import type { AbortedGeneration } from "#lib/types/AbortedGeneration.ts";
 
 /**
  * Content to persist for a user-stopped generation.

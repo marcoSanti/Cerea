@@ -12,15 +12,15 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import superjson from "superjson";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import {
 	cleanupTestData,
 	createTestConversation,
 	createTestUser,
-} from "$lib/server/api/__tests__/testHelpers";
-import type { Conversation } from "$lib/types/Conversation";
-import { streamFor } from "$lib/server/textGeneration/__tests__/replayHarness";
-import { testRequest } from "$lib/server/__tests__/testRequest";
+} from "#lib/server/api/__tests__/testHelpers.ts";
+import type { Conversation } from "#lib/types/Conversation.ts";
+import { streamFor } from "#lib/server/textGeneration/__tests__/replayHarness.ts";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
 
 const mocks = vi.hoisted(() => ({
 	create: vi.fn(),
@@ -33,11 +33,11 @@ vi.mock("openai", async (importOriginal) => ({
 		chat = { completions: { create: mocks.create } };
 	},
 }));
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn(), trace: vi.fn() },
 }));
-vi.mock("$lib/server/config", async (importOriginal) => {
-	const real = await importOriginal<typeof import("$lib/server/config")>();
+vi.mock("#lib/server/config.ts", async (importOriginal) => {
+	const real = await importOriginal<typeof import("#lib/server/config.ts")>();
 	return {
 		...real,
 		config: new Proxy(real.config, {
@@ -52,12 +52,12 @@ vi.mock("$lib/server/config", async (importOriginal) => {
 
 const { POST } = await import("../../../routes/conversation/[id]/+server");
 const { GET: settingsGET } = await import("../../../routes/api/v2/user/settings/+server");
-const { textGeneration } = await import("$lib/server/textGeneration");
-const { generateFromDefaultEndpoint } = await import("$lib/server/generateFromDefaultEndpoint");
-const { models } = await import("$lib/server/models");
+const { textGeneration } = await import("#lib/server/textGeneration/index.ts");
+const { generateFromDefaultEndpoint } = await import("#lib/server/generateFromDefaultEndpoint.ts");
+const { models } = await import("#lib/server/models.ts");
 
 const { ADMIN_INSTRUCTIONS_OPEN, ADMIN_INSTRUCTIONS_CLOSE } =
-	await import("$lib/server/adminInstructions");
+	await import("#lib/server/adminInstructions.ts");
 const blockOf = (text: string) =>
 	`${ADMIN_INSTRUCTIONS_OPEN}\n${text}\n${ADMIN_INSTRUCTIONS_CLOSE}`;
 

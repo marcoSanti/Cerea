@@ -8,10 +8,10 @@
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { createShare, listOwnShares } from "$lib/server/sharing/shares";
-import { sharingEnabled } from "$lib/server/sharing/settings";
-import { shareUrl, sharedOnAppOrigin } from "$lib/server/sharing/urls";
-import { asHttp } from "$lib/server/sharing/http";
+import { createShare, listOwnShares } from "#lib/server/sharing/shares.ts";
+import { sharingEnabled } from "#lib/server/sharing/settings.ts";
+import { shareUrl, sharedOnAppOrigin } from "#lib/server/sharing/urls.ts";
+import { asHttp } from "#lib/server/sharing/http.ts";
 
 const audience = z.enum(["signed_in", "anyone"]);
 const expiry = z.union([z.literal(7), z.literal(30), z.literal(90), z.null()]);

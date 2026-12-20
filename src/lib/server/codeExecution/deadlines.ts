@@ -1,6 +1,6 @@
-import { config } from "$lib/server/config";
-import { codeRunTimeoutMs } from "$lib/server/codeRunLimit";
-import { LOAD_TIMEOUT_MS, RUN_TIMEOUT_MS } from "$lib/utils/execution/protocol";
+import { config } from "#lib/server/config.ts";
+import { codeRunTimeoutMs } from "#lib/server/codeRunLimit.ts";
+import { LOAD_TIMEOUT_MS, RUN_TIMEOUT_MS } from "#lib/utils/execution/protocol.ts";
 
 /**
  * How long a parked `execute_code` row waits for the browser's answer before

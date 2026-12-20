@@ -7,8 +7,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 
 const env = vi.hoisted(() => ({ values: {} as Record<string, string> }));
-vi.mock("$lib/server/config", async (original) => {
-	const actual = await original<typeof import("$lib/server/config")>();
+vi.mock("#lib/server/config.ts", async (original) => {
+	const actual = await original<typeof import("#lib/server/config.ts")>();
 	return {
 		...actual,
 		config: new Proxy(actual.config, {
@@ -18,16 +18,16 @@ vi.mock("$lib/server/config", async (original) => {
 	};
 });
 
-const { ready } = await import("$lib/server/database");
+const { ready } = await import("#lib/server/database.ts");
 await ready;
-const { collections } = await import("$lib/server/database");
+const { collections } = await import("#lib/server/database.ts");
 const { cleanupTestData, createTestConversation, createTestUser } =
-	await import("$lib/server/api/__tests__/testHelpers");
+	await import("#lib/server/api/__tests__/testHelpers.ts");
 const shares = await import("./shares");
 const { setSharingEnabled, sharingEnabled, forgetSharingSettingsCache } =
 	await import("./settings");
 const { hashShareToken } = await import("./tokens");
-const { deleteConversationStorage } = await import("$lib/server/conversationStorage");
+const { deleteConversationStorage } = await import("#lib/server/conversationStorage.ts");
 
 beforeAll(async () => {
 	await ready;
@@ -284,7 +284,7 @@ describe("clean-up", () => {
 	});
 
 	it("is in the user-keyed registry: reassigned on merge, erased with the account", async () => {
-		const { USER_KEYED_COLLECTIONS } = await import("$lib/server/identity/userKeyedCollections");
+		const { USER_KEYED_COLLECTIONS } = await import("#lib/server/identity/userKeyedCollections.ts");
 		const entry = USER_KEYED_COLLECTIONS.find((e) => e.name === "sharedArtifacts");
 		expect(entry).toMatchObject({ mergeRule: "reassign", eraseRule: "by-owner" });
 		const { owner, chat } = await setup();

@@ -1,9 +1,9 @@
 /** The shared half of the two review-log endpoints (admin: all machines; user: the caller's own). */
 import { error, json } from "@sveltejs/kit";
 import type { ObjectId } from "mongodb";
-import { listReviewLog } from "$lib/server/agentReview";
-import { PERMISSION_CLASSES, type PermissionClass } from "$lib/types/machineProtocol";
-import type { ReviewOutcome } from "$lib/types/AgentReview";
+import { listReviewLog } from "#lib/server/agentReview.ts";
+import { PERMISSION_CLASSES, type PermissionClass } from "#lib/types/machineProtocol.ts";
+import type { ReviewOutcome } from "#lib/types/AgentReview.ts";
 
 const OUTCOMES: ReviewOutcome[] = ["allowed", "escalated", "error", "read-only"];
 

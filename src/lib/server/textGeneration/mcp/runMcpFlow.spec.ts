@@ -1,14 +1,14 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
-import { rememberTools, resetCatalogCache } from "$lib/server/mcp/catalogCache";
+import { collections, ready } from "#lib/server/database.ts";
+import { rememberTools, resetCatalogCache } from "#lib/server/mcp/catalogCache.ts";
 import {
 	MessageToolUpdateType,
 	MessageUpdateType,
 	type MessageUpdate,
-} from "$lib/types/MessageUpdate";
+} from "#lib/types/MessageUpdate.ts";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
-import { RETRY_BACKOFF_MS } from "$lib/server/textGeneration/utils/upstreamRetry";
+import { RETRY_BACKOFF_MS } from "#lib/server/textGeneration/utils/upstreamRetry.ts";
 import { APIConnectionError } from "openai";
 import type { McpFlowResult, RunMcpFlowContext } from "./runMcpFlow";
 import { UNTRUSTED_SYSTEM_LINE, markUntrustedResult, untrustedResultFooter } from "../untrusted";
@@ -79,8 +79,8 @@ const mocks = vi.hoisted(() => ({
 	builtinParams: [] as unknown[],
 }));
 
-vi.mock("$lib/server/documents/client", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/server/documents/client")>()),
+vi.mock("#lib/server/documents/client.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/server/documents/client.ts")>()),
 	getCapabilities: async () => mocks.documentCaps,
 }));
 
@@ -99,7 +99,7 @@ vi.mock("openai", async (importOriginal) => ({
 	},
 }));
 
-vi.mock("$lib/server/config", () => ({
+vi.mock("#lib/server/config.ts", () => ({
 	config: {
 		getSaved: () => undefined,
 		OPENAI_BASE_URL: "https://router.test/v1",
@@ -134,20 +134,20 @@ vi.mock("../builtinTools", async (importOriginal) => {
 	};
 });
 
-vi.mock("$lib/server/mcp/registry", () => ({
+vi.mock("#lib/server/mcp/registry.ts", () => ({
 	getMcpServers: () => mocks.servers,
 }));
 
-vi.mock("$lib/server/files/extractGate", () => ({ docExtractGate: async () => undefined }));
-vi.mock("$lib/server/urlSafety", () => ({ isValidUrl: () => true }));
+vi.mock("#lib/server/files/extractGate.ts", () => ({ docExtractGate: async () => undefined }));
+vi.mock("#lib/server/urlSafety.ts", () => ({ isValidUrl: () => true }));
 
-vi.mock("$lib/server/visibleModels", () => ({ visibleModels: async () => mocks.visible }));
+vi.mock("#lib/server/visibleModels.ts", () => ({ visibleModels: async () => mocks.visible }));
 
-vi.mock("$lib/server/webSearch/config", () => ({
+vi.mock("#lib/server/webSearch/config.ts", () => ({
 	resolveWebSearchFor: async () => ({ granted: mocks.searchGranted, model: null }),
 }));
 
-vi.mock("$lib/server/mcp/tools", () => ({
+vi.mock("#lib/server/mcp/tools.ts", () => ({
 	sanitizeName: (name: string) => name.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 64),
 	getOpenAiToolsForMcp: async (servers: { name: string }[]) => {
 		mocks.listedServers.push(servers.map((s) => s.name));
@@ -164,9 +164,9 @@ vi.mock("$lib/server/mcp/tools", () => ({
 
 vi.mock("./toolInvocation", () => ({ executeToolCalls: mocks.executeToolCalls }));
 
-vi.mock("$lib/server/textGeneration/utils/prepareFiles", async (importOriginal) => {
+vi.mock("#lib/server/textGeneration/utils/prepareFiles.ts", async (importOriginal) => {
 	const real =
-		await importOriginal<typeof import("$lib/server/textGeneration/utils/prepareFiles")>();
+		await importOriginal<typeof import("#lib/server/textGeneration/utils/prepareFiles.ts")>();
 	return {
 		prepareMessagesWithFiles: async (
 			messages: Array<{ from: string; content: string }>,
@@ -184,8 +184,8 @@ vi.mock("$lib/server/textGeneration/utils/prepareFiles", async (importOriginal) 
 	};
 });
 
-vi.mock("$lib/server/endpoints/images", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/server/endpoints/images")>()),
+vi.mock("#lib/server/endpoints/images.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/server/endpoints/images.ts")>()),
 	imageProcessorOptionsFor: () => ({
 		supportedMimeTypes: ["image/png", "image/jpeg"],
 		preferredMimeType: "image/jpeg",
@@ -204,10 +204,10 @@ vi.mock("./fileRefs", () => ({
 	buildImageRefResolver: () => undefined,
 	attachFileRefsToArgs: () => undefined,
 }));
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
-vi.mock("$lib/server/abortedGenerations", () => ({
+vi.mock("#lib/server/abortedGenerations.ts", () => ({
 	AbortedGenerations: { getInstance: () => ({ getAbortTime: mocks.getAbortTime }) },
 }));
 

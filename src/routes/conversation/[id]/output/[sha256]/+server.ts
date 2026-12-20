@@ -1,11 +1,11 @@
-import { authCondition } from "$lib/server/auth";
-import { collections } from "$lib/server/database";
+import { authCondition } from "#lib/server/auth.ts";
+import { collections } from "#lib/server/database.ts";
 import { error } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
 import type { RequestHandler } from "./$types";
-import { attachmentStreamResponse, openFile, statFile } from "$lib/server/files/downloadFile";
-import { parseThumbSize, thumbnailResponse } from "$lib/server/files/thumbnail";
+import { attachmentStreamResponse, openFile, statFile } from "#lib/server/files/downloadFile.ts";
+import { parseThumbSize, thumbnailResponse } from "#lib/server/files/thumbnail.ts";
 
 export const GET: RequestHandler = async ({ locals, params, request, url }) => {
 	const sha256 = z.string().parse(params.sha256);

@@ -6,35 +6,37 @@
 import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import { MessageToolUpdateType, MessageUpdateType } from "$lib/types/MessageUpdate";
+import { MessageToolUpdateType, MessageUpdateType } from "#lib/types/MessageUpdate.ts";
 import { parseToolArguments } from "./toolArgs";
 import type { NormalizedToolCall } from "./toolInvocation";
 
 const mcpMock = vi.hoisted(() => ({ callMcpTool: vi.fn() }));
-vi.mock("$lib/server/mcp/httpClient", () => ({
+vi.mock("#lib/server/mcp/httpClient.ts", () => ({
 	callMcpTool: mcpMock.callMcpTool,
 	getMcpToolTimeoutMs: () => 1_000,
 }));
-vi.mock("$lib/server/mcp/clientPool", () => ({ getClient: vi.fn(async () => ({})) }));
-vi.mock("$lib/server/mcp/apps/snapshot", () => ({ appSnapshotFor: vi.fn(async () => undefined) }));
+vi.mock("#lib/server/mcp/clientPool.ts", () => ({ getClient: vi.fn(async () => ({})) }));
+vi.mock("#lib/server/mcp/apps/snapshot.ts", () => ({
+	appSnapshotFor: vi.fn(async () => undefined),
+}));
 vi.mock("../../logger", () => ({
 	logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 const attachMock = vi.hoisted(() => ({ calls: [] as Array<{ name: string; bytes: Buffer }> }));
-vi.mock("$lib/server/files/uploadFile", () => ({
+vi.mock("#lib/server/files/uploadFile.ts", () => ({
 	writeAttachmentBytes: vi.fn(async (file: { name: string; type: string }, buf: ArrayBuffer) => {
 		attachMock.calls.push({ name: file.name, bytes: Buffer.from(buf) });
 		return { type: "hash", value: `sha-${file.name}`, mime: file.type };
 	}),
 }));
-vi.mock("$lib/server/browser/approvals", () => ({
+vi.mock("#lib/server/browser/approvals.ts", () => ({
 	createElicitationApprover: () => async () => ({ verdict: "approved", id: "a1" }),
 }));
 
 const { executeToolCalls } = await import("./toolInvocation");
-const { resetPlaywrightStates } = await import("$lib/server/browser/playwrightGate");
-const { createBrowserLeaseScope } = await import("$lib/server/browser/playwrightLease");
-const { memoryLeaseStore } = await import("$lib/server/browser/lease");
+const { resetPlaywrightStates } = await import("#lib/server/browser/playwrightGate.ts");
+const { createBrowserLeaseScope } = await import("#lib/server/browser/playwrightLease.ts");
+const { memoryLeaseStore } = await import("#lib/server/browser/lease.ts");
 
 const DEVICE = "0123456789abcdef01234567";
 const USER = "76543210fedcba9876543210";

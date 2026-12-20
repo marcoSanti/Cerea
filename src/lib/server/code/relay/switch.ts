@@ -1,6 +1,6 @@
 import type { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { recordCodeAuditRow } from "$lib/server/code/audit";
+import { collections } from "#lib/server/database.ts";
+import { recordCodeAuditRow } from "#lib/server/code/audit.ts";
 import { deleteTicketsOf } from "./tickets";
 
 /**

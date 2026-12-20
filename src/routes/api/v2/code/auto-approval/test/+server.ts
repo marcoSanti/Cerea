@@ -5,9 +5,9 @@
  */
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { z } from "zod";
-import { requireCodeAgents } from "$lib/server/codeDevices";
-import { normalize, reviewTester } from "$lib/server/agentReview";
-import { INSTRUCTIONS_MAX, THRESHOLD_MAX, THRESHOLD_MIN } from "$lib/types/AgentReview";
+import { requireCodeAgents } from "#lib/server/codeDevices.ts";
+import { normalize, reviewTester } from "#lib/server/agentReview.ts";
+import { INSTRUCTIONS_MAX, THRESHOLD_MAX, THRESHOLD_MIN } from "#lib/types/AgentReview.ts";
 
 const body = z.object({
 	decisionModelId: z.string().trim().min(1).max(200),

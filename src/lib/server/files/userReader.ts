@@ -1,5 +1,5 @@
-import { authCondition } from "$lib/server/auth";
-import { collections } from "$lib/server/database";
+import { authCondition } from "#lib/server/auth.ts";
+import { collections } from "#lib/server/database.ts";
 
 /**
  * The document reader this user chose for their chat uploads (and whether it

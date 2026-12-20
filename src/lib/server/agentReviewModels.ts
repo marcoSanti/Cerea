@@ -1,6 +1,6 @@
-import { config } from "$lib/server/config";
-import { gateway } from "$lib/server/gatewayServer";
-import { logger } from "$lib/server/logger";
+import { config } from "#lib/server/config.ts";
+import { gateway } from "#lib/server/gatewayServer.ts";
+import { logger } from "#lib/server/logger.ts";
 
 /** The `kind: decision` models this token may use, straight from the gateway's catalogue. */
 export async function probeDecisionModels(

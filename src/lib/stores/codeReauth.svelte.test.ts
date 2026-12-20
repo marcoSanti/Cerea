@@ -10,10 +10,10 @@ import {
 	resetCodeReauth,
 	signOutRedirect,
 } from "./codeReauth.svelte";
-import { CodeApiError, loadCodeStatus, listDevices, mintTerminalTicket } from "$lib/codeApi";
-import { TerminalReauthRequired } from "$lib/codeApi";
+import { CodeApiError, loadCodeStatus, listDevices, mintTerminalTicket } from "#lib/codeApi.ts";
+import { TerminalReauthRequired } from "#lib/codeApi.ts";
 import { codeDeviceList, refreshCodeDevices, useCodeDevicePoll } from "./codeDeviceList.svelte";
-import { resetAppResume } from "$lib/utils/appResume";
+import { resetAppResume } from "#lib/utils/appResume.ts";
 
 /**
  * The shared "your sign-in is too old for /code" flag. The server refuses

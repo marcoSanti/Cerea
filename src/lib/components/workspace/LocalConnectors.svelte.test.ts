@@ -6,8 +6,8 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
 
 import LocalConnectors from "./LocalConnectors.svelte";
-import type { LocalMachineView } from "$lib/types/LocalConnectors";
-import type { McpConnectorView } from "$lib/types/McpConnector";
+import type { LocalMachineView } from "#lib/types/LocalConnectors.ts";
+import type { McpConnectorView } from "#lib/types/McpConnector.ts";
 import { renderWithApp, unmountRendered } from "../__tests__/renderWithApp";
 
 vi.mock("$env/dynamic/public", () => ({ env: { PUBLIC_APP_NAME: "chat-ui" } }));

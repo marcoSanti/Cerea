@@ -7,33 +7,33 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 
-vi.mock("$lib/server/models", () => ({
+vi.mock("#lib/server/models.ts", () => ({
 	defaultModel: { id: "m" },
 	models: [],
 	validateModel: () => ({ safeParse: () => ({ success: true }) }),
 }));
-vi.mock("$lib/server/hiddenModels", () => ({ isUnlistedForUsers: () => false }));
-vi.mock("$lib/server/customModels", () => ({
+vi.mock("#lib/server/hiddenModels.ts", () => ({ isUnlistedForUsers: () => false }));
+vi.mock("#lib/server/customModels.ts", () => ({
 	conversationOwnerFilter: () => ({}),
 	isSelectableModel: async () => true,
 	resolveConversationModel: async () => ({
 		model: { id: "m", preprompt: "", getEndpoint: async () => ({}) },
 	}),
 }));
-vi.mock("$lib/server/visibleModels", () => ({
+vi.mock("#lib/server/visibleModels.ts", () => ({
 	isSelectableCatalogueId: () => true,
 	modelsFor: async () => [],
 }));
 
 const uploadFile = vi.hoisted(() => vi.fn(async () => ({ name: "n", type: "hash", value: "h" })));
-vi.mock("$lib/server/files/uploadFile", async (orig) => ({
+vi.mock("#lib/server/files/uploadFile.ts", async (orig) => ({
 	...(await orig<object>()),
 	uploadFile,
 }));
 
-import { collections, ready } from "$lib/server/database";
-import { cleanupTestData } from "$lib/server/api/__tests__/testHelpers";
-import { PARENT_NOT_FOUND_MESSAGE, MESSAGE_ID_IN_USE_MESSAGE } from "$lib/utils/sendRefusals";
+import { collections, ready } from "#lib/server/database.ts";
+import { cleanupTestData } from "#lib/server/api/__tests__/testHelpers.ts";
+import { PARENT_NOT_FOUND_MESSAGE, MESSAGE_ID_IN_USE_MESSAGE } from "#lib/utils/sendRefusals.ts";
 import { POST } from "./+server";
 
 beforeAll(async () => {

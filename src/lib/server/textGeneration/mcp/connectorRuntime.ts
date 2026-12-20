@@ -15,12 +15,12 @@
  * Nothing here contacts a connector until it is loaded.
  */
 
-import { sanitizeName, type McpToolMapping, type OpenAiTool } from "$lib/server/mcp/tools";
-import type { McpServerConfig } from "$lib/server/mcp/httpClient";
-import type { ResolvedServer } from "$lib/server/mcp/selection";
-import type { BlockedConnector, TurnConnector } from "$lib/server/mcp/turnConnectors";
+import { sanitizeName, type McpToolMapping, type OpenAiTool } from "#lib/server/mcp/tools.ts";
+import type { McpServerConfig } from "#lib/server/mcp/httpClient.ts";
+import type { ResolvedServer } from "#lib/server/mcp/selection.ts";
+import type { BlockedConnector, TurnConnector } from "#lib/server/mcp/turnConnectors.ts";
 import type { ConnectorRuntime, LoadReport } from "../builtinTools/loadToolsTool";
-import { logger } from "$lib/server/logger";
+import { logger } from "#lib/server/logger.ts";
 
 export interface ConnectorRuntimeOptions {
 	connectors: TurnConnector[];

@@ -3,7 +3,7 @@
  * machine's permission asks while a session is on Auto, and the log of what the reviewer did. The
  * administrator only switches the reviewer on for the deployment.
  */
-import type { PermissionClass, PermissionStep } from "$lib/types/machineProtocol";
+import type { PermissionClass, PermissionStep } from "#lib/types/machineProtocol.ts";
 
 /** What happens to a class in Auto (ADR 0109 amendment): it runs with no card, a decision-model
  * reviewer answers the card, or the user does. `rules` (Secret rules, C175, ADR 0107 amendment) is

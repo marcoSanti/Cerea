@@ -19,9 +19,9 @@
 	not a panel.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { base } from "$app/paths";
-	import type { MessageMemoryUpdate } from "$lib/types/MessageUpdate";
+	import type { MessageMemoryUpdate } from "#lib/types/MessageUpdate.ts";
 	import LucideBrain from "~icons/lucide/brain";
 	import LucideFileText from "~icons/lucide/file-text";
 	import LucideUndo2 from "~icons/lucide/undo-2";

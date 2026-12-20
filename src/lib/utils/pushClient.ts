@@ -6,7 +6,7 @@
  */
 
 import { base } from "$app/paths";
-import { m } from "$lib/paraglide/messages";
+import { m } from "#lib/paraglide/messages.js";
 
 export type PushSupport =
 	| { ok: true }

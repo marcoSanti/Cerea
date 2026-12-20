@@ -7,8 +7,8 @@ import {
 	referencesRelativeFiles,
 } from "./presentedFile";
 import { buildPresentedRegistry, presentedCardKey } from "./presentedArtifacts";
-import { MessageToolUpdateType, MessageUpdateType } from "$lib/types/MessageUpdate";
-import { ToolResultStatus } from "$lib/types/Tool";
+import { MessageToolUpdateType, MessageUpdateType } from "#lib/types/MessageUpdate.ts";
+import { ToolResultStatus } from "#lib/types/Tool.ts";
 
 const good = {
 	path: "out/report.html",

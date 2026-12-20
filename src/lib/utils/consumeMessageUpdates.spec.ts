@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import type { Message } from "$lib/types/Message";
+import type { Message } from "#lib/types/Message.ts";
 import {
 	MessageUpdateType,
 	type MessageStreamUpdate,
 	type MessageUpdate,
-} from "$lib/types/MessageUpdate";
+} from "#lib/types/MessageUpdate.ts";
 import { consumeMessageUpdates, type ConsumeContext } from "./consumeMessageUpdates";
 
 async function* fromArray(values: MessageUpdate[]): AsyncGenerator<MessageUpdate> {

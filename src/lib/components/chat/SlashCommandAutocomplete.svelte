@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import type { SlashCommand, SlashCommandGroup } from "$lib/utils/slashCommand.svelte";
+	import { m } from "#lib/paraglide/messages.js";
+	import type { SlashCommand, SlashCommandGroup } from "#lib/utils/slashCommand.svelte.ts";
 	import LucideTerminal from "~icons/lucide/terminal";
 
 	interface Props {

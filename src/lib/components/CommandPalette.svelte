@@ -12,18 +12,18 @@
 	except to close this one, which is the Modal's own Escape.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { base } from "$app/paths";
 	import { page } from "$app/state";
 	import { goto } from "$app/navigation";
 	import { onMount, tick } from "svelte";
-	import Modal from "$lib/components/Modal.svelte";
-	import { listSchedules } from "$lib/codeApi";
-	import { codeTreeCache } from "$lib/stores/codeTreeCache.svelte";
-	import { codeDeviceList } from "$lib/stores/codeDeviceList.svelte";
-	import { projectsTreeCache } from "$lib/stores/projectsTreeCache.svelte";
-	import { filterPalette, type PaletteItem, type PaletteKind } from "$lib/utils/commandPalette";
-	import type { ConvSidebar } from "$lib/types/ConvSidebar";
+	import Modal from "#lib/components/Modal.svelte";
+	import { listSchedules } from "#lib/codeApi.ts";
+	import { codeTreeCache } from "#lib/stores/codeTreeCache.svelte.ts";
+	import { codeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
+	import { projectsTreeCache } from "#lib/stores/projectsTreeCache.svelte.ts";
+	import { filterPalette, type PaletteItem, type PaletteKind } from "#lib/utils/commandPalette.ts";
+	import type { ConvSidebar } from "#lib/types/ConvSidebar.ts";
 	import LucideSearch from "~icons/lucide/search";
 	import LucideMessageSquare from "~icons/lucide/message-square";
 	import LucideFolder from "~icons/lucide/folder";

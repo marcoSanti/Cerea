@@ -1,7 +1,7 @@
 import ChatIntroduction from "./ChatIntroduction.svelte";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import { describe, it, expect, vi } from "vitest";
-import type { Model } from "$lib/types/Model";
+import type { Model } from "#lib/types/Model.ts";
 
 /**
  * The rotating phrase that takes the app name's place on the new-chat

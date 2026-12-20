@@ -1,9 +1,9 @@
 import { error, type RequestHandler } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
-import { superjsonResponse } from "$lib/server/api/utils/superjsonResponse";
-import { requireAuth } from "$lib/server/api/utils/requireAuth";
-import { cancelTask, getTask, parseTaskId, toView } from "$lib/server/backgroundTasks/store";
-import { abortRun } from "$lib/server/backgroundTasks/runner";
+import { superjsonResponse } from "#lib/server/api/utils/superjsonResponse.ts";
+import { requireAuth } from "#lib/server/api/utils/requireAuth.ts";
+import { cancelTask, getTask, parseTaskId, toView } from "#lib/server/backgroundTasks/store.ts";
+import { abortRun } from "#lib/server/backgroundTasks/runner.ts";
 
 /**
  * Stop a background task of the caller's own chat. A run on another instance notices on its next

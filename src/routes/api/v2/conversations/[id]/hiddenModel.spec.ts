@@ -1,20 +1,20 @@
 /** PATCH with a model: re-sending the chat's own (now hidden) model is fine; a change TO a hidden one is not. */
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import {
 	cleanupTestData,
 	createTestConversation,
 	createTestUser,
-} from "$lib/server/api/__tests__/testHelpers";
-import { testRequest } from "$lib/server/__tests__/testRequest";
+} from "#lib/server/api/__tests__/testHelpers.ts";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
 
-vi.mock("$lib/server/visibleModels", async (orig) => ({
-	...(await orig<typeof import("$lib/server/visibleModels")>()),
+vi.mock("#lib/server/visibleModels.ts", async (orig) => ({
+	...(await orig<typeof import("#lib/server/visibleModels.ts")>()),
 	isSelectableCatalogueId: async (_l: unknown, id: string) => id !== "hidden-model",
 }));
-vi.mock("$lib/server/models", async (orig) => {
-	const actual = await orig<typeof import("$lib/server/models")>();
+vi.mock("#lib/server/models.ts", async (orig) => {
+	const actual = await orig<typeof import("#lib/server/models.ts")>();
 	return { ...actual, validModelIdSchema: { safeParse: () => ({ success: true }) } };
 });
 

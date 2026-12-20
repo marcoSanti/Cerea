@@ -8,9 +8,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import { Pool } from "pg";
-import { collections, ready } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import { GatewayCallFailed } from "$lib/server/gatewayServer";
+import { collections, ready } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import { GatewayCallFailed } from "#lib/server/gatewayServer.ts";
 
 const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
 
@@ -38,8 +38,8 @@ vi.mock("./hybrid", async (importOriginal) => ({
 	hybridEnabled: () => process.env.CHAT_KNOWLEDGE_HYBRID !== "false",
 }));
 vi.mock("./embed", () => ({ embed: embedMock }));
-vi.mock("$lib/server/gatewayServer", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/server/gatewayServer")>()),
+vi.mock("#lib/server/gatewayServer.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/server/gatewayServer.ts")>()),
 	gateway: { get: getMock },
 }));
 

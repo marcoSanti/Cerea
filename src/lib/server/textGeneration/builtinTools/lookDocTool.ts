@@ -1,13 +1,17 @@
-import { DocumentsError, renderPdf, type DocumentCapabilities } from "$lib/server/documents/client";
+import {
+	DocumentsError,
+	renderPdf,
+	type DocumentCapabilities,
+} from "#lib/server/documents/client.ts";
 import {
 	ConversionError,
 	MAX_SOURCE_BYTES,
 	extensionOf,
 	isGotenbergEnabled,
 	isOfficeDocument,
-} from "$lib/server/office/gotenberg";
-import { getOrCreatePreview, previewOwner } from "$lib/server/office/previewStore";
-import { logger } from "$lib/server/logger";
+} from "#lib/server/office/gotenberg.ts";
+import { getOrCreatePreview, previewOwner } from "#lib/server/office/previewStore.ts";
+import { logger } from "#lib/server/logger.ts";
 import {
 	VERSION_PROPERTY,
 	branchOfCall,

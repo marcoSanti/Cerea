@@ -10,9 +10,9 @@
 
 import { redirect, type RequestHandler } from "@sveltejs/kit";
 import { base } from "$app/paths";
-import { logger } from "$lib/server/logger";
-import { localConnectorsEnabled } from "$lib/server/codeEnabled";
-import { LocalOauthError, completeLocalSignIn, safeNext } from "$lib/server/mcp/localOauth";
+import { logger } from "#lib/server/logger.ts";
+import { localConnectorsEnabled } from "#lib/server/codeEnabled.ts";
+import { LocalOauthError, completeLocalSignIn, safeNext } from "#lib/server/mcp/localOauth.ts";
 
 function back(
 	next: string,

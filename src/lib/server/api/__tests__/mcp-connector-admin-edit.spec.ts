@@ -18,11 +18,11 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import { env } from "$env/dynamic/private";
-import { collections, ready } from "$lib/server/database";
-import { seal } from "$lib/server/mcp/secretBox";
-import { viewsFor } from "$lib/server/mcp/connectors";
-import { summaryOf } from "$lib/server/mcp/turnConnectors";
-import type { McpConnector } from "$lib/types/McpConnector";
+import { collections, ready } from "#lib/server/database.ts";
+import { seal } from "#lib/server/mcp/secretBox.ts";
+import { viewsFor } from "#lib/server/mcp/connectors.ts";
+import { summaryOf } from "#lib/server/mcp/turnConnectors.ts";
+import type { McpConnector } from "#lib/types/McpConnector.ts";
 import { startMockMcp, type MockMcp } from "../../../../../tests/mock-mcp";
 import { createTestUser, cleanupTestData, type TestUser } from "./testHelpers";
 
@@ -38,8 +38,8 @@ const originalKey = process.env.CHAT_SECRET_KEY;
 const realFetch = globalThis.fetch;
 const seeded: ObjectId[] = [];
 
-vi.mock("$lib/server/mcp/health", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("$lib/server/mcp/health")>();
+vi.mock("#lib/server/mcp/health.ts", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("#lib/server/mcp/health.ts")>();
 	return {
 		...actual,
 		// Every connector here has an https address; the one server answering is the mock.
@@ -49,8 +49,8 @@ vi.mock("$lib/server/mcp/health", async (importOriginal) => {
 		},
 	};
 });
-vi.mock("$lib/server/mcp/discovery", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("$lib/server/mcp/discovery")>();
+vi.mock("#lib/server/mcp/discovery.ts", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("#lib/server/mcp/discovery.ts")>();
 	return { ...actual, probe: (url: string) => probeAnswer(url) };
 });
 /** The wait each tool listing was given, in order (`undefined` is the default). */

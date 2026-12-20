@@ -4,7 +4,7 @@ const built = vi.hoisted(() => ({
 	clients: [] as { closed: boolean; listed: number }[],
 }));
 
-vi.mock("$lib/server/mcp/client", () => ({
+vi.mock("#lib/server/mcp/client.ts", () => ({
 	createMcpClient: () => {
 		const client = {
 			closed: false,
@@ -30,9 +30,9 @@ vi.mock("@modelcontextprotocol/client", () => ({
 		constructor(public url: unknown) {}
 	},
 }));
-vi.mock("$lib/server/urlSafety", () => ({ mcpFetch: () => Promise.resolve(new Response()) }));
+vi.mock("#lib/server/urlSafety.ts", () => ({ mcpFetch: () => Promise.resolve(new Response()) }));
 
-const { listTools } = await import("$lib/server/mcp/health");
+const { listTools } = await import("#lib/server/mcp/health.ts");
 
 describe("pooled health listings", () => {
 	beforeEach(() => {

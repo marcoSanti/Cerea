@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
 const warn = vi.hoisted(() => vi.fn());
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { debug: vi.fn(), info: vi.fn(), warn, error: vi.fn() },
 }));
-vi.mock("$lib/server/config", () => ({ config: { MCP_SERVERS: "" } }));
+vi.mock("#lib/server/config.ts", () => ({ config: { MCP_SERVERS: "" } }));
 vi.mock("./tools", () => ({ resetMcpToolsCache: vi.fn() }));
 
 import { nameClashLosers } from "./nameClashes";

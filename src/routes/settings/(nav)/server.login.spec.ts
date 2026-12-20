@@ -1,14 +1,14 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 // Sign-in configured: an anonymous write must not mint a settings row (audit M2).
-vi.mock("$lib/server/auth", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/server/auth")>()),
+vi.mock("#lib/server/auth.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/server/auth.ts")>()),
 	loginEnabled: true,
 }));
 
-const db = await import("$lib/server/database");
+const db = await import("#lib/server/database.ts");
 const { ready } = db;
-const { cleanupTestData } = await import("$lib/server/api/__tests__/testHelpers");
+const { cleanupTestData } = await import("#lib/server/api/__tests__/testHelpers.ts");
 const { POST } = await import("./+server");
 
 beforeAll(async () => {

@@ -3,7 +3,7 @@ import { currentDateLine, currentTimeLine, gapMarker, isoDateIn } from "./clock"
 import { prepareMessagesWithFiles } from "./prepareFiles";
 import { resolvePreprompt } from "../preprompt";
 import { buildToolPreprompt } from "./toolPrompt";
-import type { EndpointMessage } from "$lib/server/endpoints/endpoints";
+import type { EndpointMessage } from "#lib/server/endpoints/endpoints.ts";
 
 // 2026-10-03 23:30 in New York is already 2026-10-04 in Rome and Tokyo.
 const NOW = new Date("2026-10-04T03:30:00Z");

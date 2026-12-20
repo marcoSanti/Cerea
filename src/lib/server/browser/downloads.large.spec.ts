@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import { ObjectId } from "mongodb";
-import { ready, collections } from "$lib/server/database";
+import { ready, collections } from "#lib/server/database.ts";
 import { FakeBrowserRuntime } from "./fakeRuntime";
 import { pullFile } from "./fileTransfer";
 import { FILE_CHUNK_BYTES } from "./contract";

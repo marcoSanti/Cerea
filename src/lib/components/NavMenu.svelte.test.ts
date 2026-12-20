@@ -1,5 +1,5 @@
 import NavMenu from "./NavMenu.svelte";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
 import { page as browserPage } from "vitest/browser";
 import superjson from "superjson";
@@ -8,11 +8,11 @@ import {
 	resetCodeReauth,
 	flagCodeReauth,
 	signOutRedirect,
-} from "$lib/stores/codeReauth.svelte";
-import { clearCodeDeviceList } from "$lib/stores/codeDeviceList.svelte";
-import { codeNav } from "$lib/stores/codeNav.svelte";
-import { codeNeedsYou, publishPending, clearPending } from "$lib/stores/codeNeedsYou.svelte";
-import { ACTIVE_GENERATIONS_CONTEXT_KEY } from "$lib/stores/activeGenerations.svelte";
+} from "#lib/stores/codeReauth.svelte.ts";
+import { clearCodeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
+import { codeNav } from "#lib/stores/codeNav.svelte.ts";
+import { codeNeedsYou, publishPending, clearPending } from "#lib/stores/codeNeedsYou.svelte.ts";
+import { ACTIVE_GENERATIONS_CONTEXT_KEY } from "#lib/stores/activeGenerations.svelte.ts";
 
 // NavMenu mounts the sidebar tree, whose project rows read the
 // connector stores: those read a deployment name off the environment at
@@ -21,8 +21,8 @@ import { ACTIVE_GENERATIONS_CONTEXT_KEY } from "$lib/stores/activeGenerations.sv
 vi.mock("$env/dynamic/public", () => ({ env: { PUBLIC_APP_NAME: "chat-ui" } }));
 
 const listDevices = vi.hoisted(() => vi.fn());
-vi.mock("$lib/codeApi", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/codeApi")>()),
+vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/codeApi.ts")>()),
 	listDevices,
 }));
 
@@ -114,7 +114,7 @@ describe("NavMenu's foot", () => {
 	});
 
 	it("draws the attention badge on the Schedules row only when a run needs attention", async () => {
-		const { scheduleAttention } = await import("$lib/stores/scheduleAttention.svelte");
+		const { scheduleAttention } = await import("#lib/stores/scheduleAttention.svelte.ts");
 		scheduleAttention.count = 0;
 		await mount({ username: "ada" }, false, { chatSchedulesEnabled: true });
 		expect(host.querySelector('[data-testid="schedules-attention"]')).toBeNull();

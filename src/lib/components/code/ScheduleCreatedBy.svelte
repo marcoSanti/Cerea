@@ -4,10 +4,10 @@
 	person's schedule has no `createdBy` and renders nothing.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { base } from "$app/paths";
 	import LucideBot from "~icons/lucide/bot";
-	import type { ScheduleView } from "$lib/codeApi";
+	import type { ScheduleView } from "#lib/codeApi.ts";
 
 	interface Props {
 		createdBy: ScheduleView["createdBy"];

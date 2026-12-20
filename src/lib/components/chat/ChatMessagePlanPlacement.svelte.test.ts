@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import ChatMessage from "./ChatMessage.svelte";
-import { MessageUpdateType } from "$lib/types/MessageUpdate";
+import { MessageUpdateType } from "#lib/types/MessageUpdate.ts";
 
 beforeEach(() => vi.stubGlobal("fetch", async () => new Response("{}", { status: 200 })));
 afterEach(() => vi.unstubAllGlobals());

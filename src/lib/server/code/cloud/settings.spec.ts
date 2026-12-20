@@ -12,14 +12,14 @@ vi.mock("$env/dynamic/private", () => ({
 	env: new Proxy({}, { get: (_t, p: string) => state.env[p] }),
 }));
 vi.mock("$app/paths", () => ({ base: "/chat" }));
-vi.mock("$lib/server/sandbox/cloudBoot", () => ({
+vi.mock("#lib/server/sandbox/cloudBoot.ts", () => ({
 	cloudSettings: () => ({
 		config: state.manager ? { mode: "local", url: "http://m", token: "t" } : null,
 		mode: state.manager ? "local" : "off",
 		problems: [],
 	}),
 }));
-vi.mock("$lib/server/config", () => ({
+vi.mock("#lib/server/config.ts", () => ({
 	config: new Proxy({ getSaved: (k: string) => state.saved[k] } as Record<string, unknown>, {
 		get: (t, p: string) => (p in t ? t[p] : state.cfg[p]),
 	}),

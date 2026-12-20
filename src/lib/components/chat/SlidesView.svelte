@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { onDestroy, onMount } from "svelte";
 	import LucideChevronLeft from "~icons/lucide/chevron-left";
 	import LucideChevronRight from "~icons/lucide/chevron-right";
@@ -12,10 +12,10 @@
 	import LucideChevronDown from "~icons/lucide/chevron-down";
 	import ExternalLinkModal from "../ExternalLinkModal.svelte";
 	import { base } from "$app/paths";
-	import { PREVIEW_ALLOW, PREVIEW_SANDBOX } from "$lib/utils/previewSrcdoc";
-	import { parseExternalUrl } from "$lib/utils/externalLink";
-	import type { OrgSlideDefaults, OrgSlidePublic } from "$lib/utils/slides/themes";
-	import { loadSlidesSrcdoc } from "$lib/utils/slides/load";
+	import { PREVIEW_ALLOW, PREVIEW_SANDBOX } from "#lib/utils/previewSrcdoc.ts";
+	import { parseExternalUrl } from "#lib/utils/externalLink.ts";
+	import type { OrgSlideDefaults, OrgSlidePublic } from "#lib/utils/slides/themes.ts";
+	import { loadSlidesSrcdoc } from "#lib/utils/slides/load.ts";
 
 	interface Props {
 		/** The deck: front matter plus reveal.js Markdown */
@@ -56,7 +56,7 @@
 	/** Slides (1-based) the PowerPoint file will make simpler: the person is asked before the download */
 	let pptxCustom = $state<number[] | null>(null);
 	let pdfErrorKinds:
-		| Pick<typeof import("$lib/utils/slides/slidesPdf"), "isAbortError" | "PdfTooLargeError">
+		| Pick<typeof import("#lib/utils/slides/slidesPdf.ts"), "isAbortError" | "PdfTooLargeError">
 		| undefined;
 	let externalLinkUrl = $state<URL | null>(null);
 
@@ -196,7 +196,7 @@
 
 	$effect(() => {
 		const text = content;
-		void import("$lib/utils/slides/deck").then(({ parseDeck }) => {
+		void import("#lib/utils/slides/deck.ts").then(({ parseDeck }) => {
 			if (text === content) markdownDeck = parseDeck(text).mode === "markdown";
 		});
 	});
@@ -227,7 +227,7 @@
 				body: JSON.stringify({ content }),
 			});
 			if (!res.ok) throw new Error(String(res.status));
-			const { parseDeck, deckTitle } = await import("$lib/utils/slides/deck");
+			const { parseDeck, deckTitle } = await import("#lib/utils/slides/deck.ts");
 			const stem =
 				deckTitle(parseDeck(content))
 					.replace(/[^\p{L}\p{N} _-]+/gu, "")
@@ -244,7 +244,7 @@
 	}
 
 	async function deckLogo(): Promise<string | undefined> {
-		const { parseDeck } = await import("$lib/utils/slides/deck");
+		const { parseDeck } = await import("#lib/utils/slides/deck.ts");
 		const logo = parseDeck(content).meta.logo;
 		if (!logo) return undefined;
 		if (logo.startsWith("data:")) return logo;
@@ -263,7 +263,7 @@
 	}
 
 	async function pdfFileName(): Promise<string> {
-		const { parseDeck, deckTitle } = await import("$lib/utils/slides/deck");
+		const { parseDeck, deckTitle } = await import("#lib/utils/slides/deck.ts");
 		const title = deckTitle(parseDeck(content));
 		return `${
 			title
@@ -344,12 +344,12 @@
 		pdfProgress = { done: 0, total: total || 1 };
 		try {
 			const { exportSlidesPdf, isAbortError, PdfTooLargeError } =
-				await import("$lib/utils/slides/slidesPdf");
+				await import("#lib/utils/slides/slidesPdf.ts");
 			pdfErrorKinds = { isAbortError, PdfTooLargeError };
-			const { parseDeck, deckTitle } = await import("$lib/utils/slides/deck");
+			const { parseDeck, deckTitle } = await import("#lib/utils/slides/deck.ts");
 			const parsed = parseDeck(content);
 			const title = deckTitle(parsed);
-			const marked = await import("$lib/utils/marked").catch(() => undefined);
+			const marked = await import("#lib/utils/marked.ts").catch(() => undefined);
 			let logoDataUrl: string | undefined;
 			if (parsed.meta.logo && !parsed.meta.logo.startsWith("data:") && resolveLogo) {
 				logoDataUrl = await resolveLogo(parsed.meta.logo).catch(() => undefined);

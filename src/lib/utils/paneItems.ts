@@ -1,5 +1,5 @@
-import type { Message } from "$lib/types/Message";
-import type { SidePaneView } from "$lib/stores/sidePane.svelte";
+import type { Message } from "#lib/types/Message.ts";
+import type { SidePaneView } from "#lib/stores/sidePane.svelte.ts";
 import type { ArtifactRegistry } from "./artifacts";
 import type { FileArtifactRegistry } from "./fileArtifacts";
 import type { TrackioDashboard } from "./trackio";

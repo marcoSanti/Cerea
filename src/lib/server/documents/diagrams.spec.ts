@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 const config: Record<string, string | undefined> = {};
-vi.mock("$lib/server/config", () => ({ config }));
+vi.mock("#lib/server/config.ts", () => ({ config }));
 
 const { diagramAlt, embedDiagrams, mermaidFences } = await import("./diagrams");
 const { DiagramRendererUnavailable, MAX_DIAGRAMS } = await import("./mermaidRender");

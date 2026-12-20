@@ -21,9 +21,9 @@
 
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { z } from "zod";
-import { collections } from "$lib/server/database";
-import { projectAccess, projectView, viewerPrincipals } from "$lib/server/projects";
-import type { ProjectShare } from "$lib/types/Project";
+import { collections } from "#lib/server/database.ts";
+import { projectAccess, projectView, viewerPrincipals } from "#lib/server/projects.ts";
+import type { ProjectShare } from "#lib/types/Project.ts";
 
 const body = z.union([
 	z.object({ kind: z.literal("user"), email: z.string().trim().email().max(320) }),

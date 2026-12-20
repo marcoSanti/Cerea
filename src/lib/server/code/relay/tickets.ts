@@ -1,8 +1,8 @@
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import { recordCodeAuditRow } from "$lib/server/code/audit";
-import type { CodeRelayTicket, RelayCardFacts } from "$lib/types/CodeRelay";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import { recordCodeAuditRow } from "#lib/server/code/audit.ts";
+import type { CodeRelayTicket, RelayCardFacts } from "#lib/types/CodeRelay.ts";
 
 /**
  * The approval ticket (ADR 0121 section 5): Cerea, not galopin, proves the owner approved.

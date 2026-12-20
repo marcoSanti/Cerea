@@ -9,9 +9,9 @@
  */
 
 import { error, type RequestHandler } from "@sveltejs/kit";
-import { superjsonResponse } from "$lib/server/api/utils/superjsonResponse";
-import { getPairedDevice, requireCodeAgents } from "$lib/server/codeDevices";
-import { sessionGatewayUsage } from "$lib/server/code/sessionUsage";
+import { superjsonResponse } from "#lib/server/api/utils/superjsonResponse.ts";
+import { getPairedDevice, requireCodeAgents } from "#lib/server/codeDevices.ts";
+import { sessionGatewayUsage } from "#lib/server/code/sessionUsage.ts";
 
 const DAY_MS = 86_400_000;
 

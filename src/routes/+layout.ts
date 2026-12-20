@@ -1,10 +1,10 @@
-import type { ConvSidebar } from "$lib/types/ConvSidebar";
-import { useAPIClient, handleResponse } from "$lib/APIClient";
-import { getConfigManager } from "$lib/utils/PublicConfig.svelte";
-import type { GETModelsResponse, FeatureFlags } from "$lib/server/api/types";
+import type { ConvSidebar } from "#lib/types/ConvSidebar.ts";
+import { useAPIClient, handleResponse } from "#lib/APIClient.ts";
+import { getConfigManager } from "#lib/utils/PublicConfig.svelte.ts";
+import type { GETModelsResponse, FeatureFlags } from "#lib/server/api/types.ts";
 import { base } from "$app/paths";
-import type { CustomModelView } from "$lib/types/CustomModel";
-import { customModelEntries } from "$lib/utils/customModelEntries";
+import type { CustomModelView } from "#lib/types/CustomModel.ts";
+import { customModelEntries } from "#lib/utils/customModelEntries.ts";
 
 interface ConversationListItem {
 	_id: { toString(): string };
@@ -84,7 +84,7 @@ export const load = async ({ fetch, url, data }) => {
 		Record<string, unknown>,
 		FeatureFlags,
 		{ conversations: ConversationListItem[]; hasMore: boolean },
-		import("$lib/types/Tool").MCPServer[],
+		import("#lib/types/Tool.ts").MCPServer[],
 		CustomModelView[],
 	];
 

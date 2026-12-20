@@ -1,8 +1,8 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import { renewClaim, sweepParkedCalls, wakeParkedCallEarly } from "./parkedSweeper";
-import type { ParkedCall } from "$lib/types/ParkedCall";
+import type { ParkedCall } from "#lib/types/ParkedCall.ts";
 
 const park = (over: Partial<ParkedCall> = {}): ParkedCall => ({
 	_id: new ObjectId(),

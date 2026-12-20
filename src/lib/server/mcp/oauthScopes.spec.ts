@@ -1,10 +1,12 @@
 /** Scopes and the Google rules, as they reach the authorization URL and the token calls. */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 
 const fetchMock = vi.fn();
-vi.mock("$lib/server/urlSafety", () => ({ ssrfSafeFetch: (...a: unknown[]) => fetchMock(...a) }));
+vi.mock("#lib/server/urlSafety.ts", () => ({
+	ssrfSafeFetch: (...a: unknown[]) => fetchMock(...a),
+}));
 
 beforeAll(async () => {
 	await ready;

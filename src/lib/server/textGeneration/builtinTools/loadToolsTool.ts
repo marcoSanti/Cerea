@@ -1,4 +1,4 @@
-import type { TurnConnector } from "$lib/server/mcp/turnConnectors";
+import type { TurnConnector } from "#lib/server/mcp/turnConnectors.ts";
 import type { BuiltinTool } from "./types";
 
 export const LOAD_TOOLS_TOOL_NAME = "load_tools";

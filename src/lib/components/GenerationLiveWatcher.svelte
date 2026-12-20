@@ -1,18 +1,18 @@
 <script lang="ts">
-	import { visibleInterval } from "$lib/utils/visibleInterval";
+	import { visibleInterval } from "#lib/utils/visibleInterval.ts";
 	import { browser } from "$app/environment";
 	import { base } from "$app/paths";
 	import { page } from "$app/state";
 	import { onMount } from "svelte";
 	import { get } from "svelte/store";
-	import { loading } from "$lib/stores/loading";
-	import { useConversationsStore } from "$lib/stores/conversations.svelte";
+	import { loading } from "#lib/stores/loading.ts";
+	import { useConversationsStore } from "#lib/stores/conversations.svelte.ts";
 	import {
 		useActiveGenerationsStore,
 		type ParkedTurnStatus,
-	} from "$lib/stores/activeGenerations.svelte";
-	import { useNotificationsStore } from "$lib/stores/notifications.svelte";
-	import type { GenerationStatus } from "$lib/types/Generation";
+	} from "#lib/stores/activeGenerations.svelte.ts";
+	import { useNotificationsStore } from "#lib/stores/notifications.svelte.ts";
+	import type { GenerationStatus } from "#lib/types/Generation.ts";
 
 	const convsStore = useConversationsStore();
 	const activeGenerations = useActiveGenerationsStore();
