@@ -72,29 +72,22 @@ describe("enrollFlags (the TypeScript copy)", () => {
 		const everything = [true, false].flatMap((allowTerminal) =>
 			policyFlagArgs({
 				...defaultPolicyChoices(),
-				engine: "vibe" as const,
-				vibeMistralAccount: true,
+				allowTerminal,
+				maxTerminals: 2,
+				allowProjectConfig: true,
+				allowCommandShell: false,
+				allowBackgroundSubagents: false,
+				noAgentTools: true,
+				allowFreeModels: true,
+				allowOpencodeProvider: true,
+				engine: "goose" as const,
+				workspaceRoots: ["/a"],
+				noFiles: allowTerminal,
+				allowFileWrite: false,
+				fileDeny: ["x"],
+				noDefaultFileDeny: true,
+				billToDefault: true,
 			})
-				.concat(
-					policyFlagArgs({
-						...defaultPolicyChoices(),
-						allowTerminal,
-						maxTerminals: 2,
-						allowProjectConfig: true,
-						allowCommandShell: false,
-						allowBackgroundSubagents: false,
-						noAgentTools: true,
-						allowFreeModels: true,
-						allowOpencodeProvider: true,
-						engine: "goose" as const,
-						workspaceRoots: ["/a"],
-						noFiles: allowTerminal,
-						allowFileWrite: false,
-						fileDeny: ["x"],
-						noDefaultFileDeny: true,
-						billToDefault: true,
-					})
-				)
 				.filter((arg) => arg.startsWith("--"))
 				.map((arg) => arg.slice(2))
 		);

@@ -66,7 +66,8 @@ func newVibeRigPolicy(t *testing.T, pol policy.Policy) *vibeRig {
 	return newVibeRigWith(t, pol, false)
 }
 
-// newVibeRigWith is newVibeRigPolicy with the user's own Mistral plan in the config.
+// newVibeRigWith is newVibeRigPolicy with Vibe's own Mistral provider in the config when
+// pol keeps the engine's own providers.
 func newVibeRigWith(t *testing.T, pol policy.Policy, mistral bool) *vibeRig {
 	t.Helper()
 	vibeITBin(t)
@@ -1209,15 +1210,16 @@ func TestVibeEngineForkSupportsRevertAndForkOnCopiedMessages(t *testing.T) {
 	}
 }
 
-// The user's own Mistral plan (--vibe-mistral-account): the real Vibe accepts the generated
-// provider and models, offers them as free (not gateway) models next to the gateway's, and
-// a turn on one with no sign-in stored fails with galopin's pointer to `galopin vibe login`.
-// With a (fake) key file in the home the turn reaches Mistral, which rejects the key: that
-// one call to api.mistral.ai is the only network use, and the test accepts it being unreachable.
-func TestVibeEngineMistralAccountModelsAndMissingSignIn(t *testing.T) {
+// Vibe's own Mistral provider (`--allow-opencode-provider` on a Vibe machine): the real Vibe
+// accepts the generated provider and models, offers them under Vibe's own names as free (not
+// gateway) models next to the gateway's, and a turn on one with no sign-in found fails with
+// galopin's pointer to Vibe's own sign-in. HOME is a temp dir with no ~/.vibe, and the keyring
+// of a CI machine holds nothing. No key is used and nothing here reaches the network: that
+// the key reaches the child's environment is TestVibeChildEnvFollowsThePolicy (a real process).
+func TestVibeEngineOwnProviderModelsAndMissingSignIn(t *testing.T) {
 	pol := policy.Default()
 	pol.AllowFreeModels = true
-	pol.VibeMistralAccount = true
+	pol.AllowEngineProviders = true
 	r := newVibeRigWith(t, pol, true)
 	ctx := context.Background()
 
@@ -1229,13 +1231,16 @@ func TestVibeEngineMistralAccountModelsAndMissingSignIn(t *testing.T) {
 	for _, m := range models {
 		byID[m.ID] = m
 	}
-	for _, id := range []string{"mistral-large-4-0", "mistral-medium-3.5"} {
+	for id, label := range map[string]string{"mistral-large-4-0": "Mistral Large 4", "mistral-medium-3.5": "Mistral Medium 3.5"} {
 		m, ok := byID[id]
 		if !ok {
 			t.Fatalf("model %s is not offered: %+v", id, models)
 		}
 		if m.ProviderID == policy.GatewayProviderID {
 			t.Errorf("%s is stamped as a gateway model", id)
+		}
+		if m.Label != label {
+			t.Errorf("%s label = %q, want Vibe's own %q", id, m.Label, label)
 		}
 	}
 	if byID["mock-model"].ProviderID != policy.GatewayProviderID {
@@ -1277,46 +1282,8 @@ func TestVibeEngineMistralAccountModelsAndMissingSignIn(t *testing.T) {
 			}
 		}
 	}
-	if !strings.Contains(msg, "galopin vibe login") {
-		t.Errorf("error = %q, want the pointer to 'galopin vibe login'", msg)
+	if !strings.Contains(msg, "vibe --setup") {
+		t.Errorf("error = %q, want the pointer to Vibe's own sign-in", msg)
 	}
 	t.Logf("no sign-in: %s", msg)
-
-	// With a key file in galopin's Vibe home (what `galopin vibe login` leaves) the same turn
-	// gets past that check: Vibe reads the key from there although its keyring is off.
-	if err := os.WriteFile(filepath.Join(r.home, vibeEnvFile), []byte("MISTRAL_API_KEY=not-a-real-key\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	r.start()
-	sess2, err := r.b.CreateSession(ctx, r.work, backend.CreateSessionOptions{Title: "mistral signed in"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var msg2 string
-	if _, err := r.b.SetModel(ctx, r.work, sess2.ID, "mistral-medium-3.5"); err != nil {
-		msg2 = err.Error()
-	} else if err := r.b.Prompt(ctx, r.work, sess2.ID, backend.Prompt{Text: "hello"}); err != nil {
-		msg2 = err.Error()
-	} else {
-		// The key is not valid (Mistral answers "Invalid API key (from env var MISTRAL_API_KEY)")
-		// and Mistral may not be reachable from here: whatever comes back, or nothing within a
-		// few seconds, is not the missing-key error.
-		deadline := time.After(20 * time.Second)
-	wait2:
-		for {
-			select {
-			case ev := <-r.events:
-				if ev.SessionID == sess2.ID && ev.Event.Kind == backend.EventError {
-					msg2 = ev.Event.ErrorMessage
-					break wait2
-				}
-			case <-deadline:
-				break wait2
-			}
-		}
-	}
-	t.Logf("with a key file: %q", msg2)
-	if strings.Contains(msg2, "galopin vibe login") {
-		t.Errorf("a stored key file is not seen: %s", msg2)
-	}
 }

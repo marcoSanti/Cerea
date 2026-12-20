@@ -25,9 +25,9 @@ name = {{toml .ProviderID}}
 api_base = {{toml (printf "http://%s/v1" .ShimAddr)}}
 api_style = "openai"
 extra_headers = { Authorization = {{toml (printf "Bearer %s" .Secret)}} }
-{{if .MistralAccount}}
-# The user's own Mistral plan (enroll --vibe-mistral-account). The key is Vibe's own,
-# stored by 'galopin vibe login' in this directory's .env; never read by galopin.
+{{if .OwnProviders}}
+# Vibe's own Mistral provider (enroll --allow-opencode-provider). The user signs in
+# with Vibe itself; galopin only lets the supervised Vibe find that sign-in.
 [[providers]]
 name = "mistral"
 api_base = "https://api.mistral.ai/v1"
@@ -43,7 +43,7 @@ alias = {{toml .ID}}
 {{if .Display}}display_name = {{toml .Display}}
 {{end}}max_context_length = {{.Context}}
 {{if .Images}}supports_images = true
-{{end}}{{end}}{{if .MistralAccount}}{{range .MistralModels}}
+{{end}}{{end}}{{if .OwnProviders}}{{range .MistralModels}}
 [[models]]
 name = {{toml .Name}}
 provider = "mistral"

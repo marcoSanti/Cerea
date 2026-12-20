@@ -29,7 +29,6 @@
 	import {
 		advancedChangedCount,
 		maxTerminalsProblem,
-		usesMistralAccount,
 		type EnrollPolicyChoices,
 	} from "#lib/codeEnrollPolicy.ts";
 
@@ -77,8 +76,7 @@
 			data-testid={testid}
 			bind:checked={choices[key]}
 			disabled={(key === "allowProjectConfig" && choices.allowOpencodeProvider) ||
-				(key === "allowOpencodeProvider" && choices.allowProjectConfig) ||
-				(key === "allowFreeModels" && usesMistralAccount(choices))}
+				(key === "allowOpencodeProvider" && choices.allowProjectConfig)}
 		/>
 		<span>
 			<span
@@ -260,30 +258,17 @@
 				m["code.enroll.free_label"](),
 				m["code.enroll.free_text"]()
 			)}
-			{#if choices.engine === "vibe"}
-				<!-- The user's own Mistral plan: not billed through this deployment, so it
-				     needs Allow free models, which it ticks and then holds on. -->
-				<label class="mb-3 flex items-start gap-2 text-xs text-ink-muted">
-					<input
-						type="checkbox"
-						class="mt-0.5"
-						data-testid="enroll-vibe-mistral-account"
-						bind:checked={choices.vibeMistralAccount}
-						onchange={() => {
-							if (choices.vibeMistralAccount) choices.allowFreeModels = true;
-						}}
-					/>
-					<span>
-						<span class="font-medium text-ink">{m["code.enroll.vibe_mistral_label"]()}</span>
-						{m["code.enroll.vibe_mistral_text"]()}
-					</span>
-				</label>
-			{/if}
+			<!-- opencode's own providers, and Vibe's (its built-in Mistral provider, signed in with
+			     Vibe itself). goose has none, and shows the opencode wording as before. -->
 			{@render flag(
 				"allowOpencodeProvider",
 				"enroll-allow-opencode-provider",
-				m["code.enroll.provider_label"](),
-				m["code.enroll.provider_text"]()
+				choices.engine === "vibe"
+					? m["code.enroll.provider_label_vibe"]()
+					: m["code.enroll.provider_label"](),
+				choices.engine === "vibe"
+					? m["code.enroll.provider_text_vibe"]()
+					: m["code.enroll.provider_text"]()
 			)}
 			{@render listField(
 				"enroll-workspace-roots",

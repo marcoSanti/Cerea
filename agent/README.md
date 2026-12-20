@@ -104,18 +104,24 @@ sha256 for the served `install.sh`. The installer needs `uv`; it builds
 no `galopin vibe setup` (pointing the user's own Vibe at the proxy): it would mean
 writing a provider into the user's `~/.vibe/config.toml`, and is not built.
 
-`enroll --vibe-mistral-account` (needs `--engine vibe --allow-free-models`; policy field
-`vibeMistralAccount`, never sent to Cerea) adds Mistral's provider and its two default models
-to the generated `config.toml` (`engines/vibe/config.toml.tmpl`, `vibeMistralModels` in
-`vibe_engine.go`); off, the file is byte-identical to before (`testdata/vibe-config-off.golden.toml`).
-Those models sit under provider `mistral`, so they are free models, never stamped as gateway
-models (ADR 0089, 0125). `galopin vibe login|logout|status` (`vibe_cmd.go`) runs
-`vibe-acp --setup` with `VIBE_HOME` galopin's and `VIBE_TEST_DISABLE_KEYRING=1` (vibe.json), so
-the key Vibe mints goes to `<vibe home>/.env` (0600): galopin never reads it, and no config
-write removes it. That variable is a Vibe test knob read in `vibe/utils/keyring.py`: re-check
-it, and what `--setup` does, on every Vibe bump (`TestVibeEngineMistralAccountModelsAndMissingSignIn`
-covers the read of the `.env`). A missing key answers `Missing API key for mistral provider.`
-(JSON-RPC -32000), which `vibeErrorHint` turns into the pointer to `galopin vibe login`.
+`enroll --allow-opencode-provider` ("Keep the engine's own providers") also applies to Vibe,
+as it does to opencode: it adds Vibe 3.1.3's built-in Mistral provider and its two default
+models (`vibeMistralModels` in `vibe_engine.go`, under Vibe's own display names) to the
+generated `config.toml` (`engines/vibe/config.toml.tmpl`). Vibe's llamacpp built-in has no
+default model and is not added. It is recorded as policy `allowEngineProviders` (never sent to
+Cerea) so `run` and `models refresh` render the same file; off, the file is byte-identical to
+before (`testdata/vibe-config-off.golden.toml`); on opencode the flag changes `opencode.json`
+only. It does not need `--allow-free-models` (independent, like opencode): without it the
+models are filtered as non-gateway models (ADR 0089, 0125). galopin has no login: the user
+signs in with Vibe itself (`vibe --setup`, or an ACP client). Vibe resolves
+`MISTRAL_API_KEY` from the environment, then its `VIBE_HOME/.env`, then the OS keyring
+(`vibe/utils/keyring.py`, service `ai.mistral.vibe`; vibe.json sets no keyring knob). With
+the flag on, `engineManifest.childEnv` keeps `MISTRAL_API_KEY` from galopin's environment,
+else reads that one variable from the user's own Vibe home `.env` (their `VIBE_HOME`, else
+`~/.vibe`; `vibeKeepAccountEnv`), because the supervised Vibe's home is galopin's; the
+other prefixes stay stripped, and the value is never logged or written. Re-check the lookup
+order on every Vibe bump. A missing key answers `Missing API key for mistral provider.`
+(JSON-RPC -32000), which `vibeErrorHint` turns into a pointer to `vibe --setup`.
 
 ## Engine manifests
 

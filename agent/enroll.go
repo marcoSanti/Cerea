@@ -42,8 +42,9 @@ Usage:
                Recorded in the credential file, used by 'run', and kept when
                you re-enroll without the flag. With goose, enroll writes
                galopin's own goose config (never ~/.config/goose) instead of
-               opencode.json; --allow-opencode-provider, --allow-project-config
-               and --no-background-subagents are opencode's and do nothing.
+               opencode.json; --allow-opencode-provider (which also applies to
+               vibe, below), --allow-project-config and
+               --no-background-subagents are opencode's and do nothing.
 
   --connectors-only  This machine only offers its local MCP servers (mcp.json)
                to the chat, with no coding agent. It signs in the same way but
@@ -86,6 +87,15 @@ Usage:
                enabled_providers, so the gateway's models are the only
                ones opencode offers; this flag omits that allowlist for
                operators who want the built-ins too.
+               With --engine vibe it keeps Vibe's own built-in provider
+               (Mistral, with its two default models) next to the gateway's.
+               Sign in with Vibe itself ('vibe --setup', or any ACP client
+               such as Zed): galopin has no login of its own, and finds that
+               sign-in (the keyring, or MISTRAL_API_KEY in the environment or
+               in your own Vibe home's .env). Cerea lists those models only
+               with --allow-free-models. Usage is billed to your own Mistral
+               account, not tracked by this deployment; personal use under
+               Mistral's terms: do not share the account.
    --allow-project-config  Load a repo's own opencode config (default: ignored).
                 By default opencode starts with OPENCODE_DISABLE_PROJECT_CONFIG=1:
                 a workspace's opencode.json, .opencode/ (plugins, tools,
@@ -144,14 +154,6 @@ Usage:
                other than the gateway's own (default: only pystino/*
                models, so spend always lands in the account this machine
                enrolled under).
-  --vibe-mistral-account  With --engine vibe: also offer the user's OWN Mistral
-               plan (Le Chat Pro or Team) in Vibe sessions driven from Cerea,
-               next to the deployment's models. Needs --allow-free-models:
-               those models are not billed or tracked through the deployment
-               (usage goes to the user's Mistral account), so Cerea treats
-               them like any other non-gateway model. Sign in afterwards with
-               'galopin vibe login'. For the user's personal use under
-               Mistral's terms: the account is not shared. Off by default.
   --no-files   Keep the /code explorer out of this machine's workspace files
                (default: read-only browsing, confined to each workspace, with
                secrets such as .env and private keys redacted).
@@ -260,7 +262,6 @@ type enrollOptions struct {
 	noFileWrite            bool
 	workspaceRoots         []string
 	allowFreeModels        bool
-	vibeMistralAccount     bool
 	allowTerminal          bool
 	allowCommandShell      bool
 	noAgentTools           bool
@@ -334,7 +335,6 @@ func newEnrollFlagSet(opts *enrollOptions) (fs *flag.FlagSet, noDiscover *bool) 
 	fs.BoolVar(&opts.noSafeDirs, "no-safe-dirs", false, "")
 	fs.Var(stringListFlag{&opts.workspaceRoots}, "workspace-root", "")
 	fs.BoolVar(&opts.allowFreeModels, "allow-free-models", false, "")
-	fs.BoolVar(&opts.vibeMistralAccount, "vibe-mistral-account", false, "")
 	fs.BoolVar(&opts.noFiles, "no-files", false, "")
 	fs.Var(stringListFlag{&opts.fileDeny}, "file-deny", "")
 	fs.BoolVar(&opts.noDefaultFileDeny, "no-default-file-deny", false, "")
@@ -436,13 +436,6 @@ func runEnroll(args []string) error {
 	}
 	if opts.connectorsOnly && set["engine"] && opts.engine != engineOpencode {
 		return fmt.Errorf("--connectors-only runs no coding agent: it conflicts with --engine %s", opts.engine)
-	}
-	// Before any sign-in: the engine is final now, and the policy already on this machine
-	// counts (a re-enroll may name only --vibe-mistral-account).
-	if set["vibe-mistral-account"] {
-		if err := checkVibeMistralAccount(&opts); err != nil {
-			return err
-		}
 	}
 	return enroll(context.Background(), &opts)
 }
@@ -864,7 +857,7 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 	// the credential file.
 	// Re-enrolling keeps every setting already on this machine except the
 	// options passed (policy.json is read, not rebuilt). Computed before anything is
-	// written: the engine's config depends on it (--vibe-mistral-account).
+	// written: the engine's config depends on it (--allow-opencode-provider on Vibe).
 	if opts.set != nil && opts.base == nil {
 		switch existing, err := policy.Load(policyPathFor(opts.creds)); {
 		case err != nil:
@@ -877,14 +870,10 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 	if err != nil {
 		return err
 	}
-	if (opts.set == nil && opts.vibeMistralAccount) || opts.set["vibe-mistral-account"] {
-		if err := validateVibeMistralAccount(opts.engine, connectors, pol); err != nil {
-			return err
-		}
-	}
-	// A kept opt-in means nothing on another engine, or once free models are off.
-	if !vibe || !pol.AllowFreeModels {
-		pol.VibeMistralAccount = false
+	// Only a Vibe machine records the choice (opencode keeps it in its opencode.json, and
+	// the other engines have no built-in providers to keep).
+	if !vibe {
+		pol.AllowEngineProviders = false
 	}
 	// Read before the file is overwritten: adding coding agents to a connectors-only pairing keeps
 	// the machine id (see keepsMachineID).
@@ -900,7 +889,7 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 			return err
 		}
 	} else if vibe {
-		if err := writeVibeEngineConfigWith(vibeHomeFor(opts.creds), creds, models, pol.VibeMistralAccount); err != nil {
+		if err := writeVibeEngineConfigWith(vibeHomeFor(opts.creds), creds, models, pol.AllowEngineProviders); err != nil {
 			return err
 		}
 	} else {
@@ -969,8 +958,8 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 	} else if vibe {
 		fmt.Fprintf(os.Stderr, "wrote galopin's Mistral Vibe config under %s (provider galopin via local proxy %s; never ~/.vibe) and credentials %s\n", vibeHomeFor(opts.creds), shimAddr, opts.creds)
 		fmt.Fprintf(os.Stderr, "engine: Mistral Vibe %s. %s\n", packaging.VibeVersion(), vibeInstalledNote())
-		if pol.VibeMistralAccount {
-			fmt.Fprintln(os.Stderr, "own Mistral plan: on. Mistral's models are offered next to the gateway's; their usage is billed to the user's Mistral account, not to this deployment. Sign in with 'galopin vibe login' (personal use under Mistral's terms: do not share the account).")
+		if pol.AllowEngineProviders {
+			fmt.Fprintln(os.Stderr, "Vibe's own providers: kept. Vibe's built-in Mistral models are listed next to the gateway's (Cerea shows them only with --allow-free-models). Sign in with Vibe itself ('vibe --setup'); usage is billed to your own Mistral account, not to this deployment (personal use under Mistral's terms: do not share the account).")
 		}
 	} else {
 		fmt.Fprintf(os.Stderr, "wrote opencode config %s (provider pystino via local proxy %s) and credentials %s\n", opts.output, shimAddr, opts.creds)
@@ -1398,8 +1387,8 @@ func enrollPolicy(opts *enrollOptions) (policy.Policy, error) {
 	if given("allow-free-models") && (opts.set == nil || opts.allowFreeModels) {
 		pol.AllowFreeModels = opts.allowFreeModels
 	}
-	if given("vibe-mistral-account") && (opts.set == nil || opts.vibeMistralAccount) {
-		pol.VibeMistralAccount = opts.vibeMistralAccount
+	if given("allow-opencode-provider") && (opts.set == nil || opts.allowOpencodeProviders) {
+		pol.AllowEngineProviders = opts.allowOpencodeProviders
 	}
 	if given("no-files") && opts.noFiles {
 		pol.Files = policy.FilesOff
@@ -1482,39 +1471,6 @@ func enrollPolicy(opts *enrollOptions) (policy.Policy, error) {
 		pol.MaxTerminals = opts.maxTerminals
 	}
 	return pol, nil
-}
-
-// validateVibeMistralAccount refuses the opt-in to the user's own Mistral plan where it
-// cannot work: on another engine, or without --allow-free-models (the plan's models are
-// not billed through the deployment, so Cerea only offers them on a machine that
-// allows non-gateway models).
-func validateVibeMistralAccount(engine string, connectorsOnly bool, pol policy.Policy) error {
-	if !pol.VibeMistralAccount {
-		return nil
-	}
-	if connectorsOnly || engine != engineVibe {
-		return fmt.Errorf("--vibe-mistral-account is for Mistral Vibe: add --engine vibe")
-	}
-	if !pol.AllowFreeModels {
-		return fmt.Errorf("--vibe-mistral-account also needs --allow-free-models: the models of the user's own Mistral plan are not billed through this deployment (usage goes to their Mistral account), so Cerea only offers them on a machine that allows models outside the gateway")
-	}
-	return nil
-}
-
-// checkVibeMistralAccount is the pre-sign-in check of the flag, on the policy this
-// enroll would write over the one already on the machine.
-func checkVibeMistralAccount(opts *enrollOptions) error {
-	o := *opts
-	if o.base == nil && o.set != nil {
-		if existing, err := policy.Load(policyPathFor(o.creds)); err == nil && fileExists(policyPathFor(o.creds)) {
-			o.base = &existing
-		}
-	}
-	pol, err := enrollPolicy(&o)
-	if err != nil {
-		return err
-	}
-	return validateVibeMistralAccount(o.engine, o.connectorsOnly, pol)
 }
 
 func fileExists(path string) bool {

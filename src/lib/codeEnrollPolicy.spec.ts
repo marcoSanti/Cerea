@@ -95,21 +95,6 @@ describe("each control emits exactly its flag", () => {
 			["--default-group", "--file-deny", "'*.secret'"],
 		],
 		["bill to the console default", { billToDefault: true }, ["--default-group"]],
-		[
-			"the user's own Mistral plan, which needs free models and so prints both",
-			{ engine: "vibe", vibeMistralAccount: true },
-			["--engine", "vibe", "--default-group", "--allow-free-models", "--vibe-mistral-account"],
-		],
-		[
-			"the Mistral plan with free models already ticked prints --allow-free-models once",
-			{ engine: "vibe", vibeMistralAccount: true, allowFreeModels: true },
-			["--engine", "vibe", "--default-group", "--allow-free-models", "--vibe-mistral-account"],
-		],
-		[
-			"a Mistral plan choice left behind on another engine prints nothing",
-			{ engine: "goose", vibeMistralAccount: true },
-			["--engine", "goose", "--default-group"],
-		],
 	];
 	for (const [label, over, expected] of cases) {
 		it(`${label}`, () => {
@@ -272,25 +257,6 @@ describe("quoting", () => {
 			"--workspace-root",
 			"'/a b'",
 		]);
-	});
-});
-
-describe("the user's own Mistral plan (Mistral Vibe only)", () => {
-	it("promises free models too, and nothing on another engine", () => {
-		expect(
-			promisedPolicy(choose({ engine: "vibe", vibeMistralAccount: true })).allowFreeModels
-		).toBe(true);
-		expect(
-			promisedPolicy(choose({ engine: "goose", vibeMistralAccount: true })).allowFreeModels
-		).toBe(false);
-		expect(promisedPolicy(choose({ engine: "vibe" })).allowFreeModels).toBe(false);
-	});
-
-	it("is not offered by default, and counts in the Advanced badge only on Vibe", () => {
-		expect(defaultPolicyChoices().vibeMistralAccount).toBe(false);
-		expect(advancedChangedCount(choose({ engine: "vibe" }))).toBe(1);
-		expect(advancedChangedCount(choose({ engine: "vibe", vibeMistralAccount: true }))).toBe(2);
-		expect(advancedChangedCount(choose({ engine: "opencode", vibeMistralAccount: true }))).toBe(0);
 	});
 });
 

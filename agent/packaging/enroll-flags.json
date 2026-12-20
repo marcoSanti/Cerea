@@ -7,7 +7,6 @@
 		{ "flag": "no-remote-upgrade", "kind": "bool", "default": false, "exposed": false },
 		{ "flag": "allow-command-shell", "kind": "bool", "default": true, "exposed": false },
 		{ "flag": "allow-free-models", "kind": "bool", "default": false, "exposed": true },
-		{ "flag": "vibe-mistral-account", "kind": "bool", "default": false, "exposed": true },
 		{ "flag": "allow-opencode-provider", "kind": "bool", "default": false, "exposed": true },
 		{ "flag": "allow-project-config", "kind": "bool", "default": false, "exposed": true },
 		{ "flag": "default-group", "kind": "bool", "default": false, "exposed": true },

@@ -141,7 +141,7 @@ func TestEnrollFlagsExposedSetIsTheDialogsControlList(t *testing.T) {
 		"allow-free-models", "allow-opencode-provider", "allow-project-config", "default-group", "engine", "file-deny",
 		"max-terminals", "no-agent-tools", "no-background-subagents", "no-command-shell",
 		"no-default-file-deny", "no-file-write", "no-files", "no-terminal",
-		"vibe-mistral-account", "workspace-root",
+		"workspace-root",
 	}
 	var got []string
 	for _, e := range loadEnrollFlags(t).Flags {

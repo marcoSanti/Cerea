@@ -184,8 +184,6 @@ describe("every exposed flag has a control", () => {
 		expect(Object.keys(FLAG_CONTROLS).sort()).toEqual(exposedFlags().sort());
 		const screen = await mount();
 		await openAdvanced(screen);
-		// The user's own Mistral plan shows only with the Mistral Vibe engine.
-		await screen.getByTestId("enroll-engine").selectOptions("vibe");
 		// Terminals are on by default, so their cap is on the screen too.
 		for (const testid of Object.values(FLAG_CONTROLS)) {
 			await expect.element(screen.getByTestId(testid)).toBeInTheDocument();
@@ -439,6 +437,35 @@ describe("project config and opencode's own providers", () => {
 	});
 });
 
+describe("keeping the engine's own providers", () => {
+	it("names Vibe with the Vibe engine, says who signs in and who pays, and prints the one flag next to Allow free models", async () => {
+		const screen = await mount();
+		await openAdvanced(screen);
+		const control = () =>
+			screen.getByTestId("enroll-allow-opencode-provider").element().closest("label");
+		expect(control()?.textContent).toContain("opencode");
+		await screen.getByTestId("enroll-engine").selectOptions("vibe");
+		const text = control()?.textContent ?? "";
+		expect(text).toContain("Vibe");
+		expect(text).not.toContain("opencode");
+		expect(text).toContain("vibe --setup");
+		expect(text).toContain("their own Mistral account");
+		expect(text).toContain("not tracked by this deployment");
+		expect(text).toContain("Mistral's terms");
+		// Independent of Allow free models: ticking one never ticks the other.
+		await screen.getByTestId("enroll-allow-opencode-provider").click();
+		await expect.element(screen.getByTestId("enroll-allow-free-models")).not.toBeChecked();
+		expect(policyPart(screen)).toBe("--engine vibe --default-group --allow-opencode-provider");
+		await screen.getByTestId("enroll-allow-free-models").click();
+		expect(policyPart(screen)).toBe(
+			"--engine vibe --default-group --allow-free-models --allow-opencode-provider"
+		);
+		// goose has no providers of its own to keep: the control stays as it was.
+		await screen.getByTestId("enroll-engine").selectOptions("goose");
+		expect(control()?.textContent).toContain("opencode");
+	});
+});
+
 describe("the risky ones read as risky", () => {
 	it("terminal, trusting repos, the command shell, and dropping the secret list carry the warning tone", async () => {
 		const screen = await mount();
@@ -614,35 +641,6 @@ describe("the Docker switch", () => {
 		await expect.element(screen.getByTestId("enroll-engine")).toHaveValue("opencode");
 		await screen.getByTestId("enroll-engine").selectOptions("opencode");
 		expect(command(screen)).toBe(PLAIN);
-	});
-
-	it("the user's own Mistral plan: shown only with Mistral Vibe, ticks and holds Allow free models, prints both flags", async () => {
-		const screen = await mount();
-		await openAdvanced(screen);
-		expect(screen.getByTestId("enroll-vibe-mistral-account").elements()).toHaveLength(0);
-		await screen.getByTestId("enroll-engine").selectOptions("goose");
-		expect(screen.getByTestId("enroll-vibe-mistral-account").elements()).toHaveLength(0);
-		await screen.getByTestId("enroll-engine").selectOptions("vibe");
-		await expect.element(screen.getByTestId("enroll-vibe-mistral-account")).toBeVisible();
-		await expect.element(screen.getByTestId("enroll-vibe-mistral-account")).not.toBeChecked();
-		await screen.getByTestId("enroll-vibe-mistral-account").click();
-		await expect.element(screen.getByTestId("enroll-allow-free-models")).toBeChecked();
-		await expect.element(screen.getByTestId("enroll-allow-free-models")).toBeDisabled();
-		expect(policyPart(screen)).toBe(
-			"--engine vibe --default-group --allow-free-models --vibe-mistral-account"
-		);
-		// The help says whose bill it is and how to sign in.
-		const text = screen.getByTestId("enroll-advanced").element().textContent ?? "";
-		expect(text).toContain("billed to their Mistral account");
-		expect(text).toContain("galopin vibe login");
-		// Unticking leaves free models ticked (it was a choice of its own to hold) and editable.
-		await screen.getByTestId("enroll-vibe-mistral-account").click();
-		await expect.element(screen.getByTestId("enroll-allow-free-models")).not.toBeDisabled();
-		expect(policyPart(screen)).toBe("--engine vibe --default-group --allow-free-models");
-		// Another engine drops the Mistral flag and the control.
-		await screen.getByTestId("enroll-vibe-mistral-account").click();
-		await screen.getByTestId("enroll-engine").selectOptions("opencode");
-		expect(policyPart(screen)).toBe("--default-group --allow-free-models");
 	});
 
 	it("Install opencode ticked on the computer adds nothing in Docker", async () => {

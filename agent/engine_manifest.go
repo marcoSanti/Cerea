@@ -283,11 +283,11 @@ type engineTemplateData struct {
 	SafeMode      string
 	SessionHeader bool
 	AskUserTool   string
-	// MistralAccount adds the user's own Mistral provider and models (Vibe's
-	// `enroll --vibe-mistral-account`); the vibe template reads these three.
-	MistralAccount bool
-	MistralModels  []vibeMistralModel
-	AllowedIDs     []string
+	// OwnProviders keeps Vibe's own Mistral provider and models next to the gateway's
+	// (`enroll --allow-opencode-provider` on Vibe); the vibe template reads these three.
+	OwnProviders  bool
+	MistralModels []vibeMistralModel
+	AllowedIDs    []string
 }
 
 func (m *engineManifest) templateData(shimAddr, secret string, models []engineModel, sessionHeader bool) engineTemplateData {

@@ -56,10 +56,12 @@ const vibeAskUserTool = "galopin_ask_user"
 // vibeHomeFor is the supervised vibe-acp's VIBE_HOME, beside the credentials.
 func vibeHomeFor(credsPath string) string { return vibeManifest.homeFor(credsPath) }
 
-// vibeMistralModel is one of Mistral's own models, added to galopin's Vibe config when
-// the machine opted in to the user's own Mistral plan (policy.VibeMistralAccount). The
-// fields are Vibe 3.1.3's own defaults for them (vibe/core/config/vibe_schema.py
-// DEFAULT_MODELS) without prices: nothing here tracks their cost. They sit under the
+// vibeMistralModel is one of Vibe's own built-in Mistral models, added to galopin's Vibe
+// config when the machine kept the engine's own providers (policy.AllowEngineProviders,
+// `enroll --allow-opencode-provider`). The fields, display names included, are Vibe
+// 3.1.3's own defaults for them (vibe/core/config/vibe_schema.py DEFAULT_MODELS) without
+// prices: nothing here tracks their cost. Vibe's other built-in provider, llamacpp, has
+// no default model and is not added. They sit under the
 // provider "mistral", not galopin's, so they are never stamped as gateway models
 // (ADR 0125): the deployment neither bills nor tracks them (ADR 0089).
 type vibeMistralModel struct {
@@ -71,29 +73,28 @@ type vibeMistralModel struct {
 	Levels    []string
 }
 
-// vibeMistralProvider is the provider the models above are reached through. Vibe reads
-// its key (MISTRAL_API_KEY) from its own store: the process environment, then
-// VIBE_HOME/.env, then the OS keyring. galopin strips MISTRAL_* from the environment, so
-// a key in the user's shell is never used, and runs Vibe with the keyring off (see
-// vibe.json), which leaves the .env 'galopin vibe login' wrote.
+// vibeMistralProvider is the provider the models above are reached through. Vibe 3.1.3
+// resolves its key (MISTRAL_API_KEY) from the process environment, else the .env in its
+// VIBE_HOME (loaded into the environment only when the variable is empty there), else the
+// OS keyring (service ai.mistral.vibe). The user signs in with Vibe itself: galopin has no
+// login. The keyring needs nothing from galopin; vibeKeepAccountEnv carries the other two,
+// because the supervised Vibe's VIBE_HOME is galopin's, not the user's.
 const vibeMistralProvider = "mistral"
 
 // vibeMistralKeyVar is the variable Vibe stores the key under.
 const vibeMistralKeyVar = "MISTRAL_API_KEY"
 
 var vibeMistralModels = []vibeMistralModel{
-	{Name: "mistral-large-4-0", Alias: "mistral-large-4-0", Display: "Mistral Large 4 (your Mistral plan)", Context: 1048576, Threshold: 400000, Levels: []string{"low", "medium", "high"}},
-	{Name: "mistral-vibe-cli-latest", Alias: "mistral-medium-3.5", Display: "Mistral Medium 3.5 (your Mistral plan)", Context: 262144, Levels: []string{"off", "high"}},
+	{Name: "mistral-large-4-0", Alias: "mistral-large-4-0", Display: "Mistral Large 4", Context: 1048576, Threshold: 400000, Levels: []string{"low", "medium", "high"}},
+	{Name: "mistral-vibe-cli-latest", Alias: "mistral-medium-3.5", Display: "Mistral Medium 3.5", Context: 262144, Levels: []string{"off", "high"}},
 }
 
-// vibeEnvFile is Vibe's own key file in galopin's Vibe home (vibe/core/paths
-// GLOBAL_ENV_FILE): written by Vibe's sign-in, mode 0600, never touched by a config
-// rewrite and never read by galopin.
+// vibeEnvFile is Vibe's key file in a Vibe home (vibe/core/paths GLOBAL_ENV_FILE).
 const vibeEnvFile = ".env"
 
-// withVibeMistral is the template tweak that adds the user's own Mistral plan. A Mistral
-// model whose alias a gateway model already has is left out: Vibe refuses duplicate
-// aliases, and the gateway's own model wins.
+// withVibeMistral is the template tweak that keeps Vibe's own Mistral provider and models.
+// A Mistral model whose alias a gateway model already has is left out: Vibe refuses
+// duplicate aliases, and the gateway's own model wins.
 func withVibeMistral(on bool) func(*engineTemplateData) {
 	return func(d *engineTemplateData) {
 		if !on {
@@ -103,7 +104,7 @@ func withVibeMistral(on bool) func(*engineTemplateData) {
 		for _, id := range d.ModelIDs {
 			taken[id] = true
 		}
-		d.MistralAccount = true
+		d.OwnProviders = true
 		d.AllowedIDs = append([]string(nil), d.ModelIDs...)
 		d.MistralModels = nil
 		for _, m := range vibeMistralModels {
@@ -201,10 +202,9 @@ func vibeConfigTOML(shimAddr, secret string, models []vibeModel) string {
 }
 
 // writeVibeEngineConfig writes (or rewrites) the supervised Vibe's home under home from
-// the credentials' proxy and the discovered models; mistralAccount (the machine's
-// policy.VibeMistralAccount) adds the user's own Mistral provider and models. It writes
-// config.toml and galopin's own records only: the .env Vibe's sign-in keeps its key in
-// is never touched. trusted_folders.toml is written
+// the credentials' proxy and the discovered models; engineProviders (the machine's
+// policy.AllowEngineProviders) keeps Vibe's own Mistral provider and models. It writes
+// config.toml and galopin's own records only. trusted_folders.toml is written
 // empty only when absent: Vibe's own file, which must never list a folder (galopin
 // does not answer trust prompts, and rewrites nothing it did not write).
 func writeVibeEngineConfig(home string, creds *credentials, models []gatewayModel) error {
@@ -212,9 +212,9 @@ func writeVibeEngineConfig(home string, creds *credentials, models []gatewayMode
 }
 
 // writeVibeEngineConfigWith is writeVibeEngineConfig for a machine whose policy may
-// carry VibeMistralAccount.
-func writeVibeEngineConfigWith(home string, creds *credentials, models []gatewayModel, mistralAccount bool) error {
-	if err := vibeManifest.writeConfig(home, creds, models, withVibeMistral(mistralAccount)); err != nil {
+// carry AllowEngineProviders.
+func writeVibeEngineConfigWith(home string, creds *credentials, models []gatewayModel, engineProviders bool) error {
+	if err := vibeManifest.writeConfig(home, creds, models, withVibeMistral(engineProviders)); err != nil {
 		return err
 	}
 	return writeVibeExtras(home, vibeModels(models))
@@ -264,8 +264,8 @@ func readVibeModels(path string) (map[string]int, error) {
 	var name, prov string
 	ctx := 0
 	flush := func() {
-		// Only galopin's gateway models: the user's own Mistral models (policy
-		// VibeMistralAccount) are not part of the discovery diff.
+		// Only galopin's gateway models: Vibe's own Mistral models (policy
+		// AllowEngineProviders) are not part of the discovery diff.
 		if name != "" && ctx > 0 && prov != vibeMistralProvider {
 			out[name] = ctx
 		}
@@ -390,13 +390,13 @@ func vibeModelProvider(home string) func(modelID string) string {
 }
 
 // vibeErrorHint turns Vibe's "Missing API key for mistral provider" (JSON-RPC -32000, on
-// a turn or a model change to one of the user's own Mistral models with no sign-in
-// stored) into what to do about it. Anything else is left as Vibe said it.
+// a turn or a model change to one of Vibe's own Mistral models with no sign-in found)
+// into what to do about it. Anything else is left as Vibe said it.
 func vibeErrorHint(message string) string {
 	l := strings.ToLower(message)
 	if strings.Contains(l, "missing") && strings.Contains(l, vibeMistralProvider) &&
 		(strings.Contains(l, "api key") || strings.Contains(l, strings.ToLower(vibeMistralKeyVar))) {
-		return "No Mistral sign-in is stored on this computer for your Mistral plan. Run 'galopin vibe login' here, then try again (restart 'galopin run' if it still fails)."
+		return "Vibe has no Mistral sign-in on this computer. Sign in with Vibe itself ('vibe --setup'), then try again; restart 'galopin run' if it still fails."
 	}
 	return ""
 }
@@ -436,4 +436,81 @@ func vibeModelsDiff(old map[string]int, now []vibeModel) *modelsDiff {
 		gm[i] = gooseModel{ID: m.ID, Context: m.Context}
 	}
 	return diffModelIDs(old, gm)
+}
+
+// vibeKeepAccountEnv puts the user's Vibe sign-in within reach of the supervised Vibe,
+// for a machine that kept Vibe's own providers (policy.AllowEngineProviders). galopin has
+// no login of its own: the user signs in with Vibe (`vibe --setup`, or any ACP client).
+// Vibe 3.1.3 looks for MISTRAL_API_KEY in the environment, then in the .env of its
+// VIBE_HOME, then in the OS keyring. The keyring needs nothing here. env is the child's
+// environment (MISTRAL_* already stripped, VIBE_HOME galopin's); base is galopin's own.
+// MISTRAL_API_KEY is carried over from base when it is set there, else from the user's
+// own Vibe home .env (their VIBE_HOME as galopin sees it, else ~/.vibe), and only that
+// one variable. The value is never logged, printed or written anywhere by galopin.
+func vibeKeepAccountEnv(env, base []string) []string {
+	if v := vibeBaseKey(base); v != "" {
+		return append(env, vibeMistralKeyVar+"="+v)
+	}
+	if v := vibeUserEnvFileKey(base); v != "" {
+		return append(env, vibeMistralKeyVar+"="+v)
+	}
+	return env
+}
+
+// vibeBaseKey is a non-empty MISTRAL_API_KEY in env (Vibe ignores an empty one).
+func vibeBaseKey(env []string) string {
+	for i := len(env) - 1; i >= 0; i-- {
+		if v, ok := strings.CutPrefix(env[i], vibeMistralKeyVar+"="); ok {
+			return v
+		}
+	}
+	return ""
+}
+
+// vibeUserVibeHome is the Vibe home the user's own Vibe uses: VIBE_HOME if galopin's
+// environment sets it, else ~/.vibe (vibe/utils/vibe_home.py).
+func vibeUserVibeHome(base []string) string {
+	for i := len(base) - 1; i >= 0; i-- {
+		if v, ok := strings.CutPrefix(base[i], "VIBE_HOME="); ok && v != "" {
+			if strings.HasPrefix(v, "~/") {
+				if h, err := os.UserHomeDir(); err == nil {
+					v = filepath.Join(h, v[2:])
+				}
+			}
+			return v
+		}
+	}
+	if h, err := os.UserHomeDir(); err == nil {
+		return filepath.Join(h, ".vibe")
+	}
+	return ""
+}
+
+// vibeUserEnvFileKey reads MISTRAL_API_KEY from the user's own Vibe home .env: the plain
+// KEY=value lines `vibe --setup` writes (an `export ` prefix and quotes are accepted).
+// Nothing else in the file is kept.
+func vibeUserEnvFileKey(base []string) string {
+	home := vibeUserVibeHome(base)
+	if home == "" {
+		return ""
+	}
+	body, err := os.ReadFile(filepath.Join(home, vibeEnvFile))
+	if err != nil {
+		return ""
+	}
+	for _, line := range strings.Split(string(body), "\n") {
+		line = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "export "))
+		k, v, ok := strings.Cut(line, "=")
+		if !ok || strings.TrimSpace(k) != vibeMistralKeyVar {
+			continue
+		}
+		v = strings.TrimSpace(v)
+		if n := len(v); n >= 2 && (v[0] == '"' || v[0] == '\'') && v[n-1] == v[0] {
+			v = v[1 : n-1]
+		} else if i := strings.Index(v, " #"); i >= 0 {
+			v = strings.TrimSpace(v[:i])
+		}
+		return v
+	}
+	return ""
 }

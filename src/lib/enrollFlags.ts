@@ -88,7 +88,4 @@ export const ENROLL_FLAGS: readonly EnrollFlag[] = [
 	{ flag: "safe-dir", kind: "list", default: [], exposed: false },
 	{ flag: "no-safe-dirs", kind: "bool", default: false, exposed: false },
 	{ flag: "workspace-root", kind: "list", default: [], exposed: true },
-	// Mistral Vibe only, and only with --allow-free-models (enroll refuses it otherwise): the
-	// user's own Mistral plan next to the deployment's models (ADR 0089, 0125).
-	{ flag: "vibe-mistral-account", kind: "bool", default: false, exposed: true },
 ];

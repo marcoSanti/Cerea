@@ -39,11 +39,6 @@ export interface EnrollPolicyChoices {
 	allowBackgroundSubagents: boolean;
 	noAgentTools: boolean;
 	allowFreeModels: boolean;
-	/** `--vibe-mistral-account`: with the Mistral Vibe engine, also offer the user's own
-	 * Mistral plan. Only emitted for `engine: "vibe"`, and always with `--allow-free-models`
-	 * (enroll refuses the one without the other): the models are not billed through the
-	 * deployment, so Cerea only offers them on a machine that allows free models. */
-	vibeMistralAccount: boolean;
 	allowOpencodeProvider: boolean;
 	workspaceRoots: string[];
 	noFiles: boolean;
@@ -75,7 +70,6 @@ export function defaultPolicyChoices(): EnrollPolicyChoices {
 		allowBackgroundSubagents: true,
 		noAgentTools: false,
 		allowFreeModels: false,
-		vibeMistralAccount: false,
 		allowOpencodeProvider: false,
 		workspaceRoots: [],
 		noFiles: false,
@@ -103,7 +97,6 @@ export const FLAG_CONTROLS: Readonly<Record<string, string>> = {
 	"no-default-file-deny": "enroll-no-default-file-deny",
 	"default-group": "enroll-bill-to-default",
 	engine: "enroll-engine",
-	"vibe-mistral-account": "enroll-vibe-mistral-account",
 };
 
 /** The flags the dialog has a control for, in the file's own terms. */
@@ -127,11 +120,6 @@ export function maxTerminalsProblem(value: number): string | null {
 	return Number.isInteger(value) && value >= 1 ? null : m["code.enroll.whole_number"]();
 }
 
-/** Whether the choices opt in to the user's own Mistral plan: Mistral Vibe only. */
-export function usesMistralAccount(choices: EnrollPolicyChoices): boolean {
-	return choices.engine === "vibe" && choices.vibeMistralAccount;
-}
-
 /** The enroll flags the choices turn into, already shell-quoted, in a fixed
  * order. Defaults contribute nothing. */
 export function policyFlagArgs(choices: EnrollPolicyChoices): string[] {
@@ -153,9 +141,7 @@ export function policyFlagArgs(choices: EnrollPolicyChoices): string[] {
 	if (!choices.allowCommandShell) args.push("--no-command-shell");
 	if (!choices.allowBackgroundSubagents) args.push("--no-background-subagents");
 	if (choices.noAgentTools) args.push("--no-agent-tools");
-	// The user's own Mistral plan needs free models (enroll refuses it without).
-	if (choices.allowFreeModels || usesMistralAccount(choices)) args.push("--allow-free-models");
-	if (usesMistralAccount(choices)) args.push("--vibe-mistral-account");
+	if (choices.allowFreeModels) args.push("--allow-free-models");
 	if (choices.allowOpencodeProvider) args.push("--allow-opencode-provider");
 	for (const root of listed(choices.workspaceRoots)) {
 		args.push("--workspace-root", quoteShellArg(root));
@@ -179,7 +165,6 @@ export function advancedChangedCount(choices: EnrollPolicyChoices): number {
 		!choices.allowBackgroundSubagents,
 		choices.noAgentTools,
 		choices.allowFreeModels,
-		usesMistralAccount(choices),
 		choices.allowOpencodeProvider,
 		listed(choices.workspaceRoots).length > 0,
 		choices.noFiles,
@@ -219,7 +204,7 @@ export function promisedPolicy(choices: EnrollPolicyChoices): PromisedPolicy {
 			: DEFAULT_MAX_TERMINALS;
 	return {
 		workspaceRoots: listed(choices.workspaceRoots),
-		allowFreeModels: choices.allowFreeModels || usesMistralAccount(choices),
+		allowFreeModels: choices.allowFreeModels,
 		files: choices.noFiles ? "off" : "read",
 		// The file editor is on by default (ADR 0107): off with files off or unticked.
 		fileWrite: allowed(!choices.noFiles && choices.allowFileWrite),
