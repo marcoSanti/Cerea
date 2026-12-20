@@ -4817,9 +4817,9 @@
 			"declarations": ["input count", "local countPlural = count: plural"],
 			"selectors": ["countPlural"],
 			"match": {
-				"countPlural=one": "Eliminare il progetto selezionato? Anche note, file e indice di ricerca vengono eliminati. L'operazione non si può annullare.",
-				"countPlural=other": "Eliminare i {count} progetti selezionati? Anche note, file e indici di ricerca vengono eliminati. L'operazione non si può annullare.",
-				"countPlural=many": "Eliminare i {count} progetti selezionati? Anche note, file e indici di ricerca vengono eliminati. L'operazione non si può annullare."
+				"countPlural=one": "Eliminare il progetto selezionato? Vengono eliminati anche chat, note, file e indice di ricerca, a meno che tu non scelga qui sotto di tenere le chat. L'operazione non si può annullare.",
+				"countPlural=other": "Eliminare i {count} progetti selezionati? Vengono eliminati anche chat, note, file e indici di ricerca, a meno che tu non scelga qui sotto di tenere le chat. L'operazione non si può annullare.",
+				"countPlural=many": "Eliminare i {count} progetti selezionati? Vengono eliminati anche chat, note, file e indici di ricerca, a meno che tu non scelga qui sotto di tenere le chat. L'operazione non si può annullare."
 			}
 		}
 	]
