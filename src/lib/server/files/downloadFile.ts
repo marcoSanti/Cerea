@@ -1,9 +1,9 @@
 import { Readable } from "node:stream";
 import { error } from "@sveltejs/kit";
 import mimeTypes from "mime-types";
-import { collections } from "$lib/server/database";
-import type { Conversation } from "$lib/types/Conversation";
-import type { MessageFile, WithheldByPrivacy } from "$lib/types/Message";
+import { collections } from "#lib/server/database.ts";
+import type { Conversation } from "#lib/types/Conversation.ts";
+import type { MessageFile, WithheldByPrivacy } from "#lib/types/Message.ts";
 
 /** The sentence for a refused read of a withheld file (tools, routes). */
 export function withheldMessage(withheld: WithheldByPrivacy): string {

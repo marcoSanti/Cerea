@@ -1,7 +1,7 @@
 import { render } from "svelte/server";
 import { describe, expect, it, vi } from "vitest";
 import { writable } from "svelte/store";
-import { getConfigManager } from "$lib/utils/PublicConfig.svelte";
+import { getConfigManager } from "#lib/utils/PublicConfig.svelte.ts";
 import ChatInput from "./ChatInput.svelte";
 
 vi.mock("$app/state", () => ({

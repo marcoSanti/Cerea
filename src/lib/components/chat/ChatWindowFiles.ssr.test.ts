@@ -1,11 +1,11 @@
 import { render } from "svelte/server";
 import { describe, it, expect, vi } from "vitest";
 import { writable } from "svelte/store";
-import { getConfigManager } from "$lib/utils/PublicConfig.svelte";
+import { getConfigManager } from "#lib/utils/PublicConfig.svelte.ts";
 import ChatWindow from "./ChatWindow.svelte";
-import { MessageUpdateType, MessageCodeExecutionUpdateType } from "$lib/types/MessageUpdate";
+import { MessageUpdateType, MessageCodeExecutionUpdateType } from "#lib/types/MessageUpdate.ts";
 
-vi.mock("$lib/stores/mcpServers", async () => {
+vi.mock("#lib/stores/mcpServers.ts", async () => {
 	const { writable, derived } = await import("svelte/store");
 	const { vi } = await import("vitest");
 	const allMcpServers = writable([]);

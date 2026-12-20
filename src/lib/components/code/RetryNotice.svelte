@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { visibleInterval } from "$lib/utils/visibleInterval";
-	import { m } from "$lib/paraglide/messages";
+	import { visibleInterval } from "#lib/utils/visibleInterval.ts";
+	import { m } from "#lib/paraglide/messages.js";
 	import { onMount } from "svelte";
 
 	interface Props {

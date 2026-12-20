@@ -1,4 +1,4 @@
-import { getCollectionsEarly } from "$lib/server/database";
+import { getCollectionsEarly } from "#lib/server/database.ts";
 import { ObjectId } from "mongodb";
 import { describe, expect, it } from "vitest";
 

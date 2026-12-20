@@ -16,9 +16,9 @@
  */
 
 import type { ObjectId } from "mongodb";
-import { callMcpTool, type McpServerConfig } from "$lib/server/mcp/httpClient";
-import { localServerUrl, parseLocalServerUrl } from "$lib/server/mcp/localUrl";
-import type { MessageFileUpdate } from "$lib/types/MessageUpdate";
+import { callMcpTool, type McpServerConfig } from "#lib/server/mcp/httpClient.ts";
+import { localServerUrl, parseLocalServerUrl } from "#lib/server/mcp/localUrl.ts";
+import type { MessageFileUpdate } from "#lib/types/MessageUpdate.ts";
 import { FILE_CHUNK_BYTES, type DownloadResult } from "./contract";
 import { saveBrowserDownloads, type BrowseFile } from "./downloads";
 import { pullFile } from "./fileTransfer";

@@ -7,12 +7,12 @@ const mocks = vi.hoisted(() => ({
 	resolveExtractor: vi.fn(),
 	direct: vi.fn(),
 }));
-vi.mock("$lib/server/transcription", () => ({
+vi.mock("#lib/server/transcription.ts", () => ({
 	probeTranscriptionModels: mocks.probe,
 	resolveTranscriptionModel: mocks.resolveTranscription,
 }));
-vi.mock("$lib/server/knowledge/readers", () => ({ readerModelsFor: mocks.readers }));
-vi.mock("$lib/server/files/extractDocument", () => ({
+vi.mock("#lib/server/knowledge/readers.ts", () => ({ readerModelsFor: mocks.readers }));
+vi.mock("#lib/server/files/extractDocument.ts", () => ({
 	resolveExtractorModel: mocks.resolveExtractor,
 	directOcrConfigured: mocks.direct,
 }));

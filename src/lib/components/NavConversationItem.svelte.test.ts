@@ -1,9 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { page as browserPage } from "vitest/browser";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import NavConversationItem from "./NavConversationItem.svelte";
-import { ACTIVE_GENERATIONS_CONTEXT_KEY } from "$lib/stores/activeGenerations.svelte";
-import { CONVERSATIONS_CONTEXT_KEY, newConversationsStore } from "$lib/stores/conversations.svelte";
+import { ACTIVE_GENERATIONS_CONTEXT_KEY } from "#lib/stores/activeGenerations.svelte.ts";
+import {
+	CONVERSATIONS_CONTEXT_KEY,
+	newConversationsStore,
+} from "#lib/stores/conversations.svelte.ts";
 
 const context = new Map<unknown, unknown>([[ACTIVE_GENERATIONS_CONTEXT_KEY, { has: () => false }]]);
 const conv = { id: "c1", title: "Weekly notes", updatedAt: new Date() };

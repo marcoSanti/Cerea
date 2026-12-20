@@ -6,16 +6,16 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
 
-const { ready } = await import("$lib/server/database");
+const { ready } = await import("#lib/server/database.ts");
 await ready;
-const { collections } = await import("$lib/server/database");
+const { collections } = await import("#lib/server/database.ts");
 const { cleanupTestData, createTestConversation, createTestUser } =
-	await import("$lib/server/api/__tests__/testHelpers");
+	await import("#lib/server/api/__tests__/testHelpers.ts");
 const store = await import("./store");
 const { withArtifactEdits } = await import("./rows");
-const lock = await import("$lib/server/documents/live/turnLock");
+const lock = await import("#lib/server/documents/live/turnLock.ts");
 const { artifactLockTarget } = await import("./lockTarget");
-const { collectArtifacts } = await import("$lib/utils/artifacts");
+const { collectArtifacts } = await import("#lib/utils/artifacts.ts");
 
 beforeAll(async () => {
 	await ready;

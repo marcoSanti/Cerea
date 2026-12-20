@@ -2,7 +2,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 
 const gatewayPostMock: ReturnType<typeof vi.fn> = vi.fn();
 
-vi.mock("$lib/server/gatewayServer", () => {
+vi.mock("#lib/server/gatewayServer.ts", () => {
 	class GatewayCallFailed extends Error {
 		constructor(
 			readonly status: number,
@@ -19,7 +19,7 @@ vi.mock("$lib/server/gatewayServer", () => {
 	};
 });
 
-vi.mock("$lib/server/config", () => ({
+vi.mock("#lib/server/config.ts", () => ({
 	config: { OPENAI_BASE_URL: "https://gateway.example/v1" },
 }));
 
@@ -139,7 +139,7 @@ describe("createGatewaySearchBuiltins", () => {
 	});
 
 	it("turns a gateway failure into a model-readable error", async () => {
-		const { GatewayCallFailed } = await import("$lib/server/gatewayServer");
+		const { GatewayCallFailed } = await import("#lib/server/gatewayServer.ts");
 		gatewayPostMock.mockRejectedValue(
 			new GatewayCallFailed(404, "No search provider is configured.")
 		);
@@ -260,7 +260,7 @@ describe("unified search options", () => {
 	});
 
 	it("never retries a 400, whatever its text: it is an error message", async () => {
-		const { GatewayCallFailed } = await import("$lib/server/gatewayServer");
+		const { GatewayCallFailed } = await import("#lib/server/gatewayServer.ts");
 		gatewayPostMock.mockRejectedValue(
 			new GatewayCallFailed(400, "freshness: Extra inputs are not permitted", "invalid_request")
 		);
@@ -308,7 +308,7 @@ describe("unified search options", () => {
 	});
 
 	it("maps each backend error code to a clear, non-leaking result", async () => {
-		const { GatewayCallFailed: Failed } = await import("$lib/server/gatewayServer");
+		const { GatewayCallFailed: Failed } = await import("#lib/server/gatewayServer.ts");
 		const cases: [number, string, RegExp][] = [
 			[402, "payment_required", /account needs funding.*administrator/],
 			[429, "backend_rate_limited", /rate limiting.*later/],

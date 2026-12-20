@@ -10,18 +10,18 @@ vi.mock("./sandboxHealth", () => ({
 	sandboxHealthyNow: async () => state.usable,
 	sandboxLimits: () => null,
 }));
-vi.mock("$lib/server/sandbox/boot", () => ({
+vi.mock("#lib/server/sandbox/boot.ts", () => ({
 	sandboxSettings: () => ({
 		config: { mode: "local", url: "http://m", token: "t", tlsInsecure: false },
 		mode: "local",
 		problems: [],
 	}),
 }));
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { warn, info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
-vi.mock("$lib/server/config", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("$lib/server/config")>();
+vi.mock("#lib/server/config.ts", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("#lib/server/config.ts")>();
 	return {
 		...actual,
 		get config() {
@@ -40,9 +40,9 @@ import { executionBackend, parseExecutionSetting, resetExecutionBackendWarning }
 import {
 	codeResumeResultText,
 	createExecuteCodeBuiltin,
-} from "$lib/server/textGeneration/builtinTools/executeCodeTool";
-import type { ParkedCall } from "$lib/types/ParkedCall";
-import { resolvePreprompt } from "$lib/server/textGeneration/preprompt";
+} from "#lib/server/textGeneration/builtinTools/executeCodeTool.ts";
+import type { ParkedCall } from "#lib/types/ParkedCall.ts";
+import { resolvePreprompt } from "#lib/server/textGeneration/preprompt.ts";
 
 beforeEach(() => {
 	state.exec = "";

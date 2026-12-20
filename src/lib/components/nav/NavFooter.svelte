@@ -26,23 +26,23 @@
 	re-authenticates silently and signing out looks like it did nothing.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { base } from "$app/paths";
 	import { page } from "$app/state";
 	import { onDestroy } from "svelte";
 	import { browser } from "$app/environment";
-	import { switchTheme, subscribeToTheme } from "$lib/switchTheme";
-	import { clearCodePanelCache } from "$lib/stores/codeTreeCache.svelte";
-	import { clearProjectsCache } from "$lib/stores/projectsTreeCache.svelte";
-	import { clearAllComposerDrafts } from "$lib/utils/composerDraft";
-	import { clearTranscripts } from "$lib/stores/agentTranscriptCache";
-	import IconSun from "$lib/components/icons/IconSun.svelte";
-	import IconMoon from "$lib/components/icons/IconMoon.svelte";
-	import { reloadApp } from "$lib/utils/appReload";
-	import { useAPIClient, handleResponse } from "$lib/APIClient";
-	import { formatCurrency, formatNumber } from "$lib/i18n/format";
-	import { summariseQuota, type QuotaSummary } from "$lib/utils/quotaSummary";
-	import type { UsageReport } from "$lib/types/UsageReport";
+	import { switchTheme, subscribeToTheme } from "#lib/switchTheme.ts";
+	import { clearCodePanelCache } from "#lib/stores/codeTreeCache.svelte.ts";
+	import { clearProjectsCache } from "#lib/stores/projectsTreeCache.svelte.ts";
+	import { clearAllComposerDrafts } from "#lib/utils/composerDraft.ts";
+	import { clearTranscripts } from "#lib/stores/agentTranscriptCache.ts";
+	import IconSun from "#lib/components/icons/IconSun.svelte";
+	import IconMoon from "#lib/components/icons/IconMoon.svelte";
+	import { reloadApp } from "#lib/utils/appReload.ts";
+	import { useAPIClient, handleResponse } from "#lib/APIClient.ts";
+	import { formatCurrency, formatNumber } from "#lib/i18n/format.ts";
+	import { summariseQuota, type QuotaSummary } from "#lib/utils/quotaSummary.ts";
+	import type { UsageReport } from "#lib/types/UsageReport.ts";
 	import LucideLogOut from "~icons/lucide/log-out";
 	import LucideRefreshCw from "~icons/lucide/refresh-cw";
 	import LucideSettings from "~icons/lucide/settings";

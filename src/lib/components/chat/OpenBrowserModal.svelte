@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import Modal from "../Modal.svelte";
 	import { tick } from "svelte";
-	import { BrowserApiError, openBrowser, type BrowserComputer } from "$lib/browserApi";
-	import { useNotificationsStore } from "$lib/stores/notifications.svelte";
+	import { BrowserApiError, openBrowser, type BrowserComputer } from "#lib/browserApi.ts";
+	import { useNotificationsStore } from "#lib/stores/notifications.svelte.ts";
 
 	/**
 	 * "Open browser…" from the composer's + menu (ADR 0116, C109): an optional address and the list

@@ -16,9 +16,12 @@
  */
 
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import type { ProjectDocument } from "$lib/types/ProjectDocument";
-import { deleteAttachments, deleteAttachmentsForMessage } from "$lib/server/files/attachmentStore";
+import { collections } from "#lib/server/database.ts";
+import type { ProjectDocument } from "#lib/types/ProjectDocument.ts";
+import {
+	deleteAttachments,
+	deleteAttachmentsForMessage,
+} from "#lib/server/files/attachmentStore.ts";
 
 export const DELETED_UPLOADER = "deleted user";
 

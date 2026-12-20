@@ -1,23 +1,23 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { page } from "$app/state";
 	import { base } from "$app/paths";
-	import { getArtifactsContext } from "$lib/utils/artifactsContext";
-	import { findFileVersionBySha } from "$lib/utils/fileArtifacts";
-	import { fileKindLabel, formatFileSize, isInlineRasterImage } from "$lib/utils/filePreview";
-	import { readFileBytes, triggerBrowserDownload } from "$lib/utils/fileBytes";
+	import { getArtifactsContext } from "#lib/utils/artifactsContext.ts";
+	import { findFileVersionBySha } from "#lib/utils/fileArtifacts.ts";
+	import { fileKindLabel, formatFileSize, isInlineRasterImage } from "#lib/utils/filePreview.ts";
+	import { readFileBytes, triggerBrowserDownload } from "#lib/utils/fileBytes.ts";
 	import {
 		cachedFileBytes,
 		fileBaseName,
 		fileDirName,
 		runFileName,
-	} from "$lib/utils/execution/fileIdentity";
-	import { retryFileUpload } from "$lib/utils/execution/runFiles";
+	} from "#lib/utils/execution/fileIdentity.ts";
+	import { retryFileUpload } from "#lib/utils/execution/runFiles.ts";
 	import InlineRasterImage from "./InlineRasterImage.svelte";
 	import MiddleTruncate from "./MiddleTruncate.svelte";
 
-	import TypeTile from "$lib/components/artifacts/TypeTile.svelte";
-	import { fileIcon, fileTag } from "$lib/utils/artifactIcons";
+	import TypeTile from "#lib/components/artifacts/TypeTile.svelte";
+	import { fileIcon, fileTag } from "#lib/utils/artifactIcons.ts";
 	import LucideDownload from "~icons/lucide/download";
 	import LucideExternalLink from "~icons/lucide/external-link";
 	import LucideRefreshCw from "~icons/lucide/refresh-cw";

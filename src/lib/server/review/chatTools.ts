@@ -10,28 +10,28 @@
  * shown, and the call comes back to the model as unusable.
  */
 import type { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
 import {
 	FENCE_MARKERS,
 	SettingsInvalid,
 	appendReviewLog,
 	autoPermissionsEnabled,
-} from "$lib/server/agentReview";
-import { accessTokenFor } from "$lib/server/schedules/grants";
+} from "#lib/server/agentReview.ts";
+import { accessTokenFor } from "#lib/server/schedules/grants.ts";
 import {
 	INSTRUCTIONS_MAX,
 	MAX_PER_HOUR_DEFAULT,
 	THRESHOLD_DEFAULT,
 	THRESHOLD_MAX,
 	THRESHOLD_MIN,
-} from "$lib/types/AgentReview";
+} from "#lib/types/AgentReview.ts";
 import type {
 	ChatToolAutoConfig,
 	ToolReview,
 	ToolReviewAsk,
 	ToolReviewer,
-} from "$lib/types/ChatToolReview";
+} from "#lib/types/ChatToolReview.ts";
 import { askDecisionModel } from "./call";
 import { tooLong, type AskFields } from "./frame";
 import { mayCall, noteCallFailed, noteCallOk } from "./health";

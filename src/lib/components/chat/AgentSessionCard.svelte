@@ -16,26 +16,26 @@
 	import { onMount } from "svelte";
 	import { base } from "$app/paths";
 	import { page } from "$app/state";
-	import { m } from "$lib/paraglide/messages";
-	import { WAKE_MAX_PER_HOUR } from "$lib/types/AgentWake";
-	import * as s from "$lib/components/overlay/styles";
-	import CodeReauthCard from "$lib/components/code/CodeReauthCard.svelte";
-	import { loadCodeStatus } from "$lib/codeApi";
-	import { codeDeviceList, useCodeDevicePoll } from "$lib/stores/codeDeviceList.svelte";
-	import { codeReauth } from "$lib/stores/codeReauth.svelte";
+	import { m } from "#lib/paraglide/messages.js";
+	import { WAKE_MAX_PER_HOUR } from "#lib/types/AgentWake.ts";
+	import * as s from "#lib/components/overlay/styles.ts";
+	import CodeReauthCard from "#lib/components/code/CodeReauthCard.svelte";
+	import { loadCodeStatus } from "#lib/codeApi.ts";
+	import { codeDeviceList, useCodeDevicePoll } from "#lib/stores/codeDeviceList.svelte.ts";
+	import { codeReauth } from "#lib/stores/codeReauth.svelte.ts";
 	import {
 		codeTreeCache,
 		isCodeTreeFresh,
 		loadDeviceTree,
 		useCodeTreePoll,
-	} from "$lib/stores/codeTreeCache.svelte";
-	import { agentSessionRemovals, removalKey } from "$lib/stores/agentSessionRemovals.svelte";
+	} from "#lib/stores/codeTreeCache.svelte.ts";
+	import { agentSessionRemovals, removalKey } from "#lib/stores/agentSessionRemovals.svelte.ts";
 	import {
 		agentSessionGone,
 		agentSessionState,
 		type AgentSessionState,
-	} from "$lib/utils/agentSessionState";
-	import type { MessageAgentSessionUpdate } from "$lib/types/MessageUpdate";
+	} from "#lib/utils/agentSessionState.ts";
+	import type { MessageAgentSessionUpdate } from "#lib/types/MessageUpdate.ts";
 	import LucideCodeXml from "~icons/lucide/code-xml";
 	import LucideCircleHelp from "~icons/lucide/circle-help";
 	import LucideRefreshCw from "~icons/lucide/refresh-cw";

@@ -12,14 +12,14 @@
 
 import { describe, it, expect, beforeAll, beforeEach } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import {
 	projectAccess,
 	listProjects,
 	projectView,
 	type ViewerPrincipals,
-} from "$lib/server/projects";
-import type { Project, ProjectShare } from "$lib/types/Project";
+} from "#lib/server/projects.ts";
+import type { Project, ProjectShare } from "#lib/types/Project.ts";
 
 beforeAll(async () => {
 	await ready;

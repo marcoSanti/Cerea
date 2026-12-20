@@ -2,8 +2,8 @@ import { afterEach, assert, beforeAll, describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
 import { migrations } from "./routines";
 import { acquireLock, isDBLocked, refreshLock, releaseLock } from "./lock";
-import { Semaphores } from "$lib/types/Semaphore";
-import { collections, ready } from "$lib/server/database";
+import { Semaphores } from "#lib/types/Semaphore.ts";
+import { collections, ready } from "#lib/server/database.ts";
 
 describe(
 	"migrations",

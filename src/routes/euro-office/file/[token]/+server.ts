@@ -1,11 +1,11 @@
 import type { RequestHandler } from "./$types";
 import { error } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
-import { euroOfficeConfig } from "$lib/server/euroOffice/config";
-import { bearerOf, isDownloadRequestFor, verifyJwt } from "$lib/server/euroOffice/jwt";
-import { callerAllowed, linkAllowed } from "$lib/server/euroOffice/rateLimit";
-import { readLink } from "$lib/server/euroOffice/tokens";
-import { officeMime, readVersionBytes } from "$lib/server/euroOffice/store";
+import { euroOfficeConfig } from "#lib/server/euroOffice/config.ts";
+import { bearerOf, isDownloadRequestFor, verifyJwt } from "#lib/server/euroOffice/jwt.ts";
+import { callerAllowed, linkAllowed } from "#lib/server/euroOffice/rateLimit.ts";
+import { readLink } from "#lib/server/euroOffice/tokens.ts";
+import { officeMime, readVersionBytes } from "#lib/server/euroOffice/store.ts";
 
 /**
  * The exact stored version of a file, for the Office editor server and nobody else.

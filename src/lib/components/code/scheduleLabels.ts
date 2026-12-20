@@ -4,8 +4,8 @@
  * `recurrenceText` for the server (the run header the agent reads); these are
  * the screen's, through the catalogue.
  */
-import { m } from "$lib/paraglide/messages";
-import type { Recurrence, ScheduleRunStatus } from "$lib/types/Schedule";
+import { m } from "#lib/paraglide/messages.js";
+import type { Recurrence, ScheduleRunStatus } from "#lib/types/Schedule.ts";
 
 const RUN_STATUS: Record<ScheduleRunStatus, () => string> = {
 	sent: m["code.schedule.status.sent"],

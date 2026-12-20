@@ -45,16 +45,16 @@
 
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import { isGatewayPreset } from "$lib/server/identity/gatewayLogin";
-import { validateModel, models } from "$lib/server/models";
-import { isSelectableCatalogueId } from "$lib/server/visibleModels";
-import { isSelectableModel } from "$lib/server/customModels";
-import { projectAccess, viewerPrincipals } from "$lib/server/projects";
-import { notifyUser } from "$lib/server/push/notify";
-import type { Schedule } from "$lib/types/Schedule";
-import type { User } from "$lib/types/User";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import { isGatewayPreset } from "#lib/server/identity/gatewayLogin.ts";
+import { validateModel, models } from "#lib/server/models.ts";
+import { isSelectableCatalogueId } from "#lib/server/visibleModels.ts";
+import { isSelectableModel } from "#lib/server/customModels.ts";
+import { projectAccess, viewerPrincipals } from "#lib/server/projects.ts";
+import { notifyUser } from "#lib/server/push/notify.ts";
+import type { Schedule } from "#lib/types/Schedule.ts";
+import type { User } from "#lib/types/User.ts";
 import { registerExecutor, type ExecutorOutcome } from "./executors";
 import {
 	enableScheduleUse,

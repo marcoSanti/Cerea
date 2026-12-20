@@ -2,7 +2,7 @@ import { pipeline } from "node:stream/promises";
 import { Readable } from "node:stream";
 import { GridFSBucket, type Collection, type Db, type Document, ObjectId } from "mongodb";
 
-import { logger } from "$lib/server/logger";
+import { logger } from "#lib/server/logger.ts";
 import { IndexedBlobStore } from "./indexed";
 import {
 	BlobNotFoundError,

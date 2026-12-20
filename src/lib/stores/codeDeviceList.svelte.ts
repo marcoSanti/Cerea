@@ -1,8 +1,8 @@
-import { CodeApiError, listDevices, loadCodeStatus, type CodeDeviceView } from "$lib/codeApi";
-import { reconcileById } from "$lib/utils/reconcileById";
-import { onAppResume } from "$lib/utils/appResume";
-import { visibleInterval } from "$lib/utils/visibleInterval";
-import { codeReauth, onCodeReauth } from "$lib/stores/codeReauth.svelte";
+import { CodeApiError, listDevices, loadCodeStatus, type CodeDeviceView } from "#lib/codeApi.ts";
+import { reconcileById } from "#lib/utils/reconcileById.ts";
+import { onAppResume } from "#lib/utils/appResume.ts";
+import { visibleInterval } from "#lib/utils/visibleInterval.ts";
+import { codeReauth, onCodeReauth } from "#lib/stores/codeReauth.svelte.ts";
 
 /**
  * The one shared poll of paired machines. `CodeNavTree` (the tree, every

@@ -13,19 +13,19 @@ const state = vi.hoisted(() => ({
 	reachable: true,
 	configured: true,
 }));
-vi.mock("$lib/server/codeDevices", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/server/codeDevices")>()),
+vi.mock("#lib/server/codeDevices.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/server/codeDevices.ts")>()),
 	requireCodeAgents: vi.fn(async () => {}),
 }));
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
-vi.mock("$lib/server/visibleModels", () => ({
+vi.mock("#lib/server/visibleModels.ts", () => ({
 	visibleModels: vi.fn(async () =>
 		state.catalogue.map((id) => ({ id, name: id, displayName: id.split("/")[1] }))
 	),
 }));
-vi.mock("$lib/server/agentReviewModels", () => ({
+vi.mock("#lib/server/agentReviewModels.ts", () => ({
 	probeDecisionModels: vi.fn(async () => ({
 		models: state.models,
 		reachable: state.reachable,
@@ -33,12 +33,12 @@ vi.mock("$lib/server/agentReviewModels", () => ({
 	})),
 }));
 
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import {
 	registerReviewTester,
 	saveUserReviewSettings,
 	setDeploymentReviewEnabled,
-} from "$lib/server/agentReview";
+} from "#lib/server/agentReview.ts";
 import { GET } from "./+server";
 import { GET as GET_SETTINGS, PUT as PUT_SETTINGS } from "./settings/+server";
 import { POST as TEST } from "./test/+server";
@@ -245,7 +245,7 @@ describe("/api/v2/code/auto-approval/settings", () => {
 
 	it("serves the fixed prompt and the default policy from the server's constants; an empty policy stays empty", async () => {
 		const { DEFAULT_INSTRUCTIONS, TRAILER, OUTPUT_CONTRACT } =
-			await import("$lib/server/review/frame");
+			await import("#lib/server/review/frame.ts");
 		await PUT_SETTINGS(as(alice, { ...mine, instructions: DEFAULT_INSTRUCTIONS }));
 		const view = (await (await GET_SETTINGS(as(alice))).json()) as {
 			settings: { instructions: string };

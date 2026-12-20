@@ -16,7 +16,7 @@
 	a link, a field or the switch, which keep doing their own job.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import type { Snippet } from "svelte";
 	import LucideLock from "~icons/lucide/lock";
 

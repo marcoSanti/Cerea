@@ -8,20 +8,20 @@
 
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { z } from "zod";
-import { collections } from "$lib/server/database";
-import { probe } from "$lib/server/mcp/discovery";
-import { beginAuthorization, bearerFor, staticRegistration } from "$lib/server/mcp/oauth";
-import { validateScopes } from "$lib/server/mcp/providerQuirks";
-import { ownedBy, usableBy, view } from "$lib/server/mcp/connectors";
-import { isInternalMcpHttpUrl } from "$lib/server/urlSafety";
-import { callerIdentity } from "$lib/server/admin";
-import { clearPolicy, connectorKey } from "$lib/server/mcp/deploymentModes";
-import { checkConnectorTools } from "$lib/server/mcp/check";
-import { checkUserKey, storeUserKey } from "$lib/server/mcp/userKeys";
-import { seal, sealingAvailable } from "$lib/server/mcp/secretBox";
-import { logger } from "$lib/server/logger";
-import { findNameClash } from "$lib/server/mcp/connectorNames";
-import { connectorNameTaken } from "$lib/utils/connectorName";
+import { collections } from "#lib/server/database.ts";
+import { probe } from "#lib/server/mcp/discovery.ts";
+import { beginAuthorization, bearerFor, staticRegistration } from "#lib/server/mcp/oauth.ts";
+import { validateScopes } from "#lib/server/mcp/providerQuirks.ts";
+import { ownedBy, usableBy, view } from "#lib/server/mcp/connectors.ts";
+import { isInternalMcpHttpUrl } from "#lib/server/urlSafety.ts";
+import { callerIdentity } from "#lib/server/admin.ts";
+import { clearPolicy, connectorKey } from "#lib/server/mcp/deploymentModes.ts";
+import { checkConnectorTools } from "#lib/server/mcp/check.ts";
+import { checkUserKey, storeUserKey } from "#lib/server/mcp/userKeys.ts";
+import { seal, sealingAvailable } from "#lib/server/mcp/secretBox.ts";
+import { logger } from "#lib/server/logger.ts";
+import { findNameClash } from "#lib/server/mcp/connectorNames.ts";
+import { connectorNameTaken } from "#lib/utils/connectorName.ts";
 
 const body = z.object({
 	action: z.enum(["authorize", "reprobe", "disconnect", "check", "update", "setKey", "checkKey"]),

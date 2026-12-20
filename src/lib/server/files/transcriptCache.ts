@@ -1,5 +1,5 @@
-import { collections } from "$lib/server/database";
-import { sha256 } from "$lib/utils/sha256";
+import { collections } from "#lib/server/database.ts";
+import { sha256 } from "#lib/utils/sha256.ts";
 
 /**
  * A transcript made once for some bytes, kept so the same recording is never sent to the

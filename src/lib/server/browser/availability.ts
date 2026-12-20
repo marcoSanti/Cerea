@@ -8,10 +8,10 @@
  */
 
 import type { ObjectId } from "mongodb";
-import { isMachineOnline } from "$lib/server/code/machines";
-import { localConnectorsAccessFor, localConnectorsEnabled } from "$lib/server/codeEnabled";
-import { logger } from "$lib/server/logger";
-import { localDevicesOf, serversOf } from "$lib/server/mcp/local";
+import { isMachineOnline } from "#lib/server/code/machines.ts";
+import { localConnectorsAccessFor, localConnectorsEnabled } from "#lib/server/codeEnabled.ts";
+import { logger } from "#lib/server/logger.ts";
+import { localDevicesOf, serversOf } from "#lib/server/mcp/local.ts";
 import { PLAYWRIGHT_BROWSER_SERVER } from "./contract";
 import { browserEnabled } from "./settings";
 

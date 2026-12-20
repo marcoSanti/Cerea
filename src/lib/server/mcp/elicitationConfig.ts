@@ -1,4 +1,4 @@
-import { config } from "$lib/server/config";
+import { config } from "#lib/server/config.ts";
 
 const DEFAULT_TIMEOUT_MS = 60 * 60_000;
 

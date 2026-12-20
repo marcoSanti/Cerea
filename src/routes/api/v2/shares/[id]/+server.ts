@@ -2,9 +2,9 @@ import { error, json } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { revokeShare, updateShare } from "$lib/server/sharing/shares";
-import { shareUrl } from "$lib/server/sharing/urls";
-import { asHttp } from "$lib/server/sharing/http";
+import { revokeShare, updateShare } from "#lib/server/sharing/shares.ts";
+import { shareUrl } from "#lib/server/sharing/urls.ts";
+import { asHttp } from "#lib/server/sharing/http.ts";
 
 const patch = z.object({
 	audience: z.enum(["signed_in", "anyone"]).optional(),

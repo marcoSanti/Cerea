@@ -1,17 +1,17 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 
-import { ready } from "$lib/server/database";
-import { sourceSha256 } from "$lib/server/office/previewStore";
-import type { DocumentCapabilities } from "$lib/server/documents/client";
-import { removeBlobs } from "$lib/server/blobs/testing";
+import { ready } from "#lib/server/database.ts";
+import { sourceSha256 } from "#lib/server/office/previewStore.ts";
+import type { DocumentCapabilities } from "#lib/server/documents/client.ts";
+import { removeBlobs } from "#lib/server/blobs/testing.ts";
 
 // The two services are the things replaced: Gotenberg (the office -> PDF conversion) and the document
 // service's /v1/render. The preview store, its bucket and Mongo are real, so "a file already previewed costs
 // nothing" is the store's own behaviour.
 const gotenberg = vi.hoisted(() => ({ convert: vi.fn(), on: true }));
-vi.mock("$lib/server/office/gotenberg", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("$lib/server/office/gotenberg")>();
+vi.mock("#lib/server/office/gotenberg.ts", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("#lib/server/office/gotenberg.ts")>();
 	return {
 		...actual,
 		convertOfficeToPdf: gotenberg.convert,
@@ -20,8 +20,8 @@ vi.mock("$lib/server/office/gotenberg", async (importOriginal) => {
 });
 
 const service = vi.hoisted(() => ({ render: vi.fn() }));
-vi.mock("$lib/server/documents/client", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/server/documents/client")>()),
+vi.mock("#lib/server/documents/client.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/server/documents/client.ts")>()),
 	renderPdf: service.render,
 }));
 
@@ -32,16 +32,16 @@ vi.mock("./conversationFiles", async (importOriginal) => ({
 	bareName: (s: string) => s,
 }));
 
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
 const { createLookDocBuiltins, parsePages, LOOK_DOC_MAX_PAGES, MAX_LOOK_CALLS_PER_TURN } =
 	await import("./lookDocTool");
 const { slidesTouched } = await import("./documentTools");
-const { DocumentsError } = await import("$lib/server/documents/client");
-const { ConversionError } = await import("$lib/server/office/gotenberg");
-const { previewFilename } = await import("$lib/server/office/previewStore");
+const { DocumentsError } = await import("#lib/server/documents/client.ts");
+const { ConversionError } = await import("#lib/server/office/gotenberg.ts");
+const { previewFilename } = await import("#lib/server/office/previewStore.ts");
 
 const CAPS: DocumentCapabilities = {
 	formats: {},
@@ -225,7 +225,7 @@ describe("look_doc through the preview cache", () => {
 	it("does not convert a file the chat already previewed", async () => {
 		const file = pptx();
 		files.find.mockResolvedValue(file);
-		const { getOrCreatePreview, previewOwner } = await import("$lib/server/office/previewStore");
+		const { getOrCreatePreview, previewOwner } = await import("#lib/server/office/previewStore.ts");
 		await getOrCreatePreview({
 			bytes: file.bytes,
 			name: file.name,

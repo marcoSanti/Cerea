@@ -1,4 +1,4 @@
-import type { ConvSidebar } from "$lib/types/ConvSidebar";
+import type { ConvSidebar } from "#lib/types/ConvSidebar.ts";
 
 export type ConversationGroup = "today" | "week" | "month" | "older";
 

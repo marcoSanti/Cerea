@@ -1,4 +1,4 @@
-import type { UsageEntry, UsageReport } from "$lib/types/UsageReport";
+import type { UsageEntry, UsageReport } from "#lib/types/UsageReport.ts";
 
 /**
  * What the user menu's small quota summary shows, picked from the same report

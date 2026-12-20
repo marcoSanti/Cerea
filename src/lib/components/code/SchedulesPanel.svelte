@@ -15,13 +15,13 @@
 	server owns the rows and the executor does the work.
 -->
 <script lang="ts">
-	import { visibleInterval } from "$lib/utils/visibleInterval";
-	import { m } from "$lib/paraglide/messages";
+	import { visibleInterval } from "#lib/utils/visibleInterval.ts";
+	import { m } from "#lib/paraglide/messages.js";
 	import { onMount } from "svelte";
 	import { page } from "$app/state";
 	import { base } from "$app/paths";
 	import { goto } from "$app/navigation";
-	import { setScheduleAttention } from "$lib/stores/scheduleAttention.svelte";
+	import { setScheduleAttention } from "#lib/stores/scheduleAttention.svelte.ts";
 	import ScheduleCreatedBy from "./ScheduleCreatedBy.svelte";
 	import LucideClock from "~icons/lucide/clock";
 	import LucidePlus from "~icons/lucide/plus";
@@ -37,14 +37,14 @@
 		updateSchedule,
 		type ScheduleRunView,
 		type ScheduleView,
-	} from "$lib/codeApi";
+	} from "#lib/codeApi.ts";
 	import CodeConfirmDialog from "./CodeConfirmDialog.svelte";
 	import ScheduleEditor from "./ScheduleEditor.svelte";
 	import ScheduleHistory from "./ScheduleHistory.svelte";
-	import { codeDeviceList } from "$lib/stores/codeDeviceList.svelte";
-	import { formatWhen, RUN_STATUS_TONE } from "$lib/utils/scheduleFormat";
+	import { codeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
+	import { formatWhen, RUN_STATUS_TONE } from "#lib/utils/scheduleFormat.ts";
 	import { recurrenceLabel, runStatusLabel } from "./scheduleLabels";
-	import * as s from "$lib/components/overlay/styles";
+	import * as s from "#lib/components/overlay/styles.ts";
 
 	const params = $derived(page.url.searchParams);
 	const scheduleId = $derived(params.get("schedule"));

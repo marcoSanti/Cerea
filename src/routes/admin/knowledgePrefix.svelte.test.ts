@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import Knowledge from "./knowledge/+page.svelte";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 
 vi.mock("$env/dynamic/public", () => ({ env: { PUBLIC_APP_NAME: "chat-ui" } }));
 

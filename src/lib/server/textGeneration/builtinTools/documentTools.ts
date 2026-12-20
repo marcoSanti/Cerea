@@ -16,19 +16,19 @@ import {
 	type EditResult,
 	type FormatCapabilities,
 	type JsonSchema,
-} from "$lib/server/documents/client";
-import { markCurrentVersion } from "$lib/server/execution/deliverables";
+} from "#lib/server/documents/client.ts";
+import { markCurrentVersion } from "#lib/server/execution/deliverables.ts";
 import {
 	readAheadForAssistant,
 	storeAssistantDeliverable as storeDeliverable,
-} from "$lib/server/documents/live/liveDocument";
-import { logger } from "$lib/server/logger";
+} from "#lib/server/documents/live/liveDocument.ts";
+import { logger } from "#lib/server/logger.ts";
 import { lenientArg, undecodableMessage } from "./documentArgs";
 import {
 	MessageCodeExecutionUpdateType,
 	MessageUpdateType,
 	type MessageUpdate,
-} from "$lib/types/MessageUpdate";
+} from "#lib/types/MessageUpdate.ts";
 import {
 	VERSION_PROPERTY,
 	bareName,
@@ -40,9 +40,9 @@ import {
 	type FileVersion,
 } from "./conversationFiles";
 import type { BuiltinTool, BuiltinToolContext, BuiltinToolResult } from "./types";
-import { syncOpenEditor } from "$lib/server/euroOffice/commandService";
-import { lockForAssistantTurn } from "$lib/server/documents/live/turnLock";
-import { EDITOR_TOOL, editorNewsFor } from "$lib/server/euroOffice/store";
+import { syncOpenEditor } from "#lib/server/euroOffice/commandService.ts";
+import { lockForAssistantTurn } from "#lib/server/documents/live/turnLock.ts";
+import { EDITOR_TOOL, editorNewsFor } from "#lib/server/euroOffice/store.ts";
 
 export const DOC_OUTLINE_TOOL_NAME = "doc_outline";
 import { DOC_READ_TOOL_NAME } from "./toolNames";

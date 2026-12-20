@@ -8,12 +8,12 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import superjson from "superjson";
 import { ObjectId } from "mongodb";
 
-vi.mock("$lib/server/codeEnabled", () => ({
+vi.mock("#lib/server/codeEnabled.ts", () => ({
 	codeAgentsEnabled: () => true,
 	codeAgentsAllowedFor: async () => true,
 }));
 // The revoke route closes the machine's live socket; nothing here has one.
-vi.mock("$lib/server/code/machines", () => ({
+vi.mock("#lib/server/code/machines.ts", () => ({
 	dropMachineConnection: vi.fn(),
 	notifyDevicePaired: vi.fn(),
 }));
@@ -21,10 +21,10 @@ vi.mock("$lib/server/code/machines", () => ({
 import { POST as upload, GET as list } from "./[key]/+server";
 import { GET as serve } from "./[key]/[sha256]/+server";
 import { DELETE as revoke } from "../devices/+server";
-import { collections, ready } from "$lib/server/database";
-import { deleteAttachmentsByPrefix } from "$lib/server/files/attachmentStore";
-import { MAX_ATTACHMENT_BYTES } from "$lib/constants/mime";
-import type { MessageFile } from "$lib/types/Message";
+import { collections, ready } from "#lib/server/database.ts";
+import { deleteAttachmentsByPrefix } from "#lib/server/files/attachmentStore.ts";
+import { MAX_ATTACHMENT_BYTES } from "#lib/constants/mime.ts";
+import type { MessageFile } from "#lib/types/Message.ts";
 
 beforeAll(async () => {
 	await ready;

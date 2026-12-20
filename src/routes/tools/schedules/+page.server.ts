@@ -1,6 +1,6 @@
 import { redirect } from "@sveltejs/kit";
 import { base } from "$app/paths";
-import { schedulesAvailable } from "$lib/utils/toolsSections";
+import { schedulesAvailable } from "#lib/utils/toolsSections.ts";
 import type { PageServerLoad } from "./$types";
 
 /** Scheduled actions switched off (`CHAT_SCHEDULES_ENABLED=false`): the section is not there, so its address opens the next one. */

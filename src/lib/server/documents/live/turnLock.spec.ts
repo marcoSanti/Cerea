@@ -5,10 +5,10 @@
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 
-vi.mock("$lib/server/config", async (importOriginal) => {
-	const original = await importOriginal<typeof import("$lib/server/config")>();
+vi.mock("#lib/server/config.ts", async (importOriginal) => {
+	const original = await importOriginal<typeof import("#lib/server/config.ts")>();
 	return {
 		...original,
 		config: new Proxy(original.config, {
@@ -20,9 +20,9 @@ vi.mock("$lib/server/config", async (importOriginal) => {
 import {
 	deleteConversationDeliverables,
 	storeDeliverable,
-} from "$lib/server/execution/deliverables";
-import { documentKey } from "$lib/server/euroOffice/tokens";
-import { makeOffice } from "$lib/server/euroOffice/testOoxml";
+} from "#lib/server/execution/deliverables.ts";
+import { documentKey } from "#lib/server/euroOffice/tokens.ts";
+import { makeOffice } from "#lib/server/euroOffice/testOoxml.ts";
 import {
 	addSession,
 	BEFORE_ASSISTANT_LABEL,

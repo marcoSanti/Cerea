@@ -8,23 +8,23 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { ObjectId } from "mongodb";
 
 const gate = vi.hoisted(() => ({ admin: false }));
-vi.mock("$lib/server/admin", () => ({
+vi.mock("#lib/server/admin.ts", () => ({
 	requireAdmin: vi.fn(async () => {
 		if (!gate.admin) throw Object.assign(new Error("no"), { status: 403 });
 		return { email: "admin@example.org", isAdmin: true };
 	}),
 	callerIdentity: vi.fn(async () => ({ email: "admin@example.org", isAdmin: gate.admin })),
 }));
-vi.mock("$lib/server/mcp/discovery", () => ({ probe: vi.fn(async () => ({ auth: "none" })) }));
-vi.mock("$lib/server/mcp/check", () => ({ checkConnectorTools: vi.fn(async () => undefined) }));
-vi.mock("$lib/server/mcp/registry", () => ({
+vi.mock("#lib/server/mcp/discovery.ts", () => ({ probe: vi.fn(async () => ({ auth: "none" })) }));
+vi.mock("#lib/server/mcp/check.ts", () => ({ checkConnectorTools: vi.fn(async () => undefined) }));
+vi.mock("#lib/server/mcp/registry.ts", () => ({
 	getMcpServers: () => [{ name: "Env Search", url: "https://env.test/mcp" }],
 }));
 
-import { collections, ready } from "$lib/server/database";
-import type { McpConnector } from "$lib/types/McpConnector";
-import { baseKey, connectorKey, setPolicy } from "$lib/server/mcp/deploymentModes";
-import { mcpLocalsFor } from "$lib/server/mcp/selection";
+import { collections, ready } from "#lib/server/database.ts";
+import type { McpConnector } from "#lib/types/McpConnector.ts";
+import { baseKey, connectorKey, setPolicy } from "#lib/server/mcp/deploymentModes.ts";
+import { mcpLocalsFor } from "#lib/server/mcp/selection.ts";
 import { createTestUser, cleanupTestData, type TestUser } from "./testHelpers";
 import { POST as createRoute } from "../../../../routes/api/v2/mcp/connectors/+server";
 import { POST as actRoute } from "../../../../routes/api/v2/mcp/connectors/[id]/+server";

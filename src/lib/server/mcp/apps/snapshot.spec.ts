@@ -19,11 +19,11 @@ vi.mock("./resource", async () => {
 	}
 	return { McpAppError, readUiResource: fake.read };
 });
-vi.mock("$lib/server/execution/deliverables", () => ({
+vi.mock("#lib/server/execution/deliverables.ts", () => ({
 	storeDeliverable: fake.store,
 	MCP_APP_FILE_TOOL: "mcp_app",
 }));
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 

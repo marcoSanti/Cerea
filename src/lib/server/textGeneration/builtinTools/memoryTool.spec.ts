@@ -5,8 +5,8 @@
 
 import { describe, it, expect, beforeAll, beforeEach } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
-import { MessageUpdateType } from "$lib/types/MessageUpdate";
+import { collections, ready } from "#lib/server/database.ts";
+import { MessageUpdateType } from "#lib/types/MessageUpdate.ts";
 import {
 	createMemoryBuiltins,
 	FORGET_FOR_PROJECT_TOOL_NAME,

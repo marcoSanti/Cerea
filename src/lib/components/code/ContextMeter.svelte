@@ -32,12 +32,12 @@
 	split is unit-tested without mounting this component.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import { formatNumber } from "$lib/i18n/format";
+	import { m } from "#lib/paraglide/messages.js";
+	import { formatNumber } from "#lib/i18n/format.ts";
 	import { DropdownMenu } from "bits-ui";
 	import LucideTriangleAlert from "~icons/lucide/triangle-alert";
 	import { base } from "$app/paths";
-	import { CodeApiError, compactAgent, getAgentGatewayUsage } from "$lib/codeApi";
+	import { CodeApiError, compactAgent, getAgentGatewayUsage } from "#lib/codeApi.ts";
 	import {
 		formatCost,
 		formatTokens,
@@ -45,11 +45,11 @@
 		totalTokens,
 		type GatewayUsage,
 		type TurnSpan,
-	} from "$lib/utils/gatewayUsage";
-	import { useAPIClient, handleResponse } from "$lib/APIClient";
-	import type { AgentCompactionUpdate, AgentUsageUpdate } from "$lib/types/CodeAgent";
-	import type { UsageReport, UsageSection } from "$lib/types/UsageReport";
-	import UsageBar from "$lib/components/settings/UsageBar.svelte";
+	} from "#lib/utils/gatewayUsage.ts";
+	import { useAPIClient, handleResponse } from "#lib/APIClient.ts";
+	import type { AgentCompactionUpdate, AgentUsageUpdate } from "#lib/types/CodeAgent.ts";
+	import type { UsageReport, UsageSection } from "#lib/types/UsageReport.ts";
+	import UsageBar from "#lib/components/settings/UsageBar.svelte";
 	import { deriveQuotaDisplay } from "./contextMeterQuotas";
 	import LucideArrowUpRight from "~icons/lucide/arrow-up-right";
 

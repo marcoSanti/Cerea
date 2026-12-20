@@ -5,18 +5,20 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import { MessageToolUpdateType, MessageUpdateType } from "$lib/types/MessageUpdate";
+import { MessageToolUpdateType, MessageUpdateType } from "#lib/types/MessageUpdate.ts";
 import { parseToolArguments } from "./toolArgs";
 import type { NormalizedToolCall } from "./toolInvocation";
-import type { ApprovalOutcome } from "$lib/server/browser/approvals";
+import type { ApprovalOutcome } from "#lib/server/browser/approvals.ts";
 
 const mcpMock = vi.hoisted(() => ({ callMcpTool: vi.fn() }));
-vi.mock("$lib/server/mcp/httpClient", () => ({
+vi.mock("#lib/server/mcp/httpClient.ts", () => ({
 	callMcpTool: mcpMock.callMcpTool,
 	getMcpToolTimeoutMs: () => 1_000,
 }));
-vi.mock("$lib/server/mcp/clientPool", () => ({ getClient: vi.fn(async () => ({})) }));
-vi.mock("$lib/server/mcp/apps/snapshot", () => ({ appSnapshotFor: vi.fn(async () => undefined) }));
+vi.mock("#lib/server/mcp/clientPool.ts", () => ({ getClient: vi.fn(async () => ({})) }));
+vi.mock("#lib/server/mcp/apps/snapshot.ts", () => ({
+	appSnapshotFor: vi.fn(async () => undefined),
+}));
 vi.mock("../../logger", () => ({
 	logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
@@ -26,7 +28,7 @@ const approverMock = vi.hoisted(() => ({
 	answer: { verdict: "approved", id: "a1" } as unknown,
 	created: vi.fn(),
 }));
-vi.mock("$lib/server/browser/approvals", () => ({
+vi.mock("#lib/server/browser/approvals.ts", () => ({
 	createElicitationApprover: (options: unknown) => {
 		approverMock.created(options);
 		return async (ask: unknown) => {
@@ -41,7 +43,7 @@ const machineMock = vi.hoisted(() => ({
 	unstage: vi.fn(),
 	capable: true,
 }));
-vi.mock("$lib/server/code/machines", () => ({
+vi.mock("#lib/server/code/machines.ts", () => ({
 	MachineLink: class {
 		browserStage = machineMock.stage;
 		browserUnstage = machineMock.unstage;
@@ -55,7 +57,7 @@ vi.mock("./fileReferences", async (importOriginal) => ({
 }));
 
 const { executeToolCalls } = await import("./toolInvocation");
-const { resetPlaywrightStates } = await import("$lib/server/browser/playwrightGate");
+const { resetPlaywrightStates } = await import("#lib/server/browser/playwrightGate.ts");
 
 const DEVICE = "0123456789abcdef01234567";
 const USER = "76543210fedcba9876543210";

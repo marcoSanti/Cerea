@@ -6,12 +6,12 @@
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
-import fixture from "$lib/server/documents/capabilities.fixture.json";
+import { collections, ready } from "#lib/server/database.ts";
+import fixture from "#lib/server/documents/capabilities.fixture.json";
 
 const caps = vi.hoisted(() => ({ value: undefined as unknown }));
-vi.mock("$lib/server/documents/client", async (importOriginal) => {
-	const real = await importOriginal<typeof import("$lib/server/documents/client")>();
+vi.mock("#lib/server/documents/client.ts", async (importOriginal) => {
+	const real = await importOriginal<typeof import("#lib/server/documents/client.ts")>();
 	return { ...real, getCapabilities: vi.fn(async () => caps.value ?? null) };
 });
 

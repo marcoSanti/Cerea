@@ -5,7 +5,7 @@
  */
 
 import { json, type RequestHandler } from "@sveltejs/kit";
-import { localMachineViews, requireLocalConnectors } from "$lib/server/localConnectors";
+import { localMachineViews, requireLocalConnectors } from "#lib/server/localConnectors.ts";
 
 export const GET: RequestHandler = async ({ locals }) => {
 	const { userId } = requireLocalConnectors(locals);

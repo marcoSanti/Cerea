@@ -27,12 +27,12 @@ import {
 	MachineLink,
 	subscribeDeviceConnection,
 	subscribeWorkspaceNotices,
-} from "$lib/server/code/machines";
-import { getPairedDevice, requireCodeAgents } from "$lib/server/codeDevices";
-import { codeFilesEnabled } from "$lib/server/codeEnabled";
-import { recordCodeAudit } from "$lib/server/code/audit";
-import { freshUntil } from "$lib/server/code/stepUp";
-import { logger } from "$lib/server/logger";
+} from "#lib/server/code/machines.ts";
+import { getPairedDevice, requireCodeAgents } from "#lib/server/codeDevices.ts";
+import { codeFilesEnabled } from "#lib/server/codeEnabled.ts";
+import { recordCodeAudit } from "#lib/server/code/audit.ts";
+import { freshUntil } from "#lib/server/code/stepUp.ts";
+import { logger } from "#lib/server/logger.ts";
 
 const RENEW_EVERY_MS = 20_000;
 const MAX_LIFETIME_MS = 30 * 60_000;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { forkableMessageIds } from "./codeFork";
-import type { Message } from "$lib/types/Message";
+import type { Message } from "#lib/types/Message.ts";
 
 const assistant = (id: string, machineMessageId?: string): Message => ({
 	id,

@@ -26,9 +26,9 @@ import { discoverFeeds } from "./feed";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import http from "node:http";
-import { assertSafeBrowserRequest, isValidUrl } from "$lib/server/urlSafety";
-import { config } from "$lib/server/config";
-import { logger } from "$lib/server/logger";
+import { assertSafeBrowserRequest, isValidUrl } from "#lib/server/urlSafety.ts";
+import { config } from "#lib/server/config.ts";
+import { logger } from "#lib/server/logger.ts";
 import type { FetchedPage } from "./index";
 import {
 	ACCEPT_LANGUAGE,

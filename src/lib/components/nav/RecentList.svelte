@@ -13,8 +13,8 @@
 	machines: the list is chats only.
 -->
 <script lang="ts">
-	import { visibleInterval } from "$lib/utils/visibleInterval";
-	import { m } from "$lib/paraglide/messages";
+	import { visibleInterval } from "#lib/utils/visibleInterval.ts";
+	import { m } from "#lib/paraglide/messages.js";
 	import { onMount } from "svelte";
 	import { base } from "$app/paths";
 	import { page } from "$app/state";
@@ -23,31 +23,34 @@
 	import LucideFolder from "~icons/lucide/folder";
 	import LucideCircleHelp from "~icons/lucide/circle-help";
 	import LucideRefreshCw from "~icons/lucide/refresh-cw";
-	import InfiniteScroll from "$lib/components/InfiniteScroll.svelte";
-	import type { ConvSidebar } from "$lib/types/ConvSidebar";
-	import type { ProjectView } from "$lib/types/Project";
+	import InfiniteScroll from "#lib/components/InfiniteScroll.svelte";
+	import type { ConvSidebar } from "#lib/types/ConvSidebar.ts";
+	import type { ProjectView } from "#lib/types/Project.ts";
 	import {
 		buildRecent,
 		RECENT_MIN_ITEMS,
 		RECENT_WINDOW_MS,
 		type RecentMachine,
-	} from "$lib/utils/recentItems";
-	import { formatRelativeTime } from "$lib/utils/relativeTime";
-	import { bindProjectsCacheOwner, projectsTreeCache } from "$lib/stores/projectsTreeCache.svelte";
-	import { reconcileById } from "$lib/utils/reconcileById";
+	} from "#lib/utils/recentItems.ts";
+	import { formatRelativeTime } from "#lib/utils/relativeTime.ts";
+	import {
+		bindProjectsCacheOwner,
+		projectsTreeCache,
+	} from "#lib/stores/projectsTreeCache.svelte.ts";
+	import { reconcileById } from "#lib/utils/reconcileById.ts";
 	import {
 		bindCodeCacheOwner,
 		codeTreeCache,
 		isCodeTreeFresh,
 		loadDeviceTree,
 		useCodeTreePoll,
-	} from "$lib/stores/codeTreeCache.svelte";
+	} from "#lib/stores/codeTreeCache.svelte.ts";
 	import {
 		codeDeviceList,
 		refreshCodeDevices,
 		useCodeDevicePoll,
-	} from "$lib/stores/codeDeviceList.svelte";
-	import { codeReauth } from "$lib/stores/codeReauth.svelte";
+	} from "#lib/stores/codeDeviceList.svelte.ts";
+	import { codeReauth } from "#lib/stores/codeReauth.svelte.ts";
 
 	interface Props {
 		conversations: ConvSidebar[];

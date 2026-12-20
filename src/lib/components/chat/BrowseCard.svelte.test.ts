@@ -6,7 +6,7 @@ import {
 	MessageUpdateType,
 	type MessageBrowseUpdate,
 	type MessageToolUpdate,
-} from "$lib/types/MessageUpdate";
+} from "#lib/types/MessageUpdate.ts";
 
 afterEach(() => cleanup());
 

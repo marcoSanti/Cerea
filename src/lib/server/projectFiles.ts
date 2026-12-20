@@ -1,7 +1,7 @@
 /**
  * A project's files: the documents members add to the project's own searchable
- * space (ADR 0137, "Project files"). Read `$lib/types/ProjectFile` for what the
- * page is given and `$lib/types/VectorStore` (`KnowledgeDocument.projectFile`)
+ * space (ADR 0137, "Project files"). Read `#lib/types/ProjectFile.ts` for what the
+ * page is given and `#lib/types/VectorStore.ts` (`KnowledgeDocument.projectFile`)
  * for how a file is stored; this is the machinery.
  *
  * **One list, two ways of reaching a prompt.** A file is indexed and searched
@@ -32,19 +32,19 @@
 
 import { createHash } from "node:crypto";
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import type { Project } from "$lib/types/Project";
-import type { KnowledgeDocument } from "$lib/types/VectorStore";
-import type { ProjectFilesPage, ProjectFileView } from "$lib/types/ProjectFile";
-import type { User } from "$lib/types/User";
+import { collections } from "#lib/server/database.ts";
+import type { Project } from "#lib/types/Project.ts";
+import type { KnowledgeDocument } from "#lib/types/VectorStore.ts";
+import type { ProjectFilesPage, ProjectFileView } from "#lib/types/ProjectFile.ts";
+import type { User } from "#lib/types/User.ts";
 import {
 	PROJECT_DOCUMENTS_MAX_CHARS,
 	PROJECT_FILES_MAX_COUNT,
 	PROJECT_FILE_MAX_MB,
-} from "$lib/types/Memory";
-import { asOwner, ensureProjectSpace } from "$lib/server/projects";
-import { DELETED_UPLOADER, LARGE_CONTEXT_WARNING } from "$lib/server/projectDocuments";
-import { indexErrorForUser } from "$lib/server/knowledge/indexError";
+} from "#lib/types/Memory.ts";
+import { asOwner, ensureProjectSpace } from "#lib/server/projects.ts";
+import { DELETED_UPLOADER, LARGE_CONTEXT_WARNING } from "#lib/server/projectDocuments.ts";
+import { indexErrorForUser } from "#lib/server/knowledge/indexError.ts";
 
 export class ProjectFileError extends Error {
 	constructor(
@@ -192,7 +192,7 @@ async function mayEmbedInto(baseId: ObjectId, token: string): Promise<string | n
 		{ projection: { embeddingModel: 1, embeddingChosen: 1 } }
 	);
 	if (!base?.embeddingChosen || !base.embeddingModel || !token) return null;
-	const { embeddingModelsFor } = await import("$lib/server/knowledge/service");
+	const { embeddingModelsFor } = await import("#lib/server/knowledge/service.ts");
 	const mine = await embeddingModelsFor(token);
 	return mine && !mine.includes(base.embeddingModel) ? base.embeddingModel : null;
 }
@@ -231,11 +231,12 @@ export async function addProjectFile(options: {
 	const bytes = Buffer.from(await file.arrayBuffer());
 	// What the bytes are decides, not the name: text of any extension is read
 	// as text, a document is extracted, anything else is refused.
-	const { knowledgeUploadMime, refusalMessage } = await import("$lib/server/files/knowledgeUpload");
+	const { knowledgeUploadMime, refusalMessage } =
+		await import("#lib/server/files/knowledgeUpload.ts");
 	const mime = await knowledgeUploadMime(bytes, file.name);
 	if (!mime) throw new ProjectFileError(`${file.name}: ${refusalMessage(bytes)}`, 415);
 	const { documentMime, isExtractableDocument, NO_READER_MESSAGE, resolveExtractorModel } =
-		await import("$lib/server/files/extractDocument");
+		await import("#lib/server/files/extractDocument.ts");
 	if (
 		isExtractableDocument(documentMime(mime, file.name)) &&
 		!(await resolveExtractorModel(token))
@@ -264,7 +265,7 @@ export async function addProjectFile(options: {
 	// The original goes into the chat's file store owned by the project's owner,
 	// the identity the space is written as: a re-read or a retry runs as them.
 	const { storeUpload, ingestQueue, KnowledgeError } =
-		await import("$lib/server/knowledge/service");
+		await import("#lib/server/knowledge/service.ts");
 	let stored: { id: string };
 	try {
 		stored = await storeUpload({ name: file.name, bytes, mime }, project.userId);
@@ -371,7 +372,7 @@ export async function removeProjectFile(options: {
 	const { project, userId, owned } = options;
 	const row = await fileRow(project, options.id);
 	if (!mayManageFile(row, userId, owned)) throw new ProjectFileError(NOT_YOURS, 403);
-	const { deleteDocument } = await import("$lib/server/knowledge/service");
+	const { deleteDocument } = await import("#lib/server/knowledge/service.ts");
 	await deleteDocument(row.storeId.toString(), row._id.toString(), asOwner(project.userId));
 }
 
@@ -386,7 +387,7 @@ export async function retryProjectFile(options: {
 	const { project, userId, owned } = options;
 	const row = await fileRow(project, options.id);
 	if (!mayManageFile(row, userId, owned)) throw new ProjectFileError(NOT_YOURS, 403);
-	const { retryDocument } = await import("$lib/server/knowledge/service");
+	const { retryDocument } = await import("#lib/server/knowledge/service.ts");
 	await retryDocument(
 		row.storeId.toString(),
 		row._id.toString(),
@@ -415,7 +416,7 @@ export async function kickDeferredIndexing(
 		.toArray();
 	if (waiting.length === 0) return 0;
 	if (await mayEmbedInto(storeId, token)) return 0;
-	const { ingestQueue } = await import("$lib/server/knowledge/service");
+	const { ingestQueue } = await import("#lib/server/knowledge/service.ts");
 	let started = 0;
 	for (const doc of waiting) {
 		const claimed = await collections.knowledgeDocuments.updateOne(
@@ -458,7 +459,8 @@ export async function buildPinnedFilesBlock(projectId: ObjectId): Promise<string
 			if (text) sections.push(`## ${row.title || row.filename || "file"}\n${text}`);
 		}
 	}
-	const { listProjectDocuments, readExtractedText } = await import("$lib/server/projectDocuments");
+	const { listProjectDocuments, readExtractedText } =
+		await import("#lib/server/projectDocuments.ts");
 	const legacy = (await listProjectDocuments(projectId)).filter(
 		(doc) => doc.status === "ready" && doc.extractedSha
 	);

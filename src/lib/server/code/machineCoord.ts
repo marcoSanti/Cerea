@@ -24,12 +24,12 @@
 import { randomUUID } from "node:crypto";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import { codeRelayedCoordinationEnabled } from "$lib/server/codeEnabled";
-import { recordCodeAuditRow, type CodeAuditInput } from "$lib/server/code/audit";
-import { CallError } from "$lib/server/code/machineCallError";
-import { MachineLink, isMachineOnline, type CoordFrom } from "$lib/server/code/machines";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import { codeRelayedCoordinationEnabled } from "#lib/server/codeEnabled.ts";
+import { recordCodeAuditRow, type CodeAuditInput } from "#lib/server/code/audit.ts";
+import { CallError } from "#lib/server/code/machineCallError.ts";
+import { MachineLink, isMachineOnline, type CoordFrom } from "#lib/server/code/machines.ts";
 import {
 	callerFacts,
 	looser,
@@ -39,8 +39,8 @@ import {
 	type CallerFacts,
 	type TargetFacts,
 	type Word,
-} from "$lib/server/code/relay/facts";
-import { ticketHash, type RelayCovered } from "$lib/server/code/relay/hash";
+} from "#lib/server/code/relay/facts.ts";
+import { ticketHash, type RelayCovered } from "#lib/server/code/relay/hash.ts";
 import {
 	askCapReason,
 	checkHopAndDepth,
@@ -49,11 +49,11 @@ import {
 	takeCall,
 	takeList,
 	writeLedger,
-} from "$lib/server/code/relay/limits";
-import { consumeTicket } from "$lib/server/code/relay/tickets";
-import { relayedCoordinationOn } from "$lib/server/code/relay/switch";
-import type { CallErrorCode, CallFrame, CallResFrame } from "$lib/types/machineProtocol";
-import type { RelayOp } from "$lib/types/CodeRelay";
+} from "#lib/server/code/relay/limits.ts";
+import { consumeTicket } from "#lib/server/code/relay/tickets.ts";
+import { relayedCoordinationOn } from "#lib/server/code/relay/switch.ts";
+import type { CallErrorCode, CallFrame, CallResFrame } from "#lib/types/machineProtocol.ts";
+import type { RelayOp } from "#lib/types/CodeRelay.ts";
 
 export const COORD_CALL_OPS: string[] = [
 	"coord.list",

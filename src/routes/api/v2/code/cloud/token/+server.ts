@@ -4,7 +4,7 @@
  * ordinary refresh logic run unchanged against Cerea instead of an identity provider.
  */
 import { json, type RequestHandler } from "@sveltejs/kit";
-import { tokenForCredential } from "$lib/server/code/cloud/environments";
+import { tokenForCredential } from "#lib/server/code/cloud/environments.ts";
 
 async function form(request: Request): Promise<URLSearchParams> {
 	const type = request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();

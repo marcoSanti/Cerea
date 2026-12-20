@@ -11,7 +11,7 @@
 
 import { describe, it, expect, beforeAll, beforeEach, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 
 beforeAll(async () => {
 	await ready;

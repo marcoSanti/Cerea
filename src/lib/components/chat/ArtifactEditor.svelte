@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { onDestroy, onMount } from "svelte";
 	import { base } from "$app/paths";
-	import { m } from "$lib/paraglide/messages";
-	import type { ArtifactEdit } from "$lib/types/Message";
-	import type { ImageProblem, MarkdownEditor } from "$lib/utils/markdownEditor";
-	import { fileUrl, parseFileRef } from "$lib/utils/documentFiles";
+	import { m } from "#lib/paraglide/messages.js";
+	import type { ArtifactEdit } from "#lib/types/Message.ts";
+	import type { ImageProblem, MarkdownEditor } from "#lib/utils/markdownEditor.ts";
+	import { fileUrl, parseFileRef } from "#lib/utils/documentFiles.ts";
 	import LucideLoaderCircle from "~icons/lucide/loader-circle";
 
 	/**
@@ -157,7 +157,7 @@
 	onMount(() => {
 		void (async () => {
 			try {
-				const { createMarkdownEditor } = await import("$lib/utils/markdownEditor");
+				const { createMarkdownEditor } = await import("#lib/utils/markdownEditor.ts");
 				if (destroyed || !host) return;
 				const made = await createMarkdownEditor(host, content, labels(), {
 					uploadImage,

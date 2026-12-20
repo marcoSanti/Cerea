@@ -20,18 +20,18 @@
 
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 
-import { requireAdmin } from "$lib/server/admin";
-import { knowledgeEnabled } from "$lib/server/knowledgeEnabled";
-import { logger } from "$lib/server/logger";
-import { validatePrefix } from "$lib/embeddingPrefix";
-import type { KnowledgeConfig } from "$lib/types/VectorStore";
+import { requireAdmin } from "#lib/server/admin.ts";
+import { knowledgeEnabled } from "#lib/server/knowledgeEnabled.ts";
+import { logger } from "#lib/server/logger.ts";
+import { validatePrefix } from "#lib/embeddingPrefix.ts";
+import type { KnowledgeConfig } from "#lib/types/VectorStore.ts";
 
 export const GET: RequestHandler = async ({ locals }) => {
 	await requireAdmin(locals);
 	if (!knowledgeEnabled()) {
 		error(404, "Knowledge bases are not turned on here.");
 	}
-	const { adminStatus } = await import("$lib/server/knowledge/service");
+	const { adminStatus } = await import("#lib/server/knowledge/service.ts");
 	return json(await adminStatus(locals.token));
 };
 
@@ -91,7 +91,7 @@ export const PUT: RequestHandler = async ({ locals, request }) => {
 		patch.chunkOverlap = Math.floor(Number(body.chunk_overlap));
 	}
 
-	const { writeConfig, adminStatus } = await import("$lib/server/knowledge/service");
+	const { writeConfig, adminStatus } = await import("#lib/server/knowledge/service.ts");
 	const config = await writeConfig(patch, {
 		changedBy: identity.email ?? locals.user?.email ?? null,
 		reason: body.reason?.trim() || "",

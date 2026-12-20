@@ -1,5 +1,5 @@
-import { m } from "$lib/paraglide/messages";
-import { formatNumber } from "$lib/i18n/format";
+import { m } from "#lib/paraglide/messages.js";
+import { formatNumber } from "#lib/i18n/format.ts";
 /**
  * Renderer selection for files a run generated — the single place that
  * decides how a filename previews, so the file cards, the one-shot

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import LucideFileText from "~icons/lucide/file-text";
 	import LucideFileSearch from "~icons/lucide/file-search";
 	import LucideListChecks from "~icons/lucide/list-checks";

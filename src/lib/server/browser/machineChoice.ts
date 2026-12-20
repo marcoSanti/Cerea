@@ -6,7 +6,7 @@
  */
 
 import type { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
+import { collections } from "#lib/server/database.ts";
 
 export interface ChoiceStore {
 	/** The computer this conversation already uses: its `browserDeviceId`. */

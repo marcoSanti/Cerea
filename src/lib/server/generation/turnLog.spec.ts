@@ -10,10 +10,10 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
 import { randomUUID } from "crypto";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import { createGenerationWriter } from "./writer";
 import { createGapTracker, isTurnAlive, turnEventsAfter } from "./turnLog";
-import { MessageUpdateType, type MessageUpdate } from "$lib/types/MessageUpdate";
+import { MessageUpdateType, type MessageUpdate } from "#lib/types/MessageUpdate.ts";
 
 const token = (text: string): MessageUpdate => ({ type: MessageUpdateType.Stream, token: text });
 

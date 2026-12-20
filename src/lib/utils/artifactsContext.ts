@@ -1,7 +1,7 @@
 import { getContext, setContext } from "svelte";
 import type { ArtifactRegistry } from "./artifacts";
 import type { FileArtifactRegistry } from "./fileArtifacts";
-import type { sidePane } from "$lib/stores/sidePane.svelte";
+import type { sidePane } from "#lib/stores/sidePane.svelte.ts";
 
 /**
  * Context bridging ChatWindow (which derives the artifact registry from the

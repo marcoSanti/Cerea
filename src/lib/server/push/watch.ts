@@ -25,12 +25,12 @@
  */
 
 import type { ObjectId } from "mongodb";
-import { logger } from "$lib/server/logger";
-import { parseBackgroundTaskXml } from "$lib/server/code/machineTimeline";
-import { holdAsk, releaseAsk } from "$lib/server/review/wording";
-import type { Envelope } from "$lib/types/machineProtocol";
-import type { ScheduleRun } from "$lib/types/Schedule";
-import { LONG_TURN_MS, type PushEvent } from "$lib/utils/pushEvents";
+import { logger } from "#lib/server/logger.ts";
+import { parseBackgroundTaskXml } from "#lib/server/code/machineTimeline.ts";
+import { holdAsk, releaseAsk } from "#lib/server/review/wording.ts";
+import type { Envelope } from "#lib/types/machineProtocol.ts";
+import type { ScheduleRun } from "#lib/types/Schedule.ts";
+import { LONG_TURN_MS, type PushEvent } from "#lib/utils/pushEvents.ts";
 import { notifyUser, type PushMessage } from "./notify";
 
 type Notify = (userId: ObjectId, event: PushEvent, message: PushMessage) => unknown;
@@ -77,15 +77,15 @@ const realDeps: Deps = {
 	now: () => Date.now(),
 	// Loaded when used: the review service reaches the machine link, which reaches this module.
 	review: async (u, d, e, push) =>
-		(await import("$lib/server/review/service")).reviewPermissionAsk(u, d, e, push),
+		(await import("#lib/server/review/service.ts")).reviewPermissionAsk(u, d, e, push),
 	relay: (u, d, e, send) => {
-		void import("$lib/server/code/relay/cards")
+		void import("#lib/server/code/relay/cards.ts")
 			.then((m) => m.observeRelayAsk(u, d, e, send))
 			.catch((err) => logger.warn({ err: String(err) }, "relay: could not record an ask"));
 	},
 	// Loaded when used: the wake reaches the machine link, which reaches this module.
 	sessionEnded: async (u, d, s, o) =>
-		(await import("$lib/server/code/chatWake")).onAgentSessionEnded(u, d, s, o),
+		(await import("#lib/server/code/chatWake.ts")).onAgentSessionEnded(u, d, s, o),
 };
 
 const MAX_TRACKED = 2000;

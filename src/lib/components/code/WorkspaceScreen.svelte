@@ -14,7 +14,7 @@
 	shows it disabled with the fix; here the screen has nothing to explain).
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { untrack } from "svelte";
 	import { base } from "$app/paths";
 	import { page } from "$app/state";
@@ -24,13 +24,13 @@
 	import AgentDialog from "./AgentDialog.svelte";
 	import CodeFiles from "./CodeFiles.svelte";
 	import CodeTerminals from "./CodeTerminals.svelte";
-	import SidePane from "$lib/components/chat/SidePane.svelte";
-	import { listWorkspaces, listWorkspaceAgents } from "$lib/codeApi";
-	import { codeDeviceList } from "$lib/stores/codeDeviceList.svelte";
-	import { sidePane } from "$lib/stores/sidePane.svelte";
-	import type { CodeAgentSession, CodeTurnState, CodeWorkspace } from "$lib/types/CodeAgent";
-	import { agentDisplayTitle } from "$lib/utils/codeAgentTitle";
-	import { workspaceLabel } from "$lib/utils/codeSubagents";
+	import SidePane from "#lib/components/chat/SidePane.svelte";
+	import { listWorkspaces, listWorkspaceAgents } from "#lib/codeApi.ts";
+	import { codeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
+	import { sidePane } from "#lib/stores/sidePane.svelte.ts";
+	import type { CodeAgentSession, CodeTurnState, CodeWorkspace } from "#lib/types/CodeAgent.ts";
+	import { agentDisplayTitle } from "#lib/utils/codeAgentTitle.ts";
+	import { workspaceLabel } from "#lib/utils/codeSubagents.ts";
 	import {
 		fileDownloadAllowed,
 		folderDownloadAllowed,
@@ -39,13 +39,13 @@
 		fileSearchAllowed,
 		fileWatchAllowed,
 		gitAllowed,
-	} from "$lib/utils/codeFiles";
-	import { formatCompactAge } from "$lib/utils/relativeTime";
-	import * as s from "$lib/components/overlay/styles";
-	import { delayedLoading } from "$lib/utils/delayedLoading.svelte";
-	import SkeletonBusy from "$lib/components/skeleton/SkeletonBusy.svelte";
-	import SkeletonRows from "$lib/components/skeleton/SkeletonRows.svelte";
-	import Skeleton from "$lib/components/skeleton/Skeleton.svelte";
+	} from "#lib/utils/codeFiles.ts";
+	import { formatCompactAge } from "#lib/utils/relativeTime.ts";
+	import * as s from "#lib/components/overlay/styles.ts";
+	import { delayedLoading } from "#lib/utils/delayedLoading.svelte.ts";
+	import SkeletonBusy from "#lib/components/skeleton/SkeletonBusy.svelte";
+	import SkeletonRows from "#lib/components/skeleton/SkeletonRows.svelte";
+	import Skeleton from "#lib/components/skeleton/Skeleton.svelte";
 
 	interface Props {
 		deviceId: string;

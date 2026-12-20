@@ -4,11 +4,11 @@
 	from the machine's ⋯ menu ("How it runs…").
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import Modal from "$lib/components/Modal.svelte";
-	import * as s from "$lib/components/overlay/styles";
-	import type { CodeDeviceView } from "$lib/server/codeDevices";
-	import { knownRunMode } from "$lib/galopinRunMode";
+	import { m } from "#lib/paraglide/messages.js";
+	import Modal from "#lib/components/Modal.svelte";
+	import * as s from "#lib/components/overlay/styles.ts";
+	import type { CodeDeviceView } from "#lib/server/codeDevices.ts";
+	import { knownRunMode } from "#lib/galopinRunMode.ts";
 
 	interface Props {
 		device: CodeDeviceView;

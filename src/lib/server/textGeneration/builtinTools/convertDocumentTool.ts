@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import type { Branch } from "$lib/server/execution/fileVersions";
-import { storeDeliverable } from "$lib/server/execution/deliverables";
-import { logger } from "$lib/server/logger";
+import type { Branch } from "#lib/server/execution/fileVersions.ts";
+import { storeDeliverable } from "#lib/server/execution/deliverables.ts";
+import { logger } from "#lib/server/logger.ts";
 import {
 	ConversionError,
 	MAX_HTML_BYTES,
@@ -12,8 +12,8 @@ import {
 	isGotenbergEnabled,
 	isOfficeDocument,
 	markdownToHtml,
-} from "$lib/server/office/gotenberg";
-import { MessageCodeExecutionUpdateType, MessageUpdateType } from "$lib/types/MessageUpdate";
+} from "#lib/server/office/gotenberg.ts";
+import { MessageCodeExecutionUpdateType, MessageUpdateType } from "#lib/types/MessageUpdate.ts";
 import {
 	VERSION_PROPERTY,
 	branchOfCall,

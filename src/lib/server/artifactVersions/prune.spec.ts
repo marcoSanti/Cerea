@@ -9,8 +9,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 
 const env = vi.hoisted(() => ({ values: {} as Record<string, string> }));
-vi.mock("$lib/server/config", async (original) => {
-	const actual = await original<typeof import("$lib/server/config")>();
+vi.mock("#lib/server/config.ts", async (original) => {
+	const actual = await original<typeof import("#lib/server/config.ts")>();
 	return {
 		...actual,
 		config: new Proxy(actual.config, {
@@ -20,21 +20,21 @@ vi.mock("$lib/server/config", async (original) => {
 	};
 });
 
-const { ready } = await import("$lib/server/database");
+const { ready } = await import("#lib/server/database.ts");
 await ready;
-const { collections } = await import("$lib/server/database");
+const { collections } = await import("#lib/server/database.ts");
 const { cleanupTestData, createTestConversation, createTestUser } =
-	await import("$lib/server/api/__tests__/testHelpers");
-const { createShare, revokeShare } = await import("$lib/server/sharing/shares");
-const { storeDeliverable } = await import("$lib/server/execution/deliverables");
-const { countBlobs } = await import("$lib/server/blobs/testing");
+	await import("#lib/server/api/__tests__/testHelpers.ts");
+const { createShare, revokeShare } = await import("#lib/server/sharing/shares.ts");
+const { storeDeliverable } = await import("#lib/server/execution/deliverables.ts");
+const { countBlobs } = await import("#lib/server/blobs/testing.ts");
 const { deleteOlderVersions, pruneConversation, sweepArtifactVersions } = await import("./prune");
 const { forgetMaxVersionsCache, maxArtifactVersions, setMaxArtifactVersions, parseMaxVersions } =
 	await import("./settings");
 const { MessageUpdateType, MessageCodeExecutionUpdateType } =
-	await import("$lib/types/MessageUpdate");
-const { collectArtifacts, artifactVersionKey } = await import("$lib/utils/artifacts");
-const { collectFileArtifacts, fileVersionKey } = await import("$lib/utils/fileArtifacts");
+	await import("#lib/types/MessageUpdate.ts");
+const { collectArtifacts, artifactVersionKey } = await import("#lib/utils/artifacts.ts");
+const { collectFileArtifacts, fileVersionKey } = await import("#lib/utils/fileArtifacts.ts");
 
 beforeAll(async () => {
 	await ready;

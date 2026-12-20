@@ -19,43 +19,43 @@
 	server, where a relative fetch has no origin.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { onMount, tick, untrack } from "svelte";
 	import { base } from "$app/paths";
 	import { page } from "$app/state";
-	import { handleResponse, useAPIClient } from "$lib/APIClient";
-	import { MAX_TITLE_QUERY_LENGTH } from "$lib/constants/pagination";
-	import { formatRelativeTime } from "$lib/utils/relativeTime";
-	import { formatDateTime } from "$lib/i18n/format";
-	import { FULL_DATE_TIME } from "$lib/i18n/dateOptions";
-	import type { ProjectView } from "$lib/types/Project";
+	import { handleResponse, useAPIClient } from "#lib/APIClient.ts";
+	import { MAX_TITLE_QUERY_LENGTH } from "#lib/constants/pagination.ts";
+	import { formatRelativeTime } from "#lib/utils/relativeTime.ts";
+	import { formatDateTime } from "#lib/i18n/format.ts";
+	import { FULL_DATE_TIME } from "#lib/i18n/dateOptions.ts";
+	import type { ProjectView } from "#lib/types/Project.ts";
 	import ChatSnippet from "./ChatSnippet.svelte";
-	import ArtifactsList from "$lib/components/artifacts/ArtifactsList.svelte";
+	import ArtifactsList from "#lib/components/artifacts/ArtifactsList.svelte";
 	import LucideShapes from "~icons/lucide/shapes";
 	import LucideArchive from "~icons/lucide/archive";
-	import InfiniteScroll from "$lib/components/InfiniteScroll.svelte";
-	import * as s from "$lib/components/overlay/styles";
+	import InfiniteScroll from "#lib/components/InfiniteScroll.svelte";
+	import * as s from "#lib/components/overlay/styles.ts";
 	import LucidePlus from "~icons/lucide/plus";
 	import LucideMessageSquare from "~icons/lucide/message-square";
 	import LucideX from "~icons/lucide/x";
 	import LucideSearch from "~icons/lucide/search";
 	import LucideFolderOpen from "~icons/lucide/folder-open";
-	import MoveMenu from "$lib/components/MoveMenu.svelte";
-	import MoveToProjectModal from "$lib/components/MoveToProjectModal.svelte";
-	import DeleteConversationModal from "$lib/components/DeleteConversationModal.svelte";
-	import BulkDeleteModal from "$lib/components/BulkDeleteModal.svelte";
-	import SelectionBar from "$lib/components/SelectionBar.svelte";
+	import MoveMenu from "#lib/components/MoveMenu.svelte";
+	import MoveToProjectModal from "#lib/components/MoveToProjectModal.svelte";
+	import DeleteConversationModal from "#lib/components/DeleteConversationModal.svelte";
+	import BulkDeleteModal from "#lib/components/BulkDeleteModal.svelte";
+	import SelectionBar from "#lib/components/SelectionBar.svelte";
 	import LucideListChecks from "~icons/lucide/list-checks";
 	import LucideTrash2 from "~icons/lucide/trash-2";
-	import { useMoveConversation } from "$lib/utils/useMoveConversation";
-	import { useArchiveConversation } from "$lib/utils/useArchiveConversation";
-	import { useConversationsStore } from "$lib/stores/conversations.svelte";
-	import { useNotificationsStore } from "$lib/stores/notifications.svelte";
-	import { projectsChanged } from "$lib/stores/projectsRevision";
-	import { delayedLoading } from "$lib/utils/delayedLoading.svelte";
-	import SkeletonBusy from "$lib/components/skeleton/SkeletonBusy.svelte";
-	import SkeletonRows from "$lib/components/skeleton/SkeletonRows.svelte";
-	import Skeleton from "$lib/components/skeleton/Skeleton.svelte";
+	import { useMoveConversation } from "#lib/utils/useMoveConversation.ts";
+	import { useArchiveConversation } from "#lib/utils/useArchiveConversation.ts";
+	import { useConversationsStore } from "#lib/stores/conversations.svelte.ts";
+	import { useNotificationsStore } from "#lib/stores/notifications.svelte.ts";
+	import { projectsChanged } from "#lib/stores/projectsRevision.ts";
+	import { delayedLoading } from "#lib/utils/delayedLoading.svelte.ts";
+	import SkeletonBusy from "#lib/components/skeleton/SkeletonBusy.svelte";
+	import SkeletonRows from "#lib/components/skeleton/SkeletonRows.svelte";
+	import Skeleton from "#lib/components/skeleton/Skeleton.svelte";
 
 	interface ChatRow {
 		id: { toString(): string } | string;

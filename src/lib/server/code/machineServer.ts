@@ -19,13 +19,13 @@ import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocketServer } from "ws";
 import { base } from "$app/paths";
-import { MACHINE_PATH, MACHINE_PROTOCOL, TERMINAL_PATH } from "$lib/types/machineProtocol";
-import { authenticateMachineRequest } from "$lib/server/code/machineAuth";
-import { acceptMachineConnection } from "$lib/server/code/machines";
-import { handleTerminalUpgrade } from "$lib/server/code/terminalServer";
-import { handleLiveTranscriptionUpgrade } from "$lib/server/liveTranscriptionProxy";
-import { LIVE_TRANSCRIBE_PATH } from "$lib/types/liveTranscription";
-import { logger } from "$lib/server/logger";
+import { MACHINE_PATH, MACHINE_PROTOCOL, TERMINAL_PATH } from "#lib/types/machineProtocol.ts";
+import { authenticateMachineRequest } from "#lib/server/code/machineAuth.ts";
+import { acceptMachineConnection } from "#lib/server/code/machines.ts";
+import { handleTerminalUpgrade } from "#lib/server/code/terminalServer.ts";
+import { handleLiveTranscriptionUpgrade } from "#lib/server/liveTranscriptionProxy.ts";
+import { LIVE_TRANSCRIBE_PATH } from "#lib/types/liveTranscription.ts";
+import { logger } from "#lib/server/logger.ts";
 
 const MACHINE_UPGRADE_SYMBOL = Symbol.for("cerea.machineUpgrade");
 

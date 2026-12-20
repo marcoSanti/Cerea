@@ -1,8 +1,8 @@
 import { browser } from "$app/environment";
 import { base } from "$app/paths";
-import type { Accent, Background, Sidebar } from "$lib/utils/palettes";
-import type { ReasoningEffort, StreamingMode } from "$lib/types/Settings";
-import type { LocationMode } from "$lib/utils/location";
+import type { Accent, Background, Sidebar } from "#lib/utils/palettes.ts";
+import type { ReasoningEffort, StreamingMode } from "#lib/types/Settings.ts";
+import type { LocationMode } from "#lib/utils/location.ts";
 import { getContext, setContext } from "svelte";
 import { type Writable, writable, get } from "svelte/store";
 

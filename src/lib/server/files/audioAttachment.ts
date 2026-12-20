@@ -1,11 +1,11 @@
 /**
  * Audio attachments: what counts as one, and how the model is told about its
  * transcript. The transcript is made once at upload (`uploadFile.ts`,
- * `$lib/server/transcription`) and stored beside the file as extracted text;
+ * `#lib/server/transcription.ts`) and stored beside the file as extracted text;
  * the turn gets it labelled, or a sentence saying why there is none.
  */
-import type { MessageFile } from "$lib/types/Message";
-import { mimeEssence } from "$lib/utils/mimeMatch";
+import type { MessageFile } from "#lib/types/Message.ts";
+import { mimeEssence } from "#lib/utils/mimeMatch.ts";
 
 /**
  * What the bytes sniff as, mapped to the one type stored and sent on: only

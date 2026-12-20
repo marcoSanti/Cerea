@@ -6,9 +6,9 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
-import { cleanupTestData, createTestUser } from "$lib/server/api/__tests__/testHelpers";
-import { open } from "$lib/server/mcp/secretBox";
+import { collections, ready } from "#lib/server/database.ts";
+import { cleanupTestData, createTestUser } from "#lib/server/api/__tests__/testHelpers.ts";
+import { open } from "#lib/server/mcp/secretBox.ts";
 
 /** An identity provider that rotates refresh tokens and refuses one it has already rotated. */
 const idp = vi.hoisted(() => ({
@@ -58,7 +58,7 @@ vi.mock("openid-client", async (original) => {
 	return { ...real, Issuer: Object.assign(function () {}, { discover: async () => issuer }) };
 });
 
-import { findUser } from "$lib/server/auth";
+import { findUser } from "#lib/server/auth.ts";
 import { updateUser } from "../../../routes/login/callback/updateUser";
 import {
 	accessTokenFor,
@@ -319,7 +319,7 @@ describe("a refused grant", () => {
 			{ userId: user._id },
 			{ $set: { accessExpiresAt: new Date(Date.now() - 1000) } }
 		);
-		const mod = await import("$lib/server/auth");
+		const mod = await import("#lib/server/auth.ts");
 		const spy = vi
 			.spyOn(mod, "refreshOAuthToken")
 			.mockRejectedValue(new Error("connect ECONNREFUSED"));
@@ -414,7 +414,7 @@ describe("a dead chain, a changed subject, a busy lock and short-lived tokens", 
 			{ userId: user._id },
 			{ $set: { accessExpiresAt: new Date(Date.now() - 1000) } }
 		);
-		const client = await import("$lib/server/auth");
+		const client = await import("#lib/server/auth.ts");
 		const spy = vi.spyOn(client, "refreshOAuthToken").mockRejectedValue(new Error("ECONNRESET"));
 		const found = await findUser(sessions[0].sessionId, undefined, url);
 		spy.mockRestore();

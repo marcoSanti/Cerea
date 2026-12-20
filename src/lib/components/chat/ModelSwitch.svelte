@@ -1,13 +1,13 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import { UrlDependency } from "$lib/types/UrlDependency";
-	import { safeInvalidate } from "$lib/utils/safeInvalidate";
-	import { useConversationsStore } from "$lib/stores/conversations.svelte";
+	import { m } from "#lib/paraglide/messages.js";
+	import { UrlDependency } from "#lib/types/UrlDependency.ts";
+	import { safeInvalidate } from "#lib/utils/safeInvalidate.ts";
+	import { useConversationsStore } from "#lib/stores/conversations.svelte.ts";
 	import { page } from "$app/state";
 	import { base } from "$app/paths";
-	import type { Model } from "$lib/types/Model";
-	import { error } from "$lib/stores/errors";
-	import { modelLabel } from "$lib/utils/customModelEntries";
+	import type { Model } from "#lib/types/Model.ts";
+	import { error } from "#lib/stores/errors.ts";
+	import { modelLabel } from "#lib/utils/customModelEntries.ts";
 
 	interface Props {
 		models: Model[];

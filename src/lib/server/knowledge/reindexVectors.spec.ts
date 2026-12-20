@@ -7,8 +7,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import { Pool } from "pg";
-import { collections, ready } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
+import { collections, ready } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
 
 const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
 
@@ -30,8 +30,8 @@ vi.mock("$env/dynamic/private", async () => {
 	return { env };
 });
 vi.mock("./embed", () => ({ embed: embedMock }));
-vi.mock("$lib/server/gatewayServer", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/server/gatewayServer")>()),
+vi.mock("#lib/server/gatewayServer.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/server/gatewayServer.ts")>()),
 	gateway: { get: getMock },
 }));
 

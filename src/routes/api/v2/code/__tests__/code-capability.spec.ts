@@ -14,10 +14,10 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import superjson from "superjson";
-import { collections, ready } from "$lib/server/database";
-import { cleanupTestData, createTestUser } from "$lib/server/api/__tests__/testHelpers";
-import { testRequest } from "$lib/server/__tests__/testRequest";
-import { forgetGatewaySession } from "$lib/server/gatewaySession";
+import { collections, ready } from "#lib/server/database.ts";
+import { cleanupTestData, createTestUser } from "#lib/server/api/__tests__/testHelpers.ts";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
+import { forgetGatewaySession } from "#lib/server/gatewaySession.ts";
 import { GET as devicesGET, PATCH as devicesPATCH } from "../devices/+server";
 import { GET as schedulesGET, POST as schedulesPOST } from "../schedules/+server";
 import { GET as scheduleGET } from "../schedules/[id]/+server";
@@ -25,8 +25,8 @@ import { GET as conversationsGET } from "../../conversations/+server";
 import { load as codeLoad } from "../../../../code/+page.server";
 
 const env = vi.hoisted(() => ({ preset: false }));
-vi.mock("$lib/server/config", async (original) => {
-	const actual = await original<typeof import("$lib/server/config")>();
+vi.mock("#lib/server/config.ts", async (original) => {
+	const actual = await original<typeof import("#lib/server/config.ts")>();
 	return {
 		...actual,
 		config: new Proxy(actual.config, {

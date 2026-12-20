@@ -1,27 +1,27 @@
-import { withArtifactEdits } from "$lib/server/artifactEdits/rows";
-import { reconcileWithTurnState } from "$lib/utils/generationState";
+import { withArtifactEdits } from "#lib/server/artifactEdits/rows.ts";
+import { reconcileWithTurnState } from "#lib/utils/generationState.ts";
 import { error, type RequestHandler } from "@sveltejs/kit";
-import { superjsonResponse } from "$lib/server/api/utils/superjsonResponse";
-import { requireAuth } from "$lib/server/api/utils/requireAuth";
-import { resolveConversation } from "$lib/server/api/utils/resolveConversation";
-import { collections } from "$lib/server/database";
-import { authCondition } from "$lib/server/auth";
+import { superjsonResponse } from "#lib/server/api/utils/superjsonResponse.ts";
+import { requireAuth } from "#lib/server/api/utils/requireAuth.ts";
+import { resolveConversation } from "#lib/server/api/utils/resolveConversation.ts";
+import { collections } from "#lib/server/database.ts";
+import { authCondition } from "#lib/server/auth.ts";
 import { ObjectId } from "mongodb";
-import { validModelIdSchema } from "$lib/server/models";
-import { isSelectableCatalogueId } from "$lib/server/visibleModels";
-import { conversationOwnerFilter, isSelectableModel } from "$lib/server/customModels";
-import { applyConversationSettings } from "$lib/server/conversationSettings";
+import { validModelIdSchema } from "#lib/server/models.ts";
+import { isSelectableCatalogueId } from "#lib/server/visibleModels.ts";
+import { conversationOwnerFilter, isSelectableModel } from "#lib/server/customModels.ts";
+import { applyConversationSettings } from "#lib/server/conversationSettings.ts";
 import {
 	knowledgeBaseViews,
 	parseAttachedKnowledgeBaseIds,
 	projectAccess,
 	viewerPrincipals,
-} from "$lib/server/projects";
-import type { TurnStateSnapshot } from "$lib/types/TurnState";
-import { deleteConversationStorage } from "$lib/server/conversationStorage";
-import { moveConversationToProject } from "$lib/server/conversationProject";
-import { setConversationArchived } from "$lib/server/conversationArchive";
-import { withRunFiles } from "$lib/server/execution/runFiles";
+} from "#lib/server/projects.ts";
+import type { TurnStateSnapshot } from "#lib/types/TurnState.ts";
+import { deleteConversationStorage } from "#lib/server/conversationStorage.ts";
+import { moveConversationToProject } from "#lib/server/conversationProject.ts";
+import { setConversationArchived } from "#lib/server/conversationArchive.ts";
+import { withRunFiles } from "#lib/server/execution/runFiles.ts";
 
 export const GET: RequestHandler = async ({ locals, params }) => {
 	requireAuth(locals);

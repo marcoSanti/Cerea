@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { page } from "vitest/browser";
 import UpdateBanner from "./UpdateBanner.svelte";
-import { appReload } from "$lib/utils/appReload";
+import { appReload } from "#lib/utils/appReload.ts";
 
 afterEach(() => vi.restoreAllMocks());
 

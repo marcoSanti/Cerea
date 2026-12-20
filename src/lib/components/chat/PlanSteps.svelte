@@ -4,8 +4,8 @@
 	pane (the session's current list), so the two never drift apart.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import type { PlanStep, PlanStepStatus } from "$lib/types/Plan";
+	import { m } from "#lib/paraglide/messages.js";
+	import type { PlanStep, PlanStepStatus } from "#lib/types/Plan.ts";
 	import LucideCheck from "~icons/lucide/check";
 	import LucideLoader from "~icons/lucide/loader";
 	import LucideCircle from "~icons/lucide/circle";

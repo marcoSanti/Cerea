@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { ObjectId } from "mongodb";
-import type { Conversation } from "$lib/types/Conversation";
-import type { MessageFile } from "$lib/types/Message";
+import type { Conversation } from "#lib/types/Conversation.ts";
+import type { MessageFile } from "#lib/types/Message.ts";
 
 const { uploadFileMock, downloadFileMock } = vi.hoisted(() => ({
 	uploadFileMock: vi.fn(),

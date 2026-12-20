@@ -16,19 +16,19 @@
  * by a converter; an address on the web is refused with a message that says what to do.
  */
 
-import { logger } from "$lib/server/logger";
+import { logger } from "#lib/server/logger.ts";
 import {
 	DocumentsError,
 	createDocument,
 	isDocumentsConfigured,
-} from "$lib/server/documents/client";
+} from "#lib/server/documents/client.ts";
 import {
 	ConversionError,
 	convertHtmlToPdf,
 	isGotenbergEnabled,
 	markdownToHtml,
-} from "$lib/server/office/gotenberg";
-import { embedDiagrams, type DiagramRenderer } from "$lib/server/documents/diagrams";
+} from "#lib/server/office/gotenberg.ts";
+import { embedDiagrams, type DiagramRenderer } from "#lib/server/documents/diagrams.ts";
 
 /** Pictures in one document (the document service's own cap). */
 export const MAX_PICTURES = 20;

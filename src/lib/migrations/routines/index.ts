@@ -1,6 +1,6 @@
 import type { ObjectId } from "mongodb";
 
-import type { Database } from "$lib/server/database";
+import type { Database } from "#lib/server/database.ts";
 import {
 	MIGRATION_REENABLE_GRANT_EXPIRED,
 	reenableGrantExpiredSchedules,

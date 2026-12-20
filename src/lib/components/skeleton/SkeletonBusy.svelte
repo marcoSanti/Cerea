@@ -2,7 +2,7 @@
 	decides its own branches uses it directly inside `{#if delayed.visible}`. -->
 <script lang="ts">
 	import type { Snippet } from "svelte";
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	interface Props {
 		label?: string;
 		/** A name for tests and scoping, rendered as `data-region`. */

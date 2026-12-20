@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { RequestHandler } from "@sveltejs/kit";
-import { testRequest } from "$lib/server/__tests__/testRequest";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
 
 /**
  * `ALLOWED_USER_EMAILS`/`ALLOWED_USER_DOMAINS` gate who may sign in at all
@@ -32,8 +32,8 @@ const authMock = vi.hoisted(() => ({
 	getOIDCUserData: vi.fn(),
 }));
 
-vi.mock("$lib/server/auth", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("$lib/server/auth")>();
+vi.mock("#lib/server/auth.ts", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("#lib/server/auth.ts")>();
 	return {
 		...actual,
 		validateAndParseCsrfToken: authMock.validateAndParseCsrfToken,
@@ -54,8 +54,8 @@ let importCounter = 0;
 
 async function loadHandler(env: { emails?: string; domains?: string }) {
 	vi.resetModules();
-	vi.doMock("$lib/server/config", async (importOriginal) => {
-		const actual = await importOriginal<typeof import("$lib/server/config")>();
+	vi.doMock("#lib/server/config.ts", async (importOriginal) => {
+		const actual = await importOriginal<typeof import("#lib/server/config.ts")>();
 		return {
 			...actual,
 			config: new Proxy(actual.config, {

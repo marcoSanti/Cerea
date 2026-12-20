@@ -5,12 +5,12 @@
  * and which line the card draws, and where the link goes.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import AgentSessionCard from "./AgentSessionCard.svelte";
-import { codeDeviceList } from "$lib/stores/codeDeviceList.svelte";
-import { clearCodePanelCache } from "$lib/stores/codeTreeCache.svelte";
-import { resetCodeReauth, flagCodeReauth } from "$lib/stores/codeReauth.svelte";
-import { MessageUpdateType, type MessageAgentSessionUpdate } from "$lib/types/MessageUpdate";
+import { codeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
+import { clearCodePanelCache } from "#lib/stores/codeTreeCache.svelte.ts";
+import { resetCodeReauth, flagCodeReauth } from "#lib/stores/codeReauth.svelte.ts";
+import { MessageUpdateType, type MessageAgentSessionUpdate } from "#lib/types/MessageUpdate.ts";
 
 const apiMock = vi.hoisted(() => ({
 	listDevices: vi.fn(),
@@ -19,8 +19,8 @@ const apiMock = vi.hoisted(() => ({
 	loadCodeStatus: vi.fn(async () => undefined),
 }));
 
-vi.mock("$lib/codeApi", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/codeApi")>()),
+vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/codeApi.ts")>()),
 	...apiMock,
 }));
 

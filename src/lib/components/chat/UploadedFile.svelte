@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import Rich from "$lib/i18n/Rich.svelte";
+	import { m } from "#lib/paraglide/messages.js";
+	import Rich from "#lib/i18n/Rich.svelte";
 	import { page } from "$app/state";
-	import type { MessageFile } from "$lib/types/Message";
+	import type { MessageFile } from "#lib/types/Message.ts";
 	import LucideX from "~icons/lucide/x";
 	import LucideFile from "~icons/lucide/file";
 	import LucideDownload from "~icons/lucide/download";
@@ -12,18 +12,18 @@
 	import LucideLoaderCircle from "~icons/lucide/loader-circle";
 	import { base } from "$app/paths";
 	import Skeleton from "../skeleton/Skeleton.svelte";
-	import { getImageGroup } from "$lib/utils/imageGroup.svelte";
-	import { isThumbnailable } from "$lib/utils/thumbnailable";
-	import { TEXT_MIME_ALLOWLIST } from "$lib/constants/mime";
-	import { sidePane } from "$lib/stores/sidePane.svelte";
-	import { isOfficeDocument } from "$lib/utils/officeFormats";
+	import { getImageGroup } from "#lib/utils/imageGroup.svelte.ts";
+	import { isThumbnailable } from "#lib/utils/thumbnailable.ts";
+	import { TEXT_MIME_ALLOWLIST } from "#lib/constants/mime.ts";
+	import { sidePane } from "#lib/stores/sidePane.svelte.ts";
+	import { isOfficeDocument } from "#lib/utils/officeFormats.ts";
 	import {
 		officePreviewEnabledIn,
 		pdfPayloadFor,
 		pdfPayloadFromSource,
 		previewUrlFor,
 		slidesPayloadFor,
-	} from "$lib/utils/officePreview";
+	} from "#lib/utils/officePreview.ts";
 
 	interface Props {
 		file: MessageFile;

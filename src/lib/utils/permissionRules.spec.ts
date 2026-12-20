@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { PermissionRule } from "$lib/types/machineProtocol";
+import type { PermissionRule } from "#lib/types/machineProtocol.ts";
 import { ceilingFor, ceilingOfPolicy, isCapped, ceilingOf } from "./permissionRules";
 
 const rule = (

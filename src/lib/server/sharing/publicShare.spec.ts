@@ -6,8 +6,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 
 const env = vi.hoisted(() => ({ values: {} as Record<string, string> }));
-vi.mock("$lib/server/config", async (original) => {
-	const actual = await original<typeof import("$lib/server/config")>();
+vi.mock("#lib/server/config.ts", async (original) => {
+	const actual = await original<typeof import("#lib/server/config.ts")>();
 	return {
 		...actual,
 		config: new Proxy(actual.config, {
@@ -16,22 +16,22 @@ vi.mock("$lib/server/config", async (original) => {
 		}),
 	};
 });
-vi.mock("$lib/server/auth", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/server/auth")>()),
+vi.mock("#lib/server/auth.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/server/auth.ts")>()),
 	loginEnabled: true,
 }));
 
-const { ready } = await import("$lib/server/database");
+const { ready } = await import("#lib/server/database.ts");
 await ready;
-const { collections } = await import("$lib/server/database");
+const { collections } = await import("#lib/server/database.ts");
 const { cleanupTestData, createTestConversation, createTestUser } =
-	await import("$lib/server/api/__tests__/testHelpers");
-const { testRequest } = await import("$lib/server/__tests__/testRequest");
+	await import("#lib/server/api/__tests__/testHelpers.ts");
+const { testRequest } = await import("#lib/server/__tests__/testRequest.ts");
 const shares = await import("./shares");
 const { setSharingEnabled, forgetSharingSettingsCache } = await import("./settings");
 const { resetShareRateLimit, shareRateLimited, SHARE_REQUESTS_PER_MINUTE } =
 	await import("./rateLimit");
-const { storeDeliverable } = await import("$lib/server/execution/deliverables");
+const { storeDeliverable } = await import("#lib/server/execution/deliverables.ts");
 import type { RequestHandler } from "@sveltejs/kit";
 // The routes' own handlers are typed by their params; the harness takes the general one.
 const general = (handler: unknown) => handler as RequestHandler;

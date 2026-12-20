@@ -5,7 +5,7 @@
 -->
 <script lang="ts">
 	import LucideTerminal from "~icons/lucide/terminal";
-	import type { EngineKey } from "$lib/utils/engineLabel";
+	import type { EngineKey } from "#lib/utils/engineLabel.ts";
 
 	interface Props {
 		engine: EngineKey;

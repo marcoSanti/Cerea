@@ -1,12 +1,12 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import LucideTriangleAlert from "~icons/lucide/triangle-alert";
-	import { effortLabel } from "$lib/utils/modelEffortPicker";
+	import { effortLabel } from "#lib/utils/modelEffortPicker.ts";
 	import {
 		DEFAULT_EFFORT_LEVELS,
 		type EffortRefusal,
 		type ReasoningEffort,
-	} from "$lib/utils/reasoningEfforts";
+	} from "#lib/utils/reasoningEfforts.ts";
 
 	interface Props {
 		refusal: EffortRefusal;

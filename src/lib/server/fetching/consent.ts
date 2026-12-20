@@ -28,7 +28,7 @@ import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { BrowserContext, Cookie, Frame, Page } from "playwright";
-import { logger } from "$lib/server/logger";
+import { logger } from "#lib/server/logger.ts";
 
 /** The most time the consent step may take, in all. */
 export const CONSENT_BUDGET_MS = 5_000;

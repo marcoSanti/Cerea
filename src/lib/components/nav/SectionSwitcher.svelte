@@ -14,7 +14,7 @@
 	focus starts on the current section and goes back to the button afterwards.
 -->
 <script lang="ts" module>
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import type { Component, ComponentType, SvelteComponent } from "svelte";
 
 	export interface Section {
@@ -27,7 +27,7 @@
 </script>
 
 <script lang="ts">
-	import Modal from "$lib/components/Modal.svelte";
+	import Modal from "#lib/components/Modal.svelte";
 	import LucideChevronDown from "~icons/lucide/chevron-down";
 	import LucideCheck from "~icons/lucide/check";
 

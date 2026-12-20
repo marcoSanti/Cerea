@@ -9,12 +9,13 @@ import { randomUUID } from "node:crypto";
 import { WebSocketServer } from "ws";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-const { ready } = await import("$lib/server/database");
-const { createTestUser, cleanupTestData } = await import("$lib/server/api/__tests__/testHelpers");
+const { ready } = await import("#lib/server/database.ts");
+const { createTestUser, cleanupTestData } =
+	await import("#lib/server/api/__tests__/testHelpers.ts");
 type TestUser = Awaited<ReturnType<typeof createTestUser>>;
-const { testRequest } = await import("$lib/server/__tests__/testRequest");
+const { testRequest } = await import("#lib/server/__tests__/testRequest.ts");
 const { acceptMachineConnection, MachineLink, autoClassesForMachine } =
-	await import("$lib/server/code/machines");
+	await import("#lib/server/code/machines.ts");
 const { FakeMachine } = await import("../../../../tests/fake-machine");
 const { PATCH: devicesPATCH } = await import("../../../routes/api/v2/code/devices/+server");
 

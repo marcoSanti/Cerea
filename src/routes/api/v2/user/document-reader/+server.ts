@@ -9,15 +9,15 @@
  * saved later.
  */
 import { error, json, type RequestHandler } from "@sveltejs/kit";
-import { authCondition } from "$lib/server/auth";
-import { collections } from "$lib/server/database";
-import { requireAuth } from "$lib/server/api/utils/requireAuth";
-import { userDocumentReader } from "$lib/server/files/userReader";
+import { authCondition } from "#lib/server/auth.ts";
+import { collections } from "#lib/server/database.ts";
+import { requireAuth } from "#lib/server/api/utils/requireAuth.ts";
+import { userDocumentReader } from "#lib/server/files/userReader.ts";
 
 export const GET: RequestHandler = async ({ locals }) => {
 	requireAuth(locals);
-	const { readerModelsFor } = await import("$lib/server/knowledge/readers");
-	const { resolveExtractorModel } = await import("$lib/server/files/extractDocument");
+	const { readerModelsFor } = await import("#lib/server/knowledge/readers.ts");
+	const { resolveExtractorModel } = await import("#lib/server/files/extractDocument.ts");
 	const models = await readerModelsFor(locals.token);
 	return json({
 		reader_model: (await userDocumentReader(locals))?.model ?? null,
@@ -34,7 +34,7 @@ export const PUT: RequestHandler = async ({ locals, request }) => {
 	if (!body || (body.reader_model !== null && typeof body.reader_model !== "string")) {
 		error(400, "Expected { reader_model: string | null }.");
 	}
-	const { validateReader, KnowledgeError } = await import("$lib/server/knowledge/service");
+	const { validateReader, KnowledgeError } = await import("#lib/server/knowledge/service.ts");
 	let reader: { model: string; local: boolean } | null;
 	try {
 		reader = await validateReader(body.reader_model, locals.token);

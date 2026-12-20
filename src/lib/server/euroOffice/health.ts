@@ -1,5 +1,5 @@
 import { euroOfficeConfig } from "./config";
-import { logger } from "$lib/server/logger";
+import { logger } from "#lib/server/logger.ts";
 
 /**
  * Whether the connected server answers, and which version it is. Cached for a few seconds so a

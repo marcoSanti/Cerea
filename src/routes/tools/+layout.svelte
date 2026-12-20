@@ -1,5 +1,5 @@
 <script lang="ts">
-	import ToolsFrame from "$lib/components/tools/ToolsFrame.svelte";
+	import ToolsFrame from "#lib/components/tools/ToolsFrame.svelte";
 	import type { LayoutData } from "./$types";
 	import type { Snippet } from "svelte";
 

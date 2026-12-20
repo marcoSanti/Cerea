@@ -1,9 +1,9 @@
 import { building } from "$app/environment";
 import type { Handle, HandleServerError, ServerInit, HandleFetch } from "@sveltejs/kit";
-import { initServer } from "$lib/server/hooks/init";
-import { handleRequest } from "$lib/server/hooks/handle";
-import { handleServerError } from "$lib/server/hooks/error";
-import { handleFetchRequest } from "$lib/server/hooks/fetch";
+import { initServer } from "#lib/server/hooks/init.ts";
+import { handleRequest } from "#lib/server/hooks/handle.ts";
+import { handleServerError } from "#lib/server/hooks/error.ts";
+import { handleFetchRequest } from "#lib/server/hooks/fetch.ts";
 
 export const init: ServerInit = async () => {
 	if (building) return;

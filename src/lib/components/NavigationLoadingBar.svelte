@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { navigating } from "$app/state";
 
 	// Conversation switches block on the conversation fetch before the page

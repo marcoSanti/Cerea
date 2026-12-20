@@ -15,25 +15,25 @@ const { startMock, deleteDerivedMock } = vi.hoisted(() => ({
 	deleteDerivedMock: vi.fn(),
 }));
 
-vi.mock("$lib/server/knowledge/service", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/server/knowledge/service")>()),
+vi.mock("#lib/server/knowledge/service.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/server/knowledge/service.ts")>()),
 	ingestQueue: { start: startMock },
 }));
-vi.mock("$lib/server/knowledge/deleteDerived", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/server/knowledge/deleteDerived")>()),
+vi.mock("#lib/server/knowledge/deleteDerived.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/server/knowledge/deleteDerived.ts")>()),
 	deleteDerived: deleteDerivedMock,
 }));
-vi.mock("$lib/server/files/extractDocument", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/server/files/extractDocument")>()),
+vi.mock("#lib/server/files/extractDocument.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/server/files/extractDocument.ts")>()),
 	resolveExtractorModel: async () => "reader",
 }));
 
-import { collections, ready } from "$lib/server/database";
-import { cleanupTestData, createTestUser } from "$lib/server/api/__tests__/testHelpers";
-import { TEST_ORIGIN, testRequest } from "$lib/server/__tests__/testRequest";
-import { PROJECT_DOCUMENTS_MAX_CHARS, PROJECT_FILES_MAX_COUNT } from "$lib/types/Memory";
-import { buildPinnedFilesBlock } from "$lib/server/projectFiles";
-import { removeBlobs } from "$lib/server/blobs/testing";
+import { collections, ready } from "#lib/server/database.ts";
+import { cleanupTestData, createTestUser } from "#lib/server/api/__tests__/testHelpers.ts";
+import { TEST_ORIGIN, testRequest } from "#lib/server/__tests__/testRequest.ts";
+import { PROJECT_DOCUMENTS_MAX_CHARS, PROJECT_FILES_MAX_COUNT } from "#lib/types/Memory.ts";
+import { buildPinnedFilesBlock } from "#lib/server/projectFiles.ts";
+import { removeBlobs } from "#lib/server/blobs/testing.ts";
 import { DELETE, PATCH } from "./[docId]/+server";
 import { GET, POST } from "./+server";
 
@@ -315,7 +315,7 @@ describe("adding a file", () => {
 			{ $set: { embeddingChosen: true, embeddingModel: "owner-only-embed", ownerId: owner._id } }
 		);
 		const embeddingModelsFor = vi
-			.spyOn(await import("$lib/server/knowledge/service"), "embeddingModelsFor")
+			.spyOn(await import("#lib/server/knowledge/service.ts"), "embeddingModelsFor")
 			.mockResolvedValue(["something-else"]);
 		const res = await upload(projectId, memberLocals, "b.txt", "member file");
 		embeddingModelsFor.mockRestore();

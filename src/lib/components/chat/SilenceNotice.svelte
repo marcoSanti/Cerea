@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 
 	interface Props {
 		/** Changes whenever the live message receives anything (text, an update, progress). */

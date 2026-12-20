@@ -17,31 +17,31 @@
 	fetch has no origin.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { onMount } from "svelte";
 	import { base } from "$app/paths";
-	import { MAX_TITLE_QUERY_LENGTH } from "$lib/constants/pagination";
-	import { formatRelativeTime } from "$lib/utils/relativeTime";
-	import { formatDateTime } from "$lib/i18n/format";
-	import { FULL_DATE_TIME } from "$lib/i18n/dateOptions";
-	import { fileKindLabel, formatFileSize } from "$lib/utils/filePreview";
+	import { MAX_TITLE_QUERY_LENGTH } from "#lib/constants/pagination.ts";
+	import { formatRelativeTime } from "#lib/utils/relativeTime.ts";
+	import { formatDateTime } from "#lib/i18n/format.ts";
+	import { FULL_DATE_TIME } from "#lib/i18n/dateOptions.ts";
+	import { fileKindLabel, formatFileSize } from "#lib/utils/filePreview.ts";
 	import TypeTile from "./TypeTile.svelte";
-	import { artifactIcon, artifactTag, fileIcon, fileTag } from "$lib/utils/artifactIcons";
-	import InfiniteScroll from "$lib/components/InfiniteScroll.svelte";
-	import * as s from "$lib/components/overlay/styles";
-	import RowMenu from "$lib/components/nav/RowMenu.svelte";
-	import DeleteOlderVersionsModal from "$lib/components/chat/DeleteOlderVersionsModal.svelte";
-	import { deleteOlderVersions } from "$lib/utils/artifactVersions";
+	import { artifactIcon, artifactTag, fileIcon, fileTag } from "#lib/utils/artifactIcons.ts";
+	import InfiniteScroll from "#lib/components/InfiniteScroll.svelte";
+	import * as s from "#lib/components/overlay/styles.ts";
+	import RowMenu from "#lib/components/nav/RowMenu.svelte";
+	import DeleteOlderVersionsModal from "#lib/components/chat/DeleteOlderVersionsModal.svelte";
+	import { deleteOlderVersions } from "#lib/utils/artifactVersions.ts";
 	import LucideTrash2 from "~icons/lucide/trash-2";
 
 	import LucideDownload from "~icons/lucide/download";
 	import LucideX from "~icons/lucide/x";
 	import LucideSearch from "~icons/lucide/search";
 	import LucideShapes from "~icons/lucide/shapes";
-	import { delayedLoading } from "$lib/utils/delayedLoading.svelte";
-	import SkeletonBusy from "$lib/components/skeleton/SkeletonBusy.svelte";
-	import SkeletonRows from "$lib/components/skeleton/SkeletonRows.svelte";
-	import Skeleton from "$lib/components/skeleton/Skeleton.svelte";
+	import { delayedLoading } from "#lib/utils/delayedLoading.svelte.ts";
+	import SkeletonBusy from "#lib/components/skeleton/SkeletonBusy.svelte";
+	import SkeletonRows from "#lib/components/skeleton/SkeletonRows.svelte";
+	import Skeleton from "#lib/components/skeleton/Skeleton.svelte";
 
 	interface Row {
 		kind: "file" | "artifact";

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { page as browserPage } from "vitest/browser";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import ContextMeter from "./ContextMeter.svelte";
 
 vi.mock("$env/dynamic/public", () => ({
@@ -8,8 +8,8 @@ vi.mock("$env/dynamic/public", () => ({
 }));
 
 const gatewayUsage = vi.hoisted(() => vi.fn());
-vi.mock("$lib/codeApi", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/codeApi")>()),
+vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/codeApi.ts")>()),
 	getAgentGatewayUsage: gatewayUsage,
 }));
 

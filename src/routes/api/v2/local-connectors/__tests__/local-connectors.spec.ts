@@ -16,8 +16,8 @@ const overrides = vi.hoisted(
 		}) as Record<string, string>
 );
 
-vi.mock("$lib/server/config", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("$lib/server/config")>();
+vi.mock("#lib/server/config.ts", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("#lib/server/config.ts")>();
 	return {
 		...actual,
 		get config() {
@@ -36,22 +36,22 @@ import { randomUUID } from "node:crypto";
 import { WebSocketServer } from "ws";
 import { describe, expect, it, beforeAll, afterAll, beforeEach, afterEach } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import {
 	createTestUser,
 	cleanupTestData,
 	type TestUser,
-} from "$lib/server/api/__tests__/testHelpers";
-import { testRequest } from "$lib/server/__tests__/testRequest";
-import { acceptMachineConnection, isMachineOnline } from "$lib/server/code/machines";
-import type { MachinePrincipal } from "$lib/server/code/machineAuth";
+} from "#lib/server/api/__tests__/testHelpers.ts";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
+import { acceptMachineConnection, isMachineOnline } from "#lib/server/code/machines.ts";
+import type { MachinePrincipal } from "#lib/server/code/machineAuth.ts";
 import { FakeMachine, type FakeMcpServer } from "../../../../../../tests/fake-machine";
-import { drainPool, getClient } from "$lib/server/mcp/clientPool";
-import { callMcpTool } from "$lib/server/mcp/httpClient";
-import { localServerUrl } from "$lib/server/mcp/localUrl";
-import { mcpLocalsFor } from "$lib/server/mcp/selection";
-import { setSwitch } from "$lib/server/mcp/deploymentModes";
-import { resolveConnectors as resolveTurnConnectors } from "$lib/server/mcp/turnConnectors";
+import { drainPool, getClient } from "#lib/server/mcp/clientPool.ts";
+import { callMcpTool } from "#lib/server/mcp/httpClient.ts";
+import { localServerUrl } from "#lib/server/mcp/localUrl.ts";
+import { mcpLocalsFor } from "#lib/server/mcp/selection.ts";
+import { setSwitch } from "#lib/server/mcp/deploymentModes.ts";
+import { resolveConnectors as resolveTurnConnectors } from "#lib/server/mcp/turnConnectors.ts";
 import type { ObjectId as TurnUserId } from "mongodb";
 
 /**
@@ -63,9 +63,9 @@ async function turnWith(keys: string[], userId: TurnUserId) {
 	for (const key of keys) await setSwitch(userId, key, true);
 	return mcpLocalsFor({ loadedConnectors: keys }, userId);
 }
-import { resetLocalListCache } from "$lib/server/mcp/local";
-import { createLocalTransport } from "$lib/server/mcp/localTransport";
-import { getPairedDevice, listDevices } from "$lib/server/codeDevices";
+import { resetLocalListCache } from "#lib/server/mcp/local.ts";
+import { createLocalTransport } from "#lib/server/mcp/localTransport.ts";
+import { getPairedDevice, listDevices } from "#lib/server/codeDevices.ts";
 import { GET as listGET } from "../+server";
 import { PATCH as machinePATCH, DELETE as machineDELETE } from "../machines/[id]/+server";
 import { POST as oauthStart } from "../oauth/start/+server";

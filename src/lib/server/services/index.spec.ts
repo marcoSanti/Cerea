@@ -5,7 +5,7 @@ const h = vi.hoisted(() => ({
 	behaviour: {} as Record<string, () => Promise<unknown>>,
 }));
 
-vi.mock("$lib/server/logger", () => ({ logger: { warn: vi.fn(), info: vi.fn() } }));
+vi.mock("#lib/server/logger.ts", () => ({ logger: { warn: vi.fn(), info: vi.fn() } }));
 vi.mock("./probes", async () => {
 	const result = (name: string) => async () => {
 		h.calls += 1;

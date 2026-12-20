@@ -3,13 +3,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 
 import KnowledgeManager from "./KnowledgeManager.svelte";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import {
 	unbracketedWords,
 	useEnglish,
 	usePseudoLocale,
-} from "$lib/components/__tests__/enXaManage";
-import { m } from "$lib/paraglide/messages";
+} from "#lib/components/__tests__/enXaManage.ts";
+import { m } from "#lib/paraglide/messages.js";
 
 const ID = "a".repeat(24);
 const STORE = {

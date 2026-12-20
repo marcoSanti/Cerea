@@ -8,9 +8,9 @@
  * a listing made with somebody's credential.
  */
 
-import { config } from "$lib/server/config";
-import { logger } from "$lib/server/logger";
-import { isValidUrl } from "$lib/server/urlSafety";
+import { config } from "#lib/server/config.ts";
+import { logger } from "#lib/server/logger.ts";
+import { isValidUrl } from "#lib/server/urlSafety.ts";
 import { isLocalServerUrl } from "./localUrl";
 import { hasAuthHeader, isStrictHfMcpLogin, hasNonEmptyToken, isExaMcpServer } from "./hf";
 import type { McpServerConfig } from "./httpClient";

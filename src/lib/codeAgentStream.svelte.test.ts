@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import superjson from "superjson";
 import { codeAgentStream } from "./codeAgentStream";
-import { resetAppResume } from "$lib/utils/appResume";
-import { codeReauth, resetCodeReauth, signOutRedirect } from "$lib/stores/codeReauth.svelte";
+import { resetAppResume } from "#lib/utils/appResume.ts";
+import { codeReauth, resetCodeReauth, signOutRedirect } from "#lib/stores/codeReauth.svelte.ts";
 
 /**
  * The agent stream's two ways of learning the sign-in lapsed: the server's

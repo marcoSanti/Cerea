@@ -1,7 +1,7 @@
 import type { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import type { Generation, GenerationEvent } from "$lib/types/Generation";
-import type { Message } from "$lib/types/Message";
+import { collections } from "#lib/server/database.ts";
+import type { Generation, GenerationEvent } from "#lib/types/Generation.ts";
+import type { Message } from "#lib/types/Message.ts";
 
 /**
  * Read side of the turn-scoped event log (see GenerationEvent). A turn —

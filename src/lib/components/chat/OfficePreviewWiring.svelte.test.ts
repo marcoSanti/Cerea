@@ -3,8 +3,8 @@ import UploadedFile from "./UploadedFile.svelte";
 import { render } from "vitest-browser-svelte";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { tick } from "svelte";
-import { sidePane } from "$lib/stores/sidePane.svelte";
-import { minimalPdf } from "$lib/utils/minimalPdf";
+import { sidePane } from "#lib/stores/sidePane.svelte.ts";
+import { minimalPdf } from "#lib/utils/minimalPdf.ts";
 import deckUrl from "../../server/office/fixtures/hello.pptx?url";
 const carlitoUrl = "/fonts/office/Carlito-Regular.ttf";
 

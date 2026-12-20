@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { MessageToolUpdateType, MessageUpdateType } from "$lib/types/MessageUpdate";
-import type { MessageToolProgressUpdate } from "$lib/types/MessageUpdate";
+import { MessageToolUpdateType, MessageUpdateType } from "#lib/types/MessageUpdate.ts";
+import type { MessageToolProgressUpdate } from "#lib/types/MessageUpdate.ts";
 import { formatToolProgressCount, formatToolProgressLines } from "./toolProgress";
 
 const progress = (fields: Partial<MessageToolProgressUpdate>): MessageToolProgressUpdate =>

@@ -17,7 +17,7 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { SandboxError, type SandboxExecResult } from "$lib/server/sandbox/client";
+import { SandboxError, type SandboxExecResult } from "#lib/server/sandbox/client.ts";
 import type { SandboxApi } from "./sandboxSessions";
 
 export const BRIDGE_DIR = ".bridge";

@@ -4,11 +4,11 @@
 	reads it again while a task is working.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import type { BackgroundTaskView } from "$lib/types/BackgroundTask";
-	import { TASK_STATE_TONE, taskCanCancel, taskCanResume } from "$lib/utils/backgroundWork";
-	import * as s from "$lib/components/overlay/styles";
-	import TypeTile from "$lib/components/artifacts/TypeTile.svelte";
+	import { m } from "#lib/paraglide/messages.js";
+	import type { BackgroundTaskView } from "#lib/types/BackgroundTask.ts";
+	import { TASK_STATE_TONE, taskCanCancel, taskCanResume } from "#lib/utils/backgroundWork.ts";
+	import * as s from "#lib/components/overlay/styles.ts";
+	import TypeTile from "#lib/components/artifacts/TypeTile.svelte";
 	import LucideListChecks from "~icons/lucide/list-checks";
 	import LucideExternalLink from "~icons/lucide/external-link";
 	import LucidePlay from "~icons/lucide/play";

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { TurnRedaction } from "$lib/types/TurnStats";
+import type { TurnRedaction } from "#lib/types/TurnStats.ts";
 import {
 	TurnStatsCollector,
 	aggregateRedaction,

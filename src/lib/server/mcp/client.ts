@@ -1,6 +1,6 @@
 import { Client, type ClientCapabilities } from "@modelcontextprotocol/client";
 import { isElicitationEnabled } from "./elicitationConfig";
-import { MCP_APP_EXTENSION_ID, MCP_APP_MIME } from "$lib/utils/mcpApp";
+import { MCP_APP_EXTENSION_ID, MCP_APP_MIME } from "#lib/utils/mcpApp.ts";
 
 /**
  * Declare a capability only in the change that implements its handler, or servers issue

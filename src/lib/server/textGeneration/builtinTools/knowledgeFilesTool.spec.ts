@@ -16,17 +16,17 @@ const { startMock, deleteDerivedMock, findFileMock, knowledge, ingest } = vi.hoi
 	ingest: { fail: undefined as string | undefined, failKeepsText: false, hang: false },
 }));
 
-vi.mock("$lib/server/knowledgeEnabled", () => ({ knowledgeEnabled: () => knowledge.on }));
-vi.mock("$lib/server/knowledge/service", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/server/knowledge/service")>()),
+vi.mock("#lib/server/knowledgeEnabled.ts", () => ({ knowledgeEnabled: () => knowledge.on }));
+vi.mock("#lib/server/knowledge/service.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/server/knowledge/service.ts")>()),
 	ingestQueue: { start: startMock },
 }));
-vi.mock("$lib/server/knowledge/deleteDerived", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/server/knowledge/deleteDerived")>()),
+vi.mock("#lib/server/knowledge/deleteDerived.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/server/knowledge/deleteDerived.ts")>()),
 	deleteDerived: deleteDerivedMock,
 }));
-vi.mock("$lib/server/files/extractDocument", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/server/files/extractDocument")>()),
+vi.mock("#lib/server/files/extractDocument.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/server/files/extractDocument.ts")>()),
 	resolveExtractorModel: async () => "reader",
 }));
 vi.mock("./conversationFiles", async (importOriginal) => {
@@ -34,14 +34,14 @@ vi.mock("./conversationFiles", async (importOriginal) => {
 	return { ...actual, findConversationFile: findFileMock, branchOfCall: async () => undefined };
 });
 
-import { collections, ready } from "$lib/server/database";
-import { cleanupTestData, createTestUser } from "$lib/server/api/__tests__/testHelpers";
-import { removeBlobs } from "$lib/server/blobs/testing";
-import { listProjectFileRows, buildPinnedFilesBlock } from "$lib/server/projectFiles";
-import { projectForFiles } from "$lib/server/projects";
-import { PROJECT_FILES_MAX_COUNT } from "$lib/types/Memory";
-import { MessageUpdateType } from "$lib/types/MessageUpdate";
-import type { Project } from "$lib/types/Project";
+import { collections, ready } from "#lib/server/database.ts";
+import { cleanupTestData, createTestUser } from "#lib/server/api/__tests__/testHelpers.ts";
+import { removeBlobs } from "#lib/server/blobs/testing.ts";
+import { listProjectFileRows, buildPinnedFilesBlock } from "#lib/server/projectFiles.ts";
+import { projectForFiles } from "#lib/server/projects.ts";
+import { PROJECT_FILES_MAX_COUNT } from "#lib/types/Memory.ts";
+import { MessageUpdateType } from "#lib/types/MessageUpdate.ts";
+import type { Project } from "#lib/types/Project.ts";
 import { getEnabledBuiltinTools } from "./index";
 import {
 	ADD_KNOWLEDGE_FILE_TOOL_NAME,
@@ -155,7 +155,7 @@ const projectOf = async (projectId: ObjectId) =>
 
 /** A file a member uploaded on the page: a row of the space with no assistant origin. */
 async function memberFile(projectId: ObjectId, userId: ObjectId, name: string, text: string) {
-	const { ensureProjectSpace } = await import("$lib/server/projects");
+	const { ensureProjectSpace } = await import("#lib/server/projects.ts");
 	const project = await projectOf(projectId);
 	const { baseId } = await ensureProjectSpace(project, { token: "tok", userId });
 	await collections.knowledgeDocuments.insertOne({
@@ -284,7 +284,7 @@ describe("add_knowledge_file", () => {
 		expect(row.projectFile?.addedByUserId).toEqual(member.user._id);
 		// The reading was started with that member's token.
 		expect(startMock).toHaveBeenCalledWith(row._id, "tok");
-		const { removeProjectFile, mayManageFile } = await import("$lib/server/projectFiles");
+		const { removeProjectFile, mayManageFile } = await import("#lib/server/projectFiles.ts");
 		const project = await projectOf(projectId);
 		const stranger = new ObjectId();
 		expect(mayManageFile(row, member.user._id, false)).toBe(true);
@@ -390,7 +390,7 @@ describe("add_knowledge_file", () => {
 		expect(tooBig).toMatchObject({ error: expect.stringContaining("larger than 20 MB") });
 		expect(await rowsOf(projectId)).toHaveLength(0);
 
-		const { ensureProjectSpace } = await import("$lib/server/projects");
+		const { ensureProjectSpace } = await import("#lib/server/projects.ts");
 		const { baseId } = await ensureProjectSpace(await projectOf(projectId), {
 			token: "tok",
 			userId: owner.user._id,
@@ -549,7 +549,7 @@ describe("replace_knowledge_file", () => {
 		const { projectId, owner } = await setup();
 		const { run } = await toolsFor(projectId, owner.user._id);
 		await run(ADD_KNOWLEDGE_FILE_TOOL_NAME, { name: "Last", text: "one" });
-		const { ensureProjectSpace } = await import("$lib/server/projects");
+		const { ensureProjectSpace } = await import("#lib/server/projects.ts");
 		const { baseId } = await ensureProjectSpace(await projectOf(projectId), {
 			token: "tok",
 			userId: owner.user._id,

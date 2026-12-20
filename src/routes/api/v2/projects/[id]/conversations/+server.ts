@@ -10,8 +10,8 @@
  */
 
 import { error, json, type RequestHandler } from "@sveltejs/kit";
-import { collections } from "$lib/server/database";
-import { projectAccess, viewerPrincipals } from "$lib/server/projects";
+import { collections } from "#lib/server/database.ts";
+import { projectAccess, viewerPrincipals } from "#lib/server/projects.ts";
 
 export const GET: RequestHandler = async ({ locals, params }) => {
 	if (!locals.user) error(401, "Login required");

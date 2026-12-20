@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { page as browserPage } from "vitest/browser";
 import { get } from "svelte/store";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import PermissionsDialog from "./PermissionsDialog.svelte";
-import { error as errorToast } from "$lib/stores/errors";
-import { flagCodeReauth, resetCodeReauth } from "$lib/stores/codeReauth.svelte";
-import { CodeApiError } from "$lib/codeApi";
-import type { PermissionRulesResult } from "$lib/types/machineProtocol";
+import { error as errorToast } from "#lib/stores/errors.ts";
+import { flagCodeReauth, resetCodeReauth } from "#lib/stores/codeReauth.svelte.ts";
+import { CodeApiError } from "#lib/codeApi.ts";
+import type { PermissionRulesResult } from "#lib/types/machineProtocol.ts";
 
 /**
  * The Permissions sheet shows what reaches the user on the machine, class by class (ADR 0107),
@@ -34,8 +34,8 @@ vi.mock("$env/dynamic/public", () => ({
 	env: { PUBLIC_APP_ASSETS: "chatui", PUBLIC_APP_NAME: "chat-ui" },
 }));
 
-vi.mock("$lib/codeApi", async (importOriginal) => {
-	const original = await importOriginal<typeof import("$lib/codeApi")>();
+vi.mock("#lib/codeApi.ts", async (importOriginal) => {
+	const original = await importOriginal<typeof import("#lib/codeApi.ts")>();
 	return {
 		...original,
 		getPermissionRules: api.getPermissionRules,

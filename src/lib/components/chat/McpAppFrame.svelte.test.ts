@@ -2,8 +2,8 @@ import McpAppFrame from "./McpAppFrame.svelte";
 import McpAppFrameTestHost from "./McpAppFrameTestHost.svelte";
 import { render } from "vitest-browser-svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setTheme } from "$lib/switchTheme";
-import type { McpAppSnapshot } from "$lib/utils/mcpApp";
+import { setTheme } from "#lib/switchTheme.ts";
+import type { McpAppSnapshot } from "#lib/utils/mcpApp.ts";
 
 /**
  * The host side of an MCP App (ADR 0132): the iframe's sandbox, the CSP in its

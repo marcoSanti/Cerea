@@ -33,7 +33,7 @@ vi.mock("@modelcontextprotocol/client", () => ({
 }));
 vi.mock("./localTransport", () => ({ createLocalTransport: async () => ({}) }));
 vi.mock("./local", () => ({ localServerFingerprint: () => "fp" }));
-vi.mock("$lib/server/urlSafety", () => ({ mcpFetch: () => Promise.resolve(new Response()) }));
+vi.mock("#lib/server/urlSafety.ts", () => ({ mcpFetch: () => Promise.resolve(new Response()) }));
 
 const { getClient, retainClient, releaseClient, evictFromPool, getAttributableClient } =
 	await import("./clientPool");

@@ -8,16 +8,16 @@
 
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { z } from "zod";
-import { collections } from "$lib/server/database";
-import { requireJsonBody } from "$lib/server/schedules/api";
+import { collections } from "#lib/server/database.ts";
+import { requireJsonBody } from "#lib/server/schedules/api.ts";
 import {
 	deviceView,
 	listSubscriptions,
 	saveSubscription,
 	SubscriptionError,
-} from "$lib/server/push/store";
-import { pushPublicKey } from "$lib/server/push/vapid";
-import { PUSH_EVENTS, resolvePushEventPrefs } from "$lib/utils/pushEvents";
+} from "#lib/server/push/store.ts";
+import { pushPublicKey } from "#lib/server/push/vapid.ts";
+import { PUSH_EVENTS, resolvePushEventPrefs } from "#lib/utils/pushEvents.ts";
 
 function requireUser(locals: App.Locals) {
 	if (!locals.user) error(401, "Login required");

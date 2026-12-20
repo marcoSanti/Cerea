@@ -1,15 +1,15 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import ArtifactCard from "$lib/components/chat/ArtifactCard.svelte";
-	import FileArtifactCard from "$lib/components/chat/FileArtifactCard.svelte";
-	import type { PresentedFilesStore } from "$lib/utils/presentedFiles.svelte";
+	import { m } from "#lib/paraglide/messages.js";
+	import ArtifactCard from "#lib/components/chat/ArtifactCard.svelte";
+	import FileArtifactCard from "#lib/components/chat/FileArtifactCard.svelte";
+	import type { PresentedFilesStore } from "#lib/utils/presentedFiles.svelte.ts";
 	import {
 		artifactKindOfPresented,
 		presentedName,
 		type PresentedFile,
-	} from "$lib/utils/presentedFile";
-	import { isInlineRasterImage } from "$lib/utils/filePreview";
-	import { presentedIdentifier } from "$lib/utils/presentedArtifacts";
+	} from "#lib/utils/presentedFile.ts";
+	import { isInlineRasterImage } from "#lib/utils/filePreview.ts";
+	import { presentedIdentifier } from "#lib/utils/presentedArtifacts.ts";
 
 	/**
 	 * A file the agent showed the user (`show_user`), as the card the chat uses

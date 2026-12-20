@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import { tap } from "$lib/utils/haptics";
+	import { m } from "#lib/paraglide/messages.js";
+	import { tap } from "#lib/utils/haptics.ts";
 
 	interface Props {
 		checked: boolean;

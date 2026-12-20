@@ -1,11 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
-import type { MessageUpdate } from "$lib/types/MessageUpdate";
+import { collections, ready } from "#lib/server/database.ts";
+import type { MessageUpdate } from "#lib/types/MessageUpdate.ts";
 import {
 	isMessageElicitationRequestUpdate,
 	isMessageElicitationResolvedUpdate,
-} from "$lib/utils/messageUpdates";
+} from "#lib/utils/messageUpdates.ts";
 
 await ready;
 

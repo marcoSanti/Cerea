@@ -14,23 +14,23 @@ const gatewayGet = vi.hoisted(() =>
 		],
 	}))
 );
-vi.mock("$lib/server/gatewayServer", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/server/gatewayServer")>()),
+vi.mock("#lib/server/gatewayServer.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/server/gatewayServer.ts")>()),
 	gateway: { get: gatewayGet },
 }));
 
 const createStore = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => ({ id: "" })));
 const addText = vi.hoisted(() => vi.fn(async () => ({})));
-vi.mock("$lib/server/knowledge/service", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/server/knowledge/service")>()),
+vi.mock("#lib/server/knowledge/service.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/server/knowledge/service.ts")>()),
 	createStore,
 	addText,
 }));
 
-import { collections, ready } from "$lib/server/database";
-import { cleanupTestData, createTestUser } from "$lib/server/api/__tests__/testHelpers";
-import { testRequest } from "$lib/server/__tests__/testRequest";
-import { indexConversation } from "$lib/server/projects";
+import { collections, ready } from "#lib/server/database.ts";
+import { cleanupTestData, createTestUser } from "#lib/server/api/__tests__/testHelpers.ts";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
+import { indexConversation } from "#lib/server/projects.ts";
 import { POST } from "./+server";
 import { GET as MODELS } from "./past-chats-models/+server";
 
@@ -186,8 +186,8 @@ describe("past-chats embedder on create", () => {
 
 	it("does not let a request body skip the model check (the gateway route passes it to createStore)", async () => {
 		const { createStore: realCreateStore } = await vi.importActual<
-			typeof import("$lib/server/knowledge/service")
-		>("$lib/server/knowledge/service");
+			typeof import("#lib/server/knowledge/service.ts")
+		>("#lib/server/knowledge/service.ts");
 		const user = await createTestUser();
 		const caller = { userId: user.user._id, email: null, groups: [], isAdmin: false };
 		await expect(

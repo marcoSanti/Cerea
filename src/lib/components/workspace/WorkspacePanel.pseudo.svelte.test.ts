@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { writable } from "svelte/store";
 import WorkspacePanel from "./WorkspacePanel.svelte";
 import { renderWithApp } from "../__tests__/renderWithApp";
-import { m } from "$lib/paraglide/messages";
-import { overwriteGetLocale } from "$lib/paraglide/runtime.js";
+import { m } from "#lib/paraglide/messages.js";
+import { overwriteGetLocale } from "#lib/paraglide/runtime.js";
 
 vi.mock("$env/dynamic/public", () => ({ env: { PUBLIC_APP_NAME: "chat-ui" } }));
 

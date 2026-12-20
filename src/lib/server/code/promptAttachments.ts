@@ -1,8 +1,8 @@
-import { DOCUMENT_MIME_ALLOWLIST } from "$lib/constants/mime";
-import { findAttachments, readAttachment } from "$lib/server/files/attachmentStore";
-import type { Attachment } from "$lib/types/machineProtocol";
-import type { MessageFile } from "$lib/types/Message";
-import { withheldNotice } from "$lib/server/files/missingTextNotice";
+import { DOCUMENT_MIME_ALLOWLIST } from "#lib/constants/mime.ts";
+import { findAttachments, readAttachment } from "#lib/server/files/attachmentStore.ts";
+import type { Attachment } from "#lib/types/machineProtocol.ts";
+import type { MessageFile } from "#lib/types/Message.ts";
+import { withheldNotice } from "#lib/server/files/missingTextNotice.ts";
 
 /** Chat's long-paste chip: plain text under its own type so chat can render it as a chip. */
 const CLIPBOARD_MIME = "application/vnd.chatui.clipboard";

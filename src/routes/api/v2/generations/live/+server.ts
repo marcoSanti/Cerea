@@ -1,7 +1,7 @@
 import type { RequestHandler } from "./$types";
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { authCondition } from "$lib/server/auth";
+import { collections } from "#lib/server/database.ts";
+import { authCondition } from "#lib/server/auth.ts";
 
 /**
  * Cross-conversation liveness feed. Reports the user's own running generations —

@@ -2,10 +2,10 @@ import CodeFiles from "./CodeFiles.svelte";
 import { render } from "vitest-browser-svelte";
 import { page as browserPage, userEvent } from "vitest/browser";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { navigation } from "$lib/components/__tests__/appMocks";
-import { clearFileTabs } from "$lib/stores/codeFileTabs";
-import { sidePane } from "$lib/stores/sidePane.svelte";
-import type { FileEntry, FilesReadResult } from "$lib/types/machineProtocol";
+import { navigation } from "#lib/components/__tests__/appMocks.ts";
+import { clearFileTabs } from "#lib/stores/codeFileTabs.ts";
+import { sidePane } from "#lib/stores/sidePane.svelte.ts";
+import type { FileEntry, FilesReadResult } from "#lib/types/machineProtocol.ts";
 
 /**
  * The machine behind the explorer is a controllable fake; the branch
@@ -20,7 +20,7 @@ const apiMock = vi.hoisted(() => ({
 	uploadWorkspaceFile: vi.fn(),
 }));
 
-vi.mock("$lib/codeApi", () => ({
+vi.mock("#lib/codeApi.ts", () => ({
 	CodeApiError: class CodeApiError extends Error {
 		status: number;
 		constructor(message: string, status: number) {
@@ -165,7 +165,7 @@ describe("CodeFiles image view", () => {
 	});
 
 	it("answers too_large with the limit message, not the wire error", async () => {
-		const { CodeApiError } = await import("$lib/codeApi");
+		const { CodeApiError } = await import("#lib/codeApi.ts");
 		apiMock.readWorkspaceFile.mockRejectedValue(
 			new CodeApiError("images are shown up to 8388608 bytes", 413)
 		);
@@ -269,7 +269,7 @@ describe("CodeFiles editor (files.write)", () => {
 	});
 
 	it("on a change on disk, Overwrite saves against the revision now on disk", async () => {
-		const { FileConflictError } = await import("$lib/codeApi");
+		const { FileConflictError } = await import("#lib/codeApi.ts");
 		apiMock.readWorkspaceFile.mockResolvedValue(textResult("notes.txt", "hello"));
 		apiMock.writeWorkspaceFile
 			.mockRejectedValueOnce(new FileConflictError("changed", "r9"))
@@ -286,7 +286,7 @@ describe("CodeFiles editor (files.write)", () => {
 	});
 
 	it("on a change on disk, Reload drops the edits and shows the file on disk", async () => {
-		const { FileConflictError } = await import("$lib/codeApi");
+		const { FileConflictError } = await import("#lib/codeApi.ts");
 		apiMock.readWorkspaceFile
 			.mockResolvedValueOnce(textResult("notes.txt", "hello"))
 			.mockResolvedValueOnce(textResult("notes.txt", "the agent's version", { revision: "r9" }));
@@ -509,7 +509,7 @@ describe("CodeFiles upload", () => {
 	});
 
 	it("never overwrites a file that appeared meanwhile: it is listed as not replaced", async () => {
-		const { FileConflictError } = await import("$lib/codeApi");
+		const { FileConflictError } = await import("#lib/codeApi.ts");
 		apiMock.uploadWorkspaceFile.mockRejectedValue(new FileConflictError("exists", null));
 		const screen = await mountUpload(true, []);
 		await expect.element(screen.getByTestId("file-upload")).toBeVisible();

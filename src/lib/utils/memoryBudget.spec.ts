@@ -8,7 +8,7 @@
  * is a worse answer than a single long line.
  */
 import { describe, expect, it } from "vitest";
-import { MEMORY_BLOCK_MAX_CHARS } from "$lib/types/Memory";
+import { MEMORY_BLOCK_MAX_CHARS } from "#lib/types/Memory.ts";
 import { fitMemoriesToBudget } from "./memoryBudget";
 
 describe("fitMemoriesToBudget", () => {

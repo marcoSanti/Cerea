@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { Conversation } from "$lib/types/Conversation";
+import type { Conversation } from "#lib/types/Conversation.ts";
 import { artifactsModeForTurn, type ArtifactsMode } from "../artifacts";
 import { createArtifactTool } from "./artifactTool";
 import { askUserQuestionBuiltin } from "./askUserQuestion";
@@ -9,7 +9,7 @@ import { createDelegateTools, type DelegateModel } from "./delegateTool";
 import { createBackgroundTaskTools } from "./backgroundTaskTools";
 import { createWebFetchBuiltin } from "./webFetchTool";
 import { createExecuteCodeBuiltin, EXECUTE_CODE_TOOL_NAME } from "./executeCodeTool";
-import { executionBackend } from "$lib/server/codeExecution/backend";
+import { executionBackend } from "#lib/server/codeExecution/backend.ts";
 import { createScheduleTool } from "./scheduleTool";
 import { createAgentSessionBuiltins } from "./agentSessionTools";
 import { createConvertDocumentBuiltin } from "./convertDocumentTool";
@@ -20,18 +20,18 @@ import { createTranscribeBuiltin, type TranscribeParams } from "./transcribeTool
 import { createViewImageBuiltin } from "./viewImageTool";
 import { createGenerateImageBuiltin } from "./generateImageTool";
 import type { PictureState } from "../mcp/pictureMessages";
-import type { DocumentCapabilities } from "$lib/server/documents/client";
+import type { DocumentCapabilities } from "#lib/server/documents/client.ts";
 import { createWebFetchStructuredBuiltin } from "./webFetchStructuredTool";
 import { createMemoryBuiltins } from "./memoryTool";
-import type { Project } from "$lib/types/Project";
+import type { Project } from "#lib/types/Project.ts";
 import { createKnowledgeFileBuiltins } from "./knowledgeFilesTool";
 import { createPastChatsBuiltins } from "./pastChatsTool";
 import { createKnowledgeSearchBuiltins } from "./knowledgeSearchTool";
-import type { KnowledgeScope } from "$lib/server/projects";
-import type { Caller } from "$lib/server/knowledge/service";
-import type { WriteTargets } from "$lib/server/knowledge/assistantFiles";
+import type { KnowledgeScope } from "#lib/server/projects.ts";
+import type { Caller } from "#lib/server/knowledge/service.ts";
+import type { WriteTargets } from "#lib/server/knowledge/assistantFiles.ts";
 import { WEB_FETCH_TOOL_NAME } from "./fetchUrlUtils";
-import { configuredBackend } from "$lib/server/fetching";
+import { configuredBackend } from "#lib/server/fetching/index.ts";
 import type { BuiltinTool } from "./types";
 import { EXTERNAL_BUILTIN_TOOLS, withUntrustedSuffix } from "../untrusted";
 
@@ -164,7 +164,7 @@ export function getEnabledBuiltinTools(params: {
 	askUserQuestionEnabled?: boolean;
 	/**
 	 * Whether a recent liveness probe of the configured Playwright renderer
-	 * succeeded (`probePlaywrightHealth` in `$lib/server/fetching/playwright`,
+	 * succeeded (`probePlaywrightHealth` in `#lib/server/fetching/playwright.ts`,
 	 * cached ~30s). The caller resolves this — an async network probe has no
 	 * business inside this otherwise-synchronous decision function, the same
 	 * reason `searchModelIds` is resolved by the caller rather than fetched

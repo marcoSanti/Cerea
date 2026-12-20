@@ -9,12 +9,12 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 
-import { collections, ready } from "$lib/server/database";
-import { mockGateway } from "$lib/server/identity/mockGateway";
+import { collections, ready } from "#lib/server/database.ts";
+import { mockGateway } from "#lib/server/identity/mockGateway.ts";
 
-vi.mock("$lib/server/identity/gatewayLogin", async () => {
-	const actual = await vi.importActual<typeof import("$lib/server/identity/gatewayLogin")>(
-		"$lib/server/identity/gatewayLogin"
+vi.mock("#lib/server/identity/gatewayLogin.ts", async () => {
+	const actual = await vi.importActual<typeof import("#lib/server/identity/gatewayLogin.ts")>(
+		"#lib/server/identity/gatewayLogin.ts"
 	);
 	return { ...actual, isGatewayPreset: () => true };
 });

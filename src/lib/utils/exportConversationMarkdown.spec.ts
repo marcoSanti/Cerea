@@ -1,13 +1,13 @@
 import { describe, it, expect } from "vitest";
-import type { Message } from "$lib/types/Message";
+import type { Message } from "#lib/types/Message.ts";
 import {
 	MessageCodeExecutionUpdateType,
 	MessageUpdateType,
 	MessageToolUpdateType,
 	MessageReasoningUpdateType,
 	type MessageToolCallUpdate,
-} from "$lib/types/MessageUpdate";
-import { ToolResultStatus } from "$lib/types/Tool";
+} from "#lib/types/MessageUpdate.ts";
+import { ToolResultStatus } from "#lib/types/Tool.ts";
 import {
 	collectExecutedFiles,
 	collectReasoning,

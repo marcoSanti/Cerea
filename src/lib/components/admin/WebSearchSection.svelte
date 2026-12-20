@@ -8,14 +8,14 @@
 	anchor id is what the old `/admin/web-search` URL redirects to.
 -->
 <script lang="ts">
-	import { SELECT_NATIVE } from "$lib/components/overlay/styles";
-	import { delayedLoading } from "$lib/utils/delayedLoading.svelte";
-	import SkeletonBusy from "$lib/components/skeleton/SkeletonBusy.svelte";
-	import SkeletonFormRow from "$lib/components/skeleton/SkeletonFormRow.svelte";
+	import { SELECT_NATIVE } from "#lib/components/overlay/styles.ts";
+	import { delayedLoading } from "#lib/utils/delayedLoading.svelte.ts";
+	import SkeletonBusy from "#lib/components/skeleton/SkeletonBusy.svelte";
+	import SkeletonFormRow from "#lib/components/skeleton/SkeletonFormRow.svelte";
 	import { onMount } from "svelte";
 	import { base } from "$app/paths";
-	import { m } from "$lib/paraglide/messages";
-	import Rich from "$lib/i18n/Rich.svelte";
+	import { m } from "#lib/paraglide/messages.js";
+	import Rich from "#lib/i18n/Rich.svelte";
 
 	interface Status {
 		available_backends: string[];

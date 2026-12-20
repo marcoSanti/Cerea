@@ -49,7 +49,7 @@ import type {
 	ScheduleRun,
 	ScheduleRunResult,
 	ScheduleRunStatus,
-} from "$lib/types/Schedule";
+} from "#lib/types/Schedule.ts";
 import type { ObjectId } from "mongodb";
 
 export interface ExecutorCaller {

@@ -1,6 +1,6 @@
 import { redirect } from "@sveltejs/kit";
 import { base } from "$app/paths";
-import { firstToolsSection } from "$lib/utils/toolsSections";
+import { firstToolsSection } from "#lib/utils/toolsSections.ts";
 import type { PageServerLoad } from "./$types";
 
 /** `/tools` is not a page of its own: it opens the first section that is there (Schedules, normally). */

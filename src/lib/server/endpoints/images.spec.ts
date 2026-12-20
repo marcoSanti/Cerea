@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import sharp from "sharp";
-import type { MessageFile } from "$lib/types/Message";
+import type { MessageFile } from "#lib/types/Message.ts";
 import {
 	DEFAULT_IMAGE_PROCESSOR_OPTIONS,
 	imageProcessorOptionsFor,

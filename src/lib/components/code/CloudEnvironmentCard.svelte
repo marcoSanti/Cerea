@@ -4,11 +4,11 @@
 	Once galopin has connected it becomes a machine in the list and this card goes.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import LucideCloud from "~icons/lucide/cloud";
-	import { cloud, startCloud, stopCloud } from "$lib/stores/cloudEnvironments.svelte";
-	import type { EnvironmentView } from "$lib/types/CloudEnvironment";
-	import { cloudStep } from "$lib/utils/cloudEnvironmentSteps";
+	import { cloud, startCloud, stopCloud } from "#lib/stores/cloudEnvironments.svelte.ts";
+	import type { EnvironmentView } from "#lib/types/CloudEnvironment.ts";
+	import { cloudStep } from "#lib/utils/cloudEnvironmentSteps.ts";
 	import CloudProgress from "./CloudProgress.svelte";
 	import CloudEnvironmentStatus from "./CloudEnvironmentStatus.svelte";
 	import CloudEnvironmentPanels from "./CloudEnvironmentPanels.svelte";

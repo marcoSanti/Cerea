@@ -1,12 +1,12 @@
 import { error } from "@sveltejs/kit";
 import { z } from "zod";
-import { visibleModels } from "$lib/server/visibleModels";
+import { visibleModels } from "#lib/server/visibleModels.ts";
 import {
 	CUSTOM_MODEL_DESCRIPTION_MAX,
 	CUSTOM_MODEL_NAME_MAX,
 	CUSTOM_MODEL_PROMPT_MAX,
-} from "$lib/types/CustomModel";
-import { isCustomModelId } from "$lib/utils/customModelId";
+} from "#lib/types/CustomModel.ts";
+import { isCustomModelId } from "#lib/utils/customModelId.ts";
 
 /** Shared by the custom-models routes; a `+server.ts` may not export helpers. */
 

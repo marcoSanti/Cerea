@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { page as browserPage } from "vitest/browser";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import AgentComposer from "./AgentComposer.svelte";
-import { flagCodeReauth, resetCodeReauth } from "$lib/stores/codeReauth.svelte";
-import type { CodeAgentSession } from "$lib/types/CodeAgent";
+import { flagCodeReauth, resetCodeReauth } from "#lib/stores/codeReauth.svelte.ts";
+import type { CodeAgentSession } from "#lib/types/CodeAgent.ts";
 
 /**
  * The permission selector, Plan · Ask · Allow (Plan is the wire's `deny`): the session's blanket until
@@ -39,8 +39,8 @@ vi.mock("$env/dynamic/public", () => ({
 	env: { PUBLIC_APP_ASSETS: "chatui", PUBLIC_APP_NAME: "chat-ui" },
 }));
 
-vi.mock("$lib/codeApi", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/codeApi")>()),
+vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/codeApi.ts")>()),
 	listAgentCommands: async () => ({ commands: [] }),
 	...api,
 }));

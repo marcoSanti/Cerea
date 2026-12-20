@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import type { Message } from "$lib/types/Message";
+import type { Message } from "#lib/types/Message.ts";
 import {
 	TRANSCRIPT_CACHE_MESSAGES,
 	TRANSCRIPT_CACHE_SESSIONS,

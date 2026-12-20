@@ -13,8 +13,8 @@ import { writable } from "svelte/store";
 import { page } from "vitest/browser";
 
 import ModelPicker from "./ModelPicker.svelte";
-import { renderWithApp, setPage } from "$lib/components/__tests__/renderWithApp";
-import { CONVERSATIONS_CONTEXT_KEY } from "$lib/stores/conversations.svelte";
+import { renderWithApp, setPage } from "#lib/components/__tests__/renderWithApp.ts";
+import { CONVERSATIONS_CONTEXT_KEY } from "#lib/stores/conversations.svelte.ts";
 
 const MODELS = [
 	{

@@ -5,7 +5,7 @@
  * not-yet-initialized module in some load orders.
  */
 
-import { toggleTrailingSlash } from "$lib/server/fetching/status";
+import { toggleTrailingSlash } from "#lib/server/fetching/status.ts";
 
 export const WEB_FETCH_TOOL_NAME = "web_fetch";
 

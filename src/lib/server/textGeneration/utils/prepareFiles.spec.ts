@@ -7,7 +7,7 @@ import {
 	REPLAY_BOUNDARY_STEP_TURNS,
 } from "./prepareFiles";
 import { placeholderResult } from "./interruptedCalls";
-import type { EndpointMessage } from "$lib/server/endpoints/endpoints";
+import type { EndpointMessage } from "#lib/server/endpoints/endpoints.ts";
 import {
 	DEFAULT_IMAGE_PROCESSOR_OPTIONS,
 	fitBatchToBudget,
@@ -15,13 +15,13 @@ import {
 	makeImageProcessor as realImageProcessor,
 	remainingImageBudget,
 	type makeImageProcessor,
-} from "$lib/server/endpoints/images";
+} from "#lib/server/endpoints/images.ts";
 import {
 	MessageToolUpdateType,
 	MessageUpdateType,
 	type MessageUpdate,
-} from "$lib/types/MessageUpdate";
-import { ToolResultStatus } from "$lib/types/Tool";
+} from "#lib/types/MessageUpdate.ts";
+import { ToolResultStatus } from "#lib/types/Tool.ts";
 
 const imageProcessor = (() => {
 	throw new Error("imageProcessor should not be called in these tests");

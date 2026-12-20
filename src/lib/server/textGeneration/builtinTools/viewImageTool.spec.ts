@@ -9,7 +9,7 @@ vi.mock("./conversationFiles", async (importOriginal) => ({
 	findConversationFile: files.find,
 	branchOfCall: async () => undefined,
 }));
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 

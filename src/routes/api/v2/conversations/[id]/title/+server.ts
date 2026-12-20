@@ -1,11 +1,11 @@
 import { error, type RequestHandler } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
-import { superjsonResponse } from "$lib/server/api/utils/superjsonResponse";
-import { requireAuth } from "$lib/server/api/utils/requireAuth";
-import { collections } from "$lib/server/database";
-import { authCondition } from "$lib/server/auth";
-import { saveGeneratedTitle } from "$lib/server/conversationSettings";
-import { regenerateTitle } from "$lib/server/textGeneration/title";
+import { superjsonResponse } from "#lib/server/api/utils/superjsonResponse.ts";
+import { requireAuth } from "#lib/server/api/utils/requireAuth.ts";
+import { collections } from "#lib/server/database.ts";
+import { authCondition } from "#lib/server/auth.ts";
+import { saveGeneratedTitle } from "#lib/server/conversationSettings.ts";
+import { regenerateTitle } from "#lib/server/textGeneration/title.ts";
 
 /**
  * Regenerate a chat's title (the sidebar's "Regenerate title"). Owner only.

@@ -1,4 +1,4 @@
-import { m } from "$lib/paraglide/messages";
+import { m } from "#lib/paraglide/messages.js";
 /**
  * PowerPoint previews in the browser, for deployments without a converter
  * (the deploy kit's `office` profile off): pptx-glimpse draws each slide as an

@@ -9,9 +9,9 @@
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
-import { cleanupTestData, createTestUser } from "$lib/server/api/__tests__/testHelpers";
-import { testRequest } from "$lib/server/__tests__/testRequest";
+import { collections, ready } from "#lib/server/database.ts";
+import { cleanupTestData, createTestUser } from "#lib/server/api/__tests__/testHelpers.ts";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
 
 const state = vi.hoisted(() => ({
 	machines: "true",
@@ -37,7 +37,7 @@ const state = vi.hoisted(() => ({
 }));
 
 // The deployment's switches and addresses, as `settings.ts` reads them (that module has its own spec).
-vi.mock("$lib/server/code/cloud/settings", () => ({
+vi.mock("#lib/server/code/cloud/settings.ts", () => ({
 	machinesDeployed: () => state.machines === "true",
 	adminAllowsCloudEnvironments: () => state.adminSwitch !== "false",
 	cloudEnvironmentsEnabled: () => state.machines === "true" && state.adminSwitch !== "false",
@@ -48,7 +48,7 @@ vi.mock("$lib/server/code/cloud/settings", () => ({
 	cloudEnvironmentsPerUser: () => state.perUser,
 }));
 // Cloud code reaches its manager through its own settings, never the code-execution sandbox's.
-vi.mock("$lib/server/sandbox/cloudBoot", () => ({
+vi.mock("#lib/server/sandbox/cloudBoot.ts", () => ({
 	cloudSettings: () => ({
 		config: {
 			mode: "remote",
@@ -60,12 +60,12 @@ vi.mock("$lib/server/sandbox/cloudBoot", () => ({
 	}),
 	logCloudAtBoot: () => {},
 }));
-vi.mock("$lib/server/sandbox/boot", () => ({
+vi.mock("#lib/server/sandbox/boot.ts", () => ({
 	sandboxSettings: () => ({ config: null, mode: "off", problems: [] }),
 	logSandboxAtBoot: () => {},
 }));
-vi.mock("$lib/server/schedules/grants", async (orig) => {
-	const actual = await orig<typeof import("$lib/server/schedules/grants")>();
+vi.mock("#lib/server/schedules/grants.ts", async (orig) => {
+	const actual = await orig<typeof import("#lib/server/schedules/grants.ts")>();
 	return {
 		...actual,
 		hasGrant: async () => state.grant,
@@ -89,8 +89,8 @@ import {
 	cloudLinkPrincipal,
 	redeemEnrolment,
 	tokenForCredential,
-} from "$lib/server/code/cloud/environments";
-import { authenticateMachineRequest } from "$lib/server/code/machineAuth";
+} from "#lib/server/code/cloud/environments.ts";
+import { authenticateMachineRequest } from "#lib/server/code/machineAuth.ts";
 
 type Handler = Parameters<typeof testRequest>[0];
 
@@ -750,7 +750,7 @@ describe("several environments of one user", () => {
 		const a = mine(p);
 		await a.create();
 		await a.create();
-		const { deleteCloudEnvironmentFor } = await import("$lib/server/code/cloud/environments");
+		const { deleteCloudEnvironmentFor } = await import("#lib/server/code/cloud/environments.ts");
 		expect(await deleteCloudEnvironmentFor(p.user._id)).toBe(2);
 		expect(state.manager.machines.size).toBe(0);
 		expect(await collections.cloudEnvironments.countDocuments({ userId: p.user._id })).toBe(0);
@@ -793,7 +793,7 @@ describe("what a stopped environment says about who stopped it", () => {
 			createdAt: new Date(),
 			updatedAt: new Date(),
 		} as never);
-		const { deviceView } = await import("$lib/server/codeDevices");
+		const { deviceView } = await import("#lib/server/codeDevices.ts");
 		const row = (await collections.codeDevices.findOne({ machineId: "cloud-x" }))!;
 		expect(deviceView(row, false).cloudEnvironmentId).toBe(idA);
 	});

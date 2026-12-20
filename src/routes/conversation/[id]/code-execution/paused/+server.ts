@@ -1,7 +1,7 @@
 import type { RequestHandler } from "./$types";
-import { authCondition } from "$lib/server/auth";
-import { collections } from "$lib/server/database";
-import { executionBackend } from "$lib/server/codeExecution/backend";
+import { authCondition } from "#lib/server/auth.ts";
+import { collections } from "#lib/server/database.ts";
+import { executionBackend } from "#lib/server/codeExecution/backend.ts";
 import { error, json } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
 import { z } from "zod";

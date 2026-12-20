@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { OpError } from "$lib/types/machineProtocol";
+import { OpError } from "#lib/types/machineProtocol.ts";
 import { describeListingFailure } from "./tools";
 
 describe("describeListingFailure: what the chat is told about a connector that would not list", () => {

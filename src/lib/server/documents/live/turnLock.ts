@@ -1,9 +1,9 @@
 import type { ObjectId } from "mongodb";
-import { logger } from "$lib/server/logger";
-import { euroOfficeConfig } from "$lib/server/euroOffice/config";
-import { syncOpenEditor } from "$lib/server/euroOffice/commandService";
-import type { LiveDocument } from "$lib/types/LiveDocument";
-import { collections } from "$lib/server/database";
+import { logger } from "#lib/server/logger.ts";
+import { euroOfficeConfig } from "#lib/server/euroOffice/config.ts";
+import { syncOpenEditor } from "#lib/server/euroOffice/commandService.ts";
+import type { LiveDocument } from "#lib/types/LiveDocument.ts";
+import { collections } from "#lib/server/database.ts";
 import { getLive } from "./liveDocumentStore";
 
 /**

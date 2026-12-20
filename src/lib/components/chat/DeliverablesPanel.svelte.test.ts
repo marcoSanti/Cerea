@@ -1,9 +1,9 @@
 import DeliverablesPanel from "./DeliverablesPanel.svelte";
 import { renderWithApp } from "../__tests__/renderWithApp";
-import { sidePane } from "$lib/stores/sidePane.svelte";
-import { exportConversation } from "$lib/stores/exportConversation";
-import type { ArtifactRegistry } from "$lib/utils/artifacts";
-import type { PaneItem } from "$lib/utils/paneItems";
+import { sidePane } from "#lib/stores/sidePane.svelte.ts";
+import { exportConversation } from "#lib/stores/exportConversation.ts";
+import type { ArtifactRegistry } from "#lib/utils/artifacts.ts";
+import type { PaneItem } from "#lib/utils/paneItems.ts";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
 // The panel fetches its list itself; stub the network per test. Every other

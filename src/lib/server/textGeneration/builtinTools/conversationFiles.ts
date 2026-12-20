@@ -1,5 +1,8 @@
 import type { ObjectId } from "mongodb";
-import { WithheldDeliverableError, downloadDeliverable } from "$lib/server/execution/deliverables";
+import {
+	WithheldDeliverableError,
+	downloadDeliverable,
+} from "#lib/server/execution/deliverables.ts";
 import {
 	attachmentNamed,
 	withheldAttachmentNamed,
@@ -7,11 +10,14 @@ import {
 	numberedRows,
 	onBranch,
 	type Branch,
-} from "$lib/server/execution/fileVersions";
+} from "#lib/server/execution/fileVersions.ts";
 import type { BuiltinToolContext } from "./types";
-import { downloadFile, withheldMessage } from "$lib/server/files/downloadFile";
-import { attachmentIsMounted, type PlannedAttachment } from "$lib/utils/execution/attachmentNames";
-import { MOUNT_ROOT } from "$lib/utils/execution/protocol";
+import { downloadFile, withheldMessage } from "#lib/server/files/downloadFile.ts";
+import {
+	attachmentIsMounted,
+	type PlannedAttachment,
+} from "#lib/utils/execution/attachmentNames.ts";
+import { MOUNT_ROOT } from "#lib/utils/execution/protocol.ts";
 
 /** The name as the model sees it for a file in the sandbox: `/mnt/data/<name>` or the bare name. */
 export function bareName(reference: string): string {

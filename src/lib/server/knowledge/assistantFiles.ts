@@ -17,8 +17,8 @@
  * is also the member whose chat it was.
  */
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { withoutMemoryBases } from "$lib/server/knowledge/memoryBases";
+import { collections } from "#lib/server/database.ts";
+import { withoutMemoryBases } from "#lib/server/knowledge/memoryBases.ts";
 import {
 	attachFile,
 	deleteDocument,
@@ -27,8 +27,8 @@ import {
 	MAX_UPLOAD_BYTES,
 	storeUpload,
 	type Caller,
-} from "$lib/server/knowledge/service";
-import type { KnowledgeDocument, VectorStore } from "$lib/types/VectorStore";
+} from "#lib/server/knowledge/service.ts";
+import type { KnowledgeDocument, VectorStore } from "#lib/types/VectorStore.ts";
 
 /** A refusal the assistant can read and act on. */
 export class KnowledgeFileError extends Error {
@@ -188,7 +188,7 @@ export async function knowledgeWriteFor(
 	locals: App.Locals | undefined
 ): Promise<{ targets: WriteTargets; resolve: () => Promise<WriteTargets> } | undefined> {
 	if (!locals?.user) return undefined;
-	const { knowledgeEnabled } = await import("$lib/server/knowledgeEnabled");
+	const { knowledgeEnabled } = await import("#lib/server/knowledgeEnabled.ts");
 	if (!knowledgeEnabled()) return undefined;
 	const resolve = async (): Promise<WriteTargets> => {
 		try {
@@ -197,9 +197,9 @@ export async function knowledgeWriteFor(
 				{ projection: { knowledgeBaseIds: 1, projectId: 1 } }
 			);
 			if (!conv) return { writable: [], readOnly: [] };
-			const { projectForFiles } = await import("$lib/server/projects");
+			const { projectForFiles } = await import("#lib/server/projects.ts");
 			const project = await projectForFiles(conv.projectId, locals);
-			const { callerFrom } = await import("$lib/server/knowledge/service");
+			const { callerFrom } = await import("#lib/server/knowledge/service.ts");
 			return knowledgeWriteTargets({
 				conversationBaseIds: conv.knowledgeBaseIds,
 				projectBaseIds: project?.knowledgeBaseIds,

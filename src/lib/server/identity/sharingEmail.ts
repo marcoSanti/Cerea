@@ -1,5 +1,5 @@
-import { collections } from "$lib/server/database";
-import type { User } from "$lib/types/User";
+import { collections } from "#lib/server/database.ts";
+import type { User } from "#lib/types/User.ts";
 
 /**
  * The address sharing matches this user on. An issuer that allows self-registration can hand

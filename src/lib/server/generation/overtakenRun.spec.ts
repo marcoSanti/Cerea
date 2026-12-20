@@ -8,7 +8,7 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
 import { randomUUID } from "crypto";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import { createGenerationWriter } from "./writer";
 import { turnEnded, turnHeldByAnother, turnRunning } from "./turnState";
 import { turnEventsAfter } from "./turnLog";
@@ -17,9 +17,9 @@ import {
 	MessageUpdateStatus,
 	MessageUpdateType,
 	type MessageUpdate,
-} from "$lib/types/MessageUpdate";
-import { reconcileWithTurnState, isTurnSubscribable } from "$lib/utils/generationState";
-import type { Message } from "$lib/types/Message";
+} from "#lib/types/MessageUpdate.ts";
+import { reconcileWithTurnState, isTurnSubscribable } from "#lib/utils/generationState.ts";
+import type { Message } from "#lib/types/Message.ts";
 
 const token = (text: string): MessageUpdate => ({ type: MessageUpdateType.Stream, token: text });
 

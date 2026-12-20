@@ -14,7 +14,7 @@
  * Optional fields arrive as null, so every read here tolerates null.
  */
 
-import { m } from "$lib/paraglide/messages";
+import { m } from "#lib/paraglide/messages.js";
 
 export type GatewayFailure =
 	| {

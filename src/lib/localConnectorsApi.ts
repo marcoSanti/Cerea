@@ -4,7 +4,7 @@
  * named here is the caller's own.
  */
 import { base } from "$app/paths";
-import type { LocalMachineView, LocalToolsAnswer } from "$lib/types/LocalConnectors";
+import type { LocalMachineView, LocalToolsAnswer } from "#lib/types/LocalConnectors.ts";
 
 export class LocalConnectorsApiError extends Error {
 	constructor(

@@ -3,7 +3,7 @@
  * files are staged and which are changed (modified, deleted, or not tracked
  * yet), and the letter that tells them apart.
  */
-import { m } from "$lib/paraglide/messages";
+import { m } from "#lib/paraglide/messages.js";
 
 export interface GitStatusEntry {
 	path: string;

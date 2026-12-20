@@ -28,20 +28,20 @@
 
 import { createHash } from "node:crypto";
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import type { Project } from "$lib/types/Project";
-import type { ProjectDocument } from "$lib/types/ProjectDocument";
-import type { KnowledgeDocument } from "$lib/types/VectorStore";
-import { ensureProjectSpace } from "$lib/server/projects";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import type { Project } from "#lib/types/Project.ts";
+import type { ProjectDocument } from "#lib/types/ProjectDocument.ts";
+import type { KnowledgeDocument } from "#lib/types/VectorStore.ts";
+import { ensureProjectSpace } from "#lib/server/projects.ts";
 import {
 	deleteLegacyDocument,
 	deleteProjectDocuments,
 	listProjectDocuments,
 	readExtractedText,
 	readOriginal,
-} from "$lib/server/projectDocuments";
-import { LEGACY_SOURCE_PREFIX } from "$lib/server/projectFiles";
+} from "#lib/server/projectDocuments.ts";
+import { LEGACY_SOURCE_PREFIX } from "#lib/server/projectFiles.ts";
 
 const LEGACY_UNREADABLE =
 	"The text of this file could not be found. Read it again, or remove it and add it once more.";

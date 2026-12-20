@@ -7,23 +7,23 @@
  * a sandboxed frame loaded from `./doc`.
  */
 import type { RequestHandler } from "./$types";
-import { countShareView, findActiveShare } from "$lib/server/sharing/shares";
+import { countShareView, findActiveShare } from "#lib/server/sharing/shares.ts";
 import {
 	accessFor,
 	notAvailable,
 	prefixFor,
 	signInRedirect,
 	viewerOf,
-} from "$lib/server/sharing/serve";
-import { sharedDiagrams } from "$lib/server/sharing/diagrams";
-import { withoutFileRefs } from "$lib/utils/documentFiles";
+} from "#lib/server/sharing/serve.ts";
+import { sharedDiagrams } from "#lib/server/sharing/diagrams.ts";
+import { withoutFileRefs } from "#lib/utils/documentFiles.ts";
 import {
 	downloadName,
 	isSandboxedShare,
 	publicHeaders,
 	viewerPage,
 	wrapperPage,
-} from "$lib/server/sharing/pages";
+} from "#lib/server/sharing/pages.ts";
 
 export const GET: RequestHandler = async (event) => {
 	const { token } = event.params;

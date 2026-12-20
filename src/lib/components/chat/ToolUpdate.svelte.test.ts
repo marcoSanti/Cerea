@@ -1,11 +1,11 @@
 import ToolUpdate from "./ToolUpdate.svelte";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import { describe, expect, it } from "vitest";
 import { page as browserPage } from "vitest/browser";
-import { MessageToolUpdateType, MessageUpdateType } from "$lib/types/MessageUpdate";
-import type { MessageToolUpdate } from "$lib/types/MessageUpdate";
-import { ToolResultStatus } from "$lib/types/Tool";
-import { CODE_SESSION_LINKS } from "$lib/utils/codeSessionLinks";
+import { MessageToolUpdateType, MessageUpdateType } from "#lib/types/MessageUpdate.ts";
+import type { MessageToolUpdate } from "#lib/types/MessageUpdate.ts";
+import { ToolResultStatus } from "#lib/types/Tool.ts";
+import { CODE_SESSION_LINKS } from "#lib/utils/codeSessionLinks.ts";
 
 const call = {
 	type: MessageUpdateType.Tool,

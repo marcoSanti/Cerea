@@ -6,7 +6,7 @@ import type { User } from "./User";
  * One note a project's members keep for the project, carried into every
  * conversation in it.
  *
- * It is the personal `Memory` list (read `$lib/types/Memory` for why that is a
+ * It is the personal `Memory` list (read `#lib/types/Memory.ts` for why that is a
  * list injected whole rather than a store searched) moved from a person to a
  * project: same shape, same budget rule, same tools. The differences are the
  * ones sharing forces.

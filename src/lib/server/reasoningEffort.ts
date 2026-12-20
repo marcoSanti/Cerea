@@ -1,13 +1,13 @@
-import type { Conversation } from "$lib/types/Conversation";
-import type { Settings } from "$lib/types/Settings";
+import type { Conversation } from "#lib/types/Conversation.ts";
+import type { Settings } from "#lib/types/Settings.ts";
 import {
 	isReasoningEffort,
 	nearestEffort,
 	normaliseEfforts,
 	parseEffortRefusal,
 	type ReasoningEffort,
-} from "$lib/utils/reasoningEfforts";
-import { logger } from "$lib/server/logger";
+} from "#lib/utils/reasoningEfforts.ts";
+import { logger } from "#lib/server/logger.ts";
 import type { ChatCompletionCreateParams } from "openai/resources/chat/completions";
 
 /** The level type the OpenAI SDK knows, which is narrower than what gateways take (`off`, `xhigh`). */
@@ -94,7 +94,7 @@ type ModelLookup = (
 
 /** The catalogue's models, looked up late so this module does not import it at load (it imports the endpoints). */
 const catalogueLookup: ModelLookup = async (id) => {
-	const { models } = await import("$lib/server/models");
+	const { models } = await import("#lib/server/models.ts");
 	return models.find((m) => m.id === id || m.name === id);
 };
 

@@ -3,8 +3,8 @@ import PreviewPane from "./PreviewPane.svelte";
 import { render } from "vitest-browser-svelte";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { tick } from "svelte";
-import { sidePane } from "$lib/stores/sidePane.svelte";
-import { minimalPdfDataUrl } from "$lib/utils/minimalPdf";
+import { sidePane } from "#lib/stores/sidePane.svelte.ts";
+import { minimalPdfDataUrl } from "#lib/utils/minimalPdf.ts";
 
 beforeEach(() => {
 	sidePane.reset();

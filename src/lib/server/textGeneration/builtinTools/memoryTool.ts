@@ -1,4 +1,4 @@
-import { MessageUpdateType } from "$lib/types/MessageUpdate";
+import { MessageUpdateType } from "#lib/types/MessageUpdate.ts";
 import type { ObjectId } from "mongodb";
 import {
 	forgetFact,
@@ -8,7 +8,7 @@ import {
 	PROJECT_MEMORY_TEXT_MAX_CHARS,
 	rememberFact,
 	rememberForProject,
-} from "$lib/server/memory/service";
+} from "#lib/server/memory/service.ts";
 import type { BuiltinTool } from "./types";
 
 export const REMEMBER_TOOL_NAME = "remember";
@@ -18,7 +18,7 @@ export const FORGET_FOR_PROJECT_TOOL_NAME = "forget_for_project";
 
 /**
  * Writing and unwriting the standing facts about a person (see
- * `$lib/types/Memory` for why memory is a short list rather than a store to
+ * `#lib/types/Memory.ts` for why memory is a short list rather than a store to
  * search).
  *
  * ## Why two tools rather than one with a mode

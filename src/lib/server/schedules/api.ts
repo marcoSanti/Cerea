@@ -8,9 +8,9 @@
 
 import { error } from "@sveltejs/kit";
 import type { ObjectId } from "mongodb";
-import { requireAuth } from "$lib/server/api/utils/requireAuth";
-import { codeAgentsAllowedFor, codeSchedulesEnabled } from "$lib/server/codeEnabled";
-import type { Schedule } from "$lib/types/Schedule";
+import { requireAuth } from "#lib/server/api/utils/requireAuth.ts";
+import { codeAgentsAllowedFor, codeSchedulesEnabled } from "#lib/server/codeEnabled.ts";
+import type { Schedule } from "#lib/types/Schedule.ts";
 import { schedulesEnabled } from "./limits";
 import { ScheduleError } from "./store";
 

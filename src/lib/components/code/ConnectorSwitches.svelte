@@ -5,8 +5,8 @@
 	now (switched off in Resources, or needing a sign-in) is shown off and disabled, with why.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import type { AgentConnectorOption } from "$lib/codeApi";
+	import { m } from "#lib/paraglide/messages.js";
+	import type { AgentConnectorOption } from "#lib/codeApi.ts";
 
 	interface Props {
 		options: AgentConnectorOption[];

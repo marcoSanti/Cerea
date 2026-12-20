@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import type { Message } from "$lib/types/Message";
+import type { Message } from "#lib/types/Message.ts";
 
 // Stored sizes by hash; anything not listed is a small file.
 const sizes = vi.hoisted(() => new Map<string, number | null>());

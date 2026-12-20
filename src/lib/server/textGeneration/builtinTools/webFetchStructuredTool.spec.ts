@@ -3,7 +3,7 @@ import { ObjectId } from "mongodb";
 import type { BuiltinToolContext } from "./types";
 
 const accessibilitySnapshotWithPlaywright = vi.fn();
-vi.mock("$lib/server/fetching/playwright", () => ({ accessibilitySnapshotWithPlaywright }));
+vi.mock("#lib/server/fetching/playwright.ts", () => ({ accessibilitySnapshotWithPlaywright }));
 
 const {
 	createWebFetchStructuredBuiltin,

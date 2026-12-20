@@ -1,6 +1,6 @@
-import { logger } from "$lib/server/logger";
-import type { Caller } from "$lib/server/knowledge/service";
-import { searchKnowledge, type KnowledgeScope } from "$lib/server/projects";
+import { logger } from "#lib/server/logger.ts";
+import type { Caller } from "#lib/server/knowledge/service.ts";
+import { searchKnowledge, type KnowledgeScope } from "#lib/server/projects.ts";
 import { fenceRetrievedPassages } from "../untrusted";
 import type { BuiltinTool } from "./types";
 import {

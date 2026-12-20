@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { page as browserPage } from "vitest/browser";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import MachineProfilesDialog from "./MachineProfilesDialog.svelte";
-import type { CodeDeviceView } from "$lib/codeApi";
+import type { CodeDeviceView } from "#lib/codeApi.ts";
 
 /**
  * The delegate-profiles dialog: a list of name + model rows, one default,
@@ -21,8 +21,8 @@ vi.mock("$env/dynamic/public", () => ({
 	env: { PUBLIC_APP_ASSETS: "chatui", PUBLIC_APP_NAME: "chat-ui" },
 }));
 
-vi.mock("$lib/codeApi", async (importOriginal) => {
-	const original = await importOriginal<typeof import("$lib/codeApi")>();
+vi.mock("#lib/codeApi.ts", async (importOriginal) => {
+	const original = await importOriginal<typeof import("#lib/codeApi.ts")>();
 	return {
 		...original,
 		getDelegateProfiles: api.getDelegateProfiles,

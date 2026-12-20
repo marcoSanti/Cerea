@@ -1,9 +1,9 @@
 import ChatInput from "./ChatInput.svelte";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { writable, get } from "svelte/store";
 import { flushSync } from "svelte";
-import { error as errorToast } from "$lib/stores/errors";
+import { error as errorToast } from "#lib/stores/errors.ts";
 
 vi.mock("$env/dynamic/public", () => ({
 	env: { PUBLIC_APP_ASSETS: "chatui", PUBLIC_APP_NAME: "chat-ui" },

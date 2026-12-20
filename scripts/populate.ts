@@ -8,8 +8,8 @@ import { faker } from "@faker-js/faker";
 import { ObjectId } from "mongodb";
 
 // @ts-expect-error: vite-node makes the var available but the typescript compiler doesn't see them
-import { ready } from "$lib/server/config";
-import { collections } from "$lib/server/database.ts";
+import { ready } from "#lib/server/config.ts";
+import { collections } from "#lib/server/database.ts";
 import { models } from "../src/lib/server/models.ts";
 import type { User } from "../src/lib/types/User";
 import type { Conversation } from "../src/lib/types/Conversation";

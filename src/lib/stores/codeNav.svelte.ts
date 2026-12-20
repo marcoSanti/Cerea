@@ -1,4 +1,4 @@
-import { onCodeReauth } from "$lib/stores/codeReauth.svelte";
+import { onCodeReauth } from "#lib/stores/codeReauth.svelte.ts";
 
 /**
  * The sidebar's list is one surface with three contents: the chats tree, the

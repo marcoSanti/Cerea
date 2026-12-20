@@ -1,7 +1,7 @@
 /** The Needs-you inbox's browse source: the caller's own pending approvals, nothing else. */
 import { beforeEach, describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import { GET } from "./+server";
 
 await ready;

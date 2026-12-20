@@ -14,7 +14,7 @@
  * ADR 0062 says it must not do.
  */
 
-import { config } from "$lib/server/config";
+import { config } from "#lib/server/config.ts";
 
 export class GatewayCallFailed extends Error {
 	constructor(

@@ -12,18 +12,18 @@
  * stored thing means adding it here, once.
  */
 
-import { deleteConversationDeliverables } from "$lib/server/execution/deliverables";
-import { deleteConversationAttachments } from "$lib/server/files/deleteConversationAttachments";
-import { deleteDerived } from "$lib/server/knowledge/deleteDerived";
-import { legacyShares } from "$lib/server/legacyShares";
-import { logger } from "$lib/server/logger";
-import { deleteTurnRecords } from "$lib/server/generation/turnRecords";
-import { deleteConversationWebFetchCache } from "$lib/server/webFetchCache";
-import { deleteConversationBrowserScopes } from "$lib/server/browser/kept";
-import { deleteConversationSharedArtifacts } from "$lib/server/sharing/shares";
-import { deleteConversationTasks } from "$lib/server/backgroundTasks/store";
-import { collections } from "$lib/server/database";
-import type { Conversation } from "$lib/types/Conversation";
+import { deleteConversationDeliverables } from "#lib/server/execution/deliverables.ts";
+import { deleteConversationAttachments } from "#lib/server/files/deleteConversationAttachments.ts";
+import { deleteDerived } from "#lib/server/knowledge/deleteDerived.ts";
+import { legacyShares } from "#lib/server/legacyShares.ts";
+import { logger } from "#lib/server/logger.ts";
+import { deleteTurnRecords } from "#lib/server/generation/turnRecords.ts";
+import { deleteConversationWebFetchCache } from "#lib/server/webFetchCache.ts";
+import { deleteConversationBrowserScopes } from "#lib/server/browser/kept.ts";
+import { deleteConversationSharedArtifacts } from "#lib/server/sharing/shares.ts";
+import { deleteConversationTasks } from "#lib/server/backgroundTasks/store.ts";
+import { collections } from "#lib/server/database.ts";
+import type { Conversation } from "#lib/types/Conversation.ts";
 
 /**
  * The legacy share links made from these conversations, and the files copied
@@ -74,7 +74,7 @@ export async function deleteConversationShares(
 async function releaseSandboxes(conversationId: Conversation["_id"] | Conversation["_id"][]) {
 	try {
 		const { releaseConversationSandboxes } =
-			await import("$lib/server/codeExecution/serverBackend");
+			await import("#lib/server/codeExecution/serverBackend.ts");
 		await releaseConversationSandboxes(conversationId);
 	} catch (err) {
 		logger.debug({ err }, "conversation_sandbox_release_failed: the idle timeout releases it");

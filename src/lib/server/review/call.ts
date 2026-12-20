@@ -3,9 +3,9 @@
  * question; the answer is `answers[0].probability`. Anything that is not a probability is an
  * `error` with a reason the log and the card can say; the caller escalates on every one of them.
  */
-import { isQuotaError } from "$lib/server/gatewayErrors";
-import { config } from "$lib/server/config";
-import { gateway, GatewayCallFailed, GatewayTimeout } from "$lib/server/gatewayServer";
+import { isQuotaError } from "#lib/server/gatewayErrors.ts";
+import { config } from "#lib/server/config.ts";
+import { gateway, GatewayCallFailed, GatewayTimeout } from "#lib/server/gatewayServer.ts";
 import { chatDecisionBody, decisionBody, type AskFields } from "./frame";
 
 export type DecisionResult =

@@ -23,12 +23,12 @@
 
 import { error } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import { deleteDerived } from "$lib/server/knowledge/deleteDerived";
-import { indexConversation, requireProjectAccess } from "$lib/server/projects";
-import { convertLegacyConversation } from "$lib/utils/tree/convertLegacyConversation";
-import type { Conversation } from "$lib/types/Conversation";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import { deleteDerived } from "#lib/server/knowledge/deleteDerived.ts";
+import { indexConversation, requireProjectAccess } from "#lib/server/projects.ts";
+import { convertLegacyConversation } from "#lib/utils/tree/convertLegacyConversation.ts";
+import type { Conversation } from "#lib/types/Conversation.ts";
 
 /** Clear `projectId` and drop the transcript from the project's memory. */
 export async function detachConversation(conversationId: Conversation["_id"]): Promise<void> {

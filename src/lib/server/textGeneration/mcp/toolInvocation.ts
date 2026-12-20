@@ -1,25 +1,25 @@
 import type { ToolBlocker } from "./toolBlocker";
 import { randomUUID } from "crypto";
 import { logger } from "../../logger";
-import type { MessageUpdate } from "$lib/types/MessageUpdate";
+import type { MessageUpdate } from "#lib/types/MessageUpdate.ts";
 import {
 	MessageCodeExecutionUpdateType,
 	MessageToolUpdateType,
 	MessageUpdateType,
-} from "$lib/types/MessageUpdate";
-import { saveResultFiles } from "$lib/server/mcp/resultFiles";
-import { ToolResultStatus } from "$lib/types/Tool";
+} from "#lib/types/MessageUpdate.ts";
+import { saveResultFiles } from "#lib/server/mcp/resultFiles.ts";
+import { ToolResultStatus } from "#lib/types/Tool.ts";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
-import type { McpToolMapping } from "$lib/server/mcp/tools";
-import type { McpServerConfig } from "$lib/server/mcp/httpClient";
-import type { McpClientKind } from "$lib/server/mcp/client";
+import type { McpToolMapping } from "#lib/server/mcp/tools.ts";
+import type { McpServerConfig } from "#lib/server/mcp/httpClient.ts";
+import type { McpClientKind } from "#lib/server/mcp/client.ts";
 import {
 	callMcpTool,
 	getMcpToolTimeoutMs,
 	type McpToolTextResponse,
-} from "$lib/server/mcp/httpClient";
-import { getClient } from "$lib/server/mcp/clientPool";
-import { appSnapshotFor } from "$lib/server/mcp/apps/snapshot";
+} from "#lib/server/mcp/httpClient.ts";
+import { getClient } from "#lib/server/mcp/clientPool.ts";
+import { appSnapshotFor } from "#lib/server/mcp/apps/snapshot.ts";
 import type {
 	BuiltinTool,
 	BuiltinToolImage,
@@ -27,18 +27,18 @@ import type {
 	NestedApprovalTarget,
 	NestedTools,
 } from "../builtinTools/types";
-import { NESTED_EXCLUDED_TOOLS } from "$lib/server/codeExecution/nestedPolicy";
-import type { BridgeCallOutcome } from "$lib/server/codeExecution/toolBridge";
-import type { OpenAiTool } from "$lib/server/mcp/tools";
+import { NESTED_EXCLUDED_TOOLS } from "#lib/server/codeExecution/nestedPolicy.ts";
+import type { BridgeCallOutcome } from "#lib/server/codeExecution/toolBridge.ts";
+import type { OpenAiTool } from "#lib/server/mcp/tools.ts";
 import {
 	fitBatchToBudget,
 	type ImageBudget,
 	type ImageProcessor,
-} from "$lib/server/endpoints/images";
+} from "#lib/server/endpoints/images.ts";
 import { pictureMessages, type ToolPictures } from "./pictureMessages";
 import { isExternalTool, markUntrustedResult } from "../untrusted";
-import { openDurableElicitation, type ElicitationSink } from "$lib/server/mcp/elicitation";
-import { turnAwaitingInput } from "$lib/server/generation/turnState";
+import { openDurableElicitation, type ElicitationSink } from "#lib/server/mcp/elicitation.ts";
+import { turnAwaitingInput } from "#lib/server/generation/turnState.ts";
 import { attachFileRefsToArgs, type FileRefResolver } from "./fileRefs";
 import { resolveFileReferences, withFileRefNotes } from "./fileReferences";
 import type { ToolCallGuard } from "./toolGuard";
@@ -46,14 +46,14 @@ import type { Client } from "@modelcontextprotocol/client";
 import type { ObjectId } from "mongodb";
 import { openToolApprovalPrompt } from "../builtinTools/toolApproval";
 import { GENERATE_IMAGE_TOOL_NAME } from "../builtinTools/generateImageTool";
-import { runsWithoutAsking } from "$lib/server/mcp/readOnlyTool";
-import { parseImageArgs } from "$lib/server/imageGeneration";
+import { runsWithoutAsking } from "#lib/server/mcp/readOnlyTool.ts";
+import { parseImageArgs } from "#lib/server/imageGeneration.ts";
 import { WEB_FETCH_TOOL_NAME, webFetchNeedsApproval } from "../builtinTools/webFetchTool";
 import { WEB_FETCH_STRUCTURED_TOOL_NAME } from "../builtinTools/webFetchStructuredTool";
 import { SCHEDULE_TOOL_NAME, parseScheduleToolArgs } from "../builtinTools/scheduleTool";
 import { AGENT_ACTING_TOOLS } from "../builtinTools/agentSessionTools";
-import type { QueuedApprovalCall } from "$lib/types/McpElicitation";
-import type { ToolReviewer } from "$lib/types/ChatToolReview";
+import type { QueuedApprovalCall } from "#lib/types/McpElicitation.ts";
+import type { ToolReviewer } from "#lib/types/ChatToolReview.ts";
 import { unattendedRefusalText } from "../builtinTools/unattendedRefusal";
 import {
 	enterPlaywright,
@@ -63,14 +63,14 @@ import {
 	playwrightDepsFor,
 	playwrightKey,
 	playwrightStateFor,
-} from "$lib/server/browser/playwrightGate";
-import { browserSettings } from "$lib/server/browser/settings";
-import type { BrowserLeaseScope } from "$lib/server/browser/playwrightLease";
+} from "#lib/server/browser/playwrightGate.ts";
+import { browserSettings } from "#lib/server/browser/settings.ts";
+import type { BrowserLeaseScope } from "#lib/server/browser/playwrightLease.ts";
 import {
 	downloadNotes,
 	parseDownloadEvents,
 	savePlaywrightDownloads,
-} from "$lib/server/browser/playwrightDownloads";
+} from "#lib/server/browser/playwrightDownloads.ts";
 
 export type Primitive = string | number | boolean;
 

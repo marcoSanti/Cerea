@@ -14,7 +14,7 @@ const seen = vi.hoisted(() => ({
 	onResume: undefined as undefined | (() => Promise<unknown[]>),
 }));
 
-vi.mock("$lib/server/textGeneration", () => ({
+vi.mock("#lib/server/textGeneration/index.ts", () => ({
 	async *textGeneration() {
 		seen.order.push("model");
 	},
@@ -23,14 +23,14 @@ vi.mock("$lib/server/textGeneration", () => ({
 		for (const update of (await seen.onResume?.()) ?? []) yield update;
 	},
 }));
-vi.mock("$lib/server/models", () => ({
+vi.mock("#lib/server/models.ts", () => ({
 	models: [{ id: "test/model", name: "test/model", parameters: {}, getEndpoint: async () => ({}) }],
 }));
 
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import { queueApprovalResume } from "./roundJoin";
 import { sweepParkedCalls } from "./parkedSweeper";
-import { MessageToolUpdateType, MessageUpdateType } from "$lib/types/MessageUpdate";
+import { MessageToolUpdateType, MessageUpdateType } from "#lib/types/MessageUpdate.ts";
 
 const userId = new ObjectId();
 const conversationId = new ObjectId();

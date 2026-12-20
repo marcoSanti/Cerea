@@ -2,9 +2,9 @@ import PreviewPane from "./PreviewPane.svelte";
 import { render } from "vitest-browser-svelte";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { tick } from "svelte";
-import { sidePane } from "$lib/stores/sidePane.svelte";
-import { renderPptxPreview } from "$lib/utils/pptxPreview";
-import { slidesPayloadFor } from "$lib/utils/officePreview";
+import { sidePane } from "#lib/stores/sidePane.svelte.ts";
+import { renderPptxPreview } from "#lib/utils/pptxPreview.ts";
+import { slidesPayloadFor } from "#lib/utils/officePreview.ts";
 // A deck written by python-pptx (src/lib/server/office/fixtures).
 import deckUrl from "../../server/office/fixtures/hello.pptx?url";
 const carlitoUrl = "/fonts/office/Carlito-Regular.ttf";

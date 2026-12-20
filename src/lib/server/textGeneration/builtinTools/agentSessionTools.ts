@@ -1,10 +1,10 @@
 import type { ObjectId } from "mongodb";
 import { z } from "zod";
-import { collections } from "$lib/server/database";
-import { codeAgentsAccessFor, codeAgentsEnabled } from "$lib/server/codeEnabled";
-import { recordCodeAuditRow } from "$lib/server/code/audit";
-import { isMachineOnline, MachineLink } from "$lib/server/code/machines";
-import { allowsModel, isGatewayModel } from "$lib/server/code/modelPolicy";
+import { collections } from "#lib/server/database.ts";
+import { codeAgentsAccessFor, codeAgentsEnabled } from "#lib/server/codeEnabled.ts";
+import { recordCodeAuditRow } from "#lib/server/code/audit.ts";
+import { isMachineOnline, MachineLink } from "#lib/server/code/machines.ts";
+import { allowsModel, isGatewayModel } from "#lib/server/code/modelPolicy.ts";
 import {
 	AgentStepError,
 	busyReason,
@@ -13,15 +13,20 @@ import {
 	sessionState,
 	startAgentSession,
 	workspaceNameOn,
-} from "$lib/server/code/agentSessions";
-import { authTimeFresh, sessionAuthFresh } from "$lib/server/code/stepUp";
-import { rememberChat, wakesAvailable } from "$lib/server/code/chatWake";
-import { isGatewayPreset } from "$lib/server/identity/gatewayLogin";
-import { scheduleGrantUsable } from "$lib/server/schedules/grants";
-import { MessageUpdateType, type MessageAgentSessionUpdate } from "$lib/types/MessageUpdate";
-import { OpError, type Part, type PermissionStep, type Session } from "$lib/types/machineProtocol";
-import { autoClassesFor, sessionStartDefaultsFor } from "$lib/server/agentReview";
-import type { CodeDevice } from "$lib/types/CodeAgent";
+} from "#lib/server/code/agentSessions.ts";
+import { authTimeFresh, sessionAuthFresh } from "#lib/server/code/stepUp.ts";
+import { rememberChat, wakesAvailable } from "#lib/server/code/chatWake.ts";
+import { isGatewayPreset } from "#lib/server/identity/gatewayLogin.ts";
+import { scheduleGrantUsable } from "#lib/server/schedules/grants.ts";
+import { MessageUpdateType, type MessageAgentSessionUpdate } from "#lib/types/MessageUpdate.ts";
+import {
+	OpError,
+	type Part,
+	type PermissionStep,
+	type Session,
+} from "#lib/types/machineProtocol.ts";
+import { autoClassesFor, sessionStartDefaultsFor } from "#lib/server/agentReview.ts";
+import type { CodeDevice } from "#lib/types/CodeAgent.ts";
 import { AGENT_START_PREPROMPT, AGENT_TARGET_LINE } from "./agentSessionPrompt";
 import type { BuiltinTool, BuiltinToolResult } from "./types";
 

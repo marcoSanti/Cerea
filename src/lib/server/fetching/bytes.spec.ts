@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const contentFetch = vi.fn();
-vi.mock("$lib/server/urlSafety", () => ({
+vi.mock("#lib/server/urlSafety.ts", () => ({
 	contentFetch,
 	isValidUrl: (u: string) => u.startsWith("https://"),
 }));
-vi.mock("$lib/server/files/extractDocument", async () => {
+vi.mock("#lib/server/files/extractDocument.ts", async () => {
 	// The real allowlist helpers, without the gateway and database the module pulls in.
 	return {
 		documentMime: (m: string) => m,

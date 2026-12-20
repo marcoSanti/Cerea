@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("$lib/codeApi", async () => {
-	const actual = await vi.importActual<typeof import("$lib/codeApi")>("$lib/codeApi");
+vi.mock("#lib/codeApi.ts", async () => {
+	const actual = await vi.importActual<typeof import("#lib/codeApi.ts")>("#lib/codeApi.ts");
 	return {
 		...actual,
 		listWorkspaces: vi.fn(async () => ({ workspaces: [] })),
@@ -9,7 +9,7 @@ vi.mock("$lib/codeApi", async () => {
 	};
 });
 
-import { listAgents } from "$lib/codeApi";
+import { listAgents } from "#lib/codeApi.ts";
 import { loadDeviceTree, useCodeTreePoll } from "./codeTreeCache.svelte";
 
 let hidden = false;

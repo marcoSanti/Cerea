@@ -9,7 +9,7 @@
 
 import { Readability } from "@mozilla/readability";
 import { parseHTML } from "linkedom";
-import { logger } from "$lib/server/logger";
+import { logger } from "#lib/server/logger.ts";
 
 /** Readability on a very large page costs more than the trimming is worth. */
 const MAX_HTML_CHARS = 3_000_000;

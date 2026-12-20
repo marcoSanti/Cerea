@@ -1,7 +1,7 @@
 // Shouldn't be needed if we dove into sveltekit internals, see https://github.com/huggingface/chat-ui/pull/88#issuecomment-1523173850
 
-import { logger } from "$lib/server/logger";
-import { collections } from "$lib/server/database";
+import { logger } from "#lib/server/logger.ts";
+import { collections } from "#lib/server/database.ts";
 import { onExit } from "./exitHandler";
 
 export class AbortedGenerations {

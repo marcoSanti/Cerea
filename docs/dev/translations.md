@@ -21,13 +21,13 @@ template, which is correct until its area is converted.
    joined by dots, e.g. `settings.notifications.devices.remove`. A message with a
    value in it uses `{name}`; a count uses a plural variant (see
    `settings.notifications.notice.sent`); a bit of markup uses `{#tag}text{/tag}`.
-2. Use it: `import { m } from "$lib/paraglide/messages";` then
+2. Use it: `import { m } from "#lib/paraglide/messages";` then
    `{m["settings.title"]()}` or `m["settings.notifications.notice.removed"]({ label })`.
    Write the key as a literal (`m["a.b"]`, never built from a variable): the check
    finds keys by reading them. To choose between messages, keep the functions in a
    lookup table (`{ blue: m["settings.application.accent.option.blue"] }`).
 3. Markup: declare a snippet per tag, then
-   `<Rich parts={m["key"].parts({ ... })} tags={{ code }} />` (`$lib/i18n/Rich.svelte`). The words and their order are the translator's, the
+   `<Rich parts={m["key"].parts({ ... })} tags={{ code }} />` (`#lib/i18n/Rich.svelte`). The words and their order are the translator's, the
    look is the template's.
 4. Add the Italian to `messages/it.json` in the same PR (same key, same
    `{placeholders}`, `{#tags}` and plural variants; wording and tone from the
@@ -45,7 +45,7 @@ Words that are not words (the product name, a command, a value from the API) sta
 literal, on a line that says so: `<!-- i18n: literal -->` in a template, or
 `// i18n: literal` in a script (`i18n: server text` for text that came off the
 wire). Numbers, dates and relative times never go through `toLocaleString` with a
-hard-coded tag: use `$lib/i18n/format` (`formatNumber`, `formatDate`,
+hard-coded tag: use `#lib/i18n/format` (`formatNumber`, `formatDate`,
 `formatDateTime`, `formatRelativeTime`, `formatCurrency`), which follow the
 page's language, not the browser's.
 

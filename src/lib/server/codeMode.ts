@@ -1,4 +1,4 @@
-import { config } from "$lib/server/config";
+import { config } from "#lib/server/config.ts";
 
 /**
  * The deployment switch for code mode (ADR 0141, `CHAT_CODE_MODE`): whether code the model runs in

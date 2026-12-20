@@ -2,8 +2,8 @@ import {
 	ASK_USER_QUESTION_TOOL_NAME,
 	askUserQuestionTool,
 	openAskPrompt,
-} from "$lib/server/askUserQuestion";
-import { turnAwaitingInput } from "$lib/server/generation/turnState";
+} from "#lib/server/askUserQuestion.ts";
+import { turnAwaitingInput } from "#lib/server/generation/turnState.ts";
 import type { BuiltinTool } from "./types";
 
 export const askUserQuestionBuiltin: BuiltinTool = {

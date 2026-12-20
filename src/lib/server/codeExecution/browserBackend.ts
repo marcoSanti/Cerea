@@ -1,9 +1,9 @@
 import { randomUUID } from "crypto";
 import { ObjectId } from "mongodb";
-import { config } from "$lib/server/config";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import { submitCodeExecutionResult } from "$lib/server/generation/codeExecution";
+import { config } from "#lib/server/config.ts";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import { submitCodeExecutionResult } from "#lib/server/generation/codeExecution.ts";
 import { codePausedWaitMs } from "./deadlines";
 import type {
 	BackendRunRequest,
@@ -15,7 +15,7 @@ import {
 	MessageCodeExecutionUpdateType,
 	MessageUpdateType,
 	type MessageUpdate,
-} from "$lib/types/MessageUpdate";
+} from "#lib/types/MessageUpdate.ts";
 
 /**
  * Keep a pending parked `code` call alive while its page is in the background.

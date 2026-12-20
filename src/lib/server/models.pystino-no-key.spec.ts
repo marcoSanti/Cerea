@@ -20,7 +20,7 @@ vi.mock("$env/dynamic/private", () => ({
 		OPENAI_API_KEY: "sk-must-not-leave",
 	},
 }));
-vi.mock("$lib/server/modelMode", async (importOriginal) => {
+vi.mock("#lib/server/modelMode.ts", async (importOriginal) => {
 	const real = await importOriginal<typeof import("./modelMode")>();
 	// Skip the boot refusal to prove the catalogue path itself is key-free.
 	return { ...real, assertModelModeValid: () => "pystino" as const };

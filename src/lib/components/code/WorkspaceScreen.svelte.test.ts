@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { page as browserPage } from "vitest/browser";
-import { renderWithApp, unmountRendered } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp, unmountRendered } from "#lib/components/__tests__/renderWithApp.ts";
 import WorkspaceScreen from "./WorkspaceScreen.svelte";
-import { codeDeviceList } from "$lib/stores/codeDeviceList.svelte";
-import { sidePane } from "$lib/stores/sidePane.svelte";
+import { codeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
+import { sidePane } from "#lib/stores/sidePane.svelte.ts";
 
 /**
  * The workspace screen: what a workspace click opens, with no session. New
@@ -19,8 +19,8 @@ vi.mock("$env/dynamic/public", () => ({
 	env: { PUBLIC_APP_ASSETS: "chatui", PUBLIC_APP_NAME: "chat-ui" },
 }));
 
-vi.mock("$lib/codeApi", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/codeApi")>()),
+vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/codeApi.ts")>()),
 	listWorkspaces: api.listWorkspaces,
 	listWorkspaceAgents: api.listWorkspaceAgents,
 	listWorkspaceFiles: async () => ({ entries: [] }),

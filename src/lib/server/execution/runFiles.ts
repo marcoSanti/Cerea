@@ -1,12 +1,12 @@
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import type { Message } from "$lib/types/Message";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import type { Message } from "#lib/types/Message.ts";
 import {
 	MessageCodeExecutionUpdateType,
 	MessageUpdateType,
 	type MessageCodeExecutionOutputsUpdate,
-} from "$lib/types/MessageUpdate";
+} from "#lib/types/MessageUpdate.ts";
 
 /**
  * A generous but bounded ceiling on how many run-file records one

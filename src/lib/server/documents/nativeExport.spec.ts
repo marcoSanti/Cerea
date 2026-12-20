@@ -1,24 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import sharp from "sharp";
 
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
-vi.mock("$lib/server/config", () => ({ config: {} }));
+vi.mock("#lib/server/config.ts", () => ({ config: {} }));
 
 const createDocument = vi.fn();
 const isDocumentsConfigured = vi.fn(() => true);
-vi.mock("$lib/server/documents/client", async () => {
-	const actual = await vi.importActual<typeof import("$lib/server/documents/client")>(
-		"$lib/server/documents/client"
+vi.mock("#lib/server/documents/client.ts", async () => {
+	const actual = await vi.importActual<typeof import("#lib/server/documents/client.ts")>(
+		"#lib/server/documents/client.ts"
 	);
 	return { ...actual, createDocument, isDocumentsConfigured };
 });
 const convertHtmlToPdf = vi.fn();
 const isGotenbergEnabled = vi.fn(() => false);
-vi.mock("$lib/server/office/gotenberg", async () => {
-	const actual = await vi.importActual<typeof import("$lib/server/office/gotenberg")>(
-		"$lib/server/office/gotenberg"
+vi.mock("#lib/server/office/gotenberg.ts", async () => {
+	const actual = await vi.importActual<typeof import("#lib/server/office/gotenberg.ts")>(
+		"#lib/server/office/gotenberg.ts"
 	);
 	return { ...actual, convertHtmlToPdf, isGotenbergEnabled };
 });
@@ -34,8 +34,8 @@ const {
 	rewritePictures,
 	stripFrontMatter,
 } = await import("./nativeExport");
-const { ConversionError } = await import("$lib/server/office/gotenberg");
-const { DocumentsError } = await import("$lib/server/documents/client");
+const { ConversionError } = await import("#lib/server/office/gotenberg.ts");
+const { DocumentsError } = await import("#lib/server/documents/client.ts");
 
 const PNG_B64 =
 	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";

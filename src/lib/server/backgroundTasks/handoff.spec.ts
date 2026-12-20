@@ -6,29 +6,29 @@
 import { ObjectId } from "mongodb";
 import type { OpenAI } from "openai";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { collections, ready } from "$lib/server/database";
-import { cleanupTestData, createTestUser } from "$lib/server/api/__tests__/testHelpers";
+import { collections, ready } from "#lib/server/database.ts";
+import { cleanupTestData, createTestUser } from "#lib/server/api/__tests__/testHelpers.ts";
 
 const flags = vi.hoisted(() => ({ max: 3 }));
-vi.mock("$lib/server/backgroundTasks/limits", () => ({
+vi.mock("#lib/server/backgroundTasks/limits.ts", () => ({
 	maxRunningTasksPerUser: () => flags.max,
 	backgroundTasksEnabled: () => true,
 	DEFAULT_MAX_RUNNING_TASKS_PER_USER: 3,
 }));
-vi.mock("$lib/server/push/notify", () => ({ notifyUser: vi.fn(async () => ({})) }));
+vi.mock("#lib/server/push/notify.ts", () => ({ notifyUser: vi.fn(async () => ({})) }));
 vi.mock("../../../routes/conversation/[id]/+server", () => ({ POST: vi.fn() }));
 vi.mock("../../../routes/conversation/+server", () => ({ POST: vi.fn() }));
 
 const { createDelegateTools } =
-	await import("$lib/server/textGeneration/builtinTools/delegateTool");
+	await import("#lib/server/textGeneration/builtinTools/delegateTool.ts");
 const { requestHandoff } = await import("./liveSubAgents");
 const { abortRunsOf } = await import("./runner");
 const { MOVED_NOTE } = await import("./handoff");
-import type { NestedAgentDeps } from "$lib/server/textGeneration/builtinTools/nestedAgent";
+import type { NestedAgentDeps } from "#lib/server/textGeneration/builtinTools/nestedAgent.ts";
 import type {
 	BuiltinTool,
 	BuiltinToolContext,
-} from "$lib/server/textGeneration/builtinTools/types";
+} from "#lib/server/textGeneration/builtinTools/types.ts";
 
 type Person = Awaited<ReturnType<typeof createTestUser>>;
 let person: Person;

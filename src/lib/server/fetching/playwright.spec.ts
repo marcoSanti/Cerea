@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import dns from "node:dns";
 
 const logger = { warn: vi.fn(), info: vi.fn(), error: vi.fn() };
-vi.mock("$lib/server/logger", () => ({ logger }));
+vi.mock("#lib/server/logger.ts", () => ({ logger }));
 const config = { PLAYWRIGHT_WS_ENDPOINT: "ws://playwright:3000/" };
-vi.mock("$lib/server/config", () => ({ config }));
+vi.mock("#lib/server/config.ts", () => ({ config }));
 
 // The consent step has its own tests (consent.spec.ts, consent.browser.spec.ts);
 // here only that it runs around navigation, in order.
@@ -28,7 +28,7 @@ vi.mock("node:http", () => ({ default: { get: (...args: unknown[]) => httpGet(..
 // in the database: with the config mock above carrying no MONGODB_URL it starts
 // mongodb-memory-server, which crashes with SIGSEGV on CI runners without AVX
 // (it failed the v0.15.6 release run). The allowlist helpers are all this needs.
-vi.mock("$lib/server/files/extractDocument", () => ({
+vi.mock("#lib/server/files/extractDocument.ts", () => ({
 	documentMime: (m: string) => m,
 	isExtractableDocument: (m: string) => m === "application/pdf",
 }));
@@ -338,7 +338,7 @@ describe("probePlaywrightHealth", () => {
 		const health = await probePlaywrightHealth();
 		expect(health).toEqual({ reachable: true });
 		// The mocked config names ws://playwright:3000/ (see the top-of-file
-		// $lib/server/config mock): the same host the real connection targets,
+		// #lib/server/config mock): the same host the real connection targets,
 		// since both read it from the one config value.
 		expect(httpGet).toHaveBeenCalledWith(
 			expect.objectContaining({ host: "playwright", port: 3000, path: "/" }),

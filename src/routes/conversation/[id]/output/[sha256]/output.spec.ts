@@ -1,15 +1,15 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import sharp from "sharp";
-import { ready } from "$lib/server/database";
+import { ready } from "#lib/server/database.ts";
 import {
 	cleanupTestData,
 	createTestConversation,
 	createTestUser,
-} from "$lib/server/api/__tests__/testHelpers";
-import { putBlob, removeBlobs } from "$lib/server/blobs/testing";
-import { IMAGE_PIXEL_LIMIT } from "$lib/server/endpoints/images";
-import { thumbCache, THUMB_CACHE_BYTES } from "$lib/server/files/thumbnail";
+} from "#lib/server/api/__tests__/testHelpers.ts";
+import { putBlob, removeBlobs } from "#lib/server/blobs/testing.ts";
+import { IMAGE_PIXEL_LIMIT } from "#lib/server/endpoints/images.ts";
+import { thumbCache, THUMB_CACHE_BYTES } from "#lib/server/files/thumbnail.ts";
 import { GET } from "./+server";
 
 beforeAll(async () => {

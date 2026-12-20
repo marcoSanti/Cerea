@@ -2,7 +2,7 @@
  * `web_fetch_structured`: read a page like `web_fetch`, but return its
  * structure — an accessibility tree — instead of extracted prose. Built on
  * `page.ariaSnapshot({ mode: "ai" })` through the same renderer `web_fetch`
- * uses (`$lib/server/fetching/playwright.ts`).
+ * uses (`#lib/server/fetching/playwright.ts`).
  *
  * **A `screenshot` tool was built alongside this one, and removed before
  * shipping.** Recording why, because the reasoning is durable and will
@@ -26,7 +26,7 @@
  * sandbox already produces) — while still paying for a gated approval flow,
  * a deliverable-storage path, and a vision-capability check. None of that
  * infrastructure survived the removal; there is nothing left in this module
- * or in `$lib/server/fetching/playwright.ts` that exists solely to support
+ * or in `#lib/server/fetching/playwright.ts` that exists solely to support
  * it.
  *
  * **If a screenshot-shaped tool is proposed again**, the question to ask
@@ -57,7 +57,7 @@
  * here rather than silently running.
  */
 
-import { accessibilitySnapshotWithPlaywright } from "$lib/server/fetching/playwright";
+import { accessibilitySnapshotWithPlaywright } from "#lib/server/fetching/playwright.ts";
 import { canonicalUrl } from "./fetchUrlUtils";
 import { MAX_FETCH_RESULT_CHARS } from "./webFetchTool";
 import type { BuiltinTool } from "./types";

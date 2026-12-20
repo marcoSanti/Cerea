@@ -1,7 +1,7 @@
 <script lang="ts">
-	import ExtractionTool from "$lib/components/tools/ExtractionTool.svelte";
-	import { usePublicConfig } from "$lib/utils/PublicConfig.svelte";
-	import { m } from "$lib/paraglide/messages";
+	import ExtractionTool from "#lib/components/tools/ExtractionTool.svelte";
+	import { usePublicConfig } from "#lib/utils/PublicConfig.svelte.ts";
+	import { m } from "#lib/paraglide/messages.js";
 	import type { PageData } from "./$types";
 
 	interface Props {

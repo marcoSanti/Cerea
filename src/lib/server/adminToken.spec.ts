@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const config: Record<string, string | undefined> = {};
-vi.mock("$lib/server/config", () => ({ config }));
+vi.mock("#lib/server/config.ts", () => ({ config }));
 const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 vi.mock("./logger", () => ({ logger }));
 

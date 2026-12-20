@@ -1,12 +1,12 @@
-import { downloadFile } from "$lib/server/files/downloadFile";
-import { formatDuration } from "$lib/server/files/audioAttachment";
-import { MAX_AUDIO_ATTACHMENT_BYTES } from "$lib/constants/mime";
-import { logger } from "$lib/server/logger";
+import { downloadFile } from "#lib/server/files/downloadFile.ts";
+import { formatDuration } from "#lib/server/files/audioAttachment.ts";
+import { MAX_AUDIO_ATTACHMENT_BYTES } from "#lib/constants/mime.ts";
+import { logger } from "#lib/server/logger.ts";
 import {
 	SUPPORTED_MEDIA_TEXT,
 	transcribeFileForUser,
 	type FileTranscription,
-} from "$lib/server/transcribeFile";
+} from "#lib/server/transcribeFile.ts";
 import {
 	VERSION_PROPERTY,
 	branchOfCall,

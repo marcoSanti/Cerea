@@ -16,14 +16,14 @@
 	conversation PATCH or the new-chat default here; machine ops there).
 -->
 <script lang="ts">
-	import * as s from "$lib/components/overlay/styles";
-	import { m } from "$lib/paraglide/messages";
-	import { MENU_CONTENT, MENU_ITEM } from "$lib/components/overlay/styles";
+	import * as s from "#lib/components/overlay/styles.ts";
+	import { m } from "#lib/paraglide/messages.js";
+	import { MENU_CONTENT, MENU_ITEM } from "#lib/components/overlay/styles.ts";
 	import { DropdownMenu } from "bits-ui";
 	import type { Snippet } from "svelte";
-	import { delayedLoading } from "$lib/utils/delayedLoading.svelte";
-	import SkeletonBusy from "$lib/components/skeleton/SkeletonBusy.svelte";
-	import SkeletonRows from "$lib/components/skeleton/SkeletonRows.svelte";
+	import { delayedLoading } from "#lib/utils/delayedLoading.svelte.ts";
+	import SkeletonBusy from "#lib/components/skeleton/SkeletonBusy.svelte";
+	import SkeletonRows from "#lib/components/skeleton/SkeletonRows.svelte";
 	import LucideChevronDown from "~icons/lucide/chevron-down";
 	import LucideChevronRight from "~icons/lucide/chevron-right";
 	import LucideCheck from "~icons/lucide/check";
@@ -32,7 +32,7 @@
 		listsEveryModel,
 		shortList,
 		type PickerModel,
-	} from "$lib/utils/modelEffortPicker";
+	} from "#lib/utils/modelEffortPicker.ts";
 
 	interface Props {
 		models: PickerModel[];

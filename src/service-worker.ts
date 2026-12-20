@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 /**
- * Web Push for the installed app and for browsers. See `$lib/pushWorker` for
+ * Web Push for the installed app and for browsers. See `#lib/pushWorker.ts` for
  * the decisions; this file only connects them to the worker's events.
  *
  * Deliberately no `fetch` handler and no cache: registering this worker must
@@ -14,7 +14,7 @@ import {
 	pickClient,
 	safeTarget,
 	shouldShow,
-} from "$lib/pushWorker";
+} from "#lib/pushWorker.ts";
 
 const sw = self as unknown as ServiceWorkerGlobalScope;
 

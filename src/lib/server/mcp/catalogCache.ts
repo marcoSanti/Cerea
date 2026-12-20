@@ -18,7 +18,7 @@
  * Keyed by the server's configured address.
  */
 
-import { logger } from "$lib/server/logger";
+import { logger } from "#lib/server/logger.ts";
 import type { McpServerConfig } from "./httpClient";
 
 export interface CatalogTool {

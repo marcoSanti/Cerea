@@ -14,7 +14,7 @@ vi.mock("../httpClient", () => ({
 	callMcpTool: fake.callMcpTool,
 	getMcpToolTimeoutMs: () => 1000,
 }));
-vi.mock("$lib/server/database", () => ({
+vi.mock("#lib/server/database.ts", () => ({
 	collections: { conversations: { updateOne: fake.updateOne } },
 }));
 vi.mock("./pageApprovals", async (importOriginal) => {
@@ -33,7 +33,7 @@ vi.mock("./resource", async () => {
 	}
 	return { McpAppError, resolveAppServer: fake.resolve };
 });
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 

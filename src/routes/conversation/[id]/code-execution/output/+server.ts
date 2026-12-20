@@ -1,12 +1,12 @@
 import type { RequestHandler } from "./$types";
-import { authCondition } from "$lib/server/auth";
-import { collections } from "$lib/server/database";
-import { storeDeliverable } from "$lib/server/execution/deliverables";
-import { branchOf, branchOfGeneration, onBranch } from "$lib/server/execution/fileVersions";
-import { turnIdFor } from "$lib/server/execution/turnRows";
+import { authCondition } from "#lib/server/auth.ts";
+import { collections } from "#lib/server/database.ts";
+import { storeDeliverable } from "#lib/server/execution/deliverables.ts";
+import { branchOf, branchOfGeneration, onBranch } from "#lib/server/execution/fileVersions.ts";
+import { turnIdFor } from "#lib/server/execution/turnRows.ts";
 import { error, json } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
-import type { CodeExecutionOutput } from "$lib/types/CodeExecutionOutput";
+import type { CodeExecutionOutput } from "#lib/types/CodeExecutionOutput.ts";
 
 /**
  * The browser uploads a run's own output files here once they settle —
@@ -14,7 +14,7 @@ import type { CodeExecutionOutput } from "$lib/types/CodeExecutionOutput";
  * code block, an artifact cell), which reads the bytes out of its
  * ExecutionSession the same way FileCard does for a live download and posts
  * them as `multipart/form-data` (one or more `file` parts). Every produced
- * file is a deliverable (see `$lib/server/execution/deliverables.ts`'s
+ * file is a deliverable (see `#lib/server/execution/deliverables.ts`'s
  * header); a block's or a cell's are then attached to their message through
  * `../run-files`.
  *

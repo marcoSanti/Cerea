@@ -6,8 +6,8 @@
 
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { z } from "zod";
-import { requireLocalConnectors } from "$lib/server/localConnectors";
-import { LocalOauthError, startLocalSignIn } from "$lib/server/mcp/localOauth";
+import { requireLocalConnectors } from "#lib/server/localConnectors.ts";
+import { LocalOauthError, startLocalSignIn } from "#lib/server/mcp/localOauth.ts";
 
 const body = z.object({
 	connectorId: z.string().min(1).max(200),

@@ -1,13 +1,13 @@
 import { ObjectId } from "mongodb";
-import { authCondition } from "$lib/server/auth";
-import { collections } from "$lib/server/database";
-import { defaultModel, models, type ProcessedModel } from "$lib/server/models";
+import { authCondition } from "#lib/server/auth.ts";
+import { collections } from "#lib/server/database.ts";
+import { defaultModel, models, type ProcessedModel } from "#lib/server/models.ts";
 import {
 	type CustomModel,
 	type CustomModelView,
 	CUSTOM_MODEL_MAX_PER_OWNER,
-} from "$lib/types/CustomModel";
-import { customModelId, customModelObjectId } from "$lib/utils/customModelId";
+} from "#lib/types/CustomModel.ts";
+import { customModelId, customModelObjectId } from "#lib/utils/customModelId.ts";
 
 /**
  * Custom models on the server: who owns one, how a conversation's model id

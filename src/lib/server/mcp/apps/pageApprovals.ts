@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
+import { collections } from "#lib/server/database.ts";
 
 /** How long an issued approval may wait for the user's click. */
 export const PAGE_APPROVAL_TTL_MS = 2 * 60_000;

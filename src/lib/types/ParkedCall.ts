@@ -2,11 +2,11 @@ import type { ObjectId } from "mongodb";
 import type { Conversation } from "./Conversation";
 import type { Timestamps } from "./Timestamps";
 import type { User } from "./User";
-import type { RunOutcome, RuntimeFile } from "$lib/utils/execution/protocol";
+import type { RunOutcome, RuntimeFile } from "#lib/utils/execution/protocol.ts";
 
 /**
  * A deliverable persisted to the server-side output store (30-day TTL) — see
- * `$lib/server/execution/deliverables.ts`. No `path`: the sandbox path is
+ * `#lib/server/execution/deliverables.ts`. No `path`: the sandbox path is
  * meaningless once the worker filesystem is gone, and the download route is
  * addressed by conversation + sha256, exactly like a message attachment.
  */

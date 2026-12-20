@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
-import { unbracketedText } from "$lib/components/__tests__/pseudoText";
-import { m } from "$lib/paraglide/messages";
-import { overwriteGetLocale } from "$lib/paraglide/runtime.js";
-import { codeDeviceList } from "$lib/stores/codeDeviceList.svelte";
-import { resetCodeReauth, codeReauth } from "$lib/stores/codeReauth.svelte";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
+import { unbracketedText } from "#lib/components/__tests__/pseudoText.ts";
+import { m } from "#lib/paraglide/messages.js";
+import { overwriteGetLocale } from "#lib/paraglide/runtime.js";
+import { codeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
+import { resetCodeReauth, codeReauth } from "#lib/stores/codeReauth.svelte.ts";
 import CodePanel from "./CodePanel.svelte";
 import CodeReauthCard from "./CodeReauthCard.svelte";
 
@@ -12,8 +12,8 @@ vi.mock("$env/dynamic/public", () => ({
 	env: { PUBLIC_APP_ASSETS: "chatui", PUBLIC_APP_NAME: "chat-ui" },
 }));
 
-vi.mock("$lib/codeApi", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/codeApi")>()),
+vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/codeApi.ts")>()),
 	listDevices: async () => ({ devices: [] }),
 	listPendingApprovals: async () => ({ permissions: [], questions: [] }),
 	loadCodeStatus: async () => {},

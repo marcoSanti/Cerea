@@ -1,5 +1,5 @@
-import type { Message } from "$lib/types/Message";
-import { MessageUpdateType } from "$lib/types/MessageUpdate";
+import type { Message } from "#lib/types/Message.ts";
+import { MessageUpdateType } from "#lib/types/MessageUpdate.ts";
 
 /**
  * The coding-agent sessions one conversation started or prompted, for the

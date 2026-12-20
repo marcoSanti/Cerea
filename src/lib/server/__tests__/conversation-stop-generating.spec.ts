@@ -1,14 +1,14 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 
-import { collections, ready } from "$lib/server/database";
-import { AbortRegistry } from "$lib/server/abortRegistry";
+import { collections, ready } from "#lib/server/database.ts";
+import { AbortRegistry } from "#lib/server/abortRegistry.ts";
 import {
 	cleanupTestData,
 	createTestConversation,
 	createTestLocals,
 	createTestUser,
-} from "$lib/server/api/__tests__/testHelpers";
+} from "#lib/server/api/__tests__/testHelpers.ts";
 import { POST } from "../../../routes/conversation/[id]/stop-generating/+server";
 
 // `collections` is undefined until the database IIFE resolves.

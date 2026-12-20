@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { base } from "$app/paths";
 	import { fade } from "svelte/transition";
 	import Portal from "./Portal.svelte";
-	import { useNotificationsStore } from "$lib/stores/notifications.svelte";
-	import type { GenerationStatus } from "$lib/types/Generation";
+	import { useNotificationsStore } from "#lib/stores/notifications.svelte.ts";
+	import type { GenerationStatus } from "#lib/types/Generation.ts";
 
 	const notifications = useNotificationsStore();
 

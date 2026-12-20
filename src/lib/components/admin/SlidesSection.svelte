@@ -4,14 +4,14 @@
 	in their front matter. A section of the Assistant tab (`/admin/assistant#slides`).
 -->
 <script lang="ts">
-	import { SELECT_NATIVE } from "$lib/components/overlay/styles";
-	import { delayedLoading } from "$lib/utils/delayedLoading.svelte";
-	import SkeletonBusy from "$lib/components/skeleton/SkeletonBusy.svelte";
-	import SkeletonFormRow from "$lib/components/skeleton/SkeletonFormRow.svelte";
+	import { SELECT_NATIVE } from "#lib/components/overlay/styles.ts";
+	import { delayedLoading } from "#lib/utils/delayedLoading.svelte.ts";
+	import SkeletonBusy from "#lib/components/skeleton/SkeletonBusy.svelte";
+	import SkeletonFormRow from "#lib/components/skeleton/SkeletonFormRow.svelte";
 	import { onMount } from "svelte";
 	import { base } from "$app/paths";
-	import { m } from "$lib/paraglide/messages";
-	import { FONT_IDS, MAX_LOGO_DATA_URL } from "$lib/utils/slides/themes";
+	import { m } from "#lib/paraglide/messages.js";
+	import { FONT_IDS, MAX_LOGO_DATA_URL } from "#lib/utils/slides/themes.ts";
 
 	const FONT_NAMES: Record<(typeof FONT_IDS)[number], () => string> = {
 		sans: m["admin.slides.font_sans"],

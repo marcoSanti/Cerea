@@ -12,16 +12,16 @@ import { ObjectId } from "mongodb";
 import type { Cookies } from "@sveltejs/kit";
 import type { TokenSet } from "openid-client";
 
-import { collections, ready } from "$lib/server/database";
-import { GatewayLoginError } from "$lib/server/identity/gatewayLogin";
+import { collections, ready } from "#lib/server/database.ts";
+import { GatewayLoginError } from "#lib/server/identity/gatewayLogin.ts";
 
 const resolveGatewayLogin = vi.fn();
 const foldPendingStrays = vi.fn();
 const isGatewayPreset = vi.fn(() => true);
 
-vi.mock("$lib/server/identity/gatewayLogin", async () => {
-	const actual = await vi.importActual<typeof import("$lib/server/identity/gatewayLogin")>(
-		"$lib/server/identity/gatewayLogin"
+vi.mock("#lib/server/identity/gatewayLogin.ts", async () => {
+	const actual = await vi.importActual<typeof import("#lib/server/identity/gatewayLogin.ts")>(
+		"#lib/server/identity/gatewayLogin.ts"
 	);
 	return {
 		...actual,

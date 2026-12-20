@@ -1,10 +1,10 @@
 import { z } from "zod";
 import { dev } from "$app/environment";
-import { collections } from "$lib/server/database";
-import { authCondition } from "$lib/server/auth";
-import { config } from "$lib/server/config";
-import { logger } from "$lib/server/logger";
-import { parseLocale } from "$lib/i18n/resolve";
+import { collections } from "#lib/server/database.ts";
+import { authCondition } from "#lib/server/auth.ts";
+import { config } from "#lib/server/config.ts";
+import { logger } from "#lib/server/logger.ts";
+import { parseLocale } from "#lib/i18n/resolve.ts";
 
 /**
  * The `locale` field of the settings schema, shared by both settings

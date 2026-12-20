@@ -1,11 +1,11 @@
-import type { Message, MessageFile } from "$lib/types/Message";
+import type { Message, MessageFile } from "#lib/types/Message.ts";
 import type { EndpointMessage } from "./endpoints";
 import { downloadFile, storedSizes } from "../files/downloadFile";
 import { documentMime, isExtractableDocument } from "../files/extractDocument";
 import { missingTextNotice, withheldNotice } from "../files/missingTextNotice";
 import { scanNotice, wordScanMarkers } from "../files/scanNotice";
 import { isAudioFile, labelledTranscript, missingTranscriptNotice } from "../files/audioAttachment";
-import { mountPlanByHash } from "$lib/utils/execution/attachmentNames";
+import { mountPlanByHash } from "#lib/utils/execution/attachmentNames.ts";
 import {
 	isTextFile,
 	classifyContent,

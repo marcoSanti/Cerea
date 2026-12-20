@@ -17,15 +17,15 @@
 -->
 <script lang="ts">
 	import { untrack } from "svelte";
-	import { useSettingsStore } from "$lib/stores/settings";
+	import { useSettingsStore } from "#lib/stores/settings.ts";
 	import { base } from "$app/paths";
 	import { page } from "$app/state";
-	import { BYOK_CONSOLE_PATH } from "$lib/utils/byokConsole";
-	import { m } from "$lib/paraglide/messages";
-	import Rich from "$lib/i18n/Rich.svelte";
+	import { BYOK_CONSOLE_PATH } from "#lib/utils/byokConsole.ts";
+	import { m } from "#lib/paraglide/messages.js";
+	import Rich from "#lib/i18n/Rich.svelte";
 	import { goto } from "$app/navigation";
-	import { modelLabel, settingsModelId } from "$lib/utils/customModelEntries";
-	import Switch from "$lib/components/Switch.svelte";
+	import { modelLabel, settingsModelId } from "#lib/utils/customModelEntries.ts";
+	import Switch from "#lib/components/Switch.svelte";
 	import LucideCircleCheck from "~icons/lucide/circle-check";
 	import LucideSearch from "~icons/lucide/search";
 	import LucideExternalLink from "~icons/lucide/external-link";
@@ -35,7 +35,7 @@
 	import LucideImage from "~icons/lucide/image";
 	import LucideBoxes from "~icons/lucide/boxes";
 	import LucideBrain from "~icons/lucide/brain";
-	import * as s from "$lib/components/overlay/styles";
+	import * as s from "#lib/components/overlay/styles.ts";
 
 	interface ModelCard {
 		id: string;

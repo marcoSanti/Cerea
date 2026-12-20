@@ -8,7 +8,7 @@
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { deleteOlderVersions, PruneError } from "$lib/server/artifactVersions/prune";
+import { deleteOlderVersions, PruneError } from "#lib/server/artifactVersions/prune.ts";
 
 const body = z.object({
 	conversationId: z.string(),

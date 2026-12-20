@@ -1,20 +1,20 @@
 import { z } from "zod";
 import type { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { isValidTimezone, validateRecurrence } from "$lib/server/schedules/recurrence";
-import { runStamp } from "$lib/server/schedules/runHeader";
+import { collections } from "#lib/server/database.ts";
+import { isValidTimezone, validateRecurrence } from "#lib/server/schedules/recurrence.ts";
+import { runStamp } from "#lib/server/schedules/runHeader.ts";
 import {
 	createSchedule,
 	MAX_NAME_LENGTH,
 	MAX_OCCURRENCES,
 	MAX_PROMPT_LENGTH,
 	ScheduleError,
-} from "$lib/server/schedules/store";
-import { authTimeFresh } from "$lib/server/code/stepUp";
-import { userApprovalPolicy } from "$lib/server/schedules/permission";
-import { schedulesEnabled } from "$lib/server/schedules/limits";
-import type { Recurrence } from "$lib/types/Schedule";
-import { recurrenceText } from "$lib/utils/scheduleFormat";
+} from "#lib/server/schedules/store.ts";
+import { authTimeFresh } from "#lib/server/code/stepUp.ts";
+import { userApprovalPolicy } from "#lib/server/schedules/permission.ts";
+import { schedulesEnabled } from "#lib/server/schedules/limits.ts";
+import type { Recurrence } from "#lib/types/Schedule.ts";
+import { recurrenceText } from "#lib/utils/scheduleFormat.ts";
 import type { BuiltinTool } from "./types";
 
 /**

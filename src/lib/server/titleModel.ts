@@ -1,4 +1,4 @@
-import { config } from "$lib/server/config";
+import { config } from "#lib/server/config.ts";
 
 /** The slice of a catalogue model that choosing a title model needs. */
 export interface TitleModelCandidate {

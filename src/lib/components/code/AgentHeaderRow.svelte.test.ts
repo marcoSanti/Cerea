@@ -1,9 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
-import MobileNav from "$lib/components/MobileNav.svelte";
+import MobileNav from "#lib/components/MobileNav.svelte";
 import AgentHeaderRow, { type PaneItem } from "./AgentHeaderRow.svelte";
-import type { CodeTurnState } from "$lib/types/CodeAgent";
+import type { CodeTurnState } from "#lib/types/CodeAgent.ts";
 
 const ITEMS: PaneItem[] = [
 	{ id: "tasks", word: "Tasks", label: "Tasks 1/3", badge: "1/3", title: "t", pressed: false },

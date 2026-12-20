@@ -1,4 +1,4 @@
-import { m } from "$lib/paraglide/messages";
+import { m } from "#lib/paraglide/messages.js";
 /**
  * Which connectors this person has, and which are on (ADR 0064, ADR 0104).
  *
@@ -13,8 +13,8 @@ import { m } from "$lib/paraglide/messages";
 import { writable, derived, get } from "svelte/store";
 import { base } from "$app/paths";
 import { browser } from "$app/environment";
-import { allMcpServers } from "$lib/stores/mcpServers";
-import type { McpConnectorView } from "$lib/types/McpConnector";
+import { allMcpServers } from "#lib/stores/mcpServers.ts";
+import type { McpConnectorView } from "#lib/types/McpConnector.ts";
 
 export const connectors = writable<McpConnectorView[]>([]);
 export const connectorsLoaded = writable(false);

@@ -10,8 +10,8 @@
 	permission.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import SkillsManager from "$lib/components/skills/SkillsManager.svelte";
+	import { m } from "#lib/paraglide/messages.js";
+	import SkillsManager from "#lib/components/skills/SkillsManager.svelte";
 </script>
 
 <svelte:head><title>{m["admin.skills.page_title"]()}</title></svelte:head>

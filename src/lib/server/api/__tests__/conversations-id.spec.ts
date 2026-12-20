@@ -1,7 +1,7 @@
 import { describe, expect, it, afterEach, beforeAll } from "vitest";
 import { ObjectId } from "mongodb";
 import superjson from "superjson";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import {
 	createTestLocals,
 	createTestUser,
@@ -10,7 +10,7 @@ import {
 } from "./testHelpers";
 
 import { GET, DELETE, PATCH } from "../../../../routes/api/v2/conversations/[id]/+server";
-import { findBlobs, putBlob } from "$lib/server/blobs/testing";
+import { findBlobs, putBlob } from "#lib/server/blobs/testing.ts";
 
 async function parseResponse<T = unknown>(res: Response): Promise<T> {
 	return superjson.parse(await res.text()) as T;

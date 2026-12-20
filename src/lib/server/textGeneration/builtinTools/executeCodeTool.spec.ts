@@ -6,8 +6,8 @@ import { vi } from "vitest";
 // $env/dynamic/private mock, so the database plumbing stays intact.
 const configState = vi.hoisted(() => ({ enabled: true }));
 
-vi.mock("$lib/server/config", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("$lib/server/config")>();
+vi.mock("#lib/server/config.ts", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("#lib/server/config.ts")>();
 	return {
 		...actual,
 		get config() {
@@ -25,7 +25,7 @@ vi.mock("$lib/server/config", async (importOriginal) => {
 
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import {
 	CODE_EXECUTION_DEADLINE_MS,
 	EXECUTE_CODE_TOOL_NAME,
@@ -38,7 +38,7 @@ import {
 	isParkedCodeCall,
 } from "./executeCodeTool";
 import type { BuiltinToolContext } from "./types";
-import { MessageUpdateType } from "$lib/types/MessageUpdate";
+import { MessageUpdateType } from "#lib/types/MessageUpdate.ts";
 
 const emitted: unknown[] = [];
 

@@ -1,6 +1,6 @@
 import type { RequestHandler } from "./$types";
 import { json } from "@sveltejs/kit";
-import { handleDocumentServerCallback } from "$lib/server/euroOffice/callback";
+import { handleDocumentServerCallback } from "#lib/server/euroOffice/callback.ts";
 
 /**
  * Where the Office editor server reports what happens to an open document: it has no session, so

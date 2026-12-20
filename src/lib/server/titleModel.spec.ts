@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("$lib/server/config", () => ({ config: { getSaved: () => undefined } }));
+vi.mock("#lib/server/config.ts", () => ({ config: { getSaved: () => undefined } }));
 
 import { pickTitleModel } from "./titleModel";
 

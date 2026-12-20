@@ -6,8 +6,8 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
 
-import { collections, ready } from "$lib/server/database";
-import { cleanupTestData } from "$lib/server/api/__tests__/testHelpers";
+import { collections, ready } from "#lib/server/database.ts";
+import { cleanupTestData } from "#lib/server/api/__tests__/testHelpers.ts";
 import { applyConversationSettings, saveGeneratedTitle } from "./conversationSettings";
 
 beforeAll(async () => {

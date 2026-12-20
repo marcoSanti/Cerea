@@ -8,7 +8,7 @@
  * than a thumbnail is left out of the list (the chat's own card has it); the response is capped.
  */
 import { error, json, type RequestHandler } from "@sveltejs/kit";
-import { collections } from "$lib/server/database";
+import { collections } from "#lib/server/database.ts";
 
 const MAX_LISTED = 50;
 /** Base64 characters: about 100 KB. */

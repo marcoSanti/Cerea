@@ -1,11 +1,11 @@
 import type { ExportConversationInput } from "./exportConversationMarkdown";
-import { stripThink } from "$lib/utils/stripThink";
+import { stripThink } from "#lib/utils/stripThink.ts";
 import {
 	collectExecutedFiles,
 	collectGeneratedFiles,
 	collectReasoning,
 } from "./exportConversationMarkdown";
-import { buildToolTimeline } from "$lib/utils/exportToolTimeline";
+import { buildToolTimeline } from "#lib/utils/exportToolTimeline.ts";
 
 /**
  * The JSON form of the conversation export: the same visible branch and the same tool timeline

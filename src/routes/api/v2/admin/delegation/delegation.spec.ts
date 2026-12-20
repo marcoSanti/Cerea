@@ -6,16 +6,16 @@ const { state, setMock, infoMock } = vi.hoisted(() => ({
 	infoMock: vi.fn(),
 }));
 
-vi.mock("$lib/server/admin", () => ({
+vi.mock("#lib/server/admin.ts", () => ({
 	requireAdmin: vi.fn(async () => {
 		if (!state.admin) throw Object.assign(new Error("forbidden"), { status: 403 });
 		return { email: "admin@example.org", isAdmin: true };
 	}),
 }));
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { debug: vi.fn(), info: infoMock, warn: vi.fn(), error: vi.fn() },
 }));
-vi.mock("$lib/server/config", () => ({
+vi.mock("#lib/server/config.ts", () => ({
 	config: new Proxy(
 		{
 			set: async (key: string, value: string) => {
@@ -35,7 +35,7 @@ vi.mock("$lib/server/config", () => ({
 }));
 
 import { GET, PATCH } from "./+server";
-import { delegationEnabled } from "$lib/server/delegation";
+import { delegationEnabled } from "#lib/server/delegation.ts";
 
 const get = () => ({ locals: { token: "t" } }) as unknown as Parameters<typeof GET>[0];
 const patch = (body: unknown) =>

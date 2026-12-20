@@ -1,8 +1,8 @@
 import type { RequestEvent } from "@sveltejs/kit";
-import { authenticateRequest } from "$lib/server/auth";
-import { config } from "$lib/server/config";
-import { resolveLocale } from "$lib/i18n/resolve";
-import { runWithLocale } from "$lib/server/requestLocale";
+import { authenticateRequest } from "#lib/server/auth.ts";
+import { config } from "#lib/server/config.ts";
+import { resolveLocale } from "#lib/i18n/resolve.ts";
+import { runWithLocale } from "#lib/server/requestLocale.ts";
 import { publicHeaders } from "./pages";
 import { shareRateLimited } from "./rateLimit";
 import { clientIp, onShareHost } from "./serve";

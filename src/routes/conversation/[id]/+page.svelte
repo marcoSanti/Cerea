@@ -1,59 +1,63 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import ChatWindow from "$lib/components/chat/ChatWindow.svelte";
-	import { consumePendingFiles } from "$lib/utils/pendingFiles";
-	import { isAborted } from "$lib/stores/isAborted";
+	import { m } from "#lib/paraglide/messages.js";
+	import ChatWindow from "#lib/components/chat/ChatWindow.svelte";
+	import { consumePendingFiles } from "#lib/utils/pendingFiles.ts";
+	import { isAborted } from "#lib/stores/isAborted.ts";
 	import { onMount, tick, untrack } from "svelte";
 	import { page } from "$app/state";
 	import {
 		clearDeviceLocation,
 		currentDeviceLocation,
 		requestDeviceLocation,
-	} from "$lib/utils/deviceLocation";
+	} from "#lib/utils/deviceLocation.ts";
 	import { beforeNavigate, replaceState } from "$app/navigation";
-	import { chatDraftKey, keepUnsentSendAsDraft, restoresSendText } from "$lib/utils/composerDraft";
-	import { UrlDependency } from "$lib/types/UrlDependency";
-	import { safeInvalidate } from "$lib/utils/safeInvalidate";
-	import { PARENT_NOT_FOUND_MESSAGE } from "$lib/utils/sendRefusals";
+	import {
+		chatDraftKey,
+		keepUnsentSendAsDraft,
+		restoresSendText,
+	} from "#lib/utils/composerDraft.ts";
+	import { UrlDependency } from "#lib/types/UrlDependency.ts";
+	import { safeInvalidate } from "#lib/utils/safeInvalidate.ts";
+	import { PARENT_NOT_FOUND_MESSAGE } from "#lib/utils/sendRefusals.ts";
 	import { base } from "$app/paths";
-	import { ERROR_MESSAGES, error } from "$lib/stores/errors";
-	import { keepChat, markAbandonedFirstChat } from "$lib/stores/abandonedChat";
-	import { findCurrentModel } from "$lib/utils/models";
-	import type { Message } from "$lib/types/Message";
-	import { useConversationsStore } from "$lib/stores/conversations.svelte";
-	import file2base64 from "$lib/utils/file2base64";
-	import { isAudioAttachmentMime } from "$lib/constants/mime";
-	import { addChildren } from "$lib/utils/tree/addChildren";
-	import { addSibling } from "$lib/utils/tree/addSibling";
+	import { ERROR_MESSAGES, error } from "#lib/stores/errors.ts";
+	import { keepChat, markAbandonedFirstChat } from "#lib/stores/abandonedChat.ts";
+	import { findCurrentModel } from "#lib/utils/models.ts";
+	import type { Message } from "#lib/types/Message.ts";
+	import { useConversationsStore } from "#lib/stores/conversations.svelte.ts";
+	import file2base64 from "#lib/utils/file2base64.ts";
+	import { isAudioAttachmentMime } from "#lib/constants/mime.ts";
+	import { addChildren } from "#lib/utils/tree/addChildren.ts";
+	import { addSibling } from "#lib/utils/tree/addSibling.ts";
 	import {
 		fetchMessageUpdates,
 		SendRefusedError,
 		resolveStreamingMode,
 		applyStreamingMode,
-	} from "$lib/utils/messageUpdates";
-	import { elicitationToResume } from "$lib/stores/elicitationResume";
-	import { consumeMessageUpdates } from "$lib/utils/consumeMessageUpdates";
+	} from "#lib/utils/messageUpdates.ts";
+	import { elicitationToResume } from "#lib/stores/elicitationResume.ts";
+	import { consumeMessageUpdates } from "#lib/utils/consumeMessageUpdates.ts";
 	import { v4 } from "uuid";
-	import { useSettingsStore } from "$lib/stores/settings.js";
+	import { useSettingsStore } from "#lib/stores/settings.ts";
 	import { browser } from "$app/environment";
-	import { reattachStream } from "$lib/utils/reattachStream";
-	import type { TreeNode, TreeId } from "$lib/utils/tree/tree";
+	import { reattachStream } from "#lib/utils/reattachStream.ts";
+	import type { TreeNode, TreeId } from "#lib/utils/tree/tree.d.ts";
 	import "katex/dist/katex.min.css";
-	import { updateDebouncer } from "$lib/utils/updates.js";
-	import { loading } from "$lib/stores/loading.js";
-	import { useActiveGenerationsStore } from "$lib/stores/activeGenerations.svelte";
-	import { streamStart } from "$lib/utils/haptics";
-	import { requireAuthUser } from "$lib/utils/auth.js";
+	import { updateDebouncer } from "#lib/utils/updates.ts";
+	import { loading } from "#lib/stores/loading.ts";
+	import { useActiveGenerationsStore } from "#lib/stores/activeGenerations.svelte.ts";
+	import { streamStart } from "#lib/utils/haptics.ts";
+	import { requireAuthUser } from "#lib/utils/auth.ts";
 	import {
 		isConversationGenerationActive,
 		isTurnSubscribable,
 		createReattachGuard,
 		streamErrorOf,
-	} from "$lib/utils/generationState";
-	import { noteServerNow } from "$lib/utils/clockSkew.svelte";
-	import { useAPIClient, handleResponse } from "$lib/APIClient";
-	import { trackAttachmentSource } from "$lib/utils/execution/attachmentMounts.svelte";
-	import { prunedVersions } from "$lib/stores/prunedVersions.svelte";
+	} from "#lib/utils/generationState.ts";
+	import { noteServerNow } from "#lib/utils/clockSkew.svelte.ts";
+	import { useAPIClient, handleResponse } from "#lib/APIClient.ts";
+	import { trackAttachmentSource } from "#lib/utils/execution/attachmentMounts.svelte.ts";
+	import { prunedVersions } from "#lib/stores/prunedVersions.svelte.ts";
 
 	let { data } = $props();
 

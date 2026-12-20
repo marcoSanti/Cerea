@@ -7,7 +7,7 @@ import {
 	findFileVersionsBySha,
 	withLiveRunFiles,
 } from "./fileArtifacts";
-import { MessageCodeExecutionUpdateType, MessageUpdateType } from "$lib/types/MessageUpdate";
+import { MessageCodeExecutionUpdateType, MessageUpdateType } from "#lib/types/MessageUpdate.ts";
 
 const resolved = (
 	executionId: string,

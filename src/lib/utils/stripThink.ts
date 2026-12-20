@@ -1,4 +1,4 @@
-import { thinkBlockCapturePattern, thinkBlockPattern } from "$lib/utils/thinkTags";
+import { thinkBlockCapturePattern, thinkBlockPattern } from "#lib/utils/thinkTags.ts";
 /**
  * Remove think blocks and their contents from model output.
  *

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, beforeAll } from "vitest";
-import { collections, ready } from "$lib/server/database";
-import { createTestUser, cleanupTestData } from "$lib/server/api/__tests__/testHelpers";
-import { testRequest } from "$lib/server/__tests__/testRequest";
+import { collections, ready } from "#lib/server/database.ts";
+import { createTestUser, cleanupTestData } from "#lib/server/api/__tests__/testHelpers.ts";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
 import { POST as legacySettingsPOST } from "./+server";
 
 /**

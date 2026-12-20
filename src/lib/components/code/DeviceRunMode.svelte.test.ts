@@ -1,10 +1,10 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { page } from "vitest/browser";
-import { renderWithApp, unmountRendered } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp, unmountRendered } from "#lib/components/__tests__/renderWithApp.ts";
 import DeviceRunMode from "./DeviceRunMode.svelte";
 import DeviceRunModeDialog from "./DeviceRunModeDialog.svelte";
-import { knownRunMode } from "$lib/galopinRunMode";
-import type { CodeDeviceView } from "$lib/server/codeDevices";
+import { knownRunMode } from "#lib/galopinRunMode.ts";
+import type { CodeDeviceView } from "#lib/server/codeDevices.ts";
 
 afterEach(async () => await unmountRendered());
 

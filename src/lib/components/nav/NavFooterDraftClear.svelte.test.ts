@@ -1,8 +1,8 @@
 import NavFooter from "./NavFooter.svelte";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
 import { page as browserPage } from "vitest/browser";
-import { chatDraftKey, codeDraftKey, writeComposerDraft } from "$lib/utils/composerDraft";
+import { chatDraftKey, codeDraftKey, writeComposerDraft } from "#lib/utils/composerDraft.ts";
 
 /**
  * Signing out clears this device's composer drafts first: on a shared

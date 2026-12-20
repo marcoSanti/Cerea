@@ -1,16 +1,18 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { MessageToolUpdateType, MessageUpdateType } from "$lib/types/MessageUpdate";
+import { MessageToolUpdateType, MessageUpdateType } from "#lib/types/MessageUpdate.ts";
 import { parseToolArguments } from "./toolArgs";
 import type { ExecuteToolCallsParams, NormalizedToolCall } from "./toolInvocation";
 
 const mcpMock = vi.hoisted(() => ({ callMcpTool: vi.fn() }));
 
-vi.mock("$lib/server/mcp/httpClient", () => ({
+vi.mock("#lib/server/mcp/httpClient.ts", () => ({
 	callMcpTool: mcpMock.callMcpTool,
 	getMcpToolTimeoutMs: () => 1_000,
 }));
-vi.mock("$lib/server/mcp/clientPool", () => ({ getClient: vi.fn(async () => ({})) }));
-vi.mock("$lib/server/mcp/apps/snapshot", () => ({ appSnapshotFor: vi.fn(async () => undefined) }));
+vi.mock("#lib/server/mcp/clientPool.ts", () => ({ getClient: vi.fn(async () => ({})) }));
+vi.mock("#lib/server/mcp/apps/snapshot.ts", () => ({
+	appSnapshotFor: vi.fn(async () => undefined),
+}));
 vi.mock("../../logger", () => ({
 	logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));

@@ -8,9 +8,9 @@
  * so a shared base's retrieval cost lands on whoever shares it, not on whoever
  * happened to ask.
  */
-import { gateway, GatewayCallFailed } from "$lib/server/gatewayServer";
-import { logger } from "$lib/server/logger";
-import { applyPrefix } from "$lib/embeddingPrefix";
+import { gateway, GatewayCallFailed } from "#lib/server/gatewayServer.ts";
+import { logger } from "#lib/server/logger.ts";
+import { applyPrefix } from "#lib/embeddingPrefix.ts";
 
 export interface Embedding {
 	index: number;

@@ -18,8 +18,8 @@ import {
 	SandboxError,
 	type SandboxClient,
 	type SandboxExecResult,
-} from "$lib/server/sandbox/client";
-import { MOUNT_ROOT, OUTPUT_ROOT } from "$lib/utils/execution/protocol";
+} from "#lib/server/sandbox/client.ts";
+import { MOUNT_ROOT, OUTPUT_ROOT } from "#lib/utils/execution/protocol.ts";
 import { outcomeFieldsSchema } from "./outcomeSchema";
 import {
 	BRIDGE_EXEC_EXTRA_SECONDS,

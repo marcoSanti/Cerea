@@ -3,21 +3,21 @@ import type { OpenAI } from "openai";
 
 const mocks = vi.hoisted(() => ({ callMcpTool: vi.fn() }));
 
-vi.mock("$lib/server/database", () => ({
+vi.mock("#lib/server/database.ts", () => ({
 	collections: { nestedAgentCalls: { insertMany: () => Promise.resolve({}) } },
 }));
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
-vi.mock("$lib/server/mcp/httpClient", () => ({
+vi.mock("#lib/server/mcp/httpClient.ts", () => ({
 	callMcpTool: mocks.callMcpTool,
 	getMcpToolTimeoutMs: () => 5_000,
 }));
-vi.mock("$lib/server/mcp/clientPool", () => ({ getClient: async () => ({}) }));
+vi.mock("#lib/server/mcp/clientPool.ts", () => ({ getClient: async () => ({}) }));
 // The administrator's instructions come from the deployment config; a stand-in
 // the cases below set.
 const admin = vi.hoisted(() => ({ text: "" }));
-vi.mock("$lib/server/config", () => ({
+vi.mock("#lib/server/config.ts", () => ({
 	config: new Proxy(
 		{},
 		{
@@ -45,7 +45,7 @@ const {
 import { UNTRUSTED_SYSTEM_LINE } from "../untrusted";
 import type { NestedAgentBuiltinTool, NestedAgentDeps } from "./nestedAgent";
 import type { BuiltinTool, BuiltinToolContext } from "./types";
-import type { MessageSubAgentUpdate } from "$lib/types/MessageUpdate";
+import type { MessageSubAgentUpdate } from "#lib/types/MessageUpdate.ts";
 
 type Req = {
 	model?: string;

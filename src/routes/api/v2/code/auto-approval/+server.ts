@@ -3,9 +3,9 @@
  * for this user, and the user's own per-class rows. No instructions, no model name.
  */
 import { error, type RequestHandler } from "@sveltejs/kit";
-import { superjsonResponse } from "$lib/server/api/utils/superjsonResponse";
-import { requireCodeAgents } from "$lib/server/codeDevices";
-import { autoApprovalAvailability } from "$lib/server/agentReview";
+import { superjsonResponse } from "#lib/server/api/utils/superjsonResponse.ts";
+import { requireCodeAgents } from "#lib/server/codeDevices.ts";
+import { autoApprovalAvailability } from "#lib/server/agentReview.ts";
 
 export const GET: RequestHandler = async ({ locals }) => {
 	await requireCodeAgents(locals);

@@ -17,14 +17,14 @@
  * deprecation line (`warnLegacyTranscription`); attachments never use it.
  */
 
-import { isQuotaError } from "$lib/server/gatewayErrors";
+import { isQuotaError } from "#lib/server/gatewayErrors.ts";
 import { createHash } from "node:crypto";
-import { config } from "$lib/server/config";
-import { collections } from "$lib/server/database";
-import { gateway, GatewayCallFailed, GatewayTimeout } from "$lib/server/gatewayServer";
-import { logger } from "$lib/server/logger";
-import type { ExtractionFailureKind } from "$lib/types/Message";
-import { LIVE_TRANSCRIPTION_FEATURE } from "$lib/types/liveTranscription";
+import { config } from "#lib/server/config.ts";
+import { collections } from "#lib/server/database.ts";
+import { gateway, GatewayCallFailed, GatewayTimeout } from "#lib/server/gatewayServer.ts";
+import { logger } from "#lib/server/logger.ts";
+import type { ExtractionFailureKind } from "#lib/types/Message.ts";
+import { LIVE_TRANSCRIPTION_FEATURE } from "#lib/types/liveTranscription.ts";
 
 /** The gateway's own upload cap (`GATEWAY_TRANSCRIPTION__MAX_UPLOAD_BYTES`, 25 MB by default). */
 export const TRANSCRIPTION_MAX_BYTES = 25 * 1024 * 1024;

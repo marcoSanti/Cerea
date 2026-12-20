@@ -4,26 +4,26 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
-import { cleanupTestData, createTestUser } from "$lib/server/api/__tests__/testHelpers";
+import { collections, ready } from "#lib/server/database.ts";
+import { cleanupTestData, createTestUser } from "#lib/server/api/__tests__/testHelpers.ts";
 
 const gateway = vi.hoisted(() => ({ on: true }));
-vi.mock("$lib/server/identity/gatewayLogin", async (original) => ({
-	...(await original<typeof import("$lib/server/identity/gatewayLogin")>()),
+vi.mock("#lib/server/identity/gatewayLogin.ts", async (original) => ({
+	...(await original<typeof import("#lib/server/identity/gatewayLogin.ts")>()),
 	isGatewayPreset: () => gateway.on,
 }));
 const limits = vi.hoisted(() => ({ enabled: true }));
-vi.mock("$lib/server/schedules/limits", async (original) => ({
-	...(await original<typeof import("$lib/server/schedules/limits")>()),
+vi.mock("#lib/server/schedules/limits.ts", async (original) => ({
+	...(await original<typeof import("#lib/server/schedules/limits.ts")>()),
 	schedulesEnabled: () => limits.enabled,
 }));
-vi.mock("$lib/server/models", () => ({
+vi.mock("#lib/server/models.ts", () => ({
 	models: [{ id: "test-model" }],
 	defaultModel: undefined,
 	validateModel: () => null,
 }));
 
-import "$lib/server/schedules/chatScheduleExecutor";
+import "#lib/server/schedules/chatScheduleExecutor.ts";
 import {
 	createScheduleFromApproval,
 	createScheduleTool,
@@ -32,8 +32,8 @@ import {
 	MAX_ASSISTANT_SCHEDULES_PER_HOUR,
 	SCHEDULE_TOOL_NAME,
 } from "./scheduleTool";
-import { saveGrant } from "$lib/server/schedules/grants";
-import { resumeParkedToolCall } from "$lib/server/mcp/resumeElicitation";
+import { saveGrant } from "#lib/server/schedules/grants.ts";
+import { resumeParkedToolCall } from "#lib/server/mcp/resumeElicitation.ts";
 
 await ready;
 

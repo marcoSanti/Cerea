@@ -1,9 +1,9 @@
 import { error, type RequestHandler } from "@sveltejs/kit";
-import { superjsonResponse } from "$lib/server/api/utils/superjsonResponse";
-import { requireAuth } from "$lib/server/api/utils/requireAuth";
-import { resolveConversation } from "$lib/server/api/utils/resolveConversation";
-import { collections } from "$lib/server/database";
-import { authCondition } from "$lib/server/auth";
+import { superjsonResponse } from "#lib/server/api/utils/superjsonResponse.ts";
+import { requireAuth } from "#lib/server/api/utils/requireAuth.ts";
+import { resolveConversation } from "#lib/server/api/utils/resolveConversation.ts";
+import { collections } from "#lib/server/database.ts";
+import { authCondition } from "#lib/server/auth.ts";
 import { ObjectId } from "mongodb";
 
 export const DELETE: RequestHandler = async ({ locals, params }) => {
@@ -44,7 +44,7 @@ export const DELETE: RequestHandler = async ({ locals, params }) => {
 	// re-indexes the remainder (or clears it, when nothing worth retrieving
 	// is left).
 	if ("projectId" in conversation && conversation.projectId) {
-		const { deleteDerived } = await import("$lib/server/knowledge/deleteDerived");
+		const { deleteDerived } = await import("#lib/server/knowledge/deleteDerived.ts");
 		await deleteDerived({ conversationId: new ObjectId(conversation._id) });
 	}
 

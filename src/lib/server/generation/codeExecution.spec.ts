@@ -1,8 +1,8 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import { submitCodeExecutionResult } from "./codeExecution";
-import type { CodeExecutionOutcome } from "$lib/types/ParkedCall";
+import type { CodeExecutionOutcome } from "#lib/types/ParkedCall.ts";
 
 const outcome: CodeExecutionOutcome = {
 	ok: true,

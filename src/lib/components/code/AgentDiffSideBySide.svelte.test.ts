@@ -12,7 +12,7 @@ const api = vi.hoisted(() => ({
 	writeWorkspaceFile: vi.fn(),
 	deleteWorkspaceFile: vi.fn(),
 }));
-vi.mock("$lib/codeApi", () => ({
+vi.mock("#lib/codeApi.ts", () => ({
 	CodeApiError: class CodeApiError extends Error {},
 	FileConflictError: class FileConflictError extends Error {},
 	...api,

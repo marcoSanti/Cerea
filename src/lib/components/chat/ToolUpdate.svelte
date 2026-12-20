@@ -1,15 +1,15 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import { formatNumber } from "$lib/i18n/format";
-	import { MessageToolUpdateType, type MessageToolUpdate } from "$lib/types/MessageUpdate";
+	import { m } from "#lib/paraglide/messages.js";
+	import { formatNumber } from "#lib/i18n/format.ts";
+	import { MessageToolUpdateType, type MessageToolUpdate } from "#lib/types/MessageUpdate.ts";
 	import {
 		isMessageToolCallUpdate,
 		isMessageToolErrorUpdate,
 		isMessageToolProgressUpdate,
 		isMessageToolResultUpdate,
-	} from "$lib/utils/messageUpdates";
-	import { formatToolProgressCount, formatToolProgressLines } from "$lib/utils/toolProgress";
-	import { ToolResultStatus, type ToolFront } from "$lib/types/Tool";
+	} from "#lib/utils/messageUpdates.ts";
+	import { formatToolProgressCount, formatToolProgressLines } from "#lib/utils/toolProgress.ts";
+	import { ToolResultStatus, type ToolFront } from "#lib/types/Tool.ts";
 	import { page } from "$app/state";
 	import { base } from "$app/paths";
 	import LucideChevronRight from "~icons/lucide/chevron-right";
@@ -17,7 +17,7 @@
 	import LucideWrench from "~icons/lucide/wrench";
 	import LucidePlug from "~icons/lucide/plug";
 	import BlockWrapper from "./BlockWrapper.svelte";
-	import { coordinationCall, getCodeSessionLinks } from "$lib/utils/codeSessionLinks";
+	import { coordinationCall, getCodeSessionLinks } from "#lib/utils/codeSessionLinks.ts";
 	import ImageLightbox from "./ImageLightbox.svelte";
 	import ToolAppView from "./ToolAppView.svelte";
 

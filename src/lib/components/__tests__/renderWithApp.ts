@@ -16,8 +16,8 @@ import {
 
 type Props<C extends Component> = NonNullable<ComponentOptions<C>["props"]>;
 
-import { getConfigManager } from "$lib/utils/PublicConfig.svelte";
-import { ARTIFACTS_CONTEXT_KEY, type ArtifactsContext } from "$lib/utils/artifactsContext";
+import { getConfigManager } from "#lib/utils/PublicConfig.svelte.ts";
+import { ARTIFACTS_CONTEXT_KEY, type ArtifactsContext } from "#lib/utils/artifactsContext.ts";
 import { navigation, setPage, type AppPageOverrides } from "./appMocks";
 
 export { setPage } from "./appMocks";

@@ -1,4 +1,4 @@
-import type { AgentUsageUpdate } from "$lib/types/CodeAgent";
+import type { AgentUsageUpdate } from "#lib/types/CodeAgent.ts";
 
 type Usage = AgentUsageUpdate["usage"];
 

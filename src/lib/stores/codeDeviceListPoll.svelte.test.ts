@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("$lib/codeApi", async () => {
-	const actual = await vi.importActual<typeof import("$lib/codeApi")>("$lib/codeApi");
+vi.mock("#lib/codeApi.ts", async () => {
+	const actual = await vi.importActual<typeof import("#lib/codeApi.ts")>("#lib/codeApi.ts");
 	return { ...actual, listDevices: vi.fn(async () => ({ devices: [] })), loadCodeStatus: vi.fn() };
 });
 
-import { listDevices } from "$lib/codeApi";
+import { listDevices } from "#lib/codeApi.ts";
 import { codeDeviceList, useCodeDevicePoll } from "./codeDeviceList.svelte";
 
 let hidden = false;

@@ -14,17 +14,17 @@
 
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { z } from "zod";
-import { collections } from "$lib/server/database";
-import { KnowledgeError, validateEmbeddingChoice } from "$lib/server/knowledge/service";
-import { rejectMemoryBases } from "$lib/server/knowledge/memoryBases";
+import { collections } from "#lib/server/database.ts";
+import { KnowledgeError, validateEmbeddingChoice } from "#lib/server/knowledge/service.ts";
+import { rejectMemoryBases } from "#lib/server/knowledge/memoryBases.ts";
 import {
 	assertOwnerCanReadLinks,
 	knowledgeBaseId,
 	listProjects,
 	projectView,
 	viewerPrincipals,
-} from "$lib/server/projects";
-import type { Project } from "$lib/types/Project";
+} from "#lib/server/projects.ts";
+import type { Project } from "#lib/types/Project.ts";
 import { ObjectId } from "mongodb";
 
 const create = z.object({

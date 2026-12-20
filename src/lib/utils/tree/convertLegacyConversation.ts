@@ -1,5 +1,5 @@
-import type { Conversation } from "$lib/types/Conversation";
-import type { Message } from "$lib/types/Message";
+import type { Conversation } from "#lib/types/Conversation.ts";
+import type { Message } from "#lib/types/Message.ts";
 import { v4 } from "uuid";
 
 export function convertLegacyConversation(

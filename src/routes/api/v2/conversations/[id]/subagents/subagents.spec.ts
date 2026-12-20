@@ -1,15 +1,15 @@
 /** "Continue in background" over HTTP (ADR 0143): who may move a working sub-agent. */
 import { ObjectId } from "mongodb";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { collections, ready } from "$lib/server/database";
-import { cleanupTestData, createTestUser } from "$lib/server/api/__tests__/testHelpers";
-import { testRequest } from "$lib/server/__tests__/testRequest";
+import { collections, ready } from "#lib/server/database.ts";
+import { cleanupTestData, createTestUser } from "#lib/server/api/__tests__/testHelpers.ts";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
 import {
 	registerLiveSubAgent,
 	unregisterLiveSubAgent,
 	type HandoffAnswer,
 	type LiveSubAgent,
-} from "$lib/server/backgroundTasks/liveSubAgents";
+} from "#lib/server/backgroundTasks/liveSubAgents.ts";
 import { POST } from "./[uuid]/background/+server";
 
 type Person = Awaited<ReturnType<typeof createTestUser>>;

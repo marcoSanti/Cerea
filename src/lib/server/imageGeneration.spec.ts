@@ -14,10 +14,10 @@ const { post, get, contentFetch, store, state } = vi.hoisted(() => ({
 	},
 }));
 
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
-vi.mock("$lib/server/config", () => ({
+vi.mock("#lib/server/config.ts", () => ({
 	config: new Proxy(
 		{},
 		{
@@ -29,7 +29,7 @@ vi.mock("$lib/server/config", () => ({
 		}
 	),
 }));
-vi.mock("$lib/server/database", () => ({
+vi.mock("#lib/server/database.ts", () => ({
 	collections: {
 		// The files this turn already made, by name (`freeNameThisTurn`).
 		codeExecutionOutputs: {
@@ -46,9 +46,9 @@ vi.mock("$lib/server/database", () => ({
 		},
 	},
 }));
-vi.mock("$lib/server/execution/deliverables", () => ({ storeDeliverable: store }));
-vi.mock("$lib/server/urlSafety", () => ({ contentFetch }));
-vi.mock("$lib/server/gatewayServer", async () => {
+vi.mock("#lib/server/execution/deliverables.ts", () => ({ storeDeliverable: store }));
+vi.mock("#lib/server/urlSafety.ts", () => ({ contentFetch }));
+vi.mock("#lib/server/gatewayServer.ts", async () => {
 	class GatewayCallFailed extends Error {
 		constructor(
 			readonly status: number,
@@ -66,7 +66,7 @@ vi.mock("$lib/server/gatewayServer", async () => {
 	return { gateway: { get, post }, GatewayCallFailed, GatewayTimeout };
 });
 
-import { GatewayCallFailed, GatewayTimeout } from "$lib/server/gatewayServer";
+import { GatewayCallFailed, GatewayTimeout } from "#lib/server/gatewayServer.ts";
 import {
 	MAX_IMAGE_BYTES,
 	clearImageModelCache,

@@ -17,7 +17,7 @@
  */
 
 /** A server name as `mcp.json` allows it (PROTOCOL.md §10.1). */
-import { isPlaywrightConfig } from "$lib/server/browser/playwrightHints";
+import { isPlaywrightConfig } from "#lib/server/browser/playwrightHints.ts";
 
 export const LOCAL_SERVER_NAME = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
 const OBJECT_ID = /^[0-9a-f]{24}$/;

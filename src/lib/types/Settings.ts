@@ -1,12 +1,12 @@
-import { defaultModel } from "$lib/server/models";
-import type { Accent, Background, Sidebar } from "$lib/utils/palettes";
-import type { PushEventPrefs } from "$lib/utils/pushEvents";
+import { defaultModel } from "#lib/server/models.ts";
+import type { Accent, Background, Sidebar } from "#lib/utils/palettes.ts";
+import type { PushEventPrefs } from "#lib/utils/pushEvents.ts";
 import type { Timestamps } from "./Timestamps";
 import type { User } from "./User";
 
 export type StreamingMode = "raw" | "smooth";
-export type { ReasoningEffort } from "$lib/utils/reasoningEfforts";
-import type { ReasoningEffort } from "$lib/utils/reasoningEfforts";
+export type { ReasoningEffort } from "#lib/utils/reasoningEfforts.ts";
+import type { ReasoningEffort } from "#lib/utils/reasoningEfforts.ts";
 
 export interface Settings extends Timestamps {
 	userId?: User["_id"];
@@ -99,7 +99,7 @@ export interface Settings extends Timestamps {
 
 	/**
 	 * Whether standing personal facts are kept and carried into every
-	 * conversation (see `$lib/types/Memory`). Off by default and stored as
+	 * conversation (see `#lib/types/Memory.ts`). Off by default and stored as
 	 * absent, the same judgement `Project.indexPastChats` makes: memory
 	 * writes things somebody said into a store that outlives the
 	 * conversation, and that is a decision worth making rather than
@@ -176,14 +176,14 @@ export interface Settings extends Timestamps {
 
 	/**
 	 * The person's colour choices (Settings → Appearance), applied as
-	 * `data-accent` / `data-sidebar` / `data-background` on `<html>` — see `$lib/utils/palettes`.
+	 * `data-accent` / `data-sidebar` / `data-background` on `<html>` — see `#lib/utils/palettes.ts`.
 	 * Absent means the default (blue). Stored on the account, not in
 	 * the browser, so they follow the person across devices.
 	 */
 	accent?: Accent;
 	/**
 	 * The person's chosen language (a Paraglide locale tag, e.g. "en"). Absent means
-	 * "no choice": the cookie, then Accept-Language, then English (`$lib/i18n/resolve`).
+	 * "no choice": the cookie, then Accept-Language, then English (`#lib/i18n/resolve.ts`).
 	 */
 	locale?: string;
 	/** Sidebar surface and the main-area background (Settings → Appearance). Absent means flat / none. */

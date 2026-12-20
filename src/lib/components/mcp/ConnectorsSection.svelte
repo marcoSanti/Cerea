@@ -15,13 +15,13 @@
 	saying how it went.
 -->
 <script lang="ts">
-	import { ConnectorNameTakenError } from "$lib/utils/connectorName";
-	import { delayedLoading } from "$lib/utils/delayedLoading.svelte";
-	import SkeletonBusy from "$lib/components/skeleton/SkeletonBusy.svelte";
-	import SkeletonCard from "$lib/components/skeleton/SkeletonCard.svelte";
+	import { ConnectorNameTakenError } from "#lib/utils/connectorName.ts";
+	import { delayedLoading } from "#lib/utils/delayedLoading.svelte.ts";
+	import SkeletonBusy from "#lib/components/skeleton/SkeletonBusy.svelte";
+	import SkeletonCard from "#lib/components/skeleton/SkeletonCard.svelte";
 	import ScopesField from "./ScopesField.svelte";
-	import * as s from "$lib/components/overlay/styles";
-	import { m } from "$lib/paraglide/messages";
+	import * as s from "#lib/components/overlay/styles.ts";
+	import { m } from "#lib/paraglide/messages.js";
 	import { base } from "$app/paths";
 	import { page } from "$app/state";
 	import { onMount } from "svelte";
@@ -33,22 +33,22 @@
 	import LucideLogIn from "~icons/lucide/log-in";
 	import LucidePencil from "~icons/lucide/pencil";
 	import LucidePlug from "~icons/lucide/plug";
-	import Switch from "$lib/components/Switch.svelte";
-	import Rich from "$lib/i18n/Rich.svelte";
+	import Switch from "#lib/components/Switch.svelte";
+	import Rich from "#lib/i18n/Rich.svelte";
 	import ServerCardFrame from "./ServerCardFrame.svelte";
 	import ConnectorTools from "./ConnectorTools.svelte";
 	import ServerCard from "./ServerCard.svelte";
-	import { getMcpServerFaviconUrl } from "$lib/utils/favicon";
-	import { allMcpServers } from "$lib/stores/mcpServers";
-	import type { MCPServer } from "$lib/types/Tool";
+	import { getMcpServerFaviconUrl } from "#lib/utils/favicon.ts";
+	import { allMcpServers } from "#lib/stores/mcpServers.ts";
+	import type { MCPServer } from "#lib/types/Tool.ts";
 	import ConnectorDetailSheet from "./ConnectorDetailSheet.svelte";
-	import type { McpConnectorView } from "$lib/types/McpConnector";
+	import type { McpConnectorView } from "#lib/types/McpConnector.ts";
 	import {
 		connectors,
 		connectorsLoaded,
 		refreshConnectors,
 		setConnectorEnabled,
-	} from "$lib/stores/mcpConnectors";
+	} from "#lib/stores/mcpConnectors.ts";
 
 	// The list lives in a store rather than here, because the composer's MCP
 	// badge and the conversation POST both need to know which connectors are

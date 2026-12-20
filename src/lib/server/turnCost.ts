@@ -14,8 +14,8 @@
  * Gateway-nulls rule: every field parsed from the gateway is `.nullish()`.
  */
 import { z } from "zod";
-import { gateway, GatewayCallFailed } from "$lib/server/gatewayServer";
-import { logger } from "$lib/server/logger";
+import { gateway, GatewayCallFailed } from "#lib/server/gatewayServer.ts";
+import { logger } from "#lib/server/logger.ts";
 
 export const USAGE_TAG_HEADER = "x-pystino-tag";
 

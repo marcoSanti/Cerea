@@ -13,7 +13,7 @@
  */
 import { createHash } from "node:crypto";
 import { fileTypeFromBuffer } from "file-type";
-import { maxAttachmentBytesFor } from "$lib/constants/mime";
+import { maxAttachmentBytesFor } from "#lib/constants/mime.ts";
 import {
 	directOcrConfigured,
 	documentMime,
@@ -22,9 +22,9 @@ import {
 	readerSelectsPages,
 	resolvedReader,
 	NO_READER_MESSAGE,
-} from "$lib/server/files/extractDocument";
-import { pdfPageCount } from "$lib/server/files/pdfPageCount";
-import type { ExtractionFailureKind, WithheldByPrivacy } from "$lib/types/Message";
+} from "#lib/server/files/extractDocument.ts";
+import { pdfPageCount } from "#lib/server/files/pdfPageCount.ts";
+import type { ExtractionFailureKind, WithheldByPrivacy } from "#lib/types/Message.ts";
 
 /** Pages one standalone read may name (a range, not a loop guard: the reader bills per page). */
 export const EXTRACT_MAX_SELECTED_PAGES = 500;

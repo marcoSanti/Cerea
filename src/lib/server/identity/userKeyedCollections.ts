@@ -49,18 +49,21 @@
  * at all, so this only matters for the (not yet built) erasure endpoint.
  */
 
-import { dropGrant } from "$lib/server/schedules/grants";
-import { dropScheduleCount } from "$lib/server/schedules/slots";
+import { dropGrant } from "#lib/server/schedules/grants.ts";
+import { dropScheduleCount } from "#lib/server/schedules/slots.ts";
 import type { Collection, Document, ObjectId } from "mongodb";
 
-import { collections, Database } from "$lib/server/database";
-import { deleteConversationAttachments } from "$lib/server/files/deleteConversationAttachments";
-import { conversationSourceRef, deleteDerived } from "$lib/server/knowledge/deleteDerived";
-import { deleteAttachmentsByPrefix } from "$lib/server/files/attachmentStore";
-import { deleteProjectDocuments } from "$lib/server/projectDocuments";
-import { releasePreviewOwners, releasePreviewOwnerStrings } from "$lib/server/office/previewStore";
-import { legacyShares } from "$lib/server/legacyShares";
-import { toolRunOwnerKey } from "$lib/server/tools/runs";
+import { collections, Database } from "#lib/server/database.ts";
+import { deleteConversationAttachments } from "#lib/server/files/deleteConversationAttachments.ts";
+import { conversationSourceRef, deleteDerived } from "#lib/server/knowledge/deleteDerived.ts";
+import { deleteAttachmentsByPrefix } from "#lib/server/files/attachmentStore.ts";
+import { deleteProjectDocuments } from "#lib/server/projectDocuments.ts";
+import {
+	releasePreviewOwners,
+	releasePreviewOwnerStrings,
+} from "#lib/server/office/previewStore.ts";
+import { legacyShares } from "#lib/server/legacyShares.ts";
+import { toolRunOwnerKey } from "#lib/server/tools/runs.ts";
 
 export type MergeRuleKind =
 	| "reassign"
@@ -748,11 +751,11 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		// One per user (ADR 0130). The stray's environment is dropped on a merge and the target's kept;
 		// the container and its volume are the manager's, removed best-effort by `deleteCloudEnvironmentFor`.
 		merge: async (stray) => {
-			const { deleteCloudEnvironmentFor } = await import("$lib/server/code/cloud/environments");
+			const { deleteCloudEnvironmentFor } = await import("#lib/server/code/cloud/environments.ts");
 			return deleteCloudEnvironmentFor(stray);
 		},
 		erase: async (userId) => {
-			const { deleteCloudEnvironmentFor } = await import("$lib/server/code/cloud/environments");
+			const { deleteCloudEnvironmentFor } = await import("#lib/server/code/cloud/environments.ts");
 			return deleteCloudEnvironmentFor(userId);
 		},
 	},

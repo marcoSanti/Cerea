@@ -18,7 +18,7 @@ const { searchBaseMock, callerFromMock, knowledgeSwitch } = vi.hoisted(() => ({
 	knowledgeSwitch: { on: true },
 }));
 
-vi.mock("$lib/server/knowledge/service", () => ({
+vi.mock("#lib/server/knowledge/service.ts", () => ({
 	searchBase: searchBaseMock,
 	callerFrom: callerFromMock,
 	reachableStores: vi.fn(),
@@ -27,15 +27,19 @@ vi.mock("$lib/server/knowledge/service", () => ({
 // The deployment switch, controllable per test while everything else resolves
 // through the real helper. On by default, matching an unset
 // CHAT_KNOWLEDGE_ENABLED.
-vi.mock("$lib/server/knowledgeEnabled", () => ({
+vi.mock("#lib/server/knowledgeEnabled.ts", () => ({
 	knowledgeEnabled: () => knowledgeSwitch.on,
 }));
 
-import { projectContext, projectContextParts, DEFAULT_RETRIEVAL_LIMIT } from "$lib/server/projects";
-import type { Project } from "$lib/types/Project";
+import {
+	projectContext,
+	projectContextParts,
+	DEFAULT_RETRIEVAL_LIMIT,
+} from "#lib/server/projects.ts";
+import type { Project } from "#lib/types/Project.ts";
 
 beforeAll(async () => {
-	const { ready } = await import("$lib/server/database");
+	const { ready } = await import("#lib/server/database.ts");
 	await ready;
 }, 30000);
 
@@ -223,7 +227,7 @@ describe("projectContext with conversation-attached bases", () => {
 		});
 		// No file in the space (rows left by a later describe's earlier run are cleared).
 		await (
-			await import("$lib/server/database")
+			await import("#lib/server/database.ts")
 		).collections.knowledgeDocuments.deleteMany({
 			storeId: new ObjectId("d1d1d1d1d1d1d1d1d1d1d1d1"),
 		});
@@ -265,7 +269,7 @@ describe("projectContext: the levels, in order", () => {
 	const spaceId = new ObjectId("d1d1d1d1d1d1d1d1d1d1d1d1");
 
 	async function seedFile(over: Record<string, unknown>) {
-		const database = await import("$lib/server/database");
+		const database = await import("#lib/server/database.ts");
 		await database.collections.knowledgeDocuments.insertOne({
 			_id: new ObjectId(),
 			storeId: spaceId,
@@ -282,7 +286,7 @@ describe("projectContext: the levels, in order", () => {
 	}
 
 	beforeEach(async () => {
-		const database = await import("$lib/server/database");
+		const database = await import("#lib/server/database.ts");
 		await database.ready;
 		const collections = database.collections;
 		await collections.projects.deleteMany({ _id: projectId });
@@ -351,7 +355,7 @@ describe("projectContext: the levels, in order", () => {
 	});
 
 	async function build(user: ObjectId, forProject?: boolean, conversationId?: ObjectId) {
-		const database = await import("$lib/server/database");
+		const database = await import("#lib/server/database.ts");
 		await database.ready;
 		const collections = database.collections;
 		const project = forProject
@@ -387,7 +391,7 @@ describe("projectContext: the levels, in order", () => {
 			groups: [],
 			isAdmin: false,
 		});
-		const database = await import("$lib/server/database");
+		const database = await import("#lib/server/database.ts");
 		await database.collections.vectorStores.insertOne({
 			_id: spaceId,
 			name: "space",
@@ -418,7 +422,7 @@ describe("projectContext: the levels, in order", () => {
 	});
 
 	it("never returns past-chat transcripts in the prompt, with the switch on or off (ADR 0139)", async () => {
-		const database = await import("$lib/server/database");
+		const database = await import("#lib/server/database.ts");
 		for (const indexPastChats of [true, false]) {
 			await database.collections.projects.updateOne(
 				{ _id: projectId },
@@ -438,7 +442,7 @@ describe("projectContext: the levels, in order", () => {
 			searchBaseMock.mockClear();
 			const context = await projectContext({
 				project: (await (
-					await import("$lib/server/database")
+					await import("#lib/server/database.ts")
 				).collections.projects.findOne({
 					_id: projectId,
 				})) as never,
@@ -458,7 +462,7 @@ describe("projectContext: the levels, in order", () => {
 	});
 
 	it("does not search a space that holds no file", async () => {
-		const database = await import("$lib/server/database");
+		const database = await import("#lib/server/database.ts");
 		await database.collections.projects.updateOne(
 			{ _id: projectId },
 			{ $set: { indexPastChats: false } }
@@ -485,7 +489,7 @@ describe("projectContext never searches a memory base as an attached base", () =
 	it("skips a memory base found in the project's or the conversation's list", async () => {
 		const memoryOfOther = "d1d1d1d1d1d1d1d1d1d1d1d1";
 		const ordinary = "e1e1e1e1e1e1e1e1e1e1e1e1";
-		const database = await import("$lib/server/database");
+		const database = await import("#lib/server/database.ts");
 		await database.ready;
 		const collections = database.collections;
 		const other = makeProject({ name: "Other", memoryBaseId: memoryOfOther });

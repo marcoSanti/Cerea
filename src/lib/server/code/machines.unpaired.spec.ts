@@ -9,16 +9,17 @@ import { WebSocketServer } from "ws";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const observed = vi.hoisted(() => vi.fn());
-vi.mock("$lib/server/push/watch", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/server/push/watch")>()),
+vi.mock("#lib/server/push/watch.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/server/push/watch.ts")>()),
 	observeMachineEvent: observed,
 }));
 
-const { ready } = await import("$lib/server/database");
-const { createTestUser, cleanupTestData } = await import("$lib/server/api/__tests__/testHelpers");
+const { ready } = await import("#lib/server/database.ts");
+const { createTestUser, cleanupTestData } =
+	await import("#lib/server/api/__tests__/testHelpers.ts");
 type TestUser = Awaited<ReturnType<typeof createTestUser>>;
-const { testRequest } = await import("$lib/server/__tests__/testRequest");
-const { acceptMachineConnection, MachineLink } = await import("$lib/server/code/machines");
+const { testRequest } = await import("#lib/server/__tests__/testRequest.ts");
+const { acceptMachineConnection, MachineLink } = await import("#lib/server/code/machines.ts");
 const { FakeMachine } = await import("../../../../tests/fake-machine");
 const { PATCH: devicesPATCH } = await import("../../../routes/api/v2/code/devices/+server");
 
@@ -127,7 +128,7 @@ describe("a connectors machine that gains coding agents (same machine id)", () =
 		open.push(first);
 		const hello1 = await first.hello();
 		expect(hello1.status).toBe("pending");
-		const { collections } = await import("$lib/server/database");
+		const { collections } = await import("#lib/server/database.ts");
 		await collections.codeDevices.updateOne(
 			{ _id: new (await import("mongodb")).ObjectId(hello1.deviceId) },
 			{ $set: { status: "paired", pairedAt: new Date() } }
@@ -181,7 +182,7 @@ describe("a connectors machine that gains coding agents (same machine id)", () =
 		);
 		open.push(a);
 		const h1 = await a.hello();
-		const { collections } = await import("$lib/server/database");
+		const { collections } = await import("#lib/server/database.ts");
 		const { ObjectId } = await import("mongodb");
 		await collections.codeDevices.updateOne(
 			{ _id: new ObjectId(h1.deviceId) },

@@ -6,18 +6,18 @@
  */
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { z } from "zod";
-import { requireAdmin } from "$lib/server/admin";
-import { logger } from "$lib/server/logger";
-import { SettingsInvalid, autoPermissionsEnabled } from "$lib/server/agentReview";
-import { probeDecisionModels } from "$lib/server/agentReviewModels";
-import { getChatToolAutoConfig, saveChatToolAutoConfig } from "$lib/server/review/chatTools";
+import { requireAdmin } from "#lib/server/admin.ts";
+import { logger } from "#lib/server/logger.ts";
+import { SettingsInvalid, autoPermissionsEnabled } from "#lib/server/agentReview.ts";
+import { probeDecisionModels } from "#lib/server/agentReviewModels.ts";
+import { getChatToolAutoConfig, saveChatToolAutoConfig } from "#lib/server/review/chatTools.ts";
 import {
 	CHAT_DEFAULT_INSTRUCTIONS,
 	CHAT_FRAME_TOP,
 	TRAILER,
 	shownChatPolicy,
-} from "$lib/server/review/policyText";
-import { INSTRUCTIONS_MAX, THRESHOLD_MAX, THRESHOLD_MIN } from "$lib/types/AgentReview";
+} from "#lib/server/review/policyText.ts";
+import { INSTRUCTIONS_MAX, THRESHOLD_MAX, THRESHOLD_MIN } from "#lib/types/AgentReview.ts";
 
 const body = z.object({
 	mode: z.enum(["allow", "auto"]),

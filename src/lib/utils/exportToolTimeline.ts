@@ -1,11 +1,11 @@
-import type { Message } from "$lib/types/Message";
+import type { Message } from "#lib/types/Message.ts";
 import {
 	MessageCodeExecutionUpdateType,
 	MessageToolUpdateType,
 	MessageUpdateType,
 	type MessageUpdate,
-} from "$lib/types/MessageUpdate";
-import { ToolResultStatus } from "$lib/types/Tool";
+} from "#lib/types/MessageUpdate.ts";
+import { ToolResultStatus } from "#lib/types/Tool.ts";
 
 /**
  * What a conversation export says about the tool calls of one assistant turn.

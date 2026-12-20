@@ -3,7 +3,7 @@ import { buildToolPreprompt, GATE_TOOL_NAMES, MODEL_GUIDANCE } from "./toolPromp
 import { GENERATE_IMAGE_TOOL_NAME } from "../builtinTools/generateImageTool";
 import { LOAD_TOOLS_TOOL_NAME } from "../builtinTools/loadToolsTool";
 import { ARTIFACT_TOOL_RULE } from "../artifacts";
-import type { OpenAiTool } from "$lib/server/mcp/tools";
+import type { OpenAiTool } from "#lib/server/mcp/tools.ts";
 
 const tool = (name: string): OpenAiTool =>
 	({

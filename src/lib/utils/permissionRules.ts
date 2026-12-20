@@ -2,7 +2,7 @@
  * The machine's limits as the Permissions sheet and the approval cards read them: the ceiling
  * (`permission.max` in the machine's hello) per permission key, Nothing here writes anything.
  */
-import type { PermissionRule, PermissionRulesResult, Policy } from "$lib/types/machineProtocol";
+import type { PermissionRule, PermissionRulesResult, Policy } from "#lib/types/machineProtocol.ts";
 
 export type RuleAction = PermissionRule["action"];
 

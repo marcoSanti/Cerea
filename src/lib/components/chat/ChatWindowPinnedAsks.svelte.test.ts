@@ -3,13 +3,13 @@ import { renderWithApp } from "../__tests__/renderWithApp";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { writable } from "svelte/store";
 import { page as browserPage } from "vitest/browser";
-import { CONVERSATIONS_CONTEXT_KEY } from "$lib/stores/conversations.svelte";
-import { sidePane } from "$lib/stores/sidePane.svelte";
-import { codeDeviceList } from "$lib/stores/codeDeviceList.svelte";
-import { codeReauth, resetCodeReauth } from "$lib/stores/codeReauth.svelte";
-import { clearPending } from "$lib/stores/codeNeedsYou.svelte";
-import NeedsYouShell from "$lib/components/code/NeedsYouShell.svelte";
-import { MessageUpdateType } from "$lib/types/MessageUpdate";
+import { CONVERSATIONS_CONTEXT_KEY } from "#lib/stores/conversations.svelte.ts";
+import { sidePane } from "#lib/stores/sidePane.svelte.ts";
+import { codeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
+import { codeReauth, resetCodeReauth } from "#lib/stores/codeReauth.svelte.ts";
+import { clearPending } from "#lib/stores/codeNeedsYou.svelte.ts";
+import NeedsYouShell from "#lib/components/code/NeedsYouShell.svelte";
+import { MessageUpdateType } from "#lib/types/MessageUpdate.ts";
 
 // Same mocks as ChatWindowSendFailed.svelte.test.ts: ChatWindow reaches the MCP stores,
 // which read `$env/dynamic/public` and kick off a module-scope
@@ -18,7 +18,7 @@ import { MessageUpdateType } from "$lib/types/MessageUpdate";
 vi.mock("$env/dynamic/public", () => ({
 	env: { PUBLIC_APP_ASSETS: "chatui", PUBLIC_APP_NAME: "chat-ui" },
 }));
-vi.mock("$lib/stores/mcpServers", async () => {
+vi.mock("#lib/stores/mcpServers.ts", async () => {
 	const { writable, derived } = await import("svelte/store");
 	const { vi } = await import("vitest");
 	const allMcpServers = writable([]);
@@ -37,7 +37,7 @@ vi.mock("$lib/stores/mcpServers", async () => {
 		healthCheckServer: vi.fn(async () => ({ status: "unknown" })),
 	};
 });
-vi.mock("$lib/stores/mcpConnectors", async () => {
+vi.mock("#lib/stores/mcpConnectors.ts", async () => {
 	const { writable, derived } = await import("svelte/store");
 	const connectors = writable([]);
 	const selectedConnectorIds = writable(new Set<string>());
@@ -62,8 +62,8 @@ vi.mock("$lib/stores/mcpConnectors", async () => {
 });
 
 const fake = vi.hoisted(() => ({ calls: [] as unknown[][] }));
-vi.mock("$lib/codeApi", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/codeApi")>()),
+vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/codeApi.ts")>()),
 	listDevices: async () => ({
 		devices: [{ id: "d1", name: "Box", status: "paired", online: true }],
 	}),
@@ -106,7 +106,7 @@ vi.mock("$lib/codeApi", async (importOriginal) => ({
 	},
 	getAgent: async () => ({ agent: { permissionMode: "allow" } }),
 }));
-vi.mock("$lib/codeAgentStream", () => ({
+vi.mock("#lib/codeAgentStream.ts", () => ({
 	agentStreamUrl: () => "",
 	async *codeAgentStream(_d: string, _a: string, signal: AbortSignal) {
 		await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve()));

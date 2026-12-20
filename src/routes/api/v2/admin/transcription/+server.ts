@@ -6,8 +6,8 @@
  */
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 
-import { requireAdmin } from "$lib/server/admin";
-import { logger } from "$lib/server/logger";
+import { requireAdmin } from "#lib/server/admin.ts";
+import { logger } from "#lib/server/logger.ts";
 import {
 	envTranscriptionModel,
 	listTranscriptionModels,
@@ -15,7 +15,7 @@ import {
 	resolveTranscription,
 	storedTranscriptionModel,
 	writeTranscriptionModel,
-} from "$lib/server/transcription";
+} from "#lib/server/transcription.ts";
 
 async function status(token: string | undefined) {
 	const probe = token

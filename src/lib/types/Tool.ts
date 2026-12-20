@@ -1,4 +1,4 @@
-import type { McpAppSnapshot } from "$lib/utils/mcpApp";
+import type { McpAppSnapshot } from "#lib/utils/mcpApp.ts";
 
 export enum ToolResultStatus {
 	Success = "success",

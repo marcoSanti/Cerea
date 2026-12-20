@@ -4,9 +4,9 @@
 	no machine row yet, and under the row of one that is starting again.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import LucideCheck from "~icons/lucide/check";
-	import { CLOUD_STEPS, type CloudStep } from "$lib/utils/cloudEnvironmentSteps";
+	import { CLOUD_STEPS, type CloudStep } from "#lib/utils/cloudEnvironmentSteps.ts";
 
 	interface Props {
 		step: CloudStep;

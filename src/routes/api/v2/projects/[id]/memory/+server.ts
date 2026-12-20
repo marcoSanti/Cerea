@@ -5,7 +5,7 @@
  * shared with — and to nobody else. Access is the same `projectAccess` check
  * every other project route uses, and a project the caller cannot see answers
  * 404, not 403, for the reason that function gives. Unlike the project's own
- * settings, notes are not owner-only: see `$lib/types/ProjectMemory`.
+ * settings, notes are not owner-only: see `#lib/types/ProjectMemory.ts`.
  *
  * The deployment flag (`CHAT_MEMORY_ENABLED`) is re-checked here rather than
  * trusted from the UI hiding the tab.
@@ -13,14 +13,14 @@
 
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { z } from "zod";
-import { memoryEnabled } from "$lib/server/memoryEnabled";
+import { memoryEnabled } from "#lib/server/memoryEnabled.ts";
 import {
 	MemoryValidationError,
 	projectMemoryViews,
 	rememberForProject,
 	PROJECT_MEMORY_TEXT_MAX_CHARS,
-} from "$lib/server/memory/service";
-import { projectAccess, viewerPrincipals } from "$lib/server/projects";
+} from "#lib/server/memory/service.ts";
+import { projectAccess, viewerPrincipals } from "#lib/server/projects.ts";
 
 const create = z.object({
 	text: z.string().trim().min(1).max(PROJECT_MEMORY_TEXT_MAX_CHARS),

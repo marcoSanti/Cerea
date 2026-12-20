@@ -4,10 +4,10 @@
 	tool), read from the timeline by the caller and handed in.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import type { MessagePlanUpdate } from "$lib/types/MessageUpdate";
-	import { TASKS_COMPLETED_FOLD_ABOVE, planProgress } from "$lib/utils/codeTasks";
-	import PlanSteps from "$lib/components/chat/PlanSteps.svelte";
+	import { m } from "#lib/paraglide/messages.js";
+	import type { MessagePlanUpdate } from "#lib/types/MessageUpdate.ts";
+	import { TASKS_COMPLETED_FOLD_ABOVE, planProgress } from "#lib/utils/codeTasks.ts";
+	import PlanSteps from "#lib/components/chat/PlanSteps.svelte";
 	import LucideChevronRight from "~icons/lucide/chevron-right";
 
 	interface Props {

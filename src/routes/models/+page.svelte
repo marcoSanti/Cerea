@@ -1,16 +1,16 @@
 <script lang="ts">
-	import * as s from "$lib/components/overlay/styles";
+	import * as s from "#lib/components/overlay/styles.ts";
 	import type { PageData } from "./$types";
 
 	import { base } from "$app/paths";
 	import { goto } from "$app/navigation";
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 
 	import LucideHammer from "~icons/lucide/hammer";
 	import LucideImage from "~icons/lucide/image";
 	import LucideSettings from "~icons/lucide/settings";
-	import { useSettingsStore } from "$lib/stores/settings";
-	import { modelLabel, settingsModelId } from "$lib/utils/customModelEntries";
+	import { useSettingsStore } from "#lib/stores/settings.ts";
+	import { modelLabel, settingsModelId } from "#lib/utils/customModelEntries.ts";
 	interface Props {
 		data: PageData;
 	}

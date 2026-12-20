@@ -1,5 +1,5 @@
-import type { ConvSidebar } from "$lib/types/ConvSidebar";
-import type { CodeAgentSession, CodeTurnState } from "$lib/types/CodeAgent";
+import type { ConvSidebar } from "#lib/types/ConvSidebar.ts";
+import type { CodeAgentSession, CodeTurnState } from "#lib/types/CodeAgent.ts";
 
 /** How far back the sidebar's Recent list reaches, ending now. */
 export const RECENT_WINDOW_MS = 48 * 60 * 60 * 1000;

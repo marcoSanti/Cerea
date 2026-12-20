@@ -5,18 +5,18 @@
 	one tab rather than three tabs; each keeps its own loading and saving.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import InstructionsSection from "$lib/components/admin/InstructionsSection.svelte";
-	import SubAgentsSection from "$lib/components/admin/SubAgentsSection.svelte";
-	import CodeModeSection from "$lib/components/admin/CodeModeSection.svelte";
-	import BrowserSection from "$lib/components/admin/BrowserSection.svelte";
-	import SlidesSection from "$lib/components/admin/SlidesSection.svelte";
-	import VoiceSection from "$lib/components/admin/VoiceSection.svelte";
-	import ChatToolApprovalSection from "$lib/components/admin/ChatToolApprovalSection.svelte";
-	import ImagesSection from "$lib/components/admin/ImagesSection.svelte";
-	import TitleModelSection from "$lib/components/admin/TitleModelSection.svelte";
-	import StartersSection from "$lib/components/admin/StartersSection.svelte";
-	import HiddenModelsSection from "$lib/components/admin/HiddenModelsSection.svelte";
+	import { m } from "#lib/paraglide/messages.js";
+	import InstructionsSection from "#lib/components/admin/InstructionsSection.svelte";
+	import SubAgentsSection from "#lib/components/admin/SubAgentsSection.svelte";
+	import CodeModeSection from "#lib/components/admin/CodeModeSection.svelte";
+	import BrowserSection from "#lib/components/admin/BrowserSection.svelte";
+	import SlidesSection from "#lib/components/admin/SlidesSection.svelte";
+	import VoiceSection from "#lib/components/admin/VoiceSection.svelte";
+	import ChatToolApprovalSection from "#lib/components/admin/ChatToolApprovalSection.svelte";
+	import ImagesSection from "#lib/components/admin/ImagesSection.svelte";
+	import TitleModelSection from "#lib/components/admin/TitleModelSection.svelte";
+	import StartersSection from "#lib/components/admin/StartersSection.svelte";
+	import HiddenModelsSection from "#lib/components/admin/HiddenModelsSection.svelte";
 </script>
 
 <svelte:head><title>{m["admin.assistant.page_title"]()}</title></svelte:head>

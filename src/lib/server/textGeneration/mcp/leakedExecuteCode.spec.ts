@@ -2,9 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 
 // The module under test is pure; the mocks only keep executeCodeTool's
 // transitive imports (config, database, logger) from leaving the process.
-vi.mock("$lib/server/config", () => ({ config: {} }));
-vi.mock("$lib/server/database", () => ({ collections: {} }));
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/config.ts", () => ({ config: {} }));
+vi.mock("#lib/server/database.ts", () => ({ collections: {} }));
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 

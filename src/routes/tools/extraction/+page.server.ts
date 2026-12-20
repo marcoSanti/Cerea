@@ -1,4 +1,4 @@
-import { listToolRuns } from "$lib/server/tools/runs";
+import { listToolRuns } from "#lib/server/tools/runs.ts";
 import type { PageServerLoad } from "./$types";
 
 /** The first page of the user's history for this tool (newest first); the rest is "Show more". */

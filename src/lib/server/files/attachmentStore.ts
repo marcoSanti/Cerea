@@ -21,9 +21,9 @@
  * caller is the surface's job (`codeAttachments.ts` for `/code`).
  */
 
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import type { ExtractionFailureKind, MessageFile } from "$lib/types/Message";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import type { ExtractionFailureKind, MessageFile } from "#lib/types/Message.ts";
 import { downloadFile, openFile, withheldOf } from "./downloadFile";
 import { writeAttachment } from "./uploadFile";
 

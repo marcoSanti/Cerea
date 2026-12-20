@@ -1,7 +1,7 @@
 import { render } from "svelte/server";
 import { describe, it, expect, beforeEach } from "vitest";
 import PreviewPane from "./PreviewPane.svelte";
-import { sidePane } from "$lib/stores/sidePane.svelte";
+import { sidePane } from "#lib/stores/sidePane.svelte.ts";
 
 /**
  * The pane mounts unconditionally in ChatWindow, so unlike the old modal its

@@ -1,6 +1,6 @@
 import type { ObjectId } from "mongodb";
-import { exportNativeDocument, exportFailure } from "$lib/server/documents/nativeExport";
-import { conversationPictures } from "$lib/server/documents/conversationPictures";
+import { exportNativeDocument, exportFailure } from "#lib/server/documents/nativeExport.ts";
+import { conversationPictures } from "#lib/server/documents/conversationPictures.ts";
 
 /** Thrown with a message for a person when the file cannot be made (the route answers with `status`). */
 export class DocumentExportError extends Error {

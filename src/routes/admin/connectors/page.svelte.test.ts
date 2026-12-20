@@ -8,7 +8,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { page } from "vitest/browser";
 
 import Page from "./+page.svelte";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 
 vi.mock("$env/dynamic/public", () => ({ env: { PUBLIC_APP_NAME: "chat-ui" } }));
 

@@ -1,7 +1,7 @@
-import { collections } from "$lib/server/database";
+import { collections } from "#lib/server/database.ts";
 import { ObjectId } from "mongodb";
-import { authCondition } from "$lib/server/auth";
-import { convertLegacyConversation } from "$lib/utils/tree/convertLegacyConversation";
+import { authCondition } from "#lib/server/auth.ts";
+import { convertLegacyConversation } from "#lib/utils/tree/convertLegacyConversation.ts";
 import { error } from "@sveltejs/kit";
 
 /**

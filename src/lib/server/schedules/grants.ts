@@ -21,15 +21,15 @@
 import type { TokenSet } from "openid-client";
 import type { ObjectId } from "mongodb";
 import { base } from "$app/paths";
-import { collections } from "$lib/server/database";
-import { config } from "$lib/server/config";
-import { logger } from "$lib/server/logger";
-import { acquireLock, releaseLock } from "$lib/migrations/lock";
-import { open, seal, sealingAvailable } from "$lib/server/mcp/secretBox";
+import { collections } from "#lib/server/database.ts";
+import { config } from "#lib/server/config.ts";
+import { logger } from "#lib/server/logger.ts";
+import { acquireLock, releaseLock } from "#lib/migrations/lock.ts";
+import { open, seal, sealingAvailable } from "#lib/server/mcp/secretBox.ts";
 
 // `auth.ts` reaches this module (through the identity code) and this one needs auth's OIDC client:
 // loaded when used, so neither is half-initialised for the other.
-const oidc = () => import("$lib/server/auth");
+const oidc = () => import("#lib/server/auth.ts");
 
 export const SIGN_IN_AGAIN =
 	"Sign in again: the background access this schedule runs with stopped working, so its runs are skipped until you do.";

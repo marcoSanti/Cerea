@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
 import type { ObjectId } from "mongodb";
-import { logger } from "$lib/server/logger";
-import { MCP_APP_FILE_TOOL, storeDeliverable } from "$lib/server/execution/deliverables";
+import { logger } from "#lib/server/logger.ts";
+import { MCP_APP_FILE_TOOL, storeDeliverable } from "#lib/server/execution/deliverables.ts";
 import type { McpServerConfig } from "../httpClient";
 import { getToolUiMeta } from "../tools";
-import type { McpAppSnapshot } from "$lib/utils/mcpApp";
+import type { McpAppSnapshot } from "#lib/utils/mcpApp.ts";
 import { McpAppError, readUiResource } from "./resource";
 
 export { MCP_APP_FILE_TOOL };

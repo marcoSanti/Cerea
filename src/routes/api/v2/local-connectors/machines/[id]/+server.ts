@@ -11,12 +11,12 @@
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { collections } from "$lib/server/database";
-import { requireLocalConnectors } from "$lib/server/localConnectors";
-import { dropMachineConnection, notifyDevicePaired } from "$lib/server/code/machines";
-import { sessionAuthFresh } from "$lib/server/code/stepUp";
-import { resetLocalListCache } from "$lib/server/mcp/local";
-import { machineMode } from "$lib/types/machineProtocol";
+import { collections } from "#lib/server/database.ts";
+import { requireLocalConnectors } from "#lib/server/localConnectors.ts";
+import { dropMachineConnection, notifyDevicePaired } from "#lib/server/code/machines.ts";
+import { sessionAuthFresh } from "#lib/server/code/stepUp.ts";
+import { resetLocalListCache } from "#lib/server/mcp/local.ts";
+import { machineMode } from "#lib/types/machineProtocol.ts";
 
 async function ownedConnectorsMachine(userId: ObjectId, id: string) {
 	if (!ObjectId.isValid(id)) error(404, "No such computer.");

@@ -1,14 +1,14 @@
 import { afterEach, beforeAll, describe, it, expect } from "vitest";
 import { ObjectId } from "mongodb";
 import { randomUUID } from "node:crypto";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import { createGenerationWriter, mergedStreamToken } from "./writer";
 import {
 	MessageUpdateType,
 	MessageReasoningUpdateType,
 	MessageUpdateStatus,
 	type MessageUpdate,
-} from "$lib/types/MessageUpdate";
+} from "#lib/types/MessageUpdate.ts";
 
 const text = (token: string): MessageUpdate => ({ type: MessageUpdateType.Stream, token });
 const reasoning = (token: string): MessageUpdate => ({

@@ -21,23 +21,23 @@
 <script lang="ts">
 	import { onDestroy, onMount } from "svelte";
 	import { base } from "$app/paths";
-	import { m } from "$lib/paraglide/messages";
-	import { activeLocale } from "$lib/i18n/locale";
-	import Skeleton from "$lib/components/skeleton/Skeleton.svelte";
-	import { runFiles } from "$lib/stores/runFiles.svelte";
+	import { m } from "#lib/paraglide/messages.js";
+	import { activeLocale } from "#lib/i18n/locale.ts";
+	import Skeleton from "#lib/components/skeleton/Skeleton.svelte";
+	import { runFiles } from "#lib/stores/runFiles.svelte.ts";
 	import {
 		MessageCodeExecutionUpdateType,
 		MessageUpdateType,
 		type MessageCodeExecutionOutputsUpdate,
-	} from "$lib/types/MessageUpdate";
+	} from "#lib/types/MessageUpdate.ts";
 	import { page } from "$app/state";
-	import { editorTypeFor } from "$lib/utils/officeViewer";
+	import { editorTypeFor } from "#lib/utils/officeViewer.ts";
 	import {
 		DEFAULT_OFFICE_EDITOR_PREFS,
 		loadOfficeEditorPrefs,
 		saveOfficeEditorPrefs,
 		type OfficeEditorPrefs,
-	} from "$lib/utils/officeEditorPrefs";
+	} from "#lib/utils/officeEditorPrefs.ts";
 	import { loadEuroOfficeApi, type DocEditorHandle } from "./euroOffice/loadApi";
 
 	interface ListedVersion {

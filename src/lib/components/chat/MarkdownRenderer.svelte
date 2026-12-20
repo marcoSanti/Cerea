@@ -1,27 +1,30 @@
 <script module lang="ts">
-	import { markdownPoolReady } from "$lib/utils/markdownWorkerPool";
+	import { markdownPoolReady } from "#lib/utils/markdownWorkerPool.ts";
 	// Boot the worker as soon as the chat UI loads, in parallel with fetching the
 	// conversation, so the first message is not rendered by a cold worker.
 	void markdownPoolReady();
 </script>
 
 <script lang="ts">
-	import { fallbackBlocks, findClosedFences, type BlockToken } from "$lib/utils/markedLight";
+	import { fallbackBlocks, findClosedFences, type BlockToken } from "#lib/utils/markedLight.ts";
 	import {
 		acquireMarkdownClientId,
 		cancelMarkdownClient,
 		renderMarkdownBlocks,
-	} from "$lib/utils/markdownWorkerPool";
-	import { cachedMarkdownBlocks, rememberMarkdownBlocks } from "$lib/utils/renderedMarkdownCache";
+	} from "#lib/utils/markdownWorkerPool.ts";
+	import {
+		cachedMarkdownBlocks,
+		rememberMarkdownBlocks,
+	} from "#lib/utils/renderedMarkdownCache.ts";
 	import MarkdownBlock from "./MarkdownBlock.svelte";
 	import { browser } from "$app/environment";
-	import { getRunsStore } from "$lib/utils/execution/runs.svelte";
-	import { isCodeExecutionDisabled } from "$lib/utils/execution/codeExecutionDisabled";
-	import { chatRunKey } from "$lib/utils/execution/keys";
-	import { getMessageRunContext } from "$lib/utils/execution/messageContext";
+	import { getRunsStore } from "#lib/utils/execution/runs.svelte.ts";
+	import { isCodeExecutionDisabled } from "#lib/utils/execution/codeExecutionDisabled.ts";
+	import { chatRunKey } from "#lib/utils/execution/keys.ts";
+	import { getMessageRunContext } from "#lib/utils/execution/messageContext.ts";
 
 	import { onDestroy } from "svelte";
-	import { updateDebouncer } from "$lib/utils/updates";
+	import { updateDebouncer } from "#lib/utils/updates.ts";
 
 	interface Props {
 		content: string;

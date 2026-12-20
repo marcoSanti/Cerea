@@ -1,8 +1,8 @@
-import type { ReasoningEffort as Effort } from "$lib/utils/reasoningEfforts";
+import type { ReasoningEffort as Effort } from "#lib/utils/reasoningEfforts.ts";
 import { browser } from "$app/environment";
-import type { Message } from "$lib/types/Message";
-import type { PlanState } from "$lib/types/Plan";
-import type { TurnStateSnapshot } from "$lib/types/TurnState";
+import type { Message } from "#lib/types/Message.ts";
+import type { PlanState } from "#lib/types/Plan.ts";
+import type { TurnStateSnapshot } from "#lib/types/TurnState.ts";
 
 // Payload shape of GET /api/v2/conversations/[id] (post superjson-parse),
 // shared by the page load and the create-conversation seed.

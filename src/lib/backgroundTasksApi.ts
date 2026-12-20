@@ -2,7 +2,7 @@
 
 import superjson from "superjson";
 import { base } from "$app/paths";
-import type { BackgroundTaskDetail, BackgroundTaskView } from "$lib/types/BackgroundTask";
+import type { BackgroundTaskDetail, BackgroundTaskView } from "#lib/types/BackgroundTask.ts";
 
 async function read<T>(response: Response): Promise<T> {
 	const text = await response.text();

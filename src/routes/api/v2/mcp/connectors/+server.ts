@@ -15,19 +15,19 @@
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { collections } from "$lib/server/database";
-import { probe } from "$lib/server/mcp/discovery";
-import { seal, sealingAvailable } from "$lib/server/mcp/secretBox";
-import { staticRegistration } from "$lib/server/mcp/oauth";
-import { validateScopes } from "$lib/server/mcp/providerQuirks";
-import { view, viewsFor } from "$lib/server/mcp/connectors";
-import { checkConnectorTools } from "$lib/server/mcp/check";
-import { localConnectorViews } from "$lib/server/mcp/local";
-import { isInternalMcpHttpUrl } from "$lib/server/urlSafety";
-import { callerIdentity, requireAdmin } from "$lib/server/admin";
-import type { McpConnector } from "$lib/types/McpConnector";
-import { findNameClash } from "$lib/server/mcp/connectorNames";
-import { connectorNameTaken } from "$lib/utils/connectorName";
+import { collections } from "#lib/server/database.ts";
+import { probe } from "#lib/server/mcp/discovery.ts";
+import { seal, sealingAvailable } from "#lib/server/mcp/secretBox.ts";
+import { staticRegistration } from "#lib/server/mcp/oauth.ts";
+import { validateScopes } from "#lib/server/mcp/providerQuirks.ts";
+import { view, viewsFor } from "#lib/server/mcp/connectors.ts";
+import { checkConnectorTools } from "#lib/server/mcp/check.ts";
+import { localConnectorViews } from "#lib/server/mcp/local.ts";
+import { isInternalMcpHttpUrl } from "#lib/server/urlSafety.ts";
+import { callerIdentity, requireAdmin } from "#lib/server/admin.ts";
+import type { McpConnector } from "#lib/types/McpConnector.ts";
+import { findNameClash } from "#lib/server/mcp/connectorNames.ts";
+import { connectorNameTaken } from "#lib/utils/connectorName.ts";
 
 /** How long an add waits for the tool listing it triggers; a failure is stored on the row. */
 const AUTO_CHECK_MS = 10_000;

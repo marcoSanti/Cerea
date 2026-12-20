@@ -1,9 +1,9 @@
 import AgentDiff from "./AgentDiff.svelte";
-import { sidePane } from "$lib/stores/sidePane.svelte";
+import { sidePane } from "#lib/stores/sidePane.svelte.ts";
 import { render } from "vitest-browser-svelte";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import type { CodeChanges } from "$lib/types/CodeAgent";
-import { computeHunks, pairKey } from "$lib/utils/diffHunks";
+import type { CodeChanges } from "#lib/types/CodeAgent.ts";
+import { computeHunks, pairKey } from "#lib/utils/diffHunks.ts";
 
 /**
  * The review's branch decisions are the real component's; the machine behind it
@@ -18,7 +18,7 @@ const apiMock = vi.hoisted(() => ({
 	saveReviewMark: vi.fn(),
 }));
 
-vi.mock("$lib/codeApi", () => ({
+vi.mock("#lib/codeApi.ts", () => ({
 	CodeApiError: class CodeApiError extends Error {
 		status: number;
 		constructor(message: string, status: number) {
@@ -242,7 +242,7 @@ describe("AgentDiff revert", () => {
 	});
 
 	it("a write that loses the race (files.write conflict) is the same message, never an overwrite", async () => {
-		const { FileConflictError } = await import("$lib/codeApi");
+		const { FileConflictError } = await import("#lib/codeApi.ts");
 		apiMock.readWorkspaceFile.mockResolvedValue(textRead(NEW));
 		apiMock.writeWorkspaceFile.mockRejectedValue(new FileConflictError("changed", "rev2"));
 		const screen = await mount();

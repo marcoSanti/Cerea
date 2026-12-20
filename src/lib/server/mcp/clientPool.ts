@@ -2,9 +2,9 @@ import { StreamableHTTPClientTransport, SSEClientTransport } from "@modelcontext
 import type { Client } from "@modelcontextprotocol/client";
 import { createMcpClient, type McpClientKind } from "./client";
 import type { McpServerConfig } from "./httpClient";
-import { mcpFetch } from "$lib/server/urlSafety";
+import { mcpFetch } from "#lib/server/urlSafety.ts";
 import { isLocalServerUrl, parseLocalServerUrl } from "./localUrl";
-import { isBrowserServer } from "$lib/server/browser/contract";
+import { isBrowserServer } from "#lib/server/browser/contract.ts";
 import {
 	forgetLocalEra,
 	knownLocalEra,

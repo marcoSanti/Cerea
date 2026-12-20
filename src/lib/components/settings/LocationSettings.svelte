@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { SELECT_NATIVE } from "$lib/components/overlay/styles";
-	import { m } from "$lib/paraglide/messages";
-	import { requestDeviceLocation } from "$lib/utils/deviceLocation";
-	import { LOCATION_PLACE_MAX, type LocationMode } from "$lib/utils/location";
+	import { SELECT_NATIVE } from "#lib/components/overlay/styles.ts";
+	import { m } from "#lib/paraglide/messages.js";
+	import { requestDeviceLocation } from "#lib/utils/deviceLocation.ts";
+	import { LOCATION_PLACE_MAX, type LocationMode } from "#lib/utils/location.ts";
 
 	interface Props {
 		mode: LocationMode;

@@ -14,17 +14,17 @@
  */
 
 import { error, json, type RequestHandler } from "@sveltejs/kit";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import { requireProjectAccess } from "$lib/server/projects";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import { requireProjectAccess } from "#lib/server/projects.ts";
 import {
 	addProjectFile,
 	kickDeferredIndexing,
 	ProjectFileError,
 	projectFilesPage,
 	projectFileViews,
-} from "$lib/server/projectFiles";
-import { migrateProjectDocuments } from "$lib/server/projectFilesMigration";
+} from "#lib/server/projectFiles.ts";
+import { migrateProjectDocuments } from "#lib/server/projectFilesMigration.ts";
 
 export const GET: RequestHandler = async ({ locals, params }) => {
 	const access = await requireProjectAccess(locals, params.id);

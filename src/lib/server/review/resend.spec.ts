@@ -2,12 +2,12 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
-import { collections, ready } from "$lib/server/database";
-import { saveUserReviewSettings } from "$lib/server/agentReview";
+import { collections, ready } from "#lib/server/database.ts";
+import { saveUserReviewSettings } from "#lib/server/agentReview.ts";
 import { resendAutoMap, type ResendDeps } from "./resend";
 
 beforeAll(async () => {

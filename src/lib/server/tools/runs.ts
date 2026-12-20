@@ -1,6 +1,6 @@
 /**
  * The Tools history: one entry per upload to Transcription or Document extraction, owning the file
- * and its results (`$lib/types/ToolRun`), kept by the same rule as a chat's attachments: until the
+ * and its results (`#lib/types/ToolRun.ts`), kept by the same rule as a chat's attachments: until the
  * user deletes the entry, or the account goes.
  *
  * Bytes live in the chat blob store, tagged `metadata.conversation = tool:<id>` so that
@@ -11,16 +11,16 @@
  */
 import { createHash } from "node:crypto";
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { deleteConversationAttachments } from "$lib/server/files/deleteConversationAttachments";
-import { logger } from "$lib/server/logger";
+import { collections } from "#lib/server/database.ts";
+import { deleteConversationAttachments } from "#lib/server/files/deleteConversationAttachments.ts";
+import { logger } from "#lib/server/logger.ts";
 import type {
 	ToolRun,
 	ToolRunKind,
 	ToolRunOptions,
 	ToolRunResultRow,
 	ToolRunView,
-} from "$lib/types/ToolRun";
+} from "#lib/types/ToolRun.ts";
 
 /** How many entries a list answers at once; the rest are one "Show more" away (newest first). */
 export const TOOL_RUNS_PAGE_SIZE = 20;

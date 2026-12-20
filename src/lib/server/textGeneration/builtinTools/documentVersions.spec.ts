@@ -6,20 +6,20 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { Collection, ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import {
 	deleteConversationDeliverables,
 	storeDeliverable,
 	sweepExpiredDeliverables,
-} from "$lib/server/execution/deliverables";
-import { putBlob } from "$lib/server/blobs/testing";
+} from "#lib/server/execution/deliverables.ts";
+import { putBlob } from "#lib/server/blobs/testing.ts";
 
 const service = vi.hoisted(() => ({
 	outlined: [] as string[],
 	edited: [] as string[],
 }));
-vi.mock("$lib/server/documents/client", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/server/documents/client")>()),
+vi.mock("#lib/server/documents/client.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/server/documents/client.ts")>()),
 	outlineDocument: vi.fn(async (file: { bytes: Buffer }) => {
 		service.outlined.push(file.bytes.toString());
 		return { format: "docx", blocks: [{ id: "p1" }] };

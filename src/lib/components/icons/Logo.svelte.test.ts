@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import Logo from "./Logo.svelte";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 
 describe("Logo", () => {
 	it("tile is one square svg, bled to a 400 viewBox, named for screen readers", async () => {

@@ -8,12 +8,12 @@
  */
 import { error, type RequestHandler } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
-import { superjsonResponse } from "$lib/server/api/utils/superjsonResponse";
-import { requireAuth } from "$lib/server/api/utils/requireAuth";
-import { resolveConversation } from "$lib/server/api/utils/resolveConversation";
-import { authCondition } from "$lib/server/auth";
-import { turnGatewayCost } from "$lib/server/turnCost";
-import { storeSettledCost, turnGatewayToken } from "$lib/server/turnCostSettle";
+import { superjsonResponse } from "#lib/server/api/utils/superjsonResponse.ts";
+import { requireAuth } from "#lib/server/api/utils/requireAuth.ts";
+import { resolveConversation } from "#lib/server/api/utils/resolveConversation.ts";
+import { authCondition } from "#lib/server/auth.ts";
+import { turnGatewayCost } from "#lib/server/turnCost.ts";
+import { storeSettledCost, turnGatewayToken } from "#lib/server/turnCostSettle.ts";
 
 export const GET: RequestHandler = async ({ locals, params }) => {
 	requireAuth(locals);

@@ -1,9 +1,9 @@
 import ChatInput from "./ChatInput.svelte";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
 import { tick } from "svelte";
 import { writable } from "svelte/store";
-import { COMPOSER_DRAFT_DEBOUNCE_MS } from "$lib/utils/composerDraft";
+import { COMPOSER_DRAFT_DEBOUNCE_MS } from "#lib/utils/composerDraft.ts";
 
 // Races around "a successful send always clears the draft, in memory and in
 // storage". The parent (ChatWindow) clears the bound value right after a send,

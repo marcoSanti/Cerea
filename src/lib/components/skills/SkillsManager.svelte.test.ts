@@ -7,7 +7,7 @@ import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
 import { page } from "vitest/browser";
 
 import SkillsManager from "./SkillsManager.svelte";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 
 const USER_SKILL = {
 	id: "691111111111111111111111",

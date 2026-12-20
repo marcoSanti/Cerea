@@ -11,8 +11,8 @@ import {
 	TITLE_MAX,
 	type DelegateModel,
 } from "./delegateTool";
-import { logger } from "$lib/server/logger";
-import { startBackgroundTask, startedText } from "$lib/server/backgroundTasks/handoff";
+import { logger } from "#lib/server/logger.ts";
+import { startBackgroundTask, startedText } from "#lib/server/backgroundTasks/handoff.ts";
 import {
 	cancelTask,
 	claimResume,
@@ -21,10 +21,10 @@ import {
 	parseTaskId,
 	queueMessage,
 	TaskLimitError,
-} from "$lib/server/backgroundTasks/store";
-import { compactThread } from "$lib/server/backgroundTasks/compact";
-import { abortRun, startRun } from "$lib/server/backgroundTasks/runner";
-import type { BackgroundTask } from "$lib/types/BackgroundTask";
+} from "#lib/server/backgroundTasks/store.ts";
+import { compactThread } from "#lib/server/backgroundTasks/compact.ts";
+import { abortRun, startRun } from "#lib/server/backgroundTasks/runner.ts";
+import type { BackgroundTask } from "#lib/types/BackgroundTask.ts";
 import {
 	BACKGROUND_TASK_PREPROMPT,
 	TASK_CANCEL_DESCRIPTION,

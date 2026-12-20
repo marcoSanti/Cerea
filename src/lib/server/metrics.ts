@@ -1,6 +1,6 @@
 import { collectDefaultMetrics, Counter, Registry, Summary } from "prom-client";
-import { logger } from "$lib/server/logger";
-import { config } from "$lib/server/config";
+import { logger } from "#lib/server/logger.ts";
+import { config } from "#lib/server/config.ts";
 import { createServer, type Server as HttpServer } from "http";
 import { onExit } from "./exitHandler";
 

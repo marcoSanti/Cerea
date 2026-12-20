@@ -10,7 +10,7 @@
  * `MCP_APPS` in the environment is the default; a value saved by an administrator overrides it.
  * Unset means `all`. A value that is set but not one of the three fails closed to `off`.
  */
-import { config } from "$lib/server/config";
+import { config } from "#lib/server/config.ts";
 
 import { parseAppsMode, type AppsMode } from "./appsMode.parse";
 

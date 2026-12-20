@@ -1,6 +1,6 @@
-import { m } from "$lib/paraglide/messages";
-import { getExecutionSession } from "$lib/utils/execution/runtime";
-import { cachedFileBytes } from "$lib/utils/execution/fileIdentity";
+import { m } from "#lib/paraglide/messages.js";
+import { getExecutionSession } from "#lib/utils/execution/runtime.ts";
+import { cachedFileBytes } from "#lib/utils/execution/fileIdentity.ts";
 
 /**
  * Where the bytes of a produced file come from, and how they reach the

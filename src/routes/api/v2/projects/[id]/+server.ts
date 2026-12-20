@@ -17,20 +17,20 @@
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { collections } from "$lib/server/database";
-import type { Conversation } from "$lib/types/Conversation";
-import { logger } from "$lib/server/logger";
-import { rejectMemoryBases } from "$lib/server/knowledge/memoryBases";
-import { deleteConversationStorage } from "$lib/server/conversationStorage";
-import { deleteDerived } from "$lib/server/knowledge/deleteDerived";
-import { deleteProjectDocuments } from "$lib/server/projectDocuments";
+import { collections } from "#lib/server/database.ts";
+import type { Conversation } from "#lib/types/Conversation.ts";
+import { logger } from "#lib/server/logger.ts";
+import { rejectMemoryBases } from "#lib/server/knowledge/memoryBases.ts";
+import { deleteConversationStorage } from "#lib/server/conversationStorage.ts";
+import { deleteDerived } from "#lib/server/knowledge/deleteDerived.ts";
+import { deleteProjectDocuments } from "#lib/server/projectDocuments.ts";
 import {
 	assertOwnerCanReadLinks,
 	knowledgeBaseId,
 	projectAccess,
 	projectView,
 	viewerPrincipals,
-} from "$lib/server/projects";
+} from "#lib/server/projects.ts";
 
 const patch = z.object({
 	name: z.string().trim().min(1).max(128).optional(),

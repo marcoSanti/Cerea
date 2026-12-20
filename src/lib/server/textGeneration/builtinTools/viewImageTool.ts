@@ -1,12 +1,12 @@
 import sharp, { type Metadata } from "sharp";
-import { MOUNT_ROOT, OUTPUT_ROOT } from "$lib/utils/execution/protocol";
-import { logger } from "$lib/server/logger";
+import { MOUNT_ROOT, OUTPUT_ROOT } from "#lib/utils/execution/protocol.ts";
+import { logger } from "#lib/server/logger.ts";
 import {
 	ImageTooLargeError,
 	SHARP_INPUT,
 	orientedSize,
 	readImageMetadata,
-} from "$lib/server/endpoints/images";
+} from "#lib/server/endpoints/images.ts";
 import { branchOfCall, findConversationFile } from "./conversationFiles";
 import {
 	IMAGES_UNAVAILABLE_ERROR,

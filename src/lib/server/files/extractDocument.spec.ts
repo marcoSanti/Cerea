@@ -24,7 +24,7 @@ const { readConfigMock, gatewayGetMock, gatewayPostMock } = vi.hoisted(() => ({
 	gatewayPostMock: vi.fn(),
 }));
 
-vi.mock("$lib/server/config", () => ({
+vi.mock("#lib/server/config.ts", () => ({
 	config: {
 		CHAT_OCR_MODEL: undefined,
 		CHAT_OCR_BASE_URL: undefined,
@@ -34,9 +34,9 @@ vi.mock("$lib/server/config", () => ({
 	},
 }));
 
-vi.mock("$lib/server/knowledge/service", () => ({ readConfig: readConfigMock }));
+vi.mock("#lib/server/knowledge/service.ts", () => ({ readConfig: readConfigMock }));
 
-vi.mock("$lib/server/gatewayServer", () => {
+vi.mock("#lib/server/gatewayServer.ts", () => {
 	class GatewayCallFailed extends Error {
 		constructor(
 			readonly status: number,
@@ -63,8 +63,8 @@ vi.mock("$lib/server/gatewayServer", () => {
 	};
 });
 
-import { config } from "$lib/server/config";
-import { logger } from "$lib/server/logger";
+import { config } from "#lib/server/config.ts";
+import { logger } from "#lib/server/logger.ts";
 import {
 	assertOcrConfigValid,
 	dataUri,
@@ -238,7 +238,7 @@ describe("when there is no text", () => {
 
 	it("quotes the gateway's refusal for a document it cannot read", async () => {
 		gatewayGetMock.mockResolvedValue({ data: [{ id: "markitdown", kind: "ocr" }] });
-		const { GatewayCallFailed } = await import("$lib/server/gatewayServer");
+		const { GatewayCallFailed } = await import("#lib/server/gatewayServer.ts");
 		gatewayPostMock.mockRejectedValue(
 			new GatewayCallFailed(
 				422,
@@ -262,7 +262,7 @@ describe("when there is no text", () => {
 
 	it("names the reader and the rate limit, rather than a generic unavailable", async () => {
 		gatewayGetMock.mockResolvedValue({ data: [{ id: "mistral-ocr-4.1", kind: "ocr" }] });
-		const { GatewayCallFailed } = await import("$lib/server/gatewayServer");
+		const { GatewayCallFailed } = await import("#lib/server/gatewayServer.ts");
 		gatewayPostMock.mockRejectedValue(new GatewayCallFailed(429, "the provider answered 429"));
 
 		const answer = await extractDocument({
@@ -281,7 +281,7 @@ describe("when there is no text", () => {
 
 	it("names the reader and the status on a provider-side 5xx", async () => {
 		gatewayGetMock.mockResolvedValue({ data: [{ id: "mistral-ocr-4.1", kind: "ocr" }] });
-		const { GatewayCallFailed } = await import("$lib/server/gatewayServer");
+		const { GatewayCallFailed } = await import("#lib/server/gatewayServer.ts");
 		gatewayPostMock.mockRejectedValue(new GatewayCallFailed(503, "the provider answered 503"));
 
 		const answer = await extractDocument({
@@ -322,7 +322,7 @@ describe("when there is no text", () => {
 				{ id: "mistral-ocr-4.1", kind: "ocr" },
 			],
 		});
-		const { GatewayCallFailed } = await import("$lib/server/gatewayServer");
+		const { GatewayCallFailed } = await import("#lib/server/gatewayServer.ts");
 		gatewayPostMock.mockImplementation(
 			async (_token: string, _path: string, body: { model: string }) => {
 				if (body.model === "mistral-ocr-4.1") throw new GatewayCallFailed(429, "rate limited");
@@ -348,7 +348,7 @@ describe("when there is no text", () => {
 				{ id: "mistral-ocr-4.1", kind: "ocr" },
 			],
 		});
-		const { GatewayCallFailed } = await import("$lib/server/gatewayServer");
+		const { GatewayCallFailed } = await import("#lib/server/gatewayServer.ts");
 		gatewayPostMock.mockImplementation(
 			async (_token: string, _path: string, body: { model: string }) => {
 				if (body.model === "mistral-ocr-4.1") throw new GatewayCallFailed(429, "rate limited");
@@ -378,7 +378,7 @@ describe("when there is no text", () => {
 				{ id: "group-ocr", kind: "ocr" },
 			],
 		});
-		const { GatewayCallFailed } = await import("$lib/server/gatewayServer");
+		const { GatewayCallFailed } = await import("#lib/server/gatewayServer.ts");
 		gatewayPostMock.mockImplementation(
 			async (_token: string, _path: string, body: { model: string }) => {
 				if (body.model === "group-ocr") throw new GatewayCallFailed(403, "model_forbidden");
@@ -405,7 +405,7 @@ describe("when there is no text", () => {
 				{ id: "local-ocr", kind: "ocr", local: true },
 			],
 		});
-		const { GatewayCallFailed } = await import("$lib/server/gatewayServer");
+		const { GatewayCallFailed } = await import("#lib/server/gatewayServer.ts");
 		gatewayPostMock.mockRejectedValue(
 			new GatewayCallFailed(
 				403,
@@ -434,7 +434,7 @@ describe("when there is no text", () => {
 	it("the routing_refused code withholds even when the message does not parse", async () => {
 		readConfigMock.mockResolvedValue({ extractorModel: "group-ocr" });
 		gatewayGetMock.mockResolvedValue({ data: [{ id: "group-ocr", kind: "ocr" }] });
-		const { GatewayCallFailed } = await import("$lib/server/gatewayServer");
+		const { GatewayCallFailed } = await import("#lib/server/gatewayServer.ts");
 		gatewayPostMock.mockRejectedValue(
 			new GatewayCallFailed(403, "something odd", "routing_refused")
 		);
@@ -450,7 +450,7 @@ describe("when there is no text", () => {
 	it("names a rule with a quote in it, and a lookalike message without the code is not withheld", async () => {
 		readConfigMock.mockResolvedValue({ extractorModel: "group-ocr" });
 		gatewayGetMock.mockResolvedValue({ data: [{ id: "group-ocr", kind: "ocr" }] });
-		const { GatewayCallFailed } = await import("$lib/server/gatewayServer");
+		const { GatewayCallFailed } = await import("#lib/server/gatewayServer.ts");
 		gatewayPostMock.mockRejectedValueOnce(
 			new GatewayCallFailed(
 				403,
@@ -471,7 +471,7 @@ describe("when there is no text", () => {
 	it("a technical failure is not a withholding", async () => {
 		readConfigMock.mockResolvedValue({ extractorModel: "group-ocr" });
 		gatewayGetMock.mockResolvedValue({ data: [{ id: "group-ocr", kind: "ocr" }] });
-		const { GatewayCallFailed } = await import("$lib/server/gatewayServer");
+		const { GatewayCallFailed } = await import("#lib/server/gatewayServer.ts");
 		gatewayPostMock.mockRejectedValue(new GatewayCallFailed(503, "upstream down"));
 		const answer = await extractDocument({
 			bytes: BYTES,
@@ -486,7 +486,7 @@ describe("when there is no text", () => {
 	it("says plainly that the chosen reader is closed to this user and there is no local reader", async () => {
 		readConfigMock.mockResolvedValue({ extractorModel: "group-ocr" });
 		gatewayGetMock.mockResolvedValue({ data: [{ id: "group-ocr", kind: "ocr" }] });
-		const { GatewayCallFailed } = await import("$lib/server/gatewayServer");
+		const { GatewayCallFailed } = await import("#lib/server/gatewayServer.ts");
 		gatewayPostMock.mockRejectedValue(new GatewayCallFailed(403, "model_forbidden"));
 
 		const answer = await extractDocument({
@@ -514,7 +514,7 @@ describe("when there is no text", () => {
 				{ id: "group-ocr", kind: "ocr" },
 			],
 		});
-		const { GatewayCallFailed } = await import("$lib/server/gatewayServer");
+		const { GatewayCallFailed } = await import("#lib/server/gatewayServer.ts");
 		gatewayPostMock.mockRejectedValue(new GatewayCallFailed(403, "model_forbidden"));
 
 		const answer = await extractDocument({
@@ -557,7 +557,7 @@ describe("when there is no text", () => {
 
 	it("keeps the gateway's status for anything else that goes wrong", async () => {
 		gatewayGetMock.mockResolvedValue({ data: [{ id: "markitdown", kind: "ocr" }] });
-		const { GatewayCallFailed } = await import("$lib/server/gatewayServer");
+		const { GatewayCallFailed } = await import("#lib/server/gatewayServer.ts");
 		gatewayPostMock.mockRejectedValue(new GatewayCallFailed(500, "The gateway answered 500."));
 
 		const answer = await extractDocument({
@@ -842,7 +842,7 @@ describe("routing: which reader takes which format", () => {
 
 describe("the kind of every failure travels with its reason", () => {
 	const GatewayCallFailed = async () =>
-		(await import("$lib/server/gatewayServer")).GatewayCallFailed;
+		(await import("#lib/server/gatewayServer.ts")).GatewayCallFailed;
 
 	async function pdf() {
 		readConfigMock.mockResolvedValue({ extractorModel: "reader" });
@@ -1118,7 +1118,7 @@ describe("a PDF's scanned pages as page images", () => {
 
 	it("the local reader reached as a fallback is asked for pages too, under the same rules", async () => {
 		readConfigMock.mockResolvedValue({ extractorModel: "mistral-ocr-4.1" });
-		const { GatewayCallFailed } = await import("$lib/server/gatewayServer");
+		const { GatewayCallFailed } = await import("#lib/server/gatewayServer.ts");
 		gatewayPostMock.mockImplementation(
 			async (_token: string, _path: string, body: { model: string }) => {
 				if (body.model === "mistral-ocr-4.1") throw new GatewayCallFailed(429, "rate limited");
@@ -1175,7 +1175,7 @@ describe("the document reader's deadline", () => {
 	});
 
 	it("says which setting to raise, and logs the elapsed time, when the reader outlasts it", async () => {
-		const { GatewayTimeout } = await import("$lib/server/gatewayServer");
+		const { GatewayTimeout } = await import("#lib/server/gatewayServer.ts");
 		gatewayPostMock.mockRejectedValue(new GatewayTimeout(180_020, 180_000));
 		const warn = vi.spyOn(logger, "warn").mockImplementation(() => undefined);
 
@@ -1585,7 +1585,7 @@ describe("what the reader's answer says about pages", () => {
 	});
 
 	it("retries once without pages when the gateway names pages_not_supported (stale card)", async () => {
-		const { GatewayCallFailed } = await import("$lib/server/gatewayServer");
+		const { GatewayCallFailed } = await import("#lib/server/gatewayServer.ts");
 		setEnvModel("eden-ocr");
 		gatewayGetMock.mockResolvedValue({ data: [{ id: "eden-ocr", kind: "ocr" }] });
 		gatewayPostMock
@@ -1607,7 +1607,7 @@ describe("what the reader's answer says about pages", () => {
 	});
 
 	it("does not retry any other 400", async () => {
-		const { GatewayCallFailed } = await import("$lib/server/gatewayServer");
+		const { GatewayCallFailed } = await import("#lib/server/gatewayServer.ts");
 		setEnvModel("mistral-ocr");
 		gatewayGetMock.mockResolvedValue({ data: [{ id: "mistral-ocr", kind: "ocr" }] });
 		gatewayPostMock.mockRejectedValue(new GatewayCallFailed(400, "bad request", "invalid_request"));

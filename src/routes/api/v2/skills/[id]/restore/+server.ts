@@ -7,9 +7,13 @@
 
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { requireAdmin } from "$lib/server/admin";
-import { restoreBuiltinSkill, skillView, SkillValidationError } from "$lib/server/skills/service";
+import { collections } from "#lib/server/database.ts";
+import { requireAdmin } from "#lib/server/admin.ts";
+import {
+	restoreBuiltinSkill,
+	skillView,
+	SkillValidationError,
+} from "#lib/server/skills/service.ts";
 
 export const POST: RequestHandler = async ({ locals, params }) => {
 	if (!locals.user) error(401, "Login required");

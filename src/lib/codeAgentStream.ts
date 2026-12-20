@@ -1,8 +1,8 @@
 import { base } from "$app/paths";
-import { codeReauth, flagCodeReauth } from "$lib/stores/codeReauth.svelte";
-import { loadCodeStatus } from "$lib/codeApi";
-import { onAppResume } from "$lib/utils/appResume";
-import { AGENT_STREAM_UPDATE_TYPES, type AgentStreamUpdate } from "$lib/types/CodeAgent";
+import { codeReauth, flagCodeReauth } from "#lib/stores/codeReauth.svelte.ts";
+import { loadCodeStatus } from "#lib/codeApi.ts";
+import { onAppResume } from "#lib/utils/appResume.ts";
+import { AGENT_STREAM_UPDATE_TYPES, type AgentStreamUpdate } from "#lib/types/CodeAgent.ts";
 
 /**
  * Consume the agent timeline bridge (`api/v2/code/agents/[id]/stream`) as an

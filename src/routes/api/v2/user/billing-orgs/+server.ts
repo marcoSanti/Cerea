@@ -15,11 +15,11 @@
  */
 
 import { error, type RequestHandler } from "@sveltejs/kit";
-import { superjsonResponse } from "$lib/server/api/utils/superjsonResponse";
-import { config } from "$lib/server/config";
-import { collections } from "$lib/server/database";
-import { authCondition } from "$lib/server/auth";
-import { logger } from "$lib/server/logger";
+import { superjsonResponse } from "#lib/server/api/utils/superjsonResponse.ts";
+import { config } from "#lib/server/config.ts";
+import { collections } from "#lib/server/database.ts";
+import { authCondition } from "#lib/server/auth.ts";
+import { logger } from "#lib/server/logger.ts";
 
 interface GatewayGroup {
 	id: string;

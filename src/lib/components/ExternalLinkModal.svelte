@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { SECONDARY } from "$lib/components/overlay/styles";
-	import { m } from "$lib/paraglide/messages";
-	import Modal from "$lib/components/Modal.svelte";
+	import { SECONDARY } from "#lib/components/overlay/styles.ts";
+	import { m } from "#lib/paraglide/messages.js";
+	import Modal from "#lib/components/Modal.svelte";
 
 	import LucideX from "~icons/lucide/x";
 	import LucideArrowUpRight from "~icons/lucide/arrow-up-right";

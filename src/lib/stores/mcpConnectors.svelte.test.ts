@@ -12,8 +12,8 @@ import {
 	setConnectorEnabled,
 } from "./mcpConnectors";
 import { allMcpServers, forgetOldMcpSelections } from "./mcpServers";
-import type { McpConnectorView } from "$lib/types/McpConnector";
-import type { MCPServer } from "$lib/types/Tool";
+import type { McpConnectorView } from "#lib/types/McpConnector.ts";
+import type { MCPServer } from "#lib/types/Tool.ts";
 
 vi.mock("$env/dynamic/public", () => ({
 	env: { PUBLIC_APP_ASSETS: "chatui", PUBLIC_APP_NAME: "chat-ui" },

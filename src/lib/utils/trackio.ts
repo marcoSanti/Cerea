@@ -1,7 +1,7 @@
-import type { Message } from "$lib/types/Message";
-import type { MessageToolUpdate } from "$lib/types/MessageUpdate";
-import { isMessageToolResultUpdate, isMessageToolUpdate } from "$lib/utils/messageUpdates";
-import { ToolResultStatus } from "$lib/types/Tool";
+import type { Message } from "#lib/types/Message.ts";
+import type { MessageToolUpdate } from "#lib/types/MessageUpdate.ts";
+import { isMessageToolResultUpdate, isMessageToolUpdate } from "#lib/utils/messageUpdates.ts";
+import { ToolResultStatus } from "#lib/types/Tool.ts";
 
 /**
  * Trackio dashboards: a training run that calls `trackio.init(space_id=...)`
@@ -72,7 +72,7 @@ export interface TrackioDashboard {
 	 * which walks the conversation and therefore knows the position; absent when
 	 * a single tool group is scanned on its own (the inline chip's case). Used to
 	 * interleave dashboards with artifacts in conversation order — see
-	 * `$lib/utils/paneItems`.
+	 * `#lib/utils/paneItems.ts`.
 	 */
 	messageId?: Message["id"];
 }

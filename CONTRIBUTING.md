@@ -525,7 +525,7 @@ its links as absolute URLs. Links to other repositories' pages are absolute too
   (it skips otherwise).
 - **Settings** go in `src/lib/types/Settings.ts` and the user-settings endpoint
   (`src/routes/api/v2/user/settings/+server.ts`). Icons are Carbon or Lucide through
-  `unplugin-icons`; custom ones live in `$lib/components/icons/`.
+  `unplugin-icons`; custom ones live in `#lib/components/icons/`.
 - **Commit messages** carry the reasoning: why, and the failure a decision prevents.
   Merges of a topic branch are real merge commits with a message that says what the
   branch does. [AI-DISCLOSURE.md](https://github.com/paoloviviani/Cerea/blob/main/AI-DISCLOSURE.md)

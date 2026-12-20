@@ -14,7 +14,7 @@ import {
 import { Upload } from "@aws-sdk/lib-storage";
 import { ObjectId, type Collection, type Db, type Document } from "mongodb";
 
-import { logger } from "$lib/server/logger";
+import { logger } from "#lib/server/logger.ts";
 import type { S3Config } from "./config";
 import { IndexedBlobStore } from "./indexed";
 import {

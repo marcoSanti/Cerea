@@ -1,4 +1,4 @@
-import { m } from "$lib/paraglide/messages";
+import { m } from "#lib/paraglide/messages.js";
 /**
  * The composer's attachment machinery, shared by chat and any agent surface
  * (plan milestone M2a): what a paste turns into, and — for a surface that
@@ -13,8 +13,8 @@ import { m } from "$lib/paraglide/messages";
 
 import superjson from "superjson";
 
-import type { MessageFile } from "$lib/types/Message";
-import { fileMatchesAllowlist } from "$lib/utils/mimeMatch";
+import type { MessageFile } from "#lib/types/Message.ts";
+import { fileMatchesAllowlist } from "#lib/utils/mimeMatch.ts";
 
 /**
  * Pasted text at least this long becomes an attachment chip rather than

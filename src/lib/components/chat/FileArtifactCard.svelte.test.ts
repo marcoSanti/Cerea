@@ -2,10 +2,10 @@ import FileArtifactCard from "./FileArtifactCard.svelte";
 import { render } from "vitest-browser-svelte";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { page } from "vitest/browser";
-import { cacheFileBytes, clearFileByteCache } from "$lib/utils/execution/fileIdentity";
-import { sidePane } from "$lib/stores/sidePane.svelte";
-import { ARTIFACTS_CONTEXT_KEY, type ArtifactsContext } from "$lib/utils/artifactsContext";
-import type { FileArtifactRegistry } from "$lib/utils/fileArtifacts";
+import { cacheFileBytes, clearFileByteCache } from "#lib/utils/execution/fileIdentity.ts";
+import { sidePane } from "#lib/stores/sidePane.svelte.ts";
+import { ARTIFACTS_CONTEXT_KEY, type ArtifactsContext } from "#lib/utils/artifactsContext.ts";
+import type { FileArtifactRegistry } from "#lib/utils/fileArtifacts.ts";
 
 /**
  * The session underneath is a controllable fake; the card under test is real,
@@ -17,7 +17,7 @@ const sessionMock = vi.hoisted(() => ({
 	listFiles: vi.fn(async () => []),
 }));
 
-vi.mock("$lib/utils/execution/runtime", () => ({
+vi.mock("#lib/utils/execution/runtime.ts", () => ({
 	getExecutionSession: () => sessionMock,
 }));
 

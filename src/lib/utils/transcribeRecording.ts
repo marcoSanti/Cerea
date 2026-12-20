@@ -5,7 +5,7 @@
  * same way.
  */
 import { base } from "$app/paths";
-import { composeDictation, dictationAnchor, type DictationAnchor } from "$lib/utils/dictation";
+import { composeDictation, dictationAnchor, type DictationAnchor } from "#lib/utils/dictation.ts";
 
 /** The transcript of one recording; throws with the server's message when it fails. */
 export async function transcribeRecording(audio: Blob): Promise<string> {

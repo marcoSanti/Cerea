@@ -14,8 +14,8 @@
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { collections } from "$lib/server/database";
-import { requireAdmin } from "$lib/server/admin";
+import { collections } from "#lib/server/database.ts";
+import { requireAdmin } from "#lib/server/admin.ts";
 import {
 	deleteDeploymentSkill,
 	deleteSkill,
@@ -23,7 +23,7 @@ import {
 	updateDeploymentSkill,
 	updateSkill,
 	SkillValidationError,
-} from "$lib/server/skills/service";
+} from "#lib/server/skills/service.ts";
 
 const patch = z.object({
 	/** Replacement SKILL.md text; re-validated, and may rename the skill. */

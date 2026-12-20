@@ -6,13 +6,13 @@
 
 import { describe, it, expect, beforeAll, beforeEach, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import {
 	PROJECT_MEMORY_BLOCK_MAX_CHARS,
 	PROJECT_MEMORY_MAX_NOTES,
 	PROJECT_MEMORY_TEXT_MAX_CHARS,
-} from "$lib/types/Memory";
-import { projectForMemory } from "$lib/server/projects";
+} from "#lib/types/Memory.ts";
+import { projectForMemory } from "#lib/server/projects.ts";
 import {
 	buildProjectMemoryBlock,
 	DELETED_AUTHOR,
@@ -27,7 +27,7 @@ import {
 } from "./service";
 
 const mocks = vi.hoisted(() => ({ memoryEnabled: vi.fn(() => true) }));
-vi.mock("$lib/server/memoryEnabled", () => ({ memoryEnabled: mocks.memoryEnabled }));
+vi.mock("#lib/server/memoryEnabled.ts", () => ({ memoryEnabled: mocks.memoryEnabled }));
 
 beforeAll(async () => {
 	await ready;

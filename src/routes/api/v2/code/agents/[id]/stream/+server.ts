@@ -29,8 +29,8 @@
  */
 
 import { error, type RequestHandler } from "@sveltejs/kit";
-import { MachineLink, subscribeSessionTree } from "$lib/server/code/machines";
-import { getPairedDevice, requireCodeAgents } from "$lib/server/codeDevices";
+import { MachineLink, subscribeSessionTree } from "#lib/server/code/machines.ts";
+import { getPairedDevice, requireCodeAgents } from "#lib/server/codeDevices.ts";
 import {
 	eventToUpdates,
 	foldEnvelopeEvents,
@@ -45,17 +45,17 @@ import {
 	userMessageIdsOf,
 	commandMarkersOf,
 	type ChildContext,
-} from "$lib/server/code/machineTimeline";
-import type { AgentStreamUpdate } from "$lib/types/CodeAgent";
-import { OpError, type Envelope, type PermissionRequest } from "$lib/types/machineProtocol";
-import { logger } from "$lib/server/logger";
-import { onAskReleased, onReviewNote, reviewNoteFor } from "$lib/server/review/wording";
-import { toolImageUrl } from "$lib/server/code/toolImages";
-import { primeRelayCards } from "$lib/server/code/relay/cards";
-import { codeAttachmentKey } from "$lib/server/codeAttachments";
-import { findAttachments } from "$lib/server/files/attachmentStore";
-import { freshUntil } from "$lib/server/code/stepUp";
-import type { MessageFile } from "$lib/types/Message";
+} from "#lib/server/code/machineTimeline.ts";
+import type { AgentStreamUpdate } from "#lib/types/CodeAgent.ts";
+import { OpError, type Envelope, type PermissionRequest } from "#lib/types/machineProtocol.ts";
+import { logger } from "#lib/server/logger.ts";
+import { onAskReleased, onReviewNote, reviewNoteFor } from "#lib/server/review/wording.ts";
+import { toolImageUrl } from "#lib/server/code/toolImages.ts";
+import { primeRelayCards } from "#lib/server/code/relay/cards.ts";
+import { codeAttachmentKey } from "#lib/server/codeAttachments.ts";
+import { findAttachments } from "#lib/server/files/attachmentStore.ts";
+import { freshUntil } from "#lib/server/code/stepUp.ts";
+import type { MessageFile } from "#lib/types/Message.ts";
 
 const HEARTBEAT_AFTER_MS = 15_000;
 const MAX_LIFETIME_MS = 30 * 60_000;

@@ -5,8 +5,8 @@
  * What the language *is* for a request is `resolve.ts`; this file only moves
  * that answer around in the browser.
  */
-import { baseLocale, getLocale, overwriteGetLocale } from "$lib/paraglide/runtime.js";
-import type { Locale } from "$lib/paraglide/runtime.js";
+import { baseLocale, getLocale, overwriteGetLocale } from "#lib/paraglide/runtime.js";
+import type { Locale } from "#lib/paraglide/runtime.js";
 import { PSEUDO_LOCALES, parseLocale } from "./resolve";
 
 /** Same string as `cookieName` in project.inlang/paraglide.config.ts. */

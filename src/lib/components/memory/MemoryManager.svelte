@@ -10,30 +10,30 @@
 	control belongs next to the thing it governs.
 
 	**What the model sees is what is drawn here.** Because the whole list is
-	injected rather than searched (see `$lib/types/Memory`), this screen can
+	injected rather than searched (see `#lib/types/Memory.ts`), this screen can
 	be exact rather than indicative — including about the budget: facts past
 	it are marked as no longer sent, using the *same* arithmetic the server
-	builds the block with (`$lib/utils/memoryBudget`). A screen that quietly
+	builds the block with (`#lib/utils/memoryBudget.ts`). A screen that quietly
 	disagreed with the prompt would be worse than one that said nothing.
 -->
 <script lang="ts">
-	import { delayedLoading } from "$lib/utils/delayedLoading.svelte";
-	import SkeletonBusy from "$lib/components/skeleton/SkeletonBusy.svelte";
-	import SkeletonRows from "$lib/components/skeleton/SkeletonRows.svelte";
+	import { delayedLoading } from "#lib/utils/delayedLoading.svelte.ts";
+	import SkeletonBusy from "#lib/components/skeleton/SkeletonBusy.svelte";
+	import SkeletonRows from "#lib/components/skeleton/SkeletonRows.svelte";
 	import { onMount } from "svelte";
 	import { base } from "$app/paths";
-	import { m } from "$lib/paraglide/messages";
-	import * as s from "$lib/components/overlay/styles";
-	import { useSettingsStore } from "$lib/stores/settings";
-	import Switch from "$lib/components/Switch.svelte";
-	import { MEMORY_MAX_FACTS, MEMORY_TEXT_MAX_CHARS, type MemoryView } from "$lib/types/Memory";
-	import { fitMemoriesToBudget } from "$lib/utils/memoryBudget";
+	import { m } from "#lib/paraglide/messages.js";
+	import * as s from "#lib/components/overlay/styles.ts";
+	import { useSettingsStore } from "#lib/stores/settings.ts";
+	import Switch from "#lib/components/Switch.svelte";
+	import { MEMORY_MAX_FACTS, MEMORY_TEXT_MAX_CHARS, type MemoryView } from "#lib/types/Memory.ts";
+	import { fitMemoriesToBudget } from "#lib/utils/memoryBudget.ts";
 	import LucideBrain from "~icons/lucide/brain";
 	import LucidePlus from "~icons/lucide/plus";
 	import LucidePencil from "~icons/lucide/pencil";
 	import LucideTrash2 from "~icons/lucide/trash-2";
 	import LucideX from "~icons/lucide/x";
-	import Modal from "$lib/components/Modal.svelte";
+	import Modal from "#lib/components/Modal.svelte";
 
 	const settings = useSettingsStore();
 

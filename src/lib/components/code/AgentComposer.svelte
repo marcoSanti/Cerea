@@ -36,14 +36,14 @@
 	Sending twice against a slow machine would print twice.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { tick, untrack } from "svelte";
 	import { MediaQuery } from "svelte/reactivity";
 	import { DropdownMenu } from "bits-ui";
-	import ComposerFileChips from "$lib/components/chat/ComposerFileChips.svelte";
-	import ChatInput from "$lib/components/chat/ChatInput.svelte";
-	import FileDropzone from "$lib/components/chat/FileDropzone.svelte";
-	import VoiceRecorder from "$lib/components/chat/VoiceRecorder.svelte";
+	import ComposerFileChips from "#lib/components/chat/ComposerFileChips.svelte";
+	import ChatInput from "#lib/components/chat/ChatInput.svelte";
+	import FileDropzone from "#lib/components/chat/FileDropzone.svelte";
+	import VoiceRecorder from "#lib/components/chat/VoiceRecorder.svelte";
 	import IconMic from "~icons/lucide/mic";
 	import { page } from "$app/state";
 	import LucideLoaderCircle from "~icons/lucide/loader-circle";
@@ -51,19 +51,19 @@
 		insertTranscript,
 		recordingAnchor,
 		transcribeRecording,
-	} from "$lib/utils/transcribeRecording";
-	import type { DictationAnchor } from "$lib/utils/dictation";
-	import { DictationWriter } from "$lib/utils/liveDictation";
-	import { pastedAttachments } from "$lib/utils/composerFiles";
-	import { FileDrag } from "$lib/utils/fileDrag.svelte";
-	import { useSettingsStore } from "$lib/stores/settings";
-	import StopGeneratingBtn from "$lib/components/StopGeneratingBtn.svelte";
+	} from "#lib/utils/transcribeRecording.ts";
+	import type { DictationAnchor } from "#lib/utils/dictation.ts";
+	import { DictationWriter } from "#lib/utils/liveDictation.ts";
+	import { pastedAttachments } from "#lib/utils/composerFiles.ts";
+	import { FileDrag } from "#lib/utils/fileDrag.svelte.ts";
+	import { useSettingsStore } from "#lib/stores/settings.ts";
+	import StopGeneratingBtn from "#lib/components/StopGeneratingBtn.svelte";
 	import IconArrowUp from "~icons/lucide/arrow-up";
 	import LucideChevronDown from "~icons/lucide/chevron-down";
 	import LucideCheck from "~icons/lucide/check";
-	import { composerPillClass } from "$lib/components/composerPill";
+	import { composerPillClass } from "#lib/components/composerPill.ts";
 	import LucideTriangleAlert from "~icons/lucide/triangle-alert";
-	import { isVirtualKeyboard } from "$lib/utils/isVirtualKeyboard";
+	import { isVirtualKeyboard } from "#lib/utils/isVirtualKeyboard.ts";
 	import {
 		setAgentMode,
 		setPermissionMode,
@@ -74,41 +74,41 @@
 		listAgentCommands,
 		runAgentCommand,
 		CodeApiError,
-	} from "$lib/codeApi";
-	import { stepOf, stepToWire, type PermissionStep } from "$lib/types/machineProtocol";
-	import type { CodeDeviceView } from "$lib/codeApi";
-	import { codeReauth } from "$lib/stores/codeReauth.svelte";
-	import { appendQuote, composerQuotes } from "$lib/stores/composerQuote.svelte";
-	import * as s from "$lib/components/overlay/styles";
-	import type { CodeProviderMode, CodeProviderModel } from "$lib/types/CodeAgent";
-	import { resolveActiveModel } from "$lib/utils/activeModel";
-	import ModelEffortPicker from "$lib/components/chat/ModelEffortPicker.svelte";
-	import ModelPickerDialog from "$lib/components/ModelPickerDialog.svelte";
-	import { error as errorToast } from "$lib/stores/errors";
+	} from "#lib/codeApi.ts";
+	import { stepOf, stepToWire, type PermissionStep } from "#lib/types/machineProtocol.ts";
+	import type { CodeDeviceView } from "#lib/codeApi.ts";
+	import { codeReauth } from "#lib/stores/codeReauth.svelte.ts";
+	import { appendQuote, composerQuotes } from "#lib/stores/composerQuote.svelte.ts";
+	import * as s from "#lib/components/overlay/styles.ts";
+	import type { CodeProviderMode, CodeProviderModel } from "#lib/types/CodeAgent.ts";
+	import { resolveActiveModel } from "#lib/utils/activeModel.ts";
+	import ModelEffortPicker from "#lib/components/chat/ModelEffortPicker.svelte";
+	import ModelPickerDialog from "#lib/components/ModelPickerDialog.svelte";
+	import { error as errorToast } from "#lib/stores/errors.ts";
 	import {
 		readRecent,
 		withRecent,
 		CODE_RECENT_MODELS_KEY,
 		type PickerModel,
-	} from "$lib/utils/modelEffortPicker";
+	} from "#lib/utils/modelEffortPicker.ts";
 	import type {
 		AgentCompactionUpdate,
 		AgentUsageUpdate,
 		CodeAgentSession,
-	} from "$lib/types/CodeAgent";
+	} from "#lib/types/CodeAgent.ts";
 	import {
 		matchSlashCommand,
 		panelCommands as panelCommandTable,
 		type SlashCommand,
-	} from "$lib/utils/slashCommand.svelte";
-	import type { CodeCommand } from "$lib/types/CodeAgent";
+	} from "#lib/utils/slashCommand.svelte.ts";
+	import type { CodeCommand } from "#lib/types/CodeAgent.ts";
 	import ContextMeter from "./ContextMeter.svelte";
 	import CommandConfirmSheet from "./CommandConfirmSheet.svelte";
 	import PermissionsDialog from "./PermissionsDialog.svelte";
-	import type { AutoSetup } from "$lib/utils/autoApproval";
+	import type { AutoSetup } from "#lib/utils/autoApproval.ts";
 	import IconShield from "~icons/lucide/shield";
-	import CopyToClipBoardBtn from "$lib/components/CopyToClipBoardBtn.svelte";
-	import { clearSentComposerDraft, codeDraftKey } from "$lib/utils/composerDraft";
+	import CopyToClipBoardBtn from "#lib/components/CopyToClipBoardBtn.svelte";
+	import { clearSentComposerDraft, codeDraftKey } from "#lib/utils/composerDraft.ts";
 
 	interface Props {
 		deviceId: string;

@@ -1,5 +1,5 @@
 import type { HandleFetch } from "@sveltejs/kit";
-import { isHostLocalhost } from "$lib/server/isURLLocal";
+import { isHostLocalhost } from "#lib/server/isURLLocal.ts";
 
 type HandleFetchInput = Parameters<HandleFetch>[0];
 

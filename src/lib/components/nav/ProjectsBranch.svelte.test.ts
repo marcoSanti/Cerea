@@ -1,13 +1,16 @@
 import ProjectsBranch from "./ProjectsBranch.svelte";
-import { renderWithApp, appNavigation } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp, appNavigation } from "#lib/components/__tests__/renderWithApp.ts";
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
 import { writable } from "svelte/store";
-import { chatDrag } from "$lib/stores/chatDrag.svelte";
-import { projectsChanged } from "$lib/stores/projectsRevision";
-import { ACTIVE_GENERATIONS_CONTEXT_KEY } from "$lib/stores/activeGenerations.svelte";
-import { CONVERSATIONS_CONTEXT_KEY, newConversationsStore } from "$lib/stores/conversations.svelte";
-import { clearProjectsCache } from "$lib/stores/projectsTreeCache.svelte";
-import { PROJECTS_TREE_OPEN_KEY } from "$lib/utils/projectsTreeOpen";
+import { chatDrag } from "#lib/stores/chatDrag.svelte.ts";
+import { projectsChanged } from "#lib/stores/projectsRevision.ts";
+import { ACTIVE_GENERATIONS_CONTEXT_KEY } from "#lib/stores/activeGenerations.svelte.ts";
+import {
+	CONVERSATIONS_CONTEXT_KEY,
+	newConversationsStore,
+} from "#lib/stores/conversations.svelte.ts";
+import { clearProjectsCache } from "#lib/stores/projectsTreeCache.svelte.ts";
+import { PROJECTS_TREE_OPEN_KEY } from "#lib/utils/projectsTreeOpen.ts";
 
 const find = (root: ParentNode, selector: string): HTMLElement => {
 	const el = root.querySelector<HTMLElement>(selector);

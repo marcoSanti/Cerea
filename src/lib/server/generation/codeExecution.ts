@@ -1,7 +1,7 @@
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import type { CodeExecutionOutcome } from "$lib/types/ParkedCall";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import type { CodeExecutionOutcome } from "#lib/types/ParkedCall.ts";
 
 /**
  * The browser-side answer channel for parked `execute_code` calls — parallel to

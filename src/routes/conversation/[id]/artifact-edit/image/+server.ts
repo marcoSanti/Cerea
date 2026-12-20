@@ -1,11 +1,11 @@
-import { authCondition } from "$lib/server/auth";
-import { collections } from "$lib/server/database";
+import { authCondition } from "#lib/server/auth.ts";
+import { collections } from "#lib/server/database.ts";
 import {
 	AttachmentTooLargeError,
 	UnsupportedAttachmentError,
 	writeAttachment,
-} from "$lib/server/files/uploadFile";
-import { fileRef } from "$lib/utils/documentFiles";
+} from "#lib/server/files/uploadFile.ts";
+import { fileRef } from "#lib/utils/documentFiles.ts";
 import { error, json } from "@sveltejs/kit";
 import { fileTypeFromBuffer } from "file-type";
 import { ObjectId } from "mongodb";

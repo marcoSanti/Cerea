@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import superjson from "superjson";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import ChatMessage from "./ChatMessage.svelte";
 import TurnInfo from "./TurnInfo.svelte";
-import type { Message } from "$lib/types/Message";
-import type { TurnStats } from "$lib/types/TurnStats";
+import type { Message } from "#lib/types/Message.ts";
+import type { TurnStats } from "#lib/types/TurnStats.ts";
 
 const STATS: TurnStats = {
 	model: "Test model",

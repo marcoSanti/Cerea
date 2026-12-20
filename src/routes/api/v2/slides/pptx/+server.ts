@@ -6,10 +6,10 @@
  * pictures and tables but not their design. An HTML deck is refused (400): it is a web page, not slides in layouts.
  */
 import { error, json, type RequestHandler } from "@sveltejs/kit";
-import { logger } from "$lib/server/logger";
-import { DocumentsError, canCreateFormat, createDocument } from "$lib/server/documents/client";
-import { deckToPptx } from "$lib/server/slides/pptxSpec";
-import { MAX_DECK_CHARS } from "$lib/server/slides/document";
+import { logger } from "#lib/server/logger.ts";
+import { DocumentsError, canCreateFormat, createDocument } from "#lib/server/documents/client.ts";
+import { deckToPptx } from "#lib/server/slides/pptxSpec.ts";
+import { MAX_DECK_CHARS } from "#lib/server/slides/document.ts";
 
 const PPTX_TYPE = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
 

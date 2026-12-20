@@ -1,11 +1,11 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import { formatNumber } from "$lib/i18n/format";
+	import { m } from "#lib/paraglide/messages.js";
+	import { formatNumber } from "#lib/i18n/format.ts";
 	import LucideLoaderCircle from "~icons/lucide/loader-circle";
 	import LucideTriangleAlert from "~icons/lucide/triangle-alert";
 	import LucideCheck from "~icons/lucide/check";
 	import RunFiles from "./RunFiles.svelte";
-	import type { RunState } from "$lib/utils/execution/runs.svelte";
+	import type { RunState } from "#lib/utils/execution/runs.svelte.ts";
 	import type { Snippet } from "svelte";
 
 	/**

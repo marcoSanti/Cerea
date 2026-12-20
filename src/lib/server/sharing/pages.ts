@@ -1,15 +1,15 @@
-import { withoutFileRefs } from "$lib/utils/documentFiles";
+import { withoutFileRefs } from "#lib/utils/documentFiles.ts";
 import { randomBytes } from "node:crypto";
-import { m } from "$lib/paraglide/messages";
-import { escapeHTML } from "$lib/utils/markedLight";
-import { processBlocksSync } from "$lib/utils/marked";
-import { isMermaidLanguage } from "$lib/utils/mermaid/config";
-import { MAX_TABLE_RENDER_ROWS, parseCsvTable } from "$lib/utils/csv";
-import { artifactFileName, type ArtifactKind } from "$lib/utils/artifacts";
-import { buildArtifactSrcdoc } from "$lib/utils/previewSrcdoc";
-import { buildSlidesSrcdoc } from "$lib/utils/slides/srcdoc";
-import type { SharedArtifact } from "$lib/types/SharedArtifact";
-import { config } from "$lib/server/config";
+import { m } from "#lib/paraglide/messages.js";
+import { escapeHTML } from "#lib/utils/markedLight.ts";
+import { processBlocksSync } from "#lib/utils/marked.ts";
+import { isMermaidLanguage } from "#lib/utils/mermaid/config.ts";
+import { MAX_TABLE_RENDER_ROWS, parseCsvTable } from "#lib/utils/csv.ts";
+import { artifactFileName, type ArtifactKind } from "#lib/utils/artifacts.ts";
+import { buildArtifactSrcdoc } from "#lib/utils/previewSrcdoc.ts";
+import { buildSlidesSrcdoc } from "#lib/utils/slides/srcdoc.ts";
+import type { SharedArtifact } from "#lib/types/SharedArtifact.ts";
+import { config } from "#lib/server/config.ts";
 
 /** What the sandbox renders: running pages. Everything else is a read-only viewer. */
 const SANDBOXED_KINDS: ReadonlySet<ArtifactKind> = new Set([

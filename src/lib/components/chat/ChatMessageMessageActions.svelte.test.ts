@@ -9,7 +9,7 @@ import ChatMessage from "./ChatMessage.svelte";
 import { render } from "vitest-browser-svelte";
 import { createRawSnippet } from "svelte";
 import { describe, expect, it } from "vitest";
-import { MessageUpdateType } from "$lib/types/MessageUpdate";
+import { MessageUpdateType } from "#lib/types/MessageUpdate.ts";
 
 const message = (state?: "running" | "done") => ({
 	id: "m1",

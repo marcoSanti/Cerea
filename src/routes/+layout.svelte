@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import "../styles/main.css";
 
 	import { onDestroy, onMount } from "svelte";
@@ -8,41 +8,41 @@
 	import { base } from "$app/paths";
 	import { page, updated } from "$app/state";
 
-	import { error } from "$lib/stores/errors";
-	import { createSettingsStore } from "$lib/stores/settings";
-	import { applyPalette } from "$lib/utils/palettes";
-	import { settleStalePaneEntries } from "$lib/utils/paneHistory.svelte";
-	import { setHapticsEnabled } from "$lib/utils/haptics";
-	import { initWithServers } from "$lib/stores/mcpServers";
-	import { getExecutionSession } from "$lib/utils/execution/runtime";
-	import { pypiInstallEffective } from "$lib/utils/execution/pypiInstall";
-	import { setClientExecutionBackend } from "$lib/utils/execution/backend.svelte";
-	import { runTimeoutMsFromSeconds } from "$lib/utils/execution/protocol";
+	import { error } from "#lib/stores/errors.ts";
+	import { createSettingsStore } from "#lib/stores/settings.ts";
+	import { applyPalette } from "#lib/utils/palettes.ts";
+	import { settleStalePaneEntries } from "#lib/utils/paneHistory.svelte.ts";
+	import { setHapticsEnabled } from "#lib/utils/haptics.ts";
+	import { initWithServers } from "#lib/stores/mcpServers.ts";
+	import { getExecutionSession } from "#lib/utils/execution/runtime.ts";
+	import { pypiInstallEffective } from "#lib/utils/execution/pypiInstall.ts";
+	import { setClientExecutionBackend } from "#lib/utils/execution/backend.svelte.ts";
+	import { runTimeoutMsFromSeconds } from "#lib/utils/execution/protocol.ts";
 
-	import Toast from "$lib/components/Toast.svelte";
-	import NotificationToasts from "$lib/components/NotificationToasts.svelte";
-	import GenerationLiveWatcher from "$lib/components/GenerationLiveWatcher.svelte";
-	import UpdateBanner from "$lib/components/UpdateBanner.svelte";
-	import { watchChunkErrors } from "$lib/utils/appReload";
-	import { onAppResume } from "$lib/utils/appResume";
-	import NavMenu from "$lib/components/NavMenu.svelte";
-	import CommandPalette from "$lib/components/CommandPalette.svelte";
-	import { regenerateChatTitle } from "$lib/utils/regenerateTitle";
-	import NeedsYouShell from "$lib/components/code/NeedsYouShell.svelte";
-	import NavigationLoadingBar from "$lib/components/NavigationLoadingBar.svelte";
-	import MobileNav from "$lib/components/MobileNav.svelte";
-	import ExpandNavigation from "$lib/components/ExpandNavigation.svelte";
+	import Toast from "#lib/components/Toast.svelte";
+	import NotificationToasts from "#lib/components/NotificationToasts.svelte";
+	import GenerationLiveWatcher from "#lib/components/GenerationLiveWatcher.svelte";
+	import UpdateBanner from "#lib/components/UpdateBanner.svelte";
+	import { watchChunkErrors } from "#lib/utils/appReload.ts";
+	import { onAppResume } from "#lib/utils/appResume.ts";
+	import NavMenu from "#lib/components/NavMenu.svelte";
+	import CommandPalette from "#lib/components/CommandPalette.svelte";
+	import { regenerateChatTitle } from "#lib/utils/regenerateTitle.ts";
+	import NeedsYouShell from "#lib/components/code/NeedsYouShell.svelte";
+	import NavigationLoadingBar from "#lib/components/NavigationLoadingBar.svelte";
+	import MobileNav from "#lib/components/MobileNav.svelte";
+	import ExpandNavigation from "#lib/components/ExpandNavigation.svelte";
 	import { setContext } from "svelte";
-	import { handleResponse, useAPIClient } from "$lib/APIClient";
-	import { isAborted } from "$lib/stores/isAborted";
-	import { codeNav } from "$lib/stores/codeNav.svelte";
-	import { requireAuthUser } from "$lib/utils/auth";
-	import { createConversationsStore } from "$lib/stores/conversations.svelte";
-	import { createActiveGenerationsStore } from "$lib/stores/activeGenerations.svelte";
-	import { projectTitle } from "$lib/stores/projectTitle";
-	import { createNotificationsStore } from "$lib/stores/notifications.svelte";
-	import { initAppViewport } from "$lib/utils/appViewport";
-	import { adoptServerLocale } from "$lib/i18n/locale";
+	import { handleResponse, useAPIClient } from "#lib/APIClient.ts";
+	import { isAborted } from "#lib/stores/isAborted.ts";
+	import { codeNav } from "#lib/stores/codeNav.svelte.ts";
+	import { requireAuthUser } from "#lib/utils/auth.ts";
+	import { createConversationsStore } from "#lib/stores/conversations.svelte.ts";
+	import { createActiveGenerationsStore } from "#lib/stores/activeGenerations.svelte.ts";
+	import { projectTitle } from "#lib/stores/projectTitle.ts";
+	import { createNotificationsStore } from "#lib/stores/notifications.svelte.ts";
+	import { initAppViewport } from "#lib/utils/appViewport.ts";
+	import { adoptServerLocale } from "#lib/i18n/locale.ts";
 
 	let { data = $bindable(), children } = $props();
 

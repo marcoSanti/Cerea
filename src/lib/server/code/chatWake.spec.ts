@@ -9,17 +9,17 @@ import { randomUUID } from "node:crypto";
 import { WebSocketServer } from "ws";
 import { ObjectId } from "mongodb";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { collections, ready } from "$lib/server/database";
-import { cleanupTestData, createTestUser } from "$lib/server/api/__tests__/testHelpers";
-import { testRequest } from "$lib/server/__tests__/testRequest";
-import type { NormalizedEvent, Session } from "$lib/types/machineProtocol";
-import { acceptMachineConnection } from "$lib/server/code/machines";
-import type { MachinePrincipal } from "$lib/server/code/machineAuth";
+import { collections, ready } from "#lib/server/database.ts";
+import { cleanupTestData, createTestUser } from "#lib/server/api/__tests__/testHelpers.ts";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
+import type { NormalizedEvent, Session } from "#lib/types/machineProtocol.ts";
+import { acceptMachineConnection } from "#lib/server/code/machines.ts";
+import type { MachinePrincipal } from "#lib/server/code/machineAuth.ts";
 import { PATCH as devicesPATCH } from "../../../routes/api/v2/code/devices/+server";
 import { FakeMachine } from "../../../../tests/fake-machine";
-import { runAgentSessionTool } from "$lib/server/textGeneration/builtinTools/agentSessionTools";
-import { saveGrant } from "$lib/server/schedules/grants";
-import { chatRunConfig } from "$lib/server/schedules/chatTurn";
+import { runAgentSessionTool } from "#lib/server/textGeneration/builtinTools/agentSessionTools.ts";
+import { saveGrant } from "#lib/server/schedules/grants.ts";
+import { chatRunConfig } from "#lib/server/schedules/chatTurn.ts";
 import {
 	onAgentSessionEnded,
 	runDueWakes,
@@ -35,20 +35,20 @@ const flags = vi.hoisted(() => ({
 	turn: vi.fn(),
 	notify: vi.fn(async () => ({})),
 }));
-vi.mock("$lib/server/codeEnabled", async (original) => ({
-	...(await original<typeof import("$lib/server/codeEnabled")>()),
+vi.mock("#lib/server/codeEnabled.ts", async (original) => ({
+	...(await original<typeof import("#lib/server/codeEnabled.ts")>()),
 	codeAgentsEnabled: () => flags.codeAgents,
 	codeAgentsAllowedFor: async () => true,
 }));
-vi.mock("$lib/server/schedules/limits", async (original) => ({
-	...(await original<typeof import("$lib/server/schedules/limits")>()),
+vi.mock("#lib/server/schedules/limits.ts", async (original) => ({
+	...(await original<typeof import("#lib/server/schedules/limits.ts")>()),
 	schedulesEnabled: () => flags.schedules,
 }));
-vi.mock("$lib/server/identity/gatewayLogin", async (original) => ({
-	...(await original<typeof import("$lib/server/identity/gatewayLogin")>()),
+vi.mock("#lib/server/identity/gatewayLogin.ts", async (original) => ({
+	...(await original<typeof import("#lib/server/identity/gatewayLogin.ts")>()),
 	isGatewayPreset: () => flags.gateway,
 }));
-vi.mock("$lib/server/push/notify", () => ({ notifyUser: flags.notify }));
+vi.mock("#lib/server/push/notify.ts", () => ({ notifyUser: flags.notify }));
 vi.mock("../../../routes/conversation/[id]/+server", () => ({
 	POST: (event: unknown) => flags.turn(event),
 }));

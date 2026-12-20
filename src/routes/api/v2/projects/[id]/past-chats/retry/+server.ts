@@ -1,10 +1,10 @@
 /** Retry the failed documents of a project's past-chats index (owner only). */
 
 import { error, json, type RequestHandler } from "@sveltejs/kit";
-import { knowledgeEnabled } from "$lib/server/knowledgeEnabled";
-import { requireProjectAccess } from "$lib/server/projects";
-import { failedDocumentIds, pastChatsIndex } from "$lib/server/knowledge/pastChats";
-import { KnowledgeError } from "$lib/server/knowledge/service";
+import { knowledgeEnabled } from "#lib/server/knowledgeEnabled.ts";
+import { requireProjectAccess } from "#lib/server/projects.ts";
+import { failedDocumentIds, pastChatsIndex } from "#lib/server/knowledge/pastChats.ts";
+import { KnowledgeError } from "#lib/server/knowledge/service.ts";
 
 export const POST: RequestHandler = async ({ locals, params }) => {
 	const { project, owned } = await requireProjectAccess(locals, params.id);
@@ -15,7 +15,7 @@ export const POST: RequestHandler = async ({ locals, params }) => {
 		error(401, "Sign out and sign back in through your organisation's sign-in to do this.");
 	}
 	const { callerFrom, retryDocument, reindexTarget } =
-		await import("$lib/server/knowledge/service");
+		await import("#lib/server/knowledge/service.ts");
 	try {
 		const caller = await callerFrom(locals);
 		// The same owner rule as Reindex.

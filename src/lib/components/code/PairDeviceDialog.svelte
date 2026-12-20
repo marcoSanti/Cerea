@@ -15,25 +15,25 @@
 	this dialog via `onpaired`.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { onMount } from "svelte";
 	import { page } from "$app/state";
 	import { base } from "$app/paths";
-	import Rich from "$lib/i18n/Rich.svelte";
-	import Modal from "$lib/components/Modal.svelte";
-	import CopyToClipBoardBtn from "$lib/components/CopyToClipBoardBtn.svelte";
+	import Rich from "#lib/i18n/Rich.svelte";
+	import Modal from "#lib/components/Modal.svelte";
+	import CopyToClipBoardBtn from "#lib/components/CopyToClipBoardBtn.svelte";
 	import LucideLaptop from "~icons/lucide/laptop";
 	import LucideTriangleAlert from "~icons/lucide/triangle-alert";
 	import LucideCheck from "~icons/lucide/check";
 	import LucideX from "~icons/lucide/x";
-	import { confirmDevice, revokeDevice, type CodeDeviceView } from "$lib/codeApi";
+	import { confirmDevice, revokeDevice, type CodeDeviceView } from "#lib/codeApi.ts";
 	import {
 		codeDeviceList,
 		refreshCodeDevices,
 		dropCodeDevice,
 		useCodeDevicePoll,
-	} from "$lib/stores/codeDeviceList.svelte";
-	import { usePublicConfig } from "$lib/utils/PublicConfig.svelte";
+	} from "#lib/stores/codeDeviceList.svelte.ts";
+	import { usePublicConfig } from "#lib/utils/PublicConfig.svelte.ts";
 	import {
 		buildDockerCommand,
 		buildDockerDetachedCommand,
@@ -44,13 +44,13 @@
 		KEEP_RUNNING_INSTALL,
 		KEEP_RUNNING_LINGER,
 		KEEP_RUNNING_UNINSTALL,
-	} from "$lib/codeEnrollCommand";
-	import { APP_VERSION, GALOPIN_LAST_CHANGED } from "$lib/utils/appVersion";
-	import { buildUpgradeCommand, galopinNeedsUpgrade } from "$lib/galopinUpgrade";
-	import SegmentedGroup from "$lib/components/settings/SegmentedGroup.svelte";
-	import { defaultPolicyChoices } from "$lib/codeEnrollPolicy";
+	} from "#lib/codeEnrollCommand.ts";
+	import { APP_VERSION, GALOPIN_LAST_CHANGED } from "#lib/utils/appVersion.ts";
+	import { buildUpgradeCommand, galopinNeedsUpgrade } from "#lib/galopinUpgrade.ts";
+	import SegmentedGroup from "#lib/components/settings/SegmentedGroup.svelte";
+	import { defaultPolicyChoices } from "#lib/codeEnrollPolicy.ts";
 	import EnrollPolicyControls from "./EnrollPolicyControls.svelte";
-	import * as s from "$lib/components/overlay/styles";
+	import * as s from "#lib/components/overlay/styles.ts";
 
 	interface Props {
 		onclose: () => void;

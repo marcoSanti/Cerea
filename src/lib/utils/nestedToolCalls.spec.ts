@@ -3,7 +3,7 @@ import {
 	MessageToolUpdateType,
 	MessageUpdateType,
 	type MessageUpdate,
-} from "$lib/types/MessageUpdate";
+} from "#lib/types/MessageUpdate.ts";
 import { nestedToolUuids, withoutNestedToolUpdates } from "./nestedToolCalls";
 
 const call = (uuid: string, parentUuid?: string) =>

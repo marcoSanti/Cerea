@@ -9,7 +9,7 @@
 import AskQuestion from "./AskQuestion.svelte";
 import { render } from "vitest-browser-svelte";
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
-import type { ElicitationField, ElicitationRequestPayload } from "$lib/types/McpElicitation";
+import type { ElicitationField, ElicitationRequestPayload } from "#lib/types/McpElicitation.ts";
 
 let calledFetch: boolean;
 

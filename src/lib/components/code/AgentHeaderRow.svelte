@@ -11,13 +11,13 @@
 	label lives in the panels sheet header.
 -->
 <script lang="ts">
-	import { SEGMENTS, SEGMENT, SEGMENT_ON } from "$lib/components/overlay/styles";
-	import { m } from "$lib/paraglide/messages";
+	import { SEGMENTS, SEGMENT, SEGMENT_ON } from "#lib/components/overlay/styles.ts";
+	import { m } from "#lib/paraglide/messages.js";
 	import { MediaQuery } from "svelte/reactivity";
-	import Modal from "$lib/components/Modal.svelte";
-	import * as s from "$lib/components/overlay/styles";
-	import EngineIcon from "$lib/components/code/EngineIcon.svelte";
-	import { engineKey, engineLabel } from "$lib/utils/engineLabel";
+	import Modal from "#lib/components/Modal.svelte";
+	import * as s from "#lib/components/overlay/styles.ts";
+	import EngineIcon from "#lib/components/code/EngineIcon.svelte";
+	import { engineKey, engineLabel } from "#lib/utils/engineLabel.ts";
 	import LucideCodeXml from "~icons/lucide/code-xml";
 	import LucideCircleCheck from "~icons/lucide/circle-check";
 	import LucideFolder from "~icons/lucide/folder";
@@ -25,8 +25,8 @@
 	import IconDiff from "~icons/lucide/diff";
 	// The chat's own side-panel icon and button look (MobileNav, ChatWindow).
 	import LucidePanelRight from "~icons/lucide/panel-right";
-	import type { CodeTurnState } from "$lib/types/CodeAgent";
-	import { setMobileHeader } from "$lib/stores/mobileHeader.svelte";
+	import type { CodeTurnState } from "#lib/types/CodeAgent.ts";
+	import { setMobileHeader } from "#lib/stores/mobileHeader.svelte.ts";
 
 	export type PaneId = "tasks" | "diff" | "files" | "terminal";
 	export interface PaneItem {

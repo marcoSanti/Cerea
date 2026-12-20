@@ -13,21 +13,21 @@
  * key would make every user's reviews one account. No grant, or a refresh that fails, escalates.
  */
 import { ObjectId } from "mongodb";
-import { config } from "$lib/server/config";
-import { logger } from "$lib/server/logger";
-import { collections } from "$lib/server/database";
+import { config } from "#lib/server/config.ts";
+import { logger } from "#lib/server/logger.ts";
+import { collections } from "#lib/server/database.ts";
 import {
 	answererFor,
 	appendReviewLog,
 	autoPermissionsEnabled,
 	deviceOptedOut,
 	effectiveReviewSettings,
-} from "$lib/server/agentReview";
-import { MachineLink } from "$lib/server/code/machines";
-import { isGatewayPreset } from "$lib/server/identity/gatewayLogin";
-import { accessTokenFor } from "$lib/server/schedules/grants";
-import type { AgentReviewSettings, ReviewOutcome } from "$lib/types/AgentReview";
-import type { Envelope, PermissionClass, PermissionRequest } from "$lib/types/machineProtocol";
+} from "#lib/server/agentReview.ts";
+import { MachineLink } from "#lib/server/code/machines.ts";
+import { isGatewayPreset } from "#lib/server/identity/gatewayLogin.ts";
+import { accessTokenFor } from "#lib/server/schedules/grants.ts";
+import type { AgentReviewSettings, ReviewOutcome } from "#lib/types/AgentReview.ts";
+import type { Envelope, PermissionClass, PermissionRequest } from "#lib/types/machineProtocol.ts";
 import { _resetHealth, mayCall, noteCallFailed, noteCallOk } from "./health";
 import { askDecisionModel, type DecisionResult } from "./call";
 import { tooLong, type AskFields } from "./frame";

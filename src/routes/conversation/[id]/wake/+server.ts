@@ -1,8 +1,8 @@
 import type { RequestHandler } from "./$types";
-import { authCondition } from "$lib/server/auth";
-import { collections } from "$lib/server/database";
-import { sweepParkedCalls, wakeParkedCallEarly } from "$lib/server/generation/parkedSweeper";
-import { logger } from "$lib/server/logger";
+import { authCondition } from "#lib/server/auth.ts";
+import { collections } from "#lib/server/database.ts";
+import { sweepParkedCalls, wakeParkedCallEarly } from "#lib/server/generation/parkedSweeper.ts";
+import { logger } from "#lib/server/logger.ts";
 import { error, json } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
 import { z } from "zod";

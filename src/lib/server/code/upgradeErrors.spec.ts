@@ -7,8 +7,8 @@ import { EventEmitter } from "node:events";
 import type { IncomingMessage } from "node:http";
 import { describe, expect, it, vi } from "vitest";
 import { base } from "$app/paths";
-import { registerMachineUpgrade } from "$lib/server/code/machineServer";
-import { MACHINE_PATH, TERMINAL_PATH } from "$lib/types/machineProtocol";
+import { registerMachineUpgrade } from "#lib/server/code/machineServer.ts";
+import { MACHINE_PATH, TERMINAL_PATH } from "#lib/types/machineProtocol.ts";
 
 const MACHINE_UPGRADE_SYMBOL = Symbol.for("cerea.machineUpgrade");
 

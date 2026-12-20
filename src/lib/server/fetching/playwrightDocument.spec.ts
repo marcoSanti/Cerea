@@ -1,17 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("$lib/server/logger", () => ({ logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn() } }));
-vi.mock("$lib/server/config", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
+	logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn() },
+}));
+vi.mock("#lib/server/config.ts", () => ({
 	config: { PLAYWRIGHT_WS_ENDPOINT: "ws://playwright:3000/" },
 }));
 const connect = vi.fn();
 vi.mock("playwright", () => ({ chromium: { connect } }));
 const contentFetch = vi.fn();
-vi.mock("$lib/server/urlSafety", () => ({
+vi.mock("#lib/server/urlSafety.ts", () => ({
 	contentFetch,
 	isValidUrl: (u: string) => u.startsWith("https://"),
 }));
-vi.mock("$lib/server/files/extractDocument", () => ({
+vi.mock("#lib/server/files/extractDocument.ts", () => ({
 	documentMime: (m: string) => m,
 	isExtractableDocument: (m: string) => m === "application/pdf",
 }));

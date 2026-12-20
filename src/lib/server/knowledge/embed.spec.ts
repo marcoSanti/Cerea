@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const post = vi.fn();
-vi.mock("$lib/server/gatewayServer", () => ({
+vi.mock("#lib/server/gatewayServer.ts", () => ({
 	gateway: { post: (...args: unknown[]) => post(...args) },
 	GatewayCallFailed: class extends Error {},
 }));
-vi.mock("$lib/server/logger", () => ({ logger: { warn: vi.fn() } }));
+vi.mock("#lib/server/logger.ts", () => ({ logger: { warn: vi.fn() } }));
 
 import { embed } from "./embed";
 

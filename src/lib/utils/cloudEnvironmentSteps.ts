@@ -1,4 +1,4 @@
-import type { EnvironmentView } from "$lib/types/CloudEnvironment";
+import type { EnvironmentView } from "#lib/types/CloudEnvironment.ts";
 
 /** The four steps a new (or restarted) cloud environment goes through, in order. */
 export const CLOUD_STEPS = ["creating", "starting", "pairing", "ready"] as const;

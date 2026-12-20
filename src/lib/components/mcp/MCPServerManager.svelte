@@ -1,12 +1,12 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import { usePublicConfig } from "$lib/utils/PublicConfig.svelte";
+	import { m } from "#lib/paraglide/messages.js";
+	import { usePublicConfig } from "#lib/utils/PublicConfig.svelte.ts";
 	import ConnectorsSection from "./ConnectorsSection.svelte";
-	import { allMcpServers, refreshMcpServers, healthCheckServer } from "$lib/stores/mcpServers";
-	import { connectors, enabledConnectorsCount } from "$lib/stores/mcpConnectors";
+	import { allMcpServers, refreshMcpServers, healthCheckServer } from "#lib/stores/mcpServers.ts";
+	import { connectors, enabledConnectorsCount } from "#lib/stores/mcpConnectors.ts";
 	import LucideRefreshCw from "~icons/lucide/refresh-cw";
-	import IconMCP from "$lib/components/icons/IconMCP.svelte";
-	import * as s from "$lib/components/overlay/styles";
+	import IconMCP from "#lib/components/icons/IconMCP.svelte";
+	import * as s from "#lib/components/overlay/styles.ts";
 
 	const publicConfig = usePublicConfig();
 

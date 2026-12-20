@@ -14,9 +14,9 @@
 
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 
-import { requireAdmin } from "$lib/server/admin";
-import { knowledgeEnabled } from "$lib/server/knowledgeEnabled";
-import { KnowledgeError } from "$lib/server/knowledge/service";
+import { requireAdmin } from "#lib/server/admin.ts";
+import { knowledgeEnabled } from "#lib/server/knowledgeEnabled.ts";
+import { KnowledgeError } from "#lib/server/knowledge/service.ts";
 
 export const POST: RequestHandler = async ({ locals, request }) => {
 	await requireAdmin(locals);
@@ -34,7 +34,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 		error(400, "base_id is required.");
 	}
 
-	const { callerFrom, reindex, adminStatus } = await import("$lib/server/knowledge/service");
+	const { callerFrom, reindex, adminStatus } = await import("#lib/server/knowledge/service.ts");
 	const caller = await callerFrom(locals);
 	try {
 		// Any user's base: this screen lists them all (requireAdmin above).

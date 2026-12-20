@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 const downloadFile = vi.fn();
-vi.mock("$lib/server/files/downloadFile", () => ({ downloadFile }));
+vi.mock("#lib/server/files/downloadFile.ts", () => ({ downloadFile }));
 
 const { conversationPictures, CEREA_FILE } = await import("./conversationPictures");
 const HASH = "a".repeat(64);

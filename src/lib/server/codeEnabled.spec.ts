@@ -14,13 +14,13 @@
  */
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
-import { createTestLocals } from "$lib/server/api/__tests__/testHelpers";
-import { forgetGatewaySession, forgetGatewayUser } from "$lib/server/gatewaySession";
+import { collections, ready } from "#lib/server/database.ts";
+import { createTestLocals } from "#lib/server/api/__tests__/testHelpers.ts";
+import { forgetGatewaySession, forgetGatewayUser } from "#lib/server/gatewaySession.ts";
 
 const env = vi.hoisted(() => ({ values: {} as Record<string, string> }));
-vi.mock("$lib/server/config", async (original) => {
-	const actual = await original<typeof import("$lib/server/config")>();
+vi.mock("#lib/server/config.ts", async (original) => {
+	const actual = await original<typeof import("#lib/server/config.ts")>();
 	return {
 		...actual,
 		config: new Proxy(actual.config, {

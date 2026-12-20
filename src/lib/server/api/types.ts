@@ -1,4 +1,4 @@
-import type { BackendModel } from "$lib/server/models";
+import type { BackendModel } from "#lib/server/models.ts";
 
 // List shape: intentionally excludes `providers` (~60KB across all models) and
 // `parameters` — no list consumer reads them, and the whole list is SSR-inlined

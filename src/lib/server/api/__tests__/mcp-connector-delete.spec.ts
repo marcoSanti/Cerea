@@ -18,7 +18,7 @@
 
 import { describe, expect, it, afterEach, beforeAll, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import { createTestUser, cleanupTestData, type TestUser } from "./testHelpers";
 
 import { DELETE } from "../../../../routes/api/v2/mcp/connectors/[id]/+server";

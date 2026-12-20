@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { m } from "$lib/paraglide/messages";
-import { runWithLocale } from "$lib/server/requestLocale";
+import { m } from "#lib/paraglide/messages.js";
+import { runWithLocale } from "#lib/server/requestLocale.ts";
 
 /**
  * hooks.server.ts renders each request inside Paraglide's AsyncLocalStorage

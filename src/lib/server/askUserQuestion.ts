@@ -1,12 +1,12 @@
 import { randomUUID } from "crypto";
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import type { ElicitationField, ElicitationRequestPayload } from "$lib/types/McpElicitation";
-import type { ElicitationSink } from "$lib/server/mcp/elicitation";
-import { MessageElicitationUpdateType, MessageUpdateType } from "$lib/types/MessageUpdate";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import type { ElicitationField, ElicitationRequestPayload } from "#lib/types/McpElicitation.ts";
+import type { ElicitationSink } from "#lib/server/mcp/elicitation.ts";
+import { MessageElicitationUpdateType, MessageUpdateType } from "#lib/types/MessageUpdate.ts";
 
-import { isCatchAllLabel } from "$lib/utils/questionOptions";
+import { isCatchAllLabel } from "#lib/utils/questionOptions.ts";
 
 // The cards read the same rule, so an option the model offered as its own
 // "Something else" replaces the form's built-in one instead of doubling it.

@@ -1,16 +1,16 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
-vi.mock("$lib/server/database", () => ({
+vi.mock("#lib/server/database.ts", () => ({
 	collections: {
 		conversations: { findOne: vi.fn() },
 		artifactEdits: { find: () => ({ sort: () => ({ toArray: async () => [] }) }) },
 	},
 }));
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
-const { collections } = await import("$lib/server/database");
+const { collections } = await import("#lib/server/database.ts");
 const {
 	ARTIFACT_TOOL_NAME,
 	MAX_READ_CHARS,
@@ -19,7 +19,7 @@ const {
 	readArtifact,
 	resolveArtifactOp,
 } = await import("./artifactTool");
-const { MessageUpdateType } = await import("$lib/types/MessageUpdate");
+const { MessageUpdateType } = await import("#lib/types/MessageUpdate.ts");
 
 const findOne = collections.conversations.findOne as ReturnType<typeof vi.fn>;
 

@@ -1,15 +1,15 @@
 import { building } from "$app/environment";
-import { config } from "$lib/server/config";
-import type { ChatTemplateInput } from "$lib/types/Template";
+import { config } from "#lib/server/config.ts";
+import type { ChatTemplateInput } from "#lib/types/Template.ts";
 import { z } from "zod";
 import endpoints, { endpointSchema, type Endpoint } from "./endpoints/endpoints";
 import { imageLimitsSchema } from "./endpoints/images";
 
 import JSON5 from "json5";
-import { logger } from "$lib/server/logger";
-import { normaliseEfforts } from "$lib/utils/reasoningEfforts";
-import { preservesReasoningByDefault } from "$lib/server/reasoningPolicy";
-import { assertModelModeValid, isPystinoMode, sanitizeJSONEnv } from "$lib/server/modelMode";
+import { logger } from "#lib/server/logger.ts";
+import { normaliseEfforts } from "#lib/utils/reasoningEfforts.ts";
+import { preservesReasoningByDefault } from "#lib/server/reasoningPolicy.ts";
+import { assertModelModeValid, isPystinoMode, sanitizeJSONEnv } from "#lib/server/modelMode.ts";
 
 type Optional<T, K extends keyof T> = Pick<Partial<T>, K> & Omit<T, K>;
 

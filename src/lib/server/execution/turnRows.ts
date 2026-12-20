@@ -1,10 +1,10 @@
 import type { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import { previewOwner, releasePreviewOwnerStrings } from "$lib/server/office/previewStore";
-import type { CodeExecutionOutput } from "$lib/types/CodeExecutionOutput";
-import type { Conversation } from "$lib/types/Conversation";
-import { followsOneVersionPerTurn } from "$lib/utils/turnVersions";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import { previewOwner, releasePreviewOwnerStrings } from "#lib/server/office/previewStore.ts";
+import type { CodeExecutionOutput } from "#lib/types/CodeExecutionOutput.ts";
+import type { Conversation } from "#lib/types/Conversation.ts";
+import { followsOneVersionPerTurn } from "#lib/utils/turnVersions.ts";
 
 /**
  * The server side of "at most one version per assistant turn" for stored files (ADR 0135

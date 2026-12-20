@@ -1,10 +1,10 @@
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import { ObjectId } from "mongodb";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { insertLegacyConversation, insertSideBranchesConversation } from "./treeHelpers.spec";
 import { addChildren } from "./addChildren";
-import type { Message } from "$lib/types/Message";
+import type { Message } from "#lib/types/Message.ts";
 
 const newMessage: Omit<Message, "id"> = {
 	content: "new message",

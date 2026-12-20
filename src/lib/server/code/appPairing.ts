@@ -15,7 +15,7 @@
  * confirmation. Connectors machines only: coding agents stay a separate, explicit Confirm.
  */
 import type { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
+import { collections } from "#lib/server/database.ts";
 
 export const APP_PAIRING_TTL_MS = 10 * 60_000;
 

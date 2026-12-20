@@ -4,9 +4,9 @@
 	the feature off. An environment on its way up shows its progress steps instead.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import type { EnvironmentView } from "$lib/types/CloudEnvironment";
-	import { cloudStep, formatMb } from "$lib/utils/cloudEnvironmentSteps";
+	import { m } from "#lib/paraglide/messages.js";
+	import type { EnvironmentView } from "#lib/types/CloudEnvironment.ts";
+	import { cloudStep, formatMb } from "#lib/utils/cloudEnvironmentSteps.ts";
 	import CloudProgress from "./CloudProgress.svelte";
 
 	interface Props {

@@ -2,11 +2,11 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 const config: Record<string, string> = {};
-vi.mock("$lib/server/config", () => ({ config }));
+vi.mock("#lib/server/config.ts", () => ({ config }));
 
 const {
 	CONVERTER_VERSION,

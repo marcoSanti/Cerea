@@ -1,5 +1,5 @@
-import type { Message } from "$lib/types/Message";
-import type { AgentCompactionUpdate, AgentUsageUpdate } from "$lib/types/CodeAgent";
+import type { Message } from "#lib/types/Message.ts";
+import type { AgentCompactionUpdate, AgentUsageUpdate } from "#lib/types/CodeAgent.ts";
 
 /**
  * The /code panel's recent transcripts, kept in this tab's memory so that

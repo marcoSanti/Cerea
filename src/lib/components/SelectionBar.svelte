@@ -5,8 +5,8 @@
 -->
 <script lang="ts">
 	import type { Snippet } from "svelte";
-	import { m } from "$lib/paraglide/messages";
-	import * as s from "$lib/components/overlay/styles";
+	import { m } from "#lib/paraglide/messages.js";
+	import * as s from "#lib/components/overlay/styles.ts";
 
 	interface Props {
 		count: number;

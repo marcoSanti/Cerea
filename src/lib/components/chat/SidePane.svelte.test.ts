@@ -3,8 +3,8 @@ import { page as browserPage } from "vitest/browser";
 import { createRawSnippet } from "svelte";
 import { render } from "vitest-browser-svelte";
 import SidePane from "./SidePane.svelte";
-import { sidePane } from "$lib/stores/sidePane.svelte";
-import { paneHistory } from "$lib/utils/paneHistory.svelte";
+import { sidePane } from "#lib/stores/sidePane.svelte.ts";
+import { paneHistory } from "#lib/utils/paneHistory.svelte.ts";
 
 const children = createRawSnippet(() => ({
 	render: () => `<div data-testid="view-body">the view</div>`,

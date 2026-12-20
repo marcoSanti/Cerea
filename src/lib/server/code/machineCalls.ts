@@ -22,27 +22,27 @@
 
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import { codeSchedulesEnabled } from "$lib/server/codeEnabled";
-import { recordCodeAuditRow } from "$lib/server/code/audit";
-import { MachineLink } from "$lib/server/code/machines";
-import { CONNECTOR_CALL_OPS, handleConnectorCall } from "$lib/server/code/machineConnectors";
-import { COORD_CALL_OPS, handleCoordCall } from "$lib/server/code/machineCoord";
-import "$lib/server/code/scheduleAgentExecutor";
-import { parseTarget, type AgentTarget } from "$lib/server/code/scheduleAgentExecutor";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import { codeSchedulesEnabled } from "#lib/server/codeEnabled.ts";
+import { recordCodeAuditRow } from "#lib/server/code/audit.ts";
+import { MachineLink } from "#lib/server/code/machines.ts";
+import { CONNECTOR_CALL_OPS, handleConnectorCall } from "#lib/server/code/machineConnectors.ts";
+import { COORD_CALL_OPS, handleCoordCall } from "#lib/server/code/machineCoord.ts";
+import "#lib/server/code/scheduleAgentExecutor.ts";
+import { parseTarget, type AgentTarget } from "#lib/server/code/scheduleAgentExecutor.ts";
 import {
 	claimDeviceScheduleSlot,
 	releaseDeviceScheduleClaim,
-} from "$lib/server/code/deviceScheduleSlots";
-import { recurrenceSchema } from "$lib/server/schedules/recurrence";
+} from "#lib/server/code/deviceScheduleSlots.ts";
+import { recurrenceSchema } from "#lib/server/schedules/recurrence.ts";
 import {
 	createSchedule,
 	deleteSchedule,
 	ScheduleError,
 	updateSchedule,
-} from "$lib/server/schedules/store";
-import { recurrenceText } from "$lib/utils/scheduleFormat";
+} from "#lib/server/schedules/store.ts";
+import { recurrenceText } from "#lib/utils/scheduleFormat.ts";
 import {
 	COORDINATION_KEYS,
 	type CallErrorCode,
@@ -50,8 +50,8 @@ import {
 	type CallResFrame,
 	type MachineCallOp,
 	type PermissionMode,
-} from "$lib/types/machineProtocol";
-import type { Schedule } from "$lib/types/Schedule";
+} from "#lib/types/machineProtocol.ts";
+import type { Schedule } from "#lib/types/Schedule.ts";
 
 /** The op families `welcome.features.machineCalls` advertises. */
 export const MACHINE_CALL_FEATURES = ["schedule", "connector", "coord"];
@@ -62,7 +62,7 @@ const HOUR_MS = 60 * 60 * 1000;
 
 const MUTATING_ACTIONS = ["schedule.create", "schedule.update", "schedule.delete"];
 
-import { CallError } from "$lib/server/code/machineCallError";
+import { CallError } from "#lib/server/code/machineCallError.ts";
 
 /** The opencode agent mode a run starts in: the executor's `modeId`. Not
  * bounded by the caller — the permission word bounds what a run may do. */

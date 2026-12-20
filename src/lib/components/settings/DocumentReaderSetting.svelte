@@ -7,8 +7,8 @@
 <script lang="ts">
 	import { onMount } from "svelte";
 	import { base } from "$app/paths";
-	import { m } from "$lib/paraglide/messages";
-	import DocumentReaderPicker from "$lib/components/knowledge/DocumentReaderPicker.svelte";
+	import { m } from "#lib/paraglide/messages.js";
+	import DocumentReaderPicker from "#lib/components/knowledge/DocumentReaderPicker.svelte";
 
 	/** Called once the first request has answered (or failed), so the pane around this row can
 	 * reveal in one step instead of the row popping in. */

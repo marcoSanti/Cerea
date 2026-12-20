@@ -4,7 +4,7 @@
  */
 import { json, type RequestHandler } from "@sveltejs/kit";
 import { z } from "zod";
-import { CloudError, redeemEnrolment } from "$lib/server/code/cloud/environments";
+import { CloudError, redeemEnrolment } from "#lib/server/code/cloud/environments.ts";
 
 const body = z.object({
 	code: z.string().min(1).max(200),

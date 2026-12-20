@@ -12,7 +12,7 @@
 	and it stays lit while its menu is open.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import type { Snippet } from "svelte";
 	import LucideEllipsis from "~icons/lucide/ellipsis";
 

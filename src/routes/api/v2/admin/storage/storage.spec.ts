@@ -6,10 +6,10 @@ const { state } = vi.hoisted(() => ({
 const setMock = vi.hoisted(() => vi.fn());
 const versions = vi.hoisted(() => ({ admin: undefined as number | undefined, env: 0 }));
 
-vi.mock("$lib/server/admin", () => ({
+vi.mock("#lib/server/admin.ts", () => ({
 	requireAdmin: vi.fn(async () => ({ email: "admin@example.org", isAdmin: true })),
 }));
-vi.mock("$lib/server/config", () => ({
+vi.mock("#lib/server/config.ts", () => ({
 	config: new Proxy(
 		{
 			set: async (key: string, value: string) => {
@@ -31,9 +31,9 @@ vi.mock("$lib/server/config", () => ({
 // parser. It reaches for the database at import, and with `config` mocked here
 // (no MONGODB_URL) that would start its own in-memory MongoDB, outside the
 // suite's shared test database. Nothing in this spec touches a collection.
-vi.mock("$lib/server/database", () => ({ collections: {} }));
-vi.mock("$lib/server/artifactVersions/prune", () => ({ requestFullVersionSweep: vi.fn() }));
-vi.mock("$lib/server/artifactVersions/settings", () => ({
+vi.mock("#lib/server/database.ts", () => ({ collections: {} }));
+vi.mock("#lib/server/artifactVersions/prune.ts", () => ({ requestFullVersionSweep: vi.fn() }));
+vi.mock("#lib/server/artifactVersions/settings.ts", () => ({
 	MAX_ARTIFACT_VERSIONS_LIMIT: 1000,
 	maxArtifactVersions: async () => versions.admin ?? versions.env,
 	maxVersionsEnvDefault: () => versions.env,
@@ -42,9 +42,9 @@ vi.mock("$lib/server/artifactVersions/settings", () => ({
 		versions.admin = value === null ? undefined : value;
 	},
 }));
-vi.mock("$lib/server/execution/deliverables", async () => {
-	const actual = await vi.importActual<typeof import("$lib/server/execution/deliverables")>(
-		"$lib/server/execution/deliverables"
+vi.mock("#lib/server/execution/deliverables.ts", async () => {
+	const actual = await vi.importActual<typeof import("#lib/server/execution/deliverables.ts")>(
+		"#lib/server/execution/deliverables.ts"
 	);
 	return {
 		DEFAULT_RETENTION_DAYS: actual.DEFAULT_RETENTION_DAYS,

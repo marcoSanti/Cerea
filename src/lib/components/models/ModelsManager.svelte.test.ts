@@ -10,7 +10,7 @@ import { writable } from "svelte/store";
 import { page } from "vitest/browser";
 
 import ModelsManager from "./ModelsManager.svelte";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 
 const MODEL = {
 	id: "test/model",

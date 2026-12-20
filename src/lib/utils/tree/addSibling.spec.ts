@@ -1,11 +1,11 @@
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import { ObjectId } from "mongodb";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { insertLegacyConversation, insertSideBranchesConversation } from "./treeHelpers.spec";
-import type { Message } from "$lib/types/Message";
+import type { Message } from "#lib/types/Message.ts";
 import { addSibling } from "./addSibling";
-import type { Conversation } from "$lib/types/Conversation";
+import type { Conversation } from "#lib/types/Conversation.ts";
 
 const newMessage = {
 	content: "new message",

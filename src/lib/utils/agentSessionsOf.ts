@@ -1,6 +1,6 @@
-import type { Message } from "$lib/types/Message";
-import { MessageUpdateType } from "$lib/types/MessageUpdate";
-import type { SessionRef } from "$lib/stores/codeNeedsYou.svelte";
+import type { Message } from "#lib/types/Message.ts";
+import { MessageUpdateType } from "#lib/types/MessageUpdate.ts";
+import type { SessionRef } from "#lib/stores/codeNeedsYou.svelte.ts";
 
 /**
  * The coding-agent sessions a conversation started or prompted (ADR 0106),

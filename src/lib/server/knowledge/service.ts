@@ -8,14 +8,14 @@
  * reads.
  */
 import { readerModelsFor } from "./readers";
-import { sharingEmailFor } from "$lib/server/identity/sharingEmail";
+import { sharingEmailFor } from "#lib/server/identity/sharingEmail.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { ObjectId } from "bson";
 
-import { collections } from "$lib/server/database";
-import { config } from "$lib/server/config";
-import { gateway, GatewayCallFailed } from "$lib/server/gatewayServer";
-import { logger } from "$lib/server/logger";
+import { collections } from "#lib/server/database.ts";
+import { config } from "#lib/server/config.ts";
+import { gateway, GatewayCallFailed } from "#lib/server/gatewayServer.ts";
+import { logger } from "#lib/server/logger.ts";
 import { chunkMarkdown } from "./chunking";
 import { INDEXED_DIMENSIONS, toUuid, withClient } from "./db";
 import { isMrlModel, tooWideMessage, truncateRenormalise } from "./mrl";
@@ -23,14 +23,14 @@ import { fromUuid } from "./db";
 import { deleteDerived } from "./deleteDerived";
 import { embed } from "./embed";
 import { candidateCount, fuseRanked, hybridEnabled, lexicalQuery, type Match } from "./hybrid";
-import { detectPreset, passagePrefixChanged, prefixFor } from "$lib/embeddingPrefix";
+import { detectPreset, passagePrefixChanged, prefixFor } from "#lib/embeddingPrefix.ts";
 import { memoryBaseOwner, memoryBaseOwners, type MemoryBaseOwner } from "./memoryBases";
 import {
 	resolveExtractor,
 	type ExtractorCandidate,
 	type ExtractorSource,
 } from "./extractorResolution";
-import type { KnowledgeConfig, KnowledgeDocument, VectorStore } from "$lib/types/VectorStore";
+import type { KnowledgeConfig, KnowledgeDocument, VectorStore } from "#lib/types/VectorStore.ts";
 import { indexErrorForUser } from "./indexError";
 
 export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
@@ -242,7 +242,7 @@ export async function callerFrom(locals: App.Locals): Promise<Caller> {
 	if (!locals.user) {
 		throw new KnowledgeError(401, "Sign in to use knowledge bases.");
 	}
-	const { callerIdentity } = await import("$lib/server/admin");
+	const { callerIdentity } = await import("#lib/server/admin.ts");
 	const identity = await callerIdentity(locals);
 	return {
 		userId: locals.user._id,
@@ -448,7 +448,7 @@ export async function statusObject(
 }> {
 	const config = await readConfig();
 	const readers = await readerModelsFor(token);
-	const { resolveExtractorModel } = await import("$lib/server/files/extractDocument");
+	const { resolveExtractorModel } = await import("#lib/server/files/extractDocument.ts");
 	const readerDefault = token ? await resolveExtractorModel(token).catch(() => null) : null;
 	let detail: string | null = null;
 	const mine = await embeddingModelsFor(token);
@@ -1021,7 +1021,7 @@ export async function ingestDocument(
 			// text on the row is what makes the ordinary reindex cheap.
 			const bytes = await readStoredFile(document.fileId);
 			const { documentMime, extractDocument, isExtractableDocument } =
-				await import("$lib/server/files/extractDocument");
+				await import("#lib/server/files/extractDocument.ts");
 			const mime = documentMime(
 				await storedFileMime(document.fileId),
 				document.filename ?? "document"
@@ -1029,7 +1029,7 @@ export async function ingestDocument(
 			if (!isExtractableDocument(mime)) {
 				// Files stored before uploads were checked can be anything; only
 				// text is indexed as text, the rest fails this one document.
-				const { decodeText, refusalMessage } = await import("$lib/server/files/knowledgeUpload");
+				const { decodeText, refusalMessage } = await import("#lib/server/files/knowledgeUpload.ts");
 				const decoded = decodeText(bytes);
 				if (decoded === null) {
 					throw new KnowledgeError(
@@ -1221,7 +1221,8 @@ export async function storeUpload(
 	// Decided from the bytes, not the browser's type: the stored type is the
 	// sniffed one, and anything that is neither a document the reader can
 	// extract nor text is refused here, before anything is stored.
-	const { knowledgeUploadMime, refusalMessage } = await import("$lib/server/files/knowledgeUpload");
+	const { knowledgeUploadMime, refusalMessage } =
+		await import("#lib/server/files/knowledgeUpload.ts");
 	const mime = await knowledgeUploadMime(file.bytes, file.name);
 	if (!mime) throw new KnowledgeError(415, refusalMessage(file.bytes));
 	const id = new ObjectId();
@@ -1275,7 +1276,7 @@ export async function attachFile(
 	// the list of half-made things. The reader resolves from the same places
 	// extraction will look, so passing here means the ingest below has one.
 	const { NO_READER_MESSAGE, resolveExtractorModel } =
-		await import("$lib/server/files/extractDocument");
+		await import("#lib/server/files/extractDocument.ts");
 	if (!(await resolveExtractorModel(token))) {
 		throw new KnowledgeError(503, NO_READER_MESSAGE);
 	}
@@ -1513,7 +1514,7 @@ export async function readDocumentText(
 			`"${document.title}" has no indexed text yet (status: ${document.status}).`
 		);
 	}
-	const { MAX_FILE_BYTES } = await import("$lib/utils/execution/protocol");
+	const { MAX_FILE_BYTES } = await import("#lib/utils/execution/protocol.ts");
 	if (Buffer.byteLength(document.text, "utf8") > MAX_FILE_BYTES) {
 		throw new KnowledgeError(
 			413,
@@ -1703,7 +1704,8 @@ export async function rereadDocument(
 			"This document is text without an original file, so there is nothing to read again."
 		);
 	}
-	const { documentMime, isExtractableDocument } = await import("$lib/server/files/extractDocument");
+	const { documentMime, isExtractableDocument } =
+		await import("#lib/server/files/extractDocument.ts");
 	const mime = documentMime(await storedFileMime(document.fileId), document.filename ?? "document");
 	if (!isExtractableDocument(mime)) {
 		throw new KnowledgeError(400, "This file is plain text, so there is nothing to read again.");

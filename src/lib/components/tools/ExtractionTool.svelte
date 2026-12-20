@@ -10,10 +10,10 @@
 	no reader is set up; a reader picker appears when the user may use more than one.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import { formatNumber } from "$lib/i18n/format";
-	import * as s from "$lib/components/overlay/styles";
-	import type { ToolRunOptions, ToolRunView } from "$lib/types/ToolRun";
+	import { m } from "#lib/paraglide/messages.js";
+	import { formatNumber } from "#lib/i18n/format.ts";
+	import * as s from "#lib/components/overlay/styles.ts";
+	import type { ToolRunOptions, ToolRunView } from "#lib/types/ToolRun.ts";
 	import ToolRunner, { type RunnerResult } from "./ToolRunner.svelte";
 
 	interface Props {

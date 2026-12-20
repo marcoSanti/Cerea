@@ -13,11 +13,11 @@
  */
 
 import { error, json, type RequestHandler } from "@sveltejs/kit";
-import { requireLocalConnectors } from "$lib/server/localConnectors";
-import { resolveLocalSelection } from "$lib/server/mcp/local";
-import { parseLocalConnectorId } from "$lib/server/mcp/localUrl";
-import { getOpenAiToolsForMcp } from "$lib/server/mcp/tools";
-import type { LocalToolsAnswer } from "$lib/types/LocalConnectors";
+import { requireLocalConnectors } from "#lib/server/localConnectors.ts";
+import { resolveLocalSelection } from "#lib/server/mcp/local.ts";
+import { parseLocalConnectorId } from "#lib/server/mcp/localUrl.ts";
+import { getOpenAiToolsForMcp } from "#lib/server/mcp/tools.ts";
+import type { LocalToolsAnswer } from "#lib/types/LocalConnectors.ts";
 
 export const GET: RequestHandler = async ({ locals, url }) => {
 	const { userId } = requireLocalConnectors(locals);

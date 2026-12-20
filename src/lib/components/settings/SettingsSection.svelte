@@ -5,7 +5,7 @@
 -->
 <script lang="ts">
 	import type { Snippet } from "svelte";
-	import * as s from "$lib/components/overlay/styles";
+	import * as s from "#lib/components/overlay/styles.ts";
 
 	interface Props {
 		/** Anchor id, for the shell's index. */

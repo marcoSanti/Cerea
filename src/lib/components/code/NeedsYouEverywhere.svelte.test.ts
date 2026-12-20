@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { page as browserPage } from "vitest/browser";
-import { renderWithApp, unmountRendered } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp, unmountRendered } from "#lib/components/__tests__/renderWithApp.ts";
 import NeedsYouInbox from "./NeedsYouInbox.svelte";
 import NeedsYouShell from "./NeedsYouShell.svelte";
-import { codeDeviceList } from "$lib/stores/codeDeviceList.svelte";
-import { codeNeedsYou, claimSessions, clearPending } from "$lib/stores/codeNeedsYou.svelte";
-import { codeReauth, resetCodeReauth } from "$lib/stores/codeReauth.svelte";
+import { codeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
+import { codeNeedsYou, claimSessions, clearPending } from "#lib/stores/codeNeedsYou.svelte.ts";
+import { codeReauth, resetCodeReauth } from "#lib/stores/codeReauth.svelte.ts";
 
 /**
  * The Needs-you inbox beyond /code: pinned to a chat's own sessions, as the
@@ -24,8 +24,8 @@ vi.mock("$env/dynamic/public", () => ({
 	env: { PUBLIC_APP_ASSETS: "chatui", PUBLIC_APP_NAME: "chat-ui" },
 }));
 
-vi.mock("$lib/codeApi", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/codeApi")>()),
+vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/codeApi.ts")>()),
 	listPendingApprovals: async (deviceId: string) => {
 		fake.listCalls += 1;
 		return JSON.parse(
@@ -38,7 +38,7 @@ vi.mock("$lib/codeApi", async (importOriginal) => ({
 	getAgent: async () => ({ agent: { permissionMode: "allow" } }),
 }));
 
-vi.mock("$lib/codeAgentStream", () => ({
+vi.mock("#lib/codeAgentStream.ts", () => ({
 	agentStreamUrl: () => "",
 	async *codeAgentStream(_device: string, _agent: string, signal: AbortSignal) {
 		await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve()));

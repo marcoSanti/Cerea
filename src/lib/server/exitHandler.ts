@@ -1,5 +1,5 @@
-import { randomUUID } from "$lib/utils/randomUuid";
-import { timeout } from "$lib/utils/timeout";
+import { randomUUID } from "#lib/utils/randomUuid.ts";
+import { timeout } from "#lib/utils/timeout.ts";
 import { logger } from "./logger";
 
 type ExitHandler = () => void | Promise<void>;

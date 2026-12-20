@@ -11,27 +11,31 @@
  */
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import { cloudSettings } from "$lib/server/sandbox/cloudBoot";
-import { SandboxClient, SandboxError, type SandboxMachine } from "$lib/server/sandbox/client";
-import { recordCodeAuditRow } from "$lib/server/code/audit";
-import { dropMachineConnection, isMachineOnline } from "$lib/server/code/machines";
-import { machineClientId, machineIssuer } from "$lib/server/code/machineAuth";
-import { deleteCodeDeviceAttachments } from "$lib/server/codeAttachments";
-import { disableSchedulesForDevice } from "$lib/server/code/scheduleAgentExecutor";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import { cloudSettings } from "#lib/server/sandbox/cloudBoot.ts";
+import { SandboxClient, SandboxError, type SandboxMachine } from "#lib/server/sandbox/client.ts";
+import { recordCodeAuditRow } from "#lib/server/code/audit.ts";
+import { dropMachineConnection, isMachineOnline } from "#lib/server/code/machines.ts";
+import { machineClientId, machineIssuer } from "#lib/server/code/machineAuth.ts";
+import { deleteCodeDeviceAttachments } from "#lib/server/codeAttachments.ts";
+import { disableSchedulesForDevice } from "#lib/server/code/scheduleAgentExecutor.ts";
 import {
 	GrantBusyError,
 	GrantMissingError,
 	GrantRefusedError,
 	accessTokenFor,
 	hasGrant,
-} from "$lib/server/schedules/grants";
-import type { Availability, CloudEnvironment, EnvironmentView } from "$lib/types/CloudEnvironment";
-import { CLOUD_ENV_NAME, cloudDefaultName } from "$lib/types/CloudEnvironment";
+} from "#lib/server/schedules/grants.ts";
+import type {
+	Availability,
+	CloudEnvironment,
+	EnvironmentView,
+} from "#lib/types/CloudEnvironment.ts";
+import { CLOUD_ENV_NAME, cloudDefaultName } from "#lib/types/CloudEnvironment.ts";
 
 export type { Availability, EnvironmentView };
-import type { CodeDevice } from "$lib/types/CodeAgent";
+import type { CodeDevice } from "#lib/types/CodeAgent.ts";
 import {
 	cloudCereaUrl,
 	cloudEnvironmentsEnabled,

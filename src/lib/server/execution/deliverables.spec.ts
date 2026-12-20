@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { ObjectId } from "mongodb";
-import { collections, ready, replaceTtlIndex } from "$lib/server/database";
+import { collections, ready, replaceTtlIndex } from "#lib/server/database.ts";
 import {
 	MAX_DELIVERABLE_BYTES,
 	MAX_DELIVERABLE_TOTAL_BYTES_PER_CONVERSATION,
@@ -18,7 +18,7 @@ import {
 	sweepExpiredDeliverables,
 	sweepOrphanedDeliverableBytes,
 } from "./deliverables";
-import { findBlobs } from "$lib/server/blobs/testing";
+import { findBlobs } from "#lib/server/blobs/testing.ts";
 
 // The number `nextVersionNumber` returns is left real; the race tests below
 // override it once each, for the moment when a concurrent save's row has landed

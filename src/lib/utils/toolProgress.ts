@@ -1,4 +1,4 @@
-import type { MessageToolProgressUpdate } from "$lib/types/MessageUpdate";
+import type { MessageToolProgressUpdate } from "#lib/types/MessageUpdate.ts";
 
 /** "4/30" for the header beside the tool name, "" when there is nothing to count. */
 export function formatToolProgressCount(progress?: MessageToolProgressUpdate): string {

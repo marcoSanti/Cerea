@@ -4,13 +4,13 @@ const { state } = vi.hoisted(() => ({
 	state: { values: {} as Record<string, string>, managerOn: "true", admin: true },
 }));
 
-vi.mock("$lib/server/admin", () => ({
+vi.mock("#lib/server/admin.ts", () => ({
 	requireAdmin: vi.fn(async () => {
 		if (!state.admin) throw Object.assign(new Error("forbidden"), { status: 403 });
 		return { email: "admin@example.org", isAdmin: true };
 	}),
 }));
-vi.mock("$lib/server/config", () => ({
+vi.mock("#lib/server/config.ts", () => ({
 	config: new Proxy({} as Record<string, unknown>, {
 		get(_target, key: string) {
 			if (key === "set") {

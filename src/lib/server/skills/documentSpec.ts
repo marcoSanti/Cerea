@@ -6,7 +6,7 @@
  * `powerpoint` and `pdf` skills when they are loaded (by `load_skill` or an `@name` mention). It is the same text
  * a `doc_create` rejection carries, so the two cannot disagree.
  */
-import type { CreateFormat } from "$lib/server/documents/client";
+import type { CreateFormat } from "#lib/server/documents/client.ts";
 
 const SKILL_FORMAT: Record<string, CreateFormat> = {
 	word: "docx",
@@ -26,11 +26,11 @@ export async function documentSpecSection(
 	const format = SKILL_FORMAT[skillName];
 	if (!format || owner !== "admin") return "";
 	try {
-		const { getCapabilities } = await import("$lib/server/documents/client");
+		const { getCapabilities } = await import("#lib/server/documents/client.ts");
 		const caps = await getCapabilities();
 		if (!caps || caps.create !== true) return "";
 		const { createFormatSpec, createToolText } =
-			await import("$lib/server/textGeneration/builtinTools/documentTools");
+			await import("#lib/server/textGeneration/builtinTools/documentTools.ts");
 		// exactly when `doc_create` is offered for this format (its list of formats, not just a schema)
 		if (!createToolText(caps).formats.includes(format)) return "";
 		return (

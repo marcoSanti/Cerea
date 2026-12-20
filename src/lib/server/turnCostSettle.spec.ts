@@ -1,12 +1,12 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import { gateway, GatewayCallFailed } from "$lib/server/gatewayServer";
-import { collections, ready } from "$lib/server/database";
+import { gateway, GatewayCallFailed } from "#lib/server/gatewayServer.ts";
+import { collections, ready } from "#lib/server/database.ts";
 import {
 	cleanupTestData,
 	createTestConversation,
 	createTestUser,
-} from "$lib/server/api/__tests__/testHelpers";
+} from "#lib/server/api/__tests__/testHelpers.ts";
 import { settleTurnCost } from "./turnCostSettle";
 import { turnGatewayCost } from "./turnCost";
 

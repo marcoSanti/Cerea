@@ -19,16 +19,16 @@
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import {
 	cleanupTestData,
 	createTestConversation,
 	createTestUser,
-} from "$lib/server/api/__tests__/testHelpers";
-import { MessageToolUpdateType, MessageUpdateType } from "$lib/types/MessageUpdate";
-import type { Conversation } from "$lib/types/Conversation";
-import type { Message } from "$lib/types/Message";
-import type { MessageToolCallUpdate } from "$lib/types/MessageUpdate";
+} from "#lib/server/api/__tests__/testHelpers.ts";
+import { MessageToolUpdateType, MessageUpdateType } from "#lib/types/MessageUpdate.ts";
+import type { Conversation } from "#lib/types/Conversation.ts";
+import type { Message } from "#lib/types/Message.ts";
+import type { MessageToolCallUpdate } from "#lib/types/MessageUpdate.ts";
 import { streamFor, describeMessages, type ChatMessage, type Round } from "./replayHarness";
 
 // ── Scripted edges ────────────────────────────────────────────────────────────
@@ -50,19 +50,19 @@ vi.mock("openai", async (importOriginal) => ({
 	},
 }));
 
-vi.mock("$lib/server/mcp/registry", () => ({
+vi.mock("#lib/server/mcp/registry.ts", () => ({
 	getMcpServers: () => [{ name: "mock", url: "https://mock.test/mcp" }],
 	loadMcpServersOnStartup: () => [],
 }));
 
 // Only the URL gate: the rest of the module (ssrfSafeFetch and friends) is used
 // elsewhere in the import graph and must keep its real behavior.
-vi.mock("$lib/server/urlSafety", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/server/urlSafety")>()),
+vi.mock("#lib/server/urlSafety.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/server/urlSafety.ts")>()),
 	isValidUrl: () => true,
 }));
 
-vi.mock("$lib/server/mcp/tools", () => ({
+vi.mock("#lib/server/mcp/tools.ts", () => ({
 	sanitizeName: (name: string) => name.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 64),
 	getOpenAiToolsForMcp: async (servers: Array<{ name: string }>) => ({
 		listedBy: mocks.listed.push(servers.map((server) => server.name)),
@@ -100,18 +100,18 @@ vi.mock("$lib/server/mcp/tools", () => ({
 	resetMcpToolsCache: () => {},
 }));
 
-vi.mock("$lib/server/mcp/httpClient", () => ({
+vi.mock("#lib/server/mcp/httpClient.ts", () => ({
 	callMcpTool: mocks.callMcpTool,
 	getMcpToolTimeoutMs: () => 2_000,
 }));
 
-vi.mock("$lib/server/mcp/clientPool", () => ({
+vi.mock("#lib/server/mcp/clientPool.ts", () => ({
 	getClient: async () => ({}),
 }));
 
 // The flow logs a paragraph per round; at ~20 turns per run that buries the
 // assertion output. Mocked by resolved path, so `../../logger` is covered too.
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn(), trace: vi.fn() },
 }));
 
@@ -169,7 +169,7 @@ async function sendMessage(
 	);
 
 	// A turn without tools is one where the deployment offers no connector.
-	const database = await import("$lib/server/database");
+	const database = await import("#lib/server/database.ts");
 	await database.ready;
 	const collections = database.collections;
 	await collections.connectorModes.updateOne(
@@ -296,7 +296,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
 	// The mock server is loaded from the start of every turn (ADR 0104), as it always was.
-	const database = await import("$lib/server/database");
+	const database = await import("#lib/server/database.ts");
 	await database.ready;
 	const collections = database.collections;
 	await collections.connectorModes.updateOne(
@@ -314,7 +314,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-	const database = await import("$lib/server/database");
+	const database = await import("#lib/server/database.ts");
 	await database.ready;
 	const collections = database.collections;
 	await collections.connectorModes.deleteMany({ key: "base:mock" });
@@ -841,7 +841,7 @@ describe("model switching", { concurrent: false }, () => {
 		// list in buildModels, carried on the model, and read at both
 		// prepareMessagesWithFiles call sites. Nothing else asserts it survives
 		// the parse, and a silent undefined would just restore the flat ceiling.
-		const { models } = await import("$lib/server/models");
+		const { models } = await import("#lib/server/models.ts");
 		const model = models.find((m) => m.id === MODEL_ID);
 		expect(model?.contextLength).toBe(262144);
 	});

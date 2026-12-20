@@ -8,9 +8,9 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import { page } from "vitest/browser";
 
 import ConnectorsSection from "./ConnectorsSection.svelte";
-import type { McpConnectorView } from "$lib/types/McpConnector";
-import { connectors } from "$lib/stores/mcpConnectors";
-import { allMcpServers } from "$lib/stores/mcpServers";
+import type { McpConnectorView } from "#lib/types/McpConnector.ts";
+import { connectors } from "#lib/stores/mcpConnectors.ts";
+import { allMcpServers } from "#lib/stores/mcpServers.ts";
 import { renderWithApp } from "../__tests__/renderWithApp";
 
 vi.mock("$env/dynamic/public", () => ({ env: { PUBLIC_APP_NAME: "chat-ui" } }));

@@ -1,7 +1,7 @@
-import { collections } from "$lib/server/database";
-import { resolveWebSearchFor } from "$lib/server/webSearch/config";
-import { resolveWebSearchEnabled } from "$lib/server/webSearchDefaults";
-import type { Conversation } from "$lib/types/Conversation";
+import { collections } from "#lib/server/database.ts";
+import { resolveWebSearchFor } from "#lib/server/webSearch/config.ts";
+import { resolveWebSearchEnabled } from "#lib/server/webSearchDefaults.ts";
+import type { Conversation } from "#lib/types/Conversation.ts";
 import type { TextGenerationContext } from "./types";
 
 /** Web search is on for the user and a backend is granted, but the model cannot call tools. */

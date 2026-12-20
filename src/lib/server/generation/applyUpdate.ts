@@ -1,15 +1,15 @@
-import { THINK_CLOSE, THINK_OPEN, thinkTagPattern } from "$lib/utils/thinkTags";
+import { THINK_CLOSE, THINK_OPEN, thinkTagPattern } from "#lib/utils/thinkTags.ts";
 import {
 	MessageReasoningUpdateType,
 	MessageToolUpdateType,
 	MessageUpdateStatus,
 	MessageUpdateType,
 	type MessageUpdate,
-} from "$lib/types/MessageUpdate";
-import type { Conversation } from "$lib/types/Conversation";
-import type { Message } from "$lib/types/Message";
-import { isMessageToolUpdate } from "$lib/utils/messageUpdates";
-import { stripThink } from "$lib/utils/stripThink";
+} from "#lib/types/MessageUpdate.ts";
+import type { Conversation } from "#lib/types/Conversation.ts";
+import type { Message } from "#lib/types/Message.ts";
+import { isMessageToolUpdate } from "#lib/utils/messageUpdates.ts";
+import { stripThink } from "#lib/utils/stripThink.ts";
 
 export interface ApplyUpdateContext {
 	/** The assistant message this turn writes into. Mutated in place. */

@@ -16,12 +16,12 @@
 import { error, type RequestHandler } from "@sveltejs/kit";
 import { z } from "zod";
 
-import { superjsonResponse } from "$lib/server/api/utils/superjsonResponse";
-import { authorizeCodeAttachmentKey } from "$lib/server/codeAttachments";
-import { requireCodeAgents } from "$lib/server/codeDevices";
-import { findAttachments, storeAttachment } from "$lib/server/files/attachmentStore";
-import { MAX_ATTACHMENT_BYTES } from "$lib/constants/mime";
-import { UnsupportedAttachmentError } from "$lib/server/files/uploadFile";
+import { superjsonResponse } from "#lib/server/api/utils/superjsonResponse.ts";
+import { authorizeCodeAttachmentKey } from "#lib/server/codeAttachments.ts";
+import { requireCodeAgents } from "#lib/server/codeDevices.ts";
+import { findAttachments, storeAttachment } from "#lib/server/files/attachmentStore.ts";
+import { MAX_ATTACHMENT_BYTES } from "#lib/constants/mime.ts";
+import { UnsupportedAttachmentError } from "#lib/server/files/uploadFile.ts";
 
 /** Per request, not per message: a surface that sends more uploads twice. */
 const MAX_FILES_PER_UPLOAD = 10;

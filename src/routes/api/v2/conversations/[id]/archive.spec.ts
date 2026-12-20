@@ -3,23 +3,23 @@ import { ObjectId } from "mongodb";
 import superjson from "superjson";
 
 const { deleteDerivedMock } = vi.hoisted(() => ({ deleteDerivedMock: vi.fn() }));
-vi.mock("$lib/server/knowledge/deleteDerived", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("$lib/server/knowledge/deleteDerived")>();
+vi.mock("#lib/server/knowledge/deleteDerived.ts", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("#lib/server/knowledge/deleteDerived.ts")>();
 	return { ...actual, deleteDerived: deleteDerivedMock };
 });
 
-vi.mock("$lib/server/projects", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/server/projects")>()),
+vi.mock("#lib/server/projects.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/server/projects.ts")>()),
 	indexConversation: vi.fn().mockResolvedValue(undefined),
 }));
 
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import {
 	cleanupTestData,
 	createTestConversation,
 	createTestUser,
-} from "$lib/server/api/__tests__/testHelpers";
-import { testRequest } from "$lib/server/__tests__/testRequest";
+} from "#lib/server/api/__tests__/testHelpers.ts";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
 import { PATCH } from "./+server";
 import { GET as LIST } from "../+server";
 import { GET as PROJECT_CHATS } from "../../projects/[id]/conversations/+server";

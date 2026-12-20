@@ -2,7 +2,7 @@ import {
 	UPLOAD_MAX_BATCH_BYTES,
 	UPLOAD_MAX_BATCH_FILES,
 	UPLOAD_MAX_FILE_BYTES,
-} from "$lib/constants/transfer";
+} from "#lib/constants/transfer.ts";
 
 /** One file to upload, with its path relative to the open folder ("a/b.txt";
  * a plain file is just its name, a folder's files keep the folder's name). */

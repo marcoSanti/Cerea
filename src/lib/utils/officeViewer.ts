@@ -1,4 +1,4 @@
-import { fileExtensionOf } from "$lib/utils/filePreview";
+import { fileExtensionOf } from "#lib/utils/filePreview.ts";
 
 /**
  * Which viewer a Word, Excel or PowerPoint file gets in the side pane. The one place that decides:

@@ -1,6 +1,6 @@
 import type { RequestHandler } from "./$types";
-import { authCondition } from "$lib/server/auth";
-import { collections } from "$lib/server/database";
+import { authCondition } from "#lib/server/auth.ts";
+import { collections } from "#lib/server/database.ts";
 import { error, json } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
@@ -8,14 +8,14 @@ import {
 	MessageCodeExecutionUpdateType,
 	MessageUpdateType,
 	type MessageCodeExecutionOutputsUpdate,
-} from "$lib/types/MessageUpdate";
-import type { PersistedDeliverableRef } from "$lib/types/ParkedCall";
+} from "#lib/types/MessageUpdate.ts";
+import type { PersistedDeliverableRef } from "#lib/types/ParkedCall.ts";
 import {
 	MAX_DELIVERABLES_PER_CONVERSATION,
 	markStoredRefs,
 	noteRunProducer,
-} from "$lib/server/execution/deliverables";
-import { MAX_CODE_RUN_FILES_PER_CONVERSATION } from "$lib/server/execution/runFiles";
+} from "#lib/server/execution/deliverables.ts";
+import { MAX_CODE_RUN_FILES_PER_CONVERSATION } from "#lib/server/execution/runFiles.ts";
 
 /**
  * Record a browser-started run's output files on the assistant message its

@@ -11,7 +11,7 @@ import { writable } from "svelte/store";
 import { render } from "vitest-browser-svelte";
 
 import SectionSwitcher from "./SectionSwitcher.svelte";
-import WorkspacePanel from "$lib/components/workspace/WorkspacePanel.svelte";
+import WorkspacePanel from "#lib/components/workspace/WorkspacePanel.svelte";
 import SettingsLayout from "../../../routes/settings/+layout.svelte";
 import AdminLayout from "../../../routes/admin/+layout.svelte";
 import LucideBoxes from "~icons/lucide/boxes";

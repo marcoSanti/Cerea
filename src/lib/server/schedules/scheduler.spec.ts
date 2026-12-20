@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import type { ExecutorOutcome, ExecutorRunContext } from "./executors";
 
 const limits = vi.hoisted(() => ({ enabled: true, cap: 20 }));
@@ -11,8 +11,8 @@ vi.mock("./limits", async (original) => ({
 }));
 
 const push = vi.hoisted(() => ({ afterScheduleRun: vi.fn() }));
-vi.mock("$lib/server/push/watch", async (original) => ({
-	...(await original<typeof import("$lib/server/push/watch")>()),
+vi.mock("#lib/server/push/watch.ts", async (original) => ({
+	...(await original<typeof import("#lib/server/push/watch.ts")>()),
 	afterScheduleRun: push.afterScheduleRun,
 }));
 
@@ -35,7 +35,7 @@ import {
 	listRuns,
 	updateSchedule,
 } from "./store";
-import type { Schedule } from "$lib/types/Schedule";
+import type { Schedule } from "#lib/types/Schedule.ts";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;

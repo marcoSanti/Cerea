@@ -5,10 +5,10 @@
  */
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 
-vi.mock("$lib/server/config", async (importOriginal) => {
-	const original = await importOriginal<typeof import("$lib/server/config")>();
+vi.mock("#lib/server/config.ts", async (importOriginal) => {
+	const original = await importOriginal<typeof import("#lib/server/config.ts")>();
 	return {
 		...original,
 		config: new Proxy(original.config, {
@@ -20,11 +20,11 @@ vi.mock("$lib/server/config", async (importOriginal) => {
 import {
 	deleteConversationDeliverables,
 	storeDeliverable,
-} from "$lib/server/execution/deliverables";
+} from "#lib/server/execution/deliverables.ts";
 import { verifyJwt } from "./jwt";
 import { documentKey } from "./tokens";
 import { syncOpenEditor } from "./commandService";
-import { saveFromEditor } from "$lib/server/documents/live/liveDocument";
+import { saveFromEditor } from "#lib/server/documents/live/liveDocument.ts";
 import { commitEditorSave, editorNewsFor, latestVersionOf, EDITOR_TOOL } from "./store";
 import { makeOffice } from "./testOoxml";
 
@@ -275,7 +275,7 @@ describe("a session that closes after the assistant wrote a newer version", () =
 describe("an editor opened on a turn's version that the turn then updates", () => {
 	it("labels the save as based on the version before the turn changed it, and keeps the turn's version", async () => {
 		const { cleanupTestData, createTestConversation, createTestUser } =
-			await import("$lib/server/api/__tests__/testHelpers");
+			await import("#lib/server/api/__tests__/testHelpers.ts");
 		const owner = await createTestUser();
 		const turn = (id: string, extra: Record<string, unknown> = {}) =>
 			({

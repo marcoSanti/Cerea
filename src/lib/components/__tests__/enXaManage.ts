@@ -8,7 +8,7 @@
  * no bracket is hard-coded. What a person typed or the API sent is not words to
  * translate: a test names those values in `allow`.
  */
-import { overwriteGetLocale } from "$lib/paraglide/runtime.js";
+import { overwriteGetLocale } from "#lib/paraglide/runtime.js";
 
 export const usePseudoLocale = () => overwriteGetLocale(() => "en-XA");
 export const useEnglish = () => overwriteGetLocale(() => "en");

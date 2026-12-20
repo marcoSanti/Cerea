@@ -13,10 +13,10 @@ import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { page } from "vitest/browser";
 
 import ConnectorsSection from "./ConnectorsSection.svelte";
-import type { McpConnectorView } from "$lib/types/McpConnector";
-import { connectors } from "$lib/stores/mcpConnectors";
-import { allMcpServers } from "$lib/stores/mcpServers";
-import type { MCPServer } from "$lib/types/Tool";
+import type { McpConnectorView } from "#lib/types/McpConnector.ts";
+import { connectors } from "#lib/stores/mcpConnectors.ts";
+import { allMcpServers } from "#lib/stores/mcpServers.ts";
+import type { MCPServer } from "#lib/types/Tool.ts";
 import { renderWithApp } from "../__tests__/renderWithApp";
 
 // The client setup mocks `$app/*` but not `$env/dynamic/*`: the store behind

@@ -2,7 +2,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 const admin = vi.hoisted(() => ({ allowed: true }));
-vi.mock("$lib/server/admin", async () => {
+vi.mock("#lib/server/admin.ts", async () => {
 	const { error } = await import("@sveltejs/kit");
 	return {
 		requireAdmin: vi.fn(async () => {
@@ -12,15 +12,15 @@ vi.mock("$lib/server/admin", async () => {
 	};
 });
 
-const database = await import("$lib/server/database");
+const database = await import("#lib/server/database.ts");
 const { ready } = database;
 await ready;
 const collections = database.collections;
 const db = database.collections;
 const { cleanupTestData, createTestConversation, createTestUser } =
-	await import("$lib/server/api/__tests__/testHelpers");
-const { testRequest } = await import("$lib/server/__tests__/testRequest");
-const { forgetSharingSettingsCache } = await import("$lib/server/sharing/settings");
+	await import("#lib/server/api/__tests__/testHelpers.ts");
+const { testRequest } = await import("#lib/server/__tests__/testRequest.ts");
+const { forgetSharingSettingsCache } = await import("#lib/server/sharing/settings.ts");
 const owner = await import("./+server");
 import type { RequestHandler } from "@sveltejs/kit";
 const general = (handler: unknown) => handler as RequestHandler;

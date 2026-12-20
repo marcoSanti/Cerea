@@ -10,8 +10,8 @@ import { writable } from "svelte/store";
 import { page } from "vitest/browser";
 
 import CustomModelsManager from "./CustomModelsManager.svelte";
-import { appNavigation, renderWithApp } from "$lib/components/__tests__/renderWithApp";
-import type { CustomModelView } from "$lib/types/CustomModel";
+import { appNavigation, renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
+import type { CustomModelView } from "#lib/types/CustomModel.ts";
 
 const MODELS = [
 	{ id: "test/glm", displayName: "GLM 5.3 Flash" },

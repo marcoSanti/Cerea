@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { ObjectId } from "mongodb";
 import { ChildLocalTransport, machine, resetMachine } from "./testing/childLocalTransport";
-import type { MessageUpdate } from "$lib/types/MessageUpdate";
+import type { MessageUpdate } from "#lib/types/MessageUpdate.ts";
 
 const rows = vi.hoisted(() => ({ inserted: [] as { conversationId: ObjectId }[] }));
 
@@ -10,7 +10,7 @@ vi.mock("./elicitationConfig", () => ({
 	getElicitationTimeoutMs: () => 30_000,
 }));
 // The prompt is recorded and answered at once; what is under test is whom it was raised for.
-vi.mock("$lib/server/database", () => ({
+vi.mock("#lib/server/database.ts", () => ({
 	collections: {
 		mcpElicitations: {
 			insertOne: async (row: { conversationId: ObjectId }) => void rows.inserted.push(row),

@@ -1,5 +1,5 @@
 import ChatInput from "./ChatInput.svelte";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
 import { page as browserPage } from "vitest/browser";
 import { tick } from "svelte";

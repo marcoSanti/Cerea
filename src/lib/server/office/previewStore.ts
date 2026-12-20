@@ -37,9 +37,9 @@
 import { createHash } from "node:crypto";
 import { ObjectId } from "mongodb";
 
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import type { BlobInfo } from "$lib/server/blobs";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import type { BlobInfo } from "#lib/server/blobs/index.ts";
 import {
 	CONVERTER_VERSION,
 	MAX_SOURCE_BYTES,

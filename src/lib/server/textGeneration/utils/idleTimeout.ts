@@ -1,4 +1,4 @@
-import { config } from "$lib/server/config";
+import { config } from "#lib/server/config.ts";
 
 /** The message a person reads when the model went quiet mid-answer. */
 export const STREAM_IDLE_MESSAGE =

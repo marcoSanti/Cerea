@@ -1,5 +1,5 @@
-import { config } from "$lib/server/config";
-import type { Session } from "$lib/types/Session";
+import { config } from "#lib/server/config.ts";
+import type { Session } from "#lib/types/Session.ts";
 import { logger } from "./logger";
 import { v4 } from "uuid";
 import JSON5 from "json5";

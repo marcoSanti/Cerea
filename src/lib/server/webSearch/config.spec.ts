@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const findMock = vi.hoisted(() => vi.fn());
-vi.mock("$lib/server/database", () => ({ collections: {} }));
-vi.mock("$lib/server/config", () => ({ config: {} }));
-vi.mock("$lib/server/textGeneration/builtinTools/gatewaySearchTool", () => ({
+vi.mock("#lib/server/database.ts", () => ({ collections: {} }));
+vi.mock("#lib/server/config.ts", () => ({ config: {} }));
+vi.mock("#lib/server/textGeneration/builtinTools/gatewaySearchTool.ts", () => ({
 	findSearchBackends: findMock,
 }));
 

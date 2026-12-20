@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
-import { unbracketedText } from "$lib/components/__tests__/pseudoText";
-import { m } from "$lib/paraglide/messages";
-import { overwriteGetLocale } from "$lib/paraglide/runtime.js";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
+import { unbracketedText } from "#lib/components/__tests__/pseudoText.ts";
+import { m } from "#lib/paraglide/messages.js";
+import { overwriteGetLocale } from "#lib/paraglide/runtime.js";
 import AgentDialog from "./AgentDialog.svelte";
 import PermissionsDialog from "./PermissionsDialog.svelte";
 import MachineProfilesDialog from "./MachineProfilesDialog.svelte";
@@ -14,8 +14,8 @@ const api = vi.hoisted(() => ({
 	listProviderModels: vi.fn(),
 }));
 
-vi.mock("$lib/codeApi", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/codeApi")>()),
+vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/codeApi.ts")>()),
 	...api,
 }));
 

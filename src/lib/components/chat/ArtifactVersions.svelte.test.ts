@@ -9,10 +9,10 @@ import FileArtifactCard from "./FileArtifactCard.svelte";
 import { renderWithApp } from "../__tests__/renderWithApp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page as browserPage } from "vitest/browser";
-import { sidePane } from "$lib/stores/sidePane.svelte";
-import { prunedVersions } from "$lib/stores/prunedVersions.svelte";
-import { artifactOpKey, collectArtifacts, type ArtifactRegistry } from "$lib/utils/artifacts";
-import type { FileArtifactRegistry } from "$lib/utils/fileArtifacts";
+import { sidePane } from "#lib/stores/sidePane.svelte.ts";
+import { prunedVersions } from "#lib/stores/prunedVersions.svelte.ts";
+import { artifactOpKey, collectArtifacts, type ArtifactRegistry } from "#lib/utils/artifacts.ts";
+import type { FileArtifactRegistry } from "#lib/utils/fileArtifacts.ts";
 
 const emptyFiles: FileArtifactRegistry = { artifacts: new Map() };
 const pageOverrides = {

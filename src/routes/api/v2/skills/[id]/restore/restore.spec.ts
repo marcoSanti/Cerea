@@ -3,16 +3,16 @@ import { ObjectId } from "mongodb";
 
 const { state } = vi.hoisted(() => ({ state: { admin: true } }));
 
-vi.mock("$lib/server/admin", () => ({
+vi.mock("#lib/server/admin.ts", () => ({
 	requireAdmin: vi.fn(async () => {
 		if (!state.admin) throw Object.assign(new Error("forbidden"), { status: 403 });
 		return { email: "admin@example.org", isAdmin: true };
 	}),
 }));
 
-import { collections, ready } from "$lib/server/database";
-import { listBuiltinSkills } from "$lib/server/skills/builtinSkills";
-import { resetSeedEnsured } from "$lib/server/skills/service";
+import { collections, ready } from "#lib/server/database.ts";
+import { listBuiltinSkills } from "#lib/server/skills/builtinSkills.ts";
+import { resetSeedEnsured } from "#lib/server/skills/service.ts";
 import { POST } from "./+server";
 
 beforeAll(async () => {

@@ -9,9 +9,9 @@ import {
 	summaryOf,
 	type BlockedConnector,
 	type TurnConnector,
-} from "$lib/server/mcp/turnConnectors";
+} from "#lib/server/mcp/turnConnectors.ts";
 
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 

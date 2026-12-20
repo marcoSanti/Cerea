@@ -1,5 +1,5 @@
 import { getContext, setContext } from "svelte";
-import type { PersistedDeliverableRef } from "$lib/types/ParkedCall";
+import type { PersistedDeliverableRef } from "#lib/types/ParkedCall.ts";
 
 /**
  * What a code block needs to know about the message it sits in, to keep the

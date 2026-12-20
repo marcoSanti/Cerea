@@ -1,7 +1,7 @@
 import { base } from "$app/paths";
-import { m } from "$lib/paraglide/messages";
+import { m } from "#lib/paraglide/messages.js";
 import { MAX_FILE_BYTES, MOUNT_ROOT } from "./protocol";
-import { formatNumber } from "$lib/i18n/format";
+import { formatNumber } from "#lib/i18n/format.ts";
 import type { ExecutionSession } from "./runtime";
 
 /**

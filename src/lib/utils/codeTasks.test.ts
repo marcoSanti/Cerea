@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { MessageUpdateType, type MessagePlanUpdate } from "$lib/types/MessageUpdate";
-import type { Message } from "$lib/types/Message";
-import type { PlanStep } from "$lib/types/Plan";
+import { MessageUpdateType, type MessagePlanUpdate } from "#lib/types/MessageUpdate.ts";
+import type { Message } from "#lib/types/Message.ts";
+import type { PlanStep } from "#lib/types/Plan.ts";
 import { latestPlan, planIsActive, planKey, planProgress } from "./codeTasks";
 
 const plan = (steps: PlanStep[], version = 1): MessagePlanUpdate => ({

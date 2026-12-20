@@ -15,14 +15,14 @@ vi.mock("./conversationFiles", async (importOriginal) => ({
 	listFileVersions: mocks.listing,
 	branchOfCall: async () => undefined,
 }));
-vi.mock("$lib/server/files/downloadFile", () => ({ downloadFile: mocks.download }));
-vi.mock("$lib/server/config", () => ({
+vi.mock("#lib/server/files/downloadFile.ts", () => ({ downloadFile: mocks.download }));
+vi.mock("#lib/server/config.ts", () => ({
 	config: new Proxy({ get: () => "" } as Record<string, unknown>, {
 		get: (target, key: string) => (key === "get" ? target.get : undefined),
 	}),
 }));
-vi.mock("$lib/server/database", () => ({ collections: {} }));
-vi.mock("$lib/server/gatewayServer", async () => {
+vi.mock("#lib/server/database.ts", () => ({ collections: {} }));
+vi.mock("#lib/server/gatewayServer.ts", async () => {
 	class GatewayCallFailed extends Error {
 		constructor(
 			readonly status: number,
@@ -38,7 +38,7 @@ vi.mock("$lib/server/gatewayServer", async () => {
 	}
 	return { gateway: { get: vi.fn(), postForm: mocks.postForm }, GatewayCallFailed, GatewayTimeout };
 });
-vi.mock("$lib/server/files/transcriptCache", () => ({
+vi.mock("#lib/server/files/transcriptCache.ts", () => ({
 	getCachedTranscript: async (c: string, sha: string, m: string, l?: string) =>
 		mocks.cache.get(`${c}|${sha}|${m}|${l ?? ""}`) ?? null,
 	putCachedTranscript: async (
@@ -51,11 +51,11 @@ vi.mock("$lib/server/files/transcriptCache", () => ({
 		mocks.cache.set(`${c}|${sha}|${m}|${l ?? ""}`, v);
 	},
 }));
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
-const { GatewayCallFailed } = await import("$lib/server/gatewayServer");
+const { GatewayCallFailed } = await import("#lib/server/gatewayServer.ts");
 const {
 	createTranscribeBuiltin,
 	TRANSCRIBE_TOOL_NAME,

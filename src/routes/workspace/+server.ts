@@ -1,6 +1,6 @@
 import { redirect } from "@sveltejs/kit";
 import { base } from "$app/paths";
-import { legacyWorkspaceTarget } from "$lib/utils/workspaceTabs";
+import { legacyWorkspaceTarget } from "#lib/utils/workspaceTabs.ts";
 import type { RequestHandler } from "./$types";
 
 /**

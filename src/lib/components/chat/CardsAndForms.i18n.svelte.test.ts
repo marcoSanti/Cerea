@@ -9,10 +9,10 @@ import { render } from "vitest-browser-svelte";
 import AskQuestion from "./AskQuestion.svelte";
 import ElicitationForm from "./ElicitationForm.svelte";
 import ToolApprovalCard from "./ToolApprovalCard.svelte";
-import type { ElicitationField, ElicitationRequestPayload } from "$lib/types/McpElicitation";
+import type { ElicitationField, ElicitationRequestPayload } from "#lib/types/McpElicitation.ts";
 import { unbracketedWords, useEnglish, usePseudoLocale } from "../__tests__/enXaManage";
 
-vi.mock("$lib/utils/sendElicitationAnswer", () => ({
+vi.mock("#lib/utils/sendElicitationAnswer.ts", () => ({
 	sendElicitationAnswer: async () => ({ ok: true }),
 }));
 

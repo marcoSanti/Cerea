@@ -1,4 +1,4 @@
-import { config } from "$lib/server/config";
+import { config } from "#lib/server/config.ts";
 
 const DEFAULT_TURN_MAX_MINUTES = 30;
 const MIN_TURN_MAX_MINUTES = 1;

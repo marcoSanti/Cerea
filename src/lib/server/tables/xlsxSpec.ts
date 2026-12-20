@@ -4,7 +4,7 @@
  * with an autofilter and a frozen first row, plain numbers written as numbers, widths from the
  * content. There are no formulas: a cell that starts with `=` stays text.
  */
-import { parseCsvTable } from "$lib/utils/csv";
+import { parseCsvTable } from "#lib/utils/csv.ts";
 
 /** The document service's limits for one sheet. */
 export const MAX_XLSX_ROWS = 5000;

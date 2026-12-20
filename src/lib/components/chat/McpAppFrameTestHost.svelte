@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Test host: supplies the composer's message sink the way ChatWindow does.
 	import McpAppFrame from "./McpAppFrame.svelte";
-	import { setAppMessageSink } from "$lib/utils/appMessageDraft";
+	import { setAppMessageSink } from "#lib/utils/appMessageDraft.ts";
 	import type { ComponentProps } from "svelte";
 
 	type Props = ComponentProps<typeof McpAppFrame>;

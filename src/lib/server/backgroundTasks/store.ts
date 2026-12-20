@@ -8,14 +8,14 @@
 
 import { ObjectId } from "mongodb";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
-import { collections } from "$lib/server/database";
+import { collections } from "#lib/server/database.ts";
 import { maxRunningTasksPerUser } from "./limits";
 import type {
 	BackgroundTask,
 	BackgroundTaskBudgets,
 	BackgroundTaskState,
 	BackgroundTaskView,
-} from "$lib/types/BackgroundTask";
+} from "#lib/types/BackgroundTask.ts";
 
 export class TaskLimitError extends Error {
 	constructor(readonly limit: number) {

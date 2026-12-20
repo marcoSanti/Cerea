@@ -10,7 +10,7 @@
 	import { Select } from "bits-ui";
 	import LucideChevronDown from "~icons/lucide/chevron-down";
 	import LucideCheck from "~icons/lucide/check";
-	import { SELECT_CONTENT, SELECT_ITEM, SELECT_TRIGGER } from "$lib/components/overlay/styles";
+	import { SELECT_CONTENT, SELECT_ITEM, SELECT_TRIGGER } from "#lib/components/overlay/styles.ts";
 
 	interface Option {
 		value: string;

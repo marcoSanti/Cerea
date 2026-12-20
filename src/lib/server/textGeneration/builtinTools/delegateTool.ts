@@ -18,22 +18,22 @@ import { WEB_FETCH_TOOL_NAME } from "./fetchUrlUtils";
 import { WEB_FETCH_STRUCTURED_TOOL_NAME } from "./webFetchStructuredTool";
 import { redactSecrets } from "./nestedAgentCallLog";
 import { LOAD_TOOLS_TOOL_NAME } from "./loadToolsTool";
-import { logger } from "$lib/server/logger";
+import { logger } from "#lib/server/logger.ts";
 import {
 	registerLiveSubAgent,
 	unregisterLiveSubAgent,
 	type HandoffAnswer,
 	type LiveSubAgent,
-} from "$lib/server/backgroundTasks/liveSubAgents";
+} from "#lib/server/backgroundTasks/liveSubAgents.ts";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
-import type { PausedCard, SubAgentRun } from "$lib/types/SubAgentRun";
+import type { PausedCard, SubAgentRun } from "#lib/types/SubAgentRun.ts";
 import { pauseSubAgent } from "./subAgentApprovals";
 import {
 	MessageUpdateType,
 	type MessageSubAgentUpdate,
 	type SubAgentStep,
 	type SubAgentStatus,
-} from "$lib/types/MessageUpdate";
+} from "#lib/types/MessageUpdate.ts";
 
 export const DELEGATE_TOOL_NAME = "delegate";
 export const RESEARCH_TOOL_NAME = "research";
@@ -421,10 +421,10 @@ async function runSubAgent(
 			userId: userId.toString(),
 			conversationId: ctx.conversationId.toString(),
 			async handoff(): Promise<HandoffAnswer> {
-				const { hasRoomForTask } = await import("$lib/server/backgroundTasks/handoff");
+				const { hasRoomForTask } = await import("#lib/server/backgroundTasks/handoff.ts");
 				if (!(await hasRoomForTask(userId))) {
-					const { TaskLimitError } = await import("$lib/server/backgroundTasks/store");
-					const { maxRunningTasksPerUser } = await import("$lib/server/backgroundTasks/limits");
+					const { TaskLimitError } = await import("#lib/server/backgroundTasks/store.ts");
+					const { maxRunningTasksPerUser } = await import("#lib/server/backgroundTasks/limits.ts");
 					return {
 						ok: false,
 						reason: "limit",
@@ -452,7 +452,7 @@ async function runSubAgent(
 		if (first === "handoff") {
 			ownAbort.abort();
 			await run.catch(() => undefined);
-			const { moveToBackground } = await import("$lib/server/backgroundTasks/handoff");
+			const { moveToBackground } = await import("#lib/server/backgroundTasks/handoff.ts");
 			moved = true;
 			outcome = await moveToBackground({
 				ctx,
@@ -618,8 +618,9 @@ async function startInBackground(
 		preset?: "research";
 	}
 ): Promise<BuiltinToolResult> {
-	const { startBackgroundTask, startedText } = await import("$lib/server/backgroundTasks/handoff");
-	const { TaskLimitError } = await import("$lib/server/backgroundTasks/store");
+	const { startBackgroundTask, startedText } =
+		await import("#lib/server/backgroundTasks/handoff.ts");
+	const { TaskLimitError } = await import("#lib/server/backgroundTasks/store.ts");
 	try {
 		const started = await startBackgroundTask({
 			ctx,

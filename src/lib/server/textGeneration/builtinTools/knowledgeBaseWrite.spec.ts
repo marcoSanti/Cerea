@@ -16,17 +16,17 @@ const { deleteDerivedMock, findFileMock, fetchMock, knowledge } = vi.hoisted(() 
 	knowledge: { on: true },
 }));
 
-vi.mock("$lib/server/knowledgeEnabled", () => ({ knowledgeEnabled: () => knowledge.on }));
-vi.mock("$lib/server/knowledge/deleteDerived", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/server/knowledge/deleteDerived")>()),
+vi.mock("#lib/server/knowledgeEnabled.ts", () => ({ knowledgeEnabled: () => knowledge.on }));
+vi.mock("#lib/server/knowledge/deleteDerived.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/server/knowledge/deleteDerived.ts")>()),
 	deleteDerived: deleteDerivedMock,
 }));
-vi.mock("$lib/server/files/extractDocument", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/server/files/extractDocument")>()),
+vi.mock("#lib/server/files/extractDocument.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/server/files/extractDocument.ts")>()),
 	resolveExtractorModel: async () => "reader",
 }));
-vi.mock("$lib/server/fetching", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/server/fetching")>()),
+vi.mock("#lib/server/fetching/index.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/server/fetching/index.ts")>()),
 	fetchPage: fetchMock,
 }));
 vi.mock("./conversationFiles", async (importOriginal) => {
@@ -34,17 +34,17 @@ vi.mock("./conversationFiles", async (importOriginal) => {
 	return { ...actual, findConversationFile: findFileMock, branchOfCall: async () => undefined };
 });
 
-import { collections, ready } from "$lib/server/database";
-import { cleanupTestData, createTestUser } from "$lib/server/api/__tests__/testHelpers";
-import { removeBlobs } from "$lib/server/blobs/testing";
+import { collections, ready } from "#lib/server/database.ts";
+import { cleanupTestData, createTestUser } from "#lib/server/api/__tests__/testHelpers.ts";
+import { removeBlobs } from "#lib/server/blobs/testing.ts";
 import {
 	knowledgeWriteFor,
 	knowledgeWriteTargets,
 	removeKnowledgeFile,
-} from "$lib/server/knowledge/assistantFiles";
-import { deleteDocument, ingestQueue, KnowledgeError } from "$lib/server/knowledge/service";
-import { MessageUpdateType } from "$lib/types/MessageUpdate";
-import type { Project } from "$lib/types/Project";
+} from "#lib/server/knowledge/assistantFiles.ts";
+import { deleteDocument, ingestQueue, KnowledgeError } from "#lib/server/knowledge/service.ts";
+import { MessageUpdateType } from "#lib/types/MessageUpdate.ts";
+import type { Project } from "#lib/types/Project.ts";
 import { getEnabledBuiltinTools } from "./index";
 import {
 	ADD_KNOWLEDGE_FILE_TOOL_NAME,

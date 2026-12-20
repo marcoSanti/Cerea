@@ -1,6 +1,6 @@
 import { base } from "$app/paths";
-import { OIDConfig } from "$lib/server/auth";
-import { config } from "$lib/server/config";
+import { OIDConfig } from "#lib/server/auth.ts";
+import { config } from "#lib/server/config.ts";
 
 /**
  * See https://datatracker.ietf.org/doc/draft-ietf-oauth-client-id-metadata-document/

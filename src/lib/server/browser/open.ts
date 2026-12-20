@@ -14,8 +14,8 @@
 
 import { randomUUID } from "node:crypto";
 import type { ObjectId } from "mongodb";
-import { callMcpTool, type McpServerConfig } from "$lib/server/mcp/httpClient";
-import { localServerUrl } from "$lib/server/mcp/localUrl";
+import { callMcpTool, type McpServerConfig } from "#lib/server/mcp/httpClient.ts";
+import { localServerUrl } from "#lib/server/mcp/localUrl.ts";
 import type { BrowseMachine } from "./availability";
 import { mongoLeaseStore, type LeaseStore } from "./lease";
 import { rememberConversationDevice } from "./machineChoice";

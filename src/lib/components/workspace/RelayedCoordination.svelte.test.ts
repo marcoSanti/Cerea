@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { get, writable } from "svelte/store";
-import { renderWithApp, unmountRendered } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp, unmountRendered } from "#lib/components/__tests__/renderWithApp.ts";
 import RelayedCoordination from "./RelayedCoordination.svelte";
 
 afterEach(async () => {

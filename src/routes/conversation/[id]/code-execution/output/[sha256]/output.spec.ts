@@ -3,13 +3,13 @@ import { describe, expect, it, vi } from "vitest";
 
 const found = vi.hoisted(() => ({ conversation: true }));
 
-vi.mock("$lib/server/auth", () => ({ authCondition: () => ({}) }));
-vi.mock("$lib/server/database", () => ({
+vi.mock("#lib/server/auth.ts", () => ({ authCondition: () => ({}) }));
+vi.mock("#lib/server/database.ts", () => ({
 	collections: {
 		conversations: { findOne: vi.fn(async () => (found.conversation ? { _id: 1 } : null)) },
 	},
 }));
-vi.mock("$lib/server/execution/deliverables", async () => {
+vi.mock("#lib/server/execution/deliverables.ts", async () => {
 	const { Readable } = await import("node:stream");
 	return {
 		openDeliverable: vi.fn(async () => ({

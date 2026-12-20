@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { POST } from "./+server";
-import { PRINT_HEADERS } from "$lib/server/slides/printHeaders";
+import { PRINT_HEADERS } from "#lib/server/slides/printHeaders.ts";
 
 function formRequest(fields: Record<string, string>): Request {
 	const form = new FormData();

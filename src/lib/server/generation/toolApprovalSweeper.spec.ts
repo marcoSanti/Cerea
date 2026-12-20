@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
-import { MessageUpdateStatus, MessageUpdateType } from "$lib/types/MessageUpdate";
+import { collections, ready } from "#lib/server/database.ts";
+import { MessageUpdateStatus, MessageUpdateType } from "#lib/types/MessageUpdate.ts";
 
 // The sweeper's happy path continues the turn through `textGeneration` once the
 // deny is recorded; that pipeline is exercised elsewhere (replayRoundTrip.spec.ts).
@@ -11,11 +11,11 @@ const seen = vi.hoisted(() => ({ locals: [] as unknown[] }));
 
 // One `.env` server, loaded from the start of every turn (below), stands for "what the deployment
 // provides": a resumed turn must get it from the same resolver as a fresh one.
-vi.mock("$lib/server/mcp/registry", () => ({
+vi.mock("#lib/server/mcp/registry.ts", () => ({
 	getMcpServers: () => [{ name: "search", url: "https://search.test/mcp" }],
 }));
 
-vi.mock("$lib/server/textGeneration", () => ({
+vi.mock("#lib/server/textGeneration/index.ts", () => ({
 	async *textGeneration(ctx: { locals: unknown }) {
 		seen.locals.push(ctx.locals);
 		yield { type: MessageUpdateType.Status, status: MessageUpdateStatus.Finished };

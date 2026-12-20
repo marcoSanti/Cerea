@@ -1,11 +1,11 @@
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { config } from "$lib/server/config";
-import { logger } from "$lib/server/logger";
-import type { Conversation } from "$lib/types/Conversation";
-import type { Message } from "$lib/types/Message";
-import type { GenerationEvent, GenerationStatus } from "$lib/types/Generation";
-import type { User } from "$lib/types/User";
+import { collections } from "#lib/server/database.ts";
+import { config } from "#lib/server/config.ts";
+import { logger } from "#lib/server/logger.ts";
+import type { Conversation } from "#lib/types/Conversation.ts";
+import type { Message } from "#lib/types/Message.ts";
+import type { GenerationEvent, GenerationStatus } from "#lib/types/Generation.ts";
+import type { User } from "#lib/types/User.ts";
 import {
 	MessageUpdateStatus,
 	MessageUpdateType,
@@ -13,9 +13,9 @@ import {
 	type MessageUpdate,
 	type MessageStreamUpdate,
 	type MessageReasoningStreamUpdate,
-} from "$lib/types/MessageUpdate";
+} from "#lib/types/MessageUpdate.ts";
 import { registerActiveRun, unregisterActiveRun } from "./finalize";
-import { chatTurnFinished, safely } from "$lib/server/push/watch";
+import { chatTurnFinished, safely } from "#lib/server/push/watch.ts";
 
 // Text and reasoning are the only per-token streams; both carry a `token`.
 function isStreamToken(e: MessageUpdate): e is MessageStreamUpdate | MessageReasoningStreamUpdate {

@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import { artifactEditKey } from "$lib/utils/artifacts";
-	import { getArtifactsContext } from "$lib/utils/artifactsContext";
-	import type { ArtifactEdit } from "$lib/types/Message";
+	import { m } from "#lib/paraglide/messages.js";
+	import { artifactEditKey } from "#lib/utils/artifacts.ts";
+	import { getArtifactsContext } from "#lib/utils/artifactsContext.ts";
+	import type { ArtifactEdit } from "#lib/types/Message.ts";
 
 	import LucideFileText from "~icons/lucide/file-text";
 	import LucideTable from "~icons/lucide/table";

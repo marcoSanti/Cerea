@@ -5,11 +5,11 @@
  */
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { z } from "zod";
-import { config } from "$lib/server/config";
-import { logger } from "$lib/server/logger";
-import { requireAdmin } from "$lib/server/admin";
-import { appsMode } from "$lib/server/mcp/appsMode";
-import { APPS_MODES } from "$lib/server/mcp/appsMode.parse";
+import { config } from "#lib/server/config.ts";
+import { logger } from "#lib/server/logger.ts";
+import { requireAdmin } from "#lib/server/admin.ts";
+import { appsMode } from "#lib/server/mcp/appsMode.ts";
+import { APPS_MODES } from "#lib/server/mcp/appsMode.parse.ts";
 
 const body = z.object({ mode: z.enum(APPS_MODES) });
 

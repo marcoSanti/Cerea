@@ -1,9 +1,9 @@
-import { MAX_OTHER_CHARS } from "$lib/types/McpElicitation";
+import { MAX_OTHER_CHARS } from "#lib/types/McpElicitation.ts";
 import type {
 	ElicitationField,
 	ElicitationRequestPayload,
 	ElicitationValue,
-} from "$lib/types/McpElicitation";
+} from "#lib/types/McpElicitation.ts";
 
 /** Nothing here trusts its input: every value is authored by the MCP server. */
 

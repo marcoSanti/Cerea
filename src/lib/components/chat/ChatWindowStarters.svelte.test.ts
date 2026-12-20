@@ -3,8 +3,8 @@ import { renderWithApp } from "../__tests__/renderWithApp";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { writable } from "svelte/store";
 import { page as browserPage } from "vitest/browser";
-import { CONVERSATIONS_CONTEXT_KEY } from "$lib/stores/conversations.svelte";
-import { sidePane } from "$lib/stores/sidePane.svelte";
+import { CONVERSATIONS_CONTEXT_KEY } from "#lib/stores/conversations.svelte.ts";
+import { sidePane } from "#lib/stores/sidePane.svelte.ts";
 
 // ChatWindow reaches the MCP stores, which read `$env/dynamic/public` and
 // kick off a module-scope `refreshMcpServers()` fetch on import; the client
@@ -14,7 +14,7 @@ import { sidePane } from "$lib/stores/sidePane.svelte";
 vi.mock("$env/dynamic/public", () => ({
 	env: { PUBLIC_APP_ASSETS: "chatui", PUBLIC_APP_NAME: "chat-ui" },
 }));
-vi.mock("$lib/stores/mcpServers", async () => {
+vi.mock("#lib/stores/mcpServers.ts", async () => {
 	const { writable, derived } = await import("svelte/store");
 	const { vi } = await import("vitest");
 	const allMcpServers = writable([]);
@@ -37,7 +37,7 @@ vi.mock("$lib/stores/mcpServers", async () => {
 	};
 });
 // Same reason as mcpServers: mcpConnectors refreshes at module scope on import.
-vi.mock("$lib/stores/mcpConnectors", async () => {
+vi.mock("#lib/stores/mcpConnectors.ts", async () => {
 	const { writable, derived } = await import("svelte/store");
 	const { vi } = await import("vitest");
 	const connectors = writable([]);

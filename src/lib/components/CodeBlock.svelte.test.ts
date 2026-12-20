@@ -1,14 +1,17 @@
 import CodeBlock from "./CodeBlock.svelte";
 import ChatMessage from "./chat/ChatMessage.svelte";
-import { markdownPoolReady } from "$lib/utils/markdownWorkerPool";
+import { markdownPoolReady } from "#lib/utils/markdownWorkerPool.ts";
 import { render } from "vitest-browser-svelte";
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vitest";
 import { tick } from "svelte";
-import type { RunOutcome } from "$lib/utils/execution/protocol";
-import { sidePane } from "$lib/stores/sidePane.svelte";
-import { runFiles } from "$lib/stores/runFiles.svelte";
-import { MESSAGE_RUN_CONTEXT, type MessageRunContext } from "$lib/utils/execution/messageContext";
-import { CODE_EXECUTION_DISABLED } from "$lib/utils/execution/codeExecutionDisabled";
+import type { RunOutcome } from "#lib/utils/execution/protocol.ts";
+import { sidePane } from "#lib/stores/sidePane.svelte.ts";
+import { runFiles } from "#lib/stores/runFiles.svelte.ts";
+import {
+	MESSAGE_RUN_CONTEXT,
+	type MessageRunContext,
+} from "#lib/utils/execution/messageContext.ts";
+import { CODE_EXECUTION_DISABLED } from "#lib/utils/execution/codeExecutionDisabled.ts";
 
 /**
  * The real runs store is exercised; only the worker session underneath is a
@@ -39,7 +42,7 @@ const sessionMock = vi.hoisted(() => {
 	};
 });
 
-vi.mock("$lib/utils/execution/runtime", () => ({
+vi.mock("#lib/utils/execution/runtime.ts", () => ({
 	getExecutionSession: () => sessionMock,
 	ExecutionError: class extends Error {
 		kind: string;

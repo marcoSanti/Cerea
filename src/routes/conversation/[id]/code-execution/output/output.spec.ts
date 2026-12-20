@@ -1,13 +1,13 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import {
 	createTestLocals,
 	createTestUser,
 	createTestConversation,
 	cleanupTestData,
-} from "$lib/server/api/__tests__/testHelpers";
+} from "#lib/server/api/__tests__/testHelpers.ts";
 
-import { markCurrentVersion, storeDeliverable } from "$lib/server/execution/deliverables";
+import { markCurrentVersion, storeDeliverable } from "#lib/server/execution/deliverables.ts";
 import { GET as listDeliverables, POST } from "./+server";
 import { GET } from "./[sha256]/+server";
 

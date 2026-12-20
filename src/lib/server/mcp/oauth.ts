@@ -36,12 +36,12 @@
 import { createHash, randomBytes } from "node:crypto";
 import { ObjectId } from "mongodb";
 import { base } from "$app/paths";
-import { config } from "$lib/server/config";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import { ssrfSafeFetch } from "$lib/server/urlSafety";
+import { config } from "#lib/server/config.ts";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import { ssrfSafeFetch } from "#lib/server/urlSafety.ts";
 import { open, seal } from "./secretBox";
-import type { McpConnector, McpRegistration } from "$lib/types/McpConnector";
+import type { McpConnector, McpRegistration } from "#lib/types/McpConnector.ts";
 import { authorizationParams, requestedScopes, sendsResource } from "./providerQuirks";
 
 /** How long a person has to finish a consent screen before the state expires. */

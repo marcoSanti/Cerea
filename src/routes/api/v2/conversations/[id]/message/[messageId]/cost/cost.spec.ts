@@ -3,10 +3,10 @@ import { ObjectId } from "mongodb";
 import superjson from "superjson";
 
 const { turnGatewayCost } = vi.hoisted(() => ({ turnGatewayCost: vi.fn() }));
-vi.mock("$lib/server/turnCost", () => ({ turnGatewayCost }));
+vi.mock("#lib/server/turnCost.ts", () => ({ turnGatewayCost }));
 const cfg = vi.hoisted(() => ({ USE_USER_TOKEN: "true", OPENAI_API_KEY: "" }));
-vi.mock("$lib/server/config", async (orig) => {
-	const real = await orig<typeof import("$lib/server/config")>();
+vi.mock("#lib/server/config.ts", async (orig) => {
+	const real = await orig<typeof import("#lib/server/config.ts")>();
 	return {
 		...real,
 		config: new Proxy(real.config, {
@@ -15,13 +15,13 @@ vi.mock("$lib/server/config", async (orig) => {
 	};
 });
 
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import {
 	cleanupTestData,
 	createTestConversation,
 	createTestUser,
-} from "$lib/server/api/__tests__/testHelpers";
-import { testRequest } from "$lib/server/__tests__/testRequest";
+} from "#lib/server/api/__tests__/testHelpers.ts";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
 import { GET } from "./+server";
 
 const ASSISTANT = "22222222-2222-4222-8222-222222222222";

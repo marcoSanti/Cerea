@@ -1,7 +1,7 @@
 import { ObjectId } from "mongodb";
 import { base } from "$app/paths";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
 import {
 	DuplicateKnowledgeFileError,
 	KnowledgeFileError,
@@ -9,7 +9,7 @@ import {
 	listBaseRows,
 	removeKnowledgeFile,
 	type WriteTargets,
-} from "$lib/server/knowledge/assistantFiles";
+} from "#lib/server/knowledge/assistantFiles.ts";
 import {
 	addProjectFile,
 	DuplicateProjectFileError,
@@ -18,15 +18,15 @@ import {
 	pinnedChars,
 	ProjectFileError,
 	removeProjectFile,
-} from "$lib/server/projectFiles";
-import { MessageUpdateType, type MessageMemoryUpdate } from "$lib/types/MessageUpdate";
+} from "#lib/server/projectFiles.ts";
+import { MessageUpdateType, type MessageMemoryUpdate } from "#lib/types/MessageUpdate.ts";
 import {
 	PROJECT_DOCUMENTS_MAX_CHARS,
 	PROJECT_FILES_MAX_COUNT,
 	PROJECT_FILE_MAX_MB,
-} from "$lib/types/Memory";
-import type { Project } from "$lib/types/Project";
-import type { KnowledgeDocument, VectorStore } from "$lib/types/VectorStore";
+} from "#lib/types/Memory.ts";
+import type { Project } from "#lib/types/Project.ts";
+import type { KnowledgeDocument, VectorStore } from "#lib/types/VectorStore.ts";
 import { latestArtifactAsFile } from "./artifactTool";
 import { findConversationFile, branchOfCall } from "./conversationFiles";
 import { canonicalUrl, isAllowedUrl, WEB_FETCH_TOOL_NAME } from "./fetchUrlUtils";
@@ -58,12 +58,12 @@ const SETTLE_POLL_MS = 250;
  *
  * Two kinds of place, one set of tools:
  *
- * - the project's **space** ("Project files", `$lib/server/projectFiles`), from a project chat:
+ * - the project's **space** ("Project files", `#lib/server/projectFiles.ts`), from a project chat:
  *   one searchable collection per project, owned by the project's owner and read as them for
  *   every member. The assistant **never pins** (pinning sends the whole text on every message, a
  *   cost the members decide on). Through `addProjectFile`, the page's own upload function.
  * - a **knowledge base** attached to this chat or linked to its project that the person running
- *   the turn **owns** (`$lib/server/knowledge/assistantFiles`: the page's own upload path). A base
+ *   the turn **owns** (`#lib/server/knowledge/assistantFiles.ts`: the page's own upload path). A base
  *   changes only for its owner, so a base reached through a share is read-only and a write to it
  *   is refused with that reason. Nothing is created and no base outside the chat's own is reached.
  *

@@ -1,16 +1,16 @@
-import { config } from "$lib/server/config";
-import { logger } from "$lib/server/logger";
+import { config } from "#lib/server/config.ts";
+import { logger } from "#lib/server/logger.ts";
 import {
 	buildByokModels,
 	ensureModelsFresh,
 	defaultModel,
 	models as sharedModels,
 	type ProcessedModel,
-} from "$lib/server/models";
-import { collections } from "$lib/server/database";
-import { authCondition } from "$lib/server/auth";
-import { billToHeader } from "$lib/server/billTo";
-import { isUnlistedForUsers } from "$lib/server/hiddenModels";
+} from "#lib/server/models.ts";
+import { collections } from "#lib/server/database.ts";
+import { authCondition } from "#lib/server/auth.ts";
+import { billToHeader } from "#lib/server/billTo.ts";
+import { isUnlistedForUsers } from "#lib/server/hiddenModels.ts";
 
 /**
  * The catalogue models this caller may see: what `GET /api/v2/models` lists

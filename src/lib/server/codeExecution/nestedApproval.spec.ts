@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
-import type { MessageUpdate } from "$lib/types/MessageUpdate";
-import { isMessageElicitationRequestUpdate } from "$lib/utils/messageUpdates";
-import type { BuiltinToolContext } from "$lib/server/textGeneration/builtinTools/types";
+import { collections, ready } from "#lib/server/database.ts";
+import type { MessageUpdate } from "#lib/types/MessageUpdate.ts";
+import { isMessageElicitationRequestUpdate } from "#lib/utils/messageUpdates.ts";
+import type { BuiltinToolContext } from "#lib/server/textGeneration/builtinTools/types.ts";
 
 await ready;
 
 const { askNestedApproval, DECLINED_REASON, NO_ANSWER_REASON } = await import("./nestedApproval");
-const { submitElicitationAnswer } = await import("$lib/server/mcp/elicitation");
-const { sweepExpiredToolApprovals } = await import("$lib/server/generation/toolApprovalSweeper");
+const { submitElicitationAnswer } = await import("#lib/server/mcp/elicitation.ts");
+const { sweepExpiredToolApprovals } = await import("#lib/server/generation/toolApprovalSweeper.ts");
 
 function setup() {
 	const conversationId = new ObjectId();

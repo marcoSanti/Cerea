@@ -1,15 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const listDevices = vi.fn();
-vi.mock("$lib/codeApi", () => ({
+vi.mock("#lib/codeApi.ts", () => ({
 	CodeApiError: class extends Error {
 		status = 0;
 	},
 	listDevices: (...a: unknown[]) => listDevices(...a),
 	loadCodeStatus: vi.fn(),
 }));
-vi.mock("$lib/utils/appResume", () => ({ onAppResume: () => () => {} }));
-vi.mock("$lib/stores/codeReauth.svelte", () => ({
+vi.mock("#lib/utils/appResume.ts", () => ({ onAppResume: () => () => {} }));
+vi.mock("#lib/stores/codeReauth.svelte.ts", () => ({
 	codeReauth: { required: false },
 	onCodeReauth: () => {},
 }));

@@ -1,6 +1,6 @@
-import { listSchedules } from "$lib/codeApi";
-import type { ScheduleView } from "$lib/types/Schedule";
-import { scheduleNeedsAttention } from "$lib/utils/scheduleFormat";
+import { listSchedules } from "#lib/codeApi.ts";
+import type { ScheduleView } from "#lib/types/Schedule.ts";
+import { scheduleNeedsAttention } from "#lib/utils/scheduleFormat.ts";
 
 /**
  * How many schedules need the user's attention, for the badge on the sidebar's

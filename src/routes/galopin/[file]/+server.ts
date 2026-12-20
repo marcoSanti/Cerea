@@ -4,10 +4,10 @@
  */
 import type { RequestHandler } from "@sveltejs/kit";
 import { base } from "$app/paths";
-import { OIDConfig } from "$lib/server/auth";
-import { machineClientId, machineFlow } from "$lib/server/code/machineAuth";
-import { config } from "$lib/server/config";
-import { galopinOrigin, serveGalopinFile } from "$lib/server/galopinDist";
+import { OIDConfig } from "#lib/server/auth.ts";
+import { machineClientId, machineFlow } from "#lib/server/code/machineAuth.ts";
+import { config } from "#lib/server/config.ts";
+import { galopinOrigin, serveGalopinFile } from "#lib/server/galopinDist.ts";
 
 export const GET: RequestHandler = async ({ params, url, request }) => {
 	const result = await serveGalopinFile(params.file ?? "", {

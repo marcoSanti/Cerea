@@ -8,11 +8,11 @@ class FakeGatewayCallFailed extends Error {
 	}
 }
 
-vi.mock("$lib/server/gatewayServer", () => ({
+vi.mock("#lib/server/gatewayServer.ts", () => ({
 	gateway: { get: getMock },
 	GatewayCallFailed: FakeGatewayCallFailed,
 }));
-vi.mock("$lib/server/logger", () => ({ logger: { warn: vi.fn(), error: vi.fn() } }));
+vi.mock("#lib/server/logger.ts", () => ({ logger: { warn: vi.fn(), error: vi.fn() } }));
 
 const { sessionGatewayUsage } = await import("./sessionUsage");
 

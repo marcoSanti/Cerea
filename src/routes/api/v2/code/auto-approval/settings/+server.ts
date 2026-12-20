@@ -4,22 +4,22 @@
  */
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { z } from "zod";
-import { requireCodeAgents } from "$lib/server/codeDevices";
-import { logger } from "$lib/server/logger";
+import { requireCodeAgents } from "#lib/server/codeDevices.ts";
+import { logger } from "#lib/server/logger.ts";
 import {
 	autoPermissionsEnabled,
 	getDeploymentReviewEnabled,
 	getUserReviewSettings,
 	saveUserReviewSettings,
 	SettingsInvalid,
-} from "$lib/server/agentReview";
-import { probeDecisionModels } from "$lib/server/agentReviewModels";
-import { reviewFrameView } from "$lib/server/review/frame";
-import { resendAutoMap } from "$lib/server/review/resend";
-import { visibleModels } from "$lib/server/visibleModels";
-import { PERMISSION_CLASSES, PERMISSION_STEPS } from "$lib/types/machineProtocol";
-import type { PermissionStep } from "$lib/types/machineProtocol";
-import { INSTRUCTIONS_MAX } from "$lib/types/AgentReview";
+} from "#lib/server/agentReview.ts";
+import { probeDecisionModels } from "#lib/server/agentReviewModels.ts";
+import { reviewFrameView } from "#lib/server/review/frame.ts";
+import { resendAutoMap } from "#lib/server/review/resend.ts";
+import { visibleModels } from "#lib/server/visibleModels.ts";
+import { PERMISSION_CLASSES, PERMISSION_STEPS } from "#lib/types/machineProtocol.ts";
+import type { PermissionStep } from "#lib/types/machineProtocol.ts";
+import { INSTRUCTIONS_MAX } from "#lib/types/AgentReview.ts";
 
 const body = z.object({
 	enabled: z.boolean(),

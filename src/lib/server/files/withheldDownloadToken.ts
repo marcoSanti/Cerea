@@ -1,8 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import { error } from "@sveltejs/kit";
 import type { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { config } from "$lib/server/config";
+import { collections } from "#lib/server/database.ts";
+import { config } from "#lib/server/config.ts";
 
 /**
  * The owner's download of a file a privacy rule withheld (C99c).

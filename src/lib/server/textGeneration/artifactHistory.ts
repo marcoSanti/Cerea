@@ -1,17 +1,17 @@
-import { thinkBlockPattern } from "$lib/utils/thinkTags";
+import { thinkBlockPattern } from "#lib/utils/thinkTags.ts";
 import {
 	collectArtifacts,
 	splitArtifactSegments,
 	type ArtifactRegistry,
 	type ArtifactVersion,
-} from "$lib/utils/artifacts";
+} from "#lib/utils/artifacts.ts";
 import {
 	MessageToolUpdateType,
 	MessageUpdateType,
 	type MessageToolCallUpdate,
 	type MessageUpdate,
-} from "$lib/types/MessageUpdate";
-import type { EndpointMessage } from "$lib/server/endpoints/endpoints";
+} from "#lib/types/MessageUpdate.ts";
+import type { EndpointMessage } from "#lib/server/endpoints/endpoints.ts";
 
 /**
  * How the model sees artifacts (docs/artifacts.md, "How the assistant sees artifacts").

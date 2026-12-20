@@ -25,11 +25,11 @@
  */
 import { ObjectId } from "mongodb";
 
-import { collections } from "$lib/server/database";
-import { onExit } from "$lib/server/exitHandler";
-import { knowledgeEnabled } from "$lib/server/knowledgeEnabled";
-import { logger } from "$lib/server/logger";
-import { sweepOrphanAttachments } from "$lib/server/files/orphanAttachments";
+import { collections } from "#lib/server/database.ts";
+import { onExit } from "#lib/server/exitHandler.ts";
+import { knowledgeEnabled } from "#lib/server/knowledgeEnabled.ts";
+import { logger } from "#lib/server/logger.ts";
+import { sweepOrphanAttachments } from "#lib/server/files/orphanAttachments.ts";
 import { CONVERSATION_SOURCE_PREFIX, deleteDerived } from "./deleteDerived";
 import { ensureSchema, fromUuid, toUuid, withClient } from "./db";
 

@@ -19,10 +19,10 @@
  * knowledge base.
  */
 
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import type { Conversation } from "$lib/types/Conversation";
-import { releasePreviewOwners } from "$lib/server/office/previewStore";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import type { Conversation } from "#lib/types/Conversation.ts";
+import { releasePreviewOwners } from "#lib/server/office/previewStore.ts";
 
 /**
  * What `metadata.conversation` holds: a conversation's ObjectId, or the

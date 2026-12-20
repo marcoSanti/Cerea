@@ -6,7 +6,7 @@ const renderer = vi.hoisted(() => ({
 }));
 const gotenberg = vi.hoisted(() => ({ on: false, convert: vi.fn() }));
 
-vi.mock("$lib/server/office/gotenberg", () => {
+vi.mock("#lib/server/office/gotenberg.ts", () => {
 	class ConversionError extends Error {
 		constructor(
 			readonly kind: string,
@@ -22,7 +22,7 @@ vi.mock("$lib/server/office/gotenberg", () => {
 	};
 });
 
-vi.mock("$lib/server/slides/renderPdf", () => {
+vi.mock("#lib/server/slides/renderPdf.ts", () => {
 	class PdfUnavailableError extends Error {}
 	class PdfBusyError extends Error {}
 	class PdfTooLargeError extends Error {}
@@ -38,13 +38,13 @@ vi.mock("$lib/server/slides/renderPdf", () => {
 });
 
 import { GET, POST } from "./+server";
-import { ConversionError } from "$lib/server/office/gotenberg";
+import { ConversionError } from "#lib/server/office/gotenberg.ts";
 import {
 	PdfBusyError,
 	PdfTimeoutError,
 	PdfTooLargeError,
 	PdfUnavailableError,
-} from "$lib/server/slides/renderPdf";
+} from "#lib/server/slides/renderPdf.ts";
 
 const post = (body: unknown, locals: object = { sessionId: "s" }) =>
 	POST({

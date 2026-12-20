@@ -5,14 +5,14 @@
  * way every picture goes (`nativeExport.ts`). A diagram that cannot be drawn, or that comes with no
  * renderer deployed, stays a code block with its source, and the export's notes say so.
  */
-import { isMermaidLanguage } from "$lib/utils/mermaid/config";
+import { isMermaidLanguage } from "#lib/utils/mermaid/config.ts";
 import {
 	DiagramRendererUnavailable,
 	MAX_DIAGRAMS,
 	isDiagramRendererConfigured,
 	renderDiagramPictures,
 	type DiagramPicture,
-} from "$lib/server/documents/mermaidRender";
+} from "#lib/server/documents/mermaidRender.ts";
 
 export interface MermaidFence {
 	/** First and last line (inclusive) of the fence, in `markdown.split("\n")`. */

@@ -1,6 +1,6 @@
 import type { ObjectId } from "mongodb";
-import { branchOf } from "$lib/server/execution/fileVersions";
-import { MOUNT_ROOT, OUTPUT_ROOT } from "$lib/utils/execution/protocol";
+import { branchOf } from "#lib/server/execution/fileVersions.ts";
+import { MOUNT_ROOT, OUTPUT_ROOT } from "#lib/utils/execution/protocol.ts";
 import { findConversationFile, type ConversationFile } from "../builtinTools/conversationFiles";
 
 /**

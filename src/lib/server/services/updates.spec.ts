@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({ version: null as string | null }));
-vi.mock("$lib/utils/appVersion", () => ({ APP_VERSION: "0.51.2" }));
+vi.mock("#lib/utils/appVersion.ts", () => ({ APP_VERSION: "0.51.2" }));
 vi.mock("./probes", () => ({
 	probeGateway: async () => ({ health: "ok", note: "gateway_ok", version: h.version }),
 }));

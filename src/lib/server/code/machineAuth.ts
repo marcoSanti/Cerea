@@ -32,13 +32,13 @@
 
 import type { IncomingHttpHeaders } from "node:http";
 import { createRemoteJWKSet, decodeProtectedHeader, jwtVerify, type JWTPayload } from "jose";
-import { config } from "$lib/server/config";
-import { collections } from "$lib/server/database";
-import type { User } from "$lib/types/User";
-import { logger } from "$lib/server/logger";
-import { forwardedHeaders } from "$lib/server/oidcBackchannel";
-import { me, type GatewayIdentityOptions } from "$lib/server/identity/gatewayIdentity";
-import { isGatewayPreset } from "$lib/server/identity/gatewayLogin";
+import { config } from "#lib/server/config.ts";
+import { collections } from "#lib/server/database.ts";
+import type { User } from "#lib/types/User.ts";
+import { logger } from "#lib/server/logger.ts";
+import { forwardedHeaders } from "#lib/server/oidcBackchannel.ts";
+import { me, type GatewayIdentityOptions } from "#lib/server/identity/gatewayIdentity.ts";
+import { isGatewayPreset } from "#lib/server/identity/gatewayLogin.ts";
 
 function normalizeIssuer(raw: string): string {
 	return raw.trim().replace(/\/+$/, "");
@@ -397,7 +397,7 @@ export function machineCapabilityRefusal(
 }
 
 function capabilitiesFromMe(
-	raw: import("$lib/server/identity/gatewayIdentity").GatewayMe["capabilities"]
+	raw: import("#lib/server/identity/gatewayIdentity.ts").GatewayMe["capabilities"]
 ): MachineCapabilities | undefined {
 	if (!raw) return undefined;
 	return {
@@ -586,7 +586,7 @@ export async function authenticateMachineRequest(
 	// A cloud environment's bearer is a token Cerea itself handed out for its credential: it is
 	// recognised by hash, bound to that environment's machine id and user, and then goes through
 	// the same user resolution as any other. Everything else is validated by signature as before.
-	const { cloudLinkPrincipal } = await import("$lib/server/code/cloud/environments");
+	const { cloudLinkPrincipal } = await import("#lib/server/code/cloud/environments.ts");
 	const cloud = await cloudLinkPrincipal(token, machineId.trim()).catch(() => null);
 	if (cloud) {
 		if (cloud.machineId !== machineId.trim()) {
@@ -671,7 +671,7 @@ export async function revalidateMachineAuth(
 	expectedSub: string,
 	machineId?: string
 ): Promise<ValidatedMachineToken> {
-	const { cloudLinkPrincipal } = await import("$lib/server/code/cloud/environments");
+	const { cloudLinkPrincipal } = await import("#lib/server/code/cloud/environments.ts");
 	const cloud = await cloudLinkPrincipal(token, machineId).catch(() => null);
 	const validated: ValidatedMachineToken = cloud
 		? { sub: cloud.sub, iss: machineIssuer(), exp: cloud.exp }

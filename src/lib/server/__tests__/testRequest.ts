@@ -18,8 +18,8 @@ import {
 } from "@sveltejs/kit";
 // Not `hooks.server.ts`'s `handle`, which would pull `hooks/init.ts` — the migration runner,
 // MCP registry and font loader — into every spec. Same code path under Vitest.
-import { handleRequest } from "$lib/server/hooks/handle";
-import { ready } from "$lib/server/database";
+import { handleRequest } from "#lib/server/hooks/handle.ts";
+import { ready } from "#lib/server/database.ts";
 
 /** The `Origin` a native-form POST must send to satisfy the CSRF check in `handle`. */
 export const TEST_ORIGIN = "http://localhost:5173";

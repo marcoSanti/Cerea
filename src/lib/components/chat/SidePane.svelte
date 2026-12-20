@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import type { Snippet } from "svelte";
 	import { fly } from "svelte/transition";
 	import { cubicOut } from "svelte/easing";
@@ -9,9 +9,9 @@
 	import LucideMaximize2 from "~icons/lucide/maximize-2";
 	import LucideMinimize2 from "~icons/lucide/minimize-2";
 
-	import { sidePane, SIDE_PANE_DEFAULT_FRACTION } from "$lib/stores/sidePane.svelte";
-	import { useIsDesktop } from "$lib/utils/isDesktop.svelte";
-	import { paneHistory } from "$lib/utils/paneHistory.svelte";
+	import { sidePane, SIDE_PANE_DEFAULT_FRACTION } from "#lib/stores/sidePane.svelte.ts";
+	import { useIsDesktop } from "#lib/utils/isDesktop.svelte.ts";
+	import { paneHistory } from "#lib/utils/paneHistory.svelte.ts";
 
 	interface Props {
 		/** Accessible name for the pane, e.g. "Artifact panel". */

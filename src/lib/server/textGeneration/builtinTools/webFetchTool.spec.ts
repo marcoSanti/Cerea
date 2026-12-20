@@ -7,8 +7,8 @@ const fetchPage = vi.fn();
 
 const extractDocument = vi.fn();
 
-vi.mock("$lib/server/fetching", () => ({ fetchPage }));
-vi.mock("$lib/server/files/extractDocument", () => ({ extractDocument }));
+vi.mock("#lib/server/fetching/index.ts", () => ({ fetchPage }));
+vi.mock("#lib/server/files/extractDocument.ts", () => ({ extractDocument }));
 
 const {
 	createWebFetchBuiltin,

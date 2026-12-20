@@ -1,4 +1,4 @@
-import { logger } from "$lib/server/logger";
+import { logger } from "#lib/server/logger.ts";
 
 /** Hub runtime stages that mean the dashboard can be framed. */
 const LIVE_STAGES = new Set(["RUNNING", "RUNNING_APP_STARTING", "RUNNING_BUILDING"]);

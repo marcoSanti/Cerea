@@ -12,16 +12,16 @@
 
 import type { Transport } from "@modelcontextprotocol/client";
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
 import {
 	MachineLink,
 	registerMcpChannel,
 	sendMcpMessage,
 	type McpChannelEvent,
-} from "$lib/server/code/machines";
-import { OpError } from "$lib/types/machineProtocol";
-import { localConnectorsEnabled } from "$lib/server/codeEnabled";
+} from "#lib/server/code/machines.ts";
+import { OpError } from "#lib/types/machineProtocol.ts";
+import { localConnectorsEnabled } from "#lib/server/codeEnabled.ts";
 import { parseLocalServerUrl } from "./localUrl";
 
 type Message = Parameters<NonNullable<Transport["onmessage"]>>[0];

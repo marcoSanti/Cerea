@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import LucideTriangleAlert from "~icons/lucide/triangle-alert";
 	import LucideChevronRight from "~icons/lucide/chevron-right";
 

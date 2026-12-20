@@ -8,22 +8,25 @@ import { ObjectId } from "mongodb";
 
 const { postForm, get } = vi.hoisted(() => ({ postForm: vi.fn(), get: vi.fn() }));
 
-vi.mock("$lib/server/gatewayServer", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("$lib/server/gatewayServer")>();
+vi.mock("#lib/server/gatewayServer.ts", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("#lib/server/gatewayServer.ts")>();
 	return { ...actual, gateway: { ...actual.gateway, get, postForm } };
 });
 
-import { collections, ready } from "$lib/server/database";
-import { GatewayCallFailed } from "$lib/server/gatewayServer";
-import type { Conversation } from "$lib/types/Conversation";
-import type { Message } from "$lib/types/Message";
+import { collections, ready } from "#lib/server/database.ts";
+import { GatewayCallFailed } from "#lib/server/gatewayServer.ts";
+import type { Conversation } from "#lib/types/Conversation.ts";
+import type { Message } from "#lib/types/Message.ts";
 import { AttachmentTooLargeError, uploadFile } from "./uploadFile";
 import { storeAttachment, findAttachments, deleteAttachmentsByPrefix } from "./attachmentStore";
 import { deleteConversationAttachments } from "./deleteConversationAttachments";
 import { downloadFile } from "./downloadFile";
-import { findBlobs } from "$lib/server/blobs/testing";
-import { preprocessMessages } from "$lib/server/endpoints/preprocessMessages";
-import { clearTranscriptionModelCache, TRANSCRIPTION_MAX_BYTES } from "$lib/server/transcription";
+import { findBlobs } from "#lib/server/blobs/testing.ts";
+import { preprocessMessages } from "#lib/server/endpoints/preprocessMessages.ts";
+import {
+	clearTranscriptionModelCache,
+	TRANSCRIPTION_MAX_BYTES,
+} from "#lib/server/transcription.ts";
 
 beforeAll(async () => {
 	await ready;

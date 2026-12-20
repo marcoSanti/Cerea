@@ -6,9 +6,9 @@
 	the person has to look at. A call waiting on an approval card shows as unfinished, next to the card.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import type { MessageToolUpdate } from "$lib/types/MessageUpdate";
-	import { isMessageToolResultUpdate } from "$lib/utils/messageUpdates";
+	import { m } from "#lib/paraglide/messages.js";
+	import type { MessageToolUpdate } from "#lib/types/MessageUpdate.ts";
+	import { isMessageToolResultUpdate } from "#lib/utils/messageUpdates.ts";
 	import LucideChevronRight from "~icons/lucide/chevron-right";
 	import ToolUpdate from "./ToolUpdate.svelte";
 

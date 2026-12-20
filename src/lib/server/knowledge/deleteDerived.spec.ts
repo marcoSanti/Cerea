@@ -19,8 +19,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import { Pool } from "pg";
-import { collections, ready } from "$lib/server/database";
-import { putBlob, removeBlobs } from "$lib/server/blobs/testing";
+import { collections, ready } from "#lib/server/database.ts";
+import { putBlob, removeBlobs } from "#lib/server/blobs/testing.ts";
 
 const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
 
@@ -47,15 +47,15 @@ vi.mock("$env/dynamic/private", async () => {
 	return { env };
 });
 vi.mock("./embed", () => ({ embed: embedMock }));
-vi.mock("$lib/server/files/extractDocument", async (importOriginal) => ({
+vi.mock("#lib/server/files/extractDocument.ts", async (importOriginal) => ({
 	// The rest (documentMime, which the upload sniffing calls) stays real
-	...(await importOriginal<typeof import("$lib/server/files/extractDocument")>()),
+	...(await importOriginal<typeof import("#lib/server/files/extractDocument.ts")>()),
 	NO_READER_MESSAGE: "no reader",
 	resolveExtractorModel: async () => "reader",
 	isExtractableDocument: () => false,
 	extractDocument: vi.fn(),
 }));
-vi.mock("$lib/server/admin", () => ({
+vi.mock("#lib/server/admin.ts", () => ({
 	callerIdentity: async (locals: App.Locals) => ({
 		email: locals.user?.email ?? null,
 		groups: [],
@@ -215,7 +215,7 @@ describe.skipIf(!TEST_DATABASE_URL)("deleteDerived and the knowledge lifecycle",
 			const keptDoc = await docFor(storeA, kept);
 			expect(await chunksOfDocs([need(goneDoc)._id])).toBeGreaterThan(0);
 
-			const { deleteConversationStorage } = await import("$lib/server/conversationStorage");
+			const { deleteConversationStorage } = await import("#lib/server/conversationStorage.ts");
 			await deleteConversationStorage(gone);
 
 			expect(await docFor(storeA, gone)).toBeNull();
@@ -232,14 +232,14 @@ describe.skipIf(!TEST_DATABASE_URL)("deleteDerived and the knowledge lifecycle",
 			const b = new ObjectId();
 			await indexTranscript(store, projectOwner, a, "a");
 			await indexTranscript(store, projectOwner, b, "b");
-			const { deleteConversationStorage } = await import("$lib/server/conversationStorage");
+			const { deleteConversationStorage } = await import("#lib/server/conversationStorage.ts");
 			await deleteConversationStorage([a, b]);
 			expect(await collections.knowledgeDocuments.countDocuments({ storeId: store })).toBe(0);
 			expect(await chunksOfStores([store])).toBe(0);
 		});
 
 		it("is a no-op, not an error, when there is nothing indexed", async () => {
-			const { deleteConversationStorage } = await import("$lib/server/conversationStorage");
+			const { deleteConversationStorage } = await import("#lib/server/conversationStorage.ts");
 			await expect(deleteConversationStorage(new ObjectId())).resolves.toBeUndefined();
 		});
 	});
@@ -350,7 +350,7 @@ describe.skipIf(!TEST_DATABASE_URL)("deleteDerived and the knowledge lifecycle",
 
 	describe("erasing an account (M2)", () => {
 		it("leaves zero chunk rows for the erased person's stores, and only theirs", async () => {
-			const { runErasure } = await import("$lib/server/identity/erasure");
+			const { runErasure } = await import("#lib/server/identity/erasure.ts");
 			const person = new ObjectId();
 			const other = new ObjectId();
 			await collections.users.insertOne({
@@ -390,7 +390,7 @@ describe.skipIf(!TEST_DATABASE_URL)("deleteDerived and the knowledge lifecycle",
 		});
 
 		it("also removes their conversations' transcripts from a base somebody else owns", async () => {
-			const { runErasure } = await import("$lib/server/identity/erasure");
+			const { runErasure } = await import("#lib/server/identity/erasure.ts");
 			const person = new ObjectId();
 			const owner = new ObjectId();
 			await collections.users.insertOne({
@@ -714,7 +714,7 @@ describe.skipIf(!TEST_DATABASE_URL)("deleteDerived and the knowledge lifecycle",
 		] as never;
 
 		it("indexes a member's conversation into a base the project's owner owns, retrievable by another member", async () => {
-			const { indexConversation, projectContext } = await import("$lib/server/projects");
+			const { indexConversation, projectContext } = await import("#lib/server/projects.ts");
 			const { ownerId, memberId, project, memberLocals, ownerLocals } = await setup();
 			const conv = new ObjectId();
 			await insertConv(conv, memberId, project._id);
@@ -736,7 +736,7 @@ describe.skipIf(!TEST_DATABASE_URL)("deleteDerived and the knowledge lifecycle",
 
 			// The owner reads what the member said; the member reads it too.
 			// Through the tool's search (ADR 0139): the prompt no longer carries transcripts.
-			const { searchPastChats, asOwner } = await import("$lib/server/projects");
+			const { searchPastChats, asOwner } = await import("#lib/server/projects.ts");
 			for (const [locals, userId] of [
 				[ownerLocals, ownerId],
 				[memberLocals, memberId],
@@ -760,7 +760,7 @@ describe.skipIf(!TEST_DATABASE_URL)("deleteDerived and the knowledge lifecycle",
 		});
 
 		it("replaces a legacy member-owned base with one the project's owner owns, and stops writing to it", async () => {
-			const { indexConversation } = await import("$lib/server/projects");
+			const { indexConversation } = await import("#lib/server/projects.ts");
 			const { ownerId, memberId, project, memberLocals } = await setup();
 			// Made before the base belonged to the project: the first speaker owns it.
 			const legacy = await makeStore(memberId);
@@ -790,7 +790,7 @@ describe.skipIf(!TEST_DATABASE_URL)("deleteDerived and the knowledge lifecycle",
 		});
 
 		it("creates one base when two members finish a first turn together", async () => {
-			const { indexConversation } = await import("$lib/server/projects");
+			const { indexConversation } = await import("#lib/server/projects.ts");
 			const { memberId, project, memberLocals, ownerLocals, ownerId } = await setup();
 			const convA = new ObjectId();
 			const convB = new ObjectId();
@@ -818,7 +818,7 @@ describe.skipIf(!TEST_DATABASE_URL)("deleteDerived and the knowledge lifecycle",
 		});
 
 		it("puts a failed write on the base's document list (L9)", async () => {
-			const { indexConversation } = await import("$lib/server/projects");
+			const { indexConversation } = await import("#lib/server/projects.ts");
 			const { memberId, project, memberLocals } = await setup();
 			const first = new ObjectId();
 			await insertConv(first, memberId, project._id);
@@ -862,7 +862,7 @@ describe.skipIf(!TEST_DATABASE_URL)("deleteDerived and the knowledge lifecycle",
 
 	describe("deleting a project (L1)", () => {
 		async function projectWithMemory() {
-			const { indexConversation } = await import("$lib/server/projects");
+			const { indexConversation } = await import("#lib/server/projects.ts");
 			const ownerId = new ObjectId();
 			const now = new Date();
 			const project = {
@@ -962,7 +962,7 @@ describe.skipIf(!TEST_DATABASE_URL)("deleteDerived and the knowledge lifecycle",
 			] as never;
 
 		it("H1: a conversation deleted mid-index leaves no chunks or row", async () => {
-			const { indexConversation } = await import("$lib/server/projects");
+			const { indexConversation } = await import("#lib/server/projects.ts");
 			const { project, ownerId, locals } = await projectWithOwner("H1");
 			const conv = new ObjectId();
 			const now = new Date();
@@ -1025,7 +1025,7 @@ describe.skipIf(!TEST_DATABASE_URL)("deleteDerived and the knowledge lifecycle",
 		});
 
 		it("H3: deleting a message clears the transcript from memory", async () => {
-			const { indexConversation } = await import("$lib/server/projects");
+			const { indexConversation } = await import("#lib/server/projects.ts");
 			const { DELETE } =
 				await import("../../../routes/api/v2/conversations/[id]/message/[messageId]/+server");
 			const { project, ownerId, locals } = await projectWithOwner("H3");

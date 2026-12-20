@@ -1,4 +1,4 @@
-import { m } from "$lib/paraglide/messages";
+import { m } from "#lib/paraglide/messages.js";
 /**
  * "New subagent · first turn asks": opencode starts a subagent before Cerea
  * can hand it the session's setting, so a subagent's FIRST turn asks whatever
@@ -12,7 +12,7 @@ import { m } from "$lib/paraglide/messages";
  * later turn is a later user message. A transcript that cannot be read draws no
  * chip: an unknown is never claimed as a first turn.
  */
-import type { AgentStreamUpdate } from "$lib/types/CodeAgent";
+import type { AgentStreamUpdate } from "#lib/types/CodeAgent.ts";
 
 export const FIRST_TURN_SUBAGENT = Symbol("code.firstTurnSubagent");
 

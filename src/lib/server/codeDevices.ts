@@ -1,17 +1,17 @@
 import { error } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { codeAgentsAllowedFor, codeAgentsEnabled } from "$lib/server/codeEnabled";
-import { requireAuth } from "$lib/server/api/utils/requireAuth";
-import { isMachineOnline } from "$lib/server/code/machines";
-import { machineIssuer } from "$lib/server/code/machineAuth";
-import type { CodeDevice } from "$lib/types/CodeAgent";
+import { collections } from "#lib/server/database.ts";
+import { codeAgentsAllowedFor, codeAgentsEnabled } from "#lib/server/codeEnabled.ts";
+import { requireAuth } from "#lib/server/api/utils/requireAuth.ts";
+import { isMachineOnline } from "#lib/server/code/machines.ts";
+import { machineIssuer } from "#lib/server/code/machineAuth.ts";
+import type { CodeDevice } from "#lib/types/CodeAgent.ts";
 import {
 	upgradeRunView,
 	type GalopinUpgradeCapability,
 	type UpgradeRun,
-} from "$lib/galopinUpgrade";
-import { machineMode } from "$lib/types/machineProtocol";
+} from "#lib/galopinUpgrade.ts";
+import { machineMode } from "#lib/types/machineProtocol.ts";
 
 /**
  * `enrolledIssuer`/`revokedAt`/`revokedReason` (ADR 0093 §4.7, §12) land on

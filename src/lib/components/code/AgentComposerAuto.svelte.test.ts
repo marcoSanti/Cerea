@@ -1,19 +1,19 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { page as browserPage } from "vitest/browser";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import AgentComposer from "./AgentComposer.svelte";
-import { resetCodeReauth } from "$lib/stores/codeReauth.svelte";
-import { PER_CLASS_DEFAULTS } from "$lib/types/AgentReview";
-import type { CodeAgentSession } from "$lib/types/CodeAgent";
-import type { CodeDeviceView } from "$lib/codeApi";
-import type { Policy } from "$lib/types/machineProtocol";
+import { resetCodeReauth } from "#lib/stores/codeReauth.svelte.ts";
+import { PER_CLASS_DEFAULTS } from "#lib/types/AgentReview.ts";
+import type { CodeAgentSession } from "#lib/types/CodeAgent.ts";
+import type { CodeDeviceView } from "#lib/codeApi.ts";
+import type { Policy } from "#lib/types/machineProtocol.ts";
 
 /** ADR 0109 amendment: the four steps, Plan · Ask · Auto · Allow; Auto is `allow` with its map. */
 vi.mock("$env/dynamic/public", () => ({
 	env: { PUBLIC_APP_ASSETS: "chatui", PUBLIC_APP_NAME: "chat-ui" },
 }));
-vi.mock("$lib/codeApi", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/codeApi")>()),
+vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/codeApi.ts")>()),
 	listAgentCommands: async () => ({ commands: [] }),
 	getPermissionRules: async () => ({ mode: "ask", rules: [], savedApprovals: [] }),
 	setPermissionMode: vi.fn(async () => ({ ok: true })),
@@ -125,7 +125,7 @@ describe("the four steps", () => {
 	});
 
 	it("Auto sends the word ask with auto, Allow sends allow alone", async () => {
-		const { setPermissionMode } = await import("$lib/codeApi");
+		const { setPermissionMode } = await import("#lib/codeApi.ts");
 		const screen = await mount({
 			agent: session({ permissionMode: "deny", autoClasses: undefined }),
 		});
@@ -140,7 +140,7 @@ describe("the four steps", () => {
 	});
 
 	it("moving from Auto to Allow is a change", async () => {
-		const { setPermissionMode } = await import("$lib/codeApi");
+		const { setPermissionMode } = await import("#lib/codeApi.ts");
 		const screen = await mount();
 		await screen.getByTestId("permission-mode-allow").click();
 		await vi.waitFor(() => expect(setPermissionMode).toHaveBeenCalledTimes(1));

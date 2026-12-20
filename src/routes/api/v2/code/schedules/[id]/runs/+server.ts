@@ -1,7 +1,7 @@
 import type { RequestHandler } from "@sveltejs/kit";
-import { superjsonResponse } from "$lib/server/api/utils/superjsonResponse";
-import { answering, assertKindVisible, requireSchedulesAccess } from "$lib/server/schedules/api";
-import { getSchedule, listRuns, runView, scheduleView } from "$lib/server/schedules/store";
+import { superjsonResponse } from "#lib/server/api/utils/superjsonResponse.ts";
+import { answering, assertKindVisible, requireSchedulesAccess } from "#lib/server/schedules/api.ts";
+import { getSchedule, listRuns, runView, scheduleView } from "#lib/server/schedules/store.ts";
 
 /** The schedule's history, newest first: every occurrence considered, fired or not. */
 export const GET: RequestHandler = async ({ locals, params, url }) => {

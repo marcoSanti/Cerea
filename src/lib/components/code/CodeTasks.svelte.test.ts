@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { render } from "vitest-browser-svelte";
 import CodeTasks from "./CodeTasks.svelte";
-import { MessageUpdateType, type MessagePlanUpdate } from "$lib/types/MessageUpdate";
-import type { PlanStep } from "$lib/types/Plan";
+import { MessageUpdateType, type MessagePlanUpdate } from "#lib/types/MessageUpdate.ts";
+import type { PlanStep } from "#lib/types/Plan.ts";
 
 function plan(steps: PlanStep[]): MessagePlanUpdate {
 	return {

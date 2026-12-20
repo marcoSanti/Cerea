@@ -1,14 +1,14 @@
 import type { RequestHandler } from "@sveltejs/kit";
 import { z } from "zod";
 import { error } from "@sveltejs/kit";
-import { superjsonResponse } from "$lib/server/api/utils/superjsonResponse";
-import { requireJsonBody, requireSchedules } from "$lib/server/schedules/api";
+import { superjsonResponse } from "#lib/server/api/utils/superjsonResponse.ts";
+import { requireJsonBody, requireSchedules } from "#lib/server/schedules/api.ts";
 import {
 	describeRecurrence,
 	isValidTimezone,
 	nextOccurrences,
 	validateRecurrence,
-} from "$lib/server/schedules/recurrence";
+} from "#lib/server/schedules/recurrence.ts";
 
 const bodySchema = z.object({ recurrence: z.unknown(), timezone: z.string().max(64) });
 

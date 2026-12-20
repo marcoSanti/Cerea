@@ -9,22 +9,22 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { ObjectId } from "mongodb";
 
 const { startMock } = vi.hoisted(() => ({ startMock: vi.fn() }));
-vi.mock("$lib/server/knowledge/service", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/server/knowledge/service")>()),
+vi.mock("#lib/server/knowledge/service.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/server/knowledge/service.ts")>()),
 	ingestQueue: { start: startMock },
 }));
 
-import { collections, ready } from "$lib/server/database";
-import { removeBlobs, findBlobs } from "$lib/server/blobs/testing";
-import { store } from "$lib/server/files/uploadFile";
-import { projectOwnerKey } from "$lib/server/projectDocuments";
-import { buildPinnedFilesBlock, kickDeferredIndexing } from "$lib/server/projectFiles";
+import { collections, ready } from "#lib/server/database.ts";
+import { removeBlobs, findBlobs } from "#lib/server/blobs/testing.ts";
+import { store } from "#lib/server/files/uploadFile.ts";
+import { projectOwnerKey } from "#lib/server/projectDocuments.ts";
+import { buildPinnedFilesBlock, kickDeferredIndexing } from "#lib/server/projectFiles.ts";
 import {
 	migrateAllProjectDocuments,
 	migrateProjectDocuments,
-} from "$lib/server/projectFilesMigration";
-import { failInterruptedIngests } from "$lib/server/knowledge/service";
-import type { Project } from "$lib/types/Project";
+} from "#lib/server/projectFilesMigration.ts";
+import { failInterruptedIngests } from "#lib/server/knowledge/service.ts";
+import type { Project } from "#lib/types/Project.ts";
 
 beforeAll(async () => {
 	await ready;

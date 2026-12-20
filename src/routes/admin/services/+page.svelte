@@ -2,22 +2,22 @@
 	What this deployment runs, and whether it is working.
 
 	One row per service, a health and one short line. The server sends codes, not
-	sentences (`$lib/server/services/types.ts`), so every word here is the
+	sentences (`#lib/server/services/types.ts`), so every word here is the
 	catalogue's and nothing a probe saw can reach the screen. "Check for
 	updates" is the only thing on the page that reaches outside, and only when
 	pressed.
 -->
 <script lang="ts">
-	import { formatDateTime } from "$lib/i18n/format";
+	import { formatDateTime } from "#lib/i18n/format.ts";
 	import { onMount } from "svelte";
 	import { base } from "$app/paths";
-	import { m } from "$lib/paraglide/messages";
-	import { GALOPIN_LAST_CHANGED } from "$lib/utils/appVersion";
-	import type { Health, NoteCode, ServiceId, ServicesReport } from "$lib/server/services/types";
-	import type { ProductUpdate, UpdateReport } from "$lib/server/services/updates";
-	import { delayedLoading } from "$lib/utils/delayedLoading.svelte";
-	import SkeletonBusy from "$lib/components/skeleton/SkeletonBusy.svelte";
-	import SkeletonRows from "$lib/components/skeleton/SkeletonRows.svelte";
+	import { m } from "#lib/paraglide/messages.js";
+	import { GALOPIN_LAST_CHANGED } from "#lib/utils/appVersion.ts";
+	import type { Health, NoteCode, ServiceId, ServicesReport } from "#lib/server/services/types.ts";
+	import type { ProductUpdate, UpdateReport } from "#lib/server/services/updates.ts";
+	import { delayedLoading } from "#lib/utils/delayedLoading.svelte.ts";
+	import SkeletonBusy from "#lib/components/skeleton/SkeletonBusy.svelte";
+	import SkeletonRows from "#lib/components/skeleton/SkeletonRows.svelte";
 
 	let report = $state<ServicesReport | null>(null);
 	let loading = $state(true);

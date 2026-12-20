@@ -30,14 +30,14 @@
  */
 
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { config } from "$lib/server/config";
-import { logger } from "$lib/server/logger";
-import { onExit } from "$lib/server/exitHandler";
-import { codeAgentsEnabled } from "$lib/server/codeEnabled";
-import { schedulesEnabled } from "$lib/server/schedules/limits";
-import { isMachineOnline, MachineLink } from "$lib/server/code/machines";
-import { sessionState } from "$lib/server/code/agentSessions";
+import { collections } from "#lib/server/database.ts";
+import { config } from "#lib/server/config.ts";
+import { logger } from "#lib/server/logger.ts";
+import { onExit } from "#lib/server/exitHandler.ts";
+import { codeAgentsEnabled } from "#lib/server/codeEnabled.ts";
+import { schedulesEnabled } from "#lib/server/schedules/limits.ts";
+import { isMachineOnline, MachineLink } from "#lib/server/code/machines.ts";
+import { sessionState } from "#lib/server/code/agentSessions.ts";
 import {
 	backgroundToken,
 	conversationBusy,
@@ -47,18 +47,18 @@ import {
 	releaseTurnSlot,
 	takeTurnSlot,
 	type TurnReport,
-} from "$lib/server/schedules/chatTurn";
-import { notifyUser } from "$lib/server/push/notify";
-import { MessageUpdateType } from "$lib/types/MessageUpdate";
+} from "#lib/server/schedules/chatTurn.ts";
+import { notifyUser } from "#lib/server/push/notify.ts";
+import { MessageUpdateType } from "#lib/types/MessageUpdate.ts";
 import {
 	WAKE_MAX_PER_HOUR,
 	type ChatWake,
 	type WakeOutcome,
 	type WakeSession,
 	type WakeTask,
-} from "$lib/types/AgentWake";
-import type { BackgroundTask, BackgroundTaskOutcome } from "$lib/types/BackgroundTask";
-import { backgroundTasksEnabled } from "$lib/server/backgroundTasks/limits";
+} from "#lib/types/AgentWake.ts";
+import type { BackgroundTask, BackgroundTaskOutcome } from "#lib/types/BackgroundTask.ts";
+import { backgroundTasksEnabled } from "#lib/server/backgroundTasks/limits.ts";
 
 /** A test-only override (ms) from the environment; anything but a positive number is the default. */
 function testMs(raw: string | undefined, fallback: number): number {

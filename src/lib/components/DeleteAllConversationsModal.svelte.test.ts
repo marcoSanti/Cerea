@@ -1,5 +1,5 @@
 import DeleteAllConversationsModal from "./DeleteAllConversationsModal.svelte";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import { describe, expect, it, vi } from "vitest";
 
 describe("DeleteAllConversationsModal", () => {

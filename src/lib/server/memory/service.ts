@@ -12,8 +12,8 @@
  */
 
 import { ObjectId, type Collection, type Filter } from "mongodb";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
 import {
 	MEMORY_BLOCK_MAX_CHARS,
 	MEMORY_MAX_FACTS,
@@ -23,10 +23,10 @@ import {
 	PROJECT_MEMORY_TEXT_MAX_CHARS,
 	type Memory,
 	type MemoryView,
-} from "$lib/types/Memory";
-import type { ProjectMemory, ProjectMemoryView } from "$lib/types/ProjectMemory";
-import type { User } from "$lib/types/User";
-import { fitMemoriesToBudget } from "$lib/utils/memoryBudget";
+} from "#lib/types/Memory.ts";
+import type { ProjectMemory, ProjectMemoryView } from "#lib/types/ProjectMemory.ts";
+import type { User } from "#lib/types/User.ts";
+import { fitMemoriesToBudget } from "#lib/utils/memoryBudget.ts";
 
 // Re-exported so the routes and the tools keep one import for the whole
 // vocabulary of this feature; the values themselves live with the type

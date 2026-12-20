@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { writable } from "svelte/store";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
-import { m } from "$lib/paraglide/messages";
-import { overwriteGetLocale } from "$lib/paraglide/runtime.js";
-import { page } from "$lib/components/__tests__/appMocks";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
+import { m } from "#lib/paraglide/messages.js";
+import { overwriteGetLocale } from "#lib/paraglide/runtime.js";
+import { page } from "#lib/components/__tests__/appMocks.ts";
 import ApplicationPage from "./+page.svelte";
 
 vi.mock("$env/dynamic/public", () => ({

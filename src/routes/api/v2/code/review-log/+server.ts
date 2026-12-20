@@ -4,8 +4,8 @@
  * link), so it is the scope; it comes from the session, and the query can only narrow within it.
  */
 import { error, type RequestHandler } from "@sveltejs/kit";
-import { requireCodeAgents } from "$lib/server/codeDevices";
-import { reviewLogResponse } from "$lib/server/reviewLogApi";
+import { requireCodeAgents } from "#lib/server/codeDevices.ts";
+import { reviewLogResponse } from "#lib/server/reviewLogApi.ts";
 
 export const GET: RequestHandler = async ({ locals, url }) => {
 	await requireCodeAgents(locals);

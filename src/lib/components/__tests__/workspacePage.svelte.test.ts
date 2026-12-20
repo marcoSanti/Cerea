@@ -6,11 +6,11 @@
  * and that the tab bar offers the three addresses. The managers themselves
  * have their own cover; here it is the addressing that is under test.
  */
-import WorkspacePanel from "$lib/components/workspace/WorkspacePanel.svelte";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import WorkspacePanel from "#lib/components/workspace/WorkspacePanel.svelte";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import { describe, expect, it, afterEach, vi } from "vitest";
 import { writable } from "svelte/store";
-import { connectors } from "$lib/stores/mcpConnectors";
+import { connectors } from "#lib/stores/mcpConnectors.ts";
 
 // The client setup mocks `$app/*` but not `$env/dynamic/*`: the MCP store the
 // tab's manager reads pulls a deployment name off the environment at module

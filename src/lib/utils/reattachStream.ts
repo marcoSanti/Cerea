@@ -1,4 +1,4 @@
-import type { MessageUpdate } from "$lib/types/MessageUpdate";
+import type { MessageUpdate } from "#lib/types/MessageUpdate.ts";
 
 /**
  * Adapt the reattach SSE endpoint to an async iterator of MessageUpdates for

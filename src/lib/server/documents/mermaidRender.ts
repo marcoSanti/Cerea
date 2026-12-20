@@ -19,9 +19,9 @@ import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { Browser } from "playwright";
-import { config } from "$lib/server/config";
-import { logger } from "$lib/server/logger";
-import { MAX_DIAGRAM_CHARS, mermaidSetup } from "$lib/utils/mermaid/config";
+import { config } from "#lib/server/config.ts";
+import { logger } from "#lib/server/logger.ts";
+import { MAX_DIAGRAM_CHARS, mermaidSetup } from "#lib/utils/mermaid/config.ts";
 
 /** Diagrams in one export (they count as pictures for the converters, which take 20). */
 export const MAX_DIAGRAMS = 20;

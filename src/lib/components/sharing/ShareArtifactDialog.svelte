@@ -8,8 +8,8 @@
 -->
 
 <script lang="ts" module>
-	import { SELECT_NATIVE } from "$lib/components/overlay/styles";
-	import type { ShareExpiry, ShareLink as Link } from "$lib/utils/shareLinks";
+	import { SELECT_NATIVE } from "#lib/components/overlay/styles.ts";
+	import type { ShareExpiry, ShareLink as Link } from "#lib/utils/shareLinks.ts";
 
 	export type SharedArtifact =
 		| {
@@ -41,10 +41,10 @@
 
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { m } from "$lib/paraglide/messages";
-	import { formatDate } from "$lib/i18n/format";
-	import Modal from "$lib/components/Modal.svelte";
-	import CopyToClipBoardBtn from "$lib/components/CopyToClipBoardBtn.svelte";
+	import { m } from "#lib/paraglide/messages.js";
+	import { formatDate } from "#lib/i18n/format.ts";
+	import Modal from "#lib/components/Modal.svelte";
+	import CopyToClipBoardBtn from "#lib/components/CopyToClipBoardBtn.svelte";
 	import LucideX from "~icons/lucide/x";
 	import {
 		createShare,
@@ -52,7 +52,7 @@
 		revokeShare,
 		updateShare,
 		type ShareLink,
-	} from "$lib/utils/shareLinks";
+	} from "#lib/utils/shareLinks.ts";
 
 	interface Props {
 		conversationId: string;

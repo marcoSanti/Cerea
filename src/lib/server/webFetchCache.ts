@@ -12,10 +12,10 @@
 import { createHash } from "node:crypto";
 import type { ObjectId } from "mongodb";
 
-import { collections } from "$lib/server/database";
-import { config } from "$lib/server/config";
-import { logger } from "$lib/server/logger";
-import type { WebFetchCacheEntry } from "$lib/types/WebFetchCache";
+import { collections } from "#lib/server/database.ts";
+import { config } from "#lib/server/config.ts";
+import { logger } from "#lib/server/logger.ts";
+import type { WebFetchCacheEntry } from "#lib/types/WebFetchCache.ts";
 
 export const DEFAULT_CACHE_DAYS = 7;
 export const MAX_CACHE_DAYS = 365;

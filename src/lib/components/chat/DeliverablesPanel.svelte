@@ -1,34 +1,34 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import { formatDateTime, formatNumber } from "$lib/i18n/format";
+	import { m } from "#lib/paraglide/messages.js";
+	import { formatDateTime, formatNumber } from "#lib/i18n/format.ts";
 	import { onMount } from "svelte";
 	import { base } from "$app/paths";
 	import { page } from "$app/state";
 
-	import { sidePane } from "$lib/stores/sidePane.svelte";
-	import { exportConversation } from "$lib/stores/exportConversation";
-	import type { ArtifactKind, ArtifactRegistry } from "$lib/utils/artifacts";
-	import type { FileArtifactRegistry } from "$lib/utils/fileArtifacts";
-	import { dedupeDeliverablesByName, findFileVersionBySha } from "$lib/utils/fileArtifacts";
-	import { fileKindLabel } from "$lib/utils/filePreview";
-	import type { PaneItem } from "$lib/utils/paneItems";
-	import * as styles from "$lib/components/overlay/styles";
+	import { sidePane } from "#lib/stores/sidePane.svelte.ts";
+	import { exportConversation } from "#lib/stores/exportConversation.ts";
+	import type { ArtifactKind, ArtifactRegistry } from "#lib/utils/artifacts.ts";
+	import type { FileArtifactRegistry } from "#lib/utils/fileArtifacts.ts";
+	import { dedupeDeliverablesByName, findFileVersionBySha } from "#lib/utils/fileArtifacts.ts";
+	import { fileKindLabel } from "#lib/utils/filePreview.ts";
+	import type { PaneItem } from "#lib/utils/paneItems.ts";
+	import * as styles from "#lib/components/overlay/styles.ts";
 
 	import SidePane from "./SidePane.svelte";
-	import { agentSessionRemovals, removalKey } from "$lib/stores/agentSessionRemovals.svelte";
+	import { agentSessionRemovals, removalKey } from "#lib/stores/agentSessionRemovals.svelte.ts";
 	import AgentSessionRow from "./AgentSessionRow.svelte";
 	import BackgroundTaskRow from "./BackgroundTaskRow.svelte";
 	import BackgroundScheduleRow from "./BackgroundScheduleRow.svelte";
-	import type { ChatAgentSession } from "$lib/utils/agentSessions";
-	import { cancelChatTask, listChatTasks } from "$lib/backgroundTasksApi";
-	import { listSchedules } from "$lib/codeApi";
-	import { taskIsLive } from "$lib/utils/backgroundWork";
-	import type { BackgroundTaskView } from "$lib/types/BackgroundTask";
-	import type { ScheduleView } from "$lib/types/Schedule";
+	import type { ChatAgentSession } from "#lib/utils/agentSessions.ts";
+	import { cancelChatTask, listChatTasks } from "#lib/backgroundTasksApi.ts";
+	import { listSchedules } from "#lib/codeApi.ts";
+	import { taskIsLive } from "#lib/utils/backgroundWork.ts";
+	import type { BackgroundTaskView } from "#lib/types/BackgroundTask.ts";
+	import type { ScheduleView } from "#lib/types/Schedule.ts";
 
 	import LucideLayoutDashboard from "~icons/lucide/layout-dashboard";
 	import LucideFileText from "~icons/lucide/file-text";
-	import { artifactIcon, fileIcon } from "$lib/utils/artifactIcons";
+	import { artifactIcon, fileIcon } from "#lib/utils/artifactIcons.ts";
 	import LucideDownload from "~icons/lucide/download";
 	import LucideExternalLink from "~icons/lucide/external-link";
 	import LucideRefreshCw from "~icons/lucide/refresh-cw";

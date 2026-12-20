@@ -6,12 +6,12 @@
 <script lang="ts">
 	import { goto } from "$app/navigation";
 	import { base } from "$app/paths";
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import LucideLaptop from "~icons/lucide/laptop";
 	import PairDeviceDialog from "./PairDeviceDialog.svelte";
-	import { refreshCodeDevices } from "$lib/stores/codeDeviceList.svelte";
-	import type { CodeDeviceView } from "$lib/codeApi";
-	import * as s from "$lib/components/overlay/styles";
+	import { refreshCodeDevices } from "#lib/stores/codeDeviceList.svelte.ts";
+	import type { CodeDeviceView } from "#lib/codeApi.ts";
+	import * as s from "#lib/components/overlay/styles.ts";
 
 	let pairing = $state(false);
 

@@ -1,35 +1,35 @@
 <script lang="ts">
-	import { visibleInterval } from "$lib/utils/visibleInterval";
-	import * as s from "$lib/components/overlay/styles";
-	import { m } from "$lib/paraglide/messages";
-	import Rich from "$lib/i18n/Rich.svelte";
+	import { visibleInterval } from "#lib/utils/visibleInterval.ts";
+	import * as s from "#lib/components/overlay/styles.ts";
+	import { m } from "#lib/paraglide/messages.js";
+	import Rich from "#lib/i18n/Rich.svelte";
 	import { getContext, untrack } from "svelte";
-	import type { ElicitationAction, ElicitationRequestPayload } from "$lib/types/McpElicitation";
-	import type { MessageElicitationResolvedUpdate } from "$lib/types/MessageUpdate";
+	import type { ElicitationAction, ElicitationRequestPayload } from "#lib/types/McpElicitation.ts";
+	import type { MessageElicitationResolvedUpdate } from "#lib/types/MessageUpdate.ts";
 	import LucideCheck from "~icons/lucide/check";
 	import LucideX from "~icons/lucide/x";
 	import LucideChevronRight from "~icons/lucide/chevron-right";
 	import BlockWrapper from "./BlockWrapper.svelte";
-	import { sendElicitationAnswer } from "$lib/utils/sendElicitationAnswer";
+	import { sendElicitationAnswer } from "#lib/utils/sendElicitationAnswer.ts";
 	import {
 		CONFIRM_ALWAYS_TAGS,
 		RISK_LABELS,
 		summarizeApproval,
 		type RiskTag,
-	} from "$lib/utils/approvalSummary";
-	import type { PermissionClass } from "$lib/types/machineProtocol";
-	import type { RelayCardView } from "$lib/types/CodeRelay";
-	import { isDetailsOpen, setDetailsOpen } from "$lib/stores/approvalDetails";
-	import { recurrenceText } from "$lib/utils/scheduleFormat";
-	import type { Recurrence } from "$lib/types/Schedule";
-	import { ALWAYS_CAPPED, type AlwaysCapped } from "$lib/utils/alwaysCappedContext";
+	} from "#lib/utils/approvalSummary.ts";
+	import type { PermissionClass } from "#lib/types/machineProtocol.ts";
+	import type { RelayCardView } from "#lib/types/CodeRelay.ts";
+	import { isDetailsOpen, setDetailsOpen } from "#lib/stores/approvalDetails.ts";
+	import { recurrenceText } from "#lib/utils/scheduleFormat.ts";
+	import type { Recurrence } from "#lib/types/Schedule.ts";
+	import { ALWAYS_CAPPED, type AlwaysCapped } from "#lib/utils/alwaysCappedContext.ts";
 	import {
 		ALWAYS_ASKS_KEYS,
 		firstTurnHint,
 		firstTurnLabel,
 		FIRST_TURN_SUBAGENT,
 		type FirstTurnSubagent,
-	} from "$lib/utils/firstTurnSubagent";
+	} from "#lib/utils/firstTurnSubagent.ts";
 
 	/**
 	 * The tool-approval gate (ADR 0075): a dedicated card, not the generic

@@ -20,7 +20,7 @@ describe("sharingEmail (audit: email_verified for sharing)", () => {
 
 describe("viewerPrincipals uses it", () => {
 	it("leaves an unverified address out of the principals", async () => {
-		const { viewerPrincipals } = await import("$lib/server/projects");
+		const { viewerPrincipals } = await import("#lib/server/projects.ts");
 		const base = { _id: undefined, name: "n", hfUserId: "h", avatarUrl: undefined } as never;
 		const verified = await viewerPrincipals(
 			{ ...(base as object), email: "A@Corp.com" } as never,

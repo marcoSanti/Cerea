@@ -1,20 +1,20 @@
-import { endOnUserTurn } from "$lib/server/textGeneration/utils/endOnUserTurn";
+import { endOnUserTurn } from "#lib/server/textGeneration/utils/endOnUserTurn.ts";
 import {
 	THINK_CLOSE,
 	THINK_OPEN,
 	thinkBlockCapturePattern,
 	thinkBlockPattern,
-} from "$lib/utils/thinkTags";
-import { config } from "$lib/server/config";
-import { collections } from "$lib/server/database";
-import { m } from "$lib/paraglide/messages";
-import { MessageUpdateType, type MessageUpdate } from "$lib/types/MessageUpdate";
-import type { McpServerConfig } from "$lib/server/mcp/httpClient";
-import { mcpLocalsFor, type ResolvedServer } from "$lib/server/mcp/selection";
+} from "#lib/utils/thinkTags.ts";
+import { config } from "#lib/server/config.ts";
+import { collections } from "#lib/server/database.ts";
+import { m } from "#lib/paraglide/messages.js";
+import { MessageUpdateType, type MessageUpdate } from "#lib/types/MessageUpdate.ts";
+import type { McpServerConfig } from "#lib/server/mcp/httpClient.ts";
+import { mcpLocalsFor, type ResolvedServer } from "#lib/server/mcp/selection.ts";
 import { createConnectorRuntime, type TurnConnectorRuntime } from "./connectorRuntime";
 import { connectorCatalogNotice, createLoadToolsBuiltin } from "../builtinTools/loadToolsTool";
-import { callableServers } from "$lib/server/mcp/serverOverlays";
-import { getOpenAiToolsForMcp } from "$lib/server/mcp/tools";
+import { callableServers } from "#lib/server/mcp/serverOverlays.ts";
+import { getOpenAiToolsForMcp } from "#lib/server/mcp/tools.ts";
 import type {
 	ChatCompletionChunk,
 	ChatCompletionCreateParamsStreaming,
@@ -22,14 +22,14 @@ import type {
 	ChatCompletionMessageParam,
 } from "openai/resources/chat/completions";
 import type { Stream } from "openai/streaming";
-import { isPlaywrightConfig } from "$lib/server/browser/playwrightHints";
+import { isPlaywrightConfig } from "#lib/server/browser/playwrightHints.ts";
 import { buildToolPreprompt, unavailableConnectorsNotice } from "../utils/toolPrompt";
 import type { EndpointMessage } from "../../endpoints/endpoints";
 import { executeToolCalls, type NormalizedToolCall } from "./toolInvocation";
 import {
 	createBrowserLeaseScope,
 	type BrowserLeaseScope,
-} from "$lib/server/browser/playwrightLease";
+} from "#lib/server/browser/playwrightLease.ts";
 import {
 	hasPictureMessage,
 	isPictureMessage,
@@ -47,21 +47,21 @@ import {
 import { createToolBlocker } from "./toolBlocker";
 import type { TextGenerationContext } from "../types";
 import { buildImageRefResolver } from "./fileRefs";
-import { playwrightToolOf, trimPlaywrightPageText } from "$lib/server/browser/playwrightTrim";
-import { prepareMessagesWithFiles } from "$lib/server/textGeneration/utils/prepareFiles";
+import { playwrightToolOf, trimPlaywrightPageText } from "#lib/server/browser/playwrightTrim.ts";
+import { prepareMessagesWithFiles } from "#lib/server/textGeneration/utils/prepareFiles.ts";
 import {
 	historyImageOptions,
 	imageProcessorOptionsFor,
 	makeImageProcessor,
 	remainingImageBudget,
-} from "$lib/server/endpoints/images";
-import { logger } from "$lib/server/logger";
-import { AbortedGenerations } from "$lib/server/abortedGenerations";
-import { withoutContentLength } from "$lib/server/undiciCompat";
-import { guardReasoningEffort, type SdkEffort } from "$lib/server/reasoningEffort";
+} from "#lib/server/endpoints/images.ts";
+import { logger } from "#lib/server/logger.ts";
+import { AbortedGenerations } from "#lib/server/abortedGenerations.ts";
+import { withoutContentLength } from "#lib/server/undiciCompat.ts";
+import { guardReasoningEffort, type SdkEffort } from "#lib/server/reasoningEffort.ts";
 import { createRepeatedCallGuard } from "./repeatedCallGuard";
-import { withRepairedToolSchemas } from "$lib/server/mcp/schemaRepair";
-import { createSchemaPreflightGuard } from "$lib/server/mcp/preflightGuard";
+import { withRepairedToolSchemas } from "#lib/server/mcp/schemaRepair.ts";
+import { createSchemaPreflightGuard } from "#lib/server/mcp/preflightGuard.ts";
 import { composeGuards } from "./toolGuard";
 import { withUpstreamRetry } from "../utils/upstreamRetry";
 import {
@@ -71,16 +71,16 @@ import {
 	streamToolCallIdleTimeoutMs,
 	withIdleTimeout,
 } from "../utils/idleTimeout";
-import { stripThink } from "$lib/utils/stripThink";
+import { stripThink } from "#lib/utils/stripThink.ts";
 import { getEnabledBuiltinTools, isNestedAgentTool, shouldSkipMcpFlow } from "../builtinTools";
 import { ARTIFACT_TOOL_NAME } from "../builtinTools/artifactTool";
 import { artifactsEnabledForTurn, artifactsModeForTurn, type ArtifactsMode } from "../artifacts";
 import { extractArtifactDraft } from "./artifactDraft";
 import { EXECUTE_CODE_TOOL_NAME } from "../builtinTools/executeCodeTool";
 import { DELEGATE_TOOL_NAME } from "../builtinTools/delegateTool";
-import { backgroundTasksEnabled } from "$lib/server/backgroundTasks/limits";
+import { backgroundTasksEnabled } from "#lib/server/backgroundTasks/limits.ts";
 import { VIEW_IMAGE_TOOL_NAME } from "../builtinTools/viewImageTool";
-import { resolveWebSearchFor } from "$lib/server/webSearch/config";
+import { resolveWebSearchFor } from "#lib/server/webSearch/config.ts";
 import {
 	MAX_RECOVERED_EXECUTE_CODE_CALLS,
 	recoverLeakedExecuteCodeCall,
@@ -88,22 +88,22 @@ import {
 import { UNTRUSTED_SYSTEM_LINE } from "../untrusted";
 import { urlsInUserText } from "../builtinTools/webFetchTool";
 import { injectPlanState, PLAN_TOOL_NAME } from "../builtinTools/planTool";
-import { billToHeader } from "$lib/server/billTo";
-import { turnTagHeader } from "$lib/server/turnCost";
+import { billToHeader } from "#lib/server/billTo.ts";
+import { turnTagHeader } from "#lib/server/turnCost.ts";
 import {
 	TurnStatsCollector,
 	type CallReport,
 	redactionFromError,
 	redactionRequestHeaders,
-} from "$lib/server/turnStats";
-import { configuredBackend } from "$lib/server/fetching";
-import { getCapabilities as getDocumentCapabilities } from "$lib/server/documents/client";
+} from "#lib/server/turnStats.ts";
+import { configuredBackend } from "#lib/server/fetching/index.ts";
+import { getCapabilities as getDocumentCapabilities } from "#lib/server/documents/client.ts";
 import { approvalStateFor, resolveToolApprovalPolicy } from "../toolApprovalPolicy";
-import type { ToolReviewer } from "$lib/types/ChatToolReview";
-import { chatToolReviewer, gateFor, getChatToolAutoConfig } from "$lib/server/review/chatTools";
-import { codeModeAvailable } from "$lib/server/codeExecution/codeMode";
+import type { ToolReviewer } from "#lib/types/ChatToolReview.ts";
+import { chatToolReviewer, gateFor, getChatToolAutoConfig } from "#lib/server/review/chatTools.ts";
+import { codeModeAvailable } from "#lib/server/codeExecution/codeMode.ts";
 import { resumeAnsweredSubAgents } from "../builtinTools/subAgentApprovals";
-import { schedulesEnabled } from "$lib/server/schedules/limits";
+import { schedulesEnabled } from "#lib/server/schedules/limits.ts";
 import { toPrimitive } from "./toolParams";
 import { agentSessionsOffer, AGENT_SESSION_TOOL_NAMES } from "../builtinTools/agentSessionTools";
 import { notOfferedNotes } from "../builtinTools/notOffered";
@@ -404,7 +404,7 @@ async function* runMcpFlowInner({
 	} catch {
 		// A project that cannot be read contributes no default; the turn still runs.
 	}
-	const { resolveWebSearchEnabled } = await import("$lib/server/webSearchDefaults");
+	const { resolveWebSearchEnabled } = await import("#lib/server/webSearchDefaults.ts");
 	// Chat override, then the user's setting, then `manual` (ADR 0075) — the
 	// same defaults-vs-state split `webSearch` already uses. Resolved once so
 	// the builtin's gate and the MCP pre-call checkpoint below agree.
@@ -445,39 +445,39 @@ async function* runMcpFlowInner({
 	// `pystino` deployment would just be a wasted request to nothing.
 	let playwrightReachable = false;
 	if (configuredBackend() === "playwright") {
-		const { probePlaywrightHealth } = await import("$lib/server/fetching/playwright");
+		const { probePlaywrightHealth } = await import("#lib/server/fetching/playwright.ts");
 		playwrightReachable = (await probePlaywrightHealth()).reachable;
 	}
 	// Both halves of the memory gate, resolved together: the operator's
 	// deployment flag and this person's own opt-in, which defaults off. An
 	// anonymous turn has no settings document and therefore no memory, which
 	// is the right answer anyway — there is nowhere durable to write a fact.
-	const { memoryEnabled } = await import("$lib/server/memoryEnabled");
+	const { memoryEnabled } = await import("#lib/server/memoryEnabled.ts");
 	const memoryAllowed = memoryEnabled() && serverSettings?.memoryEnabled === true;
 	// The project pair is offered on the deployment flag and current
 	// membership alone, not the personal opt-in: see `projectForMemory`.
-	const { projectForMemory } = await import("$lib/server/projects");
+	const { projectForMemory } = await import("#lib/server/projects.ts");
 	const memoryProject = await projectForMemory(conv.projectId, locals);
 	// The project-file tools: a member of the conversation's project, with knowledge on.
 	const filesProject = await (
-		await import("$lib/server/projects")
+		await import("#lib/server/projects.ts")
 	).projectForFiles(conv.projectId, locals);
 	// Searching the project's earlier chats (ADR 0139): a member, knowledge on, the switch on.
 	const pastChatsProject = await (
-		await import("$lib/server/projects")
+		await import("#lib/server/projects.ts")
 	).projectForPastChats(conv.projectId, locals);
 	// Searching the chat's own knowledge (`search_knowledge`): the stores the automatic retrieval uses.
 	const knowledgeScope = await (
-		await import("$lib/server/projects")
+		await import("#lib/server/projects.ts")
 	).knowledgeScopeFor(conv.projectId, conv.knowledgeBaseIds, locals);
 	const pastChatsCaller =
 		pastChatsProject || knowledgeScope
-			? await (await import("$lib/server/knowledge/service")).callerFrom(locals as App.Locals)
+			? await (await import("#lib/server/knowledge/service.ts")).callerFrom(locals as App.Locals)
 			: undefined;
 	// The user's own knowledge bases of this chat (attached, or linked to its project) that the
 	// assistant may add files to: only those they own.
 	const knowledgeWrite = await (
-		await import("$lib/server/knowledge/assistantFiles")
+		await import("#lib/server/knowledge/assistantFiles.ts")
 	).knowledgeWriteFor(conv._id, locals);
 	const modelSupportsTools = Boolean(model.supportsTools);
 	// Canonical blocks this turn's artifact calls already appended, in order.
@@ -492,7 +492,7 @@ async function* runMcpFlowInner({
 	const imageGenerationPromise = (async () => {
 		if (!(turnToken && artifactToolsEnabled)) return undefined;
 		try {
-			const { resolveImageModel, imageAskFirst } = await import("$lib/server/imageGeneration");
+			const { resolveImageModel, imageAskFirst } = await import("#lib/server/imageGeneration.ts");
 			const image = await resolveImageModel(turnToken);
 			if (!image.model) return undefined;
 			return {
@@ -525,7 +525,7 @@ async function* runMcpFlowInner({
 	// Sub-agents: the deployment switch, then the models this person may pick
 	// for one. Resolved here, like the search grants, because the second is a
 	// network read that has no place in the synchronous builtin list.
-	const { delegationEnabled, delegationModelsFor } = await import("$lib/server/delegation");
+	const { delegationEnabled, delegationModelsFor } = await import("#lib/server/delegation.ts");
 	const delegation =
 		artifactToolsEnabled && delegationEnabled()
 			? { models: await delegationModelsFor(locals) }
@@ -535,11 +535,11 @@ async function* runMcpFlowInner({
 	const documentCapabilities = await getDocumentCapabilities();
 	// `doc_extract` is offered where an upload would have been read: the same question, the same reader.
 	const documentExtract = artifactToolsEnabled
-		? await (await import("$lib/server/files/extractGate")).docExtractGate(locals, turnToken)
+		? await (await import("#lib/server/files/extractGate.ts")).docExtractGate(locals, turnToken)
 		: undefined;
 	// `transcribe` is offered where an audio attachment would have been transcribed: the same model resolution.
 	const transcribeGate = artifactToolsEnabled
-		? await (await import("$lib/server/files/transcribeGate")).transcribeGate(turnToken)
+		? await (await import("#lib/server/files/transcribeGate.ts")).transcribeGate(turnToken)
 		: undefined;
 	const transcribe = transcribeGate
 		? {
@@ -578,7 +578,7 @@ async function* runMcpFlowInner({
 			: {}),
 		...(knowledgeWrite ? { knowledgeWrite } : {}),
 		askUserQuestionEnabled: (
-			await import("$lib/server/askUserQuestionEnabled")
+			await import("#lib/server/askUserQuestionEnabled.ts")
 		).askUserQuestionEnabled(),
 		namespace: locals?.user?.username,
 		token: turnToken,
@@ -620,7 +620,7 @@ async function* runMcpFlowInner({
 	// where the model puts the procedure, client-side, through the existing
 	// sandbox tools.
 	{
-		const { includeSkillLoadBuiltin } = await import("$lib/server/skills/service");
+		const { includeSkillLoadBuiltin } = await import("#lib/server/skills/service.ts");
 		const skillsUserId = locals?.user?._id;
 		await includeSkillLoadBuiltin(builtinTools, skillsUserId);
 	}

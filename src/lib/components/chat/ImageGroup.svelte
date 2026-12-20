@@ -4,7 +4,7 @@
 -->
 <script lang="ts">
 	import type { Snippet } from "svelte";
-	import { provideImageGroup } from "$lib/utils/imageGroup.svelte";
+	import { provideImageGroup } from "#lib/utils/imageGroup.svelte.ts";
 
 	interface Props {
 		class?: string;

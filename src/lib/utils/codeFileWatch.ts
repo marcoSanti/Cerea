@@ -8,7 +8,7 @@
  * refused is reopened after a pause that starts at 2 s and grows to a minute:
  * EventSource's own reconnect is turned off so that a refusal never spins.
  */
-import { workspaceFilesEventsUrl } from "$lib/codeApi";
+import { workspaceFilesEventsUrl } from "#lib/codeApi.ts";
 
 export interface FileChange {
 	paths: string[];

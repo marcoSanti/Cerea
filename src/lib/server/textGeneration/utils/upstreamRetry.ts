@@ -6,7 +6,7 @@
  * one throttled or briefly unavailable request.
  */
 import { APIConnectionError } from "openai";
-import { classifyGatewayError } from "$lib/server/gatewayErrors";
+import { classifyGatewayError } from "#lib/server/gatewayErrors.ts";
 
 export const RETRY_BACKOFF_MS: readonly number[] = [10_000, 25_000, 60_000];
 

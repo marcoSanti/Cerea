@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { AgentStreamUpdate } from "$lib/types/CodeAgent";
+import type { AgentStreamUpdate } from "#lib/types/CodeAgent.ts";
 import { firstTurnHint, firstTurnLabel, isFirstTurn, userTurns } from "./firstTurnSubagent";
 
 const user = (text: string): AgentStreamUpdate => ({ type: "user", text });

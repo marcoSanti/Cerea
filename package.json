@@ -158,5 +158,8 @@
 		"@modelcontextprotocol/ext-apps": {
 			"zod": "$zod"
 		}
+	},
+	"imports": {
+		"#lib/*": "./src/lib/*"
 	}
 }

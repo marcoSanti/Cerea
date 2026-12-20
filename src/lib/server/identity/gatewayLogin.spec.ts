@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
 
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import { mockGateway } from "./mockGateway";
 import { foldPendingStrays, GatewayLoginError, resolveGatewayLogin } from "./gatewayLogin";
 
@@ -13,7 +13,7 @@ const BASE_URL = "http://gateway.invalid/v1";
 // no-op, not an error.
 let insertedUserIds: ObjectId[] = [];
 
-async function insertUser(fields: Partial<import("$lib/types/User").User>) {
+async function insertUser(fields: Partial<import("#lib/types/User.ts").User>) {
 	const doc = {
 		_id: new ObjectId(),
 		createdAt: new Date(),

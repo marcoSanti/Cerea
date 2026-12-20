@@ -1,19 +1,19 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import type { MCPServer } from "$lib/types/Tool";
-	import { healthCheckServer } from "$lib/stores/mcpServers";
-	import { setConnectorEnabled } from "$lib/stores/mcpConnectors";
+	import { m } from "#lib/paraglide/messages.js";
+	import type { MCPServer } from "#lib/types/Tool.ts";
+	import { healthCheckServer } from "#lib/stores/mcpServers.ts";
+	import { setConnectorEnabled } from "#lib/stores/mcpConnectors.ts";
 	import LucideCircleCheck from "~icons/lucide/circle-check";
 	import LucideTriangleAlert from "~icons/lucide/triangle-alert";
 	import LucideClock from "~icons/lucide/clock";
 	import LucideRefreshCw from "~icons/lucide/refresh-cw";
 	import LucideHammer from "~icons/lucide/hammer";
 	import LucideSettings from "~icons/lucide/settings";
-	import Switch from "$lib/components/Switch.svelte";
-	import * as s from "$lib/components/overlay/styles";
-	import type { PillTone } from "$lib/components/overlay/styles";
+	import Switch from "#lib/components/Switch.svelte";
+	import * as s from "#lib/components/overlay/styles.ts";
+	import type { PillTone } from "#lib/components/overlay/styles.ts";
 	import ServerCardFrame from "./ServerCardFrame.svelte";
-	import { getMcpServerFaviconUrl } from "$lib/utils/favicon";
+	import { getMcpServerFaviconUrl } from "#lib/utils/favicon.ts";
 
 	interface Props {
 		server: MCPServer;
@@ -30,7 +30,7 @@
 	let isLoadingHealth = $state(false);
 
 	// Show a quick-access link ONLY for the exact HF MCP login endpoint
-	import { isStrictHfMcpLogin as isStrictHfMcpLoginUrl } from "$lib/utils/hf";
+	import { isStrictHfMcpLogin as isStrictHfMcpLoginUrl } from "#lib/utils/hf.ts";
 	const isHfMcp = $derived.by(() => isStrictHfMcpLoginUrl(server.url));
 
 	const statusInfo = $derived.by(() => {

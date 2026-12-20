@@ -8,14 +8,14 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 
 const { extractMock } = vi.hoisted(() => ({ extractMock: vi.fn() }));
-vi.mock("$lib/server/files/extractDocument", async (importOriginal) => {
+vi.mock("#lib/server/files/extractDocument.ts", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("./extractDocument")>();
 	return { ...actual, extractDocument: extractMock };
 });
 
-import { collections, ready } from "$lib/server/database";
-import type { Conversation } from "$lib/types/Conversation";
-import type { MessageFile } from "$lib/types/Message";
+import { collections, ready } from "#lib/server/database.ts";
+import type { Conversation } from "#lib/types/Conversation.ts";
+import type { MessageFile } from "#lib/types/Message.ts";
 import { downloadFile, openFile } from "./downloadFile";
 import { uploadFile } from "./uploadFile";
 import {
@@ -26,10 +26,10 @@ import {
 } from "./attachmentStore";
 import { deleteConversationAttachments } from "./deleteConversationAttachments";
 import { resolveHashFiles } from "./resolveHashFiles";
-import { findConversationFile } from "$lib/server/textGeneration/builtinTools/conversationFiles";
-import { resolveFileReferences } from "$lib/server/textGeneration/mcp/fileReferences";
-import { promptAttachments } from "$lib/server/code/promptAttachments";
-import { planAttachments } from "$lib/utils/execution/attachmentNames";
+import { findConversationFile } from "#lib/server/textGeneration/builtinTools/conversationFiles.ts";
+import { resolveFileReferences } from "#lib/server/textGeneration/mcp/fileReferences.ts";
+import { promptAttachments } from "#lib/server/code/promptAttachments.ts";
+import { planAttachments } from "#lib/utils/execution/attachmentNames.ts";
 
 const PDF = () =>
 	new File([Buffer.from("%PDF-1.4 secret words")], "secret.pdf", { type: "application/pdf" });

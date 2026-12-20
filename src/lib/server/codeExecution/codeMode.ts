@@ -1,4 +1,4 @@
-import { codeModeSwitchOn } from "$lib/server/codeMode";
+import { codeModeSwitchOn } from "#lib/server/codeMode.ts";
 import { executionBackend } from "./backend";
 
 /**

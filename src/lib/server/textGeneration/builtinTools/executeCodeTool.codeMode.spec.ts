@@ -7,10 +7,10 @@ const state = vi.hoisted(() => ({
 	startRun: undefined as undefined | ((...a: unknown[]) => unknown),
 }));
 
-vi.mock("$lib/server/codeExecution/codeMode", () => ({
+vi.mock("#lib/server/codeExecution/codeMode.ts", () => ({
 	codeModeAvailable: () => state.available,
 }));
-vi.mock("$lib/server/codeExecution/backend", () => ({
+vi.mock("#lib/server/codeExecution/backend.ts", () => ({
 	executionBackend: () => ({
 		kind: "server",
 		toolOffered: () => true,
@@ -20,10 +20,10 @@ vi.mock("$lib/server/codeExecution/backend", () => ({
 			: {}),
 	}),
 }));
-vi.mock("$lib/server/generation/turnState", () => ({
+vi.mock("#lib/server/generation/turnState.ts", () => ({
 	turnAwaitingInput: async () => ({ type: "turnState" }),
 }));
-vi.mock("$lib/server/codeExecution/nestedApproval", () => ({
+vi.mock("#lib/server/codeExecution/nestedApproval.ts", () => ({
 	askNestedApproval: async () => ({ allow: true }),
 }));
 

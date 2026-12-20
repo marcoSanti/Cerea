@@ -5,8 +5,8 @@
 
 import { describe, expect, it } from "vitest";
 
-import ChatMessage from "$lib/components/chat/ChatMessage.svelte";
-import type { Message } from "$lib/types/Message";
+import ChatMessage from "#lib/components/chat/ChatMessage.svelte";
+import type { Message } from "#lib/types/Message.ts";
 import { appNavigation, renderWithApp } from "./renderWithApp";
 
 const MESSAGE_ID = "11111111-1111-4111-8111-111111111111";

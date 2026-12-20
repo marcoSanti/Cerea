@@ -6,7 +6,7 @@ const row = vi.hoisted(() => ({
 	value: undefined as Record<string, unknown> | undefined,
 }));
 
-vi.mock("$lib/server/database", () => ({
+vi.mock("#lib/server/database.ts", () => ({
 	collections: {
 		codeExecutionOutputs: {
 			findOne: async () => row.value,
@@ -20,22 +20,22 @@ vi.mock("$lib/server/database", () => ({
 		blobStore: { read: async () => Buffer.from("secret bytes") },
 	},
 }));
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
-vi.mock("$lib/server/exitHandler", () => ({ onExit: vi.fn() }));
-vi.mock("$lib/server/office/previewStore", () => ({
+vi.mock("#lib/server/exitHandler.ts", () => ({ onExit: vi.fn() }));
+vi.mock("#lib/server/office/previewStore.ts", () => ({
 	previewInBackground: vi.fn(),
 	previewOwner: vi.fn(),
 	releasePreviewOwnerStrings: vi.fn(),
 	wantsEagerPreview: () => false,
 }));
-vi.mock("$lib/server/artifactVersions/prune", () => ({ sweepArtifactVersions: vi.fn() }));
+vi.mock("#lib/server/artifactVersions/prune.ts", () => ({ sweepArtifactVersions: vi.fn() }));
 
 const { downloadDeliverable, openDeliverable, withholdDeliverable, WithheldDeliverableError } =
 	await import("./deliverables");
 const { findConversationFile } =
-	await import("$lib/server/textGeneration/builtinTools/conversationFiles");
+	await import("#lib/server/textGeneration/builtinTools/conversationFiles.ts");
 
 beforeEach(() => {
 	row.value = {

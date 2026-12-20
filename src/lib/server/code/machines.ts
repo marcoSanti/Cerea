@@ -15,9 +15,9 @@ import type { IncomingMessage } from "node:http";
 import { randomUUID } from "node:crypto";
 import type { WebSocket } from "ws";
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { consumeAppPairing } from "$lib/server/code/appPairing";
-import { logger } from "$lib/server/logger";
+import { collections } from "#lib/server/database.ts";
+import { consumeAppPairing } from "#lib/server/code/appPairing.ts";
+import { logger } from "#lib/server/logger.ts";
 import {
 	MachineAuthError,
 	machineCapabilityRefusal,
@@ -25,7 +25,7 @@ import {
 	revalidateMachineAuth,
 	validateMachineToken,
 	type MachinePrincipal,
-} from "$lib/server/code/machineAuth";
+} from "#lib/server/code/machineAuth.ts";
 import {
 	parseMachineFrame,
 	opDeadlineMs,
@@ -71,12 +71,12 @@ import {
 	type Terminal,
 	type TerminalAttachResult,
 	type Notice,
-} from "$lib/types/machineProtocol";
-import type { CodeDevice } from "$lib/types/CodeAgent";
-import { resolveUpgradeOnHello } from "$lib/galopinUpgrade";
-import { observeMachineEvent, safely } from "$lib/server/push/watch";
-import { handleMachineCall, MACHINE_CALL_FEATURES } from "$lib/server/code/machineCalls";
-import { codeAgentsEnabled, localConnectorsEnabled } from "$lib/server/codeEnabled";
+} from "#lib/types/machineProtocol.ts";
+import type { CodeDevice } from "#lib/types/CodeAgent.ts";
+import { resolveUpgradeOnHello } from "#lib/galopinUpgrade.ts";
+import { observeMachineEvent, safely } from "#lib/server/push/watch.ts";
+import { handleMachineCall, MACHINE_CALL_FEATURES } from "#lib/server/code/machineCalls.ts";
+import { codeAgentsEnabled, localConnectorsEnabled } from "#lib/server/codeEnabled.ts";
 
 const HELLO_TIMEOUT_MS = 10_000;
 const PING_INTERVAL_MS = 20_000;
@@ -733,8 +733,8 @@ export class MachineLink {
 	 * existing reply ops, whose events clear the ask everywhere.
 	 */
 	permissionsPending(): Promise<{
-		permissions: import("$lib/types/machineProtocol").PendingPermission[];
-		questions: import("$lib/types/machineProtocol").PendingQuestion[];
+		permissions: import("#lib/types/machineProtocol.ts").PendingPermission[];
+		questions: import("#lib/types/machineProtocol.ts").PendingQuestion[];
 	}> {
 		return this.call("permissions.pending", {});
 	}
@@ -1523,7 +1523,7 @@ export function acceptMachineConnection(
 async function onHello(
 	ws: WebSocket,
 	principal: MachinePrincipal,
-	hello: import("$lib/types/machineProtocol").HelloFrame,
+	hello: import("#lib/types/machineProtocol.ts").HelloFrame,
 	token: string
 ): Promise<ConnectionState | null> {
 	// The deployment's switches decide which kind of machine it serves: a connectors machine

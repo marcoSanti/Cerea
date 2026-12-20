@@ -26,8 +26,8 @@ describe("OPENID_OFFLINE_ACCESS=off", () => {
 	it("never adds it", async () => {
 		const { vi } = await import("vitest");
 		vi.resetModules();
-		vi.doMock("$lib/server/config", async (original) => {
-			const actual = await original<typeof import("$lib/server/config")>();
+		vi.doMock("#lib/server/config.ts", async (original) => {
+			const actual = await original<typeof import("#lib/server/config.ts")>();
 			return {
 				...actual,
 				config: new Proxy(actual.config, {
@@ -42,7 +42,7 @@ describe("OPENID_OFFLINE_ACCESS=off", () => {
 			scope: expect.not.stringContaining("offline_access"),
 			offline: false,
 		});
-		vi.doUnmock("$lib/server/config");
+		vi.doUnmock("#lib/server/config.ts");
 		vi.resetModules();
 	});
 });
@@ -51,8 +51,8 @@ describe("the background-access cookie", () => {
 	it("is lax under COOKIE_SAMESITE=strict: a strict cookie would stay off the cross-site return from the IdP", async () => {
 		const { vi } = await import("vitest");
 		vi.resetModules();
-		vi.doMock("$lib/server/config", async (original) => {
-			const actual = await original<typeof import("$lib/server/config")>();
+		vi.doMock("#lib/server/config.ts", async (original) => {
+			const actual = await original<typeof import("#lib/server/config.ts")>();
 			return {
 				...actual,
 				config: new Proxy(actual.config, {
@@ -70,7 +70,7 @@ describe("the background-access cookie", () => {
 			"1",
 			expect.objectContaining({ sameSite: "lax", httpOnly: true })
 		);
-		vi.doUnmock("$lib/server/config");
+		vi.doUnmock("#lib/server/config.ts");
 		vi.resetModules();
 	});
 });

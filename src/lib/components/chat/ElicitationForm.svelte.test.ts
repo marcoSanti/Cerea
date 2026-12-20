@@ -1,9 +1,9 @@
 import ElicitationForm from "./ElicitationForm.svelte";
 import { render } from "vitest-browser-svelte";
 import { describe, expect, it, beforeEach, vi, afterEach } from "vitest";
-import type { ElicitationField, ElicitationRequestPayload } from "$lib/types/McpElicitation";
-import { MessageElicitationUpdateType, MessageUpdateType } from "$lib/types/MessageUpdate";
-import { pendingQuestions, unregisterQuestion } from "$lib/stores/pendingQuestion";
+import type { ElicitationField, ElicitationRequestPayload } from "#lib/types/McpElicitation.ts";
+import { MessageElicitationUpdateType, MessageUpdateType } from "#lib/types/MessageUpdate.ts";
+import { pendingQuestions, unregisterQuestion } from "#lib/stores/pendingQuestion.ts";
 import { get } from "svelte/store";
 
 /** Answers are POSTed, so what reaches the server is the assertion worth making. */

@@ -8,13 +8,13 @@ const { resolveMock, liveMock, imageMock, state } = vi.hoisted(() => ({
 	state: { value: "model", pair: false },
 }));
 
-vi.mock("$lib/server/transcription", () => ({
+vi.mock("#lib/server/transcription.ts", () => ({
 	resolveTranscriptionModel: resolveMock,
 	resolveLiveTranscriptionModel: liveMock,
 	legacyTranscriptionConfigured: () => state.pair,
 }));
-vi.mock("$lib/server/imageGeneration", () => ({ resolveImageModel: imageMock }));
-vi.mock("$lib/server/config", () => ({
+vi.mock("#lib/server/imageGeneration.ts", () => ({ resolveImageModel: imageMock }));
+vi.mock("#lib/server/config.ts", () => ({
 	config: new Proxy(
 		{},
 		{
@@ -24,20 +24,20 @@ vi.mock("$lib/server/config", () => ({
 		}
 	),
 }));
-vi.mock("$lib/server/api/utils/superjsonResponse", () => ({
+vi.mock("#lib/server/api/utils/superjsonResponse.ts", () => ({
 	superjsonResponse: (body: unknown) => new Response(JSON.stringify(body)),
 }));
-vi.mock("$lib/server/auth", () => ({ loginEnabled: false, OIDConfig: {} }));
-vi.mock("$lib/server/knowledgeEnabled", () => ({ knowledgeEnabled: () => false }));
-vi.mock("$lib/server/memoryEnabled", () => ({ memoryEnabled: () => false }));
-vi.mock("$lib/server/delegation", () => ({ delegationEnabled: () => false }));
-vi.mock("$lib/server/codeEnabled", () => ({ codeAgentsAllowedFor: async () => false }));
-vi.mock("$lib/server/code/machineAuth", () => ({
+vi.mock("#lib/server/auth.ts", () => ({ loginEnabled: false, OIDConfig: {} }));
+vi.mock("#lib/server/knowledgeEnabled.ts", () => ({ knowledgeEnabled: () => false }));
+vi.mock("#lib/server/memoryEnabled.ts", () => ({ memoryEnabled: () => false }));
+vi.mock("#lib/server/delegation.ts", () => ({ delegationEnabled: () => false }));
+vi.mock("#lib/server/codeEnabled.ts", () => ({ codeAgentsAllowedFor: async () => false }));
+vi.mock("#lib/server/code/machineAuth.ts", () => ({
 	machineClientId: () => "",
 	machineFlow: () => "auto",
 }));
-vi.mock("$lib/server/codeRunLimit", () => ({ codeRunTimeoutMs: () => 60000 }));
-vi.mock("$lib/server/codeExecution/backend", () => ({
+vi.mock("#lib/server/codeRunLimit.ts", () => ({ codeRunTimeoutMs: () => 60000 }));
+vi.mock("#lib/server/codeExecution/backend.ts", () => ({
 	executionBackend: () => ({ kind: "browser" }),
 	serverExecutionConfigured: () => false,
 }));

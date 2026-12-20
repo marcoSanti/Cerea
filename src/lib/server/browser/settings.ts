@@ -12,7 +12,7 @@
  * | CHAT_BROWSER_SITES_DENY    | hosts the browser may not use at all                 | none        |
  */
 
-import { config } from "$lib/server/config";
+import { config } from "#lib/server/config.ts";
 import { parseSiteList, type SiteRules } from "./siteRules";
 import { DEFAULT_MAX_FILE_BYTES, HARD_MAX_FILE_BYTES, MIN_MAX_FILE_BYTES } from "./contract";
 

@@ -4,7 +4,7 @@
  * Only the caller's own computers. An empty list means the menu item is not shown.
  */
 import { json, type RequestHandler } from "@sveltejs/kit";
-import { readyComputers, requireBrowserUse } from "$lib/server/browser/gate";
+import { readyComputers, requireBrowserUse } from "#lib/server/browser/gate.ts";
 
 export const GET: RequestHandler = async ({ locals, url }) => {
 	const { userId } = requireBrowserUse(locals);

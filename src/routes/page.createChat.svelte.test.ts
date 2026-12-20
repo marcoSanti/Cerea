@@ -1,9 +1,12 @@
 import HomePage from "./+page.svelte";
-import { renderWithApp, appNavigation } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp, appNavigation } from "#lib/components/__tests__/renderWithApp.ts";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { writable } from "svelte/store";
 import { page as browserPage } from "vitest/browser";
-import { newConversationsStore, CONVERSATIONS_CONTEXT_KEY } from "$lib/stores/conversations.svelte";
+import {
+	newConversationsStore,
+	CONVERSATIONS_CONTEXT_KEY,
+} from "#lib/stores/conversations.svelte.ts";
 
 /**
  * The new-chat page after the server replaced failed first chats: the sidebar
@@ -16,7 +19,7 @@ import { newConversationsStore, CONVERSATIONS_CONTEXT_KEY } from "$lib/stores/co
 vi.mock("$env/dynamic/public", () => ({
 	env: { PUBLIC_APP_ASSETS: "chatui", PUBLIC_APP_NAME: "chat-ui" },
 }));
-vi.mock("$lib/stores/mcpServers", async () => {
+vi.mock("#lib/stores/mcpServers.ts", async () => {
 	const { writable, derived } = await import("svelte/store");
 	const { vi } = await import("vitest");
 	const allMcpServers = writable([]);
@@ -35,7 +38,7 @@ vi.mock("$lib/stores/mcpServers", async () => {
 		healthCheckServer: vi.fn(async () => ({ status: "unknown" })),
 	};
 });
-vi.mock("$lib/stores/mcpConnectors", async () => {
+vi.mock("#lib/stores/mcpConnectors.ts", async () => {
 	const { writable, derived } = await import("svelte/store");
 	const connectors = writable([]);
 	const selectedConnectorIds = writable(new Set<string>());

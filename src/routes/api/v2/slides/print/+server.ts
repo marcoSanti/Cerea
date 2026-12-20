@@ -11,8 +11,8 @@
  * would inherit that origin.
  */
 import { error, type RequestHandler } from "@sveltejs/kit";
-import { PRINT_HEADERS } from "$lib/server/slides/printHeaders";
-import { buildPrintDocument, MAX_DECK_CHARS } from "$lib/server/slides/document";
+import { PRINT_HEADERS } from "#lib/server/slides/printHeaders.ts";
+import { buildPrintDocument, MAX_DECK_CHARS } from "#lib/server/slides/document.ts";
 
 const LABEL_MAX = 200;
 

@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import { formatNumber } from "$lib/i18n/format";
+	import { m } from "#lib/paraglide/messages.js";
+	import { formatNumber } from "#lib/i18n/format.ts";
 	import { base } from "$app/paths";
 	import LucideLoaderCircle from "~icons/lucide/loader-circle";
 	import LucideCpu from "~icons/lucide/cpu";
@@ -10,29 +10,29 @@
 	import BlockWrapper from "./BlockWrapper.svelte";
 	import RunOutput from "./RunOutput.svelte";
 	import RunFiles from "./RunFiles.svelte";
-	import { getRunsStore } from "$lib/utils/execution/runs.svelte";
-	import { isCodeExecutionDisabled } from "$lib/utils/execution/codeExecutionDisabled";
-	import { browserExecutionEnabled } from "$lib/utils/execution/backend.svelte";
+	import { getRunsStore } from "#lib/utils/execution/runs.svelte.ts";
+	import { isCodeExecutionDisabled } from "#lib/utils/execution/codeExecutionDisabled.ts";
+	import { browserExecutionEnabled } from "#lib/utils/execution/backend.svelte.ts";
 	import {
 		describeRunFiles,
 		noteLiveRunFiles,
 		uploadAndDescribe,
-	} from "$lib/utils/execution/runFiles";
-	import { getMessageRunContext } from "$lib/utils/execution/messageContext";
+	} from "#lib/utils/execution/runFiles.ts";
+	import { getMessageRunContext } from "#lib/utils/execution/messageContext.ts";
 	import {
 		clearRunPause,
 		createWakeLock,
 		readRunPause,
 		reportPaused,
 		storeRunPause,
-	} from "$lib/utils/execution/pauseResume";
-	import { NO_OUTCOME_RECORDED } from "$lib/utils/execution/protocol";
+	} from "#lib/utils/execution/pauseResume.ts";
+	import { NO_OUTCOME_RECORDED } from "#lib/utils/execution/protocol.ts";
 	import { untrack } from "svelte";
-	import { chatRunKey } from "$lib/utils/execution/keys";
-	import type { MessageCodeExecutionRequestUpdate } from "$lib/types/MessageUpdate";
-	import type { MessageCodeExecutionResolvedUpdate } from "$lib/types/MessageUpdate";
-	import type { RunState } from "$lib/utils/execution/runs.svelte";
-	import type { RunOutcome } from "$lib/utils/execution/protocol";
+	import { chatRunKey } from "#lib/utils/execution/keys.ts";
+	import type { MessageCodeExecutionRequestUpdate } from "#lib/types/MessageUpdate.ts";
+	import type { MessageCodeExecutionResolvedUpdate } from "#lib/types/MessageUpdate.ts";
+	import type { RunState } from "#lib/utils/execution/runs.svelte.ts";
+	import type { RunOutcome } from "#lib/utils/execution/protocol.ts";
 
 	/**
 	 * The browser side of the `execute_code` tool: the parked code runs in the

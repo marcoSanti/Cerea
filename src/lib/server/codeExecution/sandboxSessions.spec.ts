@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { SandboxError } from "$lib/server/sandbox/client";
+import { SandboxError } from "#lib/server/sandbox/client.ts";
 import {
 	MAX_OUTPUT_FILES_PER_RUN,
 	MAX_SESSIONS,

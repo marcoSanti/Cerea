@@ -4,7 +4,7 @@
 -->
 <script lang="ts">
 	import { page } from "$app/state";
-	import ProjectPage from "$lib/components/projects/ProjectPage.svelte";
+	import ProjectPage from "#lib/components/projects/ProjectPage.svelte";
 </script>
 
 {#key page.params.id}

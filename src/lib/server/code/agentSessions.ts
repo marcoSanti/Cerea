@@ -8,22 +8,22 @@
  * Also here: resolving a device the caller owns (any other id is refused as if it did not exist)
  * and the session-state words shared by the tools.
  */
-import { visiblePendingPermissions } from "$lib/server/review/wording";
+import { visiblePendingPermissions } from "#lib/server/review/wording.ts";
 import { randomUUID } from "node:crypto";
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import { MachineLink } from "$lib/server/code/machines";
-import { allowsModel, isGatewayModel } from "$lib/server/code/modelPolicy";
-import { isCustomModelId } from "$lib/utils/customModelId";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import { MachineLink } from "#lib/server/code/machines.ts";
+import { allowsModel, isGatewayModel } from "#lib/server/code/modelPolicy.ts";
+import { isCustomModelId } from "#lib/utils/customModelId.ts";
 import {
 	OpError,
 	stepToWire,
 	type AutoClasses,
 	type PermissionStep,
 	type Session,
-} from "$lib/types/machineProtocol";
-import type { CodeDevice } from "$lib/types/CodeAgent";
+} from "#lib/types/machineProtocol.ts";
+import type { CodeDevice } from "#lib/types/CodeAgent.ts";
 
 /** A device of this user's, by its hex id. A malformed id or somebody else's row is `null`. */
 export async function ownedDevice(userId: ObjectId, deviceId: string): Promise<CodeDevice | null> {

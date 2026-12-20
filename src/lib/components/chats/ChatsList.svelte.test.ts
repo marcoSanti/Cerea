@@ -9,7 +9,10 @@ import superjson from "superjson";
 
 import ChatsList from "./ChatsList.svelte";
 import { renderWithApp, setPage } from "../__tests__/renderWithApp";
-import { CONVERSATIONS_CONTEXT_KEY, newConversationsStore } from "$lib/stores/conversations.svelte";
+import {
+	CONVERSATIONS_CONTEXT_KEY,
+	newConversationsStore,
+} from "#lib/stores/conversations.svelte.ts";
 
 vi.mock("$env/dynamic/public", () => ({
 	env: { PUBLIC_APP_ASSETS: "chatui", PUBLIC_APP_NAME: "chat-ui" },

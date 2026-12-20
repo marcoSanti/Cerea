@@ -1,6 +1,6 @@
 import { onDestroy } from "svelte";
 import { base } from "$app/paths";
-import type { MessageFile } from "$lib/types/Message";
+import type { MessageFile } from "#lib/types/Message.ts";
 import { getExecutionSession } from "./runtime";
 import { getMountsStore } from "./mounts.svelte";
 import { AttachmentMounter, type ProducedFile } from "./attachmentMounter";

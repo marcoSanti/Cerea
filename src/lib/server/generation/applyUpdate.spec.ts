@@ -7,8 +7,8 @@ import {
 	MessageUpdateType,
 	type MessageStreamUpdate,
 	type MessageUpdate,
-} from "$lib/types/MessageUpdate";
-import type { Message } from "$lib/types/Message";
+} from "#lib/types/MessageUpdate.ts";
+import type { Message } from "#lib/types/Message.ts";
 
 const message = (over: Partial<Message> = {}): Message =>
 	({

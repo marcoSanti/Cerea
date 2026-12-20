@@ -2,8 +2,8 @@ import { describe, expect, it, afterEach, beforeAll } from "vitest";
 import { ObjectId } from "mongodb";
 import { v4 } from "uuid";
 import superjson from "superjson";
-import { collections, ready } from "$lib/server/database";
-import type { Message } from "$lib/types/Message";
+import { collections, ready } from "#lib/server/database.ts";
+import type { Message } from "#lib/types/Message.ts";
 import {
 	createTestLocals,
 	createTestUser,

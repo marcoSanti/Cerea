@@ -15,7 +15,7 @@ const env = vi.hoisted(() => ({
 }));
 vi.mock("./registry", () => ({ getMcpServers: () => env.servers }));
 
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import {
 	baseKey,
 	connectorKey,

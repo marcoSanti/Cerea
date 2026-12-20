@@ -6,7 +6,7 @@ const { postForm, get, state } = vi.hoisted(() => ({
 	state: { stored: null as string | null, env: "", gatewayUrl: "http://gw" },
 }));
 
-vi.mock("$lib/server/config", () => ({
+vi.mock("#lib/server/config.ts", () => ({
 	config: new Proxy({ get: () => "" } as Record<string, unknown>, {
 		get(target, key: string) {
 			if (key === "get") return target.get;
@@ -16,7 +16,7 @@ vi.mock("$lib/server/config", () => ({
 		},
 	}),
 }));
-vi.mock("$lib/server/database", () => ({
+vi.mock("#lib/server/database.ts", () => ({
 	collections: {
 		voiceConfig: {
 			findOne: vi.fn(async () => (state.stored ? { transcriptionModel: state.stored } : null)),
@@ -24,7 +24,7 @@ vi.mock("$lib/server/database", () => ({
 		knowledgeConfig: { findOne: vi.fn(async () => null) },
 	},
 }));
-vi.mock("$lib/server/gatewayServer", async () => {
+vi.mock("#lib/server/gatewayServer.ts", async () => {
 	class GatewayCallFailed extends Error {
 		constructor(
 			readonly status: number,
@@ -42,7 +42,7 @@ vi.mock("$lib/server/gatewayServer", async () => {
 	return { gateway: { get, postForm }, GatewayCallFailed, GatewayTimeout };
 });
 
-import { GatewayCallFailed, GatewayTimeout } from "$lib/server/gatewayServer";
+import { GatewayCallFailed, GatewayTimeout } from "#lib/server/gatewayServer.ts";
 import {
 	TRANSCRIPTION_MAX_BYTES,
 	clearTranscriptionModelCache,

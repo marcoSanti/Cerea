@@ -1,10 +1,10 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
-import { sweepParkedCalls } from "$lib/server/generation/parkedSweeper";
+import { collections, ready } from "#lib/server/database.ts";
+import { sweepParkedCalls } from "#lib/server/generation/parkedSweeper.ts";
 import { extendCodeDeadlineForPause } from "./browserBackend";
 import { codePausedWaitMs, DEFAULT_CODE_PAUSED_WAIT_MS } from "./deadlines";
-import type { ParkedCall } from "$lib/types/ParkedCall";
+import type { ParkedCall } from "#lib/types/ParkedCall.ts";
 
 const ID = "33333333-3333-4333-8333-333333333333";
 

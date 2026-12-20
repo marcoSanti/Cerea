@@ -1,9 +1,9 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { collections, ready } from "$lib/server/database";
-import { cleanupTestData, createTestUser } from "$lib/server/api/__tests__/testHelpers";
-import { testRequest } from "$lib/server/__tests__/testRequest";
-import { fakeBrowser, must, setVapid, withVapid } from "$lib/server/push/testSupport";
-import { _resetPushRateLimit } from "$lib/server/push/notify";
+import { collections, ready } from "#lib/server/database.ts";
+import { cleanupTestData, createTestUser } from "#lib/server/api/__tests__/testHelpers.ts";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
+import { fakeBrowser, must, setVapid, withVapid } from "#lib/server/push/testSupport.ts";
+import { _resetPushRateLimit } from "#lib/server/push/notify.ts";
 import { GET, PATCH, POST } from "./+server";
 import { DELETE } from "./[id]/+server";
 import { POST as TEST } from "./test/+server";
@@ -175,7 +175,7 @@ describe("/api/v2/push", () => {
 
 		await subscribe(me);
 		const fetchSpy = vi
-			.spyOn(await import("$lib/server/push/guard"), "pushFetch")
+			.spyOn(await import("#lib/server/push/guard.ts"), "pushFetch")
 			.mockResolvedValue(new Response(null, { status: 201 }));
 		const res = await testRequest(TEST, {
 			path: "/api/v2/push/test",

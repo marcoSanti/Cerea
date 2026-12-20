@@ -20,20 +20,20 @@
 	lands where the action put them.
 -->
 <script lang="ts">
-	import { agentDisplayTitle } from "$lib/utils/codeAgentTitle";
-	import * as s from "$lib/components/overlay/styles";
-	import { delayedLoading } from "$lib/utils/delayedLoading.svelte";
-	import SkeletonBusy from "$lib/components/skeleton/SkeletonBusy.svelte";
-	import SkeletonRows from "$lib/components/skeleton/SkeletonRows.svelte";
-	import { m } from "$lib/paraglide/messages";
+	import { agentDisplayTitle } from "#lib/utils/codeAgentTitle.ts";
+	import * as s from "#lib/components/overlay/styles.ts";
+	import { delayedLoading } from "#lib/utils/delayedLoading.svelte.ts";
+	import SkeletonBusy from "#lib/components/skeleton/SkeletonBusy.svelte";
+	import SkeletonRows from "#lib/components/skeleton/SkeletonRows.svelte";
+	import { m } from "#lib/paraglide/messages.js";
 	import { onMount, untrack } from "svelte";
 	import { page } from "$app/state";
 	import { base } from "$app/paths";
 	import { goto } from "$app/navigation";
 	import { DropdownMenu } from "bits-ui";
 	import RowMenu, { MENU_ITEM, MENU_ITEM_DANGER } from "./RowMenu.svelte";
-	import { longPress } from "$lib/utils/longPress";
-	import { formatCompactAge } from "$lib/utils/relativeTime";
+	import { longPress } from "#lib/utils/longPress.ts";
+	import { formatCompactAge } from "#lib/utils/relativeTime.ts";
 	import LucidePlus from "~icons/lucide/plus";
 	import LucideLaptop from "~icons/lucide/laptop";
 	import LucideFolder from "~icons/lucide/folder";
@@ -59,8 +59,8 @@
 		loadDeviceTree,
 		useCodeTreePoll,
 		type DeviceSubtree,
-	} from "$lib/stores/codeTreeCache.svelte";
-	import { forgetTranscript, transcriptKey } from "$lib/stores/agentTranscriptCache";
+	} from "#lib/stores/codeTreeCache.svelte.ts";
+	import { forgetTranscript, transcriptKey } from "#lib/stores/agentTranscriptCache.ts";
 	import {
 		confirmDevice,
 		revokeDevice,
@@ -69,25 +69,25 @@
 		deleteAgent,
 		archiveWorkspace,
 		type CodeDeviceView,
-	} from "$lib/codeApi";
+	} from "#lib/codeApi.ts";
 	import {
 		isScheduledTitle,
 		type CodeAgentSession,
 		type CodeWorkspace,
-	} from "$lib/types/CodeAgent";
+	} from "#lib/types/CodeAgent.ts";
 	import {
 		codeDeviceList,
 		refreshCodeDevices,
 		dropCodeDevice,
 		useCodeDevicePoll,
-	} from "$lib/stores/codeDeviceList.svelte";
-	import CopyToClipBoardBtn from "$lib/components/CopyToClipBoardBtn.svelte";
-	import { usePublicConfig } from "$lib/utils/PublicConfig.svelte";
-	import { buildEnrollCommand } from "$lib/codeEnrollCommand";
+	} from "#lib/stores/codeDeviceList.svelte.ts";
+	import CopyToClipBoardBtn from "#lib/components/CopyToClipBoardBtn.svelte";
+	import { usePublicConfig } from "#lib/utils/PublicConfig.svelte.ts";
+	import { buildEnrollCommand } from "#lib/codeEnrollCommand.ts";
 	import DeviceUpgrade from "./DeviceUpgrade.svelte";
 	import DeviceRunMode from "./DeviceRunMode.svelte";
 	import DeviceRunModeDialog from "./DeviceRunModeDialog.svelte";
-	import { knownRunMode } from "$lib/galopinRunMode";
+	import { knownRunMode } from "#lib/galopinRunMode.ts";
 	import LucideInfo from "~icons/lucide/info";
 	import PairDeviceDialog from "./PairDeviceDialog.svelte";
 	import CloudCreateButton from "./CloudCreateButton.svelte";
@@ -102,13 +102,13 @@
 		startCloud,
 		stopCloud,
 		useCloudPoll,
-	} from "$lib/stores/cloudEnvironments.svelte";
+	} from "#lib/stores/cloudEnvironments.svelte.ts";
 	import LucidePlay from "~icons/lucide/play";
 	import LucideSquare from "~icons/lucide/square";
 	import PermissionsDialog from "./PermissionsDialog.svelte";
-	import { stepOf } from "$lib/types/machineProtocol";
+	import { stepOf } from "#lib/types/machineProtocol.ts";
 	import MachineProfilesDialog from "./MachineProfilesDialog.svelte";
-	import { error as errorToast } from "$lib/stores/errors";
+	import { error as errorToast } from "#lib/stores/errors.ts";
 	import WorkspaceDialog from "./WorkspaceDialog.svelte";
 	import WorkspaceRenameDialog from "./WorkspaceRenameDialog.svelte";
 	import WorktreeDialog from "./WorktreeDialog.svelte";
@@ -124,13 +124,13 @@
 		spawnedRow,
 		visibleAgents,
 		workspaceLabel,
-	} from "$lib/utils/codeSubagents";
+	} from "#lib/utils/codeSubagents.ts";
 	import {
 		pruneTreeCollapse,
 		readTreeCollapse,
 		writeTreeCollapse,
 		workspaceKey,
-	} from "$lib/utils/codeTreeCollapse";
+	} from "#lib/utils/codeTreeCollapse.ts";
 
 	// The subtrees live in a module cache, not here: this component mounts and
 	// unmounts as the person moves between chats and /code, and rows held in

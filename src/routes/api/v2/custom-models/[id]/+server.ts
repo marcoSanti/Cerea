@@ -1,11 +1,11 @@
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { z } from "zod";
-import { collections } from "$lib/server/database";
-import { requireAuth } from "$lib/server/api/utils/requireAuth";
-import { customModelView, findCustomModel, ownerFilter } from "$lib/server/customModels";
-import { defaultModel, models } from "$lib/server/models";
-import { customModelId } from "$lib/utils/customModelId";
-import { assertBaseModel, customModelFields, isDuplicateKey } from "$lib/server/customModelApi";
+import { collections } from "#lib/server/database.ts";
+import { requireAuth } from "#lib/server/api/utils/requireAuth.ts";
+import { customModelView, findCustomModel, ownerFilter } from "#lib/server/customModels.ts";
+import { defaultModel, models } from "#lib/server/models.ts";
+import { customModelId } from "#lib/utils/customModelId.ts";
+import { assertBaseModel, customModelFields, isDuplicateKey } from "#lib/server/customModelApi.ts";
 
 /**
  * Every handler looks the row up through the caller's own owner filter, so

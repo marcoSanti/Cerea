@@ -2,8 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import DeliverablesPanel from "./DeliverablesPanel.svelte";
-import { sidePane } from "$lib/stores/sidePane.svelte";
-import { m } from "$lib/paraglide/messages";
+import { sidePane } from "#lib/stores/sidePane.svelte.ts";
+import { m } from "#lib/paraglide/messages.js";
 import { renderWithApp } from "../__tests__/renderWithApp";
 import { unbracketedWords, useEnglish, usePseudoLocale } from "../__tests__/enXaManage";
 

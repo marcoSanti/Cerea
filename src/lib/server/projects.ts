@@ -1,7 +1,7 @@
 /**
  * Projects: access, standing context, and retrieval over their own past chats.
  *
- * Read `$lib/types/Project` first — it carries why a project lives here rather
+ * Read `#lib/types/Project.ts` first — it carries why a project lives here rather
  * than in the gateway, and why sharing is decided against the *viewer's* own
  * identity. This file is the machinery.
  *
@@ -37,31 +37,31 @@
  * `Project.memoryBaseId`, which is what makes acting as the base's owner safe.
  */
 
-import { sharingEmailFor } from "$lib/server/identity/sharingEmail";
+import { sharingEmailFor } from "#lib/server/identity/sharingEmail.ts";
 import { ObjectId } from "mongodb";
 import { error } from "@sveltejs/kit";
 import { z } from "zod";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import { gateway, type GatewayGroup, type GatewaySearchHit } from "$lib/server/gatewayServer";
-import { knowledgeEnabled } from "$lib/server/knowledgeEnabled";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import { gateway, type GatewayGroup, type GatewaySearchHit } from "#lib/server/gatewayServer.ts";
+import { knowledgeEnabled } from "#lib/server/knowledgeEnabled.ts";
 import {
 	CONVERSATION_SOURCE_PREFIX,
 	conversationSourceRef,
-} from "$lib/server/knowledge/deleteDerived";
-import { rejectMemoryBases, withoutMemoryBases } from "$lib/server/knowledge/memoryBases";
+} from "#lib/server/knowledge/deleteDerived.ts";
+import { rejectMemoryBases, withoutMemoryBases } from "#lib/server/knowledge/memoryBases.ts";
 import {
 	callerFrom,
 	reachableStores,
 	searchBase,
 	type Caller,
-} from "$lib/server/knowledge/service";
-import type { Project, ProjectView } from "$lib/types/Project";
-import type { Conversation } from "$lib/types/Conversation";
-import type { Message } from "$lib/types/Message";
-import type { User } from "$lib/types/User";
-import { isAcknowledgement } from "$lib/server/retrievalSkip";
-import { fenceRetrievedPassages } from "$lib/server/textGeneration/untrusted";
+} from "#lib/server/knowledge/service.ts";
+import type { Project, ProjectView } from "#lib/types/Project.ts";
+import type { Conversation } from "#lib/types/Conversation.ts";
+import type { Message } from "#lib/types/Message.ts";
+import type { User } from "#lib/types/User.ts";
+import { isAcknowledgement } from "#lib/server/retrievalSkip.ts";
+import { fenceRetrievedPassages } from "#lib/server/textGeneration/untrusted.ts";
 
 /** How a viewer is named in a share: their address, and their groups. */
 export interface ViewerPrincipals {
@@ -222,7 +222,7 @@ export async function projectForMemory(
 	locals: App.Locals | undefined
 ): Promise<Project | undefined> {
 	if (!projectId || !locals?.user) return undefined;
-	const { memoryEnabled } = await import("$lib/server/memoryEnabled");
+	const { memoryEnabled } = await import("#lib/server/memoryEnabled.ts");
 	if (!memoryEnabled()) return undefined;
 	return projectForMember(projectId, locals);
 }
@@ -238,7 +238,7 @@ export async function projectForFiles(
 	locals: App.Locals | undefined
 ): Promise<Project | undefined> {
 	if (!projectId || !locals?.user) return undefined;
-	const { knowledgeEnabled } = await import("$lib/server/knowledgeEnabled");
+	const { knowledgeEnabled } = await import("#lib/server/knowledgeEnabled.ts");
 	if (!knowledgeEnabled()) return undefined;
 	return projectForMember(projectId, locals);
 }
@@ -364,7 +364,7 @@ export async function projectContextParts(options: {
 		// 2. Pinned project files.
 		try {
 			const { buildPinnedFilesBlock, kickDeferredIndexing } =
-				await import("$lib/server/projectFiles");
+				await import("#lib/server/projectFiles.ts");
 			const member = await projectForMember(project._id, locals);
 			const block = member ? await buildPinnedFilesBlock(member._id) : undefined;
 			if (block) parts.push(block);
@@ -383,7 +383,7 @@ export async function projectContextParts(options: {
 		try {
 			const member = await projectForMemory(project._id, locals);
 			if (member) {
-				const { projectMemoryContext } = await import("$lib/server/memory/service");
+				const { projectMemoryContext } = await import("#lib/server/memory/service.ts");
 				const block = await projectMemoryContext(member._id);
 				if (block) parts.push(block);
 			}
@@ -758,7 +758,7 @@ export async function createMemoryBase(
 	project: Project,
 	choice?: { embeddingModel?: string | null; token?: string }
 ): Promise<string | undefined> {
-	const { createStore } = await import("$lib/server/knowledge/service");
+	const { createStore } = await import("#lib/server/knowledge/service.ts");
 	const created = await createStore(
 		asOwner(project.userId),
 		{
@@ -781,7 +781,7 @@ export async function createMemoryBase(
 		}
 	);
 	if (claimed.modifiedCount === 1) return created.id;
-	const { deleteDerived } = await import("$lib/server/knowledge/deleteDerived");
+	const { deleteDerived } = await import("#lib/server/knowledge/deleteDerived.ts");
 	await deleteDerived({ storeIds: new ObjectId(created.id), dropStores: true });
 	const current = await collections.projects.findOne({ _id: project._id });
 	return current?.memoryBaseId;
@@ -834,7 +834,7 @@ export async function ensureProjectSpace(
 	// A space made before an administrator named an embedding model has none and
 	// nothing indexed: it follows the deployment's default from the first file.
 	if (base && !base.embeddingModel && base.dimensions === null) {
-		const { readConfig } = await import("$lib/server/knowledge/service");
+		const { readConfig } = await import("#lib/server/knowledge/service.ts");
 		const config = await readConfig();
 		if (config.embeddingModel) {
 			await collections.vectorStores.updateOne(
@@ -870,7 +870,7 @@ async function storedEmbedder(
 	let asOwnerAccess = turn.userId.equals(project.userId);
 	if (!asOwnerAccess) {
 		try {
-			const grants = await import("$lib/server/schedules/grants");
+			const grants = await import("#lib/server/schedules/grants.ts");
 			if (await grants.hasGrant(project.userId)) {
 				checkToken = (await grants.accessTokenFor(project.userId, { forSchedule: true })).value;
 				asOwnerAccess = true;
@@ -879,7 +879,7 @@ async function storedEmbedder(
 			logger.warn({ err, project: project._id.toString() }, "project_owner_token_unavailable");
 		}
 	}
-	const { embeddingModelsFor } = await import("$lib/server/knowledge/service");
+	const { embeddingModelsFor } = await import("#lib/server/knowledge/service.ts");
 	const allowed = await embeddingModelsFor(checkToken);
 	if (allowed?.includes(stored)) return { embeddingModel: stored, token: checkToken };
 	logger.warn(
@@ -927,7 +927,7 @@ export async function indexConversation(options: {
 		// The chat's own store, since ADR 0070: the memory base is created
 		// here, owned by the *project's* owner whoever is talking, and written
 		// in-process as its owner (see the header).
-		const { addText } = await import("$lib/server/knowledge/service");
+		const { addText } = await import("#lib/server/knowledge/service.ts");
 		const space = await ensureProjectSpace(project, { token, userId: locals.user._id });
 		const baseId = space.baseId;
 		const writer = space.writer;
@@ -942,7 +942,7 @@ export async function indexConversation(options: {
 			{ projection: { embeddingModel: 1, embeddingChosen: 1 } }
 		);
 		if (store?.embeddingChosen && store.embeddingModel) {
-			const { embeddingModelsFor } = await import("$lib/server/knowledge/service");
+			const { embeddingModelsFor } = await import("#lib/server/knowledge/service.ts");
 			const mine = await embeddingModelsFor(token);
 			if (mine && !mine.includes(store.embeddingModel)) {
 				logger.info(
@@ -964,7 +964,7 @@ export async function indexConversation(options: {
 			// Nothing worth retrieving — and nothing worth keeping either: a
 			// transcript shortened under the minimum (an edit, a message
 			// delete) must not leave its longer predecessor retrievable.
-			const { deleteDerived } = await import("$lib/server/knowledge/deleteDerived");
+			const { deleteDerived } = await import("#lib/server/knowledge/deleteDerived.ts");
 			await deleteDerived({ conversationId: conversation._id });
 			return;
 		}
@@ -979,7 +979,7 @@ export async function indexConversation(options: {
 			{ limit: 1 }
 		);
 		if (gone === 0) {
-			const { deleteDerived } = await import("$lib/server/knowledge/deleteDerived");
+			const { deleteDerived } = await import("#lib/server/knowledge/deleteDerived.ts");
 			await deleteDerived({ conversationId: conversation._id });
 		}
 	} catch (err) {
@@ -996,7 +996,7 @@ export async function indexConversation(options: {
 			{ limit: 1 }
 		);
 		if (failedInto && stillThere > 0) {
-			const { markIndexFailed, KnowledgeError } = await import("$lib/server/knowledge/service");
+			const { markIndexFailed, KnowledgeError } = await import("#lib/server/knowledge/service.ts");
 			await markIndexFailed(
 				failedInto,
 				sourceRef,

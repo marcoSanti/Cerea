@@ -15,7 +15,7 @@
  * cheap to compile and to run.
  */
 
-import { MAX_TITLE_QUERY_LENGTH } from "$lib/constants/pagination";
+import { MAX_TITLE_QUERY_LENGTH } from "#lib/constants/pagination.ts";
 
 const COMBINING_MARKS = /[\u0300-\u036f]/g;
 // The characters themselves, not a `\u` escape: PCRE has no such escape.

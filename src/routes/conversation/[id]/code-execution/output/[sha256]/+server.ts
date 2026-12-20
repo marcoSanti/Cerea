@@ -1,11 +1,11 @@
-import { attachmentDisposition } from "$lib/server/files/contentDisposition";
+import { attachmentDisposition } from "#lib/server/files/contentDisposition.ts";
 import type { RequestHandler } from "./$types";
-import { authCondition } from "$lib/server/auth";
-import { collections } from "$lib/server/database";
-import { WithheldDeliverableError, openDeliverable } from "$lib/server/execution/deliverables";
+import { authCondition } from "#lib/server/auth.ts";
+import { collections } from "#lib/server/database.ts";
+import { WithheldDeliverableError, openDeliverable } from "#lib/server/execution/deliverables.ts";
 import { Readable } from "node:stream";
 import { error } from "@sveltejs/kit";
-import { withheldMessage } from "$lib/server/files/downloadFile";
+import { withheldMessage } from "#lib/server/files/downloadFile.ts";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
 

@@ -1,4 +1,4 @@
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import { ObjectId } from "mongodb";
 import { beforeAll, describe, expect, it } from "vitest";
 

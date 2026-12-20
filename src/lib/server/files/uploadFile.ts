@@ -1,17 +1,17 @@
 import { createHash } from "node:crypto";
-import type { Conversation } from "$lib/types/Conversation";
-import type { MessageFile } from "$lib/types/Message";
-import { sha256 } from "$lib/utils/sha256";
+import type { Conversation } from "#lib/types/Conversation.ts";
+import type { MessageFile } from "#lib/types/Message.ts";
+import { sha256 } from "#lib/utils/sha256.ts";
 import { fileTypeFromBuffer } from "file-type";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import { nextVersionNumber } from "$lib/server/execution/fileVersions";
-import { transcribeAudio } from "$lib/server/transcription";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import { nextVersionNumber } from "#lib/server/execution/fileVersions.ts";
+import { transcribeAudio } from "#lib/server/transcription.ts";
 import {
 	MAX_ATTACHMENT_BYTES,
 	MAX_AUDIO_ATTACHMENT_BYTES,
 	maxAttachmentBytesFor,
-} from "$lib/constants/mime";
+} from "#lib/constants/mime.ts";
 import { transcriptionFilename } from "./audioAttachment";
 import { classifyUpload, UNSUPPORTED_UPLOAD_MESSAGE } from "./classifyUpload";
 import { extractDocument, isExtractableDocument, type Extraction } from "./extractDocument";

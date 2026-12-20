@@ -7,11 +7,11 @@
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { collections } from "$lib/server/database";
-import { requireAuth } from "$lib/server/api/utils/requireAuth";
-import { customModelView, listCustomModels, ownerFilter } from "$lib/server/customModels";
-import { assertBaseModel, customModelFields, isDuplicateKey } from "$lib/server/customModelApi";
-import { CUSTOM_MODEL_MAX_PER_OWNER, type CustomModel } from "$lib/types/CustomModel";
+import { collections } from "#lib/server/database.ts";
+import { requireAuth } from "#lib/server/api/utils/requireAuth.ts";
+import { customModelView, listCustomModels, ownerFilter } from "#lib/server/customModels.ts";
+import { assertBaseModel, customModelFields, isDuplicateKey } from "#lib/server/customModelApi.ts";
+import { CUSTOM_MODEL_MAX_PER_OWNER, type CustomModel } from "#lib/types/CustomModel.ts";
 
 export const GET: RequestHandler = async ({ locals }) => {
 	requireAuth(locals);

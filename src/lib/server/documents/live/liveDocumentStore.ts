@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import type { LiveDocument } from "$lib/types/LiveDocument";
+import { collections } from "#lib/server/database.ts";
+import type { LiveDocument } from "#lib/types/LiveDocument.ts";
 
 /**
  * Storage of the working copies (ADR 0135): the `liveDocuments` records and their blobs. Database

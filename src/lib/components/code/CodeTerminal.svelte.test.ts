@@ -6,7 +6,7 @@ import {
 	BIN_TERM_OUTPUT,
 	decodeTerminalFrame,
 	encodeTerminalFrame,
-} from "$lib/utils/terminalBinary";
+} from "#lib/utils/terminalBinary.ts";
 
 /**
  * The terminal's clipboard wiring, driven through a real xterm in Chromium.
@@ -21,7 +21,7 @@ import {
  * close or reconnect underneath a test. The recorded frames are read back
  * with the real binary decoder, exactly as the machine would.
  */
-vi.mock("$lib/codeApi", () => ({
+vi.mock("#lib/codeApi.ts", () => ({
 	mintTerminalTicket: vi.fn(async () => "ticket"),
 	terminalSocketUrl: vi.fn(() => "ws://test/term"),
 	TerminalReauthRequired: class TerminalReauthRequired extends Error {},

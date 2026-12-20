@@ -25,9 +25,9 @@
  */
 
 import { usageEnabled } from "./enabled";
-import { consoleAllowedFor } from "$lib/server/codeEnabled";
-import { gateway } from "$lib/server/gatewayServer";
-import { logger } from "$lib/server/logger";
+import { consoleAllowedFor } from "#lib/server/codeEnabled.ts";
+import { gateway } from "#lib/server/gatewayServer.ts";
+import { logger } from "#lib/server/logger.ts";
 import type { UsageContext, UsageEntry, UsageProvider, UsageReport, UsageSection } from "./types";
 
 /** The Pystino console, same origin (the OAuth flow already routes through `/console/login`). */

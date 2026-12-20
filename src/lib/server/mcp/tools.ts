@@ -1,10 +1,10 @@
 import { forgetLocalConnection, getClient, releaseClient, retainClient } from "./clientPool";
-import { withUntrustedSuffix } from "$lib/server/textGeneration/untrusted";
+import { withUntrustedSuffix } from "#lib/server/textGeneration/untrusted.ts";
 import { isLocalServerUrl } from "./localUrl";
-import { withPlaywrightHint } from "$lib/server/browser/playwrightHints";
+import { withPlaywrightHint } from "#lib/server/browser/playwrightHints.ts";
 import type { McpServerConfig } from "./httpClient";
-import { logger } from "$lib/server/logger";
-import { readToolUiMeta, visibleToModel, type ToolUiMeta } from "$lib/utils/mcpApp";
+import { logger } from "#lib/server/logger.ts";
+import { readToolUiMeta, visibleToModel, type ToolUiMeta } from "#lib/utils/mcpApp.ts";
 // use console.* for lightweight diagnostics in production logs
 
 export type OpenAiTool = {

@@ -8,9 +8,9 @@
  */
 
 import type { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import type { McpConnector, McpConnectorView, McpToken } from "$lib/types/McpConnector";
-import { stripAddress } from "$lib/utils/connectorUrl";
+import { collections } from "#lib/server/database.ts";
+import type { McpConnector, McpConnectorView, McpToken } from "#lib/types/McpConnector.ts";
+import { stripAddress } from "#lib/utils/connectorUrl.ts";
 import { getMcpServers } from "./registry";
 import { nameClashLosers, type NameCandidate } from "./nameClashes";
 import {

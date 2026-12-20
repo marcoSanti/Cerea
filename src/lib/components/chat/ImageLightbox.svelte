@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { onMount } from "svelte";
 	import Portal from "../Portal.svelte";
 	import PinchZoomImage from "./PinchZoomImage.svelte";

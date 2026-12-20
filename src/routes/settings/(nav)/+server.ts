@@ -1,15 +1,15 @@
-import { REASONING_EFFORTS } from "$lib/utils/reasoningEfforts";
-import { collections } from "$lib/server/database";
+import { REASONING_EFFORTS } from "#lib/utils/reasoningEfforts.ts";
+import { collections } from "#lib/server/database.ts";
 import { z } from "zod";
-import { locationSettingsFields } from "$lib/utils/location";
-import { paletteFields, palettePatch } from "$lib/server/paletteSettings";
-import { localeFields, localePatch, localeUnset } from "$lib/server/localeSettings";
-import { guardAnonymousSettingsRow } from "$lib/server/anonymousSettings";
-import { authCondition, loginEnabled } from "$lib/server/auth";
-import { GLOBAL_SYSTEM_PROMPT_MAX } from "$lib/types/CustomModel";
-import { DEFAULT_SETTINGS, type SettingsEditable } from "$lib/types/Settings";
-import { resolveStreamingMode } from "$lib/utils/messageUpdates";
-import { onRelaySwitchChanged, relayedCoordinationOn } from "$lib/server/code/relay/switch";
+import { locationSettingsFields } from "#lib/utils/location.ts";
+import { paletteFields, palettePatch } from "#lib/server/paletteSettings.ts";
+import { localeFields, localePatch, localeUnset } from "#lib/server/localeSettings.ts";
+import { guardAnonymousSettingsRow } from "#lib/server/anonymousSettings.ts";
+import { authCondition, loginEnabled } from "#lib/server/auth.ts";
+import { GLOBAL_SYSTEM_PROMPT_MAX } from "#lib/types/CustomModel.ts";
+import { DEFAULT_SETTINGS, type SettingsEditable } from "#lib/types/Settings.ts";
+import { resolveStreamingMode } from "#lib/utils/messageUpdates.ts";
+import { onRelaySwitchChanged, relayedCoordinationOn } from "#lib/server/code/relay/switch.ts";
 import { error, type RequestHandler } from "@sveltejs/kit";
 
 /** Settings are a handful of flags per model; nothing legitimate comes near these. */

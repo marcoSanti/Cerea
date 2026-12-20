@@ -8,8 +8,8 @@
  * it is flattened to one line, capped and stripped of quotes and brackets: no
  * name can close the bracket or start a line of its own.
  */
-import { recurrenceText } from "$lib/utils/scheduleFormat";
-import type { Recurrence } from "$lib/types/Schedule";
+import { recurrenceText } from "#lib/utils/scheduleFormat.ts";
+import type { Recurrence } from "#lib/types/Schedule.ts";
 
 const NAME_MAX = 80;
 

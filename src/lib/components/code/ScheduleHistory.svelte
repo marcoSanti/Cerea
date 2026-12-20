@@ -4,16 +4,16 @@
 	its status, why, and a link to the session a run reached.
 -->
 <script lang="ts">
-	import { visibleInterval } from "$lib/utils/visibleInterval";
-	import { m } from "$lib/paraglide/messages";
+	import { visibleInterval } from "#lib/utils/visibleInterval.ts";
+	import { m } from "#lib/paraglide/messages.js";
 	import { onMount } from "svelte";
 	import { base } from "$app/paths";
 	import LucideClock from "~icons/lucide/clock";
 	import LucideArrowLeft from "~icons/lucide/arrow-left";
-	import { listScheduleRuns, type ScheduleRunView, type ScheduleView } from "$lib/codeApi";
-	import { formatWhenLong, RUN_STATUS_TONE } from "$lib/utils/scheduleFormat";
+	import { listScheduleRuns, type ScheduleRunView, type ScheduleView } from "#lib/codeApi.ts";
+	import { formatWhenLong, RUN_STATUS_TONE } from "#lib/utils/scheduleFormat.ts";
 	import { recurrenceLabel, runStatusLabel } from "./scheduleLabels";
-	import * as s from "$lib/components/overlay/styles";
+	import * as s from "#lib/components/overlay/styles.ts";
 
 	interface Props {
 		scheduleId: string;

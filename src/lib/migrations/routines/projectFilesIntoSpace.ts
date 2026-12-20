@@ -9,6 +9,6 @@ export const MIGRATION_PROJECT_FILES_INTO_SPACE = new ObjectId("6a1c4e7b2d9f4b3a
  * the next time a member opens its files.
  */
 export async function projectFilesIntoSpace(): Promise<{ projects: number; documents: number }> {
-	const { migrateAllProjectDocuments } = await import("$lib/server/projectFilesMigration");
+	const { migrateAllProjectDocuments } = await import("#lib/server/projectFilesMigration.ts");
 	return migrateAllProjectDocuments();
 }

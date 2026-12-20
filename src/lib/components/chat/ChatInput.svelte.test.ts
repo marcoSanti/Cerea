@@ -1,12 +1,12 @@
 import ChatInput from "./ChatInput.svelte";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
 import { tick } from "svelte";
 import { page } from "vitest/browser";
 import { writable } from "svelte/store";
-import { connectors, connectorsFailed, connectorsLoaded } from "$lib/stores/mcpConnectors";
-import { allMcpServers } from "$lib/stores/mcpServers";
-import type { McpConnectorView } from "$lib/types/McpConnector";
+import { connectors, connectorsFailed, connectorsLoaded } from "#lib/stores/mcpConnectors.ts";
+import { allMcpServers } from "#lib/stores/mcpServers.ts";
+import type { McpConnectorView } from "#lib/types/McpConnector.ts";
 
 /** The connector list loads over a fetch; a slow CI runner needs more than
  * vi.waitFor's 1s default (a 5s bound still fails fast on a real regression). */

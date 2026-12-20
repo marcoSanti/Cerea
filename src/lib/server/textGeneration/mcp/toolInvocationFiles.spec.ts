@@ -1,19 +1,19 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
-import { deleteConversationDeliverables } from "$lib/server/execution/deliverables";
-import { MessageCodeExecutionUpdateType, MessageUpdateType } from "$lib/types/MessageUpdate";
-import type { McpToolTextResponse } from "$lib/server/mcp/httpClient";
+import { collections, ready } from "#lib/server/database.ts";
+import { deleteConversationDeliverables } from "#lib/server/execution/deliverables.ts";
+import { MessageCodeExecutionUpdateType, MessageUpdateType } from "#lib/types/MessageUpdate.ts";
+import type { McpToolTextResponse } from "#lib/server/mcp/httpClient.ts";
 import { parseToolArguments } from "./toolArgs";
-import { tinyXlsx } from "$lib/server/mcp/resultFilesFixtures";
+import { tinyXlsx } from "#lib/server/mcp/resultFilesFixtures.ts";
 
 const mcpMock = vi.hoisted(() => ({ callMcpTool: vi.fn() }));
 
-vi.mock("$lib/server/mcp/httpClient", () => ({
+vi.mock("#lib/server/mcp/httpClient.ts", () => ({
 	callMcpTool: mcpMock.callMcpTool,
 	getMcpToolTimeoutMs: () => 1_000,
 }));
-vi.mock("$lib/server/mcp/clientPool", () => ({ getClient: vi.fn(async () => ({})) }));
+vi.mock("#lib/server/mcp/clientPool.ts", () => ({ getClient: vi.fn(async () => ({})) }));
 vi.mock("../../logger", () => ({
 	logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));

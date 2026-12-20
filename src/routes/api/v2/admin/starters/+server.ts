@@ -5,9 +5,9 @@
  */
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { z } from "zod";
-import { config } from "$lib/server/config";
-import { requireAdmin } from "$lib/server/admin";
-import { starterSuggestionsEnabled } from "$lib/server/starterSuggestions";
+import { config } from "#lib/server/config.ts";
+import { requireAdmin } from "#lib/server/admin.ts";
+import { starterSuggestionsEnabled } from "#lib/server/starterSuggestions.ts";
 
 const body = z.object({ enabled: z.boolean() });
 

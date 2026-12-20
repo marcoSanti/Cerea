@@ -7,8 +7,8 @@ import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
 import { page } from "vitest/browser";
 
 import ProjectMemorySection from "./ProjectMemorySection.svelte";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
-import type { ProjectMemoryView } from "$lib/types/ProjectMemory";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
+import type { ProjectMemoryView } from "#lib/types/ProjectMemory.ts";
 
 const PROJECT = "691111111111111111111aaa";
 const ROOT = `/api/v2/projects/${PROJECT}/memory`;

@@ -1,8 +1,8 @@
 <!-- Settings → Shared links: the user's own links, and Revoke (ADR 0120). -->
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { m } from "$lib/paraglide/messages";
-	import { listShares, revokeShare, type ShareLink } from "$lib/utils/shareLinks";
+	import { m } from "#lib/paraglide/messages.js";
+	import { listShares, revokeShare, type ShareLink } from "#lib/utils/shareLinks.ts";
 	import SharedLinksList from "./SharedLinksList.svelte";
 
 	let links = $state<ShareLink[]>([]);

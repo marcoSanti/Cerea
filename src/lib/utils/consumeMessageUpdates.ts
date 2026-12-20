@@ -5,9 +5,9 @@ import {
 	type MessageStatusUpdate,
 	type MessageTurnStateUpdate,
 	type MessageUpdate,
-} from "$lib/types/MessageUpdate";
-import type { Message } from "$lib/types/Message";
-import type { StreamingMode } from "$lib/types/Settings";
+} from "#lib/types/MessageUpdate.ts";
+import type { Message } from "#lib/types/Message.ts";
+import type { StreamingMode } from "#lib/types/Settings.ts";
 import { mergeFinalAnswerContent } from "./mergeFinalAnswer";
 
 export interface ConsumeContext {

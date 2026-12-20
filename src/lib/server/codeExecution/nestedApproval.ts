@@ -1,16 +1,16 @@
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import { MessageElicitationUpdateType, MessageUpdateType } from "$lib/types/MessageUpdate";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import { MessageElicitationUpdateType, MessageUpdateType } from "#lib/types/MessageUpdate.ts";
 import {
 	TOOL_APPROVAL_CONVERSATION,
 	TOOL_APPROVAL_SCOPE_FIELD,
 	openToolApprovalPrompt,
-} from "$lib/server/textGeneration/builtinTools/toolApproval";
+} from "#lib/server/textGeneration/builtinTools/toolApproval.ts";
 import type {
 	BuiltinToolContext,
 	NestedApprovalDecision,
 	NestedApprovalTarget,
-} from "$lib/server/textGeneration/builtinTools/types";
+} from "#lib/server/textGeneration/builtinTools/types.ts";
 import { codePausedWaitMs } from "./deadlines";
 import { MAX_RUN_WAIT_MS } from "./toolBridge";
 

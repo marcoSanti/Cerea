@@ -10,7 +10,7 @@ import {
 } from "./clientPool";
 import type { McpClientKind } from "./client";
 import { withElicitationContext, type ElicitationSink } from "./elicitation";
-import { config } from "$lib/server/config";
+import { config } from "#lib/server/config.ts";
 import { isLocalServerUrl } from "./localUrl";
 import { forgetLocalEra } from "./localEra";
 

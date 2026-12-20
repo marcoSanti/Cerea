@@ -5,7 +5,7 @@
  */
 
 import { error, json, type RequestHandler } from "@sveltejs/kit";
-import { pastChatsIndex } from "$lib/server/knowledge/pastChats";
+import { pastChatsIndex } from "#lib/server/knowledge/pastChats.ts";
 
 export const GET: RequestHandler = async ({ locals }) => {
 	if (!locals.user) error(401, "Login required");

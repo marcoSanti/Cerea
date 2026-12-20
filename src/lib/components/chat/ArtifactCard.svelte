@@ -1,12 +1,12 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import type { ArtifactOperation, ArtifactKind } from "$lib/utils/artifacts";
-	import { artifactOpKey } from "$lib/utils/artifacts";
-	import { getArtifactsContext } from "$lib/utils/artifactsContext";
+	import { m } from "#lib/paraglide/messages.js";
+	import type { ArtifactOperation, ArtifactKind } from "#lib/utils/artifacts.ts";
+	import { artifactOpKey } from "#lib/utils/artifacts.ts";
+	import { getArtifactsContext } from "#lib/utils/artifactsContext.ts";
 
 	import LucideTriangleAlert from "~icons/lucide/triangle-alert";
-	import TypeTile from "$lib/components/artifacts/TypeTile.svelte";
-	import { artifactIcon, artifactTag } from "$lib/utils/artifactIcons";
+	import TypeTile from "#lib/components/artifacts/TypeTile.svelte";
+	import { artifactIcon, artifactTag } from "#lib/utils/artifactIcons.ts";
 	import LucideLoaderCircle from "~icons/lucide/loader-circle";
 
 	interface Props {

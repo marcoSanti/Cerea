@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { MessageToolUpdateType, MessageUpdateType } from "$lib/types/MessageUpdate";
+import { MessageToolUpdateType, MessageUpdateType } from "#lib/types/MessageUpdate.ts";
 import { parseToolArguments } from "./toolArgs";
 import { createToolBlocker } from "./toolBlocker";
 import type { ExecuteToolCallsParams } from "./toolInvocation";
@@ -10,16 +10,18 @@ import type {
 	NestedApprovalTarget,
 	NestedTools,
 } from "../builtinTools/types";
-import type { BridgeCallOutcome } from "$lib/server/codeExecution/toolBridge";
-import type { McpToolTextResponse } from "$lib/server/mcp/httpClient";
+import type { BridgeCallOutcome } from "#lib/server/codeExecution/toolBridge.ts";
+import type { McpToolTextResponse } from "#lib/server/mcp/httpClient.ts";
 
 const mcpMock = vi.hoisted(() => ({ callMcpTool: vi.fn() }));
-vi.mock("$lib/server/mcp/httpClient", () => ({
+vi.mock("#lib/server/mcp/httpClient.ts", () => ({
 	callMcpTool: mcpMock.callMcpTool,
 	getMcpToolTimeoutMs: () => 1_000,
 }));
-vi.mock("$lib/server/mcp/clientPool", () => ({ getClient: vi.fn(async () => ({})) }));
-vi.mock("$lib/server/mcp/apps/snapshot", () => ({ appSnapshotFor: vi.fn(async () => undefined) }));
+vi.mock("#lib/server/mcp/clientPool.ts", () => ({ getClient: vi.fn(async () => ({})) }));
+vi.mock("#lib/server/mcp/apps/snapshot.ts", () => ({
+	appSnapshotFor: vi.fn(async () => undefined),
+}));
 vi.mock("../../logger", () => ({
 	logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));

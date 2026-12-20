@@ -6,15 +6,15 @@
  */
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import {
 	createTestUser,
 	createTestConversation,
 	cleanupTestData,
-} from "$lib/server/api/__tests__/testHelpers";
-import { buildCodeExecutionResolvedUpdate } from "$lib/server/textGeneration/builtinTools/executeCodeTool";
+} from "#lib/server/api/__tests__/testHelpers.ts";
+import { buildCodeExecutionResolvedUpdate } from "#lib/server/textGeneration/builtinTools/executeCodeTool.ts";
 
-vi.mock("$lib/server/generation/parkedSweeper", () => ({
+vi.mock("#lib/server/generation/parkedSweeper.ts", () => ({
 	sweepParkedCalls: vi.fn(async () => undefined),
 }));
 

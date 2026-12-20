@@ -1,8 +1,8 @@
 import { ObjectId } from "mongodb";
 import type { Collection } from "mongodb";
-import type { Conversation } from "$lib/types/Conversation";
-import { sanitiseTitle } from "$lib/server/textGeneration/titleSanitize";
-import { fallbackTitle } from "$lib/server/textGeneration/titleFallback";
+import type { Conversation } from "#lib/types/Conversation.ts";
+import { sanitiseTitle } from "#lib/server/textGeneration/titleSanitize.ts";
+import { fallbackTitle } from "#lib/server/textGeneration/titleFallback.ts";
 
 export const MIGRATION_CLEAN_STORED_TITLES = new ObjectId("6a0c1d4f2b8e4c3a9d5f7e61");
 

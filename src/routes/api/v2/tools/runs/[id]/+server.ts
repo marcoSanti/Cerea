@@ -7,8 +7,8 @@
  * user's id answers 404, as an id that does not exist does.
  */
 import { json, type RequestHandler } from "@sveltejs/kit";
-import { requireAuth } from "$lib/server/api/utils/requireAuth";
-import { deleteToolRun, getToolRun, readToolRunResult, toView } from "$lib/server/tools/runs";
+import { requireAuth } from "#lib/server/api/utils/requireAuth.ts";
+import { deleteToolRun, getToolRun, readToolRunResult, toView } from "#lib/server/tools/runs.ts";
 
 const gone = () => json({ error: "That entry no longer exists." }, { status: 404 });
 

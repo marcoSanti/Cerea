@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { error } from "@sveltejs/kit";
 
 const h = vi.hoisted(() => ({ admin: true }));
-vi.mock("$lib/server/admin", () => ({
+vi.mock("#lib/server/admin.ts", () => ({
 	requireAdmin: vi.fn(async () => {
 		const { error } = await import("@sveltejs/kit");
 		if (!h.admin) error(403, "This deployment's gateway does not list you as an administrator.");
@@ -11,8 +11,8 @@ vi.mock("$lib/server/admin", () => ({
 }));
 const report = vi.hoisted(() => vi.fn());
 const updates = vi.hoisted(() => vi.fn());
-vi.mock("$lib/server/services", () => ({ servicesReport: report }));
-vi.mock("$lib/server/services/updates", () => ({ checkForUpdates: updates }));
+vi.mock("#lib/server/services/index.ts", () => ({ servicesReport: report }));
+vi.mock("#lib/server/services/updates.ts", () => ({ checkForUpdates: updates }));
 
 import { GET } from "./+server";
 import { POST } from "./updates/+server";

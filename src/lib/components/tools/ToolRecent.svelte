@@ -9,11 +9,11 @@
 -->
 <script lang="ts">
 	import { base } from "$app/paths";
-	import { m } from "$lib/paraglide/messages";
-	import { formatDate, formatNumber } from "$lib/i18n/format";
-	import { formatFileSize } from "$lib/utils/fileBlock";
-	import * as s from "$lib/components/overlay/styles";
-	import type { ToolRunKind, ToolRunView } from "$lib/types/ToolRun";
+	import { m } from "#lib/paraglide/messages.js";
+	import { formatDate, formatNumber } from "#lib/i18n/format.ts";
+	import { formatFileSize } from "#lib/utils/fileBlock.ts";
+	import * as s from "#lib/components/overlay/styles.ts";
+	import type { ToolRunKind, ToolRunView } from "#lib/types/ToolRun.ts";
 
 	interface Props {
 		tool: ToolRunKind;

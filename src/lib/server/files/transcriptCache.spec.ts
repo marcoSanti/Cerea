@@ -5,7 +5,7 @@ const rows = vi.hoisted(
 	() => [] as { id: unknown; filename: string; metadata: Record<string, unknown>; body: Buffer }[]
 );
 
-vi.mock("$lib/server/database", () => {
+vi.mock("#lib/server/database.ts", () => {
 	const matches = (row: (typeof rows)[number], filter: Record<string, unknown>) =>
 		Object.entries(filter).every(([key, value]) =>
 			key.startsWith("metadata.")

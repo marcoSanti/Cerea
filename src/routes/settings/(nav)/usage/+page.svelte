@@ -10,20 +10,20 @@
 	Application tab's own billing-org fetch below).
 -->
 <script lang="ts">
-	import { SELECT_NATIVE } from "$lib/components/overlay/styles";
-	import { delayedLoading } from "$lib/utils/delayedLoading.svelte";
-	import SkeletonBusy from "$lib/components/skeleton/SkeletonBusy.svelte";
-	import SkeletonFormRow from "$lib/components/skeleton/SkeletonFormRow.svelte";
+	import { SELECT_NATIVE } from "#lib/components/overlay/styles.ts";
+	import { delayedLoading } from "#lib/utils/delayedLoading.svelte.ts";
+	import SkeletonBusy from "#lib/components/skeleton/SkeletonBusy.svelte";
+	import SkeletonFormRow from "#lib/components/skeleton/SkeletonFormRow.svelte";
 	import { onMount } from "svelte";
 	import { page } from "$app/state";
 	import { invalidateAll } from "$app/navigation";
-	import { useAPIClient, handleResponse } from "$lib/APIClient";
-	import { useSettingsStore } from "$lib/stores/settings";
-	import { m } from "$lib/paraglide/messages";
-	import UsageBar from "$lib/components/settings/UsageBar.svelte";
-	import type { UsageReport, UsageSection } from "$lib/types/UsageReport";
-	import { summariseQuota, type QuotaSummary } from "$lib/utils/quotaSummary";
-	import { formatCurrency, formatNumber } from "$lib/i18n/format";
+	import { useAPIClient, handleResponse } from "#lib/APIClient.ts";
+	import { useSettingsStore } from "#lib/stores/settings.ts";
+	import { m } from "#lib/paraglide/messages.js";
+	import UsageBar from "#lib/components/settings/UsageBar.svelte";
+	import type { UsageReport, UsageSection } from "#lib/types/UsageReport.ts";
+	import { summariseQuota, type QuotaSummary } from "#lib/utils/quotaSummary.ts";
+	import { formatCurrency, formatNumber } from "#lib/i18n/format.ts";
 	import LucideArrowUpRight from "~icons/lucide/arrow-up-right";
 
 	const client = useAPIClient();

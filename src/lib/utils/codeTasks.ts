@@ -8,9 +8,9 @@
  * list is simply the last one in the session, so a reload's snapshot and a
  * live turn read the same.
  */
-import type { Message } from "$lib/types/Message";
-import { isMessagePlanUpdate } from "$lib/utils/messageUpdates";
-import type { MessagePlanUpdate } from "$lib/types/MessageUpdate";
+import type { Message } from "#lib/types/Message.ts";
+import { isMessagePlanUpdate } from "#lib/utils/messageUpdates.ts";
+import type { MessagePlanUpdate } from "#lib/types/MessageUpdate.ts";
 
 /** Past this many items the completed group starts folded. */
 export const TASKS_COMPLETED_FOLD_ABOVE = 8;

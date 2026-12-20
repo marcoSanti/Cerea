@@ -1,4 +1,4 @@
-import { downloadFile } from "$lib/server/files/downloadFile";
+import { downloadFile } from "#lib/server/files/downloadFile.ts";
 import type { ResolvePicture } from "./nativeExport";
 
 /** How the editor refers to a picture stored with the conversation: `cerea-file:<sha256 of the bytes>`. */

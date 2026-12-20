@@ -1,16 +1,16 @@
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { config } from "$lib/server/config";
+import { collections } from "#lib/server/database.ts";
+import { config } from "#lib/server/config.ts";
 import {
 	deviceMachineCapabilities,
 	devicePolicy,
 	isMachineOnline,
 	MachineLink,
-} from "$lib/server/code/machines";
-import { CallError } from "$lib/server/code/machineCallError";
-import { stepOf, type Session, type Workspace } from "$lib/types/machineProtocol";
-import type { CodeDevice } from "$lib/types/CodeAgent";
-import type { RelayCardFacts, RelayOp } from "$lib/types/CodeRelay";
+} from "#lib/server/code/machines.ts";
+import { CallError } from "#lib/server/code/machineCallError.ts";
+import { stepOf, type Session, type Workspace } from "#lib/types/machineProtocol.ts";
+import type { CodeDevice } from "#lib/types/CodeAgent.ts";
+import type { RelayCardFacts, RelayOp } from "#lib/types/CodeRelay.ts";
 
 /**
  * Cerea reads, itself and live, every name a relay card shows and every fact the call is checked

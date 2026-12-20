@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const defaults = vi.hoisted(() => ({ value: {} as { logo?: string } }));
-vi.mock("$lib/server/slideDefaults", () => ({ slideDefaults: () => defaults.value }));
+vi.mock("#lib/server/slideDefaults.ts", () => ({ slideDefaults: () => defaults.value }));
 
 import { GET } from "./+server";
 

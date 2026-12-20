@@ -6,10 +6,10 @@
 -->
 <script lang="ts">
 	import { page } from "$app/state";
-	import { m } from "$lib/paraglide/messages";
-	import { SECTION_HEADING, SECTION_LEDE } from "$lib/components/overlay/styles";
-	import Switch from "$lib/components/Switch.svelte";
-	import { useSettingsStore } from "$lib/stores/settings";
+	import { m } from "#lib/paraglide/messages.js";
+	import { SECTION_HEADING, SECTION_LEDE } from "#lib/components/overlay/styles.ts";
+	import Switch from "#lib/components/Switch.svelte";
+	import { useSettingsStore } from "#lib/stores/settings.ts";
 
 	const settings = useSettingsStore();
 	const availableHere = $derived(

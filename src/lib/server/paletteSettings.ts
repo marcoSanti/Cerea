@@ -1,8 +1,8 @@
 import { z } from "zod";
-import { ACCENTS, BACKGROUNDS, SIDEBARS, paletteAttributes } from "$lib/utils/palettes";
-import { collections } from "$lib/server/database";
-import { authCondition } from "$lib/server/auth";
-import { logger } from "$lib/server/logger";
+import { ACCENTS, BACKGROUNDS, SIDEBARS, paletteAttributes } from "#lib/utils/palettes.ts";
+import { collections } from "#lib/server/database.ts";
+import { authCondition } from "#lib/server/auth.ts";
+import { logger } from "#lib/server/logger.ts";
 
 /**
  * The palette fields of the settings schema, shared by both settings

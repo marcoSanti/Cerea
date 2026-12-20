@@ -1,7 +1,7 @@
 import type { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import { recordInterruptedCalls } from "$lib/server/textGeneration/utils/interruptedCalls";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import { recordInterruptedCalls } from "#lib/server/textGeneration/utils/interruptedCalls.ts";
 
 export interface ActiveRun {
 	conversationId: ObjectId;

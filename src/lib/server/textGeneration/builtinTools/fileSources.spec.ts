@@ -7,16 +7,16 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import {
 	deleteConversationDeliverables,
 	markCurrentVersion,
 	storeDeliverable,
-} from "$lib/server/execution/deliverables";
-import { downloadFile } from "$lib/server/files/downloadFile";
-import { putBlob } from "$lib/server/blobs/testing";
-import { AttachmentMounter, type ProducedFile } from "$lib/utils/execution/attachmentMounter";
-import type { AttachmentSource } from "$lib/utils/execution/attachmentNames";
+} from "#lib/server/execution/deliverables.ts";
+import { downloadFile } from "#lib/server/files/downloadFile.ts";
+import { putBlob } from "#lib/server/blobs/testing.ts";
+import { AttachmentMounter, type ProducedFile } from "#lib/utils/execution/attachmentMounter.ts";
+import type { AttachmentSource } from "#lib/utils/execution/attachmentNames.ts";
 import { findConversationFile } from "./conversationFiles";
 import { resolveFileReferences } from "../mcp/fileReferences";
 
@@ -134,7 +134,7 @@ async function staged(conversationId: ObjectId): Promise<Map<string, string>> {
 	const bytesOf = async (hash: string): Promise<string> => {
 		const row = rows.find((r) => r.sha256 === hash);
 		if (row) {
-			const { downloadDeliverable } = await import("$lib/server/execution/deliverables");
+			const { downloadDeliverable } = await import("#lib/server/execution/deliverables.ts");
 			return (await downloadDeliverable(conversationId, hash))?.buffer.toString() ?? "";
 		}
 		return Buffer.from(

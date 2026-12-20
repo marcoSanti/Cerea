@@ -9,7 +9,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 
-vi.mock("$lib/server/files/extractDocument", async (importOriginal) => {
+vi.mock("#lib/server/files/extractDocument.ts", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("./extractDocument")>();
 	return {
 		...actual,
@@ -17,7 +17,7 @@ vi.mock("$lib/server/files/extractDocument", async (importOriginal) => {
 	};
 });
 
-import { ready } from "$lib/server/database";
+import { ready } from "#lib/server/database.ts";
 import {
 	deleteAttachments,
 	deleteAttachmentsByPrefix,
@@ -28,8 +28,8 @@ import {
 } from "./attachmentStore";
 import { uploadFile } from "./uploadFile";
 import { deleteConversationAttachments } from "./deleteConversationAttachments";
-import type { Conversation } from "$lib/types/Conversation";
-import { findBlobs } from "$lib/server/blobs/testing";
+import type { Conversation } from "#lib/types/Conversation.ts";
+import { findBlobs } from "#lib/server/blobs/testing.ts";
 
 beforeAll(async () => {
 	await ready;

@@ -1,33 +1,37 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { onDestroy, untrack } from "svelte";
 	import DOMPurify from "isomorphic-dompurify";
 
-	import type { ArtifactKind, ArtifactRegistry, ArtifactVersion } from "$lib/utils/artifacts";
-	import type { FileArtifactRegistry, FileArtifactVersion } from "$lib/utils/fileArtifacts";
+	import type { ArtifactKind, ArtifactRegistry, ArtifactVersion } from "#lib/utils/artifacts.ts";
+	import type { FileArtifactRegistry, FileArtifactVersion } from "#lib/utils/fileArtifacts.ts";
 	import {
 		filePreviewKindFor,
 		fileKindLabel as extensionKindLabel,
 		fileKindOf,
-	} from "$lib/utils/filePreview";
-	import type { MessageArtifactDraftUpdate } from "$lib/types/MessageUpdate";
-	import type { PaneItem } from "$lib/utils/paneItems";
-	import { artifactFileName, isPreviewableKind, normalizeArtifactKind } from "$lib/utils/artifacts";
-	import { artifactRunKey } from "$lib/utils/execution/keys";
-	import { getArtifactRunsStore } from "$lib/utils/execution/artifactRuns.svelte";
+	} from "#lib/utils/filePreview.ts";
+	import type { MessageArtifactDraftUpdate } from "#lib/types/MessageUpdate.ts";
+	import type { PaneItem } from "#lib/utils/paneItems.ts";
+	import {
+		artifactFileName,
+		isPreviewableKind,
+		normalizeArtifactKind,
+	} from "#lib/utils/artifacts.ts";
+	import { artifactRunKey } from "#lib/utils/execution/keys.ts";
+	import { getArtifactRunsStore } from "#lib/utils/execution/artifactRuns.svelte.ts";
 	import {
 		describeRunFiles,
 		noteLiveRunFiles,
 		recordRunFiles,
 		uploadAndDescribe,
-	} from "$lib/utils/execution/runFiles";
-	import { runFiles } from "$lib/stores/runFiles.svelte";
+	} from "#lib/utils/execution/runFiles.ts";
+	import { runFiles } from "#lib/stores/runFiles.svelte.ts";
 	import RunOutput from "./RunOutput.svelte";
 	import ExecutionFiles from "./ExecutionFiles.svelte";
 	import MountedChips from "./MountedChips.svelte";
 	import SlidesView from "./SlidesView.svelte";
-	import type { OrgSlidePublic } from "$lib/utils/slides/themes";
-	import { diffLines, diffStats, renderDiffHtml } from "$lib/utils/artifactDiff";
+	import type { OrgSlidePublic } from "#lib/utils/slides/themes.ts";
+	import { diffLines, diffStats, renderDiffHtml } from "#lib/utils/artifactDiff.ts";
 	import {
 		buildArtifactSrcdoc,
 		capturePreviewError,
@@ -38,27 +42,27 @@
 		PREVIEW_SANDBOX,
 		type CapturedPreviewError,
 		type PreviewError,
-	} from "$lib/utils/previewSrcdoc";
-	import { captureArtifactScreenshot, pngDataUrlToFile } from "$lib/utils/artifactCapture";
-	import { parseExternalUrl } from "$lib/utils/externalLink";
-	import { escapeHTML } from "$lib/utils/markedLight";
-	import { sidePane } from "$lib/stores/sidePane.svelte";
-	import { StickToBottomController } from "$lib/utils/scroll/stickToBottom";
-	import { useIsDesktop } from "$lib/utils/isDesktop.svelte";
-	import { pendingComposerPayload } from "$lib/stores/pendingComposerPayload";
-	import { formatScreenshotNotes } from "$lib/utils/screenshotNotes";
-	import { error as errorStore } from "$lib/stores/errors";
+	} from "#lib/utils/previewSrcdoc.ts";
+	import { captureArtifactScreenshot, pngDataUrlToFile } from "#lib/utils/artifactCapture.ts";
+	import { parseExternalUrl } from "#lib/utils/externalLink.ts";
+	import { escapeHTML } from "#lib/utils/markedLight.ts";
+	import { sidePane } from "#lib/stores/sidePane.svelte.ts";
+	import { StickToBottomController } from "#lib/utils/scroll/stickToBottom.ts";
+	import { useIsDesktop } from "#lib/utils/isDesktop.svelte.ts";
+	import { pendingComposerPayload } from "#lib/stores/pendingComposerPayload.ts";
+	import { formatScreenshotNotes } from "#lib/utils/screenshotNotes.ts";
+	import { error as errorStore } from "#lib/stores/errors.ts";
 	import { page } from "$app/state";
 	import { base } from "$app/paths";
 
 	import ArtifactEditor from "./ArtifactEditor.svelte";
-	import { ArtifactEditLink } from "$lib/utils/artifactEditLink.svelte";
+	import { ArtifactEditLink } from "#lib/utils/artifactEditLink.svelte.ts";
 	import DocumentExportMenu from "./DocumentExportMenu.svelte";
-	import { showFileRefs } from "$lib/utils/documentFiles";
-	import { UrlDependency } from "$lib/types/UrlDependency";
-	import { safeInvalidate } from "$lib/utils/safeInvalidate";
-	import { paneHistory } from "$lib/utils/paneHistory.svelte";
-	import { clientArtifactEdits } from "$lib/stores/artifactEdits.svelte";
+	import { showFileRefs } from "#lib/utils/documentFiles.ts";
+	import { UrlDependency } from "#lib/types/UrlDependency.ts";
+	import { safeInvalidate } from "#lib/utils/safeInvalidate.ts";
+	import { paneHistory } from "#lib/utils/paneHistory.svelte.ts";
+	import { clientArtifactEdits } from "#lib/stores/artifactEdits.svelte.ts";
 	import SidePane from "./SidePane.svelte";
 	import PaneItemNav from "./PaneItemNav.svelte";
 	import MarkdownRenderer from "./MarkdownRenderer.svelte";
@@ -70,11 +74,11 @@
 	import ScreenshotAnnotationModal from "./ScreenshotAnnotationModal.svelte";
 	import ShareArtifactDialog from "../sharing/ShareArtifactDialog.svelte";
 	import DeleteOlderVersionsModal from "./DeleteOlderVersionsModal.svelte";
-	import { deleteOlderVersions } from "$lib/utils/artifactVersions";
-	import { prunedVersions } from "$lib/stores/prunedVersions.svelte";
+	import { deleteOlderVersions } from "#lib/utils/artifactVersions.ts";
+	import { prunedVersions } from "#lib/stores/prunedVersions.svelte.ts";
 
-	import TypeTile from "$lib/components/artifacts/TypeTile.svelte";
-	import { artifactIcon, artifactTag, fileIcon, fileTag } from "$lib/utils/artifactIcons";
+	import TypeTile from "#lib/components/artifacts/TypeTile.svelte";
+	import { artifactIcon, artifactTag, fileIcon, fileTag } from "#lib/utils/artifactIcons.ts";
 	import LucideX from "~icons/lucide/x";
 	import LucideChevronLeft from "~icons/lucide/chevron-left";
 	import LucideChevronRight from "~icons/lucide/chevron-right";
@@ -326,7 +330,7 @@
 	let highlightCode: ((text: string, lang?: string) => string) | undefined = $state();
 	$effect(() => {
 		if (!sidePane.open || highlightCode) return;
-		import("$lib/utils/marked")
+		import("#lib/utils/marked.ts")
 			.then((markedModule) => {
 				highlightCode = markedModule.highlightCode;
 			})

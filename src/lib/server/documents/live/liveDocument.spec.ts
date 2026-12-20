@@ -5,10 +5,10 @@
  */
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 
-vi.mock("$lib/server/config", async (importOriginal) => {
-	const original = await importOriginal<typeof import("$lib/server/config")>();
+vi.mock("#lib/server/config.ts", async (importOriginal) => {
+	const original = await importOriginal<typeof import("#lib/server/config.ts")>();
 	return {
 		...original,
 		config: new Proxy(original.config, {
@@ -21,9 +21,9 @@ import {
 	deleteConversationDeliverables,
 	storeDeliverable,
 	sweepOrphanedDeliverableBytes,
-} from "$lib/server/execution/deliverables";
-import { documentKey } from "$lib/server/euroOffice/tokens";
-import { requestSnapshot, syncOpenEditor } from "$lib/server/euroOffice/commandService";
+} from "#lib/server/execution/deliverables.ts";
+import { documentKey } from "#lib/server/euroOffice/tokens.ts";
+import { requestSnapshot, syncOpenEditor } from "#lib/server/euroOffice/commandService.ts";
 import {
 	addSession,
 	BEFORE_ASSISTANT_LABEL,
@@ -34,8 +34,8 @@ import {
 	storeAssistantDeliverable,
 	workingAhead,
 } from "./liveDocument";
-import { readVersionBytes } from "$lib/server/euroOffice/store";
-import { makeOffice } from "$lib/server/euroOffice/testOoxml";
+import { readVersionBytes } from "#lib/server/euroOffice/store.ts";
+import { makeOffice } from "#lib/server/euroOffice/testOoxml.ts";
 
 const ENV = {
 	CHAT_EURO_OFFICE_URL: "https://office.test/ds",

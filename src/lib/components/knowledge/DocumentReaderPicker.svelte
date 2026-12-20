@@ -10,8 +10,8 @@
 	with…". Past chats are text and never extracted, so they have none.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import * as s from "$lib/components/overlay/styles";
+	import { m } from "#lib/paraglide/messages.js";
+	import * as s from "#lib/components/overlay/styles.ts";
 
 	interface Props {
 		id?: string;

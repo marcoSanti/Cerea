@@ -17,7 +17,7 @@ export const ACTIVE_GENERATIONS_CONTEXT_KEY = "activeGenerationsStore";
 
 /**
  * Statuses the live feed reports from the turn-state docs (see
- * $lib/types/TurnState): the two parked states, plus recent failures so the
+ * #lib/types/TurnState): the two parked states, plus recent failures so the
  * sidebar can flag a run that died while nobody was looking.
  */
 export type ParkedTurnStatus = "waiting" | "awaiting_input" | "failed";

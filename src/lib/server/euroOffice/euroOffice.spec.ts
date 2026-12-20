@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { strToU8, zipSync } from "fflate";
 
-vi.mock("$lib/server/config", () => ({
+vi.mock("#lib/server/config.ts", () => ({
 	config: new Proxy({} as Record<string, string>, { get: (_t, key: string) => process.env[key] }),
 }));
 vi.mock("$app/paths", () => ({ base: "/chat" }));
@@ -35,7 +35,7 @@ import {
 	versionFromIndex,
 } from "./health";
 import { isDocumentServerRoute, loggablePath } from "./hook";
-import { safeRequestFields } from "$lib/server/hooks/safeLogFields";
+import { safeRequestFields } from "#lib/server/hooks/safeLogFields.ts";
 import { makeOffice } from "./testOoxml";
 
 const SECRET = "s".repeat(48);

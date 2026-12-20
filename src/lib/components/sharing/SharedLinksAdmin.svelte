@@ -5,13 +5,13 @@
 -->
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import {
 		adminRevokeShare,
 		listAdminShares,
 		setAdminSharing,
 		type ShareLink,
-	} from "$lib/utils/shareLinks";
+	} from "#lib/utils/shareLinks.ts";
 	import SharedLinksList from "./SharedLinksList.svelte";
 
 	let links = $state<ShareLink[]>([]);

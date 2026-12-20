@@ -14,11 +14,11 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import { error } from "@sveltejs/kit";
 
-import { collections, ready } from "$lib/server/database";
-import { testRequest } from "$lib/server/__tests__/testRequest";
+import { collections, ready } from "#lib/server/database.ts";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
 
 let refuse = false;
-vi.mock("$lib/server/internalAuth", () => ({
+vi.mock("#lib/server/internalAuth.ts", () => ({
 	assertInternalRequest: () => {
 		if (refuse) error(401, "refused");
 	},

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { OpError } from "$lib/types/machineProtocol";
+import { OpError } from "#lib/types/machineProtocol.ts";
 import { isSessionAlreadyGone, readableBackendMessage } from "./sessionRemoval";
 
 describe("isSessionAlreadyGone", () => {

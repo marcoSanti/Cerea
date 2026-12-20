@@ -1,17 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import { turnAwaitingInput } from "$lib/server/generation/turnState";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import { turnAwaitingInput } from "#lib/server/generation/turnState.ts";
 import {
 	MessageToolUpdateType,
 	MessageUpdateType,
 	type MessageSubAgentUpdate,
 	type MessageUpdate,
 	type SubAgentStatus,
-} from "$lib/types/MessageUpdate";
-import { ToolResultStatus } from "$lib/types/Tool";
-import type { PausedCard, PausedNestedRun, SubAgentRun } from "$lib/types/SubAgentRun";
+} from "#lib/types/MessageUpdate.ts";
+import { ToolResultStatus } from "#lib/types/Tool.ts";
+import type { PausedCard, PausedNestedRun, SubAgentRun } from "#lib/types/SubAgentRun.ts";
 import type { BuiltinTool, BuiltinToolContext } from "./types";
 import { isNestedAgentTool, type SubAgentCallAsk } from "./nestedAgent";
 import { openToolApprovalPrompt } from "./toolApproval";

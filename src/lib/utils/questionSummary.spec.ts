@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ElicitationField } from "$lib/types/McpElicitation";
+import type { ElicitationField } from "#lib/types/McpElicitation.ts";
 import { questionSummary } from "./questionSummary";
 
 const format: ElicitationField = {

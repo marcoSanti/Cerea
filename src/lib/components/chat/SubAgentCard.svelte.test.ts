@@ -6,7 +6,7 @@ import {
 	MessageUpdateType,
 	type MessageSubAgentUpdate,
 	type MessageToolUpdate,
-} from "$lib/types/MessageUpdate";
+} from "#lib/types/MessageUpdate.ts";
 
 const state = (over: Partial<MessageSubAgentUpdate> = {}): MessageSubAgentUpdate => ({
 	type: MessageUpdateType.SubAgent,

@@ -1,37 +1,37 @@
-import { endOnUserTurn } from "$lib/server/textGeneration/utils/endOnUserTurn";
+import { endOnUserTurn } from "#lib/server/textGeneration/utils/endOnUserTurn.ts";
 import type { OpenAI } from "openai";
-import type { SdkEffort } from "$lib/server/reasoningEffort";
+import type { SdkEffort } from "#lib/server/reasoningEffort.ts";
 import type {
 	ChatCompletionCreateParamsNonStreaming,
 	ChatCompletionCreateParamsStreaming,
 	ChatCompletionMessageParam,
 } from "openai/resources/chat/completions";
-import { withAdminInstructions } from "$lib/server/adminInstructions";
+import { withAdminInstructions } from "#lib/server/adminInstructions.ts";
 import { UNTRUSTED_SYSTEM_LINE } from "../untrusted";
-import { logger } from "$lib/server/logger";
-import type { McpToolMapping, OpenAiTool } from "$lib/server/mcp/tools";
-import type { McpServerConfig } from "$lib/server/mcp/httpClient";
-import { MessageToolUpdateType, MessageUpdateType } from "$lib/types/MessageUpdate";
-import { runsWithoutAsking } from "$lib/server/mcp/readOnlyTool";
+import { logger } from "#lib/server/logger.ts";
+import type { McpToolMapping, OpenAiTool } from "#lib/server/mcp/tools.ts";
+import type { McpServerConfig } from "#lib/server/mcp/httpClient.ts";
+import { MessageToolUpdateType, MessageUpdateType } from "#lib/types/MessageUpdate.ts";
+import { runsWithoutAsking } from "#lib/server/mcp/readOnlyTool.ts";
 import { recordNestedAgentCalls, type LoggedCall } from "./nestedAgentCallLog";
 import { executeToolCalls, type NormalizedToolCall } from "../mcp/toolInvocation";
 import {
 	createBrowserLeaseScope,
 	type BrowserLeaseScope,
-} from "$lib/server/browser/playwrightLease";
-import { createSchemaPreflightGuard } from "$lib/server/mcp/preflightGuard";
+} from "#lib/server/browser/playwrightLease.ts";
+import { createSchemaPreflightGuard } from "#lib/server/mcp/preflightGuard.ts";
 import { composeGuards, type ToolCallGuard } from "../mcp/toolGuard";
 import { functionToolCalls, parseToolArguments, withParseableArguments } from "../mcp/toolArgs";
 import { stripLoneSurrogates } from "../utils/loneSurrogates";
-import { classifyGatewayError, quotaNoticeForModel } from "$lib/server/gatewayErrors";
+import { classifyGatewayError, quotaNoticeForModel } from "#lib/server/gatewayErrors.ts";
 import { isRateLimitError, withUpstreamRetry } from "../utils/upstreamRetry";
 import type { BuiltinTool, BuiltinToolContext, BuiltinToolResult } from "./types";
 import { LOAD_TOOLS_TOOL_NAME } from "./loadToolsTool";
 import { toPrimitive } from "../mcp/toolParams";
-import { readCallReport, type CallReport } from "$lib/server/turnStats";
-import type { PausedNestedRun, SubAgentRun } from "$lib/types/SubAgentRun";
-import { isPlaywrightConfig } from "$lib/server/browser/playwrightHints";
-import type { ToolReviewer } from "$lib/types/ChatToolReview";
+import { readCallReport, type CallReport } from "#lib/server/turnStats.ts";
+import type { PausedNestedRun, SubAgentRun } from "#lib/types/SubAgentRun.ts";
+import { isPlaywrightConfig } from "#lib/server/browser/playwrightHints.ts";
+import type { ToolReviewer } from "#lib/types/ChatToolReview.ts";
 import { unattendedRefusalText } from "./unattendedRefusal";
 
 /**

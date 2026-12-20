@@ -1,41 +1,41 @@
-import { config, ready } from "$lib/server/config";
-import { logger } from "$lib/server/logger";
-import { registerMachineUpgrade } from "$lib/server/code/machineServer";
-import { startMachineRevalidationLoop } from "$lib/server/code/machines";
-import { startRelaySweepLoop } from "$lib/server/code/relay/tickets";
-import { warnIfRelayNeedsSingleReplica } from "$lib/server/code/relay/boot";
-import "$lib/server/code/scheduleAgentExecutor";
-import "$lib/server/schedules/chatScheduleExecutor";
-import { registerReviewTester } from "$lib/server/agentReview";
-import { makeReviewTester } from "$lib/server/review/tester";
-import { ScheduleRunner } from "$lib/server/schedules/scheduler";
-import { BackgroundTaskRunner } from "$lib/server/backgroundTasks/runner";
-import { ChatWakeRunner } from "$lib/server/code/chatWake";
-import { initExitHandler } from "$lib/server/exitHandler";
-import { assertModelModeValid } from "$lib/server/modelMode";
-import { assertOcrConfigValid } from "$lib/server/files/extractDocument";
-import { configuredBackend } from "$lib/server/fetching";
-import { checkAndRunMigrations } from "$lib/migrations/migrations";
-import { refreshConversationStats } from "$lib/jobs/refresh-conversation-stats";
-import { loadMcpServersOnStartup } from "$lib/server/mcp/registry";
-import { startCatalogRefresh } from "$lib/server/mcp/catalogCache";
-import { offeredEnvServers } from "$lib/server/mcp/deploymentModes";
-import { AbortedGenerations } from "$lib/server/abortedGenerations";
-import { GenerationReaper } from "$lib/server/generation/reaper";
-import { ParkedCallSweeper } from "$lib/server/generation/parkedSweeper";
-import { OrphanSweeper } from "$lib/server/knowledge/orphanSweep";
-import { failInterruptedIngests } from "$lib/server/knowledge/service";
-import { backfillApprovalResumes } from "$lib/server/generation/roundJoin";
-import { ToolApprovalSweeper } from "$lib/server/generation/toolApprovalSweeper";
-import { DeliverableReaper } from "$lib/server/execution/deliverables";
-import { adminTokenManager } from "$lib/server/adminToken";
-import { MetricsServer } from "$lib/server/metrics";
-import { logExecutionBackendAtBoot } from "$lib/server/codeExecution/backend";
-import { logSandboxAtBoot } from "$lib/server/sandbox/boot";
-import { logCloudAtBoot } from "$lib/server/sandbox/cloudBoot";
-import { startSandboxHealthWatch } from "$lib/server/codeExecution/sandboxHealth";
-import { logEuroOfficeAtBoot } from "$lib/server/euroOffice/config";
-import { euroOfficeHealth } from "$lib/server/euroOffice/health";
+import { config, ready } from "#lib/server/config.ts";
+import { logger } from "#lib/server/logger.ts";
+import { registerMachineUpgrade } from "#lib/server/code/machineServer.ts";
+import { startMachineRevalidationLoop } from "#lib/server/code/machines.ts";
+import { startRelaySweepLoop } from "#lib/server/code/relay/tickets.ts";
+import { warnIfRelayNeedsSingleReplica } from "#lib/server/code/relay/boot.ts";
+import "#lib/server/code/scheduleAgentExecutor.ts";
+import "#lib/server/schedules/chatScheduleExecutor.ts";
+import { registerReviewTester } from "#lib/server/agentReview.ts";
+import { makeReviewTester } from "#lib/server/review/tester.ts";
+import { ScheduleRunner } from "#lib/server/schedules/scheduler.ts";
+import { BackgroundTaskRunner } from "#lib/server/backgroundTasks/runner.ts";
+import { ChatWakeRunner } from "#lib/server/code/chatWake.ts";
+import { initExitHandler } from "#lib/server/exitHandler.ts";
+import { assertModelModeValid } from "#lib/server/modelMode.ts";
+import { assertOcrConfigValid } from "#lib/server/files/extractDocument.ts";
+import { configuredBackend } from "#lib/server/fetching/index.ts";
+import { checkAndRunMigrations } from "#lib/migrations/migrations.ts";
+import { refreshConversationStats } from "#lib/jobs/refresh-conversation-stats.ts";
+import { loadMcpServersOnStartup } from "#lib/server/mcp/registry.ts";
+import { startCatalogRefresh } from "#lib/server/mcp/catalogCache.ts";
+import { offeredEnvServers } from "#lib/server/mcp/deploymentModes.ts";
+import { AbortedGenerations } from "#lib/server/abortedGenerations.ts";
+import { GenerationReaper } from "#lib/server/generation/reaper.ts";
+import { ParkedCallSweeper } from "#lib/server/generation/parkedSweeper.ts";
+import { OrphanSweeper } from "#lib/server/knowledge/orphanSweep.ts";
+import { failInterruptedIngests } from "#lib/server/knowledge/service.ts";
+import { backfillApprovalResumes } from "#lib/server/generation/roundJoin.ts";
+import { ToolApprovalSweeper } from "#lib/server/generation/toolApprovalSweeper.ts";
+import { DeliverableReaper } from "#lib/server/execution/deliverables.ts";
+import { adminTokenManager } from "#lib/server/adminToken.ts";
+import { MetricsServer } from "#lib/server/metrics.ts";
+import { logExecutionBackendAtBoot } from "#lib/server/codeExecution/backend.ts";
+import { logSandboxAtBoot } from "#lib/server/sandbox/boot.ts";
+import { logCloudAtBoot } from "#lib/server/sandbox/cloudBoot.ts";
+import { startSandboxHealthWatch } from "#lib/server/codeExecution/sandboxHealth.ts";
+import { logEuroOfficeAtBoot } from "#lib/server/euroOffice/config.ts";
+import { euroOfficeHealth } from "#lib/server/euroOffice/health.ts";
 
 export async function initServer(): Promise<void> {
 	// Wait for config to be fully loaded
@@ -140,7 +140,7 @@ export async function initServer(): Promise<void> {
 	// (`probePlaywrightHealth`), never against this snapshot. Not awaited:
 	// a slow or absent renderer must not hold up the rest of boot.
 	if (configuredBackend() === "playwright") {
-		import("$lib/server/fetching/playwright")
+		import("#lib/server/fetching/playwright.ts")
 			.then((m) => m.probePlaywrightHealth())
 			.then((health) =>
 				logger.info(

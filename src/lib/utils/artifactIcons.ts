@@ -4,7 +4,7 @@
  * sets the size and colour (the icon carries no meaning on its own: the type
  * is always also given in words next to it).
  */
-import { fileExtensionOf, fileKindOf } from "$lib/utils/filePreview";
+import { fileExtensionOf, fileKindOf } from "#lib/utils/filePreview.ts";
 import LucideAppWindow from "~icons/lucide/app-window";
 import LucideAtom from "~icons/lucide/atom";
 import LucideCodeXml from "~icons/lucide/code-xml";

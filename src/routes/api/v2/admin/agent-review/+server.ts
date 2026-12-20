@@ -5,13 +5,13 @@
  */
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { z } from "zod";
-import { requireAdmin } from "$lib/server/admin";
-import { logger } from "$lib/server/logger";
+import { requireAdmin } from "#lib/server/admin.ts";
+import { logger } from "#lib/server/logger.ts";
 import {
 	autoPermissionsEnabled,
 	getDeploymentReviewEnabled,
 	setDeploymentReviewEnabled,
-} from "$lib/server/agentReview";
+} from "#lib/server/agentReview.ts";
 
 const body = z.object({ enabled: z.boolean() });
 

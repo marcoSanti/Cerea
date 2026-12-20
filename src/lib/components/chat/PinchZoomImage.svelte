@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { tap as hapticTap } from "$lib/utils/haptics";
+	import { tap as hapticTap } from "#lib/utils/haptics.ts";
 
 	interface Props {
 		src: string;

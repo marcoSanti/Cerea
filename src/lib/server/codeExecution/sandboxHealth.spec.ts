@@ -11,10 +11,10 @@ vi.mock("$env/dynamic/private", () => ({
 		SANDBOX_MANAGER_TOKEN: "tok",
 	},
 }));
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { warn, info, error: vi.fn(), debug: vi.fn() },
 }));
-vi.mock("$lib/server/sandbox/client", () => ({
+vi.mock("#lib/server/sandbox/client.ts", () => ({
 	SandboxClient: class {
 		async health() {
 			fake.calls++;

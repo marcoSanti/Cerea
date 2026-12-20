@@ -31,12 +31,12 @@
  */
 import { ObjectId } from "mongodb";
 
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import { dropMachineConnection } from "$lib/server/code/machines";
-import { legacyShares } from "$lib/server/legacyShares";
-import type { ProjectShare } from "$lib/types/Project";
-import type { VectorStoreShare } from "$lib/types/VectorStore";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import { dropMachineConnection } from "#lib/server/code/machines.ts";
+import { legacyShares } from "#lib/server/legacyShares.ts";
+import type { ProjectShare } from "#lib/types/Project.ts";
+import type { VectorStoreShare } from "#lib/types/VectorStore.ts";
 import { findStrays } from "./gatewayLogin";
 import {
 	type EraseContext,

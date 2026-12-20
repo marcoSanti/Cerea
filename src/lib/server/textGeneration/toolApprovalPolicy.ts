@@ -1,5 +1,5 @@
-import type { Conversation } from "$lib/types/Conversation";
-import type { Settings } from "$lib/types/Settings";
+import type { Conversation } from "#lib/types/Conversation.ts";
+import type { Settings } from "#lib/types/Settings.ts";
 
 /**
  * Resolves the one global tool-approval policy (ADR 0075) for a turn: chat

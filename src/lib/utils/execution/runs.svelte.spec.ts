@@ -41,7 +41,7 @@ const sessionMock = vi.hoisted(() => {
 	};
 });
 
-vi.mock("$lib/utils/execution/runtime", () => ({
+vi.mock("#lib/utils/execution/runtime.ts", () => ({
 	getExecutionSession: () => sessionMock,
 }));
 

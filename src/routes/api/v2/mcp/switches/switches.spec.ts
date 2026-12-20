@@ -6,23 +6,23 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 
 const env = vi.hoisted(() => ({ servers: [{ name: "search", url: "https://search.test/mcp" }] }));
-vi.mock("$lib/server/mcp/registry", () => ({ getMcpServers: () => env.servers }));
+vi.mock("#lib/server/mcp/registry.ts", () => ({ getMcpServers: () => env.servers }));
 // The servers on this person's own machines.
-vi.mock("$lib/server/mcp/local", () => ({
+vi.mock("#lib/server/mcp/local.ts", () => ({
 	localConnectorViews: async () => [
 		{ key: "local:mine:notes" },
 		{ key: "local:aaaaaaaaaaaaaaaaaaaaaaaa:cerea-files" },
 	],
 }));
 
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import {
 	baseKey,
 	isEnabled,
 	loadSwitches,
 	MAX_SWITCHES,
 	setPolicy,
-} from "$lib/server/mcp/deploymentModes";
+} from "#lib/server/mcp/deploymentModes.ts";
 import { PUT } from "./+server";
 
 const userId = new ObjectId();

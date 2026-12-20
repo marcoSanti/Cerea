@@ -11,20 +11,20 @@
 
 import { describe, expect, it, afterEach, beforeAll, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import { createTestLocals, createTestUser, type TestUser } from "./testHelpers";
-import { testRequest } from "$lib/server/__tests__/testRequest";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
 import { GET, POST } from "../../../../routes/api/v2/memory/+server";
 import { DELETE, PATCH } from "../../../../routes/api/v2/memory/[id]/+server";
-import type { MemoryView } from "$lib/types/Memory";
+import type { MemoryView } from "#lib/types/Memory.ts";
 
 // The deployment flag is read through the config proxy; mocked the way
 // misc.spec.ts mocks CHAT_KNOWLEDGE_ENABLED, so it is controllable per test
 // while everything else resolves through the real config.
 const configState = vi.hoisted(() => ({ memoryEnabled: undefined as boolean | undefined }));
 
-vi.mock("$lib/server/config", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("$lib/server/config")>();
+vi.mock("#lib/server/config.ts", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("#lib/server/config.ts")>();
 	return {
 		...actual,
 		get config() {

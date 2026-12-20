@@ -1,11 +1,11 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
 
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import { mergeChatUsers } from "./mergeChatUsers";
 import { USER_KEYED_COLLECTIONS } from "./userKeyedCollections";
-import { removeBlobs } from "$lib/server/blobs/testing";
-import { findBlobs, putBlob } from "$lib/server/blobs/testing";
+import { removeBlobs } from "#lib/server/blobs/testing.ts";
+import { findBlobs, putBlob } from "#lib/server/blobs/testing.ts";
 
 async function insertUser() {
 	const doc = {

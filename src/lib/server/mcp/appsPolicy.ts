@@ -18,8 +18,8 @@
  * Fails closed: anything unreadable, unknown or not theirs is false.
  */
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
 import { appsMode } from "./appsMode";
 import { baseKey, connectorKey } from "./deploymentModes";
 import { usableBy } from "./connectors";

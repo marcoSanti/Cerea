@@ -13,15 +13,15 @@ const { state, writeMock, listMock } = vi.hoisted(() => ({
 	listMock: vi.fn(),
 }));
 
-vi.mock("$lib/server/admin", () => ({
+vi.mock("#lib/server/admin.ts", () => ({
 	requireAdmin: vi.fn(async () => {
 		if (!state.admin) throw Object.assign(new Error("forbidden"), { status: 403 });
 		return { email: "admin@example.org", isAdmin: true };
 	}),
 }));
 // Knowledge bases are off here: nothing in this route may need them.
-vi.mock("$lib/server/knowledgeEnabled", () => ({ knowledgeEnabled: () => false }));
-vi.mock("$lib/server/transcription", () => ({
+vi.mock("#lib/server/knowledgeEnabled.ts", () => ({ knowledgeEnabled: () => false }));
+vi.mock("#lib/server/transcription.ts", () => ({
 	resolveTranscription: (o: {
 		storedModel: string | null;
 		envModel: string | null;

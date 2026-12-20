@@ -11,7 +11,7 @@ const state = vi.hoisted(() => ({
 	defaultDevice: undefined as string | undefined,
 }));
 
-vi.mock("$lib/server/codeEnabled", () => ({ localConnectorsEnabled: () => true }));
+vi.mock("#lib/server/codeEnabled.ts", () => ({ localConnectorsEnabled: () => true }));
 vi.mock("./registry", () => ({ getMcpServers: () => [] }));
 vi.mock("./local", async (orig) => ({
 	...(await orig<typeof import("./local")>()),
@@ -24,11 +24,11 @@ vi.mock("./local", async (orig) => ({
 		unavailable: [],
 	}),
 }));
-vi.mock("$lib/server/browser/machineChoice", () => ({
+vi.mock("#lib/server/browser/machineChoice.ts", () => ({
 	mongoChoiceStore: { defaultDevice: async () => state.defaultDevice },
 }));
 
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import { mcpLocalsFor } from "./selection";
 import { setSwitch, isDefaultOn } from "./deploymentModes";
 import { localConnectorId } from "./localUrl";

@@ -1,16 +1,16 @@
-import { withArtifactEdits } from "$lib/server/artifactEdits/rows";
+import { withArtifactEdits } from "#lib/server/artifactEdits/rows.ts";
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import { collectArtifacts } from "$lib/utils/artifacts";
-import type { Message } from "$lib/types/Message";
-import type { User } from "$lib/types/User";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import { collectArtifacts } from "#lib/utils/artifacts.ts";
+import type { Message } from "#lib/types/Message.ts";
+import type { User } from "#lib/types/User.ts";
 import {
 	SHARE_EXPIRY_DAYS,
 	type SharedArtifact,
 	type SharedSnapshot,
 	type ShareAudience,
-} from "$lib/types/SharedArtifact";
+} from "#lib/types/SharedArtifact.ts";
 import { hashShareToken, newShareToken, SHARE_TOKEN_PATTERN } from "./tokens";
 import { sharingEnabled } from "./settings";
 

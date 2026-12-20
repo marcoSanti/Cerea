@@ -7,9 +7,9 @@
 import { ObjectId } from "mongodb";
 import type { OpenAI } from "openai";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { collections, ready } from "$lib/server/database";
-import { cleanupTestData, createTestUser } from "$lib/server/api/__tests__/testHelpers";
-import { saveGrant } from "$lib/server/schedules/grants";
+import { collections, ready } from "#lib/server/database.ts";
+import { cleanupTestData, createTestUser } from "#lib/server/api/__tests__/testHelpers.ts";
+import { saveGrant } from "#lib/server/schedules/grants.ts";
 
 const flags = vi.hoisted(() => ({
 	max: 3,
@@ -20,40 +20,40 @@ const flags = vi.hoisted(() => ({
 	turn: vi.fn(),
 	notify: vi.fn(async () => ({})),
 }));
-vi.mock("$lib/server/backgroundTasks/limits", () => ({
+vi.mock("#lib/server/backgroundTasks/limits.ts", () => ({
 	maxRunningTasksPerUser: () => flags.max,
 	backgroundTasksEnabled: () => true,
 	DEFAULT_MAX_RUNNING_TASKS_PER_USER: 3,
 }));
-vi.mock("$lib/server/schedules/chatTurn", async (original) => ({
-	...(await original<typeof import("$lib/server/schedules/chatTurn")>()),
+vi.mock("#lib/server/schedules/chatTurn.ts", async (original) => ({
+	...(await original<typeof import("#lib/server/schedules/chatTurn.ts")>()),
 	backgroundToken: async () => flags.token,
 }));
-vi.mock("$lib/server/mcp/httpClient", async (original) => ({
-	...(await original<typeof import("$lib/server/mcp/httpClient")>()),
+vi.mock("#lib/server/mcp/httpClient.ts", async (original) => ({
+	...(await original<typeof import("#lib/server/mcp/httpClient.ts")>()),
 	callMcpTool: async () => {
 		throw new Error(flags.mcpError);
 	},
 }));
-vi.mock("$lib/server/mcp/clientPool", () => ({ getClient: async () => ({}) }));
-vi.mock("$lib/server/push/notify", () => ({ notifyUser: flags.notify }));
+vi.mock("#lib/server/mcp/clientPool.ts", () => ({ getClient: async () => ({}) }));
+vi.mock("#lib/server/push/notify.ts", () => ({ notifyUser: flags.notify }));
 vi.mock("../../../routes/conversation/[id]/+server", () => ({
 	POST: (event: unknown) => flags.turn(event),
 }));
 vi.mock("../../../routes/conversation/+server", () => ({ POST: vi.fn() }));
 
 const { createBackgroundTaskTools } =
-	await import("$lib/server/textGeneration/builtinTools/backgroundTaskTools");
+	await import("#lib/server/textGeneration/builtinTools/backgroundTaskTools.ts");
 const { recoverTasks, abortRunsOf, BACKGROUND_REFUSED, CONNECTOR_AUTH_FAILURE } =
 	await import("./runner");
 const { deleteConversationTasks, markInterrupted, finishRun, listTasks, takePending } =
 	await import("./store");
-const { runDueWakes, wakeHeader, wakeParent } = await import("$lib/server/code/chatWake");
-import type { NestedAgentDeps } from "$lib/server/textGeneration/builtinTools/nestedAgent";
+const { runDueWakes, wakeHeader, wakeParent } = await import("#lib/server/code/chatWake.ts");
+import type { NestedAgentDeps } from "#lib/server/textGeneration/builtinTools/nestedAgent.ts";
 import type {
 	BuiltinTool,
 	BuiltinToolContext,
-} from "$lib/server/textGeneration/builtinTools/types";
+} from "#lib/server/textGeneration/builtinTools/types.ts";
 
 type Person = Awaited<ReturnType<typeof createTestUser>>;
 let person: Person;
@@ -485,7 +485,7 @@ describe("the background grant", () => {
 		const conversationId = await seedConversation();
 		const { startRun } = await import("./runner");
 		const { createTask } = await import("./store");
-		const { NEEDS_GRANT } = await import("$lib/server/schedules/grants");
+		const { NEEDS_GRANT } = await import("#lib/server/schedules/grants.ts");
 		const { openai, requests } = scripted([{ content: "Answer." }]);
 		const created = await createTask({
 			userId: person.user._id,
@@ -903,7 +903,7 @@ describe("task_send", () => {
 		const id = idOf(text(await start.execute({ task: "A job to finish" }, ctxFor(conversationId))));
 		await until(async () => (await stateOf(id)) === "done");
 		const before = requests.length;
-		const { NEEDS_GRANT } = await import("$lib/server/schedules/grants");
+		const { NEEDS_GRANT } = await import("#lib/server/schedules/grants.ts");
 
 		flags.token = { ok: false, reason: "missing", message: "x" };
 		text(await send.execute({ task_id: id, message: "Once more please" }, ctxFor(conversationId)));

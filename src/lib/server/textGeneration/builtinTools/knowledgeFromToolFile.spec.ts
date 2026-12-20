@@ -9,13 +9,13 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 
-vi.mock("$lib/server/knowledgeEnabled", () => ({ knowledgeEnabled: () => true }));
-vi.mock("$lib/server/knowledge/deleteDerived", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/server/knowledge/deleteDerived")>()),
+vi.mock("#lib/server/knowledgeEnabled.ts", () => ({ knowledgeEnabled: () => true }));
+vi.mock("#lib/server/knowledge/deleteDerived.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/server/knowledge/deleteDerived.ts")>()),
 	deleteDerived: vi.fn(async () => undefined),
 }));
-vi.mock("$lib/server/files/extractDocument", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/server/files/extractDocument")>()),
+vi.mock("#lib/server/files/extractDocument.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/server/files/extractDocument.ts")>()),
 	resolveExtractorModel: async () => "reader",
 }));
 vi.mock("./conversationFiles", async (importOriginal) => ({
@@ -23,13 +23,13 @@ vi.mock("./conversationFiles", async (importOriginal) => ({
 	branchOfCall: async () => undefined,
 }));
 
-import { collections, ready } from "$lib/server/database";
-import { cleanupTestData, createTestUser } from "$lib/server/api/__tests__/testHelpers";
-import { removeBlobs } from "$lib/server/blobs/testing";
-import { knowledgeWriteTargets } from "$lib/server/knowledge/assistantFiles";
-import { ingestQueue } from "$lib/server/knowledge/service";
-import { saveResultFiles } from "$lib/server/mcp/resultFiles";
-import { tinyXlsx } from "$lib/server/mcp/resultFilesFixtures";
+import { collections, ready } from "#lib/server/database.ts";
+import { cleanupTestData, createTestUser } from "#lib/server/api/__tests__/testHelpers.ts";
+import { removeBlobs } from "#lib/server/blobs/testing.ts";
+import { knowledgeWriteTargets } from "#lib/server/knowledge/assistantFiles.ts";
+import { ingestQueue } from "#lib/server/knowledge/service.ts";
+import { saveResultFiles } from "#lib/server/mcp/resultFiles.ts";
+import { tinyXlsx } from "#lib/server/mcp/resultFilesFixtures.ts";
 import {
 	ADD_KNOWLEDGE_FILE_TOOL_NAME,
 	REPLACE_KNOWLEDGE_FILE_TOOL_NAME,

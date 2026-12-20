@@ -3,15 +3,15 @@ import { error, json } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
 import type { RequestHandler } from "./$types";
-import { authCondition } from "$lib/server/auth";
-import { collections } from "$lib/server/database";
-import { attachmentDisposition } from "$lib/server/files/contentDisposition";
-import { openWithheldFile } from "$lib/server/files/downloadFile";
+import { authCondition } from "#lib/server/auth.ts";
+import { collections } from "#lib/server/database.ts";
+import { attachmentDisposition } from "#lib/server/files/contentDisposition.ts";
+import { openWithheldFile } from "#lib/server/files/downloadFile.ts";
 import {
 	assertGestureRequest,
 	consumeWithheldDownloadToken,
 	mintWithheldDownloadToken,
-} from "$lib/server/files/withheldDownloadToken";
+} from "#lib/server/files/withheldDownloadToken.ts";
 import { Readable } from "node:stream";
 
 /**

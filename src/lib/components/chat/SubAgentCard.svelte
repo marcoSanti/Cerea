@@ -11,10 +11,13 @@
 	after a reload and on the server.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import type { MessageSubAgentUpdate, MessageToolUpdate } from "$lib/types/MessageUpdate";
-	import { isMessageToolErrorUpdate, isMessageToolResultUpdate } from "$lib/utils/messageUpdates";
-	import { ToolResultStatus } from "$lib/types/Tool";
+	import { m } from "#lib/paraglide/messages.js";
+	import type { MessageSubAgentUpdate, MessageToolUpdate } from "#lib/types/MessageUpdate.ts";
+	import {
+		isMessageToolErrorUpdate,
+		isMessageToolResultUpdate,
+	} from "#lib/utils/messageUpdates.ts";
+	import { ToolResultStatus } from "#lib/types/Tool.ts";
 	import LucideChevronRight from "~icons/lucide/chevron-right";
 	import LucideCheck from "~icons/lucide/check";
 	import LucideX from "~icons/lucide/x";
@@ -23,7 +26,7 @@
 	import LucideSearch from "~icons/lucide/search";
 	import MarkdownRenderer from "./MarkdownRenderer.svelte";
 	import { page } from "$app/state";
-	import { moveSubAgentToBackground } from "$lib/backgroundTasksApi";
+	import { moveSubAgentToBackground } from "#lib/backgroundTasksApi.ts";
 	import LucideListChecks from "~icons/lucide/list-checks";
 
 	interface Props {

@@ -1,14 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { page as browserPage } from "vitest/browser";
-import { renderWithApp, unmountRendered } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp, unmountRendered } from "#lib/components/__tests__/renderWithApp.ts";
 import AgentView from "./AgentView.svelte";
-import { sidePane } from "$lib/stores/sidePane.svelte";
-import { codeDeviceList } from "$lib/stores/codeDeviceList.svelte";
-import { MessageToolUpdateType, MessageUpdateType } from "$lib/types/MessageUpdate";
-import { ToolResultStatus } from "$lib/types/Tool";
-import type { AgentStreamUpdate } from "$lib/types/CodeAgent";
-import { CodeApiError } from "$lib/codeApi";
-import { clearTranscripts } from "$lib/stores/agentTranscriptCache";
+import { sidePane } from "#lib/stores/sidePane.svelte.ts";
+import { codeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
+import { MessageToolUpdateType, MessageUpdateType } from "#lib/types/MessageUpdate.ts";
+import { ToolResultStatus } from "#lib/types/Tool.ts";
+import type { AgentStreamUpdate } from "#lib/types/CodeAgent.ts";
+import { CodeApiError } from "#lib/codeApi.ts";
+import { clearTranscripts } from "#lib/stores/agentTranscriptCache.ts";
 
 /**
  * An agent shows the user a file (`show_user`): the transcript carries a card
@@ -32,7 +32,7 @@ vi.mock("$env/dynamic/public", () => ({
 	env: { PUBLIC_APP_ASSETS: "chatui", PUBLIC_APP_NAME: "chat-ui" },
 }));
 
-vi.mock("$lib/codeAgentStream", () => ({
+vi.mock("#lib/codeAgentStream.ts", () => ({
 	agentStreamUrl: () => "",
 	async *codeAgentStream(_device: string, _agent: string, signal: AbortSignal) {
 		await new Promise<void>((resolve) => {
@@ -51,8 +51,8 @@ vi.mock("$lib/codeAgentStream", () => ({
 	},
 }));
 
-vi.mock("$lib/codeApi", async (importOriginal) => {
-	const original = await importOriginal<typeof import("$lib/codeApi")>();
+vi.mock("#lib/codeApi.ts", async (importOriginal) => {
+	const original = await importOriginal<typeof import("#lib/codeApi.ts")>();
 	return {
 		...original,
 		getAgent: async () => ({

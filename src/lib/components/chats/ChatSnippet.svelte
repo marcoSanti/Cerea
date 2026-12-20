@@ -5,7 +5,7 @@
 	matches are (`contentSearch.ts`); this only draws it.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 
 	interface Props {
 		snippet: { text: string; spans: [number, number][]; from: "user" | "assistant" };

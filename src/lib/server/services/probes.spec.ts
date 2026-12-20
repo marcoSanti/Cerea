@@ -30,11 +30,13 @@ const h = vi.hoisted(() => ({
 	},
 }));
 
-vi.mock("$lib/server/config", () => ({
+vi.mock("#lib/server/config.ts", () => ({
 	config: new Proxy(h.cfg, { get: (t, k) => t[k as string] }),
 }));
-vi.mock("$lib/server/logger", () => ({ logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn() } }));
-vi.mock("$lib/server/database", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
+	logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn() },
+}));
+vi.mock("#lib/server/database.ts", () => ({
 	collections: {
 		knowledgeConfig: { findOne: async () => h.knowledge },
 		mcpConnectors: { find: () => ({ toArray: async () => h.connectors }) },
@@ -42,11 +44,11 @@ vi.mock("$lib/server/database", () => ({
 		blobStore: h.blob,
 	},
 }));
-vi.mock("$lib/server/knowledgeEnabled", () => ({ knowledgeEnabled: () => h.state.knowledgeOn }));
-vi.mock("$lib/server/webSearch/config", () => ({ envWebSearchModel: () => h.state.searchEnv }));
-vi.mock("$lib/server/imageGeneration", async () => {
+vi.mock("#lib/server/knowledgeEnabled.ts", () => ({ knowledgeEnabled: () => h.state.knowledgeOn }));
+vi.mock("#lib/server/webSearch/config.ts", () => ({ envWebSearchModel: () => h.state.searchEnv }));
+vi.mock("#lib/server/imageGeneration.ts", async () => {
 	const real = await vi
-		.importActual<typeof import("$lib/server/imageGeneration")>("$lib/server/imageGeneration")
+		.importActual<typeof import("#lib/server/imageGeneration.ts")>("#lib/server/imageGeneration.ts")
 		.catch(() => null);
 	return {
 		resolveImage: real?.resolveImage,
@@ -54,9 +56,9 @@ vi.mock("$lib/server/imageGeneration", async () => {
 		storedImageModel: async () => h.state.image,
 	};
 });
-vi.mock("$lib/server/transcription", async () => {
+vi.mock("#lib/server/transcription.ts", async () => {
 	const real = await vi
-		.importActual<typeof import("$lib/server/transcription")>("$lib/server/transcription")
+		.importActual<typeof import("#lib/server/transcription.ts")>("#lib/server/transcription.ts")
 		.catch(() => null);
 	return {
 		resolveTranscription: real?.resolveTranscription,
@@ -64,32 +66,34 @@ vi.mock("$lib/server/transcription", async () => {
 		storedTranscriptionModel: async () => h.state.voice,
 	};
 });
-vi.mock("$lib/server/documents/client", () => ({
+vi.mock("#lib/server/documents/client.ts", () => ({
 	isDocumentsConfigured: () => h.state.docsConfigured,
 	getCapabilities: async () => h.state.caps,
 }));
-vi.mock("$lib/server/office/gotenberg", () => ({ gotenbergUrl: () => h.state.gotenberg }));
-vi.mock("$lib/server/euroOffice/config", () => ({ euroOfficeState: () => h.state.editor }));
-vi.mock("$lib/server/euroOffice/health", () => ({
+vi.mock("#lib/server/office/gotenberg.ts", () => ({ gotenbergUrl: () => h.state.gotenberg }));
+vi.mock("#lib/server/euroOffice/config.ts", () => ({ euroOfficeState: () => h.state.editor }));
+vi.mock("#lib/server/euroOffice/health.ts", () => ({
 	euroOfficeHealth: async () => h.state.editorHealth,
 }));
-vi.mock("$lib/server/fetching", () => ({ configuredBackend: () => h.state.backend }));
-vi.mock("$lib/server/fetching/playwright", () => ({
+vi.mock("#lib/server/fetching/index.ts", () => ({ configuredBackend: () => h.state.backend }));
+vi.mock("#lib/server/fetching/playwright.ts", () => ({
 	probePlaywrightHealth: async () => h.state.playwright,
 }));
-vi.mock("$lib/server/mcp/registry", () => ({
+vi.mock("#lib/server/mcp/registry.ts", () => ({
 	getMcpServers: () => new Array(h.state.mcpBase).fill({}),
 }));
-vi.mock("$lib/server/mcp/secretBox", () => ({ sealingAvailable: () => h.state.sealing }));
-vi.mock("$lib/server/schedules/limits", () => ({ schedulesEnabled: () => h.state.scheduleOn }));
-vi.mock("$lib/server/schedules/scheduler", () => ({
+vi.mock("#lib/server/mcp/secretBox.ts", () => ({ sealingAvailable: () => h.state.sealing }));
+vi.mock("#lib/server/schedules/limits.ts", () => ({ schedulesEnabled: () => h.state.scheduleOn }));
+vi.mock("#lib/server/schedules/scheduler.ts", () => ({
 	lastTickAt: () => h.state.tick,
 	TICK_MS: 30_000,
 }));
-vi.mock("$lib/server/browser/settings", () => ({ browserSettings: () => h.state.browser }));
-vi.mock("$lib/server/codeEnabled", () => ({ localConnectorsEnabled: () => h.state.localOn }));
-vi.mock("$lib/server/code/machines", () => ({ isMachineOnline: (id: string) => h.online.has(id) }));
-vi.mock("$lib/server/galopinDist", () => ({
+vi.mock("#lib/server/browser/settings.ts", () => ({ browserSettings: () => h.state.browser }));
+vi.mock("#lib/server/codeEnabled.ts", () => ({ localConnectorsEnabled: () => h.state.localOn }));
+vi.mock("#lib/server/code/machines.ts", () => ({
+	isMachineOnline: (id: string) => h.online.has(id),
+}));
+vi.mock("#lib/server/galopinDist.ts", () => ({
 	galopinDistDir: () => h.cfg.GALOPIN_DIST_DIR ?? "/nonexistent",
 	GALOPIN_BINARIES: ["galopin-linux-amd64", "galopin-linux-arm64"],
 	parseSha256Sums: (text: string) =>
@@ -100,17 +104,17 @@ vi.mock("$lib/server/galopinDist", () => ({
 				.map((l) => [l.split(/\s+/)[1], l.split(/\s+/)[0]])
 		),
 }));
-vi.mock("$lib/codeEnrollCommand", () => ({ OPENCODE_VERSION: "1.2.3" }));
-vi.mock("$lib/server/knowledge/extractorResolution", async () =>
-	vi.importActual("$lib/server/knowledge/extractorResolution")
+vi.mock("#lib/codeEnrollCommand.ts", () => ({ OPENCODE_VERSION: "1.2.3" }));
+vi.mock("#lib/server/knowledge/extractorResolution.ts", async () =>
+	vi.importActual("#lib/server/knowledge/extractorResolution.ts")
 );
-vi.mock("$lib/server/webSearch/resolution", async () =>
-	vi.importActual("$lib/server/webSearch/resolution")
+vi.mock("#lib/server/webSearch/resolution.ts", async () =>
+	vi.importActual("#lib/server/webSearch/resolution.ts")
 );
 
 import * as probes from "./probes";
 import { shortParam } from "./types";
-import { GALOPIN_LAST_CHANGED } from "$lib/utils/appVersion";
+import { GALOPIN_LAST_CHANGED } from "#lib/utils/appVersion.ts";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

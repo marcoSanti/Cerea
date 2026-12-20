@@ -1,15 +1,15 @@
 import type { RequestHandler } from "./$types";
-import { authCondition } from "$lib/server/auth";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import { MCP_APP_FILE_TOOL } from "$lib/server/execution/deliverables";
+import { authCondition } from "#lib/server/auth.ts";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import { MCP_APP_FILE_TOOL } from "#lib/server/execution/deliverables.ts";
 import {
 	DIAG_KINDS,
 	reduceSource,
 	reportAllowed,
 	pruneReports,
-} from "$lib/server/mcp/apps/diagReport";
-import { requireSameOriginJson } from "$lib/server/mcp/apps/sameOrigin";
+} from "#lib/server/mcp/apps/diagReport.ts";
+import { requireSameOriginJson } from "#lib/server/mcp/apps/sameOrigin.ts";
 import { error } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
 import { z } from "zod";

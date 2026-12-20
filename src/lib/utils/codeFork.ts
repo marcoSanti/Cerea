@@ -1,4 +1,4 @@
-import type { Message } from "$lib/types/Message";
+import type { Message } from "#lib/types/Message.ts";
 
 /**
  * Which assistant messages the /code panel may offer "Fork from here" on,

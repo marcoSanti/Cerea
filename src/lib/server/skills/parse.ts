@@ -10,8 +10,8 @@
  */
 
 import yaml from "js-yaml";
-import { logger } from "$lib/server/logger";
-import type { SkillFile } from "$lib/types/Skill";
+import { logger } from "#lib/server/logger.ts";
+import type { SkillFile } from "#lib/types/Skill.ts";
 
 export const SKILL_MAX_BODY_LINES = 500;
 export const SKILL_MAX_NAME_LENGTH = 64;

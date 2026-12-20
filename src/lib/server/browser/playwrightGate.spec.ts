@@ -24,7 +24,7 @@ import {
 	type PlaywrightState,
 	type UploadDeps,
 } from "./playwrightGate";
-import type { ResolvedFile } from "$lib/server/textGeneration/mcp/fileReferences";
+import type { ResolvedFile } from "#lib/server/textGeneration/mcp/fileReferences.ts";
 
 const SHOP = "https://shop.example.com/cart";
 

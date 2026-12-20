@@ -1,5 +1,5 @@
 import { browser } from "$app/environment";
-import type { ProjectView } from "$lib/types/Project";
+import type { ProjectView } from "#lib/types/Project.ts";
 
 /** One chat as the project folders list it. */
 export interface ProjectConversation {

@@ -1,7 +1,11 @@
 import type { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import { registerLockTarget, timing, type LockTarget } from "$lib/server/documents/live/turnLock";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import {
+	registerLockTarget,
+	timing,
+	type LockTarget,
+} from "#lib/server/documents/live/turnLock.ts";
 import { editorIsOpen } from "./store";
 
 /**

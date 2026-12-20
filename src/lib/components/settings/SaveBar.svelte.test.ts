@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import SaveBar from "./SaveBar.svelte";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 
 describe("SaveBar", () => {
 	it("is absent while nothing is unsaved, and says Unsaved changes · Discard · Save when something is", async () => {

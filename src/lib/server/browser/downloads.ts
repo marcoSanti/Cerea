@@ -13,11 +13,11 @@
  */
 
 import type { ObjectId } from "mongodb";
-import { logger } from "$lib/server/logger";
-import { writeAttachmentBytes } from "$lib/server/files/uploadFile";
-import { withheldMessage } from "$lib/server/files/downloadFile";
-import { safeFileName, savedNote, notSavedNote } from "$lib/server/mcp/resultFiles";
-import { MessageUpdateType, type MessageFileUpdate } from "$lib/types/MessageUpdate";
+import { logger } from "#lib/server/logger.ts";
+import { writeAttachmentBytes } from "#lib/server/files/uploadFile.ts";
+import { withheldMessage } from "#lib/server/files/downloadFile.ts";
+import { safeFileName, savedNote, notSavedNote } from "#lib/server/mcp/resultFiles.ts";
+import { MessageUpdateType, type MessageFileUpdate } from "#lib/types/MessageUpdate.ts";
 import { DEFAULT_MAX_FILE_BYTES, type DownloadResult } from "./contract";
 import { overLimit } from "./fileTransfer";
 import { browserFileMemory, fileMemoryBudget } from "./byteBudget";

@@ -5,16 +5,16 @@ import { describe, expect, it, vi } from "vitest";
 // Behind the Pystino stack the chat is built with APP_BASE=/chat, and the
 // upgrade reaches this handler below SvelteKit with the base still on the path.
 vi.mock("$app/paths", () => ({ base: "/chat" }));
-vi.mock("$lib/server/code/machineAuth", () => ({
+vi.mock("#lib/server/code/machineAuth.ts", () => ({
 	authenticateMachineRequest: vi.fn(async () => ({
 		ok: false,
 		status: 401,
 		message: "no bearer",
 	})),
 }));
-vi.mock("$lib/server/code/machines", () => ({ acceptMachineConnection: vi.fn() }));
+vi.mock("#lib/server/code/machines.ts", () => ({ acceptMachineConnection: vi.fn() }));
 const live = vi.hoisted(() => ({ handle: vi.fn() }));
-vi.mock("$lib/server/liveTranscriptionProxy", () => ({
+vi.mock("#lib/server/liveTranscriptionProxy.ts", () => ({
 	handleLiveTranscriptionUpgrade: live.handle,
 }));
 

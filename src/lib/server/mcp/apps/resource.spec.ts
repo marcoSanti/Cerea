@@ -26,14 +26,14 @@ vi.mock("../turnConnectors", () => ({
 	resolveConnectors: vi.fn(async () => ({ connectors: fake.connectors, blocked: [] })),
 }));
 vi.mock("../appsPolicy", () => ({ appsAllowedFor: fake.allowed }));
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
 const { readUiResource: read, McpAppError, resetUiResourceCache } = await import("./resource");
 const userId = new (await import("mongodb")).ObjectId();
 const readUiResource = (c: Parameters<typeof read>[0], uri: string) => read(c, uri, { userId });
-const { MAX_APP_HTML_BYTES } = await import("$lib/utils/mcpApp");
+const { MAX_APP_HTML_BYTES } = await import("#lib/utils/mcpApp.ts");
 
 const MIME = "text/html;profile=mcp-app";
 const URI = "ui://maps/view";

@@ -8,8 +8,8 @@ import { page } from "vitest/browser";
 import { writable } from "svelte/store";
 
 import MemoryManager from "./MemoryManager.svelte";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
-import type { MemoryView } from "$lib/types/Memory";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
+import type { MemoryView } from "#lib/types/Memory.ts";
 
 let memories: MemoryView[] = [];
 let calls: { url: string; method: string; body?: unknown }[] = [];

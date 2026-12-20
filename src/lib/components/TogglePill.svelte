@@ -10,7 +10,7 @@
 -->
 <script lang="ts">
 	import type { Snippet } from "svelte";
-	import { composerPillClass } from "$lib/components/composerPill";
+	import { composerPillClass } from "#lib/components/composerPill.ts";
 
 	interface Props {
 		pressed: boolean;

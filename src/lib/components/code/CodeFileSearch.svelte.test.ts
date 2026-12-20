@@ -4,7 +4,7 @@ import { userEvent } from "vitest/browser";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const api = vi.hoisted(() => ({ find: vi.fn(), grep: vi.fn() }));
-vi.mock("$lib/codeApi", () => ({
+vi.mock("#lib/codeApi.ts", () => ({
 	findWorkspaceFiles: api.find,
 	grepWorkspaceFiles: api.grep,
 }));

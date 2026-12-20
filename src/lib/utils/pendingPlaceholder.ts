@@ -1,4 +1,4 @@
-import type { Message } from "$lib/types/Message";
+import type { Message } from "#lib/types/Message.ts";
 
 /**
  * It fills the gap before the first token, so it must not appear when something on screen

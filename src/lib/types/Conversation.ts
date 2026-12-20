@@ -1,4 +1,4 @@
-import type { ReasoningEffort as Effort } from "$lib/utils/reasoningEfforts";
+import type { ReasoningEffort as Effort } from "#lib/utils/reasoningEfforts.ts";
 import type { ObjectId } from "mongodb";
 import type { Message } from "./Message";
 import type { PlanState } from "./Plan";

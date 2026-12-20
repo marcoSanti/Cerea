@@ -11,7 +11,7 @@
  * and the browser caches the answer.
  */
 import { base } from "$app/paths";
-import type { ToolAttachment } from "$lib/types/machineProtocol";
+import type { ToolAttachment } from "#lib/types/machineProtocol.ts";
 
 /** Per-image cap, the same as `files.read`'s image cap. */
 export const MAX_TOOL_IMAGE_BYTES = 8 * 1024 * 1024;

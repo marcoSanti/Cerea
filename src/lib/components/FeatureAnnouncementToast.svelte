@@ -1,12 +1,12 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { fade, fly } from "svelte/transition";
 	import { cubicOut } from "svelte/easing";
 	import { base } from "$app/paths";
 	import IconSparkles from "~icons/lucide/sparkles";
 	import IconArrowRight from "~icons/lucide/arrow-right";
 	import IconArrowUpRight from "~icons/lucide/arrow-up-right";
-	import type { FeatureAnnouncement } from "$lib/utils/featureAnnouncements";
+	import type { FeatureAnnouncement } from "#lib/utils/featureAnnouncements.ts";
 
 	interface Props {
 		announcement: FeatureAnnouncement;

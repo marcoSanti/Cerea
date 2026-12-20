@@ -17,7 +17,7 @@ const seen = vi.hoisted(() => ({
 	resumes: [] as { updates: { uuid?: string; subtype?: string }[] }[],
 }));
 
-vi.mock("$lib/server/textGeneration", () => ({
+vi.mock("#lib/server/textGeneration/index.ts", () => ({
 	async *textGeneration(ctx: {
 		conv: { messages: { id: string; updates?: { uuid?: string; subtype?: string }[] }[] };
 		messageId: string;
@@ -27,19 +27,19 @@ vi.mock("$lib/server/textGeneration", () => ({
 	},
 }));
 
-vi.mock("$lib/server/models", () => ({
+vi.mock("#lib/server/models.ts", () => ({
 	models: [{ id: "test/model", name: "test/model", parameters: {}, getEndpoint: async () => ({}) }],
 }));
 
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import { endRoundOnStop, sweepParkedCalls } from "./parkedSweeper";
 import { backfillApprovalResumes, deferDelayMs, otherParkedRows, roundBlocker } from "./roundJoin";
 import { sweepExpiredToolApprovals } from "./toolApprovalSweeper";
-import { submitElicitationAnswer } from "$lib/server/mcp/elicitation";
-import { resumeParkedToolCall } from "$lib/server/mcp/resumeElicitation";
+import { submitElicitationAnswer } from "#lib/server/mcp/elicitation.ts";
+import { resumeParkedToolCall } from "#lib/server/mcp/resumeElicitation.ts";
 import { turnAwaitingInput } from "./turnState";
-import type { ParkedCall } from "$lib/types/ParkedCall";
-import type { Generation } from "$lib/types/Generation";
+import type { ParkedCall } from "#lib/types/ParkedCall.ts";
+import type { Generation } from "#lib/types/Generation.ts";
 
 const MCP_UUID = "uuid-mcp";
 const CODE_UUID = "uuid-code";

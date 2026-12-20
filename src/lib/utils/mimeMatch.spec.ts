@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AUDIO_MIME_ALLOWLIST } from "$lib/constants/mime";
+import { AUDIO_MIME_ALLOWLIST } from "#lib/constants/mime.ts";
 import { fileMatchesAllowlist, mimeEssence, mimeMatchesAllowlist } from "./mimeMatch";
 
 describe("mimeMatchesAllowlist", () => {

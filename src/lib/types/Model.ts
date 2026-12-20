@@ -1,4 +1,4 @@
-import type { BackendModel } from "$lib/server/models";
+import type { BackendModel } from "#lib/server/models.ts";
 
 // Client-side model shape, mirroring the models LIST payload
 // (GETModelsResponse): `providers` and `parameters` are intentionally absent —

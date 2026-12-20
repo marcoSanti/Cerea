@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
-import type { User } from "$lib/types/User";
+import type { User } from "#lib/types/User.ts";
 import { findLoginUser, IssuerMismatchError } from "./loginIdentity";
 
 function fakeUsers(docs: Partial<User>[]) {

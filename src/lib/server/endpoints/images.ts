@@ -1,6 +1,6 @@
 import type { Metadata, Sharp } from "sharp";
 import sharp from "sharp";
-import type { MessageFile } from "$lib/types/Message";
+import type { MessageFile } from "#lib/types/Message.ts";
 import { z } from "zod";
 
 /** What the sum of one request's images (attachments and pictures of a round) may reach, decimal MB of files:

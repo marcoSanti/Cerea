@@ -1,5 +1,5 @@
-import type { ProcessedModel } from "$lib/server/models";
-import type { GETModelResponse, GETModelsResponse } from "$lib/server/api/types";
+import type { ProcessedModel } from "#lib/server/models.ts";
+import type { GETModelResponse, GETModelsResponse } from "#lib/server/api/types.ts";
 
 // API responses must never serialize a model object directly: the raw
 // ProcessedModel carries server-only configuration (an `endpoints` array that

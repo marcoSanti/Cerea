@@ -1,5 +1,5 @@
 import type { Collection } from "mongodb";
-import type { Settings } from "$lib/types/Settings";
+import type { Settings } from "#lib/types/Settings.ts";
 
 /**
  * Per-model system prompts were removed (they live on as custom models, which

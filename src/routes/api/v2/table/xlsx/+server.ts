@@ -5,9 +5,9 @@
  * content, never looked up by id) and answers the file.
  */
 import { error, json, type RequestHandler } from "@sveltejs/kit";
-import { logger } from "$lib/server/logger";
-import { DocumentsError, canCreateFormat, createDocument } from "$lib/server/documents/client";
-import { tableToXlsx } from "$lib/server/tables/xlsxSpec";
+import { logger } from "#lib/server/logger.ts";
+import { DocumentsError, canCreateFormat, createDocument } from "#lib/server/documents/client.ts";
+import { tableToXlsx } from "#lib/server/tables/xlsxSpec.ts";
 
 const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 const MAX_TABLE_CHARS = 8_000_000;

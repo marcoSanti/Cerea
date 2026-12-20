@@ -8,7 +8,7 @@
 
 import { describe, it, expect, beforeEach } from "vitest";
 import { get } from "svelte/store";
-import type { MCPServer } from "$lib/types/Tool";
+import type { MCPServer } from "#lib/types/Tool.ts";
 
 import * as store from "./mcpServers";
 import { allMcpServers, mcpServersLoaded, initWithServers } from "./mcpServers";

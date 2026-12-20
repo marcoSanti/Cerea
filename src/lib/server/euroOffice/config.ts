@@ -1,5 +1,5 @@
 import { base } from "$app/paths";
-import { config } from "$lib/server/config";
+import { config } from "#lib/server/config.ts";
 
 /**
  * The Euro-Office (ONLYOFFICE-compatible) Document Server Cerea is connected to, or null.

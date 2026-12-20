@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { onDestroy, onMount } from "svelte";
-	import { dataUrlBytes, openPdf, type PdfDocument } from "$lib/utils/pdfRender";
-	import { triggerBrowserDownload } from "$lib/utils/fileBytes";
+	import { dataUrlBytes, openPdf, type PdfDocument } from "#lib/utils/pdfRender.ts";
+	import { triggerBrowserDownload } from "#lib/utils/fileBytes.ts";
 	import LucideDownload from "~icons/lucide/download";
 	import LucideExternalLink from "~icons/lucide/external-link";
 

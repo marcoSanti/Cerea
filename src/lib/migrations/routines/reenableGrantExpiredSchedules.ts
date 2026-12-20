@@ -1,8 +1,8 @@
 import { ObjectId } from "mongodb";
 import type { Collection } from "mongodb";
-import type { Schedule } from "$lib/types/Schedule";
-import { nextOccurrence } from "$lib/server/schedules/recurrence";
-import { LEGACY_SIGN_IN_AGAIN } from "$lib/server/schedules/grants";
+import type { Schedule } from "#lib/types/Schedule.ts";
+import { nextOccurrence } from "#lib/server/schedules/recurrence.ts";
+import { LEGACY_SIGN_IN_AGAIN } from "#lib/server/schedules/grants.ts";
 
 export const MIGRATION_REENABLE_GRANT_EXPIRED = new ObjectId("6a0b5c2e9d3f4a1b8c7e6d50");
 

@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import type { MessagePlanUpdate } from "$lib/types/MessageUpdate";
+	import { m } from "#lib/paraglide/messages.js";
+	import type { MessagePlanUpdate } from "#lib/types/MessageUpdate.ts";
 	import LucideChevronRight from "~icons/lucide/chevron-right";
 	import PlanSteps from "./PlanSteps.svelte";
 

@@ -1,9 +1,9 @@
-import { m } from "$lib/paraglide/messages";
+import { m } from "#lib/paraglide/messages.js";
 import type {
 	ElicitationField,
 	ElicitationRequestPayload,
 	ElicitationValue,
-} from "$lib/types/McpElicitation";
+} from "#lib/types/McpElicitation.ts";
 
 const HEAD_MAX = 48;
 const ANSWER_MAX = 64;

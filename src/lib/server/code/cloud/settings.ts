@@ -16,8 +16,8 @@
  */
 import { env } from "$env/dynamic/private";
 import { base } from "$app/paths";
-import { config } from "$lib/server/config";
-import { cloudSettings } from "$lib/server/sandbox/cloudBoot";
+import { config } from "#lib/server/config.ts";
+import { cloudSettings } from "#lib/server/sandbox/cloudBoot.ts";
 
 /** The operator's switch: `CLOUD_ENVIRONMENTS` local or remote with a manager address and token (or the pre-0134 SANDBOX_MACHINES_ENABLED on a working SANDBOX manager). */
 export function machinesDeployed(): boolean {

@@ -2,8 +2,8 @@ import MarkdownRenderer from "./MarkdownRenderer.svelte";
 import { render } from "vitest-browser-svelte";
 import { page } from "vitest/browser";
 import { tick } from "svelte";
-import { getRunsStore } from "$lib/utils/execution/runs.svelte";
-import { chatRunKey } from "$lib/utils/execution/keys";
+import { getRunsStore } from "#lib/utils/execution/runs.svelte.ts";
+import { chatRunKey } from "#lib/utils/execution/keys.ts";
 
 import { describe, expect, it, vi } from "vitest";
 

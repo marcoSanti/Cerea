@@ -9,13 +9,13 @@
 	dialog does not touch the filesystem itself.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import Modal from "$lib/components/Modal.svelte";
+	import { m } from "#lib/paraglide/messages.js";
+	import Modal from "#lib/components/Modal.svelte";
 	import LucideCodeXml from "~icons/lucide/code-xml";
 	import LucideTriangleAlert from "~icons/lucide/triangle-alert";
-	import { createWorkspace } from "$lib/codeApi";
-	import type { CodeWorkspace } from "$lib/types/CodeAgent";
-	import * as s from "$lib/components/overlay/styles";
+	import { createWorkspace } from "#lib/codeApi.ts";
+	import type { CodeWorkspace } from "#lib/types/CodeAgent.ts";
+	import * as s from "#lib/components/overlay/styles.ts";
 
 	interface Props {
 		deviceId: string;

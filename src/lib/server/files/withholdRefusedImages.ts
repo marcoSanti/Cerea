@@ -1,8 +1,8 @@
-import { collections } from "$lib/server/database";
-import { routingRefusal } from "$lib/server/gatewayErrors";
-import { logger } from "$lib/server/logger";
-import type { Conversation } from "$lib/types/Conversation";
-import type { Message, MessageFile, WithheldByPrivacy } from "$lib/types/Message";
+import { collections } from "#lib/server/database.ts";
+import { routingRefusal } from "#lib/server/gatewayErrors.ts";
+import { logger } from "#lib/server/logger.ts";
+import type { Conversation } from "#lib/types/Conversation.ts";
+import type { Message, MessageFile, WithheldByPrivacy } from "#lib/types/Message.ts";
 
 /**
  * Mark one stored file withheld: on the stored bytes themselves (so every

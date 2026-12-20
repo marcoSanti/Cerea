@@ -2,8 +2,8 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 
-vi.mock("$lib/server/config", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("$lib/server/config")>();
+vi.mock("#lib/server/config.ts", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("#lib/server/config.ts")>();
 	return {
 		...actual,
 		config: new Proxy(actual.config, {
@@ -12,8 +12,8 @@ vi.mock("$lib/server/config", async (importOriginal) => {
 	};
 });
 
-import { collections, ready } from "$lib/server/database";
-import { appendReviewLog } from "$lib/server/agentReview";
+import { collections, ready } from "#lib/server/database.ts";
+import { appendReviewLog } from "#lib/server/agentReview.ts";
 import { GET } from "./+server";
 
 const alice = new ObjectId();

@@ -9,26 +9,26 @@ import { randomUUID } from "node:crypto";
 import { WebSocketServer } from "ws";
 import { ObjectId } from "mongodb";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { collections, ready } from "$lib/server/database";
-import { cleanupTestData, createTestUser } from "$lib/server/api/__tests__/testHelpers";
-import { testRequest } from "$lib/server/__tests__/testRequest";
-import { OpError } from "$lib/types/machineProtocol";
-import { acceptMachineConnection, isMachineOnline } from "$lib/server/code/machines";
-import type { MachinePrincipal } from "$lib/server/code/machineAuth";
+import { collections, ready } from "#lib/server/database.ts";
+import { cleanupTestData, createTestUser } from "#lib/server/api/__tests__/testHelpers.ts";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
+import { OpError } from "#lib/types/machineProtocol.ts";
+import { acceptMachineConnection, isMachineOnline } from "#lib/server/code/machines.ts";
+import type { MachinePrincipal } from "#lib/server/code/machineAuth.ts";
 import {
 	PATCH as devicesPATCH,
 	DELETE as devicesDELETE,
 } from "../../../routes/api/v2/code/devices/+server";
 import { FakeMachine, type FakeMachineOptions } from "../../../../tests/fake-machine";
-import { getExecutor } from "$lib/server/schedules/executors";
-import { runNow } from "$lib/server/schedules/scheduler";
-import { createSchedule, getSchedule, listRuns } from "$lib/server/schedules/store";
+import { getExecutor } from "#lib/server/schedules/executors.ts";
+import { runNow } from "#lib/server/schedules/scheduler.ts";
+import { createSchedule, getSchedule, listRuns } from "#lib/server/schedules/store.ts";
 import { runStamp } from "./scheduleAgentExecutor";
-import type { Schedule } from "$lib/types/Schedule";
+import type { Schedule } from "#lib/types/Schedule.ts";
 
 const flags = vi.hoisted(() => ({ codeAgents: true }));
-vi.mock("$lib/server/codeEnabled", async (original) => ({
-	...(await original<typeof import("$lib/server/codeEnabled")>()),
+vi.mock("#lib/server/codeEnabled.ts", async (original) => ({
+	...(await original<typeof import("#lib/server/codeEnabled.ts")>()),
 	codeAgentsEnabled: () => flags.codeAgents,
 	codeAgentsAllowedFor: async () => true,
 }));

@@ -1,4 +1,4 @@
-import { config } from "$lib/server/config";
+import { config } from "#lib/server/config.ts";
 
 /**
  * Models an administrator hid from users (Administration -> Assistant ->

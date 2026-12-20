@@ -1,13 +1,13 @@
 import { error, type RequestHandler } from "@sveltejs/kit";
-import { collections } from "$lib/server/database";
-import { authCondition } from "$lib/server/auth";
-import { config } from "$lib/server/config";
+import { collections } from "#lib/server/database.ts";
+import { authCondition } from "#lib/server/auth.ts";
+import { config } from "#lib/server/config.ts";
 import yazl from "yazl";
-import { downloadFile } from "$lib/server/files/downloadFile";
+import { downloadFile } from "#lib/server/files/downloadFile.ts";
 import mimeTypes from "mime-types";
-import { logger } from "$lib/server/logger";
-import { stripRedactionValues } from "$lib/server/turnStats";
-import { listOwnShares } from "$lib/server/sharing/shares";
+import { logger } from "#lib/server/logger.ts";
+import { stripRedactionValues } from "#lib/server/turnStats.ts";
+import { listOwnShares } from "#lib/server/sharing/shares.ts";
 
 export const GET: RequestHandler = async ({ locals }) => {
 	if (!locals.user) {

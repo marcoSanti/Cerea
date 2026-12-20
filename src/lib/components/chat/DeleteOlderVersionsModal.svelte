@@ -3,8 +3,8 @@
 	undone, and that the current version and any version with an active share link stay.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import Modal from "$lib/components/Modal.svelte";
+	import { m } from "#lib/paraglide/messages.js";
+	import Modal from "#lib/components/Modal.svelte";
 
 	interface Props {
 		/** How many older versions the panel can see; shown as the number that go. */

@@ -19,19 +19,19 @@
 	settled row whose roster entry has not moved serves its cache instead.
 -->
 <script lang="ts">
-	import { visibleInterval } from "$lib/utils/visibleInterval";
-	import { m } from "$lib/paraglide/messages";
-	import { setCodeExecutionDisabled } from "$lib/utils/execution/codeExecutionDisabled";
+	import { visibleInterval } from "#lib/utils/visibleInterval.ts";
+	import { m } from "#lib/paraglide/messages.js";
+	import { setCodeExecutionDisabled } from "#lib/utils/execution/codeExecutionDisabled.ts";
 	import { tick } from "svelte";
 	import type {
 		AgentStreamUpdate,
 		CodeSubagentAnchor,
 		CodeSubagentStatus,
-	} from "$lib/types/CodeAgent";
-	import type { Message } from "$lib/types/Message";
-	import { consumeAgentUpdates } from "$lib/utils/consumeAgentUpdates";
-	import { lastFailedTurnId } from "$lib/utils/generationState";
-	import ChatMessage from "$lib/components/chat/ChatMessage.svelte";
+	} from "#lib/types/CodeAgent.ts";
+	import type { Message } from "#lib/types/Message.ts";
+	import { consumeAgentUpdates } from "#lib/utils/consumeAgentUpdates.ts";
+	import { lastFailedTurnId } from "#lib/utils/generationState.ts";
+	import ChatMessage from "#lib/components/chat/ChatMessage.svelte";
 	import LucideChevronRight from "~icons/lucide/chevron-right";
 	import LucideUsers from "~icons/lucide/users";
 

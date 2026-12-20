@@ -18,7 +18,7 @@
 -->
 <script lang="ts">
 	import type { Snippet } from "svelte";
-	import { scrollWithin } from "$lib/utils/scrollWithin";
+	import { scrollWithin } from "#lib/utils/scrollWithin.ts";
 
 	export interface SettingsIndexItem {
 		/** The `id` of the group or section this link scrolls to. */

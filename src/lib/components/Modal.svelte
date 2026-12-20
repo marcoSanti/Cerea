@@ -5,8 +5,8 @@
 	import Portal from "./Portal.svelte";
 	import { browser } from "$app/environment";
 	import LucideX from "~icons/lucide/x";
-	import { DIALOG_SCRIM } from "$lib/components/overlay/styles";
-	import { tap } from "$lib/utils/haptics";
+	import { DIALOG_SCRIM } from "#lib/components/overlay/styles.ts";
+	import { tap } from "#lib/utils/haptics.ts";
 
 	interface Props {
 		width?: string;

@@ -1,5 +1,5 @@
-import { config } from "$lib/server/config";
-import { collections } from "$lib/server/database";
+import { config } from "#lib/server/config.ts";
+import { collections } from "#lib/server/database.ts";
 
 /**
  * How many versions of one artifact the deployment keeps (C122). 0 is unlimited.

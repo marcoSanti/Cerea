@@ -9,18 +9,18 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { ObjectId } from "mongodb";
 
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 const config: Record<string, string> = {};
-vi.mock("$lib/server/config", () => ({ config }));
-vi.mock("$lib/server/fetching", () => ({ configuredBackend: () => "direct" }));
+vi.mock("#lib/server/config.ts", () => ({ config }));
+vi.mock("#lib/server/fetching/index.ts", () => ({ configuredBackend: () => "direct" }));
 
 const db = vi.hoisted(() => ({
 	conversation: undefined as { messages: unknown[] } | undefined,
 	outputs: [] as Array<{ name: string; sha256: string; createdAt: Date; conversationId?: unknown }>,
 }));
-vi.mock("$lib/server/database", () => ({
+vi.mock("#lib/server/database.ts", () => ({
 	collections: {
 		conversations: { findOne: vi.fn(async () => db.conversation) },
 		users: { findOne: vi.fn(async () => null) },
@@ -54,14 +54,14 @@ const stored = vi.hoisted(() => ({
 	}>,
 	fail: undefined as string | undefined,
 }));
-vi.mock("$lib/server/files/downloadFile", () => ({
+vi.mock("#lib/server/files/downloadFile.ts", () => ({
 	downloadFile: vi.fn(async (sha: string, conv: { toString(): string } | string) => {
 		const bytes = stored.attachments.get(`${conv.toString()}:${sha}`);
 		if (!bytes) throw new Error("403");
 		return { type: "base64", name: sha, value: bytes.toString("base64"), mime: "x" };
 	}),
 }));
-vi.mock("$lib/server/execution/deliverables", () => ({
+vi.mock("#lib/server/execution/deliverables.ts", () => ({
 	markCurrentVersion: vi.fn(async () => undefined),
 	downloadDeliverable: vi.fn(async (_id: unknown, sha: string) => {
 		const buffer = stored.outputs.get(sha);
@@ -95,11 +95,11 @@ const {
 	DOC_CREATE_FROM_TEMPLATE_TOOL_NAME,
 } = await import("./documentTools");
 const { DOC_EDIT_TOOL_NAME, getEnabledBuiltinTools } = await import("./index");
-const { getCapabilities, resetCapabilitiesCache } = await import("$lib/server/documents/client");
+const { getCapabilities, resetCapabilitiesCache } = await import("#lib/server/documents/client.ts");
 const { MessageCodeExecutionUpdateType, MessageUpdateType } =
-	await import("$lib/types/MessageUpdate");
-import fixture from "$lib/server/documents/capabilities.fixture.json";
-import type { CreateFormat, DocumentCapabilities } from "$lib/server/documents/client";
+	await import("#lib/types/MessageUpdate.ts");
+import fixture from "#lib/server/documents/capabilities.fixture.json";
+import type { CreateFormat, DocumentCapabilities } from "#lib/server/documents/client.ts";
 
 const SECRET = "s3cret";
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";

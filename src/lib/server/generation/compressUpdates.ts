@@ -1,11 +1,11 @@
-import { logger } from "$lib/server/logger";
+import { logger } from "#lib/server/logger.ts";
 import {
 	MessageToolUpdateType,
 	MessageUpdateStatus,
 	MessageUpdateType,
 	type MessageStreamUpdate,
-} from "$lib/types/MessageUpdate";
-import type { Message } from "$lib/types/Message";
+} from "#lib/types/MessageUpdate.ts";
+import type { Message } from "#lib/types/Message.ts";
 
 /**
  * A conversation is one MongoDB document, and Mongo caps a document at 16MB.

@@ -2,7 +2,7 @@ import { createRawSnippet } from "svelte";
 import { describe, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import TreeBranch from "./TreeBranch.svelte";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 
 const child = createRawSnippet(() => ({ render: () => `<p data-testid="child">inside</p>` }));
 

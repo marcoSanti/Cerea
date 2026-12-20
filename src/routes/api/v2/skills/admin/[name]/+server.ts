@@ -8,10 +8,10 @@
  */
 
 import { error, json, type RequestHandler } from "@sveltejs/kit";
-import { collections } from "$lib/server/database";
-import { listAdminSkills } from "$lib/server/skills/service";
-import { adminDisabledSkillNames } from "$lib/server/skills/adminSkills";
-import { isParsedSkill, parseSkill } from "$lib/server/skills/parse";
+import { collections } from "#lib/server/database.ts";
+import { listAdminSkills } from "#lib/server/skills/service.ts";
+import { adminDisabledSkillNames } from "#lib/server/skills/adminSkills.ts";
+import { isParsedSkill, parseSkill } from "#lib/server/skills/parse.ts";
 
 function requireUser(locals: App.Locals) {
 	if (!locals.user) error(401, "Login required");

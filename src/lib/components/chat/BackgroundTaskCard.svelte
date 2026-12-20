@@ -16,9 +16,9 @@
 	not a panel.
 -->
 <script lang="ts">
-	import * as s from "$lib/components/overlay/styles";
-	import { m } from "$lib/paraglide/messages";
-	import type { MessageBackgroundTaskUpdate } from "$lib/types/MessageUpdate";
+	import * as s from "#lib/components/overlay/styles.ts";
+	import { m } from "#lib/paraglide/messages.js";
+	import type { MessageBackgroundTaskUpdate } from "#lib/types/MessageUpdate.ts";
 	import LucideUsers from "~icons/lucide/users";
 	import LucideChevronRight from "~icons/lucide/chevron-right";
 

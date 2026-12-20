@@ -9,9 +9,9 @@
 
 import { describe, it, expect, beforeAll, beforeEach } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
-import { MEMORY_BLOCK_MAX_CHARS, MEMORY_MAX_FACTS } from "$lib/types/Memory";
-import { fitMemoriesToBudget } from "$lib/utils/memoryBudget";
+import { collections, ready } from "#lib/server/database.ts";
+import { MEMORY_BLOCK_MAX_CHARS, MEMORY_MAX_FACTS } from "#lib/types/Memory.ts";
+import { fitMemoriesToBudget } from "#lib/utils/memoryBudget.ts";
 import {
 	buildMemoryBlock,
 	deleteMemory,

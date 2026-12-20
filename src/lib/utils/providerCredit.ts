@@ -32,7 +32,7 @@ export function parseProviderRefusal(message: string | null | undefined): Provid
 	return null;
 }
 
-import type { PickerModel } from "$lib/utils/modelEffortPicker";
+import type { PickerModel } from "#lib/utils/modelEffortPicker.ts";
 
 /** What the card needs to offer another model: the composer picker's own data, and where a pick goes. */
 export interface ProviderRecovery {

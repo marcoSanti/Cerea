@@ -17,10 +17,10 @@ import { describe, expect, it, vi } from "vitest";
 
 const url = process.env.TEST_GOTENBERG_URL;
 
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
-vi.mock("$lib/server/config", () => ({
+vi.mock("#lib/server/config.ts", () => ({
 	config: { CHAT_GOTENBERG_URL: process.env.TEST_GOTENBERG_URL },
 }));
 

@@ -1,7 +1,7 @@
 /**
  * The one place the machine's normalized shapes become the panel's frames.
  *
- * The wire vocabulary (`$lib/types/machineProtocol.ts`) tells a part's role
+ * The wire vocabulary (`#lib/types/machineProtocol.ts`) tells a part's role
  * directly (`Part.role`), so no status inference is needed to tell a
  * user echo from an assistant token — the mapping here is a pure function of
  * one part or event at a time. The one place that still needs a sliver of
@@ -17,8 +17,8 @@
  * its later live tail render identically.
  */
 
-import { LOOP_STOPPED_REASON } from "$lib/utils/generationState";
-import { THINK_CLOSE, THINK_OPEN } from "$lib/utils/thinkTags";
+import { LOOP_STOPPED_REASON } from "#lib/utils/generationState.ts";
+import { THINK_CLOSE, THINK_OPEN } from "#lib/utils/thinkTags.ts";
 import {
 	MessageElicitationUpdateType,
 	MessageToolUpdateType,
@@ -31,14 +31,14 @@ import {
 	type MessageToolErrorUpdate,
 	type MessageToolResultUpdate,
 	type MessageTurnStateUpdate,
-} from "$lib/types/MessageUpdate";
+} from "#lib/types/MessageUpdate.ts";
 import type {
 	AgentCompactionUpdate,
 	AgentMessageBoundaryUpdate,
 	AgentStreamUpdate,
 	AgentUsageUpdate,
-} from "$lib/types/CodeAgent";
-import { ToolResultStatus, type ToolResult } from "$lib/types/Tool";
+} from "#lib/types/CodeAgent.ts";
+import { ToolResultStatus, type ToolResult } from "#lib/types/Tool.ts";
 import type {
 	Envelope,
 	NormalizedEvent,
@@ -51,13 +51,13 @@ import type {
 	ToolAttachment,
 	Transcript,
 	Usage,
-} from "$lib/types/machineProtocol";
+} from "#lib/types/machineProtocol.ts";
 import { usableAttachments, type ToolImageUrl } from "./toolImages";
-import { normalizePresented, presentedName, type PresentedFile } from "$lib/utils/presentedFile";
-import type { ElicitationValue } from "$lib/types/McpElicitation";
-import { isAskHeld, reviewNoteFor } from "$lib/server/review/wording";
-import { isRelayAsk, relayRequest } from "$lib/server/code/relay/views";
-import { permissionToElicitation, questionToElicitation } from "$lib/utils/codeInboxCards";
+import { normalizePresented, presentedName, type PresentedFile } from "#lib/utils/presentedFile.ts";
+import type { ElicitationValue } from "#lib/types/McpElicitation.ts";
+import { isAskHeld, reviewNoteFor } from "#lib/server/review/wording.ts";
+import { isRelayAsk, relayRequest } from "#lib/server/code/relay/views.ts";
+import { permissionToElicitation, questionToElicitation } from "#lib/utils/codeInboxCards.ts";
 
 /**
  * The plan revision counter, per session. A module-wide counter was shared
@@ -536,7 +536,7 @@ export function permissionRequestToUpdate(
 	request: PermissionRequest,
 	child?: ChildContext
 ): MessageElicitationRequestUpdate {
-	// The card payload lives in `$lib/utils/codeInboxCards` (shared with the
+	// The card payload lives in `#lib/utils/codeInboxCards.ts` (shared with the
 	// Needs-you inbox) — this stays a thin wrap so the stream and the inbox
 	// can never drift apart.
 	return {
@@ -584,7 +584,7 @@ export function permissionResolvedToUpdate(
  * wants the chosen labels back verbatim, and this is what
  * `AskQuestion.svelte`'s own submit already collects into `content[name]`.
  *
- * The card payload lives in `$lib/utils/codeInboxCards` (shared with the
+ * The card payload lives in `#lib/utils/codeInboxCards.ts` (shared with the
  * Needs-you inbox) — this stays a thin wrap so the stream and the inbox
  * can never drift apart. */
 export function questionRequestedToUpdate(

@@ -9,18 +9,18 @@ const { state } = vi.hoisted(() => ({
 	},
 }));
 
-vi.mock("$lib/server/admin", () => ({
+vi.mock("#lib/server/admin.ts", () => ({
 	requireAdmin: vi.fn(async () => {
 		if (!state.admin) throw Object.assign(new Error("forbidden"), { status: 403 });
 		return { email: "admin@example.org", isAdmin: true };
 	}),
 }));
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 // The config store keeps the value `set` saved and answers reads from it, as
 // the real manager's in-memory copy does: a save is what the next read sees.
-vi.mock("$lib/server/config", () => ({
+vi.mock("#lib/server/config.ts", () => ({
 	config: new Proxy({} as Record<string, unknown>, {
 		get(_target, key: string) {
 			if (key === "set") {
@@ -43,7 +43,7 @@ import {
 	ADMIN_INSTRUCTIONS_OPEN,
 	visibleAdminInstructions,
 	withAdminInstructions,
-} from "$lib/server/adminInstructions";
+} from "#lib/server/adminInstructions.ts";
 
 const get = () => ({ locals: { token: "t" } }) as unknown as Parameters<typeof GET>[0];
 const put = (body: unknown) =>

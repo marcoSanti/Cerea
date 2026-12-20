@@ -1,6 +1,6 @@
 import type { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import type { ArtifactEdit } from "$lib/types/Message";
+import { collections } from "#lib/server/database.ts";
+import type { ArtifactEdit } from "#lib/types/Message.ts";
 
 /**
  * A user's hand edits of text artifacts live in their own collection (`ArtifactEditRow`), not on

@@ -1,16 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { page as browserPage } from "vitest/browser";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import { render } from "vitest-browser-svelte";
-import MobileNav from "$lib/components/MobileNav.svelte";
+import MobileNav from "#lib/components/MobileNav.svelte";
 import AgentView from "./AgentView.svelte";
-import { sidePane } from "$lib/stores/sidePane.svelte";
-import { codeDeviceList } from "$lib/stores/codeDeviceList.svelte";
-import { MessageElicitationUpdateType, MessageUpdateType } from "$lib/types/MessageUpdate";
-import { permissionToElicitation } from "$lib/utils/codeInboxCards";
-import type { AgentStreamUpdate } from "$lib/types/CodeAgent";
-import type { PlanStep } from "$lib/types/Plan";
-import { clearTranscripts, getTranscript } from "$lib/stores/agentTranscriptCache";
+import { sidePane } from "#lib/stores/sidePane.svelte.ts";
+import { codeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
+import { MessageElicitationUpdateType, MessageUpdateType } from "#lib/types/MessageUpdate.ts";
+import { permissionToElicitation } from "#lib/utils/codeInboxCards.ts";
+import type { AgentStreamUpdate } from "#lib/types/CodeAgent.ts";
+import type { PlanStep } from "#lib/types/Plan.ts";
+import { clearTranscripts, getTranscript } from "#lib/stores/agentTranscriptCache.ts";
 
 /**
  * The machine is a fake: the stream is a gate the test opens with the frames
@@ -57,7 +57,7 @@ vi.mock("$env/dynamic/public", () => ({
 	env: { PUBLIC_APP_ASSETS: "chatui", PUBLIC_APP_NAME: "chat-ui" },
 }));
 
-vi.mock("$lib/codeAgentStream", () => ({
+vi.mock("#lib/codeAgentStream.ts", () => ({
 	agentStreamUrl: () => "",
 	async *codeAgentStream(_device: string, _agent: string, signal: AbortSignal) {
 		// Held until the test says the frames have "arrived".
@@ -81,8 +81,8 @@ vi.mock("$lib/codeAgentStream", () => ({
 	},
 }));
 
-vi.mock("$lib/codeApi", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/codeApi")>()),
+vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/codeApi.ts")>()),
 	getAgent: async () => {
 		fake.snapshotReads += 1;
 		return {

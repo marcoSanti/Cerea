@@ -1,16 +1,16 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { userEvent } from "vitest/browser";
-import { renderWithApp, appNavigation } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp, appNavigation } from "#lib/components/__tests__/renderWithApp.ts";
 import CommandPalette from "./CommandPalette.svelte";
-import { projectsTreeCache } from "$lib/stores/projectsTreeCache.svelte";
-import { codeTreeCache } from "$lib/stores/codeTreeCache.svelte";
-import { codeDeviceList } from "$lib/stores/codeDeviceList.svelte";
+import { projectsTreeCache } from "#lib/stores/projectsTreeCache.svelte.ts";
+import { codeTreeCache } from "#lib/stores/codeTreeCache.svelte.ts";
+import { codeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
 
 vi.mock("$env/dynamic/public", () => ({ env: { PUBLIC_APP_NAME: "chat-ui" } }));
 
 const api = vi.hoisted(() => ({ listSchedules: vi.fn() }));
-vi.mock("$lib/codeApi", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/codeApi")>()),
+vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/codeApi.ts")>()),
 	...api,
 }));
 

@@ -24,7 +24,7 @@
  * has already answered to finds it again even after more than one hop.
  */
 import type { Collection } from "mongodb";
-import type { User } from "$lib/types/User";
+import type { User } from "#lib/types/User.ts";
 import { normalizeEmail } from "./identity/normalizeEmail";
 
 export class IssuerMismatchError extends Error {}

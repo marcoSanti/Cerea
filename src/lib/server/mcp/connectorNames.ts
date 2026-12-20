@@ -8,8 +8,8 @@
  */
 
 import type { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { connectorNameKey } from "$lib/utils/connectorName";
+import { collections } from "#lib/server/database.ts";
+import { connectorNameKey } from "#lib/utils/connectorName.ts";
 import { getMcpServers } from "./registry";
 import {
 	baseKey,

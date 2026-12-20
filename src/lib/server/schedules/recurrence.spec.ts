@@ -7,7 +7,7 @@ import {
 	nextOccurrences,
 	validateRecurrence,
 } from "./recurrence";
-import type { Recurrence } from "$lib/types/Schedule";
+import type { Recurrence } from "#lib/types/Schedule.ts";
 
 const ANCHOR = new Date("2026-01-01T00:00:00Z");
 const iso = (d: Date | null) => d?.toISOString();

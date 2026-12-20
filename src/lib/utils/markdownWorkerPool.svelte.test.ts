@@ -4,7 +4,7 @@ import { describe, it, expect, vi } from "vitest";
  * A worker that dies on its first job, the way a failed chunk load or an OS reclaim looks
  * to the pool: `onerror` fires and no reply ever comes.
  */
-vi.mock("$lib/workers/markdownWorker?worker", () => ({
+vi.mock("#lib/workers/markdownWorker.ts?worker", () => ({
 	default: class DyingWorker {
 		onmessage: ((event: MessageEvent) => void) | null = null;
 		onerror: ((event: Event) => void) | null = null;

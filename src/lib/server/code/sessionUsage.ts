@@ -14,8 +14,8 @@
  * the engine's own counters.
  */
 
-import { gateway, GatewayCallFailed } from "$lib/server/gatewayServer";
-import { logger } from "$lib/server/logger";
+import { gateway, GatewayCallFailed } from "#lib/server/gatewayServer.ts";
+import { logger } from "#lib/server/logger.ts";
 
 export interface GatewayUsageTotals {
 	requests: number;

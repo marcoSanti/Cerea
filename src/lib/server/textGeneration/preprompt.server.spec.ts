@@ -7,7 +7,9 @@ const backend = vi.hoisted(() => ({
 		promptEngine: string;
 	},
 }));
-vi.mock("$lib/server/codeExecution/backend", () => ({ executionBackend: () => backend.current }));
+vi.mock("#lib/server/codeExecution/backend.ts", () => ({
+	executionBackend: () => backend.current,
+}));
 
 import { resolvePreprompt } from "./preprompt";
 

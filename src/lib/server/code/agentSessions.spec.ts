@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { busyReason, modelDrivable, modelRefusalMessage, sessionState } from "./agentSessions";
-import { OpError, type Session } from "$lib/types/machineProtocol";
-import type { MachineLink } from "$lib/server/code/machines";
-import type { Model } from "$lib/types/machineProtocol";
-import type { CodeDevice } from "$lib/types/CodeAgent";
+import { OpError, type Session } from "#lib/types/machineProtocol.ts";
+import type { MachineLink } from "#lib/server/code/machines.ts";
+import type { Model } from "#lib/types/machineProtocol.ts";
+import type { CodeDevice } from "#lib/types/CodeAgent.ts";
 
 const idle = {
 	status: "idle",

@@ -1,16 +1,16 @@
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
+import { collections } from "#lib/server/database.ts";
 import {
 	markCurrentVersion,
 	storeDeliverable,
 	downloadDeliverable,
-} from "$lib/server/execution/deliverables";
-import { downloadFile } from "$lib/server/files/downloadFile";
-import { attachmentNamed } from "$lib/server/execution/fileVersions";
-import { logger } from "$lib/server/logger";
-import type { PersistedDeliverableRef } from "$lib/types/ParkedCall";
+} from "#lib/server/execution/deliverables.ts";
+import { downloadFile } from "#lib/server/files/downloadFile.ts";
+import { attachmentNamed } from "#lib/server/execution/fileVersions.ts";
+import { logger } from "#lib/server/logger.ts";
+import type { PersistedDeliverableRef } from "#lib/types/ParkedCall.ts";
 import { inspectOoxml } from "./ooxml";
-import { readWorkingBytes } from "$lib/server/documents/live/liveDocumentStore";
+import { readWorkingBytes } from "#lib/server/documents/live/liveDocumentStore.ts";
 
 export { EDITOR_TOOL, officeExtension, officeMime, isOwnSave } from "./kinds";
 import { EDITOR_TOOL, officeExtension, officeMime } from "./kinds";

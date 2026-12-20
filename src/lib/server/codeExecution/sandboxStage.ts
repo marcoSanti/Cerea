@@ -1,9 +1,9 @@
 import type { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { downloadFile, storedSizes } from "$lib/server/files/downloadFile";
-import { branchOf } from "$lib/server/execution/fileVersions";
-import { checkAttachmentCaps, planAttachments } from "$lib/utils/execution/attachmentNames";
-import type { MessageFile } from "$lib/types/Message";
+import { collections } from "#lib/server/database.ts";
+import { downloadFile, storedSizes } from "#lib/server/files/downloadFile.ts";
+import { branchOf } from "#lib/server/execution/fileVersions.ts";
+import { checkAttachmentCaps, planAttachments } from "#lib/utils/execution/attachmentNames.ts";
+import type { MessageFile } from "#lib/types/Message.ts";
 import type { StageFile } from "./sandboxSessions";
 
 /**

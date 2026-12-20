@@ -1,8 +1,8 @@
-import { config } from "$lib/server/config";
-import { logger } from "$lib/server/logger";
+import { config } from "#lib/server/config.ts";
+import { logger } from "#lib/server/logger.ts";
 import type { McpServerConfig } from "./httpClient";
 import { resetMcpToolsCache } from "./tools";
-import { connectorNameKey } from "$lib/utils/connectorName";
+import { connectorNameKey } from "#lib/utils/connectorName.ts";
 
 let cachedRaw: string | null = null;
 let cachedServers: McpServerConfig[] = [];

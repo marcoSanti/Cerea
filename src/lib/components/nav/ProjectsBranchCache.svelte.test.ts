@@ -1,17 +1,20 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { flushSync } from "svelte";
 import { writable } from "svelte/store";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import ProjectsBranch from "./ProjectsBranch.svelte";
 import NavFooter from "./NavFooter.svelte";
 import {
 	clearProjectsCache,
 	projectsTreeCache,
 	PROJECTS_CACHE_STALE_MS,
-} from "$lib/stores/projectsTreeCache.svelte";
-import { PROJECTS_TREE_OPEN_KEY } from "$lib/utils/projectsTreeOpen";
-import { CONVERSATIONS_CONTEXT_KEY, newConversationsStore } from "$lib/stores/conversations.svelte";
-import { ACTIVE_GENERATIONS_CONTEXT_KEY } from "$lib/stores/activeGenerations.svelte";
+} from "#lib/stores/projectsTreeCache.svelte.ts";
+import { PROJECTS_TREE_OPEN_KEY } from "#lib/utils/projectsTreeOpen.ts";
+import {
+	CONVERSATIONS_CONTEXT_KEY,
+	newConversationsStore,
+} from "#lib/stores/conversations.svelte.ts";
+import { ACTIVE_GENERATIONS_CONTEXT_KEY } from "#lib/stores/activeGenerations.svelte.ts";
 
 /**
  * The Projects tree outlives the branch component: switching to the Agents

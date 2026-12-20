@@ -15,15 +15,15 @@ import { randomUUID } from "node:crypto";
 import { WebSocketServer } from "ws";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import {
 	createTestUser,
 	cleanupTestData,
 	type TestUser,
-} from "$lib/server/api/__tests__/testHelpers";
-import type { MachinePrincipal } from "$lib/server/code/machineAuth";
+} from "#lib/server/api/__tests__/testHelpers.ts";
+import type { MachinePrincipal } from "#lib/server/code/machineAuth.ts";
 import { FakeMachine } from "../../../../tests/fake-machine";
-import type { GatewayCall, GatewayMe } from "$lib/server/identity/gatewayIdentity";
+import type { GatewayCall, GatewayMe } from "#lib/server/identity/gatewayIdentity.ts";
 
 let meAnswer: GatewayCall<GatewayMe> = {
 	ok: true,
@@ -36,16 +36,16 @@ let meAnswer: GatewayCall<GatewayMe> = {
 	},
 };
 
-vi.mock("$lib/server/identity/gatewayLogin", async () => {
-	const actual = await vi.importActual<typeof import("$lib/server/identity/gatewayLogin")>(
-		"$lib/server/identity/gatewayLogin"
+vi.mock("#lib/server/identity/gatewayLogin.ts", async () => {
+	const actual = await vi.importActual<typeof import("#lib/server/identity/gatewayLogin.ts")>(
+		"#lib/server/identity/gatewayLogin.ts"
 	);
 	return { ...actual, isGatewayPreset: () => true };
 });
 
-vi.mock("$lib/server/identity/gatewayIdentity", async () => {
-	const actual = await vi.importActual<typeof import("$lib/server/identity/gatewayIdentity")>(
-		"$lib/server/identity/gatewayIdentity"
+vi.mock("#lib/server/identity/gatewayIdentity.ts", async () => {
+	const actual = await vi.importActual<typeof import("#lib/server/identity/gatewayIdentity.ts")>(
+		"#lib/server/identity/gatewayIdentity.ts"
 	);
 	return { ...actual, me: async () => meAnswer };
 });

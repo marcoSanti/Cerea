@@ -2,8 +2,8 @@ import UploadedFile from "./UploadedFile.svelte";
 import { render } from "vitest-browser-svelte";
 import { page as browserPage } from "vitest/browser";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import type { MessageFile } from "$lib/types/Message";
-import { sidePane } from "$lib/stores/sidePane.svelte";
+import type { MessageFile } from "#lib/types/Message.ts";
+import { sidePane } from "#lib/stores/sidePane.svelte.ts";
 
 vi.mock("$app/state", () => ({
 	page: {

@@ -1,5 +1,5 @@
 import { json } from "@sveltejs/kit";
-import { requireCodeAgents } from "$lib/server/codeDevices";
+import { requireCodeAgents } from "#lib/server/codeDevices.ts";
 import { CloudError } from "./environments";
 import { cloudEnvironmentsEnabled } from "./settings";
 import type { ObjectId } from "mongodb";

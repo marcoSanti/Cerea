@@ -1,17 +1,17 @@
-import { thinkBlockCapturePattern } from "$lib/utils/thinkTags";
+import { thinkBlockCapturePattern } from "#lib/utils/thinkTags.ts";
 import { currentTimeLine, gapMarker } from "./clock";
-import { attachmentMountNotice, imageMountNotice } from "$lib/utils/execution/attachmentNames";
-import type { MessageFile } from "$lib/types/Message";
-import type { EndpointMessage } from "$lib/server/endpoints/endpoints";
+import { attachmentMountNotice, imageMountNotice } from "#lib/utils/execution/attachmentNames.ts";
+import type { MessageFile } from "#lib/types/Message.ts";
+import type { EndpointMessage } from "#lib/server/endpoints/endpoints.ts";
 import type { OpenAI } from "openai";
 import { CLIPBOARD_MIME, isTextFile, largeContentBlock } from "./largeContent";
-import { stripThink } from "$lib/utils/stripThink";
+import { stripThink } from "#lib/utils/stripThink.ts";
 import { isExternalToolName, markUntrustedResult } from "../untrusted";
 import {
 	fitBatchToBudget,
 	type ImageBudget,
 	type makeImageProcessor,
-} from "$lib/server/endpoints/images";
+} from "#lib/server/endpoints/images.ts";
 import {
 	MessageToolUpdateType,
 	MessageUpdateType,
@@ -19,11 +19,11 @@ import {
 	type MessageToolErrorUpdate,
 	type MessageToolResultUpdate,
 	type MessageUpdate,
-} from "$lib/types/MessageUpdate";
-import { ToolResultStatus } from "$lib/types/Tool";
-import { isValidJsonObject } from "$lib/server/textGeneration/mcp/toolInvocation";
-import { logger } from "$lib/server/logger";
-import { withoutNestedToolUpdates } from "$lib/utils/nestedToolCalls";
+} from "#lib/types/MessageUpdate.ts";
+import { ToolResultStatus } from "#lib/types/Tool.ts";
+import { isValidJsonObject } from "#lib/server/textGeneration/mcp/toolInvocation.ts";
+import { logger } from "#lib/server/logger.ts";
+import { withoutNestedToolUpdates } from "#lib/utils/nestedToolCalls.ts";
 import { placeholderResult } from "./interruptedCalls";
 import {
 	buildCurrentArtifactsBlock,

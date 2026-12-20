@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { GETModelsResponse } from "$lib/server/api/types";
+import type { GETModelsResponse } from "#lib/server/api/types.ts";
 import { customModelEntries, modelLabel, settingsModelId } from "./customModelEntries";
 import { customModelId, customModelObjectId, isCustomModelId } from "./customModelId";
 

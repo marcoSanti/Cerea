@@ -6,7 +6,7 @@
  * action is data. The trailer is always last, so nothing in the action or the policy text can sit
  * after it.
  */
-import { FENCE_MARKERS } from "$lib/server/agentReview";
+import { FENCE_MARKERS } from "#lib/server/agentReview.ts";
 import {
 	CHAT_DEFAULT_INSTRUCTIONS,
 	CHAT_FRAME_TOP,
@@ -16,7 +16,7 @@ import {
 	isDefaultChatPolicy,
 	isDefaultPolicy,
 } from "./policyText";
-import type { PermissionClass } from "$lib/types/machineProtocol";
+import type { PermissionClass } from "#lib/types/machineProtocol.ts";
 
 /** The fields of one ask the reviewer sees. `class` and `scope` are computed by the machine. */
 export interface AskFields {

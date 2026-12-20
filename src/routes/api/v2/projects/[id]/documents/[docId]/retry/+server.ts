@@ -4,9 +4,9 @@
  */
 
 import { error, json, type RequestHandler } from "@sveltejs/kit";
-import { KnowledgeError } from "$lib/server/knowledge/service";
-import { requireProjectAccess } from "$lib/server/projects";
-import { ProjectFileError, projectFileViews, retryProjectFile } from "$lib/server/projectFiles";
+import { KnowledgeError } from "#lib/server/knowledge/service.ts";
+import { requireProjectAccess } from "#lib/server/projects.ts";
+import { ProjectFileError, projectFileViews, retryProjectFile } from "#lib/server/projectFiles.ts";
 
 export const POST: RequestHandler = async ({ locals, params }) => {
 	const { project, user, owned } = await requireProjectAccess(locals, params.id);

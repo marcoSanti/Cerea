@@ -15,9 +15,9 @@
 	offline or whose galopin predates the ops (update galopin on that machine).
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { onMount } from "svelte";
-	import Modal from "$lib/components/Modal.svelte";
+	import Modal from "#lib/components/Modal.svelte";
 	import LucideUsers from "~icons/lucide/users";
 	import LucideTriangleAlert from "~icons/lucide/triangle-alert";
 	import LucidePlus from "~icons/lucide/plus";
@@ -27,21 +27,21 @@
 		listProviderModels,
 		setDelegateProfiles,
 		type CodeDeviceView,
-	} from "$lib/codeApi";
-	import type { CodeProviderModel } from "$lib/types/CodeAgent";
+	} from "#lib/codeApi.ts";
+	import type { CodeProviderModel } from "#lib/types/CodeAgent.ts";
 	import {
 		DELEGATE_PROFILE_NAME,
 		MAX_DELEGATE_PROFILES,
 		type DelegateProfiles,
-	} from "$lib/types/machineProtocol";
-	import { delegateProfilesSupport } from "$lib/utils/delegateProfiles";
+	} from "#lib/types/machineProtocol.ts";
+	import { delegateProfilesSupport } from "#lib/utils/delegateProfiles.ts";
 	/** The sentence for each reason a machine cannot be edited. */
 	const PROFILES_DETAIL = {
 		offline: m["code.profiles.offline"],
 		"too-old": m["code.profiles.too_old"],
 		"tools-off": m["code.profiles.tools_off"],
 	} as const;
-	import * as s from "$lib/components/overlay/styles";
+	import * as s from "#lib/components/overlay/styles.ts";
 
 	interface Props {
 		device: CodeDeviceView;

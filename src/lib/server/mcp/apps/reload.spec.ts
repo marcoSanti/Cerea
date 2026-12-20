@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
-import { deleteConversationDeliverables } from "$lib/server/execution/deliverables";
+import { collections, ready } from "#lib/server/database.ts";
+import { deleteConversationDeliverables } from "#lib/server/execution/deliverables.ts";
 
 /**
  * The snapshot end to end against a real store: the page is read once when the tool answers, kept in the
@@ -28,7 +28,7 @@ vi.mock("./resource", async () => {
 	return { McpAppError, readUiResource: fake.read };
 });
 vi.mock("../appsPolicy", () => ({ appsAllowedFor: fake.allowed }));
-vi.mock("$lib/server/auth", () => ({ authCondition: () => ({}) }));
+vi.mock("#lib/server/auth.ts", () => ({ authCondition: () => ({}) }));
 
 const { appSnapshotFor } = await import("./snapshot");
 const route = await import("../../../../routes/conversation/[id]/mcp-app/[sha256]/+server");

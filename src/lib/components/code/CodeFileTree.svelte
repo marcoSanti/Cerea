@@ -5,8 +5,8 @@
 	ignored entries dimmed and never auto-expanded, redacted secrets locked.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import { formatNumber } from "$lib/i18n/format";
+	import { m } from "#lib/paraglide/messages.js";
+	import { formatNumber } from "#lib/i18n/format.ts";
 	import Self from "./CodeFileTree.svelte";
 	import LucideFolder from "~icons/lucide/folder";
 	import LucideFolderOpen from "~icons/lucide/folder-open";
@@ -15,9 +15,13 @@
 	import LucideLock from "~icons/lucide/lock";
 	import LucideDownload from "~icons/lucide/download";
 	import LucideFileArchive from "~icons/lucide/file-archive";
-	import { listWorkspaceFiles, workspaceFileDownloadUrl, workspaceFileZipUrl } from "$lib/codeApi";
-	import type { FileEntry } from "$lib/types/machineProtocol";
-	import type { GitBadge } from "$lib/utils/codeFiles";
+	import {
+		listWorkspaceFiles,
+		workspaceFileDownloadUrl,
+		workspaceFileZipUrl,
+	} from "#lib/codeApi.ts";
+	import type { FileEntry } from "#lib/types/machineProtocol.ts";
+	import type { GitBadge } from "#lib/utils/codeFiles.ts";
 
 	interface Props {
 		deviceId: string;

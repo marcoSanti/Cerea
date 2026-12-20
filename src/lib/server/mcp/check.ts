@@ -9,9 +9,9 @@
  */
 
 import type { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import type { McpConnector } from "$lib/types/McpConnector";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import type { McpConnector } from "#lib/types/McpConnector.ts";
 import { listTools } from "./health";
 import { credentialHeaders, keyHeader } from "./selection";
 

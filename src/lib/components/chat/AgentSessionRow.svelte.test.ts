@@ -4,17 +4,17 @@
  * delete operations behind the row's menu.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import AgentSessionRow from "./AgentSessionRow.svelte";
 import DeliverablesPanel from "./DeliverablesPanel.svelte";
 import AgentSessionCard from "./AgentSessionCard.svelte";
-import { sidePane } from "$lib/stores/sidePane.svelte";
-import { codeDeviceList } from "$lib/stores/codeDeviceList.svelte";
-import { clearCodePanelCache } from "$lib/stores/codeTreeCache.svelte";
-import { resetCodeReauth } from "$lib/stores/codeReauth.svelte";
-import { agentSessionRemovals } from "$lib/stores/agentSessionRemovals.svelte";
-import { MessageUpdateType } from "$lib/types/MessageUpdate";
-import type { ChatAgentSession } from "$lib/utils/agentSessions";
+import { sidePane } from "#lib/stores/sidePane.svelte.ts";
+import { codeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
+import { clearCodePanelCache } from "#lib/stores/codeTreeCache.svelte.ts";
+import { resetCodeReauth } from "#lib/stores/codeReauth.svelte.ts";
+import { agentSessionRemovals } from "#lib/stores/agentSessionRemovals.svelte.ts";
+import { MessageUpdateType } from "#lib/types/MessageUpdate.ts";
+import type { ChatAgentSession } from "#lib/utils/agentSessions.ts";
 
 const apiMock = vi.hoisted(() => ({
 	listDevices: vi.fn(),
@@ -25,8 +25,8 @@ const apiMock = vi.hoisted(() => ({
 	deleteAgent: vi.fn(),
 }));
 
-vi.mock("$lib/codeApi", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/codeApi")>()),
+vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/codeApi.ts")>()),
 	...apiMock,
 }));
 

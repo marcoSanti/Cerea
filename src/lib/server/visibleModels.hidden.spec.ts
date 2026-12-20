@@ -15,10 +15,10 @@ vi.mock("$env/dynamic/private", () => ({
 		HIDDEN_MODELS: "org/beta, org/alpha",
 	},
 }));
-vi.mock("$lib/server/database", () => ({
+vi.mock("#lib/server/database.ts", () => ({
 	collections: { settings: { findOne: vi.fn().mockResolvedValue(null) } },
 }));
-vi.mock("$lib/server/auth", () => ({ authCondition: vi.fn(() => ({})) }));
+vi.mock("#lib/server/auth.ts", () => ({ authCondition: vi.fn(() => ({})) }));
 
 const SHARED = [{ id: "org/alpha" }, { id: "org/beta" }, { id: "org/gamma" }];
 const anon = { token: undefined, sessionId: "s", isAdmin: false } as never;

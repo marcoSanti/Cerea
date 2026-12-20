@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ObjectId } from "mongodb";
-import { MessageUpdateType } from "$lib/types/MessageUpdate";
-import type { Conversation } from "$lib/types/Conversation";
+import { MessageUpdateType } from "#lib/types/MessageUpdate.ts";
+import type { Conversation } from "#lib/types/Conversation.ts";
 
 const mocks = vi.hoisted(() => ({
 	generateFromDefaultEndpoint: vi.fn(),
@@ -16,15 +16,15 @@ const mocks = vi.hoisted(() => ({
 	] as { id: string; name: string; supportsReasoning: boolean }[],
 }));
 mocks.config.getSaved = () => mocks.saved;
-vi.mock("$lib/server/models", () => ({
+vi.mock("#lib/server/models.ts", () => ({
 	get models() {
 		return mocks.catalogue;
 	},
 }));
 
-vi.mock("$lib/server/config", () => ({ config: mocks.config }));
-vi.mock("$lib/server/logger", () => ({ logger: { error: vi.fn(), info: vi.fn() } }));
-vi.mock("$lib/server/generateFromDefaultEndpoint", () => ({
+vi.mock("#lib/server/config.ts", () => ({ config: mocks.config }));
+vi.mock("#lib/server/logger.ts", () => ({ logger: { error: vi.fn(), info: vi.fn() } }));
+vi.mock("#lib/server/generateFromDefaultEndpoint.ts", () => ({
 	generateFromDefaultEndpoint: mocks.generateFromDefaultEndpoint,
 }));
 

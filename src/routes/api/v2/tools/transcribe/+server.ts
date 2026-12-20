@@ -14,12 +14,12 @@
  * Failures answer `{ error, kind }` with the helper's user-facing reason and its status.
  */
 import { json, type RequestHandler } from "@sveltejs/kit";
-import { MAX_AUDIO_ATTACHMENT_BYTES } from "$lib/constants/mime";
-import { requireAuth } from "$lib/server/api/utils/requireAuth";
-import { billToHeader } from "$lib/server/billTo";
-import { logger } from "$lib/server/logger";
-import { resolveTranscriptionModel, transcriptionModelsFor } from "$lib/server/transcription";
-import { classifyMedia, transcribeFileForUser } from "$lib/server/transcribeFile";
+import { MAX_AUDIO_ATTACHMENT_BYTES } from "#lib/constants/mime.ts";
+import { requireAuth } from "#lib/server/api/utils/requireAuth.ts";
+import { billToHeader } from "#lib/server/billTo.ts";
+import { logger } from "#lib/server/logger.ts";
+import { resolveTranscriptionModel, transcriptionModelsFor } from "#lib/server/transcription.ts";
+import { classifyMedia, transcribeFileForUser } from "#lib/server/transcribeFile.ts";
 import {
 	addToolRunResult,
 	createToolRun,
@@ -29,8 +29,8 @@ import {
 	readToolRunResult,
 	resultKey,
 	toView,
-} from "$lib/server/tools/runs";
-import type { ToolRun } from "$lib/types/ToolRun";
+} from "#lib/server/tools/runs.ts";
+import type { ToolRun } from "#lib/types/ToolRun.ts";
 
 const LANGUAGE = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})?$/;
 

@@ -3,8 +3,8 @@
  * its run, its state and any parked call. Message ids are chosen by the client (C156), so an
  * id must not be reused while any of these still names it.
  */
-import { collections } from "$lib/server/database";
-import type { Conversation } from "$lib/types/Conversation";
+import { collections } from "#lib/server/database.ts";
+import type { Conversation } from "#lib/types/Conversation.ts";
 
 export async function messageIdHasTurnRecords(
 	conversationId: Conversation["_id"],

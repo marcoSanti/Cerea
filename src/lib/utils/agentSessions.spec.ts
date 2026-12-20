@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { collectAgentSessions } from "./agentSessions";
-import { MessageUpdateType, type MessageUpdate } from "$lib/types/MessageUpdate";
+import { MessageUpdateType, type MessageUpdate } from "#lib/types/MessageUpdate.ts";
 
 function card(over: Record<string, unknown> = {}): MessageUpdate {
 	return {

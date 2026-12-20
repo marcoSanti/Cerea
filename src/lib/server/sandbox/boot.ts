@@ -1,5 +1,5 @@
 import { env } from "$env/dynamic/private";
-import { logger } from "$lib/server/logger";
+import { logger } from "#lib/server/logger.ts";
 import { SandboxClient } from "./client";
 import { parseSandboxSettings, type SandboxSettings } from "./config";
 

@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import Modal from "../Modal.svelte";
 	import { base } from "$app/paths";
 	import { tick } from "svelte";
-	import { pickSafeMime } from "$lib/utils/mime";
+	import { pickSafeMime } from "#lib/utils/mime.ts";
 
 	interface Props {
 		open?: boolean;

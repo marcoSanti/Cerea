@@ -1,12 +1,12 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import { requireAuthUser } from "$lib/utils/auth";
-	import { fileMatchesAllowlist } from "$lib/utils/mimeMatch";
+	import { m } from "#lib/paraglide/messages.js";
+	import { requireAuthUser } from "#lib/utils/auth.ts";
+	import { fileMatchesAllowlist } from "#lib/utils/mimeMatch.ts";
 	import {
 		attachmentsTotalFit,
 		isAudioAttachmentMime,
 		maxAttachmentBytesFor,
-	} from "$lib/constants/mime";
+	} from "#lib/constants/mime.ts";
 	import LucideImage from "~icons/lucide/image";
 
 	interface Props {

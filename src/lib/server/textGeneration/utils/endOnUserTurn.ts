@@ -1,5 +1,5 @@
 import type { OpenAI } from "openai";
-import { logger } from "$lib/server/logger";
+import { logger } from "#lib/server/logger.ts";
 import { placeholderResult } from "./interruptedCalls";
 
 type ChatMessageParam = OpenAI.Chat.Completions.ChatCompletionMessageParam;

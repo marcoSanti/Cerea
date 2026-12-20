@@ -13,30 +13,30 @@
 	import { onMount } from "svelte";
 	import { base } from "$app/paths";
 	import { page } from "$app/state";
-	import { m } from "$lib/paraglide/messages";
-	import { formatDateTime } from "$lib/i18n/format";
-	import { archiveAgent, deleteAgent, loadCodeStatus } from "$lib/codeApi";
-	import { forgetTranscript, transcriptKey } from "$lib/stores/agentTranscriptCache";
-	import { markAgentSessionRemoved } from "$lib/stores/agentSessionRemovals.svelte";
-	import RowMenu from "$lib/components/nav/RowMenu.svelte";
-	import CodeConfirmDialog from "$lib/components/code/CodeConfirmDialog.svelte";
+	import { m } from "#lib/paraglide/messages.js";
+	import { formatDateTime } from "#lib/i18n/format.ts";
+	import { archiveAgent, deleteAgent, loadCodeStatus } from "#lib/codeApi.ts";
+	import { forgetTranscript, transcriptKey } from "#lib/stores/agentTranscriptCache.ts";
+	import { markAgentSessionRemoved } from "#lib/stores/agentSessionRemovals.svelte.ts";
+	import RowMenu from "#lib/components/nav/RowMenu.svelte";
+	import CodeConfirmDialog from "#lib/components/code/CodeConfirmDialog.svelte";
 	import LucideTrash2 from "~icons/lucide/trash-2";
-	import { codeDeviceList, useCodeDevicePoll } from "$lib/stores/codeDeviceList.svelte";
-	import { codeReauth } from "$lib/stores/codeReauth.svelte";
+	import { codeDeviceList, useCodeDevicePoll } from "#lib/stores/codeDeviceList.svelte.ts";
+	import { codeReauth } from "#lib/stores/codeReauth.svelte.ts";
 	import {
 		codeTreeCache,
 		dropCachedAgent,
 		loadDeviceTree,
 		useCodeTreePoll,
-	} from "$lib/stores/codeTreeCache.svelte";
+	} from "#lib/stores/codeTreeCache.svelte.ts";
 	import {
 		agentSessionGone,
 		agentSessionState,
 		type AgentSessionState,
-	} from "$lib/utils/agentSessionState";
-	import type { ChatAgentSession } from "$lib/utils/agentSessions";
-	import * as s from "$lib/components/overlay/styles";
-	import TypeTile from "$lib/components/artifacts/TypeTile.svelte";
+	} from "#lib/utils/agentSessionState.ts";
+	import type { ChatAgentSession } from "#lib/utils/agentSessions.ts";
+	import * as s from "#lib/components/overlay/styles.ts";
+	import TypeTile from "#lib/components/artifacts/TypeTile.svelte";
 	import LucideCodeXml from "~icons/lucide/code-xml";
 	import LucideExternalLink from "~icons/lucide/external-link";
 

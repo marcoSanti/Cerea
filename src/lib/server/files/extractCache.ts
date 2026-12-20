@@ -1,5 +1,5 @@
-import { collections } from "$lib/server/database";
-import { sha256 } from "$lib/utils/sha256";
+import { collections } from "#lib/server/database.ts";
+import { sha256 } from "#lib/utils/sha256.ts";
 
 /**
  * What `doc_extract` read out of a file once, kept so the same bytes are never sent to the reader

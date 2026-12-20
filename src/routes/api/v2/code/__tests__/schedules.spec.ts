@@ -9,12 +9,12 @@ import { randomUUID } from "node:crypto";
 import { WebSocketServer } from "ws";
 import superjson from "superjson";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { collections, ready } from "$lib/server/database";
-import { cleanupTestData, createTestUser } from "$lib/server/api/__tests__/testHelpers";
-import { testRequest } from "$lib/server/__tests__/testRequest";
-import { acceptMachineConnection } from "$lib/server/code/machines";
-import type { MachinePrincipal } from "$lib/server/code/machineAuth";
-import "$lib/server/code/scheduleAgentExecutor";
+import { collections, ready } from "#lib/server/database.ts";
+import { cleanupTestData, createTestUser } from "#lib/server/api/__tests__/testHelpers.ts";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
+import { acceptMachineConnection } from "#lib/server/code/machines.ts";
+import type { MachinePrincipal } from "#lib/server/code/machineAuth.ts";
+import "#lib/server/code/scheduleAgentExecutor.ts";
 import { FakeMachine } from "../../../../../../tests/fake-machine";
 import { PATCH as devicesPATCH } from "../devices/+server";
 import { GET as listGET, POST as listPOST } from "../schedules/+server";
@@ -24,8 +24,8 @@ import { GET as runsGET } from "../schedules/[id]/runs/+server";
 import { POST as previewPOST } from "../schedules/preview/+server";
 
 const limits = vi.hoisted(() => ({ enabled: true }));
-vi.mock("$lib/server/schedules/limits", async (original) => ({
-	...(await original<typeof import("$lib/server/schedules/limits")>()),
+vi.mock("#lib/server/schedules/limits.ts", async (original) => ({
+	...(await original<typeof import("#lib/server/schedules/limits.ts")>()),
 	schedulesEnabled: () => limits.enabled,
 }));
 

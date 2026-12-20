@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("$lib/server/config", () => ({
+vi.mock("#lib/server/config.ts", () => ({
 	config: { CHAT_ERASURE_TOKEN: "correct-horse-battery-staple" },
 }));
 

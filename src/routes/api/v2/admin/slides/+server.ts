@@ -4,11 +4,11 @@
  * (all empty) until saved; decks still override it in their front matter.
  */
 import { error, json, type RequestHandler } from "@sveltejs/kit";
-import { config } from "$lib/server/config";
-import { logger } from "$lib/server/logger";
-import { requireAdmin } from "$lib/server/admin";
-import { slideDefaults } from "$lib/server/slideDefaults";
-import { sanitizeOrgDefaults } from "$lib/utils/slides/themes";
+import { config } from "#lib/server/config.ts";
+import { logger } from "#lib/server/logger.ts";
+import { requireAdmin } from "#lib/server/admin.ts";
+import { slideDefaults } from "#lib/server/slideDefaults.ts";
+import { sanitizeOrgDefaults } from "#lib/utils/slides/themes.ts";
 
 const status = () => ({
 	defaults: slideDefaults(),

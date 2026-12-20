@@ -13,13 +13,13 @@ import Knowledge from "./knowledge/+page.svelte";
 import Storage from "./storage/+page.svelte";
 import Web from "./web/+page.svelte";
 import Assistant from "./assistant/+page.svelte";
-import { renderWithApp, unmountRendered } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp, unmountRendered } from "#lib/components/__tests__/renderWithApp.ts";
 import {
 	unbracketedWords,
 	useEnglish,
 	usePseudoLocale,
-} from "$lib/components/__tests__/enXaManage";
-import { m } from "$lib/paraglide/messages";
+} from "#lib/components/__tests__/enXaManage.ts";
+import { m } from "#lib/paraglide/messages.js";
 
 vi.mock("$env/dynamic/public", () => ({ env: { PUBLIC_APP_NAME: "chat-ui" } }));
 

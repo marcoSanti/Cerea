@@ -6,10 +6,10 @@ import {
 	MessageToolUpdateType,
 	MessageUpdateType,
 	type MessageElicitationRequestUpdate,
-} from "$lib/types/MessageUpdate";
-import type { AgentStreamUpdate } from "$lib/types/CodeAgent";
-import { ToolResultStatus } from "$lib/types/Tool";
-import type { Message } from "$lib/types/Message";
+} from "#lib/types/MessageUpdate.ts";
+import type { AgentStreamUpdate } from "#lib/types/CodeAgent.ts";
+import { ToolResultStatus } from "#lib/types/Tool.ts";
+import type { Message } from "#lib/types/Message.ts";
 
 async function* of(frames: AgentStreamUpdate[]): AsyncGenerator<AgentStreamUpdate> {
 	for (const frame of frames) yield frame;

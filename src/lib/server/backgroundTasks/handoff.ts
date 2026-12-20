@@ -5,22 +5,22 @@
  */
 
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
-import { logger } from "$lib/server/logger";
+import { logger } from "#lib/server/logger.ts";
 import type {
 	BuiltinToolContext,
 	BuiltinToolResult,
-} from "$lib/server/textGeneration/builtinTools/types";
-import type { NestedAgentDeps } from "$lib/server/textGeneration/builtinTools/nestedAgent";
+} from "#lib/server/textGeneration/builtinTools/types.ts";
+import type { NestedAgentDeps } from "#lib/server/textGeneration/builtinTools/nestedAgent.ts";
 import {
 	SUBAGENT_MAX_STEPS,
 	SUBAGENT_TIMEOUT_MS,
 	SUBAGENT_TOKEN_BUDGET,
 	type DelegateModel,
-} from "$lib/server/textGeneration/builtinTools/delegateTool";
+} from "#lib/server/textGeneration/builtinTools/delegateTool.ts";
 import { createTask, TaskLimitError } from "./store";
 import { startRun } from "./runner";
 import { maxRunningTasksPerUser } from "./limits";
-import { collections } from "$lib/server/database";
+import { collections } from "#lib/server/database.ts";
 import type { ObjectId } from "mongodb";
 
 /** What the sub-agent is told when it is moved: it carries on from where it stopped. */

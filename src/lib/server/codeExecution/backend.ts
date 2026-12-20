@@ -1,11 +1,11 @@
 import type { ObjectId } from "mongodb";
-import { config } from "$lib/server/config";
-import { logger } from "$lib/server/logger";
-import type { CodeExecutionOutcome } from "$lib/types/ParkedCall";
-import type { MessageUpdate } from "$lib/types/MessageUpdate";
+import { config } from "#lib/server/config.ts";
+import { logger } from "#lib/server/logger.ts";
+import type { CodeExecutionOutcome } from "#lib/types/ParkedCall.ts";
+import type { MessageUpdate } from "#lib/types/MessageUpdate.ts";
 import { browserBackend } from "./browserBackend";
 import { serverBackend } from "./serverBackend";
-import { sandboxSettings } from "$lib/server/sandbox/boot";
+import { sandboxSettings } from "#lib/server/sandbox/boot.ts";
 import type { BridgeHandler } from "./toolBridge";
 import { sandboxHealthKnown, sandboxUsable } from "./sandboxHealth";
 

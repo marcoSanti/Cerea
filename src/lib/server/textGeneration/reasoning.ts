@@ -1,5 +1,5 @@
-import { generateFromDefaultEndpoint } from "$lib/server/generateFromDefaultEndpoint";
-import { MessageUpdateType } from "$lib/types/MessageUpdate";
+import { generateFromDefaultEndpoint } from "#lib/server/generateFromDefaultEndpoint.ts";
+import { MessageUpdateType } from "#lib/types/MessageUpdate.ts";
 
 export async function generateSummaryOfReasoning(
 	reasoning: string,

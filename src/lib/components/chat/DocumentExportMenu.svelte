@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { base } from "$app/paths";
-	import { m } from "$lib/paraglide/messages";
-	import { UrlDependency } from "$lib/types/UrlDependency";
-	import { safeInvalidate } from "$lib/utils/safeInvalidate";
-	import { paneHistory } from "$lib/utils/paneHistory.svelte";
+	import { m } from "#lib/paraglide/messages.js";
+	import { UrlDependency } from "#lib/types/UrlDependency.ts";
+	import { safeInvalidate } from "#lib/utils/safeInvalidate.ts";
+	import { paneHistory } from "#lib/utils/paneHistory.svelte.ts";
 	import LucideFileOutput from "~icons/lucide/file-output";
 	import LucideChevronDown from "~icons/lucide/chevron-down";
 

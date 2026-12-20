@@ -4,8 +4,8 @@
 -->
 <script lang="ts">
 	import { base } from "$app/paths";
-	import { m } from "$lib/paraglide/messages";
-	import AgentReviewLog from "$lib/components/admin/AgentReviewLog.svelte";
+	import { m } from "#lib/paraglide/messages.js";
+	import AgentReviewLog from "#lib/components/admin/AgentReviewLog.svelte";
 </script>
 
 <svelte:head

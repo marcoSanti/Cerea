@@ -5,7 +5,7 @@ import { FONT_STYLES, PREVIEW_FONT_FAMILIES, familyFor, type PreviewFamily } fro
 /**
  * The docx preview pipeline shared by FileArtifactView (artifact panel) and
  * FileCard (side pane): docx-preview offscreen, then DOMPurify. A sibling of
- * $lib/utils/filePreview rather than a part of it — that module is imported
+ * #lib/utils/filePreview rather than a part of it — that module is imported
  * widely and must stay DOM-free, and a sibling keeps docx-preview and DOMPurify
  * out of the bundles of conversations without a docx in them.
  */

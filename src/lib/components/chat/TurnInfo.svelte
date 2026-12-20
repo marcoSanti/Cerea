@@ -13,17 +13,17 @@
 	when there is none).
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
-	import { formatDateTime } from "$lib/i18n/format";
-	import { FULL_DATE_TIME } from "$lib/i18n/dateOptions";
-	import Portal from "$lib/components/Portal.svelte";
+	import { m } from "#lib/paraglide/messages.js";
+	import { formatDateTime } from "#lib/i18n/format.ts";
+	import { FULL_DATE_TIME } from "#lib/i18n/dateOptions.ts";
+	import Portal from "#lib/components/Portal.svelte";
 	import LucideInfo from "~icons/lucide/info";
 	import LucideX from "~icons/lucide/x";
 	import { page } from "$app/state";
-	import { useAPIClient, handleResponse } from "$lib/APIClient";
-	import type { Message } from "$lib/types/Message";
-	import type { RedactionEntity } from "$lib/types/TurnStats";
-	import { REDACTIONS_CONSOLE_PATH } from "$lib/utils/redactionConsole";
+	import { useAPIClient, handleResponse } from "#lib/APIClient.ts";
+	import type { Message } from "#lib/types/Message.ts";
+	import type { RedactionEntity } from "#lib/types/TurnStats.ts";
+	import { REDACTIONS_CONSOLE_PATH } from "#lib/utils/redactionConsole.ts";
 	import {
 		dotLabel,
 		dotState,
@@ -36,7 +36,7 @@
 		redactionSummary,
 		sourceLabel,
 		typeName,
-	} from "$lib/utils/turnDetails";
+	} from "#lib/utils/turnDetails.ts";
 
 	interface Props {
 		message: Pick<Message, "stats" | "createdAt" | "id">;

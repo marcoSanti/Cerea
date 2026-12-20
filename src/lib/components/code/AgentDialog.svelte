@@ -46,10 +46,10 @@
 	on a given engine.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { onMount } from "svelte";
-	import Modal from "$lib/components/Modal.svelte";
-	import { engineLabel } from "$lib/utils/engineLabel";
+	import Modal from "#lib/components/Modal.svelte";
+	import { engineLabel } from "#lib/utils/engineLabel.ts";
 	import LucideCodeXml from "~icons/lucide/code-xml";
 	import LucideTriangleAlert from "~icons/lucide/triangle-alert";
 	import {
@@ -60,10 +60,10 @@
 		setAgentModel,
 		setPermissionMode,
 		type CodeProviderModel,
-	} from "$lib/codeApi";
-	import { stepToWire, type PermissionStep } from "$lib/types/machineProtocol";
-	import type { CodeAgentSession, CodeWorkspace } from "$lib/types/CodeAgent";
-	import * as s from "$lib/components/overlay/styles";
+	} from "#lib/codeApi.ts";
+	import { stepToWire, type PermissionStep } from "#lib/types/machineProtocol.ts";
+	import type { CodeAgentSession, CodeWorkspace } from "#lib/types/CodeAgent.ts";
+	import * as s from "#lib/components/overlay/styles.ts";
 
 	interface Props {
 		deviceId: string;

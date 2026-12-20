@@ -6,22 +6,22 @@ const servers = vi.hoisted(() => ({
 	list: [] as Array<{ name: string; transport: string; state: string; description?: string }>,
 }));
 
-vi.mock("$lib/server/database", () => ({ collections: {} }));
-vi.mock("$lib/server/codeEnabled", () => ({ localConnectorsEnabled: () => true }));
-vi.mock("$lib/server/mcp/turnConnectors", () => ({
+vi.mock("#lib/server/database.ts", () => ({ collections: {} }));
+vi.mock("#lib/server/codeEnabled.ts", () => ({ localConnectorsEnabled: () => true }));
+vi.mock("#lib/server/mcp/turnConnectors.ts", () => ({
 	resolveConnectors: async () => ({ connectors: [], blocked: [] }),
 }));
-vi.mock("$lib/server/mcp/deploymentModes", () => ({
+vi.mock("#lib/server/mcp/deploymentModes.ts", () => ({
 	policyIn: () => ({ mode: "on" }),
 	loadPolicies: async () => new Map(),
 	isLocalKey: () => false,
 }));
-vi.mock("$lib/server/mcp/local", () => ({
+vi.mock("#lib/server/mcp/local.ts", () => ({
 	serversOf: async () => ({ servers: servers.list, live: true }),
 	servesLocalConnectors: () => true,
 	localDevicesOf: async () => [{ _id: new ObjectId(), name: "Laptop" }],
 }));
-vi.mock("$lib/server/code/agentSessions", () => ({
+vi.mock("#lib/server/code/agentSessions.ts", () => ({
 	ownedDevice: async () => ({
 		_id: new ObjectId(),
 		status: "paired",

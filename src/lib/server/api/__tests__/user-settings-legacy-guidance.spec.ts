@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeAll, beforeEach } from "vitest";
-import { collections, ready } from "$lib/server/database";
-import { authCondition } from "$lib/server/auth";
+import { collections, ready } from "#lib/server/database.ts";
+import { authCondition } from "#lib/server/auth.ts";
 import { createTestUser, cleanupTestData } from "./testHelpers";
-import { testRequest } from "$lib/server/__tests__/testRequest";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
 import { GET, POST } from "../../../../routes/api/v2/user/settings/+server";
 import { POST as legacyPOST } from "../../../../routes/settings/(nav)/+server";
 

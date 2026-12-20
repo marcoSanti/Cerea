@@ -6,7 +6,7 @@
 	touch screens: there is no hover there.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { DropdownMenu } from "bits-ui";
 	import LucideEllipsis from "~icons/lucide/ellipsis";
 	import LucideFolderInput from "~icons/lucide/folder-input";

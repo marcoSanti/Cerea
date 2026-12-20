@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { coordinationCall, referencedSessionIds } from "./codeSessionLinks";
-import type { Message } from "$lib/types/Message";
+import type { Message } from "#lib/types/Message.ts";
 
 describe("coordinationCall, session_read", () => {
 	const params = { target: "ses_b", last: 5 };

@@ -1,7 +1,7 @@
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import { onExit } from "$lib/server/exitHandler";
-import type { McpElicitation } from "$lib/types/McpElicitation";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import { onExit } from "#lib/server/exitHandler.ts";
+import type { McpElicitation } from "#lib/types/McpElicitation.ts";
 import { sweepParkedCalls } from "./parkedSweeper";
 import { queueApprovalResume } from "./roundJoin";
 

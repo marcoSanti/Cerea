@@ -689,7 +689,7 @@ describe("a turn that is only a pending question", () => {
 
 	it("still registers its question for the composer's card while held back", async () => {
 		const { get } = await import("svelte/store");
-		const { pendingQuestions } = await import("$lib/stores/pendingQuestion");
+		const { pendingQuestions } = await import("#lib/stores/pendingQuestion.ts");
 		const { baseElement } = await mount([call("u1"), answeredQuestion[0]]);
 		expect(baseElement.querySelector('[data-message-role="assistant"]')).toBeNull();
 		await vi.waitFor(() =>
@@ -769,7 +769,7 @@ describe("an open question when the turn stops streaming (C170)", () => {
 	// parks on the question, so `loading` drops while it is open; if the message re-draws its blocks
 	// the card vanishes and reappears, and a click landing in between is lost.
 	it("never withdraws the question from the composer's store across loading true to false", async () => {
-		const { pendingQuestions } = await import("$lib/stores/pendingQuestion");
+		const { pendingQuestions } = await import("#lib/stores/pendingQuestion.ts");
 		const asked = {
 			type: "elicitation",
 			subtype: "request",

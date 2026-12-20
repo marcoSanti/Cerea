@@ -1,6 +1,6 @@
-import { formatDate } from "$lib/i18n/format";
-import type { PillTone } from "$lib/components/overlay/styles";
-import type { Recurrence, ScheduleRunStatus } from "$lib/types/Schedule";
+import { formatDate } from "#lib/i18n/format.ts";
+import type { PillTone } from "#lib/components/overlay/styles.ts";
+import type { Recurrence, ScheduleRunStatus } from "#lib/types/Schedule.ts";
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 

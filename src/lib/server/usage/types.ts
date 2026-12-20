@@ -11,12 +11,12 @@
  * the exact same shape.
  *
  * `UsageEntry`/`UsageSection`/`UsageReport` themselves live in
- * `$lib/types/UsageReport.ts`, re-exported here, because the tab component
- * that renders them is client-side and cannot import from `$lib/server`.
+ * `#lib/types/UsageReport.ts`, re-exported here, because the tab component
+ * that renders them is client-side and cannot import from `#lib/server`.
  */
 
-export type { UsageScope, UsageEntry, UsageSection, UsageReport } from "$lib/types/UsageReport";
-import type { UsageReport } from "$lib/types/UsageReport";
+export type { UsageScope, UsageEntry, UsageSection, UsageReport } from "#lib/types/UsageReport.ts";
+import type { UsageReport } from "#lib/types/UsageReport.ts";
 
 export interface UsageContext {
 	locals: App.Locals;

@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import {
 	MAX_PUSHES_PER_WINDOW,
 	_resetPushRateLimit,
@@ -185,7 +185,7 @@ describe("notifyUser", () => {
 		const me = new ObjectId();
 		const b = fakeBrowser("https://push.example.net/wpush/SECRET-TOKEN-123");
 		await saveSubscription(me, b.subscription);
-		const { logger } = await import("$lib/server/logger");
+		const { logger } = await import("#lib/server/logger.ts");
 		const warn = vi.spyOn(logger, "warn");
 		const fetchImpl = vi.fn().mockResolvedValue(new Response(null, { status: 503 }));
 		await expect(

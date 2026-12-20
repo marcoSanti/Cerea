@@ -1,20 +1,20 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 
-import { collections, ready } from "$lib/server/database";
+import { collections, ready } from "#lib/server/database.ts";
 import {
 	cleanupTestData,
 	createTestConversation,
 	createTestUser,
-} from "$lib/server/api/__tests__/testHelpers";
-import { testRequest } from "$lib/server/__tests__/testRequest";
+} from "#lib/server/api/__tests__/testHelpers.ts";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
 import { DELETE } from "./[id]/+server";
-import { putBlob } from "$lib/server/blobs/testing";
+import { putBlob } from "#lib/server/blobs/testing.ts";
 
 // The knowledge store is Postgres, which these specs do not start: record what
 // would be removed from it instead (the rows in Mongo and the blobs are real).
 const deleteDerived = vi.hoisted(() => vi.fn(async () => undefined));
-vi.mock("$lib/server/knowledge/deleteDerived", () => ({ deleteDerived }));
+vi.mock("#lib/server/knowledge/deleteDerived.ts", () => ({ deleteDerived }));
 
 beforeEach(() => deleteDerived.mockClear());
 

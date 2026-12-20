@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { onDestroy, onMount } from "svelte";
-	import { filePreviewMimeType, fileExtensionOf } from "$lib/utils/filePreview";
+	import { filePreviewMimeType, fileExtensionOf } from "#lib/utils/filePreview.ts";
 
 	/**
 	 * A raster image shown under a file card without a click (the chat figure

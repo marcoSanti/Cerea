@@ -7,18 +7,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import superjson from "superjson";
-import { collections, ready } from "$lib/server/database";
-import { cleanupTestData, createTestUser } from "$lib/server/api/__tests__/testHelpers";
-import { testRequest } from "$lib/server/__tests__/testRequest";
-import { hasGrant, saveGrant, scheduleGrantUsable } from "$lib/server/schedules/grants";
+import { collections, ready } from "#lib/server/database.ts";
+import { cleanupTestData, createTestUser } from "#lib/server/api/__tests__/testHelpers.ts";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
+import { hasGrant, saveGrant, scheduleGrantUsable } from "#lib/server/schedules/grants.ts";
 
 const flags = vi.hoisted(() => ({
 	enabled: true,
 	revoke: vi.fn(),
 	cap: 20,
 }));
-vi.mock("$lib/server/identity/gatewayLogin", async (original) => ({
-	...(await original<typeof import("$lib/server/identity/gatewayLogin")>()),
+vi.mock("#lib/server/identity/gatewayLogin.ts", async (original) => ({
+	...(await original<typeof import("#lib/server/identity/gatewayLogin.ts")>()),
 	isGatewayPreset: () => true,
 }));
 // The IdP is only asked to revoke here: a grant's cached access token is good for the hour.
@@ -33,12 +33,12 @@ vi.mock("openid-client", async (original) => {
 	const issuer = { metadata: {}, Client: FakeClient };
 	return { ...real, Issuer: Object.assign(function () {}, { discover: async () => issuer }) };
 });
-vi.mock("$lib/server/schedules/limits", async (original) => ({
-	...(await original<typeof import("$lib/server/schedules/limits")>()),
+vi.mock("#lib/server/schedules/limits.ts", async (original) => ({
+	...(await original<typeof import("#lib/server/schedules/limits.ts")>()),
 	schedulesEnabled: () => flags.enabled,
 	maxSchedulesPerUser: () => flags.cap,
 }));
-vi.mock("$lib/server/models", () => ({
+vi.mock("#lib/server/models.ts", () => ({
 	models: [{ id: "test-model" }],
 	defaultModel: undefined,
 	validateModel: () => null,
@@ -55,7 +55,7 @@ vi.mock("../../../../conversation/[id]/+server", () => ({
 	},
 }));
 
-import "$lib/server/schedules/chatScheduleExecutor";
+import "#lib/server/schedules/chatScheduleExecutor.ts";
 import { GET as listGET, POST as listPOST } from "../schedules/+server";
 import { DELETE as oneDELETE, GET as oneGET, PATCH as onePATCH } from "../schedules/[id]/+server";
 import { POST as runPOST } from "../schedules/[id]/run/+server";

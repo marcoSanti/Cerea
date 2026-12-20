@@ -5,12 +5,12 @@
 -->
 <script lang="ts">
 	import { page } from "$app/state";
-	import { m } from "$lib/paraglide/messages";
-	import { sidePane } from "$lib/stores/sidePane.svelte";
-	import { getChatTask } from "$lib/backgroundTasksApi";
-	import { TASK_STATE_TONE, taskIsLive } from "$lib/utils/backgroundWork";
-	import type { BackgroundTaskDetail } from "$lib/types/BackgroundTask";
-	import * as s from "$lib/components/overlay/styles";
+	import { m } from "#lib/paraglide/messages.js";
+	import { sidePane } from "#lib/stores/sidePane.svelte.ts";
+	import { getChatTask } from "#lib/backgroundTasksApi.ts";
+	import { TASK_STATE_TONE, taskIsLive } from "#lib/utils/backgroundWork.ts";
+	import type { BackgroundTaskDetail } from "#lib/types/BackgroundTask.ts";
+	import * as s from "#lib/components/overlay/styles.ts";
 	import SidePane from "./SidePane.svelte";
 	import LucideArrowLeft from "~icons/lucide/arrow-left";
 

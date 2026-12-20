@@ -12,11 +12,11 @@
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { requireAdmin } from "$lib/server/admin";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import { baseKey, connectorKey, setPolicy } from "$lib/server/mcp/deploymentModes";
-import { getMcpServers } from "$lib/server/mcp/registry";
+import { requireAdmin } from "#lib/server/admin.ts";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import { baseKey, connectorKey, setPolicy } from "#lib/server/mcp/deploymentModes.ts";
+import { getMcpServers } from "#lib/server/mcp/registry.ts";
 
 const change = {
 	mode: z.enum(["off", "on", "locked"]).optional(),

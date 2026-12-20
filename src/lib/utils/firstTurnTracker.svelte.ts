@@ -1,5 +1,5 @@
-import type { AgentStreamUpdate } from "$lib/types/CodeAgent";
-import { isFirstTurn, type FirstTurnSubagent } from "$lib/utils/firstTurnSubagent";
+import type { AgentStreamUpdate } from "#lib/types/CodeAgent.ts";
+import { isFirstTurn, type FirstTurnSubagent } from "#lib/utils/firstTurnSubagent.ts";
 
 /**
  * Answers "is this ask from a subagent's first turn" by reading the

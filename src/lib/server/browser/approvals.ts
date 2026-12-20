@@ -15,13 +15,16 @@
 
 import { randomUUID } from "crypto";
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import type { ElicitationSink } from "$lib/server/mcp/elicitation";
-import { awaitAnswer } from "$lib/server/mcp/elicitation";
-import { getElicitationTimeoutMs } from "$lib/server/mcp/elicitationConfig";
-import type { BrowseApprovalPayload, ElicitationRequestPayload } from "$lib/types/McpElicitation";
-import { MessageElicitationUpdateType, MessageUpdateType } from "$lib/types/MessageUpdate";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import type { ElicitationSink } from "#lib/server/mcp/elicitation.ts";
+import { awaitAnswer } from "#lib/server/mcp/elicitation.ts";
+import { getElicitationTimeoutMs } from "#lib/server/mcp/elicitationConfig.ts";
+import type {
+	BrowseApprovalPayload,
+	ElicitationRequestPayload,
+} from "#lib/types/McpElicitation.ts";
+import { MessageElicitationUpdateType, MessageUpdateType } from "#lib/types/MessageUpdate.ts";
 import type { BrowserAction } from "./contract";
 
 /** The grant key an approval card carries as its tool name. */
@@ -149,7 +152,7 @@ export function createElicitationApprover(options: {
 		});
 		// The same push an agent's ask sends: the user may be on their phone with the tab closed.
 		if (options.userId) {
-			const { notifyUser } = await import("$lib/server/push/notify");
+			const { notifyUser } = await import("#lib/server/push/notify.ts");
 			void notifyUser(options.userId, "permission", {
 				title: ask.challenge ? "A verification needs you" : "Browsing needs your approval",
 				body: ask.sentence,

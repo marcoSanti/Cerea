@@ -1,8 +1,8 @@
 import { error } from "@sveltejs/kit";
-import { MAX_ATTACHMENT_BYTES } from "$lib/constants/mime";
-import { logger } from "$lib/server/logger.js";
-import { contentFetch, isValidUrl } from "$lib/server/urlSafety";
-import { configuredBackend, fetchPage } from "$lib/server/fetching";
+import { MAX_ATTACHMENT_BYTES } from "#lib/constants/mime.ts";
+import { logger } from "#lib/server/logger.ts";
+import { contentFetch, isValidUrl } from "#lib/server/urlSafety.ts";
+import { configuredBackend, fetchPage } from "#lib/server/fetching/index.ts";
 
 // The attachment limit: this endpoint fetches a URL into the composer as an attachment.
 const MAX_FILE_SIZE = MAX_ATTACHMENT_BYTES;

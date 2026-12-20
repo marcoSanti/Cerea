@@ -7,8 +7,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
 
 import MountedChips from "./MountedChips.svelte";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
-import { getMountsStore } from "$lib/utils/execution/mounts.svelte";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
+import { getMountsStore } from "#lib/utils/execution/mounts.svelte.ts";
 
 afterEach(() => {
 	getMountsStore()?.dropConversationFiles();

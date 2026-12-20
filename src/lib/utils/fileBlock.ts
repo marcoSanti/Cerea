@@ -1,4 +1,4 @@
-import { formatNumber } from "$lib/i18n/format";
+import { formatNumber } from "#lib/i18n/format.ts";
 /**
  * Direct-emission file blocks: a fenced code block whose info string names a
  * file (```markdown title=report.md) is the model handing over a finished

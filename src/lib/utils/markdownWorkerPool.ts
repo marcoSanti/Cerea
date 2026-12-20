@@ -1,14 +1,14 @@
 import { browser } from "$app/environment";
-import MarkdownWorker from "$lib/workers/markdownWorker?worker";
-import { fallbackBlocks, type BlockToken } from "$lib/utils/markedLight";
+import MarkdownWorker from "#lib/workers/markdownWorker.ts?worker";
+import { fallbackBlocks, type BlockToken } from "#lib/utils/markedLight.ts";
 
 // The rich pipeline (KaTeX + highlight.js, ~700KB decoded) normally lives only
 // inside the worker's own chunk. The main thread needs it solely when workers
 // are unavailable (no Worker support, strict CSP, repeated worker deaths), so
 // it is loaded on demand and memoized — never in the entry bundle.
-let richModulePromise: Promise<typeof import("$lib/utils/marked")> | undefined;
+let richModulePromise: Promise<typeof import("#lib/utils/marked.ts")> | undefined;
 const loadRichModule = () =>
-	(richModulePromise ??= import("$lib/utils/marked").catch((err) => {
+	(richModulePromise ??= import("#lib/utils/marked.ts").catch((err) => {
 		// Never memoize a rejected import: a transient chunk-load failure (deploy
 		// rotation, flaky network) would otherwise disable rich markdown for the
 		// rest of the session. Clearing lets the next render retry.

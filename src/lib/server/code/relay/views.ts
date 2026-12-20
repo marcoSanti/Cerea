@@ -1,5 +1,5 @@
-import type { PermissionRequest } from "$lib/types/machineProtocol";
-import type { RelayCardFacts, RelayCardView, RelayOp } from "$lib/types/CodeRelay";
+import type { PermissionRequest } from "#lib/types/machineProtocol.ts";
+import type { RelayCardFacts, RelayCardView, RelayOp } from "#lib/types/CodeRelay.ts";
 
 /**
  * The relay card as the browser is given it (ADR 0121 section 5), kept free of every import that

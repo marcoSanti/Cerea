@@ -1,7 +1,7 @@
-import { touchAnonymousSettings } from "$lib/server/anonymousSettings";
+import { touchAnonymousSettings } from "#lib/server/anonymousSettings.ts";
 import { frameAncestorsPolicy } from "./frameAncestors";
 import type { Handle, RequestEvent } from "@sveltejs/kit";
-import { collections } from "$lib/server/database";
+import { collections } from "#lib/server/database.ts";
 import { base } from "$app/paths";
 import { dev } from "$app/environment";
 import {
@@ -9,27 +9,27 @@ import {
 	loginEnabled,
 	refreshSessionCookie,
 	triggerOauthFlow,
-} from "$lib/server/auth";
-import { ERROR_MESSAGES } from "$lib/stores/errors";
+} from "#lib/server/auth.ts";
+import { ERROR_MESSAGES } from "#lib/stores/errors.ts";
 import { addWeeks } from "date-fns";
-import { logger } from "$lib/server/logger";
-import { isHostLocalhost } from "$lib/server/isURLLocal";
-import { runWithRequestContext, updateRequestContext } from "$lib/server/requestContext";
-import { config, ready } from "$lib/server/config";
-import { authTimeFresh } from "$lib/server/code/stepUp";
-import { paletteAttributesFor } from "$lib/server/paletteSettings";
-import { pseudoLocaleEnabled, savedLocaleFor } from "$lib/server/localeSettings";
-import { LOCALE_COOKIE } from "$lib/i18n/locale";
-import { resolveLocale } from "$lib/i18n/resolve";
-import { runWithLocale } from "$lib/server/requestLocale";
+import { logger } from "#lib/server/logger.ts";
+import { isHostLocalhost } from "#lib/server/isURLLocal.ts";
+import { runWithRequestContext, updateRequestContext } from "#lib/server/requestContext.ts";
+import { config, ready } from "#lib/server/config.ts";
+import { authTimeFresh } from "#lib/server/code/stepUp.ts";
+import { paletteAttributesFor } from "#lib/server/paletteSettings.ts";
+import { pseudoLocaleEnabled, savedLocaleFor } from "#lib/server/localeSettings.ts";
+import { LOCALE_COOKIE } from "#lib/i18n/locale.ts";
+import { resolveLocale } from "#lib/i18n/resolve.ts";
+import { runWithLocale } from "#lib/server/requestLocale.ts";
 import { safeRequestFields } from "./safeLogFields";
-import { superjsonResponse } from "$lib/server/api/utils/superjsonResponse";
-import { handlePublicShare, isPublicShareRoute } from "$lib/server/sharing/publicHook";
+import { superjsonResponse } from "#lib/server/api/utils/superjsonResponse.ts";
+import { handlePublicShare, isPublicShareRoute } from "#lib/server/sharing/publicHook.ts";
 import {
 	handleDocumentServer,
 	isDocumentServerRoute,
 	loggablePath,
-} from "$lib/server/euroOffice/hook";
+} from "#lib/server/euroOffice/hook.ts";
 
 type HandleInput = Parameters<Handle>[0];
 
@@ -539,7 +539,7 @@ export async function handleRequest({ event, resolve }: HandleInput): Promise<Re
 				return errorResponse(401, ERROR_MESSAGES.authOnly);
 			}
 
-			// The language of this request (`$lib/i18n/resolve`): the saved choice,
+			// The language of this request (`#lib/i18n/resolve.ts`): the saved choice,
 			// the cookie, Accept-Language, English. Decided once, here, and then
 			// everything below (the render, the <html lang>, the layout data that
 			// hands it to the browser) reads this one answer. The API is not

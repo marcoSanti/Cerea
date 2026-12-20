@@ -1,5 +1,5 @@
-import { config } from "$lib/server/config";
-import { runTimeoutMsFromSeconds } from "$lib/utils/execution/protocol";
+import { config } from "#lib/server/config.ts";
+import { runTimeoutMsFromSeconds } from "#lib/utils/execution/protocol.ts";
 
 /**
  * The wall-clock limit of one sandbox code run, in milliseconds: the

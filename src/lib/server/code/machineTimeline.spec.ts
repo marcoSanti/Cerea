@@ -1,10 +1,10 @@
 /* eslint-disable @typescript-eslint/no-non-null-assertion -- assertions on values the test just built */
 import { describe, expect, it } from "vitest";
-import { MessageUpdateType } from "$lib/types/MessageUpdate";
-import type { Message as ChatMessage } from "$lib/types/Message";
-import type { AgentStreamUpdate } from "$lib/types/CodeAgent";
-import { consumeAgentUpdates } from "$lib/utils/consumeAgentUpdates";
-import { lastFailedTurnId } from "$lib/utils/generationState";
+import { MessageUpdateType } from "#lib/types/MessageUpdate.ts";
+import type { Message as ChatMessage } from "#lib/types/Message.ts";
+import type { AgentStreamUpdate } from "#lib/types/CodeAgent.ts";
+import { consumeAgentUpdates } from "#lib/utils/consumeAgentUpdates.ts";
+import { lastFailedTurnId } from "#lib/utils/generationState.ts";
 import type {
 	Envelope,
 	Message,
@@ -12,7 +12,7 @@ import type {
 	Part,
 	PermissionRequest,
 	Transcript,
-} from "$lib/types/machineProtocol";
+} from "#lib/types/machineProtocol.ts";
 import {
 	answersFromQuestionOutput,
 	eventToUpdates,
@@ -1625,12 +1625,12 @@ describe("todos → the plan update", () => {
 
 /**
  * The Needs-you inbox renders the SAME cards from the SAME payloads: the
- * shared mapping in `$lib/utils/codeInboxCards` must equal what these
+ * shared mapping in `#lib/utils/codeInboxCards.ts` must equal what these
  * update wrappers carry, or the stream and the inbox have drifted apart.
  */
 describe("inbox card parity (codeInboxCards)", () => {
 	it("builds the same permission payload the stream card carries", async () => {
-		const { permissionToElicitation } = await import("$lib/utils/codeInboxCards");
+		const { permissionToElicitation } = await import("#lib/utils/codeInboxCards.ts");
 		const request: PermissionRequest = {
 			id: "perm-1",
 			sessionId: "s1",
@@ -1648,7 +1648,7 @@ describe("inbox card parity (codeInboxCards)", () => {
 	});
 
 	it("builds the same question payload the stream card carries", async () => {
-		const { questionToElicitation } = await import("$lib/utils/codeInboxCards");
+		const { questionToElicitation } = await import("#lib/utils/codeInboxCards.ts");
 		const questions = [
 			{ question: "Which approach?", header: "Approach", options: [{ label: "A" }] },
 		];
@@ -1679,7 +1679,7 @@ describe("an ask the reviewer is still deciding (held)", () => {
 	};
 
 	it("is marked reviewing while held (a reload during review shows the status, not a card)", async () => {
-		const { holdAsk, releaseAsk } = await import("$lib/server/review/wording");
+		const { holdAsk, releaseAsk } = await import("#lib/server/review/wording.ts");
 		holdAsk(request.id);
 		try {
 			expect(card().reviewing).toBe(true);

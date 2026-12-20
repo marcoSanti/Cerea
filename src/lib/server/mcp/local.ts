@@ -17,17 +17,17 @@
  *   cached briefly; a machine that does not answer reads as its last known state.
  */
 
-import { connectorNameKey } from "$lib/utils/connectorName";
+import { connectorNameKey } from "#lib/utils/connectorName.ts";
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import { isMachineOnline, MachineLink } from "$lib/server/code/machines";
-import { localConnectorsEnabled } from "$lib/server/codeEnabled";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import { isMachineOnline, MachineLink } from "#lib/server/code/machines.ts";
+import { localConnectorsEnabled } from "#lib/server/codeEnabled.ts";
 import { isEnabled, loadSwitches } from "./deploymentModes";
-import { PLAYWRIGHT_BROWSER_SERVER, isBrowserRuntimeServer } from "$lib/server/browser/contract";
-import { machineMode, type McpServer } from "$lib/types/machineProtocol";
-import type { CodeDevice } from "$lib/types/CodeAgent";
-import type { McpConnectorView, McpLocalView } from "$lib/types/McpConnector";
+import { PLAYWRIGHT_BROWSER_SERVER, isBrowserRuntimeServer } from "#lib/server/browser/contract.ts";
+import { machineMode, type McpServer } from "#lib/types/machineProtocol.ts";
+import type { CodeDevice } from "#lib/types/CodeAgent.ts";
+import type { McpConnectorView, McpLocalView } from "#lib/types/McpConnector.ts";
 import {
 	FILES_CONNECTOR_NAME,
 	FILES_DESCRIPTION,

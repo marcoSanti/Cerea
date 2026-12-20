@@ -1,17 +1,17 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushSync } from "svelte";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import CodeNavTree from "./CodeNavTree.svelte";
 import { livePage } from "./codeNavPage.svelte";
-import { codeDeviceList } from "$lib/stores/codeDeviceList.svelte";
-import { clearCodePanelCache } from "$lib/stores/codeTreeCache.svelte";
-import { clearCloud } from "$lib/stores/cloudEnvironments.svelte";
-import type { Availability, EnvironmentView } from "$lib/types/CloudEnvironment";
+import { codeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
+import { clearCodePanelCache } from "#lib/stores/codeTreeCache.svelte.ts";
+import { clearCloud } from "#lib/stores/cloudEnvironments.svelte.ts";
+import type { Availability, EnvironmentView } from "#lib/types/CloudEnvironment.ts";
 
 /**
  * The cloud environments part of the Agents panel (ADR 0130): the button beside Pair, its limit, the
  * progress of a new environment, the machine row's menu and its inline forms, and the notices. The
- * server (`$lib/cloudApi`) and the machines (`$lib/codeApi`) are fakes; what is under test is what
+ * server (`#lib/cloudApi.ts`) and the machines (`#lib/codeApi.ts`) are fakes; what is under test is what
  * the panel shows and asks for.
  */
 const api = vi.hoisted(() => ({
@@ -38,8 +38,8 @@ vi.mock("$app/state", async () => {
 		updated: { current: false, check: async () => false },
 	};
 });
-vi.mock("$lib/codeApi", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/codeApi")>()),
+vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/codeApi.ts")>()),
 	listDevices: api.listDevices,
 	listWorkspaces: api.listWorkspaces,
 	listAgents: api.listAgents,
@@ -47,8 +47,8 @@ vi.mock("$lib/codeApi", async (importOriginal) => ({
 	getDelegateProfiles: api.getDelegateProfiles,
 	listProviderModels: api.listProviderModels,
 }));
-vi.mock("$lib/cloudApi", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/cloudApi")>()),
+vi.mock("#lib/cloudApi.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/cloudApi.ts")>()),
 	loadAvailability: api.loadAvailability,
 	listEnvironments: api.listEnvironments,
 	createEnvironment: api.createEnvironment,
@@ -57,8 +57,8 @@ vi.mock("$lib/cloudApi", async (importOriginal) => ({
 	renameEnvironment: api.renameEnvironment,
 	deleteEnvironment: api.deleteEnvironment,
 }));
-import { CloudApiError } from "$lib/cloudApi";
-import { GALOPIN_LAST_CHANGED } from "$lib/utils/appVersion";
+import { CloudApiError } from "#lib/cloudApi.ts";
+import { GALOPIN_LAST_CHANGED } from "#lib/utils/appVersion.ts";
 
 const ENV_ID = "a".repeat(24);
 

@@ -7,7 +7,7 @@
  * is under way joins it rather than starting another.
  */
 
-import { logger } from "$lib/server/logger";
+import { logger } from "#lib/server/logger.ts";
 import {
 	fetchCatalogue,
 	probeBlobs,

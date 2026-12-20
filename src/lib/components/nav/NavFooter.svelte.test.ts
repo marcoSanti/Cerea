@@ -1,9 +1,9 @@
 import NavFooter from "./NavFooter.svelte";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import superjson from "superjson";
-import { appReload } from "$lib/utils/appReload";
-import type { UsageReport } from "$lib/types/UsageReport";
+import { appReload } from "#lib/utils/appReload.ts";
+import type { UsageReport } from "#lib/types/UsageReport.ts";
 
 /**
  * The foot of the sidebar is the user row and its menu. These checks pin what

@@ -9,14 +9,14 @@
 	machine's commandShell policy is the real veto.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { onMount } from "svelte";
-	import Modal from "$lib/components/Modal.svelte";
+	import Modal from "#lib/components/Modal.svelte";
 	import LucideCodeXml from "~icons/lucide/code-xml";
 	import LucideTriangleAlert from "~icons/lucide/triangle-alert";
 	import LucideTerminal from "~icons/lucide/terminal";
-	import * as s from "$lib/components/overlay/styles";
-	import type { CodeCommand } from "$lib/types/CodeAgent";
+	import * as s from "#lib/components/overlay/styles.ts";
+	import type { CodeCommand } from "#lib/types/CodeAgent.ts";
 
 	interface Props {
 		command: CodeCommand;

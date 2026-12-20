@@ -4,14 +4,14 @@
  * The network is the API client, replaced here.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import DeliverablesPanel from "./DeliverablesPanel.svelte";
 import BackgroundTaskPane from "./BackgroundTaskPane.svelte";
 import BackgroundTaskRow from "./BackgroundTaskRow.svelte";
-import { sidePane } from "$lib/stores/sidePane.svelte";
-import { exportConversation } from "$lib/stores/exportConversation";
-import type { BackgroundTaskDetail, BackgroundTaskView } from "$lib/types/BackgroundTask";
-import type { ScheduleView } from "$lib/types/Schedule";
+import { sidePane } from "#lib/stores/sidePane.svelte.ts";
+import { exportConversation } from "#lib/stores/exportConversation.ts";
+import type { BackgroundTaskDetail, BackgroundTaskView } from "#lib/types/BackgroundTask.ts";
+import type { ScheduleView } from "#lib/types/Schedule.ts";
 
 const api = vi.hoisted(() => ({
 	listChatTasks: vi.fn(),
@@ -19,13 +19,13 @@ const api = vi.hoisted(() => ({
 	cancelChatTask: vi.fn(),
 	listSchedules: vi.fn(),
 }));
-vi.mock("$lib/backgroundTasksApi", () => ({
+vi.mock("#lib/backgroundTasksApi.ts", () => ({
 	listChatTasks: api.listChatTasks,
 	getChatTask: api.getChatTask,
 	cancelChatTask: api.cancelChatTask,
 }));
-vi.mock("$lib/codeApi", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/codeApi")>()),
+vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/codeApi.ts")>()),
 	listSchedules: api.listSchedules,
 }));
 

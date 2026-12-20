@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import Modal from "./Modal.svelte";
 	import ExternalLinkModal from "./ExternalLinkModal.svelte";
 	import { onMount, onDestroy } from "svelte";
@@ -12,9 +12,9 @@
 		PREVIEW_ALLOW,
 		PREVIEW_SANDBOX,
 		type CapturedPreviewError,
-	} from "$lib/utils/previewSrcdoc";
-	import { parseExternalUrl } from "$lib/utils/externalLink";
-	import type { ArtifactKind } from "$lib/utils/artifacts";
+	} from "#lib/utils/previewSrcdoc.ts";
+	import { parseExternalUrl } from "#lib/utils/externalLink.ts";
+	import type { ArtifactKind } from "#lib/utils/artifacts.ts";
 
 	interface Props {
 		html: string;

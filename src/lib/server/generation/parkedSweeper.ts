@@ -1,34 +1,34 @@
-import { conversationOwnerFilter, resolveConversationModel } from "$lib/server/customModels";
-import { effectiveReasoningEffort } from "$lib/server/reasoningEffort";
+import { conversationOwnerFilter, resolveConversationModel } from "#lib/server/customModels.ts";
+import { effectiveReasoningEffort } from "#lib/server/reasoningEffort.ts";
 import { randomUUID } from "crypto";
-import { collections } from "$lib/server/database";
-import { config } from "$lib/server/config";
-import { logger } from "$lib/server/logger";
-import { mcpLocalsFor } from "$lib/server/mcp/selection";
-import { onExit } from "$lib/server/exitHandler";
-import { buildSubtree } from "$lib/utils/tree/buildSubtree";
-import { resumeSubAgents, textGeneration } from "$lib/server/textGeneration";
+import { collections } from "#lib/server/database.ts";
+import { config } from "#lib/server/config.ts";
+import { logger } from "#lib/server/logger.ts";
+import { mcpLocalsFor } from "#lib/server/mcp/selection.ts";
+import { onExit } from "#lib/server/exitHandler.ts";
+import { buildSubtree } from "#lib/utils/tree/buildSubtree.ts";
+import { resumeSubAgents, textGeneration } from "#lib/server/textGeneration/index.ts";
 import {
 	closeUnresumedSubAgents,
 	hasAnsweredSubAgentRuns,
 	hasWaitingSubAgentRuns,
 	stopSubAgentRuns,
-} from "$lib/server/textGeneration/builtinTools/subAgentApprovals";
+} from "#lib/server/textGeneration/builtinTools/subAgentApprovals.ts";
 import {
 	buildCodeExecutionResolvedUpdate,
 	codeResumeResultText,
 	EXECUTE_CODE_TOOL_NAME,
-} from "$lib/server/textGeneration/builtinTools/executeCodeTool";
-import { ToolResultStatus } from "$lib/types/Tool";
+} from "#lib/server/textGeneration/builtinTools/executeCodeTool.ts";
+import { ToolResultStatus } from "#lib/types/Tool.ts";
 import {
 	MessageToolUpdateType,
 	MessageUpdateStatus,
 	MessageUpdateType,
 	type MessageUpdate,
-} from "$lib/types/MessageUpdate";
-import type { ParkedCall } from "$lib/types/ParkedCall";
-import type { TextGenerationContext } from "$lib/server/textGeneration/types";
-import { settleTurnCost, turnGatewayToken } from "$lib/server/turnCostSettle";
+} from "#lib/types/MessageUpdate.ts";
+import type { ParkedCall } from "#lib/types/ParkedCall.ts";
+import type { TextGenerationContext } from "#lib/server/textGeneration/types.ts";
+import { settleTurnCost, turnGatewayToken } from "#lib/server/turnCostSettle.ts";
 import { createGenerationWriter } from "./writer";
 import { applyUpdateToMessage } from "./applyUpdate";
 import {
@@ -38,7 +38,7 @@ import {
 	turnOrphaned,
 	turnRunning,
 } from "./turnState";
-import { resumeParkedToolCall } from "$lib/server/mcp/resumeElicitation";
+import { resumeParkedToolCall } from "#lib/server/mcp/resumeElicitation.ts";
 import { compressUpdatesForStorage } from "./compressUpdates";
 import { deferDelayMs, liveProducerCount, otherParkedRows, roundBlocker } from "./roundJoin";
 

@@ -1,8 +1,8 @@
 import { error, json } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
 import { ObjectId } from "mongodb";
-import { requireAdmin } from "$lib/server/admin";
-import { revokeShare } from "$lib/server/sharing/shares";
+import { requireAdmin } from "#lib/server/admin.ts";
+import { revokeShare } from "#lib/server/sharing/shares.ts";
 
 export const DELETE: RequestHandler = async ({ locals, params }) => {
 	await requireAdmin(locals);

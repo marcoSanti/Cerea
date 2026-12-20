@@ -3,8 +3,8 @@
  * their own token. Kept apart from `service.ts` so the extraction path can ask
  * without importing the whole knowledge service.
  */
-import { gateway } from "$lib/server/gatewayServer";
-import { logger } from "$lib/server/logger";
+import { gateway } from "#lib/server/gatewayServer.ts";
+import { logger } from "#lib/server/logger.ts";
 
 export interface ReaderModel {
 	id: string;

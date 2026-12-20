@@ -37,15 +37,15 @@
  */
 
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import { onExit } from "$lib/server/exitHandler";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import { onExit } from "#lib/server/exitHandler.ts";
 import { availableKinds, getExecutor, type ExecutorOutcome } from "./executors";
 import { schedulesEnabled } from "./limits";
 import { intervalAfter, nextOccurrence } from "./recurrence";
 import { ScheduleError, capReachedReason } from "./store";
-import { afterScheduleRun, safely } from "$lib/server/push/watch";
-import type { Schedule, ScheduleRun } from "$lib/types/Schedule";
+import { afterScheduleRun, safely } from "#lib/server/push/watch.ts";
+import type { Schedule, ScheduleRun } from "#lib/types/Schedule.ts";
 
 export const TICK_MS = 30_000;
 export const LEASE_MS = 2 * 60_000;

@@ -4,14 +4,14 @@
 	holds the choice; each change saves at once and the list is re-read from the answer.
 -->
 <script lang="ts">
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	import { untrack } from "svelte";
 	import {
 		getSessionConnectors,
 		setSessionConnectors,
 		type AgentConnectorOption,
-	} from "$lib/codeApi";
-	import { error as errorToast } from "$lib/stores/errors";
+	} from "#lib/codeApi.ts";
+	import { error as errorToast } from "#lib/stores/errors.ts";
 	import ConnectorSwitches from "./ConnectorSwitches.svelte";
 
 	interface Props {

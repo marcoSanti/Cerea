@@ -1,22 +1,22 @@
 import { createHash } from "node:crypto";
 import type { Readable } from "node:stream";
 import { ObjectId } from "mongodb";
-import { collections } from "$lib/server/database";
-import { logger } from "$lib/server/logger";
-import { onExit } from "$lib/server/exitHandler";
-import { config } from "$lib/server/config";
-import { MAX_FILE_BYTES } from "$lib/utils/execution/protocol";
-import type { PersistedDeliverableRef } from "$lib/types/ParkedCall";
-import type { Conversation } from "$lib/types/Conversation";
-import type { User } from "$lib/types/User";
-import type { WithheldByPrivacy } from "$lib/types/Message";
-import { versionWriteFor, type VersionAuthor } from "$lib/utils/turnVersions";
-import { deleteArtifactEdits } from "$lib/server/artifactEdits/rows";
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import { onExit } from "#lib/server/exitHandler.ts";
+import { config } from "#lib/server/config.ts";
+import { MAX_FILE_BYTES } from "#lib/utils/execution/protocol.ts";
+import type { PersistedDeliverableRef } from "#lib/types/ParkedCall.ts";
+import type { Conversation } from "#lib/types/Conversation.ts";
+import type { User } from "#lib/types/User.ts";
+import type { WithheldByPrivacy } from "#lib/types/Message.ts";
+import { versionWriteFor, type VersionAuthor } from "#lib/utils/turnVersions.ts";
+import { deleteArtifactEdits } from "#lib/server/artifactEdits/rows.ts";
 import {
 	deleteLiveDocuments,
 	heldBlobIds,
 	sweepStaleLiveDocuments,
-} from "$lib/server/documents/live/liveDocumentStore";
+} from "#lib/server/documents/live/liveDocumentStore.ts";
 import { isDuplicateKeyError, nextVersionNumber } from "./fileVersions";
 import {
 	earlierShasOf,
@@ -26,13 +26,13 @@ import {
 	turnLockKey,
 	withTurnLock,
 } from "./turnRows";
-import { sweepArtifactVersions } from "$lib/server/artifactVersions/prune";
+import { sweepArtifactVersions } from "#lib/server/artifactVersions/prune.ts";
 import {
 	previewInBackground,
 	previewOwner,
 	releasePreviewOwnerStrings,
 	wantsEagerPreview,
-} from "$lib/server/office/previewStore";
+} from "#lib/server/office/previewStore.ts";
 
 /**
  * Server-side, per-user persistence for `execute_code` deliverables (ADR

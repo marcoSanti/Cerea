@@ -1,10 +1,10 @@
 import CodeExecutionCard from "./CodeExecutionCard.svelte";
 import { render } from "vitest-browser-svelte";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { sidePane } from "$lib/stores/sidePane.svelte";
-import { ARTIFACTS_CONTEXT_KEY, type ArtifactsContext } from "$lib/utils/artifactsContext";
-import type { FileArtifactRegistry } from "$lib/utils/fileArtifacts";
-import { MessageUpdateType, MessageCodeExecutionUpdateType } from "$lib/types/MessageUpdate";
+import { sidePane } from "#lib/stores/sidePane.svelte.ts";
+import { ARTIFACTS_CONTEXT_KEY, type ArtifactsContext } from "#lib/utils/artifactsContext.ts";
+import type { FileArtifactRegistry } from "#lib/utils/fileArtifacts.ts";
+import { MessageUpdateType, MessageCodeExecutionUpdateType } from "#lib/types/MessageUpdate.ts";
 
 /**
  * The session underneath is a controllable fake. The
@@ -18,7 +18,7 @@ const sessionMock = vi.hoisted(() => ({
 	onStatus: vi.fn(),
 }));
 
-vi.mock("$lib/utils/execution/runtime", () => ({
+vi.mock("#lib/utils/execution/runtime.ts", () => ({
 	getExecutionSession: () => sessionMock,
 }));
 

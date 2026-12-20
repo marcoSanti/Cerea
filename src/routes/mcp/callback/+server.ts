@@ -18,8 +18,8 @@
 
 import { base } from "$app/paths";
 import { redirect, type RequestHandler } from "@sveltejs/kit";
-import { completeAuthorization } from "$lib/server/mcp/oauth";
-import { logger } from "$lib/server/logger";
+import { completeAuthorization } from "#lib/server/mcp/oauth.ts";
+import { logger } from "#lib/server/logger.ts";
 
 /** Back into the app, saying how it went, without leaking detail to the URL. */
 function back(

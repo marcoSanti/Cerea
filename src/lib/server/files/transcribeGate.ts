@@ -1,5 +1,5 @@
-import { logger } from "$lib/server/logger";
-import { resolveTranscriptionModel } from "$lib/server/transcription";
+import { logger } from "#lib/server/logger.ts";
+import { resolveTranscriptionModel } from "#lib/server/transcription.ts";
 
 export interface TranscribeGate {
 	token: string;

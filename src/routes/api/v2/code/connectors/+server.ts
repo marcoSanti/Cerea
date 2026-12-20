@@ -8,16 +8,16 @@
  * refused, and every inherited connector left out is off for that session. Owner only.
  */
 import { error, type RequestHandler } from "@sveltejs/kit";
-import { superjsonResponse } from "$lib/server/api/utils/superjsonResponse";
+import { superjsonResponse } from "#lib/server/api/utils/superjsonResponse.ts";
 import { z } from "zod";
-import { getOwnedDevice, requireCodeAgents } from "$lib/server/codeDevices";
+import { getOwnedDevice, requireCodeAgents } from "#lib/server/codeDevices.ts";
 import {
 	connectorOptions,
 	getSessionConnectorKeys,
 	MAX_SESSION_CONNECTORS,
 	SessionConnectorsError,
 	setSessionConnectorKeys,
-} from "$lib/server/code/sessionConnectors";
+} from "#lib/server/code/sessionConnectors.ts";
 
 export const GET: RequestHandler = async ({ locals, url }) => {
 	await requireCodeAgents(locals);

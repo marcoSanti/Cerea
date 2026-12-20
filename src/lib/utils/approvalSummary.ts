@@ -1,5 +1,5 @@
-import { m } from "$lib/paraglide/messages";
-import type { PermissionClass } from "$lib/types/machineProtocol";
+import { m } from "#lib/paraglide/messages.js";
+import type { PermissionClass } from "#lib/types/machineProtocol.ts";
 
 /**
  * Plain words for a tool-approval card: a title a non-developer can read, and

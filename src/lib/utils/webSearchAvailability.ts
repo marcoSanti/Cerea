@@ -1,4 +1,4 @@
-import { m } from "$lib/paraglide/messages";
+import { m } from "#lib/paraglide/messages.js";
 /**
  * Whether the web-search switches should be offered as working, from the
  * root layout's data (`webSearchAvailable`, computed per caller on the server:

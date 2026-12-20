@@ -6,12 +6,12 @@ const { config, contentFetch, renderWithPlaywright, isValidUrl } = vi.hoisted(()
 	renderWithPlaywright: vi.fn(),
 	isValidUrl: vi.fn((u: string) => u.startsWith("https://")),
 }));
-vi.mock("$lib/server/config", () => ({ config }));
-vi.mock("$lib/server/logger", () => ({
+vi.mock("#lib/server/config.ts", () => ({ config }));
+vi.mock("#lib/server/logger.ts", () => ({
 	logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
-vi.mock("$lib/server/urlSafety", () => ({ contentFetch, isValidUrl }));
-vi.mock("$lib/server/files/extractDocument", () => ({
+vi.mock("#lib/server/urlSafety.ts", () => ({ contentFetch, isValidUrl }));
+vi.mock("#lib/server/files/extractDocument.ts", () => ({
 	documentMime: (m: string) => m,
 	isExtractableDocument: (m: string) => m === "application/pdf",
 }));

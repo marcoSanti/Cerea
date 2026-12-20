@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import { m } from "$lib/paraglide/messages";
+	import { m } from "#lib/paraglide/messages.js";
 	let isOpen = $state(false);
 
 	export function closeMobileNav() {
@@ -17,16 +17,16 @@
 	import { onMount, onDestroy } from "svelte";
 	import { base } from "$app/paths";
 	import { page } from "$app/state";
-	import IconNew from "$lib/components/icons/IconNew.svelte";
+	import IconNew from "#lib/components/icons/IconNew.svelte";
 	import LucidePanelLeft from "~icons/lucide/panel-left";
-	import { NAV_EDGE_SWIPE_ZONE_PX } from "$lib/constants/gestures";
-	import IconBurger from "$lib/components/icons/IconBurger.svelte";
+	import { NAV_EDGE_SWIPE_ZONE_PX } from "#lib/constants/gestures.ts";
+	import IconBurger from "#lib/components/icons/IconBurger.svelte";
 	import { Spring } from "svelte/motion";
-	import { exportConversation } from "$lib/stores/exportConversation";
-	import { sidePane } from "$lib/stores/sidePane.svelte";
-	import { requireAuthUser } from "$lib/utils/auth";
-	import { tap } from "$lib/utils/haptics";
-	import { mobileHeader } from "$lib/stores/mobileHeader.svelte";
+	import { exportConversation } from "#lib/stores/exportConversation.ts";
+	import { sidePane } from "#lib/stores/sidePane.svelte.ts";
+	import { requireAuthUser } from "#lib/utils/auth.ts";
+	import { tap } from "#lib/utils/haptics.ts";
+	import { mobileHeader } from "#lib/stores/mobileHeader.svelte.ts";
 
 	interface Props {
 		title: string | undefined;

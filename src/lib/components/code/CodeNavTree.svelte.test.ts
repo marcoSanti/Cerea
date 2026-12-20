@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushSync } from "svelte";
-import { appNavigation, renderWithApp } from "$lib/components/__tests__/renderWithApp";
+import { appNavigation, renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import CodeNavTree from "./CodeNavTree.svelte";
 import { livePage } from "./codeNavPage.svelte";
-import { CODE_TREE_COLLAPSE_KEY } from "$lib/utils/codeTreeCollapse";
-import { codeDeviceList } from "$lib/stores/codeDeviceList.svelte";
-import { clearCodePanelCache } from "$lib/stores/codeTreeCache.svelte";
+import { CODE_TREE_COLLAPSE_KEY } from "#lib/utils/codeTreeCollapse.ts";
+import { codeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
+import { clearCodePanelCache } from "#lib/stores/codeTreeCache.svelte.ts";
 
 /**
  * The daemon side is a fake; what is under test is the tree's own decisions:
@@ -31,8 +31,8 @@ vi.mock("$app/state", async () => {
 	};
 });
 
-vi.mock("$lib/codeApi", async (importOriginal) => ({
-	...(await importOriginal<typeof import("$lib/codeApi")>()),
+vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/codeApi.ts")>()),
 	listDevices: apiMock.listDevices,
 	listWorkspaces: apiMock.listWorkspaces,
 	listAgents: apiMock.listAgents,

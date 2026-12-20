@@ -12,23 +12,23 @@
 
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { z } from "zod";
-import { config } from "$lib/server/config";
-import { logger } from "$lib/server/logger";
-import { requireAdmin } from "$lib/server/admin";
+import { config } from "#lib/server/config.ts";
+import { logger } from "#lib/server/logger.ts";
+import { requireAdmin } from "#lib/server/admin.ts";
 import {
 	MAX_ARTIFACT_VERSIONS_LIMIT,
 	maxArtifactVersions,
 	maxVersionsEnvDefault,
 	maxVersionsOverridden,
 	setMaxArtifactVersions,
-} from "$lib/server/artifactVersions/settings";
-import { requestFullVersionSweep } from "$lib/server/artifactVersions/prune";
+} from "#lib/server/artifactVersions/settings.ts";
+import { requestFullVersionSweep } from "#lib/server/artifactVersions/prune.ts";
 import {
 	DEFAULT_RETENTION_DAYS,
 	MAX_RETENTION_DAYS,
 	deliverableStorageSummary,
 	fileRetentionDays,
-} from "$lib/server/execution/deliverables";
+} from "#lib/server/execution/deliverables.ts";
 
 const days = z.coerce.number().int().min(0).max(MAX_RETENTION_DAYS);
 const body = z

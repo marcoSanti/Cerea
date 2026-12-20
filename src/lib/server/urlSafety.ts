@@ -146,7 +146,7 @@ function isLocalMcpHost(hostname: string): boolean {
 }
 
 /**
- * Read from the process environment rather than `$lib/server/config`, so that a config row in
+ * Read from the process environment rather than `#lib/server/config.ts`, so that a config row in
  * the database can never switch SSRF protection off on a running deployment.
  */
 function insecureMcpUrlsAllowed(): boolean {
