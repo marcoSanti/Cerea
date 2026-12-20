@@ -30,11 +30,12 @@ export function setClientCodeFencesRun(value: unknown): void {
 }
 
 /**
- * Whether Python fences in chat messages run here (auto-run, Run button). False wherever the
- * `execute_code` tool is offered, and wherever the browser is not the backend.
+ * Whether the deployment keeps Python fences from running because it offers `execute_code`
+ * (the `codeFencesRun` flag is false). Whether a given turn actually offers the tool also
+ * depends on the model's tools switch: see `areCodeFencesInertByTool`.
  */
-export function codeFencesRunEnabled(): boolean {
-	return backend === "browser" && fencesRun;
+export function deploymentFencesInert(): boolean {
+	return !fencesRun;
 }
 
 /** Whether code runs in this browser: the one switch for browser-side execution. */

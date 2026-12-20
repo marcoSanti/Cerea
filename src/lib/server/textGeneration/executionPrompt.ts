@@ -62,7 +62,7 @@ export function executionSystemPrompt(
 ): string {
 	const server = kind === "server";
 	const opening = !fencesRun
-		? `Python runs in this app only through the execute_code tool, ${server ? "in a sandbox on the server" : engine}. It has no network access while it runs — no sockets, no urllib, no requests to any URL the code names — so nothing it executes can reach the internet or this deployment's own APIs. A run is stopped after a time limit, so split long work into steps.`
+		? `Python runs in this app only through the execute_code tool, ${server ? "in a sandbox on the server" : engine}. It has no network access while it runs — no sockets, no urllib, no requests to any URL the code names — so nothing it executes can reach the internet or this deployment's own APIs. ${server ? "A run is stopped after a time limit, so split long work into steps." : "A run is stopped after a time limit (60 seconds by default) and the sandbox restarts, losing variables and scratch files, so split long work into steps."}`
 		: undefined;
 	const packages = server
 		? fencesRun

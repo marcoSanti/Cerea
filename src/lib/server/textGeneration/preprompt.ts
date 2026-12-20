@@ -144,6 +144,9 @@ export function resolvePreprompt({
 	// Execution is a client capability, so the prompt is unconditional: models
 	// must know whether python blocks run (only where execute_code is not
 	// offered, `chatFencesRun`) and that they never see a block's output.
+	// `toolsEnabled` is `runMcpFlow`'s own gate (`forceTools ?? supportsTools`): a turn
+	// without tools never offers execute_code, whatever the deployment has on, so
+	// its fences run.
 	const backend = executionBackend();
 	const resolved = !backend.enabled
 		? [withArtifacts, EXECUTION_OFF_PROMPT].filter(Boolean).join("\n\n")
@@ -153,7 +156,7 @@ export function resolvePreprompt({
 					withArtifacts,
 					backend.promptEngine,
 					backend.kind === "server" ? "server" : "browser",
-					chatFencesRun(backend)
+					chatFencesRun(backend) || !toolsEnabled
 				);
 	// Skills ride on top of the execution contract: a skill body is a
 	// procedure the model carries out through those same channels, never

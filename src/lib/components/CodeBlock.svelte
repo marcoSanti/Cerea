@@ -17,7 +17,11 @@
 	import { CODE_PILL_BUTTON, CODE_ICON_BUTTON } from "./codeChrome";
 	import { chatRunKey } from "#lib/utils/execution/keys.ts";
 	import { getRunsStore, type RunState } from "#lib/utils/execution/runs.svelte.ts";
-	import { areCodeFencesInert } from "#lib/utils/execution/codeExecutionDisabled.ts";
+	import {
+		areCodeFencesInertByTool,
+		isCodeExecutionDisabled,
+	} from "#lib/utils/execution/codeExecutionDisabled.ts";
+	import { getChatToolsOn } from "#lib/utils/execution/modelTools.ts";
 	import { base } from "#lib/utils/base.ts";
 	import { getMessageRunContext } from "#lib/utils/execution/messageContext.ts";
 	import {
@@ -140,26 +144,36 @@
 
 	// ----- execution -----
 	// Under the agent transcript's no-execution flag (see AgentView,
-	// SubagentCard), and wherever the deployment offers `execute_code` (code
-	// runs through the tool there; see `areCodeFencesInert`), the block is
-	// not runnable at all: no Run button, no auto-run, no seen-streaming
-	// mark — exactly like a non-Python fence, still highlighted and copyable.
-	const codeExecutionDisabled = areCodeFencesInert();
+	// SubagentCard) or with code execution off, the block is not runnable at
+	// all: no Run button, no auto-run, no seen-streaming mark — exactly like a
+	// non-Python fence, still highlighted and copyable.
+	const codeExecutionDisabled = isCodeExecutionDisabled();
+	// Where `execute_code` is offered to this message's model (the deployment
+	// says so and tool calling is on for the model; see
+	// `areCodeFencesInertByTool`) code runs through the tool: the fence is only
+	// shown, never run. Unlike the case above it still keeps its run key, so
+	// the files a past fence run produced show from the stored copies.
+	const toolsOn = getChatToolsOn();
+	const inertByTool = $derived(areCodeFencesInertByTool(toolsOn()));
 	const PYTHON_LANGUAGES = new Set(["python", "py", "python3", "ipython"]);
-	let runnable = $derived(
-		// A titled block is a file deliverable, never a program to run — even
-		// when its language is python (the card replaces the whole execution
-		// surface). The membership check below would already exclude it because
-		// the info string carries the annotation; the explicit guard keeps that
-		// invariant independent of how the string is shaped.
+	// A titled block is a file deliverable, never a program to run — even when
+	// its language is python (the card replaces the whole execution surface).
+	// The membership check below would already exclude it because the info
+	// string carries the annotation; the explicit guard keeps that invariant
+	// independent of how the string is shaped.
+	let pythonFence = $derived(
 		!codeExecutionDisabled &&
 			!fileBlock &&
 			PYTHON_LANGUAGES.has(language.trim().toLowerCase()) &&
 			rawCode.length > 0
 	);
+	let runnable = $derived(pythonFence && !inertByTool);
 
 	let runsStore = getRunsStore();
 	let runKey = $derived(runnable ? chatRunKey(rawCode) : "");
+	// Where the files a past run produced are looked up: a python fence keeps
+	// its key even when it is inert only because the tool is offered.
+	let storageKey = $derived(pythonFence ? chatRunKey(rawCode) : "");
 	let runState = $derived(runsStore && runKey ? runsStore.get(runKey) : undefined);
 
 	// Auto-run fires exactly once, for a fence that first appeared as part of
@@ -295,8 +309,8 @@
 	// page that ran it; the stored copies stand in, as for a replayed
 	// `execute_code` card.
 	let storedState = $derived.by((): RunState | undefined => {
-		if (runState || !runKey || !messageRun?.conversationId) return undefined;
-		const files = messageRun.storedFiles(runKey);
+		if (runState || !storageKey || !messageRun?.conversationId) return undefined;
+		const files = messageRun.storedFiles(storageKey);
 		if (!files?.length) return undefined;
 		return {
 			status: "done",

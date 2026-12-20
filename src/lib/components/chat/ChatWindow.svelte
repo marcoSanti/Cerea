@@ -71,6 +71,7 @@
 	import { setAppMessageSink, createSuggestionGate } from "#lib/utils/appMessageDraft.ts";
 	import AppSuggestionChip from "./AppSuggestionChip.svelte";
 	import { useSettingsStore } from "#lib/stores/settings.ts";
+	import { modelToolsOn, setChatToolsOn } from "#lib/utils/execution/modelTools.ts";
 	import { error } from "#lib/stores/errors.ts";
 	import ModelSwitch from "./ModelSwitch.svelte";
 	import ModelPicker from "./ModelPicker.svelte";
@@ -626,6 +627,9 @@
 	const settings = useSettingsStore();
 	// Per-model settings are the base's: a custom model inherits every knob.
 	let settingsKey = $derived(settingsModelId(currentModel));
+	// Tells the messages below whether `execute_code` can be offered on this
+	// conversation's model: their Python fences are only shown where it is.
+	setChatToolsOn(() => modelToolsOn(currentModel, $settings.toolsOverrides));
 
 	// Respect per‑model multimodal toggle from settings (force enable)
 	let modelIsMultimodalOverride = $derived($settings.multimodalOverrides?.[settingsKey]);

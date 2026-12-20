@@ -191,6 +191,12 @@ describe("execution prompt", () => {
 		);
 	});
 
+	it("keeps the time-limit and restart wording in the browser tool-only opening", () => {
+		expect(executionSystemPrompt(undefined, "browser", false)).toContain(
+			"(60 seconds by default) and the sandbox restarts, losing variables and scratch files"
+		);
+	});
+
 	it("keeps the browser-only wording unchanged when blocks run", () => {
 		const prompt = injectExecutionPrompt("base", undefined, "browser", true);
 		expect(prompt).toBe(`base\n\n${EXECUTION_SYSTEM_PROMPT}`);
