@@ -284,10 +284,13 @@ type engineTemplateData struct {
 	SessionHeader bool
 	AskUserTool   string
 	// OwnProviders keeps Vibe's own Mistral provider and models next to the gateway's
-	// (`enroll --allow-opencode-provider` on Vibe); the vibe template reads these three.
+	// (`enroll --allow-opencode-provider` on Vibe); the vibe template reads these.
 	OwnProviders  bool
 	MistralModels []vibeMistralModel
 	AllowedIDs    []string
+	// WebSearch leaves Vibe's web_search tool on: only when the machine keeps the
+	// engine's own providers AND allows free models (its spend is outside the gateway).
+	WebSearch bool
 }
 
 func (m *engineManifest) templateData(shimAddr, secret string, models []engineModel, sessionHeader bool) engineTemplateData {

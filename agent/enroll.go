@@ -91,15 +91,20 @@ Usage:
                (Mistral, with its two default models) next to the gateway's.
                Sign in with Vibe itself ('vibe --setup'): galopin has no login
                of its own. Only the system keyring is used: galopin never
-               passes on MISTRAL_API_KEY or your ~/.vibe/.env, because Vibe's
-               shell tool would hand the key to every command. A computer
-               with no system keyring (some headless Linux) cannot use this.
+               passes on MISTRAL_API_KEY or your ~/.vibe/.env, so the key is
+               never in the environment of the commands the agent runs. A
+               command can still ask an unlocked keyring for it (Bash asks
+               first by default). After signing in, restart 'galopin run':
+               Vibe keeps a missing, rotated or signed-out key until then. A
+               computer with no system keyring (some headless Linux) cannot
+               use this.
                Cerea lists those models only with --allow-free-models. Usage
                is billed to your own Mistral account, not tracked by this
                deployment; personal use under Mistral's terms: do not share
                the account. Like opencode's, the flag is read on every enroll:
-               a re-enroll without it turns this off. Without it, Vibe's
-               web_search tool (which spends on Mistral) is off too.
+               a re-enroll without it turns this off. Vibe's web_search
+               tool (which spends on Mistral) is off unless this and
+               --allow-free-models are both on.
    --allow-project-config  Load a repo's own opencode config (default: ignored).
                 By default opencode starts with OPENCODE_DISABLE_PROJECT_CONFIG=1:
                 a workspace's opencode.json, .opencode/ (plugins, tools,
@@ -893,7 +898,7 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 			return err
 		}
 	} else if vibe {
-		if err := writeVibeEngineConfigWith(vibeHomeFor(opts.creds), creds, models, pol.AllowEngineProviders); err != nil {
+		if err := writeVibeEngineConfigWith(vibeHomeFor(opts.creds), creds, models, pol.AllowEngineProviders, pol.AllowFreeModels); err != nil {
 			return err
 		}
 	} else {
@@ -963,7 +968,7 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 		fmt.Fprintf(os.Stderr, "wrote galopin's Mistral Vibe config under %s (provider galopin via local proxy %s; never ~/.vibe) and credentials %s\n", vibeHomeFor(opts.creds), shimAddr, opts.creds)
 		fmt.Fprintf(os.Stderr, "engine: Mistral Vibe %s. %s\n", packaging.VibeVersion(), vibeInstalledNote())
 		if pol.AllowEngineProviders {
-			fmt.Fprintln(os.Stderr, "Vibe's own providers: kept. Vibe's built-in Mistral models are listed next to the gateway's (Cerea shows them only with --allow-free-models). Sign in with Vibe itself ('vibe --setup'; it needs a system keyring); usage is billed to your own Mistral account, not to this deployment (personal use under Mistral's terms: do not share the account).")
+			fmt.Fprintln(os.Stderr, "Vibe's own providers: kept. Vibe's built-in Mistral models are listed next to the gateway's (Cerea shows them only with --allow-free-models). Sign in with Vibe itself ('vibe --setup'; it needs a system keyring), then restart 'galopin run'; usage is billed to your own Mistral account, not to this deployment (personal use under Mistral's terms: do not share the account).")
 		}
 	} else {
 		fmt.Fprintf(os.Stderr, "wrote opencode config %s (provider pystino via local proxy %s) and credentials %s\n", opts.output, shimAddr, opts.creds)

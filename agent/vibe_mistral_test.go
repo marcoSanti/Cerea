@@ -33,7 +33,7 @@ func TestVibeConfigWithoutEngineProvidersIsUnchanged(t *testing.T) {
 	}
 	home := filepath.Join(t.TempDir(), "vibe")
 	creds := &credentials{ShimPort: 41871, ShimSecret: "sec"}
-	if err := writeVibeEngineConfigWith(home, creds, []gatewayModel{{ID: "alpha", ContextWindow: 50000}}, false); err != nil {
+	if err := writeVibeEngineConfigWith(home, creds, []gatewayModel{{ID: "alpha", ContextWindow: 50000}}, false, true); err != nil {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(filepath.Join(home, "config.toml"))
@@ -45,7 +45,7 @@ func TestVibeConfigWithoutEngineProvidersIsUnchanged(t *testing.T) {
 func TestVibeConfigWithEngineProvidersAddsMistralProviderAndModels(t *testing.T) {
 	home := filepath.Join(t.TempDir(), "vibe")
 	creds := &credentials{ShimPort: 41871, ShimSecret: "sec"}
-	if err := writeVibeEngineConfigWith(home, creds, []gatewayModel{{ID: "beta", ContextWindow: 20000}, {ID: "alpha", ContextWindow: 50000}}, true); err != nil {
+	if err := writeVibeEngineConfigWith(home, creds, []gatewayModel{{ID: "beta", ContextWindow: 20000}, {ID: "alpha", ContextWindow: 50000}}, true, true); err != nil {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(filepath.Join(home, "config.toml"))
@@ -77,7 +77,7 @@ func TestVibeConfigWithEngineProvidersAddsMistralProviderAndModels(t *testing.T)
 // A gateway model that already has one of Mistral's aliases wins: Vibe refuses duplicates.
 func TestVibeMistralModelWithAGatewayAliasIsLeftOut(t *testing.T) {
 	home := filepath.Join(t.TempDir(), "vibe")
-	if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, []gatewayModel{{ID: "mistral-large-4-0", ContextWindow: 40000}}, true); err != nil {
+	if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, []gatewayModel{{ID: "mistral-large-4-0", ContextWindow: 40000}}, true, true); err != nil {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(filepath.Join(home, "config.toml"))
@@ -93,7 +93,7 @@ func TestVibeMistralModelWithAGatewayAliasIsLeftOut(t *testing.T) {
 // models: not stamped, so the gate refuses them without --allow-free-models and offers them with it.
 func TestVibeMistralModelsAreNotGatewayModels(t *testing.T) {
 	home := filepath.Join(t.TempDir(), "vibe")
-	if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, []gatewayModel{{ID: "gw", ContextWindow: 40000}}, true); err != nil {
+	if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, []gatewayModel{{ID: "gw", ContextWindow: 40000}}, true, true); err != nil {
 		t.Fatal(err)
 	}
 	prov := vibeModelProvider(home)
@@ -218,7 +218,7 @@ func TestVibeAllowedModelsAreModelNames(t *testing.T) {
 		{{ID: "alpha", ContextWindow: 50000}},
 		{{ID: "mistral-large-4-0", ContextWindow: 40000}}, // alias collision: Mistral's is left out
 	} {
-		if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, gw, true); err != nil {
+		if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, gw, true, true); err != nil {
 			t.Fatal(err)
 		}
 		b, _ := os.ReadFile(filepath.Join(home, "config.toml"))
@@ -259,12 +259,18 @@ func TestVibeWebSearchIsDisabledUnlessEngineProvidersAreKept(t *testing.T) {
 	if !strings.Contains(string(off), `disabled_tools = ["web_search"]`) {
 		t.Error("the flag-off config does not disable web_search")
 	}
-	home := filepath.Join(t.TempDir(), "vibe")
-	if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, []gatewayModel{{ID: "a", ContextWindow: 50000}}, true); err != nil {
-		t.Fatal(err)
-	}
-	if b, _ := os.ReadFile(filepath.Join(home, "config.toml")); strings.Contains(string(b), "web_search") {
-		t.Errorf("web_search is disabled with the flag on:\n%s", b)
+	// web_search stays on only with BOTH the engine-providers flag and allow-free-models.
+	for _, c := range []struct{ providers, free, disabled bool }{
+		{false, false, true}, {false, true, true}, {true, false, true}, {true, true, false},
+	} {
+		home := filepath.Join(t.TempDir(), "vibe")
+		if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, []gatewayModel{{ID: "a", ContextWindow: 50000}}, c.providers, c.free); err != nil {
+			t.Fatal(err)
+		}
+		b, _ := os.ReadFile(filepath.Join(home, "config.toml"))
+		if got := strings.Contains(string(b), `disabled_tools = ["web_search"]`); got != c.disabled {
+			t.Errorf("providers=%v free=%v: web_search disabled = %v, want %v:\n%s", c.providers, c.free, got, c.disabled, b)
+		}
 	}
 }
 

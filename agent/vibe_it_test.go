@@ -75,6 +75,10 @@ func newVibeRigWith(t *testing.T, pol policy.Policy, mistral bool) *vibeRig {
 	t.Setenv("HOME", home)
 	t.Setenv("VIBE_HOME", "")
 	t.Setenv("TMPDIR", t.TempDir())
+	// Never reach a developer's real keyring (a Mistral key in it could spend money):
+	// Vibe gets a keyring that holds and returns nothing. Not stripped by the manifest
+	// (only VIBE_, MISTRAL_ and the other provider prefixes are).
+	t.Setenv("PYTHON_KEYRING_BACKEND", "keyring.backends.fail.Keyring")
 
 	mock := httptest.NewServer(mockllm.New())
 	t.Cleanup(mock.Close)
@@ -96,7 +100,7 @@ func newVibeRigWith(t *testing.T, pol policy.Policy, mistral bool) *vibeRig {
 	srv := &httptest.Server{Listener: ln, Config: &http.Server{Handler: http.HandlerFunc(proxy.requireLocalAuth(proxy.handler))}}
 	srv.Start()
 	t.Cleanup(srv.Close)
-	if err := writeVibeEngineConfigWith(vibeHomeFor(credsPath), creds, []gatewayModel{{ID: "mock-model", ContextWindow: 32000, SupportedFeatures: []string{"reasoning"}}}, mistral); err != nil {
+	if err := writeVibeEngineConfigWith(vibeHomeFor(credsPath), creds, []gatewayModel{{ID: "mock-model", ContextWindow: 32000, SupportedFeatures: []string{"reasoning"}}}, mistral, pol.AllowFreeModels); err != nil {
 		t.Fatal(err)
 	}
 	r := &vibeRig{t: t, pol: pol, proxy: proxy, work: t.TempDir(), home: vibeHomeFor(credsPath), credsPath: credsPath, stateDir: stateDir, mockURL: mock.URL}
@@ -1213,9 +1217,11 @@ func TestVibeEngineForkSupportsRevertAndForkOnCopiedMessages(t *testing.T) {
 // Vibe's own Mistral provider (`--allow-opencode-provider` on a Vibe machine): the real Vibe
 // accepts the generated provider and models, offers them under Vibe's own names as free (not
 // gateway) models next to the gateway's, and a turn on one with no sign-in found fails with
-// galopin's pointer to Vibe's own sign-in. HOME is a temp dir with no ~/.vibe, and the keyring
-// of a CI machine holds nothing. No key is used and nothing here reaches the network: that
-// the key reaches the child's environment is TestVibeChildEnvFollowsThePolicy (a real process).
+// galopin's pointer to Vibe's own sign-in. HOME is a temp dir with no ~/.vibe, and the rig
+// gives Vibe a keyring that holds nothing (PYTHON_KEYRING_BACKEND), so a developer's real
+// one is never reached. No key is used and nothing here reaches the network: that the key
+// never reaches the child's environment is TestVibeChildEnvNeverCarriesTheMistralKey (a
+// real process).
 func TestVibeEngineOwnProviderModelsAndMissingSignIn(t *testing.T) {
 	pol := policy.Default()
 	pol.AllowFreeModels = true

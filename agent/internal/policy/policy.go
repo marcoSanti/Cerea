@@ -35,7 +35,7 @@ type Policy struct {
 	// Vibe machines only) keeps the engine's own built-in providers next to the gateway's:
 	// on Vibe, its Mistral provider and two default models, which the user signs in to with
 	// Vibe itself. They are not gateway models: the deployment neither bills nor tracks
-	// them (ADR 0089, 0125), so Cerea lists them only with AllowFreeModels. opencode keeps
+	// them (ADR 0089, 0125, 0157), so Cerea lists them only with AllowFreeModels. opencode keeps
 	// the same choice in its opencode.json (enabled_providers), not here.
 	AllowEngineProviders bool `json:"allowEngineProviders,omitempty"`
 	// Files is the /code explorer's read access to workspace files: "read"

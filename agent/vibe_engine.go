@@ -59,11 +59,12 @@ func vibeHomeFor(credsPath string) string { return vibeManifest.homeFor(credsPat
 // vibeMistralModel is one of Vibe's own built-in Mistral models, added to galopin's Vibe
 // config when the machine kept the engine's own providers (policy.AllowEngineProviders,
 // `enroll --allow-opencode-provider`). The fields, display names included, are Vibe
-// 3.1.3's own defaults for them (vibe/core/config/vibe_schema.py DEFAULT_MODELS) without
-// prices: nothing here tracks their cost. Vibe's other built-in provider, llamacpp, has
-// no default model and is not added. They sit under the
-// provider "mistral", not galopin's, so they are never stamped as gateway models
-// (ADR 0125): the deployment neither bills nor tracks them (ADR 0089).
+// 3.1.3's own defaults for them (vibe/core/config/vibe_schema.py DEFAULT_MODELS). The
+// prices are not written here: Vibe merges its defaults into the config by alias, so it
+// still has them; galopin does not track the cost. Vibe's other built-in provider,
+// llamacpp, has no default model and is not added. They sit under the provider
+// "mistral", not galopin's, so they are never stamped as gateway models: the deployment
+// neither bills nor tracks them (ADR 0089, 0125, 0157).
 type vibeMistralModel struct {
 	Name      string // the Mistral API model name
 	Alias     string // the id Vibe (and Cerea) selects it by
@@ -90,12 +91,15 @@ var vibeMistralModels = []vibeMistralModel{
 	{Name: "mistral-vibe-cli-latest", Alias: "mistral-medium-3.5", Display: "Mistral Medium 3.5", Context: 262144, Levels: []string{"off", "high"}},
 }
 
-// withVibeMistral is the template tweak that keeps Vibe's own Mistral provider and models.
+// withVibeMistral is the template tweak that keeps Vibe's own Mistral models (and the
+// provider block restating Vibe's built-in "mistral" provider, which Vibe has anyway).
+// webSearch needs both the flag and allowFree: web_search spends outside the gateway,
+// which only a machine allowing free models accepts.
 // A Mistral model whose alias a gateway model already has is left out: Vibe refuses
 // duplicate aliases, and the gateway's own model wins. allowed_models lists model NAMES
 // (vibe_schema.py _matches_allowed matches the name, not the alias); for a gateway model
 // the name and the alias are the same.
-func withVibeMistral(on bool) func(*engineTemplateData) {
+func withVibeMistral(on, allowFree bool) func(*engineTemplateData) {
 	return func(d *engineTemplateData) {
 		if !on {
 			return
@@ -105,6 +109,7 @@ func withVibeMistral(on bool) func(*engineTemplateData) {
 			taken[id] = true
 		}
 		d.OwnProviders = true
+		d.WebSearch = allowFree
 		d.AllowedIDs = append([]string(nil), d.ModelIDs...)
 		d.MistralModels = nil
 		for _, m := range vibeMistralModels {
@@ -208,13 +213,13 @@ func vibeConfigTOML(shimAddr, secret string, models []vibeModel) string {
 // empty only when absent: Vibe's own file, which must never list a folder (galopin
 // does not answer trust prompts, and rewrites nothing it did not write).
 func writeVibeEngineConfig(home string, creds *credentials, models []gatewayModel) error {
-	return writeVibeEngineConfigWith(home, creds, models, false)
+	return writeVibeEngineConfigWith(home, creds, models, false, false)
 }
 
 // writeVibeEngineConfigWith is writeVibeEngineConfig for a machine whose policy may
-// carry AllowEngineProviders.
-func writeVibeEngineConfigWith(home string, creds *credentials, models []gatewayModel, engineProviders bool) error {
-	if err := vibeManifest.writeConfig(home, creds, models, withVibeMistral(engineProviders)); err != nil {
+// carry AllowEngineProviders and AllowFreeModels (web_search stays off unless both are on).
+func writeVibeEngineConfigWith(home string, creds *credentials, models []gatewayModel, engineProviders, allowFree bool) error {
+	if err := vibeManifest.writeConfig(home, creds, models, withVibeMistral(engineProviders, allowFree)); err != nil {
 		return err
 	}
 	return writeVibeExtras(home, vibeModels(models))
@@ -396,7 +401,7 @@ func vibeErrorHint(message string) string {
 	l := strings.ToLower(message)
 	if strings.Contains(l, "missing") && strings.Contains(l, vibeMistralProvider) &&
 		(strings.Contains(l, "api key") || strings.Contains(l, strings.ToLower(vibeMistralKeyVar))) {
-		return "Vibe has no Mistral sign-in in this computer's system keyring. Sign in with Vibe itself ('vibe --setup'), then try again; restart 'galopin run' if it still fails. A computer with no system keyring cannot use Vibe's own models here."
+		return "Vibe has no Mistral sign-in in this computer's system keyring. Sign in with Vibe itself ('vibe --setup'), then restart 'galopin run': Vibe remembers a missing key until it restarts, and keeps using a rotated or signed-out key until then too. A computer with no system keyring cannot use Vibe's own models here."
 	}
 	return ""
 }

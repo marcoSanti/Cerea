@@ -35,7 +35,7 @@ func refreshVibeConfig(ctx context.Context, creds *credentials, credsPath string
 	pol, _ := policy.Load(policyPathFor(credsPath))
 	old, _ := readVibeModels(path)
 	diff := vibeModelsDiff(old, vm)
-	if err := writeVibeEngineConfigWith(home, creds, models, pol.AllowEngineProviders); err != nil {
+	if err := writeVibeEngineConfigWith(home, creds, models, pol.AllowEngineProviders, pol.AllowFreeModels); err != nil {
 		return nil, err
 	}
 	return diff, nil

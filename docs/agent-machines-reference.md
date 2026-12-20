@@ -345,7 +345,7 @@ policy show`) so `run` and `galopin models refresh` write the same config; openc
 own in `opencode.json` and records nothing there.
 
 - **Independent of Allow free models, as on opencode.** The two controls do not tick each
-  other. The Mistral models are not gateway models (ADR 0089, ADR 0125): the deployment
+  other. The Mistral models are not gateway models (ADR 0089, ADR 0125, ADR 0157): the deployment
   neither bills nor tracks them, so galopin and Cerea list and accept them only on a computer
   that also allows free models, and filter them out otherwise. In practice the user ticks both
   for them to show. The default model of a new session stays the gateway's.
@@ -355,18 +355,20 @@ own in `opencode.json` and records nothing there.
   Mistral's terms, so the account is not shared.
 - **The key comes from the system keyring only.** Vibe reads it there (service
   `ai.mistral.vibe`) without putting it in its process environment. galopin passes on neither
-  `MISTRAL_API_KEY` nor the user's `~/.vibe/.env`: Vibe's shell tool gives its whole environment
-  to every command, so a key there could be read by any command or repo script and end up in
-  tool output, in Cerea and in the gateway. `MISTRAL_*` is stripped with the choice on or off.
+  `MISTRAL_API_KEY` nor the user's `~/.vibe/.env`: `MISTRAL_*` is stripped with the choice on
+  or off, so the key is never in the environment of the commands the agent runs and is not
+  exposed passively. A command can still ask an unlocked keyring for it (Bash asks by default).
   The catch: a computer with no system keyring (some headless Linux) cannot use this. Vibe
   then stores the key in `~/.vibe/.env`, which galopin deliberately does not pass on.
-- **Vibe's web search is off unless this is on.** Vibe's `web_search` tool calls Mistral's
-  API with whatever Mistral key Vibe finds, which is spend outside the gateway. galopin's
-  config turns it off (`disabled_tools`) unless the choice is on. This also changed on
+- **Vibe's web search is off unless this and Allow free models are both on.** Vibe's
+  `web_search` tool calls Mistral's API with whatever Mistral key Vibe finds, which is spend
+  outside the gateway, allowed only when free models are (ADR 0157). galopin's config turns it
+  off (`disabled_tools`) unless both are on. This also changed on
   computers that never used the choice and had signed Vibe in to their keyring.
 - **A Mistral model with no sign-in found** answers "Vibe has no Mistral sign-in in this
-  computer's system keyring. Sign in with Vibe itself ('vibe --setup'), then try again; restart
-  'galopin run' if it still fails. A computer with no system keyring cannot use Vibe's own
+  computer's system keyring. Sign in with Vibe itself ('vibe --setup'), then restart
+  'galopin run': Vibe remembers a missing key until it restarts, and keeps using a rotated or
+  signed-out key until then too. A computer with no system keyring cannot use Vibe's own
   models here."
 - **Turning it off.** Like opencode, which rebuilds `opencode.json` from the flag on every
   enroll, the flag is read on every enroll: a re-enroll without `--allow-opencode-provider`
