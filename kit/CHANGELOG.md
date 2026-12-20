@@ -7,6 +7,8 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+- **galopin: a Mistral Vibe machine can opt in to the user's own Mistral plan.** `galopin enroll --engine vibe --allow-free-models --vibe-mistral-account` (the Pair dialog's **Use the user's own Mistral plan for Vibe**, shown with the Mistral Vibe engine, which also ticks Allow free models) adds Mistral Large 4 and Mistral Medium 3.5 to Vibe's model list, next to the gateway's. The user signs in once with `galopin vibe login` (Vibe's own Mistral sign-in; the key is kept in galopin's Vibe home, never in `~/.vibe` or the OS keyring, and galopin never reads it); `galopin vibe logout` removes it. Usage is billed to the user's Mistral account, not tracked by the deployment (ADR 0089, 0125). Off by default; a machine that does not opt in is unchanged. Update galopin on the computer to use it.
+
 - **Python code blocks no longer run where `execute_code` is offered.** On a deployment that offers the tool (`CHAT_CODE_TOOL_ENABLED=true`, the kit default), a ` ```python ` block in an answer is only shown: no auto-run, no Run button. A model that quoted the code it had just run (for example a `tools.call(...)` snippet) used to see it run again in the browser and fail with `NameError`. The system prompt tells the model so. Code blocks still run, as before, where the tool is off, and for a model whose tool calling is off (it is not offered the tool). No action needed on update.
 
 ## v0.94.1 — 2026-12-20

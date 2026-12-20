@@ -123,6 +123,7 @@ func runPolicyShow(args []string) error {
 	fmt.Println(remoteUpgradePolicySummary(pol))
 	fmt.Println(permissionPolicySummary(pol))
 	fmt.Printf("allowFreeModels: %v\n", pol.AllowFreeModels)
+	fmt.Printf("vibeMistralAccount: %v\n", pol.VibeMistralAccount)
 	fmt.Printf("workspaceRoots: %v\n", pol.WorkspaceRoots)
 	return nil
 }

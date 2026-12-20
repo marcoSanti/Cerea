@@ -31,6 +31,12 @@ type Policy struct {
 	Permission      Permission `json:"permission"`
 	WorkspaceRoots  []string   `json:"workspaceRoots"`
 	AllowFreeModels bool       `json:"allowFreeModels"`
+	// VibeMistralAccount (`enroll --vibe-mistral-account`, Mistral Vibe machines only,
+	// and only with AllowFreeModels) adds Mistral's own provider and models to
+	// galopin's Vibe config, so a user who signed Vibe in to their own Mistral plan
+	// (`galopin vibe login`) can drive those models from Cerea. They are not
+	// gateway models: the deployment neither bills nor tracks them (ADR 0089, 0125).
+	VibeMistralAccount bool `json:"vibeMistralAccount,omitempty"`
 	// Files is the /code explorer's read access to workspace files: "read"
 	// (the default, confined and redacted) or "off" (`enroll --no-files`).
 	Files string `json:"files,omitempty"`

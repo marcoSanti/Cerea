@@ -193,6 +193,8 @@
 	"code.enroll.engine_opencode": "opencode",
 	"code.enroll.engine_text": "opencode is the default. goose and Mistral Vibe are also supported. With goose the install line also installs the pinned goose release, and the sessions are shared with goose Desktop and the goose editor extensions. With Mistral Vibe it installs the pinned Vibe release into its own Python environment (it needs uv) and keeps Vibe's sessions and settings apart from any Vibe of your own.",
 	"code.enroll.engine_vibe": "Mistral Vibe",
+	"code.enroll.vibe_mistral_label": "Use the user's own Mistral plan for Vibe.",
+	"code.enroll.vibe_mistral_text": "Adds Mistral's models to Vibe next to the deployment's, for a user who signs in with their own Mistral plan (Le Chat Pro or Team). Their usage is billed to their Mistral account and not tracked by this deployment, so this also turns on Allow free models. After pairing, the user signs in on the computer with 'galopin vibe login'. It is for their own use under Mistral's terms: the account is not shared.",
 	"code.enroll.bill_label": "Bill to my default group.",
 	"code.enroll.bill_text": "Follows the group you pick in the Pystino console, instead of fixing one group for this computer. On by default: untick to pin the group a plain enroll would pick. Change the mode later with 'galopin auth group' on the computer, without re-enrolling.",
 	"code.enroll.deny_label": "Hide files.",

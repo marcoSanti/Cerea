@@ -104,6 +104,19 @@ sha256 for the served `install.sh`. The installer needs `uv`; it builds
 no `galopin vibe setup` (pointing the user's own Vibe at the proxy): it would mean
 writing a provider into the user's `~/.vibe/config.toml`, and is not built.
 
+`enroll --vibe-mistral-account` (needs `--engine vibe --allow-free-models`; policy field
+`vibeMistralAccount`, never sent to Cerea) adds Mistral's provider and its two default models
+to the generated `config.toml` (`engines/vibe/config.toml.tmpl`, `vibeMistralModels` in
+`vibe_engine.go`); off, the file is byte-identical to before (`testdata/vibe-config-off.golden.toml`).
+Those models sit under provider `mistral`, so they are free models, never stamped as gateway
+models (ADR 0089, 0125). `galopin vibe login|logout|status` (`vibe_cmd.go`) runs
+`vibe-acp --setup` with `VIBE_HOME` galopin's and `VIBE_TEST_DISABLE_KEYRING=1` (vibe.json), so
+the key Vibe mints goes to `<vibe home>/.env` (0600): galopin never reads it, and no config
+write removes it. That variable is a Vibe test knob read in `vibe/utils/keyring.py`: re-check
+it, and what `--setup` does, on every Vibe bump (`TestVibeEngineMistralAccountModelsAndMissingSignIn`
+covers the read of the `.env`). A missing key answers `Missing API key for mistral provider.`
+(JSON-RPC -32000), which `vibeErrorHint` turns into the pointer to `galopin vibe login`.
+
 ## Engine manifests
 
 goose and Vibe are not Go files per engine any more: each is a manifest in

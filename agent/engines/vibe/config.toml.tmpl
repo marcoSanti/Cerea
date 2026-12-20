@@ -1,6 +1,6 @@
 # Written by galopin (enroll / run / models refresh); edits are overwritten.
 active_model = {{toml .DefaultModel}}
-allowed_models = {{tomls .ModelIDs}}
+allowed_models = {{tomls .AllowedIDs}}
 enable_telemetry = false
 enable_update_checks = false
 enable_auto_update = false
@@ -25,7 +25,17 @@ name = {{toml .ProviderID}}
 api_base = {{toml (printf "http://%s/v1" .ShimAddr)}}
 api_style = "openai"
 extra_headers = { Authorization = {{toml (printf "Bearer %s" .Secret)}} }
-{{range .Models}}
+{{if .MistralAccount}}
+# The user's own Mistral plan (enroll --vibe-mistral-account). The key is Vibe's own,
+# stored by 'galopin vibe login' in this directory's .env; never read by galopin.
+[[providers]]
+name = "mistral"
+api_base = "https://api.mistral.ai/v1"
+api_key_env_var = "MISTRAL_API_KEY"
+browser_auth_base_url = "https://console.mistral.ai"
+browser_auth_api_base_url = "https://console.mistral.ai/api"
+backend = "mistral"
+{{end}}{{range .Models}}
 [[models]]
 name = {{toml .ID}}
 provider = {{toml $.ProviderID}}
@@ -33,4 +43,15 @@ alias = {{toml .ID}}
 {{if .Display}}display_name = {{toml .Display}}
 {{end}}max_context_length = {{.Context}}
 {{if .Images}}supports_images = true
+{{end}}{{end}}{{if .MistralAccount}}{{range .MistralModels}}
+[[models]]
+name = {{toml .Name}}
+provider = "mistral"
+alias = {{toml .Alias}}
+display_name = {{toml .Display}}
+max_context_length = {{.Context}}
+{{if .Threshold}}auto_compact_threshold = {{.Threshold}}
+{{end}}supports_images = true
+thinking = "high"
+thinking_levels = {{tomls .Levels}}
 {{end}}{{end}}

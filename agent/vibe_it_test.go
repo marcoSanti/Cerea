@@ -63,6 +63,12 @@ func newVibeRig(t *testing.T) *vibeRig {
 // newVibeRigPolicy is newVibeRig on a machine with this policy.
 func newVibeRigPolicy(t *testing.T, pol policy.Policy) *vibeRig {
 	t.Helper()
+	return newVibeRigWith(t, pol, false)
+}
+
+// newVibeRigWith is newVibeRigPolicy with the user's own Mistral plan in the config.
+func newVibeRigWith(t *testing.T, pol policy.Policy, mistral bool) *vibeRig {
+	t.Helper()
 	vibeITBin(t)
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -89,7 +95,7 @@ func newVibeRigPolicy(t *testing.T, pol policy.Policy) *vibeRig {
 	srv := &httptest.Server{Listener: ln, Config: &http.Server{Handler: http.HandlerFunc(proxy.requireLocalAuth(proxy.handler))}}
 	srv.Start()
 	t.Cleanup(srv.Close)
-	if err := writeVibeEngineConfig(vibeHomeFor(credsPath), creds, []gatewayModel{{ID: "mock-model", ContextWindow: 32000, SupportedFeatures: []string{"reasoning"}}}); err != nil {
+	if err := writeVibeEngineConfigWith(vibeHomeFor(credsPath), creds, []gatewayModel{{ID: "mock-model", ContextWindow: 32000, SupportedFeatures: []string{"reasoning"}}}, mistral); err != nil {
 		t.Fatal(err)
 	}
 	r := &vibeRig{t: t, pol: pol, proxy: proxy, work: t.TempDir(), home: vibeHomeFor(credsPath), credsPath: credsPath, stateDir: stateDir, mockURL: mock.URL}
@@ -1200,5 +1206,117 @@ func TestVibeEngineForkSupportsRevertAndForkOnCopiedMessages(t *testing.T) {
 	r.turn(grand.ID, "fk-four", backend.DecisionOnce)
 	if u, _, _ := transcriptIDs(t, r, grand.ID); len(u) != 2 {
 		t.Fatalf("grandchild = %v", u)
+	}
+}
+
+// The user's own Mistral plan (--vibe-mistral-account): the real Vibe accepts the generated
+// provider and models, offers them as free (not gateway) models next to the gateway's, and
+// a turn on one with no sign-in stored fails with galopin's pointer to `galopin vibe login`.
+// With a (fake) key file in the home the turn reaches Mistral, which rejects the key: that
+// one call to api.mistral.ai is the only network use, and the test accepts it being unreachable.
+func TestVibeEngineMistralAccountModelsAndMissingSignIn(t *testing.T) {
+	pol := policy.Default()
+	pol.AllowFreeModels = true
+	pol.VibeMistralAccount = true
+	r := newVibeRigWith(t, pol, true)
+	ctx := context.Background()
+
+	models, err := r.b.Models(ctx, r.work)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byID := map[string]backend.Model{}
+	for _, m := range models {
+		byID[m.ID] = m
+	}
+	for _, id := range []string{"mistral-large-4-0", "mistral-medium-3.5"} {
+		m, ok := byID[id]
+		if !ok {
+			t.Fatalf("model %s is not offered: %+v", id, models)
+		}
+		if m.ProviderID == policy.GatewayProviderID {
+			t.Errorf("%s is stamped as a gateway model", id)
+		}
+	}
+	if byID["mock-model"].ProviderID != policy.GatewayProviderID {
+		t.Errorf("the gateway model lost its stamp: %+v", byID["mock-model"])
+	}
+
+	sess, err := r.b.CreateSession(ctx, r.work, backend.CreateSessionOptions{Title: "mistral"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sess.ModelID != "" && sess.ModelID != "mock-model" {
+		t.Errorf("a new session's model = %q, want the gateway default", sess.ModelID)
+	}
+	var msg string
+	if _, err := r.b.SetModel(ctx, r.work, sess.ID, "mistral-medium-3.5"); err != nil {
+		msg = err.Error()
+	} else {
+		if err := r.b.Prompt(ctx, r.work, sess.ID, backend.Prompt{Text: "hello"}); err != nil {
+			msg = err.Error()
+		} else {
+			deadline := time.After(time.Minute)
+		wait:
+			for {
+				select {
+				case ev := <-r.events:
+					if ev.SessionID != sess.ID {
+						continue
+					}
+					if ev.Event.Kind == backend.EventError {
+						msg = ev.Event.ErrorMessage
+						break wait
+					}
+					if ev.Event.Kind == backend.EventStatus && ev.Event.Status == backend.StatusIdle {
+						break wait
+					}
+				case <-deadline:
+					t.Fatal("no answer to a turn on a Mistral model")
+				}
+			}
+		}
+	}
+	if !strings.Contains(msg, "galopin vibe login") {
+		t.Errorf("error = %q, want the pointer to 'galopin vibe login'", msg)
+	}
+	t.Logf("no sign-in: %s", msg)
+
+	// With a key file in galopin's Vibe home (what `galopin vibe login` leaves) the same turn
+	// gets past that check: Vibe reads the key from there although its keyring is off.
+	if err := os.WriteFile(filepath.Join(r.home, vibeEnvFile), []byte("MISTRAL_API_KEY=not-a-real-key\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r.start()
+	sess2, err := r.b.CreateSession(ctx, r.work, backend.CreateSessionOptions{Title: "mistral signed in"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var msg2 string
+	if _, err := r.b.SetModel(ctx, r.work, sess2.ID, "mistral-medium-3.5"); err != nil {
+		msg2 = err.Error()
+	} else if err := r.b.Prompt(ctx, r.work, sess2.ID, backend.Prompt{Text: "hello"}); err != nil {
+		msg2 = err.Error()
+	} else {
+		// The key is not valid (Mistral answers "Invalid API key (from env var MISTRAL_API_KEY)")
+		// and Mistral may not be reachable from here: whatever comes back, or nothing within a
+		// few seconds, is not the missing-key error.
+		deadline := time.After(20 * time.Second)
+	wait2:
+		for {
+			select {
+			case ev := <-r.events:
+				if ev.SessionID == sess2.ID && ev.Event.Kind == backend.EventError {
+					msg2 = ev.Event.ErrorMessage
+					break wait2
+				}
+			case <-deadline:
+				break wait2
+			}
+		}
+	}
+	t.Logf("with a key file: %q", msg2)
+	if strings.Contains(msg2, "galopin vibe login") {
+		t.Errorf("a stored key file is not seen: %s", msg2)
 	}
 }

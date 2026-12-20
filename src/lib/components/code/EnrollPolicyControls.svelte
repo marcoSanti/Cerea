@@ -29,6 +29,7 @@
 	import {
 		advancedChangedCount,
 		maxTerminalsProblem,
+		usesMistralAccount,
 		type EnrollPolicyChoices,
 	} from "#lib/codeEnrollPolicy.ts";
 
@@ -76,7 +77,8 @@
 			data-testid={testid}
 			bind:checked={choices[key]}
 			disabled={(key === "allowProjectConfig" && choices.allowOpencodeProvider) ||
-				(key === "allowOpencodeProvider" && choices.allowProjectConfig)}
+				(key === "allowOpencodeProvider" && choices.allowProjectConfig) ||
+				(key === "allowFreeModels" && usesMistralAccount(choices))}
 		/>
 		<span>
 			<span
@@ -258,6 +260,25 @@
 				m["code.enroll.free_label"](),
 				m["code.enroll.free_text"]()
 			)}
+			{#if choices.engine === "vibe"}
+				<!-- The user's own Mistral plan: not billed through this deployment, so it
+				     needs Allow free models, which it ticks and then holds on. -->
+				<label class="mb-3 flex items-start gap-2 text-xs text-ink-muted">
+					<input
+						type="checkbox"
+						class="mt-0.5"
+						data-testid="enroll-vibe-mistral-account"
+						bind:checked={choices.vibeMistralAccount}
+						onchange={() => {
+							if (choices.vibeMistralAccount) choices.allowFreeModels = true;
+						}}
+					/>
+					<span>
+						<span class="font-medium text-ink">{m["code.enroll.vibe_mistral_label"]()}</span>
+						{m["code.enroll.vibe_mistral_text"]()}
+					</span>
+				</label>
+			{/if}
 			{@render flag(
 				"allowOpencodeProvider",
 				"enroll-allow-opencode-provider",

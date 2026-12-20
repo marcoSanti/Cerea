@@ -30,6 +30,7 @@
 		],
 		"set": {
 			"VIBE_HOME": "{home}",
+			"VIBE_TEST_DISABLE_KEYRING": "1",
 			"PYTHONUNBUFFERED": "1",
 			"PYTHONDONTWRITEBYTECODE": "1"
 		},

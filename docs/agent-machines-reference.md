@@ -57,22 +57,23 @@ option, and the list of computers waiting for confirmation, work the same.
 **Advanced**, collapsed until opened (its summary counts what you changed, and
 the printed line carries every changed value whether it is open or not):
 
-| Control                                   | What it adds                                                          | Default                    | What it does                                                                                                                                                                                                   |
-| ----------------------------------------- | --------------------------------------------------------------------- | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Bill to my default group**              | `--default-group`                                                     | ticked                     | bills to the group the Pystino console's group picker sets, instead of pinning one group for this computer; untick to pin the group a plain enroll would pick. Change the mode later with `galopin auth group` |
-| **Terminals** (amber)                     | unticked: `--no-terminal`; a number other than 8: `--max-terminals N` | on; at most 8 open at once | the panel may open a real shell on this computer: anyone who controls your Cerea session can run commands as you, with no model and no permission rule in the way                                              |
-| **Slash commands that run shell** (amber) | unticked: `--no-command-shell`                                        | on                         | a slash command whose template runs a shell snippet may run it, before any permission is asked; plain slash commands work either way                                                                           |
-| **Background subagents**                  | unticked: `--no-background-subagents`                                 | on                         | a task can keep running after its parent turn ends                                                                                                                                                             |
-| **No agent tools**                        | `--no-agent-tools`                                                    | installed                  | installs none of the agent tools (`session_*` and `schedule_*`), so sessions cannot start or message each other, and agents cannot make schedules                                                              |
-| **Local deny** (not in the dialog)        | `--deny CLASS`, repeatable (advanced, by hand)                        | none                       | refuses a class (`edit`, `command`, `web`, `outside`, `secrets`, `agents`, `tools`) on this computer whatever any session says; for an owner who does not fully trust the Cerea server                         |
-| **Coding engine**                         | `--engine goose` or `--engine vibe` (opencode adds no flag)           | opencode                   | the computer runs goose or Mistral Vibe instead of opencode (see [The goose engine](#the-goose-engine), [The Mistral Vibe engine](#the-mistral-vibe-engine)); in the dialog it is under Advanced               |
-| **Allow free models**                     | `--allow-free-models`                                                 | the gateway's models only  | models from providers other than the gateway's may be listed and used                                                                                                                                          |
-| **Keep opencode's own providers**         | `--allow-opencode-provider`                                           | gateway only               | opencode's built-in providers stay enabled next to the gateway's                                                                                                                                               |
-| **Workspace folders** (a list)            | `--workspace-root PATH`, one per entry                                | anywhere                   | workspaces may only be created under these folders                                                                                                                                                             |
-| **No file explorer**                      | `--no-files`                                                          | read-only browsing         | keeps the explorer out of the computer's files                                                                                                                                                                 |
-| **Edit files from Cerea**                 | `--no-file-write` (unticked)                                          | ticked: editor on          | the file browser can open and save text files on a computer. Unticking prints `--no-file-write`; `--allow-file-write` is accepted and does nothing (the default). See [Saving files](#saving-files)            |
-| **Hide files** (a list)                   | `--file-deny GLOB`, one per entry                                     | the built-in secret list   | the explorer also redacts files matching these globs                                                                                                                                                           |
-| **Drop the built-in secret list** (amber) | `--no-default-file-deny`                                              | the secret list stays      | stops redacting private keys and credential files, and lets a command's `@file` reference read `.env` files, keeping only your globs                                                                           |
+| Control                                                                | What it adds                                                          | Default                    | What it does                                                                                                                                                                                                   |
+| ---------------------------------------------------------------------- | --------------------------------------------------------------------- | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Bill to my default group**                                           | `--default-group`                                                     | ticked                     | bills to the group the Pystino console's group picker sets, instead of pinning one group for this computer; untick to pin the group a plain enroll would pick. Change the mode later with `galopin auth group` |
+| **Terminals** (amber)                                                  | unticked: `--no-terminal`; a number other than 8: `--max-terminals N` | on; at most 8 open at once | the panel may open a real shell on this computer: anyone who controls your Cerea session can run commands as you, with no model and no permission rule in the way                                              |
+| **Slash commands that run shell** (amber)                              | unticked: `--no-command-shell`                                        | on                         | a slash command whose template runs a shell snippet may run it, before any permission is asked; plain slash commands work either way                                                                           |
+| **Background subagents**                                               | unticked: `--no-background-subagents`                                 | on                         | a task can keep running after its parent turn ends                                                                                                                                                             |
+| **No agent tools**                                                     | `--no-agent-tools`                                                    | installed                  | installs none of the agent tools (`session_*` and `schedule_*`), so sessions cannot start or message each other, and agents cannot make schedules                                                              |
+| **Local deny** (not in the dialog)                                     | `--deny CLASS`, repeatable (advanced, by hand)                        | none                       | refuses a class (`edit`, `command`, `web`, `outside`, `secrets`, `agents`, `tools`) on this computer whatever any session says; for an owner who does not fully trust the Cerea server                         |
+| **Coding engine**                                                      | `--engine goose` or `--engine vibe` (opencode adds no flag)           | opencode                   | the computer runs goose or Mistral Vibe instead of opencode (see [The goose engine](#the-goose-engine), [The Mistral Vibe engine](#the-mistral-vibe-engine)); in the dialog it is under Advanced               |
+| **Allow free models**                                                  | `--allow-free-models`                                                 | the gateway's models only  | models from providers other than the gateway's may be listed and used                                                                                                                                          |
+| **Use the user's own Mistral plan for Vibe** (shown with Mistral Vibe) | `--vibe-mistral-account`, always with `--allow-free-models`           | off                        | Mistral's models are offered next to the gateway's, for a user who signs in with their own Mistral plan; ticking it also ticks Allow free models (see [Your own Mistral plan](#your-own-mistral-plan-opt-in))  |
+| **Keep opencode's own providers**                                      | `--allow-opencode-provider`                                           | gateway only               | opencode's built-in providers stay enabled next to the gateway's                                                                                                                                               |
+| **Workspace folders** (a list)                                         | `--workspace-root PATH`, one per entry                                | anywhere                   | workspaces may only be created under these folders                                                                                                                                                             |
+| **No file explorer**                                                   | `--no-files`                                                          | read-only browsing         | keeps the explorer out of the computer's files                                                                                                                                                                 |
+| **Edit files from Cerea**                                              | `--no-file-write` (unticked)                                          | ticked: editor on          | the file browser can open and save text files on a computer. Unticking prints `--no-file-write`; `--allow-file-write` is accepted and does nothing (the default). See [Saving files](#saving-files)            |
+| **Hide files** (a list)                                                | `--file-deny GLOB`, one per entry                                     | the built-in secret list   | the explorer also redacts files matching these globs                                                                                                                                                           |
+| **Drop the built-in secret list** (amber)                              | `--no-default-file-deny`                                              | the secret list stays      | stops redacting private keys and credential files, and lets a command's `@file` reference read `.env` files, keeping only your globs                                                                           |
 
 Reading secret files, work outside the project folder and shell commands are not computer settings any more: a session on Allow runs them (a call to your other computers excepted), on Ask each is a card, and on Auto the user's per-class rows decide. Credential paths, writes into `.git` and CI files and a repeating agent are a card on Ask and Auto and are refused on Plan; on Allow they run, because Allow never asks (see [Permission classes](#permission-classes)).
 
@@ -235,7 +236,8 @@ What galopin sets up for Vibe:
   environment, which every command Vibe starts inherits), so the models and the billing are
   the gateway's, and the token the proxy refreshes is the one used. The model list is the
   gateway's chat models (`galopin models refresh` and every `run` start update it); Vibe's
-  own Mistral models are not selectable, so nothing can go around the gateway. Telemetry,
+  own Mistral models are not selectable, so nothing can go around the gateway, unless the
+  computer opted in to [the user's own Mistral plan](#your-own-mistral-plan-opt-in). Telemetry,
   update checks, connectors and the model catalogue are off, and `VIBE_*` and provider
   keys in galopin's environment are not passed on.
 - **Every tool call asks, and what holds the floor is spelled out.** Vibe runs in its `ask`
@@ -302,6 +304,37 @@ What galopin sets up for Vibe:
   an agent process that is still shutting down, galopin waits for it (a few seconds)
   instead of failing.
 
+#### Your own Mistral plan (opt-in)
+
+A computer enrolled with `galopin enroll --engine vibe --allow-free-models
+--vibe-mistral-account` (in the Pair dialog: **Coding engine** Mistral Vibe, then **Use the
+user's own Mistral plan for Vibe**, which also ticks Allow free models) also offers
+Mistral's own two models, Mistral Large 4 and Mistral Medium 3.5, labelled "(your Mistral
+plan)", next to the gateway's. It is off by default, and the gateway's models work exactly as
+before. It is for a user's personal use under Mistral's terms (Le Chat Pro or Team): the
+account is not shared.
+
+- **Not billed or tracked here.** These are not gateway models (ADR 0089, ADR 0125): their
+  usage is billed to the user's Mistral account, the deployment's billing group, spend limits
+  and cost meters do not see it, and Cerea offers them only on a computer that allows free
+  models, which is why enroll refuses the flag without `--allow-free-models` (and on any engine
+  but Vibe). The default model of a new session stays the gateway's.
+- **Sign in once on the computer: `galopin vibe login`.** It runs Vibe's own "Sign in to Mistral
+  AI Studio" from galopin's pinned Vibe, with Vibe's home set to galopin's `vibe/` directory. It
+  needs a terminal; if no browser can be opened there, Vibe prints a link to open on any device.
+  Vibe stores the key it gets in `<state dir>/vibe/.env` (mode 600) and nowhere else: Vibe runs
+  with its keyring switched off, so the key never lands in the OS keyring your own Vibe shares,
+  and never in `~/.vibe`. galopin does not read, print or copy it, and a `MISTRAL_API_KEY` in
+  the shell is stripped like every provider key. A config rewrite (enroll, `run`, `models
+refresh`) never touches that file. `galopin vibe status` says whether a key file is stored;
+  `galopin vibe logout` deletes the file (revoke the key in the Mistral console to end it there).
+- **A Mistral model with no sign-in** answers "No Mistral sign-in is stored on this computer for
+  your Mistral plan. Run 'galopin vibe login' here" (restart `galopin run` if it still fails
+  after signing in).
+- **Turning it off.** `galopin reset` returns the policy to the defaults; the next `run` start
+  (or `galopin models refresh`) writes the config without Mistral. Delete the sign-in with
+  `galopin vibe logout`.
+
 Rollback, forks and subagents use Vibe's own ACP extensions:
 
 - **Rollback** (`/undo`, a message's retry) is Vibe's `_rewind/to`: the session's history goes
@@ -319,7 +352,7 @@ Rollback, forks and subagents use Vibe's own ACP extensions:
 What differs from opencode: no steering (a message sent while Vibe works
 waits, shown above the composer with a cancel, and is sent when the turn ends; Stop drops what
 waits), no undo of a rollback, subagent children without their own timeline, and the model list
-shows only what the gateway offers. Compaction is Vibe's own `/compact`, run as a turn like
+shows only what the gateway offers (and, on a computer that opted in, Mistral's two). Compaction is Vibe's own `/compact`, run as a turn like
 goose's (it appears as a tool card in the transcript). Usage comes from Vibe itself (it reports the context
 meter over its protocol), and the context window is the gateway's, with a floor of 13,334
 tokens that Vibe needs. Vibe sends its session id on every model call (`x-affinity`),

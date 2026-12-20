@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"galopin/internal/policy"
 )
 
 // refreshVibeConfig re-discovers the gateway's models and rewrites galopin's own Vibe
@@ -28,9 +30,13 @@ func refreshVibeConfig(ctx context.Context, creds *credentials, credsPath string
 	if len(vm) == 0 {
 		return nil, fmt.Errorf("model discovery failed or listed no chat model (GET %s/models): %s left unchanged", strings.TrimSuffix(creds.Gateway, "/"), path)
 	}
+	// The machine's opt-in to the user's own Mistral plan lives in its policy, beside the
+	// credentials; an unreadable policy is the closed default, never a failed refresh.
+	pol, _ := policy.Load(policyPathFor(credsPath))
+	mistral := pol.VibeMistralAccount && pol.AllowFreeModels
 	old, _ := readVibeModels(path)
 	diff := vibeModelsDiff(old, vm)
-	if err := writeVibeEngineConfig(home, creds, models); err != nil {
+	if err := writeVibeEngineConfigWith(home, creds, models, mistral); err != nil {
 		return nil, err
 	}
 	return diff, nil
