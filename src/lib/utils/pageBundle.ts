@@ -10,18 +10,32 @@ import { PREVIEW_CSP } from "#lib/utils/previewSrcdoc.ts";
  * CSS file that holds them.
  *
  * Pure: the caller passes a reader (the computer's `files.*`, under its policy
- * and deny list), so nothing here knows about the store, the network or the DOM.
- * The reader is the only way a file is reached, and a reference that is
- * absolute, protocol-relative, a URL, or leaves the page's folder is never
- * passed to it. `fetch` and XHR are not served: they are code, not references.
+ * and deny list), so nothing here knows about the store or the network. The
+ * page is parsed with the browser's `DOMParser` (which runs no script) and
+ * serialized again, so it needs an environment that has one. The reader is the
+ * only way a file is reached, and a reference that is absolute,
+ * protocol-relative, a URL, or leaves the page's folder is never passed to it.
+ * Confinement is lexical: a link inside the folder that points elsewhere in the
+ * workspace is followed (the user can open it in the explorer anyway); the
+ * computer's own policy and deny list answer for what it will not read.
+ * `fetch` and XHR are not served: they are code, not references, and so are
+ * ES-module imports inside a script (`import './x.js'`): those are listed as
+ * not loaded, and a page should use one script file or an allowed CDN.
  *
- * Bounded: at most `PAGE_MAX_FILES` files and `PAGE_MAX_BYTES` bytes in total
- * per page (a file counts once however often it is named). What is left out is
- * returned, so the panel can say which files did not load. The preview's
- * sandbox and CSP are unchanged and are what holds, not this module.
+ * Bounded: at most `PAGE_MAX_FILES` files and `PAGE_MAX_BYTES` bytes read per
+ * page (a file counts once however often it is named), at most
+ * `PAGE_MAX_EMITTED` bytes written into the document (a file named twice is
+ * written twice), at most `2 * PAGE_MAX_FILES` read attempts (refused and
+ * missing ones count), and a time limit. What is left out is returned, so the
+ * panel can say which files did not load. The preview's sandbox and CSP are
+ * unchanged and are what holds, not this module.
  */
 export const PAGE_MAX_FILES = 64;
 export const PAGE_MAX_BYTES = 16 << 20;
+/** The most the bundled document may grow by: a file named often is written at each name. */
+export const PAGE_MAX_EMITTED = 24 << 20;
+/** After this long the rest of the page is left as written. */
+const BUNDLE_MS = 15_000;
 /** `@import` chains deeper than this are not followed. */
 const MAX_IMPORT_DEPTH = 8;
 
@@ -55,6 +69,8 @@ export interface PageBundle {
 	/** Files read, and their bytes. */
 	loaded: number;
 	bytes: number;
+	/** Bytes written into the document for the files it names. */
+	emitted: number;
 	notLoaded: NotLoaded[];
 }
 
@@ -66,6 +82,13 @@ export interface BundleOptions {
 	deck?: boolean;
 	maxFiles?: number;
 	maxBytes?: number;
+	maxEmitted?: number;
+	/**
+	 * Told, once and before any read, the files the page itself names (not those its stylesheets
+	 * name), in document order, at most `maxFiles` of them: a reader may fetch them ahead. Budgets
+	 * are still assigned in document order by the reads that follow.
+	 */
+	prefetch?: (paths: string[]) => void;
 }
 
 const MIME: Record<string, string> = {
@@ -175,15 +198,61 @@ export async function bundlePage(
 	return new Bundler(pagePath, read, options).run(html);
 }
 
+/**
+ * Names that hold secrets (machine protocol §9.4, and the `.env` family): never
+ * asked of the reader, whatever the page says. The computer's deny list is the
+ * authority; this is the same check made before the ask, so a page cannot name
+ * one at all.
+ */
+export function isSecretPath(path: string): boolean {
+	const segs = path.toLowerCase().split("/").filter(Boolean);
+	const name = segs[segs.length - 1] ?? "";
+	if (name === ".envrc") return true;
+	if (name === ".env") return true;
+	if (name.startsWith(".env.") && !/\.(?:example|sample|template)$/.test(name)) return true;
+	if (/\.(?:pem|key|p12|pfx|kdbx|tfstate)$/.test(name)) return true;
+	if (/^id_(?:rsa|ecdsa|ed25519)/.test(name)) return true;
+	if (/^secrets\.y.*ml$/.test(name)) return true;
+	if ([".netrc", ".npmrc", ".pypirc", ".git-credentials"].includes(name)) return true;
+	const tail = segs.slice(-2).join("/");
+	if (tail === ".aws/credentials" || tail === ".docker/config.json") return true;
+	return segs.some((s) => s === ".ssh" || s === ".gnupg");
+}
+
+/** Relative module specifiers a script names (`import './x.js'`, `import('./x.js')`, `export … from`). */
+export function relativeImports(code: string): string[] {
+	const found = new Map<string, number>();
+	const specifier = `(["'])(\\.{1,2}\\/[^"'\\n]{1,300})\\1`;
+	const patterns = [
+		new RegExp(`\\bimport\\s*${specifier}`, "g"),
+		new RegExp(`\\b(?:import|export)\\b[^;"'\`]{0,300}?\\bfrom\\s*${specifier}`, "g"),
+		new RegExp(`\\bimport\\s*\\(\\s*${specifier}`, "g"),
+	];
+	for (const re of patterns) {
+		for (const m of code.matchAll(re)) if (!found.has(m[2])) found.set(m[2], m.index);
+	}
+	return [...found].sort((a, b) => a[1] - b[1]).map(([spec]) => spec);
+}
+
 type Slot = Uint8Array | NotLoadedReason;
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+/** A byte count of the data: URL a file of `n` bytes becomes. */
+const dataUrlLength = (mime: string, n: number) => 5 + mime.length + 8 + 4 * Math.ceil(n / 3);
 
 class Bundler {
 	#files = 0;
 	#bytes = 0;
+	#emitted = 0;
+	#attempts = 0;
 	#cache = new Map<string, Slot>();
+	#dataCache = new Map<string, string>();
 	#notLoaded = new Map<string, NotLoaded>();
-	#deferred: string[] = [];
+	#deferred: HTMLScriptElement[] = [];
+	#changed = false;
 	#root: string;
+	#deadline = Date.now() + BUNDLE_MS;
 
 	constructor(
 		private page: string,
@@ -194,22 +263,78 @@ class Bundler {
 	}
 
 	async run(html: string): Promise<PageBundle> {
-		let out = await this.#html(html);
-		if (this.#deferred.length) {
-			const tail = this.#deferred.join("\n");
-			const at = out.search(/<\/body\s*>(?![\s\S]*<\/body\s*>)/i);
-			out = at >= 0 ? out.slice(0, at) + tail + out.slice(at) : out + tail;
+		const doc = new DOMParser().parseFromString(html, "text/html");
+		this.options.prefetch?.(this.#named(doc));
+		for (const el of Array.from(doc.querySelectorAll("*"))) await this.#element(doc, el);
+		let out = html;
+		if (this.#changed) {
+			for (const script of this.#deferred) doc.body.append(script);
+			out = serialize(doc);
 		}
 		return {
 			html: out,
 			loaded: this.#files,
 			bytes: this.#bytes,
+			emitted: this.#emitted,
 			notLoaded: [...this.#notLoaded.values()],
 		};
 	}
 
+	/** The local files the page's own markup names, in document order, without a read. */
+	#named(doc: Document): string[] {
+		const out = new Set<string>();
+		const add = (raw: string | null | undefined) => {
+			if (!raw) return;
+			const r = resolvePageRef(raw, this.page, this.#root);
+			if (r.kind === "local" && !isSecretPath(r.path)) out.add(r.path);
+		};
+		const css = (text: string) => {
+			for (const m of text.matchAll(
+				/url\(\s*(?:"([^"]{1,2000})"|'([^']{1,2000})'|([^)"'\s][^)\s]{0,2000}))/gi
+			)) {
+				add(m[1] ?? m[2] ?? m[3]);
+			}
+			for (const m of text.matchAll(/@import\s+["']([^"']{1,2000})["']/gi)) add(m[1]);
+		};
+		for (const el of Array.from(doc.querySelectorAll("*"))) {
+			const html = el.namespaceURI !== SVG_NS;
+			const tag = el.localName;
+			if (html && tag === "link") {
+				const rel = (el.getAttribute("rel") ?? "").toLowerCase().split(/\s+/);
+				if (
+					rel.includes("stylesheet") &&
+					!rel.includes("alternate") &&
+					!el.hasAttribute("disabled")
+				) {
+					add(el.getAttribute("href"));
+				}
+			} else if (html && tag === "script") {
+				if (!this.options.deck) add(el.getAttribute("src"));
+			} else if (tag === "style") css(el.textContent ?? "");
+			for (const name of (html ? URL_ATTRS[tag] : tag === "image" ? URL_ATTRS.image : undefined) ??
+				[]) {
+				const value = el.getAttribute(name);
+				if (name === "srcset") for (const c of parseSrcset(value ?? "")) add(c.url);
+				else add(value);
+			}
+			const style = el.getAttribute("style");
+			if (style) css(style);
+		}
+		return [...out].slice(0, this.options.maxFiles ?? PAGE_MAX_FILES);
+	}
+
 	#skip(ref: string, reason: NotLoadedReason) {
 		if (!this.#notLoaded.has(ref)) this.#notLoaded.set(ref, { ref, reason });
+	}
+
+	/** Room to write `n` more bytes into the document; takes it when there is. */
+	#emit(n: number, ref: string): boolean {
+		if (this.#emitted + n > (this.options.maxEmitted ?? PAGE_MAX_EMITTED)) {
+			this.#skip(ref, "limit");
+			return false;
+		}
+		this.#emitted += n;
+		return true;
 	}
 
 	/** The bytes a reference names, or undefined (and noted) when it is not loaded. */
@@ -243,7 +368,11 @@ class Bundler {
 	async #load(path: string): Promise<Slot> {
 		const max = this.options.maxFiles ?? PAGE_MAX_FILES;
 		const room = (this.options.maxBytes ?? PAGE_MAX_BYTES) - this.#bytes;
-		if (this.#files >= max) return "limit";
+		if (isSecretPath(path)) return "refused";
+		if (this.#files >= max || this.#attempts >= 2 * max || Date.now() > this.#deadline) {
+			return "limit";
+		}
+		this.#attempts++;
 		let bytes: Uint8Array;
 		try {
 			bytes = await this.read(path, room);
@@ -256,142 +385,273 @@ class Bundler {
 		return bytes;
 	}
 
-	async #text(raw: string, fromFile: string, ctx: Context) {
-		const bytes = await this.#fetch(raw, fromFile, ctx);
-		if (!bytes) return undefined;
-		return { text: new TextDecoder().decode(bytes), path: this.#pathOf(raw, fromFile) };
-	}
-
 	#pathOf(raw: string, fromFile: string): string {
 		const r = resolvePageRef(raw, fromFile, this.#root);
 		return r.kind === "local" ? r.path : fromFile;
 	}
 
+	async #text(raw: string, fromFile: string, ctx: Context) {
+		const bytes = await this.#fetch(raw, fromFile, ctx);
+		if (!bytes) return undefined;
+		const path = this.#pathOf(raw, fromFile);
+		if (!this.#emit(bytes.length, path)) return undefined;
+		return { text: new TextDecoder().decode(bytes), path };
+	}
+
 	async #dataUrl(raw: string, fromFile: string): Promise<string | undefined> {
 		const bytes = await this.#fetch(raw, fromFile, "other");
 		if (!bytes) return undefined;
-		return `data:${mimeOf(this.#pathOf(raw, fromFile))};base64,${base64(bytes)}`;
+		const path = this.#pathOf(raw, fromFile);
+		const mime = mimeOf(path);
+		if (!this.#emit(dataUrlLength(mime, bytes.length), path)) return undefined;
+		let url = this.#dataCache.get(path);
+		if (url === undefined) {
+			url = `data:${mime};base64,${base64(bytes)}`;
+			this.#dataCache.set(path, url);
+		}
+		return url;
 	}
 
 	// --- CSS ---------------------------------------------------------------
 
+	/**
+	 * Inline the `url()` and `@import` of a stylesheet, in one linear pass that
+	 * knows comments and strings (a `url(` in either is not a reference).
+	 */
 	async #css(css: string, file: string, chain: string[]): Promise<string> {
-		const source = css.replace(/\/\*[\s\S]*?\*\//g, "");
-		const pattern =
-			/@import\s+(?:url\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s]*))\s*\)|"([^"]*)"|'([^']*)')([^;{}]*);?|url\(\s*(?:"([^"]*)"|'([^']*)'|([^)"'\s][^)]*?))\s*\)/gi;
-		return replaceAsync(source, pattern, async (m) => {
-			const importRef = m[1] ?? m[2] ?? m[3] ?? m[4] ?? m[5];
-			if (importRef !== undefined) {
-				const cond = (m[6] ?? "").trim();
-				if (chain.length >= MAX_IMPORT_DEPTH) {
-					this.#skip(importRef.split(/[?#]/)[0], "refused");
-					return m[0];
-				}
-				const path = this.#pathOf(importRef, file);
-				if (chain.includes(path)) return ""; // a cycle: the rule is already in
-				const got = await this.#text(importRef, file, "style");
-				if (!got) return m[0];
-				const inner = await this.#css(got.text, got.path, [...chain, file]);
-				return cond && !/^(?:layer|supports)\b/i.test(cond) ? `@media ${cond}{${inner}}` : inner;
+		const n = css.length;
+		let out = "";
+		let copied = 0; // css[0, copied) is already in out
+		let i = 0;
+		const isIdent = (c: string | undefined) => c !== undefined && /[\w-]/.test(c);
+		const flush = (to: number) => {
+			out += css.slice(copied, to);
+			copied = to;
+		};
+		/** A url() or quoted string at `at` (after "url(" or "@import "): its value and where it ends. */
+		const readUrl = (at: number, fn: boolean): { value: string; end: number } | undefined => {
+			let j = at;
+			while (j < n && /\s/.test(css[j])) j++;
+			let value: string;
+			if (css[j] === '"' || css[j] === "'") {
+				const q = css[j++];
+				const start = j;
+				while (j < n && css[j] !== q && css[j] !== "\n") j += css[j] === "\\" ? 2 : 1;
+				if (css[j] !== q) return undefined;
+				value = css.slice(start, j++);
+			} else if (fn) {
+				const start = j;
+				while (j < n && css[j] !== ")" && css[j] !== "\n") j++;
+				value = css.slice(start, j).trim();
+			} else return undefined;
+			if (fn) {
+				while (j < n && /\s/.test(css[j])) j++;
+				if (css[j] !== ")") return undefined;
+				j++;
 			}
-			const ref = m[7] ?? m[8] ?? m[9] ?? "";
-			const data = await this.#dataUrl(ref, file);
-			return data ? `url("${data}")` : m[0];
-		});
+			return { value, end: j };
+		};
+		while (i < n) {
+			const c = css[i];
+			if (c === "/" && css[i + 1] === "*") {
+				const close = css.indexOf("*/", i + 2);
+				i = close < 0 ? n : close + 2;
+			} else if (c === '"' || c === "'") {
+				i++;
+				while (i < n && css[i] !== c && css[i] !== "\n") i += css[i] === "\\" ? 2 : 1;
+				i++;
+			} else if (
+				(c === "u" || c === "U") &&
+				!isIdent(css[i - 1]) &&
+				/^url\(/i.test(css.slice(i, i + 4))
+			) {
+				const got = readUrl(i + 4, true);
+				if (!got) {
+					i += 4;
+					continue;
+				}
+				const data = await this.#dataUrl(got.value, file);
+				if (data) {
+					flush(i);
+					out += `url("${data}")`;
+					copied = got.end;
+				}
+				i = got.end;
+			} else if (c === "@" && /^@import\b/i.test(css.slice(i, i + 8))) {
+				let at = i + 7;
+				while (at < n && /\s/.test(css[at])) at++;
+				const isFn = /^url\(/i.test(css.slice(at, at + 4));
+				const got = readUrl(isFn ? at + 4 : at, isFn);
+				if (!got) {
+					i += 7;
+					continue;
+				}
+				let end = got.end;
+				while (end < n && css[end] !== ";" && css[end] !== "{" && css[end] !== "}") end++;
+				const cond = css.slice(got.end, end).trim();
+				const stop = css[end] === ";" ? end + 1 : end;
+				const replaced = await this.#import(got.value, cond, file, chain);
+				if (replaced !== undefined) {
+					flush(i);
+					out += replaced;
+					copied = stop;
+				}
+				i = stop;
+			} else i++;
+		}
+		flush(n);
+		return out;
+	}
+
+	/** One `@import`: the imported sheet with its conditions as wrappers, or undefined to leave the rule as written. */
+	async #import(
+		ref: string,
+		cond: string,
+		file: string,
+		chain: string[]
+	): Promise<string | undefined> {
+		if (chain.length >= MAX_IMPORT_DEPTH) {
+			this.#skip(ref.split(/[?#]/)[0], "refused");
+			return undefined;
+		}
+		const path = this.#pathOf(ref, file);
+		if (chain.includes(path)) return ""; // a cycle: the rule is already in
+		const got = await this.#text(ref, file, "style");
+		if (!got) return undefined;
+		let inner = await this.#css(got.text, got.path, [...chain, file]);
+		// `layer`, `layer(name)`, `supports(…)` and a media list wrap what the sheet holds.
+		let rest = cond;
+		const layer = /^layer(?:\(\s*([^)]*?)\s*\))?(?=\s|$)/i.exec(rest);
+		if (layer) rest = rest.slice(layer[0].length).trim();
+		const supports = /^supports\(((?:[^()]|\([^()]*\))*)\)/i.exec(rest);
+		if (supports) rest = rest.slice(supports[0].length).trim();
+		if (rest) inner = `@media ${rest}{${inner}}`;
+		if (supports) {
+			const test = supports[1].trim();
+			inner = `@supports ${test.startsWith("(") ? test : `(${test})`}{${inner}}`;
+		}
+		if (layer) inner = `@layer${layer[1] ? ` ${layer[1]}` : ""}{${inner}}`;
+		return inner;
 	}
 
 	// --- HTML --------------------------------------------------------------
 
-	async #html(html: string): Promise<string> {
-		const q = `(?:"[^"]*"|'[^']*'|[^>"'])*`;
-		const pattern = new RegExp(
-			`<!--[\\s\\S]*?-->|<script\\b${q}>[\\s\\S]*?<\\/script\\s*>|<style\\b${q}>[\\s\\S]*?<\\/style\\s*>|<([a-zA-Z][\\w:-]*)\\b${q}>`,
-			"g"
-		);
-		return replaceAsync(html, pattern, async (m) => {
-			const whole = m[0];
-			if (whole.startsWith("<!--")) return whole;
-			const lower = whole.slice(0, 8).toLowerCase();
-			if (lower.startsWith("<script")) return this.#script(whole);
-			if (lower.startsWith("<style")) return this.#styleElement(whole);
-			const tag = (m[1] ?? "").toLowerCase();
-			if (tag === "link") return this.#link(whole);
-			return this.#attrs(whole, tag);
-		});
+	async #element(doc: Document, el: Element): Promise<void> {
+		const tag = el.localName;
+		const html = el.namespaceURI !== SVG_NS;
+		if (html && tag === "script") return this.#script(doc, el as HTMLScriptElement);
+		if (tag === "style") return this.#style(el);
+		if (html && tag === "link") return this.#link(doc, el);
+		for (const name of (html ? URL_ATTRS[tag] : tag === "image" ? URL_ATTRS.image : undefined) ??
+			[]) {
+			const value = el.getAttribute(name);
+			if (value === null) continue;
+			const next =
+				name === "srcset" ? await this.#srcset(value) : await this.#dataUrl(value, this.page);
+			if (next !== undefined && next !== value) {
+				el.setAttribute(name, next);
+				this.#changed = true;
+			}
+		}
+		const style = el.getAttribute("style");
+		if (style !== null && /url\(|@import/i.test(style)) {
+			const next = await this.#css(style, this.page, []);
+			if (next !== style) {
+				el.setAttribute("style", next);
+				this.#changed = true;
+			}
+		}
 	}
 
-	async #script(whole: string): Promise<string> {
-		const open = /^<script\b(?:"[^"]*"|'[^']*'|[^>"'])*>/i.exec(whole)?.[0] ?? "";
-		const src = attrValue(open, "src");
-		if (src === undefined) return whole;
+	#imports(code: string, file: string) {
+		for (const spec of relativeImports(code)) {
+			const r = resolvePageRef(spec, file, this.#root);
+			this.#skip(r.kind === "local" ? r.path : spec, "script");
+		}
+	}
+
+	async #script(doc: Document, el: HTMLScriptElement): Promise<void> {
+		const src = el.getAttribute("src");
+		if (src === null) {
+			if (!this.options.deck) this.#imports(el.textContent ?? "", this.page);
+			return;
+		}
 		if (this.options.deck) {
 			// Not read, though a relative one is said not to be loaded; a CDN one is
 			// the CSP's business as everywhere.
 			const r = resolvePageRef(src, this.page, this.#root);
 			if (r.kind !== "ignore") this.#skip(r.kind === "local" ? r.path : r.ref, "script");
-			return whole;
+			return;
 		}
 		const got = await this.#text(src, this.page, "script");
-		if (!got) return whole;
-		const attrs = dropAttrs(open.slice("<script".length, -1), ["src", "integrity", "crossorigin"]);
-		const body = got.text.replace(/<\/script/gi, "<\\/script").replace(/<!--/g, "<\\!--");
+		if (!got) return;
+		this.#imports(got.text, got.path);
+		const next = doc.createElement("script");
+		for (const attr of Array.from(el.attributes)) {
+			if (
+				!["src", "integrity", "crossorigin", "defer", "async"].includes(attr.name.toLowerCase())
+			) {
+				next.setAttribute(attr.name, attr.value);
+			}
+		}
+		// Only a closing script tag can end the inline script early.
+		next.textContent = got.text.replace(/<\/script/gi, "<\\/script");
 		// An external script with defer runs after the document is parsed; inline, it would run
 		// where it stands, so it moves to the end of the page. Modules are deferred already.
-		const isModule = /\btype\s*=\s*["']?module\b/i.test(attrs);
-		const deferred = !isModule && /(?:^|\s)defer(?:\s|=|$)/i.test(attrs);
-		const block = `<script${dropAttrs(attrs, ["defer", "async"])}>${body}</script>`;
-		if (deferred) {
-			this.#deferred.push(block);
-			return "";
-		}
-		return block;
+		const isModule = (el.getAttribute("type") ?? "").trim().toLowerCase() === "module";
+		this.#changed = true;
+		if (!isModule && el.hasAttribute("defer")) {
+			this.#deferred.push(next);
+			el.remove();
+		} else el.replaceWith(next);
 	}
 
-	async #styleElement(whole: string): Promise<string> {
-		const m = /^(<style\b(?:"[^"]*"|'[^']*'|[^>"'])*>)([\s\S]*?)(<\/style\s*>)$/i.exec(whole);
-		if (!m) return whole;
-		const css = (await this.#css(m[2], this.page, [])).replace(/<\/style/gi, "<\\/style");
-		return m[1] + css + m[3];
+	async #style(el: Element): Promise<void> {
+		const css = el.textContent ?? "";
+		if (!/url\(|@import/i.test(css)) return;
+		const next = await this.#css(css, this.page, []);
+		if (next === css) return;
+		el.textContent = next.replace(/<\/style/gi, "<\\/style");
+		this.#changed = true;
 	}
 
-	async #link(whole: string): Promise<string> {
-		const rel = attrValue(whole, "rel") ?? "";
-		const href = attrValue(whole, "href");
-		if (href === undefined || !/(?:^|\s)stylesheet(?:\s|$)/i.test(rel)) return whole;
+	async #link(doc: Document, el: Element): Promise<void> {
+		const rel = (el.getAttribute("rel") ?? "").toLowerCase().split(/\s+/);
+		const href = el.getAttribute("href");
+		// An alternate or disabled sheet is not applied until something turns it on.
+		if (href === null || !rel.includes("stylesheet") || rel.includes("alternate")) return;
+		if (el.hasAttribute("disabled")) return;
 		const got = await this.#text(href, this.page, "style");
-		if (!got) return whole;
+		if (!got) return;
 		const css = (await this.#css(got.text, got.path, [])).replace(/<\/style/gi, "<\\/style");
-		const media = attrValue(whole, "media");
-		return `<style${media ? ` media="${media.replace(/"/g, "&quot;")}"` : ""}>${css}</style>`;
-	}
-
-	/** The src/poster/srcset/href attributes of media tags, and any tag's style attribute. */
-	async #attrs(whole: string, tag: string): Promise<string> {
-		const urlAttrs = URL_ATTRS[tag] ?? [];
-		const pattern = new RegExp(
-			`(\\s)(${[...urlAttrs, "style"].map(escapeRe).join("|")})(\\s*=\\s*)(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`,
-			"gi"
-		);
-		return replaceAsync(whole, pattern, async (m) => {
-			const name = m[2].toLowerCase();
-			const value = m[4] ?? m[5] ?? m[6] ?? "";
-			let next: string;
-			if (name === "style") next = await this.#css(decodeEntities(value), this.page, []);
-			else if (name === "srcset") next = await this.#srcset(value);
-			else next = (await this.#dataUrl(decodeEntities(value), this.page)) ?? value;
-			if (next === value) return m[0];
-			return `${m[1]}${m[2]}${m[3]}"${next.replace(/"/g, "&quot;")}"`;
-		});
+		const style = doc.createElement("style");
+		const media = el.getAttribute("media");
+		if (media) style.setAttribute("media", media);
+		style.textContent = css;
+		el.replaceWith(style);
+		this.#changed = true;
 	}
 
 	async #srcset(value: string): Promise<string> {
 		const out: string[] = [];
 		for (const c of parseSrcset(value)) {
-			const data = await this.#dataUrl(decodeEntities(c.url), this.page);
+			const data = await this.#dataUrl(c.url, this.page);
 			out.push(`${data ?? c.url}${c.descriptor ? ` ${c.descriptor}` : ""}`);
 		}
 		return out.join(", ");
 	}
+}
+
+/** The document as text: its doctype (if it had one), comments and root, as the parser saw them. */
+function serialize(doc: Document): string {
+	let out = "";
+	for (const node of Array.from(doc.childNodes)) {
+		if (node.nodeType === Node.DOCUMENT_TYPE_NODE)
+			out += new XMLSerializer().serializeToString(node);
+		else if (node.nodeType === Node.COMMENT_NODE) out += `<!--${(node as Comment).data}-->`;
+		else if (node.nodeType === Node.ELEMENT_NODE) out += (node as Element).outerHTML;
+	}
+	return out;
 }
 
 const URL_ATTRS: Record<string, string[]> = {
@@ -403,40 +663,6 @@ const URL_ATTRS: Record<string, string[]> = {
 	input: ["src"],
 	image: ["href", "xlink:href"],
 };
-
-const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-function decodeEntities(s: string): string {
-	return s
-		.replace(/&amp;/g, "&")
-		.replace(/&quot;/g, '"')
-		.replace(/&#39;|&apos;/g, "'");
-}
-
-/** The value of an attribute in an opening tag, or undefined. */
-function attrValue(tag: string, name: string): string | undefined {
-	const m = new RegExp(
-		`[\\s"'/]${escapeRe(name)}(?:\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+)))?(?=[\\s/>]|$)`,
-		"i"
-	).exec(tag.replace(/^<[\w:-]+/, " "));
-	if (!m) return undefined;
-	return decodeEntities(m[1] ?? m[2] ?? m[3] ?? "");
-}
-
-/** The attribute text of a tag with the named attributes taken out. */
-function dropAttrs(attrs: string, names: string[]): string {
-	let out = attrs;
-	for (const name of names) {
-		out = out.replace(
-			new RegExp(
-				`\\s${escapeRe(name)}(?:\\s*=\\s*(?:"[^"]*"|'[^']*'|[^\\s"'>]+))?(?=[\\s/>]|$)`,
-				"gi"
-			),
-			""
-		);
-	}
-	return out;
-}
 
 /** A `srcset` value as its candidates (the URL may hold a comma, as a data: URL does). */
 export function parseSrcset(value: string): { url: string; descriptor: string }[] {
@@ -466,26 +692,6 @@ export function parseSrcset(value: string): { url: string; descriptor: string }[
 		if (url) out.push({ url, descriptor });
 	}
 	return out;
-}
-
-/** String.replace with an async replacer, run in order so the bounds fall in reading order. */
-async function replaceAsync(
-	source: string,
-	pattern: RegExp,
-	replacer: (m: RegExpExecArray) => Promise<string>
-): Promise<string> {
-	let out = "";
-	let last = 0;
-	const re = new RegExp(
-		pattern.source,
-		pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`
-	);
-	for (let m = re.exec(source); m; m = re.exec(source)) {
-		out += source.slice(last, m.index) + (await replacer(m));
-		last = m.index + m[0].length;
-		if (m[0].length === 0) re.lastIndex++;
-	}
-	return out + source.slice(last);
 }
 
 /**
