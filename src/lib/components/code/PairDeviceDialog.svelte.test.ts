@@ -449,8 +449,10 @@ describe("keeping the engine's own providers", () => {
 		expect(text).toContain("Vibe");
 		expect(text).not.toContain("opencode");
 		expect(text).toContain("vibe --setup");
-		expect(text).toContain("their own Mistral account");
-		expect(text).toContain("not tracked by this deployment");
+		expect(text).toContain("your own Mistral account");
+		expect(text).toContain("system keyring");
+		expect(text).toContain("not tracked here");
+		expect(text).not.toContain("deployment");
 		expect(text).toContain("Mistral's terms");
 		// Independent of Allow free models: ticking one never ticks the other.
 		await screen.getByTestId("enroll-allow-opencode-provider").click();

@@ -109,19 +109,28 @@ as it does to opencode: it adds Vibe 3.1.3's built-in Mistral provider and its t
 models (`vibeMistralModels` in `vibe_engine.go`, under Vibe's own display names) to the
 generated `config.toml` (`engines/vibe/config.toml.tmpl`). Vibe's llamacpp built-in has no
 default model and is not added. It is recorded as policy `allowEngineProviders` (never sent to
-Cerea) so `run` and `models refresh` render the same file; off, the file is byte-identical to
-before (`testdata/vibe-config-off.golden.toml`); on opencode the flag changes `opencode.json`
-only. It does not need `--allow-free-models` (independent, like opencode): without it the
-models are filtered as non-gateway models (ADR 0089, 0125). galopin has no login: the user
-signs in with Vibe itself (`vibe --setup`, or an ACP client). Vibe resolves
-`MISTRAL_API_KEY` from the environment, then its `VIBE_HOME/.env`, then the OS keyring
-(`vibe/utils/keyring.py`, service `ai.mistral.vibe`; vibe.json sets no keyring knob). With
-the flag on, `engineManifest.childEnv` keeps `MISTRAL_API_KEY` from galopin's environment,
-else reads that one variable from the user's own Vibe home `.env` (their `VIBE_HOME`, else
-`~/.vibe`; `vibeKeepAccountEnv`), because the supervised Vibe's home is galopin's; the
-other prefixes stay stripped, and the value is never logged or written. Re-check the lookup
-order on every Vibe bump. A missing key answers `Missing API key for mistral provider.`
-(JSON-RPC -32000), which `vibeErrorHint` turns into a pointer to `vibe --setup`.
+Cerea) so `run` and `models refresh` render the same file. Like opencode, which rebuilds
+`opencode.json` from the flag on every enroll, a re-enroll without the flag turns it off.
+It does not need `--allow-free-models` (independent, like opencode): without it the
+models are filtered as non-gateway models (ADR 0089, 0125). `allowed_models` lists model
+names (Vibe matches the name, not the alias).
+
+galopin has no login: the user signs in with Vibe itself (`vibe --setup`). Credentials come
+only from the OS keyring (service `ai.mistral.vibe`, `vibe/utils/keyring.py`), which Vibe reads
+without putting the key in `os.environ` (checked in 3.1.3: `resolve_api_key` reads the keyring
+on demand; only the `.env` loader and `vibe --setup` write `os.environ`). galopin passes on
+neither `MISTRAL_API_KEY` nor the user's `~/.vibe/.env`: `MISTRAL_` is stripped from the child's
+environment always (`engines/vibe.json`), because Vibe's shell tool hands `os.environ` to every
+command it runs, so a key there would be readable by any command or repo script and could flow
+into tool output. A computer with no OS keyring (some headless Linux) cannot use this: Vibe then
+stores the key in `~/.vibe/.env`, which galopin deliberately does not pass on. Re-check this on
+every Vibe bump. A missing key answers `Missing API key for mistral provider.` (JSON-RPC
+-32000), which `vibeErrorHint` (set only with the flag on) turns into a pointer to `vibe --setup`.
+
+Vibe's `web_search` tool becomes available whenever a Mistral key resolves and calls Mistral's
+API, i.e. spend outside the gateway. galopin's template therefore sets
+`disabled_tools = ["web_search"]` unless the flag is on (so the flag-off file is no longer
+byte-identical to before: a deliberate fix, `testdata/vibe-config-off.golden.toml`).
 
 ## Engine manifests
 

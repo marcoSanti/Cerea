@@ -73,12 +73,13 @@ type vibeMistralModel struct {
 	Levels    []string
 }
 
-// vibeMistralProvider is the provider the models above are reached through. Vibe 3.1.3
-// resolves its key (MISTRAL_API_KEY) from the process environment, else the .env in its
-// VIBE_HOME (loaded into the environment only when the variable is empty there), else the
-// OS keyring (service ai.mistral.vibe). The user signs in with Vibe itself: galopin has no
-// login. The keyring needs nothing from galopin; vibeKeepAccountEnv carries the other two,
-// because the supervised Vibe's VIBE_HOME is galopin's, not the user's.
+// vibeMistralProvider is the provider the models above are reached through. The user signs
+// in with Vibe itself (`vibe --setup`): galopin has no login. Vibe 3.1.3 resolves the key
+// from the process environment, else the .env in its VIBE_HOME (loaded into os.environ),
+// else the OS keyring (service ai.mistral.vibe), which it reads without putting the key in
+// os.environ. Vibe's shell tool hands os.environ to every command, so galopin passes the
+// key on in no way: MISTRAL_ is always stripped from the child's environment, the
+// supervised Vibe's VIBE_HOME is galopin's (no user .env), and only the keyring remains.
 const vibeMistralProvider = "mistral"
 
 // vibeMistralKeyVar is the variable Vibe stores the key under.
@@ -89,12 +90,11 @@ var vibeMistralModels = []vibeMistralModel{
 	{Name: "mistral-vibe-cli-latest", Alias: "mistral-medium-3.5", Display: "Mistral Medium 3.5", Context: 262144, Levels: []string{"off", "high"}},
 }
 
-// vibeEnvFile is Vibe's key file in a Vibe home (vibe/core/paths GLOBAL_ENV_FILE).
-const vibeEnvFile = ".env"
-
 // withVibeMistral is the template tweak that keeps Vibe's own Mistral provider and models.
 // A Mistral model whose alias a gateway model already has is left out: Vibe refuses
-// duplicate aliases, and the gateway's own model wins.
+// duplicate aliases, and the gateway's own model wins. allowed_models lists model NAMES
+// (vibe_schema.py _matches_allowed matches the name, not the alias); for a gateway model
+// the name and the alias are the same.
 func withVibeMistral(on bool) func(*engineTemplateData) {
 	return func(d *engineTemplateData) {
 		if !on {
@@ -112,7 +112,7 @@ func withVibeMistral(on bool) func(*engineTemplateData) {
 				continue
 			}
 			d.MistralModels = append(d.MistralModels, m)
-			d.AllowedIDs = append(d.AllowedIDs, m.Alias)
+			d.AllowedIDs = append(d.AllowedIDs, m.Name)
 		}
 	}
 }
@@ -396,7 +396,7 @@ func vibeErrorHint(message string) string {
 	l := strings.ToLower(message)
 	if strings.Contains(l, "missing") && strings.Contains(l, vibeMistralProvider) &&
 		(strings.Contains(l, "api key") || strings.Contains(l, strings.ToLower(vibeMistralKeyVar))) {
-		return "Vibe has no Mistral sign-in on this computer. Sign in with Vibe itself ('vibe --setup'), then try again; restart 'galopin run' if it still fails."
+		return "Vibe has no Mistral sign-in in this computer's system keyring. Sign in with Vibe itself ('vibe --setup'), then try again; restart 'galopin run' if it still fails. A computer with no system keyring cannot use Vibe's own models here."
 	}
 	return ""
 }
@@ -436,81 +436,4 @@ func vibeModelsDiff(old map[string]int, now []vibeModel) *modelsDiff {
 		gm[i] = gooseModel{ID: m.ID, Context: m.Context}
 	}
 	return diffModelIDs(old, gm)
-}
-
-// vibeKeepAccountEnv puts the user's Vibe sign-in within reach of the supervised Vibe,
-// for a machine that kept Vibe's own providers (policy.AllowEngineProviders). galopin has
-// no login of its own: the user signs in with Vibe (`vibe --setup`, or any ACP client).
-// Vibe 3.1.3 looks for MISTRAL_API_KEY in the environment, then in the .env of its
-// VIBE_HOME, then in the OS keyring. The keyring needs nothing here. env is the child's
-// environment (MISTRAL_* already stripped, VIBE_HOME galopin's); base is galopin's own.
-// MISTRAL_API_KEY is carried over from base when it is set there, else from the user's
-// own Vibe home .env (their VIBE_HOME as galopin sees it, else ~/.vibe), and only that
-// one variable. The value is never logged, printed or written anywhere by galopin.
-func vibeKeepAccountEnv(env, base []string) []string {
-	if v := vibeBaseKey(base); v != "" {
-		return append(env, vibeMistralKeyVar+"="+v)
-	}
-	if v := vibeUserEnvFileKey(base); v != "" {
-		return append(env, vibeMistralKeyVar+"="+v)
-	}
-	return env
-}
-
-// vibeBaseKey is a non-empty MISTRAL_API_KEY in env (Vibe ignores an empty one).
-func vibeBaseKey(env []string) string {
-	for i := len(env) - 1; i >= 0; i-- {
-		if v, ok := strings.CutPrefix(env[i], vibeMistralKeyVar+"="); ok {
-			return v
-		}
-	}
-	return ""
-}
-
-// vibeUserVibeHome is the Vibe home the user's own Vibe uses: VIBE_HOME if galopin's
-// environment sets it, else ~/.vibe (vibe/utils/vibe_home.py).
-func vibeUserVibeHome(base []string) string {
-	for i := len(base) - 1; i >= 0; i-- {
-		if v, ok := strings.CutPrefix(base[i], "VIBE_HOME="); ok && v != "" {
-			if strings.HasPrefix(v, "~/") {
-				if h, err := os.UserHomeDir(); err == nil {
-					v = filepath.Join(h, v[2:])
-				}
-			}
-			return v
-		}
-	}
-	if h, err := os.UserHomeDir(); err == nil {
-		return filepath.Join(h, ".vibe")
-	}
-	return ""
-}
-
-// vibeUserEnvFileKey reads MISTRAL_API_KEY from the user's own Vibe home .env: the plain
-// KEY=value lines `vibe --setup` writes (an `export ` prefix and quotes are accepted).
-// Nothing else in the file is kept.
-func vibeUserEnvFileKey(base []string) string {
-	home := vibeUserVibeHome(base)
-	if home == "" {
-		return ""
-	}
-	body, err := os.ReadFile(filepath.Join(home, vibeEnvFile))
-	if err != nil {
-		return ""
-	}
-	for _, line := range strings.Split(string(body), "\n") {
-		line = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "export "))
-		k, v, ok := strings.Cut(line, "=")
-		if !ok || strings.TrimSpace(k) != vibeMistralKeyVar {
-			continue
-		}
-		v = strings.TrimSpace(v)
-		if n := len(v); n >= 2 && (v[0] == '"' || v[0] == '\'') && v[n-1] == v[0] {
-			v = v[1 : n-1]
-		} else if i := strings.Index(v, " #"); i >= 0 {
-			v = strings.TrimSpace(v[:i])
-		}
-		return v
-	}
-	return ""
 }

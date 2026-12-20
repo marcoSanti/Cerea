@@ -2,13 +2,14 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
+	backendacp "galopin/internal/backend/acp"
 	"galopin/internal/policy"
 )
 
@@ -51,7 +52,7 @@ func TestVibeConfigWithEngineProvidersAddsMistralProviderAndModels(t *testing.T)
 	cfg := string(b)
 	for _, want := range []string{
 		`active_model = "alpha"`, // the gateway default stays the active model
-		`allowed_models = ["alpha", "beta", "mistral-large-4-0", "mistral-medium-3.5"]`,
+		`allowed_models = ["alpha", "beta", "mistral-large-4-0", "mistral-vibe-cli-latest"]`,
 		"[[providers]]\nname = \"mistral\"\napi_base = \"https://api.mistral.ai/v1\"\napi_key_env_var = \"MISTRAL_API_KEY\"\nbrowser_auth_base_url = \"https://console.mistral.ai\"\nbrowser_auth_api_base_url = \"https://console.mistral.ai/api\"\nbackend = \"mistral\"",
 		"name = \"mistral-large-4-0\"\nprovider = \"mistral\"\nalias = \"mistral-large-4-0\"",
 		"name = \"mistral-vibe-cli-latest\"\nprovider = \"mistral\"\nalias = \"mistral-medium-3.5\"",
@@ -164,147 +165,106 @@ func envMap(env []string) map[string]string {
 	return m
 }
 
-// With the choice on, MISTRAL_API_KEY from galopin's environment is kept, and only that
-// variable of the stripped ones; the other prefixes are still stripped.
-func TestVibeKeepAccountEnvKeepsOnlyTheMistralKey(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
-	t.Setenv("VIBE_HOME", "")
-	base := []string{"PATH=/bin", "MISTRAL_API_KEY=k-env", "MISTRAL_OTHER=x", "OPENAI_API_KEY=o", "VIBE_ACTIVE_MODEL=zzz", "HOME=" + os.Getenv("HOME")}
-	env := envMap(vibeKeepAccountEnv(vibeEnv("/state/vibe", base), base))
-	if env["MISTRAL_API_KEY"] != "k-env" || env["VIBE_HOME"] != "/state/vibe" {
-		t.Errorf("env = %v", env)
-	}
-	for _, k := range []string{"MISTRAL_OTHER", "OPENAI_API_KEY", "VIBE_ACTIVE_MODEL"} {
-		if _, ok := env[k]; ok {
-			t.Errorf("%s reaches Vibe", k)
-		}
-	}
-	// An empty variable is no sign-in (Vibe ignores it too).
-	base = []string{"MISTRAL_API_KEY="}
-	for _, kv := range vibeKeepAccountEnv(vibeEnv("/state/vibe", base), base) {
-		if strings.HasPrefix(kv, "MISTRAL_API_KEY") {
-			t.Errorf("an empty key was passed: %q", kv)
-		}
-	}
-}
-
-// The user's own Vibe home .env supplies the key when the environment has none: their
-// VIBE_HOME if galopin's environment sets it, else ~/.vibe. The environment wins.
-func TestVibeKeepAccountEnvFallsBackToTheUsersVibeHomeEnv(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)
-	t.Setenv("VIBE_HOME", "")
-	if err := os.MkdirAll(filepath.Join(home, ".vibe"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	write := func(dir, body string) {
-		t.Helper()
-		if err := os.MkdirAll(dir, 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, ".env"), []byte(body), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	key := func(base []string) (string, bool) {
-		v, ok := envMap(vibeKeepAccountEnv(vibeEnv("/state/vibe", base), base))["MISTRAL_API_KEY"]
-		return v, ok
-	}
-	if _, ok := key([]string{"PATH=/bin"}); ok {
-		t.Error("a key appeared with no .env at all")
-	}
-	write(filepath.Join(home, ".vibe"), "# Vibe\nOTHER=1\nMISTRAL_API_KEY=k-dotenv\nOPENAI_API_KEY=nope\n")
-	got := envMap(vibeKeepAccountEnv(vibeEnv("/state/vibe", []string{"PATH=/bin"}), []string{"PATH=/bin"}))
-	if got["MISTRAL_API_KEY"] != "k-dotenv" {
-		t.Errorf("the ~/.vibe/.env key is not passed")
-	}
-	if _, ok := got["OTHER"]; ok {
-		t.Error("another variable of the .env was passed")
-	}
-	if _, ok := got["OPENAI_API_KEY"]; ok {
-		t.Error("another provider's key of the .env was passed")
-	}
-	// The environment wins over the file, as in Vibe.
-	if v, _ := key([]string{"MISTRAL_API_KEY=k-env"}); v != "k-env" {
-		t.Errorf("env key = %q, want the environment's", v)
-	}
-	// The user's VIBE_HOME, when galopin's environment sets one, replaces ~/.vibe.
-	custom := filepath.Join(t.TempDir(), "myvibe")
-	write(custom, "export MISTRAL_API_KEY=\"k-custom\"\n")
-	if v, _ := key([]string{"VIBE_HOME=" + custom}); v != "k-custom" {
-		t.Errorf("custom VIBE_HOME key = %q", v)
-	}
-	// An empty value is no key.
-	write(custom, "MISTRAL_API_KEY=\n")
-	if _, ok := key([]string{"VIBE_HOME=" + custom}); ok {
-		t.Error("an empty key was passed")
-	}
-}
-
-// galopin's own Vibe home .env is not what the fallback reads: the key it passes is the
-// user's, never anything under galopin's state.
-func TestVibeKeepAccountEnvNeverReadsGalopinsOwnHome(t *testing.T) {
+// The key never reaches the supervised Vibe's environment, with the choice on or off, from
+// the shell or from the user's ~/.vibe/.env: Vibe's shell tool hands its environment to every
+// command, so a key there is readable by any command or repo script. Only the OS keyring
+// (which Vibe reads without putting the key in os.environ) carries a sign-in.
+func TestVibeChildEnvNeverCarriesTheMistralKey(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("VIBE_HOME", "")
-	galopinHome := filepath.Join(t.TempDir(), "vibe")
-	if err := os.MkdirAll(galopinHome, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(galopinHome, ".env"), []byte("MISTRAL_API_KEY=galopins\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	base := []string{"PATH=/bin"}
-	if _, ok := envMap(vibeKeepAccountEnv(vibeEnv(galopinHome, base), base))["MISTRAL_API_KEY"]; ok {
-		t.Error("a key was read from galopin's own Vibe home")
-	}
-}
-
-// The supervised start's environment (engineManifest.childEnv) gives the child the key only
-// when the machine kept Vibe's own providers. A real process shows it, without a network and
-// without the value ever being printed: the stand-in only says whether the variable is set.
-func TestVibeChildEnvFollowsThePolicy(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("shell stand-in")
-	}
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("VIBE_HOME", "")
-	t.Setenv("MISTRAL_API_KEY", "")
-	probe := func(pol policy.Policy) string {
-		t.Helper()
-		out := filepath.Join(t.TempDir(), "seen")
-		cmd := exec.Command("sh", "-c", `if [ -n "$MISTRAL_API_KEY" ]; then echo set; else echo unset; fi > "$PROBE_OUT"`)
-		cmd.Env = append(vibeManifest.childEnv("/state/vibe", pol, os.Environ()), "PROBE_OUT="+out)
-		if err := cmd.Run(); err != nil {
-			t.Fatal(err)
-		}
-		b, _ := os.ReadFile(out)
-		return strings.TrimSpace(string(b))
-	}
-	on := policy.Default()
-	on.AllowEngineProviders = true
-	t.Setenv("MISTRAL_API_KEY", "k-shell")
-	if got := probe(policy.Default()); got != "unset" {
-		t.Errorf("flag off, key in the shell: child sees %s", got)
-	}
-	if got := probe(on); got != "set" {
-		t.Errorf("flag on, key in the shell: child sees %s", got)
-	}
-	// From the user's ~/.vibe/.env, with nothing in the environment.
-	t.Setenv("MISTRAL_API_KEY", "")
 	if err := os.MkdirAll(filepath.Join(home, ".vibe"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(home, ".vibe", ".env"), []byte("MISTRAL_API_KEY=k-file\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := probe(policy.Default()); got != "unset" {
-		t.Errorf("flag off, key in ~/.vibe/.env: child sees %s", got)
+	base := []string{"PATH=/bin", "HOME=" + home, "MISTRAL_API_KEY=k-shell", "MISTRAL_OTHER=x", "OPENAI_API_KEY=o"}
+	for _, on := range []bool{false, true} {
+		env := vibeManifest.environ("/state/vibe", base)
+		for _, kv := range env {
+			if strings.HasPrefix(kv, "MISTRAL_") || strings.Contains(kv, "k-shell") || strings.Contains(kv, "k-file") {
+				t.Errorf("flag %v: %q reaches the child", on, kv)
+			}
+		}
+		if envMap(env)["VIBE_HOME"] != "/state/vibe" {
+			t.Errorf("flag %v: VIBE_HOME = %q", on, envMap(env)["VIBE_HOME"])
+		}
 	}
-	if got := probe(on); got != "set" {
-		t.Errorf("flag on, key in ~/.vibe/.env: child sees %s", got)
+	if b, _ := os.ReadFile("engines/vibe.json"); !strings.Contains(string(b), `"MISTRAL_"`) {
+		t.Error("engines/vibe.json no longer strips MISTRAL_")
+	}
+}
+
+// The error hint is set on a Vibe machine that kept the engine's own providers only.
+func TestVibeErrorHintOnlyWithEngineProviders(t *testing.T) {
+	for _, on := range []bool{false, true} {
+		pol := policy.Default()
+		pol.AllowEngineProviders = on
+		var cfg backendacp.Config
+		if err := vibeManifest.prepare(&cfg, t.TempDir(), pol, nil, t.Logf); err != nil {
+			t.Fatal(err)
+		}
+		if (cfg.ErrorHint != nil) != on {
+			t.Errorf("flag %v: ErrorHint set = %v", on, cfg.ErrorHint != nil)
+		}
+	}
+}
+
+// Vibe matches allowed_models on the model NAME: every entry must be some [[models]] name.
+func TestVibeAllowedModelsAreModelNames(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "vibe")
+	for _, gw := range [][]gatewayModel{
+		{{ID: "alpha", ContextWindow: 50000}},
+		{{ID: "mistral-large-4-0", ContextWindow: 40000}}, // alias collision: Mistral's is left out
+	} {
+		if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, gw, true); err != nil {
+			t.Fatal(err)
+		}
+		b, _ := os.ReadFile(filepath.Join(home, "config.toml"))
+		var allowed []string
+		names := map[string]bool{}
+		inModels := false
+		for _, line := range strings.Split(string(b), "\n") {
+			if strings.HasPrefix(line, "[") {
+				inModels = line == "[[models]]"
+			}
+			if v, ok := strings.CutPrefix(line, "allowed_models = "); ok {
+				if err := json.Unmarshal([]byte(v), &allowed); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if v, ok := strings.CutPrefix(line, "name = "); ok && inModels {
+				n, _ := strconv.Unquote(v)
+				names[n] = true
+			}
+		}
+		for _, a := range allowed {
+			if !names[a] {
+				t.Errorf("allowed_models entry %q is no model name (names %v)", a, names)
+			}
+		}
+		if len(allowed) != len(names) {
+			t.Errorf("allowed %v vs models %v", allowed, names)
+		}
+		if gw[0].ID == "alpha" && !names["mistral-vibe-cli-latest"] {
+			t.Error("Medium 3.5 (name mistral-vibe-cli-latest) is missing")
+		}
+	}
+}
+
+// web_search calls Mistral with whatever key Vibe finds: off unless the engine's own providers are kept.
+func TestVibeWebSearchIsDisabledUnlessEngineProvidersAreKept(t *testing.T) {
+	off, _ := os.ReadFile("testdata/vibe-config-off.golden.toml")
+	if !strings.Contains(string(off), `disabled_tools = ["web_search"]`) {
+		t.Error("the flag-off config does not disable web_search")
+	}
+	home := filepath.Join(t.TempDir(), "vibe")
+	if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, []gatewayModel{{ID: "a", ContextWindow: 50000}}, true); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(home, "config.toml")); strings.Contains(string(b), "web_search") {
+		t.Errorf("web_search is disabled with the flag on:\n%s", b)
 	}
 }
 
@@ -352,18 +312,13 @@ func TestEnrollAllowOpencodeProviderOnVibeIsPersistedShownAndKept(t *testing.T) 
 	if b, _ := os.ReadFile(cfgPath); !strings.Contains(string(b), `provider = "mistral"`) || !strings.Contains(string(b), `display_name = "Mistral Large 4"`) {
 		t.Fatalf("no Mistral in the config:\n%s", b)
 	}
-	// A re-enroll that names neither keeps both.
-	if err := runEnroll(enrollArgs(srv.URL, creds, "--allow-free-models")); err != nil {
+	// Like opencode (which rebuilds opencode.json from the flag on every enroll), the flag
+	// is read on each enroll: a re-enroll that repeats it keeps the choice...
+	if err := runEnroll(enrollArgs(srv.URL, creds, "--allow-opencode-provider", "--allow-free-models")); err != nil {
 		t.Fatal(err)
 	}
 	if p := loadPol(t, creds); !p.AllowEngineProviders || !p.AllowFreeModels {
-		t.Errorf("re-enroll lost the choice: %+v", p)
-	}
-	if err := runEnroll(enrollArgs(srv.URL, creds)); err != nil {
-		t.Fatal(err)
-	}
-	if b, _ := os.ReadFile(cfgPath); !strings.Contains(string(b), `provider = "mistral"`) {
-		t.Errorf("re-enroll rewrote the config without Mistral:\n%s", b)
+		t.Errorf("re-enroll with the flag lost the choice: %+v", p)
 	}
 	out, err := captureStdout(t, func() error { return runPolicyShow([]string{"--creds", creds}) })
 	if err != nil {
@@ -371,6 +326,23 @@ func TestEnrollAllowOpencodeProviderOnVibeIsPersistedShownAndKept(t *testing.T) 
 	}
 	if !strings.Contains(out, "allowEngineProviders: true") {
 		t.Errorf("policy show:\n%s", out)
+	}
+	// ...and one without it turns it off, config included; other settings are kept.
+	if err := runEnroll(enrollArgs(srv.URL, creds)); err != nil {
+		t.Fatal(err)
+	}
+	if p := loadPol(t, creds); p.AllowEngineProviders || !p.AllowFreeModels {
+		t.Errorf("re-enroll without the flag: %+v, want it off and allowFreeModels kept", p)
+	}
+	if b, _ := os.ReadFile(cfgPath); strings.Contains(string(b), "mistral") {
+		t.Errorf("re-enroll without the flag kept Mistral in the config:\n%s", b)
+	}
+	// Back on, then a switch to another engine drops it (goose has no built-in providers here).
+	if err := runEnroll(enrollArgs(srv.URL, creds, "--allow-opencode-provider")); err != nil {
+		t.Fatal(err)
+	}
+	if p := loadPol(t, creds); !p.AllowEngineProviders {
+		t.Fatalf("not back on: %+v", p)
 	}
 	// Switching the machine to another engine drops it (goose has no built-in providers here).
 	if err := runEnroll(enrollArgs(srv.URL, creds, "--engine", "goose")); err != nil {

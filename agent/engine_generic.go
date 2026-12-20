@@ -91,7 +91,7 @@ func startEngineBackend(ctx context.Context, m *engineManifest, credsPath string
 		if _, err := os.Stat(filepath.Join(home, m.Wiring.Files[len(m.Wiring.Files)-1].Path)); err != nil {
 			return nil, fmt.Errorf("galopin's %s config is missing under %s: re-run 'galopin enroll --engine %s'", m.DisplayName, home, m.ID)
 		}
-		cfg.Env = m.childEnv(home, pol, os.Environ())
+		cfg.Env = m.environ(home, os.Environ())
 		if err := m.prepare(&cfg, home, pol, protect, logf); err != nil {
 			return nil, err
 		}
@@ -111,16 +111,6 @@ func startEngineBackend(ctx context.Context, m *engineManifest, credsPath string
 	return acpBackend, nil
 }
 
-// childEnv is the supervised engine's environment: environ, plus, on a Vibe machine that
-// kept the engine's own providers, the user's own Vibe sign-in (vibeKeepAccountEnv).
-func (m *engineManifest) childEnv(home string, pol policy.Policy, base []string) []string {
-	env := m.environ(home, base)
-	if m.ID == engineVibe && pol.AllowEngineProviders {
-		env = vibeKeepAccountEnv(env, base)
-	}
-	return env
-}
-
 // prepare runs the manifest's model source and named extensions on cfg: the only
 // engine-private code on the start path.
 func (m *engineManifest) prepare(cfg *backendacp.Config, home string, pol policy.Policy, protect func(string, string) bool, logf func(string, ...any)) error {
@@ -135,7 +125,9 @@ func (m *engineManifest) prepare(cfg *backendacp.Config, home string, pol policy
 		// a gateway model (engine list and session-reported models alike).
 		cfg.ModelProvider = vibeModelProvider(home)
 		cfg.Models = func() []backend.Model { return vibeConfiguredModels(home) }
-		cfg.ErrorHint = vibeErrorHint
+		if pol.AllowEngineProviders {
+			cfg.ErrorHint = vibeErrorHint
+		}
 	}
 	for _, e := range m.Extensions {
 		switch e {

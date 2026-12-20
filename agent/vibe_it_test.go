@@ -1254,6 +1254,27 @@ func TestVibeEngineOwnProviderModelsAndMissingSignIn(t *testing.T) {
 	if sess.ModelID != "" && sess.ModelID != "mock-model" {
 		t.Errorf("a new session's model = %q, want the gateway default", sess.ModelID)
 	}
+	// The models the session itself reported (Vibe applies allowed_models, which matches
+	// model NAMES) include both Mistral models, unstamped, next to the gateway's.
+	reported, err := r.b.Models(ctx, r.work)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]backend.Model{}
+	for _, m := range reported {
+		got[m.ID] = m
+	}
+	for _, id := range []string{"mistral-large-4-0", "mistral-medium-3.5"} {
+		m, ok := got[id]
+		if !ok {
+			t.Errorf("after CreateSession model %s is not reported: %+v", id, reported)
+		} else if m.ProviderID == policy.GatewayProviderID {
+			t.Errorf("after CreateSession %s is stamped as a gateway model", id)
+		}
+	}
+	if got["mock-model"].ProviderID != policy.GatewayProviderID {
+		t.Errorf("after CreateSession the gateway model lost its stamp: %+v", got["mock-model"])
+	}
 	var msg string
 	if _, err := r.b.SetModel(ctx, r.work, sess.ID, "mistral-medium-3.5"); err != nil {
 		msg = err.Error()

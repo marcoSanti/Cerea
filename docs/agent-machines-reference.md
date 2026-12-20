@@ -338,8 +338,8 @@ engine** Mistral Vibe, then **Keep Vibe's own providers**) keeps Vibe's own buil
 provider next to the gateway's, the way the same flag keeps opencode's. It adds Vibe 3.1.3's
 Mistral provider and its two default models, Mistral Large 4 and Mistral Medium 3.5, under
 Vibe's own names, to galopin's `config.toml`. It is off by default; with it off the file is
-byte for byte what it was before the flag applied to Vibe, and the gateway's models work
-exactly as before. Vibe's other built-in provider (llama.cpp) has no default model and is not
+what it was before the flag applied to Vibe except that Vibe's web search is switched off,
+and the gateway's models work exactly as before. Vibe's other built-in provider (llama.cpp) has no default model and is not
 added. The choice is recorded in `policy.json` (`allowEngineProviders`, shown by `galopin
 policy show`) so `run` and `galopin models refresh` write the same config; opencode keeps its
 own in `opencode.json` and records nothing there.
@@ -350,25 +350,28 @@ own in `opencode.json` and records nothing there.
   that also allows free models, and filter them out otherwise. In practice the user ticks both
   for them to show. The default model of a new session stays the gateway's.
 - **No sign-in of galopin's own.** The user signs in with Vibe itself, on the computer:
-  `vibe --setup`, or any ACP client such as Zed. Usage is billed to their own Mistral account
-  and not tracked by this deployment; it is for their personal use under Mistral's terms, so
-  the account is not shared.
-- **How the supervised Vibe finds that sign-in.** Vibe 3.1.3 resolves `MISTRAL_API_KEY` from
-  the process environment, then the `.env` in its `VIBE_HOME`, then the OS keyring (service
-  `ai.mistral.vibe`). The keyring needs nothing from galopin (Vibe's keyring is not switched
-  off). Because the supervised Vibe's `VIBE_HOME` is galopin's, with the choice on galopin also
-  passes on `MISTRAL_API_KEY` alone, taken from its own environment, else from the `.env` in
-  the user's own Vibe home (their `VIBE_HOME` if galopin's environment sets one, else
-  `~/.vibe`). Every other provider variable and every `VIBE_*` setting stays stripped, and
-  with the choice off `MISTRAL_API_KEY` is stripped too. galopin never logs, prints or writes
-  the key. A key stored after `galopin run` started in the environment or `.env` is found at
-  the next start of `run`; one stored in the keyring is looked up by Vibe on its next turn.
-- **A Mistral model with no sign-in found** answers "Vibe has no Mistral sign-in on this
-  computer. Sign in with Vibe itself ('vibe --setup'), then try again; restart 'galopin run'
-  if it still fails."
-- **Turning it off.** A re-enroll that names neither flag keeps the choice. Run `galopin
-reset` and enroll again without it; the next `run` start or `galopin models refresh` writes
-  the config without Mistral.
+  `vibe --setup`, which stores the key in the system keyring. Usage is billed to their own
+  Mistral account and not tracked by this deployment; it is for their personal use under
+  Mistral's terms, so the account is not shared.
+- **The key comes from the system keyring only.** Vibe reads it there (service
+  `ai.mistral.vibe`) without putting it in its process environment. galopin passes on neither
+  `MISTRAL_API_KEY` nor the user's `~/.vibe/.env`: Vibe's shell tool gives its whole environment
+  to every command, so a key there could be read by any command or repo script and end up in
+  tool output, in Cerea and in the gateway. `MISTRAL_*` is stripped with the choice on or off.
+  The catch: a computer with no system keyring (some headless Linux) cannot use this. Vibe
+  then stores the key in `~/.vibe/.env`, which galopin deliberately does not pass on.
+- **Vibe's web search is off unless this is on.** Vibe's `web_search` tool calls Mistral's
+  API with whatever Mistral key Vibe finds, which is spend outside the gateway. galopin's
+  config turns it off (`disabled_tools`) unless the choice is on. This also changed on
+  computers that never used the choice and had signed Vibe in to their keyring.
+- **A Mistral model with no sign-in found** answers "Vibe has no Mistral sign-in in this
+  computer's system keyring. Sign in with Vibe itself ('vibe --setup'), then try again; restart
+  'galopin run' if it still fails. A computer with no system keyring cannot use Vibe's own
+  models here."
+- **Turning it off.** Like opencode, which rebuilds `opencode.json` from the flag on every
+  enroll, the flag is read on every enroll: a re-enroll without `--allow-opencode-provider`
+  turns it off, and the config is written without Mistral (other settings are kept). Repeat
+  the flag in any re-enroll to keep it.
 
 #### What Vibe 3.1.3 offers over ACP
 
