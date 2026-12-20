@@ -392,6 +392,63 @@ describe("bundlePage", () => {
 		expect(out.html).toContain(`<script>var a="<!-- x"; var b="<\\/script>";</script>`);
 	});
 
+	it("keeps `<!--` before `<script` in a script from swallowing the rest of the page", async () => {
+		const out = await bundlePage(
+			`<script src="a.js"></script><p id="after">x</p>`,
+			"index.html",
+			tree({ "a.js": `var a="<!--"; var b="<script>";` }).read
+		);
+		expect(out.html).toContain(`\\x3C!--`);
+		const doc = new DOMParser().parseFromString(out.html, "text/html");
+		expect(doc.getElementById("after")).not.toBeNull();
+		expect(doc.querySelectorAll("script")).toHaveLength(1);
+	});
+
+	it("moves every classic deferred script, CDN ones included, in document order", async () => {
+		const out = await bundlePage(
+			`<head><script defer src="https://cdn.jsdelivr.net/npm/chart.js"></script><script defer src="app.js"></script></head><body><p>hi</p></body>`,
+			"index.html",
+			tree({ "app.js": "APP();" }).read
+		);
+		const doc = new DOMParser().parseFromString(out.html, "text/html");
+		expect(doc.head.querySelectorAll("script")).toHaveLength(0);
+		const scripts = [...doc.body.querySelectorAll("script")];
+		expect(scripts.map((x) => x.getAttribute("src") ?? x.textContent)).toEqual([
+			"https://cdn.jsdelivr.net/npm/chart.js",
+			"APP();",
+		]);
+		expect(scripts.some((x) => x.hasAttribute("defer"))).toBe(false);
+	});
+
+	it("drops noscript blocks, and a head one does not leak into the body", async () => {
+		const out = await bundlePage(
+			`<head><noscript><div id="leak">x</div><img src="n.png"></noscript></head><body><noscript><img src="m.png"></noscript><img src="i.png"></body>`,
+			"index.html",
+			tree({ "i.png": "I", "n.png": "N", "m.png": "M" }).read
+		);
+		const doc = new DOMParser().parseFromString(out.html, "text/html");
+		expect(doc.getElementById("leak")).toBeNull();
+		expect(doc.querySelectorAll("noscript")).toHaveLength(0);
+		expect(out.html).toContain(`data:image/png;base64,${b64("I")}`);
+		expect(out.html).not.toContain(b64("N"));
+		expect(out.html).not.toContain(b64("M"));
+	});
+
+	it("hoists an @import left as written above the inlined sheets", async () => {
+		const { read } = tree({ "a.css": "a{color:red}" });
+		const out = await bundlePage(
+			`<style>@import "a.css"; @import url("https://cdn.tailwindcss.com/x.css"); b{}</style>`,
+			"index.html",
+			read
+		);
+		const css =
+			new DOMParser().parseFromString(out.html, "text/html").querySelector("style")?.textContent ??
+			"";
+		expect(css.indexOf("@import")).toBe(0);
+		expect(css.indexOf("@import")).toBeLessThan(css.indexOf("a{color:red}"));
+		expect(css).toContain("https://cdn.tailwindcss.com/x.css");
+	});
+
 	it("keeps a closing style tag in a stylesheet from ending the inline style", async () => {
 		const out = await bundlePage(
 			`<link rel=stylesheet href=a.css>`,

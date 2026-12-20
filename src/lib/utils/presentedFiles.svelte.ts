@@ -8,6 +8,7 @@ import { isHtmlDeck } from "#lib/utils/artifacts.ts";
 import { fetchWithinCap, OverCapError } from "#lib/utils/execution/files.ts";
 import {
 	bundlePage,
+	PAGE_BUNDLE_MS,
 	PAGE_MAX_BYTES,
 	PageFileTooLarge,
 	type PageFileReader,
@@ -71,8 +72,6 @@ export class PresentedFilesStore {
 	/** A page's files by path and revision (oldest first, bounded). */
 	#assets = new Map<string, { revision: string; bytes: Uint8Array }>();
 	#assetBytes = 0;
-	/** Fetches begun ahead for the page being bundled. */
-	#warm = new Map<string, Promise<Uint8Array>>();
 
 	constructor(deviceId: string, workspaceId: string) {
 		this.#deviceId = deviceId;
@@ -150,7 +149,11 @@ export class PresentedFilesStore {
 				this.live[key] = { state: entry.symlink?.dangling ? "gone" : "error" };
 				return;
 			}
-			const unchanged = known?.revision === entry.revision && known?.text !== undefined;
+			// A link has no revision to compare: it is read again on a forced refresh.
+			const unchanged =
+				entry.revision !== undefined &&
+				known?.revision === entry.revision &&
+				known?.text !== undefined;
 			let text = unchanged ? known?.text : undefined;
 			let previewHtml = unchanged ? known?.previewHtml : undefined;
 			let notLoaded = unchanged ? known?.notLoaded : undefined;
@@ -177,11 +180,22 @@ export class PresentedFilesStore {
 			// A page is bundled anew when asked for (the panel opened): the files it names
 			// can change without the page's own revision doing so.
 			if (isPage && o.bundle && (o.force || previewHtml === undefined)) {
+				// What is fetched ahead, and its limit, belong to this call alone; the signal ends
+				// every download of it when the bundle is done or its time is up.
+				const warm = new Map<string, Promise<Uint8Array>>();
+				const run = limiter(FETCH_CONCURRENCY);
+				const abort = new AbortController();
+				const timer = setTimeout(() => abort.abort(), PAGE_BUNDLE_MS);
 				try {
-					const bundle = await bundlePage(text as string, p.path, this.#readPageFile, {
-						deck: p.kind === "slides",
-						prefetch: (paths) => this.#warmUp(paths),
-					});
+					const bundle = await bundlePage(
+						text as string,
+						p.path,
+						this.#pageReader(warm, abort.signal),
+						{
+							deck: p.kind === "slides",
+							prefetch: (paths) => this.#warmUp(paths, warm, run, abort.signal),
+						}
+					);
 					previewHtml = bundle.html;
 					notLoaded = bundle.notLoaded;
 				} catch {
@@ -189,7 +203,8 @@ export class PresentedFilesStore {
 					previewHtml = text;
 					notLoaded = undefined;
 				} finally {
-					this.#warm.clear();
+					clearTimeout(timer);
+					abort.abort();
 				}
 			}
 			this.live[key] = { state: "ok", revision: entry.revision, text, previewHtml, notLoaded };
@@ -222,9 +237,12 @@ export class PresentedFilesStore {
 	 * document order, and so assign the page's budgets in that order) mostly find them done. What
 	 * is fetched ahead stays within the page's total bound.
 	 */
-	#warmUp(paths: string[]): void {
-		this.#warm.clear();
-		const run = limiter(FETCH_CONCURRENCY);
+	#warmUp(
+		paths: string[],
+		warm: Map<string, Promise<Uint8Array>>,
+		run: ReturnType<typeof limiter>,
+		signal: AbortSignal
+	): void {
 		let reserved = 0;
 		const reserve = (n: number) => {
 			if (reserved + n > PAGE_MAX_BYTES) return false;
@@ -232,9 +250,9 @@ export class PresentedFilesStore {
 			return true;
 		};
 		for (const path of paths) {
-			const fetched = run(() => this.#asset(path, PAGE_MAX_BYTES, reserve));
+			const fetched = run(() => this.#asset(path, PAGE_MAX_BYTES, signal, reserve));
 			fetched.catch(() => {}); // the read that asks for it sees the failure
-			this.#warm.set(path, fetched);
+			warm.set(path, fetched);
 		}
 	}
 
@@ -243,32 +261,42 @@ export class PresentedFilesStore {
 	 * the workspace, no bigger than the room the page has left. The computer's own policy and
 	 * deny list answer for what it refuses (the read throws, and the page says it did not load).
 	 */
-	#readPageFile: PageFileReader = async (path, remaining) => {
-		const ahead = this.#warm.get(path);
-		let bytes: Uint8Array | undefined;
-		if (ahead) {
-			try {
-				bytes = await ahead;
-			} catch {
-				// Not fetched ahead (over what was reserved, or failed): ask again with the room left.
+	#pageReader(warm: Map<string, Promise<Uint8Array>>, signal: AbortSignal): PageFileReader {
+		return async (path, remaining) => {
+			const ahead = warm.get(path);
+			let bytes: Uint8Array | undefined;
+			if (ahead) {
+				try {
+					bytes = await ahead;
+				} catch {
+					// Not fetched ahead (over what was reserved, or failed): ask again with the room left.
+				}
 			}
-		}
-		bytes ??= await this.#asset(path, remaining);
-		if (bytes.length > remaining) throw new PageFileTooLarge();
-		return bytes;
-	};
+			bytes ??= await this.#asset(path, remaining, signal);
+			if (bytes.length > remaining) throw new PageFileTooLarge();
+			return bytes;
+		};
+	}
 
 	/**
 	 * A page's file: from the kept copy when its revision is unchanged, else downloaded with the
 	 * cap applied to the bytes as they arrive (a link or a stat that lies cannot get past it).
 	 * The stat is what names the revision and refuses a folder before anything is downloaded.
 	 */
-	async #asset(path: string, cap: number, reserve?: (n: number) => boolean): Promise<Uint8Array> {
+	async #asset(
+		path: string,
+		cap: number,
+		signal: AbortSignal,
+		reserve?: (n: number) => boolean
+	): Promise<Uint8Array> {
 		const { entry } = await statWorkspaceFile(this.#deviceId, this.#workspaceId, path);
 		const link = entry.type === "symlink" && entry.symlink && !entry.symlink.escapes;
 		if (entry.type !== "file" && !(link && !entry.symlink?.dangling)) {
 			throw new CodeApiError("not a file", 404);
 		}
+		// A link's size is not known before it is read, so its bytes cannot be reserved: it is
+		// left to the in-order read, which has the room that is really left.
+		if (entry.type === "symlink" && reserve) throw new PageFileTooLarge();
 		if (entry.type === "file" && (entry.size > cap || (reserve && !reserve(entry.size)))) {
 			throw new PageFileTooLarge();
 		}
@@ -282,7 +310,7 @@ export class PresentedFilesStore {
 		}
 		let bytes: Uint8Array;
 		try {
-			bytes = new Uint8Array(await fetchWithinCap(this.#downloadUrl(path), cap));
+			bytes = new Uint8Array(await fetchWithinCap(this.#downloadUrl(path), cap, signal));
 		} catch (err) {
 			if (err instanceof OverCapError) throw new PageFileTooLarge();
 			throw err;

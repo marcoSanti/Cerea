@@ -35,7 +35,7 @@ export const PAGE_MAX_BYTES = 16 << 20;
 /** The most the bundled document may grow by: a file named often is written at each name. */
 export const PAGE_MAX_EMITTED = 24 << 20;
 /** After this long the rest of the page is left as written. */
-const BUNDLE_MS = 15_000;
+export const PAGE_BUNDLE_MS = 15_000;
 /** `@import` chains deeper than this are not followed. */
 const MAX_IMPORT_DEPTH = 8;
 
@@ -249,10 +249,12 @@ class Bundler {
 	#cache = new Map<string, Slot>();
 	#dataCache = new Map<string, string>();
 	#notLoaded = new Map<string, NotLoaded>();
+	/** Classic `defer` scripts in document order: inlined ones and external ones left as tags. */
 	#deferred: HTMLScriptElement[] = [];
+	#inlinedDeferred = false;
 	#changed = false;
 	#root: string;
-	#deadline = Date.now() + BUNDLE_MS;
+	#deadline = Date.now() + PAGE_BUNDLE_MS;
 
 	constructor(
 		private page: string,
@@ -263,12 +265,25 @@ class Bundler {
 	}
 
 	async run(html: string): Promise<PageBundle> {
-		const doc = new DOMParser().parseFromString(html, "text/html");
+		let doc = new DOMParser().parseFromString(html, "text/html");
+		if (doc.querySelector("noscript")) {
+			// The frame runs scripts, so a noscript block never shows. The parser has scripting off
+			// and would read one in the head as body content, so it goes before parsing.
+			doc = new DOMParser().parseFromString(stripNoscript(html), "text/html");
+			this.#changed = true;
+		}
 		this.options.prefetch?.(this.#named(doc));
 		for (const el of Array.from(doc.querySelectorAll("*"))) await this.#element(doc, el);
 		let out = html;
 		if (this.#changed) {
-			for (const script of this.#deferred) doc.body.append(script);
+			if (this.#inlinedDeferred) {
+				// Inlined deferred scripts run at the end of the body, so every classic deferred
+				// script goes there too, in document order, to keep their relative order.
+				for (const script of this.#deferred) {
+					script.removeAttribute("defer");
+					doc.body.append(script);
+				}
+			}
 			out = serialize(doc);
 		}
 		return {
@@ -419,6 +434,16 @@ class Bundler {
 	 * knows comments and strings (a `url(` in either is not a reference).
 	 */
 	async #css(css: string, file: string, chain: string[]): Promise<string> {
+		const hoisted: string[] = [];
+		const body = await this.#sheet(css, file, chain, hoisted);
+		return hoisted.join("") + body;
+	}
+
+	/**
+	 * `#css` for one sheet. An `@import` left as written (a CDN one the CSP allows) goes into
+	 * `hoisted`: it only applies before every rule, and inlined sheets now stand ahead of it.
+	 */
+	async #sheet(css: string, file: string, chain: string[], hoisted: string[]): Promise<string> {
 		const n = css.length;
 		let out = "";
 		let copied = 0; // css[0, copied) is already in out
@@ -490,10 +515,14 @@ class Bundler {
 				while (end < n && css[end] !== ";" && css[end] !== "{" && css[end] !== "}") end++;
 				const cond = css.slice(got.end, end).trim();
 				const stop = css[end] === ";" ? end + 1 : end;
-				const replaced = await this.#import(got.value, cond, file, chain);
+				const replaced = await this.#import(got.value, cond, file, chain, hoisted);
 				if (replaced !== undefined) {
 					flush(i);
 					out += replaced;
+					copied = stop;
+				} else {
+					flush(i);
+					hoisted.push(`${css.slice(i, end).trim()};`);
 					copied = stop;
 				}
 				i = stop;
@@ -508,7 +537,8 @@ class Bundler {
 		ref: string,
 		cond: string,
 		file: string,
-		chain: string[]
+		chain: string[],
+		hoisted: string[]
 	): Promise<string | undefined> {
 		if (chain.length >= MAX_IMPORT_DEPTH) {
 			this.#skip(ref.split(/[?#]/)[0], "refused");
@@ -518,7 +548,7 @@ class Bundler {
 		if (chain.includes(path)) return ""; // a cycle: the rule is already in
 		const got = await this.#text(ref, file, "style");
 		if (!got) return undefined;
-		let inner = await this.#css(got.text, got.path, [...chain, file]);
+		let inner = await this.#sheet(got.text, got.path, [...chain, file], hoisted);
 		// `layer`, `layer(name)`, `supports(…)` and a media list wrap what the sheet holds.
 		let rest = cond;
 		const layer = /^layer(?:\(\s*([^)]*?)\s*\))?(?=\s|$)/i.exec(rest);
@@ -583,8 +613,13 @@ class Bundler {
 			if (r.kind !== "ignore") this.#skip(r.kind === "local" ? r.path : r.ref, "script");
 			return;
 		}
+		const isModule = (el.getAttribute("type") ?? "").trim().toLowerCase() === "module";
+		const deferred = !isModule && el.hasAttribute("defer");
 		const got = await this.#text(src, this.page, "script");
-		if (!got) return;
+		if (!got) {
+			if (deferred) this.#deferred.push(el);
+			return;
+		}
 		this.#imports(got.text, got.path);
 		const next = doc.createElement("script");
 		for (const attr of Array.from(el.attributes)) {
@@ -595,12 +630,17 @@ class Bundler {
 			}
 		}
 		// Only a closing script tag can end the inline script early.
-		next.textContent = got.text.replace(/<\/script/gi, "<\\/script");
+		let text = got.text.replace(/<\/script/gi, "<\\/script");
+		// Left alone, `<!--` then `<script` in a script puts the parser in the double-escaped state,
+		// where the real closing tag no longer ends it. `\x3C` reads the same in a string, a
+		// template and a regular expression.
+		if (/<!--/.test(text) && /<script[\s/>]/i.test(text)) text = text.replace(/<!--/g, "\\x3C!--");
+		next.textContent = text;
 		// An external script with defer runs after the document is parsed; inline, it would run
 		// where it stands, so it moves to the end of the page. Modules are deferred already.
-		const isModule = (el.getAttribute("type") ?? "").trim().toLowerCase() === "module";
 		this.#changed = true;
-		if (!isModule && el.hasAttribute("defer")) {
+		if (deferred) {
+			this.#inlinedDeferred = true;
 			this.#deferred.push(next);
 			el.remove();
 		} else el.replaceWith(next);
@@ -640,6 +680,14 @@ class Bundler {
 		}
 		return out.join(", ");
 	}
+}
+
+/** The markup without its `<noscript>` blocks, leaving comments, scripts and styles as they are. */
+function stripNoscript(html: string): string {
+	return html.replace(
+		/<!--[\s\S]*?-->|<script\b[\s\S]*?<\/script\s*>|<style\b[\s\S]*?<\/style\s*>|<noscript\b[^>]*>[\s\S]*?<\/noscript\s*>/gi,
+		(m) => (/^<noscript/i.test(m) ? "" : m)
+	);
 }
 
 /** The document as text: its doctype (if it had one), comments and root, as the parser saw them. */
