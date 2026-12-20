@@ -15,8 +15,7 @@ import { forgetGatewaySession, gatewaySessionCheck } from "#lib/server/gatewaySe
 import { sha256 } from "#lib/utils/sha256.ts";
 import { z } from "zod";
 import { dev } from "$app/env";
-import type { Cookies } from "@sveltejs/kit";
-import { externalRedirect } from "#lib/server/externalRedirect.ts";
+import { redirect, type Cookies } from "@sveltejs/kit";
 import { collections } from "#lib/server/database.ts";
 import JSON5 from "json5";
 import { logger } from "#lib/server/logger.ts";
@@ -887,6 +886,7 @@ export async function triggerOauthFlow({ url, locals, cookies }: RequestEvent): 
 		{ sessionId: locals.sessionId, next, url, cookies, reauth, offline }
 	);
 
-	// SvelteKit 3 refuses `redirect()` to another origin: the provider's page is one.
-	return externalRedirect(authorizationUrl);
+	// SvelteKit 3 refuses `redirect()` to another origin unless it is told so: the provider's page is one.
+	// It is thrown, not returned, so that the framework adds the cookies set above to the answer.
+	throw redirect(302, authorizationUrl, { external: true });
 }

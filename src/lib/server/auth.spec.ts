@@ -45,7 +45,8 @@ vi.mock("openid-client", () => {
 	};
 });
 
-const { getOIDCAuthorizationUrl, sanitizeReturnPath } = await import("./auth");
+const { getOIDCAuthorizationUrl, sanitizeReturnPath, triggerOauthFlow } = await import("./auth");
+const { isRedirect } = await import("@sveltejs/kit");
 
 function fakeCookies() {
 	return {
@@ -153,5 +154,26 @@ describe("sanitizeReturnPath (audit M3)", () => {
 		expect(sanitizeReturnPath("/chatter", "/chat")).toBeUndefined();
 		expect(sanitizeReturnPath("/other/x", "/chat")).toBeUndefined();
 		expect(sanitizeReturnPath("/chat/../other", "/chat")).toBeUndefined();
+	});
+});
+
+describe("triggerOauthFlow sends the browser to the provider", () => {
+	it("throws a redirect to the provider's own origin that SvelteKit 3 accepts", async () => {
+		// SvelteKit 3's `redirect()` refuses another origin unless told so, and the thrown form is what
+		// lets the framework add the sign-in cookies to the answer (a returned Response loses them).
+		let thrown: unknown;
+		try {
+			await triggerOauthFlow({
+				url: new URL("https://cerea.invalid/login"),
+				locals: { sessionId: "session-1" },
+				cookies: fakeCookies(),
+			} as unknown as import("@sveltejs/kit").RequestEvent);
+		} catch (e) {
+			thrown = e;
+		}
+		expect(isRedirect(thrown)).toBe(true);
+		const redirect = thrown as { status: number; location: string };
+		expect(redirect.status).toBe(302);
+		expect(redirect.location.startsWith("https://mock-issuer.invalid/auth?")).toBe(true);
 	});
 });
