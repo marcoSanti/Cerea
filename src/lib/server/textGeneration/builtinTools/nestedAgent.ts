@@ -21,7 +21,7 @@ import {
 } from "$lib/server/browser/playwrightLease";
 import { createSchemaPreflightGuard } from "$lib/server/mcp/preflightGuard";
 import { composeGuards, type ToolCallGuard } from "../mcp/toolGuard";
-import { parseToolArguments, withParseableArguments } from "../mcp/toolArgs";
+import { functionToolCalls, parseToolArguments, withParseableArguments } from "../mcp/toolArgs";
 import { stripLoneSurrogates } from "../utils/loneSurrogates";
 import { classifyGatewayError, quotaNoticeForModel } from "$lib/server/gatewayErrors";
 import { isRateLimitError, withUpstreamRetry } from "../utils/upstreamRetry";
@@ -882,7 +882,7 @@ async function runNestedAgentLeased(
 
 			const msg = response.choices[0]?.message;
 			const finishReason = response.choices[0]?.finish_reason;
-			const toolCalls = msg?.tool_calls ?? [];
+			const toolCalls = functionToolCalls(msg?.tool_calls);
 			if (!msg || toolCalls.length === 0) {
 				// Cut by the output limit is not a finished summary — with reasoning
 				// models it usually died mid-think. Nudge it to answer within budget;

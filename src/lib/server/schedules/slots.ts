@@ -39,7 +39,7 @@ async function tryClaim(userId: ObjectId, cap: number): Promise<boolean> {
 		{ _id: userId, count: { $lt: cap } },
 		{ $inc: { count: 1 }, $set: { movedAt: new Date() } }
 	);
-	return claimed.value !== null;
+	return claimed !== null;
 }
 
 /**

@@ -153,7 +153,7 @@ export async function takePending(taskId: ObjectId, runId: string): Promise<stri
 		{ $set: { pending: [] } },
 		{ returnDocument: "before", projection: { pending: 1 } }
 	);
-	return row?.value?.pending ?? [];
+	return row?.pending ?? [];
 }
 
 /** End the live run with an outcome. False when the run no longer owns the task. */
@@ -185,7 +185,7 @@ export async function finishRun(
 		},
 		{ returnDocument: "after" }
 	);
-	return row?.value ?? null;
+	return row ?? null;
 }
 
 /** Cancel a task that is not running a run of this process (needs you, or running elsewhere). */
@@ -199,7 +199,7 @@ export async function cancelTask(userId: ObjectId, id: ObjectId): Promise<Backgr
 		},
 		{ returnDocument: "after" }
 	);
-	return row?.value ?? null;
+	return row ?? null;
 }
 
 /**
@@ -284,7 +284,7 @@ export async function claimResume(
 		},
 		{ returnDocument: "before" }
 	);
-	const prior = before?.value;
+	const prior = before;
 	if (!prior) return null;
 	const limit = maxRunningTasksPerUser();
 	const running = await collections.backgroundTasks.countDocuments({ userId, state: "running" });

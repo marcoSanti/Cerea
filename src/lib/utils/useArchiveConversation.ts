@@ -20,18 +20,15 @@ export function useArchiveConversation() {
 	const convs = useConversationsStore();
 	const toasts = useNotificationsStore();
 
-	async function send(
-		id: string,
-		archived: boolean,
-		failed: string
-	): Promise<{ leftProject: boolean } | null> {
+	/** The request alone, no toast: `null` when it failed. */
+	async function patch(id: string, archived: boolean): Promise<{ leftProject: boolean } | null> {
 		try {
 			const response = await fetch(`${base}/api/v2/conversations/${id}`, {
 				method: "PATCH",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({ archived }),
 			});
-			if (!response.ok) throw new Error(failed);
+			if (!response.ok) throw new Error("archive failed");
 			// superjson wraps the body: `{ json: {...} }`.
 			const body = (await response.json().catch(() => ({}))) as {
 				json?: { leftProject?: boolean };
@@ -39,9 +36,37 @@ export function useArchiveConversation() {
 			};
 			return { leftProject: (body.json ?? body).leftProject === true };
 		} catch {
-			toasts?.pushMessage(failed, "error");
 			return null;
 		}
+	}
+
+	async function send(
+		id: string,
+		archived: boolean,
+		failed: string
+	): Promise<{ leftProject: boolean } | null> {
+		const result = await patch(id, archived);
+		if (!result) toasts?.pushMessage(failed, "error");
+		return result;
+	}
+
+	/** Several chats, a few at a time; one summary toast is the caller's. */
+	async function patchMany(ids: string[], archived: boolean) {
+		const done: string[] = [];
+		const failed: string[] = [];
+		let leftProject = false;
+		for (let at = 0; at < ids.length; at += 4) {
+			await Promise.all(
+				ids.slice(at, at + 4).map(async (id) => {
+					const result = await patch(id, archived);
+					if (result) {
+						done.push(id);
+						leftProject ||= result.leftProject;
+					} else failed.push(id);
+				})
+			);
+		}
+		return { done, failed, leftProject };
 	}
 
 	return {
@@ -57,6 +82,23 @@ export function useArchiveConversation() {
 					: m["chat.archive.archived"]()
 			);
 			return true;
+		},
+		/**
+		 * Archive many chats at once (the chats list's selection). Takes the
+		 * archived ones out of the sidebar and tells the Projects tree; the
+		 * caller shows the one summary toast from the result.
+		 */
+		async archiveMany(ids: string[]) {
+			const result = await patchMany(ids, true);
+			for (const id of result.done) convs?.remove(id);
+			if (result.leftProject) projectsChanged();
+			return result;
+		},
+		/** Unarchive many chats at once: they rejoin the sidebar's list. */
+		async unarchiveMany(ids: string[]) {
+			const result = await patchMany(ids, false);
+			if (result.done.length > 0) await convs?.refresh();
+			return result;
 		},
 		/** @returns whether the chat was unarchived */
 		async unarchive(id: string): Promise<boolean> {

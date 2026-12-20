@@ -43,6 +43,10 @@
 	import MoveMenu from "$lib/components/MoveMenu.svelte";
 	import MoveToProjectModal from "$lib/components/MoveToProjectModal.svelte";
 	import DeleteConversationModal from "$lib/components/DeleteConversationModal.svelte";
+	import BulkDeleteModal from "$lib/components/BulkDeleteModal.svelte";
+	import SelectionBar from "$lib/components/SelectionBar.svelte";
+	import LucideListChecks from "~icons/lucide/list-checks";
+	import LucideTrash2 from "~icons/lucide/trash-2";
 	import { useMoveConversation } from "$lib/utils/useMoveConversation";
 	import { useArchiveConversation } from "$lib/utils/useArchiveConversation";
 	import { useConversationsStore } from "$lib/stores/conversations.svelte";
@@ -113,6 +117,83 @@
 			console.error(err);
 			toasts?.pushMessage(m["nav.projects.delete_chat_failed"](), "error");
 		}
+	}
+
+	/**
+	 * Selecting several chats: "Select" in the strip turns the rows into
+	 * checkboxes, and the bar offers Archive (or Unarchive) and Delete for the
+	 * ones ticked. The same requests as the row menu, one per chat. A new
+	 * search or tab empties the selection, so nothing is ticked out of sight.
+	 */
+	let selecting = $state(false);
+	let selected = $state<Record<string, true>>({});
+	let bulkBusy = $state(false);
+	let confirmingBulkDelete = $state(false);
+	const selectedIds = $derived(Object.keys(selected));
+
+	function stopSelecting() {
+		selecting = false;
+		selected = {};
+	}
+	function toggle(id: string) {
+		if (selected[id]) {
+			selected = Object.fromEntries(
+				Object.entries(selected).filter(([key]) => key !== id)
+			) as Record<string, true>;
+		} else selected = { ...selected, [id]: true };
+	}
+	function selectAll() {
+		selected = Object.fromEntries(rows.map((row) => [String(row.id), true as const]));
+	}
+	/** Keep the failures selected, so a retry is one click. */
+	function afterBulk(done: string[], failed: string[]) {
+		const gone = new Set(done);
+		rows = rows.filter((entry) => !gone.has(String(entry.id)));
+		selected = Object.fromEntries(failed.map((id) => [id, true as const]));
+		if (failed.length > 0) {
+			toasts?.pushMessage(m["select.chats.failed"]({ count: failed.length }), "error");
+		} else if (selecting) {
+			stopSelecting();
+		}
+	}
+
+	async function archiveSelected() {
+		bulkBusy = true;
+		try {
+			const result = archivedTab
+				? await archiver.unarchiveMany(selectedIds)
+				: await archiver.archiveMany(selectedIds);
+			if (result.done.length > 0) {
+				toasts?.pushMessage(
+					archivedTab
+						? m["select.chats.unarchived"]({ count: result.done.length })
+						: m["select.chats.archived"]({ count: result.done.length })
+				);
+			}
+			afterBulk(result.done, result.failed);
+		} finally {
+			bulkBusy = false;
+		}
+	}
+
+	async function deleteSelected() {
+		const done: string[] = [];
+		const failed: string[] = [];
+		for (const id of selectedIds) {
+			try {
+				await client.conversations({ id }).delete().then(handleResponse);
+				done.push(id);
+				convsStore?.remove(id);
+			} catch (err) {
+				console.error(err);
+				failed.push(id);
+			}
+		}
+		if (done.length > 0) {
+			projectsChanged();
+			toasts?.pushMessage(m["select.chats.deleted"]({ count: done.length }));
+		}
+		afterBulk(done, failed);
 	}
 
 	let input = $state("");
@@ -189,6 +270,7 @@
 
 	async function load(reset: boolean) {
 		if (reset) {
+			selected = {};
 			generation++;
 			nextPage = 0;
 			loading = true;
@@ -277,6 +359,7 @@
 		// The Artifacts tab keeps the list as it was: coming back is not a change.
 		if (current === "artifacts" || current === listedTab) return;
 		listedTab = current;
+		stopSelecting();
 		clearTimeout(debounce);
 		clearTimeout(idle);
 		input = "";
@@ -321,6 +404,15 @@
 			deleting = null;
 			if (target) void deleteChat(target);
 		}}
+	/>
+{/if}
+
+{#if confirmingBulkDelete}
+	<BulkDeleteModal
+		title={m["select.chats.delete_title"]({ count: selectedIds.length })}
+		body={m["select.chats.delete_body"]({ count: selectedIds.length })}
+		onclose={() => (confirmingBulkDelete = false)}
+		ondelete={deleteSelected}
 	/>
 {/if}
 
@@ -391,10 +483,23 @@
 						</p>
 					</div>
 				</div>
-				<a href="{base}/" class={s.PRIMARY}>
-					<LucidePlus class="size-4" />
-					{m["chat.list.new_chat"]()}
-				</a>
+				<div class="flex items-center gap-2">
+					{#if rows.length > 0 && !selecting}
+						<button
+							type="button"
+							class={s.SECONDARY}
+							data-testid="chats-select"
+							onclick={() => (selecting = true)}
+						>
+							<LucideListChecks class="size-4" />
+							{m["select.start"]()}
+						</button>
+					{/if}
+					<a href="{base}/" class={s.PRIMARY}>
+						<LucidePlus class="size-4" />
+						{m["chat.list.new_chat"]()}
+					</a>
+				</div>
 			</div>
 
 			<!-- Pinned to the top of the scrolling area, on the page's own
@@ -453,6 +558,38 @@
 				<p class="{s.ERROR} mb-4">{failure}</p>
 			{/if}
 
+			{#if selecting}
+				<SelectionBar
+					count={selectedIds.length}
+					total={rows.length}
+					busy={bulkBusy}
+					onall={selectAll}
+					onnone={() => (selected = {})}
+					oncancel={stopSelecting}
+				>
+					<button
+						type="button"
+						class={s.SECONDARY}
+						disabled={bulkBusy || selectedIds.length === 0}
+						data-testid="chats-bulk-archive"
+						onclick={archiveSelected}
+					>
+						<LucideArchive class="size-4" />
+						{archivedTab ? m["chat.archive.unarchive"]() : m["chat.archive.archive"]()}
+					</button>
+					<button
+						type="button"
+						class={s.SECONDARY}
+						disabled={bulkBusy || selectedIds.length === 0}
+						data-testid="chats-bulk-delete"
+						onclick={() => (confirmingBulkDelete = true)}
+					>
+						<LucideTrash2 class="size-4" />
+						{m["app.delete"]()}
+					</button>
+				</SelectionBar>
+			{/if}
+
 			{#if sk.visible}
 				<SkeletonBusy region="chats" label={m["chat.list.loading"]()}>
 					<SkeletonRows count={7} leading rowHeight="3.5rem" />
@@ -464,9 +601,18 @@
 							<a
 								href="{base}/conversation/{row.id}"
 								data-testid="chats-row"
-								class="{s.card(false)} block no-underline hover:border-line-strong"
+								class="{s.card(false)} block no-underline hover:border-line-strong {selected[
+									String(row.id)
+								]
+									? 'border-accent'
+									: ''}"
+								onclick={(event) => {
+									if (!selecting) return;
+									event.preventDefault();
+									toggle(String(row.id));
+								}}
 							>
-								<div class="py-3 pr-12 pl-4">
+								<div class="py-3 pr-12 {selecting ? 'pl-11' : 'pl-4'}">
 									<h2 class="{s.CARD_TITLE} font-medium">{row.title}</h2>
 									<div
 										class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-ink-muted"
@@ -492,7 +638,17 @@
 									{#if row.snippet}<ChatSnippet snippet={row.snippet} />{/if}
 								</div>
 							</a>
-							<div class="absolute top-2 right-2">
+							{#if selecting}
+								<input
+									type="checkbox"
+									class="absolute top-1/2 left-4 size-4 -translate-y-1/2"
+									checked={!!selected[String(row.id)]}
+									onchange={() => toggle(String(row.id))}
+									aria-label={m["select.row"]({ title: row.title })}
+									data-testid="chats-row-check"
+								/>
+							{/if}
+							<div class="absolute top-2 right-2" class:hidden={selecting}>
 								<MoveMenu
 									label={row.title}
 									onarchive={archivedTab ? undefined : () => void archiveChat(row)}

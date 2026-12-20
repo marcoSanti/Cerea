@@ -137,6 +137,14 @@ describe("sign-in state and the log", () => {
 		);
 	});
 
+	it("is revoked when galopin says the machine was removed in the /code panel", () => {
+		const revoked =
+			"This machine was revoked in the chat's /code panel, so its machine id is refused";
+		expect(signInState(["$ galopin run", revoked])).toBe("revoked");
+		expect(signInState([revoked, expired])).toBe("expired");
+		expect(signInState([revoked, "link: connected to https://x"])).toBe("ok");
+	});
+
 	it("shows a repeated line once with a count, whatever the number in it", () => {
 		const out = dedupeLog([
 			expired,
