@@ -511,12 +511,33 @@ describe("html preview: errors reported while the version streams", () => {
 
 	const hasProblems = (root: HTMLElement) => /problem/i.test(root.textContent ?? "");
 
+	/**
+	 * The preview's script really throws, and its error reaches the panel from the iframe some time
+	 * after the document loads. Call this before rendering and await the result once the panel is
+	 * up: the real error is then buffered with the document that raised it, instead of landing at
+	 * some later point of the test and being read as the next document's. (Only a real message is
+	 * trusted; the ones `postIframeError` dispatches are not.)
+	 */
+	function watchRealPreviewError() {
+		return new Promise<void>((resolve) => {
+			const onMessage = (ev: MessageEvent) => {
+				if (!ev.isTrusted || ev.data?.type !== "chatui.preview.error") return;
+				window.removeEventListener("message", onMessage);
+				resolve();
+			};
+			window.addEventListener("message", onMessage);
+		});
+	}
+
 	it("promotes load errors received while incomplete when the same document completes", async () => {
 		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
 		sidePane.openArtifact("page");
+		const realError = watchRealPreviewError();
 		const screen = await renderWithApp(ArtifactPanel, htmlProps(HTML, false), {
 			page: pageOverrides,
 		});
+		await advance(0);
+		await realError;
 		await advance(0);
 		const before = previewSrcdoc(body(screen));
 		expect(before).toContain("boom at load");
@@ -536,9 +557,12 @@ describe("html preview: errors reported while the version streams", () => {
 	it("drops buffered errors from an earlier, different srcdoc", async () => {
 		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
 		sidePane.openArtifact("page");
+		const realError = watchRealPreviewError();
 		const screen = await renderWithApp(ArtifactPanel, htmlProps(HTML, false), {
 			page: pageOverrides,
 		});
+		await advance(0);
+		await realError;
 		await advance(0);
 		postIframeError(body(screen), "boom at load");
 		await advance(0);
