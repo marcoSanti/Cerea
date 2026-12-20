@@ -34,7 +34,7 @@ beforeAll(async () => {
 beforeEach(() => mocks.create.mockReset());
 afterEach(cleanupTestData);
 
-describe.sequential("lastActivityAt on a chat turn", () => {
+describe("lastActivityAt on a chat turn", { concurrent: false }, () => {
 	it("moves when the user sends, and again when the turn completes", async () => {
 		const { locals } = await createTestUser();
 		const rootId = crypto.randomUUID();

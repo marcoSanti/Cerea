@@ -55,7 +55,7 @@ afterEach(() => overwriteGetLocale(() => "en"));
 describe("Schedules, in the pseudo-locale", () => {
 	it("the list owns every word it shows", async () => {
 		api.listSchedules.mockResolvedValue({ schedules: [schedule()], limit: 20 });
-		const screen = renderWithApp(SchedulesPanel);
+		const screen = await renderWithApp(SchedulesPanel);
 		await expect
 			.element(screen.getByText(m["code.schedules.title"]({}, { locale: "en-XA" })))
 			.toBeVisible();
@@ -64,7 +64,7 @@ describe("Schedules, in the pseudo-locale", () => {
 	});
 
 	it("the editor owns every word it shows", async () => {
-		const screen = renderWithApp(ScheduleEditor, { onsaved: () => {}, oncancel: () => {} });
+		const screen = await renderWithApp(ScheduleEditor, { onsaved: () => {}, oncancel: () => {} });
 		await expect
 			.element(screen.getByText(m["code.schedule_editor.title_new"]({}, { locale: "en-XA" })))
 			.toBeVisible();
@@ -85,7 +85,7 @@ describe("Schedules, in the pseudo-locale", () => {
 				},
 			],
 		});
-		const screen = renderWithApp(ScheduleHistory, { scheduleId: "sch1", onback: () => {} });
+		const screen = await renderWithApp(ScheduleHistory, { scheduleId: "sch1", onback: () => {} });
 		await expect
 			.element(screen.getByText(m["code.schedule_history.all_schedules"]({}, { locale: "en-XA" })))
 			.toBeVisible();

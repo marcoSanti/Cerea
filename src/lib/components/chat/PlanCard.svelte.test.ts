@@ -30,8 +30,8 @@ const stepLi = (el: HTMLElement, status: PlanStep["status"]) =>
 	el.querySelector<HTMLLIElement>(`li[data-status="${status}"]`);
 
 describe("the plan card", () => {
-	it("renders the goal, every step, and the progress fraction", () => {
-		const { baseElement } = mount();
+	it("renders the goal, every step, and the progress fraction", async () => {
+		const { baseElement } = await mount();
 		expect(baseElement.textContent).toContain("Ship the plan card end to end");
 		for (const { step } of steps) {
 			expect(baseElement.textContent).toContain(step);
@@ -40,8 +40,8 @@ describe("the plan card", () => {
 		expect(baseElement.textContent).toContain("2/5");
 	});
 
-	it("tells the step states apart at a glance", () => {
-		const { baseElement } = mount();
+	it("tells the step states apart at a glance", async () => {
+		const { baseElement } = await mount();
 
 		// Skipped reads as crossed out and muted.
 		const skipped = stepLi(baseElement, "skipped");
@@ -63,20 +63,20 @@ describe("the plan card", () => {
 		);
 	});
 
-	it("shows the explanation in the header when the update carries one", () => {
-		const { baseElement } = mount(plan({ explanation: "Reordered after the API change" }));
+	it("shows the explanation in the header when the update carries one", async () => {
+		const { baseElement } = await mount(plan({ explanation: "Reordered after the API change" }));
 		expect(baseElement.textContent).toContain("Reordered after the API change");
 	});
 
-	it("shows no explanation note when the update has none", () => {
-		const { baseElement } = mount();
+	it("shows no explanation note when the update has none", async () => {
+		const { baseElement } = await mount();
 		expect(baseElement.textContent).not.toContain("Reordered after the API change");
 		// Header holds exactly the label and the fraction.
 		expect((header(baseElement)?.textContent ?? "").replace(/\s+/g, " ").trim()).toBe("Plan 2/5");
 	});
 
 	it("collapses to just the header and expands back", async () => {
-		const { baseElement } = mount();
+		const { baseElement } = await mount();
 		expect(baseElement.querySelector("ol")).not.toBeNull();
 
 		header(baseElement)?.click();

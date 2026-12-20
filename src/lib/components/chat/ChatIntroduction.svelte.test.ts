@@ -18,7 +18,7 @@ const ROTATION = ["chat-ui", ...PHRASES];
 
 describe("ChatIntroduction", () => {
 	it("prints one of the rotation — the name included — in the name's place", async () => {
-		const screen = renderWithApp(
+		const screen = await renderWithApp(
 			ChatIntroduction,
 			{ currentModel: model },
 			{ publicConfig: { PUBLIC_TURIN_PHRASES: `"${PHRASES.join(",")}"` } }
@@ -34,7 +34,7 @@ describe("ChatIntroduction", () => {
 	it("explains a built-in greeting on hover and on tap", async () => {
 		// The name leads the rotation; the last pick is the phrase.
 		const random = vi.spyOn(Math, "random").mockReturnValue(0.99);
-		const screen = renderWithApp(
+		const screen = await renderWithApp(
 			ChatIntroduction,
 			{ currentModel: model },
 			{ publicConfig: { PUBLIC_TURIN_PHRASES: "Va bin" } }
@@ -60,7 +60,7 @@ describe("ChatIntroduction", () => {
 	});
 
 	it("prints an operator's own phrase plain, with no gloss", async () => {
-		const screen = renderWithApp(
+		const screen = await renderWithApp(
 			ChatIntroduction,
 			{ currentModel: model },
 			{ publicConfig: { PUBLIC_TURIN_PHRASES: "Ciao" } }
@@ -72,7 +72,7 @@ describe("ChatIntroduction", () => {
 	});
 
 	it('prints only the name when the deployment sets "false"', async () => {
-		const screen = renderWithApp(
+		const screen = await renderWithApp(
 			ChatIntroduction,
 			{ currentModel: model },
 			{ publicConfig: { PUBLIC_TURIN_PHRASES: "false" } }
@@ -84,7 +84,7 @@ describe("ChatIntroduction", () => {
 	});
 
 	it("prints only the name when the variable is empty", async () => {
-		const screen = renderWithApp(
+		const screen = await renderWithApp(
 			ChatIntroduction,
 			{ currentModel: model },
 			{ publicConfig: { PUBLIC_TURIN_PHRASES: "" } }
@@ -96,7 +96,7 @@ describe("ChatIntroduction", () => {
 	});
 
 	it("ignores an invalid JSON array rather than guessing (misconfiguration degrades to the plain name)", async () => {
-		const screen = renderWithApp(
+		const screen = await renderWithApp(
 			ChatIntroduction,
 			{ currentModel: model },
 			{ publicConfig: { PUBLIC_TURIN_PHRASES: '["Com\'è?",' } }
@@ -109,7 +109,7 @@ describe("ChatIntroduction", () => {
 		// dotenv strips them on the .env.local path; a direct environment:
 		// entry does not, and the first/last phrase would otherwise carry a
 		// stray quote into the logo slot.
-		const screen = renderWithApp(
+		const screen = await renderWithApp(
 			ChatIntroduction,
 			{ currentModel: model },
 			{ publicConfig: { PUBLIC_TURIN_PHRASES: `"${PHRASES.join(",")}"` } }
@@ -127,7 +127,7 @@ describe("ChatIntroduction", () => {
 	it("shows the filled ridge mark, sized by height with a free width", async () => {
 		// The mark is ~3:1 — a square box would stretch it. One svg whose
 		// theme colours come from the .dark tokens, height-constrained.
-		const screen = renderWithApp(ChatIntroduction, { currentModel: model });
+		const screen = await renderWithApp(ChatIntroduction, { currentModel: model });
 		const marks = screen.baseElement.querySelectorAll("svg.ridge-mark");
 		expect(marks).toHaveLength(1);
 		const c = marks[0].getAttribute("class") ?? "";
@@ -135,8 +135,8 @@ describe("ChatIntroduction", () => {
 		expect(c).not.toContain("invert");
 	});
 
-	it("prints no line under the greeting and no starters: those sit above the composer", () => {
-		const screen = renderWithApp(ChatIntroduction, { currentModel: model });
+	it("prints no line under the greeting and no starters: those sit above the composer", async () => {
+		const screen = await renderWithApp(ChatIntroduction, { currentModel: model });
 		expect(screen.getByTestId("intro-subline").elements()).toHaveLength(0);
 		expect(screen.baseElement.textContent).not.toContain("help you");
 		expect(screen.getByTestId("starter-draft").elements()).toHaveLength(0);
@@ -145,7 +145,7 @@ describe("ChatIntroduction", () => {
 
 describe("ChatIntroduction layout", () => {
 	it("keeps the logo in the same box as the title and lets the title shrink to wrap", async () => {
-		const screen = renderWithApp(ChatIntroduction, { currentModel: model, docked: true });
+		const screen = await renderWithApp(ChatIntroduction, { currentModel: model, docked: true });
 		const title = screen.baseElement.querySelector('[data-testid="intro-title"]') as HTMLElement;
 		const row = title.parentElement as HTMLElement;
 		// Logo and title are siblings in one centred group: a wrapped phrase

@@ -1,6 +1,6 @@
 /** A user's default reader: saved on change, and put back when the save fails. */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 
 import DocumentReaderSetting from "./DocumentReaderSetting.svelte";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
@@ -31,7 +31,7 @@ function stub(putStatus: number) {
 describe("DocumentReaderSetting", () => {
 	it("keeps the new choice when the save works", async () => {
 		stub(200);
-		renderWithApp(DocumentReaderSetting, {});
+		await renderWithApp(DocumentReaderSetting, {});
 		const select = page.getByRole("combobox");
 		await expect.element(select).toHaveDisplayValue("markitdown");
 		await select.selectOptions("docling");
@@ -40,13 +40,13 @@ describe("DocumentReaderSetting", () => {
 
 	it("puts the select back and says why when the save is refused", async () => {
 		stub(400);
-		renderWithApp(DocumentReaderSetting, {});
+		await renderWithApp(DocumentReaderSetting, {});
 		const select = page.getByRole("combobox");
 		await expect.element(select).toHaveDisplayValue("markitdown");
 		await select.selectOptions("docling");
 		await expect
 			.element(page.getByRole("alert"))
-			.toHaveTextContent("not a document reader you can use");
+			.toMatchTextContent("not a document reader you can use");
 		await expect.element(select).toHaveDisplayValue("markitdown");
 	});
 });

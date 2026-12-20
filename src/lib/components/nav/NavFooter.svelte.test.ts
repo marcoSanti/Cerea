@@ -61,13 +61,13 @@ describe("NavFooter user menu", () => {
 	}
 
 	const menu = () => host.querySelector('[data-testid="user-menu"]');
-	async function open(screen: ReturnType<typeof mount>) {
+	async function open(screen: Awaited<ReturnType<typeof mount>>) {
 		await screen.getByTestId("user-menu-button").click();
 		await vi.waitFor(() => expect(menu()).not.toBeNull());
 	}
 
-	it("shows the person's tag and name, with the menu closed", () => {
-		const screen = mount({ username: "ada.lovelace" });
+	it("shows the person's tag and name, with the menu closed", async () => {
+		const screen = await mount({ username: "ada.lovelace" });
 
 		expect(screen.getByText("ada.lovelace")).toBeInTheDocument();
 		// The initials chip: two letters from the name.
@@ -78,7 +78,7 @@ describe("NavFooter user menu", () => {
 	});
 
 	it("opens on the name, closes on Escape and on a click outside", async () => {
-		const screen = mount({ username: "ada" });
+		const screen = await mount({ username: "ada" });
 		await open(screen);
 		expect(
 			host.querySelector('[data-testid="user-menu-button"]')?.getAttribute("aria-expanded")
@@ -92,7 +92,7 @@ describe("NavFooter user menu", () => {
 	});
 
 	it("holds Settings, the theme switch, Reload and Sign out for everyone, in that order", async () => {
-		const screen = mount({ username: "ada" });
+		const screen = await mount({ username: "ada" });
 		await open(screen);
 		const items = [...(menu()?.querySelectorAll('[role="menuitem"]') ?? [])].map((el) =>
 			(el.textContent ?? "").trim()
@@ -102,23 +102,23 @@ describe("NavFooter user menu", () => {
 	});
 
 	it("shows Admin only for an administrator", async () => {
-		const plain = mount({ username: "ada" }, {}, { gatewayIsAdmin: false });
+		const plain = await mount({ username: "ada" }, {}, { gatewayIsAdmin: false });
 		await open(plain);
 		expect(menu()?.querySelector('a[href="/admin"]')).toBeNull();
 		plain.unmount();
 
-		const admin = mount({ username: "ada" }, {}, { gatewayIsAdmin: true });
+		const admin = await mount({ username: "ada" }, {}, { gatewayIsAdmin: true });
 		await open(admin);
 		expect(menu()?.querySelector('a[href="/admin"]')).not.toBeNull();
 	});
 
 	it("shows the Console link only when the deployment has a console this user may open", async () => {
-		const without = mount({ username: "ada" }, { consoleEnabled: false });
+		const without = await mount({ username: "ada" }, { consoleEnabled: false });
 		await open(without);
 		expect(menu()?.querySelector('[data-testid="user-menu-console"]')).toBeNull();
 		without.unmount();
 
-		const withConsole = mount({ username: "ada" }, { consoleEnabled: true });
+		const withConsole = await mount({ username: "ada" }, { consoleEnabled: true });
 		await open(withConsole);
 		const link = menu()?.querySelector('[data-testid="user-menu-console"]');
 		// The same address the Admin page's Console button uses: same origin, not under the app base.
@@ -130,7 +130,7 @@ describe("NavFooter user menu", () => {
 		const quota = () => menu()?.querySelector('[data-testid="user-menu-quota"]');
 
 		it("is absent, and asks nothing, when usage is off in this deployment", async () => {
-			const screen = mount({ username: "ada" }, { usageEnabled: false });
+			const screen = await mount({ username: "ada" }, { usageEnabled: false });
 			await open(screen);
 			expect(quota()).toBeNull();
 			expect(usageCalls).toBe(0);
@@ -154,7 +154,7 @@ describe("NavFooter user menu", () => {
 					},
 				],
 			};
-			const screen = mount({ username: "ada" }, { usageEnabled: true });
+			const screen = await mount({ username: "ada" }, { usageEnabled: true });
 			await open(screen);
 			await vi.waitFor(() => expect(quota()).not.toBeNull());
 			expect(quota()?.getAttribute("href")).toBe("/settings/usage");
@@ -175,7 +175,7 @@ describe("NavFooter user menu", () => {
 					},
 				],
 			};
-			const screen = mount({ username: "ada" }, { usageEnabled: true });
+			const screen = await mount({ username: "ada" }, { usageEnabled: true });
 			await open(screen);
 			await vi.waitFor(() => expect(quota()).not.toBeNull());
 			const bar = quota()?.querySelector('[role="progressbar"]');
@@ -192,7 +192,7 @@ describe("NavFooter user menu", () => {
 					},
 				],
 			};
-			const screen = mount({ username: "ada" }, { usageEnabled: true });
+			const screen = await mount({ username: "ada" }, { usageEnabled: true });
 			await open(screen);
 			await vi.waitFor(() => expect(quota()).not.toBeNull());
 			expect(quota()?.textContent).toContain("€3.50 spent");
@@ -208,14 +208,14 @@ describe("NavFooter user menu", () => {
 					},
 				],
 			};
-			const screen = mount({ username: "ada" }, { usageEnabled: true });
+			const screen = await mount({ username: "ada" }, { usageEnabled: true });
 			await open(screen);
 			await vi.waitFor(() => expect(usageCalls).toBe(1));
 			expect(quota()).toBeNull();
 			screen.unmount();
 
 			usage = "fail";
-			const failing = mount({ username: "ada" }, { usageEnabled: true });
+			const failing = await mount({ username: "ada" }, { usageEnabled: true });
 			await open(failing);
 			await vi.waitFor(() => expect(usageCalls).toBe(2));
 			expect(quota()).toBeNull();
@@ -224,7 +224,7 @@ describe("NavFooter user menu", () => {
 	});
 
 	it("signs out with a form post to /logout, not a link", async () => {
-		const screen = mount({ email: "ada@example.com" });
+		const screen = await mount({ email: "ada@example.com" });
 		await open(screen);
 
 		// A `<form method="POST">`, because `POST /logout` deletes the session
@@ -238,7 +238,7 @@ describe("NavFooter user menu", () => {
 	});
 
 	it("the theme switch flips dark and back", async () => {
-		const screen = mount({ username: "ada" });
+		const screen = await mount({ username: "ada" });
 		await open(screen);
 
 		await screen.getByRole("menuitem", { name: "Dark theme" }).click();
@@ -249,7 +249,7 @@ describe("NavFooter user menu", () => {
 
 	it("has a Reload item that reloads the page (a PWA has no other way)", async () => {
 		const spy = vi.spyOn(appReload, "reload").mockImplementation(() => {});
-		const screen = mount({ username: "ada" });
+		const screen = await mount({ username: "ada" });
 		await open(screen);
 		await screen.getByRole("menuitem", { name: "Reload" }).click();
 		expect(spy).toHaveBeenCalledTimes(1);

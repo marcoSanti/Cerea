@@ -86,19 +86,19 @@ beforeEach(() => {
 	});
 });
 
-function mount(props: Record<string, unknown> = {}) {
+async function mount(props: Record<string, unknown> = {}) {
 	const onsaved = vi.fn();
 	const oncancel = vi.fn();
-	const screen = renderWithApp(ScheduleEditor, { onsaved, oncancel, ...props });
+	const screen = await renderWithApp(ScheduleEditor, { onsaved, oncancel, ...props });
 	return { screen, onsaved, oncancel };
 }
 
 describe("ScheduleEditor permission mode", () => {
 	it("says unattended Ask stalls, and where the approval shows up, next to the selector", async () => {
-		const { screen } = mount();
+		const { screen } = await mount();
 		const warning = screen.getByTestId("ask-warning");
 		await expect.element(warning).toBeVisible();
-		await expect.element(warning).toHaveTextContent("Needs-you inbox");
+		await expect.element(warning).toMatchTextContent("Needs-you inbox");
 		await expect
 			.element(screen.getByRole("radio", { name: "Ask" }))
 			.toHaveAttribute("aria-checked", "true");
@@ -118,7 +118,7 @@ describe("ScheduleEditor starts from the new-session defaults", () => {
 			perClass: {},
 			sessionStart: { step: "deny", modelId: "pystino/m" },
 		});
-		const { screen } = mount();
+		const { screen } = await mount();
 		await expect
 			.element(screen.getByRole("radio", { name: "Plan" }))
 			.toHaveAttribute("aria-checked", "true");
@@ -132,7 +132,7 @@ describe("ScheduleEditor starts from the new-session defaults", () => {
 			perClass: {},
 			sessionStart: { step: "allow", modelId: "pystino/other" },
 		});
-		const { screen } = mount();
+		const { screen } = await mount();
 		await expect
 			.element(screen.getByRole("radio", { name: "Auto" }))
 			.toHaveAttribute("aria-checked", "true");
@@ -146,7 +146,7 @@ describe("ScheduleEditor starts from the new-session defaults", () => {
 			perClass: {},
 			sessionStart: { step: "deny", modelId: null },
 		});
-		const { screen } = mount({
+		const { screen } = await mount({
 			editing: {
 				id: "sch1",
 				kind: "agent",
@@ -167,7 +167,7 @@ describe("ScheduleEditor starts from the new-session defaults", () => {
 
 describe("ScheduleEditor target picker", () => {
 	it("lists the machines with online/offline, then that machine's workspaces and sessions", async () => {
-		const { screen } = mount();
+		const { screen } = await mount();
 		const machine = screen.getByLabelText("1. Computer");
 		await expect
 			.element(machine.getByRole("option", { name: "Build box · online" }))
@@ -195,10 +195,10 @@ describe("ScheduleEditor target picker", () => {
 	});
 
 	it("lets an offline machine be chosen, says what will happen, and offers no new workspace", async () => {
-		const { screen } = mount();
+		const { screen } = await mount();
 		await screen.getByLabelText("1. Computer").selectOptions("d2");
-		await expect.element(screen.getByTestId("machine-offline-note")).toHaveTextContent("offline");
-		await expect.element(screen.getByTestId("machine-offline-note")).toHaveTextContent("missed");
+		await expect.element(screen.getByTestId("machine-offline-note")).toMatchTextContent("offline");
+		await expect.element(screen.getByTestId("machine-offline-note")).toMatchTextContent("missed");
 		expect(api.listWorkspaces).not.toHaveBeenCalled();
 		expect(
 			screen
@@ -209,7 +209,7 @@ describe("ScheduleEditor target picker", () => {
 	});
 
 	it("prefills machine, workspace and session from a session's menu", async () => {
-		const { screen, onsaved } = mount({
+		const { screen, onsaved } = await mount({
 			prefill: { deviceId: "d1", workspaceId: "w1", sessionId: "s2" },
 		});
 		await expect.element(screen.getByLabelText("2. Workspace")).toHaveValue("w1");
@@ -234,7 +234,7 @@ describe("ScheduleEditor target picker", () => {
 	});
 
 	it("sends 'a new session each run' with no session id", async () => {
-		const { screen, onsaved } = mount({ prefill: { deviceId: "d1", workspaceId: "w1" } });
+		const { screen, onsaved } = await mount({ prefill: { deviceId: "d1", workspaceId: "w1" } });
 		await expect.element(screen.getByLabelText("3. Session")).toHaveValue("__new__");
 		await screen.getByLabelText("Name", { exact: true }).fill("Nightly");
 		await screen.getByLabelText("Prompt", { exact: true }).fill("go");
@@ -248,7 +248,7 @@ describe("ScheduleEditor target picker", () => {
 });
 
 describe("ScheduleEditor new workspace", () => {
-	async function fillNewWorkspace(screen: ReturnType<typeof mount>["screen"]) {
+	async function fillNewWorkspace(screen: Awaited<ReturnType<typeof mount>>["screen"]) {
 		await screen.getByLabelText("1. Computer").selectOptions("d1");
 		await expect
 			.element(screen.getByLabelText("2. Workspace").getByRole("option", { name: "repo" }))
@@ -261,7 +261,7 @@ describe("ScheduleEditor new workspace", () => {
 	}
 
 	it("creates the workspace on save, then points the schedule at it", async () => {
-		const { screen, onsaved } = mount();
+		const { screen, onsaved } = await mount();
 		await fillNewWorkspace(screen);
 		expect(api.createWorkspace).not.toHaveBeenCalled();
 		await screen.getByRole("button", { name: "Create schedule" }).click();
@@ -281,22 +281,22 @@ describe("ScheduleEditor new workspace", () => {
 		api.createWorkspace.mockRejectedValue(
 			new Error("that directory is outside the workspace roots")
 		);
-		const { screen, onsaved } = mount();
+		const { screen, onsaved } = await mount();
 		await fillNewWorkspace(screen);
 		await screen.getByRole("button", { name: "Create schedule" }).click();
 		await expect
 			.element(screen.getByRole("alert"))
-			.toHaveTextContent("outside the workspace roots");
+			.toMatchTextContent("outside the workspace roots");
 		expect(api.createSchedule).not.toHaveBeenCalled();
 		expect(onsaved).not.toHaveBeenCalled();
 	});
 
 	it("keeps a workspace it made when the schedule then fails, so a retry makes no second one", async () => {
 		api.createSchedule.mockRejectedValueOnce(new Error("You can have at most 20 schedules."));
-		const { screen, onsaved } = mount();
+		const { screen, onsaved } = await mount();
 		await fillNewWorkspace(screen);
 		await screen.getByRole("button", { name: "Create schedule" }).click();
-		await expect.element(screen.getByRole("alert")).toHaveTextContent("at most 20");
+		await expect.element(screen.getByRole("alert")).toMatchTextContent("at most 20");
 		await screen.getByRole("button", { name: "Create schedule" }).click();
 		await vi.waitFor(() => expect(onsaved).toHaveBeenCalled());
 		expect(api.createWorkspace).toHaveBeenCalledTimes(1);
@@ -306,8 +306,8 @@ describe("ScheduleEditor new workspace", () => {
 
 describe("ScheduleEditor timetable", () => {
 	it("previews the next three runs, and shows why a recurrence is refused", async () => {
-		const { screen } = mount();
-		await expect.element(screen.getByTestId("schedule-preview")).toHaveTextContent("Next runs");
+		const { screen } = await mount();
+		await expect.element(screen.getByTestId("schedule-preview")).toMatchTextContent("Next runs");
 		await vi.waitFor(() =>
 			expect(screen.getByTestId("schedule-preview").element().querySelectorAll("li")).toHaveLength(
 				3
@@ -330,7 +330,7 @@ describe("ScheduleEditor timetable", () => {
 		);
 		await screen.getByLabelText("Repeats").selectOptions("cron");
 		await screen.getByLabelText("Cron expression").fill("*/5 * * * *");
-		await expect.element(screen.getByTestId("preview-error")).toHaveTextContent("15 minutes");
+		await expect.element(screen.getByTestId("preview-error")).toMatchTextContent("15 minutes");
 		expect(api.previewRecurrence).toHaveBeenLastCalledWith(
 			{ type: "cron", expr: "*/5 * * * *" },
 			expect.any(String)
@@ -338,7 +338,7 @@ describe("ScheduleEditor timetable", () => {
 	});
 
 	it("sends the preset the person picked, in the zone they typed", async () => {
-		const { screen, onsaved } = mount({ prefill: { deviceId: "d1", workspaceId: "w1" } });
+		const { screen, onsaved } = await mount({ prefill: { deviceId: "d1", workspaceId: "w1" } });
 		await expect.element(screen.getByLabelText("2. Workspace")).toHaveValue("w1");
 		await screen.getByLabelText("Name", { exact: true }).fill("Weekly");
 		await screen.getByLabelText("Prompt", { exact: true }).fill("go");
@@ -365,7 +365,10 @@ describe("ScheduleEditor stopping criterion", () => {
 		target: { deviceId: "d1", workspaceId: "w1", sessionMode: "new", permissionMode: "ask" },
 	};
 
-	async function fillAndSave(screen: ReturnType<typeof mount>["screen"], onsaved: unknown) {
+	async function fillAndSave(
+		screen: Awaited<ReturnType<typeof mount>>["screen"],
+		onsaved: unknown
+	) {
 		await screen.getByLabelText("Name", { exact: true }).fill("Twice");
 		await screen.getByLabelText("Prompt", { exact: true }).fill("go");
 		await screen.getByRole("button", { name: "Create schedule" }).click();
@@ -375,20 +378,20 @@ describe("ScheduleEditor stopping criterion", () => {
 	}
 
 	it("sends the cap when the field is filled, and null when it is empty", async () => {
-		const { screen, onsaved } = mount({ prefill: { deviceId: "d1", workspaceId: "w1" } });
+		const { screen, onsaved } = await mount({ prefill: { deviceId: "d1", workspaceId: "w1" } });
 		await screen.getByLabelText("Stop after (runs)").fill("5");
 		const sent = await fillAndSave(screen, onsaved);
 		expect(sent.maxOccurrences).toBe(5);
 		screen.unmount();
 
-		const empty = mount({ prefill: { deviceId: "d1", workspaceId: "w1" } });
+		const empty = await mount({ prefill: { deviceId: "d1", workspaceId: "w1" } });
 		const sentEmpty = await fillAndSave(empty.screen, empty.onsaved);
 		expect(sentEmpty.maxOccurrences).toBeNull();
 	});
 
 	it("prefills from the schedule being edited, and clears when emptied", async () => {
 		api.updateSchedule.mockResolvedValue({ schedule: { id: "sch1" } });
-		const { screen, onsaved } = mount({ editing: { ...editingRow, maxOccurrences: 7 } });
+		const { screen, onsaved } = await mount({ editing: { ...editingRow, maxOccurrences: 7 } });
 		await expect.element(screen.getByLabelText("Stop after (runs)")).toHaveValue(7);
 		await screen.getByLabelText("Stop after (runs)").fill("");
 		await screen.getByRole("button", { name: "Save changes" }).click();
@@ -397,7 +400,7 @@ describe("ScheduleEditor stopping criterion", () => {
 	});
 
 	it("sends nothing when the cap is below 1: the field itself refuses it", async () => {
-		const { screen, onsaved } = mount({ prefill: { deviceId: "d1", workspaceId: "w1" } });
+		const { screen, onsaved } = await mount({ prefill: { deviceId: "d1", workspaceId: "w1" } });
 		await screen.getByLabelText("Name", { exact: true }).fill("Twice");
 		await screen.getByLabelText("Prompt", { exact: true }).fill("go");
 		await screen.getByLabelText("Stop after (runs)").fill("0");
@@ -408,7 +411,10 @@ describe("ScheduleEditor stopping criterion", () => {
 });
 
 describe("ScheduleEditor coordination options (gone)", () => {
-	async function fillAndSave(screen: ReturnType<typeof mount>["screen"], onsaved: unknown) {
+	async function fillAndSave(
+		screen: Awaited<ReturnType<typeof mount>>["screen"],
+		onsaved: unknown
+	) {
 		await screen.getByLabelText("Name", { exact: true }).fill("Orchestrate");
 		await screen.getByLabelText("Prompt", { exact: true }).fill("check on the other sessions");
 		await screen.getByRole("button", { name: "Create schedule" }).click();
@@ -417,7 +423,7 @@ describe("ScheduleEditor coordination options (gone)", () => {
 	}
 
 	it("offers no coordination options and saves a target without them", async () => {
-		const { screen, onsaved } = mount({ prefill: { deviceId: "d1", workspaceId: "w1" } });
+		const { screen, onsaved } = await mount({ prefill: { deviceId: "d1", workspaceId: "w1" } });
 		expect(
 			screen.getByLabelText("Can find, read and message other sessions").elements()
 		).toHaveLength(0);
@@ -437,7 +443,7 @@ describe("ScheduleEditor coordination options (gone)", () => {
 			recurrence: { type: "daily", at: "09:00" },
 			target: { deviceId: "d1", workspaceId: "w1", sessionMode: "new", permissionMode: "ask" },
 		};
-		const { screen } = mount({
+		const { screen } = await mount({
 			editing: {
 				...base,
 				createdBy: {
@@ -450,13 +456,13 @@ describe("ScheduleEditor coordination options (gone)", () => {
 			},
 		});
 		const tag = screen.getByTestId("schedule-created-by");
-		await expect.element(tag).toHaveTextContent("Created by an agent in Refactor the parser");
+		await expect.element(tag).toMatchTextContent("Created by an agent in Refactor the parser");
 		await expect
 			.element(tag.getByRole("link", { name: "Refactor the parser" }))
 			.toHaveAttribute("href", "/code?device=d1&ws=w1&agent=ses_42");
 		screen.unmount();
 
-		const person = mount({ editing: base });
+		const person = await mount({ editing: base });
 		await expect
 			.element(person.screen.getByLabelText("Name", { exact: true }))
 			.toHaveValue("Check CI");
@@ -482,25 +488,25 @@ describe("ScheduleEditor for a chat", () => {
 	});
 
 	it("opens from a conversation on continuing that chat, with no machine to choose", async () => {
-		const { screen } = mount({ prefill: { conversationId: "c1" } });
+		const { screen } = await mount({ prefill: { conversationId: "c1" } });
 
 		await expect.element(screen.getByLabelText("Chat", { exact: true })).toHaveValue("c1");
 		expect(screen.getByLabelText("1. Computer").elements()).toHaveLength(0);
 		await expect
 			.element(screen.getByTestId("chat-unattended-hint"))
-			.toHaveTextContent("cannot run Python");
+			.toMatchTextContent("cannot run Python");
 	});
 
 	it("words the subtitle for a chat, not for a coding session", async () => {
-		const { screen } = mount({ prefill: { conversationId: "c1" } });
+		const { screen } = await mount({ prefill: { conversationId: "c1" } });
 		await expect
 			.element(screen.getByTestId("schedule-subtitle"))
-			.toHaveTextContent("Sends a prompt to one of your chats, on a timetable.");
-		await expect.element(screen.getByTestId("schedule-subtitle")).not.toHaveTextContent("coding");
+			.toMatchTextContent("Sends a prompt to one of your chats, on a timetable.");
+		await expect.element(screen.getByTestId("schedule-subtitle")).not.toMatchTextContent("coding");
 	});
 
 	it("saves a chat schedule with its mode and target, the default being the same chat", async () => {
-		const { screen, onsaved } = mount({ prefill: { conversationId: "c1" } });
+		const { screen, onsaved } = await mount({ prefill: { conversationId: "c1" } });
 		await screen.getByLabelText("Name", { exact: true }).fill("Weekly news");
 		await screen.getByLabelText("Prompt", { exact: true }).fill("Summarise the news on X");
 		await screen.getByRole("button", { name: "Create schedule" }).click();
@@ -517,7 +523,7 @@ describe("ScheduleEditor for a chat", () => {
 	});
 
 	it("starts a new chat each time with the model of the chat it was opened from", async () => {
-		const { screen } = mount({ prefill: { conversationId: "c2" } });
+		const { screen } = await mount({ prefill: { conversationId: "c2" } });
 		await screen.getByLabelText("Chat", { exact: true }).selectOptions("__new__");
 		await expect
 			.element(screen.getByText(/same model and project as “Trip planning”/))
@@ -535,7 +541,7 @@ describe("ScheduleEditor for a chat", () => {
 	});
 
 	it("makes a dedicated chat for the schedule, with a model, and never sends a chat id for it", async () => {
-		const { screen } = mount();
+		const { screen } = await mount();
 		await screen.getByLabelText("Chat", { exact: true }).selectOptions("__dedicated__");
 		await expect
 			.element(screen.getByText(/The first run creates a chat named after/))
@@ -555,7 +561,7 @@ describe("ScheduleEditor for a chat", () => {
 	});
 
 	it("asks for a model when opened from the list, and for a chat to continue", async () => {
-		const { screen } = mount();
+		const { screen } = await mount();
 		await screen.getByLabelText("Name", { exact: true }).fill("Digest");
 		await screen.getByLabelText("Prompt", { exact: true }).fill("Digest please");
 		await screen.getByRole("button", { name: "Create schedule" }).click();
@@ -582,10 +588,10 @@ describe("ScheduleEditor for a chat", () => {
 		);
 		vi.stubGlobal("fetch", stub);
 		try {
-			const { screen } = mount({ prefill: { conversationId: "c1" } });
+			const { screen } = await mount({ prefill: { conversationId: "c1" } });
 			await expect
 				.element(screen.getByTestId("grant-card"))
-				.toHaveTextContent("ask your administrator");
+				.toMatchTextContent("ask your administrator");
 			await expect
 				.element(screen.getByTestId("grant-sign-in"))
 				.toHaveAttribute("href", expect.stringContaining("/login?next="));
@@ -607,7 +613,7 @@ describe("ScheduleEditor for a chat", () => {
 		);
 		vi.stubGlobal("fetch", stub);
 		try {
-			const { screen } = mount({ prefill: { conversationId: "c1" } });
+			const { screen } = await mount({ prefill: { conversationId: "c1" } });
 			await expect.element(screen.getByTestId("chat-unattended-hint")).toBeVisible();
 			expect(screen.getByTestId("grant-card").elements()).toHaveLength(0);
 		} finally {
@@ -616,14 +622,14 @@ describe("ScheduleEditor for a chat", () => {
 	});
 
 	it("offers Ask and Allow, Allow only for a person on always-allow, with the risk in a line", async () => {
-		const { screen } = mount({ prefill: { conversationId: "c1" } });
+		const { screen } = await mount({ prefill: { conversationId: "c1" } });
 		await expect.element(screen.getByTestId("perm-ask")).toHaveAttribute("aria-checked", "true");
 		await expect.element(screen.getByTestId("perm-allow")).toBeDisabled();
 		await expect.element(screen.getByText(/cannot be set to Allow/)).toBeVisible();
 	});
 
 	it("saves the permission mode with the target", async () => {
-		const { screen } = mount({ prefill: { conversationId: "c1" } });
+		const { screen } = await mount({ prefill: { conversationId: "c1" } });
 		await screen.getByLabelText("Name", { exact: true }).fill("n");
 		await screen.getByLabelText("Prompt", { exact: true }).fill("p");
 		await screen.getByRole("button", { name: "Create schedule" }).click();
@@ -635,27 +641,27 @@ describe("ScheduleEditor for a chat", () => {
 	});
 
 	it("tells everyone what scheduled runs cannot do", async () => {
-		const { screen } = mount({ prefill: { conversationId: "c1" } });
+		const { screen } = await mount({ prefill: { conversationId: "c1" } });
 		await expect
 			.element(screen.getByTestId("chat-unattended-hint"))
-			.toHaveTextContent("cannot run Python");
+			.toMatchTextContent("cannot run Python");
 	});
 
 	it("makes the kind of the area it was opened from, with no kind switch", async () => {
 		setPage({ data: { codeSchedulesEnabled: true, conversations: [], models: [] } });
-		const chat = mount({ kind: "chat" });
+		const chat = await mount({ kind: "chat" });
 		expect(chat.screen.getByTestId("kind-chat").elements()).toHaveLength(0);
 		expect(chat.screen.getByLabelText("1. Computer").elements()).toHaveLength(0);
 		await expect.element(chat.screen.getByTestId("chat-unattended-hint")).toBeVisible();
 		chat.screen.unmount();
 
-		const agent = mount({ kind: "agent" });
+		const agent = await mount({ kind: "agent" });
 		expect(agent.screen.getByTestId("kind-agent").elements()).toHaveLength(0);
 		await expect.element(agent.screen.getByLabelText("1. Computer")).toBeVisible();
 	});
 
 	it("keeps the kind of the schedule it edits and shows its stored target", async () => {
-		const { screen } = mount({
+		const { screen } = await mount({
 			editing: {
 				id: "s1",
 				kind: "chat",
@@ -676,7 +682,7 @@ describe("ScheduleEditor for a chat", () => {
 
 	it("keeps the dedicated mode selected when editing, and saves it without the stored chat id", async () => {
 		api.updateSchedule.mockResolvedValue({ schedule: { id: "s2" } });
-		const { screen } = mount({
+		const { screen } = await mount({
 			editing: {
 				id: "s2",
 				kind: "chat",

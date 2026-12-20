@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { page as browserPage } from "@vitest/browser/context";
+import { page as browserPage } from "vitest/browser";
 import superjson from "superjson";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
 import CodePanel from "./CodePanel.svelte";
@@ -92,7 +92,7 @@ afterEach(() => {
 
 describe("CodePanel with a stale sign-in", () => {
 	it("shows the one card with the exact words and a Sign in link to the path /status named", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByTestId("code-reauth-card")).toBeVisible();
 		await expect
 			.element(
@@ -104,7 +104,7 @@ describe("CodePanel with a stale sign-in", () => {
 	});
 
 	it("asks nothing of any machine: no device list, no inbox, no agent, no names", async () => {
-		const screen = mount("/code?device=d1&ws=w1&agent=a1");
+		const screen = await mount("/code?device=d1&ws=w1&agent=a1");
 		await expect.element(screen.getByTestId("code-reauth-card")).toBeVisible();
 		expect(calls.listDevices).not.toHaveBeenCalled();
 		expect(calls.listPendingApprovals).not.toHaveBeenCalled();
@@ -115,7 +115,7 @@ describe("CodePanel with a stale sign-in", () => {
 	});
 
 	it("waits for /status instead of firing requests the server would refuse", async () => {
-		const screen = mount();
+		const screen = await mount();
 		void screen;
 		await vi.waitFor(() => expect(calls.statusCalls).toBeGreaterThanOrEqual(1));
 		expect(calls.listDevices).not.toHaveBeenCalled();
@@ -136,7 +136,7 @@ describe("CodePanel signed out (no session at all)", () => {
 	});
 
 	it("shows the signed-out card, whose link never forces a re-login", async () => {
-		const screen = mount();
+		const screen = await mount();
 		const card = screen.getByTestId("code-reauth-card");
 		await expect.element(card).toBeVisible();
 		await expect.element(card).toHaveAttribute("data-variant", "signed-out");
@@ -155,7 +155,7 @@ describe("CodePanel signed out (no session at all)", () => {
 			reauthPath: "/login?reauth=1&next=/code",
 			signInPath: "/login?next=/code",
 		};
-		const screen = mount();
+		const screen = await mount();
 		const card = screen.getByTestId("code-reauth-card");
 		await expect.element(card).toBeVisible();
 		await expect.element(card).toHaveAttribute("data-variant", "stale");
@@ -175,7 +175,7 @@ describe("CodePanel with a fresh sign-in", () => {
 	});
 
 	it("draws the panel, and drops everything the moment any call says it went stale", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByText("No session selected")).toBeVisible();
 		expect(screen.getByTestId("code-reauth-card").elements()).toHaveLength(0);
 		expect(codeDeviceList.devices.length).toBeGreaterThan(0);
@@ -191,7 +191,7 @@ describe("CodePanel with a fresh sign-in", () => {
 			...statusBody,
 			freshUntil: new Date(Date.now() + 400).toISOString(),
 		};
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByText("No session selected")).toBeVisible();
 		const before = calls.listDevices.mock.calls.length;
 		await expect.element(screen.getByTestId("code-reauth-card")).toBeVisible();

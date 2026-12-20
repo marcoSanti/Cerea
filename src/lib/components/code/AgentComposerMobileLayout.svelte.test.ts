@@ -1,7 +1,7 @@
 /** On a phone the mic, stop, send and its chevron are one pinned group, and the pill row stops short of it. */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { writable } from "svelte/store";
-import { page as browserPage } from "@vitest/browser/context";
+import { page as browserPage } from "vitest/browser";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
 import AgentComposer from "./AgentComposer.svelte";
 
@@ -75,7 +75,7 @@ for (const width of [412, 360]) {
 		for (const s of states) {
 			it(`${s.name}: nothing overlaps and the pills stop short of the group`, async () => {
 				await browserPage.viewport(width, 800);
-				mount(s.running, s.mic);
+				await mount(s.running, s.mic);
 				await expect
 					.poll(() => document.querySelector('[data-testid="composer-cluster"]'))
 					.toBeTruthy();

@@ -48,19 +48,19 @@ describe("an optional checkbox nobody touched", () => {
 	};
 
 	it("is left out rather than answered false", async () => {
-		const content = await submit(mount([notify]).baseElement);
+		const content = await submit((await mount([notify])).baseElement);
 		expect(content).not.toHaveProperty("notify");
 	});
 
 	it("is sent once the user actually unticks it", async () => {
-		const { baseElement } = mount([{ ...notify, default: true }]);
+		const { baseElement } = await mount([{ ...notify, default: true }]);
 		const box = baseElement.querySelector<HTMLInputElement>('input[type="checkbox"]');
 		box?.click();
 		expect(await submit(baseElement)).toMatchObject({ notify: false });
 	});
 
 	it("still sends the server's default when left alone", async () => {
-		const content = await submit(mount([{ ...notify, default: true }]).baseElement);
+		const content = await submit((await mount([{ ...notify, default: true }])).baseElement);
 		expect(content).toMatchObject({ notify: true });
 	});
 });
@@ -77,7 +77,7 @@ describe("a multi-select at its maxItems", () => {
 	};
 
 	it("disables the unpicked options instead of waiting for submit", async () => {
-		const { baseElement } = mount([toppings]);
+		const { baseElement } = await mount([toppings]);
 		const boxes = () => [
 			...baseElement.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
 		];
@@ -96,7 +96,7 @@ describe("a multi-select at its maxItems", () => {
 
 describe("a date default the server sent as RFC 3339", () => {
 	it("fills the control rather than rendering blank", async () => {
-		const { baseElement } = mount([
+		const { baseElement } = await mount([
 			{
 				kind: "string",
 				name: "starts_at",
@@ -111,7 +111,7 @@ describe("a date default the server sent as RFC 3339", () => {
 	});
 
 	it("submits it back as RFC 3339, not the timezone-less local value", async () => {
-		const { baseElement } = mount([
+		const { baseElement } = await mount([
 			{
 				kind: "string",
 				name: "starts_at",
@@ -126,7 +126,7 @@ describe("a date default the server sent as RFC 3339", () => {
 	it("leaves a date-only default on its own day", async () => {
 		// It parses as UTC midnight, so a local round-trip would show the day before
 		// to everyone west of UTC.
-		const { baseElement } = mount([
+		const { baseElement } = await mount([
 			{ kind: "string", name: "day", required: false, format: "date", default: "2026-09-01" },
 		]);
 		const input = baseElement.querySelector<HTMLInputElement>('input[type="date"]');
@@ -175,21 +175,21 @@ describe('an "Other" answer', () => {
 	};
 
 	it("stays hidden until the user reaches for it", async () => {
-		const { baseElement } = mount([pick()]);
+		const { baseElement } = await mount([pick()]);
 		expect(otherInput(baseElement)).toBeNull();
 		await chooseOther(baseElement);
 		expect(otherInput(baseElement)).not.toBeNull();
 	});
 
 	it("sends what was typed, not the marker", async () => {
-		const { baseElement } = mount([pick()]);
+		const { baseElement } = await mount([pick()]);
 		await chooseOther(baseElement);
 		type(baseElement, "Neither, use SQLite");
 		expect(await submit(baseElement)).toMatchObject({ pick: "Neither, use SQLite" });
 	});
 
 	it("adds no second free-text choice when an option already is one", async () => {
-		const { baseElement } = mount([
+		const { baseElement } = await mount([
 			pick({
 				options: [
 					{ value: "A", label: "A" },
@@ -211,7 +211,7 @@ describe('an "Other" answer', () => {
 	});
 
 	it("refuses to submit while the box is empty, rather than dropping the answer", async () => {
-		const { baseElement } = mount([pick()]);
+		const { baseElement } = await mount([pick()]);
 		await chooseOther(baseElement);
 
 		const send = [...baseElement.querySelectorAll("button")].find((b) =>
@@ -248,7 +248,7 @@ describe("a question the model asked", () => {
 	});
 
 	it("is handed to the composer rather than drawn in the transcript", async () => {
-		const { baseElement } = render(ElicitationForm, {
+		const { baseElement } = await render(ElicitationForm, {
 			conversationId: "abc",
 			request: askRequest(),
 		});
@@ -261,7 +261,7 @@ describe("a question the model asked", () => {
 	});
 
 	it("stays in the transcript once answered, and lets the composer go", async () => {
-		const { baseElement } = render(ElicitationForm, {
+		const { baseElement } = await render(ElicitationForm, {
 			conversationId: "abc",
 			request: askRequest(),
 			resolved: {
@@ -281,8 +281,8 @@ describe("a question the model asked", () => {
 	it("does not let a later question hide one still waiting", async () => {
 		const first = askRequest();
 		const second = { ...askRequest(), elicitationId: "22222222-2222-4222-8222-222222222222" };
-		render(ElicitationForm, { conversationId: "abc", request: first });
-		render(ElicitationForm, { conversationId: "abc", request: second });
+		await render(ElicitationForm, { conversationId: "abc", request: first });
+		await render(ElicitationForm, { conversationId: "abc", request: second });
 
 		await vi.waitFor(() => expect(get(pendingQuestions)).toHaveLength(2));
 		expect(get(pendingQuestions)[0].request.elicitationId).toBe(first.elicitationId);
@@ -292,8 +292,8 @@ describe("a question the model asked", () => {
 		expect(get(pendingQuestions)[0].request.elicitationId).toBe(first.elicitationId);
 	});
 
-	it("leaves an MCP prompt in the transcript where it belongs", () => {
-		const { baseElement } = render(ElicitationForm, {
+	it("leaves an MCP prompt in the transcript where it belongs", async () => {
+		const { baseElement } = await render(ElicitationForm, {
 			conversationId: "abc",
 			request: formWith([question]),
 		});

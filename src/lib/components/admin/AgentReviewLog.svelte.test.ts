@@ -1,6 +1,6 @@
 import AgentReviewLog from "./AgentReviewLog.svelte";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("$env/dynamic/public", () => ({ env: { PUBLIC_APP_NAME: "chat-ui" } }));
@@ -55,11 +55,11 @@ afterEach(() => {
 describe("Administration -> Agents -> Review log", () => {
 	it("lists the review log and filters by outcome", async () => {
 		stub({ log: logEntries });
-		renderWithApp(AgentReviewLog, {});
+		await renderWithApp(AgentReviewLog, {});
 		await expect
 			.poll(() => document.querySelectorAll('[data-testid="auto-log-row"]').length)
 			.toBe(2);
-		await expect.element(page.getByTestId("auto-log")).toHaveTextContent("rm -rf /etc");
+		await expect.element(page.getByTestId("auto-log")).toMatchTextContent("rm -rf /etc");
 		await page.getByLabelText("Outcome").selectOptions("escalated");
 		await vi.waitFor(() => expect(calls.some((c) => c.includes("outcome=escalated"))).toBe(true));
 	});
@@ -77,19 +77,19 @@ describe("Administration -> Agents -> Review log", () => {
 				},
 			],
 		});
-		renderWithApp(AgentReviewLog, {});
-		await expect.element(page.getByTestId("auto-log")).toHaveTextContent("Allowed: read-only");
+		await renderWithApp(AgentReviewLog, {});
+		await expect.element(page.getByTestId("auto-log")).toMatchTextContent("Allowed: read-only");
 		await page.getByLabelText("Outcome").selectOptions("read-only");
 		await vi.waitFor(() => expect(calls.some((c) => c.includes("outcome=read-only"))).toBe(true));
 	});
 
 	it("shows an empty log, and pages with 'Older entries'", async () => {
 		stub({ log: [] });
-		renderWithApp(AgentReviewLog, {});
+		await renderWithApp(AgentReviewLog, {});
 		await expect.element(page.getByTestId("auto-log-empty")).toBeVisible();
 		document.body.innerHTML = "";
 		stub({ log: logEntries, next: "2026-11-05T08:00:00Z" });
-		renderWithApp(AgentReviewLog, {});
+		await renderWithApp(AgentReviewLog, {});
 		await page.getByTestId("auto-log-more").click();
 		await vi.waitFor(() =>
 			expect(calls.some((c) => c.includes("before=2026-11-05T08%3A00%3A00Z"))).toBe(true)
@@ -98,13 +98,13 @@ describe("Administration -> Agents -> Review log", () => {
 
 	it("reads the user-scoped endpoint for scope=own, and renders a stacked card per entry", async () => {
 		stub({ log: logEntries });
-		renderWithApp(AgentReviewLog, { scope: "own" });
+		await renderWithApp(AgentReviewLog, { scope: "own" });
 		await expect
 			.poll(() => document.querySelectorAll('[data-testid="auto-log-card"]').length)
 			.toBe(2);
 		expect(calls[0]).toContain("/api/v2/code/review-log");
 		expect(calls[0]).not.toContain("/admin/");
-		await expect.element(page.getByTestId("auto-log-cards")).toHaveTextContent("npm test");
+		await expect.element(page.getByTestId("auto-log-cards")).toMatchTextContent("npm test");
 	});
 });
 
@@ -114,9 +114,9 @@ describe("Review log with an expired agents sign-in", () => {
 			"fetch",
 			vi.fn(async () => new Response("Must have a valid session or user", { status: 401 }))
 		);
-		renderWithApp(AgentReviewLog, { scope: "own" });
+		await renderWithApp(AgentReviewLog, { scope: "own" });
 		const card = page.getByTestId("auto-log-reauth");
-		await expect.element(card).toHaveTextContent("Your sign-in for agents has expired");
+		await expect.element(card).toMatchTextContent("Your sign-in for agents has expired");
 		await expect
 			.element(card.getByRole("link", { name: "Sign in again" }))
 			.toHaveAttribute("href", expect.stringContaining("/login?reauth=1&next="));

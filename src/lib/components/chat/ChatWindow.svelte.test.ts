@@ -2,7 +2,7 @@ import ChatWindow from "./ChatWindow.svelte";
 import { renderWithApp } from "../__tests__/renderWithApp";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { writable } from "svelte/store";
-import { page as browserPage } from "@vitest/browser/context";
+import { page as browserPage } from "vitest/browser";
 import { CONVERSATIONS_CONTEXT_KEY } from "$lib/stores/conversations.svelte";
 import { sidePane } from "$lib/stores/sidePane.svelte";
 import { exportFilename } from "$lib/utils/exportConversationMarkdown";
@@ -126,7 +126,7 @@ describe("conversation Markdown export", () => {
 	});
 
 	it("hides the menu button outside conversations", async () => {
-		const screen = renderWithApp(
+		const screen = await renderWithApp(
 			ChatWindow,
 			{ messages: [], models: [model], currentModel: model },
 			{

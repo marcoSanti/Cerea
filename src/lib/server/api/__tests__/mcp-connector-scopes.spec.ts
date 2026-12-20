@@ -69,7 +69,7 @@ const update = (id: string, locals: App.Locals, body: Record<string, unknown>) =
 		request: req({ action: "update", ...body }),
 	} as never);
 
-describe.sequential("connector scopes", () => {
+describe("connector scopes", { concurrent: false }, () => {
 	it("stores scopes as distinct tokens and shows them in the view", async () => {
 		const u = await createTestUser();
 		const res = await add(u.locals, { scopes: "a b\nc a" });

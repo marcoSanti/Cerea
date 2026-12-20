@@ -10,7 +10,7 @@
  */
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
 import { writable } from "svelte/store";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 
 import ModelPicker from "./ModelPicker.svelte";
 import { renderWithApp, setPage } from "$lib/components/__tests__/renderWithApp";
@@ -51,9 +51,9 @@ function settingsContext() {
 	};
 }
 
-function mount(onclose: () => void): { instantSet: ReturnType<typeof vi.fn> } {
+async function mount(onclose: () => void): Promise<{ instantSet: ReturnType<typeof vi.fn> }> {
 	const { context, instantSet } = settingsContext();
-	renderWithApp(ModelPicker, { models: MODELS, currentModel: MODELS[0], onclose } as never, {
+	await renderWithApp(ModelPicker, { models: MODELS, currentModel: MODELS[0], onclose } as never, {
 		context: new Map<unknown, unknown>([
 			...context,
 			[CONVERSATIONS_CONTEXT_KEY, { refresh: vi.fn(async () => {}) }],
@@ -97,12 +97,16 @@ describe("ModelPicker", () => {
 		setPage({});
 		const { context } = settingsContext();
 		const models = [...MODELS, { id: "my/home", name: "Home", displayName: "Home", byok: true }];
-		renderWithApp(ModelPicker, { models, currentModel: models[0], onclose: vi.fn() } as never, {
-			context: new Map<unknown, unknown>([
-				...context,
-				[CONVERSATIONS_CONTEXT_KEY, { refresh: vi.fn(async () => {}) }],
-			]),
-		});
+		await renderWithApp(
+			ModelPicker,
+			{ models, currentModel: models[0], onclose: vi.fn() } as never,
+			{
+				context: new Map<unknown, unknown>([
+					...context,
+					[CONVERSATIONS_CONTEXT_KEY, { refresh: vi.fn(async () => {}) }],
+				]),
+			}
+		);
 		await vi.waitFor(() => expect(rowNamed("Home")).not.toBeNull());
 		expect(rowNamed("Home")?.textContent).toContain("Your key");
 		expect(rowNamed("Soot")?.textContent).not.toContain("Your key");
@@ -111,7 +115,7 @@ describe("ModelPicker", () => {
 	it("lists every model, highlights the current one, and opens with the search focused", async () => {
 		const onclose = vi.fn();
 		setPage({});
-		mount(onclose);
+		await mount(onclose);
 
 		await vi.waitFor(() => expect(rowNamed("Llama 4 Maverick")).not.toBeNull());
 		expect(rowNamed("Llama 4 Maverick")?.getAttribute("aria-current")).toBe("true");
@@ -128,7 +132,7 @@ describe("ModelPicker", () => {
 	it("filters live by name and description", async () => {
 		const onclose = vi.fn();
 		setPage({});
-		mount(onclose);
+		await mount(onclose);
 
 		await vi.waitFor(() => expect(rowNamed("Llama 4 Maverick")).not.toBeNull());
 
@@ -146,7 +150,7 @@ describe("ModelPicker", () => {
 	it("shows the quiet empty state for a miss, and clearing restores the list", async () => {
 		const onclose = vi.fn();
 		setPage({});
-		mount(onclose);
+		await mount(onclose);
 
 		await vi.waitFor(() => expect(rowNamed("Llama 4 Maverick")).not.toBeNull());
 
@@ -169,7 +173,7 @@ describe("ModelPicker", () => {
 	it("choosing a model sets what the new chat starts on and closes", async () => {
 		const onclose = vi.fn();
 		setPage({});
-		const { instantSet } = mount(onclose);
+		const { instantSet } = await mount(onclose);
 
 		await vi.waitFor(() => expect(rowNamed("Qwen 3 Coder")).not.toBeNull());
 		rowNamed("Qwen 3 Coder")?.click();
@@ -182,7 +186,7 @@ describe("ModelPicker", () => {
 	it("closes on Escape from inside the search, as before", async () => {
 		const onclose = vi.fn();
 		setPage({ params: { id: "conv-1" } });
-		mount(onclose);
+		await mount(onclose);
 
 		await vi.waitFor(() => expect(rowNamed("Llama 4 Maverick")).not.toBeNull());
 		// Dispatched on the input, not on window: the point is that a keydown
@@ -211,7 +215,7 @@ describe("ModelPicker with custom models", () => {
 			customBase: { id: "test/llama-4", displayName: "Llama 4 Maverick" },
 		};
 		const { context } = settingsContext();
-		renderWithApp(
+		await renderWithApp(
 			ModelPicker,
 			{ models: [...MODELS, custom], currentModel: MODELS[0], onclose: vi.fn() } as never,
 			{

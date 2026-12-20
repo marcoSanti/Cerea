@@ -145,7 +145,7 @@ const list = async (locals: App.Locals, query = "") => {
 	return ((await response.json()) as { data: { id: string; manageable: boolean }[] }).data;
 };
 
-describe.sequential("a deployment connector is read-only outside Admin", () => {
+describe("a deployment connector is read-only outside Admin", { concurrent: false }, () => {
 	it("is not manageable in Resources for an administrator, and is in the admin listing", async () => {
 		const person = await createTestUser();
 		const id = await seed(person, {});
@@ -197,7 +197,7 @@ describe.sequential("a deployment connector is read-only outside Admin", () => {
 	});
 });
 
-describe.sequential("an administrator edits a connector", () => {
+describe("an administrator edits a connector", { concurrent: false }, () => {
 	it("saves name, address, description and a new key, and clears the description", async () => {
 		const person = await createTestUser();
 		const id = await seed(person, { description: "Old." });
@@ -266,7 +266,7 @@ describe.sequential("an administrator edits a connector", () => {
 	});
 });
 
-describe.sequential("adding a connector lists its tools", () => {
+describe("adding a connector lists its tools", { concurrent: false }, () => {
 	const add = (person: TestUser, body: Record<string, unknown>) =>
 		create({
 			locals: withToken(person),
@@ -314,7 +314,7 @@ describe.sequential("adding a connector lists its tools", () => {
 	});
 });
 
-describe.sequential("a failed check keeps what the last good one found", () => {
+describe("a failed check keeps what the last good one found", { concurrent: false }, () => {
 	it("keeps the stored tools and only records the error", async () => {
 		const person = await createTestUser();
 		const id = await seed(person, { tools: [{ name: "echo" }], tokenSealed: seal("wrong") });
@@ -336,7 +336,7 @@ describe.sequential("a failed check keeps what the last good one found", () => {
 	});
 });
 
-describe.sequential("the wait of an automatic check is capped", () => {
+describe("the wait of an automatic check is capped", { concurrent: false }, () => {
 	it("gives the listing 10 s on add and on a key change, and the default on the Check button", async () => {
 		const person = await createTestUser();
 		stubAdminGateway(person.user._id);
@@ -366,7 +366,7 @@ describe.sequential("the wait of an automatic check is capped", () => {
 	});
 });
 
-describe.sequential("an OAuth deployment connector can be repaired from Admin", () => {
+describe("an OAuth deployment connector can be repaired from Admin", { concurrent: false }, () => {
 	const oauth = (host: string) => ({
 		issuer: `https://${host}`,
 		authorizationEndpoint: `https://${host}/authorize`,
@@ -440,59 +440,63 @@ describe.sequential("an OAuth deployment connector can be repaired from Admin", 
 	});
 });
 
-describe.sequential("what a person who is not an administrator sees of a deployment row", () => {
-	const SECRET_URL = "https://api.example.test/mcp?apiKey=SECRET123";
+describe(
+	"what a person who is not an administrator sees of a deployment row",
+	{ concurrent: false },
+	() => {
+		const SECRET_URL = "https://api.example.test/mcp?apiKey=SECRET123";
 
-	it("gets the address without its query and a generic error; the administrator's screen and an owner get the stored ones", async () => {
-		const person = await createTestUser();
-		const reader = await createTestUser();
-		await seed(person, {
-			url: SECRET_URL,
-			lastError: "upstream said: GET /mcp?apiKey=SECRET123 refused",
-			tools: [],
+		it("gets the address without its query and a generic error; the administrator's screen and an owner get the stored ones", async () => {
+			const person = await createTestUser();
+			const reader = await createTestUser();
+			await seed(person, {
+				url: SECRET_URL,
+				lastError: "upstream said: GET /mcp?apiKey=SECRET123 refused",
+				tools: [],
+			});
+			const mine = await seed(reader, {
+				scope: "user",
+				url: SECRET_URL,
+				lastError: "own failure ?apiKey=SECRET123",
+			});
+
+			const asReader = await list(reader.locals);
+			const shared = asReader.find((c) => (c as { scope?: string }).scope === "deployment") as
+				{ url: string; lastError?: string } | undefined;
+			expect(shared?.url).toBe("https://api.example.test/mcp");
+			expect(shared?.lastError).toBe("Could not list its tools");
+			expect(JSON.stringify(asReader.filter((c) => c.id !== mine.toString()))).not.toContain(
+				"SECRET123"
+			);
+			// The owner sees their own row as stored.
+			const own = asReader.find((c) => c.id === mine.toString()) as unknown as {
+				url: string;
+				lastError?: string;
+			};
+			expect(own.url).toBe(SECRET_URL);
+			expect(own.lastError).toContain("own failure");
+
+			// An administrator in Resources is not on the Admin screen: redacted too.
+			stubAdminGateway(person.user._id);
+			const inWorkspace = (await list(withToken(person))) as unknown as {
+				url: string;
+				scope: string;
+			}[];
+			expect(inWorkspace.find((c) => c.scope === "deployment")?.url).toBe(
+				"https://api.example.test/mcp"
+			);
+			// On the Admin screen: as stored.
+			const onAdmin = (await list(withToken(person), "?admin=1")) as unknown as {
+				url: string;
+				scope: string;
+				lastError?: string;
+			}[];
+			const adminRow = onAdmin.find((c) => c.scope === "deployment");
+			expect(adminRow?.url).toBe(SECRET_URL);
+			expect(adminRow?.lastError).toContain("SECRET123");
 		});
-		const mine = await seed(reader, {
-			scope: "user",
-			url: SECRET_URL,
-			lastError: "own failure ?apiKey=SECRET123",
-		});
-
-		const asReader = await list(reader.locals);
-		const shared = asReader.find((c) => (c as { scope?: string }).scope === "deployment") as
-			{ url: string; lastError?: string } | undefined;
-		expect(shared?.url).toBe("https://api.example.test/mcp");
-		expect(shared?.lastError).toBe("Could not list its tools");
-		expect(JSON.stringify(asReader.filter((c) => c.id !== mine.toString()))).not.toContain(
-			"SECRET123"
-		);
-		// The owner sees their own row as stored.
-		const own = asReader.find((c) => c.id === mine.toString()) as unknown as {
-			url: string;
-			lastError?: string;
-		};
-		expect(own.url).toBe(SECRET_URL);
-		expect(own.lastError).toContain("own failure");
-
-		// An administrator in Resources is not on the Admin screen: redacted too.
-		stubAdminGateway(person.user._id);
-		const inWorkspace = (await list(withToken(person))) as unknown as {
-			url: string;
-			scope: string;
-		}[];
-		expect(inWorkspace.find((c) => c.scope === "deployment")?.url).toBe(
-			"https://api.example.test/mcp"
-		);
-		// On the Admin screen: as stored.
-		const onAdmin = (await list(withToken(person), "?admin=1")) as unknown as {
-			url: string;
-			scope: string;
-			lastError?: string;
-		}[];
-		const adminRow = onAdmin.find((c) => c.scope === "deployment");
-		expect(adminRow?.url).toBe(SECRET_URL);
-		expect(adminRow?.lastError).toContain("SECRET123");
-	});
-});
+	}
+);
 
 describe("the assistant's line for a connector with no stored tools", () => {
 	it("says the tools have not been checked", () => {

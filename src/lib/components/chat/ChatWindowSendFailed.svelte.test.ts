@@ -2,7 +2,7 @@ import ChatWindow from "./ChatWindow.svelte";
 import { renderWithApp } from "../__tests__/renderWithApp";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { writable } from "svelte/store";
-import { page as browserPage } from "@vitest/browser/context";
+import { page as browserPage } from "vitest/browser";
 import { CONVERSATIONS_CONTEXT_KEY } from "$lib/stores/conversations.svelte";
 import { sidePane } from "$lib/stores/sidePane.svelte";
 
@@ -139,7 +139,7 @@ describe("a chat whose model was removed", () => {
 			browserPage as unknown as { viewport: (w: number, h: number) => Promise<void> }
 		).viewport(1280, 800);
 		localStorage.removeItem("cerea:model-retired-seen:conv-retired");
-		const screen = renderWithApp(
+		const screen = await renderWithApp(
 			ChatWindow,
 			{
 				messages: [],
@@ -179,7 +179,7 @@ describe("the desktop chat header", () => {
 		await (
 			browserPage as unknown as { viewport: (w: number, h: number) => Promise<void> }
 		).viewport(1440, 900);
-		const screen = renderWithApp(
+		const screen = await renderWithApp(
 			ChatWindow,
 			{
 				messages: [],

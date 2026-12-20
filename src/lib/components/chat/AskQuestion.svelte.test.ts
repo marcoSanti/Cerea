@@ -65,8 +65,8 @@ const button = (el: HTMLElement, label: string) =>
 	[...el.querySelectorAll("button")].find((b) => (b.textContent ?? "").trim().startsWith(label));
 
 describe("a question from the assistant", () => {
-	it("puts every option one click away, with no dropdown to open", () => {
-		const { baseElement } = mount([ask("q1", "Which database?")]);
+	it("puts every option one click away, with no dropdown to open", async () => {
+		const { baseElement } = await mount([ask("q1", "Which database?")]);
 		expect(baseElement.querySelector("select")).toBeNull();
 		// Two options plus "Something else…".
 		expect(rows(baseElement)).toHaveLength(3);
@@ -74,7 +74,7 @@ describe("a question from the assistant", () => {
 	});
 
 	it("asks them one at a time rather than as a form", async () => {
-		const { baseElement } = mount([ask("q1", "Which database?"), ask("q2", "Which host?")]);
+		const { baseElement } = await mount([ask("q1", "Which database?"), ask("q2", "Which host?")]);
 
 		expect(baseElement.textContent).toContain("Which database?");
 		expect(baseElement.textContent).not.toContain("Which host?");
@@ -87,7 +87,7 @@ describe("a question from the assistant", () => {
 	});
 
 	it("sends each answer under its own question", async () => {
-		const { baseElement } = mount([ask("q1", "Which database?"), ask("q2", "Which host?")]);
+		const { baseElement } = await mount([ask("q1", "Which database?"), ask("q2", "Which host?")]);
 		rowFor(baseElement, "Postgres")?.click();
 		await vi.waitFor(() => expect(baseElement.textContent).toContain("Which host?"));
 		rowFor(baseElement, "Mongo")?.click();
@@ -100,7 +100,7 @@ describe("a question from the assistant", () => {
 	// Rendered one per test: two mounts share a document, so the helpers would find the
 	// first panel's controls.
 	it("keeps a single-pick question to one answer", async () => {
-		const { baseElement } = mount([ask("q1", "Which database?")]);
+		const { baseElement } = await mount([ask("q1", "Which database?")]);
 		rowFor(baseElement, "Postgres")?.click();
 		rowFor(baseElement, "Mongo")?.click();
 		button(baseElement, "Send")?.click();
@@ -109,7 +109,7 @@ describe("a question from the assistant", () => {
 	});
 
 	it("keeps every pick when the question allows more than one", async () => {
-		const { baseElement } = mount([ask("q1", "Which databases?", { multiple: true })]);
+		const { baseElement } = await mount([ask("q1", "Which databases?", { multiple: true })]);
 		rowFor(baseElement, "Postgres")?.click();
 		rowFor(baseElement, "Mongo")?.click();
 		button(baseElement, "Send")?.click();
@@ -118,7 +118,7 @@ describe("a question from the assistant", () => {
 	});
 
 	it("moves on by itself once a single-answer question is answered", async () => {
-		const { baseElement } = mount([ask("q1", "Which database?"), ask("q2", "Which host?")]);
+		const { baseElement } = await mount([ask("q1", "Which database?"), ask("q2", "Which host?")]);
 		expect(button(baseElement, "Next")).toBeUndefined();
 
 		rowFor(baseElement, "Postgres")?.click();
@@ -126,7 +126,7 @@ describe("a question from the assistant", () => {
 	});
 
 	it("advances again when an earlier answer is changed", async () => {
-		const { baseElement } = mount([ask("q1", "Which database?"), ask("q2", "Which host?")]);
+		const { baseElement } = await mount([ask("q1", "Which database?"), ask("q2", "Which host?")]);
 		rowFor(baseElement, "Postgres")?.click();
 		await vi.waitFor(() => expect(baseElement.textContent).toContain("Which host?"));
 
@@ -138,7 +138,7 @@ describe("a question from the assistant", () => {
 	});
 
 	it("never sends on its own, however the last question is answered", async () => {
-		const { baseElement } = mount([ask("q1", "Which database?")]);
+		const { baseElement } = await mount([ask("q1", "Which database?")]);
 		rowFor(baseElement, "Postgres")?.click();
 
 		await new Promise((resolve) => setTimeout(resolve, 50));
@@ -147,7 +147,7 @@ describe("a question from the assistant", () => {
 	});
 
 	it("still asks for Next when one click cannot finish the question", async () => {
-		const { baseElement } = mount([
+		const { baseElement } = await mount([
 			ask("q1", "Which databases?", { multiple: true }),
 			ask("q2", "Which host?"),
 		]);
@@ -161,7 +161,7 @@ describe("a question from the assistant", () => {
 	});
 
 	it("refuses to send the last question unanswered", async () => {
-		const { baseElement } = mount([ask("q1", "Which database?")]);
+		const { baseElement } = await mount([ask("q1", "Which database?")]);
 		button(baseElement, "Send")?.click();
 
 		await vi.waitFor(() => expect(baseElement.textContent).toContain("Pick an option"));
@@ -169,7 +169,7 @@ describe("a question from the assistant", () => {
 	});
 
 	it("takes an answer nobody offered", async () => {
-		const { baseElement } = mount([ask("q1", "Which database?")]);
+		const { baseElement } = await mount([ask("q1", "Which database?")]);
 		rowFor(baseElement, "Something else")?.click();
 
 		await vi.waitFor(() => expect(baseElement.querySelector('input[type="text"]')).not.toBeNull());
@@ -185,7 +185,7 @@ describe("a question from the assistant", () => {
 	});
 
 	it("suppresses the browser's own focus outline, as every other input here does", async () => {
-		const { baseElement } = mount([ask("q1", "Which database?")]);
+		const { baseElement } = await mount([ask("q1", "Which database?")]);
 		rowFor(baseElement, "Something else")?.click();
 		await vi.waitFor(() => expect(baseElement.querySelector('input[type="text"]')).not.toBeNull());
 
@@ -195,7 +195,7 @@ describe("a question from the assistant", () => {
 	});
 
 	it("keeps the row under the options the same height throughout", async () => {
-		const { baseElement } = mount([ask("q1", "Which database?"), ask("q2", "Which host?")]);
+		const { baseElement } = await mount([ask("q1", "Which database?"), ask("q2", "Which host?")]);
 		const barHeight = () =>
 			(baseElement.querySelector("div.mt-2.flex") as HTMLElement).getBoundingClientRect().height;
 
@@ -208,7 +208,7 @@ describe("a question from the assistant", () => {
 	});
 
 	it("lets the user decline without answering", async () => {
-		const { baseElement } = mount([ask("q1", "Which database?")]);
+		const { baseElement } = await mount([ask("q1", "Which database?")]);
 		button(baseElement, "Skip")?.click();
 
 		await vi.waitFor(() => expect(sent).toHaveLength(1));
@@ -228,7 +228,7 @@ describe("a late re-render of the same question", () => {
 	});
 
 	it("keeps the picked option and the typed text when the card itself gets a new request object", async () => {
-		const screen = render(AskQuestion, { conversationId: "abc", request: fresh() });
+		const screen = await render(AskQuestion, { conversationId: "abc", request: fresh() });
 		const el = screen.baseElement;
 		need(rowFor(el, "Something else")).click();
 		await vi.waitFor(() => expect(el.querySelector("input")).not.toBeNull());
@@ -241,7 +241,7 @@ describe("a late re-render of the same question", () => {
 	});
 
 	it("keeps the pick and the typed text when the card is remounted for the same question", async () => {
-		const first = render(AskQuestion, { conversationId: "abc", request: fresh() });
+		const first = await render(AskQuestion, { conversationId: "abc", request: fresh() });
 		need(rowFor(first.baseElement, "Something else")).click();
 		await vi.waitFor(() => expect(first.baseElement.querySelector("input")).not.toBeNull());
 		const typed = need(first.baseElement.querySelector("input"));
@@ -251,7 +251,7 @@ describe("a late re-render of the same question", () => {
 
 		// The pending-question store can drop and re-add the question while the message
 		// list re-renders, which unmounts the card and mounts a new one for the same id.
-		const second = render(AskQuestion, { conversationId: "abc", request: fresh() });
+		const second = await render(AskQuestion, { conversationId: "abc", request: fresh() });
 		const el = second.baseElement;
 		await vi.waitFor(() => expect(el.querySelector("input")).not.toBeNull());
 		expect(need(el.querySelector("input")).value).toBe("Surreal");
@@ -260,16 +260,16 @@ describe("a late re-render of the same question", () => {
 	});
 
 	it("starts clean for a different question", async () => {
-		const first = render(AskQuestion, { conversationId: "abc", request: fresh() });
+		const first = await render(AskQuestion, { conversationId: "abc", request: fresh() });
 		need(rowFor(first.baseElement, "Mongo")).click();
 		await first.unmount();
 		const other = { ...fresh(), elicitationId: "33333333-3333-4333-8333-333333333333" };
-		const second = render(AskQuestion, { conversationId: "abc", request: other });
+		const second = await render(AskQuestion, { conversationId: "abc", request: other });
 		expect(need(rowFor(second.baseElement, "Mongo")).getAttribute("aria-pressed")).toBe("false");
 	});
 
 	it("can be minimized so the question stops hiding the transcript", async () => {
-		const { baseElement } = mount([ask("q1", "Which database?")]);
+		const { baseElement } = await mount([ask("q1", "Which database?")]);
 		expect(baseElement.textContent).toContain("Relational.");
 		const byLabel = (label: string) =>
 			need(
@@ -296,14 +296,14 @@ describe("a catch-all the agent offered itself", () => {
 			],
 		});
 
-	it("shows exactly one free-text choice", () => {
-		const { baseElement } = mount([withCatchAll()]);
+	it("shows exactly one free-text choice", async () => {
+		const { baseElement } = await mount([withCatchAll()]);
 		const catchAlls = rows(baseElement).filter((b) => /something else/i.test(b.textContent ?? ""));
 		expect(catchAlls).toHaveLength(1);
 	});
 
 	it("still sends what the person types through that choice", async () => {
-		const { baseElement } = mount([withCatchAll()]);
+		const { baseElement } = await mount([withCatchAll()]);
 		const catchAll = rows(baseElement).find((b) => /something else/i.test(b.textContent ?? ""));
 		need(catchAll).click();
 		await vi.waitFor(() => expect(baseElement.querySelector("input")).not.toBeNull());

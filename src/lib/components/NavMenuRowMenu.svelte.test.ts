@@ -1,6 +1,6 @@
 import NavMenu from "./NavMenu.svelte";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 import { ACTIVE_GENERATIONS_CONTEXT_KEY } from "$lib/stores/activeGenerations.svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -33,7 +33,7 @@ describe("the sidebar row menu keeps its chat when the list re-sorts", () => {
 
 	it("deletes the chat the menu was opened on, and the confirmation names it", async () => {
 		const deleted: string[] = [];
-		const props = (conversations: ReturnType<typeof chat>[]) =>
+		const props = (conversations: Awaited<ReturnType<typeof chat>>[]) =>
 			({
 				conversations,
 				user: { username: "ada" },
@@ -46,7 +46,7 @@ describe("the sidebar row menu keeps its chat when the list re-sorts", () => {
 			chat("x", "Xray chat", 3 * DAY),
 			chat("z", "Zulu chat", 4 * DAY),
 		];
-		const view = renderWithApp(NavMenu, props(before), {
+		const view = await renderWithApp(NavMenu, props(before), {
 			page: { data: { models: [] } },
 			baseElement: host,
 			context: new Map<unknown, unknown>([[ACTIVE_GENERATIONS_CONTEXT_KEY, { has: () => false }]]),

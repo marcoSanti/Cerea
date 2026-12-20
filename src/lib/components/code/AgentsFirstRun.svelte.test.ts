@@ -12,14 +12,14 @@ vi.mock("$lib/codeApi", async (importOriginal) => ({
 
 describe("the Agents first screen with no computer", () => {
 	it("explains what an agent is and offers one step", async () => {
-		const screen = renderWithApp(AgentsFirstRun, {});
+		const screen = await renderWithApp(AgentsFirstRun, {});
 		await expect.element(screen.getByText("Agents work on your computer")).toBeVisible();
 		await expect.element(screen.getByText(/asks you before anything that matters/)).toBeVisible();
 		await expect.element(screen.getByRole("button", { name: "Pair a computer" })).toBeVisible();
 	});
 
 	it("opens the pair dialog from the button", async () => {
-		const screen = renderWithApp(
+		const screen = await renderWithApp(
 			AgentsFirstRun,
 			{},
 			{

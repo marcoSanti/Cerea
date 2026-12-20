@@ -11,7 +11,7 @@ const noticeText = () =>
 describe("SilenceNotice", () => {
 	it("says nothing until the stream has been quiet for 20 s, then counts, and clears on new output", async () => {
 		vi.useFakeTimers();
-		const { rerender } = renderWithApp(SilenceNotice, { signature: 1, active: true });
+		const { rerender } = await renderWithApp(SilenceNotice, { signature: 1, active: true });
 		await vi.advanceTimersByTimeAsync(10_000);
 		expect(noticeText()).toBe("");
 
@@ -30,7 +30,7 @@ describe("SilenceNotice", () => {
 
 	it("shows nothing when the turn is not running", async () => {
 		vi.useFakeTimers();
-		renderWithApp(SilenceNotice, { signature: 1, active: false });
+		await renderWithApp(SilenceNotice, { signature: 1, active: false });
 		await vi.advanceTimersByTimeAsync(120_000);
 		flushSync();
 		expect(noticeText()).toBe("");

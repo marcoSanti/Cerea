@@ -1,6 +1,6 @@
 import ChatToolApprovalSection from "./ChatToolApprovalSection.svelte";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("$env/dynamic/public", () => ({ env: { PUBLIC_APP_NAME: "chat-ui" } }));
@@ -39,7 +39,7 @@ afterEach(() => {
 describe("Administration -> Assistant -> Tool approvals in chat (ADR 0147)", () => {
 	it("starts on Allow and shows no reviewer settings", async () => {
 		stub();
-		renderWithApp(ChatToolApprovalSection, {});
+		await renderWithApp(ChatToolApprovalSection, {});
 		await expect.element(page.getByTestId("chat-tools-allow")).toBeChecked();
 		expect(document.querySelector('[data-testid="chat-tools-model"]')).toBeNull();
 		expect(document.querySelector('[data-testid="chat-tools-instructions"]')).toBeNull();
@@ -48,10 +48,10 @@ describe("Administration -> Assistant -> Tool approvals in chat (ADR 0147)", () 
 
 	it("shows the model, threshold and policy for Auto, and saves them", async () => {
 		stub();
-		renderWithApp(ChatToolApprovalSection, {});
+		await renderWithApp(ChatToolApprovalSection, {});
 		await page.getByTestId("chat-tools-auto").click();
 		await expect.element(page.getByTestId("chat-tools-model")).toBeVisible();
-		await expect.element(page.getByTestId("chat-tools-frame-top")).toHaveTextContent("Policy:");
+		await expect.element(page.getByTestId("chat-tools-frame-top")).toMatchTextContent("Policy:");
 		await page.getByTestId("chat-tools-model").selectOptions("judge");
 		await page.getByTestId("chat-tools-save").click();
 		await vi.waitFor(() => expect(calls.some((c) => c.init?.method === "PUT")).toBe(true));

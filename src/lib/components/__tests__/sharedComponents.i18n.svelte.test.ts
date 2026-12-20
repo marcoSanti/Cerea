@@ -32,30 +32,30 @@ const hasStray = () => expect(unbracketedWords(DATA)).toEqual([]);
 describe("shared components, in the pseudo-locale", () => {
 	it("the chat dialogs", async () => {
 		const screens = [
-			render(DeleteConversationModal, { open: true, title: "Holiday plans" }),
-			render(EditConversationModal, { open: true, title: "Holiday plans" }),
-			render(ExternalLinkModal, { url: new URL("https://example.com/x") }),
+			await render(DeleteConversationModal, { open: true, title: "Holiday plans" }),
+			await render(EditConversationModal, { open: true, title: "Holiday plans" }),
+			await render(ExternalLinkModal, { url: new URL("https://example.com/x") }),
 		];
 		await expect.element(screens[0].getByText("Holiday plans")).toBeVisible();
 		hasStray();
 	});
 
 	it("the buttons", async () => {
-		render(RetryBtn, {});
-		render(StopGeneratingBtn, {});
-		render(UpdateBanner, { show: true });
-		render(MoveMenu, {
+		await render(RetryBtn, {});
+		await render(StopGeneratingBtn, {});
+		await render(UpdateBanner, { show: true });
+		await render(MoveMenu, {
 			label: "Holiday plans",
 			onmove: () => {},
 			onremove: () => {},
 			ondelete: () => {},
 		});
-		render(FileDrop, { files: [new File(["x"], "notes.txt")], maxBytes: 5 * 1024 * 1024 });
+		await render(FileDrop, { files: [new File(["x"], "notes.txt")], maxBytes: 5 * 1024 * 1024 });
 		hasStray();
 	});
 
 	it("the model picker", async () => {
-		render(ModelPickerDialog, {
+		await render(ModelPickerDialog, {
 			models: [
 				{ id: "a", name: "Model A", baseName: "Base", description: "Mine" },
 				{ id: "b", name: "Model B" },
@@ -71,7 +71,7 @@ describe("shared components, in the pseudo-locale", () => {
 	});
 
 	it("the sidebar footer", async () => {
-		const footer = renderWithApp(NavFooter, { user: { username: "alice" } } as never);
+		const footer = await renderWithApp(NavFooter, { user: { username: "alice" } } as never);
 		// The menu's items are the footer's words: open it.
 		await footer.getByTestId("user-menu-button").click();
 		hasStray();

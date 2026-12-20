@@ -3,7 +3,7 @@
  * console link as a small button at the end of the title row.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 
 import Layout from "./+layout.svelte";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
@@ -27,7 +27,7 @@ const tabs = () =>
 
 describe("Administration tabs", () => {
 	it("are eight, in order, each at its own address", async () => {
-		renderWithApp(Layout, { data: admin, children: (() => {}) as never } as never, {
+		await renderWithApp(Layout, { data: admin, children: (() => {}) as never } as never, {
 			page: { url: "http://localhost:3000/admin/web", data: {} },
 		});
 		await expect.element(page.getByRole("link", { name: "Web" })).toBeVisible();
@@ -44,7 +44,7 @@ describe("Administration tabs", () => {
 	});
 
 	it("drop Knowledge, and only it, when the pipeline is off", async () => {
-		renderWithApp(Layout, { data: admin, children: (() => {}) as never } as never, {
+		await renderWithApp(Layout, { data: admin, children: (() => {}) as never } as never, {
 			page: { url: "http://localhost:3000/admin/web", data: { knowledgeEnabled: false } },
 		});
 		await expect.element(page.getByRole("link", { name: "Web" })).toBeVisible();
@@ -60,17 +60,17 @@ describe("Administration tabs", () => {
 	});
 
 	it("offer the console as a button named by the full sentence, only when enabled", async () => {
-		renderWithApp(Layout, { data: admin, children: (() => {}) as never } as never, {
+		await renderWithApp(Layout, { data: admin, children: (() => {}) as never } as never, {
 			page: { url: "http://localhost:3000/admin/web", data: { consoleEnabled: true } },
 		});
 		const link = page.getByRole("link", {
 			name: "Manage providers, models, limits and users in the console",
 		});
-		await expect.element(link).toHaveTextContent("Console");
+		await expect.element(link).toMatchTextContent("Console");
 		await expect.element(link).toHaveAttribute("href", "/console");
 		document.body.innerHTML = "";
 
-		renderWithApp(Layout, { data: admin, children: (() => {}) as never } as never, {
+		await renderWithApp(Layout, { data: admin, children: (() => {}) as never } as never, {
 			page: { url: "http://localhost:3000/admin/web", data: {} },
 		});
 		await expect.element(page.getByRole("link", { name: "Web" })).toBeVisible();

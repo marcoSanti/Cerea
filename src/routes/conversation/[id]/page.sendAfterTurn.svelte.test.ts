@@ -2,7 +2,7 @@ import ConversationPage from "./+page.svelte";
 import { renderWithApp, appNavigation, setPage } from "$lib/components/__tests__/renderWithApp";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { writable } from "svelte/store";
-import { page as browserPage } from "@vitest/browser/context";
+import { page as browserPage } from "vitest/browser";
 import { newConversationsStore, CONVERSATIONS_CONTEXT_KEY } from "$lib/stores/conversations.svelte";
 import {
 	ActiveGenerationsStore,
@@ -161,7 +161,7 @@ async function mount() {
 	const store = newConversationsStore();
 	store.prepend({ id: "c1", title: "Chat", model: "m", updatedAt: new Date() });
 	const settings = writable({ directPaste: false, activeModel: "m" });
-	const screen = renderWithApp(ConversationPage, { data: dataFor(serverTree()) } as never, {
+	const screen = await renderWithApp(ConversationPage, { data: dataFor(serverTree()) } as never, {
 		page: { params: { id: "c1" }, route: { id: "/conversation/[id]" }, data: {} },
 		context: new Map<unknown, unknown>([
 			["settings", settings],

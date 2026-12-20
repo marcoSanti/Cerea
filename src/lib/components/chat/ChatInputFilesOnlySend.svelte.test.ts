@@ -10,9 +10,9 @@ vi.mock("$env/dynamic/public", () => ({
 
 const settingsContext = new Map<string, unknown>([["settings", writable({ activeModel: "m" })]]);
 
-function pressEnter(files: File[]) {
+async function pressEnter(files: File[]) {
 	const onsubmit = vi.fn();
-	const screen = renderWithApp(
+	const screen = await renderWithApp(
 		ChatInput,
 		{ placeholder: "Ask anything", value: "", files, onsubmit },
 		{
@@ -30,14 +30,16 @@ function pressEnter(files: File[]) {
 
 describe("Enter with attachments only", () => {
 	it("submits when a file is attached and the text is empty", async () => {
-		const { onsubmit, screen } = pressEnter([new File(["x"], "a.txt", { type: "text/plain" })]);
+		const { onsubmit, screen } = await pressEnter([
+			new File(["x"], "a.txt", { type: "text/plain" }),
+		]);
 		await tick();
 		expect(onsubmit).toHaveBeenCalledTimes(1);
 		screen.unmount();
 	});
 
 	it("does not submit when there is neither text nor a file", async () => {
-		const { onsubmit, screen } = pressEnter([]);
+		const { onsubmit, screen } = await pressEnter([]);
 		await tick();
 		expect(onsubmit).not.toHaveBeenCalled();
 		screen.unmount();

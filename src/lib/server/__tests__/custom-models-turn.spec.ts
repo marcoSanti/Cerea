@@ -128,7 +128,7 @@ async function send(conv: Conversation, locals: App.Locals, prompt = "hello") {
 	for (;;) if ((await reader.read()).done) break;
 }
 
-describe.sequential("a turn on a custom model", () => {
+describe("a turn on a custom model", { concurrent: false }, () => {
 	it("goes upstream on the base model, and the custom id appears nowhere in the request", async () => {
 		const { conv, locals } = await setup({});
 		await send(conv, locals);
@@ -201,7 +201,7 @@ describe.sequential("a turn on a custom model", () => {
 	});
 });
 
-describe.sequential("internal completions are not chat turns", () => {
+describe("internal completions are not chat turns", { concurrent: false }, () => {
 	it("titles on the base model with none of the person's prompts", async () => {
 		const { conv, locals } = await setup({
 			global: "GLOBAL PROMPT",
@@ -219,7 +219,7 @@ describe.sequential("internal completions are not chat turns", () => {
 	});
 });
 
-describe.sequential("when the custom model or its base is gone", () => {
+describe("when the custom model or its base is gone", { concurrent: false }, () => {
 	it("falls back to the deployment default, without the deleted model's prompt, instead of failing", async () => {
 		const { conv, locals, customId } = await setup({ global: "GLOBAL PROMPT" });
 		await collections.customModels.deleteOne({ _id: customId });
@@ -254,7 +254,7 @@ describe.sequential("when the custom model or its base is gone", () => {
 	});
 });
 
-describe.sequential("starting a conversation", () => {
+describe("starting a conversation", { concurrent: false }, () => {
 	const create = (locals: App.Locals, payload: Record<string, unknown>) =>
 		createConversation({
 			locals,

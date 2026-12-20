@@ -3,7 +3,7 @@ import ArtifactPanel from "./ArtifactPanel.svelte";
 import ArtifactCard from "./ArtifactCard.svelte";
 import { renderWithApp } from "../__tests__/renderWithApp";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { page as browserPage } from "@vitest/browser/context";
+import { page as browserPage } from "vitest/browser";
 import { sidePane } from "$lib/stores/sidePane.svelte";
 import { MessageUpdateType, type MessageArtifactDraftUpdate } from "$lib/types/MessageUpdate";
 import type { ArtifactRegistry, ArtifactVersion } from "$lib/utils/artifacts";
@@ -116,7 +116,7 @@ describe("inline artifacts: the tab follows completion", () => {
 	it("a react version shows code while streaming and previews once its content completes", async () => {
 		const source = "export default () => <p>Hi</p>";
 		sidePane.openArtifact("app");
-		const screen = mountPanel({
+		const screen = await mountPanel({
 			registry: registryWith(
 				version({ identifier: "app", type: "react", content: source, complete: false })
 			),
@@ -147,7 +147,7 @@ describe("inline artifacts: the tab follows completion", () => {
 		const source = "export default () => <p>Hi</p>";
 		sidePane.openArtifact("app");
 		sidePane.selectTab("code");
-		const screen = mountPanel({
+		const screen = await mountPanel({
 			registry: registryWith(
 				version({ identifier: "app", type: "react", content: source, complete: false })
 			),
@@ -171,7 +171,7 @@ describe("inline artifacts: the tab follows completion", () => {
 
 	it("a markdown version already previews while it streams", async () => {
 		sidePane.openArtifact("notes");
-		const screen = mountPanel({
+		const screen = await mountPanel({
 			registry: registryWith(
 				version({
 					identifier: "notes",
@@ -200,7 +200,7 @@ describe("inline artifacts: the live preview is throttled", () => {
 			loading: true,
 			drafts: [],
 		});
-		const screen = renderWithApp(ArtifactPanel, props("<svg><circle r='1'/></svg>"), {
+		const screen = await renderWithApp(ArtifactPanel, props("<svg><circle r='1'/></svg>"), {
 			page: pageOverrides,
 		});
 		await advance(0);
@@ -238,7 +238,9 @@ describe("inline artifacts: the live preview is throttled", () => {
 			loading: true,
 			drafts: [],
 		});
-		const screen = renderWithApp(ArtifactPanel, props("<h1>Hi</h1>"), { page: pageOverrides });
+		const screen = await renderWithApp(ArtifactPanel, props("<h1>Hi</h1>"), {
+			page: pageOverrides,
+		});
 		await advance(0);
 		// First paint (no script in the skeleton yet).
 		expect(previewSrcdoc(body(screen))).toContain("<h1>Hi</h1>");
@@ -299,7 +301,7 @@ describe("tool-mode drafts", () => {
 
 	it("a table draft shows code while its arguments stream and previews once they complete", async () => {
 		sidePane.openArtifact("sales");
-		const screen = mountPanel({
+		const screen = await mountPanel({
 			loading: true,
 			drafts: [draft({ artifactType: "table", title: "Sales", content: "month,amount" })],
 		});
@@ -334,7 +336,7 @@ describe("tool-mode drafts", () => {
 			content: csv,
 			contentComplete: true,
 		});
-		const screen = mountPanel({ loading: true, drafts: [done] });
+		const screen = await mountPanel({ loading: true, drafts: [done] });
 		await vi.waitFor(() => expect(body(screen).querySelector("table")).not.toBeNull());
 		const grid = body(screen).querySelector('[data-testid="table-grid"]');
 		await screen.getByRole("button", { name: "amount", exact: true }).click();
@@ -380,7 +382,7 @@ describe("tool-mode drafts", () => {
 
 	it("a markdown draft already previews while its arguments stream", async () => {
 		sidePane.openArtifact("notes");
-		const screen = mountPanel({
+		const screen = await mountPanel({
 			loading: true,
 			drafts: [draft({ identifier: "notes", artifactType: "markdown", content: "# Draft" })],
 		});
@@ -407,7 +409,7 @@ describe("tool-mode drafts", () => {
 
 	it("a code draft never previews, however complete its arguments are", async () => {
 		sidePane.openArtifact("script");
-		const screen = mountPanel({
+		const screen = await mountPanel({
 			loading: true,
 			drafts: [
 				draft({
@@ -426,7 +428,7 @@ describe("tool-mode drafts", () => {
 describe("interrupted artifacts", () => {
 	it("an interrupted version is not live: no generating shimmer, preview from its partial content", async () => {
 		sidePane.openArtifact("notes");
-		const screen = mountPanel({
+		const screen = await mountPanel({
 			registry: registryWith(
 				version({
 					identifier: "notes",
@@ -453,7 +455,7 @@ describe("interrupted artifacts", () => {
 		});
 		const registry = registryWith(v);
 		registry.byMessageOp.set(artifactOpKey("m1", 0), { identifier: "notes", version: 1 });
-		const screen = renderWithApp(
+		const screen = await renderWithApp(
 			ArtifactCard,
 			{
 				op: {
@@ -512,7 +514,9 @@ describe("html preview: errors reported while the version streams", () => {
 	it("promotes load errors received while incomplete when the same document completes", async () => {
 		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
 		sidePane.openArtifact("page");
-		const screen = renderWithApp(ArtifactPanel, htmlProps(HTML, false), { page: pageOverrides });
+		const screen = await renderWithApp(ArtifactPanel, htmlProps(HTML, false), {
+			page: pageOverrides,
+		});
 		await advance(0);
 		const before = previewSrcdoc(body(screen));
 		expect(before).toContain("boom at load");
@@ -532,7 +536,9 @@ describe("html preview: errors reported while the version streams", () => {
 	it("drops buffered errors from an earlier, different srcdoc", async () => {
 		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
 		sidePane.openArtifact("page");
-		const screen = renderWithApp(ArtifactPanel, htmlProps(HTML, false), { page: pageOverrides });
+		const screen = await renderWithApp(ArtifactPanel, htmlProps(HTML, false), {
+			page: pageOverrides,
+		});
 		await advance(0);
 		postIframeError(body(screen), "boom at load");
 		await advance(0);
@@ -551,7 +557,7 @@ describe("slides artifacts", () => {
 
 	it("shows the code while the deck streams and the slides once it completes, with the organisation default", async () => {
 		sidePane.openArtifact("deck");
-		const screen = mountPanel({
+		const screen = await mountPanel({
 			registry: registryWith(
 				version({
 					identifier: "deck",
@@ -585,7 +591,7 @@ describe("slides artifacts", () => {
 		await vi.waitFor(() => expect(previewSrcdoc(body(screen))).not.toBeNull(), { timeout: 10_000 });
 		const iframe = body(screen).querySelector("iframe")!;
 		expect(iframe.getAttribute("sandbox")).not.toContain("allow-same-origin");
-		await expect.element(screen.getByTestId("slides-counter")).toHaveTextContent("1 / 2");
+		await expect.element(screen.getByTestId("slides-counter")).toMatchTextContent("1 / 2");
 		// Download carries the Markdown, named .md
 		expect(screen.getByRole("button", { name: "Download deck.md" }).element()).toBeTruthy();
 	});

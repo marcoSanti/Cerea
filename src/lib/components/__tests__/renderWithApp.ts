@@ -7,7 +7,14 @@
  * renderWithApp(ToolUpdate, { tool }, { page: { data: { tools } } });
  * ```
  */
-import { render, type Component, type ComponentType, type Props } from "vitest-browser-svelte";
+import {
+	render,
+	type Component,
+	type ComponentImport,
+	type ComponentOptions,
+} from "vitest-browser-svelte";
+
+type Props<C extends Component> = NonNullable<ComponentOptions<C>["props"]>;
 
 import { getConfigManager } from "$lib/utils/PublicConfig.svelte";
 import { ARTIFACTS_CONTEXT_KEY, type ArtifactsContext } from "$lib/utils/artifactsContext";
@@ -39,17 +46,17 @@ export interface RenderWithAppOptions {
 	baseElement?: HTMLElement;
 }
 
-const rendered = new Set<{ unmount: () => void }>();
+const rendered = new Set<{ unmount: () => void | Promise<void> }>();
 
 /**
  * Unmounts everything `renderWithApp` mounted, so a component's poll or pending fetch ends with its
  * test. Call it in `afterEach` BEFORE `vi.unstubAllGlobals()`: an interval that outlives the test
  * would otherwise hit the real network once the fetch stub is gone.
  */
-export function unmountRendered() {
+export async function unmountRendered() {
 	for (const screen of rendered) {
 		try {
-			screen.unmount();
+			await screen.unmount();
 		} catch {
 			// already unmounted by the test
 		}
@@ -57,8 +64,8 @@ export function unmountRendered() {
 	rendered.clear();
 }
 
-export function renderWithApp<C extends Component>(
-	Component: ComponentType<C>,
+export async function renderWithApp<C extends Component>(
+	Component: ComponentImport<C>,
 	props?: Props<C>,
 	options: RenderWithAppOptions = {}
 ) {
@@ -71,7 +78,7 @@ export function renderWithApp<C extends Component>(
 	if (options.artifacts) context.set(ARTIFACTS_CONTEXT_KEY, options.artifacts);
 	if (options.context) for (const [key, value] of options.context) context.set(key, value);
 
-	const screen = render(Component, { props: props ?? ({} as Props<C>), context } as never, {
+	const screen = await render(Component, { props: props ?? ({} as Props<C>), context } as never, {
 		baseElement: options.baseElement,
 	});
 	rendered.add(screen);

@@ -1,6 +1,6 @@
 /** The past-chats index status, Reindex and Retry in the project settings. */
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 
 import ProjectPastChatsIndex from "./ProjectPastChatsIndex.svelte";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
@@ -46,7 +46,7 @@ describe("ProjectPastChatsIndex", () => {
 			canManage: true,
 			...MODELS,
 		};
-		mount();
+		await mount();
 		await expect.element(page.getByText("Failed (1)")).toBeVisible();
 		await expect.element(page.getByText(/usage allowance had run out/)).toBeVisible();
 		await page.getByRole("button", { name: "Retry" }).click();
@@ -67,7 +67,7 @@ describe("ProjectPastChatsIndex", () => {
 			canManage: false,
 			...MODELS,
 		};
-		mount();
+		await mount();
 		await expect.element(page.getByText("Searchable (5)")).toBeVisible();
 		expect(page.getByRole("button").elements()).toHaveLength(0);
 	});
@@ -91,7 +91,7 @@ describe("ProjectPastChatsIndex", () => {
 				return inner(url, init as never);
 			})
 		);
-		mount();
+		await mount();
 		await expect.element(page.getByText("Searchable (3)")).toBeVisible();
 		await page.getByRole("combobox").selectOptions("e5-large");
 		await expect
@@ -112,7 +112,7 @@ describe("ProjectPastChatsIndex", () => {
 			canManage: false,
 			...MODELS,
 		};
-		mount();
+		await mount();
 		await expect.element(page.getByText("bge-m3")).toBeVisible();
 		expect(page.getByRole("combobox").elements()).toHaveLength(0);
 	});
@@ -128,7 +128,7 @@ describe("ProjectPastChatsIndex", () => {
 			...MODELS,
 			embeddingModel: null,
 		};
-		mount();
+		await mount();
 		await expect.element(page.getByText("Not searchable yet")).toBeVisible();
 		await expect.element(page.getByRole("button", { name: "Reindex" })).toBeDisabled();
 	});
@@ -145,7 +145,7 @@ describe("ProjectPastChatsIndex", () => {
 			embeddingChosen: true,
 			embeddingModel: "e5-large",
 		};
-		mount(true);
+		await mount(true);
 		await expect
 			.element(page.getByText(/Members who can't use this model won't add their chats/))
 			.toBeVisible();
@@ -171,7 +171,7 @@ describe("ProjectPastChatsIndex", () => {
 				return inner(url, init as never);
 			})
 		);
-		mount();
+		await mount();
 		const select = page.getByRole("combobox", { name: "Search model" });
 		await expect.element(select).toHaveDisplayValue("Default (bge-m3)");
 		await select.selectOptions("e5-large");
@@ -190,7 +190,7 @@ describe("ProjectPastChatsIndex", () => {
 			canManage: true,
 			...MODELS,
 		};
-		renderWithApp(ProjectPastChatsIndex, {
+		await renderWithApp(ProjectPastChatsIndex, {
 			projectId: "691111111111111111111aaa",
 			enabled: false,
 		});
@@ -208,7 +208,7 @@ describe("ProjectPastChatsIndex", () => {
 			canManage: true,
 			...MODELS,
 		};
-		mount();
+		await mount();
 		await expect.element(page.getByText("Searchable (3)")).toBeVisible();
 		expect(page.getByText("Read documents with").elements()).toHaveLength(0);
 	});

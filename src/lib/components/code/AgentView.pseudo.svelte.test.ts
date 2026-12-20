@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { page as browserPage } from "@vitest/browser/context";
+import { page as browserPage } from "vitest/browser";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
 import { unbracketedText } from "$lib/components/__tests__/pseudoText";
 import { m } from "$lib/paraglide/messages";
@@ -75,7 +75,11 @@ describe("The agent screen, in the pseudo-locale", () => {
 			{ id: "d1", name: "Box", status: "paired", online: true },
 		] as typeof codeDeviceList.devices;
 		codeDeviceList.loading = false;
-		const screen = renderWithApp(AgentView, { deviceId: "d1", agentId: "a1", workspaceId: "w1" });
+		const screen = await renderWithApp(AgentView, {
+			deviceId: "d1",
+			agentId: "a1",
+			workspaceId: "w1",
+		});
 		await vi.waitFor(() => expect(fake.release).not.toBeNull());
 		fake.release?.();
 		await expect

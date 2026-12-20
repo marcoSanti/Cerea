@@ -91,7 +91,7 @@ beforeAll(async () => {
 	await ready;
 });
 
-describe.sequential("DELETE /api/v2/conversations/[id]/message/[messageId]", () => {
+describe("DELETE /api/v2/conversations/[id]/message/[messageId]", { concurrent: false }, () => {
 	afterEach(async () => {
 		await cleanupTestData();
 	});

@@ -4,7 +4,7 @@
  * past the prompt budget.
  */
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 
 import ProjectMemorySection from "./ProjectMemorySection.svelte";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
@@ -68,7 +68,7 @@ function installFetch() {
 const shown = (text: string) => page.getByText(text, { exact: false }).elements().length > 0;
 
 describe("ProjectMemorySection", () => {
-	beforeEach(() => {
+	beforeEach(async () => {
 		notes = [
 			note("691111111111111111111111", "Deploys go through the release branch."),
 			note("691111111111111111111112", "Staging resets on Mondays.", {
@@ -80,7 +80,7 @@ describe("ProjectMemorySection", () => {
 		calls = [];
 		nextId = 3;
 		installFetch();
-		renderWithApp(ProjectMemorySection, { projectId: PROJECT });
+		await renderWithApp(ProjectMemorySection, { projectId: PROJECT });
 	});
 
 	afterEach(() => {
@@ -105,7 +105,7 @@ describe("ProjectMemorySection", () => {
 		const long = "A long note about release practice. " + "word ".repeat(200);
 		notes = [note("691111111111111111111111", long, { mine: true })];
 		document.body.innerHTML = "";
-		renderWithApp(ProjectMemorySection, { projectId: PROJECT });
+		await renderWithApp(ProjectMemorySection, { projectId: PROJECT });
 		await vi.waitFor(() => expect(shown("A long note about release practice.")).toBe(true));
 		const preview = document.querySelector(
 			'[data-testid="project-memory-row"] .line-clamp-2'
@@ -181,7 +181,7 @@ describe("ProjectMemorySection", () => {
 			note("691111111111111111111112", "My own note.", { mine: true, canManage: true }),
 		];
 		document.body.innerHTML = "";
-		renderWithApp(ProjectMemorySection, { projectId: PROJECT });
+		await renderWithApp(ProjectMemorySection, { projectId: PROJECT });
 		await vi.waitFor(() => expect(shown("Somebody else's note.")).toBe(true));
 		expect(page.getByRole("button", { name: "Edit" }).elements()).toHaveLength(1);
 		expect(page.getByRole("button", { name: "Delete" }).elements()).toHaveLength(1);
@@ -223,7 +223,7 @@ describe("ProjectMemorySection", () => {
 			note(`69${String(index).padStart(22, "0")}`, `Long note ${index}. ` + "x".repeat(1900))
 		);
 		document.body.innerHTML = "";
-		renderWithApp(ProjectMemorySection, { projectId: PROJECT });
+		await renderWithApp(ProjectMemorySection, { projectId: PROJECT });
 		await vi.waitFor(() =>
 			expect(page.getByText("Not used any more", { exact: true }).elements().length).toBe(2)
 		);

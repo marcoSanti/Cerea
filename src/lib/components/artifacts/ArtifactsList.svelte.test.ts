@@ -62,7 +62,7 @@ afterEach(() => {
 describe("ArtifactsList", () => {
 	it("shows name, kind, version, count and source chat, with open and download links", async () => {
 		const asked = stub(() => ({ data: [FILE, TEXT] }));
-		renderWithApp(ArtifactsList, { project: "p1" } as never);
+		await renderWithApp(ArtifactsList, { project: "p1" } as never);
 		await vi.waitFor(() => expect(text()).toContain("report.docx"));
 
 		expect(asked[0].searchParams.get("project")).toBe("p1");
@@ -97,7 +97,7 @@ describe("ArtifactsList", () => {
 
 	it("marks each row with an icon for its type, decorative because the type is also in words", async () => {
 		stub(() => ({ data: [FILE, TEXT] }));
-		renderWithApp(ArtifactsList, { project: "none" });
+		await renderWithApp(ArtifactsList, { project: "none" });
 		await vi.waitFor(() =>
 			expect(document.querySelectorAll("[data-testid=artifacts-row]").length).toBe(2)
 		);
@@ -116,7 +116,7 @@ describe("ArtifactsList", () => {
 
 	it("asks for the chats outside projects with project=none, and says when there are none", async () => {
 		const asked = stub(() => ({ data: [] }));
-		renderWithApp(ArtifactsList, { project: "none" } as never);
+		await renderWithApp(ArtifactsList, { project: "none" } as never);
 		await vi.waitFor(() =>
 			expect(document.body.querySelector('[data-testid="artifacts-empty"]')).not.toBeNull()
 		);
@@ -126,7 +126,7 @@ describe("ArtifactsList", () => {
 
 	it("filters by name on the server, and offers to show all when nothing matches", async () => {
 		const asked = stub((url) => ({ data: url.searchParams.get("q") ? [] : [FILE] }));
-		renderWithApp(ArtifactsList, { project: "none" } as never);
+		await renderWithApp(ArtifactsList, { project: "none" } as never);
 		await vi.waitFor(() => expect(text()).toContain("report.docx"));
 
 		const input = document.body.querySelector(
@@ -158,7 +158,7 @@ describe("ArtifactsList", () => {
 				? { data: many, hasMore: true }
 				: { data: [{ ...FILE, name: "last.csv", identifier: "last.csv" }] }
 		);
-		renderWithApp(ArtifactsList, { project: "none" } as never);
+		await renderWithApp(ArtifactsList, { project: "none" } as never);
 		await vi.waitFor(() => expect(text()).toContain("file-29.csv"));
 		// The loader sits under the rows; bring it into view as a scroll would.
 		(
@@ -172,7 +172,7 @@ describe("ArtifactsList", () => {
 
 	it("shows a failure instead of an empty list", async () => {
 		stub(() => new Response("nope", { status: 500 }));
-		renderWithApp(ArtifactsList, { project: "none" } as never);
+		await renderWithApp(ArtifactsList, { project: "none" } as never);
 		await vi.waitFor(() => expect(text()).toContain("Could not load the artifacts"));
 		expect(document.body.querySelector('[data-testid="artifacts-empty"]')).toBeNull();
 	});
@@ -194,7 +194,7 @@ describe("ArtifactsList: Delete older versions", () => {
 					return Response.json({ data: [FILE, TEXT], hasMore: false });
 				})
 			);
-			renderWithApp(ArtifactsList, { project } as never);
+			await renderWithApp(ArtifactsList, { project } as never);
 			await vi.waitFor(() => expect(text()).toContain("report.docx"));
 
 			// Only the 3-version row has a menu.
@@ -237,7 +237,7 @@ describe("ArtifactsList: Delete older versions", () => {
 					: Response.json({ data: [FILE], hasMore: false })
 			)
 		);
-		renderWithApp(ArtifactsList, { project: "p1" } as never);
+		await renderWithApp(ArtifactsList, { project: "p1" } as never);
 		await vi.waitFor(() => expect(text()).toContain("report.docx"));
 		click(document.body.querySelector('button[aria-haspopup="menu"]'));
 		await vi.waitFor(() =>

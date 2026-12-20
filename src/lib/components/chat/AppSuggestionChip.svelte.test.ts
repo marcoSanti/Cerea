@@ -3,8 +3,8 @@ import { render } from "vitest-browser-svelte";
 import { describe, expect, it, vi } from "vitest";
 
 describe("AppSuggestionChip", () => {
-	it("names the connector and shows the suggested text, with Insert and Dismiss", () => {
-		const view = render(AppSuggestionChip, {
+	it("names the connector and shows the suggested text, with Insert and Dismiss", async () => {
+		const view = await render(AppSuggestionChip, {
 			from: "Maps",
 			text: "Tell me more about pin 2",
 			oninsert: () => {},
@@ -17,10 +17,10 @@ describe("AppSuggestionChip", () => {
 		expect(text).toContain("Dismiss");
 	});
 
-	it("does nothing until a button is clicked", () => {
+	it("does nothing until a button is clicked", async () => {
 		const oninsert = vi.fn();
 		const ondismiss = vi.fn();
-		const view = render(AppSuggestionChip, { from: "Maps", text: "x", oninsert, ondismiss });
+		const view = await render(AppSuggestionChip, { from: "Maps", text: "x", oninsert, ondismiss });
 		expect(oninsert).not.toHaveBeenCalled();
 
 		const buttons = Array.from(view.baseElement.querySelectorAll("button"));

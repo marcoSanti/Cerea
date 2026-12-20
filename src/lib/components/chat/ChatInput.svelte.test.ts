@@ -2,7 +2,7 @@ import ChatInput from "./ChatInput.svelte";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
 import { tick } from "svelte";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 import { writable } from "svelte/store";
 import { connectors, connectorsFailed, connectorsLoaded } from "$lib/stores/mcpConnectors";
 import { allMcpServers } from "$lib/stores/mcpServers";
@@ -120,7 +120,7 @@ async function renderComposer(
 		host.id = "app";
 		document.body.appendChild(host);
 	}
-	const mounted = renderWithApp(
+	const mounted = await renderWithApp(
 		ChatInput,
 		{
 			knowledgeBases: attached,
@@ -381,7 +381,7 @@ describe("ChatInput: attaching knowledge bases", () => {
 			host.id = "app";
 			document.body.appendChild(host);
 		}
-		renderWithApp(
+		await renderWithApp(
 			ChatInput,
 			{ mimeTypes: ["text/plain", "image/png"] },
 			{
@@ -664,7 +664,7 @@ describe("ChatInput: the / menu", () => {
 			host.id = "app";
 			document.body.appendChild(host);
 		}
-		const mounted = renderWithApp(
+		const mounted = await renderWithApp(
 			ChatInput,
 			{
 				slashCommands: COMMANDS,
@@ -756,7 +756,7 @@ describe("ChatInput: taking a photo", () => {
 			host.id = "app";
 			document.body.appendChild(host);
 		}
-		const mounted = renderWithApp(
+		const mounted = await renderWithApp(
 			ChatInput,
 			{ mimeTypes: ["text/plain", "image/png"], modelIsMultimodal: true },
 			{

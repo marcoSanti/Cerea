@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { page as browserPage } from "@vitest/browser/context";
+import { page as browserPage } from "vitest/browser";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
 import { render } from "vitest-browser-svelte";
 import MobileNav from "$lib/components/MobileNav.svelte";
@@ -210,7 +210,7 @@ beforeEach(() => {
 describe("AgentView Tasks pane", () => {
 	it("opens itself once for an active list on a wide screen, and stays closed after a close", async () => {
 		await browserPage.viewport(1200, 800);
-		const screen = mount();
+		const screen = await mount();
 		expect(sidePane.open).toBe(false);
 		await arrive([ACTIVE]);
 		await expect.element(screen.getByTestId("code-tasks")).toBeVisible();
@@ -226,7 +226,7 @@ describe("AgentView Tasks pane", () => {
 
 	it("never replaces a view that is already open, and does not come back when it closes", async () => {
 		await browserPage.viewport(1200, 800);
-		const screen = mount();
+		const screen = await mount();
 		sidePane.openDiff();
 		await arrive([ACTIVE]);
 		await expect.element(screen.getByRole("button", { name: "Tasks 0/2" })).toBeVisible();
@@ -240,8 +240,8 @@ describe("AgentView Tasks pane", () => {
 
 	it("never opens on a narrow viewport", async () => {
 		await browserPage.viewport(400, 800);
-		const screen = mount();
-		render(MobileNav, { title: "" });
+		const screen = await mount();
+		await render(MobileNav, { title: "" });
 		await arrive([ACTIVE]);
 		// On a phone the header lives in the one top bar, not in a row of its own.
 		const header = screen.getByTestId("agent-header").element() as HTMLElement;
@@ -258,14 +258,14 @@ describe("AgentView Tasks pane", () => {
 
 	it("does not open for a list that is finished, and the pill still counts it", async () => {
 		await browserPage.viewport(1200, 800);
-		const screen = mount();
+		const screen = await mount();
 		await arrive([plan([{ step: "done already", status: "completed" }])]);
 		await expect.element(screen.getByRole("button", { name: "Tasks 1/1" })).toBeVisible();
 		expect(sidePane.open).toBe(false);
 	});
 	it("the Tasks pane lists the plan's steps when opened", async () => {
 		await browserPage.viewport(1200, 800);
-		const screen = mount();
+		const screen = await mount();
 		await arrive([ACTIVE]);
 		await expect.element(screen.getByTestId("code-tasks")).toBeVisible();
 		await expect.element(screen.getByText("write the view")).toBeVisible();
@@ -277,15 +277,15 @@ describe("AgentView stale-Deny banner", () => {
 	it("names the stuck Deny and the way out when the session reports one", async () => {
 		await browserPage.viewport(1200, 800);
 		fake.staleDeny = true;
-		const screen = mount();
+		const screen = await mount();
 		await expect
 			.element(screen.getByTestId("stale-deny"))
-			.toHaveTextContent("Start a new session to use subagents");
+			.toMatchTextContent("Start a new session to use subagents");
 	});
 
 	it("shows nothing when the session reports none", async () => {
 		await browserPage.viewport(1200, 800);
-		const screen = mount();
+		const screen = await mount();
 		await new Promise((resolve) => setTimeout(resolve, 50));
 		expect(screen.getByTestId("stale-deny").elements()).toHaveLength(0);
 		expect(screen.getByTestId("stale-policy").elements()).toHaveLength(0);
@@ -294,10 +294,10 @@ describe("AgentView stale-Deny banner", () => {
 	it("names the stuck machine policy when the session reports one", async () => {
 		await browserPage.viewport(1200, 800);
 		fake.stalePolicy = true;
-		const screen = mount();
+		const screen = await mount();
 		await expect
 			.element(screen.getByTestId("stale-policy"))
-			.toHaveTextContent("This session still carries an earlier policy");
+			.toMatchTextContent("This session still carries an earlier policy");
 		expect(screen.getByTestId("stale-deny").elements()).toHaveLength(0);
 	});
 });
@@ -305,7 +305,7 @@ describe("AgentView stale-Deny banner", () => {
 describe("AgentView Permissions strip", () => {
 	it("no longer holds the permissions line: the strip has no permission rows at all", async () => {
 		await browserPage.viewport(1200, 800);
-		const screen = mount();
+		const screen = await mount();
 		await new Promise((resolve) => setTimeout(resolve, 50));
 		expect(screen.getByTestId("permissions-line").elements()).toHaveLength(0);
 		expect(screen.getByTestId("permission-summary").elements()).toHaveLength(0);
@@ -316,7 +316,7 @@ describe("AgentView Permissions strip", () => {
 describe("AgentView permission selector", () => {
 	it("shows the machine's word, and changing it sends the op then re-reads the snapshot and the rules", async () => {
 		await browserPage.viewport(1200, 800);
-		const screen = mount();
+		const screen = await mount();
 		const group = screen.getByRole("radiogroup", { name: "Permission for this session" });
 		await expect.element(group).toBeVisible();
 		await expect
@@ -347,7 +347,7 @@ describe("AgentView permission selector", () => {
 		await browserPage.viewport(1200, 800);
 		fake.parentId = "root-1";
 		fake.mode = "deny";
-		const screen = mount();
+		const screen = await mount();
 		await expect
 			.element(screen.getByTestId("permission-mode-deny"))
 			.toHaveAttribute("aria-checked", "true");
@@ -358,7 +358,7 @@ describe("AgentView permission selector", () => {
 	it("offers the card's Always button for a key the ceiling caps as well as for one it does not", async () => {
 		await browserPage.viewport(1200, 800);
 		fake.ceiling = { bash: "ask" };
-		const screen = mount();
+		const screen = await mount();
 		await vi.waitFor(() => expect(fake.ruleReads).toBeGreaterThan(0));
 		const ask = (id: string, tool: string) => ({
 			type: MessageUpdateType.Elicitation,
@@ -415,7 +415,7 @@ describe("AgentView permission selector", () => {
 		it("sends the ticket the card carried back with the answer", async () => {
 			await browserPage.viewport(1200, 800);
 			fake.replies = [];
-			const screen = mount();
+			const screen = await mount();
 			await vi.waitFor(() => expect(fake.ruleReads).toBeGreaterThan(0));
 			await arrive([ask("gp_r1", { relay: relayView })]);
 			await expect.element(screen.getByRole("button", { name: "Allow once" })).toBeVisible();
@@ -428,7 +428,7 @@ describe("AgentView permission selector", () => {
 		it("calls it exactly as before for a card that is not a relay card", async () => {
 			await browserPage.viewport(1200, 800);
 			fake.replies = [];
-			const screen = mount();
+			const screen = await mount();
 			await vi.waitFor(() => expect(fake.ruleReads).toBeGreaterThan(0));
 			await arrive([ask("p-plain", {})]);
 			await expect.element(screen.getByRole("button", { name: "Allow once" })).toBeVisible();
@@ -460,11 +460,11 @@ describe("AgentView permission selector", () => {
 			await browserPage.viewport(1200, 800);
 			fake.mode = "allow";
 			fake.timelines = { "child-1": [{ type: "user", text: "look around" }] };
-			const screen = mount();
+			const screen = await mount();
 			await arrive([childAsk("p-1", "child-1")]);
 			await expect
 				.element(screen.getByTestId("first-turn-chip"))
-				.toHaveTextContent("New subagent · first turn asks");
+				.toMatchTextContent("New subagent · first turn asks");
 		});
 
 		it("is not named once the subagent has had another turn", async () => {
@@ -476,7 +476,7 @@ describe("AgentView permission selector", () => {
 					{ type: "user", text: "now this" },
 				],
 			};
-			const screen = mount();
+			const screen = await mount();
 			await arrive([childAsk("p-1", "child-1")]);
 			await expect.element(screen.getByRole("button", { name: "Allow once" })).toBeVisible();
 			await new Promise((resolve) => setTimeout(resolve, 100));
@@ -486,7 +486,7 @@ describe("AgentView permission selector", () => {
 		it("is not named on the main session's own ask", async () => {
 			await browserPage.viewport(1200, 800);
 			fake.mode = "allow";
-			const screen = mount();
+			const screen = await mount();
 			await arrive([
 				{
 					type: MessageUpdateType.Elicitation,
@@ -513,7 +513,7 @@ describe("AgentView background banner", () => {
 	it("clears when the child finishes, even if its last signal lands just after a poll", async () => {
 		await browserPage.viewport(1200, 800);
 		fake.childRunningUntilRead = 1000;
-		const screen = mount();
+		const screen = await mount();
 		await expect
 			.element(screen.getByText("A subagent is still running in the background."))
 			.toBeVisible();
@@ -552,7 +552,7 @@ describe("AgentView fork action", () => {
 
 	it("offers the fork on every named assistant message of a finished multi-turn session", async () => {
 		await browserPage.viewport(1200, 800);
-		const screen = mount();
+		const screen = await mount();
 		// A snapshot of a finished three-turn session; the first turn ran two
 		// steps (two wire assistant messages, folded into one bubble).
 		await arrive([
@@ -578,7 +578,7 @@ describe("AgentView fork action", () => {
 
 	it("still offers the fork when a later turn dies without an answer", async () => {
 		await browserPage.viewport(1200, 800);
-		const screen = mount();
+		const screen = await mount();
 		// The next turn's busy beats its echo (the captured opencode order), so
 		// the fold adopts turn one's finished message and sticks it at running
 		// after its own done; the turn then dies before producing any part, and
@@ -601,7 +601,7 @@ describe("AgentView fork action", () => {
 
 	it("offers the fork on a finished answer while a later turn still runs", async () => {
 		await browserPage.viewport(1200, 800);
-		const screen = mount();
+		const screen = await mount();
 		await arrive([
 			boundary("user", "u1"),
 			echo("first"),
@@ -627,7 +627,7 @@ describe("AgentView fork action", () => {
 describe("AgentView transcript loading", () => {
 	it("shows a loading state until the history lands, then the whole transcript", async () => {
 		await browserPage.viewport(1200, 800);
-		const screen = mount();
+		const screen = await mount();
 		// The stream is held: nothing has arrived yet, and the pane must say
 		// so — not the empty-session introduction, and not a blank pane.
 		await expect.element(screen.getByTestId("transcript-loading")).toBeVisible();
@@ -648,7 +648,7 @@ describe("AgentView transcript loading", () => {
 	it("clears the loading state when the stream ends without the marker", async () => {
 		await browserPage.viewport(1200, 800);
 		fake.endStream = true;
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByTestId("transcript-loading")).toBeVisible();
 		// The connection ended (a 7-day sign-in lapse closes it): whatever
 		// folded is shown, never a skeleton left forever.
@@ -672,7 +672,7 @@ describe("AgentView transcript cache", () => {
 	/** Open a session, let its replay land, and leave it (the `{#key}` remount). */
 	async function visit(agentId: string, frames: unknown[], expectText: string) {
 		fake.release = null;
-		const screen = mount(agentId);
+		const screen = await mount(agentId);
 		await arrive(frames);
 		await expect.element(screen.getByText(expectText)).toBeVisible();
 		screen.unmount();
@@ -690,7 +690,7 @@ describe("AgentView transcript cache", () => {
 		// Back to A: the stream is held (nothing replayed yet), and the
 		// transcript is already on screen, with no skeleton.
 		fake.release = null;
-		const screen = mount("a1");
+		const screen = await mount("a1");
 		await expect.element(screen.getByText("old answer")).toBeVisible();
 		await expect.element(screen.getByTestId("transcript-loading")).not.toBeInTheDocument();
 		// Display only until the swap: no fork action on the cached copy.
@@ -714,14 +714,14 @@ describe("AgentView transcript cache", () => {
 		await browserPage.viewport(1200, 800);
 		const backends = [{ id: "opencode", capabilities: { revert: true } }];
 		fake.release = null;
-		const first = mount("a1", backends);
+		const first = await mount("a1", backends);
 		await arrive([...turn("my prompt", "my answer", ["u1", "m1"]), { type: "historyDone" }]);
 		await expect.element(first.getByText("my answer")).toBeVisible();
 		first.unmount();
 
 		// Reopened from the cache, swapped, then rolled back.
 		fake.release = null;
-		const screen = mount("a1", backends);
+		const screen = await mount("a1", backends);
 		await expect.element(screen.getByText("my answer")).toBeVisible();
 		await arrive([...turn("my prompt", "my answer", ["u1", "m1"]), { type: "historyDone" }]);
 		await vi.waitFor(() =>
@@ -742,8 +742,8 @@ describe("AgentView transcript cache", () => {
 describe("AgentView header block on a phone", () => {
 	it("takes no space when there is no forked-from or spawned-by line", async () => {
 		await browserPage.viewport(400, 800);
-		const screen = mount();
-		render(MobileNav, { title: "" });
+		const screen = await mount();
+		await render(MobileNav, { title: "" });
 		await arrive([ACTIVE]);
 		const block = screen.getByTestId("agent-header-block").element() as HTMLElement;
 		expect(block.getBoundingClientRect().height).toBe(0);
@@ -753,8 +753,8 @@ describe("AgentView header block on a phone", () => {
 	it("still shows the block when a line is present", async () => {
 		await browserPage.viewport(400, 800);
 		fake.parentId = "root-1";
-		const screen = mount();
-		render(MobileNav, { title: "" });
+		const screen = await mount();
+		await render(MobileNav, { title: "" });
 		await arrive([ACTIVE]);
 		const block = screen.getByTestId("agent-header-block").element() as HTMLElement;
 		await vi.waitFor(() => expect(block.getBoundingClientRect().height).toBeGreaterThan(0));
@@ -763,7 +763,7 @@ describe("AgentView header block on a phone", () => {
 
 	it("keeps its padding on desktop", async () => {
 		await browserPage.viewport(1200, 800);
-		const screen = mount();
+		const screen = await mount();
 		await arrive([ACTIVE]);
 		const block = screen.getByTestId("agent-header-block").element() as HTMLElement;
 		expect(getComputedStyle(block).paddingTop).not.toBe("0px");

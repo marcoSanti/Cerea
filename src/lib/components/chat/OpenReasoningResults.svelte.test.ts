@@ -1,6 +1,6 @@
 import OpenReasoningResults from "./OpenReasoningResults.svelte";
 import { render } from "vitest-browser-svelte";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 
 import { describe, expect, it, vi } from "vitest";
 
@@ -26,7 +26,7 @@ function viewportIn(root: Element): HTMLElement {
 
 describe("OpenReasoningResults", () => {
 	it("starts collapsed by default, streaming included", async () => {
-		const { baseElement } = render(OpenReasoningResults, {
+		const { baseElement } = await render(OpenReasoningResults, {
 			content: LONG_REASONING,
 			loading: true,
 		});
@@ -38,7 +38,7 @@ describe("OpenReasoningResults", () => {
 	});
 
 	it("expands the streaming viewport when the reader opens it", async () => {
-		const { baseElement } = render(OpenReasoningResults, {
+		const { baseElement } = await render(OpenReasoningResults, {
 			content: LONG_REASONING,
 			loading: true,
 		});
@@ -56,7 +56,7 @@ describe("OpenReasoningResults", () => {
 	});
 
 	it("does not fade the viewport when the content fits", async () => {
-		const { baseElement } = render(OpenReasoningResults, {
+		const { baseElement } = await render(OpenReasoningResults, {
 			content: SHORT_REASONING,
 			loading: true,
 		});
@@ -74,7 +74,7 @@ describe("OpenReasoningResults", () => {
 	});
 
 	it("renders the full text view when not loading", async () => {
-		const { baseElement } = render(OpenReasoningResults, {
+		const { baseElement } = await render(OpenReasoningResults, {
 			content: LONG_REASONING,
 			loading: false,
 		});

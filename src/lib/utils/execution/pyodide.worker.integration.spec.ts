@@ -129,6 +129,7 @@ async function until(
 describe.skipIf(!DIST_PRESENT)("pyodide worker pipeline (real dist)", () => {
 	it(
 		"boots, runs code, captures output, mounts files and refuses the network",
+		{ timeout: 180_000 },
 		async () => {
 			gateProcessFetch();
 			const scope = makeScope();
@@ -192,12 +193,12 @@ describe.skipIf(!DIST_PRESENT)("pyodide worker pipeline (real dist)", () => {
 				(m) => m.type === "fileRemoved" && m.id === 6
 			)) as Extract<WorkerToHost, { type: "fileRemoved" }> & { id: number };
 			expect(refused.error).toBeDefined();
-		},
-		{ timeout: 180_000 }
+		}
 	);
 
 	it(
 		"an attached file is reachable at /mnt/data/<name> from a code run, with its text beside it",
+		{ timeout: 180_000 },
 		async () => {
 			const scope = makeScope();
 			send(scope, { type: "run", id: 1, code: "1" });
@@ -281,12 +282,12 @@ describe.skipIf(!DIST_PRESENT)("pyodide worker pipeline (real dist)", () => {
 				{ type: "result" }
 			>;
 			expect(gone.stdout).toContain("False");
-		},
-		{ timeout: 180_000 }
+		}
 	);
 
 	it(
 		"reports a clean interpreter exit as success, not an error",
+		{ timeout: 180_000 },
 		async () => {
 			// The two SystemExits asserted below each echo a stray duplicate
 			// through Pyodide's event loop; the file-level handler above
@@ -321,73 +322,69 @@ describe.skipIf(!DIST_PRESENT)("pyodide worker pipeline (real dist)", () => {
 			>;
 			expect(after.ok).toBe(true);
 			expect(after.result).toBe("42");
-		},
-		{ timeout: 180_000 }
+		}
 	);
 
-	it(
-		"lists generated files and reads them back for download",
-		async () => {
-			gateProcessFetch();
-			const scope = makeScope();
+	it("lists generated files and reads them back for download", { timeout: 180_000 }, async () => {
+		gateProcessFetch();
+		const scope = makeScope();
 
-			send(scope, {
-				type: "run",
-				id: 2,
-				code: [
-					"from pathlib import Path",
-					"Path('/mnt/output/hello.txt').write_text('hello download')",
-					// Scratch files: the working directory and /tmp are never offered.
-					"Path('_rt.xlsx').write_text('scratch in cwd')",
-					"Path('/tmp/tmp-scratch.txt').write_text('scratch in tmp')",
-				].join("\n"),
-			});
-			const written = (await until(scope, (m) => m.type === "result" && m.id === 2)) as Extract<
-				WorkerToHost,
-				{ type: "result" }
-			>;
-			expect(written.ok).toBe(true);
+		send(scope, {
+			type: "run",
+			id: 2,
+			code: [
+				"from pathlib import Path",
+				"Path('/mnt/output/hello.txt').write_text('hello download')",
+				// Scratch files: the working directory and /tmp are never offered.
+				"Path('_rt.xlsx').write_text('scratch in cwd')",
+				"Path('/tmp/tmp-scratch.txt').write_text('scratch in tmp')",
+			].join("\n"),
+		});
+		const written = (await until(scope, (m) => m.type === "result" && m.id === 2)) as Extract<
+			WorkerToHost,
+			{ type: "result" }
+		>;
+		expect(written.ok).toBe(true);
 
-			send(scope, { type: "listFiles", id: 3 });
-			const listed = (await until(scope, (m) => m.type === "filesListed" && m.id === 3)) as Extract<
-				WorkerToHost,
-				{ type: "filesListed" }
-			>;
-			expect(listed.files.map((f) => f.path)).toEqual([`${OUTPUT_ROOT}/hello.txt`]);
-			const entry = listed.files.find((f) => f.path.endsWith("/hello.txt"));
-			expect(entry).toBeDefined();
-			expect(entry?.size).toBeGreaterThan(0);
+		send(scope, { type: "listFiles", id: 3 });
+		const listed = (await until(scope, (m) => m.type === "filesListed" && m.id === 3)) as Extract<
+			WorkerToHost,
+			{ type: "filesListed" }
+		>;
+		expect(listed.files.map((f) => f.path)).toEqual([`${OUTPUT_ROOT}/hello.txt`]);
+		const entry = listed.files.find((f) => f.path.endsWith("/hello.txt"));
+		expect(entry).toBeDefined();
+		expect(entry?.size).toBeGreaterThan(0);
 
-			send(scope, { type: "readFile", id: 4, path: entry?.path ?? "" });
-			const data = (await until(scope, (m) => m.type === "fileData" && m.id === 4)) as Extract<
-				WorkerToHost,
-				{ type: "fileData" }
-			>;
-			expect(data.error).toBeUndefined();
-			expect(Buffer.from(data.data ?? new ArrayBuffer(0)).toString("utf8")).toBe("hello download");
+		send(scope, { type: "readFile", id: 4, path: entry?.path ?? "" });
+		const data = (await until(scope, (m) => m.type === "fileData" && m.id === 4)) as Extract<
+			WorkerToHost,
+			{ type: "fileData" }
+		>;
+		expect(data.error).toBeUndefined();
+		expect(Buffer.from(data.data ?? new ArrayBuffer(0)).toString("utf8")).toBe("hello download");
 
-			// Outside the readable roots, and traversal besides: refused, with
-			// the reason named rather than a hang.
-			for (const [id, path] of [
-				[5, "/etc/passwd"],
-				[6, "/home/pyodide/../../etc/passwd"],
-				[7, "/lib/python314.zip"],
-				[8, "/home/pyodide/does-not-exist.txt"],
-			] as Array<[number, string]>) {
-				send(scope, { type: "readFile", id, path });
-				const refused = (await until(
-					scope,
-					(m) => m.type === "fileData" && "id" in m && m.id === id
-				)) as Extract<WorkerToHost, { type: "fileData" }>;
-				expect(refused.data).toBeUndefined();
-				expect(refused.error).toBeDefined();
-			}
-		},
-		{ timeout: 180_000 }
-	);
+		// Outside the readable roots, and traversal besides: refused, with
+		// the reason named rather than a hang.
+		for (const [id, path] of [
+			[5, "/etc/passwd"],
+			[6, "/home/pyodide/../../etc/passwd"],
+			[7, "/lib/python314.zip"],
+			[8, "/home/pyodide/does-not-exist.txt"],
+		] as Array<[number, string]>) {
+			send(scope, { type: "readFile", id, path });
+			const refused = (await until(
+				scope,
+				(m) => m.type === "fileData" && "id" in m && m.id === id
+			)) as Extract<WorkerToHost, { type: "fileData" }>;
+			expect(refused.data).toBeUndefined();
+			expect(refused.error).toBeDefined();
+		}
+	});
 
 	it(
 		"the auto-install pass leaves ordinary runs alone and unknown imports fail normally",
+		{ timeout: 180_000 },
 		async () => {
 			// The worker installs a run's own imports before it runs (see
 			// ./autoInstallImports): lock-file packages via
@@ -421,11 +418,11 @@ describe.skipIf(!DIST_PRESENT)("pyodide worker pipeline (real dist)", () => {
 			expect(unknown.ok).toBe(false);
 			expect(unknown.error).toContain("ModuleNotFoundError");
 			expect(unknown.error).toContain("not_a_real_module_xyz");
-		},
-		{ timeout: 180_000 }
+		}
 	);
 	it(
 		"captures matplotlib figures as figure-<n>.png: Agg backend, show() saves and closes, end-of-run sweep, 20-figure cap",
+		{ timeout: 240_000 },
 		async () => {
 			gateProcessFetch();
 			const scope = makeScope();
@@ -525,7 +522,6 @@ describe.skipIf(!DIST_PRESENT)("pyodide worker pipeline (real dist)", () => {
 			expect(names).toHaveLength(20);
 			expect(names).toContain("figure-20.png");
 			expect(names).not.toContain("figure-21.png");
-		},
-		{ timeout: 240_000 }
+		}
 	);
 });

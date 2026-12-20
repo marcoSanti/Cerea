@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { page as browserPage } from "@vitest/browser/context";
+import { page as browserPage } from "vitest/browser";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
 import AgentComposer from "./AgentComposer.svelte";
 import { resetCodeReauth } from "$lib/stores/codeReauth.svelte";
@@ -76,7 +76,7 @@ function mount(
 	});
 }
 
-const labels = (screen: ReturnType<typeof mount>) =>
+const labels = (screen: Awaited<ReturnType<typeof mount>>) =>
 	screen
 		.getByRole("radiogroup", { name: "Permission for this session" })
 		.getByRole("radio")
@@ -98,14 +98,14 @@ describe("the four steps", () => {
 			{ device: device(base, { neverReview: true }) },
 		]) {
 			document.body.innerHTML = "";
-			const screen = mount(over);
+			const screen = await mount(over);
 			await expect.element(screen.getByTestId("permission-mode-auto")).toBeVisible();
 			expect(labels(screen)).toEqual(["Plan", "Ask", "Auto", "Allow"]);
 		}
 	});
 
 	it("reads `ask` with a map as Auto, and `allow` without one as Allow", async () => {
-		const auto = mount();
+		const auto = await mount();
 		await expect
 			.element(auto.getByTestId("permission-mode-auto"))
 			.toHaveAttribute("aria-checked", "true");
@@ -113,7 +113,9 @@ describe("the four steps", () => {
 			.element(auto.getByTestId("permission-mode-allow"))
 			.toHaveAttribute("aria-checked", "false");
 		document.body.innerHTML = "";
-		const allow = mount({ agent: session({ permissionMode: "allow", autoClasses: undefined }) });
+		const allow = await mount({
+			agent: session({ permissionMode: "allow", autoClasses: undefined }),
+		});
 		await expect
 			.element(allow.getByTestId("permission-mode-allow"))
 			.toHaveAttribute("aria-checked", "true");
@@ -124,7 +126,9 @@ describe("the four steps", () => {
 
 	it("Auto sends the word ask with auto, Allow sends allow alone", async () => {
 		const { setPermissionMode } = await import("$lib/codeApi");
-		const screen = mount({ agent: session({ permissionMode: "deny", autoClasses: undefined }) });
+		const screen = await mount({
+			agent: session({ permissionMode: "deny", autoClasses: undefined }),
+		});
 		await screen.getByTestId("permission-mode-auto").click();
 		await vi.waitFor(() =>
 			expect(setPermissionMode).toHaveBeenCalledWith("d1", "a1", "ask", { auto: true })
@@ -137,7 +141,7 @@ describe("the four steps", () => {
 
 	it("moving from Auto to Allow is a change", async () => {
 		const { setPermissionMode } = await import("$lib/codeApi");
-		const screen = mount();
+		const screen = await mount();
 		await screen.getByTestId("permission-mode-allow").click();
 		await vi.waitFor(() => expect(setPermissionMode).toHaveBeenCalledTimes(1));
 	});
@@ -147,7 +151,7 @@ describe("below the composer", () => {
 	it("renders no permission line and no details link, on any step", async () => {
 		for (const permissionMode of ["allow", "ask", "deny"] as const) {
 			document.body.innerHTML = "";
-			const screen = mount({ agent: session({ permissionMode }) });
+			const screen = await mount({ agent: session({ permissionMode }) });
 			await expect.element(screen.getByTestId("permission-mode-auto")).toBeVisible();
 			expect(document.querySelector('[data-testid="auto-line-wrap"]')).toBeNull();
 			expect(document.querySelector('[data-testid="auto-line"]')).toBeNull();
@@ -157,12 +161,12 @@ describe("below the composer", () => {
 	});
 
 	it("names the selected step on the shield for assistive tech", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await expect
 			.element(screen.getByTestId("permission-details"))
 			.toHaveAttribute("aria-label", "Permissions: Auto");
 		document.body.innerHTML = "";
-		const ask = mount({ agent: session({ permissionMode: "ask", autoClasses: undefined }) });
+		const ask = await mount({ agent: session({ permissionMode: "ask", autoClasses: undefined }) });
 		await expect
 			.element(ask.getByTestId("permission-details"))
 			.toHaveAttribute("aria-label", "Permissions: Ask");
@@ -177,7 +181,7 @@ describe("the Auto line under the composer", () => {
 	const none = (id: string) => document.querySelector(`[data-testid="${id}"]`);
 
 	it("shows no-model without opening the sheet, and it wins over unavailable", async () => {
-		const screen = mount({
+		const screen = await mount({
 			agent: auto(),
 			autoApproval: {
 				available: false,
@@ -188,30 +192,30 @@ describe("the Auto line under the composer", () => {
 		});
 		await expect
 			.element(screen.getByTestId("permission-no-model-line"))
-			.toHaveTextContent(NO_MODEL);
+			.toMatchTextContent(NO_MODEL);
 		expect(none("permission-degraded-line")).toBeNull();
 	});
 
 	it("shows reviewer unavailable when there is a model but it keeps failing", async () => {
-		const screen = mount({
+		const screen = await mount({
 			agent: auto(),
 			autoApproval: { available: true, perClass: PER_CLASS_DEFAULTS, degraded: true },
 		});
 		await expect
 			.element(screen.getByTestId("permission-degraded-line"))
-			.toHaveTextContent(DEGRADED);
+			.toMatchTextContent(DEGRADED);
 		expect(none("permission-no-model-line")).toBeNull();
 	});
 
 	it("shows nothing when the reviewer is healthy", async () => {
-		const screen = mount({ agent: auto() });
+		const screen = await mount({ agent: auto() });
 		await expect.element(screen.getByTestId("permission-mode-auto")).toBeVisible();
 		expect(none("permission-no-model-line")).toBeNull();
 		expect(none("permission-degraded-line")).toBeNull();
 	});
 
 	it("shows nothing when the step is not Auto, whatever the reviewer's state", async () => {
-		const screen = mount({
+		const screen = await mount({
 			agent: session({ permissionMode: "ask", autoClasses: undefined }),
 			autoApproval: {
 				available: false,
@@ -229,7 +233,7 @@ describe("the Auto line under the composer", () => {
 describe("the Auto line when there is no decision model", () => {
 	const NO_MODEL = "Auto has no reviewer model set, so it asks you instead, like Ask.";
 	const open = async (autoApproval: NonNullable<Parameters<typeof mount>[0]>["autoApproval"]) => {
-		const screen = mount({ autoApproval });
+		const screen = await mount({ autoApproval });
 		await screen.getByTestId("permission-details").click();
 		await expect.element(screen.getByTestId("permission-step")).toBeVisible();
 		return screen;
@@ -242,7 +246,7 @@ describe("the Auto line when there is no decision model", () => {
 			degraded: true,
 			noDecisionModel: true,
 		});
-		await expect.element(screen.getByTestId("permission-no-model")).toHaveTextContent(NO_MODEL);
+		await expect.element(screen.getByTestId("permission-no-model")).toMatchTextContent(NO_MODEL);
 		expect(document.querySelector('[data-testid="permission-degraded"]')).toBeNull();
 	});
 
@@ -255,7 +259,7 @@ describe("the Auto line when there is no decision model", () => {
 		});
 		await expect
 			.element(screen.getByTestId("permission-degraded"))
-			.toHaveTextContent("Auto: reviewer unavailable");
+			.toMatchTextContent("Auto: reviewer unavailable");
 		expect(document.querySelector('[data-testid="permission-no-model"]')).toBeNull();
 	});
 

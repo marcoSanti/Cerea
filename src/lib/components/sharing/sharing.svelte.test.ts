@@ -1,5 +1,5 @@
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import ShareArtifactDialog from "./ShareArtifactDialog.svelte";
 import SharedLinksSettings from "./SharedLinksSettings.svelte";
@@ -64,16 +64,16 @@ const artifact = {
 describe("Share link dialog", () => {
 	it("shows a preview and says plainly who will see it, for each audience", async () => {
 		stub(() => ({ enabled: true, onAppOrigin: false, data: [] }));
-		renderWithApp(ShareArtifactDialog, { conversationId: "b".repeat(24), artifact });
+		await renderWithApp(ShareArtifactDialog, { conversationId: "b".repeat(24), artifact });
 		await expect.element(page.getByTestId("share-preview")).toBeVisible();
-		await expect.element(page.getByTestId("share-preview")).toHaveTextContent("The plan");
+		await expect.element(page.getByTestId("share-preview")).toMatchTextContent("The plan");
 		await expect
 			.element(page.getByTestId("share-notice"))
-			.toHaveTextContent("Any signed-in user with the link sees exactly this content.");
+			.toMatchTextContent("Any signed-in user with the link sees exactly this content.");
 		await page.getByLabelText("Anyone with the link").click();
 		await expect
 			.element(page.getByTestId("share-notice"))
-			.toHaveTextContent("Anyone with the link sees exactly this content.");
+			.toMatchTextContent("Anyone with the link sees exactly this content.");
 	});
 
 	it("creates a link with the audience and expiry chosen, and shows it to copy", async () => {
@@ -86,7 +86,7 @@ describe("Share link dialog", () => {
 					}
 				: { enabled: true, onAppOrigin: false, data: [] }
 		);
-		renderWithApp(ShareArtifactDialog, { conversationId: "b".repeat(24), artifact });
+		await renderWithApp(ShareArtifactDialog, { conversationId: "b".repeat(24), artifact });
 		await page.getByLabelText("Anyone with the link").click();
 		await page.getByLabelText("Expires").selectOptions("7");
 		await page.getByRole("button", { name: "Create link" }).click();
@@ -116,7 +116,7 @@ describe("Share link dialog", () => {
 				? { share: link(), url: "https://share.example.org/NEW" }
 				: { share: link({ version: 2 }) };
 		});
-		renderWithApp(ShareArtifactDialog, { conversationId: "b".repeat(24), artifact });
+		await renderWithApp(ShareArtifactDialog, { conversationId: "b".repeat(24), artifact });
 		await expect.element(page.getByRole("button", { name: "Revoke" })).toBeVisible();
 
 		await page.getByRole("button", { name: "Update to latest version" }).click();
@@ -146,9 +146,9 @@ describe("Share link dialog", () => {
 					: Response.json({ enabled: true, onAppOrigin: false, data: [] })
 			)
 		);
-		renderWithApp(ShareArtifactDialog, { conversationId: "b".repeat(24), artifact });
+		await renderWithApp(ShareArtifactDialog, { conversationId: "b".repeat(24), artifact });
 		await page.getByRole("button", { name: "Create link" }).click();
-		await expect.element(page.getByRole("alert")).toHaveTextContent("already has a link");
+		await expect.element(page.getByRole("alert")).toMatchTextContent("already has a link");
 	});
 });
 
@@ -166,7 +166,7 @@ describe("Settings → Shared links", () => {
 						],
 					}
 		);
-		renderWithApp(SharedLinksSettings, {});
+		await renderWithApp(SharedLinksSettings, {});
 		const rows = page.getByTestId("shared-link-row");
 		await expect.element(rows.first()).toBeVisible();
 		await expect.element(page.getByText("Plan", { exact: true })).toBeVisible();
@@ -182,7 +182,7 @@ describe("Settings → Shared links", () => {
 
 	it("says so when there is nothing, and when sharing is off", async () => {
 		stub(() => ({ enabled: false, onAppOrigin: false, data: [] }));
-		renderWithApp(SharedLinksSettings, {});
+		await renderWithApp(SharedLinksSettings, {});
 		await expect.element(page.getByText("You have not shared anything.")).toBeVisible();
 		await expect.element(page.getByText(/Sharing is turned off here/)).toBeVisible();
 	});
@@ -195,7 +195,7 @@ describe("Administration → Shared links", () => {
 				? { ok: true }
 				: { enabled: true, envDefault: true, onAppOrigin: false, data: [link()] }
 		);
-		renderWithApp(SharedLinksAdmin, {});
+		await renderWithApp(SharedLinksAdmin, {});
 		await expect.element(page.getByText("Ada")).toBeVisible();
 		await page.getByRole("button", { name: "Revoke the link to Plan" }).click();
 		await expect
@@ -211,7 +211,7 @@ describe("Administration → Shared links", () => {
 				? { enabled: false }
 				: { enabled: true, envDefault: true, onAppOrigin: false, data: [] }
 		);
-		renderWithApp(SharedLinksAdmin, {});
+		await renderWithApp(SharedLinksAdmin, {});
 		const toggle = page.getByRole("switch", { name: "Allow artifact share links" });
 		await expect.element(toggle).toBeChecked();
 		await expect
@@ -227,7 +227,7 @@ describe("Administration → Shared links", () => {
 
 	it("warns when links share the app's origin", async () => {
 		stub(() => ({ enabled: true, envDefault: true, onAppOrigin: true, data: [] }));
-		renderWithApp(SharedLinksAdmin, {});
+		await renderWithApp(SharedLinksAdmin, {});
 		await expect.element(page.getByText(/isolated only by the browser sandbox/)).toBeVisible();
 	});
 });

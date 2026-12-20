@@ -1,6 +1,6 @@
 import UploadedFile from "./UploadedFile.svelte";
 import { render } from "vitest-browser-svelte";
-import { page as browserPage } from "@vitest/browser/context";
+import { page as browserPage } from "vitest/browser";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { MessageFile } from "$lib/types/Message";
 import { sidePane } from "$lib/stores/sidePane.svelte";
@@ -40,7 +40,7 @@ describe("a PDF attachment", () => {
 			mime: "application/pdf",
 			name: "report.pdf",
 		};
-		render(UploadedFile, { file, canClose: false });
+		await render(UploadedFile, { file, canClose: false });
 		await browserPage.getByRole("button").first().click();
 		await vi.waitFor(() => expect(sidePane.preview?.kind).toBe("pdf"));
 		expect(fetched).toEqual(["/conversation/c1/output/pdfsha"]);
@@ -55,7 +55,7 @@ describe("a PDF attachment", () => {
 			mime: "application/pdf",
 			name: "draft.pdf",
 		};
-		render(UploadedFile, { file, canClose: false });
+		await render(UploadedFile, { file, canClose: false });
 		await browserPage.getByRole("button").first().click();
 		await vi.waitFor(() => expect(sidePane.preview?.kind).toBe("pdf"));
 		expect(fetched).toEqual([]);
@@ -72,7 +72,7 @@ describe("a PDF attachment", () => {
 			mime: "application/pdf",
 			name: "lost.pdf",
 		};
-		render(UploadedFile, { file, canClose: false });
+		await render(UploadedFile, { file, canClose: false });
 		await browserPage.getByRole("button").first().click();
 		await expect.element(browserPage.getByTestId("file-details")).toBeVisible();
 		await expect
@@ -90,12 +90,12 @@ describe("a file with no preview", () => {
 			mime: "application/zip",
 			name: "bundle.zip",
 		};
-		render(UploadedFile, { file, canClose: false });
+		await render(UploadedFile, { file, canClose: false });
 		await browserPage.getByRole("button").first().click();
 		await expect.element(browserPage.getByTestId("file-details")).toBeVisible();
 		await expect
 			.element(browserPage.getByTestId("file-details-meta"))
-			.toHaveTextContent("application/zip");
+			.toMatchTextContent("application/zip");
 		await expect
 			.element(browserPage.getByTestId("file-download"))
 			.toHaveAttribute("href", "/conversation/c1/output/zipsha");

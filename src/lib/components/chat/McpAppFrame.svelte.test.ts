@@ -98,7 +98,9 @@ const props = {
 };
 
 async function mounted(sink?: (text: string, from: string) => boolean) {
-	const view = sink ? render(McpAppFrameTestHost, { ...props, sink }) : render(McpAppFrame, props);
+	const view = sink
+		? await render(McpAppFrameTestHost, { ...props, sink })
+		: await render(McpAppFrame, props);
 	await settle(() => view.baseElement.querySelector("iframe")?.getAttribute("srcdoc") != null);
 	const iframe = view.baseElement.querySelector("iframe") as HTMLIFrameElement;
 	await settle(() => probes.some((p) => p.id === 1 && "result" in p));
@@ -252,8 +254,8 @@ describe("McpAppFrame", () => {
 			stubFetch();
 			document.body.style.overflow = "scroll";
 			try {
-				const a = render(McpAppFrame, props);
-				const b = render(McpAppFrame, props);
+				const a = await render(McpAppFrame, props);
+				const b = await render(McpAppFrame, props);
 				const cardOf = (v: { baseElement: HTMLElement; container: HTMLElement }) =>
 					v.container.querySelector("[data-testid='mcp-app']") as HTMLElement;
 				const expand = (v: { container: HTMLElement }) =>
@@ -461,7 +463,7 @@ describe("McpAppFrame", () => {
 		// Before the component's own container in the body, so the card renders far below the screen.
 		document.body.prepend(spacer);
 		try {
-			const view = render(McpAppFrame, props);
+			const view = await render(McpAppFrame, props);
 			await new Promise((r) => setTimeout(r, 300));
 			// Far from the screen: no fetch of the page, no iframe, only the card.
 			expect(calls.filter((c) => c.url === "/stored-page")).toHaveLength(0);
@@ -485,7 +487,7 @@ describe("McpAppFrame", () => {
 
 	it("does not give the page its document until the card is laid out, and then tells it the size", async () => {
 		const calls = stubFetch();
-		const view = render(McpAppFrame, props);
+		const view = await render(McpAppFrame, props);
 		// Hidden before the first layout, as a folded row is.
 		view.container.style.display = "none";
 		await new Promise((r) => setTimeout(r, 400));
@@ -708,7 +710,7 @@ describe("McpAppFrame", () => {
 
 	it("renders nothing when the stored page cannot be read", async () => {
 		stubFetch(() => new Response("gone", { status: 404 }));
-		const view = render(McpAppFrame, props);
+		const view = await render(McpAppFrame, props);
 		await new Promise((r) => setTimeout(r, 200));
 
 		expect(view.baseElement.querySelector("iframe")).toBeNull();

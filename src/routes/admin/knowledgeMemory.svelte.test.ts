@@ -59,7 +59,7 @@ describe("admin Knowledge page", () => {
 				})
 			)
 		);
-		renderWithApp(Knowledge, {});
+		await renderWithApp(Knowledge, {});
 		await vi.waitFor(() => expect(document.body.textContent).toContain("Team handbook"));
 
 		const memory = document.body.querySelector('[data-testid="memory-bases"]');

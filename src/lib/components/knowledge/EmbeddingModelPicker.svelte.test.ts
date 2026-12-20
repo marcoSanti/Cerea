@@ -1,13 +1,13 @@
 /** The embedding-model selector: options, the plain-text cases, the inline confirm. */
 import { describe, expect, it, vi } from "vitest";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 
 import EmbeddingModelPicker from "./EmbeddingModelPicker.svelte";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
 
 describe("EmbeddingModelPicker", () => {
 	it("labels the default and lists the user's models", async () => {
-		renderWithApp(EmbeddingModelPicker, {
+		await renderWithApp(EmbeddingModelPicker, {
 			models: ["bge-m3", "e5-large"],
 			defaultModel: "bge-m3",
 		});
@@ -19,19 +19,19 @@ describe("EmbeddingModelPicker", () => {
 	});
 
 	it("stays a picker with a single option", async () => {
-		renderWithApp(EmbeddingModelPicker, { models: ["bge-m3"], defaultModel: "bge-m3" });
+		await renderWithApp(EmbeddingModelPicker, { models: ["bge-m3"], defaultModel: "bge-m3" });
 		const select = page.getByRole("combobox", { name: "Search model" });
 		await expect.element(select).toHaveDisplayValue("Default (bge-m3)");
 		expect(await select.getByRole("option").all()).toHaveLength(1);
 	});
 
 	it("shows plain text only when there is nothing to offer", async () => {
-		renderWithApp(EmbeddingModelPicker, { models: [], defaultModel: null, required: true });
+		await renderWithApp(EmbeddingModelPicker, { models: [], defaultModel: null, required: true });
 		expect(page.getByRole("combobox").elements()).toHaveLength(0);
 	});
 
 	it("shows the name only to a user who may not manage the base", async () => {
-		renderWithApp(EmbeddingModelPicker, {
+		await renderWithApp(EmbeddingModelPicker, {
 			models: ["bge-m3", "e5-large"],
 			defaultModel: "bge-m3",
 			current: "e5-large",
@@ -44,7 +44,7 @@ describe("EmbeddingModelPicker", () => {
 
 	it("asks inline before changing, and only then reports the choice", async () => {
 		const onconfirm = vi.fn();
-		renderWithApp(EmbeddingModelPicker, {
+		await renderWithApp(EmbeddingModelPicker, {
 			models: ["bge-m3", "e5-large"],
 			defaultModel: "bge-m3",
 			current: "bge-m3",
@@ -67,7 +67,7 @@ describe("EmbeddingModelPicker", () => {
 	});
 
 	it("shows the real name of a chosen model the viewer cannot list, not Default", async () => {
-		renderWithApp(EmbeddingModelPicker, {
+		await renderWithApp(EmbeddingModelPicker, {
 			models: ["bge-m3", "e5-large"],
 			defaultModel: "bge-m3",
 			value: "private-embed",
@@ -77,7 +77,7 @@ describe("EmbeddingModelPicker", () => {
 	});
 
 	it("offers no Default option when there is no deployment default", async () => {
-		renderWithApp(EmbeddingModelPicker, {
+		await renderWithApp(EmbeddingModelPicker, {
 			models: ["bge-m3", "e5-large"],
 			defaultModel: null,
 			value: "bge-m3",
@@ -90,7 +90,7 @@ describe("EmbeddingModelPicker", () => {
 
 	it("applies a change at once when nothing is indexed yet, with no confirm", async () => {
 		const onconfirm = vi.fn();
-		renderWithApp(EmbeddingModelPicker, {
+		await renderWithApp(EmbeddingModelPicker, {
 			models: ["bge-m3", "e5-large"],
 			defaultModel: "bge-m3",
 			value: "",

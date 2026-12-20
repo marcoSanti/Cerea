@@ -45,8 +45,8 @@ describe("SchedulesPanel list rows", () => {
 			schedules: [row({ id: "capped", maxOccurrences: 5, firedCount: 3 }), row({ id: "open" })],
 			limit: 20,
 		});
-		const screen = renderWithApp(SchedulesPanel);
-		await expect.element(screen.getByTestId("run-progress")).toHaveTextContent("3/5 run");
+		const screen = await renderWithApp(SchedulesPanel);
+		await expect.element(screen.getByTestId("run-progress")).toMatchTextContent("3/5 run");
 		// One progress readout: the row without a cap shows nothing.
 		expect(screen.getByTestId("run-progress").elements()).toHaveLength(1);
 	});
@@ -56,10 +56,10 @@ describe("SchedulesPanel list rows", () => {
 			schedules: [row({ timezone: "Asia/Tokyo", nextRunAt: new Date("2026-10-12T09:00:00Z") })],
 			limit: 20,
 		});
-		const screen = renderWithApp(SchedulesPanel);
+		const screen = await renderWithApp(SchedulesPanel);
 		// 09:00 UTC is 18:00 in Tokyo, whatever zone the browser is in.
-		await expect.element(screen.getByTestId("next-run")).toHaveTextContent(/18:00|0?6:00/);
-		await expect.element(screen.getByTestId("next-run")).toHaveTextContent("Asia/Tokyo");
+		await expect.element(screen.getByTestId("next-run")).toMatchTextContent(/18:00|0?6:00/);
+		await expect.element(screen.getByTestId("next-run")).toMatchTextContent("Asia/Tokyo");
 	});
 
 	it("shows the sign-in warning on an enabled schedule while access is expired, and not once it is back", async () => {
@@ -68,8 +68,8 @@ describe("SchedulesPanel list rows", () => {
 			schedules: [row({ accessIssue: issue })],
 			limit: 20,
 		});
-		const first = renderWithApp(SchedulesPanel);
-		await expect.element(first.getByTestId("access-issue")).toHaveTextContent(issue);
+		const first = await renderWithApp(SchedulesPanel);
+		await expect.element(first.getByTestId("access-issue")).toMatchTextContent(issue);
 		expect(first.getByTestId("disabled-reason").elements()).toHaveLength(0);
 		await first.unmount();
 
@@ -78,7 +78,7 @@ describe("SchedulesPanel list rows", () => {
 			schedules: [row()],
 			limit: 20,
 		});
-		const second = renderWithApp(SchedulesPanel);
+		const second = await renderWithApp(SchedulesPanel);
 		await expect.element(second.getByText("Nightly check")).toBeInTheDocument();
 		expect(second.getByTestId("access-issue").elements()).toHaveLength(0);
 	});
@@ -88,8 +88,8 @@ describe("SchedulesPanel list rows", () => {
 			schedules: [row({ maxOccurrences: 12, firedCount: 0 })],
 			limit: 20,
 		});
-		const screen = renderWithApp(SchedulesPanel);
-		await expect.element(screen.getByTestId("run-progress")).toHaveTextContent("0/12 run");
+		const screen = await renderWithApp(SchedulesPanel);
+		await expect.element(screen.getByTestId("run-progress")).toMatchTextContent("0/12 run");
 	});
 
 	const chat = row({
@@ -111,7 +111,7 @@ describe("SchedulesPanel list rows", () => {
 
 	it("lists both kinds under All, each with its Chat or Agent badge", async () => {
 		api.listSchedules.mockResolvedValue({ schedules: [row(), chat], limit: 20 });
-		const screen = mountAt("");
+		const screen = await mountAt("");
 		await expect.element(screen.getByText("Nightly check")).toBeVisible();
 		await expect.element(screen.getByText("Weekly news")).toBeVisible();
 		const badges = screen
@@ -126,7 +126,7 @@ describe("SchedulesPanel list rows", () => {
 
 	it("preselects the filter from the address: ?kind=chat lists chats only, ?kind=agent agents only", async () => {
 		api.listSchedules.mockResolvedValue({ schedules: [row(), chat], limit: 20 });
-		const chats = mountAt("?kind=chat");
+		const chats = await mountAt("?kind=chat");
 		await expect.element(chats.getByText("Weekly news")).toBeVisible();
 		expect(chats.getByText("Nightly check").elements()).toHaveLength(0);
 		await expect
@@ -134,14 +134,14 @@ describe("SchedulesPanel list rows", () => {
 			.toHaveAttribute("aria-current", "true");
 		chats.unmount();
 
-		const agents = mountAt("?kind=agent");
+		const agents = await mountAt("?kind=agent");
 		await expect.element(agents.getByText("Nightly check")).toBeVisible();
 		expect(agents.getByText("Weekly news").elements()).toHaveLength(0);
 	});
 
 	it("the filter options are links that change the address", async () => {
 		api.listSchedules.mockResolvedValue({ schedules: [row(), chat], limit: 20 });
-		const screen = mountAt("?kind=chat");
+		const screen = await mountAt("?kind=chat");
 		await expect.element(screen.getByTestId("schedules-filter")).toBeVisible();
 		await expect
 			.element(screen.getByTestId("schedules-filter-all"))
@@ -157,7 +157,7 @@ describe("SchedulesPanel list rows", () => {
 
 	it("has no filter, and only that kind, when the deployment offers just one", async () => {
 		api.listSchedules.mockResolvedValue({ schedules: [row(), chat], limit: 20 });
-		const screen = mountAt("", { chatSchedulesEnabled: true, codeSchedulesEnabled: false });
+		const screen = await mountAt("", { chatSchedulesEnabled: true, codeSchedulesEnabled: false });
 		await expect.element(screen.getByText("Weekly news")).toBeVisible();
 		expect(screen.getByTestId("schedules-filter").elements()).toHaveLength(0);
 		expect(screen.getByText("Nightly check").elements()).toHaveLength(0);
@@ -174,7 +174,7 @@ describe("SchedulesPanel list rows", () => {
 			],
 			limit: 20,
 		});
-		const screen = mountAt("");
+		const screen = await mountAt("");
 		await expect.element(screen.getByText("Nightly check").first()).toBeVisible();
 		expect(scheduleAttention.count).toBe(2);
 	});

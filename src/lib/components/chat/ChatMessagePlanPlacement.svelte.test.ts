@@ -39,13 +39,13 @@ const mount = (updates: unknown[], content = "The answer.") =>
 		readOnly: false,
 	} as never);
 
-const text = (view: ReturnType<typeof mount>) => view.baseElement.textContent ?? "";
-const planCards = (view: ReturnType<typeof mount>) =>
+const text = (view: Awaited<ReturnType<typeof mount>>) => view.baseElement.textContent ?? "";
+const planCards = (view: Awaited<ReturnType<typeof mount>>) =>
 	view.baseElement.querySelectorAll('button[aria-label$="plan"]').length;
 
 describe("the coding agent's task plan inside a message", () => {
-	it("never shows the agent's task plan as a card: one process group, no plan text", () => {
-		const view = mount([
+	it("never shows the agent's task plan as a card: one process group, no plan text", async () => {
+		const view = await mount([
 			call("a"),
 			result("a"),
 			plan("agent-plan-s1", 1, "Write the view"),
@@ -60,8 +60,8 @@ describe("the coding agent's task plan inside a message", () => {
 		expect(out).not.toContain("Write the view");
 	});
 
-	it("a later agent plan update still shows no card, and the todowrite row stays", () => {
-		const view = mount([
+	it("a later agent plan update still shows no card, and the todowrite row stays", async () => {
+		const view = await mount([
 			plan("agent-plan-s1", 1, "First plan"),
 			{
 				type: "tool",
@@ -90,8 +90,8 @@ describe("the coding agent's task plan inside a message", () => {
 		expect(text(view)).toContain("Used tool todowrite");
 	});
 
-	it("leaves a chat plan (keyed by its call id) at its stream position", () => {
-		const view = mount([
+	it("leaves a chat plan (keyed by its call id) at its stream position", async () => {
+		const view = await mount([
 			call("a"),
 			result("a"),
 			plan("call-plan-1", 1, "Chat plan"),

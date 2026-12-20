@@ -79,7 +79,7 @@ const menuButton = () => document.querySelector<HTMLButtonElement>('button[aria-
 
 async function open(setup: Setup = {}) {
 	const calls = stub(setup);
-	renderWithApp(KnowledgeManager, { initialId: ID });
+	await renderWithApp(KnowledgeManager, { initialId: ID });
 	await vi.waitFor(() => expect(document.body.textContent).toContain("doc-0.txt"));
 	return calls;
 }

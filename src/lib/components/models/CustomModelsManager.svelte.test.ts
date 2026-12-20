@@ -7,7 +7,7 @@
  */
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
 import { writable } from "svelte/store";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 
 import CustomModelsManager from "./CustomModelsManager.svelte";
 import { appNavigation, renderWithApp } from "$lib/components/__tests__/renderWithApp";
@@ -69,13 +69,13 @@ function stubApi(handler: (call: Call) => Response | Promise<Response>) {
 	return calls;
 }
 
-function mount(
+async function mount(
 	customModels: CustomModelView[],
 	extra: Record<string, unknown> = {},
 	settings: Record<string, unknown> = {}
 ) {
 	const { context, instantSet } = settingsContext(settings);
-	renderWithApp(CustomModelsManager, { models: MODELS, customModels, ...extra } as never, {
+	await renderWithApp(CustomModelsManager, { models: MODELS, customModels, ...extra } as never, {
 		context,
 	});
 	return { instantSet };
@@ -95,7 +95,7 @@ describe("Customize models", () => {
 
 	it("saves the global system prompt through the settings store", async () => {
 		stubApi(() => Response.json({}));
-		const { instantSet } = mount([]);
+		const { instantSet } = await mount([]);
 
 		await page
 			.getByRole("textbox", { name: "Instructions for every chat" })
@@ -110,7 +110,7 @@ describe("Customize models", () => {
 
 	it("shows the administrator's instructions read-only, labelled, when the settings carry them", async () => {
 		stubApi(() => Response.json({}));
-		const { instantSet } = mount([], {}, { adminInstructions: "Always answer in English." });
+		const { instantSet } = await mount([], {}, { adminInstructions: "Always answer in English." });
 
 		const box = page.getByRole("textbox", { name: "From your administrator" });
 		await expect.element(box).toHaveValue("Always answer in English.");
@@ -124,7 +124,7 @@ describe("Customize models", () => {
 
 	it("says nothing about administrator instructions when the settings do not carry them", async () => {
 		stubApi(() => Response.json({}));
-		mount([]);
+		await mount([]);
 		await expect
 			.element(page.getByRole("textbox", { name: "Instructions for every chat" }))
 			.toBeVisible();
@@ -134,7 +134,7 @@ describe("Customize models", () => {
 
 	it("shows the empty state, with a way to start", async () => {
 		stubApi(() => Response.json({}));
-		mount([]);
+		await mount([]);
 		await expect.element(page.getByText("No custom models yet")).toBeInTheDocument();
 		expect(cards()).toHaveLength(0);
 	});
@@ -156,7 +156,7 @@ describe("Customize models", () => {
 					)
 				: Response.json({})
 		);
-		mount([]);
+		await mount([]);
 
 		await page.getByRole("button", { name: "New custom model" }).first().click();
 		await page.getByLabelText("Name").fill("Reviewer");
@@ -185,7 +185,7 @@ describe("Customize models", () => {
 
 	it("offers only catalogue models as a base, never another custom model", async () => {
 		stubApi(() => Response.json({}));
-		mount([EXISTING]);
+		await mount([EXISTING]);
 		await page.getByRole("button", { name: "New custom model" }).first().click();
 		const options = [
 			...document.body.querySelectorAll<HTMLOptionElement>("#custom-model-base option"),
@@ -197,7 +197,7 @@ describe("Customize models", () => {
 		stubApi(() =>
 			Response.json({ message: "You already have a custom model with that name." }, { status: 409 })
 		);
-		mount([]);
+		await mount([]);
 		await page.getByRole("button", { name: "New custom model" }).first().click();
 
 		const create = page.getByRole("button", { name: "Create custom model" });
@@ -209,7 +209,7 @@ describe("Customize models", () => {
 
 		await expect
 			.element(page.getByRole("alert"))
-			.toHaveTextContent("You already have a custom model with that name.");
+			.toMatchTextContent("You already have a custom model with that name.");
 		// Still on the form: nothing was lost.
 		await expect.element(page.getByLabelText("Name")).toHaveValue("Dupe");
 	});
@@ -220,7 +220,7 @@ describe("Customize models", () => {
 				? Response.json({ data: { ...EXISTING, systemPrompt: "You plan dinners." } })
 				: Response.json({})
 		);
-		mount([EXISTING]);
+		await mount([EXISTING]);
 
 		await page.getByRole("button", { name: "Edit" }).click();
 		await expect.element(page.getByLabelText("Name")).toHaveValue("Menu helper");
@@ -237,7 +237,7 @@ describe("Customize models", () => {
 
 	it("deletes only after a confirmation, then drops the card", async () => {
 		const calls = stubApi(() => new Response(null, { status: 204 }));
-		mount([EXISTING]);
+		await mount([EXISTING]);
 
 		await page.getByRole("button", { name: "Delete" }).click();
 		// Nothing is sent by the first click.
@@ -257,21 +257,21 @@ describe("Customize models", () => {
 
 	it("makes a custom model the default for new chats", async () => {
 		stubApi(() => Response.json({}));
-		const { instantSet } = mount([EXISTING]);
+		const { instantSet } = await mount([EXISTING]);
 		await page.getByRole("button", { name: "Set as default" }).click();
 		expect(instantSet).toHaveBeenCalledWith({ activeModel: EXISTING.id });
 	});
 
 	it("flags a model whose base is no longer available, and will not make it the default", async () => {
 		stubApi(() => Response.json({}));
-		mount([{ ...EXISTING, baseModelId: "retired/model" }]);
+		await mount([{ ...EXISTING, baseModelId: "retired/model" }]);
 		await expect.element(page.getByText("retired/model is unavailable")).toBeInTheDocument();
 		await expect.element(page.getByRole("button", { name: "Set as default" })).toBeDisabled();
 	});
 
 	it("opens straight onto a model's form from ?id=", async () => {
 		stubApi(() => Response.json({}));
-		mount([EXISTING], { initialId: EXISTING.id });
+		await mount([EXISTING], { initialId: EXISTING.id });
 		await expect.element(page.getByLabelText("Name")).toHaveValue("Menu helper");
 	});
 });

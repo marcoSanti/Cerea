@@ -1,7 +1,7 @@
 import UploadedFile from "./UploadedFile.svelte";
 import PreviewPane from "./PreviewPane.svelte";
 import { render } from "vitest-browser-svelte";
-import { page as browserPage } from "@vitest/browser/context";
+import { page as browserPage } from "vitest/browser";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { MessageFile } from "$lib/types/Message";
 import { sidePane } from "$lib/stores/sidePane.svelte";
@@ -29,13 +29,13 @@ afterEach(() => {
 });
 
 async function openAndCheck(file: MessageFile, href: string, name: string) {
-	render(UploadedFile, { file, canClose: false });
+	await render(UploadedFile, { file, canClose: false });
 	await browserPage.getByRole("button").first().click();
 	const link = browserPage.getByTestId("file-download");
 	await expect.element(link).toBeVisible();
 	await expect.element(link).toHaveAttribute("href", href);
 	await expect.element(link).toHaveAttribute("download", name);
-	await expect.element(link).toHaveTextContent("Download");
+	await expect.element(link).toMatchTextContent("Download");
 }
 
 describe("the Download control in a file overlay", () => {
@@ -80,14 +80,14 @@ describe("the side-pane preview of a message file", () => {
 			mime: "application/pdf",
 			name: "report.pdf",
 		};
-		render(UploadedFile, { file, canClose: false });
+		await render(UploadedFile, { file, canClose: false });
 		await browserPage.getByRole("button").first().click();
 		await vi.waitFor(() => expect(sidePane.preview?.kind).toBe("pdf"));
 		expect(sidePane.preview?.download).toEqual({
 			url: "/conversation/c1/output/pdfsha",
 			name: "report.pdf",
 		});
-		const pane = render(PreviewPane, {});
+		const pane = await render(PreviewPane, {});
 		const link = pane.getByTestId("file-download");
 		await expect.element(link).toHaveAttribute("href", "/conversation/c1/output/pdfsha");
 		await expect.element(link).toHaveAttribute("download", "report.pdf");
@@ -95,7 +95,7 @@ describe("the side-pane preview of a message file", () => {
 
 	it("shows no pane download for a preview that is not a message file", async () => {
 		sidePane.openPreview({ kind: "html", title: "index.html", content: "<p>x</p>" });
-		const pane = render(PreviewPane, {});
+		const pane = await render(PreviewPane, {});
 		await expect.element(pane.getByText("index.html")).toBeVisible();
 		expect(pane.baseElement.querySelector('[data-testid="file-download"]')).toBeNull();
 	});
@@ -110,7 +110,7 @@ describe("a withheld file", () => {
 			name: "secret.png",
 			withheld: { rule: "Personal data" },
 		} as MessageFile;
-		render(UploadedFile, { file, canClose: false, canDownloadWithheld: true });
+		await render(UploadedFile, { file, canClose: false, canDownloadWithheld: true });
 		await expect.element(browserPage.getByTestId("withheld-download")).toBeVisible();
 		await browserPage.getByRole("button").first().click();
 		expect(document.querySelector('[data-testid="file-download"]')).toBeNull();

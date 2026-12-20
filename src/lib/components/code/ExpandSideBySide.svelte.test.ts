@@ -1,6 +1,6 @@
 import Harness from "./__tests__/ExpandDiffHarness.svelte";
 import { render } from "vitest-browser-svelte";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { sidePane } from "$lib/stores/sidePane.svelte";
 
@@ -23,7 +23,7 @@ vi.mock("$lib/codeApi", () => ({
 }));
 
 /** Opens the review's first file (the per-file view is where the layout shows). */
-async function openFirst(screen: ReturnType<typeof render>) {
+async function openFirst(screen: Awaited<ReturnType<typeof render>>) {
 	await expect.element(screen.getByTestId("review-files")).toBeVisible();
 	screen.baseElement.querySelector<HTMLElement>('[data-testid="review-file"]')?.click();
 	await expect.element(screen.getByTestId("review-file-view")).toBeVisible();
@@ -48,7 +48,7 @@ beforeEach(async () => {
 describe("Expand on the review pane", () => {
 	it("is one column at the normal width and side by side once expanded; Collapse returns", async () => {
 		await page.viewport(1440, 900);
-		const screen = render(Harness);
+		const screen = await render(Harness);
 		await openFirst(screen);
 		await expect
 			.poll(() => screen.baseElement.querySelector('[data-testid="review-hunk"]'))
@@ -74,7 +74,7 @@ describe("Expand on the review pane", () => {
 		await expect
 			.poll(() => screen.baseElement.querySelectorAll(".cm-mergeView .cm-editor").length)
 			.toBe(2);
-		await expect.element(screen.getByTestId("side-pane-expand")).toHaveTextContent("Collapse");
+		await expect.element(screen.getByTestId("side-pane-expand")).toMatchTextContent("Collapse");
 
 		await screen.getByTestId("side-pane-expand").click();
 		await expect
@@ -85,7 +85,7 @@ describe("Expand on the review pane", () => {
 
 	it("Escape collapses first, and the next Escape closes the pane", async () => {
 		await page.viewport(1440, 900);
-		render(Harness);
+		await render(Harness);
 		sidePane.setExpanded("diff", true);
 		window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true }));
 		expect(sidePane.isExpanded("diff")).toBe(false);
@@ -102,7 +102,7 @@ describe("Expand on the review pane", () => {
 
 	it("has no Expand on a phone, where the pane is already full screen", async () => {
 		await page.viewport(390, 800);
-		const screen = render(Harness);
+		const screen = await render(Harness);
 		await openFirst(screen);
 		await expect
 			.poll(() => screen.baseElement.querySelector('[data-testid="review-hunk"]'))

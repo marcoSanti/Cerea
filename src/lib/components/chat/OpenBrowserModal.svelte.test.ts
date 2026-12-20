@@ -41,7 +41,7 @@ const buttons = () => [
 
 describe("OpenBrowserModal", () => {
 	it("lists several computers with the default marked, in the order given (default first)", async () => {
-		mount({ computers: [desk, laptop], conversationId: "conv1" });
+		await mount({ computers: [desk, laptop], conversationId: "conv1" });
 		await vi.waitFor(() => expect(buttons()).toHaveLength(2));
 		expect(buttons().map((b) => b.textContent?.replace(/\s+/g, " ").trim())).toEqual([
 			"Desk Default",
@@ -51,14 +51,14 @@ describe("OpenBrowserModal", () => {
 	});
 
 	it("with one computer asks nothing: a single Open on button", async () => {
-		mount({ computers: [laptop] });
+		await mount({ computers: [laptop] });
 		await vi.waitFor(() => expect(buttons()).toHaveLength(1));
 		expect(buttons()[0].textContent).toContain("Open on Laptop");
 		expect(document.body.textContent).not.toContain("Which computer?");
 	});
 
 	it("opens on the chosen computer with the address, tied to the conversation, and says where", async () => {
-		mount({ computers: [desk, laptop], conversationId: "conv1" });
+		await mount({ computers: [desk, laptop], conversationId: "conv1" });
 		const input = document.body.querySelector<HTMLInputElement>("#open-browser-address");
 		if (!input) throw new Error("address field missing");
 		input.value = "shop.example.com";
@@ -78,7 +78,7 @@ describe("OpenBrowserModal", () => {
 	});
 
 	it("sends no address and no conversation when there are none (the home page)", async () => {
-		mount({ computers: [laptop] });
+		await mount({ computers: [laptop] });
 		await vi.waitFor(() => expect(buttons()).toHaveLength(1));
 		buttons()[0].click();
 		await vi.waitFor(() => expect(calls).toHaveLength(1));
@@ -95,7 +95,7 @@ describe("OpenBrowserModal", () => {
 				},
 				{ status: 409 }
 			);
-		mount({ computers: [laptop], conversationId: "conv1" });
+		await mount({ computers: [laptop], conversationId: "conv1" });
 		await vi.waitFor(() => expect(buttons()).toHaveLength(1));
 		buttons()[0].click();
 		await vi.waitFor(() => expect(document.body.textContent).toContain("is busy with a task"));

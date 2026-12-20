@@ -5,7 +5,7 @@
  * rest. Each section is a link to its own address.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { page, userEvent } from "@vitest/browser/context";
+import { page, userEvent } from "vitest/browser";
 import { createRawSnippet } from "svelte";
 import { writable } from "svelte/store";
 import { render } from "vitest-browser-svelte";
@@ -54,9 +54,13 @@ const nothing = createRawSnippet(() => ({ render: () => "<div></div>" }));
 
 describe("SectionSwitcher", () => {
 	it("shows the current section on a phone and lists every section in the sheet", async () => {
-		render(SectionSwitcher, { label: "Things", sections: SECTIONS, current: "/x?tab=b" } as never);
+		await render(SectionSwitcher, {
+			label: "Things",
+			sections: SECTIONS,
+			current: "/x?tab=b",
+		} as never);
 		await expect.element(trigger()).toBeVisible();
-		await expect.element(trigger()).toHaveTextContent("Beta");
+		await expect.element(trigger()).toMatchTextContent("Beta");
 		await expect.element(trigger()).toHaveAttribute("aria-haspopup", "dialog");
 		await expect.element(trigger()).toHaveAttribute("aria-expanded", "false");
 
@@ -70,7 +74,11 @@ describe("SectionSwitcher", () => {
 	});
 
 	it("navigates by the section's own address and closes", async () => {
-		render(SectionSwitcher, { label: "Things", sections: SECTIONS, current: "/x?tab=b" } as never);
+		await render(SectionSwitcher, {
+			label: "Things",
+			sections: SECTIONS,
+			current: "/x?tab=b",
+		} as never);
 		await trigger().click();
 		await page.getByRole("link", { name: "Alpha" }).click();
 		expect(followed).toEqual(["/x?tab=a"]);
@@ -78,7 +86,11 @@ describe("SectionSwitcher", () => {
 	});
 
 	it("closes on Escape and gives focus back to the button", async () => {
-		render(SectionSwitcher, { label: "Things", sections: SECTIONS, current: "/x?tab=a" } as never);
+		await render(SectionSwitcher, {
+			label: "Things",
+			sections: SECTIONS,
+			current: "/x?tab=a",
+		} as never);
 		await trigger().click();
 		expect(document.querySelector('[role="dialog"]')).not.toBeNull();
 		await userEvent.keyboard("{Escape}");
@@ -88,21 +100,25 @@ describe("SectionSwitcher", () => {
 
 	it("is not there from md up, where the tab row is", async () => {
 		await page.viewport(1000, 800);
-		render(SectionSwitcher, { label: "Things", sections: SECTIONS, current: "/x?tab=a" } as never);
+		await render(SectionSwitcher, {
+			label: "Things",
+			sections: SECTIONS,
+			current: "/x?tab=a",
+		} as never);
 		await expect.element(trigger()).not.toBeVisible();
 	});
 });
 
 describe("the switcher on the pages", () => {
 	it("Resources lists its tabs, without the ones this person cannot see", async () => {
-		renderWithApp(
+		await renderWithApp(
 			WorkspacePanel,
 			{
 				data: { models: [], knowledgeEnabled: false, memoryEnabled: false },
 			} as never,
 			{ page: { url: "http://localhost:3000/resources?tab=mcp" } }
 		);
-		await expect.element(trigger()).toHaveTextContent("Connectors");
+		await expect.element(trigger()).toMatchTextContent("Connectors");
 		await trigger().click();
 		// No Knowledge or Memory: the same gating as the tabs. (Custom models and
 		// Local connectors are sections of Models and Connectors, not tabs.)
@@ -112,7 +128,7 @@ describe("the switcher on the pages", () => {
 	});
 
 	it("Resources lists six sections at most, Local connectors and Custom models not among them", async () => {
-		renderWithApp(
+		await renderWithApp(
 			WorkspacePanel,
 			{
 				data: {
@@ -157,12 +173,12 @@ describe("the switcher on the pages", () => {
 				page: { url: "http://localhost:3000/settings/application", data },
 				context,
 			});
-		const anonymous = mount({});
+		const anonymous = await mount({});
 		await trigger().click();
 		expect(sheetLabels()).toEqual(["Application settings"]);
 		anonymous.unmount();
 
-		mount({ user: { id: "u" }, usageEnabled: true });
+		await mount({ user: { id: "u" }, usageEnabled: true });
 		await trigger().click();
 		expect(sheetLabels()).toEqual([
 			"Application settings",
@@ -176,13 +192,17 @@ describe("the switcher on the pages", () => {
 
 	it("Administration lists its sections for an administrator and offers nothing to anyone else", async () => {
 		const data = (isAdmin: boolean) => ({ signedIn: true, identity: { isAdmin } });
-		const admin = renderWithApp(AdminLayout, { data: data(true), children: nothing } as never, {
-			page: {
-				url: "http://localhost:3000/admin/web",
-				data: { knowledgeEnabled: false },
-			},
-		});
-		await expect.element(trigger()).toHaveTextContent("Web");
+		const admin = await renderWithApp(
+			AdminLayout,
+			{ data: data(true), children: nothing } as never,
+			{
+				page: {
+					url: "http://localhost:3000/admin/web",
+					data: { knowledgeEnabled: false },
+				},
+			}
+		);
+		await expect.element(trigger()).toMatchTextContent("Web");
 		await trigger().click();
 		// Knowledge hides with its pipeline, as it does in the tab row.
 		expect(sheetLabels()).toEqual([
@@ -196,7 +216,7 @@ describe("the switcher on the pages", () => {
 		]);
 		admin.unmount();
 
-		renderWithApp(AdminLayout, { data: data(false), children: nothing } as never, {
+		await renderWithApp(AdminLayout, { data: data(false), children: nothing } as never, {
 			page: { url: "http://localhost:3000/admin/web" },
 		});
 		expect(document.querySelector('[data-testid="section-switcher"]')).toBeNull();

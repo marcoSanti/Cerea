@@ -91,7 +91,7 @@ afterEach(async () => {
 	await cleanupTestData();
 });
 
-describe.sequential("DELETE /api/v2/mcp/connectors/[id]", () => {
+describe("DELETE /api/v2/mcp/connectors/[id]", { concurrent: false }, () => {
 	it("does not remove a deployment connector through the overlay's plain delete — even for an administrator", async () => {
 		const user: TestUser = await createTestUser();
 		const locals = adminLocals(user);

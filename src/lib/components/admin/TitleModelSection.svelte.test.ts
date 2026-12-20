@@ -1,6 +1,6 @@
 import TitleModelSection from "./TitleModelSection.svelte";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("$env/dynamic/public", () => ({ env: { PUBLIC_APP_NAME: "chat-ui" } }));
@@ -39,7 +39,7 @@ afterEach(() => {
 describe("Administration -> Assistant -> Model for titles", () => {
 	it("offers automatic and the chat models, marking the reasoning ones", async () => {
 		stub();
-		renderWithApp(TitleModelSection, {});
+		await renderWithApp(TitleModelSection, {});
 		await expect.element(page.getByRole("heading", { name: "Model for titles" })).toBeVisible();
 		const select = page.getByTestId("title-model");
 		await expect.element(select).toHaveValue("");
@@ -52,7 +52,7 @@ describe("Administration -> Assistant -> Model for titles", () => {
 
 	it("saves the chosen model, and automatic as null", async () => {
 		stub();
-		renderWithApp(TitleModelSection, {});
+		await renderWithApp(TitleModelSection, {});
 		await expect.element(page.getByTestId("title-model")).toBeVisible();
 		await page.getByTestId("title-model").selectOptions("small-chat");
 		await page.getByTestId("save-title-model").click();
@@ -66,7 +66,7 @@ describe("Administration -> Assistant -> Model for titles", () => {
 
 	it("is read-only when the deployment keeps configuration in the environment", async () => {
 		stub({ ...status, configurable: false });
-		renderWithApp(TitleModelSection, {});
+		await renderWithApp(TitleModelSection, {});
 		await expect.element(page.getByTestId("title-model")).toBeDisabled();
 		await expect.element(page.getByTestId("save-title-model")).toBeDisabled();
 	});

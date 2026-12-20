@@ -1,6 +1,6 @@
 import CodeFileViewer from "./CodeFileViewer.svelte";
 import { render } from "vitest-browser-svelte";
-import { userEvent } from "@vitest/browser/context";
+import { userEvent } from "vitest/browser";
 import { describe, it, expect, vi } from "vitest";
 
 /**
@@ -9,27 +9,27 @@ import { describe, it, expect, vi } from "vitest";
  * Compare against the last save, and a tab's unsaved text resuming. The
  * component is the real one; only the save is a spy.
  */
-function mount(
+async function mount(
 	content: string,
 	extra: Record<string, unknown> = {},
 	path = "notes.ts",
 	writable = true
 ) {
 	const onsave = vi.fn(async () => "saved" as const);
-	const screen = render(CodeFileViewer, { path, content, writable, onsave, ...extra });
+	const screen = await render(CodeFileViewer, { path, content, writable, onsave, ...extra });
 	return { screen, onsave };
 }
 
-const doc = (screen: ReturnType<typeof render>) =>
+const doc = (screen: Awaited<ReturnType<typeof render>>) =>
 	Array.from(screen.baseElement.querySelectorAll(".cm-content .cm-line"))
 		.map((l) => l.textContent)
 		.join("\n");
 
-async function ready(screen: ReturnType<typeof render>) {
+async function ready(screen: Awaited<ReturnType<typeof render>>) {
 	await expect.poll(() => screen.baseElement.querySelector(".cm-content")).not.toBeNull();
 }
 
-async function edit(screen: ReturnType<typeof render>) {
+async function edit(screen: Awaited<ReturnType<typeof render>>) {
 	await screen.getByTestId("file-edit").click();
 	await expect
 		.poll(() => screen.baseElement.querySelector(".cm-content")?.getAttribute("contenteditable"))
@@ -38,7 +38,7 @@ async function edit(screen: ReturnType<typeof render>) {
 
 describe("find and replace, go to line", () => {
 	it("replaces every match from the search panel, and the next save carries the result", async () => {
-		const { screen, onsave } = mount("one two one\nthree one\n");
+		const { screen, onsave } = await mount("one two one\nthree one\n");
 		await edit(screen);
 		await screen.getByTestId("file-find").click();
 		const panel = () => screen.baseElement.querySelector(".cm-search") as HTMLElement;
@@ -56,7 +56,7 @@ describe("find and replace, go to line", () => {
 	});
 
 	it("opens the panel with Ctrl+F in the text, in the page's own words and sizes", async () => {
-		const { screen } = mount("alpha\n");
+		const { screen } = await mount("alpha\n");
 		await edit(screen);
 		await userEvent.click(screen.baseElement.querySelector(".cm-content") as HTMLElement);
 		await userEvent.keyboard("{Control>}f{/Control}");
@@ -70,7 +70,7 @@ describe("find and replace, go to line", () => {
 	});
 
 	it("goes to a line from the button, and shows the replace row only while editing", async () => {
-		const { screen } = mount("a\nb\nc\nd\n");
+		const { screen } = await mount("a\nb\nc\nd\n");
 		await ready(screen);
 		// Read-only: find is there, the replace field is not.
 		await screen.getByTestId("file-find").click();
@@ -91,7 +91,7 @@ describe("find and replace, go to line", () => {
 
 describe("editing comfort", () => {
 	it("closes brackets and quotes, and completes words from the open file", async () => {
-		const { screen } = mount("const longIdentifierName = 1;\n", {}, "a.txt");
+		const { screen } = await mount("const longIdentifierName = 1;\n", {}, "a.txt");
 		await edit(screen);
 		await userEvent.click(screen.baseElement.querySelector(".cm-content") as HTMLElement);
 		await userEvent.keyboard("{Control>}{End}{/Control}");
@@ -104,7 +104,7 @@ describe("editing comfort", () => {
 	});
 
 	it("has a fold gutter and highlights the other matches of the selected word", async () => {
-		const { screen } = mount("function a() {\n  return 1;\n}\nfunction b() {}\n", {}, "x.js");
+		const { screen } = await mount("function a() {\n  return 1;\n}\nfunction b() {}\n", {}, "x.js");
 		await expect.poll(() => screen.baseElement.querySelector(".cm-foldGutter")).not.toBeNull();
 		await expect
 			.poll(() => screen.baseElement.querySelectorAll(".cm-foldGutter .cm-gutterElement").length)
@@ -112,7 +112,7 @@ describe("editing comfort", () => {
 	});
 
 	it("shows what changed against the last save, side by side, and back", async () => {
-		const { screen } = mount("keep\nold\n");
+		const { screen } = await mount("keep\nold\n");
 		await edit(screen);
 		await userEvent.click(screen.baseElement.querySelector(".cm-content") as HTMLElement);
 		await userEvent.keyboard("{Control>}{End}{/Control}new");
@@ -120,8 +120,8 @@ describe("editing comfort", () => {
 		await screen.getByTestId("file-compare").click();
 		const merge = screen.getByTestId("file-compare-view");
 		await expect.element(merge).toBeVisible();
-		await expect.element(merge).toHaveTextContent("Last save");
-		await expect.element(merge).toHaveTextContent("Your edits");
+		await expect.element(merge).toMatchTextContent("Last save");
+		await expect.element(merge).toMatchTextContent("Your edits");
 		await expect.element(screen.getByTestId("merge-labels")).toBeVisible();
 		await expect
 			.poll(() => merge.element().querySelector(".cm-changedLine, .cm-changedText"))
@@ -134,9 +134,11 @@ describe("editing comfort", () => {
 
 describe("resuming a tab's unsaved text", () => {
 	it("opens already editing on the unsaved text, marked unsaved, with the baseline the file's own", async () => {
-		const { screen, onsave } = mount("saved text\n", { resume: "saved text\nplus unsaved\n" });
+		const { screen, onsave } = await mount("saved text\n", {
+			resume: "saved text\nplus unsaved\n",
+		});
 		await expect.poll(() => doc(screen)).toBe("saved text\nplus unsaved\n");
-		await expect.element(screen.getByTestId("file-dirty")).toHaveTextContent("Unsaved changes");
+		await expect.element(screen.getByTestId("file-dirty")).toMatchTextContent("Unsaved changes");
 		await screen.getByTestId("file-save").click();
 		await expect.poll(() => onsave.mock.calls.length).toBe(1);
 		expect(onsave.mock.calls[0]).toEqual(["saved text\nplus unsaved\n", false]);
@@ -144,7 +146,7 @@ describe("resuming a tab's unsaved text", () => {
 });
 
 describe("syntax colours follow the page theme", () => {
-	const keywordColor = (screen: ReturnType<typeof render>) => {
+	const keywordColor = (screen: Awaited<ReturnType<typeof render>>) => {
 		const span = Array.from(screen.baseElement.querySelectorAll(".cm-line span")).find(
 			(s) => s.textContent === "const"
 		);
@@ -153,7 +155,7 @@ describe("syntax colours follow the page theme", () => {
 
 	it("uses a light highlight style on a light page and a dark one on a dark page, live", async () => {
 		document.documentElement.classList.remove("dark");
-		const { screen } = mount("const alpha = 1;\n", {}, "a.js", false);
+		const { screen } = await mount("const alpha = 1;\n", {}, "a.js", false);
 		// CodeMirror's default style: a dark purple keyword.
 		await expect.poll(() => keywordColor(screen)).toBe("rgb(119, 0, 136)");
 		document.documentElement.classList.add("dark");
@@ -170,7 +172,7 @@ describe("syntax colours follow the page theme", () => {
 	it("marks search matches and the selected one clearly in the dark theme", async () => {
 		document.documentElement.classList.add("dark");
 		try {
-			const { screen } = mount("const a = 1;\nconst b = 2;\n", {}, "a.js", false);
+			const { screen } = await mount("const a = 1;\nconst b = 2;\n", {}, "a.js", false);
 			await screen.getByTestId("file-find").click();
 			await expect.poll(() => screen.baseElement.querySelector(".cm-search")).not.toBeNull();
 			const field = screen.baseElement.querySelector("input[name=search]") as HTMLInputElement;
@@ -196,7 +198,7 @@ describe("syntax colours follow the page theme", () => {
 	});
 
 	it("words the search panel in sentence case, in plain terms", async () => {
-		const { screen } = mount("a\n", {}, "a.txt", true);
+		const { screen } = await mount("a\n", {}, "a.txt", true);
 		await screen.getByTestId("file-edit").click();
 		await screen.getByTestId("file-find").click();
 		await expect.poll(() => screen.baseElement.querySelector(".cm-search")).not.toBeNull();
@@ -223,25 +225,25 @@ describe("syntax colours follow the page theme", () => {
 
 describe("Compare: Expand", () => {
 	it("offers Expand on a desktop, which expands the Files pane, and not on a phone", async () => {
-		const { page } = await import("@vitest/browser/context");
+		const { page } = await import("vitest/browser");
 		const { sidePane } = await import("$lib/stores/sidePane.svelte");
 		sidePane.reset();
 		await page.viewport(1200, 800);
-		const { screen } = mount("keep\n");
+		const { screen } = await mount("keep\n");
 		await edit(screen);
 		await userEvent.click(screen.baseElement.querySelector(".cm-content") as HTMLElement);
 		await userEvent.keyboard("{Control>}{End}{/Control}new");
 		await screen.getByTestId("file-compare").click();
 		const expand = screen.getByTestId("file-compare-expand");
-		await expect.element(expand).toHaveTextContent("Expand");
+		await expect.element(expand).toMatchTextContent("Expand");
 		await expand.click();
 		expect(sidePane.isExpanded("files")).toBe(true);
-		await expect.element(expand).toHaveTextContent("Collapse");
+		await expect.element(expand).toMatchTextContent("Collapse");
 		sidePane.reset();
 		screen.unmount();
 
 		await page.viewport(390, 800);
-		const phone = mount("keep\n");
+		const phone = await mount("keep\n");
 		await edit(phone.screen);
 		await userEvent.click(phone.screen.baseElement.querySelector(".cm-content") as HTMLElement);
 		await userEvent.keyboard("{Control>}{End}{/Control}new");
@@ -259,7 +261,7 @@ describe("the file toolbar in a scrolling pane", () => {
 	const LONG = Array.from({ length: 300 }, (_, i) => `line ${i + 1}`).join("\n") + "\n";
 
 	async function pane(writable: boolean) {
-		const { screen } = mount(LONG, {}, "long.txt", writable);
+		const { screen } = await mount(LONG, {}, "long.txt", writable);
 		const zone = screen.container as HTMLElement;
 		zone.style.cssText = "height:400px;width:700px;overflow:auto;position:relative";
 		await expect
@@ -272,7 +274,7 @@ describe("the file toolbar in a scrolling pane", () => {
 		const z = zone.getBoundingClientRect();
 		return r.height > 0 && r.top >= z.top - 1 && r.bottom <= z.bottom + 1;
 	};
-	const q = (screen: ReturnType<typeof render>, sel: string) =>
+	const q = (screen: Awaited<ReturnType<typeof render>>, sel: string) =>
 		screen.baseElement.querySelector(sel);
 
 	for (const [name, id, panel] of [

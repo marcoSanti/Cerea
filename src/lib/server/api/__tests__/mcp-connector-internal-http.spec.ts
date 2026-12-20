@@ -120,7 +120,7 @@ async function refused(promise: Response | Promise<Response>) {
 	}
 }
 
-describe.sequential("adding a connector over http to an internal host", () => {
+describe("adding a connector over http to an internal host", { concurrent: false }, () => {
 	it("accepts a listed host for a connector everyone gets, each user bringing a key", async () => {
 		const person = await createTestUser();
 		stubAdminGateway(person.user._id);
@@ -166,7 +166,7 @@ describe.sequential("adding a connector over http to an internal host", () => {
 	});
 });
 
-describe.sequential("changing a connector's address to an internal host", () => {
+describe("changing a connector's address to an internal host", { concurrent: false }, () => {
 	it("accepts a listed host on a deployment connector", async () => {
 		const person = await createTestUser();
 		const id = await seed(person, "deployment");

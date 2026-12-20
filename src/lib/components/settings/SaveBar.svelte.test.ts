@@ -4,12 +4,12 @@ import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
 
 describe("SaveBar", () => {
 	it("is absent while nothing is unsaved, and says Unsaved changes · Discard · Save when something is", async () => {
-		const clean = renderWithApp(SaveBar, { dirty: false, form: "f" });
+		const clean = await renderWithApp(SaveBar, { dirty: false, form: "f" });
 		expect(clean.getByTestId("save-bar").elements()).toHaveLength(0);
 		clean.unmount();
 
 		const ondiscard = vi.fn();
-		const dirty = renderWithApp(SaveBar, { dirty: true, form: "f", ondiscard });
+		const dirty = await renderWithApp(SaveBar, { dirty: true, form: "f", ondiscard });
 		await expect.element(dirty.getByText("Unsaved changes")).toBeVisible();
 		await dirty.getByTestId("save-bar-discard").click();
 		expect(ondiscard).toHaveBeenCalledTimes(1);
@@ -21,10 +21,10 @@ describe("SaveBar", () => {
 	});
 
 	it("is disabled while busy or when a required field is empty, and shows the busy label", async () => {
-		const empty = renderWithApp(SaveBar, { dirty: true, form: "f", saveDisabled: true });
+		const empty = await renderWithApp(SaveBar, { dirty: true, form: "f", saveDisabled: true });
 		expect((empty.getByTestId("save-bar-save").element() as HTMLButtonElement).disabled).toBe(true);
 		empty.unmount();
-		const busy = renderWithApp(SaveBar, {
+		const busy = await renderWithApp(SaveBar, {
 			dirty: true,
 			form: "f",
 			busy: true,
@@ -36,12 +36,12 @@ describe("SaveBar", () => {
 	});
 
 	it("says Saved after a save, with no buttons, and a create form has no Discard", async () => {
-		const saved = renderWithApp(SaveBar, { dirty: false, saved: true, form: "f" });
+		const saved = await renderWithApp(SaveBar, { dirty: false, saved: true, form: "f" });
 		await expect.element(saved.getByText("Saved")).toBeVisible();
 		expect(saved.getByTestId("save-bar-save").elements()).toHaveLength(0);
 		saved.unmount();
 
-		const create = renderWithApp(SaveBar, {
+		const create = await renderWithApp(SaveBar, {
 			dirty: true,
 			quiet: true,
 			form: "f",
@@ -55,7 +55,7 @@ describe("SaveBar", () => {
 	});
 
 	it("docked is a footer bar with only the button, shown while there is something to create", async () => {
-		const docked = renderWithApp(SaveBar, {
+		const docked = await renderWithApp(SaveBar, {
 			dirty: true,
 			docked: true,
 			form: "f",

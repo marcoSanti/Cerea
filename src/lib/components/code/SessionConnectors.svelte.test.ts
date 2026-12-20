@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { page as browserPage } from "@vitest/browser/context";
+import { page as browserPage } from "vitest/browser";
 import { get } from "svelte/store";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
 import SessionConnectors from "./SessionConnectors.svelte";
@@ -56,12 +56,12 @@ beforeEach(async () => {
 	await browserPage.viewport(1200, 800);
 });
 
-const checkbox = (screen: ReturnType<typeof renderWithApp>, name: string) =>
+const checkbox = (screen: Awaited<ReturnType<typeof renderWithApp>>, name: string) =>
 	screen.getByTestId(`connector-switch-${name}`);
 
 describe("the session's connector switches", () => {
 	it("lists every inherited connector by name", async () => {
-		const screen = renderWithApp(SessionConnectors, { deviceId: "d1", sessionId: "s1" });
+		const screen = await renderWithApp(SessionConnectors, { deviceId: "d1", sessionId: "s1" });
 		await expect.element(checkbox(screen, "Tracker")).toBeInTheDocument();
 		for (const name of ["Tracker", "Maps", "notes"]) {
 			await expect.element(checkbox(screen, name)).not.toBeChecked();
@@ -72,9 +72,9 @@ describe("the session's connector switches", () => {
 	});
 
 	it("shows the title with the id beside it and the connector's own description", async () => {
-		const screen = renderWithApp(SessionConnectors, { deviceId: "d1", sessionId: "s1" });
+		const screen = await renderWithApp(SessionConnectors, { deviceId: "d1", sessionId: "s1" });
 		await expect.element(checkbox(screen, "Infomaniak Calendar")).toBeInTheDocument();
-		await expect.element(screen.getByTestId("connector-detail")).toHaveTextContent("(calendar)");
+		await expect.element(screen.getByTestId("connector-detail")).toMatchTextContent("(calendar)");
 		await expect.element(screen.getByText("Issues and boards")).toBeVisible();
 		// It is the user's list, inherited: the hint says where it comes from.
 		await expect.element(screen.getByText(/From Resources → Agents/)).toBeVisible();
@@ -85,7 +85,7 @@ describe("the session's connector switches", () => {
 			options: OPTIONS,
 			selected: ["connector:a", "base:maps"],
 		});
-		const screen = renderWithApp(SessionConnectors, { deviceId: "d1", sessionId: "s1" });
+		const screen = await renderWithApp(SessionConnectors, { deviceId: "d1", sessionId: "s1" });
 		await expect.element(checkbox(screen, "Tracker")).toBeChecked();
 		await checkbox(screen, "Tracker").click();
 		expect(api.setSessionConnectors).toHaveBeenLastCalledWith("d1", "s1", ["base:maps"]);
@@ -97,7 +97,7 @@ describe("the session's connector switches", () => {
 	});
 
 	it("saves the whole selection on each switch, and shows what Cerea answered", async () => {
-		const screen = renderWithApp(SessionConnectors, { deviceId: "d1", sessionId: "s1" });
+		const screen = await renderWithApp(SessionConnectors, { deviceId: "d1", sessionId: "s1" });
 		await checkbox(screen, "Tracker").click();
 		await expect.element(checkbox(screen, "Tracker")).toBeChecked();
 		expect(api.setSessionConnectors).toHaveBeenLastCalledWith("d1", "s1", ["connector:a"]);
@@ -117,7 +117,7 @@ describe("the session's connector switches", () => {
 			// A stale opt-in for one that stopped being usable is not shown as on.
 			selected: ["connector:n", "connector:a"],
 		});
-		const screen = renderWithApp(SessionConnectors, { deviceId: "d1", sessionId: "s1" });
+		const screen = await renderWithApp(SessionConnectors, { deviceId: "d1", sessionId: "s1" });
 		await expect.element(checkbox(screen, "Notion")).toBeDisabled();
 		await expect.element(checkbox(screen, "Notion")).not.toBeChecked();
 		await expect.element(checkbox(screen, "Old")).toBeDisabled();
@@ -128,7 +128,7 @@ describe("the session's connector switches", () => {
 
 	it("keeps the old selection and says so when the save fails", async () => {
 		api.setSessionConnectors.mockRejectedValue(new Error("That computer is not one of yours."));
-		const screen = renderWithApp(SessionConnectors, { deviceId: "d1", sessionId: "s1" });
+		const screen = await renderWithApp(SessionConnectors, { deviceId: "d1", sessionId: "s1" });
 		await checkbox(screen, "Maps").click();
 		await vi.waitFor(() => expect(get(errorToast)).toBe("That computer is not one of yours."));
 		await expect.element(checkbox(screen, "Maps")).not.toBeChecked();
@@ -136,14 +136,14 @@ describe("the session's connector switches", () => {
 
 	it("says it could not read the connectors, rather than showing an empty list as final", async () => {
 		api.getSessionConnectors.mockRejectedValue(new Error("down"));
-		const screen = renderWithApp(SessionConnectors, { deviceId: "d1", sessionId: "s1" });
+		const screen = await renderWithApp(SessionConnectors, { deviceId: "d1", sessionId: "s1" });
 		await expect.element(screen.getByTestId("connectors-unavailable")).toBeInTheDocument();
 	});
 });
 
 describe("the switch list on its own", () => {
 	it("says there is nothing to switch on when the user has no connectors", async () => {
-		const screen = renderWithApp(ConnectorSwitches, {
+		const screen = await renderWithApp(ConnectorSwitches, {
 			options: [],
 			selected: [],
 			onchange: () => {},

@@ -7,7 +7,7 @@
  */
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
 import { writable } from "svelte/store";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 
 import ProjectPage from "./ProjectPage.svelte";
 import { renderWithApp, appNavigation } from "$lib/components/__tests__/renderWithApp";
@@ -250,7 +250,7 @@ afterEach(() => {
 describe("ProjectPage tabs", () => {
 	it("opens on the conversations tab: the chats are shown, the settings are not", async () => {
 		stubApi({ project: projectView({ conversationCount: 2 }), chats: CHATS });
-		mountExisting();
+		await mountExisting();
 		await waitForText("Budget questions");
 
 		expect(text()).toContain("Chats (2)");
@@ -297,7 +297,7 @@ describe("ProjectPage tabs", () => {
 			}
 			return original(input, init);
 		});
-		mountExisting(false, "artifacts");
+		await mountExisting(false, "artifacts");
 		await waitForText("budget.xlsx");
 		expect(asked[0]).toContain("project=proj-1");
 		expect(document.body.querySelector('[data-testid="artifacts-list"]')).not.toBeNull();
@@ -308,7 +308,7 @@ describe("ProjectPage tabs", () => {
 
 	it("/projects/new lists only the sections it shows, and docks Create project at the foot", async () => {
 		stubApi({});
-		mountCreate(false);
+		await mountCreate(false);
 		await waitForText("Web search on by default");
 		const index = document.body.querySelector('[data-testid="settings-index"]') as HTMLElement;
 		const labels = [...index.querySelectorAll("a")].map((a) => a.textContent?.trim());
@@ -325,7 +325,7 @@ describe("ProjectPage tabs", () => {
 
 	it("/projects/new shows the past-chats embedder only once the box is ticked, and sends the choice", async () => {
 		const seen = stubApi({});
-		mountCreate(false);
+		await mountCreate(false);
 		await waitForText("Web search on by default");
 		const picker = () => document.body.querySelector("#past-chats-embedder");
 		expect(picker()).toBeNull();
@@ -352,14 +352,14 @@ describe("ProjectPage tabs", () => {
 
 	it("/projects/new hides the embedder while the box is unticked", async () => {
 		stubApi({});
-		mountCreate(false);
+		await mountCreate(false);
 		await waitForText("Past chats");
 		expect(document.body.querySelector("#past-chats-embedder")).toBeNull();
 	});
 
 	it("/projects/new has no tab bar: everything it makes is settings", async () => {
 		stubApi({});
-		mountCreate(false);
+		await mountCreate(false);
 		await waitForText("Web search on by default");
 		expect(document.body.querySelector('nav[aria-label="Project sections"]')).toBeNull();
 	});
@@ -368,7 +368,7 @@ describe("ProjectPage tabs", () => {
 describe("ProjectPage sections", () => {
 	it("draws the five context levels and every section of an existing project", async () => {
 		stubApi({ project: projectView({ name: "Grant application" }), chats: CHATS });
-		mountExisting(false, "settings");
+		await mountExisting(false, "settings");
 		await waitForText("Project files (0)");
 
 		// Two group headings, then the five levels in prompt order, each with an
@@ -430,7 +430,7 @@ describe("ProjectPage sections", () => {
 
 	it("a shared project is read-only for its settings", async () => {
 		stubApi({ project: projectView({ owned: false }), chats: CHATS });
-		mountExisting(false, "settings");
+		await mountExisting(false, "settings");
 		await waitForText("Project files (0)");
 		expect((document.body.querySelector("#project-name") as HTMLInputElement).disabled).toBe(true);
 		expect(text()).not.toContain("Sharing");
@@ -440,7 +440,7 @@ describe("ProjectPage sections", () => {
 
 	it("a shared project lists only the viewer's chats, with a muted line for the others'", async () => {
 		stubApi({ project: projectView({ owned: false }), chats: CHATS, othersCount: 3 });
-		mountExisting();
+		await mountExisting();
 		await waitForText("Budget questions");
 		expect(byLabel("Actions for Budget questions")).not.toBeNull();
 		expect(
@@ -450,7 +450,7 @@ describe("ProjectPage sections", () => {
 
 	it("says 'chat' for one other member's chat and shows no line at zero", async () => {
 		stubApi({ project: projectView({ owned: false }), chats: CHATS, othersCount: 1 });
-		mountExisting();
+		await mountExisting();
 		await waitForText("Budget questions");
 		expect(
 			document.body.querySelector('[data-testid="project-others-count"]')?.textContent?.trim()
@@ -459,7 +459,7 @@ describe("ProjectPage sections", () => {
 
 	it("shows no line about other members' chats when there are none", async () => {
 		stubApi({ project: projectView(), chats: CHATS });
-		mountExisting();
+		await mountExisting();
 		await waitForText("Budget questions");
 		expect(document.body.querySelector('[data-testid="project-others-count"]')).toBeNull();
 	});
@@ -468,7 +468,7 @@ describe("ProjectPage sections", () => {
 describe("ProjectPage knowledge bases, after creation", () => {
 	it("links a base to an existing project at once, and unlinks it again", async () => {
 		const seen = stubApi({ project: projectView() });
-		mountExisting(false, "settings");
+		await mountExisting(false, "settings");
 		await waitForText("No knowledge bases linked");
 		// The candidate bases load separately from the project: clicking before the
 		// button exists would do nothing (`?.click()`) and the test would wait in vain.
@@ -493,7 +493,7 @@ describe("ProjectPage knowledge bases, after creation", () => {
 
 	it("never offers a project's own space as a base to link", async () => {
 		stubApi({ project: projectView() });
-		mountExisting(false, "settings");
+		await mountExisting(false, "settings");
 		await vi.waitFor(() => expect(byLabel("Link Call texts")).not.toBeNull());
 		expect(byLabel("Link Chats of Annual report")).toBeNull();
 		expect(text()).not.toContain("Chats of Annual report");
@@ -501,7 +501,7 @@ describe("ProjectPage knowledge bases, after creation", () => {
 
 	it("searches the list, and links to the workspace to create a base", async () => {
 		stubApi({ project: projectView() });
-		mountExisting(false, "settings");
+		await mountExisting(false, "settings");
 		await waitForText("Call texts");
 		await typeInto("#project-kb-search", "proposals");
 		await vi.waitFor(() => expect(byLabel("Link Call texts")).toBeNull());
@@ -539,7 +539,7 @@ describe("ProjectPage chats", () => {
 	it("removes a chat from the project without a native confirm, and keeps the others", async () => {
 		const seen = stubApi({ project: projectView({ conversationCount: 2 }), chats: CHATS });
 		const confirmSpy = vi.spyOn(window, "confirm");
-		mountExisting();
+		await mountExisting();
 		await waitForText("Budget questions");
 
 		(await menuItem("Budget questions", "Remove from project")).click();
@@ -554,7 +554,7 @@ describe("ProjectPage chats", () => {
 
 	it("moves a chat to another project from the picker, which marks the current one", async () => {
 		const seen = stubApi({ project: projectView({ conversationCount: 2 }), chats: CHATS });
-		mountExisting();
+		await mountExisting();
 		await waitForText("Budget questions");
 
 		(await menuItem("Budget questions", "Move to project")).click();
@@ -570,7 +570,7 @@ describe("ProjectPage chats", () => {
 
 	it("deletes the author's chat after the same confirmation the sidebar opens", async () => {
 		const seen = stubApi({ project: projectView({ conversationCount: 2 }), chats: CHATS });
-		mountExisting();
+		await mountExisting();
 		await waitForText("Budget questions");
 
 		(await menuItem("Budget questions", "Delete")).click();
@@ -601,7 +601,7 @@ describe("ProjectPage project files", () => {
 		getAsFile: () => new File(["x"], name),
 	});
 
-	function drop(items: ReturnType<typeof fakeItem>[]) {
+	function drop(items: Awaited<ReturnType<typeof fakeItem>>[]) {
 		const zone = document.body.querySelector(
 			'[data-testid="project-documents-drop"]'
 		) as HTMLElement;
@@ -614,7 +614,7 @@ describe("ProjectPage project files", () => {
 
 	it("refuses a dropped folder with the reason, and uploads nothing", async () => {
 		const seen = stubApi({ project: projectView() });
-		mountExisting(false, "settings");
+		await mountExisting(false, "settings");
 		await waitForText("No files yet");
 
 		drop([fakeItem("papers", true)]);
@@ -625,7 +625,7 @@ describe("ProjectPage project files", () => {
 
 	it("offers a file picker for files only: multiple, and no directory selection", async () => {
 		stubApi({ project: projectView() });
-		mountExisting(false, "settings");
+		await mountExisting(false, "settings");
 		await waitForText("No files yet");
 		const input = document.body.querySelector(
 			'[data-testid="project-documents-input"]'
@@ -638,7 +638,7 @@ describe("ProjectPage project files", () => {
 describe("ProjectPage defaults for new chats", () => {
 	it("create page uses toggles with the exact simplified texts and no old wording", async () => {
 		stubApi({ connectors: [CONN_ON(), CONN_OFF()] });
-		mountCreate(false);
+		await mountCreate(false);
 		await waitForText("Web search on by default");
 		// Connectors are switched in Resources now (ADR 0104): a project no longer has a list of them.
 		await new Promise((resolve) => setTimeout(resolve, 100));
@@ -662,13 +662,13 @@ describe("ProjectPage defaults for new chats", () => {
 
 	it("seeds the web-search toggle from the app default, on and off", async () => {
 		stubApi({});
-		mountCreate(true);
+		await mountCreate(true);
 		await waitForText("Web search on by default");
 		await vi.waitFor(() =>
 			expect(switchControl("project-default-websearch").getAttribute("aria-checked")).toBe("true")
 		);
 		document.body.innerHTML = "";
-		mountCreate(false);
+		await mountCreate(false);
 		await waitForText("Web search on by default");
 		await vi.waitFor(() =>
 			expect(switchControl("project-default-websearch").getAttribute("aria-checked")).toBe("false")
@@ -683,7 +683,7 @@ describe("ProjectPage defaults for new chats", () => {
 				...({ defaultMcpConnectorIds: ["conn-a"] } as object),
 			}),
 		});
-		mountExisting(true, "settings");
+		await mountExisting(true, "settings");
 		await waitForText("Web search on by default");
 		await vi.waitFor(() =>
 			expect(switchControl("project-default-websearch").getAttribute("aria-checked")).toBe("false")
@@ -693,7 +693,7 @@ describe("ProjectPage defaults for new chats", () => {
 
 	it("an existing project without a stored value falls back to the app default", async () => {
 		stubApi({ project: projectView() });
-		mountExisting(true, "settings");
+		await mountExisting(true, "settings");
 		await waitForText("Web search on by default");
 		await vi.waitFor(() =>
 			expect(switchControl("project-default-websearch").getAttribute("aria-checked")).toBe("true")
@@ -702,7 +702,7 @@ describe("ProjectPage defaults for new chats", () => {
 
 	it("create saves every setting as an explicit value, then opens the project's page", async () => {
 		const seen = stubApi({});
-		mountCreate(false);
+		await mountCreate(false);
 		await waitForText("Web search on by default");
 		await typeInto("#project-name", "Grant");
 		await typeInto("#project-instructions, [aria-label='Instructions']", "Be brief.");
@@ -729,7 +729,7 @@ describe("ProjectPage defaults for new chats", () => {
 
 	it("Save appears only when something changed, and sends the changed settings", async () => {
 		const seen = stubApi({ project: projectView() });
-		mountExisting(false, "settings");
+		await mountExisting(false, "settings");
 		await waitForText("Passages per reply");
 		// Nothing changed: no bar at all.
 		expect(saveButton()).toBeUndefined();
@@ -747,7 +747,7 @@ describe("ProjectPage defaults for new chats", () => {
 
 	it("Discard puts the stored values back and the bar goes", async () => {
 		const seen = stubApi({ project: projectView() });
-		mountExisting(false, "settings");
+		await mountExisting(false, "settings");
 		await waitForText("Passages per reply");
 		await typeInto("#project-name", "Renamed");
 		await vi.waitFor(() => expect(button("Discard")).toBeDefined());
@@ -763,7 +763,7 @@ describe("ProjectPage defaults for new chats", () => {
 
 	it("the bar is a floating pill, not a full-width band", async () => {
 		stubApi({ project: projectView() });
-		mountExisting(false, "settings");
+		await mountExisting(false, "settings");
 		await waitForText("Passages per reply");
 		await typeInto("#project-name", "Renamed");
 		const bar = await vi.waitFor(() => {

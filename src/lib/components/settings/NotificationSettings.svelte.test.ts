@@ -100,7 +100,7 @@ const button = (container: HTMLElement, text: string) =>
 describe("NotificationSettings", () => {
 	it("says so when the deployment has no keys, and offers nothing", async () => {
 		stubFetch({ configured: false });
-		const { container } = renderWithApp(NotificationSettings);
+		const { container } = await renderWithApp(NotificationSettings);
 		await expect
 			.poll(() => container.querySelector('[data-testid="push-not-configured"]'))
 			.not.toBeNull();
@@ -111,7 +111,7 @@ describe("NotificationSettings", () => {
 
 	it("asks the browser for permission only when Turn on is clicked", async () => {
 		stubFetch();
-		const { container } = renderWithApp(NotificationSettings);
+		const { container } = await renderWithApp(NotificationSettings);
 		await expect.poll(() => button(container, "Turn on")).toBeDefined();
 		expect(client.enable).not.toHaveBeenCalled();
 		must(button(container, "Turn on")).click();
@@ -127,7 +127,7 @@ describe("NotificationSettings", () => {
 				"On an iPhone or iPad, notifications work only once the app is added to the Home Screen",
 		};
 		stubFetch();
-		const { container } = renderWithApp(NotificationSettings);
+		const { container } = await renderWithApp(NotificationSettings);
 		await expect.poll(() => container.textContent).toContain("Home Screen");
 		expect(button(container, "Turn on")).toBeUndefined();
 	});
@@ -139,13 +139,13 @@ describe("NotificationSettings", () => {
 			message: "Notifications are blocked for this site",
 		};
 		stubFetch();
-		const { container } = renderWithApp(NotificationSettings);
+		const { container } = await renderWithApp(NotificationSettings);
 		await expect.poll(() => container.textContent).toContain("blocked for this site");
 	});
 
 	it("lists the five events with their stored state, and saves a toggle as a one-event patch", async () => {
 		stubFetch();
-		const { container } = renderWithApp(NotificationSettings);
+		const { container } = await renderWithApp(NotificationSettings);
 		await expect.poll(() => switches(container).length).toBe(5);
 		expect(container.textContent).toContain("An agent needs you");
 		expect(container.textContent).toContain("A scheduled run finishes");
@@ -169,7 +169,7 @@ describe("NotificationSettings", () => {
 			unsubscribe: vi.fn(async () => true),
 		};
 		stubFetch();
-		const { container } = renderWithApp(NotificationSettings);
+		const { container } = await renderWithApp(NotificationSettings);
 		await expect
 			.poll(() => container.querySelectorAll('[data-testid="push-device"]').length)
 			.toBe(2);
@@ -192,7 +192,7 @@ describe("NotificationSettings", () => {
 		const unsubscribe = vi.fn(async () => true);
 		client.subscription = { endpoint: "https://push.example/me", unsubscribe };
 		stubFetch();
-		const { container } = renderWithApp(NotificationSettings);
+		const { container } = await renderWithApp(NotificationSettings);
 		await expect.poll(() => button(container, "Turn off")).toBeDefined();
 		must(button(container, "Turn off")).click();
 		await expect.poll(() => unsubscribe.mock.calls.length).toBe(1);
@@ -201,13 +201,13 @@ describe("NotificationSettings", () => {
 
 	it("sends a test, enabled only with a device", async () => {
 		stubFetch();
-		const none = renderWithApp(NotificationSettings);
+		const none = await renderWithApp(NotificationSettings);
 		await expect.poll(() => button(none.container, "Send a test notification")).toBeDefined();
 		expect(must(button(none.container, "Send a test notification")).disabled).toBe(true);
 		none.unmount();
 
 		state.devices = [device()];
-		const { container } = renderWithApp(NotificationSettings);
+		const { container } = await renderWithApp(NotificationSettings);
 		await expect.poll(() => button(container, "Send a test notification")?.disabled).toBe(false);
 		must(button(container, "Send a test notification")).click();
 		await expect.poll(() => container.textContent).toContain("Sent to 1 device");

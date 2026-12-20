@@ -3,9 +3,9 @@ import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
 import { describe, it, expect } from "vitest";
 
 describe("ChatStarters", () => {
-	it("offers four starters: three beginnings for the composer, one question to send", () => {
+	it("offers four starters: three beginnings for the composer, one question to send", async () => {
 		const picked: Array<[string, boolean]> = [];
-		const screen = renderWithApp(ChatStarters, {
+		const screen = await renderWithApp(ChatStarters, {
 			onstarter: (text: string, send: boolean) => picked.push([text, send]),
 		});
 		for (const id of ["draft", "analyse", "plan", "cerea"]) {
@@ -16,8 +16,8 @@ describe("ChatStarters", () => {
 		expect(picked[3]?.[0]).toContain("Cerea");
 	});
 
-	it("is as wide as the composer and wraps so every pill stays in view", () => {
-		const screen = renderWithApp(ChatStarters, {});
+	it("is as wide as the composer and wraps so every pill stays in view", async () => {
+		const screen = await renderWithApp(ChatStarters, {});
 		const row = screen.getByTestId("starters").element() as HTMLElement;
 		expect(row.classList.contains("w-full")).toBe(true);
 		expect(row.classList.contains("max-w-4xl")).toBe(true);

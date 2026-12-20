@@ -4,7 +4,7 @@ import StopGeneratingBtn from "./StopGeneratingBtn.svelte";
 
 describe("the Stop button's ring", () => {
 	it("sweeps by angle and stays inside the button's box, wide or square", async () => {
-		const screen = render(StopGeneratingBtn, {
+		const screen = await render(StopGeneratingBtn, {
 			showBorder: true,
 			showText: true,
 			classNames: "h-7 min-w-7 rounded-full border px-2.5",

@@ -49,7 +49,7 @@ async function messageInterrupted(conversationId: ObjectId, messageId: string): 
 	return msg?.interrupted === true;
 }
 
-describe.sequential("markGenerationInterrupted", () => {
+describe("markGenerationInterrupted", { concurrent: false }, () => {
 	afterEach(async () => {
 		await Promise.all([
 			collections.conversations.deleteMany({}),

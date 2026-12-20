@@ -67,12 +67,12 @@ afterEach(() => {
 });
 
 describe("the Resources panel", () => {
-	it("defaults to the Models tab on a bare /resources", () => {
+	it("defaults to the Models tab on a bare /resources", async () => {
 		vi.stubGlobal(
 			"fetch",
 			vi.fn(async () => Response.json({ data: [] }))
 		);
-		const screen = mountWorkspace("");
+		const screen = await mountWorkspace("");
 
 		expect(screen.getByRole("heading", { name: "Models", exact: true })).toBeInTheDocument();
 		expect(screen.baseElement.textContent).toContain("Every model available to you.");
@@ -83,17 +83,17 @@ describe("the Resources panel", () => {
 		expect(screen.baseElement.textContent).not.toContain("Documents an assistant can search");
 	});
 
-	it("renders the MCP and Knowledge managers on their tab param", () => {
+	it("renders the MCP and Knowledge managers on their tab param", async () => {
 		vi.stubGlobal(
 			"fetch",
 			vi.fn(async () => Response.json({ data: [] }))
 		);
-		const mcp = mountWorkspace("?tab=mcp");
+		const mcp = await mountWorkspace("?tab=mcp");
 		expect(mcp.getByRole("heading", { name: "Connectors", exact: true })).toBeInTheDocument();
 		mcp.unmount();
 		document.getElementById("app")?.remove();
 
-		const kb = mountWorkspace("?tab=kb");
+		const kb = await mountWorkspace("?tab=kb");
 		expect(kb.getByRole("heading", { name: "Knowledge bases" })).toBeInTheDocument();
 	});
 
@@ -102,13 +102,13 @@ describe("the Resources panel", () => {
 			"fetch",
 			vi.fn(async () => Response.json({ machines: [], data: [] }))
 		);
-		const off = mountWorkspace("?tab=mcp", { localConnectorsEnabled: false });
+		const off = await mountWorkspace("?tab=mcp", { localConnectorsEnabled: false });
 		expect(off.baseElement.textContent).not.toContain("On your computers");
 		expect(off.baseElement.querySelector("#on-your-machines")).toBeNull();
 		off.unmount();
 		document.getElementById("app")?.remove();
 
-		const on = mountWorkspace("?tab=mcp", { localConnectorsEnabled: true });
+		const on = await mountWorkspace("?tab=mcp", { localConnectorsEnabled: true });
 		await expect
 			.element(on.getByRole("heading", { name: "On your computers", level: 2 }))
 			.toBeInTheDocument();
@@ -123,13 +123,13 @@ describe("the Resources panel", () => {
 		).toBeTruthy();
 	});
 
-	it("the old ?tab=local and ?tab=custom addresses land on Models when they reach the panel", () => {
+	it("the old ?tab=local and ?tab=custom addresses land on Models when they reach the panel", async () => {
 		vi.stubGlobal(
 			"fetch",
 			vi.fn(async () => Response.json({ data: [] }))
 		);
 		for (const tab of ["local", "custom"]) {
-			const screen = mountWorkspace(`?tab=${tab}`, { localConnectorsEnabled: true });
+			const screen = await mountWorkspace(`?tab=${tab}`, { localConnectorsEnabled: true });
 			expect(screen.getByRole("heading", { name: "Models", exact: true })).toBeInTheDocument();
 			screen.unmount();
 			document.getElementById("app")?.remove();
@@ -155,23 +155,26 @@ describe("the Resources panel", () => {
 				})
 			)
 		);
-		const off = mountWorkspace("?tab=agents", { user: { id: "u" }, codeAgentsEnabled: false });
+		const off = await mountWorkspace("?tab=agents", {
+			user: { id: "u" },
+			codeAgentsEnabled: false,
+		});
 		expect(off.baseElement.textContent).not.toContain("Auto-approval");
 		expect(off.getByRole("heading", { name: "Models", exact: true })).toBeInTheDocument();
 		off.unmount();
 		document.getElementById("app")?.remove();
 
-		const on = mountWorkspace("?tab=agents", { user: { id: "u" }, codeAgentsEnabled: true });
+		const on = await mountWorkspace("?tab=agents", { user: { id: "u" }, codeAgentsEnabled: true });
 		expect(on.baseElement.querySelector('nav a[href$="/resources?tab=agents"]')).not.toBeNull();
 		await expect.element(on.getByRole("heading", { name: "Auto-approval" })).toBeInTheDocument();
 	});
 
-	it("a mistyped tab param falls back to Models", () => {
+	it("a mistyped tab param falls back to Models", async () => {
 		vi.stubGlobal(
 			"fetch",
 			vi.fn(async () => Response.json({ data: [] }))
 		);
-		const screen = mountWorkspace("?tab=nonsense");
+		const screen = await mountWorkspace("?tab=nonsense");
 		expect(screen.getByRole("heading", { name: "Models", exact: true })).toBeInTheDocument();
 	});
 
@@ -180,7 +183,7 @@ describe("the Resources panel", () => {
 			"fetch",
 			vi.fn(async () => Response.json({ data: [] }))
 		);
-		const screen = mountWorkspace("?tab=models&id=test/model");
+		const screen = await mountWorkspace("?tab=models&id=test/model");
 
 		// The detail view, not the list: the model's own settings. (The per-model
 		// system prompt that used to head it is gone.)
@@ -194,7 +197,7 @@ describe("the Resources panel", () => {
 			"fetch",
 			vi.fn(async () => Response.json({ data: [] }))
 		);
-		const screen = mountWorkspace("?tab=models");
+		const screen = await mountWorkspace("?tab=models");
 
 		await expect
 			.element(screen.getByRole("heading", { name: "Your custom models", level: 2 }))
@@ -204,12 +207,12 @@ describe("the Resources panel", () => {
 		expect(screen.baseElement.querySelector('a[href="/resources?tab=custom"]')).toBeNull();
 	});
 
-	it("has six tabs at most: Models, Memory, Knowledge, Skills, Connectors and Agents", () => {
+	it("has six tabs at most: Models, Memory, Knowledge, Skills, Connectors and Agents", async () => {
 		vi.stubGlobal(
 			"fetch",
 			vi.fn(async () => Response.json({ data: [] }))
 		);
-		const screen = mountWorkspace("", {
+		const screen = await mountWorkspace("", {
 			user: { id: "u" },
 			codeAgentsEnabled: true,
 			localConnectorsEnabled: true,
@@ -227,12 +230,12 @@ describe("the Resources panel", () => {
 		]);
 	});
 
-	it("the tab bar links the three addresses, marking the active one", () => {
+	it("the tab bar links the three addresses, marking the active one", async () => {
 		vi.stubGlobal(
 			"fetch",
 			vi.fn(async () => Response.json({ data: [] }))
 		);
-		const screen = mountWorkspace("?tab=mcp");
+		const screen = await mountWorkspace("?tab=mcp");
 
 		expect(screen.baseElement.querySelector('a[href="/resources?tab=models"]')).not.toBeNull();
 		expect(screen.baseElement.querySelector('a[href="/resources?tab=mcp"]')).not.toBeNull();
@@ -277,7 +280,7 @@ describe("the Resources panel", () => {
 				return Response.json({ data: [] });
 			})
 		);
-		const screen = mountWorkspace("?tab=mcp");
+		const screen = await mountWorkspace("?tab=mcp");
 
 		await expect.element(screen.getByText("Use in my chats", { exact: true })).toBeInTheDocument();
 		screen.unmount();

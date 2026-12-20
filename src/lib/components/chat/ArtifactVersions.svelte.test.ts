@@ -8,7 +8,7 @@ import ArtifactCard from "./ArtifactCard.svelte";
 import FileArtifactCard from "./FileArtifactCard.svelte";
 import { renderWithApp } from "../__tests__/renderWithApp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { page as browserPage } from "@vitest/browser/context";
+import { page as browserPage } from "vitest/browser";
 import { sidePane } from "$lib/stores/sidePane.svelte";
 import { prunedVersions } from "$lib/stores/prunedVersions.svelte";
 import { artifactOpKey, collectArtifacts, type ArtifactRegistry } from "$lib/utils/artifacts";
@@ -51,7 +51,7 @@ function panel(registry: ArtifactRegistry, canPersistFiles = true) {
 describe("Older versions on a phone", () => {
 	it("an older version on show is a step back to the current one", async () => {
 		sidePane.openArtifact("notes", 1);
-		panel(collectArtifacts(messages));
+		await panel(collectArtifacts(messages));
 		await vi.waitFor(() => expect(sidePane.viewBack).not.toBeNull());
 		sidePane.back();
 		expect(sidePane.version).toBeNull();
@@ -61,7 +61,7 @@ describe("Older versions on a phone", () => {
 
 	it("the current version is not a step", async () => {
 		sidePane.openArtifact("notes");
-		panel(collectArtifacts(messages));
+		await panel(collectArtifacts(messages));
 		await new Promise((resolve) => setTimeout(resolve, 50));
 		expect(sidePane.viewBack).toBeNull();
 	});
@@ -70,7 +70,7 @@ describe("Older versions on a phone", () => {
 describe("Delete older versions", () => {
 	it("is offered on the owner's artifact with older versions, and confirms with the count", async () => {
 		sidePane.openArtifact("notes");
-		const screen = panel(collectArtifacts(messages));
+		const screen = await panel(collectArtifacts(messages));
 		await screen.getByTestId("delete-older-versions").click();
 		await expect
 			.element(screen.getByText(/2 older versions of this artifact will be deleted/))
@@ -82,10 +82,10 @@ describe("Delete older versions", () => {
 
 	it("is not offered without older versions, or away from the owner's chat", async () => {
 		sidePane.openArtifact("notes");
-		const single = panel(collectArtifacts(messages.slice(0, 1)));
+		const single = await panel(collectArtifacts(messages.slice(0, 1)));
 		expect(single.getByTestId("delete-older-versions").query()).toBeNull();
 		single.unmount();
-		const readOnly = panel(collectArtifacts(messages), false);
+		const readOnly = await panel(collectArtifacts(messages), false);
 		expect(readOnly.getByTestId("delete-older-versions").query()).toBeNull();
 	});
 
@@ -104,7 +104,7 @@ describe("Delete older versions", () => {
 		vi.stubGlobal("fetch", fetchMock);
 		sidePane.openArtifact("notes");
 		const registry = collectArtifacts(messages);
-		const screen = panel(registry);
+		const screen = await panel(registry);
 		await screen.getByTestId("delete-older-versions").click();
 		await screen.getByTestId("delete-older-confirm").click();
 		await expect
@@ -126,7 +126,7 @@ describe("Delete older versions", () => {
 			vi.fn(async () => new Response("{}", { status: 500 }))
 		);
 		sidePane.openArtifact("notes");
-		const screen = panel(collectArtifacts(messages));
+		const screen = await panel(collectArtifacts(messages));
 		await screen.getByTestId("delete-older-versions").click();
 		await screen.getByTestId("delete-older-confirm").click();
 		await expect.element(screen.getByText("Could not delete the older versions.")).toBeVisible();
@@ -155,7 +155,7 @@ describe("a card for a deleted version", () => {
 	}
 
 	it("says the version was deleted and links to the current one", async () => {
-		const screen = card();
+		const screen = await card();
 		await expect.element(screen.getByText("This version was deleted")).toBeVisible();
 		await screen.getByRole("button", { name: "Open the current version" }).click();
 		expect(sidePane.open).toBe(true);
@@ -165,7 +165,7 @@ describe("a card for a deleted version", () => {
 
 	it("leaves a card for a kept version alone", async () => {
 		const registry = collectArtifacts(messages, undefined, new Set(["m1:0"]));
-		const screen = renderWithApp(
+		const screen = await renderWithApp(
 			ArtifactCard,
 			{
 				op: {
@@ -213,7 +213,7 @@ describe("a card for a deleted version", () => {
 				],
 			]),
 		};
-		const screen = renderWithApp(
+		const screen = await renderWithApp(
 			FileArtifactCard,
 			{ file: { path: "report.docx", size: 10 }, sha256: SHA, uploaded: true },
 			{

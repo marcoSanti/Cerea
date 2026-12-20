@@ -88,7 +88,7 @@ afterEach(() => overwriteGetLocale(() => "en"));
 
 describe("Local connectors, in the pseudo-locale", () => {
 	it("owns every word of the how-to", async () => {
-		const screen = mount([]);
+		const screen = await mount([]);
 		await expect
 			.element(screen.getByText(m["workspace.local.howto.title"]({}, { locale: "en-XA" })))
 			.toBeVisible();
@@ -96,7 +96,7 @@ describe("Local connectors, in the pseudo-locale", () => {
 	});
 
 	it("owns every word of the machine list", async () => {
-		const screen = mount(machines);
+		const screen = await mount(machines);
 		await expect.element(screen.getByTestId("local-machine")).toBeVisible();
 		await expect
 			.element(screen.getByText(m["workspace.local.connected"]({}, { locale: "en-XA" })))

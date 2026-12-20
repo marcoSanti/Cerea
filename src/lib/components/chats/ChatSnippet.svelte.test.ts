@@ -7,8 +7,8 @@ vi.mock("$env/dynamic/public", () => ({
 }));
 
 describe("ChatSnippet", () => {
-	it("marks the matched spans and names who said it", () => {
-		renderWithApp(ChatSnippet, {
+	it("marks the matched spans and names who said it", async () => {
+		await renderWithApp(ChatSnippet, {
 			snippet: { text: "… the Codice Fiscale is here", spans: [[6, 20]], from: "user" },
 		});
 		const marks = [...document.body.querySelectorAll("mark")].map((el) => el.textContent);
@@ -18,8 +18,8 @@ describe("ChatSnippet", () => {
 		expect(line.textContent).toContain("is here");
 	});
 
-	it("ignores spans that do not fit the text", () => {
-		renderWithApp(ChatSnippet, {
+	it("ignores spans that do not fit the text", async () => {
+		await renderWithApp(ChatSnippet, {
 			snippet: { text: "short", spans: [[2, 99]], from: "assistant" },
 		});
 		expect(document.body.querySelectorAll("mark")).toHaveLength(0);

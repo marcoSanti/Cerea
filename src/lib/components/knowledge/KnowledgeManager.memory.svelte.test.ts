@@ -42,7 +42,7 @@ describe("Knowledge page and project search indexes", () => {
 				memory_of: { project_id: "p1", project_name: "Grants" },
 			}),
 		]);
-		renderWithApp(KnowledgeManager, {});
+		await renderWithApp(KnowledgeManager, {});
 		await vi.waitFor(() => expect(document.body.textContent).toContain("Team handbook"));
 
 		// The count and the cards are the person's own bases only.
@@ -64,7 +64,7 @@ describe("Knowledge page and project search indexes", () => {
 
 	it("shows no section when there is no memory base", async () => {
 		stub([base("a".repeat(24), "Team handbook")]);
-		renderWithApp(KnowledgeManager, {});
+		await renderWithApp(KnowledgeManager, {});
 		await vi.waitFor(() => expect(document.body.textContent).toContain("Team handbook"));
 		expect(document.body.querySelector('[data-testid="memory-bases"]')).toBeNull();
 	});

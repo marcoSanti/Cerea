@@ -98,7 +98,7 @@ const tokenOf = async (res: Response) =>
 		"token"
 	) as string;
 
-describe.sequential("the owner's download of a withheld file", () => {
+describe("the owner's download of a withheld file", { concurrent: false }, () => {
 	it("serves the bytes once, as an attachment the browser cannot render", async () => {
 		const { locals, conv, file } = await withheldFile();
 		// The ordinary readers still refuse it.

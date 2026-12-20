@@ -82,7 +82,7 @@ afterEach(async () => {
 	await cleanupTestData();
 });
 
-describe.sequential("POST /api/v2/skills with scope deployment", () => {
+describe("POST /api/v2/skills with scope deployment", { concurrent: false }, () => {
 	it("403s for a non-administrator and stores nothing", async () => {
 		const user = await createTestUser();
 		stubGateway(false);
@@ -137,7 +137,7 @@ describe.sequential("POST /api/v2/skills with scope deployment", () => {
 	});
 });
 
-describe.sequential("PATCH/DELETE /api/v2/skills/[id] on a deployment row", () => {
+describe("PATCH/DELETE /api/v2/skills/[id] on a deployment row", { concurrent: false }, () => {
 	it("reads for everybody, but 403s a non-administrator's write with the row intact", async () => {
 		const adminUser = await createTestUser();
 		stubGateway(true);

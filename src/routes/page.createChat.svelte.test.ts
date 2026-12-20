@@ -2,7 +2,7 @@ import HomePage from "./+page.svelte";
 import { renderWithApp, appNavigation } from "$lib/components/__tests__/renderWithApp";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { writable } from "svelte/store";
-import { page as browserPage } from "@vitest/browser/context";
+import { page as browserPage } from "vitest/browser";
 import { newConversationsStore, CONVERSATIONS_CONTEXT_KEY } from "$lib/stores/conversations.svelte";
 
 /**
@@ -82,7 +82,7 @@ describe("the new-chat page", () => {
 		store.prepend({ id: "old1", title: "Hello", model: "m", updatedAt: new Date() });
 		store.prepend({ id: "old2", title: "Hello", model: "m", updatedAt: new Date() });
 		store.prepend({ id: "keep", title: "Other", model: "m", updatedAt: new Date() });
-		const screen = renderWithApp(
+		const screen = await renderWithApp(
 			HomePage,
 			{ data: { models: [model], oldModels: [], codeAgentsEnabled: false } } as never,
 			{

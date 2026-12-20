@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render } from "vitest-browser-svelte";
-import { userEvent } from "@vitest/browser/context";
+import { userEvent } from "vitest/browser";
 import LocationSettings from "./LocationSettings.svelte";
 import type { LocationMode } from "$lib/utils/location";
 
@@ -31,18 +31,18 @@ afterEach(() => {
 });
 
 // Like the settings page, apply a mode change by passing the new prop back in.
-function mountControlled(mode: LocationMode = "off") {
+async function mountControlled(mode: LocationMode = "off") {
 	const onchange = vi.fn((next: { mode?: LocationMode }) => {
 		if (next.mode) void screen.rerender({ mode: next.mode });
 	});
-	const screen = render(LocationSettings, { mode, place: "", onchange });
+	const screen = await render(LocationSettings, { mode, place: "", onchange });
 	return { screen, onchange };
 }
 
 describe("LocationSettings", () => {
 	it("is off by default, says where the location goes, and does not ask the browser", async () => {
 		const onchange = vi.fn();
-		const screen = render(LocationSettings, { mode: "off", place: "", onchange });
+		const screen = await render(LocationSettings, { mode: "off", place: "", onchange });
 		const select = screen.getByRole("combobox", { name: "Share my location" });
 		await expect.element(select).toHaveValue("off");
 		expect(select.element().tagName).toBe("SELECT");
@@ -57,7 +57,7 @@ describe("LocationSettings", () => {
 
 	it("choosing a typed place reports the mode without asking the browser, and takes text", async () => {
 		const onchange = vi.fn();
-		const screen = render(LocationSettings, { mode: "off", place: "", onchange });
+		const screen = await render(LocationSettings, { mode: "off", place: "", onchange });
 		await userEvent.selectOptions(
 			screen.getByRole("combobox", { name: "Share my location" }).element(),
 			"place"
@@ -65,7 +65,7 @@ describe("LocationSettings", () => {
 		expect(onchange).toHaveBeenCalledWith({ mode: "place" });
 		expect(getCurrentPosition).not.toHaveBeenCalled();
 
-		const typed = render(LocationSettings, { mode: "place", place: "", onchange });
+		const typed = await render(LocationSettings, { mode: "place", place: "", onchange });
 		const input = typed.getByRole("textbox");
 		await userEvent.type(input, "Torino");
 		expect(onchange).toHaveBeenLastCalledWith({ place: expect.stringMatching(/^[A-Za-z]+$/) });
@@ -73,7 +73,7 @@ describe("LocationSettings", () => {
 	});
 
 	it("asks for the browser's permission only when 'From this device' is chosen", async () => {
-		const { screen, onchange } = mountControlled();
+		const { screen, onchange } = await mountControlled();
 		expect(getCurrentPosition).not.toHaveBeenCalled();
 		await userEvent.selectOptions(
 			screen.getByRole("combobox", { name: "Share my location" }).element(),
@@ -86,25 +86,25 @@ describe("LocationSettings", () => {
 
 	it("says so when permission is denied, and keeps the choice", async () => {
 		mockGeolocation("denied");
-		const { screen, onchange } = mountControlled();
+		const { screen, onchange } = await mountControlled();
 		await userEvent.selectOptions(
 			screen.getByRole("combobox", { name: "Share my location" }).element(),
 			"device"
 		);
-		await expect.element(screen.getByRole("alert")).toHaveTextContent(/blocked location access/);
+		await expect.element(screen.getByRole("alert")).toMatchTextContent(/blocked location access/);
 		expect(onchange).toHaveBeenCalledWith({ mode: "device" });
 		expect(onchange).not.toHaveBeenCalledWith({ mode: "off" });
 	});
 
 	it("says so when the device has no location", async () => {
 		mockGeolocation("unavailable");
-		const { screen } = mountControlled();
+		const { screen } = await mountControlled();
 		await userEvent.selectOptions(
 			screen.getByRole("combobox", { name: "Share my location" }).element(),
 			"device"
 		);
 		await expect
 			.element(screen.getByRole("alert"))
-			.toHaveTextContent(/could not find its location/);
+			.toMatchTextContent(/could not find its location/);
 	});
 });

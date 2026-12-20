@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { page as browserPage } from "@vitest/browser/context";
+import { page as browserPage } from "vitest/browser";
 import { get } from "svelte/store";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
 import PermissionsDialog from "./PermissionsDialog.svelte";
@@ -124,14 +124,14 @@ const PER_CLASS = {
 const policyOf = () => ({ workspaceRoots: [], allowFreeModels: false }) as never;
 const deviceOf = (policy: unknown) =>
 	({ id: "d1", name: "studio-laptop", backends: [], policy }) as never;
-const cell = (screen: ReturnType<typeof mount>, kind: "outcome" | "reason", c: string) =>
+const cell = (screen: Awaited<ReturnType<typeof mount>>, kind: "outcome" | "reason", c: string) =>
 	screen.getByTestId(`permission-${kind}-${c}`);
 
 describe("the Permissions sheet: what reaches you", () => {
 	const reviewer = { reviewerAvailable: true, perClass: PER_CLASS };
 
 	it("is titled with the machine and says what reaches you on Auto, with a row and a reason per class", async () => {
-		const screen = mount(RESULT, {
+		const screen = await mount(RESULT, {
 			mode: "auto",
 			setup: reviewer,
 			device: deviceOf(policyOf()),
@@ -141,16 +141,16 @@ describe("the Permissions sheet: what reaches you", () => {
 			.toBeVisible();
 		await expect
 			.element(screen.getByTestId("permission-step"))
-			.toHaveTextContent(
+			.toMatchTextContent(
 				"Auto on studio-laptop: edits, web, agents and tools run · commands and outside access are reviewed · secrets and repeated actions come to you"
 			);
-		await expect.element(cell(screen, "outcome", "edit")).toHaveTextContent("Runs");
+		await expect.element(cell(screen, "outcome", "edit")).toMatchTextContent("Runs");
 		await expect
 			.element(cell(screen, "reason", "edit"))
-			.toHaveTextContent("Set in Resources, Agents");
-		await expect.element(cell(screen, "outcome", "command")).toHaveTextContent("Reviewed");
-		await expect.element(cell(screen, "outcome", "secrets")).toHaveTextContent("Comes to you");
-		await expect.element(cell(screen, "reason", "loop")).toHaveTextContent("Always comes to you");
+			.toMatchTextContent("Set in Resources, Agents");
+		await expect.element(cell(screen, "outcome", "command")).toMatchTextContent("Reviewed");
+		await expect.element(cell(screen, "outcome", "secrets")).toMatchTextContent("Comes to you");
+		await expect.element(cell(screen, "reason", "loop")).toMatchTextContent("Always comes to you");
 		// Rows are runs / reviewed / comes to you: no machine limit anywhere.
 		expect(document.body.textContent).not.toMatch(/this machine's limit|older galopin|Refused/i);
 		await expect
@@ -159,47 +159,47 @@ describe("the Permissions sheet: what reaches you", () => {
 	});
 
 	it("says what Plan, Ask and Allow mean in one sentence; the class rows are for Auto only", async () => {
-		let screen = mount(RESULT, { mode: "deny", setup: reviewer });
-		await expect.element(screen.getByTestId("permission-step")).toHaveTextContent("Plan:");
+		let screen = await mount(RESULT, { mode: "deny", setup: reviewer });
+		await expect.element(screen.getByTestId("permission-step")).toMatchTextContent("Plan:");
 		document.body.innerHTML = "";
-		screen = mount(RESULT, { mode: "ask", setup: reviewer });
-		await expect.element(screen.getByTestId("permission-step")).toHaveTextContent("Ask:");
+		screen = await mount(RESULT, { mode: "ask", setup: reviewer });
+		await expect.element(screen.getByTestId("permission-step")).toMatchTextContent("Ask:");
 		document.body.innerHTML = "";
-		screen = mount(RESULT, { mode: "allow", setup: reviewer });
-		await expect.element(screen.getByTestId("permission-step")).toHaveTextContent("hands off");
+		screen = await mount(RESULT, { mode: "allow", setup: reviewer });
+		await expect.element(screen.getByTestId("permission-step")).toMatchTextContent("hands off");
 		expect(screen.getByTestId("permission-classes").elements()).toHaveLength(0);
 	});
 
 	it("a class set to runs runs, one set to you comes to you", async () => {
-		const screen = mount(RESULT, {
+		const screen = await mount(RESULT, {
 			mode: "auto",
 			setup: { reviewerAvailable: true, perClass: { ...PER_CLASS, command: "run", edit: "you" } },
 		});
-		await expect.element(cell(screen, "outcome", "command")).toHaveTextContent("Runs");
-		await expect.element(cell(screen, "outcome", "edit")).toHaveTextContent("Comes to you");
+		await expect.element(cell(screen, "outcome", "command")).toMatchTextContent("Runs");
+		await expect.element(cell(screen, "outcome", "edit")).toMatchTextContent("Comes to you");
 	});
 
 	it("with no reviewer, a reviewer row comes to you, never runs; what runs still runs", async () => {
-		const screen = mount(RESULT, {
+		const screen = await mount(RESULT, {
 			mode: "auto",
 			setup: { reviewerAvailable: false, perClass: PER_CLASS },
 			device: deviceOf(policyOf()),
 		});
-		await expect.element(cell(screen, "outcome", "command")).toHaveTextContent("Comes to you");
+		await expect.element(cell(screen, "outcome", "command")).toMatchTextContent("Comes to you");
 		await expect
 			.element(cell(screen, "reason", "command"))
-			.toHaveTextContent("No reviewer is switched on for you");
-		await expect.element(cell(screen, "outcome", "edit")).toHaveTextContent("Runs");
+			.toMatchTextContent("No reviewer is switched on for you");
+		await expect.element(cell(screen, "outcome", "edit")).toMatchTextContent("Runs");
 	});
 
 	it("reads the reviewer's availability itself when the opener has none", async () => {
 		api.getAutoApproval.mockResolvedValue({ available: true, perClass: PER_CLASS });
-		const screen = mount(RESULT, { mode: "auto", device: deviceOf(policyOf()) });
-		await expect.element(cell(screen, "outcome", "command")).toHaveTextContent("Reviewed");
+		const screen = await mount(RESULT, { mode: "auto", device: deviceOf(policyOf()) });
+		await expect.element(cell(screen, "outcome", "command")).toMatchTextContent("Reviewed");
 	});
 
 	it("shows nothing of the backend: no tool names, no rule list, no raw rules", async () => {
-		const screen = mount(RESULT, { mode: "auto", setup: reviewer });
+		const screen = await mount(RESULT, { mode: "auto", setup: reviewer });
 		await expect.element(screen.getByTestId("permission-classes")).toBeVisible();
 		expect(screen.getByTestId("permission-raw").elements()).toHaveLength(0);
 		expect(screen.getByTestId("permission-rows").elements()).toHaveLength(0);
@@ -208,7 +208,7 @@ describe("the Permissions sheet: what reaches you", () => {
 
 	it("says it is reading while the machine has not answered", async () => {
 		api.getPermissionRules.mockReturnValue(new Promise(() => {}));
-		const screen = renderWithApp(PermissionsDialog, {
+		const screen = await renderWithApp(PermissionsDialog, {
 			deviceId: "d1",
 			agentId: "a1",
 			device: DEVICE,
@@ -218,23 +218,23 @@ describe("the Permissions sheet: what reaches you", () => {
 	});
 
 	it("says the machine's agent is too old when the read 404s", async () => {
-		const screen = mount("404");
+		const screen = await mount("404");
 		await expect
 			.element(screen.getByTestId("permissions-unavailable"))
-			.toHaveTextContent("too old");
+			.toMatchTextContent("too old");
 	});
 
 	it("says the machine did not answer on any other failed read", async () => {
-		const screen = mount("stalled");
+		const screen = await mount("stalled");
 		await expect
 			.element(screen.getByTestId("permissions-unavailable"))
-			.toHaveTextContent("has not answered");
+			.toMatchTextContent("has not answered");
 	});
 });
 
 describe("the Exceptions list", () => {
 	it("lists each exception with what it covers, Remove only where the machine will withdraw it", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByTestId("permissions-detail")).toBeVisible();
 		const items = screen.getByTestId("permission-exception-item").elements();
 		expect(items.map((el) => el.textContent?.replace(/\s+/g, " ").trim())).toEqual([
@@ -246,24 +246,24 @@ describe("the Exceptions list", () => {
 	});
 
 	it("says exceptions last for this session, that Plan holds them back and that Ask restores them", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByTestId("permissions-detail")).toBeVisible();
 		await expect
 			.element(screen.getByText(/Exceptions last for this session only/))
-			.toHaveTextContent(
+			.toMatchTextContent(
 				/Plan holds them back without deleting them; switching back to Ask restores them/
 			);
 	});
 
 	it("with none, says how one is made", async () => {
-		const screen = mount({ rules: [], savedApprovals: [], ceiling: {} });
+		const screen = await mount({ rules: [], savedApprovals: [], ceiling: {} });
 		await expect.element(screen.getByTestId("permissions-detail")).toBeVisible();
 		await expect.element(screen.getByText(/Always allow \(this session\)/)).toBeVisible();
 	});
 
 	it("removes an exception by id, then re-reads the rules itself and tells the parent", async () => {
 		const onchanged = vi.fn();
-		const screen = mount(RESULT, { onchanged });
+		const screen = await mount(RESULT, { onchanged });
 		await expect.element(screen.getByTestId("permissions-detail")).toBeVisible();
 		await screen.getByRole("button", { name: "Remove exception for bash" }).first().click();
 
@@ -274,7 +274,7 @@ describe("the Exceptions list", () => {
 	});
 
 	it("removes the second one by its own id", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByTestId("permissions-detail")).toBeVisible();
 		await screen.getByRole("button", { name: "Remove exception for bash" }).nth(1).click();
 		await vi.waitFor(() => expect(fake.removed).toEqual([{ agent: "a1", id: "ex_2" }]));
@@ -283,7 +283,7 @@ describe("the Exceptions list", () => {
 	it("keeps the list and says why when the machine refuses", async () => {
 		fake.failRemove = "No such exception.";
 		const onchanged = vi.fn();
-		const screen = mount(RESULT, { onchanged });
+		const screen = await mount(RESULT, { onchanged });
 		await expect.element(screen.getByTestId("permissions-detail")).toBeVisible();
 		await screen.getByRole("button", { name: "Remove exception for bash" }).first().click();
 
@@ -297,7 +297,7 @@ describe("the Exceptions list", () => {
 
 describe("while the /code sign-in is stale", () => {
 	it("the whole line goes, Remove with it", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByTestId("permissions-detail")).toBeVisible();
 		await expect
 			.element(screen.getByRole("button", { name: "Remove exception for bash" }).first())
@@ -313,7 +313,7 @@ describe("while the /code sign-in is stale", () => {
 
 	it("does not draw at all if the sign-in is already stale on arrival", async () => {
 		flagCodeReauth();
-		const screen = mount();
+		const screen = await mount();
 		await new Promise((resolve) => setTimeout(resolve, 100));
 		expect(screen.getByTestId("permissions-detail").elements()).toHaveLength(0);
 		expect(screen.getByTestId("permissions-unavailable").elements()).toHaveLength(0);
@@ -325,7 +325,7 @@ describe("Permissions dialog: no Coordination section", () => {
 	it("has no coordination switches, notes or labels: the Agents row governs it", async () => {
 		for (const mode of ["ask", "auto", "allow", "deny"] as const) {
 			document.body.innerHTML = "";
-			const screen = mount(RESULT, { mode });
+			const screen = await mount(RESULT, { mode });
 			await expect.element(screen.getByTestId("permissions-detail")).toBeVisible();
 			expect(document.querySelector('[data-testid="coordination-options"]')).toBeNull();
 			expect(document.querySelector('[data-testid="coordination-note"]')).toBeNull();

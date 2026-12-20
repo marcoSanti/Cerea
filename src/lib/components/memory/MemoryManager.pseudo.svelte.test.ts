@@ -1,6 +1,6 @@
 /** The Memory tab in the pseudo-locale: every word on it comes from the catalogue. */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 import { writable } from "svelte/store";
 
 import MemoryManager from "./MemoryManager.svelte";
@@ -43,7 +43,7 @@ describe("Memory, in the pseudo-locale", () => {
 				})
 			)
 		);
-		renderWithApp(MemoryManager, {}, {
+		await renderWithApp(MemoryManager, {}, {
 			context: new Map<unknown, unknown>([["settings", writable({ memoryEnabled: false })]]),
 		} as never);
 
@@ -62,7 +62,7 @@ describe("Memory, in the pseudo-locale", () => {
 			"fetch",
 			vi.fn(async () => Response.json({ data: { enabled: true, memories: [] } }))
 		);
-		renderWithApp(MemoryManager, {}, {
+		await renderWithApp(MemoryManager, {}, {
 			context: new Map<unknown, unknown>([["settings", writable({ memoryEnabled: true })]]),
 		} as never);
 		const empty = m["memory.manager.empty.title"]({}, { locale: "en-XA" });

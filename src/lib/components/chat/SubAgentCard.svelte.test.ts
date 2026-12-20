@@ -47,8 +47,8 @@ const q = (el: HTMLElement, id: string) => el.querySelector(`[data-testid="${id}
 const click = (el: Element | null) => (el as HTMLElement).click();
 
 describe("the sub-agent card", () => {
-	it("while it works: title, model, status and the current step on a live line", () => {
-		const { baseElement } = render(SubAgentCard, { update: state(), loading: true });
+	it("while it works: title, model, status and the current step on a live line", async () => {
+		const { baseElement } = await render(SubAgentCard, { update: state(), loading: true });
 		expect(q(baseElement, "subagent-title")?.textContent).toBe("Compare the licences");
 		expect(q(baseElement, "subagent-model")?.textContent).toBe("Big One");
 		expect(q(baseElement, "subagent-status")?.textContent).toContain("Working");
@@ -56,8 +56,8 @@ describe("the sub-agent card", () => {
 		expect(q(baseElement, "subagent-card")?.getAttribute("data-status")).toBe("working");
 	});
 
-	it("paused on an approval: waiting for the person, not stopped, with no one streaming (ADR 0147)", () => {
-		const { baseElement } = render(SubAgentCard, {
+	it("paused on an approval: waiting for the person, not stopped, with no one streaming (ADR 0147)", async () => {
+		const { baseElement } = await render(SubAgentCard, {
 			update: state({ status: "waiting", activity: "waiting for your approval" }),
 			loading: false,
 		});
@@ -68,8 +68,8 @@ describe("the sub-agent card", () => {
 		expect(q(baseElement, "subagent-to-background")).toBeNull();
 	});
 
-	it("when finished: done, the answer previewed, no live line", () => {
-		const { baseElement } = render(SubAgentCard, {
+	it("when finished: done, the answer previewed, no live line", async () => {
+		const { baseElement } = await render(SubAgentCard, {
 			update: state({ status: "done", activity: undefined }),
 			tool: [result("A is MIT. B is Apache-2.0.")],
 		});
@@ -78,8 +78,8 @@ describe("the sub-agent card", () => {
 		expect(q(baseElement, "subagent-preview")?.textContent).toContain("A is MIT");
 	});
 
-	it("previews the answer as plain text, without markdown marks", () => {
-		const { baseElement } = render(SubAgentCard, {
+	it("previews the answer as plain text, without markdown marks", async () => {
+		const { baseElement } = await render(SubAgentCard, {
 			update: state({ status: "done", activity: undefined }),
 			tool: [result("**A** is `MIT`.\n\n- see [the licence](https://a.test/l)\n- or the FAQ")],
 		});
@@ -89,7 +89,7 @@ describe("the sub-agent card", () => {
 	});
 
 	it("opens to the full answer, and a list of its steps behind a toggle", async () => {
-		const { baseElement } = render(SubAgentCard, {
+		const { baseElement } = await render(SubAgentCard, {
 			update: state({ status: "done", activity: undefined }),
 			tool: [result("A is MIT. B is Apache-2.0.")],
 		});
@@ -106,8 +106,8 @@ describe("the sub-agent card", () => {
 		expect(q(baseElement, "subagent-steps-toggle")?.textContent).toMatch(/3\s+steps/);
 	});
 
-	it("shows a failure as such, with its message", () => {
-		const { baseElement } = render(SubAgentCard, {
+	it("shows a failure as such, with its message", async () => {
+		const { baseElement } = await render(SubAgentCard, {
 			update: state({ status: "failed", activity: undefined }),
 			tool: [failed("Sub-agent ran out of time without an answer.")],
 		});
@@ -115,14 +115,14 @@ describe("the sub-agent card", () => {
 		expect(q(baseElement, "subagent-preview")?.textContent).toContain("ran out of time");
 	});
 
-	it("reads as stopped when it was running in a message nobody is streaming", () => {
-		const { baseElement } = render(SubAgentCard, { update: state(), loading: false });
+	it("reads as stopped when it was running in a message nobody is streaming", async () => {
+		const { baseElement } = await render(SubAgentCard, { update: state(), loading: false });
 		expect(q(baseElement, "subagent-status")?.textContent).toContain("Stopped");
 		expect(q(baseElement, "subagent-activity")).toBeNull();
 	});
 
-	it("a research card carries no model chip difference, only its own icon", () => {
-		const { baseElement } = render(SubAgentCard, {
+	it("a research card carries no model chip difference, only its own icon", async () => {
+		const { baseElement } = await render(SubAgentCard, {
 			update: state({ preset: "research", title: "Why is the sky blue" }),
 			loading: true,
 		});

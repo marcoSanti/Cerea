@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { page as browserPage } from "@vitest/browser/context";
+import { page as browserPage } from "vitest/browser";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
 import MachineProfilesDialog from "./MachineProfilesDialog.svelte";
 import type { CodeDeviceView } from "$lib/codeApi";
@@ -71,7 +71,7 @@ beforeEach(() => {
 describe("MachineProfilesDialog", () => {
 	it("lists the machine's profiles with their model and the default marked", async () => {
 		await browserPage.viewport(1200, 800);
-		const screen = mount();
+		const screen = await mount();
 		await vi.waitFor(() => expect(ROWS()).toHaveLength(2));
 		expect(api.getDelegateProfiles).toHaveBeenCalledWith("d1");
 		expect(api.listProviderModels).toHaveBeenCalledWith("d1", "opencode");
@@ -90,7 +90,7 @@ describe("MachineProfilesDialog", () => {
 
 	it("sends the edited set: a new profile, another default, a removal", async () => {
 		await browserPage.viewport(1200, 800);
-		const screen = mount();
+		const screen = await mount();
 		await vi.waitFor(() => expect(ROWS()).toHaveLength(2));
 		await screen.getByRole("button", { name: "Add profile" }).click();
 		await vi.waitFor(() => expect(ROWS()).toHaveLength(3));
@@ -115,7 +115,7 @@ describe("MachineProfilesDialog", () => {
 
 	it("removing the default profile leaves no default", async () => {
 		await browserPage.viewport(1200, 800);
-		const screen = mount();
+		const screen = await mount();
 		await vi.waitFor(() => expect(ROWS()).toHaveLength(2));
 		await screen.getByLabelText("Remove profile deep").click();
 		await screen.getByRole("button", { name: "Save" }).click();
@@ -128,16 +128,16 @@ describe("MachineProfilesDialog", () => {
 
 	it("does not offer Save for a bad or repeated name, and says why", async () => {
 		await browserPage.viewport(1200, 800);
-		const screen = mount();
+		const screen = await mount();
 		await vi.waitFor(() => expect(ROWS()).toHaveLength(2));
 		// A dot is not something the field folds away (unlike a space or a capital).
 		await screen.getByLabelText("Profile 2 name").fill("bad.name");
 		await expect
 			.element(screen.getByTestId("profiles-invalid"))
-			.toHaveTextContent("not a valid name");
+			.toMatchTextContent("not a valid name");
 		await expect.element(screen.getByRole("button", { name: "Save" })).toBeDisabled();
 		await screen.getByLabelText("Profile 2 name").fill("deep");
-		await expect.element(screen.getByTestId("profiles-invalid")).toHaveTextContent("used twice");
+		await expect.element(screen.getByTestId("profiles-invalid")).toMatchTextContent("used twice");
 		await expect.element(screen.getByRole("button", { name: "Save" })).toBeDisabled();
 		expect(api.setDelegateProfiles).not.toHaveBeenCalled();
 	});
@@ -147,7 +147,7 @@ describe("MachineProfilesDialog", () => {
 		api.setDelegateProfiles.mockRejectedValue(
 			new Error('profile "fast": model "x" is not offered')
 		);
-		const screen = mount();
+		const screen = await mount();
 		await vi.waitFor(() => expect(ROWS()).toHaveLength(2));
 		await screen.getByRole("button", { name: "Save" }).click();
 		await expect.element(screen.getByText("is not offered")).toBeVisible();
@@ -157,7 +157,7 @@ describe("MachineProfilesDialog", () => {
 	it("is an empty state with no profiles, and Save then clears the machine's set", async () => {
 		await browserPage.viewport(1200, 800);
 		api.getDelegateProfiles.mockResolvedValue({ default: null, profiles: [] });
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByText("No profiles.")).toBeVisible();
 		await screen.getByRole("button", { name: "Save" }).click();
 		await vi.waitFor(() => expect(api.setDelegateProfiles).toHaveBeenCalledTimes(1));
@@ -166,10 +166,10 @@ describe("MachineProfilesDialog", () => {
 
 	it("is disabled with the update message for a galopin without the capability", async () => {
 		await browserPage.viewport(1200, 800);
-		const screen = mount(device({ machine: { capabilities: {} } }));
+		const screen = await mount(device({ machine: { capabilities: {} } }));
 		await expect
 			.element(screen.getByTestId("profiles-unavailable"))
-			.toHaveTextContent("update galopin on this computer");
+			.toMatchTextContent("update galopin on this computer");
 		await expect.element(screen.getByRole("button", { name: "Save" })).toBeDisabled();
 		await expect.element(screen.getByRole("button", { name: "Add profile" })).toBeDisabled();
 		expect(api.getDelegateProfiles).not.toHaveBeenCalled();
@@ -177,8 +177,8 @@ describe("MachineProfilesDialog", () => {
 
 	it("is disabled with a clear message for an offline machine", async () => {
 		await browserPage.viewport(1200, 800);
-		const screen = mount(device({ online: false }));
-		await expect.element(screen.getByTestId("profiles-unavailable")).toHaveTextContent("offline");
+		const screen = await mount(device({ online: false }));
+		await expect.element(screen.getByTestId("profiles-unavailable")).toMatchTextContent("offline");
 		await expect.element(screen.getByRole("button", { name: "Save" })).toBeDisabled();
 		expect(api.getDelegateProfiles).not.toHaveBeenCalled();
 	});

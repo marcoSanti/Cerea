@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { page as browserPage } from "@vitest/browser/context";
+import { page as browserPage } from "vitest/browser";
 import { renderWithApp, unmountRendered } from "$lib/components/__tests__/renderWithApp";
 import DeviceUpgrade from "./DeviceUpgrade.svelte";
 import { APP_VERSION } from "$lib/utils/appVersion";
@@ -27,9 +27,9 @@ vi.mock("$lib/codeApi", async (importOriginal) => ({
 
 const ORIGIN = "https://chat.example";
 
-afterEach(() => {
+afterEach(async () => {
 	api.started = [];
-	unmountRendered();
+	await unmountRendered();
 });
 
 function device(over: Partial<CodeDeviceView> = {}): CodeDeviceView {
@@ -60,7 +60,7 @@ const CURL = `curl -fsSL '${ORIGIN}/galopin/install.sh' | sh -s -- --upgrade`;
 describe("DeviceUpgrade", () => {
 	it("offers the button, with a confirm that names both versions, only in the allowed case", async () => {
 		await browserPage.viewport(1000, 900);
-		const screen = mount(device({ agentUpgrade: { inPlace: true, reason: "systemd" } }));
+		const screen = await mount(device({ agentUpgrade: { inPlace: true, reason: "systemd" } }));
 		await expect.element(screen.getByTestId("device-upgrade-button")).toBeVisible();
 		expect(screen.getByText(CURL).elements()).toHaveLength(0);
 		await screen.getByTestId("device-upgrade-button").click();
@@ -84,7 +84,7 @@ describe("DeviceUpgrade", () => {
 		["an old galopin", device()],
 	])("never offers the button: %s", async (_name, d) => {
 		await browserPage.viewport(1000, 900);
-		const screen = mount(d);
+		const screen = await mount(d);
 		await expect.element(screen.getByTestId("device-upgrade")).toBeVisible();
 		expect(screen.getByTestId("device-upgrade-button").elements()).toHaveLength(0);
 	});
@@ -92,11 +92,11 @@ describe("DeviceUpgrade", () => {
 	it("shows the instructions that fit each case", async () => {
 		await browserPage.viewport(1000, 900);
 		const how = async (d: CodeDeviceView) => {
-			const screen = mount(d);
+			const screen = await mount(d);
 			await expect.element(screen.getByTestId("device-upgrade")).toBeVisible();
 			const el = screen.getByTestId("device-upgrade").element();
 			const out = { how: el.getAttribute("data-how"), text: el.textContent ?? "" };
-			unmountRendered();
+			await unmountRendered();
 			return out;
 		};
 		const mac = await how(device({ agentUpgrade: { inPlace: false, reason: "mac_app" } }));
@@ -127,10 +127,10 @@ describe("DeviceUpgrade", () => {
 
 	it("links the desktop app's galopin to the release page, with no command", async () => {
 		await browserPage.viewport(1000, 900);
-		const screen = mount(device({ agentUpgrade: { inPlace: false, reason: "desktop_app" } }));
+		const screen = await mount(device({ agentUpgrade: { inPlace: false, reason: "desktop_app" } }));
 		const link = screen.getByTestId("device-upgrade-desktop-releases");
 		await expect.element(link).toBeVisible();
-		await expect.element(link).toHaveTextContent("release page");
+		await expect.element(link).toMatchTextContent("release page");
 		await expect
 			.element(link)
 			.toHaveAttribute("href", "https://github.com/paoloviviani/Cerea/releases");
@@ -144,7 +144,7 @@ describe("DeviceUpgrade", () => {
 			fromVersion: "0.1.0",
 			targetVersion: APP_VERSION,
 		};
-		const running = mount(
+		const running = await mount(
 			device({
 				agentUpgrade: { inPlace: true, reason: "systemd" },
 				upgrade: { ...run, state: "running" },
@@ -156,9 +156,9 @@ describe("DeviceUpgrade", () => {
 		);
 		// no second start while one runs
 		expect(running.getByTestId("device-upgrade-button").elements()).toHaveLength(0);
-		unmountRendered();
+		await unmountRendered();
 
-		const done = mount(
+		const done = await mount(
 			device({
 				agentVersion: APP_VERSION,
 				upgrade: { ...run, state: "done", version: APP_VERSION },
@@ -168,9 +168,9 @@ describe("DeviceUpgrade", () => {
 		expect(done.getByTestId("device-upgrade-state").element().textContent).toContain(
 			`Updated to ${APP_VERSION}`
 		);
-		unmountRendered();
+		await unmountRendered();
 
-		const failed = mount(
+		const failed = await mount(
 			device({
 				upgrade: { ...run, state: "failed" },
 				agentUpgrade: { inPlace: false, reason: "foreground" },

@@ -5,7 +5,7 @@
  * and polling while a file is still being read.
  */
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 
 import ProjectFilesSection from "./ProjectFilesSection.svelte";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
@@ -77,9 +77,9 @@ function installFetch(onPatch?: (row: ProjectFileView) => Response | undefined) 
 }
 
 const shown = (text: string) => page.getByText(text, { exact: false }).elements().length > 0;
-const mount = () => {
+const mount = async () => {
 	document.body.innerHTML = "";
-	renderWithApp(ProjectFilesSection, { projectId: PROJECT });
+	await renderWithApp(ProjectFilesSection, { projectId: PROJECT });
 };
 
 describe("ProjectFilesSection", () => {
@@ -113,7 +113,7 @@ describe("ProjectFilesSection", () => {
 	});
 
 	it("lists the files with their state, who added them, the quota and the pinned total", async () => {
-		mount();
+		await mount();
 		await vi.waitFor(() => expect(shown("style-guide.md")).toBe(true));
 		expect(shown("Project files (4)")).toBe(true);
 		expect(shown("4 of 200 files")).toBe(true);
@@ -153,7 +153,7 @@ describe("ProjectFilesSection", () => {
 				addedBy: "Carlo Colleague",
 			}),
 		];
-		mount();
+		await mount();
 		await vi.waitFor(() => expect(shown("Decision record.md")).toBe(true));
 		expect(shown("added by the assistant in your chat")).toBe(true);
 		expect(shown("added by the assistant in Carlo Colleague’s chat")).toBe(true);
@@ -166,7 +166,7 @@ describe("ProjectFilesSection", () => {
 	});
 
 	it("offers Pin, Unpin, Retry and Remove only where the viewer may", async () => {
-		mount();
+		await mount();
 		await vi.waitFor(() => expect(shown("contract.pdf")).toBe(true));
 		// contract.pdf is somebody else's: no buttons at all for the viewer.
 		expect(page.getByRole("button", { name: "Pin contract.pdf" }).elements()).toHaveLength(0);
@@ -178,7 +178,7 @@ describe("ProjectFilesSection", () => {
 	});
 
 	it("pins and unpins through the file's route, and the bar follows", async () => {
-		mount();
+		await mount();
 		await vi.waitFor(() => expect(shown("notes.txt")).toBe(true));
 		await page.getByRole("button", { name: "Pin notes.txt" }).click();
 		await vi.waitFor(() => expect(shown("Pinned: 1,300 of 100,000 characters")).toBe(true));
@@ -201,7 +201,7 @@ describe("ProjectFilesSection", () => {
 				{ status: 413 }
 			)
 		);
-		mount();
+		await mount();
 		await vi.waitFor(() => expect(shown("notes.txt")).toBe(true));
 		await page.getByRole("button", { name: "Pin notes.txt" }).click();
 		await vi.waitFor(() => expect(shown("past the 100,000 limit")).toBe(true));
@@ -214,7 +214,7 @@ describe("ProjectFilesSection", () => {
 			file("691111111111111111111112", "other.md", { mine: true }),
 		];
 		vi.spyOn(window, "confirm").mockReturnValue(true);
-		mount();
+		await mount();
 		await vi.waitFor(() => expect(shown("big.md")).toBe(true));
 		expect(shown("Replies in this project will be slower and cost more")).toBe(true);
 		await page.getByRole("button", { name: "Remove other.md" }).click();
@@ -236,7 +236,7 @@ describe("ProjectFilesSection", () => {
 					chars: 0,
 				}),
 			];
-			mount();
+			await mount();
 			await vi.waitFor(() => expect(shown("Preparing")).toBe(true));
 			const before = calls.filter((c) => c.method === "GET" && c.url.endsWith(ROOT)).length;
 			files[0] = { ...files[0], status: "ready", hasText: true, chars: 300 };
@@ -253,7 +253,7 @@ describe("ProjectFilesSection", () => {
 
 	it("refuses a dropped folder and offers a file picker for files only", async () => {
 		files = [];
-		mount();
+		await mount();
 		await vi.waitFor(() => expect(shown("No files yet")).toBe(true));
 		const input = document.querySelector(
 			'[data-testid="project-documents-input"]'

@@ -60,7 +60,7 @@ const call = async (locals: App.Locals, id: string, body: unknown) => {
 	}
 };
 
-describe.sequential("POST /conversation/[id]/code-execution/paused", () => {
+describe("POST /conversation/[id]/code-execution/paused", { concurrent: false }, () => {
 	it("extends the owner's pending call by the configured wait", async () => {
 		const { locals, conv, soon } = await parked();
 		expect(await call(locals, conv._id.toString(), { executionId: ID })).toBe(200);

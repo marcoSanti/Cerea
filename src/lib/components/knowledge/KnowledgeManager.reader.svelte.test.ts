@@ -84,7 +84,7 @@ const byText = (text: string) => buttons().find((b) => b.textContent?.trim() ===
 
 async function open(setup: Setup = {}) {
 	const posts = stub(setup);
-	renderWithApp(KnowledgeManager, { initialId: ID });
+	await renderWithApp(KnowledgeManager, { initialId: ID });
 	await vi.waitFor(() => expect(document.body.textContent).toContain("report.pdf"));
 	return posts;
 }
@@ -186,7 +186,7 @@ describe("Re-read with…", () => {
 				return inner(input, init);
 			})
 		);
-		renderWithApp(KnowledgeManager, { initialId: ID });
+		await renderWithApp(KnowledgeManager, { initialId: ID });
 		await vi.waitFor(() => expect(document.body.textContent).toContain("report.pdf"));
 		byText("Re-read with…")?.click();
 		await vi.waitFor(() => expect(byText("Re-read")).toBeDefined());
@@ -200,7 +200,7 @@ describe("Re-read with…", () => {
 describe("create form", () => {
 	it("offers the reader, defaulting to the admin's, and sends the choice", async () => {
 		const posts = stub();
-		renderWithApp(KnowledgeManager, {});
+		await renderWithApp(KnowledgeManager, {});
 		await vi.waitFor(() => expect(document.body.textContent).toContain("Handbook"));
 		const newButton = buttons().find((b) => /new|create/i.test(b.textContent ?? ""));
 		newButton?.click();

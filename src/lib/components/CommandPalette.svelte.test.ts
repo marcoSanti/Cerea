@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { userEvent } from "@vitest/browser/context";
+import { userEvent } from "vitest/browser";
 import { renderWithApp, appNavigation } from "$lib/components/__tests__/renderWithApp";
 import CommandPalette from "./CommandPalette.svelte";
 import { projectsTreeCache } from "$lib/stores/projectsTreeCache.svelte";
@@ -67,7 +67,7 @@ describe("CommandPalette", () => {
 		}));
 
 	it("is closed until Ctrl-K or ⌘K, and the same key closes it", async () => {
-		mount();
+		await mount();
 		expect(document.querySelector('[data-testid="command-palette"]')).toBeNull();
 		press("k", { ctrlKey: true });
 		await vi.waitFor(() =>
@@ -84,7 +84,7 @@ describe("CommandPalette", () => {
 	});
 
 	it("jumps to chats, projects, schedules and settings pages as you type", async () => {
-		mount({ usageEnabled: true });
+		await mount({ usageEnabled: true });
 		press("k", { ctrlKey: true });
 		await vi.waitFor(() => expect(options().length).toBeGreaterThan(0));
 		// Projects and schedules arrive after the palette opens.
@@ -101,7 +101,7 @@ describe("CommandPalette", () => {
 	});
 
 	it("opens a chat with Enter on the best match", async () => {
-		mount();
+		await mount();
 		press("k", { ctrlKey: true });
 		const input = await vi.waitFor(() => {
 			const el = document.querySelector('[data-testid="palette-input"]') as HTMLInputElement;
@@ -116,7 +116,7 @@ describe("CommandPalette", () => {
 	});
 
 	it("finds settings and workspace pages, and Admin only for administrators", async () => {
-		mount({ usageEnabled: true }, false);
+		await mount({ usageEnabled: true }, false);
 		press("k", { ctrlKey: true });
 		const input = (await vi.waitFor(() => {
 			const el = document.querySelector('[data-testid="palette-input"]');
@@ -139,7 +139,7 @@ describe("CommandPalette", () => {
 				off: false,
 			},
 		} as never;
-		mount({ codeAgentsEnabled: true });
+		await mount({ codeAgentsEnabled: true });
 		press("k", { ctrlKey: true });
 		const input = (await vi.waitFor(() => {
 			const el = document.querySelector('[data-testid="palette-input"]');
@@ -155,7 +155,7 @@ describe("CommandPalette", () => {
 	});
 
 	it("says nothing matches", async () => {
-		mount();
+		await mount();
 		press("k", { ctrlKey: true });
 		const input = (await vi.waitFor(() => {
 			const el = document.querySelector('[data-testid="palette-input"]');

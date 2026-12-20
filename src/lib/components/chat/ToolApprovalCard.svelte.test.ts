@@ -54,14 +54,14 @@ const read = request("session_read", {
 
 describe("ToolApprovalCard, galopin approvals", () => {
 	it("shows whose messages a read asks for and how many, and offers no Always allow", async () => {
-		const screen = render(ToolApprovalCard, {
+		const screen = await render(ToolApprovalCard, {
 			conversationId: "a1",
 			request: read,
 			onanswer: async () => ({ ok: true }),
 		});
 		const facts = screen.getByTestId("galopin-approval");
-		await expect.element(facts).toHaveTextContent("Docs agent");
-		await expect.element(facts).toHaveTextContent("last 5 text messages");
+		await expect.element(facts).toMatchTextContent("Docs agent");
+		await expect.element(facts).toMatchTextContent("last 5 text messages");
 		await expect.element(screen.getByRole("button", { name: "Allow once" })).toBeVisible();
 		expect(
 			screen.getByRole("button", { name: "Always allow (this session)" }).elements()
@@ -69,17 +69,17 @@ describe("ToolApprovalCard, galopin approvals", () => {
 	});
 
 	it("shows a spawn's title, mode and the whole prompt, and offers no Always allow", async () => {
-		const screen = render(ToolApprovalCard, {
+		const screen = await render(ToolApprovalCard, {
 			conversationId: "a1",
 			request: spawn,
 			onanswer: async () => ({ ok: true }),
 		});
 		const facts = screen.getByTestId("galopin-approval");
-		await expect.element(facts).toHaveTextContent("Migration review");
-		await expect.element(facts).toHaveTextContent("plan");
-		await expect.element(facts).toHaveTextContent("this session's model");
+		await expect.element(facts).toMatchTextContent("Migration review");
+		await expect.element(facts).toMatchTextContent("plan");
+		await expect.element(facts).toMatchTextContent("this session's model");
 		// The end of the prompt is there: nothing is truncated for display.
-		await expect.element(facts).toHaveTextContent("END-OF-PROMPT");
+		await expect.element(facts).toMatchTextContent("END-OF-PROMPT");
 		await expect.element(screen.getByRole("button", { name: "Allow once" })).toBeVisible();
 		await expect.element(screen.getByRole("button", { name: "Deny" })).toBeVisible();
 		expect(
@@ -88,7 +88,7 @@ describe("ToolApprovalCard, galopin approvals", () => {
 	});
 
 	it("names a spawn's profile, its model and the committee it belongs to", async () => {
-		const screen = render(ToolApprovalCard, {
+		const screen = await render(ToolApprovalCard, {
 			conversationId: "a1",
 			request: request("session_spawn", {
 				galopin: true,
@@ -102,27 +102,27 @@ describe("ToolApprovalCard, galopin approvals", () => {
 			onanswer: async () => ({ ok: true }),
 		});
 		const facts = screen.getByTestId("galopin-approval");
-		await expect.element(facts).toHaveTextContent("Profile");
-		await expect.element(facts).toHaveTextContent("deep");
+		await expect.element(facts).toMatchTextContent("Profile");
+		await expect.element(facts).toMatchTextContent("deep");
 		await expect.element(facts.getByText("permission mode was lowered")).not.toBeInTheDocument();
-		await expect.element(facts).toHaveTextContent("a committee");
-		await expect.element(facts).toHaveTextContent("gw/fast");
+		await expect.element(facts).toMatchTextContent("a committee");
+		await expect.element(facts).toMatchTextContent("gw/fast");
 	});
 
 	it("shows who a send goes to and exactly what it says", async () => {
-		const screen = render(ToolApprovalCard, {
+		const screen = await render(ToolApprovalCard, {
 			conversationId: "a1",
 			request: send,
 			onanswer: async () => ({ ok: true }),
 		});
 		const facts = screen.getByTestId("galopin-approval");
-		await expect.element(facts).toHaveTextContent("Docs agent");
-		await expect.element(facts).toHaveTextContent("Please update the changelog.");
-		await expect.element(facts).toHaveTextContent("1 of 3");
+		await expect.element(facts).toMatchTextContent("Docs agent");
+		await expect.element(facts).toMatchTextContent("Please update the changelog.");
+		await expect.element(facts).toMatchTextContent("1 of 3");
 	});
 
 	it("names a subagent sender and its parent on a send raised by a task subagent", async () => {
-		const screen = render(ToolApprovalCard, {
+		const screen = await render(ToolApprovalCard, {
 			conversationId: "a1",
 			request: request("session_send", {
 				galopin: true,
@@ -135,11 +135,11 @@ describe("ToolApprovalCard, galopin approvals", () => {
 			onanswer: async () => ({ ok: true }),
 		});
 		const facts = screen.getByTestId("galopin-approval");
-		await expect.element(facts).toHaveTextContent('a task subagent of "Fix the flaky test"');
+		await expect.element(facts).toMatchTextContent('a task subagent of "Fix the flaky test"');
 	});
 
 	it("still names a subagent sender when the parent's title is unknown", async () => {
-		const screen = render(ToolApprovalCard, {
+		const screen = await render(ToolApprovalCard, {
 			conversationId: "a1",
 			request: request("session_send", {
 				galopin: true,
@@ -151,22 +151,22 @@ describe("ToolApprovalCard, galopin approvals", () => {
 		});
 		await expect
 			.element(screen.getByTestId("galopin-approval"))
-			.toHaveTextContent("a task subagent of its parent session");
+			.toMatchTextContent("a task subagent of its parent session");
 	});
 
 	it("a plain send card does not name a subagent sender", async () => {
-		const screen = render(ToolApprovalCard, {
+		const screen = await render(ToolApprovalCard, {
 			conversationId: "a1",
 			request: send,
 			onanswer: async () => ({ ok: true }),
 		});
 		await expect
 			.element(screen.getByTestId("galopin-approval"))
-			.not.toHaveTextContent("task subagent");
+			.not.toMatchTextContent("task subagent");
 	});
 
 	it("says why a fourth hop asks, rather than 4 of 3", async () => {
-		const screen = render(ToolApprovalCard, {
+		const screen = await render(ToolApprovalCard, {
 			conversationId: "a1",
 			request: request("session_send", {
 				galopin: true,
@@ -179,18 +179,22 @@ describe("ToolApprovalCard, galopin approvals", () => {
 		const facts = screen.getByTestId("galopin-approval");
 		await expect
 			.element(facts)
-			.toHaveTextContent("This chain has passed 3 handoffs, so each further message needs you");
+			.toMatchTextContent("This chain has passed 3 handoffs, so each further message needs you");
 	});
 
 	it("answers Allow once as an accept without a scope", async () => {
 		const onanswer = vi.fn(async () => ({ ok: true }));
-		const screen = render(ToolApprovalCard, { conversationId: "a1", request: send, onanswer });
+		const screen = await render(ToolApprovalCard, {
+			conversationId: "a1",
+			request: send,
+			onanswer,
+		});
 		await screen.getByRole("button", { name: "Allow once" }).click();
 		expect(onanswer).toHaveBeenCalledWith("accept", undefined);
 	});
 
 	it("an ordinary agent permission keeps Always allow", async () => {
-		const screen = render(ToolApprovalCard, {
+		const screen = await render(ToolApprovalCard, {
 			conversationId: "a1",
 			request: request("bash", { command: "ls" }),
 			onanswer: async () => ({ ok: true }),
@@ -202,7 +206,7 @@ describe("ToolApprovalCard, galopin approvals", () => {
 
 	it("says an edit's Always allow covers this file only", async () => {
 		const onanswer = vi.fn(async () => ({ ok: true }));
-		const screen = render(ToolApprovalCard, {
+		const screen = await render(ToolApprovalCard, {
 			conversationId: "a1",
 			request: request("edit", { filepath: "src/a.ts" }),
 			onanswer,
@@ -212,7 +216,7 @@ describe("ToolApprovalCard, galopin approvals", () => {
 	});
 
 	it("labels the agent's second button as a per-session exception, never a standing grant", async () => {
-		const screen = render(ToolApprovalCard, {
+		const screen = await render(ToolApprovalCard, {
 			conversationId: "a1",
 			request: request("bash", { command: "ls" }),
 			onanswer: async () => ({ ok: true }),
@@ -224,7 +228,7 @@ describe("ToolApprovalCard, galopin approvals", () => {
 
 	it("answers Always allow with the always scope", async () => {
 		const onanswer = vi.fn(async () => ({ ok: true }));
-		const screen = render(ToolApprovalCard, {
+		const screen = await render(ToolApprovalCard, {
 			conversationId: "a1",
 			request: request("bash", { command: "ls" }),
 			onanswer,
@@ -245,7 +249,7 @@ describe("ToolApprovalCard, galopin approvals", () => {
 			} as never);
 
 		it("still offers Always allow: a human's always is stored over an ask limit", async () => {
-			const screen = withCeiling((tool) => tool === "bash", "bash");
+			const screen = await withCeiling((tool) => tool === "bash", "bash");
 			await expect.element(screen.getByRole("button", { name: "Allow once" })).toBeVisible();
 			await expect
 				.element(screen.getByRole("button", { name: "Always allow (this session)" }))
@@ -254,14 +258,14 @@ describe("ToolApprovalCard, galopin approvals", () => {
 		});
 
 		it("offers Always allow edits for a key it does not cap", async () => {
-			const screen = withCeiling((tool) => tool === "bash", "edit");
+			const screen = await withCeiling((tool) => tool === "bash", "edit");
 			await expect
 				.element(screen.getByRole("button", { name: "Always allow edits to this file" }))
 				.toBeVisible();
 		});
 
 		it("never offers Always allow on the loop brake, which stays once-only", async () => {
-			const screen = withCeiling(() => false, "doom_loop");
+			const screen = await withCeiling(() => false, "doom_loop");
 			await expect.element(screen.getByRole("button", { name: "Allow once" })).toBeVisible();
 			expect(
 				screen.getByRole("button", { name: "Always allow (this session)" }).elements()
@@ -270,20 +274,20 @@ describe("ToolApprovalCard, galopin approvals", () => {
 	});
 
 	it("does not trust a galopin flag in chat, where the arguments are a model's own", async () => {
-		const screen = render(ToolApprovalCard, { conversationId: "c1", request: spawn });
+		const screen = await render(ToolApprovalCard, { conversationId: "c1", request: spawn });
 		expect(screen.getByTestId("galopin-approval").elements()).toHaveLength(0);
 		await expect.element(screen.getByRole("button", { name: "Allow for this chat" })).toBeVisible();
 	});
 
 	describe("a new subagent's first turn", () => {
-		const asked = (first: boolean, over: Partial<ElicitationRequestPayload> = {}) => {
+		const asked = async (first: boolean, over: Partial<ElicitationRequestPayload> = {}) => {
 			const ensured: string[][] = [];
 			const provider: FirstTurnSubagent = {
 				rootMode: "allow",
 				ensure: (child, ask) => void ensured.push([child, ask]),
 				isFirst: () => first,
 			};
-			const screen = render(ToolApprovalCard, {
+			const screen = await render(ToolApprovalCard, {
 				props: {
 					conversationId: "a1",
 					request: { ...request("edit", { filePath: "x" }), childSessionId: "child-1", ...over },
@@ -295,9 +299,9 @@ describe("ToolApprovalCard, galopin approvals", () => {
 		};
 
 		it("says the first turn asks, with the reason on hover, and reads that subagent's transcript for this ask", async () => {
-			const { screen, ensured } = asked(true);
+			const { screen, ensured } = await asked(true);
 			const chip = screen.getByTestId("first-turn-chip");
-			await expect.element(chip).toHaveTextContent("New subagent · first turn asks");
+			await expect.element(chip).toMatchTextContent("New subagent · first turn asks");
 			expect(chip.element().getAttribute("title")).toContain(
 				"before its first step, whatever your permission setting is"
 			);
@@ -305,14 +309,14 @@ describe("ToolApprovalCard, galopin approvals", () => {
 		});
 
 		it("draws no chip for a later turn, or when it cannot tell", async () => {
-			const { screen } = asked(false);
+			const { screen } = await asked(false);
 			await expect.element(screen.getByRole("button", { name: "Allow once" })).toBeVisible();
 			expect(screen.getByTestId("first-turn-chip").elements()).toHaveLength(0);
 		});
 
 		it("draws no chip for the session's own ask (no subagent)", async () => {
 			const provider: FirstTurnSubagent = { ensure: () => {}, isFirst: () => true };
-			const screen = render(ToolApprovalCard, {
+			const screen = await render(ToolApprovalCard, {
 				props: {
 					conversationId: "a1",
 					request: request("edit", { filePath: "x" }),
@@ -325,7 +329,7 @@ describe("ToolApprovalCard, galopin approvals", () => {
 		});
 
 		it("draws no chip in chat, where no provider is above the card", async () => {
-			const screen = render(ToolApprovalCard, {
+			const screen = await render(ToolApprovalCard, {
 				conversationId: "c1",
 				request: { ...request("edit", {}), childSessionId: "child-1" },
 			});
@@ -339,7 +343,7 @@ describe("ToolApprovalCard, galopin approvals", () => {
 				ensure: () => {},
 				isFirst: () => true,
 			};
-			const screen = render(ToolApprovalCard, {
+			const screen = await render(ToolApprovalCard, {
 				props: {
 					conversationId: "a1",
 					request: { ...request("edit", {}), childSessionId: "child-1" },
@@ -353,7 +357,7 @@ describe("ToolApprovalCard, galopin approvals", () => {
 
 		it("draws no chip when the root mode is unknown", async () => {
 			const provider: FirstTurnSubagent = { ensure: () => {}, isFirst: () => true };
-			const screen = render(ToolApprovalCard, {
+			const screen = await render(ToolApprovalCard, {
 				props: {
 					conversationId: "a1",
 					request: { ...request("edit", {}), childSessionId: "child-1" },
@@ -371,7 +375,7 @@ describe("ToolApprovalCard, galopin approvals", () => {
 				ensure: () => {},
 				isFirst: () => true,
 			};
-			const screen = render(ToolApprovalCard, {
+			const screen = await render(ToolApprovalCard, {
 				props: {
 					conversationId: "a1",
 					request: { ...request("bash", { command: "ls" }), childSessionId: "child-1" },
@@ -393,7 +397,7 @@ describe("ToolApprovalCard, galopin approvals", () => {
 				isFirst: () => true,
 			};
 			for (const tool of ["external_directory", "doom_loop"]) {
-				const screen = render(ToolApprovalCard, {
+				const screen = await render(ToolApprovalCard, {
 					props: {
 						conversationId: "a1",
 						request: { ...request(tool, {}), childSessionId: "child-1" },
@@ -417,7 +421,7 @@ describe("ToolApprovalCard, galopin approvals", () => {
 				ensure: (child, ask) => void ensured.push([child, ask]),
 				isFirst: () => true,
 			};
-			const screen = render(ToolApprovalCard, {
+			const screen = await render(ToolApprovalCard, {
 				props: {
 					conversationId: "a1",
 					request: request("edit", {}),
@@ -446,7 +450,7 @@ describe("ToolApprovalCard, a settled subagent row", () => {
 	} as never;
 
 	it("does not overflow a 390px phone: the title gives way, the outcome stays", async () => {
-		const screen = render(
+		const screen = await render(
 			ToolApprovalCard,
 			{
 				conversationId: "a1",
@@ -468,7 +472,7 @@ describe("ToolApprovalCard, a settled subagent row", () => {
 	});
 
 	it("settles with a short note, not an error, when the ask was already answered", async () => {
-		const screen = render(ToolApprovalCard, {
+		const screen = await render(ToolApprovalCard, {
 			conversationId: "a1",
 			request: subagentAsk,
 			onanswer: async () => ({ ok: true, note: "Already answered" }),
@@ -490,40 +494,40 @@ describe("ToolApprovalCard, the assistant's schedule proposal", () => {
 	});
 
 	it("says what will be made, in words, and offers one click to create it", async () => {
-		const screen = render(ToolApprovalCard, { conversationId: "c1", request: proposal });
+		const screen = await render(ToolApprovalCard, { conversationId: "c1", request: proposal });
 		const facts = screen.getByTestId("schedule-approval");
-		await expect.element(facts).toHaveTextContent("Friday report");
-		await expect.element(facts).toHaveTextContent("Every Friday at 16:00 (Europe/Rome)");
-		await expect.element(facts).toHaveTextContent("In this chat");
-		await expect.element(facts).toHaveTextContent("Remind me to send the weekly report.");
-		await expect.element(facts).toHaveTextContent("After 4 runs");
+		await expect.element(facts).toMatchTextContent("Friday report");
+		await expect.element(facts).toMatchTextContent("Every Friday at 16:00 (Europe/Rome)");
+		await expect.element(facts).toMatchTextContent("In this chat");
+		await expect.element(facts).toMatchTextContent("Remind me to send the weekly report.");
+		await expect.element(facts).toMatchTextContent("After 4 runs");
 		await expect.element(screen.getByRole("button", { name: "Create schedule" })).toBeVisible();
 	});
 
 	it("has no way to allow it for the whole conversation", async () => {
-		const screen = render(ToolApprovalCard, { conversationId: "c1", request: proposal });
+		const screen = await render(ToolApprovalCard, { conversationId: "c1", request: proposal });
 		await expect.element(screen.getByRole("button", { name: "Deny" })).toBeVisible();
 		expect(screen.getByRole("button", { name: "Allow for this chat" }).elements()).toHaveLength(0);
 	});
 
 	it("reads a new chat each time as such", async () => {
-		const screen = render(ToolApprovalCard, {
+		const screen = await render(ToolApprovalCard, {
 			conversationId: "c1",
 			request: request("schedule", { ...proposal.toolApproval?.args, mode: "new" }),
 		});
 		await expect
 			.element(screen.getByTestId("schedule-approval"))
-			.toHaveTextContent("In a new chat each time");
+			.toMatchTextContent("In a new chat each time");
 	});
 
 	it("reads a dedicated chat as a chat of its own, reused every run", async () => {
-		const screen = render(ToolApprovalCard, {
+		const screen = await render(ToolApprovalCard, {
 			conversationId: "c1",
 			request: request("schedule", { ...proposal.toolApproval?.args, mode: "dedicated" }),
 		});
 		await expect
 			.element(screen.getByTestId("schedule-approval"))
-			.toHaveTextContent("In a chat of its own, reused every run");
+			.toMatchTextContent("In a chat of its own, reused every run");
 	});
 });
 
@@ -534,7 +538,7 @@ describe("ToolApprovalCard, the reviewer's words (ADR 0107)", () => {
 	} as ElicitationRequestPayload;
 
 	it("an auto-allowed ask settles as 'Auto-allowed by reviewer model'", async () => {
-		const screen = render(ToolApprovalCard, {
+		const screen = await render(ToolApprovalCard, {
 			conversationId: "a1",
 			request: request("bash", { command: "npm test" }),
 			resolved: {
@@ -551,7 +555,7 @@ describe("ToolApprovalCard, the reviewer's words (ADR 0107)", () => {
 	});
 
 	it("a call carrying a local secret's value names the key and file, never the value", async () => {
-		const screen = render(ToolApprovalCard, {
+		const screen = await render(ToolApprovalCard, {
 			conversationId: "a1",
 			request: {
 				...request("bash", { command: "curl https://example.com" }),
@@ -561,18 +565,18 @@ describe("ToolApprovalCard, the reviewer's words (ADR 0107)", () => {
 		});
 		await expect
 			.element(screen.getByTestId("secret-value-note"))
-			.toHaveTextContent("This contains the value of API_KEY from .env.");
+			.toMatchTextContent("This contains the value of API_KEY from .env.");
 	});
 
 	it("an escalated ask says why it came to the user, above the buttons", async () => {
-		const screen = render(ToolApprovalCard, {
+		const screen = await render(ToolApprovalCard, {
 			conversationId: "a1",
 			request: ask,
 			onanswer: async () => ({ ok: true }),
 		});
 		await expect
 			.element(screen.getByTestId("review-note"))
-			.toHaveTextContent("The reviewer wasn't sure enough (51%; it allows at 90%)");
+			.toMatchTextContent("The reviewer wasn't sure enough (51%; it allows at 90%)");
 	});
 });
 
@@ -583,7 +587,7 @@ describe("ToolApprovalCard, held while the reviewer decides", () => {
 	} as ElicitationRequestPayload;
 
 	it("draws no card, no buttons and no timer: only a quiet status line", async () => {
-		const screen = render(ToolApprovalCard, {
+		const screen = await render(ToolApprovalCard, {
 			conversationId: "a1",
 			request: held,
 			expiresAt: Date.now() + 25 * 60_000,
@@ -591,14 +595,14 @@ describe("ToolApprovalCard, held while the reviewer decides", () => {
 		});
 		await expect
 			.element(screen.getByTestId("review-pending"))
-			.toHaveTextContent("Checking with the reviewer…");
+			.toMatchTextContent("Checking with the reviewer…");
 		expect(screen.getByRole("button").elements()).toHaveLength(0);
 		expect(screen.getByTestId("approval-timer").elements()).toHaveLength(0);
 		expect(screen.getByTestId("approval-title").elements()).toHaveLength(0);
 	});
 
 	it("becomes the card, with its reason and a running clock, when the reviewer escalates", async () => {
-		const screen = render(ToolApprovalCard, {
+		const screen = await render(ToolApprovalCard, {
 			conversationId: "a1",
 			request: held,
 			expiresAt: Date.now() + 25 * 60_000,
@@ -618,7 +622,7 @@ describe("ToolApprovalCard, held while the reviewer decides", () => {
 	});
 
 	it("becomes the card when the watchdog hands it over (no note, hold released)", async () => {
-		const screen = render(ToolApprovalCard, {
+		const screen = await render(ToolApprovalCard, {
 			conversationId: "a1",
 			request: held,
 			onanswer: async () => ({ ok: true }),
@@ -630,7 +634,7 @@ describe("ToolApprovalCard, held while the reviewer decides", () => {
 	});
 
 	it("settles as 'Auto-allowed by reviewer model' when the reviewer allows", async () => {
-		const screen = render(ToolApprovalCard, {
+		const screen = await render(ToolApprovalCard, {
 			conversationId: "a1",
 			request: held,
 			onanswer: async () => ({ ok: true }),
@@ -661,21 +665,21 @@ describe("ToolApprovalCard, plain words", () => {
 	} as ElicitationRequestPayload;
 
 	it("titles a connector ask in words, tags it, and keeps the JSON behind Show details", async () => {
-		const screen = render(ToolApprovalCard, {
+		const screen = await render(ToolApprovalCard, {
 			conversationId: "c1",
 			request: connector,
 			expiresAt: Date.now() + 25 * 60_000,
 		});
 		await expect
 			.element(screen.getByTestId("approval-title"))
-			.toHaveTextContent('Team notes wants to search notes for "release"');
-		await expect.element(screen.getByTestId("risk-tags")).toHaveTextContent("Read-only");
+			.toMatchTextContent('Team notes wants to search notes for "release"');
+		await expect.element(screen.getByTestId("risk-tags")).toMatchTextContent("Read-only");
 		expect(screen.getByTestId("approval-details").elements()).toHaveLength(0);
 		await screen.getByRole("button", { name: "Show details" }).click();
-		await expect.element(screen.getByTestId("approval-details")).toHaveTextContent('"query"');
+		await expect.element(screen.getByTestId("approval-details")).toMatchTextContent('"query"');
 		await expect
 			.element(screen.getByTestId("approval-timer"))
-			.toHaveTextContent(/Auto-deny in 2[45] min/);
+			.toMatchTextContent(/Auto-deny in 2[45] min/);
 		await expect
 			.element(screen.getByTestId("approval-timer"))
 			.toHaveAttribute("title", "If you do not answer in time, this is denied automatically.");
@@ -683,27 +687,27 @@ describe("ToolApprovalCard, plain words", () => {
 
 	it("keeps Show details open when the card remounts under a new message id", async () => {
 		const req = { ...connector, elicitationId: "remount-1" } as ElicitationRequestPayload;
-		const first = render(ToolApprovalCard, { conversationId: "c-remount", request: req });
+		const first = await render(ToolApprovalCard, { conversationId: "c-remount", request: req });
 		await first.getByRole("button", { name: "Show details" }).click();
 		await expect.element(first.getByTestId("approval-details")).toBeVisible();
 		// ChatMessageColumn keys by message.id: swapping it destroys and recreates the card.
 		cleanup();
-		const second = render(ToolApprovalCard, { conversationId: "c-remount", request: req });
+		const second = await render(ToolApprovalCard, { conversationId: "c-remount", request: req });
 		await expect.element(second.getByTestId("approval-details")).toBeVisible();
 		await second.getByRole("button", { name: "Hide details" }).click();
 		cleanup();
-		const third = render(ToolApprovalCard, { conversationId: "c-remount", request: req });
+		const third = await render(ToolApprovalCard, { conversationId: "c-remount", request: req });
 		expect(third.getByTestId("approval-details").elements()).toHaveLength(0);
 	});
 
 	it("offers Deny as a bordered button", async () => {
-		const screen = render(ToolApprovalCard, { conversationId: "c1", request: connector });
+		const screen = await render(ToolApprovalCard, { conversationId: "c1", request: connector });
 		await expect.element(screen.getByRole("button", { name: "Deny" })).toBeVisible();
 	});
 
 	it("describes a risky agent command and asks twice before always allowing it", async () => {
 		const answers: Array<[string, string | undefined]> = [];
-		const screen = render(ToolApprovalCard, {
+		const screen = await render(ToolApprovalCard, {
 			conversationId: "a1",
 			request: {
 				elicitationId: "p1",
@@ -720,8 +724,8 @@ describe("ToolApprovalCard, plain words", () => {
 		});
 		await expect
 			.element(screen.getByTestId("approval-title"))
-			.toHaveTextContent("Download and run an online script");
-		await expect.element(screen.getByTestId("risk-tags")).toHaveTextContent("Internet");
+			.toMatchTextContent("Download and run an online script");
+		await expect.element(screen.getByTestId("risk-tags")).toMatchTextContent("Internet");
 		await screen.getByRole("button", { name: "Always allow (this session)" }).click();
 		expect(answers).toHaveLength(0);
 		await screen.getByRole("button", { name: "Yes, always allow" }).click();
@@ -745,8 +749,8 @@ describe("ToolApprovalCard, a browsing sub-agent's ask (ADR 0116)", () => {
 		},
 	});
 
-	it("a verification asks the user to solve it, with Continue and Stop", () => {
-		const { baseElement } = render(ToolApprovalCard, {
+	it("a verification asks the user to solve it, with Continue and Stop", async () => {
+		const { baseElement } = await render(ToolApprovalCard, {
 			conversationId: "c1",
 			request: browseRequest({
 				sentence:
@@ -763,8 +767,8 @@ describe("ToolApprovalCard, a browsing sub-agent's ask (ADR 0116)", () => {
 		expect(text).not.toContain("Allow this action");
 	});
 
-	it("a tab of the user's own says why it asks", () => {
-		const { baseElement } = render(ToolApprovalCard, {
+	it("a tab of the user's own says why it asks", async () => {
+		const { baseElement } = await render(ToolApprovalCard, {
 			conversationId: "c1",
 			request: browseRequest({
 				sentence: 'Let Cerea use your tab "Flights" (flights.example.com)?',
@@ -776,8 +780,8 @@ describe("ToolApprovalCard, a browsing sub-agent's ask (ADR 0116)", () => {
 		).toContain("a page you opened yourself");
 	});
 
-	it("an upload says which file goes to which site, and that it leaves the chat", () => {
-		const { baseElement } = render(ToolApprovalCard, {
+	it("an upload says which file goes to which site, and that it leaves the chat", async () => {
+		const { baseElement } = await render(ToolApprovalCard, {
 			conversationId: "c1",
 			request: browseRequest({
 				sentence: 'Upload "invoice.pdf" to example.com, in "Invoice"',
@@ -798,8 +802,8 @@ describe("ToolApprovalCard, a browsing sub-agent's ask (ADR 0116)", () => {
 		["script", "small program of its own"],
 		["dialog", "answers yes to a question the page is asking"],
 		["drag", "drags something on the page"],
-	])("the Playwright gate's reason %s is explained on the card", (reason, words) => {
-		const { baseElement } = render(ToolApprovalCard, {
+	])("the Playwright gate's reason %s is explained on the card", async (reason, words) => {
+		const { baseElement } = await render(ToolApprovalCard, {
 			conversationId: "c1",
 			request: browseRequest({ sentence: "Do it on example.com", site: "example.com", reason }),
 		});
@@ -808,8 +812,8 @@ describe("ToolApprovalCard, a browsing sub-agent's ask (ADR 0116)", () => {
 		).toContain(words);
 	});
 
-	it("shows the sentence, the site, why it asks and the element's picture", () => {
-		const { baseElement } = render(ToolApprovalCard, {
+	it("shows the sentence, the site, why it asks and the element's picture", async () => {
+		const { baseElement } = await render(ToolApprovalCard, {
 			conversationId: "c1",
 			request: browseRequest(),
 		});
@@ -826,8 +830,8 @@ describe("ToolApprovalCard, a browsing sub-agent's ask (ADR 0116)", () => {
 		expect(img?.getAttribute("src")).toBe("data:image/png;base64,iVBORw0KGgo=");
 	});
 
-	it("shows the page URL, and the reason for an element it could not read", () => {
-		const { baseElement } = render(ToolApprovalCard, {
+	it("shows the page URL, and the reason for an element it could not read", async () => {
+		const { baseElement } = await render(ToolApprovalCard, {
 			conversationId: "c1",
 			request: browseRequest({
 				url: "https://shop.example.com/cart",
@@ -843,8 +847,8 @@ describe("ToolApprovalCard, a browsing sub-agent's ask (ADR 0116)", () => {
 		).toContain("could not tell what it does");
 	});
 
-	it("offers allow and deny, and no standing grant", () => {
-		const { baseElement } = render(ToolApprovalCard, {
+	it("offers allow and deny, and no standing grant", async () => {
+		const { baseElement } = await render(ToolApprovalCard, {
 			conversationId: "c1",
 			request: browseRequest({ screenshot: undefined }),
 		});
@@ -856,7 +860,7 @@ describe("ToolApprovalCard, a browsing sub-agent's ask (ADR 0116)", () => {
 	});
 
 	it("a script ask offers 'Allow scripts in this chat', not the site wording", async () => {
-		const { baseElement } = render(ToolApprovalCard, {
+		const { baseElement } = await render(ToolApprovalCard, {
 			conversationId: "c1",
 			request: browseRequest({ screenshot: undefined, reason: "script", siteScope: true }),
 		});
@@ -866,7 +870,7 @@ describe("ToolApprovalCard, a browsing sub-agent's ask (ADR 0116)", () => {
 	});
 
 	it("offers 'Allow on this site for this chat' only for an ask that allows it", async () => {
-		const { baseElement, getByRole } = render(ToolApprovalCard, {
+		const { baseElement, getByRole } = await render(ToolApprovalCard, {
 			conversationId: "c1",
 			request: browseRequest({ screenshot: undefined, reason: "unknown-element", siteScope: true }),
 		});
@@ -885,12 +889,12 @@ describe("ToolApprovalCard, a browsing sub-agent's ask (ADR 0116)", () => {
 		);
 	});
 
-	it("does not offer the site scope for a hard commit or a verification", () => {
+	it("does not offer the site scope for a hard commit or a verification", async () => {
 		for (const over of [
 			{ screenshot: undefined },
 			{ screenshot: undefined, challenge: true, siteScope: true },
 		]) {
-			const { baseElement } = render(ToolApprovalCard, {
+			const { baseElement } = await render(ToolApprovalCard, {
 				conversationId: "c1",
 				request: browseRequest(over),
 			});
@@ -923,47 +927,47 @@ const relayRequest = (relay: Record<string, unknown>) => request("session_send",
 
 describe("ToolApprovalCard, a request to another computer", () => {
 	it("leads with the badge and names both ends, the target's word and the hop", async () => {
-		const screen = render(ToolApprovalCard, {
+		const screen = await render(ToolApprovalCard, {
 			conversationId: "a1",
 			request: relayRequest(relayFacts),
 			onanswer: async () => ({ ok: true }),
 		});
-		await expect.element(screen.getByTestId("relay-badge")).toHaveTextContent("Another computer");
+		await expect.element(screen.getByTestId("relay-badge")).toMatchTextContent("Another computer");
 		await expect
 			.element(screen.getByTestId("approval-title"))
-			.toHaveTextContent("Send a message to a session on another computer");
+			.toMatchTextContent("Send a message to a session on another computer");
 		await expect
 			.element(screen.getByTestId("relay-from"))
-			.toHaveTextContent("Migrate the schema, in api on Desk");
+			.toMatchTextContent("Migrate the schema, in api on Desk");
 		await expect
 			.element(screen.getByTestId("relay-to"))
-			.toHaveTextContent("Docs agent, in site on Laptop");
+			.toMatchTextContent("Docs agent, in site on Laptop");
 		await expect
 			.element(screen.getByTestId("relay-state"))
-			.toHaveTextContent("Allow, build mode, busy");
+			.toMatchTextContent("Allow, build mode, busy");
 		await expect.element(screen.getByText("2 of 3")).toBeVisible();
 	});
 
 	it("shows the first 600 characters of a message and all of it on request", async () => {
-		const screen = render(ToolApprovalCard, {
+		const screen = await render(ToolApprovalCard, {
 			conversationId: "a1",
 			request: relayRequest(relayFacts),
 			onanswer: async () => ({ ok: true }),
 		});
 		const body = screen.getByTestId("relay-body");
-		await expect.element(body).not.toHaveTextContent("END-OF-MESSAGE");
+		await expect.element(body).not.toMatchTextContent("END-OF-MESSAGE");
 		expect(
 			screen.baseElement.querySelector("[data-testid='relay-body']")?.textContent
 		).toHaveLength(600);
 		await screen.getByTestId("relay-show-all").click();
-		await expect.element(body).toHaveTextContent("END-OF-MESSAGE");
+		await expect.element(body).toMatchTextContent("END-OF-MESSAGE");
 		await screen.getByTestId("relay-show-all").click();
-		await expect.element(body).not.toHaveTextContent("END-OF-MESSAGE");
+		await expect.element(body).not.toMatchTextContent("END-OF-MESSAGE");
 	});
 
 	it("shows a spawn's whole prompt, says it starts on Ask, and names the workspace and mode", async () => {
 		const prompt = `Write the changelog.\n${"Cover every package. ".repeat(80)}END-OF-PROMPT`;
-		const screen = render(ToolApprovalCard, {
+		const screen = await render(ToolApprovalCard, {
 			conversationId: "a1",
 			request: request("session_spawn", {
 				relay: {
@@ -981,20 +985,20 @@ describe("ToolApprovalCard, a request to another computer", () => {
 		});
 		await expect
 			.element(screen.getByTestId("approval-title"))
-			.toHaveTextContent("Start a session on another computer");
+			.toMatchTextContent("Start a session on another computer");
 		await expect
 			.element(screen.getByTestId("relay-to"))
-			.toHaveTextContent("workspace site on Laptop");
-		await expect.element(screen.getByTestId("relay-body")).toHaveTextContent("END-OF-PROMPT");
+			.toMatchTextContent("workspace site on Laptop");
+		await expect.element(screen.getByTestId("relay-body")).toMatchTextContent("END-OF-PROMPT");
 		await expect
 			.element(screen.getByTestId("relay-starts-on-ask"))
-			.toHaveTextContent("starts on Ask");
+			.toMatchTextContent("starts on Ask");
 		expect(screen.baseElement.querySelector("[data-testid='relay-show-all']")).toBeNull();
 	});
 
 	it("offers Allow once and Reject, and no always, and says so", async () => {
 		const answers: Array<{ action: string; scope?: string }> = [];
-		const screen = render(ToolApprovalCard, {
+		const screen = await render(ToolApprovalCard, {
 			conversationId: "a1",
 			request: relayRequest(relayFacts),
 			onanswer: async (action, scope) => {
@@ -1012,7 +1016,7 @@ describe("ToolApprovalCard, a request to another computer", () => {
 
 	it("shows an ask with no record as one that cannot be approved, with only Reject", async () => {
 		const answers: string[] = [];
-		const screen = render(ToolApprovalCard, {
+		const screen = await render(ToolApprovalCard, {
 			conversationId: "a1",
 			request: relayRequest({ approvable: false, reason: "Cerea has no record of this request." }),
 			onanswer: async (action) => {
@@ -1022,27 +1026,27 @@ describe("ToolApprovalCard, a request to another computer", () => {
 		});
 		await expect
 			.element(screen.getByTestId("relay-unapprovable"))
-			.toHaveTextContent("cannot be approved from here");
-		await expect.element(screen.getByTestId("relay-reason")).toHaveTextContent("no record");
+			.toMatchTextContent("cannot be approved from here");
+		await expect.element(screen.getByTestId("relay-reason")).toMatchTextContent("no record");
 		expect(screen.baseElement.textContent).not.toContain("Allow once");
 		await screen.getByRole("button", { name: "Reject" }).click();
 		expect(answers).toEqual(["decline"]);
 	});
 
 	it("shows only a quiet line while Cerea is checking the request", async () => {
-		const screen = render(ToolApprovalCard, {
+		const screen = await render(ToolApprovalCard, {
 			conversationId: "a1",
 			request: { ...relayRequest({ approvable: false, pending: true }), reviewing: true },
 			onanswer: async () => ({ ok: true }),
 		});
 		await expect
 			.element(screen.getByTestId("review-pending"))
-			.toHaveTextContent("Checking this request");
+			.toMatchTextContent("Checking this request");
 		expect(screen.baseElement.querySelector("button")).toBeNull();
 	});
 
 	it("draws no relay card in chat, where the arguments are a model's own", async () => {
-		const screen = render(ToolApprovalCard, {
+		const screen = await render(ToolApprovalCard, {
 			conversationId: "c1",
 			request: relayRequest(relayFacts),
 		});
@@ -1060,24 +1064,24 @@ describe("ToolApprovalCard, a helper's ask (ADR 0147)", () => {
 	const title = (el: HTMLElement) =>
 		el.querySelector('[data-testid="approval-title"]')?.textContent ?? "";
 
-	it("says the research helper is the one asking", () => {
-		const { baseElement } = render(ToolApprovalCard, {
+	it("says the research helper is the one asking", async () => {
+		const { baseElement } = await render(ToolApprovalCard, {
 			conversationId: "c1",
 			request: helperAsk({ kind: "research", title: "Licence of A" }),
 		});
 		expect(title(baseElement)).toContain("Research helper");
 	});
 
-	it("names a delegated helper by its task's title", () => {
-		const { baseElement } = render(ToolApprovalCard, {
+	it("names a delegated helper by its task's title", async () => {
+		const { baseElement } = await render(ToolApprovalCard, {
 			conversationId: "c1",
 			request: helperAsk({ kind: "delegate", title: "Update the notes" }),
 		});
 		expect(title(baseElement)).toContain("Helper “Update the notes”");
 	});
 
-	it("a card for the assistant's own call names no helper", () => {
-		const { baseElement } = render(ToolApprovalCard, {
+	it("a card for the assistant's own call names no helper", async () => {
+		const { baseElement } = await render(ToolApprovalCard, {
 			conversationId: "c1",
 			request: helperAsk(),
 		});
@@ -1085,7 +1089,7 @@ describe("ToolApprovalCard, a helper's ask (ADR 0147)", () => {
 	});
 
 	it("keeps the helper's name on the settled row", async () => {
-		const screen = render(ToolApprovalCard, {
+		const screen = await render(ToolApprovalCard, {
 			conversationId: "c1",
 			request: helperAsk({ kind: "research", title: "Licence of A" }),
 			resolved: {

@@ -1,7 +1,7 @@
 import { clearFileTabs } from "$lib/stores/codeFileTabs";
 import CodeFiles from "./CodeFiles.svelte";
 import { render } from "vitest-browser-svelte";
-import { userEvent } from "@vitest/browser/context";
+import { userEvent } from "vitest/browser";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { FileEntry, FilesReadResult } from "$lib/types/machineProtocol";
 import { FileConflictError } from "$lib/codeApi";
@@ -88,7 +88,7 @@ const text = (path: string, content: string, revision: string): FilesReadResult 
 	content,
 });
 
-function mount(
+async function mount(
 	props: Partial<{ searchable: boolean; watchable: boolean; writable: boolean }> = {}
 ) {
 	api.listWorkspaceFiles.mockResolvedValue({
@@ -97,7 +97,7 @@ function mount(
 		truncated: false,
 	});
 	api.workspaceFileStatus.mockResolvedValue({ isGitRepo: false, entries: [] });
-	const screen = render(CodeFiles, {
+	const screen = await render(CodeFiles, {
 		deviceId: "d",
 		workspaceId: "ws",
 		searchable: props.searchable ?? true,
@@ -122,14 +122,14 @@ describe("quick open and search in the explorer", () => {
 		api.findWorkspaceFiles.mockResolvedValue({ paths: ["notes.txt"], truncated: false });
 		api.statWorkspaceFile.mockResolvedValue({ entry: entry("notes.txt") });
 		api.readWorkspaceFile.mockResolvedValue(text("notes.txt", "hello there", "r1"));
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByRole("button", { name: /^notes\.txt/ })).toBeVisible();
 		await userEvent.keyboard("{Control>}p{/Control}");
 		await expect.element(screen.getByTestId("file-search")).toBeVisible();
 		await userEvent.keyboard("note");
 		await expect.element(screen.getByTestId("search-file")).toBeVisible();
 		await screen.getByTestId("search-file").click();
-		await expect.element(screen.getByTestId("file-viewer")).toHaveTextContent("hello there");
+		await expect.element(screen.getByTestId("file-viewer")).toMatchTextContent("hello there");
 		expect(screen.baseElement.querySelector('[data-testid="file-search"]')).toBeNull();
 	});
 
@@ -141,7 +141,7 @@ describe("quick open and search in the explorer", () => {
 		});
 		api.statWorkspaceFile.mockResolvedValue({ entry: entry("notes.txt") });
 		api.readWorkspaceFile.mockResolvedValue(text("notes.txt", "first\nsecond\nthird", "r1"));
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByRole("button", { name: /^notes\.txt/ })).toBeVisible();
 		await userEvent.keyboard("{Control>}{Shift>}f{/Shift}{/Control}");
 		await screen.getByTestId("search-input").fill("second");
@@ -153,7 +153,7 @@ describe("quick open and search in the explorer", () => {
 	});
 
 	it("without fileSearch the button says to update galopin, and Ctrl+P is left to the browser", async () => {
-		const screen = mount({ searchable: false });
+		const screen = await mount({ searchable: false });
 		await expect.element(screen.getByRole("button", { name: /^notes\.txt/ })).toBeVisible();
 		const printed = new KeyboardEvent("keydown", { key: "p", ctrlKey: true, cancelable: true });
 		window.dispatchEvent(printed);
@@ -161,19 +161,19 @@ describe("quick open and search in the explorer", () => {
 		await screen.getByTestId("file-search-open").click();
 		await expect
 			.element(screen.getByTestId("search-unsupported"))
-			.toHaveTextContent("Update galopin on this computer to search.");
+			.toMatchTextContent("Update galopin on this computer to search.");
 	});
 });
 
 describe("live refresh", () => {
 	it("watches the folders in view only with the capability", async () => {
-		const off = mount({ watchable: false });
+		const off = await mount({ watchable: false });
 		await expect.element(off.getByRole("button", { name: /^notes\.txt/ })).toBeVisible();
 		await new Promise((r) => setTimeout(r, 500));
 		expect(watch.starts).toHaveLength(0);
 		off.unmount();
 
-		const on = mount();
+		const on = await mount();
 		await expect.element(on.getByRole("button", { name: /^notes\.txt/ })).toBeVisible();
 		await expect.poll(() => watch.starts.length).toBe(1);
 		expect(lastWatch().paths).toEqual(["."]);
@@ -182,7 +182,7 @@ describe("live refresh", () => {
 	});
 
 	it("lists the changed folder again, and nothing else", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByRole("button", { name: /^notes\.txt/ })).toBeVisible();
 		await expect.poll(() => watch.starts.length).toBe(1);
 		const lists = api.listWorkspaceFiles.mock.calls.length;
@@ -199,23 +199,23 @@ describe("live refresh", () => {
 	it("re-reads the open file when it changed on disk and holds no edits", async () => {
 		api.statWorkspaceFile.mockResolvedValue({ entry: entry("notes.txt", "r2") });
 		api.readWorkspaceFile.mockResolvedValueOnce(text("notes.txt", "version one", "r1"));
-		const screen = mount();
+		const screen = await mount();
 		await screen.getByRole("button", { name: /^notes\.txt/ }).click();
-		await expect.element(screen.getByTestId("file-viewer")).toHaveTextContent("version one");
+		await expect.element(screen.getByTestId("file-viewer")).toMatchTextContent("version one");
 		await expect.poll(() => watch.starts.length).toBeGreaterThan(0);
 
 		api.readWorkspaceFile.mockResolvedValue(text("notes.txt", "version two", "r2"));
 		lastWatch().onChange({ paths: ["notes.txt"], overflow: false });
-		await expect.element(screen.getByTestId("file-viewer")).toHaveTextContent("version two");
+		await expect.element(screen.getByTestId("file-viewer")).toMatchTextContent("version two");
 		expect(screen.baseElement.querySelector('[data-testid="file-changed-on-disk"]')).toBeNull();
 	});
 
 	it("ignores a notice for a file that did not really change (its own save)", async () => {
 		api.statWorkspaceFile.mockResolvedValue({ entry: entry("notes.txt", "r1") });
 		api.readWorkspaceFile.mockResolvedValue(text("notes.txt", "same", "r1"));
-		const screen = mount();
+		const screen = await mount();
 		await screen.getByRole("button", { name: /^notes\.txt/ }).click();
-		await expect.element(screen.getByTestId("file-viewer")).toHaveTextContent("same");
+		await expect.element(screen.getByTestId("file-viewer")).toMatchTextContent("same");
 		await expect.poll(() => watch.starts.length).toBeGreaterThan(0);
 		const reads = api.readWorkspaceFile.mock.calls.length;
 		lastWatch().onChange({ paths: ["notes.txt"], overflow: false });
@@ -225,11 +225,11 @@ describe("live refresh", () => {
 	});
 
 	describe("a file with unsaved edits that changed on disk", () => {
-		async function editAndChange(screen: ReturnType<typeof render>) {
+		async function editAndChange(screen: Awaited<ReturnType<typeof render>>) {
 			api.statWorkspaceFile.mockResolvedValue({ entry: entry("notes.txt", "r2") });
 			api.readWorkspaceFile.mockResolvedValueOnce(text("notes.txt", "mine", "r1"));
 			await screen.getByRole("button", { name: /^notes\.txt/ }).click();
-			await expect.element(screen.getByTestId("file-viewer")).toHaveTextContent("mine");
+			await expect.element(screen.getByTestId("file-viewer")).toMatchTextContent("mine");
 			await screen.getByTestId("file-edit").click();
 			await expect
 				.poll(() =>
@@ -239,14 +239,14 @@ describe("live refresh", () => {
 			(screen.baseElement.querySelector(".cm-content") as HTMLElement).focus();
 			await userEvent.keyboard("{Control>}{End}{/Control}");
 			await userEvent.keyboard(" edited");
-			await expect.element(screen.getByTestId("file-dirty")).toHaveTextContent("Unsaved changes");
+			await expect.element(screen.getByTestId("file-dirty")).toMatchTextContent("Unsaved changes");
 			await expect.poll(() => watch.starts.length).toBeGreaterThan(0);
 			lastWatch().onChange({ paths: ["notes.txt"], overflow: false });
 			await expect.element(screen.getByTestId("file-changed-on-disk")).toBeVisible();
 		}
 
 		it("asks, never reading over the edits", async () => {
-			const screen = mount({ writable: true });
+			const screen = await mount({ writable: true });
 			await editAndChange(screen);
 			expect(api.readWorkspaceFile).toHaveBeenCalledTimes(1);
 			expect(screen.baseElement.querySelector(".cm-content")?.textContent).toBe("mine edited");
@@ -254,7 +254,7 @@ describe("live refresh", () => {
 
 		it("a save that then conflicts is answered by the editor's own bar, not two", async () => {
 			api.writeWorkspaceFile.mockRejectedValue(new FileConflictError("changed", "r2"));
-			const screen = mount({ writable: true });
+			const screen = await mount({ writable: true });
 			await editAndChange(screen);
 			await screen.getByTestId("file-save").click();
 			await expect.element(screen.getByTestId("file-conflict")).toBeVisible();
@@ -267,10 +267,10 @@ describe("live refresh", () => {
 			api.statWorkspaceFile.mockResolvedValue({ entry: entry("notes.txt", "r1") });
 			api.writeWorkspaceFile.mockRejectedValueOnce(new FileConflictError("changed", "r2"));
 			api.writeWorkspaceFile.mockResolvedValue({ entry: entry("notes.txt", "r3") });
-			const screen = mount({ writable: true });
+			const screen = await mount({ writable: true });
 			api.readWorkspaceFile.mockResolvedValueOnce(text("notes.txt", "mine", "r1"));
 			await screen.getByRole("button", { name: /^notes\.txt/ }).click();
-			await expect.element(screen.getByTestId("file-viewer")).toHaveTextContent("mine");
+			await expect.element(screen.getByTestId("file-viewer")).toMatchTextContent("mine");
 			await screen.getByTestId("file-edit").click();
 			await expect
 				.poll(() =>
@@ -303,7 +303,7 @@ describe("live refresh", () => {
 
 		it("Keep mine keeps the edits and saves over what is on disk now", async () => {
 			api.writeWorkspaceFile.mockResolvedValue({ entry: entry("notes.txt", "r3") });
-			const screen = mount({ writable: true });
+			const screen = await mount({ writable: true });
 			await editAndChange(screen);
 			await screen.getByTestId("file-changed-keep").click();
 			expect(screen.baseElement.querySelector('[data-testid="file-changed-on-disk"]')).toBeNull();
@@ -320,11 +320,11 @@ describe("live refresh", () => {
 		});
 
 		it("Load theirs drops the edits and shows the file on disk", async () => {
-			const screen = mount({ writable: true });
+			const screen = await mount({ writable: true });
 			await editAndChange(screen);
 			api.readWorkspaceFile.mockResolvedValue(text("notes.txt", "theirs", "r2"));
 			await screen.getByTestId("file-changed-load").click();
-			await expect.element(screen.getByTestId("file-viewer")).toHaveTextContent("theirs");
+			await expect.element(screen.getByTestId("file-viewer")).toMatchTextContent("theirs");
 			expect(screen.baseElement.querySelector('[data-testid="file-changed-on-disk"]')).toBeNull();
 			expect(api.writeWorkspaceFile).not.toHaveBeenCalled();
 		});

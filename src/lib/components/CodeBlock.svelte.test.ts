@@ -57,10 +57,10 @@ const outcome = (over: Partial<RunOutcome>): RunOutcome => ({
 	...over,
 });
 
-const mount = (props: Record<string, unknown>) => {
+const mount = async (props: Record<string, unknown>) => {
 	const rawCode = (props.rawCode as string) ?? "print('hi')";
 	const loading = (props.loading as boolean | undefined) ?? false;
-	const screen = render(CodeBlock, {
+	const screen = await render(CodeBlock, {
 		code: rawCode,
 		rawCode,
 		loading,
@@ -100,14 +100,14 @@ beforeEach(() => {
 
 describe("CodeBlock execution", () => {
 	it("offers Run for python blocks and does not execute history unprompted", async () => {
-		const { runButton } = mount({ rawCode: "print('a')" });
+		const { runButton } = await mount({ rawCode: "print('a')" });
 		await tick();
 		expect(runButton().elements().length).toBe(1);
 		expect(sessionMock.run).not.toHaveBeenCalled();
 	});
 
 	it("auto-runs a python fence once it closes after streaming in", async () => {
-		const { screen } = mount({ rawCode: "print('b')", autorun: true, loading: true });
+		const { screen } = await mount({ rawCode: "print('b')", autorun: true, loading: true });
 		await tick();
 		expect(sessionMock.run).not.toHaveBeenCalled();
 
@@ -131,7 +131,7 @@ describe("CodeBlock execution", () => {
 		// `messageLoading` is the raw, uncombined signal (the message this
 		// fence belongs to is the one this tab is generating) and must still
 		// mark it.
-		const { screen } = mount({
+		const { screen } = await mount({
 			rawCode: "print('whole')",
 			autorun: true,
 			loading: false,
@@ -149,7 +149,7 @@ describe("CodeBlock execution", () => {
 	});
 
 	it("never auto-runs fences that did not stream (history reloads stay inert)", async () => {
-		const { screen } = mount({ rawCode: "print('c')", autorun: true, loading: false });
+		const { screen } = await mount({ rawCode: "print('c')", autorun: true, loading: false });
 		await screen.rerender({});
 		await tick();
 		expect(sessionMock.run).not.toHaveBeenCalled();
@@ -159,21 +159,21 @@ describe("CodeBlock execution", () => {
 		const rawCode = "print('remount')";
 		// The streaming instance: never itself sees `loading: false` — it is
 		// torn down first, exactly as the each-key swap does at settle.
-		const streaming = mount({ rawCode, autorun: true, loading: true });
+		const streaming = await mount({ rawCode, autorun: true, loading: true });
 		await tick();
 		expect(sessionMock.run).not.toHaveBeenCalled();
 		streaming.screen.unmount();
 
 		// The settled instance: a brand-new component, mounted straight into
 		// `loading: false` — its own local state has no memory of streaming.
-		const { screen } = mount({ rawCode, autorun: true, loading: false });
+		const { screen } = await mount({ rawCode, autorun: true, loading: false });
 		await vi.waitFor(() => expect(sessionMock.run).toHaveBeenCalledTimes(1));
 		expect(sessionMock.run).toHaveBeenCalledWith(rawCode);
 
 		// A second remount for the very same runKey (a scroll, a re-render)
 		// must not run it again.
 		screen.unmount();
-		mount({ rawCode, autorun: true, loading: false });
+		await mount({ rawCode, autorun: true, loading: false });
 		await new Promise((resolve) => setTimeout(resolve, 100));
 		expect(sessionMock.run).toHaveBeenCalledTimes(1);
 
@@ -185,7 +185,7 @@ describe("CodeBlock execution", () => {
 	});
 
 	it("ignores non-python fences entirely", async () => {
-		const { screen, runButton } = mount({
+		const { screen, runButton } = await mount({
 			rawCode: "console.log('d')",
 			language: "javascript",
 			autorun: true,
@@ -198,7 +198,7 @@ describe("CodeBlock execution", () => {
 	});
 
 	it("shows python errors as errors, not silence", async () => {
-		const { screen } = mount({ rawCode: "print('e')", autorun: true, loading: true });
+		const { screen } = await mount({ rawCode: "print('e')", autorun: true, loading: true });
 		await screen.rerender({ loading: false });
 		await vi.waitFor(() => expect(sessionMock.run).toHaveBeenCalledTimes(1));
 		sessionMock.settleNext(outcome({ ok: false, error: "ZeroDivisionError: division by zero" }));
@@ -209,7 +209,7 @@ describe("CodeBlock execution", () => {
 	});
 
 	it("reports a sandbox-level failure distinctly from a python error", async () => {
-		const { screen } = mount({ rawCode: "print('f')", autorun: true, loading: true });
+		const { screen } = await mount({ rawCode: "print('f')", autorun: true, loading: true });
 		await screen.rerender({ loading: false });
 		await vi.waitFor(() => expect(sessionMock.run).toHaveBeenCalledTimes(1));
 		sessionMock.failNext(new Error("the code did not finish within 20 s"));
@@ -220,7 +220,7 @@ describe("CodeBlock execution", () => {
 	});
 
 	it("re-runs on the explicit Run button even after a settled outcome", async () => {
-		const { runButton } = mount({ rawCode: "print('g')" });
+		const { runButton } = await mount({ rawCode: "print('g')" });
 		await tick();
 		// A DOM click, not a pointer-driven locator click: the contract here
 		// is "an enabled Run button re-runs", not hit-testing. A locator click
@@ -243,7 +243,7 @@ describe("CodeBlock execution", () => {
 
 	it("folds the code behind a disclosure when the run generated files", async () => {
 		sessionMock.listFiles.mockResolvedValueOnce([{ path: "/home/pyodide/out.txt", size: 3 }]);
-		const { screen } = mount({ rawCode: "print('h')", autorun: true, loading: true });
+		const { screen } = await mount({ rawCode: "print('h')", autorun: true, loading: true });
 		await screen.rerender({ loading: false });
 		await vi.waitFor(() => expect(sessionMock.run).toHaveBeenCalledTimes(1));
 		sessionMock.settleNext(outcome({ stdout: "[ok]\n" }));
@@ -259,7 +259,7 @@ describe("CodeBlock execution", () => {
 	});
 
 	it("leaves code expanded when the run generated no files", async () => {
-		const { screen } = mount({ rawCode: "print('i')", autorun: true, loading: true });
+		const { screen } = await mount({ rawCode: "print('i')", autorun: true, loading: true });
 		await screen.rerender({ loading: false });
 		await vi.waitFor(() => expect(sessionMock.run).toHaveBeenCalledTimes(1));
 		sessionMock.settleNext(outcome({ stdout: "i\n" }));
@@ -270,7 +270,7 @@ describe("CodeBlock execution", () => {
 
 	it("draws the fence's run as ONE surface: status, code fold and file rows, no frames inside frames", async () => {
 		sessionMock.listFiles.mockResolvedValueOnce([{ path: "/home/pyodide/out.txt", size: 3 }]);
-		const { screen } = mount({ rawCode: "print('j')", autorun: true, loading: true });
+		const { screen } = await mount({ rawCode: "print('j')", autorun: true, loading: true });
 		await screen.rerender({ loading: false });
 		await vi.waitFor(() => expect(sessionMock.run).toHaveBeenCalledTimes(1));
 		sessionMock.settleNext(outcome({ stdout: "out\n" }));
@@ -311,7 +311,7 @@ describe("CodeBlock execution", () => {
 	});
 
 	it("keeps the button cluster pinned to the container corner when unfolded", async () => {
-		const { screen } = mount({ rawCode: "print('k')" });
+		const { screen } = await mount({ rawCode: "print('k')" });
 		await tick();
 		const container = screen.baseElement.querySelector(".group.relative");
 		const cluster = screen.baseElement.querySelector(".group.relative div.pointer-events-auto");
@@ -359,7 +359,7 @@ describe("CodeBlock with code execution disabled (the agent transcript)", () => 
 
 	it("never auto-runs a streamed python fence and offers no Run button", async () => {
 		const rawCode = "print('agent-disabled')";
-		const screen = mountDisabled(rawCode);
+		const screen = await mountDisabled(rawCode);
 		await tick();
 		expect(sessionMock.run).not.toHaveBeenCalledWith(rawCode);
 
@@ -385,7 +385,7 @@ describe("CodeBlock with code execution disabled (the agent transcript)", () => 
 	it("an assistant message in the agent view with a python fence never runs", async () => {
 		const rawCode = "print('agent-chat-disabled')";
 		const content = `Here is the edit:\n\n\`\`\`python\n${rawCode}\n\`\`\`\n`;
-		const screen = render(ChatMessage, {
+		const screen = await render(ChatMessage, {
 			props: {
 				message: { id: "m-agent-1", from: "assistant", content, children: [], updates: [] },
 				loading: true,
@@ -411,7 +411,7 @@ describe("CodeBlock with code execution disabled (the agent transcript)", () => 
 	it("the same fence without the flag still auto-runs (chat is unchanged)", async () => {
 		const rawCode = "print('agent-control')";
 		const content = `Here is the edit:\n\n\`\`\`python\n${rawCode}\n\`\`\`\n`;
-		const screen = render(ChatMessage, {
+		const screen = await render(ChatMessage, {
 			message: { id: "m-agent-2", from: "assistant", content, children: [], updates: [] },
 			loading: true,
 			isLast: true,
@@ -456,7 +456,7 @@ describe("CodeBlock direct-emission file blocks", () => {
 	}
 
 	it("renders a closed titled fence inline: filename header plus the same code body", async () => {
-		const { screen } = mount({
+		const { screen } = await mount({
 			rawCode: content,
 			language: "markdown title=report.md",
 			autorun: true,
@@ -477,7 +477,7 @@ describe("CodeBlock direct-emission file blocks", () => {
 	it("downloads the exact block bytes under the annotated filename", async () => {
 		const spy = spyDownload();
 		try {
-			const { screen } = mount({
+			const { screen } = await mount({
 				rawCode: content,
 				language: "markdown title=report.md",
 				autorun: true,
@@ -498,7 +498,7 @@ describe("CodeBlock direct-emission file blocks", () => {
 
 	it("opens a titled html fence in the side panel instead of a text preview", async () => {
 		sidePane.reset();
-		const { screen } = mount({
+		const { screen } = await mount({
 			rawCode: "<!DOCTYPE html><html><body><h1>Hi</h1></body></html>",
 			language: "html title=index.html",
 			autorun: true,
@@ -517,7 +517,7 @@ describe("CodeBlock direct-emission file blocks", () => {
 
 	it("opens a mermaid fence in the side panel as a diagram", async () => {
 		sidePane.reset();
-		const { screen } = mount({
+		const { screen } = await mount({
 			rawCode: "flowchart LR\n    A --> B",
 			language: "mermaid",
 			autorun: true,
@@ -533,7 +533,7 @@ describe("CodeBlock direct-emission file blocks", () => {
 
 	it("opens an untitled html fence in the side panel, never a modal", async () => {
 		sidePane.reset();
-		const { screen } = mount({
+		const { screen } = await mount({
 			rawCode: "<!DOCTYPE html><html><body><h1>Hi</h1></body></html>",
 			language: "html",
 			autorun: true,
@@ -549,7 +549,7 @@ describe("CodeBlock direct-emission file blocks", () => {
 	});
 
 	it("streams an unclosed titled fence as an ordinary code block, header only after close", async () => {
-		const { screen } = mount({
+		const { screen } = await mount({
 			rawCode: content,
 			language: "markdown title=report.md",
 			autorun: true,
@@ -566,7 +566,7 @@ describe("CodeBlock direct-emission file blocks", () => {
 	});
 
 	it("never executes a titled python block — the file is the deliverable, not a program", async () => {
-		const { screen } = mount({
+		const { screen } = await mount({
 			rawCode: "print('script')",
 			language: "python title=script.py",
 			autorun: true,
@@ -580,7 +580,7 @@ describe("CodeBlock direct-emission file blocks", () => {
 	});
 
 	it("does not treat plain language tags as file blocks", async () => {
-		const { screen } = mount({
+		const { screen } = await mount({
 			rawCode: "console.log('x')",
 			language: "javascript",
 			autorun: true,
@@ -656,7 +656,7 @@ describe("CodeBlock keeps the files its run produced", () => {
 		sessionMock.listFiles.mockResolvedValueOnce([
 			{ path: "/home/pyodide/hello_world.docx", size: 3 },
 		]);
-		const screen = mountWith(rawCode, context, { autorun: true, loading: true });
+		const screen = await mountWith(rawCode, context, { autorun: true, loading: true });
 		await screen.rerender({ loading: false });
 		await vi.waitFor(() => expect(sessionMock.run).toHaveBeenCalledTimes(1));
 		sessionMock.settleNext(outcome({ stdout: "" }));
@@ -703,7 +703,7 @@ describe("CodeBlock keeps the files its run produced", () => {
 		const first = await runWithFile("make_docx_3()", context);
 		await vi.waitFor(() => expect(seen).toHaveLength(2));
 		first.unmount();
-		mountWith("make_docx_3()", context);
+		await mountWith("make_docx_3()", context);
 
 		await new Promise((resolve) => setTimeout(resolve, 200));
 		expect(seen).toHaveLength(2);
@@ -756,7 +756,7 @@ describe("CodeBlock keeps the files its run produced", () => {
 		first.unmount();
 
 		// A remount afterwards sees the run already recorded: nothing new.
-		mountWith("make_docx_retry()", context);
+		await mountWith("make_docx_retry()", context);
 		await new Promise((resolve) => setTimeout(resolve, 300));
 		expect(seen).toHaveLength(3);
 		expect(runFiles.for("asst-retry").length).toBe(1);
@@ -790,7 +790,7 @@ describe("CodeBlock keeps the files its run produced", () => {
 		expect(seen[1].body).toMatchObject({ messageId: "client-minted-id" });
 		first.unmount();
 
-		mountWith("make_docx_swap()", messageRun({ messageId: "server-real-id" }));
+		await mountWith("make_docx_swap()", messageRun({ messageId: "server-real-id" }));
 		await vi.waitFor(() => expect(seen).toHaveLength(4));
 		expect(seen[3].body).toMatchObject({ messageId: "server-real-id" });
 
@@ -800,7 +800,7 @@ describe("CodeBlock keeps the files its run produced", () => {
 	});
 
 	it("shows a history block's stored file where the dead sandbox copy used to be", async () => {
-		const screen = mountWith(
+		const screen = await mountWith(
 			"make_docx_4()",
 			messageRun({
 				storedFiles: () => [{ name: "hello_world.docx", size: 3, sha256: SHA }],

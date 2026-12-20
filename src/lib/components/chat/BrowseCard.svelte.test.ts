@@ -55,7 +55,7 @@ const click = (el: Element | null) => (el as HTMLElement).click();
 
 describe("the browse card, the page left open", () => {
 	it("says which page it left open, and when the resumed page had changed", async () => {
-		const { baseElement } = render(BrowseCard, {
+		const { baseElement } = await render(BrowseCard, {
 			update: state({
 				status: "done",
 				activity: undefined,
@@ -72,21 +72,21 @@ describe("the browse card, the page left open", () => {
 		expect(q(baseElement, "browse-page-changed")).not.toBeNull();
 	});
 
-	it("says nothing about it while the task works, or when nothing was left", () => {
-		const working = render(BrowseCard, {
+	it("says nothing about it while the task works, or when nothing was left", async () => {
+		const working = await render(BrowseCard, {
 			update: state({ leftOpen: "Flights" }),
 			loading: true,
 		});
 		expect(q(working.baseElement, "browse-left-open")).toBeNull();
-		const none = render(BrowseCard, { update: state({ status: "done" }), loading: false });
+		const none = await render(BrowseCard, { update: state({ status: "done" }), loading: false });
 		click(none.baseElement.querySelector("button[aria-expanded]"));
 		expect(q(none.baseElement, "browse-left-open")).toBeNull();
 	});
 });
 
 describe("the browse card", () => {
-	it("while it works: open, with the steps streaming in and the page each ran on", () => {
-		const { baseElement } = render(BrowseCard, { update: state(), loading: true });
+	it("while it works: open, with the steps streaming in and the page each ran on", async () => {
+		const { baseElement } = await render(BrowseCard, { update: state(), loading: true });
 		expect(q(baseElement, "browse-card")?.getAttribute("data-status")).toBe("working");
 		expect(q(baseElement, "browse-title")?.textContent).toContain("Find the cheapest shoe");
 		expect(q(baseElement, "browse-status")?.textContent).toContain("Browsing");
@@ -98,8 +98,8 @@ describe("the browse card", () => {
 		expect(rows[1].getAttribute("data-state")).toBe("running");
 	});
 
-	it("waiting on an approval: says so, with the sentence", () => {
-		const { baseElement } = render(BrowseCard, {
+	it("waiting on an approval: says so, with the sentence", async () => {
+		const { baseElement } = await render(BrowseCard, {
 			update: state({ status: "waiting", waitingOn: "Click 'Pay €120' on shop.example.com" }),
 			loading: true,
 		});
@@ -108,8 +108,8 @@ describe("the browse card", () => {
 		expect(q(baseElement, "browse-waiting")?.textContent).toContain("Click 'Pay €120'");
 	});
 
-	it("when the user took the browser over: says you are driving, not that it waits for approval", () => {
-		const { baseElement } = render(BrowseCard, {
+	it("when the user took the browser over: says you are driving, not that it waits for approval", async () => {
+		const { baseElement } = await render(BrowseCard, {
 			update: state({ status: "waiting", driving: true }),
 			loading: true,
 		});
@@ -119,8 +119,8 @@ describe("the browse card", () => {
 		expect(q(baseElement, "browse-waiting")).toBeNull();
 	});
 
-	it("when done: collapsed, with the report previewed as plain text", () => {
-		const { baseElement } = render(BrowseCard, {
+	it("when done: collapsed, with the report previewed as plain text", async () => {
+		const { baseElement } = await render(BrowseCard, {
 			update: state({
 				status: "done",
 				activity: undefined,
@@ -134,7 +134,7 @@ describe("the browse card", () => {
 	});
 
 	it("opens to the steps and the full report", async () => {
-		const { baseElement } = render(BrowseCard, {
+		const { baseElement } = await render(BrowseCard, {
 			update: state({
 				status: "done",
 				activity: undefined,
@@ -150,8 +150,8 @@ describe("the browse card", () => {
 		expect(q(baseElement, "browse-final-url")?.textContent).toContain("https://shop.example.com/x");
 	});
 
-	it("shows a refused action as refused, and why it stopped", () => {
-		const { baseElement } = render(BrowseCard, {
+	it("shows a refused action as refused, and why it stopped", async () => {
+		const { baseElement } = await render(BrowseCard, {
 			update: state({
 				status: "stopped",
 				stoppedReason: "max_steps",
@@ -183,7 +183,7 @@ describe("the browse card", () => {
 	it("says whether the agent looks at screenshots or reads the page as text only", async () => {
 		const open = async (vision: boolean | undefined) => {
 			cleanup();
-			const { baseElement } = render(BrowseCard, { update: state({ vision }) });
+			const { baseElement } = await render(BrowseCard, { update: state({ vision }) });
 			click(baseElement.querySelector("button[aria-expanded]"));
 			await Promise.resolve();
 			await new Promise((r) => setTimeout(r, 30));
@@ -194,8 +194,8 @@ describe("the browse card", () => {
 		expect(await open(undefined)).toBeUndefined();
 	});
 
-	it("says why a task that went round in a circle was stopped", () => {
-		const { baseElement } = render(BrowseCard, {
+	it("says why a task that went round in a circle was stopped", async () => {
+		const { baseElement } = await render(BrowseCard, {
 			update: state({ status: "stopped", stoppedReason: "stalled", activity: undefined }),
 			tool: [result(JSON.stringify({ result: "Stuck.", stopped_reason: "stalled" }))],
 		});
@@ -208,8 +208,8 @@ describe("the browse card", () => {
 		);
 	});
 
-	it("shows a failure from the call", () => {
-		const { baseElement } = render(BrowseCard, {
+	it("shows a failure from the call", async () => {
+		const { baseElement } = await render(BrowseCard, {
 			update: state({ status: "failed", activity: undefined }),
 			tool: [failed("Browsing failed: no machine")],
 		});
@@ -217,37 +217,37 @@ describe("the browse card", () => {
 		expect(q(baseElement, "browse-preview")?.textContent).toContain("no machine");
 	});
 
-	it("reads as stopped, not running, in a message nobody is streaming", () => {
-		const { baseElement } = render(BrowseCard, { update: state(), loading: false });
+	it("reads as stopped, not running, in a message nobody is streaming", async () => {
+		const { baseElement } = await render(BrowseCard, { update: state(), loading: false });
 		expect(q(baseElement, "browse-card")?.getAttribute("data-status")).toBe("stopped");
-		const waiting = render(BrowseCard, {
+		const waiting = await render(BrowseCard, {
 			update: state({ status: "waiting", waitingOn: "x" }),
 			loading: false,
 		});
 		expect(q(waiting.baseElement, "browse-waiting")).toBeNull();
 	});
 
-	it("says where it runs: this app's browser, or a computer", () => {
-		const inApp = render(BrowseCard, {
+	it("says where it runs: this app's browser, or a computer", async () => {
+		const inApp = await render(BrowseCard, {
 			update: state({ where: { kind: "window" } }),
 			loading: true,
 		});
 		expect(q(inApp.container as HTMLElement, "browse-where")?.textContent).toContain(
 			"in this app's browser"
 		);
-		const onComputer = render(BrowseCard, {
+		const onComputer = await render(BrowseCard, {
 			update: state({ where: { kind: "computer", name: "Work laptop" } }),
 			loading: true,
 		});
 		expect(q(onComputer.container as HTMLElement, "browse-where")?.textContent).toContain(
 			"on Work laptop"
 		);
-		const unknown = render(BrowseCard, { update: state(), loading: true });
+		const unknown = await render(BrowseCard, { update: state(), loading: true });
 		expect(q(unknown.container as HTMLElement, "browse-where")).toBeNull();
 	});
 
 	it("a window that went away ends with its own plain note, from the stop detail", async () => {
-		const { baseElement } = render(BrowseCard, {
+		const { baseElement } = await render(BrowseCard, {
 			update: state({
 				status: "failed",
 				stoppedReason: "runtime_error",
@@ -262,7 +262,7 @@ describe("the browse card", () => {
 	});
 
 	it("shows the runtime's own words for why an approval was refused, after our sentence", async () => {
-		const { baseElement } = render(BrowseCard, {
+		const { baseElement } = await render(BrowseCard, {
 			update: state({
 				status: "stopped",
 				stoppedReason: "approval_refused",
@@ -278,7 +278,7 @@ describe("the browse card", () => {
 	});
 
 	it("falls back to the plain note when the runtime said nothing", async () => {
-		const { baseElement } = render(BrowseCard, {
+		const { baseElement } = await render(BrowseCard, {
 			update: state({ status: "stopped", stoppedReason: "approval_refused" }),
 			loading: false,
 		});
@@ -288,7 +288,7 @@ describe("the browse card", () => {
 	});
 
 	it("a second driver that was refused says another task is using the browser", async () => {
-		const { baseElement } = render(BrowseCard, {
+		const { baseElement } = await render(BrowseCard, {
 			update: state({ status: "stopped", stoppedReason: "busy", where: { kind: "window" } }),
 			loading: false,
 		});
@@ -301,7 +301,7 @@ describe("the browse card", () => {
 
 	it("chooses the stop sentence from the stop detail, never from where the browser is", async () => {
 		// The detail says the window's browser went away, even though the target is a computer.
-		const gone = render(BrowseCard, {
+		const gone = await render(BrowseCard, {
 			update: state({
 				status: "stopped",
 				stoppedReason: "runtime_error",
@@ -317,7 +317,7 @@ describe("the browse card", () => {
 		);
 		cleanup();
 		// A window target whose runtime merely went unreachable is not a closed window.
-		const unreachable = render(BrowseCard, {
+		const unreachable = await render(BrowseCard, {
 			update: state({
 				status: "stopped",
 				stoppedReason: "runtime_error",
@@ -334,7 +334,7 @@ describe("the browse card", () => {
 	});
 
 	it("does not overflow a phone-width column", async () => {
-		const { container } = render(BrowseCard, {
+		const { container } = await render(BrowseCard, {
 			update: state({
 				goal: "A very long goal ".repeat(12),
 				steps: [{ id: 1, action: "Click 'x' ".repeat(30), page: "P ".repeat(60), state: "ok" }],

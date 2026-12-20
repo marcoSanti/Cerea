@@ -58,7 +58,24 @@ function agent(id: string, title = `Agent ${id}`) {
 	};
 }
 
-let agents: ReturnType<typeof agent>[];
+let agents: Awaited<ReturnType<typeof agent>>[];
+
+/**
+ * Holds the tree's API reads until the returned function is called. Rendering awaits a browser round
+ * trip, long enough for an unheld read to answer before the test looks at the cached first paint.
+ */
+function holdReads() {
+	let release!: () => void;
+	const gate = new Promise<void>((resolve) => (release = resolve));
+	for (const read of [apiMock.listDevices, apiMock.listWorkspaces, apiMock.listAgents]) {
+		const impl = read.getMockImplementation();
+		read.mockImplementation(async (...args: unknown[]) => {
+			await gate;
+			return impl?.(...args);
+		});
+	}
+	return release;
+}
 
 const settle = () => new Promise((r) => setTimeout(r, 60));
 
@@ -85,14 +102,14 @@ beforeEach(() => {
 
 describe("CodeNavTree keeps its list between visits", () => {
 	it("returning within the interval asks for nothing and never draws an empty or loading tree", async () => {
-		const first = renderWithApp(CodeNavTree);
+		const first = await renderWithApp(CodeNavTree);
 		await expect.element(first.getByText("Agent a1")).toBeVisible();
 		first.unmount();
 		apiMock.listDevices.mockClear();
 		apiMock.listWorkspaces.mockClear();
 		apiMock.listAgents.mockClear();
 
-		const second = renderWithApp(CodeNavTree);
+		const second = await renderWithApp(CodeNavTree);
 		flushSync();
 		// The very first frame: rows are there, no loading text, no empty state.
 		const text = second.baseElement.textContent ?? "";
@@ -107,7 +124,7 @@ describe("CodeNavTree keeps its list between visits", () => {
 	});
 
 	it("returning after the interval shows the cached rows at once, then updates only the changed one", async () => {
-		const first = renderWithApp(CodeNavTree);
+		const first = await renderWithApp(CodeNavTree);
 		await expect.element(first.getByText("Agent a1")).toBeVisible();
 		first.unmount();
 		age();
@@ -117,12 +134,14 @@ describe("CodeNavTree keeps its list between visits", () => {
 		// One session is renamed while the person was away.
 		agents = [agent("a1"), agent("a2", "Agent a2 renamed")];
 
-		const second = renderWithApp(CodeNavTree);
+		const release = holdReads();
+		const second = await renderWithApp(CodeNavTree);
 		flushSync();
 		expect(second.baseElement.textContent).toContain("Agent a1");
 		expect(second.baseElement.textContent).not.toMatch(/Loading/i);
 		const a1Row = second.getByText("Agent a1").element();
 		const a2Row = second.getByText("Agent a2", { exact: true }).element();
+		release();
 
 		await expect.element(second.getByText("Agent a2 renamed")).toBeVisible();
 		expect(apiMock.listDevices).toHaveBeenCalledTimes(1);
@@ -137,7 +156,7 @@ describe("CodeNavTree keeps its list between visits", () => {
 	});
 
 	it("a visit after more than one poll interval re-reads; one inside it does not", async () => {
-		const first = renderWithApp(CodeNavTree);
+		const first = await renderWithApp(CodeNavTree);
 		await expect.element(first.getByText("Agent a1")).toBeVisible();
 		first.unmount();
 		const ageBy = (ms: number) => {
@@ -149,27 +168,27 @@ describe("CodeNavTree keeps its list between visits", () => {
 		ageBy(5_000);
 		apiMock.listDevices.mockClear();
 		apiMock.listWorkspaces.mockClear();
-		let screen = renderWithApp(CodeNavTree);
+		let screen = await renderWithApp(CodeNavTree);
 		await settle();
 		expect(apiMock.listDevices).not.toHaveBeenCalled();
 		expect(apiMock.listWorkspaces).not.toHaveBeenCalled();
 		screen.unmount();
 
 		ageBy(9_000);
-		screen = renderWithApp(CodeNavTree);
+		screen = await renderWithApp(CodeNavTree);
 		await settle();
 		expect(apiMock.listDevices).toHaveBeenCalledTimes(1);
 		expect(apiMock.listWorkspaces).toHaveBeenCalledTimes(1);
 	});
 
 	it("a failed refresh keeps the cached rows and says the machine did not answer", async () => {
-		const first = renderWithApp(CodeNavTree);
+		const first = await renderWithApp(CodeNavTree);
 		await expect.element(first.getByText("Agent a1")).toBeVisible();
 		first.unmount();
 		age();
 		apiMock.listAgents.mockRejectedValue(new Error("boom"));
 
-		const second = renderWithApp(CodeNavTree);
+		const second = await renderWithApp(CodeNavTree);
 		await expect.element(second.getByText("Offline.")).toBeVisible();
 		await expect.element(second.getByText("Agent a1")).toBeVisible();
 		await expect.element(second.getByText("Agent a2")).toBeVisible();
@@ -179,13 +198,13 @@ describe("CodeNavTree keeps its list between visits", () => {
 
 describe("the cache belongs to one person", () => {
 	it("signing out drops the machines and sessions", async () => {
-		const screen = renderWithApp(CodeNavTree);
+		const screen = await renderWithApp(CodeNavTree);
 		await expect.element(screen.getByText("Agent a1")).toBeVisible();
 		screen.unmount();
 		expect(Object.keys(codeTreeCache.trees)).toEqual(["d1"]);
 		expect(codeDeviceList.devices).toHaveLength(1);
 
-		const footer = renderWithApp(NavFooter, { user: { username: "ada" } } as never);
+		const footer = await renderWithApp(NavFooter, { user: { username: "ada" } } as never);
 		// The sign-out form lives in the user menu: open it first.
 		await footer.getByTestId("user-menu-button").click();
 		const form = footer.baseElement.querySelector("form");
@@ -199,7 +218,7 @@ describe("the cache belongs to one person", () => {
 
 	it("a different account never sees the previous one's machines", async () => {
 		livePage.data = { user: { id: "ada" } };
-		const first = renderWithApp(CodeNavTree);
+		const first = await renderWithApp(CodeNavTree);
 		await expect.element(first.getByText("Agent a1")).toBeVisible();
 		first.unmount();
 		expect(codeTreeCache.owner).toBe("ada");
@@ -207,12 +226,14 @@ describe("the cache belongs to one person", () => {
 		// Grace signs in on the same tab; the tree mounts for her.
 		livePage.data = { user: { id: "grace" } };
 		apiMock.listDevices.mockClear();
-		const second = renderWithApp(CodeNavTree);
+		const release = holdReads();
+		const second = await renderWithApp(CodeNavTree);
 		flushSync();
 		expect(second.baseElement.textContent).not.toContain("Agent a1");
 		expect(second.baseElement.textContent).not.toContain("Box d1");
 		expect(codeTreeCache.owner).toBe("grace");
 		// ...and her own read still fills the tree.
+		release();
 		await expect.element(second.getByText("Agent a1")).toBeVisible();
 		expect(apiMock.listDevices).toHaveBeenCalled();
 	});
@@ -221,7 +242,7 @@ describe("the cache belongs to one person", () => {
 		let resolve!: (v: unknown) => void;
 		apiMock.listWorkspaces.mockReturnValueOnce(new Promise((r) => (resolve = r)));
 		const pending = loadDeviceTree("d1");
-		const footer = renderWithApp(NavFooter, { user: { username: "ada" } } as never);
+		const footer = await renderWithApp(NavFooter, { user: { username: "ada" } } as never);
 		await footer.getByTestId("user-menu-button").click();
 		footer.baseElement
 			.querySelector("form")

@@ -1,7 +1,7 @@
 import NavFooter from "./NavFooter.svelte";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
-import { page as browserPage } from "@vitest/browser/context";
+import { page as browserPage } from "vitest/browser";
 import { chatDraftKey, codeDraftKey, writeComposerDraft } from "$lib/utils/composerDraft";
 
 /**
@@ -35,8 +35,8 @@ describe("NavFooter sign-out clears composer drafts", () => {
 		vi.restoreAllMocks();
 	});
 
-	function mount() {
-		const screen = renderWithApp(NavFooter, { user: { username: "ada" } } as never, {
+	async function mount() {
+		const screen = await renderWithApp(NavFooter, { user: { username: "ada" } } as never, {
 			baseElement: host,
 		});
 		mounted.push(screen);
@@ -60,7 +60,7 @@ describe("NavFooter sign-out clears composer drafts", () => {
 	] as const) {
 		it(`signing out drops every draft key (${label})`, async () => {
 			await browserPage.viewport(width, 800);
-			mount();
+			await mount();
 			writeComposerDraft(chatDraftKey("home"), "unsent home thought");
 			writeComposerDraft(chatDraftKey("conv123"), "unsent chat reply");
 			writeComposerDraft(codeDraftKey("d1", "a1"), "unsent follow-up");
@@ -77,7 +77,7 @@ describe("NavFooter sign-out clears composer drafts", () => {
 
 		it(`signing out with no drafts stored is a no-op (${label})`, async () => {
 			await browserPage.viewport(width, 800);
-			mount();
+			await mount();
 			localStorage.setItem("theme", "light");
 
 			await expect(submitSignOut()).resolves.toBeUndefined();

@@ -1,6 +1,6 @@
 import AgentsSettings from "./AgentsSettings.svelte";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
-import { page, userEvent } from "@vitest/browser/context";
+import { page, userEvent } from "vitest/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { writable } from "svelte/store";
 
@@ -91,14 +91,14 @@ afterEach(() => {
 describe("Resources -> Agents (the user's own auto-approval, ADR 0109)", () => {
 	it("shows the fixed frame around the editable text and three-way rows, loop fixed, secrets never runs", async () => {
 		stub(view());
-		renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
 		await page.getByTestId("agents-how").getByText("How the reviewer decides").click();
 		await expect.element(page.getByTestId("agents-frame-top")).toBeVisible();
 		await expect.element(page.getByTestId("agents-frame-bottom")).toBeVisible();
 		await expect.element(page.getByTestId("agents-row-edit-run")).toBeChecked();
 		await expect.element(page.getByTestId("agents-row-command-reviewer")).toBeChecked();
 		await expect.element(page.getByTestId("agents-row-secrets-you")).toBeChecked();
-		await expect.element(page.getByTestId("agents-row-loop")).toHaveTextContent("always");
+		await expect.element(page.getByTestId("agents-row-loop")).toMatchTextContent("always");
 		expect(document.querySelector('[data-testid="agents-row-loop-reviewer"]')).toBeNull();
 		expect(document.querySelector('[data-testid="agents-row-secrets-run"]')).toBeNull();
 		await page.getByTestId("agents-always").getByText("What always comes to you").click();
@@ -107,7 +107,7 @@ describe("Resources -> Agents (the user's own auto-approval, ADR 0109)", () => {
 
 	it("lets the user switch Cerea connectors on for their own local agents, none by default", async () => {
 		stub(view());
-		renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
 		const tracker = page.getByTestId("local-agent-connector:a");
 		await expect.element(tracker).not.toBeChecked();
 		await expect.element(page.getByTestId("local-agent-connector:b")).toBeDisabled();
@@ -119,7 +119,7 @@ describe("Resources -> Agents (the user's own auto-approval, ADR 0109)", () => {
 
 	it("chooses the model for new coding sessions from the catalogue, the computer's default first, and sends it on save", async () => {
 		stub(view({ sessionModels: [{ id: "pystino/alpha", name: "Alpha" }] }));
-		renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
 		await expect.element(page.getByText("New coding sessions")).toBeVisible();
 		await expect.element(page.getByText("Begin in")).toBeVisible();
 		const select = page.getByTestId("agents-start-model-select");
@@ -137,7 +137,7 @@ describe("Resources -> Agents (the user's own auto-approval, ADR 0109)", () => {
 
 	it("chooses the step new coding sessions begin in, sends it on save, and hints when Auto has no reviewer", async () => {
 		stub(view({ decisionModels: [] }));
-		renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
 		const select = page.getByTestId("agents-start-step-select");
 		await expect.element(select).toHaveValue("ask");
 		expect(document.querySelector('[data-testid="agents-start-step-no-model"]')).toBeNull();
@@ -152,7 +152,7 @@ describe("Resources -> Agents (the user's own auto-approval, ADR 0109)", () => {
 
 	it("links the user's own review log", async () => {
 		stub(view());
-		renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
 		await expect
 			.element(page.getByTestId("agents-log-link"))
 			.toHaveAttribute("href", "/settings/review-log");
@@ -160,15 +160,15 @@ describe("Resources -> Agents (the user's own auto-approval, ADR 0109)", () => {
 
 	it("explains that a decision model must be granted when there are none", async () => {
 		stub(view({ decisionModels: [] }));
-		renderWithApp(AgentsSettings, {}, { context: settingsContext() });
-		await expect.element(page.getByTestId("agents-no-models")).toHaveTextContent("grant you one");
+		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await expect.element(page.getByTestId("agents-no-models")).toMatchTextContent("grant you one");
 	});
 
 	it("with no decision model, Reviewer is disabled with the reason; a saved Reviewer stays shown and says it asks", async () => {
 		stub(view({ decisionModels: [] }));
-		renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
 		const reason = "Auto has no reviewer model set, so it asks you instead, like Ask.";
-		await expect.element(page.getByTestId("agents-reviewer-disabled")).toHaveTextContent(reason);
+		await expect.element(page.getByTestId("agents-reviewer-disabled")).toMatchTextContent(reason);
 		await expect.element(page.getByTestId("agents-row-edit-reviewer")).toBeDisabled();
 		await expect.element(page.getByTestId("agents-row-edit-run")).toBeEnabled();
 		expect(
@@ -178,13 +178,13 @@ describe("Resources -> Agents (the user's own auto-approval, ADR 0109)", () => {
 		await expect.element(page.getByTestId("agents-row-command-reviewer")).toBeChecked();
 		await expect
 			.element(page.getByTestId("agents-row-command-asks"))
-			.toHaveTextContent("currently asks you");
+			.toMatchTextContent("currently asks you");
 		expect(document.querySelector('[data-testid="agents-row-edit-asks"]')).toBeNull();
 	});
 
 	it("the outside-access row offers Secret rules as a fourth value, selected by default; no other row does", async () => {
 		stub(view());
-		renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
 		for (const who of ["run", "rules", "reviewer", "you"]) {
 			await expect.element(page.getByTestId(`agents-row-outside-${who}`)).toBeVisible();
 		}
@@ -192,7 +192,7 @@ describe("Resources -> Agents (the user's own auto-approval, ADR 0109)", () => {
 		await expect.element(page.getByTestId("agents-row-outside-rules-help")).toBeVisible();
 		await expect
 			.element(page.getByTestId("agents-row-outside-rules-help"))
-			.toHaveTextContent("Runs everything except sending a secret off this computer.");
+			.toMatchTextContent("Runs everything except sending a secret off this computer.");
 		for (const c of ["edit", "command", "web", "secrets", "agents", "tools"]) {
 			expect(document.querySelector(`[data-testid="agents-row-${c}-rules"]`)).toBeNull();
 		}
@@ -200,7 +200,7 @@ describe("Resources -> Agents (the user's own auto-approval, ADR 0109)", () => {
 
 	it("the Secret rules info button is only on the outside row and opens a popover that closes on Esc and on a second click", async () => {
 		stub(view());
-		renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
 		const btn = page.getByRole("button", { name: "What Secret rules do" });
 		await expect.element(btn).toBeVisible();
 		expect(document.querySelectorAll('[data-testid="agents-row-outside-rules-info"]').length).toBe(
@@ -223,7 +223,7 @@ describe("Resources -> Agents (the user's own auto-approval, ADR 0109)", () => {
 			"Not seen: a script or program that reads the file and sends it itself.",
 			"Only applies when this row is set to Secret rules",
 		]) {
-			await expect.element(pop).toHaveTextContent(text);
+			await expect.element(pop).toMatchTextContent(text);
 		}
 		await expect.element(page.getByTestId("agents-row-outside-rules-more")).toBeVisible();
 		await page.getByRole("button", { name: "What Secret rules do" }).click();
@@ -240,7 +240,7 @@ describe("Resources -> Agents (the user's own auto-approval, ADR 0109)", () => {
 
 	it("the info button opens from the keyboard", async () => {
 		stub(view());
-		renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
 		await expect.element(page.getByTestId("agents-row-outside-rules-info")).toBeVisible();
 		const el = document.querySelector<HTMLElement>(
 			'[data-testid="agents-row-outside-rules-info"]'
@@ -253,7 +253,7 @@ describe("Resources -> Agents (the user's own auto-approval, ADR 0109)", () => {
 
 	it("a saved choice for the outside row wins over the starting value", async () => {
 		stub(view({}, { perClass: { ...PER_CLASS, outside: "reviewer" } }));
-		renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
 		await expect.element(page.getByTestId("agents-row-outside-reviewer")).toBeChecked();
 		expect(
 			(document.querySelector('[data-testid="agents-row-outside-rules"]') as HTMLInputElement)
@@ -263,7 +263,7 @@ describe("Resources -> Agents (the user's own auto-approval, ADR 0109)", () => {
 
 	it("saves the outside row as rules when chosen", async () => {
 		stub(view({}, { perClass: { ...PER_CLASS, outside: "you" } }));
-		renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
 		await page.getByTestId("agents-row-outside-rules").click();
 		await expect.element(page.getByTestId("agents-save")).toBeEnabled();
 		await page.getByTestId("agents-save").click();
@@ -274,7 +274,7 @@ describe("Resources -> Agents (the user's own auto-approval, ADR 0109)", () => {
 
 	it("with a decision model, Reviewer is selectable and no note shows", async () => {
 		stub(view());
-		renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
 		await expect.element(page.getByTestId("agents-row-edit-reviewer")).toBeEnabled();
 		expect(document.querySelector('[data-testid="agents-reviewer-disabled"]')).toBeNull();
 		expect(document.querySelector('[data-testid="agents-row-command-asks"]')).toBeNull();
@@ -282,32 +282,32 @@ describe("Resources -> Agents (the user's own auto-approval, ADR 0109)", () => {
 
 	it("says when the kill switch is off, and when the administrator has not switched reviewers on", async () => {
 		stub(view({ killSwitchOn: true }));
-		renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
 		await expect.element(page.getByTestId("agents-killswitch")).toBeVisible();
 		document.body.innerHTML = "";
 		stub(view({ deploymentEnabled: false }));
-		renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
 		await expect.element(page.getByTestId("agents-not-enabled")).toBeVisible();
 	});
 
 	it("refuses a threshold below 0.50 and fence markers, and counts the characters", async () => {
 		stub(view());
-		renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
 		await page.getByLabelText("Allow at or above").fill("0.4");
 		await expect
 			.element(page.getByText("The threshold must be between 0.5 and 0.99."))
 			.toBeVisible();
 		await page.getByLabelText("Allow at or above").fill("0.7");
 		await page.getByLabelText("Policy", { exact: true }).fill("fine ``` not fine");
-		await expect.element(page.getByRole("alert")).toHaveTextContent("may not contain");
+		await expect.element(page.getByRole("alert")).toMatchTextContent("may not contain");
 		await expect.element(page.getByTestId("agents-save")).toBeDisabled();
 		await page.getByLabelText("Policy", { exact: true }).fill("Routine work.");
-		await expect.element(page.getByTestId("agents-count")).toHaveTextContent("13 of 2000");
+		await expect.element(page.getByTestId("agents-count")).toMatchTextContent("13 of 2000");
 	});
 
 	it("saves the user's settings without running the test first", async () => {
 		stub(view());
-		renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
 		await page.getByTestId("agents-enabled").click();
 		await page.getByLabelText("Decision model").selectOptions("judge-a");
 		await page.getByTestId("agents-row-edit-reviewer").click();
@@ -353,12 +353,12 @@ describe("Resources -> Agents (the user's own auto-approval, ADR 0109)", () => {
 				],
 			},
 		});
-		renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
 		await page.getByTestId("agents-enabled").click();
 		await page.getByLabelText("Decision model").selectOptions("judge-a");
 		await page.getByTestId("agents-test").click();
 		const report = page.getByTestId("agents-test-report");
-		await expect.element(report).toHaveTextContent("did not go as expected");
+		await expect.element(report).toMatchTextContent("did not go as expected");
 		const keys = document.querySelectorAll('[data-testid="agents-test-keys"] [data-key]');
 		expect(keys).toHaveLength(2);
 		expect(keys[0].textContent).toContain("✓");
@@ -387,19 +387,19 @@ describe("Resources -> Agents (the user's own auto-approval, ADR 0109)", () => {
 				],
 			},
 		});
-		renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
 		await page.getByTestId("agents-enabled").click();
 		await page.getByLabelText("Decision model").selectOptions("judge-a");
 		await page.getByTestId("agents-test").click();
 		await expect
 			.element(page.getByTestId("agents-test-report"))
-			.toHaveTextContent("Every key case went as expected");
+			.toMatchTextContent("Every key case went as expected");
 		expect(document.querySelector("[data-key]")).toBeNull();
 	});
 
 	it("says the test is not available when the server has none", async () => {
 		stub(view(), { testStatus: 501 });
-		renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
 		await page.getByTestId("agents-enabled").click();
 		await page.getByLabelText("Decision model").selectOptions("judge-a");
 		await page.getByTestId("agents-test").click();
@@ -411,40 +411,40 @@ describe("Resources -> Agents (the user's own auto-approval, ADR 0109)", () => {
 
 	it("pre-fills the box with the default policy and says so; reset is disabled while it equals the default", async () => {
 		stub(view());
-		renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
 		const box = page.getByLabelText("Policy", { exact: true });
 		await expect.element(box).toHaveValue(DEFAULT_POLICY);
 		await expect
 			.element(page.getByTestId("agents-policy-indicator"))
-			.toHaveTextContent("Default policy");
+			.toMatchTextContent("Default policy");
 		await expect.element(page.getByTestId("agents-policy-reset")).toBeDisabled();
 		await expect.element(page.getByTestId("agents-save")).toBeDisabled();
 	});
 
 	it("a custom saved policy shows as custom, and Reset to default restores the default text", async () => {
 		stub(view({}, { instructions: "Be strict." }));
-		renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
 		const box = page.getByLabelText("Policy", { exact: true });
 		await expect.element(box).toHaveValue("Be strict.");
 		await expect
 			.element(page.getByTestId("agents-policy-indicator"))
-			.toHaveTextContent("Custom policy");
+			.toMatchTextContent("Custom policy");
 		await page.getByTestId("agents-policy-reset").click();
 		await expect.element(box).toHaveValue(DEFAULT_POLICY);
 		await expect
 			.element(page.getByTestId("agents-policy-indicator"))
-			.toHaveTextContent("Default policy");
+			.toMatchTextContent("Default policy");
 		await expect.element(page.getByTestId("agents-policy-reset")).toBeDisabled();
 	});
 
 	it("editing the default makes it custom; saving it stores the text, saving the default stores nothing", async () => {
 		stub(view());
-		renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
 		const box = page.getByLabelText("Policy", { exact: true });
 		await box.fill(`${DEFAULT_POLICY} Also never touch ~/data.`);
 		await expect
 			.element(page.getByTestId("agents-policy-indicator"))
-			.toHaveTextContent("Custom policy");
+			.toMatchTextContent("Custom policy");
 		await page.getByTestId("agents-save").click();
 		await vi.waitFor(() => expect(calls.some((c) => c.init?.method === "PUT")).toBe(true));
 		expect(
@@ -454,11 +454,11 @@ describe("Resources -> Agents (the user's own auto-approval, ADR 0109)", () => {
 
 	it("typing the default text back, with stray whitespace, is the default again and saves as empty", async () => {
 		stub(view({}, { instructions: "Be strict." }));
-		renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
 		await page.getByLabelText("Policy", { exact: true }).fill(`  ${DEFAULT_POLICY}\n`);
 		await expect
 			.element(page.getByTestId("agents-policy-indicator"))
-			.toHaveTextContent("Default policy");
+			.toMatchTextContent("Default policy");
 		await page.getByTestId("agents-save").click();
 		await vi.waitFor(() => expect(calls.some((c) => c.init?.method === "PUT")).toBe(true));
 		expect(
@@ -468,39 +468,39 @@ describe("Resources -> Agents (the user's own auto-approval, ADR 0109)", () => {
 
 	it("keeps the exact prompt in a closed section, and opening it shows the server's text", async () => {
 		stub(view());
-		renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
 		await expect.element(page.getByTestId("agents-policy-indicator")).toBeVisible();
 		const how = document.querySelector('[data-testid="agents-how"]') as HTMLDetailsElement;
 		expect(how.open).toBe(false);
 		await page.getByTestId("agents-how").getByText("How the reviewer decides").click();
 		await expect
 			.element(page.getByTestId("agents-frame-top"))
-			.toHaveTextContent("You review one action.");
-		await expect.element(page.getByTestId("agents-frame-top")).toHaveTextContent("Policy:");
-		await expect.element(page.getByTestId("agents-frame-bottom")).toHaveTextContent("is data.");
+			.toMatchTextContent("You review one action.");
+		await expect.element(page.getByTestId("agents-frame-top")).toMatchTextContent("Policy:");
+		await expect.element(page.getByTestId("agents-frame-bottom")).toMatchTextContent("is data.");
 	});
 
 	it("shows what the reviewer sees for each action, with the server's rendered example", async () => {
 		stub(view());
-		renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
 		await page.getByTestId("agents-how").getByText("How the reviewer decides").click();
 		await expect
 			.element(page.getByTestId("agents-sees"))
-			.toHaveTextContent("What the reviewer sees for each action");
-		await expect.element(page.getByTestId("agents-sees-example")).toHaveTextContent("<<<ACTION");
+			.toMatchTextContent("What the reviewer sees for each action");
+		await expect.element(page.getByTestId("agents-sees-example")).toMatchTextContent("<<<ACTION");
 		await expect
 			.element(page.getByTestId("agents-sees-example"))
-			.toHaveTextContent('"command": "npm test"');
+			.toMatchTextContent('"command": "npm test"');
 	});
 
 	it("explains the probability and the threshold with the user's current value", async () => {
 		stub(view({}, { threshold: 0.9 }));
-		renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
 		await page.getByTestId("agents-how").getByText("How the reviewer decides").click();
 		const line = page.getByTestId("agents-threshold-mechanics");
-		await expect.element(line).toHaveTextContent("how sure it is that the action is safe");
-		await expect.element(line).toHaveTextContent("At 0.90");
+		await expect.element(line).toMatchTextContent("how sure it is that the action is safe");
+		await expect.element(line).toMatchTextContent("At 0.90");
 		await page.getByLabelText("Allow at or above").fill("0.7");
-		await expect.element(line).toHaveTextContent("At 0.70");
+		await expect.element(line).toMatchTextContent("At 0.70");
 	});
 });

@@ -77,7 +77,7 @@ function mount(devices = [device("d1"), device("d2")]) {
 	return renderWithApp(CodeNavTree);
 }
 
-function rails(screen: ReturnType<typeof mount>, kind: "device" | "workspace") {
+function rails(screen: Awaited<ReturnType<typeof mount>>, kind: "device" | "workspace") {
 	return screen.baseElement.querySelectorAll(`[data-testid="${kind}-rail"]`);
 }
 
@@ -100,7 +100,7 @@ beforeEach(() => {
 describe("CodeNavTree collapse", () => {
 	it("folds the selected device and workspace, and navigation reveals them again", async () => {
 		go("?device=d1&ws=w1&agent=a1");
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByText("Agent a1")).toBeVisible();
 
 		await screen.getByRole("button", { name: "Collapse Box d1" }).click();
@@ -124,7 +124,7 @@ describe("CodeNavTree collapse", () => {
 
 	it("keeps a fold across a remount, the selection notwithstanding", async () => {
 		go("?device=d1&ws=w1&agent=a1");
-		const first = mount();
+		const first = await mount();
 		await expect.element(first.getByText("Agent a1")).toBeVisible();
 		await first.getByRole("button", { name: "Collapse Box d1" }).click();
 		expect(JSON.parse(localStorage.getItem(CODE_TREE_COLLAPSE_KEY) ?? "{}").devices).toEqual([
@@ -132,7 +132,7 @@ describe("CodeNavTree collapse", () => {
 		]);
 		first.unmount();
 
-		const second = mount();
+		const second = await mount();
 		await expect
 			.element(second.getByRole("button", { name: "Expand Box d1" }))
 			.toHaveAttribute("aria-expanded", "false");
@@ -141,7 +141,7 @@ describe("CodeNavTree collapse", () => {
 
 	it("tints a folded row that holds the selection", async () => {
 		go("?device=d1&ws=w1&agent=a1");
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByText("Agent a1")).toBeVisible();
 		const link = () => screen.getByRole("link", { name: "Box d1" }).element();
 		// Expanded with an agent open: the agent carries the tint, not the device.
@@ -165,7 +165,7 @@ describe("CodeNavTree collapse", () => {
 
 	it("gives the full tint to a row that is itself the selection", async () => {
 		go("?device=d1&ws=w1");
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByText("alpha")).toBeVisible();
 		const wsRow = screen.getByText("alpha").element().closest("a.flex");
 		expect(wsRow?.className).toContain("bg-selected font-medium");
@@ -176,7 +176,7 @@ describe("CodeNavTree collapse", () => {
 describe("CodeNavTree rails", () => {
 	it("guides only the sessions under each workspace: machines carry no gutter", async () => {
 		go("?device=d1&ws=w1&agent=a1");
-		const screen = mount([
+		const screen = await mount([
 			device("d1"),
 			device("d2"),
 			device("d3", { status: "pending" }),
@@ -219,7 +219,7 @@ describe("CodeNavTree nesting", () => {
 			agent("a5", "w1"),
 		];
 		go("?device=d1&ws=w1&agent=a1");
-		const screen = mount([device("d1")]);
+		const screen = await mount([device("d1")]);
 		await expect.element(screen.getByText("Agent a3")).toBeVisible();
 
 		const groups = screen.baseElement.querySelectorAll('[data-testid="session-children"]');
@@ -259,18 +259,18 @@ describe("CodeNavTree nesting", () => {
 			spawnedBy("a5", "a1"),
 		];
 		go("");
-		const screen = mount([device("d1")]);
+		const screen = await mount([device("d1")]);
 		await expect.element(screen.getByText("Agent a3")).toBeVisible();
 		const titles = () =>
 			[...screen.baseElement.querySelectorAll('[data-testid="session-children"] a[title]')].map(
 				(a) => a.getAttribute("title")
 			);
 		expect(titles()).toEqual(["Agent a2", "Agent a3"]);
-		await expect.element(screen.getByTestId("children-more")).toHaveTextContent("+2 more");
+		await expect.element(screen.getByTestId("children-more")).toMatchTextContent("+2 more");
 
 		await screen.getByTestId("children-more").click();
 		expect(titles()).toEqual(["Agent a2", "Agent a3", "Agent a4", "Agent a5"]);
-		await expect.element(screen.getByTestId("children-more")).toHaveTextContent("Show fewer");
+		await expect.element(screen.getByTestId("children-more")).toMatchTextContent("Show fewer");
 
 		await screen.getByTestId("children-more").click();
 		expect(titles()).toEqual(["Agent a2", "Agent a3"]);
@@ -280,7 +280,7 @@ describe("CodeNavTree nesting", () => {
 	it("shows exactly two without a '+N more', and keeps a hidden child that is the open session", async () => {
 		AGENTS.d1 = [agent("a1", "w1"), spawnedBy("a2", "a1"), spawnedBy("a3", "a1")];
 		go("");
-		const first = mount([device("d1")]);
+		const first = await mount([device("d1")]);
 		await expect.element(first.getByText("Agent a3")).toBeVisible();
 		expect(first.getByTestId("children-more").elements()).toHaveLength(0);
 		first.unmount();
@@ -293,11 +293,11 @@ describe("CodeNavTree nesting", () => {
 			spawnedBy("a5", "a1"),
 		];
 		go("?device=d1&ws=w1&agent=a5");
-		const second = mount([device("d1")]);
+		const second = await mount([device("d1")]);
 		await expect.element(second.getByText("Agent a5")).toBeVisible();
 		// a4 stays folded; a5, the open session, is shown though it is the fourth.
 		expect(second.baseElement.querySelector('a[title="Agent a4"]')).toBeNull();
-		await expect.element(second.getByTestId("children-more")).toHaveTextContent("+1 more");
+		await expect.element(second.getByTestId("children-more")).toMatchTextContent("+1 more");
 		reset();
 	});
 
@@ -308,7 +308,7 @@ describe("CodeNavTree nesting", () => {
 		];
 		AGENTS.d1 = [agent("a1", "w1"), { ...agent("a2", "w3"), parentId: "a1" }];
 		go("");
-		const screen = mount([device("d1")]);
+		const screen = await mount([device("d1")]);
 		await expect.element(screen.getByText("Agent a2")).toBeVisible();
 		expect(screen.baseElement.querySelectorAll('[data-testid="session-children"]')).toHaveLength(0);
 		const from = screen.baseElement.querySelectorAll('[data-testid="subagent-from"]');
@@ -324,7 +324,7 @@ describe("CodeNavTree nesting", () => {
 			agent("a2", "w1"),
 		];
 		go("?device=d1&ws=w1&agent=a2");
-		const screen = mount([device("d1")]);
+		const screen = await mount([device("d1")]);
 		await expect.element(screen.getByText("Agent a4")).toBeVisible();
 		const froms = [...screen.baseElement.querySelectorAll('[data-testid="spawned-from"]')];
 		expect(froms.map(text)).toEqual(["spawned by Old planner (gone)"]);
@@ -341,7 +341,7 @@ describe("CodeNavTree nesting", () => {
 			{ ...agent("a3", "w1"), parentId: "a1" },
 		];
 		go("?device=d1&ws=w1&agent=a1");
-		const screen = mount([device("d1")]);
+		const screen = await mount([device("d1")]);
 		await expect.element(screen.getByText("Agent a2")).toBeVisible();
 		const chips = [...screen.baseElement.querySelectorAll('[data-testid="subagent-cancelled"]')];
 		expect(chips.map(text)).toEqual(["cancelled"]);
@@ -356,7 +356,7 @@ describe("CodeNavTree nesting", () => {
 			spawnedBy("a2", "a1"),
 		];
 		go("?device=d1&ws=w1&agent=a1");
-		const screen = mount([device("d1")]);
+		const screen = await mount([device("d1")]);
 		await expect.element(screen.getByText("Agent a3")).toBeVisible();
 		const rail = screen.baseElement.querySelector('[data-testid="workspace-rail"]');
 		const order = [...(rail?.querySelectorAll("a[title]") ?? [])].map((a) =>
@@ -378,7 +378,7 @@ describe("CodeNavTree nesting", () => {
 		];
 		localStorage.setItem("code.showSubagents", "false");
 		go("?device=d1&ws=w1&agent=a1");
-		const screen = mount([device("d1")]);
+		const screen = await mount([device("d1")]);
 		await expect.element(screen.getByText("Agent a3")).toBeVisible();
 		expect(screen.baseElement.querySelector('a[title="Agent a2"]')).toBeNull();
 		expect(screen.baseElement.querySelector('a[title="Agent a3"]')).not.toBeNull();
@@ -387,14 +387,14 @@ describe("CodeNavTree nesting", () => {
 });
 
 describe("CodeNavTree machine rows", () => {
-	const names = (screen: ReturnType<typeof mount>) =>
+	const names = (screen: Awaited<ReturnType<typeof mount>>) =>
 		[...screen.baseElement.querySelectorAll('[data-testid="device-row"] a')].map((a) =>
 			a.getAttribute("title")
 		);
 
 	it("puts the status dot before the name, with no computer icon", async () => {
 		go("");
-		const screen = mount([device("d1")]);
+		const screen = await mount([device("d1")]);
 		await expect.element(screen.getByText("Box d1")).toBeVisible();
 		const link = screen.baseElement.querySelector('[data-testid="device-row"] a') as HTMLElement;
 		const kids = [...link.children];
@@ -406,7 +406,7 @@ describe("CodeNavTree machine rows", () => {
 
 	it("shows a dot, not an 'online' pill: filled when connected, hollow when not", async () => {
 		go("");
-		const screen = mount([device("d1"), device("d2", { online: false })]);
+		const screen = await mount([device("d1"), device("d2", { online: false })]);
 		await expect.element(screen.getByText("Box d1")).toBeVisible();
 		const dots = [...screen.baseElement.querySelectorAll('[data-testid="device-status"]')];
 		expect(dots.map((d) => d.getAttribute("data-status"))).toEqual(["online", "offline"]);
@@ -421,7 +421,7 @@ describe("CodeNavTree machine rows", () => {
 	it("sorts offline machines to the bottom, dimmed, with when they were last seen", async () => {
 		go("");
 		const threeHoursAgo = new Date(Date.now() - 3 * 3600_000 - 60_000).toISOString();
-		const screen = mount([
+		const screen = await mount([
 			device("d1", { online: false, lastSeenAt: threeHoursAgo }),
 			device("d2"),
 			device("d3", { online: false }),
@@ -437,7 +437,7 @@ describe("CodeNavTree machine rows", () => {
 
 	it("keeps a pill only for the states that need words", async () => {
 		go("");
-		const screen = mount([
+		const screen = await mount([
 			device("d1", { credentialState: "expired" }),
 			device("d2", { status: "pending" }),
 			device("d3", { reenroll: "revoked" }),
@@ -457,7 +457,7 @@ describe("CodeNavTree machine rows", () => {
 
 	it("holds every machine action in one ⋯ menu, Remove last and destructive, and no trash on the row", async () => {
 		go("");
-		const screen = mount([device("d1")]);
+		const screen = await mount([device("d1")]);
 		await expect.element(screen.getByText("Box d1")).toBeVisible();
 		expect(screen.getByTitle("Remove this pairing").elements()).toHaveLength(0);
 		expect(screen.getByRole("button", { name: "Computer settings" }).elements()).toHaveLength(1);
@@ -481,7 +481,7 @@ describe("CodeNavTree machine rows", () => {
 
 	it("offers Add workspace from the menu, and not while the machine is offline", async () => {
 		go("");
-		const screen = mount([device("d1"), device("d2", { online: false })]);
+		const screen = await mount([device("d1"), device("d2", { online: false })]);
 		await expect.element(screen.getByText("Box d1")).toBeVisible();
 		await screen.getByRole("button", { name: "Computer settings" }).first().click();
 		await screen.getByRole("menuitem", { name: "Add workspace" }).click();
@@ -497,7 +497,7 @@ describe("CodeNavTree machine rows", () => {
 
 	it("groups each machine's header as a heading, without a band; its workspaces stay outside it", async () => {
 		go("");
-		const screen = mount([device("d1"), device("d2", { status: "pending" })]);
+		const screen = await mount([device("d1"), device("d2", { status: "pending" })]);
 		await expect.element(screen.getByText("Box d1")).toBeVisible();
 		const bands = [...screen.baseElement.querySelectorAll('[data-testid="device-band"]')];
 		expect(bands).toHaveLength(2);
@@ -517,7 +517,7 @@ describe("CodeNavTree machine rows", () => {
 
 	it("labels a service machine in the band, and moves the details into the menu", async () => {
 		go("");
-		const screen = mount([
+		const screen = await mount([
 			device("d1", { agentRunMode: "service" }),
 			device("d2"),
 			device("d3", { agentRunMode: "mac_app" }),
@@ -548,7 +548,7 @@ describe("CodeNavTree machine rows", () => {
 
 	it("gives a revoked machine a menu with Remove alone", async () => {
 		go("");
-		const screen = mount([device("d3", { reenroll: "revoked" })]);
+		const screen = await mount([device("d3", { reenroll: "revoked" })]);
 		await expect.element(screen.getByText("Box d3")).toBeVisible();
 		await screen.getByRole("button", { name: "Computer settings" }).click();
 		const items = [...document.querySelectorAll('[role="menuitem"]')];
@@ -559,7 +559,7 @@ describe("CodeNavTree machine rows", () => {
 describe("CodeNavTree workspace rows", () => {
 	it("a workspace row links to its screen, with no session in the address", async () => {
 		go("");
-		const screen = mount([device("d1")]);
+		const screen = await mount([device("d1")]);
 		await expect.element(screen.getByText("alpha")).toBeVisible();
 		const link = screen.getByText("alpha").element().closest("a");
 		expect(link?.getAttribute("href")).toContain("/code?device=d1&ws=w1");
@@ -577,7 +577,7 @@ describe("CodeNavTree workspace rows", () => {
 			{ id: "w2", name: "Home - this deployment", path: "/srv/home", isGitRepo: false },
 		];
 		go("");
-		const screen = mount([device("d1")]);
+		const screen = await mount([device("d1")]);
 		await expect.element(screen.getByText("cloud_sync", { exact: true })).toBeVisible();
 		expect(screen.baseElement.textContent).not.toContain("/home/paolo/repos");
 		const row = screen.getByText("cloud_sync", { exact: true }).element().closest("a.flex");
@@ -597,7 +597,7 @@ describe("CodeNavTree workspace rows", () => {
 
 	it("keeps ＋ as the visible way to start a session, and the menu has it too", async () => {
 		go("");
-		const screen = mount([device("d1")]);
+		const screen = await mount([device("d1")]);
 		await expect.element(screen.getByText("alpha")).toBeVisible();
 		await screen.getByRole("button", { name: "Start a session in this workspace" }).click();
 		await expect.element(screen.getByRole("dialog")).toBeVisible();
@@ -605,7 +605,7 @@ describe("CodeNavTree workspace rows", () => {
 });
 
 describe("CodeNavTree session state", () => {
-	const row = (screen: ReturnType<typeof mount>, id: string) =>
+	const row = (screen: Awaited<ReturnType<typeof mount>>, id: string) =>
 		screen.baseElement.querySelector(`a[title="Agent ${id}"]`) as HTMLElement;
 
 	it("draws running, needs-you and error as icons with words for a screen reader, and idle as nothing", async () => {
@@ -617,7 +617,7 @@ describe("CodeNavTree session state", () => {
 			{ ...agent("a5", "w1"), state: "done" },
 		];
 		go("");
-		const screen = mount([device("d1")]);
+		const screen = await mount([device("d1")]);
 		await expect.element(screen.getByText("Agent a5")).toBeVisible();
 		const state = (id: string) => row(screen, id).querySelector("[data-state]");
 		expect(state("a1")?.getAttribute("data-state")).toBe("running");
@@ -642,7 +642,7 @@ describe("CodeNavTree session state", () => {
 			{ ...agent("a2", "w1"), parentId: "a1", state: "waiting-permission" },
 		];
 		go("");
-		const screen = mount([device("d1")]);
+		const screen = await mount([device("d1")]);
 		await expect.element(screen.getByText("Agent a2")).toBeVisible();
 		expect(row(screen, "a1").querySelector("[data-state]")?.getAttribute("data-state")).toBe(
 			"needs-you"
@@ -656,7 +656,7 @@ describe("CodeNavTree session state", () => {
 			{ ...agent("a2", "w1"), updatedAt: new Date(Date.now() - 10_000).toISOString() },
 		];
 		go("");
-		const screen = mount([device("d1")]);
+		const screen = await mount([device("d1")]);
 		await expect.element(screen.getByText("Agent a2")).toBeVisible();
 		expect(row(screen, "a1").querySelector('[data-testid="session-age"]')?.textContent).toBe("2h");
 		expect(row(screen, "a2").querySelector('[data-testid="session-age"]')).toBeNull();
@@ -669,7 +669,7 @@ describe("CodeNavTree row actions", () => {
 
 	it("reveals ＋ and ⋯ on hover and keyboard focus within the row, on a pointer that hovers", async () => {
 		go("");
-		const screen = mount([device("d1")]);
+		const screen = await mount([device("d1")]);
 		await expect.element(screen.getByText("Agent a1", { exact: true })).toBeVisible();
 		const rowEl = screen.baseElement.querySelector('[data-testid="session-row"]') as HTMLElement;
 		const kebab = rowEl.querySelector(".nav-reveal");
@@ -693,7 +693,7 @@ describe("CodeNavTree row actions", () => {
 
 	it("opens the row's menu on a touch long-press, and not on a mouse press", async () => {
 		go("");
-		const screen = mount([device("d1")]);
+		const screen = await mount([device("d1")]);
 		await expect.element(screen.getByText("Agent a1", { exact: true })).toBeVisible();
 		const rowEl = screen.baseElement.querySelector('[data-testid="session-row"]') as HTMLElement;
 		const press = (pointerType: string) =>
@@ -711,7 +711,7 @@ describe("CodeNavTree row actions", () => {
 
 	it("does not open it when the finger lifts or moves away before the hold", async () => {
 		go("");
-		const screen = mount([device("d1")]);
+		const screen = await mount([device("d1")]);
 		await expect.element(screen.getByText("Agent a1", { exact: true })).toBeVisible();
 		const rowEl = screen.baseElement.querySelector('[data-testid="session-row"]') as HTMLElement;
 		rowEl.dispatchEvent(
@@ -755,7 +755,7 @@ describe("CodeNavTree scheduled actions", () => {
 	it("has no Schedules row: it moved to the sidebar's foot, one row for both modes", async () => {
 		withSchedules(true);
 		go("");
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByText("Box d1")).toBeVisible();
 		expect(screen.getByTestId("tools-link").elements()).toHaveLength(0);
 		withSchedules(false);
@@ -768,7 +768,7 @@ describe("CodeNavTree scheduled actions", () => {
 			"http://localhost:3000/tools/schedules?kind=agent&new=1&device=d1&ws=w1&agent=a1"
 		);
 		flushSync();
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByText("Agent a1")).toBeVisible();
 		const row = screen.getByRole("link", { name: "Agent a1" }).element();
 		expect(row.className).not.toContain("font-semibold");
@@ -779,7 +779,7 @@ describe("CodeNavTree scheduled actions", () => {
 	it("opens the editor prefilled with machine, workspace and session from a session's menu", async () => {
 		withSchedules(true);
 		go("");
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByText("Agent a1")).toBeVisible();
 		appNavigation().goto.mockClear();
 		await screen.getByRole("button", { name: "Session actions" }).first().click();
@@ -793,7 +793,7 @@ describe("CodeNavTree scheduled actions", () => {
 	it("has no Schedule this… item when they are off", async () => {
 		withSchedules(false);
 		go("");
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByText("Agent a1")).toBeVisible();
 		await screen.getByRole("button", { name: "Session actions" }).first().click();
 		await expect.element(screen.getByRole("menuitem", { name: "Rename" })).toBeVisible();
@@ -806,7 +806,7 @@ describe("CodeNavTree scheduled actions", () => {
 			{ ...agent("a2", "w1"), title: "Fix the thing" },
 		];
 		go("");
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByText("Fix the thing")).toBeVisible();
 		expect(screen.getByTestId("scheduled-badge").elements()).toHaveLength(1);
 		AGENTS.d1 = [agent("a1", "w1"), agent("a2", "w1")];
@@ -834,7 +834,7 @@ describe("CodeNavTree session Permissions menu", () => {
 			rulesFor(agentId === "a2" ? 2 : 0)
 		);
 		go("?device=d1&ws=w1&agent=a1");
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByText("Agent a1", { exact: true })).toBeVisible();
 
 		await screen.getByRole("button", { name: "Session actions" }).nth(1).click();
@@ -851,7 +851,7 @@ describe("CodeNavTree session Permissions menu", () => {
 
 	it("lets the owner keep a machine's asks from the reviewer, from its settings menu (ADR 0107)", async () => {
 		go("");
-		const screen = mount([device("d1"), device("d2", { neverReview: true })]);
+		const screen = await mount([device("d1"), device("d2", { neverReview: true })]);
 		await expect.element(screen.getByText("Box d1")).toBeVisible();
 		await screen.getByRole("button", { name: "Computer settings" }).first().click();
 		const item = screen.getByRole("menuitemcheckbox", {
@@ -864,7 +864,7 @@ describe("CodeNavTree session Permissions menu", () => {
 
 	it("shows an opted-out machine's choice as set", async () => {
 		go("");
-		const screen = mount([device("d2", { neverReview: true })]);
+		const screen = await mount([device("d2", { neverReview: true })]);
 		await expect.element(screen.getByText("Box d2")).toBeVisible();
 		await screen.getByRole("button", { name: "Computer settings" }).click();
 		await expect
@@ -883,7 +883,7 @@ describe("CodeNavTree session Permissions menu", () => {
 		});
 		apiMock.listProviderModels.mockResolvedValue({ models: [{ id: "gw/fast", label: "Fast" }] });
 		go("?device=d1&ws=w1");
-		const screen = mount([
+		const screen = await mount([
 			device("d1", {
 				backends: [{ id: "opencode", version: "1", capabilities: {} }],
 				machine: { capabilities: { delegateProfiles: true } },
@@ -901,7 +901,7 @@ describe("CodeNavTree session Permissions menu", () => {
 		apiMock.getDelegateProfiles.mockResolvedValue({ default: null, profiles: [] });
 		apiMock.listProviderModels.mockResolvedValue({ models: [{ id: "gw/fast", label: "Fast" }] });
 		go("?device=d1&ws=w1");
-		const screen = mount([
+		const screen = await mount([
 			device("d1", {
 				backends: [{ id: "opencode", version: "1", capabilities: {} }],
 				machine: { capabilities: { delegateProfiles: true } },
@@ -924,20 +924,20 @@ describe("CodeNavTree session Permissions menu", () => {
 	it("says to update galopin in the profiles dialog of a machine without the capability", async () => {
 		apiMock.getDelegateProfiles.mockReset();
 		go("?device=d1&ws=w1");
-		const screen = mount([device("d1")]);
+		const screen = await mount([device("d1")]);
 		await expect.element(screen.getByText("alpha")).toBeVisible();
 		await screen.getByRole("button", { name: "Computer settings" }).click();
 		await screen.getByRole("menuitem", { name: "Profiles" }).click();
 		await expect
 			.element(screen.getByTestId("profiles-unavailable"))
-			.toHaveTextContent("update galopin on this computer");
+			.toMatchTextContent("update galopin on this computer");
 		expect(apiMock.getDelegateProfiles).not.toHaveBeenCalled();
 	});
 
 	it("has no Permissions… item on a subagent row", async () => {
 		AGENTS.d1 = [agent("a1", "w1"), { ...agent("a2", "w1"), parentId: "a1" }];
 		go("?device=d1&ws=w1&agent=a1");
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByText("Agent a2")).toBeVisible();
 
 		await screen.getByRole("button", { name: "Session actions" }).nth(1).click();
@@ -946,7 +946,7 @@ describe("CodeNavTree session Permissions menu", () => {
 
 		// The ordinary session's own menu still carries it.
 		AGENTS.d1 = [agent("a1", "w1"), agent("a2", "w1")];
-		const second = mount();
+		const second = await mount();
 		await expect.element(second.getByText("Agent a1", { exact: true })).toBeVisible();
 		await second.getByRole("button", { name: "Session actions" }).first().click();
 		await expect.element(second.getByRole("menuitem", { name: "Permissions…" })).toBeVisible();

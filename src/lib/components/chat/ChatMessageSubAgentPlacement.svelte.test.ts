@@ -53,13 +53,13 @@ const mount = (updates: unknown[], opts: { loading?: boolean; content?: string }
 		readOnly: false,
 	} as never);
 
-const text = (view: ReturnType<typeof mount>) => view.baseElement.textContent ?? "";
-const cards = (view: ReturnType<typeof mount>) =>
+const text = (view: Awaited<ReturnType<typeof mount>>) => view.baseElement.textContent ?? "";
+const cards = (view: Awaited<ReturnType<typeof mount>>) =>
 	view.baseElement.querySelectorAll('[data-testid="subagent-card"]');
 
 describe("sub-agent cards inside a message", () => {
-	it("streaming: each sub-agent is its own card with a live line, and no 'Called' row for it", () => {
-		const view = mount(
+	it("streaming: each sub-agent is its own card with a live line, and no 'Called' row for it", async () => {
+		const view = await mount(
 			[
 				call("a"),
 				call("b"),
@@ -78,8 +78,8 @@ describe("sub-agent cards inside a message", () => {
 		expect(out).not.toContain("Calling tool");
 	});
 
-	it("finished: the cards are not folded into 'Used N tools', and show their answers", () => {
-		const view = mount([
+	it("finished: the cards are not folded into 'Used N tools', and show their answers", async () => {
+		const view = await mount([
 			...bash("x"),
 			call("a"),
 			call("b"),
@@ -97,8 +97,8 @@ describe("sub-agent cards inside a message", () => {
 		expect(out).not.toContain("Used 3 tools");
 	});
 
-	it("a later state replaces the earlier card in place", () => {
-		const view = mount([
+	it("a later state replaces the earlier card in place", async () => {
+		const view = await mount([
 			call("a"),
 			sub("a", "Licence of A", "running", "searching"),
 			sub("a", "Licence of A", "done"),
@@ -109,8 +109,8 @@ describe("sub-agent cards inside a message", () => {
 		expect(text(view)).not.toContain("searching");
 	});
 
-	it("a call that failed before the sub-agent started keeps its ordinary error row", () => {
-		const view = mount([
+	it("a call that failed before the sub-agent started keeps its ordinary error row", async () => {
+		const view = await mount([
 			call("a"),
 			{
 				type: MessageUpdateType.Tool,
@@ -123,8 +123,8 @@ describe("sub-agent cards inside a message", () => {
 		expect(text(view)).toContain("Error calling tool");
 	});
 
-	it("the research preset shows its card the same way", () => {
-		const view = mount([
+	it("the research preset shows its card the same way", async () => {
+		const view = await mount([
 			call("r", "research"),
 			{ ...sub("r", "Why is the sky blue", "done"), preset: "research" },
 			result("r", "Rayleigh scattering.", "research"),

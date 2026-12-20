@@ -16,7 +16,7 @@ beforeAll(async () => {
 	await ready;
 });
 
-describe.sequential("POST /conversation/[id]/stop-generating", () => {
+describe("POST /conversation/[id]/stop-generating", { concurrent: false }, () => {
 	afterEach(async () => {
 		vi.restoreAllMocks();
 		await cleanupTestData();

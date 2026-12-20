@@ -87,7 +87,7 @@ async function settled(): Promise<void> {
 
 describe("the scroller's top fade (phones, under the top bar)", () => {
 	it("is off at the very top, so the first line stays whole, and on once scrolled", async () => {
-		const view = renderWithApp(ChatMessageColumnTestHost, {
+		const view = await renderWithApp(ChatMessageColumnTestHost, {
 			initial: [user("u1", long("first prompt")), assistant("a1", long("first answer"))],
 			page: [],
 			onNearTop: vi.fn(),
@@ -119,7 +119,7 @@ describe("the scroller's top fade (phones, under the top bar)", () => {
 describe("the column's history-paging surface", () => {
 	it("fires onScrollNearTop when the reader reaches the top, and not halfway down", async () => {
 		const onNearTop = vi.fn();
-		const view = renderWithApp(ChatMessageColumnTestHost, {
+		const view = await renderWithApp(ChatMessageColumnTestHost, {
 			initial: [user("u1", long("first prompt")), assistant("a1", long("first answer"))],
 			page: [],
 			onNearTop,
@@ -139,7 +139,7 @@ describe("the column's history-paging surface", () => {
 	});
 
 	it("prepends the page above the transcript and holds the visible message where it was", async () => {
-		const view = renderWithApp(ChatMessageColumnTestHost, {
+		const view = await renderWithApp(ChatMessageColumnTestHost, {
 			initial: [user("u2", long("second prompt")), assistant("a2", long("second answer"))],
 			page: [user("u1", long("first prompt")), assistant("a1", long("first answer"))],
 			onNearTop: () => {},
@@ -201,7 +201,7 @@ describe("the column's history-paging surface", () => {
 	});
 
 	it("keeps holding the visible message when a prepended message grows after the heights first rested", async () => {
-		const view = renderWithApp(ChatMessageColumnTestHost, {
+		const view = await renderWithApp(ChatMessageColumnTestHost, {
 			initial: [user("u2", long("second prompt")), assistant("a2", long("second answer"))],
 			page: [user("u1", long("first prompt")), assistant("a1", long("first answer"))],
 			onNearTop: () => {},
@@ -259,7 +259,7 @@ describe("the column's failed-turn banners", () => {
 		// Long enough to overflow one line, so each banner is expandable.
 		const FIRST = "first failure: the provider's credits ran out. " + "x ".repeat(300);
 		const SECOND = "second failure: still exhausted. " + "y ".repeat(300);
-		const view = renderWithApp(ChatMessageColumnTestHost, {
+		const view = await renderWithApp(ChatMessageColumnTestHost, {
 			initial: [
 				user("u1", "first prompt"),
 				failed("a1", FIRST),

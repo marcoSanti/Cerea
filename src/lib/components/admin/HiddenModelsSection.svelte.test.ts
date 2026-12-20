@@ -1,6 +1,6 @@
 import HiddenModelsSection from "./HiddenModelsSection.svelte";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("$env/dynamic/public", () => ({ env: { PUBLIC_APP_NAME: "chat-ui" } }));
@@ -41,7 +41,7 @@ afterEach(() => {
 describe("Administration -> Assistant -> Models hidden from the chat picker", () => {
 	it("lists a switch per model; the default and env-unlisted ones are locked", async () => {
 		stub();
-		renderWithApp(HiddenModelsSection, {});
+		await renderWithApp(HiddenModelsSection, {});
 		await expect.element(page.getByTestId("hide-small")).toBeEnabled();
 		await expect.element(page.getByTestId("hide-big")).toBeDisabled();
 		await expect.element(page.getByTestId("hide-old")).toBeDisabled();
@@ -50,7 +50,7 @@ describe("Administration -> Assistant -> Models hidden from the chat picker", ()
 
 	it("saves the hidden ids", async () => {
 		stub();
-		renderWithApp(HiddenModelsSection, {});
+		await renderWithApp(HiddenModelsSection, {});
 		await page.getByTestId("hide-small").click();
 		await page.getByTestId("save-hidden-models").click();
 		await expect.poll(() => calls.some((c) => c.init?.method === "PUT")).toBe(true);
@@ -61,7 +61,7 @@ describe("Administration -> Assistant -> Models hidden from the chat picker", ()
 
 	it("is read-only when the deployment keeps configuration in the environment", async () => {
 		stub({ ...status, configurable: false });
-		renderWithApp(HiddenModelsSection, {});
+		await renderWithApp(HiddenModelsSection, {});
 		await expect.element(page.getByTestId("hide-small")).toBeDisabled();
 		await expect.element(page.getByTestId("save-hidden-models")).toBeDisabled();
 		await expect.element(page.getByText(/set HIDDEN_MODELS there/)).toBeVisible();

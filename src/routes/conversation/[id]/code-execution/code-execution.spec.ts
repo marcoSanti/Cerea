@@ -55,7 +55,7 @@ async function parkedRun() {
 	return { locals, conv };
 }
 
-describe.sequential("POST /conversation/[id]/code-execution", () => {
+describe("POST /conversation/[id]/code-execution", { concurrent: false }, () => {
 	it("records a file whose upload failed as uploaded: false, and a stored one as true", async () => {
 		const { locals, conv } = await parkedRun();
 		const form = new FormData();

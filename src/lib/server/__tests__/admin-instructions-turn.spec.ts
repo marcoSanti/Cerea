@@ -132,7 +132,7 @@ async function send(conv: Conversation, locals: App.Locals) {
 	for (;;) if ((await reader.read()).done) break;
 }
 
-describe.sequential("a chat turn", () => {
+describe("a chat turn", { concurrent: false }, () => {
 	it("starts its system prompt with the administrator's instructions, then the person's global prompt", async () => {
 		mocks.admin.text = "  ADMIN RULES  ";
 		const { conv, locals } = await setup("GLOBAL PROMPT");
@@ -203,7 +203,7 @@ describe.sequential("a chat turn", () => {
 	});
 });
 
-describe.sequential("what is not a chat turn", () => {
+describe("what is not a chat turn", { concurrent: false }, () => {
 	it("title generation's completion does not carry it", async () => {
 		mocks.admin.text = "ADMIN RULES";
 		for await (const _update of generateFromDefaultEndpoint({
@@ -251,7 +251,7 @@ describe.sequential("what is not a chat turn", () => {
 	});
 });
 
-describe.sequential("what Settings is told", () => {
+describe("what Settings is told", { concurrent: false }, () => {
 	const settingsFor = async () => {
 		const { locals } = await createTestUser();
 		const res = await testRequest(settingsGET, { path: "/api/v2/user/settings", locals });

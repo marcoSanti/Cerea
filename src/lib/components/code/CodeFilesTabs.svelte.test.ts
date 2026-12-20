@@ -1,6 +1,6 @@
 import CodeFiles from "./CodeFiles.svelte";
 import { render } from "vitest-browser-svelte";
-import { page, userEvent } from "@vitest/browser/context";
+import { page, userEvent } from "vitest/browser";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { clearFileTabs } from "$lib/stores/codeFileTabs";
 import type { FileEntry, FilesReadResult } from "$lib/types/machineProtocol";
@@ -122,24 +122,24 @@ const mount = () =>
 	render(CodeFiles, { deviceId: "d", workspaceId: "ws", writable: true, watchable: true });
 
 /** The tab strip is in the page twice (strip and phone switcher): the shown one. */
-const shownTabs = (screen: ReturnType<typeof render>) =>
+const shownTabs = (screen: Awaited<ReturnType<typeof render>>) =>
 	Array.from(screen.baseElement.querySelectorAll<HTMLElement>('[data-testid="file-tab"]')).filter(
 		(el) => el.offsetParent !== null
 	);
-const tabNamed = (screen: ReturnType<typeof render>, name: string) =>
+const tabNamed = (screen: Awaited<ReturnType<typeof render>>, name: string) =>
 	shownTabs(screen).find((el) => el.dataset.path === name);
-const editorText = (screen: ReturnType<typeof render>) =>
+const editorText = (screen: Awaited<ReturnType<typeof render>>) =>
 	Array.from(screen.baseElement.querySelectorAll(".cm-content .cm-line"))
 		.map((l) => l.textContent)
 		.join("\n");
 
-async function openFile(screen: ReturnType<typeof render>, name: string) {
+async function openFile(screen: Awaited<ReturnType<typeof render>>, name: string) {
 	await screen.getByRole("button", { name, exact: true }).click();
 	await expect.poll(() => tabNamed(screen, name)).toBeTruthy();
 	await expect.poll(() => editorText(screen)).toContain(disk[name].text.trim());
 }
 
-async function typeInto(screen: ReturnType<typeof render>, text: string) {
+async function typeInto(screen: Awaited<ReturnType<typeof render>>, text: string) {
 	await screen.getByTestId("file-edit").click();
 	await expect
 		.poll(() => screen.baseElement.querySelector(".cm-content")?.getAttribute("contenteditable"))
@@ -153,14 +153,14 @@ const click = (el: Element | undefined | null) => {
 	if (!el) throw new Error("no such element");
 	return userEvent.click(el as HTMLElement);
 };
-const tabButton = (screen: ReturnType<typeof render>, name: string) =>
+const tabButton = (screen: Awaited<ReturnType<typeof render>>, name: string) =>
 	tabNamed(screen, name)?.querySelector('[role="tab"]');
-const tabClose = (screen: ReturnType<typeof render>, name: string) =>
+const tabClose = (screen: Awaited<ReturnType<typeof render>>, name: string) =>
 	tabNamed(screen, name)?.querySelector('[data-testid="file-tab-close"]');
 
 describe("tabs", () => {
 	it("opens each file in its own tab, and a second pick of the same file shows its tab", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await openFile(screen, "a.txt");
 		await screen.getByRole("button", { name: "Back to files" }).click();
 		await openFile(screen, "b.txt");
@@ -173,7 +173,7 @@ describe("tabs", () => {
 	});
 
 	it("marks a tab with unsaved edits, and keeps the edits when another tab is shown and back", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await openFile(screen, "a.txt");
 		await screen.getByRole("button", { name: "Back to files" }).click();
 		await openFile(screen, "b.txt");
@@ -186,13 +186,13 @@ describe("tabs", () => {
 		expect(tabNamed(screen, "b.txt")?.dataset.dirty).toBe("true");
 		await click(tabButton(screen, "b.txt"));
 		await expect.poll(() => editorText(screen)).toContain("unsaved b");
-		await expect.element(screen.getByTestId("file-dirty")).toHaveTextContent("Unsaved changes");
+		await expect.element(screen.getByTestId("file-dirty")).toMatchTextContent("Unsaved changes");
 		// Nothing was written meanwhile.
 		expect(api.writeWorkspaceFile).not.toHaveBeenCalled();
 	});
 
 	it("closes a clean tab at once, and shows the next one", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await openFile(screen, "a.txt");
 		await screen.getByRole("button", { name: "Back to files" }).click();
 		await openFile(screen, "b.txt");
@@ -205,14 +205,14 @@ describe("tabs", () => {
 	it("asks in the page before closing unsaved edits: keep editing, don't save, or save", async () => {
 		const confirm = vi.fn(() => true);
 		vi.stubGlobal("confirm", confirm);
-		const screen = mount();
+		const screen = await mount();
 		await openFile(screen, "a.txt");
 		await typeInto(screen, "mine");
 
 		await click(tabClose(screen, "a.txt"));
 		const prompt = screen.getByTestId("tab-close-prompt");
 		await expect.element(prompt).toBeVisible();
-		await expect.element(prompt).toHaveTextContent("Save changes to a.txt?");
+		await expect.element(prompt).toMatchTextContent("Save changes to a.txt?");
 		await screen.getByTestId("tab-close-cancel").click();
 		expect(shownTabs(screen)).toHaveLength(1);
 		expect(editorText(screen)).toContain("mine");
@@ -235,36 +235,36 @@ describe("tabs", () => {
 	it("keeps the tab and says so when the save in the question finds the file changed on disk", async () => {
 		const { FileConflictError } = await import("$lib/codeApi");
 		api.writeWorkspaceFile.mockRejectedValue(new FileConflictError("changed", "a2"));
-		const screen = mount();
+		const screen = await mount();
 		await openFile(screen, "a.txt");
 		await typeInto(screen, "mine");
 		await click(tabClose(screen, "a.txt"));
 		await screen.getByTestId("tab-close-save").click();
 		await expect
 			.element(screen.getByTestId("tab-close-prompt"))
-			.toHaveTextContent("This file changed on disk, so it was not saved.");
+			.toMatchTextContent("This file changed on disk, so it was not saved.");
 		expect(shownTabs(screen)).toHaveLength(1);
 	});
 
 	it("brings the tabs and the unsaved text back when the pane is shown again", async () => {
-		const first = mount();
+		const first = await mount();
 		await openFile(first, "a.txt");
 		await first.getByRole("button", { name: "Back to files" }).click();
 		await openFile(first, "b.txt");
 		await typeInto(first, "left unsaved");
 		first.unmount();
 
-		const second = mount();
+		const second = await mount();
 		await expect
 			.poll(() => shownTabs(second).map((t) => t.dataset.path))
 			.toEqual(["a.txt", "b.txt"]);
 		await expect.poll(() => editorText(second)).toContain("left unsaved");
 		expect(tabNamed(second, "b.txt")?.dataset.dirty).toBe("true");
-		await expect.element(second.getByTestId("file-dirty")).toHaveTextContent("Unsaved changes");
+		await expect.element(second.getByTestId("file-dirty")).toMatchTextContent("Unsaved changes");
 	});
 
 	it("per tab: a clean tab that changed on disk is read again when shown", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await openFile(screen, "a.txt");
 		await screen.getByRole("button", { name: "Back to files" }).click();
 		await openFile(screen, "b.txt");
@@ -279,7 +279,7 @@ describe("tabs", () => {
 	});
 
 	it("per tab: unsaved edits in a tab that changed on disk meanwhile ask keep mine or load theirs when shown", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await openFile(screen, "a.txt");
 		await typeInto(screen, "mine");
 		await screen.getByRole("button", { name: "Back to files" }).click();
@@ -299,7 +299,7 @@ describe("tabs", () => {
 	it("watches the folder of every open file, not only the shown one", async () => {
 		disk["src/c.ts"] = { text: "c\n", revision: "c1" };
 		api.findWorkspaceFiles.mockResolvedValue({ paths: ["src/c.ts"], truncated: false });
-		const screen = render(CodeFiles, {
+		const screen = await render(CodeFiles, {
 			deviceId: "d",
 			workspaceId: "ws",
 			writable: true,
@@ -327,7 +327,7 @@ describe("tabs", () => {
 
 	it("on a phone the changed-on-disk notice puts its buttons under the text, not beside it", async () => {
 		await page.viewport(390, 900);
-		const screen = mount();
+		const screen = await mount();
 		// The strip is hidden on a phone (the switcher is its stand-in), so open by the tree.
 		await screen.getByRole("button", { name: "a.txt", exact: true }).click();
 		await expect.poll(() => editorText(screen)).toContain("alpha");

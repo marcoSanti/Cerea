@@ -49,7 +49,7 @@ describe("The Agents tree, in the pseudo-locale", () => {
 				},
 			],
 		});
-		const screen = renderWithApp(CodeNavTree);
+		const screen = await renderWithApp(CodeNavTree);
 		await expect
 			.element(screen.getByText(m["code.nav.devices"]({}, { locale: "en-XA" })))
 			.toBeVisible();

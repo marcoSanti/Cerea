@@ -4,7 +4,7 @@
  * manageable in `admin` mode.
  */
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 
 import SkillsManager from "./SkillsManager.svelte";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
@@ -125,13 +125,13 @@ function installFetch() {
 }
 
 describe("SkillsManager", () => {
-	beforeEach(() => {
+	beforeEach(async () => {
 		userSkills = [{ ...USER_SKILL, files: [] }];
 		deploymentSkills = [{ ...DEPLOYMENT_SKILL, files: [] }];
 		calls = [];
 		fileContents = {};
 		installFetch();
-		renderWithApp(SkillsManager, {});
+		await renderWithApp(SkillsManager, {});
 	});
 
 	afterEach(() => {
@@ -213,7 +213,7 @@ describe("SkillsManager", () => {
 });
 
 describe("SkillsManager in admin mode", () => {
-	beforeEach(() => {
+	beforeEach(async () => {
 		userSkills = [{ ...USER_SKILL, files: [] }];
 		deploymentSkills = [{ ...DEPLOYMENT_SKILL, files: [] }];
 		calls = [];
@@ -223,7 +223,7 @@ describe("SkillsManager in admin mode", () => {
 			"confirm",
 			vi.fn(() => true)
 		);
-		renderWithApp(SkillsManager, { admin: true });
+		await renderWithApp(SkillsManager, { admin: true });
 	});
 
 	afterEach(() => {
@@ -301,7 +301,7 @@ describe("SkillsManager in admin mode", () => {
 });
 
 describe("SkillsManager in admin mode, with a built-in skill edited here", () => {
-	beforeEach(() => {
+	beforeEach(async () => {
 		userSkills = [];
 		deploymentSkills = [
 			{ ...DEPLOYMENT_SKILL, files: [], builtin: { changed: true, newerAvailable: true } },
@@ -320,7 +320,7 @@ describe("SkillsManager in admin mode, with a built-in skill edited here", () =>
 			"confirm",
 			vi.fn(() => true)
 		);
-		renderWithApp(SkillsManager, { admin: true });
+		await renderWithApp(SkillsManager, { admin: true });
 	});
 
 	afterEach(() => {

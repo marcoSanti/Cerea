@@ -19,7 +19,7 @@ describe("The Resources tabs, in the pseudo-locale", () => {
 			"fetch",
 			vi.fn(async () => Response.json({ data: [], machines: [] }))
 		);
-		const screen = renderWithApp(
+		const screen = await renderWithApp(
 			WorkspacePanel,
 			{ data: { models: [], localConnectorsEnabled: true } } as never,
 			{

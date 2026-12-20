@@ -1,6 +1,6 @@
 import { createRawSnippet } from "svelte";
 import { describe, expect, it } from "vitest";
-import { page, userEvent } from "@vitest/browser/context";
+import { page, userEvent } from "vitest/browser";
 import TreeBranch from "./TreeBranch.svelte";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
 
@@ -9,8 +9,8 @@ const child = createRawSnippet(() => ({ render: () => `<p data-testid="child">in
 const queryChild = (container: ParentNode) => container.querySelector('[data-testid="child"]');
 
 describe("TreeBranch with an href: the label is a link, the triangle is the toggle", () => {
-	it("draws the label as a link and the triangle as a named, stateful button", () => {
-		const { container } = renderWithApp(TreeBranch, {
+	it("draws the label as a link and the triangle as a named, stateful button", async () => {
+		const { container } = await renderWithApp(TreeBranch, {
 			label: "Projects",
 			href: "/projects",
 			open: false,
@@ -30,7 +30,7 @@ describe("TreeBranch with an href: the label is a link, the triangle is the togg
 	});
 
 	it("the triangle expands and collapses, and flips its name and aria-expanded", async () => {
-		const { container } = renderWithApp(TreeBranch, {
+		const { container } = await renderWithApp(TreeBranch, {
 			label: "Chats",
 			href: "/chats",
 			open: false,
@@ -50,8 +50,8 @@ describe("TreeBranch with an href: the label is a link, the triangle is the togg
 			.toHaveAttribute("aria-expanded", "false");
 	});
 
-	it("clicking the label follows the link and leaves the branch as it was", () => {
-		const { container } = renderWithApp(TreeBranch, {
+	it("clicking the label follows the link and leaves the branch as it was", async () => {
+		const { container } = await renderWithApp(TreeBranch, {
 			label: "Chats",
 			href: "/chats",
 			open: true,
@@ -73,7 +73,7 @@ describe("TreeBranch with an href: the label is a link, the triangle is the togg
 	});
 
 	it("Tab reaches the label link and the triangle as two stops, then the +", async () => {
-		const { container } = renderWithApp(TreeBranch, {
+		const { container } = await renderWithApp(TreeBranch, {
 			label: "Projects",
 			href: "/projects",
 			open: false,
@@ -97,7 +97,7 @@ describe("TreeBranch with an href: the label is a link, the triangle is the togg
 
 	it("calls onactivate from the triangle, for a branch that loads on open", async () => {
 		let activated = 0;
-		renderWithApp(TreeBranch, {
+		await renderWithApp(TreeBranch, {
 			label: "Projects",
 			href: "/projects",
 			onactivate: () => activated++,
@@ -111,7 +111,7 @@ describe("TreeBranch with an href: the label is a link, the triangle is the togg
 
 describe("TreeBranch without an href keeps its one-button row", () => {
 	it("clicking the label toggles, and there is no link", async () => {
-		const { container } = renderWithApp(TreeBranch, {
+		const { container } = await renderWithApp(TreeBranch, {
 			label: "Mortgage",
 			open: false,
 			children: child,
@@ -124,8 +124,8 @@ describe("TreeBranch without an href keeps its one-button row", () => {
 });
 
 describe("TreeBranch counts are quiet", () => {
-	it("hides the count until the row is pointed at or focused, unless it is new", () => {
-		const quiet = renderWithApp(TreeBranch, { label: "Chats", badge: 12, children: child });
+	it("hides the count until the row is pointed at or focused, unless it is new", async () => {
+		const quiet = await renderWithApp(TreeBranch, { label: "Chats", badge: 12, children: child });
 		const badge = quiet.container.querySelector('[data-testid="tree-badge"]');
 		expect(badge?.textContent?.trim()).toBe("12");
 		expect(badge?.className).toContain("opacity-0");
@@ -133,7 +133,7 @@ describe("TreeBranch counts are quiet", () => {
 		expect(badge?.className).toContain("group-focus-within:opacity-100");
 		quiet.unmount();
 
-		const news = renderWithApp(TreeBranch, {
+		const news = await renderWithApp(TreeBranch, {
 			label: "Chats",
 			badge: 3,
 			badgeNew: true,

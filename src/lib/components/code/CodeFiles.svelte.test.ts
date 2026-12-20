@@ -1,6 +1,6 @@
 import CodeFiles from "./CodeFiles.svelte";
 import { render } from "vitest-browser-svelte";
-import { page as browserPage, userEvent } from "@vitest/browser/context";
+import { page as browserPage, userEvent } from "vitest/browser";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { navigation } from "$lib/components/__tests__/appMocks";
 import { clearFileTabs } from "$lib/stores/codeFileTabs";
@@ -118,7 +118,7 @@ function textResult(path: string, content: string, over: Partial<FilesReadResult
 	} satisfies FilesReadResult;
 }
 
-async function open(screen: ReturnType<typeof render>, name: string) {
+async function open(screen: Awaited<ReturnType<typeof render>>, name: string) {
 	await expect.element(screen.getByRole("button", { name })).toBeVisible();
 	await screen.getByRole("button", { name }).click();
 }
@@ -140,7 +140,7 @@ afterEach(() => {
 describe("CodeFiles image view", () => {
 	it("renders a raster image from the raw route, not the text viewer", async () => {
 		apiMock.readWorkspaceFile.mockResolvedValue(imageResult("image/png"));
-		const screen = mount(["plot.png"]);
+		const screen = await mount(["plot.png"]);
 		await open(screen, "plot.png");
 		const img = screen.getByRole("img", { name: "plot.png" });
 		await expect.element(img).toBeVisible();
@@ -158,7 +158,7 @@ describe("CodeFiles image view", () => {
 			content: "<svg></svg>",
 			encoding: "utf-8",
 		});
-		const screen = mount(["fig.svg"]);
+		const screen = await mount(["fig.svg"]);
 		await open(screen, "fig.svg");
 		await expect.element(screen.getByTestId("file-viewer")).toBeVisible();
 		expect(screen.baseElement.querySelector("img")).toBeNull();
@@ -169,7 +169,7 @@ describe("CodeFiles image view", () => {
 		apiMock.readWorkspaceFile.mockRejectedValue(
 			new CodeApiError("images are shown up to 8388608 bytes", 413)
 		);
-		const screen = mount(["huge.png"]);
+		const screen = await mount(["huge.png"]);
 		await open(screen, "huge.png");
 		// The machine's byte count never reaches the person; the limit does.
 		await expect
@@ -180,7 +180,7 @@ describe("CodeFiles image view", () => {
 
 	it("keeps showing ordinary failures verbatim", async () => {
 		apiMock.readWorkspaceFile.mockRejectedValue(new Error("the machine went away"));
-		const screen = mount(["notes.txt"]);
+		const screen = await mount(["notes.txt"]);
 		await open(screen, "notes.txt");
 		await expect.element(screen.getByText("the machine went away")).toBeVisible();
 	});
@@ -188,7 +188,7 @@ describe("CodeFiles image view", () => {
 
 describe("CodeFiles editor (files.write)", () => {
 	/** Open notes.txt in the editor and type at the end of its text. */
-	async function editNotes(screen: ReturnType<typeof render>, typed: string) {
+	async function editNotes(screen: Awaited<ReturnType<typeof render>>, typed: string) {
 		await open(screen, "notes.txt");
 		await screen.getByTestId("file-edit").click();
 		await expect
@@ -201,12 +201,12 @@ describe("CodeFiles editor (files.write)", () => {
 		editor.focus();
 		await userEvent.keyboard("{Control>}{End}{/Control}");
 		await userEvent.keyboard(typed);
-		await expect.element(screen.getByTestId("file-dirty")).toHaveTextContent("Unsaved changes");
+		await expect.element(screen.getByTestId("file-dirty")).toMatchTextContent("Unsaved changes");
 	}
 
 	it("offers no Edit button when the machine does not allow saving", async () => {
 		apiMock.readWorkspaceFile.mockResolvedValue(textResult("notes.txt", "hello\n"));
-		const screen = mount(["notes.txt"]);
+		const screen = await mount(["notes.txt"]);
 		await open(screen, "notes.txt");
 		await expect.element(screen.getByTestId("file-viewer")).toBeVisible();
 		expect(screen.baseElement.querySelector('[data-testid="file-edit"]')).toBeNull();
@@ -220,10 +220,10 @@ describe("CodeFiles editor (files.write)", () => {
 		apiMock.writeWorkspaceFile.mockResolvedValue({
 			entry: { ...fileEntry("notes.txt"), revision: "r2" },
 		});
-		const screen = mount(["notes.txt"], true);
+		const screen = await mount(["notes.txt"], true);
 		await editNotes(screen, " world");
 		await screen.getByTestId("file-save").click();
-		await expect.element(screen.getByTestId("file-dirty")).toHaveTextContent("No changes");
+		await expect.element(screen.getByTestId("file-dirty")).toMatchTextContent("No changes");
 		expect(apiMock.writeWorkspaceFile).toHaveBeenCalledWith(
 			"d",
 			"ws",
@@ -246,7 +246,7 @@ describe("CodeFiles editor (files.write)", () => {
 
 	it("undoes and redoes edits with the standard keys", async () => {
 		apiMock.readWorkspaceFile.mockResolvedValue(textResult("notes.txt", "hello"));
-		const screen = mount(["notes.txt"], true);
+		const screen = await mount(["notes.txt"], true);
 		await editNotes(screen, " world");
 		const text = () => screen.baseElement.querySelector(".cm-content")?.textContent;
 		await userEvent.keyboard("{Control>}z{/Control}");
@@ -258,7 +258,7 @@ describe("CodeFiles editor (files.write)", () => {
 
 	it("Discard drops the edits and goes back to the file as read", async () => {
 		apiMock.readWorkspaceFile.mockResolvedValue(textResult("notes.txt", "hello"));
-		const screen = mount(["notes.txt"], true);
+		const screen = await mount(["notes.txt"], true);
 		await editNotes(screen, " typo");
 		await screen.getByTestId("file-discard").click();
 		await expect.element(screen.getByTestId("file-edit")).toBeVisible();
@@ -274,13 +274,13 @@ describe("CodeFiles editor (files.write)", () => {
 		apiMock.writeWorkspaceFile
 			.mockRejectedValueOnce(new FileConflictError("changed", "r9"))
 			.mockResolvedValueOnce({ entry: { ...fileEntry("notes.txt"), revision: "r10" } });
-		const screen = mount(["notes.txt"], true);
+		const screen = await mount(["notes.txt"], true);
 		await editNotes(screen, " mine");
 		await screen.getByTestId("file-save").click();
 		await expect.element(screen.getByTestId("file-conflict")).toBeVisible();
 		await expect.element(screen.getByText("Changed on disk.")).toBeVisible();
 		await screen.getByTestId("file-conflict-overwrite").click();
-		await expect.element(screen.getByTestId("file-dirty")).toHaveTextContent("No changes");
+		await expect.element(screen.getByTestId("file-dirty")).toMatchTextContent("No changes");
 		expect(screen.baseElement.querySelector('[data-testid="file-conflict"]')).toBeNull();
 		expect(apiMock.writeWorkspaceFile.mock.calls.map((call) => call[4])).toEqual(["r1", "r9"]);
 	});
@@ -291,7 +291,7 @@ describe("CodeFiles editor (files.write)", () => {
 			.mockResolvedValueOnce(textResult("notes.txt", "hello"))
 			.mockResolvedValueOnce(textResult("notes.txt", "the agent's version", { revision: "r9" }));
 		apiMock.writeWorkspaceFile.mockRejectedValueOnce(new FileConflictError("changed", "r9"));
-		const screen = mount(["notes.txt"], true);
+		const screen = await mount(["notes.txt"], true);
 		await editNotes(screen, " mine");
 		await screen.getByTestId("file-save").click();
 		await screen.getByTestId("file-conflict-reload").click();
@@ -304,7 +304,7 @@ describe("CodeFiles editor (files.write)", () => {
 
 	it("registers an open file as a step back to the list, which keeps the file's tab", async () => {
 		apiMock.readWorkspaceFile.mockResolvedValueOnce(textResult("a.txt", "hello"));
-		const screen = mount(["a.txt"], true);
+		const screen = await mount(["a.txt"], true);
 		await open(screen, "a.txt");
 		await expect.poll(() => sidePane.viewBack).not.toBeNull();
 		sidePane.back();
@@ -319,7 +319,7 @@ describe("CodeFiles editor (files.write)", () => {
 		apiMock.readWorkspaceFile.mockResolvedValueOnce(
 			textResult("big.log", "x", { size: 2 * 1024 * 1024, eof: false })
 		);
-		const screen = mount(["big.log", "blob.bin", "plot.png"], true);
+		const screen = await mount(["big.log", "blob.bin", "plot.png"], true);
 		await open(screen, "big.log");
 		await expect.element(screen.getByText("Files over 1 MiB can't be edited here.")).toBeVisible();
 		expect(screen.baseElement.querySelector('[data-testid="file-edit"]')).toBeNull();
@@ -345,7 +345,7 @@ describe("CodeFiles editor (files.write)", () => {
 		apiMock.readWorkspaceFile.mockResolvedValue(textResult("notes.txt", "hello"));
 		const confirm = vi.fn(() => false);
 		vi.stubGlobal("confirm", confirm);
-		const screen = mount(["notes.txt"], true);
+		const screen = await mount(["notes.txt"], true);
 		await editNotes(screen, " unsaved");
 
 		// Back to the tree is no question any more: the file stays open in its
@@ -392,7 +392,7 @@ describe("CodeFiles upload", () => {
 		apiMock.workspaceFileStatus.mockResolvedValue({ isGitRepo: false, entries: [] });
 		return render(CodeFiles, { deviceId: "d", workspaceId: "ws", writable: true, uploadable });
 	}
-	type Screen = ReturnType<typeof mountUpload>;
+	type Screen = Awaited<ReturnType<typeof mountUpload>>;
 	const withPath = (file: File, rel: string) => {
 		Object.defineProperty(file, "webkitRelativePath", { value: rel });
 		return file;
@@ -413,7 +413,7 @@ describe("CodeFiles upload", () => {
 	});
 
 	it("shows no Upload, Upload folder or drop without the capability", async () => {
-		const screen = mountUpload(false);
+		const screen = await mountUpload(false);
 		await expect.element(screen.getByText("a.txt")).toBeVisible();
 		expect(screen.getByTestId("file-upload").elements()).toHaveLength(0);
 		expect(screen.getByTestId("folder-upload").elements()).toHaveLength(0);
@@ -429,7 +429,7 @@ describe("CodeFiles upload", () => {
 	});
 
 	it("uploads several chosen files into the folder shown, then refreshes the list", async () => {
-		const screen = mountUpload(true);
+		const screen = await mountUpload(true);
 		await expect.element(screen.getByTestId("file-upload")).toBeVisible();
 		const listed = apiMock.listWorkspaceFiles.mock.calls.length;
 		pick(screen, [new File(["1"], "one.bin"), new File(["2"], "two.bin")]);
@@ -442,7 +442,7 @@ describe("CodeFiles upload", () => {
 	});
 
 	it("takes files dropped on the list", async () => {
-		const screen = mountUpload(true);
+		const screen = await mountUpload(true);
 		await expect.element(screen.getByText("a.txt")).toBeVisible();
 		const data = new DataTransfer();
 		data.items.add(new File(["x"], "dropped.png"));
@@ -456,7 +456,7 @@ describe("CodeFiles upload", () => {
 	});
 
 	it("uploads a picked folder with its relative structure, asking galopin to make the folders", async () => {
-		const screen = mountUpload(true);
+		const screen = await mountUpload(true);
 		await expect.element(screen.getByTestId("folder-upload")).toBeVisible();
 		pick(
 			screen,
@@ -475,11 +475,11 @@ describe("CodeFiles upload", () => {
 	});
 
 	it("asks once for the whole batch: Skip existing uploads only the new files", async () => {
-		const screen = mountUpload(true, ["a.txt", "b.txt"]);
+		const screen = await mountUpload(true, ["a.txt", "b.txt"]);
 		await expect.element(screen.getByTestId("file-upload")).toBeVisible();
 		pick(screen, [new File(["1"], "a.txt"), new File(["2"], "b.txt"), new File(["3"], "c.txt")]);
 		const ask = screen.getByTestId("upload-conflicts");
-		await expect.element(ask).toHaveTextContent("2 files already exist.");
+		await expect.element(ask).toMatchTextContent("2 files already exist.");
 		expect(apiMock.uploadWorkspaceFile).not.toHaveBeenCalled();
 		await screen.getByTestId("conflict-skip").click();
 		await expect
@@ -489,12 +489,12 @@ describe("CodeFiles upload", () => {
 	});
 
 	it("Replace all overwrites exactly the files that exist, and Cancel sends nothing", async () => {
-		const screen = mountUpload(true, ["a.txt"]);
+		const screen = await mountUpload(true, ["a.txt"]);
 		await expect.element(screen.getByTestId("file-upload")).toBeVisible();
 		pick(screen, [new File(["1"], "a.txt"), new File(["2"], "new.txt")]);
 		await expect
 			.element(screen.getByTestId("upload-conflicts"))
-			.toHaveTextContent("a.txt already exists.");
+			.toMatchTextContent("a.txt already exists.");
 		await screen.getByTestId("conflict-replace").click();
 		await expect.element(screen.getByText("Uploaded 2 files")).toBeVisible();
 		expect(calls()).toEqual([
@@ -511,7 +511,7 @@ describe("CodeFiles upload", () => {
 	it("never overwrites a file that appeared meanwhile: it is listed as not replaced", async () => {
 		const { FileConflictError } = await import("$lib/codeApi");
 		apiMock.uploadWorkspaceFile.mockRejectedValue(new FileConflictError("exists", null));
-		const screen = mountUpload(true, []);
+		const screen = await mountUpload(true, []);
 		await expect.element(screen.getByTestId("file-upload")).toBeVisible();
 		pick(screen, [new File(["1"], "raced.txt")]);
 		await expect
@@ -521,7 +521,7 @@ describe("CodeFiles upload", () => {
 
 	it("shows a failure on its own line, and refuses a file over 200 MB without sending it", async () => {
 		apiMock.uploadWorkspaceFile.mockRejectedValue(new Error("hidden by this machine's policy"));
-		const screen = mountUpload(true, []);
+		const screen = await mountUpload(true, []);
 		await expect.element(screen.getByTestId("file-upload")).toBeVisible();
 		pick(screen, [new File(["1"], "id_rsa")]);
 		await expect.element(screen.getByText("id_rsa: hidden by this machine's policy")).toBeVisible();
@@ -534,7 +534,7 @@ describe("CodeFiles upload", () => {
 	});
 
 	it("refuses a folder with more than 5,000 files, saying the limit", async () => {
-		const screen = mountUpload(true, []);
+		const screen = await mountUpload(true, []);
 		await expect.element(screen.getByTestId("file-upload")).toBeVisible();
 		pick(
 			screen,
@@ -566,7 +566,7 @@ describe("CodeFiles upload", () => {
 				return { entry: fileEntry("x") };
 			}
 		);
-		const screen = mountUpload(true, []);
+		const screen = await mountUpload(true, []);
 		await expect.element(screen.getByTestId("file-upload")).toBeVisible();
 		pick(screen, [new File([new Uint8Array(100)], "slow.bin")]);
 		await expect.element(screen.getByText("Uploading slow.bin… 50%")).toBeVisible();
@@ -588,12 +588,12 @@ describe("CodeFiles folder download", () => {
 	}
 
 	it("offers Download as zip on folder rows and for the open folder, only with the capability", async () => {
-		const off = mountZip(false);
+		const off = await mountZip(false);
 		await expect.element(off.getByText("src")).toBeVisible();
 		expect(off.getByTestId("folder-zip-row").elements()).toHaveLength(0);
 		expect(off.getByTestId("folder-zip").elements()).toHaveLength(0);
 		off.unmount();
-		const on = mountZip(true);
+		const on = await mountZip(true);
 		await expect
 			.element(on.getByTestId("folder-zip-row"))
 			.toHaveAttribute("href", expect.stringContaining("/files/zip?device=d&path=src"));
@@ -615,11 +615,11 @@ describe("CodeFiles download", () => {
 	}
 
 	it("offers a Download link per file, to the download route, only with the capability", async () => {
-		const off = mountDownload(false);
+		const off = await mountDownload(false);
 		await expect.element(off.getByText("a.bin")).toBeVisible();
 		expect(off.getByTestId("file-download").elements()).toHaveLength(0);
 		off.unmount();
-		const on = mountDownload(true);
+		const on = await mountDownload(true);
 		const link = on.getByTestId("file-download");
 		await expect.element(link).toHaveAttribute("download", "a.bin");
 		await expect
@@ -639,7 +639,7 @@ describe("CodeFiles download", () => {
 			mime: "application/octet-stream",
 			encoding: "none",
 		});
-		const screen = mountDownload(true);
+		const screen = await mountDownload(true);
 		await screen.getByText("a.bin").click();
 		await expect.element(screen.getByTestId("file-download-open")).toBeVisible();
 	});
@@ -657,7 +657,7 @@ describe("CodeFiles Ask about this", () => {
 			textResult("notes.txt", "alpha one\nbeta two\ngamma three\n")
 		);
 		const onask = vi.fn();
-		const screen = render(CodeFiles, { deviceId: "d", workspaceId: "ws", onask });
+		const screen = await render(CodeFiles, { deviceId: "d", workspaceId: "ws", onask });
 		await open(screen, "notes.txt");
 		await expect
 			.poll(() => screen.baseElement.querySelector(".cm-content")?.textContent)

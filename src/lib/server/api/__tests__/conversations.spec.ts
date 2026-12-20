@@ -31,7 +31,7 @@ beforeAll(async () => {
 	await ready;
 }, 30000);
 
-describe.sequential("GET /api/v2/conversations", () => {
+describe("GET /api/v2/conversations", { concurrent: false }, () => {
 	afterEach(async () => {
 		await cleanupTestData();
 	});
@@ -171,7 +171,7 @@ describe.sequential("GET /api/v2/conversations", () => {
 	});
 });
 
-describe.sequential("GET /api/v2/conversations?q= (title search)", () => {
+describe("GET /api/v2/conversations?q= (title search)", { concurrent: false }, () => {
 	afterEach(async () => {
 		await cleanupTestData();
 	});
@@ -337,7 +337,7 @@ describe.sequential("GET /api/v2/conversations?q= (title search)", () => {
 	});
 });
 
-describe.sequential("DELETE /api/v2/conversations", () => {
+describe("DELETE /api/v2/conversations", { concurrent: false }, () => {
 	afterEach(async () => {
 		await cleanupTestData();
 	});

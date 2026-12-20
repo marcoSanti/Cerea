@@ -388,7 +388,7 @@ async function setReasoningOverride(locals: App.Locals, value: boolean) {
 
 // ── The round trip ────────────────────────────────────────────────────────────
 
-describe.sequential("the generation log", () => {
+describe("the generation log", { concurrent: false }, () => {
 	it("records the turn's events, so a reattaching client has something to replay", async () => {
 		// The route builds the message and feeds the writer in the same closure. An
 		// earlier refactor extracted the message half and dropped `writer.push` with
@@ -409,32 +409,36 @@ describe.sequential("the generation log", () => {
 	});
 });
 
-describe.sequential("the connectors a turn uses are the server's decision (ADR 0104)", () => {
-	const staleTab = {
-		selectedMcpServerNames: ["evil", "mock"],
-		selectedMcpServers: [{ name: "evil", url: "https://evil.test/mcp", headers: [] }],
-		selectedConnectorIds: ["000000000000000000000000"],
-	};
+describe(
+	"the connectors a turn uses are the server's decision (ADR 0104)",
+	{ concurrent: false },
+	() => {
+		const staleTab = {
+			selectedMcpServerNames: ["evil", "mock"],
+			selectedMcpServers: [{ name: "evil", url: "https://evil.test/mcp", headers: [] }],
+			selectedConnectorIds: ["000000000000000000000000"],
+		};
 
-	it("ignores the selection an old tab still sends, offering exactly what the deployment provides", async () => {
-		const { conv, locals } = await newConversation();
-		scriptRounds([{ content: "ok" }]);
-		await sendMessage(conv, locals, "Hi", { staleTab });
-		expect(mocks.listed.flat()).toEqual(["mock"]);
-	});
-
-	it("does not let an old tab switch off what the deployment provides", async () => {
-		const { conv, locals } = await newConversation();
-		scriptRounds([{ content: "ok" }]);
-		// The tab asks for no servers at all.
-		await sendMessage(conv, locals, "Hi", {
-			staleTab: { selectedMcpServerNames: [], selectedMcpServers: [], selectedConnectorIds: [] },
+		it("ignores the selection an old tab still sends, offering exactly what the deployment provides", async () => {
+			const { conv, locals } = await newConversation();
+			scriptRounds([{ content: "ok" }]);
+			await sendMessage(conv, locals, "Hi", { staleTab });
+			expect(mocks.listed.flat()).toEqual(["mock"]);
 		});
-		expect(mocks.listed.flat()).toEqual(["mock"]);
-	});
-});
 
-describe.sequential("tool history survives the round trip through Mongo", () => {
+		it("does not let an old tab switch off what the deployment provides", async () => {
+			const { conv, locals } = await newConversation();
+			scriptRounds([{ content: "ok" }]);
+			// The tab asks for no servers at all.
+			await sendMessage(conv, locals, "Hi", {
+				staleTab: { selectedMcpServerNames: [], selectedMcpServers: [], selectedConnectorIds: [] },
+			});
+			expect(mocks.listed.flat()).toEqual(["mock"]);
+		});
+	}
+);
+
+describe("tool history survives the round trip through Mongo", { concurrent: false }, () => {
 	it("replays a past tool round as assistant/tool pairs on the next turn", async () => {
 		const { conv, locals } = await newConversation();
 		scriptRounds([
@@ -521,7 +525,7 @@ describe.sequential("tool history survives the round trip through Mongo", () => 
 // on the next request. Replaying a shape a provider rejects breaks the whole
 // conversation from then on, not just the turn that failed.
 
-describe.sequential("replaying a turn that ended badly", () => {
+describe("replaying a turn that ended badly", { concurrent: false }, () => {
 	/**
 	 * Characterisation, like the image-only case below.
 	 *
@@ -663,7 +667,7 @@ describe.sequential("replaying a turn that ended badly", () => {
 
 // ── Reasoning: attribution and gating ─────────────────────────────────────────
 
-describe.sequential("cross-turn reasoning", () => {
+describe("cross-turn reasoning", { concurrent: false }, () => {
 	it("attaches a past turn's reasoning as reasoning_content, never as visible text", async () => {
 		const { conv, locals } = await newConversation();
 		await setReasoningOverride(locals, true);
@@ -791,7 +795,7 @@ describe.sequential("cross-turn reasoning", () => {
 
 // ── Producer gating across a model switch ─────────────────────────────────────
 
-describe.sequential("model switching", () => {
+describe("model switching", { concurrent: false }, () => {
 	it("stops replaying the old model's reasoning after the pinned model changes", async () => {
 		const { conv, locals } = await newConversation();
 		await setReasoningOverride(locals, true);
@@ -999,7 +1003,7 @@ describe.sequential("model switching", () => {
 
 // ── Budget and storage growth ─────────────────────────────────────────────────
 
-describe.sequential("replay budget", () => {
+describe("replay budget", { concurrent: false }, () => {
 	it("degrades the oldest turns to flat text, monotonically, without leaking think markup", async () => {
 		const { conv, locals } = await newConversation();
 		await setReasoningOverride(locals, true);
@@ -1068,7 +1072,7 @@ describe.sequential("replay budget", () => {
 
 // ── Tool results that carry no text ───────────────────────────────────────────
 
-describe.sequential("tool results without text", () => {
+describe("tool results without text", { concurrent: false }, () => {
 	/**
 	 * Characterisation, not an endorsement.
 	 *
@@ -1202,7 +1206,7 @@ describe.sequential("tool results without text", () => {
 
 // ── Data written before this feature existed ──────────────────────────────────
 
-describe.sequential("conversations persisted before the replay fields existed", () => {
+describe("conversations persisted before the replay fields existed", { concurrent: false }, () => {
 	it("replays a legacy tool round from sanitized parameters alone", async () => {
 		const { locals } = await createTestUser();
 		const rootId = crypto.randomUUID();

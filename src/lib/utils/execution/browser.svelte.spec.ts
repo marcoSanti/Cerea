@@ -9,21 +9,18 @@ import { RUN_TIMEOUT_MS, pyodideBasePath } from "./protocol";
  * are not on the serving origin (the sync step runs with predev/prebuild).
  */
 describe.skipIf(await pyodideAbsent())("execution in the browser", () => {
-	it(
-		"runs python in the worker and captures its output",
-		async () => {
-			const session = getExecutionSession();
-			if (!session) throw new Error("no execution session in the browser");
-			const outcome = await session.run("print('from the browser')\n6 * 7");
-			expect(outcome.ok).toBe(true);
-			expect(outcome.stdout).toContain("from the browser");
-			expect(outcome.result).toBe("42");
-		},
-		{ timeout: 180_000 }
-	);
+	it("runs python in the worker and captures its output", { timeout: 180_000 }, async () => {
+		const session = getExecutionSession();
+		if (!session) throw new Error("no execution session in the browser");
+		const outcome = await session.run("print('from the browser')\n6 * 7");
+		expect(outcome.ok).toBe(true);
+		expect(outcome.stdout).toContain("from the browser");
+		expect(outcome.result).toBe("42");
+	});
 
 	it(
 		"stops runaway code at the wall clock without freezing the tab",
+		{ timeout: 180_000 },
 		async () => {
 			const session = getExecutionSession();
 			if (!session) throw new Error("no execution session in the browser");
@@ -38,8 +35,7 @@ describe.skipIf(await pyodideAbsent())("execution in the browser", () => {
 			const after = await session.run("1 + 1");
 			expect(after.ok).toBe(true);
 			expect(after.result).toBe("2");
-		},
-		{ timeout: 180_000 }
+		}
 	);
 });
 

@@ -3,8 +3,8 @@ import Logo from "./Logo.svelte";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
 
 describe("Logo", () => {
-	it("tile is one square svg, bled to a 400 viewBox, named for screen readers", () => {
-		const { container } = renderWithApp(Logo, { variant: "tile", classNames: "h-8 w-8" });
+	it("tile is one square svg, bled to a 400 viewBox, named for screen readers", async () => {
+		const { container } = await renderWithApp(Logo, { variant: "tile", classNames: "h-8 w-8" });
 		const svgs = container.querySelectorAll("svg.ridge-mark");
 		expect(svgs).toHaveLength(1);
 		expect(svgs[0].getAttribute("viewBox")).toBe("0 0 400 400");
@@ -16,8 +16,8 @@ describe("Logo", () => {
 		expect(container.querySelector("path.ridge")?.getAttribute("stroke-linejoin")).toBe("round");
 	});
 
-	it("default is the open 3:1 ridge, with no background square", () => {
-		const { container } = renderWithApp(Logo, { classNames: "h-9 w-auto" });
+	it("default is the open 3:1 ridge, with no background square", async () => {
+		const { container } = await renderWithApp(Logo, { classNames: "h-9 w-auto" });
 		const svg = container.querySelector("svg.ridge-mark");
 		expect(svg?.getAttribute("width")).toBe("345");
 		expect(svg?.getAttribute("height")).toBe("114");
@@ -25,9 +25,9 @@ describe("Logo", () => {
 		expect(container.querySelector("path.ridge")?.hasAttribute("stroke-width")).toBe(false);
 	});
 
-	it("gives every instance its own gradient id", () => {
-		const a = renderWithApp(Logo, {});
-		const b = renderWithApp(Logo, {});
+	it("gives every instance its own gradient id", async () => {
+		const a = await renderWithApp(Logo, {});
+		const b = await renderWithApp(Logo, {});
 		const idsA = Array.from(a.container.querySelectorAll("linearGradient")).map((g) => g.id);
 		const idsB = Array.from(b.container.querySelectorAll("linearGradient")).map((g) => g.id);
 		expect(idsA).toHaveLength(2);

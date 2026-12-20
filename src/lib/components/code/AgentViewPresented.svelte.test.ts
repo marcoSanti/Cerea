@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { page as browserPage } from "@vitest/browser/context";
+import { page as browserPage } from "vitest/browser";
 import { renderWithApp, unmountRendered } from "$lib/components/__tests__/renderWithApp";
 import AgentView from "./AgentView.svelte";
 import { sidePane } from "$lib/stores/sidePane.svelte";
@@ -227,15 +227,15 @@ beforeEach(async () => {
 	await browserPage.viewport(1280, 800);
 });
 
-afterEach(() => {
-	unmountRendered();
+afterEach(async () => {
+	await unmountRendered();
 	vi.unstubAllGlobals();
 	sidePane.reset();
 });
 
 describe("an agent shows the user a page", () => {
 	it("renders the chat's own artifact card in the transcript", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await arrive(presentedFrames({ note: "Charts are on the second tab." }));
 		const card = screen.getByRole("button", { name: "Open file: Quarterly report" });
 		await expect.element(card).toBeVisible();
@@ -243,17 +243,17 @@ describe("an agent shows the user a page", () => {
 			.element(screen.getByTestId("agent-presented"))
 			.toHaveAttribute("data-kind", "html");
 		// the kind line of the chat's card, then the agent's note
-		await expect.element(card).toHaveTextContent("Web app");
+		await expect.element(card).toMatchTextContent("Web app");
 		await expect
 			.element(screen.getByTestId("agent-presented-note"))
-			.toHaveTextContent("Charts are on the second tab.");
+			.toMatchTextContent("Charts are on the second tab.");
 		// the plain tool row gave way to the card, and the answer after it still reads
 		await expect.element(screen.getByText("Done, have a look.")).toBeVisible();
 		await expect.element(screen.getByText("Shown to you:")).not.toBeInTheDocument();
 	});
 
 	it("opens the chat's panel beside the transcript, in a sandbox with no network and no origin", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await arrive(presentedFrames());
 		await press(screen.getByRole("button", { name: "Open file: Quarterly report" }));
 		await vi.waitFor(() => expect(sidePane.open).toBe(true));
@@ -273,7 +273,7 @@ describe("an agent shows the user a page", () => {
 	});
 
 	it("gets its card when the call arrives live, after the history", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await arrive([]);
 		await expect.element(screen.getByText("Ready when you are")).toBeVisible();
 		fake.live.push(...presentedFrames().slice(3, 5));
@@ -284,15 +284,15 @@ describe("an agent shows the user a page", () => {
 	});
 
 	it("is still there after a reload: the transcript is the computer's, the card is derived from it", async () => {
-		const first = mount();
+		const first = await mount();
 		await arrive(presentedFrames());
 		await expect
 			.element(first.getByRole("button", { name: "Open file: Quarterly report" }))
 			.toBeVisible();
-		unmountRendered();
+		await unmountRendered();
 		fake.release = null;
 		clearTranscripts();
-		const second = mount();
+		const second = await mount();
 		await arrive(presentedFrames());
 		await expect
 			.element(second.getByRole("button", { name: "Open file: Quarterly report" }))
@@ -300,7 +300,7 @@ describe("an agent shows the user a page", () => {
 	});
 
 	it("shows nothing new for a galopin without the showUser capability, and breaks nothing", async () => {
-		const screen = mount(false);
+		const screen = await mount(false);
 		await arrive(presentedFrames());
 		await expect.element(screen.getByText("Done, have a look.")).toBeVisible();
 		expect(screen.getByTestId("agent-presented").elements()).toHaveLength(0);
@@ -309,10 +309,10 @@ describe("an agent shows the user a page", () => {
 
 	it("says when the file is no longer on the computer, and cannot be opened", async () => {
 		fake.files = {};
-		const screen = mount();
+		const screen = await mount();
 		await arrive(presentedFrames());
 		const card = screen.getByRole("button", { name: "Open file: Quarterly report" });
-		await expect.element(card).toHaveTextContent("No longer on the computer");
+		await expect.element(card).toMatchTextContent("No longer on the computer");
 		await expect.element(card).toBeDisabled();
 	});
 
@@ -320,10 +320,10 @@ describe("an agent shows the user a page", () => {
 		fake.files = {
 			"out/report.html": { revision: "r2", text: PAGE.replace("Quarterly", "Annual") },
 		};
-		const screen = mount();
+		const screen = await mount();
 		await arrive(presentedFrames({ revision: "r1" }));
 		const card = screen.getByRole("button", { name: "Open file: Quarterly report" });
-		await expect.element(card).toHaveTextContent("changed since shown");
+		await expect.element(card).toMatchTextContent("changed since shown");
 		await press(card);
 		await expect.element(screen.getByTestId("presented-changed")).toBeVisible();
 		const frame = await vi.waitUntil(() =>
@@ -336,16 +336,16 @@ describe("an agent shows the user a page", () => {
 		const withCss =
 			'<html><head><link rel="stylesheet" href="style.css"></head><body>x</body></html>';
 		fake.files = { "out/report.html": { revision: "r1", text: withCss } };
-		const screen = mount();
+		const screen = await mount();
 		await arrive(presentedFrames());
 		await press(screen.getByRole("button", { name: "Open file: Quarterly report" }));
 		await expect
 			.element(screen.getByTestId("presented-external-files"))
-			.toHaveTextContent("External files referenced by this page are not loaded.");
+			.toMatchTextContent("External files referenced by this page are not loaded.");
 	});
 
 	it("shows no such notice for a self-contained page", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await arrive(presentedFrames());
 		await press(screen.getByRole("button", { name: "Open file: Quarterly report" }));
 		await vi.waitFor(() => expect(sidePane.open).toBe(true));
@@ -357,7 +357,7 @@ describe("an agent shows the user a page", () => {
 describe("an agent shows the user other kinds of file", () => {
 	it("opens a markdown report and a table in the same panel", async () => {
 		fake.files = { "r.md": { revision: "m1", text: "# Findings\n\nAll good." } };
-		const screen = mount();
+		const screen = await mount();
 		await arrive(
 			presentedFrames({ path: "r.md", kind: "markdown", title: "Findings", revision: "m1" })
 		);
@@ -375,12 +375,12 @@ describe("an agent shows the user other kinds of file", () => {
 			})
 		);
 		fake.files = { "out/doc.pdf": { revision: "p1", size: 4 } };
-		const screen = mount();
+		const screen = await mount();
 		await arrive(
 			presentedFrames({ path: "out/doc.pdf", kind: "pdf", title: "Doc", revision: "p1", size: 4 })
 		);
 		await expect.element(screen.getByTestId("file-artifact-card")).toBeVisible();
-		await expect.element(screen.getByTestId("file-artifact-card")).toHaveTextContent("doc.pdf");
+		await expect.element(screen.getByTestId("file-artifact-card")).toMatchTextContent("doc.pdf");
 		// a pdf has no panel here: Open is not offered, Download is
 		await expect.element(screen.getByRole("button", { name: /^Open/ })).not.toBeInTheDocument();
 		await press(screen.getByRole("button", { name: "Download doc.pdf" }));
@@ -389,13 +389,13 @@ describe("an agent shows the user other kinds of file", () => {
 
 	it("says a file card's file is gone", async () => {
 		fake.files = {};
-		const screen = mount();
+		const screen = await mount();
 		await arrive(
 			presentedFrames({ path: "out/doc.pdf", kind: "pdf", title: "Doc", revision: "p1", size: 4 })
 		);
 		await expect
 			.element(screen.getByTestId("file-unavailable"))
-			.toHaveTextContent("This file is no longer on the computer.");
+			.toMatchTextContent("This file is no longer on the computer.");
 		await expect
 			.element(screen.getByRole("button", { name: "Download doc.pdf" }))
 			.not.toBeInTheDocument();
@@ -413,7 +413,7 @@ describe("an agent shows the user other kinds of file", () => {
 			vi.fn(async () => new Response(png))
 		);
 		fake.files = { "out/c.png": { revision: "i1", size: png.length } };
-		const screen = mount();
+		const screen = await mount();
 		await arrive(
 			presentedFrames({
 				path: "out/c.png",
@@ -427,7 +427,7 @@ describe("an agent shows the user other kinds of file", () => {
 	});
 
 	it("takes nothing a machine claims on trust: a path outside the workspace shows no card", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await arrive(presentedFrames({ path: "../secrets.html" }));
 		await expect.element(screen.getByText("Done, have a look.")).toBeVisible();
 		expect(screen.getByTestId("agent-presented").elements()).toHaveLength(0);

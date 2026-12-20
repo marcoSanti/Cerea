@@ -1,6 +1,6 @@
 import AgentReviewSection from "./AgentReviewSection.svelte";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("$env/dynamic/public", () => ({ env: { PUBLIC_APP_NAME: "chat-ui" } }));
@@ -27,7 +27,7 @@ afterEach(() => {
 describe("Administration -> Agents -> Auto-approval (the switch only, ADR 0109)", () => {
 	it("shows the one switch and none of the per-user settings", async () => {
 		stub({ enabled: false, killSwitchOn: false });
-		renderWithApp(AgentReviewSection, {});
+		await renderWithApp(AgentReviewSection, {});
 		await expect.element(page.getByTestId("auto-enabled")).toBeVisible();
 		for (const gone of [
 			"auto-frame-top",
@@ -45,7 +45,7 @@ describe("Administration -> Agents -> Auto-approval (the switch only, ADR 0109)"
 
 	it("saves only { enabled }", async () => {
 		stub({ enabled: false, killSwitchOn: false });
-		renderWithApp(AgentReviewSection, {});
+		await renderWithApp(AgentReviewSection, {});
 		await expect.element(page.getByTestId("auto-save")).toBeDisabled();
 		await page.getByTestId("auto-enabled").click();
 		await page.getByTestId("auto-save").click();
@@ -57,15 +57,15 @@ describe("Administration -> Agents -> Auto-approval (the switch only, ADR 0109)"
 
 	it("says when the deployment kill switch is off", async () => {
 		stub({ enabled: true, killSwitchOn: true });
-		renderWithApp(AgentReviewSection, {});
+		await renderWithApp(AgentReviewSection, {});
 		await expect
 			.element(page.getByTestId("auto-killswitch"))
-			.toHaveTextContent("CHAT_AUTO_PERMISSIONS");
+			.toMatchTextContent("CHAT_AUTO_PERMISSIONS");
 	});
 
 	it("links to the review log page instead of showing the log", async () => {
 		stub({ enabled: true, killSwitchOn: false });
-		renderWithApp(AgentReviewSection, {});
+		await renderWithApp(AgentReviewSection, {});
 		await expect
 			.element(page.getByTestId("auto-log-link"))
 			.toHaveAttribute("href", "/admin/agents/review-log");

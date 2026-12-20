@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { UsageEntry } from "$lib/types/UsageReport";
 
 describe("UsageBar", () => {
-	it("renders a progress bar for an entry with a limit", () => {
+	it("renders a progress bar for an entry with a limit", async () => {
 		const entry: UsageEntry = {
 			label: "Monthly tokens",
 			used: 250,
@@ -12,7 +12,7 @@ describe("UsageBar", () => {
 			unit: "tokens",
 			scope: "user",
 		};
-		const { container } = renderWithApp(UsageBar, { entry });
+		const { container } = await renderWithApp(UsageBar, { entry });
 
 		const bar = container.querySelector('[role="progressbar"]');
 		expect(bar).not.toBeNull();
@@ -23,7 +23,7 @@ describe("UsageBar", () => {
 		expect(container.textContent).toContain("1,000");
 	});
 
-	it("renders 'unknown' rather than a 0% bar when current_value was null", () => {
+	it("renders 'unknown' rather than a 0% bar when current_value was null", async () => {
 		const entry: UsageEntry = {
 			label: "Team requests",
 			used: 0,
@@ -32,7 +32,7 @@ describe("UsageBar", () => {
 			scope: "group",
 			unknown: true,
 		};
-		const { container } = renderWithApp(UsageBar, { entry });
+		const { container } = await renderWithApp(UsageBar, { entry });
 
 		const bar = container.querySelector('[role="progressbar"]');
 		expect(bar?.getAttribute("aria-valuenow")).toBeNull();
@@ -41,7 +41,7 @@ describe("UsageBar", () => {
 		expect(container.textContent).not.toContain("0 /");
 	});
 
-	it("renders a shared budget as text only: the rule is named, no numbers and no bar", () => {
+	it("renders a shared budget as text only: the rule is named, no numbers and no bar", async () => {
 		// An aggregate group rule or a global rule: the server sends the
 		// existence of the limit, never its figures, so there is nothing to
 		// key a bar off. Rendered as a statement, never "NaN".
@@ -51,7 +51,7 @@ describe("UsageBar", () => {
 			scope: "group",
 			noFigures: true,
 		};
-		const { container } = renderWithApp(UsageBar, { entry });
+		const { container } = await renderWithApp(UsageBar, { entry });
 
 		expect(container.querySelector('[role="progressbar"]')).toBeNull();
 		expect(container.textContent).toContain("Team requests");
@@ -61,7 +61,7 @@ describe("UsageBar", () => {
 		expect(container.textContent).not.toMatch(/0/);
 	});
 
-	it("renders a plain stat, no progress bar, when there is no limit", () => {
+	it("renders a plain stat, no progress bar, when there is no limit", async () => {
 		const entry: UsageEntry = {
 			label: "You — spend",
 			used: 3.5,
@@ -69,7 +69,7 @@ describe("UsageBar", () => {
 			scope: "user",
 			period: "per day",
 		};
-		const { container } = renderWithApp(UsageBar, { entry });
+		const { container } = await renderWithApp(UsageBar, { entry });
 
 		expect(container.querySelector('[role="progressbar"]')).toBeNull();
 		expect(container.textContent).toContain("You — spend");

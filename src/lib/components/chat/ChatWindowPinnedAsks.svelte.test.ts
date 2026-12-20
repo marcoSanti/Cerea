@@ -2,7 +2,7 @@ import ChatWindow from "./ChatWindow.svelte";
 import { renderWithApp } from "../__tests__/renderWithApp";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { writable } from "svelte/store";
-import { page as browserPage } from "@vitest/browser/context";
+import { page as browserPage } from "vitest/browser";
 import { CONVERSATIONS_CONTEXT_KEY } from "$lib/stores/conversations.svelte";
 import { sidePane } from "$lib/stores/sidePane.svelte";
 import { codeDeviceList } from "$lib/stores/codeDeviceList.svelte";
@@ -174,7 +174,7 @@ const items = () => [...document.body.querySelectorAll('[data-testid="needs-you-
 describe("asks pinned above the composer", () => {
 	it("shows the asks of the sessions this chat started, expanded, and answers inline", async () => {
 		await browserPage.viewport(1200, 800);
-		mount([sessionUpdate]);
+		await mount([sessionUpdate]);
 		await vi.waitFor(() => expect(pinned()).not.toBeNull());
 		// Only this chat's session, already open.
 		expect(items()).toHaveLength(1);
@@ -196,13 +196,17 @@ describe("asks pinned above the composer", () => {
 
 	it("takes those asks out of the app-wide bar: one question once per screen", async () => {
 		await browserPage.viewport(1200, 800);
-		renderWithApp(NeedsYouShell, { enabled: true }, { page: { route: { id: "/" }, data: {} } });
+		await renderWithApp(
+			NeedsYouShell,
+			{ enabled: true },
+			{ page: { route: { id: "/" }, data: {} } }
+		);
 		await vi.waitFor(() =>
 			expect(
 				document.body.querySelector('[data-testid="needs-you-inbox"]')?.textContent ?? ""
 			).toContain("2 waiting for you")
 		);
-		mount([sessionUpdate]);
+		await mount([sessionUpdate]);
 		await vi.waitFor(() => expect(pinned()).not.toBeNull());
 		await vi.waitFor(() =>
 			expect(
@@ -213,11 +217,11 @@ describe("asks pinned above the composer", () => {
 
 	it("is not drawn for a chat with no agent session, nor without /code", async () => {
 		await browserPage.viewport(1200, 800);
-		const plain = mount([]);
+		const plain = await mount([]);
 		await new Promise((resolve) => setTimeout(resolve, 150));
 		expect(pinned()).toBeNull();
 		plain.unmount();
-		mount([sessionUpdate], false);
+		await mount([sessionUpdate], false);
 		await new Promise((resolve) => setTimeout(resolve, 150));
 		expect(pinned()).toBeNull();
 	});

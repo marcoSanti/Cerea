@@ -8,7 +8,7 @@ import ArtifactCard from "./ArtifactCard.svelte";
 import ArtifactPanel from "./ArtifactPanel.svelte";
 import { renderWithApp } from "../__tests__/renderWithApp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { page as browserPage } from "@vitest/browser/context";
+import { page as browserPage } from "vitest/browser";
 import { sidePane } from "$lib/stores/sidePane.svelte";
 import { collectArtifacts, type ArtifactRegistry } from "$lib/utils/artifacts";
 import type { ArtifactEdit } from "$lib/types/Message";
@@ -79,7 +79,7 @@ function modelCard(registry: ArtifactRegistry, type = "markdown") {
 
 describe("the user's edit as a card", () => {
 	it("says what was edited and which version it made", async () => {
-		const screen = renderWithApp(
+		const screen = await renderWithApp(
 			ArtifactEditCard,
 			{ messageId: "m1", edit },
 			context(registryOf())
@@ -90,7 +90,7 @@ describe("the user's edit as a card", () => {
 
 	it("opens the latest version", async () => {
 		sidePane.openArtifact("notes", 1);
-		const screen = renderWithApp(
+		const screen = await renderWithApp(
 			ArtifactEditCard,
 			{ messageId: "m1", edit },
 			context(registryOf())
@@ -102,7 +102,7 @@ describe("the user's edit as a card", () => {
 	});
 
 	it("is a table's too", async () => {
-		const screen = renderWithApp(
+		const screen = await renderWithApp(
 			ArtifactEditCard,
 			{ messageId: "m1", edit },
 			context(registryOf("table"))
@@ -111,7 +111,7 @@ describe("the user's edit as a card", () => {
 	});
 
 	it("says when the version was deleted and links to the current one", async () => {
-		const screen = renderWithApp(
+		const screen = await renderWithApp(
 			ArtifactEditCard,
 			{ messageId: "m1", edit },
 			context(registryOf("markdown", new Set(["m1:edit:e1"])))
@@ -123,7 +123,7 @@ describe("the user's edit as a card", () => {
 	});
 
 	it("shows nothing for an edit that made no version", async () => {
-		const screen = renderWithApp(
+		const screen = await renderWithApp(
 			ArtifactEditCard,
 			{ messageId: "m1", edit: { ...edit, id: "other" } },
 			context(registryOf())
@@ -134,7 +134,7 @@ describe("the user's edit as a card", () => {
 
 describe("the assistant's card", () => {
 	it("says a newer version exists and opens the latest, not its own", async () => {
-		const screen = modelCard(registryOf());
+		const screen = await modelCard(registryOf());
 		await expect.element(screen.getByTestId("artifact-card-newer")).toBeVisible();
 		await screen.getByRole("button", { name: /Open file: Meeting notes/ }).click();
 		expect(sidePane.identifier).toBe("notes");
@@ -142,7 +142,7 @@ describe("the assistant's card", () => {
 	});
 
 	it("a table's card does the same", async () => {
-		const screen = modelCard(registryOf("table"), "table");
+		const screen = await modelCard(registryOf("table"), "table");
 		await expect.element(screen.getByTestId("artifact-card-newer")).toBeVisible();
 		await screen.getByRole("button", { name: /Open file: Meeting notes/ }).click();
 		expect(sidePane.version).toBeNull();
@@ -152,7 +152,7 @@ describe("the assistant's card", () => {
 		const registry = collectArtifacts([
 			{ id: "m1", from: "assistant" as const, content: tag("markdown", "# one") },
 		]);
-		const screen = modelCard(registry);
+		const screen = await modelCard(registry);
 		expect(screen.getByTestId("artifact-card-newer").query()).toBeNull();
 	});
 
@@ -161,7 +161,7 @@ describe("the assistant's card", () => {
 			{ id: "m1", from: "assistant" as const, content: tag("html", "<p>one</p>") },
 			{ id: "m2", from: "assistant" as const, content: tag("html", "<p>two</p>") },
 		]);
-		const screen = modelCard(registry, "html");
+		const screen = await modelCard(registry, "html");
 		expect(screen.getByTestId("artifact-card-newer").query()).toBeNull();
 		await screen.getByRole("button", { name: /Open file: Meeting notes/ }).click();
 		expect(sidePane.version).toBe(1);
@@ -186,14 +186,14 @@ describe("the pane", () => {
 
 	it("opens the latest version editable", async () => {
 		sidePane.openArtifact("notes");
-		const screen = panel(registryOf());
+		const screen = await panel(registryOf());
 		await expect.element(screen.getByTestId("artifact-edit-button")).toBeVisible();
 		expect(screen.getByTestId("newer-version-note").query()).toBeNull();
 	});
 
 	it("an older version is read-only and links to the newer one", async () => {
 		sidePane.openArtifact("notes", 1);
-		const screen = panel(registryOf());
+		const screen = await panel(registryOf());
 		await expect.element(screen.getByTestId("newer-version-note")).toBeVisible();
 		await expect.element(screen.getByText("A newer version exists.")).toBeVisible();
 		expect(screen.getByTestId("artifact-edit-button").query()).toBeNull();
@@ -205,7 +205,7 @@ describe("the pane", () => {
 
 	it("says it for a table too", async () => {
 		sidePane.openArtifact("notes", 1);
-		const screen = panel(registryOf("table"));
+		const screen = await panel(registryOf("table"));
 		await expect.element(screen.getByTestId("newer-version-note")).toBeVisible();
 	});
 });

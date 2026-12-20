@@ -1,6 +1,6 @@
 /** Knowledge bases, in the pseudo-locale: the list, the form and one base. */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 
 import KnowledgeManager from "./KnowledgeManager.svelte";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
@@ -75,7 +75,7 @@ describe("Knowledge bases, in the pseudo-locale", () => {
 	it("renders the list from the catalogue", async () => {
 		usePseudoLocale();
 		stub();
-		renderWithApp(KnowledgeManager, {});
+		await renderWithApp(KnowledgeManager, {});
 		await expect.element(page.getByText("Team handbook")).toBeVisible();
 		expect(unbracketedWords(ALLOWED)).toEqual([]);
 	});
@@ -83,7 +83,7 @@ describe("Knowledge bases, in the pseudo-locale", () => {
 	it("renders the creation form from the catalogue", async () => {
 		usePseudoLocale();
 		stub();
-		renderWithApp(KnowledgeManager, {});
+		await renderWithApp(KnowledgeManager, {});
 		await expect.element(page.getByText("Team handbook")).toBeVisible();
 		const create = [...document.querySelectorAll("button")].find((b) =>
 			b.textContent?.includes(m["knowledge.manager.new"]({}, { locale: "en-XA" }))
@@ -98,7 +98,7 @@ describe("Knowledge bases, in the pseudo-locale", () => {
 	it("renders one base, with its documents, from the catalogue", async () => {
 		usePseudoLocale();
 		stub();
-		renderWithApp(KnowledgeManager, { initialId: ID });
+		await renderWithApp(KnowledgeManager, { initialId: ID });
 		await expect.element(page.getByText("policy.pdf")).toBeVisible();
 		expect(unbracketedWords(ALLOWED)).toEqual([]);
 	});
@@ -108,7 +108,7 @@ describe("Knowledge base cards", () => {
 	it("do not show the embedding model's id", async () => {
 		useEnglish();
 		stub();
-		renderWithApp(KnowledgeManager, {});
+		await renderWithApp(KnowledgeManager, {});
 		await expect.element(page.getByText("Team handbook")).toBeVisible();
 		expect(document.body.textContent).not.toContain("embed-1");
 	});

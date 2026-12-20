@@ -4,7 +4,7 @@
  * giving way.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 
 import SkillsManager from "./SkillsManager.svelte";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
@@ -34,7 +34,7 @@ beforeEach(async () => {
 			})
 		)
 	);
-	renderWithApp(SkillsManager, {});
+	await renderWithApp(SkillsManager, {});
 });
 
 afterEach(() => {

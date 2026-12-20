@@ -4,7 +4,7 @@
  * words per line, and "Remembered for you" broke onto two lines.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 import { writable } from "svelte/store";
 
 import MemoryManager from "./MemoryManager.svelte";
@@ -34,7 +34,7 @@ beforeEach(async () => {
 			})
 		)
 	);
-	renderWithApp(MemoryManager, {}, {
+	await renderWithApp(MemoryManager, {}, {
 		context: new Map<unknown, unknown>([["settings", writable({ memoryEnabled: true })]]),
 	} as never);
 });

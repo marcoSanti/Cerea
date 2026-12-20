@@ -4,7 +4,7 @@
  * project's documents route. A replaced file offers no undo: the old text is gone.
  */
 import { describe, expect, it, afterEach, vi } from "vitest";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 
 import MemoryCard from "./MemoryCard.svelte";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
@@ -32,7 +32,7 @@ afterEach(() => {
 
 describe("MemoryCard, project files", () => {
 	it("shows an added file with a link to the project's files", async () => {
-		renderWithApp(MemoryCard, { update: update("file_added") });
+		await renderWithApp(MemoryCard, { update: update("file_added") });
 		await vi.waitFor(() => expect(shown("Added to project files")).toBe(true));
 		expect(shown("Decision record.md")).toBe(true);
 		expect(
@@ -43,7 +43,7 @@ describe("MemoryCard, project files", () => {
 	it("removes an added file through the project's documents route", async () => {
 		const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
 		vi.stubGlobal("fetch", fetchMock);
-		renderWithApp(MemoryCard, { update: update("file_added") });
+		await renderWithApp(MemoryCard, { update: update("file_added") });
 		await vi.waitFor(() => expect(shown("Added to project files")).toBe(true));
 		await page.getByRole("button", { name: "Remove" }).click();
 		await vi.waitFor(() => expect(shown("removed")).toBe(true));
@@ -54,7 +54,7 @@ describe("MemoryCard, project files", () => {
 	});
 
 	it("offers no remove for a replaced file", async () => {
-		renderWithApp(MemoryCard, { update: update("file_replaced") });
+		await renderWithApp(MemoryCard, { update: update("file_replaced") });
 		await vi.waitFor(() => expect(shown("Updated project file")).toBe(true));
 		expect(page.getByRole("button", { name: "Remove" }).elements()).toHaveLength(0);
 		expect(document.querySelector(`a[href*="/projects/${PROJECT}"]`)).not.toBeNull();
@@ -76,7 +76,7 @@ describe("MemoryCard, knowledge base files", () => {
 	});
 
 	it("names the base and the source, and links to the base's page", async () => {
-		renderWithApp(MemoryCard, { update: inBase("file_added") });
+		await renderWithApp(MemoryCard, { update: inBase("file_added") });
 		await vi.waitFor(() => expect(shown("Added to Field notes")).toBe(true));
 		expect(shown("Heron survey.md")).toBe(true);
 		expect(shown("from example.org")).toBe(true);
@@ -86,7 +86,7 @@ describe("MemoryCard, knowledge base files", () => {
 	it("removes an added file through the knowledge base's own route", async () => {
 		const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
 		vi.stubGlobal("fetch", fetchMock);
-		renderWithApp(MemoryCard, { update: inBase("file_added") });
+		await renderWithApp(MemoryCard, { update: inBase("file_added") });
 		await vi.waitFor(() => expect(shown("Added to Field notes")).toBe(true));
 		await page.getByRole("button", { name: "Remove" }).click();
 		await vi.waitFor(() => expect(shown("removed")).toBe(true));

@@ -1,13 +1,13 @@
 /** The document reader selector: the gateway's reader models, the default, plain text for a member. */
 import { describe, expect, it, vi } from "vitest";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 
 import DocumentReaderPicker from "./DocumentReaderPicker.svelte";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
 
 describe("DocumentReaderPicker", () => {
 	it("labels the default with the reader it resolves to and lists the models as given", async () => {
-		renderWithApp(DocumentReaderPicker, {
+		await renderWithApp(DocumentReaderPicker, {
 			models: ["markitdown", "markitdown-ocr", "docling", "mistral-ocr"],
 			defaultReader: "markitdown",
 		});
@@ -19,13 +19,13 @@ describe("DocumentReaderPicker", () => {
 	});
 
 	it("says plain Default when no default reader resolves", async () => {
-		renderWithApp(DocumentReaderPicker, { models: ["docling"], defaultReader: null });
+		await renderWithApp(DocumentReaderPicker, { models: ["docling"], defaultReader: null });
 		await expect.element(page.getByRole("combobox")).toHaveDisplayValue("Default");
 	});
 
 	it('reports the choice as it is made, and "" for the default', async () => {
 		const onchange = vi.fn();
-		renderWithApp(DocumentReaderPicker, {
+		await renderWithApp(DocumentReaderPicker, {
 			models: ["markitdown", "docling"],
 			defaultReader: "markitdown",
 			onchange,
@@ -37,7 +37,7 @@ describe("DocumentReaderPicker", () => {
 	});
 
 	it("shows a reader chosen earlier that the viewer cannot list as itself, not Default", async () => {
-		renderWithApp(DocumentReaderPicker, {
+		await renderWithApp(DocumentReaderPicker, {
 			models: ["markitdown"],
 			defaultReader: "markitdown",
 			value: "private-ocr",
@@ -46,7 +46,7 @@ describe("DocumentReaderPicker", () => {
 	});
 
 	it("shows text only, no select, to a member who may not change it", async () => {
-		renderWithApp(DocumentReaderPicker, {
+		await renderWithApp(DocumentReaderPicker, {
 			models: ["markitdown", "docling"],
 			defaultReader: "markitdown",
 			value: "docling",

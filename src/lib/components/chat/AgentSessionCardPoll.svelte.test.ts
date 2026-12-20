@@ -68,17 +68,19 @@ describe("three agent cards in one chat", () => {
 		// Only the interval and the clock are faked, so the mounts and the element
 		// polling below still run on real time.
 		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
-		const screens = ids.map((id) =>
-			renderWithApp(
-				AgentSessionCard,
-				{ update: update(id) },
-				{ page: { data: { codeAgentsEnabled: true } } }
+		const screens = await Promise.all(
+			ids.map((id) =>
+				renderWithApp(
+					AgentSessionCard,
+					{ update: update(id) },
+					{ page: { data: { codeAgentsEnabled: true } } }
+				)
 			)
 		);
 		for (const i of ids.keys()) {
 			await expect
 				.element(screens[0].getByTestId("agent-session-state").nth(i))
-				.toHaveTextContent("Working");
+				.toMatchTextContent("Working");
 		}
 		apiMock.listAgents.mockClear();
 		apiMock.listDevices.mockClear();

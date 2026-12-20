@@ -52,7 +52,7 @@ describe("Composer, in the pseudo-locale", () => {
 		const host = document.createElement("div");
 		host.id = "app";
 		document.body.appendChild(host);
-		renderWithApp(
+		await renderWithApp(
 			ChatInput,
 			{ knowledgeBases: [], mimeTypes: ["text/plain", "image/png"] },
 			{

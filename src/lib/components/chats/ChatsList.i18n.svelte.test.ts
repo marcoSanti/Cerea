@@ -34,7 +34,7 @@ describe("Chats list, in the pseudo-locale", () => {
 	});
 
 	it("renders every word from the catalogue", async () => {
-		const screen = renderWithApp(ChatsList, {} as never);
+		const screen = await renderWithApp(ChatsList, {} as never);
 		const heading = m["chat.list.title"]({}, { locale: "en-XA" });
 		expect(heading).toMatch(/^\[.+\]$/);
 		await expect.element(screen.getByRole("heading", { name: heading })).toBeVisible();

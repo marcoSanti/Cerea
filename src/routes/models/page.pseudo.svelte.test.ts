@@ -1,6 +1,6 @@
 /** The models page in the pseudo-locale. */
 import { afterEach, describe, expect, it } from "vitest";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 import { writable } from "svelte/store";
 
 import ModelsPage from "./+page.svelte";
@@ -25,7 +25,7 @@ describe("Models page, in the pseudo-locale", () => {
 			toolsOverrides: {},
 			multimodalOverrides: {},
 		});
-		renderWithApp(
+		await renderWithApp(
 			ModelsPage,
 			{
 				data: {

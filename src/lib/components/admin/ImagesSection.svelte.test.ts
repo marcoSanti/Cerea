@@ -1,6 +1,6 @@
 import ImagesSection from "./ImagesSection.svelte";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("$env/dynamic/public", () => ({ env: { PUBLIC_APP_NAME: "chat-ui" } }));
@@ -41,14 +41,14 @@ afterEach(() => {
 describe("Administration -> Assistant -> Images", () => {
 	it("shows the model in use, the choices and whether the account can use it", async () => {
 		stub();
-		renderWithApp(ImagesSection, {});
+		await renderWithApp(ImagesSection, {});
 		await expect.element(page.getByRole("heading", { name: "Images" })).toBeVisible();
 		await expect
 			.element(page.getByTestId("images-model-state"))
-			.toHaveTextContent("flux-2-klein-4b");
+			.toMatchTextContent("flux-2-klein-4b");
 		await expect
 			.element(page.getByTestId("images-account-state"))
-			.toHaveTextContent("Available to your account: yes");
+			.toMatchTextContent("Available to your account: yes");
 		await expect.element(page.getByRole("option", { name: "z-image-turbo" })).toBeInTheDocument();
 	});
 
@@ -60,18 +60,18 @@ describe("Administration -> Assistant -> Images", () => {
 			account_available: false,
 			account_reason: "no_model",
 		});
-		renderWithApp(ImagesSection, {});
+		await renderWithApp(ImagesSection, {});
 		await expect
 			.element(page.getByTestId("images-model-state"))
-			.toHaveTextContent(/no image model/i);
+			.toMatchTextContent(/no image model/i);
 		await expect
 			.element(page.getByTestId("images-account-state"))
-			.toHaveTextContent("Available to your account: no");
+			.toMatchTextContent("Available to your account: no");
 	});
 
 	it("saves the chosen model and the approval switch in one PUT", async () => {
 		stub();
-		renderWithApp(ImagesSection, {});
+		await renderWithApp(ImagesSection, {});
 		await expect.element(page.getByTestId("image-ask-first")).toBeVisible();
 		await page.getByTestId("image-model").selectOptions("z-image-turbo");
 		await page.getByTestId("image-ask-first").click();
@@ -87,7 +87,7 @@ describe("Administration -> Assistant -> Images", () => {
 
 	it("keeps Save off until something changes", async () => {
 		stub();
-		renderWithApp(ImagesSection, {});
+		await renderWithApp(ImagesSection, {});
 		await expect.element(page.getByTestId("save-images")).toBeDisabled();
 	});
 });

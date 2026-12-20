@@ -65,7 +65,7 @@ describe("Connectors, in the pseudo-locale", () => {
 	});
 
 	it("renders every word from the catalogue", async () => {
-		const screen = renderWithApp(MCPServerManager);
+		const screen = await renderWithApp(MCPServerManager);
 		const heading = m["mcp.connectors.yours"]({ count: 2 }, { locale: "en-XA" });
 		expect(heading).toMatch(/^\[.+\]$/);
 		await expect.element(screen.getByText(heading)).toBeVisible();
