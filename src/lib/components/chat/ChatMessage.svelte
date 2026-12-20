@@ -103,7 +103,7 @@
 	import { setMessageRunContext } from "#lib/utils/execution/messageContext.ts";
 	import NestedToolCalls from "./NestedToolCalls.svelte";
 	import { nestedToolUuids } from "#lib/utils/nestedToolCalls.ts";
-	import { isCodeExecutionDisabled } from "#lib/utils/execution/codeExecutionDisabled.ts";
+	import { areCodeFencesInert } from "#lib/utils/execution/codeExecutionDisabled.ts";
 	import { runFiles } from "#lib/stores/runFiles.svelte.ts";
 	import ImageLightbox from "./ImageLightbox.svelte";
 	import CollapsibleUserText from "./CollapsibleUserText.svelte";
@@ -245,7 +245,7 @@
 	const convId = $derived(conversationId ?? page.params.id ?? "");
 	// The coding-agent transcript sets this (see AgentView/SubagentCard): its
 	// python fences render as inert text, never auto-run.
-	const codeExecutionDisabled = isCodeExecutionDisabled();
+	const codeExecutionDisabled = areCodeFencesInert();
 	const codeAutorun = $derived(message.from === "assistant" && !codeExecutionDisabled);
 
 	// What a code block in this message needs to keep the files its run

@@ -12,6 +12,7 @@ import {
 	type MessageRunContext,
 } from "#lib/utils/execution/messageContext.ts";
 import { CODE_EXECUTION_DISABLED } from "#lib/utils/execution/codeExecutionDisabled.ts";
+import { setClientCodeFencesRun } from "#lib/utils/execution/backend.svelte.ts";
 
 /**
  * The real runs store is exercised; only the worker session underneath is a
@@ -432,6 +433,31 @@ describe("CodeBlock with code execution disabled (the agent transcript)", () => 
 		// Drain the run: the pending queue is shared within this file.
 		sessionMock.settleNext(outcome({ stdout: "" }));
 		await tick();
+	});
+});
+
+describe("CodeBlock where execute_code is offered (codeFencesRun false)", () => {
+	afterEach(() => setClientCodeFencesRun(true));
+
+	it("never auto-runs a python fence and offers no Run button, but stays copyable", async () => {
+		setClientCodeFencesRun(false);
+		const rawCode = "print('tool-offered')";
+		const screen = await render(CodeBlock, {
+			code: rawCode,
+			rawCode,
+			loading: true,
+			messageLoading: true,
+			language: "python",
+			autorun: true,
+		} as never);
+		await tick();
+		await screen.rerender({ loading: false, messageLoading: false });
+		await tick();
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		expect(sessionMock.run).not.toHaveBeenCalledWith(rawCode);
+		expect(screen.baseElement.querySelector('button[aria-label="Run code"]')).toBeNull();
+		expect(screen.baseElement.querySelector("pre")).not.toBeNull();
+		expect(screen.baseElement.querySelector('button[title="Copy to clipboard"]')).not.toBeNull();
 	});
 });
 

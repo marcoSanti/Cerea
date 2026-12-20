@@ -17,7 +17,7 @@
 	import { CODE_PILL_BUTTON, CODE_ICON_BUTTON } from "./codeChrome";
 	import { chatRunKey } from "#lib/utils/execution/keys.ts";
 	import { getRunsStore, type RunState } from "#lib/utils/execution/runs.svelte.ts";
-	import { isCodeExecutionDisabled } from "#lib/utils/execution/codeExecutionDisabled.ts";
+	import { areCodeFencesInert } from "#lib/utils/execution/codeExecutionDisabled.ts";
 	import { base } from "#lib/utils/base.ts";
 	import { getMessageRunContext } from "#lib/utils/execution/messageContext.ts";
 	import {
@@ -140,10 +140,11 @@
 
 	// ----- execution -----
 	// Under the agent transcript's no-execution flag (see AgentView,
-	// SubagentCard) the block is not runnable at all: no Run button, no
-	// auto-run, no seen-streaming mark — exactly like a non-Python fence,
-	// still highlighted and copyable.
-	const codeExecutionDisabled = isCodeExecutionDisabled();
+	// SubagentCard), and wherever the deployment offers `execute_code` (code
+	// runs through the tool there; see `areCodeFencesInert`), the block is
+	// not runnable at all: no Run button, no auto-run, no seen-streaming
+	// mark — exactly like a non-Python fence, still highlighted and copyable.
+	const codeExecutionDisabled = areCodeFencesInert();
 	const PYTHON_LANGUAGES = new Set(["python", "py", "python3", "ipython"]);
 	let runnable = $derived(
 		// A titled block is a file deliverable, never a program to run — even

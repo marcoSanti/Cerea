@@ -1,5 +1,5 @@
 import { getContext, setContext } from "svelte";
-import { browserExecutionEnabled } from "./backend.svelte";
+import { browserExecutionEnabled, codeFencesRunEnabled } from "./backend.svelte";
 
 /**
  * Whether Python fences on this surface may execute in the browser sandbox.
@@ -32,5 +32,18 @@ export function setCodeExecutionDisabled(): void {
 export function isCodeExecutionDisabled(): boolean {
 	return (
 		getContext<boolean | undefined>(CODE_EXECUTION_DISABLED) === true || !browserExecutionEnabled()
+	);
+}
+
+/**
+ * Whether Python fences in a chat message are only shown: no auto-run, no Run button. True under a
+ * no-execution surface (the agent transcript) and wherever the deployment offers `execute_code`
+ * (code runs through the tool there, and a fence quoting code the model already ran would run it a
+ * second time, without the tool's context). Unlike `isCodeExecutionDisabled` this does not stop
+ * the page from hosting runs: `CodeExecutionCard` keeps parking `execute_code` runs here.
+ */
+export function areCodeFencesInert(): boolean {
+	return (
+		getContext<boolean | undefined>(CODE_EXECUTION_DISABLED) === true || !codeFencesRunEnabled()
 	);
 }

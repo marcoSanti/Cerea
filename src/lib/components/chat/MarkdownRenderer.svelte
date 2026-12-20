@@ -19,7 +19,7 @@
 	import MarkdownBlock from "./MarkdownBlock.svelte";
 	import { browser } from "$app/env";
 	import { getRunsStore } from "#lib/utils/execution/runs.svelte.ts";
-	import { isCodeExecutionDisabled } from "#lib/utils/execution/codeExecutionDisabled.ts";
+	import { areCodeFencesInert } from "#lib/utils/execution/codeExecutionDisabled.ts";
 	import { chatRunKey } from "#lib/utils/execution/keys.ts";
 	import { getMessageRunContext } from "#lib/utils/execution/messageContext.ts";
 
@@ -75,7 +75,7 @@
 	const messageRun = getMessageRunContext();
 	// The agent transcript never executes: leave no seen-streaming marks for
 	// a block that must stay inert.
-	const codeExecutionDisabled = isCodeExecutionDisabled();
+	const codeExecutionDisabled = areCodeFencesInert();
 
 	// Mark every closed fence in `content` as "seen live" right here, in the
 	// same effect (so the same reactive tick) that captures `loading` for

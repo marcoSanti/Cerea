@@ -16,7 +16,10 @@
 	import { initWithServers } from "#lib/stores/mcpServers.ts";
 	import { getExecutionSession } from "#lib/utils/execution/runtime.ts";
 	import { pypiInstallEffective } from "#lib/utils/execution/pypiInstall.ts";
-	import { setClientExecutionBackend } from "#lib/utils/execution/backend.svelte.ts";
+	import {
+		setClientCodeFencesRun,
+		setClientExecutionBackend,
+	} from "#lib/utils/execution/backend.svelte.ts";
 	import { runTimeoutMsFromSeconds } from "#lib/utils/execution/protocol.ts";
 
 	import Toast from "#lib/components/Toast.svelte";
@@ -171,8 +174,10 @@
 
 	// Where code runs, before any child decides whether to run, resume or hint.
 	setClientExecutionBackend(data.codeExecution);
+	setClientCodeFencesRun(data.codeFencesRun);
 	$effect(() => {
 		setClientExecutionBackend(data.codeExecution);
+		setClientCodeFencesRun(data.codeFencesRun);
 	});
 
 	const settings = createSettingsStore(data.settings);

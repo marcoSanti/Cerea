@@ -18,6 +18,25 @@ export function clientExecutionBackend(): ClientExecutionBackend {
 	return backend;
 }
 
+let fencesRun = $state(true);
+
+/**
+ * Set from the layout data (`codeFencesRun`): whether Python code blocks in chat messages run in
+ * this browser. The server derives it (`chatFencesRun`): only where the browser is the backend and
+ * `execute_code` is not offered. Absent reads as true, the behaviour before the flag existed.
+ */
+export function setClientCodeFencesRun(value: unknown): void {
+	fencesRun = value !== false;
+}
+
+/**
+ * Whether Python fences in chat messages run here (auto-run, Run button). False wherever the
+ * `execute_code` tool is offered, and wherever the browser is not the backend.
+ */
+export function codeFencesRunEnabled(): boolean {
+	return backend === "browser" && fencesRun;
+}
+
 /** Whether code runs in this browser: the one switch for browser-side execution. */
 export function browserExecutionEnabled(): boolean {
 	return backend === "browser";

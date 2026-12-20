@@ -14,17 +14,20 @@ import { sandboxHealthKnown, sandboxUsable } from "./sandboxHealth";
  *
  * - `browser` (the default): the signed-in person's own Pyodide sandbox. The
  *   turn parks on the page (`parkedCalls`, kind `code`) and the page posts the
- *   outcome back. Python fences run automatically in the same sandbox.
+ *   outcome back. Python fences run automatically in the same sandbox, but only where the
+ *   `execute_code` tool is not offered (`chatFencesRun`).
  * - `server`: the `execute_code` tool runs in a gVisor sandbox the sandbox manager leases to the
  *   conversation (ADR 0115, `serverBackend.ts`). Chosen only where `SANDBOX` is on and the manager
- *   answers; otherwise it is the browser backend, and that is logged. Python fences still run in
- *   the person's browser.
+ *   answers; otherwise it is the browser backend, and that is logged. Python fences do not run
+ *   (`chatFencesRun`).
  * - `off`: no code execution at all: no `execute_code` tool, no auto-run
  *   fences, no Run button, no execution wording in the system prompt.
  *
  * Mapping from the older flag: `CHAT_CODE_EXECUTION` unset means `browser`, and
  * `CHAT_CODE_TOOL_ENABLED` keeps its meaning inside it (the `execute_code` tool
- * is offered only when it is `true`; fences run either way). `off` wins over it.
+ * is offered only when it is `true`). `off` wins over it. Python fences in chat run in the
+ * person's browser only where the tool is not offered (`chatFencesRun`): where it is, code runs
+ * through the tool, and a fence quoting code the model already ran must not run a second time.
  */
 export type ExecutionBackendSetting = "browser" | "server" | "off";
 
@@ -132,6 +135,18 @@ export interface ExecutionBackend {
 		executionId: string,
 		outcome: CodeExecutionOutcome
 	): Promise<ResolveResult>;
+}
+
+/**
+ * Whether Python fences in a chat message run in the person's browser (auto-run and the Run
+ * button). Only where code runs in the browser and `execute_code` is not offered: there a fence is
+ * the only way to run code in chat. Wherever the tool is offered, code runs through it and a fence
+ * is only shown (a model that quotes the snippet it just ran would otherwise run it again, here
+ * without the `tools` object code mode gives it). The execution prompt and the client flag
+ * (`codeFencesRun` in the feature flags) both read this, so they cannot disagree.
+ */
+export function chatFencesRun(backend: ExecutionBackend = executionBackend()): boolean {
+	return backend.kind === "browser" && !backend.toolOffered();
 }
 
 /** The setting as configured, with unknown values read as the default. */

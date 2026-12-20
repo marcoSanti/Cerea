@@ -170,6 +170,35 @@ describe("execution prompt", () => {
 		);
 	});
 
+	it("says code blocks are only shown where they do not run (execute_code offered)", () => {
+		for (const kind of ["browser", "server"] as const) {
+			const shown = executionSystemPrompt(undefined, kind, false);
+			expect(shown).toContain("execute_code is the only way code runs");
+			expect(shown).toContain("only shown, never run");
+			expect(shown).toContain("Do not paste code you already ran");
+			// Nothing claims blocks run, and the file section no longer says a plain block runs.
+			expect(shown).not.toContain("executed automatically");
+			expect(shown).not.toContain("only a plain fenced");
+			expect(shown).not.toContain("Code blocks run in the person's browser");
+			expect(shown).not.toContain("two ways");
+		}
+		expect(executionSystemPrompt(undefined, "server", false)).toContain(
+			"Nothing can be installed there"
+		);
+		expect(executionSystemPrompt(undefined, "browser", false)).toContain("micropip");
+		expect(injectExecutionPrompt("base", undefined, "browser", false)).toContain(
+			"only shown, never run"
+		);
+	});
+
+	it("keeps the browser-only wording unchanged when blocks run", () => {
+		const prompt = injectExecutionPrompt("base", undefined, "browser", true);
+		expect(prompt).toBe(`base\n\n${EXECUTION_SYSTEM_PROMPT}`);
+		expect(EXECUTION_SYSTEM_PROMPT).toContain("executed automatically in the person's browser");
+		expect(EXECUTION_SYSTEM_PROMPT).toContain("only a plain fenced");
+		expect(EXECUTION_SYSTEM_PROMPT).not.toContain("only shown, never run");
+	});
+
 	it("injects the convention with the prompt", () => {
 		expect(injectExecutionPrompt("Be brief.")).toContain("the file is the deliverable");
 		expect(injectExecutionPrompt(undefined)).toContain("the file is the deliverable");
