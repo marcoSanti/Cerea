@@ -13,9 +13,36 @@ import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vitest/config";
 import { config } from "dotenv";
 import { readFileSync } from "fs";
+import { fileURLToPath } from "url";
 
 config({ path: "./.env.local" });
 config({ path: "./.env" });
+
+// SvelteKit 3 backs `$env/dynamic/*` with variables declared in `src/env.ts`, but Cerea's settings
+// are an open set read from the process environment. These shims keep the old contract (see
+// src/lib/server/env/dynamicPrivate.ts). A pre-plugin is needed: SvelteKit aliases `$env` to its
+// own runtime, which takes precedence over a `resolve.alias` of ours. Tests that `vi.mock` these ids keep working, because the mock
+// is registered against the resolved file.
+function dynamicEnvShims() {
+	const shims: Record<string, string> = {
+		"$env/dynamic/private": fileURLToPath(
+			new URL("./src/lib/server/env/dynamicPrivate.ts", import.meta.url)
+		),
+		"$env/dynamic/public": fileURLToPath(
+			new URL("./src/lib/server/env/dynamicPublic.ts", import.meta.url)
+		),
+	};
+	return {
+		name: "cerea-dynamic-env-shims",
+		enforce: "pre" as const,
+		resolveId(id: string) {
+			if (shims[id]) return shims[id];
+			// SvelteKit's `$env` alias has usually rewritten the id by the time this runs.
+			const kit = id.match(/[\\/]runtime[\\/]env[\\/]dynamic[\\/](private|public)(?:\.js)?$/);
+			return kit ? shims[`$env/dynamic/${kit[1]}`] : undefined;
+		},
+	};
+}
 
 // used to load fonts server side for thumbnail generation
 function loadTTFAsArrayBuffer() {
@@ -249,6 +276,7 @@ export default defineConfig({
 		),
 	},
 	plugins: [
+		dynamicEnvShims(),
 		// Compiles messages/{locale}.json into typed message functions before anything
 		// imports them, in dev and in build. The options live in
 		// project.inlang/paraglide.config.ts, shared with the `i18n:*` scripts.
