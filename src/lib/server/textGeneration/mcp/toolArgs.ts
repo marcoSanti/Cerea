@@ -1,3 +1,8 @@
+import type {
+	ChatCompletionMessageFunctionToolCall,
+	ChatCompletionMessageToolCall,
+} from "openai/resources/chat/completions";
+
 /**
  * Decode the `arguments` string of a streamed tool call.
  *
@@ -69,4 +74,19 @@ export function withParseableArguments<T extends { function?: { arguments?: stri
 		}
 		return call;
 	});
+}
+
+/**
+ * The function tool calls of an assistant message. openai 6 types `tool_calls`
+ * as a union with `custom` tool calls, which carry `custom` instead of
+ * `function`; no backend Cerea talks to sends those. A call without a `type`
+ * (some OpenAI-compatible backends omit it) counts as a function call, as it
+ * did before.
+ */
+export function functionToolCalls(
+	calls: ChatCompletionMessageToolCall[] | undefined
+): ChatCompletionMessageFunctionToolCall[] {
+	return (calls ?? []).filter(
+		(call) => call.type !== "custom"
+	) as ChatCompletionMessageFunctionToolCall[];
 }

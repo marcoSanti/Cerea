@@ -18,8 +18,8 @@ import { getOpenAiToolsForMcp } from "$lib/server/mcp/tools";
 import type {
 	ChatCompletionChunk,
 	ChatCompletionCreateParamsStreaming,
+	ChatCompletionMessageFunctionToolCall,
 	ChatCompletionMessageParam,
-	ChatCompletionMessageToolCall,
 } from "openai/resources/chat/completions";
 import type { Stream } from "openai/streaming";
 import { isPlaywrightConfig } from "$lib/server/browser/playwrightHints";
@@ -38,7 +38,12 @@ import {
 	withoutPictures,
 	type PictureState,
 } from "./pictureMessages";
-import { hasTruncatedToolCall, parseToolArguments, withParseableArguments } from "./toolArgs";
+import {
+	functionToolCalls,
+	hasTruncatedToolCall,
+	parseToolArguments,
+	withParseableArguments,
+} from "./toolArgs";
 import { createToolBlocker } from "./toolBlocker";
 import type { TextGenerationContext } from "../types";
 import { buildImageRefResolver } from "./fileRefs";
@@ -1690,7 +1695,7 @@ async function* runMcpFlowInner({
 					const recoveryCall = turnStats.begin();
 					recoveryCall.absorb(nonStream);
 					yield { type: MessageUpdateType.TurnStats, stats: turnStats.snapshot() };
-					const tc = nonStream.choices?.[0]?.message?.tool_calls ?? [];
+					const tc = functionToolCalls(nonStream.choices?.[0]?.message?.tool_calls);
 					calls = tc.map((t) => ({
 						id: t.id,
 						name: t.function?.name ?? "",
@@ -1709,7 +1714,7 @@ async function* runMcpFlowInner({
 
 				// Include the assistant message with tool_calls so the next round
 				// sees both the calls and their outputs, matching MCP branch behavior.
-				const toolCalls: ChatCompletionMessageToolCall[] = calls.map((call) => ({
+				const toolCalls: ChatCompletionMessageFunctionToolCall[] = calls.map((call) => ({
 					id: call.id,
 					type: "function",
 					function: { name: call.name, arguments: call.arguments },
