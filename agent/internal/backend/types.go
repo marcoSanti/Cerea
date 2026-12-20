@@ -557,7 +557,8 @@ type RetryInfo struct {
 type Presented struct {
 	// Path is workspace-relative, "/"-separated.
 	Path string `json:"path"`
-	// Kind is html | svg | markdown | csv | image | pdf | file.
+	// Kind is html | svg | markdown | csv | mermaid | react | code | slides |
+	// image | pdf | file (ADR 0150: the extension's, or the agent's `as`).
 	Kind  string `json:"kind"`
 	Title string `json:"title,omitempty"`
 	Note  string `json:"note,omitempty"`
