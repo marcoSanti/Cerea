@@ -20,7 +20,7 @@
 	import { coordinationCall, getCodeSessionLinks } from "#lib/utils/codeSessionLinks.ts";
 	import ImageLightbox from "./ImageLightbox.svelte";
 	import ToolAppView from "./ToolAppView.svelte";
-	import { loadedConnectorNames, wasLoaded } from "./loadToolsResult.ts";
+	import { askedConnectorNames, loadedFlags } from "./loadToolsResult.ts";
 
 	interface Props {
 		tool: MessageToolUpdate[];
@@ -112,24 +112,21 @@
 		const raw = expandJsonText(
 			(inputParameters as Record<string, unknown> | undefined)?.connectors
 		);
-		const asked = (Array.isArray(raw) ? raw : typeof raw === "string" ? [raw] : []).filter(
-			(name): name is string => typeof name === "string" && name.trim().length > 0
-		);
+		const asked = askedConnectorNames(raw);
 		if (asked.length === 0) return null;
 		const result = tool.find(isMessageToolResultUpdate);
 		const outputs = result?.result.status === ToolResultStatus.Success ? result.result.outputs : [];
 		const text = outputs.map((out) => getOutputText(out) ?? "").join("\n");
 		const failed = tool.some(isMessageToolErrorUpdate);
-		const loadedNames = failed ? [] : loadedConnectorNames(text);
-		const loaded = (name: string) => wasLoaded(name, loadedNames);
+		const flags = failed ? asked.map(() => false) : loadedFlags(asked, text);
 		const done = Boolean(result) || failed;
 		const names = asked.join(", ");
 		const label = !done
 			? m["chat.tool.loading_connectors"]({ names })
-			: asked.every(loaded)
+			: flags.every(Boolean)
 				? m["chat.tool.loaded_connectors"]({ names })
-				: m["chat.tool.load_failed"]({ names: asked.filter((name) => !loaded(name)).join(", ") });
-		return { label, failed: done && !asked.every(loaded) };
+				: m["chat.tool.load_failed"]({ names: asked.filter((_, i) => !flags[i]).join(", ") });
+		return { label, failed: done && !flags.every(Boolean) };
 	});
 	let toolError = $derived(tool.some(isMessageToolErrorUpdate));
 	let toolDone = $derived(tool.some(isMessageToolResultUpdate));

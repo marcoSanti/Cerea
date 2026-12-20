@@ -80,6 +80,11 @@ export function createConnectorRuntime(options: ConnectorRuntimeOptions): TurnCo
 	/** The one connector a name means: its key, its exact name, or a unique prefix of it. */
 	const find = (name: string): TurnConnector | { candidates: string[] } | undefined => {
 		const exact = connectors.filter((c) => c.key === name || norm(c.name) === norm(name));
+		// A switched-off or signed-out connector with this exact name is reported as such, not
+		// replaced by a longer name that merely starts with it.
+		if (exact.length === 0 && blocked.some((b) => b.key === name || norm(b.name) === norm(name))) {
+			return undefined;
+		}
 		const matches =
 			exact.length > 0
 				? exact

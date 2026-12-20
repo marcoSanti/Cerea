@@ -533,6 +533,89 @@ describe("load_tools (ADR 0104)", () => {
 		expect(line(view)?.textContent?.trim()).toBe("Could not load Maps");
 	});
 
+	const labelOf = async (asked: unknown, text: string) =>
+		line(
+			await renderWithApp(ToolUpdate, { tool: [loadCall(asked), loadResult(text)] })
+		)?.textContent?.trim();
+
+	it("does not count Mailchimp as Mail", async () => {
+		expect(
+			await labelOf(
+				["Mail", "Mailchimp"],
+				"Mail: could not be loaded (it did not answer).\nLoaded Mailchimp. Its tools are available from now on: a."
+			)
+		).toBe("Could not load Mail");
+	});
+
+	it("does not count Google Drive as an ambiguous Google", async () => {
+		expect(
+			await labelOf(
+				["Google", "Google Drive"],
+				"Google: ambiguous, it could be Google Drive, Google Mail. Call load_tools again with the exact name of the one you mean.\nLoaded Google Drive. Its tools are available from now on: a."
+			)
+		).toBe("Could not load Google");
+	});
+
+	it("names exactly the failed ones in a mixed list", async () => {
+		expect(
+			await labelOf(
+				["A", "B", "C", "D"],
+				[
+					"Loaded A. Its tools are available from now on: a.",
+					"B: no connector with that name is available.",
+					"C is already loaded: c.",
+					"D: the person has switched it off. Tell them they can turn it on under Resources, Connectors.",
+				].join("\n")
+			)
+		).toBe("Could not load B, D");
+	});
+
+	it("counts a name given as a key", async () => {
+		expect(
+			await labelOf(
+				["connector:abc"],
+				"Loaded Infomaniak Mail. Its tools are available from now on: a."
+			)
+		).toBe("Loaded connector:abc");
+	});
+
+	it("reads a comma-separated string as two names", async () => {
+		expect(
+			await labelOf(
+				"ikmail, Notion",
+				"Loaded ikmail (Infomaniak Mail). Its tools are available from now on: a.\nLoaded Notion. Its tools are available from now on: b."
+			)
+		).toBe("Loaded ikmail, Notion");
+	});
+
+	it("fails when the tool errored even with a result", async () => {
+		const error = {
+			type: MessageUpdateType.Tool,
+			subtype: MessageToolUpdateType.Error,
+			uuid: "l1",
+			message: "boom",
+		} as MessageToolUpdate;
+		const view = await renderWithApp(ToolUpdate, {
+			tool: [
+				loadCall(["Maps"]),
+				loadResult("Loaded Maps. Its tools are available from now on: route."),
+				error,
+			],
+		});
+		expect(line(view)?.textContent?.trim()).toBe("Could not load Maps");
+	});
+
+	it.each([
+		"X: no connector with that name is available.",
+		"X: ambiguous, it could be A, B. Call load_tools again with the exact name of the one you mean.",
+		"X: the person has switched it off. Tell them they can turn it on under Resources, Connectors.",
+		"X: the person needs to sign in to it first, under Resources, Connectors.",
+		"X: not available, another connector has the same name. Tell the person to rename it under Resources, Connectors.",
+		"X: could not be loaded (refused).",
+	])("does not count %s as loaded", async (text) => {
+		expect(await labelOf(["X"], text)).toBe("Could not load X");
+	});
+
 	it("reads as loading until the answer arrives", async () => {
 		const view = await renderWithApp(ToolUpdate, { tool: [loadCall(["Maps"])] });
 		expect(line(view)?.textContent?.trim()).toBe("Loading Maps");

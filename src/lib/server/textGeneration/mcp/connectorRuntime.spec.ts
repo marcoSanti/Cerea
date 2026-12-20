@@ -103,6 +103,20 @@ describe("load_tools", () => {
 		expect(tools.map((t) => t.function.name)).toEqual(["maps_find"]);
 	});
 
+	it("reports a switched-off connector instead of loading one whose name starts with it", async () => {
+		const { runtime, tools } = setup(
+			[connector("Google Drive")],
+			[{ key: "base:google", name: "Google", reason: "switched off" }]
+		);
+		expect(await runtime.load(["Google"])).toEqual([{ name: "Google", status: "switched off" }]);
+		expect(await runtime.load(["base:google"])).toEqual([
+			{ name: "Google", status: "switched off" },
+		]);
+		expect(tools).toEqual([]);
+		// A prefix that matches no blocked connector still finds the longer name.
+		expect((await runtime.load(["Google D"]))[0].status).toBe("loaded");
+	});
+
 	it("loads a name that matches more than one connector only when one is meant (review L4)", async () => {
 		const { runtime, tools } = setup([connector("github"), connector("gitlab")]);
 		const reports = await runtime.load(["git"]);
