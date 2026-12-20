@@ -260,7 +260,7 @@ function inlineCode(text: string): string {
 	return `\`${text.replace(/`/g, "'").replace(/\s+/g, " ").trim()}\``;
 }
 
-function renderToolStep(step: ExportToolStep): string {
+function renderToolStep(step: ExportToolStep, nested = false): string {
 	const state = step.result
 		? step.result.status === "error"
 			? "error"
@@ -269,7 +269,9 @@ function renderToolStep(step: ExportToolStep): string {
 			? "no result"
 			: "no result";
 	const lines: string[] = [];
-	lines.push(`<details>\n<summary>Tool: ${inlineCode(step.name)} (${state})</summary>`);
+	lines.push(
+		`<details>\n<summary>${nested ? "Call made by the code" : "Tool"}: ${inlineCode(step.name)} (${state})</summary>`
+	);
 	const args = step.arguments;
 	const hasArgs = args && typeof args === "object" ? Object.keys(args).length > 0 : Boolean(args);
 	if (hasArgs) {
@@ -312,6 +314,15 @@ function renderToolStep(step: ExportToolStep): string {
 		if (c.files.length > 0) parts.push(c.files.map(fileLine).join("\n"));
 		lines.push(parts.join("\n\n"));
 	}
+	if (step.toolCalls && step.toolCalls.length > 0) {
+		const n = step.toolCalls.length;
+		lines.push(
+			[
+				`**Calls made by the code** (${n} call${n === 1 ? "" : "s"}, in order)`,
+				...step.toolCalls.map((c) => renderToolStep(c, true)),
+			].join("\n\n")
+		);
+	}
 	if (step.result) {
 		const r = step.result;
 		const parts = [r.status === "error" ? "**Error**" : "**Result**"];
@@ -341,7 +352,10 @@ function renderTurnEvent(event: ExportTurnEvent): string {
 }
 
 function renderToolTimeline(timeline: ExportToolTimeline): string[] {
-	return [...timeline.steps.map(renderToolStep), ...timeline.events.map(renderTurnEvent)];
+	return [
+		...timeline.steps.map((step) => renderToolStep(step)),
+		...timeline.events.map(renderTurnEvent),
+	];
 }
 
 function renderAssistantMessage(

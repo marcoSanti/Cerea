@@ -87,6 +87,11 @@ export interface ExportToolStep {
 	subAgent?: ExportSubAgent;
 	browse?: ExportBrowse;
 	codeRun?: ExportCodeRun;
+	/**
+	 * Calls a code run made through its `tools` module (ADR 0141), in call order, each with its own
+	 * result. Only on the `execute_code` step that made them; never listed as top-level steps.
+	 */
+	toolCalls?: ExportToolStep[];
 }
 
 /** A thing the turn started that lives past the call: a background task or a coding-agent session. */
@@ -261,12 +266,15 @@ export function buildToolTimeline(message: Message): ExportToolTimeline {
 	const approvalAnchors = new Map<string, string>(); // elicitationId -> step id
 	const executionStep = new Map<string, string>(); // executionId -> step id
 
-	const stepFor = (id: string, fallbackName: string): ExportToolStep => {
+	const stepFor = (id: string, fallbackName: string, parentUuid?: string): ExportToolStep => {
 		let step = byId.get(id);
 		if (!step) {
 			step = { id, name: fallbackName, arguments: {} };
 			byId.set(id, step);
-			steps.push(step);
+			// A call made by a code run goes under its parent; an unknown parent keeps it top-level.
+			const parent = parentUuid && parentUuid !== id ? byId.get(parentUuid) : undefined;
+			if (parent) (parent.toolCalls ??= []).push(step);
+			else steps.push(step);
 		}
 		return step;
 	};
@@ -275,7 +283,11 @@ export function buildToolTimeline(message: Message): ExportToolTimeline {
 	for (const update of updates) {
 		switch (update.type) {
 			case MessageUpdateType.Tool: {
-				const step = stepFor(update.uuid, "tool");
+				const step = stepFor(
+					update.uuid,
+					"tool",
+					update.subtype === MessageToolUpdateType.Call ? update.parentUuid : undefined
+				);
 				if (update.subtype === MessageToolUpdateType.Call) {
 					step.name = update.call.name;
 					// A later Call with the real arguments replaces the empty pending one.
