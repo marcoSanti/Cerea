@@ -4697,5 +4697,130 @@
 	"chat.voice.finishing": "Completamento in corso…",
 	"chat.voice.live_region": "Testo dettato",
 	"chat.voice.live_stopped": "La dettatura dal vivo si è interrotta. Il testo finora è rimasto.",
-	"chat.voice.live_incomplete": "Potrebbero mancare le ultime parole. Controlla il testo prima di inviarlo."
+	"chat.voice.live_incomplete": "Potrebbero mancare le ultime parole. Controlla il testo prima di inviarlo.",
+	"select.start": "Seleziona",
+	"select.all": "Seleziona tutto",
+	"select.none": "Deseleziona tutto",
+	"select.count": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} selezionato",
+				"countPlural=other": "{count} selezionati",
+				"countPlural=many": "{count} selezionati"
+			}
+		}
+	],
+	"select.row": "Seleziona {title}",
+	"select.chats.archived": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} chat archiviata. La trovi in Archiviate.",
+				"countPlural=other": "{count} chat archiviate. Le trovi in Archiviate.",
+				"countPlural=many": "{count} chat archiviate. Le trovi in Archiviate."
+			}
+		}
+	],
+	"select.chats.unarchived": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} chat ripristinata. È di nuovo una chat normale, fuori da un progetto.",
+				"countPlural=other": "{count} chat ripristinate. Sono di nuovo chat normali, fuori dai progetti.",
+				"countPlural=many": "{count} chat ripristinate. Sono di nuovo chat normali, fuori dai progetti."
+			}
+		}
+	],
+	"select.chats.deleted": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} chat eliminata.",
+				"countPlural=other": "{count} chat eliminate.",
+				"countPlural=many": "{count} chat eliminate."
+			}
+		}
+	],
+	"select.chats.failed": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Non è stato possibile completare {count} chat. Resta selezionata.",
+				"countPlural=other": "Non è stato possibile completare {count} chat. Restano selezionate.",
+				"countPlural=many": "Non è stato possibile completare {count} chat. Restano selezionate."
+			}
+		}
+	],
+	"select.chats.delete_title": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Eliminare {count} chat",
+				"countPlural=other": "Eliminare {count} chat",
+				"countPlural=many": "Eliminare {count} chat"
+			}
+		}
+	],
+	"select.chats.delete_body": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Eliminare la chat selezionata? L'operazione non si può annullare.",
+				"countPlural=other": "Eliminare le {count} chat selezionate? L'operazione non si può annullare.",
+				"countPlural=many": "Eliminare le {count} chat selezionate? L'operazione non si può annullare."
+			}
+		}
+	],
+	"select.projects.deleted": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} progetto eliminato.",
+				"countPlural=other": "{count} progetti eliminati.",
+				"countPlural=many": "{count} progetti eliminati."
+			}
+		}
+	],
+	"select.projects.failed": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Non è stato possibile eliminare {count} progetto. Resta selezionato.",
+				"countPlural=other": "Non è stato possibile eliminare {count} progetti. Restano selezionati.",
+				"countPlural=many": "Non è stato possibile eliminare {count} progetti. Restano selezionati."
+			}
+		}
+	],
+	"select.projects.delete_title": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Eliminare {count} progetto",
+				"countPlural=other": "Eliminare {count} progetti",
+				"countPlural=many": "Eliminare {count} progetti"
+			}
+		}
+	],
+	"select.projects.delete_body": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Eliminare il progetto selezionato? Anche note, file e indice di ricerca vengono eliminati. L'operazione non si può annullare.",
+				"countPlural=other": "Eliminare i {count} progetti selezionati? Anche note, file e indici di ricerca vengono eliminati. L'operazione non si può annullare.",
+				"countPlural=many": "Eliminare i {count} progetti selezionati? Anche note, file e indici di ricerca vengono eliminati. L'operazione non si può annullare."
+			}
+		}
+	]
 }

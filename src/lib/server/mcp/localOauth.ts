@@ -159,7 +159,7 @@ export async function completeLocalSignIn(options: {
 		userId: options.userId,
 		sessionId: options.sessionId,
 	});
-	const pending = result?.value ?? null;
+	const pending = result ?? null;
 	if (!pending) {
 		logger.warn({ state: options.state.slice(0, 8) }, "mcp_local_oauth_state_refused");
 		throw new LocalOauthError(

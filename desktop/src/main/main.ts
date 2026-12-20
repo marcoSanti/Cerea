@@ -1020,7 +1020,7 @@ const handlers: { [C in Channel]: Handler<C> } = {
 	"galopin:pair": async (o) => {
 		const p = cur();
 		if (!p) throw new IpcError("Choose a server first.");
-		const r = await galopin.exec(enrollArgs(p.server.address, o));
+		const r = await galopin.exec(enrollArgs(p.server.address, o, galopin.paired()));
 		if (r.code === 0) {
 			galopin.start();
 			applyLoginDefault(true);
@@ -1235,7 +1235,10 @@ const handlers: { [C in Channel]: Handler<C> } = {
 			if (galopin.paired() && !TEST) galopin.start();
 		}
 		pushState();
-		return r.code === 0 ? "Signed in." : `Sign-in failed (exit ${r.code}).`;
+		if (r.code === 0) return "Signed in.";
+		// galopin's own reason (its last `error:` line), not only the exit code.
+		const why = /^error: (.+)$/m.exec(r.output.split("\n").reverse().join("\n"))?.[1];
+		return why ? `Sign-in failed: ${why}` : `Sign-in failed (exit ${r.code}).`;
 	},
 	"app:copy": ({ text }) => clipboard.writeText(text),
 	"browser:layout": (rect) => {

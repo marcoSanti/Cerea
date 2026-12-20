@@ -311,7 +311,7 @@ export async function disableChatSchedules(userId: ObjectId, reason: string): Pr
 /** Delete the person's grant, asking the IdP to revoke its refresh token first when it can. */
 export async function dropGrant(userId: ObjectId): Promise<boolean> {
 	const grant = await collections.scheduleGrants.findOneAndDelete({ userId });
-	const row = grant?.value;
+	const row = grant;
 	if (!row) return false;
 	try {
 		await (await oidc()).revokeOAuthToken(oidcSettings(), open(row.refreshSealed), oidcUrl());

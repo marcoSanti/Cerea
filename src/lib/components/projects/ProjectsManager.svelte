@@ -25,6 +25,12 @@
 	import LucidePlus from "~icons/lucide/plus";
 	import LucideMessageSquare from "~icons/lucide/message-square";
 	import LucideFolderOpen from "~icons/lucide/folder-open";
+	import LucideListChecks from "~icons/lucide/list-checks";
+	import LucideTrash2 from "~icons/lucide/trash-2";
+	import BulkDeleteModal from "$lib/components/BulkDeleteModal.svelte";
+	import SelectionBar from "$lib/components/SelectionBar.svelte";
+	import { projectsChanged } from "$lib/stores/projectsRevision";
+	import { useNotificationsStore } from "$lib/stores/notifications.svelte";
 
 	const knowledgeOn = $derived(
 		(page.data as { knowledgeEnabled?: boolean }).knowledgeEnabled !== false
@@ -34,6 +40,62 @@
 	let loading = $state(true);
 	const sk = delayedLoading(() => loading);
 	let failure = $state<string | null>(null);
+
+	const toasts = useNotificationsStore();
+
+	/**
+	 * Selecting several projects to delete them at once. Only the projects the
+	 * person created can be deleted, so a shared one has no checkbox. The same
+	 * request as the project page's Delete, one per project.
+	 */
+	let selecting = $state(false);
+	let selected = $state<Record<string, true>>({});
+	let confirmingDelete = $state(false);
+	const selectedIds = $derived(Object.keys(selected));
+	const ownedProjects = $derived(projects.filter((project) => project.owned));
+
+	function stopSelecting() {
+		selecting = false;
+		selected = {};
+	}
+	function toggle(id: string) {
+		if (selected[id]) {
+			selected = Object.fromEntries(
+				Object.entries(selected).filter(([key]) => key !== id)
+			) as Record<string, true>;
+		} else selected = { ...selected, [id]: true };
+	}
+
+	async function deleteSelected(keepChats: boolean) {
+		const done: string[] = [];
+		const failed: string[] = [];
+		for (const id of selectedIds) {
+			try {
+				const response = await fetch(
+					`${base}/api/v2/projects/${id}${keepChats ? "?keepChats=1" : ""}`,
+					{
+						method: "DELETE",
+					}
+				);
+				if (!response.ok) throw new Error(String(response.status));
+				done.push(id);
+			} catch {
+				failed.push(id);
+			}
+		}
+		if (done.length > 0) {
+			const gone = new Set(done);
+			projects = projects.filter((project) => !gone.has(project.id));
+			projectsChanged();
+			toasts?.pushMessage(m["select.projects.deleted"]({ count: done.length }));
+		}
+		selected = Object.fromEntries(failed.map((id) => [id, true as const]));
+		if (failed.length > 0) {
+			toasts?.pushMessage(m["select.projects.failed"]({ count: failed.length }), "error");
+		} else {
+			stopSelecting();
+		}
+	}
 
 	const conversationTotal = $derived(
 		projects.reduce((total, project) => total + project.conversationCount, 0)
@@ -54,6 +116,16 @@
 </script>
 
 {#snippet strong(text: string)}<strong>{text}</strong>{/snippet}
+
+{#if confirmingDelete}
+	<BulkDeleteModal
+		title={m["select.projects.delete_title"]({ count: selectedIds.length })}
+		body={m["select.projects.delete_body"]({ count: selectedIds.length })}
+		checkbox={m["projects.delete.keep_chats"]()}
+		onclose={() => (confirmingDelete = false)}
+		ondelete={deleteSelected}
+	/>
+{/if}
 
 <div class={s.PAGE_FRAME}>
 	<header class="flex flex-col gap-1">
@@ -80,11 +152,48 @@
 					</p>
 				</div>
 			</div>
-			<a href="{base}/projects/new" class={s.PRIMARY}>
-				<LucidePlus class="size-4" />
-				{m["projects.manager.new"]()}
-			</a>
+			<div class="flex items-center gap-2">
+				{#if ownedProjects.length > 0 && !selecting}
+					<button
+						type="button"
+						class={s.SECONDARY}
+						data-testid="projects-select"
+						onclick={() => (selecting = true)}
+					>
+						<LucideListChecks class="size-4" />
+						{m["select.start"]()}
+					</button>
+				{/if}
+				<a href="{base}/projects/new" class={s.PRIMARY}>
+					<LucidePlus class="size-4" />
+					{m["projects.manager.new"]()}
+				</a>
+			</div>
 		</div>
+
+		{#if selecting}
+			<div class="mt-4">
+				<SelectionBar
+					count={selectedIds.length}
+					total={ownedProjects.length}
+					onall={() =>
+						(selected = Object.fromEntries(ownedProjects.map((p) => [p.id, true as const])))}
+					onnone={() => (selected = {})}
+					oncancel={stopSelecting}
+				>
+					<button
+						type="button"
+						class={s.SECONDARY}
+						disabled={selectedIds.length === 0}
+						data-testid="projects-bulk-delete"
+						onclick={() => (confirmingDelete = true)}
+					>
+						<LucideTrash2 class="size-4" />
+						{m["app.delete"]()}
+					</button>
+				</SelectionBar>
+			</div>
+		{/if}
 
 		<div class={s.STACK}>
 			{#if sk.visible}
@@ -110,43 +219,64 @@
 					</h2>
 					<div class={s.GRID}>
 						{#each projects as project (project.id)}
-							<a
-								href="{base}/projects/{project.id}"
-								class="{s.card(project.conversationCount > 0)} text-left no-underline"
-							>
-								<div class={s.CARD_BODY}>
-									<div class="mb-3 min-w-0">
-										<div class="mb-0.5 flex items-center gap-2">
-											<LucideFolderOpen class="size-4 flex-shrink-0 text-ink-faint" />
-											<h3 class={s.CARD_TITLE}>{project.name}</h3>
+							<div class="relative">
+								<a
+									href="{base}/projects/{project.id}"
+									class="{s.card(project.conversationCount > 0)} text-left no-underline {selected[
+										project.id
+									]
+										? 'border-accent'
+										: ''}"
+									onclick={(event) => {
+										if (!selecting) return;
+										event.preventDefault();
+										if (project.owned) toggle(project.id);
+									}}
+								>
+									<div class={s.CARD_BODY}>
+										<div class="mb-3 min-w-0">
+											<div class="mb-0.5 flex items-center gap-2">
+												<LucideFolderOpen class="size-4 flex-shrink-0 text-ink-faint" />
+												<h3 class={s.CARD_TITLE}>{project.name}</h3>
+											</div>
+											<p class={s.CARD_SUBTITLE}>
+												{project.description || m["projects.manager.no_description"]()}
+											</p>
 										</div>
-										<p class={s.CARD_SUBTITLE}>
-											{project.description || m["projects.manager.no_description"]()}
-										</p>
-									</div>
-									<div class="flex flex-wrap items-center gap-2">
-										<span class="{s.PILL} {s.PILL_TONES.busy}">
-											<LucideMessageSquare class="size-3" />
-											{project.conversationCount}
-										</span>
-										{#if knowledgeOn && project.knowledgeBaseIds.length > 0}
-											<span class="text-xs text-ink-muted">
-												{m["projects.manager.bases"]({ count: project.knowledgeBaseIds.length })}
+										<div class="flex flex-wrap items-center gap-2">
+											<span class="{s.PILL} {s.PILL_TONES.busy}">
+												<LucideMessageSquare class="size-3" />
+												{project.conversationCount}
 											</span>
-										{/if}
-										{#if knowledgeOn && project.indexPastChats}
-											<span class="{s.PILL} {s.PILL_TONES.good}"
-												>{m["projects.manager.past_chats"]()}</span
-											>
-										{/if}
-										{#if !project.owned}
-											<span class="{s.PILL} {s.PILL_TONES.neutral}"
-												>{m["projects.manager.shared_with_you"]()}</span
-											>
-										{/if}
+											{#if knowledgeOn && project.knowledgeBaseIds.length > 0}
+												<span class="text-xs text-ink-muted">
+													{m["projects.manager.bases"]({ count: project.knowledgeBaseIds.length })}
+												</span>
+											{/if}
+											{#if knowledgeOn && project.indexPastChats}
+												<span class="{s.PILL} {s.PILL_TONES.good}"
+													>{m["projects.manager.past_chats"]()}</span
+												>
+											{/if}
+											{#if !project.owned}
+												<span class="{s.PILL} {s.PILL_TONES.neutral}"
+													>{m["projects.manager.shared_with_you"]()}</span
+												>
+											{/if}
+										</div>
 									</div>
-								</div>
-							</a>
+								</a>
+								{#if selecting && project.owned}
+									<input
+										type="checkbox"
+										class="absolute top-3 right-3 size-4"
+										checked={!!selected[project.id]}
+										onchange={() => toggle(project.id)}
+										aria-label={m["select.row"]({ title: project.name })}
+										data-testid="projects-row-check"
+									/>
+								{/if}
+							</div>
 						{/each}
 					</div>
 				</div>

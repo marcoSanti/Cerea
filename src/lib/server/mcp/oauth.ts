@@ -232,11 +232,7 @@ export async function completeAuthorization(options: {
 
 	// Consumed in one step, so a replayed code finds nothing — the atomicity
 	// is the protection, not a tidiness.
-	//
-	// Driver v5 wraps the document in a ModifyResult, as `parkedSweeper.ts`
-	// also notes.
-	const result = await collections.mcpOauthPending.findOneAndDelete({ state });
-	const pending = result?.value ?? null;
+	const pending = await collections.mcpOauthPending.findOneAndDelete({ state });
 	if (!pending) throw new Error("this sign-in has expired or was already completed");
 	if (pending.sessionId !== sessionId) {
 		logger.warn({ state: state.slice(0, 8) }, "mcp_oauth_state_session_mismatch");

@@ -53,7 +53,7 @@ export async function extendCodeDeadlineForPause(
 		] as never,
 		{ returnDocument: "after" }
 	);
-	const doc = updated?.value;
+	const doc = updated;
 	if (!doc) {
 		const exists = await collections.parkedCalls.findOne(
 			{ parkedCallId: executionId, conversationId, kind: "code" },

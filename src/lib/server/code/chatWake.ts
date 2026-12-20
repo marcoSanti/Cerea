@@ -505,7 +505,7 @@ async function claimDue(now: Date, owner: string): Promise<ChatWake | null> {
 		},
 		{ sort: { dueAt: 1 }, returnDocument: "after" }
 	);
-	return claimed?.value ?? null;
+	return claimed ?? null;
 }
 
 async function finish(row: ChatWake, result: NonNullable<ChatWake["result"]>): Promise<void> {

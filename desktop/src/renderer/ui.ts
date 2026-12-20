@@ -540,6 +540,13 @@ function renderGalopin() {
 		primary.textContent = "Pair this computer";
 		options.hidden = false;
 		action = () => pair(false);
+	} else if (i.signIn === "revoked") {
+		tone = "warn";
+		headline.textContent = `Removed from ${i.serverName}`;
+		detail.textContent = `${profileLine}This computer was removed in the chat's /code panel, so ${i.serverName} refuses it for good and signing in again cannot bring it back. Pair it again: it appears as a new computer that you confirm.`;
+		primary.textContent = "Pair this computer again";
+		options.hidden = false;
+		action = () => pair(false);
 	} else if (i.signIn === "expired") {
 		tone = "warn";
 		headline.textContent = "Sign-in expired";
@@ -575,7 +582,7 @@ function renderGalopin() {
 	show($("g-add-agents"), adding);
 	$("g-card").className = `panel status ${tone}`;
 	// Only the card's one action is the primary button: Stop is a quiet one.
-	primary.classList.toggle("primary", !i.running || i.signIn === "expired");
+	primary.classList.toggle("primary", !i.running || i.signIn !== "ok");
 	primary.onclick = () => action?.();
 
 	const paired = available && i.pairing === "ok";

@@ -411,7 +411,7 @@ export interface GalopinInfo {
 	pairing: "none" | "ok" | "other";
 	otherAddress: string;
 	/** galopin said the sign-in expired or was revoked. */
-	signIn: "ok" | "expired";
+	signIn: "ok" | "expired" | "revoked";
 	/** This profile owns galopin's default directory: the shims `setup` writes follow its pairing. */
 	ownsDefault: boolean;
 	defaultOwner: string;

@@ -93,10 +93,15 @@ export function mcpSummary(
 	}
 }
 
-/** The sign-in is expired when the latest word about it in galopin's output is the gateway's refusal. */
-export function signInState(lines: string[]): "ok" | "expired" {
+/**
+ * The sign-in is expired when the latest word about it in galopin's output is the gateway's refusal,
+ * and revoked when it is galopin's refusal of a machine removed in the chat's /code panel: signing
+ * in again cannot bring that one back, only pairing again can.
+ */
+export function signInState(lines: string[]): "ok" | "expired" | "revoked" {
 	for (let i = lines.length - 1; i >= 0; i--) {
 		const l = lines[i];
+		if (/revoked in the chat's \/code panel/i.test(l)) return "revoked";
 		if (/invalid_grant|galopin auth login|sign-in to the gateway expired/i.test(l))
 			return "expired";
 		if (/link: connected|signed in|enrolled|paired\b/i.test(l)) return "ok";

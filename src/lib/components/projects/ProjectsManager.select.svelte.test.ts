@@ -1,0 +1,74 @@
+/** Selecting several projects to delete them: only the ones the person owns can be ticked. */
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import ProjectsManager from "./ProjectsManager.svelte";
+import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
+
+const project = (id: string, name: string, owned: boolean) => ({
+	id,
+	name,
+	description: "",
+	instructions: "",
+	knowledgeBaseIds: [],
+	indexPastChats: false,
+	hasMemory: false,
+	retrievalLimit: 6,
+	owned,
+	shares: [],
+	conversationCount: 1,
+	othersCount: 0,
+	updatedAt: "2026-01-01T00:00:00.000Z",
+});
+
+const text = () => document.body.textContent ?? "";
+const byTestId = (id: string) =>
+	document.body.querySelector(`[data-testid="${id}"]`) as HTMLElement;
+
+afterEach(() => {
+	vi.unstubAllGlobals();
+	document.body.innerHTML = "";
+});
+
+describe("Projects list selection", () => {
+	it("deletes the ticked projects after a confirmation; a shared one has no checkbox", async () => {
+		const deleted: string[] = [];
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+				const url = String(input);
+				if (init?.method === "DELETE") {
+					deleted.push(url);
+					return Response.json({});
+				}
+				return Response.json({
+					data: [
+						project("p1", "Alpha", true),
+						project("p2", "Beta", true),
+						project("p3", "Gamma", false),
+					],
+				});
+			})
+		);
+		renderWithApp(ProjectsManager, {} as never);
+		await vi.waitFor(() => expect(text()).toContain("Alpha"));
+		byTestId("projects-select").click();
+		await vi.waitFor(() =>
+			expect(document.body.querySelectorAll('[data-testid="projects-row-check"]')).toHaveLength(2)
+		);
+		(
+			document.body.querySelectorAll('[data-testid="projects-row-check"]')[0] as HTMLInputElement
+		).click();
+		await vi.waitFor(() => expect(text()).toContain("1 selected"));
+		byTestId("projects-bulk-delete").click();
+		await vi.waitFor(() => expect(text()).toContain("Delete 1 project"));
+		expect(deleted).toHaveLength(0);
+		const confirm = [...document.body.querySelectorAll("button")]
+			.filter((b) => b.textContent?.trim() === "Delete")
+			.at(-1) as HTMLButtonElement;
+		confirm.click();
+		await vi.waitFor(() => expect(deleted).toHaveLength(1));
+		expect(deleted[0]).toMatch(/\/api\/v2\/projects\/p1$/);
+		await vi.waitFor(() => expect(text()).not.toContain("Alpha"));
+		expect(text()).toContain("Beta");
+	});
+});
