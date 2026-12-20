@@ -7,7 +7,8 @@
  */
 export const CODE_MODE_SENTENCE =
 	"\n\nCode mode: `tools.call(name, **arguments)` calls the same tools you can call and returns the result " +
-	"(parsed JSON, or text); `tools.list()` lists them; `await tools.acall(...)` lets calls overlap. Use it " +
+	"(Python objects when the tool has a structured result, as some connector tools do; otherwise its text as a `str`, " +
+	"so check the type); `tools.list()` lists them; `await tools.acall(...)` lets calls overlap. Use it " +
 	"instead of a direct call whenever a result has to be filtered, counted, sorted, matched or combined with " +
 	"another result, or a call repeats over many items. That holds even for a single call: only what you print " +
 	"enters your context, so a large result never has to. Use a direct call for one small lookup, or for an " +

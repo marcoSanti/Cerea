@@ -223,6 +223,80 @@ describe("JSON export", () => {
 	});
 });
 
+describe("code-mode nested calls", () => {
+	const nestedCall = (uuid: string, name: string, parentUuid: string) =>
+		({
+			type: MessageUpdateType.Tool,
+			subtype: MessageToolUpdateType.Call,
+			uuid,
+			call: { name, parameters: { q: name } },
+			parentUuid,
+		}) as MessageUpdate;
+
+	const message = (updates: MessageUpdate[]): Message[] =>
+		[
+			{ id: "u1", from: "user", content: "go" },
+			{ id: "a1", from: "assistant", content: "done", updates },
+		] as unknown as Message[];
+
+	const updates = (): MessageUpdate[] => [
+		call("run", "execute_code", { code: "tools.call('a')" }),
+		nestedCall("n1", "web_search", "run"),
+		success("n1", "web_search", [{ text: "found it" }]),
+		nestedCall("n2", "fetch", "run"),
+		{
+			type: MessageUpdateType.Tool,
+			subtype: MessageToolUpdateType.Error,
+			uuid: "n2",
+			message: "boom",
+		} as MessageUpdate,
+		success("run", "execute_code", [{ text: "printed" }]),
+		// Parent never seen: stays top-level.
+		nestedCall("o1", "orphan", "missing"),
+	];
+
+	it("nests calls under their parent in JSON", () => {
+		const parsed = JSON.parse(
+			exportConversationToJson({
+				title: "T",
+				conversationId: "abc123",
+				messages: message(updates()),
+				includeToolCalls: true,
+			})
+		);
+		const calls = parsed.messages[1].toolCalls;
+		expect(calls.map((c: { name: string }) => c.name)).toEqual(["execute_code", "orphan"]);
+		expect(calls[0].toolCalls.map((c: { name: string }) => c.name)).toEqual([
+			"web_search",
+			"fetch",
+		]);
+		expect(calls[0].toolCalls[0].result.text).toBe("found it");
+		expect(calls[0].toolCalls[1].result).toMatchObject({ status: "error", text: "boom" });
+		expect(calls[0].result.text).toBe("printed");
+	});
+
+	it("renders them under the code run in Markdown", () => {
+		const md = exportConversationToMarkdown({
+			title: "T",
+			conversationId: "abc123",
+			messages: message(updates()),
+			includeToolCalls: true,
+		});
+		const run = md.indexOf("Tool: `execute_code`");
+		const heading = md.indexOf("**Calls made by the code** (2 calls, in order)");
+		const first = md.indexOf("Call made by the code: `web_search` (done)");
+		const second = md.indexOf("Call made by the code: `fetch` (error)");
+		const orphan = md.indexOf("Tool: `orphan`");
+		expect(run).toBeGreaterThan(-1);
+		expect(heading).toBeGreaterThan(run);
+		expect(first).toBeGreaterThan(heading);
+		expect(second).toBeGreaterThan(first);
+		expect(orphan).toBeGreaterThan(second);
+		expect(md).not.toContain("Tool: `web_search`");
+		expect(md).not.toContain("Tool: `fetch`");
+	});
+});
+
 describe("export helpers", () => {
 	it("names the JSON file", () => {
 		expect(exportFilename("My Chat", "abc123def456", "json")).toBe("my-chat-def456.json");
