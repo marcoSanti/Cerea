@@ -14,6 +14,7 @@
  * ADR 0062 says it must not do.
  */
 
+import { gatewayFetch, pystinoRequestIdOf } from "#lib/server/gatewayFetch.ts";
 import { config } from "#lib/server/config.ts";
 
 export class GatewayCallFailed extends Error {
@@ -21,7 +22,9 @@ export class GatewayCallFailed extends Error {
 		readonly status: number,
 		message: string,
 		/** The gateway's error `code` (e.g. `quota_exceeded`), when the body had one. */
-		readonly code?: string
+		readonly code?: string,
+		/** The gateway's own id for the failed call (`x-pystino-request-id`), for the log. */
+		readonly pystinoRequestId?: string
 	) {
 		super(message);
 		this.name = "GatewayCallFailed";
@@ -71,7 +74,7 @@ async function call<T>(
 	const started = Date.now();
 	let response: Response;
 	try {
-		response = await fetch(`${base()}/${path}`, {
+		response = await gatewayFetch(`${base()}/${path}`, {
 			method: init.method,
 			headers: {
 				Authorization: `Bearer ${token}`,
@@ -111,7 +114,12 @@ async function call<T>(
 		} catch {
 			/* a non-JSON body: the status is all there is to report */
 		}
-		throw new GatewayCallFailed(response.status, detail, code);
+		throw new GatewayCallFailed(
+			response.status,
+			detail,
+			code,
+			pystinoRequestIdOf(response).pystinoRequestId
+		);
 	}
 	try {
 		return (await response.json()) as T;

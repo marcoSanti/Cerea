@@ -48,6 +48,7 @@ import {
 } from "#lib/server/textGeneration/builtinTools/delegateTool.ts";
 import { onBackgroundTaskEnded } from "#lib/server/code/chatWake.ts";
 import type { BackgroundTask, BackgroundTaskOutcome } from "#lib/types/BackgroundTask.ts";
+import { runWithRequestContext } from "#lib/server/requestContext.ts";
 import { heartbeatIntervalMs } from "./heartbeatInterval";
 import { compactThread } from "./compact";
 import {
@@ -153,9 +154,13 @@ function depsFor(task: BackgroundTask, env: RunEnv): NestedAgentDeps {
  * once; the run goes on after the caller's turn has ended.
  */
 export function startRun(task: BackgroundTask, runId: string, env: RunEnv): void {
-	void executeRun(task, runId, env).catch((err) => {
-		logger.error({ err, taskId: task._id.toString() }, "background_task_run_crashed");
-	});
+	// The run has no request of its own (it outlives the one that started it): its id stands
+	// in for one, so every gateway call it makes carries it as `x-request-id`.
+	void runWithRequestContext(() => executeRun(task, runId, env), { requestId: runId }).catch(
+		(err) => {
+			logger.error({ err, taskId: task._id.toString() }, "background_task_run_crashed");
+		}
+	);
 }
 
 async function executeRun(task: BackgroundTask, runId: string, env: RunEnv): Promise<void> {

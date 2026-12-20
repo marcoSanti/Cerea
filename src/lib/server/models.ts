@@ -1,4 +1,5 @@
 import { building } from "$app/env";
+import { gatewayFetch, pystinoRequestIdOf } from "#lib/server/gatewayFetch.ts";
 import { config } from "#lib/server/config.ts";
 import type { ChatTemplateInput } from "#lib/types/Template.ts";
 import { z } from "zod";
@@ -432,10 +433,13 @@ const buildModels = async (): Promise<ProcessedModel[]> => {
 
 		// Standalone: use the key from the start to avoid rate limiting, since
 		// some APIs rate-limit unauthenticated requests more aggressively.
-		const response = await fetch(`${baseURL}/models`, {
+		const response = await gatewayFetch(`${baseURL}/models`, {
 			headers: authToken ? { Authorization: `Bearer ${authToken}` } : undefined,
 		});
-		logger.info({ status: response.status }, "[models] First fetch status");
+		logger.info(
+			{ status: response.status, ...pystinoRequestIdOf(response) },
+			"[models] First fetch status"
+		);
 		if (!response.ok && response.status === 401 && !authToken) {
 			// If we get 401 and didn't have a token, there's nothing we can do
 			throw new Error(

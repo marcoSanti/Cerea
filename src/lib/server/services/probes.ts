@@ -8,6 +8,7 @@
  * stored connector check) it is reused rather than asked again.
  */
 
+import { gatewayRequestHeaders } from "#lib/server/gatewayFetch.ts";
 import { access, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import net from "node:net";
@@ -110,7 +111,7 @@ export async function probeGateway(token: string | undefined): Promise<GatewayHe
 	if (!config.OPENAI_BASE_URL) return { ...off(), version: null };
 	let answer: Answer | null = null;
 	try {
-		answer = await get(`${gatewayOrigin()}/readyz`);
+		answer = await get(`${gatewayOrigin()}/readyz`, gatewayRequestHeaders());
 	} catch {
 		answer = null;
 	}
@@ -132,6 +133,7 @@ export async function probeGateway(token: string | undefined): Promise<GatewayHe
 		try {
 			const me = await get(trimSlash(config.OPENAI_BASE_URL) + "/me", {
 				authorization: `Bearer ${token}`,
+				...gatewayRequestHeaders(),
 			});
 			if (me.status === 200) return { health: "ok", note: "gateway_ok", version };
 		} catch {
@@ -148,7 +150,7 @@ export async function fetchCatalogue(token: string | undefined): Promise<Card[] 
 	try {
 		const answer = await get(
 			`${trimSlash(config.OPENAI_BASE_URL)}/models?include=chat,embedding,image,ocr,transcription,search`,
-			{ authorization: `Bearer ${token}` }
+			{ authorization: `Bearer ${token}`, ...gatewayRequestHeaders() }
 		);
 		if (answer.status !== 200) return null;
 		const data = field(answer.body, "data");

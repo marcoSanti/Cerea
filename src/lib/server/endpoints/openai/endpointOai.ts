@@ -1,4 +1,5 @@
 import { endOnUserTurn } from "#lib/server/textGeneration/utils/endOnUserTurn.ts";
+import { gatewayFetch } from "#lib/server/gatewayFetch.ts";
 import { z } from "zod";
 import { openAICompletionToTextGenerationStream } from "./openAICompletionToTextGenerationStream";
 import {
@@ -87,7 +88,7 @@ export async function endpointOai(
 
 	// Custom fetch wrapper to capture response headers for router metadata
 	const customFetch = async (url: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-		const response = await fetch(url, withoutContentLength(init));
+		const response = await gatewayFetch(url, withoutContentLength(init));
 
 		// Capture router headers if present (fallback for non-streaming)
 		const routeHeader = response.headers.get("X-Router-Route");

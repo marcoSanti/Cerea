@@ -14,6 +14,7 @@
  * shape has the field.
  */
 
+import { gatewayFetch, pystinoRequestIdOf } from "#lib/server/gatewayFetch.ts";
 import { error, type RequestHandler } from "@sveltejs/kit";
 import { superjsonResponse } from "#lib/server/api/utils/superjsonResponse.ts";
 import { config } from "#lib/server/config.ts";
@@ -41,7 +42,7 @@ export const GET: RequestHandler = async ({ locals }) => {
 
 	try {
 		const base = config.OPENAI_BASE_URL.replace(/\/$/, "");
-		const response = await fetch(`${base}/billing/groups`, {
+		const response = await gatewayFetch(`${base}/billing/groups`, {
 			headers: { Authorization: `Bearer ${locals.token}` },
 		});
 
@@ -56,7 +57,10 @@ export const GET: RequestHandler = async ({ locals }) => {
 					currentBillingOrg: undefined,
 				});
 			}
-			logger.error(`Failed to fetch billable groups: ${response.status}`);
+			logger.error(
+				pystinoRequestIdOf(response),
+				`Failed to fetch billable groups: ${response.status}`
+			);
 			error(502, "Failed to fetch billing information");
 		}
 
