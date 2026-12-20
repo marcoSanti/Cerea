@@ -47,6 +47,11 @@ describe("withRequestId", () => {
 		const h = new Headers(withRequestId({ headers: { "X-Request-Id": "mine" } }, "run-1").headers);
 		expect(h.get("x-request-id")).toBe("mine");
 	});
+	it("keeps a plain-object headers a plain object", () => {
+		const out = withRequestId({ headers: { Authorization: "Bearer t" } }, "run-1");
+		expect(out.headers).toEqual({ Authorization: "Bearer t", "x-request-id": "run-1" });
+		expect(withRequestId(undefined, "run-1").headers).toEqual({ "x-request-id": "run-1" });
+	});
 	it("carries a Request input's own headers over", () => {
 		const req = new Request("https://gw.test/v1/me", { headers: { authorization: "Bearer t" } });
 		const h = new Headers(withRequestId(undefined, "r", req).headers);

@@ -42,6 +42,16 @@ export function withRequestId(
 	input?: RequestInfo | URL
 ): RequestInit {
 	const own = init?.headers ?? (input instanceof Request ? input.headers : undefined);
+	// A plain-object `headers` stays one (callers and specs read it as a record); a
+	// Headers or a list of pairs is copied into a Headers.
+	if (own === undefined || (!(own instanceof Headers) && !Array.isArray(own))) {
+		const record = (own ?? {}) as Record<string, string>;
+		const has = Object.keys(record).some((k) => k.toLowerCase() === REQUEST_ID_HEADER);
+		return {
+			...init,
+			headers: has ? record : { ...record, [REQUEST_ID_HEADER]: gatewayRequestId(fallback) },
+		};
+	}
 	const headers = new Headers(own);
 	if (!headers.has(REQUEST_ID_HEADER)) headers.set(REQUEST_ID_HEADER, gatewayRequestId(fallback));
 	return { ...init, headers };
