@@ -101,6 +101,8 @@ import { getCapabilities as getDocumentCapabilities } from "#lib/server/document
 import { approvalStateFor, resolveToolApprovalPolicy } from "../toolApprovalPolicy";
 import type { ToolReviewer } from "#lib/types/ChatToolReview.ts";
 import { chatToolReviewer, gateFor, getChatToolAutoConfig } from "#lib/server/review/chatTools.ts";
+import type { PriorCall } from "#lib/server/review/context.ts";
+import { recordRound, userMessagesOf, withRunContext } from "#lib/server/review/runHistory.ts";
 import { codeModeAvailable } from "#lib/server/codeExecution/codeMode.ts";
 import { resumeAnsweredSubAgents } from "../builtinTools/subAgentApprovals";
 import { schedulesEnabled } from "#lib/server/schedules/limits.ts";
@@ -421,6 +423,8 @@ async function* runMcpFlowInner({
 	// without a usable reviewer gives the person cards (Ask), never Allow. The builtins keep reading
 	// `toolApprovalPolicy` (their own checks run after the gate cleared a call).
 	let gatePolicy: "always-allow" | "manual" = toolApprovalPolicy;
+	const reviewUserMessages = userMessagesOf(messages);
+	const reviewRun: { calls: PriorCall[]; explanation: string } = { calls: [], explanation: "" };
 	let toolReviewer: ToolReviewer | undefined;
 	let autoReview = false;
 	if (toolApprovalPolicy === "always-allow" && locals?.user) {
@@ -429,13 +433,22 @@ async function* runMcpFlowInner({
 		gatePolicy = gate.gatePolicy;
 		autoReview = gate.autoReview;
 		if (gate.useReviewer) {
-			toolReviewer = chatToolReviewer({
-				userId: locals.user._id,
-				conversationId: conv._id.toString(),
-				conversationTitle: conv.title ?? "",
-				turnToken: locals.token,
-				config: autoConfig,
-			});
+			// The reviewer reads the user's own words and what this run did so far (ADR 0156), from
+			// the branch and the rounds already finished; `reviewRun` is filled as the loop goes.
+			toolReviewer = withRunContext(
+				chatToolReviewer({
+					userId: locals.user._id,
+					conversationId: conv._id.toString(),
+					conversationTitle: conv.title ?? "",
+					turnToken: locals.token,
+					config: autoConfig,
+				}),
+				() => ({
+					userMessages: reviewUserMessages,
+					priorCalls: reviewRun.calls,
+					...(reviewRun.explanation ? { agentExplanation: reviewRun.explanation } : {}),
+				})
+			);
 		}
 	}
 	// Resolved here, not inside getEnabledBuiltinTools: an async network probe
@@ -1066,6 +1079,8 @@ async function* runMcpFlowInner({
 			// A sub-agent uses what this conversation already approved. For the rest it pauses and asks
 			// through this turn's card, which parks (ADR 0147); a scheduled run has nobody to ask, so
 			// there it is refused.
+			// What the user asked, for the reviewer of a helper's calls (ADR 0156).
+			reviewUserMessages,
 			toolApproval: {
 				policy: gatePolicy,
 				approvedTools,
@@ -1785,6 +1800,8 @@ async function* runMcpFlowInner({
 							}). Call load_tools with the one you mean, then call it again.`,
 						]),
 				]);
+				// What the reviewer is told about this round's calls: the model's own line before them.
+				reviewRun.explanation = assistantContentForToolMsg.trim();
 				const exec = executeToolCalls({
 					calls,
 					unknownToolNotes,
@@ -1873,6 +1890,7 @@ async function* runMcpFlowInner({
 								assistantToolMessage,
 								...roundMessages,
 							];
+							recordRound(reviewRun.calls, calls, roundMessages);
 							toolMsgCount = event.summary.toolMessages?.length ?? 0;
 							toolRunCount = event.summary.toolRuns?.length ?? 0;
 							logger.info(

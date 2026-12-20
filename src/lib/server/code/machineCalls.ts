@@ -426,15 +426,20 @@ async function opUpdate(ctx: CallContext) {
 		}
 	}
 
-	const updated = await updateSchedule(ctx.userId, id, {
-		...(args.name !== undefined ? { name: args.name } : {}),
-		...(args.prompt !== undefined ? { prompt: args.prompt } : {}),
-		...(args.recurrence !== undefined ? { recurrence: args.recurrence } : {}),
-		...(args.timezone !== undefined ? { timezone: args.timezone } : {}),
-		...(args.maxOccurrences !== undefined ? { maxOccurrences: args.maxOccurrences } : {}),
-		...(target ? { target } : {}),
-		...(paused !== undefined ? { enabled: !paused } : {}),
-	}, { promptWrittenBy: "agent" });
+	const updated = await updateSchedule(
+		ctx.userId,
+		id,
+		{
+			...(args.name !== undefined ? { name: args.name } : {}),
+			...(args.prompt !== undefined ? { prompt: args.prompt } : {}),
+			...(args.recurrence !== undefined ? { recurrence: args.recurrence } : {}),
+			...(args.timezone !== undefined ? { timezone: args.timezone } : {}),
+			...(args.maxOccurrences !== undefined ? { maxOccurrences: args.maxOccurrences } : {}),
+			...(target ? { target } : {}),
+			...(paused !== undefined ? { enabled: !paused } : {}),
+		},
+		{ promptWrittenBy: "agent" }
+	);
 	await audit(ctx, "schedule.update", "ok", {
 		id,
 		name: updated.name,
