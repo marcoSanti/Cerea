@@ -31,6 +31,7 @@
 	import MountedChips from "./MountedChips.svelte";
 	import SlidesView from "./SlidesView.svelte";
 	import type { OrgSlidePublic } from "#lib/utils/slides/themes.ts";
+	import { summarizeNotLoaded } from "#lib/utils/pageBundle.ts";
 	import { diffLines, diffStats, renderDiffHtml } from "#lib/utils/artifactDiff.ts";
 	import {
 		buildArtifactSrcdoc,
@@ -490,6 +491,8 @@
 	const LIVE_PREVIEW_INTERVAL_MS = 1000;
 	const HTML_LIVE_PREVIEW_DEBOUNCE_MS = 1000;
 
+	// Files a shown page names that were not bundled into it (ADR 0150 item 2)
+	let notLoadedLeft = $derived(summarizeNotLoaded(version?.presented?.notLoaded ?? []));
 	// What the preview actually renders: a snapshot of the preview source,
 	// committed immediately on completion, on a new version's first paint and
 	// at the live cadence while streaming. The preview body reads this, not
@@ -1363,7 +1366,7 @@
 	<!-- body -->
 	<div class="relative min-h-0 flex-1 bg-surface">
 		<!-- A file the coding agent showed (/code): what the preview can't tell by itself -->
-		{#if version?.presented && effectiveTab === "preview" && (version.presented.state === "changed" || version.presented.relativeFiles)}
+		{#if version?.presented && effectiveTab === "preview" && (version.presented.state === "changed" || version.presented.notLoaded?.length)}
 			<div class="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex flex-col gap-1 p-2">
 				{#if version.presented.state === "changed"}
 					<p
@@ -1373,12 +1376,17 @@
 						{m["code.present.changed_note"]()}
 					</p>
 				{/if}
-				{#if version.presented.relativeFiles}
+				{#if version.presented.notLoaded?.length}
 					<p
 						class="pointer-events-auto rounded-md bg-sunken px-2.5 py-1.5 text-xs text-ink-muted shadow-xs"
 						data-testid="presented-external-files"
 					>
-						{m["code.present.external_files"]()}
+						{notLoadedLeft.more > 0
+							? m["code.present.not_loaded_more"]({
+									files: notLoadedLeft.files,
+									count: notLoadedLeft.more,
+								})
+							: m["code.present.not_loaded"]({ files: notLoadedLeft.files })}
 					</p>
 				{/if}
 			</div>

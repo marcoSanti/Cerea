@@ -4,6 +4,8 @@ import {
 	statWorkspaceFile,
 	workspaceFileDownloadUrl,
 } from "#lib/codeApi.ts";
+import { isHtmlDeck } from "#lib/utils/artifacts.ts";
+import { bundlePage, PageFileTooLarge, type PageFileReader } from "#lib/utils/pageBundle.ts";
 import type { PresentedLive } from "#lib/utils/presentedArtifacts.ts";
 import {
 	artifactKindOfPresented,
@@ -13,6 +15,10 @@ import {
 
 /** Distinct shown paths whose text is read ahead; the rest are read when opened. */
 const READ_AHEAD = 8;
+/** Pages cost a read per file they name, so fewer of them are bundled ahead. */
+const PAGE_READ_AHEAD = 2;
+
+const isPage = (p: Pick<PresentedFile, "kind">) => p.kind === "html" || p.kind === "slides";
 
 /**
  * The computer's current word on the files an agent showed in one session:
@@ -28,6 +34,8 @@ export class PresentedFilesStore {
 	#workspaceId: string;
 	#seen = new Map<string, string>(); // path -> revision last looked up for
 	#inflight = new Set<string>();
+	/** A page's own text as read, so bundling it again reads only the files it names. */
+	#raw = new Map<string, { revision: string; text: string }>();
 
 	constructor(deviceId: string, workspaceId: string) {
 		this.#deviceId = deviceId;
@@ -39,11 +47,14 @@ export class PresentedFilesStore {
 		const latest = new Map<string, PresentedFile>();
 		for (const p of shown) latest.set(p.path, p);
 		const paths = [...latest.values()];
+		const readable = paths.filter(
+			(p) => artifactKindOfPresented(p.kind) && p.size <= PRESENTED_TEXT_MAX
+		);
 		const ahead = new Set(
-			paths
-				.filter((p) => artifactKindOfPresented(p.kind) && p.size <= PRESENTED_TEXT_MAX)
-				.slice(-READ_AHEAD)
-				.map((p) => p.path)
+			[
+				...readable.filter((p) => !isPage(p)).slice(-READ_AHEAD),
+				...readable.filter(isPage).slice(-PAGE_READ_AHEAD),
+			].map((p) => p.path)
 		);
 		await Promise.all(paths.map((p) => this.#lookup(p, ahead.has(p.path), false)));
 	}
@@ -69,16 +80,34 @@ export class PresentedFilesStore {
 				this.live[key] = { state: entry.symlink?.dangling ? "gone" : "error" };
 				return;
 			}
-			const unchanged = known?.revision === entry.revision && known?.text !== undefined;
+			// A page is bundled anew when asked for (the panel opened): the files it names
+			// can change without the page's own revision doing so.
+			const unchanged =
+				known?.revision === entry.revision && known?.text !== undefined && !(force && isPage(p));
 			let text = unchanged ? known?.text : undefined;
+			let notLoaded = unchanged ? known?.notLoaded : undefined;
 			if (withText && text === undefined) {
 				if (entry.type === "file" && entry.size > PRESENTED_TEXT_MAX) {
 					this.live[key] = { state: "error", revision: entry.revision };
 					return;
 				}
-				text = await this.#readAll(p.path);
+				const cached = this.#raw.get(key);
+				let raw = cached && cached.revision === entry.revision ? cached.text : undefined;
+				if (raw === undefined) {
+					raw = await this.#readAll(p.path);
+					if (entry.revision !== undefined)
+						this.#raw.set(key, { revision: entry.revision, text: raw });
+				}
+				text = raw;
+				if (p.kind === "html" || (p.kind === "slides" && isHtmlDeck(text))) {
+					const bundle = await bundlePage(text, p.path, this.#readPageFile, {
+						deck: p.kind === "slides",
+					});
+					text = bundle.html;
+					notLoaded = bundle.notLoaded;
+				}
 			}
-			this.live[key] = { state: "ok", revision: entry.revision, text };
+			this.live[key] = { state: "ok", revision: entry.revision, text, notLoaded };
 			this.#seen.set(key, p.revision);
 		} catch (err) {
 			this.#seen.set(key, p.revision);
@@ -104,6 +133,21 @@ export class PresentedFilesStore {
 			if (offset > PRESENTED_TEXT_MAX) throw new CodeApiError("too large", 413);
 		}
 	}
+
+	/**
+	 * One file a page names (ADR 0150 item 2), for the bundler: a file, or a link that stays in
+	 * the workspace, no bigger than the room the page has left. The computer's own policy and
+	 * deny list answer for what it refuses (the read throws, and the page says it did not load).
+	 */
+	#readPageFile: PageFileReader = async (path, remaining) => {
+		const { entry } = await statWorkspaceFile(this.#deviceId, this.#workspaceId, path);
+		const link = entry.type === "symlink" && entry.symlink && !entry.symlink.escapes;
+		if (entry.type !== "file" && !(link && !entry.symlink?.dangling)) {
+			throw new CodeApiError("not a file", 404);
+		}
+		if (entry.type === "file" && entry.size > remaining) throw new PageFileTooLarge();
+		return this.bytes(path);
+	};
 
 	/** The file's bytes, for Download and an inline image: `files.download` through the chat. */
 	async bytes(path: string): Promise<Uint8Array<ArrayBuffer>> {

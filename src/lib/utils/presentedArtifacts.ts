@@ -5,10 +5,11 @@ import {
 } from "#lib/utils/artifacts.ts";
 import {
 	artifactKindOfPresented,
+	presentedCodeLanguage,
 	presentedName,
-	referencesRelativeFiles,
 	type PresentedFile,
 } from "#lib/utils/presentedFile.ts";
+import type { NotLoaded } from "#lib/utils/pageBundle.ts";
 
 /**
  * What Cerea knows about a shown file right now, read from the computer: its
@@ -18,8 +19,10 @@ import {
 export interface PresentedLive {
 	state: "ok" | "gone" | "error";
 	revision?: string;
-	/** The current text of an html/svg/markdown/csv file once read. */
+	/** The current text of a shown text file once read; for a page, with its files inlined. */
 	text?: string;
+	/** Files a page names that were not bundled into `text` (ADR 0150 item 2). */
+	notLoaded?: NotLoaded[];
 }
 
 /** The artifact identifier of a shown file: one per path, whatever the call. */
@@ -34,9 +37,9 @@ export const presentedCardKey = (callId: string) => artifactOpKey(`presented:${c
  * version) per path: the version IS the file, as it is on the computer now. A
  * file shown twice is one artifact; its cards point at it, and when the file
  * is no longer the revision the latest call showed, it says "changed since"
- * and the panel shows the current file. Only the kinds the chat shows as text
- * artifacts (html, svg, markdown, csv) are here; images, pdfs and other files
- * are file cards with no panel.
+ * and the panel shows the current file. Every kind the chat shows as an
+ * artifact (html, svg, markdown, csv, mermaid, react, code, slides) is here;
+ * images, pdfs and other files are file cards with no panel.
  */
 export function buildPresentedRegistry(
 	shown: PresentedFile[],
@@ -60,6 +63,7 @@ export function buildPresentedRegistry(
 			identifier,
 			type,
 			title: presentedName(p),
+			...(type === "code" ? { language: presentedCodeLanguage(path) } : {}),
 			content,
 			complete: settled || now === undefined,
 			op: "create",
@@ -74,7 +78,7 @@ export function buildPresentedRegistry(
 						: changed
 							? { state: "changed" as const }
 							: {}),
-				...(type === "html" && referencesRelativeFiles(content) ? { relativeFiles: true } : {}),
+				...(now?.notLoaded?.length ? { notLoaded: now.notLoaded.map((n) => n.ref) } : {}),
 			},
 		};
 		registry.artifacts.set(identifier, { identifier, versions: [version] });

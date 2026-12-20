@@ -10,8 +10,111 @@ import { ToolResultStatus } from "#lib/types/Tool.ts";
  * `files.download` when the user looks. It rides the tool part, so it lives and
  * dies with the transcript, which stays on the computer.
  */
-export const PRESENTED_KINDS = ["html", "svg", "markdown", "csv", "image", "pdf", "file"] as const;
+export const PRESENTED_KINDS = [
+	"html",
+	"svg",
+	"markdown",
+	"csv",
+	"mermaid",
+	"react",
+	"code",
+	"slides",
+	"image",
+	"pdf",
+	"file",
+] as const;
 export type PresentedKind = (typeof PRESENTED_KINDS)[number];
+
+/** Source and plain-text extensions the chat shows as code, with the language it highlights them as. */
+const CODE_LANGUAGES: Record<string, string | undefined> = {
+	py: "python",
+	js: "javascript",
+	mjs: "javascript",
+	ts: "typescript",
+	go: "go",
+	rs: "rust",
+	java: "java",
+	kt: "kotlin",
+	c: "c",
+	h: "c",
+	cpp: "cpp",
+	hpp: "cpp",
+	cs: "csharp",
+	rb: "ruby",
+	php: "php",
+	sh: "bash",
+	bash: "bash",
+	zsh: "bash",
+	ps1: "powershell",
+	sql: "sql",
+	json: "json",
+	yaml: "yaml",
+	yml: "yaml",
+	toml: "ini",
+	ini: "ini",
+	xml: "xml",
+	css: "css",
+	scss: "scss",
+	txt: undefined,
+	log: undefined,
+};
+
+function extensionOf(path: string): string {
+	const name = path.split("/").pop() ?? "";
+	const dot = name.lastIndexOf(".");
+	return dot <= 0 ? "" : name.slice(dot + 1).toLowerCase();
+}
+
+/**
+ * The kind a path presents as, by its extension: the one place Cerea derives it
+ * (galopin's `show_user` does the same; ADR 0150 item 1). `slides` is never an
+ * extension's kind (only the agent's `as` makes a deck), and Office files stay
+ * `file`. A record from an older galopin that says `file` is re-read through this.
+ */
+export function presentedKindOfPath(path: string): PresentedKind {
+	const ext = extensionOf(path);
+	switch (ext) {
+		case "html":
+		case "htm":
+			return "html";
+		case "svg":
+			return "svg";
+		case "md":
+		case "markdown":
+			return "markdown";
+		case "csv":
+			return "csv";
+		case "mmd":
+		case "mermaid":
+			return "mermaid";
+		case "jsx":
+		case "tsx":
+			return "react";
+		case "png":
+		case "jpg":
+		case "jpeg":
+		case "gif":
+		case "webp":
+			return "image";
+		case "pdf":
+			return "pdf";
+	}
+	return Object.hasOwn(CODE_LANGUAGES, ext) ? "code" : "file";
+}
+
+/** The language a `code` file is highlighted as (undefined: plain text). */
+export function presentedCodeLanguage(path: string): string | undefined {
+	return CODE_LANGUAGES[extensionOf(path)];
+}
+
+/**
+ * The kind to use for a record: what the machine said (it already applied the
+ * agent's `as`), except that `file` is derived from the path, so a galopin that
+ * does not know a newer kind still opens as the right one.
+ */
+export function resolvePresentedKind(path: string, recorded: PresentedKind): PresentedKind {
+	return recorded === "file" ? presentedKindOfPath(path) : recorded;
+}
 
 export interface PresentedFile {
 	/** The tool call that showed it, which names the card. */
@@ -27,12 +130,16 @@ export interface PresentedFile {
 	revision: string;
 }
 
-/** Text kinds the chat's artifact card and panel show, by the chat's own kind. */
+/** Kinds the chat's artifact card and panel show, by the chat's own kind. */
 const ARTIFACT_KIND: Partial<Record<PresentedKind, ArtifactKind>> = {
 	html: "html",
 	svg: "svg",
 	markdown: "markdown",
 	csv: "table",
+	mermaid: "mermaid",
+	react: "react",
+	code: "code",
+	slides: "slides",
 };
 
 /** The chat artifact kind a presented file opens as, or undefined for a file card. */
@@ -62,7 +169,7 @@ export function normalizePresented(raw: unknown, callId: string): PresentedFile 
 	return {
 		callId,
 		path,
-		kind: p.kind as PresentedKind,
+		kind: resolvePresentedKind(path, p.kind as PresentedKind),
 		title: text(p.title, 120),
 		note: text(p.note, 500),
 		mime: text(p.mime, 100),
@@ -87,26 +194,6 @@ export function presentedOfToolUpdates(updates: MessageToolUpdate[]): PresentedF
 /** The base name of a path, for a card with no title. */
 export function presentedName(p: Pick<PresentedFile, "path" | "title">): string {
 	return p.title || p.path.split("/").pop() || p.path;
-}
-
-/**
- * Whether a page refers to files of its own (a stylesheet, a script, an image
- * by a relative path): in the sandbox, which has no network and no origin,
- * those do not load, and the panel says so rather than leave a page that
- * looks broken for no reason.
- */
-export function referencesRelativeFiles(html: string): boolean {
-	const tag = /<(?:script|link|img|source|video|audio|iframe)\b[^>]*>/gi;
-	const attr = /\s(?:src|href)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i;
-	for (const [t] of html.matchAll(tag)) {
-		const m = attr.exec(t);
-		if (!m) continue;
-		const value = (m[1] ?? m[2] ?? m[3] ?? "").trim();
-		if (!value || value.startsWith("#")) continue;
-		if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(value)) continue; // https:, data:, blob:, //cdn
-		return true;
-	}
-	return false;
 }
 
 /** Every file shown in a transcript, in order (a call shown twice is listed twice). */

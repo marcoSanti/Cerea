@@ -332,16 +332,39 @@ describe("an agent shows the user a page", () => {
 		await vi.waitFor(() => expect(frame.getAttribute("srcdoc") ?? "").toContain("Annual numbers"));
 	});
 
-	it("notes that files a page refers to are not loaded", async () => {
+	it("says which files a page refers to were not loaded", async () => {
 		const withCss =
-			'<html><head><link rel="stylesheet" href="style.css"></head><body>x</body></html>';
+			'<html><head><link rel="stylesheet" href="style.css"></head><body><img src="https://x.example/a.png"><img src="../up.png">x</body></html>';
 		fake.files = { "out/report.html": { revision: "r1", text: withCss } };
 		const screen = await mount();
 		await arrive(presentedFrames());
 		await press(screen.getByRole("button", { name: "Open file: Quarterly report" }));
 		await expect
 			.element(screen.getByTestId("presented-external-files"))
-			.toMatchTextContent("External files referenced by this page are not loaded.");
+			.toMatchTextContent(
+				"This page refers to files that were not loaded: out/style.css, https://x.example/a.png, ../up.png."
+			);
+	});
+
+	it("loads the files a page names, from its folder, into the page it frames", async () => {
+		const page =
+			'<html><head><link rel="stylesheet" href="style.css"></head><body><h1>Styled</h1></body></html>';
+		fake.files = {
+			"out/report.html": { revision: "r1", text: page },
+			"out/style.css": { revision: "c1", text: "h1{color:red}" },
+		};
+		vi.stubGlobal("fetch", async (url: string) => {
+			const path = String(url).replace("/dl/", "");
+			const f = fake.files[path];
+			return f ? new Response(f.text ?? "", { status: 200 }) : new Response("no", { status: 404 });
+		});
+		const screen = await mount();
+		await arrive(presentedFrames());
+		await press(screen.getByRole("button", { name: "Open file: Quarterly report" }));
+		const frame = screen.getByTitle("File preview").element() as HTMLIFrameElement;
+		await vi.waitFor(() => expect(frame.getAttribute("srcdoc") ?? "").toContain("h1{color:red}"));
+		expect(frame.getAttribute("srcdoc")).not.toContain("style.css");
+		expect(screen.getByTestId("presented-external-files").elements()).toHaveLength(0);
 	});
 
 	it("shows no such notice for a self-contained page", async () => {
@@ -363,6 +386,25 @@ describe("an agent shows the user other kinds of file", () => {
 		);
 		await press(screen.getByRole("button", { name: "Open file: Findings" }));
 		await expect.element(screen.getByText("All good.")).toBeVisible();
+	});
+
+	it("opens a source file as code", async () => {
+		fake.files = { "tool.py": { revision: "c1", text: 'print("hello from the agent")' } };
+		const screen = await mount();
+		await arrive(presentedFrames({ path: "tool.py", kind: "code", title: "Tool", revision: "c1" }));
+		await press(screen.getByRole("button", { name: "Open file: Tool" }));
+		await expect.element(screen.getByText("hello from the agent")).toBeVisible();
+	});
+
+	it("opens a diagram an older galopin recorded as a plain file, by its extension", async () => {
+		fake.files = { "flow.mmd": { revision: "d1", text: "graph TD; A-->B" } };
+		const screen = await mount();
+		await arrive(
+			presentedFrames({ path: "flow.mmd", kind: "file", title: "Flow", revision: "d1" })
+		);
+		await press(screen.getByRole("button", { name: "Open file: Flow" }));
+		const frame = screen.getByTitle("File preview").element() as HTMLIFrameElement;
+		await vi.waitFor(() => expect(frame.getAttribute("srcdoc") ?? "").toContain("graph TD"));
 	});
 
 	it("shows a file card with Download for a pdf, reading the bytes from the computer", async () => {

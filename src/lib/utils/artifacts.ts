@@ -339,13 +339,13 @@ export interface ArtifactVersion {
 	 * "version" is the file itself, read from the computer: how it stands now.
 	 * `gone`: no longer on the computer; `changed`: not the revision the agent
 	 * showed (the card and panel show the current file); `error`: could not be
-	 * read. `relativeFiles`: the page names files of its own, which the
-	 * sandboxed preview cannot load.
+	 * read. `notLoaded`: files a page names that were not bundled into it
+	 * (ADR 0150 item 2: outside its folder, absolute, refused, past the bounds).
 	 */
 	presented?: {
 		path: string;
 		state?: "gone" | "changed" | "error";
-		relativeFiles?: boolean;
+		notLoaded?: string[];
 	};
 }
 

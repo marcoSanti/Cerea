@@ -3,9 +3,12 @@ import { describe, it, expect } from "vitest";
 import {
 	normalizePresented,
 	presentedFilesOf,
+	presentedCodeLanguage,
+	presentedKindOfPath,
 	presentedOfToolUpdates,
-	referencesRelativeFiles,
+	resolvePresentedKind,
 } from "./presentedFile";
+import { artifactKindOfPresented } from "./presentedFile";
 import { buildPresentedRegistry, presentedCardKey } from "./presentedArtifacts";
 import { MessageToolUpdateType, MessageUpdateType } from "#lib/types/MessageUpdate.ts";
 import { ToolResultStatus } from "#lib/types/Tool.ts";
@@ -94,31 +97,101 @@ describe("reading a transcript", () => {
 	});
 });
 
-describe("referencesRelativeFiles", () => {
-	it("flags a page that names files of its own", () => {
-		for (const html of [
-			'<link rel="stylesheet" href="style.css">',
-			"<script src='app.js'></script>",
-			'<img src="img/a.png">',
-			"<img src=a.png>",
-			'<video src="./v.mp4"></video>',
-			'<script src="/static/x.js"></script>',
-		]) {
-			expect(referencesRelativeFiles(html), html).toBe(true);
+describe("presentedKindOfPath", () => {
+	it("derives the chat's kind from the extension, case-blind", () => {
+		const cases: Record<string, string> = {
+			"a/p.html": "html",
+			"p.HTM": "html",
+			"d.svg": "svg",
+			"r.md": "markdown",
+			"r.markdown": "markdown",
+			"t.csv": "csv",
+			"d.mmd": "mermaid",
+			"d.MERMAID": "mermaid",
+			"c.jsx": "react",
+			"c.tsx": "react",
+			"i.png": "image",
+			"i.JPEG": "image",
+			"i.webp": "image",
+			"x.pdf": "pdf",
+			"a.py": "code",
+			"a.mjs": "code",
+			"a.go": "code",
+			"a.rs": "code",
+			"a.json": "code",
+			"a.yml": "code",
+			"a.toml": "code",
+			"a.xml": "code",
+			"a.scss": "code",
+			"n.txt": "code",
+			"run.log": "code",
+			"s.sh": "code",
+			"s.ps1": "code",
+			"q.sql": "code",
+			"n.ipynb": "file",
+			"w.docx": "file",
+			"w.xlsx": "file",
+			"w.pptx": "file",
+			"a.zip": "file",
+			noext: "file",
+			".gitignore": "file",
+			"dir.d/noext": "file",
+			constructor: "file",
+			"a.constructor": "file",
+		};
+		for (const [path, kind] of Object.entries(cases)) {
+			expect(presentedKindOfPath(path), path).toBe(kind);
 		}
 	});
 
-	it("leaves a self-contained page alone", () => {
-		for (const html of [
-			"<h1>hi</h1><style>body{}</style><script>1</script>",
-			'<img src="data:image/png;base64,AAAA">',
-			'<script src="https://cdn.example/x.js"></script>',
-			'<script src="//cdn.example/x.js"></script>',
-			'<a href="other.html">a link is not an asset</a>',
-			'<img src="blob:x">',
-			'<link rel="icon" href="#">',
-		]) {
-			expect(referencesRelativeFiles(html), html).toBe(false);
+	it("is never `slides`: a deck comes only from the agent's `as`", () => {
+		expect(presentedKindOfPath("deck.md")).toBe("markdown");
+		expect(presentedKindOfPath("deck.html")).toBe("html");
+	});
+
+	it("names the language a source file is highlighted as", () => {
+		expect(presentedCodeLanguage("a/b.py")).toBe("python");
+		expect(presentedCodeLanguage("a.tsx")).toBeUndefined();
+		expect(presentedCodeLanguage("n.txt")).toBeUndefined();
+		expect(presentedCodeLanguage("s.zsh")).toBe("bash");
+	});
+});
+
+describe("resolvePresentedKind", () => {
+	it("trusts a recorded kind (galopin already applied `as`) and derives only for `file`", () => {
+		expect(resolvePresentedKind("deck.md", "slides")).toBe("slides");
+		expect(resolvePresentedKind("n.txt", "html")).toBe("html");
+		expect(resolvePresentedKind("d.mmd", "file")).toBe("mermaid");
+		expect(resolvePresentedKind("w.docx", "file")).toBe("file");
+	});
+
+	it("is what normalizePresented does with a record from an older galopin", () => {
+		expect(normalizePresented({ ...good, path: "out/flow.mmd", kind: "file" }, "c")?.kind).toBe(
+			"mermaid"
+		);
+		expect(normalizePresented({ ...good, path: "out/app.py", kind: "file" }, "c")?.kind).toBe(
+			"code"
+		);
+		expect(normalizePresented({ ...good, path: "out/deck.md", kind: "slides" }, "c")?.kind).toBe(
+			"slides"
+		);
+		expect(normalizePresented({ ...good, path: "out/c.jsx", kind: "react" }, "c")?.kind).toBe(
+			"react"
+		);
+		// still a machine's word: an unknown kind is dropped
+		expect(normalizePresented({ ...good, kind: "deck" }, "c")).toBeNull();
+	});
+});
+
+describe("artifactKindOfPresented", () => {
+	it("maps every chat kind, and no file card", () => {
+		expect(
+			(["html", "svg", "markdown", "csv", "mermaid", "react", "code", "slides"] as const).map(
+				artifactKindOfPresented
+			)
+		).toEqual(["html", "svg", "markdown", "table", "mermaid", "react", "code", "slides"]);
+		for (const k of ["image", "pdf", "file"] as const) {
+			expect(artifactKindOfPresented(k)).toBeUndefined();
 		}
 	});
 });
@@ -162,8 +235,32 @@ describe("buildPresentedRegistry", () => {
 		expect(v({ "out/report.html": { state: "gone" } }).presented?.state).toBe("gone");
 		expect(v({ "out/report.html": { state: "error" } }).presented?.state).toBe("error");
 		expect(
-			v({ "out/report.html": { state: "ok", revision: "r2", text: '<img src="a.png">' } }).presented
-				?.relativeFiles
-		).toBe(true);
+			v({
+				"out/report.html": {
+					state: "ok",
+					revision: "r2",
+					text: "x",
+					notLoaded: [{ ref: "../a.png", reason: "outside" }],
+				},
+			}).presented?.notLoaded
+		).toEqual(["../a.png"]);
+		expect(v({ "out/report.html": { state: "ok", revision: "r2", text: "x" } }).presented).toEqual({
+			path: "out/report.html",
+		});
+	});
+
+	it("registers every chat kind, with a code file's language", () => {
+		const one = (path: string, kind: string, text = "x") => {
+			const p = normalizePresented({ ...good, path, kind }, "c")!;
+			const reg = buildPresentedRegistry([p], { [path]: { state: "ok", revision: "r1", text } });
+			return reg.artifacts.get(`show:${path}`)?.versions[0];
+		};
+		expect(one("d.mmd", "mermaid")).toMatchObject({ type: "mermaid", content: "x" });
+		expect(one("c.jsx", "react")).toMatchObject({ type: "react" });
+		expect(one("deck.md", "slides", "# a\n---\n# b")).toMatchObject({ type: "slides" });
+		expect(one("a.py", "code")).toMatchObject({ type: "code", language: "python" });
+		expect(one("n.txt", "code")?.language).toBeUndefined();
+		expect(one("a.png", "image")).toBeUndefined();
+		expect(one("w.docx", "file")).toBeUndefined();
 	});
 });
