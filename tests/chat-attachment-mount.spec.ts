@@ -9,7 +9,7 @@
  * the page already holds), and after a reload (fetched through the
  * conversation's own download route, which is also how a later turn gets it).
  */
-import { test, expect, E2E_APP_BASE } from "./fixtures.ts";
+import { test, expect, E2E_APP_BASE, turnModelToolsOff } from "./fixtures.ts";
 
 const CSV = "region,total\nnorth,1200\nsouth,3400\n";
 
@@ -27,6 +27,7 @@ test("an uploaded file is readable at /mnt/data/<name> from a code run, now and 
 		finishReason: "stop",
 	});
 
+	await turnModelToolsOff(page.request);
 	await page.goto(`${E2E_APP_BASE}/`);
 	await page.getByLabel("Upload file").setInputFiles({
 		name: "sales data.csv",

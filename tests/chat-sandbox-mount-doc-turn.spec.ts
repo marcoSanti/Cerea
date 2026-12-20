@@ -8,11 +8,11 @@
  * ask for /mnt/data — the listing came back empty, and after a `doc_edit`
  * fill_form neither the attachment nor the produced version was there, on a
  * fresh page load and on a reopened conversation alike. Same mount path as
- * chat-attachment-mount.spec.ts (the RunsStore), so the fence here stands for
- * the `execute_code` card; the doc-tool turns between attach and run are the
+ * chat-attachment-mount.spec.ts (the RunsStore), so the first test's fence
+ * stands for the `execute_code` card (the others call the tool); the doc-tool turns between attach and run are the
  * part the older spec does not cover.
  */
-import { test, expect, E2E_APP_BASE, waitForHydration } from "./fixtures.ts";
+import { test, expect, E2E_APP_BASE, turnModelToolsOff, waitForHydration } from "./fixtures.ts";
 import { MOCK_DOCUMENTS_PORT } from "./mock-documents.ts";
 import type { Db } from "mongodb";
 
@@ -105,6 +105,10 @@ test("an attachment survives a doc_outline turn and is listed by a later run, be
 	const first = page.locator('[data-message-role="assistant"]').last();
 	await expect(first).toContainText("It is a form.", { timeout: 90_000 });
 
+	// The person then turns the model's tools off: its code fences run (the fence channel).
+	await turnModelToolsOff(page.request);
+	await page.reload();
+
 	// The next turn's run sees the attachment.
 	await page.getByPlaceholder("Ask anything").fill("can you list /mnt/data? XYZLIST");
 	await page.getByRole("button", { name: "Send message" }).click();
@@ -133,7 +137,14 @@ test("an attachment edited through doc_edit is listed by a later run as the curr
 			{
 				contains: "XYZLIST",
 				scenario: {
-					content: ["Listing:\n\n```python\n" + READ_PRODUCED_CODE + "\n```\n"],
+					content: ["Listed."],
+					toolCalls: [
+						{
+							id: "call_code",
+							name: "execute_code",
+							arguments: JSON.stringify({ code: READ_PRODUCED_CODE }),
+						},
+					],
 					chunkDelayMs: 10,
 					finishReason: "stop",
 				},
@@ -172,7 +183,8 @@ test("an attachment edited through doc_edit is listed by a later run as the curr
 	await page.getByPlaceholder("Ask anything").fill("can you list /mnt/data? XYZLIST");
 	await page.getByRole("button", { name: "Send message" }).click();
 	const second = page.locator('[data-message-role="assistant"]').last();
-	await expect(second).toContainText("Finished", { timeout: 90_000 });
+	await expect(second).toContainText("Listed.", { timeout: 90_000 });
+	await second.getByRole("button", { name: "Expand code output" }).click();
 	await expect(second).toContainText("MOUNTLIST:['contract.docx'");
 	await expect(second).toContainText("HASPRODUCED:TRUE");
 
@@ -181,7 +193,8 @@ test("an attachment edited through doc_edit is listed by a later run as the curr
 	await page.getByPlaceholder("Ask anything").fill("can you list /mnt/data once more? XYZLIST");
 	await page.getByRole("button", { name: "Send message" }).click();
 	const third = page.locator('[data-message-role="assistant"]').last();
-	await expect(third).toContainText("Finished", { timeout: 90_000 });
+	await expect(third).toContainText("Listed.", { timeout: 90_000 });
+	await third.getByRole("button", { name: "Expand code output" }).click();
 	await expect(third).toContainText("MOUNTLIST:['contract.docx'");
 	await expect(third).toContainText("HASPRODUCED:TRUE");
 });

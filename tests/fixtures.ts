@@ -492,6 +492,26 @@ export async function stubCodeStatus(page: Page): Promise<void> {
 	);
 }
 
+/**
+ * Turns tool calling off for a model, the way the Models page's switch does: the
+ * per-model `toolsOverrides` entry in the user's settings, written through the
+ * settings API. With tools off the model is not offered `execute_code`, so a
+ * ```python fence in its answer is the way code runs (auto-run, Run button).
+ * Call it before the page loads, so the client reads the setting.
+ */
+export async function turnModelToolsOff(
+	request: APIRequestContext,
+	modelId = "test-org/test-model"
+): Promise<void> {
+	const res = await request.post(`${E2E_APP_URL}/api/v2/user/settings`, {
+		headers: { origin: new URL(E2E_APP_URL).origin, "content-type": "application/json" },
+		data: { activeModel: modelId, toolsOverrides: { [modelId]: false } },
+	});
+	if (!res.ok()) {
+		throw new Error(`POST /api/v2/user/settings failed: ${res.status()} ${await res.text()}`);
+	}
+}
+
 interface Fixtures {
 	db: Db;
 	session: TestSession;

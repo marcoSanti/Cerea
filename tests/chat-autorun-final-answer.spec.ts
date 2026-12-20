@@ -6,7 +6,7 @@
  * already closed), so a mark keyed on that flag never fires and the block
  * never auto-runs. See src/lib/components/CodeBlock.svelte's `messageLoading`.
  */
-import { test, expect, E2E_APP_BASE } from "./fixtures.ts";
+import { test, expect, E2E_APP_BASE, turnModelToolsOff } from "./fixtures.ts";
 
 const SEND = { name: "Send message" };
 const RUN = { name: "Run code" };
@@ -28,6 +28,7 @@ test("a code fence delivered whole in the final answer, with no streamed answer 
 		finishReason: "stop",
 	});
 
+	await turnModelToolsOff(page.request);
 	await page.goto(`${E2E_APP_BASE}/`);
 	await page.getByPlaceholder("Ask anything").fill("give me a one-shot script");
 	await page.getByRole("button", SEND).click();
@@ -54,4 +55,33 @@ test("a code fence delivered whole in the final answer, with no streamed answer 
 	await expect(page.locator('[data-message-role="assistant"]').last()).not.toContainText(
 		"Finished"
 	);
+});
+
+test("with the model's tools on, the same fence is shown but is inert: no Run button, nothing runs", async ({
+	page,
+	mockOpenAI,
+}) => {
+	test.setTimeout(60_000);
+
+	// The default e2e model has tool calling on and the deployment offers
+	// `execute_code`, so code goes through that tool, not a fence in the answer.
+	await mockOpenAI.setDefaultScenario({
+		content: ["Here you go:\n\n```python\nprint('inert fence')\n```\n"],
+		chunkDelayMs: 10,
+		finishReason: "stop",
+	});
+
+	await page.goto(`${E2E_APP_BASE}/`);
+	await page.getByPlaceholder("Ask anything").fill("give me a one-shot script");
+	await page.getByRole("button", SEND).click();
+	await page.waitForURL(/\/conversation\/[a-f0-9]{24}/);
+
+	const assistantMessage = page.locator('[data-message-role="assistant"]').last();
+	await expect(assistantMessage).toContainText("print('inert fence')", { timeout: 30_000 });
+	await expect(assistantMessage).toContainText("Here you go:");
+	await expect(page.getByRole("button", RUN)).toHaveCount(0);
+	// Give a wrongly-firing auto-run every chance to happen before asserting it didn't.
+	await page.waitForTimeout(2_000);
+	await expect(assistantMessage).not.toContainText("Finished");
+	await expect(page.getByRole("button", RUN)).toHaveCount(0);
 });
