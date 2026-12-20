@@ -26,6 +26,8 @@ export default tseslint.config(
 			"browser-runtime",
 			// The desktop app is linted by its own `npm run lint` (prettier and tsc), like the browser runtime.
 			"desktop",
+			// The browser extension spike (ADR 0149) has its own package.json and is not part of the app.
+			"extension",
 		],
 	},
 	js.configs.recommended,

@@ -1,0 +1,4 @@
+relay.mjs is adapted from Playwright's extension relay (cdpRelay.ts, cdpRelayV2.ts and
+browserModel.ts in packages/playwright-core/src/tools/mcp, as shipped in playwright-core 1.63.0),
+Copyright (c) Microsoft Corporation, licensed under the Apache License, Version 2.0.
+https://github.com/microsoft/playwright
