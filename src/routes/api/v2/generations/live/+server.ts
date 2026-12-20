@@ -2,6 +2,7 @@ import type { RequestHandler } from "./$types";
 import { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
 import { authCondition } from "#lib/server/auth.ts";
+import { sseResponse } from "#lib/server/sse.ts";
 
 /**
  * Cross-conversation liveness feed. Reports the user's own running generations —
@@ -32,16 +33,9 @@ export const GET: RequestHandler = async ({ locals, request, url }) => {
 		return new Response("Unauthorized", { status: 401 });
 	}
 
-	const encoder = new TextEncoder();
-
-	const stream = new ReadableStream({
-		async start(controller) {
-			const signal = request.signal;
-			const deadline = Date.now() + MAX_LIFETIME_MS;
-
-			const send = (event: string, data: unknown) =>
-				controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
-
+	return sseResponse(
+		request.signal,
+		async (sse) => {
 			// generationIds seen running on the previous tick, to detect endings.
 			let prevRunning = new Set<string>();
 			let idleTicks = 0;
@@ -136,7 +130,7 @@ export const GET: RequestHandler = async ({ locals, request, url }) => {
 						)
 					: null;
 
-				send("sync", {
+				sse.send("sync", {
 					running: runningPayload,
 					ended: endedPayload,
 					parked: parkedPayload,
@@ -153,47 +147,18 @@ export const GET: RequestHandler = async ({ locals, request, url }) => {
 				return idleTicks < IDLE_TICKS_BEFORE_CLOSE;
 			};
 
-			const sleep = () =>
-				new Promise<void>((resolve) => {
-					// Remove the listener when the timer wins, or one accumulates per tick for
-					// the whole connection (only {once} cleans up, and only on abort).
-					const onAbort = () => {
-						clearTimeout(t);
-						resolve();
-					};
-					const t = setTimeout(() => {
-						signal.removeEventListener("abort", onAbort);
-						resolve();
-					}, TICK_MS);
-					signal.addEventListener("abort", onAbort, { once: true });
-				});
-
 			try {
 				let alive = await tick();
-				while (alive && !signal.aborted && Date.now() < deadline) {
-					await sleep();
-					if (signal.aborted) break;
+				while (alive && !sse.closed) {
+					await sse.sleep(TICK_MS);
+					if (sse.closed) break;
 					alive = await tick();
 				}
-				if (!alive) send("idle", {});
+				if (!alive) sse.send("idle", {});
 			} catch {
 				// Transient — fall through to a plain close so the client reconnects.
 			}
-
-			try {
-				controller.close();
-			} catch {
-				// already closed
-			}
 		},
-	});
-
-	return new Response(stream, {
-		headers: {
-			"Content-Type": "text/event-stream",
-			"Cache-Control": "no-cache, no-transform",
-			Connection: "keep-alive",
-			"X-Accel-Buffering": "no",
-		},
-	});
+		{ lifetimeMs: MAX_LIFETIME_MS }
+	);
 };

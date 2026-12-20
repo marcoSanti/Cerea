@@ -11,6 +11,7 @@ import {
 	turnEventsAfter,
 } from "#lib/server/generation/turnLog.ts";
 import { logger } from "#lib/server/logger.ts";
+import { sseResponse } from "#lib/server/sse.ts";
 
 /**
  * Subscribe to a TURN: replay the turn-scoped event log after `fromSeq`, then
@@ -62,24 +63,16 @@ export const GET: RequestHandler = async ({ params, locals, url, request }) => {
 	const parsedFromSeq = Number.parseInt(fromSeqRaw, 10);
 	const initialFromSeq = Number.isFinite(parsedFromSeq) && parsedFromSeq >= 0 ? parsedFromSeq : 0;
 
-	const encoder = new TextEncoder();
-
-	const stream = new ReadableStream({
-		async start(controller) {
-			const signal = request.signal;
-			const deadline = Date.now() + MAX_LIFETIME_MS;
+	return sseResponse(
+		request.signal,
+		async (sse) => {
 			let cursor = initialFromSeq;
 
-			const enc = (s: string) => controller.enqueue(encoder.encode(s));
-			const sendUpdate = (seq: number, event: unknown) =>
-				enc(`id: ${seq}\nevent: update\ndata: ${JSON.stringify(event)}\n\n`);
-			const sendEnd = (status: string) =>
-				enc(`event: end\ndata: ${JSON.stringify({ status })}\n\n`);
-			const sendHeartbeat = () => enc(": heartbeat\n\n");
+			const sendUpdate = (seq: number, event: unknown) => sse.send("update", event, seq);
+			const sendEnd = (status: string) => sse.send("end", { status });
 
 			if (!messageId || !(await latestTurnGeneration(convId, messageId))) {
 				sendEnd("gone");
-				controller.close();
 				return;
 			}
 			const turnMessageId = messageId;
@@ -124,25 +117,10 @@ export const GET: RequestHandler = async ({ params, locals, url, request }) => {
 				return emitted;
 			};
 
-			const sleep = () =>
-				new Promise<void>((resolve) => {
-					// Remove the listener when the timer wins, or one accumulates per tick for
-					// the whole connection (only {once} cleans up, and only on abort).
-					const onAbort = () => {
-						clearTimeout(t);
-						resolve();
-					};
-					const t = setTimeout(() => {
-						signal.removeEventListener("abort", onAbort);
-						resolve();
-					}, TAIL_INTERVAL_MS);
-					signal.addEventListener("abort", onAbort, { once: true });
-				});
-
 			try {
 				await drain();
 
-				while (!signal.aborted && Date.now() < deadline) {
+				while (!sse.closed) {
 					const { alive, status } = await isTurnAlive(convId, turnMessageId);
 
 					if (!alive) {
@@ -150,34 +128,19 @@ export const GET: RequestHandler = async ({ params, locals, url, request }) => {
 						// read means they are all on disk — drain once more before ending.
 						await drain();
 						sendEnd(status);
-						controller.close();
 						return;
 					}
 
-					await sleep();
-					if (signal.aborted) break;
+					await sse.sleep(TAIL_INTERVAL_MS);
+					if (sse.closed) break;
 					const emitted = await drain();
-					if (emitted === 0) sendHeartbeat();
+					if (emitted === 0) sse.heartbeat();
 				}
 			} catch {
 				// Transient — fall through to a plain close so the client reconnects.
 			}
-
 			// No `end`: a plain close tells EventSource to reconnect with its Last-Event-ID.
-			try {
-				controller.close();
-			} catch {
-				// already closed
-			}
 		},
-	});
-
-	return new Response(stream, {
-		headers: {
-			"Content-Type": "text/event-stream",
-			"Cache-Control": "no-cache, no-transform",
-			Connection: "keep-alive",
-			"X-Accel-Buffering": "no",
-		},
-	});
+		{ lifetimeMs: MAX_LIFETIME_MS }
+	);
 };
