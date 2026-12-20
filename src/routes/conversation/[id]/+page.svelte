@@ -258,7 +258,7 @@
 		prompt?: string;
 		/** Some of the prompt was spoken (see `Message.dictated`). */
 		dictated?: boolean;
-		messageId?: ReturnType<typeof v4>;
+		messageId?: string;
 		isRetry?: boolean;
 		resumeElicitationId?: string;
 		/** Set on the single automatic re-send after the server asked this tab to sync. */
