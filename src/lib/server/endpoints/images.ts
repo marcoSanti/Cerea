@@ -1,7 +1,7 @@
 import type { Metadata, Sharp } from "sharp";
 import sharp from "sharp";
 import type { MessageFile } from "$lib/types/Message";
-import { z, type util } from "zod";
+import { z } from "zod";
 
 /** What the sum of one request's images (attachments and pictures of a round) may reach, decimal MB of files:
  * the gateway takes 64 MiB of body, base64 adds a third, and the rest is text. */
@@ -140,15 +140,15 @@ export function createImageProcessorOptionsValidator<TMimeType extends string = 
 		.object({
 			supportedMimeTypes: z
 				.array(
-					z.enum<string, [TMimeType, ...TMimeType[]]>([
-						defaults.supportedMimeTypes[0],
-						...defaults.supportedMimeTypes.slice(1),
+					z.enum([defaults.supportedMimeTypes[0], ...defaults.supportedMimeTypes.slice(1)] as [
+						TMimeType,
+						...TMimeType[],
 					])
 				)
 				.default(defaults.supportedMimeTypes),
 			preferredMimeType: z
 				.enum([defaults.supportedMimeTypes[0], ...defaults.supportedMimeTypes.slice(1)])
-				.default(defaults.preferredMimeType as util.noUndefined<TMimeType>),
+				.default(defaults.preferredMimeType),
 			maxSizeInMB: z.number().positive().default(defaults.maxSizeInMB),
 			maxWidth: z.number().int().positive().default(defaults.maxWidth),
 			maxHeight: z.number().int().positive().default(defaults.maxHeight),

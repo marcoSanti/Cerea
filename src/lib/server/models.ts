@@ -126,8 +126,25 @@ const modelConfig = z.object({
 
 type ModelConfig = z.infer<typeof modelConfig>;
 
-const overrideEntrySchema = modelConfig
-	.partial()
+/**
+ * The shape of `modelConfig` with every field optional and no defaults. zod 4 applies a default
+ * inside `.optional()`, so `modelConfig.partial()` would give each override entry the defaults
+ * of the config (`multimodal: false`, `supportsTools: false`, ...) and the spread over the
+ * listed model would overwrite what the gateway reported.
+ */
+function optionalWithoutDefaults<T extends Record<string, z.ZodType>>(
+	shape: T
+): { [K in keyof T]: z.ZodOptional<T[K] extends z.ZodDefault<infer Inner> ? Inner : T[K]> } {
+	return Object.fromEntries(
+		Object.entries(shape).map(([key, field]) => [
+			key,
+			z.optional(field instanceof z.ZodDefault ? field.unwrap() : field),
+		])
+	) as never;
+}
+
+const overrideEntrySchema = z
+	.object(optionalWithoutDefaults(modelConfig.shape))
 	.extend({
 		id: z.string().optional(),
 		name: z.string().optional(),

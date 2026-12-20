@@ -247,7 +247,7 @@ export class SandboxClient {
 		return res;
 	}
 
-	private async parsed<T>(res: Response, schema: z.ZodType<T, z.ZodTypeDef, unknown>): Promise<T> {
+	private async parsed<T>(res: Response, schema: z.ZodType<T>): Promise<T> {
 		const result = schema.safeParse(await res.json());
 		if (!result.success) {
 			throw new SandboxError(

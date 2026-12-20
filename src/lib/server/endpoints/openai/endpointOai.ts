@@ -36,22 +36,24 @@ import {
 
 export const endpointOAIParametersSchema = z.object({
 	weight: z.number().int().positive().default(1),
-	model: z.any(),
+	model: z.any().optional(),
 	type: z.literal("openai"),
 	baseURL: z.string().url().default("https://api.openai.com/v1"),
 	apiKey: z.string().default(config.OPENAI_API_KEY || "sk-"),
 	completion: z
 		.union([z.literal("completions"), z.literal("chat_completions")])
 		.default("chat_completions"),
-	defaultHeaders: z.record(z.string()).optional(),
-	defaultQuery: z.record(z.string()).optional(),
-	extraBody: z.record(z.any()).optional(),
+	defaultHeaders: z.record(z.string(), z.string()).optional(),
+	defaultQuery: z.record(z.string(), z.string()).optional(),
+	extraBody: z.record(z.string(), z.any()).optional(),
 	multimodal: z
 		.object({
 			// Restricted to the most widely-supported formats; the limits are the shared default.
 			image: createImageProcessorOptionsValidator(DEFAULT_IMAGE_PROCESSOR_OPTIONS),
 		})
-		.default({}),
+		// prefault, not default: the empty object is parsed, so the image options fill in
+		// their own defaults (zod 3 behaved this way; zod 4's default skips the parse).
+		.prefault({}),
 	/* enable use of max_completion_tokens in place of max_tokens */
 	useCompletionTokens: z.boolean().default(false),
 	streamingSupported: z.boolean().default(true),

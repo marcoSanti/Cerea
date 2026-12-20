@@ -521,7 +521,7 @@ export const queryResultSchema = z.object({
 				/** Present when the value was cut: how long it is in all and how to read it whole. */
 				valueNote: z.string().max(300).optional(),
 				/** href, name, type, id, title, placeholder, role, maxlength and aria-* attributes. */
-				attrs: z.record(z.string().max(300)).default({}),
+				attrs: z.record(z.string(), z.string().max(300)).default({}),
 				visible: z.boolean().optional(),
 			})
 		)
