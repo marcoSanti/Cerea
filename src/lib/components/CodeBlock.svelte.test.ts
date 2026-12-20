@@ -12,6 +12,8 @@ import {
 	type MessageRunContext,
 } from "#lib/utils/execution/messageContext.ts";
 import { CODE_EXECUTION_DISABLED } from "#lib/utils/execution/codeExecutionDisabled.ts";
+import { setClientCodeFencesRun } from "#lib/utils/execution/backend.svelte.ts";
+import { CHAT_TOOLS_ON } from "#lib/utils/execution/modelTools.ts";
 
 /**
  * The real runs store is exercised; only the worker session underneath is a
@@ -432,6 +434,76 @@ describe("CodeBlock with code execution disabled (the agent transcript)", () => 
 		// Drain the run: the pending queue is shared within this file.
 		sessionMock.settleNext(outcome({ stdout: "" }));
 		await tick();
+	});
+});
+
+describe("CodeBlock where execute_code is offered (codeFencesRun false)", () => {
+	afterEach(() => setClientCodeFencesRun(true));
+
+	const mountFence = (rawCode: string, toolsOn: boolean | undefined) =>
+		render(CodeBlock, {
+			props: {
+				code: rawCode,
+				rawCode,
+				loading: true,
+				messageLoading: true,
+				language: "python",
+				autorun: true,
+			},
+			context:
+				toolsOn === undefined
+					? new Map<unknown, unknown>()
+					: new Map<unknown, unknown>([[CHAT_TOOLS_ON, () => toolsOn]]),
+		} as never);
+
+	it("never auto-runs a python fence and offers no Run button where the model has tools on, but stays copyable", async () => {
+		setClientCodeFencesRun(false);
+		const rawCode = "print('tool-offered')";
+		const screen = await mountFence(rawCode, true);
+		await tick();
+		await screen.rerender({ loading: false, messageLoading: false });
+		await tick();
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		expect(sessionMock.run).not.toHaveBeenCalledWith(rawCode);
+		expect(screen.baseElement.querySelector('button[aria-label="Run code"]')).toBeNull();
+		expect(screen.baseElement.querySelector("pre")).not.toBeNull();
+		expect(screen.baseElement.querySelector('button[title="Copy to clipboard"]')).not.toBeNull();
+	});
+
+	it("keeps running a fence whose model has tools off (or is unknown): the tool is never offered there", async () => {
+		setClientCodeFencesRun(false);
+		for (const [i, toolsOn] of [false, undefined].entries()) {
+			const rawCode = `print('tools-off-${i}')`;
+			const screen = await mountFence(rawCode, toolsOn);
+			await tick();
+			await screen.rerender({ loading: false, messageLoading: false });
+			await vi.waitFor(() => expect(sessionMock.run).toHaveBeenCalledWith(rawCode));
+			expect(screen.baseElement.querySelector('button[aria-label="Run code"]')).not.toBeNull();
+			sessionMock.drain();
+		}
+	});
+
+	it("still shows the files past runs of an inert fence produced", async () => {
+		setClientCodeFencesRun(false);
+		const rawCode = "make_docx_inert()";
+		const screen = await render(CodeBlock, {
+			props: { code: rawCode, rawCode, language: "python" },
+			context: new Map<unknown, unknown>([
+				[CHAT_TOOLS_ON, () => true],
+				[
+					MESSAGE_RUN_CONTEXT,
+					{
+						conversationId: "conv-1",
+						messageId: "asst-1",
+						canPersist: false,
+						storedFiles: () => [{ name: "past_run.docx", size: 3, sha256: "a".repeat(64) }],
+					} satisfies MessageRunContext,
+				],
+			]),
+		} as never);
+		await expect.element(screen.getByText("past_run.docx")).toBeVisible();
+		expect(screen.baseElement.querySelector('button[aria-label="Run code"]')).toBeNull();
+		expect(sessionMock.run).not.toHaveBeenCalled();
 	});
 });
 

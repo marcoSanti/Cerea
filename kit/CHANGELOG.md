@@ -7,6 +7,8 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+- **Python code blocks no longer run where `execute_code` is offered.** On a deployment that offers the tool (`CHAT_CODE_TOOL_ENABLED=true`, the kit default), a ` ```python ` block in an answer is only shown: no auto-run, no Run button. A model that quoted the code it had just run (for example a `tools.call(...)` snippet) used to see it run again in the browser and fail with `NameError`. The system prompt tells the model so. Code blocks still run, as before, where the tool is off, and for a model whose tool calling is off (it is not offered the tool). No action needed on update.
+
 ## v0.94.0 — 2026-12-20
 
 Pins: Cerea `0.94.0` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.45.0`, other images unchanged.

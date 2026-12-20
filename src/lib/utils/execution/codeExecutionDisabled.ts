@@ -1,5 +1,5 @@
 import { getContext, setContext } from "svelte";
-import { browserExecutionEnabled } from "./backend.svelte";
+import { browserExecutionEnabled, deploymentFencesInert } from "./backend.svelte";
 
 /**
  * Whether Python fences on this surface may execute in the browser sandbox.
@@ -33,4 +33,15 @@ export function isCodeExecutionDisabled(): boolean {
 	return (
 		getContext<boolean | undefined>(CODE_EXECUTION_DISABLED) === true || !browserExecutionEnabled()
 	);
+}
+
+/**
+ * Whether Python fences in a chat message are only shown because `execute_code` is offered:
+ * the deployment says so (`codeFencesRun` is false) AND tool calling is on for the message's
+ * model (`toolsOn`). A model with tools off never sees the tool, so its fences keep running.
+ * Distinct from `isCodeExecutionDisabled` (agent transcript, backend off), which also
+ * stops the block keeping the files past runs produced.
+ */
+export function areCodeFencesInertByTool(toolsOn: boolean): boolean {
+	return deploymentFencesInert() && toolsOn;
 }

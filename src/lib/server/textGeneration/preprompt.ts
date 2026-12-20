@@ -2,7 +2,7 @@ import { currentDateLine } from "./utils/clock";
 import { artifactsEnabledForTurn, artifactsModeForTurn, injectArtifactsPrompt } from "./artifacts";
 import type { ArtifactsMode } from "./artifacts";
 import { injectExecutionPrompt } from "./executionPrompt";
-import { executionBackend } from "#lib/server/codeExecution/backend.ts";
+import { chatFencesRun, executionBackend } from "#lib/server/codeExecution/backend.ts";
 
 /** A scheduled run has no browser to run Python in: say so, so the model neither tries nor promises it. */
 const NO_EXECUTION_PROMPT = `## Code execution
@@ -142,8 +142,11 @@ export function resolvePreprompt({
 	});
 	const withArtifacts = artifacts && mode === "tags" ? injectArtifactsPrompt(base) : base;
 	// Execution is a client capability, so the prompt is unconditional: models
-	// must know python blocks auto-run in the browser and that they never see
-	// the output themselves.
+	// must know whether python blocks run (only where execute_code is not
+	// offered, `chatFencesRun`) and that they never see a block's output.
+	// `toolsEnabled` is `runMcpFlow`'s own gate (`forceTools ?? supportsTools`): a turn
+	// without tools never offers execute_code, whatever the deployment has on, so
+	// its fences run.
 	const backend = executionBackend();
 	const resolved = !backend.enabled
 		? [withArtifacts, EXECUTION_OFF_PROMPT].filter(Boolean).join("\n\n")
@@ -152,7 +155,8 @@ export function resolvePreprompt({
 			: injectExecutionPrompt(
 					withArtifacts,
 					backend.promptEngine,
-					backend.kind === "server" ? "server" : "browser"
+					backend.kind === "server" ? "server" : "browser",
+					chatFencesRun(backend) || !toolsEnabled
 				);
 	// Skills ride on top of the execution contract: a skill body is a
 	// procedure the model carries out through those same channels, never

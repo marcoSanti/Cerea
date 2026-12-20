@@ -17,7 +17,11 @@ import { machineClientId, machineFlow } from "#lib/server/code/machineAuth.ts";
 import type { FeatureFlags } from "#lib/server/api/types.ts";
 import { dictationMode, dictationOffersFor } from "#lib/server/dictation.ts";
 import { codeRunTimeoutMs } from "#lib/server/codeRunLimit.ts";
-import { executionBackend, serverExecutionConfigured } from "#lib/server/codeExecution/backend.ts";
+import {
+	chatFencesRun,
+	executionBackend,
+	serverExecutionConfigured,
+} from "#lib/server/codeExecution/backend.ts";
 import { getChatToolAutoConfig, secondOptionOf } from "#lib/server/review/chatTools.ts";
 
 export const GET: RequestHandler = async ({ locals }) => {
@@ -73,6 +77,10 @@ export const GET: RequestHandler = async ({ locals }) => {
 		// The page's own execution (Run buttons, fences) is the browser's whenever code is on at all:
 		// the server backend only changes where the model's `execute_code` tool runs.
 		codeExecution: executionBackend().kind === "off" ? "off" : "browser",
+		// Python fences in chat messages (auto-run, Run button) run only where the browser is the
+		// backend and `execute_code` is not offered; elsewhere they are only shown. The same
+		// derivation tells the model in the system prompt.
+		codeFencesRun: chatFencesRun(),
 		// Also requires a configured gateway (mirrored in pystinoProvider.ts's
 		// own isEnabled): a flag with no OPENAI_BASE_URL would show a tab whose
 		// only provider can never answer.

@@ -95,6 +95,15 @@ export interface FeatureFlags {
 	 */
 	codeExecution: "browser" | "off";
 	/**
+	 * Whether Python code blocks in chat messages may run in this browser (auto-run and the Run
+	 * button) whatever the model: true where code execution is on and the `execute_code` tool is
+	 * not offered deployment-wide (`chatFencesRun`). When false, a block still runs for a model
+	 * whose tool calling is off (`modelToolsOn`), because that model is not offered the tool.
+	 * `codeExecution` still says whether this page hosts a sandbox session at all (the tool's
+	 * runs, artifact cells).
+	 */
+	codeFencesRun: boolean;
+	/**
 	 * Whether the deployment exposes the Usage & billing settings tab
 	 * (`CHAT_USAGE_ENABLED`). On whenever a gateway is configured unless the
 	 * variable is `false`: a deployment without Pystino has

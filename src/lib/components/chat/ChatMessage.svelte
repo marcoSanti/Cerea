@@ -103,7 +103,11 @@
 	import { setMessageRunContext } from "#lib/utils/execution/messageContext.ts";
 	import NestedToolCalls from "./NestedToolCalls.svelte";
 	import { nestedToolUuids } from "#lib/utils/nestedToolCalls.ts";
-	import { isCodeExecutionDisabled } from "#lib/utils/execution/codeExecutionDisabled.ts";
+	import {
+		areCodeFencesInertByTool,
+		isCodeExecutionDisabled,
+	} from "#lib/utils/execution/codeExecutionDisabled.ts";
+	import { getChatToolsOn } from "#lib/utils/execution/modelTools.ts";
 	import { runFiles } from "#lib/stores/runFiles.svelte.ts";
 	import ImageLightbox from "./ImageLightbox.svelte";
 	import CollapsibleUserText from "./CollapsibleUserText.svelte";
@@ -246,7 +250,12 @@
 	// The coding-agent transcript sets this (see AgentView/SubagentCard): its
 	// python fences render as inert text, never auto-run.
 	const codeExecutionDisabled = isCodeExecutionDisabled();
-	const codeAutorun = $derived(message.from === "assistant" && !codeExecutionDisabled);
+	// Fences are also only shown where `execute_code` is offered to the model
+	// this conversation runs on (deployment flag and the model's tools switch).
+	const toolsOn = getChatToolsOn();
+	const codeAutorun = $derived(
+		message.from === "assistant" && !codeExecutionDisabled && !areCodeFencesInertByTool(toolsOn())
+	);
 
 	// What a code block in this message needs to keep the files its run
 	// produces. Writing is for the owner's own chat page only: never a share,

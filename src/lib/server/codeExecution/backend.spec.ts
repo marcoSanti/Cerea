@@ -36,7 +36,12 @@ vi.mock("#lib/server/config.ts", async (importOriginal) => {
 	};
 });
 
-import { executionBackend, parseExecutionSetting, resetExecutionBackendWarning } from "./backend";
+import {
+	chatFencesRun,
+	executionBackend,
+	parseExecutionSetting,
+	resetExecutionBackendWarning,
+} from "./backend";
 import {
 	codeResumeResultText,
 	createExecuteCodeBuiltin,
@@ -51,6 +56,36 @@ beforeEach(() => {
 	state.known = true;
 	warn.mockClear();
 	resetExecutionBackendWarning();
+});
+
+describe("chat fences run", () => {
+	it("on the browser backend only with the execute_code tool not offered", () => {
+		state.exec = "";
+		state.tool = "";
+		expect(chatFencesRun()).toBe(true);
+		state.tool = "true";
+		expect(chatFencesRun()).toBe(false);
+	});
+
+	it("on the server backend only with the tool not offered, and never when code is off", () => {
+		state.usable = true;
+		state.exec = "server";
+		state.tool = "true";
+		expect(chatFencesRun()).toBe(false);
+		state.tool = "";
+		expect(chatFencesRun()).toBe(true);
+		state.exec = "off";
+		expect(chatFencesRun()).toBe(false);
+	});
+
+	it("follows the browser fallback of an unhealthy server sandbox", () => {
+		state.exec = "server";
+		state.usable = false;
+		state.tool = "";
+		expect(chatFencesRun()).toBe(true);
+		state.tool = "true";
+		expect(chatFencesRun()).toBe(false);
+	});
 });
 
 describe("execution backend configuration", () => {

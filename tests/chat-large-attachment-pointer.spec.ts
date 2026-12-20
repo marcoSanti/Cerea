@@ -6,7 +6,7 @@
  * for what the model was actually sent. The second turn runs a code fence that
  * reads the file at /mnt/data, as chat-attachment-mount.spec.ts does.
  */
-import { test, expect, E2E_APP_BASE } from "./fixtures.ts";
+import { test, expect, E2E_APP_BASE, turnModelToolsOff } from "./fixtures.ts";
 
 // 22,000 lines, about 281,000 characters: past the threshold (25% of the e2e
 // model's 262k-token window, about 262,000 characters) yet under the request body limit.
@@ -38,6 +38,7 @@ test("a large text attachment is not inlined, and code reads all of it at /mnt/d
 		finishReason: "stop",
 	});
 
+	await turnModelToolsOff(page.request);
 	await page.goto(`${E2E_APP_BASE}/`);
 	await page.getByLabel("Upload file").setInputFiles({
 		name: "big.csv",

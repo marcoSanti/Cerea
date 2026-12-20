@@ -9,7 +9,7 @@
  * chat-autorun-final-answer.spec.ts: the model's whole answer (fence
  * included) arrives in one chunk and the block auto-runs with no Run click.
  */
-import { test, expect, E2E_APP_BASE } from "./fixtures.ts";
+import { test, expect, E2E_APP_BASE, turnModelToolsOff } from "./fixtures.ts";
 
 const RUN = { name: "Run code" };
 
@@ -30,6 +30,7 @@ test("a code fence that imports a vendored package with no install still works",
 		finishReason: "stop",
 	});
 
+	await turnModelToolsOff(page.request);
 	await page.goto(`${E2E_APP_BASE}/`);
 	await page.getByPlaceholder("Ask anything").fill("create a hello world docx");
 	await page.getByRole("button", { name: "Send message" }).click();
@@ -66,6 +67,7 @@ test("a code fence importing an unknown module still fails normally, with no han
 		finishReason: "stop",
 	});
 
+	await turnModelToolsOff(page.request);
 	await page.goto(`${E2E_APP_BASE}/`);
 	await page.getByPlaceholder("Ask anything").fill("import something that doesn't exist");
 	await page.getByRole("button", { name: "Send message" }).click();

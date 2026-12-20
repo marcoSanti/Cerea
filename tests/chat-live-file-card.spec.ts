@@ -8,7 +8,7 @@
  * Real Pyodide in the browser: the model's answer (fence included) arrives
  * in one chunk and the block auto-runs, as in chat-autoinstall-imports.spec.ts.
  */
-import { test, expect, E2E_APP_BASE } from "./fixtures.ts";
+import { test, expect, E2E_APP_BASE, turnModelToolsOff } from "./fixtures.ts";
 
 test("a freshly produced file is an artifact card without a reload", async ({
 	page,
@@ -29,6 +29,7 @@ test("a freshly produced file is an artifact card without a reload", async ({
 		finishReason: "stop",
 	});
 
+	await turnModelToolsOff(page.request);
 	await page.goto(`${E2E_APP_BASE}/`);
 	await page.getByPlaceholder("Ask anything").fill("create a hello world docx");
 	await page.getByRole("button", { name: "Send message" }).click();

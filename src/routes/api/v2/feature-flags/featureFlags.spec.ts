@@ -1,11 +1,12 @@
 /** The flags that depend on the transcription catalogue: one probe per request, and a slow gateway means off. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { resolveMock, liveMock, imageMock, state } = vi.hoisted(() => ({
+const { resolveMock, liveMock, imageMock, state, fences } = vi.hoisted(() => ({
 	resolveMock: vi.fn(),
 	liveMock: vi.fn(),
 	imageMock: vi.fn(),
 	state: { value: "model", pair: false },
+	fences: { value: true },
 }));
 
 vi.mock("#lib/server/transcription.ts", () => ({
@@ -39,6 +40,7 @@ vi.mock("#lib/server/code/machineAuth.ts", () => ({
 vi.mock("#lib/server/codeRunLimit.ts", () => ({ codeRunTimeoutMs: () => 60000 }));
 vi.mock("#lib/server/codeExecution/backend.ts", () => ({
 	executionBackend: () => ({ kind: "browser" }),
+	chatFencesRun: () => fences.value,
 	serverExecutionConfigured: () => false,
 }));
 
@@ -51,6 +53,7 @@ beforeEach(() => {
 	vi.clearAllMocks();
 	state.value = "model";
 	state.pair = false;
+	fences.value = true;
 	imageMock.mockResolvedValue({ model: null, source: "none" });
 	resolveMock.mockResolvedValue({ model: null, source: "none" });
 	liveMock.mockResolvedValue(null);
@@ -133,5 +136,14 @@ describe("feature flags: live dictation", () => {
 		resolveMock.mockResolvedValue({ model: "voxtral", source: "stored" });
 		liveMock.mockResolvedValue("voxtral");
 		expect(await flags("tok")).toMatchObject({ transcriptionLive: false });
+	});
+});
+
+describe("feature flags: code fences", () => {
+	it("passes the server's derivation (chatFencesRun) to the client as codeFencesRun", async () => {
+		fences.value = true;
+		expect(await flags("tok")).toMatchObject({ codeExecution: "browser", codeFencesRun: true });
+		fences.value = false;
+		expect(await flags("tok")).toMatchObject({ codeExecution: "browser", codeFencesRun: false });
 	});
 });

@@ -19,7 +19,11 @@
 	import MarkdownBlock from "./MarkdownBlock.svelte";
 	import { browser } from "$app/env";
 	import { getRunsStore } from "#lib/utils/execution/runs.svelte.ts";
-	import { isCodeExecutionDisabled } from "#lib/utils/execution/codeExecutionDisabled.ts";
+	import {
+		areCodeFencesInertByTool,
+		isCodeExecutionDisabled,
+	} from "#lib/utils/execution/codeExecutionDisabled.ts";
+	import { getChatToolsOn } from "#lib/utils/execution/modelTools.ts";
 	import { chatRunKey } from "#lib/utils/execution/keys.ts";
 	import { getMessageRunContext } from "#lib/utils/execution/messageContext.ts";
 
@@ -74,8 +78,9 @@
 	const runsStore = getRunsStore();
 	const messageRun = getMessageRunContext();
 	// The agent transcript never executes: leave no seen-streaming marks for
-	// a block that must stay inert.
+	// a block that must stay inert; likewise where the tool is offered.
 	const codeExecutionDisabled = isCodeExecutionDisabled();
+	const toolsOn = getChatToolsOn();
 
 	// Mark every closed fence in `content` as "seen live" right here, in the
 	// same effect (so the same reactive tick) that captures `loading` for
@@ -83,7 +88,8 @@
 	// pipeline above has actually tokenized it. See `findClosedFences` for
 	// why that gap matters.
 	function markLiveFences(): void {
-		if (!loading || !runsStore || codeExecutionDisabled) return;
+		if (!loading || !runsStore || codeExecutionDisabled || areCodeFencesInertByTool(toolsOn()))
+			return;
 		const conversationId = messageRun?.conversationId ?? "";
 		for (const fence of findClosedFences(content)) {
 			runsStore.markSeenStreaming(`${conversationId}|${chatRunKey(fence.rawCode)}`);
