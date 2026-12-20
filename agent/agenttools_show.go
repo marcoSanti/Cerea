@@ -72,8 +72,9 @@ var showAs = []string{"slides", "react", "mermaid", "code", "html", "markdown"}
 // sniffSize is how much of a file `as` looks at to tell text from binary.
 const sniffSize = 8 << 10
 
-// showKind is the card kind an extension presents as, and the size cap that
-// kind has (0: the download cap).
+// showKind is the kind an extension presents as, and the size cap that kind
+// has. Kinds beyond the ones a Cerea older than ADR 0150 knows (mermaid, react,
+// code, slides) are views: see showPlan.
 func showKind(rel string) (kind string, limit int64) {
 	ext := strings.ToLower(path.Ext(rel))
 	switch ext {
@@ -100,26 +101,57 @@ func showKind(rel string) (kind string, limit int64) {
 	return "file", files.MaxDownloadBytes
 }
 
-// showKindAs is showKind with the agent's `as` applied: the named text kind,
-// when the file is text. Empty `as` is the extension's kind. The content check
-// (looksLikeText) is the caller's, since it needs the file.
-func showKindAs(rel, as string) (kind string, limit int64, err error) {
+// oldKinds are the kinds a Cerea older than ADR 0150 accepts in a presented
+// record (its normalizePresented drops any other, and the card with it).
+var oldKinds = map[string]bool{
+	"html": true, "svg": true, "markdown": true, "csv": true, "image": true, "pdf": true, "file": true,
+}
+
+// showPlan is how a shown file presents: the record's Kind (always an old
+// one) and View (a newer chat kind, or empty), and the size cap that follows
+// the kind the file opens as.
+type showPlan struct {
+	kind, view string
+	limit      int64
+	// bySniff: `as` named the kind, so the content must be checked for text.
+	bySniff bool
+}
+
+// showPlanFor works out how rel presents, with the agent's `as` applied (empty
+// `as` is the extension's kind). It needs only the name: the content check
+// (looksLikeText) is the caller's.
+//
+// Wire compatibility: an older Cerea drops a record whose kind it does not
+// know, so a file that opens as mermaid, react, code or slides says so in View
+// and carries, as Kind, what its extension is when that is an old kind
+// (.md as slides is markdown, .html as code is html) and "file" otherwise (.py
+// is a file, a download card, to an older Cerea). as html / markdown need no view.
+func showPlanFor(rel, as string) (showPlan, error) {
+	extKind, extLimit := showKind(rel)
 	as = strings.ToLower(strings.TrimSpace(as))
-	if as == "" {
-		kind, limit = showKind(rel)
-		return kind, limit, nil
+	resolved, limit, bySniff := extKind, extLimit, false
+	if as != "" {
+		ok := false
+		for _, k := range showAs {
+			ok = ok || k == as
+		}
+		if !ok {
+			return showPlan{}, refuse("argument \"as\" must be one of %s (got %q)", strings.Join(showAs, ", "), as)
+		}
+		if binaryExts[strings.ToLower(path.Ext(rel))] {
+			return showPlan{}, refuse("%q is not a text file, so it cannot be shown as %s (omit \"as\": images, PDFs and other files show by their own kind)", rel, as)
+		}
+		resolved, limit, bySniff = as, maxShowText, true
 	}
-	ok := false
-	for _, k := range showAs {
-		ok = ok || k == as
+	switch resolved {
+	case "mermaid", "react", "code", "slides":
+		kind := extKind
+		if !oldKinds[kind] {
+			kind = "file"
+		}
+		return showPlan{kind: kind, view: resolved, limit: limit, bySniff: bySniff}, nil
 	}
-	if !ok {
-		return "", 0, refuse("argument \"as\" must be one of %s (got %q)", strings.Join(showAs, ", "), as)
-	}
-	if binaryExts[strings.ToLower(path.Ext(rel))] {
-		return "", 0, refuse("%q is not a text file, so it cannot be shown as %s (omit \"as\": images, PDFs and other files show by their own kind)", rel, as)
-	}
-	return as, maxShowText, nil
+	return showPlan{kind: resolved, limit: limit, bySniff: bySniff}, nil
 }
 
 // looksLikeText reports whether the start of a file is text: no NUL byte and
@@ -220,6 +252,13 @@ func (at *agentTools) showUser(_ context.Context, tc *toolCaller, call backend.T
 	}
 	rel = filepath.ToSlash(rel)
 
+	// Everything that can be refused from the arguments alone comes before the
+	// rate limit, so a mistake does not spend one of the slots.
+	plan, err := showPlanFor(rel, as)
+	if err != nil {
+		return "", err
+	}
+
 	key := "show:" + tc.session.ID
 	at.mu.Lock()
 	now := at.now()
@@ -230,6 +269,13 @@ func (at *agentTools) showUser(_ context.Context, tc *toolCaller, call backend.T
 	}
 	at.sendLog[key] = append(at.sendLog[key], now)
 	at.mu.Unlock()
+
+	// A file that holds secrets (.env, .envrc, a credential store, or a link to
+	// one) is never shown, by its name, before anything of it is read: the same
+	// test the gateway tools apply. The files policy's deny list says the rest.
+	if name, secret := at.mc.protected.SecretFile(ws.Path, filepath.Join(ws.Path, filepath.FromSlash(rel))); secret {
+		return "", refuse("%q holds secrets (%s), so it cannot be shown", rel, name)
+	}
 
 	pr, err := at.mc.files.Present(ws.Path, rel)
 	if err != nil {
@@ -243,24 +289,28 @@ func (at *agentTools) showUser(_ context.Context, tc *toolCaller, call backend.T
 		}
 		return "", refuse("%q cannot be shown: %v", rel, err)
 	}
-	kind, limit, err := showKindAs(pr.Path, as)
-	if err != nil {
-		return "", err
+	// A big source or text file, by its extension alone, is a plain download
+	// rather than a refusal: only what the browser would have to frame is capped.
+	if plan.view == "code" && !plan.bySniff && pr.Size > plan.limit {
+		plan = showPlan{kind: "file", limit: files.MaxDownloadBytes}
 	}
-	if strings.TrimSpace(as) != "" {
+	if pr.Size > plan.limit {
+		return "", refuse("%q is too large to show (%d bytes; the limit for this kind of file is %d bytes)", pr.Path, pr.Size, plan.limit)
+	}
+	if plan.bySniff {
 		f, _, err := at.mc.files.OpenRegular(ws.Path, pr.Path)
 		if err != nil {
 			return "", refuse("%q cannot be shown: %v", pr.Path, err)
 		}
 		buf := make([]byte, sniffSize)
-		n, _ := io.ReadFull(f, buf)
+		n, err := io.ReadFull(f, buf)
 		f.Close()
+		if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
+			return "", refuse("%q cannot be shown: it could not be read (%v)", pr.Path, err)
+		}
 		if !looksLikeText(buf[:n], pr.Size > int64(n)) {
 			return "", refuse("%q is not a text file (it has binary content), so it cannot be shown as %s", pr.Path, strings.ToLower(strings.TrimSpace(as)))
 		}
-	}
-	if pr.Size > limit {
-		return "", refuse("%q is too large to show (%d bytes; the limit for this kind of file is %d bytes)", pr.Path, pr.Size, limit)
 	}
 	title = cleanLine(title, maxShowTitle)
 	if title == "" {
@@ -269,7 +319,7 @@ func (at *agentTools) showUser(_ context.Context, tc *toolCaller, call backend.T
 	out := showResult{
 		Shown: true,
 		Presented: backend.Presented{
-			Path: pr.Path, Kind: kind, Title: title, Note: cleanLine(note, maxShowNote),
+			Path: pr.Path, Kind: plan.kind, View: plan.view, Title: title, Note: cleanLine(note, maxShowNote),
 			Mime: pr.Mime, Size: pr.Size, Revision: pr.Revision,
 		},
 		Message: "Shown to the person as a card in their conversation; they open it from there. Do not paste its content again. If you change the file later, call show_user again to show it anew.",

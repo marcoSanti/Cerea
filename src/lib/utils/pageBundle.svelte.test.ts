@@ -1,10 +1,13 @@
+// Client project: the bundler parses the page with DOMParser, which Chromium has.
 import { describe, it, expect } from "vitest";
 import {
 	bundlePage,
+	isSecretPath,
 	PageFileTooLarge,
-	PAGE_MAX_BYTES,
+	PAGE_MAX_EMITTED,
 	PAGE_MAX_FILES,
 	parseSrcset,
+	relativeImports,
 	resolvePageRef,
 	summarizeNotLoaded,
 	type PageFileReader,
@@ -53,6 +56,8 @@ describe("resolvePageRef", () => {
 			"..",
 			"%2e%2e/x.css",
 			"a\\b.css",
+			"a%5cb.css",
+			"a%5Cb.css",
 			"%00",
 			"%zz",
 			".",
@@ -190,9 +195,9 @@ describe("bundlePage", () => {
 			"index.html",
 			read
 		);
-		expect(out.html).toBe(
-			`<head><script type="module">M();</script></head><body><p>hi</p><script>D();</script></body>`
-		);
+		expect(out.html).toContain(`<head><script type="module">M();</script></head>`);
+		expect(out.html).toContain(`<body><p>hi</p><script>D();</script></body>`);
+		expect(out.html).not.toContain("integrity");
 	});
 
 	it("keeps a closing script tag in a file from ending the inline script", async () => {
@@ -201,7 +206,7 @@ describe("bundlePage", () => {
 			"index.html",
 			tree({ "a.js": `var s="</script><b>";` }).read
 		);
-		expect(out.html).toBe(`<script>var s="<\\/script><b>";</script>`);
+		expect(out.html).toContain(`<script>var s="<\\/script><b>";</script>`);
 	});
 
 	it("leaves the page's own comments and scripts alone", async () => {
@@ -271,8 +276,8 @@ describe("bundlePage", () => {
 		]);
 	});
 
-	it("stops at 16 MiB in total, counting a repeated file once", async () => {
-		const big = new Uint8Array(PAGE_MAX_BYTES / 2 - 1);
+	it("stops at 16 MiB read in total, counting a repeated file once", async () => {
+		const big = new Uint8Array((16 << 20) / 2 - 1);
 		const { read, asked } = tree({
 			"a.bin": big,
 			"b.bin": big,
@@ -282,12 +287,80 @@ describe("bundlePage", () => {
 		const out = await bundlePage(
 			`<img src=a.bin><img src=a.bin><img src=b.bin><img src=c.bin><img src=d.bin>`,
 			"index.html",
-			read
+			read,
+			{ maxEmitted: 1 << 30 } // this is about what is read, not what is written
 		);
 		expect(out.loaded).toBe(3);
 		expect(out.bytes).toBe(2 * big.length + 1);
 		expect(out.notLoaded).toEqual([{ ref: "d.bin", reason: "limit" }]);
 		expect(asked.filter((p) => p === "a.bin")).toHaveLength(1);
+	});
+
+	it("caps what is written into the page, so a file named often cannot multiply", async () => {
+		const img = new Uint8Array(1 << 20);
+		const { read, asked } = tree({ "i.png": img });
+		const copies = 25;
+		const out = await bundlePage(`<img src="i.png">`.repeat(copies), "index.html", read);
+		// read once, written at each name until the cap, the rest left as written
+		expect(asked).toEqual(["i.png"]);
+		expect(out.loaded).toBe(1);
+		expect(out.emitted).toBeLessThanOrEqual(PAGE_MAX_EMITTED);
+		const inlined = out.html.split("data:image/png;base64,").length - 1;
+		expect(inlined).toBeGreaterThan(10);
+		expect(inlined).toBeLessThan(copies);
+		expect(out.html.split(`src="i.png"`).length - 1).toBe(copies - inlined);
+		expect(out.notLoaded).toEqual([{ ref: "i.png", reason: "limit" }]);
+	});
+
+	it("caps a diamond of imports and a repeated stylesheet by what they write", async () => {
+		const sheet = "x{}".repeat(1000);
+		const { read, asked } = tree({
+			"a.css": `@import "c.css"; @import "d.css";`,
+			"c.css": `@import "e.css"; c{}`,
+			"d.css": `@import "e.css"; d{}`,
+			"e.css": sheet,
+		});
+		const out = await bundlePage(`<link rel=stylesheet href=a.css>`, "index.html", read);
+		expect(asked.sort()).toEqual(["a.css", "c.css", "d.css", "e.css"]);
+		// the shared sheet is in twice, as the browser would apply it twice
+		expect(out.html.split(sheet).length - 1).toBe(2);
+		expect(out.notLoaded).toEqual([]);
+		const tight = await bundlePage(`<link rel=stylesheet href=a.css>`, "index.html", read, {
+			maxEmitted: 6000,
+		});
+		expect(tight.html.split(sheet).length - 1).toBe(1);
+		expect(tight.notLoaded).toEqual([{ ref: "e.css", reason: "limit" }]);
+	});
+
+	it("stops asking the reader after twice the file bound, refused ones included", async () => {
+		let calls = 0;
+		const read: PageFileReader = async () => {
+			calls++;
+			throw new Error("refused");
+		};
+		let html = "";
+		for (let i = 0; i < 300; i++) html += `<img src="m${i}.png">`;
+		const out = await bundlePage(html, "index.html", read);
+		expect(calls).toBe(2 * PAGE_MAX_FILES);
+		expect(out.notLoaded.filter((n) => n.reason === "limit")).toHaveLength(
+			300 - 2 * PAGE_MAX_FILES
+		);
+	});
+
+	it("never asks the reader for a file that holds secrets, and says it was refused", async () => {
+		const { read, asked } = tree({ ".env": "K=1", "site/.env.local": "K=2", "ok.png": "x" });
+		const out = await bundlePage(
+			`<img src=".env"><img src="site/.env.local"><img src="keys/server.pem"><img src="ok.png"><link rel=stylesheet href=".aws/credentials">`,
+			"index.html",
+			read
+		);
+		expect(asked).toEqual(["ok.png"]);
+		expect(out.notLoaded.map((n) => [n.ref, n.reason])).toEqual([
+			[".env", "refused"],
+			["site/.env.local", "refused"],
+			["keys/server.pem", "refused"],
+			[".aws/credentials", "refused"],
+		]);
 	});
 
 	it("takes a reader that returns more than the room it was given as past the bound", async () => {
@@ -308,6 +381,92 @@ describe("bundlePage", () => {
 		expect(asked.sort()).toEqual(["a.png", "s.css"]);
 		expect(out.notLoaded).toEqual([{ ref: "d.js", reason: "script" }]);
 		expect(out.html).toContain(`<script src="d.js"></script>`);
+	});
+
+	it("escapes only a closing script tag in an inlined script, and keeps <!-- as it is", async () => {
+		const out = await bundlePage(
+			`<script src="a.js"></script>`,
+			"index.html",
+			tree({ "a.js": `var a="<!-- x"; var b="</SCRIPT>";` }).read
+		);
+		expect(out.html).toContain(`<script>var a="<!-- x"; var b="<\\/script>";</script>`);
+	});
+
+	it("keeps a closing style tag in a stylesheet from ending the inline style", async () => {
+		const out = await bundlePage(
+			`<link rel=stylesheet href=a.css>`,
+			"index.html",
+			tree({ "a.css": `a::after{content:"</style><b>"}` }).read
+		);
+		expect(out.html).toContain(`<style>a::after{content:"<\\/style><b>"}</style>`);
+		expect(
+			new DOMParser().parseFromString(out.html, "text/html").querySelectorAll("b")
+		).toHaveLength(0);
+	});
+
+	it("finds references in CSS that sit after a comment or a string, and skips those inside them", async () => {
+		const { read, asked } = tree({ "real.png": "R", "gone.png": "G" });
+		const css = `/* url(gone.png) */ a{content:"/* not a comment url(gone.png)"; background:url(real.png)} b{content:'/*'}`;
+		const out = await bundlePage(`<style>${css}</style>`, "index.html", read);
+		expect(asked).toEqual(["real.png"]);
+		expect(out.html).toContain(`/* url(gone.png) */`);
+		expect(out.html).toContain(`content:"/* not a comment url(gone.png)"`);
+		expect(out.html).toContain(`url("data:image/png;base64,${b64("R")}")`);
+	});
+
+	it("keeps an @import's layer, supports and media conditions as wrappers", async () => {
+		const { read } = tree({
+			"l.css": "l{}",
+			"s.css": "s{}",
+			"m.css": "m{}",
+			"all.css": "z{}",
+		});
+		const out = await bundlePage(
+			`<style>@import "l.css" layer(base); @import url(s.css) supports(display:grid); @import "m.css" screen and (min-width:600px); @import "all.css" layer supports((a:b)) print;</style>`,
+			"index.html",
+			read
+		);
+		expect(out.html).toContain("@layer base{l{}}");
+		expect(out.html).toContain("@supports (display:grid){s{}}");
+		expect(out.html).toContain("@media screen and (min-width:600px){m{}}");
+		expect(out.html).toContain("@layer{@supports (a:b){@media print{z{}}}}");
+	});
+
+	it("does not inline an alternate or disabled stylesheet", async () => {
+		const { read, asked } = tree({ "a.css": "a{}", "b.css": "b{}", "c.css": "c{}" });
+		const out = await bundlePage(
+			`<link rel="alternate stylesheet" href="a.css" title="x"><link rel=stylesheet href="b.css" disabled><link rel=stylesheet href="c.css">`,
+			"index.html",
+			read
+		);
+		expect(asked).toEqual(["c.css"]);
+		expect(out.html).toContain(`href="a.css"`);
+		expect(out.html).toContain(`href="b.css"`);
+	});
+
+	it("reads a reference only where the page really has one, not inside another attribute's value", async () => {
+		const { read, asked } = tree({ "real.png": "R" });
+		const html =
+			`<a title='<img src="fake.png">' data-x="src=&quot;fake2.png&quot;">x</a>` +
+			`<svg viewBox="0 0 1 1"><text>t</text><image href="real.png"/></svg>`;
+		const out = await bundlePage(html, "index.html", read);
+		expect(asked).toEqual(["real.png"]);
+		expect(out.html).toContain(`title="&lt;img src=&quot;fake.png&quot;&gt;"`);
+		expect(out.html).toContain(`data:image/png;base64,${b64("R")}`);
+	});
+
+	it("lists the relative module imports of a script as not loaded", async () => {
+		const out = await bundlePage(
+			`<script type="module">import { a } from "./lib/a.js"; import "./b.js"; const c = await import('../c.js'); import d from "https://cdn/x.js";</script><script src="m.js"></script>`,
+			"site/index.html",
+			tree({ "site/m.js": `export * from './sub/m2.js';` }).read
+		);
+		expect(out.notLoaded).toEqual([
+			{ ref: "site/lib/a.js", reason: "script" },
+			{ ref: "site/b.js", reason: "script" },
+			{ ref: "../c.js", reason: "script" },
+			{ ref: "site/sub/m2.js", reason: "script" },
+		]);
 	});
 
 	it("returns a page with no references unchanged", async () => {
@@ -336,5 +495,48 @@ describe("summarizeNotLoaded", () => {
 		});
 		expect(summarizeNotLoaded([])).toEqual({ files: "", more: 0 });
 		expect(summarizeNotLoaded(["x".repeat(100)]).files).toHaveLength(60);
+	});
+});
+
+describe("isSecretPath", () => {
+	it("names the env family and the credential files", () => {
+		for (const p of [
+			".env",
+			"a/.env.production",
+			".envrc",
+			"k/server.pem",
+			"x.KEY",
+			"id_rsa",
+			"id_ed25519.pub",
+			"secrets.yml",
+			"secrets.yaml",
+			"a/.netrc",
+			".aws/credentials",
+			"x/.docker/config.json",
+			"terraform.tfstate",
+			".ssh/config",
+		]) {
+			expect(isSecretPath(p), p).toBe(true);
+		}
+		for (const p of [
+			".env.example",
+			"env.js",
+			"a/.env.sample",
+			"app.js",
+			"credentials.txt",
+			"config.json",
+		]) {
+			expect(isSecretPath(p), p).toBe(false);
+		}
+	});
+});
+
+describe("relativeImports", () => {
+	it("takes relative specifiers only", () => {
+		expect(
+			relativeImports(
+				`import a from "./a.js"; import "../b.js"; export { c } from './c.js'; import('./d.js'); import e from "pkg"; import f from "/abs.js";`
+			)
+		).toEqual(["./a.js", "../b.js", "./c.js", "./d.js"]);
 	});
 });
