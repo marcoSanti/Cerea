@@ -886,5 +886,7 @@ export async function triggerOauthFlow({ url, locals, cookies }: RequestEvent): 
 		{ sessionId: locals.sessionId, next, url, cookies, reauth, offline }
 	);
 
-	throw redirect(302, authorizationUrl);
+	// SvelteKit 3 refuses `redirect()` to another origin unless it is told so: the provider's page is one.
+	// It is thrown, not returned, so that the framework adds the cookies set above to the answer.
+	throw redirect(302, authorizationUrl, { external: true });
 }

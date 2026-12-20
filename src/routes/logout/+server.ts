@@ -54,5 +54,8 @@ export async function POST({ locals, cookies, url }) {
 		{ url, idToken, postLogoutRedirectUri: home }
 	);
 
-	return redirect(302, providerLogout ?? `${base}/`);
+	// The provider's page is another origin, which SvelteKit 3's `redirect()` refuses unless told so.
+	return providerLogout
+		? redirect(302, providerLogout, { external: true })
+		: redirect(302, `${base}/`);
 }
