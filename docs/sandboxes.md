@@ -11,7 +11,7 @@
 
     The model's `execute_code` tool can run in a server sandbox (below). Python code blocks in the
     chat do not run where `execute_code` is offered: they are only shown. They run in the user's
-    browser (Pyodide) only where the tool is off and code runs in the browser. Hosted agent machines,
+    browser (Pyodide) only where the tool is off. Hosted agent machines,
     "cloud environments", are built on the same manager and are off by default: see
     [Cloud environments](#cloud-environments) below.
 

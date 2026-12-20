@@ -18,8 +18,8 @@ import { sandboxHealthKnown, sandboxUsable } from "./sandboxHealth";
  *   `execute_code` tool is not offered (`chatFencesRun`).
  * - `server`: the `execute_code` tool runs in a gVisor sandbox the sandbox manager leases to the
  *   conversation (ADR 0115, `serverBackend.ts`). Chosen only where `SANDBOX` is on and the manager
- *   answers; otherwise it is the browser backend, and that is logged. Python fences do not run
- *   (`chatFencesRun`).
+ *   answers; otherwise it is the browser backend, and that is logged. Python fences run in the
+ *   person's browser only where the tool is not offered (`chatFencesRun`).
  * - `off`: no code execution at all: no `execute_code` tool, no auto-run
  *   fences, no Run button, no execution wording in the system prompt.
  *
@@ -146,7 +146,7 @@ export interface ExecutionBackend {
  * (`codeFencesRun` in the feature flags) both read this, so they cannot disagree.
  */
 export function chatFencesRun(backend: ExecutionBackend = executionBackend()): boolean {
-	return backend.kind === "browser" && !backend.toolOffered();
+	return backend.kind !== "off" && !backend.toolOffered();
 }
 
 /** The setting as configured, with unknown values read as the default. */
