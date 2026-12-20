@@ -31,6 +31,8 @@
 	import MountedChips from "./MountedChips.svelte";
 	import SlidesView from "./SlidesView.svelte";
 	import type { OrgSlidePublic } from "#lib/utils/slides/themes.ts";
+	import { summarizeNotLoaded } from "#lib/utils/pageBundle.ts";
+	import { isCodeExecutionDisabled } from "#lib/utils/execution/codeExecutionDisabled.ts";
 	import { diffLines, diffStats, renderDiffHtml } from "#lib/utils/artifactDiff.ts";
 	import {
 		buildArtifactSrcdoc,
@@ -233,7 +235,9 @@
 		if (version) {
 			return {
 				kind: version.type,
-				content: version.content,
+				// A page shown by the coding agent previews bundled with its files; its source
+				// (Code tab, Copy, Download, diff) stays what the file says.
+				content: version.previewContent ?? version.content,
 				complete: version.complete,
 				identity: `version:${version.identifier}:${version.version}`,
 			};
@@ -490,6 +494,8 @@
 	const LIVE_PREVIEW_INTERVAL_MS = 1000;
 	const HTML_LIVE_PREVIEW_DEBOUNCE_MS = 1000;
 
+	// Files a shown page names that were not bundled into it (ADR 0150 item 2)
+	let notLoadedLeft = $derived(summarizeNotLoaded(version?.presented?.notLoaded ?? []));
 	// What the preview actually renders: a snapshot of the preview source,
 	// committed immediately on completion, on a new version's first paint and
 	// at the live cadence while streaming. The preview body reads this, not
@@ -725,8 +731,12 @@
 	// hash, so navigating versions shows each version its own result).
 	const artifactRuns = getArtifactRunsStore();
 	const PYTHON_LANGUAGES = new Set(["python", "py", "python3", "ipython"]);
+	// Not on the coding-agent surface: a .py the agent showed is its file, shown as code, and
+	// the browser's Pyodide is not where it runs (and there is no conversation to mount files from).
+	const executionDisabled = isCodeExecutionDisabled();
 	let pythonCell = $derived(
-		!!version &&
+		!executionDisabled &&
+			!!version &&
 			version.type === "code" &&
 			PYTHON_LANGUAGES.has((version.language ?? "").trim().toLowerCase()) &&
 			version.content.length > 0
@@ -1363,7 +1373,7 @@
 	<!-- body -->
 	<div class="relative min-h-0 flex-1 bg-surface">
 		<!-- A file the coding agent showed (/code): what the preview can't tell by itself -->
-		{#if version?.presented && effectiveTab === "preview" && (version.presented.state === "changed" || version.presented.relativeFiles)}
+		{#if version?.presented && effectiveTab === "preview" && (version.presented.state === "changed" || version.presented.notLoaded?.length)}
 			<div class="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex flex-col gap-1 p-2">
 				{#if version.presented.state === "changed"}
 					<p
@@ -1373,12 +1383,17 @@
 						{m["code.present.changed_note"]()}
 					</p>
 				{/if}
-				{#if version.presented.relativeFiles}
+				{#if version.presented.notLoaded?.length}
 					<p
 						class="pointer-events-auto rounded-md bg-sunken px-2.5 py-1.5 text-xs text-ink-muted shadow-xs"
-						data-testid="presented-external-files"
+						data-testid="presented-not-loaded"
 					>
-						{m["code.present.external_files"]()}
+						{notLoadedLeft.more > 0
+							? m["code.present.not_loaded_more"]({
+									files: notLoadedLeft.files,
+									count: notLoadedLeft.more,
+								})
+							: m["code.present.not_loaded"]({ files: notLoadedLeft.files })}
 					</p>
 				{/if}
 			</div>
@@ -1731,7 +1746,7 @@
 	<!-- The modal can't render a disabled state for its floating error button,
 	     so streaming gates the handler entirely -->
 	<HtmlPreviewModal
-		html={version.content}
+		html={version.previewContent ?? version.content}
 		kind={version.type}
 		onclose={() => (fullscreenOpen = false)}
 		onsend={onsend && !loading ? sendFixRequest : undefined}

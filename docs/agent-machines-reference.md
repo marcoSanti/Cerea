@@ -1226,17 +1226,30 @@ with a "spawned by" line).
 
 #### Showing the user a file
 
-The agent tools also include `show_user {path, title?, note?}`: the agent shows
-the user a file of its workspace (a page, report, table, drawing, image or PDF)
-as a card in the conversation, which opens beside it ([Showing you
-results](code-panel.md#showing-you-results)). It only names the file: the chat
-reads it from the computer when the user looks, through the same file
-operations the explorer uses, so the **Files** policy and the deny list apply,
-a path or link that leaves the workspace is refused, and it needs no approval
-on any mode (it changes nothing). Limits: html, svg, markdown and csv up to
-2 MiB, images up to 8 MiB, 20 calls a minute per session. It is installed with
-the other agent tools (`--no-agent-tools` leaves it out) and advertised in the
-hello as `showUser`; an older galopin has none.
+The agent tools also include `show_user {path, title?, note?, as?}`: the agent
+shows the user a file of its workspace (a page, deck, report, table, diagram,
+component, source file, drawing, image or PDF) as a card in the conversation,
+which opens beside it ([Showing you
+results](code-panel.md#showing-you-results), ADR 0150). The kind comes from the
+extension (`html`, `svg`, `markdown`, `csv`, `mermaid` for `.mmd`/`.mermaid`,
+`react` for `.jsx`/`.tsx`, `code` for source and text files, `image`, `pdf`,
+else `file`); `as` (`slides`, `react`, `mermaid`, `code`, `html`, `markdown`)
+overrides it for a text file and is refused for one with binary content (a NUL
+byte or invalid UTF-8 in the first 8 KiB) or for an image, PDF, Office file or
+archive. It only names the file: the chat reads it from the computer when the
+user looks, through the same file operations the explorer uses, so the **Files**
+policy and the deny list apply, a path or link that leaves the workspace is
+refused, and it needs no approval on any mode (it changes nothing). For a page,
+the chat also reads the files the page names by relative path, in the shown
+file's folder and below, and inlines them (at most 64 files and 16 MiB read; links
+that stay in the workspace are followed; allowed CDN scripts and styles load; ES
+module imports inside a script are not followed; the rest is listed as not
+loaded). The record carries an optional `view` for mermaid, react, code and
+slides, with an old `kind` beside it, so an older Cerea still shows a card. Limits: every text kind up to 2 MiB, images up to
+8 MiB, 20 calls a minute per session. It is installed with the other agent tools
+(`--no-agent-tools` leaves it out) and advertised in the hello as `showUser`; an
+older galopin has none, and one that predates a kind records `file`, which the
+chat re-derives from the extension.
 
 #### Transcribing and reading documents
 
