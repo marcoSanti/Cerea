@@ -8,7 +8,7 @@
  * administrator's switch is on and the user turned theirs on with a decision model.
  * Off: no reviewer runs and Auto's cards come to the user.
  */
-import { storedPolicy } from "#lib/server/review/policyText.ts";
+import { FENCE_MARKERS, storedPolicy } from "#lib/server/review/policyText.ts";
 import { ObjectId } from "mongodb";
 import { config } from "#lib/server/config.ts";
 import { collections } from "#lib/server/database.ts";
@@ -44,7 +44,7 @@ export function autoPermissionsEnabled(): boolean {
 }
 
 /** The fixed frame's markers: refused inside the editable text so it cannot close or reopen the frame. */
-export const FENCE_MARKERS = ["<<<", ">>>", "```", "</", "[[", "]]", "BEGIN ", "END "];
+export { FENCE_MARKERS };
 
 export class SettingsInvalid extends Error {}
 

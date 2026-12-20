@@ -6,8 +6,8 @@
  * action is data. The trailer is always last, so nothing in the action or the policy text can sit
  * after it.
  */
-import { FENCE_MARKERS } from "#lib/server/agentReview.ts";
 import {
+	FENCE_MARKERS,
 	CHAT_DEFAULT_INSTRUCTIONS,
 	CHAT_FRAME_TOP,
 	DEFAULT_INSTRUCTIONS,
