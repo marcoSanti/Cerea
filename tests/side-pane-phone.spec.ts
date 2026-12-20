@@ -27,9 +27,14 @@ async function send(page: Page, text: string) {
 
 /** How many history entries the pane holds right now (the page state of this entry). */
 const paneEntries = (page: Page) =>
-	page.evaluate(
-		() => (history.state?.["sveltekit:states"] as { paneStep?: number } | undefined)?.paneStep ?? 0
-	);
+	page.evaluate(() => {
+		// SvelteKit 3 keeps the entry's page state, devalue-serialised, in its metadata.
+		const raw = history.state?.["sveltekit:metadata"]?.state as string | undefined;
+		if (!raw) return 0;
+		const table = JSON.parse(raw) as unknown[];
+		const step = (table[0] as { paneStep?: number } | null)?.paneStep;
+		return typeof step === "number" ? (table[step] as number) : 0;
+	});
 
 // A preset's browser is part of the preset; the project's own (Chromium) runs it.
 const presets = [

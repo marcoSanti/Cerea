@@ -29,9 +29,6 @@ import { sidePane } from "#lib/stores/sidePane.svelte.ts";
  * over it.
  */
 
-/** The shape of what we store in `page.state`. */
-const STATES_KEY = "sveltekit:states";
-
 export interface PaneHistoryAdapter {
 	/** Push entry number `step` (1 = the pane is open). */
 	push(step: number): void;
@@ -46,10 +43,33 @@ export interface PaneHistoryAdapter {
 	entryStep?(): number;
 }
 
+/**
+ * The pane step the browser's own history entry carries, or undefined when it cannot be read.
+ *
+ * Not the same as `page.state`: after a reload the entry still holds the state it was pushed with,
+ * while SvelteKit starts the page with an empty one, and that difference is how a stale pane entry
+ * is recognised. SvelteKit 3 keeps the entry's state, devalue-serialised, in its history
+ * metadata (it was `history.state["sveltekit:states"]` in 2). `{ paneStep: n }` serialises to
+ * `[{"paneStep":1},n]`. The side-pane e2e specs fail if this shape changes again.
+ */
+function entryPaneStep(): number | undefined {
+	try {
+		const raw = history.state?.["sveltekit:metadata"]?.state;
+		if (typeof raw !== "string") return undefined;
+		const table = JSON.parse(raw) as unknown[];
+		const at = (table[0] as { paneStep?: unknown } | null)?.paneStep;
+		if (at === undefined) return 0;
+		const step = typeof at === "number" ? table[at] : undefined;
+		return typeof step === "number" ? step : 0;
+	} catch {
+		return undefined;
+	}
+}
+
 /** The pane step the current history entry carries (0 when it is not one of ours). */
 function currentEntryStep(): number {
-	const state = history.state?.[STATES_KEY] as { paneStep?: number } | undefined;
-	return typeof state?.paneStep === "number" ? state.paneStep : 0;
+	const step = entryPaneStep() ?? page.state.paneStep;
+	return typeof step === "number" ? step : 0;
 }
 
 const kitAdapter: PaneHistoryAdapter = {
