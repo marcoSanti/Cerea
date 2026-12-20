@@ -36,4 +36,18 @@ describe("createPushQueue", () => {
 		q.end();
 		expect(await done).toBe("ended");
 	});
+
+	it("ignores a push after end(), whether or not the consumer has drained yet", async () => {
+		const q = createPushQueue<number>();
+		q.push(1);
+		q.end();
+		q.push(2);
+		const seen: number[] = [];
+		for await (const n of q.drain()) seen.push(n);
+		q.push(3);
+		expect(seen).toEqual([1]);
+		const again: number[] = [];
+		for await (const n of q.drain()) again.push(n);
+		expect(again).toEqual([]);
+	});
 });

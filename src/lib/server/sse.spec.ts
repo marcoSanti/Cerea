@@ -17,8 +17,11 @@ describe("sseFrame", () => {
 		);
 		expect(sseFrame({ id: "1:2", data: 3 })).toBe("id: 1:2\ndata: 3\n\n");
 	});
-	it("sends a multi-line string as one data line per line", () => {
-		expect(sseFrame({ event: "x", data: "a\nb\r\nc" })).toBe(
+	it("JSON-encodes a string too, so the client can always parse it", () => {
+		expect(sseFrame({ event: "x", data: "a\nb" })).toBe('event: x\ndata: "a\\nb"\n\n');
+	});
+	it("sends a multi-line string as one data line per line only when raw", () => {
+		expect(sseFrame({ event: "x", data: "a\nb\r\nc", raw: true })).toBe(
 			"event: x\ndata: a\ndata: b\ndata: c\n\n"
 		);
 	});
@@ -182,5 +185,66 @@ describe("sseResponse", () => {
 		await reader.read();
 		await reader.cancel();
 		expect(closed).toHaveBeenCalledTimes(1);
+	});
+
+	it("send() always JSON-encodes its data: a string, and undefined as null", async () => {
+		const res = sseResponse(
+			new AbortController().signal,
+			(sse) => {
+				sse.send("a", "text");
+				sse.send("b", undefined);
+				sse.sendFrame({ event: "c", data: "x\ny", raw: true });
+			},
+			{ lifetimeMs: 1000 }
+		);
+		expect(await readAll(res)).toBe(
+			'event: a\ndata: "text"\n\nevent: b\ndata: null\n\nevent: c\ndata: x\ndata: y\n\n'
+		);
+	});
+
+	it("drops a write after the consumer cancelled, without throwing", async () => {
+		let writer!: SseWriter;
+		const res = sseResponse(
+			new AbortController().signal,
+			(sse) => {
+				writer = sse;
+			},
+			{ lifetimeMs: 60_000, closeOnReturn: false }
+		);
+		const reader = (res.body as ReadableStream<Uint8Array>).getReader();
+		await reader.cancel();
+		expect(writer.closed).toBe(true);
+		expect(() => {
+			writer.send("update", 1);
+			writer.comment("x");
+			writer.heartbeat();
+		}).not.toThrow();
+	});
+
+	it("runs the teardowns and surfaces the error when run() throws synchronously", () => {
+		const closed = vi.fn();
+		expect(() =>
+			sseResponse(
+				new AbortController().signal,
+				(sse) => {
+					sse.onClose(closed);
+					throw new Error("boom");
+				},
+				{ lifetimeMs: 1000 }
+			)
+		).toThrow("boom");
+		expect(closed).toHaveBeenCalledTimes(1);
+	});
+
+	it("closes when an async run() rejects", async () => {
+		const res = sseResponse(
+			new AbortController().signal,
+			async (sse) => {
+				sse.send("a", 1);
+				throw new Error("later");
+			},
+			{ lifetimeMs: 1000 }
+		);
+		expect(await readAll(res)).toBe("event: a\ndata: 1\n\n");
 	});
 });

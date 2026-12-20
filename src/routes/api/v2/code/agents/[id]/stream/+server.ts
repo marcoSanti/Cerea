@@ -330,11 +330,7 @@ export const GET: RequestHandler = async ({ params, locals, url, request }) => {
 			// client has to know how to parse.
 			const emitReset = (id: string) => emit(id, { type: "reset" });
 
-			let unsubscribeNotes: (() => void) | undefined;
-			let unsubscribeReleases: (() => void) | undefined;
 			sse.onClose(() => {
-				unsubscribeNotes?.();
-				unsubscribeReleases?.();
 				onClose?.();
 				unsubscribe();
 				notify();
@@ -380,19 +376,27 @@ export const GET: RequestHandler = async ({ params, locals, url, request }) => {
 				// lands, the same request is emitted again with it; the client
 				// replaces the card's request in place.
 				const liveAsks = new Map<string, { request: PermissionRequest; child?: ChildContext }>();
-				unsubscribeNotes = onReviewNote((requestId, note) => {
-					const ask = liveAsks.get(requestId);
-					if (sse.closed || !ask || note.allowed) return;
-					emit(null, permissionRequestToUpdate(ask.request, ask.child));
-				});
+				// Each teardown is registered where its subscription is made: `onClose`
+				// runs at once on a stream that closed during the awaits above, so
+				// neither can outlive it.
+				if (sse.closed) return;
+				sse.onClose(
+					onReviewNote((requestId, note) => {
+						const ask = liveAsks.get(requestId);
+						if (sse.closed || !ask || note.allowed) return;
+						emit(null, permissionRequestToUpdate(ask.request, ask.child));
+					})
+				);
 				// A held ask went out as a quiet "checking" line; released, it is the user's to
 				// answer, so the same request goes again without the hold. Not when the reviewer
 				// allowed it: the machine's reply settles the line, and a fresh card would undo that.
-				unsubscribeReleases = onAskReleased((requestId) => {
-					const ask = liveAsks.get(requestId);
-					if (sse.closed || !ask || reviewNoteFor(requestId)?.allowed) return;
-					emit(null, permissionRequestToUpdate(ask.request, ask.child));
-				});
+				sse.onClose(
+					onAskReleased((requestId) => {
+						const ask = liveAsks.get(requestId);
+						if (sse.closed || !ask || reviewNoteFor(requestId)?.allowed) return;
+						emit(null, permissionRequestToUpdate(ask.request, ask.child));
+					})
+				);
 				// A re-sync (below) covers every envelope up to its own cursor.
 				let coveredEpoch: string | null = null;
 				let coveredSeq = -1;

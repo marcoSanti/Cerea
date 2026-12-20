@@ -1,7 +1,7 @@
 /**
  * A queue a producer pushes into (an EventSource's listeners) and one async
  * generator drains. `end()` lets the consumer finish what is already queued,
- * then stops. Shared by the two EventSource-backed streams
+ * then stops; a push after `end()` is ignored. Shared by the two EventSource-backed streams
  * ({@link reattachStream}, `codeAgentStream`); their reconnect rules differ
  * and stay in each.
  */
@@ -20,6 +20,9 @@ export function createPushQueue<T>(): {
 	};
 	return {
 		push(item) {
+			// After end() the stream is over: a late event from a closing source is
+			// dropped, not yielded by whichever drain loop happens to still be running.
+			if (done) return;
 			queue.push(item);
 			notify();
 		},

@@ -21,8 +21,14 @@ export interface SseFrame {
 	event?: string;
 	/** `id:` — EventSource echoes it back as `Last-Event-ID` on reconnect. */
 	id?: string | number;
-	/** The payload: JSON-encoded unless it is already a string. */
+	/** The payload, JSON-encoded (a string too, so the client's `JSON.parse` always works). */
 	data?: unknown;
+	/**
+	 * Send a string `data` as it is, one `data:` line per line of it (the client
+	 * joins them back with `\n`). For a non-JSON payload only; no endpoint needs
+	 * it today.
+	 */
+	raw?: boolean;
 }
 
 /** An SSE field value may not hold a line break: it would end the field. */
@@ -32,16 +38,16 @@ function oneLine(value: string): string {
 
 /**
  * One frame, in the order EventSource clients expect: `id`, `event`, `data`,
- * then a blank line. A string `data` is sent as given, one `data:` line per
- * line of it (the client joins them back with `\n`); anything else is JSON,
- * which never holds a raw line break.
+ * then a blank line. `data` is always JSON (a string becomes a JSON string),
+ * which never holds a raw line break; only `raw: true` sends a string as given,
+ * one `data:` line per line of it.
  */
-export function sseFrame({ event, id, data }: SseFrame): string {
+export function sseFrame({ event, id, data, raw }: SseFrame): string {
 	let out = "";
 	if (id !== undefined) out += `id: ${oneLine(String(id))}\n`;
 	if (event !== undefined) out += `event: ${oneLine(event)}\n`;
 	if (data !== undefined) {
-		const text = typeof data === "string" ? data : JSON.stringify(data);
+		const text = raw === true && typeof data === "string" ? data : JSON.stringify(data);
 		for (const line of text.split(/\r\n|\r|\n/)) out += `data: ${line}\n`;
 	}
 	return `${out}\n`;
@@ -71,9 +77,12 @@ export interface SseWriter {
 	readonly signal: AbortSignal;
 	/** True once the stream has been closed, by whatever. */
 	readonly closed: boolean;
-	/** Write one frame. Never throws: a dead connection closes the writer. */
+	/**
+	 * Write one frame, `data` as JSON (`undefined` is sent as `null`). Never
+	 * throws: a dead connection closes the writer.
+	 */
 	send(event: string, data: unknown, id?: string | number): void;
-	/** Write a frame with no `event:` name (only `id`/`data`). */
+	/** Write a frame as described (no `event:` name, or `raw` data). */
 	sendFrame(frame: SseFrame): void;
 	/** Write a comment line. */
 	comment(text: string): void;
@@ -149,7 +158,7 @@ export function sseResponse(
 				get closed() {
 					return closed;
 				},
-				send: (event, data, id) => write(sseFrame({ event, data, id })),
+				send: (event, data, id) => write(sseFrame({ event, data: data ?? null, id })),
 				sendFrame: (frame) => write(sseFrame(frame)),
 				comment: (text) => write(sseComment(text)),
 				heartbeat: () => write(sseComment("heartbeat")),

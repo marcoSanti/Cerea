@@ -81,6 +81,8 @@ export const GET: RequestHandler = async ({ params, locals, url, request }) => {
 			const drain = async (): Promise<number> => {
 				let emitted = 0;
 				for (;;) {
+					// A reader that went away must not keep paging through a long replay.
+					if (sse.closed) return emitted;
 					const batch = await turnEventsAfter(convId, turnMessageId, cursor, REPLAY_BATCH);
 					let sawGap = false;
 					for (const e of batch) {
