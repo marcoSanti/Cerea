@@ -6,6 +6,7 @@
 import { isQuotaError } from "#lib/server/gatewayErrors.ts";
 import { config } from "#lib/server/config.ts";
 import { gateway, GatewayCallFailed, GatewayTimeout } from "#lib/server/gatewayServer.ts";
+import type { ReviewContext } from "#lib/types/ChatToolReview.ts";
 import { chatDecisionBody, decisionBody, type AskFields } from "./frame";
 
 export type DecisionResult =
@@ -22,6 +23,8 @@ export async function askDecisionModel(args: {
 	modelId: string;
 	instructions: string;
 	fields: AskFields;
+	/** What the user asked and what the run did so far (ADR 0156); absent leaves the input as before. */
+	context?: ReviewContext;
 	timeoutMs?: number;
 	/** A chat tool call (ADR 0147) is framed for a tool call, not a coding agent's action. */
 	frame?: "agent" | "chat";
@@ -34,7 +37,8 @@ export async function askDecisionModel(args: {
 			(args.frame === "chat" ? chatDecisionBody : decisionBody)(
 				args.modelId,
 				args.instructions,
-				args.fields
+				args.fields,
+				args.context
 			),
 			{ timeoutMs: args.timeoutMs ?? reviewTimeoutMs() }
 		);

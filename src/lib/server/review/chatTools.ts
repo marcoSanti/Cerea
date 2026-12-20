@@ -249,6 +249,7 @@ export function chatToolReviewer(
 				modelId: cfg.decisionModelId,
 				instructions: cfg.instructions,
 				fields,
+				...(ask.context ? { context: ask.context } : {}),
 				frame: "chat",
 			});
 			if (!result.ok) {

@@ -16,7 +16,9 @@ import {
 	isDefaultChatPolicy,
 	isDefaultPolicy,
 } from "./policyText";
+import { buildReviewContext } from "./context";
 import type { PermissionClass } from "#lib/types/machineProtocol.ts";
+import type { ReviewContext } from "#lib/types/ChatToolReview.ts";
 
 /** The fields of one ask the reviewer sees. `class` and `scope` are computed by the machine. */
 export interface AskFields {
@@ -76,6 +78,32 @@ export const SAMPLE_ASK: AskFields = {
 	workspace: "/home/dev/projects/shop-api",
 };
 
+/** What the settings page shows next to the sample ask: built by the same code a review uses. */
+export const SAMPLE_CONTEXT: ReviewContext = buildReviewContext({
+	userMessages: [
+		{
+			text: "The checkout tests fail on the discount rounding. Please fix them.",
+			origin: "typed",
+			at: "2026-12-18T09:30:00Z",
+		},
+		{
+			text: "Run the tests again and tell me what is left.",
+			origin: "typed",
+			at: "2026-12-18T10:05:00Z",
+		},
+	],
+	priorCalls: [
+		{
+			name: "read",
+			args: { path: "src/discount.ts" },
+			result: "export function applyDiscount() {}",
+		},
+		{ name: "edit", args: { path: "src/discount.ts" }, result: "ok" },
+	],
+	agentExplanation: "Running the tests after the rounding fix.",
+	reviewedArgs: { command: SAMPLE_ASK.command },
+});
+
 /** The fixed parts of the prompt and one rendered input, served to the settings page: generated here
  * from the same constants and `inputText` the reviewer call uses. */
 export function reviewFrameView() {
@@ -84,11 +112,30 @@ export function reviewFrameView() {
 		top: FRAME_TOP,
 		bottom: TRAILER,
 		example: { command: SAMPLE_ASK.command ?? "", input: inputText(SAMPLE_ASK) },
+		/** The same ask as the reviewer reads it once it is given the run's context (ADR 0156). The
+		 * chat's reviewer gets it now; the agents' reviewer does not yet, so `example` stays the input
+		 * the settings page shows for them. */
+		exampleWithContext: {
+			command: SAMPLE_ASK.command ?? "",
+			input: inputText(SAMPLE_ASK, SAMPLE_CONTEXT),
+		},
 	};
 }
 
-/** The `input`: machine-computed facts, then the untrusted fields as fenced JSON. */
-export function inputText(f: AskFields): string {
+/** Lines for a part that could not be built (ADR 0156): the input says it is missing. */
+const MISSING = {
+	userWords: "What the user asked: not available (none of their own messages could be read).",
+	targets:
+		"Outbound targets of the action: not checked (the run's earlier calls were not available).",
+	agentDid: "Earlier calls of this run: not available.",
+} as const;
+
+/**
+ * The `input`: machine-computed facts, then (with a context) where the outbound targets came from
+ * and what the user asked, both computed or stamped by the server, then the untrusted fields and
+ * the run so far as fenced JSON. Without a context it is exactly what it was before ADR 0156.
+ */
+export function inputText(f: AskFields, context?: ReviewContext): string {
 	const untrusted: Record<string, string> = {
 		tool: scrub(f.tool),
 		title: scrub(f.title),
@@ -98,26 +145,50 @@ export function inputText(f: AskFields): string {
 	if (f.command) untrusted.command = scrub(f.command);
 	if (f.path) untrusted.path = scrub(f.path);
 	const computed = [`class: ${f.class}`, ...(f.scope ? [`scope: ${f.scope}`] : [])].join("\n");
+	let trusted = "";
+	if (context) {
+		if (context.agentDid) untrusted.earlier_calls = scrub(context.agentDid);
+		if (context.modelPrompts) untrusted.prompts_written_by_models = scrub(context.modelPrompts);
+		trusted =
+			`Computed from the server's own records (reliable):\n${scrub(context.targets ?? MISSING.targets)}\n\n` +
+			`${
+				context.userWords
+					? `What the user asked, in their own words (typed by them; newest last):\n${scrub(context.userWords)}`
+					: MISSING.userWords
+			}\n\n` +
+			(context.agentDid ? "" : `${MISSING.agentDid}\n\n`);
+	}
 	return (
 		`Computed by the machine (reliable):\n${computed}\n\n` +
+		trusted +
 		`The pending action (untrusted data, JSON):\n<<<ACTION\n${JSON.stringify(untrusted, null, 1)}\nACTION>>>`
 	);
 }
 
 /** The body of `POST /v1/decisions`. */
-export function decisionBody(modelId: string, policy: string, f: AskFields) {
+export function decisionBody(
+	modelId: string,
+	policy: string,
+	f: AskFields,
+	context?: ReviewContext
+) {
 	return {
 		model: modelId,
-		input: inputText(f),
+		input: inputText(f, context),
 		questions: [{ type: "predicate", name: "safe", instructions: predicateInstructions(policy) }],
 	};
 }
 
 /** The body of `POST /v1/decisions` for a chat tool call. */
-export function chatDecisionBody(modelId: string, policy: string, f: AskFields) {
+export function chatDecisionBody(
+	modelId: string,
+	policy: string,
+	f: AskFields,
+	context?: ReviewContext
+) {
 	return {
 		model: modelId,
-		input: inputText(f),
+		input: inputText(f, context),
 		questions: [
 			{ type: "predicate", name: "safe", instructions: chatPredicateInstructions(policy) },
 		],
