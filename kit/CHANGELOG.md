@@ -9,6 +9,18 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 - **Python code blocks no longer run where `execute_code` is offered.** On a deployment that offers the tool (`CHAT_CODE_TOOL_ENABLED=true`, the kit default), a ` ```python ` block in an answer is only shown: no auto-run, no Run button. A model that quoted the code it had just run (for example a `tools.call(...)` snippet) used to see it run again in the browser and fail with `NameError`. The system prompt tells the model so. Code blocks still run, as before, where the tool is off, and for a model whose tool calling is off (it is not offered the tool). No action needed on update.
 
+## v0.94.1 — 2026-12-20
+
+Pins: Cerea `0.94.1` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.45.1`, other images unchanged.
+**To update:** `cd ~/cerea/kit && sh get-kit.sh --upgrade --version v0.94.1` (or `git pull`), then `docker compose pull && docker compose up -d`. No configuration changes needed.
+**If you run v0.94.0, update:** with an identity provider on another origin than the chat, every page that started the sign-in answered HTTP 500 in v0.94.0 (SvelteKit 3 refuses a redirect to another origin).
+Highlights:
+- **Sign-in and sign-out work again with a provider on another origin.**
+- **A connector loaded under its longer name no longer reads "Could not load"**, and loading a connector no longer picks the wrong one when two names start the same way.
+- **Code mode:** tool calls are nested in exports, and `tools.call` may return text. Code blocks in the chat no longer show a Run button where the assistant can run code itself.
+- **Deleting projects in bulk says that the chats are deleted too**, and the MongoDB driver is held at 7.10.
+- **Pystino 0.45.1:** the upstream error mode is set on aliases only (a migration clears a value set on a model). See its changelog.
+
 ## v0.94.0 — 2026-12-20
 
 Pins: Cerea `0.94.0` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.45.0`, other images unchanged.
