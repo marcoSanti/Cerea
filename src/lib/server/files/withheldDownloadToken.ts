@@ -93,9 +93,9 @@ export async function consumeWithheldDownloadToken(
 	expected: { owner: string; conversationId: ObjectId; sha256?: string }
 ): Promise<{ sha256: string }> {
 	if (!token) error(403, "A download token is required.");
-	const row = (
-		await collections.withheldDownloadTokens.findOneAndDelete({ tokenHash: hash(token) })
-	).value;
+	const row = await collections.withheldDownloadTokens.findOneAndDelete({
+		tokenHash: hash(token),
+	});
 	if (!row) error(403, "This download link was already used or has expired.");
 	if (row.expiresAt.getTime() < Date.now()) error(403, "This download link has expired.");
 	if (

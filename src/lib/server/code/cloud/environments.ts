@@ -645,8 +645,8 @@ export async function redeemEnrolment(code: string): Promise<EnrolGrant> {
 		{ $set: { "enrolment.usedAt": now, updatedAt: now } },
 		{ returnDocument: "after" }
 	);
-	// Driver 5: the claimed document is `.value` (null when nothing matched).
-	const env = claimed.value;
+	// The claimed document, null when nothing matched.
+	const env = claimed;
 	if (!env) {
 		logger.warn("cloud environment: an enrolment code was refused");
 		throw refused;

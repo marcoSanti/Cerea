@@ -23,9 +23,8 @@ async function claim(deviceId: ObjectId): Promise<number | null> {
 		{ $inc: { "scheduleClaims.count": 1 }, $set: { "scheduleClaims.movedAt": new Date() } },
 		{ returnDocument: "before", projection: { scheduleClaims: 1 } }
 	);
-	const before = res.value;
-	if (!before) return null;
-	return before.scheduleClaims?.count ?? 0;
+	if (!res) return null;
+	return res.scheduleClaims?.count ?? 0;
 }
 
 /** Gives a claim back. Never goes below zero. */

@@ -32,8 +32,7 @@ async function claimExpired(): Promise<McpElicitation | null> {
 		{ $set: { status: "resolved", action: "decline", resolvedAt: now, updatedAt: now } },
 		{ returnDocument: "after" }
 	);
-	// Driver v5: findOneAndUpdate returns ModifyResult unless told otherwise.
-	return claimed?.value ?? null;
+	return claimed ?? null;
 }
 
 export async function sweepExpiredToolApprovals(): Promise<void> {
