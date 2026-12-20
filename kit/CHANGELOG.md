@@ -7,6 +7,17 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+## v0.94.0 — 2026-12-20
+
+Pins: Cerea `0.94.0` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.45.0`, other images unchanged.
+**To update:** `cd ~/cerea/kit && sh get-kit.sh --upgrade --version v0.94.0` (or `git pull`), then `docker compose pull && docker compose up -d`. Update galopin on each agent machine (re-run the install line). No configuration changes needed.
+Highlights:
+- **Select several chats or projects at once** in their lists: archive, unarchive or delete chats, and delete projects (with the option to keep their chats).
+- **Attachments can be sent without text.**
+- **Desktop:** pairing is offered again for a computer that was removed in the /code panel.
+- **Dependency upgrades:** SvelteKit 3, the MongoDB driver 7 (it still supports MongoDB 4.4), openai 6, zod 4, vitest 5, ESLint 9, and smaller bumps (ws, sharp, uuid, satori, ip-address, galopin's go-sdk 1.4.0). Dead frontend files and unreachable galopin functions are removed. A flaky galopin test is fixed at its cause.
+- **Pystino 0.45.0:** Eden AI and Melious are routers (a migration changes their kind), routers name no region. See its changelog.
+
 ## v0.93.0 — 2026-12-19
 
 Pins: Cerea `0.93.0` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.44.0`, other images unchanged.
