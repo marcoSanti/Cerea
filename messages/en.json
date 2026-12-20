@@ -4744,8 +4744,8 @@
 			"declarations": ["input count", "local countPlural = count: plural"],
 			"selectors": ["countPlural"],
 			"match": {
-				"countPlural=one": "Delete the selected project? Its notes, files and search index are deleted too. This cannot be undone.",
-				"countPlural=other": "Delete the {count} selected projects? Their notes, files and search index are deleted too. This cannot be undone."
+				"countPlural=one": "Delete the selected project? Its chats, notes, files and search index are deleted too, unless you keep its chats below. This cannot be undone.",
+				"countPlural=other": "Delete the {count} selected projects? Their chats, notes, files and search indexes are deleted too, unless you keep their chats below. This cannot be undone."
 			}
 		}
 	]
