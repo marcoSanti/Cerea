@@ -1498,7 +1498,7 @@
 	"code.present.kind_unreadable": "{kind} · impossibile da leggere",
 	"code.present.changed_note": "Questo file è cambiato dopo che l'agente l'ha mostrato. Stai vedendo la versione attuale.",
 	"code.present.not_loaded": "Questa pagina rimanda a file che non sono stati caricati: {files}.",
-	"code.present.not_loaded_more": "Questa pagina rimanda a file che non sono stati caricati: {files} e altri {count}.",
+	"code.present.not_loaded_more": "Questa pagina rimanda a file che non sono stati caricati: {files} e {count} in più.",
 	"code.present.unavailable": "Questo file non è più sul computer.",
 	"chat.artifact.card.unmatched": "Questa modifica non è stata associata a nessun file",
 	"chat.artifact.card.updated": "Aggiornato",

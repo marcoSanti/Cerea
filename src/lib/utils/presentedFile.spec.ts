@@ -7,6 +7,7 @@ import {
 	presentedKindOfPath,
 	presentedOfToolUpdates,
 	resolvePresentedKind,
+	PRESENTED_TEXT_MAX,
 } from "./presentedFile";
 import { artifactKindOfPresented } from "./presentedFile";
 import { buildPresentedRegistry, presentedCardKey } from "./presentedArtifacts";
@@ -151,35 +152,72 @@ describe("presentedKindOfPath", () => {
 
 	it("names the language a source file is highlighted as", () => {
 		expect(presentedCodeLanguage("a/b.py")).toBe("python");
-		expect(presentedCodeLanguage("a.tsx")).toBeUndefined();
+		expect(presentedCodeLanguage("a.tsx")).toBe("typescript");
 		expect(presentedCodeLanguage("n.txt")).toBeUndefined();
 		expect(presentedCodeLanguage("s.zsh")).toBe("bash");
+		// a page, drawing or document shown as code (`as: code`) is highlighted as what it is
+		expect(presentedCodeLanguage("p.html")).toBe("xml");
+		expect(presentedCodeLanguage("d.svg")).toBe("xml");
+		expect(presentedCodeLanguage("r.md")).toBe("markdown");
 	});
 });
 
 describe("resolvePresentedKind", () => {
 	it("trusts a recorded kind (galopin already applied `as`) and derives only for `file`", () => {
-		expect(resolvePresentedKind("deck.md", "slides")).toBe("slides");
-		expect(resolvePresentedKind("n.txt", "html")).toBe("html");
-		expect(resolvePresentedKind("d.mmd", "file")).toBe("mermaid");
-		expect(resolvePresentedKind("w.docx", "file")).toBe("file");
+		expect(resolvePresentedKind("deck.md", "slides", 10)).toBe("slides");
+		expect(resolvePresentedKind("n.txt", "html", 10)).toBe("html");
+		expect(resolvePresentedKind("d.mmd", "file", 10)).toBe("mermaid");
+		expect(resolvePresentedKind("w.docx", "file", 10)).toBe("file");
 	});
 
-	it("is what normalizePresented does with a record from an older galopin", () => {
+	it("derives from the path only for a file small enough to frame", () => {
+		expect(resolvePresentedKind("big.log", "file", PRESENTED_TEXT_MAX)).toBe("code");
+		expect(resolvePresentedKind("big.log", "file", PRESENTED_TEXT_MAX + 1)).toBe("file");
+		expect(resolvePresentedKind("big.mmd", "file", PRESENTED_TEXT_MAX + 1)).toBe("file");
+	});
+
+	it("is what normalizePresented does with a record from an older galopin (no view)", () => {
 		expect(normalizePresented({ ...good, path: "out/flow.mmd", kind: "file" }, "c")?.kind).toBe(
 			"mermaid"
 		);
 		expect(normalizePresented({ ...good, path: "out/app.py", kind: "file" }, "c")?.kind).toBe(
 			"code"
 		);
-		expect(normalizePresented({ ...good, path: "out/deck.md", kind: "slides" }, "c")?.kind).toBe(
-			"slides"
-		);
-		expect(normalizePresented({ ...good, path: "out/c.jsx", kind: "react" }, "c")?.kind).toBe(
-			"react"
-		);
+		expect(
+			normalizePresented({ ...good, path: "out/big.log", kind: "file", size: 3 << 20 }, "c")?.kind
+		).toBe("file");
 		// still a machine's word: an unknown kind is dropped
 		expect(normalizePresented({ ...good, kind: "deck" }, "c")).toBeNull();
+	});
+
+	it("takes a newer chat kind from `view`, and the wire kind only from the old set", () => {
+		for (const [path, kind, view] of [
+			["out/deck.md", "markdown", "slides"],
+			["out/deck.html", "html", "slides"],
+			["out/c.jsx", "file", "react"],
+			["out/app.py", "file", "code"],
+			["out/page.html", "html", "code"],
+			["out/flow.mmd", "file", "mermaid"],
+		] as const) {
+			expect(normalizePresented({ ...good, path, kind, view }, "c")?.kind, path).toBe(view);
+		}
+		// a kind outside the old set is not a wire kind any more: an older record shape is refused
+		for (const kind of ["mermaid", "react", "code", "slides"]) {
+			expect(normalizePresented({ ...good, kind }, "c"), kind).toBeNull();
+		}
+	});
+
+	it("ignores a view it does not know and falls back to the kind and the path", () => {
+		expect(normalizePresented({ ...good, view: "holograms" }, "c")?.kind).toBe("html");
+		expect(
+			normalizePresented({ ...good, path: "out/app.py", kind: "file", view: "holograms" }, "c")
+				?.kind
+		).toBe("code");
+		// a view is only ever a newer chat kind: not a way to turn a file into an image card
+		expect(
+			normalizePresented({ ...good, path: "a.bin", kind: "file", view: "image" }, "c")?.kind
+		).toBe("file");
+		expect(normalizePresented({ ...good, view: 7 }, "c")?.kind).toBe("html");
 	});
 });
 
@@ -250,17 +288,41 @@ describe("buildPresentedRegistry", () => {
 	});
 
 	it("registers every chat kind, with a code file's language", () => {
-		const one = (path: string, kind: string, text = "x") => {
-			const p = normalizePresented({ ...good, path, kind }, "c")!;
+		const one = (path: string, kind: string, text = "x", view?: string) => {
+			const p = normalizePresented({ ...good, path, kind, view }, "c")!;
 			const reg = buildPresentedRegistry([p], { [path]: { state: "ok", revision: "r1", text } });
 			return reg.artifacts.get(`show:${path}`)?.versions[0];
 		};
-		expect(one("d.mmd", "mermaid")).toMatchObject({ type: "mermaid", content: "x" });
-		expect(one("c.jsx", "react")).toMatchObject({ type: "react" });
-		expect(one("deck.md", "slides", "# a\n---\n# b")).toMatchObject({ type: "slides" });
-		expect(one("a.py", "code")).toMatchObject({ type: "code", language: "python" });
-		expect(one("n.txt", "code")?.language).toBeUndefined();
+		expect(one("d.mmd", "file", "x", "mermaid")).toMatchObject({ type: "mermaid", content: "x" });
+		expect(one("c.jsx", "file", "x", "react")).toMatchObject({ type: "react" });
+		expect(one("deck.md", "markdown", "# a\n---\n# b", "slides")).toMatchObject({ type: "slides" });
+		expect(one("a.py", "file", "x", "code")).toMatchObject({ type: "code", language: "python" });
+		expect(one("p.html", "html", "<p>", "code")).toMatchObject({ type: "code", language: "xml" });
+		expect(one("n.txt", "file", "x", "code")?.language).toBeUndefined();
 		expect(one("a.png", "image")).toBeUndefined();
 		expect(one("w.docx", "file")).toBeUndefined();
+	});
+
+	it("keeps the file as the version's content and carries a page's bundle as the preview alone", () => {
+		const p = normalizePresented(good, "c")!;
+		const live = (previewHtml?: string) => ({
+			[p.path]: { state: "ok" as const, revision: "r1", text: "<p>src</p>", previewHtml },
+		});
+		const bundled = buildPresentedRegistry([p], live("<style>x</style><p>src</p>")).artifacts.get(
+			`show:${p.path}`
+		)!.versions[0];
+		expect(bundled.content).toBe("<p>src</p>");
+		expect(bundled.previewContent).toBe("<style>x</style><p>src</p>");
+		// not bundled yet: a blank preview (never the unbundled page), the source untouched
+		const waiting = buildPresentedRegistry([p], live()).artifacts.get(`show:${p.path}`)!
+			.versions[0];
+		expect(waiting.content).toBe("<p>src</p>");
+		expect(waiting.previewContent).toBe("");
+		// a document, a drawing or a markdown deck is its own preview
+		const md = normalizePresented({ ...good, path: "a.md", kind: "markdown" }, "c")!;
+		const mdVersion = buildPresentedRegistry([md], {
+			"a.md": { state: "ok", revision: "r1", text: "# a" },
+		}).artifacts.get("show:a.md")!.versions[0];
+		expect(mdVersion.previewContent).toBeUndefined();
 	});
 });

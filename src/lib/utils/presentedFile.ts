@@ -25,7 +25,21 @@ export const PRESENTED_KINDS = [
 ] as const;
 export type PresentedKind = (typeof PRESENTED_KINDS)[number];
 
-/** Source and plain-text extensions the chat shows as code, with the language it highlights them as. */
+/**
+ * The kinds a record's `kind` may name on the wire: the ones Cerea before ADR 0150 knew,
+ * so an older Cerea still takes a record a newer galopin sends. A newer chat kind (mermaid,
+ * react, code, slides) rides the record's optional `view`.
+ */
+const WIRE_KINDS = ["html", "svg", "markdown", "csv", "image", "pdf", "file"] as const;
+/** The `view`s a record may carry: the chat kinds an older Cerea does not have. */
+const PRESENTED_VIEWS = ["mermaid", "react", "code", "slides"] as const;
+
+/**
+ * Source and plain-text extensions the chat shows as code, with the language it highlights them as.
+ * This table and `presentedKindOfPath` exist for records that carry no `view` (a galopin older than
+ * the field), and must match galopin's own (agent/agenttools_show.go `showKind`, `codeExts`): a
+ * newer galopin says the kind itself, so nothing here decides for it.
+ */
 const CODE_LANGUAGES: Record<string, string | undefined> = {
 	py: "python",
 	js: "javascript",
@@ -102,18 +116,41 @@ export function presentedKindOfPath(path: string): PresentedKind {
 	return Object.hasOwn(CODE_LANGUAGES, ext) ? "code" : "file";
 }
 
+/** What the machine may claim is a text page: bounded the same as machine-side. */
+export const PRESENTED_TEXT_MAX = 2 << 20;
+
+/** Languages of files that are not `code` by extension but may be shown as code (`as: code`). */
+const SHOWN_AS_CODE_LANGUAGES: Record<string, string> = {
+	html: "xml",
+	htm: "xml",
+	svg: "xml",
+	md: "markdown",
+	markdown: "markdown",
+	mmd: "plaintext",
+	mermaid: "plaintext",
+	jsx: "javascript",
+	tsx: "typescript",
+	csv: "plaintext",
+};
+
 /** The language a `code` file is highlighted as (undefined: plain text). */
 export function presentedCodeLanguage(path: string): string | undefined {
-	return CODE_LANGUAGES[extensionOf(path)];
+	const ext = extensionOf(path);
+	return CODE_LANGUAGES[ext] ?? SHOWN_AS_CODE_LANGUAGES[ext];
 }
 
 /**
  * The kind to use for a record: what the machine said (it already applied the
  * agent's `as`), except that `file` is derived from the path, so a galopin that
- * does not know a newer kind still opens as the right one.
+ * does not know a newer kind still opens as the right one. A file too big to
+ * frame stays `file`: a big log or data file is a download, not a source view.
  */
-export function resolvePresentedKind(path: string, recorded: PresentedKind): PresentedKind {
-	return recorded === "file" ? presentedKindOfPath(path) : recorded;
+export function resolvePresentedKind(
+	path: string,
+	recorded: PresentedKind,
+	size: number
+): PresentedKind {
+	return recorded === "file" && size <= PRESENTED_TEXT_MAX ? presentedKindOfPath(path) : recorded;
 }
 
 export interface PresentedFile {
@@ -147,12 +184,9 @@ export function artifactKindOfPresented(kind: PresentedKind): ArtifactKind | und
 	return ARTIFACT_KIND[kind];
 }
 
-/** What the machine may claim is a text page: bounded the same as machine-side. */
-export const PRESENTED_TEXT_MAX = 2 << 20;
-
 /**
  * The machine is not trusted: a `presented` record is taken only in this shape
- * (a plain relative path, a known kind, bounded strings). Anything else is
+ * (a plain relative path, a known kind, an optional known view, bounded strings). Anything else is
  * dropped, and the call stays a plain tool row.
  */
 export function normalizePresented(raw: unknown, callId: string): PresentedFile | null {
@@ -161,15 +195,17 @@ export function normalizePresented(raw: unknown, callId: string): PresentedFile 
 	const path = typeof p.path === "string" ? p.path : "";
 	if (!path || path.length > 1024 || path.startsWith("/") || path.includes("\0")) return null;
 	if (path.includes("\\") || path.split("/").some((s) => s === ".." || s === "")) return null;
-	if (!PRESENTED_KINDS.includes(p.kind as PresentedKind)) return null;
+	if (!WIRE_KINDS.includes(p.kind as (typeof WIRE_KINDS)[number])) return null;
 	if (typeof p.size !== "number" || !Number.isFinite(p.size) || p.size < 0) return null;
 	if (typeof p.revision !== "string" || !p.revision || p.revision.length > 200) return null;
 	const text = (v: unknown, max: number) =>
 		typeof v === "string" && v.trim() ? v.trim().slice(0, max) : undefined;
+	// A `view` this Cerea does not know (a future kind) is ignored: the kind, or the path, decides.
+	const view = PRESENTED_VIEWS.find((v) => v === p.view);
 	return {
 		callId,
 		path,
-		kind: resolvePresentedKind(path, p.kind as PresentedKind),
+		kind: view ?? resolvePresentedKind(path, p.kind as PresentedKind, p.size),
 		title: text(p.title, 120),
 		note: text(p.note, 500),
 		mime: text(p.mime, 100),

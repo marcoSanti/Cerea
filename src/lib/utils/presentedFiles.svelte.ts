@@ -5,7 +5,13 @@ import {
 	workspaceFileDownloadUrl,
 } from "#lib/codeApi.ts";
 import { isHtmlDeck } from "#lib/utils/artifacts.ts";
-import { bundlePage, PageFileTooLarge, type PageFileReader } from "#lib/utils/pageBundle.ts";
+import { fetchWithinCap, OverCapError } from "#lib/utils/execution/files.ts";
+import {
+	bundlePage,
+	PAGE_MAX_BYTES,
+	PageFileTooLarge,
+	type PageFileReader,
+} from "#lib/utils/pageBundle.ts";
 import type { PresentedLive } from "#lib/utils/presentedArtifacts.ts";
 import {
 	artifactKindOfPresented,
@@ -15,10 +21,31 @@ import {
 
 /** Distinct shown paths whose text is read ahead; the rest are read when opened. */
 const READ_AHEAD = 8;
-/** Pages cost a read per file they name, so fewer of them are bundled ahead. */
-const PAGE_READ_AHEAD = 2;
+/** How many of a page's files are fetched at once. */
+const FETCH_CONCURRENCY = 4;
+/** Asset bytes kept so reopening a page does not download unchanged files again. */
+const ASSET_CACHE_BYTES = 32 << 20;
+const ASSET_CACHE_ENTRY_BYTES = 4 << 20;
 
-const isPage = (p: Pick<PresentedFile, "kind">) => p.kind === "html" || p.kind === "slides";
+/** At most `n` of the calls made through it run at once. */
+function limiter(n: number) {
+	let active = 0;
+	const queue: (() => void)[] = [];
+	return <T>(fn: () => Promise<T>): Promise<T> =>
+		new Promise<T>((resolve, reject) => {
+			const run = () => {
+				active++;
+				fn()
+					.then(resolve, reject)
+					.finally(() => {
+						active--;
+						queue.shift()?.();
+					});
+			};
+			if (active < n) run();
+			else queue.push(run);
+		});
+}
 
 /**
  * The computer's current word on the files an agent showed in one session:
@@ -27,15 +54,25 @@ const isPage = (p: Pick<PresentedFile, "kind">) => p.kind === "html" || p.kind =
  * computer by `files.stat` / `files.read` when the transcript shows the card
  * (or the panel opens), never kept by the chat: the file's bytes are not part
  * of the transcript, only its name.
+ *
+ * Only the text is read ahead. A page is bundled with its files when the panel
+ * opens it (and again whenever an opened page changes): the files it names are
+ * downloaded then, four at a time, and kept by path and revision for as long as
+ * the store lives, so opening it again downloads only what changed.
  */
 export class PresentedFilesStore {
 	live = $state<Record<string, PresentedLive | undefined>>({});
 	#deviceId: string;
 	#workspaceId: string;
 	#seen = new Map<string, string>(); // path -> revision last looked up for
-	#inflight = new Set<string>();
+	#inflight = new Map<string, Promise<void>>();
 	/** A page's own text as read, so bundling it again reads only the files it names. */
 	#raw = new Map<string, { revision: string; text: string }>();
+	/** A page's files by path and revision (oldest first, bounded). */
+	#assets = new Map<string, { revision: string; bytes: Uint8Array }>();
+	#assetBytes = 0;
+	/** Fetches begun ahead for the page being bundled. */
+	#warm = new Map<string, Promise<Uint8Array>>();
 
 	constructor(deviceId: string, workspaceId: string) {
 		this.#deviceId = deviceId;
@@ -47,31 +84,64 @@ export class PresentedFilesStore {
 		const latest = new Map<string, PresentedFile>();
 		for (const p of shown) latest.set(p.path, p);
 		const paths = [...latest.values()];
-		const readable = paths.filter(
-			(p) => artifactKindOfPresented(p.kind) && p.size <= PRESENTED_TEXT_MAX
-		);
 		const ahead = new Set(
-			[
-				...readable.filter((p) => !isPage(p)).slice(-READ_AHEAD),
-				...readable.filter(isPage).slice(-PAGE_READ_AHEAD),
-			].map((p) => p.path)
+			paths
+				.filter((p) => artifactKindOfPresented(p.kind) && p.size <= PRESENTED_TEXT_MAX)
+				.slice(-READ_AHEAD)
+				.map((p) => p.path)
 		);
-		await Promise.all(paths.map((p) => this.#lookup(p, ahead.has(p.path), false)));
+		await Promise.all(
+			paths.map((p) =>
+				this.#lookup(p, {
+					text: ahead.has(p.path),
+					// A page that was opened stays bundled when the file changes under it.
+					bundle: this.live[p.path]?.previewHtml !== undefined,
+					force: false,
+				})
+			)
+		);
 	}
 
-	/** Look the file up again (the panel opened): a changed file is read anew. */
+	/** Look the file up again (the panel opened): a changed file is read anew, a page bundled. */
 	async refresh(p: PresentedFile): Promise<void> {
-		await this.#lookup(p, artifactKindOfPresented(p.kind) !== undefined, true);
+		await this.#lookup(p, {
+			text: artifactKindOfPresented(p.kind) !== undefined,
+			bundle: true,
+			force: true,
+		});
 	}
 
-	async #lookup(p: PresentedFile, withText: boolean, force: boolean): Promise<void> {
+	async #lookup(
+		p: PresentedFile,
+		o: { text: boolean; bundle: boolean; force: boolean }
+	): Promise<void> {
+		const key = p.path;
+		const pending = this.#inflight.get(key);
+		if (pending) {
+			// A look-up already under way is enough, unless this one asks to start over:
+			// then it follows it (a panel that opens mid-sync still gets its bundle).
+			if (!o.force) return;
+			await pending;
+		}
+		const known = this.live[key];
+		const wantsText = o.text && known?.state === "ok" && known.text === undefined;
+		// Seen this revision of the shown call and needing nothing more: nothing to ask.
+		if (!o.force && known && !wantsText && this.#seen.get(key) === p.revision) return;
+		const run = this.#load(p, o);
+		this.#inflight.set(key, run);
+		try {
+			await run;
+		} finally {
+			if (this.#inflight.get(key) === run) this.#inflight.delete(key);
+		}
+	}
+
+	async #load(
+		p: PresentedFile,
+		o: { text: boolean; bundle: boolean; force: boolean }
+	): Promise<void> {
 		const key = p.path;
 		const known = this.live[key];
-		const wantsText = withText && known?.state === "ok" && known.text === undefined;
-		// Seen this revision of the shown call and needing nothing more: nothing to ask.
-		if (!force && known && !wantsText && this.#seen.get(key) === p.revision) return;
-		if (this.#inflight.has(key)) return;
-		this.#inflight.add(key);
 		try {
 			const { entry } = await statWorkspaceFile(this.#deviceId, this.#workspaceId, p.path);
 			// A link that stays in the workspace reads like the file it points at.
@@ -80,13 +150,11 @@ export class PresentedFilesStore {
 				this.live[key] = { state: entry.symlink?.dangling ? "gone" : "error" };
 				return;
 			}
-			// A page is bundled anew when asked for (the panel opened): the files it names
-			// can change without the page's own revision doing so.
-			const unchanged =
-				known?.revision === entry.revision && known?.text !== undefined && !(force && isPage(p));
+			const unchanged = known?.revision === entry.revision && known?.text !== undefined;
 			let text = unchanged ? known?.text : undefined;
+			let previewHtml = unchanged ? known?.previewHtml : undefined;
 			let notLoaded = unchanged ? known?.notLoaded : undefined;
-			if (withText && text === undefined) {
+			if (o.text && text === undefined) {
 				if (entry.type === "file" && entry.size > PRESENTED_TEXT_MAX) {
 					this.live[key] = { state: "error", revision: entry.revision };
 					return;
@@ -99,15 +167,32 @@ export class PresentedFilesStore {
 						this.#raw.set(key, { revision: entry.revision, text: raw });
 				}
 				text = raw;
-				if (p.kind === "html" || (p.kind === "slides" && isHtmlDeck(text))) {
-					const bundle = await bundlePage(text, p.path, this.#readPageFile, {
+				previewHtml = undefined;
+				notLoaded = undefined;
+				// The source is in: show it (its preview, for a page, waits for the bundle below).
+				this.live[key] = { state: "ok", revision: entry.revision, text };
+			}
+			const isPage =
+				text !== undefined && (p.kind === "html" || (p.kind === "slides" && isHtmlDeck(text)));
+			// A page is bundled anew when asked for (the panel opened): the files it names
+			// can change without the page's own revision doing so.
+			if (isPage && o.bundle && (o.force || previewHtml === undefined)) {
+				try {
+					const bundle = await bundlePage(text as string, p.path, this.#readPageFile, {
 						deck: p.kind === "slides",
+						prefetch: (paths) => this.#warmUp(paths),
 					});
-					text = bundle.html;
+					previewHtml = bundle.html;
 					notLoaded = bundle.notLoaded;
+				} catch {
+					// Not bundling is no reason to lose the page: it previews as it is.
+					previewHtml = text;
+					notLoaded = undefined;
+				} finally {
+					this.#warm.clear();
 				}
 			}
-			this.live[key] = { state: "ok", revision: entry.revision, text, notLoaded };
+			this.live[key] = { state: "ok", revision: entry.revision, text, previewHtml, notLoaded };
 			this.#seen.set(key, p.revision);
 		} catch (err) {
 			this.#seen.set(key, p.revision);
@@ -116,8 +201,6 @@ export class PresentedFilesStore {
 			this.live[key] = {
 				state: err instanceof CodeApiError && err.status === 404 ? "gone" : "error",
 			};
-		} finally {
-			this.#inflight.delete(key);
 		}
 	}
 
@@ -135,23 +218,102 @@ export class PresentedFilesStore {
 	}
 
 	/**
+	 * Begin fetching the files a page names, four at a time, so the bundler's reads (which stay in
+	 * document order, and so assign the page's budgets in that order) mostly find them done. What
+	 * is fetched ahead stays within the page's total bound.
+	 */
+	#warmUp(paths: string[]): void {
+		this.#warm.clear();
+		const run = limiter(FETCH_CONCURRENCY);
+		let reserved = 0;
+		const reserve = (n: number) => {
+			if (reserved + n > PAGE_MAX_BYTES) return false;
+			reserved += n;
+			return true;
+		};
+		for (const path of paths) {
+			const fetched = run(() => this.#asset(path, PAGE_MAX_BYTES, reserve));
+			fetched.catch(() => {}); // the read that asks for it sees the failure
+			this.#warm.set(path, fetched);
+		}
+	}
+
+	/**
 	 * One file a page names (ADR 0150 item 2), for the bundler: a file, or a link that stays in
 	 * the workspace, no bigger than the room the page has left. The computer's own policy and
 	 * deny list answer for what it refuses (the read throws, and the page says it did not load).
 	 */
 	#readPageFile: PageFileReader = async (path, remaining) => {
+		const ahead = this.#warm.get(path);
+		let bytes: Uint8Array | undefined;
+		if (ahead) {
+			try {
+				bytes = await ahead;
+			} catch {
+				// Not fetched ahead (over what was reserved, or failed): ask again with the room left.
+			}
+		}
+		bytes ??= await this.#asset(path, remaining);
+		if (bytes.length > remaining) throw new PageFileTooLarge();
+		return bytes;
+	};
+
+	/**
+	 * A page's file: from the kept copy when its revision is unchanged, else downloaded with the
+	 * cap applied to the bytes as they arrive (a link or a stat that lies cannot get past it).
+	 * The stat is what names the revision and refuses a folder before anything is downloaded.
+	 */
+	async #asset(path: string, cap: number, reserve?: (n: number) => boolean): Promise<Uint8Array> {
 		const { entry } = await statWorkspaceFile(this.#deviceId, this.#workspaceId, path);
 		const link = entry.type === "symlink" && entry.symlink && !entry.symlink.escapes;
 		if (entry.type !== "file" && !(link && !entry.symlink?.dangling)) {
 			throw new CodeApiError("not a file", 404);
 		}
-		if (entry.type === "file" && entry.size > remaining) throw new PageFileTooLarge();
-		return this.bytes(path);
-	};
+		if (entry.type === "file" && (entry.size > cap || (reserve && !reserve(entry.size)))) {
+			throw new PageFileTooLarge();
+		}
+		const kept = this.#assets.get(path);
+		if (kept && entry.revision !== undefined && kept.revision === entry.revision) {
+			if (kept.bytes.length > cap) throw new PageFileTooLarge();
+			// most recently used last
+			this.#assets.delete(path);
+			this.#assets.set(path, kept);
+			return kept.bytes;
+		}
+		let bytes: Uint8Array;
+		try {
+			bytes = new Uint8Array(await fetchWithinCap(this.#downloadUrl(path), cap));
+		} catch (err) {
+			if (err instanceof OverCapError) throw new PageFileTooLarge();
+			throw err;
+		}
+		if (entry.revision !== undefined) this.#keep(path, entry.revision, bytes);
+		return bytes;
+	}
+
+	#keep(path: string, revision: string, bytes: Uint8Array) {
+		const old = this.#assets.get(path);
+		if (old) {
+			this.#assetBytes -= old.bytes.length;
+			this.#assets.delete(path);
+		}
+		if (bytes.length > ASSET_CACHE_ENTRY_BYTES) return;
+		this.#assets.set(path, { revision, bytes });
+		this.#assetBytes += bytes.length;
+		for (const [k, v] of this.#assets) {
+			if (this.#assetBytes <= ASSET_CACHE_BYTES) break;
+			this.#assets.delete(k);
+			this.#assetBytes -= v.bytes.length;
+		}
+	}
+
+	#downloadUrl(path: string): string {
+		return workspaceFileDownloadUrl(this.#deviceId, this.#workspaceId, path);
+	}
 
 	/** The file's bytes, for Download and an inline image: `files.download` through the chat. */
 	async bytes(path: string): Promise<Uint8Array<ArrayBuffer>> {
-		const res = await fetch(workspaceFileDownloadUrl(this.#deviceId, this.#workspaceId, path));
+		const res = await fetch(this.#downloadUrl(path));
 		if (!res.ok) throw new CodeApiError(await res.text(), res.status);
 		return new Uint8Array(await res.arrayBuffer());
 	}
