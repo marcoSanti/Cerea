@@ -5,7 +5,7 @@
  * environment variables) is named in `allow`.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 
 import Layout from "./+layout.svelte";
 import Connectors from "./connectors/+page.svelte";
@@ -38,8 +38,8 @@ function stub(routes: Record<string, unknown>) {
 	);
 }
 
-afterEach(() => {
-	unmountRendered();
+afterEach(async () => {
+	await unmountRendered();
 	useEnglish();
 	vi.unstubAllGlobals();
 	document.body.innerHTML = "";
@@ -49,7 +49,7 @@ describe("Administration, in the pseudo-locale", () => {
 	it("renders the layout's refusal, and its tabs for an administrator", async () => {
 		usePseudoLocale();
 		const children = (() => {}) as never;
-		renderWithApp(
+		await renderWithApp(
 			Layout,
 			{
 				children,
@@ -61,7 +61,7 @@ describe("Administration, in the pseudo-locale", () => {
 		expect(unbracketedWords(["ana@example.org"])).toEqual([]);
 		document.body.innerHTML = "";
 
-		renderWithApp(
+		await renderWithApp(
 			Layout,
 			{ children, data: { signedIn: true, identity: { email: "a@b.c", isAdmin: true } } } as never,
 			{ page: { data: { consoleEnabled: true } } }
@@ -127,7 +127,7 @@ describe("Administration, in the pseudo-locale", () => {
 				configurable: false,
 			},
 		});
-		renderWithApp(Assistant, {});
+		await renderWithApp(Assistant, {});
 		await expect.element(page.getByText(en("admin.instructions.title"))).toBeVisible();
 		await expect.element(page.getByText(en("admin.delegation.title"))).toBeVisible();
 		await expect.element(page.getByText(en("admin.chat_tools.title"))).toBeVisible();
@@ -170,7 +170,7 @@ describe("Administration, in the pseudo-locale", () => {
 				playwright: { reachable: false, reason: "refused" },
 			},
 		});
-		renderWithApp(Web, {});
+		await renderWithApp(Web, {});
 		await expect.element(page.getByText(en("admin.web_search.backend.label"))).toBeVisible();
 		await expect.element(page.getByText(en("admin.fetch.option.direct.title"))).toBeVisible();
 		expect(unbracketedWords(["FETCH_BACKEND", "PLAYWRIGHT_WS_ENDPOINT", "refused"])).toEqual([]);
@@ -189,7 +189,7 @@ describe("Administration, in the pseudo-locale", () => {
 				expiring: { files: 0, bytes: 0 },
 			},
 		});
-		renderWithApp(Storage, {});
+		await renderWithApp(Storage, {});
 		await expect.element(page.getByText(en("admin.storage.keep_for"))).toBeVisible();
 		expect(unbracketedWords(["CHAT_FILE_RETENTION_DAYS"])).toEqual([]);
 	});
@@ -244,7 +244,7 @@ describe("Administration, in the pseudo-locale", () => {
 				],
 			},
 		});
-		renderWithApp(Knowledge, {});
+		await renderWithApp(Knowledge, {});
 		await expect.element(page.getByText(en("admin.knowledge.pipeline.title"))).toBeVisible();
 		expect(
 			unbracketedWords([
@@ -281,7 +281,7 @@ describe("Administration, in the pseudo-locale", () => {
 				],
 			},
 		});
-		renderWithApp(Connectors, {});
+		await renderWithApp(Connectors, {});
 		await expect.element(page.getByText("Notion", { exact: true })).toBeVisible();
 		(
 			[...document.querySelectorAll("button")].find((b) =>

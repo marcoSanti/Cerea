@@ -12,7 +12,7 @@ const TEXT = '[data-testid="turn-failed-reason"] [title]';
 
 describe("TurnFailedBanner", () => {
 	it("the transcript's most recent failed turn starts open", async () => {
-		const screen = render(TurnFailedBanner, { reason: REASON, isLatest: true });
+		const screen = await render(TurnFailedBanner, { reason: REASON, isLatest: true });
 
 		await expect
 			.element(screen.getByTestId("turn-failed-toggle"))
@@ -21,11 +21,11 @@ describe("TurnFailedBanner", () => {
 		expect(text?.className).toContain("break-words");
 		await expect
 			.element(screen.getByTestId("turn-failed-reason"))
-			.toHaveTextContent("AuthenticationError: Insufficient Balance.");
+			.toMatchTextContent("AuthenticationError: Insufficient Balance.");
 	});
 
 	it("an older failed turn starts collapsed to its title line, and opens on click", async () => {
-		const screen = render(TurnFailedBanner, { reason: REASON, isLatest: false });
+		const screen = await render(TurnFailedBanner, { reason: REASON, isLatest: false });
 
 		const toggle = screen.getByTestId("turn-failed-toggle");
 		await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
@@ -42,7 +42,7 @@ describe("TurnFailedBanner", () => {
 	});
 
 	it("a caller that does not know the order keeps the open banner", async () => {
-		const screen = render(TurnFailedBanner, { reason: REASON });
+		const screen = await render(TurnFailedBanner, { reason: REASON });
 
 		await expect
 			.element(screen.getByTestId("turn-failed-toggle"))
@@ -50,7 +50,7 @@ describe("TurnFailedBanner", () => {
 	});
 
 	it("folds when a newer failure takes over the latest spot", async () => {
-		const screen = render(TurnFailedBanner, { reason: REASON, isLatest: true });
+		const screen = await render(TurnFailedBanner, { reason: REASON, isLatest: true });
 		const toggle = screen.getByTestId("turn-failed-toggle");
 		await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
 
@@ -59,8 +59,8 @@ describe("TurnFailedBanner", () => {
 	});
 
 	it("a one-line reason is a plain pill: no chevron, not a button, no aria-expanded", async () => {
-		const screen = render(TurnFailedBanner, { reason: SHORT, isLatest: true });
-		await expect.element(screen.getByTestId("turn-failed-reason")).toHaveTextContent("Rule 1");
+		const screen = await render(TurnFailedBanner, { reason: SHORT, isLatest: true });
+		await expect.element(screen.getByTestId("turn-failed-reason")).toMatchTextContent("Rule 1");
 		// Let the overflow measurement settle before asserting absence.
 		await new Promise((r) => setTimeout(r, 100));
 		const pill = document.body.querySelector('[data-testid="turn-failed-reason"]');
@@ -71,7 +71,7 @@ describe("TurnFailedBanner", () => {
 	});
 
 	it("a reason that overflows its line shows a chevron that expands it", async () => {
-		const screen = render(TurnFailedBanner, { reason: REASON, isLatest: false });
+		const screen = await render(TurnFailedBanner, { reason: REASON, isLatest: false });
 		const toggle = screen.getByTestId("turn-failed-toggle");
 		await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
 		await toggle.click();

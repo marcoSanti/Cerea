@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { page as browserPage } from "@vitest/browser/context";
+import { page as browserPage } from "vitest/browser";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
 import ContextMeter from "./ContextMeter.svelte";
 
@@ -44,7 +44,7 @@ describe("ContextMeter gateway usage", () => {
 			session: totals("0.0420"),
 			window: null,
 		});
-		mount({ usage: null, supported: false });
+		await mount({ usage: null, supported: false });
 		await expect.element(browserPage.getByText("14.1k")).toBeInTheDocument();
 	});
 
@@ -55,11 +55,11 @@ describe("ContextMeter gateway usage", () => {
 			session: totals("0.0420"),
 			window: totals("0.0100"),
 		});
-		mount({ usage: { used: 50_000, max: 200_000, input: 40_000, output: 10_000 } });
+		await mount({ usage: { used: 50_000, max: 200_000, input: 40_000, output: 10_000 } });
 		await expect.element(browserPage.getByText("25%")).toBeInTheDocument();
 		await browserPage.getByTitle("Context usage").click();
-		await expect.element(browserPage.getByTestId("gateway-session")).toHaveTextContent("€0.042");
-		await expect.element(browserPage.getByTestId("gateway-turn")).toHaveTextContent("€0.01");
+		await expect.element(browserPage.getByTestId("gateway-session")).toMatchTextContent("€0.042");
+		await expect.element(browserPage.getByTestId("gateway-turn")).toMatchTextContent("€0.01");
 		await expect
 			.element(browserPage.getByText(/Cost of the requests this session sent through the gateway/))
 			.toBeInTheDocument();
@@ -67,7 +67,7 @@ describe("ContextMeter gateway usage", () => {
 
 	it("shows nothing without any figures from either side", async () => {
 		gatewayUsage.mockResolvedValue({ available: false });
-		mount({ usage: null });
+		await mount({ usage: null });
 		await new Promise((r) => setTimeout(r, 50));
 		expect(browserPage.getByTitle("Context usage").elements()).toHaveLength(0);
 	});

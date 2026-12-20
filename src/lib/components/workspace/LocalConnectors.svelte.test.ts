@@ -92,17 +92,17 @@ function mount(extraData: Record<string, unknown> = {}) {
 	});
 }
 
-const text = (screen: ReturnType<typeof mount>) => screen.baseElement.textContent ?? "";
+const text = (screen: Awaited<ReturnType<typeof mount>>) => screen.baseElement.textContent ?? "";
 
 describe("LocalConnectors", () => {
-	afterEach(() => {
-		unmountRendered();
+	afterEach(async () => {
+		await unmountRendered();
 		vi.unstubAllGlobals();
 	});
 
 	it("says the administrator has not enabled it, instead of the how-to, without the capability", async () => {
 		stubApi(() => []);
-		const screen = mount({ localConnectorsDenied: "not_granted" });
+		const screen = await mount({ localConnectorsDenied: "not_granted" });
 
 		await expect
 			.element(
@@ -115,13 +115,13 @@ describe("LocalConnectors", () => {
 
 	it("shows the browser card, with this deployment's commands, only when browser use is on", async () => {
 		stubApi(() => [machine({ id: "m1", browser: "ready" }), machine({ id: "m2", name: "desk" })]);
-		const off = mount();
+		const off = await mount();
 		await expect.element(off.getByText("laptop").first()).toBeInTheDocument();
 		expect(off.baseElement.querySelector('[data-testid="local-browser-card"]')).toBeNull();
 		await off.unmount();
 
 		stubApi(() => [machine({ id: "m1", browser: "ready" }), machine({ id: "m2", name: "desk" })]);
-		const on = mount({ browserUseEnabled: true });
+		const on = await mount({ browserUseEnabled: true });
 		await expect
 			.element(on.getByRole("heading", { name: "Use the browser on your computer" }))
 			.toBeInTheDocument();
@@ -157,7 +157,7 @@ describe("LocalConnectors", () => {
 			machine({ id: "m2", name: "desk", browser: "problem" }),
 			machine({ id: "m3", name: "bare" }),
 		]);
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByText("Browser: ready")).toBeInTheDocument();
 		await expect.element(screen.getByText("Browser: not responding")).toBeInTheDocument();
 		// Only the machine with neither server nor browser says it lists none.
@@ -166,14 +166,14 @@ describe("LocalConnectors", () => {
 
 	it("hides the browser card without local-connectors access", async () => {
 		stubApi(() => []);
-		const screen = mount({ browserUseEnabled: true, localConnectorsDenied: "not_granted" });
+		const screen = await mount({ browserUseEnabled: true, localConnectorsDenied: "not_granted" });
 		await expect.element(screen.getByText(/has not enabled local connectors/)).toBeInTheDocument();
 		expect(screen.baseElement.querySelector('[data-testid="local-browser-card"]')).toBeNull();
 	});
 
 	it("says local connectors are not available yet when it reports neither capability", async () => {
 		stubApi(() => []);
-		const screen = mount({ localConnectorsDenied: "not_configured" });
+		const screen = await mount({ localConnectorsDenied: "not_configured" });
 		await expect
 			.element(screen.getByText(/Local connectors are not available here yet/))
 			.toBeInTheDocument();
@@ -182,7 +182,7 @@ describe("LocalConnectors", () => {
 
 	it("folds the how-to behind Set up a computer, then shows it with this deployment's address", async () => {
 		stubApi(() => []);
-		const screen = mount();
+		const screen = await mount();
 
 		await expect
 			.element(screen.getByRole("heading", { name: "Connect a computer" }))
@@ -224,7 +224,7 @@ describe("LocalConnectors", () => {
 
 	it("collapses the how-to behind Add a machine once a connectors machine is paired", async () => {
 		stubApi(() => [machine({ id: "m1" })]);
-		const screen = mount();
+		const screen = await mount();
 
 		await expect.element(screen.getByRole("heading", { name: "laptop" })).toBeInTheDocument();
 		expect(screen.baseElement.querySelector('[data-testid="local-howto"]')).toBeNull();
@@ -245,7 +245,7 @@ describe("LocalConnectors", () => {
 				return undefined;
 			}
 		);
-		const screen = mount();
+		const screen = await mount();
 
 		await expect.element(screen.getByText("Waiting for approval (1)")).toBeInTheDocument();
 		await screen.getByRole("button", { name: "Approve" }).click();
@@ -265,7 +265,7 @@ describe("LocalConnectors", () => {
 					? Response.json({ code: "reauth_required", message: "old" }, { status: 401 })
 					: undefined
 		);
-		const screen = mount();
+		const screen = await mount();
 		await screen.getByRole("button", { name: "Approve" }).click();
 		await expect
 			.element(screen.getByText("Sign in again to approve a computer."))
@@ -277,7 +277,7 @@ describe("LocalConnectors", () => {
 	it("rejects a pending machine with the revoking delete", async () => {
 		const seen: Seen[] = [];
 		stubApi(() => [machine({ id: "m1", status: "pending" })], seen);
-		const screen = mount();
+		const screen = await mount();
 		await screen.getByRole("button", { name: "Reject" }).click();
 		await vi.waitFor(() => expect(seen).toHaveLength(1));
 		expect(seen[0].method).toBe("DELETE");
@@ -313,7 +313,7 @@ describe("LocalConnectors", () => {
 				servers: [{ id: "local:m2:notes", name: "notes", transport: "stdio", state: "offline" }],
 			}),
 		]);
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByRole("heading", { name: "laptop" })).toBeInTheDocument();
 		const body = text(screen);
 		for (const word of [
@@ -339,7 +339,7 @@ describe("LocalConnectors", () => {
 			() => [machine({ id: "m1" }), machine({ id: "m2", name: "coder", mode: "agent" })],
 			seen
 		);
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByRole("heading", { name: "laptop" })).toBeInTheDocument();
 		const revokes = screen.getByRole("button", { name: "Revoke" });
 		await expect.element(revokes).toBeInTheDocument();
@@ -352,25 +352,25 @@ describe("LocalConnectors", () => {
 	});
 
 	describe("browser actions on a computer's card", () => {
-		const openButton = (screen: ReturnType<typeof mount>) =>
+		const openButton = (screen: Awaited<ReturnType<typeof mount>>) =>
 			screen.baseElement.querySelector<HTMLButtonElement>(
 				'[data-testid="local-machine-open-browser"]'
 			);
-		const defaultBox = (screen: ReturnType<typeof mount>) =>
+		const defaultBox = (screen: Awaited<ReturnType<typeof mount>>) =>
 			screen.baseElement.querySelector<HTMLInputElement>(
 				'[data-testid="local-machine-browser-default"]'
 			);
 
 		it("shows Open browser and the default toggle beside 'Browser: ready', only when browser use is on", async () => {
 			stubApi(() => [machine({ id: "m1", browser: "ready" })]);
-			const off = mount();
+			const off = await mount();
 			await expect.element(off.getByText("Browser: ready")).toBeInTheDocument();
 			expect(openButton(off)).toBeNull();
 			expect(defaultBox(off)).toBeNull();
 			await off.unmount();
 
 			stubApi(() => [machine({ id: "m1", browser: "ready" })]);
-			const on = mount({ browserUseEnabled: true });
+			const on = await mount({ browserUseEnabled: true });
 			await expect.element(on.getByText("Browser: ready")).toBeInTheDocument();
 			expect(openButton(on)?.textContent).toContain("Open browser");
 			expect(text(on)).toContain("Use for browsing by default");
@@ -381,7 +381,7 @@ describe("LocalConnectors", () => {
 				machine({ id: "m1", name: "a", browser: "problem" }),
 				machine({ id: "m2", name: "b", browser: "offline", online: false }),
 			]);
-			const screen = mount({ browserUseEnabled: true });
+			const screen = await mount({ browserUseEnabled: true });
 			await expect.element(screen.getByText("Browser: not responding")).toBeInTheDocument();
 			expect(openButton(screen)).toBeNull();
 		});
@@ -396,7 +396,7 @@ describe("LocalConnectors", () => {
 						? Response.json({ opened: true, computer: "Laptop", tied: false })
 						: undefined
 			);
-			const screen = mount({ browserUseEnabled: true });
+			const screen = await mount({ browserUseEnabled: true });
 			await expect.element(screen.getByText("Browser: ready")).toBeInTheDocument();
 			openButton(screen)?.click();
 			await vi.waitFor(() => expect(seen).toHaveLength(1));
@@ -418,7 +418,7 @@ describe("LocalConnectors", () => {
 							)
 						: undefined
 			);
-			const screen = mount({ browserUseEnabled: true });
+			const screen = await mount({ browserUseEnabled: true });
 			await expect.element(screen.getByText("Browser: ready")).toBeInTheDocument();
 			openButton(screen)?.click();
 			await expect
@@ -429,7 +429,7 @@ describe("LocalConnectors", () => {
 		it("sets and clears the default computer", async () => {
 			const seen: Seen[] = [];
 			stubApi(() => [machine({ id: "m1", browser: "ready" })], seen);
-			const screen = mount({ browserUseEnabled: true });
+			const screen = await mount({ browserUseEnabled: true });
 			await expect.element(screen.getByText("Browser: ready")).toBeInTheDocument();
 			expect(defaultBox(screen)?.checked).toBe(false);
 			defaultBox(screen)?.click();
@@ -447,7 +447,7 @@ describe("LocalConnectors", () => {
 				machine({ id: "m1", name: "a", browser: "ready", browserDefault: true }),
 				machine({ id: "m2", name: "b", browser: "ready" }),
 			]);
-			const screen = mount({ browserUseEnabled: true });
+			const screen = await mount({ browserUseEnabled: true });
 			await expect.element(screen.getByText("a").first()).toBeInTheDocument();
 			const boxes = () => [
 				...screen.baseElement.querySelectorAll<HTMLInputElement>(
@@ -462,7 +462,7 @@ describe("LocalConnectors", () => {
 	describe("the browser's state", () => {
 		it("says a computer that still has the retired browser needs galopin updated, with no Open browser", async () => {
 			stubApi(() => [machine({ id: "m1", name: "a", browser: "problem", browserRetired: true })]);
-			const screen = mount({ browserUseEnabled: true });
+			const screen = await mount({ browserUseEnabled: true });
 			await expect
 				.element(screen.getByText(/Browser: an old version, update galopin/))
 				.toBeInTheDocument();

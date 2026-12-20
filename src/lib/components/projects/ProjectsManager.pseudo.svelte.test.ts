@@ -1,6 +1,6 @@
 /** The projects list in the pseudo-locale: every word on it comes from the catalogue. */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 
 import ProjectsManager from "./ProjectsManager.svelte";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
@@ -51,7 +51,7 @@ describe("Projects list, in the pseudo-locale", () => {
 				})
 			)
 		);
-		renderWithApp(ProjectsManager, {}, { page: { data: { knowledgeEnabled: true } } });
+		await renderWithApp(ProjectsManager, {}, { page: { data: { knowledgeEnabled: true } } });
 
 		const title = m["projects.manager.title"]({}, { locale: "en-XA" });
 		expect(title).toMatch(/^\[.+\]$/);
@@ -67,7 +67,7 @@ describe("Projects list, in the pseudo-locale", () => {
 			"fetch",
 			vi.fn(async () => Response.json({ data: [] }))
 		);
-		renderWithApp(ProjectsManager, {});
+		await renderWithApp(ProjectsManager, {});
 		await expect
 			.element(page.getByText(m["projects.manager.empty.title"]({}, { locale: "en-XA" })))
 			.toBeVisible();

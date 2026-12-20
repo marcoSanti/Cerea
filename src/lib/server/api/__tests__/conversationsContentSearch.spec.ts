@@ -53,7 +53,7 @@ beforeAll(async () => {
 	);
 }, 60000);
 
-describe.sequential("GET /api/v2/conversations?q=&content=1", () => {
+describe("GET /api/v2/conversations?q=&content=1", { concurrent: false }, () => {
 	afterEach(async () => {
 		await cleanupTestData();
 	});

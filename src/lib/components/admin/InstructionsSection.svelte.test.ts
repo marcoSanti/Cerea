@@ -3,7 +3,7 @@
  * the visibility switch, save and revert, and the same at phone width.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 
 import Page from "./InstructionsSection.svelte";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
@@ -40,7 +40,7 @@ afterEach(() => {
 describe("Assistant instructions (admin)", () => {
 	it("shows the saved text, the explanation, a live count, and the switch on by default", async () => {
 		stubApi();
-		renderWithApp(Page, {});
+		await renderWithApp(Page, {});
 		await expect.element(box()).toHaveValue("Be brief.");
 		await expect
 			.element(
@@ -58,7 +58,7 @@ describe("Assistant instructions (admin)", () => {
 
 	it("saves the trimmed text and the switch, then reports it", async () => {
 		const calls = stubApi();
-		renderWithApp(Page, {});
+		await renderWithApp(Page, {});
 		await expect.element(box()).toHaveValue("Be brief.");
 		const save = page.getByRole("button", { name: "Save", exact: true });
 		await expect.element(save).toBeDisabled();
@@ -79,7 +79,7 @@ describe("Assistant instructions (admin)", () => {
 
 	it("reverts unsaved edits, and refuses to save past the cap", async () => {
 		const calls = stubApi();
-		renderWithApp(Page, {});
+		await renderWithApp(Page, {});
 		await expect.element(box()).toHaveValue("Be brief.");
 		await box().fill("x".repeat(4001));
 		await expect.element(page.getByText("4001 of 4000 characters")).toBeVisible();
@@ -92,7 +92,7 @@ describe("Assistant instructions (admin)", () => {
 
 	it("counts the trimmed text, like the server: padding is neither counted nor a reason to refuse", async () => {
 		stubApi();
-		renderWithApp(Page, {});
+		await renderWithApp(Page, {});
 		await expect.element(box()).toHaveValue("Be brief.");
 		await box().fill("  Be brief  ");
 		await expect.element(page.getByText("8 of 4000 characters")).toBeVisible();
@@ -105,7 +105,7 @@ describe("Assistant instructions (admin)", () => {
 	it("works at 390px: no sideways scroll, and every control reachable", async () => {
 		await page.viewport(390, 800);
 		stubApi();
-		renderWithApp(Page, {});
+		await renderWithApp(Page, {});
 		await expect.element(box()).toHaveValue("Be brief.");
 		await box().fill("Be brief and kind.");
 		await expect.element(page.getByText("18 of 4000 characters")).toBeVisible();

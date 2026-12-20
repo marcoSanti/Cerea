@@ -1,7 +1,7 @@
 import ToolUpdate from "./ToolUpdate.svelte";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
 import { describe, expect, it } from "vitest";
-import { page as browserPage } from "@vitest/browser/context";
+import { page as browserPage } from "vitest/browser";
 import { MessageToolUpdateType, MessageUpdateType } from "$lib/types/MessageUpdate";
 import type { MessageToolUpdate } from "$lib/types/MessageUpdate";
 import { ToolResultStatus } from "$lib/types/Tool";
@@ -32,7 +32,7 @@ const result = (blocks: unknown[]): MessageToolUpdate =>
 
 /** The card is collapsed until its header is opened. */
 async function open(tool: MessageToolUpdate[]) {
-	const view = renderWithApp(ToolUpdate, { tool });
+	const view = await renderWithApp(ToolUpdate, { tool });
 	const header = view.baseElement.querySelector<HTMLButtonElement>("button[aria-label='Expand']");
 	header?.click();
 	await new Promise((resolve) => setTimeout(resolve, 0));
@@ -101,7 +101,7 @@ describe("a tool result's images", () => {
 describe("the card's Input when the Call's parameters are empty", () => {
 	/** The Input block is the expanded card's first `pre`. */
 	async function inputOf(tool: MessageToolUpdate[]) {
-		const view = renderWithApp(ToolUpdate, { tool });
+		const view = await renderWithApp(ToolUpdate, { tool });
 		const header = view.baseElement.querySelector<HTMLButtonElement>("button[aria-label='Expand']");
 		header?.click();
 		await new Promise((resolve) => setTimeout(resolve, 0));
@@ -144,7 +144,7 @@ describe("the card's Input when the Call's parameters are empty", () => {
 describe("the card's Input for an object argument (a document spec)", () => {
 	async function inputOf(parameters: Record<string, unknown>) {
 		const tool = [{ ...call, call: { name: "doc_create", parameters } } as MessageToolUpdate];
-		const view = renderWithApp(ToolUpdate, { tool });
+		const view = await renderWithApp(ToolUpdate, { tool });
 		view.baseElement.querySelector<HTMLButtonElement>("button[aria-label='Expand']")?.click();
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		return view.baseElement.querySelector("pre")?.textContent ?? "";
@@ -181,20 +181,20 @@ describe("the collapsed card's thumbnail strip", () => {
 			{ text: `${imagesNotShown} not shown`, imagesNotShown },
 		]);
 
-	const strip = (view: ReturnType<typeof renderWithApp>) =>
+	const strip = (view: Awaited<ReturnType<typeof renderWithApp>>) =>
 		view.container.querySelector<HTMLElement>("[data-testid='tool-image-strip']");
-	const thumbs = (view: ReturnType<typeof renderWithApp>) =>
+	const thumbs = (view: Awaited<ReturnType<typeof renderWithApp>>) =>
 		view.container.querySelectorAll<HTMLImageElement>("[data-testid='tool-image-strip'] img");
-	const more = (view: ReturnType<typeof renderWithApp>) =>
+	const more = (view: Awaited<ReturnType<typeof renderWithApp>>) =>
 		view.container.querySelector<HTMLElement>("[data-testid='tool-image-more']");
 
-	it("shows nothing for a result without images", () => {
-		const view = renderWithApp(ToolUpdate, { tool: [call, resultOf([{ text: "hi" }])] });
+	it("shows nothing for a result without images", async () => {
+		const view = await renderWithApp(ToolUpdate, { tool: [call, resultOf([{ text: "hi" }])] });
 		expect(strip(view)).toBeNull();
 	});
 
-	it("shows one image as one 48px thumbnail with its alt text, and no chip", () => {
-		const view = renderWithApp(ToolUpdate, { tool: [call, result([urlImage(1)])] });
+	it("shows one image as one 48px thumbnail with its alt text, and no chip", async () => {
+		const view = await renderWithApp(ToolUpdate, { tool: [call, result([urlImage(1)])] });
 		expect(thumbs(view)).toHaveLength(1);
 		expect(thumbs(view)[0].alt).toBe("Tool result image 1 of 1");
 		expect(thumbs(view)[0].getAttribute("loading")).toBe("lazy");
@@ -204,8 +204,8 @@ describe("the collapsed card's thumbnail strip", () => {
 		expect([box?.width, box?.height]).toEqual([48, 48]);
 	});
 
-	it("shows three of five, and counts the rest in a +N chip", () => {
-		const view = renderWithApp(ToolUpdate, {
+	it("shows three of five, and counts the rest in a +N chip", async () => {
+		const view = await renderWithApp(ToolUpdate, {
 			tool: [call, result([1, 2, 3, 4, 5].map((n) => urlImage(n)))],
 		});
 		expect(thumbs(view)).toHaveLength(3);
@@ -213,16 +213,16 @@ describe("the collapsed card's thumbnail strip", () => {
 		expect(more(view)?.textContent?.trim()).toBe("+2");
 	});
 
-	it("dedupes a repeated screenshot by its hash", () => {
-		const view = renderWithApp(ToolUpdate, {
+	it("dedupes a repeated screenshot by its hash", async () => {
+		const view = await renderWithApp(ToolUpdate, {
 			tool: [call, result([urlImage(1), urlImage(1), urlImage(2), urlImage(1)])],
 		});
 		expect(thumbs(view)).toHaveLength(2);
 		expect(more(view)).toBeNull();
 	});
 
-	it("adds images the machine or Cerea left out to the chip", () => {
-		const view = renderWithApp(ToolUpdate, {
+	it("adds images the machine or Cerea left out to the chip", async () => {
+		const view = await renderWithApp(ToolUpdate, {
 			tool: [
 				call,
 				withNotShown(
@@ -232,13 +232,13 @@ describe("the collapsed card's thumbnail strip", () => {
 			],
 		});
 		expect(more(view)?.textContent?.trim()).toBe("+4");
-		const onlyOmitted = renderWithApp(ToolUpdate, { tool: [call, withNotShown([], 2)] });
+		const onlyOmitted = await renderWithApp(ToolUpdate, { tool: [call, withNotShown([], 2)] });
 		expect(thumbs(onlyOmitted)).toHaveLength(0);
 		expect(more(onlyOmitted)?.textContent?.trim()).toBe("+2");
 	});
 
 	it("holds a large image back until it is tapped", async () => {
-		const view = renderWithApp(ToolUpdate, {
+		const view = await renderWithApp(ToolUpdate, {
 			tool: [call, result([urlImage(1, 5.2 * 1024 * 1024), urlImage(2, 1000)])],
 		});
 		const gated = view.container.querySelector<HTMLButtonElement>(
@@ -257,7 +257,9 @@ describe("the collapsed card's thumbnail strip", () => {
 	});
 
 	it("reserves each box before its image arrives: nothing moves when it loads", async () => {
-		const view = renderWithApp(ToolUpdate, { tool: [call, result([urlImage(1), urlImage(2)])] });
+		const view = await renderWithApp(ToolUpdate, {
+			tool: [call, result([urlImage(1), urlImage(2)])],
+		});
 		const rect = () => strip(view)?.getBoundingClientRect().toJSON();
 		const before = rect();
 		const img = thumbs(view)[0];
@@ -275,7 +277,7 @@ describe("the collapsed card's thumbnail strip", () => {
 
 	it("keeps the header on one line at a narrow width, the strip on its own line under it", async () => {
 		await browserPage.viewport(320, 700);
-		const view = renderWithApp(ToolUpdate, {
+		const view = await renderWithApp(ToolUpdate, {
 			tool: [call, result([1, 2, 3, 4].map((n) => urlImage(n)))],
 		});
 		const header = view.container.querySelector<HTMLElement>("button[aria-label='Expand']");
@@ -285,12 +287,12 @@ describe("the collapsed card's thumbnail strip", () => {
 		expect(stripBox?.right).toBeLessThanOrEqual(320);
 		expect(thumbs(view)).toHaveLength(3);
 		await browserPage.viewport(1200, 800);
-		const wide = renderWithApp(ToolUpdate, { tool: [call, result([urlImage(1)])] });
+		const wide = await renderWithApp(ToolUpdate, { tool: [call, result([urlImage(1)])] });
 		expect(thumbs(wide)).toHaveLength(1);
 	});
 
 	it("opens the image on tap and the whole card from the chip; expanding hides the strip", async () => {
-		const view = renderWithApp(ToolUpdate, {
+		const view = await renderWithApp(ToolUpdate, {
 			tool: [call, result([1, 2, 3, 4].map((n) => urlImage(n)))],
 		});
 		thumbs(view)[0].parentElement?.click();
@@ -339,7 +341,7 @@ describe("between-session tools in an agent transcript", () => {
 		] as MessageToolUpdate[];
 
 	it("reads a send as Sent to ‹title›, linked to the target", async () => {
-		const view = withLinks(tool("session_send", { target: "ses_b", text: "hi" }, "{}"));
+		const view = await withLinks(tool("session_send", { target: "ses_b", text: "hi" }, "{}"));
 		await expect.element(view.getByText("Sent to")).toBeVisible();
 		const link = view.baseElement.querySelector<HTMLAnchorElement>("[data-testid='session-link']");
 		expect(link?.textContent?.trim()).toBe("Docs agent");
@@ -347,7 +349,7 @@ describe("between-session tools in an agent transcript", () => {
 	});
 
 	it("reads a spawn as Spawned ‹title›, linked to the child it returned", async () => {
-		const view = withLinks(
+		const view = await withLinks(
 			tool("session_spawn", { title: "Migration review", prompt: "x" }, '{"sessionId":"ses_c"}')
 		);
 		await expect.element(view.getByText("Spawned")).toBeVisible();
@@ -357,7 +359,7 @@ describe("between-session tools in an agent transcript", () => {
 	});
 
 	it("reads a cleanup as Cleaned up ‹title› with the list of what was stopped and deleted", async () => {
-		const view = withLinks(
+		const view = await withLinks(
 			tool(
 				"session_cleanup",
 				{ target: "ses_k" },
@@ -382,7 +384,7 @@ describe("between-session tools in an agent transcript", () => {
 	});
 
 	it("names what a cleanup could not do", async () => {
-		const partial = withLinks(
+		const partial = await withLinks(
 			tool(
 				"session_cleanup",
 				{ target: "ses_k" },
@@ -398,7 +400,7 @@ describe("between-session tools in an agent transcript", () => {
 	});
 
 	it("does not say a refused cleanup happened", async () => {
-		const refused = withLinks(
+		const refused = await withLinks(
 			tool("session_cleanup", { target: "ses_x" }, "that session is not in your spawn tree")
 		);
 		await expect.element(refused.getByText("Used tool")).toBeVisible();
@@ -406,7 +408,7 @@ describe("between-session tools in an agent transcript", () => {
 	});
 
 	it("badges a send the machine approved without a card", async () => {
-		const view = withLinks(
+		const view = await withLinks(
 			tool("session_send", { target: "ses_b", text: "hi" }, '{"autoApproved":true}')
 		);
 		await expect.element(view.getByText("Sent to")).toBeVisible();
@@ -414,13 +416,13 @@ describe("between-session tools in an agent transcript", () => {
 	});
 
 	it("shows no badge on a send that was asked", async () => {
-		const view = withLinks(tool("session_send", { target: "ses_b", text: "hi" }, "{}"));
+		const view = await withLinks(tool("session_send", { target: "ses_b", text: "hi" }, "{}"));
 		await expect.element(view.getByText("Sent to")).toBeVisible();
 		expect(view.baseElement.querySelector("[data-testid='auto-approved-badge']")).toBeNull();
 	});
 
 	it("badges a spawn the machine approved without a card", async () => {
-		const view = withLinks(
+		const view = await withLinks(
 			tool(
 				"session_spawn",
 				{ title: "Migration review", prompt: "x" },
@@ -432,7 +434,7 @@ describe("between-session tools in an agent transcript", () => {
 	});
 
 	it("shows no badge on a spawn that was asked", async () => {
-		const view = withLinks(
+		const view = await withLinks(
 			tool("session_spawn", { title: "Docs", prompt: "x" }, '{"sessionId":"ses_d"}')
 		);
 		await expect.element(view.getByText("Spawned")).toBeVisible();
@@ -440,7 +442,7 @@ describe("between-session tools in an agent transcript", () => {
 	});
 
 	it("does not say a refused spawn happened", async () => {
-		const view = withLinks(
+		const view = await withLinks(
 			tool("session_spawn", { title: "Docs", prompt: "x" }, "The person declined.")
 		);
 		await expect.element(view.getByText("Used tool")).toBeVisible();
@@ -448,7 +450,7 @@ describe("between-session tools in an agent transcript", () => {
 	});
 
 	it("renders as the plain tool card outside an agent view", async () => {
-		const view = renderWithApp(ToolUpdate, {
+		const view = await renderWithApp(ToolUpdate, {
 			tool: tool("session_send", { target: "ses_b", text: "hi" }, "{}"),
 		});
 		await expect.element(view.getByText("Used tool")).toBeVisible();
@@ -476,11 +478,11 @@ describe("load_tools (ADR 0104)", () => {
 				display: true,
 			},
 		}) as MessageToolUpdate;
-	const line = (view: ReturnType<typeof renderWithApp>) =>
+	const line = (view: Awaited<ReturnType<typeof renderWithApp>>) =>
 		view.baseElement.querySelector('[data-testid="load-tools-line"]');
 
 	it("is one quiet line, not a card to open", async () => {
-		const view = renderWithApp(ToolUpdate, {
+		const view = await renderWithApp(ToolUpdate, {
 			tool: [
 				loadCall(JSON.stringify(["Maps"])),
 				loadResult("Loaded Maps. Its tools are available from now on: route."),
@@ -491,7 +493,7 @@ describe("load_tools (ADR 0104)", () => {
 	});
 
 	it("says so when a connector could not be loaded", async () => {
-		const view = renderWithApp(ToolUpdate, {
+		const view = await renderWithApp(ToolUpdate, {
 			tool: [
 				loadCall(["Maps", "Notion"]),
 				loadResult(
@@ -503,7 +505,7 @@ describe("load_tools (ADR 0104)", () => {
 	});
 
 	it("reads as loading until the answer arrives", async () => {
-		const view = renderWithApp(ToolUpdate, { tool: [loadCall(["Maps"])] });
+		const view = await renderWithApp(ToolUpdate, { tool: [loadCall(["Maps"])] });
 		expect(line(view)?.textContent?.trim()).toBe("Loading Maps");
 	});
 });

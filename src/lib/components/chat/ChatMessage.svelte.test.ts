@@ -69,27 +69,29 @@ const spinners = (el: HTMLElement) => el.querySelectorAll(".loading").length;
 
 describe("a run still working with nothing streaming", () => {
 	// One mount per test: they share a document, so a second would count the first's.
-	it("says so after a question has been answered", () => {
+	it("says so after a question has been answered", async () => {
 		// The settled row is all there is while the call restarts, and it does not animate.
-		expect(spinners(mount([call("u1"), ...answeredQuestion]).baseElement)).toBe(1);
+		expect(spinners((await mount([call("u1"), ...answeredQuestion])).baseElement)).toBe(1);
 	});
 
-	it("says so while the model thinks after a tool has finished", () => {
-		expect(spinners(mount([call("u1"), result("u1"), ...answeredQuestion]).baseElement)).toBe(1);
+	it("says so while the model thinks after a tool has finished", async () => {
+		expect(
+			spinners((await mount([call("u1"), result("u1"), ...answeredQuestion])).baseElement)
+		).toBe(1);
 	});
 
-	it("adds nothing while reasoning streams, which shows its own progress", () => {
+	it("adds nothing while reasoning streams, which shows its own progress", async () => {
 		// An unclosed <think> is reasoning still arriving; it animates itself without this
 		// class, so anything here would be ours doubling up.
-		const { baseElement } = mount([], "<think>weighing the options");
+		const { baseElement } = await mount([], "<think>weighing the options");
 		expect(spinners(baseElement)).toBe(0);
 	});
 });
 
 describe("the progress mark", () => {
 	// One mount per test: they share a document.
-	it("is the animated mountain alone, with no bubble, before anything arrives", () => {
-		const { baseElement } = mount([]);
+	it("is the animated mountain alone, with no bubble, before anything arrives", async () => {
+		const { baseElement } = await mount([]);
 		const marks = baseElement.querySelectorAll('svg[aria-label="Generating response"]');
 		expect(marks).toHaveLength(1);
 		expect(marks[0].classList.contains("loading")).toBe(true);
@@ -98,8 +100,8 @@ describe("the progress mark", () => {
 		expect(baseElement.querySelector('[data-message-role="assistant"] .rounded-2xl')).toBeNull();
 	});
 
-	it("leaves no avatar column beside a finished answer", () => {
-		const { baseElement } = render(ChatMessage, {
+	it("leaves no avatar column beside a finished answer", async () => {
+		const { baseElement } = await render(ChatMessage, {
 			message: { id: "m2", from: "assistant", content: "Done.", children: [], updates: [] },
 			loading: false,
 			isLast: true,
@@ -147,7 +149,7 @@ describe("collapsed process blocks during streaming", () => {
 		];
 
 		const updates: unknown[] = [];
-		const screen = mount([]);
+		const screen = await mount([]);
 		for (const step of steps) {
 			updates.push(step);
 			await screen.rerender({
@@ -187,7 +189,7 @@ describe("collapsed process blocks during streaming", () => {
 		const toolRows = (el: HTMLElement) => el.querySelectorAll("code").length;
 
 		const updates: unknown[] = [];
-		const screen = mount([]);
+		const screen = await mount([]);
 		let previousRows = 0;
 		for (const step of steps) {
 			updates.push(step);
@@ -216,7 +218,7 @@ describe("a Thinking block a person opened while the turn was still running", ()
 		// While the turn runs the blocks render flat; once it ends the nested
 		// branch takes over, which used to mount a fresh block and snap an
 		// expanded one shut under the reader's eyes.
-		const screen = mount(updates);
+		const screen = await mount(updates);
 		const el = screen.baseElement as HTMLElement;
 		(el.querySelector('button[aria-label="Expand"]') as HTMLButtonElement).click();
 		await tick();
@@ -245,9 +247,9 @@ describe("a row arriving inside a streaming text part", () => {
 		},
 	};
 
-	it("keeps an inline code span whole and puts the row after the text", () => {
+	it("keeps an inline code span whole and puts the row after the text", async () => {
 		// The parent's sentence is mid-stream when the child's approval arrives.
-		const { baseElement } = mount([
+		const { baseElement } = await mount([
 			stream("Background task launched (id `ses_ef2e958", "p1"),
 			permissionAsked,
 			stream("05ffe80E5LI9BTLxQJ2`) — it will sleep 60s.", "p1"),
@@ -260,8 +262,8 @@ describe("a row arriving inside a streaming text part", () => {
 		);
 	});
 
-	it("still gives a later part its own block after the row", () => {
-		const { baseElement } = mount([
+	it("still gives a later part its own block after the row", async () => {
+		const { baseElement } = await mount([
 			stream("First part.", "p1"),
 			permissionAsked,
 			stream("Second part.", "p2"),
@@ -275,11 +277,11 @@ describe("a row arriving inside a streaming text part", () => {
 describe("a final answer after tools", () => {
 	const stream = (token: string) => ({ type: "stream", token });
 
-	it("renders the answer once when the stream has a step break the final text lacks", () => {
+	it("renders the answer once when the stream has a step break the final text lacks", async () => {
 		// Narration, a tool, then the answer streamed after the server's step
 		// break; the provider's final text is the answer without that break.
 		const answer = "## In sintesi\n\n- **Sì**, puoi fruire dei riposi dalla nascita.";
-		const { baseElement } = render(ChatMessage, {
+		const { baseElement } = await render(ChatMessage, {
 			message: {
 				id: "m1",
 				from: "assistant",
@@ -311,8 +313,8 @@ describe("a failed turn says why, on the turn itself", () => {
 		...(reason ? { reason } : {}),
 	});
 
-	it("shows the framed provider refusal, hint included, where the turn died", () => {
-		const { baseElement } = mount([
+	it("shows the framed provider refusal, hint included, where the turn died", async () => {
+		const { baseElement } = await mount([
 			turnState(
 				"failed",
 				"The model's provider refused the request: AuthenticationError: Insufficient Balance." +
@@ -325,8 +327,8 @@ describe("a failed turn says why, on the turn itself", () => {
 		expect(banner?.textContent).toContain("Check the provider's credit or key, or switch model.");
 	});
 
-	it("a stopped loop is a plain neutral line, not a failure (ADR 0107)", () => {
-		const { baseElement } = mount([turnState("done", "loop_stopped")]);
+	it("a stopped loop is a plain neutral line, not a failure (ADR 0107)", async () => {
+		const { baseElement } = await mount([turnState("done", "loop_stopped")]);
 		const note = baseElement.querySelector('[data-testid="turn-stopped-note"]');
 		expect(note?.textContent).toContain("Stopped: the agent was repeating the same action");
 		expect(baseElement.querySelector('[data-testid="turn-failed-reason"]')).toBeNull();
@@ -336,19 +338,21 @@ describe("a failed turn says why, on the turn itself", () => {
 		expect(note?.className).not.toContain("danger");
 	});
 
-	it("a plain finished turn and a failed one with the same word show no stopped line", () => {
+	it("a plain finished turn and a failed one with the same word show no stopped line", async () => {
 		expect(
-			mount([turnState("done")]).baseElement.querySelector('[data-testid="turn-stopped-note"]')
+			(await mount([turnState("done")])).baseElement.querySelector(
+				'[data-testid="turn-stopped-note"]'
+			)
 		).toBeNull();
 		expect(
-			mount([turnState("failed", "loop_stopped")]).baseElement.querySelector(
+			(await mount([turnState("failed", "loop_stopped")])).baseElement.querySelector(
 				'[data-testid="turn-stopped-note"]'
 			)
 		).toBeNull();
 	});
 
-	it("an older galopin's empty reason keeps today's look", () => {
-		const { baseElement } = mount([turnState("failed")]);
+	it("an older galopin's empty reason keeps today's look", async () => {
+		const { baseElement } = await mount([turnState("failed")]);
 		expect(baseElement.querySelector('[data-testid="turn-failed-reason"]')).toBeNull();
 	});
 });
@@ -373,8 +377,8 @@ describe("a tool call that took a screenshot", () => {
 			readOnly: false,
 		} as never);
 
-	it("stays out of the collapsed group once the turn ends", () => {
-		const { baseElement } = finished([
+	it("stays out of the collapsed group once the turn ends", async () => {
+		const { baseElement } = await finished([
 			...tool("t1", "read", [{ text: "file contents" }]),
 			...tool("t2", "browser_screenshot", [
 				{
@@ -424,8 +428,8 @@ describe("a file a tool produced", () => {
 			readOnly: false,
 		} as never);
 
-	it("shows its card in the message, after the tool and before the answer", () => {
-		const { baseElement } = finished([
+	it("shows its card in the message, after the tool and before the answer", async () => {
+		const { baseElement } = await finished([
 			convertCall,
 			convertResult,
 			outputs("convert_document:7d1c"),
@@ -441,8 +445,8 @@ describe("a file a tool produced", () => {
 		expect(card.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 	});
 
-	it("leaves a code block's files to the block that ran them", () => {
-		const { baseElement } = finished([
+	it("leaves a code block's files to the block that ran them", async () => {
+		const { baseElement } = await finished([
 			convertCall,
 			convertResult,
 			outputs("chat:abc123"),
@@ -464,8 +468,8 @@ describe("the message actions while a turn runs", () => {
 	const fork = (el: HTMLElement) =>
 		el.querySelector<HTMLButtonElement>('button[aria-label="Branch off from here"]');
 
-	it("stays on a finished answer while a later turn runs", () => {
-		const { baseElement } = render(ChatMessage, {
+	it("stays on a finished answer while a later turn runs", async () => {
+		const { baseElement } = await render(ChatMessage, {
 			message: { id: "old", from: "assistant", content: "an earlier answer", children: [] },
 			loading: true,
 			isLast: false,
@@ -480,8 +484,8 @@ describe("the message actions while a turn runs", () => {
 		expect(retry(baseElement)).toBeNull();
 	});
 
-	it("hides every action on the answer being streamed", () => {
-		const { baseElement } = render(ChatMessage, {
+	it("hides every action on the answer being streamed", async () => {
+		const { baseElement } = await render(ChatMessage, {
 			message: { id: "live", from: "assistant", content: "half an ans", children: [] },
 			loading: true,
 			isLast: true,
@@ -495,8 +499,8 @@ describe("the message actions while a turn runs", () => {
 		expect(retry(baseElement)).toBeNull();
 	});
 
-	it("offers retry again once the turn is over", () => {
-		const { baseElement } = render(ChatMessage, {
+	it("offers retry again once the turn is over", async () => {
+		const { baseElement } = await render(ChatMessage, {
 			message: { id: "done", from: "assistant", content: "finished", children: [] },
 			loading: false,
 			isLast: true,
@@ -506,8 +510,8 @@ describe("the message actions while a turn runs", () => {
 		expect(retry(baseElement)).not.toBeNull();
 	});
 
-	it("keeps copy on the person's own message and withholds edit while a turn runs", () => {
-		const { baseElement } = render(ChatMessage, {
+	it("keeps copy on the person's own message and withholds edit while a turn runs", async () => {
+		const { baseElement } = await render(ChatMessage, {
 			message: { id: "mine", from: "user", content: "my question", children: [] },
 			loading: true,
 			isLast: true,
@@ -520,8 +524,8 @@ describe("the message actions while a turn runs", () => {
 });
 
 describe("a slash command's echo", () => {
-	it("sets the command name as code and leaves the arguments as ordinary text", () => {
-		const { baseElement } = render(ChatMessage, {
+	it("sets the command name as code and leaves the arguments as ordinary text", async () => {
+		const { baseElement } = await render(ChatMessage, {
 			message: {
 				id: "cmd",
 				from: "user",
@@ -564,7 +568,7 @@ describe("a turn the provider refused over its thinking level (C280)", () => {
 		} as never);
 
 	it("says it in plain words and offers Change thinking level, with Retry beside it", async () => {
-		const { baseElement } = mount({ onretry: vi.fn(), onchangeeffort: vi.fn() });
+		const { baseElement } = await mount({ onretry: vi.fn(), onchangeeffort: vi.fn() });
 		const card = baseElement.querySelector('[data-testid="effort-refused"]');
 		expect(card?.textContent).toContain("does not accept the thinking level Medium");
 		expect(card?.textContent).toContain("Off, Low, High, Extra high");
@@ -575,7 +579,7 @@ describe("a turn the provider refused over its thinking level (C280)", () => {
 
 	it("hands the picked level, and what the provider takes, to the caller", async () => {
 		const onchangeeffort = vi.fn();
-		const { baseElement } = mount({ onretry: vi.fn(), onchangeeffort });
+		const { baseElement } = await mount({ onretry: vi.fn(), onchangeeffort });
 		(baseElement.querySelector('[data-testid="effort-refused-change"]') as HTMLElement).click();
 		await tick();
 		const levels = [...baseElement.querySelectorAll('[data-testid="effort-refused-level"]')];
@@ -593,8 +597,8 @@ describe("a turn the provider refused over its thinking level (C280)", () => {
 		});
 	});
 
-	it("keeps the plain failure banner where nobody can act on the card", () => {
-		const { baseElement } = mount({});
+	it("keeps the plain failure banner where nobody can act on the card", async () => {
+		const { baseElement } = await mount({});
 		expect(baseElement.querySelector('[data-testid="effort-refused"]')).toBeNull();
 		expect(baseElement.querySelector('[data-testid="turn-failed-reason"]')?.textContent).toContain(
 			"unsupported Qwen4"
@@ -609,8 +613,8 @@ describe("a turn that died on the stream", () => {
 		message: "Your monthly allowance of €10.00 is used up. It resets on 1 December.",
 	};
 
-	it("shows the reason where the answer would be, with no empty bubble", () => {
-		const { baseElement } = render(ChatMessage, {
+	it("shows the reason where the answer would be, with no empty bubble", async () => {
+		const { baseElement } = await render(ChatMessage, {
 			message: { id: "e1", from: "assistant", content: "", children: [], updates: [errorUpdate] },
 			loading: false,
 			isLast: true,
@@ -621,8 +625,8 @@ describe("a turn that died on the stream", () => {
 		expect(baseElement.querySelector('[data-message-role="assistant"] .rounded-2xl')).toBeNull();
 	});
 
-	it("offers Retry alone when nothing was produced", () => {
-		const { baseElement } = render(ChatMessage, {
+	it("offers Retry alone when nothing was produced", async () => {
+		const { baseElement } = await render(ChatMessage, {
 			message: { id: "e1", from: "assistant", content: "", children: [], updates: [errorUpdate] },
 			loading: false,
 			isLast: true,
@@ -633,9 +637,9 @@ describe("a turn that died on the stream", () => {
 		expect(baseElement.querySelector('[data-testid="turn-failed-continue"]')).toBeNull();
 	});
 
-	it("keeps the partial output on screen, with the error and both actions", () => {
+	it("keeps the partial output on screen, with the error and both actions", async () => {
 		const onretry = vi.fn();
-		const { baseElement } = render(ChatMessage, {
+		const { baseElement } = await render(ChatMessage, {
 			message: {
 				id: "e2",
 				from: "assistant",
@@ -659,8 +663,8 @@ describe("a turn that died on the stream", () => {
 		expect(onretry).toHaveBeenLastCalledWith({ id: "e2", continueFromPartial: true });
 	});
 
-	it("offers neither on an older failed turn", () => {
-		const { baseElement } = render(ChatMessage, {
+	it("offers neither on an older failed turn", async () => {
+		const { baseElement } = await render(ChatMessage, {
 			message: {
 				id: "e3",
 				from: "assistant",
@@ -678,31 +682,31 @@ describe("a turn that died on the stream", () => {
 });
 
 describe("a turn that is only a pending question", () => {
-	it("stays out of the thread while the question card is open", () => {
-		const { baseElement } = mount([call("u1")]);
+	it("stays out of the thread while the question card is open", async () => {
+		const { baseElement } = await mount([call("u1")]);
 		expect(baseElement.querySelector('[data-message-role="assistant"]')).toBeNull();
 	});
 
 	it("still registers its question for the composer's card while held back", async () => {
 		const { get } = await import("svelte/store");
 		const { pendingQuestions } = await import("$lib/stores/pendingQuestion");
-		const { baseElement } = mount([call("u1"), answeredQuestion[0]]);
+		const { baseElement } = await mount([call("u1"), answeredQuestion[0]]);
 		expect(baseElement.querySelector('[data-message-role="assistant"]')).toBeNull();
 		await vi.waitFor(() =>
 			expect(get(pendingQuestions).map((q) => q.request.elicitationId)).toContain("e1")
 		);
 	});
 
-	it("stays out of the thread when it only thought aloud before asking", () => {
-		const { baseElement } = mount(
+	it("stays out of the thread when it only thought aloud before asking", async () => {
+		const { baseElement } = await mount(
 			[call("u1")],
 			"<think>We need to ask the user a question.</think>"
 		);
 		expect(baseElement.querySelector('[data-message-role="assistant"]')).toBeNull();
 	});
 
-	it("comes back once the question is answered", () => {
-		const { baseElement } = mount([call("u1"), result("u1")]);
+	it("comes back once the question is answered", async () => {
+		const { baseElement } = await mount([call("u1"), result("u1")]);
 		expect(baseElement.querySelector('[data-message-role="assistant"]')).not.toBeNull();
 	});
 });
@@ -732,7 +736,7 @@ describe("an open tool approval when the turn stops streaming", () => {
 	};
 
 	it("keeps the Allow once button's element across loading true to false", async () => {
-		const screen = render(ChatMessage, {
+		const screen = await render(ChatMessage, {
 			message: {
 				id: "m1",
 				from: "assistant",
@@ -791,10 +795,13 @@ describe("an open question when the turn stops streaming (C170)", () => {
 		let removals = 0;
 		const unsubscribe = pendingQuestions.subscribe((list) => {
 			const now = list.some((q) => q.request.elicitationId === "q-parked");
-			if (present && !now) removals += 1;
+			// A drop that the same flush re-adds is invisible to the composer. The harness's rerender
+			// invalidates every prop at once, which re-registers the question in one flush; a real
+			// withdrawal is one that is still absent a microtask later.
+			if (present && !now) queueMicrotask(() => void (!present && (removals += 1)));
 			present = now;
 		});
-		const screen = render(ChatMessage, {
+		const screen = await render(ChatMessage, {
 			message: {
 				id: "m1",
 				from: "assistant",
@@ -843,8 +850,8 @@ describe("a turn whose provider ran out of credit", () => {
 			...extra,
 		} as never);
 
-	it("says so in plain words with Choose another model beside Retry", () => {
-		const { baseElement } = mount({ onretry: vi.fn(), providerRecovery: recovery() });
+	it("says so in plain words with Choose another model beside Retry", async () => {
+		const { baseElement } = await mount({ onretry: vi.fn(), providerRecovery: recovery() });
 		const card = baseElement.querySelector('[data-testid="provider-refused"]');
 		expect(card?.textContent).toContain("The provider behind Deep Chat has run out of credit");
 		expect(card?.textContent).toContain("Choose another model");
@@ -854,7 +861,7 @@ describe("a turn whose provider ran out of credit", () => {
 
 	it("hands the picked model to the caller", async () => {
 		const onpick = vi.fn();
-		const { baseElement } = mount({ onretry: vi.fn(), providerRecovery: recovery(onpick) });
+		const { baseElement } = await mount({ onretry: vi.fn(), providerRecovery: recovery(onpick) });
 		const trigger = baseElement.querySelector(
 			'[data-testid="provider-refused-choose"] button'
 		) as HTMLElement;
@@ -870,25 +877,25 @@ describe("a turn whose provider ran out of credit", () => {
 		expect(onpick).toHaveBeenCalledWith("b/other");
 	});
 
-	it("shows the same card on a woken turn that failed, and says 'refused the key' for a bad key", () => {
+	it("shows the same card on a woken turn that failed, and says 'refused the key' for a bad key", async () => {
 		const woken = {
 			type: "turnState",
 			state: "failed",
 			reason: "401 Incorrect API key provided: sk-abc.",
 			serverNow: 0,
 		};
-		const { baseElement } = mount({ onretry: vi.fn(), providerRecovery: recovery() }, woken);
+		const { baseElement } = await mount({ onretry: vi.fn(), providerRecovery: recovery() }, woken);
 		const card = baseElement.querySelector('[data-testid="provider-refused"]');
 		expect(card?.textContent).toContain("refused the key");
 	});
 
-	it("keeps the plain banner for a rate limit, or where nobody can switch model", () => {
-		const { baseElement } = mount(
+	it("keeps the plain banner for a rate limit, or where nobody can switch model", async () => {
+		const { baseElement } = await mount(
 			{ onretry: vi.fn(), providerRecovery: recovery() },
 			{ type: "status", status: "error", message: "429 Rate limit reached. Try again in 20s." }
 		);
 		expect(baseElement.querySelector('[data-testid="provider-refused"]')).toBeNull();
-		const plain = mount({ onretry: vi.fn() });
+		const plain = await mount({ onretry: vi.fn() });
 		expect(plain.baseElement.querySelector('[data-testid="provider-refused"]')).toBeNull();
 	});
 });

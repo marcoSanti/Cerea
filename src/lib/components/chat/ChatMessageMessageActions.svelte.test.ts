@@ -37,21 +37,21 @@ const forkButton = (view: { baseElement: HTMLElement }) =>
 
 describe("ChatMessage's per-message actions", () => {
 	it("chat passes no actions, and no action renders", async () => {
-		const view = mount({ message: message("done") });
+		const view = await mount({ message: message("done") });
 		expect(forkButton(view)).toBeNull();
 	});
 
 	it("without a visibility rule, the footer falls back to the message's own turn state", async () => {
-		const done = mount({ messageActions: forkSnippet, message: message("done") });
+		const done = await mount({ messageActions: forkSnippet, message: message("done") });
 		await expect.element(done.getByRole("button", { name: "Branch off from here" })).toBeVisible();
 		done.unmount();
 
-		const running = mount({ messageActions: forkSnippet, message: message("running") });
+		const running = await mount({ messageActions: forkSnippet, message: message("running") });
 		expect(forkButton(running)).toBeNull();
 	});
 
 	it("the visibility rule decides when the caller gives one", async () => {
-		const refused = mount({
+		const refused = await mount({
 			messageActions: forkSnippet,
 			messageActionsWhen: () => false,
 			message: message("done"),
@@ -59,7 +59,7 @@ describe("ChatMessage's per-message actions", () => {
 		expect(forkButton(refused)).toBeNull();
 		refused.unmount();
 
-		const offered = mount({
+		const offered = await mount({
 			messageActions: forkSnippet,
 			messageActionsWhen: () => true,
 			message: message(),

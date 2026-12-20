@@ -22,7 +22,7 @@ const RESERVATION = anchorMinHeight(400, MIN_CLEARANCE_PX);
 
 interface ChatFixture {
 	fixture: Fixture;
-	chat: ReturnType<typeof createChatScroll>;
+	chat: Awaited<ReturnType<typeof createChatScroll>>;
 	dom: TurnDom;
 	messages: {
 		id: string;

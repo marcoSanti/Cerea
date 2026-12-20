@@ -1,12 +1,12 @@
 import { describe, it, expect, afterEach } from "vitest";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 import { renderWithApp, unmountRendered } from "$lib/components/__tests__/renderWithApp";
 import DeviceRunMode from "./DeviceRunMode.svelte";
 import DeviceRunModeDialog from "./DeviceRunModeDialog.svelte";
 import { knownRunMode } from "$lib/galopinRunMode";
 import type { CodeDeviceView } from "$lib/server/codeDevices";
 
-afterEach(() => unmountRendered());
+afterEach(async () => await unmountRendered());
 
 function device(over: Partial<CodeDeviceView> = {}): CodeDeviceView {
 	return {
@@ -32,9 +32,9 @@ describe("DeviceRunMode", () => {
 	])(
 		"shows %s as a short label whose accessible name says what it means",
 		async (mode, short, full) => {
-			renderWithApp(DeviceRunMode, { device: device({ agentRunMode: mode }) });
+			await renderWithApp(DeviceRunMode, { device: device({ agentRunMode: mode }) });
 			const el = page.getByTestId("device-run-mode");
-			await expect.element(el).toHaveTextContent(short);
+			await expect.element(el).toMatchTextContent(short);
 			expect(el.element().textContent).toContain(full); // sr-only full text
 			expect(el.element().getAttribute("title")).toBe(full);
 			expect(el.element().querySelector("details")).toBeNull();
@@ -49,7 +49,7 @@ describe("DeviceRunMode", () => {
 		["mac_app", "Install the Cerea desktop app"],
 		["docker", "docker stop"],
 	])("the %s guidance is in the dialog opened from the menu", async (mode, hint) => {
-		renderWithApp(DeviceRunModeDialog, {
+		await renderWithApp(DeviceRunModeDialog, {
 			device: device({ agentRunMode: mode }),
 			onclose: () => {},
 		});
@@ -58,10 +58,10 @@ describe("DeviceRunMode", () => {
 	});
 
 	it("shows nothing for an older galopin or a word it does not know", async () => {
-		renderWithApp(DeviceRunMode, { device: device() });
+		await renderWithApp(DeviceRunMode, { device: device() });
 		expect(document.querySelector("[data-testid=device-run-mode]")).toBeNull();
-		unmountRendered();
-		renderWithApp(DeviceRunMode, { device: device({ agentRunMode: "kubernetes" }) });
+		await unmountRendered();
+		await renderWithApp(DeviceRunMode, { device: device({ agentRunMode: "kubernetes" }) });
 		expect(document.querySelector("[data-testid=device-run-mode]")).toBeNull();
 	});
 

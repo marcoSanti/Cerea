@@ -85,7 +85,7 @@ beforeEach(() => {
 
 describe("CodeExecutionCard file presentation (replay)", () => {
 	it("renders a persisted file whose sha is in the registry as an artifact card", async () => {
-		const screen = mount(SHA);
+		const screen = await mount(SHA);
 		await expect.element(screen.getByText("report.docx")).toBeVisible();
 		await expect
 			.element(screen.getByRole("button", { name: "Open report.docx in panel" }))
@@ -96,7 +96,7 @@ describe("CodeExecutionCard file presentation (replay)", () => {
 	});
 
 	it("renders a persisted file with an unknown sha as the same card, without Open", async () => {
-		const screen = mount("b".repeat(64));
+		const screen = await mount("b".repeat(64));
 		await expect.element(screen.getByText("report.docx")).toBeVisible();
 		expect(
 			screen.baseElement.querySelector('button[aria-label="Open report.docx in panel"]')
@@ -108,7 +108,7 @@ describe("CodeExecutionCard file presentation (replay)", () => {
 	});
 
 	it("shows one header row, 'Ran code', and no separate tool line", async () => {
-		const screen = mount(SHA);
+		const screen = await mount(SHA);
 		await expect.element(screen.getByText("Ran code")).toBeVisible();
 		expect(screen.baseElement.textContent).not.toContain("Used tool");
 		expect(screen.baseElement.textContent).not.toContain("Assistant-run code");
@@ -117,7 +117,7 @@ describe("CodeExecutionCard file presentation (replay)", () => {
 	});
 
 	it("says a failed run failed without showing the traceback until opened", async () => {
-		const screen = render(CodeExecutionCard, {
+		const screen = await render(CodeExecutionCard, {
 			props: {
 				conversationId: "conv-1",
 				request,
@@ -157,7 +157,7 @@ describe("CodeExecutionCard file presentation (replay)", () => {
 				],
 			]),
 		};
-		const screen = render(CodeExecutionCard, {
+		const screen = await render(CodeExecutionCard, {
 			props: {
 				conversationId: "conv-1",
 				request,
@@ -192,7 +192,7 @@ describe("CodeExecutionCard file presentation (replay)", () => {
 			vi.fn(async () => new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47]).buffer))
 		);
 		try {
-			const screen = render(CodeExecutionCard, {
+			const screen = await render(CodeExecutionCard, {
 				props: {
 					conversationId: "conv-1",
 					request,
@@ -238,7 +238,7 @@ describe("CodeExecutionCard file presentation (live run)", () => {
 			vi.fn(() => new Promise(() => {}))
 		);
 		try {
-			const screen = render(CodeExecutionCard, {
+			const screen = await render(CodeExecutionCard, {
 				props: { conversationId: "conv-live", request: { ...request, code: "make_live_report()" } },
 				context: context(registry),
 			} as never);
@@ -271,7 +271,7 @@ describe("CodeExecutionCard file presentation (live run)", () => {
 			vi.fn(() => new Promise(() => {}))
 		);
 		try {
-			const live = render(CodeExecutionCard, {
+			const live = await render(CodeExecutionCard, {
 				props: {
 					conversationId: "conv-parity",
 					request: { ...request, code: "make_parity_report()" },
@@ -293,7 +293,7 @@ describe("CodeExecutionCard file presentation (live run)", () => {
 			live.unmount();
 
 			// A reload: no run in this tab, only what the turn stored.
-			const replay = render(CodeExecutionCard, {
+			const replay = await render(CodeExecutionCard, {
 				props: {
 					conversationId: "conv-parity",
 					request: { ...request, code: "another_code_so_no_live_run()" },
@@ -319,7 +319,7 @@ describe("CodeExecutionCard for a server run (ADR 0115)", () => {
 	const serverRequest = { ...request, runner: "server" as const };
 
 	it("shows the card as running and never runs the code in the page", async () => {
-		const screen = render(CodeExecutionCard, {
+		const screen = await render(CodeExecutionCard, {
 			props: { conversationId: "conv-1", request: serverRequest },
 			context: context(fileRegistry),
 		} as never);
@@ -330,7 +330,7 @@ describe("CodeExecutionCard for a server run (ADR 0115)", () => {
 	});
 
 	it("shows the resolved result once the server records it", async () => {
-		const screen = render(CodeExecutionCard, {
+		const screen = await render(CodeExecutionCard, {
 			props: { conversationId: "conv-1", request: serverRequest, resolved: resolvedWith(SHA) },
 			context: context(fileRegistry),
 		} as never);

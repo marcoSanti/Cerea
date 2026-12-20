@@ -16,7 +16,7 @@ function marker(overrides: Partial<MessageBackgroundTaskUpdate> = {}): MessageBa
 
 describe("BackgroundTaskCard", () => {
 	it("names a running child and shows its summary, with no result to expand", async () => {
-		const screen = render(BackgroundTaskCard, { update: marker() });
+		const screen = await render(BackgroundTaskCard, { update: marker() });
 		await expect.element(screen.getByTestId("background-task-marker")).toBeVisible();
 		await expect
 			.element(screen.getByText("Running in the background", { exact: true }))
@@ -28,7 +28,7 @@ describe("BackgroundTaskCard", () => {
 	});
 
 	it("marks an injected completion automatic and expands its result on click", async () => {
-		const screen = render(BackgroundTaskCard, {
+		const screen = await render(BackgroundTaskCard, {
 			update: marker({
 				state: "completed",
 				summary: "Background task completed: Survey the repo",
@@ -50,12 +50,12 @@ describe("BackgroundTaskCard", () => {
 	});
 
 	it("labels a task_id resume a follow-up and a failure as failed", async () => {
-		const followUp = render(BackgroundTaskCard, {
+		const followUp = await render(BackgroundTaskCard, {
 			update: marker({ followUp: true }),
 		});
 		await expect.element(followUp.getByText("follow-up", { exact: true })).toBeVisible();
 
-		const failed = render(BackgroundTaskCard, {
+		const failed = await render(BackgroundTaskCard, {
 			update: marker({ state: "error", summary: "Background task failed: Survey the repo" }),
 		});
 		await expect.element(failed.getByText("Background task failed", { exact: true })).toBeVisible();

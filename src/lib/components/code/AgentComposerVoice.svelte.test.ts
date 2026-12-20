@@ -1,7 +1,7 @@
 /** The agent composer has the same dictation as chat: the recorder when the administrator chose the model. */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { writable } from "svelte/store";
-import { page as browserPage } from "@vitest/browser/context";
+import { page as browserPage } from "vitest/browser";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
 import AgentComposer from "./AgentComposer.svelte";
 import {
@@ -119,7 +119,7 @@ for (const [label, width] of [
 	describe(`AgentComposer dictation by the model (${label})`, () => {
 		it("has the microphone when the model option is on, and records into the draft", async () => {
 			await browserPage.viewport(width, 800);
-			mount(true);
+			await mount(true);
 			await browserPage.getByRole("button", { name: "Start voice recording" }).click();
 			await expect.element(browserPage.getByTestId("recording-timer")).toBeVisible();
 			await browserPage.getByRole("button", { name: /stop and transcribe/i }).click();
@@ -136,7 +136,7 @@ for (const [label, width] of [
 
 		it("has no microphone when the model option is off", async () => {
 			await browserPage.viewport(width, 800);
-			mount(false);
+			await mount(false);
 			expect(document.querySelector('button[aria-label="Start voice recording"]')).toBeNull();
 		});
 	});
@@ -159,7 +159,7 @@ for (const [label, width] of [
 
 		it("grows the text in the composer, keeps what was typed, and never sends", async () => {
 			await browserPage.viewport(width, 800);
-			mount(true, true);
+			await mount(true, true);
 			await press("Start voice recording");
 			await vi.waitFor(() => expect(FakeWorkletNode.instances).toHaveLength(1));
 			FakeWorkletNode.instances[0].audio();
@@ -181,7 +181,7 @@ for (const [label, width] of [
 
 		it("records a file for this recording when live mode cannot start", async () => {
 			await browserPage.viewport(width, 800);
-			mount(true, true);
+			await mount(true, true);
 			FakeSocket.failOpen = true;
 			await press("Start voice recording");
 			await press(/stop and transcribe/i);

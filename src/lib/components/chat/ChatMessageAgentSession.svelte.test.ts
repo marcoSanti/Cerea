@@ -15,8 +15,8 @@ const card = (action: "started" | "prompted", sessionId: string, title: string) 
 });
 
 describe("an agent session in a message", () => {
-	it("draws one card per start or prompt, from the stored updates alone", () => {
-		const view = renderWithApp(
+	it("draws one card per start or prompt, from the stored updates alone", async () => {
+		const view = await renderWithApp(
 			ChatMessage,
 			{
 				message: {

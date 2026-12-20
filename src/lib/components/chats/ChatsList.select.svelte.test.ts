@@ -53,7 +53,7 @@ describe("ChatsList selection", () => {
 	});
 
 	async function selectFirstTwo() {
-		renderWithApp(ChatsList, {} as never);
+		await renderWithApp(ChatsList, {} as never);
 		await vi.waitFor(() => expect(text()).toContain("Chat 1"));
 		byTestId("chats-select").click();
 		await vi.waitFor(() => expect(byTestId("selection-bar")).not.toBeNull());

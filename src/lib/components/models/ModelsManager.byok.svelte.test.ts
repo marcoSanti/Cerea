@@ -5,7 +5,7 @@
  */
 import { describe, expect, it, afterEach, vi } from "vitest";
 import { writable } from "svelte/store";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 
 import ModelsManager from "./ModelsManager.svelte";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
@@ -23,14 +23,14 @@ const MODELS = [
 	{ ...base, id: "acme/plain", displayName: "Plain model" },
 ];
 
-function mount(data: Record<string, unknown>) {
+async function mount(data: Record<string, unknown>) {
 	const store = writable({ activeModel: "acme/plain" });
 	const settings = {
 		subscribe: store.subscribe,
 		update: vi.fn(),
 		instantSet: vi.fn(async () => {}),
 	};
-	renderWithApp(ModelsManager, { models: MODELS } as never, {
+	await renderWithApp(ModelsManager, { models: MODELS } as never, {
 		context: new Map<unknown, unknown>([["settings", settings]]),
 		page: { data } as never,
 	});
@@ -42,7 +42,7 @@ describe("ModelsManager BYOK", () => {
 	});
 
 	it("badges only the own-key model, with the tooltip", async () => {
-		mount({});
+		await mount({});
 		await expect.element(page.getByText("Home llama")).toBeVisible();
 		const badges = page.getByText("Your key").elements();
 		expect(badges).toHaveLength(1);
@@ -50,7 +50,7 @@ describe("ModelsManager BYOK", () => {
 	});
 
 	it("shows the link only with the capability and a served console", async () => {
-		mount({ byokAllowed: true, consoleEnabled: true });
+		await mount({ byokAllowed: true, consoleEnabled: true });
 		const link = page.getByRole("link", { name: "Your providers and models" });
 		await expect.element(link).toBeVisible();
 		expect(link.element().getAttribute("href")).toBe("/console/me/providers");
@@ -58,11 +58,11 @@ describe("ModelsManager BYOK", () => {
 	});
 
 	it("hides the link without the capability or without a console", async () => {
-		mount({ byokAllowed: false, consoleEnabled: true });
+		await mount({ byokAllowed: false, consoleEnabled: true });
 		await expect.element(page.getByText("Home llama")).toBeVisible();
 		expect(page.getByText("Your providers and models").elements()).toHaveLength(0);
 		document.body.innerHTML = "";
-		mount({ byokAllowed: true, consoleEnabled: false });
+		await mount({ byokAllowed: true, consoleEnabled: false });
 		await expect.element(page.getByText("Home llama")).toBeVisible();
 		expect(page.getByText("Your providers and models").elements()).toHaveLength(0);
 	});

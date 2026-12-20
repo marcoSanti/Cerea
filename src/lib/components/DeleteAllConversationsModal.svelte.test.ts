@@ -3,8 +3,8 @@ import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
 import { describe, expect, it, vi } from "vitest";
 
 describe("DeleteAllConversationsModal", () => {
-	it("renders when open and displays description noting project chats are kept", () => {
-		const { baseElement } = renderWithApp(DeleteAllConversationsModal, { open: true });
+	it("renders when open and displays description noting project chats are kept", async () => {
+		const { baseElement } = await renderWithApp(DeleteAllConversationsModal, { open: true });
 
 		const heading = baseElement.querySelector("h2");
 		expect(heading?.textContent?.trim()).toBe("Delete all chats");
@@ -14,14 +14,14 @@ describe("DeleteAllConversationsModal", () => {
 		expect(normalizedText).toContain("This cannot be undone");
 	});
 
-	it("does not render when open is false", () => {
-		const { baseElement } = renderWithApp(DeleteAllConversationsModal, { open: false });
+	it("does not render when open is false", async () => {
+		const { baseElement } = await renderWithApp(DeleteAllConversationsModal, { open: false });
 		expect(baseElement.querySelector("h2")).toBeNull();
 	});
 
 	it("calls onclose when Cancel button is clicked", async () => {
 		const onclose = vi.fn();
-		const { baseElement } = renderWithApp(DeleteAllConversationsModal, {
+		const { baseElement } = await renderWithApp(DeleteAllConversationsModal, {
 			open: true,
 			onclose,
 		});
@@ -37,7 +37,7 @@ describe("DeleteAllConversationsModal", () => {
 
 	it("calls ondelete when Delete all button is clicked", async () => {
 		const ondelete = vi.fn();
-		const { baseElement } = renderWithApp(DeleteAllConversationsModal, {
+		const { baseElement } = await renderWithApp(DeleteAllConversationsModal, {
 			open: true,
 			ondelete,
 		});

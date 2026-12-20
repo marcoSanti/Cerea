@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 
 import Page from "./+page.svelte";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
@@ -125,7 +125,7 @@ async function settleLayout(el: HTMLElement): Promise<void> {
 
 describe("admin MCP page", () => {
 	it("lists .env servers read-only next to the deployment connectors, off ones included", async () => {
-		const screen = renderWithApp(Page, {} as never);
+		const screen = await renderWithApp(Page, {} as never);
 		await expect.element(page.getByText("Notion", { exact: true })).toBeInTheDocument();
 		const found = rows(screen.baseElement);
 		expect(found.map((r) => r.querySelector("p")?.textContent)).toEqual(["osm", "search"]);
@@ -139,7 +139,7 @@ describe("admin MCP page", () => {
 	});
 
 	it("shows each connector's mode, with a line saying what it means", async () => {
-		const screen = renderWithApp(Page, {} as never);
+		const screen = await renderWithApp(Page, {} as never);
 		await expect.element(page.getByText("Notion", { exact: true })).toBeInTheDocument();
 		const [osm, search] = rows(screen.baseElement);
 		expect(osm.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.value).toBe("off");
@@ -153,7 +153,7 @@ describe("admin MCP page", () => {
 	});
 
 	it("changes a .env server's mode and an added connector's, on the server", async () => {
-		const screen = renderWithApp(Page, {} as never);
+		const screen = await renderWithApp(Page, {} as never);
 		await expect.element(page.getByText("Notion", { exact: true })).toBeInTheDocument();
 		const [, search] = rows(screen.baseElement);
 		search.querySelector<HTMLInputElement>('input[type="radio"][value="locked"]')?.click();
@@ -182,7 +182,7 @@ describe("admin MCP page", () => {
 	});
 
 	it("sets 'always loaded' with its own switch, and says what it costs", async () => {
-		const screen = renderWithApp(Page, {} as never);
+		const screen = await renderWithApp(Page, {} as never);
 		await expect.element(page.getByText("Notion", { exact: true })).toBeInTheDocument();
 		expect(screen.baseElement.textContent).toContain("keep big or rarely used connectors off");
 		const [, search] = rows(screen.baseElement);
@@ -197,7 +197,7 @@ describe("admin MCP page", () => {
 
 	it("puts a mode back and says so when the server refuses it", async () => {
 		putStatus = 500;
-		const screen = renderWithApp(Page, {} as never);
+		const screen = await renderWithApp(Page, {} as never);
 		await expect.element(page.getByText("Notion", { exact: true })).toBeInTheDocument();
 		const [, search] = rows(screen.baseElement);
 		search.querySelector<HTMLInputElement>('input[type="radio"][value="locked"]')?.click();
@@ -220,7 +220,7 @@ describe("admin MCP page", () => {
 		shell.append(scroller);
 		document.body.append(shell);
 		try {
-			const screen = renderWithApp(Page, {} as never, { baseElement: scroller });
+			const screen = await renderWithApp(Page, {} as never, { baseElement: scroller });
 			await expect.element(page.getByText("Notion", { exact: true })).toBeInTheDocument();
 			const card = rows(screen.baseElement).at(-3) as HTMLElement;
 			// The web font can arrive after "Notion" shows (see `fontsLoaded`), and a snapshot
@@ -249,7 +249,7 @@ describe("admin MCP page", () => {
 	});
 
 	it("edits an added connector: name, address, description and a new key, through the admin API", async () => {
-		const screen = renderWithApp(Page, {} as never);
+		const screen = await renderWithApp(Page, {} as never);
 		await expect.element(page.getByText("Notion", { exact: true })).toBeInTheDocument();
 		const card = screen.baseElement.querySelector(
 			'[data-testid="shared-connector"]'
@@ -305,7 +305,7 @@ describe("admin MCP page", () => {
 				return original(input, init);
 			})
 		);
-		const screen = renderWithApp(Page, {} as never);
+		const screen = await renderWithApp(Page, {} as never);
 		await expect.element(page.getByText("Notion", { exact: true })).toBeInTheDocument();
 		const card = screen.baseElement.querySelector(
 			'[data-testid="shared-connector"]'
@@ -333,7 +333,7 @@ describe("admin MCP page", () => {
 	});
 
 	it("shows N tools, 'not checked yet' or the error on every added card, and Check calls the admin API", async () => {
-		const screen = renderWithApp(Page, {} as never);
+		const screen = await renderWithApp(Page, {} as never);
 		await expect.element(page.getByText("Notion", { exact: true })).toBeInTheDocument();
 		const card = screen.baseElement.querySelector(
 			'[data-testid="shared-connector"]'
@@ -351,7 +351,7 @@ describe("admin MCP page", () => {
 	});
 
 	it("sends the description of a connector being added", async () => {
-		renderWithApp(Page, {} as never);
+		await renderWithApp(Page, {} as never);
 		await expect.element(page.getByText("Notion", { exact: true })).toBeInTheDocument();
 		await page.getByRole("button", { name: "Add", exact: true }).click();
 		await page.getByLabelText("Name").fill("Find locations");
@@ -372,7 +372,7 @@ describe("admin MCP page", () => {
 
 	it("fits a phone: the edit form has no horizontal scroll at 390px", async () => {
 		await page.viewport(390, 800);
-		const screen = renderWithApp(Page, {} as never);
+		const screen = await renderWithApp(Page, {} as never);
 		await expect.element(page.getByText("Notion", { exact: true })).toBeInTheDocument();
 		const card = screen.baseElement.querySelector(
 			'[data-testid="shared-connector"]'
@@ -399,7 +399,7 @@ describe("admin MCP page", () => {
 				return original(input, init);
 			})
 		);
-		const screen = renderWithApp(Page, {} as never);
+		const screen = await renderWithApp(Page, {} as never);
 		await expect.element(page.getByText("Notion", { exact: true })).toBeInTheDocument();
 		const card = screen.baseElement.querySelector(
 			'[data-testid="shared-connector"]'
@@ -432,7 +432,7 @@ describe("admin MCP page", () => {
 	});
 
 	it("does not offer app details to a connector that can already sign people in", async () => {
-		const screen = renderWithApp(Page, {} as never);
+		const screen = await renderWithApp(Page, {} as never);
 		await expect.element(page.getByText("Notion", { exact: true })).toBeInTheDocument();
 		const names = [...screen.baseElement.querySelectorAll("button")].map((b) =>
 			b.textContent?.trim()
@@ -442,7 +442,7 @@ describe("admin MCP page", () => {
 	});
 
 	it("warns about a key typed into an address, in the add form and the edit form", async () => {
-		const screen = renderWithApp(Page, {} as never);
+		const screen = await renderWithApp(Page, {} as never);
 		await expect.element(page.getByText("Notion", { exact: true })).toBeInTheDocument();
 		await page.getByRole("button", { name: "Add", exact: true }).click();
 		expect(screen.baseElement.querySelector('[data-testid="url-secret-warning"]')).toBeNull();

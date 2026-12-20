@@ -78,22 +78,22 @@ beforeEach(() => {
 describe("AgentSessionCard", () => {
 	it("names the session, the machine and workspace, and links to it in /code", async () => {
 		machine();
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByText("Fix the flaky login test")).toBeVisible();
 		await expect
 			.element(screen.getByTestId("agent-session-route"))
-			.toHaveTextContent("Started · Studio laptop › cerea");
+			.toMatchTextContent("Started · Studio laptop › cerea");
 		const link = screen.getByRole("link", { name: "Open Fix the flaky login test in /code" });
 		await expect.element(link).toHaveAttribute("href", "/code?device=d1&ws=w1&agent=ses%201");
-		await expect.element(screen.getByRole("link")).toHaveTextContent("Open in /code");
+		await expect.element(screen.getByRole("link")).toMatchTextContent("Open in /code");
 	});
 
 	it("says prompted for a message sent to an existing session", async () => {
 		machine();
-		const screen = mount({ action: "prompted" });
+		const screen = await mount({ action: "prompted" });
 		await expect
 			.element(screen.getByTestId("agent-session-route"))
-			.toHaveTextContent("Prompted · Studio laptop › cerea");
+			.toMatchTextContent("Prompted · Studio laptop › cerea");
 	});
 
 	it.each([
@@ -104,8 +104,8 @@ describe("AgentSessionCard", () => {
 	])("shows the live state: session %s reads %s", async (turn, state, label) => {
 		machine();
 		apiMock.listAgents.mockResolvedValue({ agents: [session(turn)] });
-		const screen = mount();
-		await expect.element(screen.getByTestId("agent-session-state")).toHaveTextContent(label);
+		const screen = await mount();
+		await expect.element(screen.getByTestId("agent-session-state")).toMatchTextContent(label);
 		await expect
 			.element(screen.getByTestId("agent-session-card"))
 			.toHaveAttribute("data-state", state);
@@ -113,11 +113,11 @@ describe("AgentSessionCard", () => {
 
 	it("shows a plain offline line when the machine is offline", async () => {
 		machine(false);
-		const screen = mount();
-		await expect.element(screen.getByTestId("agent-session-state")).toHaveTextContent("Offline");
+		const screen = await mount();
+		await expect.element(screen.getByTestId("agent-session-state")).toMatchTextContent("Offline");
 		await expect
 			.element(screen.getByTestId("agent-session-offline"))
-			.toHaveTextContent("Studio laptop is offline.");
+			.toMatchTextContent("Studio laptop is offline.");
 		// The record still reads, and the session is still where it was.
 		await expect.element(screen.getByText("Fix the flaky login test")).toBeVisible();
 		expect(apiMock.listAgents).not.toHaveBeenCalled();
@@ -126,16 +126,16 @@ describe("AgentSessionCard", () => {
 	it("says so when the session is no longer on the machine", async () => {
 		machine();
 		apiMock.listAgents.mockResolvedValue({ agents: [] });
-		const screen = mount();
+		const screen = await mount();
 		await expect
 			.element(screen.getByTestId("agent-session-removed"))
-			.toHaveTextContent("No longer on this computer");
+			.toMatchTextContent("No longer on this computer");
 	});
 
 	it("shows the compact sign-in card instead of a state when the sign-in is stale", async () => {
 		machine();
 		flagCodeReauth();
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByTestId("code-reauth-card")).toBeVisible();
 		expect(screen.baseElement.querySelector('[data-testid="agent-session-state"]')).toBeNull();
 		expect(screen.baseElement.querySelector("a[href*='/code?device']")).toBeNull();
@@ -144,7 +144,7 @@ describe("AgentSessionCard", () => {
 
 	it("is the record only, with no state and no link, where /code is not enabled", async () => {
 		machine();
-		const screen = mount({}, false);
+		const screen = await mount({}, false);
 		await expect.element(screen.getByText("Fix the flaky login test")).toBeVisible();
 		expect(screen.baseElement.querySelector('[data-testid="agent-session-state"]')).toBeNull();
 		expect(screen.baseElement.querySelector("a")).toBeNull();
@@ -153,7 +153,7 @@ describe("AgentSessionCard", () => {
 
 	it("is a labelled region, so a screen reader can find the session", async () => {
 		machine();
-		const screen = mount();
+		const screen = await mount();
 		await expect
 			.element(screen.getByRole("region", { name: "Session: Fix the flaky login test" }))
 			.toBeVisible();
@@ -161,7 +161,7 @@ describe("AgentSessionCard", () => {
 
 	it("says, once and in one line, that the chat cannot pick itself up without the sign-in, and how to allow it", async () => {
 		machine();
-		const screen = mount({ wake: "needs-access" });
+		const screen = await mount({ wake: "needs-access" });
 		await expect.element(screen.getByTestId("agent-session-wake")).toBeVisible();
 		await expect.element(screen.getByTestId("agent-session-wake-sign-in")).toBeVisible();
 		expect(
@@ -173,7 +173,7 @@ describe("AgentSessionCard", () => {
 
 	it("says a chat that picked itself up the most times this hour only told the user this time", async () => {
 		machine();
-		const screen = mount({ action: "ended", wake: "paused" });
+		const screen = await mount({ action: "ended", wake: "paused" });
 		await expect.element(screen.getByTestId("agent-session-wake")).toBeVisible();
 		await expect.element(screen.getByText(/Ended · Studio laptop › cerea/)).toBeVisible();
 		expect(
@@ -183,7 +183,7 @@ describe("AgentSessionCard", () => {
 
 	it("draws no wake line on an ordinary card", async () => {
 		machine();
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByText("Fix the flaky login test")).toBeVisible();
 		expect(screen.baseElement.querySelector('[data-testid="agent-session-wake"]')).toBeNull();
 	});

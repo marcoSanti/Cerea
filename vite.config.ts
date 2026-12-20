@@ -4,6 +4,7 @@ import tailwindcss from "@tailwindcss/vite";
 import Icons from "unplugin-icons/vite";
 import { build } from "esbuild";
 import { promises } from "fs";
+import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vitest/config";
 import { config } from "dotenv";
 import { readFileSync } from "fs";
@@ -263,7 +264,9 @@ export default defineConfig({
 				"src/lib/types/**",
 			],
 		},
-		workspace: [
+		// Vitest 5 turns mock clearing on by default; keep the behaviour the suites were written for.
+		clearMocks: false,
+		projects: [
 			{
 				// Client-side tests (Svelte components + anything needing real layout/DOM).
 				// Runs a real Chromium via Playwright, so `npx playwright install chromium`
@@ -273,10 +276,11 @@ export default defineConfig({
 				optimizeDeps: { include: clientTestDeps },
 				test: {
 					name: "client",
-					environment: "browser",
 					browser: {
 						enabled: true,
-						provider: "playwright",
+						provider: playwright(),
+						// Vitest 5 matches locator text exactly by default; the suites were written for substring matching.
+						locators: { exact: false },
 						instances: [{ browser: "chromium", headless: true }],
 					},
 					include: ["src/**/*.svelte.{test,spec}.{js,ts}"],

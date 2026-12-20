@@ -50,7 +50,7 @@ describe("embedding prefixes", () => {
 			)
 		);
 		vi.stubGlobal("fetch", fetchMock);
-		renderWithApp(Knowledge, {});
+		await renderWithApp(Knowledge, {});
 		await vi.waitFor(() => expect(input("query-prefix")).toBeTruthy());
 		expect(input("query-prefix").value).toBe("");
 		expect(input("passage-prefix").value).toBe("");
@@ -74,7 +74,7 @@ describe("embedding prefixes", () => {
 			"fetch",
 			vi.fn(async () => Response.json(status("text-embedding-3-small")))
 		);
-		renderWithApp(Knowledge, {});
+		await renderWithApp(Knowledge, {});
 		await vi.waitFor(() => expect(input("query-prefix")).toBeTruthy());
 		const button = document.querySelector('[data-testid="prefix-preset"]') as HTMLButtonElement;
 		expect(button.disabled).toBe(true);
@@ -85,7 +85,7 @@ describe("embedding prefixes", () => {
 	it("refuses an over-long prefix without sending it", async () => {
 		const fetchMock = vi.fn(async () => Response.json(status("m")));
 		vi.stubGlobal("fetch", fetchMock);
-		renderWithApp(Knowledge, {});
+		await renderWithApp(Knowledge, {});
 		await vi.waitFor(() => expect(input("query-prefix")).toBeTruthy());
 		const field = input("query-prefix");
 		field.value = "x".repeat(201);

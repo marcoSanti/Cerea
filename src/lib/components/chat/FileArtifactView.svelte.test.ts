@@ -47,7 +47,7 @@ describe("FileArtifactView — actual bytes, not just recorded metadata", () => 
 	it("refuses an oversized pdf even though the recorded size is small", async () => {
 		const restore = stubFetch(new Uint8Array(OVERSIZE));
 		try {
-			const screen = render(FileArtifactView, {
+			const screen = await render(FileArtifactView, {
 				version: { name: "report.pdf", size: 10, sha256: "abc", version: 1, messageId: "m1" },
 				conversationId: "conv1",
 			});
@@ -63,7 +63,7 @@ describe("FileArtifactView — actual bytes, not just recorded metadata", () => 
 	it("refuses an oversized docx even though the recorded size is small, without rendering it", async () => {
 		const restore = stubFetch(new Uint8Array(OVERSIZE));
 		try {
-			const screen = render(FileArtifactView, {
+			const screen = await render(FileArtifactView, {
 				version: { name: "report.docx", size: 10, sha256: "abc", version: 1, messageId: "m1" },
 				conversationId: "conv1",
 			});
@@ -79,7 +79,7 @@ describe("FileArtifactView — actual bytes, not just recorded metadata", () => 
 	it("refuses an oversized text file even though the recorded size is small", async () => {
 		const restore = stubFetch(new Uint8Array(OVERSIZE));
 		try {
-			const screen = render(FileArtifactView, {
+			const screen = await render(FileArtifactView, {
 				version: { name: "notes.txt", size: 10, sha256: "abc", version: 1, messageId: "m1" },
 				conversationId: "conv1",
 			});
@@ -99,7 +99,7 @@ describe("FileArtifactView — actual bytes, not just recorded metadata", () => 
 			const bytes = minimalPdf(1);
 			const restore = stubFetch(bytes);
 			try {
-				const screen = render(FileArtifactView, {
+				const screen = await render(FileArtifactView, {
 					version: {
 						name: "report.pdf",
 						size: bytes.length,
@@ -140,7 +140,7 @@ describe("FileArtifactView — a file whose upload failed", () => {
 		const fetchMock = vi.fn();
 		vi.stubGlobal("fetch", fetchMock);
 		const bytes = minimalPdf(1);
-		const screen = render(FileArtifactView, {
+		const screen = await render(FileArtifactView, {
 			version: unsaved(bytes, "f1".repeat(32)),
 			conversationId: "conv1",
 		});
@@ -158,7 +158,7 @@ describe("FileArtifactView — a file whose upload failed", () => {
 			const sha = "f2".repeat(32);
 			cacheFileBytes(sha, bytes);
 			try {
-				const screen = render(FileArtifactView, {
+				const screen = await render(FileArtifactView, {
 					version: unsaved(bytes, sha),
 					conversationId: "conv1",
 				});
@@ -184,7 +184,7 @@ describe("FileArtifactView — image preview", () => {
 			const bytes = new Uint8Array([137, 80, 78, 71]);
 			const fetchMock = vi.fn(async () => new Response(bytes.buffer as ArrayBuffer));
 			vi.stubGlobal("fetch", fetchMock);
-			const screen = render(FileArtifactView, {
+			const screen = await render(FileArtifactView, {
 				version: { name, size: bytes.length, sha256: "abc", version: 1, messageId: "m1" },
 				conversationId: "conv1",
 			});

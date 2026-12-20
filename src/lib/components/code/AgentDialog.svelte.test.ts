@@ -35,8 +35,10 @@ describe("AgentDialog backend choice", () => {
 
 	it("names the machine's one backend instead of offering a one-item list", async () => {
 		api.listProviders.mockResolvedValue({ providers: [{ id: "opencode", available: true }] });
-		const screen = mount();
-		await expect.element(screen.getByTestId("agent-backend")).toHaveTextContent("Runs on opencode");
+		const screen = await mount();
+		await expect
+			.element(screen.getByTestId("agent-backend"))
+			.toMatchTextContent("Runs on opencode");
 		expect(screen.getByLabelText("Provider").elements()).toHaveLength(0);
 	});
 
@@ -47,7 +49,7 @@ describe("AgentDialog backend choice", () => {
 				{ id: "acp:claude", available: true },
 			],
 		});
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByLabelText("Provider")).toBeVisible();
 		expect(screen.getByTestId("agent-backend").elements()).toHaveLength(0);
 	});
@@ -72,21 +74,21 @@ describe("AgentDialog new session", () => {
 	});
 
 	it("says session, not agent", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByRole("heading", { name: "New session" })).toBeVisible();
 		await expect.element(screen.getByRole("button", { name: "Start session" })).toBeVisible();
 		expect(document.body.textContent).not.toMatch(/New agent|Create agent/);
 	});
 
 	it("offers Plan, Ask, Auto and Allow", async () => {
-		const screen = mount();
+		const screen = await mount();
 		for (const name of ["Plan", "Ask", "Auto", "Allow"]) {
 			await expect.element(screen.getByRole("button", { name, exact: true })).toBeVisible();
 		}
 	});
 
 	it("starts an Ask session on the build agent without touching its permission word", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await screen.getByRole("button", { name: "Ask", exact: true }).click();
 		await screen.getByRole("button", { name: "Start session" }).click();
 		await vi.waitFor(() => expect(api.createAgent).toHaveBeenCalled());
@@ -96,7 +98,7 @@ describe("AgentDialog new session", () => {
 
 	it("sets Auto and Allow on the new session", async () => {
 		const onCreated = vi.fn();
-		const screen = mount(onCreated);
+		const screen = await mount(onCreated);
 		await screen.getByRole("button", { name: "Auto", exact: true }).click();
 		await screen.getByRole("button", { name: "Start session" }).click();
 		await vi.waitFor(() => expect(onCreated).toHaveBeenCalled());
@@ -116,7 +118,7 @@ describe("AgentDialog new session", () => {
 			],
 		});
 		const onCreated = vi.fn();
-		const screen = mount(onCreated);
+		const screen = await mount(onCreated);
 		await expect
 			.element(screen.getByRole("button", { name: "Auto", exact: true }))
 			.toHaveAttribute("aria-pressed", "true");
@@ -131,7 +133,7 @@ describe("AgentDialog new session", () => {
 		api.listProviderModels.mockResolvedValue({
 			models: [{ id: "pystino/alpha", label: "Alpha", isDefault: true }],
 		});
-		const screen = mount();
+		const screen = await mount();
 		await expect
 			.element(screen.getByRole("button", { name: "Ask", exact: true }))
 			.toHaveAttribute("aria-pressed", "true");
@@ -150,7 +152,7 @@ describe("AgentDialog new session", () => {
 		api.listProviderModels.mockResolvedValue({
 			models: [{ id: "pystino/alpha", label: "Alpha", isDefault: true }],
 		});
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByTestId("agent-model-note")).toBeVisible();
 		await expect.element(screen.getByTestId("agent-model")).toHaveValue("");
 		await expect

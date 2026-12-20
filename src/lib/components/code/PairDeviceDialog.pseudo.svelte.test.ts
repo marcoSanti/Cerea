@@ -19,7 +19,7 @@ afterEach(() => overwriteGetLocale(() => "en"));
 describe("Pair a machine, in the pseudo-locale", () => {
 	it("owns every word it shows", async () => {
 		overwriteGetLocale(() => "en-XA");
-		const screen = renderWithApp(
+		const screen = await renderWithApp(
 			PairDeviceDialog,
 			{ onclose: () => {}, onpaired: () => {} },
 			{
@@ -50,7 +50,7 @@ describe("Pair a machine, in the pseudo-locale", () => {
 
 	it("owns every word it shows in Docker mode too", async () => {
 		overwriteGetLocale(() => "en-XA");
-		const screen = renderWithApp(
+		const screen = await renderWithApp(
 			PairDeviceDialog,
 			{ onclose: () => {}, onpaired: () => {} },
 			{

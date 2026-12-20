@@ -1,6 +1,6 @@
 /** Custom models, in the pseudo-locale: the list with a card, and the form. */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 import { writable } from "svelte/store";
 
 import CustomModelsManager from "./CustomModelsManager.svelte";
@@ -41,16 +41,20 @@ afterEach(() => {
 describe("Custom models, in the pseudo-locale", () => {
 	it("renders the list and its card from the catalogue", async () => {
 		usePseudoLocale();
-		renderWithApp(CustomModelsManager, { models: MODELS, customModels: [EXISTING] } as never, {
-			context: context(),
-		});
+		await renderWithApp(
+			CustomModelsManager,
+			{ models: MODELS, customModels: [EXISTING] } as never,
+			{
+				context: context(),
+			}
+		);
 		await expect.element(page.getByText("Menu helper").first()).toBeVisible();
 		expect(unbracketedWords(ALLOWED)).toEqual([]);
 	});
 
 	it("renders the empty state and the creation form from the catalogue", async () => {
 		usePseudoLocale();
-		renderWithApp(CustomModelsManager, { models: MODELS, customModels: [] } as never, {
+		await renderWithApp(CustomModelsManager, { models: MODELS, customModels: [] } as never, {
 			context: context(),
 		});
 		const empty = m["models.custom.empty.title"]({}, { locale: "en-XA" });

@@ -93,7 +93,7 @@ const message = (id: string, from: "user" | "assistant", content: string) => ({
 const V1 = '<artifact identifier="landing" type="html" title="Landing page"><p>one</p></artifact>';
 const V2 = '<artifact identifier="landing" type="html" title="Landing page"><p>two</p></artifact>';
 
-function mount(messages: ReturnType<typeof message>[], loading: boolean) {
+function mount(messages: Awaited<ReturnType<typeof message>>[], loading: boolean) {
 	return renderWithApp(
 		ChatWindow,
 		{ messages, models: [model], currentModel: model, conversationTitle: "T", loading },

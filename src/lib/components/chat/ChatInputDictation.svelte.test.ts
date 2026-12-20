@@ -92,34 +92,34 @@ afterEach(unsupport);
 
 describe("ChatInput dictation", () => {
 	it("hides the button when the browser has no recognition", async () => {
-		mount();
+		await mount();
 		await tick();
 		expect(maybeMic()).toBeNull();
 	});
 
 	it("shows it for the unprefixed and the webkit constructor", async () => {
 		w.webkitSpeechRecognition = FakeRecognition;
-		let screen = mount();
+		let screen = await mount();
 		await tick();
 		expect(maybeMic()).not.toBeNull();
 		screen.unmount();
 		w.webkitSpeechRecognition = undefined;
 		w.SpeechRecognition = FakeRecognition;
-		screen = mount();
+		screen = await mount();
 		await tick();
 		expect(maybeMic()).not.toBeNull();
 	});
 
 	it("hides it while the composer is disabled", async () => {
 		w.SpeechRecognition = FakeRecognition;
-		mount({ disabled: true });
+		await mount({ disabled: true });
 		await tick();
 		expect(maybeMic()).toBeNull();
 	});
 
 	it("starts with the browser language and flips its aria state; click again stops", async () => {
 		w.SpeechRecognition = FakeRecognition;
-		mount();
+		await mount();
 		await tick();
 		const b = mic();
 		expect(b.getAttribute("aria-pressed")).toBe("false");
@@ -140,7 +140,7 @@ describe("ChatInput dictation", () => {
 
 	it("shows interim text live, replaces it by the final, and keeps typed text", async () => {
 		w.SpeechRecognition = FakeRecognition;
-		mount();
+		await mount();
 		await tick();
 		type("Dear team,");
 		mic().click();
@@ -158,7 +158,7 @@ describe("ChatInput dictation", () => {
 
 	it("inserts at the caret, not the end", async () => {
 		w.SpeechRecognition = FakeRecognition;
-		mount();
+		await mount();
 		await tick();
 		type("one three");
 		textarea().setSelectionRange(3, 3);
@@ -171,7 +171,7 @@ describe("ChatInput dictation", () => {
 
 	it("typing ends the session so a late result cannot overwrite it", async () => {
 		w.SpeechRecognition = FakeRecognition;
-		mount();
+		await mount();
 		await tick();
 		mic().click();
 		await tick();
@@ -190,7 +190,7 @@ describe("ChatInput dictation", () => {
 	it("stops on send (Enter) and never submits by itself", async () => {
 		w.SpeechRecognition = FakeRecognition;
 		const onsubmit = vi.fn();
-		mount({ onsubmit });
+		await mount({ onsubmit });
 		await tick();
 		mic().click();
 		await tick();
@@ -207,7 +207,7 @@ describe("ChatInput dictation", () => {
 
 	it("stops when the draft is cleared from outside (a send button)", async () => {
 		w.SpeechRecognition = FakeRecognition;
-		const screen = mount({ value: "" });
+		const screen = await mount({ value: "" });
 		await tick();
 		mic().click();
 		await tick();
@@ -221,7 +221,7 @@ describe("ChatInput dictation", () => {
 
 	it("stops when focus leaves the composer, but not when it moves to the mic", async () => {
 		w.SpeechRecognition = FakeRecognition;
-		mount();
+		await mount();
 		await tick();
 		textarea().focus();
 		mic().click();
@@ -237,7 +237,7 @@ describe("ChatInput dictation", () => {
 
 	it("stops when the component unmounts", async () => {
 		w.SpeechRecognition = FakeRecognition;
-		const screen = mount();
+		const screen = await mount();
 		await tick();
 		mic().click();
 		await tick();
@@ -247,7 +247,7 @@ describe("ChatInput dictation", () => {
 
 	it("reports the end of a session", async () => {
 		w.SpeechRecognition = FakeRecognition;
-		mount();
+		await mount();
 		await tick();
 		mic().click();
 		await tick();
@@ -265,7 +265,7 @@ describe("ChatInput dictation", () => {
 	] as const) {
 		it(`says something short for ${code}`, async () => {
 			w.SpeechRecognition = FakeRecognition;
-			mount();
+			await mount();
 			await tick();
 			mic().click();
 			await tick();
@@ -279,7 +279,7 @@ describe("ChatInput dictation", () => {
 
 	it("says so when a session ends by itself without a result or an error", async () => {
 		w.SpeechRecognition = FakeRecognition;
-		mount();
+		await mount();
 		await tick();
 		mic().click();
 		await tick();
@@ -291,7 +291,7 @@ describe("ChatInput dictation", () => {
 
 	it("stays quiet when the person stops it, or something was heard", async () => {
 		w.SpeechRecognition = FakeRecognition;
-		mount();
+		await mount();
 		await tick();
 		mic().click();
 		await tick();
@@ -322,7 +322,7 @@ describe("ChatInput dictation", () => {
 		it("asks for the microphone inside the click, then starts recognition", async () => {
 			w.webkitSpeechRecognition = FakeRecognition;
 			mockMic(async () => ({ getTracks: () => [track] }));
-			mount();
+			await mount();
 			await tick();
 			mic().click();
 			// Synchronous: the prompt is requested before the click returns.
@@ -337,7 +337,7 @@ describe("ChatInput dictation", () => {
 		it("shows the blocked message only after the prompt is denied", async () => {
 			w.webkitSpeechRecognition = FakeRecognition;
 			mockMic(() => Promise.reject(new DOMException("no", "NotAllowedError")));
-			mount();
+			await mount();
 			await tick();
 			mic().click();
 			expect(get(errorToast)).toBeUndefined();
@@ -350,7 +350,7 @@ describe("ChatInput dictation", () => {
 		it("a refusal from recognition after the grant is the Siri/Dictation message", async () => {
 			w.webkitSpeechRecognition = FakeRecognition;
 			mockMic(async () => ({ getTracks: () => [track] }));
-			mount();
+			await mount();
 			await tick();
 			mic().click();
 			await tick();
@@ -364,7 +364,7 @@ describe("ChatInput dictation", () => {
 			w.SpeechRecognition = FakeRecognition;
 			w.webkitSpeechRecognition = FakeRecognition;
 			mockMic(async () => ({ getTracks: () => [track] }));
-			mount();
+			await mount();
 			await tick();
 			mic().click();
 			expect(getUserMedia).not.toHaveBeenCalled();
@@ -374,7 +374,7 @@ describe("ChatInput dictation", () => {
 
 	it("a second click after an error starts a fresh session", async () => {
 		w.SpeechRecognition = FakeRecognition;
-		mount();
+		await mount();
 		await tick();
 		mic().click();
 		await tick();
@@ -402,7 +402,7 @@ describe("ChatInput dictation, the administrator's choice", () => {
 	for (const [dictationMode, shown] of cases) {
 		it(`mode ${dictationMode ?? "unset"}: ${shown ? "shown" : "hidden"}`, async () => {
 			w.SpeechRecognition = FakeRecognition;
-			mount({}, { dictationMode });
+			await mount({}, { dictationMode });
 			await tick();
 			expect(maybeMic() !== null).toBe(shown);
 		});
@@ -410,21 +410,21 @@ describe("ChatInput dictation, the administrator's choice", () => {
 
 	it("follows the server's own answer when it gives one (old yes with the legacy pair: both)", async () => {
 		w.SpeechRecognition = FakeRecognition;
-		mount({}, { dictationMode: "model", dictationBrowser: true });
+		await mount({}, { dictationMode: "model", dictationBrowser: true });
 		await tick();
 		expect(maybeMic()).not.toBeNull();
 	});
 
 	it("hides the browser button when the server says so, whatever the mode reads as", async () => {
 		w.SpeechRecognition = FakeRecognition;
-		mount({}, { dictationMode: "browser", dictationBrowser: false });
+		await mount({}, { dictationMode: "browser", dictationBrowser: false });
 		await tick();
 		expect(maybeMic()).toBeNull();
 	});
 
 	it("the transcription-model option leaves the microphone to the chat window's recorder", async () => {
 		w.SpeechRecognition = FakeRecognition;
-		mount({}, { dictationMode: "model", transcriptionEnabled: true });
+		await mount({}, { dictationMode: "model", transcriptionEnabled: true });
 		await tick();
 		expect(maybeMic()).toBeNull();
 	});

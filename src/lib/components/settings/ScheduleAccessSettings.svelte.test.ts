@@ -22,7 +22,7 @@ describe("ScheduleAccessSettings", () => {
 				return answer({ required: true, granted: true, active, chatSchedules: 2 });
 			})
 		);
-		const screen = render(ScheduleAccessSettings);
+		const screen = await render(ScheduleAccessSettings);
 		await expect.element(screen.getByText(/2 chat schedules use it/)).toBeVisible();
 		await expect.element(screen.getByText(/does not sign you out/)).toBeVisible();
 
@@ -30,7 +30,7 @@ describe("ScheduleAccessSettings", () => {
 
 		await expect
 			.element(screen.getByTestId("schedule-access-stopped"))
-			.toHaveTextContent("2 chat schedules were switched off");
+			.toMatchTextContent("2 chat schedules were switched off");
 		await expect
 			.element(screen.getByText(/Stopped\. Turning a chat schedule on again/))
 			.toBeVisible();
@@ -42,7 +42,7 @@ describe("ScheduleAccessSettings", () => {
 			"fetch",
 			vi.fn(async () => answer({ required: true, granted: false, active: false, chatSchedules: 0 }))
 		);
-		const screen = render(ScheduleAccessSettings);
+		const screen = await render(ScheduleAccessSettings);
 		await expect.element(screen.getByText(/ask your administrator/)).toBeVisible();
 		expect(screen.getByTestId("schedule-access-stop").elements()).toHaveLength(0);
 	});
@@ -54,7 +54,7 @@ describe("ScheduleAccessSettings", () => {
 				answer({ required: false, granted: false, active: false, chatSchedules: 0 })
 			)
 		);
-		const screen = render(ScheduleAccessSettings);
+		const screen = await render(ScheduleAccessSettings);
 		await new Promise((r) => setTimeout(r, 100));
 		expect(screen.getByTestId("schedule-access").elements()).toHaveLength(0);
 	});

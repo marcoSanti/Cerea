@@ -25,7 +25,7 @@ function routedMessage(): Message {
 
 describe("renderWithApp", () => {
 	it("mounts ChatMessage and renders assistant content", async () => {
-		const screen = renderWithApp(ChatMessage, {
+		const screen = await renderWithApp(ChatMessage, {
 			message: message("assistant", "The capital of France is Paris."),
 		});
 
@@ -36,7 +36,7 @@ describe("renderWithApp", () => {
 	});
 
 	it("renders user content", async () => {
-		const screen = renderWithApp(ChatMessage, {
+		const screen = await renderWithApp(ChatMessage, {
 			message: message("user", "What is the capital of France?"),
 		});
 
@@ -44,7 +44,7 @@ describe("renderWithApp", () => {
 	});
 
 	it("upgrades markdown from the escaped first paint", async () => {
-		const screen = renderWithApp(ChatMessage, {
+		const screen = await renderWithApp(ChatMessage, {
 			message: message("assistant", "The capital of France is **Paris**."),
 		});
 
@@ -56,7 +56,7 @@ describe("renderWithApp", () => {
 	});
 
 	it("lets a test override page state for its own scenario", async () => {
-		const screen = renderWithApp(
+		const screen = await renderWithApp(
 			ChatMessage,
 			{
 				message: message("user", "Here is an attachment", {
@@ -76,7 +76,7 @@ describe("renderWithApp", () => {
 	});
 
 	it("renders the model a gateway reports having used", async () => {
-		const screen = renderWithApp(ChatMessage, { message: routedMessage() });
+		const screen = await renderWithApp(ChatMessage, { message: routedMessage() });
 
 		await expect.element(screen.getByText("default", { exact: true })).toBeInTheDocument();
 		await expect
@@ -85,7 +85,7 @@ describe("renderWithApp", () => {
 	});
 
 	it("exposes the $app/navigation spies without navigating", async () => {
-		renderWithApp(ChatMessage, { message: message("assistant", "hello") });
+		await renderWithApp(ChatMessage, { message: message("assistant", "hello") });
 
 		expect(appNavigation().goto).not.toHaveBeenCalled();
 	});

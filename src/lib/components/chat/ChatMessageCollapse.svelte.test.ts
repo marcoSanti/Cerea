@@ -10,7 +10,7 @@ const mount = (content: string) =>
 
 describe("a long user message", () => {
 	it("is folded behind Show more, and Show less folds it back", async () => {
-		const view = mount(Array.from({ length: 60 }, (_, i) => `line ${i + 1}`).join("\n"));
+		const view = await mount(Array.from({ length: 60 }, (_, i) => `line ${i + 1}`).join("\n"));
 		const more = view.getByRole("button", { name: "Show more" });
 		await expect.element(more).toBeVisible();
 		await more.click();
@@ -20,7 +20,7 @@ describe("a long user message", () => {
 	});
 
 	it("a short one has no toggle", async () => {
-		const view = mount("just a question");
+		const view = await mount("just a question");
 		await expect.element(view.getByText("just a question")).toBeVisible();
 		expect(view.baseElement.querySelector("button[aria-expanded]")).toBeNull();
 	});

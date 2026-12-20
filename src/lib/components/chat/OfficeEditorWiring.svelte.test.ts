@@ -132,7 +132,7 @@ afterEach(() => {
 
 describe("FileArtifactView with an Office editor connected", () => {
 	it("opens the user's own Word file for reading first, and edits after the Edit button", async () => {
-		const screen = render(FileArtifactView, {
+		const screen = await render(FileArtifactView, {
 			version: VERSION,
 			conversationId: "c1",
 			editable: true,
@@ -168,7 +168,7 @@ describe("FileArtifactView with an Office editor connected", () => {
 	});
 
 	it("offers Full and Text view only, no reading-first checkbox, in reading and in editing", async () => {
-		const screen = render(FileArtifactView, {
+		const screen = await render(FileArtifactView, {
 			version: VERSION,
 			conversationId: "c1",
 			editable: true,
@@ -191,7 +191,7 @@ describe("FileArtifactView with an Office editor connected", () => {
 	});
 
 	it("remembers the text view, and an older stored choice opens the full editor for reading", async () => {
-		const first = render(FileArtifactView, {
+		const first = await render(FileArtifactView, {
 			version: VERSION,
 			conversationId: "c1",
 			editable: true,
@@ -202,7 +202,7 @@ describe("FileArtifactView with an Office editor connected", () => {
 		expect(sessions[1].body).toMatchObject({ mobile: true });
 		first.unmount();
 		sessions = [];
-		const second = render(FileArtifactView, {
+		const second = await render(FileArtifactView, {
 			version: VERSION,
 			conversationId: "c1",
 			editable: true,
@@ -218,7 +218,7 @@ describe("FileArtifactView with an Office editor connected", () => {
 			}
 		}
 		sessions = [];
-		render(FileArtifactView, {
+		await render(FileArtifactView, {
 			version: VERSION,
 			conversationId: "c1",
 			editable: true,
@@ -229,7 +229,7 @@ describe("FileArtifactView with an Office editor connected", () => {
 	});
 
 	it("reopens in the view that is already chosen when it is clicked again (the way back)", async () => {
-		const screen = render(FileArtifactView, {
+		const screen = await render(FileArtifactView, {
 			version: VERSION,
 			conversationId: "c1",
 			editable: true,
@@ -256,7 +256,7 @@ describe("FileArtifactView with an Office editor connected", () => {
 
 	it("the text view's own desktop-mode button switches to Full instead of reloading the page", async () => {
 		localStorage.setItem("asc-force-editor-type", "desktop");
-		const screen = render(FileArtifactView, {
+		const screen = await render(FileArtifactView, {
 			version: VERSION,
 			conversationId: "c1",
 			editable: true,
@@ -284,7 +284,7 @@ describe("FileArtifactView with an Office editor connected", () => {
 
 	it("keeps the phone editor as it is: no bar, its own reading view, asked to edit", async () => {
 		setPhone(true);
-		const screen = render(FileArtifactView, {
+		const screen = await render(FileArtifactView, {
 			version: VERSION,
 			conversationId: "c1",
 			editable: true,
@@ -298,7 +298,7 @@ describe("FileArtifactView with an Office editor connected", () => {
 	});
 
 	it("asks to view, and says so, for an older version", async () => {
-		const screen = render(FileArtifactView, {
+		const screen = await render(FileArtifactView, {
 			version: VERSION,
 			conversationId: "c1",
 			editable: false,
@@ -314,7 +314,7 @@ describe("FileArtifactView with an Office editor connected", () => {
 	});
 
 	it("leaves a file that is not the user's own (a shared link, a read-only view) as a preview", async () => {
-		const screen = render(FileArtifactView, {
+		const screen = await render(FileArtifactView, {
 			version: VERSION,
 			conversationId: "c1",
 			editable: false,
@@ -327,7 +327,7 @@ describe("FileArtifactView with an Office editor connected", () => {
 
 	it("changes nothing when no editor is connected", async () => {
 		state.data = { euroOfficeEnabled: false };
-		render(FileArtifactView, {
+		await render(FileArtifactView, {
 			version: VERSION,
 			conversationId: "c1",
 			editable: true,
@@ -340,7 +340,7 @@ describe("FileArtifactView with an Office editor connected", () => {
 
 	it("falls back to the preview, with a line saying so, when the server cannot open it", async () => {
 		sessionStatus = 503;
-		const screen = render(FileArtifactView, {
+		const screen = await render(FileArtifactView, {
 			version: VERSION,
 			conversationId: "c1",
 			editable: true,
@@ -352,7 +352,7 @@ describe("FileArtifactView with an Office editor connected", () => {
 	});
 
 	it("says so when the sign-in ends while the editor is open, and leaves the editor alone", async () => {
-		const screen = render(FileArtifactView, {
+		const screen = await render(FileArtifactView, {
 			version: VERSION,
 			conversationId: "c1",
 			editable: true,
@@ -371,7 +371,7 @@ describe("FileArtifactView with an Office editor connected", () => {
 
 	it("says that the assistant's edit is kept when the version is the user's save made alongside it", async () => {
 		sessionKeptBoth = true;
-		const screen = render(FileArtifactView, {
+		const screen = await render(FileArtifactView, {
 			version: VERSION,
 			conversationId: "c1",
 			editable: true,
@@ -381,7 +381,7 @@ describe("FileArtifactView with an Office editor connected", () => {
 	});
 
 	it("closes the editor when the pane goes away", async () => {
-		const screen = render(FileArtifactView, {
+		const screen = await render(FileArtifactView, {
 			version: VERSION,
 			conversationId: "c1",
 			editable: true,
@@ -405,7 +405,7 @@ describe("the user and the assistant take turns on the file (ADR 0135)", () => {
 		});
 
 	it("a user who is editing goes to reading with a note when the assistant takes the file, and edits again when it is done", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await screen.getByTestId("office-editor-edit").click();
 		await expect
 			.element(screen.getByTestId("office-editor"))
@@ -440,7 +440,7 @@ describe("the user and the assistant take turns on the file (ADR 0135)", () => {
 	});
 
 	it("a pane that was only reading says so but is not reloaded, and stays reading after", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await expect
 			.element(screen.getByTestId("office-editor"))
 			.toHaveAttribute("data-phase", "ready");
@@ -461,14 +461,14 @@ describe("the user and the assistant take turns on the file (ADR 0135)", () => {
 
 	it("a pane opened while the assistant has the file shows the note and no way to edit yet", async () => {
 		assistantWorking = true;
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByTestId("office-editor-assistant-working")).toBeVisible();
 		await expect.element(screen.getByTestId("office-editor-edit")).toBeDisabled();
 	});
 
 	it("a phone's editor goes to reading and back, by itself", async () => {
 		setPhone(true);
-		const screen = mount();
+		const screen = await mount();
 		await expect
 			.element(screen.getByTestId("office-editor"))
 			.toHaveAttribute("data-phase", "ready");

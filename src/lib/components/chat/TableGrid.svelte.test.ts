@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { render } from "vitest-browser-svelte";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 import TableGrid from "./TableGrid.svelte";
 
 const wide = (cols: number) =>
@@ -10,7 +10,7 @@ const wide = (cols: number) =>
 describe("TableGrid on a narrow panel", () => {
 	it("scrolls sideways, fades the right edge, and pins the first column", async () => {
 		await page.viewport(390, 700);
-		const screen = render(TableGrid, { content: wide(8) });
+		const screen = await render(TableGrid, { content: wide(8) });
 		await expect.element(screen.getByTestId("table-fade-right")).toBeInTheDocument();
 		expect(screen.container.querySelector('[data-testid="table-fade-left"]')).toBeNull();
 		const first = screen.container.querySelector("tbody td");
@@ -24,13 +24,13 @@ describe("TableGrid on a narrow panel", () => {
 
 	it("shows no fade when the table fits", async () => {
 		await page.viewport(1200, 700);
-		const screen = render(TableGrid, { content: "A,B\n1,2\n" });
+		const screen = await render(TableGrid, { content: "A,B\n1,2\n" });
 		expect(screen.container.querySelector('[data-testid="table-fade-right"]')).toBeNull();
 	});
 
 	it("keeps the wide table inside its panel: the scroller is the table's own and cells wrap", async () => {
 		await page.viewport(390, 700);
-		const screen = render(TableGrid, { content: wide(8) });
+		const screen = await render(TableGrid, { content: wide(8) });
 		const grid = screen.container.querySelector('[data-testid="table-grid"]') as HTMLElement;
 		const scroller = screen.container.querySelector(
 			'[data-testid="table-scroller"]'
@@ -50,20 +50,24 @@ describe("TableGrid hand editing", () => {
 
 	it("offers Edit only when a save is wired and the table is not held", async () => {
 		await page.viewport(1200, 700);
-		const none = render(TableGrid, { content: csv });
+		const none = await render(TableGrid, { content: csv });
 		expect(none.container.querySelector('[data-testid="table-edit"]')).toBeNull();
 		none.unmount();
-		const wired = render(TableGrid, { content: csv, onsave: async () => {} });
+		const wired = await render(TableGrid, { content: csv, onsave: async () => {} });
 		await expect.element(wired.getByTestId("table-edit")).toBeEnabled();
 		wired.unmount();
-		const busy = render(TableGrid, { content: csv, onsave: async () => {}, editDisabled: true });
+		const busy = await render(TableGrid, {
+			content: csv,
+			onsave: async () => {},
+			editDisabled: true,
+		});
 		await expect.element(busy.getByTestId("table-edit")).toBeDisabled();
 	});
 
 	it("edits a cell, adds and deletes a row, and saves the whole table once with one session id", async () => {
 		await page.viewport(1200, 700);
 		const saves: Array<[string, string]> = [];
-		const screen = render(TableGrid, {
+		const screen = await render(TableGrid, {
 			content: csv,
 			onsave: async (c: string, s: string) => void saves.push([c, s]),
 		});
@@ -85,7 +89,7 @@ describe("TableGrid hand editing", () => {
 	it("saves nothing when nothing changed, and asks before discarding changes", async () => {
 		await page.viewport(1200, 700);
 		const saves: string[] = [];
-		const screen = render(TableGrid, {
+		const screen = await render(TableGrid, {
 			content: csv,
 			onsave: async (c: string) => void saves.push(c),
 		});
@@ -105,7 +109,7 @@ describe("TableGrid hand editing", () => {
 
 	it("keeps the editor open with its changes when the save fails", async () => {
 		await page.viewport(1200, 700);
-		const screen = render(TableGrid, {
+		const screen = await render(TableGrid, {
 			content: csv,
 			onsave: async () => {
 				throw new Error("down");
@@ -121,7 +125,7 @@ describe("TableGrid hand editing", () => {
 	it("saves what was typed and goes read-only when the assistant takes the table", async () => {
 		await page.viewport(1200, 700);
 		const saves: string[] = [];
-		const screen = render(TableGrid, {
+		const screen = await render(TableGrid, {
 			content: csv,
 			onsave: async (c: string) => void saves.push(c),
 			locked: false,

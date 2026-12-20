@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { writable } from "svelte/store";
-import { page as browserPage } from "@vitest/browser/context";
+import { page as browserPage } from "vitest/browser";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
 import AgentComposer from "./AgentComposer.svelte";
 import { get } from "svelte/store";
@@ -82,7 +82,7 @@ for (const [label, width] of [
 	describe(`AgentComposer steering (${label})`, () => {
 		it("keeps Send beside Stop while a turn runs, and a prompt steers it", async () => {
 			await browserPage.viewport(width, 800);
-			const screen = mount(true);
+			const screen = await mount(true);
 			await expect.element(screen.getByRole("button", { name: "Stop generating" })).toBeVisible();
 			const send = screen.getByRole("button", { name: "Send message" });
 			await expect.element(send).toBeDisabled();
@@ -98,7 +98,7 @@ for (const [label, width] of [
 
 		it("offers no chevron, and no Stop, when idle", async () => {
 			await browserPage.viewport(width, 800);
-			const screen = mount(false);
+			const screen = await mount(false);
 			await expect.element(screen.getByRole("button", { name: "Send message" })).toBeVisible();
 			expect(screen.getByRole("button", { name: "Stop generating" }).elements()).toHaveLength(0);
 			expect(screen.getByRole("button", { name: "More ways to send" }).elements()).toHaveLength(0);
@@ -113,7 +113,7 @@ for (const [label, width] of [
 						land = resolve;
 					})
 			);
-			const screen = mount(false);
+			const screen = await mount(false);
 			const box = screen.getByPlaceholder("Follow up with the agent…");
 			await box.fill("first message");
 			await screen.getByRole("button", { name: "Send message" }).click();
@@ -130,7 +130,7 @@ for (const [label, width] of [
 
 		it("still refuses a slash command while a turn runs, on Send and on Stop and send", async () => {
 			await browserPage.viewport(width, 800);
-			const screen = mount(true);
+			const screen = await mount(true);
 			await screen.getByPlaceholder("Follow up with the agent…").fill("/new");
 			await screen.getByRole("button", { name: "More ways to send" }).click();
 			await screen.getByRole("menuitem", { name: "Stop and send" }).click();
@@ -146,7 +146,7 @@ for (const [label, width] of [
 
 		it("shows Stop alone when the backend cannot fold a mid-turn prompt", async () => {
 			await browserPage.viewport(width, 800);
-			const screen = mount(true, false);
+			const screen = await mount(true, false);
 			await expect.element(screen.getByRole("button", { name: "Stop generating" })).toBeVisible();
 			expect(screen.getByRole("button", { name: "Send message" }).elements()).toHaveLength(0);
 			expect(screen.getByRole("button", { name: "More ways to send" }).elements()).toHaveLength(0);
@@ -154,7 +154,7 @@ for (const [label, width] of [
 
 		it("Stop and send stops first, then sends, in that order", async () => {
 			await browserPage.viewport(width, 800);
-			const screen = mount(true);
+			const screen = await mount(true);
 			await screen.getByPlaceholder("Follow up with the agent…").fill("new direction");
 			await screen.getByRole("button", { name: "More ways to send" }).click();
 			await screen.getByRole("menuitem", { name: "Stop and send" }).click();
@@ -168,7 +168,7 @@ for (const [label, width] of [
 				calls.push("stop");
 				return false;
 			});
-			const screen = mount(true);
+			const screen = await mount(true);
 			await screen.getByPlaceholder("Follow up with the agent…").fill("new direction");
 			await screen.getByRole("button", { name: "More ways to send" }).click();
 			await screen.getByRole("menuitem", { name: "Stop and send" }).click();
@@ -185,7 +185,7 @@ for (const [label, width] of [
 describe("AgentComposer image attachments", () => {
 	it("offers Add image(s) when the session's model takes images", async () => {
 		await browserPage.viewport(1200, 800);
-		const screen = mount(true, true, { modelIsMultimodal: true });
+		const screen = await mount(true, true, { modelIsMultimodal: true });
 		await screen.getByRole("button", { name: "Add attachment" }).click();
 		await expect.element(screen.getByRole("menuitem", { name: "Add image(s)" })).toBeVisible();
 		await expect.element(screen.getByRole("menuitem", { name: "Add file" })).toBeVisible();
@@ -193,7 +193,7 @@ describe("AgentComposer image attachments", () => {
 
 	it("hides Add image(s) for a model that says nothing about images", async () => {
 		await browserPage.viewport(1200, 800);
-		const screen = mount(true, true, { modelIsMultimodal: false });
+		const screen = await mount(true, true, { modelIsMultimodal: false });
 		await screen.getByRole("button", { name: "Add attachment" }).click();
 		await expect.element(screen.getByRole("menuitem", { name: "Add file" })).toBeVisible();
 		expect(screen.getByRole("menuitem", { name: "Add image(s)" }).elements()).toHaveLength(0);
@@ -201,7 +201,7 @@ describe("AgentComposer image attachments", () => {
 
 	it("keeps a pasted screenshot as a chip, and drops what the allowlist refuses", async () => {
 		await browserPage.viewport(1200, 800);
-		const screen = mount(true, true, { modelIsMultimodal: true });
+		const screen = await mount(true, true, { modelIsMultimodal: true });
 
 		const target = screen.getByPlaceholder("Follow up with the agent…").element() as HTMLElement;
 		const dt = new DataTransfer();
@@ -231,7 +231,7 @@ describe("AgentComposer image attachments", () => {
 describe("AgentComposer file drag and drop", () => {
 	it("swaps the input for the dropzone while files drag over, and a drop becomes a chip", async () => {
 		await browserPage.viewport(1200, 800);
-		const screen = mount(true, true, { modelIsMultimodal: true });
+		const screen = await mount(true, true, { modelIsMultimodal: true });
 
 		// The dragenter fires on the textarea and bubbles to the window
 		// handler, exactly as a real drag does.
@@ -262,7 +262,7 @@ describe("AgentComposer file drag and drop", () => {
 
 	it("offers no dropzone when the session accepts no files", async () => {
 		await browserPage.viewport(1200, 800);
-		const screen = mount(true);
+		const screen = await mount(true);
 		const target = screen.getByPlaceholder("Follow up with the agent…").element() as HTMLElement;
 		target.dispatchEvent(new DragEvent("dragenter", { bubbles: true }));
 		expect(document.body.querySelector("#dropzone")).toBeNull();
@@ -274,18 +274,18 @@ describe("AgentComposer models failure reason", () => {
 	it("shows the reason when the failure text is clicked", async () => {
 		await browserPage.viewport(1200, 800);
 		const reason = "Mistral Vibe returned 401: invalid API key";
-		const screen = mount(false, true, { modelsFailure: reason });
+		const screen = await mount(false, true, { modelsFailure: reason });
 		const failure = screen.getByRole("button", { name: "Could not load models" });
 		await expect.element(failure).toBeVisible();
 		expect(screen.getByRole("note").elements()).toHaveLength(0);
 
 		await failure.click();
-		await expect.element(screen.getByRole("note")).toHaveTextContent(reason);
+		await expect.element(screen.getByRole("note")).toMatchTextContent(reason);
 	});
 
 	it("caps a long reason at 300 characters", async () => {
 		await browserPage.viewport(1200, 800);
-		const screen = mount(false, true, { modelsFailure: "x".repeat(500) });
+		const screen = await mount(false, true, { modelsFailure: "x".repeat(500) });
 		await screen.getByRole("button", { name: "Could not load models" }).click();
 		await expect.element(screen.getByRole("note")).toBeVisible();
 		const shown = document.querySelector('[role="note"] p')?.textContent ?? "";

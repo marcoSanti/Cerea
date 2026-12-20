@@ -1,7 +1,7 @@
 import ChatInput from "./ChatInput.svelte";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
-import { page as browserPage } from "@vitest/browser/context";
+import { page as browserPage } from "vitest/browser";
 import { tick } from "svelte";
 import { writable } from "svelte/store";
 
@@ -34,7 +34,7 @@ function mount(draftKey: string, onsubmit: () => void = () => {}) {
 const boxValue = (screen: { container: HTMLElement }): string | undefined =>
 	screen.container.querySelector("textarea")?.value;
 
-async function fill(screen: ReturnType<typeof mount>, text: string) {
+async function fill(screen: Awaited<ReturnType<typeof mount>>, text: string) {
 	await screen.getByPlaceholder("Ask anything").fill(text);
 	// Let the binding and the persistence effect settle before unmounting.
 	await tick();
@@ -78,25 +78,25 @@ for (const [label, width] of [
 	describe(`ChatInput draft persistence (${label})`, () => {
 		it("a typed draft survives a reload", async () => {
 			await browserPage.viewport(width, 800);
-			const first = track(mount(KEY_A));
+			const first = track(await mount(KEY_A));
 			await fill(first, "unsent half-thought");
 			// Unmounting flushes the debounced write, like a reload or a
 			// navigation away mid-debounce would.
 			drop(first);
 
-			const second = track(mount(KEY_A));
+			const second = track(await mount(KEY_A));
 			await vi.waitFor(() => expect(boxValue(second)).toBe("unsent half-thought"));
 		});
 
 		it("a landed send clears the draft, so a reload stays empty", async () => {
 			await browserPage.viewport(width, 800);
 			const onsubmit = vi.fn();
-			const first = track(mount(KEY_A, onsubmit));
+			const first = track(await mount(KEY_A, onsubmit));
 			await fill(first, "ready to send");
 			drop(first);
 			expect(localStorage.getItem(KEY_A)).toBe("ready to send");
 
-			const second = track(mount(KEY_A, onsubmit));
+			const second = track(await mount(KEY_A, onsubmit));
 			await vi.waitFor(() => expect(boxValue(second)).toBe("ready to send"));
 			const box = second.container.querySelector("textarea");
 			if (!box) throw new Error("no composer textarea");
@@ -107,7 +107,7 @@ for (const [label, width] of [
 			await vi.waitFor(() => expect(localStorage.getItem(KEY_A)).toBeNull());
 			drop(second);
 
-			const third = track(mount(KEY_A));
+			const third = track(await mount(KEY_A));
 			await tick();
 			expect(boxValue(third)).toBe("");
 		});
@@ -117,7 +117,7 @@ for (const [label, width] of [
 			// onsubmit fires but the parent never clears: the send did not
 			// land, and the text must survive.
 			const onsubmit = vi.fn();
-			const first = track(mount(KEY_A, onsubmit));
+			const first = track(await mount(KEY_A, onsubmit));
 			await fill(first, "still mine");
 			const box = first.container.querySelector("textarea");
 			if (!box) throw new Error("no composer textarea");
@@ -126,13 +126,13 @@ for (const [label, width] of [
 			await vi.waitFor(() => expect(boxValue(first)).toBe("still mine"));
 			drop(first);
 
-			const second = track(mount(KEY_A));
+			const second = track(await mount(KEY_A));
 			await vi.waitFor(() => expect(boxValue(second)).toBe("still mine"));
 		});
 
 		it("switching conversations swaps drafts, keeping each one", async () => {
 			await browserPage.viewport(width, 800);
-			const screen = track(mount(KEY_A));
+			const screen = track(await mount(KEY_A));
 			await fill(screen, "draft for A");
 			await screen.rerender({ draftKey: KEY_B, placeholder: "Ask anything" });
 			await vi.waitFor(() => expect(boxValue(screen)).toBe(""));
@@ -149,7 +149,7 @@ for (const [label, width] of [
 			await browserPage.viewport(width, 800);
 			localStorage.setItem(KEY_A, "stored draft");
 			const screen = track(
-				renderWithApp(
+				await renderWithApp(
 					ChatInput,
 					{ draftKey: KEY_A, placeholder: "Ask anything", value: "shared prompt" },
 					{
@@ -170,7 +170,7 @@ for (const [label, width] of [
 			const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
 				throw new DOMException("quota exceeded", "QuotaExceededError");
 			});
-			const screen = track(mount(KEY_A));
+			const screen = track(await mount(KEY_A));
 			// Typing, sending and remounting all keep working; only the
 			// restore is lost.
 			await fill(screen, "typing through the quota error");
@@ -178,7 +178,7 @@ for (const [label, width] of [
 			drop(screen);
 			setItem.mockRestore();
 
-			const second = track(mount(KEY_A));
+			const second = track(await mount(KEY_A));
 			await tick();
 			expect(boxValue(second)).toBe("");
 			await fill(second, "works again");
@@ -187,12 +187,12 @@ for (const [label, width] of [
 
 		it("a sign-out in another tab clears this tab's matching draft", async () => {
 			await browserPage.viewport(width, 800);
-			const screen = track(mount(KEY_A));
+			const screen = track(await mount(KEY_A));
 			await fill(screen, "tab A draft");
 			drop(screen);
 			expect(localStorage.getItem(KEY_A)).toBe("tab A draft");
 
-			const reopened = track(mount(KEY_A));
+			const reopened = track(await mount(KEY_A));
 			await vi.waitFor(() => expect(boxValue(reopened)).toBe("tab A draft"));
 			// The other tab signed out: the key is removed there, and this
 			// tab hears about it through the storage event.
@@ -206,7 +206,7 @@ for (const [label, width] of [
 		it("keeps this tab's newer typing when another tab signs out", async () => {
 			await browserPage.viewport(width, 800);
 			localStorage.setItem(KEY_A, "stale draft");
-			const screen = track(mount(KEY_A));
+			const screen = track(await mount(KEY_A));
 			await vi.waitFor(() => expect(boxValue(screen)).toBe("stale draft"));
 			// Typing after the other tab's sign-out must survive the event.
 			await fill(screen, "fresh typing here");

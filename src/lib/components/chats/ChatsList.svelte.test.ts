@@ -86,7 +86,7 @@ describe("ChatsList delete", () => {
 			{ id: "a1", title: "Budget talk", updatedAt: new Date() },
 			{ id: "a2", title: "Trip plan", updatedAt: new Date() },
 		]);
-		renderWithApp(ChatsList, {} as never, {
+		await renderWithApp(ChatsList, {} as never, {
 			context: new Map<unknown, unknown>([[CONVERSATIONS_CONTEXT_KEY, convsStore]]),
 		});
 		await vi.waitFor(() => expect(text()).toContain("Budget talk"));
@@ -125,7 +125,7 @@ describe("ChatsList delete", () => {
 					: new Response(superjson.stringify({ conversations: many, hasMore: false }))
 			)
 		);
-		renderWithApp(ChatsList, {} as never);
+		await renderWithApp(ChatsList, {} as never);
 		await vi.waitFor(() => expect(text()).toContain("Chat number 59"));
 
 		const bar = document.body.querySelector('[data-testid="chats-search-bar"]') as HTMLElement;
@@ -141,7 +141,7 @@ describe("ChatsList delete", () => {
 	});
 
 	it("leaves the row alone when the confirmation is cancelled", async () => {
-		renderWithApp(ChatsList, {} as never);
+		await renderWithApp(ChatsList, {} as never);
 		await vi.waitFor(() => expect(text()).toContain("Budget talk"));
 
 		(await menuItem("Budget talk", "Delete")).click();
@@ -172,7 +172,7 @@ describe("ChatsList tabs", () => {
 					: new Response(superjson.stringify({ conversations: ROWS, hasMore: false }))
 			)
 		);
-		renderWithApp(ChatsList, {} as never);
+		await renderWithApp(ChatsList, {} as never);
 		await vi.waitFor(() => expect(text()).toContain("Budget talk"));
 		const tabs = [...document.body.querySelectorAll('nav[aria-label="Chats sections"] a')];
 		expect(tabs.map((a) => a.textContent?.trim())).toEqual(["Chats", "Artifacts", "Archived"]);
@@ -213,7 +213,7 @@ describe("ChatsList tabs", () => {
 				return new Response(superjson.stringify({ conversations: ROWS, hasMore: false }));
 			})
 		);
-		renderWithApp(ChatsList, {} as never, { page: { url: "/chats?tab=artifacts" } });
+		await renderWithApp(ChatsList, {} as never, { page: { url: "/chats?tab=artifacts" } });
 		await vi.waitFor(() => expect(text()).toContain("plan.pdf"));
 		expect(asked[0]).toContain("project=none");
 		expect(document.body.querySelector('[data-testid="chats-list"]')).toBeNull();
@@ -268,7 +268,7 @@ describe("ChatsList archive", () => {
 			{ id: "a1", title: "Budget talk", updatedAt: new Date() },
 			{ id: "a2", title: "Trip plan", updatedAt: new Date() },
 		]);
-		renderWithApp(ChatsList, {} as never, {
+		await renderWithApp(ChatsList, {} as never, {
 			context: new Map<unknown, unknown>([[CONVERSATIONS_CONTEXT_KEY, convsStore]]),
 		});
 		await vi.waitFor(() => expect(text()).toContain("Budget talk"));
@@ -284,7 +284,7 @@ describe("ChatsList archive", () => {
 	});
 
 	it("?tab=archived lists archived chats with Unarchive and Delete, and no Archive", async () => {
-		renderWithApp(ChatsList, {} as never, { page: { url: "/chats?tab=archived" } });
+		await renderWithApp(ChatsList, {} as never, { page: { url: "/chats?tab=archived" } });
 		await vi.waitFor(() => expect(text()).toContain("Budget talk"));
 		expect(listUrls[0]).toContain("archived=1");
 		expect(text()).toContain("Archived chats");
@@ -299,7 +299,7 @@ describe("ChatsList archive", () => {
 	});
 
 	it("Unarchive sends { archived: false } and takes the row out of the Archived tab", async () => {
-		renderWithApp(ChatsList, {} as never, { page: { url: "/chats?tab=archived" } });
+		await renderWithApp(ChatsList, {} as never, { page: { url: "/chats?tab=archived" } });
 		await vi.waitFor(() => expect(text()).toContain("Budget talk"));
 		(await menuItem("Budget talk", "Unarchive")).click();
 		await vi.waitFor(() => expect(calls).toHaveLength(1));

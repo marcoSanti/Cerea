@@ -1,6 +1,6 @@
 import LocalAgentConnectors from "./LocalAgentConnectors.svelte";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("$env/dynamic/public", () => ({ env: { PUBLIC_APP_NAME: "chat-ui" } }));
@@ -55,7 +55,7 @@ function stub(over: Record<string, unknown> = {}) {
 describe("Resources -> Agents: the one list of connectors your agents may use", () => {
 	it("shows each connector's title and own description, and a computer's servers under its name", async () => {
 		stub();
-		renderWithApp(LocalAgentConnectors, {});
+		await renderWithApp(LocalAgentConnectors, {});
 		await expect
 			.element(page.getByRole("heading", { name: "Connectors your agents may use" }))
 			.toBeVisible();
@@ -64,17 +64,17 @@ describe("Resources -> Agents: the one list of connectors your agents may use", 
 		await expect.element(page.getByTestId("local-agent-connector:k")).not.toBeChecked();
 		await expect
 			.element(page.getByTestId("local-agents-computer-d1"))
-			.toHaveTextContent("On Work laptop");
+			.toMatchTextContent("On Work laptop");
 		await expect
 			.element(page.getByTestId("local-agents-computer-d1"))
-			.toHaveTextContent("Infomaniak Calendar");
+			.toMatchTextContent("Infomaniak Calendar");
 		await expect.element(page.getByText("(calendar)")).toBeVisible();
 		await expect.element(page.getByTestId("local-agent-local:d1:calendar")).not.toBeChecked();
 	});
 
 	it("saves a computer's server with the same list", async () => {
 		stub();
-		renderWithApp(LocalAgentConnectors, {});
+		await renderWithApp(LocalAgentConnectors, {});
 		await page.getByTestId("local-agent-local:d1:calendar").click();
 		expect(JSON.parse(calls[0].body ?? "{}")).toEqual({
 			keys: ["connector:g", "local:d1:calendar"],
@@ -83,7 +83,7 @@ describe("Resources -> Agents: the one list of connectors your agents may use", 
 
 	it("has the apps-on-my-computers switch on by default, and saves it alone", async () => {
 		stub();
-		renderWithApp(LocalAgentConnectors, {});
+		await renderWithApp(LocalAgentConnectors, {});
 		const toggle = page.getByTestId("local-agents-apps-too");
 		await expect.element(toggle).toBeChecked();
 		await expect

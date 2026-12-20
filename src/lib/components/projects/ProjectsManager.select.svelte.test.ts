@@ -49,7 +49,7 @@ describe("Projects list selection", () => {
 				});
 			})
 		);
-		renderWithApp(ProjectsManager, {} as never);
+		await renderWithApp(ProjectsManager, {} as never);
 		await vi.waitFor(() => expect(text()).toContain("Alpha"));
 		byTestId("projects-select").click();
 		await vi.waitFor(() =>

@@ -32,12 +32,12 @@ const wakeButton = (baseElement: HTMLElement) =>
 	baseElement.querySelector<HTMLButtonElement>('button[aria-label="Check now"]') ?? undefined;
 
 describe("the wait pill", () => {
-	it("counts down to the deadline", () => {
-		expect(mount().baseElement.textContent).toContain("resumes in");
+	it("counts down to the deadline", async () => {
+		expect((await mount()).baseElement.textContent).toContain("resumes in");
 	});
 
 	it("asks the server to cut the wait short when the user checks now", async () => {
-		const { baseElement } = mount();
+		const { baseElement } = await mount();
 
 		wakeButton(baseElement)?.click();
 
@@ -47,7 +47,7 @@ describe("the wait pill", () => {
 	});
 
 	it("stops counting down once the wake is accepted", async () => {
-		const { baseElement } = mount();
+		const { baseElement } = await mount();
 
 		wakeButton(baseElement)?.click();
 
@@ -60,7 +60,7 @@ describe("the wait pill", () => {
 
 	it("puts the countdown back when the request fails, since the timer still stands", async () => {
 		respond = () => new Response("{}", { status: 500 });
-		const { baseElement } = mount();
+		const { baseElement } = await mount();
 
 		wakeButton(baseElement)?.click();
 
@@ -69,12 +69,12 @@ describe("the wait pill", () => {
 		expect(wakeButton(baseElement)).toBeDefined();
 	});
 
-	it("offers no wake on a read-only view of someone else's chat", () => {
-		expect(wakeButton(mount({ canWake: false }).baseElement)).toBeUndefined();
+	it("offers no wake on a read-only view of someone else's chat", async () => {
+		expect(wakeButton((await mount({ canWake: false })).baseElement)).toBeUndefined();
 	});
 
-	it("offers no wake once the deadline is long past and a sweep owns the turn", () => {
-		const { baseElement } = mount({ until: Date.now() - 60_000 });
+	it("offers no wake once the deadline is long past and a sweep owns the turn", async () => {
+		const { baseElement } = await mount({ until: Date.now() - 60_000 });
 		expect(baseElement.textContent).toContain("running late");
 		expect(wakeButton(baseElement)).toBeUndefined();
 	});

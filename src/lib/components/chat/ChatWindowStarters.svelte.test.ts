@@ -2,7 +2,7 @@ import ChatWindow from "./ChatWindow.svelte";
 import { renderWithApp } from "../__tests__/renderWithApp";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { writable } from "svelte/store";
-import { page as browserPage } from "@vitest/browser/context";
+import { page as browserPage } from "vitest/browser";
 import { CONVERSATIONS_CONTEXT_KEY } from "$lib/stores/conversations.svelte";
 import { sidePane } from "$lib/stores/sidePane.svelte";
 
@@ -92,21 +92,21 @@ const mount = (starterSuggestionsEnabled: boolean | undefined) =>
 describe("starter suggestions on the new-chat screen", () => {
 	it("shows the chips on a desktop when the administrator's switch is on", async () => {
 		await setViewport(1280, 800);
-		const screen = mount(true);
+		const screen = await mount(true);
 		await expect.element(screen.getByTestId("starters")).toBeVisible();
 		screen.unmount();
 	});
 
 	it("shows nothing, and leaves no gap, on a desktop when the switch is off", async () => {
 		await setViewport(1280, 800);
-		const screen = mount(false);
+		const screen = await mount(false);
 		expect(await screen.getByTestId("starters").elements()).toHaveLength(0);
 		screen.unmount();
 	});
 
 	it("never shows them on a phone, even with the switch on", async () => {
 		await setViewport(390, 844);
-		const screen = mount(true);
+		const screen = await mount(true);
 		expect(await screen.getByTestId("starters").elements()).toHaveLength(0);
 		screen.unmount();
 	});

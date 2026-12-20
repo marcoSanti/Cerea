@@ -1,6 +1,6 @@
 import UploadedFile from "./UploadedFile.svelte";
 import { render } from "vitest-browser-svelte";
-import { page as browserPage } from "@vitest/browser/context";
+import { page as browserPage } from "vitest/browser";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { MessageFile } from "$lib/types/Message";
 
@@ -41,23 +41,23 @@ const stored: MessageFile = {
 
 describe("an audio attachment in the conversation", () => {
 	it("is a chip with an audio badge and the duration", async () => {
-		render(UploadedFile, { file: stored, canClose: false });
-		await expect.element(browserPage.getByTestId("audio-badge")).toHaveTextContent(/audio/i);
-		await expect.element(browserPage.getByTestId("audio-duration")).toHaveTextContent("3:25");
+		await render(UploadedFile, { file: stored, canClose: false });
+		await expect.element(browserPage.getByTestId("audio-badge")).toMatchTextContent(/audio/i);
+		await expect.element(browserPage.getByTestId("audio-duration")).toMatchTextContent("3:25");
 		await expect.element(browserPage.getByText("standup.mp3")).toBeVisible();
 		// Nothing is fetched until the chip is opened.
 		expect(fetched).toEqual([]);
 	});
 
 	it("opens a panel with a player on the stored file and the transcript", async () => {
-		render(UploadedFile, { file: stored, canClose: false });
+		await render(UploadedFile, { file: stored, canClose: false });
 		await browserPage.getByRole("button").first().click();
 
 		const panel = browserPage.getByTestId("audio-panel");
 		await expect.element(panel).toBeVisible();
 		await expect
 			.element(browserPage.getByTestId("audio-transcript"))
-			.toHaveTextContent("Good morning. This is the transcript.");
+			.toMatchTextContent("Good morning. This is the transcript.");
 		const audio = document.querySelector("audio");
 		expect(audio?.getAttribute("src")).toBe("/conversation/c1/output/audiosha");
 		expect(audio?.hasAttribute("controls")).toBe(true);
@@ -72,7 +72,7 @@ describe("an audio attachment in the conversation", () => {
 			name: "standup.mp3",
 			extractionError: { kind: "no-reader", reason: "No transcription model is set up." },
 		};
-		render(UploadedFile, { file: failed, canClose: false });
+		await render(UploadedFile, { file: failed, canClose: false });
 		await browserPage.getByRole("button").first().click();
 		await expect.element(browserPage.getByText("No transcription model is set up.")).toBeVisible();
 		expect(fetched).toEqual([]);
@@ -85,7 +85,7 @@ describe("an audio attachment in the conversation", () => {
 			mime: "audio/wav",
 			name: "memo.wav",
 		};
-		render(UploadedFile, { file: pending, canClose: false });
+		await render(UploadedFile, { file: pending, canClose: false });
 		await expect.element(browserPage.getByTestId("audio-badge")).toBeVisible();
 		await browserPage.getByRole("button").first().click();
 		expect(document.querySelector("[data-testid=audio-panel]")).toBeNull();
@@ -102,7 +102,7 @@ describe("an audio attachment in the conversation", () => {
 			name: "memo.wav",
 			binary,
 		};
-		const view = render(UploadedFile, { file: sent, canClose: false });
+		const view = await render(UploadedFile, { file: sent, canClose: false });
 		await expect.element(browserPage.getByTestId("audio-badge")).toBeVisible();
 		await vi.waitFor(() => expect(create).toHaveBeenCalledWith(binary));
 		view.unmount();

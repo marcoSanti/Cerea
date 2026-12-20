@@ -52,8 +52,8 @@ const mount = (updates: unknown[]) =>
 	} as never);
 
 describe("an execute_code run in a message", () => {
-	it("is one card, 'Ran code', with no separate 'Used tool' row (request names its call)", () => {
-		const view = mount([call("t1"), request("t1"), result("t1"), resolved]);
+	it("is one card, 'Ran code', with no separate 'Used tool' row (request names its call)", async () => {
+		const view = await mount([call("t1"), request("t1"), result("t1"), resolved]);
 		const out = view.baseElement.textContent ?? "";
 		expect(out).toContain("Ran code");
 		expect(out).not.toContain("Used tool");
@@ -63,22 +63,22 @@ describe("an execute_code run in a message", () => {
 		);
 	});
 
-	it("is still one card for a message stored before the request carried its call's uuid", () => {
-		const view = mount([call("t1"), request(), result("t1"), resolved]);
+	it("is still one card for a message stored before the request carried its call's uuid", async () => {
+		const view = await mount([call("t1"), request(), result("t1"), resolved]);
 		const out = view.baseElement.textContent ?? "";
 		expect(out).toContain("Ran code");
 		expect(out).not.toContain("Used tool");
 		expect(out).not.toContain("execute_code");
 	});
 
-	it("keeps other tools' rows as they were", () => {
+	it("keeps other tools' rows as they were", async () => {
 		const other = {
 			type: MessageUpdateType.Tool,
 			subtype: MessageToolUpdateType.Call,
 			uuid: "t2",
 			call: { name: "bash", parameters: {} },
 		};
-		const view = mount([other, call("t1"), request("t1"), resolved]);
+		const view = await mount([other, call("t1"), request("t1"), resolved]);
 		expect(view.baseElement.textContent ?? "").toMatch(/bash/);
 	});
 });

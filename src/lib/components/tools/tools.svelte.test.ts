@@ -23,8 +23,8 @@ beforeEach(() => {
 		value: { writeText: async (text: string) => void written.push(text) },
 	});
 });
-afterEach(() => {
-	unmountRendered();
+afterEach(async () => {
+	await unmountRendered();
 	document.body.innerHTML = "";
 	vi.unstubAllGlobals();
 	vi.clearAllMocks();
@@ -87,8 +87,8 @@ describe("Tools frame", () => {
 		);
 	}
 
-	it("has Schedules, Document extraction and Transcription as sections, linking to their own addresses", () => {
-		const view = frame({ chatSchedulesEnabled: true });
+	it("has Schedules, Document extraction and Transcription as sections, linking to their own addresses", async () => {
+		const view = await frame({ chatSchedulesEnabled: true });
 		const tabs = view.getByTestId("tools-tabs").element();
 		expect([...tabs.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([
 			"/tools/schedules",
@@ -101,16 +101,16 @@ describe("Tools frame", () => {
 		);
 	});
 
-	it("marks the section you are on", () => {
-		const view = frame({ chatSchedulesEnabled: true }, "/tools/transcription");
+	it("marks the section you are on", async () => {
+		const view = await frame({ chatSchedulesEnabled: true }, "/tools/transcription");
 		const tabs = view.getByTestId("tools-tabs").element();
 		expect(tabs.querySelector('[aria-current="page"]')?.getAttribute("href")).toBe(
 			"/tools/transcription"
 		);
 	});
 
-	it("leaves Schedules out when scheduled actions are off, and keeps the two tools", () => {
-		const view = frame({}, "/tools/extraction");
+	it("leaves Schedules out when scheduled actions are off, and keeps the two tools", async () => {
+		const view = await frame({}, "/tools/extraction");
 		const tabs = view.getByTestId("tools-tabs").element();
 		expect([...tabs.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([
 			"/tools/extraction",
@@ -119,7 +119,7 @@ describe("Tools frame", () => {
 	});
 
 	it("gives the phone a section switcher naming the current section", async () => {
-		const view = frame({ codeSchedulesEnabled: true }, "/tools/transcription");
+		const view = await frame({ codeSchedulesEnabled: true }, "/tools/transcription");
 		await expect
 			.element(view.getByRole("button", { name: /Tools sections: Transcription/ }))
 			.toBeVisible();
@@ -132,14 +132,14 @@ describe("Transcription", () => {
 	}
 
 	it("explains itself, with no form, when no model is set up", async () => {
-		const view = mount({ ...transcription, available: false, models: [], default: null });
+		const view = await mount({ ...transcription, available: false, models: [], default: null });
 		await expect.element(view.getByTestId("transcription-unavailable")).toBeVisible();
 		await expect.element(view.getByText(/Voice & audio screen/)).toBeVisible();
 		expect(view.getByTestId("transcription-form").elements()).toHaveLength(0);
 	});
 
 	it("says the service could not be reached when the gateway did not answer", async () => {
-		const view = mount({
+		const view = await mount({
 			...transcription,
 			available: false,
 			reachable: false,
@@ -150,11 +150,11 @@ describe("Transcription", () => {
 	});
 
 	it("states the 25 MB limit and what is stored", async () => {
-		const view = mount();
+		const view = await mount();
 		await expect.element(view.getByText(/Up to 25 MB per file/)).toBeVisible();
 		await expect
 			.element(view.getByTestId("transcription-kept"))
-			.toHaveTextContent(/Kept until you delete it/);
+			.toMatchTextContent(/Kept until you delete it/);
 	});
 
 	it("sends the file with the language, shows the transcript, and copies and downloads it", async () => {
@@ -168,16 +168,16 @@ describe("Transcription", () => {
 				durationSeconds: 75,
 			})
 		);
-		const view = mount();
+		const view = await mount();
 		pick(
 			view.getByTestId("transcription-input").element() as HTMLInputElement,
 			file("riunione.m4a", "audio/mp4")
 		);
-		await expect.element(view.getByTestId("transcription-file")).toHaveTextContent("riunione.m4a");
+		await expect.element(view.getByTestId("transcription-file")).toMatchTextContent("riunione.m4a");
 		await view.getByLabelText("Language").selectOptions("it");
 		await view.getByTestId("transcription-submit").click();
 
-		await expect.element(view.getByTestId("transcription-text")).toHaveTextContent("Buongiorno");
+		await expect.element(view.getByTestId("transcription-text")).toMatchTextContent("Buongiorno");
 		const [url, init] = fetchMock.mock.calls[0];
 		expect(url).toBe("/api/v2/tools/transcribe");
 		const form = (init as RequestInit).body as FormData;
@@ -196,10 +196,10 @@ describe("Transcription", () => {
 	});
 
 	it("offers a model picker only when the user has more than one", async () => {
-		const one = mount();
+		const one = await mount();
 		expect(one.getByLabelText("Model").elements()).toHaveLength(0);
-		unmountRendered();
-		const two = mount({ ...transcription, models: ["whisper-1", "whisper-2"] });
+		await unmountRendered();
+		const two = await mount({ ...transcription, models: ["whisper-1", "whisper-2"] });
 		await expect.element(two.getByLabelText("Model")).toBeVisible();
 		pick(
 			two.getByTestId("transcription-input").element() as HTMLInputElement,
@@ -222,7 +222,7 @@ describe("Transcription", () => {
 				kind: "unsupported",
 			})
 		);
-		const view = mount();
+		const view = await mount();
 		pick(
 			view.getByTestId("transcription-input").element() as HTMLInputElement,
 			file("a.txt", "text/plain")
@@ -230,13 +230,13 @@ describe("Transcription", () => {
 		await view.getByTestId("transcription-submit").click();
 		await expect
 			.element(view.getByTestId("transcription-error"))
-			.toHaveTextContent('"a.txt" is not a recording the transcription model takes.');
+			.toMatchTextContent('"a.txt" is not a recording the transcription model takes.');
 		expect(view.getByTestId("transcription-result").elements()).toHaveLength(0);
 	});
 
 	it("says so when the request does not go through", async () => {
 		fetchMock.mockRejectedValue(new TypeError("offline"));
-		const view = mount();
+		const view = await mount();
 		pick(
 			view.getByTestId("transcription-input").element() as HTMLInputElement,
 			file("a.wav", "audio/wav")
@@ -244,18 +244,18 @@ describe("Transcription", () => {
 		await view.getByTestId("transcription-submit").click();
 		await expect
 			.element(view.getByTestId("transcription-error"))
-			.toHaveTextContent(/did not go through/);
+			.toMatchTextContent(/did not go through/);
 	});
 
 	it("refuses a file over 25 MB before uploading it", async () => {
-		const view = mount({ ...transcription, maxBytes: 1024 });
+		const view = await mount({ ...transcription, maxBytes: 1024 });
 		pick(
 			view.getByTestId("transcription-input").element() as HTMLInputElement,
 			file("long.wav", "audio/wav", 4096)
 		);
 		await expect
 			.element(view.getByTestId("transcription-error"))
-			.toHaveTextContent(/long\.wav is 4\.0 KB: files are limited to 0 MB/);
+			.toMatchTextContent(/long\.wav is 4\.0 KB: files are limited to 0 MB/);
 		await expect.element(view.getByTestId("transcription-submit")).toBeDisabled();
 		expect(fetchMock).not.toHaveBeenCalled();
 	});
@@ -267,17 +267,17 @@ describe("Document extraction", () => {
 	}
 
 	it("explains itself, with no form, when no reader is set up", async () => {
-		const view = mount({ ...extraction, available: false, readers: [], default: null });
+		const view = await mount({ ...extraction, available: false, readers: [], default: null });
 		await expect.element(view.getByTestId("extraction-unavailable")).toBeVisible();
 		await expect.element(view.getByText(/Knowledge screen/)).toBeVisible();
 		expect(view.getByTestId("extraction-form").elements()).toHaveLength(0);
 	});
 
 	it("states the 30 MB limit, and says PDF only on a PDF-only deployment", async () => {
-		const view = mount();
+		const view = await mount();
 		await expect.element(view.getByText(/Up to 30 MB per file: PDF, Word/)).toBeVisible();
-		unmountRendered();
-		const pdfOnly = mount({ ...extraction, pdfOnly: true });
+		await unmountRendered();
+		const pdfOnly = await mount({ ...extraction, pdfOnly: true });
 		await expect.element(pdfOnly.getByText(/reads PDFs only/)).toBeVisible();
 		expect(pdfOnly.getByTestId("extraction-input").element().getAttribute("accept")).toBe(
 			".pdf,application/pdf"
@@ -297,19 +297,19 @@ describe("Document extraction", () => {
 				readerFallback: false,
 			})
 		);
-		const view = mount();
+		const view = await mount();
 		const input = view.getByTestId("extraction-input").element() as HTMLInputElement;
 		pick(
 			input,
 			file("notes.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
 		);
-		await expect.element(view.getByTestId("extraction-file")).toHaveTextContent("notes.docx");
+		await expect.element(view.getByTestId("extraction-file")).toMatchTextContent("notes.docx");
 		expect(view.getByLabelText("Pages").elements()).toHaveLength(0);
 		pick(input, file("report.pdf", "application/pdf"));
 		await view.getByLabelText("Pages").fill("2-3");
 		await view.getByTestId("extraction-submit").click();
 
-		await expect.element(view.getByTestId("extraction-text")).toHaveTextContent("# Report");
+		await expect.element(view.getByTestId("extraction-text")).toMatchTextContent("# Report");
 		const form = (fetchMock.mock.calls[0][1] as RequestInit).body as FormData;
 		expect(fetchMock.mock.calls[0][0]).toBe("/api/v2/tools/extract");
 		expect(form.get("pages")).toBe("2-3");
@@ -336,7 +336,7 @@ describe("Document extraction", () => {
 				readerFallback: false,
 			})
 		);
-		const view = mount();
+		const view = await mount();
 		pick(
 			view.getByTestId("extraction-input").element() as HTMLInputElement,
 			file("a.pdf", "application/pdf")
@@ -360,10 +360,10 @@ describe("Document extraction", () => {
 	});
 
 	it("offers a reader picker only when the user has more than one, and sends the choice", async () => {
-		const one = mount();
+		const one = await mount();
 		expect(one.getByLabelText("Reader").elements()).toHaveLength(0);
-		unmountRendered();
-		const two = mount({
+		await unmountRendered();
+		const two = await mount({
 			...extraction,
 			readers: [
 				{ id: "markitdown", local: true },
@@ -404,7 +404,7 @@ describe("Document extraction", () => {
 				readerFallback: false,
 			})
 		);
-		const view = mount();
+		const view = await mount();
 		pick(
 			view.getByTestId("extraction-input").element() as HTMLInputElement,
 			file("big.pdf", "application/pdf")
@@ -420,7 +420,7 @@ describe("Document extraction", () => {
 		fetchMock.mockResolvedValue(
 			reply(403, { error: "A privacy rule refused this document.", kind: "refused" })
 		);
-		const view = mount();
+		const view = await mount();
 		pick(
 			view.getByTestId("extraction-input").element() as HTMLInputElement,
 			file("a.pdf", "application/pdf")
@@ -428,7 +428,7 @@ describe("Document extraction", () => {
 		await view.getByTestId("extraction-submit").click();
 		await expect
 			.element(view.getByTestId("extraction-error"))
-			.toHaveTextContent("A privacy rule refused this document.");
+			.toMatchTextContent("A privacy rule refused this document.");
 	});
 });
 
@@ -451,24 +451,24 @@ describe("Recent: the Tools history", () => {
 	}
 
 	it("says plainly what is kept, in both tools, and an empty list says it is empty", async () => {
-		const view = mount({ runs: [], hasMore: false });
+		const view = await mount({ runs: [], hasMore: false });
 		await expect
 			.element(view.getByTestId("transcription-kept"))
-			.toHaveTextContent("Kept until you delete it.");
+			.toMatchTextContent("Kept until you delete it.");
 		await expect.element(view.getByTestId("transcription-recent-empty")).toBeVisible();
-		unmountRendered();
-		const docs = renderWithApp(
+		await unmountRendered();
+		const docs = await renderWithApp(
 			ExtractionTool,
 			{ status: extraction, history: noHistory },
 			{ page: { data: {} } }
 		);
 		await expect
 			.element(docs.getByTestId("extraction-kept"))
-			.toHaveTextContent("Kept until you delete it.");
+			.toMatchTextContent("Kept until you delete it.");
 	});
 
 	it("lists the entries as given (newest first) with name, size, tool and model", async () => {
-		const view = mount();
+		const view = await mount();
 		const items = view.getByTestId("transcription-recent-item").elements();
 		expect(items).toHaveLength(2);
 		expect(items[0].textContent).toContain("intervista.wav");
@@ -481,11 +481,11 @@ describe("Recent: the Tools history", () => {
 
 	it("opens an entry to show its result again, with the options it ran with", async () => {
 		fetchMock.mockResolvedValue(reply(200, stored));
-		const view = mount();
+		const view = await mount();
 		await view.getByTestId("transcription-recent-open").nth(1).click();
-		await expect.element(view.getByTestId("transcription-text")).toHaveTextContent("Buongiorno");
+		await expect.element(view.getByTestId("transcription-text")).toMatchTextContent("Buongiorno");
 		expect(fetchMock.mock.calls[0][0]).toBe(`/api/v2/tools/runs/${first.id}`);
-		await expect.element(view.getByTestId("transcription-file")).toHaveTextContent("riunione.m4a");
+		await expect.element(view.getByTestId("transcription-file")).toMatchTextContent("riunione.m4a");
 		expect((view.getByLabelText("Language").element() as HTMLSelectElement).value).toBe("it");
 		await view.getByTestId("transcription-copy").click();
 		await vi.waitFor(() => expect(written).toEqual(["Buongiorno a tutti"]));
@@ -495,7 +495,7 @@ describe("Recent: the Tools history", () => {
 
 	it("runs an opened entry again by id, without the file, with the options now chosen", async () => {
 		fetchMock.mockResolvedValueOnce(reply(200, stored));
-		const view = mount();
+		const view = await mount();
 		await view.getByTestId("transcription-recent-open").nth(1).click();
 		await expect.element(view.getByTestId("transcription-text")).toBeVisible();
 		await view.getByLabelText("Language").selectOptions("en");
@@ -511,7 +511,7 @@ describe("Recent: the Tools history", () => {
 		await view.getByTestId("transcription-submit").click();
 		await expect
 			.element(view.getByTestId("transcription-text"))
-			.toHaveTextContent("Good morning everyone");
+			.toMatchTextContent("Good morning everyone");
 		const form = (fetchMock.mock.calls[1][1] as RequestInit).body as FormData;
 		expect(form.get("runId")).toBe(first.id);
 		expect(form.has("file")).toBe(false);
@@ -523,7 +523,7 @@ describe("Recent: the Tools history", () => {
 
 	it("says when the stored result was reused and nothing was billed", async () => {
 		fetchMock.mockResolvedValueOnce(reply(200, stored));
-		const view = mount();
+		const view = await mount();
 		await view.getByTestId("transcription-recent-open").nth(1).click();
 		await expect.element(view.getByTestId("transcription-text")).toBeVisible();
 		fetchMock.mockResolvedValueOnce(
@@ -548,13 +548,13 @@ describe("Recent: the Tools history", () => {
 				run: made,
 			})
 		);
-		const view = mount();
+		const view = await mount();
 		pick(
 			view.getByTestId("transcription-input").element() as HTMLInputElement,
 			file("nuova.wav", "audio/wav")
 		);
 		await view.getByTestId("transcription-submit").click();
-		await expect.element(view.getByTestId("transcription-text")).toHaveTextContent("ciao");
+		await expect.element(view.getByTestId("transcription-text")).toMatchTextContent("ciao");
 		const names = view
 			.getByTestId("transcription-recent-item")
 			.elements()
@@ -563,19 +563,19 @@ describe("Recent: the Tools history", () => {
 		expect(names[0]).toContain("nuova.wav");
 		await expect
 			.element(view.getByTestId("transcription-submit"))
-			.toHaveTextContent("Run again with these options");
+			.toMatchTextContent("Run again with these options");
 	});
 
 	it("deletes an entry after a confirmation, and clears it from the page if it was open", async () => {
 		fetchMock.mockResolvedValueOnce(reply(200, stored));
-		const view = mount();
+		const view = await mount();
 		await view.getByTestId("transcription-recent-open").nth(1).click();
 		await expect.element(view.getByTestId("transcription-text")).toBeVisible();
 
 		await view.getByTestId("transcription-recent-delete").nth(1).click();
 		await expect
 			.element(view.getByTestId("transcription-recent-confirm"))
-			.toHaveTextContent(/file and its results are deleted for good/);
+			.toMatchTextContent(/file and its results are deleted for good/);
 		// Cancelling deletes nothing.
 		await view.getByTestId("transcription-recent-cancel").click();
 		expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -592,24 +592,24 @@ describe("Recent: the Tools history", () => {
 		expect(view.getByTestId("transcription-result").elements()).toHaveLength(0);
 		await expect
 			.element(view.getByTestId("transcription-file"))
-			.toHaveTextContent("No file chosen");
+			.toMatchTextContent("No file chosen");
 	});
 
 	it("says so when a delete does not go through, and keeps the entry", async () => {
 		fetchMock.mockResolvedValueOnce(reply(500, { error: "x" }));
-		const view = mount();
+		const view = await mount();
 		await view.getByTestId("transcription-recent-delete").nth(0).click();
 		await view.getByTestId("transcription-recent-confirm-delete").click();
 		await expect
 			.element(view.getByTestId("transcription-recent-error"))
-			.toHaveTextContent(/could not be deleted/);
+			.toMatchTextContent(/could not be deleted/);
 		expect(view.getByTestId("transcription-recent-item").elements()).toHaveLength(2);
 	});
 
 	it("caps the list at the page it was given and loads the next one on Show more", async () => {
 		const more = entry({ id: "d".repeat(24), name: "vecchia.wav" });
 		fetchMock.mockResolvedValueOnce(reply(200, { runs: [more], hasMore: false }));
-		const view = mount({ runs: [second, first], hasMore: true });
+		const view = await mount({ runs: [second, first], hasMore: true });
 		await view.getByTestId("transcription-recent-more").click();
 		await vi.waitFor(() =>
 			expect(view.getByTestId("transcription-recent-item").elements()).toHaveLength(3)
@@ -622,11 +622,11 @@ describe("Recent: the Tools history", () => {
 
 	it("drops an entry that is already gone when it is opened", async () => {
 		fetchMock.mockResolvedValueOnce(reply(404, { error: "That entry no longer exists." }));
-		const view = mount();
+		const view = await mount();
 		await view.getByTestId("transcription-recent-open").nth(0).click();
 		await expect
 			.element(view.getByTestId("transcription-error"))
-			.toHaveTextContent(/no longer exists/);
+			.toMatchTextContent(/no longer exists/);
 		expect(view.getByTestId("transcription-recent-item").elements()).toHaveLength(1);
 	});
 
@@ -657,7 +657,7 @@ describe("Recent: the Tools history", () => {
 				},
 			})
 		);
-		const view = renderWithApp(
+		const view = await renderWithApp(
 			ExtractionTool,
 			{
 				status: {
@@ -672,7 +672,7 @@ describe("Recent: the Tools history", () => {
 			{ page: { data: {} } }
 		);
 		await view.getByTestId("extraction-recent-open").click();
-		await expect.element(view.getByTestId("extraction-text")).toHaveTextContent("# R");
+		await expect.element(view.getByTestId("extraction-text")).toMatchTextContent("# R");
 		expect((view.getByLabelText("Pages").element() as HTMLInputElement).value).toBe("2,3");
 		expect((view.getByLabelText("Reader").element() as HTMLSelectElement).value).toBe(
 			"mistral-ocr"

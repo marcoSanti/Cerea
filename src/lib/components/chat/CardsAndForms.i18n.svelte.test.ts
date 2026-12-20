@@ -72,7 +72,7 @@ afterEach(() => {
 
 describe("chat cards, in the pseudo-locale", () => {
 	it("a question from the assistant", async () => {
-		const screen = render(AskQuestion, {
+		const screen = await render(AskQuestion, {
 			conversationId: "abc",
 			request: request([select("one"), select("two")], "assistant"),
 		});
@@ -81,7 +81,7 @@ describe("chat cards, in the pseudo-locale", () => {
 	});
 
 	it("a question from a connector", async () => {
-		const screen = render(ElicitationForm, {
+		const screen = await render(ElicitationForm, {
 			conversationId: "abc",
 			request: request([
 				{
@@ -98,7 +98,7 @@ describe("chat cards, in the pseudo-locale", () => {
 	});
 
 	it("an approval card for an agent's action", async () => {
-		const screen = render(ToolApprovalCard, {
+		const screen = await render(ToolApprovalCard, {
 			conversationId: "abc",
 			expiresAt: Date.now() + 90_000,
 			onanswer: async () => ({ ok: true }),

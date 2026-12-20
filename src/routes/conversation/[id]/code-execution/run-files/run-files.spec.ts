@@ -76,7 +76,7 @@ function recordRequest(body: unknown) {
 	});
 }
 
-describe.sequential("POST /conversation/[id]/code-execution/run-files", () => {
+describe("POST /conversation/[id]/code-execution/run-files", { concurrent: false }, () => {
 	it("records a code block's uploaded file on its message, rebuilt from the store", async () => {
 		const { locals, conv } = await ownerWithConversation();
 		const stored = await uploadFile(locals, conv._id, "hello_world.docx", "docx bytes");
@@ -364,7 +364,7 @@ describe.sequential("POST /conversation/[id]/code-execution/run-files", () => {
 	});
 });
 
-describe.sequential("serving and deleting a conversation's run files", () => {
+describe("serving and deleting a conversation's run files", { concurrent: false }, () => {
 	it("serves a record on its message as an Outputs update, and nowhere else", async () => {
 		const { locals, conv } = await ownerWithConversation();
 		const stored = await uploadFile(locals, conv._id, "a.pdf", "pdf");

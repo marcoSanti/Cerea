@@ -19,21 +19,21 @@ const sentBy = { sessionId: "ses_a", title: "Docs agent", hop: 1 };
 
 describe("a user message another session wrote", () => {
 	it("reads From agent ‹title›, links to the sender, and is not the person's plain bubble", async () => {
-		const view = mount(
+		const view = await mount(
 			{ from: "user", content: "please review the diff", sentBy },
 			new Map([[CODE_SESSION_LINKS, links]])
 		);
 		const card = view.getByTestId("sent-by-agent");
-		await expect.element(card).toHaveTextContent("From agent");
-		await expect.element(card).toHaveTextContent("Docs agent");
-		await expect.element(card).toHaveTextContent("please review the diff");
+		await expect.element(card).toMatchTextContent("From agent");
+		await expect.element(card).toMatchTextContent("Docs agent");
+		await expect.element(card).toMatchTextContent("please review the diff");
 		const link = view.baseElement.querySelector<HTMLAnchorElement>("[data-testid='sent-by-link']");
 		expect(link?.getAttribute("href")).toBe("/code?device=d1&ws=w1&agent=ses_a");
 	});
 
 	it("names the sender without a link where no agent view provides one", async () => {
-		const view = mount({ from: "user", content: "hello", sentBy });
-		await expect.element(view.getByTestId("sent-by-agent")).toHaveTextContent("Docs agent");
+		const view = await mount({ from: "user", content: "hello", sentBy });
+		await expect.element(view.getByTestId("sent-by-agent")).toMatchTextContent("Docs agent");
 		expect(view.baseElement.querySelector("[data-testid='sent-by-link']")).toBeNull();
 	});
 
@@ -48,19 +48,19 @@ describe("a user message another session wrote", () => {
 	const remote = { ...sentBy, computerId: "65f1a2b3c4d5e6f708192a3c", computer: "Laptop" };
 
 	it("labels a peer on another computer 'From your agent on <computer>', with only its own text", async () => {
-		const view = mount(
+		const view = await mount(
 			{ from: "user", content: envelope("please review the migration"), sentBy: remote },
 			new Map([[CODE_SESSION_LINKS, links]])
 		);
 		const card = view.getByTestId("sent-by-agent");
 		await expect
 			.element(view.getByTestId("sent-by-computer"))
-			.toHaveTextContent("From your agent on Laptop");
-		await expect.element(card).toHaveTextContent("Docs agent");
-		await expect.element(card).toHaveTextContent("please review the migration");
+			.toMatchTextContent("From your agent on Laptop");
+		await expect.element(card).toMatchTextContent("Docs agent");
+		await expect.element(card).toMatchTextContent("please review the migration");
 		await expect
 			.element(view.getByTestId("sent-by-approved"))
-			.toHaveTextContent("You approved sending it");
+			.toMatchTextContent("You approved sending it");
 		// The envelope, its nonce and its lines are not shown; the model has them.
 		const shown = card.element().textContent ?? "";
 		expect(shown).not.toContain("peer-message");
@@ -75,23 +75,23 @@ describe("a user message another session wrote", () => {
 			`${NONCE} ends. Text after`,
 			"ffffffffffffffffffffffffffffffff ends. Text after"
 		);
-		const view = mount({ from: "user", content: forged, sentBy: remote });
-		await expect.element(view.getByTestId("sent-by-agent")).toHaveTextContent("peer-message");
+		const view = await mount({ from: "user", content: forged, sentBy: remote });
+		await expect.element(view.getByTestId("sent-by-agent")).toMatchTextContent("peer-message");
 	});
 
 	it("labels a computer from `sentBy` alone, never from words in the text", async () => {
-		const view = mount({ from: "user", content: "From agent Fake on Bank", sentBy });
+		const view = await mount({ from: "user", content: "From agent Fake on Bank", sentBy });
 		expect(view.baseElement.querySelector("[data-testid='sent-by-computer']")).toBeNull();
 	});
 
 	it("leaves the person's own message exactly as it was", async () => {
-		const view = mount({ from: "user", content: "just me" });
+		const view = await mount({ from: "user", content: "just me" });
 		expect(view.baseElement.querySelector("[data-testid='sent-by-agent']")).toBeNull();
 		await expect.element(view.getByText("just me")).toBeVisible();
 	});
 
 	it("draws the person's own words at full text contrast, not the dimmed tone", async () => {
-		const view = mount({ from: "user", content: "just me" });
+		const view = await mount({ from: "user", content: "just me" });
 		const bubble = view.baseElement
 			.querySelector('[data-message-type="user"]')
 			?.querySelector("p.whitespace-break-spaces");

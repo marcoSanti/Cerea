@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 import { createRawSnippet } from "svelte";
 import { render } from "vitest-browser-svelte";
 import TogglePill from "./TogglePill.svelte";
@@ -13,7 +13,7 @@ function mount(props: { pressed: boolean; compact?: boolean; badge?: string }) {
 describe("TogglePill compact", () => {
 	it("keeps the label for assistive tech under sm and shows an icon-only button", async () => {
 		await page.viewport(400, 800);
-		const screen = mount({ pressed: false, compact: true });
+		const screen = await mount({ pressed: false, compact: true });
 		const button = screen.getByRole("button", { name: "Changes" });
 		await expect.element(button).toBeVisible();
 
@@ -29,18 +29,18 @@ describe("TogglePill compact", () => {
 
 	it("shows the label at sm and up", async () => {
 		await page.viewport(1000, 800);
-		const screen = mount({ pressed: false, compact: true });
+		const screen = await mount({ pressed: false, compact: true });
 		const label = screen.getByRole("button", { name: "Changes" }).element().querySelector("span");
 		expect(label?.getBoundingClientRect().width).toBeGreaterThan(20);
 	});
 
 	it("carries the state in aria-pressed", async () => {
-		const off = mount({ pressed: false, compact: true });
+		const off = await mount({ pressed: false, compact: true });
 		await expect
 			.element(off.getByRole("button", { name: "Changes" }))
 			.toHaveAttribute("aria-pressed", "false");
 		off.unmount();
-		const on = mount({ pressed: true, compact: true });
+		const on = await mount({ pressed: true, compact: true });
 		await expect
 			.element(on.getByRole("button", { name: "Changes" }))
 			.toHaveAttribute("aria-pressed", "true");
@@ -50,7 +50,7 @@ describe("TogglePill compact", () => {
 describe("TogglePill badge", () => {
 	it("keeps a small count visible under sm, where the label is hidden", async () => {
 		await page.viewport(400, 800);
-		const screen = mount({ pressed: false, compact: true, badge: "3/7" });
+		const screen = await mount({ pressed: false, compact: true, badge: "3/7" });
 		const badge = screen.getByTestId("pill-badge");
 		await expect.element(badge).toBeVisible();
 		expect(badge.element().textContent).toBe("3/7");
@@ -58,12 +58,12 @@ describe("TogglePill badge", () => {
 
 	it("is hidden at sm and up, where the label already carries it", async () => {
 		await page.viewport(1000, 800);
-		const screen = mount({ pressed: false, compact: true, badge: "3/7" });
+		const screen = await mount({ pressed: false, compact: true, badge: "3/7" });
 		await expect.element(screen.getByTestId("pill-badge")).not.toBeVisible();
 	});
 
 	it("does not add a second copy of the count to the accessible name", async () => {
-		const screen = mount({ pressed: false, compact: true, badge: "3/7" });
+		const screen = await mount({ pressed: false, compact: true, badge: "3/7" });
 		await expect.element(screen.getByRole("button", { name: "Changes" })).toBeInTheDocument();
 	});
 });

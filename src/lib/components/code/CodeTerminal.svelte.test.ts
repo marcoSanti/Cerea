@@ -104,7 +104,7 @@ afterEach(() => {
  * only after `mintTerminalTicket` resolves. Until then every send is
  * silently dropped, so a keystroke typed earlier would vanish. */
 async function mountTerminal() {
-	const screen = render(CodeTerminal, { deviceId: "d1", terminalId: "t1" });
+	const screen = await render(CodeTerminal, { deviceId: "d1", terminalId: "t1" });
 	await vi.waitFor(() => expect(screen.baseElement.querySelector(".xterm-screen")).toBeTruthy());
 	await vi.waitFor(() => expect(FakeWebSocket.constructed).toBe(1));
 	return screen;

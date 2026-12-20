@@ -1,7 +1,7 @@
 import FileArtifactCard from "./FileArtifactCard.svelte";
 import { render } from "vitest-browser-svelte";
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { page } from "@vitest/browser/context";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { page } from "vitest/browser";
 import { cacheFileBytes, clearFileByteCache } from "$lib/utils/execution/fileIdentity";
 import { sidePane } from "$lib/stores/sidePane.svelte";
 import { ARTIFACTS_CONTEXT_KEY, type ArtifactsContext } from "$lib/utils/artifactsContext";
@@ -60,6 +60,11 @@ function mountCard(props: Record<string, unknown>, registry = fileRegistry) {
 	} as never);
 }
 
+// vi.spyOn reuses a spy that is already installed (Vitest 4+), so its calls would carry over.
+afterEach(() => {
+	vi.restoreAllMocks();
+});
+
 beforeEach(() => {
 	sessionMock.readFile.mockClear();
 	sessionMock.run.mockClear();
@@ -70,7 +75,7 @@ beforeEach(() => {
 
 describe("FileArtifactCard", () => {
 	it("presents a registry-matched file as an artifact card with its kind", async () => {
-		const screen = mountCard({
+		const screen = await mountCard({
 			file: { path: "report.docx", size: 12 },
 			sha256: SHA_V2,
 			downloadUrl: `/conversation/c/code-execution/output/${SHA_V2}`,
@@ -88,21 +93,21 @@ describe("FileArtifactCard", () => {
 	it("opens the panel at the exact version the sha resolves to", async () => {
 		const open = vi.spyOn(sidePane, "openArtifact");
 		// The latest of two versions follows the latest (version null).
-		const screen = mountCard({ file: { path: "report.docx", size: 12 }, sha256: SHA_V2 });
+		const screen = await mountCard({ file: { path: "report.docx", size: 12 }, sha256: SHA_V2 });
 		await screen.getByRole("button", { name: "Open report.docx in panel" }).click();
 		expect(open).toHaveBeenCalledWith("report.docx", null);
 
 		// An older version is pinned, so the panel shows exactly those bytes.
 		screen.unmount();
 		open.mockClear();
-		const older = mountCard({ file: { path: "report.docx", size: 10 }, sha256: SHA_V1 });
+		const older = await mountCard({ file: { path: "report.docx", size: 10 }, sha256: SHA_V1 });
 		await older.getByRole("button", { name: "Open report.docx in panel" }).click();
 		expect(open).toHaveBeenCalledWith("report.docx", 1);
 	});
 
 	it("omits the panel action when rendered inside the panel", async () => {
 		const open = vi.spyOn(sidePane, "openArtifact");
-		const screen = mountCard({
+		const screen = await mountCard({
 			file: { path: "report.docx", size: 12 },
 			sha256: SHA_V2,
 			inPanel: true,
@@ -117,7 +122,7 @@ describe("FileArtifactCard", () => {
 	});
 
 	it("renders the same card, without Open, while the sha is not in the registry", async () => {
-		const screen = mountCard({
+		const screen = await mountCard({
 			file: { path: "report.docx", size: 12 },
 			sha256: "f".repeat(64),
 			downloadUrl: "/conversation/c/code-execution/output/unknown",
@@ -135,13 +140,13 @@ describe("FileArtifactCard", () => {
 	});
 
 	it("renders a live sandbox path as its name relative to the working directory", async () => {
-		const screen = mountCard({ file: { path: "/home/pyodide/notes.txt", size: 25 } });
+		const screen = await mountCard({ file: { path: "/home/pyodide/notes.txt", size: 25 } });
 		await expect.element(screen.getByText("Text · 25 B")).toBeVisible();
 		expect(screen.baseElement.querySelector('[data-testid="file-artifact-card"]')).not.toBeNull();
 	});
 
 	it("renders the card without an artifacts context", async () => {
-		const screen = render(FileArtifactCard, {
+		const screen = await render(FileArtifactCard, {
 			props: { file: { path: "report.docx", size: 12 }, sha256: SHA_V2 },
 		} as never);
 		expect(
@@ -175,7 +180,7 @@ describe("FileArtifactCard", () => {
 			]),
 		};
 		const open = vi.spyOn(sidePane, "openArtifact");
-		const screen = mountCard(
+		const screen = await mountCard(
 			{ file: { path: "/home/pyodide/b/x.pdf", size: 6 }, sha256: B },
 			registry
 		);
@@ -205,7 +210,7 @@ describe("FileArtifactCard", () => {
 			]),
 		};
 		const open = vi.spyOn(sidePane, "openArtifact");
-		const screen = mountCard({ file: { path: "b.csv", size: 5 }, sha256: SAME }, registry);
+		const screen = await mountCard({ file: { path: "b.csv", size: 5 }, sha256: SAME }, registry);
 		await screen.getByRole("button", { name: "Open b.csv in panel" }).click();
 		expect(open).toHaveBeenCalledWith("b.csv", null);
 	});
@@ -232,11 +237,11 @@ describe("FileArtifactCard", () => {
 				],
 			]),
 		};
-		const screen = mountCard({ file: { path: "lost.csv", size: 5 }, sha256: NS }, registry);
+		const screen = await mountCard({ file: { path: "lost.csv", size: 5 }, sha256: NS }, registry);
 		await expect.element(screen.getByTestId("file-not-saved")).toBeVisible();
 		await expect
 			.element(screen.getByTestId("file-not-saved"))
-			.toHaveTextContent(/no longer available/);
+			.toMatchTextContent(/no longer available/);
 		expect(screen.baseElement.querySelector('button[aria-label^="Download"]')).toBeNull();
 	});
 
@@ -263,7 +268,7 @@ describe("FileArtifactCard", () => {
 				],
 			]),
 		};
-		const screen = mountCard({ file: { path: "kept.csv", size: 3 }, sha256: NS }, registry);
+		const screen = await mountCard({ file: { path: "kept.csv", size: 3 }, sha256: NS }, registry);
 		await expect.element(screen.getByRole("button", { name: "Download kept.csv" })).toBeVisible();
 		await expect.element(screen.getByRole("button", { name: /Retry saving/ })).toBeVisible();
 		clearFileByteCache();
@@ -271,7 +276,7 @@ describe("FileArtifactCard", () => {
 
 	it("keeps every character that fits: a name with room is not cut, a long one fills the row", async () => {
 		await page.viewport(390, 800);
-		const fits = mountCard({
+		const fits = await mountCard({
 			file: { path: "Cerea_and_Pystino.pptx", size: 31_000 },
 			sha256: SHA_V2,
 		});
@@ -281,7 +286,7 @@ describe("FileArtifactCard", () => {
 		expect(whole.textContent).toContain("Cerea_and_Pystino.pptx");
 		fits.unmount();
 
-		const long = mountCard({
+		const long = await mountCard({
 			file: { path: "preview_Cerea_and_Pystino_Overview_final_v2.pptx", size: 31_000 },
 			sha256: SHA_V2,
 		});
@@ -304,7 +309,7 @@ describe("FileArtifactCard", () => {
 	it("middle-truncates a long name keeping the extension, at phone width", async () => {
 		await page.viewport(390, 800);
 		const name = "preview_Cerea_and_Pystino_Overview_final.pptx";
-		const screen = mountCard({ file: { path: name, size: 31_000 }, sha256: SHA_V2 });
+		const screen = await mountCard({ file: { path: name, size: 31_000 }, sha256: SHA_V2 });
 		const el = screen.baseElement.querySelector('[data-testid="file-name"]') as HTMLElement;
 		expect(el.getAttribute("title")).toBe(name);
 		expect(el.textContent).toContain("final.pptx".slice(-9));
@@ -330,7 +335,7 @@ describe("FileArtifactCard", () => {
 		const fetch = vi.fn(async () => new Response(new Uint8Array([1, 2, 3]).buffer));
 		vi.stubGlobal("fetch", fetch);
 		try {
-			const screen = mountCard({
+			const screen = await mountCard({
 				file: { path: "report.docx", size: 3 },
 				sha256: SHA_V2,
 				downloadUrl: "/conversation/c/code-execution/output/x",
@@ -377,7 +382,7 @@ describe("FileArtifactCard autoExpand (the chat figure capture)", () => {
 
 	it("shows a raster figure under an unresolved file too", async () => {
 		sessionMock.readFile.mockResolvedValueOnce(pngBytes() as ArrayBuffer);
-		const screen = mountCard(
+		const screen = await mountCard(
 			{ file: { path: "/home/pyodide/figure-1.png", size: 8 }, autoExpand: true },
 			figureRegistry
 		);
@@ -393,7 +398,7 @@ describe("FileArtifactCard autoExpand (the chat figure capture)", () => {
 			vi.fn(async () => new Response(pngBytes()))
 		);
 		try {
-			const screen = mountCard(
+			const screen = await mountCard(
 				{
 					file: { path: "figure-1.png", size: 8 },
 					sha256: FIG_SHA,
@@ -417,7 +422,7 @@ describe("FileArtifactCard autoExpand (the chat figure capture)", () => {
 		const realFetch = globalThis.fetch;
 		vi.stubGlobal("fetch", fetch);
 		try {
-			const screen = mountCard(
+			const screen = await mountCard(
 				{
 					file: { path: "figure-1.png", size: 8 },
 					sha256: FIG_SHA,
@@ -439,7 +444,7 @@ describe("FileArtifactCard autoExpand (the chat figure capture)", () => {
 		const realFetch = globalThis.fetch;
 		vi.stubGlobal("fetch", fetch);
 		try {
-			const screen = mountCard(
+			const screen = await mountCard(
 				{
 					file: { path: "fig.svg", size: 3 },
 					sha256: SVG_SHA,
@@ -458,7 +463,7 @@ describe("FileArtifactCard autoExpand (the chat figure capture)", () => {
 	});
 
 	it("shows a generated image's prompt and, when it differs, the revised prompt", async () => {
-		const screen = mountCard({
+		const screen = await mountCard({
 			file: { path: "image-a-red-fox.png", size: 2048 },
 			sha256: "3".repeat(64),
 			prompt: "a red fox",
@@ -476,7 +481,7 @@ describe("FileArtifactCard autoExpand (the chat figure capture)", () => {
 	});
 
 	it("shows no revised prompt when the model kept the prompt, and no prompt for other files", async () => {
-		const same = mountCard({
+		const same = await mountCard({
 			file: { path: "image-a-red-fox.png", size: 2048 },
 			sha256: "3".repeat(64),
 			prompt: "a red fox",
@@ -485,7 +490,7 @@ describe("FileArtifactCard autoExpand (the chat figure capture)", () => {
 		await expect.element(same.getByText("Prompt: a red fox")).toBeVisible();
 		expect(same.baseElement.querySelector('[data-testid="image-revised-prompt"]')).toBeNull();
 		same.unmount();
-		const plain = mountCard({ file: { path: "report.docx", size: 12 }, sha256: SHA_V2 });
+		const plain = await mountCard({ file: { path: "report.docx", size: 12 }, sha256: SHA_V2 });
 		expect(plain.baseElement.querySelector('[data-testid="image-prompt"]')).toBeNull();
 	});
 });

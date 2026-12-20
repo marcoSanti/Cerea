@@ -88,7 +88,7 @@ function mount(props: Record<string, unknown> = {}, over: Partial<CodeChanges> =
 	});
 }
 
-async function openFile(screen: ReturnType<typeof render>, path: string) {
+async function openFile(screen: Awaited<ReturnType<typeof render>>, path: string) {
 	const row = screen.baseElement.querySelector<HTMLElement>(
 		`[data-testid="review-file"][data-path="${path}"]`
 	);
@@ -119,7 +119,7 @@ beforeEach(() => {
 
 describe("AgentDiff review list", () => {
 	it("asks for the turn's changes and lists each file with its counts", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByTestId("review-files")).toBeVisible();
 		expect(apiMock.getAgentChanges).toHaveBeenCalledWith("d", "ag", "m1");
 		const rows = screen.baseElement.querySelectorAll('[data-testid="review-file"]');
@@ -130,20 +130,20 @@ describe("AgentDiff review list", () => {
 	});
 
 	it("says where the list comes from when it is not a turn's git snapshot", async () => {
-		const events = mount({}, { source: "events", scope: "session" });
+		const events = await mount({}, { source: "events", scope: "session" });
 		await expect
 			.element(events.getByTestId("review-note"))
-			.toHaveTextContent(/not a git repository/);
-		const legacy = mount({}, { source: "uncommitted", scope: "workspace", legacy: true });
+			.toMatchTextContent(/not a git repository/);
+		const legacy = await mount({}, { source: "uncommitted", scope: "workspace", legacy: true });
 		await expect
 			.element(legacy.getByTestId("review-note").last())
-			.toHaveTextContent(/Update galopin/);
+			.toMatchTextContent(/Update galopin/);
 	});
 });
 
 describe("AgentDiff inside the phone pane", () => {
 	it("registers one file open as a step back to the list, and the sheet stays inside the pane", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByTestId("review-files")).toBeVisible();
 		expect(sidePane.viewBack).toBeNull();
 		await openFile(screen, "src/a.txt");
@@ -159,7 +159,7 @@ describe("AgentDiff inside the phone pane", () => {
 
 describe("AgentDiff list at phone width", () => {
 	it("shows a short file name in full beside a status badge at 390 px", async () => {
-		const { page: browserPage } = await import("@vitest/browser/context");
+		const { page: browserPage } = await import("vitest/browser");
 		await browserPage.viewport(390, 900);
 		// (the list is laid out for the drawer; see the width set below)
 		apiMock.getReviewMarks.mockResolvedValue({
@@ -173,7 +173,7 @@ describe("AgentDiff list at phone width", () => {
 				},
 			},
 		});
-		const screen = mount(
+		const screen = await mount(
 			{},
 			{ files: [{ path: "a.txt", oldText: OLD, newText: NEW, status: "modified" }] }
 		);
@@ -194,7 +194,7 @@ describe("AgentDiff revert", () => {
 	it("reverts one hunk by writing the rebuilt file with the revision it read, and shows it reverted", async () => {
 		apiMock.readWorkspaceFile.mockResolvedValue(textRead(NEW, "rev9"));
 		apiMock.writeWorkspaceFile.mockResolvedValue({ entry: {} });
-		const screen = mount();
+		const screen = await mount();
 		await openFile(screen, "src/a.txt");
 		const hunks = screen.baseElement.querySelectorAll('[data-testid="review-hunk"]');
 		expect(hunks).toHaveLength(2);
@@ -222,7 +222,7 @@ describe("AgentDiff revert", () => {
 	it("reverting the whole file writes the old text exactly", async () => {
 		apiMock.readWorkspaceFile.mockResolvedValue(textRead(NEW));
 		apiMock.writeWorkspaceFile.mockResolvedValue({ entry: {} });
-		const screen = mount();
+		const screen = await mount();
 		await openFile(screen, "src/a.txt");
 		screen.baseElement.querySelector<HTMLElement>('[data-testid="review-revert-file"]')?.click();
 		await expect.poll(() => apiMock.writeWorkspaceFile.mock.calls.length).toBe(1);
@@ -231,13 +231,13 @@ describe("AgentDiff revert", () => {
 
 	it("a file changed since the review loaded is a conflict: nothing is written", async () => {
 		apiMock.readWorkspaceFile.mockResolvedValue(textRead(NEW + "someone else's line\n"));
-		const screen = mount();
+		const screen = await mount();
 		await openFile(screen, "src/a.txt");
 		screen.baseElement.querySelector<HTMLElement>('[data-testid="review-revert-file"]')?.click();
 		await expect.element(screen.getByTestId("review-conflict")).toBeVisible();
 		await expect
 			.element(screen.getByTestId("review-conflict"))
-			.toHaveTextContent(/nothing was reverted/);
+			.toMatchTextContent(/nothing was reverted/);
 		expect(apiMock.writeWorkspaceFile).not.toHaveBeenCalled();
 	});
 
@@ -245,7 +245,7 @@ describe("AgentDiff revert", () => {
 		const { FileConflictError } = await import("$lib/codeApi");
 		apiMock.readWorkspaceFile.mockResolvedValue(textRead(NEW));
 		apiMock.writeWorkspaceFile.mockRejectedValue(new FileConflictError("changed", "rev2"));
-		const screen = mount();
+		const screen = await mount();
 		await openFile(screen, "src/a.txt");
 		screen.baseElement.querySelector<HTMLElement>('[data-testid="review-revert-file"]')?.click();
 		await expect.element(screen.getByTestId("review-conflict")).toBeVisible();
@@ -254,10 +254,10 @@ describe("AgentDiff revert", () => {
 	});
 
 	it("is offered nowhere when writing is off, and says why", async () => {
-		const screen = mount({ saveBlocked: "policy" });
+		const screen = await mount({ saveBlocked: "policy" });
 		await expect
 			.element(screen.getByTestId("review-write-off"))
-			.toHaveTextContent(/allow-file-write/);
+			.toMatchTextContent(/allow-file-write/);
 		await openFile(screen, "src/a.txt");
 		expect(screen.baseElement.querySelector('[data-testid="review-revert-file"]')).toBeNull();
 		expect(screen.baseElement.querySelector('[data-testid="review-revert-hunk"]')).toBeNull();
@@ -271,12 +271,12 @@ describe("AgentDiff revert", () => {
 			path: "src/new.txt",
 		});
 		apiMock.deleteWorkspaceFile.mockResolvedValue(undefined);
-		const screen = mount({ deleteSupported: true });
+		const screen = await mount({ deleteSupported: true });
 		await openFile(screen, "src/new.txt");
 		screen.baseElement.querySelector<HTMLElement>('[data-testid="review-revert-file"]')?.click();
 		await expect
 			.element(screen.getByTestId("review-delete-confirm"))
-			.toHaveTextContent(
+			.toMatchTextContent(
 				"Delete src/new.txt from the computer? The agent created it in this turn."
 			);
 		// Nothing is deleted by asking.
@@ -300,7 +300,7 @@ describe("AgentDiff revert", () => {
 
 	it("Cancel leaves the created file alone, and a changed file is a conflict, not a delete", async () => {
 		apiMock.readWorkspaceFile.mockResolvedValue({ ...textRead("changed\n"), path: "src/new.txt" });
-		const screen = mount({ deleteSupported: true });
+		const screen = await mount({ deleteSupported: true });
 		await openFile(screen, "src/new.txt");
 		screen.baseElement.querySelector<HTMLElement>('[data-testid="review-revert-file"]')?.click();
 		await expect.element(screen.getByTestId("review-delete-confirm")).toBeVisible();
@@ -313,16 +313,16 @@ describe("AgentDiff revert", () => {
 	});
 
 	it("a galopin without files.delete explains instead of offering to delete", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await openFile(screen, "src/new.txt");
 		expect(screen.baseElement.querySelector('[data-testid="review-revert-file"]')).toBeNull();
 		await expect
 			.element(screen.getByTestId("review-delete-old"))
-			.toHaveTextContent(/Update galopin/);
+			.toMatchTextContent(/Update galopin/);
 	});
 
 	it("a file that is not text cannot be reverted", async () => {
-		const screen = mount({ deleteSupported: true });
+		const screen = await mount({ deleteSupported: true });
 		await openFile(screen, "logo.png");
 		expect(screen.baseElement.querySelector('[data-testid="review-revert-file"]')).toBeNull();
 		expect(screen.baseElement.querySelectorAll('[data-testid="review-hunk"]')).toHaveLength(0);
@@ -331,7 +331,7 @@ describe("AgentDiff revert", () => {
 
 describe("AgentDiff keep and ask", () => {
 	it("Keep marks a file as reviewed, saved to Cerea and not to this browser, without touching the machine", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await openFile(screen, "src/a.txt");
 		screen.baseElement.querySelector<HTMLElement>('[data-testid="review-keep-file"]')?.click();
 		await expect
@@ -371,7 +371,7 @@ describe("AgentDiff keep and ask", () => {
 				},
 			},
 		});
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByTestId("review-files")).toBeVisible();
 		expect(apiMock.getReviewMarks).toHaveBeenCalledWith("d", "ag", "m1");
 		const rows = [...screen.baseElement.querySelectorAll('[data-testid="review-file"]')];
@@ -402,14 +402,14 @@ describe("AgentDiff keep and ask", () => {
 				},
 			},
 		});
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByTestId("review-files")).toBeVisible();
 		expect(screen.baseElement.querySelector('[data-testid="review-file-state"]')).toBeNull();
 	});
 
 	it("still works, and says so, when the marks cannot be saved", async () => {
 		apiMock.saveReviewMark.mockRejectedValue(new Error("down"));
-		const screen = mount();
+		const screen = await mount();
 		await openFile(screen, "src/a.txt");
 		screen.baseElement.querySelector<HTMLElement>('[data-testid="review-keep-file"]')?.click();
 		await expect.element(screen.getByTestId("review-marks-failed")).toBeVisible();
@@ -417,7 +417,7 @@ describe("AgentDiff keep and ask", () => {
 
 	it("selected lines become a quoted block for the composer, not a sent message", async () => {
 		const onask = vi.fn();
-		const screen = mount({ onask });
+		const screen = await mount({ onask });
 		await openFile(screen, "src/a.txt");
 		const lines = [
 			...screen.baseElement.querySelectorAll<HTMLElement>(

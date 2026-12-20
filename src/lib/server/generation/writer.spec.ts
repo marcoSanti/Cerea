@@ -61,7 +61,7 @@ describe("mergedStreamToken", () => {
 	});
 });
 
-describe.sequential("generation writer cursor", () => {
+describe("generation writer cursor", { concurrent: false }, () => {
 	beforeAll(async () => {
 		await ready;
 	});

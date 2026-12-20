@@ -1,6 +1,6 @@
 /** The models list and one model's settings, in the pseudo-locale. */
 import { afterEach, describe, expect, it } from "vitest";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 import { writable } from "svelte/store";
 
 import ModelsManager from "./ModelsManager.svelte";
@@ -51,7 +51,7 @@ afterEach(() => {
 describe("Models, in the pseudo-locale", () => {
 	it("renders the list from the catalogue", async () => {
 		usePseudoLocale();
-		renderWithApp(ModelsManager, { models: MODELS } as never, { context: context() });
+		await renderWithApp(ModelsManager, { models: MODELS } as never, { context: context() });
 		const title = m["models.manager.subtitle"]({}, { locale: "en-XA" });
 		expect(title).toMatch(/^\[.+\]$/);
 		await expect.element(page.getByText(title)).toBeVisible();
@@ -60,7 +60,7 @@ describe("Models, in the pseudo-locale", () => {
 
 	it("renders one model's settings from the catalogue", async () => {
 		usePseudoLocale();
-		renderWithApp(ModelsManager, { models: MODELS, initialId: "test/model" } as never, {
+		await renderWithApp(ModelsManager, { models: MODELS, initialId: "test/model" } as never, {
 			context: context(),
 		});
 		const heading = m["models.manager.detail.may_do"]({}, { locale: "en-XA" });

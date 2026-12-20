@@ -11,7 +11,7 @@ const mount = (message: Record<string, unknown>) =>
 
 describe("a message with some spoken text", () => {
 	it("carries a microphone mark that says Dictated", async () => {
-		const view = mount({ dictated: true });
+		const view = await mount({ dictated: true });
 		const mark = view.getByTestId("dictated-mark");
 		await expect.element(mark).toBeVisible();
 		await expect.element(mark).toHaveAttribute("aria-label", "Dictated");
@@ -19,7 +19,7 @@ describe("a message with some spoken text", () => {
 	});
 
 	it("has none when it was only typed", async () => {
-		const view = mount({});
+		const view = await mount({});
 		expect(view.baseElement.querySelector("[data-testid='dictated-mark']")).toBeNull();
 	});
 });

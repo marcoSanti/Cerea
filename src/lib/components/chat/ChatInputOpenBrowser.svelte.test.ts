@@ -48,7 +48,7 @@ async function mount(
 	const host = document.createElement("div");
 	host.id = "app";
 	document.body.appendChild(host);
-	renderWithApp(
+	await renderWithApp(
 		ChatInput,
 		{ mimeTypes: ["text/plain"] },
 		{

@@ -3,7 +3,7 @@
  * Resources > Connectors: the state pill, the sign-in, and the detail sheet.
  */
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 
 import LocalConnectorCard from "./LocalConnectorCard.svelte";
 import type { McpConnectorView } from "$lib/types/McpConnector";
@@ -45,7 +45,7 @@ function mount(connector: McpConnectorView) {
 	} as never);
 }
 
-const pill = (screen: ReturnType<typeof mount>) =>
+const pill = (screen: Awaited<ReturnType<typeof mount>>) =>
 	screen.baseElement.querySelector('[data-testid="local-pill"]') as HTMLElement;
 
 /** The local tools route, answering by connector id. */
@@ -74,7 +74,7 @@ describe("LocalConnectorCard", () => {
 	afterEach(() => vi.unstubAllGlobals());
 
 	it("names the server, shows its description and a green 'Ready' pill while ready, and not the computer", async () => {
-		const screen = mount(localOf("notes", { description: "My notes folder" }));
+		const screen = await mount(localOf("notes", { description: "My notes folder" }));
 		await expect.element(screen.getByText("notes", { exact: true })).toBeInTheDocument();
 		await expect.element(screen.getByText("My notes folder")).toBeInTheDocument();
 		expect(pill(screen).textContent?.trim()).toBe("Ready");
@@ -101,7 +101,7 @@ describe("LocalConnectorCard", () => {
 			],
 		];
 		for (const [name, extra, label, detail] of states) {
-			const screen = mount(localOf(name, extra));
+			const screen = await mount(localOf(name, extra));
 			await expect.element(screen.getByText(name, { exact: true })).toBeInTheDocument();
 			expect(pill(screen).textContent?.trim()).toBe(label);
 			if (detail) expect(screen.baseElement.textContent).toContain(detail);
@@ -130,7 +130,7 @@ describe("LocalConnectorCard", () => {
 				return Response.json({ authorizeUrl: landing });
 			})
 		);
-		const screen = mount(localOf("crm", { state: "needs-login", transport: "http" }));
+		const screen = await mount(localOf("crm", { state: "needs-login", transport: "http" }));
 		await screen.getByRole("button", { name: "Sign in" }).click();
 		await vi.waitFor(() => expect(seen).toHaveLength(1));
 		expect(seen[0].url).toContain("/api/v2/local-connectors/oauth/start");
@@ -147,7 +147,7 @@ describe("LocalConnectorCard", () => {
 				Response.json({ message: "laptop is offline. Start galopin there first." }, { status: 409 })
 			)
 		);
-		const screen = mount(localOf("crm", { state: "needs-login", transport: "http" }));
+		const screen = await mount(localOf("crm", { state: "needs-login", transport: "http" }));
 		await screen.getByRole("button", { name: "Sign in" }).click();
 		await expect
 			.element(screen.getByText("laptop is offline. Start galopin there first."))
@@ -155,7 +155,7 @@ describe("LocalConnectorCard", () => {
 	});
 
 	it("keeps the name whole at 390px and puts the switch in a footer row", async () => {
-		const screen = mount(localOf("kdrive-personal", { description: "x ".repeat(120) }));
+		const screen = await mount(localOf("kdrive-personal", { description: "x ".repeat(120) }));
 		const name = screen.baseElement.querySelector('[data-testid="card-name"]') as HTMLElement;
 		expect(getComputedStyle(name).textOverflow).not.toBe("ellipsis");
 		expect(name.scrollWidth).toBeLessThanOrEqual(name.clientWidth);
@@ -173,7 +173,7 @@ describe("LocalConnectorCard", () => {
 		const asked = stubTools(() =>
 			Response.json({ tools: [{ name: "search", description: "Search files" }, { name: "read" }] })
 		);
-		const screen = mount(
+		const screen = await mount(
 			localOf("kdrive-personal", {
 				allowedTools: ["search", "read"],
 				description: "The full description of the server, in every word.",
@@ -183,19 +183,19 @@ describe("LocalConnectorCard", () => {
 		(screen.baseElement.querySelector('[data-testid="card-description"]') as HTMLElement).click();
 		const sheet = page.getByTestId("connector-detail");
 		await expect.element(sheet).toBeVisible();
-		await expect.element(sheet).toHaveTextContent("kdrive-personal");
+		await expect.element(sheet).toMatchTextContent("kdrive-personal");
 		await expect
 			.element(sheet)
-			.toHaveTextContent("The full description of the server, in every word.");
-		await expect.element(sheet).toHaveTextContent("stdio");
-		await expect.element(sheet).toHaveTextContent("search, read");
-		await expect.element(sheet).toHaveTextContent("Search files");
+			.toMatchTextContent("The full description of the server, in every word.");
+		await expect.element(sheet).toMatchTextContent("stdio");
+		await expect.element(sheet).toMatchTextContent("search, read");
+		await expect.element(sheet).toMatchTextContent("Search files");
 		expect(asked).toEqual(["local:dev1:kdrive-personal"]);
 	});
 
 	it("opens from the keyboard through the name, and not from the switch", async () => {
 		stubTools();
-		const screen = mount(localOf("notes"));
+		const screen = await mount(localOf("notes"));
 		(screen.baseElement.querySelector('[role="switch"]') as HTMLElement).click();
 		expect(document.querySelector('[data-testid="connector-detail"]')).toBeNull();
 		await screen.getByRole("button", { name: "notes" }).click();
@@ -204,13 +204,13 @@ describe("LocalConnectorCard", () => {
 
 	it("does not ask for the tools of a server that is not on, and says so", async () => {
 		const asked = stubTools();
-		const screen = mount(
+		const screen = await mount(
 			localOf("notes", { state: "offline", detail: "laptop is not connected." })
 		);
 		await screen.getByRole("button", { name: "notes" }).click();
 		const sheet = page.getByTestId("connector-detail");
-		await expect.element(sheet).toHaveTextContent("Offline");
-		await expect.element(sheet).toHaveTextContent("laptop is not connected.");
+		await expect.element(sheet).toMatchTextContent("Offline");
+		await expect.element(sheet).toMatchTextContent("laptop is not connected.");
 		expect(asked).toEqual([]);
 	});
 });

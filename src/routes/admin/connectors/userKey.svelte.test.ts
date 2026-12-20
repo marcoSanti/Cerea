@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 
 import Page from "./+page.svelte";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
@@ -57,7 +57,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("admin connectors: each user provides their own key", () => {
 	it("defines the connector with a header and help, and sends no key", async () => {
-		renderWithApp(Page, {} as never);
+		await renderWithApp(Page, {} as never);
 		await expect.element(page.getByText("GitHub", { exact: true })).toBeInTheDocument();
 		await page.getByRole("button", { name: "Add", exact: true }).click();
 		await page.getByLabelText("Name").fill("GitHub");
@@ -93,11 +93,11 @@ describe("admin connectors: each user provides their own key", () => {
 	});
 
 	it("shows how many users added a key, never a key, and checks with a test key sent once", async () => {
-		const screen = renderWithApp(Page, {} as never);
+		const screen = await renderWithApp(Page, {} as never);
 		await expect.element(page.getByText("GitHub", { exact: true })).toBeInTheDocument();
 		await expect
 			.element(page.getByTestId("key-count"))
-			.toHaveTextContent("2 users have added a key");
+			.toMatchTextContent("2 users have added a key");
 		expect(screen.baseElement.textContent).toContain("each user's own key");
 
 		const testKey = screen.baseElement.querySelector('input[type="password"]') as HTMLInputElement;
@@ -115,7 +115,7 @@ describe("admin connectors: each user provides their own key", () => {
 	});
 
 	it("edits the header and help without offering a shared key", async () => {
-		const screen = renderWithApp(Page, {} as never);
+		const screen = await renderWithApp(Page, {} as never);
 		await expect.element(page.getByText("GitHub", { exact: true })).toBeInTheDocument();
 		[...screen.baseElement.querySelectorAll("button")]
 			.find((b) => b.textContent?.trim() === "Edit")

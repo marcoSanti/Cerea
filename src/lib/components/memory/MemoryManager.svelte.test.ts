@@ -4,7 +4,7 @@
  * which rows are no longer sent to the model.
  */
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 import { writable } from "svelte/store";
 
 import MemoryManager from "./MemoryManager.svelte";
@@ -70,12 +70,12 @@ function settingsContext(enabled: boolean) {
 }
 
 describe("MemoryManager", () => {
-	beforeEach(() => {
+	beforeEach(async () => {
 		memories = [fact("691111111111111111111111", "Prefers concise answers.")];
 		calls = [];
 		nextId = 3;
 		installFetch();
-		renderWithApp(MemoryManager, {}, settingsContext(true));
+		await renderWithApp(MemoryManager, {}, settingsContext(true));
 	});
 
 	afterEach(() => {
@@ -159,7 +159,7 @@ describe("MemoryManager", () => {
 		memories = [fact("691111111111111111111111", long.trim())];
 		calls = [];
 		document.body.innerHTML = "";
-		renderWithApp(MemoryManager, {}, settingsContext(true));
+		await renderWithApp(MemoryManager, {}, settingsContext(true));
 		await vi.waitFor(() =>
 			expect(document.querySelector('[data-testid="memory-row"]')).not.toBeNull()
 		);
@@ -205,7 +205,7 @@ describe("MemoryManager", () => {
 			},
 		];
 		document.body.innerHTML = "";
-		renderWithApp(MemoryManager, {}, settingsContext(true));
+		await renderWithApp(MemoryManager, {}, settingsContext(true));
 		await vi.waitFor(() =>
 			expect(document.querySelector('[data-testid="memory-row"]')).not.toBeNull()
 		);
@@ -236,7 +236,7 @@ describe("MemoryManager", () => {
 
 	it("shows the off notice — and that nothing is sent — when the switch is off", async () => {
 		document.body.innerHTML = "";
-		renderWithApp(MemoryManager, {}, settingsContext(false));
+		await renderWithApp(MemoryManager, {}, settingsContext(false));
 		await vi.waitFor(() =>
 			expect(page.getByText("Prefers concise answers.").elements()).not.toHaveLength(0)
 		);
@@ -266,7 +266,7 @@ describe("MemoryManager", () => {
 			fact(`69${String(index).padStart(22, "0")}`, `Memory fact number ${index}. ` + "x".repeat(80))
 		);
 		document.body.innerHTML = "";
-		renderWithApp(MemoryManager, {}, settingsContext(true));
+		await renderWithApp(MemoryManager, {}, settingsContext(true));
 		await vi.waitFor(() =>
 			expect(page.getByText("Not used any more").elements()).not.toHaveLength(0)
 		);

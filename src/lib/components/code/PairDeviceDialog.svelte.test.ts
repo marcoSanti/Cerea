@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { page as browserPage, userEvent } from "@vitest/browser/context";
+import { page as browserPage, userEvent } from "vitest/browser";
 import { renderWithApp, unmountRendered } from "$lib/components/__tests__/renderWithApp";
 import PairDeviceDialog from "./PairDeviceDialog.svelte";
 import { buildDockerCommand, buildEnrollCommand, GALOPIN_IMAGE } from "$lib/codeEnrollCommand";
@@ -32,9 +32,9 @@ const ISSUER = "https://issuer.example/realms/r";
 const GATEWAY = "https://gw.example";
 const ORIGIN = "https://chat.example";
 
-afterEach(() => {
+afterEach(async () => {
 	listed.devices = [];
-	unmountRendered();
+	await unmountRendered();
 });
 
 function mount(data: Record<string, unknown> = {}) {
@@ -48,7 +48,7 @@ function mount(data: Record<string, unknown> = {}) {
 	);
 }
 
-type Screen = ReturnType<typeof mount>;
+type Screen = Awaited<ReturnType<typeof mount>>;
 
 function command(screen: Screen): string {
 	return screen.getByTestId("galopin-enroll-command").element().textContent?.trim() ?? "";
@@ -104,22 +104,22 @@ describe("PairDeviceDialog", () => {
 			agentVersion,
 		});
 		listed.devices = [device("a", APP_VERSION)];
-		const current = mount();
+		const current = await mount();
 		await expect.element(current.getByText("Pair a computer")).toBeVisible();
 		await new Promise((r) => setTimeout(r, 300));
 		expect(current.getByTestId("pair-upgrade").elements()).toHaveLength(0);
-		unmountRendered();
+		await unmountRendered();
 
 		// a container is upgraded by pulling its image: no installer line for it
 		listed.devices = [{ ...device("c", "0.1.0"), agentContainer: true }];
-		const boxed = mount();
+		const boxed = await mount();
 		await expect.element(boxed.getByText("Pair a computer")).toBeVisible();
 		await new Promise((r) => setTimeout(r, 300));
 		expect(boxed.getByTestId("pair-upgrade").elements()).toHaveLength(0);
-		unmountRendered();
+		await unmountRendered();
 
 		listed.devices = [device("b", "0.1.0")];
-		const old = mount();
+		const old = await mount();
 		await expect.element(old.getByTestId("pair-upgrade")).toBeVisible();
 		expect(old.getByTestId("galopin-upgrade-command").element().textContent?.trim()).toBe(
 			`curl -fsSL '${ORIGIN}/galopin/install.sh' | sh -s -- --upgrade`
@@ -129,7 +129,7 @@ describe("PairDeviceDialog", () => {
 
 	it("prints the short command, with the long one behind Using an older galopin?", async () => {
 		await browserPage.viewport(1200, 1000);
-		const screen = mount({ codeOidcClientId: "machine-client" });
+		const screen = await mount({ codeOidcClientId: "machine-client" });
 		await expect.element(screen.getByText("Pair a computer")).toBeVisible();
 		const short = command(screen);
 		expect(short).toContain(`--cerea '${ORIGIN}'`);
@@ -146,7 +146,7 @@ describe("PairDeviceDialog", () => {
 
 	it("opens with every default, and prints exactly the defaults: --default-group, nothing else", async () => {
 		await browserPage.viewport(1200, 1000);
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByText("Pair a computer")).toBeVisible();
 		expect(command(screen)).toBe(PLAIN);
 		expect(policyPart(screen)).toBe("--default-group");
@@ -155,14 +155,14 @@ describe("PairDeviceDialog", () => {
 	});
 
 	it("no longer says the options are fixed limits (ADR 0109)", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByTestId("enroll-policy")).toBeVisible();
 		expect(screen.getByTestId("enroll-fixed-note").elements()).toHaveLength(0);
 		expect(document.body.textContent).not.toContain("will ever allow");
 	});
 
 	it("mentions no auto-accept, no responder, anywhere", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await openAdvanced(screen);
 		const text = screen.container.textContent ?? "";
 		expect(text).not.toMatch(/auto-accept|auto accept|responder/i);
@@ -170,7 +170,7 @@ describe("PairDeviceDialog", () => {
 	});
 
 	it("keeps the plain-words sentences for the two it had: the project's own setup, Install opencode", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await expect
 			.element(screen.getByRole("checkbox", { name: /Use a project's own opencode setup/ }))
 			.toBeVisible();
@@ -182,7 +182,7 @@ describe("PairDeviceDialog", () => {
 describe("every exposed flag has a control", () => {
 	it("the control table is exactly the exposed flags, and each control is on the screen", async () => {
 		expect(Object.keys(FLAG_CONTROLS).sort()).toEqual(exposedFlags().sort());
-		const screen = mount();
+		const screen = await mount();
 		await openAdvanced(screen);
 		// Terminals are on by default, so their cap is on the screen too.
 		for (const testid of Object.values(FLAG_CONTROLS)) {
@@ -191,7 +191,7 @@ describe("every exposed flag has a control", () => {
 	});
 
 	it("none of the connection plumbing has one", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await openAdvanced(screen);
 		const text = screen.container.textContent ?? "";
 		for (const flag of ENROLL_FLAGS.filter((f) => !f.exposed)) {
@@ -218,7 +218,7 @@ describe("each control emits exactly its flag", () => {
 	];
 	for (const [testid, flag, label, advanced] of checkboxes) {
 		it(`${label}: clicking adds ${flag} and nothing else, clicking again removes it`, async () => {
-			const screen = mount();
+			const screen = await mount();
 			if (advanced) await openAdvanced(screen);
 			await screen.getByTestId(testid).click();
 			// --default-group was already there: the billing box is ticked
@@ -230,7 +230,7 @@ describe("each control emits exactly its flag", () => {
 	}
 
 	it("bill to my default group: ticked by default; unticking removes --default-group alone, ticking again restores it", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await openAdvanced(screen);
 		await expect.element(screen.getByTestId("enroll-bill-to-default")).toBeChecked();
 		expect(policyPart(screen)).toBe("--default-group");
@@ -243,7 +243,7 @@ describe("each control emits exactly its flag", () => {
 	});
 
 	it("edit files from Cerea: ticked by default and printing nothing; unticking prints --no-file-write alone, ticking again removes it", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await openAdvanced(screen);
 		await expect.element(screen.getByTestId("enroll-allow-file-write")).toBeChecked();
 		await expect.element(screen.getByText("Edit files from Cerea.")).toBeInTheDocument();
@@ -256,14 +256,14 @@ describe("each control emits exactly its flag", () => {
 	});
 
 	it("Install opencode has the served installer fetch the pinned release, and is not a policy flag", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await screen.getByTestId("enroll-install-opencode").click();
 		expect(command(screen)).toContain("install.sh' | sh -s -- --with-opencode &&\n");
 		expect(policyPart(screen)).toBe("--default-group");
 	});
 
 	it("the engine: opencode by default and printing nothing; goose adds --engine goose and swaps the install line", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await openAdvanced(screen);
 		const engine = screen.getByTestId("enroll-engine");
 		await expect.element(engine).toHaveValue("opencode");
@@ -276,7 +276,7 @@ describe("each control emits exactly its flag", () => {
 	});
 
 	it("max terminals: shown while terminals are on, emitted when not 8", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await openAdvanced(screen);
 		const number = screen.getByTestId("enroll-max-terminals");
 		await expect.element(number).toHaveValue(8);
@@ -298,7 +298,7 @@ describe("each control emits exactly its flag", () => {
 	});
 
 	it("workspace roots: a repeatable list, one flag per entry, blank rows ignored", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await openAdvanced(screen);
 		const list = screen.getByTestId("enroll-workspace-roots");
 		await list.getByRole("button", { name: "Add" }).click();
@@ -314,7 +314,7 @@ describe("each control emits exactly its flag", () => {
 	});
 
 	it("file deny: a repeatable glob list", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await openAdvanced(screen);
 		const list = screen.getByTestId("enroll-file-deny");
 		await list.getByRole("button", { name: "Add" }).click();
@@ -323,7 +323,7 @@ describe("each control emits exactly its flag", () => {
 	});
 
 	it("the old fixed-answer checkboxes and the dead secrets control are gone", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await openAdvanced(screen);
 		for (const gone of [
 			"enroll-fixed-answers",
@@ -342,7 +342,7 @@ describe("each control emits exactly its flag", () => {
 
 describe("no machine limits (ADR 0109)", () => {
 	it("has no limits table, no commands pills and no limit warning, in the common part or under Advanced", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await openAdvanced(screen);
 		for (const gone of [
 			"enroll-limits",
@@ -360,7 +360,7 @@ describe("no machine limits (ADR 0109)", () => {
 	});
 
 	it("prints no --limit and no old alias flag, whatever is chosen", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await openAdvanced(screen);
 		await screen.getByTestId("enroll-allow-command-shell").click();
 		await screen.getByTestId("enroll-no-agent-tools").click();
@@ -371,7 +371,7 @@ describe("no machine limits (ADR 0109)", () => {
 
 describe("Advanced", () => {
 	it("is collapsed by default, with no count while everything is default", async () => {
-		const screen = mount();
+		const screen = await mount();
 		expect((screen.getByTestId("enroll-advanced").element() as HTMLDetailsElement).open).toBe(
 			false
 		);
@@ -379,7 +379,7 @@ describe("Advanced", () => {
 	});
 
 	it("keeps a non-default value in the preview after it is collapsed again, and counts it", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await openAdvanced(screen);
 		await screen.getByTestId("enroll-allow-command-shell").click();
 		await screen.getByTestId("enroll-no-files").click();
@@ -391,11 +391,11 @@ describe("Advanced", () => {
 		expect(policyPart(screen)).toBe("--default-group --no-command-shell --no-files");
 		await expect
 			.element(screen.getByTestId("enroll-advanced-count"))
-			.toHaveTextContent("2 changed");
+			.toMatchTextContent("2 changed");
 	});
 
 	it("shows a list value typed under Advanced in the preview while collapsed", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await openAdvanced(screen);
 		const list = screen.getByTestId("enroll-workspace-roots");
 		await list.getByRole("button", { name: "Add" }).click();
@@ -407,7 +407,7 @@ describe("Advanced", () => {
 
 describe("quoting in the preview", () => {
 	it("a path with spaces is one argument", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await openAdvanced(screen);
 		const list = screen.getByTestId("enroll-workspace-roots");
 		await list.getByRole("button", { name: "Add" }).click();
@@ -416,7 +416,7 @@ describe("quoting in the preview", () => {
 	});
 
 	it("a glob with * is quoted so the shell leaves it alone", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await openAdvanced(screen);
 		const list = screen.getByTestId("enroll-file-deny");
 		await list.getByRole("button", { name: "Add" }).click();
@@ -427,7 +427,7 @@ describe("quoting in the preview", () => {
 
 describe("project config and opencode's own providers", () => {
 	it("cannot both be on: galopin refuses the pair, so the dialog never prints it", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await openAdvanced(screen);
 		await screen.getByTestId("enroll-allow-project-config").click();
 		expect(screen.getByTestId("enroll-allow-opencode-provider").element()).toBeDisabled();
@@ -439,7 +439,7 @@ describe("project config and opencode's own providers", () => {
 
 describe("the risky ones read as risky", () => {
 	it("terminal, trusting repos, the command shell, and dropping the secret list carry the warning tone", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await openAdvanced(screen);
 		for (const testid of [
 			"enroll-allow-terminal",
@@ -465,15 +465,15 @@ describe("the risky ones read as risky", () => {
 
 describe("the deployment's terminal switch", () => {
 	it("says the terminal is off for this deployment when it is", async () => {
-		const screen = mount({ codeTerminalEnabled: false });
+		const screen = await mount({ codeTerminalEnabled: false });
 		await openAdvanced(screen);
 		await expect
 			.element(screen.getByTestId("enroll-terminal-deployment-off"))
-			.toHaveTextContent("Terminal is off for this deployment");
+			.toMatchTextContent("Terminal is off for this deployment");
 	});
 
 	it("says nothing extra when the deployment offers terminals", async () => {
-		const screen = mount({ codeTerminalEnabled: true });
+		const screen = await mount({ codeTerminalEnabled: true });
 		await openAdvanced(screen);
 		await expect.element(screen.getByTestId("enroll-allow-terminal")).toBeInTheDocument();
 		expect(
@@ -515,7 +515,7 @@ describe("the Docker switch", () => {
 		});
 
 	it("opens on this computer, as a radio group of two, with the native command", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await expect
 			.element(screen.getByRole("radiogroup", { name: "Where the agent runs" }))
 			.toBeVisible();
@@ -531,7 +531,7 @@ describe("the Docker switch", () => {
 	});
 
 	it("choosing Docker prints the docker run of this Cerea's image, with the dialog's own flags", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await chooseDocker(screen);
 		const text = command(screen);
 		expect(text).toBe(dockerCommand({ billToDefault: true }));
@@ -543,12 +543,12 @@ describe("the Docker switch", () => {
 		expect(policyPart(screen)).toBe("--default-group");
 		await expect
 			.element(screen.getByTestId("pair-explain"))
-			.toHaveTextContent("The container enrolls, then runs the agent");
+			.toMatchTextContent("The container enrolls, then runs the agent");
 		await expect.element(screen.getByText("Enroll and run in Docker")).toBeVisible();
 	});
 
 	it("the arrow keys move the choice, as in any radio group", async () => {
-		const screen = mount();
+		const screen = await mount();
 		(radio(screen, NATIVE).element() as HTMLElement).focus();
 		await userEvent.keyboard("{ArrowRight}");
 		await expect.element(radio(screen, DOCKER)).toBeChecked();
@@ -559,7 +559,7 @@ describe("the Docker switch", () => {
 	});
 
 	it("what only makes sense on a computer is hidden in Docker: the download, Install opencode, the goose engine", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByText("Download manually")).toBeVisible();
 		await expect.element(screen.getByTestId("enroll-install-opencode")).toBeVisible();
 		await openAdvanced(screen);
@@ -583,7 +583,7 @@ describe("the Docker switch", () => {
 	});
 
 	it("a goose choice never leaks into the Docker command: it is reset to opencode, and stays so on the way back", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await openAdvanced(screen);
 		await screen.getByTestId("enroll-engine").selectOptions("goose");
 		expect(command(screen)).toContain("--engine goose");
@@ -599,7 +599,7 @@ describe("the Docker switch", () => {
 	});
 
 	it("Mistral Vibe is offered on the computer, prints --engine vibe and the Vibe install line, and never reaches Docker", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await openAdvanced(screen);
 		expect(screen.getByRole("option", { name: "Mistral Vibe" }).elements()).toHaveLength(1);
 		await screen.getByTestId("enroll-engine").selectOptions("vibe");
@@ -615,7 +615,7 @@ describe("the Docker switch", () => {
 	});
 
 	it("Install opencode ticked on the computer adds nothing in Docker", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await screen.getByTestId("enroll-install-opencode").click();
 		expect(command(screen)).toContain("--with-opencode");
 		await chooseDocker(screen);
@@ -624,7 +624,7 @@ describe("the Docker switch", () => {
 	});
 
 	it("the computer name: shown only in Docker, 'sandbox' to start with, cleaned into --hostname", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await chooseDocker(screen);
 		const name = screen.getByTestId("pair-docker-name");
 		await expect.element(name).toHaveValue("sandbox");
@@ -645,7 +645,7 @@ describe("the Docker switch", () => {
 	});
 
 	it("the name follows the keep-pairing volume, and the name is not part of the native command", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await chooseDocker(screen);
 		await screen.getByTestId("pair-docker-name").fill("lab");
 		expect(command(screen)).toContain("-v galopin-lab:/home/galopin");
@@ -655,7 +655,7 @@ describe("the Docker switch", () => {
 	});
 
 	it("keeping the pairing is on to start with; unticking removes the volume line and the restart note, ticking brings them back", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await chooseDocker(screen);
 		const keep = screen.getByTestId("pair-docker-keep");
 		await expect.element(keep).toBeChecked();
@@ -663,7 +663,7 @@ describe("the Docker switch", () => {
 		expect(command(screen)).toContain("-v galopin-sandbox:/home/galopin");
 		await expect
 			.element(screen.getByTestId("pair-docker-keep-note"))
-			.toHaveTextContent("run the same command without start and the flags");
+			.toMatchTextContent("run the same command without start and the flags");
 
 		await keep.click();
 		await expect.element(keep).not.toBeChecked();
@@ -677,29 +677,29 @@ describe("the Docker switch", () => {
 	});
 
 	it("warns that the first run is interactive and must not be started with -d --restart", async () => {
-		const screen = mount();
+		const screen = await mount();
 		expect(screen.getByTestId("pair-docker-no-detach").elements()).toHaveLength(0);
 		await chooseDocker(screen);
 		await expect
 			.element(screen.getByTestId("pair-docker-no-detach"))
-			.toHaveTextContent(
+			.toMatchTextContent(
 				"Run this first command as it is, in the foreground: do not add -d or --restart, because a container that cannot sign in would restart in a loop."
 			);
 	});
 
 	it("says workspace folders are paths inside the container, and that /workspace is the project", async () => {
-		const screen = mount();
+		const screen = await mount();
 		expect(screen.getByTestId("pair-docker-paths").elements()).toHaveLength(0);
 		await chooseDocker(screen);
 		await expect
 			.element(screen.getByTestId("pair-docker-paths"))
-			.toHaveTextContent("paths inside the container");
-		await expect.element(screen.getByTestId("pair-docker-paths")).toHaveTextContent("/workspace");
+			.toMatchTextContent("paths inside the container");
+		await expect.element(screen.getByTestId("pair-docker-paths")).toMatchTextContent("/workspace");
 		expect(command(screen)).toContain('-v "$PWD":/workspace');
 	});
 
 	it("the policy flags are the same in both modes, whatever is chosen", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await openAdvanced(screen);
 		await screen.getByTestId("enroll-allow-project-config").click();
 		await screen.getByTestId("enroll-allow-command-shell").click();
@@ -729,14 +729,14 @@ describe("the Docker switch", () => {
 	});
 
 	it("switching back restores the native command and its explanation, untouched", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await chooseDocker(screen);
 		await screen.getByTestId("pair-docker-keep").click();
 		await chooseNative(screen);
 		expect(command(screen)).toBe(PLAIN);
 		await expect
 			.element(screen.getByTestId("pair-explain"))
-			.toHaveTextContent("signs the computer into your account");
+			.toMatchTextContent("signs the computer into your account");
 		await expect.element(screen.getByText("Install, enroll and run")).toBeVisible();
 		expect(screen.getByTestId("pair-docker-options").elements()).toHaveLength(0);
 	});
@@ -744,7 +744,7 @@ describe("the Docker switch", () => {
 	it("remembers nothing: no storage is written, and a new dialog opens on this computer again", async () => {
 		localStorage.clear();
 		sessionStorage.clear();
-		const first = mount();
+		const first = await mount();
 		await chooseDocker(first);
 		await first.getByTestId("pair-docker-keep").click();
 		await first.getByTestId("pair-docker-name").fill("kept");
@@ -758,14 +758,14 @@ describe("the Docker switch", () => {
 		expect(document.cookie).not.toMatch(/docker|pair/i);
 		first.unmount();
 
-		const second = mount();
+		const second = await mount();
 		await expect.element(radio(second, NATIVE)).toBeChecked();
 		expect(command(second)).toBe(PLAIN);
 		second.unmount();
 	});
 
 	it("the pending list and its buttons are the same in both modes", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await chooseDocker(screen);
 		await expect.element(screen.getByText("Waiting for confirmation")).toBeVisible();
 		await expect.element(screen.getByText("No computer has checked in yet.")).toBeVisible();
@@ -784,7 +784,7 @@ describe("keep it running", () => {
 		screen.getByTestId(id).element().textContent?.trim() ?? "";
 
 	it("on a computer prints the service command, what it does and how to undo it", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByText("Keep it running")).toBeVisible();
 		expect(text(screen, "galopin-keep-command")).toBe(INSTALL);
 		await expect
@@ -797,13 +797,13 @@ describe("keep it running", () => {
 	});
 
 	it("Linux adds the linger hint for servers, macOS names the log instead", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await screen.getByRole("radio", { name: "Linux" }).click();
 		expect(text(screen, "galopin-keep-linger")).toBe('loginctl enable-linger "$USER"');
 		expect(screen.getByTestId("pair-keep-macos").elements()).toHaveLength(0);
 		await screen.getByRole("radio", { name: "macOS" }).click();
 		expect(screen.getByTestId("pair-keep-linger").elements()).toHaveLength(0);
-		await expect.element(screen.getByTestId("pair-keep-macos")).toHaveTextContent("galopin.log");
+		await expect.element(screen.getByTestId("pair-keep-macos")).toMatchTextContent("galopin.log");
 		// The command itself is the same on both.
 		expect(text(screen, "galopin-keep-command")).toBe(INSTALL);
 	});
@@ -821,7 +821,7 @@ describe("keep it running", () => {
 		'The first run above has no saved pairing: tick "Keep the pairing across restarts" and run it again first, or this container will have nothing to start from.';
 
 	it("in Docker prints the detached command with the pairing kept, and no note", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await screen.getByRole("radio", { name: "In a Docker container" }).click();
 		// The interactive first run stays as it was.
 		expect(command(screen).startsWith("docker run -it --rm")).toBe(true);
@@ -835,10 +835,12 @@ describe("keep it running", () => {
 	});
 
 	it("in Docker with the pairing not kept, still prints the command, with the note above it", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await screen.getByRole("radio", { name: "In a Docker container" }).click();
 		await screen.getByTestId("pair-docker-keep").click();
-		await expect.element(screen.getByTestId("pair-keep-docker-unsaved")).toHaveTextContent(UNSAVED);
+		await expect
+			.element(screen.getByTestId("pair-keep-docker-unsaved"))
+			.toMatchTextContent(UNSAVED);
 		expect(text(screen, "galopin-keep-command")).toBe(DETACHED("sandbox"));
 		expect(text(screen, "galopin-keep-undo")).toBe("docker rm -f galopin-sandbox");
 

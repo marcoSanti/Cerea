@@ -1,6 +1,6 @@
 import { createRawSnippet } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { page, userEvent } from "@vitest/browser/context";
+import { page, userEvent } from "vitest/browser";
 import SettingsShell from "./SettingsShell.svelte";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
 
@@ -50,7 +50,7 @@ describe("SettingsShell index", () => {
 
 	it("scrolls the content column to the section, not the window", async () => {
 		await page.viewport(1400, 800);
-		mount();
+		await mount();
 		const column = frame.querySelector("#column") as HTMLElement;
 		const link = [...frame.querySelectorAll('[data-testid="settings-index"] a')].find(
 			(a) => a.textContent?.trim() === "Second"

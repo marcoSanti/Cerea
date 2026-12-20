@@ -10,7 +10,7 @@
  */
 
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 
 import ConnectorsSection from "./ConnectorsSection.svelte";
 import type { McpConnectorView } from "$lib/types/McpConnector";
@@ -107,7 +107,7 @@ describe("ConnectorsSection", () => {
 
 	it("lists an administrator's connectors apart from the person's own", async () => {
 		stubApi([MINE(), SHARED(false)]);
-		const screen = mount();
+		const screen = await mount();
 
 		await expect
 			.element(screen.getByText("Your connectors (1)", { exact: true }))
@@ -121,7 +121,7 @@ describe("ConnectorsSection", () => {
 
 	it("offers Remove on the person's own row and nowhere else", async () => {
 		stubApi([MINE(), SHARED(false)]);
-		const screen = mount();
+		const screen = await mount();
 
 		await expect
 			.element(screen.getByText("Your connectors (1)", { exact: true }))
@@ -140,7 +140,7 @@ describe("ConnectorsSection", () => {
 		const seen: { method: string; url: string }[] = [];
 		stubApi([MINE()], seen);
 		vi.stubGlobal("confirm", () => true);
-		const screen = mount();
+		const screen = await mount();
 
 		await expect
 			.element(screen.getByText("Your connectors (1)", { exact: true }))
@@ -162,7 +162,7 @@ describe("ConnectorsSection", () => {
 		// The server says `manageable: false` in Resources even for an administrator
 		// (it is true only in the admin listing), and the row listens.
 		stubApi([MINE(), SHARED(false)]);
-		const screen = mount();
+		const screen = await mount();
 
 		await expect
 			.element(screen.getByText("Built-in connectors (1)", { exact: true }))
@@ -175,7 +175,7 @@ describe("ConnectorsSection", () => {
 
 	it("hides the changing buttons from a deployment row its reader may only use", async () => {
 		stubApi([SHARED(false)]);
-		const screen = mount();
+		const screen = await mount();
 
 		await expect
 			.element(screen.getByText("Built-in connectors (1)", { exact: true }))
@@ -209,12 +209,12 @@ describe("ConnectorsSection: adding a token to a connector the probe could not w
 				return Response.json({ message: "taken" }, { status: 409 });
 			})
 		);
-		const screen = mount();
+		const screen = await mount();
 
 		await expect.element(screen.getByTestId("name-clash")).toBeInTheDocument();
 		await expect
 			.element(screen.getByTestId("name-clash"))
-			.toHaveTextContent("Same name as another connector: rename it");
+			.toMatchTextContent("Same name as another connector: rename it");
 
 		[...screen.baseElement.querySelectorAll("button")]
 			.find((button) => button.textContent?.trim() === "Edit")
@@ -232,7 +232,7 @@ describe("ConnectorsSection: adding a token to a connector the probe could not w
 
 		await expect
 			.element(screen.getByTestId("name-error"))
-			.toHaveTextContent('A connector named "Docs" already exists. Choose another name.');
+			.toMatchTextContent('A connector named "Docs" already exists. Choose another name.');
 	});
 
 	it("offers a token field on a no-auth connector and sends what is typed", async () => {
@@ -256,7 +256,7 @@ describe("ConnectorsSection: adding a token to a connector the probe could not w
 				return Response.json({});
 			})
 		);
-		const screen = mount();
+		const screen = await mount();
 
 		await expect.element(screen.getByText("jmcp", { exact: true })).toBeInTheDocument();
 		const edit = [...screen.baseElement.querySelectorAll("button")].find(
@@ -307,7 +307,7 @@ describe("ConnectorsSection: connectors on the person's computers", () => {
 				},
 			}),
 		]);
-		const screen = mount();
+		const screen = await mount();
 		await expect
 			.element(screen.getByText("Your connectors (1)", { exact: true }))
 			.toBeInTheDocument();
@@ -356,9 +356,9 @@ describe("ConnectorsSection: cards on a phone, and the detail sheet", () => {
 				tools: [{ name: "lookup", description: "Look it up" }],
 			}),
 		]);
-		const screen = mount();
+		const screen = await mount();
 		await screen.getByRole("button", { name: "Remote one" }).click();
-		await expect.element(page.getByTestId("connector-detail")).toHaveTextContent("lookup");
+		await expect.element(page.getByTestId("connector-detail")).toMatchTextContent("lookup");
 	});
 
 	it("groups the .env servers and the administrator's connectors in one list, by name", async () => {
@@ -370,7 +370,7 @@ describe("ConnectorsSection: cards on a phone, and the detail sheet", () => {
 		});
 		allMcpServers.set([env("osm"), env("search")]);
 		stubApi([MINE(), SHARED(false)]);
-		const screen = mount();
+		const screen = await mount();
 
 		await expect
 			.element(screen.getByText("Built-in connectors (3)", { exact: true }))
@@ -438,7 +438,7 @@ describe("ConnectorsSection: what every card says about its tools", () => {
 				checkedAt: new Date().toISOString(),
 			}),
 		]);
-		const screen = mount();
+		const screen = await mount();
 		await expect
 			.element(screen.getByText("Built-in connectors (2)", { exact: true }))
 			.toBeInTheDocument();
@@ -484,7 +484,7 @@ describe("ConnectorsSection: what every card says about its tools", () => {
 				lastError: "401 Unauthorized",
 			}),
 		]);
-		const screen = mount();
+		const screen = await mount();
 		await expect
 			.element(screen.getByText("Built-in connectors (3)", { exact: true }))
 			.toBeInTheDocument();
@@ -518,7 +518,7 @@ describe("ConnectorsSection: switching connectors on and off (ADR 0104)", () => 
 	it("gives a connector the deployment has on a switch, and keeps the choice on the server", async () => {
 		const seen: { method: string; url: string; body?: unknown }[] = [];
 		stubApi([provided({ id: "maps", name: "Maps" })], seen);
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByText("Maps", { exact: true })).toBeInTheDocument();
 		expect(theSwitch(screen.baseElement).getAttribute("aria-checked")).toBe("true");
 
@@ -539,9 +539,9 @@ describe("ConnectorsSection: switching connectors on and off (ADR 0104)", () => 
 
 	it("shows a locked connector as on, with a lock and no switch", async () => {
 		stubApi([provided({ id: "maps", name: "Maps", mode: "locked" })]);
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByText("Maps", { exact: true })).toBeInTheDocument();
-		await expect.element(page.getByTestId("card-locked")).toHaveTextContent("Always on");
+		await expect.element(page.getByTestId("card-locked")).toMatchTextContent("Always on");
 		expect(
 			screen.baseElement.querySelector('[role="switch"][name="use-connector-maps"]')
 		).toBeNull();
@@ -549,7 +549,7 @@ describe("ConnectorsSection: switching connectors on and off (ADR 0104)", () => 
 
 	it("puts a switch back and says so when the server refuses it", async () => {
 		stubApi([connector({ id: "mine", name: "Mine" })], [], 409);
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByText("Mine", { exact: true })).toBeInTheDocument();
 		expect(theSwitch(screen.baseElement).getAttribute("aria-checked")).toBe("true");
 

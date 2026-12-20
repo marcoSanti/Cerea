@@ -72,7 +72,7 @@ async function produced(locals: ReturnType<typeof createTestLocals>, name: strin
 	return { conv, sha: sourceSha256(bytes) };
 }
 
-describe.sequential("GET .../code-execution/output/[sha256]/preview", () => {
+describe("GET .../code-execution/output/[sha256]/preview", { concurrent: false }, () => {
 	it("converts on the first view, serves the stored PDF on the second", async () => {
 		const { locals } = await createTestUser();
 		const { conv, sha } = await produced(locals, "deck.pptx", `deck ${Math.random()}`);

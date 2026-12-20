@@ -25,7 +25,7 @@ describe("The Code dialogs, in the pseudo-locale", () => {
 	it("the new-agent dialog owns every word it shows", async () => {
 		overwriteGetLocale(() => "en-XA");
 		api.listProviders.mockResolvedValue({ providers: [{ id: "opencode", available: true }] });
-		const screen = renderWithApp(AgentDialog, {
+		const screen = await renderWithApp(AgentDialog, {
 			deviceId: "d1",
 			workspace: { id: "w1", path: "/home/me/project", name: "project" } as never,
 			onclose: () => {},
@@ -53,7 +53,7 @@ describe("The Code dialogs, in the pseudo-locale", () => {
 			ceiling: {},
 			coordination: [],
 		});
-		const screen = renderWithApp(PermissionsDialog, {
+		const screen = await renderWithApp(PermissionsDialog, {
 			deviceId: "d1",
 			agentId: "a1",
 			device: { id: "d1", name: "Build it", backends: [] } as never,
@@ -77,7 +77,7 @@ describe("The Code dialogs, in the pseudo-locale", () => {
 		api.listProviderModels.mockResolvedValue({
 			models: [{ id: "gw/small", label: "Small model" }],
 		});
-		const screen = renderWithApp(MachineProfilesDialog, {
+		const screen = await renderWithApp(MachineProfilesDialog, {
 			device: {
 				id: "d1",
 				name: "Build box",

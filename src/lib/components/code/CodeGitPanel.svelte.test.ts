@@ -1,6 +1,6 @@
 import CodeGitPanel from "./CodeGitPanel.svelte";
 import { render } from "vitest-browser-svelte";
-import { userEvent } from "@vitest/browser/context";
+import { userEvent } from "vitest/browser";
 import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest";
 import { warmEditor } from "./warmEditor.testutil";
 
@@ -50,10 +50,10 @@ const BRANCHES = {
 	],
 };
 
-function mount(props: Record<string, unknown> = {}) {
+async function mount(props: Record<string, unknown> = {}) {
 	const onchanged = vi.fn();
 	const onopenfile = vi.fn();
-	const screen = render(CodeGitPanel, {
+	const screen = await render(CodeGitPanel, {
 		deviceId: "d",
 		workspaceId: "ws",
 		capable: true,
@@ -78,16 +78,16 @@ describe("CodeGitPanel", () => {
 	beforeAll(() => warmEditor("changed.ts"));
 
 	it("lists staged files and changes (untracked among them), and the branch", async () => {
-		const { screen } = mount();
-		await expect.element(screen.getByTestId("git-staged")).toHaveTextContent("src/staged.ts");
+		const { screen } = await mount();
+		await expect.element(screen.getByTestId("git-staged")).toMatchTextContent("src/staged.ts");
 		const changes = screen.getByTestId("git-changes");
-		await expect.element(changes).toHaveTextContent("src/changed.ts");
-		await expect.element(changes).toHaveTextContent("notes.txt");
+		await expect.element(changes).toMatchTextContent("src/changed.ts");
+		await expect.element(changes).toMatchTextContent("notes.txt");
 		await expect.element(screen.getByTestId("git-branch")).toHaveValue("main");
 	});
 
 	it("stages and unstages one file, then looks again and tells the pane", async () => {
-		const { screen, onchanged } = mount();
+		const { screen, onchanged } = await mount();
 		await expect.element(screen.getByTestId("git-changes")).toBeVisible();
 		await screen
 			.getByTestId("git-changes")
@@ -105,20 +105,20 @@ describe("CodeGitPanel", () => {
 
 	it("commits with the message, clears it, and says which commit", async () => {
 		api.gitCommit.mockResolvedValue({ commit: "1234567890abcdef", summary: "Fix" });
-		const { screen } = mount();
+		const { screen } = await mount();
 		const commit = screen.getByTestId("git-commit");
 		await expect.element(commit).toBeDisabled(); // no message yet
 		await userEvent.fill(screen.getByTestId("git-message").element(), "Fix the thing");
 		await expect.element(commit).toBeEnabled();
 		await commit.click();
 		expect(api.gitCommit).toHaveBeenCalledWith("d", "ws", "Fix the thing");
-		await expect.element(screen.getByTestId("git-notice")).toHaveTextContent("Committed 1234567.");
+		await expect.element(screen.getByTestId("git-notice")).toMatchTextContent("Committed 1234567.");
 		await expect.element(screen.getByTestId("git-message")).toHaveValue("");
 	});
 
 	it("cannot commit with nothing staged", async () => {
 		api.gitStatus.mockResolvedValue({ ...STATUS, entries: [{ path: "a", x: ".", y: "M" }] });
-		const { screen } = mount();
+		const { screen } = await mount();
 		await expect.element(screen.getByTestId("git-message")).toBeVisible();
 		await userEvent.fill(screen.getByTestId("git-message").element(), "x");
 		await expect.element(screen.getByTestId("git-commit")).toBeDisabled();
@@ -126,16 +126,16 @@ describe("CodeGitPanel", () => {
 
 	it("shows the machine's refusal of a commit in the panel", async () => {
 		api.gitCommit.mockRejectedValue(new Error("git on this computer has no name and email"));
-		const { screen } = mount();
+		const { screen } = await mount();
 		await expect.element(screen.getByTestId("git-message")).toBeVisible();
 		await userEvent.fill(screen.getByTestId("git-message").element(), "x");
 		await screen.getByTestId("git-commit").click();
-		await expect.element(screen.getByTestId("git-error")).toHaveTextContent("no name and email");
+		await expect.element(screen.getByTestId("git-error")).toMatchTextContent("no name and email");
 	});
 
 	it("creates a branch and switches to an existing one", async () => {
 		api.gitSwitchBranch.mockResolvedValue(BRANCHES);
-		const { screen } = mount();
+		const { screen } = await mount();
 		await screen.getByTestId("git-new-branch").click();
 		await userEvent.fill(screen.getByTestId("git-branch-name").element(), "feature/y");
 		await screen.getByTestId("git-create-branch").click();
@@ -155,7 +155,7 @@ describe("CodeGitPanel", () => {
 			deleted: false,
 			baseName: "index",
 		});
-		const { screen, onopenfile } = mount();
+		const { screen, onopenfile } = await mount();
 		await screen.getByRole("button", { name: "src/changed.ts", exact: true }).click();
 		expect(api.gitDiff).toHaveBeenCalledWith("d", "ws", "src/changed.ts", false);
 		await expect.element(screen.getByTestId("merge-view")).toBeVisible();
@@ -169,9 +169,12 @@ describe("CodeGitPanel", () => {
 	});
 
 	it("only shows when saving is off: no stage, commit or branch controls, and why", async () => {
-		const { screen } = mount({ writable: false, blockedNote: "Saving is off on this computer." });
+		const { screen } = await mount({
+			writable: false,
+			blockedNote: "Saving is off on this computer.",
+		});
 		await expect.element(screen.getByTestId("git-changes")).toBeVisible();
-		await expect.element(screen.getByTestId("git-read-only")).toHaveTextContent("Saving is off");
+		await expect.element(screen.getByTestId("git-read-only")).toMatchTextContent("Saving is off");
 		for (const id of ["git-stage", "git-unstage", "git-commit", "git-new-branch", "git-message"]) {
 			expect(screen.baseElement.querySelector(`[data-testid="${id}"]`), id).toBeNull();
 		}
@@ -179,17 +182,17 @@ describe("CodeGitPanel", () => {
 	});
 
 	it("says to update galopin when it has no git, without asking it", async () => {
-		const { screen } = mount({ capable: false });
-		await expect.element(screen.getByTestId("git-update")).toHaveTextContent("Update galopin");
+		const { screen } = await mount({ capable: false });
+		await expect.element(screen.getByTestId("git-update")).toMatchTextContent("Update galopin");
 		expect(api.gitStatus).not.toHaveBeenCalled();
 	});
 
 	it("shows the refusal for a folder that is not a repository", async () => {
 		api.gitStatus.mockRejectedValue(new Error("This folder is not a git repository"));
-		const { screen } = mount();
+		const { screen } = await mount();
 		await expect
 			.element(screen.getByTestId("git-problem"))
-			.toHaveTextContent("not a git repository");
+			.toMatchTextContent("not a git repository");
 	});
 
 	it("shows what a hook printed when it stopped the commit, keeps the message, and tells the pane", async () => {
@@ -197,14 +200,14 @@ describe("CodeGitPanel", () => {
 		api.gitCommit.mockRejectedValue(
 			new GitCommitError("the commit did not happen", "failed", "eslint: 2 errors\nsrc/a.ts:1 bad")
 		);
-		const { screen, onchanged } = mount();
+		const { screen, onchanged } = await mount();
 		await expect.element(screen.getByTestId("git-message")).toBeVisible();
 		await userEvent.fill(screen.getByTestId("git-message").element(), "My message");
 		await screen.getByTestId("git-commit").click();
 		const block = screen.getByTestId("git-hook-output");
 		await expect.element(block).toBeVisible();
-		await expect.element(block).toHaveTextContent("eslint: 2 errors");
-		await expect.element(block).toHaveTextContent("A git hook stopped the commit");
+		await expect.element(block).toMatchTextContent("eslint: 2 errors");
+		await expect.element(block).toMatchTextContent("A git hook stopped the commit");
 		await expect.element(screen.getByTestId("git-message")).toHaveValue("My message");
 		// A hook may have rewritten files: the status was read again and the pane told.
 		await expect.poll(() => onchanged.mock.calls.length).toBe(1);
@@ -213,11 +216,11 @@ describe("CodeGitPanel", () => {
 
 	it("shows a passing hook's output after the commit", async () => {
 		api.gitCommit.mockResolvedValue({ commit: "1234567890", summary: "s", output: "lint ok" });
-		const { screen } = mount();
+		const { screen } = await mount();
 		await expect.element(screen.getByTestId("git-message")).toBeVisible();
 		await userEvent.fill(screen.getByTestId("git-message").element(), "m");
 		await screen.getByTestId("git-commit").click();
-		await expect.element(screen.getByTestId("git-hook-output")).toHaveTextContent("lint ok");
-		await expect.element(screen.getByTestId("git-hook-output")).toHaveTextContent("Hook output");
+		await expect.element(screen.getByTestId("git-hook-output")).toMatchTextContent("lint ok");
+		await expect.element(screen.getByTestId("git-hook-output")).toMatchTextContent("Hook output");
 	});
 });

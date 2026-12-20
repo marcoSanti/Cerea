@@ -184,7 +184,7 @@ describe("DeliverablesPanel", () => {
 
 	it("stays shut until the menu button opens it", async () => {
 		vi.stubGlobal("fetch", listResponse([]));
-		const screen = renderWithApp(DeliverablesPanel, undefined, {
+		const screen = await renderWithApp(DeliverablesPanel, undefined, {
 			page: { route: { id: "/conversation/[id]" }, params: { id: "conv123456" }, data: {} },
 		});
 		expect(screen.baseElement.textContent).not.toContain("Artifacts");

@@ -19,7 +19,7 @@ const iframeSrcdoc = (base: HTMLElement): string | null =>
 
 describe("PreviewPane", () => {
 	it("renders nothing without a preview payload", async () => {
-		const screen = render(PreviewPane, {});
+		const screen = await render(PreviewPane, {});
 		await tick();
 		expect(screen.baseElement.querySelector("iframe")).toBeNull();
 	});
@@ -30,7 +30,7 @@ describe("PreviewPane", () => {
 			title: "index.html",
 			content: "<!DOCTYPE html><html><body><h1>Hi</h1></body></html>",
 		});
-		const screen = render(PreviewPane, {});
+		const screen = await render(PreviewPane, {});
 		await tick();
 		await expect.element(screen.getByText("index.html")).toBeVisible();
 		const srcdoc = iframeSrcdoc(screen.baseElement);
@@ -51,7 +51,7 @@ describe("PreviewPane", () => {
 			title: "Preview",
 			content: "flowchart LR\n    A --> B",
 		});
-		const screen = render(PreviewPane, {});
+		const screen = await render(PreviewPane, {});
 		await tick();
 		const srcdoc = iframeSrcdoc(screen.baseElement);
 		expect(srcdoc).not.toBeNull();
@@ -65,7 +65,7 @@ describe("PreviewPane", () => {
 			title: "section.docx",
 			content: '<div class="docx-wrapper"><section class="docx"><p>Hi</p></section></div>',
 		});
-		const screen = render(PreviewPane, {});
+		const screen = await render(PreviewPane, {});
 		await tick();
 		const srcdoc = iframeSrcdoc(screen.baseElement);
 		expect(srcdoc).not.toBeNull();
@@ -89,7 +89,7 @@ describe("PreviewPane", () => {
 		{ timeout: 60_000 },
 		async () => {
 			sidePane.openPreview({ kind: "pdf", title: "report.pdf", content: minimalPdfDataUrl(2) });
-			const screen = render(PreviewPane, {});
+			const screen = await render(PreviewPane, {});
 			await vi.waitFor(
 				() => expect(screen.baseElement.querySelectorAll('canvas[role="img"]').length).toBe(2),
 				{ timeout: 30_000 }
@@ -114,7 +114,7 @@ describe("PreviewPane", () => {
 			const open = vi.spyOn(window, "open").mockReturnValue(null);
 			vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:mock-pdf");
 			sidePane.openPreview({ kind: "pdf", title: "report.pdf", content: minimalPdfDataUrl(1) });
-			const screen = render(PreviewPane, {});
+			const screen = await render(PreviewPane, {});
 			await vi.waitFor(
 				() => expect(screen.baseElement.querySelectorAll('canvas[role="img"]').length).toBe(1),
 				{ timeout: 30_000 }
@@ -129,7 +129,7 @@ describe("PreviewPane", () => {
 
 	it("closes the pane from its close button", async () => {
 		sidePane.openPreview({ kind: "html", title: "index.html", content: "<h1>Hi</h1>" });
-		const screen = render(PreviewPane, {});
+		const screen = await render(PreviewPane, {});
 		await tick();
 		// Below desktop the backdrop carries the same name; the header's is last.
 		const close = screen.getByRole("button", { name: "Close Preview" }).last();
@@ -149,7 +149,7 @@ describe("PreviewPane", () => {
 
 	it("hides the ask-to-fix button without an onsend handler", async () => {
 		sidePane.openPreview({ kind: "html", title: "index.html", content: "<h1>Hi</h1>" });
-		const screen = render(PreviewPane, {});
+		const screen = await render(PreviewPane, {});
 		await tick();
 		expect(screen.baseElement.textContent).not.toContain("ask to fix");
 	});

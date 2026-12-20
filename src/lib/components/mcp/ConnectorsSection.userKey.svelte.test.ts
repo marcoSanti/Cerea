@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 
 import ConnectorsSection from "./ConnectorsSection.svelte";
 import type { McpConnectorView } from "$lib/types/McpConnector";
@@ -68,7 +68,7 @@ describe("a user-key connector card in Resources", () => {
 	it("before a key: Add your key, no use switch on, and no Check or Remove", async () => {
 		current = keyed();
 		stubApi();
-		const screen = renderWithApp(ConnectorsSection, { onclose: () => {} } as never);
+		const screen = await renderWithApp(ConnectorsSection, { onclose: () => {} } as never);
 		await expect.element(screen.getByText("GitHub", { exact: true })).toBeInTheDocument();
 		expect(buttons(screen.baseElement)).toContain("Add your key");
 		expect(buttons(screen.baseElement)).not.toContain("Check key");
@@ -83,7 +83,7 @@ describe("a user-key connector card in Resources", () => {
 	it("Add your key opens the administrator's help and a password field; Save sends it and clears it", async () => {
 		current = keyed();
 		stubApi();
-		const screen = renderWithApp(ConnectorsSection, { onclose: () => {} } as never);
+		const screen = await renderWithApp(ConnectorsSection, { onclose: () => {} } as never);
 		await expect.element(screen.getByText("GitHub", { exact: true })).toBeInTheDocument();
 		await page.getByRole("button", { name: "Add your key" }).click();
 
@@ -116,7 +116,7 @@ describe("a user-key connector card in Resources", () => {
 	it("once connected: Connected, Replace key, Check key and Remove key; Remove key asks and disconnects", async () => {
 		current = keyed({ connected: true });
 		stubApi();
-		const screen = renderWithApp(ConnectorsSection, { onclose: () => {} } as never);
+		const screen = await renderWithApp(ConnectorsSection, { onclose: () => {} } as never);
 		await expect.element(screen.getByText("GitHub", { exact: true })).toBeInTheDocument();
 		expect(screen.baseElement.textContent).toContain("Connected");
 		expect(buttons(screen.baseElement)).toEqual(
@@ -137,8 +137,10 @@ describe("a user-key connector card in Resources", () => {
 	it("a refused key says so, offers Replace key, and points at it", async () => {
 		current = keyed({ keyRefused: true });
 		stubApi();
-		const screen = renderWithApp(ConnectorsSection, { onclose: () => {} } as never);
-		await expect.element(page.getByTestId("key-refused")).toHaveTextContent("Your key was refused");
+		const screen = await renderWithApp(ConnectorsSection, { onclose: () => {} } as never);
+		await expect
+			.element(page.getByTestId("key-refused"))
+			.toMatchTextContent("Your key was refused");
 		expect(buttons(screen.baseElement)).toContain("Replace key");
 		expect(buttons(screen.baseElement)).not.toContain("Add your key");
 		expect(screen.baseElement.textContent).toContain("Replace it to use this connector");

@@ -1,6 +1,6 @@
 import MarkdownRenderer from "./MarkdownRenderer.svelte";
 import { render } from "vitest-browser-svelte";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 import { tick } from "svelte";
 import { getRunsStore } from "$lib/utils/execution/runs.svelte";
 import { chatRunKey } from "$lib/utils/execution/keys";
@@ -13,15 +13,15 @@ import { describe, expect, it, vi } from "vitest";
 
 describe("MarkdownRenderer", () => {
 	it("renders", async () => {
-		render(MarkdownRenderer, { content: "Hello, world!" });
+		await render(MarkdownRenderer, { content: "Hello, world!" });
 		await expect.element(page.getByText("Hello, world!")).toBeInTheDocument();
 	});
 	it("renders headings", async () => {
-		render(MarkdownRenderer, { content: "# Hello, world!" });
+		await render(MarkdownRenderer, { content: "# Hello, world!" });
 		await expect.element(page.getByRole("heading", { level: 1 })).toBeInTheDocument();
 	});
 	it("renders links", async () => {
-		render(MarkdownRenderer, { content: "[Hello, world!](https://example.com)" });
+		await render(MarkdownRenderer, { content: "[Hello, world!](https://example.com)" });
 		const link = page.getByRole("link", { name: "Hello, world!" });
 		await expect.element(link).toBeInTheDocument();
 		await expect.element(link).toHaveAttribute("href", "https://example.com");
@@ -29,48 +29,48 @@ describe("MarkdownRenderer", () => {
 		await expect.element(link).toHaveAttribute("rel", "noreferrer");
 	});
 	it("renders inline codespans", async () => {
-		render(MarkdownRenderer, { content: "`foobar`" });
-		await expect.element(page.getByRole("code")).toHaveTextContent("foobar");
+		await render(MarkdownRenderer, { content: "`foobar`" });
+		await expect.element(page.getByRole("code")).toMatchTextContent("foobar");
 	});
 	it("renders block codes", async () => {
-		render(MarkdownRenderer, { content: "```foobar```" });
-		await expect.element(page.getByRole("code")).toHaveTextContent("foobar");
+		await render(MarkdownRenderer, { content: "```foobar```" });
+		await expect.element(page.getByRole("code")).toMatchTextContent("foobar");
 	});
 	it("doesnt render raw html directly", async () => {
-		render(MarkdownRenderer, { content: "<button>Click me</button>" });
+		await render(MarkdownRenderer, { content: "<button>Click me</button>" });
 		await expect
 			.element(page.getByRole("paragraph"))
-			.toHaveTextContent("<button>Click me</button>");
+			.toMatchTextContent("<button>Click me</button>");
 		expect(page.getByRole("button").elements()).toHaveLength(0);
 	});
 	it("renders latex", async () => {
-		const { baseElement } = render(MarkdownRenderer, { content: "$(oo)^2$" });
+		const { baseElement } = await render(MarkdownRenderer, { content: "$(oo)^2$" });
 		await vi.waitFor(() => expect(baseElement.querySelectorAll(".katex")).toHaveLength(1));
 	});
 	it("does not render latex in code blocks", async () => {
-		const { baseElement } = render(MarkdownRenderer, { content: "```\n$(oo)^2$\n```" });
+		const { baseElement } = await render(MarkdownRenderer, { content: "```\n$(oo)^2$\n```" });
 		await expect.element(page.getByRole("code")).toBeInTheDocument();
 		expect(baseElement.querySelectorAll(".katex")).toHaveLength(0);
 	});
 	it("does not render latex in inline codes", async () => {
-		const { baseElement } = render(MarkdownRenderer, { content: "`$oo` and `$bar`" });
+		const { baseElement } = await render(MarkdownRenderer, { content: "`$oo` and `$bar`" });
 		await expect.element(page.getByText("oo").first()).toBeInTheDocument();
 		expect(baseElement.querySelectorAll(".katex")).toHaveLength(0);
 	});
 	it("does not render latex across multiple lines", async () => {
-		const { baseElement } = render(MarkdownRenderer, { content: "* $oo \n* $aa" });
+		const { baseElement } = await render(MarkdownRenderer, { content: "* $oo \n* $aa" });
 		await expect.element(page.getByRole("listitem").first()).toBeInTheDocument();
 		expect(baseElement.querySelectorAll(".katex")).toHaveLength(0);
 	});
 	it("renders latex with some < and > symbols", async () => {
-		const { baseElement } = render(MarkdownRenderer, { content: "$foo < bar > baz$" });
+		const { baseElement } = await render(MarkdownRenderer, { content: "$foo < bar > baz$" });
 		await vi.waitFor(() => expect(baseElement.querySelectorAll(".katex")).toHaveLength(1));
 	});
 });
 
 describe("MarkdownRenderer streaming", () => {
 	it("renders an incomplete link as an inert anchor without href", async () => {
-		const { baseElement } = render(MarkdownRenderer, {
+		const { baseElement } = await render(MarkdownRenderer, {
 			content: "Check [the docs](https://exam",
 			loading: true,
 		});
@@ -83,7 +83,7 @@ describe("MarkdownRenderer streaming", () => {
 	});
 
 	it("renders incomplete bold as bold while streaming", async () => {
-		const { baseElement } = render(MarkdownRenderer, {
+		const { baseElement } = await render(MarkdownRenderer, {
 			content: "Some **important tex",
 			loading: true,
 		});
@@ -94,7 +94,7 @@ describe("MarkdownRenderer streaming", () => {
 	});
 
 	it("does not flash a heading while a list item streams in", async () => {
-		const { baseElement } = render(MarkdownRenderer, {
+		const { baseElement } = await render(MarkdownRenderer, {
 			content: "Shopping list:\n-",
 			loading: true,
 		});
@@ -103,7 +103,7 @@ describe("MarkdownRenderer streaming", () => {
 	});
 
 	it("does not merge paragraphs after a <br> into one block", async () => {
-		const { baseElement } = render(MarkdownRenderer, {
+		const { baseElement } = await render(MarkdownRenderer, {
 			content: "First paragraph.\n\n<br>\n\nSecond paragraph.\n\nThird paragraph.",
 		});
 		await vi.waitFor(() => {
@@ -119,7 +119,7 @@ describe("MarkdownRenderer streaming", () => {
 		// dynamically-imported rich module) that turns `content` into rendered
 		// blocks — that pipeline can easily outlast `loading` flipping false.
 		const rawCode = "print('sync-mark')";
-		render(MarkdownRenderer, {
+		await render(MarkdownRenderer, {
 			content: `Here:\n\n\`\`\`python\n${rawCode}\n\`\`\`\n`,
 			loading: true,
 			autorun: true,
@@ -131,7 +131,7 @@ describe("MarkdownRenderer streaming", () => {
 
 	it("renders a trailing setext heading in completed messages", async () => {
 		// Streaming repairs must not apply when loading is false
-		const { baseElement } = render(MarkdownRenderer, { content: "Title\n-" });
+		const { baseElement } = await render(MarkdownRenderer, { content: "Title\n-" });
 		// Under full-suite parallel load (several Chromium contexts plus the
 		// Mongo download this suite triggers) the worker's first upgrade can
 		// take well past the 1s default waitFor budget — this assertion is the

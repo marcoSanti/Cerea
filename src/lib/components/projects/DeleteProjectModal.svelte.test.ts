@@ -20,7 +20,10 @@ const button = (el: Element, label: string) => {
 describe("DeleteProjectModal", () => {
 	it("deletes by default: no keepChats, memory and count named", async () => {
 		const ondelete = vi.fn().mockResolvedValue(undefined);
-		const { baseElement } = renderWithApp(DeleteProjectModal, { project: project(), ondelete });
+		const { baseElement } = await renderWithApp(DeleteProjectModal, {
+			project: project(),
+			ondelete,
+		});
 		expect(text(baseElement)).toContain("Delete the project “Grant”?");
 		expect(text(baseElement)).toContain("Its chats (4)");
 		expect(text(baseElement)).toContain("search index");
@@ -30,7 +33,10 @@ describe("DeleteProjectModal", () => {
 
 	it("the checkbox keeps the chats and changes the chats line", async () => {
 		const ondelete = vi.fn().mockResolvedValue(undefined);
-		const { baseElement } = renderWithApp(DeleteProjectModal, { project: project(), ondelete });
+		const { baseElement } = await renderWithApp(DeleteProjectModal, {
+			project: project(),
+			ondelete,
+		});
 		const box = baseElement.querySelector<HTMLInputElement>("input[type=checkbox]");
 		expect(box?.checked).toBe(false);
 		box?.click();
@@ -39,8 +45,8 @@ describe("DeleteProjectModal", () => {
 		await vi.waitFor(() => expect(ondelete).toHaveBeenCalledWith(true));
 	});
 
-	it("names the memory only with hasMemory, and members' chats only when shared", () => {
-		const { baseElement } = renderWithApp(DeleteProjectModal, {
+	it("names the memory only with hasMemory, and members' chats only when shared", async () => {
+		const { baseElement } = await renderWithApp(DeleteProjectModal, {
 			project: project({ hasMemory: false, shares: [{ kind: "user", principal: "a@b" }] }),
 			ondelete: vi.fn(),
 		});
@@ -51,7 +57,7 @@ describe("DeleteProjectModal", () => {
 
 	it("shows a failure inline and stays open", async () => {
 		const onclose = vi.fn();
-		const { baseElement } = renderWithApp(DeleteProjectModal, {
+		const { baseElement } = await renderWithApp(DeleteProjectModal, {
 			project: project(),
 			onclose,
 			ondelete: vi.fn().mockRejectedValue(new Error("Could not delete it.")),

@@ -4,7 +4,7 @@
  * every word on it comes from the catalogue.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 import { writable } from "svelte/store";
 
 import ProjectPage from "./ProjectPage.svelte";
@@ -153,7 +153,7 @@ afterEach(() => {
 
 describe("Project page, in the pseudo-locale", () => {
 	it("renders a new project's form from the catalogue", async () => {
-		renderWithApp(ProjectPage, {} as never, {
+		await renderWithApp(ProjectPage, {} as never, {
 			page: { data: { models: [{ id: "m" }] } },
 			context: settings(),
 		});
@@ -163,7 +163,7 @@ describe("Project page, in the pseudo-locale", () => {
 	});
 
 	it("renders the conversations tab from the catalogue", async () => {
-		renderWithApp(ProjectPage, { id: "proj-1" } as never, {
+		await renderWithApp(ProjectPage, { id: "proj-1" } as never, {
 			page: { url: "/projects/proj-1", data: { models: [{ id: "m", displayName: "Model" }] } },
 			context: settings(),
 		});
@@ -172,7 +172,7 @@ describe("Project page, in the pseudo-locale", () => {
 	});
 
 	it("renders the settings tab, with its files, notes, bases and sharing, from the catalogue", async () => {
-		renderWithApp(ProjectPage, { id: "proj-1" } as never, {
+		await renderWithApp(ProjectPage, { id: "proj-1" } as never, {
 			page: {
 				url: "/projects/proj-1?tab=settings",
 				data: { models: [{ id: "m" }] },

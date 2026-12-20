@@ -25,7 +25,7 @@ beforeAll(async () => {
 	await ready;
 });
 
-describe.sequential("POST /conversation/[id]/code-execution/output", () => {
+describe("POST /conversation/[id]/code-execution/output", { concurrent: false }, () => {
 	afterEach(async () => {
 		await cleanupTestData();
 	});
@@ -104,7 +104,7 @@ describe.sequential("POST /conversation/[id]/code-execution/output", () => {
 	});
 });
 
-describe.sequential("GET /conversation/[id]/code-execution/output", () => {
+describe("GET /conversation/[id]/code-execution/output", { concurrent: false }, () => {
 	afterEach(async () => {
 		await cleanupTestData();
 	});
@@ -279,7 +279,7 @@ describe.sequential("GET /conversation/[id]/code-execution/output", () => {
 	});
 });
 
-describe.sequential("GET /conversation/[id]/code-execution/output/[sha256]", () => {
+describe("GET /conversation/[id]/code-execution/output/[sha256]", { concurrent: false }, () => {
 	afterEach(async () => {
 		await cleanupTestData();
 	});

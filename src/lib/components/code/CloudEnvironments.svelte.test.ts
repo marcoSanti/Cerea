@@ -142,14 +142,14 @@ beforeEach(() => {
 	server({});
 });
 
-async function openMenu(screen: ReturnType<typeof mount>) {
+async function openMenu(screen: Awaited<ReturnType<typeof mount>>) {
 	await screen.getByRole("button", { name: "Computer settings" }).first().click();
 }
 
 describe("the button", () => {
 	it("is not there when the server says cloud environments are off for this user", async () => {
 		server({ enabled: false, reason: "not_deployed" });
-		const screen = mount([laptop()]);
+		const screen = await mount([laptop()]);
 		await expect.element(screen.getByText("Laptop")).toBeVisible();
 		await vi.waitFor(() => expect(api.loadAvailability).toHaveBeenCalled());
 		expect(screen.baseElement.querySelector('[data-testid="cloud-create"]')).toBeNull();
@@ -158,7 +158,7 @@ describe("the button", () => {
 	it("is not there, and the tree still draws, when the answer is not an availability answer at all", async () => {
 		api.loadAvailability.mockResolvedValue({ conversations: [] } as never);
 		api.listEnvironments.mockResolvedValue({} as never);
-		const screen = mount([laptop()]);
+		const screen = await mount([laptop()]);
 		await expect.element(screen.getByText("Laptop")).toBeVisible();
 		await vi.waitFor(() => expect(api.loadAvailability).toHaveBeenCalled());
 		expect(screen.baseElement.querySelector('[data-testid="cloud-create"]')).toBeNull();
@@ -167,14 +167,14 @@ describe("the button", () => {
 
 	it("is not there when the availability call is refused (no coding agents for this account)", async () => {
 		api.loadAvailability.mockRejectedValue(new CloudApiError("no", 404, "not_available"));
-		const screen = mount([laptop()]);
+		const screen = await mount([laptop()]);
 		await expect.element(screen.getByText("Laptop")).toBeVisible();
 		await vi.waitFor(() => expect(api.loadAvailability).toHaveBeenCalled());
 		expect(screen.baseElement.querySelector('[data-testid="cloud-create"]')).toBeNull();
 	});
 
 	it("sits beside Pair, and under the Pair button of the empty state", async () => {
-		const screen = mount([]);
+		const screen = await mount([]);
 		await expect.element(screen.getByText("No paired computers")).toBeVisible();
 		await expect
 			.element(screen.getByRole("button", { name: "Create cloud environment" }).first())
@@ -192,10 +192,10 @@ describe("the button", () => {
 			env({ id: "3".repeat(24), name: "Three", deviceId: null, state: "stopped", stopped: "user" }),
 		];
 		server({ limit: 3 }, three);
-		const screen = mount([laptop()]);
+		const screen = await mount([laptop()]);
 		await expect
 			.element(screen.getByTestId("cloud-limit"))
-			.toHaveTextContent("You have 3 of 3 cloud environments");
+			.toMatchTextContent("You have 3 of 3 cloud environments");
 		const button = screen.getByRole("button", { name: "Create cloud environment" });
 		await expect.element(button).toBeDisabled();
 		expect(button.element().getAttribute("title")).toBe("You have 3 of 3 cloud environments");
@@ -209,7 +209,7 @@ describe("creating", () => {
 		async () => {
 			let finish: (e: EnvironmentView) => void = () => {};
 			api.createEnvironment.mockReturnValue(new Promise((r) => (finish = r)));
-			const screen = mount([laptop()]);
+			const screen = await mount([laptop()]);
 			await screen.getByRole("button", { name: "Create cloud environment" }).click();
 			expect(api.createEnvironment).toHaveBeenCalledWith(undefined);
 			await expect
@@ -222,7 +222,9 @@ describe("creating", () => {
 				"Creating…"
 			);
 			// the card carries the name the environment will get
-			await expect.element(screen.getByTestId("cloud-card")).toHaveTextContent("Cloud environment");
+			await expect
+				.element(screen.getByTestId("cloud-card"))
+				.toMatchTextContent("Cloud environment");
 
 			// the server made the container: it is starting, no machine yet
 			const starting = env({ state: "starting", deviceId: null });
@@ -244,19 +246,19 @@ describe("creating", () => {
 			server({}, [env()]);
 			await expect
 				.element(screen.getByTestId("cloud-state"), { timeout: 15_000 })
-				.toHaveTextContent("Running");
+				.toMatchTextContent("Running");
 			// the card has given way to the machine's row
 			expect(screen.baseElement.querySelector('[data-testid="cloud-card"]')).toBeNull();
 			await expect.element(screen.getByTestId("cloud-badge")).toBeVisible();
 			await expect
 				.element(screen.getByTestId("cloud-disk"))
-				.toHaveTextContent("Disk 1.2 GB of 10 GB");
+				.toMatchTextContent("Disk 1.2 GB of 10 GB");
 		}
 	);
 
 	it("tells a user whose sign-in has run out to sign in again, with the action, not an error", async () => {
 		server({ gatewayAccess: { available: false, reason: "sign_in_again" } });
-		const screen = mount([laptop()]);
+		const screen = await mount([laptop()]);
 		await expect
 			.element(screen.getByText("Sign in to Cerea again to use cloud environments"))
 			.toBeVisible();
@@ -279,7 +281,7 @@ describe("creating", () => {
 				"sign_in_again"
 			);
 		});
-		const screen = mount([laptop()]);
+		const screen = await mount([laptop()]);
 		await screen.getByRole("button", { name: "Create cloud environment" }).click();
 		await expect
 			.element(screen.getByText("Sign in to Cerea again to use cloud environments"))
@@ -291,19 +293,19 @@ describe("creating", () => {
 		api.createEnvironment.mockRejectedValue(
 			new CloudApiError("The server has no room for another environment.", 429, "capacity")
 		);
-		const screen = mount([laptop()]);
+		const screen = await mount([laptop()]);
 		await screen.getByRole("button", { name: "Create cloud environment" }).click();
 		await expect
 			.element(screen.getByTestId("cloud-error"))
-			.toHaveTextContent("The server has no room for another environment.");
+			.toMatchTextContent("The server has no room for another environment.");
 	});
 });
 
 describe("a cloud environment's row", () => {
 	it("offers Stop, Rename and Delete (and no plain Remove) while it runs", async () => {
 		server({}, [env()]);
-		const screen = mount([cloudDevice()]);
-		await expect.element(screen.getByTestId("cloud-state")).toHaveTextContent("Running");
+		const screen = await mount([cloudDevice()]);
+		await expect.element(screen.getByTestId("cloud-state")).toMatchTextContent("Running");
 		await openMenu(screen);
 		await expect.element(screen.getByRole("menuitem", { name: "Stop" })).toBeVisible();
 		await expect.element(screen.getByRole("menuitem", { name: "Rename" })).toBeVisible();
@@ -323,13 +325,13 @@ describe("a cloud environment's row", () => {
 
 	it("shows a stopped environment as stopped by idle, with its disk, and offers Start", async () => {
 		server({}, [env({ state: "stopped", stopped: "idle" })]);
-		const screen = mount([cloudDevice({ online: false })]);
+		const screen = await mount([cloudDevice({ online: false })]);
 		await expect
 			.element(screen.getByTestId("cloud-state"))
-			.toHaveTextContent("Stopped after 60 minutes idle");
+			.toMatchTextContent("Stopped after 60 minutes idle");
 		await expect
 			.element(screen.getByTestId("cloud-disk"))
-			.toHaveTextContent("Disk 1.2 GB of 10 GB");
+			.toMatchTextContent("Disk 1.2 GB of 10 GB");
 		await openMenu(screen);
 		await screen.getByRole("menuitem", { name: "Start" }).click();
 		expect(api.startEnvironment).toHaveBeenCalledWith(ENV_ID);
@@ -343,16 +345,16 @@ describe("a cloud environment's row", () => {
 				machine: null,
 			}),
 		]);
-		const screen = mount([cloudDevice({ online: false })]);
+		const screen = await mount([cloudDevice({ online: false })]);
 		await expect
 			.element(screen.getByTestId("cloud-state"))
-			.toHaveTextContent("Error: delete pending: the manager could not remove it");
+			.toMatchTextContent("Error: delete pending: the manager could not remove it");
 	});
 
 	it("renames in place", async () => {
 		server({}, [env()]);
 		api.renameEnvironment.mockResolvedValue(env({ name: "Build box" }));
-		const screen = mount([cloudDevice()]);
+		const screen = await mount([cloudDevice()]);
 		await expect.element(screen.getByTestId("cloud-state")).toBeVisible();
 		await openMenu(screen);
 		await screen.getByRole("menuitem", { name: "Rename" }).click();
@@ -365,7 +367,7 @@ describe("a cloud environment's row", () => {
 	it("deletes only after the inline confirmation, which can be cancelled", async () => {
 		server({}, [env()]);
 		api.deleteEnvironment.mockResolvedValue(null);
-		const screen = mount([cloudDevice()]);
+		const screen = await mount([cloudDevice()]);
 		await expect.element(screen.getByTestId("cloud-state")).toBeVisible();
 		await openMenu(screen);
 		await screen.getByRole("menuitem", { name: "Delete cloud environment" }).click();
@@ -393,11 +395,11 @@ describe("the administrator's off switch", () => {
 		server({ enabled: false, reason: "admin_off" }, [
 			env({ state: "stopped", stopped: null, note: "admin_off", machine: null }),
 		]);
-		const screen = mount([cloudDevice({ online: false })]);
-		await expect.element(screen.getByTestId("cloud-state")).toHaveTextContent("Stopped");
+		const screen = await mount([cloudDevice({ online: false })]);
+		await expect.element(screen.getByTestId("cloud-state")).toMatchTextContent("Stopped");
 		await expect
 			.element(screen.getByTestId("cloud-note"))
-			.toHaveTextContent("Cloud environments are turned off by your administrator.");
+			.toMatchTextContent("Cloud environments are turned off by your administrator.");
 		expect(screen.baseElement.querySelector('[data-testid="cloud-create"]')).toBeNull();
 		await openMenu(screen);
 		await expect
@@ -412,7 +414,7 @@ describe("the administrator's off switch", () => {
 describe("an environment without a machine row", () => {
 	it("is a card with its progress, and Delete asks first", async () => {
 		server({}, [env({ state: "starting", deviceId: null })]);
-		const screen = mount([laptop()]);
+		const screen = await mount([laptop()]);
 		await expect.element(screen.getByTestId("cloud-card")).toBeVisible();
 		await expect
 			.element(screen.getByTestId("cloud-progress"))
@@ -425,7 +427,7 @@ describe("an environment without a machine row", () => {
 describe("Stop and Delete while an environment is being created (C235)", () => {
 	it("are disabled with the reason as tooltip (the button's accessible description) while it is creating, and make no request", async () => {
 		server({}, [env({ state: "starting", creating: true, deviceId: null })]);
-		const screen = mount([laptop()]);
+		const screen = await mount([laptop()]);
 		await expect.element(screen.getByTestId("cloud-card")).toBeVisible();
 		for (const name of ["Stop", "Delete cloud environment"]) {
 			const b = screen.getByRole("button", { name });
@@ -438,7 +440,7 @@ describe("Stop and Delete while an environment is being created (C235)", () => {
 
 	it("are enabled again for one that has been starting past the creation window (never trapped)", async () => {
 		server({}, [env({ state: "starting", creating: false, deviceId: null })]);
-		const screen = mount([laptop()]);
+		const screen = await mount([laptop()]);
 		await expect.element(screen.getByTestId("cloud-card")).toBeVisible();
 		await expect.element(screen.getByRole("button", { name: "Stop" })).toBeEnabled();
 		await expect
@@ -450,7 +452,7 @@ describe("Stop and Delete while an environment is being created (C235)", () => {
 		server({}, [
 			env({ state: "failed", creating: false, error: "boom", deviceId: null, machine: null }),
 		]);
-		const screen = mount([laptop()]);
+		const screen = await mount([laptop()]);
 		await expect.element(screen.getByTestId("cloud-card")).toBeVisible();
 		await expect
 			.element(screen.getByRole("button", { name: "Delete cloud environment" }))
@@ -462,12 +464,12 @@ describe("the pending card's name", () => {
 	it("is the name the environment will get: the next free place", async () => {
 		api.createEnvironment.mockReturnValue(new Promise(() => {}));
 		server({}, [env({ state: "stopped", stopped: "user", deviceId: null, machine: null })]);
-		const screen = mount([laptop()]);
+		const screen = await mount([laptop()]);
 		await expect.element(screen.getByTestId("cloud-card")).toBeVisible();
 		await screen.getByTestId("cloud-create").first().click();
 		await expect
 			.element(screen.getByTestId("cloud-card").nth(1))
-			.toHaveTextContent("Cloud environment 2");
+			.toMatchTextContent("Cloud environment 2");
 	});
 });
 
@@ -478,7 +480,7 @@ describe("a cloud row is not the generic upgrade card", () => {
 		server({}, [env()]);
 		api.stopEnvironment.mockResolvedValue(env({ state: "stopped" }));
 		api.startEnvironment.mockResolvedValue(env());
-		const screen = mount([cloudDevice(OLD)]);
+		const screen = await mount([cloudDevice(OLD)]);
 		await expect.element(screen.getByText("A newer environment image is available")).toBeVisible();
 		expect(screen.baseElement.textContent).not.toContain("runs an older galopin");
 		expect(screen.baseElement.querySelector('[data-testid="device-run-mode"]')).toBeNull();
@@ -516,7 +518,7 @@ describe("a cloud row is not the generic upgrade card", () => {
 		for (const [, m] of cases) {
 			clearCloud();
 			server({}, [env({ machine: m })]);
-			const screen = mount([cloudDevice(OLD)]);
+			const screen = await mount([cloudDevice(OLD)]);
 			await expect.element(screen.getByTestId("cloud-state")).toBeVisible();
 			expect(screen.baseElement.querySelector('[data-testid="cloud-update"]')).toBeNull();
 			screen.unmount();
@@ -525,14 +527,14 @@ describe("a cloud row is not the generic upgrade card", () => {
 
 	it("shows nothing when its galopin is current, and nothing while it is stopped", async () => {
 		server({}, [env()]);
-		const current = mount([cloudDevice({ agentVersion: GALOPIN_LAST_CHANGED })]);
+		const current = await mount([cloudDevice({ agentVersion: GALOPIN_LAST_CHANGED })]);
 		await expect.element(current.getByTestId("cloud-state")).toBeVisible();
 		expect(current.baseElement.querySelector('[data-testid="cloud-update"]')).toBeNull();
 		expect(current.baseElement.textContent).not.toContain("older galopin");
 		current.unmount();
 		clearCloud();
 		server({}, [env({ state: "stopped", stopped: "idle" })]);
-		const stopped = mount([cloudDevice({ ...OLD, online: false })]);
+		const stopped = await mount([cloudDevice({ ...OLD, online: false })]);
 		await expect.element(stopped.getByTestId("cloud-state")).toBeVisible();
 		expect(stopped.baseElement.querySelector('[data-testid="cloud-update"]')).toBeNull();
 	});
@@ -550,7 +552,7 @@ describe("the status dot follows the environment's state", () => {
 	for (const [label, over, dot] of cases) {
 		it(`${label}: ${dot}, even though the machine link is still up`, async () => {
 			server({}, [env(over)]);
-			const screen = mount([cloudDevice({ online: true })]);
+			const screen = await mount([cloudDevice({ online: true })]);
 			await expect.element(screen.getByTestId("cloud-status")).toBeVisible();
 			const el = screen.getByTestId("device-status").element();
 			expect(el.getAttribute("data-status")).toBe(dot);

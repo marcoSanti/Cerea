@@ -19,7 +19,7 @@ const done = (n: number): PlanStep[] =>
 
 describe("CodeTasks", () => {
 	it("shows the count and a progress bar that agree", async () => {
-		const screen = render(CodeTasks, {
+		const screen = await render(CodeTasks, {
 			plan: plan([
 				...done(3),
 				{ step: "writing the view", status: "in_progress" },
@@ -28,14 +28,14 @@ describe("CodeTasks", () => {
 				{ step: "docs", status: "pending" },
 			]),
 		});
-		await expect.element(screen.getByTestId("tasks-count")).toHaveTextContent("3/7");
+		await expect.element(screen.getByTestId("tasks-count")).toMatchTextContent("3/7");
 		const bar = screen.getByRole("progressbar");
 		await expect.element(bar).toHaveAttribute("aria-valuenow", "3");
 		await expect.element(bar).toHaveAttribute("aria-valuemax", "7");
 	});
 
 	it("highlights the in-progress item, strikes a cancelled one, badges only high priority", async () => {
-		const screen = render(CodeTasks, {
+		const screen = await render(CodeTasks, {
 			plan: plan([
 				{ step: "working now", status: "in_progress", priority: "high" },
 				{ step: "later", status: "pending", priority: "low" },
@@ -55,7 +55,7 @@ describe("CodeTasks", () => {
 	});
 
 	it("groups completed items, open while the list is short", async () => {
-		const screen = render(CodeTasks, {
+		const screen = await render(CodeTasks, {
 			plan: plan([...done(3), { step: "next", status: "pending" }]),
 		});
 		const toggle = screen.getByRole("button", { name: "Completed (3)" });
@@ -66,7 +66,7 @@ describe("CodeTasks", () => {
 	});
 
 	it("folds the completed group once the list passes eight, and unfolds on click", async () => {
-		const screen = render(CodeTasks, {
+		const screen = await render(CodeTasks, {
 			plan: plan([
 				...done(6),
 				{ step: "a", status: "pending" },
@@ -84,10 +84,10 @@ describe("CodeTasks", () => {
 	});
 
 	it("says so when there is no list yet", async () => {
-		const screen = render(CodeTasks, { plan: null });
+		const screen = await render(CodeTasks, { plan: null });
 		await expect
 			.element(screen.getByTestId("tasks-empty"))
-			.toHaveTextContent("No task list yet. The agent creates one when it plans the work.");
+			.toMatchTextContent("No task list yet. The agent creates one when it plans the work.");
 		expect(screen.baseElement.querySelector('[role="progressbar"]')).toBeNull();
 	});
 });

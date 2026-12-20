@@ -31,7 +31,7 @@ describe("The chat side panel, in the pseudo-locale", () => {
 
 	it("renders every word from the catalogue", async () => {
 		sidePane.openLibrary();
-		const screen = renderWithApp(DeliverablesPanel, undefined, {
+		const screen = await renderWithApp(DeliverablesPanel, undefined, {
 			page: { route: { id: "/conversation/[id]" }, params: { id: "conv123456" }, data: {} },
 		});
 		const heading = m["chat.deliverables.from_chat"]({}, { locale: "en-XA" });

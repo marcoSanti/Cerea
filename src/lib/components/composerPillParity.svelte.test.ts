@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 import { createRawSnippet } from "svelte";
 import { render } from "vitest-browser-svelte";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
@@ -62,7 +62,7 @@ describe("composer pill parity: chat toggle vs agent picker", () => {
 	for (const width of [360, 1200]) {
 		it(`share the pill base, the neutral resting tone and one height at ${width}px`, async () => {
 			await page.viewport(width, 800);
-			const toggle = render(TogglePill, {
+			const toggle = await render(TogglePill, {
 				pressed: false,
 				compact: true,
 				label: "Web search",
@@ -70,7 +70,7 @@ describe("composer pill parity: chat toggle vs agent picker", () => {
 				icon,
 			});
 			const toggleEl = toggle.getByRole("button", { name: "Web search" }).element();
-			const screen = mountAgent();
+			const screen = await mountAgent();
 			const modeEl = screen.getByRole("button", { name: "Build" }).element();
 
 			// Same shared classes, not a lookalike copy.
@@ -93,7 +93,7 @@ describe("composer pill parity: chat toggle vs agent picker", () => {
 
 	it("marks the selected permission segment as the raised segment of the control, and no other", async () => {
 		await page.viewport(1200, 800);
-		const screen = mountAgent();
+		const screen = await mountAgent();
 		const ask = screen.getByTestId("permission-mode-ask").element();
 		const deny = screen.getByTestId("permission-mode-deny").element();
 		for (const t of ["bg-surface", "shadow-sm", "text-ink"])

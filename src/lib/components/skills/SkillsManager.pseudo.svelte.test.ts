@@ -1,6 +1,6 @@
 /** Skills, in the pseudo-locale: the person's list, the admin list, and a create form. */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 
 import SkillsManager from "./SkillsManager.svelte";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
@@ -52,7 +52,7 @@ describe("Skills, in the pseudo-locale", () => {
 	it("renders the person's list from the catalogue", async () => {
 		usePseudoLocale();
 		stub();
-		renderWithApp(SkillsManager, {});
+		await renderWithApp(SkillsManager, {});
 		await expect.element(page.getByText("my-skill", { exact: true })).toBeVisible();
 		expect(unbracketedWords(ALLOWED)).toEqual([]);
 	});
@@ -60,7 +60,7 @@ describe("Skills, in the pseudo-locale", () => {
 	it("renders the administrator's list from the catalogue", async () => {
 		usePseudoLocale();
 		stub();
-		renderWithApp(SkillsManager, { admin: true });
+		await renderWithApp(SkillsManager, { admin: true });
 		await expect.element(page.getByText("csv-shaping", { exact: true })).toBeVisible();
 		expect(unbracketedWords(ALLOWED)).toEqual([]);
 	});
@@ -68,7 +68,7 @@ describe("Skills, in the pseudo-locale", () => {
 	it("renders the create form from the catalogue", async () => {
 		usePseudoLocale();
 		stub();
-		renderWithApp(SkillsManager, {});
+		await renderWithApp(SkillsManager, {});
 		await expect.element(page.getByText("my-skill", { exact: true })).toBeVisible();
 		const create = [...document.querySelectorAll("button")].find((b) =>
 			b.textContent?.includes(m["skills.manager.new_skill"]({}, { locale: "en-XA" }))

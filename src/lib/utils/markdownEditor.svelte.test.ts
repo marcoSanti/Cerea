@@ -4,7 +4,7 @@
  * stored pictures are shown through their reference, and the top bar answers a keyboard.
  */
 import { afterEach, describe, expect, it } from "vitest";
-import { userEvent } from "@vitest/browser/context";
+import { userEvent } from "vitest/browser";
 import { createMarkdownEditor, splitFrontMatter, type EditorLabels } from "./markdownEditor";
 import cases from "./__fixtures__/documentRoundTrip.json";
 import memo from "./__fixtures__/documentMemo.md?raw";

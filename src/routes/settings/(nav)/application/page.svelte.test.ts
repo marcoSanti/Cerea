@@ -33,7 +33,7 @@ afterEach(() => {
 
 describe("Settings > Application, in the pseudo-locale", () => {
 	it("renders in English by default", async () => {
-		const screen = renderWithApp(ApplicationPage, {}, { context: stores() });
+		const screen = await renderWithApp(ApplicationPage, {}, { context: stores() });
 		await expect.element(screen.getByText("Appearance")).toBeVisible();
 		await expect.element(screen.getByText("How replies appear")).toBeVisible();
 		await expect.element(screen.getByText("Delete all chats")).toBeVisible();
@@ -41,7 +41,7 @@ describe("Settings > Application, in the pseudo-locale", () => {
 
 	it("renders every word from the catalogue in en-XA, so none is hard-coded", async () => {
 		overwriteGetLocale(() => "en-XA");
-		const screen = renderWithApp(ApplicationPage, {}, { context: stores() });
+		const screen = await renderWithApp(ApplicationPage, {}, { context: stores() });
 
 		for (const key of [
 			"settings.application.appearance.heading",
@@ -67,7 +67,7 @@ describe("Settings > Application, in the pseudo-locale", () => {
 
 	it("offers only real languages unless the server says the pseudo-locale may be chosen", async () => {
 		page.data = { pseudoLocaleEnabled: false };
-		const real = renderWithApp(ApplicationPage, {}, { context: stores(), page });
+		const real = await renderWithApp(ApplicationPage, {}, { context: stores(), page });
 		const options = () =>
 			[...document.querySelectorAll<HTMLOptionElement>("#language-select option")].map(
 				(o) => o.value
@@ -77,7 +77,7 @@ describe("Settings > Application, in the pseudo-locale", () => {
 		real.unmount();
 
 		page.data = { pseudoLocaleEnabled: true };
-		const dev = renderWithApp(ApplicationPage, {}, { context: stores(), page });
+		const dev = await renderWithApp(ApplicationPage, {}, { context: stores(), page });
 		await expect.element(dev.getByLabelText("Language")).toBeVisible();
 		expect(options()).toEqual(["auto", "en", "it", "en-XA"]);
 	});
@@ -87,7 +87,7 @@ describe("Settings > Application, the language picker", () => {
 	it("shows 'use my browser's language' until a language has been chosen, then the choice", async () => {
 		page.data = { pseudoLocaleEnabled: false };
 		const select = () => document.querySelector<HTMLSelectElement>("#language-select");
-		const none = renderWithApp(ApplicationPage, {}, { context: stores(), page });
+		const none = await renderWithApp(ApplicationPage, {}, { context: stores(), page });
 		await expect.element(none.getByLabelText("Language")).toBeVisible();
 		expect(select()?.value).toBe("auto");
 		expect(select()?.selectedOptions[0]?.textContent).toBe("Use my browser's language");
@@ -100,7 +100,7 @@ describe("Settings > Application, the language picker", () => {
 				{ subscribe: store.subscribe, update: vi.fn(), instantSet: vi.fn(), set: vi.fn() },
 			],
 		]);
-		const chosen = renderWithApp(ApplicationPage, {}, { context, page });
+		const chosen = await renderWithApp(ApplicationPage, {}, { context, page });
 		await expect.element(chosen.getByLabelText("Language")).toBeVisible();
 		expect(select()?.value).toBe("it");
 		expect(select()?.selectedOptions[0]?.textContent).toBe("Italiano");
@@ -113,7 +113,7 @@ describe("Settings > Application, the PyPI install option", () => {
 
 	it("shows the option, on by default, when the deployment allows it", async () => {
 		page.data = { pyodidePyPiInstallAllowed: true };
-		const screen = renderWithApp(ApplicationPage, {}, { context: stores(), page });
+		const screen = await renderWithApp(ApplicationPage, {}, { context: stores(), page });
 		await expect.element(screen.getByText("Let code install extra Python packages")).toBeVisible();
 		expect(row()?.checked).toBe(true);
 	});
@@ -127,14 +127,14 @@ describe("Settings > Application, the PyPI install option", () => {
 				{ subscribe: store.subscribe, update: vi.fn(), instantSet: vi.fn(), set: vi.fn() },
 			],
 		]);
-		const screen = renderWithApp(ApplicationPage, {}, { context, page });
+		const screen = await renderWithApp(ApplicationPage, {}, { context, page });
 		await expect.element(screen.getByText("Let code install extra Python packages")).toBeVisible();
 		expect(row()?.checked).toBe(false);
 	});
 
 	it("hides the whole row when the administrator switched it off", async () => {
 		page.data = { pyodidePyPiInstallAllowed: false };
-		const screen = renderWithApp(ApplicationPage, {}, { context: stores(), page });
+		const screen = await renderWithApp(ApplicationPage, {}, { context: stores(), page });
 		await expect.element(screen.getByText("Appearance")).toBeVisible();
 		expect(row()).toBeNull();
 		expect(document.body.textContent).not.toContain("Let code install extra Python packages");
@@ -142,7 +142,7 @@ describe("Settings > Application, the PyPI install option", () => {
 
 	it("hides the row when the model's code runs in the server sandbox", async () => {
 		page.data = { pyodidePyPiInstallAllowed: true, modelCodeOnServer: true };
-		const screen = renderWithApp(ApplicationPage, {}, { context: stores(), page });
+		const screen = await renderWithApp(ApplicationPage, {}, { context: stores(), page });
 		await expect.element(screen.getByText("Appearance")).toBeVisible();
 		expect(row()).toBeNull();
 	});
@@ -162,14 +162,14 @@ describe("Settings > Application, the web search opt-out", () => {
 
 	it("is on by default, also for a settings document that never stored it", async () => {
 		page.data = { webSearchAvailable: true };
-		const screen = renderWithApp(ApplicationPage, {}, { context: withSettings({}), page });
+		const screen = await renderWithApp(ApplicationPage, {}, { context: withSettings({}), page });
 		await expect.element(screen.getByText("Use web search when available")).toBeVisible();
 		expect(row()?.checked).toBe(true);
 	});
 
 	it("shows off only when the user stored false", async () => {
 		page.data = { webSearchAvailable: true };
-		const screen = renderWithApp(
+		const screen = await renderWithApp(
 			ApplicationPage,
 			{},
 			{ context: withSettings({ webSearchEnabled: false }), page }
@@ -180,7 +180,7 @@ describe("Settings > Application, the web search opt-out", () => {
 
 	it("is disabled, with the reason, when no search backend is granted", async () => {
 		page.data = { webSearchAvailable: false };
-		const screen = renderWithApp(ApplicationPage, {}, { context: withSettings({}), page });
+		const screen = await renderWithApp(ApplicationPage, {}, { context: withSettings({}), page });
 		await expect.element(screen.getByText("Use web search when available")).toBeVisible();
 		expect(row()?.disabled).toBe(true);
 		// Stored value defaults to on, but unavailable shows off.
@@ -193,7 +193,7 @@ describe("Settings > Application, web search when unavailable", () => {
 	it("shows off and disabled even when the stored value is on, without writing it", async () => {
 		page.data = { webSearchAvailable: false };
 		const ctx = stores();
-		const screen = renderWithApp(ApplicationPage, {}, { context: ctx, page });
+		const screen = await renderWithApp(ApplicationPage, {}, { context: ctx, page });
 		await expect.element(screen.getByText("Use web search when available")).toBeVisible();
 		const input = document.querySelector<HTMLInputElement>('input[name="webSearchEnabled"]');
 		expect(input?.checked).toBe(false);
@@ -206,7 +206,7 @@ describe("Settings > Application, web search when unavailable", () => {
 describe("Settings > Application, About this server", () => {
 	it("folds the version, gateway address and admin badge away, with a space before the commit", async () => {
 		page.data = { isAdmin: true };
-		renderWithApp(ApplicationPage, {}, { context: stores(), page });
+		await renderWithApp(ApplicationPage, {}, { context: stores(), page });
 		const about = document.querySelector<HTMLDetailsElement>('[data-testid="about-server"]');
 		if (!about) throw new Error("no About row");
 		expect(about.open).toBe(false);
@@ -223,7 +223,7 @@ describe("Settings > Application, hidden values in the turn details", () => {
 	it("is off by default, with its one line of help, and turning it on saves the setting", async () => {
 		const context = stores();
 		const settings = context.get("settings") as { update: ReturnType<typeof vi.fn> };
-		const screen = renderWithApp(ApplicationPage, {}, { context });
+		const screen = await renderWithApp(ApplicationPage, {}, { context });
 		await expect.element(screen.getByText("Show hidden values in the turn details")).toBeVisible();
 		await expect
 			.element(

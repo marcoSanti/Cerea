@@ -42,7 +42,7 @@ afterEach(() => {
 
 describe("MoveMenu delete", () => {
 	it("is not offered when the caller passes no ondelete", async () => {
-		const screen = render(MoveMenu, { label: LABEL, onmove: () => {}, onremove: () => {} });
+		const screen = await render(MoveMenu, { label: LABEL, onmove: () => {}, onremove: () => {} });
 		unmount = screen.unmount;
 		await open();
 		expect(itemNames()).toEqual(["Move to project…", "Remove from project"]);
@@ -52,7 +52,7 @@ describe("MoveMenu delete", () => {
 		const onmove = vi.fn();
 		const onremove = vi.fn();
 		const ondelete = vi.fn();
-		const screen = render(MoveMenu, { label: LABEL, onmove, onremove, ondelete });
+		const screen = await render(MoveMenu, { label: LABEL, onmove, onremove, ondelete });
 		unmount = screen.unmount;
 		await open();
 		expect(itemNames()).toEqual(["Move to project…", "Remove from project", "Delete"]);
@@ -67,7 +67,7 @@ describe("MoveMenu delete", () => {
 	});
 
 	it("is offered alone when it is the only action", async () => {
-		const screen = render(MoveMenu, { label: LABEL, ondelete: () => {} });
+		const screen = await render(MoveMenu, { label: LABEL, ondelete: () => {} });
 		unmount = screen.unmount;
 		await open();
 		expect(itemNames()).toEqual(["Delete"]);
@@ -78,7 +78,7 @@ describe("MoveMenu archive", () => {
 	it("offers Archive before Delete and calls onarchive alone on select", async () => {
 		const onarchive = vi.fn();
 		const ondelete = vi.fn();
-		const screen = render(MoveMenu, { label: LABEL, onmove: () => {}, onarchive, ondelete });
+		const screen = await render(MoveMenu, { label: LABEL, onmove: () => {}, onarchive, ondelete });
 		unmount = screen.unmount;
 		await open();
 		expect(itemNames()).toEqual(["Move to project…", "Archive", "Delete"]);
@@ -93,7 +93,7 @@ describe("MoveMenu archive", () => {
 
 	it("offers Unarchive where onunarchive is given", async () => {
 		const onunarchive = vi.fn();
-		const screen = render(MoveMenu, { label: LABEL, onunarchive, ondelete: () => {} });
+		const screen = await render(MoveMenu, { label: LABEL, onunarchive, ondelete: () => {} });
 		unmount = screen.unmount;
 		await open();
 		expect(itemNames()).toEqual(["Unarchive", "Delete"]);

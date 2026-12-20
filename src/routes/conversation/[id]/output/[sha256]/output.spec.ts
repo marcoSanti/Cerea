@@ -62,7 +62,7 @@ function get(
 	} as never);
 }
 
-describe.sequential("GET /conversation/[id]/output/[sha256]?thumb=", () => {
+describe("GET /conversation/[id]/output/[sha256]?thumb=", { concurrent: false }, () => {
 	beforeEach(() => thumbCache.clear());
 	afterEach(async () => {
 		await removeBlobs({});

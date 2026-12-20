@@ -3,17 +3,17 @@ import { get, writable } from "svelte/store";
 import { renderWithApp, unmountRendered } from "$lib/components/__tests__/renderWithApp";
 import RelayedCoordination from "./RelayedCoordination.svelte";
 
-afterEach(() => {
-	unmountRendered();
+afterEach(async () => {
+	await unmountRendered();
 	document.body.innerHTML = "";
 });
 
-function mount(initial: Record<string, unknown>, data: Record<string, unknown> = {}) {
+async function mount(initial: Record<string, unknown>, data: Record<string, unknown> = {}) {
 	const store = writable<{ activeModel: string; relayedCoordinationEnabled?: boolean }>({
 		activeModel: "m",
 		...initial,
 	});
-	const view = renderWithApp(
+	const view = await renderWithApp(
 		RelayedCoordination,
 		{},
 		{
@@ -26,7 +26,7 @@ function mount(initial: Record<string, unknown>, data: Record<string, unknown> =
 
 describe("the relayed-coordination switch (Resources, Agents)", () => {
 	it("is on when nothing was ever saved, and says what it does and that every use still asks", async () => {
-		const { view } = mount({});
+		const { view } = await mount({});
 		const toggle = view.getByRole("checkbox");
 		await expect.element(toggle).toBeChecked();
 		await expect.element(view.getByText(/each use still asks/).first()).toBeVisible();
@@ -36,7 +36,7 @@ describe("the relayed-coordination switch (Resources, Agents)", () => {
 	});
 
 	it("saves false when switched off, and true when switched on again", async () => {
-		const { view, store } = mount({});
+		const { view, store } = await mount({});
 		await view.getByRole("switch").click();
 		expect(get(store).relayedCoordinationEnabled).toBe(false);
 		await expect.element(view.getByRole("checkbox")).not.toBeChecked();
@@ -45,12 +45,12 @@ describe("the relayed-coordination switch (Resources, Agents)", () => {
 	});
 
 	it("reads an explicit false as off", async () => {
-		const { view } = mount({ relayedCoordinationEnabled: false });
+		const { view } = await mount({ relayedCoordinationEnabled: false });
 		await expect.element(view.getByRole("checkbox")).not.toBeChecked();
 	});
 
 	it("says so, and cannot be changed, when the administrator switched the feature off", async () => {
-		const { view, store } = mount({}, { codeRelayedCoordinationEnabled: false });
+		const { view, store } = await mount({}, { codeRelayedCoordinationEnabled: false });
 		await expect.element(view.getByTestId("relay-off-here")).toBeVisible();
 		view
 			.getByRole("switch")

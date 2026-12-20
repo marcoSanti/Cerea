@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
-import { page as browserPage } from "@vitest/browser/context";
+import { page as browserPage } from "vitest/browser";
 import ChatMessage from "./ChatMessage.svelte";
 
 beforeEach(() => vi.stubGlobal("fetch", async () => new Response("{}", { status: 200 })));
@@ -41,7 +41,7 @@ const mount = () =>
 		readOnly: false,
 	} as never);
 
-const markHeight = (view: ReturnType<typeof mount>): number => {
+const markHeight = (view: Awaited<ReturnType<typeof mount>>): number => {
 	const svg = view.baseElement.querySelector('svg[shape-rendering="crispEdges"]');
 	if (!svg) return 0;
 	return Math.round(svg.getBoundingClientRect().height);
@@ -50,11 +50,11 @@ const markHeight = (view: ReturnType<typeof mount>): number => {
 describe("the inline progress mark", () => {
 	it("is 16px on a desktop and the previous 12px on a phone", async () => {
 		await browserPage.viewport(1440, 900);
-		const desktop = mount();
+		const desktop = await mount();
 		expect(markHeight(desktop)).toBe(16);
 
 		await browserPage.viewport(390, 800);
-		const phone = mount();
+		const phone = await mount();
 		expect(markHeight(phone)).toBe(12);
 	});
 });

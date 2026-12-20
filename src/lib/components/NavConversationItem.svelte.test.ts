@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { page as browserPage } from "@vitest/browser/context";
+import { page as browserPage } from "vitest/browser";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
 import NavConversationItem from "./NavConversationItem.svelte";
 import { ACTIVE_GENERATIONS_CONTEXT_KEY } from "$lib/stores/activeGenerations.svelte";
@@ -10,7 +10,7 @@ const conv = { id: "c1", title: "Weekly notes", updatedAt: new Date() };
 
 describe("NavConversationItem and scheduled runs", () => {
 	it("marks a chat a scheduled run answered in, until it is the one open", async () => {
-		const unread = renderWithApp(
+		const unread = await renderWithApp(
 			NavConversationItem,
 			{ conv: { ...conv, unread: true } } as never,
 			{ page: { params: { id: "other" }, data: {} }, context }
@@ -18,14 +18,18 @@ describe("NavConversationItem and scheduled runs", () => {
 		await expect.element(unread.getByTestId("unread-dot")).toBeVisible();
 		unread.unmount();
 
-		const open = renderWithApp(NavConversationItem, { conv: { ...conv, unread: true } } as never, {
-			page: { params: { id: "c1" }, data: {} },
-			context,
-		});
+		const open = await renderWithApp(
+			NavConversationItem,
+			{ conv: { ...conv, unread: true } } as never,
+			{
+				page: { params: { id: "c1" }, data: {} },
+				context,
+			}
+		);
 		expect(open.getByTestId("unread-dot").elements()).toHaveLength(0);
 		open.unmount();
 
-		const read = renderWithApp(NavConversationItem, { conv } as never, {
+		const read = await renderWithApp(NavConversationItem, { conv } as never, {
 			page: { params: { id: "other" }, data: {} },
 			context,
 		});
@@ -35,7 +39,7 @@ describe("NavConversationItem and scheduled runs", () => {
 
 describe("NavConversationItem Regenerate title", () => {
 	async function openMenu(props: Record<string, unknown>) {
-		const screen = renderWithApp(NavConversationItem, { conv, ...props } as never, {
+		const screen = await renderWithApp(NavConversationItem, { conv, ...props } as never, {
 			page: { params: { id: "other" }, data: {} },
 			context,
 		});
@@ -78,7 +82,7 @@ describe("NavConversationItem Archive", () => {
 		);
 		const store = newConversationsStore();
 		store.init([conv]);
-		const screen = renderWithApp(NavConversationItem, { conv } as never, {
+		const screen = await renderWithApp(NavConversationItem, { conv } as never, {
 			page: { params: { id: "other" }, data: {} },
 			context: new Map<unknown, unknown>([
 				[ACTIVE_GENERATIONS_CONTEXT_KEY, { has: () => false }],
@@ -98,7 +102,7 @@ describe("NavConversationItem Archive", () => {
 describe("NavConversationItem sizes", () => {
 	async function rowAt(width: number) {
 		await browserPage.viewport(width, 800);
-		const screen = renderWithApp(NavConversationItem, { conv } as never, {
+		const screen = await renderWithApp(NavConversationItem, { conv } as never, {
 			page: { params: { id: "other" }, data: {} },
 			context,
 		});

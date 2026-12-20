@@ -30,7 +30,7 @@ function mount(props: Record<string, unknown>) {
 		}
 	);
 }
-type Screen = ReturnType<typeof mount>;
+type Screen = Awaited<ReturnType<typeof mount>>;
 
 const boxOf = (screen: Screen) => screen.container.querySelector("textarea") as HTMLTextAreaElement;
 
@@ -77,7 +77,7 @@ describe("a landed send leaves no draft behind", () => {
 	});
 
 	it("a debounced save still pending at the send never lands afterwards", async () => {
-		const s = track(mount({ draftKey: CONV }));
+		const s = await track(await mount({ draftKey: CONV }));
 		await typeFast(s, "typed a moment ago");
 		// The write is still debounced; the send clears the box now.
 		await s.rerender({ draftKey: CONV, value: "" });
@@ -89,7 +89,7 @@ describe("a landed send leaves no draft behind", () => {
 	});
 
 	it("text typed while the send is in flight is kept and saved; the sent text is not", async () => {
-		const s = track(mount({ draftKey: CONV }));
+		const s = await track(await mount({ draftKey: CONV }));
 		await typeFast(s, "the sent one");
 		await s.rerender({ draftKey: CONV, value: "" });
 		await typeFast(s, "the next one");
@@ -99,7 +99,7 @@ describe("a landed send leaves no draft behind", () => {
 	});
 
 	it("first message of a new chat: the key flips from home after the clear", async () => {
-		const s = track(mount({ draftKey: HOME }));
+		const s = await track(await mount({ draftKey: HOME }));
 		await typeFast(s, "first message");
 		await s.rerender({ draftKey: HOME, value: "" });
 		await s.rerender({ draftKey: CONV, value: "" });
@@ -110,15 +110,15 @@ describe("a landed send leaves no draft behind", () => {
 	});
 
 	it("first message of a new chat: the remount under the new key restores nothing", async () => {
-		const home = mount({ draftKey: HOME });
+		const home = await mount({ draftKey: HOME });
 		await typeFast(home, "first message");
 		await home.rerender({ draftKey: HOME, value: "" });
 		home.unmount();
-		const conv = track(mount({ draftKey: CONV }));
+		const conv = await track(await mount({ draftKey: CONV }));
 		await pastDebounce();
 		expect(boxOf(conv).value).toBe("");
 		expect(localStorage.getItem(HOME)).toBeNull();
-		const back = track(mount({ draftKey: HOME }));
+		const back = await track(await mount({ draftKey: HOME }));
 		await tick();
 		expect(boxOf(back).value).toBe("");
 	});
@@ -127,7 +127,7 @@ describe("a landed send leaves no draft behind", () => {
 describe("another tab", () => {
 	it("a send in one tab empties the same conversation's composer in another", async () => {
 		localStorage.setItem(CONV, "shared draft");
-		const tabB = track(mount({ draftKey: CONV }));
+		const tabB = await track(await mount({ draftKey: CONV }));
 		await vi.waitFor(() => expect(boxOf(tabB).value).toBe("shared draft"));
 		// Tab A sent: its composer cleared and removed the key.
 		localStorage.removeItem(CONV);
@@ -169,7 +169,7 @@ describe("dictation cannot write after a send", () => {
 	it("a late result after the send is dropped", async () => {
 		w.webkitSpeechRecognition = undefined;
 		w.SpeechRecognition = FakeRecognition;
-		const s = track(mount({ draftKey: CONV }));
+		const s = await track(await mount({ draftKey: CONV }));
 		await vi.waitFor(() => expect(document.querySelector("button[aria-pressed]")).not.toBeNull());
 		document.querySelector<HTMLButtonElement>("button[aria-pressed]")?.click();
 		await tick();

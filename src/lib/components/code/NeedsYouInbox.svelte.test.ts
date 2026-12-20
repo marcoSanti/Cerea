@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { page as browserPage } from "@vitest/browser/context";
+import { page as browserPage } from "vitest/browser";
 import { renderWithApp, unmountRendered } from "$lib/components/__tests__/renderWithApp";
 import NeedsYouInbox from "./NeedsYouInbox.svelte";
 import { codeDeviceList } from "$lib/stores/codeDeviceList.svelte";
@@ -131,8 +131,8 @@ function mount(
 
 const inbox = () => document.body.querySelector('[data-testid="needs-you-inbox"]');
 
-afterEach(() => {
-	unmountRendered();
+afterEach(async () => {
+	await unmountRendered();
 	vi.unstubAllGlobals();
 	document.body.innerHTML = "";
 });
@@ -165,7 +165,7 @@ describe("NeedsYouInbox", () => {
 	it("renders nothing when nothing is pending", async () => {
 		fake.pendingByDevice = { d1: { permissions: [], questions: [] } };
 		await browserPage.viewport(1200, 800);
-		mount();
+		await mount();
 		await new Promise((resolve) => setTimeout(resolve, 150));
 		expect(inbox()).toBeNull();
 	});
@@ -173,7 +173,7 @@ describe("NeedsYouInbox", () => {
 	it("lists a permission on desktop with its context, answers once, and deep-links it", async () => {
 		fake.pendingByDevice = { d1: { permissions: [permission()], questions: [] } };
 		await browserPage.viewport(1200, 800);
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByTestId("needs-you-inbox")).toBeVisible();
 		await expect.element(screen.getByTestId("needs-you-item")).toBeVisible();
 		expect(inbox()?.textContent).toContain("Build it");
@@ -214,7 +214,7 @@ describe("NeedsYouInbox", () => {
 		});
 		fake.pendingByDevice = { d1: { permissions: [relayItem], questions: [] } };
 		await browserPage.viewport(1200, 800);
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByRole("button", { name: "Allow once" })).toBeVisible();
 		await screen.getByRole("button", { name: "Allow once" }).click();
 		await vi.waitFor(() =>
@@ -227,7 +227,7 @@ describe("NeedsYouInbox", () => {
 	it("lists and answers the same permission on a phone viewport", async () => {
 		fake.pendingByDevice = { d1: { permissions: [permission()], questions: [] } };
 		await browserPage.viewport(400, 800);
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByTestId("needs-you-inbox")).toBeVisible();
 		await screen.getByRole("button", { name: "Allow once" }).click();
 		await vi.waitFor(() => expect(fake.permissionCalls).toEqual([["d1", "a1", "perm-1", "once"]]));
@@ -237,7 +237,7 @@ describe("NeedsYouInbox", () => {
 	it("lists a question with the shared question card and declines it", async () => {
 		fake.pendingByDevice = { d1: { permissions: [], questions: [question()] } };
 		await browserPage.viewport(1200, 800);
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByTestId("needs-you-inbox")).toBeVisible();
 		await expect.element(screen.getByText("Which package manager?")).toBeVisible();
 		await expect.element(screen.getByText("npm", { exact: true })).toBeVisible();
@@ -262,7 +262,7 @@ describe("NeedsYouInbox", () => {
 			],
 		};
 		await browserPage.viewport(1200, 800);
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByTestId("needs-you-inbox")).toBeVisible();
 		// No click anywhere: releasing the held resolved frame on the
 		// session's own stream is what clears it — the answer given on the
@@ -278,7 +278,7 @@ describe("NeedsYouInbox", () => {
 			d1: { permissions: [permission("child-1", "perm-9", { rootId: "root-1" })], questions: [] },
 		};
 		await browserPage.viewport(1200, 800);
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByTestId("needs-you-inbox")).toBeVisible();
 		expect(inbox()?.querySelector('a[href*="agent=child-1"]')).not.toBeNull();
 		await screen.getByRole("button", { name: "Allow once" }).click();
@@ -301,7 +301,7 @@ describe("NeedsYouInbox Always allow", () => {
 	it("is labelled as this session's exception, and is offered for a key the machine does not cap", async () => {
 		fake.pendingByDevice = { d1: { permissions: [permission()], questions: [] } };
 		await browserPage.viewport(1200, 800);
-		const screen = mount(withPolicy({ webfetch: "ask" }));
+		const screen = await mount(withPolicy({ webfetch: "ask" }));
 		await expect
 			.element(screen.getByRole("button", { name: "Always allow (this session)" }))
 			.toBeVisible();
@@ -310,7 +310,7 @@ describe("NeedsYouInbox Always allow", () => {
 	it("still offers it for a key the machine's own ceiling holds below allow (bash asks by default)", async () => {
 		fake.pendingByDevice = { d1: { permissions: [permission()], questions: [] } };
 		await browserPage.viewport(1200, 800);
-		const screen = mount(withPolicy({ bash: "ask" }));
+		const screen = await mount(withPolicy({ bash: "ask" }));
 		await expect.element(screen.getByRole("button", { name: "Allow once" })).toBeVisible();
 		await expect
 			.element(screen.getByRole("button", { name: "Always allow (this session)" }))
@@ -329,7 +329,7 @@ describe("NeedsYouInbox Always allow", () => {
 		] as unknown as typeof codeDeviceList.devices;
 		codeDeviceList.loading = false;
 		sessionStorage.setItem(EXPANDED_KEY, "1");
-		const screen = renderWithApp(NeedsYouInbox);
+		const screen = await renderWithApp(NeedsYouInbox);
 		await expect.element(screen.getByTestId("needs-you-item").first()).toBeVisible();
 		await vi.waitFor(() => expect(screen.getByTestId("needs-you-item").elements()).toHaveLength(2));
 		// Both cards offer it: the ceiling no longer hides a human's "always".
@@ -349,10 +349,10 @@ describe("NeedsYouInbox a new subagent's first turn", () => {
 		};
 		fake.timelines = { "child-1": [{ type: "user", text: "look around" }] };
 		await browserPage.viewport(1200, 800);
-		const screen = mount();
+		const screen = await mount();
 		await expect
 			.element(screen.getByTestId("first-turn-chip"))
-			.toHaveTextContent("New subagent · first turn asks");
+			.toMatchTextContent("New subagent · first turn asks");
 	});
 
 	it("does not name it once that subagent has had another turn", async () => {
@@ -369,7 +369,7 @@ describe("NeedsYouInbox a new subagent's first turn", () => {
 			],
 		};
 		await browserPage.viewport(1200, 800);
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByRole("button", { name: "Allow once" })).toBeVisible();
 		await new Promise((resolve) => setTimeout(resolve, 100));
 		expect(screen.getByTestId("first-turn-chip").elements()).toHaveLength(0);
@@ -381,7 +381,7 @@ describe("NeedsYouInbox a new subagent's first turn", () => {
 		};
 		fake.timelines = { "root-1": [{ type: "user", text: "start" }] };
 		await browserPage.viewport(1200, 800);
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByRole("button", { name: "Allow once" })).toBeVisible();
 		await new Promise((resolve) => setTimeout(resolve, 100));
 		expect(screen.getByTestId("first-turn-chip").elements()).toHaveLength(0);
@@ -397,7 +397,7 @@ describe("NeedsYouInbox a new subagent's first turn", () => {
 		fake.timelines = { "child-1": [{ type: "user", text: "look around" }] };
 		fake.rootModes = { "root-1": "ask" };
 		await browserPage.viewport(1200, 800);
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByRole("button", { name: "Allow once" })).toBeVisible();
 		await new Promise((resolve) => setTimeout(resolve, 100));
 		expect(screen.getByTestId("first-turn-chip").elements()).toHaveLength(0);
@@ -413,7 +413,7 @@ describe("NeedsYouInbox a new subagent's first turn", () => {
 		fake.timelines = { "child-1": [{ type: "user", text: "look around" }] };
 		fake.failAgent = true;
 		await browserPage.viewport(1200, 800);
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByRole("button", { name: "Allow once" })).toBeVisible();
 		await new Promise((resolve) => setTimeout(resolve, 100));
 		expect(screen.getByTestId("first-turn-chip").elements()).toHaveLength(0);
@@ -426,7 +426,7 @@ describe("NeedsYouInbox collapsed bar", () => {
 			d1: { permissions: [permission("a1", "perm-1")], questions: [question("a2", "que-1")] },
 		};
 		await browserPage.viewport(1200, 800);
-		const screen = mount(undefined, false);
+		const screen = await mount(undefined, false);
 		await expect.element(screen.getByTestId("needs-you-inbox")).toBeVisible();
 		const toggle = screen.getByRole("button", { name: "2 waiting for you" });
 		await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
@@ -437,28 +437,28 @@ describe("NeedsYouInbox collapsed bar", () => {
 	it("says '1 waiting for you' for one", async () => {
 		fake.pendingByDevice = { d1: { permissions: [permission()], questions: [] } };
 		await browserPage.viewport(1200, 800);
-		const screen = mount(undefined, false);
+		const screen = await mount(undefined, false);
 		await expect.element(screen.getByRole("button", { name: "1 waiting for you" })).toBeVisible();
 	});
 
 	it("expands on a click, remembers it for the browser session, and collapses again", async () => {
 		fake.pendingByDevice = { d1: { permissions: [permission()], questions: [] } };
 		await browserPage.viewport(1200, 800);
-		const first = mount(undefined, false);
+		const first = await mount(undefined, false);
 		await first.getByRole("button", { name: "1 waiting for you" }).click();
 		await expect.element(first.getByTestId("needs-you-item")).toBeVisible();
 		expect(sessionStorage.getItem(EXPANDED_KEY)).toBe("1");
 		first.unmount();
 
 		// A later mount in the same browser session opens as the person left it.
-		const second = mount(undefined, false);
+		const second = await mount(undefined, false);
 		await expect.element(second.getByTestId("needs-you-item")).toBeVisible();
 		await second.getByRole("button", { name: "1 waiting for you" }).click();
 		expect(second.getByTestId("needs-you-item").elements()).toHaveLength(0);
 		expect(sessionStorage.getItem(EXPANDED_KEY)).toBeNull();
 		second.unmount();
 
-		const third = mount(undefined, false);
+		const third = await mount(undefined, false);
 		await expect
 			.element(third.getByRole("button", { name: "1 waiting for you" }))
 			.toHaveAttribute("aria-expanded", "false");
@@ -471,7 +471,7 @@ describe("NeedsYouInbox collapsed bar", () => {
 			throw new Error("blocked");
 		});
 		try {
-			const screen = mount(undefined, false);
+			const screen = await mount(undefined, false);
 			await expect
 				.element(screen.getByRole("button", { name: "1 waiting for you" }))
 				.toHaveAttribute("aria-expanded", "false");
@@ -488,7 +488,7 @@ describe("NeedsYouInbox and the session open in the agent view", () => {
 		};
 		livePage.url = new URL("http://localhost:3000/code?device=d1&ws=w1&agent=a1");
 		await browserPage.viewport(1200, 800);
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByTestId("needs-you-item")).toBeVisible();
 		expect(screen.getByTestId("needs-you-item").elements()).toHaveLength(1);
 		expect(inbox()?.textContent).toContain("Second");
@@ -502,7 +502,7 @@ describe("NeedsYouInbox and the session open in the agent view", () => {
 		fake.pendingByDevice = { d1: { permissions: [permission("a1", "perm-1")], questions: [] } };
 		livePage.url = new URL("http://localhost:3000/code?device=d1&ws=w1&agent=a1");
 		await browserPage.viewport(1200, 800);
-		mount();
+		await mount();
 		await new Promise((resolve) => setTimeout(resolve, 200));
 		expect(inbox()).toBeNull();
 	});
@@ -511,7 +511,7 @@ describe("NeedsYouInbox and the session open in the agent view", () => {
 		fake.pendingByDevice = { d1: { permissions: [permission("a1", "perm-1")], questions: [] } };
 		livePage.url = new URL("http://localhost:3000/code?device=d1&ws=w1&agent=a1");
 		await browserPage.viewport(1200, 800);
-		const screen = mount();
+		const screen = await mount();
 		await new Promise((resolve) => setTimeout(resolve, 200));
 		expect(inbox()).toBeNull();
 
@@ -533,7 +533,7 @@ describe("NeedsYouInbox and the session open in the agent view", () => {
 		] as unknown as typeof codeDeviceList.devices;
 		codeDeviceList.loading = false;
 		sessionStorage.setItem(EXPANDED_KEY, "1");
-		const screen = renderWithApp(NeedsYouInbox);
+		const screen = await renderWithApp(NeedsYouInbox);
 		await expect.element(screen.getByTestId("needs-you-item")).toBeVisible();
 	});
 
@@ -543,7 +543,7 @@ describe("NeedsYouInbox and the session open in the agent view", () => {
 		};
 		livePage.url = new URL("http://localhost:3000/code?device=d1&ws=w1&agent=a1");
 		await browserPage.viewport(1200, 800);
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByTestId("needs-you-item")).toBeVisible();
 		await screen.getByRole("button", { name: "Skip" }).click();
 		await vi.waitFor(() => expect(inbox()).toBeNull());
@@ -599,7 +599,7 @@ describe("NeedsYouInbox, browse approvals (ADR 0116)", () => {
 		sessionStorage.setItem(EXPANDED_KEY, "1");
 		codeDeviceList.devices = [];
 		codeDeviceList.loading = false;
-		const screen = renderWithApp(NeedsYouInbox);
+		const screen = await renderWithApp(NeedsYouInbox);
 		await expect.element(screen.getByTestId("needs-you-browse-item")).toBeVisible();
 		expect(inbox()?.textContent).toContain("Shoes");
 		expect(inbox()?.textContent).toContain('Click "Pay €120" on shop.example.com');
@@ -622,7 +622,7 @@ describe("NeedsYouInbox, browse approvals (ADR 0116)", () => {
 		sessionStorage.setItem(EXPANDED_KEY, "1");
 		codeDeviceList.devices = [];
 		codeDeviceList.loading = false;
-		const screen = renderWithApp(NeedsYouInbox);
+		const screen = await renderWithApp(NeedsYouInbox);
 		await expect.element(screen.getByTestId("needs-you-browse-item")).toBeVisible();
 		expect(inbox()?.textContent).toContain("1");
 		await screen.getByRole("button", { name: "Deny" }).click();
@@ -633,7 +633,7 @@ describe("NeedsYouInbox, browse approvals (ADR 0116)", () => {
 		await browserPage.viewport(1200, 800);
 		codeDeviceList.devices = [];
 		codeDeviceList.loading = false;
-		renderWithApp(NeedsYouInbox, { sessions: [{ deviceId: "d1", sessionId: "a1" }] });
+		await renderWithApp(NeedsYouInbox, { sessions: [{ deviceId: "d1", sessionId: "a1" }] });
 		await new Promise((resolve) => setTimeout(resolve, 200));
 		expect(document.body.querySelector('[data-testid="needs-you-browse-item"]')).toBeNull();
 	});

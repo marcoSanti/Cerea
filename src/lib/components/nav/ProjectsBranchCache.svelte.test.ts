@@ -42,8 +42,8 @@ const chat = (id: string, title: string) => ({
 	updatedAt: "2026-10-01T00:00:00Z",
 });
 
-let projects: ReturnType<typeof mkProject>[];
-let chats: ReturnType<typeof chat>[];
+let projects: Awaited<ReturnType<typeof mkProject>>[];
+let chats: Awaited<ReturnType<typeof chat>>[];
 let fetched: string[];
 
 const context = () => ({
@@ -87,12 +87,12 @@ afterEach(() => {
 
 describe("ProjectsBranch keeps its list between visits", () => {
 	it("returning inside the window asks for nothing and never draws a loading row", async () => {
-		const first = mount();
+		const first = await mount();
 		await expect.element(first.getByText("First chat")).toBeVisible();
 		first.unmount();
 		fetched.length = 0;
 
-		const second = mount();
+		const second = await mount();
 		flushSync();
 		const text = second.baseElement.textContent ?? "";
 		expect(text).toContain("Mortgage");
@@ -104,7 +104,7 @@ describe("ProjectsBranch keeps its list between visits", () => {
 	});
 
 	it("returning when stale shows the cache at once, then folds the change in place", async () => {
-		const first = mount();
+		const first = await mount();
 		await expect.element(first.getByText("First chat")).toBeVisible();
 		first.unmount();
 		fetched.length = 0;
@@ -115,7 +115,7 @@ describe("ProjectsBranch keeps its list between visits", () => {
 		const cachedC1 = projectsTreeCache.chats.p1[0];
 		chats = [chat("c1", "First chat"), chat("c2", "Second renamed")];
 
-		const second = mount();
+		const second = await mount();
 		flushSync();
 		expect(second.baseElement.textContent).toContain("Second chat");
 		expect(second.baseElement.textContent).not.toMatch(/Loading/i);
@@ -129,7 +129,7 @@ describe("ProjectsBranch keeps its list between visits", () => {
 	});
 
 	it("a failed refresh keeps the cached rows", async () => {
-		const first = mount();
+		const first = await mount();
 		await expect.element(first.getByText("First chat")).toBeVisible();
 		first.unmount();
 		projectsTreeCache.fetchedAt = 1;
@@ -140,7 +140,7 @@ describe("ProjectsBranch keeps its list between visits", () => {
 			vi.fn(async () => new Response("no", { status: 500 }))
 		);
 
-		const second = mount();
+		const second = await mount();
 		await settle();
 		expect(second.baseElement.textContent).toContain("Mortgage");
 		expect(second.baseElement.textContent).toContain("First chat");
@@ -150,12 +150,12 @@ describe("ProjectsBranch keeps its list between visits", () => {
 
 describe("the projects cache belongs to one user", () => {
 	it("signing out drops it", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByText("First chat")).toBeVisible();
 		screen.unmount();
 		expect(projectsTreeCache.projects).toHaveLength(1);
 
-		const footer = renderWithApp(NavFooter, { user: { username: "ada" } } as never);
+		const footer = await renderWithApp(NavFooter, { user: { username: "ada" } } as never);
 		// The sign-out form lives in the user menu: open it first.
 		await footer.getByTestId("user-menu-button").click();
 		footer.baseElement
@@ -168,7 +168,7 @@ describe("the projects cache belongs to one user", () => {
 	});
 
 	it("a different account never sees the previous one's projects", async () => {
-		const first = renderWithApp(
+		const first = await renderWithApp(
 			ProjectsBranch,
 			{},
 			{ page: { params: {}, data: { models: [], user: { id: "ada" } } }, ...context() }
@@ -177,7 +177,7 @@ describe("the projects cache belongs to one user", () => {
 		first.unmount();
 		projects = [mkProject("p9", "Other")];
 		chats = [chat("c9", "Other chat")];
-		const second = renderWithApp(
+		const second = await renderWithApp(
 			ProjectsBranch,
 			{},
 			{ page: { params: {}, data: { models: [], user: { id: "bob" } } }, ...context() }

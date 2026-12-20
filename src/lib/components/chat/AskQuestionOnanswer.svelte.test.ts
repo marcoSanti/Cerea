@@ -60,7 +60,11 @@ describe("AskQuestion's onanswer prop (machine-originated questions)", () => {
 			expect(content).toEqual({ q0: "pnpm" });
 			return { ok: true };
 		});
-		const { baseElement } = render(AskQuestion, { conversationId: "agent-1", request, onanswer });
+		const { baseElement } = await render(AskQuestion, {
+			conversationId: "agent-1",
+			request,
+			onanswer,
+		});
 
 		rowFor(baseElement, "pnpm")?.click();
 		button(baseElement, "Send")?.click();
@@ -71,7 +75,11 @@ describe("AskQuestion's onanswer prop (machine-originated questions)", () => {
 
 	it("routes a decline through onanswer with no content", async () => {
 		const onanswer = vi.fn(async () => ({ ok: true }));
-		const { baseElement } = render(AskQuestion, { conversationId: "agent-1", request, onanswer });
+		const { baseElement } = await render(AskQuestion, {
+			conversationId: "agent-1",
+			request,
+			onanswer,
+		});
 
 		button(baseElement, "Skip")?.click();
 
@@ -82,7 +90,11 @@ describe("AskQuestion's onanswer prop (machine-originated questions)", () => {
 
 	it("surfaces onanswer's error instead of settling the card", async () => {
 		const onanswer = vi.fn(async () => ({ ok: false, error: "machine went offline" }));
-		const { baseElement } = render(AskQuestion, { conversationId: "agent-1", request, onanswer });
+		const { baseElement } = await render(AskQuestion, {
+			conversationId: "agent-1",
+			request,
+			onanswer,
+		});
 
 		rowFor(baseElement, "npm")?.click();
 		button(baseElement, "Send")?.click();

@@ -62,7 +62,7 @@ describe("file artifact view", () => {
 		{ timeout: 60_000 },
 		async () => {
 			state.data = { officePreviewEnabled: true };
-			const screen = open("budget.xlsx");
+			const screen = await open("budget.xlsx");
 			await vi.waitFor(
 				() => expect(screen.baseElement.querySelectorAll('canvas[role="img"]').length).toBe(1),
 				{ timeout: 30_000 }
@@ -82,7 +82,7 @@ describe("file artifact view", () => {
 			);
 			vi.spyOn(navigator, "maxTouchPoints", "get").mockReturnValue(5);
 			state.data = { officePreviewEnabled: true };
-			const screen = open("budget.xlsx");
+			const screen = await open("budget.xlsx");
 			await vi.waitFor(
 				() => expect(screen.baseElement.querySelectorAll('canvas[role="img"]').length).toBe(1),
 				{ timeout: 30_000 }
@@ -95,7 +95,7 @@ describe("file artifact view", () => {
 	it("draws a stored deck with the browser renderer when the converter cannot make its PDF", async () => {
 		state.data = { officePreviewEnabled: true };
 		previewStatus = 503;
-		const screen = open("deck.pptx");
+		const screen = await open("deck.pptx");
 		await vi.waitFor(
 			() =>
 				expect(screen.baseElement.querySelectorAll('[data-testid="pptx-slides"] img')).toHaveLength(
@@ -109,19 +109,19 @@ describe("file artifact view", () => {
 		state.data = { officePreviewEnabled: true };
 		previewStatus = 503;
 		// A spreadsheet has no browser renderer to fall back to.
-		const screen = open("notes.xlsx");
+		const screen = await open("notes.xlsx");
 		await expect.element(screen.getByText("converter is busy", { exact: false })).toBeVisible();
 	});
 
 	it("keeps today's behaviour without a converter: no preview for a spreadsheet, a download card", async () => {
-		const screen = open("budget.xlsx");
+		const screen = await open("budget.xlsx");
 		await tick();
 		expect(calls).toEqual([]);
 		expect(screen.baseElement.querySelector('[data-kind="none"]')).not.toBeNull();
 	});
 
 	it("draws a deck in the browser without a converter, as images", async () => {
-		const screen = open("deck.pptx");
+		const screen = await open("deck.pptx");
 		await vi.waitFor(
 			() =>
 				expect(screen.baseElement.querySelectorAll('[data-testid="pptx-slides"] img')).toHaveLength(
@@ -143,7 +143,7 @@ describe("an attachment", () => {
 	};
 
 	it("offers a download without a converter (a Word file), and opens the PDF preview with one", async () => {
-		const off = render(UploadedFile, { file: docx, canClose: false });
+		const off = await render(UploadedFile, { file: docx, canClose: false });
 		(off.baseElement.querySelector(".clickable") as HTMLElement).click();
 		await vi.waitFor(() =>
 			expect(off.baseElement.querySelector('[data-testid="file-download"]')).not.toBeNull()
@@ -153,7 +153,7 @@ describe("an attachment", () => {
 		off.unmount();
 
 		state.data = { officePreviewEnabled: true };
-		const on = render(UploadedFile, { file: docx, canClose: false });
+		const on = await render(UploadedFile, { file: docx, canClose: false });
 		const chip = on.baseElement.querySelector(".clickable") as HTMLElement;
 		expect(chip).not.toBeNull();
 		chip.click();
@@ -169,7 +169,7 @@ describe("an attachment", () => {
 			value: "sha2",
 			mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 		};
-		const screen = render(UploadedFile, { file: deck, canClose: false });
+		const screen = await render(UploadedFile, { file: deck, canClose: false });
 		(screen.baseElement.querySelector(".clickable") as HTMLElement).click();
 		await vi.waitFor(() => expect(sidePane.preview?.kind).toBe("slides"), { timeout: 20_000 });
 		expect(sidePane.preview?.slides).toHaveLength(1);

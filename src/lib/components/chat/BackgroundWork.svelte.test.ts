@@ -101,10 +101,10 @@ describe("Background work in In this chat", () => {
 			],
 			limit: 20,
 		});
-		const screen = mount();
+		const screen = await mount();
 		await expect
 			.element(screen.getByTestId("background-work-heading"))
-			.toHaveTextContent("Background work");
+			.toMatchTextContent("Background work");
 		const rows = screen.getByTestId("background-task-row");
 		await expect.element(rows.first()).toHaveAttribute("data-state", "running");
 		await expect.element(screen.getByText("Working")).toBeVisible();
@@ -121,7 +121,7 @@ describe("Background work in In this chat", () => {
 	});
 
 	it("shows no section for a chat with no background work", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByText("No files yet")).toBeVisible();
 		await expect.element(screen.getByTestId("background-work-heading")).not.toBeInTheDocument();
 		screen.unmount();
@@ -131,7 +131,7 @@ describe("Background work in In this chat", () => {
 		api.listChatTasks
 			.mockResolvedValueOnce([view()])
 			.mockResolvedValue([view({ state: "cancelled", progress: { steps: 3 } })]);
-		const screen = mount(() => true);
+		const screen = await mount(() => true);
 		await screen.getByRole("button", { name: "Cancel Sky colour" }).click();
 		await vi.waitFor(() => expect(api.cancelChatTask).toHaveBeenCalledWith("conv123456", "t1"));
 		await expect.element(screen.getByText("Cancelled")).toBeVisible();
@@ -146,7 +146,7 @@ describe("Background work in In this chat", () => {
 	it("says so when a task could not be cancelled", async () => {
 		api.cancelChatTask.mockRejectedValue(new Error("status 500"));
 		api.listChatTasks.mockResolvedValue([view()]);
-		const screen = mount();
+		const screen = await mount();
 		await screen.getByRole("button", { name: "Cancel Sky colour" }).click();
 		await expect
 			.element(screen.getByText("The task could not be cancelled. Try again."))
@@ -157,7 +157,7 @@ describe("Background work in In this chat", () => {
 	it("resumes by asking the assistant in the chat, and closes the pane", async () => {
 		api.listChatTasks.mockResolvedValue([view({ state: "interrupted" })]);
 		const send = vi.fn(() => true);
-		const screen = mount(send);
+		const screen = await mount(send);
 		await expect.element(screen.getByText("Interrupted")).toBeVisible();
 		await screen.getByRole("button", { name: "Resume Sky colour" }).click();
 		expect(send).toHaveBeenCalledWith(
@@ -169,7 +169,7 @@ describe("Background work in In this chat", () => {
 
 	it("keeps the pane open when the chat cannot take a message now", async () => {
 		api.listChatTasks.mockResolvedValue([view({ state: "needs_user" })]);
-		const screen = mount(() => false);
+		const screen = await mount(() => false);
 		await expect.element(screen.getByText("Needs you")).toBeVisible();
 		await screen.getByRole("button", { name: "Resume Sky colour" }).click();
 		expect(sidePane.open).toBe(true);
@@ -178,7 +178,7 @@ describe("Background work in In this chat", () => {
 
 	it("opens a task's side view from its row", async () => {
 		api.listChatTasks.mockResolvedValue([view({ state: "done" })]);
-		const screen = mount();
+		const screen = await mount();
 		await screen.getByRole("button", { name: "Open Sky colour" }).click();
 		expect(sidePane.view).toBe("backgroundTask");
 		expect(sidePane.backgroundTaskId).toBe("t1");
@@ -186,7 +186,7 @@ describe("Background work in In this chat", () => {
 	});
 
 	it("offers no Resume while it works, and no Cancel once it is over", async () => {
-		const screen = renderWithApp(BackgroundTaskRow, {
+		const screen = await renderWithApp(BackgroundTaskRow, {
 			task: view(),
 			onopen: () => undefined,
 			onresume: () => undefined,
@@ -197,7 +197,7 @@ describe("Background work in In this chat", () => {
 			.not.toBeInTheDocument();
 		await expect.element(screen.getByRole("button", { name: "Cancel Sky colour" })).toBeVisible();
 		screen.unmount();
-		const done = renderWithApp(BackgroundTaskRow, {
+		const done = await renderWithApp(BackgroundTaskRow, {
 			task: view({ state: "done" }),
 			onopen: () => undefined,
 			onresume: () => undefined,
@@ -234,15 +234,15 @@ describe("A background task's side view", () => {
 
 	it("shows what it was asked, its steps, the result and its state", async () => {
 		api.getChatTask.mockResolvedValue(detail());
-		const screen = mountPane();
+		const screen = await mountPane();
 		await expect
 			.element(screen.getByTestId("background-task-pane-state"))
-			.toHaveTextContent("Done");
+			.toMatchTextContent("Done");
 		await expect.element(screen.getByText("Find the colour of the sky.")).toBeVisible();
 		await expect.element(screen.getByText("search “sky colour”")).toBeVisible();
 		await expect
 			.element(screen.getByTestId("background-task-result"))
-			.toHaveTextContent("The sky is blue.");
+			.toMatchTextContent("The sky is blue.");
 		expect(api.getChatTask).toHaveBeenCalledWith("conv123456", "t1");
 		screen.unmount();
 	});
@@ -256,7 +256,7 @@ describe("A background task's side view", () => {
 				error: "It ran out of steps.",
 			})
 		);
-		const screen = mountPane();
+		const screen = await mountPane();
 		await expect.element(screen.getByText(/needs your approval to use crm:lookup/)).toBeVisible();
 		await expect.element(screen.getByText("It ran out of steps.")).toBeVisible();
 		screen.unmount();
@@ -264,7 +264,7 @@ describe("A background task's side view", () => {
 
 	it("goes back to the list", async () => {
 		api.getChatTask.mockResolvedValue(detail());
-		const screen = mountPane();
+		const screen = await mountPane();
 		await screen.getByRole("button", { name: "Back to the list" }).click();
 		expect(sidePane.view).toBe("library");
 		screen.unmount();
@@ -272,7 +272,7 @@ describe("A background task's side view", () => {
 
 	it("says so when the task cannot be loaded", async () => {
 		api.getChatTask.mockRejectedValue(new Error("status 404"));
-		const screen = mountPane();
+		const screen = await mountPane();
 		await expect.element(screen.getByText("Background work could not be loaded.")).toBeVisible();
 		screen.unmount();
 	});

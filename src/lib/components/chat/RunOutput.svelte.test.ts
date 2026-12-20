@@ -65,7 +65,7 @@ describe("RunOutput file presentation", () => {
 				{ name: "report.docx", size: 12, sha256: SHA, downloadUrl: "/conversation/c/x" },
 			],
 		};
-		const screen = mount(state);
+		const screen = await mount(state);
 		await expect.element(screen.getByText("report.docx")).toBeVisible();
 		await expect
 			.element(screen.getByRole("button", { name: "Open report.docx in panel" }))
@@ -81,7 +81,7 @@ describe("RunOutput file presentation", () => {
 				{ name: "other.txt", size: 5, sha256: "b".repeat(64), downloadUrl: "/conversation/c/y" },
 			],
 		};
-		const screen = mount(state);
+		const screen = await mount(state);
 		await expect.element(screen.getByText("other.txt")).toBeVisible();
 		expect(
 			screen.baseElement.querySelector('button[aria-label="Open other.txt in panel"]')
@@ -99,7 +99,7 @@ describe("RunOutput file presentation", () => {
 			finishedAt: 1,
 			outputFiles: [{ path: "/home/pyodide/report.docx", size: 12, sha256: SHA }],
 		};
-		const screen = mount(state);
+		const screen = await mount(state);
 		await expect
 			.element(screen.getByRole("button", { name: "Open report.docx in panel" }))
 			.toBeVisible();
@@ -115,7 +115,7 @@ describe("RunOutput file presentation", () => {
 				{ path: "/home/pyodide/other.txt", size: 3, sha256: "b".repeat(64) },
 			],
 		};
-		const screen = mount(state);
+		const screen = await mount(state);
 		const cards = screen.baseElement.querySelectorAll('[data-testid="file-artifact-card"]');
 		expect(cards.length).toBe(2);
 		// Rows, not tiles: no border box of their own, only a divider between rows.
@@ -140,7 +140,7 @@ describe("RunOutput file presentation", () => {
 			finishedAt: 1,
 			outputFiles: [{ path: "/home/pyodide/figure-1.png", size: 8, sha256: "9".repeat(64) }],
 		};
-		const screen = mount(state);
+		const screen = await mount(state);
 		await expect
 			.element(screen.getByRole("img", { name: "Preview of figure-1.png" }))
 			.toBeVisible();
@@ -185,7 +185,7 @@ describe("RunOutput file presentation", () => {
 					{ name: "figure-1.png", size: 8, sha256: FIG_SHA, downloadUrl: "/conversation/c/x" },
 				],
 			};
-			const screen = render(RunOutput, { props: { state }, context: figureContext } as never);
+			const screen = await render(RunOutput, { props: { state }, context: figureContext } as never);
 			await expect.element(screen.getByText("figure-1.png")).toBeVisible();
 			await expect
 				.element(screen.getByRole("img", { name: "Preview of figure-1.png" }))

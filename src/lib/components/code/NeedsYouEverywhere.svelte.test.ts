@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { page as browserPage } from "@vitest/browser/context";
+import { page as browserPage } from "vitest/browser";
 import { renderWithApp, unmountRendered } from "$lib/components/__tests__/renderWithApp";
 import NeedsYouInbox from "./NeedsYouInbox.svelte";
 import NeedsYouShell from "./NeedsYouShell.svelte";
@@ -97,8 +97,8 @@ beforeEach(async () => {
 	resetCodeReauth();
 	clearPending();
 });
-afterEach(() => {
-	unmountRendered();
+afterEach(async () => {
+	await unmountRendered();
 	vi.unstubAllGlobals();
 	document.body.innerHTML = "";
 });
@@ -106,7 +106,7 @@ afterEach(() => {
 describe("NeedsYouInbox pinned to sessions", () => {
 	it("lists only those sessions' asks, expanded without being opened", async () => {
 		devices();
-		renderWithApp(NeedsYouInbox, { sessions: [{ deviceId: "d1", sessionId: "a2" }] });
+		await renderWithApp(NeedsYouInbox, { sessions: [{ deviceId: "d1", sessionId: "a2" }] });
 		await vi.waitFor(() => expect(pinned()).not.toBeNull());
 		expect(bar()).toBeNull();
 		expect(items()).toHaveLength(1);
@@ -121,7 +121,7 @@ describe("NeedsYouInbox pinned to sessions", () => {
 
 	it("draws nothing when its sessions have nothing pending", async () => {
 		devices();
-		renderWithApp(NeedsYouInbox, { sessions: [{ deviceId: "d1", sessionId: "zz" }] });
+		await renderWithApp(NeedsYouInbox, { sessions: [{ deviceId: "d1", sessionId: "zz" }] });
 		await new Promise((resolve) => setTimeout(resolve, 150));
 		expect(pinned()).toBeNull();
 	});
@@ -131,7 +131,7 @@ describe("NeedsYouInbox as the app-wide bar", () => {
 	it("starts collapsed as '2 waiting for you' and leaves out sessions another instance claimed", async () => {
 		devices();
 		const release = claimSessions([{ deviceId: "d1", sessionId: "a1" }]);
-		renderWithApp(NeedsYouInbox, { publish: true, scroll: true });
+		await renderWithApp(NeedsYouInbox, { publish: true, scroll: true });
 		await vi.waitFor(() => expect(bar()).not.toBeNull());
 		// Collapsed: one line, and it counts only what it would list.
 		expect(items()).toHaveLength(0);
@@ -148,7 +148,7 @@ describe("NeedsYouInbox as the app-wide bar", () => {
 
 	it("clears what it published when it goes away", async () => {
 		devices();
-		const screen = renderWithApp(NeedsYouInbox, { publish: true });
+		const screen = await renderWithApp(NeedsYouInbox, { publish: true });
 		await vi.waitFor(() => expect(codeNeedsYou.pending).toHaveLength(2));
 		screen.unmount();
 		expect(codeNeedsYou.pending).toHaveLength(0);
@@ -167,7 +167,7 @@ describe("NeedsYouShell mounting rules", () => {
 	it("draws the bar on an ordinary page once the sign-in is known fresh", async () => {
 		devices();
 		fresh();
-		mount("/projects");
+		await mount("/projects");
 		await vi.waitFor(() => expect(bar()).not.toBeNull());
 		expect(bar()?.textContent).toContain("2 waiting for you");
 	});
@@ -175,7 +175,7 @@ describe("NeedsYouShell mounting rules", () => {
 	it("is absent on /code, which draws its own", async () => {
 		devices();
 		fresh();
-		mount("/code");
+		await mount("/code");
 		await new Promise((resolve) => setTimeout(resolve, 150));
 		expect(bar()).toBeNull();
 		expect(fake.listCalls).toBe(0);
@@ -184,7 +184,7 @@ describe("NeedsYouShell mounting rules", () => {
 	it("is absent on the sign-in routes", async () => {
 		devices();
 		fresh();
-		mount("/login/callback");
+		await mount("/login/callback");
 		await new Promise((resolve) => setTimeout(resolve, 150));
 		expect(bar()).toBeNull();
 		expect(fake.listCalls).toBe(0);
@@ -193,13 +193,13 @@ describe("NeedsYouShell mounting rules", () => {
 	it("asks nothing and draws nothing with /code disabled, a stale sign-in, or before /status answered", async () => {
 		devices();
 		fresh();
-		mount("/projects", false).unmount();
+		(await mount("/projects", false)).unmount();
 		resetCodeReauth();
 		codeReauth.checked = true;
 		codeReauth.required = true;
-		mount("/projects").unmount();
+		(await mount("/projects")).unmount();
 		resetCodeReauth();
-		mount("/projects").unmount();
+		(await mount("/projects")).unmount();
 		await new Promise((resolve) => setTimeout(resolve, 150));
 		expect(bar()).toBeNull();
 		expect(fake.listCalls).toBe(0);
@@ -209,7 +209,7 @@ describe("NeedsYouShell mounting rules", () => {
 		codeDeviceList.devices = [];
 		codeDeviceList.loading = false;
 		fresh();
-		mount("/projects");
+		await mount("/projects");
 		await new Promise((resolve) => setTimeout(resolve, 150));
 		expect(bar()).toBeNull();
 		expect(fake.listCalls).toBe(0);

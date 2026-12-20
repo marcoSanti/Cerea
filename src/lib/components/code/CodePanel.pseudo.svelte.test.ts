@@ -29,7 +29,7 @@ afterEach(() => overwriteGetLocale(() => "en"));
 
 describe("The Code panel, in the pseudo-locale", () => {
 	it("owns the words of the disabled state", async () => {
-		const screen = renderWithApp(CodePanel, { enabled: false });
+		const screen = await renderWithApp(CodePanel, { enabled: false });
 		await expect
 			.element(screen.getByText(m["code.panel.disabled_title"]({}, { locale: "en-XA" })))
 			.toBeVisible();
@@ -38,7 +38,7 @@ describe("The Code panel, in the pseudo-locale", () => {
 
 	it("owns the words of the sign-in card", async () => {
 		codeReauth.signedOut = true;
-		const screen = renderWithApp(CodeReauthCard);
+		const screen = await renderWithApp(CodeReauthCard);
 		await expect
 			.element(screen.getByText(m["code.reauth.signed_out"]({}, { locale: "en-XA" })))
 			.toBeVisible();

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { page as browserPage } from "@vitest/browser/context";
+import { page as browserPage } from "vitest/browser";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
 import HandoffDialog from "./HandoffDialog.svelte";
 import { codeDeviceList } from "$lib/stores/codeDeviceList.svelte";
@@ -78,7 +78,7 @@ beforeEach(() => {
 describe("HandoffDialog", () => {
 	it("offers no carry toggle: the conversation is always carried", async () => {
 		await browserPage.viewport(1200, 800);
-		const screen = mount();
+		const screen = await mount();
 
 		// The old checkbox and its "starts cold" wording are gone.
 		expect(document.body.querySelector('input[type="checkbox"]')).toBeNull();
@@ -90,7 +90,7 @@ describe("HandoffDialog", () => {
 
 	it("the handoff sends carry: true with the prompt and the fork point", async () => {
 		await browserPage.viewport(1200, 800);
-		const screen = mount();
+		const screen = await mount();
 
 		await screen.getByPlaceholder("What should the new session do?").fill("Carry on from there");
 		await screen.getByRole("button", { name: "Fork" }).click();

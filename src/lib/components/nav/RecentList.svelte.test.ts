@@ -62,11 +62,11 @@ describe("NavMenu's Recent selector", () => {
 		host.remove();
 	});
 
-	function mount(
+	async function mount(
 		conversations: ConvSidebar[],
 		opts: { agents?: boolean; data?: Record<string, unknown> } = {}
 	) {
-		const screen = renderWithApp(
+		const screen = await renderWithApp(
 			NavMenu,
 			{
 				conversations,
@@ -87,8 +87,8 @@ describe("NavMenu's Recent selector", () => {
 		return screen;
 	}
 
-	it("offers Chats, Recent and (with agents) Agents, with Recent pressed", () => {
-		mount([], { agents: true });
+	it("offers Chats, Recent and (with agents) Agents, with Recent pressed", async () => {
+		await mount([], { agents: true });
 		for (const id of ["chats", "recent", "agents"]) {
 			expect(host.querySelector(`[data-testid="sidebar-view-${id}"]`)).not.toBeNull();
 		}
@@ -101,8 +101,8 @@ describe("NavMenu's Recent selector", () => {
 		).toBeNull();
 	});
 
-	it("is offered without agents, listing chats only", () => {
-		mount([conv("a", 1)]);
+	it("is offered without agents, listing chats only", async () => {
+		await mount([conv("a", 1)]);
 		expect(host.querySelector('[data-testid="sidebar-view-agents"]')).toBeNull();
 		expect(host.querySelector('[data-testid="sidebar-view-recent"]')).not.toBeNull();
 		const rows = host.querySelectorAll('[data-testid="recent-row"]');
@@ -110,8 +110,8 @@ describe("NavMenu's Recent selector", () => {
 		expect(rows[0].getAttribute("data-kind")).toBe("chat");
 	});
 
-	it("keeps the Chats-mode controls around the list: New chat and Schedules, aimed at chats", () => {
-		mount([], { data: { chatSchedulesEnabled: true, codeSchedulesEnabled: true } });
+	it("keeps the Chats-mode controls around the list: New chat and Schedules, aimed at chats", async () => {
+		await mount([], { data: { chatSchedulesEnabled: true, codeSchedulesEnabled: true } });
 		const newChat = host.querySelector('[data-testid="new-chat"]') as HTMLAnchorElement;
 		expect(newChat.getAttribute("href")).toBe("/");
 		expect(newChat.textContent?.trim()).toBe("New chat");
@@ -122,8 +122,8 @@ describe("NavMenu's Recent selector", () => {
 		expect(host.querySelector('[data-testid="workspace-link"]')).not.toBeNull();
 	});
 
-	it("shows an empty state", () => {
-		mount([]);
+	it("shows an empty state", async () => {
+		await mount([]);
 		expect(host.querySelector('[data-testid="recent-empty"]')?.textContent).toContain(
 			"Nothing recent yet"
 		);
@@ -132,7 +132,7 @@ describe("NavMenu's Recent selector", () => {
 	it("shows a project badge on a project chat and links to the chat", async () => {
 		projectsTreeCache.projects = [{ id: "p1", name: "Thesis" } as never];
 		projectsTreeCache.loaded = true;
-		mount([conv("c1", 1, { projectId: "p1" }), conv("c2", 2)]);
+		await mount([conv("c1", 1, { projectId: "p1" }), conv("c2", 2)]);
 		const rows = [...host.querySelectorAll('[data-testid="recent-row"]')];
 		expect(rows.map((r) => r.getAttribute("href"))).toEqual([
 			"/conversation/c1",
@@ -190,7 +190,7 @@ describe("NavMenu's Recent selector", () => {
 			},
 		} as never;
 		codeTreeCache.fetchedAt = { d1: Date.now(), d2: Date.now() };
-		mount([conv("c1", 1)], { agents: true });
+		await mount([conv("c1", 1)], { agents: true });
 		const rows = [...host.querySelectorAll('[data-testid="recent-row"]')];
 		await vi.waitFor(() =>
 			expect(host.querySelectorAll('[data-testid="recent-row"][data-kind="agent"]')).toHaveLength(2)
@@ -209,7 +209,7 @@ describe("NavMenu's Recent selector", () => {
 	});
 
 	it("moves a chat to the top when its activity is newer", async () => {
-		const screen = mount([conv("a", 1), conv("b", 2)]);
+		const screen = await mount([conv("a", 1), conv("b", 2)]);
 		const order = () =>
 			[...host.querySelectorAll('[data-testid="recent-row"]')].map((r) => r.getAttribute("href"));
 		expect(order()).toEqual(["/conversation/a", "/conversation/b"]);
@@ -219,7 +219,7 @@ describe("NavMenu's Recent selector", () => {
 
 	it("fits a phone-width drawer without a horizontal scroll", async () => {
 		host.style.width = "330px";
-		mount(
+		await mount(
 			[conv("c1", 1, { title: "A very long chat title that must truncate rather than overflow" })],
 			{
 				agents: true,
@@ -258,7 +258,7 @@ describe("NavMenu's Recent selector", () => {
 				);
 			})
 		);
-		mount([conv("a", 100), conv("b", 101)]);
+		await mount([conv("a", 100), conv("b", 101)]);
 		await new Promise((resolve) => setTimeout(resolve, 1500));
 		// One page fills the list past ten rows; nothing after that.
 		expect(pages).toBeLessThanOrEqual(1);
@@ -281,13 +281,13 @@ describe("NavMenu's Recent selector", () => {
 				);
 			})
 		);
-		mount([conv("a", 1)]);
+		await mount([conv("a", 1)]);
 		await new Promise((resolve) => setTimeout(resolve, 1000));
 		expect(pages).toBe(1);
 	});
 
-	it("marks every switch button with aria-pressed, and hides row icons from screen readers", () => {
-		mount([conv("a", 1)], { agents: true });
+	it("marks every switch button with aria-pressed, and hides row icons from screen readers", async () => {
+		await mount([conv("a", 1)], { agents: true });
 		const pressed = ["chats", "recent", "agents"].map((id) =>
 			host.querySelector(`[data-testid="sidebar-view-${id}"]`)?.getAttribute("aria-pressed")
 		);
@@ -298,8 +298,8 @@ describe("NavMenu's Recent selector", () => {
 		expect(row.querySelector(".sr-only")?.textContent).toBe("Chat");
 	});
 
-	it("shows the unread dot on a chat a scheduled run answered", () => {
-		mount([conv("a", 1, { unread: true }), conv("b", 2)]);
+	it("shows the unread dot on a chat a scheduled run answered", async () => {
+		await mount([conv("a", 1, { unread: true }), conv("b", 2)]);
 		const rows = host.querySelectorAll('[data-testid="recent-row"]');
 		expect(rows[0].querySelector('[data-testid="unread-dot"]')).not.toBeNull();
 		expect(rows[1].querySelector('[data-testid="unread-dot"]')).toBeNull();
@@ -336,7 +336,7 @@ describe("NavMenu's Recent selector", () => {
 			],
 			{ d1: [session("same", 1)], d2: [session("same", 2)] }
 		);
-		mount([], { agents: true });
+		await mount([], { agents: true });
 		await vi.waitFor(() =>
 			expect(host.querySelectorAll('[data-testid="recent-row"][data-kind="agent"]')).toHaveLength(2)
 		);
@@ -346,7 +346,7 @@ describe("NavMenu's Recent selector", () => {
 		seedMachines([{ id: "d1", name: "one", status: "paired", online: true }], {
 			d1: [session("r", 1, { state: "running" }), session("w", 2, { state: "waiting-permission" })],
 		});
-		mount([], { agents: true });
+		await mount([], { agents: true });
 		await vi.waitFor(() =>
 			expect(host.querySelector('[data-testid="recent-running"]')).not.toBeNull()
 		);
@@ -363,7 +363,7 @@ describe("NavMenu's Recent selector", () => {
 			],
 			{ d1: [session("a", 1)], d2: [session("b", 1)] }
 		);
-		mount([], { agents: true });
+		await mount([], { agents: true });
 		await vi.waitFor(() =>
 			expect(host.querySelectorAll('[data-testid="recent-row"][data-kind="agent"]')).toHaveLength(1)
 		);
@@ -373,7 +373,7 @@ describe("NavMenu's Recent selector", () => {
 		seedMachines([{ id: "d1", name: "one", status: "paired", online: true }], {
 			d1: [session("a", 1)],
 		});
-		mount([conv("c", 1)], { agents: true });
+		await mount([conv("c", 1)], { agents: true });
 		await vi.waitFor(() =>
 			expect(host.querySelectorAll('[data-testid="recent-row"][data-kind="agent"]')).toHaveLength(1)
 		);
@@ -391,7 +391,7 @@ describe("NavMenu's Recent selector", () => {
 		seedMachines([{ id: "d1", name: "one", status: "paired", online: true }], {
 			d1: [session("a", 1)],
 		});
-		const screen = renderWithApp(
+		const screen = await renderWithApp(
 			NavMenu,
 			{
 				conversations: [],
@@ -432,7 +432,7 @@ describe("NavMenu's Recent selector", () => {
 				return Response.json({ conversations: [], hasMore: false });
 			})
 		);
-		const screen = mount([conv("a", 1)]);
+		const screen = await mount([conv("a", 1)]);
 		expect(projectReads).toBe(0);
 		await screen.rerender({
 			conversations: [conv("a", 1), conv("b", 2, { projectId: "p2" })],

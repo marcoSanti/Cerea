@@ -63,7 +63,7 @@ async function renderBranch(model: string) {
 		host.id = "app";
 		document.body.appendChild(host);
 	}
-	const mounted = renderWithApp(
+	const mounted = await renderWithApp(
 		ProjectsBranch,
 		{},
 		{

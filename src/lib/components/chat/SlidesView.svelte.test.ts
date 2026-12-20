@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const DECK = "---\ntheme: cerea\n---\n# One\n\n---\n\n# Two\n\nNote: hi\n";
 
 async function mount(props: Record<string, unknown> = {}) {
-	const screen = render(SlidesView, { content: DECK, ...props } as never);
+	const screen = await render(SlidesView, { content: DECK, ...props } as never);
 	// The frame is built after a lazy import of the deck code, which can take seconds on a loaded runner
 	await vi.waitFor(() => expect(document.querySelector("iframe")).toBeTruthy(), {
 		timeout: 15_000,
@@ -49,26 +49,26 @@ describe("SlidesView", { timeout: 60_000 }, () => {
 		const { screen } = await mount();
 		const counter = screen.getByTestId("slides-counter");
 		// The deck runs for real in the sandbox and reports its own state
-		await expect.element(counter).toHaveTextContent("1 / 2");
+		await expect.element(counter).toMatchTextContent("1 / 2");
 		const notes = screen.getByRole("button", { name: "Speaker notes (N)" });
 		await expect.element(notes).toBeDisabled();
 		await screen.getByRole("button", { name: "Next slide" }).click();
-		await expect.element(counter).toHaveTextContent("2 / 2");
+		await expect.element(counter).toMatchTextContent("2 / 2");
 		await expect.element(notes).toBeEnabled();
 		await screen.getByRole("button", { name: "Previous slide" }).click();
-		await expect.element(counter).toHaveTextContent("1 / 2");
+		await expect.element(counter).toMatchTextContent("1 / 2");
 	});
 
 	it("ignores state that does not come from the deck's window", async () => {
 		const { screen } = await mount();
-		await expect.element(screen.getByTestId("slides-counter")).toHaveTextContent("1 / 2");
+		await expect.element(screen.getByTestId("slides-counter")).toMatchTextContent("1 / 2");
 		window.dispatchEvent(
 			new MessageEvent("message", {
 				data: { type: "chatui.slides.state", channel: "x", detail: { index: 2, total: 9 } },
 				source: window,
 			})
 		);
-		await expect.element(screen.getByTestId("slides-counter")).toHaveTextContent("1 / 2");
+		await expect.element(screen.getByTestId("slides-counter")).toMatchTextContent("1 / 2");
 	});
 
 	it("loads the organisation logo lazily, and only when the data says there is one", async () => {
@@ -100,9 +100,9 @@ describe("SlidesView", { timeout: 60_000 }, () => {
 		};
 		window.addEventListener("message", onMessage);
 		const { screen } = await mount();
-		await expect.element(screen.getByTestId("slides-counter")).toHaveTextContent("1 / 2");
+		await expect.element(screen.getByTestId("slides-counter")).toMatchTextContent("1 / 2");
 		await screen.getByRole("button", { name: "Next slide" }).click();
-		await expect.element(screen.getByTestId("slides-counter")).toHaveTextContent("2 / 2");
+		await expect.element(screen.getByTestId("slides-counter")).toMatchTextContent("2 / 2");
 		window.removeEventListener("message", onMessage);
 		expect(errors).toEqual([]);
 	});
@@ -115,7 +115,7 @@ describe("SlidesView", { timeout: 60_000 }, () => {
 		});
 		const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
 		const { screen } = await mount();
-		await expect.element(screen.getByTestId("slides-counter")).toHaveTextContent("1 / 2");
+		await expect.element(screen.getByTestId("slides-counter")).toMatchTextContent("1 / 2");
 		await startImagePdf(screen);
 		await vi.waitFor(() => expect(blobs.length).toBe(1), { timeout: 30_000 });
 		const text = new TextDecoder("latin1").decode(await blobs[0].arrayBuffer());
@@ -137,12 +137,12 @@ describe("SlidesView", { timeout: 60_000 }, () => {
 		const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
 		const { screen, iframe } = await mount({ content: talk, org: { accent: "#0a7e8c" } });
 		const counter = screen.getByTestId("slides-counter");
-		await expect.element(counter).toHaveTextContent("1 / 5");
+		await expect.element(counter).toMatchTextContent("1 / 5");
 		expect(iframe.srcdoc).toContain("--brand-accent:#0a7e8c");
 		// The first slide has speaker notes, taken from <aside class="notes">
 		await expect.element(screen.getByRole("button", { name: "Speaker notes (N)" })).toBeEnabled();
 		await screen.getByRole("button", { name: "Next slide" }).click();
-		await expect.element(counter).toHaveTextContent("2 / 5");
+		await expect.element(counter).toMatchTextContent("2 / 5");
 		await startImagePdf(screen);
 		await vi.waitFor(() => expect(blobs.length).toBe(1), { timeout: 60_000 });
 		const text = new TextDecoder("latin1").decode(await blobs[0].arrayBuffer());
@@ -192,14 +192,14 @@ describe("SlidesView", { timeout: 60_000 }, () => {
 		it("counts every slide of a vertical stack, in reading order", async () => {
 			const { screen } = await mount({ content: STACK });
 			const counter = screen.getByTestId("slides-counter");
-			await expect.element(counter).toHaveTextContent("1 / 4");
+			await expect.element(counter).toMatchTextContent("1 / 4");
 			const next = screen.getByRole("button", { name: "Next slide" });
 			for (const n of [2, 3, 4]) {
 				await next.click();
-				await expect.element(counter).toHaveTextContent(`${n} / 4`);
+				await expect.element(counter).toMatchTextContent(`${n} / 4`);
 			}
 			await screen.getByRole("button", { name: "Previous slide" }).click();
-			await expect.element(counter).toHaveTextContent("3 / 4");
+			await expect.element(counter).toMatchTextContent("3 / 4");
 		});
 
 		it("exports one PDF page per slide, stack slides included, in order", async () => {
@@ -210,7 +210,7 @@ describe("SlidesView", { timeout: 60_000 }, () => {
 			});
 			const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
 			const { screen } = await mount({ content: STACK });
-			await expect.element(screen.getByTestId("slides-counter")).toHaveTextContent("1 / 4");
+			await expect.element(screen.getByTestId("slides-counter")).toMatchTextContent("1 / 4");
 			await startImagePdf(screen);
 			await vi.waitFor(() => expect(blobs.length).toBe(1), { timeout: 60_000 });
 			const bytes = new Uint8Array(await blobs[0].arrayBuffer());
@@ -237,7 +237,7 @@ describe("SlidesView", { timeout: 60_000 }, () => {
 		it("cancels a running export from the Cancel control and leaves nothing behind", async () => {
 			const create = vi.spyOn(URL, "createObjectURL");
 			const { screen } = await mount({ content: LONG });
-			await expect.element(screen.getByTestId("slides-counter")).toHaveTextContent("1 / 30");
+			await expect.element(screen.getByTestId("slides-counter")).toMatchTextContent("1 / 30");
 			await startImagePdf(screen);
 			await screen.getByRole("button", { name: "Cancel PDF" }).click();
 			await expect.element(screen.getByRole("button", { name: "PDF", exact: true })).toBeEnabled();
@@ -251,7 +251,7 @@ describe("SlidesView", { timeout: 60_000 }, () => {
 		it("stops the export when the panel goes away", async () => {
 			const create = vi.spyOn(URL, "createObjectURL");
 			const { screen } = await mount({ content: LONG });
-			await expect.element(screen.getByTestId("slides-counter")).toHaveTextContent("1 / 30");
+			await expect.element(screen.getByTestId("slides-counter")).toMatchTextContent("1 / 30");
 			await startImagePdf(screen);
 			await vi.waitFor(() => expect(hiddenFrames()).toBe(1));
 			screen.unmount();
@@ -292,7 +292,7 @@ describe("SlidesView", { timeout: 60_000 }, () => {
 		it("builds a deck that is still half written (an open formula stays text)", async () => {
 			const { iframe, screen } = await mount({ content: "<section>so $$x^2 + \\frac{1</section>" });
 			expect(iframe.srcdoc).toContain("so $$x^2");
-			await expect.element(screen.getByTestId("slides-counter")).toHaveTextContent("1 / 1");
+			await expect.element(screen.getByTestId("slides-counter")).toMatchTextContent("1 / 1");
 		});
 
 		it("draws the formula into the picture PDF", async () => {
@@ -305,7 +305,7 @@ describe("SlidesView", { timeout: 60_000 }, () => {
 			const { screen } = await mount({
 				content: '<section style="font-size:120px;padding:80px">$$\\int_0^1 x\\,dx$$</section>',
 			});
-			await expect.element(screen.getByTestId("slides-counter")).toHaveTextContent("1 / 1");
+			await expect.element(screen.getByTestId("slides-counter")).toMatchTextContent("1 / 1");
 			await startImagePdf(screen);
 			await vi.waitFor(() => expect(blobs.length).toBe(1), { timeout: 60_000 });
 			const bytes = new Uint8Array(await blobs[0].arrayBuffer());
@@ -381,7 +381,7 @@ describe("SlidesView", { timeout: 60_000 }, () => {
 			stubServer(false);
 			const sent = captureForm();
 			const { screen } = await mount({ content: "<section>One</section><section>Two</section>" });
-			await expect.element(screen.getByTestId("slides-counter")).toHaveTextContent("1 / 2");
+			await expect.element(screen.getByTestId("slides-counter")).toMatchTextContent("1 / 2");
 			await screen.getByRole("button", { name: "PDF", exact: true }).click();
 			await vi.waitFor(() => expect(sent.length).toBe(1));
 			expect(sent[0].action).toContain("/api/v2/slides/print?print-pdf");
@@ -397,7 +397,7 @@ describe("SlidesView", { timeout: 60_000 }, () => {
 			stubServer(false);
 			const sent = captureForm();
 			const { screen } = await mount({ content: "<section>One</section>" });
-			await expect.element(screen.getByTestId("slides-counter")).toHaveTextContent("1 / 1");
+			await expect.element(screen.getByTestId("slides-counter")).toMatchTextContent("1 / 1");
 			await screen.getByRole("button", { name: "More ways to make a PDF" }).click();
 			const items = Array.from(screen.baseElement.querySelectorAll("[role=menuitem]")).map((e) =>
 				(e.textContent ?? "").replace(/\s+/g, " ").trim()
@@ -425,7 +425,7 @@ describe("SlidesView", { timeout: 60_000 }, () => {
 			});
 			const sent = captureForm();
 			const { screen } = await mount({ content: "<section><h1>Quarterly review</h1></section>" });
-			await expect.element(screen.getByTestId("slides-counter")).toHaveTextContent("1 / 1");
+			await expect.element(screen.getByTestId("slides-counter")).toMatchTextContent("1 / 1");
 			await vi.waitFor(() => expect(calls.some((c) => !c.init?.method)).toBe(true));
 			await screen.getByRole("button", { name: "More ways to make a PDF" }).click();
 			const first = screen.baseElement.querySelector("[role=menuitem]");
@@ -452,7 +452,7 @@ describe("SlidesView", { timeout: 60_000 }, () => {
 			vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
 			const sent = captureForm();
 			const { screen } = await mount({ content: "<section>One</section>" });
-			await expect.element(screen.getByTestId("slides-counter")).toHaveTextContent("1 / 1");
+			await expect.element(screen.getByTestId("slides-counter")).toMatchTextContent("1 / 1");
 			// The probe is still out: the button is not there to click yet
 			await expect.element(screen.getByRole("button", { name: "PDF", exact: true })).toBeDisabled();
 			expect(sent.length).toBe(0);
@@ -472,7 +472,7 @@ describe("SlidesView", { timeout: 60_000 }, () => {
 			});
 			const sent = captureForm();
 			const { screen } = await mount({ content: "<section>One</section>" });
-			await expect.element(screen.getByTestId("slides-counter")).toHaveTextContent("1 / 1");
+			await expect.element(screen.getByTestId("slides-counter")).toMatchTextContent("1 / 1");
 			await expect.element(screen.getByRole("button", { name: "PDF", exact: true })).toBeEnabled();
 			await screen.getByRole("button", { name: "PDF", exact: true }).click();
 			await vi.waitFor(() => expect(sent.length).toBe(1));
@@ -481,7 +481,7 @@ describe("SlidesView", { timeout: 60_000 }, () => {
 		it("says so when the server cannot make it, and the print tab is still there", async () => {
 			stubServer(true);
 			const { screen } = await mount({ content: "<section>One</section>" });
-			await expect.element(screen.getByTestId("slides-counter")).toHaveTextContent("1 / 1");
+			await expect.element(screen.getByTestId("slides-counter")).toMatchTextContent("1 / 1");
 			await vi.waitFor(
 				async () => {
 					await screen.getByRole("button", { name: "PDF", exact: true }).click();
@@ -510,7 +510,7 @@ describe("SlidesView", { timeout: 60_000 }, () => {
 				});
 			});
 			const { screen } = await mount({ content: "<section>One</section>" });
-			await expect.element(screen.getByTestId("slides-counter")).toHaveTextContent("1 / 1");
+			await expect.element(screen.getByTestId("slides-counter")).toMatchTextContent("1 / 1");
 			await vi.waitFor(
 				async () => {
 					await screen.getByRole("button", { name: "PDF", exact: true }).click();

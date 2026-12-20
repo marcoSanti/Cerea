@@ -7,7 +7,7 @@
  */
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
 import { writable } from "svelte/store";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 
 import ModelsManager from "./ModelsManager.svelte";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
@@ -68,9 +68,9 @@ async function trustedFlip(name: string): Promise<void> {
 	throw new Error(`no switch control for ${name}`);
 }
 
-function mount() {
+async function mount() {
 	const { context } = settingsContext();
-	renderWithApp(
+	await renderWithApp(
 		ModelsManager,
 		// Opened straight onto the one model, as a `?tab=models&id=…` deep link
 		// does — the capability switches live in the detail view.
@@ -80,12 +80,12 @@ function mount() {
 }
 
 describe("ModelsManager capability switches", () => {
-	beforeEach(() => {
+	beforeEach(async () => {
 		vi.stubGlobal(
 			"fetch",
 			vi.fn(async () => Response.json({}))
 		);
-		mount();
+		await mount();
 	});
 
 	afterEach(() => {

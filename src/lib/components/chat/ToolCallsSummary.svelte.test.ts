@@ -1,6 +1,6 @@
 import ToolCallsSummary from "./ToolCallsSummary.svelte";
 import { render } from "vitest-browser-svelte";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 
 import { describe, expect, it } from "vitest";
 
@@ -12,7 +12,7 @@ const toolBlock = (uuid: string): ProcessBlock => ({ type: "tool", uuid, updates
 
 describe("ToolCallsSummary", () => {
 	it("is collapsed by default (children hidden)", async () => {
-		const { baseElement } = render(ToolCallsSummary, {
+		const { baseElement } = await render(ToolCallsSummary, {
 			blocks: [thinkBlock("Reasoning A"), thinkBlock("Reasoning B")],
 			toolCount: 0,
 		});
@@ -22,19 +22,22 @@ describe("ToolCallsSummary", () => {
 
 	it("labels the header by tool count", async () => {
 		expect(
-			render(ToolCallsSummary, { blocks: [toolBlock("a")], toolCount: 1 }).baseElement.textContent
+			(await render(ToolCallsSummary, { blocks: [toolBlock("a")], toolCount: 1 })).baseElement
+				.textContent
 		).toContain("Used 1 tool");
 
 		expect(
-			render(ToolCallsSummary, {
-				blocks: [toolBlock("a"), toolBlock("b")],
-				toolCount: 2,
-			}).baseElement.textContent
+			(
+				await render(ToolCallsSummary, {
+					blocks: [toolBlock("a"), toolBlock("b")],
+					toolCount: 2,
+				})
+			).baseElement.textContent
 		).toContain("Used 2 tools");
 	});
 
 	it("labels a tool-less run as 'Thought'", async () => {
-		const { baseElement } = render(ToolCallsSummary, {
+		const { baseElement } = await render(ToolCallsSummary, {
 			blocks: [thinkBlock("A"), thinkBlock("B")],
 			toolCount: 0,
 		});
@@ -42,7 +45,7 @@ describe("ToolCallsSummary", () => {
 	});
 
 	it("reveals indented child rows when expanded", async () => {
-		const { baseElement } = render(ToolCallsSummary, {
+		const { baseElement } = await render(ToolCallsSummary, {
 			blocks: [thinkBlock("Reasoning A"), thinkBlock("Reasoning B")],
 			toolCount: 0,
 		});

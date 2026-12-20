@@ -3,7 +3,7 @@
  * update check (the only thing that reaches outside, and only on a click).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 
 import Services from "./+page.svelte";
 import { renderWithApp, unmountRendered } from "$lib/components/__tests__/renderWithApp";
@@ -53,30 +53,30 @@ beforeEach(async () => {
 	);
 	await page.viewport(390, 800);
 });
-afterEach(() => {
-	unmountRendered();
+afterEach(async () => {
+	await unmountRendered();
 	vi.unstubAllGlobals();
 });
 
 describe("Services page", () => {
 	it("shows a row per service with a word for its health, and its line", async () => {
-		renderWithApp(Services, {});
+		await renderWithApp(Services, {});
 		await expect.element(page.getByTestId("service-gateway")).toBeVisible();
-		await expect.element(page.getByTestId("service-gateway")).toHaveTextContent("Working");
+		await expect.element(page.getByTestId("service-gateway")).toMatchTextContent("Working");
 		await expect
 			.element(page.getByTestId("service-embedding"))
-			.toHaveTextContent("Needs attention");
+			.toMatchTextContent("Needs attention");
 		await expect
 			.element(page.getByTestId("service-embedding"))
-			.toHaveTextContent("emb-1 is chosen, but the gateway no longer lists it.");
-		await expect.element(page.getByTestId("service-blobs")).toHaveTextContent("Not working");
-		await expect.element(page.getByTestId("service-sandbox")).toHaveTextContent("Not configured");
+			.toMatchTextContent("emb-1 is chosen, but the gateway no longer lists it.");
+		await expect.element(page.getByTestId("service-blobs")).toMatchTextContent("Not working");
+		await expect.element(page.getByTestId("service-sandbox")).toMatchTextContent("Not configured");
 		await expect.element(page.getByTestId("service-sandbox")).toHaveAttribute("data-health", "off");
-		await expect.element(page.getByTestId("service-mail")).toHaveTextContent("Not checked");
+		await expect.element(page.getByTestId("service-mail")).toMatchTextContent("Not checked");
 	});
 
 	it("fits a phone: no sideways scroll", async () => {
-		renderWithApp(Services, {});
+		await renderWithApp(Services, {});
 		await expect.element(page.getByTestId("service-gateway")).toBeVisible();
 		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
 			document.documentElement.clientWidth
@@ -84,7 +84,7 @@ describe("Services page", () => {
 	});
 
 	it("loads without checking for updates, and Refresh asks for a fresh run", async () => {
-		renderWithApp(Services, {});
+		await renderWithApp(Services, {});
 		await expect.element(page.getByTestId("service-gateway")).toBeVisible();
 		expect(calls.map((c) => c.url)).toEqual(["/api/v2/admin/services"]);
 		await page.getByRole("button", { name: "Refresh" }).click();
@@ -93,19 +93,19 @@ describe("Services page", () => {
 	});
 
 	it("Check for updates posts once and shows newer, with a link to the release", async () => {
-		renderWithApp(Services, {});
+		await renderWithApp(Services, {});
 		await expect.element(page.getByTestId("service-gateway")).toBeVisible();
 		await page.getByRole("button", { name: "Check for updates" }).click();
 		await expect
 			.element(page.getByTestId("update-cerea"))
-			.toHaveTextContent("Cerea 0.52.0 is available. You run 0.51.2.");
+			.toMatchTextContent("Cerea 0.52.0 is available. You run 0.51.2.");
 		const link = page.getByRole("link", { name: "Release page" });
 		await expect
 			.element(link)
 			.toHaveAttribute("href", "https://github.com/paoloviviani/Cerea/releases/tag/v0.52.0");
 		await expect
 			.element(page.getByTestId("update-pystino"))
-			.toHaveTextContent("The running version is unknown");
+			.toMatchTextContent("The running version is unknown");
 		expect(calls.filter((c) => c.url.includes("updates"))).toEqual([
 			{ url: "/api/v2/admin/services/updates", method: "POST" },
 		]);
@@ -116,14 +116,14 @@ describe("Services page", () => {
 			cerea: { running: "0.51.2", state: "current", latest: "0.51.2" },
 			pystino: { running: "0.33.2", state: "offline" },
 		};
-		renderWithApp(Services, {});
+		await renderWithApp(Services, {});
 		await expect.element(page.getByTestId("service-gateway")).toBeVisible();
 		await page.getByRole("button", { name: "Check for updates" }).click();
 		await expect
 			.element(page.getByTestId("update-cerea"))
-			.toHaveTextContent("Cerea 0.51.2: up to date.");
+			.toMatchTextContent("Cerea 0.51.2: up to date.");
 		await expect
 			.element(page.getByTestId("update-pystino"))
-			.toHaveTextContent("could not reach GitHub");
+			.toMatchTextContent("could not reach GitHub");
 	});
 });

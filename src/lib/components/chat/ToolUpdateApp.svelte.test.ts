@@ -68,7 +68,7 @@ describe("ToolUpdate with an MCP App page", () => {
 			})
 		);
 
-		const view = render(ToolUpdate, { tool: updates(true) });
+		const view = await render(ToolUpdate, { tool: updates(true) });
 		await vi.waitFor(() =>
 			expect(view.baseElement.querySelector("[data-testid='mcp-app']")).not.toBeNull()
 		);
@@ -83,7 +83,7 @@ describe("ToolUpdate with an MCP App page", () => {
 	});
 
 	it("shows the text result as before when it carries no page", async () => {
-		const view = render(ToolUpdate, { tool: updates(false) });
+		const view = await render(ToolUpdate, { tool: updates(false) });
 
 		expect(view.baseElement.querySelector("[data-testid='mcp-app']")).toBeNull();
 		expect(view.baseElement.textContent).toContain("Used tool");
@@ -91,7 +91,7 @@ describe("ToolUpdate with an MCP App page", () => {
 
 	it("shows no page outside a conversation (a shared link cannot read the stored page)", async () => {
 		route.params = {};
-		const view = render(ToolUpdate, { tool: updates(true) });
+		const view = await render(ToolUpdate, { tool: updates(true) });
 
 		expect(view.baseElement.querySelector("[data-testid='mcp-app']")).toBeNull();
 	});

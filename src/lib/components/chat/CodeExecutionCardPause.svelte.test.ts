@@ -50,7 +50,7 @@ const request = (code: string) => ({
 	executionId: `exec-${++n}`,
 	code,
 });
-const mount = (req: ReturnType<typeof request>, resolved?: unknown) =>
+const mount = (req: Awaited<ReturnType<typeof request>>, resolved?: unknown) =>
 	render(CodeExecutionCard, {
 		props: { conversationId: "conv-1", request: req, ...(resolved ? { resolved } : {}) },
 	} as never);
@@ -85,7 +85,7 @@ describe("CodeExecutionCard pause and resume", () => {
 		session.run
 			.mockImplementationOnce(() => new Promise(() => undefined))
 			.mockResolvedValueOnce({ ok: true, stdout: "resume-case\n", stderr: "" });
-		const screen = mount(req);
+		const screen = await mount(req);
 		await vi.waitFor(() => expect(session.run).toHaveBeenCalledTimes(1));
 
 		setVisibility("hidden");
@@ -110,7 +110,7 @@ describe("CodeExecutionCard pause and resume", () => {
 		session.run
 			.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)))
 			.mockResolvedValueOnce({ ok: true, stdout: "ok\n", stderr: "" });
-		mount(req);
+		await mount(req);
 		await vi.waitFor(() => expect(session.run).toHaveBeenCalledTimes(1));
 		setVisibility("hidden");
 		// The timer that fired late on thaw, before the visibility event.
@@ -125,7 +125,7 @@ describe("CodeExecutionCard pause and resume", () => {
 	it("takes the wake lock while running and releases it when the run ends", async () => {
 		let finish: (v: unknown) => void = () => undefined;
 		session.run.mockImplementationOnce(() => new Promise((r) => (finish = r)));
-		mount(request("print('lock-case')"));
+		await mount(request("print('lock-case')"));
 		await vi.waitFor(() => expect(lock.acquire).toHaveBeenCalled());
 		expect(lock.release).not.toHaveBeenCalled();
 		finish({ ok: true, stdout: "", stderr: "" });
@@ -134,7 +134,7 @@ describe("CodeExecutionCard pause and resume", () => {
 
 	it("releases the wake lock when the page hides and takes it again on return", async () => {
 		session.run.mockImplementationOnce(() => new Promise(() => undefined));
-		mount(request("print('lock-hide')"));
+		await mount(request("print('lock-hide')"));
 		await vi.waitFor(() => expect(lock.acquire).toHaveBeenCalledTimes(1));
 		setVisibility("hidden");
 		await vi.waitFor(() => expect(lock.release).toHaveBeenCalled());
@@ -145,7 +145,7 @@ describe("CodeExecutionCard pause and resume", () => {
 
 	it("says to keep the page open once a run has taken a moment", async () => {
 		session.run.mockImplementationOnce(() => new Promise(() => undefined));
-		const screen = mount(request("print('hint-case')"));
+		const screen = await mount(request("print('hint-case')"));
 		await vi.waitFor(() => expect(session.run).toHaveBeenCalled());
 		expect(screen.baseElement.textContent).not.toContain("keep the page open");
 		await expect
@@ -163,7 +163,7 @@ describe("CodeExecutionCard pause and resume", () => {
 		(fetch as unknown as ReturnType<typeof vi.fn>).mockImplementation(
 			async () => new Response("{}", { status: 409 })
 		);
-		const screen = mount(req);
+		const screen = await mount(req);
 		await vi.waitFor(() => expect(session.run).toHaveBeenCalledTimes(1));
 		setVisibility("hidden");
 		setVisibility("visible");
@@ -178,7 +178,7 @@ describe("CodeExecutionCard pause and resume", () => {
 			`cerea.codeRun.${req.executionId}`,
 			JSON.stringify({ executionId: req.executionId })
 		);
-		const screen = mount(req, {
+		const screen = await mount(req, {
 			type: MessageUpdateType.CodeExecution,
 			subtype: MessageCodeExecutionUpdateType.Resolved,
 			executionId: req.executionId,
@@ -191,7 +191,7 @@ describe("CodeExecutionCard pause and resume", () => {
 
 	it("does nothing browser-side when the deployment runs code elsewhere or not at all", async () => {
 		setClientExecutionBackend("off");
-		mount(request("print('off-case')"));
+		await mount(request("print('off-case')"));
 		await new Promise((r) => setTimeout(r, 100));
 		expect(session.run).not.toHaveBeenCalled();
 		expect(lock.acquire).not.toHaveBeenCalled();
@@ -204,7 +204,7 @@ describe("CodeExecutionCard pause and resume", () => {
 		const req = request("print('running-case')");
 		let finish: (v: unknown) => void = () => undefined;
 		session.run.mockImplementationOnce(() => new Promise((r) => (finish = r)));
-		mount(req);
+		await mount(req);
 		await vi.waitFor(() => expect(session.run).toHaveBeenCalledTimes(1));
 		setVisibility("hidden");
 		expect(paused).toHaveBeenCalledTimes(1);
@@ -225,7 +225,7 @@ describe("CodeExecutionCard pause and resume", () => {
 		session.run
 			.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)))
 			.mockResolvedValueOnce({ ok: true, stdout: "again\n", stderr: "" });
-		mount(req);
+		await mount(req);
 		await vi.waitFor(() => expect(session.run).toHaveBeenCalledTimes(1));
 		setVisibility("hidden");
 		fail(new Error("timed out"));
@@ -246,7 +246,7 @@ describe("CodeExecutionCard pause and resume", () => {
 			.mockImplementationOnce(() => new Promise(() => undefined))
 			.mockImplementationOnce(() => new Promise(() => undefined))
 			.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)));
-		mount(req);
+		await mount(req);
 		await vi.waitFor(() => expect(session.run).toHaveBeenCalledTimes(1));
 		// Three warm-ups that never got going: three restarts.
 		for (let i = 2; i <= 4; i++) {
@@ -267,7 +267,7 @@ describe("CodeExecutionCard for a server run (ADR 0115)", () => {
 	const serverRequest = (code: string) => ({ ...request(code), runner: "server" as const });
 
 	it("never runs the code, reports a pause or posts an outcome from the page", async () => {
-		const screen = mount(serverRequest("print('server-only')") as never);
+		const screen = await mount(serverRequest("print('server-only')") as never);
 		await expect.element(screen.getByText("Running code")).toBeVisible();
 		setRuntime("ready");
 		setVisibility("hidden");
@@ -283,10 +283,10 @@ describe("CodeExecutionCard for a server run (ADR 0115)", () => {
 		session.run.mockResolvedValue({ ok: true, stdout: "same-code\n", stderr: "" });
 		setRuntime("ready");
 		// A browser card (a fence, an artifact) runs this code and posts its own outcome...
-		mount(request(code));
+		await mount(request(code));
 		await vi.waitFor(() => expect(posts()).toHaveLength(1));
 		// ...which must not settle, or post for, the server card with the same code.
-		const screen = mount(serverRequest(code) as never);
+		const screen = await mount(serverRequest(code) as never);
 		await new Promise((r) => setTimeout(r, 100));
 		expect(posts()).toHaveLength(1);
 		await expect.element(screen.getByText("Running code")).toBeVisible();

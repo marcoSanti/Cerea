@@ -1,7 +1,7 @@
 import NavMenu from "./NavMenu.svelte";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
-import { page as browserPage } from "@vitest/browser/context";
+import { page as browserPage } from "vitest/browser";
 import superjson from "superjson";
 import {
 	codeReauth,
@@ -63,8 +63,8 @@ describe("NavMenu's foot", () => {
 		});
 	}
 
-	it("has one Tools row in the foot group, above Resources, for signed-in users: it opens Schedules when scheduled actions are on, else the Tools page", () => {
-		mount({ username: "ada" }, false, { chatSchedulesEnabled: true });
+	it("has one Tools row in the foot group, above Resources, for signed-in users: it opens Schedules when scheduled actions are on, else the Tools page", async () => {
+		await mount({ username: "ada" }, false, { chatSchedulesEnabled: true });
 		const row = host.querySelector('[data-testid="tools-link"]');
 		expect(row?.getAttribute("href")).toBe("/tools/schedules");
 		// Not at the top of the tree any more: after Projects and Chats, before Resources.
@@ -76,27 +76,30 @@ describe("NavMenu's foot", () => {
 		expect(rowIndex).toBeLessThan(workspace);
 		expect(host.querySelectorAll('a[href^="/tools/schedules"]')).toHaveLength(1);
 		host.innerHTML = "";
-		mount({ username: "ada" }, false, { chatSchedulesEnabled: false });
+		await mount({ username: "ada" }, false, { chatSchedulesEnabled: false });
 		expect(host.querySelector('[data-testid="tools-link"]')?.getAttribute("href")).toBe("/tools");
 		expect(host.querySelector('[data-testid="tools-link"]')?.textContent).toContain("Tools");
 		host.innerHTML = "";
-		mount(null, false, { chatSchedulesEnabled: true });
+		await mount(null, false, { chatSchedulesEnabled: true });
 		expect(host.querySelector('[data-testid="tools-link"]')).toBeNull();
 		host.innerHTML = "";
 		// Agent schedules alone are enough to show the row.
-		mount({ username: "ada" }, false, { codeSchedulesEnabled: true });
+		await mount({ username: "ada" }, false, { codeSchedulesEnabled: true });
 		expect(host.querySelector('[data-testid="tools-link"]')).not.toBeNull();
 	});
 
-	it("opens the Schedules page filtered to Chats from the chats list when both kinds exist", () => {
-		mount({ username: "ada" }, false, { chatSchedulesEnabled: true, codeSchedulesEnabled: true });
+	it("opens the Schedules page filtered to Chats from the chats list when both kinds exist", async () => {
+		await mount({ username: "ada" }, false, {
+			chatSchedulesEnabled: true,
+			codeSchedulesEnabled: true,
+		});
 		expect(host.querySelector('[data-testid="tools-link"]')?.getAttribute("href")).toBe(
 			"/tools/schedules?kind=chat"
 		);
 	});
 
-	it("marks the Tools row active on the Schedules section and on the other sections", () => {
-		mount(
+	it("marks the Tools row active on the Schedules section and on the other sections", async () => {
+		await mount(
 			{ username: "ada" },
 			false,
 			{ chatSchedulesEnabled: true },
@@ -106,14 +109,14 @@ describe("NavMenu's foot", () => {
 		expect(active?.className).toContain("bg-selected");
 		expect(active?.className).not.toContain("hover:bg-hover");
 		host.innerHTML = "";
-		mount({ username: "ada" }, false, {}, new URL("http://localhost/tools/transcription"));
+		await mount({ username: "ada" }, false, {}, new URL("http://localhost/tools/transcription"));
 		expect(host.querySelector('[data-testid="tools-link"]')?.className).toContain("bg-selected");
 	});
 
 	it("draws the attention badge on the Schedules row only when a run needs attention", async () => {
 		const { scheduleAttention } = await import("$lib/stores/scheduleAttention.svelte");
 		scheduleAttention.count = 0;
-		mount({ username: "ada" }, false, { chatSchedulesEnabled: true });
+		await mount({ username: "ada" }, false, { chatSchedulesEnabled: true });
 		expect(host.querySelector('[data-testid="schedules-attention"]')).toBeNull();
 		scheduleAttention.count = 2;
 		await vi.waitFor(() =>
@@ -126,7 +129,7 @@ describe("NavMenu's foot", () => {
 	});
 
 	it("the foot has Tools and Resources rows with icons, and Settings and Admin only in the user menu", async () => {
-		const screen = mount({ username: "ada" }, true, { chatSchedulesEnabled: true });
+		const screen = await mount({ username: "ada" }, true, { chatSchedulesEnabled: true });
 
 		const workspace = host.querySelector('a[href="/resources"]');
 		expect(workspace?.querySelector("svg")).not.toBeNull();
@@ -148,14 +151,14 @@ describe("NavMenu's foot", () => {
 		expect(host.querySelector('[data-testid="user-menu"] a[href="/admin"]')).not.toBeNull();
 	});
 
-	it("keeps the old icon row out: no inline theme, reload or sign-out buttons outside the menu", () => {
-		mount({ username: "ada" });
+	it("keeps the old icon row out: no inline theme, reload or sign-out buttons outside the menu", async () => {
+		await mount({ username: "ada" });
 		expect(host.querySelector("form")).toBeNull();
 		expect(host.querySelector('button[title="Reload"]')).toBeNull();
 	});
 
-	it("the signed-out panel keeps Resources and a plain Settings row, and no user menu", () => {
-		mount(null);
+	it("the signed-out panel keeps Resources and a plain Settings row, and no user menu", async () => {
+		await mount(null);
 
 		expect(host.querySelector('a[href="/resources"]')).not.toBeNull();
 		expect(host.querySelector('a[href="/settings/application"]')).not.toBeNull();
@@ -163,8 +166,8 @@ describe("NavMenu's foot", () => {
 		expect(host.querySelector("form")).toBeNull();
 	});
 
-	it("has no wordmark: the ridge links home and is named for the app", () => {
-		mount({ username: "ada" });
+	it("has no wordmark: the ridge links home and is named for the app", async () => {
+		await mount({ username: "ada" });
 		expect(host.querySelector('[data-testid="sidebar-wordmark"]')).toBeNull();
 		const logo = host.querySelector('[data-testid="sidebar-logo"]') as HTMLAnchorElement;
 		expect(logo.getAttribute("aria-label")).toBe("chat-ui");
@@ -172,7 +175,7 @@ describe("NavMenu's foot", () => {
 	});
 
 	it("puts the Chats | Recent | Agents switch on the logo's row, with names for icon-only widths", async () => {
-		renderWithApp(
+		await renderWithApp(
 			NavMenu,
 			{
 				conversations: [],
@@ -194,8 +197,8 @@ describe("NavMenu's foot", () => {
 		expect(Math.abs(sw.top + sw.height / 2 - (row.top + row.height / 2))).toBeLessThan(2);
 	});
 
-	it("puts New chat under the logo, in the top block, as a link to the start page", () => {
-		mount({ username: "ada" });
+	it("puts New chat under the logo, in the top block, as a link to the start page", async () => {
+		await mount({ username: "ada" });
 		const link = host.querySelector('[data-testid="new-chat"]') as HTMLAnchorElement;
 		expect(link.getAttribute("href")).toBe("/");
 		expect(link.textContent?.trim()).toBe("New chat");
@@ -251,8 +254,8 @@ describe("NavMenu's Chats header", () => {
 		);
 	}
 
-	it("the label links to /chats and following it leaves the branch open", () => {
-		mount();
+	it("the label links to /chats and following it leaves the branch open", async () => {
+		await mount();
 
 		const link = host.querySelector('a[href="/chats"]') as HTMLAnchorElement;
 		expect(link.textContent?.trim()).toBe("Chats");
@@ -269,7 +272,7 @@ describe("NavMenu's Chats header", () => {
 	});
 
 	it("the chevron alone collapses and expands the list", async () => {
-		mount();
+		await mount();
 		expect(host.textContent).toContain("Plan the offsite");
 
 		(host.querySelector('button[aria-label="Collapse Chats"]') as HTMLElement).click();
@@ -282,8 +285,8 @@ describe("NavMenu's Chats header", () => {
 		expect(host.querySelector('button[aria-label="Collapse Chats"]')).not.toBeNull();
 	});
 
-	it("both headers are links with a chevron of their own, each a link and a button of its own", () => {
-		mount();
+	it("both headers are links with a chevron of their own, each a link and a button of its own", async () => {
+		await mount();
 
 		expect(host.querySelector('a[href="/projects"]')).not.toBeNull();
 		expect(host.querySelector('button[aria-label="Expand Projects"]')).not.toBeNull();
@@ -312,8 +315,8 @@ describe("NavMenu's agents list and the /code sign-in", () => {
 		);
 	}
 
-	function mount(routeId = "/code") {
-		screen = renderWithApp(
+	async function mount(routeId = "/code") {
+		screen = await renderWithApp(
 			NavMenu,
 			{
 				conversations: [],
@@ -394,7 +397,7 @@ describe("NavMenu's agents list and the /code sign-in", () => {
 
 	it("leaves the prompt to the panel on /code, so there is one card, not two", async () => {
 		stubFetch({ enabled: true, fresh: false, reauthPath: "/login?reauth=1&next=/code" });
-		mount("/code");
+		await mount("/code");
 		await vi.waitFor(() => expect(codeReauth.required).toBe(true));
 		expect(host.querySelector('[data-testid="code-reauth-card"]')).toBeNull();
 		expect(host.querySelector('[data-testid="device-rail"]')).toBeNull();
@@ -407,14 +410,14 @@ describe("NavMenu's agents list and the /code sign-in", () => {
 			reauthPath: "/login?reauth=1&next=/code",
 			freshUntil: new Date(Date.now() + 3_600_000).toISOString(),
 		});
-		mount();
+		await mount();
 		await vi.waitFor(() => expect(host.textContent).toContain("Pair a computer"));
 		expect(host.querySelector('[data-testid="code-reauth-card"]')).toBeNull();
 	});
 
 	it("keeps only the Chats | Recent | Agents switch, and asks no machine, while stale", async () => {
 		stubFetch({ enabled: true, fresh: false, reauthPath: "/login?reauth=1&next=/code" });
-		mount();
+		await mount();
 		await vi.waitFor(() =>
 			expect(host.querySelector('[data-testid="sidebar-view-agents"]')).not.toBeNull()
 		);
@@ -436,7 +439,7 @@ describe("NavMenu's agents list and the /code sign-in", () => {
 			freshUntil: new Date(Date.now() + 3_600_000).toISOString(),
 		});
 		codeNav.view = "chats";
-		mount("/");
+		await mount("/");
 		const sw = () => host.querySelector('[data-testid="sidebar-switch"]') as HTMLElement;
 		await vi.waitFor(() => expect(sw()).not.toBeNull());
 		for (const width of [390, 1200]) {
@@ -467,7 +470,7 @@ describe("NavMenu's agents list and the /code sign-in", () => {
 			freshUntil: new Date(Date.now() + 3_600_000).toISOString(),
 		});
 		codeNav.view = "chats";
-		mount("/");
+		await mount("/");
 		const sw = () => host.querySelector('[data-testid="sidebar-view-chats"]') as HTMLElement;
 		await vi.waitFor(() => expect(sw()).not.toBeNull());
 		// Chats mode: New chat, and the switch is above the Projects tree.
@@ -498,7 +501,7 @@ describe("NavMenu's agents list and the /code sign-in", () => {
 			reauthPath: "/login?reauth=1&next=/code",
 			freshUntil: new Date(Date.now() + 3_600_000).toISOString(),
 		});
-		mount("/");
+		await mount("/");
 		const agents = () => host.querySelector('[data-testid="sidebar-view-agents"]');
 		await vi.waitFor(() => expect(agents()).not.toBeNull());
 		expect(host.querySelector('[data-testid="sidebar-agents-badge"]')).toBeNull();
@@ -529,7 +532,7 @@ describe("NavMenu's agents list and the /code sign-in", () => {
 			reauthPath: "/login?reauth=1&next=/code",
 			freshUntil: new Date(Date.now() + 3_600_000).toISOString(),
 		});
-		mount();
+		await mount();
 		await vi.waitFor(() => expect(listDevices).toHaveBeenCalled());
 		await vi.waitFor(() => expect(host.textContent).toContain("Pair a computer"));
 		const calls = listDevices.mock.calls.length;
@@ -539,7 +542,7 @@ describe("NavMenu's agents list and the /code sign-in", () => {
 		expect(listDevices.mock.calls.length).toBe(calls);
 	});
 
-	it("offers no Agents button, and asks /status for nobody, when the person is denied", () => {
+	it("offers no Agents button, and asks /status for nobody, when the person is denied", async () => {
 		// ADR 0096: the agents half is per-person. `codeAgentsEnabled` reaches this
 		// component already decided (the layout's awaited /v1/me answer, and
 		// feature-flags' own per-person answer) — with it false nothing of the
@@ -551,7 +554,7 @@ describe("NavMenu's agents list and the /code sign-in", () => {
 				: Response.json({ conversations: [] })
 		);
 		vi.stubGlobal("fetch", fetchSpy);
-		renderWithApp(
+		await renderWithApp(
 			NavMenu,
 			{
 				conversations: [],

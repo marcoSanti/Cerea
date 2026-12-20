@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { page as browserPage } from "@vitest/browser/context";
+import { page as browserPage } from "vitest/browser";
 import { tick } from "svelte";
 import { renderWithApp } from "$lib/components/__tests__/renderWithApp";
 import AgentComposer from "./AgentComposer.svelte";
@@ -23,18 +23,18 @@ let compactGate: () => Promise<void> = async () => {};
 const PREFIX = "cerea:composer-draft:";
 const keyFor = (deviceId: string, agentId: string) => `${PREFIX}code:${deviceId}:${agentId}`;
 
-type Screen = ReturnType<typeof renderWithApp<typeof AgentComposer>>;
+type Screen = Awaited<ReturnType<typeof renderWithApp<typeof AgentComposer>>>;
 let mounted: Screen[] = [];
 let onsend: ReturnType<typeof vi.fn>;
 
-function mount(
+async function mount(
 	deviceId: string,
 	agentId: string,
 	impl?: (text: string) => Promise<void>,
 	extra: Record<string, unknown> = {}
-): Screen {
+): Promise<Screen> {
 	onsend = vi.fn(impl ?? (async () => {}));
-	const screen = renderWithApp(AgentComposer, {
+	const screen = await renderWithApp(AgentComposer, {
 		deviceId,
 		agentId,
 		agent: null,
@@ -49,9 +49,9 @@ function mount(
 	return screen;
 }
 
-function drop(screen: Screen) {
+async function drop(screen: Screen) {
 	mounted = mounted.filter((entry) => entry !== screen);
-	screen.unmount();
+	await screen.unmount();
 }
 
 const box = (screen: Screen) => screen.getByPlaceholder("Follow up with the agent…");
@@ -90,37 +90,37 @@ for (const [label, width] of [
 	describe(`AgentComposer draft persistence (${label})`, () => {
 		it("a typed follow-up survives a reload", async () => {
 			await browserPage.viewport(width, 800);
-			const first = mount("d1", "a1");
+			const first = await mount("d1", "a1");
 			await fill(first, "unsent follow-up");
-			drop(first);
+			await drop(first);
 
-			const second = mount("d1", "a1");
+			const second = await mount("d1", "a1");
 			await vi.waitFor(() => expect(boxValue(second)).toBe("unsent follow-up"));
 		});
 
 		it("a landed send clears the draft, so returning stays empty", async () => {
 			await browserPage.viewport(width, 800);
-			const first = mount("d1", "a1");
+			const first = await mount("d1", "a1");
 			await fill(first, "ready to send");
-			drop(first);
+			await drop(first);
 			expect(localStorage.getItem(keyFor("d1", "a1"))).toBe("ready to send");
 
-			const second = mount("d1", "a1");
+			const second = await mount("d1", "a1");
 			await vi.waitFor(() => expect(boxValue(second)).toBe("ready to send"));
 			await second.getByRole("button", { name: "Send message" }).click();
 			await vi.waitFor(() => expect(onsend).toHaveBeenCalledTimes(1));
 			await vi.waitFor(() => expect(boxValue(second)).toBe(""));
 			await vi.waitFor(() => expect(localStorage.getItem(keyFor("d1", "a1"))).toBeNull());
-			drop(second);
+			await drop(second);
 
-			const third = mount("d1", "a1");
+			const third = await mount("d1", "a1");
 			await tick();
 			expect(boxValue(third)).toBe("");
 		});
 
 		it("a failed send keeps the draft", async () => {
 			await browserPage.viewport(width, 800);
-			const first = mount("d1", "a1", async () => {
+			const first = await mount("d1", "a1", async () => {
 				throw new Error("the daemon refused the prompt");
 			});
 			await fill(first, "kept after refusal");
@@ -128,16 +128,16 @@ for (const [label, width] of [
 			await vi.waitFor(() => expect(onsend).toHaveBeenCalledTimes(1));
 			// The composer never cleared: neither the box nor the stored draft moved.
 			await vi.waitFor(() => expect(boxValue(first)).toBe("kept after refusal"));
-			drop(first);
+			await drop(first);
 
-			const second = mount("d1", "a1");
+			const second = await mount("d1", "a1");
 			await vi.waitFor(() => expect(boxValue(second)).toBe("kept after refusal"));
 		});
 
 		it("leaving mid-send does not bring the sent text back when it lands", async () => {
 			await browserPage.viewport(width, 800);
 			let land: () => void = () => {};
-			const first = mount(
+			const first = await mount(
 				"d1",
 				"a1",
 				() =>
@@ -150,12 +150,12 @@ for (const [label, width] of [
 			await vi.waitFor(() => expect(onsend).toHaveBeenCalledTimes(1));
 			// The person navigates away before the daemon answers; unmounting
 			// lands the draft, which is still the text being sent.
-			drop(first);
+			await drop(first);
 			expect(localStorage.getItem(keyFor("d1", "a1"))).toBe("sent while leaving");
 			land();
 			await vi.waitFor(() => expect(localStorage.getItem(keyFor("d1", "a1"))).toBeNull());
 
-			const back = mount("d1", "a1");
+			const back = await mount("d1", "a1");
 			await tick();
 			expect(boxValue(back)).toBe("");
 		});
@@ -163,7 +163,7 @@ for (const [label, width] of [
 		it("switching agents mid-send does not leave the sent text under the old agent", async () => {
 			await browserPage.viewport(width, 800);
 			let land: () => void = () => {};
-			const first = mount(
+			const first = await mount(
 				"d1",
 				"a1",
 				() =>
@@ -190,7 +190,7 @@ for (const [label, width] of [
 		it("text typed under the same agent while the send is in flight is kept", async () => {
 			await browserPage.viewport(width, 800);
 			let land: () => void = () => {};
-			const first = mount(
+			const first = await mount(
 				"d1",
 				"a1",
 				() =>
@@ -205,7 +205,7 @@ for (const [label, width] of [
 			land();
 			await tick();
 			await vi.waitFor(() => expect(boxValue(first)).toBe("the next one"));
-			drop(first);
+			await drop(first);
 			expect(localStorage.getItem(keyFor("d1", "a1"))).toBe("the next one");
 		});
 
@@ -217,7 +217,7 @@ for (const [label, width] of [
 					new Promise<void>((resolve) => {
 						finish = resolve;
 					});
-				const first = mount("d1", "a1", undefined, { compactSupported: true });
+				const first = await mount("d1", "a1", undefined, { compactSupported: true });
 				localStorage.setItem(keyFor("d1", "a2"), "a2's own draft");
 				await fill(first, "/compact");
 				if (via === "Enter") {
@@ -240,21 +240,21 @@ for (const [label, width] of [
 
 		it("each device+agent keeps its own draft", async () => {
 			await browserPage.viewport(width, 800);
-			const first = mount("d1", "a1");
+			const first = await mount("d1", "a1");
 			await fill(first, "draft for a1");
-			drop(first);
+			await drop(first);
 
 			// A sibling agent starts empty, not with a1's text.
-			const sibling = mount("d1", "a2");
+			const sibling = await mount("d1", "a2");
 			await tick();
 			expect(boxValue(sibling)).toBe("");
 			await fill(sibling, "draft for a2");
-			drop(sibling);
+			await drop(sibling);
 
 			expect(localStorage.getItem(keyFor("d1", "a1"))).toBe("draft for a1");
 			expect(localStorage.getItem(keyFor("d1", "a2"))).toBe("draft for a2");
 
-			const back = mount("d1", "a1");
+			const back = await mount("d1", "a1");
 			await vi.waitFor(() => expect(boxValue(back)).toBe("draft for a1"));
 		});
 	});
@@ -264,7 +264,7 @@ describe("Ask about this (a quote left for the composer)", () => {
 	const QUOTE = "`src/a.ts:3-4`\n```\nlet x = 1;\n```\n\n";
 
 	it("lands in this agent's draft, after what is typed, and is not sent", async () => {
-		const screen = mount("d1", "a1");
+		const screen = await mount("d1", "a1");
 		await fill(screen, "why did you do this?");
 		composerQuotes.add(keyFor("d1", "a1"), QUOTE);
 		await vi.waitFor(() => expect(boxValue(screen)).toContain("`src/a.ts:3-4`"));
@@ -276,7 +276,7 @@ describe("Ask about this (a quote left for the composer)", () => {
 	});
 
 	it("waits for the composer of its own agent", async () => {
-		const other = mount("d1", "a2");
+		const other = await mount("d1", "a2");
 		composerQuotes.add(keyFor("d1", "a1"), QUOTE);
 		await tick();
 		expect(boxValue(other)).toBe("");

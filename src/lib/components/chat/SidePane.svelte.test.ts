@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { page as browserPage } from "@vitest/browser/context";
+import { page as browserPage } from "vitest/browser";
 import { createRawSnippet } from "svelte";
 import { render } from "vitest-browser-svelte";
 import SidePane from "./SidePane.svelte";
@@ -26,7 +26,7 @@ beforeEach(async () => {
 
 describe("SidePane desktop frame", () => {
 	it("is a labelled column with the wash, rounded edge and breathing gap", async () => {
-		const screen = mount();
+		const screen = await mount();
 		const aside = screen.getByRole("complementary", { name: "Tasks" }).element();
 		expect(aside.className).toContain("rounded-l-xl");
 		expect(aside.className).toContain("bg-linear-to-r");
@@ -37,9 +37,9 @@ describe("SidePane desktop frame", () => {
 	});
 
 	it("draws a header on opt-in, with the title, the view's actions and a working close", async () => {
-		const screen = mount({ title: "Changes", actions });
+		const screen = await mount({ title: "Changes", actions });
 		const header = screen.getByTestId("side-pane-header");
-		await expect.element(header).toHaveTextContent("Changes");
+		await expect.element(header).toMatchTextContent("Changes");
 		await expect.element(screen.getByRole("button", { name: "Reload" })).toBeVisible();
 		expect(header.element().getBoundingClientRect().height).toBe(44);
 		await screen.getByRole("button", { name: "Close Tasks" }).click();
@@ -47,7 +47,7 @@ describe("SidePane desktop frame", () => {
 	});
 
 	it("keeps the view's body fully inside the frame under the header", async () => {
-		const screen = mount({ title: "Changes" });
+		const screen = await mount({ title: "Changes" });
 		const aside = screen.getByRole("complementary").element().getBoundingClientRect();
 		const body = screen.getByTestId("view-body").element().getBoundingClientRect();
 		expect(body.top).toBeGreaterThanOrEqual(aside.top + 44);
@@ -55,7 +55,7 @@ describe("SidePane desktop frame", () => {
 	});
 
 	it("closes on Escape, except when escape is disabled or already consumed", async () => {
-		mount();
+		await mount();
 		window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true }));
 		expect(sidePane.open).toBe(false);
 
@@ -66,14 +66,14 @@ describe("SidePane desktop frame", () => {
 		expect(sidePane.open).toBe(true);
 	});
 
-	it("ignores Escape while the view has disabled it", () => {
-		mount({ escapeDisabled: true });
+	it("ignores Escape while the view has disabled it", async () => {
+		await mount({ escapeDisabled: true });
 		window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true }));
 		expect(sidePane.open).toBe(true);
 	});
 
 	it("opens at the default split — about a third of the window — until a drag overrides it", async () => {
-		const screen = mount();
+		const screen = await mount();
 		const aside = screen.getByRole("complementary", { name: "Tasks" }).element() as HTMLElement;
 		expect(aside.style.width).toBe("33vw");
 		sidePane.setWidth(500);
@@ -85,7 +85,7 @@ describe("SidePane desktop frame", () => {
 	});
 
 	it("resets a dragged width on double-click of the handle", async () => {
-		const screen = mount();
+		const screen = await mount();
 		sidePane.setWidth(500);
 		await tick();
 		expect(sidePane.widthPx).toBe(500);
@@ -95,7 +95,7 @@ describe("SidePane desktop frame", () => {
 	});
 
 	it("shows the grip only on hover, and blue while dragging", async () => {
-		const screen = mount();
+		const screen = await mount();
 		const grip = screen.getByTestId("side-pane-grip").element();
 		expect(grip.className).toContain("opacity-0");
 		expect(grip.className).toContain("group-hover:opacity-100");
@@ -128,7 +128,7 @@ describe("SidePane on a phone", () => {
 	});
 
 	it("is a labelled dialog over the whole viewport, with no backdrop", async () => {
-		const screen = mount();
+		const screen = await mount();
 		const dialog = screen.getByRole("dialog", { name: "Tasks" });
 		await expect.element(dialog).toBeVisible();
 		expect(screen.container.querySelector("aside")).toBeNull();
@@ -146,8 +146,8 @@ describe("SidePane on a phone", () => {
 	});
 
 	it("carries the frame header with the title, the view's actions, Back and Close", async () => {
-		const screen = mount({ title: "Files", actions });
-		await expect.element(screen.getByTestId("side-pane-header")).toHaveTextContent("Files");
+		const screen = await mount({ title: "Files", actions });
+		await expect.element(screen.getByTestId("side-pane-header")).toMatchTextContent("Files");
 		await expect.element(screen.getByRole("button", { name: "Reload" })).toBeVisible();
 		await expect.element(screen.getByRole("button", { name: "Back" })).toBeVisible();
 		await expect.element(screen.getByRole("button", { name: "Close Tasks" })).toBeVisible();
@@ -161,19 +161,19 @@ describe("SidePane on a phone", () => {
 	});
 
 	it("shows the view's mobileTitle when it draws its own header on a wide screen", async () => {
-		const screen = mount({ mobileTitle: "Landing page" });
-		await expect.element(screen.getByTestId("side-pane-header")).toHaveTextContent("Landing page");
+		const screen = await mount({ mobileTitle: "Landing page" });
+		await expect.element(screen.getByTestId("side-pane-header")).toMatchTextContent("Landing page");
 	});
 
 	it("closes from the X, from any step", async () => {
-		const screen = mount({ title: "Files" });
+		const screen = await mount({ title: "Files" });
 		sidePane.setViewBack(() => {});
 		await screen.getByRole("button", { name: "Close Tasks" }).click();
 		expect(sidePane.open).toBe(false);
 	});
 
 	it("goes back one step at a time with the arrow, and closes at the root", async () => {
-		const screen = mount({ title: "Files" });
+		const screen = await mount({ title: "Files" });
 		let steps = 1;
 		sidePane.setViewBack(() => {
 			steps -= 1;
@@ -190,7 +190,7 @@ describe("SidePane on a phone", () => {
 		sidePane.openLibrary();
 		sidePane.openArtifact("report", null);
 		expect(sidePane.depth).toBe(1);
-		const screen = render(SidePane, { label: "Tasks", children, title: "Report" });
+		const screen = await render(SidePane, { label: "Tasks", children, title: "Report" });
 		await screen.getByRole("button", { name: "Back" }).click();
 		expect(sidePane.view).toBe("library");
 		expect(sidePane.open).toBe(true);
@@ -198,7 +198,7 @@ describe("SidePane on a phone", () => {
 	});
 
 	it("closes on Escape", async () => {
-		mount();
+		await mount();
 		window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true }));
 		expect(sidePane.open).toBe(false);
 	});
@@ -208,7 +208,7 @@ describe("SidePane on a phone", () => {
 		opener.textContent = "Open pane";
 		document.body.append(opener);
 		opener.focus();
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByRole("dialog", { name: "Tasks" })).toHaveFocus();
 		sidePane.close();
 		screen.unmount();
@@ -217,7 +217,7 @@ describe("SidePane on a phone", () => {
 	});
 
 	it("does not move the pane on a swipe", async () => {
-		const screen = mount();
+		const screen = await mount();
 		const dialog = screen.getByRole("dialog", { name: "Tasks" }).element() as HTMLElement;
 		await vi.waitFor(() => expect(dialog.getBoundingClientRect().left).toBe(0));
 		dialog.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: 10 }));
@@ -228,7 +228,7 @@ describe("SidePane on a phone", () => {
 	});
 
 	it("pushes one history entry when it opens, one more per step, and pops them all on close", async () => {
-		const screen = mount({ title: "Files" });
+		const screen = await mount({ title: "Files" });
 		await vi.waitFor(() => expect(pushes).toEqual([1]));
 		sidePane.setViewBack(() => sidePane.setViewBack(null));
 		await vi.waitFor(() => expect(pushes).toEqual([1, 2]));
@@ -237,7 +237,7 @@ describe("SidePane on a phone", () => {
 	});
 
 	it("keeps its entries when the window is widened with the pane open, and pops them when it closes", async () => {
-		mount({ title: "Files" });
+		await mount({ title: "Files" });
 		await vi.waitFor(() => expect(pushes).toEqual([1]));
 		await browserPage.viewport(1200, 800);
 		await new Promise((resolve) => setTimeout(resolve, 100));
@@ -248,7 +248,7 @@ describe("SidePane on a phone", () => {
 	});
 
 	it("the phone's own Back does what the arrow does: a step, then close", async () => {
-		mount({ title: "Files" });
+		await mount({ title: "Files" });
 		await vi.waitFor(() => expect(pushes).toEqual([1]));
 		let stepped = false;
 		sidePane.setViewBack(() => {
@@ -277,7 +277,7 @@ describe("SidePane on a phone", () => {
 	it("a dropped page state reads as Back, unless the pane itself asked for the reload", async () => {
 		const restored: number[] = [];
 		useStillOurEntry(restored);
-		mount({ title: "Files" });
+		await mount({ title: "Files" });
 		await vi.waitFor(() => expect(pushes).toEqual([1]));
 		// The Office phone pane closes with the turn's reply: a load that drops the state closes it.
 		paneHistory.observe(0);
@@ -288,7 +288,7 @@ describe("SidePane on a phone", () => {
 	it("keeps the pane through a reload it asked for (holdThrough), and puts its state back", async () => {
 		const restored: number[] = [];
 		useStillOurEntry(restored);
-		mount({ title: "Files" });
+		await mount({ title: "Files" });
 		await vi.waitFor(() => expect(pushes).toEqual([1]));
 		await paneHistory.holdThrough(async () => {
 			paneHistory.observe(0);
@@ -298,7 +298,7 @@ describe("SidePane on a phone", () => {
 	});
 
 	it("asks again when the unsaved-edits guard refuses the phone's Back, and keeps its entry", async () => {
-		mount({ title: "Files" });
+		await mount({ title: "Files" });
 		await vi.waitFor(() => expect(pushes).toEqual([1]));
 		sidePane.view = "files";
 		sidePane.filesLeaveGuard = () => false;
@@ -311,7 +311,7 @@ describe("SidePane on a phone", () => {
 	});
 
 	it("asks before the X and the arrow close it too", async () => {
-		const screen = mount({ title: "Files" });
+		const screen = await mount({ title: "Files" });
 		sidePane.view = "files";
 		let allow = false;
 		sidePane.filesLeaveGuard = () => allow;
@@ -326,15 +326,15 @@ describe("SidePane on a phone", () => {
 
 describe("SidePane expand", () => {
 	it("has an Expand button only when the view asks for it, and says Collapse once expanded", async () => {
-		const plain = mount({ title: "Tasks" });
+		const plain = await mount({ title: "Tasks" });
 		expect(plain.container.querySelector("[data-testid='side-pane-expand']")).toBeNull();
 		plain.unmount();
 		sidePane.view = "files";
-		const screen = mount({ title: "Files", expandable: true });
+		const screen = await mount({ title: "Files", expandable: true });
 		const button = screen.getByTestId("side-pane-expand");
-		await expect.element(button).toHaveTextContent("Expand");
+		await expect.element(button).toMatchTextContent("Expand");
 		await button.click();
-		await expect.element(button).toHaveTextContent("Collapse");
+		await expect.element(button).toMatchTextContent("Collapse");
 		const aside = screen.getByRole("complementary", { name: "Tasks" }).element();
 		expect((aside as HTMLElement).dataset.expanded).toBe("true");
 		expect(getComputedStyle(aside).position).toBe("absolute");

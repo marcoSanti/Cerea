@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { page as browserPage } from "@vitest/browser/context";
+import { page as browserPage } from "vitest/browser";
 import { renderWithApp, unmountRendered } from "$lib/components/__tests__/renderWithApp";
 import WorkspaceScreen from "./WorkspaceScreen.svelte";
 import { codeDeviceList } from "$lib/stores/codeDeviceList.svelte";
@@ -85,20 +85,20 @@ beforeEach(async () => {
 	await browserPage.viewport(1200, 800);
 });
 
-afterEach(() => {
-	unmountRendered();
+afterEach(async () => {
+	await unmountRendered();
 	sidePane.reset();
 });
 
 describe("WorkspaceScreen", () => {
 	it("names the workspace, lists its sessions as links, and has a New session button", async () => {
-		const screen = mount();
-		await expect.element(screen.getByTestId("agent-header")).toHaveTextContent("cloud_sync");
+		const screen = await mount();
+		await expect.element(screen.getByTestId("agent-header")).toMatchTextContent("cloud_sync");
 		await expect
 			.element(screen.getByTestId("workspace-path"))
-			.toHaveTextContent("/home/me/cloud_sync");
+			.toMatchTextContent("/home/me/cloud_sync");
 		const link = screen.getByTestId("workspace-session");
-		await expect.element(link).toHaveTextContent("Fix the sync bug");
+		await expect.element(link).toMatchTextContent("Fix the sync bug");
 		await expect
 			.element(link)
 			.toHaveAttribute("href", expect.stringContaining("/code?device=d1&ws=w1&agent=a1"));
@@ -108,23 +108,23 @@ describe("WorkspaceScreen", () => {
 
 	it("says so when the workspace has no session yet", async () => {
 		api.listWorkspaceAgents.mockResolvedValue({ agents: [] });
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByTestId("workspace-no-sessions")).toBeVisible();
 	});
 
 	it("offers Terminal and Files at the top right, and each opens its panel on this workspace", async () => {
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByTestId("workspace-path")).toBeVisible();
 		await screen.getByRole("button", { name: "Files" }).click();
 		const panel = screen.getByTestId("panel-stub");
-		await expect.element(panel).toHaveTextContent("d1 w1");
+		await expect.element(panel).toMatchTextContent("d1 w1");
 		await screen.getByRole("button", { name: "Terminal" }).click();
-		await expect.element(screen.getByTestId("panel-stub")).toHaveTextContent("d1 w1");
+		await expect.element(screen.getByTestId("panel-stub")).toMatchTextContent("d1 w1");
 		expect(sidePane.view).toBe("terminal");
 	});
 
 	it("hides Terminal when the machine's policy has none, and Files when the explorer is off", async () => {
-		const screen = mount({
+		const screen = await mount({
 			device: { policy: { files: "off", fileWrite: "denied", terminal: "denied" } },
 		});
 		await expect.element(screen.getByTestId("workspace-path")).toBeVisible();
@@ -133,7 +133,7 @@ describe("WorkspaceScreen", () => {
 	});
 
 	it("hides Terminal when the deployment or this galopin has none, but keeps Files", async () => {
-		const screen = mount({
+		const screen = await mount({
 			data: { codeTerminalEnabled: false },
 		});
 		await expect.element(screen.getByRole("button", { name: "Files" })).toBeVisible();
@@ -141,14 +141,14 @@ describe("WorkspaceScreen", () => {
 	});
 
 	it("does not ask an offline machine, and says so", async () => {
-		const screen = mount({ device: { online: false } });
+		const screen = await mount({ device: { online: false } });
 		await expect.element(screen.getByTestId("workspace-offline")).toBeVisible();
 		expect(api.listWorkspaces).not.toHaveBeenCalled();
 	});
 
 	it("keeps the panels behind one Panels button on a phone, like a session", async () => {
 		await browserPage.viewport(390, 800);
-		const screen = mount();
+		const screen = await mount();
 		await expect.element(screen.getByTestId("workspace-path")).toBeVisible();
 		expect(screen.getByRole("button", { name: "Files" }).elements()).toHaveLength(0);
 	});

@@ -1,6 +1,6 @@
 import VoiceRecorder from "./VoiceRecorder.svelte";
 import { render } from "vitest-browser-svelte";
-import { page as browserPage } from "@vitest/browser/context";
+import { page as browserPage } from "vitest/browser";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { MAX_RECORDING_SECONDS } from "$lib/utils/dictation";
 import {
@@ -75,14 +75,14 @@ const flush = async () => {
 	for (let i = 0; i < 5; i++) await Promise.resolve();
 };
 
-function mount(over: Record<string, unknown> = {}) {
+async function mount(over: Record<string, unknown> = {}) {
 	const handlers = {
 		oncancel: vi.fn(),
 		onconfirm: vi.fn(),
 		onerror: vi.fn(),
 		onnotice: vi.fn(),
 	};
-	render(VoiceRecorder, {
+	await render(VoiceRecorder, {
 		...handlers,
 		...over,
 	} as never);
@@ -91,17 +91,17 @@ function mount(over: Record<string, unknown> = {}) {
 
 describe("the microphone recorder", () => {
 	it("records with MediaRecorder and shows a timer that counts up", async () => {
-		mount();
+		await mount();
 		await flush();
 		expect(FakeRecorder.instances).toHaveLength(1);
 		expect(FakeRecorder.instances[0].state).toBe("recording");
-		await expect.element(browserPage.getByTestId("recording-timer")).toHaveTextContent("0:00");
+		await expect.element(browserPage.getByTestId("recording-timer")).toMatchTextContent("0:00");
 		await vi.advanceTimersByTimeAsync(7_000);
-		await expect.element(browserPage.getByTestId("recording-timer")).toHaveTextContent("0:07");
+		await expect.element(browserPage.getByTestId("recording-timer")).toMatchTextContent("0:07");
 	});
 
 	it("hands the recording over on confirm, and lets go of the microphone", async () => {
-		const h = mount();
+		const h = await mount();
 		await flush();
 		FakeRecorder.instances[0].emit(1000);
 		await browserPage.getByRole("button", { name: /stop and transcribe/i }).click();
@@ -114,7 +114,7 @@ describe("the microphone recorder", () => {
 	});
 
 	it("has one done control on a touch device too, which never sends", async () => {
-		const h = mount();
+		const h = await mount();
 		await flush();
 		FakeRecorder.instances[0].emit(10);
 		expect(document.querySelector('button[aria-label="Send message"]')).toBeNull();
@@ -124,7 +124,7 @@ describe("the microphone recorder", () => {
 	});
 
 	it("says so when nothing was recorded", async () => {
-		const h = mount();
+		const h = await mount();
 		await flush();
 		await browserPage.getByRole("button", { name: /stop and transcribe/i }).click();
 		await flush();
@@ -133,7 +133,7 @@ describe("the microphone recorder", () => {
 	});
 
 	it("stops at the time limit, says so, and transcribes what there is", async () => {
-		const h = mount();
+		const h = await mount();
 		await flush();
 		FakeRecorder.instances[0].emit(500);
 		vi.advanceTimersByTime((MAX_RECORDING_SECONDS + 1) * 1000);
@@ -143,7 +143,7 @@ describe("the microphone recorder", () => {
 	});
 
 	it("refuses a recording past the size the gateway takes", async () => {
-		const h = mount();
+		const h = await mount();
 		await flush();
 		FakeRecorder.instances[0].emit(25 * 1024 * 1024 + 1);
 		await browserPage.getByRole("button", { name: /stop and transcribe/i }).click();
@@ -161,7 +161,7 @@ describe("the microphone recorder", () => {
 				}),
 			},
 		});
-		const h = mount();
+		const h = await mount();
 		await flush();
 		expect(h.onerror).toHaveBeenCalledWith(expect.stringMatching(/microphone blocked/i));
 	});
@@ -173,7 +173,7 @@ describe("the recorder in live mode", () => {
 		vi.stubGlobal("AudioContext", Context);
 	});
 
-	function mountLive() {
+	async function mountLive() {
 		const texts: string[] = [];
 		const handlers = {
 			oncancel: vi.fn(),
@@ -184,7 +184,7 @@ describe("the recorder in live mode", () => {
 			onlivefail: vi.fn(),
 			onlivefallback: vi.fn(),
 		};
-		render(VoiceRecorder, {
+		await render(VoiceRecorder, {
 			...handlers,
 			live: true,
 			ontext: (t: string) => texts.push(t),
@@ -198,7 +198,7 @@ describe("the recorder in live mode", () => {
 	};
 
 	it("streams the microphone and reports the text as it grows, with an announced copy", async () => {
-		const h = mountLive();
+		const h = await mountLive();
 		await live();
 		FakeWorkletNode.instances[0].audio();
 		socket().serve(delta("run the "));
@@ -206,7 +206,7 @@ describe("the recorder in live mode", () => {
 		expect(h.texts).toEqual(["run the", "run the tests"]);
 		await expect
 			.element(browserPage.getByTestId("live-dictation-text"))
-			.toHaveTextContent("run the tests");
+			.toMatchTextContent("run the tests");
 		const region = document.querySelector('[data-testid="live-dictation-text"]');
 		expect(region?.getAttribute("aria-live")).toBe("polite");
 		// The file recorder was only a safety net while the socket opened.
@@ -214,7 +214,7 @@ describe("the recorder in live mode", () => {
 	});
 
 	it("stop waits for the final text, then hands it over: no file, nothing sent", async () => {
-		const h = mountLive();
+		const h = await mountLive();
 		await live();
 		FakeWorkletNode.instances[0].audio();
 		socket().serve(delta("run the tess"));
@@ -232,7 +232,7 @@ describe("the recorder in live mode", () => {
 
 	it("falls back to a file for this recording when the socket cannot be opened", async () => {
 		FakeSocket.failOpen = true;
-		const h = mountLive();
+		const h = await mountLive();
 		await vi.waitFor(() => expect(h.onlivefallback).toHaveBeenCalledTimes(1));
 		FakeRecorder.instances[0].emit(1000);
 		await browserPage.getByRole("button", { name: /stop and transcribe/i }).click();
@@ -248,7 +248,7 @@ describe("the recorder in live mode", () => {
 			},
 		});
 		vi.stubGlobal("AudioContext", Context);
-		const h = mountLive();
+		const h = await mountLive();
 		await vi.waitFor(() => expect(h.onlivefallback).toHaveBeenCalledTimes(1));
 		expect(FakeSocket.instances[0].closedWith).toBe(1000);
 		FakeRecorder.instances[0].emit(10);
@@ -257,7 +257,7 @@ describe("the recorder in live mode", () => {
 	});
 
 	it("tells the caller when the connection breaks, and lets go of the microphone", async () => {
-		const h = mountLive();
+		const h = await mountLive();
 		await live();
 		socket().serve(delta("so far"));
 		socket().drop();
@@ -267,7 +267,7 @@ describe("the recorder in live mode", () => {
 	});
 
 	it("cancel ends the stream without a commit", async () => {
-		const h = mountLive();
+		const h = await mountLive();
 		await live();
 		await browserPage.getByRole("button", { name: /cancel recording/i }).click();
 		await vi.waitFor(() => expect(h.oncancel).toHaveBeenCalledTimes(1));

@@ -52,7 +52,7 @@ describe("pptx-glimpse fallback", () => {
 		const payload = await slidesPayloadFor("Roadmap.pptx", bytes);
 		expect(payload.kind).toBe("slides");
 		sidePane.openPreview(payload);
-		const screen = render(PreviewPane, {});
+		const screen = await render(PreviewPane, {});
 		await tick();
 		const images = screen.baseElement.querySelectorAll('[data-testid="pptx-slides"] img');
 		expect(images).toHaveLength(1);
@@ -73,7 +73,7 @@ describe("pptx-glimpse fallback", () => {
 			note: "Approximate preview: this deck uses features the preview cannot show. Download it to see it exactly.",
 			details: ["Chart not supported"],
 		});
-		const screen = render(PreviewPane, {});
+		const screen = await render(PreviewPane, {});
 		await tick();
 		const note = screen.baseElement.querySelector('[data-testid="pptx-approximate"]');
 		expect(note?.textContent).toContain("Approximate preview");
@@ -88,7 +88,7 @@ describe("pptx-glimpse fallback", () => {
 			slides: [{ number: 1, src: "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=" }],
 			note: null,
 		});
-		const screen = render(PreviewPane, {});
+		const screen = await render(PreviewPane, {});
 		await tick();
 		expect(screen.baseElement.querySelector('[data-testid="pptx-approximate"]')).toBeNull();
 	});
