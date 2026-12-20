@@ -22,6 +22,7 @@ import { redirect } from "@sveltejs/kit";
 import { config } from "#lib/server/config.ts";
 import { BACKGROUND_COOKIE, sameSite, secure, getOIDCLogoutUrl } from "#lib/server/auth.ts";
 import { cookiesToClear } from "#lib/server/oidcLogout.ts";
+import { externalRedirect } from "#lib/server/externalRedirect.ts";
 
 export async function POST({ locals, cookies, url }) {
 	// Read before the session row goes: the id token identifies the session
@@ -54,5 +55,6 @@ export async function POST({ locals, cookies, url }) {
 		{ url, idToken, postLogoutRedirectUri: home }
 	);
 
-	return redirect(302, providerLogout ?? `${base}/`);
+	// The provider's page is another origin, which `redirect()` refuses in SvelteKit 3.
+	return providerLogout ? externalRedirect(providerLogout) : redirect(302, `${base}/`);
 }
