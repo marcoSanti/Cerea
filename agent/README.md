@@ -455,7 +455,7 @@ PATH` may only remove from it.
   kind where the extension cannot, ADR 0150) as a card in the conversation. It names the file and
   never sends it: Cerea reads it when the user looks. Inside the workspace only
   (`os.Root`: a `..` or a symlink that leaves it, a link to a deny-listed file,
-  `.git` and the machine's deny list are refused); every text kind
+  `.git`, a secrets file and the machine's deny list are refused); every text kind
   up to 2 MiB, images up to 8 MiB; never a card on any mode (it changes
   nothing). PROTOCOL.md "Presented files".
 - **`transcribe {path, language?, model?, offset?}`** and **`extract_document {path,

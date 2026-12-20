@@ -1241,8 +1241,11 @@ user looks, through the same file operations the explorer uses, so the **Files**
 policy and the deny list apply, a path or link that leaves the workspace is
 refused, and it needs no approval on any mode (it changes nothing). For a page,
 the chat also reads the files the page names by relative path, in the shown
-file's folder and below, and inlines them (at most 64 files and 16 MiB; the
-rest is listed as not loaded). Limits: every text kind up to 2 MiB, images up to
+file's folder and below, and inlines them (at most 64 files and 16 MiB read; links
+that stay in the workspace are followed; allowed CDN scripts and styles load; ES
+module imports inside a script are not followed; the rest is listed as not
+loaded). The record carries an optional `view` for mermaid, react, code and
+slides, with an old `kind` beside it, so an older Cerea still shows a card. Limits: every text kind up to 2 MiB, images up to
 8 MiB, 20 calls a minute per session. It is installed with the other agent tools
 (`--no-agent-tools` leaves it out) and advertised in the hello as `showUser`; an
 older galopin has none, and one that predates a kind records `file`, which the

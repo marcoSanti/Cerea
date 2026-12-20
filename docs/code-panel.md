@@ -523,8 +523,10 @@ and behave the same (ADR 0150).
 The kind comes from the file's extension. For a text file whose extension cannot
 say, the agent passes `as` (`slides`, `react`, `mermaid`, `code`, `html` or
 `markdown`); a file with binary content, an image or a PDF is refused with a
-reason. A record from an older galopin that says "file" still opens as the right
-kind when the chat knows the extension.
+reason. A record from a galopin older than ADR 0150's `view` field, which says
+"file", still opens as the right kind when the chat knows the extension; and an
+older Cerea shows a card for what a newer galopin shows (a diagram, component,
+source file or deck is an ordinary file card there).
 
 What to know:
 
@@ -533,12 +535,21 @@ What to know:
 - **A page brings its own files.** The stylesheets, scripts, images, fonts and
   CSS `url()` and `@import` a page names by a **relative path**, in its folder
   and below, are read from the computer and put into the page when you open it:
-  at most **64 files and 16 MiB** per page. Anything else is left out and the
-  panel lists it ("This page refers to files that were not loaded: …"):
-  absolute paths, web addresses, files outside the page's folder, files on the
-  deny list and anything past the limits. `fetch` and XHR are not served, so a
-  page that needs a server of its own (a dev server, an API) does not run this
-  way. An HTML deck's own scripts are never run: the viewer is the chat's.
+  at most **64 files and 16 MiB** read per page, and at most 24 MiB written into
+  it (a file the page names often is written at each name). A link inside the
+  folder that points elsewhere in the workspace is followed: the check is on the
+  path as written, and you can open those files in the explorer anyway. Scripts
+  and stylesheets from the CDNs the preview allows (jsDelivr, unpkg, and
+  Tailwind's) load from there. Everything else is left out and the panel lists
+  it ("This page refers to files that were not loaded: …"): other web addresses,
+  absolute paths, files outside the page's folder, secrets files (`.env`, keys,
+  credentials), files on the deny list and anything past the limits.
+  **ES-module imports inside a script** (`import './x.js'`) are not followed and
+  are listed too: a page should use one script file, or a CDN. `fetch` and XHR
+  are not served, so a page that needs a server of its own (a dev server, an API)
+  does not run this way. An HTML deck's own scripts are never run: the viewer is
+  the chat's. The page is put together when you open it; the Code tab, Copy and
+  Download give the file as the agent wrote it.
 - **The file is read when you look.** The transcript stays on the computer,
   with the card in it, so the card is still there after a reload. The chat keeps
   no copy of the file: it reads it from the computer when the card appears and
