@@ -372,7 +372,7 @@ async function opCreate(ctx: CallContext) {
 				...(args.maxOccurrences !== undefined ? { maxOccurrences: args.maxOccurrences } : {}),
 				target,
 			},
-			{ createdBy }
+			{ createdBy, promptWrittenBy: "agent" }
 		);
 	} finally {
 		await releaseDeviceScheduleClaim(deviceObjectId);
@@ -434,7 +434,7 @@ async function opUpdate(ctx: CallContext) {
 		...(args.maxOccurrences !== undefined ? { maxOccurrences: args.maxOccurrences } : {}),
 		...(target ? { target } : {}),
 		...(paused !== undefined ? { enabled: !paused } : {}),
-	});
+	}, { promptWrittenBy: "agent" });
 	await audit(ctx, "schedule.update", "ok", {
 		id,
 		name: updated.name,

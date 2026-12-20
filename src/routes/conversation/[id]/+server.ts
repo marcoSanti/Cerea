@@ -79,6 +79,12 @@ export async function POST({ request, locals, params, getClientAddress }) {
 	const promptedAt = new Date();
 
 	const userId = locals.user?._id ?? locals.sessionId;
+	// Who wrote the user message this request stores (ADR 0156): decided here from the request's own
+	// kind, never from its body. A browser request is the user typing; a headless one says what it is
+	// (`scheduledRun.turnKind`) or leaves the message unlabelled.
+	const messageOrigin: Message["origin"] = locals.scheduledRun
+		? locals.scheduledRun.turnKind
+		: "typed";
 
 	// check user
 	if (!userId) {
@@ -453,6 +459,7 @@ export async function POST({ request, locals, params, getClientAddress }) {
 					files: uploadedFiles,
 					// An edit keeps what the first version was: dictated stays dictated.
 					...(messageToRetry.dictated || dictated ? { dictated: true } : {}),
+					...(messageOrigin ? { origin: messageOrigin } : {}),
 					createdAt: new Date(),
 					updatedAt: new Date(),
 				},
@@ -503,6 +510,7 @@ export async function POST({ request, locals, params, getClientAddress }) {
 				content: newPrompt ?? "",
 				files: uploadedFiles,
 				...(dictated ? { dictated: true } : {}),
+				...(messageOrigin ? { origin: messageOrigin } : {}),
 				createdAt: new Date(),
 				updatedAt: new Date(),
 			},
