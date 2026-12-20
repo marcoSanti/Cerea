@@ -20,6 +20,7 @@
 	import { coordinationCall, getCodeSessionLinks } from "#lib/utils/codeSessionLinks.ts";
 	import ImageLightbox from "./ImageLightbox.svelte";
 	import ToolAppView from "./ToolAppView.svelte";
+	import { loadedConnectorNames, wasLoaded } from "./loadToolsResult.ts";
 
 	interface Props {
 		tool: MessageToolUpdate[];
@@ -119,12 +120,8 @@
 		const outputs = result?.result.status === ToolResultStatus.Success ? result.result.outputs : [];
 		const text = outputs.map((out) => getOutputText(out) ?? "").join("\n");
 		const failed = tool.some(isMessageToolErrorUpdate);
-		const loaded = (name: string) =>
-			!failed &&
-			new RegExp(
-				`(^|\\n)Loaded ${escapeRegExp(name)}\\.|(^|\\n)${escapeRegExp(name)} is already loaded`,
-				"i"
-			).test(text);
+		const loadedNames = failed ? [] : loadedConnectorNames(text);
+		const loaded = (name: string) => wasLoaded(name, loadedNames);
 		const done = Boolean(result) || failed;
 		const names = asked.join(", ");
 		const label = !done
@@ -134,7 +131,6 @@
 				: m["chat.tool.load_failed"]({ names: asked.filter((name) => !loaded(name)).join(", ") });
 		return { label, failed: done && !asked.every(loaded) };
 	});
-	const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 	let toolError = $derived(tool.some(isMessageToolErrorUpdate));
 	let toolDone = $derived(tool.some(isMessageToolResultUpdate));
 	let isExecuting = $derived(!toolDone && !toolError && loading);

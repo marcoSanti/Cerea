@@ -504,6 +504,35 @@ describe("load_tools (ADR 0104)", () => {
 		expect(line(view)?.textContent?.trim()).toBe("Could not load Notion");
 	});
 
+	it("counts a connector loaded under its longer real name", async () => {
+		const view = await renderWithApp(ToolUpdate, {
+			tool: [
+				loadCall(["ikmail"]),
+				loadResult(
+					"Loaded ikmail (Infomaniak Mail). Its tools are available from now on: mail_search_emails."
+				),
+			],
+		});
+		expect(line(view)?.textContent?.trim()).toBe("Loaded ikmail");
+	});
+
+	it("ignores case, and reads the already loaded line", async () => {
+		const view = await renderWithApp(ToolUpdate, {
+			tool: [
+				loadCall(["IKMAIL"]),
+				loadResult("ikmail (Infomaniak Mail) is already loaded: mail_search_emails."),
+			],
+		});
+		expect(line(view)?.textContent?.trim()).toBe("Loaded IKMAIL");
+	});
+
+	it("still fails when no connector has that name", async () => {
+		const view = await renderWithApp(ToolUpdate, {
+			tool: [loadCall(["Maps"]), loadResult("Maps: no connector with that name is available.")],
+		});
+		expect(line(view)?.textContent?.trim()).toBe("Could not load Maps");
+	});
+
 	it("reads as loading until the answer arrives", async () => {
 		const view = await renderWithApp(ToolUpdate, { tool: [loadCall(["Maps"])] });
 		expect(line(view)?.textContent?.trim()).toBe("Loading Maps");
