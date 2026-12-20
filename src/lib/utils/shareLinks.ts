@@ -1,4 +1,4 @@
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 
 /** One link as the API lists it (never the token). Mirrors `ShareListing` on the server. */
 export interface ShareLink {

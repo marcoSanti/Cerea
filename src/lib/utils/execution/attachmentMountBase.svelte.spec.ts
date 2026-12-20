@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * the other suites run at the root, where a missing base is invisible, so the
  * base is pinned here the way the deployment shapes it.
  */
-vi.mock("$app/paths", () => ({ base: "/chat" }));
+vi.mock("#lib/utils/base.ts", () => ({ base: "/chat" }));
 
 const sandbox = vi.hoisted(() => ({ fs: new Map<string, string>() }));
 const session = vi.hoisted(() => ({

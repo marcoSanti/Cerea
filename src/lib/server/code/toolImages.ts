@@ -10,7 +10,7 @@
  * Cerea holds no capability at rest, the machine is asked again on every view
  * and the browser caches the answer.
  */
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 import type { ToolAttachment } from "#lib/types/machineProtocol.ts";
 
 /** Per-image cap, the same as `files.read`'s image cap. */

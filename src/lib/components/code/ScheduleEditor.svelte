@@ -17,7 +17,7 @@
 	import { m } from "#lib/paraglide/messages.js";
 	import { onMount, untrack } from "svelte";
 	import { page } from "$app/state";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { useSettingsStore } from "#lib/stores/settings.ts";
 	import { getScheduleGrant, type ScheduleGrantStatus } from "#lib/scheduleGrantApi.ts";
 	import ScheduleCreatedBy from "./ScheduleCreatedBy.svelte";

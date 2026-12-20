@@ -3,7 +3,7 @@
  * `/api/v2/code/cloud`, every per-environment call named by the environment's id. The server
  * checks each id against the signed-in user, so an id is never a credential.
  */
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 import type { Availability, EnvironmentView } from "#lib/types/CloudEnvironment.ts";
 
 export type { Availability, EnvironmentView };

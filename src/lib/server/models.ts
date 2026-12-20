@@ -1,4 +1,4 @@
-import { building } from "$app/environment";
+import { building } from "$app/env";
 import { config } from "#lib/server/config.ts";
 import type { ChatTemplateInput } from "#lib/types/Template.ts";
 import { z } from "zod";

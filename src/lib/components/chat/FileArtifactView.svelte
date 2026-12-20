@@ -2,7 +2,7 @@
 	import { m } from "#lib/paraglide/messages.js";
 	import { formatNumber } from "#lib/i18n/format.ts";
 	import { onDestroy } from "svelte";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { page } from "$app/state";
 	import SlideImages from "./SlideImages.svelte";
 	import PdfViewer from "./PdfViewer.svelte";

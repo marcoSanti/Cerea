@@ -33,7 +33,7 @@
 -->
 <script lang="ts">
 	import { m } from "#lib/paraglide/messages.js";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import TreeBranch from "./TreeBranch.svelte";

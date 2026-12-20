@@ -1,4 +1,4 @@
-import { browser } from "$app/environment";
+import { browser } from "$app/env";
 import MarkdownWorker from "#lib/workers/markdownWorker.ts?worker";
 import { fallbackBlocks, type BlockToken } from "#lib/utils/markedLight.ts";
 

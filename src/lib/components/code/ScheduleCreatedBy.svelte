@@ -5,7 +5,7 @@
 -->
 <script lang="ts">
 	import { m } from "#lib/paraglide/messages.js";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import LucideBot from "~icons/lucide/bot";
 	import type { ScheduleView } from "#lib/codeApi.ts";
 

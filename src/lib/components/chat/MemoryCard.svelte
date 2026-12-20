@@ -20,7 +20,7 @@
 -->
 <script lang="ts">
 	import { m } from "#lib/paraglide/messages.js";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import type { MessageMemoryUpdate } from "#lib/types/MessageUpdate.ts";
 	import LucideBrain from "~icons/lucide/brain";
 	import LucideFileText from "~icons/lucide/file-text";

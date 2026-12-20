@@ -1,4 +1,4 @@
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 import { m } from "#lib/paraglide/messages.js";
 import { MAX_FILE_BYTES, MOUNT_ROOT } from "./protocol";
 import { formatNumber } from "#lib/i18n/format.ts";

@@ -9,7 +9,7 @@
 		serializeCsv,
 	} from "#lib/utils/csv.ts";
 	import { escapeHTML } from "#lib/utils/markedLight.ts";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { onDestroy, onMount, tick, untrack } from "svelte";
 
 	import LucideArrowUp from "~icons/lucide/arrow-up";

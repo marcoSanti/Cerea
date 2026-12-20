@@ -35,7 +35,7 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import { ObjectId } from "mongodb";
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 import { config } from "#lib/server/config.ts";
 import { collections } from "#lib/server/database.ts";
 import { logger } from "#lib/server/logger.ts";

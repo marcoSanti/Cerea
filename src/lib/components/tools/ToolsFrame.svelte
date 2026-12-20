@@ -11,7 +11,7 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
 	import { page } from "$app/state";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import PageChrome from "#lib/components/settings/PageChrome.svelte";
 	import {

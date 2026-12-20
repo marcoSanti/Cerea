@@ -8,14 +8,16 @@ import { handleServerError } from "./error";
 const TOKEN = "eyJhbGciOiJSUzI1NiJ9.secret-access-token.sig";
 const SESSION = "sess-0123456789-secret";
 
-function input(routeId: string | null = "/conversation/[id]") {
+function input(
+	kind: "unknown" | "framework" | "app" = "unknown",
+	routeId: string | null = "/conversation/[id]"
+) {
 	const request = new Request("http://localhost/conversation/abc", {
 		headers: { cookie: `hf-chat=${SESSION}`, authorization: `Bearer ${TOKEN}` },
 	});
 	return {
-		error: new Error("boom"),
-		status: 500,
-		message: "Internal Error",
+		kind,
+		error: kind === "framework" ? { status: 404, message: "Not Found" } : new Error("boom"),
 		event: {
 			request,
 			url: new URL(request.url),
@@ -56,7 +58,14 @@ describe("handleServerError", () => {
 	});
 
 	it("does not log a 404", async () => {
-		await handleServerError(input(null));
+		const res = await handleServerError(input("framework", null));
+		expect(res.message).toBe("Page /conversation/abc not found");
+		expect(error).not.toHaveBeenCalled();
+	});
+
+	it("does not log an error the app raised with error(...)", async () => {
+		const res = await handleServerError(input("app"));
+		expect(res).toEqual({});
 		expect(error).not.toHaveBeenCalled();
 	});
 });

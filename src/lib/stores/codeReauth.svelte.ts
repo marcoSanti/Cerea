@@ -1,4 +1,4 @@
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 
 /**
  * Whether the person's sign-in is too old for /code — one shared flag, so

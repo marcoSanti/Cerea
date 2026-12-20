@@ -14,7 +14,7 @@
 -->
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { page } from "$app/state";
 	import { m } from "#lib/paraglide/messages.js";
 	import { WAKE_MAX_PER_HOUR } from "#lib/types/AgentWake.ts";

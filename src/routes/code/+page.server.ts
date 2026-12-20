@@ -1,5 +1,5 @@
 import { error, redirect } from "@sveltejs/kit";
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 import { codeAgentsAllowedFor, codeAgentsEnabled } from "#lib/server/codeEnabled.ts";
 import type { PageServerLoad } from "./$types";
 

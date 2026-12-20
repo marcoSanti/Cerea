@@ -11,8 +11,8 @@ import { m } from "#lib/paraglide/messages.js";
  */
 
 import { writable, derived, get } from "svelte/store";
-import { base } from "$app/paths";
-import { browser } from "$app/environment";
+import { base } from "#lib/utils/base.ts";
+import { browser } from "$app/env";
 import { allMcpServers } from "#lib/stores/mcpServers.ts";
 import type { McpConnectorView } from "#lib/types/McpConnector.ts";
 

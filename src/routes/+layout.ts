@@ -2,7 +2,7 @@ import type { ConvSidebar } from "#lib/types/ConvSidebar.ts";
 import { useAPIClient, handleResponse } from "#lib/APIClient.ts";
 import { getConfigManager } from "#lib/utils/PublicConfig.svelte.ts";
 import type { GETModelsResponse, FeatureFlags } from "#lib/server/api/types.ts";
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 import type { CustomModelView } from "#lib/types/CustomModel.ts";
 import { customModelEntries } from "#lib/utils/customModelEntries.ts";
 

@@ -16,7 +16,7 @@
 	import { visibleInterval } from "#lib/utils/visibleInterval.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import { onMount } from "svelte";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { page } from "$app/state";
 	import LucideMessageSquare from "~icons/lucide/message-square";
 	import LucideCodeXml from "~icons/lucide/code-xml";

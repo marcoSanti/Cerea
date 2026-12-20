@@ -3,7 +3,7 @@
 	import { cubicOut } from "svelte/easing";
 	import { fade, fly } from "svelte/transition";
 	import Portal from "./Portal.svelte";
-	import { browser } from "$app/environment";
+	import { browser } from "$app/env";
 	import LucideX from "~icons/lucide/x";
 	import { DIALOG_SCRIM } from "#lib/components/overlay/styles.ts";
 	import { tap } from "#lib/utils/haptics.ts";

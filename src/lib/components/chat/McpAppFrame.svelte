@@ -28,7 +28,7 @@
 
 <script lang="ts">
 	import { tick, untrack } from "svelte";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import { AppBridge, PostMessageTransport } from "@modelcontextprotocol/ext-apps/app-bridge";
 	import type { McpUiHostContext } from "@modelcontextprotocol/ext-apps/app-bridge";

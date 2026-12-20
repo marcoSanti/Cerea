@@ -3,7 +3,7 @@ import type { RequestHandler } from "./$types";
 import { collections } from "#lib/server/database.ts";
 import { ObjectId } from "mongodb";
 import { error, redirect } from "@sveltejs/kit";
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 import { z } from "zod";
 import type { Message } from "#lib/types/Message.ts";
 import { defaultModel, models, validateModel } from "#lib/server/models.ts";

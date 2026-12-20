@@ -1,4 +1,4 @@
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 import { isCustomModelId } from "#lib/utils/customModelId.ts";
 
 export async function load({ params, parent, fetch }) {

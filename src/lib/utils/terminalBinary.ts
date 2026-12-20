@@ -27,7 +27,7 @@ export interface BrowserBinaryFrame {
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("ascii");
 
-export function encodeTerminalFrame(frame: BrowserBinaryFrame): Uint8Array {
+export function encodeTerminalFrame(frame: BrowserBinaryFrame): Uint8Array<ArrayBuffer> {
 	const channelBytes = encoder.encode(frame.channel);
 	if (channelBytes.length < 1 || channelBytes.length > MAX_CHANNEL_ID_LEN) {
 		throw new Error(`terminal frame: channel id length out of range: got ${channelBytes.length}`);

@@ -2,7 +2,7 @@
 	import * as s from "#lib/components/overlay/styles.ts";
 	import type { PageData } from "./$types";
 
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { goto } from "$app/navigation";
 	import { m } from "#lib/paraglide/messages.js";
 

@@ -1,5 +1,5 @@
 import pino from "pino";
-import { dev } from "$app/environment";
+import { dev } from "$app/env";
 import { config } from "#lib/server/config.ts";
 import { getRequestContext } from "#lib/server/requestContext.ts";
 

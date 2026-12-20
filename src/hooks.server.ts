@@ -1,5 +1,5 @@
-import { building } from "$app/environment";
-import type { Handle, HandleServerError, ServerInit, HandleFetch } from "@sveltejs/kit";
+import type { Handle, HandleServerError, ServerInit, HandleFetch } from "@sveltejs/kit/hooks";
+import { building } from "$app/env";
 import { initServer } from "#lib/server/hooks/init.ts";
 import { handleRequest } from "#lib/server/hooks/handle.ts";
 import { handleServerError } from "#lib/server/hooks/error.ts";

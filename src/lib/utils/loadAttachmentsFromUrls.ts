@@ -1,4 +1,4 @@
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 import { pickSafeMime } from "#lib/utils/mime.ts";
 
 export interface AttachmentLoadResult {
@@ -10,7 +10,7 @@ export interface AttachmentLoadResult {
  * Parse attachment URLs from query parameters
  * Supports both comma-separated (?attachments=url1,url2) and multiple params (?attachments=url1&attachments=url2)
  */
-function parseAttachmentUrls(searchParams: URLSearchParams): string[] {
+function parseAttachmentUrls(searchParams: Pick<URLSearchParams, "getAll">): string[] {
 	const urls: string[] = [];
 
 	// Get all 'attachments' parameters
@@ -67,7 +67,7 @@ function extractFilename(url: string, contentDisposition?: string | null): strin
  * Load files from remote URLs via server-side proxy
  */
 export async function loadAttachmentsFromUrls(
-	searchParams: URLSearchParams
+	searchParams: Pick<URLSearchParams, "getAll">
 ): Promise<AttachmentLoadResult> {
 	const urls = parseAttachmentUrls(searchParams);
 

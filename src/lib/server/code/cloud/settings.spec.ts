@@ -11,7 +11,7 @@ const state = vi.hoisted(() => ({
 vi.mock("$env/dynamic/private", () => ({
 	env: new Proxy({}, { get: (_t, p: string) => state.env[p] }),
 }));
-vi.mock("$app/paths", () => ({ base: "/chat" }));
+vi.mock("#lib/utils/base.ts", () => ({ base: "/chat" }));
 vi.mock("#lib/server/sandbox/cloudBoot.ts", () => ({
 	cloudSettings: () => ({
 		config: state.manager ? { mode: "local", url: "http://m", token: "t" } : null,

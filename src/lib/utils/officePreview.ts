@@ -1,5 +1,5 @@
 import { m } from "#lib/paraglide/messages.js";
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 import { FILE_PREVIEW_MAX_BYTES } from "./filePreview";
 import type { FencePreview } from "#lib/stores/sidePane.svelte.ts";
 

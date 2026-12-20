@@ -1,5 +1,5 @@
 import { m } from "#lib/paraglide/messages.js";
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 import { elicitationToResume } from "#lib/stores/elicitationResume.ts";
 import type { ElicitationAction, ElicitationValue } from "#lib/types/McpElicitation.ts";
 

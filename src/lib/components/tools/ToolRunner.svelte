@@ -30,7 +30,7 @@
 	import type { Snippet } from "svelte";
 	import type { ToolRunKind, ToolRunOptions, ToolRunView } from "#lib/types/ToolRun.ts";
 	import ToolRecent from "./ToolRecent.svelte";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import { formatNumber } from "#lib/i18n/format.ts";
 	import { downloadTextAsFile, formatFileSize } from "#lib/utils/fileBlock.ts";

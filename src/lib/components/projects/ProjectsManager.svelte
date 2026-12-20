@@ -16,7 +16,7 @@
 	import SkeletonBusy from "#lib/components/skeleton/SkeletonBusy.svelte";
 	import SkeletonCard from "#lib/components/skeleton/SkeletonCard.svelte";
 	import { onMount } from "svelte";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import Rich from "#lib/i18n/Rich.svelte";
 	import { page } from "$app/state";

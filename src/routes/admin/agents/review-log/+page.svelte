@@ -3,7 +3,7 @@
 	setting. Reached from the Auto-approval section; the store and API are the same as before.
 -->
 <script lang="ts">
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import AgentReviewLog from "#lib/components/admin/AgentReviewLog.svelte";
 </script>

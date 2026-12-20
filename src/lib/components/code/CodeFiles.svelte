@@ -1,42 +1,3 @@
-<!--
-	The /code explorer (ADR 0090, F1): the workspace's files, read-only,
-	served by galopin from inside the workspace directory. A tree with git
-	badges; picking a file opens it in place (a back link returns to the
-	tree), as text in a read-only CodeMirror view with "Load more" past
-	1 MiB, as a raster image (SVG stays a text view; anything over the
-	8 MB image cap gets a message, not a viewer), or as a note for
-	binaries. Refreshed by hand and at every turn boundary, when an agent
-	may have written.
-
-	When the machine allows saving (`writable`), a text file can be edited in
-	place (CodeFileViewer): each save carries the revision the file was read
-	at, so a change on disk since then (an agent's edit) is a conflict to
-	resolve, never silently overwritten. Leaving the file, the pane or the page
-	with unsaved edits asks first; a refresh keeps the edits and re-reads only
-	the tree.
-
-	ADR 0135: quick open (Ctrl/Cmd-P) and search in files (Ctrl/Cmd-Shift-F)
-	over the files pane (CodeFileSearch), and live refresh: while the pane is
-	visible the galopin tells Cerea what changed under the folders in view and
-	under the open file (`files.watch`), so the tree and the file follow the
-	agent without a poll. A file the person has edited and that changed on
-	disk meanwhile is a question (keep mine / load theirs), never a silent
-	overwrite either way.
-
-	ADR 0135 part 4: several files are open at once, as tabs (CodeFileTabs;
-	a compact switcher on a phone). The tab being shown keeps its state in the
-	variables below (`open`, `file`, `text`, `dirty`, ...); leaving it (another
-	tab, the tree, the git panel) stores that state, unsaved text included, in
-	its record, and showing it again restores it (the editor starts on the
-	unsaved text). The records live in `stores/codeFileTabs`, so a switch to
-	the chat and back keeps them. The live-refresh and conflict rules above
-	apply per tab: the watch covers every open file's folder, a clean tab that
-	changed on disk is read again when it is shown, a tab with unsaved edits
-	that changed gets the keep-mine / load-theirs question. Closing a tab with
-	unsaved edits asks in the page (save, don't save, keep editing). The
-	Changes button swaps the pane for CodeGitPanel; the files stay mounted
-	underneath.
--->
 <script lang="ts">
 	import { m } from "#lib/paraglide/messages.js";
 	import { onDestroy, untrack } from "svelte";
@@ -547,6 +508,7 @@
 		}
 	}
 	beforeNavigate((navigation) => {
+		if (navigation.shallow && navigation.type === "goto") return;
 		if (!anyUnsaved()) return;
 		// A reload or a closed tab can only get the browser's own question.
 		if (navigation.willUnload) {
@@ -822,6 +784,7 @@
 	function onWatchDir(dir: string, on: boolean) {
 		if (on) shownDirs.add(dir);
 		else shownDirs.delete(dir);
+
 		untrack(() => (shownVersion += 1));
 	}
 
@@ -868,6 +831,45 @@
 	});
 </script>
 
+<!--
+	The /code explorer (ADR 0090, F1): the workspace's files, read-only,
+	served by galopin from inside the workspace directory. A tree with git
+	badges; picking a file opens it in place (a back link returns to the
+	tree), as text in a read-only CodeMirror view with "Load more" past
+	1 MiB, as a raster image (SVG stays a text view; anything over the
+	8 MB image cap gets a message, not a viewer), or as a note for
+	binaries. Refreshed by hand and at every turn boundary, when an agent
+	may have written.
+
+	When the machine allows saving (`writable`), a text file can be edited in
+	place (CodeFileViewer): each save carries the revision the file was read
+	at, so a change on disk since then (an agent's edit) is a conflict to
+	resolve, never silently overwritten. Leaving the file, the pane or the page
+	with unsaved edits asks first; a refresh keeps the edits and re-reads only
+	the tree.
+
+	ADR 0135: quick open (Ctrl/Cmd-P) and search in files (Ctrl/Cmd-Shift-F)
+	over the files pane (CodeFileSearch), and live refresh: while the pane is
+	visible the galopin tells Cerea what changed under the folders in view and
+	under the open file (`files.watch`), so the tree and the file follow the
+	agent without a poll. A file the person has edited and that changed on
+	disk meanwhile is a question (keep mine / load theirs), never a silent
+	overwrite either way.
+
+	ADR 0135 part 4: several files are open at once, as tabs (CodeFileTabs;
+	a compact switcher on a phone). The tab being shown keeps its state in the
+	variables below (`open`, `file`, `text`, `dirty`, ...); leaving it (another
+	tab, the tree, the git panel) stores that state, unsaved text included, in
+	its record, and showing it again restores it (the editor starts on the
+	unsaved text). The records live in `stores/codeFileTabs`, so a switch to
+	the chat and back keeps them. The live-refresh and conflict rules above
+	apply per tab: the watch covers every open file's folder, a clean tab that
+	changed on disk is read again when it is shown, a tab with unsaved edits
+	that changed gets the keep-mine / load-theirs question. Closing a tab with
+	unsaved edits asks in the page (save, don't save, keep editing). The
+	Changes button swaps the pane for CodeGitPanel; the files stay mounted
+	underneath.
+-->
 <svelte:window onkeydown={onKeydown} />
 
 <div class="relative flex h-full min-h-0 flex-col" data-testid="code-files">
@@ -969,10 +971,9 @@
 			aria-label={m["code.git.open"]()}
 			aria-pressed={gitOpen}
 			data-testid="git-open"
-			onclick={() => (gitOpen = !gitOpen)}
+			onclick={() => (gitOpen = !gitOpen)}><LucideGitBranch class="size-3.5" /></button
 		>
-			<LucideGitBranch class="size-3.5" />
-		</button>
+
 		<button
 			type="button"
 			class="flex size-6 items-center justify-center rounded-md text-ink-muted hover:bg-hover max-sm:size-9"
@@ -1012,10 +1013,12 @@
 					class="rounded-md border border-warn/30 px-2 py-0.5 font-medium hover:bg-warn-subtle"
 					data-testid="conflict-replace"
 					onclick={() => conflictAsk?.answer("replace")}
-					>{conflictAsk.count === 1
-						? m["code.files.conflict_replace"]()
-						: m["code.files.conflict_replace_all"]()}</button
 				>
+					{conflictAsk.count === 1
+						? m["code.files.conflict_replace"]()
+						: m["code.files.conflict_replace_all"]()}
+				</button>
+
 				<button
 					type="button"
 					class="rounded-md border border-warn/30 px-2 py-0.5 hover:bg-warn-subtle"

@@ -5,7 +5,7 @@
  * install prompt — and the analyzers that score one — resolve the manifest
  * before anyone has signed in.
  */
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 import { config } from "#lib/server/config.ts";
 import { codeAgentsEnabled } from "#lib/server/codeEnabled.ts";
 import { buildWebAppManifest } from "#lib/server/manifest.ts";

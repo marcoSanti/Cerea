@@ -18,8 +18,8 @@
 	import { onMount } from "svelte";
 	import { page } from "$app/state";
 	import { goto } from "$app/navigation";
-	import { base } from "$app/paths";
-	import { browser } from "$app/environment";
+	import { base } from "#lib/utils/base.ts";
+	import { browser } from "$app/env";
 	import LucideCodeXml from "~icons/lucide/code-xml";
 	import LucideLaptop from "~icons/lucide/laptop";
 	import AgentView from "./AgentView.svelte";
@@ -70,7 +70,7 @@
 			!selected
 	);
 	$effect(() => {
-		if (deviceGone) void goto(`${base}/code`, { replaceState: true, keepFocus: true });
+		if (deviceGone) void goto(`${base}/code`, { replace: true, reset: false });
 	});
 
 	// The device list is the shared poll `CodeNavTree` already runs

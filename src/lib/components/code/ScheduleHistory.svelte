@@ -7,7 +7,7 @@
 	import { visibleInterval } from "#lib/utils/visibleInterval.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import { onMount } from "svelte";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import LucideClock from "~icons/lucide/clock";
 	import LucideArrowLeft from "~icons/lucide/arrow-left";
 	import { listScheduleRuns, type ScheduleRunView, type ScheduleView } from "#lib/codeApi.ts";

@@ -1,5 +1,5 @@
-import { browser } from "$app/environment";
-import { pushState, replaceState } from "$app/navigation";
+import { browser } from "$app/env";
+import { goto } from "$app/navigation";
 import { page } from "$app/state";
 import { tick, untrack } from "svelte";
 import { sidePane } from "#lib/stores/sidePane.svelte.ts";
@@ -53,13 +53,13 @@ function currentEntryStep(): number {
 }
 
 const kitAdapter: PaneHistoryAdapter = {
-	push: (step) => pushState("", { paneStep: step }),
+	push: (step) => goto("", { shallow: true, state: { paneStep: step } }),
 	// Only from one of our own entries: going back from anywhere else would leave the
 	// page (or, in a test where `pushState` is a stand-in, the test).
 	go: (delta) => {
 		if (currentEntryStep() > 0) history.go(delta);
 	},
-	restore: (step) => replaceState("", { paneStep: step }),
+	restore: (step) => goto("", { shallow: true, replace: true, state: { paneStep: step } }),
 	entryStep: currentEntryStep,
 };
 

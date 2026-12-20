@@ -1,5 +1,5 @@
 import { goto } from "$app/navigation";
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 import { page } from "$app/state";
 
 /**
@@ -10,7 +10,7 @@ export function requireAuthUser(): boolean {
 	if (page.data.loginEnabled && !page.data.user) {
 		const next = page.url.pathname + page.url.search;
 		const url = `${base}/login?next=${encodeURIComponent(next)}`;
-		goto(url, { invalidateAll: true });
+		goto(url, { refreshAll: true });
 		return true;
 	}
 	return false;

@@ -11,7 +11,7 @@
  *   resamples to the session's rate), and the Stop handshake (commit, wait for the
  *   final text, with a timeout).
  */
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 import { composeDictation, type DictationAnchor } from "#lib/utils/dictation.ts";
 import {
 	LIVE_COMPLETED_EVENT,

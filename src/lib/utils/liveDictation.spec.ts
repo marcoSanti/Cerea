@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("$app/paths", () => ({ base: "/chat" }));
+vi.mock("#lib/utils/base.ts", () => ({ base: "/chat" }));
 
 import { DictationWriter, LiveDictation, LiveTranscript, pcmToBase64 } from "./liveDictation";
 import { dictationAnchor } from "./dictation";

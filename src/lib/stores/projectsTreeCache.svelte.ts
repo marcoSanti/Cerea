@@ -1,4 +1,4 @@
-import { browser } from "$app/environment";
+import { browser } from "$app/env";
 import type { ProjectView } from "#lib/types/Project.ts";
 
 /** One chat as the project folders list it. */

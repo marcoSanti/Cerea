@@ -9,7 +9,7 @@
  */
 
 import { redirect, type RequestHandler } from "@sveltejs/kit";
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 import { logger } from "#lib/server/logger.ts";
 import { localConnectorsEnabled } from "#lib/server/codeEnabled.ts";
 import { LocalOauthError, completeLocalSignIn, safeNext } from "#lib/server/mcp/localOauth.ts";

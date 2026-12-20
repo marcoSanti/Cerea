@@ -1,9 +1,10 @@
+import type { Handle } from "@sveltejs/kit/hooks";
+import type { RequestEvent } from "@sveltejs/kit";
 import { touchAnonymousSettings } from "#lib/server/anonymousSettings.ts";
 import { frameAncestorsPolicy } from "./frameAncestors";
-import type { Handle, RequestEvent } from "@sveltejs/kit";
 import { collections } from "#lib/server/database.ts";
-import { base } from "$app/paths";
-import { dev } from "$app/environment";
+import { base } from "#lib/utils/base.ts";
+import { dev } from "$app/env";
 import {
 	authenticateRequest,
 	loginEnabled,

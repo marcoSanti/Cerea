@@ -4,7 +4,7 @@ import { strToU8, zipSync } from "fflate";
 vi.mock("#lib/server/config.ts", () => ({
 	config: new Proxy({} as Record<string, string>, { get: (_t, key: string) => process.env[key] }),
 }));
-vi.mock("$app/paths", () => ({ base: "/chat" }));
+vi.mock("#lib/utils/base.ts", () => ({ base: "/chat" }));
 
 import {
 	euroOfficeConfig,

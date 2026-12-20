@@ -19,7 +19,7 @@
 <script lang="ts">
 	import { m } from "#lib/paraglide/messages.js";
 	import { onMount } from "svelte";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { MAX_TITLE_QUERY_LENGTH } from "#lib/constants/pagination.ts";
 	import { formatRelativeTime } from "#lib/utils/relativeTime.ts";
 	import { formatDateTime } from "#lib/i18n/format.ts";

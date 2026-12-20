@@ -14,7 +14,7 @@ import { discoverViaInternal, withForwardedHeaders } from "#lib/server/oidcBackc
 import { forgetGatewaySession, gatewaySessionCheck } from "#lib/server/gatewaySession.ts";
 import { sha256 } from "#lib/utils/sha256.ts";
 import { z } from "zod";
-import { dev } from "$app/environment";
+import { dev } from "$app/env";
 import { redirect, type Cookies } from "@sveltejs/kit";
 import { collections } from "#lib/server/database.ts";
 import JSON5 from "json5";
@@ -22,7 +22,7 @@ import { logger } from "#lib/server/logger.ts";
 import { adminTokenManager } from "./adminToken";
 import type { User } from "#lib/types/User.ts";
 import type { Session } from "#lib/types/Session.ts";
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 import { acquireLock, isDBLocked, releaseLock } from "#lib/migrations/lock.ts";
 import { Semaphores } from "#lib/types/Semaphore.ts";
 

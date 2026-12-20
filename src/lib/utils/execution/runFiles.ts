@@ -1,4 +1,4 @@
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 import { getExecutionSession } from "#lib/utils/execution/runtime.ts";
 import type { PersistedDeliverableRef } from "#lib/types/ParkedCall.ts";
 import {

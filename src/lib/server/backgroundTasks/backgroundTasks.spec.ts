@@ -505,9 +505,11 @@ describe("the background grant", () => {
 		await until(async () => (await stateOf(created.task._id.toString())) === "needs_user");
 		expect((await taskById(created.task._id.toString())).error).toBe(NEEDS_GRANT);
 		expect(requests).toHaveLength(0);
-		expect((await collections.chatWakes.findOne({ conversationId }))?.tasks?.[0].outcome).toBe(
-			"needs_user"
-		);
+		// The wake row is written after the task row settles, so wait for it rather than race it.
+		const outcome = async () =>
+			(await collections.chatWakes.findOne({ conversationId }))?.tasks?.[0].outcome;
+		await until(async () => (await outcome()) === "needs_user");
+		expect(await outcome()).toBe("needs_user");
 	});
 });
 

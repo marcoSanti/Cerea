@@ -7,7 +7,7 @@
  */
 
 import { redirect } from "@sveltejs/kit";
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 import { knowledgeEnabled } from "#lib/server/knowledgeEnabled.ts";
 import type { PageServerLoad } from "./$types";
 

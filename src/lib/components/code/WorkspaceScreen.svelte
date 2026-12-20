@@ -16,7 +16,7 @@
 <script lang="ts">
 	import { m } from "#lib/paraglide/messages.js";
 	import { untrack } from "svelte";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { page } from "$app/state";
 	import { goto } from "$app/navigation";
 	import LucidePlus from "~icons/lucide/plus";
@@ -297,7 +297,7 @@
 		oncreated={(agent) => {
 			dialogOpen = false;
 			void goto(`${base}/code?device=${deviceId}&ws=${workspaceId}&agent=${agent.id}`, {
-				keepFocus: true,
+				reset: false,
 			});
 		}}
 	/>

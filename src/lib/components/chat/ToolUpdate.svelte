@@ -11,7 +11,7 @@
 	import { formatToolProgressCount, formatToolProgressLines } from "#lib/utils/toolProgress.ts";
 	import { ToolResultStatus, type ToolFront } from "#lib/types/Tool.ts";
 	import { page } from "$app/state";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import LucideChevronRight from "~icons/lucide/chevron-right";
 	import LucideTriangleAlert from "~icons/lucide/triangle-alert";
 	import LucideWrench from "~icons/lucide/wrench";

@@ -16,7 +16,7 @@
  * the interesting detail belongs in the log.
  */
 
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 import { redirect, type RequestHandler } from "@sveltejs/kit";
 import { completeAuthorization } from "#lib/server/mcp/oauth.ts";
 import { logger } from "#lib/server/logger.ts";

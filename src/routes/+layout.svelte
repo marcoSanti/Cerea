@@ -3,9 +3,9 @@
 	import "../styles/main.css";
 
 	import { onDestroy, onMount } from "svelte";
-	import { browser } from "$app/environment";
+	import { browser } from "$app/env";
 	import { beforeNavigate, goto, invalidateAll } from "$app/navigation";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { page, updated } from "$app/state";
 
 	import { error } from "#lib/stores/errors.ts";
@@ -101,7 +101,7 @@
 				convsStore.remove(id);
 
 				if (page.params.id === id) {
-					await goto(`${base}/`, { invalidateAll: true });
+					await goto(`${base}/`, { refreshAll: true });
 				}
 			})
 			.catch((err) => {
@@ -144,14 +144,15 @@
 			e.preventDefault();
 			isAborted.set(true);
 			if (requireAuthUser()) return;
-			goto(`${base}/`, { invalidateAll: true });
+			goto(`${base}/`, { refreshAll: true });
 		}
 	};
 
 	// A deploy happened since this tab loaded (see kit.version in
-	// svelte.config.js): load the next page from the server, with the new
+	// vite.config.ts): load the next page from the server, with the new
 	// client, instead of navigating inside the old one.
-	beforeNavigate(({ willUnload, to }) => {
+	beforeNavigate(({ willUnload, to, shallow, type }) => {
+		if (shallow && type === "goto") return;
 		if (updated.current && !willUnload && to?.url) location.href = to.url.href;
 	});
 
@@ -235,7 +236,7 @@
 					const query = new URLSearchParams(page.url.searchParams.toString());
 					query.delete("model");
 					await goto(`${base}/?${query.toString()}`, {
-						invalidateAll: true,
+						refreshAll: true,
 					});
 				});
 		}
@@ -248,7 +249,7 @@
 				headers: { "content-type": "application/json" },
 				body: JSON.stringify({ token }),
 			}).then(() => {
-				goto(`${base}/`, { invalidateAll: true });
+				goto(`${base}/`, { refreshAll: true });
 			});
 		}
 

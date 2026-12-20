@@ -36,7 +36,7 @@
 	import { formatNumber } from "#lib/i18n/format.ts";
 	import { DropdownMenu } from "bits-ui";
 	import LucideTriangleAlert from "~icons/lucide/triangle-alert";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { CodeApiError, compactAgent, getAgentGatewayUsage } from "#lib/codeApi.ts";
 	import {
 		formatCost,

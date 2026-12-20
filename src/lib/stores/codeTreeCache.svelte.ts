@@ -1,4 +1,4 @@
-import { browser } from "$app/environment";
+import { browser } from "$app/env";
 import { clearFileTabs } from "#lib/stores/codeFileTabs.ts";
 import type { CodeAgentSession, CodeWorkspace } from "#lib/types/CodeAgent.ts";
 import { listAgents, listWorkspaces } from "#lib/codeApi.ts";

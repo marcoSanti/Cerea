@@ -10,7 +10,7 @@
 	import SkeletonBusy from "#lib/components/skeleton/SkeletonBusy.svelte";
 	import SkeletonFormRow from "#lib/components/skeleton/SkeletonFormRow.svelte";
 	import { onMount } from "svelte";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import { formatDateTime } from "#lib/i18n/format.ts";
 	import { FULL_DATE_TIME } from "#lib/i18n/dateOptions.ts";

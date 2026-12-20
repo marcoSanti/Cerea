@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from "$app/state";
-	import { base } from "$app/paths";
-	import { goto, replaceState } from "$app/navigation";
+	import { base } from "#lib/utils/base.ts";
+	import { goto } from "$app/navigation";
 	import { onMount, tick } from "svelte";
 	import { m } from "#lib/paraglide/messages.js";
 	import { usePublicConfig } from "#lib/utils/PublicConfig.svelte.ts";
@@ -110,7 +110,7 @@
 				}
 
 				// Clean up URL
-				const url = new URL(page.url);
+				const url = new URL(page.url.href);
 				url.searchParams.delete("attachments");
 				history.replaceState({}, "", url);
 			}
@@ -118,10 +118,10 @@
 			const query = sanitizeUrlParam(page.url.searchParams.get("q"));
 			if (query) {
 				void createConversation(query);
-				const url = new URL(page.url);
+				const url = new URL(page.url.href);
 				url.searchParams.delete("q");
 				tick().then(() => {
-					replaceState(url, page.state);
+					goto(url, { shallow: true, replace: true, state: page.state });
 				});
 				return;
 			}
@@ -129,10 +129,10 @@
 			const promptQuery = sanitizeUrlParam(page.url.searchParams.get("prompt"));
 			if (promptQuery && !draft) {
 				draft = promptQuery;
-				const url = new URL(page.url);
+				const url = new URL(page.url.href);
 				url.searchParams.delete("prompt");
 				tick().then(() => {
-					replaceState(url, page.state);
+					goto(url, { shallow: true, replace: true, state: page.state });
 				});
 			}
 		} catch (err) {
@@ -164,7 +164,9 @@
 	<meta property="og:url" content={page.url.href} />
 	<meta property="og:site_name" content={publicConfig.PUBLIC_APP_NAME} />
 	<meta name="twitter:card" content="summary_large_image" />
+
 	<meta name="twitter:title" content="{modelId} - {publicConfig.PUBLIC_APP_NAME}" />
+
 	<meta
 		name="twitter:description"
 		content={m["models.chat.og_description"]({

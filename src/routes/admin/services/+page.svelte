@@ -10,7 +10,7 @@
 <script lang="ts">
 	import { formatDateTime } from "#lib/i18n/format.ts";
 	import { onMount } from "svelte";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import { GALOPIN_LAST_CHANGED } from "#lib/utils/appVersion.ts";
 	import type { Health, NoteCode, ServiceId, ServicesReport } from "#lib/server/services/types.ts";

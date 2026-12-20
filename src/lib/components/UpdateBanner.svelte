@@ -1,6 +1,6 @@
 <!--
 	"A new version is available": shown when the version poll (`kit.version` in
-	svelte.config.js) finds the server now serves a different build than this tab
+	vite.config.ts) finds the server now serves a different build than this tab
 	loaded. Non-blocking; the tab keeps working, and the next navigation already
 	loads in full (root layout). Reload does it now.
 -->

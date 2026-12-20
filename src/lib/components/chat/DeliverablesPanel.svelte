@@ -2,7 +2,7 @@
 	import { m } from "#lib/paraglide/messages.js";
 	import { formatDateTime, formatNumber } from "#lib/i18n/format.ts";
 	import { onMount } from "svelte";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { page } from "$app/state";
 
 	import { sidePane } from "#lib/stores/sidePane.svelte.ts";

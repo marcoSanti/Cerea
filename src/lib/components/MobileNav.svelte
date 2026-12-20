@@ -12,10 +12,10 @@
 </script>
 
 <script lang="ts">
-	import { browser } from "$app/environment";
+	import { browser } from "$app/env";
 	import { beforeNavigate } from "$app/navigation";
 	import { onMount, onDestroy } from "svelte";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { page } from "$app/state";
 	import IconNew from "#lib/components/icons/IconNew.svelte";
 	import LucidePanelLeft from "~icons/lucide/panel-left";
@@ -56,7 +56,9 @@
 		title ??= m["app.default_chat_title"]();
 	});
 
-	beforeNavigate(() => {
+	beforeNavigate(({ shallow, type }) => {
+		if (shallow && type === "goto") return;
+
 		isOpen = false;
 	});
 

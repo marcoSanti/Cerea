@@ -11,7 +11,7 @@
 -->
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { page } from "$app/state";
 	import { m } from "#lib/paraglide/messages.js";
 	import { formatDateTime } from "#lib/i18n/format.ts";

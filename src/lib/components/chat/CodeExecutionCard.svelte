@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { m } from "#lib/paraglide/messages.js";
 	import { formatNumber } from "#lib/i18n/format.ts";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import LucideLoaderCircle from "~icons/lucide/loader-circle";
 	import LucideCpu from "~icons/lucide/cpu";
 	import LucideChevronRight from "~icons/lucide/chevron-right";

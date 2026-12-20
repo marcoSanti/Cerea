@@ -10,6 +10,7 @@ let initialized = false;
 let nextId = 1000;
 const waiting = new Map();
 
+/** @param {Record<string, unknown>} message */
 const send = (message) =>
 	process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\n");
 
@@ -51,6 +52,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 		});
 	} else if (message.method === "tools/call") {
 		const { name, arguments: args } = message.params;
+		/** @param {Record<string, unknown>} extra */
 		const finish = (extra) =>
 			send({
 				id: message.id,
@@ -60,7 +62,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 			});
 		if (name === "ask") {
 			const id = nextId++;
-			waiting.set(id, (answer) => finish({ answer: answer?.action ?? null }));
+			waiting.set(id, (/** @type {any} */ answer) => finish({ answer: answer?.action ?? null }));
 			setTimeout(
 				() =>
 					send({

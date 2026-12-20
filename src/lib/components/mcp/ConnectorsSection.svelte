@@ -22,7 +22,7 @@
 	import ScopesField from "./ScopesField.svelte";
 	import * as s from "#lib/components/overlay/styles.ts";
 	import { m } from "#lib/paraglide/messages.js";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { page } from "$app/state";
 	import { onMount } from "svelte";
 	import LucidePlus from "~icons/lucide/plus";

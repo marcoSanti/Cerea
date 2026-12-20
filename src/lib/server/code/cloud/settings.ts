@@ -15,7 +15,7 @@
  * the manager or the addresses a container is told.
  */
 import { env } from "$env/dynamic/private";
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 import { config } from "#lib/server/config.ts";
 import { cloudSettings } from "#lib/server/sandbox/cloudBoot.ts";
 

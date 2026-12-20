@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { m } from "#lib/paraglide/messages.js";
 	import { page } from "$app/state";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { getArtifactsContext } from "#lib/utils/artifactsContext.ts";
 	import { findFileVersionBySha } from "#lib/utils/fileArtifacts.ts";
 	import { fileKindLabel, formatFileSize, isInlineRasterImage } from "#lib/utils/filePreview.ts";

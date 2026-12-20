@@ -61,7 +61,7 @@
 	} from "#lib/utils/slashCommand.svelte.ts";
 	import { getCaretCoordinates } from "#lib/utils/caretCoordinates.ts";
 	import { page } from "$app/state";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { gwGet, GatewayError, type VectorStore } from "#lib/gateway.ts";
 	import { error as errorToast } from "#lib/stores/errors.ts";
 	import SlashCommandAutocomplete from "./SlashCommandAutocomplete.svelte";
@@ -601,7 +601,9 @@
 		flushDraftPersist();
 	});
 
-	afterNavigate(() => {
+	afterNavigate(({ shallow, type }) => {
+		if (shallow && type === "goto") return;
+
 		cancelDictation();
 		void focusTextarea();
 	});
@@ -1226,6 +1228,7 @@
 												<LucideUpload class="size-4 text-ink-muted" />
 												{m["chat.input.upload_device"]()}
 											</DropdownMenu.Item>
+
 											<DropdownMenu.Item class={MENU_ITEM} onSelect={() => (isUrlModalOpen = true)}>
 												<LucideLink class="size-4 text-ink-muted" />
 												{m["chat.input.add_url"]()}

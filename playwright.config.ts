@@ -177,7 +177,7 @@ export default defineConfig({
 			// The app last, through `server.js` — the same entry point production uses, rather than
 			// `vite preview`. Two reasons: it exercises the polka compression config that keeps
 			// `application/jsonl` unbuffered, and it loads no vite/svelte config, so the
-			// `dotenv.config({ override: true })` in svelte.config.js cannot replace the hermetic
+			// `dotenv.config({ override: true })` in vite.config.ts cannot replace the hermetic
 			// values below with whatever a developer has in `.env.local`.
 			// E2E_SKIP_BUILD=1 serves an existing `build/` as is. On a small box the
 			// production build (~2 GB) plus the stack it tests can exceed memory, so
@@ -207,7 +207,7 @@ export default defineConfig({
 				MONGODB_URL: E2E_MONGO_URL,
 				MONGODB_DB_NAME: E2E_DB_NAME,
 				MONGODB_DIRECT_CONNECTION: "true",
-				// The compile-time base path (svelte.config.js): unset unless
+				// The compile-time base path (vite.config.ts): unset unless
 				// `E2E_APP_BASE` is given, which only matters for the build step
 				// (`E2E_SKIP_BUILD=1` runs use a `build/` already compiled with it).
 				APP_BASE: E2E_APP_BASE,

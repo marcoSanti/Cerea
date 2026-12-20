@@ -1,4 +1,4 @@
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 import type { ArtifactEdit } from "#lib/types/Message.ts";
 
 /**

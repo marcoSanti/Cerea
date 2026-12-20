@@ -20,7 +20,7 @@
 -->
 <script lang="ts">
 	import { onDestroy, onMount } from "svelte";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import { activeLocale } from "#lib/i18n/locale.ts";
 	import Skeleton from "#lib/components/skeleton/Skeleton.svelte";

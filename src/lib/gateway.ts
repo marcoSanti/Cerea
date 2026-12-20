@@ -14,7 +14,7 @@ import { m } from "#lib/paraglide/messages.js";
  * part.
  */
 
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 
 export class GatewayError extends Error {
 	constructor(

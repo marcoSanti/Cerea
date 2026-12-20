@@ -4,7 +4,7 @@
 	import Rich from "#lib/i18n/Rich.svelte";
 	import LucideClock from "~icons/lucide/clock";
 	import LucidePlay from "~icons/lucide/play";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { serverCorrectedNow } from "#lib/utils/clockSkew.svelte.ts";
 
 	interface Props {

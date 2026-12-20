@@ -1,8 +1,8 @@
 import { useAPIClient, handleResponse } from "#lib/APIClient.ts";
 import { UrlDependency } from "#lib/types/UrlDependency.ts";
 import { redirect } from "@sveltejs/kit";
-import { base } from "$app/paths";
-import { browser } from "$app/environment";
+import { base } from "#lib/utils/base.ts";
+import { browser } from "$app/env";
 import type { PageLoad } from "./$types";
 import { takePendingConversation, type ConversationData } from "#lib/utils/pendingConversation.ts";
 

@@ -30,7 +30,7 @@ import type {
 	Terminal,
 } from "#lib/types/machineProtocol.ts";
 import superjson from "superjson";
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 import {
 	applyCodeStatus,
 	codeReauth,

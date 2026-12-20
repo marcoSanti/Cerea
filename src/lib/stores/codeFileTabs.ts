@@ -6,7 +6,7 @@
  * anywhere a reload or another user of the browser could find it. Emptied
  * with the rest of the code panel's cache at sign-out.
  */
-import { browser } from "$app/environment";
+import { browser } from "$app/env";
 import type { FileEntry, FilesReadResult } from "#lib/types/machineProtocol.ts";
 
 export interface FileTab {

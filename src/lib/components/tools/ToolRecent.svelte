@@ -8,7 +8,7 @@
 	The list is the page's own copy: `upsert` and `remove` keep it in step with what the runner does.
 -->
 <script lang="ts">
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import { formatDate, formatNumber } from "#lib/i18n/format.ts";
 	import { formatFileSize } from "#lib/utils/fileBlock.ts";

@@ -1,7 +1,7 @@
 /** The chat's background tasks (ADR 0143), as the side pane reads and stops them. */
 
 import superjson from "superjson";
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 import type { BackgroundTaskDetail, BackgroundTaskView } from "#lib/types/BackgroundTask.ts";
 
 async function read<T>(response: Response): Promise<T> {

@@ -1,14 +1,14 @@
 import { env as publicEnv } from "$env/dynamic/public";
 import { env as serverEnv } from "$env/dynamic/private";
-import { building } from "$app/environment";
+import { building } from "$app/env";
 import type { Collection } from "mongodb";
 import type { ConfigKey as ConfigKeyType } from "#lib/types/ConfigKey.ts";
 import type { Semaphore } from "#lib/types/Semaphore.ts";
 import { Semaphores } from "#lib/types/Semaphore.ts";
 
-export type PublicConfigKey = keyof typeof publicEnv;
+export type PublicConfigKey = Extract<keyof typeof publicEnv, string>;
 const keysFromEnv = { ...publicEnv, ...serverEnv };
-export type ConfigKey = keyof typeof keysFromEnv;
+export type ConfigKey = Extract<keyof typeof keysFromEnv, string>;
 
 class ConfigManager {
 	private keysFromDB: Partial<Record<ConfigKey, string>> = {};
@@ -136,7 +136,7 @@ class ConfigManager {
 			...Object.fromEntries(
 				Object.entries(keysFromEnv).filter(([key]) => key.startsWith("PUBLIC_"))
 			),
-		} as Record<PublicConfigKey, string>;
+		} as Record<PublicConfigKey, string | undefined>;
 
 		if (this.ConfigManagerEnabled) {
 			config = {
@@ -234,7 +234,12 @@ type ExtraConfigKeys =
 	/** The path prefix links carry on the app's origin (default `<base>/s`). */
 	| "ARTIFACT_SHARE_PATH";
 
-type ConfigProxy = ConfigManager & { [K in ConfigKey | ExtraConfigKeys]: string };
+// `$env/dynamic/private` is a plain string index here, so the keys the code reads by name are listed
+// explicitly: a bare index signature would hide them from structural checks (weak-type detection).
+type NamedConfigKeys = "OPENAI_BASE_URL" | "OPENAI_API_KEY" | "USE_USER_TOKEN" | "MODELS";
+type ConfigProxy = ConfigManager & {
+	[K in ConfigKey | ExtraConfigKeys | NamedConfigKeys]: string;
+} & Record<NamedConfigKeys, string>;
 
 export const config: ConfigProxy = new Proxy(configManager, {
 	get(target, prop, receiver) {

@@ -1,3 +1,8 @@
+import adapterNode from "@sveltejs/adapter-node";
+import adapterStatic from "@sveltejs/adapter-static";
+import { vitePreprocess } from "@sveltejs/vite-plugin-svelte";
+import dotenv from "dotenv";
+import { execSync } from "child_process";
 import { paraglideVitePlugin } from "@inlang/paraglide-js";
 import { sveltekit } from "@sveltejs/kit/vite";
 import tailwindcss from "@tailwindcss/vite";
@@ -210,12 +215,32 @@ const clientTestDeps = [
 	"zod",
 ];
 
+dotenv.config({ path: "./.env.local", override: true });
+dotenv.config({ path: "./.env" });
+
+const useStatic = process.env.ADAPTER === "static";
+
+function getCurrentCommitSHA() {
+	try {
+		return execSync("git rev-parse HEAD").toString();
+	} catch (error) {
+		console.error("Error getting current commit SHA:", error);
+
+		return "unknown";
+	}
+}
+
+process.env.PUBLIC_VERSION ??= process.env.npm_package_version;
+process.env.PUBLIC_COMMIT_SHA ??= getCurrentCommitSHA();
+process.env.PUBLIC_APP_ASSETS ??= "chatui";
+
 export default defineConfig({
 	define: {
 		// The release version, from package.json at build time: the runtime env of
 		// the image does not carry it (PUBLIC_VERSION is only set under `npm run`).
 		// The last Cerea version that changed galopin (agent/LAST_CHANGED, kept by
 		// scripts/release/galopin-last-changed.sh): what a computer is compared with.
+		__APP_BASE__: JSON.stringify(process.env.APP_BASE || ""),
 		__GALOPIN_LAST_CHANGED__: JSON.stringify(
 			readFileSync(new URL("./agent/LAST_CHANGED", import.meta.url), "utf8").trim()
 		),
@@ -229,10 +254,30 @@ export default defineConfig({
 		// project.inlang/paraglide.config.ts, shared with the `i18n:*` scripts.
 		paraglideVitePlugin({ project: "./project.inlang" }),
 		tailwindcss(),
-		sveltekit(),
-		Icons({
-			compiler: "svelte",
+		sveltekit({
+			// Consult https://kit.svelte.dev/docs/integrations#preprocessors
+			// for more information about preprocessors
+			preprocess: vitePreprocess(),
+
+			adapter: useStatic ? adapterStatic({ fallback: "index.html", strict: false }) : adapterNode(),
+			paths: { base: process.env.APP_BASE || "", relative: false },
+			csrf: {
+				// handled in hooks.server.ts, because we can have multiple valid origins
+				trustedOrigins: ["*"],
+			},
+			csp: {
+				directives: {
+					...(process.env.ALLOW_IFRAME === "true"
+						? {}
+						: { "frame-ancestors": ["https://huggingface.co"] }),
+				},
+			},
+			// An open tab keeps running the client it loaded; polling lets it
+			// notice a deploy, and the root layout then makes its next navigation
+			// a full load, so fixes reach tabs left open across an upgrade.
+			version: { pollInterval: 5 * 60 * 1000 },
 		}),
+		Icons({ compiler: "svelte" }),
 		loadTTFAsArrayBuffer(),
 		machineLinkDevUpgrade(),
 	],

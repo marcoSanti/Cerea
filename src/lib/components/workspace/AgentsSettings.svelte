@@ -16,7 +16,7 @@
 	import SkeletonBusy from "#lib/components/skeleton/SkeletonBusy.svelte";
 	import SkeletonFormRow from "#lib/components/skeleton/SkeletonFormRow.svelte";
 	import { onMount, type Snippet } from "svelte";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { Popover } from "bits-ui";
 	import LucideInfo from "~icons/lucide/info";
 	import { m } from "#lib/paraglide/messages.js";

@@ -1,5 +1,5 @@
 import type { ReasoningEffort as Effort } from "#lib/utils/reasoningEfforts.ts";
-import { browser } from "$app/environment";
+import { browser } from "$app/env";
 import type { Message } from "#lib/types/Message.ts";
 import type { PlanState } from "#lib/types/Plan.ts";
 import type { TurnStateSnapshot } from "#lib/types/TurnState.ts";

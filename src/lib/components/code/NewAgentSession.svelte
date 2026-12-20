@@ -11,7 +11,7 @@
 <script lang="ts">
 	import { untrack } from "svelte";
 	import { m } from "#lib/paraglide/messages.js";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { goto } from "$app/navigation";
 	import Modal from "#lib/components/Modal.svelte";
 	import AgentDialog from "./AgentDialog.svelte";
@@ -78,7 +78,7 @@
 		writeLastAgentTarget({ deviceId, workspaceId });
 		void refreshCodeDevices();
 		void goto(`${base}/code?device=${deviceId}&ws=${workspaceId}&agent=${agentId}`, {
-			keepFocus: true,
+			reset: false,
 		});
 		onclose();
 	}

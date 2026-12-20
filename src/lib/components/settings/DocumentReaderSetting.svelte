@@ -6,7 +6,7 @@
 -->
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import DocumentReaderPicker from "#lib/components/knowledge/DocumentReaderPicker.svelte";
 

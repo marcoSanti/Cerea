@@ -1,5 +1,5 @@
-import { base } from "$app/paths";
-import { browser } from "$app/environment";
+import { base } from "#lib/utils/base.ts";
+import { browser } from "$app/env";
 import superjson from "superjson";
 import ObjectId from "bson-objectid";
 

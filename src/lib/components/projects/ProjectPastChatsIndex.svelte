@@ -15,7 +15,7 @@
 <script lang="ts">
 	import { visibleInterval } from "#lib/utils/visibleInterval.ts";
 	import { onMount } from "svelte";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import * as s from "#lib/components/overlay/styles.ts";
 	import EmbeddingModelPicker from "#lib/components/knowledge/EmbeddingModelPicker.svelte";

@@ -20,7 +20,7 @@
  * track "dirty" ids — the complexity is not justified at this stage.
  */
 
-import { browser } from "$app/environment";
+import { browser } from "$app/env";
 import { getContext, setContext } from "svelte";
 import type { ConvSidebar } from "#lib/types/ConvSidebar.ts";
 import { useAPIClient, handleResponse } from "#lib/APIClient.ts";

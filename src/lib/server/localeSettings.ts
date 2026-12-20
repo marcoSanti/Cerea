@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { dev } from "$app/environment";
+import { dev } from "$app/env";
 import { collections } from "#lib/server/database.ts";
 import { authCondition } from "#lib/server/auth.ts";
 import { config } from "#lib/server/config.ts";

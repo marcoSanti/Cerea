@@ -1,5 +1,5 @@
-import { browser } from "$app/environment";
-import { base } from "$app/paths";
+import { browser } from "$app/env";
+import { base } from "#lib/utils/base.ts";
 import type { Accent, Background, Sidebar } from "#lib/utils/palettes.ts";
 import type { ReasoningEffort, StreamingMode } from "#lib/types/Settings.ts";
 import type { LocationMode } from "#lib/utils/location.ts";
