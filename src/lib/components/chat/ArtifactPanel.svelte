@@ -53,7 +53,7 @@
 	import { formatScreenshotNotes } from "#lib/utils/screenshotNotes.ts";
 	import { error as errorStore } from "#lib/stores/errors.ts";
 	import { page } from "$app/state";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 
 	import ArtifactEditor from "./ArtifactEditor.svelte";
 	import { ArtifactEditLink } from "#lib/utils/artifactEditLink.svelte.ts";

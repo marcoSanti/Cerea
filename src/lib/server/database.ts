@@ -55,7 +55,7 @@ import { env as privateEnv } from "$env/dynamic/private";
 import { blobStoreFromEnv } from "./blobs";
 import type { SharedArtifact, ShareSettings } from "#lib/types/SharedArtifact.ts";
 import { logger } from "#lib/server/logger.ts";
-import { building } from "$app/environment";
+import { building } from "$app/env";
 import { onExit } from "./exitHandler";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";

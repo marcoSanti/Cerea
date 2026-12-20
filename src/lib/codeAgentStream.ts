@@ -1,4 +1,4 @@
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 import { codeReauth, flagCodeReauth } from "#lib/stores/codeReauth.svelte.ts";
 import { loadCodeStatus } from "#lib/codeApi.ts";
 import { onAppResume } from "#lib/utils/appResume.ts";

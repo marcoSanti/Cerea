@@ -83,3 +83,13 @@ declare const __APP_VERSION__: string;
 
 /** The last Cerea version that changed galopin (agent/LAST_CHANGED), inlined by Vite's `define`. */
 declare const __GALOPIN_LAST_CHANGED__: string;
+declare const __APP_BASE__: string;
+
+// SvelteKit 3 still serves the legacy `$env/dynamic/*` modules (deprecated, removed in 4) but no longer
+// generates their types.
+declare module "$env/dynamic/private" {
+	export const env: Record<string, string | undefined>;
+}
+declare module "$env/dynamic/public" {
+	export const env: Record<string, string | undefined>;
+}

@@ -3,7 +3,7 @@
  * exempted by route id in `hooks/handle.ts`). See `galopinDist.ts`.
  */
 import type { RequestHandler } from "@sveltejs/kit";
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 import { OIDConfig } from "#lib/server/auth.ts";
 import { machineClientId, machineFlow } from "#lib/server/code/machineAuth.ts";
 import { config } from "#lib/server/config.ts";

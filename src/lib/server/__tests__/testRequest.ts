@@ -46,7 +46,7 @@ export interface TestRequestOptions {
 
 type CookieSetOptions = Parameters<Cookies["set"]>[2];
 
-function serializeCookie(name: string, value: string, opts: CookieSetOptions): string {
+function serializeCookie(name: string, value: string, opts: CookieSetOptions = {}): string {
 	const parts = [`${name}=${encodeURIComponent(value)}`];
 
 	if (opts.maxAge !== undefined) parts.push(`Max-Age=${Math.floor(opts.maxAge)}`);
@@ -99,6 +99,9 @@ function createCookies(request: Request): {
 				written.push(serializeCookie(name, "", { ...opts, maxAge: 0 }));
 			},
 			serialize: (name, value, opts) => serializeCookie(name, value, opts),
+			parse: (() => {
+				throw new Error("cookies.parse is not implemented in the test cookie jar");
+			}) as Cookies["parse"],
 		},
 		setCookieHeaders: () => written,
 	};

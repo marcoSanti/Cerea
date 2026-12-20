@@ -3,7 +3,7 @@
 	and Open (the schedules page, where it is changed or stopped).
 -->
 <script lang="ts">
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import { formatDateTime } from "#lib/i18n/format.ts";
 	import type { ScheduleView } from "#lib/types/Schedule.ts";

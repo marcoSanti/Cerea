@@ -45,7 +45,7 @@
 	import StopGeneratingBtn from "../StopGeneratingBtn.svelte";
 	import type { Model } from "#lib/types/Model.ts";
 	import FileDropzone from "./FileDropzone.svelte";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import ChatMessageColumn from "./ChatMessageColumn.svelte";
 	import ArtifactEditCard from "./ArtifactEditCard.svelte";
 	import { userEditPlacements } from "#lib/utils/userEditCards.ts";
@@ -56,7 +56,7 @@
 		withRecent,
 		RECENT_MODELS_KEY,
 	} from "#lib/utils/modelEffortPicker.ts";
-	import { browser } from "$app/environment";
+	import { browser } from "$app/env";
 	import SystemPromptModal from "../SystemPromptModal.svelte";
 	import ChatIntroduction from "./ChatIntroduction.svelte";
 	import ChatStarters from "./ChatStarters.svelte";

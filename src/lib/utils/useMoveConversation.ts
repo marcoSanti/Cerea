@@ -9,7 +9,7 @@
  * Call it during component initialisation: it reads two stores from context.
  */
 
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 import { m } from "#lib/paraglide/messages.js";
 import { useConversationsStore } from "#lib/stores/conversations.svelte.ts";
 import { useNotificationsStore } from "#lib/stores/notifications.svelte.ts";

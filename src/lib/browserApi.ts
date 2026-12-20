@@ -3,7 +3,7 @@
  * browser", and the default computer. Plain JSON endpoints under `/api/v2/browser`; the server
  * checks that every computer named here is the caller's own.
  */
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 
 export interface BrowserComputer {
 	id: string;

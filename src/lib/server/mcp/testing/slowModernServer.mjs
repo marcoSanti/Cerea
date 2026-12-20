@@ -13,6 +13,7 @@ const marker = process.env.SLOW_MARKER;
 const slowMs = Number(process.env.SLOW_MS ?? 0);
 const emptyMode = process.env.EMPTY_MODE ?? "array";
 
+/** @param {Record<string, unknown>} message */
 const send = (message) =>
 	process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\n");
 
@@ -24,6 +25,7 @@ const tools = [
 	{ name: "echo", inputSchema: { type: "object", properties: {} } },
 	{ name: "boom", inputSchema: { type: "object", properties: {} } },
 ];
+/** @param {any} message */
 const isModernRequest = (message) => {
 	const meta = message.params?._meta;
 	return !!meta && Object.keys(meta).some((key) => key.includes("protocolVersion"));

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { m } from "#lib/paraglide/messages.js";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { fade } from "svelte/transition";
 	import Portal from "./Portal.svelte";
 	import { useNotificationsStore } from "#lib/stores/notifications.svelte.ts";

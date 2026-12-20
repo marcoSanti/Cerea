@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { WebSocket, WebSocketServer } from "ws";
 
-vi.mock("$app/paths", () => ({ base: "" }));
+vi.mock("#lib/utils/base.ts", () => ({ base: "" }));
 
 const state = vi.hoisted(() => ({
 	upstreamBase: "",

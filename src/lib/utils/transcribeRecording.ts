@@ -4,7 +4,7 @@
  * draft. Shared by the chat window and the agent composer so both record the
  * same way.
  */
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 import { composeDictation, dictationAnchor, type DictationAnchor } from "#lib/utils/dictation.ts";
 
 /** The transcript of one recording; throws with the server's message when it fails. */

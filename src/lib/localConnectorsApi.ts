@@ -3,7 +3,7 @@
  * Plain JSON endpoints under `/api/v2/local-connectors`; the server checks that every machine
  * named here is the caller's own.
  */
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 import type { LocalMachineView, LocalToolsAnswer } from "#lib/types/LocalConnectors.ts";
 
 export class LocalConnectorsApiError extends Error {

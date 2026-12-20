@@ -44,7 +44,7 @@
 		busy = true;
 		failure = null;
 		try {
-			const back = new URL(page.url);
+			const back = new URL(page.url.href);
 			for (const key of ["mcp", "mcpDetail", "mcpConnector"]) back.searchParams.delete(key);
 			window.location.href = await startLocalSignIn(connector.id, `${back.pathname}${back.search}`);
 		} catch (err) {

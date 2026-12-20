@@ -8,7 +8,7 @@
 -->
 <script lang="ts">
 	import { page } from "$app/state";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { useSettingsStore } from "#lib/stores/settings.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import LucideCheck from "~icons/lucide/check";

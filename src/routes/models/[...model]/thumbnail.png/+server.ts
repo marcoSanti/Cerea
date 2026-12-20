@@ -7,7 +7,7 @@ import { html } from "satori-html";
 
 import InterRegular from "#lib/server/fonts/Inter-Regular.ttf";
 import InterBold from "#lib/server/fonts/Inter-Bold.ttf";
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 import { defaultModel, models } from "#lib/server/models.ts";
 import { isUnlistedForUsers } from "#lib/server/hiddenModels.ts";
 import { render } from "svelte/server";

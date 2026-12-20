@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { m } from "#lib/paraglide/messages.js";
 	import Modal from "../Modal.svelte";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { tick } from "svelte";
 	import { pickSafeMime } from "#lib/utils/mime.ts";
 

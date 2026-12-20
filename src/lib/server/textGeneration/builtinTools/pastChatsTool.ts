@@ -1,4 +1,4 @@
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 import type { ObjectId } from "mongodb";
 import { logger } from "#lib/server/logger.ts";
 import type { Caller } from "#lib/server/knowledge/service.ts";

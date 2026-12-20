@@ -16,7 +16,7 @@
  * something a prefetch, a link preview or an `<img>` could do to them.
  */
 
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 import { collections } from "#lib/server/database.ts";
 import { redirect } from "@sveltejs/kit";
 import { config } from "#lib/server/config.ts";

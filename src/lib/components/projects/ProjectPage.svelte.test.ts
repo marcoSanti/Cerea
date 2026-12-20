@@ -722,7 +722,7 @@ describe("ProjectPage defaults for new chats", () => {
 		expect(seen[0].body).not.toHaveProperty("defaultMcpConnectorIds");
 		await vi.waitFor(() =>
 			expect(appNavigation().goto).toHaveBeenCalledWith("/projects/proj-new", {
-				replaceState: true,
+				replace: true,
 			})
 		);
 	});

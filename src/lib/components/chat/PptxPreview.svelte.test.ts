@@ -94,4 +94,4 @@ describe("pptx-glimpse fallback", () => {
 	});
 });
 
-vi.mock("$app/paths", () => ({ base: "" }));
+vi.mock("#lib/utils/base.ts", () => ({ base: "" }));

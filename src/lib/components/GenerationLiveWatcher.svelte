@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { visibleInterval } from "#lib/utils/visibleInterval.ts";
-	import { browser } from "$app/environment";
-	import { base } from "$app/paths";
+	import { browser } from "$app/env";
+	import { base } from "#lib/utils/base.ts";
 	import { page } from "$app/state";
 	import { onMount } from "svelte";
 	import { get } from "svelte/store";

@@ -18,7 +18,7 @@
 -->
 <script lang="ts">
 	import { untrack } from "svelte";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import Rich from "#lib/i18n/Rich.svelte";
 	import { invalidateAll } from "$app/navigation";

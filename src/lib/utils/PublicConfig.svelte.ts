@@ -1,8 +1,7 @@
+import type { Transporter } from "@sveltejs/kit/hooks";
 import type { env as publicEnv } from "$env/dynamic/public";
 import { page } from "$app/state";
-import { base } from "$app/paths";
-
-import type { Transporter } from "@sveltejs/kit";
+import { base } from "#lib/utils/base.ts";
 import { getContext } from "svelte";
 
 /** The name used when `PUBLIC_APP_NAME` is not configured. */

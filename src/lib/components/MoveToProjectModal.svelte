@@ -10,7 +10,7 @@
 <script lang="ts">
 	import { m } from "#lib/paraglide/messages.js";
 	import { onMount } from "svelte";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import Modal from "#lib/components/Modal.svelte";
 	import { useMoveConversation, type MovableChat } from "#lib/utils/useMoveConversation.ts";
 	import type { ProjectView } from "#lib/types/Project.ts";

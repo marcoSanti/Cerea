@@ -18,7 +18,7 @@
 	import { m } from "#lib/paraglide/messages.js";
 	import { onMount } from "svelte";
 	import { page } from "$app/state";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import Rich from "#lib/i18n/Rich.svelte";
 	import Modal from "#lib/components/Modal.svelte";
 	import CopyToClipBoardBtn from "#lib/components/CopyToClipBoardBtn.svelte";

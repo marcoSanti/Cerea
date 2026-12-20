@@ -17,7 +17,7 @@
 		rememberMarkdownBlocks,
 	} from "#lib/utils/renderedMarkdownCache.ts";
 	import MarkdownBlock from "./MarkdownBlock.svelte";
-	import { browser } from "$app/environment";
+	import { browser } from "$app/env";
 	import { getRunsStore } from "#lib/utils/execution/runs.svelte.ts";
 	import { isCodeExecutionDisabled } from "#lib/utils/execution/codeExecutionDisabled.ts";
 	import { chatRunKey } from "#lib/utils/execution/keys.ts";

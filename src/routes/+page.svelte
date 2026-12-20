@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { m } from "#lib/paraglide/messages.js";
-	import { goto, replaceState } from "$app/navigation";
+	import { goto } from "$app/navigation";
 	import { takeAbandonedFirstChat } from "#lib/stores/abandonedChat.ts";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { page } from "$app/state";
 	import { usePublicConfig } from "#lib/utils/PublicConfig.svelte.ts";
 
@@ -96,7 +96,9 @@
 				// An explicit up-front choice becomes the new chat's override;
 				// untouched, the field stays absent and the chat inherits.
 				...(toolApprovalTouched
-					? { toolApprovalOverride: autoApproveTools ? "always-allow" : "manual" }
+					? {
+							toolApprovalOverride: autoApproveTools ? "always-allow" : "manual",
+						}
 					: {}),
 			});
 
@@ -199,7 +201,7 @@
 				}
 
 				// Clean up URL
-				const url = new URL(page.url);
+				const url = new URL(page.url.href);
 				url.searchParams.delete("attachments");
 				history.replaceState({}, "", url);
 			}
@@ -207,10 +209,10 @@
 			const query = sanitizeUrlParam(page.url.searchParams.get("q"));
 			if (query) {
 				void createConversation(query);
-				const url = new URL(page.url);
+				const url = new URL(page.url.href);
 				url.searchParams.delete("q");
 				tick().then(() => {
-					replaceState(url, page.state);
+					goto(url, { shallow: true, replace: true, state: page.state });
 				});
 				return;
 			}
@@ -219,10 +221,10 @@
 			if (promptQuery) {
 				// An explicit shared prompt wins over a restored home draft.
 				draft = promptQuery;
-				const url = new URL(page.url);
+				const url = new URL(page.url.href);
 				url.searchParams.delete("prompt");
 				tick().then(() => {
-					replaceState(url, page.state);
+					goto(url, { shallow: true, replace: true, state: page.state });
 				});
 			}
 		} catch (err) {

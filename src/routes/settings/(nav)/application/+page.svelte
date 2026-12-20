@@ -31,7 +31,7 @@
 
 	import { goto } from "$app/navigation";
 	import { error } from "#lib/stores/errors.ts";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { page } from "$app/state";
 	import { webSearchUnavailableReason } from "#lib/utils/webSearchAvailability.ts";
 	import { usePublicConfig } from "#lib/utils/PublicConfig.svelte.ts";
@@ -39,7 +39,7 @@
 	import { onMount, tick } from "svelte";
 	import { scrollToAnchor } from "#lib/utils/scrollToAnchor.ts";
 	import { MediaQuery } from "svelte/reactivity";
-	import { browser } from "$app/environment";
+	import { browser } from "$app/env";
 	import { getThemePreference, setTheme, type ThemePreference } from "#lib/switchTheme.ts";
 	import { supportsHaptics } from "#lib/utils/haptics.ts";
 	import DeleteAllConversationsModal from "#lib/components/DeleteAllConversationsModal.svelte";
@@ -221,7 +221,7 @@
 	async function deleteAllConversations() {
 		try {
 			await client.conversations.delete().then(handleResponse);
-			await goto(`${base}/`, { invalidateAll: true });
+			await goto(`${base}/`, { refreshAll: true });
 		} catch (err) {
 			console.error(err);
 			$error = err instanceof Error ? err.message : String(err);

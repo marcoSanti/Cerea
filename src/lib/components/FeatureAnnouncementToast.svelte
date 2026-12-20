@@ -2,7 +2,7 @@
 	import { m } from "#lib/paraglide/messages.js";
 	import { fade, fly } from "svelte/transition";
 	import { cubicOut } from "svelte/easing";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import IconSparkles from "~icons/lucide/sparkles";
 	import IconArrowRight from "~icons/lucide/arrow-right";
 	import IconArrowUpRight from "~icons/lucide/arrow-up-right";

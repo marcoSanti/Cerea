@@ -20,7 +20,7 @@ import type { Duplex } from "node:stream";
 import { WebSocket, WebSocketServer } from "ws";
 
 type RawData = Buffer | string;
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 import { config } from "#lib/server/config.ts";
 import { authenticateRequest } from "#lib/server/auth.ts";
 import { recorderAllowed } from "#lib/server/dictation.ts";

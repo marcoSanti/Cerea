@@ -1,4 +1,4 @@
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 import type { ElicitationField, ElicitationRequestPayload } from "#lib/types/McpElicitation.ts";
 import type { PermissionRequest, Question } from "#lib/types/machineProtocol.ts";
 

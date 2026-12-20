@@ -1,5 +1,5 @@
 import type { TrackioSpaceStatus } from "#lib/server/trackioSpace.ts";
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 
 /** Brisk while the Space is expected imminently... */
 const POLL_FAST_MS = 5_000;

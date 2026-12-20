@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 import { getExecutionSession } from "./runtime";
 import { RUN_TIMEOUT_MS, pyodideBasePath } from "./protocol";
 

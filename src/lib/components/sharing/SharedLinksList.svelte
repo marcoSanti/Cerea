@@ -3,7 +3,7 @@
 	Never shows a link's address: only its hash is stored.
 -->
 <script lang="ts">
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import { formatDate, formatNumber } from "#lib/i18n/format.ts";
 	import type { ShareLink } from "#lib/utils/shareLinks.ts";

@@ -186,6 +186,18 @@ async function until(check: () => Promise<boolean>, ms = 5_000) {
 	}
 	throw new Error("timed out waiting");
 }
+/**
+ * The wake row is written after the task row settles, so a test that has waited for the task state
+ * waits here for the wake too, instead of reading it once and racing the write.
+ */
+const wakeOf = async (conversationId: ObjectId) => {
+	let wake = await collections.chatWakes.findOne({ conversationId });
+	await until(async () => {
+		wake = await collections.chatWakes.findOne({ conversationId });
+		return !!wake?.tasks?.length;
+	});
+	return wake;
+};
 const taskById = async (id: string) => {
 	const row = await collections.backgroundTasks.findOne({ _id: new ObjectId(id) });
 	if (!row) throw new Error("no such task row");
@@ -250,7 +262,7 @@ describe("task_start and the run", () => {
 		expect(readBack).toContain("is done");
 		expect(readBack).toContain("The sky is blue");
 
-		const wake = await collections.chatWakes.findOne({ conversationId });
+		const wake = await wakeOf(conversationId);
 		expect(wake?.state).toBe("queued");
 		expect(wake?.tasks).toEqual([
 			{ taskId: id, title: "Sky", outcome: "done", originMessageId: "a1" },
@@ -265,7 +277,7 @@ describe("task_start and the run", () => {
 			text(await start.execute({ task: "Do something long" }, ctxFor(conversationId)))
 		);
 		await until(async () => (await stateOf(id)) === "failed");
-		const wake = await collections.chatWakes.findOne({ conversationId });
+		const wake = await wakeOf(conversationId);
 		expect(wake?.tasks?.[0].outcome).toBe("failed");
 	});
 
@@ -293,7 +305,7 @@ describe("task_start and the run", () => {
 		const row = await taskById(id);
 		expect(row.blocked).toEqual(["crm:lookup"]);
 		expect(row.result).toContain("needs approval");
-		const wake = await collections.chatWakes.findOne({ conversationId });
+		const wake = await wakeOf(conversationId);
 		expect(wake?.tasks?.[0].outcome).toBe("needs_user");
 	});
 
@@ -464,9 +476,7 @@ describe("the background grant", () => {
 		const row = await taskById(id);
 		expect(row.error).toBe(BACKGROUND_REFUSED);
 		expect(requests).toHaveLength(0);
-		expect((await collections.chatWakes.findOne({ conversationId }))?.tasks?.[0].outcome).toBe(
-			"failed"
-		);
+		expect((await wakeOf(conversationId))?.tasks?.[0].outcome).toBe("failed");
 	});
 
 	it("a missing grant still runs a task started in the turn, on the turn's token", async () => {
@@ -505,9 +515,7 @@ describe("the background grant", () => {
 		await until(async () => (await stateOf(created.task._id.toString())) === "needs_user");
 		expect((await taskById(created.task._id.toString())).error).toBe(NEEDS_GRANT);
 		expect(requests).toHaveLength(0);
-		expect((await collections.chatWakes.findOne({ conversationId }))?.tasks?.[0].outcome).toBe(
-			"needs_user"
-		);
+		expect((await wakeOf(conversationId))?.tasks?.[0].outcome).toBe("needs_user");
 	});
 });
 
@@ -760,9 +768,7 @@ describe("task_send", () => {
 		expect(seen).toContain("And at sunset?");
 		expect(row.thread.map((m) => m.role)).toEqual(["user", "assistant", "user", "assistant"]);
 		expect(text(await read.execute({ task_id: id }, ctxFor(conversationId)))).toContain("run 2");
-		expect((await collections.chatWakes.findOne({ conversationId }))?.tasks?.[0].outcome).toBe(
-			"done"
-		);
+		expect((await wakeOf(conversationId))?.tasks?.[0].outcome).toBe("done");
 	});
 
 	it("hands a message to a working task, which takes it at its next step", async () => {

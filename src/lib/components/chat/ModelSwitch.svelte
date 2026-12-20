@@ -4,7 +4,7 @@
 	import { safeInvalidate } from "#lib/utils/safeInvalidate.ts";
 	import { useConversationsStore } from "#lib/stores/conversations.svelte.ts";
 	import { page } from "$app/state";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import type { Model } from "#lib/types/Model.ts";
 	import { error } from "#lib/stores/errors.ts";
 	import { modelLabel } from "#lib/utils/customModelEntries.ts";

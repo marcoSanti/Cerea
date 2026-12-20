@@ -8,7 +8,7 @@
  * harder to walk back than a temporary one.
  */
 import { redirect } from "@sveltejs/kit";
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 
 export function load(): never {
 	redirect(302, `${base}/resources?tab=kb`);

@@ -10,7 +10,7 @@
 	import Modal from "../Modal.svelte";
 	import IconMic from "~icons/lucide/mic";
 	import LucideLoaderCircle from "~icons/lucide/loader-circle";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import Skeleton from "../skeleton/Skeleton.svelte";
 	import { getImageGroup } from "#lib/utils/imageGroup.svelte.ts";
 	import { isThumbnailable } from "#lib/utils/thumbnailable.ts";

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { m } from "#lib/paraglide/messages.js";
 	import LucideDownload from "~icons/lucide/download";
-	import { browser } from "$app/environment";
+	import { browser } from "$app/env";
 	import { onMount, onDestroy } from "svelte";
 	import SidePane from "./SidePane.svelte";
 	import SlideImages from "./SlideImages.svelte";

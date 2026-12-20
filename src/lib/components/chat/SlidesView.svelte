@@ -11,7 +11,7 @@
 	import LucideLoaderCircle from "~icons/lucide/loader-circle";
 	import LucideChevronDown from "~icons/lucide/chevron-down";
 	import ExternalLinkModal from "../ExternalLinkModal.svelte";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { PREVIEW_ALLOW, PREVIEW_SANDBOX } from "#lib/utils/previewSrcdoc.ts";
 	import { parseExternalUrl } from "#lib/utils/externalLink.ts";
 	import type { OrgSlideDefaults, OrgSlidePublic } from "#lib/utils/slides/themes.ts";

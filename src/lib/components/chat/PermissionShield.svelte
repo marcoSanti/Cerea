@@ -7,7 +7,7 @@
 -->
 <script lang="ts">
 	import { DropdownMenu } from "bits-ui";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import LucideShield from "~icons/lucide/shield";
@@ -101,7 +101,7 @@
 				onSelect={() => {
 					// noScroll: SvelteKit's own hash scroll would shift the fixed
 					// app shell; the settings page scrolls its pane itself.
-					void goto(`${base}/settings/application#tool-approvals`, { noScroll: true });
+					void goto(`${base}/settings/application#tool-approvals`, { reset: false });
 				}}
 			>
 				{m["chat.input.shield_per_tool"]()}

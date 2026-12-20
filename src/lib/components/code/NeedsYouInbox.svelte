@@ -52,8 +52,8 @@
 	import { m } from "#lib/paraglide/messages.js";
 	import { onMount, untrack } from "svelte";
 	import { replyOutcome } from "#lib/utils/permissionReply.ts";
-	import { browser } from "$app/environment";
-	import { base } from "$app/paths";
+	import { browser } from "$app/env";
+	import { base } from "#lib/utils/base.ts";
 	import type { ElicitationRequestPayload } from "#lib/types/McpElicitation.ts";
 	import { page } from "$app/state";
 	import {

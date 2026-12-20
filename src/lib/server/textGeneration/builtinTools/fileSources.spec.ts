@@ -20,7 +20,7 @@ import type { AttachmentSource } from "#lib/utils/execution/attachmentNames.ts";
 import { findConversationFile } from "./conversationFiles";
 import { resolveFileReferences } from "../mcp/fileReferences";
 
-vi.mock("$app/paths", () => ({ base: "" }));
+vi.mock("#lib/utils/base.ts", () => ({ base: "" }));
 
 beforeAll(async () => {
 	await ready;

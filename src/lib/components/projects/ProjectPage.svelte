@@ -41,7 +41,7 @@
 	import SkeletonFormRow from "#lib/components/skeleton/SkeletonFormRow.svelte";
 	import { modelLabel } from "#lib/utils/customModelEntries.ts";
 	import { onMount } from "svelte";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { goto } from "$app/navigation";
 	import { m } from "#lib/paraglide/messages.js";
 	import { page } from "$app/state";
@@ -313,7 +313,7 @@
 			if (creating) {
 				const created = await api<ProjectView>("/projects", json(fields()));
 				projectsChanged();
-				await goto(`${base}/projects/${created.id}`, { replaceState: true });
+				await goto(`${base}/projects/${created.id}`, { replace: true });
 			} else {
 				project = await api<ProjectView>(`/projects/${id}`, json(fields(), "PATCH"));
 				seed(project);

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { peerTextOf } from "#lib/utils/peerEnvelope.ts";
 	import {
 		THINK_CLOSE,

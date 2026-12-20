@@ -29,7 +29,7 @@
 	import { replyOutcome } from "#lib/utils/permissionReply.ts";
 	import { throttleTrailing } from "#lib/utils/throttleTrailing.ts";
 	import { MediaQuery } from "svelte/reactivity";
-	import { browser } from "$app/environment";
+	import { browser } from "$app/env";
 	import { goto } from "$app/navigation";
 	import type {
 		ElicitationAction,
@@ -96,7 +96,7 @@
 	import { FIRST_TURN_SUBAGENT } from "#lib/utils/firstTurnSubagent.ts";
 	import { FirstTurnTracker } from "#lib/utils/firstTurnTracker.svelte.ts";
 	import { error as errorToast } from "#lib/stores/errors.ts";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { page } from "$app/state";
 	import { uploadComposerFiles } from "#lib/utils/composerFiles.ts";
 	import { keepReportedUsage } from "#lib/utils/agentUsage.ts";
@@ -1939,7 +1939,7 @@
 			newAgentDialogOpen = false;
 			if (createdInto) {
 				void goto(`${base}/code?device=${deviceId}&ws=${createdInto.id}&agent=${created.id}`, {
-					keepFocus: true,
+					reset: false,
 				});
 			}
 		}}
@@ -1967,7 +1967,7 @@
 		onclose={() => (handoffFor = null)}
 		onhandoff={(result) => {
 			const dest = `${base}/code?device=${result.deviceId}&ws=${result.agent.workspaceId}&agent=${result.agent.id}`;
-			void goto(dest, { keepFocus: true });
+			void goto(dest, { reset: false });
 		}}
 	/>
 {/if}

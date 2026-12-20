@@ -8,7 +8,7 @@
 	own rules are never listed.
 -->
 <script lang="ts">
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import { untrack } from "svelte";
 	import Modal from "#lib/components/Modal.svelte";

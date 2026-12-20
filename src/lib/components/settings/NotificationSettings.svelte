@@ -12,7 +12,7 @@
 	import SkeletonFormRow from "#lib/components/skeleton/SkeletonFormRow.svelte";
 	import * as s from "#lib/components/overlay/styles.ts";
 	import { onMount } from "svelte";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import Switch from "#lib/components/Switch.svelte";
 	import { m } from "#lib/paraglide/messages.js";
 	import Rich from "#lib/i18n/Rich.svelte";

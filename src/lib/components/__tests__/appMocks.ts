@@ -76,10 +76,13 @@ vi.mock("$app/state", () => ({
 	updated: { current: false, check: async () => false },
 }));
 
-vi.mock("$app/paths", () => ({
+vi.mock("#lib/utils/base.ts", () => ({
 	get base() {
 		return paths.base;
 	},
+}));
+
+vi.mock("$app/paths", () => ({
 	get assets() {
 		return paths.assets;
 	},
@@ -89,7 +92,7 @@ vi.mock("$app/paths", () => ({
 
 vi.mock("$app/navigation", () => navigation);
 
-vi.mock("$app/environment", () => ({
+vi.mock("$app/env", () => ({
 	get browser() {
 		return environment.browser;
 	},

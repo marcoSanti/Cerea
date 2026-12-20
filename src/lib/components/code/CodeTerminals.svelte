@@ -12,7 +12,7 @@
 	import LucideRefreshCw from "~icons/lucide/refresh-cw";
 	import LucideTriangleAlert from "~icons/lucide/triangle-alert";
 	import CodeTerminal from "./CodeTerminal.svelte";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import {
 		listWorkspaceTerminals,
 		openTerminal as apiOpenTerminal,

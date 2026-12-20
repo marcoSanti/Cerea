@@ -1,4 +1,4 @@
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 import { OIDConfig } from "#lib/server/auth.ts";
 import { config } from "#lib/server/config.ts";
 

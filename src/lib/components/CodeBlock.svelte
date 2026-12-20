@@ -18,7 +18,7 @@
 	import { chatRunKey } from "#lib/utils/execution/keys.ts";
 	import { getRunsStore, type RunState } from "#lib/utils/execution/runs.svelte.ts";
 	import { isCodeExecutionDisabled } from "#lib/utils/execution/codeExecutionDisabled.ts";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { getMessageRunContext } from "#lib/utils/execution/messageContext.ts";
 	import {
 		describeRunFiles,

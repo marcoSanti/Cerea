@@ -19,7 +19,7 @@
  * client that does not know `signedIn` behaves exactly as before.
  */
 import type { RequestHandler } from "@sveltejs/kit";
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 import { codeAgentsEnabled } from "#lib/server/codeEnabled.ts";
 import { superjsonResponse } from "#lib/server/api/utils/superjsonResponse.ts";
 import { authTimeFresh, freshUntil } from "#lib/server/code/stepUp.ts";

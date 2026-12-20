@@ -23,7 +23,7 @@
 <script lang="ts">
 	import { m } from "#lib/paraglide/messages.js";
 	import { page } from "$app/state";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import type { LayoutData } from "../../../routes/$types";
 
 	import ModelsManager from "#lib/components/models/ModelsManager.svelte";

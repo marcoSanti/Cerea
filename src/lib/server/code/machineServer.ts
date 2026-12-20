@@ -18,7 +18,7 @@
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocketServer } from "ws";
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 import { MACHINE_PATH, MACHINE_PROTOCOL, TERMINAL_PATH } from "#lib/types/machineProtocol.ts";
 import { authenticateMachineRequest } from "#lib/server/code/machineAuth.ts";
 import { acceptMachineConnection } from "#lib/server/code/machines.ts";

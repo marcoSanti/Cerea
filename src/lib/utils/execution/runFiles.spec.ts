@@ -18,7 +18,7 @@ vi.mock("#lib/utils/execution/runtime.ts", () => ({
 	getExecutionSession: () => sessionMock,
 }));
 
-vi.mock("$app/paths", () => ({ base: "" }));
+vi.mock("#lib/utils/base.ts", () => ({ base: "" }));
 
 import { uploadRunFiles, recordRunFiles, uploadAndDescribe, retryFileUpload } from "./runFiles";
 import { cacheFileBytes, clearFileByteCache, runFileName } from "./fileIdentity";

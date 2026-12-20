@@ -7,7 +7,7 @@
  * for a much longer window; when the page comes back the run restarts from the
  * start and posts its result as usual.
  */
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 
 /**
  * Tell the server the page is pausing (or coming back). `sendBeacon` survives

@@ -5,7 +5,7 @@
 -->
 <script lang="ts">
 	import { goto } from "$app/navigation";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import LucideLaptop from "~icons/lucide/laptop";
 	import PairDeviceDialog from "./PairDeviceDialog.svelte";
@@ -18,7 +18,7 @@
 	function paired(device: CodeDeviceView) {
 		pairing = false;
 		void refreshCodeDevices();
-		void goto(`${base}/code?device=${device.id}`, { keepFocus: true });
+		void goto(`${base}/code?device=${device.id}`, { reset: false });
 	}
 </script>
 

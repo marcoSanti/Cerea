@@ -11,8 +11,8 @@ import { m } from "#lib/paraglide/messages.js";
  */
 
 import { writable } from "svelte/store";
-import { base } from "$app/paths";
-import { browser } from "$app/environment";
+import { base } from "#lib/utils/base.ts";
+import { browser } from "$app/env";
 import type { MCPServer, ServerStatus, MCPTool } from "#lib/types/Tool.ts";
 
 // Store for base servers

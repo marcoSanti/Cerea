@@ -1,3 +1,8 @@
+import adapterNode from "@sveltejs/adapter-node";
+import adapterStatic from "@sveltejs/adapter-static";
+import { vitePreprocess } from "@sveltejs/vite-plugin-svelte";
+import dotenv from "dotenv";
+import { execSync } from "child_process";
 import { paraglideVitePlugin } from "@inlang/paraglide-js";
 import { sveltekit } from "@sveltejs/kit/vite";
 import tailwindcss from "@tailwindcss/vite";
@@ -8,9 +13,36 @@ import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vitest/config";
 import { config } from "dotenv";
 import { readFileSync } from "fs";
+import { fileURLToPath } from "url";
 
 config({ path: "./.env.local" });
 config({ path: "./.env" });
+
+// SvelteKit 3 backs `$env/dynamic/*` with variables declared in `src/env.ts`, but Cerea's settings
+// are an open set read from the process environment. These shims keep the old contract (see
+// src/lib/server/env/dynamicPrivate.ts). A pre-plugin is needed: SvelteKit aliases `$env` to its
+// own runtime, which takes precedence over a `resolve.alias` of ours. Tests that `vi.mock` these ids keep working, because the mock
+// is registered against the resolved file.
+function dynamicEnvShims() {
+	const shims: Record<string, string> = {
+		"$env/dynamic/private": fileURLToPath(
+			new URL("./src/lib/server/env/dynamicPrivate.ts", import.meta.url)
+		),
+		"$env/dynamic/public": fileURLToPath(
+			new URL("./src/lib/server/env/dynamicPublic.ts", import.meta.url)
+		),
+	};
+	return {
+		name: "cerea-dynamic-env-shims",
+		enforce: "pre" as const,
+		resolveId(id: string) {
+			if (shims[id]) return shims[id];
+			// SvelteKit's `$env` alias has usually rewritten the id by the time this runs.
+			const kit = id.match(/[\\/]runtime[\\/]env[\\/]dynamic[\\/](private|public)(?:\.js)?$/);
+			return kit ? shims[`$env/dynamic/${kit[1]}`] : undefined;
+		},
+	};
+}
 
 // used to load fonts server side for thumbnail generation
 function loadTTFAsArrayBuffer() {
@@ -210,12 +242,32 @@ const clientTestDeps = [
 	"zod",
 ];
 
+dotenv.config({ path: "./.env.local", override: true });
+dotenv.config({ path: "./.env" });
+
+const useStatic = process.env.ADAPTER === "static";
+
+function getCurrentCommitSHA() {
+	try {
+		return execSync("git rev-parse HEAD").toString();
+	} catch (error) {
+		console.error("Error getting current commit SHA:", error);
+
+		return "unknown";
+	}
+}
+
+process.env.PUBLIC_VERSION ??= process.env.npm_package_version;
+process.env.PUBLIC_COMMIT_SHA ??= getCurrentCommitSHA();
+process.env.PUBLIC_APP_ASSETS ??= "chatui";
+
 export default defineConfig({
 	define: {
 		// The release version, from package.json at build time: the runtime env of
 		// the image does not carry it (PUBLIC_VERSION is only set under `npm run`).
 		// The last Cerea version that changed galopin (agent/LAST_CHANGED, kept by
 		// scripts/release/galopin-last-changed.sh): what a computer is compared with.
+		__APP_BASE__: JSON.stringify(process.env.APP_BASE || ""),
 		__GALOPIN_LAST_CHANGED__: JSON.stringify(
 			readFileSync(new URL("./agent/LAST_CHANGED", import.meta.url), "utf8").trim()
 		),
@@ -224,15 +276,36 @@ export default defineConfig({
 		),
 	},
 	plugins: [
+		dynamicEnvShims(),
 		// Compiles messages/{locale}.json into typed message functions before anything
 		// imports them, in dev and in build. The options live in
 		// project.inlang/paraglide.config.ts, shared with the `i18n:*` scripts.
 		paraglideVitePlugin({ project: "./project.inlang" }),
 		tailwindcss(),
-		sveltekit(),
-		Icons({
-			compiler: "svelte",
+		sveltekit({
+			// Consult https://kit.svelte.dev/docs/integrations#preprocessors
+			// for more information about preprocessors
+			preprocess: vitePreprocess(),
+
+			adapter: useStatic ? adapterStatic({ fallback: "index.html", strict: false }) : adapterNode(),
+			paths: { base: process.env.APP_BASE || "", relative: false },
+			csrf: {
+				// handled in hooks.server.ts, because we can have multiple valid origins
+				trustedOrigins: ["*"],
+			},
+			csp: {
+				directives: {
+					...(process.env.ALLOW_IFRAME === "true"
+						? {}
+						: { "frame-ancestors": ["https://huggingface.co"] }),
+				},
+			},
+			// An open tab keeps running the client it loaded; polling lets it
+			// notice a deploy, and the root layout then makes its next navigation
+			// a full load, so fixes reach tabs left open across an upgrade.
+			version: { pollInterval: 5 * 60 * 1000 },
 		}),
+		Icons({ compiler: "svelte" }),
 		loadTTFAsArrayBuffer(),
 		machineLinkDevUpgrade(),
 	],

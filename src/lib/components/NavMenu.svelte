@@ -56,7 +56,7 @@
 	would leave it in the other.
 -->
 <script lang="ts">
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { page } from "$app/state";
 
 	import Logo from "#lib/components/icons/Logo.svelte";

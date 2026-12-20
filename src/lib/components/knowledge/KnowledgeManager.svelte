@@ -17,7 +17,7 @@
 	import SkeletonCard from "#lib/components/skeleton/SkeletonCard.svelte";
 	import SkeletonRows from "#lib/components/skeleton/SkeletonRows.svelte";
 	import { onMount, untrack } from "svelte";
-	import { base as appBase } from "$app/paths";
+	import { base as appBase } from "#lib/utils/base.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import { formatNumber } from "#lib/i18n/format.ts";
 	import FileDrop from "#lib/components/FileDrop.svelte";

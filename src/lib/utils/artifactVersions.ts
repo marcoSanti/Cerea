@@ -1,4 +1,4 @@
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 
 /** What "Delete older versions" answered. Counts only. */
 export interface DeleteOlderResult {

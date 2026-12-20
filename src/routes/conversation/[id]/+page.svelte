@@ -10,7 +10,8 @@
 		currentDeviceLocation,
 		requestDeviceLocation,
 	} from "#lib/utils/deviceLocation.ts";
-	import { beforeNavigate, replaceState } from "$app/navigation";
+
+	import { beforeNavigate, goto } from "$app/navigation";
 	import {
 		chatDraftKey,
 		keepUnsentSendAsDraft,
@@ -19,7 +20,7 @@
 	import { UrlDependency } from "#lib/types/UrlDependency.ts";
 	import { safeInvalidate } from "#lib/utils/safeInvalidate.ts";
 	import { PARENT_NOT_FOUND_MESSAGE } from "#lib/utils/sendRefusals.ts";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { ERROR_MESSAGES, error } from "#lib/stores/errors.ts";
 	import { keepChat, markAbandonedFirstChat } from "#lib/stores/abandonedChat.ts";
 	import { findCurrentModel } from "#lib/utils/models.ts";
@@ -39,7 +40,7 @@
 	import { consumeMessageUpdates } from "#lib/utils/consumeMessageUpdates.ts";
 	import { v4 } from "uuid";
 	import { useSettingsStore } from "#lib/stores/settings.ts";
-	import { browser } from "$app/environment";
+	import { browser } from "$app/env";
 	import { reattachStream } from "#lib/utils/reattachStream.ts";
 	import type { TreeNode, TreeId } from "#lib/utils/tree/tree.d.ts";
 	import "katex/dist/katex.min.css";
@@ -139,7 +140,6 @@
 		if (initialRun) {
 			if (!msgId && page.url.searchParams.get("leafId")) {
 				msgId = page.url.searchParams.get("leafId") as string;
-				page.url.searchParams.delete("leafId");
 			}
 			if (!msgId && browser && localStorage.getItem("leafId")) {
 				msgId = localStorage.getItem("leafId") as string;
@@ -815,11 +815,9 @@
 			// Clear the history entry before submitting: returning to it via
 			// Back/Forward re-runs onMount, and a lingering pendingMessage
 			// would resubmit the prompt (without files, whose nonce is spent).
-			replaceState("", {});
-			await writeMessage({
-				prompt: pendingText ?? "",
-				dictated: pendingDictated,
-			});
+			goto("", { shallow: true, replace: true });
+
+			await writeMessage({ prompt: pendingText ?? "", dictated: pendingDictated });
 		}
 
 		// Resume a generation still in flight for this conversation on load.
@@ -993,7 +991,8 @@
 		}
 	});
 
-	beforeNavigate(() => {
+	beforeNavigate(({ shallow, type }) => {
+		if (shallow && type === "goto") return;
 		if (!page.params.id) return;
 
 		// Leaving before the server accepted the send aborts it: keep its text as the draft.

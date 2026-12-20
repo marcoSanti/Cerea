@@ -16,7 +16,7 @@
 <script lang="ts">
 	import { page } from "$app/state";
 	import { m } from "#lib/paraglide/messages.js";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import LucideActivity from "~icons/lucide/activity";
 	import LucideBookOpen from "~icons/lucide/book-open";
 	import LucideDatabase from "~icons/lucide/database";

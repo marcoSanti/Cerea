@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import FileArtifactCard from "./FileArtifactCard.svelte";
 	import type { PersistedDeliverableRef } from "#lib/types/ParkedCall.ts";
 

@@ -1,20 +1,12 @@
 {
-	"extends": "./.svelte-kit/tsconfig.json",
+	"extends": "$app/tsconfig",
 	"compilerOptions": {
-		// tests/ runs under node --experimental-strip-types, which requires explicit .ts
-		// extensions. Safe because the generated config sets noEmit.
-		"allowImportingTsExtensions": true,
-		"allowJs": true,
-		"checkJs": true,
-		"esModuleInterop": true,
-		"forceConsistentCasingInFileNames": true,
-		"resolveJsonModule": true,
-		"skipLibCheck": true,
 		"sourceMap": true,
 		"strict": true,
 		"target": "ES2018"
 	},
-	"exclude": ["vite.config.ts"]
+	"include": ["src", "tests"],
+	"exclude": ["vite.config.ts", "src/service-worker.ts"]
 	// Path aliases are handled by https://kit.svelte.dev/docs/configuration#alias
 	//
 	// If you want to overwrite includes/excludes, make sure to copy over the relevant includes/excludes

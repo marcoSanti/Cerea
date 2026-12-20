@@ -5,7 +5,7 @@
  * for the browser by stubbing these globals.
  */
 
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 import { m } from "#lib/paraglide/messages.js";
 
 export type PushSupport =

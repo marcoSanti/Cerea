@@ -10,7 +10,7 @@
  * the module exports a no-op API so imports never crash during SSR.
  */
 
-import { browser } from "$app/environment";
+import { browser } from "$app/env";
 
 // Empty on the server: every access below is guarded by `browser`, so nothing is
 // ever stored there and no request can see another's files.

@@ -30,7 +30,7 @@
 	 * The list, search and layout are `ModelPickerDialog` (shared with /code's
 	 * "More models"); this file is only the business logic behind a pick.
 	 */
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { page } from "$app/state";
 	import ModelPickerDialog from "#lib/components/ModelPickerDialog.svelte";
 	import { error } from "#lib/stores/errors.ts";

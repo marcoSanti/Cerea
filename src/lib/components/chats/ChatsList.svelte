@@ -21,7 +21,7 @@
 <script lang="ts">
 	import { m } from "#lib/paraglide/messages.js";
 	import { onMount, tick, untrack } from "svelte";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { page } from "$app/state";
 	import { handleResponse, useAPIClient } from "#lib/APIClient.ts";
 	import { MAX_TITLE_QUERY_LENGTH } from "#lib/constants/pagination.ts";

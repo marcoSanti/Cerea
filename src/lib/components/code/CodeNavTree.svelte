@@ -28,7 +28,7 @@
 	import { m } from "#lib/paraglide/messages.js";
 	import { onMount, untrack } from "svelte";
 	import { page } from "$app/state";
-	import { base } from "$app/paths";
+	import { base } from "#lib/utils/base.ts";
 	import { goto } from "$app/navigation";
 	import { DropdownMenu } from "bits-ui";
 	import RowMenu, { MENU_ITEM, MENU_ITEM_DANGER } from "./RowMenu.svelte";
@@ -471,7 +471,7 @@
 		void refreshCodeDevices();
 		dropCachedTree(id);
 		if (selectedDeviceId === id) {
-			void goto(`${base}/code`, { keepFocus: true });
+			void goto(`${base}/code`, { reset: false });
 		}
 	}
 
@@ -487,7 +487,7 @@
 		forgetTranscript(transcriptKey(device.id, agent.id));
 		dropCachedAgent(device.id, agent.id);
 		if (selectedDeviceId === device.id && selectedAgentId === agent.id) {
-			void goto(`${base}/code?device=${device.id}&ws=${agent.workspaceId}`, { keepFocus: true });
+			void goto(`${base}/code?device=${device.id}&ws=${agent.workspaceId}`, { reset: false });
 		}
 		await reloadDevice(device.id);
 	}
@@ -502,7 +502,7 @@
 		forgetTranscript(transcriptKey(device.id, agent.id));
 		dropCachedAgent(device.id, agent.id);
 		if (selectedDeviceId === device.id && selectedAgentId === agent.id) {
-			void goto(`${base}/code?device=${device.id}&ws=${agent.workspaceId}`, { keepFocus: true });
+			void goto(`${base}/code?device=${device.id}&ws=${agent.workspaceId}`, { reset: false });
 		}
 		await reloadDevice(device.id);
 	}
@@ -523,7 +523,7 @@
 	) {
 		await archiveWorkspace(device.id, workspace.id, removeWorktree ? { removeWorktree: true } : {});
 		if (addressOnWorkspace(device.id, workspace.id)) {
-			void goto(`${base}/code?device=${device.id}`, { keepFocus: true });
+			void goto(`${base}/code?device=${device.id}`, { reset: false });
 		}
 		await reloadDevice(device.id);
 	}
@@ -532,7 +532,7 @@
 		pairingOpen = false;
 		void refreshCodeDevices();
 		void reloadDevice(device.id);
-		void goto(`${base}/code?device=${device.id}`, { keepFocus: true });
+		void goto(`${base}/code?device=${device.id}`, { reset: false });
 	}
 
 	function row(active: boolean, holdsSelection = false, device = false): string {
@@ -1426,7 +1426,7 @@
 			workspaceDialogFor = null;
 			if (id) {
 				void reloadDevice(id);
-				void goto(`${base}/code?device=${id}&ws=${workspace.id}`, { keepFocus: true });
+				void goto(`${base}/code?device=${id}&ws=${workspace.id}`, { reset: false });
 			}
 		}}
 	/>
@@ -1455,7 +1455,7 @@
 			if (deviceId) {
 				void reloadDevice(deviceId);
 				void goto(`${base}/code?device=${deviceId}&ws=${workspaceId}&agent=${agent.id}`, {
-					keepFocus: true,
+					reset: false,
 				});
 			}
 		}}
@@ -1557,7 +1557,7 @@
 			const deviceId = dialogDevice.id;
 			worktreeFor = null;
 			void reloadDevice(deviceId);
-			void goto(`${base}/code?device=${deviceId}&ws=${workspace.id}`, { keepFocus: true });
+			void goto(`${base}/code?device=${deviceId}&ws=${workspace.id}`, { reset: false });
 		}}
 	/>
 {/if}

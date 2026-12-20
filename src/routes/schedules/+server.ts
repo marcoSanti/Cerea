@@ -1,5 +1,5 @@
 import { redirect } from "@sveltejs/kit";
-import { base } from "$app/paths";
+import { base } from "#lib/utils/base.ts";
 import { legacySchedulesTarget } from "#lib/utils/toolsSections.ts";
 import type { RequestHandler } from "./$types";
 
