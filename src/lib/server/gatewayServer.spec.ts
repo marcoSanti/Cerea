@@ -84,12 +84,14 @@ describe("gateway calls and the request id", () => {
 			{ requestId: "req-5" }
 		);
 		const init = (fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1];
-		expect(new Headers(init.headers).get("x-request-id")).toBe("req-5");
+		const sent = new Headers(init.headers).get("x-request-id");
+		expect(sent).toMatch(/^req-5\.[0-9a-f]{6}$/);
 		expect(failure).toMatchObject({
 			name: "GatewayCallFailed",
 			status: 429,
 			code: "quota_exceeded",
 			pystinoRequestId: "pys-42",
+			requestIdSent: sent,
 		});
 	});
 });

@@ -60,6 +60,14 @@ export const endpointOAIParametersSchema = z.object({
 	streamingSupported: z.boolean().default(true),
 });
 
+/** True when `baseURL` is the gateway (`OPENAI_BASE_URL`, trailing slashes ignored) or under it. */
+function isGatewayBase(baseURL: string): boolean {
+	const gateway = config.OPENAI_BASE_URL?.trim().replace(/\/+$/, "");
+	if (!gateway) return false;
+	const base = baseURL.replace(/\/+$/, "");
+	return base === gateway || base.startsWith(`${gateway}/`);
+}
+
 export async function endpointOai(
 	input: z.input<typeof endpointOAIParametersSchema>
 ): Promise<Endpoint> {
@@ -88,7 +96,11 @@ export async function endpointOai(
 
 	// Custom fetch wrapper to capture response headers for router metadata
 	const customFetch = async (url: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-		const response = await gatewayFetch(url, withoutContentLength(init));
+		// The request id is for the gateway; an endpoint elsewhere gets a plain fetch.
+		const response = await (isGatewayBase(baseURL) ? gatewayFetch : fetch)(
+			url,
+			withoutContentLength(init)
+		);
 
 		// Capture router headers if present (fallback for non-streaming)
 		const routeHeader = response.headers.get("X-Router-Route");

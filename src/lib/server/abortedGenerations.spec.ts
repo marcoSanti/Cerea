@@ -1,11 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import { collections, ready } from "#lib/server/database.ts";
-import {
-	ABORT_CURSOR_MARGIN_MS,
-	ABORT_KEEP_MS,
-	AbortedGenerations,
-} from "#lib/server/abortedGenerations.ts";
+import { ABORT_KEEP_MS, AbortedGenerations } from "#lib/server/abortedGenerations.ts";
 
 beforeAll(async () => {
 	await ready;
@@ -62,46 +58,53 @@ describe("AbortedGenerations", { concurrent: false }, () => {
 		expect(tracker.getAbortTime(conversationId.toString())).toEqual(at);
 	});
 
-	it("reads the whole collection once, then only rows changed since the newest seen", async () => {
-		const old = new Date(Date.now() - 20_000);
-		const oldId = new ObjectId();
-		await collections.abortedGenerations.insertOne({
-			_id: new ObjectId(),
-			conversationId: oldId,
-			createdAt: old,
-			updatedAt: old,
-		});
+	it("asks only for rows written within the keep window", async () => {
+		const clock = Date.now();
 		const find = vi.spyOn(collections.abortedGenerations, "find");
-		const tracker = await make();
-		expect(find).toHaveBeenLastCalledWith({});
-		expect(tracker.getAbortTime(oldId.toString())).toEqual(old);
-
+		const tracker = await make(() => clock);
 		await tracker.poll();
-		const filter = find.mock.calls.at(-1)?.[0] as { updatedAt: { $gte: Date } };
-		expect(filter.updatedAt.$gte).toEqual(new Date(old.getTime() - ABORT_CURSOR_MARGIN_MS));
+		const filter = find.mock.calls.at(-1)?.[0] as { $or: Array<{ updatedAt?: { $gte: Date } }> };
+		expect(filter.$or[0].updatedAt?.$gte).toEqual(new Date(clock - ABORT_KEEP_MS));
 	});
 
-	it("does not miss a row from a process whose clock runs a few seconds behind", async () => {
+	async function insertAt(at: Date) {
+		const conversationId = new ObjectId();
+		await collections.abortedGenerations.insertOne({
+			_id: new ObjectId(),
+			conversationId,
+			createdAt: at,
+			updatedAt: at,
+		});
+		return conversationId.toString();
+	}
+
+	it("does not miss a row from a process whose clock runs behind", async () => {
 		const tracker = await make();
-		const newer = new Date();
-		const first = new ObjectId();
-		await collections.abortedGenerations.insertOne({
-			_id: new ObjectId(),
-			conversationId: first,
-			createdAt: newer,
-			updatedAt: newer,
-		});
+		await insertAt(new Date());
 		await tracker.poll();
-		const behind = new Date(newer.getTime() - 3_000);
-		const second = new ObjectId();
-		await collections.abortedGenerations.insertOne({
-			_id: new ObjectId(),
-			conversationId: second,
-			createdAt: behind,
-			updatedAt: behind,
-		});
+		const behind = await insertAt(new Date(Date.now() - 30_000));
 		await tracker.poll();
-		expect(tracker.getAbortTime(second.toString())).toEqual(behind);
+		expect(tracker.getAbortTime(behind)).toBeDefined();
+	});
+
+	it("does not miss later stops after a row from a process whose clock runs ahead", async () => {
+		const tracker = await make();
+		// An hour ahead: with a cursor this would have moved it into the future.
+		const ahead = await insertAt(new Date(Date.now() + 3_600_000));
+		await tracker.poll();
+		expect(tracker.getAbortTime(ahead)).toBeDefined();
+		const later = await insertAt(new Date());
+		await tracker.poll();
+		expect(tracker.getAbortTime(later)).toBeDefined();
+	});
+
+	it("sees a row again on every poll without changing what it holds", async () => {
+		const tracker = await make();
+		const id = await insertAt(new Date());
+		await tracker.poll();
+		const first = tracker.getAbortTime(id);
+		await tracker.poll();
+		expect(tracker.getAbortTime(id)).toEqual(first);
 	});
 
 	it("falls back to createdAt for a row with no updatedAt", async () => {

@@ -24,7 +24,9 @@ export class GatewayCallFailed extends Error {
 		/** The gateway's error `code` (e.g. `quota_exceeded`), when the body had one. */
 		readonly code?: string,
 		/** The gateway's own id for the failed call (`x-pystino-request-id`), for the log. */
-		readonly pystinoRequestId?: string
+		readonly pystinoRequestId?: string,
+		/** The `x-request-id` Cerea sent on this call (unique per call), for the log. */
+		readonly requestIdSent?: string
 	) {
 		super(message);
 		this.name = "GatewayCallFailed";
@@ -118,7 +120,8 @@ async function call<T>(
 			response.status,
 			detail,
 			code,
-			pystinoRequestIdOf(response).pystinoRequestId
+			pystinoRequestIdOf(response).pystinoRequestId,
+			pystinoRequestIdOf(response).requestIdSent
 		);
 	}
 	try {

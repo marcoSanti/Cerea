@@ -5,20 +5,13 @@ import { collections } from "#lib/server/database.ts";
 import { onExit } from "./exitHandler";
 
 /** How often aborts written by other processes are looked for. */
-export const ABORT_POLL_MS = 1000;
-/**
- * A poll asks for rows changed since the newest one already seen, less this
- * margin: the rows' `updatedAt` is the writing process's own clock, and a
- * process whose clock runs behind would otherwise write a row "in the past" of
- * the cursor and never be seen. The rows are few and the map update is
- * idempotent, so the overlap costs nothing.
- */
-export const ABORT_CURSOR_MARGIN_MS = 10_000;
+export const ABORT_POLL_MS = 500;
 /**
  * How long an abort stays in memory: the rows expire 30 s after their last
  * write (the TTL index on `updatedAt`) and Mongo sweeps once a minute, so a row
  * can live about 90 s. An entry does not outlive that, and a long-lived process
- * does not accumulate one entry per conversation ever stopped.
+ * does not accumulate one entry per conversation ever stopped. A poll asks for
+ * exactly the rows this recent, so the two agree.
  */
 export const ABORT_KEEP_MS = 90_000;
 
@@ -35,15 +28,16 @@ export interface AbortedGenerationsOptions {
  * itself with `noteAbort`, so its own generation sees the stop on the very next
  * check, with no database round trip in between. A stop that lands on another
  * process only exists as a row in `abortedGenerations`: a poll reads the rows
- * changed since it last looked (the `updatedAt` index), not the whole
- * collection every half second as it used to.
+ * written in the last {@link ABORT_KEEP_MS} (the `updatedAt` index; the
+ * collection only holds about that much), not a cursor of the newest row seen:
+ * a cursor moved by a writer whose clock runs ahead would sit in the future and
+ * hide every later stop. The map update is idempotent, so a row seen again
+ * changes nothing.
  */
 export class AbortedGenerations {
 	private static instance: AbortedGenerations;
 
 	private readonly aborted = new Map<string, Date>();
-	/** The newest `updatedAt` seen in the collection; null until the first full read. */
-	private cursor: Date | null = null;
 	private inflight: Promise<void> | null = null;
 	private readonly timer: ReturnType<typeof setInterval>;
 	private readonly now: () => number;
@@ -93,18 +87,19 @@ export class AbortedGenerations {
 
 	private async look(): Promise<void> {
 		try {
-			const filter = this.cursor
-				? { updatedAt: { $gte: new Date(this.cursor.getTime() - ABORT_CURSOR_MARGIN_MS) } }
-				: {};
-			const rows = await collections.abortedGenerations.find(filter).toArray();
+			const since = new Date(this.now() - ABORT_KEEP_MS);
+			const rows = await collections.abortedGenerations
+				// A row with no `updatedAt` (an old one) is dated by `createdAt`.
+				.find({
+					$or: [
+						{ updatedAt: { $gte: since } },
+						{ updatedAt: { $exists: false }, createdAt: { $gte: since } },
+					],
+				})
+				.toArray();
 			for (const row of rows) {
-				const at = row.updatedAt ?? row.createdAt;
-				this.noteAbort(row.conversationId.toString(), at);
-				if (!this.cursor || at > this.cursor) this.cursor = at;
+				this.noteAbort(row.conversationId.toString(), row.updatedAt ?? row.createdAt);
 			}
-			// A first read of an empty collection still has to move the cursor on, or the
-			// next poll would ask for everything again.
-			this.cursor ??= new Date(this.now());
 			this.prune();
 		} catch (err) {
 			logger.error(err, "Error updating aborted generations list");
