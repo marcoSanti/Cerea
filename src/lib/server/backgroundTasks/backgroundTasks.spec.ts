@@ -190,7 +190,7 @@ async function until(check: () => Promise<boolean>, ms = 5_000) {
  * The wake row is written after the task row settles, so a test that has waited for the task state
  * waits here for the wake too, instead of reading it once and racing the write.
  */
-const wakeOf = async (conversationId: string) => {
+const wakeOf = async (conversationId: ObjectId) => {
 	let wake = await collections.chatWakes.findOne({ conversationId });
 	await until(async () => {
 		wake = await collections.chatWakes.findOne({ conversationId });
