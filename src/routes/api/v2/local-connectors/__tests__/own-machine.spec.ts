@@ -1,9 +1,10 @@
 /**
- * The desktop app pairs its own galopin without a second approval (appPairing.ts, ADR 0138). The
- * real route, the real machine link and real Mongo; the machine is a fake over a real WebSocket.
- * Each rule has a test that fails without its guard: the session, the machine id the app named,
- * single use, expiry, the deployment's switch, and that a computer the app did not name still
- * waits for the person's own Confirm.
+ * The desktop app's own-machine call (appPairing.ts, ADR 0138). A connectors machine now pairs
+ * itself at its first hello, so the app's record no longer decides anything: it is used up by that
+ * hello, and the call still pairs a row that was waiting from before. The real route, the real
+ * machine link and real Mongo; the machine is a fake over a real WebSocket. Rules: the session,
+ * the deployment's switch, the sign-in's age, and that a coding-agent computer still waits for the
+ * person's own Confirm.
  */
 import { vi } from "vitest";
 
@@ -146,31 +147,30 @@ describe("the desktop app's own pairing", () => {
 		expect(row?.pairedAt).toBeInstanceOf(Date);
 	});
 
-	it("is single use: the same machine id reconnecting later is not paired again after a revoke", async () => {
+	it("uses the expectation up at the machine's first hello", async () => {
 		await ask({ machineId: principal.machineId });
+		expect(await collections.codeAppPairings.countDocuments({})).toBe(1);
 		await connectors().hello();
 		expect(await collections.codeAppPairings.countDocuments({})).toBe(0);
-		// A second computer with the same id (the row is gone) arrives pending: the record was used up.
-		await collections.codeDevices.deleteMany({ machineId: principal.machineId });
-		const again = await connectors().hello();
-		expect(again.status).toBe("pending");
 	});
 
-	it("does not pair a computer the app did not name (a device-code phish stays pending)", async () => {
+	it("no longer decides anything: a connectors computer the app did not name arrives paired too", async () => {
 		await ask({ machineId: randomUUID() });
 		const { status } = await connectors().hello();
-		expect(status).toBe("pending");
+		expect(status).toBe("paired");
 	});
 
-	it("does not pair a machine of another user", async () => {
+	it("pairs a connectors computer with no expectation at all, and another user's record changes nothing", async () => {
 		const other = await createTestUser();
 		await freshSignIn(other);
 		await ask({ machineId: principal.machineId }, other);
 		const { status } = await connectors().hello();
-		expect(status).toBe("pending");
+		expect(status).toBe("paired");
+		// Only the record of the user who connected is used up.
+		expect(await collections.codeAppPairings.countDocuments({})).toBe(1);
 	});
 
-	it("expires: after ten minutes the machine waits for the person's Confirm", async () => {
+	it("an expired expectation is not consumable, and the machine is paired anyway", async () => {
 		await ask({ machineId: principal.machineId });
 		await collections.codeAppPairings.updateOne(
 			{ machineId: principal.machineId },
@@ -183,7 +183,7 @@ describe("the desktop app's own pairing", () => {
 			{ $set: { expiresAt: new Date(Date.now() - 1000) } }
 		);
 		const { status } = await connectors().hello();
-		expect(status).toBe("pending");
+		expect(status).toBe("paired");
 		expect(APP_PAIRING_TTL_MS).toBe(10 * 60_000);
 	});
 
@@ -193,10 +193,15 @@ describe("the desktop app's own pairing", () => {
 		expect(status).toBe("pending");
 	});
 
-	it("confirms the row of a machine that connected first", async () => {
+	it("pairs the legacy pending row of a machine that connected first", async () => {
 		const m = connectors();
 		const { status } = await m.hello();
-		expect(status).toBe("pending");
+		expect(status).toBe("paired");
+		// The row an older Cerea left waiting.
+		await collections.codeDevices.updateOne(
+			{ machineId: principal.machineId },
+			{ $set: { status: "pending" }, $unset: { pairedAt: "" } }
+		);
 		const res = await ask({ machineId: principal.machineId });
 		expect(await res.json()).toEqual({ paired: true });
 		await m.waitForPaired();

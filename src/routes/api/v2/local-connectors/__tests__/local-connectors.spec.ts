@@ -165,20 +165,19 @@ function connectorsMachine(servers: FakeMcpServer[] = [notes], authorizationUrl?
 	return machine;
 }
 
-async function pair(machine: FakeMachine, owner: TestUser = user): Promise<string> {
+/** A connectors machine pairs itself at its first hello: there is nothing to confirm. */
+async function pair(machine: FakeMachine, _owner: TestUser = user): Promise<string> {
 	const { deviceId, status } = await machine.hello();
-	expect(status).toBe("pending");
-	const res = await testRequest(machinePATCH, {
-		method: "PATCH",
-		path: `/api/v2/local-connectors/machines/${deviceId}`,
-		headers: { "content-type": "application/json" },
-		body: JSON.stringify({ action: "confirm" }),
-		locals: owner.locals,
-		params: { id: deviceId },
-	});
-	expect(res.status).toBe(200);
-	await machine.waitForPaired();
+	expect(status).toBe("paired");
 	return deviceId;
+}
+
+/** The row an older Cerea left behind: a connectors machine still waiting for its Approve. */
+async function leavePending(deviceId: string): Promise<void> {
+	await collections.codeDevices.updateOne(
+		{ _id: new ObjectId(deviceId) },
+		{ $set: { status: "pending" }, $unset: { pairedAt: "" } }
+	);
 }
 
 const urlOf = (deviceId: string, server = "notes", owner: TestUser = user) =>
@@ -523,15 +522,12 @@ describe("the Agents panel never sees a connectors machine", () => {
 		const machine = connectorsMachine();
 		const { deviceId } = await machine.hello();
 		expect((await listDevices(user.locals)).map((d) => d.id)).not.toContain(deviceId);
-		await collections.codeDevices.updateOne(
-			{ _id: new ObjectId(deviceId) },
-			{ $set: { status: "paired", pairedAt: new Date() } }
-		);
-		expect((await listDevices(user.locals)).map((d) => d.id)).not.toContain(deviceId);
 
-		// Agent ops are never routed to it: it answers every one `unsupported`, so the panel
-		// must not even ask.
+		// Agent ops are never routed to it, though it is paired: it answers every one
+		// `unsupported`, so the panel must not even ask.
 		await expect(getPairedDevice(user.locals, deviceId)).rejects.toMatchObject({ status: 404 });
+		await leavePending(deviceId);
+		expect((await listDevices(user.locals)).map((d) => d.id)).not.toContain(deviceId);
 
 		// An agent machine still lists.
 		principal = principalFor(user, "coder");
@@ -543,9 +539,10 @@ describe("the Agents panel never sees a connectors machine", () => {
 });
 
 describe("approving and revoking", () => {
-	it("approves a pending connectors machine only on a fresh sign-in", async () => {
+	it("approves a legacy pending connectors machine only on a fresh sign-in", async () => {
 		const machine = connectorsMachine();
 		const { deviceId } = await machine.hello();
+		await leavePending(deviceId);
 		await collections.sessions.updateOne(
 			{ sessionId: user.locals.sessionId },
 			{ $set: { authTime: new Date(Date.now() - 8 * 24 * 3600_000) } }
@@ -565,16 +562,16 @@ describe("approving and revoking", () => {
 		);
 	});
 
-	it("offers nothing of a pending machine, and revoking closes its link and drops its servers", async () => {
+	it("offers nothing of a legacy pending machine, and revoking closes its link and drops its servers", async () => {
 		const machine = connectorsMachine();
 		const { deviceId } = await machine.hello();
+		await leavePending(deviceId);
 		const pending = await (
 			await testRequest(listGET, { path: "/api/v2/local-connectors", locals: user.locals })
 		).json();
 		expect(pending.machines).toMatchObject([{ id: deviceId, status: "pending", servers: [] }]);
 		expect(machine.opLog.some((o) => o.op === "mcp.list")).toBe(false);
 
-		await machine.waitForPaired().catch(() => {});
 		const approved = await testRequest(machinePATCH, {
 			method: "PATCH",
 			path: `/api/v2/local-connectors/machines/${deviceId}`,
@@ -584,6 +581,7 @@ describe("approving and revoking", () => {
 			params: { id: deviceId },
 		});
 		expect(approved.status).toBe(200);
+		await machine.waitForPaired();
 
 		const revoked = await testRequest(machineDELETE, {
 			method: "DELETE",

@@ -21,6 +21,7 @@
  * - liveness (a 20s ping) and re-authorization (a 60s session/device
  *   check, closing 4403 on logout, revoke or unpair).
  */
+import { isConnectorsDevice } from "#lib/server/code/deviceMode.ts";
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import { randomUUID } from "node:crypto";
@@ -146,6 +147,7 @@ async function checkAuthorized(
 	if (!session.userId.equals(userId)) return { ok: false, message: "session/user mismatch" };
 	const device = await collections.codeDevices.findOne({ _id: deviceId, userId });
 	if (!device || device.status !== "paired") return { ok: false, message: "device not paired" };
+	if (isConnectorsDevice(device)) return { ok: false, message: "device offers connectors only" };
 	return { ok: true, userId, deviceId };
 }
 

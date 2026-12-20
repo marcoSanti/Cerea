@@ -502,6 +502,9 @@ function scheduleAuthDeadline(state: ConnectionState): void {
 	);
 }
 
+/** The ops sent to a connectors-only machine: MCP, staging a file for the browser, and its own upgrade. */
+const CONNECTORS_MACHINE_OPS = /^(mcp\.|browser\.(stage|stageShared|unstage)$|machine\.upgrade$)/;
+
 function sendRequest<TResult>(state: ConnectionState, op: OpName, args: unknown): Promise<TResult> {
 	return new Promise((resolve, reject) => {
 		const id = randomUUID();
@@ -546,6 +549,14 @@ export class MachineLink {
 		// callers that start on the server (the reviewer, pushes), which have no browser to ask.
 		if (state.status !== "paired") {
 			return Promise.reject(new OpError("unavailable", "This machine is not confirmed yet."));
+		}
+		// A connectors machine arrives paired without a Confirm, and its mode is the client's own
+		// claim: the server holds it to the ops a connectors machine answers (PROTOCOL.md §10.2), so
+		// a session, a workspace, a terminal, a file or a git op never goes to it.
+		if (state.mode === "connectors" && !CONNECTORS_MACHINE_OPS.test(op)) {
+			return Promise.reject(
+				new OpError("forbidden", "That computer only offers connectors, not coding agents.")
+			);
 		}
 		return sendRequest<TResult>(state, op, args);
 	}
@@ -1424,7 +1435,7 @@ export function acceptMachineConnection(
 				const owner = state;
 				// An unconfirmed machine's events start nothing here: no reviewer run, no token
 				// minted, no push (its own agent already refuses every op until it is paired).
-				if (owner.status === "paired")
+				if (owner.status === "paired" && owner.mode !== "connectors")
 					safely(() => observeMachineEvent(owner.principal.userId, owner.deviceId, envelope));
 				if ((!listeners || listeners.size === 0) && treeListeners.size === 0) return;
 				if (listeners) for (const listener of listeners) listener(envelope);
@@ -1608,20 +1619,31 @@ async function onHello(
 		// A known computer that was a connectors machine and now says it runs coding agents (the
 		// user added agents to the same pairing, which keeps its machine id): agent use is a new
 		// kind of trust, so its row goes back to pending and the Agents panel asks for a fresh
-		// Confirm. The connectors approval does not carry over to agents, and the row, with the
-		// user's connector switches, stays one row. A pending row stays pending. A cloud
-		// environment's machine is paired by Cerea itself and is never demoted.
+		// Confirm. A connectors machine is paired by its own first hello (no Confirm), so that
+		// pairing never carries over to agents, and the row, with the user's connector switches,
+		// stays one row. A cloud environment's machine is paired by Cerea itself and is never
+		// demoted.
 		const gainsAgents =
 			existing.status === "paired" &&
 			!existing.cloudEnvironmentId &&
 			machineMode(existing.machine) === "connectors" &&
 			machineMode(hello.machine) === "agent";
 		if (gainsAgents) status = "pending";
+		// A connectors machine that was waiting for a Confirm from before connectors machines
+		// paired themselves stops waiting. Decided on this hello's own mode, so a hello that says
+		// agent never promotes anything, whatever the row says; a pending agent row keeps its
+		// Confirm. A cloud machine is paired already.
+		const promoted =
+			existing.status === "pending" &&
+			!existing.cloudEnvironmentId &&
+			machineMode(hello.machine) === "connectors";
+		if (promoted) status = "paired";
 		await collections.codeDevices.updateOne(
 			{ _id: existing._id },
 			{
 				$set: {
 					...(gainsAgents ? { status: "pending" as const } : {}),
+					...(promoted ? { status: "paired" as const, pairedAt: now } : {}),
 					name: principal.machineName,
 					sub: principal.sub,
 					iss: principal.iss,
@@ -1667,13 +1689,14 @@ async function onHello(
 			}
 		}
 	} else {
-		// The desktop app asked, from its signed-in window, for exactly this machine (appPairing.ts):
-		// a connectors computer arrives paired, once. Anything else waits for the person's Confirm.
-		const byApp =
-			!principal.cloudEnvironmentId &&
-			machineMode(hello.machine) === "connectors" &&
-			(await consumeAppPairing(principal.userId, principal.machineId, now));
-		const arrivesPaired = !!principal.cloudEnvironmentId || byApp;
+		// A connectors computer arrives paired, with no Confirm: it can only offer local MCP servers
+		// (the server holds it to that, see MachineLink.call and deviceMode.ts). A coding-agent
+		// machine waits for the user's Confirm. A one-time record the desktop app minted for this
+		// machine (appPairing.ts) no longer decides anything; it is used up so it does not linger.
+		const connectorsOnly =
+			!principal.cloudEnvironmentId && machineMode(hello.machine) === "connectors";
+		if (connectorsOnly) await consumeAppPairing(principal.userId, principal.machineId, now);
+		const arrivesPaired = !!principal.cloudEnvironmentId || connectorsOnly;
 		const inserted = await collections.codeDevices.insertOne({
 			_id: new ObjectId(),
 			userId: principal.userId,

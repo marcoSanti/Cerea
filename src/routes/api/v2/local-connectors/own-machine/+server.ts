@@ -2,10 +2,11 @@
  * The desktop app asks Cerea to expect its own galopin (ADR 0138; appPairing.ts).
  *
  * Called by the app from its signed-in window, after galopin enrolled and before it connects.
- * It replaces the Approve click for that one computer: the person already signed in, in the app,
- * a moment ago. The user is the session's, the machine id is the one the app read from its own
- * galopin directory, and the record is single use and expires. A computer the app did not name
- * (a device-code phish) still waits for the person's own confirmation.
+ * A connectors machine now pairs itself at its first hello (machines.ts `onHello`), so this record
+ * no longer decides whether it is paired; the hello only uses it up. What stays is the answer the
+ * app waits for, and the promotion of a row that was waiting from before that change. The user is
+ * the session's, the machine id is the one the app read from its own galopin directory, and the
+ * record is single use and expires.
  *
  * A server that has local connectors off answers 404 and one whose sign-in is older than 7 days
  * answers 401 `reauth_required`, so the app can say so plainly instead of waiting for a machine

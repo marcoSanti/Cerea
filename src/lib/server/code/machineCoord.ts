@@ -21,6 +21,7 @@
  * happened": it reads names itself and demands the one-shot ticket the owner's answer minted.
  */
 
+import { AGENT_DEVICE_FILTER, isConnectorsDevice } from "#lib/server/code/deviceMode.ts";
 import { randomUUID } from "node:crypto";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
@@ -209,6 +210,9 @@ export async function handleCoordCall(deviceId: string, frame: CallFrame): Promi
 		if (device.status !== "paired") {
 			return fail(frame, "forbidden", "This machine is not paired yet; its owner must confirm it.");
 		}
+		if (isConnectorsDevice(device)) {
+			return fail(frame, "forbidden", "A connectors-only machine cannot make this call.");
+		}
 		// 1. The owner is whoever owns the paired computer this frame arrived from.
 		ctx = { frame, deviceId, userId: device.userId, relayId: randomUUID() };
 	} catch (err) {
@@ -268,7 +272,12 @@ async function opList(ctx: Ctx) {
 	const args = parse(listArgs, ctx.frame.args ?? {});
 	await takeList(ctx.userId, ctx.deviceId);
 	const devices = await collections.codeDevices
-		.find({ userId: ctx.userId, status: "paired", _id: { $ne: new ObjectId(ctx.deviceId) } })
+		.find({
+			userId: ctx.userId,
+			status: "paired",
+			...AGENT_DEVICE_FILTER,
+			_id: { $ne: new ObjectId(ctx.deviceId) },
+		})
 		.sort({ name: 1 })
 		.limit(LIMITS.maxListedComputers + 1)
 		.toArray();
