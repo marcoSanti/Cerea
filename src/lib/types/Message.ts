@@ -1,7 +1,6 @@
 import type { MessageUpdate } from "./MessageUpdate";
 import type { Timestamps } from "./Timestamps";
 import type { TurnStats } from "./TurnStats";
-import type { v4 } from "uuid";
 
 /**
  * Why an attached document has no extracted text; `extractDocument.ts` words
@@ -23,7 +22,7 @@ export interface WithheldByPrivacy {
 
 export type Message = Partial<Timestamps> & {
 	from: "user" | "assistant" | "system";
-	id: ReturnType<typeof v4>;
+	id: string;
 	content: string;
 	updates?: MessageUpdate[];
 
