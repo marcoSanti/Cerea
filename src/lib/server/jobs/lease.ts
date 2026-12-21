@@ -120,9 +120,12 @@ export async function renew<T extends Document>(
 	extra: Document = {}
 ): Promise<boolean> {
 	const mine = f.owner && owner !== undefined ? { [f.owner]: owner } : {};
-	const res = await coll.updateOne({ ...filter, ...mine } as Filter<T>, {
-		$set: { ...stamp(f, new Date(), ttlMs), ...extra },
-	});
+	const res = await coll.updateOne(
+		{ ...filter, ...mine } as Filter<T>,
+		{
+			$set: { ...stamp(f, new Date(), ttlMs), ...extra },
+		} as Document
+	);
 	return res.matchedCount > 0;
 }
 
@@ -174,7 +177,7 @@ export async function acquireKey<T extends Document>(
 	const update = take(f, owner, now, ttlMs, { set: extra.set });
 	try {
 		const row = await coll.findOneAndUpdate(
-			{ key, ...free(f, now) } as Filter<T>,
+			{ key, ...free(f, now) } as unknown as Filter<T>,
 			{ ...update, ...(extra.onInsert ? { $setOnInsert: extra.onInsert } : {}) } as Document,
 			{ upsert: true, returnDocument: "after" }
 		);

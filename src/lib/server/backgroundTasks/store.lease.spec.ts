@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-non-null-assertion -- rows the test just wrote are there */
 /**
  * The lease of a background task, as it sits on the row (ADR 0153): `runId` owns it, `heartbeatAt`
  * is its clock, `runs` counts the runs. Pins the on-disk shape the jobs module must keep.

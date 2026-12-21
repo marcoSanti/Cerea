@@ -143,10 +143,10 @@ describe("the claim lease", () => {
 		const row = await due();
 		const now = new Date();
 		const claim = await claimDue(now, "a");
-		expect(claim).not.toBeNull();
+		if (!claim) throw new Error("not claimed");
 		// The lease ran out under "a" and "b" took it.
 		await collections.schedules.updateOne({ _id: row._id }, { $set: { leaseOwner: "b" } });
-		await fireClaim(claim!, now, "a");
+		await fireClaim(claim, now, "a");
 		const stored = await collections.schedules.findOne({ _id: row._id });
 		expect(stored?.leaseOwner).toBe("b");
 		expect(stored?.leaseUntil).not.toBeNull();

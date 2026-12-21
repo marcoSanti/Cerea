@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-non-null-assertion -- rows the test just wrote are there */
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Collection } from "mongodb";
 import { Database, ready } from "#lib/server/database.ts";
