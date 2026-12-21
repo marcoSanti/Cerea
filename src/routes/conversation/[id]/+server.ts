@@ -1003,14 +1003,6 @@ export async function POST({ request, locals, params, getClientAddress }) {
 				});
 			}
 
-			// CAS: misses when a park moved the state on mid-run, and the parked
-			// state (waiting / awaiting_input) stands — nothing is emitted.
-			const endedUpdate = await turnEnded(turnKey, {
-				failed: hasError,
-				...(hasError ? { error: "The turn ended on an error." } : {}),
-			});
-			if (endedUpdate) await update(endedUpdate);
-
 			// An overtaken run (a newer generation took the turn over while this one
 			// was finishing a slow call) must not write its stale snapshot over the
 			// newer producer's message: that left a message whose lifecycle the
@@ -1022,7 +1014,20 @@ export async function POST({ request, locals, params, getClientAddress }) {
 					"[generation] run overtaken by a newer producer; not persisting its snapshot"
 				);
 			} else {
+				// Content first: whoever sees the turn end must find the answer already saved.
 				await persistConversation(true);
+			}
+
+			// CAS: misses when a park moved the state on mid-run, and the parked
+			// state (waiting / awaiting_input) stands — nothing is emitted.
+			const endedUpdate = await turnEnded(turnKey, {
+				failed: hasError,
+				...(hasError ? { error: "The turn ended on an error." } : {}),
+			});
+			if (endedUpdate) {
+				await update(endedUpdate);
+				// Re-stamps the message with the end it now carries (and materializedSeq).
+				if (!overtaken) await persistConversation(true);
 			}
 
 			// The project's memory, written after the answer is already on its

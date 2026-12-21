@@ -339,6 +339,9 @@ async function resumeParkedCallInner(park: ParkedCall): Promise<void> {
 	};
 
 	let hasError = false;
+	// How the turn ends is recorded here and written in `finally`, after the content is
+	// saved: whoever sees the turn end must find the answer already persisted.
+	let outcome: { failed: boolean; error?: string } = { failed: false };
 	try {
 		apply(await turnRunning(turnKey, { keepEnded: true }));
 
@@ -457,9 +460,7 @@ async function resumeParkedCallInner(park: ParkedCall): Promise<void> {
 		// made a reloading client reattach to the already-ended generation in a
 		// refresh loop.
 		apply({ type: MessageUpdateType.Status, status: MessageUpdateStatus.Finished });
-		// CAS: misses when the resumed run parked again, and that state stands.
-		const endedUpdate = await turnEnded(turnKey, { failed: false });
-		if (endedUpdate) apply(endedUpdate);
+		outcome = { failed: false };
 	} catch (err) {
 		hasError = true;
 		logger.error({ err, parkedCallId: park.parkedCallId }, "[parked] resumed turn failed");
@@ -469,10 +470,16 @@ async function resumeParkedCallInner(park: ParkedCall): Promise<void> {
 			status: MessageUpdateStatus.Error,
 			message: errorMessage,
 		});
-		const failedUpdate = await turnEnded(turnKey, { failed: true, error: errorMessage });
-		if (failedUpdate) apply(failedUpdate);
+		outcome = { failed: true, error: errorMessage };
 	} finally {
+		// Content first, then the end (a CAS: it misses when the resumed run parked again,
+		// and that state stands), then the save again so the message carries the end.
 		await persist();
+		const endedUpdate = await turnEnded(turnKey, outcome);
+		if (endedUpdate) {
+			apply(endedUpdate);
+			await persist();
+		}
 		await writer.finish({ status: hasError ? "error" : "completed" });
 		settleTurnCost({
 			conversationId: conv._id,
