@@ -67,6 +67,9 @@ export function codeRoute<E extends CodeEndpoint>(
 		await requireCodeAgents(event.locals);
 		// A chunk is raw bytes; every other POST here is JSON.
 		if (entry.method === "POST" && !entry.raw) requireJsonBody(event.request);
+		// A path parameter of a shape the panel never offers is a path it does not offer.
+		const params = entry.params.safeParse(event.params);
+		if (!params.success) error(404, "Not available through this endpoint.");
 		const device = await getPairedDevice(event.locals, event.url.searchParams.get("device"));
 		const deviceId = device._id.toString();
 
@@ -75,7 +78,7 @@ export function codeRoute<E extends CodeEndpoint>(
 			device,
 			deviceId,
 			link: new MachineLink(deviceId),
-			params: entry.params.parse(event.params),
+			params: params.data,
 			query(keys?: readonly PropertyKey[]) {
 				const shape = (entry.query as unknown as z.ZodObject).shape;
 				const names = (keys as string[] | undefined) ?? Object.keys(shape);
