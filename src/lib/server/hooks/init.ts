@@ -14,7 +14,7 @@ import { ChatWakeRunner } from "#lib/server/code/chatWake.ts";
 import { initExitHandler } from "#lib/server/exitHandler.ts";
 import { assertModelModeValid } from "#lib/server/modelMode.ts";
 import { assertOcrConfigValid } from "#lib/server/files/extractDocument.ts";
-import { configuredBackend } from "#lib/server/fetching/index.ts";
+import { rendererConfigured, warnIfRetiredFetchBackendSet } from "#lib/server/fetching/index.ts";
 import { checkAndRunMigrations } from "#lib/migrations/migrations.ts";
 import { refreshConversationStats } from "#lib/jobs/refresh-conversation-stats.ts";
 import { loadMcpServersOnStartup } from "#lib/server/mcp/registry.ts";
@@ -139,7 +139,9 @@ export async function initServer(): Promise<void> {
 	// decided per-turn instead, against a short-lived cache
 	// (`probePlaywrightHealth`), never against this snapshot. Not awaited:
 	// a slow or absent renderer must not hold up the rest of boot.
-	if (configuredBackend() === "playwright") {
+	// Name only, never the value. Once per boot: this runs once.
+	warnIfRetiredFetchBackendSet();
+	if (rendererConfigured()) {
 		import("#lib/server/fetching/playwright.ts")
 			.then((m) => m.probePlaywrightHealth())
 			.then((health) =>

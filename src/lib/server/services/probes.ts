@@ -29,7 +29,6 @@ import { getCapabilities, isDocumentsConfigured } from "#lib/server/documents/cl
 import { euroOfficeState } from "#lib/server/euroOffice/config.ts";
 import { euroOfficeHealth } from "#lib/server/euroOffice/health.ts";
 import { gotenbergUrl } from "#lib/server/office/gotenberg.ts";
-import { configuredBackend } from "#lib/server/fetching/index.ts";
 import { probePlaywrightHealth } from "#lib/server/fetching/playwright.ts";
 import { getMcpServers } from "#lib/server/mcp/registry.ts";
 import { sealingAvailable } from "#lib/server/mcp/secretBox.ts";
@@ -273,20 +272,13 @@ export async function probeEditor(): Promise<ProbeResult> {
 // -- fetching and search ---------------------------------------------------------
 
 export async function probeFetch(): Promise<ProbeResult> {
-	const backend = configuredBackend();
-	if (!config.PLAYWRIGHT_WS_ENDPOINT?.trim()) {
-		return backend === "playwright"
-			? { health: "down", note: "fetch_down" }
-			: { health: "off", note: "fetch_direct" };
-	}
+	// No renderer: every page is read directly. Not a fault.
+	if (!config.PLAYWRIGHT_WS_ENDPOINT?.trim()) return { health: "off", note: "fetch_direct" };
 	const health = await probePlaywrightHealth();
-	if (!health.reachable) {
-		// Only a fault when pages are actually sent there.
-		return backend === "playwright"
-			? { health: "down", note: "fetch_down" }
-			: { health: "degraded", note: "fetch_down" };
-	}
-	return { health: "ok", note: backend === "playwright" ? "fetch_browser" : "fetch_standby" };
+	// Pages are read directly first, so an unreachable renderer costs only the
+	// pages that need a browser: degraded, not down.
+	if (!health.reachable) return { health: "degraded", note: "fetch_down" };
+	return { health: "ok", note: "fetch_browser" };
 }
 
 export async function probeSearch(ctx: ProbeContext): Promise<ProbeResult> {
