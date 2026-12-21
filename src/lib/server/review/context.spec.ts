@@ -73,6 +73,12 @@ describe("part 1: the user's words", () => {
 		const out = buildUserWords([typed("a".repeat(50_000))]) ?? "";
 		expect(out.length).toBeLessThan(BUDGET.userMessageChars + 30);
 	});
+	it("a long message keeps its head and its tail, so a paste in the middle cannot hide either", () => {
+		const out = buildUserWords([typed(`Fix the build\n${"log ".repeat(5000)}\nthen tag it`)]) ?? "";
+		expect(out).toContain("Fix the build");
+		expect(out).toContain("then tag it");
+		expect(out.length).toBeLessThan(BUDGET.userMessageChars + 30);
+	});
 	it("one message is shown once", () => {
 		expect((buildUserWords([typed("only")]) ?? "").split("\n")).toHaveLength(1);
 	});

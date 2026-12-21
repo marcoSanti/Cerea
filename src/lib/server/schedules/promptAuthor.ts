@@ -11,6 +11,17 @@
  */
 import type { Schedule } from "#lib/types/Schedule.ts";
 
+/** Who wrote a prompt that is not a person's: the chat assistant or a coding agent. An old row with no
+ * stamp that was made by the assistant (`createdBy`) is the assistant's; any other is an agent's. */
+export function promptWriterOf(
+	schedule: Pick<Schedule, "createdBy" | "promptWrittenBy">
+): "chat" | "agent" {
+	if (schedule.promptWrittenBy === "chat" || schedule.promptWrittenBy === "agent") {
+		return schedule.promptWrittenBy;
+	}
+	return schedule.createdBy?.kind === "chat" ? "chat" : "agent";
+}
+
 export function promptIsPersons(
 	schedule: Pick<Schedule, "kind" | "createdBy" | "promptWrittenBy">
 ): boolean {

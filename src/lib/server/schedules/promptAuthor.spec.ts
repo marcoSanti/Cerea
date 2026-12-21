@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { promptIsPersons } from "./promptAuthor";
+import { promptIsPersons, promptWriterOf } from "./promptAuthor";
 
 describe("whose words a schedule's prompt is (ADR 0156)", () => {
 	it("follows the stamp when there is one", () => {
@@ -28,5 +28,16 @@ describe("whose words a schedule's prompt is (ADR 0156)", () => {
 	it("never trusts an old agent schedule: an agent may have rewritten its prompt", () => {
 		expect(promptIsPersons({ kind: "agent" })).toBe(false);
 		expect(promptIsPersons({ kind: "agent", createdBy: { kind: "person" } })).toBe(false);
+	});
+});
+
+describe("who wrote a prompt that is not a person's", () => {
+	it("follows the stamp, else the creator", () => {
+		expect(promptWriterOf({ promptWrittenBy: "chat" })).toBe("chat");
+		expect(promptWriterOf({ promptWrittenBy: "agent" })).toBe("agent");
+		expect(promptWriterOf({ createdBy: { kind: "chat", conversationId: "c", title: "t" } })).toBe(
+			"chat"
+		);
+		expect(promptWriterOf({})).toBe("agent");
 	});
 });

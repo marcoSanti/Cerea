@@ -42,6 +42,12 @@ declare global {
 				 * prompt; absent when nothing vouches for the text, which leaves the message unlabelled.
 				 */
 				turnKind?: "schedule" | "wake";
+				/**
+				 * Set by the schedule executor when a schedule's prompt was written by the chat assistant or by
+				 * a coding agent, not a person (ADR 0156 part 2): the reviewer then reads the turn's prompt
+				 * as a model's, labelled with this writer, and not as the user's words.
+				 */
+				promptWriter?: "chat" | "agent";
 			};
 			/** The MCP servers this turn runs with (`mcpLocalsFor`). */
 			mcp?: McpLocals;

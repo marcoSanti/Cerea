@@ -260,16 +260,22 @@ describe("the permission mode", () => {
 			flags.turn.mockClear();
 			flags.turn.mockImplementation(async () => turnResponse([finished]));
 			await runNow(person.user._id, schedule._id.toString());
-			return (flags.turn.mock.calls[0][0] as { locals: App.Locals }).locals.scheduledRun?.turnKind;
+			return (flags.turn.mock.calls[0][0] as { locals: App.Locals }).locals.scheduledRun;
 		};
-		expect(await run({ promptWrittenBy: "person" })).toBe("schedule");
-		expect(await run({ promptWrittenBy: "chat" })).toBeUndefined();
-		expect(await run({ promptWrittenBy: "agent" })).toBeUndefined();
+		const kindOf = async (stamp: Partial<Schedule> | null) => (await run(stamp))?.turnKind;
+		const writerOf = async (stamp: Partial<Schedule> | null) => (await run(stamp))?.promptWriter;
+		expect(await kindOf({ promptWrittenBy: "person" })).toBe("schedule");
+		expect(await writerOf({ promptWrittenBy: "person" })).toBeUndefined();
+		expect(await kindOf({ promptWrittenBy: "chat" })).toBeUndefined();
+		expect(await kindOf({ promptWrittenBy: "agent" })).toBeUndefined();
 		// Before the field existed: a chat schedule nobody but the person (or the assistant at creation) wrote.
-		expect(await run(null)).toBe("schedule");
-		expect(
-			await run({ createdBy: { kind: "chat", conversationId: "c", title: "t" } })
-		).toBeUndefined();
+		expect(await kindOf(null)).toBe("schedule");
+		const byAssistant = { createdBy: { kind: "chat" as const, conversationId: "c", title: "t" } };
+		expect(await kindOf(byAssistant)).toBeUndefined();
+		// A prompt no person wrote is handed on with its writer, for the reviewer's part 2.
+		expect(await writerOf({ promptWrittenBy: "chat" })).toBe("chat");
+		expect(await writerOf({ promptWrittenBy: "agent" })).toBe("agent");
+		expect(await writerOf(byAssistant)).toBe("chat");
 	});
 
 	it("runs in the stored mode, but never looser than the person's policy now", async () => {

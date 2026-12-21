@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
 import type { ToolReviewAsk, ToolReviewer } from "#lib/types/ChatToolReview.ts";
 import {
+	RESULT_KEEP_CHARS,
 	callsOfThread,
 	delegatingPrompt,
 	recordRound,
@@ -135,5 +136,40 @@ describe("a helper's reviewed call", () => {
 			args: {},
 		});
 		expect(ctx.userWords).toBeNull();
+	});
+});
+
+describe("the results kept for matching are capped", () => {
+	const big = `HEAD-MARK${"x".repeat(5 * RESULT_KEEP_CHARS)}TAIL-MARK`;
+	it("keeps the first and the last 64 KB of a result a round recorded", () => {
+		const into: PriorCall[] = [];
+		recordRound(
+			into,
+			[{ id: "1", name: "bash", arguments: "{}" }],
+			[{ role: "tool", tool_call_id: "1", content: big }]
+		);
+		const r = into[0].result ?? "";
+		expect(r.length).toBeLessThanOrEqual(2 * RESULT_KEEP_CHARS + 10);
+		expect(r.startsWith("HEAD-MARK")).toBe(true);
+		expect(r.endsWith("TAIL-MARK")).toBe(true);
+	});
+	it("applies the same cap to the calls found in a thread", () => {
+		const thread: ChatCompletionMessageParam[] = [
+			{ role: "assistant", content: null, tool_calls: [call("1", "bash", {})] },
+			{ role: "tool", tool_call_id: "1", content: big },
+		];
+		const r = callsOfThread(thread)[0].result ?? "";
+		expect(r.length).toBeLessThanOrEqual(2 * RESULT_KEEP_CHARS + 10);
+		expect(r.startsWith("HEAD-MARK")).toBe(true);
+		expect(r.endsWith("TAIL-MARK")).toBe(true);
+	});
+	it("leaves a result within the cap as it is", () => {
+		const into: PriorCall[] = [];
+		recordRound(
+			into,
+			[{ id: "1", name: "bash", arguments: "{}" }],
+			[{ role: "tool", tool_call_id: "1", content: "small" }]
+		);
+		expect(into[0].result).toBe("small");
 	});
 });

@@ -64,7 +64,7 @@ import {
 	stopScheduleUse,
 } from "./grants";
 import { clampPermission, userApprovalPolicy, type SchedulePermission } from "./permission";
-import { promptIsPersons } from "./promptAuthor";
+import { promptIsPersons, promptWriterOf } from "./promptAuthor";
 import { runStamp, scheduledChatHeader } from "./runHeader";
 import {
 	backgroundToken,
@@ -482,7 +482,10 @@ registerExecutor({
 						await userApprovalPolicy(schedule.userId)
 					),
 					// The message counts as the user's words only when a person wrote the prompt (ADR 0156).
-					...(promptIsPersons(schedule) ? { turnKind: "schedule" as const } : {}),
+					// Otherwise the prompt is a model's: the reviewer reads it labelled with its writer.
+					...(promptIsPersons(schedule)
+						? { turnKind: "schedule" as const }
+						: { promptWriter: promptWriterOf(schedule) }),
 				},
 			});
 		} catch (err) {

@@ -101,7 +101,8 @@ import { getCapabilities as getDocumentCapabilities } from "#lib/server/document
 import { approvalStateFor, resolveToolApprovalPolicy } from "../toolApprovalPolicy";
 import type { ToolReviewer } from "#lib/types/ChatToolReview.ts";
 import { chatToolReviewer, gateFor, getChatToolAutoConfig } from "#lib/server/review/chatTools.ts";
-import type { PriorCall } from "#lib/server/review/context.ts";
+import type { ModelPromptInput, PriorCall } from "#lib/server/review/context.ts";
+import type { Message } from "#lib/types/Message.ts";
 import { recordRound, userMessagesOf, withRunContext } from "#lib/server/review/runHistory.ts";
 import { codeModeAvailable } from "#lib/server/codeExecution/codeMode.ts";
 import { resumeAnsweredSubAgents } from "../builtinTools/subAgentApprovals";
@@ -333,6 +334,11 @@ type RunMcpFlowInnerArgs = RunMcpFlowContext & {
 	browserLeases: BrowserLeaseScope;
 	/** Only carry on the helpers that paused on an approval (ADR 0147), then end: no model round. */
 	resumeSubAgentsOnly?: boolean;
+	/**
+	 * The branch's messages as stored, before `preprocessMessages` (which puts clipboard pastes ahead
+	 * of the typed text). The reviewer's view of what the user wrote is built from these (ADR 0156).
+	 */
+	reviewMessages?: ReadonlyArray<Pick<Message, "from" | "content" | "origin" | "createdAt">>;
 };
 
 async function* runMcpFlowInner({
@@ -355,6 +361,7 @@ async function* runMcpFlowInner({
 	abortController,
 	resumeSubAgentsOnly,
 	promptedAt,
+	reviewMessages,
 }: RunMcpFlowInnerArgs): AsyncGenerator<MessageUpdate, McpFlowResult, undefined> {
 	// Helper to check if generation should be aborted via DB polling
 	// Also triggers the abort controller to cancel active streams/requests
@@ -423,7 +430,23 @@ async function* runMcpFlowInner({
 	// without a usable reviewer gives the person cards (Ask), never Allow. The builtins keep reading
 	// `toolApprovalPolicy` (their own checks run after the gate cleared a call).
 	let gatePolicy: "always-allow" | "manual" = toolApprovalPolicy;
-	const reviewUserMessages = userMessagesOf(messages);
+	const reviewUserMessages = userMessagesOf(reviewMessages ?? messages);
+	// A schedule's prompt that the assistant or an agent wrote is not the user's words: it goes to the
+	// reviewer's part 2, labelled with its writer (ADR 0156).
+	const promptWriter = locals?.scheduledRun?.promptWriter;
+	const reviewModelPrompts: ModelPromptInput[] = [];
+	if (promptWriter) {
+		const turnPrompt = userMessagesOf(reviewMessages ?? messages).at(-1)?.text ?? "";
+		if (turnPrompt.trim()) {
+			reviewModelPrompts.push({
+				writer:
+					promptWriter === "chat"
+						? "the chat assistant (a schedule's prompt)"
+						: "a coding agent (a schedule's prompt)",
+				text: turnPrompt,
+			});
+		}
+	}
 	const reviewRun: { calls: PriorCall[]; explanation: string } = { calls: [], explanation: "" };
 	let toolReviewer: ToolReviewer | undefined;
 	let autoReview = false;
@@ -445,6 +468,7 @@ async function* runMcpFlowInner({
 				}),
 				() => ({
 					userMessages: reviewUserMessages,
+					...(reviewModelPrompts.length ? { modelPrompts: reviewModelPrompts } : {}),
 					priorCalls: reviewRun.calls,
 					...(reviewRun.explanation ? { agentExplanation: reviewRun.explanation } : {}),
 				})
@@ -1890,7 +1914,8 @@ async function* runMcpFlowInner({
 								assistantToolMessage,
 								...roundMessages,
 							];
-							recordRound(reviewRun.calls, calls, roundMessages);
+							// Only a run with a reviewer keeps its results, for matching targets.
+							if (toolReviewer) recordRound(reviewRun.calls, calls, roundMessages);
 							toolMsgCount = event.summary.toolMessages?.length ?? 0;
 							toolRunCount = event.summary.toolRuns?.length ?? 0;
 							logger.info(

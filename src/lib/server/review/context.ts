@@ -87,10 +87,13 @@ function cap(text: string, max: number): string {
 	return t.length > max ? `${t.slice(0, Math.max(0, max - 1))}…` : t;
 }
 
-/** A message keeps its line breaks; only its length is limited. */
+/** A message keeps its line breaks; a long one keeps its head and its tail, so a paste in the
+ * middle cannot push out the request at either end. */
 function capKeepLines(text: string, max: number): string {
 	const t = text.trim();
-	return t.length > max ? `${t.slice(0, Math.max(0, max - 1))}…` : t;
+	if (t.length <= max) return t;
+	const head = Math.ceil((max - 1) / 2);
+	return `${t.slice(0, head)}…${t.slice(t.length - (max - 1 - head))}`;
 }
 
 function dateOf(at: Date | string | undefined): string {

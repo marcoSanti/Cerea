@@ -40,6 +40,16 @@ export function textOfContent(content: unknown): string {
 	return "";
 }
 
+/** The most a stored result keeps from each end: a target outside both is not found. */
+export const RESULT_KEEP_CHARS = 64 * 1024;
+
+/** A result kept for matching only: its first and its last 64 KB. */
+export function capResult(text: string): string {
+	return text.length > 2 * RESULT_KEEP_CHARS
+		? `${text.slice(0, RESULT_KEEP_CHARS)}\n…\n${text.slice(-RESULT_KEEP_CHARS)}`
+		: text;
+}
+
 function parseArgs(raw: string): unknown {
 	try {
 		return JSON.parse(raw);
@@ -65,7 +75,7 @@ export function recordRound(
 ): void {
 	const results = new Map<string, string>();
 	for (const m of toolMessages) {
-		if (m.role === "tool") results.set(m.tool_call_id, textOfContent(m.content));
+		if (m.role === "tool") results.set(m.tool_call_id, capResult(textOfContent(m.content)));
 	}
 	for (const c of calls) {
 		into.push({ name: c.name, args: parseArgs(c.arguments), result: results.get(c.id) ?? "" });
@@ -78,7 +88,7 @@ export function callsOfThread(
 ): Array<PriorCall & { id: string }> {
 	const results = new Map<string, string>();
 	for (const m of messages) {
-		if (m.role === "tool") results.set(m.tool_call_id, textOfContent(m.content));
+		if (m.role === "tool") results.set(m.tool_call_id, capResult(textOfContent(m.content)));
 	}
 	const out: Array<PriorCall & { id: string }> = [];
 	for (const m of messages) {
