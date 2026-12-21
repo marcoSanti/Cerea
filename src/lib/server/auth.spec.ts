@@ -38,7 +38,7 @@ vi.mock("openid-client", async (original) => {
 			async () =>
 				new real.Configuration(
 					{
-						issuer: "https://mock-issuer.invalid",
+						issuer: "https://idp.invalid/",
 						authorization_endpoint: "https://mock-issuer.invalid/auth",
 					},
 					"client"

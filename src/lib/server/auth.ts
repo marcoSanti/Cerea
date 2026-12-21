@@ -516,8 +516,12 @@ async function discoverServerMetadata(): Promise<ServerMetadata> {
 		// hairpin through the proxy, so no CA bundle to keep in step.
 		return discoverViaInternal(OIDConfig.PROVIDER_URL, OIDConfig.INTERNAL_URL);
 	}
+	// Discovered from the well-known URL itself: openid-client 6 compares the issuer strictly (down
+	// to a trailing slash) when given the bare issuer, and skips that for a `/.well-known/` URL. The
+	// comparison is made here instead, slash-insensitively, as `discoverViaInternal` does.
+	const providerUrl = OIDConfig.PROVIDER_URL.replace(/\/+$/, "");
 	const found = await discovery(
-		new URL(OIDConfig.PROVIDER_URL),
+		new URL(`${providerUrl}/.well-known/openid-configuration`),
 		OIDConfig.CLIENT_ID,
 		undefined,
 		undefined,
@@ -527,7 +531,13 @@ async function discoverServerMetadata(): Promise<ServerMetadata> {
 			...(usesPlainHttp() ? { execute: [allowInsecureRequests] } : {}),
 		}
 	);
-	return found.serverMetadata();
+	const metadata = found.serverMetadata();
+	if (String(metadata.issuer).replace(/\/+$/, "") !== providerUrl) {
+		throw new Error(
+			`OIDC discovery at ${providerUrl} reports issuer ${metadata.issuer}, not ${OIDConfig.PROVIDER_URL}`
+		);
+	}
+	return metadata;
 }
 
 async function getOIDCClient(_settings: OIDCSettings, url: URL): Promise<Configuration> {
@@ -607,15 +617,22 @@ async function getOIDCClient(_settings: OIDCSettings, url: URL): Promise<Configu
 	// not Basic (6 defaults to Post).
 	const methods = metadata.token_endpoint_auth_methods_supported;
 	const secret = OIDConfig.CLIENT_SECRET;
-	const auth: ClientAuth =
-		methods && !methods.includes("client_secret_basic") && methods.includes("client_secret_post")
+	const useSecretPost =
+		methods && !methods.includes("client_secret_basic") && methods.includes("client_secret_post");
+	// No secret configured: 5 still sent the credentials, with an empty secret; 6 refuses to
+	// (both `ClientSecretPost("")` and `ClientSecretBasic("")` throw).
+	const auth: ClientAuth = useSecretPost
+		? secret
 			? ClientSecretPost(secret)
-			: secret
-				? ClientSecretBasic(secret)
-				: // No secret configured: 5 still sent the Basic header, with an empty password; 6 refuses to.
-					(_as, client, _body, headers) => {
-						headers.set("authorization", `Basic ${btoa(`${formUrlEncode(client.client_id)}:`)}`);
-					};
+			: (_as, client, body) => {
+					body.set("client_id", client.client_id);
+					body.set("client_secret", "");
+				}
+		: secret
+			? ClientSecretBasic(secret)
+			: (_as, client, _body, headers) => {
+					headers.set("authorization", `Basic ${btoa(`${formUrlEncode(client.client_id)}:`)}`);
+				};
 
 	const config = new Configuration(metadata, clientId, client_config, auth);
 	config.timeout = OIDC_REQUEST_TIMEOUT_MS / 1000;
@@ -680,14 +697,16 @@ export async function getOIDCAuthorizationUrl(
 		client_id: client.clientMetadata().client_id,
 		scope,
 		response_type: "code",
-		redirect_uri: settings.redirectURI,
+		redirect_uri: new URL(settings.redirectURI).href,
 		code_challenge_method: "S256",
 		code_challenge: codeChallenge,
 		state: csrfToken,
 		...(OIDConfig.RESOURCE ? { resource: OIDConfig.RESOURCE } : {}),
 		...(params.reauth ? { prompt: "login" } : {}),
 	});
-	return target.href.replace(/\+/g, "%20");
+	// Spaces as %20, not +: in the query only (a "+" elsewhere in the URL is not ours to touch).
+	target.search = target.search.replace(/\+/g, "%20");
+	return target.href;
 }
 
 /**
@@ -716,11 +735,13 @@ export async function getOIDCLogoutUrl(
 	try {
 		const client = await getOIDCClient(settings, params.url);
 		if (!client.serverMetadata().end_session_endpoint) return null;
-		return buildEndSessionUrl(client, {
+		const target = buildEndSessionUrl(client, {
 			post_logout_redirect_uri: params.postLogoutRedirectUri,
 			client_id: client.clientMetadata().client_id,
 			...(params.idToken ? { id_token_hint: params.idToken } : {}),
-		}).href.replace(/\+/g, "%20");
+		});
+		target.search = target.search.replace(/\+/g, "%20");
+		return target.href;
 	} catch (err) {
 		// Discovery is a network call, and a logout must not fail on it: the
 		// local session is already gone by the time this is asked.
@@ -745,11 +766,14 @@ export async function getOIDCUserData(
 	callbackUrl.searchParams.set("code", code);
 	if (iss) callbackUrl.searchParams.set("iss", iss);
 	const token = toTokenSet(
-		await authorizationCodeGrant(client, callbackUrl, { pkceCodeVerifier: codeVerifier })
+		await authorizationCodeGrant(client, callbackUrl, {
+			pkceCodeVerifier: codeVerifier,
+			// openid-client 5 required an ID token in the answer; 6 accepts one without, unless told.
+			idTokenExpected: true,
+		})
 	);
-	// The subject is checked against the ID token's, when there is one.
-	const sub = token.id_token ? token.claims().sub : undefined;
-	const userData = await fetchUserInfo(client, token.access_token, sub ?? skipSubjectCheck);
+	// The userinfo subject must be the ID token's: no fallback on the login path.
+	const userData = await fetchUserInfo(client, token.access_token, token.claims().sub);
 
 	return { token, userData };
 }
