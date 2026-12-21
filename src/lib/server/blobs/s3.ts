@@ -16,6 +16,7 @@ import { ObjectId, type Collection, type Db, type Document } from "mongodb";
 
 import { logger } from "#lib/server/logger.ts";
 import type { S3Config } from "./config";
+import { CAS_INDEX_KEYS, CAS_INDEX_OPTIONS } from "./casIndex";
 import { IndexedBlobStore } from "./indexed";
 import {
 	BlobNotFoundError,
@@ -300,6 +301,7 @@ export class S3BlobStore extends IndexedBlobStore {
 			{ partialFilterExpression: { "metadata.preview": true } },
 			"office preview owners"
 		);
+		await index({ bucket: 1, ...CAS_INDEX_KEYS }, CAS_INDEX_OPTIONS, "content-addressed blobs");
 	}
 
 	/**

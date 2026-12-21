@@ -64,6 +64,7 @@ import {
 } from "#lib/server/office/previewStore.ts";
 import { legacyShares } from "#lib/server/legacyShares.ts";
 import { toolRunOwnerKey } from "#lib/server/tools/runs.ts";
+import { eraseFileRegistry, mergeFileRegistry } from "#lib/server/transfer/fileRegistry.ts";
 
 export type MergeRuleKind =
 	| "reassign"
@@ -552,6 +553,40 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		merge: (stray, target) =>
 			reassignWithUniqueConflict(collections.agentSessionChats, "userId", stray, target),
 		erase: (userId) => eraseByField(collections.agentSessionChats, "userId", userId),
+	},
+	{
+		// ADR 0152: the registry of kept files, and the owner's content-addressed blobs it names.
+		// Unique on (userId, scopeKey, path): a collision means both accounts kept an entry for one
+		// path of one session, which only one can own. The target's stays and the stray's versions
+		// it lacks are folded into it (by digest), so nothing the stray kept is lost; blobs follow.
+		// Erasure removes the rows first, then every blob the owner holds.
+		name: "fileRegistry",
+		owner: "userId",
+		mergeRule: "reassign-unique-keep-target",
+		eraseRule: "by-owner",
+		ownerField: "userId",
+		merge: (stray, target) => mergeFileRegistry(stray, target),
+		erase: (userId) => eraseFileRegistry(userId),
+	},
+	{
+		// A transfer ticket (and its staged upload): minutes long, never carried over a merge.
+		name: "transferTickets",
+		owner: "userId",
+		mergeRule: "delete-stray",
+		eraseRule: "by-owner",
+		ownerField: "userId",
+		merge: (stray) => deleteStrayRows(collections.transferTickets, "userId", stray),
+		erase: (userId) => eraseByField(collections.transferTickets, "userId", userId),
+	},
+	{
+		// The staged bytes of an open upload: same life as its ticket.
+		name: "transferChunks",
+		owner: "userId",
+		mergeRule: "delete-stray",
+		eraseRule: "by-owner",
+		ownerField: "userId",
+		merge: (stray) => deleteStrayRows(collections.transferChunks, "userId", stray),
+		erase: (userId) => eraseByField(collections.transferChunks, "userId", userId),
 	},
 	{
 		name: "chatWakes",
