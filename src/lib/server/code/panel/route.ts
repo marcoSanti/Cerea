@@ -8,6 +8,17 @@
  * (the deployment switch, the machine's policy, a capability) sit between those parses, and the
  * order of its refusals is part of what the browser sees.
  *
+ * What the panel deliberately does NOT offer, and why:
+ * - any timeline stream: the SSE bridge (`agents/[id]/stream`) owns the subscription and calls
+ *   `session.sync`/events directly;
+ * - any pairing/enroll hook: pairing happens on connect (`machines.ts`), and confirm/reject/revoke
+ *   live in `devices/+server.ts`;
+ * - everything else a machine can do beyond one backend's sessions (workspace roots outside policy,
+ *   raw backend config): the panel drives sessions, not machines.
+ * Each route maps to exactly one typed op (`MachineLink`, spec §6), the browser never talks to the
+ * machine directly, and every call is scoped to a device row owned by `locals.user` and
+ * `status: "paired"` (`getPairedDevice`).
+ *
  * The handler returns a `Response`, or a value that is written as the superjson answer. In tests
  * and development builds the value is checked against the entry's response schema; a production
  * answer is never checked.

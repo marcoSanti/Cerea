@@ -894,9 +894,9 @@ export const agentsHistory = endpoint({
 		limit: z
 			.string()
 			.optional()
-			.transform((value) => value ?? "")
+			.transform((value) => Number(value ?? ""))
 			.pipe(
-				z.coerce
+				z
 					.number(message("Expected ?limit= between 1 and 500."))
 					.int(message("Expected ?limit= between 1 and 500."))
 					.min(1, message("Expected ?limit= between 1 and 500."))
