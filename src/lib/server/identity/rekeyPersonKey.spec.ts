@@ -83,6 +83,14 @@ function extras(collection: string, tag: string): Document {
 			return { deviceId: "dev", sessionId: `sess-${tag}`, conversationId: new ObjectId() };
 		case "codeReviewMarks":
 			return { deviceId: "dev", sessionId: "sess", turn: 1, path: `src/${tag}.ts` };
+		case "fileRegistry":
+			return { scopeKey: "chat:c", scope: { kind: "chat" }, path: `${tag}.txt`, versions: [] };
+		case "fileScopeUsage":
+			return { scopeKey: `chat:${tag}`, scope: { kind: "chat" }, bytes: 0, files: 0 };
+		case "transferTickets":
+			return { tokenHash: `hash-${tag}`, expiresAt: new Date(Date.now() + 600_000) };
+		case "transferChunks":
+			return { uploadId: `upload-${tag}`, start: 0, expiresAt: new Date(Date.now() + 600_000) };
 		case "webFetchCache":
 			return { conversationId: new ObjectId(), url: `https://example.org/${tag}`, text: "page" };
 		case "codeDevices":

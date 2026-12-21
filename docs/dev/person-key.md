@@ -75,3 +75,6 @@ it with `setPersonKeyMigrationEnabledForTests`.
 - Removing the dual-key reads once `personKeyPending` is zero.
 - Mid-merge strays (`mergedInto` with `mergeState: "moving"`) are skipped by the migration; a merge
   resumed after it would use `ObjectId`s against rows keyed by string.
+- The content-addressed blobs of the file registry (ADR 0152) carry the owner in their file name
+  (`<owner hex>-<sha256>`) and in `metadata.cas.owner`. The plan re-keys `fileRegistry.userId` but
+  has no target for those blobs yet; one is needed before the constant is flipped.

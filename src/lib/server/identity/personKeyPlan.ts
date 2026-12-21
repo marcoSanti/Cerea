@@ -81,6 +81,17 @@ export const PERSON_KEY_PLAN: Record<string, RekeyTarget[] | string> = {
 	toolRuns: [target("toolRuns", "userId")],
 	projectDocuments: [target("projectDocuments", "addedByUserId")],
 	agentSessionChats: [target("agentSessionChats", "userId", "keep-target")],
+	// ADR 0152's file registry. Unique on {userId, scopeKey, path}: a collision keeps the new-key
+	// row, as the registry's merge does. NOT YET COVERED: the content-addressed blobs these rows
+	// name carry the owner in their file name (`<owner hex>-<sha256>`) and in `metadata.cas.owner`;
+	// the blob target here rewrites `metadata.owner` only. Those blobs need their own target before
+	// `PERSON_KEY_MIGRATION_ENABLED` is turned on (the retype change).
+	fileRegistry: [target("fileRegistry", "userId", "keep-target")],
+	// A usage counter, unique on {userId, scopeKey}: rebuilt by use, so a collision keeps the new-key row.
+	fileScopeUsage: [target("fileScopeUsage", "userId", "delete-stray")],
+	// Minutes-long transfer tickets and their staged chunks: no unique index on the owner.
+	transferTickets: [target("transferTickets", "userId")],
+	transferChunks: [target("transferChunks", "userId")],
 	chatWakes: [target("chatWakes", "userId")],
 	backgroundTasks: [target("backgroundTasks", "userId")],
 	projects: [target("projects", "userId")],
