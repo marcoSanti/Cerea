@@ -5,6 +5,7 @@
 	import type { PresentedFilesStore } from "#lib/utils/presentedFiles.svelte.ts";
 	import {
 		artifactKindOfPresented,
+		presentedCodeLanguage,
 		presentedName,
 		type PresentedFile,
 	} from "#lib/utils/presentedFile.ts";
@@ -13,7 +14,7 @@
 
 	/**
 	 * A file the agent showed the user (`show_user`), as the card the chat uses
-	 * for the same kind of thing: a page, document, table or drawing is the
+	 * for the same kind of thing: a page, deck, document, table, diagram, component, source file or drawing is the
 	 * chat's `ArtifactCard` (it opens the chat's `ArtifactPanel` beside the
 	 * transcript); any other file is the chat's `FileArtifactCard`, read from the
 	 * computer on Download and, for a raster image, shown under the card.
@@ -39,6 +40,7 @@
 				identifier: presentedIdentifier(presented.path),
 				type: artifactKind,
 				title: name,
+				language: artifactKind === "code" ? presentedCodeLanguage(presented.path) : undefined,
 				content: "",
 				closed: true,
 			}}

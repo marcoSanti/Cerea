@@ -126,6 +126,7 @@ function presentedFrames(
 	over: Partial<{
 		path: string;
 		kind: string;
+		view: string;
 		title: string;
 		note: string;
 		revision: string;
@@ -166,6 +167,7 @@ function presentedFrames(
 						presented: {
 							path: p.path,
 							kind: p.kind,
+							...(p.view ? { view: p.view } : {}),
 							title: p.title,
 							note: p.note,
 							size: p.size,
@@ -332,16 +334,89 @@ describe("an agent shows the user a page", () => {
 		await vi.waitFor(() => expect(frame.getAttribute("srcdoc") ?? "").toContain("Annual numbers"));
 	});
 
-	it("notes that files a page refers to are not loaded", async () => {
+	it("says which files a page refers to were not loaded", async () => {
 		const withCss =
-			'<html><head><link rel="stylesheet" href="style.css"></head><body>x</body></html>';
+			'<html><head><link rel="stylesheet" href="style.css"></head><body><img src="https://x.example/a.png"><img src="../up.png">x</body></html>';
 		fake.files = { "out/report.html": { revision: "r1", text: withCss } };
 		const screen = await mount();
 		await arrive(presentedFrames());
 		await press(screen.getByRole("button", { name: "Open file: Quarterly report" }));
 		await expect
-			.element(screen.getByTestId("presented-external-files"))
-			.toMatchTextContent("External files referenced by this page are not loaded.");
+			.element(screen.getByTestId("presented-not-loaded"))
+			.toMatchTextContent(
+				"This page refers to files that were not loaded: out/style.css, https://x.example/a.png, ../up.png."
+			);
+	});
+
+	it("loads the files a page names, from its folder, into the page it frames", async () => {
+		const page =
+			'<html><head><link rel="stylesheet" href="style.css"></head><body><h1>Styled</h1></body></html>';
+		fake.files = {
+			"out/report.html": { revision: "r1", text: page },
+			"out/style.css": { revision: "c1", text: "h1{color:red}" },
+		};
+		vi.stubGlobal("fetch", async (url: string) => {
+			const path = String(url).replace("/dl/", "");
+			const f = fake.files[path];
+			return f ? new Response(f.text ?? "", { status: 200 }) : new Response("no", { status: 404 });
+		});
+		const screen = await mount();
+		await arrive(presentedFrames());
+		await press(screen.getByRole("button", { name: "Open file: Quarterly report" }));
+		const frame = screen.getByTitle("File preview").element() as HTMLIFrameElement;
+		await vi.waitFor(() => expect(frame.getAttribute("srcdoc") ?? "").toContain("h1{color:red}"));
+		expect(frame.getAttribute("srcdoc")).not.toContain("style.css");
+		expect(screen.getByTestId("presented-not-loaded").elements()).toHaveLength(0);
+	});
+
+	it("keeps the page's source as it is for the Code tab, and downloads unchanged files once", async () => {
+		const page =
+			'<html><head><link rel="stylesheet" href="style.css"></head><body><h1>Styled</h1></body></html>';
+		fake.files = {
+			"out/report.html": { revision: "r1", text: page },
+			"out/style.css": { revision: "c1", text: "h1{color:red}" },
+		};
+		const downloads: string[] = [];
+		vi.stubGlobal("fetch", async (url: string) => {
+			if (String(url).startsWith("/dl/")) downloads.push(String(url));
+			const f = fake.files[String(url).replace("/dl/", "")];
+			return f ? new Response(f.text ?? "", { status: 200 }) : new Response("no", { status: 404 });
+		});
+		const screen = await mount();
+		await arrive(presentedFrames());
+		await press(screen.getByRole("button", { name: "Open file: Quarterly report" }));
+		const frame = screen.getByTitle("File preview").element() as HTMLIFrameElement;
+		await vi.waitFor(() => expect(frame.getAttribute("srcdoc") ?? "").toContain("h1{color:red}"));
+		expect(downloads).toEqual(["/dl/out/style.css"]);
+		// the Code tab is the file the agent wrote, not the bundle
+		await press(screen.getByRole("button", { name: "Code", exact: true }));
+		await expect.element(screen.getByText("Styled")).toBeVisible();
+		expect(document.body.textContent).toContain('href="style.css"');
+		expect(document.body.textContent).not.toContain("h1{color:red}");
+		// opening it again bundles again, from the copy kept for the unchanged revision
+		await press(screen.getByRole("button", { name: "Open file: Quarterly report" }));
+		await press(screen.getByRole("button", { name: "Preview", exact: true }));
+		await vi.waitFor(() => expect(fake.stats.filter((x) => x === "out/style.css").length).toBe(2));
+		expect(downloads).toEqual(["/dl/out/style.css"]);
+	});
+
+	it("does not bundle a file bigger than its download turns out to be allowed", async () => {
+		const page = '<html><body><img src="big.png"></body></html>';
+		fake.files = {
+			"out/report.html": { revision: "r1", text: page },
+			// the stat says it is small; the download is not
+			"out/big.png": { revision: "b1", text: "x", size: 10 },
+		};
+		vi.stubGlobal("fetch", async () => {
+			const body = new Uint8Array(17 << 20);
+			return new Response(body, { status: 200 });
+		});
+		const screen = await mount();
+		await arrive(presentedFrames());
+		await press(screen.getByRole("button", { name: "Open file: Quarterly report" }));
+		await expect
+			.element(screen.getByTestId("presented-not-loaded"))
+			.toMatchTextContent("out/big.png");
 	});
 
 	it("shows no such notice for a self-contained page", async () => {
@@ -350,7 +425,7 @@ describe("an agent shows the user a page", () => {
 		await press(screen.getByRole("button", { name: "Open file: Quarterly report" }));
 		await vi.waitFor(() => expect(sidePane.open).toBe(true));
 		await new Promise((resolve) => setTimeout(resolve, 100));
-		expect(screen.getByTestId("presented-external-files").elements()).toHaveLength(0);
+		expect(screen.getByTestId("presented-not-loaded").elements()).toHaveLength(0);
 	});
 });
 
@@ -363,6 +438,44 @@ describe("an agent shows the user other kinds of file", () => {
 		);
 		await press(screen.getByRole("button", { name: "Open file: Findings" }));
 		await expect.element(screen.getByText("All good.")).toBeVisible();
+	});
+
+	it("opens a source file as code", async () => {
+		fake.files = { "tool.py": { revision: "c1", text: 'print("hello from the agent")' } };
+		const screen = await mount();
+		await arrive(
+			presentedFrames({
+				path: "tool.py",
+				kind: "file",
+				view: "code",
+				title: "Tool",
+				revision: "c1",
+			})
+		);
+		await press(screen.getByRole("button", { name: "Open file: Tool" }));
+		await expect.element(screen.getByText("hello from the agent")).toBeVisible();
+		// the chat's Run button runs Python in the browser: not what an agent's file is for
+		expect(screen.getByRole("button", { name: "Run code" }).elements()).toHaveLength(0);
+	});
+
+	it("opens a source file an older galopin recorded as a plain file, as code with no Run button", async () => {
+		fake.files = { "old.py": { revision: "c2", text: 'print("from an older galopin")' } };
+		const screen = await mount();
+		await arrive(presentedFrames({ path: "old.py", kind: "file", title: "Old", revision: "c2" }));
+		await press(screen.getByRole("button", { name: "Open file: Old" }));
+		await expect.element(screen.getByText("from an older galopin")).toBeVisible();
+		expect(screen.getByRole("button", { name: "Run code" }).elements()).toHaveLength(0);
+	});
+
+	it("opens a diagram an older galopin recorded as a plain file, by its extension", async () => {
+		fake.files = { "flow.mmd": { revision: "d1", text: "graph TD; A-->B" } };
+		const screen = await mount();
+		await arrive(
+			presentedFrames({ path: "flow.mmd", kind: "file", title: "Flow", revision: "d1" })
+		);
+		await press(screen.getByRole("button", { name: "Open file: Flow" }));
+		const frame = screen.getByTitle("File preview").element() as HTMLIFrameElement;
+		await vi.waitFor(() => expect(frame.getAttribute("srcdoc") ?? "").toContain("graph TD"));
 	});
 
 	it("shows a file card with Download for a pdf, reading the bytes from the computer", async () => {

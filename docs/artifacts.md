@@ -158,13 +158,15 @@ keep the click-to-preview and the download.
 ## Shown by a coding agent
 
 An agent in the [/code panel](code-panel.md#showing-you-results) can show you a
-page, document, table, drawing, image or file it made. It appears as the same
+page, deck, document, table, diagram, component, source file, drawing, image or
+file it made. It appears as the same
 card and opens in the same panel, with the same sandboxed preview (no network,
 no access to the app). The differences: the file lives on the computer and is
 read from there when you look, so it has no versions here (the panel shows the
 file as it is now, and says when it changed after the agent showed it), it
-cannot be shared or deleted from the chat, and pages that need other files of
-their own show without them.
+and it cannot be shared or deleted from the chat. A page's own files (styles,
+scripts, images, fonts) in its folder are read from the computer and put into
+it, within limits; the panel lists any it could not load.
 
 ## Deleting older versions
 
