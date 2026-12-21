@@ -25,6 +25,7 @@ import { logger } from "#lib/server/logger.ts";
 import type { ExtractionFailureKind } from "#lib/types/Message.ts";
 import { LIVE_TRANSCRIPTION_FEATURE } from "#lib/types/liveTranscription.ts";
 import { appConfig } from "#lib/server/appConfig.ts";
+import { config } from "#lib/server/config.ts";
 
 /** The gateway's own upload cap (`GATEWAY_TRANSCRIPTION__MAX_UPLOAD_BYTES`, 25 MB by default). */
 export const TRANSCRIPTION_MAX_BYTES = 25 * 1024 * 1024;
@@ -36,7 +37,7 @@ const TRANSCRIPTION_TIMEOUT_MS = 180_000;
 
 /** The deprecated direct endpoint's base URL, or undefined. */
 export function transcriptionBaseUrl(): string | undefined {
-	const base = String(appConfig.TRANSCRIPTION_BASE_URL ?? "")
+	const base = String(config.get("TRANSCRIPTION_BASE_URL") ?? "")
 		.trim()
 		.replace(/\/+$/, "");
 	return base || undefined;
@@ -44,7 +45,7 @@ export function transcriptionBaseUrl(): string | undefined {
 
 /** Whether the deprecated `TRANSCRIPTION_MODEL` + `TRANSCRIPTION_BASE_URL` pair is set. */
 export function legacyTranscriptionConfigured(): boolean {
-	return Boolean(appConfig.TRANSCRIPTION_MODEL) && transcriptionBaseUrl() !== undefined;
+	return Boolean(config.get("TRANSCRIPTION_MODEL")) && transcriptionBaseUrl() !== undefined;
 }
 
 let warnedLegacy = false;
