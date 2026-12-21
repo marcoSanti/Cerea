@@ -9,7 +9,11 @@
  */
 import type { ObjectId } from "mongodb";
 
+import { logger } from "#lib/server/logger.ts";
 import { OpError } from "#lib/types/machineProtocol.ts";
+import type { HistoryPage, Part, SyncResult } from "#lib/types/machineProtocol.ts";
+import { isSessionAlreadyGone } from "#lib/server/code/sessionRemoval.ts";
+import { normalizePresented } from "#lib/utils/presentedFile.ts";
 import type {
 	FileManifestEntry,
 	FileScope,
@@ -25,6 +29,7 @@ import {
 	AGENT_COPY_MAX_COPIES,
 	AGENT_COPY_TEXT_MAX,
 	copyCapOf,
+	callIdsOf,
 	copyClassOf,
 	isPageKind,
 	isPresentedKind,
@@ -103,10 +108,11 @@ export function pageSources(path: string, sources: unknown): string[] {
 }
 
 /** The copy the card has been made for already (no budget is spent on it again). */
-function existingCopy(file: RegisteredFile | null, input: CopyShownInput): FileVersion | undefined {
-	return file?.versions.find(
-		(v) => v.callId === input.callId && v.shownRevision === input.shownRevision
-	);
+function existingCopy(
+	file: RegisteredFile | null,
+	input: { callId: string }
+): FileVersion | undefined {
+	return file?.versions.find((v) => callIdsOf(v).includes(input.callId));
 }
 
 /**
@@ -120,7 +126,8 @@ export async function copyShownFile(
 	gate?: TransferGate
 ): Promise<CopyOutcome> {
 	const klass = copyClassOf(input.path, input.kind);
-	if (!klass) return { copied: false, reason: "unsupported" };
+	// A secret path is never copied (galopin refuses it again; this is the first line).
+	if (!klass || isSecretPath(input.path)) return { copied: false, reason: "unsupported" };
 	const scope: FileScope = {
 		kind: "agentSession",
 		deviceId: input.deviceId,
@@ -142,6 +149,8 @@ export async function copyShownFile(
 		{ copies: AGENT_COPY_MAX_COPIES, bytes: AGENT_COPY_MAX_BYTES }
 	);
 	if (!reserved) return { copied: false, reason: "cap" };
+	let outcome: Awaited<ReturnType<typeof copyFromMachine>>;
+	let storedFiles = 0;
 	try {
 		const base: CopyFromMachineInput = {
 			userId: input.userId,
@@ -157,7 +166,6 @@ export async function copyShownFile(
 			replaceSameTurn: true,
 		};
 		const files: FileManifestEntry[] = [];
-		let storedFiles = 0;
 		// A page's files go first, within what the page bound leaves after the page's own cap
 		// (the page is a text file, at most `AGENT_COPY_TEXT_MAX`).
 		let room = MANIFEST_MAX_BYTES - cap;
@@ -176,18 +184,7 @@ export async function copyShownFile(
 					throw err;
 			}
 		}
-		const outcome = await copyFromMachine(
-			link,
-			{ ...base, ...(files.length ? { files } : {}) },
-			gate
-		);
-		// What was reserved above what was stored is handed back (the cap counts bytes kept).
-		// The same bytes as the latest version are no new copy: all of it is handed back.
-		const over = outcome.added ? reserveBytes - (outcome.version.size + storedFiles) : reserveBytes;
-		const copies = outcome.added ? 0 : 1;
-		if (over > 0 || copies > 0)
-			await releaseScopeUsage(input.userId, scope, { copies, bytes: Math.max(over, 0) });
-		return { copied: true, ...outcome };
+		outcome = await copyFromMachine(link, { ...base, ...(files.length ? { files } : {}) }, gate);
 	} catch (err) {
 		await releaseScopeUsage(input.userId, scope, { copies: 1, bytes: reserveBytes }).catch(
 			() => undefined
@@ -197,6 +194,114 @@ export async function copyShownFile(
 		if (err instanceof InvalidManifestError) return { copied: false, reason: "too_large" };
 		throw err;
 	}
+	// What was reserved above what was stored is handed back (the cap counts bytes kept). The same
+	// bytes as the latest version are no new copy: all of it is handed back. This is outside the
+	// try above, so a failure here cannot hand the whole reservation back a second time.
+	const over = outcome.added ? reserveBytes - (outcome.version.size + storedFiles) : reserveBytes;
+	const copies = outcome.added ? 0 : 1;
+	if (over > 0 || copies > 0)
+		await releaseScopeUsage(input.userId, scope, { copies, bytes: Math.max(over, 0) }).catch(
+			(err) => logger.warn({ err }, "agent_copy_release_failed")
+		);
+	return { copied: true, ...outcome };
+}
+
+/** What checking a show asks of the machine (`MachineLink` has all of it). */
+export interface ShowLink {
+	sessionGet(args: { sessionId: string }): Promise<{ session: { workspaceId: string } }>;
+	sessionSync(args: { sessionId: string; limit?: number }): Promise<SyncResult>;
+	sessionHistory(args: { sessionId: string; before: string; limit: number }): Promise<HistoryPage>;
+}
+
+/** The newest messages read first, then older pages, so a show is looked for in at most this many. */
+const SHOW_SYNC_LIMIT = 100;
+const SHOW_HISTORY_PAGES = 4;
+
+/** What the machine's own transcript says about a show: never the browser's word. */
+export interface VerifiedShow {
+	kind: string;
+	shownRevision: string;
+	/** The machine's id of the assistant message the call is in. */
+	turn: string;
+}
+
+function showIn(
+	messages: { message: { id: string }; parts: Part[] }[],
+	callId: string,
+	path: string
+): VerifiedShow | null {
+	for (const { message, parts } of messages) {
+		for (const part of parts ?? []) {
+			if (part.type !== "tool" || part.callId !== callId || part.status !== "completed") continue;
+			const shown = normalizePresented(part.presented, callId);
+			if (shown && shown.path === path)
+				return { kind: shown.kind, shownRevision: shown.revision, turn: message.id };
+		}
+	}
+	return null;
+}
+
+/**
+ * Confirm on the machine that this session exists in this workspace and that `callId` is a
+ * completed `show_user` call of it that showed `path` (read from the session's transcript, the
+ * newest `SHOW_SYNC_LIMIT` messages and a few older pages: bounded). Null when it cannot be found.
+ * A machine that cannot be reached throws, as everywhere else.
+ */
+export async function verifyShow(
+	link: ShowLink,
+	q: { sessionId: string; workspaceId: string; path: string; callId: string }
+): Promise<VerifiedShow | null> {
+	try {
+		const { session } = await link.sessionGet({ sessionId: q.sessionId });
+		if (session.workspaceId !== q.workspaceId) return null;
+		const synced = await link.sessionSync({ sessionId: q.sessionId, limit: SHOW_SYNC_LIMIT });
+		if (!("snapshot" in synced)) return null;
+		const { snapshot } = synced;
+		const found = showIn(snapshot.messages ?? [], q.callId, q.path);
+		if (found) return found;
+		let before = snapshot.hasMore ? snapshot.before : undefined;
+		for (let page = 0; before && page < SHOW_HISTORY_PAGES; page++) {
+			const older = await link.sessionHistory({
+				sessionId: q.sessionId,
+				before,
+				limit: SHOW_SYNC_LIMIT,
+			});
+			const hit = showIn(older.messages ?? [], q.callId, q.path);
+			if (hit) return hit;
+			before = older.hasMore && older.before && older.before !== before ? older.before : undefined;
+		}
+		return null;
+	} catch (err) {
+		// A session the machine does not know, or a machine that cannot page: not a show.
+		if (isSessionAlreadyGone(err) || (err instanceof OpError && err.code === "unsupported"))
+			return null;
+		throw err;
+	}
+}
+
+export type VerifiedCopyOutcome = CopyOutcome | { copied: false; reason: "not_shown" };
+
+/**
+ * `copyShownFile` for a request from the browser, which is trusted for nothing but the names of the
+ * session, workspace, path and call: the kind, the revision shown and the turn are read from the
+ * machine's own record of the show (`verifyShow`). A copy already made for the call needs no machine.
+ */
+export async function copyVerifiedShow(
+	link: ShowLink & Pick<TransferLink, "filesPush">,
+	input: Omit<CopyShownInput, "kind" | "shownRevision" | "turn">,
+	gate?: TransferGate
+): Promise<VerifiedCopyOutcome> {
+	const scope: FileScope = {
+		kind: "agentSession",
+		deviceId: input.deviceId,
+		sessionId: input.sessionId,
+	};
+	const earlier = await findFile(input.userId, scope, input.path);
+	const done = existingCopy(earlier, input);
+	if (earlier && done) return { copied: true, file: earlier, version: done, added: false };
+	const shown = await verifyShow(link, input);
+	if (!shown) return { copied: false, reason: "not_shown" };
+	return copyShownFile(link, { ...input, ...shown }, gate);
 }
 
 /** One version as the browser sees it: no digests of machine files beyond Cerea's own. */
@@ -210,6 +315,8 @@ export interface AgentVersionDto {
 	revision?: string;
 	shownRevision?: string;
 	callId?: string;
+	/** Every show this copy stands for (the same bytes shown again are no new version). */
+	callIds?: string[];
 	/** True when Cerea read a revision other than the one the agent showed. */
 	changedSinceShown: boolean;
 	files?: { relPath: string; size: number }[];
@@ -235,6 +342,7 @@ export function toAgentArtifactDto(file: RegisteredFile): AgentArtifactDto {
 			...(v.revision ? { revision: v.revision } : {}),
 			...(v.shownRevision ? { shownRevision: v.shownRevision } : {}),
 			...(v.callId ? { callId: v.callId } : {}),
+			...(callIdsOf(v).length ? { callIds: callIdsOf(v) } : {}),
 			changedSinceShown:
 				v.revision !== undefined && v.shownRevision !== undefined && v.revision !== v.shownRevision,
 			...(v.files?.length

@@ -372,6 +372,39 @@ describe("the forwarder over a live machine link", () => {
 			machine.close();
 		});
 
+		it("the copies are deleted when the session is archived too: galopin's archive removes it from the computer", async () => {
+			const machine = await connectAndPair();
+			const deviceId = machine.deviceId as string;
+			const { workspace } = await createWorkspace(machine, deviceId);
+			const { agent } = await createSession(machine, deviceId, workspace.id);
+			const bytes = Buffer.from("shown");
+			const put = await putContentBlob(collections.blobStore, user.user._id, bytes);
+			for (const sessionId of [agent.id, "another-session"])
+				await registerVersion({
+					userId: user.user._id,
+					scope: { kind: "agentSession", deviceId, sessionId },
+					path: "out/a.md",
+					provenance: { kind: "upload" },
+					version: {
+						sha256: put.sha256,
+						size: bytes.length,
+						mime: "text/markdown",
+						author: "agent",
+						at: new Date(),
+					},
+				});
+			machine.onOp("session.archive", () => ({}));
+			const res = await forwarder(
+				forwarderPOST,
+				`/api/v2/code/v1/agents/${agent.id}/archive?device=${deviceId}`,
+				{ method: "POST", locals: user.locals }
+			);
+			expect(res.status).toBe(200);
+			const left = await collections.fileRegistry.find({ userId: user.user._id }).toArray();
+			expect(left.map((f) => f.scope.sessionId)).toEqual(["another-session"]);
+			machine.close();
+		});
+
 		it("deleting a session the computer no longer has counts as deleted", async () => {
 			const machine = await connectAndPair();
 			const deviceId = machine.deviceId as string;

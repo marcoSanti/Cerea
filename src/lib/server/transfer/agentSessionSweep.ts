@@ -1,26 +1,48 @@
 /**
  * The sweep of agent artifacts whose session is gone from its machine (ADR 0150 item 3).
  *
- * A session deleted through Cerea is handled where it is deleted. A session that disappears some
+ * A session deleted or archived through Cerea is handled where it is deleted (galopin's archive is
+ * its delete: the session is gone from the computer either way). A session that disappears some
  * other way (removed on the computer, from another browser, by the agent) is found here: the
  * copies of a session are deleted when the machine, while it is online, lists its sessions without
  * that one, the listing was complete, and the session stays missing for `MISSING_DAYS` days.
+ * The sweep covers every session that holds copies (the registry's scopes), and also deletes the
+ * copies of a machine whose row is gone or revoked (what `onDeviceRemoved` missed).
  *
  * Two things keep it from deleting what a user still has:
  * - a machine that is offline, or whose listing says it is not complete, changes nothing (neither
  *   starts nor advances a clock);
  * - after the days have passed, the machine is asked for the session itself: only a `not_found`
- *   deletes. A session the listing leaves out but the machine still knows (an archived one, or one
- *   cut off a long listing) starts over.
+ *   deletes. A session the listing leaves out but the machine still knows (one cut off a long
+ *   listing) starts over.
  */
+import { ObjectId } from "mongodb";
+
+import { collections } from "#lib/server/database.ts";
 import { logger } from "#lib/server/logger.ts";
 import { OpError } from "#lib/types/machineProtocol.ts";
 import type { Session } from "#lib/types/machineProtocol.ts";
 import { isSessionAlreadyGone } from "#lib/server/code/sessionRemoval.ts";
-import { clearScopeMissing, deleteScope, listAgentScopes, markScopeMissing } from "./fileRegistry";
+import {
+	clearScopeMissing,
+	deleteDeviceScopes,
+	deleteScope,
+	listAgentScopes,
+	markScopeMissing,
+} from "./fileRegistry";
 
 export const MISSING_DAYS = 7;
 const MISSING_MS = MISSING_DAYS * 24 * 60 * 60 * 1000;
+
+/** True while the machine's row exists and is not revoked; the sweep deletes the copies of any other. */
+export async function deviceIsUsable(userId: ObjectId, deviceId: string): Promise<boolean> {
+	if (!ObjectId.isValid(deviceId)) return false;
+	const row = await collections.codeDevices.findOne(
+		{ _id: new ObjectId(deviceId), userId },
+		{ projection: { status: 1 } }
+	);
+	return row !== null && row.status !== "revoked";
+}
 
 /** What the sweep asks of a machine. */
 export interface SweepLink {
@@ -30,12 +52,16 @@ export interface SweepLink {
 
 export interface SweepWorld {
 	isOnline(deviceId: string): boolean;
+	/** False when the machine's row is gone or revoked: its copies are deleted, whatever the sessions. */
+	deviceExists(userId: ObjectId, deviceId: string): Promise<boolean>;
 	link(deviceId: string): SweepLink;
 }
 
 export interface SweepResult {
 	/** Scopes deleted. */
 	deleted: number;
+	/** Machines found removed or revoked, whose copies were deleted. */
+	devicesRemoved: number;
 	/** Scopes newly found missing. */
 	marked: number;
 	/** Devices skipped (offline, listing failed or not complete). */
@@ -46,12 +72,19 @@ export async function sweepAgentSessions(
 	world: SweepWorld,
 	now = new Date()
 ): Promise<SweepResult> {
-	const result: SweepResult = { deleted: 0, marked: 0, skipped: 0 };
+	const result: SweepResult = { deleted: 0, devicesRemoved: 0, marked: 0, skipped: 0 };
 	const byDevice = new Map<string, Awaited<ReturnType<typeof listAgentScopes>>>();
 	for (const row of await listAgentScopes()) {
-		byDevice.set(row.deviceId, [...(byDevice.get(row.deviceId) ?? []), row]);
+		const key = `${row.userId.toHexString()}:${row.deviceId}`;
+		byDevice.set(key, [...(byDevice.get(key) ?? []), row]);
 	}
-	for (const [deviceId, rows] of byDevice) {
+	for (const rows of byDevice.values()) {
+		const { userId, deviceId } = rows[0];
+		if (!(await world.deviceExists(userId, deviceId))) {
+			await deleteDeviceScopes(userId, deviceId);
+			result.devicesRemoved++;
+			continue;
+		}
 		if (!world.isOnline(deviceId)) {
 			result.skipped++;
 			continue;

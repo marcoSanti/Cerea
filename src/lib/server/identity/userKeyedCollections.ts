@@ -580,6 +580,17 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		erase: (userId) => eraseByField(collections.fileScopeUsage, "userId", userId),
 	},
 	{
+		// The clock of the 7-day sweep of agent sessions gone from their computer: one small row per
+		// session. A merge drops the stray's (the clock starts over); erased with the account.
+		name: "agentScopeMissing",
+		owner: "userId",
+		mergeRule: "delete-stray",
+		eraseRule: "by-owner",
+		ownerField: "userId",
+		merge: (stray) => deleteStrayRows(collections.agentScopeMissing, "userId", stray),
+		erase: (userId) => eraseByField(collections.agentScopeMissing, "userId", userId),
+	},
+	{
 		// A transfer ticket (and its staged upload): minutes long, never carried over a merge.
 		name: "transferTickets",
 		owner: "userId",

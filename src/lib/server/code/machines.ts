@@ -11,7 +11,7 @@
  * first, and nothing here ever attempts a connection outward.
  */
 
-import { onDeviceRemoved } from "#lib/server/transfer/deviceRemoval.ts";
+import { revokeDeviceTickets } from "#lib/server/transfer/tickets.ts";
 import type { IncomingMessage } from "node:http";
 import { randomUUID } from "node:crypto";
 import type { WebSocket } from "ws";
@@ -319,9 +319,10 @@ async function revokeAndClose(state: ConnectionState, reason: string): Promise<v
 			logger.warn({ err, deviceId: state.deviceId }, "machine link: failed to revoke device row")
 		);
 	closeConnection(state, 4403, "this account is no longer active");
-	// Its tickets stop working and the files kept for its sessions go (ADR 0152, ADR 0150 item 3):
-	// a revoked device is never unpaired by its owner, so this is the removal.
-	void onDeviceRemoved(state.principal.userId, state.deviceId).catch(() => undefined);
+	// Its transfer tickets stop working now (ADR 0152). The files kept for its sessions are not
+	// deleted here, since a revoked machine is not a removed one: they go when the owner unpairs
+	// or removes the machine, or with the daily agent-session sweep (which treats a revoked row as removed).
+	void revokeDeviceTickets(state.deviceId).catch(() => undefined);
 }
 
 /** One tick of the revalidation loop (ADR 0093 §4.7): every live connection,

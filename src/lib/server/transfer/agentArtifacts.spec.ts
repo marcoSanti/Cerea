@@ -5,12 +5,13 @@
  * The machine is a fake that uploads over the real transfer endpoint, as galopin does.
  */
 import { createHash } from "node:crypto";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 
 import { collections, ready } from "#lib/server/database.ts";
 import { testRequest } from "#lib/server/__tests__/testRequest.ts";
 import { cleanupTestData } from "#lib/server/api/__tests__/testHelpers.ts";
+import { putContentBlob } from "#lib/server/blobs/contentAddressed.ts";
 import { countBlobs, removeBlobs } from "#lib/server/blobs/testing.ts";
 import { OpError } from "#lib/types/machineProtocol.ts";
 import {
@@ -28,12 +29,27 @@ import {
 	AGENT_COPY_TEXT_MAX,
 	copyClassOf,
 	copyShownFile,
+	copyVerifiedShow,
 	pageSources,
+	verifyShow,
 	toAgentArtifactDto,
 	type CopyShownInput,
 } from "./agentArtifacts";
-import { findFile, listScopeFiles, reserveScopeUsage, scopeUsage } from "./fileRegistry";
-import { MISSING_DAYS, sweepAgentSessions, type SweepLink } from "./agentSessionSweep";
+import {
+	deleteScope,
+	findFile,
+	listAgentScopes,
+	listScopeFiles,
+	registerVersion,
+	reserveScopeUsage,
+	scopeUsage,
+} from "./fileRegistry";
+import {
+	deviceIsUsable,
+	MISSING_DAYS,
+	sweepAgentSessions,
+	type SweepLink,
+} from "./agentSessionSweep";
 
 const okGate: TransferGate = {
 	fileWriteEnabled: () => true,
@@ -56,6 +72,8 @@ afterEach(async () => {
 	await Promise.all([
 		collections.fileRegistry.deleteMany({}),
 		collections.fileScopeUsage.deleteMany({}),
+		collections.agentScopeMissing.deleteMany({}),
+		collections.codeDevices.deleteMany({}),
 		collections.transferTickets.deleteMany({}),
 		collections.transferChunks.deleteMany({}),
 	]);
@@ -453,6 +471,272 @@ describe("a page and its files", () => {
 	});
 });
 
+/** A machine that also answers for a session's transcript, as galopin does. */
+function showMachine(
+	files: Record<string, string | Buffer | OpError>,
+	session: {
+		id?: string;
+		workspaceId?: string;
+		known?: boolean;
+		messages: { id: string; parts: unknown[] }[];
+		older?: { id: string; parts: unknown[] }[];
+	}
+) {
+	const machine = fakeMachine(files);
+	const calls: string[] = [];
+	const toMessages = (ms: { id: string; parts: unknown[] }[]) =>
+		ms.map((m) => ({ message: { id: m.id, role: "assistant" }, parts: m.parts }));
+	const link = {
+		...machine.link,
+		sessionGet: async ({ sessionId }: { sessionId: string }) => {
+			calls.push(`get ${sessionId}`);
+			if (session.known === false || sessionId !== (session.id ?? "s1"))
+				throw new OpError("not_found", "no such session");
+			return { session: { workspaceId: session.workspaceId ?? "w1" } };
+		},
+		sessionSync: async () => {
+			calls.push("sync");
+			return {
+				epoch: "e",
+				seq: 1,
+				snapshot: {
+					messages: toMessages(session.messages),
+					permissions: [],
+					status: "idle",
+					usage: null,
+					todos: [],
+					...(session.older ? { hasMore: true, before: session.messages[0]?.id ?? "m0" } : {}),
+				},
+			} as never;
+		},
+		sessionHistory: async () => {
+			calls.push("history");
+			return { messages: toMessages(session.older ?? []), hasMore: false } as never;
+		},
+	};
+	return { ...machine, link, calls };
+}
+
+const shownPart = (
+	callId: string,
+	path: string,
+	over: Record<string, unknown> = {},
+	presented: Record<string, unknown> = {}
+) => ({
+	type: "tool",
+	id: `p-${callId}`,
+	messageId: "m",
+	role: "assistant",
+	callId,
+	tool: "show_user",
+	status: "completed",
+	input: {},
+	presented: { path, kind: "markdown", size: 4, revision: "rev-from-part", ...presented },
+	...over,
+});
+const verified = (userId: ObjectId, over: Record<string, unknown> = {}) => ({
+	userId,
+	deviceId: "d1",
+	sessionId: "s1",
+	workspaceId: "w1",
+	path: "out/report.md",
+	callId: "call_1",
+	...over,
+});
+
+describe("copying only what the machine says it showed", () => {
+	it("takes the turn, the revision shown and the kind from the machine's own record, not the request", async () => {
+		const userId = new ObjectId();
+		const m = showMachine(
+			{ "out/report.md": "# hi" },
+			{ messages: [{ id: "m7", parts: [shownPart("call_1", "out/report.md")] }] }
+		);
+		const r = await copyVerifiedShow(m.link, verified(userId), okGate);
+		if (!r.copied) throw new Error(`not copied: ${r.reason}`);
+		expect(r.version).toMatchObject({
+			turn: "m7",
+			shownRevision: "rev-from-part",
+			callId: "call_1",
+			mime: "text/markdown",
+		});
+	});
+
+	it("refuses a path the call never showed, keeping nothing and reserving nothing", async () => {
+		const userId = new ObjectId();
+		const m = showMachine(
+			{ "out/report.md": "# hi", "secret/notes.md": "x" },
+			{ messages: [{ id: "m7", parts: [shownPart("call_1", "out/report.md")] }] }
+		);
+		const r = await copyVerifiedShow(m.link, verified(userId, { path: "secret/notes.md" }), okGate);
+		expect(r).toEqual({ copied: false, reason: "not_shown" });
+		expect(m.pushed).toEqual([]);
+		expect(await collections.fileRegistry.countDocuments({})).toBe(0);
+		expect(await collections.fileScopeUsage.countDocuments({})).toBe(0);
+	});
+
+	it("refuses a call that is not a completed show, and one that is not in the session", async () => {
+		const userId = new ObjectId();
+		const m = showMachine(
+			{ "out/report.md": "# hi" },
+			{
+				messages: [
+					{
+						id: "m7",
+						parts: [
+							shownPart("running", "out/report.md", { status: "running" }),
+							shownPart("failed", "out/report.md", { status: "error" }),
+						],
+					},
+				],
+			}
+		);
+		for (const callId of ["running", "failed", "invented"]) {
+			expect(await copyVerifiedShow(m.link, verified(userId, { callId }), okGate)).toEqual({
+				copied: false,
+				reason: "not_shown",
+			});
+		}
+		expect(m.pushed).toEqual([]);
+	});
+
+	it("refuses a session the machine does not have, and one in another workspace", async () => {
+		const userId = new ObjectId();
+		const m = showMachine(
+			{ "out/report.md": "# hi" },
+			{ messages: [{ id: "m7", parts: [shownPart("call_1", "out/report.md")] }] }
+		);
+		expect(
+			await copyVerifiedShow(m.link, verified(userId, { sessionId: "made-up" }), okGate)
+		).toEqual({ copied: false, reason: "not_shown" });
+		expect(
+			await copyVerifiedShow(m.link, verified(userId, { workspaceId: "other" }), okGate)
+		).toEqual({ copied: false, reason: "not_shown" });
+		expect(m.pushed).toEqual([]);
+		expect(await collections.fileRegistry.countDocuments({})).toBe(0);
+	});
+
+	it("finds a show older than the newest messages, within a few pages", async () => {
+		const userId = new ObjectId();
+		const m = showMachine(
+			{ "out/report.md": "# hi" },
+			{
+				messages: [{ id: "m9", parts: [] }],
+				older: [{ id: "m2", parts: [shownPart("call_1", "out/report.md")] }],
+			}
+		);
+		expect(await verifyShow(m.link, verified(userId))).toEqual({
+			kind: "markdown",
+			shownRevision: "rev-from-part",
+			turn: "m2",
+		});
+		expect(m.calls).toContain("history");
+	});
+
+	it("needs no machine for a call that already has its copy", async () => {
+		const userId = new ObjectId();
+		const m = showMachine(
+			{ "out/report.md": "# hi" },
+			{ messages: [{ id: "m7", parts: [shownPart("call_1", "out/report.md")] }] }
+		);
+		await copyVerifiedShow(m.link, verified(userId), okGate);
+		const calls = m.calls.length;
+		const again = await copyVerifiedShow(m.link, verified(userId), okGate);
+		expect(again).toMatchObject({ copied: true, added: false });
+		expect(m.calls).toHaveLength(calls);
+	});
+});
+
+describe("one version for the same bytes, and every show it stands for", () => {
+	it("records the call of a show of the same bytes on the latest version, once", async () => {
+		const userId = new ObjectId();
+		const machine = fakeMachine({ "out/report.md": "# hi" });
+		await copy(machine.link, input(userId));
+		const second = await copy(machine.link, input(userId, { callId: "call_2", turn: "m2" }));
+		expect(second).toMatchObject({ copied: true, added: false });
+		const file = await findFile(userId, scope(), "out/report.md");
+		expect(file?.versions).toHaveLength(1);
+		expect(file?.versions[0].callIds).toEqual(["call_1", "call_2"]);
+		// the card of the second show finds its copy without another transfer
+		const pushes = machine.pushed.length;
+		await copy(machine.link, input(userId, { callId: "call_2", turn: "m2" }));
+		expect(machine.pushed).toHaveLength(pushes);
+		expect(toAgentArtifactDto(file!).versions[0].callIds).toEqual(["call_1", "call_2"]);
+		expect(await scopeUsage(userId, scope())).toEqual({ copies: 1, bytes: 4 });
+	});
+
+	it("keeps the replaced version's calls on the version that replaces it in the same turn", async () => {
+		const userId = new ObjectId();
+		const files: Record<string, string> = { "out/report.md": "one" };
+		const machine = fakeMachine(files);
+		await copy(machine.link, input(userId, { callId: "call_1", turn: "m1" }));
+		files["out/report.md"] = "two";
+		await copy(machine.link, input(userId, { callId: "call_2", turn: "m1" }));
+		const file = await findFile(userId, scope(), "out/report.md");
+		expect(file?.versions).toHaveLength(1);
+		expect(file?.versions[0].sha256).toBe(sha("two"));
+		expect(file?.versions[0].callIds).toEqual(["call_1", "call_2"]);
+	});
+
+	it("bounds the calls remembered on a version", async () => {
+		const userId = new ObjectId();
+		const machine = fakeMachine({ "out/report.md": "same" });
+		for (let i = 0; i < 55; i++)
+			await copy(machine.link, input(userId, { callId: `c${i}`, turn: `m${i}` }));
+		const ids = (await findFile(userId, scope(), "out/report.md"))?.versions[0].callIds ?? [];
+		expect(ids).toHaveLength(50);
+		expect(ids.at(-1)).toBe("c54");
+	});
+});
+
+describe("refusals and reservations", () => {
+	it("never copies a secret path, and does not reserve or ask the machine", async () => {
+		const userId = new ObjectId();
+		const machine = fakeMachine({ ".env": "KEY=1", "keys/id_rsa": "x" });
+		for (const path of [".env", "keys/id_rsa"]) {
+			expect(await copy(machine.link, input(userId, { path, kind: "code" }))).toEqual({
+				copied: false,
+				reason: "unsupported",
+			});
+		}
+		expect(machine.pushed).toEqual([]);
+		expect(await collections.fileScopeUsage.countDocuments({})).toBe(0);
+	});
+
+	it("hands the reservation back once when handing back its excess fails after a good copy", async () => {
+		const userId = new ObjectId();
+		const machine = fakeMachine({ "out/report.md": "# hi" });
+		const real = collections.fileScopeUsage.updateOne.bind(collections.fileScopeUsage);
+		let failed = false;
+		const spy = vi.spyOn(collections.fileScopeUsage, "updateOne").mockImplementation(((
+			filter: Record<string, unknown>,
+			...rest: unknown[]
+		) => {
+			// the release is the update that asks for `$gte`; fail it once
+			if (
+				!failed &&
+				"copies" in filter &&
+				(filter.copies as { $gte?: number }).$gte !== undefined
+			) {
+				failed = true;
+				return Promise.reject(new Error("db hiccup"));
+			}
+			return (real as (...a: unknown[]) => unknown)(filter, ...rest);
+		}) as never);
+		try {
+			const r = await copy(machine.link, input(userId));
+			// the copy was made and is reported as made, whatever the counter did
+			expect(r).toMatchObject({ copied: true, added: true });
+		} finally {
+			spy.mockRestore();
+		}
+		expect(failed).toBe(true);
+		const usage = await scopeUsage(userId, scope());
+		// still holding its one copy: it was not handed back a second time by the failure path
+		expect(usage.copies).toBe(1);
+		expect(await listScopeFiles(userId, scope())).toHaveLength(1);
+	});
+});
+
 describe("the sweep of sessions gone from their machine", () => {
 	const DAY = 24 * 60 * 60 * 1000;
 	const T0 = new Date("2026-12-01T00:00:00Z");
@@ -474,6 +758,7 @@ describe("the sweep of sessions gone from their machine", () => {
 			complete: boolean | undefined;
 			listFails: boolean;
 			known: Set<string>;
+			deviceUsable: boolean;
 		}> = {}
 	) {
 		const calls: string[] = [];
@@ -493,7 +778,12 @@ describe("the sweep of sessions gone from their machine", () => {
 				return {};
 			},
 		};
-		return { calls, w: { isOnline: () => opts.online, link: () => link } };
+		const w = {
+			isOnline: () => opts.online,
+			deviceExists: async () => opts.deviceUsable ?? true,
+			link: () => link,
+		};
+		return { calls, w };
 	}
 
 	const files = async (userId: ObjectId, sessionId: string) =>
@@ -505,11 +795,11 @@ describe("the sweep of sessions gone from their machine", () => {
 		const { w } = world({ listed: [] });
 		expect(await sweepAgentSessions(w, T0)).toMatchObject({ marked: 1, deleted: 0 });
 		expect(await files(userId, "s1")).toBe(1);
-		const row = await collections.fileScopeUsage.findOne({ userId });
+		const row = await collections.agentScopeMissing.findOne({ userId });
 		expect(row?.missingSince).toEqual(T0);
 	});
 
-	it("deletes the copies when the session stayed missing for 7 days and the machine no longer knows it", async () => {
+	it("deletes the copies when the session stayed missing for 7 days and the machine no longer knows it (a deleted or archived session: galopin's archive is its delete)", async () => {
 		const userId = new ObjectId();
 		await keep(userId, "s1");
 		const { w } = world({ listed: [] });
@@ -532,7 +822,7 @@ describe("the sweep of sessions gone from their machine", () => {
 		await keep(userId, "s1");
 		await sweepAgentSessions(world({ listed: [] }).w, T0);
 		await sweepAgentSessions(world({ listed: ["s1"] }).w, new Date(T0.getTime() + 3 * DAY));
-		expect((await collections.fileScopeUsage.findOne({ userId }))?.missingSince).toBeUndefined();
+		expect((await collections.agentScopeMissing.findOne({ userId }))?.missingSince).toBeUndefined();
 		// missing again later: a new clock, so 8 days after the first mark is still too early
 		await sweepAgentSessions(world({ listed: [] }).w, new Date(T0.getTime() + 4 * DAY));
 		expect(
@@ -547,7 +837,7 @@ describe("the sweep of sessions gone from their machine", () => {
 		const { w, calls } = world({ online: false });
 		expect(await sweepAgentSessions(w, T0)).toMatchObject({ marked: 0, deleted: 0, skipped: 1 });
 		expect(calls).toEqual([]);
-		expect((await collections.fileScopeUsage.findOne({ userId }))?.missingSince).toBeUndefined();
+		expect((await collections.agentScopeMissing.findOne({ userId }))?.missingSince).toBeUndefined();
 		// a clock that was running stays where it was
 		await sweepAgentSessions(world({ listed: [] }).w, T0);
 		await sweepAgentSessions(w, new Date(T0.getTime() + 30 * DAY));
@@ -570,7 +860,7 @@ describe("the sweep of sessions gone from their machine", () => {
 		expect(await files(userId, "s1")).toBe(1);
 	});
 
-	it("keeps a session the listing leaves out but the machine still has (archived, or cut off)", async () => {
+	it("keeps a session the listing leaves out but the machine still has (cut off a long listing)", async () => {
 		const userId = new ObjectId();
 		await keep(userId, "s1");
 		await sweepAgentSessions(world({ listed: [] }).w, T0);
@@ -579,7 +869,7 @@ describe("the sweep of sessions gone from their machine", () => {
 		expect(await sweepAgentSessions(w, late)).toMatchObject({ deleted: 0 });
 		expect(calls).toContain("get s1");
 		expect(await files(userId, "s1")).toBe(1);
-		expect((await collections.fileScopeUsage.findOne({ userId }))?.missingSince).toBeUndefined();
+		expect((await collections.agentScopeMissing.findOne({ userId }))?.missingSince).toBeUndefined();
 	});
 
 	it("only touches the sessions of the machine it listed, and keeps the ones it lists", async () => {
@@ -588,12 +878,75 @@ describe("the sweep of sessions gone from their machine", () => {
 		await keep(userId, "s2");
 		await keep(userId, "s3", "d2");
 		const { w } = world({ listed: ["s1"] });
-		const world2 = { isOnline: (d: string) => d === "d1", link: w.link };
+		const world2 = { ...w, isOnline: (d: string) => d === "d1" };
 		await sweepAgentSessions(world2, T0);
 		await sweepAgentSessions(world2, new Date(T0.getTime() + 8 * DAY));
 		expect(await files(userId, "s1")).toBe(1);
 		expect(await files(userId, "s2")).toBe(0);
 		// d2 is offline: s3 is neither marked nor deleted
 		expect(await listScopeFiles(userId, scope("s3", "d2"))).toHaveLength(1);
+	});
+	it("covers a session that holds copies but has no usage counter", async () => {
+		const userId = new ObjectId();
+		const bytes = Buffer.from("kept");
+		await putContentBlob(store(), userId, bytes);
+		await registerVersion({
+			userId,
+			scope: scope("s9"),
+			path: "out/a.md",
+			provenance: { kind: "upload" },
+			version: {
+				sha256: sha(bytes),
+				size: 4,
+				mime: "text/markdown",
+				author: "agent",
+				at: new Date(),
+			},
+		});
+		expect(await collections.fileScopeUsage.countDocuments({ userId })).toBe(0);
+		await sweepAgentSessions(world({ listed: [] }).w, T0);
+		expect(
+			(await listAgentScopes()).filter((r) => r.userId.equals(userId)).map((r) => r.missingSince)
+		).toEqual([T0]);
+		expect(
+			await sweepAgentSessions(world({ listed: [] }).w, new Date(T0.getTime() + 8 * DAY))
+		).toMatchObject({ deleted: 1 });
+		expect(await listScopeFiles(userId, scope("s9"))).toHaveLength(0);
+		expect(await collections.agentScopeMissing.countDocuments({ userId })).toBe(0);
+	});
+
+	it("deletes the copies of a machine whose row is gone or revoked, online or not", async () => {
+		const userId = new ObjectId();
+		await keep(userId, "s1");
+		await keep(userId, "s2", "d2");
+		const { w, calls } = world({ online: false, deviceUsable: false });
+		expect(await sweepAgentSessions(w, T0)).toMatchObject({ devicesRemoved: 2, deleted: 0 });
+		expect(calls).toEqual([]);
+		expect(await files(userId, "s1")).toBe(0);
+		expect(await listScopeFiles(userId, scope("s2", "d2"))).toHaveLength(0);
+		expect(await countBlobs()).toBe(0);
+		expect(await collections.fileScopeUsage.countDocuments({ userId })).toBe(0);
+	});
+
+	it("knows a usable machine from a missing, revoked or another user's one", async () => {
+		const userId = new ObjectId();
+		const id = new ObjectId();
+		expect(await deviceIsUsable(userId, id.toHexString())).toBe(false);
+		expect(await deviceIsUsable(userId, "not-an-id")).toBe(false);
+		const row = { _id: id, userId, machineId: "m", name: "Studio", status: "paired" } as never;
+		await collections.codeDevices.insertOne(row);
+		expect(await deviceIsUsable(userId, id.toHexString())).toBe(true);
+		expect(await deviceIsUsable(new ObjectId(), id.toHexString())).toBe(false);
+		await collections.codeDevices.updateOne({ _id: id }, { $set: { status: "revoked" } });
+		expect(await deviceIsUsable(userId, id.toHexString())).toBe(false);
+	});
+
+	it("deleting a scope also drops its clock", async () => {
+		const userId = new ObjectId();
+		await keep(userId, "s1");
+		await sweepAgentSessions(world({ listed: [] }).w, T0);
+		expect(await collections.agentScopeMissing.countDocuments({ userId })).toBe(1);
+		await deleteScope(userId, scope("s1"));
+		expect(await collections.agentScopeMissing.countDocuments({ userId })).toBe(0);
 	});
 });

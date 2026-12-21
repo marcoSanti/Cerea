@@ -29,6 +29,7 @@ import {
 	type FileVersion,
 	type RegisteredFile,
 } from "#lib/types/FileRegistry.ts";
+import { mergeCallIds } from "#lib/utils/agentCopy.ts";
 
 export const MAX_VERSIONS_PER_FILE = 20;
 
@@ -101,6 +102,11 @@ export interface RegisterVersionInput {
 	replaceSameTurn?: boolean;
 }
 
+function firstCallIds(v: FileVersion): FileVersion {
+	const callIds = mergeCallIds(v);
+	return callIds.length ? { ...v, callIds } : v;
+}
+
 function isDuplicateKey(err: unknown): boolean {
 	return (err as { code?: number })?.code === 11000;
 }
@@ -127,7 +133,7 @@ export async function registerVersion(
 				scopeKey: key,
 				path: input.path,
 				provenance: input.provenance,
-				versions: [input.version],
+				versions: [firstCallIds(input.version)],
 				createdAt: now,
 				updatedAt: now,
 			};
@@ -141,9 +147,23 @@ export async function registerVersion(
 		}
 		const latest = existing.versions.at(-1);
 		if (latest && contentKey(latest) === contentKey(input.version)) {
+			// The same bytes shown again are no new version, but the show is remembered on it, so
+			// a card for that call finds its copy.
 			const now = new Date();
-			await collections.fileRegistry.updateOne({ _id: existing._id }, { $set: { updatedAt: now } });
-			return { file: { ...existing, updatedAt: now }, added: false };
+			const callIds = mergeCallIds(latest, input.version);
+			const index = existing.versions.length - 1;
+			const touched = await collections.fileRegistry.findOneAndUpdate(
+				{ _id: existing._id, updatedAt: existing.updatedAt },
+				{
+					$set: {
+						updatedAt: now,
+						...(callIds.length ? { [`versions.${index}.callIds`]: callIds } : {}),
+					},
+				},
+				{ returnDocument: "after" }
+			);
+			if (!touched) continue; // lost a race with another registration: re-read and retry
+			return { file: touched, added: false };
 		}
 		const sameTurn =
 			input.replaceSameTurn === true &&
@@ -151,10 +171,10 @@ export async function registerVersion(
 			latest.turn !== undefined &&
 			latest.turn === input.version.turn &&
 			latest.author === input.version.author;
-		const versions = [
-			...(sameTurn ? existing.versions.slice(0, -1) : existing.versions),
-			input.version,
-		];
+		// A version that replaces one of its turn answers for the shows of both.
+		const callIds = mergeCallIds(...(sameTurn && latest ? [latest] : []), input.version);
+		const next: FileVersion = callIds.length ? { ...input.version, callIds } : input.version;
+		const versions = [...(sameTurn ? existing.versions.slice(0, -1) : existing.versions), next];
 		const dropped = versions.splice(0, Math.max(versions.length - MAX_VERSIONS_PER_FILE, 0));
 		if (sameTurn && latest) dropped.push(latest);
 		const updated = await collections.fileRegistry.findOneAndUpdate(
@@ -427,6 +447,7 @@ export async function deleteScope(userId: ObjectId, scope: FileScope): Promise<n
 	const rows = await collections.fileRegistry.find({ userId, scopeKey: key }).toArray();
 	await deleteRows(userId, rows);
 	await collections.fileScopeUsage.deleteMany({ userId, scopeKey: key });
+	await collections.agentScopeMissing.deleteMany({ userId, scopeKey: key });
 	return rows.length;
 }
 
@@ -437,31 +458,45 @@ export async function deleteDeviceScopes(userId: ObjectId, deviceId: string): Pr
 		.toArray();
 	await deleteRows(userId, rows);
 	await collections.fileScopeUsage.deleteMany({ userId, "scope.deviceId": deviceId });
+	await collections.agentScopeMissing.deleteMany({ userId, "scope.deviceId": deviceId });
 	return rows.length;
 }
 
 // --- the 7-day sweep of sessions gone from their machine (ADR 0150 item 3) -------------------------
 
-/** Every agent-session scope that holds copies, with when it was first found missing. */
-export function listAgentScopes(): Promise<
+/**
+ * Every agent-session scope that holds copies (the registry's own scopes, not the usage counters),
+ * with when it was first found missing.
+ */
+export async function listAgentScopes(): Promise<
 	{ userId: ObjectId; deviceId: string; sessionId: string; missingSince?: Date }[]
 > {
-	return collections.fileScopeUsage
-		.find({ "scope.kind": "agentSession" })
-		.project<{ userId: ObjectId; scope: FileScope; missingSince?: Date }>({
-			userId: 1,
-			scope: 1,
-			missingSince: 1,
-		})
-		.toArray()
-		.then((rows) =>
-			rows.map((r) => ({
-				userId: r.userId,
-				deviceId: r.scope.deviceId,
-				sessionId: r.scope.sessionId,
-				...(r.missingSince ? { missingSince: r.missingSince } : {}),
-			}))
-		);
+	const scopes = await collections.fileRegistry
+		.aggregate<{ _id: { userId: ObjectId; deviceId: string; sessionId: string } }>([
+			{ $match: { "scope.kind": "agentSession" } },
+			{
+				$group: {
+					_id: {
+						userId: "$userId",
+						deviceId: "$scope.deviceId",
+						sessionId: "$scope.sessionId",
+					},
+				},
+			},
+		])
+		.toArray();
+	const missing = new Map<string, Date>();
+	for (const m of await collections.agentScopeMissing.find({}).toArray())
+		missing.set(`${m.userId.toHexString()}:${m.scopeKey}`, m.missingSince);
+	return scopes.map(({ _id }) => {
+		const key = scopeKey({
+			kind: "agentSession",
+			deviceId: _id.deviceId,
+			sessionId: _id.sessionId,
+		});
+		const since = missing.get(`${_id.userId.toHexString()}:${key}`);
+		return { ..._id, ...(since ? { missingSince: since } : {}) };
+	});
 }
 
 /** Record that the session was not listed (first time only: an earlier mark stands). */
@@ -470,16 +505,18 @@ export async function markScopeMissing(
 	scope: FileScope,
 	now = new Date()
 ): Promise<void> {
-	await collections.fileScopeUsage.updateOne(
-		{ userId, scopeKey: scopeKey(scope), missingSince: { $exists: false } },
-		{ $set: { missingSince: now } }
-	);
+	await collections.agentScopeMissing
+		.updateOne(
+			{ userId, scopeKey: scopeKey(scope) },
+			{ $setOnInsert: { scope, missingSince: now } },
+			{ upsert: true }
+		)
+		.catch((err) => {
+			if (!isDuplicateKey(err)) throw err; // a concurrent first mark: its clock stands
+		});
 }
 
 /** The session is listed again (or still exists): its clock starts over. */
 export async function clearScopeMissing(userId: ObjectId, scope: FileScope): Promise<void> {
-	await collections.fileScopeUsage.updateOne(
-		{ userId, scopeKey: scopeKey(scope), missingSince: { $exists: true } },
-		{ $unset: { missingSince: "" } }
-	);
+	await collections.agentScopeMissing.deleteMany({ userId, scopeKey: scopeKey(scope) });
 }

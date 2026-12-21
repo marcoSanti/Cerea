@@ -65,3 +65,25 @@ export function isPageKind(path: string, kind: string): boolean {
 export function isPresentedKind(kind: unknown): kind is PresentedKind {
 	return typeof kind === "string" && (PRESENTED_KINDS as readonly string[]).includes(kind);
 }
+
+/** At most this many `show_user` calls are remembered on one version (the newest stay). */
+export const MAX_CALL_IDS_PER_VERSION = 50;
+
+/** Every `show_user` call a copy stands for: the one that made it and those it was shown again for. */
+export function callIdsOf(v: { callId?: string; callIds?: string[] }): string[] {
+	const ids = [...(v.callIds ?? [])];
+	if (v.callId !== undefined && !ids.includes(v.callId)) ids.unshift(v.callId);
+	return ids;
+}
+
+/** The call ids of several versions, without repeats, bounded to the newest `MAX_CALL_IDS_PER_VERSION`. */
+export function mergeCallIds(...from: { callId?: string; callIds?: string[] }[]): string[] {
+	const out: string[] = [];
+	for (const v of from)
+		for (const id of callIdsOf(v)) {
+			const at = out.indexOf(id);
+			if (at !== -1) out.splice(at, 1);
+			out.push(id);
+		}
+	return out.slice(-MAX_CALL_IDS_PER_VERSION);
+}

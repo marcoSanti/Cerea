@@ -30,7 +30,7 @@ import { onExit } from "#lib/server/exitHandler.ts";
 import { knowledgeEnabled } from "#lib/server/knowledgeEnabled.ts";
 import { logger } from "#lib/server/logger.ts";
 import { sweepTransfer } from "#lib/server/transfer/fileRegistry.ts";
-import { sweepAgentSessions } from "#lib/server/transfer/agentSessionSweep.ts";
+import { deviceIsUsable, sweepAgentSessions } from "#lib/server/transfer/agentSessionSweep.ts";
 import { sweepOrphanAttachments } from "#lib/server/files/orphanAttachments.ts";
 import { CONVERSATION_SOURCE_PREFIX, deleteDerived } from "./deleteDerived";
 import { ensureSchema, fromUuid, toUuid, withClient } from "./db";
@@ -249,6 +249,7 @@ export async function sweepKnowledgeOrphans(now = new Date()): Promise<SweepCoun
 			const { isMachineOnline, MachineLink } = await import("#lib/server/code/machines.ts");
 			const swept = await sweepAgentSessions({
 				isOnline: isMachineOnline,
+				deviceExists: deviceIsUsable,
 				link: (deviceId) => new MachineLink(deviceId),
 			});
 			logger.info(swept, "agent_session_sweep");
