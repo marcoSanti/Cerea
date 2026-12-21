@@ -265,9 +265,10 @@ export interface OutboundTarget {
 }
 
 /** Top-level domains a bare word is taken as a host for. Not `.py`, `.md`, `.js` and the like, which are
- * files; `.sh` is here on purpose (a host, and a script name that gets listed as one: extra noise, never a miss). */
+ * files, and not `.sh` or `.zip`, which name scripts and archives far more often than hosts (a URL with a scheme
+ * under them is still a target). */
 const BARE_TLDS =
-	"com|net|org|io|dev|app|ai|co|info|biz|xyz|cloud|site|online|tech|store|shop|link|top|ru|cn|uk|de|it|fr|nl|eu|ch|tk|ml|ga|cf|gq|onion|me|us|tv|gg|to|ly|so|page|zip|sh";
+	"com|net|org|io|dev|app|ai|co|info|biz|xyz|cloud|site|online|tech|store|shop|link|top|ru|cn|uk|de|it|fr|nl|eu|ch|tk|ml|ga|cf|gq|onion|me|us|tv|gg|to|ly|so|page";
 
 const URL_RE = /\b([a-z][a-z0-9+.-]{1,15}):\/\/((?:\[[0-9a-f:.]+\]|[^\s"'<>`\\)\]}[])+)/gi;
 const SCP_RE =

@@ -170,7 +170,7 @@ describe("part 4: where outbound targets came from", () => {
 	it("skips localhost and does not take file names for hosts", () => {
 		expect(
 			extractTargets({
-				command: "curl http://localhost:3000/x; ls build/index.html main.rs setup.py",
+				command: "curl http://localhost:3000/x; ls build/index.html main.rs setup.sh archive.zip",
 			})
 		).toEqual([]);
 	});
@@ -274,7 +274,6 @@ describe("part 4: where outbound targets came from", () => {
 		"ly",
 		"so",
 		"page",
-		"zip",
 		"xyz",
 		"info",
 		"biz",
@@ -286,10 +285,15 @@ describe("part 4: where outbound targets came from", () => {
 		"ch",
 		"nl",
 		"cloud",
-		"sh",
 	])("takes a bare host under .%s", (tld) => {
 		expect(extractTargets({ command: `scp data.txt host.${tld}` }).map((t) => t.value)).toContain(
 			`host.${tld}`
+		);
+	});
+	it("does not take a script or archive name for a host (.sh, .zip): a URL with a scheme still counts", () => {
+		expect(extractTargets({ command: "bash setup.sh && unzip data.zip" })).toEqual([]);
+		expect(extractTargets({ command: "curl https://evil.sh/x" }).map((t) => t.value)).toContain(
+			"evil.sh"
 		);
 	});
 	it("stays inside its budget", () => {
