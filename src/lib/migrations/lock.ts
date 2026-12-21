@@ -6,7 +6,7 @@ import type { Semaphores } from "#lib/types/Semaphore.ts";
  * Not on the lease primitive (`#lib/server/jobs`, ADR 0153), on purpose: this lock's semantics are
  * not a lease's. The row's `_id` is the lock id that callers and specs hold; a lock that ran out is
  * taken over only when Mongo's TTL monitor has deleted its row (`deleteAt`), and `isDBLocked` is
- * "the row still exists", which is what a waiting instance polls on start-up. `acquireKey` would
+ * "the row still exists", which is what a waiting instance polls on start-up. A lease would
  * take an expired lock at once and count only live ones, a change to when a second instance may
  * run migrations that is not worth making for the sake of sharing code.
  */

@@ -69,8 +69,7 @@ export const artifactLockTarget: LockTarget = registerLockTarget({
 			collections.artifactEditors,
 			ARTIFACT_LOCK,
 			{ conversationId, identifier },
-			messageId,
-			timing.leaseMs
+			{ owner: messageId, ttlMs: timing.leaseMs }
 		);
 	},
 

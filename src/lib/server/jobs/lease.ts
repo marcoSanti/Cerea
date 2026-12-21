@@ -7,18 +7,15 @@
  * than imposed on the row. What the primitive adds is the one correct way to ask the questions:
  *
  * - `free` / `expired` / `live`: filters, so "may I take it" is decided by the same write that
- *   takes it (`findOneAndUpdate`, or `acquireKey` for a lock with no row of its own).
- * - `take`: the update that takes it, and bumps the fencing token when the row has one.
+ *   takes it (`findOneAndUpdate`).
+ * - `take`: the update that takes it.
  * - `renew`, `release`, `stillMine`: only the holder's id matches, so a holder that lost the lease
  *   (it ran out and another took it) renews nothing and releases nothing.
  *
  * Two clocks are in use on disk. `until` is an expiry date (the lease is free once it passes);
  * `beat` is the time of the last heartbeat, with the allowed silence (`ttlMs`) given by the
- * caller. Only Mongo 4.4 operators are used.
- *
- * **Fencing.** `token` counts the takes of the lease, monotonic while its row exists. A holder
- * that must be sure it still holds the lease (not just that someone with its id does) keeps the
- * token its take returned and asks `stillMine(…, token)`.
+ * caller, and required for a `beat` lease (the filters throw without it). For an `until` lease
+ * the filters ignore `ttlMs`: the expiry is already on the row. Only Mongo 4.4 operators are used.
  */
 
 import type { Collection, Document, Filter } from "mongodb";
@@ -30,8 +27,6 @@ export interface LeaseFields {
 	beat?: string;
 	/** The holder's id. Without it, nothing checks who is renewing or releasing. */
 	owner?: string;
-	/** The fencing counter, bumped by every take. */
-	token?: string;
 	/**
 	 * `release` removes the fields instead of setting them to null; a path removes that (the
 	 * sub-document the lease sits in) in place of the fields.
@@ -40,8 +35,16 @@ export interface LeaseFields {
 }
 
 const clock = (f: LeaseFields) => (f.until ?? f.beat) as string;
-const lapsed = (f: LeaseFields, now: Date, ttlMs: number) =>
-	f.until ? { $lte: now } : { $lt: new Date(now.getTime() - ttlMs) };
+
+/** The silence a `beat` lease allows; an `until` lease needs none. */
+function silence(f: LeaseFields, ttlMs: number | undefined): number {
+	if (ttlMs === undefined && !f.until) {
+		throw new Error(`lease on "${f.beat}" is a heartbeat: ttlMs is required`);
+	}
+	return ttlMs ?? 0;
+}
+const lapsed = (f: LeaseFields, now: Date, ttlMs?: number) =>
+	f.until ? { $lte: now } : { $lt: new Date(now.getTime() - silence(f, ttlMs)) };
 
 /**
  * The update that gives the lease back, with the caller's own `set` merged in: the lease's fields
@@ -64,20 +67,28 @@ export function clear(f: LeaseFields, set: Document = {}, inc: Document = {}): D
 }
 
 /** Filter: the lease is past its time. A row that never had one does not match (see `free`). */
-export function expired(f: LeaseFields, now: Date, ttlMs = 0): Document {
+export function expired(f: LeaseFields, now: Date, ttlMs?: number): Document {
 	return { [clock(f)]: lapsed(f, now, ttlMs) };
 }
 
-/** Filter: no one holds the lease (never taken, released, or run out). */
-export function free(f: LeaseFields, now: Date, ttlMs = 0): Document {
-	return { $or: [{ [clock(f)]: null }, expired(f, now, ttlMs)] };
+/**
+ * Filter: no one holds the lease (never taken, released, or run out). The `$or` sits inside an
+ * `$and`, so spreading it into a filter that has its own `$or` overwrites nothing.
+ */
+export function free(f: LeaseFields, now: Date, ttlMs?: number): Document {
+	return { $and: [{ $or: [{ [clock(f)]: null }, expired(f, now, ttlMs)] }] };
 }
 
 /** Filter: `owner` holds a lease that has not run out. */
-export function live(f: LeaseFields, owner: string | undefined, now: Date, ttlMs = 0): Document {
+export function live(
+	f: LeaseFields,
+	owner: string | undefined,
+	now: Date,
+	ttlMs?: number
+): Document {
 	return {
 		...(f.owner && owner !== undefined ? { [f.owner]: owner } : {}),
-		[clock(f)]: f.until ? { $gt: now } : { $gte: new Date(now.getTime() - ttlMs) },
+		[clock(f)]: f.until ? { $gt: now } : { $gte: new Date(now.getTime() - silence(f, ttlMs)) },
 	};
 }
 
@@ -102,90 +113,57 @@ export function take(
 		...(f.owner && owner !== undefined ? { [f.owner]: owner } : {}),
 		...extra.set,
 	};
-	const inc = { ...(f.token ? { [f.token]: 1 } : {}), ...extra.inc };
 	return {
 		$set: set,
-		...(Object.keys(inc).length ? { $inc: inc } : {}),
+		...(extra.inc && Object.keys(extra.inc).length ? { $inc: extra.inc } : {}),
 		...(extra.unset?.length ? { $unset: Object.fromEntries(extra.unset.map((k) => [k, ""])) } : {}),
 	};
 }
 
-/** Push the lease on. False when `owner` no longer holds it on a row matching `filter`. */
+/**
+ * Push the lease on. False when `owner` no longer holds it on a row matching `filter`. `ttlMs` is
+ * the new lease length (the allowed silence, for a `beat` lease); `set` is written with it.
+ */
 export async function renew<T extends Document>(
 	coll: Collection<T>,
 	f: LeaseFields,
 	filter: Filter<T>,
-	owner: string | undefined,
-	ttlMs: number,
-	extra: Document = {}
+	o: { owner?: string; ttlMs: number; set?: Document }
 ): Promise<boolean> {
-	const mine = f.owner && owner !== undefined ? { [f.owner]: owner } : {};
+	const mine = f.owner && o.owner !== undefined ? { [f.owner]: o.owner } : {};
 	const res = await coll.updateOne(
 		{ ...filter, ...mine } as Filter<T>,
-		{
-			$set: { ...stamp(f, new Date(), ttlMs), ...extra },
-		} as Document
+		{ $set: { ...stamp(f, new Date(), o.ttlMs), ...o.set } } as Document
 	);
 	return res.matchedCount > 0;
 }
 
-/** Give the lease back. Matches only a row `owner` holds, so a late release frees nothing. */
+/**
+ * Give the lease back, with the caller's `set` and `inc` written in the same update. Matches only
+ * a row `owner` holds, so a late release frees nothing; with no `owner`, any holder's.
+ */
 export async function release<T extends Document>(
 	coll: Collection<T>,
 	f: LeaseFields,
 	filter: Filter<T>,
-	owner: string | undefined,
-	set: Document = {},
-	inc: Document = {}
+	o: { owner?: string; set?: Document; inc?: Document } = {}
 ): Promise<boolean> {
-	const mine = f.owner && owner !== undefined ? { [f.owner]: owner } : {};
-	const res = await coll.updateOne({ ...filter, ...mine } as Filter<T>, clear(f, set, inc));
+	const mine = f.owner && o.owner !== undefined ? { [f.owner]: o.owner } : {};
+	const res = await coll.updateOne({ ...filter, ...mine } as Filter<T>, clear(f, o.set, o.inc));
 	return res.matchedCount > 0;
 }
 
-/** Whether `owner` (and, when given, this fencing token) still holds a lease that has not run out. */
+/** Whether `owner` still holds a lease that has not run out. */
 export async function stillMine<T extends Document>(
 	coll: Collection<T>,
 	f: LeaseFields,
 	filter: Filter<T>,
 	owner: string | undefined,
-	ttlMs = 0,
-	token?: number
+	ttlMs?: number
 ): Promise<boolean> {
 	const n = await coll.countDocuments({
 		...filter,
 		...live(f, owner, new Date(), ttlMs),
-		...(f.token && token !== undefined ? { [f.token]: token } : {}),
 	} as Filter<T>);
 	return n > 0;
-}
-
-/**
- * Take a lease kept on a row of its own, named by `key` (a unique index on `key` is needed). The
- * row is made on the first take and taken over once it has run out, in one atomic upsert: of any
- * number of contenders exactly one gets the token, the others get null.
- */
-export async function acquireKey<T extends Document>(
-	coll: Collection<T>,
-	f: Required<Pick<LeaseFields, "until" | "owner" | "token">>,
-	key: string,
-	owner: string,
-	ttlMs: number,
-	extra: { set?: Document; onInsert?: Document } = {}
-): Promise<{ token: number } | null> {
-	const now = new Date();
-	const update = take(f, owner, now, ttlMs, { set: extra.set });
-	try {
-		const row = await coll.findOneAndUpdate(
-			{ key, ...free(f, now) } as unknown as Filter<T>,
-			{ ...update, ...(extra.onInsert ? { $setOnInsert: extra.onInsert } : {}) } as Document,
-			{ upsert: true, returnDocument: "after" }
-		);
-		const token = (row as Document | null)?.[f.token] as number | undefined;
-		return token === undefined ? null : { token };
-	} catch (err) {
-		// The row exists and is held: the upsert tried to make a second one.
-		if ((err as { code?: number }).code === 11000) return null;
-		throw err;
-	}
 }

@@ -85,11 +85,7 @@ export async function renewClaim(park: ParkedCall): Promise<boolean> {
 			collections.parkedCalls,
 			CLAIM,
 			{ _id: park._id, status: "resuming" },
-			undefined,
-			CLAIM_LEASE_MS,
-			{
-				updatedAt: new Date(),
-			}
+			{ ttlMs: CLAIM_LEASE_MS, set: { updatedAt: new Date() } }
 		)
 		.catch((err) => {
 			logger.warn({ err, parkedCallId: park.parkedCallId }, "[parked] failed to renew claim lease");
@@ -610,13 +606,14 @@ async function deferClaim(park: ParkedCall): Promise<void> {
 		collections.parkedCalls,
 		CLAIM,
 		{ _id: park._id, status: "resuming" },
-		undefined,
 		{
-			status: "waiting",
-			resumeAt: new Date(now.getTime() + deferDelayMs(park.deferrals ?? 0)),
-			updatedAt: now,
-		},
-		{ attempts: -1, deferrals: 1 }
+			set: {
+				status: "waiting",
+				resumeAt: new Date(now.getTime() + deferDelayMs(park.deferrals ?? 0)),
+				updatedAt: now,
+			},
+			inc: { attempts: -1, deferrals: 1 },
+		}
 	);
 }
 

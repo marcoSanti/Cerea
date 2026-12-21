@@ -120,7 +120,7 @@ export function decideLateness(schedule: Schedule, scheduledFor: Date, now: Date
 }
 
 async function release(schedule: Schedule, owner: string): Promise<void> {
-	await lease.release(collections.schedules, CLAIM, { _id: schedule._id }, owner);
+	await lease.release(collections.schedules, CLAIM, { _id: schedule._id }, { owner });
 }
 
 /** Record one occurrence and apply its outcome to the schedule. */

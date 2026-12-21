@@ -49,8 +49,7 @@ export const mongoLeaseStore: LeaseStore = {
 				collections.codeDevices,
 				LEASE,
 				{ _id, userId },
-				holder,
-				LEASE_TTL_MS
+				{ owner: holder, ttlMs: LEASE_TTL_MS }
 			);
 			if (held) renewedAt = Date.now();
 			return held;
@@ -65,7 +64,7 @@ export const mongoLeaseStore: LeaseStore = {
 			async release() {
 				stopRenewing();
 				await lease
-					.release(collections.codeDevices, LEASE, { _id, userId }, holder)
+					.release(collections.codeDevices, LEASE, { _id, userId }, { owner: holder })
 					.catch(() => undefined);
 			},
 		};

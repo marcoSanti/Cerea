@@ -137,11 +137,10 @@ export async function heartbeat(
 		collections.backgroundTasks,
 		RUN,
 		{ _id: taskId, state: "running" },
-		runId,
-		0,
 		{
-			updatedAt: new Date(),
-			...(progress ? { progress } : {}),
+			owner: runId,
+			ttlMs: 0,
+			set: { updatedAt: new Date(), ...(progress ? { progress } : {}) },
 		}
 	);
 }
@@ -227,8 +226,7 @@ export async function markInterrupted(staleMs?: number): Promise<BackgroundTask[
 			collections.backgroundTasks,
 			RUN,
 			{ _id: row._id, state: "running" },
-			row.runId,
-			{ state: "interrupted", updatedAt: now, finishedAt: now }
+			{ owner: row.runId, set: { state: "interrupted", updatedAt: now, finishedAt: now } }
 		);
 		if (released) marked.push({ ...row, state: "interrupted" });
 	}
@@ -286,16 +284,24 @@ export async function claimResume(
 	const running = await collections.backgroundTasks.countDocuments({ userId, state: "running" });
 	if (running > limit) {
 		// Back to how it was, if the claim is still ours.
-		await lease.release(collections.backgroundTasks, RUN, { _id: id }, runId, {
-			state: prior.state,
-			thread: prior.thread,
-			runs: prior.runs,
-			updatedAt: now,
-			...(prior.result !== undefined ? { result: prior.result } : {}),
-			...(prior.error !== undefined ? { error: prior.error } : {}),
-			...(prior.blocked ? { blocked: prior.blocked } : {}),
-			...(prior.finishedAt ? { finishedAt: prior.finishedAt } : {}),
-		});
+		await lease.release(
+			collections.backgroundTasks,
+			RUN,
+			{ _id: id },
+			{
+				owner: runId,
+				set: {
+					state: prior.state,
+					thread: prior.thread,
+					runs: prior.runs,
+					updatedAt: now,
+					...(prior.result !== undefined ? { result: prior.result } : {}),
+					...(prior.error !== undefined ? { error: prior.error } : {}),
+					...(prior.blocked ? { blocked: prior.blocked } : {}),
+					...(prior.finishedAt ? { finishedAt: prior.finishedAt } : {}),
+				},
+			}
+		);
 		throw new TaskLimitError(limit);
 	}
 	const task = await collections.backgroundTasks.findOne({ _id: id, userId });

@@ -183,8 +183,7 @@ async function renewOffice(
 		collections.liveDocuments,
 		TURN_LOCK,
 		{ conversationId, name },
-		messageId,
-		timing.leaseMs
+		{ owner: messageId, ttlMs: timing.leaseMs }
 	);
 }
 

@@ -17,7 +17,6 @@ type Row = {
 	leaseOwner?: string | null;
 	beatAt?: Date | null;
 	nested?: { until?: Date; holder?: string };
-	token?: number;
 };
 const coll = (await Database.getInstance()).rawCollection(
 	"jobs_spec"
@@ -26,7 +25,6 @@ const until: JobFields = {
 	until: "leaseUntil",
 	owner: "leaseOwner",
 	attempts: "attempts",
-	token: "token",
 };
 const MIN = 60_000;
 
@@ -57,7 +55,7 @@ describe("claim", () => {
 		);
 		expect([a, b].filter(Boolean)).toHaveLength(1);
 		const won = (a ?? b)!;
-		expect(won).toMatchObject({ state: "running", attempts: 1, token: 1 });
+		expect(won).toMatchObject({ state: "running", attempts: 1 });
 		expect(won.leaseUntil!.getTime()).toBe(now.getTime() + MIN);
 	});
 
@@ -70,7 +68,7 @@ describe("claim", () => {
 		expect(await take("b")).toBeNull();
 		await coll.updateOne({ _id: held._id }, { $set: { leaseUntil: new Date(Date.now() - 1) } });
 		const taken = await take("b");
-		expect(taken).toMatchObject({ leaseOwner: "b", attempts: 1, token: 1 });
+		expect(taken).toMatchObject({ leaseOwner: "b", attempts: 1 });
 	});
 
 	it("returns the row as it was when asked, and sorts", async () => {
@@ -90,43 +88,20 @@ describe("claim", () => {
 	});
 });
 
-describe("the fencing token", () => {
-	it("grows with every take, so a holder that lost the lease can tell", async () => {
-		const r = row({ state: "running" });
-		await coll.insertOne(r);
-		const take = async (owner: string) =>
-			(await claim(coll, until, {
-				filter: { _id: r._id, ...lease.free(until, new Date()) },
-				owner,
-				ttlMs: MIN,
-			}))!;
-		const first = await take("a");
-		await coll.updateOne({ _id: r._id }, { $set: { leaseUntil: new Date(Date.now() - 1) } });
-		const second = await take("b");
-		expect([first.token, second.token]).toEqual([1, 2]);
-		// "a" lost it: neither a renewal nor the token check says it is still its own.
-		expect(await lease.renew(coll, until, { _id: r._id }, "a", MIN)).toBe(false);
-		expect(await lease.stillMine(coll, until, { _id: r._id }, "a", 0, first.token)).toBe(false);
-		expect(await lease.stillMine(coll, until, { _id: r._id }, "b", 0, second.token)).toBe(true);
-		// The same id after losing and retaking is told apart by the token.
-		await coll.updateOne({ _id: r._id }, { $set: { leaseUntil: new Date(Date.now() - 1) } });
-		await take("a");
-		expect(await lease.stillMine(coll, until, { _id: r._id }, "a", 0, first.token)).toBe(false);
-	});
-});
-
 describe("renew, release and stillMine", () => {
 	it("only the holder renews or releases; a late release frees nothing", async () => {
 		const r = row({ state: "running", leaseOwner: "a", leaseUntil: new Date(Date.now() + 1000) });
 		await coll.insertOne(r);
-		expect(await lease.renew(coll, until, { _id: r._id }, "b", MIN)).toBe(false);
-		expect(await lease.release(coll, until, { _id: r._id }, "b")).toBe(false);
-		expect(await lease.renew(coll, until, { _id: r._id }, "a", MIN)).toBe(true);
+		expect(await lease.renew(coll, until, { _id: r._id }, { owner: "b", ttlMs: MIN })).toBe(false);
+		expect(await lease.release(coll, until, { _id: r._id }, { owner: "b" })).toBe(false);
+		expect(await lease.renew(coll, until, { _id: r._id }, { owner: "a", ttlMs: MIN })).toBe(true);
 		expect((await coll.findOne({ _id: r._id }))!.leaseUntil!.getTime()).toBeGreaterThan(
 			Date.now() + 30_000
 		);
 		expect(await lease.stillMine(coll, until, { _id: r._id }, "a")).toBe(true);
-		expect(await lease.release(coll, until, { _id: r._id }, "a", { state: "done" })).toBe(true);
+		expect(
+			await lease.release(coll, until, { _id: r._id }, { owner: "a", set: { state: "done" } })
+		).toBe(true);
 		expect(await coll.findOne({ _id: r._id })).toMatchObject({
 			state: "done",
 			leaseOwner: null,
@@ -146,8 +121,8 @@ describe("renew, release and stillMine", () => {
 		);
 		expect(a.modifiedCount + b.modifiedCount).toBe(1);
 		const holder = (await coll.findOne({ _id: r._id }))!.nested!.holder!;
-		expect(await lease.release(coll, f, { _id: r._id }, "nobody")).toBe(false);
-		expect(await lease.release(coll, f, { _id: r._id }, holder)).toBe(true);
+		expect(await lease.release(coll, f, { _id: r._id }, { owner: "nobody" })).toBe(false);
+		expect(await lease.release(coll, f, { _id: r._id }, { owner: holder })).toBe(true);
 		expect(await coll.findOne({ _id: r._id })).not.toHaveProperty("nested");
 	});
 
@@ -158,32 +133,26 @@ describe("renew, release and stillMine", () => {
 		await coll.insertMany([fresh, stale]);
 		const found = await coll.find(lease.free(f, new Date(), 2 * MIN)).toArray();
 		expect(found.map((r) => r._id)).toEqual([stale._id]);
+		expect(() => lease.free(f, new Date())).toThrow(/ttlMs is required/);
 		expect(await lease.stillMine(coll, f, { _id: fresh._id }, undefined, 2 * MIN)).toBe(true);
 		expect(await lease.stillMine(coll, f, { _id: stale._id }, undefined, 2 * MIN)).toBe(false);
 	});
 });
 
-describe("acquireKey", () => {
-	const f = { until: "leaseUntil", owner: "leaseOwner", token: "token" } as const;
-
-	it("gives one of many contenders the lock, and the next one after expiry with a higher token", async () => {
-		const results = await Promise.all(
-			Array.from({ length: 50 }, (_, i) => lease.acquireKey(coll, f, "k", `o${i}`, MIN))
-		);
-		expect(results.filter(Boolean)).toHaveLength(1);
-		expect(await coll.countDocuments({ key: "k" })).toBe(1);
-		expect(await lease.acquireKey(coll, f, "k", "late", MIN)).toBeNull();
-		await coll.updateOne({ key: "k" }, { $set: { leaseUntil: new Date(Date.now() - 1) } });
-		expect(await lease.acquireKey(coll, f, "k", "late", MIN)).toEqual({ token: 2 });
-		expect(await coll.countDocuments({ key: "k" })).toBe(1);
-	});
-
-	it("keeps other keys apart, and sets extra fields on make and on take", async () => {
-		const a = await lease.acquireKey(coll, f, "a", "x", MIN, { onInsert: { state: "made" } });
-		const b = await lease.acquireKey(coll, f, "b", "x", MIN, { set: { state: "taken" } });
-		expect([a, b]).toEqual([{ token: 1 }, { token: 1 }]);
-		expect((await coll.findOne({ key: "a" }))!.state).toBe("made");
-		expect((await coll.findOne({ key: "b" }))!.state).toBe("taken");
+describe("free", () => {
+	it("can be spread into a filter that has its own $or without replacing it", async () => {
+		const gone = { state: "running", leaseOwner: "x", leaseUntil: new Date(Date.now() - 1) };
+		const mine = row({ ...gone, dueAt: new Date(1) });
+		const other = row({ ...gone, dueAt: new Date(9e12) });
+		const held = row({ ...gone, leaseUntil: new Date(Date.now() + MIN), dueAt: new Date(1) });
+		await coll.insertMany([mine, other, held]);
+		const found = await coll
+			.find({
+				$or: [{ dueAt: { $lte: new Date() } }],
+				...lease.free(until, new Date()),
+			})
+			.toArray();
+		expect(found.map((r) => r._id)).toEqual([mine._id]);
 	});
 });
 
@@ -197,7 +166,6 @@ describe("giveUp", () => {
 		const n = await giveUp(coll, until, {
 			filter: { state: "running" },
 			maxAttempts: 3,
-			ttlMs: MIN,
 			now: new Date(),
 			set: { state: "dead" },
 		});

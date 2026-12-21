@@ -63,11 +63,12 @@ export async function claim<T extends Document>(
 /** Rows matching `filter` whose lease ran out with `maxAttempts` spent: the dead state is `set`. */
 export async function giveUp<T extends Document>(
 	coll: Collection<T>,
-	f: JobFields,
+	f: JobFields & { attempts: string },
 	o: {
 		filter: Filter<T>;
 		maxAttempts: number;
-		ttlMs: number;
+		/** The allowed silence of a `beat` lease; an `until` lease ignores it. */
+		ttlMs?: number;
 		now: Date;
 		set: Document;
 	}
@@ -76,7 +77,7 @@ export async function giveUp<T extends Document>(
 		{
 			...o.filter,
 			...expired(f, o.now, o.ttlMs),
-			[f.attempts as string]: { $gte: o.maxAttempts },
+			[f.attempts]: { $gte: o.maxAttempts },
 		} as Filter<T>,
 		clear(f, o.set)
 	);

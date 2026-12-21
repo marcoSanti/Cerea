@@ -4,12 +4,14 @@
  * is its clock, `runs` counts the runs. Pins the on-disk shape the jobs module must keep.
  */
 import { ObjectId } from "mongodb";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { collections, ready } from "#lib/server/database.ts";
 import { claimResume, createTask, finishRun, heartbeat, markInterrupted } from "./store";
 
 await ready;
 const userId = new ObjectId();
+// Sibling specs leave running rows behind in the shared database, and the sweep is global.
+beforeEach(() => collections.backgroundTasks.deleteMany({}));
 afterEach(() => collections.backgroundTasks.deleteMany({ userId }));
 
 const start = () =>
@@ -67,7 +69,8 @@ describe("a task's run lease", () => {
 			{ _id: task._id },
 			{ $set: { heartbeatAt: quiet } }
 		);
-		expect((await markInterrupted(120_000)).map((t) => t._id)).toEqual([task._id]);
+		const marked = await markInterrupted(120_000);
+		expect(marked.filter((t) => t.userId.equals(userId)).map((t) => t._id)).toEqual([task._id]);
 		const row = (await stored(task._id)) as Record<string, unknown>;
 		expect(row.state).toBe("interrupted");
 		expect("runId" in row || "heartbeatAt" in row).toBe(false);

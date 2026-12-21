@@ -487,7 +487,6 @@ async function claimDue(now: Date, owner: string): Promise<ChatWake | null> {
 	await giveUp(collections.chatWakes, WAKE, {
 		filter: { state: "running" },
 		maxAttempts: wakeConfig.maxAttempts,
-		ttlMs: wakeConfig.leaseMs,
 		now,
 		set: { state: "done", result: "failed", updatedAt: now },
 	});
@@ -511,21 +510,27 @@ async function claimDue(now: Date, owner: string): Promise<ChatWake | null> {
 }
 
 async function finish(row: ChatWake, result: NonNullable<ChatWake["result"]>): Promise<void> {
-	await lease.release(collections.chatWakes, WAKE, { _id: row._id }, undefined, {
-		state: "done",
-		result,
-		updatedAt: new Date(),
-	});
+	await lease.release(
+		collections.chatWakes,
+		WAKE,
+		{ _id: row._id },
+		{
+			set: { state: "done", result, updatedAt: new Date() },
+		}
+	);
 }
 
 /** Back in the queue, due later. The sessions join the chat's queued row when it has one. */
 async function requeue(row: ChatWake, dueAt: Date): Promise<void> {
 	try {
-		await lease.release(collections.chatWakes, WAKE, { _id: row._id }, undefined, {
-			state: "queued",
-			dueAt,
-			updatedAt: new Date(),
-		});
+		await lease.release(
+			collections.chatWakes,
+			WAKE,
+			{ _id: row._id },
+			{
+				set: { state: "queued", dueAt, updatedAt: new Date() },
+			}
+		);
 	} catch (err) {
 		if ((err as { code?: number }).code !== 11000) throw err;
 		// A newer end queued its own row meanwhile: they become one.
@@ -651,7 +656,7 @@ async function processWake(row: ChatWake, now: Date, owner: string): Promise<voi
 	);
 	// The lease is kept while the turn runs.
 	const stopBeating = keepAlive(Math.floor(wakeConfig.leaseMs / 3), () =>
-		lease.renew(collections.chatWakes, WAKE, { _id: row._id }, owner, wakeConfig.leaseMs)
+		lease.renew(collections.chatWakes, WAKE, { _id: row._id }, { owner, ttlMs: wakeConfig.leaseMs })
 	);
 	let report: TurnReport;
 	try {
