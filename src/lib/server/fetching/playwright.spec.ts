@@ -43,6 +43,8 @@ const {
 interface MockPage {
 	goto: ReturnType<typeof vi.fn>;
 	waitForLoadState: ReturnType<typeof vi.fn>;
+	on: ReturnType<typeof vi.fn>;
+	close: ReturnType<typeof vi.fn>;
 	title: ReturnType<typeof vi.fn>;
 	addScriptTag: ReturnType<typeof vi.fn>;
 	evaluate: ReturnType<typeof vi.fn>;
