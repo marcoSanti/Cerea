@@ -105,6 +105,28 @@ mix ([Configuration](https://paoloviviani.github.io/Cerea/docs/configuration/#tw
 An `.env` from an older install that mixes them: run `./configure`, which says
 so and offers the fix.
 
+## Pystino's gateway-only deployment (generated)
+
+Pystino's own `deploy/` (the gateway and console with no chat) is generated from this
+directory, so there is one hand-written deployment. You do not need this to run Cerea.
+
+```sh
+tools/gen-pystino-deploy --kit-tag vX.Y.Z DIR           # write the generated files into DIR
+tools/gen-pystino-deploy --kit-tag vX.Y.Z --check DIR   # exit 1 if DIR differs; changes nothing
+```
+
+It writes `compose.yaml` (the services with no profile, plus the `gateway`, `authelia` and
+`redaction` profiles with the gateway services always on, project name `pystino`),
+`.env.example` (only the variables those services read), `caddy/` (gateway mode, no chat or
+share routes), `authelia/` (without the `cerea` client), `tools/pin`, and the upstream image
+lines of `release.env`. Each file starts with "generated from Cerea kit <tag> — do not edit".
+It never writes or deletes `ci/`, `dev/`, `providers.d/`, `proxy.d/`, `.gitignore` or the other
+lines of `release.env`. Text transformation only, standard library only; if the kit changes
+shape so that a rewrite no longer matches, it stops and says which. Change a service, a route
+or the Authelia file here, never in the generated tree. ADR 0162 has the reasoning, and
+`tests/test_gen_pystino_deploy.py` lists every difference from Pystino's former hand-written
+compose file.
+
 ## Upgrading
 
 ```sh
@@ -177,7 +199,8 @@ again. Keep the old directory until the new stack works.
 | `proxy` | always | Caddy (stock image) with `caddy/Caddyfile`: TLS, and the routes `/chat`, `/authelia`, `/` itself to `/chat/` (302; the console is at `/console`), everything else to the gateway; a browser that opens an address nothing serves gets the branded `caddy/errors/404.html`, API callers keep the JSON 404 |
 | `postgres` | always | PostgreSQL with pgvector: the gateway's data and the chat's knowledge store |
 | `bootstrap` | always | a one-shot on every `up`: creates the chat's database role and extensions, and the bundled Authelia's signing key and first user if absent; it never overwrites anything |
-| `gateway`, `migrate`, `valkey` | `gateway` | Pystino: the OpenAI-compatible API at `/v1` and the admin console |
+| `gateway`, `migrate` | `gateway` | Pystino: the OpenAI-compatible API at `/v1` and the admin console |
+| `valkey` | `gateway`, `chat` | Valkey, with no published port: the gateway's counters and caches (database 0) and the chat's event bus (database 1, `CHAT_VALKEY_URL`, set by the kit). The chat only uses it to learn sooner that something changed (a stop, a new event, a change in the live feed); the data stays in MongoDB, and a chat whose Valkey is down polls MongoDB as before |
 | `chat`, `chat-mongo` | `chat` | Cerea at `/chat` |
 | `documents` | `chat` | the document service (`cerea-documents`): creates and edits Word, Excel, PowerPoint and PDF files for the chat's `doc_*` tools. On with the chat; internal network only (see below) |
 | `authelia` | `authelia` | the bundled identity provider at `/authelia` (stock image, `authelia/configuration.yml`) |
@@ -194,9 +217,11 @@ in `.env` chooses the add-ons.
 
 To add the browser to a running deployment, whatever its preset:
 `./configure --fetch && docker compose up -d`. It adds the `fetch` profile,
-sets `FETCH_BACKEND=playwright` and points `PLAYWRIGHT_WS_ENDPOINT` at the
-bundled renderer, touching nothing else in `.env`. `--no-fetch` undoes it. A
-renderer you point `PLAYWRIGHT_WS_ENDPOINT` at yourself, elsewhere, is kept.
+points `PLAYWRIGHT_WS_ENDPOINT` at the bundled renderer, touching nothing else
+in `.env`: a page is read directly first, and the browser reads the pages that
+need one. `--no-fetch` undoes it, clearing `PLAYWRIGHT_WS_ENDPOINT` too when it
+points at the bundled renderer. A renderer you point `PLAYWRIGHT_WS_ENDPOINT` at
+yourself, elsewhere, is kept.
 
 ### Office previews and document conversion (`office` profile)
 
@@ -1458,7 +1483,8 @@ servers that run on their own machine to their chat, without the Agents panel
 and without a coding agent on the machine. The machine runs galopin in
 connectors mode (`galopin enroll --connectors-only`, then
 `galopin run`), dials out to the same machine link as an agent
-machine, and is approved by its owner under **Resources → Local connectors**,
+machine, and appears under **Resources → Connectors** by itself once galopin
+runs (there is nothing to approve; it can offer MCP servers and nothing else),
 which also prints the whole how-to filled in with this deployment's address. The
 servers are listed in the machine's own `mcp.json`; nothing on the link starts a
 command that is not in that file. Set the variable to anything else to turn the

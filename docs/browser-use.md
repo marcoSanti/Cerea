@@ -102,7 +102,7 @@ or on Linux, including a computer with no screen: `galopin browser enable --head
 1. Open Resources, Connectors. The **Use the browser on your computer** card shows the commands for this
    deployment (it appears when browser use is on and local connectors are allowed). Copy them in order:
    install galopin, enroll it with `--connectors-only`, set up and enable the browser, run galopin.
-2. Approve the computer under **On your computers** (sign in to Cerea once in the browser first).
+2. Sign in to Cerea once in the browser first. The computer appears under **On your computers** by itself; there is nothing to approve.
 
 ```sh
 curl -fsSL 'https://cerea.example.org/galopin/install.sh' | sh

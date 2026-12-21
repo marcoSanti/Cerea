@@ -10,7 +10,6 @@
  */
 import { FENCE_MARKERS, storedPolicy } from "#lib/server/review/policyText.ts";
 import { ObjectId } from "mongodb";
-import { config } from "#lib/server/config.ts";
 import { collections } from "#lib/server/database.ts";
 import {
 	INSTRUCTIONS_MAX,
@@ -36,11 +35,12 @@ import {
 	type PermissionClass,
 	type PermissionStep,
 } from "#lib/types/machineProtocol.ts";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 export const REVIEW_LOG_TTL_SECONDS = 90 * 24 * 60 * 60;
 
 export function autoPermissionsEnabled(): boolean {
-	return config.CHAT_AUTO_PERMISSIONS !== "false";
+	return appConfig.CHAT_AUTO_PERMISSIONS;
 }
 
 /** The fixed frame's markers: refused inside the editable text so it cannot close or reopen the frame. */

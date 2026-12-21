@@ -14,15 +14,16 @@
 import type { Collection, ObjectId } from "mongodb";
 
 import { collections } from "#lib/server/database.ts";
-import { config } from "#lib/server/config.ts";
 import { logger } from "#lib/server/logger.ts";
 import type { User } from "#lib/types/User.ts";
 import { normalizeIssuer } from "#lib/server/loginIdentity.ts";
 import { announce, type GatewayIdentityOptions } from "./gatewayIdentity";
 import { mergeChatUsers } from "./mergeChatUsers";
+import { personKeyWindowOpen } from "./personKey";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 export function isGatewayPreset(): boolean {
-	return Boolean(config.OPENAI_BASE_URL) && config.USE_USER_TOKEN === "true";
+	return Boolean(appConfig.OPENAI_BASE_URL) && appConfig.USE_USER_TOKEN;
 }
 
 export class GatewayLoginError extends Error {
@@ -49,7 +50,7 @@ export interface GatewayLoginResolution {
 }
 
 function gatewayOptions(explicit?: GatewayIdentityOptions): GatewayIdentityOptions {
-	return explicit ?? { baseUrl: config.OPENAI_BASE_URL ?? "" };
+	return explicit ?? { baseUrl: appConfig.OPENAI_BASE_URL ?? "" };
 }
 
 /** A user document matching the gateway's id, and not itself mid-merge into
@@ -95,6 +96,12 @@ export async function findStrays(
  * already names the target itself. Shared by `resolveGatewayLogin`'s own
  * merge step and the session check's background fold. */
 export async function mergeStrays(strays: User[], targetId: ObjectId): Promise<void> {
+	// ADR 0161 decision 5: a merge moves rows between owner keys, which is what the re-key is
+	// doing. It waits: the gateway keeps reporting it, so it is late, never lost.
+	if (await personKeyWindowOpen()) {
+		if (strays.length > 0) logger.info({ strays: strays.length }, "person_key_merge_paused");
+		return;
+	}
 	for (const stray of strays) {
 		if (stray._id.equals(targetId)) continue;
 		await mergeChatUsers(stray._id, targetId);
@@ -153,6 +160,13 @@ export async function foldPendingStrays(
 	targetId: ObjectId,
 	pendingStrays: ObjectId[]
 ): Promise<void> {
+	// Paused while the person-key re-key runs (see `mergeStrays`); the session check folds them after.
+	if (await personKeyWindowOpen()) {
+		if (pendingStrays.length > 0) {
+			logger.info({ strays: pendingStrays.length }, "person_key_merge_paused");
+		}
+		return;
+	}
 	for (const strayId of pendingStrays) {
 		if (strayId.equals(targetId)) continue;
 		await mergeChatUsers(strayId, targetId);

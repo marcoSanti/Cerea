@@ -500,38 +500,117 @@ ordinary tool row.
 
 ## Showing you results
 
-An agent can **show you what it made**: a web page, a report, a table, a
-drawing, an image, a PDF. It does it with a tool, `show_user`, and the result
-appears in the conversation as a **card**, the same card the chat gives an
-artifact or a produced file. Click it and the file opens **beside the
-conversation** (full screen on a phone) in the same panel as the chat's
-artifacts, so an agent's page and a chat's page look and behave the same.
+An agent can **show you what it made**: a web page, a deck, a report, a table,
+a diagram, a drawing, a component, a source file, an image, a PDF. It does it
+with a tool, `show_user`, and the result appears in the conversation as a
+**card**, the same card the chat gives an artifact or a produced file. Click it
+and the file opens **beside the conversation** (full screen on a phone) in the
+same panel as the chat's artifacts, so an agent's page and a chat's page look
+and behave the same (ADR 0150).
 
-| The agent shows…                     | You get                                                                 |
-| ------------------------------------ | ----------------------------------------------------------------------- |
-| a page (`.html`, `.htm`)             | an artifact card; the panel previews it, with a Code tab for the source |
-| a drawing (`.svg`)                   | an artifact card, previewed the same way                                |
-| a report (`.md`) or a table (`.csv`) | an artifact card; markdown rendered, the table as a grid                |
-| an image (`.png .jpg .gif .webp`)    | a file card with the image **shown under it**, and Download             |
-| a PDF, or any other file             | a file card with Download (no panel: the file is saved, not rendered)   |
+| The agent shows…                               | You get                                                                                        |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| a page (`.html`, `.htm`)                       | an artifact card; the panel previews it, with a Code tab for the source                        |
+| a drawing (`.svg`)                             | an artifact card, previewed the same way                                                       |
+| a report (`.md`) or a table (`.csv`)           | an artifact card; markdown rendered, the table as a grid                                       |
+| a diagram (`.mmd`, `.mermaid`)                 | an artifact card; the diagram rendered                                                         |
+| a React component (`.jsx`, `.tsx`)             | an artifact card; the component rendered                                                       |
+| source or text (`.py .js .ts .go .rs .json …`) | an artifact card with the highlighted code                                                     |
+| a deck (Markdown or HTML, with `as: "slides"`) | an artifact card; the chat's slide viewer                                                      |
+| an image (`.png .jpg .gif .webp`)              | a file card with the image **shown under it**, and Download                                    |
+| a PDF, a Word, Excel or PowerPoint file        | a file card with **Open** and Download; Open keeps a copy and opens it in the chat's file view |
+| any other file                                 | a file card with Download (the file is saved, not rendered)                                    |
+
+The kind comes from the file's extension. For a text file whose extension cannot
+say, the agent passes `as` (`slides`, `react`, `mermaid`, `code`, `html` or
+`markdown`); a file with binary content, an image or a PDF is refused with a
+reason. A record from a galopin older than ADR 0150's `view` field, which says
+"file", still opens as the right kind when the chat knows the extension; and an
+older Cerea shows a card for what a newer galopin shows (a diagram, component,
+source file or deck is an ordinary file card there).
 
 What to know:
 
 - **The sandbox is the chat's.** A page or drawing runs in the same frame the
-  chat's previews use: **no network, no cookies, no access to the app**. A page
-  that needs its own `style.css`, script or images from other files shows
-  **without them**, and the panel says "External files referenced by this page
-  are not loaded." Ask the agent for one self-contained file.
+  chat's previews use: **no network, no cookies, no access to the app**.
+- **A page brings its own files.** The stylesheets, scripts, images, fonts and
+  CSS `url()` and `@import` a page names by a **relative path**, in its folder
+  and below, are read from the computer and put into the page when you open it:
+  at most **64 files and 16 MiB** read per page, and at most 24 MiB written into
+  it (a file the page names often is written at each name). A link inside the
+  folder that points elsewhere in the workspace is followed: the check is on the
+  path as written, and you can open those files in the explorer anyway. Scripts
+  and stylesheets from the CDNs the preview allows (jsDelivr, unpkg, and
+  Tailwind's) load from there. Everything else is left out and the panel lists
+  it ("This page refers to files that were not loaded: …"): other web addresses,
+  absolute paths, files outside the page's folder, secrets files (`.env`, keys,
+  credentials), files on the deny list and anything past the limits.
+  **ES-module imports inside a script** (`import './x.js'`) are not followed and
+  are listed too: a page should use one script file, or a CDN. `fetch` and XHR
+  are not served, so a page that needs a server of its own (a dev server, an API)
+  does not run this way. An HTML deck's own scripts are never run: the viewer is
+  the chat's. The page is put together when you open it; the Code tab, Copy and
+  Download give the file as the agent wrote it.
 - **The file is read when you look.** The transcript stays on the computer,
-  with the card in it, so the card is still there after a reload. The chat keeps
-  no copy of the file: it reads it from the computer when the card appears and
-  when you open the panel (the computer must be online and its **Files** policy
-  not off).
+  with the card in it, so the card is still there after a reload. Nothing is
+  copied when the agent shows a file. Until you open it, Cerea only reads it
+  from the computer when the card appears (the computer must be online and its
+  **Files** policy not off).
+- **Opening a file keeps a copy in Cerea** (ADR 0150, on the file engine of
+  ADR 0152). The first time you open a card or its panel, Cerea copies the file
+  from the computer, so it opens again **with the computer offline**, can be
+  downloaded from the copy, and is listed in the [Artifacts
+  tab](artifacts.md#shown-by-a-coding-agent). Only files the panel can show are
+  copied: pages, drawings, reports, tables, diagrams, components, source files
+  and decks up to 2 MiB, images up to 8 MiB, PDFs and Word, Excel and PowerPoint
+  files up to 30 MiB. A page is copied with the files it loaded (at most 64
+  files and 16 MiB in all, never a secret file) and put together again from the
+  copy each time it opens; the copy is the source, not the finished page. Each
+  session keeps at most **200 copies and 250 MiB**. Past a limit, or for a file
+  over its size, the card still opens from the computer and says that no copy
+  was kept. A show more than about 500 messages back in the session cannot be kept
+  either. Any other file stays on the computer and downloads from there.
+  This is a change from before: what you open is now also stored in Cerea, and
+  it goes when the session does (below).
+- **Versions.** Each file is one artifact per session. When the agent shows it
+  again with changes and you open it, that is a new version, at most one per
+  agent turn. The panel's history says "Agent on" and the computer's name, and
+  **Delete older versions** works as in the chat. Up to 20 versions of a file
+  are kept; the oldest goes first.
 - **If the file changes afterwards,** the card says "changed since shown" and the
-  panel shows the **current** file with a note. If the agent shows it again, the
-  newest card names it. If the file is gone the card says "No longer on the computer"
-  and does not open; a file card says the same instead of offering Download.
-- **Limits:** pages, drawings, reports and tables up to 2 MiB; images up to 8 MiB;
+  panel shows the **current** file with a note: a copy made after the change
+  says it too, because it is not what the agent showed. With the computer
+  online and the file different from the latest copy, the panel offers the
+  current file after the copies. If the file is gone and there is no copy, the
+  card says "No longer on the computer" and does not open; a file card says
+  the same instead of offering Download.
+- **When the copies go.** When you delete or archive the session in Cerea (the
+  computer's archive removes the session like a delete does); about a week after
+  a session disappears from a computer that is online (the computer's list must
+  be complete, and the computer must say it no longer knows the session); when
+  the computer is removed or unpaired (a computer that was signed out because
+  the account was disabled loses its copies at the next daily clean-up); and
+  with your account. Secret files are never copied. Editing a copy is not
+  available yet.
+- **Share link…** (ADR 0150) is in the panel's header for a version Cerea holds
+  a copy of, when the administrator has sharing on. It is the chat's own
+  [share link](artifacts.md#sharing-an-artifact): the same dialog, audiences,
+  expiry, limits, viewer and sandbox. The link points at **the copy**, so it
+  works with the computer offline, and a page is shown from its kept files. It
+  stops working when that version or its copies are deleted (the session, the
+  computer, the account, or the automatic limit of 20 versions; **Delete older
+  versions** spares a version that has an active link, as in a chat), and a
+  version replaced in the same agent turn is followed by its link. Anyone you
+  give the link to can see that copy, as with a chat's link. The links also stop
+  opening when coding agents are turned off for the deployment, or when the
+  gateway is known to refuse them to you: it refused `code_agents`, or ended
+  your session or token (revoked, or a different person). A visitor has no
+  session of yours to ask with, so this follows the last answer the gateway gave
+  for your account within the last five minutes. If it has not been heard from
+  in that time, your account is not known to be refused and the links stay open.
+  That record is kept in memory by each server process, so after a restart the
+  links stay open until your next gateway check.
+- **Limits:** pages, drawings, reports, tables, diagrams, components, source files and decks up to 2 MiB; images up to 8 MiB;
   other files as for Download. Only a file **inside the session's workspace** can
   be shown: a path that leaves it, a link out of it, a secret on the machine's
   deny list (keys, `.pem`, `id_rsa`, and so on; see the Files policy) and
@@ -544,10 +623,15 @@ What to know:
   rows. Pages are not shown for agents that cannot call galopin's tools.
 
 For developers: the tool and the `presented` field of its tool part are in the
-machine protocol (`agent/PROTOCOL.md`, "Presented files"); the card is
+machine protocol (`agent/PROTOCOL.md`, "Presented files"); the copy is
+`server/transfer/agentArtifacts.ts` over `copyFromMachine` (the routes are
+`/api/v2/code/artifacts`, and the sweep of vanished sessions is
+`agentSessionSweep.ts`, run by the daily orphan sweep; see
+[File storage](dev/file-storage.md)); the card is
 `AgentPresentedCard` over the chat's `ArtifactCard` / `FileArtifactCard`, and the
 panel is the chat's `ArtifactPanel` fed a registry built by
-`presentedArtifacts.ts`. See also [Artifacts](artifacts.md#shown-by-a-coding-agent).
+`presentedArtifacts.ts`; the kind is derived in `presentedFile.ts` and a page's
+files are inlined by `pageBundle.ts`. See also [Artifacts](artifacts.md#shown-by-a-coding-agent).
 
 ## Notifications for agents
 

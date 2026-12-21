@@ -20,6 +20,7 @@
  * `schedule` permission key), made before the call is sent.
  */
 
+import { isConnectorsDevice } from "#lib/server/code/deviceMode.ts";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
 import { collections } from "#lib/server/database.ts";
@@ -517,6 +518,9 @@ export async function handleMachineCall(deviceId: string, frame: CallFrame): Pro
 		if (!device) return fail("forbidden", "This machine is not known to Cerea.");
 		if (device.status !== "paired") {
 			return fail("forbidden", "This machine is not paired yet; its owner must confirm it.");
+		}
+		if (isConnectorsDevice(device)) {
+			return fail("forbidden", "A connectors-only machine cannot make this call.");
 		}
 		ctx = { frame, deviceId, userId: device.userId };
 	} catch (err) {

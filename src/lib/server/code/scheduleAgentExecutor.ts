@@ -36,6 +36,7 @@
  * prompt.
  */
 
+import { isConnectorsDevice } from "#lib/server/code/deviceMode.ts";
 import { autoClassesFor } from "#lib/server/agentReview.ts";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
@@ -196,7 +197,7 @@ registerExecutor({
 		if (!target) return { status: "failed", detail: "The schedule's target is not valid." };
 
 		const device = await ownedDevice(schedule.userId, target.deviceId);
-		if (!device || device.status !== "paired") {
+		if (!device || device.status !== "paired" || isConnectorsDevice(device)) {
 			return {
 				status: "failed",
 				detail: "The machine has been revoked or removed.",

@@ -18,14 +18,14 @@
  * grant: chat behaves as it always did, and schedules explain what the administrator must allow.
  */
 
-import type { TokenSet } from "openid-client";
+import type { TokenSet } from "#lib/server/auth.ts";
 import type { ObjectId } from "mongodb";
 import { base } from "#lib/utils/base.ts";
 import { collections } from "#lib/server/database.ts";
-import { config } from "#lib/server/config.ts";
 import { logger } from "#lib/server/logger.ts";
 import { acquireLock, releaseLock } from "#lib/migrations/lock.ts";
 import { open, seal, sealingAvailable } from "#lib/server/mcp/secretBox.ts";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 // `auth.ts` reaches this module (through the identity code) and this one needs auth's OIDC client:
 // loaded when used, so neither is half-initialised for the other.
@@ -73,14 +73,14 @@ export function leewayFor(baseMs: number, lifetimeMs: number | undefined): numbe
 /** An OAuth error response from the token endpoint (`invalid_grant`, `server_error` from a revoked chain, ...), as opposed to the endpoint being unreachable. */
 function isOAuthErrorResponse(err: unknown): boolean {
 	const e = err as { name?: string; error?: unknown } | null;
-	return e?.name === "OPError" || typeof e?.error === "string";
+	return e?.name === "OPError" || e?.name === "ResponseBodyError" || typeof e?.error === "string";
 }
 
 function oidcSettings() {
-	return { redirectURI: `${config.PUBLIC_ORIGIN}${base}/login/callback` };
+	return { redirectURI: `${appConfig.PUBLIC_ORIGIN}${base}/login/callback` };
 }
 function oidcUrl(): URL {
-	return new URL(config.PUBLIC_ORIGIN || "http://localhost");
+	return new URL(appConfig.PUBLIC_ORIGIN || "http://localhost");
 }
 
 /** Whether there is a grant at all: the sessions' refresh credential, used or not by schedules. */
@@ -313,12 +313,17 @@ export async function dropGrant(userId: ObjectId): Promise<boolean> {
 	const grant = await collections.scheduleGrants.findOneAndDelete({ userId });
 	const row = grant;
 	if (!row) return false;
+	await revokeDroppedGrant(row.refreshSealed);
+	return true;
+}
+
+/** Best-effort revocation at the IdP of a grant's refresh token whose row has been (or is being) dropped. Never throws. */
+export async function revokeDroppedGrant(refreshSealed: string): Promise<void> {
 	try {
-		await (await oidc()).revokeOAuthToken(oidcSettings(), open(row.refreshSealed), oidcUrl());
+		await (await oidc()).revokeOAuthToken(oidcSettings(), open(refreshSealed), oidcUrl());
 	} catch (err) {
 		logger.info({ err }, "schedule_grant_revoke_failed");
 	}
-	return true;
 }
 
 /**

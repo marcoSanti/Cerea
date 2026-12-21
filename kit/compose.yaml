@@ -168,8 +168,13 @@ services:
 
   # --- profile: gateway ------------------------------------------------------
 
+  # Valkey runs with the gateway (its db 0: rate-limit counters, caches) and with
+  # the chat (db 1: the chat's event bus, ADR 0160). One container serves both
+  # when both profiles are on; neither database is authoritative, and the volume
+  # is only a warm start. No published port: only services on the compose network
+  # reach it.
   valkey:
-    profiles: [gateway]
+    profiles: [gateway, chat]
     image: ${VALKEY_IMAGE:-valkey/valkey:8-alpine}
     restart: unless-stopped
     command: ["valkey-server", "--save", "60", "1", "--appendonly", "no"]
@@ -205,6 +210,10 @@ services:
       # the same ACCESS_* variables the gateway service gets.
       GATEWAY_ACCESS__CODE_AGENTS: ${ACCESS_CODE_AGENTS:-on}
       GATEWAY_ACCESS__API_KEYS: ${ACCESS_API_KEYS:-on}
+      GATEWAY_ACCESS__LOCAL_CONNECTORS: ${ACCESS_LOCAL_CONNECTORS:-on}
+      GATEWAY_ACCESS__BYOK: ${ACCESS_BYOK:-off}
+      GATEWAY_ACCESS__CONSOLE: ${ACCESS_CONSOLE:-on}
+      GATEWAY_ACCESS__BYOK_PRIVATE_NETWORKS: ${ACCESS_BYOK_PRIVATE_NETWORKS:-false}
     depends_on:
       postgres:
         condition: service_healthy
@@ -249,8 +258,16 @@ services:
       GATEWAY_REDACTION__PLACEHOLDER_KEY: ${REDACTION_PLACEHOLDER_KEY:-}
       GATEWAY_REDACTION__LANGUAGE: ${REDACTION_LANGUAGE:-en}
       GATEWAY_REDACTION__FAIL_OPEN: "false"
+      # Seconds to wait for screening; large tool results take NER a while.
+      GATEWAY_REDACTION__TIMEOUT_SECONDS: ${GATEWAY_REDACTION__TIMEOUT_SECONDS:-30}
       GATEWAY_EXTRACTOR__ENDPOINT: ${GATEWAY_EXTRACTOR__ENDPOINT:-}
       GATEWAY_EXTRACTOR__TIMEOUT_SECONDS: ${GATEWAY_EXTRACTOR__TIMEOUT_SECONDS:-180}
+      # Speech to text (/v1/audio/transcriptions): the largest upload, how long the
+      # provider may take, and whether a caller under an active redaction rule may
+      # transcribe at all (audio cannot be screened).
+      GATEWAY_TRANSCRIPTION__MAX_UPLOAD_BYTES: ${GATEWAY_TRANSCRIPTION__MAX_UPLOAD_BYTES:-26214400}
+      GATEWAY_TRANSCRIPTION__TIMEOUT_SECONDS: ${GATEWAY_TRANSCRIPTION__TIMEOUT_SECONDS:-300}
+      GATEWAY_TRANSCRIPTION__ALLOWED_UNDER_REDACTION: ${GATEWAY_TRANSCRIPTION__ALLOWED_UNDER_REDACTION:-true}
       GATEWAY_TRANSCRIPT_RETENTION_HOURS: ${GATEWAY_TRANSCRIPT_RETENTION_HOURS:-24}
       # Identity: OIDC only. The env seeds the first provider row;
       # after that the console owns it. INTERNAL_BASE_URL is the back-channel:
@@ -302,6 +319,13 @@ services:
       GATEWAY_OIDC__MACHINE_CLIENT_ID: ${OIDC_MACHINE_CLIENT_ID:-opencode-enrollment}
       GATEWAY_ACCESS__CODE_AGENTS: ${ACCESS_CODE_AGENTS:-on}
       GATEWAY_ACCESS__API_KEYS: ${ACCESS_API_KEYS:-on}
+      # Local connectors (a person's own MCP servers on a machine of theirs), the
+      # console, and bring-your-own-key: the default flag new groups get for each,
+      # and whether private providers may point at private networks (off).
+      GATEWAY_ACCESS__LOCAL_CONNECTORS: ${ACCESS_LOCAL_CONNECTORS:-on}
+      GATEWAY_ACCESS__BYOK: ${ACCESS_BYOK:-off}
+      GATEWAY_ACCESS__CONSOLE: ${ACCESS_CONSOLE:-on}
+      GATEWAY_ACCESS__BYOK_PRIVATE_NETWORKS: ${ACCESS_BYOK_PRIVATE_NETWORKS:-false}
       # The group every person joins at their first sign-in, with any IdP, so a
       # new account has a group to bill; it grants no model by itself. `-`,
       # not `:-`: set empty in .env, it is off.
@@ -401,7 +425,7 @@ services:
     command: ["--config", "/etc/authelia/configuration.yml"]
     restart: unless-stopped
     labels:
-      cerea.config-rev: "sha256:986e912e17e30012"
+      cerea.config-rev: "sha256:3cbc0149fd23d1f0"
     environment:
       X_AUTHELIA_CONFIG_FILTERS: template
       # The gateway's uid: the console manages the bundled users file,
@@ -493,10 +517,10 @@ services:
       ADMIN_CLI_LOGIN: "false"
       ALLOW_IFRAME: "false"
       CHAT_PG_URL: postgresql://chat:${CHAT_PG_PASSWORD:-}@postgres:5432/chat
-      FETCH_BACKEND: ${FETCH_BACKEND:-direct}
       # Set only while the fetch profile runs the renderer (./configure keeps
-      # the two in step). Empty: the chat reports "not configured" instead of
-      # probing a service that is not there.
+      # the two in step). Set: pages the plain request cannot read are read in
+      # the browser. Empty: every page is read directly, and the chat reports
+      # "not configured" instead of probing a service that is not there.
       PLAYWRIGHT_WS_ENDPOINT: ${PLAYWRIGHT_WS_ENDPOINT:-}
       # Set only while the office profile runs Gotenberg (./configure keeps the
       # two in step). Empty: no Office previews through LibreOffice and no
@@ -582,6 +606,12 @@ services:
       CODE_FILE_WRITE_ENABLED: ${CODE_FILE_WRITE_ENABLED:-}
       CODE_RELAYED_COORDINATION_ENABLED: ${CODE_RELAYED_COORDINATION_ENABLED:-}
       CHAT_REPLICAS: ${CHAT_REPLICAS:-}
+      # The chat's event bus (ADR 0160): doorbells for stops, turn tails and the live
+      # feed. Set by the kit, not by an operator. Database 1 keeps the chat's KEYS apart
+      # from the gateway's db 0; pub/sub ignores the database number, so channels are
+      # kept apart by the `cerea:bus:` prefix instead. Without Valkey the chat polls
+      # Mongo as before.
+      CHAT_VALKEY_URL: redis://valkey:6379/1
       # The browser terminal in /code: off unless exactly "true", and even then
       # only for machines enrolled with --allow-terminal.
       CODE_TERMINAL_ENABLED: ${CODE_TERMINAL_ENABLED:-}
@@ -684,6 +714,8 @@ services:
     networks: [default, office, docs, objects, editor, fetch, sandbox-api, machines-edge]
     depends_on:
       chat-mongo:
+        condition: service_healthy
+      valkey:
         condition: service_healthy
       rustfs:
         condition: service_healthy

@@ -182,14 +182,24 @@ test.describe("the chat drives the Playwright browser", () => {
 			.not.toBeNull();
 		const device = await db.collection("codeDevices").findOne({ name: machine?.name });
 		const deviceId = String(device?._id);
-		const confirm = await page.request.patch(`${E2E_APP_URL}/api/v2/code/devices?id=${deviceId}`, {
-			headers: { origin: E2E_APP_URL, "content-type": "application/json" },
-			data: { action: "confirm" },
-		});
-		expect(confirm.ok(), await confirm.text()).toBe(true);
-		await db
-			.collection("connectorSwitches")
-			.insertOne({ userId, on: [`local:${deviceId}:${SERVER}`], off: [] } as never);
+		// A connectors-only computer pairs itself at its first hello: there is nothing to confirm.
+		await expect
+			.poll(
+				async () => (await db.collection("codeDevices").findOne({ name: machine?.name }))?.status,
+				{
+					timeout: 30_000,
+				}
+			)
+			.toBe("paired");
+		// It paired itself, so its shared folders and browser start off until the user turns them on.
+		await db.collection("connectorSwitches").insertOne({
+			userId,
+			on: [
+				`local:${deviceId}:${SERVER}`,
+				...(opts.sharedFolder ? [`local:${deviceId}:cerea-files`] : []),
+			],
+			off: [],
+		} as never);
 		await db
 			.collection("settings")
 			.updateOne({ userId }, { $set: { toolApprovalPolicy: "manual" } });

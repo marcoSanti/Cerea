@@ -15,6 +15,7 @@
  * The revoked machine's stored attachments (`codeAttachments.ts`) go with it.
  */
 
+import { onDeviceRemoved } from "#lib/server/transfer/deviceRemoval.ts";
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
@@ -26,7 +27,8 @@ import {
 	isMachineOnline,
 	notifyDevicePaired,
 } from "#lib/server/code/machines.ts";
-import { OpError } from "#lib/types/machineProtocol.ts";
+import { machineMode, OpError } from "#lib/types/machineProtocol.ts";
+import { AGENT_DEVICE_FILTER } from "#lib/server/code/deviceMode.ts";
 import { GALOPIN_LAST_CHANGED } from "#lib/utils/appVersion.ts";
 import { servedGalopinVersion } from "#lib/server/galopinDist.ts";
 import { UPGRADE_TIMEOUT_MS, galopinNeedsUpgrade, type UpgradeRun } from "#lib/galopinUpgrade.ts";
@@ -141,11 +143,18 @@ export const PATCH: RequestHandler = async ({ locals, request, url }) => {
 	if (device.status !== "pending") error(409, "That device is not awaiting confirmation.");
 
 	const now = new Date();
-	await collections.codeDevices.updateOne(
-		{ _id: device._id },
-		{ $set: { status: "paired", pairedAt: now, updatedAt: now } }
+	// Pinned to the mode that was read, so the live link is flipped only if it is of that mode.
+	const mode = machineMode(device.machine);
+	const confirmed = await collections.codeDevices.updateOne(
+		{
+			_id: device._id,
+			status: "pending",
+			...(mode === "connectors" ? { "machine.mode": "connectors" } : AGENT_DEVICE_FILTER),
+		},
+		{ $set: { status: "paired", pairedAt: now, pairedVia: "approve", updatedAt: now } }
 	);
-	notifyDevicePaired(device._id.toString());
+	if (confirmed.modifiedCount !== 1) error(409, "That device is not awaiting confirmation.");
+	notifyDevicePaired(device._id.toString(), mode);
 	return json({ confirmed: true });
 };
 
@@ -186,6 +195,8 @@ export const DELETE: RequestHandler = async ({ locals, url }) => {
 	void deleteCodeDeviceAttachments(objectId.toHexString()).catch((err) =>
 		logger.error({ err, deviceId: id.data }, "failed to delete a revoked device's attachments")
 	);
+	// Its transfer tickets stop working and the files kept for its sessions go (ADR 0152).
+	if (locals.user?._id) void onDeviceRemoved(locals.user._id, id.data);
 	// A schedule pointed at it would only fail at its next run: switch it off now.
 	void disableSchedulesForDevice(locals.user?._id, id.data).catch((err) =>
 		logger.error({ err, deviceId: id.data }, "failed to switch off a revoked device's schedules")

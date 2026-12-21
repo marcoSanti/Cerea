@@ -34,7 +34,13 @@ import { isPlaywrightConfig } from "#lib/server/browser/playwrightHints.ts";
 import type { ReviewContext, ToolReviewer } from "#lib/types/ChatToolReview.ts";
 import { buildReviewContext, type UserMessageInput } from "#lib/server/review/context.ts";
 import { callsOfThread, delegatingPrompt } from "#lib/server/review/runHistory.ts";
-import { unattendedRefusalText } from "./unattendedRefusal";
+import {
+	APPROVAL_REFUSAL_PREFIX,
+	decide,
+	subAgentRefusalText,
+	type RunKind,
+	type ToolFacts,
+} from "#lib/server/approval/decide.ts";
 
 /**
  * The loop behind a sub-agent tool: a complete nested agent run on a fresh
@@ -250,7 +256,7 @@ export function isNestedAgentTool(tool: BuiltinTool): tool is NestedAgentBuiltin
 }
 
 /** What a sub-agent's refusal of an unapproved MCP tool starts with; the card and the caller key off it. */
-export const APPROVAL_REFUSAL_PREFIX = "This tool needs the person's approval";
+export { APPROVAL_REFUSAL_PREFIX };
 
 /** A call a sub-agent made that needs the person's approval, as the card shows it. */
 export interface SubAgentCallAsk {
@@ -306,19 +312,38 @@ export function subAgentCallAsk(
 	servers: ReadonlyArray<{ name: string; url: string }>,
 	call: { name: string; arguments: string }
 ): SubAgentCallAsk | null {
-	if (approval?.policy === "always-allow") return null;
 	const entry = mapping[call.name];
 	if (!entry) return null;
-	const server = servers.find((s) => s.name === entry.server);
-	if (server && isPlaywrightConfig(server)) return null;
-	const qualified = `${entry.server}:${entry.tool}`;
-	if (approval?.approvedTools.has(qualified)) return null;
-	// A connector's read-only tool needs no card in the main chat, so a sub-agent may use it too.
-	if (runsWithoutAsking(entry, server)) return null;
+	const facts = connectorFacts(entry, servers);
+	// Asked about whatever the run can do with the answer (a card or a refusal): any answer but "run" needs one.
+	const needs = decide(
+		"subAgent",
+		facts,
+		{ policy: approval?.policy ?? "manual", relay: true },
+		{ approved: approval?.approvedTools.has(facts.tool) ?? false }
+	);
+	if (needs.outcome === "run") return null;
 	return {
-		tool: qualified,
+		tool: facts.tool,
 		args: parseToolArguments(call.arguments) ?? {},
 		mcp: { server: entry.server, toolName: entry.tool },
+	};
+}
+
+/**
+ * What a sub-agent's connector call is, as the approval decision reads it: the managed browser keeps
+ * its own gate and is never asked about on a sub-agent's behalf, and a connector's read-only tool
+ * needs no card in the main chat, so a sub-agent may use it too (ADR 0147).
+ */
+function connectorFacts(
+	entry: McpToolMapping,
+	servers: ReadonlyArray<{ name: string; url: string }>
+): ToolFacts {
+	const server = servers.find((s) => s.name === entry.server);
+	return {
+		tool: `${entry.server}:${entry.tool}`,
+		...(server && isPlaywrightConfig(server) ? { ownGate: true as const } : {}),
+		...(runsWithoutAsking(entry, server) ? { readOnly: true as const } : {}),
 	};
 }
 
@@ -338,27 +363,23 @@ export function createSubAgentApprovalGuard(
 	return {
 		allowParking: false,
 		async before(call) {
-			if (approval?.policy === "always-allow") return { allow: true };
 			const entry = mapping[call.fnName];
-			const qualified = entry ? `${entry.server}:${entry.tool}` : call.fnName;
-			if (approval?.approvedTools.has(qualified)) return { allow: true };
-			// A connector's read-only tool needs no card in the main chat, so a sub-agent may use it too.
-			if (
-				runsWithoutAsking(
-					entry,
-					servers.find((s) => s.name === entry?.server)
-				)
-			) {
-				return { allow: true };
-			}
-			if (approval?.unattended) {
-				return { allow: false, message: unattendedRefusalText(qualified) };
-			}
+			const facts: ToolFacts = entry ? connectorFacts(entry, servers) : { tool: call.fnName };
+			// The guard cannot ask: a card is the loop's own business, through the relay, before a call reaches here.
+			const kind: RunKind = approval?.unattended ? "scheduled" : "subAgent";
+			const d = decide(
+				kind,
+				// (The managed browser's own gate runs before this guard; it is not this guard's to judge.)
+				{ tool: facts.tool, ...(facts.readOnly ? { readOnly: true } : {}) },
+				{ policy: approval?.policy ?? "manual" },
+				{ approved: approval?.approvedTools.has(facts.tool) ?? false }
+			);
+			// Fail closed: only "run" goes through. A card or a review is not this guard's to answer (the loop's
+			// relay asks first), so reaching here with one is a refusal, as is any outcome added later.
+			if (d.outcome === "run") return { allow: true };
 			return {
 				allow: false,
-				message:
-					`${APPROVAL_REFUSAL_PREFIX} (${qualified}), and a sub-agent cannot ask for it. ` +
-					"Do not retry it. Carry on with the other tools, or say in your answer that this step needs the person's approval.",
+				message: d.outcome === "refuse" ? d.message : subAgentRefusalText(facts.tool),
 			};
 		},
 		async after() {

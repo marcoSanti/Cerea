@@ -1,3 +1,4 @@
+import { clearedToUse } from "#lib/server/approval/decide.ts";
 import { ObjectId } from "mongodb";
 import { base } from "#lib/utils/base.ts";
 import { collections } from "#lib/server/database.ts";
@@ -518,9 +519,10 @@ export function createKnowledgeFileBuiltins(params: KnowledgeFilesParams): Built
 		if (!isAllowedUrl(rules.allowedUrls, requested)) {
 			// The same gate `web_fetch` has: a URL the user did not give and search did not return
 			// is read only once approved (or when the policy never asks). Never looser.
-			const cleared =
-				rules.toolApprovalPolicy === "always-allow" ||
-				(rules.approvedTools?.has(WEB_FETCH_TOOL_NAME) ?? false);
+			const cleared = clearedToUse(
+				rules.toolApprovalPolicy,
+				rules.approvedTools?.has(WEB_FETCH_TOOL_NAME) ?? false
+			);
 			if (!cleared) {
 				return {
 					ok: false,

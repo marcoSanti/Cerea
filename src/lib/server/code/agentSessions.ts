@@ -24,6 +24,7 @@ import {
 	type PermissionStep,
 	type Session,
 } from "#lib/types/machineProtocol.ts";
+import { CONNECTORS_ONLY_REFUSAL, isConnectorsDevice } from "#lib/server/code/deviceMode.ts";
 import type { CodeDevice } from "#lib/types/CodeAgent.ts";
 
 /** A device of this user's, by its hex id. A malformed id or somebody else's row is `null`. */
@@ -73,6 +74,7 @@ export async function checkOwnedTarget(
 	const device = await ownedDevice(userId, input.deviceId);
 	if (!device) return { ok: false, error: "That computer is not one of yours." };
 	if (device.status !== "paired") return { ok: false, error: "That machine is not paired." };
+	if (isConnectorsDevice(device)) return { ok: false, error: CONNECTORS_ONLY_REFUSAL };
 	if (input.modelId) {
 		const check = await modelDrivable(
 			new MachineLink(device._id.toString()),
