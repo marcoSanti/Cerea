@@ -13,7 +13,7 @@
  * spec passes them to `testRequest` as it passed the catch-all's, whatever `params` it gives.
  */
 import type { RequestEvent, RequestHandler } from "@sveltejs/kit";
-import { codeId, sha256Hex } from "#lib/server/code/panel/matchers.ts";
+import { isCodeId, isSha256 } from "#lib/codeContract.ts";
 
 type Mod = Record<string, unknown>;
 
@@ -22,8 +22,8 @@ const modules = import.meta.glob(["../v1/**/+server.ts", "../*/+server.ts"], {
 }) as Record<string, Mod>;
 
 const MATCHERS: Record<string, (value: string) => boolean> = {
-	codeId,
-	sha256: sha256Hex,
+	codeId: isCodeId,
+	sha256: isSha256,
 };
 
 type Segment =

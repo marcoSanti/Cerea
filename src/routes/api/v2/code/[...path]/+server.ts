@@ -22,17 +22,12 @@
  *   sessions, not machines.
  */
 
-import { visiblePendingPermissions } from "#lib/server/review/wording.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { error, type RequestHandler } from "@sveltejs/kit";
 import { z } from "zod";
 import { recordCodeAudit } from "#lib/server/code/audit.ts";
 import { UPLOAD_MAX_CHUNK_BYTES, UPLOAD_MAX_FILE_BYTES } from "#lib/constants/transfer.ts";
-import {
-	codeFileWriteEnabled,
-	codeFilesEnabled,
-	codeTerminalEnabled,
-} from "#lib/server/codeEnabled.ts";
+import { codeFilesEnabled } from "#lib/server/codeEnabled.ts";
 import { MachineLink } from "#lib/server/code/machines.ts";
 import {
 	approveTicket,
@@ -65,7 +60,6 @@ import {
 	saveReviewMark,
 } from "#lib/server/code/reviewMarks.ts";
 import { deleteScope } from "#lib/server/transfer/fileRegistry.ts";
-import { isSessionAlreadyGone, readableBackendMessage } from "#lib/server/code/sessionRemoval.ts";
 import {
 	OpError,
 	delegateProfilesBody,
@@ -73,25 +67,37 @@ import {
 	sessionChangesResultSchema,
 	parsePermissionRules,
 	MAX_DELEGATE_PROFILES,
-	type Command,
-	type Directory,
 	type Session,
-	type Workspace,
 } from "#lib/types/machineProtocol.ts";
-import type { CodeDevice } from "#lib/types/CodeAgent.ts";
 import {
 	HANDOFF_TITLE_PREFIX,
-	type CodeAgentSession,
-	type CodeDirectory,
-	type CodeFileChange,
 	type CodeChanges,
 	type CodeProviderMode,
 	type CodeProviderModel,
-	type CodeSubagent,
-	type CodeTurnState,
-	type CodeWorkspace,
 } from "#lib/types/CodeAgent.ts";
-import type { CodeCommand } from "#lib/codeApi.ts";
+import { callOp, orAlreadyGone, withWorkspaceFallback } from "#lib/server/code/panel/errors.ts";
+import { resolveReplyTarget, resolveWorkspace } from "#lib/server/code/panel/lookup.ts";
+import {
+	toCommand,
+	toDirectory,
+	toFileChanges,
+	toSession,
+	toSubagent,
+	toWorkspace,
+} from "#lib/server/code/panel/mappers.ts";
+import {
+	SEARCH_UNSUPPORTED,
+	requireFileWriteAllowed,
+	requireGitAllowed,
+	requireTerminalAllowed,
+} from "#lib/server/code/panel/gates.ts";
+import {
+	RAW_IMAGE_TYPES,
+	contentDisposition,
+	downloadContentType,
+	readJson,
+	requireJsonBody,
+} from "#lib/server/code/panel/http.ts";
 
 const ID = "[A-Za-z0-9_.:~-]+";
 
@@ -231,184 +237,6 @@ export const _RULES = RULES;
  * needs no shape beyond a sane length cap. */
 const suggestPrefixSchema = z.string().max(1024);
 
-/** A provider list asked for the composer's folder. A machine that does not
- * know that workspace (not registered yet, removed, or another machine's)
- * answers not_found; the list is then asked once more without it, so the
- * models still come. Any other error, and a call with no workspace, pass through. */
-async function withWorkspaceFallback<T>(
-	workspaceId: string | undefined,
-	call: (workspaceArgs: { workspaceId?: string }) => Promise<T>
-): Promise<T> {
-	return callOp(async () => {
-		if (!workspaceId) return call({});
-		try {
-			return await call({ workspaceId });
-		} catch (err) {
-			if (err instanceof OpError && err.code === "not_found") return call({});
-			throw err;
-		}
-	});
-}
-
-/** Every `OpError` the machine can answer with, mapped to the HTTP status
- * the browser sees. `unavailable` covers both an offline machine (the
- * registry rejects instantly, R1) and a per-op deadline expiring. */
-async function callOp<T>(fn: () => Promise<T>): Promise<T> {
-	try {
-		return await fn();
-	} catch (err) {
-		if (err instanceof OpError) {
-			switch (err.code) {
-				case "not_found":
-					error(404, err.message);
-					break;
-				case "invalid":
-					error(400, err.message);
-					break;
-				case "forbidden":
-					error(403, err.message);
-					break;
-				case "unsupported":
-					error(404, err.message);
-					break;
-				case "conflict":
-					error(409, err.message);
-					break;
-				case "too_large":
-					error(413, err.message);
-					break;
-				default:
-					error(502, readableBackendMessage(err.message));
-			}
-		}
-		throw err;
-	}
-}
-
-/** Archiving or deleting a session that is no longer on the computer is the state asked
- * for, not a failure: the machine's "not found" and opencode's `SessionNotFoundError`
- * both count as done. Other errors pass through to `callOp`. */
-async function orAlreadyGone(call: Promise<unknown>): Promise<void> {
-	try {
-		await call;
-	} catch (err) {
-		if (!isSessionAlreadyGone(err)) throw err;
-	}
-}
-
-async function resolveWorkspace(link: MachineLink, workspaceId: string): Promise<Workspace> {
-	const { workspaces } = await callOp(() => link.workspaceList());
-	const found = workspaces.find((workspace) => workspace.id === workspaceId);
-	if (!found) error(404, "No such workspace on this computer.");
-	return found;
-}
-
-/** Where an approval/question reply goes: the watched session itself, or
- * — for a subagent's ask, labelled with the child's session id by the
- * stream bridge — that child. The child must live on this same machine
- * (a `session.get` through this same link, already scoped to the caller's
- * paired device, proves it); anything else 404s rather than reaching
- * across to a session this route was never asked about. */
-async function resolveReplyTarget(
-	link: MachineLink,
-	parentSessionId: string,
-	childSessionId: string | undefined
-): Promise<string> {
-	if (!childSessionId || childSessionId === parentSessionId) return parentSessionId;
-	// A child that lives nowhere on this machine is a 404 here, whatever
-	// the machine's own error code for it would have been — this route
-	// asked about a session it was never shown, not a malformed op.
-	try {
-		const { session } = await link.sessionGet({ sessionId: childSessionId });
-		return session.id;
-	} catch {
-		error(404, "No such session on this computer.");
-	}
-}
-
-function toWorkspace(workspace: Workspace): CodeWorkspace {
-	return {
-		id: workspace.id,
-		name: workspace.name,
-		path: workspace.path,
-		isGitRepo: workspace.isGitRepo,
-		...(workspace.worktreeOf ? { worktreeOf: workspace.worktreeOf } : {}),
-		...(workspace.branch ? { branch: workspace.branch } : {}),
-	};
-}
-
-function toDirectory(dir: Directory): CodeDirectory {
-	return { path: dir.path, name: dir.name, isGitRepo: dir.isGitRepo };
-}
-
-function toSession(session: Session): CodeAgentSession {
-	let state: CodeTurnState;
-	switch (session.status) {
-		case "busy":
-			state = visiblePendingPermissions(session) > 0 ? "waiting-permission" : "running";
-			break;
-		case "retry":
-			state = "running";
-			break;
-		case "error":
-			state = "error";
-			break;
-		default:
-			state = "idle";
-	}
-	return {
-		id: session.id,
-		workspaceId: session.workspaceId,
-		title: session.title,
-		provider: session.backend,
-		state,
-		updatedAt: session.updatedAt,
-		modeId: session.modeId,
-		modelId: session.modelId,
-		parentId: session.parentId ?? null,
-		effort: session.effort ?? null,
-		...(session.permissionMode ? { permissionMode: session.permissionMode } : {}),
-		...(session.autoClasses ? { autoClasses: session.autoClasses } : {}),
-		...(session.staleDeny ? { staleDeny: true } : {}),
-		...(session.stalePolicy ? { stalePolicy: true } : {}),
-		...(session.cancelled ? { cancelled: true } : {}),
-		...(session.rootId ? { rootId: session.rootId } : {}),
-		...(session.childSummary ? { childSummary: session.childSummary } : {}),
-		...(session.spawnedBy ? { spawnedBy: session.spawnedBy } : {}),
-	};
-}
-
-/** The exact fix text for a machine that vetoes terminals — carried on the
- * disabled Terminal tab (ADR 0090 §2.3). */
-const TERMINAL_VETO_NOTE =
-	"This computer was enrolled with terminals off. Re-enroll it (terminals are on by default) to use them here.";
-
-/**
- * The terminal's double veto (ADR 0090 §6.1): the deployment switch first
- * (404, "not enabled here" — matches `codeFilesEnabled`'s own 404 shape),
- * then the machine's own policy (403, the exact re-enroll fix, audited as a
- * refusal). Checked before every terminal.* op this route forwards; galopin
- * enforces the policy again on its side regardless.
- */
-async function requireTerminalAllowed(
-	event: Parameters<typeof recordCodeAudit>[0],
-	device: CodeDevice,
-	deviceId: string,
-	scope: { workspaceId?: string; terminalId?: string } = {}
-): Promise<void> {
-	if (!codeTerminalEnabled()) {
-		error(404, "The terminal is not turned on here.");
-	}
-	if (device.policy?.terminal !== "allowed") {
-		await recordCodeAudit(event, { action: "terminal.refused", deviceId, ...scope });
-		error(403, TERMINAL_VETO_NOTE);
-	}
-}
-
-/** What the search routes answer for a galopin that predates `fileSearch`. */
-const SEARCH_UNSUPPORTED =
-	"galopin on this computer cannot search files yet: update it to search files here.";
-
 function searchLimit(url: URL, fallback: number, max: number): number {
 	const n = Number(url.searchParams.get("limit") ?? fallback);
 	return Number.isInteger(n) && n > 0 ? Math.min(n, max) : fallback;
@@ -417,74 +245,6 @@ function searchLimit(url: URL, fallback: number, max: number): number {
 /** files.write's cap (§9.3), checked here too so an oversized save never
  * crosses the machine link. */
 const MAX_FILE_WRITE_BYTES = 1024 * 1024;
-
-const FILE_WRITE_VETO_NOTE =
-	"Saving files is off on this machine: run `galopin policy set --allow-file-write` on it (or re-enroll without --no-file-write) to save files here.";
-
-/**
- * Saving a file (PROTOCOL.md §9.3 `files.write`) is live only when all three
- * hold: the deployment switch (`CODE_FILE_WRITE_ENABLED`, on with the
- * explorer unless set to `false`: 404 like the explorer's own), this galopin
- * implementing it (`hello.machine.capabilities.fileWrite`), and the machine's
- * policy (`fileWrite`, allowed unless `--no-file-write`). The
- * last two answer 403 with the fix and are audited as refusals; galopin
- * checks its policy again on its side.
- */
-async function requireFileWriteAllowed(
-	event: Parameters<typeof recordCodeAudit>[0],
-	device: CodeDevice,
-	deviceId: string,
-	workspaceId: string
-): Promise<void> {
-	if (!codeFilesEnabled()) error(404, "The file explorer is not turned on here.");
-	if (!codeFileWriteEnabled()) error(404, "Saving files is not turned on here.");
-	if (device.policy?.files === "off") {
-		await recordCodeAudit(event, { action: "files.write.refused", deviceId, workspaceId });
-		error(
-			403,
-			"This machine was enrolled with --no-files: re-enroll it without that flag to save files here."
-		);
-	}
-	if (device.machine?.capabilities.fileWrite !== true) {
-		await recordCodeAudit(event, { action: "files.write.refused", deviceId, workspaceId });
-		error(403, "galopin on this computer cannot save files yet: update it to save files here.");
-	}
-	if (device.policy?.fileWrite !== "allowed") {
-		await recordCodeAudit(event, { action: "files.write.refused", deviceId, workspaceId });
-		error(403, FILE_WRITE_VETO_NOTE);
-	}
-}
-
-/**
- * The git panel (PROTOCOL.md §9.3 `git.*`, ADR 0135) is live only when the
- * explorer is on, the machine's `files` policy is on and this galopin has the
- * `git` capability; the writes (stage, unstage, commit, branch create and
- * switch) are also behind the save gates (deployment switch, `fileWrite`
- * capability and policy), because they change the repository the same way a
- * save changes a file. Refusals answer 403 with the fix and are audited.
- */
-async function requireGitAllowed(
-	event: Parameters<typeof recordCodeAudit>[0],
-	device: CodeDevice,
-	deviceId: string,
-	workspaceId: string,
-	write: boolean
-): Promise<void> {
-	if (write) await requireFileWriteAllowed(event, device, deviceId, workspaceId);
-	else {
-		if (!codeFilesEnabled()) error(404, "The file explorer is not turned on here.");
-		if (device.policy?.files === "off") {
-			error(
-				403,
-				"This machine was enrolled with --no-files: re-enroll it without that flag to use git here."
-			);
-		}
-	}
-	if (device.machine?.capabilities.git !== true) {
-		await recordCodeAudit(event, { action: "git.refused", deviceId, workspaceId });
-		error(403, "galopin on this computer cannot show git yet: update it to use git here.");
-	}
-}
 
 const gitPathsSchema = z.object({ paths: z.array(z.string().min(1).max(4096)).min(1).max(2000) });
 const gitCommitSchema = z.object({
@@ -497,85 +257,6 @@ const gitBranchSchema = z.object({
 	action: z.enum(["create", "switch"]),
 	name: z.string().min(1).max(255),
 });
-
-function toSubagent(session: Session): CodeSubagent {
-	const status: CodeSubagent["status"] =
-		session.status === "error"
-			? "failed"
-			: session.status === "idle"
-				? session.cancelled
-					? "canceled"
-					: "completed"
-				: "running";
-	return {
-		id: session.id,
-		parentAgentId: session.parentId ?? "",
-		parentSubagentId: null,
-		provider: session.backend,
-		title: session.title,
-		description: null,
-		status,
-		createdAt: session.createdAt,
-		updatedAt: session.updatedAt,
-		// The anchor in the parent transcript: without it the card has nowhere to render.
-		toolCallId: session.parentToolCallId ?? null,
-		cwd: null,
-		subtitle: null,
-	};
-}
-
-function toFileChanges(
-	files: Array<{
-		path: string;
-		before?: string | null;
-		after?: string | null;
-		status?: "added" | "modified" | "deleted";
-		binary?: boolean | null;
-		large?: boolean | null;
-		redacted?: boolean | null;
-	}>
-): CodeFileChange[] {
-	return files.map((file) => ({
-		path: file.path,
-		oldText: file.before ?? "",
-		newText: file.after ?? "",
-		...(file.status ? { status: file.status } : {}),
-		...(file.binary ? { binary: true } : {}),
-		...(file.large ? { large: true } : {}),
-		...(file.redacted ? { redacted: true } : {}),
-	}));
-}
-
-/** The machine's Command (PROTOCOL.md §6) is the panel's shape as-is: the
- * mapping exists so the wire type and the UI type can drift without a
- * silent field rename crossing the seam. */
-function toCommand(command: Command): CodeCommand {
-	return {
-		name: command.name,
-		...(command.description ? { description: command.description } : {}),
-		source: command.source,
-		...(command.origin ? { origin: command.origin } : {}),
-		hints: command.hints ?? [],
-		...(command.agent ? { agent: command.agent } : {}),
-		...(command.model ? { model: command.model } : {}),
-		...(command.subtask ? { subtask: true } : {}),
-		...(command.shell !== undefined ? { shell: command.shell } : {}),
-		...(command.shellSnippets?.length ? { shellSnippets: command.shellSnippets } : {}),
-		...(command.fileRefs?.length ? { fileRefs: command.fileRefs } : {}),
-		...(command.templateHash ? { templateHash: command.templateHash } : {}),
-	};
-}
-
-function requireJsonBody(request: Request): void {
-	const contentType = request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
-	if (contentType !== "application/json") {
-		error(400, "Expected Content-Type: application/json.");
-	}
-}
-
-async function readJson(request: Request): Promise<unknown> {
-	return request.json().catch(() => null);
-}
 
 export const GET: RequestHandler = async (event) => {
 	await requireCodeAgents(event.locals);
@@ -1246,27 +927,6 @@ const titleSchema = z.object({
 });
 
 const cancelSchema = z.unknown();
-
-/** The only types the raw file route serves inline. */
-/** A download is never rendered by this origin: raster images and plain text
- * keep their type (the attachment disposition still saves them), everything
- * else, scripts and HTML and SVG included, is an opaque byte stream. */
-function downloadContentType(mime: string): string {
-	return RAW_IMAGE_TYPES.has(mime) || mime.split(";")[0] === "text/plain"
-		? mime
-		: "application/octet-stream";
-}
-
-/** `attachment` with an ASCII fallback and the RFC 5987 UTF-8 name. */
-function contentDisposition(name: string): string {
-	const ascii = name.replace(/[^\x20-\x7e]|["\\%;]/g, "_");
-	return `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name).replace(
-		/['()*]/g,
-		(c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`
-	)}`;
-}
-
-const RAW_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
 
 /** The blanket for one session. Anything but one of the three words is a 400
  * here; the machine still judges the session (unknown, or a subagent that
