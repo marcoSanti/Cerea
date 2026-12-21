@@ -163,3 +163,25 @@ For agent artifacts (the registry API a caller may rely on):
   collection, cleared when it is listed again), and after 7 days asks `session.get`: only
   `not_found` deletes, so a session a cut listing left out is kept. An offline machine or a failed
   listing changes nothing.
+- **Share links** (ADR 0150 item 3; `sharing/agentSource.ts`, `sharing/agentShares.ts`). One
+  sharing system: `sharedArtifacts` gains `agent: {fileId}` and a snapshot of `kind: "agent"`
+  (type, title, mime, size, `sha256`, version number), and `conversationId` becomes optional. The
+  row references one registry version by digest and keeps no bytes. `POST /api/v2/shares` with
+  `kind: "agent"` goes through `createAgentShare`: `sharingEnabled()`, then `ownedAgentVersion`
+  (owner, scope kind `agentSession`, version exists), then `shareableType` (the type must be one
+  `copyClassOf` allows for the path: a file kind for Office, PDF and images, a text kind else).
+  The same 200-link limit, one live link per file and audiences as the chat's; no new setting.
+  - **View time fails closed.** `findViewableShare(token)` is `findActiveShare` plus, for an
+    agent row, `materializeAgentShare`: it looks the version up again under the link's owner and
+    returns a chat-shaped `text` or `file` snapshot, or null (the same 404 as any dead link).
+    The page, doc and file routes use it, so the viewer, sandbox, CSP, rate limit and headers are
+    the chat's. A page is bundled again from the manifest files with `bundlePage`, which takes an
+    injectable `parse` (linkedom on the server) so the browser and the server run one bundler.
+  - **Clean-up in the delete paths.** `deleteAgentShares` runs in `deleteVersions` (the versions
+    named), `deleteFile`, `deleteRows` (so `deleteScope` and `deleteDeviceScopes`), the entry folded
+    away by `mergeFileRegistry`, `eraseFileRegistry`, and `registerVersion` for versions dropped to
+    keep 20. A version replaced in its own turn hands its links to the new one (`repointAgentShares`),
+    as `repointShares` does for the chat. The row is removed, not only hidden, so no dead link is
+    listed. Erasure and the person-key merge of `sharedArtifacts` are unchanged (`ownerId`).
+  - **Download** is the viewer's: a page downloads as the bundled document, Markdown, tables and
+    source as their text, Office, PDF and images as the registry blob under the safe-type list.

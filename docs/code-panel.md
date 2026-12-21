@@ -590,8 +590,16 @@ What to know:
   be complete, and the computer must say it no longer knows the session); when
   the computer is removed or unpaired (a computer that was signed out because
   the account was disabled loses its copies at the next daily clean-up); and
-  with your account. Secret files are never copied. Sharing and editing a copy
-  are not available yet.
+  with your account. Secret files are never copied. Editing a copy is not
+  available yet.
+- **Share link…** (ADR 0150) is in the panel's header for a version Cerea holds
+  a copy of, when the administrator has sharing on. It is the chat's own
+  [share link](artifacts.md#sharing-an-artifact): the same dialog, audiences,
+  expiry, limits, viewer and sandbox. The link points at **the copy**, so it
+  works with the computer offline, and a page is shown from its kept files. It
+  stops working when that version or its copies are deleted (Delete older
+  versions, the session, the computer or the account). Anyone you give the link
+  to can see that copy, as with a chat's link.
 - **Limits:** pages, drawings, reports, tables, diagrams, components, source files and decks up to 2 MiB; images up to 8 MiB;
   other files as for Download. Only a file **inside the session's workspace** can
   be shown: a path that leaves it, a link out of it, a secret on the machine's

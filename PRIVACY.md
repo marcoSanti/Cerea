@@ -73,6 +73,10 @@ Two things the gateway does on the way:
   week after a session disappears from a computer that is online; when the
   computer is removed or unpaired (a computer signed out because the account was
   disabled loses its copies at the next daily clean-up); and with your account.
+  If you make a **share link** to one of these copies (when the administrator has
+  sharing on), the copy is visible to everyone the link allows, as for a chat's
+  artifact: signed-in users of this deployment, or anyone with the link. The
+  link stops working when the copy is deleted.
 
 ### Reading a URL, and reading a document
 
