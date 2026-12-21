@@ -154,12 +154,15 @@ describe("a code run's call that needs approval (ADR 0141, option b)", () => {
 
 	it("is left alone by the deny-timeout sweep, which would queue a turn resume for it", async () => {
 		const { conversationId, ctx, target, idOf } = setup();
+		// A long poll: the card's past expiry below must be seen by the sweep, not by the waiting
+		// call's own poll, which would close the card first (a race under load). The abort ends it.
+		const stop = new AbortController();
 		const pending = askNestedApproval({
 			ctx,
 			executionId: "e",
 			target,
-			signal: new AbortController().signal,
-			pollMs: 10,
+			signal: stop.signal,
+			pollMs: 60_000,
 		});
 		const id = await idOf();
 		await collections.mcpElicitations.updateOne(
@@ -174,6 +177,7 @@ describe("a code run's call that needs approval (ADR 0141, option b)", () => {
 		await submitElicitationAnswer({ elicitationId: id, conversationId, action: "decline" }).catch(
 			() => undefined
 		);
+		stop.abort();
 		await pending;
 	});
 });

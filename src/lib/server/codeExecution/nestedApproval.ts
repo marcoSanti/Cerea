@@ -118,6 +118,20 @@ export async function askNestedApproval(options: {
 			settle("decline", signal.aborted ? "aborted" : "expired");
 			return { allow: false, reason: signal.aborted ? DECLINED_REASON : NO_ANSWER_REASON };
 		}
-		await new Promise((r) => setTimeout(r, options.pollMs ?? POLL_MS));
+		await pause(options.pollMs ?? POLL_MS, signal);
 	}
+}
+
+/** Wait between polls; an abort ends the wait at once, so a stopped run is not held for a poll. */
+function pause(ms: number, signal: AbortSignal): Promise<void> {
+	return new Promise((resolve) => {
+		if (signal.aborted) return resolve();
+		const done = () => {
+			clearTimeout(timer);
+			signal.removeEventListener("abort", done);
+			resolve();
+		};
+		const timer = setTimeout(done, ms);
+		signal.addEventListener("abort", done, { once: true });
+	});
 }
