@@ -7,14 +7,14 @@
  * (browsers say so in `Sec-Fetch-Dest`) goes to the page with the band instead.
  */
 import type { RequestHandler } from "./$types";
-import { findActiveShare } from "#lib/server/sharing/shares.ts";
+import { findViewableShare } from "#lib/server/sharing/shares.ts";
 import { accessFor, notAvailable, prefixFor } from "#lib/server/sharing/serve.ts";
 import { isSandboxedShare, publicHeaders, sandboxedDocument } from "#lib/server/sharing/pages.ts";
 
 export const GET: RequestHandler = async (event) => {
 	const { token } = event.params;
 	const locale = event.locals.locale ?? "en";
-	const share = await findActiveShare(token);
+	const share = await findViewableShare(token);
 	if (!share || !isSandboxedShare(share)) return notAvailable(locale);
 
 	if (accessFor(event, share) !== "ok") return notAvailable(locale);

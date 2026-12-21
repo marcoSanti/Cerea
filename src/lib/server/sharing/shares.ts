@@ -10,7 +10,15 @@ import {
 	type SharedArtifact,
 	type SharedSnapshot,
 	type ShareAudience,
+	type ViewableShare,
 } from "#lib/types/SharedArtifact.ts";
+import {
+	agentLabel,
+	agentSnapshotOf,
+	materializeAgentShare,
+	ownedAgentVersion,
+	shareableType,
+} from "./agentSource";
 import { hashShareToken, newShareToken, SHARE_TOKEN_PATTERN } from "./tokens";
 import { sharingEnabled } from "./settings";
 
@@ -44,8 +52,11 @@ export interface ShareListing {
 	/** A text artifact's identifier, or a file's name: how the panel finds its link. */
 	artifactId: string;
 	version?: number;
-	conversationId: string;
+	/** Absent on the link of a file an agent showed (`source` "agent"). */
+	conversationId?: string;
+	/** The chat's title, or the computer's name for a file an agent showed (`source` "agent"). */
 	conversationTitle: string;
+	source: "conversation" | "agent";
 	audience: ShareAudience;
 	expiresAt: string | null;
 	status: ShareStatus;
@@ -64,15 +75,24 @@ export function shareStatus(row: SharedArtifact, now = new Date()): ShareStatus 
 
 export function toListing(row: SharedArtifact): ShareListing {
 	const snapshot = row.snapshot;
+	const isFile =
+		snapshot.kind === "file" || (snapshot.kind === "agent" && snapshot.type === "file");
+	const type =
+		snapshot.kind === "file"
+			? snapshot.mime
+			: isFile
+				? (snapshot as { mime: string }).mime
+				: snapshot.type;
 	return {
 		id: row._id.toString(),
-		title: snapshot.kind === "text" ? snapshot.title : snapshot.name,
-		type: snapshot.kind === "text" ? snapshot.type : snapshot.mime,
-		kind: snapshot.kind,
+		title: snapshot.kind === "file" ? snapshot.name : snapshot.title,
+		type,
+		kind: isFile ? "file" : "text",
 		artifactId: row.artifactId,
 		...(snapshot.version !== undefined ? { version: snapshot.version } : {}),
-		conversationId: row.conversationId.toString(),
+		...(row.conversationId ? { conversationId: row.conversationId.toString() } : {}),
 		conversationTitle: row.conversationTitle,
+		source: row.agent ? "agent" : "conversation",
 		audience: row.audience,
 		expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null,
 		status: shareStatus(row),
@@ -175,10 +195,13 @@ async function snapshotOf(
 }
 
 /** The newest version of the same artifact: a text artifact's last, a file name's current row. */
-async function latestTarget(row: SharedArtifact): Promise<ShareTarget> {
+async function latestTarget(
+	row: SharedArtifact & { conversationId: ObjectId }
+): Promise<ShareTarget> {
 	if (row.snapshot.kind === "text") {
 		return { kind: "text", identifier: row.artifactId };
 	}
+	if (row.snapshot.kind !== "file") throw new ShareError(404, "No such artifact.");
 	const [latest] = await collections.codeExecutionOutputs
 		.aggregate<{ sha256: string; name: string }>([
 			{ $match: { conversationId: row.conversationId, name: row.snapshot.name } },
@@ -189,6 +212,80 @@ async function latestTarget(row: SharedArtifact): Promise<ShareTarget> {
 		.toArray();
 	if (!latest) throw new ShareError(404, "That file is no longer stored.");
 	return { kind: "file", name: latest.name, sha256: latest.sha256 };
+}
+
+/** What a new link is made of, whichever the source: the part both kinds of link share. */
+interface NewLink {
+	conversationId?: ObjectId;
+	conversationTitle: string;
+	artifactId: string;
+	snapshot: SharedSnapshot;
+	agent?: SharedArtifact["agent"];
+	audience?: ShareAudience;
+	expiryDays?: number | null;
+}
+
+/**
+ * Insert a link: the expiry, one live link per artifact, the per-user limit, the token, the audit.
+ * One mechanism for a chat's artifact and an agent's file (ADR 0150 item 3).
+ */
+async function insertShare(
+	user: Pick<User, "_id" | "name" | "username">,
+	input: NewLink
+): Promise<{ id: string; token: string; listing: ShareListing }> {
+	const now = new Date();
+	const expiresAt = expiryFromDays(input.expiryDays, now);
+
+	const active = await collections.sharedArtifacts
+		.find({ ownerId: user._id, revokedAt: null })
+		.project<Pick<SharedArtifact, "conversationId" | "artifactId" | "expiresAt">>({
+			conversationId: 1,
+			artifactId: 1,
+			expiresAt: 1,
+		})
+		.toArray();
+	const live = active.filter((r) => !r.expiresAt || r.expiresAt.getTime() > now.getTime());
+	if (
+		live.some(
+			(r) =>
+				r.artifactId === input.artifactId &&
+				(r.conversationId?.toString() ?? null) === (input.conversationId?.toString() ?? null)
+		)
+	) {
+		throw new ShareError(409, "This artifact already has a link.");
+	}
+	if (live.length >= MAX_ACTIVE_SHARES_PER_USER) {
+		throw new ShareError(409, "You have reached the limit of shared links. Revoke some first.");
+	}
+
+	const token = newShareToken();
+	const row: SharedArtifact = {
+		_id: new ObjectId(),
+		tokenHash: hashShareToken(token),
+		ownerId: user._id,
+		ownerName: ownerDisplayName(user),
+		...(input.conversationId ? { conversationId: input.conversationId } : {}),
+		conversationTitle: input.conversationTitle,
+		artifactId: input.artifactId,
+		...(input.agent ? { agent: input.agent } : {}),
+		snapshot: input.snapshot,
+		audience: input.audience ?? "signed_in",
+		expiresAt,
+		revokedAt: null,
+		views: 0,
+		createdAt: now,
+		updatedAt: now,
+	};
+	await collections.sharedArtifacts.insertOne(row);
+	audit("artifact_share_created", {
+		share: row._id.toString(),
+		user: user._id.toString(),
+		...(input.conversationId ? { conversation: input.conversationId.toString() } : {}),
+		artifact: input.artifactId,
+		audience: row.audience,
+		expires: expiresAt?.toISOString() ?? null,
+	});
+	return { id: row._id.toString(), token, listing: toListing(row) };
 }
 
 export async function createShare(
@@ -206,54 +303,49 @@ export async function createShare(
 		input.conversationId,
 		input.target
 	);
-	const now = new Date();
-	const expiresAt = expiryFromDays(input.expiryDays, now);
-
-	const active = await collections.sharedArtifacts
-		.find({ ownerId: user._id, revokedAt: null })
-		.project<Pick<SharedArtifact, "conversationId" | "artifactId" | "expiresAt">>({
-			conversationId: 1,
-			artifactId: 1,
-			expiresAt: 1,
-		})
-		.toArray();
-	const live = active.filter((r) => !r.expiresAt || r.expiresAt.getTime() > now.getTime());
-	if (
-		live.some((r) => r.conversationId.equals(input.conversationId) && r.artifactId === artifactId)
-	) {
-		throw new ShareError(409, "This artifact already has a link.");
-	}
-	if (live.length >= MAX_ACTIVE_SHARES_PER_USER) {
-		throw new ShareError(409, "You have reached the limit of shared links. Revoke some first.");
-	}
-
-	const token = newShareToken();
-	const row: SharedArtifact = {
-		_id: new ObjectId(),
-		tokenHash: hashShareToken(token),
-		ownerId: user._id,
-		ownerName: ownerDisplayName(user),
+	return insertShare(user, {
 		conversationId: input.conversationId,
 		conversationTitle,
 		artifactId,
 		snapshot,
-		audience: input.audience ?? "signed_in",
-		expiresAt,
-		revokedAt: null,
-		views: 0,
-		createdAt: now,
-		updatedAt: now,
-	};
-	await collections.sharedArtifacts.insertOne(row);
-	audit("artifact_share_created", {
-		share: row._id.toString(),
-		user: user._id.toString(),
-		conversation: input.conversationId.toString(),
-		artifact: artifactId,
-		audience: row.audience,
-		expires: expiresAt?.toISOString() ?? null,
+		audience: input.audience,
+		expiryDays: input.expiryDays,
 	});
-	return { id: row._id.toString(), token, listing: toListing(row) };
+}
+
+/**
+ * A link to one version of a file an agent showed and Cerea kept a copy of (ADR 0150 item 3).
+ * Only the owner's own copy of an agent session's file, at a version that exists; the link
+ * pins that version, as a chat link pins one. Same switch, limits, audiences and viewer.
+ */
+export async function createAgentShare(
+	user: Pick<User, "_id" | "name" | "username">,
+	input: {
+		fileId: ObjectId;
+		sha256: string;
+		type: string;
+		audience?: ShareAudience;
+		expiryDays?: number | null;
+	}
+): Promise<{ id: string; token: string; listing: ShareListing }> {
+	if (!(await sharingEnabled())) throw new ShareError(403, "Sharing is turned off.");
+	const found = await ownedAgentVersion(user._id, input.fileId, input.sha256);
+	if (!found) throw new ShareError(404, "No such artifact.");
+	const { file, version } = found;
+	const type = shareableType(file.path, input.type);
+	if (!type) throw new ShareError(404, "No such artifact.");
+	if (type !== "file" && version.size > MAX_SHARED_TEXT_BYTES) {
+		throw new ShareError(413, "This artifact is too large to share.");
+	}
+	const number = file.versions.findIndex((v) => v.sha256 === version.sha256) + 1;
+	return insertShare(user, {
+		conversationTitle: await agentLabel(user._id, file),
+		artifactId: file._id.toHexString(),
+		agent: { fileId: file._id },
+		snapshot: agentSnapshotOf(file, version, type, number),
+		audience: input.audience,
+		expiryDays: input.expiryDays,
+	});
 }
 
 export interface ShareChanges {
@@ -290,13 +382,27 @@ export async function updateShare(
 		touched.push("expiry");
 	}
 	if (changes.toLatest) {
-		const { snapshot, artifactId } = await snapshotOf(
-			row.ownerId,
-			row.conversationId,
-			await latestTarget(row)
-		);
-		if (artifactId !== row.artifactId) throw new ShareError(404, "No such artifact.");
-		set.snapshot = snapshot;
+		if (row.agent) {
+			// The file's newest copy: gone (a deleted file) is a 404, as a chat file with no row is.
+			const file = await collections.fileRegistry.findOne({
+				_id: row.agent.fileId,
+				userId: row.ownerId,
+			});
+			const latest = file?.versions.at(-1);
+			if (!file || file.scope.kind !== "agentSession" || !latest || row.snapshot.kind !== "agent")
+				throw new ShareError(404, "That file is no longer stored.");
+			if (row.snapshot.type !== "file" && latest.size > MAX_SHARED_TEXT_BYTES)
+				throw new ShareError(413, "This artifact is too large to share.");
+			set.snapshot = agentSnapshotOf(file, latest, row.snapshot.type, file.versions.length);
+		} else if (row.conversationId) {
+			const { snapshot, artifactId } = await snapshotOf(
+				row.ownerId,
+				row.conversationId,
+				await latestTarget({ ...row, conversationId: row.conversationId })
+			);
+			if (artifactId !== row.artifactId) throw new ShareError(404, "No such artifact.");
+			set.snapshot = snapshot;
+		} else throw new ShareError(404, "No such artifact.");
 		touched.push("version");
 	}
 	let token: string | undefined;
@@ -366,11 +472,23 @@ export async function findActiveShare(token: string): Promise<SharedArtifact | n
 	return row;
 }
 
+/**
+ * What a viewer is served for a token: `findActiveShare`, and for the link of an agent's file the
+ * version looked up again under its owner. Null when the version, file, session or account is
+ * gone: the same 404 as an unknown link, never a distinct answer.
+ */
+export async function findViewableShare(token: string): Promise<ViewableShare | null> {
+	const row = await findActiveShare(token);
+	if (!row) return null;
+	if (row.snapshot.kind === "agent") return materializeAgentShare(row);
+	return row as ViewableShare;
+}
+
 const seenToday = new Map<string, number>();
 
 /** Counts a view, roughly once per viewer per day: an in-process memory, so not exact. */
 export async function countShareView(
-	row: SharedArtifact,
+	row: Pick<SharedArtifact, "_id">,
 	viewer: string,
 	now = new Date()
 ): Promise<void> {

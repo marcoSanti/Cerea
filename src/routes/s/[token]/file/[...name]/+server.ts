@@ -8,14 +8,15 @@ import type { RequestHandler } from "./$types";
 import { Readable } from "node:stream";
 import { collections } from "#lib/server/database.ts";
 import { isBlobNotFound } from "#lib/server/blobs/types.ts";
-import { findActiveShare } from "#lib/server/sharing/shares.ts";
+import { CAS_BUCKET, findContentBlob } from "#lib/server/blobs/contentAddressed.ts";
+import { findViewableShare } from "#lib/server/sharing/shares.ts";
 import { accessFor, notAvailable } from "#lib/server/sharing/serve.ts";
 import { attachmentHeaders, downloadName } from "#lib/server/sharing/pages.ts";
 
 export const GET: RequestHandler = async (event) => {
 	const { token, name } = event.params;
 	const locale = event.locals.locale ?? "en";
-	const share = await findActiveShare(token);
+	const share = await findViewableShare(token);
 	if (!share || name !== downloadName(share)) return notAvailable(locale);
 
 	if (accessFor(event, share) !== "ok") return notAvailable(locale);
@@ -25,6 +26,23 @@ export const GET: RequestHandler = async (event) => {
 		const bytes = Buffer.from(snapshot.content, "utf8");
 		return new Response(bytes, { headers: attachmentHeaders(name, "text/plain", bytes.length) });
 	}
+
+	if (share.agent) {
+		// A file an agent showed (ADR 0150 item 3): the owner's copy in the registry. The version
+		// was looked up again just now (`findViewableShare`); a blob that went since is a 404.
+		const blob = await findContentBlob(collections.blobStore, share.ownerId, snapshot.sha256);
+		if (!blob) return notAvailable(locale);
+		try {
+			const stream = await collections.blobStore.open(CAS_BUCKET, blob.id);
+			return new Response(blob.length === 0 ? null : (Readable.toWeb(stream) as ReadableStream), {
+				headers: attachmentHeaders(snapshot.name, snapshot.mime, blob.length),
+			});
+		} catch (err) {
+			if (isBlobNotFound(err)) return notAvailable(locale);
+			throw err;
+		}
+	}
+	if (!share.conversationId) return notAvailable(locale);
 
 	const row = await collections.codeExecutionOutputs.findOne({
 		conversationId: share.conversationId,

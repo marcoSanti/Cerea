@@ -7,7 +7,7 @@
  * a sandboxed frame loaded from `./doc`.
  */
 import type { RequestHandler } from "./$types";
-import { countShareView, findActiveShare } from "#lib/server/sharing/shares.ts";
+import { countShareView, findViewableShare } from "#lib/server/sharing/shares.ts";
 import {
 	accessFor,
 	notAvailable,
@@ -28,7 +28,7 @@ import {
 export const GET: RequestHandler = async (event) => {
 	const { token } = event.params;
 	const locale = event.locals.locale ?? "en";
-	const share = await findActiveShare(token);
+	const share = await findViewableShare(token);
 	if (!share) return notAvailable(locale);
 
 	const access = accessFor(event, share);

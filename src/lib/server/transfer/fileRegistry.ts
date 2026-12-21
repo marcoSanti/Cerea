@@ -30,6 +30,7 @@ import {
 	type RegisteredFile,
 } from "#lib/types/FileRegistry.ts";
 import { mergeCallIds } from "#lib/utils/agentCopy.ts";
+import { deleteAgentShares, repointAgentShares } from "#lib/server/sharing/agentShares.ts";
 
 export const MAX_VERSIONS_PER_FILE = 20;
 
@@ -183,6 +184,22 @@ export async function registerVersion(
 			{ returnDocument: "after" }
 		);
 		if (!updated) continue; // lost a race with another registration: re-read and retry
+		// Share links (ADR 0150 item 3): a turn's replaced version hands its links to the new one;
+		// a version dropped for room takes its links with it.
+		const kept = new Set(versions.map((v) => v.sha256));
+		if (sameTurn && latest && !kept.has(latest.sha256)) {
+			await repointAgentShares(input.userId, existing._id, latest.sha256, {
+				sha256: next.sha256,
+				size: next.size,
+				mime: next.mime,
+				version: versions.length,
+			});
+		}
+		await deleteAgentShares(
+			input.userId,
+			[existing._id],
+			dropped.map((v) => v.sha256).filter((sha) => !kept.has(sha) && sha !== latest?.sha256)
+		);
 		await releaseDigests(input.userId, dropped.flatMap(versionDigests));
 		return { file: updated, added: true };
 	}
@@ -240,6 +257,7 @@ async function releaseDigests(
 export async function deleteFile(userId: ObjectId, fileId: ObjectId): Promise<boolean> {
 	const row = await collections.fileRegistry.findOneAndDelete({ _id: fileId, userId });
 	if (!row) return false;
+	await deleteAgentShares(userId, [row._id]);
 	await releaseDigests(userId, row.versions.flatMap(versionDigests));
 	return true;
 }
@@ -259,6 +277,7 @@ export async function deleteVersions(
 		{ _id: fileId, userId },
 		{ $set: { versions: kept, updatedAt: new Date() } }
 	);
+	await deleteAgentShares(userId, [fileId], [...drop]);
 	await releaseDigests(
 		userId,
 		row.versions.filter((v) => drop.has(v.sha256)).flatMap(versionDigests)
@@ -269,6 +288,8 @@ export async function deleteVersions(
 /** Erasure (ahead of the blob cleanup, which it then performs): the owner's rows, then their blobs. */
 export async function eraseFileRegistry(userId: ObjectId): Promise<number> {
 	const { deletedCount } = await collections.fileRegistry.deleteMany({ userId });
+	// The links go with the account in `sharedArtifacts`' own entry; this keeps none dangling.
+	await collections.sharedArtifacts.deleteMany({ ownerId: userId, agent: { $exists: true } });
 	await eraseContentBlobs(collections.blobStore, userId);
 	return deletedCount;
 }
@@ -301,6 +322,11 @@ export async function mergeFileRegistry(stray: ObjectId, target: ObjectId): Prom
 			.slice(-MAX_VERSIONS_PER_FILE);
 		await collections.fileRegistry.updateOne({ _id: mine._id }, { $set: { versions } });
 		await collections.fileRegistry.deleteOne({ _id: row._id });
+		// The folded entry's links point at a row that is gone: they stop working (their versions
+		// the target already holds would need a new link of their own).
+		// (Whichever of the two owns the link by now: the merge moves them in its own order.)
+		await deleteAgentShares(stray, [row._id]);
+		await deleteAgentShares(target, [row._id]);
 		moved += 1;
 	}
 	return moved;
@@ -435,6 +461,10 @@ export async function releaseScopeUsage(
 async function deleteRows(userId: ObjectId, rows: RegisteredFile[]): Promise<void> {
 	if (rows.length === 0) return;
 	await collections.fileRegistry.deleteMany({ userId, _id: { $in: rows.map((r) => r._id) } });
+	await deleteAgentShares(
+		userId,
+		rows.map((r) => r._id)
+	);
 	await releaseDigests(
 		userId,
 		rows.flatMap((r) => r.versions.flatMap(versionDigests))

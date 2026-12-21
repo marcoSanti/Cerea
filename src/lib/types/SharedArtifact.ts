@@ -32,7 +32,27 @@ export type SharedSnapshot =
 			size: number;
 			sha256: string;
 			version?: number;
+	  }
+	| {
+			/**
+			 * A file an agent showed and Cerea kept a copy of (ADR 0150 item 3): a reference to
+			 * one version of a file registry entry (`SharedArtifact.agent.fileId`) by its digest,
+			 * never a copy of the bytes. The link resolves at view time and fails closed when
+			 * the version is gone; a viewer is served an equivalent `text` or `file` snapshot.
+			 */
+			kind: "agent";
+			/** The chat artifact kind the copy opens as, or "file" (Office, PDF, image). */
+			type: ArtifactKind | "file";
+			title: string;
+			language?: string;
+			mime: string;
+			size: number;
+			sha256: string;
+			version?: number;
 	  };
+
+/** The snapshots a viewer is served: a stored `agent` one is turned into one of these. */
+export type ViewableSnapshot = Exclude<SharedSnapshot, { kind: "agent" }>;
 
 /**
  * One public link to a snapshot of one artifact. The token itself is never
@@ -44,10 +64,14 @@ export interface SharedArtifact {
 	ownerId: User["_id"];
 	/** The owner's display name when the link was made, for the band. */
 	ownerName: string;
-	conversationId: Conversation["_id"];
+	/** The chat the artifact is from; absent on the link of an agent's file (`agent`). */
+	conversationId?: Conversation["_id"];
+	/** The chat's title, or the computer's name for a file an agent showed. */
 	conversationTitle: string;
-	/** A text artifact's identifier, or a file's name. */
+	/** A text artifact's identifier, a file's name, or an agent file's registry id. */
 	artifactId: string;
+	/** Set on the link of a file an agent showed: the file registry entry it points into. */
+	agent?: { fileId: ObjectId };
 	snapshot: SharedSnapshot;
 	audience: ShareAudience;
 	/** Null is never. */
@@ -71,3 +95,6 @@ export interface ShareSettings {
 	maxArtifactVersions?: number;
 	updatedAt: Date;
 }
+
+/** A link as a viewer's page sees it: what it shows is a `text` or a `file` snapshot. */
+export type ViewableShare = Omit<SharedArtifact, "snapshot"> & { snapshot: ViewableSnapshot };

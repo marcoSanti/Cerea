@@ -8,7 +8,7 @@ import { MAX_TABLE_RENDER_ROWS, parseCsvTable } from "#lib/utils/csv.ts";
 import { artifactFileName, type ArtifactKind } from "#lib/utils/artifacts.ts";
 import { buildArtifactSrcdoc } from "#lib/utils/previewSrcdoc.ts";
 import { buildSlidesSrcdoc } from "#lib/utils/slides/srcdoc.ts";
-import type { SharedArtifact } from "#lib/types/SharedArtifact.ts";
+import type { ViewableShare } from "#lib/types/SharedArtifact.ts";
 import { appConfig } from "#lib/server/appConfig.ts";
 
 /** What the sandbox renders: running pages. Everything else is a read-only viewer. */
@@ -20,7 +20,7 @@ const SANDBOXED_KINDS: ReadonlySet<ArtifactKind> = new Set([
 	"slides",
 ]);
 
-export function isSandboxedShare(share: SharedArtifact): boolean {
+export function isSandboxedShare(share: ViewableShare): boolean {
 	return share.snapshot.kind === "text" && SANDBOXED_KINDS.has(share.snapshot.type);
 }
 
@@ -37,7 +37,7 @@ export function publicHeaders(extra: Record<string, string> = {}): Headers {
 }
 
 /** The document a sandboxed artifact is, exactly as the panel's preview builds it. */
-export function sandboxedDocument(share: SharedArtifact): string {
+export function sandboxedDocument(share: ViewableShare): string {
 	const snapshot = share.snapshot;
 	if (snapshot.kind !== "text") return "";
 	// A channel makes the builders add the no-network policy as a meta tag; the
@@ -109,11 +109,11 @@ function siteName(): string {
 	}
 }
 
-export function bandFor(share: SharedArtifact): string {
+export function bandFor(share: ViewableShare): string {
 	return m["share.public.band"]({ site: siteName(), name: share.ownerName });
 }
 
-export function title(share: SharedArtifact): string {
+export function title(share: ViewableShare): string {
 	return share.snapshot.kind === "text" ? share.snapshot.title : share.snapshot.name;
 }
 
@@ -123,7 +123,7 @@ export function title(share: SharedArtifact): string {
  * attribute here and, on its own response, by `Content-Security-Policy: sandbox`.
  */
 export function wrapperPage(
-	share: SharedArtifact,
+	share: ViewableShare,
 	docPath: string,
 	locale: string
 ): { html: string; csp: string } {
@@ -184,7 +184,7 @@ function renderTable(content: string): string {
 	return `<div class="grid"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>${more}`;
 }
 
-export function downloadName(share: SharedArtifact): string {
+export function downloadName(share: ViewableShare): string {
 	const snapshot = share.snapshot;
 	if (snapshot.kind === "file") return snapshot.name;
 	return artifactFileName({
@@ -206,7 +206,7 @@ export function downloadName(share: SharedArtifact): string {
  * Markdown and CSV renderers, which need nothing from the app shell.
  */
 export function viewerPage(
-	share: SharedArtifact,
+	share: ViewableShare,
 	filePath: string,
 	locale: string,
 	diagrams: ReadonlyMap<string, string> = new Map()
