@@ -7,7 +7,7 @@
  * the per-session caps, which files of a page go with it, one version per turn, and what a version
  * says about itself. The bytes, the registry and the ticket stay the engine's.
  */
-import type { ObjectId } from "mongodb";
+import type { OwnerKey } from "#lib/types/OwnerKey.ts";
 
 import { logger } from "#lib/server/logger.ts";
 import { OpError } from "#lib/types/machineProtocol.ts";
@@ -69,7 +69,7 @@ export type CopyOutcome =
 	| { copied: false; reason: NotKeptReason };
 
 export interface CopyShownInput {
-	userId: ObjectId;
+	userId: OwnerKey;
 	deviceId: string;
 	sessionId: string;
 	workspaceId: string;

@@ -75,13 +75,14 @@ describe("the connector OAuth transport", () => {
 		expect(String(safeFetch.mock.calls[0][0])).toBe("https://auth.example.com/register");
 		expect(url.searchParams.get("client_id")).toBe("dcr-client");
 
-		// 2. The code comes back to the same session.
+		// 2. The code comes back to the same user.
 		safeFetch.mockResolvedValueOnce(
 			json({ access_token: "a1", refresh_token: "r1", token_type: "Bearer", expires_in: 1 })
 		);
 		await completeAuthorization({
 			state: url.searchParams.get("state") as string,
 			code: "the-code",
+			userId: c.userId,
 			sessionId: "sess",
 		});
 		expect(safeFetch).toHaveBeenCalledTimes(2);
@@ -161,6 +162,7 @@ describe("the connector OAuth transport", () => {
 		await completeAuthorization({
 			state: url.searchParams.get("state") as string,
 			code: "c",
+			userId: c.userId,
 			sessionId: "s",
 		});
 		const body = new URLSearchParams(safeFetch.mock.calls[0][1].body);
@@ -189,6 +191,7 @@ describe("the connector OAuth transport", () => {
 			completeAuthorization({
 				state: url.searchParams.get("state") as string,
 				code: "spent",
+				userId: c.userId,
 				sessionId: "s",
 			})
 		).rejects.toThrow(/token exchange failed/);

@@ -805,6 +805,50 @@ describe("the file registry and the transfer collections (ADR 0152)", () => {
 		expect(versions[0].sha256).toBe((5).toString(16).padStart(64, "0"));
 	});
 
+	it("deletes the share links of a folded entry and of the versions the fold trimmed (as the merge does)", async () => {
+		const { MAX_VERSIONS_PER_FILE } = await import("#lib/server/transfer/fileRegistry.ts");
+		const t = target("fileRegistry:userId");
+		const day = (n: number) => `2026-11-${String(n).padStart(2, "0")}T10:00:00Z`;
+		const digest = (n: number) => n.toString(16).padStart(64, "0");
+		const many = (from: number, n: number) =>
+			Array.from({ length: n }, (_, i) => version(digest(from + i), day(from + i)));
+		const mine = await seedRow(t, GID_A, { path: "shared.html", versions: many(1, 12) });
+		const old = await seedRow(t, cast.a, { path: "shared.html", versions: many(13, 12) });
+		const mineId = ((await rowByTag(t, mine)) as Document)._id as ObjectId;
+		const oldId = ((await rowByTag(t, old)) as Document)._id as ObjectId;
+		const link = async (owner: ObjectId | string, fileId: ObjectId, n: number) =>
+			(
+				await collections.sharedArtifacts.insertOne({
+					_id: new ObjectId(),
+					tokenHash: `tok-${fileId}-${n}-${String(owner)}`,
+					ownerId: owner,
+					ownerName: "n",
+					conversationTitle: "c",
+					artifactId: String(fileId),
+					agent: { fileId },
+					snapshot: { kind: "agent", type: "file", sha256: digest(n), size: 1, mime: "text/plain" },
+					audience: "anyone",
+					expiresAt: null,
+					revokedAt: null,
+					views: 0,
+					createdAt: new Date(),
+					updatedAt: new Date(),
+				} as never)
+			).insertedId;
+		const trimmedLink = await link(GID_A, mineId, 1); // version 1 is among the 4 the cap trims
+		const keptLink = await link(GID_A, mineId, 24); // the newest stays
+		const foldedLink = await link(cast.a, oldId, 24); // points at the entry that is deleted
+
+		await runPersonKeyMigration();
+
+		const versions = ((await rowByTag(t, mine)) as Document).versions as Document[];
+		expect(versions).toHaveLength(MAX_VERSIONS_PER_FILE);
+		expect(await rowByTag(t, old)).toBeNull();
+		expect(await collections.sharedArtifacts.findOne({ _id: trimmedLink })).toBeNull();
+		expect(await collections.sharedArtifacts.findOne({ _id: foldedLink })).toBeNull();
+		expect(await collections.sharedArtifacts.findOne({ _id: keptLink })).not.toBeNull();
+	});
+
 	it("drops the tickets and chunks of a mapped user, and leaves everyone else's", async () => {
 		const tickets = target("transferTickets:userId");
 		const chunks = target("transferChunks:userId");

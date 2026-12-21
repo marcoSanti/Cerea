@@ -1,5 +1,6 @@
 import { withArtifactEdits } from "#lib/server/artifactEdits/rows.ts";
 import { ObjectId } from "mongodb";
+import { ownerFilterValue, userIdOfOwner, writeOwnerKey } from "#lib/server/identity/personKey.ts";
 import { collections } from "#lib/server/database.ts";
 import { logger } from "#lib/server/logger.ts";
 import { collectArtifacts } from "#lib/utils/artifacts.ts";
@@ -241,7 +242,7 @@ async function insertShare(
 	const expiresAt = expiryFromDays(input.expiryDays, now);
 
 	const active = await collections.sharedArtifacts
-		.find({ ownerId: user._id, revokedAt: null })
+		.find({ ownerId: await ownerFilterValue(user._id), revokedAt: null })
 		.project<Pick<SharedArtifact, "conversationId" | "artifactId" | "expiresAt">>({
 			conversationId: 1,
 			artifactId: 1,
@@ -266,7 +267,7 @@ async function insertShare(
 	const row: SharedArtifact = {
 		_id: new ObjectId(),
 		tokenHash: hashShareToken(token),
-		ownerId: user._id,
+		ownerId: await writeOwnerKey(user._id),
 		ownerName: ownerDisplayName(user),
 		...(input.conversationId ? { conversationId: input.conversationId } : {}),
 		conversationTitle: input.conversationTitle,
@@ -385,7 +386,10 @@ export async function updateShare(
 	changes: ShareChanges
 ): Promise<{ listing: ShareListing; token?: string }> {
 	if (!(await sharingEnabled())) throw new ShareError(403, "Sharing is turned off.");
-	const row = await collections.sharedArtifacts.findOne({ _id: id, ownerId: user._id });
+	const row = await collections.sharedArtifacts.findOne({
+		_id: id,
+		ownerId: await ownerFilterValue(user._id),
+	});
 	if (!row || row.revokedAt) throw new ShareError(404, "No such link.");
 
 	const now = new Date();
@@ -408,7 +412,7 @@ export async function updateShare(
 			// The file's newest copy: gone (a deleted file) is a 404, as a chat file with no row is.
 			const file = await collections.fileRegistry.findOne({
 				_id: row.agent.fileId,
-				userId: row.ownerId,
+				userId: await ownerFilterValue(row.ownerId),
 			});
 			const latest = file?.versions.at(-1);
 			if (!file || file.scope.kind !== "agentSession" || !latest || row.snapshot.kind !== "agent")
@@ -421,8 +425,11 @@ export async function updateShare(
 			set.agent = { fileId: row.agent.fileId, ...(bundle ? { bundleSha256: bundle } : {}) };
 			staleBundle = row.agent.bundleSha256 !== bundle ? row.agent.bundleSha256 : undefined;
 		} else if (row.conversationId) {
+			// Conversations are still keyed by Cerea user id (ADR 0161 step 1, not done for them yet).
+			const ownerUserId = await userIdOfOwner(row.ownerId);
+			if (!ownerUserId) throw new ShareError(404, "No such artifact.");
 			const { snapshot, artifactId } = await snapshotOf(
-				row.ownerId,
+				ownerUserId,
 				row.conversationId,
 				await latestTarget({ ...row, conversationId: row.conversationId })
 			);
@@ -453,7 +460,7 @@ export async function revokeShare(
 	actor: { id: ObjectId; admin?: boolean },
 	id: ObjectId
 ): Promise<boolean> {
-	const filter = actor.admin ? { _id: id } : { _id: id, ownerId: actor.id };
+	const filter = actor.admin ? { _id: id } : { _id: id, ownerId: await ownerFilterValue(actor.id) };
 	const now = new Date();
 	const res = await collections.sharedArtifacts.updateOne(
 		{ ...filter, revokedAt: null },
@@ -477,7 +484,7 @@ export async function revokeShare(
 
 export async function listOwnShares(ownerId: ObjectId): Promise<ShareListing[]> {
 	const rows = await collections.sharedArtifacts
-		.find({ ownerId })
+		.find({ ownerId: await ownerFilterValue(ownerId) })
 		.sort({ createdAt: -1 })
 		.limit(500)
 		.toArray();

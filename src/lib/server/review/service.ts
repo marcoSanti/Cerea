@@ -403,14 +403,13 @@ async function judge(ctx: Ctx): Promise<Verdict> {
 		let context: ReviewContext | undefined;
 		if (deps.context) {
 			try {
+				const rootSessionId = ctx.session.rootId || ctx.envelope.rootSessionId;
 				context = await buildMachineContext({
 					userId: ctx.userId,
 					deviceId,
 					sessionId: request.sessionId || ctx.envelope.sessionId,
 					// A sub-agent's ask: the user's words are its root session's (ADR 0156).
-					...(ctx.session.rootId || ctx.envelope.rootSessionId
-						? { rootSessionId: ctx.session.rootId || ctx.envelope.rootSessionId }
-						: {}),
+					...(rootSessionId ? { rootSessionId } : {}),
 					request,
 					...(t.command ? { command: t.command } : {}),
 					...(t.path ? { path: t.path } : {}),
