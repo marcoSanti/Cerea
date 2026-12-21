@@ -517,10 +517,10 @@ services:
       ADMIN_CLI_LOGIN: "false"
       ALLOW_IFRAME: "false"
       CHAT_PG_URL: postgresql://chat:${CHAT_PG_PASSWORD:-}@postgres:5432/chat
-      FETCH_BACKEND: ${FETCH_BACKEND:-direct}
       # Set only while the fetch profile runs the renderer (./configure keeps
-      # the two in step). Empty: the chat reports "not configured" instead of
-      # probing a service that is not there.
+      # the two in step). Set: pages the plain request cannot read are read in
+      # the browser. Empty: every page is read directly, and the chat reports
+      # "not configured" instead of probing a service that is not there.
       PLAYWRIGHT_WS_ENDPOINT: ${PLAYWRIGHT_WS_ENDPOINT:-}
       # Set only while the office profile runs Gotenberg (./configure keeps the
       # two in step). Empty: no Office previews through LibreOffice and no

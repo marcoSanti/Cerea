@@ -39,3 +39,80 @@ directory**: `blobs/seam.spec.ts` fails the build if you do (only
 - The migration tool never copies while `CHAT_BLOB_STORE=s3` (a file deleted
   since the switch would come back): see the procedure in `docs/storage.md`.
 - `docs/storage.md` is the operator page, including the migration procedure.
+
+## Content-addressed blobs, the file registry and the transfer endpoint (ADR 0152, step 1)
+
+New code that keeps a file for a user and moves it to or from an agent machine uses these three
+parts, not a new chunk protocol. Nothing existing was moved onto them yet (later steps).
+
+- **Blobs by sha256** (`blobs/contentAddressed.ts`): `putContentBlob(store, owner, stream)` hashes
+  while it streams (Cerea never trusts a client's digest; `expectSha256` is only a check) and names
+  the blob `<owner>-<sha256>` in the `files` bucket, with `metadata.cas = {owner, sha256}`. A unique
+  partial index (`blobs/casIndex.ts`: bucket, `metadata.cas.owner`, `metadata.cas.sha256`) makes
+  two uploads of the same bytes converge: the loser's duplicate-key error deletes its copy and
+  returns the winner's blob. Dedup is per owner, never across users. A row still being written has
+  no `metadata.cas` (it carries `metadata.pending`), so it is outside the index and is swept after
+  an hour. Not `metadata.owner`: `bucket:knowledgeBlobs` already merges and erases by that field.
+- **The registry** (`transfer/fileRegistry.ts`, collection `fileRegistry`, type `RegisteredFile`):
+  one row per owner, scope (`agentSession` + `deviceId` + `sessionId`) and path, with `provenance`
+  and `versions[]` of `{sha256, size, mime, author, turn?, at, revision?}` (oldest first, at most
+  20). Versions name blobs by owner and digest. `registerVersion` (same digest as the latest is not
+  a new version), `deleteFile`, `deleteVersions` (release blobs nobody names), `listScopeFiles`,
+  `findFile`. Registered in `userKeyedCollections.ts` with `transferTickets` and `transferChunks`.
+  `sweepTransfer` (called from the knowledge orphan sweep) is the mark-and-sweep: blobs no
+  registry row names (after a grace hour), stale pending rows, expired tickets and their chunks.
+- **Tickets and the endpoint** (`transfer/tickets.ts`, `stagingStore.ts`, `tusServer.ts`,
+  `download.ts`, routes `api/v2/transfer/files/[[id]]` and `api/v2/transfer/blob`): mint with
+  `mintUploadTicket` / `mintDownloadTicket` (server side only; no HTTP minting yet), pass the
+  secret to the machine, and read the outcome from Cerea's own record (`copyFromMachine` and
+  `copyToMachine` in `transfer/agentFiles.ts` do the whole round trip over `MachineLink.filesPush`
+  and `filesPull`). The routes are answered before the login wall (`transfer/hook.ts`): the
+  `X-Transfer-Ticket` header is the only credential. Wire details: `agent/PROTOCOL.md` §9.7.
+  Uploads are tus (`@tus/server`, MIT) over a staging store: chunks in `transferChunks`, state on the
+  ticket row, copied into the blob store when the last byte arrives. Replicas can share it; the
+  stored offset is the guard, tus's lock is in-process.
+
+### Rules added after review, and what agent artifacts build on
+
+- **A dedupe races a release or sweep.** A dedupe sets `metadata.cas.touchedAt` on the blob it
+  kept. Release (`releaseDigests`) and the sweep skip a blob touched within the grace hour, and
+  delete conditionally (`deleteContentBlobIfIdle`: one atomic update that takes the blob out of the
+  owner+digest index if it is not touched since the cutoff, then the delete). A dedupe that finds
+  the blob claimed stores its own bytes. A claim whose delete never ran (`metadata.casDeleting`) is
+  swept after the grace hour.
+- **Merge** moves blobs first, then rows, so a row never names a digest its owner lacks.
+- **Resume.** A used-up download ticket still serves `Range` requests that start past zero until it
+  expires (still bound to its machine); a whole read is refused. The HEAD of a finished upload
+  answers 200 with `Upload-Offset` = size; a second creation for the ticket answers 409 with the
+  upload's `Location`. galopin does not follow redirects, refuses a `Location` outside Cerea's
+  origin, and bounds the 409 → HEAD → continue loop by its retry count.
+- **Type of a file.** The `filetype` tus metadata is ignored. `mime` on a version is derived by
+  Cerea from the path's extension (an allowlist) and, for images and PDF, the first bytes
+  (`transfer/mime.ts`); anything else is `application/octet-stream`. **The registry's `mime` is not
+  trusted for rendering:** it is a label. Whatever shows a registered file sandboxes it itself.
+- **Endpoint headers.** Downloads carry `Content-Disposition: attachment` and
+  `Content-Security-Policy: sandbox`; the tus server's CORS allows only `PUBLIC_ORIGIN`'s origin,
+  never `*`. A device's tickets are deleted when it is unpaired, removed or revoked
+  (`revokeDeviceTickets`, called with the file cleanup from `onDeviceRemoved`). `StagingStore.write`
+  needs `upload.status` `"open"`.
+- **Copies are gated.** `copyToMachine` needs `codeFileWriteEnabled()` and the machine's
+  `fileTransfer` capability before a ticket is minted; `copyFromMachine` needs the capability.
+
+For agent artifacts (the registry API a caller may rely on):
+
+- `FileVersion.files?: {relPath, sha256, size}[]`: a manifest (a page: at most 64 files, 16 MiB in
+  all with the main file, plain relative paths; `validateManifest`, enforced by `registerVersion`).
+  Manifest digests count as references everywhere a version's `sha256` does (release, sweep, merge,
+  the `versions.files.sha256` index). Two versions with the same main file and different manifests
+  are different versions.
+- `FileVersion.revision` / `shownRevision` / `callId`: per-version provenance (the machine's
+  revision when read, the revision the agent showed, the `show_user` call).
+- `scopeUsage(userId, scope)` → `{copies, bytes}`; `reserveScopeUsage(userId, scope, want, limits)`
+  (one conditional update, so concurrent copies cannot both pass a cap) and `releaseScopeUsage` when
+  the copy fails. A cumulative counter (collection `fileScopeUsage`): deleting a copy does not hand
+  the budget back. The caller's policy (200 copies / 250 MiB per session) is the `limits` it passes.
+- `deleteScope(userId, scope)` and `deleteDeviceScopes(userId, deviceId)` (index
+  `{userId, "scope.deviceId"}`): rows, blobs and counters. Machine unpair / removal / revoke call
+  `onDeviceRemoved` (`transfer/deviceRemoval.ts`).
+- `copyToMachine` registers nothing. A caller that wants a user version after it registers one with
+  `registerVersion` (author `"user"`) and `answer.entry.revision` as the version's `revision`.

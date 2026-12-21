@@ -483,15 +483,14 @@ export const ENV_KEYS = {
 		"How MCP apps run: off, deployment or all, read by `parseAppsMode` (the saved value wins).",
 		{ defaultText: "per `appsMode.parse`" }
 	),
-	FETCH_BACKEND: word(
+	FETCH_BACKEND: str(CHAT, "Retired (ADR 0167): no longer read; one warning at boot if set."),
+	PLAYWRIGHT_WS_ENDPOINT: str(
 		CHAT,
-		"How pages are fetched. Anything else means direct.",
-		["direct", "playwright", "pystino"],
-		{ defaultText: "direct", normalise: "trim" }
+		"The browser service websocket (slides, diagrams). When set, web fetch falls back to it for pages a direct read cannot render.",
+		{
+			defaultText: "empty (off)",
+		}
 	),
-	PLAYWRIGHT_WS_ENDPOINT: str(CHAT, "The browser service websocket (fetching, slides, diagrams).", {
-		defaultText: "empty (off)",
-	}),
 	CHAT_WEBFETCH_CACHE_DAYS: num(
 		CHAT,
 		"Days a fetched page is cached; 0 turns it off.",
