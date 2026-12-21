@@ -413,17 +413,12 @@ describe("the code panel's forwarder routes keep their wire behaviour", () => {
 		expect(actual).toEqual(expected);
 	}, 300_000);
 
-	it("routes every allowlisted entry to a route that answers its method itself", () => {
-		const catchAll = (file: string) => file.includes("[...path]");
+	it("routes every allowlisted entry to a route file that serves its method itself", () => {
 		for (const entry of ENTRIES) {
 			const match = resolve(`/api/v2/code/${entry.path.split("?")[0]}`);
 			expect(match, entry.path).not.toBeNull();
-			if (!match) continue;
-			if (match.route.file.includes("v1/")) {
-				expect(methodsOf(match.route.mod), entry.path).toContain(entry.method);
-			} else {
-				expect(catchAll(match.route.file)).toBe(true);
-			}
+			expect(match?.route.file, entry.path).toContain("v1/");
+			expect(methodsOf(match?.route.mod ?? {}), entry.path).toContain(entry.method);
 		}
 	});
 });
