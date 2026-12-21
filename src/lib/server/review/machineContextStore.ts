@@ -6,6 +6,7 @@
 import type { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
 import { lastChatOf, originsOf } from "#lib/server/code/messageOrigins.ts";
+import { ownerFilterValue } from "#lib/server/identity/personKey.ts";
 import { buildSubtree } from "#lib/utils/tree/buildSubtree.ts";
 import type { Message } from "#lib/types/Message.ts";
 import type { UserMessageInput } from "./context";
@@ -24,7 +25,7 @@ export async function branchMessagesOf(
 	leafId?: string
 ): Promise<UserMessageInput[]> {
 	const conv = await collections.conversations.findOne(
-		{ _id: conversationId, userId },
+		{ _id: conversationId, userId: await ownerFilterValue(userId) },
 		{
 			projection: {
 				rootMessageId: 1,
@@ -49,7 +50,7 @@ export const realContextStore: ContextStore = {
 	origins: originsOf,
 	chatOf: async (userId, deviceId, sessionId) => {
 		const row = await collections.agentSessionChats.findOne(
-			{ userId, deviceId, sessionId },
+			{ userId: await ownerFilterValue(userId), deviceId, sessionId },
 			{ projection: { conversationId: 1 } }
 		);
 		const last = await lastChatOf(userId, deviceId, sessionId);
