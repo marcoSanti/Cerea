@@ -190,3 +190,13 @@ export async function getPairedDevice(
 	if (machineMode(device.machine) === "connectors") error(404, "No such paired device.");
 	return device;
 }
+
+/** One of the caller's own devices that can run coding agents: a connectors machine is a 404 (as in `getPairedDevice`), paired or not. */
+export async function getAgentDevice(
+	locals: App.Locals,
+	deviceId: string | null | undefined
+): Promise<CodeDevice> {
+	const device = await getOwnedDevice(locals, deviceId);
+	if (machineMode(device.machine) === "connectors") error(404, "No such paired device.");
+	return device;
+}

@@ -26,7 +26,8 @@ import {
 	isMachineOnline,
 	notifyDevicePaired,
 } from "#lib/server/code/machines.ts";
-import { OpError } from "#lib/types/machineProtocol.ts";
+import { machineMode, OpError } from "#lib/types/machineProtocol.ts";
+import { AGENT_DEVICE_FILTER } from "#lib/server/code/deviceMode.ts";
 import { GALOPIN_LAST_CHANGED } from "#lib/utils/appVersion.ts";
 import { servedGalopinVersion } from "#lib/server/galopinDist.ts";
 import { UPGRADE_TIMEOUT_MS, galopinNeedsUpgrade, type UpgradeRun } from "#lib/galopinUpgrade.ts";
@@ -141,11 +142,18 @@ export const PATCH: RequestHandler = async ({ locals, request, url }) => {
 	if (device.status !== "pending") error(409, "That device is not awaiting confirmation.");
 
 	const now = new Date();
-	await collections.codeDevices.updateOne(
-		{ _id: device._id },
-		{ $set: { status: "paired", pairedAt: now, updatedAt: now } }
+	// Pinned to the mode that was read, so the live link is flipped only if it is of that mode.
+	const mode = machineMode(device.machine);
+	const confirmed = await collections.codeDevices.updateOne(
+		{
+			_id: device._id,
+			status: "pending",
+			...(mode === "connectors" ? { "machine.mode": "connectors" } : AGENT_DEVICE_FILTER),
+		},
+		{ $set: { status: "paired", pairedAt: now, pairedVia: "approve", updatedAt: now } }
 	);
-	notifyDevicePaired(device._id.toString());
+	if (confirmed.modifiedCount !== 1) error(409, "That device is not awaiting confirmation.");
+	notifyDevicePaired(device._id.toString(), mode);
 	return json({ confirmed: true });
 };
 

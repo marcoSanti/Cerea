@@ -431,6 +431,10 @@ export interface CodeDevice {
 	createdAt: Date;
 	updatedAt: Date;
 	pairedAt?: Date;
+	/** How the row came to be paired. `hello`: a connectors machine paired itself at its first hello
+	 * and nobody looked at it, so its shared folders and browser start off in the chat. A row
+	 * without the field was paired by a human act before this existed and counts as human-paired. */
+	pairedVia?: "hello" | "app" | "approve" | "cloud";
 	/** The issuer this device last enrolled against (ADR 0093 §4.7, §12),
 	 * recorded on every successful machine auth. A device whose enrolledIssuer
 	 * no longer matches the configured issuer shows "re-enroll". */

@@ -10,7 +10,7 @@
 import { error, type RequestHandler } from "@sveltejs/kit";
 import { superjsonResponse } from "#lib/server/api/utils/superjsonResponse.ts";
 import { z } from "zod";
-import { getOwnedDevice, requireCodeAgents } from "#lib/server/codeDevices.ts";
+import { getAgentDevice, requireCodeAgents } from "#lib/server/codeDevices.ts";
 import {
 	connectorOptions,
 	getSessionConnectorKeys,
@@ -21,7 +21,7 @@ import {
 
 export const GET: RequestHandler = async ({ locals, url }) => {
 	await requireCodeAgents(locals);
-	const device = await getOwnedDevice(locals, url.searchParams.get("device"));
+	const device = await getAgentDevice(locals, url.searchParams.get("device"));
 	const userId = device.userId;
 	const sessionId = url.searchParams.get("session");
 	const deviceId = device._id.toString();
@@ -42,7 +42,7 @@ export const PUT: RequestHandler = async ({ locals, request }) => {
 	await requireCodeAgents(locals);
 	const parsed = bodySchema.safeParse(await request.json().catch(() => null));
 	if (!parsed.success) error(400, "Expected { deviceId, sessionId, keys }.");
-	const device = await getOwnedDevice(locals, parsed.data.deviceId);
+	const device = await getAgentDevice(locals, parsed.data.deviceId);
 	try {
 		const selected = await setSessionConnectorKeys(
 			device.userId,

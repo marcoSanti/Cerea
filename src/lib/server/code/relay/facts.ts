@@ -1,3 +1,4 @@
+import { AGENT_DEVICE_FILTER } from "#lib/server/code/deviceMode.ts";
 import { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
 import { config } from "#lib/server/config.ts";
@@ -64,6 +65,7 @@ export async function ownedDevice(userId: ObjectId, computerId: string): Promise
 		_id: new ObjectId(computerId),
 		userId,
 		status: "paired",
+		...AGENT_DEVICE_FILTER,
 	});
 	if (!device) throw new CallError("forbidden", NO_SUCH_COMPUTER);
 	return device;

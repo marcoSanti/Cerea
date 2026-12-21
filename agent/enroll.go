@@ -216,7 +216,8 @@ recorded issuer, gateway, Cerea origin, client id, billing group, port
 and opencode.json path are the defaults, so only the login is asked again;
 a flag you pass still wins. The group is asked only when the recorded one is
 no longer billable. A new machine id is minted, so Cerea shows the machine as
-a new pending device. To pick up models added to the gateway, do NOT
+a new device (a coding-agent machine waits for your Confirm in the chat; a
+connectors-only one is paired by itself). To pick up models added to the gateway, do NOT
 re-enroll: run 'galopin models refresh'.
 `
 
@@ -1522,7 +1523,8 @@ func enrollSafeDirs(opts *enrollOptions) (*[]string, error) {
 const modeConnectors = "connectors"
 
 // finishConnectorsEnroll is the end of enroll for a connectors machine: a new
-// machine id (a new pending device in the chat) and the next steps.
+// machine id and the next steps. Cerea pairs a connectors machine at its first
+// hello, so there is nothing to confirm in the chat.
 func finishConnectorsEnroll(opts *enrollOptions) error {
 	if _, err := rotateMachineID(filepath.Dir(opts.creds)); err != nil {
 		return fmt.Errorf("minting a new machine id: %w", err)
@@ -1530,7 +1532,7 @@ func finishConnectorsEnroll(opts *enrollOptions) error {
 	dir := filepath.Dir(opts.creds)
 	fmt.Fprintf(os.Stderr, "enrolled as a connectors machine: credentials %s; no opencode config was written.\n", opts.creds)
 	fmt.Fprintf(os.Stderr, "next: put your MCP servers in %s (the format Claude Desktop and Claude Code use),\n", filepath.Join(dir, mcpConfigFileName))
-	fmt.Fprintf(os.Stderr, "      run 'galopin run', then approve this machine under Local connectors in the chat.\n")
+	fmt.Fprintf(os.Stderr, "      run 'galopin run'. There is nothing to confirm: this machine appears under Resources > Connectors in the chat once galopin runs.\n")
 	return nil
 }
 

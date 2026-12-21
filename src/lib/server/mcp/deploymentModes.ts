@@ -28,7 +28,7 @@
 import type { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
 import { logger } from "#lib/server/logger.ts";
-import { isFilesConnectorId, isPlaywrightConnectorId } from "./localUrl";
+import { isFilesConnectorId, isPlaywrightConnectorId, parseLocalConnectorId } from "./localUrl";
 import type { ConnectorMode } from "#lib/types/McpConnector.ts";
 import { CONNECTOR_MODES } from "#lib/types/McpConnector.ts";
 import type { McpServerConfig } from "./httpClient";
@@ -55,9 +55,17 @@ export const isLocalKey = (key: string) => key.startsWith("local:");
  * Whether a connector is on until the user turns it off: every connector, except the servers on
  * their machines, which are opt-in; the built-in `cerea-files` (ADR 0138) is the exception to the
  * exception, and so is the managed Playwright browser (ADR 0144), as `browse` was. Its switch is kept in `off`, like any default-on connector.
+ *
+ * Those two start off on a computer that paired itself at its first hello (`pairedVia: "hello"`,
+ * `helloPaired`): nobody looked at that computer, so its shared folders and browser reach no chat
+ * until the user turns them on.
  */
-export const isDefaultOn = (key: string) =>
-	!isLocalKey(key) || isFilesConnectorId(key) || isPlaywrightConnectorId(key);
+export const isDefaultOn = (key: string, helloPaired?: ReadonlySet<string>) => {
+	if (!isLocalKey(key)) return true;
+	if (!isFilesConnectorId(key) && !isPlaywrightConnectorId(key)) return false;
+	const deviceId = parseLocalConnectorId(key)?.deviceId;
+	return !(deviceId && helloPaired?.has(deviceId));
+};
 
 export function isConnectorMode(value: unknown): value is ConnectorMode {
 	return typeof value === "string" && (CONNECTOR_MODES as readonly string[]).includes(value);
@@ -142,15 +150,29 @@ export function callableEnvServers(policies: Map<string, ConnectorPolicy>): McpS
 export interface Switches {
 	off: Set<string>;
 	on: Set<string>;
+	/** Ids of this person's computers that paired themselves at their first hello (`pairedVia: "hello"`). */
+	helloPaired?: Set<string>;
 	/** The person's switches could not be read: everything they could switch is off this turn. */
 	unreadable?: boolean;
+}
+
+/** The ids of this person's computers that paired themselves at their first hello. */
+async function helloPairedDeviceIds(userId: ObjectId): Promise<Set<string>> {
+	const rows = await collections.codeDevices
+		.find({ userId, pairedVia: "hello" }, { projection: { _id: 1 } })
+		.toArray();
+	return new Set(rows.map((r) => r._id.toString()));
 }
 
 export async function loadSwitches(userId: ObjectId | undefined): Promise<Switches> {
 	if (!userId) return { off: new Set(), on: new Set() };
 	try {
 		const row = await collections.connectorSwitches.findOne({ userId });
-		return { off: new Set(row?.off ?? []), on: new Set(row?.on ?? []) };
+		return {
+			off: new Set(row?.off ?? []),
+			on: new Set(row?.on ?? []),
+			helloPaired: await helloPairedDeviceIds(userId),
+		};
 	} catch (err) {
 		logger.warn({ err: String(err) }, "connector_switches_unreadable");
 		return { off: new Set(), on: new Set(), unreadable: true };
@@ -171,7 +193,7 @@ export function isEnabled(
 	if (policy?.mode === "locked") return true;
 	// Unknown switches fail closed: only what nobody can switch off stays on.
 	if (switches.unreadable) return false;
-	if (!isDefaultOn(key)) return switches.on.has(key);
+	if (!isDefaultOn(key, switches.helloPaired)) return switches.on.has(key);
 	return !switches.off.has(key);
 }
 
@@ -184,7 +206,10 @@ export const MAX_SWITCHES = 500;
  * Each list is capped at `MAX_SWITCHES` (the API refuses a new switch past it first).
  */
 export async function setSwitch(userId: ObjectId, key: string, enabled: boolean): Promise<void> {
-	const defaultOn = isDefaultOn(key);
+	const defaultOn = isDefaultOn(
+		key,
+		isLocalKey(key) ? await helloPairedDeviceIds(userId) : undefined
+	);
 	const now = new Date();
 	const add = enabled === defaultOn ? undefined : defaultOn ? "off" : "on";
 	const remove = add === "off" ? "on" : add === "on" ? "off" : defaultOn ? "off" : "on";

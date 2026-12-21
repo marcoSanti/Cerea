@@ -21,6 +21,7 @@
  * nothing moves). It stamps `savedAt`, not `updatedAt`, because the collection's 365-day TTL
  * is on `updatedAt` and a user's list must not expire. A session's row holds only `off`.
  */
+import { isConnectorsDevice } from "#lib/server/code/deviceMode.ts";
 import { isBrowserServer } from "#lib/server/browser/contract.ts";
 import type { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
@@ -193,7 +194,7 @@ export async function availableOptions(
 	const options = await cereaOptions(userId);
 	if (localConnectorsEnabled()) {
 		const device = await ownedDevice(userId, deviceId);
-		if (device && device.status === "paired") {
+		if (device && device.status === "paired" && !isConnectorsDevice(device)) {
 			options.push(...(await computerOptions(device).catch(() => [])));
 		}
 	}
@@ -249,7 +250,7 @@ export async function setSessionConnectorKeys(
 	active: string[]
 ): Promise<string[]> {
 	const device = await ownedDevice(userId, deviceId);
-	if (!device || device.status !== "paired") {
+	if (!device || device.status !== "paired" || isConnectorsDevice(device)) {
 		throw new SessionConnectorsError("That computer is not one of yours.");
 	}
 	const inherited = (await connectorOptions(userId, deviceId)).map((o) => o.key);

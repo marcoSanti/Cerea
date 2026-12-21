@@ -747,7 +747,8 @@ for good. To connect it again, re-enroll (which mints a new machine id):
   galopin run
 
 or delete the machine id file (it lives next to the credentials, as "machine-id")
-and start 'run' again; the machine then shows up as a new pending device to confirm.
+and start 'run' again; the machine then shows up as a new device (a coding-agent machine waits for your Confirm; a
+connectors-only one is paired by itself).
 
 Not revoked, just an expired credential? That one is fixable in place — sign in
 again with 'galopin auth login'; no new machine id, no re-enroll.
