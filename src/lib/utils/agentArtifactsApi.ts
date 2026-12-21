@@ -35,7 +35,7 @@ export type NotKeptReason = "too_large" | "cap";
 
 export type CopyAnswer =
 	| { copied: true; artifact: AgentArtifact }
-	| { copied: false; reason: NotKeptReason | "unsupported" | "unavailable" };
+	| { copied: false; reason: NotKeptReason | "unsupported" | "unavailable" | "refused" };
 
 const root = () => `${base}/api/v2/code/artifacts`;
 
@@ -66,6 +66,9 @@ export async function copyAgentFile(request: CopyRequest): Promise<CopyAnswer> {
 		headers: { "Content-Type": "application/json" },
 		body: JSON.stringify(request),
 	});
+	// 404: the server will not keep this show (not one the computer lists, or the feature is off); it
+	// would say so again, so the caller remembers it. Any other failure may pass.
+	if (res.status === 404) return { copied: false, reason: "refused" };
 	if (!res.ok) return { copied: false, reason: "unavailable" };
 	return (await res.json()) as CopyAnswer;
 }

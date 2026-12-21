@@ -71,7 +71,8 @@ Two things the gateway does on the way:
   it opens again with the computer offline. Secret files are never copied.
   Copies are deleted when you delete or archive the session in Cerea; about a
   week after a session disappears from a computer that is online; when the
-  computer is removed or unpaired; and with your account.
+  computer is removed or unpaired (a computer signed out because the account was
+  disabled loses its copies at the next daily clean-up); and with your account.
 
 ### Reading a URL, and reading a document
 

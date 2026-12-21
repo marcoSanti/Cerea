@@ -568,7 +568,8 @@ What to know:
   copy each time it opens; the copy is the source, not the finished page. Each
   session keeps at most **200 copies and 250 MiB**. Past a limit, or for a file
   over its size, the card still opens from the computer and says that no copy
-  was kept. Any other file stays on the computer and downloads from there.
+  was kept. A show more than about 500 messages back in the session cannot be kept
+  either. Any other file stays on the computer and downloads from there.
   This is a change from before: what you open is now also stored in Cerea, and
   it goes when the session does (below).
 - **Versions.** Each file is one artifact per session. When the agent shows it

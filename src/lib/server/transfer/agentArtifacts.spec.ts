@@ -561,6 +561,44 @@ describe("copying only what the machine says it showed", () => {
 		});
 	});
 
+	it("answers cap without asking the machine when the scope is already at a cap", async () => {
+		const userId = new ObjectId();
+		await reserveScopeUsage(
+			userId,
+			scope(),
+			{ copies: AGENT_COPY_MAX_COPIES, bytes: 1 },
+			{ copies: AGENT_COPY_MAX_COPIES, bytes: AGENT_COPY_MAX_BYTES }
+		);
+		const m = showMachine(
+			{ "out/report.md": "# hi" },
+			{ messages: [{ id: "m7", parts: [shownPart("call_1", "out/report.md")] }] }
+		);
+		const r = await copyVerifiedShow(m.link, verified(userId), okGate);
+		expect(r).toEqual({ copied: false, reason: "cap" });
+		expect(m.calls).toEqual([]);
+		expect(m.pushed).toEqual([]);
+	});
+
+	it("takes only a completed show_user call, not another tool's part carrying `presented`", async () => {
+		const userId = new ObjectId();
+		const m = showMachine(
+			{ "out/report.md": "# hi" },
+			{
+				messages: [
+					{
+						id: "m7",
+						parts: [shownPart("call_1", "out/report.md", { tool: "bash" })],
+					},
+				],
+			}
+		);
+		expect(await copyVerifiedShow(m.link, verified(userId), okGate)).toEqual({
+			copied: false,
+			reason: "not_shown",
+		});
+		expect(m.pushed).toEqual([]);
+	});
+
 	it("refuses a path the call never showed, keeping nothing and reserving nothing", async () => {
 		const userId = new ObjectId();
 		const m = showMachine(
@@ -815,6 +853,22 @@ describe("the sweep of sessions gone from their machine", () => {
 		expect(await files(userId, "s1")).toBe(0);
 		expect(await countBlobs()).toBe(0);
 		expect(await collections.fileScopeUsage.countDocuments({ userId })).toBe(0);
+	});
+
+	it("drops the clock of a scope that no longer holds any files", async () => {
+		const userId = new ObjectId();
+		await keep(userId, "s1");
+		await collections.agentScopeMissing.insertOne({
+			_id: new ObjectId(),
+			userId,
+			scope: scope("gone"),
+			scopeKey: "agent:d1:gone",
+			missingSince: T0,
+		});
+		await sweepAgentSessions(world({ listed: ["s1"] }).w, T0);
+		expect(
+			await collections.agentScopeMissing.countDocuments({ userId, scopeKey: "agent:d1:gone" })
+		).toBe(0);
 	});
 
 	it("starts over when the session is listed again", async () => {

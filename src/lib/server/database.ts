@@ -800,6 +800,9 @@ export class Database {
 		fileRegistry
 			.createIndex({ userId: 1, "scope.deviceId": 1 })
 			.catch((e) => logger.error(e, "Error creating index for fileRegistry by device"));
+		fileRegistry
+			.createIndex({ "scope.kind": 1 })
+			.catch((e) => logger.error(e, "Error creating index for fileRegistry by scope kind"));
 		// What a scope has copied, for the caller's caps; one row per owner and scope.
 		fileScopeUsage
 			.createIndex({ userId: 1, scopeKey: 1 }, { unique: true })

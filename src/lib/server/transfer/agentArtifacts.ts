@@ -46,6 +46,7 @@ import {
 	InvalidManifestError,
 	releaseScopeUsage,
 	reserveScopeUsage,
+	scopeUsage,
 	validRelPath,
 } from "./fileRegistry";
 
@@ -225,6 +226,9 @@ export interface VerifiedShow {
 	turn: string;
 }
 
+/** The tool whose completed call shows a file (galopin's `show_user`). */
+const SHOW_TOOL = "show_user";
+
 function showIn(
 	messages: { message: { id: string }; parts: Part[] }[],
 	callId: string,
@@ -232,7 +236,8 @@ function showIn(
 ): VerifiedShow | null {
 	for (const { message, parts } of messages) {
 		for (const part of parts ?? []) {
-			if (part.type !== "tool" || part.callId !== callId || part.status !== "completed") continue;
+			if (part.type !== "tool" || part.tool !== SHOW_TOOL || part.callId !== callId) continue;
+			if (part.status !== "completed") continue;
 			const shown = normalizePresented(part.presented, callId);
 			if (shown && shown.path === path)
 				return { kind: shown.kind, shownRevision: shown.revision, turn: message.id };
@@ -299,6 +304,11 @@ export async function copyVerifiedShow(
 	const earlier = await findFile(input.userId, scope, input.path);
 	const done = existingCopy(earlier, input);
 	if (earlier && done) return { copied: true, file: earlier, version: done, added: false };
+	// A scope already at a cap keeps nothing more: answer before the machine is asked (verifyShow
+	// is up to 6 machine ops). copyShownFile's reservation still decides the exact case.
+	const used = await scopeUsage(input.userId, scope);
+	if (used.copies >= AGENT_COPY_MAX_COPIES || used.bytes >= AGENT_COPY_MAX_BYTES)
+		return { copied: false, reason: "cap" };
 	const shown = await verifyShow(link, input);
 	if (!shown) return { copied: false, reason: "not_shown" };
 	return copyShownFile(link, { ...input, ...shown }, gate);

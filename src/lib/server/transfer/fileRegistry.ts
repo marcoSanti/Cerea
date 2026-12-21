@@ -499,6 +499,28 @@ export async function listAgentScopes(): Promise<
 	});
 }
 
+/**
+ * Drop the clocks of scopes that no longer hold any files (their copies were deleted by hand, so
+ * nothing is left to sweep). `live` is what `listAgentScopes` returned.
+ */
+export async function pruneScopeMissing(
+	live: { userId: ObjectId; deviceId: string; sessionId: string }[]
+): Promise<number> {
+	const held = new Set(
+		live.map(
+			(r) =>
+				`${r.userId.toHexString()}:${scopeKey({ kind: "agentSession", deviceId: r.deviceId, sessionId: r.sessionId })}`
+		)
+	);
+	const orphans = (await collections.agentScopeMissing.find({}).toArray()).filter(
+		(m) => !held.has(`${m.userId.toHexString()}:${m.scopeKey}`)
+	);
+	if (orphans.length === 0) return 0;
+	return (
+		await collections.agentScopeMissing.deleteMany({ _id: { $in: orphans.map((m) => m._id) } })
+	).deletedCount;
+}
+
 /** Record that the session was not listed (first time only: an earlier mark stands). */
 export async function markScopeMissing(
 	userId: ObjectId,

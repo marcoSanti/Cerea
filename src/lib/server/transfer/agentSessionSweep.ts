@@ -29,6 +29,7 @@ import {
 	deleteScope,
 	listAgentScopes,
 	markScopeMissing,
+	pruneScopeMissing,
 } from "./fileRegistry";
 
 export const MISSING_DAYS = 7;
@@ -74,7 +75,9 @@ export async function sweepAgentSessions(
 ): Promise<SweepResult> {
 	const result: SweepResult = { deleted: 0, devicesRemoved: 0, marked: 0, skipped: 0 };
 	const byDevice = new Map<string, Awaited<ReturnType<typeof listAgentScopes>>>();
-	for (const row of await listAgentScopes()) {
+	const scopes = await listAgentScopes();
+	await pruneScopeMissing(scopes);
+	for (const row of scopes) {
 		const key = `${row.userId.toHexString()}:${row.deviceId}`;
 		byDevice.set(key, [...(byDevice.get(key) ?? []), row]);
 	}

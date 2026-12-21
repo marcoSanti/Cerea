@@ -114,7 +114,7 @@ describe("PresentedFilesStore", () => {
 		expect(store.live["index.html"]?.text).toBe("<p>two</p>");
 	});
 
-	function cerea(artifacts: unknown[] = [], prune?: unknown) {
+	function cerea(artifacts: unknown[] = [], prune?: unknown, postStatus = 200) {
 		const posts: Record<string, unknown>[] = [];
 		vi.stubGlobal(
 			"fetch",
@@ -123,6 +123,7 @@ describe("PresentedFilesStore", () => {
 				if (init?.method === "POST") {
 					posts.push(JSON.parse(String(init.body)));
 					await new Promise((r) => setTimeout(r, 5));
+					if (postStatus !== 200) return new Response("no", { status: postStatus });
 					return Response.json({ copied: false, reason: "unavailable" });
 				}
 				return Response.json({ machine: "Box", artifacts });
@@ -165,6 +166,25 @@ describe("PresentedFilesStore", () => {
 			store.openCopy(second),
 		]);
 		expect(posts.map((p) => p.callId).sort()).toEqual(["c", "c2"]);
+	});
+
+	it("does not ask again for a show the server refused (404), but does for another show", async () => {
+		const { posts } = cerea([], undefined, 404);
+		stat.mockResolvedValue({ entry: { type: "file", size: 1, revision: "x" } });
+		const store = new PresentedFilesStore("d", "w", "s");
+		await store.openCopy(page);
+		await store.openCopy(page);
+		await store.openCopy({ ...page, callId: "c2" });
+		expect(posts.map((p) => p.callId)).toEqual(["c", "c2"]);
+	});
+
+	it("asks again after a failure that may pass (a 502)", async () => {
+		const { posts } = cerea([], undefined, 502);
+		stat.mockResolvedValue({ entry: { type: "file", size: 1, revision: "x" } });
+		const store = new PresentedFilesStore("d", "w", "s");
+		await store.openCopy(page);
+		await store.openCopy(page);
+		expect(posts).toHaveLength(2);
 	});
 
 	it("takes a copy that stands for this show (the same bytes shown again) as the show's own", async () => {

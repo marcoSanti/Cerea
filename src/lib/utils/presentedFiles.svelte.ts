@@ -89,6 +89,8 @@ export class PresentedFilesStore {
 	#sessionId: string | undefined;
 	#copiesLoaded: Promise<void> | undefined;
 	#copying = new Map<string, Promise<void>>();
+	/** Shows the server refused (404): not asked again for the page's life. */
+	#refused = new Set<string>();
 	#reading = new Map<string, Promise<void>>();
 	/** The files a page loaded the last time it was bundled from the computer, by path. */
 	#sources = new Map<string, string[]>();
@@ -150,6 +152,8 @@ export class PresentedFilesStore {
 		if (have?.versions.some((v) => callIdsOf(v).includes(p.callId))) return;
 		const state = this.live[p.path]?.state;
 		if (state === "gone" || state === "error") return;
+		// The server refused this show (404): it will say so again, and each time costs it machine ops.
+		if (this.#refused.has(p.callId)) return;
 		// Keyed by the show, not the path: opening a second show of the same file is its own copy.
 		const pending = this.#copying.get(p.callId);
 		if (pending) return pending;
@@ -167,6 +171,8 @@ export class PresentedFilesStore {
 			if (answer.copied) {
 				this.copies[p.path] = answer.artifact;
 				delete this.notKept[p.path];
+			} else if (answer.reason === "refused") {
+				this.#refused.add(p.callId);
 			} else if (answer.reason === "cap" || answer.reason === "too_large") {
 				this.notKept[p.path] = { callId: p.callId, reason: answer.reason };
 			}
