@@ -81,6 +81,17 @@ export const PERSON_KEY_PLAN: Record<string, RekeyTarget[] | string> = {
 	toolRuns: [target("toolRuns", "userId")],
 	projectDocuments: [target("projectDocuments", "addedByUserId")],
 	agentSessionChats: [target("agentSessionChats", "userId", "keep-target")],
+	// ADR 0152's file registry and transfer collections. Not ready for the migration to be turned
+	// on; see "Not done yet" in docs/dev/person-key.md. Today a `fileRegistry` collision (unique on
+	// {userId, scopeKey, path}) keeps the new-key row and drops the old one with its versions, where
+	// the registry's merge (`mergeFileRegistry`) folds the versions together: it needs that rule, and
+	// a target for the content-addressed blobs, run before this one.
+	fileRegistry: [target("fileRegistry", "userId", "keep-target")],
+	// A usage counter, unique on {userId, scopeKey}: rebuilt by use, so a collision drops the old one.
+	fileScopeUsage: [target("fileScopeUsage", "userId", "delete-stray")],
+	// Minutes-long transfer tickets and their staged chunks: no unique index on the owner.
+	transferTickets: [target("transferTickets", "userId")],
+	transferChunks: [target("transferChunks", "userId")],
 	chatWakes: [target("chatWakes", "userId")],
 	backgroundTasks: [target("backgroundTasks", "userId")],
 	projects: [target("projects", "userId")],
