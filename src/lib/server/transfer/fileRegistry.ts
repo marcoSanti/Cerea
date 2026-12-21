@@ -12,13 +12,21 @@ import { ObjectId } from "mongodb";
 import type { User } from "#lib/types/User.ts";
 
 import { collections } from "#lib/server/database.ts";
-import { personKeyWindowOpen } from "#lib/server/identity/personKey.ts";
+import {
+	ownerFilterValue,
+	ownerKeysFor,
+	ownerMatch,
+	personKeyWindowOpen,
+	writeOwnerKey,
+} from "#lib/server/identity/personKey.ts";
+import type { OwnerKey } from "#lib/types/OwnerKey.ts";
 import {
 	CAS_BUCKET,
 	CAS_PENDING_GRACE_MS,
 	deleteContentBlobIfIdle,
 	eraseContentBlobs,
 	mergeContentBlobs,
+	ownerKey,
 	SHA256_HEX,
 } from "#lib/server/blobs/contentAddressed.ts";
 import {
@@ -104,8 +112,36 @@ export function foldVersions(mine: FileVersion[], other: FileVersion[]): FileVer
 		.slice(-MAX_VERSIONS_PER_FILE);
 }
 
+/**
+ * The share clean-up of folding one entry's versions into another's (what `mergeFileRegistry` does,
+ * shared with the person-key re-key's `fold-versions` collision): the links of the surviving entry
+ * to a version that `foldVersions` trimmed go (unless a kept version has the same main file), and
+ * the links of the folded entry, which is deleted, go with it, under whichever owner key holds them.
+ * Call it after the surviving entry holds `folded` and the old one is deleted.
+ */
+export async function deleteFoldedShares(args: {
+	/** The keys the folded entry's and the surviving entry's links may sit under. */
+	owners: OwnerKey[];
+	survivorId: ObjectId;
+	foldedId: ObjectId;
+	/** What `foldVersions(mine, other)` returned, and its inputs. */
+	versions: FileVersion[];
+	mine: FileVersion[];
+	other: FileVersion[];
+}): Promise<void> {
+	const kept = new Set(args.versions.map((v) => v.sha256));
+	const keptContent = new Set(args.versions.map(contentKey));
+	const trimmed = [...args.mine, ...args.other]
+		.filter((v) => !keptContent.has(contentKey(v)) && !kept.has(v.sha256))
+		.map((v) => v.sha256);
+	for (const owner of args.owners) {
+		await deleteAgentShares(owner, [args.survivorId], trimmed);
+		await deleteAgentShares(owner, [args.foldedId]);
+	}
+}
+
 export interface RegisterVersionInput {
-	userId: ObjectId;
+	userId: OwnerKey;
 	scope: FileScope;
 	path: string;
 	provenance: FileProvenance;
@@ -137,14 +173,22 @@ export async function registerVersion(
 ): Promise<{ file: RegisteredFile; added: boolean }> {
 	validateManifest(input.version);
 	const key = scopeKey(input.scope);
-	const filter = { userId: input.userId, scopeKey: key, path: input.path };
+	// Reads match the owner under either key while the re-key can run (`ownerMatch` is the key
+	// itself, so the query is unchanged, when there is only one); a row created or written takes the
+	// person key.
+	const owner = await writeOwnerKey(input.userId);
+	const filter = {
+		userId: await ownerFilterValue(input.userId),
+		scopeKey: key,
+		path: input.path,
+	};
 	for (let attempt = 0; attempt < 3; attempt++) {
 		const existing = await collections.fileRegistry.findOne(filter);
 		if (!existing) {
 			const now = new Date();
 			const row: RegisteredFile = {
 				_id: new ObjectId(),
-				userId: input.userId,
+				userId: owner,
 				scope: input.scope,
 				scopeKey: key,
 				path: input.path,
@@ -173,6 +217,7 @@ export async function registerVersion(
 				{
 					$set: {
 						updatedAt: now,
+						userId: owner,
 						...(callIds.length ? { [`versions.${index}.callIds`]: callIds } : {}),
 					},
 				},
@@ -195,7 +240,15 @@ export async function registerVersion(
 		if (sameTurn && latest) dropped.push(latest);
 		const updated = await collections.fileRegistry.findOneAndUpdate(
 			{ _id: existing._id, updatedAt: existing.updatedAt },
-			{ $set: { versions, provenance: input.provenance, updatedAt: new Date() } },
+			{
+				$set: {
+					versions,
+					provenance: input.provenance,
+					updatedAt: new Date(),
+					// A row found under the old key is re-keyed by being written.
+					userId: owner,
+				},
+			},
 			{ returnDocument: "after" }
 		);
 		if (!updated) continue; // lost a race with another registration: re-read and retry
@@ -222,28 +275,38 @@ export async function registerVersion(
 	throw new Error("Could not register the file version: too much contention");
 }
 
-export function getFile(userId: ObjectId, fileId: ObjectId): Promise<RegisteredFile | null> {
-	return collections.fileRegistry.findOne({ _id: fileId, userId });
+export async function getFile(userId: OwnerKey, fileId: ObjectId): Promise<RegisteredFile | null> {
+	return collections.fileRegistry.findOne({ _id: fileId, userId: await ownerFilterValue(userId) });
 }
 
-export function findFile(
-	userId: ObjectId,
+export async function findFile(
+	userId: OwnerKey,
 	scope: FileScope,
 	path: string
 ): Promise<RegisteredFile | null> {
-	return collections.fileRegistry.findOne({ userId, scopeKey: scopeKey(scope), path });
+	return collections.fileRegistry.findOne({
+		userId: await ownerFilterValue(userId),
+		scopeKey: scopeKey(scope),
+		path,
+	});
 }
 
-export function listScopeFiles(userId: ObjectId, scope: FileScope): Promise<RegisteredFile[]> {
+export async function listScopeFiles(
+	userId: OwnerKey,
+	scope: FileScope
+): Promise<RegisteredFile[]> {
 	return collections.fileRegistry
-		.find({ userId, scopeKey: scopeKey(scope) })
+		.find({ userId: await ownerFilterValue(userId), scopeKey: scopeKey(scope) })
 		.sort({ path: 1 })
 		.toArray();
 }
 
 /** Delete one file entry, releasing its blobs. */
-export async function deleteFile(userId: ObjectId, fileId: ObjectId): Promise<boolean> {
-	const row = await collections.fileRegistry.findOneAndDelete({ _id: fileId, userId });
+export async function deleteFile(userId: OwnerKey, fileId: ObjectId): Promise<boolean> {
+	const row = await collections.fileRegistry.findOneAndDelete({
+		_id: fileId,
+		userId: await ownerFilterValue(userId),
+	});
 	if (!row) return false;
 	await deleteAgentShares(userId, [row._id]);
 	await releaseDigests(userId, row.versions.flatMap(versionDigests));
@@ -252,7 +315,7 @@ export async function deleteFile(userId: ObjectId, fileId: ObjectId): Promise<bo
 
 /** Delete versions of a file by digest ("delete older versions"); the entry goes with its last version. */
 export async function deleteVersions(
-	userId: ObjectId,
+	userId: OwnerKey,
 	fileId: ObjectId,
 	sha256s: string[]
 ): Promise<boolean> {
@@ -262,8 +325,8 @@ export async function deleteVersions(
 	const kept = row.versions.filter((v) => !drop.has(v.sha256));
 	if (kept.length === 0) return deleteFile(userId, fileId);
 	await collections.fileRegistry.updateOne(
-		{ _id: fileId, userId },
-		{ $set: { versions: kept, updatedAt: new Date() } }
+		{ _id: fileId, userId: await ownerFilterValue(userId) },
+		{ $set: { versions: kept, updatedAt: new Date(), userId: await writeOwnerKey(userId) } }
 	);
 	await deleteAgentShares(userId, [fileId], [...drop]);
 	await releaseDigests(
@@ -274,11 +337,16 @@ export async function deleteVersions(
 }
 
 /** Erasure (ahead of the blob cleanup, which it then performs): the owner's rows, then their blobs. */
-export async function eraseFileRegistry(userId: ObjectId): Promise<number> {
-	const { deletedCount } = await collections.fileRegistry.deleteMany({ userId });
+export async function eraseFileRegistry(userId: OwnerKey): Promise<number> {
+	// Under every key the person's rows may carry.
+	const keys = await ownerKeysFor(userId);
+	const { deletedCount } = await collections.fileRegistry.deleteMany({ userId: ownerMatch(keys) });
 	// The links go with the account in `sharedArtifacts`' own entry; this keeps none dangling.
-	await collections.sharedArtifacts.deleteMany({ ownerId: userId, agent: { $exists: true } });
-	await eraseContentBlobs(collections.blobStore, userId);
+	await collections.sharedArtifacts.deleteMany({
+		ownerId: ownerMatch(keys),
+		agent: { $exists: true },
+	});
+	for (const key of keys) await eraseContentBlobs(collections.blobStore, key);
 	return deletedCount;
 }
 
@@ -287,7 +355,7 @@ export async function eraseFileRegistry(userId: ObjectId): Promise<number> {
  * one the target holds is folded into it: the stray's versions the target lacks (by digest) are
  * added in date order, the stray's row is dropped. Blobs follow (`mergeContentBlobs`).
  */
-export async function mergeFileRegistry(stray: ObjectId, target: ObjectId): Promise<number> {
+export async function mergeFileRegistry(stray: OwnerKey, target: OwnerKey): Promise<number> {
 	// Blobs first: a row is never moved to an owner whose blob it names is still the stray's. A
 	// crash in between leaves rows naming blobs the target now holds, which the next run finishes.
 	await mergeContentBlobs(collections.blobStore, stray, target);
@@ -366,7 +434,7 @@ export async function sweepTransfer(now = new Date()): Promise<{
 	})) {
 		const cas = blob.metadata.cas as { owner: string; sha256: string };
 		if (halfMoved.has(cas.owner)) continue;
-		if (await isReferenced(new ObjectId(cas.owner), cas.sha256, now)) continue;
+		if (await isReferenced(cas.owner, cas.sha256, now)) continue;
 		if (await deleteContentBlobIfIdle(store, blob.id, cutoff)) blobs += 1;
 	}
 	// A claim whose delete never ran (a crash between the two).
@@ -417,10 +485,13 @@ async function sweepTickets(now: Date): Promise<number> {
 
 /** What a scope has copied so far: a counter that deleting a copy does not hand back. */
 export async function scopeUsage(
-	userId: ObjectId,
+	userId: OwnerKey,
 	scope: FileScope
 ): Promise<{ copies: number; bytes: number }> {
-	const row = await collections.fileScopeUsage.findOne({ userId, scopeKey: scopeKey(scope) });
+	const row = await collections.fileScopeUsage.findOne({
+		userId: await ownerFilterValue(userId),
+		scopeKey: scopeKey(scope),
+	});
 	return { copies: row?.copies ?? 0, bytes: row?.bytes ?? 0 };
 }
 
@@ -431,7 +502,7 @@ export async function scopeUsage(
  * the copy then fails.
  */
 export async function reserveScopeUsage(
-	userId: ObjectId,
+	userId: OwnerKey,
 	scope: FileScope,
 	want: { copies: number; bytes: number },
 	limits: { copies: number; bytes: number }
@@ -439,12 +510,17 @@ export async function reserveScopeUsage(
 	if (want.copies < 0 || want.bytes < 0) throw new RangeError("A reservation cannot be negative");
 	if (want.copies > limits.copies || want.bytes > limits.bytes) return false;
 	const key = scopeKey(scope);
-	const filter = { userId, scopeKey: key };
+	// The counter of a person whose rows may sit under either key is matched under both, and
+	// takes the person key by being written (an upsert does not inherit it from a `$in`).
+	const keys = await ownerKeysFor(userId);
+	const filter = { userId: ownerMatch(keys), scopeKey: key };
+	const owner = await writeOwnerKey(userId);
+	const inserted = { userId: keys.length === 1 ? userId : owner };
 	await collections.fileScopeUsage
 		.updateOne(
 			filter,
 			{
-				$setOnInsert: { scope, copies: 0, bytes: 0, updatedAt: new Date() },
+				$setOnInsert: { scope, copies: 0, bytes: 0, updatedAt: new Date(), ...inserted },
 			},
 			{ upsert: true }
 		)
@@ -457,18 +533,21 @@ export async function reserveScopeUsage(
 			copies: { $lte: limits.copies - want.copies },
 			bytes: { $lte: limits.bytes - want.bytes },
 		},
-		{ $inc: { copies: want.copies, bytes: want.bytes }, $set: { updatedAt: new Date() } }
+		{
+			$inc: { copies: want.copies, bytes: want.bytes },
+			$set: { updatedAt: new Date(), ...(keys.length === 1 ? {} : { userId: owner }) },
+		}
 	);
 	return reserved.modifiedCount === 1;
 }
 
 /** Give back a reservation (the copy failed). The counter never goes below zero. */
 export async function releaseScopeUsage(
-	userId: ObjectId,
+	userId: OwnerKey,
 	scope: FileScope,
 	amount: { copies: number; bytes: number }
 ): Promise<void> {
-	const filter = { userId, scopeKey: scopeKey(scope) };
+	const filter = { userId: await ownerFilterValue(userId), scopeKey: scopeKey(scope) };
 	await collections.fileScopeUsage.updateOne(
 		{ ...filter, copies: { $gte: amount.copies }, bytes: { $gte: amount.bytes } },
 		{ $inc: { copies: -amount.copies, bytes: -amount.bytes } }
@@ -477,9 +556,12 @@ export async function releaseScopeUsage(
 
 // --- deleting a scope --------------------------------------------------------------------------
 
-async function deleteRows(userId: ObjectId, rows: RegisteredFile[]): Promise<void> {
+async function deleteRows(userId: OwnerKey, rows: RegisteredFile[]): Promise<void> {
 	if (rows.length === 0) return;
-	await collections.fileRegistry.deleteMany({ userId, _id: { $in: rows.map((r) => r._id) } });
+	await collections.fileRegistry.deleteMany({
+		userId: await ownerFilterValue(userId),
+		_id: { $in: rows.map((r) => r._id) },
+	});
 	await deleteAgentShares(
 		userId,
 		rows.map((r) => r._id)
@@ -491,23 +573,25 @@ async function deleteRows(userId: ObjectId, rows: RegisteredFile[]): Promise<voi
 }
 
 /** Delete every entry of a scope (a session that ended) with its blobs, and its usage counter. Returns the entries removed. */
-export async function deleteScope(userId: ObjectId, scope: FileScope): Promise<number> {
+export async function deleteScope(userId: OwnerKey, scope: FileScope): Promise<number> {
 	const key = scopeKey(scope);
-	const rows = await collections.fileRegistry.find({ userId, scopeKey: key }).toArray();
+	const match = await ownerFilterValue(userId);
+	const rows = await collections.fileRegistry.find({ userId: match, scopeKey: key }).toArray();
 	await deleteRows(userId, rows);
-	await collections.fileScopeUsage.deleteMany({ userId, scopeKey: key });
-	await collections.agentScopeMissing.deleteMany({ userId, scopeKey: key });
+	await collections.fileScopeUsage.deleteMany({ userId: match, scopeKey: key });
+	await collections.agentScopeMissing.deleteMany({ userId: match, scopeKey: key });
 	return rows.length;
 }
 
 /** Delete every scope of a machine (it was unpaired or removed), with blobs and counters. Returns the entries removed. */
-export async function deleteDeviceScopes(userId: ObjectId, deviceId: string): Promise<number> {
+export async function deleteDeviceScopes(userId: OwnerKey, deviceId: string): Promise<number> {
+	const match = await ownerFilterValue(userId);
 	const rows = await collections.fileRegistry
-		.find({ userId, "scope.deviceId": deviceId })
+		.find({ userId: match, "scope.deviceId": deviceId })
 		.toArray();
 	await deleteRows(userId, rows);
-	await collections.fileScopeUsage.deleteMany({ userId, "scope.deviceId": deviceId });
-	await collections.agentScopeMissing.deleteMany({ userId, "scope.deviceId": deviceId });
+	await collections.fileScopeUsage.deleteMany({ userId: match, "scope.deviceId": deviceId });
+	await collections.agentScopeMissing.deleteMany({ userId: match, "scope.deviceId": deviceId });
 	return rows.length;
 }
 
@@ -518,10 +602,10 @@ export async function deleteDeviceScopes(userId: ObjectId, deviceId: string): Pr
  * with when it was first found missing.
  */
 export async function listAgentScopes(): Promise<
-	{ userId: ObjectId; deviceId: string; sessionId: string; missingSince?: Date }[]
+	{ userId: OwnerKey; deviceId: string; sessionId: string; missingSince?: Date }[]
 > {
 	const scopes = await collections.fileRegistry
-		.aggregate<{ _id: { userId: ObjectId; deviceId: string; sessionId: string } }>([
+		.aggregate<{ _id: { userId: OwnerKey; deviceId: string; sessionId: string } }>([
 			{ $match: { "scope.kind": "agentSession" } },
 			{
 				$group: {
@@ -536,14 +620,14 @@ export async function listAgentScopes(): Promise<
 		.toArray();
 	const missing = new Map<string, Date>();
 	for (const m of await collections.agentScopeMissing.find({}).toArray())
-		missing.set(`${m.userId.toHexString()}:${m.scopeKey}`, m.missingSince);
+		missing.set(`${ownerKey(m.userId)}:${m.scopeKey}`, m.missingSince);
 	return scopes.map(({ _id }) => {
 		const key = scopeKey({
 			kind: "agentSession",
 			deviceId: _id.deviceId,
 			sessionId: _id.sessionId,
 		});
-		const since = missing.get(`${_id.userId.toHexString()}:${key}`);
+		const since = missing.get(`${ownerKey(_id.userId)}:${key}`);
 		return { ..._id, ...(since ? { missingSince: since } : {}) };
 	});
 }
@@ -553,16 +637,16 @@ export async function listAgentScopes(): Promise<
  * nothing is left to sweep). `live` is what `listAgentScopes` returned.
  */
 export async function pruneScopeMissing(
-	live: { userId: ObjectId; deviceId: string; sessionId: string }[]
+	live: { userId: OwnerKey; deviceId: string; sessionId: string }[]
 ): Promise<number> {
 	const held = new Set(
 		live.map(
 			(r) =>
-				`${r.userId.toHexString()}:${scopeKey({ kind: "agentSession", deviceId: r.deviceId, sessionId: r.sessionId })}`
+				`${ownerKey(r.userId)}:${scopeKey({ kind: "agentSession", deviceId: r.deviceId, sessionId: r.sessionId })}`
 		)
 	);
 	const orphans = (await collections.agentScopeMissing.find({}).toArray()).filter(
-		(m) => !held.has(`${m.userId.toHexString()}:${m.scopeKey}`)
+		(m) => !held.has(`${ownerKey(m.userId)}:${m.scopeKey}`)
 	);
 	if (orphans.length === 0) return 0;
 	return (
@@ -572,14 +656,22 @@ export async function pruneScopeMissing(
 
 /** Record that the session was not listed (first time only: an earlier mark stands). */
 export async function markScopeMissing(
-	userId: ObjectId,
+	userId: OwnerKey,
 	scope: FileScope,
 	now = new Date()
 ): Promise<void> {
+	const keys = await ownerKeysFor(userId);
 	await collections.agentScopeMissing
 		.updateOne(
-			{ userId, scopeKey: scopeKey(scope) },
-			{ $setOnInsert: { scope, missingSince: now } },
+			{ userId: ownerMatch(keys), scopeKey: scopeKey(scope) },
+			{
+				$setOnInsert: {
+					scope,
+					missingSince: now,
+					// An upsert does not take the owner from a `$in`.
+					...(keys.length === 1 ? {} : { userId: await writeOwnerKey(userId) }),
+				},
+			},
 			{ upsert: true }
 		)
 		.catch((err) => {
@@ -588,6 +680,9 @@ export async function markScopeMissing(
 }
 
 /** The session is listed again (or still exists): its clock starts over. */
-export async function clearScopeMissing(userId: ObjectId, scope: FileScope): Promise<void> {
-	await collections.agentScopeMissing.deleteMany({ userId, scopeKey: scopeKey(scope) });
+export async function clearScopeMissing(userId: OwnerKey, scope: FileScope): Promise<void> {
+	await collections.agentScopeMissing.deleteMany({
+		userId: await ownerFilterValue(userId),
+		scopeKey: scopeKey(scope),
+	});
 }

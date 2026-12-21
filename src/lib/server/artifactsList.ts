@@ -1,5 +1,6 @@
 import { withArtifactEdits } from "#lib/server/artifactEdits/rows.ts";
 import { ObjectId } from "mongodb";
+import { ownerFilterValue } from "#lib/server/identity/personKey.ts";
 import { collections } from "#lib/server/database.ts";
 import { artifactFileName, collectArtifacts } from "#lib/utils/artifacts.ts";
 import type { Message } from "#lib/types/Message.ts";
@@ -263,7 +264,12 @@ async function agentItems(scope: ArtifactListScope): Promise<ArtifactListItem[]>
 	// size, type and date, and how many versions there are (never the versions themselves).
 	const rows = await collections.fileRegistry
 		.aggregate<AgentRow>([
-			{ $match: { userId: scope.userId, "scope.kind": "agentSession" } },
+			{
+				$match: {
+					userId: await ownerFilterValue(scope.userId),
+					"scope.kind": "agentSession",
+				},
+			},
 			{
 				$project: {
 					path: 1,

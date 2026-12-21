@@ -27,10 +27,10 @@ import { ObjectId } from "mongodb";
 
 import { collections } from "#lib/server/database.ts";
 import { PERSON_KEY_MIGRATION_ID } from "#lib/types/PersonKeyMigration.ts";
+import type { OwnerKey, PersonId } from "#lib/types/OwnerKey.ts";
 import type { User } from "#lib/types/User.ts";
 
-/** A person's key in a per-user row: the gateway id, or the hex of Cerea's own user id. */
-export type PersonId = string;
+export type { OwnerKey, PersonId };
 
 export const PERSON_KEY_MIGRATION_ENABLED = false;
 
@@ -129,4 +129,85 @@ export async function windowWriteKeyForUserId(userId: ObjectId): Promise<PersonI
 		{ projection: { gatewayUserId: 1 } }
 	);
 	return user?.gatewayUserId || undefined;
+}
+
+/**
+ * The keys to read an owner's rows by, whichever form the caller holds: the `ObjectId` of a user,
+ * or a person key (a string). While the re-key is not enabled: `[owner]` for an `ObjectId`, without
+ * a database read, so a caller that adopts this behaves as before. Otherwise every key the person's
+ * rows may carry now (`ownerKeys`), the owner given first, or `[owner]` when no user matches.
+ */
+export async function ownerKeysFor(owner: OwnerKey): Promise<OwnerKey[]> {
+	// A person key that is the hex of a Cerea user id (the blobs' `cas.owner`, a no-gateway install's
+	// key) also names the rows still keyed by that `ObjectId`: BSON does not match one for the other.
+	const hexAlias: OwnerKey[] =
+		typeof owner === "string" && /^[0-9a-f]{24}$/.test(owner) ? [new ObjectId(owner)] : [];
+	if (!personKeyMigrationEnabled()) return [owner, ...hexAlias];
+	const user =
+		typeof owner === "string"
+			? await collections.users.findOne(
+					{ $or: [{ gatewayUserId: owner }, ...hexAlias.map((_id) => ({ _id: _id as ObjectId }))] },
+					{ projection: { gatewayUserId: 1, personKeyPending: 1 } }
+				)
+			: await collections.users.findOne(
+					{ _id: owner },
+					{ projection: { gatewayUserId: 1, personKeyPending: 1 } }
+				);
+	if (!user) return [owner, ...hexAlias];
+	const keys: OwnerKey[] = [owner];
+	for (const k of [...hexAlias, ...ownerKeys(user as User, await personKeyWindowOpen())]) {
+		if (!keys.some((have) => sameKey(have, k))) keys.push(k);
+	}
+	return keys;
+}
+
+/** The same key, type included: an `ObjectId` and its hex string are two keys. */
+function sameKey(a: OwnerKey, b: OwnerKey): boolean {
+	return typeof a === typeof b && ownerKeyOf(a) === ownerKeyOf(b);
+}
+
+function ownerKeyOf(key: OwnerKey): string {
+	return typeof key === "string" ? key : key.toHexString();
+}
+
+/**
+ * The value of an owner field in a read filter: the key itself when there is one (the query is
+ * then the one it always was), `{ $in: keys }` when the person's rows may sit under several.
+ */
+export function ownerMatch(keys: readonly OwnerKey[]): OwnerKey | { $in: OwnerKey[] } {
+	return keys.length === 1 ? keys[0] : { $in: [...keys] };
+}
+
+/** `ownerMatch(await ownerKeysFor(owner))`: the owner field of a read filter. */
+export async function ownerFilterValue(owner: OwnerKey): Promise<OwnerKey | { $in: OwnerKey[] }> {
+	return ownerMatch(await ownerKeysFor(owner));
+}
+
+/**
+ * The key a write sets on a new or touched row of this owner: the person key once the re-key is
+ * enabled and the user has one (a touched row is re-keyed by being written), else the owner as
+ * given. A string owner is already a person key.
+ */
+export async function writeOwnerKey(owner: OwnerKey): Promise<OwnerKey> {
+	if (typeof owner === "string") return owner;
+	return (await windowWriteKeyForUserId(owner)) ?? owner;
+}
+
+/**
+ * The Cerea user id behind an owner key: the `ObjectId` itself, or the user whose gateway id (or hex
+ * `_id`) the person key is. Null when no user has it. For the callers that still hold per-user
+ * state keyed by `users._id` (the gateway outcome caches).
+ */
+export async function userIdOfOwner(owner: OwnerKey): Promise<ObjectId | null> {
+	if (typeof owner !== "string") return owner;
+	const user = await collections.users.findOne(
+		{
+			$or: [
+				{ gatewayUserId: owner },
+				...(/^[0-9a-f]{24}$/.test(owner) ? [{ _id: new ObjectId(owner) }] : []),
+			],
+		},
+		{ projection: { _id: 1 } }
+	);
+	return user?._id ?? null;
 }

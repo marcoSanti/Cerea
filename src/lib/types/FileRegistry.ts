@@ -1,5 +1,7 @@
 import type { ObjectId } from "mongodb";
 
+import type { OwnerKey } from "./OwnerKey.ts";
+
 /**
  * The file registry and the transfer tickets (ADR 0152, step 1).
  *
@@ -23,7 +25,7 @@ export function scopeKey(scope: FileScope): string {
  */
 export interface FileScopeUsage {
 	_id: ObjectId;
-	userId: ObjectId;
+	userId: OwnerKey;
 	scope: FileScope;
 	scopeKey: string;
 	copies: number;
@@ -38,7 +40,7 @@ export interface FileScopeUsage {
  */
 export interface AgentScopeMissing {
 	_id: ObjectId;
-	userId: ObjectId;
+	userId: OwnerKey;
 	scope: FileScope;
 	scopeKey: string;
 	/** When the machine's `session.list` was first found not to hold the session; the row is deleted when it is listed again. */
@@ -116,7 +118,7 @@ export type FileProvenance =
 export interface RegisteredFile {
 	_id: ObjectId;
 	/** The owner. Blobs are never shared between owners. */
-	userId: ObjectId;
+	userId: OwnerKey;
 	scope: FileScope;
 	scopeKey: string;
 	/** The file's path inside its scope (workspace-relative for an agent session), "/"-separated. */
@@ -141,7 +143,7 @@ export interface TransferTicket {
 	_id: ObjectId;
 	/** sha256 of the secret, hex. The secret is never stored and never logged. */
 	tokenHash: string;
-	userId: ObjectId;
+	userId: OwnerKey;
 	direction: TransferDirection;
 	/** The machine the ticket was minted for, when one is involved. */
 	deviceId?: string;
@@ -173,7 +175,7 @@ export interface TransferTicket {
 export interface TransferChunk {
 	_id: ObjectId;
 	uploadId: ObjectId;
-	userId: ObjectId;
+	userId: OwnerKey;
 	/** Offset of the first byte in the upload. */
 	start: number;
 	data: import("mongodb").Binary;
