@@ -146,6 +146,8 @@ export function reviewFrameView() {
 const MISSING = {
 	userWords:
 		"What the user asked: not available (none of the messages on this branch are marked as written by the user).",
+	userWordsUnread:
+		"What the user asked: not available. The user's messages could not be identified in time.",
 	targets:
 		"Outbound targets of the action: not checked (the run's earlier calls were not available).",
 	agentDid: "Earlier calls of this run: not available.",
@@ -175,7 +177,9 @@ export function inputText(f: AskFields, context?: ReviewContext): string {
 			`${
 				context.userWords
 					? `What the user asked, in their own words (typed by them; newest last):\n${scrub(context.userWords)}`
-					: MISSING.userWords
+					: context.userWordsUnread
+						? MISSING.userWordsUnread
+						: MISSING.userWords
 			}\n\n` +
 			(context.agentDid ? "" : `${MISSING.agentDid}\n\n`);
 	}

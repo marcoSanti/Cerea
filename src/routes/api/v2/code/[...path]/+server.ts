@@ -64,7 +64,11 @@ import {
 	reviewMarkSchema,
 	saveReviewMark,
 } from "#lib/server/code/reviewMarks.ts";
-import { deleteSessionOrigins, recordPromptOrigin } from "#lib/server/code/messageOrigins.ts";
+import {
+	copySessionOrigins,
+	deleteSessionOrigins,
+	recordPromptOrigin,
+} from "#lib/server/code/messageOrigins.ts";
 import { isSessionAlreadyGone, readableBackendMessage } from "#lib/server/code/sessionRemoval.ts";
 import {
 	OpError,
@@ -1827,11 +1831,12 @@ export const POST: RequestHandler = async (event) => {
 					parsed.data.messageId
 				)
 			: [];
-		// The user ran it: `/name arguments` is theirs, the expanded template is not (the reviewer
-		// reads the message's `command` field, ADR 0156).
+		// The user ran it: `/name arguments` is theirs, the expanded template is not. A distinct
+		// origin: the reviewer counts it only on a message the machine marked as a command, and then
+		// reads the marker's `/name arguments` (ADR 0156).
 		const commandMessageId = parsed.data.messageId ?? randomUUID();
 		await recordPromptOrigin({ userId: device.userId, deviceId, sessionId }, commandMessageId, {
-			origin: "typed",
+			origin: "command",
 		});
 		try {
 			await callOp(() =>
@@ -1943,6 +1948,9 @@ export const POST: RequestHandler = async (event) => {
 							link.sessionSetModel({ sessionId: fork.id, modelId: parsed.data.modelId as string })
 						);
 					}
+					// The fork starts with the source's messages and their ids: its inherited typed
+					// messages keep their provenance (ADR 0156).
+					await copySessionOrigins(device.userId, deviceId, sourceSessionId, fork.id);
 					const forkMessageId = randomUUID();
 					await recordPromptOrigin(
 						{ userId: device.userId, deviceId, sessionId: fork.id },

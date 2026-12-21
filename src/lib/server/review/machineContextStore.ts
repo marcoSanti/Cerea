@@ -15,10 +15,13 @@ import { userMessagesOf } from "./runHistory";
 /**
  * The user messages on a conversation's current branch: the path from the root to its newest
  * message, as `buildSubtree` builds the prompt. Only the fields part 1 reads are fetched.
+ * `leafId` is the chat's own turn (the message that called `agent_start` or `agent_send`); when it
+ * is absent, or no longer in the conversation, the newest message is the leaf.
  */
 export async function branchMessagesOf(
 	userId: ObjectId,
-	conversationId: ObjectId
+	conversationId: ObjectId,
+	leafId?: string
 ): Promise<UserMessageInput[]> {
 	const conv = await collections.conversations.findOne(
 		{ _id: conversationId, userId },
@@ -34,10 +37,11 @@ export async function branchMessagesOf(
 			},
 		}
 	);
-	const last = conv?.messages?.at(-1);
-	if (!conv || !last) return [];
+	const leaf =
+		(leafId ? conv?.messages?.find((m) => m.id === leafId) : undefined) ?? conv?.messages?.at(-1);
+	if (!conv || !leaf) return [];
 	return userMessagesOf(
-		buildSubtree(conv as { messages: Message[]; rootMessageId?: string }, last.id)
+		buildSubtree(conv as { messages: Message[]; rootMessageId?: string }, leaf.id)
 	);
 }
 
@@ -48,7 +52,12 @@ export const realContextStore: ContextStore = {
 			{ userId, deviceId, sessionId },
 			{ projection: { conversationId: 1 } }
 		);
-		return row?.conversationId ?? (await lastChatOf(userId, deviceId, sessionId));
+		const last = await lastChatOf(userId, deviceId, sessionId);
+		const conversationId = row?.conversationId ?? last?.conversationId;
+		if (!conversationId) return null;
+		// The recorded turn is only known for the chat that sent the newest prompt.
+		const leaf = last?.conversationId.equals(conversationId) ? last.chatMessageId : undefined;
+		return { conversationId, ...(leaf ? { messageId: leaf } : {}) };
 	},
 	branchMessages: branchMessagesOf,
 };

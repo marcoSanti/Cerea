@@ -105,6 +105,8 @@ const readSchema = z.object({
 export interface AgentToolContext {
 	userId: ObjectId | undefined;
 	conversationId?: ObjectId;
+	/** The assistant message this turn writes into: the leaf of the branch the reviewer reads (ADR 0156). */
+	messageId?: string;
 	sessionId?: string;
 	/**
 	 * Re-checks, at call time, that the gateway still grants this person coding agents. Absent
@@ -413,6 +415,7 @@ async function startSession(
 				source: {
 					origin: "chat",
 					...(ctx.conversationId ? { conversationId: ctx.conversationId } : {}),
+					...(ctx.messageId ? { chatMessageId: ctx.messageId } : {}),
 				},
 			},
 		});
@@ -527,6 +530,7 @@ async function sendToSession(
 			source: {
 				origin: "chat",
 				...(ctx.conversationId ? { conversationId: ctx.conversationId } : {}),
+				...(ctx.messageId ? { chatMessageId: ctx.messageId } : {}),
 			},
 		});
 	} catch (err) {
@@ -747,6 +751,7 @@ export function createAgentSessionBuiltins(
 				await runAgentSessionTool(name, args, {
 					userId: ctx.userId,
 					conversationId: ctx.conversationId,
+					messageId: ctx.messageId,
 					sessionId: ctx.sessionId,
 					access: options.access,
 				})

@@ -1,8 +1,14 @@
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import { collections, ready } from "#lib/server/database.ts";
 import { USER_KEYED_COLLECTIONS } from "#lib/server/identity/userKeyedCollections.ts";
-import { deleteSessionOrigins, lastChatOf, originsOf, recordPromptOrigin } from "./messageOrigins";
+import {
+	copySessionOrigins,
+	deleteSessionOrigins,
+	lastChatOf,
+	originsOf,
+	recordPromptOrigin,
+} from "./messageOrigins";
 
 let user: ObjectId;
 const where = (sessionId = "s1", deviceId = "d1") => ({ userId: user, deviceId, sessionId });
@@ -66,7 +72,70 @@ describe("prompt origins (ADR 0156)", () => {
 		await new Promise((r) => setTimeout(r, 5));
 		await recordPromptOrigin(where(), "m2", { origin: "chat", conversationId: second });
 		await recordPromptOrigin(where(), "m3", { origin: "typed" });
-		expect(await lastChatOf(user, "d1", "s1")).toEqual(second);
+		expect(await lastChatOf(user, "d1", "s1")).toEqual({ conversationId: second });
+	});
+
+	it("keeps the chat's own message with a chat prompt, and hands it back with the chat", async () => {
+		user = new ObjectId();
+		const conversationId = new ObjectId();
+		await recordPromptOrigin(where(), "m1", {
+			origin: "chat",
+			conversationId,
+			chatMessageId: "msg-7",
+		});
+		expect((await originsOf(user, "d1", "s1", ["m1"])).get("m1")?.chatMessageId).toBe("msg-7");
+		expect(await lastChatOf(user, "d1", "s1")).toEqual({
+			conversationId,
+			chatMessageId: "msg-7",
+		});
+	});
+
+	it("a slow database does not hold up the send: it waits the bound, logs, and goes on", async () => {
+		user = new ObjectId();
+		const spy = vi
+			.spyOn(collections.codeMessageOrigins, "updateOne")
+			.mockImplementation(() => new Promise(() => undefined) as never);
+		try {
+			const started = Date.now();
+			await recordPromptOrigin(where(), "m1", { origin: "typed" }, 50);
+			expect(Date.now() - started).toBeLessThan(900);
+			expect(spy).toHaveBeenCalledTimes(1);
+		} finally {
+			spy.mockRestore();
+		}
+		// Not recorded, so not counted as the user's.
+		expect((await originsOf(user, "d1", "s1", ["m1"])).size).toBe(0);
+	});
+
+	it("a write that fails does not throw", async () => {
+		user = new ObjectId();
+		const spy = vi
+			.spyOn(collections.codeMessageOrigins, "updateOne")
+			.mockRejectedValue(new Error("db down"));
+		try {
+			await expect(recordPromptOrigin(where(), "m1", { origin: "typed" })).resolves.toBeUndefined();
+		} finally {
+			spy.mockRestore();
+		}
+	});
+
+	it("copies a session's records to a fork, keeping what the fork already has", async () => {
+		user = new ObjectId();
+		const conversationId = new ObjectId();
+		await recordPromptOrigin(where("src"), "m1", { origin: "typed" });
+		await recordPromptOrigin(where("src"), "m2", { origin: "chat", conversationId });
+		await recordPromptOrigin(where("other"), "m3", { origin: "typed" });
+		await recordPromptOrigin(where("fork"), "m1", { origin: "schedule" });
+		expect(await copySessionOrigins(user, "d1", "src", "fork")).toBe(2);
+		const found = await originsOf(user, "d1", "fork", ["m1", "m2", "m3"]);
+		expect(found.get("m1")).toEqual({ origin: "schedule" });
+		expect(found.get("m2")).toEqual({ origin: "chat", conversationId });
+		expect(found.has("m3")).toBe(false);
+		// The source keeps its own.
+		expect((await originsOf(user, "d1", "src", ["m1", "m2"])).size).toBe(2);
+		// Copying again changes nothing.
+		await copySessionOrigins(user, "d1", "src", "fork");
+		expect(await collections.codeMessageOrigins.countDocuments({ userId: user })).toBe(5);
 	});
 
 	it("go with the session", async () => {

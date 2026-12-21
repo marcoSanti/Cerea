@@ -694,6 +694,57 @@ describe("the session's context for the reviewer (ADR 0156)", () => {
 		expect(args.fields.command).toBe("npm test");
 	});
 
+	it("a sub-agent's ask: the user's words come from the root session, the calls from the child", async () => {
+		const h = harness();
+		withContext(h);
+		const base = h.deps.link("d1");
+		const msg = (id: string, role: "user" | "assistant", text: string, cmid?: string) => ({
+			message: {
+				id,
+				role,
+				createdAt: "2026-12-01T08:00:00Z",
+				...(cmid ? { clientMessageId: cmid } : {}),
+			},
+			parts: [{ id: `p${id}`, messageId: id, role, type: "text" as const, text }],
+		});
+		const snapshot = (messages: unknown[]) => ({
+			epoch: "e",
+			seq: 1,
+			snapshot: {
+				messages,
+				permissions: [],
+				status: "idle" as const,
+				usage: null,
+				todos: [],
+			},
+		});
+		const asked: string[] = [];
+		h.deps.link = () => ({
+			...base,
+			sessionGet: async (a: { sessionId: string }) => ({
+				session: { ...(await base.sessionGet(a)).session, rootId: "root" },
+			}),
+			sessionSync: (async (a: { sessionId: string }) => {
+				asked.push(a.sessionId);
+				return a.sessionId === "root"
+					? snapshot([msg("u1", "user", "run the tests and fix failures", "c1")])
+					: snapshot([msg("k1", "user", "Please run the unit tests", "ck1")]);
+			}) as never,
+			sessionHistory: (async () => ({ messages: [], hasMore: false })) as never,
+		});
+		const env = ask();
+		env.sessionId = "kid";
+		env.rootSessionId = "root";
+		if (env.event.kind === "permission.asked") env.event.request.sessionId = "kid";
+		await run(h, env);
+		const args = h.call.mock.calls[0][0];
+		expect(asked.sort()).toEqual(["kid", "root"]);
+		expect(args.context.userWords).toContain("run the tests and fix failures");
+		expect(args.context.userWords).not.toContain("Please run the unit tests");
+		expect(args.context.modelPrompts).toContain("the delegating agent");
+		expect(args.context.modelPrompts).toContain("Please run the unit tests");
+	});
+
 	it("no context deps: the call carries no context, as before", async () => {
 		const h = harness();
 		await run(h);

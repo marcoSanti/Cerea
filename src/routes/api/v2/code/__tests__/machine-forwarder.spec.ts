@@ -1599,6 +1599,18 @@ describe("the handoff route (parity plan §4.2(a))", () => {
 			return {};
 		});
 
+		// What the user typed in the source session before the fork.
+		await collections.codeMessageOrigins.insertMany([
+			{
+				_id: new ObjectId(),
+				userId: user.user._id,
+				deviceId,
+				sessionId: source.id,
+				clientMessageId: "inherited-1",
+				origin: "typed",
+				at: new Date(),
+			},
+		]);
 		const res = await forwarder(
 			forwarderPOST,
 			`/api/v2/code/v1/agents/${source.id}/handoff?device=${deviceId}`,
@@ -1623,9 +1635,23 @@ describe("the handoff route (parity plan §4.2(a))", () => {
 			{ sessionId: "forked-1", text: "carry on", clientMessageId: expect.any(String) },
 		]);
 		// The fork's prompt is typed by the user and recorded under the id the machine got (ADR 0156).
-		expect(await originRows()).toMatchObject([
-			{ sessionId: "forked-1", clientMessageId: prompts[0].clientMessageId, origin: "typed" },
-		]);
+		const rows = await originRows();
+		expect(rows).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({
+					sessionId: "forked-1",
+					clientMessageId: prompts[0].clientMessageId,
+					origin: "typed",
+				}),
+				// The fork's inherited typed message keeps its provenance under the fork's id.
+				expect.objectContaining({
+					sessionId: "forked-1",
+					clientMessageId: "inherited-1",
+					origin: "typed",
+				}),
+				expect.objectContaining({ sessionId: source.id, clientMessageId: "inherited-1" }),
+			])
+		);
 
 		machine.close();
 	});
@@ -2191,7 +2217,7 @@ describe("the slash commands' forwarder rows", () => {
 		machine.close();
 	});
 
-	it("records the user's `/name arguments` as typed (ADR 0156)", async () => {
+	it("records a slash command as its own origin, `command`, not `typed` (ADR 0156)", async () => {
 		const { machine, deviceId, agentId } = await machineWithCommands();
 		const sent: Array<{ clientMessageId?: string }> = [];
 		machine.onOp("session.command", (args: { clientMessageId?: string }) => {
@@ -2205,7 +2231,7 @@ describe("the slash commands' forwarder rows", () => {
 		});
 		expect(sent[0].clientMessageId).toBe("cmd-1");
 		expect(await originRows()).toMatchObject([
-			{ sessionId: agentId, clientMessageId: "cmd-1", origin: "typed" },
+			{ sessionId: agentId, clientMessageId: "cmd-1", origin: "command" },
 		]);
 		machine.close();
 	});

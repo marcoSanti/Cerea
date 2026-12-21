@@ -581,6 +581,22 @@ describe("who wrote the prompt (ADR 0156)", () => {
 		expect(rows[0].conversationId?.toString()).toBe(conversationId.toString());
 	});
 
+	it("both record the chat's own message, the turn that called the tool", async () => {
+		await runAgentSessionTool(
+			AGENT_START_TOOL_NAME,
+			{ deviceId, workspaceId: "ws1", prompt: "Fix the test" },
+			{ ...ctx(), messageId: "asst-42" }
+		);
+		const session = addSession(machine, { permissionMode: "allow", modeId: "build" });
+		await runAgentSessionTool(
+			AGENT_SEND_TOOL_NAME,
+			{ deviceId, sessionId: session.id, prompt: "Now add tests" },
+			{ ...ctx(), messageId: "asst-43" }
+		);
+		const rows = await origins();
+		expect(rows.map((r) => r.chatMessageId).sort()).toEqual(["asst-42", "asst-43"]);
+	});
+
 	it("records nothing for a send that was refused", async () => {
 		const working = addSession(machine, { status: "busy" });
 		await run(AGENT_SEND_TOOL_NAME, { deviceId, sessionId: working.id, prompt: "x" });

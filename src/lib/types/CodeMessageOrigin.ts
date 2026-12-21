@@ -6,12 +6,14 @@ import type { User } from "./User";
  * the machine echoes on the user message it creates. Never the text: only which kind of sender it
  * was, so the reviewer of that session can tell the user's own words from a model's.
  *
- * - `typed`: the user in the composer, a fork or handoff prompt, or a slash command they ran.
+ * - `typed`: the user in the composer, or a fork or handoff prompt.
+ * - `command`: a slash command the user ran. Only its `/name arguments` is theirs, and only when the
+ *   machine marked the message as a command; the expanded template never is.
  * - `schedule`: a schedule's run, whose current prompt a person wrote.
  * - `schedule-model`: a schedule's run whose prompt the chat assistant or an agent wrote (`writer`).
  * - `chat`: the chat model, through `agent_start` or `agent_send` (`conversationId` when known).
  */
-export type PromptOrigin = "typed" | "schedule" | "schedule-model" | "chat";
+export type PromptOrigin = "typed" | "command" | "schedule" | "schedule-model" | "chat";
 
 export interface CodeMessageOriginRow {
 	_id: ObjectId;
@@ -24,5 +26,7 @@ export interface CodeMessageOriginRow {
 	writer?: "chat" | "agent";
 	/** The chat behind a `chat` prompt. */
 	conversationId?: ObjectId;
+	/** The chat's own message (the turn that called `agent_start` or `agent_send`), when known. */
+	chatMessageId?: string;
 	at: Date;
 }

@@ -167,6 +167,19 @@ describe("the frame with the run's context (ADR 0156)", () => {
 		expect(t).not.toContain("earlier_calls");
 		expect(t).not.toContain("prompts_written_by_models");
 	});
+	it("tells apart user messages that could not be identified from none that matched", () => {
+		const base = { userWords: null, targets: null, agentDid: null, modelPrompts: null };
+		const none = inputText(f, base);
+		const unread = inputText(f, { ...base, userWordsUnread: true });
+		expect(none).toContain("none of the messages on this branch are marked as written by the user");
+		expect(none).not.toContain("could not be identified in time");
+		expect(unread).toContain("The user's messages could not be identified in time");
+		expect(unread).not.toContain("none of the messages on this branch");
+		// With words, the flag changes nothing.
+		const words = inputText(f, { ...base, userWords: "[2026-12-01] hi", userWordsUnread: true });
+		expect(words).toContain("[2026-12-01] hi");
+		expect(words).not.toContain("could not be identified in time");
+	});
 	it("neutralises fence markers in the user's words and everywhere else", () => {
 		const t = inputText(f, {
 			...ctx,

@@ -86,6 +86,22 @@ describe("a chat's current branch", () => {
 		]);
 	});
 
+	it("ends at the chat's own turn when one is given, not at the newest message", async () => {
+		const id = await seed();
+		// The turn that called the tool sat on the old branch; the user edited later.
+		expect((await branchMessagesOf(user, id, "a1")).map((m) => m.text)).toEqual(["first try"]);
+		expect((await branchMessagesOf(user, id, "u2")).map((m) => m.text)).toEqual([
+			"first try",
+			"old branch words",
+		]);
+		// A turn that is no longer there falls back to the newest message.
+		expect((await branchMessagesOf(user, id, "gone")).map((m) => m.text)).toEqual([
+			"first try",
+			"wake header",
+			"current words",
+		]);
+	});
+
 	it("is empty for another user's conversation or one that is gone", async () => {
 		const id = await seed();
 		expect(await branchMessagesOf(new ObjectId(), id)).toEqual([]);
@@ -102,7 +118,7 @@ describe("the chat of a session", () => {
 			origin: "chat",
 			conversationId: recorded,
 		});
-		expect(await realContextStore.chatOf(user, "d1", "s1")).toEqual(recorded);
+		expect(await realContextStore.chatOf(user, "d1", "s1")).toEqual({ conversationId: recorded });
 		await collections.agentSessionChats.insertOne({
 			userId: user,
 			deviceId: "d1",
@@ -115,7 +131,17 @@ describe("the chat of a session", () => {
 			createdAt: new Date(),
 			updatedAt: new Date(),
 		} as never);
-		expect(await realContextStore.chatOf(user, "d1", "s1")).toEqual(noted);
+		expect(await realContextStore.chatOf(user, "d1", "s1")).toEqual({ conversationId: noted });
+		// The recorded turn goes with the chat it belongs to, and only with that chat.
+		await recordPromptOrigin({ userId: user, deviceId: "d1", sessionId: "s1" }, "m2", {
+			origin: "chat",
+			conversationId: noted,
+			chatMessageId: "asst-9",
+		});
+		expect(await realContextStore.chatOf(user, "d1", "s1")).toEqual({
+			conversationId: noted,
+			messageId: "asst-9",
+		});
 		// Another user's session id never matches.
 		expect(await realContextStore.chatOf(new ObjectId(), "d1", "s1")).toBeNull();
 	});

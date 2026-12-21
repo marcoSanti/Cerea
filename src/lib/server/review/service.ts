@@ -135,6 +135,8 @@ interface SessionFacts {
 	autoClasses?: Record<string, string>;
 	title: string;
 	workspaceId: string;
+	/** The top-level ancestor; another session than this one for a sub-agent. */
+	rootId?: string;
 }
 
 // -- in-process state: lost on restart, which is acceptable and said --------------------------
@@ -405,6 +407,10 @@ async function judge(ctx: Ctx): Promise<Verdict> {
 					userId: ctx.userId,
 					deviceId,
 					sessionId: request.sessionId || ctx.envelope.sessionId,
+					// A sub-agent's ask: the user's words are its root session's (ADR 0156).
+					...(ctx.session.rootId || ctx.envelope.rootSessionId
+						? { rootSessionId: ctx.session.rootId || ctx.envelope.rootSessionId }
+						: {}),
 					request,
 					...(t.command ? { command: t.command } : {}),
 					...(t.path ? { path: t.path } : {}),
