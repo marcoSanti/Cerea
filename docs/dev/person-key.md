@@ -6,13 +6,12 @@ code does and what the upgrade needs; the reasons are in the ADR.
 ## State of the change
 
 The migration and its window machinery are built and tested, and **switched off in code**:
-`PERSON_KEY_MIGRATION_ENABLED` in `src/lib/server/identity/personKey.ts` is `false`. The
-application is only **partly retyped** (ADR 0161 step 1). What is done is listed below, and what is
-left under "Not done yet". Running the migration before the rest is done would orphan the rows of the
-collections not done yet, so with the constant false the runner entry returns at once, the window
-never opens, merges are not paused, and `ownerKeysFor` answers the owner as given (an `ObjectId`
-alone). **The change that finishes the retype is the one that flips the constant.** Specs flip it
-with `setPersonKeyMigrationEnabledForTests`.
+`PERSON_KEY_MIGRATION_ENABLED` in `src/lib/server/identity/personKey.ts` is `false`. The application
+is **retyped** (ADR 0161 step 1): the collections of `personKeyPlan.ts` are read under both keys and
+written under the write key. What to deal with before the constant is flipped is under "Not done
+yet". With the constant false the runner entry returns at once, the window never opens, merges are
+not paused, and `ownerKeysFor` answers the owner as given (an `ObjectId` alone). Specs flip it with
+`setPersonKeyMigrationEnabledForTests`.
 
 **Retyped to `OwnerKey` (`ObjectId | PersonId`, `src/lib/types/OwnerKey.ts`), reading both keys:**
 
@@ -22,7 +21,17 @@ with `setPersonKeyMigrationEnabledForTests`.
 - `sharedArtifacts.ownerId`: the owner's own-share paths (`listOwnShares`, `updateShare`,
   `revokeShare`, `createAgentShare`, the artifact prune route) and the links of agent files;
 - `toolRuns` (and its GridFS files, found by `toolRunTags`) and `agentSessionChats`;
-- the machine hello's `codeDevices` lookup, which reads either key;
+- `codeDevices` (listing, pairing confirmation, revocation, the machine hello, the browser and
+  connector machine choices); a request arriving over a machine's link acts as
+  `userIdOfOwner(device.userId)`;
+- `settings` (`settingsStore.ts`), `customModels`, `skills`, `memories`, the connector collections
+  (`mcpConnectors`, `mcpTokens`, `connectorSwitches`, `codeSessionConnectors`, `codeReviewMarks`);
+- the cloud, audit, pairing and relay collections; the schedule, push and review collections and
+  `codeExecutionOutputs`;
+- the live-inference rows that name a user (`generations`, `turnStates`, `liveDocuments`,
+  `webFetchCache`, `parkedCalls`, `subAgentRuns`, `mcpElicitations.userId`), `messageEvents`, the
+  two OAuth pending collections, `withheldDownloadTokens` and the retired collections. A resumed
+  turn or helper acts as `userIdOfOwner(row.userId)`;
 - `conversations`: every read and write by user, the message search, the anonymous claim at
   login, project chat ownership, erasure's conversation ids, and its erase, merge and preview
   entries;
@@ -49,10 +58,14 @@ names the key the blob was found under. **Two blob reads that were single-key ar
 agent artifact download route (`api/v2/code/artifacts/[id]/[sha256]`) and a public link's file
 download (`s/[token]/file/[...name]`), both through `findOwnedBlob`.
 
-**`codeDevices` writes are not retyped:** a machine's row stays keyed by `users._id`. Code that holds
-a person key and needs the machine (`deviceIsUsable` in the agent-session sweep, `agentLabel`) looks
-it up under `deviceOwnerKeys` (the owner's keys and the user id behind them). When the owner maps to
-no user, the sweep keeps the copies instead of deleting them.
+**Rows under a unique key that holds the owner** are read and written through
+`identity/ownedRow.ts` (`findOwnedRow`, `writeOwnedRow`): the row under the write key is preferred
+and a duplicate key is retried. An update by `_id` does not re-key its row; that is left to the
+migration. A `codeDevices` row is looked up under `deviceOwnerKeys` where the caller holds a person
+key (`deviceIsUsable`, `agentLabel`).
+
+`planCoverage.spec.ts` walks the plan and merges each collection under both keys; it lists the
+targets a merge does not move.
 
 **Conversations, specifically.**
 
@@ -139,21 +152,17 @@ no user, the sweep keeps the copies instead of deleting them.
 
 ## Not done yet (ADR 0161 steps 1 and 5, decision 2)
 
-**Do not flip `PERSON_KEY_MIGRATION_ENABLED` before the first item is done.**
+**Do not flip `PERSON_KEY_MIGRATION_ENABLED` before the items below are dealt with.**
 
-- **The rest of the retype to `PersonId` and the dual-key read/write paths.** Still `ObjectId` only:
-  every other entry of `personKeyPlan.ts` not listed under "State of the change", among them
-  `customModels`, `skills`, `memories`, the connector collections, `codeDevices` writes, the cloud,
-  relay and schedule collections, `settings`, the live-inference rows and the retired ones. A link's
-  public view and the conversation-side share code still resolve the owner as a Cerea user id
-  (`userIdOfOwner`: the gateway outcome caches are keyed by it). The orphan sweeps were searched
+- A link's public view and the conversation-side share code still resolve the owner as a Cerea user
+  id (`userIdOfOwner`: the gateway outcome caches are keyed by it). The orphan sweeps were searched
   for comparisons of an owner with `users._id`: none is left beyond `sweepOrphanToolRuns`, which
   uses `existingOwnerKeys`. A new one must use it too.
-- **Rows under both keys for one unique key.** Writes that could re-key an old-key row onto a key a
-  row already holds now prefer the row under the write key and fold or retry on E11000
-  (`registerVersion`, `deleteVersions`, `reserveScopeUsage`, `rememberChat`); the old-key row is left
-  for the migration's collision rule. The other collections' window-time writes (decision 5) are not
-  done with the rest of the retype.
+- **Rows under both keys for one unique key.** A write prefers the row under the write key and
+  folds or retries on E11000; the old-key row is left for the migration's collision rule.
+- A merge does not move `codeRelayTickets.approvedBy` or
+  `knowledgeDocuments.assistantAdded.userId` (attribution only; nothing reads who). The owner stored
+  inside an elicitation's `pending` is not in the plan: it is the account id a resume acts as.
 - `personAliases` and turning `mergeChatUsers` into alias writing (the merge still moves rows
   between `ObjectId`s, and `mergeFileRegistry` takes the stray and the target as given). The retyped
   entries' merges match the stray under both keys and move rows to the target's write key, but

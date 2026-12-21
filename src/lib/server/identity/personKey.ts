@@ -257,8 +257,8 @@ export async function userIdOfOwner(owner: OwnerKey): Promise<ObjectId | null> {
 
 /**
  * The keys a `codeDevices` row of this owner may carry: every key of the owner's rows (`ownerKeysFor`)
- * and the Cerea user id behind it. `codeDevices` writes are not retyped (a machine's row stays keyed
- * by `users._id`), so a device is found by the `ObjectId` even when the owner is a person key.
+ * and the Cerea user id behind it. A machine's row may still be keyed by `users._id` (written before
+ * the re-key, or not yet rewritten), so it is found even when the owner is a person key.
  */
 export async function deviceOwnerKeys(owner: OwnerKey): Promise<OwnerKey[]> {
 	const keys = await ownerKeysFor(owner);

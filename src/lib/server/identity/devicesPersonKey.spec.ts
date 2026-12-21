@@ -11,6 +11,16 @@ vi.mock("#lib/server/identity/gatewayLogin.ts", async (original) => ({
 	isGatewayPreset: () => true,
 }));
 
+vi.mock("#lib/server/codeDevices.ts", async (original) => ({
+	...(await original<typeof import("#lib/server/codeDevices.ts")>()),
+	requireCodeAgents: vi.fn(async () => {}),
+}));
+vi.mock("#lib/server/code/machines.ts", async (original) => ({
+	...(await original<typeof import("#lib/server/code/machines.ts")>()),
+	dropMachineConnection: vi.fn(),
+	notifyDevicePaired: vi.fn(),
+}));
+
 const dbm = await import("#lib/server/database.ts");
 const { indexesReady } = await import("./restPersonKey.indexes.ts");
 const h = await import("./restPersonKey.testHelpers.ts");
@@ -21,6 +31,7 @@ const userKeys = await import("#lib/server/mcp/userKeys.ts");
 const connectors = await import("#lib/server/mcp/connectors.ts");
 const marks = await import("#lib/server/code/reviewMarks.ts");
 const lists = await import("#lib/server/code/sessionConnectors.ts");
+const route = await import("../../../routes/api/v2/code/devices/+server.ts");
 
 type Person = import("./restPersonKey.testHelpers.ts").Person;
 let a: Person;
@@ -89,6 +100,29 @@ describe("codeDevices", () => {
 		await choice.setDefaultDevice(a._id, keyed.toString());
 		const defaults = await dbm.collections.codeDevices.find({ browserDefault: true }).toArray();
 		expect(defaults.map((d) => d.name)).toEqual(["keyed"]);
+	});
+
+	it("confirms and revokes a machine stored under either key, only for its owner", async () => {
+		await h.enableRekey();
+		const call = (method: "PATCH" | "DELETE", user: Person, id: ObjectId) =>
+			route[method]({
+				locals: h.localsOf(user),
+				url: new URL(`http://localhost/api/v2/code/devices?id=${id}`),
+				request: new Request("http://localhost/x", {
+					method: "PATCH",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify({ action: "confirm" }),
+				}),
+			} as never);
+		for (const key of [a._id, a.gatewayUserId]) {
+			const id = await seedDevice(key, String(key));
+			await dbm.collections.codeDevices.updateOne({ _id: id }, { $set: { status: "pending" } });
+			await expect(call("PATCH", b, id)).rejects.toMatchObject({ status: 404 });
+			await expect(call("DELETE", b, id)).rejects.toMatchObject({ status: 404 });
+			expect((await call("PATCH", a, id)).status).toBe(200);
+			expect((await call("DELETE", a, id)).status).toBe(200);
+			expect((await dbm.collections.codeDevices.findOne({ _id: id }))?.status).toBe("revoked");
+		}
 	});
 
 	it("erases, counts and merges both keys", async () => {
