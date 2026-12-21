@@ -23,6 +23,7 @@ import {
 	serverExecutionConfigured,
 } from "#lib/server/codeExecution/backend.ts";
 import { getChatToolAutoConfig, secondOptionOf } from "#lib/server/review/chatTools.ts";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 export const GET: RequestHandler = async ({ locals }) => {
 	// Mirror the title-generation resolution (generateFromDefaultEndpoint): the
@@ -30,8 +31,8 @@ export const GET: RequestHandler = async ({ locals }) => {
 	// reported id stays correct when TASK_MODEL changes via the config manager.
 	// With LLM_SUMMARIZATION off, titles never invoke a model, so report none.
 	let taskModelId: string | null = null;
-	const configuredTaskModel = config.TASK_MODEL;
-	if (config.LLM_SUMMARIZATION === "true" && configuredTaskModel?.trim()) {
+	const configuredTaskModel = appConfig.TASK_MODEL;
+	if (appConfig.LLM_SUMMARIZATION && configuredTaskModel?.trim()) {
 		try {
 			const { models, taskModel } = await import("#lib/server/models.ts");
 			taskModelId = (models.find((m) => m.id === configuredTaskModel) ?? taskModel)?.id ?? null;

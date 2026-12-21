@@ -14,7 +14,7 @@
  * ADR 0062 says it must not do.
  */
 
-import { config } from "#lib/server/config.ts";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 export class GatewayCallFailed extends Error {
 	constructor(
@@ -50,10 +50,10 @@ export interface CallOptions {
 }
 
 function base(): string {
-	if (!config.OPENAI_BASE_URL) {
+	if (!appConfig.OPENAI_BASE_URL) {
 		throw new GatewayCallFailed(503, "The service behind this is not set up.");
 	}
-	return config.OPENAI_BASE_URL.replace(/\/$/, "");
+	return appConfig.OPENAI_BASE_URL.replace(/\/$/, "");
 }
 
 async function call<T>(

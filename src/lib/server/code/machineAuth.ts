@@ -39,6 +39,7 @@ import { logger } from "#lib/server/logger.ts";
 import { forwardedHeaders } from "#lib/server/oidcBackchannel.ts";
 import { me, type GatewayIdentityOptions } from "#lib/server/identity/gatewayIdentity.ts";
 import { isGatewayPreset } from "#lib/server/identity/gatewayLogin.ts";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 function normalizeIssuer(raw: string): string {
 	return raw.trim().replace(/\/+$/, "");
@@ -503,7 +504,7 @@ export async function resolveMachineUser(
 	const hit = meCache.get(cacheKey);
 	if (hit && now - hit.at < ME_CACHE_TTL_MS) return hit.result;
 
-	const result = await me(token, options ?? { baseUrl: config.OPENAI_BASE_URL ?? "" });
+	const result = await me(token, options ?? { baseUrl: appConfig.OPENAI_BASE_URL ?? "" });
 	let resolution: MachineUserResolution;
 	if (!result.ok) {
 		if (result.refused) {

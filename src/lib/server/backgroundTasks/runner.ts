@@ -58,6 +58,7 @@ import {
 	saveThread,
 	takePending,
 } from "./store";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 export const TASK_SYSTEM_PROMPT = [
 	"You are a sub-agent working in the background for another assistant, which is talking with a user. You cannot see their conversation: the task below is everything you know, and you cannot ask questions.",
@@ -250,7 +251,7 @@ async function executeRun(task: BackgroundTask, runId: string, env: RunEnv): Pro
 		// (the turn gave it back), it takes its own (ADR 0144).
 		const ownDeps: NestedAgentDeps = { ...deps, browserLeases: undefined };
 		const runDeps: NestedAgentDeps =
-			access.ok && access.token && config.USE_USER_TOKEN === "true"
+			access.ok && access.token && appConfig.USE_USER_TOKEN
 				? {
 						...ownDeps,
 						requestHeaders: { ...deps.requestHeaders, Authorization: `Bearer ${access.token}` },

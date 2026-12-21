@@ -11,7 +11,6 @@ import type {
 	ChatCompletionCreateParamsStreaming,
 } from "openai/resources/chat/completions";
 import { buildPrompt } from "#lib/buildPrompt.ts";
-import { config } from "#lib/server/config.ts";
 import { billToHeader } from "#lib/server/billTo.ts";
 import { redactionRequestHeaders } from "#lib/server/turnStats.ts";
 import { turnTagHeader } from "#lib/server/turnCost.ts";
@@ -32,6 +31,7 @@ import {
 	streamIdleTimeoutMs,
 	withIdleTimeout,
 } from "#lib/server/textGeneration/utils/idleTimeout.ts";
+import { appConfig } from "#lib/server/appConfig.ts";
 // uuid import removed (no tool call ids)
 
 export const endpointOAIParametersSchema = z.object({
@@ -39,7 +39,7 @@ export const endpointOAIParametersSchema = z.object({
 	model: z.any().optional(),
 	type: z.literal("openai"),
 	baseURL: z.string().url().default("https://api.openai.com/v1"),
-	apiKey: z.string().default(config.OPENAI_API_KEY || "sk-"),
+	apiKey: z.string().default(appConfig.OPENAI_API_KEY || "sk-"),
 	completion: z
 		.union([z.literal("completions"), z.literal("chat_completions")])
 		.default("chat_completions"),
@@ -168,7 +168,7 @@ export async function endpointOai(
 				body: { ...body, ...extraBody },
 				headers: {
 					"ChatUI-Conversation-ID": conversationId?.toString() ?? "",
-					...(config.USE_USER_TOKEN === "true" && locals?.token
+					...(appConfig.USE_USER_TOKEN && locals?.token
 						? { Authorization: `Bearer ${locals.token}` }
 						: {}),
 					// Which group pays, when the person chose one (ADR 0061).
@@ -280,7 +280,7 @@ export async function endpointOai(
 						body: { ...body, ...extraBody },
 						headers: {
 							"ChatUI-Conversation-ID": conversationId?.toString() ?? "",
-							...(config.USE_USER_TOKEN === "true" && locals?.token
+							...(appConfig.USE_USER_TOKEN && locals?.token
 								? { Authorization: `Bearer ${locals.token}` }
 								: {}),
 							// Which group pays, when the person chose one (ADR 0061).
@@ -302,7 +302,7 @@ export async function endpointOai(
 						body: { ...body, ...extraBody },
 						headers: {
 							"ChatUI-Conversation-ID": conversationId?.toString() ?? "",
-							...(config.USE_USER_TOKEN === "true" && locals?.token
+							...(appConfig.USE_USER_TOKEN && locals?.token
 								? { Authorization: `Bearer ${locals.token}` }
 								: {}),
 							// Which group pays, when the person chose one (ADR 0061).

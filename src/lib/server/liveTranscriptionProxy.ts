@@ -33,6 +33,7 @@ import {
 	LIVE_MAX_SESSION_MS,
 	LIVE_TRANSCRIBE_PATH,
 } from "#lib/types/liveTranscription.ts";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 /** Audio the browser may be ahead of real time by, and how fast it may stream on average. */
 const BURST_SECONDS = 6;
@@ -103,7 +104,7 @@ function originAllowed(req: IncomingMessage): boolean {
  * required: the gateway decides access and quota on it before it accepts the socket.
  */
 function upstreamUrl(model: string): string | null {
-	const root = config.OPENAI_BASE_URL?.trim().replace(/\/+$/, "");
+	const root = appConfig.OPENAI_BASE_URL?.trim().replace(/\/+$/, "");
 	if (!root) return null;
 	return `${root.replace(/^http/i, "ws")}/realtime?intent=transcription&model=${encodeURIComponent(model)}`;
 }

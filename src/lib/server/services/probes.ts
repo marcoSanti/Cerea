@@ -42,6 +42,7 @@ import { isMachineOnline } from "#lib/server/code/machines.ts";
 import { galopinNeedsUpgrade } from "#lib/galopinUpgrade.ts";
 import { GALOPIN_LAST_CHANGED } from "#lib/utils/appVersion.ts";
 import { shortParam, type ProbeResult } from "./types";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 export interface Card {
 	id: string;
@@ -103,11 +104,11 @@ export interface GatewayHealth extends ProbeResult {
 
 /** The gateway's origin: the `/v1` base without `/v1`, where `/readyz` lives. */
 function gatewayOrigin(): string {
-	return trimSlash(config.OPENAI_BASE_URL ?? "").replace(/\/v1$/, "");
+	return trimSlash(appConfig.OPENAI_BASE_URL ?? "").replace(/\/v1$/, "");
 }
 
 export async function probeGateway(token: string | undefined): Promise<GatewayHealth> {
-	if (!config.OPENAI_BASE_URL) return { ...off(), version: null };
+	if (!appConfig.OPENAI_BASE_URL) return { ...off(), version: null };
 	let answer: Answer | null = null;
 	try {
 		answer = await get(`${gatewayOrigin()}/readyz`);
@@ -117,7 +118,7 @@ export async function probeGateway(token: string | undefined): Promise<GatewayHe
 	const version =
 		shortParam(field(answer?.body, "version")) ??
 		shortParam(answer?.headers.get("x-pystino-version")) ??
-		shortParam(config.PYSTINO_VERSION) ??
+		shortParam(appConfig.PYSTINO_VERSION) ??
 		null;
 	const status = field(answer?.body, "status");
 	if (answer && (answer.status === 200 || answer.status === 503) && typeof status === "string") {
@@ -130,7 +131,7 @@ export async function probeGateway(token: string | undefined): Promise<GatewayHe
 	// ask the one route that always is, as the signed-in administrator.
 	if (token) {
 		try {
-			const me = await get(trimSlash(config.OPENAI_BASE_URL) + "/me", {
+			const me = await get(trimSlash(appConfig.OPENAI_BASE_URL) + "/me", {
 				authorization: `Bearer ${token}`,
 			});
 			if (me.status === 200) return { health: "ok", note: "gateway_ok", version };
@@ -144,10 +145,10 @@ export async function probeGateway(token: string | undefined): Promise<GatewayHe
 // -- the model catalogue ---------------------------------------------------------
 
 export async function fetchCatalogue(token: string | undefined): Promise<Card[] | null> {
-	if (!token || !config.OPENAI_BASE_URL) return null;
+	if (!token || !appConfig.OPENAI_BASE_URL) return null;
 	try {
 		const answer = await get(
-			`${trimSlash(config.OPENAI_BASE_URL)}/models?include=chat,embedding,image,ocr,transcription,search`,
+			`${trimSlash(appConfig.OPENAI_BASE_URL)}/models?include=chat,embedding,image,ocr,transcription,search`,
 			{ authorization: `Bearer ${token}` }
 		);
 		if (answer.status !== 200) return null;

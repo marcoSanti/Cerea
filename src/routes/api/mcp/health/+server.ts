@@ -21,6 +21,7 @@ import type { RequestHandler } from "./$types";
 import { isValidUrl } from "#lib/server/urlSafety.ts";
 import { listTools } from "#lib/server/mcp/health.ts";
 import { isStrictHfMcpLogin, hasNonEmptyToken, isExaMcpServer } from "#lib/server/mcp/hf.ts";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 interface HealthCheckRequest {
 	url: string;
@@ -44,7 +45,7 @@ function json(body: HealthCheckResponse, status: number): Response {
 /** Exa takes its key in the URL rather than a header. Best effort. */
 function withExaKey(url: string): string {
 	try {
-		const key = config.EXA_API_KEY;
+		const key = appConfig.EXA_API_KEY;
 		if (!isExaMcpServer(url) || !hasNonEmptyToken(key)) return url;
 		const parsed = new URL(url);
 		if (parsed.searchParams.has("exaApiKey")) return url;

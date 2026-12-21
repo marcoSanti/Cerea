@@ -18,6 +18,7 @@ import { env } from "$env/dynamic/private";
 import { base } from "#lib/utils/base.ts";
 import { config } from "#lib/server/config.ts";
 import { cloudSettings } from "#lib/server/sandbox/cloudBoot.ts";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 /** The operator's switch: `CLOUD_ENVIRONMENTS` local or remote with a manager address and token (or the pre-0134 SANDBOX_MACHINES_ENABLED on a working SANDBOX manager). */
 export function machinesDeployed(): boolean {
@@ -56,7 +57,7 @@ export function cloudGatewayUrl(): string {
 	const raw =
 		trimUrl(env.CLOUD_ENV_GATEWAY_URL) ||
 		trimUrl(config.CODE_GATEWAY_ORIGIN) ||
-		trimUrl(config.OPENAI_BASE_URL);
+		trimUrl(appConfig.OPENAI_BASE_URL);
 	if (!raw) return "";
 	return /\/v1$/.test(raw) ? raw : `${raw}/v1`;
 }
