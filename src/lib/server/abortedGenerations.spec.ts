@@ -217,6 +217,38 @@ describe("AbortedGenerations", { concurrent: false }, () => {
 			expect(tracker.getAbortTime(conversationId.toString())).toEqual(at);
 		});
 
+		it("ring during inflight look: reads once more after it finishes", async () => {
+			const mine = bus(true);
+			const tracker = new AbortedGenerations({ bus: mine.b, pollMs: 3_600_000 });
+			made.push(tracker);
+			await tracker.poll();
+			const conversationId = new ObjectId();
+			const at = new Date();
+			// Hold the next read open: it has already "read" an empty collection when the row lands.
+			const real = collections.abortedGenerations.find.bind(collections.abortedGenerations);
+			let release!: () => void;
+			const gate = new Promise<void>((r) => (release = r));
+			let calls = 0;
+			vi.spyOn(collections.abortedGenerations, "find").mockImplementation(((...args: unknown[]) => {
+				calls++;
+				const cursor = (real as (...a: unknown[]) => { toArray(): Promise<unknown[]> })(...args);
+				if (calls > 1) return cursor;
+				return { toArray: async () => (await gate, []) };
+			}) as never);
+			const first = tracker.poll();
+			await collections.abortedGenerations.insertOne({
+				_id: new ObjectId(),
+				conversationId,
+				createdAt: at,
+				updatedAt: at,
+			});
+			mine.b.publish(ABORT_CHANNEL); // rings while the first read is in flight
+			release();
+			await first;
+			expect(calls).toBe(2);
+			expect(tracker.getAbortTime(conversationId.toString())).toEqual(at);
+		});
+
 		it("polls every 500 ms without Valkey and every 5 s with it", async () => {
 			vi.useFakeTimers();
 			try {

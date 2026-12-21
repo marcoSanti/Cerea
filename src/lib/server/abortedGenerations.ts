@@ -59,6 +59,8 @@ export class AbortedGenerations {
 	private readonly noted = new Map<string, { at: Date; seq: number }>();
 	private seq = 0;
 	private inflight: Promise<void> | null = null;
+	/** A doorbell arrived during a look: read once more when it ends. */
+	private again = false;
 	private timer: ReturnType<typeof setTimeout> | undefined;
 	private stopped = false;
 	private readonly now: () => number;
@@ -73,6 +75,9 @@ export class AbortedGenerations {
 		// A stop rung from another process (or this one) is looked for now; the bus also
 		// calls this when Valkey goes up or down, which re-times the next poll.
 		this.unsubscribe = this.bus.subscribe(ABORT_CHANNEL, () => {
+			// A look already under way may have read before the write that rang: it reads once
+			// more when it ends, so the doorbell is never swallowed.
+			if (this.inflight) this.again = true;
 			void this.poll();
 			this.schedule();
 		});
@@ -126,9 +131,19 @@ export class AbortedGenerations {
 	/** One look at the collection. Public for tests; the interval calls it. */
 	public poll(): Promise<void> {
 		// A look already under way is the look: overlapping reads would only repeat it.
-		this.inflight ??= this.look().finally(() => {
-			this.inflight = null;
-		});
+		if (this.inflight) return this.inflight;
+		const run = async (): Promise<void> => {
+			try {
+				do {
+					this.again = false;
+					await this.look();
+				} while (this.again && !this.stopped);
+			} finally {
+				this.inflight = null;
+				this.again = false;
+			}
+		};
+		this.inflight = run();
 		return this.inflight;
 	}
 
