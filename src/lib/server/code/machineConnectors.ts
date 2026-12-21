@@ -11,12 +11,17 @@
  * opt-in stops working at once. The call is bounded in time and size, audited, and rate-limited
  * per machine. Whether a call needs the user's approval is the machine's decision (the `tools`
  * class, ADR 0107), made before the call is sent.
+ *
+ * A galopin with the `runTools` capability calls the same connectors on the run's MCP endpoint
+ * instead (ADR 0166 step 4, `agentRunTools.ts`); both ways go through `callConnector` below, so
+ * the limits, the audit row and the result's text are one and the same.
  */
 import { isConnectorsDevice } from "#lib/server/code/deviceMode.ts";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
 import { collections } from "#lib/server/database.ts";
 import { logger } from "#lib/server/logger.ts";
+import { decide } from "#lib/server/approval/decide.ts";
 import { recordCodeAuditRow } from "#lib/server/code/audit.ts";
 import { CallError } from "#lib/server/code/machineCallError.ts";
 import { connectorsNow, localAgentConnectorsNow } from "#lib/server/code/sessionConnectors.ts";
@@ -42,7 +47,7 @@ export const MAX_RESULT_CHARS = 200_000;
 export const MAX_CALLS_PER_MINUTE = 60;
 const MINUTE_MS = 60_000;
 
-const callArgs = z.object({
+export const connectorCallArgs = z.object({
 	connector: z.string().min(1).max(300),
 	tool: z.string().min(1).max(200),
 	arguments: z.record(z.string(), z.unknown()).optional(),
@@ -68,7 +73,7 @@ export function resetConnectorRate(): void {
 
 type ToolView = { name: string; description?: string; inputSchema?: Record<string, unknown> };
 
-async function listOne(c: TurnConnector): Promise<{
+export async function listOne(c: TurnConnector): Promise<{
 	id: string;
 	name: string;
 	summary: string;
@@ -93,15 +98,32 @@ async function listOne(c: TurnConnector): Promise<{
 	}
 }
 
-const fromLocalAgent = (ctx: Ctx) => ctx.frame.args?.source === LOCAL_AGENT_SOURCE;
+/** Who is calling: the machine's owner, on that machine, for one session. */
+export interface ConnectorCaller {
+	userId: ObjectId;
+	deviceId: string;
+	/** The calling session, as the audit row names it. */
+	sessionId: string;
+	/** The session whose opt-in applies (a subagent's is its root's). */
+	rootSessionId: string;
+	localAgent: boolean;
+}
 
-const connectorsFor = (ctx: Ctx) =>
-	fromLocalAgent(ctx)
-		? localAgentConnectorsNow(ctx.userId)
-		: connectorsNow(ctx.userId, ctx.deviceId, ctx.frame.rootSessionId);
+const callerOf = (ctx: Ctx): ConnectorCaller => ({
+	userId: ctx.userId,
+	deviceId: ctx.deviceId,
+	sessionId: ctx.frame.sessionId,
+	rootSessionId: ctx.frame.rootSessionId,
+	localAgent: ctx.frame.args?.source === LOCAL_AGENT_SOURCE,
+});
+
+export const connectorsFor = (caller: ConnectorCaller) =>
+	caller.localAgent
+		? localAgentConnectorsNow(caller.userId)
+		: connectorsNow(caller.userId, caller.deviceId, caller.rootSessionId);
 
 async function opList(ctx: Ctx) {
-	const now = await connectorsFor(ctx);
+	const now = await connectorsFor(callerOf(ctx));
 	return {
 		// One bad connector does not fail the list: it carries a note instead.
 		connectors: await Promise.all(now.cerea.map(listOne)),
@@ -147,7 +169,7 @@ function textOf(response: Awaited<ReturnType<typeof callMcpTool>>): string {
 }
 
 async function opCall(ctx: Ctx) {
-	const parsed = callArgs.safeParse(ctx.frame.args);
+	const parsed = connectorCallArgs.safeParse(ctx.frame.args);
 	if (!parsed.success) {
 		const issue = parsed.error.issues[0];
 		throw new CallError(
@@ -155,18 +177,35 @@ async function opCall(ctx: Ctx) {
 			`The arguments are not valid (${issue?.path.join(".")}): ${issue?.message}.`
 		);
 	}
-	const { connector: key, tool, arguments: args } = parsed.data;
-	const now = await connectorsFor(ctx);
+	return callConnector(callerOf(ctx), parsed.data);
+}
+
+/**
+ * One connector tool call, for either way in: the session's grant (connectors it opted in to,
+ * `decide()`'s `agentSession` row), the machine's rate, the connector, the call within its time
+ * bound, the text floor and the audit row. Throws `CallError`.
+ */
+export async function callConnector(
+	caller: ConnectorCaller,
+	{ connector: key, tool, arguments: args }: z.infer<typeof connectorCallArgs>
+): Promise<{ isError: boolean; text: string }> {
+	const now = await connectorsFor(caller);
 	const connector = now.cerea.find((c) => c.key === key);
-	if (!connector) {
+	const decision = decide(
+		"agentSession",
+		{ tool: `${connector?.name ?? key}:${tool}` },
+		{ policy: "manual" },
+		{ approved: connector !== undefined }
+	);
+	if (!connector || decision.outcome !== "run") {
 		throw new CallError(
 			"forbidden",
-			fromLocalAgent(ctx)
+			caller.localAgent
 				? "That connector is not switched on for local agents, or is not available to the user right now."
 				: "That connector is not switched on for this session, or is not available to the user right now. Use connector_list."
 		);
 	}
-	if (!underRate(ctx.deviceId)) {
+	if (!underRate(caller.deviceId)) {
 		throw new CallError(
 			"limit",
 			`Too many connector calls from this machine: at most ${MAX_CALLS_PER_MINUTE} a minute.`
@@ -191,11 +230,11 @@ async function opCall(ctx: Ctx) {
 			timeoutMs: CONNECTOR_CALL_TIMEOUT_MS,
 		});
 		const isError = response.isError === true || Boolean(response.inputRequired);
-		await audit(ctx, isError ? "error" : "ok", `${connector.name}: ${tool}`);
+		await audit(caller, isError ? "error" : "ok", `${connector.name}: ${tool}`);
 		return { isError, text: textOf(response) };
 	} catch (err) {
 		const failure = err instanceof CallError ? err : mapFailure(err, connector.name);
-		await audit(ctx, failure.code, `${connector.name}: ${tool}`);
+		await audit(caller, failure.code, `${connector.name}: ${tool}`);
 		throw failure;
 	}
 }
@@ -207,14 +246,14 @@ interface Ctx {
 }
 
 /** One row per call: which connector and tool, and the outcome. Never the arguments or the result. */
-async function audit(ctx: Ctx, outcome: string, name: string): Promise<void> {
-	await recordCodeAuditRow(ctx.userId, {
+async function audit(caller: ConnectorCaller, outcome: string, name: string): Promise<void> {
+	await recordCodeAuditRow(caller.userId, {
 		action: "connector.call",
-		deviceId: ctx.deviceId,
-		sessionId: ctx.frame.sessionId,
-		origin: fromLocalAgent(ctx) ? "local-agent" : "agent",
+		deviceId: caller.deviceId,
+		sessionId: caller.sessionId,
+		origin: caller.localAgent ? "local-agent" : "agent",
 		outcome,
-		name: (fromLocalAgent(ctx) ? `local agent: ${name}` : name).slice(0, 80),
+		name: (caller.localAgent ? `local agent: ${name}` : name).slice(0, 80),
 	});
 }
 

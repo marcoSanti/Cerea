@@ -7,6 +7,7 @@ import { resolveWorkspace } from "#lib/server/code/panel/lookup.ts";
 import { toSession } from "#lib/server/code/panel/mappers.ts";
 import { codeFallback, codeRoute } from "#lib/server/code/panel/route.ts";
 import { deleteAttachments } from "#lib/server/files/attachmentStore.ts";
+import { revokeRunTokens } from "#lib/server/runTools/runToken.ts";
 import { deleteScope } from "#lib/server/transfer/fileRegistry.ts";
 
 export const GET = codeRoute(agentsGet, async ({ link, device, params }) => {
@@ -23,6 +24,9 @@ export const GET = codeRoute(agentsGet, async ({ link, device, params }) => {
 export const DELETE = codeRoute(agentsDelete, async ({ link, device, deviceId, params }) => {
 	const sessionId = params.id;
 	await callOp(() => orAlreadyGone(link.sessionDelete({ sessionId })));
+	await revokeRunTokens(device.userId, { deviceId, sessionId }).catch((err) =>
+		logger.error({ err, sessionId }, "failed to revoke a deleted session's run tokens")
+	);
 	// The session is gone on the machine; what it was sent goes with it.
 	await deleteAttachments(codeAttachmentKey(device._id.toHexString(), sessionId)).catch((err) =>
 		logger.error({ err, sessionId }, "failed to delete a deleted session's attachments")

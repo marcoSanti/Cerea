@@ -77,7 +77,11 @@ import {
 import type { CodeDevice } from "#lib/types/CodeAgent.ts";
 import { resolveUpgradeOnHello } from "#lib/galopinUpgrade.ts";
 import { observeMachineEvent, safely } from "#lib/server/push/watch.ts";
-import { handleMachineCall, MACHINE_CALL_FEATURES } from "#lib/server/code/machineCalls.ts";
+import {
+	handleMachineCall,
+	MACHINE_CALL_FEATURES,
+	RUN_TOOLS_CALL_FEATURE,
+} from "#lib/server/code/machineCalls.ts";
 import { codeAgentsEnabled, localConnectorsEnabled } from "#lib/server/codeEnabled.ts";
 
 const HELLO_TIMEOUT_MS = 10_000;
@@ -1892,7 +1896,13 @@ async function onHello(
 				// offered none; galopin treats an absent list as "none".
 				...(state.mode === "connectors"
 					? {}
-					: { features: { machineCalls: MACHINE_CALL_FEATURES } }),
+					: {
+							features: {
+								machineCalls: state.machineCapabilities.runTools
+									? [...MACHINE_CALL_FEATURES, RUN_TOOLS_CALL_FEATURE]
+									: MACHINE_CALL_FEATURES,
+							},
+						}),
 			})
 		);
 	} catch (err) {
