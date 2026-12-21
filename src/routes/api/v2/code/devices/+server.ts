@@ -15,6 +15,7 @@
  * The revoked machine's stored attachments (`codeAttachments.ts`) go with it.
  */
 
+import { onDeviceRemoved } from "#lib/server/transfer/deviceRemoval.ts";
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
@@ -194,6 +195,8 @@ export const DELETE: RequestHandler = async ({ locals, url }) => {
 	void deleteCodeDeviceAttachments(objectId.toHexString()).catch((err) =>
 		logger.error({ err, deviceId: id.data }, "failed to delete a revoked device's attachments")
 	);
+	// Its transfer tickets stop working and the files kept for its sessions go (ADR 0152).
+	if (locals.user?._id) void onDeviceRemoved(locals.user._id, id.data);
 	// A schedule pointed at it would only fail at its next run: switch it off now.
 	void disableSchedulesForDevice(locals.user?._id, id.data).catch((err) =>
 		logger.error({ err, deviceId: id.data }, "failed to switch off a revoked device's schedules")

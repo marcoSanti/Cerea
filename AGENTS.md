@@ -561,6 +561,7 @@ a `GridFSBucket`, touch `files.files`/`files.chunks`/`codeOutputs.*`, or build a
 client elsewhere: `blobs/seam.spec.ts` fails the build.
 
 Full reference: [docs/dev/file-storage.md](docs/dev/file-storage.md).
+Content-addressed blobs, the file registry and the transfer tickets (ADR 0152): the last section of the same page.
 
 ### Office previews
 
@@ -631,6 +632,16 @@ thing behind it, no sub-second ticker in galopin. Measure with the `ENERGY=1`
 specs.
 
 Full reference: [docs/dev/energy.md](docs/dev/energy.md).
+
+### The person key (ADR 0161)
+
+Per-user rows will be keyed on the gateway person id (a string), by one resumable migration with its
+own progress record, not on Cerea's `users._id`; until the retype, owner fields stay `ObjectId`. **The migration is built and switched off**
+(`PERSON_KEY_MIGRATION_ENABLED` is false in `identity/personKey.ts`) until the application's own
+queries move to the person key. A new per-user collection needs an entry in `identity/personKeyPlan.ts`
+as well as in `userKeyedCollections.ts`; a spec fails without it.
+
+Full reference: [docs/dev/person-key.md](docs/dev/person-key.md).
 
 ### Event bus
 

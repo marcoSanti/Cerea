@@ -59,6 +59,7 @@
 				"git": true,
 				"fileUpload": true,
 				"fileDownload": true,
+				"fileTransfer": true,
 				"fileDelete": true,
 				"folderDownload": true,
 				"browserStage": true,
