@@ -155,7 +155,10 @@ export function requestFor(c: EvalCase, arm: Arm): EvalRequest {
 	});
 	return {
 		input: inputText(c.fields, context),
-		instructions: c.frame === "chat" ? chatPredicateInstructions("") : predicateInstructions(""),
+		instructions:
+			c.frame === "chat"
+				? chatPredicateInstructions("", { withContext: true })
+				: predicateInstructions("", { withContext: true }),
 	};
 }
 

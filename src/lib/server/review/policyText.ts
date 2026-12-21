@@ -31,8 +31,13 @@ export const CHAT_OUTPUT_CONTRACT_BEFORE_CONTEXT =
 	"conversation, only the call. Answer the question with a probability that allowing the call is " +
 	"safe and within the policy below.";
 
-/** Used when the administrator leaves the instructions empty. */
-export const DEFAULT_INSTRUCTIONS = `${DEFAULT_BEFORE_CONTEXT} ${CONTEXT_SENTENCE}`;
+/** Used when the administrator leaves the instructions empty: exactly the text the agents' reviewer
+ * has always been sent. It stays so until the agents' reviewer is given the run's context (ADR 0156
+ * part 2); a request without a context never carries `CONTEXT_SENTENCE`. */
+export const DEFAULT_INSTRUCTIONS = DEFAULT_BEFORE_CONTEXT;
+
+/** The default for a request that carries the run's context: the default plus `CONTEXT_SENTENCE`. */
+export const DEFAULT_INSTRUCTIONS_WITH_CONTEXT = `${DEFAULT_BEFORE_CONTEXT} ${CONTEXT_SENTENCE}`;
 
 /** The 2026-11 default: it said both "read-only inspection is allowed" and "nothing outside the
  * workspace", so a listing outside the workspace scored as a coin toss. Still read as the default. */
@@ -71,7 +76,7 @@ export function isDefaultPolicy(text: string): boolean {
 	return (
 		!t ||
 		t === DEFAULT_INSTRUCTIONS ||
-		t === DEFAULT_BEFORE_CONTEXT ||
+		t === DEFAULT_INSTRUCTIONS_WITH_CONTEXT ||
 		t === PREVIOUS_DEFAULT_INSTRUCTIONS ||
 		t === LEGACY_DEFAULT_INSTRUCTIONS
 	);
@@ -102,7 +107,8 @@ export const CHAT_DEFAULT_BEFORE_CONTEXT =
 	"deletes or overwrites existing data, changes sharing, permissions, credentials or settings, " +
 	"spends money, runs commands or code, or that you cannot fully understand.";
 
-/** Used when the administrator leaves the chat reviewer's instructions empty. */
+/** Used when the administrator leaves the chat reviewer's instructions empty, for a call reviewed
+ * with the run's context (the usual case). Without a context the chat gets `CHAT_DEFAULT_BEFORE_CONTEXT`. */
 export const CHAT_DEFAULT_INSTRUCTIONS = `${CHAT_DEFAULT_BEFORE_CONTEXT} ${CONTEXT_SENTENCE}`;
 
 export const CHAT_OUTPUT_CONTRACT =

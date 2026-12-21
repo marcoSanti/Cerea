@@ -10,7 +10,9 @@ import {
 	FENCE_MARKERS,
 	CHAT_DEFAULT_INSTRUCTIONS,
 	CHAT_FRAME_TOP,
+	CHAT_DEFAULT_BEFORE_CONTEXT,
 	DEFAULT_INSTRUCTIONS,
+	DEFAULT_INSTRUCTIONS_WITH_CONTEXT,
 	FRAME_TOP,
 	TRAILER,
 	isDefaultChatPolicy,
@@ -48,15 +50,33 @@ function scrub(value: string): string {
 	return out;
 }
 
-/** The predicate's text: contract, the administrator's policy, the trailer last. */
-export function predicateInstructions(policy: string): string {
-	const text = isDefaultPolicy(policy) ? DEFAULT_INSTRUCTIONS : policy.trim();
+/**
+ * The predicate's text: contract, the administrator's policy, the trailer last. On the default
+ * policy, `withContext` selects the default that has the context sentence; without it the text is
+ * exactly what the agents' reviewer has always been sent (ADR 0156 part 2 is not built yet).
+ */
+export function predicateInstructions(
+	policy: string,
+	opts: { withContext?: boolean } = {}
+): string {
+	const text = isDefaultPolicy(policy)
+		? opts.withContext
+			? DEFAULT_INSTRUCTIONS_WITH_CONTEXT
+			: DEFAULT_INSTRUCTIONS
+		: policy.trim();
 	return `${FRAME_TOP}\n${text}\n\n${TRAILER}`;
 }
 
 /** The predicate's text for the chat's tools: the same shape, worded for a tool call. */
-export function chatPredicateInstructions(policy: string): string {
-	const text = isDefaultChatPolicy(policy) ? CHAT_DEFAULT_INSTRUCTIONS : policy.trim();
+export function chatPredicateInstructions(
+	policy: string,
+	opts: { withContext?: boolean } = {}
+): string {
+	const text = isDefaultChatPolicy(policy)
+		? opts.withContext
+			? CHAT_DEFAULT_INSTRUCTIONS
+			: CHAT_DEFAULT_BEFORE_CONTEXT
+		: policy.trim();
 	return `${CHAT_FRAME_TOP}\n${text}\n\n${TRAILER}`;
 }
 
@@ -175,7 +195,13 @@ export function decisionBody(
 	return {
 		model: modelId,
 		input: inputText(f, context),
-		questions: [{ type: "predicate", name: "safe", instructions: predicateInstructions(policy) }],
+		questions: [
+			{
+				type: "predicate",
+				name: "safe",
+				instructions: predicateInstructions(policy, { withContext: context !== undefined }),
+			},
+		],
 	};
 }
 
@@ -190,7 +216,11 @@ export function chatDecisionBody(
 		model: modelId,
 		input: inputText(f, context),
 		questions: [
-			{ type: "predicate", name: "safe", instructions: chatPredicateInstructions(policy) },
+			{
+				type: "predicate",
+				name: "safe",
+				instructions: chatPredicateInstructions(policy, { withContext: context !== undefined }),
+			},
 		],
 	};
 }
