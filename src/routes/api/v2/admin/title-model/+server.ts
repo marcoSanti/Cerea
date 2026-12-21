@@ -26,7 +26,7 @@ async function status() {
 		model: storedTitleModel(),
 		task_model: appConfig.TASK_MODEL?.trim() || null,
 		available_models: await catalogue(),
-		configurable: config.ENABLE_CONFIG_MANAGER === "true",
+		configurable: appConfig.ENABLE_CONFIG_MANAGER,
 	};
 }
 
@@ -37,7 +37,7 @@ export const GET: RequestHandler = async ({ locals }) => {
 
 export const PUT: RequestHandler = async ({ locals, request }) => {
 	const admin = await requireAdmin(locals);
-	if (config.ENABLE_CONFIG_MANAGER !== "true") {
+	if (!appConfig.ENABLE_CONFIG_MANAGER) {
 		error(
 			409,
 			"This deployment stores configuration in the environment only " +

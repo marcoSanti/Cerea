@@ -18,6 +18,7 @@ import { logger } from "#lib/server/logger.ts";
 import { requireAdmin } from "#lib/server/admin.ts";
 import { FETCH_BACKENDS, configuredBackend } from "#lib/server/fetching/index.ts";
 import { probePlaywrightHealth } from "#lib/server/fetching/playwright.ts";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 const body = z.object({ backend: z.enum(FETCH_BACKENDS) });
 
@@ -37,7 +38,7 @@ export const GET: RequestHandler = async ({ locals }) => {
 		available: FETCH_BACKENDS,
 		// Said plainly, because "selected" and "working" are different and the
 		// screen should not imply the second from the first.
-		configurable: config.ENABLE_CONFIG_MANAGER === "true",
+		configurable: appConfig.ENABLE_CONFIG_MANAGER,
 		playwright: { reachable: playwright.reachable, reason: playwright.reason },
 	});
 };
@@ -45,7 +46,7 @@ export const GET: RequestHandler = async ({ locals }) => {
 export const PATCH: RequestHandler = async ({ locals, request }) => {
 	const admin = await requireAdmin(locals);
 
-	if (config.ENABLE_CONFIG_MANAGER !== "true") {
+	if (!appConfig.ENABLE_CONFIG_MANAGER) {
 		error(
 			409,
 			"This deployment stores configuration in the environment only " +
