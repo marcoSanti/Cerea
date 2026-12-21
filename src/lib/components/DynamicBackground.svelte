@@ -351,18 +351,20 @@
 		inset: 0;
 		z-index: 0;
 		pointer-events: none;
-		/* The blobs' brightness: quiet in light mode, present in dark. */
-		--starlight-brightness: 0.3;
-	}
-	:global(.dark) .layer {
-		--starlight-brightness: 0.55;
 	}
 
 	.blobs {
 		position: absolute;
 		inset: 0;
 		overflow: hidden;
-		filter: blur(70px) brightness(var(--starlight-brightness));
+		/* On a light page the tint is faded: dimming it would turn it grey. */
+		filter: blur(70px);
+		opacity: 0.6;
+	}
+	/* On a dark page it is dimmed instead, so it stays a glow. */
+	:global(.dark) .blobs {
+		filter: blur(70px) brightness(0.55);
+		opacity: 1;
 	}
 	.blob {
 		position: absolute;
