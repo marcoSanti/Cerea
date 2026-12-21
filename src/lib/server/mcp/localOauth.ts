@@ -13,7 +13,6 @@
 
 import { ObjectId } from "mongodb";
 import { base } from "#lib/utils/base.ts";
-import { config } from "#lib/server/config.ts";
 import { collections } from "#lib/server/database.ts";
 import { logger } from "#lib/server/logger.ts";
 import { isMachineOnline, MachineLink } from "#lib/server/code/machines.ts";
@@ -21,6 +20,7 @@ import { localConnectorsEnabled } from "#lib/server/codeEnabled.ts";
 import { OpError } from "#lib/types/machineProtocol.ts";
 import { localConnectorId, parseLocalConnectorId } from "./localUrl";
 import { resetLocalListCache } from "./local";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 /** How long a person has to finish the provider's consent screen. */
 export const LOCAL_OAUTH_TTL_MS = 10 * 60_000;
@@ -40,7 +40,7 @@ export class LocalOauthError extends Error {
 /** Cerea's own callback, from `PUBLIC_ORIGIN` and not from the request: an address that varied
  * with the `Host` header would let a forged one move where a code is delivered. */
 export function localOauthRedirectUri(): string {
-	const origin = config.PUBLIC_ORIGIN;
+	const origin = appConfig.PUBLIC_ORIGIN;
 	if (!origin) {
 		throw new Error("PUBLIC_ORIGIN is not set, so the sign-in redirect address cannot be built");
 	}

@@ -24,7 +24,6 @@
 
 import type { ObjectId } from "mongodb";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
-import { config } from "#lib/server/config.ts";
 import { logger } from "#lib/server/logger.ts";
 import { every, keepAlive } from "#lib/server/jobs/index.ts";
 import { backgroundToken, type BackgroundToken } from "#lib/server/schedules/chatTurn.ts";
@@ -59,6 +58,7 @@ import {
 	saveThread,
 	takePending,
 } from "./store";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 export const TASK_SYSTEM_PROMPT = [
 	"You are a sub-agent working in the background for another assistant, which is talking with a user. You cannot see their conversation: the task below is everything you know, and you cannot ask questions.",
@@ -85,8 +85,8 @@ function testMs(raw: string | undefined, fallback: number): number {
 	return parsed > 0 ? parsed : fallback;
 }
 /** A running task with no heartbeat for this long lost its process (another instance died). */
-const STALE_MS = testMs(config.BACKGROUND_TASKS_STALE_MS, 2 * 60_000);
-const SWEEP_MS = testMs(config.BACKGROUND_TASKS_SWEEP_MS, 60_000);
+const STALE_MS = testMs(appConfig.BACKGROUND_TASKS_STALE_MS, 2 * 60_000);
+const SWEEP_MS = testMs(appConfig.BACKGROUND_TASKS_SWEEP_MS, 60_000);
 const HEARTBEAT_MS = heartbeatIntervalMs(STALE_MS);
 const PROGRESS_EVERY_MS = 2_000;
 
@@ -263,7 +263,7 @@ async function executeRun(task: BackgroundTask, runId: string, env: RunEnv): Pro
 		// (the turn gave it back), it takes its own (ADR 0144).
 		const ownDeps: NestedAgentDeps = { ...deps, browserLeases: undefined };
 		const runDeps: NestedAgentDeps =
-			access.ok && access.token && config.USE_USER_TOKEN === "true"
+			access.ok && access.token && appConfig.USE_USER_TOKEN
 				? {
 						...ownDeps,
 						requestHeaders: { ...deps.requestHeaders, Authorization: `Bearer ${access.token}` },

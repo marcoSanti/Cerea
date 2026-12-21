@@ -31,7 +31,6 @@
 
 import { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
-import { config } from "#lib/server/config.ts";
 import { logger } from "#lib/server/logger.ts";
 import { claim, every, giveUp, keepAlive, lease, type JobFields } from "#lib/server/jobs/index.ts";
 import { codeAgentsEnabled } from "#lib/server/codeEnabled.ts";
@@ -59,6 +58,7 @@ import {
 } from "#lib/types/AgentWake.ts";
 import type { BackgroundTask, BackgroundTaskOutcome } from "#lib/types/BackgroundTask.ts";
 import { backgroundTasksEnabled } from "#lib/server/backgroundTasks/limits.ts";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 /** A test-only override (ms) from the environment; anything but a positive number is the default. */
 function testMs(raw: string | undefined, fallback: number): number {
@@ -68,7 +68,7 @@ function testMs(raw: string | undefined, fallback: number): number {
 
 export const wakeConfig = {
 	/** Sessions ending within this of each other make one wake. */
-	debounceMs: testMs(config.CHAT_WAKE_DEBOUNCE_MS, 20_000),
+	debounceMs: testMs(appConfig.CHAT_WAKE_DEBOUNCE_MS, 20_000),
 	/** A burst of ends never delays the wake longer than this after the first. */
 	maxDebounceMs: 60_000,
 	/** How long a wake waits before looking again at a chat whose turn is still generating. */
@@ -78,7 +78,7 @@ export const wakeConfig = {
 	/** Automatic wakes (turns) per chat per hour; past it an end only pushes. */
 	maxPerHour: WAKE_MAX_PER_HOUR,
 	leaseMs: 2 * 60_000,
-	tickMs: testMs(config.CHAT_WAKE_TICK_MS, 10_000),
+	tickMs: testMs(appConfig.CHAT_WAKE_TICK_MS, 10_000),
 	maxAttempts: 3,
 	maxPerTick: 10,
 };
@@ -92,7 +92,7 @@ const instanceId = new ObjectId().toHexString();
  * raced by a wake. Unset (the default) the check costs nothing.
  */
 async function skippedForTest(userId: ObjectId): Promise<boolean> {
-	const prefix = config.CHAT_WAKE_TEST_SKIP_SUB_PREFIX;
+	const prefix = appConfig.CHAT_WAKE_TEST_SKIP_SUB_PREFIX;
 	if (!prefix) return false;
 	const user = await collections.users.findOne({ _id: userId }, { projection: { hfUserId: 1 } });
 	return !!user?.hfUserId?.startsWith(prefix);

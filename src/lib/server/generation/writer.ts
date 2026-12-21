@@ -1,6 +1,5 @@
 import { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
-import { config } from "#lib/server/config.ts";
 import { logger } from "#lib/server/logger.ts";
 import type { Conversation } from "#lib/types/Conversation.ts";
 import type { Message } from "#lib/types/Message.ts";
@@ -16,6 +15,7 @@ import {
 } from "#lib/types/MessageUpdate.ts";
 import { registerActiveRun, unregisterActiveRun } from "./finalize";
 import { chatTurnFinished, safely } from "#lib/server/push/watch.ts";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 // Text and reasoning are the only per-token streams; both carry a `token`.
 function isStreamToken(e: MessageUpdate): e is MessageStreamUpdate | MessageReasoningStreamUpdate {
@@ -45,7 +45,7 @@ const MATERIALIZE_MS = 3_000;
 // Must stay well below the reaper's stale threshold (see reaper.ts), or a live run
 // gets reaped between beats. Configurable only so tests can scale both down together.
 export function heartbeatMs(): number {
-	const raw = config.GENERATION_HEARTBEAT_MS;
+	const raw = appConfig.GENERATION_HEARTBEAT_MS;
 	if (raw) {
 		const parsed = parseInt(raw, 10);
 		if (!isNaN(parsed) && parsed > 0) return parsed;

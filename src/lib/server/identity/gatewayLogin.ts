@@ -14,15 +14,15 @@
 import type { Collection, ObjectId } from "mongodb";
 
 import { collections } from "#lib/server/database.ts";
-import { config } from "#lib/server/config.ts";
 import { logger } from "#lib/server/logger.ts";
 import type { User } from "#lib/types/User.ts";
 import { normalizeIssuer } from "#lib/server/loginIdentity.ts";
 import { announce, type GatewayIdentityOptions } from "./gatewayIdentity";
 import { mergeChatUsers } from "./mergeChatUsers";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 export function isGatewayPreset(): boolean {
-	return Boolean(config.OPENAI_BASE_URL) && config.USE_USER_TOKEN === "true";
+	return Boolean(appConfig.OPENAI_BASE_URL) && appConfig.USE_USER_TOKEN;
 }
 
 export class GatewayLoginError extends Error {
@@ -49,7 +49,7 @@ export interface GatewayLoginResolution {
 }
 
 function gatewayOptions(explicit?: GatewayIdentityOptions): GatewayIdentityOptions {
-	return explicit ?? { baseUrl: config.OPENAI_BASE_URL ?? "" };
+	return explicit ?? { baseUrl: appConfig.OPENAI_BASE_URL ?? "" };
 }
 
 /** A user document matching the gateway's id, and not itself mid-merge into

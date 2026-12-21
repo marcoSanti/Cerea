@@ -4,16 +4,16 @@
  * `error` with a reason the log and the card can say; the caller escalates on every one of them.
  */
 import { isQuotaError } from "#lib/server/gatewayErrors.ts";
-import { config } from "#lib/server/config.ts";
 import { gateway, GatewayCallFailed, GatewayTimeout } from "#lib/server/gatewayServer.ts";
 import { chatDecisionBody, decisionBody, type AskFields } from "./frame";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 export type DecisionResult =
 	| { ok: true; probability: number }
 	| { ok: false; kind: "refusal" | "unreachable" | "malformed"; detail: string };
 
 export function reviewTimeoutMs(): number {
-	const s = Number(config.AUTO_REVIEW_TIMEOUT_SECONDS);
+	const s = Number(appConfig.AUTO_REVIEW_TIMEOUT_SECONDS);
 	return (Number.isFinite(s) && s >= 1 ? s : 20) * 1000;
 }
 
