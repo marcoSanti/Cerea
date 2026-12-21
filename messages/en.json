@@ -3435,6 +3435,8 @@
 	"mcp.connectors.outcome.incomplete_detail": "The sign-in did not complete ({detail}).",
 	"mcp.connectors.outcome.machine": "That computer could not finish the sign-in. Its log has the details.",
 	"mcp.connectors.outcome.offline": "The computer went offline before the sign-in finished. Start Cerea on that computer (galopin) and try again.",
+	"mcp.connectors.outcome.signed_out": "You were signed out of Cerea when the sign-in finished. Sign in to Cerea, then sign in to the connector again.",
+	"mcp.connectors.outcome.wrong_user": "This sign-in was started by a different Cerea user than the one signed in here. Sign in to Cerea in this browser as that user, then try again.",
 	"mcp.connectors.outcome.refused": "This connector does not need a sign-in, or you cannot sign in to it from here.",
 	"mcp.connectors.outcome_connected": "Connected.",
 	"mcp.connectors.own_app": "own app details",
