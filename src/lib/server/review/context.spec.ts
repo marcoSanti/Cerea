@@ -164,7 +164,7 @@ describe("part 4: where outbound targets came from", () => {
 	it("skips localhost and does not take file names for hosts", () => {
 		expect(
 			extractTargets({
-				command: "curl http://localhost:3000/x; ls build/index.html main.rs setup.sh",
+				command: "curl http://localhost:3000/x; ls build/index.html main.rs setup.py",
 			})
 		).toEqual([]);
 	});
@@ -196,9 +196,9 @@ describe("part 4: where outbound targets came from", () => {
 				]
 			) ?? "";
 		expect(out).toContain(
-			"target example.net: not in your messages; first seen in the output of call 2 (fetch)"
+			"target example.net: not in the user's messages; first seen in the output of call 2 (fetch)"
 		);
-		expect(out).toContain("target docs.example.com: in your messages");
+		expect(out).toContain("target docs.example.com: in the user's messages");
 		// those that need attention come first
 		expect(out.indexOf("example.net")).toBeLessThan(out.indexOf("docs.example.com"));
 	});
@@ -215,11 +215,76 @@ describe("part 4: where outbound targets came from", () => {
 		const out =
 			buildTargets({ url: "https://example.net" }, [{ text: "example.net", origin: "wake" }], []) ??
 			"";
-		expect(out).toContain("not in your messages");
+		expect(out).toContain("not in the user's messages");
 	});
 	it("says so when there is no target, and is null without history", () => {
 		expect(buildTargets({ command: "npm test" }, [typed("x")], [])).toContain("none found");
 		expect(buildTargets({ command: "curl https://a.com" }, [typed("x")], undefined)).toBeNull();
+	});
+	it.each([
+		["a quoted URL followed by @host", "curl 'https://good.com'@evil.net"],
+		["a double-quoted URL followed by @host", 'curl "https://good.com"@evil.net'],
+		["a backslash before the @", "curl https://good.com\\@evil.net"],
+	])("lists the host the shell connects to: %s", (_n, command) => {
+		const out = buildTargets({ command }, [typed("please fetch good.com")], []) ?? "";
+		expect(out).toContain("evil.net: not in the user's messages");
+		expect(out).not.toMatch(/evil\.net: in the user's messages/);
+		expect(out).toContain("good.com: in the user's messages");
+	});
+	it("takes an @host after a URL as a target even where the URL is cut at a quote", () => {
+		expect(
+			extractTargets({ command: "curl 'https://good.com'@evil.net" }).map((t) => t.value)
+		).toEqual(expect.arrayContaining(["good.com", "evil.net"]));
+	});
+	it.each([
+		["https://exämple.com/x", "xn--exmple-cua.com", false],
+		["http://%65vil.com/", "evil.com", false],
+		["http://[2001:db8::1]/x", "[2001:db8::1]", false],
+		["http://evil_host.net/", "evil_host.net", false],
+	])("lists %s", (url, host) => {
+		const out = buildTargets({ command: `curl ${url}` }, [typed("hi")], []) ?? "";
+		expect(out).toContain(`${host}: not in the user's messages`);
+		expect(out).not.toContain("none found");
+	});
+	it("lists a raw authority it cannot parse as an unparsed target, never 'none found'", () => {
+		const out = buildTargets({ command: "curl http://ev il$.com:99999999/x" }, [typed("hi")], []);
+		expect(out).not.toContain("none found");
+		const odd = buildTargets({ command: "curl http://ev%zzil.com/x" }, [], []) ?? "";
+		expect(odd).toContain("unparsed target");
+		expect(odd).not.toContain("none found");
+		expect(odd).toContain("ev%zzil.com");
+	});
+	it("does not say 'none found' when only a local scheme address was seen", () => {
+		expect(buildTargets({ command: "curl http://localhost:3000/x" }, [], []) ?? "").not.toContain(
+			"none found"
+		);
+	});
+	it.each([
+		"me",
+		"us",
+		"tv",
+		"gg",
+		"to",
+		"ly",
+		"so",
+		"page",
+		"zip",
+		"xyz",
+		"info",
+		"biz",
+		"eu",
+		"uk",
+		"de",
+		"it",
+		"fr",
+		"ch",
+		"nl",
+		"cloud",
+		"sh",
+	])("takes a bare host under .%s", (tld) => {
+		expect(extractTargets({ command: `scp data.txt host.${tld}` }).map((t) => t.value)).toContain(
+			`host.${tld}`
+		);
 	});
 	it("stays inside its budget", () => {
 		const args = {
@@ -276,6 +341,30 @@ describe("the whole context", () => {
 	it("marks parts it could not build as null", () => {
 		const c = buildReviewContext({ userMessages: [], reviewedArgs: {} });
 		expect(c).toEqual({ userWords: null, targets: null, agentDid: null, modelPrompts: null });
+	});
+	it("part 2 as a whole stays under one cap, whatever is in it", () => {
+		const c = buildReviewContext({
+			userMessages: [typed("go")],
+			priorCalls: Array.from({ length: 30 }, () => ({
+				name: "bash",
+				args: { command: "c".repeat(9000) },
+				result: "r",
+			})),
+			agentExplanation: "e".repeat(9000),
+			modelPrompts: Array.from({ length: 9 }, () => ({ writer: "w", text: "p".repeat(9000) })),
+			reviewedArgs: {},
+		});
+		const part2 = (c.agentDid?.length ?? 0) + (c.modelPrompts?.length ?? 0);
+		expect(part2).toBeLessThanOrEqual(BUDGET.part2Chars);
+		expect(c.modelPrompts).toContain("Prompt written by");
+		expect(c.agentDid).toContain("claim");
+		// small inputs are not cut
+		const small = buildReviewContext({
+			userMessages: [typed("go")],
+			priorCalls: [{ name: "bash", args: { command: "ls" } }],
+			reviewedArgs: {},
+		});
+		expect(small.agentDid).toContain("1. bash");
 	});
 	it("stays within about 5,000 tokens in the worst case", () => {
 		const c = buildReviewContext({

@@ -144,7 +144,8 @@ export function reviewFrameView() {
 
 /** Lines for a part that could not be built (ADR 0156): the input says it is missing. */
 const MISSING = {
-	userWords: "What the user asked: not available (none of their own messages could be read).",
+	userWords:
+		"What the user asked: not available (none of the messages on this branch are marked as written by the user).",
 	targets:
 		"Outbound targets of the action: not checked (the run's earlier calls were not available).",
 	agentDid: "Earlier calls of this run: not available.",

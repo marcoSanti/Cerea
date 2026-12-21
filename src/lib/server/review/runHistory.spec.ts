@@ -122,7 +122,7 @@ describe("a helper's reviewed call", () => {
 		expect(ctx.modelPrompts).toContain("not the user");
 		expect(ctx.agentDid).toContain("[same round] srv:read");
 		expect(ctx.agentDid).toContain("1. srv:read");
-		expect(ctx.targets).toContain("not in your messages");
+		expect(ctx.targets).toContain("not in the user's messages");
 		expect(ctx.targets).toContain("first seen in the output of call 1 (srv:read)");
 	});
 	it("says the user's words are missing when the parent's could not be read", () => {
