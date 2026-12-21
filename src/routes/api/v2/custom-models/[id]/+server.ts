@@ -1,3 +1,4 @@
+import { ownerCondition } from "#lib/server/identity/ownerCondition.ts";
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { z } from "zod";
 import { collections } from "#lib/server/database.ts";
@@ -94,7 +95,7 @@ export const DELETE: RequestHandler = async ({ locals, params }) => {
 		? row.baseModelId
 		: defaultModel?.id;
 	if (fallback) {
-		await collections.conversations.updateMany({ ...owner, model: id } as never, {
+		await collections.conversations.updateMany({ ...ownerCondition(locals), model: id } as never, {
 			$set: { model: fallback },
 		});
 		await collections.settings.updateOne({ ...owner, activeModel: id } as never, {

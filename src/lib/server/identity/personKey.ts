@@ -162,6 +162,37 @@ export async function ownerKeysFor(owner: OwnerKey): Promise<OwnerKey[]> {
 	return keys;
 }
 
+/**
+ * `ownerKeysFor` for a user record already in hand (a request's `locals.user`), without a database
+ * read: only the `ObjectId` while the re-key is not enabled. Enabled, the `ObjectId` stays in the
+ * list after the window closes too (nothing but this user's own rows can carry it).
+ */
+export function keysOfUser(user: KeyedUser & Pick<User, "personKeyPending">): OwnerKey[] {
+	if (!personKeyMigrationEnabled()) return [user._id];
+	const keys: OwnerKey[] = [user._id];
+	// `windowOpen` is always true: telling needs a database read, and a key too many only matches this user's own rows.
+	for (const k of ownerKeys(user, true)) {
+		if (!keys.some((have) => sameKey(have, k))) keys.push(k);
+	}
+	return keys;
+}
+
+/** Whether `owner` is one of `keys` (type included). */
+export function hasOwnerKey(
+	keys: readonly OwnerKey[],
+	owner: OwnerKey | undefined | null
+): boolean {
+	return owner !== undefined && owner !== null && keys.some((k) => sameKey(k, owner));
+}
+
+/** Whether a row's owner field names this user, under any of their keys. */
+export function isKeyOfUser(
+	owner: OwnerKey | undefined | null,
+	user: KeyedUser & Pick<User, "personKeyPending">
+): boolean {
+	return hasOwnerKey(keysOfUser(user), owner);
+}
+
 /** The same key, type included: an `ObjectId` and its hex string are two keys. */
 function sameKey(a: OwnerKey, b: OwnerKey): boolean {
 	return typeof a === typeof b && ownerKeyOf(a) === ownerKeyOf(b);
@@ -266,4 +297,44 @@ export async function existingOwnerKeys(owners: readonly OwnerKey[]): Promise<Se
 		if (u.gatewayUserId) live.add(ownerIdentity(u.gatewayUserId));
 	}
 	return live;
+}
+
+type NamedUser = { _id: ObjectId; name?: string; username?: string };
+
+/**
+ * The users behind a set of owner keys (`ObjectId`, gateway id or hex `_id`), looked up by
+ * `ownerIdentity`, for showing who wrote something. A key with no user is absent. Where two
+ * accounts carry one gateway id (mid-merge), the surviving one answers.
+ */
+export async function usersByOwnerKey(
+	owners: readonly OwnerKey[]
+): Promise<Map<string, NamedUser>> {
+	const found = new Map<string, NamedUser>();
+	const objectIds = owners.filter((k): k is ObjectId => typeof k !== "string");
+	const strings = owners.filter((k): k is string => typeof k === "string");
+	const ids = [
+		...objectIds,
+		...strings.filter((s) => /^[0-9a-f]{24}$/.test(s)).map((s) => new ObjectId(s)),
+	];
+	const ors: Record<string, unknown>[] = [];
+	if (ids.length) ors.push({ _id: { $in: ids } });
+	if (strings.length) ors.push({ gatewayUserId: { $in: strings } });
+	if (!ors.length) return found;
+	const users = await collections.users
+		.find(ors.length === 1 ? ors[0] : { $or: ors })
+		.project<NamedUser & Pick<User, "gatewayUserId" | "mergedInto">>({
+			name: 1,
+			username: 1,
+			gatewayUserId: 1,
+			mergedInto: 1,
+		})
+		.toArray();
+	// Merged strays first, so the survivor's entry replaces theirs.
+	users.sort((a, b) => Number(!a.mergedInto) - Number(!b.mergedInto));
+	for (const u of users) {
+		found.set(ownerIdentity(u._id), u);
+		found.set(ownerIdentity(u._id.toHexString()), u);
+		if (u.gatewayUserId) found.set(ownerIdentity(u.gatewayUserId), u);
+	}
+	return found;
 }

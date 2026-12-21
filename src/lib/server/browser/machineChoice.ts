@@ -5,6 +5,7 @@
  * A device that is revoked, not paired or not the caller's is never remembered.
  */
 
+import { ownerFilterValue } from "#lib/server/identity/personKey.ts";
 import type { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
 
@@ -22,7 +23,7 @@ export const mongoChoiceStore: ChoiceStore = {
 		const { ObjectId } = await import("mongodb");
 		if (!ObjectId.isValid(conversationId)) return undefined;
 		const conversation = await collections.conversations.findOne(
-			{ _id: new ObjectId(conversationId), userId },
+			{ _id: new ObjectId(conversationId), userId: await ownerFilterValue(userId) },
 			{ projection: { browserDeviceId: 1 } }
 		);
 		return conversation?.browserDeviceId;
@@ -55,7 +56,7 @@ export async function rememberConversationDevice(
 	const { ObjectId } = await import("mongodb");
 	if (!ObjectId.isValid(conversationId)) return;
 	await collections.conversations.updateOne(
-		{ _id: new ObjectId(conversationId), userId },
+		{ _id: new ObjectId(conversationId), userId: await ownerFilterValue(userId) },
 		{ $set: { browserDeviceId: deviceId } }
 	);
 }

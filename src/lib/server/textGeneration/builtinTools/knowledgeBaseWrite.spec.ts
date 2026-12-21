@@ -303,7 +303,7 @@ describe("add_knowledge_file to a knowledge base", () => {
 		});
 		const [row] = await rowsOf(world.mine);
 		expect(row).toMatchObject({ title: "Heron survey.md", status: "ready" });
-		expect(row.assistantAdded?.userId.equals(world.owner.user._id)).toBe(true);
+		expect(row.assistantAdded?.userId.toString()).toBe(world.owner.user._id.toString());
 		expect(row.assistantAdded?.conversationId?.equals(world.conversationId)).toBe(true);
 		// Billed to the person's own token, and the original is stored as for an upload.
 		const [startedId, startedToken] = vi.mocked(ingestQueue.start).mock.calls[0];

@@ -17,7 +17,7 @@ import { addWeeks } from "date-fns";
 import { OIDConfig } from "#lib/server/auth.ts";
 import { logger } from "#lib/server/logger.ts";
 import { rekeyUser } from "#lib/server/identity/rekeyPersonKey.ts";
-import { personKeyMigrationEnabled } from "#lib/server/identity/personKey.ts";
+import { personKeyMigrationEnabled, writeOwnerKey } from "#lib/server/identity/personKey.ts";
 import {
 	foldPendingStrays,
 	GatewayLoginError,
@@ -389,7 +389,7 @@ export async function updateUser(params: {
 	await collections.conversations.updateMany(
 		{ sessionId: previousSessionId },
 		{
-			$set: { userId },
+			$set: { userId: userId && (await writeOwnerKey(userId)) },
 			$unset: { sessionId: "" },
 		}
 	);

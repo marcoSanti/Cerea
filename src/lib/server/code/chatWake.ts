@@ -280,7 +280,7 @@ export async function onAgentSessionEnded(
 	});
 	if (!remembered) return false;
 	const conversation = await collections.conversations.findOne(
-		{ _id: remembered.conversationId, userId },
+		{ _id: remembered.conversationId, userId: await ownerFilterValue(userId) },
 		{ projection: { _id: 1 } }
 	);
 	if (!conversation) return false;
@@ -316,7 +316,7 @@ export async function onBackgroundTaskEnded(
 	if (!schedulesEnabled() || !backgroundTasksEnabled()) return false;
 	if (await skippedForTest(task.userId)) return false;
 	const conversation = await collections.conversations.findOne(
-		{ _id: task.conversationId, userId: task.userId },
+		{ _id: task.conversationId, userId: await ownerFilterValue(task.userId) },
 		{ projection: { _id: 1 } }
 	);
 	if (!conversation) return false;
@@ -642,7 +642,7 @@ async function processWake(row: ChatWake, now: Date, owner: string): Promise<voi
 	const user = await collections.users.findOne({ _id: userId });
 	const hasTasks = (row.tasks?.length ?? 0) > 0;
 	const conv = await collections.conversations.findOne(
-		{ _id: conversationId, userId },
+		{ _id: conversationId, userId: await ownerFilterValue(userId) },
 		{
 			projection: hasTasks
 				? { title: 1, "messages.id": 1, "messages.children": 1 }
