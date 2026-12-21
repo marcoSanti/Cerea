@@ -1,0 +1,198 @@
+/**
+ * One run tool server per run (ADR 0166). It serves MCP `tools/list` and `tools/call` for the run
+ * its grant names, and nothing else: a run is offered no resource, prompt or sampling surface.
+ *
+ * A call takes the same steps whatever the way in:
+ *
+ * 1. the grant: a tool the run is not offered, or may not call, is refused here;
+ * 2. the run's limits (calls, bytes, time spent waiting);
+ * 3. the existing invocation path through the run's `source`, where `decide()` (ADR 0154) is asked
+ *    with the grant's run kind and the resolver, blocker, untrusted-data fence, audit, metering and
+ *    transcript all run as they do for the model's own calls.
+ *
+ * The server holds no credential and opens no port. How a message reaches it is the caller's:
+ * `handle` takes one JSON-RPC message (code mode reads it from a file, `toolBridge.ts`); a networked
+ * transport would feed the same method (ADR 0166 step 4).
+ */
+import {
+	Server,
+	type CallToolResult,
+	type JSONRPCMessage,
+	type JSONRPCResponse,
+	type Transport,
+} from "@modelcontextprotocol/server";
+import { grantCovers, type RunGrant } from "./grant.ts";
+import { withRunBudget } from "./budget.ts";
+import { encodeOutcome, encodeTool } from "./codec.ts";
+import type { RunToolOutcome, RunToolSource } from "./outcome.ts";
+
+/** A large result handed out by reference instead of inline (ADR 0152's tickets, ADR 0166 Decision 4). */
+export interface OffloadedResult {
+	uri: string;
+	size: number;
+	mimeType?: string;
+	name?: string;
+}
+
+export interface RunToolServerOptions {
+	grant: RunGrant;
+	source: RunToolSource;
+	/**
+	 * Where a result over `inlineBytes` goes: `offload` stores it and returns what to link to. Absent
+	 * (code mode, which has a per-call cap and a `str` floor): every result is inline.
+	 */
+	results?: {
+		inlineBytes: number;
+		offload(text: string, call: { tool: string }): Promise<OffloadedResult>;
+	};
+}
+
+export interface RunToolServer {
+	readonly grant: RunGrant;
+	/** Answers one JSON-RPC request. Never rejects: a failure is an error response or an `isError` result. */
+	handle(message: unknown, options?: { signal?: AbortSignal }): Promise<JSONRPCResponse | null>;
+	/**
+	 * The run is over: calls still waiting are aborted, and later messages are refused. A way in that
+	 * ends before the run (a relay that restarts) aborts its own calls with the `signal` it passes to `handle`.
+	 */
+	close(): Promise<void>;
+}
+
+/** How long `close` lets a waiting call answer on its own once the run is aborted. */
+const CLOSE_GRACE_MS = 2_000;
+const PARSE_ERROR = -32700;
+const INVALID_REQUEST = -32600;
+
+function errorResponse(id: unknown, code: number, message: string): JSONRPCResponse {
+	return {
+		jsonrpc: "2.0",
+		id: typeof id === "number" || typeof id === "string" ? id : null,
+		error: { code, message },
+	} as unknown as JSONRPCResponse;
+}
+
+export function createRunToolServer(options: RunToolServerOptions): RunToolServer {
+	const { grant } = options;
+	const abort = new AbortController();
+	const source = withRunBudget(options.source, grant.limits);
+	const refusal = grant.refusal ?? ((name: string) => `${name} is not a tool this run is offered.`);
+
+	const server = new Server(
+		{ name: "cerea-run-tools", version: "1" },
+		{ capabilities: { tools: {} } }
+	);
+
+	const signals = new Map<number | string, AbortSignal>();
+	const signalOf = (id: number | string): AbortSignal => {
+		const own = signals.get(id);
+		return own ? AbortSignal.any([abort.signal, own]) : abort.signal;
+	};
+
+	server.setRequestHandler("tools/list", async (_request, ctx) => {
+		const views = await options.source.list(signalOf(ctx.mcpReq.id));
+		return { tools: views.filter((v) => grantCovers(grant, v.name)).map(encodeTool) };
+	});
+
+	server.setRequestHandler("tools/call", async (request, ctx): Promise<CallToolResult> => {
+		const { name } = request.params;
+		const args = request.params.arguments ?? {};
+		let outcome: RunToolOutcome;
+		try {
+			outcome = !grantCovers(grant, name)
+				? { ok: false, kind: "refused", error: refusal(name) }
+				: await source.call(name, args, signalOf(ctx.mcpReq.id));
+		} catch (err) {
+			outcome = {
+				ok: false,
+				kind: "failed",
+				error: err instanceof Error ? err.message : "the call failed",
+			};
+		}
+		const inline = options.results;
+		if (outcome.ok && inline && Buffer.byteLength(outcome.text, "utf8") > inline.inlineBytes) {
+			try {
+				const ref = await inline.offload(outcome.text, { tool: name });
+				return {
+					...encodeOutcome(outcome),
+					content: [
+						{
+							type: "resource_link",
+							uri: ref.uri,
+							name: ref.name ?? name,
+							...(ref.mimeType ? { mimeType: ref.mimeType } : {}),
+							size: ref.size,
+						},
+					],
+				} as CallToolResult;
+			} catch {
+				outcome = { ok: false, kind: "failed", error: "the result could not be stored for you" };
+			}
+		}
+		return encodeOutcome(outcome);
+	});
+
+	// One in-process transport: a message goes in through `onmessage`, and the answer to a request
+	// comes out of `send`, matched by id.
+	const waiting = new Map<number | string, (response: JSONRPCResponse) => void>();
+	const transport: Transport = {
+		async start() {},
+		async close() {},
+		async send(message: JSONRPCMessage) {
+			const id = (message as { id?: number | string }).id;
+			if (id === undefined) return;
+			waiting.get(id)?.(message as JSONRPCResponse);
+		},
+	};
+	const connected = server.connect(transport);
+	let closed = false;
+	const pendingAnswers = new Set<Promise<JSONRPCResponse>>();
+
+	return {
+		grant,
+		async handle(message, handleOptions) {
+			if (closed) return errorResponse(null, INVALID_REQUEST, "the run has ended");
+			const m = message as { jsonrpc?: unknown; id?: unknown; method?: unknown } | null;
+			if (typeof m !== "object" || m === null) {
+				return errorResponse(null, PARSE_ERROR, "the request could not be read");
+			}
+			if (m.jsonrpc !== "2.0" || typeof m.method !== "string") {
+				return errorResponse(m.id, INVALID_REQUEST, "the request is not a JSON-RPC request");
+			}
+			if (m.method !== "tools/list" && m.method !== "tools/call") {
+				if (m.id === undefined) return null;
+				return errorResponse(m.id, -32601, `${m.method} is not served for a run`);
+			}
+			if (typeof m.id !== "number" && typeof m.id !== "string") {
+				return errorResponse(null, INVALID_REQUEST, "the request has no id");
+			}
+			await connected;
+			const id = m.id;
+			const answered = new Promise<JSONRPCResponse>((resolve) => waiting.set(id, resolve));
+			pendingAnswers.add(answered);
+			if (handleOptions?.signal) signals.set(id, handleOptions.signal);
+			transport.onmessage?.(message as JSONRPCMessage);
+			try {
+				return await answered;
+			} finally {
+				waiting.delete(id);
+				signals.delete(id);
+				pendingAnswers.delete(answered);
+			}
+		},
+		async close() {
+			closed = true;
+			abort.abort();
+			// A call that was waiting sees the abort and answers as its source does (declined, the run
+			// ended); one that does not within a moment is answered here, so nobody waits for ever.
+			let timer: ReturnType<typeof setTimeout> | undefined;
+			const grace = new Promise<void>((r) => (timer = setTimeout(r, CLOSE_GRACE_MS)));
+			await Promise.race([Promise.allSettled([...pendingAnswers]), grace]);
+			clearTimeout(timer);
+			for (const [id, resolve] of waiting) {
+				resolve(errorResponse(id, INVALID_REQUEST, "the run ended"));
+			}
+			waiting.clear();
+			await server.close().catch(() => undefined);
+		},
+	};
+}
