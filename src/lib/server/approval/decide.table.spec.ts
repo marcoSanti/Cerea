@@ -43,7 +43,9 @@ async function observe(row: Row): Promise<{ outcome: Outcome; reviewed: boolean 
 		review: async () => {
 			reviewed = true;
 			if (row.reviewer === "throws") throw new Error("down");
-			return row.reviewer === "allow" ? { allow: true } : { allow: false, reason: "not sure" };
+			return row.reviewer === "allow"
+				? { allow: true, reason: "ok" }
+				: { allow: false, reason: "not sure" };
 		},
 	};
 	const decision = decide(
@@ -137,7 +139,7 @@ describe("the review step", () => {
 		await settleReview(
 			decision,
 			withContext,
-			{ review: async (a) => (seen.push(a), { allow: true }) },
+			{ review: async (a) => (seen.push(a), { allow: true, reason: "ok" }) },
 			{ signal: new AbortController().signal }
 		);
 		expect(seen).toEqual([withContext]);

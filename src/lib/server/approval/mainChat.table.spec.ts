@@ -85,7 +85,7 @@ async function observe(row: Row): Promise<{ outcome: Outcome; reviewed: boolean 
 						reviews.push(ask.tool);
 						if (row.reviewer === "throws") throw new Error("down");
 						return row.reviewer === "allow"
-							? { allow: true }
+							? { allow: true, reason: "ok" }
 							: { allow: false, reason: "not sure" };
 					},
 				};
