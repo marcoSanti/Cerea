@@ -65,6 +65,7 @@ import {
 	stopScheduleUse,
 } from "./grants";
 import { clampPermission, userApprovalPolicy, type SchedulePermission } from "./permission";
+import { promptIsPersons, promptWriterOf } from "./promptAuthor";
 import { runStamp, scheduledChatHeader } from "./runHeader";
 import {
 	backgroundToken,
@@ -480,6 +481,11 @@ registerExecutor({
 				// Never looser than the person's policy as it is now, whatever was stored.
 				scheduledRun: {
 					permissionMode: clampPermission(target.permissionMode, await userApprovalPolicy(userId)),
+					// The message counts as the user's words only when a person wrote the prompt (ADR 0156).
+					// Otherwise the prompt is a model's: the reviewer reads it labelled with its writer.
+					...(promptIsPersons(schedule)
+						? { turnKind: "schedule" as const }
+						: { promptWriter: promptWriterOf(schedule) }),
 				},
 			});
 		} catch (err) {

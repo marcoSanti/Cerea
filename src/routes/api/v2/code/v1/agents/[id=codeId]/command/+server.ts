@@ -3,6 +3,7 @@ import { error } from "@sveltejs/kit";
 import { agentsCommand } from "#lib/codeContract.ts";
 import { recordCodeAudit } from "#lib/server/code/audit.ts";
 import { codeAttachmentKey } from "#lib/server/codeAttachments.ts";
+import { recordPromptOrigin } from "#lib/server/code/messageOrigins.ts";
 import { callOp } from "#lib/server/code/panel/errors.ts";
 import { promptAttachments } from "#lib/server/code/promptAttachments.ts";
 import { codeFallback, codeRoute } from "#lib/server/code/panel/route.ts";
@@ -38,13 +39,20 @@ export const POST = codeRoute(agentsCommand, async (ctx) => {
 				body.messageId
 			)
 		: [];
+	// The user ran it: `/name arguments` is theirs, the expanded template is not. A distinct
+	// origin: the reviewer counts it only on a message the machine marked as a command, and then
+	// reads the marker's `/name arguments` (ADR 0156).
+	const commandMessageId = body.messageId ?? randomUUID();
+	await recordPromptOrigin({ userId: ctx.device.userId, deviceId, sessionId }, commandMessageId, {
+		origin: "command",
+	});
 	try {
 		await callOp(() =>
 			link.sessionCommand({
 				sessionId,
 				name: body.name,
 				arguments: body.arguments,
-				clientMessageId: body.messageId ?? randomUUID(),
+				clientMessageId: commandMessageId,
 				...(body.templateHash ? { templateHash: body.templateHash } : {}),
 				...(attachments.length ? { attachments } : {}),
 			})

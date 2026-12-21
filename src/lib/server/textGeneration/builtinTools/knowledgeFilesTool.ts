@@ -32,6 +32,7 @@ import {
 	PROJECT_FILES_MAX_COUNT,
 	PROJECT_FILE_MAX_MB,
 } from "#lib/types/Memory.ts";
+import type { OwnerKey } from "#lib/types/OwnerKey.ts";
 import type { Project } from "#lib/types/Project.ts";
 import type { KnowledgeDocument, VectorStore } from "#lib/types/VectorStore.ts";
 import { latestArtifactAsFile } from "./artifactTool";
@@ -290,9 +291,12 @@ export function createKnowledgeFileBuiltins(params: KnowledgeFilesParams): Built
 	function projectDest(): Dest {
 		const current = project as Project;
 		const id = current._id;
-		// The owner may sit under either key (ADR 0161); read once, before the callbacks need it.
+		// The caller's keys (ADR 0161) are a database read and `origin` runs per listed row: read once.
+		let keys: Promise<OwnerKey[]> | undefined;
+		const keysOf = (ctx: BuiltinToolContext): Promise<OwnerKey[]> =>
+			ctx.userId ? (keys ??= ownerKeysFor(ctx.userId)) : Promise.resolve([]);
 		const ownedBy = async (ctx: BuiltinToolContext) =>
-			ctx.userId ? hasOwnerKey(await ownerKeysFor(ctx.userId), current.userId) : false;
+			hasOwnerKey(await keysOf(ctx), current.userId);
 		return {
 			key: `project:${id.toString()}`,
 			label: "the project",
@@ -304,7 +308,7 @@ export function createKnowledgeFileBuiltins(params: KnowledgeFilesParams): Built
 				`(${PROJECT_FILE_MAX_MB} MB each at most).`,
 			wroteItself: (row) => row.projectFile?.origin === "assistant",
 			replaceRefusal: async (row, ctx) =>
-				mayManageFile(row, ctx.userId ? await ownerKeysFor(ctx.userId) : [], await ownedBy(ctx))
+				mayManageFile(row, await keysOf(ctx), await ownedBy(ctx))
 					? null
 					: `"${nameOf(row)}" was written in another member's chat, so only they or the project's owner can replace it. Add the new version under another name.`,
 			add: async (file, ctx, replacing) => {
@@ -332,7 +336,7 @@ export function createKnowledgeFileBuiltins(params: KnowledgeFilesParams): Built
 				const user = info
 					? (await usersByOwnerKey([info.addedByUserId])).get(ownerIdentity(info.addedByUserId))
 					: undefined;
-				const keys = ctx.userId ? await ownerKeysFor(ctx.userId) : [];
+				const keys = await keysOf(ctx);
 				const by = hasOwnerKey(keys, info?.addedByUserId)
 					? "you"
 					: user?.name || user?.username || "a former member";

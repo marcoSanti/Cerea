@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { m } from "#lib/paraglide/messages.js";
 	import { onDestroy, untrack } from "svelte";
+	import { beforeNavigate } from "$app/navigation";
 	import DOMPurify from "isomorphic-dompurify";
 
 	import type { ArtifactKind, ArtifactRegistry, ArtifactVersion } from "#lib/utils/artifacts.ts";
@@ -58,6 +59,8 @@
 	import { base } from "#lib/utils/base.ts";
 
 	import ArtifactEditor from "./ArtifactEditor.svelte";
+	import { AgentEditRefused, agentEditMessage, type AgentEditHooks } from "#lib/utils/agentEdit.ts";
+	import type { EditFailure } from "#lib/utils/agentArtifactsApi.ts";
 	import { ArtifactEditLink } from "#lib/utils/artifactEditLink.svelte.ts";
 	import DocumentExportMenu from "./DocumentExportMenu.svelte";
 	import { showFileRefs } from "#lib/utils/documentFiles.ts";
@@ -143,6 +146,12 @@
 			identifier: string,
 			version: number
 		) => { fileId: string; sha256: string; latest: number } | undefined;
+		/**
+		 * Editing a file an agent showed and writing it back to the computer (ADR 0150 item 4): the
+		 * Markdown editor and the table grid of the chat, saving through the agent view. Its presence
+		 * is what can offer Edit there, and only where it says so for the version open.
+		 */
+		agentEdit?: AgentEditHooks;
 	}
 
 	let {
@@ -157,6 +166,7 @@
 		fileUrlFor,
 		deleteOlder,
 		agentShare,
+		agentEdit,
 	}: Props = $props();
 
 	let artifact = $derived(
@@ -1067,6 +1077,109 @@
 			!version.deleted &&
 			!fileVersion
 	);
+	// A file an agent showed (ADR 0150 item 4): the same editors, written back to the computer. The
+	// hooks say whether the version open may be edited (the newest copy, the machine allowing writes).
+	let agentEditKind = $derived(
+		agentEdit &&
+			version &&
+			!fileVersion &&
+			version.complete &&
+			!version.interrupted &&
+			!version.deleted
+			? agentEdit.canEdit(version.identifier, displayVersionNumber)
+			: null
+	);
+	let canEditAgentDoc = $derived(agentEditKind === "markdown" && version?.type === "markdown");
+	let canEditAgentTable = $derived(agentEditKind === "csv" && version?.type === "table");
+	/** Why the last write to the computer was refused, until the next try or another file. */
+	let agentEditFailure = $state<EditFailure | null>(null);
+	let agentReloads = $state(0);
+	/**
+	 * The editing session of a file an agent showed, from the moment its editor or grid opens to the
+	 * moment it closes. `base` is the copy the edit is of, taken then and never again: a copy that
+	 * arrives while the user types is a conflict at the write, not a base to overwrite. After each save
+	 * it is the digest that save answered, for the session's next one. The session also keeps the
+	 * editor where it is when the copy it started from stops being the newest (it is the user's draft).
+	 */
+	let agentSession = $state<{ kind: "markdown" | "csv"; base: string } | null>(null);
+	let agentTableOn = $derived(canEditAgentTable || agentSession?.kind === "csv");
+	let gridRef = $state<ReturnType<typeof TableGrid>>();
+	function beginAgentSession(kind: "markdown" | "csv"): boolean {
+		if (!agentEdit || !version) return false;
+		const base = agentEdit.baseSha(version.identifier, displayVersionNumber);
+		if (!base) return false;
+		agentSession = { kind, base };
+		return true;
+	}
+	function agentGridEditing(on: boolean) {
+		if (on) {
+			if (agentSession?.kind !== "csv") beginAgentSession("csv");
+		} else if (agentSession?.kind === "csv") agentSession = null;
+	}
+	async function saveToComputer(content: string, session: string) {
+		if (!agentEdit || !version || !agentSession) throw new AgentEditRefused("failed");
+		agentEditFailure = null;
+		try {
+			agentSession.base = await agentEdit.save(
+				version.identifier,
+				content,
+				session,
+				agentSession.base
+			);
+		} catch (err) {
+			agentEditFailure = err instanceof AgentEditRefused ? err.reason : "failed";
+			throw err;
+		}
+	}
+	/** An editor or grid of a file on the computer holds changes that were not written. */
+	function agentEditDirty(): boolean {
+		if (!agentEdit || !agentSession) return false;
+		return (agentSession.kind === "markdown" ? editorRef : gridRef)?.hasUnsaved() === true;
+	}
+	const leaveText = () => confirm(m["code.files.edit.leave_confirm"]());
+	async function showCurrentFile() {
+		if (!agentEdit || !version) return;
+		// The draft is the only copy of what the user typed: dropping it is their call.
+		if (agentEditDirty() && !leaveText()) return;
+		editing = false;
+		agentSession = null;
+		// A grid still holding the draft of a file that moved on starts over on the current one.
+		agentReloads += 1;
+		await agentEdit.reload(version.identifier);
+		agentEditFailure = null;
+		sidePane.version = null;
+	}
+	// Leaving with unsaved changes asks first: showing another artifact or view, closing the pane
+	// (the side pane asks the guard) and navigating inside the app (below). Nothing is saved behind
+	// the user's back; a reload or a closed tab gets the browser's own question.
+	$effect(() => {
+		if (!agentEdit) return;
+		const guard = { dirty: agentEditDirty, confirm: leaveText };
+		sidePane.artifactEditGuard = guard;
+		return () => {
+			if (sidePane.artifactEditGuard === guard) sidePane.artifactEditGuard = null;
+		};
+	});
+	beforeNavigate((navigation) => {
+		if (navigation.shallow && navigation.type === "goto") return;
+		if (!agentEditDirty()) return;
+		if (navigation.willUnload) {
+			navigation.cancel();
+			return;
+		}
+		if (!leaveText()) navigation.cancel();
+	});
+	$effect(() => {
+		void sidePane.identifier;
+		untrack(() => {
+			agentEditFailure = null;
+			agentSession = null;
+		});
+	});
+	// The editor closed (Done, Cancel): its session is over.
+	$effect(() => {
+		if (!editing && agentSession?.kind === "markdown") untrack(() => (agentSession = null));
+	});
 	let tableLink = $state<ArtifactEditLink>();
 	function tableEditing(on: boolean) {
 		if (on) {
@@ -1129,7 +1242,9 @@
 		}
 	}
 	function startEditing() {
-		if (!canEdit || loading) return;
+		if (!(canEdit || canEditAgentDoc) || loading) return;
+		agentEditFailure = null;
+		if (canEditAgentDoc && !beginAgentSession("markdown")) return;
 		sidePane.selectTab("preview");
 		editorSession += 1;
 		editing = true;
@@ -1323,7 +1438,7 @@
 			{#if isDesktop.current}
 				<div class="mr-1 flex items-center gap-1">{@render editButtons()}</div>
 			{/if}
-			{#if canEdit && !editing}
+			{#if (canEdit || canEditAgentDoc) && !editing}
 				<button
 					type="button"
 					class="btn gap-1 rounded-md p-1.5 text-xs hover:bg-hover hover:text-ink disabled:opacity-40"
@@ -1435,6 +1550,38 @@
 		</div>
 	{/if}
 
+	<!-- A write to the computer that did not land: say why; after a conflict the way on is the current file -->
+	{#if agentEditFailure && agentEdit}
+		<div
+			class="flex flex-none items-center gap-2 border-b border-warn bg-warn-subtle px-3 py-1.5 text-xs text-warn"
+			role="alert"
+			data-testid="agent-edit-failed"
+			data-reason={agentEditFailure}
+		>
+			<span class="min-w-0 flex-1">{agentEditMessage(agentEditFailure)}</span>
+			{#if agentEditFailure === "conflict" || agentEditFailure === "not_recorded"}
+				<button
+					type="button"
+					class="flex-none font-medium underline"
+					data-testid="agent-edit-reload"
+					onclick={() => void showCurrentFile()}
+				>
+					{m["code.present.edit.reload"]()}
+				</button>
+			{/if}
+		</div>
+	{/if}
+
+	<!-- A table the grid cannot write back unchanged is read-only here: say why Edit is missing -->
+	{#if agentEdit && version && !fileVersion && version.type === "table" && agentEdit.editNote(version.identifier, displayVersionNumber) === "csv"}
+		<p
+			class="flex-none border-b border-line px-3 py-1.5 text-xs text-ink-muted"
+			data-testid="agent-edit-note"
+		>
+			{m["code.present.edit.csv_note"]()}
+		</p>
+	{/if}
+
 	<!-- body -->
 	<div class="relative min-h-0 flex-1 bg-surface">
 		<!-- A file the coding agent showed (/code): what the preview can't tell by itself -->
@@ -1472,7 +1619,17 @@
 			</div>
 		{/if}
 		{#snippet previewBody()}
-			{#if previewedKind === "markdown" && previewedContent !== undefined && editing && version && conversationId}
+			{#if previewedKind === "markdown" && previewedContent !== undefined && editing && version && agentSession?.kind === "markdown"}
+				{#key editorSession}
+					<ArtifactEditor
+						bind:this={editorRef}
+						identifier={version.identifier}
+						content={version.content}
+						onclose={() => (editing = false)}
+						agentSave={(markdown, session) => saveToComputer(markdown, session)}
+					/>
+				{/key}
+			{:else if previewedKind === "markdown" && previewedContent !== undefined && editing && version && conversationId}
 				{#key editorSession}
 					<ArtifactEditor
 						bind:this={editorRef}
@@ -1511,14 +1668,18 @@
 				/>
 			{:else if previewedKind === "table" && previewedContent !== undefined}
 				<div bind:this={previewScrollEl} class="h-full overflow-hidden">
-					<TableGrid
-						content={previewedContent}
-						title={version?.title ?? ""}
-						editDisabled={loading}
-						onsave={canEditTable ? saveTable : undefined}
-						locked={tableLink?.locked ?? false}
-						onediting={tableEditing}
-					/>
+					{#key agentReloads}
+						<TableGrid
+							bind:this={gridRef}
+							content={previewedContent}
+							title={version?.title ?? ""}
+							editDisabled={loading}
+							onsave={canEditTable ? saveTable : agentTableOn ? saveToComputer : undefined}
+							locked={tableLink?.locked ?? false}
+							onediting={agentTableOn ? agentGridEditing : tableEditing}
+							saveOnLeave={!agentTableOn}
+						/>
+					{/key}
 				</div>
 			{:else if srcdoc}
 				<!-- Backing matches the panel theme so opening the preview doesn't flash

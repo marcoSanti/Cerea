@@ -52,6 +52,7 @@ import {
 	sendPrompt,
 	workspaceNameOn,
 } from "#lib/server/code/agentSessions.ts";
+import { promptIsPersons, promptWriterOf } from "#lib/server/schedules/promptAuthor.ts";
 import { runStamp, scheduledRunHeader } from "#lib/server/schedules/runHeader.ts";
 import { registerExecutor, type ExecutorOutcome } from "#lib/server/schedules/executors.ts";
 import { OpError, type Session } from "#lib/types/machineProtocol.ts";
@@ -312,7 +313,15 @@ registerExecutor({
 					timezone: schedule.timezone,
 					previousRunAt: previousRun?.firedAt,
 					now,
-				})}\n\n${schedule.prompt}`
+				})}\n\n${schedule.prompt}`,
+				{
+					userId,
+					deviceId: target.deviceId,
+					// The user's own words only when a person wrote the schedule's current prompt (ADR 0156).
+					source: promptIsPersons(schedule)
+						? { origin: "schedule" }
+						: { origin: "schedule-model", writer: promptWriterOf(schedule) },
+				}
 			);
 		} catch (err) {
 			const outcome = failedFrom(err, "sending the prompt");

@@ -713,7 +713,7 @@ async function processWake(row: ChatWake, now: Date, owner: string): Promise<voi
 			text: wakeHeader(sessions, tasks),
 			timezone: "UTC",
 			// The chat's own approval setting, as for any turn: on manual a tool that needs one is parked.
-			scheduledRun: { permissionMode: "allow", parkApprovals: true },
+			scheduledRun: { permissionMode: "allow", parkApprovals: true, turnKind: "wake" },
 		});
 		report = await readTurn(response);
 	} catch (err) {

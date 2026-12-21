@@ -239,6 +239,8 @@ export async function createScheduleFromApproval(input: {
 					title: conversation.title,
 				},
 				token: input.token,
+				// The assistant wrote the text; the person only confirmed it.
+				promptWrittenBy: "chat",
 			}
 		);
 		const next = schedule.nextRunAt ? runStamp(schedule.nextRunAt, schedule.timezone) : null;

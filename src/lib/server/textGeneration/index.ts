@@ -116,6 +116,7 @@ export async function* resumeSubAgents(
 		generationId: ctx.generationId,
 		messageId: ctx.messageId,
 		resumeSubAgentsOnly: true,
+		reviewMessages: messages,
 	});
 }
 
@@ -297,6 +298,9 @@ async function* textGenerationWithoutTitle(
 			promptedAt: ctx.promptedAt,
 			generationId: ctx.generationId,
 			messageId: ctx.messageId,
+			// What the user wrote, as stored: the reviewer's view is built from this, not from the
+			// preprocessed copy, where a clipboard paste sits ahead of the typed text.
+			reviewMessages: messages,
 		});
 
 		let step = await mcpGen.next();
