@@ -105,9 +105,9 @@ TOOL` (not `--desktop`) takes no `--creds`: its shims follow the default pairing
 
 A profile that was just added pairs its computer once, when the user is first seen signed in inside
 the app: no second sign-in in the system browser and no Approve step in the web app. The CLI's
-`galopin enroll` keeps the second sign-in (the device code), but no Approve step either since a
-connectors-only machine pairs itself at its first hello (below): there is no connectors Confirm left
-for the app to skip.
+`galopin enroll` keeps the second sign-in (the device code). Only a `--connectors-only` enrolment has no
+Approve step (such a machine pairs itself at its first hello, below, so there is no connectors Confirm
+left for the app to skip); a coding-agent enrolment keeps its Confirm in Agents.
 
 1. The profile carries `pairDue` (set by `profile:add`, never for a profile that existed before,
    cleared the moment the pairing is tried, whatever the outcome: "once"). On a page load of the
@@ -125,8 +125,9 @@ for the app to skip.
    one expectation for (this session's user, this machine id), valid ten minutes. It no longer decides
    anything: a connectors-only machine arrives `paired` at its first hello whether or not the app asked
    (the hello only uses the record up so it does not linger), and a coding-agent computer keeps its
-   explicit Confirm in Agents. The call needs the sign-in to be younger than 7 days; a row that
-   connected first and is still `pending` (from before this change) is paired in the same call; a removed
+   explicit Confirm in Agents. The call needs the sign-in to be younger than 7 days only where it
+   pairs a row that connected first and is still `pending` (from before this change; recorded `approve`);
+   otherwise it answers 200 whatever the sign-in's age; a removed
    (revoked) computer stays removed. Then the app starts galopin, sets up the browser entry and applies
    the one-time start-at-login default, as the Pair button does.
 
@@ -139,6 +140,15 @@ not by a click: it is held to `mcp.*`, browser staging and its own upgrade (`Mac
 machine call (`schedule.*`, `connector.*`, `coord.*`), it is never a target of an agent session, a terminal, a
 schedule or a relayed request (`deviceMode.ts`), and a hello that later says agent mode puts the row back to
 `pending` for a Confirm. A phished coding-agent computer still waits for the user's Confirm in the web app.
+The last gap is the two connectors that are on by default for a computer of the user's own, its shared
+folders (`cerea-files`) and the Playwright browser: on a phished connectors computer they would put tools in
+front of the model with no click. So the row records how it was paired (`pairedVia`: `hello` for a hello-time
+pairing, `app` when this app's expectation was consumed, `approve` for a click, `cloud` for a cloud
+environment; no field means paired by a human before this existed) and a `hello` row starts with those two
+off, until the user turns them on with the usual switch (`deploymentModes.ts`, `isDefaultOn`). A computer
+paired from the command line therefore starts with its shared folders and browser connectors off in the chat,
+because nobody has looked at it yet. The app's own computer keeps them on: the expectation it mints is
+consumed at the hello (`app`).
 
 **A server that does not let computers connect** (local connectors off: the endpoint answers 404) is told to the user once, in plain words, and the pairing made is set aside
 so nothing retries in a loop. A sign-in older than 7 days says so and leaves the panel's Pair for a second

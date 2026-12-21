@@ -151,6 +151,9 @@ async function checkAuthorized(
 	return { ok: true, userId, deviceId };
 }
 
+/** Test-only: the authorization a terminal upgrade is held to, without a socket. */
+export const _checkAuthorizedForTests = checkAuthorized;
+
 // Well above MAX_INPUT_FRAME_PAYLOAD (16 KiB) plus the binary header (≤42
 // bytes), with slack for a resize JSON message — and well below `ws`'s own
 // 100 MiB default, which would otherwise let a signed-in browser make this

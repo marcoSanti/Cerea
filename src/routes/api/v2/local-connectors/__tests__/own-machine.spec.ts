@@ -125,6 +125,9 @@ function agents(): FakeMachine {
 	return m;
 }
 
+const pairings = (owner: TestUser = user) =>
+	collections.codeAppPairings.countDocuments({ userId: owner.user._id });
+
 const ask = (body: unknown, owner: TestUser | null = user, contentType = "application/json") =>
 	testRequest(POST, {
 		method: "POST",
@@ -149,9 +152,9 @@ describe("the desktop app's own pairing", () => {
 
 	it("uses the expectation up at the machine's first hello", async () => {
 		await ask({ machineId: principal.machineId });
-		expect(await collections.codeAppPairings.countDocuments({})).toBe(1);
+		expect(await pairings()).toBe(1);
 		await connectors().hello();
-		expect(await collections.codeAppPairings.countDocuments({})).toBe(0);
+		expect(await pairings()).toBe(0);
 	});
 
 	it("no longer decides anything: a connectors computer the app did not name arrives paired too", async () => {
@@ -167,7 +170,8 @@ describe("the desktop app's own pairing", () => {
 		const { status } = await connectors().hello();
 		expect(status).toBe("paired");
 		// Only the record of the user who connected is used up.
-		expect(await collections.codeAppPairings.countDocuments({})).toBe(1);
+		expect(await pairings(other)).toBe(1);
+		expect(await pairings(user)).toBe(0);
 	});
 
 	it("an expired expectation is not consumable, and the machine is paired anyway", async () => {
@@ -223,7 +227,7 @@ describe("the desktop app's own pairing", () => {
 	it("needs a signed-in user", async () => {
 		const res = await ask({ machineId: principal.machineId }, null);
 		expect([401, 403]).toContain(res.status);
-		expect(await collections.codeAppPairings.countDocuments({})).toBe(0);
+		expect(await pairings()).toBe(0);
 	});
 
 	it("takes the user from the session, never from the body", async () => {
@@ -233,19 +237,61 @@ describe("the desktop app's own pairing", () => {
 		expect(row?.userId.toString()).toBe(user.user._id.toString());
 	});
 
-	it("asks for a fresh sign-in when the session's is older than 7 days", async () => {
+	it("a sign-in older than 7 days still gets the app its answer: minting decides nothing", async () => {
+		await freshSignIn(user, new Date(Date.now() - 8 * 24 * 3600_000));
+		const res = await ask({ machineId: principal.machineId });
+		expect(res.status).toBe(200);
+		expect(await res.json()).toMatchObject({ paired: false });
+		expect(await pairings()).toBe(1);
+		// The machine is paired by its own hello, whatever the sign-in's age.
+		expect((await connectors().hello()).status).toBe("paired");
+	});
+
+	it("asks for a fresh sign-in only to pair a legacy pending row", async () => {
+		const m = connectors();
+		await m.hello();
+		await collections.codeDevices.updateOne(
+			{ machineId: principal.machineId },
+			{ $set: { status: "pending" }, $unset: { pairedAt: "" } }
+		);
 		await freshSignIn(user, new Date(Date.now() - 8 * 24 * 3600_000));
 		const res = await ask({ machineId: principal.machineId });
 		expect(res.status).toBe(401);
 		expect(await res.json()).toMatchObject({ code: "reauth_required" });
-		expect(await collections.codeAppPairings.countDocuments({})).toBe(0);
+		expect(
+			(await collections.codeDevices.findOne({ machineId: principal.machineId }))?.status
+		).toBe("pending");
+	});
+
+	it("records how a row was paired: app with an expectation, hello without, approve for a legacy row", async () => {
+		await ask({ machineId: principal.machineId });
+		await connectors().hello();
+		expect(
+			(await collections.codeDevices.findOne({ machineId: principal.machineId }))?.pairedVia
+		).toBe("app");
+
+		const second = principalFor(user);
+		principal = second;
+		await connectors().hello();
+		expect(
+			(await collections.codeDevices.findOne({ machineId: second.machineId }))?.pairedVia
+		).toBe("hello");
+
+		await collections.codeDevices.updateOne(
+			{ machineId: second.machineId },
+			{ $set: { status: "pending" }, $unset: { pairedAt: "", pairedVia: "" } }
+		);
+		await ask({ machineId: second.machineId });
+		expect(
+			(await collections.codeDevices.findOne({ machineId: second.machineId }))?.pairedVia
+		).toBe("approve");
 	});
 
 	it("is refused when the deployment has local connectors off, and records nothing", async () => {
 		overrides.LOCAL_CONNECTORS_ENABLED = "false";
 		const res = await ask({ machineId: principal.machineId });
 		expect(res.status).toBe(404);
-		expect(await collections.codeAppPairings.countDocuments({})).toBe(0);
+		expect(await pairings()).toBe(0);
 	});
 
 	it("rejects a body that is not JSON or names no machine", async () => {

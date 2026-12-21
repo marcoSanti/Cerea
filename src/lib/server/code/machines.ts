@@ -81,6 +81,8 @@ import { codeAgentsEnabled, localConnectorsEnabled } from "#lib/server/codeEnabl
 const HELLO_TIMEOUT_MS = 10_000;
 const PING_INTERVAL_MS = 20_000;
 const PONG_DEAD_AFTER_MS = 60_000;
+/** How many times a hello re-reads its row when another hello of the same machine changed it first. */
+const HELLO_WRITE_ATTEMPTS = 4;
 const RENEWAL_GRACE_MS = 60_000;
 /** ADR 0093 §4.7: every live link is re-checked against the gateway at this
  * cadence, independent of the machine's own renewal — catching an account
@@ -477,11 +479,12 @@ export function startMachineRevalidationLoop(): void {
 }
 
 /** Sent once the browser confirms a pending machine (spec §4). A no-op if
- * the machine is not currently connected — it will see its row's `paired`
- * status the next time it connects instead. */
-export function notifyDevicePaired(deviceId: string): void {
+ * the machine is not currently connected, or if its live connection is of another mode than the
+ * one that was confirmed (a connectors confirm must not pair a live agent link, nor the reverse):
+ * it will see its row's status the next time it connects instead. */
+export function notifyDevicePaired(deviceId: string, expectedMode: MachineMode): void {
 	const state = registry.get(deviceId);
-	if (!state) return;
+	if (!state || state.mode !== expectedMode) return;
 	state.status = "paired";
 	try {
 		state.ws.send(JSON.stringify({ type: "status", status: "paired" }));
@@ -502,8 +505,26 @@ function scheduleAuthDeadline(state: ConnectionState): void {
 	);
 }
 
-/** The ops sent to a connectors-only machine: MCP, staging a file for the browser, and its own upgrade. */
-const CONNECTORS_MACHINE_OPS = /^(mcp\.|browser\.(stage|stageShared|unstage)$|machine\.upgrade$)/;
+/**
+ * The ops sent to a connectors-only machine: MCP, staging a file for the browser, and its own
+ * upgrade. Spelled as op names (not a pattern), so a renamed op stops compiling here.
+ */
+const CONNECTORS_MACHINE_OPS: ReadonlySet<OpName> = new Set<OpName>([
+	"mcp.list",
+	"mcp.open",
+	"mcp.close",
+	"mcp.login",
+	"mcp.loginComplete",
+	"browser.stage",
+	"browser.stageShared",
+	"browser.unstage",
+	"machine.upgrade",
+]);
+
+/** Whether a connectors-only machine is sent this op. */
+export function connectorsMachineMayCall(op: OpName): boolean {
+	return CONNECTORS_MACHINE_OPS.has(op);
+}
 
 function sendRequest<TResult>(state: ConnectionState, op: OpName, args: unknown): Promise<TResult> {
 	return new Promise((resolve, reject) => {
@@ -553,7 +574,7 @@ export class MachineLink {
 		// A connectors machine arrives paired without a Confirm, and its mode is the client's own
 		// claim: the server holds it to the ops a connectors machine answers (PROTOCOL.md §10.2), so
 		// a session, a workspace, a terminal, a file or a git op never goes to it.
-		if (state.mode === "connectors" && !CONNECTORS_MACHINE_OPS.test(op)) {
+		if (state.mode === "connectors" && !connectorsMachineMayCall(op)) {
 			return Promise.reject(
 				new OpError("forbidden", "That computer only offers connectors, not coding agents.")
 			);
@@ -1597,133 +1618,180 @@ async function onHello(
 	}
 
 	const now = new Date();
-	const existing = await collections.codeDevices.findOne({
-		userId: principal.userId,
-		machineId: principal.machineId,
-	});
+	const helloMode = machineMode(hello.machine);
+	// A connectors computer's hello uses up the one-time record the desktop app minted for it
+	// (appPairing.ts). It decides nothing but how the row is labelled (`pairedVia`).
+	const appExpected =
+		!principal.cloudEnvironmentId && helloMode === "connectors"
+			? await consumeAppPairing(principal.userId, principal.machineId, now)
+			: false;
 
-	if (existing?.status === "revoked") {
-		try {
-			ws.close(4403, "this machine was revoked");
-		} catch {
-			/* already gone */
+	let deviceId = "";
+	let status: CodeDevice["status"] = "pending";
+	let settled = false;
+	// Read, decide, write: the write is pinned to the status and mode the decision used, so two
+	// hellos of one machine (a connectors one and an agent one) cannot interleave into a row that is
+	// paired with an agent mode and no Confirm. A write that finds the row changed starts over.
+	for (let attempt = 0; attempt < HELLO_WRITE_ATTEMPTS && !settled; attempt++) {
+		const existing = await collections.codeDevices.findOne({
+			userId: principal.userId,
+			machineId: principal.machineId,
+		});
+
+		if (existing?.status === "revoked") {
+			try {
+				ws.close(4403, "this machine was revoked");
+			} catch {
+				/* already gone */
+			}
+			return null;
 		}
-		return null;
-	}
 
-	let deviceId: string;
-	let status: CodeDevice["status"];
-	if (existing) {
-		deviceId = existing._id.toHexString();
-		status = existing.status;
-		// A known computer that was a connectors machine and now says it runs coding agents (the
-		// user added agents to the same pairing, which keeps its machine id): agent use is a new
-		// kind of trust, so its row goes back to pending and the Agents panel asks for a fresh
-		// Confirm. A connectors machine is paired by its own first hello (no Confirm), so that
-		// pairing never carries over to agents, and the row, with the user's connector switches,
-		// stays one row. A cloud environment's machine is paired by Cerea itself and is never
-		// demoted.
-		const gainsAgents =
-			existing.status === "paired" &&
-			!existing.cloudEnvironmentId &&
-			machineMode(existing.machine) === "connectors" &&
-			machineMode(hello.machine) === "agent";
-		if (gainsAgents) status = "pending";
-		// A connectors machine that was waiting for a Confirm from before connectors machines
-		// paired themselves stops waiting. Decided on this hello's own mode, so a hello that says
-		// agent never promotes anything, whatever the row says; a pending agent row keeps its
-		// Confirm. A cloud machine is paired already.
-		const promoted =
-			existing.status === "pending" &&
-			!existing.cloudEnvironmentId &&
-			machineMode(hello.machine) === "connectors";
-		if (promoted) status = "paired";
-		await collections.codeDevices.updateOne(
-			{ _id: existing._id },
-			{
-				$set: {
-					...(gainsAgents ? { status: "pending" as const } : {}),
-					...(promoted ? { status: "paired" as const, pairedAt: now } : {}),
+		if (existing) {
+			// A known computer that was a connectors machine and now says it runs coding agents (the
+			// user added agents to the same pairing, which keeps its machine id): agent use is a new
+			// kind of trust, so its row goes back to pending and the Agents panel asks for a fresh
+			// Confirm. A connectors machine is paired by its own first hello (no Confirm), so that
+			// pairing never carries over to agents, and the row, with the user's connector switches,
+			// stays one row. A cloud environment's machine is paired by Cerea itself and is never
+			// demoted.
+			const gainsAgents =
+				existing.status === "paired" &&
+				!existing.cloudEnvironmentId &&
+				machineMode(existing.machine) === "connectors" &&
+				helloMode === "agent";
+			// A connectors machine that was waiting for a Confirm from before connectors machines
+			// paired themselves stops waiting. Decided on this hello's own mode, so a hello that says
+			// agent never promotes anything, whatever the row says; a pending agent row keeps its
+			// Confirm. A cloud machine is paired already.
+			const promoted =
+				existing.status === "pending" && !existing.cloudEnvironmentId && helloMode === "connectors";
+			const nextStatus: CodeDevice["status"] = gainsAgents
+				? "pending"
+				: promoted
+					? "paired"
+					: existing.status;
+			const unset: Record<string, ""> = {
+				...(gainsAgents ? { pairedAt: "", pairedVia: "" } : {}),
+				// A hello with no `machine` block (a galopin from before it) is an agent machine:
+				// the stored mode always matches the latest hello.
+				...(hello.machine ? {} : { machine: "" }),
+				// A galopin that reports no capability (an older one) must not keep a stale one.
+				...(hello.agent.upgrade ? {} : { agentUpgrade: "" }),
+				// Same for how it is kept running: an older galopin reports none.
+				...(hello.agent.runMode ? {} : { agentRunMode: "" }),
+			};
+			const written = await collections.codeDevices.updateOne(
+				{
+					_id: existing._id,
+					status: existing.status,
+					"machine.mode": existing.machine?.mode ?? { $exists: false },
+				},
+				{
+					$set: {
+						...(gainsAgents ? { status: "pending" as const } : {}),
+						...(promoted
+							? {
+									status: "paired" as const,
+									pairedAt: now,
+									pairedVia: appExpected ? ("app" as const) : ("hello" as const),
+								}
+							: {}),
+						name: principal.machineName,
+						sub: principal.sub,
+						iss: principal.iss,
+						enrolledIssuer: principal.iss,
+						backends: hello.backends,
+						agentVersion: hello.agent.version,
+						agentContainer: hello.agent.container === true,
+						...(hello.machine ? { machine: hello.machine } : {}),
+						policy: hello.policy,
+						credentialState: hello.credential.state,
+						lastSeenAt: now,
+						updatedAt: now,
+						...(hello.agent.upgrade ? { agentUpgrade: hello.agent.upgrade } : {}),
+						...(hello.agent.runMode ? { agentRunMode: hello.agent.runMode } : {}),
+					},
+					...(Object.keys(unset).length > 0 ? { $unset: unset } : {}),
+				}
+			);
+			if (written.matchedCount === 0) continue;
+			deviceId = existing._id.toHexString();
+			status = nextStatus;
+			settled = true;
+			// The upgrade started from here: this hello finishes it, or clears a finished one. Written
+			// only when it changed, and only if the run is still the one read: a start (or another
+			// hello) that landed in between is not overwritten.
+			if (existing.upgradeRun) {
+				const read = existing.upgradeRun;
+				const next = resolveUpgradeOnHello(read, hello.agent.version, now);
+				if (next !== read) {
+					await collections.codeDevices.updateOne(
+						{ _id: existing._id, "upgradeRun.startedAt": read.startedAt },
+						next ? { $set: { upgradeRun: next } } : { $unset: { upgradeRun: "" } }
+					);
+				}
+			}
+		} else {
+			// A connectors computer arrives paired, with no Confirm: it can only offer local MCP
+			// servers (the server holds it to that, see MachineLink.call and deviceMode.ts). A
+			// coding-agent machine waits for the user's Confirm.
+			const connectorsOnly = !principal.cloudEnvironmentId && helloMode === "connectors";
+			const arrivesPaired = !!principal.cloudEnvironmentId || connectorsOnly;
+			const pairedVia = principal.cloudEnvironmentId
+				? ("cloud" as const)
+				: connectorsOnly
+					? appExpected
+						? ("app" as const)
+						: ("hello" as const)
+					: undefined;
+			try {
+				const inserted = await collections.codeDevices.insertOne({
+					_id: new ObjectId(),
+					userId: principal.userId,
+					machineId: principal.machineId,
 					name: principal.machineName,
+					// Cerea paired a cloud environment's machine itself, at enrolment: there is no one to
+					// confirm it, and nothing else can reach this row's machine id.
+					status: arrivesPaired ? "paired" : "pending",
+					...(arrivesPaired ? { pairedAt: now } : {}),
+					...(arrivesPaired && pairedVia ? { pairedVia } : {}),
+					...(principal.cloudEnvironmentId
+						? { cloudEnvironmentId: principal.cloudEnvironmentId }
+						: {}),
 					sub: principal.sub,
 					iss: principal.iss,
 					enrolledIssuer: principal.iss,
 					backends: hello.backends,
 					agentVersion: hello.agent.version,
 					agentContainer: hello.agent.container === true,
+					...(hello.agent.upgrade ? { agentUpgrade: hello.agent.upgrade } : {}),
+					...(hello.agent.runMode ? { agentRunMode: hello.agent.runMode } : {}),
 					...(hello.machine ? { machine: hello.machine } : {}),
 					policy: hello.policy,
 					credentialState: hello.credential.state,
 					lastSeenAt: now,
+					createdAt: now,
 					updatedAt: now,
-					...(hello.agent.upgrade ? { agentUpgrade: hello.agent.upgrade } : {}),
-					...(hello.agent.runMode ? { agentRunMode: hello.agent.runMode } : {}),
-				},
-				// A galopin that reports no capability (an older one) must not keep a stale one.
-				...(hello.agent.upgrade && hello.agent.runMode && !gainsAgents
-					? {}
-					: {
-							$unset: {
-								...(gainsAgents ? { pairedAt: "" as const } : {}),
-								// A hello with no `machine` block (a galopin from before it) is an agent
-								// machine: the stored connectors mode must not outlive the change.
-								...(gainsAgents && !hello.machine ? { machine: "" as const } : {}),
-								...(hello.agent.upgrade ? {} : { agentUpgrade: "" as const }),
-								// Same for how it is kept running: an older galopin reports none.
-								...(hello.agent.runMode ? {} : { agentRunMode: "" as const }),
-							},
-						}),
-			}
-		);
-		// The upgrade started from here: this hello finishes it, or clears a finished one. Written
-		// only when it changed, and only if the run is still the one read: a start (or another
-		// hello) that landed in between is not overwritten.
-		if (existing.upgradeRun) {
-			const read = existing.upgradeRun;
-			const next = resolveUpgradeOnHello(read, hello.agent.version, now);
-			if (next !== read) {
-				await collections.codeDevices.updateOne(
-					{ _id: existing._id, "upgradeRun.startedAt": read.startedAt },
-					next ? { $set: { upgradeRun: next } } : { $unset: { upgradeRun: "" } }
-				);
+				});
+				deviceId = inserted.insertedId.toHexString();
+				status = arrivesPaired ? "paired" : "pending";
+				settled = true;
+			} catch (err) {
+				// A concurrent hello of the same machine inserted first (unique per user and machine):
+				// start over on its row.
+				if ((err as { code?: number }).code !== 11000) throw err;
 			}
 		}
-	} else {
-		// A connectors computer arrives paired, with no Confirm: it can only offer local MCP servers
-		// (the server holds it to that, see MachineLink.call and deviceMode.ts). A coding-agent
-		// machine waits for the user's Confirm. A one-time record the desktop app minted for this
-		// machine (appPairing.ts) no longer decides anything; it is used up so it does not linger.
-		const connectorsOnly =
-			!principal.cloudEnvironmentId && machineMode(hello.machine) === "connectors";
-		if (connectorsOnly) await consumeAppPairing(principal.userId, principal.machineId, now);
-		const arrivesPaired = !!principal.cloudEnvironmentId || connectorsOnly;
-		const inserted = await collections.codeDevices.insertOne({
-			_id: new ObjectId(),
-			userId: principal.userId,
-			machineId: principal.machineId,
-			name: principal.machineName,
-			// Cerea paired a cloud environment's machine itself, at enrolment: there is no one to
-			// confirm it, and nothing else can reach this row's machine id.
-			status: arrivesPaired ? "paired" : "pending",
-			...(arrivesPaired ? { pairedAt: now } : {}),
-			...(principal.cloudEnvironmentId ? { cloudEnvironmentId: principal.cloudEnvironmentId } : {}),
-			sub: principal.sub,
-			iss: principal.iss,
-			enrolledIssuer: principal.iss,
-			backends: hello.backends,
-			agentVersion: hello.agent.version,
-			agentContainer: hello.agent.container === true,
-			...(hello.agent.upgrade ? { agentUpgrade: hello.agent.upgrade } : {}),
-			...(hello.agent.runMode ? { agentRunMode: hello.agent.runMode } : {}),
-			...(hello.machine ? { machine: hello.machine } : {}),
-			policy: hello.policy,
-			credentialState: hello.credential.state,
-			lastSeenAt: now,
-			createdAt: now,
-			updatedAt: now,
-		});
-		deviceId = inserted.insertedId.toHexString();
-		status = arrivesPaired ? "paired" : "pending";
+	}
+	if (!settled) {
+		logger.warn({ machineId: principal.machineId }, "machine link: hello write kept losing a race");
+		try {
+			ws.close(1013, "try again");
+		} catch {
+			/* already gone */
+		}
+		return null;
 	}
 
 	// A newer connection for the same machine replaces an older one (§3).
@@ -1773,7 +1841,11 @@ async function onHello(
 				type: "welcome",
 				deviceId,
 				status,
-				features: { machineCalls: MACHINE_CALL_FEATURES },
+				// A connectors machine makes no machine call (`handleMachineCall` refuses them), so it is
+				// offered none; galopin treats an absent list as "none".
+				...(state.mode === "connectors"
+					? {}
+					: { features: { machineCalls: MACHINE_CALL_FEATURES } }),
 			})
 		);
 	} catch (err) {

@@ -43,11 +43,14 @@ export const PATCH: RequestHandler = async ({ locals, params, request }) => {
 	}
 
 	const now = new Date();
-	await collections.codeDevices.updateOne(
-		{ _id: device._id },
-		{ $set: { status: "paired", pairedAt: now, updatedAt: now } }
+	// Pinned to a pending connectors row: a row a hello just changed to an agent machine is not
+	// paired by this click, and its live link is not flipped.
+	const confirmed = await collections.codeDevices.updateOne(
+		{ _id: device._id, status: "pending", "machine.mode": "connectors" },
+		{ $set: { status: "paired", pairedAt: now, pairedVia: "approve", updatedAt: now } }
 	);
-	notifyDevicePaired(device._id.toString());
+	if (confirmed.modifiedCount !== 1) error(409, "That computer is not waiting for approval.");
+	notifyDevicePaired(device._id.toString(), "connectors");
 	return json({ confirmed: true });
 };
 

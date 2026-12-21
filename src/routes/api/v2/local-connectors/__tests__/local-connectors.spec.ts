@@ -419,7 +419,7 @@ describe("the MCP panel's list and a turn's selection", () => {
 	});
 });
 
-describe("the built-in files connector is on by default (ADR 0138)", () => {
+describe("the built-in files connector is on by default for a computer a person paired (ADR 0138)", () => {
 	const files: FakeMcpServer = {
 		name: "cerea-files",
 		tools: [{ name: "list", description: "List a folder.", handler: () => "[]" }],
@@ -435,8 +435,29 @@ describe("the built-in files connector is on by default (ADR 0138)", () => {
 		}>;
 	};
 
+	// A connectors computer pairs itself at its first hello (`pairedVia: "hello"`); one a person
+	// paired (the Approve click, the desktop app's own computer) is what these defaults are for.
+	const pairedByPerson = (deviceId: string) =>
+		collections.codeDevices.updateOne(
+			{ _id: new ObjectId(deviceId) },
+			{ $set: { pairedVia: "approve" } }
+		);
+
+	it("starts off on a computer that paired itself at its first hello, until the user switches it on", async () => {
+		const deviceId = await pair(connectorsMachine([notes, files]));
+		const key = `local:${deviceId}:cerea-files`;
+		const byServer = Object.fromEntries((await listed()).map((c) => [c.local.server, c]));
+		expect(byServer["cerea-files"].enabled).toBe(false);
+		expect((await resolveTurnConnectors(user.user._id)).connectors).toEqual([]);
+		await setSwitch(user.user._id, key, true);
+		expect((await resolveTurnConnectors(user.user._id)).connectors.map((c) => c.key)).toEqual([
+			key,
+		]);
+	});
+
 	it("is on in the panel and in a turn with no switch set, while another local server stays off", async () => {
 		const deviceId = await pair(connectorsMachine([notes, files]));
+		await pairedByPerson(deviceId);
 		const byServer = Object.fromEntries((await listed()).map((c) => [c.local.server, c]));
 		expect(byServer["cerea-files"].enabled).toBe(true);
 		expect(byServer["cerea-files"].local.description).toBe("Folders you share from this computer");
@@ -448,6 +469,7 @@ describe("the built-in files connector is on by default (ADR 0138)", () => {
 
 	it("is off when the user switched it off, and that persists", async () => {
 		const deviceId = await pair(connectorsMachine([files]));
+		await pairedByPerson(deviceId);
 		const key = `local:${deviceId}:cerea-files`;
 		await setSwitch(user.user._id, key, false);
 		resetLocalListCache();
@@ -461,6 +483,7 @@ describe("the built-in files connector is on by default (ADR 0138)", () => {
 	it("says nothing in a turn while the computer is offline", async () => {
 		const machine = connectorsMachine([files]);
 		const deviceId = await pair(machine);
+		await pairedByPerson(deviceId);
 		await listed();
 		await vi.waitFor(async () => {
 			const row = await collections.codeDevices.findOne({ _id: new ObjectId(deviceId) });

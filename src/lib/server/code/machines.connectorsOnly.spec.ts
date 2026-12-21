@@ -16,6 +16,14 @@ vi.mock("#lib/server/push/watch.ts", async (importOriginal) => ({
 	observeMachineEvent: observed,
 }));
 
+const flags = vi.hoisted(() => ({ codeAgents: true }));
+vi.mock("#lib/server/codeEnabled.ts", async (original) => ({
+	...(await original<typeof import("#lib/server/codeEnabled.ts")>()),
+	codeAgentsEnabled: () => flags.codeAgents,
+	codeAgentsAllowedFor: async () => true,
+	codeAgentsAccessFor: async () => "granted" as const,
+}));
+
 const database = await import("#lib/server/database.ts");
 const { ready } = database;
 // `collections` is filled in once `ready` resolves, so it is read through the module each time.
@@ -23,14 +31,30 @@ const db = () => database.collections;
 const { createTestUser, cleanupTestData } =
 	await import("#lib/server/api/__tests__/testHelpers.ts");
 type TestUser = Awaited<ReturnType<typeof createTestUser>>;
-const { acceptMachineConnection, MachineLink } = await import("#lib/server/code/machines.ts");
+const { acceptMachineConnection, MachineLink, notifyDevicePaired, connectorsMachineMayCall } =
+	await import("#lib/server/code/machines.ts");
+const { OP_NAMES } = await import("#lib/types/machineProtocol.ts");
+const {
+	runAgentSessionTool,
+	agentSessionsOffer,
+	AGENT_SESSIONS_TOOL_NAME,
+	AGENT_START_TOOL_NAME,
+	NO_TARGET_ERROR,
+} = await import("#lib/server/textGeneration/builtinTools/agentSessionTools.ts");
+const { resendAutoMap } = await import("#lib/server/review/resend.ts");
+const { ownedDevice } = await import("#lib/server/code/relay/facts.ts");
+const { setSessionConnectorKeys, SessionConnectorsError } =
+	await import("#lib/server/code/sessionConnectors.ts");
+const { _checkAuthorizedForTests } = await import("#lib/server/code/terminalServer.ts");
+const { loadSwitches, isEnabled, isDefaultOn, setSwitch } =
+	await import("#lib/server/mcp/deploymentModes.ts");
+const { localConnectorId, FILES_CONNECTOR_NAME } = await import("#lib/server/mcp/localUrl.ts");
 const { handleMachineCall } = await import("#lib/server/code/machineCalls.ts");
 const { handleConnectorCall } = await import("#lib/server/code/machineConnectors.ts");
 const { handleCoordCall } = await import("#lib/server/code/machineCoord.ts");
 const { checkOwnedTarget } = await import("#lib/server/code/agentSessions.ts");
 const { getPairedDevice, getAgentDevice } = await import("#lib/server/codeDevices.ts");
 const { mintAppPairing } = await import("#lib/server/code/appPairing.ts");
-const { AGENT_DEVICE_FILTER } = await import("#lib/server/code/deviceMode.ts");
 const { FakeMachine } = await import("../../../../tests/fake-machine");
 
 let httpServer: Server;
@@ -117,10 +141,10 @@ describe("pairing at the first hello", () => {
 
 	it("uses up a stale desktop-app expectation, and does not need one", async () => {
 		await mintAppPairing(user.user._id, principal.machineId);
-		expect(await db().codeAppPairings.countDocuments({})).toBe(1);
+		expect(await db().codeAppPairings.countDocuments({ userId: user.user._id })).toBe(1);
 		const { status } = await connectors().hello();
 		expect(status).toBe("paired");
-		expect(await db().codeAppPairings.countDocuments({})).toBe(0);
+		expect(await db().codeAppPairings.countDocuments({ userId: user.user._id })).toBe(0);
 	});
 
 	it("a new coding-agent machine stays pending, even with an app expectation on record", async () => {
@@ -268,35 +292,288 @@ describe("a connectors machine is held to connectors", () => {
 		}
 	});
 
-	it("is no target of a session, a schedule, a profile or a relayed request", async () => {
+	it("is no target of a session, a tool call, a resend, a relay, a session connector list or a terminal", async () => {
 		const m = connectors();
 		const { deviceId } = await m.hello();
 		const target = await checkOwnedTarget(user.user._id, { deviceId });
 		expect(target.ok).toBe(false);
-		// The stored mode keeps it out of every list that picks computers for agents.
-		const listed = await db()
-			.codeDevices.find({ userId: user.user._id, status: "paired", ...AGENT_DEVICE_FILTER })
-			.toArray();
-		expect(listed).toEqual([]);
-		// A paired agent machine is listed by the same filter.
+
+		// A paired, online coding-agent machine beside it: the only one the callers may see.
+		principal = { ...principal, machineId: randomUUID() };
 		const other = agent();
 		const { deviceId: agentId } = await other.hello();
 		await db().codeDevices.updateOne(
 			{ _id: new ObjectId(agentId) },
 			{ $set: { status: "paired" } }
 		);
-		const listed2 = await db()
-			.codeDevices.find({ userId: user.user._id, status: "paired", ...AGENT_DEVICE_FILTER })
-			.toArray();
-		expect(listed2.map((d) => d._id.toHexString())).toEqual([agentId]);
-		const ok = await checkOwnedTarget(user.user._id, { deviceId: agentId });
-		expect(ok.ok).toBe(true);
+		other.close();
+		await settle();
+
+		// The chat's agent_sessions tool lists the agent machine only (offline, so no op is sent).
+		await db().sessions.updateOne(
+			{ sessionId: user.locals.sessionId },
+			{ $set: { authTime: new Date() } }
+		);
+		const ctx = { userId: user.user._id, sessionId: user.locals.sessionId };
+		const listed = await runAgentSessionTool(AGENT_SESSIONS_TOOL_NAME, {}, ctx);
+		if ("error" in listed) throw new Error(listed.error);
+		expect(listed.text).toContain(agentId);
+		expect(listed.text).not.toContain(deviceId);
+
+		// With only the connectors machine online, agent_start with no target has none to guess.
+		const only = await runAgentSessionTool(AGENT_START_TOOL_NAME, { prompt: "hi" }, ctx);
+		expect(only).toEqual({ error: NO_TARGET_ERROR });
+
+		// The offer: a user with a connectors machine alone is not offered the tools.
+		await db().codeDevices.deleteOne({ _id: new ObjectId(agentId) });
+		const offer = await agentSessionsOffer(user.locals);
+		expect("reason" in offer).toBe(true);
+
+		// Auto-approval resend never lists it.
+		const sessionList = vi.spyOn(MachineLink.prototype, "sessionList");
+		expect(await resendAutoMap(user.user._id)).toBe(0);
+		expect(sessionList).not.toHaveBeenCalled();
+		sessionList.mockRestore();
+
+		// A relayed request refuses it as "no such computer".
+		await expect(ownedDevice(user.user._id, deviceId)).rejects.toMatchObject({
+			code: "forbidden",
+		});
+
+		// A session's connector list is not set for it.
+		await expect(setSessionConnectorKeys(user.user._id, deviceId, "s1", [])).rejects.toBeInstanceOf(
+			SessionConnectorsError
+		);
+
+		// A terminal upgrade for it is not authorized.
+		const verdict = await _checkAuthorizedForTests({
+			userId: user.user._id.toString(),
+			sessionId: user.session.sessionId,
+			deviceId,
+		});
+		expect(verdict).toEqual({ ok: false, message: "device offers connectors only" });
 	});
 
-	it("the browser's agent routes 404 it, paired or not", async () => {
+	it("a paired coding-agent machine passes the same callers", async () => {
+		const other = agent();
+		const { deviceId } = await other.hello();
+		await db().codeDevices.updateOne(
+			{ _id: new ObjectId(deviceId) },
+			{ $set: { status: "paired" } }
+		);
+		expect((await checkOwnedTarget(user.user._id, { deviceId })).ok).toBe(true);
+		await expect(ownedDevice(user.user._id, deviceId)).resolves.toBeDefined();
+		const offer = await agentSessionsOffer(user.locals);
+		expect("offered" in offer).toBe(true);
+	});
+
+	it("getPairedDevice and getAgentDevice, which the agent routes use, answer 404 for it", async () => {
 		const m = connectors();
 		const { deviceId } = await m.hello();
 		await expect(getPairedDevice(user.locals, deviceId)).rejects.toMatchObject({ status: 404 });
 		await expect(getAgentDevice(user.locals, deviceId)).rejects.toMatchObject({ status: 404 });
+	});
+});
+
+describe("which ops a connectors machine is sent", () => {
+	const ALLOWED = new Set([
+		"mcp.list",
+		"mcp.open",
+		"mcp.close",
+		"mcp.login",
+		"mcp.loginComplete",
+		"browser.stage",
+		"browser.stageShared",
+		"browser.unstage",
+		"machine.upgrade",
+	]);
+
+	it("the allow-list is exactly mcp.*, browser staging and machine.upgrade, over every op name", () => {
+		const passes = OP_NAMES.filter((op) => connectorsMachineMayCall(op));
+		expect(new Set(passes)).toEqual(ALLOWED);
+		// Every mcp.* op the protocol has is in, so a new one is a conscious decision here.
+		expect(OP_NAMES.filter((op) => op.startsWith("mcp.")).every((op) => ALLOWED.has(op))).toBe(
+			true
+		);
+	});
+
+	it("a live connectors machine is refused every other op before anything is sent", async () => {
+		const m = connectors();
+		const { deviceId } = await m.hello();
+		const link = new MachineLink(deviceId) as unknown as {
+			call: (op: string, args: unknown) => Promise<unknown>;
+		};
+		for (const op of OP_NAMES.filter((o) => !ALLOWED.has(o))) {
+			await expect(link.call(op, {}), op).rejects.toMatchObject({ code: "forbidden" });
+		}
+		expect(m.opLog).toEqual([]);
+	});
+});
+
+describe("the welcome", () => {
+	it("offers a connectors machine no machine calls, and an agent machine its list", async () => {
+		const c = connectors();
+		await c.hello();
+		expect(c.features?.machineCalls).toBeUndefined();
+		principal = { ...principal, machineId: randomUUID() };
+		const a = agent();
+		await a.hello();
+		expect(a.features?.machineCalls?.length).toBeGreaterThan(0);
+	});
+});
+
+describe("notifyDevicePaired", () => {
+	it("flips a live link only when its mode is the one that was confirmed", async () => {
+		const a = agent();
+		const { deviceId, status } = await a.hello();
+		expect(status).toBe("pending");
+		// A connectors confirm does not pair a live agent link.
+		notifyDevicePaired(deviceId, "connectors");
+		await expect(new MachineLink(deviceId).workspaceList()).rejects.toThrow(/not confirmed/);
+		// The agent confirm does.
+		notifyDevicePaired(deviceId, "agent");
+		await expect(new MachineLink(deviceId).workspaceList()).resolves.toBeDefined();
+	});
+});
+
+describe("two hellos of one machine at once", () => {
+	const settledStatus = async (m: InstanceType<typeof FakeMachine>) =>
+		Promise.race([
+			m.hello().then((h) => h.status),
+			new Promise<null>((r) => setTimeout(() => r(null), 3000)),
+		]).catch(() => null);
+
+	it("a connectors hello and an agent hello never leave a paired row with an agent mode", async () => {
+		for (let i = 0; i < 20; i++) {
+			principal = { ...principal, machineId: randomUUID() };
+			const c = connectors();
+			const a = agent();
+			const [, agentStatus] = await Promise.all([settledStatus(c), settledStatus(a)]);
+			await settle(30);
+			// An agent hello is never told it is paired: nobody confirmed it.
+			expect(agentStatus === null || agentStatus === "pending", `iteration ${i}`).toBe(true);
+			const row = await db().codeDevices.findOne({ machineId: principal.machineId });
+			expect(row, `iteration ${i}`).toBeTruthy();
+			expect(
+				row?.status === "paired" && row.machine?.mode !== "connectors",
+				`iteration ${i}: paired with an agent mode (${JSON.stringify(row?.machine)})`
+			).toBe(false);
+			c.close();
+			a.close();
+			await settle(20);
+		}
+	}, 60_000);
+
+	it("a hello that read the row before another hello changed it re-reads and decides again", async () => {
+		const first = connectors();
+		const { deviceId } = await first.hello();
+		first.close();
+		await settle();
+		expect((await rowOf(deviceId))?.status).toBe("paired");
+		// The agent hello's first read is stale: it sees the row as it was before the connectors
+		// hello paired it (pending, no machine block). Written as it read, it would leave the row
+		// paired with an agent mode and no Confirm.
+		const real = db().codeDevices.findOne.bind(db().codeDevices);
+		const spy = vi.spyOn(db().codeDevices, "findOne");
+		let stale = true;
+		spy.mockImplementation(((filter: never, ...rest: never[]) => {
+			if (stale && (filter as { machineId?: string }).machineId === principal.machineId) {
+				stale = false;
+				return real(filter, ...rest).then((row) => {
+					if (!row) return row;
+					const copy = { ...row, status: "pending" as const };
+					delete copy.machine;
+					return copy;
+				});
+			}
+			return real(filter, ...rest);
+		}) as never);
+		try {
+			const hello = await agent().hello();
+			expect(hello.status).toBe("pending");
+		} finally {
+			spy.mockRestore();
+		}
+		const row = await rowOf(deviceId);
+		expect(row?.status).toBe("pending");
+		expect(row?.machine?.mode).not.toBe("connectors");
+	});
+
+	it("a hello with no machine block clears the stored mode", async () => {
+		const first = connectors();
+		const { deviceId } = await first.hello();
+		first.close();
+		await settle();
+		await db().codeDevices.updateOne(
+			{ _id: new ObjectId(deviceId) },
+			{ $set: { status: "pending" } }
+		);
+		const a = agent();
+		await a.hello();
+		const row = await rowOf(deviceId);
+		expect(row?.status).toBe("pending");
+		expect(row?.machine).toBeUndefined();
+	});
+});
+
+describe("how a row was paired, and what starts on", () => {
+	const filesKey = (deviceId: string) => localConnectorId(deviceId, FILES_CONNECTOR_NAME);
+
+	it("records hello for a command-line connectors machine, app with the expectation, cloud for a cloud one", async () => {
+		const { deviceId } = await connectors().hello();
+		expect((await rowOf(deviceId))?.pairedVia).toBe("hello");
+
+		principal = { ...principal, machineId: randomUUID() };
+		await mintAppPairing(user.user._id, principal.machineId);
+		const viaApp = await connectors().hello();
+		expect((await rowOf(viaApp.deviceId))?.pairedVia).toBe("app");
+
+		principal = { ...principal, machineId: randomUUID(), cloudEnvironmentId: new ObjectId() };
+		const cloud = await connectors().hello();
+		expect((await rowOf(cloud.deviceId))?.pairedVia).toBe("cloud");
+	});
+
+	it("an agent machine has none until confirmed, and a demoted row loses it", async () => {
+		const first = connectors();
+		const { deviceId } = await first.hello();
+		first.close();
+		await settle();
+		await agent().hello();
+		const row = await rowOf(deviceId);
+		expect(row?.status).toBe("pending");
+		expect(row?.pairedVia).toBeUndefined();
+	});
+
+	it("shared folders and the browser start off for a hello row, on for the others, and the switch works", async () => {
+		const { deviceId } = await connectors().hello();
+		const key = filesKey(deviceId);
+		let switches = await loadSwitches(user.user._id);
+		expect(switches.helloPaired?.has(deviceId)).toBe(true);
+		expect(isDefaultOn(key, switches.helloPaired)).toBe(false);
+		expect(isEnabled(key, undefined, switches)).toBe(false);
+
+		await setSwitch(user.user._id, key, true);
+		switches = await loadSwitches(user.user._id);
+		expect(isEnabled(key, undefined, switches)).toBe(true);
+		await setSwitch(user.user._id, key, false);
+		switches = await loadSwitches(user.user._id);
+		expect(isEnabled(key, undefined, switches)).toBe(false);
+
+		// Paired by a human act (the app's expectation, or a row from before the field): on.
+		await db().codeDevices.updateOne(
+			{ _id: new ObjectId(deviceId) },
+			{ $set: { pairedVia: "app" } }
+		);
+		await setSwitch(user.user._id, key, true);
+		switches = await loadSwitches(user.user._id);
+		expect(isEnabled(key, undefined, switches)).toBe(true);
+		await db().codeDevices.updateOne(
+			{ _id: new ObjectId(deviceId) },
+			{ $unset: { pairedVia: "" } }
+		);
+		switches = await loadSwitches(user.user._id);
+		expect(isDefaultOn(key, switches.helloPaired)).toBe(true);
+		// Other local servers stay opt-in whatever the row.
+		expect(isDefaultOn(localConnectorId(deviceId, "notes"), switches.helloPaired)).toBe(false);
 	});
 });

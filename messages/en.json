@@ -3719,7 +3719,7 @@
 	"workspace.local.denied_not_configured": "Local connectors are not available here yet. Ask your administrator.",
 	"workspace.local.denied_not_granted": "Your administrator has not enabled local connectors for your groups.",
 	"workspace.local.hide": "Hide",
-	"workspace.local.howto.ready_note": "There is nothing to approve: it appears in the list as soon as it checks in, and its servers show in the MCP panel and the composer, labelled with the computer's name. {#link}More about local connectors{/link}.",
+	"workspace.local.howto.ready_note": "There is nothing to approve: it appears in the list as soon as it checks in, and its servers show in the MCP panel and the composer, labelled with the computer's name. Its shared folders and browser stay off in the chat until you turn them on, because nobody has checked this computer yet. {#link}More about local connectors{/link}.",
 	"workspace.local.howto.bullet_allowed": "{#code}allowedTools{/code} is the computer's ceiling: only those tools are offered and any other call is refused on the computer, whatever the chat asks. Leave it out to offer every tool.",
 	"workspace.local.howto.bullet_command": "{#code}command{/code} starts a {#strong}stdio{/strong} server; {#code}\"type\": \"http\"{/code} with a {#code}url{/code} reaches an {#strong}http{/strong} one (headers and {#code}{var}{/code} from the computer's environment work as in Claude Code).",
 	"workspace.local.howto.bullet_description": "{#code}description{/code} and {#code}disabled: true{/code} are shown here and in the MCP panel; Claude ignores them.",
