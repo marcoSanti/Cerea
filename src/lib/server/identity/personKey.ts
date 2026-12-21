@@ -17,11 +17,12 @@
  * second one beside it.
  *
  * **`PERSON_KEY_MIGRATION_ENABLED` is false in this change.** The migration rewrites what is
- * stored, and the rest of the application still queries owner fields with `ObjectId`s: running
- * it before every read and write path has moved to the person key (ADR 0161 step 1) would orphan
- * every row. Nothing below runs against a live database while the constant is false: the runner
- * entry is not registered (no `migrationResults` row is written), the window never opens, and `ownerKeysForUserId` answers the `ObjectId`
- * alone. The change that retypes the application flips it.
+ * stored, and the application is only partly retyped (ADR 0161 step 1; `docs/dev/person-key.md`
+ * lists what is left): running it before every read and write path has moved to the person key
+ * would orphan the rows of the collections not done yet. Nothing below runs against a live
+ * database while the constant is false: the runner entry is not registered (no `migrationResults`
+ * row is written), the window never opens, and `ownerKeysFor` answers the owner as given. The
+ * change that finishes the retype flips it.
  */
 import { ObjectId } from "mongodb";
 
@@ -210,4 +211,37 @@ export async function userIdOfOwner(owner: OwnerKey): Promise<ObjectId | null> {
 		{ projection: { _id: 1 } }
 	);
 	return user?._id ?? null;
+}
+
+/** A key as a map key: type included, so an `ObjectId` and its hex string stay two. */
+export function ownerIdentity(key: OwnerKey): string {
+	return `${typeof key === "string" ? "s" : "o"}:${ownerKeyOf(key)}`;
+}
+
+/**
+ * Which of these owner keys belong to a user that still exists, as `ownerIdentity` strings, for the
+ * orphan sweeps that delete the rows of a user who is gone: they must not take a person key for an
+ * unknown owner. An `ObjectId` is checked against `users._id` alone (what they always did); a
+ * string against `gatewayUserId` and the hex of `_id`.
+ */
+export async function existingOwnerKeys(owners: readonly OwnerKey[]): Promise<Set<string>> {
+	const objectIds = owners.filter((k): k is ObjectId => typeof k !== "string");
+	const strings = owners.filter((k): k is string => typeof k === "string");
+	const live = new Set<string>();
+	const hexIds = strings.filter((s) => /^[0-9a-f]{24}$/.test(s)).map((s) => new ObjectId(s));
+	const ors: Record<string, unknown>[] = [];
+	if (objectIds.length) ors.push({ _id: { $in: objectIds } });
+	if (strings.length) ors.push({ gatewayUserId: { $in: strings } });
+	if (hexIds.length) ors.push({ _id: { $in: hexIds } });
+	if (!ors.length) return live;
+	const users = await collections.users
+		.find(ors.length === 1 ? ors[0] : { $or: ors })
+		.project<Pick<User, "_id" | "gatewayUserId">>({ _id: 1, gatewayUserId: 1 })
+		.toArray();
+	for (const u of users) {
+		live.add(ownerIdentity(u._id));
+		live.add(ownerIdentity(u._id.toHexString()));
+		if (u.gatewayUserId) live.add(ownerIdentity(u.gatewayUserId));
+	}
+	return live;
 }

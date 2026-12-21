@@ -288,7 +288,7 @@ async function agentItems(scope: ArtifactListScope): Promise<ArtifactListItem[]>
 		.toArray();
 	if (rows.length === 0) return [];
 	const links = await collections.agentSessionChats
-		.find({ userId: scope.userId })
+		.find({ userId: await ownerFilterValue(scope.userId) })
 		.project<{ deviceId: string; sessionId: string; conversationId: ObjectId; title: string }>({
 			deviceId: 1,
 			sessionId: 1,

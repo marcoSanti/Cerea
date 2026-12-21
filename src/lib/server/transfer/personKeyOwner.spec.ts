@@ -24,6 +24,7 @@ const registry = await import("./fileRegistry");
 const { mintDownloadTicket, mintUploadTicket } = await import("./tickets");
 const { isReferenced } = await import("./blobRefs");
 const { deviceIsUsable } = await import("./agentSessionSweep");
+const { rememberChat } = await import("#lib/server/code/chatWake.ts");
 
 const GID = "gw-owner-0000-4000-8000-00000000000a";
 const scope = { kind: "agentSession" as const, deviceId: "dev", sessionId: "sess" };
@@ -84,6 +85,7 @@ afterEach(async () => {
 		"transferChunks",
 		"sharedArtifacts",
 		"codeDevices",
+		"agentSessionChats",
 	] as const)
 		await dbm.collections[c].deleteMany({});
 	await removeBlobs({});
@@ -338,6 +340,48 @@ describe("with the re-key on", () => {
 				updatedAt: new Date(),
 			} as never);
 		expect(await registry.eraseFileRegistry(GID)).toBe(2);
+	});
+});
+
+describe("agent session chats", () => {
+	const chat = {
+		deviceId: "dev",
+		sessionId: "sess",
+		workspaceId: "w",
+		title: "t",
+		machine: "m",
+		workspace: "/w",
+	};
+
+	it("off: one row under the ObjectId, remembered again in place", async () => {
+		await rememberChat(userId, { ...chat, conversationId: new ObjectId() });
+		const again = new ObjectId();
+		await rememberChat(userId, { ...chat, conversationId: again });
+		const rows = await dbm.collections.agentSessionChats.find({}).toArray();
+		expect(rows).toHaveLength(1);
+		expect(rows[0].userId).toBeInstanceOf(ObjectId);
+		expect(rows[0].conversationId.equals(again)).toBe(true);
+	});
+
+	it("on: a row under the old key is found and re-keyed, a new one takes the person key, never two", async () => {
+		personKey.setPersonKeyMigrationEnabledForTests(true);
+		await setRecord("running");
+		await dbm.collections.agentSessionChats.insertOne({
+			_id: new ObjectId(),
+			userId,
+			...chat,
+			conversationId: new ObjectId(),
+			createdAt: new Date(),
+			updatedAt: new Date(),
+		} as never);
+		await rememberChat(userId, { ...chat, conversationId: new ObjectId() });
+		let rows = await dbm.collections.agentSessionChats.find({}).toArray();
+		expect(rows).toHaveLength(1);
+		expect(rows[0].userId).toBe(GID);
+
+		await rememberChat(GID, { ...chat, sessionId: "other", conversationId: new ObjectId() });
+		rows = await dbm.collections.agentSessionChats.find({}).toArray();
+		expect(rows.map((r) => r.userId)).toEqual([GID, GID]);
 	});
 });
 

@@ -30,8 +30,15 @@
  */
 
 import { ObjectId } from "mongodb";
+import type { OwnerKey } from "#lib/types/OwnerKey.ts";
 import { collections } from "#lib/server/database.ts";
 import { logger } from "#lib/server/logger.ts";
+import {
+	ownerFilterValue,
+	ownerKeysFor,
+	ownerMatch,
+	writeOwnerKey,
+} from "#lib/server/identity/personKey.ts";
 import { claim, every, giveUp, keepAlive, lease, type JobFields } from "#lib/server/jobs/index.ts";
 import { codeAgentsEnabled } from "#lib/server/codeEnabled.ts";
 import { schedulesEnabled } from "#lib/server/schedules/limits.ts";
@@ -112,7 +119,7 @@ function rowAvailable(row: Pick<ChatWake, "sessions" | "tasks">): boolean {
 // -- remember ----------------------------------------------------------------------------------
 
 export async function rememberChat(
-	userId: ObjectId,
+	userId: OwnerKey,
 	input: {
 		deviceId: string;
 		sessionId: string;
@@ -125,11 +132,18 @@ export async function rememberChat(
 ): Promise<void> {
 	const now = new Date();
 	try {
+		// A person whose rows may sit under two keys matches both and takes the person key by being
+		// written (ADR 0161); otherwise this is the filter and update it always was.
+		const keys = await ownerKeysFor(userId);
 		await collections.agentSessionChats.updateOne(
-			{ userId, deviceId: input.deviceId, sessionId: input.sessionId },
+			{ userId: ownerMatch(keys), deviceId: input.deviceId, sessionId: input.sessionId },
 			{
 				// The latest prompt's chat is the one picked up.
-				$set: { conversationId: input.conversationId, updatedAt: now },
+				$set: {
+					conversationId: input.conversationId,
+					updatedAt: now,
+					...(keys.length === 1 ? {} : { userId: await writeOwnerKey(userId) }),
+				},
 				// The name the chat knew the session by; a rename on the machine (the agent's own words) never gets in.
 				$setOnInsert: {
 					workspaceId: input.workspaceId,
@@ -239,7 +253,11 @@ export async function onAgentSessionEnded(
 ): Promise<boolean> {
 	if (!wakesAvailable()) return false;
 	if (await skippedForTest(userId)) return false;
-	const remembered = await collections.agentSessionChats.findOne({ userId, deviceId, sessionId });
+	const remembered = await collections.agentSessionChats.findOne({
+		userId: await ownerFilterValue(userId),
+		deviceId,
+		sessionId,
+	});
 	if (!remembered) return false;
 	const conversation = await collections.conversations.findOne(
 		{ _id: remembered.conversationId, userId },
