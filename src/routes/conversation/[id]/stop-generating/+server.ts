@@ -1,4 +1,4 @@
-import { authCondition } from "#lib/server/auth.ts";
+import { ownerCondition } from "#lib/server/identity/ownerCondition.ts";
 import { ABORT_CHANNEL, AbortedGenerations } from "#lib/server/abortedGenerations.ts";
 import { getBus } from "#lib/server/bus/index.ts";
 import { collections } from "#lib/server/database.ts";
@@ -25,7 +25,7 @@ export async function POST({ params, locals, request }) {
 
 	const conversation = await collections.conversations.findOne({
 		_id: conversationId,
-		...authCondition(locals),
+		...ownerCondition(locals),
 	});
 
 	if (!conversation) {

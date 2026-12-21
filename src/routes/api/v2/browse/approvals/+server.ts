@@ -7,6 +7,7 @@
  * by scanning others'. An ask the server stored without a user is not listed. A picture larger
  * than a thumbnail is left out of the list (the chat's own card has it); the response is capped.
  */
+import { ownerCondition } from "#lib/server/identity/ownerCondition.ts";
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { collections } from "#lib/server/database.ts";
 
@@ -29,7 +30,7 @@ export const GET: RequestHandler = async ({ locals }) => {
 	if (pending.length === 0) return json({ approvals: [] });
 	const conversations = await collections.conversations
 		.find(
-			{ _id: { $in: pending.map((row) => row.conversationId) }, userId: locals.user._id },
+			{ _id: { $in: pending.map((row) => row.conversationId) }, ...ownerCondition(locals) },
 			{ projection: { _id: 1, title: 1 } }
 		)
 		.toArray();

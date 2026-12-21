@@ -1,3 +1,4 @@
+import { userIdOfOwner } from "#lib/server/identity/personKey.ts";
 import { codeAgentsAccessFor } from "#lib/server/codeEnabled.ts";
 import { randomUUID } from "node:crypto";
 import type { ObjectId } from "mongodb";
@@ -681,9 +682,11 @@ export async function resumeParkedToolCall({
 
 	let update: MessageUpdate;
 	let filesUpdate: MessageUpdate | undefined;
-	const ownerUserId = (
+	const ownerKey = (
 		await collections.conversations.findOne({ _id: conversationId }, { projection: { userId: 1 } })
 	)?.userId;
+	// The tools below keep their per-user state by Cerea user id, not by the person key.
+	const ownerUserId = ownerKey ? ((await userIdOfOwner(ownerKey)) ?? undefined) : undefined;
 	try {
 		const raw = await callMcpTool(server, pending.tool, fileRefs.args, {
 			signal,

@@ -1,3 +1,4 @@
+import { ownerFilterValue } from "#lib/server/identity/personKey.ts";
 import { clampSchedulePermission } from "#lib/server/approval/decide.ts";
 import { z } from "zod";
 import type { ObjectId } from "mongodb";
@@ -184,7 +185,7 @@ export async function createScheduleFromApproval(input: {
 	if (!proposal.ok) return { error: proposal.error };
 	const { value } = proposal;
 	const conversation = await collections.conversations.findOne(
-		{ _id: input.conversationId, userId: input.userId },
+		{ _id: input.conversationId, userId: await ownerFilterValue(input.userId) },
 		{ projection: { title: 1, toolApprovalOverride: 1 } }
 	);
 	if (!conversation) return { error: "The conversation this was proposed in is gone." };

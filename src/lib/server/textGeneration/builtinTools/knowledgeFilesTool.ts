@@ -1,3 +1,9 @@
+import {
+	hasOwnerKey,
+	ownerIdentity,
+	ownerKeysFor,
+	usersByOwnerKey,
+} from "#lib/server/identity/personKey.ts";
 import { clearedToUse } from "#lib/server/approval/decide.ts";
 import { ObjectId } from "mongodb";
 import { base } from "#lib/utils/base.ts";
@@ -202,7 +208,7 @@ interface Dest {
 	/** A file the assistant wrote itself (a person's upload is never replaced from a chat). */
 	wroteItself(row: KnowledgeDocument): boolean;
 	/** Why this person may not replace the row, or `null`. */
-	replaceRefusal(row: KnowledgeDocument, ctx: BuiltinToolContext): string | null;
+	replaceRefusal(row: KnowledgeDocument, ctx: BuiltinToolContext): Promise<string | null>;
 	/** Store the file; the row is `pending` (the reading goes on behind the call). */
 	add(
 		file: File,
@@ -295,8 +301,8 @@ export function createKnowledgeFileBuiltins(params: KnowledgeFilesParams): Built
 				`The project holds ${rows.length} of ${PROJECT_FILES_MAX_COUNT} files ` +
 				`(${PROJECT_FILE_MAX_MB} MB each at most).`,
 			wroteItself: (row) => row.projectFile?.origin === "assistant",
-			replaceRefusal: (row, ctx) =>
-				mayManageFile(row, ctx.userId as ObjectId, ownedBy(ctx))
+			replaceRefusal: async (row, ctx) =>
+				mayManageFile(row, ctx.userId ? await ownerKeysFor(ctx.userId) : [], ownedBy(ctx))
 					? null
 					: `"${nameOf(row)}" was written in another member's chat, so only they or the project's owner can replace it. Add the new version under another name.`,
 			add: async (file, ctx, replacing) => {
@@ -322,22 +328,18 @@ export function createKnowledgeFileBuiltins(params: KnowledgeFilesParams): Built
 			origin: async (row, ctx) => {
 				const info = row.projectFile;
 				const user = info
-					? await collections.users.findOne(
-							{ _id: info.addedByUserId },
-							{ projection: { name: 1, username: 1 } }
-						)
-					: null;
-				const by = info?.addedByUserId.equals(ctx.userId as ObjectId)
+					? (await usersByOwnerKey([info.addedByUserId])).get(ownerIdentity(info.addedByUserId))
+					: undefined;
+				const keys = ctx.userId ? await ownerKeysFor(ctx.userId) : [];
+				const by = hasOwnerKey(keys, info?.addedByUserId)
 					? "you"
-					: (user?.name as string | undefined) ||
-						(user?.username as string | undefined) ||
-						"a former member";
+					: user?.name || user?.username || "a former member";
 				const origin =
 					info?.origin === "assistant"
 						? `added by the assistant in ${by === "you" ? "your" : `${by}'s`} chat`
 						: `added by ${by}`;
 				const replaceable =
-					info?.origin === "assistant" && mayManageFile(row, ctx.userId as ObjectId, ownedBy(ctx))
+					info?.origin === "assistant" && mayManageFile(row, keys, ownedBy(ctx))
 						? " (you can replace it)"
 						: "";
 				return `${origin}${replaceable}`;
@@ -376,7 +378,7 @@ export function createKnowledgeFileBuiltins(params: KnowledgeFilesParams): Built
 			rows: () => listBaseRows(target._id),
 			room: (rows) => `The base holds ${rows.length} files.`,
 			wroteItself: (row) => Boolean(row.assistantAdded),
-			replaceRefusal: () => null,
+			replaceRefusal: async () => null,
 			add: (file, ctx) =>
 				addKnowledgeFile({
 					base: target,
@@ -731,7 +733,7 @@ export function createKnowledgeFileBuiltins(params: KnowledgeFilesParams): Built
 							"Add the new version under another name, or ask them to replace it themselves."
 					);
 				}
-				const refusedReplace = dest.replaceRefusal(target, ctx);
+				const refusedReplace = await dest.replaceRefusal(target, ctx);
 				if (refusedReplace) return fileError(refusedReplace);
 				const source = await sourceOf({ ...args, name: nameOf(target) }, ctx, true);
 				if (!source.ok) return fileError(source.error);
