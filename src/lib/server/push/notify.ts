@@ -15,6 +15,8 @@
  * the sign-in.
  */
 
+import type { OwnerKey } from "#lib/types/OwnerKey.ts";
+import { userIdOfOwner } from "#lib/server/identity/personKey.ts";
 import type { ObjectId } from "mongodb";
 import { base } from "#lib/utils/base.ts";
 import { collections } from "#lib/server/database.ts";
@@ -200,13 +202,15 @@ function hostOf(endpoint: string): string {
  * throws: a notification is never worth failing the thing it reports on.
  */
 export async function notifyUser(
-	userId: ObjectId,
+	owner: OwnerKey,
 	event: PushEvent,
 	message: PushMessage,
 	deps: NotifyDeps = {}
 ): Promise<NotifyResult> {
 	try {
 		if (!vapidKeys()) return { ...NOTHING, skipped: "off" };
+		const userId = await userIdOfOwner(owner);
+		if (!userId) return NOTHING;
 		const settings = await findSettings({ userId }, { projection: { pushEvents: 1 } });
 		if (!pushEventEnabled(settings?.pushEvents, event)) {
 			return { ...NOTHING, skipped: "event-disabled" };

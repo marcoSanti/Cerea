@@ -138,29 +138,6 @@ async function reassignSimple<T extends Document>(
 	return modifiedCount;
 }
 
-/** The same move, one row at a time, for a collection whose unique index
- * includes the owner field: a row that would collide with one the target
- * already holds is dropped instead (the target's stays). */
-async function reassignWithUniqueConflict<T extends Document>(
-	collection: Pick<Collection<T>, "find" | "updateOne" | "deleteOne">,
-	field: string,
-	stray: ObjectId,
-	target: ObjectId
-): Promise<number> {
-	const rows = await collection.find({ [field]: stray } as never).toArray();
-	let moved = 0;
-	for (const row of rows) {
-		try {
-			await collection.updateOne({ _id: row._id } as never, { $set: { [field]: target } } as never);
-			moved++;
-		} catch (err) {
-			if (!isDuplicateKeyError(err)) throw err;
-			await collection.deleteOne({ _id: row._id } as never);
-		}
-	}
-	return moved;
-}
-
 /** The same move, one row at a time, for a collection where the colliding
  * row is content the merge must not lose (`skills`): rather than dropping
  * the stray's row on a unique-index conflict, its `nameField` is suffixed
@@ -172,7 +149,8 @@ async function reassignWithRenameOnConflict<T extends Document>(
 	stray: ObjectId,
 	target: ObjectId
 ): Promise<number> {
-	const rows = await collection.find({ [field]: stray } as never).toArray();
+	const rows = await collection.find({ [field]: await ownerFilterValue(stray) } as never).toArray();
+	const key = await writeOwnerKey(target);
 	let moved = 0;
 	for (const row of rows) {
 		const baseName = (row as Record<string, unknown>)[nameField] as string;
@@ -182,7 +160,7 @@ async function reassignWithRenameOnConflict<T extends Document>(
 			try {
 				await collection.updateOne(
 					{ _id: row._id } as never,
-					{ $set: { [field]: target, [nameField]: name } } as never
+					{ $set: { [field]: key, [nameField]: name } } as never
 				);
 				moved++;
 				break;
@@ -206,7 +184,10 @@ async function reassignWithRenameOnConflict<T extends Document>(
  * field). Content, so a clash is renamed " (merged)", " (merged 2)"… and never
  * dropped. */
 async function reassignCustomModels(stray: ObjectId, target: ObjectId): Promise<number> {
-	const rows = await collections.customModels.find({ userId: stray }).toArray();
+	const rows = await collections.customModels
+		.find({ userId: await ownerFilterValue(stray) })
+		.toArray();
+	const key = await writeOwnerKey(target);
 	let moved = 0;
 	for (const row of rows) {
 		for (let suffix = 0; ; suffix++) {
@@ -219,7 +200,7 @@ async function reassignCustomModels(stray: ObjectId, target: ObjectId): Promise<
 			try {
 				await collections.customModels.updateOne(
 					{ _id: row._id },
-					{ $set: { userId: target, name, nameKey: name.toLowerCase() } }
+					{ $set: { userId: key, name, nameKey: name.toLowerCase() } }
 				);
 				moved++;
 				break;
@@ -496,7 +477,7 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		merge: async () => 0,
 		erase: async (userId) => {
 			const deviceIds = await collections.codeDevices
-				.find({ userId })
+				.find({ userId: await ownerFilterValue(userId) })
 				.project<{ _id: ObjectId }>({ _id: 1 })
 				.toArray()
 				.then((rows) => rows.map((r) => r._id.toString()));
@@ -508,7 +489,7 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		},
 		count: async (userId) => {
 			const deviceIds = await collections.codeDevices
-				.find({ userId })
+				.find({ userId: await ownerFilterValue(userId) })
 				.project<{ _id: ObjectId }>({ _id: 1 })
 				.toArray()
 				.then((rows) => rows.map((r) => r._id.toString()));
@@ -783,7 +764,8 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		// Unique on {userId, nameKey}: a stray's model can share a name with one
 		// the target already has. Content, like a skill, so renamed not dropped.
 		merge: (stray, target) => reassignCustomModels(stray, target),
-		erase: (userId) => eraseByField(collections.customModels, "userId", userId),
+		erase: (userId) => eraseByOwnerKeys(collections.customModels, "userId", userId),
+		count: (userId) => countByOwnerKeys(collections.customModels, "userId", userId),
 	},
 	{
 		name: "skills",
@@ -798,7 +780,8 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		// dropping (the orchestrator's decision).
 		merge: (stray, target) =>
 			reassignWithRenameOnConflict(collections.skills, "userId", "name", stray, target),
-		erase: (userId) => eraseByField(collections.skills, "userId", userId),
+		erase: (userId) => eraseByOwnerKeys(collections.skills, "userId", userId),
+		count: (userId) => countByOwnerKeys(collections.skills, "userId", userId),
 	},
 	{
 		name: "memories",
@@ -806,8 +789,9 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		mergeRule: "reassign",
 		eraseRule: "by-owner",
 		ownerField: "userId",
-		merge: (stray, target) => reassignSimple(collections.memories, "userId", stray, target),
-		erase: (userId) => eraseByField(collections.memories, "userId", userId),
+		merge: (stray, target) => reassignSimpleOwned(collections.memories, "userId", stray, target),
+		erase: (userId) => eraseByOwnerKeys(collections.memories, "userId", userId),
+		count: (userId) => countByOwnerKeys(collections.memories, "userId", userId),
 	},
 	{
 		name: "mcpConnectors",
@@ -815,8 +799,10 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		mergeRule: "reassign",
 		eraseRule: "by-owner",
 		ownerField: "userId",
-		merge: (stray, target) => reassignSimple(collections.mcpConnectors, "userId", stray, target),
-		erase: (userId) => eraseByField(collections.mcpConnectors, "userId", userId),
+		merge: (stray, target) =>
+			reassignSimpleOwned(collections.mcpConnectors, "userId", stray, target),
+		erase: (userId) => eraseByOwnerKeys(collections.mcpConnectors, "userId", userId),
+		count: (userId) => countByOwnerKeys(collections.mcpConnectors, "userId", userId),
 	},
 	{
 		name: "connectorSwitches",
@@ -827,8 +813,9 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		// One row per person (unique on userId): preferences, not content. The
 		// target's own switches stay; the stray's row is dropped on a collision.
 		merge: (stray, target) =>
-			reassignWithUniqueConflict(collections.connectorSwitches, "userId", stray, target),
-		erase: (userId) => eraseByField(collections.connectorSwitches, "userId", userId),
+			reassignWithUniqueConflictOwned(collections.connectorSwitches, "userId", stray, target),
+		erase: (userId) => eraseByOwnerKeys(collections.connectorSwitches, "userId", userId),
+		count: (userId) => countByOwnerKeys(collections.connectorSwitches, "userId", userId),
 	},
 	{
 		name: "codeSessionConnectors",
@@ -839,8 +826,9 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		// Unique on (userId, deviceId, sessionId): a device is one user's, so a collision is
 		// two accounts that each kept an opt-in for the same session; the target's stays.
 		merge: (stray, target) =>
-			reassignWithUniqueConflict(collections.codeSessionConnectors, "userId", stray, target),
-		erase: (userId) => eraseByField(collections.codeSessionConnectors, "userId", userId),
+			reassignWithUniqueConflictOwned(collections.codeSessionConnectors, "userId", stray, target),
+		erase: (userId) => eraseByOwnerKeys(collections.codeSessionConnectors, "userId", userId),
+		count: (userId) => countByOwnerKeys(collections.codeSessionConnectors, "userId", userId),
 	},
 	{
 		name: "codeReviewMarks",
@@ -851,8 +839,9 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		// Unique on (userId, deviceId, sessionId, turn, path): a device is one user's, so a
 		// collision is two accounts that each reviewed the same file; the target's stays.
 		merge: (stray, target) =>
-			reassignWithUniqueConflict(collections.codeReviewMarks, "userId", stray, target),
-		erase: (userId) => eraseByField(collections.codeReviewMarks, "userId", userId),
+			reassignWithUniqueConflictOwned(collections.codeReviewMarks, "userId", stray, target),
+		erase: (userId) => eraseByOwnerKeys(collections.codeReviewMarks, "userId", userId),
+		count: (userId) => countByOwnerKeys(collections.codeReviewMarks, "userId", userId),
 	},
 	{
 		name: "mcpTokens",
@@ -864,8 +853,9 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		// already hold a token for the same connector. A credential, not
 		// content — the target's stays, the stray's duplicate is dropped.
 		merge: (stray, target) =>
-			reassignWithUniqueConflict(collections.mcpTokens, "userId", stray, target),
-		erase: (userId) => eraseByField(collections.mcpTokens, "userId", userId),
+			reassignWithUniqueConflictOwned(collections.mcpTokens, "userId", stray, target),
+		erase: (userId) => eraseByOwnerKeys(collections.mcpTokens, "userId", userId),
+		count: (userId) => countByOwnerKeys(collections.mcpTokens, "userId", userId),
 	},
 	{
 		name: "codeDevices",
@@ -877,8 +867,9 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		// enroll, so a real collision is unlikely rather than impossible. A
 		// pairing record, not content — the device simply re-links.
 		merge: (stray, target) =>
-			reassignWithUniqueConflict(collections.codeDevices, "userId", stray, target),
-		erase: (userId) => eraseByField(collections.codeDevices, "userId", userId),
+			reassignWithUniqueConflictOwned(collections.codeDevices, "userId", stray, target),
+		erase: (userId) => eraseByOwnerKeys(collections.codeDevices, "userId", userId),
+		count: (userId) => countByOwnerKeys(collections.codeDevices, "userId", userId),
 	},
 	{
 		name: "cloudEnvironments",
@@ -896,6 +887,7 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 			const { deleteCloudEnvironmentFor } = await import("#lib/server/code/cloud/environments.ts");
 			return deleteCloudEnvironmentFor(userId);
 		},
+		count: (userId) => countByOwnerKeys(collections.cloudEnvironments, "userId", userId),
 	},
 	{
 		name: "cloudEnvTokens",
@@ -903,9 +895,9 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		mergeRule: "delete-stray",
 		eraseRule: "by-owner",
 		ownerField: "userId",
-		merge: async (stray) =>
-			(await collections.cloudEnvTokens.deleteMany({ userId: stray })).deletedCount ?? 0,
-		erase: (userId) => eraseByField(collections.cloudEnvTokens, "userId", userId),
+		merge: async (stray) => deleteStrayRowsOwned(collections.cloudEnvTokens, "userId", stray),
+		erase: (userId) => eraseByOwnerKeys(collections.cloudEnvTokens, "userId", userId),
+		count: (userId) => countByOwnerKeys(collections.cloudEnvTokens, "userId", userId),
 	},
 	{
 		name: "codeAudit",
@@ -913,8 +905,9 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		mergeRule: "reassign",
 		eraseRule: "by-owner",
 		ownerField: "userId",
-		merge: (stray, target) => reassignSimple(collections.codeAudit, "userId", stray, target),
-		erase: (userId) => eraseByField(collections.codeAudit, "userId", userId),
+		merge: (stray, target) => reassignSimpleOwned(collections.codeAudit, "userId", stray, target),
+		erase: (userId) => eraseByOwnerKeys(collections.codeAudit, "userId", userId),
+		count: (userId) => countByOwnerKeys(collections.codeAudit, "userId", userId),
 	},
 	{
 		name: "codeAppPairings",
@@ -925,8 +918,9 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		// A ten-minute expectation of the desktop app's own galopin (appPairing.ts), bound to the
 		// stray's session: carrying it to the target would let the target's account take in a machine
 		// it never asked for. Erased with the account.
-		merge: (stray) => deleteStrayRows(collections.codeAppPairings, "userId", stray),
-		erase: (userId) => eraseByField(collections.codeAppPairings, "userId", userId),
+		merge: (stray) => deleteStrayRowsOwned(collections.codeAppPairings, "userId", stray),
+		erase: (userId) => eraseByOwnerKeys(collections.codeAppPairings, "userId", userId),
+		count: (userId) => countByOwnerKeys(collections.codeAppPairings, "userId", userId),
 	},
 	{
 		name: "codeRelayTickets",
@@ -936,8 +930,9 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		ownerField: "userId",
 		// An approval in flight (ADR 0121), bound to the stray's own card: carrying it to the
 		// target would let the target approve a call it never saw. Erased with the account.
-		merge: (stray) => deleteStrayRows(collections.codeRelayTickets, "userId", stray),
-		erase: (userId) => eraseByField(collections.codeRelayTickets, "userId", userId),
+		merge: (stray) => deleteStrayRowsOwned(collections.codeRelayTickets, "userId", stray),
+		erase: (userId) => eraseByOwnerKeys(collections.codeRelayTickets, "userId", userId),
+		count: (userId) => countByOwnerKeys(collections.codeRelayTickets, "userId", userId),
 	},
 	{
 		name: "codeRelayLedger",
@@ -946,8 +941,9 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		eraseRule: "by-owner",
 		ownerField: "userId",
 		// Hop and depth of sessions on the stray's computers, 24 hours at most: dropped, not moved.
-		merge: (stray) => deleteStrayRows(collections.codeRelayLedger, "userId", stray),
-		erase: (userId) => eraseByField(collections.codeRelayLedger, "userId", userId),
+		merge: (stray) => deleteStrayRowsOwned(collections.codeRelayLedger, "userId", stray),
+		erase: (userId) => eraseByOwnerKeys(collections.codeRelayLedger, "userId", userId),
+		count: (userId) => countByOwnerKeys(collections.codeRelayLedger, "userId", userId),
 	},
 	{
 		name: "codeRelayEvents",
@@ -956,8 +952,9 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		eraseRule: "by-owner",
 		ownerField: "userId",
 		// Counters of calls and cards, two hours at most: dropped, not moved.
-		merge: (stray) => deleteStrayRows(collections.codeRelayEvents, "userId", stray),
-		erase: (userId) => eraseByField(collections.codeRelayEvents, "userId", userId),
+		merge: (stray) => deleteStrayRowsOwned(collections.codeRelayEvents, "userId", stray),
+		erase: (userId) => eraseByOwnerKeys(collections.codeRelayEvents, "userId", userId),
+		count: (userId) => countByOwnerKeys(collections.codeRelayEvents, "userId", userId),
 	},
 	{
 		name: "schedules",
@@ -972,14 +969,15 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		// grant; without one they skip and show the sign-in warning until the target has given it.
 		merge: async (stray, target) => {
 			await dropGrant(stray);
-			const moved = await reassignSimple(collections.schedules, "userId", stray, target);
+			const moved = await reassignSimpleOwned(collections.schedules, "userId", stray, target);
 			// The rows moved, so the target's count is now too low: drop both counters and let the
 			// next create reseed from the rows (an upward correction is not safe to do blindly).
 			await dropScheduleCount(stray);
 			await dropScheduleCount(target);
 			return moved;
 		},
-		erase: (userId) => eraseByField(collections.schedules, "userId", userId),
+		erase: (userId) => eraseByOwnerKeys(collections.schedules, "userId", userId),
+		count: (userId) => countByOwnerKeys(collections.schedules, "userId", userId),
 	},
 	{
 		name: "scheduleCounts",
@@ -990,7 +988,8 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		// The cap counter, keyed by the user's id. The schedules merge above drops the stray's and
 		// rebuilds the target's, so there is nothing to move here; it goes with the account.
 		merge: async () => 0,
-		erase: (userId) => eraseByField(collections.scheduleCounts, "_id", userId),
+		erase: (userId) => eraseByOwnerKeys(collections.scheduleCounts, "_id", userId),
+		count: (userId) => countByOwnerKeys(collections.scheduleCounts, "_id", userId),
 	},
 	{
 		name: "scheduleGrants",
@@ -1001,6 +1000,7 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		// The grant is revoked at the identity provider (best effort) before the row goes.
 		merge: async (stray) => ((await dropGrant(stray)) ? 1 : 0),
 		erase: async (userId) => ((await dropGrant(userId)) ? 1 : 0),
+		count: (userId) => countByOwnerKeys(collections.scheduleGrants, "userId", userId),
 	},
 	{
 		name: "pushSubscriptions",
@@ -1011,8 +1011,9 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		// The unique key is the push endpoint, not the owner, so a merge is a
 		// plain move: the browsers keep notifying, now the target.
 		merge: (stray, target) =>
-			reassignSimple(collections.pushSubscriptions, "userId", stray, target),
-		erase: (userId) => eraseByField(collections.pushSubscriptions, "userId", userId),
+			reassignSimpleOwned(collections.pushSubscriptions, "userId", stray, target),
+		erase: (userId) => eraseByOwnerKeys(collections.pushSubscriptions, "userId", userId),
+		count: (userId) => countByOwnerKeys(collections.pushSubscriptions, "userId", userId),
 	},
 	{
 		name: "agentReviewLog",
@@ -1021,8 +1022,10 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		eraseRule: "by-owner",
 		ownerField: "userId",
 		// What the reviewer decided for a person's machines stays with that person.
-		merge: (stray, target) => reassignSimple(collections.agentReviewLog, "userId", stray, target),
-		erase: (userId) => eraseByField(collections.agentReviewLog, "userId", userId),
+		merge: (stray, target) =>
+			reassignSimpleOwned(collections.agentReviewLog, "userId", stray, target),
+		erase: (userId) => eraseByOwnerKeys(collections.agentReviewLog, "userId", userId),
+		count: (userId) => countByOwnerKeys(collections.agentReviewLog, "userId", userId),
 	},
 	{
 		name: "agentReviewUserSettings",
@@ -1032,14 +1035,19 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		ownerField: "userId",
 		// One document per account (ADR 0109): the target's own survives, the stray's is dropped.
 		merge: async (stray, target) => {
-			const has = await collections.agentReviewUserSettings.countDocuments({ userId: target });
+			const has = await countByOwnerKeys(collections.agentReviewUserSettings, "userId", target);
 			if (has > 0) {
-				return (await collections.agentReviewUserSettings.deleteMany({ userId: stray }))
-					.deletedCount;
+				return deleteStrayRowsOwned(collections.agentReviewUserSettings, "userId", stray);
 			}
-			return reassignSimple(collections.agentReviewUserSettings, "userId", stray, target);
+			return reassignWithUniqueConflictOwned(
+				collections.agentReviewUserSettings,
+				"userId",
+				stray,
+				target
+			);
 		},
-		erase: (userId) => eraseByField(collections.agentReviewUserSettings, "userId", userId),
+		erase: (userId) => eraseByOwnerKeys(collections.agentReviewUserSettings, "userId", userId),
+		count: (userId) => countByOwnerKeys(collections.agentReviewUserSettings, "userId", userId),
 	},
 	{
 		name: "scheduleRuns",
@@ -1048,8 +1056,10 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		eraseRule: "by-owner",
 		ownerField: "userId",
 		// The record of what a schedule did stays with the person it ran for.
-		merge: (stray, target) => reassignSimple(collections.scheduleRuns, "userId", stray, target),
-		erase: (userId) => eraseByField(collections.scheduleRuns, "userId", userId),
+		merge: (stray, target) =>
+			reassignSimpleOwned(collections.scheduleRuns, "userId", stray, target),
+		erase: (userId) => eraseByOwnerKeys(collections.scheduleRuns, "userId", userId),
+		count: (userId) => countByOwnerKeys(collections.scheduleRuns, "userId", userId),
 	},
 	{
 		name: "codeExecutionOutputs",
@@ -1058,14 +1068,17 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		eraseRule: "by-owner",
 		ownerField: "userId",
 		merge: (stray, target) =>
-			reassignSimple(collections.codeExecutionOutputs, "userId", stray, target),
+			reassignSimpleOwned(collections.codeExecutionOutputs, "userId", stray, target),
 		erase: async (userId) => {
-			const docs = await collections.codeExecutionOutputs.find({ userId }).toArray();
+			const owner = await ownerFilterValue(userId);
+			const docs = await collections.codeExecutionOutputs.find({ userId: owner }).toArray();
 			await collections.blobStore.deleteMany(
 				"codeOutputs",
 				docs.map((doc) => doc.gridFsId)
 			);
-			const { deletedCount } = await collections.codeExecutionOutputs.deleteMany({ userId });
+			const { deletedCount } = await collections.codeExecutionOutputs.deleteMany({
+				userId: owner,
+			});
 			// The Office previews made from those files go too, unless another
 			// account's identical file still uses the same one.
 			await releasePreviewOwnerStrings(
@@ -1073,6 +1086,7 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 			);
 			return deletedCount;
 		},
+		count: (userId) => countByOwnerKeys(collections.codeExecutionOutputs, "userId", userId),
 	},
 	{
 		name: "sharedArtifacts",

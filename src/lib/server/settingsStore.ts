@@ -19,7 +19,7 @@ import {
 } from "#lib/server/identity/ownedRow.ts";
 import { personKeyMigrationEnabled, writeOwnerKey } from "#lib/server/identity/personKey.ts";
 import type { OwnerKey } from "#lib/types/OwnerKey.ts";
-import { DEFAULT_SETTINGS, type Settings } from "#lib/types/Settings.ts";
+import type { Settings } from "#lib/types/Settings.ts";
 
 /** An account by its key, or (no account) a session's own filter, used as it is. */
 export type SettingsOwner = { userId?: OwnerKey | { $exists: boolean }; sessionId?: string };
@@ -47,6 +47,8 @@ export async function adoptSettings(userId: ObjectId, previousSessionId: string)
 			{ $set: { userId: owner, updatedAt: new Date() }, $unset: { sessionId: "" } }
 		);
 		if (!matchedCount) {
+			// Imported here: `types/Settings.ts` loads the model list, which no reader of settings needs.
+			const { DEFAULT_SETTINGS } = await import("#lib/types/Settings.ts");
 			await collections.settings.insertOne({
 				userId: owner,
 				updatedAt: new Date(),

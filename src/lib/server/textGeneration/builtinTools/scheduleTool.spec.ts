@@ -199,7 +199,7 @@ describe("confirming the card", () => {
 			target: { mode: "continue", conversationId: conversationId.toString() },
 			createdBy: { kind: "chat", conversationId: conversationId.toString(), title: "Planning" },
 		});
-		expect(rows[0].userId.equals(person.user._id)).toBe(true);
+		expect(String(rows[0].userId)).toBe(person.user._id.toString());
 		// Ask: this person is on the manual approval policy, so nothing looser is made.
 		expect(rows[0].target).toMatchObject({ permissionMode: "ask" });
 		const result = outcome.updates.find((u) => "subtype" in u && u.subtype === "result");

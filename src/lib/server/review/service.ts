@@ -45,6 +45,7 @@ import {
 	unavailableNote,
 } from "./wording";
 import { appConfig } from "#lib/server/appConfig.ts";
+import { ownerFilterValue } from "#lib/server/identity/personKey.ts";
 
 /** What the service needs from the outside; the defaults are the real ones, specs pass fakes. */
 export interface ReviewDeps {
@@ -91,7 +92,7 @@ export const realDeps: ReviewDeps = {
 	deviceName: async (userId, deviceId) => {
 		if (!ObjectId.isValid(deviceId)) return deviceId;
 		const d = await collections.codeDevices.findOne(
-			{ _id: new ObjectId(deviceId), userId },
+			{ _id: new ObjectId(deviceId), userId: await ownerFilterValue(userId) },
 			{ projection: { name: 1 } }
 		);
 		return d?.name ?? deviceId;

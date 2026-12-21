@@ -68,11 +68,20 @@ export async function writeOwnedRow<T extends Document, R>(
 	}
 }
 
-/** `update` with `set` added to its `$set`; `update` itself when there is nothing to add. */
-export function withOwnerSet<U extends { $set?: object }>(
+/**
+ * `update` with `set` added to its `$set` (and dropped from its `$setOnInsert`, which may not name
+ * the same field); `update` itself when there is nothing to add.
+ */
+export function withOwnerSet<U extends { $set?: object; $setOnInsert?: object }>(
 	update: U,
 	set: Record<string, OwnerKey>
 ): U {
 	if (Object.keys(set).length === 0) return update;
-	return { ...update, $set: { ...update.$set, ...set } };
+	const out = { ...update, $set: { ...update.$set, ...set } };
+	if (update.$setOnInsert) {
+		out.$setOnInsert = Object.fromEntries(
+			Object.entries(update.$setOnInsert).filter(([field]) => !(field in set))
+		);
+	}
+	return out;
 }

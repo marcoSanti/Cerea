@@ -893,8 +893,12 @@ describe("the one-time enrolment code", () => {
 		const b = (await enrol(bobCode)).data;
 		expect(a.machineId).not.toBe(b.machineId);
 		const rows = await collections.cloudEnvironments.find({}).toArray();
-		expect(rows.find((r) => r.machineId === a.machineId)!.userId.equals(alice.user._id)).toBe(true);
-		expect(rows.find((r) => r.machineId === b.machineId)!.userId.equals(bob.user._id)).toBe(true);
+		expect(String(rows.find((r) => r.machineId === a.machineId)!.userId)).toBe(
+			String(alice.user._id)
+		);
+		expect(String(rows.find((r) => r.machineId === b.machineId)!.userId)).toBe(
+			String(bob.user._id)
+		);
 		// guessed or forged codes
 		for (const bad of [
 			"",

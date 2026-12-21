@@ -1066,7 +1066,7 @@ describe("when an account goes", () => {
 
 		expect(await hasGrant(person.user._id)).toBe(false);
 		const row = await collections.schedules.findOne({ _id: schedule._id });
-		expect(row?.userId.equals(target.user._id)).toBe(true);
+		expect(String(row?.userId)).toBe(target.user._id.toString());
 		expect(row?.enabled).toBe(true);
 		expect(row?.disabledReason).toBeUndefined();
 	});

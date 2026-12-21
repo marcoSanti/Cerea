@@ -37,6 +37,7 @@ import { deleteCodeDeviceAttachments } from "#lib/server/codeAttachments.ts";
 import { disableSchedulesForDevice } from "#lib/server/code/scheduleAgentExecutor.ts";
 import { logger } from "#lib/server/logger.ts";
 import type { CodeDevice } from "#lib/types/CodeAgent.ts";
+import { ownerFilterValue } from "#lib/server/identity/personKey.ts";
 
 export const GET: RequestHandler = async ({ locals }) => {
 	await requireCodeAgents(locals);
@@ -178,7 +179,7 @@ export const DELETE: RequestHandler = async ({ locals, url }) => {
 	// banner; removing it clears that mark, so it becomes the same hidden
 	// tombstone an owner's own revoke leaves, still refusing its machineId.
 	const result = await collections.codeDevices.updateOne(
-		{ _id: objectId, userId: locals.user?._id },
+		{ _id: objectId, userId: locals.user && (await ownerFilterValue(locals.user._id)) },
 		{
 			$set: { status: "revoked", updatedAt: new Date() },
 			$unset: { revokedAt: "", revokedReason: "", browserDefault: "", browserDefaultAt: "" },

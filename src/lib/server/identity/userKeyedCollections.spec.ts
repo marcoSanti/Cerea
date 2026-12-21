@@ -207,7 +207,7 @@ describe("reassignWithUniqueConflict (mcpTokens, codeDevices: keep the target's)
 
 		const remaining = await collections.mcpTokens.find({ connectorId }).toArray();
 		expect(remaining).toHaveLength(1);
-		expect(remaining[0].userId.equals(target)).toBe(true);
+		expect(String(remaining[0].userId)).toBe(String(target));
 		expect((remaining[0] as unknown as { accessTokenSealed: string }).accessTokenSealed).toBe(
 			"target-token"
 		);
@@ -232,7 +232,7 @@ describe("reassignWithUniqueConflict (mcpTokens, codeDevices: keep the target's)
 		expect(moved).toBe(1);
 
 		const row = await collections.mcpTokens.findOne({ connectorId });
-		expect(row?.userId.equals(target)).toBe(true);
+		expect(String(row?.userId)).toBe(String(target));
 
 		await collections.mcpTokens.deleteMany({ connectorId });
 	});
@@ -272,7 +272,7 @@ describe("reassignWithUniqueConflict (mcpTokens, codeDevices: keep the target's)
 
 			const remaining = await collections.codeDevices.find({ machineId }).toArray();
 			expect(remaining).toHaveLength(1);
-			expect(remaining[0].userId.equals(target)).toBe(true);
+			expect(String(remaining[0].userId)).toBe(String(target));
 			expect(remaining[0].name).toBe("laptop-target");
 		} finally {
 			await collections.codeDevices.deleteMany({ machineId });
