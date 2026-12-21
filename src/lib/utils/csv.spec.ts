@@ -165,6 +165,10 @@ describe("csvRoundTrips", () => {
 		expect(csvRoundTrips("a,b\n1,2")).toBe(true);
 		expect(csvRoundTrips('a,b\n"1,5","x ""y"""\n')).toBe(true);
 	});
+	test("not a file that mixes CRLF with bare LF, or has a bare CR", () => {
+		expect(csvRoundTrips("a,b\r\n1,2\n3,4\r\n")).toBe(false);
+		expect(csvRoundTrips("a,b\n1,2\r3,4\n")).toBe(false);
+	});
 	test("not a file in another dialect, with ragged rows, padding or blank lines", () => {
 		expect(csvRoundTrips("a;b\n1;2\n")).toBe(false);
 		expect(csvRoundTrips("a;b\n1,5;2\n")).toBe(false);

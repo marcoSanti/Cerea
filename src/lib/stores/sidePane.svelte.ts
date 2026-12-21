@@ -248,7 +248,7 @@ class SidePaneStore {
 		this.autoOpenedKeys.add(key);
 		if (!allowed) return;
 		// An editor with unsaved changes is never switched away from by the pane itself.
-		if (this.identifier !== identifier && this.open && this.artifactEditGuard?.dirty()) return;
+		if (this.open && this.artifactEditGuard?.dirty()) return;
 		this.openArtifact(identifier, null);
 	}
 
@@ -460,6 +460,8 @@ class SidePaneStore {
 		this.widthPx = null;
 		this.expanded = {};
 		this.autoOpenedKeys.clear();
+		this.artifactEditGuard = null;
+		this.filesLeaveGuard = null;
 	}
 }
 

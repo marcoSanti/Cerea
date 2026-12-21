@@ -1,5 +1,5 @@
 import { m } from "#lib/paraglide/messages.js";
-import { agentEditKindOf, AGENT_COPY_TEXT_MAX } from "#lib/utils/agentCopy.ts";
+import { agentEditKindOf, hasMixedLineEndings, AGENT_COPY_TEXT_MAX } from "#lib/utils/agentCopy.ts";
 import type { AgentEditKind } from "#lib/utils/agentCopy.ts";
 import type { AgentArtifact, EditFailure } from "#lib/utils/agentArtifactsApi.ts";
 import { csvRoundTrips } from "#lib/utils/csv.ts";
@@ -104,6 +104,8 @@ export function agentEditCheck(input: {
 	if (!copy.versions[input.versionNumber - 1]?.revision) return none;
 	if (!text || text.failed || text.lossy) return none;
 	if (kind === "csv" && !csvRoundTrips(text.text)) return { kind: null, note: "csv" };
+	// Mixed line endings cannot be written back as the file had them (the server refuses it too).
+	if (kind === "markdown" && hasMixedLineEndings(text.text)) return none;
 	return { kind, note: null };
 }
 

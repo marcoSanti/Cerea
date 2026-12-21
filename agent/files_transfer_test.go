@@ -481,3 +481,14 @@ func TestFilesPullEveryAttemptIsOneAuditLine(t *testing.T) {
 		}
 	}
 }
+
+func TestTransferAuditPathCapped(t *testing.T) {
+	long := strings.Repeat("é", 1000)
+	got := auditPathForm(long)
+	if n := len([]rune(got)); n != maxAuditRawPath+1 {
+		t.Fatalf("capped to %d runes, want %d", n, maxAuditRawPath+1)
+	}
+	if auditPathForm("../x") != "../x" {
+		t.Fatal("a short path is logged as sent")
+	}
+}

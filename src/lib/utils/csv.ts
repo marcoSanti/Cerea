@@ -11,6 +11,8 @@
  * lines are skipped so a trailing newline never becomes a phantom row.
  */
 
+import { hasMixedLineEndings } from "./agentCopy.ts";
+
 export interface ParsedCsvTable {
 	header: string[];
 	rows: string[][];
@@ -158,13 +160,15 @@ export function serializeCsv(header: string[], rows: string[][]): string {
 
 /**
  * Whether the grid can edit this file without changing what it does not touch: the text, gridded
- * and written out again, must be the text (up to CRLF against LF and the last line break; the
- * writer of an edit puts both back as the file had them). The grid writes one way (commas, quotes
+ * and written out again, must be the text (up to a CRLF file against an LF one and the last line
+ * break; the writer of an edit puts both back as the file had them). A file that mixes CRLF with
+ * bare LF, or has a bare CR, has no single line ending to put back and is refused. The grid writes one way (commas, quotes
  * only where needed, every row as wide as the header), so a file that is written another way
  * (semicolons or tabs, ragged rows, spaces around a comma, blank lines) would be rewritten on
  * save, and is edited in a text editor instead.
  */
 export function csvRoundTrips(text: string): boolean {
+	if (hasMixedLineEndings(text)) return false;
 	const table = parseCsvTable(text);
 	if (!table) return false;
 	// One column holding the separator of another dialect: the file is semicolon or tab separated.

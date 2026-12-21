@@ -94,6 +94,15 @@ describe("when Edit is offered for a file an agent showed (ADR 0150 item 4)", ()
 	});
 });
 
+describe("a Markdown file that mixes line endings is not edited", () => {
+	it("offers Edit for uniform CRLF or LF, nothing for a mix or a bare CR", () => {
+		expect(ask({ text: { text: "# a\r\nb\r\n" } })).toBe("markdown");
+		expect(ask({ text: { text: "# a\nb\n" } })).toBe("markdown");
+		expect(ask({ text: { text: "# a\r\nb\nc\r\n" } })).toBeNull();
+		expect(ask({ text: { text: "# a\rb\r" } })).toBeNull();
+	});
+});
+
 describe("a table is edited only when the grid writes it back unchanged", () => {
 	it("offers a plain comma file, with CRLF or without a last newline", () => {
 		expect(askTable("a,b\n1,2\n").kind).toBe("csv");

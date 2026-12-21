@@ -100,3 +100,11 @@ export function mergeCallIds(...from: { callId?: string; callIds?: string[] }[])
 		}
 	return out.slice(-MAX_CALL_IDS_PER_VERSION);
 }
+
+/** Whether a text mixes CRLF with bare LF, or has a bare CR: no single line ending writes it back. */
+export function hasMixedLineEndings(text: string): boolean {
+	const bareCr = /\r(?!\n)/.test(text);
+	const crlf = /\r\n/.test(text);
+	const bareLf = /(^|[^\r])\n/.test(text);
+	return bareCr || (crlf && bareLf);
+}

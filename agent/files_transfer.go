@@ -72,7 +72,7 @@ func (mc *machine) opFilesTransfer(ctx context.Context, op string, args json.Raw
 	}
 	rel, err := files.CleanRel(a.Path)
 	if err != nil {
-		return refuse(a.Path, filesErr(err))
+		return refuse(auditPathForm(a.Path), filesErr(err))
 	}
 	// Secret files are refused in both directions, whatever the deny list says (ADR 0152).
 	if rel == "." {
@@ -103,6 +103,17 @@ func (mc *machine) opFilesTransfer(ctx context.Context, op string, args json.Raw
 		return refuse(rel, opErrf("invalid", "ifRevision must be a string or null"))
 	}
 	return mc.filesPull(ctx, w.ID, w.Path, rel, a.Ticket, sum, *a.Size, ifRev)
+}
+
+// maxAuditRawPath caps how much of a path that does not even clean is logged.
+const maxAuditRawPath = 256
+
+// auditPathForm is a raw path as one audit line may carry it: cut to maxAuditRawPath runes.
+func auditPathForm(p string) string {
+	if r := []rune(p); len(r) > maxAuditRawPath {
+		return string(r[:maxAuditRawPath]) + "…"
+	}
+	return p
 }
 
 func transferErr(err error) *link.OpError {

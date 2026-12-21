@@ -32,6 +32,7 @@ import {
 	AGENT_COPY_MAX_COPIES,
 	AGENT_COPY_TEXT_MAX,
 	agentEditKindOf,
+	hasMixedLineEndings,
 	copyCapOf,
 	callIdsOf,
 	copyClassOf,
@@ -427,10 +428,7 @@ export interface TextShape {
 /** The shape of a file: its bytes (for the byte order mark) and its text, strictly decoded. */
 export function textShapeOf(bytes: Uint8Array, text: string): TextShape {
 	const bom = bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
-	const bareCr = /\r(?!\n)/.test(text);
-	const crlf = /\r\n/.test(text);
-	const bareLf = /(^|[^\r])\n/.test(text);
-	const eol = bareCr || (crlf && bareLf) ? "other" : crlf ? "crlf" : "lf";
+	const eol = hasMixedLineEndings(text) ? "other" : /\r\n/.test(text) ? "crlf" : "lf";
 	return { bom, eol, finalNewline: text.length === 0 ? null : text.endsWith("\n") };
 }
 
@@ -511,7 +509,12 @@ export async function saveAgentEdit(
 	} catch {
 		return refuse("unsupported");
 	}
-	const bytes = applyTextShape(input.content, textShapeOf(baseBytes, baseText));
+	const shape = textShapeOf(baseBytes, baseText);
+	// Mixed line endings cannot be written back as the file had them: a Markdown edit would
+	// normalise them. (A table is already refused by the grid check, which sees the same text.)
+	if (shape.eol === "other" && agentEditKindOf(file.path) === "markdown")
+		return refuse("unsupported");
+	const bytes = applyTextShape(input.content, shape);
 	if (bytes.length > AGENT_COPY_TEXT_MAX) return refuse("too_large");
 	const sha256 = createHash("sha256").update(bytes).digest("hex");
 	if (sha256 === base.sha256) return { saved: false, reason: "unchanged" };
@@ -594,6 +597,10 @@ export async function saveAgentEdit(
 			{ err: String(err), revision: answer.entry.revision ?? null },
 			"agent_edit_registered_failed"
 		);
+		// The registry may have taken the write before the error reached us: look before giving up.
+		const now = await getFile(input.userId, input.fileId).catch(() => null);
+		const kept = now?.versions.find((v) => v.sha256 === sha256);
+		if (now && kept) return { saved: true, file: now, version: kept };
 		await releaseScopeUsage(input.userId, file.scope, { copies: 1, bytes: bytes.length }).catch(
 			() => undefined
 		);
