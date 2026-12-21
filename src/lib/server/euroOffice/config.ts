@@ -149,7 +149,7 @@ export function euroOfficeState(): EuroOfficeState {
 		secret: appConfig.CHAT_EURO_OFFICE_JWT_SECRET,
 		internalUrl: appConfig.CHAT_EURO_OFFICE_INTERNAL_URL,
 		callbackUrl: appConfig.CHAT_EURO_OFFICE_CALLBACK_URL,
-		publicOrigin: config.PUBLIC_ORIGIN,
+		publicOrigin: appConfig.PUBLIC_ORIGIN,
 		basePath: base,
 	});
 }

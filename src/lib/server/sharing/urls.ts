@@ -1,5 +1,4 @@
 import { base } from "#lib/utils/base.ts";
-import { config } from "#lib/server/config.ts";
 import { appConfig } from "#lib/server/appConfig.ts";
 
 /**
@@ -47,7 +46,7 @@ export function sharePath(): string {
 export function shareUrl(token: string, audience: "signed_in" | "anyone"): string {
 	const origin = shareOrigin();
 	if (audience === "anyone" && origin) return `${origin}/${token}`;
-	const app = (config.PUBLIC_ORIGIN ?? "").trim().replace(/\/+$/, "");
+	const app = (appConfig.PUBLIC_ORIGIN ?? "").trim().replace(/\/+$/, "");
 	return `${app}${sharePath()}/${token}`;
 }
 

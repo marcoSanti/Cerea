@@ -47,7 +47,7 @@ function trimUrl(raw: string | undefined): string {
 
 /** Cerea's address for a container, with the app's base path: what `galopin cloud-enroll --cerea` takes. */
 export function cloudCereaUrl(): string {
-	const origin = trimUrl(appConfig.CLOUD_ENV_CEREA_URL) || trimUrl(config.PUBLIC_ORIGIN);
+	const origin = trimUrl(appConfig.CLOUD_ENV_CEREA_URL) || trimUrl(appConfig.PUBLIC_ORIGIN);
 	return origin ? `${origin}${base}` : "";
 }
 

@@ -21,7 +21,6 @@ import { WebSocket, WebSocketServer } from "ws";
 
 type RawData = Buffer | string;
 import { base } from "#lib/utils/base.ts";
-import { config } from "#lib/server/config.ts";
 import { authenticateRequest } from "#lib/server/auth.ts";
 import { recorderAllowed } from "#lib/server/dictation.ts";
 import { resolveLiveTranscriptionModel } from "#lib/server/transcription.ts";
@@ -84,9 +83,9 @@ function originAllowed(req: IncomingMessage): boolean {
 	const origin = req.headers.origin;
 	if (!origin) return false;
 	let allowed: string | null = null;
-	if (config.PUBLIC_ORIGIN) {
+	if (appConfig.PUBLIC_ORIGIN) {
 		try {
-			allowed = new URL(config.PUBLIC_ORIGIN).origin;
+			allowed = new URL(appConfig.PUBLIC_ORIGIN).origin;
 		} catch {
 			return false;
 		}
@@ -138,7 +137,7 @@ export async function handleLiveTranscriptionUpgrade(
 
 	const auth = await authenticateRequest(
 		cookieReader(req.headers.cookie),
-		new URL(`${config.PUBLIC_ORIGIN || "http://internal"}${req.url ?? "/"}`)
+		new URL(`${appConfig.PUBLIC_ORIGIN || "http://internal"}${req.url ?? "/"}`)
 	).catch((err) => {
 		logger.warn({ err }, "live transcription: auth check failed");
 		return null;

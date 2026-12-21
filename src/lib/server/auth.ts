@@ -9,7 +9,6 @@ import {
 import { fillLogoutTemplate } from "#lib/server/oidcLogout.ts";
 import type { RequestEvent } from "@sveltejs/kit";
 import { addHours, addWeeks, differenceInMinutes, subMinutes } from "date-fns";
-import { config } from "#lib/server/config.ts";
 import { discoverViaInternal, withForwardedHeaders } from "#lib/server/oidcBackchannel.ts";
 import { forgetGatewaySession, gatewaySessionCheck } from "#lib/server/gatewaySession.ts";
 import { sha256 } from "#lib/utils/sha256.ts";
@@ -258,7 +257,7 @@ export async function findUser(
 				try {
 					// Attempt to refresh the token
 					const newTokenSet = await refreshOAuthToken(
-						{ redirectURI: `${config.PUBLIC_ORIGIN}${base}/login/callback` },
+						{ redirectURI: `${appConfig.PUBLIC_ORIGIN}${base}/login/callback` },
 						session.oauth.refreshToken,
 						url
 					);
@@ -495,7 +494,7 @@ async function getOIDCClient(settings: OIDCSettings, url: URL): Promise<BaseClie
 		// See https://datatracker.ietf.org/doc/draft-ietf-oauth-client-id-metadata-document/
 		client_config.client_id = new URL(
 			`${base}/.well-known/oauth-cimd`,
-			config.PUBLIC_ORIGIN || url.origin
+			appConfig.PUBLIC_ORIGIN || url.origin
 		).toString();
 	}
 

@@ -428,7 +428,7 @@ export async function handleRequest({ event, resolve }: HandleInput): Promise<Re
 
 					const validOrigins = [
 						new URL(event.request.url).host,
-						...(config.PUBLIC_ORIGIN ? [new URL(config.PUBLIC_ORIGIN).host] : []),
+						...(appConfig.PUBLIC_ORIGIN ? [new URL(appConfig.PUBLIC_ORIGIN).host] : []),
 					];
 
 					if (!validOrigins.includes(new URL(origin).host)) {
@@ -586,7 +586,7 @@ export async function handleRequest({ event, resolve }: HandleInput): Promise<Re
 						}
 						replaced = true;
 
-						return html.replace("%gaId%", config.PUBLIC_GOOGLE_ANALYTICS_ID);
+						return html.replace("%gaId%", appConfig.PUBLIC_GOOGLE_ANALYTICS_ID);
 					},
 					filterSerializedResponseHeaders: (header) => {
 						return header.includes("content-type");
@@ -631,7 +631,9 @@ export async function handleRequest({ event, resolve }: HandleInput): Promise<Re
 				const requestOrigin = event.request.headers.get("origin");
 
 				// get origin from the config if its defined
-				let allowedOrigin = config.PUBLIC_ORIGIN ? new URL(config.PUBLIC_ORIGIN).origin : undefined;
+				let allowedOrigin = appConfig.PUBLIC_ORIGIN
+					? new URL(appConfig.PUBLIC_ORIGIN).origin
+					: undefined;
 
 				if (
 					dev || // if we're in dev mode

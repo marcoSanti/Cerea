@@ -1,4 +1,3 @@
-import { config } from "#lib/server/config.ts";
 import type { Session } from "#lib/types/Session.ts";
 import { logger } from "./logger";
 import { v4 } from "uuid";
@@ -68,7 +67,7 @@ class AdminTokenManager {
 			}
 		}
 
-		const url = (config.PUBLIC_ORIGIN || `http://localhost:${port}`) + "?token=";
+		const url = (appConfig.PUBLIC_ORIGIN || `http://localhost:${port}`) + "?token=";
 		logger.info(`[ADMIN] You can login with ${url + this.token}`);
 	}
 }
