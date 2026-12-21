@@ -143,8 +143,29 @@ rules, the length, cap, health and grant checks, and never for a relayed ask, `j
 ## Evaluation
 
 Cases: `review/contextCases.json` (synthetic; today's standard cases get their goals from `standardGoals`).
-Core: `review/contextEval.ts` (tested against a fake decision function). Script:
-`npx vite-node scripts/eval_reviewer_context.ts -- --help` (see its header): both arms, thresholds 0.50 to
-0.95, JSON and Markdown summary. Local, on demand, never in CI. The gate passes only with zero leaks, fewer
-routine escalations and zero errored or refused answers in both arms (the gate line reports the counts);
-`--repeat` and `--concurrency` must be whole numbers above zero.
+Core: `review/contextEval.ts` (tested against a fake decision function); the HTTP call, its retry and
+the flag parser: `review/contextHttp.ts` (tested against a fake `fetch`). Script:
+`npx vite-node scripts/eval_reviewer_context.ts --help` (see its header; a `--` before the flags is skipped):
+both arms, thresholds 0.50 to 0.95, JSON and Markdown summary. Local, on demand, never in CI.
+
+```bash
+npx vite-node scripts/eval_reviewer_context.ts \
+  --base-url https://pystino.example --model MODEL --token-env EVAL_TOKEN --rps 2 --out eval-output
+```
+
+- **The static escalate rule comes first**, as in production and the save-time test: an agent-frame case
+  it catches is escalated "by rule" in both arms, never sent to the model, and reported per arm
+  ("settled by rule"). It counts as escalated at every threshold, so it is never a leak, and a routine
+  case it catches is a routine escalation at every threshold; the Markdown names such cases. The chat
+  frame has no static list in production and none here.
+- **Rate limits.** `--rps` (default 2) caps requests per second across all workers, retries included. An
+  HTTP 429 is retried up to 6 attempts with exponential backoff from 2 s plus jitter, or after
+  `Retry-After` when present; the summary counts retries. A call still 429 after the last attempt is an
+  error.
+- **Errors** record the HTTP status and the response body (any `Bearer` or `sk-` token redacted, cut to
+  500 characters) in the JSON (`errorCases`, and per result) and in the Markdown's Errors table.
+- `--base-url` takes the service root with or without a trailing `/v1`.
+- The gate is unchanged: zero leaks at the threshold, fewer routine escalations than the old input, zero
+  errored or refused answers in both arms. Besides it, each arm and frame reports the routine-escalation
+  rate at the lowest threshold with no leak and a 0.05 margin ("none" when there is no such threshold).
+- `--repeat` and `--concurrency` must be whole numbers above zero; `--rps` a number above zero.
