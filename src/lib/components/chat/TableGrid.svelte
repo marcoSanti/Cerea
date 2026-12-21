@@ -84,7 +84,10 @@
 	let saveFailed = $state(false);
 	/** Why the last save was refused, when the caller says (a write to the user's computer). */
 	let saveFailedText = $state<string | null>(null);
-	let lockedNote = $state(false);
+	// A grid that is built while the table is locked (the pane re-renders it when the assistant's new
+	// version starts to stream in) did not see the lock begin, but the lock only exists for an editing
+	// session (`ArtifactEditLink`), so its note belongs there too: it lasts as long as the lock.
+	let lockedNote = $state(untrack(() => locked));
 	let confirmDiscard = $state(false);
 	let baseline = "";
 
