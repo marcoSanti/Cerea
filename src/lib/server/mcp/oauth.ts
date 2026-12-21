@@ -12,11 +12,16 @@
  *
  * Three things hold the security of this together.
  *
- * **State is bound to the session and is single-use.** It is stored with the
- * session id that started the flow and deleted when consumed. An authorization
- * code arriving with a state we did not issue to *this* session is discarded —
- * otherwise a callback is a way to attach an attacker's authorisation to
- * somebody else's account, which is the classic CSRF against this flow.
+ * **State is bound to the user and is single-use.** It is stored with the
+ * user (and the session) that started the flow and deleted when consumed. An
+ * authorization code arriving with a state we did not issue to *this user* is
+ * discarded — otherwise a callback is a way to attach an attacker's
+ * authorisation to somebody else's account, which is the classic CSRF against
+ * this flow (an attacker sends a victim their own authorize URL; the victim
+ * consents; the tokens would land on the attacker's user). It is the user and
+ * not the session, because the desktop app hands the consent page to the
+ * system browser, which comes back to the callback in a different session of
+ * the same person; the session id is kept on the row for the log only.
  *
  * **The verifier never leaves the server.** PKCE's point is that an
  * intercepted code cannot be exchanged; that only holds if the verifier is not
@@ -96,6 +101,14 @@ export function oauthFetch(url: string | URL, init?: RequestInit): Promise<Respo
 /** Thrown by a non-interactive provider when the SDK would start a fresh sign-in. */
 class SignInRequired extends Error {}
 
+/** A code arrived for a state issued to a different user than the one signed in. */
+export class OAuthUserMismatchError extends Error {
+	constructor() {
+		super("this sign-in was started by a different user");
+		this.name = "OAuthUserMismatchError";
+	}
+}
+
 /**
  * What is safe to log or show about an error from the SDK: its class, the
  * OAuth error code and the HTTP status. An SDK error message can carry the
@@ -171,7 +184,7 @@ function clientMetadataOf(connector: McpConnector): OAuthClientMetadata {
 
 type ProviderMode =
 	| {
-			/** Start a flow: the verifier is stored with the session that began it. */
+			/** Start a flow: the verifier is stored with the user (and session) that began it. */
 			kind: "begin";
 			sessionId: string;
 			next: string;
@@ -302,8 +315,9 @@ class ConnectorOAuthProvider implements OAuthClientProvider {
 			state: this.issuedState,
 			connectorId: this.connector._id,
 			userId: this.userId,
-			// The session that started it, so the callback can refuse a code that
-			// arrives in anybody else's browser.
+			// The session that started it, kept for the log only. The callback binds to
+			// `userId`: the desktop app finishes a flow in the system browser, which is
+			// a different session of the same person.
 			sessionId: this.mode.sessionId,
 			verifier,
 			next: this.mode.next,
@@ -492,23 +506,39 @@ export interface Exchanged {
 /**
  * Finish a flow: exchange the code and store the tokens for that person.
  *
- * The session id is checked rather than trusted from the state alone, which is
- * the difference between a CSRF-protected callback and a decorative one.
+ * The signed-in user is checked against the user the state was issued to,
+ * rather than trusting the state alone, which is the difference between a
+ * CSRF-protected callback and a decorative one. The session is not compared: the
+ * desktop app opens the consent page in the system browser, so the callback
+ * arrives in another session of the same user. Tokens are stored under
+ * `pending.userId`, so requiring the caller to be that user is what keeps an
+ * attacker's authorize URL from attaching their authorisation to a victim's
+ * consent (or the reverse).
  */
 export async function completeAuthorization(options: {
 	state: string;
 	code: string;
-	sessionId: string;
+	/** The signed-in user on the callback request. */
+	userId: ObjectId;
+	/** The callback's session, for the log only. */
+	sessionId?: string;
 }): Promise<Exchanged> {
-	const { state, code, sessionId } = options;
+	const { state, code, userId, sessionId } = options;
 
 	// Consumed in one step, so a replayed code finds nothing — the atomicity
 	// is the protection, not a tidiness.
 	const pending = await collections.mcpOauthPending.findOneAndDelete({ state });
 	if (!pending) throw new Error("this sign-in has expired or was already completed");
+	if (!pending.userId.equals(userId)) {
+		logger.warn({ state: state.slice(0, 8) }, "mcp_oauth_state_user_mismatch");
+		throw new OAuthUserMismatchError();
+	}
 	if (pending.sessionId !== sessionId) {
-		logger.warn({ state: state.slice(0, 8) }, "mcp_oauth_state_session_mismatch");
-		throw new Error("this sign-in was started in a different session");
+		// Expected from the desktop app (system browser); same user, so allowed.
+		logger.info(
+			{ state: state.slice(0, 8), connectorId: pending.connectorId.toString() },
+			"mcp_oauth_cross_session_completion"
+		);
 	}
 	if (pending.expiresAt.getTime() < Date.now()) {
 		throw new Error("this sign-in expired before it was completed");

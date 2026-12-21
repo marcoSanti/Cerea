@@ -702,15 +702,28 @@ describe("signing in to a local http connector from the chat", () => {
 		);
 	});
 
-	it("refuses a state started in another session of the same person", async () => {
+	it("completes a state from another session of the same person (desktop app, system browser)", async () => {
 		const machine = connectorsMachine([crm]);
 		const deviceId = await pair(machine);
 		const { authorizeUrl } = await (await start(user, deviceId)).json();
 		const state = new URL(authorizeUrl).searchParams.get("state") as string;
-		const refused = await testRequest(oauthCallback, {
+		const done = await testRequest(oauthCallback, {
 			path: `/api/v2/local-connectors/oauth/callback?state=${state}&code=zcode-9q`,
 			locals: { ...user.locals, sessionId: "another-session" },
 		});
+		expect(
+			new URL(done.headers.get("location") as string, "http://x").searchParams.get("mcp")
+		).toBe("connected");
+		expect(machine.mcpLogins).toHaveLength(1);
+	});
+
+	it("refuses a state started by another person", async () => {
+		const machine = connectorsMachine([crm]);
+		const deviceId = await pair(machine);
+		const { authorizeUrl } = await (await start(user, deviceId)).json();
+		const state = new URL(authorizeUrl).searchParams.get("state") as string;
+		const stranger = await createTestUser();
+		const refused = await callback(stranger, { state, code: "zcode-9q" });
 		expect(
 			new URL(refused.headers.get("location") as string, "http://x").searchParams.get("mcpDetail")
 		).toBe("expired");
