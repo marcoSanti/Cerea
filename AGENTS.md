@@ -472,6 +472,20 @@ image, and file ops (`files.upload.*`, `files.download`, `files.zip.*`) over the
 link. The wire contract is `agent/PROTOCOL.md`; new ops and fields are optional and
 advertised (MAINTAINING.md section 4).
 
+**Adding a protocol field** (ADR 0165): the zod schema is the source, Go is checked against it. In this order:
+(1) the schema in `src/lib/types/machineProtocol.ts` (a shape) or `machineOps.ts` (an op's `args` or `result`),
+optional and advertised; (2) `npm run protocol-schema` regenerates `agent/protocol-schema/protocol.schema.json`,
+which is committed (CI fails on a difference); (3) the Go struct, by hand, with the same JSON name and the same
+required-or-optional (`omitempty`) as the schema; (4) a fixture in `agent/protocol-fixtures/`; (5) `cd agent && go test .`:
+`TestProtocolFixturesValidateAgainstTheSchema` (fixtures validate; every schema property is carried by a fixture) and
+`TestGoStructsMatchTheSchema` (property names and required sets of the registered Go structs equal the schema's)
+(`agent/protocol_schema_test.go`). What is NOT checked: the schema's objects are open, and an op's `args` and the frames
+galopin writes as maps (`res`, `event`, `notice`, `mcp`, `credential`, `auth`) have no Go struct, so a field added only to
+the schema fails only because no fixture carries it (add one), and a field galopin reads or writes there that the schema
+lacks goes unnoticed. A deliberate struct difference goes in `protoSchemaAllowed`, a property no fixture can carry in
+`protoCoverageAllowed`, each with the reason. The
+semantics (what an op does, order, limits, errors) stay in `agent/PROTOCOL.md`.
+
 **Cloud environments** (ADR 0130, `src/lib/server/code/cloud/`, `sandbox/src/manager/machines.ts`): a user's
 hosted galopin in a gVisor container the sandbox manager runs (class P of ADR 0115). Rules that must hold:
 class P runs under `runsc` only and nothing (env, test, debug flag) may change that, in the manager, the

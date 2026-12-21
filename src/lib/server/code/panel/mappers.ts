@@ -127,7 +127,7 @@ export function toCommand(command: Command): CodeCommand {
 		...(command.agent ? { agent: command.agent } : {}),
 		...(command.model ? { model: command.model } : {}),
 		...(command.subtask ? { subtask: true } : {}),
-		...(command.shell !== undefined ? { shell: command.shell } : {}),
+		...(command.shell != null ? { shell: command.shell } : {}),
 		...(command.shellSnippets?.length ? { shellSnippets: command.shellSnippets } : {}),
 		...(command.fileRefs?.length ? { fileRefs: command.fileRefs } : {}),
 		...(command.templateHash ? { templateHash: command.templateHash } : {}),

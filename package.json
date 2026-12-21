@@ -19,6 +19,7 @@
 		"check": "npm run i18n:compile --silent && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
 		"lint": "prettier --check . && eslint . && npm run i18n:check --silent",
+		"protocol-schema": "vite-node scripts/emit-protocol-schema.ts",
 		"format": "prettier --write .",
 		"test": "vitest --project=server --project=ssr",
 		"test:client": "vitest --project=client",
