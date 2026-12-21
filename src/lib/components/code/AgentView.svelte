@@ -122,6 +122,7 @@
 		buildPresentedRegistry,
 	} from "#lib/utils/presentedArtifacts.ts";
 	import { agentVersionUrl } from "#lib/utils/agentArtifactsApi.ts";
+	import { agentEditKindFor, type AgentEditHooks } from "#lib/utils/agentEdit.ts";
 	import { PresentedFilesStore } from "#lib/utils/presentedFiles.svelte.ts";
 	import SidePane from "#lib/components/chat/SidePane.svelte";
 	import AgentHeaderRow, { type PaneId, type PaneItem } from "./AgentHeaderRow.svelte";
@@ -404,6 +405,33 @@
 		const path = identifier.startsWith("show:") ? identifier.slice(5) : identifier;
 		return (await presentedStore?.deleteOlder(path)) ?? { deleted: 0, keptShared: 0 };
 	}
+	/**
+	 * Edit… for a file the agent showed (ADR 0150 item 4): the chat's Markdown editor and table grid,
+	 * saved by writing the file back to the computer. Offered only where files may be written (the
+	 * deployment's switch, this galopin and the machine's policy), for the newest copy Cerea holds,
+	 * and only when no later "current file" follows it (that one has no copy to guard the write).
+	 * With the computer offline Edit is still there: saving is refused with a plain message.
+	 */
+	const presentedEdit: AgentEditHooks = {
+		canEdit(identifier, versionNumber) {
+			const path = identifier.startsWith("show:") ? identifier.slice(5) : identifier;
+			return agentEditKindFor({
+				path,
+				versionNumber,
+				copy: presentedStore?.copies[path],
+				listed: presentedRegistry.artifacts.get(identifier)?.versions.length ?? 0,
+				writable: filesOffered && !filesVetoed && fileSaveBlocked === null,
+			});
+		},
+		async save(identifier, content, session) {
+			const path = identifier.startsWith("show:") ? identifier.slice(5) : identifier;
+			await presentedStore?.saveEdit(path, content, session);
+		},
+		async reload(identifier) {
+			const shown = [...shownFiles].reverse().find((p) => `show:${p.path}` === identifier);
+			if (shown) await presentedStore?.refresh(shown);
+		},
+	};
 	setArtifactsContext({
 		get registry() {
 			return presentedRegistry;
@@ -1887,6 +1915,7 @@
 			fileUrlFor={presentedFileUrl}
 			deleteOlder={presentedDeleteOlder}
 			agentShare={presentedAgentShare}
+			agentEdit={presentedEdit}
 		/>
 
 		{#if sidePane.open && sidePane.view === "tasks"}

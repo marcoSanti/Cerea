@@ -121,7 +121,9 @@ export function buildPresentedRegistry(
 				complete: text !== undefined,
 				version: i + 1,
 				messageId: `presented:${cv.callId ?? p.callId}`,
-				agentOn: kept?.machine,
+				// The user's own edit, written back to the computer (ADR 0150 item 4), is "Your edits",
+				// as in the chat; the agent's copies say which computer's agent made them.
+				...(cv.author === "user" ? { author: "user" as const } : { agentOn: kept?.machine }),
 				presented: {
 					path,
 					...(cv.changedSinceShown ? { state: "changed" as const } : {}),

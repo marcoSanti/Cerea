@@ -21,6 +21,8 @@ vi.mock("#lib/codeApi.ts", () => {
 });
 
 import { PresentedFilesStore } from "./presentedFiles.svelte";
+import { AgentEditRefused } from "./agentEdit";
+import type { AgentArtifact } from "./agentArtifactsApi";
 import type { PresentedFile } from "./presentedFile";
 
 const page: PresentedFile = {
@@ -198,5 +200,79 @@ describe("PresentedFilesStore", () => {
 		const store = new PresentedFilesStore("d", "w", "s");
 		await store.openCopy(page);
 		expect(posts).toEqual([]);
+	});
+});
+
+describe("PresentedFilesStore.saveEdit (ADR 0150 item 4)", () => {
+	const version = (sha256: string, author: "agent" | "user", revision: string) => ({
+		sha256,
+		size: 4,
+		mime: "text/markdown",
+		author,
+		at: "2026-12-21T10:00:00.000Z",
+		revision,
+		changedSinceShown: false,
+	});
+	const kept = (...versions: ReturnType<typeof version>[]): AgentArtifact => ({
+		id: "f1",
+		path: "notes.md",
+		versions,
+	});
+	const answer = (status: number, body: unknown) =>
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => Response.json(body, { status }))
+		);
+
+	it("writes the edit against the newest copy and takes the server's list as it is", async () => {
+		const store = new PresentedFilesStore("d", "w", "s");
+		store.copies["notes.md"] = kept(version("a".repeat(64), "agent", "r1"));
+		answer(200, {
+			saved: true,
+			artifact: kept(version("a".repeat(64), "agent", "r1"), version("b".repeat(64), "user", "r2")),
+		});
+		await store.saveEdit("notes.md", "# new", "sess");
+		const sent = JSON.parse((vi.mocked(fetch).mock.calls[0][1] as RequestInit).body as string);
+		expect(sent).toEqual({ baseSha256: "a".repeat(64), content: "# new", session: "sess" });
+		expect(vi.mocked(fetch).mock.calls[0][0]).toContain("/api/v2/code/artifacts/f1/edit");
+		expect(store.copies["notes.md"]?.versions.map((v) => v.author)).toEqual(["agent", "user"]);
+		// the saved text is the new version's, and the computer's file is that text at its new revision:
+		// no second "current file" is offered after the copies
+		expect(store.texts[`f1:${"b".repeat(64)}`]).toEqual({ text: "# new" });
+		expect(store.live["notes.md"]).toEqual({ state: "ok", revision: "r2", text: "# new" });
+	});
+
+	it("shows a conflict as one: the copies stay as they were and the refusal carries its reason", async () => {
+		const store = new PresentedFilesStore("d", "w", "s");
+		const before = kept(version("a".repeat(64), "agent", "r1"));
+		store.copies["notes.md"] = before;
+		answer(409, { saved: false, reason: "conflict", revision: "r9" });
+		await expect(store.saveEdit("notes.md", "# new", "sess")).rejects.toMatchObject({
+			name: "AgentEditRefused",
+			reason: "conflict",
+		});
+		expect(store.copies["notes.md"]).toEqual(before);
+		expect(store.live["notes.md"]).toBeUndefined();
+	});
+
+	it("says offline plainly, and an unknown answer is a failure, never a success", async () => {
+		const store = new PresentedFilesStore("d", "w", "s");
+		store.copies["notes.md"] = kept(version("a".repeat(64), "agent", "r1"));
+		answer(503, { saved: false, reason: "offline" });
+		await expect(store.saveEdit("notes.md", "x", "s")).rejects.toMatchObject({ reason: "offline" });
+		answer(500, { message: "boom" });
+		await expect(store.saveEdit("notes.md", "x", "s")).rejects.toMatchObject({ reason: "failed" });
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => Promise.reject(new TypeError("network")))
+		);
+		await expect(store.saveEdit("notes.md", "x", "s")).rejects.toBeInstanceOf(AgentEditRefused);
+	});
+
+	it("has nothing to edit without a copy", async () => {
+		const store = new PresentedFilesStore("d", "w", "s");
+		await expect(store.saveEdit("notes.md", "x", "s")).rejects.toMatchObject({
+			reason: "unsupported",
+		});
 	});
 });

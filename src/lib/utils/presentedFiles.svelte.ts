@@ -24,10 +24,12 @@ import {
 	copyAgentFile,
 	listAgentArtifacts,
 	pruneAgentArtifact,
+	saveAgentEdit,
 	type AgentArtifact,
 	type NotKeptReason,
 } from "#lib/utils/agentArtifactsApi.ts";
 import { callIdsOf, copyClassOf, isPageKind } from "#lib/utils/agentCopy.ts";
+import { AgentEditRefused } from "#lib/utils/agentEdit.ts";
 import {
 	artifactKindOfPresented,
 	PRESENTED_TEXT_MAX,
@@ -241,6 +243,37 @@ export class PresentedFilesStore {
 		})().finally(() => this.#reading.delete(key));
 		this.#reading.set(key, run);
 		return run;
+	}
+
+	/**
+	 * The user's edit of a kept file, written back to the computer as a `user` version (ADR 0150
+	 * item 4). It edits the newest copy, so the write is guarded by that copy's revision: a file
+	 * changed on the computer since is a conflict and stays as it is. On success the list of copies
+	 * is the server's, the new version's text is what was saved, and the computer's current file is
+	 * that text at the new revision (so the panel offers no second "current file" after the copies).
+	 * Throws `AgentEditRefused` when the write did not land; the caller keeps the user's changes.
+	 */
+	async saveEdit(path: string, content: string, session: string): Promise<void> {
+		const artifact = this.copies[path];
+		const base = artifact?.versions.at(-1);
+		if (!artifact || !base) throw new AgentEditRefused("unsupported");
+		const answer = await saveAgentEdit(artifact.id, {
+			baseSha256: base.sha256,
+			content,
+			session,
+		});
+		if (!answer.saved) {
+			if ("unchanged" in answer) return;
+			throw new AgentEditRefused(answer.reason);
+		}
+		this.copies[path] = answer.artifact;
+		const made = answer.artifact.versions.at(-1);
+		if (!made) return;
+		this.texts[copyKey(answer.artifact.id, made.sha256)] = { text: content };
+		if (made.revision) {
+			this.live[path] = { state: "ok", revision: made.revision, text: content };
+			this.#raw.set(path, { revision: made.revision, text: content });
+		}
 	}
 
 	/** "Delete older versions": keep the latest, drop the rest, then read the session's copies again. */
