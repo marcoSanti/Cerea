@@ -198,7 +198,7 @@ function presentedFrames(
 	] as unknown as AgentStreamUpdate[];
 }
 
-function mount(showUser = true) {
+function mount(showUser = true, pageData: Record<string, unknown> = {}) {
 	codeDeviceList.devices = [
 		{
 			id: "d1",
@@ -214,7 +214,7 @@ function mount(showUser = true) {
 	return renderWithApp(
 		AgentView,
 		{ deviceId: "d1", agentId: "a1", workspaceId: "w1" },
-		{ page: { data: { codeFilesEnabled: true } } }
+		{ page: { data: { codeFilesEnabled: true, ...pageData } } }
 	);
 }
 
@@ -771,6 +771,42 @@ describe("a copy in Cerea of what the agent showed (ADR 0150 item 3)", () => {
 		await press(screen.getByRole("button", { name: "Delete", exact: true }));
 		await vi.waitFor(() => expect(cerea.prunes).toEqual(["/api/v2/code/artifacts/f1/prune"]));
 		await expect.element(screen.getByTestId("delete-older-note")).toBeVisible();
+	});
+
+	it("offers Share link only for a version Cerea holds a copy of (ADR 0150 item 3)", async () => {
+		const signedIn = { user: { id: "u1" }, artifactSharingEnabled: true };
+		// A copy: the panel's version is the copy, so the button is there.
+		stubCerea();
+		cerea.list = [copyOf("out/report.html", [{ sha256: SHA1 }])];
+		cerea.bodies[SHA1] = PAGE;
+		let screen = await mount(true, signedIn);
+		await arrive(presentedFrames());
+		await press(screen.getByRole("button", { name: "Open file: Quarterly report" }));
+		await expect.element(screen.getByTestId("share-link-button")).toBeVisible();
+		await unmountRendered();
+		sidePane.close();
+
+		// No copy (the file as it is on the computer): no button.
+		stubCerea();
+		cerea.list = [];
+		cerea.answer = { copied: false, reason: "unavailable" };
+		fake.files = { "out/report.html": { revision: "r1", text: PAGE } };
+		screen = await mount(true, signedIn);
+		await arrive(presentedFrames());
+		await press(screen.getByRole("button", { name: "Open file: Quarterly report" }));
+		await expect.element(screen.getByTitle("File preview")).toBeVisible();
+		await expect.element(screen.getByTestId("share-link-button")).not.toBeInTheDocument();
+	});
+
+	it("offers no Share link while the administrator has sharing off", async () => {
+		stubCerea();
+		cerea.list = [copyOf("out/report.html", [{ sha256: SHA1 }])];
+		cerea.bodies[SHA1] = PAGE;
+		const screen = await mount(true, { user: { id: "u1" }, artifactSharingEnabled: false });
+		await arrive(presentedFrames());
+		await press(screen.getByRole("button", { name: "Open file: Quarterly report" }));
+		await expect.element(screen.getByTitle("File preview")).toBeVisible();
+		await expect.element(screen.getByTestId("share-link-button")).not.toBeInTheDocument();
 	});
 
 	it("opens a copied Word file in the chat's file view, from the copy", async () => {

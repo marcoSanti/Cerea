@@ -134,6 +134,15 @@
 		 * what offers the action on that surface.
 		 */
 		deleteOlder?: (identifier: string) => Promise<number>;
+		/**
+		 * Share link… for a file an agent showed (ADR 0150 item 3): the registry entry and digest of
+		 * the version open (1-based), or undefined when Cerea holds no copy of that version (the
+		 * file as it is on the computer now). Its presence is what offers the button there.
+		 */
+		agentShare?: (
+			identifier: string,
+			version: number
+		) => { fileId: string; sha256: string; latest: number } | undefined;
 	}
 
 	let {
@@ -147,6 +156,7 @@
 		canPersistFiles = false,
 		fileUrlFor,
 		deleteOlder,
+		agentShare,
 	}: Props = $props();
 
 	let artifact = $derived(
@@ -987,13 +997,27 @@
 	let conversationId = $derived(page.params?.id);
 	// Share link… (ADR 0120): the owner's own chat, signed in, sharing on, a finished version.
 	let shareOpen = $state(false);
-	let canShare = $derived(
-		canPersistFiles &&
-			(page.route.id ?? "").startsWith("/conversation/[id]") &&
+	// A file an agent showed shares from its copy in Cerea, by the same dialog and route.
+	let agentRef = $derived(
+		agentShare && sidePane.identifier && (version || fileVersion)
+			? agentShare(sidePane.identifier, version ? displayVersionNumber : fileDisplayVersionNumber)
+			: undefined
+	);
+	let canShareAgent = $derived(
+		Boolean(agentRef) &&
 			Boolean(page.data.user) &&
 			(page.data as { artifactSharingEnabled?: boolean }).artifactSharingEnabled === true &&
-			Boolean(conversationId) &&
-			((version?.complete === true && !version.interrupted) || Boolean(fileVersion))
+			((version?.complete === true && !version.interrupted && !version.deleted) ||
+				(Boolean(fileVersion) && !fileVersion?.deleted))
+	);
+	let canShare = $derived(
+		canShareAgent ||
+			(canPersistFiles &&
+				(page.route.id ?? "").startsWith("/conversation/[id]") &&
+				Boolean(page.data.user) &&
+				(page.data as { artifactSharingEnabled?: boolean }).artifactSharingEnabled === true &&
+				Boolean(conversationId) &&
+				((version?.complete === true && !version.interrupted) || Boolean(fileVersion)))
 	);
 	// Delete older versions (C122): the owner's own chat, an artifact with more than one live version.
 	let olderCount = $derived(
@@ -1813,9 +1837,10 @@
 	/>
 {/if}
 
-{#if shareOpen && canShare && conversationId}
+{#if shareOpen && canShare && (conversationId || agentRef)}
 	<ShareArtifactDialog
-		{conversationId}
+		conversationId={agentRef ? undefined : conversationId}
+		agent={agentRef}
 		artifact={version
 			? {
 					kind: "text",
@@ -1823,7 +1848,7 @@
 					title: version.title,
 					type: version.type,
 					version: version.version,
-					latestVersion: totalVersions,
+					latestVersion: agentRef?.latest ?? totalVersions,
 					content: version.content,
 				}
 			: fileVersion

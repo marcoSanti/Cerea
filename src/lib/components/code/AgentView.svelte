@@ -381,6 +381,22 @@
 		const copy = presentedStore?.copies[version.name];
 		return copy ? agentVersionUrl(copy.id, version.sha256) : undefined;
 	}
+	/**
+	 * Share link… (ADR 0150 item 3): only a version Cerea holds a copy of. The panel's version
+	 * numbers count the copies first, so number n is the n-th copy; one past them is the file as
+	 * it is on the computer, which has no copy to share.
+	 */
+	function presentedAgentShare(
+		identifier: string,
+		version: number
+	): { fileId: string; sha256: string; latest: number } | undefined {
+		const path = identifier.startsWith("show:") ? identifier.slice(5) : identifier;
+		const copy = presentedStore?.copies[path];
+		const held = copy?.versions[version - 1];
+		return copy && held
+			? { fileId: copy.id, sha256: held.sha256, latest: copy.versions.length }
+			: undefined;
+	}
 	/** "Delete older versions" of a shown file's copies. */
 	async function presentedDeleteOlder(identifier: string): Promise<number> {
 		const path = identifier.startsWith("show:") ? identifier.slice(5) : identifier;
@@ -1868,6 +1884,7 @@
 			items={[]}
 			fileUrlFor={presentedFileUrl}
 			deleteOlder={presentedDeleteOlder}
+			agentShare={presentedAgentShare}
 		/>
 
 		{#if sidePane.open && sidePane.view === "tasks"}
