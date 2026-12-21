@@ -27,7 +27,7 @@ vi.mock("#lib/server/visibleModels.ts", () => ({
 const script = vi.hoisted(() => ({
 	async *run(): AsyncGenerator<unknown> {},
 	/** What a reader finds in the stored message at the instant the turn-end CAS runs. */
-	atEnd: [] as { content: string | undefined; status: string }[],
+	atEnd: [] as { content: string | undefined }[],
 	outcomes: [] as { failed: boolean }[],
 	parkFirst: false,
 	onEnd: undefined as undefined | (() => void),
@@ -53,7 +53,7 @@ vi.mock("#lib/server/generation/turnState.ts", async (orig) => {
 			script.onEnd?.();
 			const conversation = await collections.conversations.findOne({ _id: key.conversationId });
 			const stored = conversation?.messages.find((m) => m.id === key.messageId);
-			script.atEnd.push({ content: stored?.content, status: "read" });
+			script.atEnd.push({ content: stored?.content });
 			return real.turnEnded(key, outcome);
 		},
 	};
@@ -131,7 +131,7 @@ describe("the turn's end follows its content", () => {
 		};
 		const _id = await run("order-1");
 
-		expect(script.atEnd).toEqual([{ content: "the full answer", status: "read" }]);
+		expect(script.atEnd).toEqual([{ content: "the full answer" }]);
 		expect((await stored(_id))?.content).toBe("the full answer");
 		const state = await collections.turnStates.findOne({ conversationId: _id });
 		expect(state?.status).toBe("done");
@@ -179,5 +179,38 @@ describe("the turn's end follows its content", () => {
 		// The answer was saved before the CAS, and the miss added no second save.
 		expect(atCas).toBeGreaterThanOrEqual(1);
 		expect(total).toBe(atCas);
+	});
+
+	it("a first save that rejects ends the turn failed, never done, and still finishes the writer", async () => {
+		script.run = async function* () {
+			yield { type: MessageUpdateType.FinalAnswer, text: "unsaved answer", interrupted: false };
+		};
+		const original = collections.conversations.updateOne.bind(collections.conversations);
+		let rejected = 0;
+		const writes = vi.spyOn(collections.conversations, "updateOne").mockImplementation(((
+			filter: unknown,
+			update: unknown,
+			...rest: unknown[]
+		) => {
+			const messages = (update as { $set?: { messages?: { content: string }[] } }).$set?.messages;
+			if (rejected === 0 && messages?.some((m) => m.content === "unsaved answer")) {
+				rejected++;
+				return Promise.reject(new Error("db down"));
+			}
+			return (original as (...a: unknown[]) => unknown)(filter, update, ...rest);
+		}) as never);
+		let _id: ObjectId;
+		try {
+			_id = await run("order-4");
+		} finally {
+			writes.mockRestore();
+		}
+
+		expect(rejected).toBe(1);
+		expect(script.outcomes).toEqual([{ failed: true }]);
+		const state = await collections.turnStates.findOne({ conversationId: _id });
+		expect(state?.status).toBe("failed");
+		// The writer was finished (not left running with a live heartbeat), as an error.
+		expect((await collections.generations.findOne({ conversationId: _id }))?.status).toBe("error");
 	});
 });

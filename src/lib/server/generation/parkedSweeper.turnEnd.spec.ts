@@ -154,4 +154,36 @@ describe("a resumed turn's end follows its content", () => {
 		expect(script.outcomes).toEqual([{ failed: true, error: "model fell over" }]);
 		expect((await collections.turnStates.findOne({ conversationId }))?.status).toBe("failed");
 	});
+
+	it("a first save that rejects ends the turn failed, finishes the writer and the park leaves resuming", async () => {
+		await seed();
+		script.run = answer;
+		const original = collections.conversations.updateOne.bind(collections.conversations);
+		let rejected = 0;
+		const writes = vi.spyOn(collections.conversations, "updateOne").mockImplementation(((
+			filter: unknown,
+			update: unknown,
+			...rest: unknown[]
+		) => {
+			const messages = (update as { $set?: { messages?: { content: string }[] } }).$set?.messages;
+			if (rejected === 0 && messages?.some((m) => m.content === "the full answer")) {
+				rejected++;
+				return Promise.reject(new Error("db down"));
+			}
+			return (original as (...a: unknown[]) => unknown)(filter, update, ...rest);
+		}) as never);
+
+		try {
+			await sweepParkedCalls();
+		} finally {
+			writes.mockRestore();
+		}
+
+		expect(rejected).toBe(1);
+		expect(script.outcomes).toEqual([{ failed: true, error: "The answer could not be saved." }]);
+		expect((await collections.turnStates.findOne({ conversationId }))?.status).toBe("failed");
+		// The writer was finished (not left running with a live heartbeat), as an error.
+		expect((await collections.generations.findOne({ conversationId }))?.status).toBe("error");
+		expect((await collections.parkedCalls.findOne({}))?.status).toBe("resumed");
+	});
 });
