@@ -1,6 +1,5 @@
 import { randomUUID } from "crypto";
 import { ObjectId } from "mongodb";
-import { config } from "#lib/server/config.ts";
 import { collections } from "#lib/server/database.ts";
 import { logger } from "#lib/server/logger.ts";
 import { submitCodeExecutionResult } from "#lib/server/generation/codeExecution.ts";
@@ -16,6 +15,7 @@ import {
 	MessageUpdateType,
 	type MessageUpdate,
 } from "#lib/types/MessageUpdate.ts";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 /**
  * Keep a pending parked `code` call alive while its page is in the background.
@@ -115,7 +115,7 @@ export async function parkCodeCall(
 export const browserBackend: ExecutionBackend = {
 	kind: "browser",
 	enabled: true,
-	toolOffered: () => config.CHAT_CODE_TOOL_ENABLED === "true",
+	toolOffered: () => appConfig.CHAT_CODE_TOOL_ENABLED,
 	supportsUnattended: false,
 	supportsPause: true,
 	promptEngine: "in the person's browser (Pyodide, WebAssembly)",

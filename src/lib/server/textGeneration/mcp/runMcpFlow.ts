@@ -6,7 +6,6 @@ import {
 	thinkBlockCapturePattern,
 	thinkBlockPattern,
 } from "#lib/utils/thinkTags.ts";
-import { config } from "#lib/server/config.ts";
 import { collections } from "#lib/server/database.ts";
 import { m } from "#lib/paraglide/messages.js";
 import { MessageUpdateType, type MessageUpdate } from "#lib/types/MessageUpdate.ts";
@@ -108,6 +107,7 @@ import { schedulesEnabled } from "#lib/server/schedules/limits.ts";
 import { toPrimitive } from "./toolParams";
 import { agentSessionsOffer, AGENT_SESSION_TOOL_NAMES } from "../builtinTools/agentSessionTools";
 import { notOfferedNotes } from "../builtinTools/notOffered";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 export type RunMcpFlowContext = Pick<
 	TextGenerationContext,
@@ -831,8 +831,8 @@ async function* runMcpFlowInner({
 		};
 
 		const openai = new OpenAI({
-			apiKey: config.OPENAI_API_KEY || "sk-",
-			baseURL: config.OPENAI_BASE_URL,
+			apiKey: appConfig.OPENAI_API_KEY || "sk-",
+			baseURL: appConfig.OPENAI_BASE_URL,
 			// The wait for response headers; the idle watchdog covers the stream after.
 			timeout: streamIdleTimeoutMs(),
 			fetch: guardReasoningEffort(captureProviderFetch),
@@ -991,10 +991,10 @@ async function* runMcpFlowInner({
 
 		// Work around servers that reject `system` role
 		if (
-			typeof config.OPENAI_BASE_URL === "string" &&
-			config.OPENAI_BASE_URL.length > 0 &&
-			(config.OPENAI_BASE_URL.includes("hf.space") ||
-				config.OPENAI_BASE_URL.includes("gradio.app")) &&
+			typeof appConfig.OPENAI_BASE_URL === "string" &&
+			appConfig.OPENAI_BASE_URL.length > 0 &&
+			(appConfig.OPENAI_BASE_URL.includes("hf.space") ||
+				appConfig.OPENAI_BASE_URL.includes("gradio.app")) &&
 			messagesOpenAI[0]?.role === "system"
 		) {
 			messagesOpenAI[0] = { ...messagesOpenAI[0], role: "user" };
@@ -1051,7 +1051,7 @@ async function* runMcpFlowInner({
 				// same billing group (browse, delegates, the sandbox and the rest all use these).
 				...billToHeader(locals?.billingOrganization),
 				...turnTagHeader(messageId, conv._id),
-				...(config.USE_USER_TOKEN === "true" && locals?.token
+				...(appConfig.USE_USER_TOKEN && locals?.token
 					? { Authorization: `Bearer ${locals.token}` }
 					: {}),
 			},
@@ -1169,7 +1169,7 @@ async function* runMcpFlowInner({
 								signal: rescueReq.signal,
 								headers: {
 									"ChatUI-Conversation-ID": conv._id.toString(),
-									...(config.USE_USER_TOKEN === "true" && locals?.token
+									...(appConfig.USE_USER_TOKEN && locals?.token
 										? { Authorization: `Bearer ${locals.token}` }
 										: {}),
 								},
@@ -1307,7 +1307,7 @@ async function* runMcpFlowInner({
 							signal: roundReq.signal,
 							headers: {
 								"ChatUI-Conversation-ID": conv._id.toString(),
-								...(config.USE_USER_TOKEN === "true" && locals?.token
+								...(appConfig.USE_USER_TOKEN && locals?.token
 									? { Authorization: `Bearer ${locals.token}` }
 									: {}),
 							},
@@ -1678,7 +1678,7 @@ async function* runMcpFlowInner({
 									signal: abortSignal,
 									headers: {
 										"ChatUI-Conversation-ID": conv._id.toString(),
-										...(config.USE_USER_TOKEN === "true" && locals?.token
+										...(appConfig.USE_USER_TOKEN && locals?.token
 											? { Authorization: `Bearer ${locals.token}` }
 											: {}),
 									},

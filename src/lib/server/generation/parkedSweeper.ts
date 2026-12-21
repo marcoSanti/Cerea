@@ -2,7 +2,6 @@ import { conversationOwnerFilter, resolveConversationModel } from "#lib/server/c
 import { effectiveReasoningEffort } from "#lib/server/reasoningEffort.ts";
 import { randomUUID } from "crypto";
 import { collections } from "#lib/server/database.ts";
-import { config } from "#lib/server/config.ts";
 import { logger } from "#lib/server/logger.ts";
 import { mcpLocalsFor } from "#lib/server/mcp/selection.ts";
 import { claim, every, keepAlive, lease, type JobFields } from "#lib/server/jobs/index.ts";
@@ -41,13 +40,14 @@ import {
 import { resumeParkedToolCall } from "#lib/server/mcp/resumeElicitation.ts";
 import { compressUpdatesForStorage } from "./compressUpdates";
 import { deferDelayMs, liveProducerCount, otherParkedRows, roundBlocker } from "./roundJoin";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 const SWEEP_BATCH = 5;
 /** A row this many attempts deep is not going to resume; stop burning turns on it. */
 const MAX_ATTEMPTS = 3;
 
 function sweepIntervalMs(): number {
-	const raw = config.PARKED_SWEEP_INTERVAL_MS;
+	const raw = appConfig.PARKED_SWEEP_INTERVAL_MS;
 	const parsed = raw ? parseInt(raw, 10) : NaN;
 	return !isNaN(parsed) && parsed > 0 ? parsed : 10_000;
 }

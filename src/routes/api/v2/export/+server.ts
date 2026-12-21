@@ -1,13 +1,13 @@
 import { error, type RequestHandler } from "@sveltejs/kit";
 import { collections } from "#lib/server/database.ts";
 import { authCondition } from "#lib/server/auth.ts";
-import { config } from "#lib/server/config.ts";
 import yazl from "yazl";
 import { downloadFile } from "#lib/server/files/downloadFile.ts";
 import mimeTypes from "mime-types";
 import { logger } from "#lib/server/logger.ts";
 import { stripRedactionValues } from "#lib/server/turnStats.ts";
 import { listOwnShares } from "#lib/server/sharing/shares.ts";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 export const GET: RequestHandler = async ({ locals }) => {
 	if (!locals.user) {
@@ -18,7 +18,7 @@ export const GET: RequestHandler = async ({ locals }) => {
 		error(403, "Not admin");
 	}
 
-	if (config.ENABLE_DATA_EXPORT !== "true") {
+	if (!appConfig.ENABLE_DATA_EXPORT) {
 		error(403, "Data export is not enabled");
 	}
 

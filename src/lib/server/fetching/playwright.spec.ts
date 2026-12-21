@@ -58,6 +58,8 @@ function makeHarness({
 	const page: MockPage = {
 		goto: vi.fn().mockResolvedValue({ ok: () => responseOk, status: () => status }),
 		waitForLoadState: vi.fn().mockResolvedValue(undefined),
+		on: vi.fn(),
+		close: vi.fn().mockResolvedValue(undefined),
 		title: vi.fn().mockResolvedValue("A title"),
 		addScriptTag: vi.fn().mockResolvedValue(undefined),
 		evaluate: vi.fn().mockResolvedValue(null),
@@ -159,6 +161,52 @@ describe("renderWithPlaywright", () => {
 			expect(route.continue).toHaveBeenCalled();
 			expect(route.abort).not.toHaveBeenCalled();
 			lookup.mockRestore();
+		});
+	});
+
+	it("blocks service workers in the browser context", async () => {
+		const { browser } = makeHarness();
+		await renderWithPlaywright("https://example.test/");
+		expect(browser.newContext).toHaveBeenCalledWith(
+			expect.objectContaining({ serviceWorkers: "block" })
+		);
+	});
+
+	describe("redirect hops", () => {
+		function hopRequest(url: string, redirected: boolean) {
+			return { url: () => url, redirectedFrom: () => (redirected ? {} : null) };
+		}
+		async function renderWithHop(hop: ReturnType<typeof hopRequest>) {
+			const { page } = makeHarness();
+			page.goto.mockImplementation(async () => {
+				const handler = page.on.mock.calls.find((c) => c[0] === "request")![1];
+				handler(hop);
+				return { ok: () => true, status: () => 200 };
+			});
+			return { page, result: renderWithPlaywright("https://example.test/") };
+		}
+
+		it("closes the page and returns nothing when a hop goes to an internal address", async () => {
+			const { page, result } = await renderWithHop(hopRequest("http://169.254.169.254/x", true));
+			await expect(result).rejects.toThrow(/redirected to an address that is not allowed/);
+			expect(page.close).toHaveBeenCalled();
+			expect(logger.warn).toHaveBeenCalledWith(expect.anything(), "playwright_redirect_blocked");
+		});
+
+		it("lets a hop to a public address through", async () => {
+			const lookup = vi
+				.spyOn(dns.promises, "lookup")
+				.mockResolvedValue([{ address: "93.184.216.34", family: 4 }] as never);
+			const { page, result } = await renderWithHop(hopRequest("https://example.org/", true));
+			await expect(result).resolves.toMatchObject({ backend: "playwright" });
+			expect(page.close).not.toHaveBeenCalled();
+			lookup.mockRestore();
+		});
+
+		it("leaves a request that is not a redirect to the route handler", async () => {
+			const { page, result } = await renderWithHop(hopRequest("http://127.0.0.1/", false));
+			await expect(result).resolves.toBeDefined();
+			expect(page.close).not.toHaveBeenCalled();
 		});
 	});
 

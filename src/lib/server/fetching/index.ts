@@ -13,9 +13,9 @@
  * page was never built. Without a renderer, every fetch is direct only.
  */
 
-import { config } from "#lib/server/config.ts";
 import { logger } from "#lib/server/logger.ts";
 import { FetchStatusError, SLASH_RETRY_STATUSES, toggleTrailingSlash } from "./status";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 /** Who produced a page: a plain request, or the headless renderer. */
 export type FetchBackend = "direct" | "playwright";
@@ -58,7 +58,7 @@ export interface FetchedPage {
  * fresh on every call: the stored configuration can change at runtime.
  */
 export function rendererConfigured(): boolean {
-	return (config.PLAYWRIGHT_WS_ENDPOINT || "").trim() !== "";
+	return (appConfig.PLAYWRIGHT_WS_ENDPOINT || "").trim() !== "";
 }
 
 /**
@@ -67,7 +67,7 @@ export function rendererConfigured(): boolean {
  * again). Its value is never read or reported: only that the name is there.
  */
 export function retiredFetchBackendSet(): boolean {
-	return (config.FETCH_BACKEND || "").trim() !== "";
+	return (appConfig.FETCH_BACKEND || "").trim() !== "";
 }
 
 /** One warning at boot when the retired key is still set: its name, never its value. */

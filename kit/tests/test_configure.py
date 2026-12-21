@@ -939,6 +939,15 @@ class TestCommands(Deploy):
         self.assertTrue(any("COMPOSE_FILE" in w for w in report.warnings))
         self.assertTrue(any("PYSTINO_VERSION" in w for w in report.warnings))
 
+    def test_check_flags_the_retired_fetch_backend(self):
+        self.configure()
+        values = self.env()
+        values.update(FETCH_BACKEND="playwright")
+        report = cfg.Report()
+        cfg.check_values(values, report)
+        self.assertTrue(any("FETCH_BACKEND" in w and "PLAYWRIGHT_WS_ENDPOINT" in w
+                            for w in report.warnings))
+
     def test_check_wants_providers_dir(self):
         self.configure("--tls", "internal")
         shutil.rmtree(self.dir / "providers.d")

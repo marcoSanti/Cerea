@@ -4,7 +4,7 @@
 
     Turning on the headless browser for web fetch is a deployment change.
 
-When someone asks Cerea to read a page at a URL, the chat fetches it. By
+When someone asks Cerea to read a page at a URL, the chat fetches it. It
 first fetches it directly over HTTPS. That returns nothing useful for the
 growing share of pages that are empty until JavaScript has run. Where a
 **headless browser** is deployed, the chat renders those pages in a real
@@ -47,8 +47,9 @@ A document (PDF, Word, Excel, PowerPoint, epub), a feed and any response that
 is not HTML (JSON, plain text) is never rendered. The same rule reads the URLs
 a user pastes or attaches in the composer: only HTML goes through it, and the
 page as sent is used if rendering fails. Both paths refuse internal addresses
-before connecting, and the browser's own requests, redirects and subresources
-included, are checked the same way.
+before connecting. The browser's own requests are checked the same way, each
+redirect hop is checked as it is announced (the page is then closed and its
+result discarded), and service workers are blocked in the browser.
 
 `FETCH_BACKEND`, which used to choose between direct fetching and the browser,
 is no longer read. If it is still set, the chat logs one warning at boot and

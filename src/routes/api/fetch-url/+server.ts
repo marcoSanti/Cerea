@@ -107,6 +107,8 @@ export async function GET({ url }) {
 		try {
 			const rendered = await fetchPage(currentUrl);
 			logger.info({ url: currentUrl, backend: rendered.backend }, "fetch_url_rendered");
+			// The first response is not used: release its connection.
+			await response.body?.cancel().catch(() => {});
 			return new Response(rendered.content, {
 				headers: {
 					"Content-Type": "text/plain; charset=utf-8",

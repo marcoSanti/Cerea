@@ -9,7 +9,7 @@ import { artifactFileName, type ArtifactKind } from "#lib/utils/artifacts.ts";
 import { buildArtifactSrcdoc } from "#lib/utils/previewSrcdoc.ts";
 import { buildSlidesSrcdoc } from "#lib/utils/slides/srcdoc.ts";
 import type { SharedArtifact } from "#lib/types/SharedArtifact.ts";
-import { config } from "#lib/server/config.ts";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 /** What the sandbox renders: running pages. Everything else is a read-only viewer. */
 const SANDBOXED_KINDS: ReadonlySet<ArtifactKind> = new Set([
@@ -101,7 +101,7 @@ function shell(
 
 /** The deployment's address as users know it: the app origin's host, else the app name. */
 function siteName(): string {
-	const origin = (config.PUBLIC_ORIGIN ?? "").trim();
+	const origin = (appConfig.PUBLIC_ORIGIN ?? "").trim();
 	try {
 		return origin ? new URL(origin).host : "Cerea";
 	} catch {

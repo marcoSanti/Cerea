@@ -331,6 +331,8 @@ RETIRED = {
     "`docker compose exec gateway pystino admin grant <email>`",
     "OIDC_LINK_LOCAL_BY_EMAIL": "renamed OIDC_LINK_BY_EMAIL, which links across issuers "
     "by verified email rather than adopting a local password account",
+    "FETCH_BACKEND": "the browser is the fallback whenever "
+    "PLAYWRIGHT_WS_ENDPOINT is set (ADR 0167)",
     "CODE_MACHINE_ISSUER": "derived from OIDC_ISSUER now",
     "CODE_MACHINE_AUDIENCE": "derived from OIDC_AUDIENCE now",
     "CODE_MACHINE_CLIENT_ID": "renamed OIDC_MACHINE_CLIENT_ID",
