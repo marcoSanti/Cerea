@@ -37,6 +37,7 @@
  * `Project.memoryBaseId`, which is what makes acting as the base's owner safe.
  */
 
+import { hasOwnerKey, ownerFilterValue, ownerKeysFor } from "#lib/server/identity/personKey.ts";
 import { sharingEmailFor } from "#lib/server/identity/sharingEmail.ts";
 import { ObjectId } from "mongodb";
 import { error } from "@sveltejs/kit";
@@ -248,7 +249,10 @@ export async function projectView(access: ProjectAccess, viewerId: ObjectId): Pr
 	// Chats are listed per author: the viewer's own are counted, the rest only
 	// as a number (never titles or ids).
 	const [conversationCount, totalCount] = await Promise.all([
-		collections.conversations.countDocuments({ projectId: project._id, userId: viewerId }),
+		collections.conversations.countDocuments({
+			projectId: project._id,
+			userId: await ownerFilterValue(viewerId),
+		}),
 		collections.conversations.countDocuments({ projectId: project._id }),
 	]);
 	return {
@@ -722,13 +726,14 @@ export async function searchPastChats(options: {
 	}
 	const rows = await collections.conversations
 		.find({ _id: { $in: [...ids.values()] }, projectId: project._id })
-		.project<{ _id: ObjectId; title?: string; updatedAt?: Date; userId?: ObjectId }>({
+		.project<Pick<Conversation, "_id" | "userId"> & { title?: string; updatedAt?: Date }>({
 			title: 1,
 			updatedAt: 1,
 			userId: 1,
 		})
 		.toArray();
 	const byId = new Map(rows.map((row) => [row._id.toString(), row]));
+	const callerKeys = caller.userId ? await ownerKeysFor(caller.userId) : [];
 	const hits: PastChatHit[] = [];
 	for (const hit of answer.data) {
 		const id = hit.source_ref?.slice(CONVERSATION_SOURCE_PREFIX.length) ?? "";
@@ -738,7 +743,7 @@ export async function searchPastChats(options: {
 			conversationId: id,
 			title: row.title || hit.title || "Untitled conversation",
 			date: row.updatedAt?.toISOString(),
-			own: Boolean(row.userId && caller.userId && row.userId.equals(caller.userId)),
+			own: hasOwnerKey(callerKeys, row.userId),
 			text: hit.text,
 		});
 		if (hits.length >= limit) break;

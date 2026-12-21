@@ -537,8 +537,10 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		mergeRule: "reassign",
 		eraseRule: "by-owner",
 		ownerField: "userId",
-		merge: (stray, target) => reassignSimple(collections.conversations, "userId", stray, target),
-		erase: (userId) => eraseByField(collections.conversations, "userId", userId),
+		merge: (stray, target) =>
+			reassignSimpleOwned(collections.conversations, "userId", stray, target),
+		erase: (userId) => eraseByOwnerKeys(collections.conversations, "userId", userId),
+		count: (userId) => countByOwnerKeys(collections.conversations, "userId", userId),
 	},
 	{
 		name: "projectMemories",
@@ -549,7 +551,7 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		mergeRule: "reassign",
 		eraseRule: "custom",
 		merge: (stray, target) =>
-			reassignSimple(collections.projectMemories, "authorUserId", stray, target),
+			reassignSimpleOwned(collections.projectMemories, "authorUserId", stray, target),
 		// Notes in projects this person owns go with the project (user decision
 		// 2). Notes they wrote in projects owned by somebody else are the
 		// project's knowledge by now and stay; the author then reads as "deleted
@@ -595,7 +597,7 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		mergeRule: "reassign",
 		eraseRule: "custom",
 		merge: (stray, target) =>
-			reassignSimple(collections.projectDocuments, "addedByUserId", stray, target),
+			reassignSimpleOwned(collections.projectDocuments, "addedByUserId", stray, target),
 		// As the notes: documents in projects this person owns go with the
 		// project — rows *and* the stored original and text, which are the part
 		// no collection scan would find — while the ones they added to somebody
@@ -728,7 +730,12 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		// the target. Files a member added to somebody else's project outlive an
 		// erasure and read "deleted user": nothing to do for them here.
 		merge: (stray, target) =>
-			reassignSimple(collections.knowledgeDocuments, "projectFile.addedByUserId", stray, target),
+			reassignSimpleOwned(
+				collections.knowledgeDocuments,
+				"projectFile.addedByUserId",
+				stray,
+				target
+			),
 		// Through `deleteDerived`, which clears the Postgres passages (text and
 		// vectors — the erasure promise covers them, not just their
 		// retrievability), then the GridFS bytes, then the rows. It runs here,

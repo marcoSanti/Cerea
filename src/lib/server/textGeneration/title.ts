@@ -154,7 +154,7 @@ async function titleModelFor(conv: Conversation): Promise<string> {
 /** Loaded on demand: only a custom model needs the database to name its base. */
 async function baseModelOf(conv: Conversation): Promise<string> {
 	const { baseModelIdFor, conversationOwnerFilter } = await import("#lib/server/customModels.ts");
-	return baseModelIdFor(conv.model, conversationOwnerFilter(conv));
+	return baseModelIdFor(conv.model, await conversationOwnerFilter(conv));
 }
 
 /** A model's title for the chat, or undefined when it gave none in time. */

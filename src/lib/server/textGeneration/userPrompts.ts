@@ -17,7 +17,7 @@ export async function userPromptsFor(
 	locationMode?: string;
 	locationPlace?: string;
 }> {
-	const owner = conversationOwnerFilter(conv);
+	const owner = await conversationOwnerFilter(conv);
 	if (!owner) return {};
 	try {
 		const [settings, resolved] = await Promise.all([

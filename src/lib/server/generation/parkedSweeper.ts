@@ -246,7 +246,8 @@ async function resumeParkedCallInner(park: ParkedCall): Promise<void> {
 	}
 
 	// A custom model resumes on its base, like a fresh turn (`resolveConversationModel`).
-	const model = (await resolveConversationModel(conv.model, conversationOwnerFilter(conv)))?.model;
+	const model = (await resolveConversationModel(conv.model, await conversationOwnerFilter(conv)))
+		?.model;
 	if (!model) return abandon(park, `model ${conv.model} is no longer available`);
 
 	// A turn that already ended (the user stopped it, or it failed) is never resumed by a late

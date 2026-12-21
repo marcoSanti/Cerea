@@ -1,6 +1,6 @@
 import type { RequestHandler } from "./$types";
 import { collections } from "#lib/server/database.ts";
-import { authCondition } from "#lib/server/auth.ts";
+import { ownerCondition } from "#lib/server/identity/ownerCondition.ts";
 import { error } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
@@ -41,7 +41,7 @@ export const GET: RequestHandler = async ({ params, locals, url, request }) => {
 	const convId = new ObjectId(z.string().parse(params.id));
 
 	const conv = await collections.conversations.findOne(
-		{ _id: convId, ...authCondition(locals) },
+		{ _id: convId, ...ownerCondition(locals) },
 		{ projection: { _id: 1 } }
 	);
 	if (!conv) error(404, "Conversation not found");

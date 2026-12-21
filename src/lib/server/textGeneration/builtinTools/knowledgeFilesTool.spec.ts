@@ -287,8 +287,8 @@ describe("add_knowledge_file", () => {
 		const { removeProjectFile, mayManageFile } = await import("#lib/server/projectFiles.ts");
 		const project = await projectOf(projectId);
 		const stranger = new ObjectId();
-		expect(mayManageFile(row, member.user._id, false)).toBe(true);
-		expect(mayManageFile(row, project.userId, true)).toBe(true);
+		expect(mayManageFile(row, [member.user._id], false)).toBe(true);
+		expect(mayManageFile(row, [project.userId], true)).toBe(true);
 		await expect(
 			removeProjectFile({ project, id: row._id.toString(), userId: stranger, owned: false })
 		).rejects.toMatchObject({ status: 403 });
