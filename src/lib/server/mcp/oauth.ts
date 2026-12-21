@@ -1,7 +1,10 @@
 /**
  * The OAuth client for MCP connectors (ADR 0064).
  *
- * Registration by RFC 7591, PKCE S256, the RFC 8707 resource indicator, and a
+ * The protocol (registration by RFC 7591, PKCE S256, the RFC 8707 resource
+ * indicator, the code exchange and refresh) is the MCP SDK's `auth()`, driven
+ * through an `OAuthClientProvider` over our per-user stores (ADR 0163). What is
+ * ours is the storage, the session binding, the SSRF-safe transport, and a
  * callback on our own origin — which is the part that makes this
  * straightforward rather than the ordeal ADR 0063 documents. The redirect URI
  * is a route we serve, so there is no localhost, no tunnel, and nothing to
@@ -22,8 +25,8 @@
  * **Tokens are sealed before they are stored.** See `secretBox.ts` for why the
  * key has no default.
  *
- * And every outbound call goes through `ssrfSafeFetch`, which is not optional
- * here. The chain is attacker-influenced end to end: a URL somebody typed names
+ * And every outbound call goes through `ssrfSafeFetch` (handed to `auth()` as
+ * its `fetchFn`), which is not optional here. The chain is attacker-influenced end to end: a URL somebody typed names
  * a metadata document, that document names an authorization server, and we then
  * post a client registration and later an authorization *code* to whatever it
  * said. Plain `fetch` would make a connector a way to reach anything the
@@ -33,8 +36,18 @@
  * incomplete.
  */
 
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { ObjectId } from "mongodb";
+import {
+	auth,
+	registerClient,
+	resolveClientMetadata,
+	type OAuthClientMetadata,
+	type OAuthClientProvider,
+	type OAuthDiscoveryState,
+	type StoredOAuthClientInformation,
+	type StoredOAuthTokens,
+} from "@modelcontextprotocol/client";
 import { base } from "#lib/utils/base.ts";
 import { collections } from "#lib/server/database.ts";
 import { logger } from "#lib/server/logger.ts";
@@ -48,6 +61,8 @@ import { appConfig } from "#lib/server/appConfig.ts";
 const PENDING_TTL_MINUTES = 15;
 /** Refresh this long before expiry, so a call does not race the clock. */
 const REFRESH_SKEW_SECONDS = 60;
+/** Per request, as before the SDK took over the protocol. */
+const REQUEST_TIMEOUT_MS = 20_000;
 
 /**
  * The one redirect URI, registered once per connector and used for every
@@ -66,7 +81,240 @@ export function redirectUri(): string {
 	return `${origin.replace(/\/$/, "")}${base}/mcp/callback`;
 }
 
-/** Register this deployment with a connector's authorization server. */
+/**
+ * The transport handed to the SDK for every request it makes (registration,
+ * code exchange, refresh). Nothing in the OAuth path may use plain `fetch`.
+ */
+export function oauthFetch(url: string | URL, init?: RequestInit): Promise<Response> {
+	return ssrfSafeFetch(url, {
+		...init,
+		signal: init?.signal ?? AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+	});
+}
+
+/** Thrown by a non-interactive provider when the SDK would start a fresh sign-in. */
+class SignInRequired extends Error {}
+
+/** The issuer to stamp on stored credentials: the one discovery recorded. */
+function issuerOf(connector: McpConnector): string {
+	return connector.oauth?.issuer || new URL(connector.oauth?.authorizationEndpoint ?? "").origin;
+}
+
+/**
+ * What discovery already found, in the SDK's shape, so `auth()` makes no
+ * discovery requests of its own. `scopes_supported` is left out on purpose: our
+ * scope choice is `requestedScopes`, and the SDK would otherwise add
+ * `offline_access` to it.
+ */
+function discoveryStateOf(connector: McpConnector): OAuthDiscoveryState {
+	const oauth = connector.oauth;
+	if (!oauth) throw new Error("this connector has no discovered OAuth configuration");
+	const issuer = issuerOf(connector);
+	return {
+		authorizationServerUrl: issuer,
+		authorizationServerMetadata: {
+			issuer,
+			authorization_endpoint: oauth.authorizationEndpoint,
+			token_endpoint: oauth.tokenEndpoint,
+			...(oauth.registrationEndpoint ? { registration_endpoint: oauth.registrationEndpoint } : {}),
+			response_types_supported: ["code"],
+			...(oauth.supportsS256 ? { code_challenge_methods_supported: ["S256"] } : {}),
+		},
+		resourceMetadata: { resource: oauth.resource, authorization_servers: [issuer] },
+	};
+}
+
+function clientMetadataOf(connector: McpConnector): OAuthClientMetadata {
+	return {
+		client_name: appConfig.PUBLIC_APP_NAME || "Cerea",
+		redirect_uris: [redirectUri()],
+		grant_types: ["authorization_code", "refresh_token"],
+		response_types: ["code"],
+		// `none` first: PKCE is what protects the exchange, and a public
+		// client avoids storing a secret we do not need. A server that
+		// insists on a secret will say so in its response, and we store
+		// whatever it gives back.
+		token_endpoint_auth_method: "none",
+		scope: requestedScopes(connector)?.join(" "),
+	};
+}
+
+type ProviderMode =
+	| {
+			/** Start a flow: the verifier is stored with the session that began it. */
+			kind: "begin";
+			sessionId: string;
+			next: string;
+	  }
+	| {
+			/** Finish a flow: the verifier comes from the consumed pending row. */
+			kind: "complete";
+			verifier: string;
+	  }
+	| {
+			/** Refresh only. A fresh sign-in cannot happen here, so it throws. */
+			kind: "refresh";
+	  };
+
+/**
+ * `OAuthClientProvider` over Cerea's per-user stores: `mcpConnectors`
+ * (registration), `mcpOauthPending` (state and verifier) and `mcpTokens`
+ * (sealed tokens). One instance serves one person's one connector.
+ */
+class ConnectorOAuthProvider implements OAuthClientProvider {
+	authorizationUrl?: URL;
+	private issuedState?: string;
+
+	constructor(
+		private readonly connector: McpConnector,
+		private readonly userId: ObjectId,
+		private readonly mode: ProviderMode
+	) {}
+
+	get redirectUrl(): string {
+		return redirectUri();
+	}
+
+	get clientMetadata(): OAuthClientMetadata {
+		return clientMetadataOf(this.connector);
+	}
+
+	// Diagnostics go to our log, at a level that does not carry credentials.
+	sdkLogger = {
+		warn: (message: unknown) =>
+			logger.warn(
+				{ connector: this.connector.name, message: String(message).slice(0, 300) },
+				"mcp_oauth_sdk"
+			),
+	};
+
+	state(): string {
+		this.issuedState = randomBytes(32).toString("base64url");
+		return this.issuedState;
+	}
+
+	clientInformation(): StoredOAuthClientInformation | undefined {
+		const registration = this.connector.registration;
+		if (!registration) return undefined;
+		return {
+			client_id: registration.clientId,
+			...(registration.clientSecretSealed
+				? { client_secret: open(registration.clientSecretSealed) }
+				: {}),
+			issuer: issuerOf(this.connector),
+		};
+	}
+
+	// Registration happens in `register()`, before `auth()`, so a connector
+	// that offers none fails with our message; an issuer stamp the SDK adds
+	// to a registration we already hold is not worth a write.
+	saveClientInformation(): void {}
+
+	/** Client credentials in the form body, as this code has always sent them. */
+	addClientAuthentication = (_headers: Headers, params: URLSearchParams): void => {
+		const info = this.clientInformation();
+		if (!info) return;
+		params.set("client_id", info.client_id);
+		if (info.client_secret) params.set("client_secret", info.client_secret);
+	};
+
+	/**
+	 * RFC 8707, except where the provider does not implement it: returning
+	 * `undefined` leaves `resource` out of every request (Google).
+	 */
+	validateResourceURL(): Promise<URL | undefined> {
+		const oauth = this.connector.oauth;
+		if (!oauth || !sendsResource(oauth)) return Promise.resolve(undefined);
+		return Promise.resolve(new URL(oauth.resource));
+	}
+
+	discoveryState(): OAuthDiscoveryState {
+		return discoveryStateOf(this.connector);
+	}
+
+	saveDiscoveryState(): void {}
+
+	async tokens(): Promise<StoredOAuthTokens | undefined> {
+		const row = await collections.mcpTokens.findOne({
+			connectorId: this.connector._id,
+			userId: this.userId,
+		});
+		if (!row) return undefined;
+		return {
+			access_token: open(row.accessTokenSealed),
+			token_type: "Bearer",
+			...(row.refreshTokenSealed ? { refresh_token: open(row.refreshTokenSealed) } : {}),
+			...(row.expiresAt
+				? { expires_in: Math.max(0, Math.round((row.expiresAt.getTime() - Date.now()) / 1000)) }
+				: {}),
+			...(row.scope ? { scope: row.scope } : {}),
+			issuer: issuerOf(this.connector),
+		};
+	}
+
+	async saveTokens(tokens: StoredOAuthTokens): Promise<void> {
+		await storeTokens({
+			connectorId: this.connector._id,
+			userId: this.userId,
+			body: tokens as unknown as Record<string, unknown>,
+		});
+	}
+
+	async saveCodeVerifier(verifier: string): Promise<void> {
+		if (this.mode.kind !== "begin") return;
+		if (!this.issuedState) throw new Error("no state was issued for this sign-in");
+		await collections.mcpOauthPending.insertOne({
+			_id: new ObjectId(),
+			state: this.issuedState,
+			connectorId: this.connector._id,
+			userId: this.userId,
+			// The session that started it, so the callback can refuse a code that
+			// arrives in anybody else's browser.
+			sessionId: this.mode.sessionId,
+			verifier,
+			next: this.mode.next,
+			createdAt: new Date(),
+			expiresAt: new Date(Date.now() + PENDING_TTL_MINUTES * 60_000),
+		});
+	}
+
+	codeVerifier(): string {
+		if (this.mode.kind !== "complete") throw new Error("no code verifier is held for this flow");
+		return this.mode.verifier;
+	}
+
+	redirectToAuthorization(url: URL): void {
+		if (this.mode.kind === "refresh") throw new SignInRequired();
+		// Provider quirks, e.g. Google's `access_type=offline` for a refresh token.
+		const oauth = this.connector.oauth;
+		if (oauth) {
+			for (const [key, value] of Object.entries(authorizationParams(oauth))) {
+				url.searchParams.set(key, value);
+			}
+		}
+		this.authorizationUrl = url;
+	}
+
+	/**
+	 * The SDK calls this when the server refuses what we hold. A refused token
+	 * is deleted: the honest outcome is "sign in again", and keeping a dead one
+	 * would make every later call fail the same way with no prompt. A client
+	 * registration is never discarded here (a static one is the person's).
+	 */
+	async invalidateCredentials(scope: "all" | "client" | "tokens" | "verifier" | "discovery") {
+		if (scope === "all" || scope === "tokens") {
+			await collections.mcpTokens.deleteOne({
+				connectorId: this.connector._id,
+				userId: this.userId,
+			});
+		}
+	}
+}
+
+/**
+ * Register this deployment with a connector's authorization server (RFC 7591).
+ * Cerea registers first, and only when the connector has no registration.
+ */
 export async function register(connector: McpConnector): Promise<McpRegistration> {
 	const endpoint = connector.oauth?.registrationEndpoint;
 	if (!endpoint) {
@@ -76,29 +324,20 @@ export async function register(connector: McpConnector): Promise<McpRegistration
 		);
 	}
 
-	const response = await ssrfSafeFetch(endpoint, {
-		method: "POST",
-		headers: { "content-type": "application/json" },
-		body: JSON.stringify({
-			client_name: appConfig.PUBLIC_APP_NAME || "Cerea",
-			redirect_uris: [redirectUri()],
-			grant_types: ["authorization_code", "refresh_token"],
-			response_types: ["code"],
-			// `none` first: PKCE is what protects the exchange, and a public
-			// client avoids storing a secret we do not need. A server that
-			// insists on a secret will say so in its response, and we store
-			// whatever it gives back.
-			token_endpoint_auth_method: "none",
+	const state = discoveryStateOf(connector);
+	let info;
+	try {
+		info = await registerClient(state.authorizationServerUrl, {
+			metadata: state.authorizationServerMetadata,
+			clientMetadata: resolveClientMetadata({
+				clientMetadata: clientMetadataOf(connector),
+				redirectUrl: redirectUri(),
+			}),
 			scope: requestedScopes(connector)?.join(" "),
-		}),
-		signal: AbortSignal.timeout(20_000),
-	});
-
-	const body = (await response.json().catch(() => null)) as Record<string, unknown> | null;
-	if (!response.ok || !body || typeof body.client_id !== "string") {
-		throw new Error(
-			`registration failed (${response.status}): ${JSON.stringify(body)?.slice(0, 200)}`
-		);
+			fetchFn: oauthFetch,
+		});
+	} catch (err) {
+		throw new Error(`registration failed: ${String((err as Error)?.message).slice(0, 200)}`);
 	}
 
 	logger.info(
@@ -107,9 +346,8 @@ export async function register(connector: McpConnector): Promise<McpRegistration
 	);
 
 	return {
-		clientId: body.client_id,
-		clientSecretSealed:
-			typeof body.client_secret === "string" ? seal(body.client_secret) : undefined,
+		clientId: info.client_id,
+		clientSecretSealed: info.client_secret ? seal(info.client_secret) : undefined,
 		registeredAt: new Date(),
 		source: "dcr",
 	};
@@ -153,55 +391,35 @@ export async function beginAuthorization(options: {
 	/** Where to land afterwards, within this app. */
 	next?: string;
 }): Promise<string> {
-	const { connector, userId, sessionId, next } = options;
-	const oauth = connector.oauth;
-	if (!oauth) throw new Error("this connector has no discovered OAuth configuration");
+	const { userId, sessionId, next } = options;
+	let connector = options.connector;
+	if (!connector.oauth) throw new Error("this connector has no discovered OAuth configuration");
 
-	let registration = connector.registration;
-	if (!registration) {
-		registration = await register(connector);
+	if (!connector.registration) {
+		const registration = await register(connector);
 		await collections.mcpConnectors.updateOne(
 			{ _id: connector._id },
 			{ $set: { registration, updatedAt: new Date() } }
 		);
+		connector = { ...connector, registration };
 	}
 
-	// PKCE. The verifier stays here; only its hash travels.
-	const verifier = randomBytes(48).toString("base64url");
-	const challenge = createHash("sha256").update(verifier).digest("base64url");
-	const state = randomBytes(32).toString("base64url");
-
-	await collections.mcpOauthPending.insertOne({
-		_id: new ObjectId(),
-		state,
-		connectorId: connector._id,
-		userId,
-		// The session that started it, so the callback can refuse a code that
-		// arrives in anybody else's browser.
+	const provider = new ConnectorOAuthProvider(connector, userId, {
+		kind: "begin",
 		sessionId,
-		verifier,
 		next: next ?? `${base}/`,
-		createdAt: new Date(),
-		expiresAt: new Date(Date.now() + PENDING_TTL_MINUTES * 60_000),
 	});
-
-	const url = new URL(oauth.authorizationEndpoint);
-	url.searchParams.set("response_type", "code");
-	url.searchParams.set("client_id", registration.clientId);
-	url.searchParams.set("redirect_uri", redirectUri());
-	url.searchParams.set("code_challenge", challenge);
-	url.searchParams.set("code_challenge_method", "S256");
-	url.searchParams.set("state", state);
-	// RFC 8707. Required by the MCP spec, and what stops this token being
-	// replayed at a different MCP server.
-	if (sendsResource(oauth)) url.searchParams.set("resource", oauth.resource);
-	const scopes = requestedScopes(connector);
-	if (scopes) url.searchParams.set("scope", scopes.join(" "));
-	// Provider quirks, e.g. Google's `access_type=offline` for a refresh token.
-	for (const [key, value] of Object.entries(authorizationParams(oauth))) {
-		url.searchParams.set(key, value);
+	const result = await auth(provider, {
+		serverUrl: connector.url,
+		scope: requestedScopes(connector)?.join(" "),
+		fetchFn: oauthFetch,
+	});
+	if (result !== "REDIRECT" || !provider.authorizationUrl) {
+		// A held token would be refreshed and "authorized" here; the sign-in
+		// button is only offered when there is none to refresh.
+		throw new Error("the sign-in did not produce an authorization URL");
 	}
-	return url.toString();
+	return provider.authorizationUrl.toString();
 }
 
 export interface Exchanged {
@@ -247,36 +465,20 @@ export async function completeAuthorization(options: {
 		throw new Error("that connector is gone, or is no longer configured for OAuth");
 	}
 
-	const form: Record<string, string> = {
-		grant_type: "authorization_code",
-		code,
-		redirect_uri: redirectUri(),
-		client_id: connector.registration.clientId,
-		code_verifier: pending.verifier,
-	};
-	if (sendsResource(connector.oauth)) form.resource = connector.oauth.resource;
-	if (connector.registration.clientSecretSealed) {
-		form.client_secret = open(connector.registration.clientSecretSealed);
-	}
-
-	const response = await ssrfSafeFetch(connector.oauth.tokenEndpoint, {
-		method: "POST",
-		headers: { "content-type": "application/x-www-form-urlencoded" },
-		body: new URLSearchParams(form).toString(),
-		signal: AbortSignal.timeout(20_000),
+	const provider = new ConnectorOAuthProvider(connector, pending.userId, {
+		kind: "complete",
+		verifier: pending.verifier,
 	});
-	const body = (await response.json().catch(() => null)) as Record<string, unknown> | null;
-	if (!response.ok || !body || typeof body.access_token !== "string") {
-		throw new Error(
-			`the token exchange failed (${response.status}): ` + `${JSON.stringify(body)?.slice(0, 200)}`
-		);
+	try {
+		await auth(provider, {
+			serverUrl: connector.url,
+			authorizationCode: code,
+			scope: requestedScopes(connector)?.join(" "),
+			fetchFn: oauthFetch,
+		});
+	} catch (err) {
+		throw new Error(`the token exchange failed: ${String((err as Error)?.message).slice(0, 200)}`);
 	}
-
-	await storeTokens({
-		connectorId: connector._id,
-		userId: pending.userId,
-		body,
-	});
 
 	logger.info({ connector: connector.name }, "mcp_oauth_connected");
 	return {
@@ -349,29 +551,15 @@ export async function bearerFor(options: {
 		return null;
 	}
 
-	const form: Record<string, string> = {
-		grant_type: "refresh_token",
-		refresh_token: open(row.refreshTokenSealed),
-		client_id: connector.registration.clientId,
-	};
-	if (sendsResource(connector.oauth)) form.resource = connector.oauth.resource;
-	if (connector.registration.clientSecretSealed) {
-		form.client_secret = open(connector.registration.clientSecretSealed);
-	}
-
 	try {
-		const response = await ssrfSafeFetch(connector.oauth.tokenEndpoint, {
-			method: "POST",
-			headers: { "content-type": "application/x-www-form-urlencoded" },
-			body: new URLSearchParams(form).toString(),
-			signal: AbortSignal.timeout(20_000),
+		const result = await auth(new ConnectorOAuthProvider(connector, userId, { kind: "refresh" }), {
+			serverUrl: connector.url,
+			fetchFn: oauthFetch,
 		});
-		const body = (await response.json().catch(() => null)) as Record<string, unknown> | null;
-		if (!response.ok || !body || typeof body.access_token !== "string") {
-			throw new Error(`refresh failed (${response.status})`);
-		}
-		await storeTokens({ connectorId: connector._id, userId, body });
-		return String(body.access_token);
+		if (result !== "AUTHORIZED") throw new SignInRequired();
+		const fresh = await collections.mcpTokens.findOne({ connectorId: connector._id, userId });
+		if (!fresh) throw new SignInRequired();
+		return open(fresh.accessTokenSealed);
 	} catch (err) {
 		logger.info({ err, connector: connector.name }, "mcp_oauth_refresh_failed");
 		await collections.mcpTokens.deleteOne({ _id: row._id });

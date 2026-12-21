@@ -2,6 +2,16 @@
 
 MCP servers are configured via `MCP_SERVERS` env var. When enabled, tools are exposed as OpenAI function calls.
 
+**Connector OAuth (ADR 0064, ADR 0163).** The protocol is the MCP SDK's `auth()` from `@modelcontextprotocol/client`; `mcp/oauth.ts` holds only what is Cerea's:
+
+- **A provider over the existing stores.** `ConnectorOAuthProvider` implements `OAuthClientProvider` for one person and one connector: the registration lives on the connector row, state and verifier in `mcpOauthPending` (single-use, bound to the session that began the flow), tokens in `mcpTokens` sealed with `secretBox`. The stored shapes did not change. `beginAuthorization`, `completeAuthorization` and `bearerFor` keep their signatures; the callback route and redirect URI are untouched.
+- **No discovery by the SDK.** Discovery still runs when a connector is added; the provider hands the stored endpoints back through `discoveryState()`, so `auth()` makes no discovery request, and the SDK is not given `scopes_supported` (it would add `offline_access` to our scope choice).
+- **Every request goes through `ssrfSafeFetch`**, passed as `fetchFn` (`oauthFetch`, with the 20 s timeout). `mcp/oauthTransport.spec.ts` fails if registration, the code exchange or a refresh reaches the global `fetch`. The SDK follows a redirect only within the same origin and passes each hop through that same function.
+- **DCR first.** `register()` runs before `auth()` when the connector has no registration (a static one is never replaced), so a server with no registration endpoint still fails with our message instead of the SDK's guess at `/register`. Client credentials go in the token request body (`addClientAuthentication`), as before.
+- **Provider quirks (`mcp/providerQuirks.ts`).** `validateResourceURL` returns `undefined` for Google, which leaves `resource` out of every request; `redirectToAuthorization` adds `access_type=offline` and `prompt=consent` to the authorization URL before it is returned.
+- **Refresh.** `bearerFor` refreshes inside the 60 s skew window with a non-interactive provider whose `redirectToAuthorization` throws: a refused refresh deletes the token row and returns null, and never starts a sign-in or writes a pending row.
+- **What the SDK now insists on** (and a mock must supply): `token_type` in token responses, `redirect_uris` in a registration response, and an `https:` token endpoint (loopback excepted). `localOauth.ts` is separate: there the machine does the OAuth.
+
 **Connectors, modes and loading on demand (ADR 0104).** A turn's connectors are decided on the server and nowhere else:
 
 - **The browser sends no choice.** `selectedMcpServers`, `selectedMcpServerNames` and `selectedConnectorIds` are gone from the request schema (an old tab that posts them is ignored), the composer lists no connectors, and the `localStorage` keys older builds kept (`mcp:selected-ids`, `mcp:disabled-base-ids`, the per-chat and default connector ids) are deleted by `forgetOldMcpSelections`, never read. Connectors are switched in Resources only.
