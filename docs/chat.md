@@ -218,9 +218,11 @@ is set in Inter, 16px in the chat.
   buttons, links and the selected chat.
 - **Sidebar:** **Flat** blends into the page; **Contrast** (the default) stands apart as
   its own surface.
-- **Background pattern:** **None** (the default), **Glow** or **Bold**: a touch of your accent
-  behind the page. It is off while your system asks for reduced transparency or more
-  contrast.
+- **Background pattern:** **None** (the default), **Glow**, **Bold** or **Starlight**: a touch of
+  your accent behind the page. Glow and Bold paint a still gradient; Starlight adds slowly
+  drifting aurora blobs and particles that follow your cursor. It is off while your system asks
+  for reduced transparency or more contrast, and Starlight holds still (a single quiet frame)
+  while your system asks for reduced motion.
 
 The accent colour, the sidebar and the background pattern are saved on your account and
 applied before the page draws, so they follow you to every device.

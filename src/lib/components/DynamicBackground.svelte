@@ -65,12 +65,30 @@
 	onMount(() => {
 		const media = window.matchMedia("(prefers-reduced-motion: reduce)");
 		reducedMotion = media.matches;
+		// The same guard the CSS uses to hide the layer: while it holds there is
+		// nothing on screen to animate, so the loop must not run either.
+		const hidden = window.matchMedia(
+			"(prefers-reduced-transparency: reduce), (prefers-contrast: more)"
+		);
+		let guardActive = hidden.matches;
+		const sync = () => {
+			if (reducedMotion || guardActive) {
+				stop();
+				if (!guardActive) drawFrame(0); // one still frame instead of the loop
+				return;
+			}
+			start();
+		};
 		const onMotionChange = () => {
 			reducedMotion = media.matches;
-			resize();
-			if (!reducedMotion) start();
+			sync();
+		};
+		const onGuardChange = () => {
+			guardActive = hidden.matches;
+			sync();
 		};
 		media.addEventListener("change", onMotionChange);
+		hidden.addEventListener("change", onGuardChange);
 
 		const onResize = () => resize();
 		window.addEventListener("resize", onResize);
@@ -86,12 +104,25 @@
 			// A static frame never ripples, so nothing accumulates.
 			if (reducedMotion) ripples = [];
 		};
+		// On a touch screen the last tap must not become a permanent cursor the
+		// particles orbit: lift the finger, and the point goes away. A mouse's
+		// pointer keeps its position between moves, as a cursor does.
+		const onPointerUp = (e: PointerEvent) => {
+			if (e.pointerType !== "mouse") pointer = null;
+		};
+		const onPointerGone = () => {
+			pointer = null;
+		};
 		const onVisibility = () => {
 			if (document.hidden) stop();
-			else if (!reducedMotion) start();
+			else if (!reducedMotion && !guardActive) start();
 		};
 		window.addEventListener("pointermove", onPointerMove, { passive: true });
 		window.addEventListener("pointerdown", onPointerDown, { passive: true });
+		window.addEventListener("pointerup", onPointerUp, { passive: true });
+		window.addEventListener("pointercancel", onPointerUp, { passive: true });
+		window.addEventListener("blur", onPointerGone);
+		document.documentElement.addEventListener("mouseleave", onPointerGone);
 		document.addEventListener("visibilitychange", onVisibility);
 
 		// The accent (data-accent) and the theme (.dark) are attributes on <html>;
@@ -104,14 +135,19 @@
 
 		recomputeInk();
 		resize();
-		if (!reducedMotion) start();
+		if (!reducedMotion && !guardActive) start();
 
 		return () => {
 			stop();
 			media.removeEventListener("change", onMotionChange);
+			hidden.removeEventListener("change", onGuardChange);
 			window.removeEventListener("resize", onResize);
 			window.removeEventListener("pointermove", onPointerMove);
 			window.removeEventListener("pointerdown", onPointerDown);
+			window.removeEventListener("pointerup", onPointerUp);
+			window.removeEventListener("pointercancel", onPointerUp);
+			window.removeEventListener("blur", onPointerGone);
+			document.documentElement.removeEventListener("mouseleave", onPointerGone);
 			document.removeEventListener("visibilitychange", onVisibility);
 			observer.disconnect();
 		};

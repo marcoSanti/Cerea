@@ -59,3 +59,8 @@ Read the biggest numbers first; compare against a run on `main`.
   `HEARTBEAT_AFTER_MS` of silence, and runs on the server.
 - Terminal drag-scroll timers and the stick-to-bottom animation frame: only
   while the user is dragging or the transcript is scrolling.
+- The Starlight background pattern (Settings → Appearance → Background
+  pattern): a 60 fps canvas loop and three slow CSS blob animations, for as
+  long as the tab is visible. It is strictly opt-in — nobody sees it without
+  choosing it — and it already stops for the tab being hidden, reduced
+  transparency or more contrast, and reduced motion.
