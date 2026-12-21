@@ -5,7 +5,7 @@ import { collections } from "#lib/server/database.ts";
 import { config } from "#lib/server/config.ts";
 import { logger } from "#lib/server/logger.ts";
 import { mcpLocalsFor } from "#lib/server/mcp/selection.ts";
-import { onExit } from "#lib/server/exitHandler.ts";
+import { claim, every, keepAlive, lease, type JobFields } from "#lib/server/jobs/index.ts";
 import { buildSubtree } from "#lib/utils/tree/buildSubtree.ts";
 import { resumeSubAgents, textGeneration } from "#lib/server/textGeneration/index.ts";
 import {
@@ -69,17 +69,28 @@ const CLAIM_LEASE_MS = 5 * 60_000;
 const LEASE_RENEW_MS = 60_000;
 
 /**
+ * Where a parked call keeps its claim (ADR 0153): `takenAt` is the clock (the lease has run out
+ * CLAIM_LEASE_MS after it), `attempts` counts the claims. No owner: the row's status guards it.
+ */
+const CLAIM: JobFields = { beat: "takenAt", attempts: "attempts", unset: true };
+
+/**
  * Bump the claim's lease while the resume is still working. Guarded on the
  * status so a renewal racing the finally's `resumed` write can never revive a
  * finished row.
  */
-export async function renewClaim(park: ParkedCall): Promise<void> {
-	const now = new Date();
-	await collections.parkedCalls
-		.updateOne({ _id: park._id, status: "resuming" }, { $set: { takenAt: now, updatedAt: now } })
-		.catch((err) =>
-			logger.warn({ err, parkedCallId: park.parkedCallId }, "[parked] failed to renew claim lease")
-		);
+export async function renewClaim(park: ParkedCall): Promise<boolean> {
+	return lease
+		.renew(
+			collections.parkedCalls,
+			CLAIM,
+			{ _id: park._id, status: "resuming" },
+			{ ttlMs: CLAIM_LEASE_MS, set: { updatedAt: new Date() } }
+		)
+		.catch((err) => {
+			logger.warn({ err, parkedCallId: park.parkedCallId }, "[parked] failed to renew claim lease");
+			return true;
+		});
 }
 
 /**
@@ -89,18 +100,19 @@ export async function renewClaim(park: ParkedCall): Promise<void> {
  * attempt counter meaningful.
  */
 async function claimDueCall(now: Date): Promise<ParkedCall | null> {
-	const claimed = await collections.parkedCalls.findOneAndUpdate(
-		{
+	return claim(collections.parkedCalls, CLAIM, {
+		filter: {
 			resumeAt: { $lte: now },
 			$or: [
 				{ status: "waiting" },
-				{ status: "resuming", takenAt: { $lt: new Date(now.getTime() - CLAIM_LEASE_MS) } },
+				{ status: "resuming", ...lease.expired(CLAIM, now, CLAIM_LEASE_MS) },
 			],
 		},
-		{ $set: { status: "resuming", takenAt: now, updatedAt: now }, $inc: { attempts: 1 } },
-		{ sort: { resumeAt: 1 }, returnDocument: "after" }
-	);
-	return claimed ?? null;
+		ttlMs: CLAIM_LEASE_MS,
+		now,
+		set: { status: "resuming", updatedAt: now },
+		sort: { resumeAt: 1 },
+	});
 }
 
 /**
@@ -210,8 +222,7 @@ export async function resumeParkedCall(park: ParkedCall): Promise<void> {
 	// dueling writers over one seq range, interleaved turn states (a stale
 	// `waiting` landing after the live `running` is the stuck wait banner),
 	// and after MAX_ATTEMPTS the row is abandoned mid-run.
-	const leaseRenewer = setInterval(() => void renewClaim(park), LEASE_RENEW_MS);
-	leaseRenewer.unref?.();
+	const stopRenewing = keepAlive(LEASE_RENEW_MS, () => renewClaim(park));
 	try {
 		// Stopped between the claim and here: the row is abandoned, so there is nothing to start.
 		const stillClaimed = await collections.parkedCalls.countDocuments({
@@ -221,7 +232,7 @@ export async function resumeParkedCall(park: ParkedCall): Promise<void> {
 		if (stillClaimed === 0) return;
 		await resumeParkedCallInner(park);
 	} finally {
-		clearInterval(leaseRenewer);
+		stopRenewing();
 	}
 }
 
@@ -591,16 +602,17 @@ export async function endRoundOnStop(
  */
 async function deferClaim(park: ParkedCall): Promise<void> {
 	const now = new Date();
-	await collections.parkedCalls.updateOne(
+	await lease.release(
+		collections.parkedCalls,
+		CLAIM,
 		{ _id: park._id, status: "resuming" },
 		{
-			$set: {
+			set: {
 				status: "waiting",
 				resumeAt: new Date(now.getTime() + deferDelayMs(park.deferrals ?? 0)),
 				updatedAt: now,
 			},
-			$inc: { attempts: -1, deferrals: 1 },
-			$unset: { takenAt: "" },
+			inc: { attempts: -1, deferrals: 1 },
 		}
 	);
 }
@@ -641,11 +653,7 @@ export class ParkedCallSweeper {
 	private static instance: ParkedCallSweeper;
 
 	private constructor() {
-		const interval = setInterval(() => {
-			sweepParkedCalls().catch((err) => logger.error({ err }, "[parked] sweep failed"));
-		}, sweepIntervalMs());
-		interval.unref?.();
-		onExit(() => clearInterval(interval));
+		every(sweepIntervalMs(), sweepParkedCalls, "[parked] sweep failed");
 	}
 
 	public static getInstance(): ParkedCallSweeper {
