@@ -313,12 +313,17 @@ export async function dropGrant(userId: ObjectId): Promise<boolean> {
 	const grant = await collections.scheduleGrants.findOneAndDelete({ userId });
 	const row = grant;
 	if (!row) return false;
+	await revokeDroppedGrant(row.refreshSealed);
+	return true;
+}
+
+/** Best-effort revocation at the IdP of a grant's refresh token whose row has been (or is being) dropped. Never throws. */
+export async function revokeDroppedGrant(refreshSealed: string): Promise<void> {
 	try {
-		await (await oidc()).revokeOAuthToken(oidcSettings(), open(row.refreshSealed), oidcUrl());
+		await (await oidc()).revokeOAuthToken(oidcSettings(), open(refreshSealed), oidcUrl());
 	} catch (err) {
 		logger.info({ err }, "schedule_grant_revoke_failed");
 	}
-	return true;
 }
 
 /**

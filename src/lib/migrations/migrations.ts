@@ -1,10 +1,11 @@
 import { Database } from "#lib/server/database.ts";
-import { migrations } from "./routines";
+import { activeMigrations } from "./routines";
 import { acquireLock, releaseLock, isDBLocked, refreshLock } from "./lock";
 import { Semaphores } from "#lib/types/Semaphore.ts";
 import { logger } from "#lib/server/logger.ts";
 
 export async function checkAndRunMigrations() {
+	const migrations = activeMigrations();
 	// make sure all GUIDs are unique
 	if (new Set(migrations.map((m) => m._id.toString())).size !== migrations.length) {
 		throw new Error("Duplicate migration GUIDs found.");

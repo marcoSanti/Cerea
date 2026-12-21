@@ -231,7 +231,6 @@ describe("boot validation never says something false", () => {
 				CODE_MACHINE_FLOW: "Device",
 				SANDBOX: "Remote",
 				CLOUD_ENVIRONMENTS: " LOCAL",
-				FETCH_BACKEND: " playwright ",
 				CHAT_S3_FORCE_PATH_STYLE: "1",
 				CHAT_S3_CREATE_BUCKET: "Yes",
 				SANDBOX_MACHINES_ENABLED: "TRUE",
@@ -241,8 +240,8 @@ describe("boot validation never says something false", () => {
 		).toEqual([]);
 	});
 
-	it("does not fold what a site compares exactly (FETCH_BACKEND is trimmed, not lowercased)", () => {
-		expect(warn({ FETCH_BACKEND: "Direct" })).toHaveLength(1);
+	it("accepts any value for the retired FETCH_BACKEND", () => {
+		expect(warn({ FETCH_BACKEND: "Direct" })).toEqual([]);
 	});
 
 	it("does not claim a fallback the site does not have", () => {

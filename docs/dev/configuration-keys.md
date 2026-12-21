@@ -59,7 +59,7 @@ Generated from `src/lib/server/env/schema.ts` and the frozen pre-refactor invent
 | `CHAT_BROWSER_MAX_FILE_MB` | string / helper | empty | number | config | the browser module's default (clamped) | browser/settings.ts |
 | `CHAT_BROWSER_SITES_ALLOW` | string / helper | empty | string | config | empty | browser/settings.ts |
 | `CHAT_BROWSER_SITES_DENY` | string / helper | empty | string | config | empty | browser/settings.ts |
-| `FETCH_BACKEND` | string / helper | empty | enum (direct, playwright, pystino) | config | direct | fetching/index.ts |
+| `FETCH_BACKEND` | string / helper | empty | string | config | empty | fetching/index.ts |
 | `PLAYWRIGHT_WS_ENDPOINT` | string / helper | empty | string | config | empty (off) | documents/mermaidRender.ts, fetching/playwright.ts, services/probes.ts, slides/renderPdf.ts |
 | `CHAT_WEBFETCH_CACHE_DAYS` | string / helper | empty | number | config | 7 (max 365) | webFetchCache.ts |
 | `CHAT_WEBFETCH_FRESH_MINUTES` | string / helper | empty | number | config | 10 (max 1440) | webFetchCache.ts |

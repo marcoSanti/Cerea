@@ -9,6 +9,7 @@
  * tokens Cerea hands out for that credential from the user's background grant. Never an IdP
  * refresh token, a password or a Cerea session cookie.
  */
+import { onDeviceRemoved } from "#lib/server/transfer/deviceRemoval.ts";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
@@ -557,6 +558,7 @@ async function unpair(env: CloudEnvironment): Promise<void> {
 	);
 	const id = device._id.toHexString();
 	dropMachineConnection(id, 4403, "the cloud environment was deleted");
+	void onDeviceRemoved(env.userId, id);
 	void deleteCodeDeviceAttachments(id).catch((err) =>
 		logger.error({ err, deviceId: id }, "cloud environment: attachments not removed")
 	);

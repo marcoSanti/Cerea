@@ -41,6 +41,7 @@ import type { MessageEvent } from "#lib/types/MessageEvent.ts";
 import type { Session } from "#lib/types/Session.ts";
 import type { ConversationStats } from "#lib/types/ConversationStats.ts";
 import type { MigrationResult } from "#lib/types/MigrationResult.ts";
+import type { PersonKeyMigration } from "#lib/types/PersonKeyMigration.ts";
 import type { ErasureRecord } from "#lib/types/Erasure.ts";
 import type { Semaphore } from "#lib/types/Semaphore.ts";
 import type { CodeExecutionOutput } from "#lib/types/CodeExecutionOutput.ts";
@@ -74,6 +75,12 @@ import type { ProjectMemory } from "#lib/types/ProjectMemory.ts";
 import type { CodeSessionConnectorsRow } from "#lib/types/CodeSessionConnectors.ts";
 import type { CodeReviewMarkRow } from "#lib/types/CodeReviewMark.ts";
 import type { AgentSessionChat, ChatWake } from "#lib/types/AgentWake.ts";
+import type {
+	FileScopeUsage,
+	RegisteredFile,
+	TransferChunk,
+	TransferTicket,
+} from "#lib/types/FileRegistry.ts";
 import type { BackgroundTask } from "#lib/types/BackgroundTask.ts";
 import type { ProjectDocument } from "#lib/types/ProjectDocument.ts";
 import type { CodeAuditEntry, CodeDevice } from "#lib/types/CodeAgent.ts";
@@ -246,6 +253,9 @@ export class Database {
 		const semaphores = db.collection<Semaphore>("semaphores");
 		const configCollection = db.collection<ConfigKey>("config");
 		const migrationResults = db.collection<MigrationResult>("migrationResults");
+		// The person-key re-key's own progress record (ADR 0161): not a `migrationResults` row, which
+		// the runner never retries once written.
+		const personKeyMigration = db.collection<PersonKeyMigration>("personKeyMigration");
 		// One row per erasure run (ADR 0093 §9.3), _id the gateway's own
 		// erasure_id — the idempotency and resume key across a retried
 		// delivery or a crash mid-run.
@@ -305,6 +315,12 @@ export class Database {
 		// pick-ups for when it ends (ADR 0106 amendment).
 		const agentSessionChats = db.collection<AgentSessionChat>("agentSessionChats");
 		const chatWakes = db.collection<ChatWake>("chatWakes");
+		// The file registry (ADR 0152): one row per owner, scope and path, naming content-addressed
+		// blobs; and the transfer tickets and staged chunks that move bytes in and out of it.
+		const fileRegistry = db.collection<RegisteredFile>("fileRegistry");
+		const fileScopeUsage = db.collection<FileScopeUsage>("fileScopeUsage");
+		const transferTickets = db.collection<TransferTicket>("transferTickets");
+		const transferChunks = db.collection<TransferChunk>("transferChunks");
 		// Sub-agents of a chat that run past its turns (ADR 0143), with their threads.
 		const backgroundTasks = db.collection<BackgroundTask>("backgroundTasks");
 		const mcpConnectors = db.collection<McpConnector>("mcpConnectors");
@@ -404,6 +420,10 @@ export class Database {
 			toolRuns,
 			agentSessionChats,
 			chatWakes,
+			fileRegistry,
+			fileScopeUsage,
+			transferTickets,
+			transferChunks,
 			backgroundTasks,
 			vectorStores,
 			knowledgeDocuments,
@@ -460,6 +480,7 @@ export class Database {
 			artifactEdits,
 			webFetchCache,
 			migrationResults,
+			personKeyMigration,
 			semaphores,
 			config: configCollection,
 			erasures,
@@ -483,6 +504,10 @@ export class Database {
 			toolRuns,
 			agentSessionChats,
 			chatWakes,
+			fileRegistry,
+			fileScopeUsage,
+			transferTickets,
+			transferChunks,
 			backgroundTasks,
 			mcpConnectors,
 			connectorModes,
@@ -758,6 +783,45 @@ export class Database {
 		chatWakes
 			.createIndex({ createdAt: 1 }, { expireAfterSeconds: 2 * 24 * 60 * 60 })
 			.catch((e) => logger.error(e, "Error creating TTL index for chatWakes"));
+		// The file registry (ADR 0152): one row per owner, scope and path; a scope's files by owner.
+		fileRegistry
+			.createIndex({ userId: 1, scopeKey: 1, path: 1 }, { unique: true })
+			.catch((e) => logger.error(e, "Error creating index for fileRegistry by path"));
+		fileRegistry
+			.createIndex({ userId: 1, "versions.sha256": 1 })
+			.catch((e) => logger.error(e, "Error creating index for fileRegistry by digest"));
+		fileRegistry
+			.createIndex({ userId: 1, "versions.files.sha256": 1 })
+			.catch((e) => logger.error(e, "Error creating index for fileRegistry by manifest digest"));
+		fileRegistry
+			.createIndex({ userId: 1, "scope.deviceId": 1 })
+			.catch((e) => logger.error(e, "Error creating index for fileRegistry by device"));
+		// What a scope has copied, for the caller's caps; one row per owner and scope.
+		fileScopeUsage
+			.createIndex({ userId: 1, scopeKey: 1 }, { unique: true })
+			.catch((e) => logger.error(e, "Error creating index for fileScopeUsage by scope"));
+		fileScopeUsage
+			.createIndex({ userId: 1, "scope.deviceId": 1 })
+			.catch((e) => logger.error(e, "Error creating index for fileScopeUsage by device"));
+		// Transfer tickets: looked up by the hash of the secret; gone shortly after they expire.
+		transferTickets
+			.createIndex({ tokenHash: 1 }, { unique: true })
+			.catch((e) => logger.error(e, "Error creating index for transferTickets by token"));
+		transferTickets
+			.createIndex({ userId: 1 })
+			.catch((e) => logger.error(e, "Error creating index for transferTickets by userId"));
+		transferTickets
+			.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 60 * 60 })
+			.catch((e) => logger.error(e, "Error creating TTL index for transferTickets"));
+		transferChunks
+			.createIndex({ uploadId: 1, start: 1 }, { unique: true })
+			.catch((e) => logger.error(e, "Error creating index for transferChunks by upload"));
+		transferChunks
+			.createIndex({ userId: 1 })
+			.catch((e) => logger.error(e, "Error creating index for transferChunks by userId"));
+		transferChunks
+			.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 60 * 60 })
+			.catch((e) => logger.error(e, "Error creating TTL index for transferChunks"));
 		// A chat's tasks, and a user's running ones (the concurrency cap).
 		backgroundTasks
 			.createIndex({ conversationId: 1, createdAt: 1 })

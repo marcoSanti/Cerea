@@ -60,6 +60,12 @@ export interface User extends Timestamps {
 	 * folded in, so the session check (§4.4) only re-fetches identities when
 	 * the gateway's `merged_at` is newer than this. */
 	lastMergeSyncAt?: Date;
+	/**
+	 * Set by the person-key re-key (ADR 0161) on a gateway preset for an account that has no
+	 * `gatewayUserId` yet: its rows still carry the old key, and are re-keyed at its next gateway
+	 * login, which clears this. Reads match its old key too until then.
+	 */
+	personKeyPending?: boolean;
 	/** Every `(issuer, sub)` this account has answered to — the generic
 	 * preset's own record of an issuer migration (§4.5), tracked because that
 	 * preset has no gateway to ask. Not written on a gateway preset. */

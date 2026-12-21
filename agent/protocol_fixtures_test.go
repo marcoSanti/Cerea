@@ -660,6 +660,18 @@ func resultTarget(op string) any {
 		return &struct {
 			Entry files.Entry `json:"entry"`
 		}{}
+	case "files.push":
+		return &struct {
+			SHA256   string `json:"sha256"`
+			Size     int64  `json:"size"`
+			Revision string `json:"revision"`
+		}{}
+	case "files.pull":
+		return &struct {
+			Entry  files.Entry `json:"entry"`
+			SHA256 string      `json:"sha256"`
+			Size   int64       `json:"size"`
+		}{}
 	case "files.upload.begin":
 		return &struct {
 			UploadID string `json:"uploadId"`

@@ -96,7 +96,7 @@ import {
 	redactionFromError,
 	redactionRequestHeaders,
 } from "#lib/server/turnStats.ts";
-import { configuredBackend } from "#lib/server/fetching/index.ts";
+import { rendererConfigured } from "#lib/server/fetching/index.ts";
 import { getCapabilities as getDocumentCapabilities } from "#lib/server/documents/client.ts";
 import { approvalStateFor, resolveToolApprovalPolicy } from "../toolApprovalPolicy";
 import type { ToolReviewer } from "#lib/types/ChatToolReview.ts";
@@ -442,10 +442,10 @@ async function* runMcpFlowInner({
 	// Resolved here, not inside getEnabledBuiltinTools: an async network probe
 	// has no business in that otherwise-synchronous decision function, the
 	// same reason searchModelIds is resolved by this caller too. Only probed
-	// when the backend is actually playwright — a probe against a `direct` or
-	// `pystino` deployment would just be a wasted request to nothing.
+	// when a renderer is configured — a probe against a deployment with none
+	// would just be a wasted request to nothing.
 	let playwrightReachable = false;
-	if (configuredBackend() === "playwright") {
+	if (rendererConfigured()) {
 		const { probePlaywrightHealth } = await import("#lib/server/fetching/playwright.ts");
 		playwrightReachable = (await probePlaywrightHealth()).reachable;
 	}
