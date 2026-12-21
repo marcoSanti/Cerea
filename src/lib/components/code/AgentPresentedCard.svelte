@@ -11,6 +11,8 @@
 	} from "#lib/utils/presentedFile.ts";
 	import { isInlineRasterImage } from "#lib/utils/filePreview.ts";
 	import { presentedIdentifier } from "#lib/utils/presentedArtifacts.ts";
+	import { getArtifactsContext } from "#lib/utils/artifactsContext.ts";
+	import { agentVersionUrl } from "#lib/utils/agentArtifactsApi.ts";
 
 	/**
 	 * A file the agent showed the user (`show_user`), as the card the chat uses
@@ -30,6 +32,19 @@
 	let live = $derived(store.live[presented.path]);
 	let gone = $derived(live?.state === "gone");
 	let name = $derived(presentedName(presented));
+
+	const ctx = getArtifactsContext();
+	// What Cerea kept (ADR 0150 item 3): a file card's copy, made for this call when there is one.
+	let copy = $derived(store.copies[presented.path]);
+	let copied = $derived(
+		copy?.versions.find((v) => v.callId === presented.callId) ?? copy?.versions.at(-1)
+	);
+	// The first open of a file keeps it in Cerea, then opens it in the chat's file view.
+	async function openFile() {
+		await store.openCopy(presented);
+		if (store.copies[presented.path]) ctx?.panel.openArtifact(presented.path, null);
+	}
+	let notKept = $derived(store.notKept[presented.path]?.callId === presented.callId);
 </script>
 
 <div class="my-1" data-testid="agent-presented" data-kind={presented.kind}>
@@ -52,10 +67,21 @@
 			<FileArtifactCard
 				file={{ path: presented.path, size: presented.size }}
 				autoExpand={presented.kind === "image" && isInlineRasterImage(presented.path)}
+				sha256={copied?.sha256}
+				downloadUrl={copy && copied ? agentVersionUrl(copy.id, copied.sha256) : undefined}
 				loadBytes={() => store.bytes(presented.path)}
-				unavailable={gone ? m["code.present.unavailable"]() : undefined}
+				unavailable={gone && !copied ? m["code.present.unavailable"]() : undefined}
+				onopen={store.copyable(presented) ? openFile : undefined}
 			/>
 		</ul>
+	{/if}
+	{#if notKept}
+		<p
+			class="-mt-1 mb-1 max-w-md px-1 text-xs text-ink-muted"
+			data-testid="agent-presented-not-kept"
+		>
+			{m["code.present.not_kept"]()}
+		</p>
 	{/if}
 	{#if presented.note}
 		<p class="-mt-1 mb-1 max-w-md px-1 text-xs text-ink-muted" data-testid="agent-presented-note">

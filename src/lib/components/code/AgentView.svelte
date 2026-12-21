@@ -117,7 +117,11 @@
 	import AgentPresentedCard from "./AgentPresentedCard.svelte";
 	import { setArtifactsContext } from "#lib/utils/artifactsContext.ts";
 	import { presentedFilesOf, type PresentedFile } from "#lib/utils/presentedFile.ts";
-	import { buildPresentedRegistry } from "#lib/utils/presentedArtifacts.ts";
+	import {
+		buildPresentedFileRegistry,
+		buildPresentedRegistry,
+	} from "#lib/utils/presentedArtifacts.ts";
+	import { agentVersionUrl } from "#lib/utils/agentArtifactsApi.ts";
 	import { PresentedFilesStore } from "#lib/utils/presentedFiles.svelte.ts";
 	import SidePane from "#lib/components/chat/SidePane.svelte";
 	import AgentHeaderRow, { type PaneId, type PaneItem } from "./AgentHeaderRow.svelte";
@@ -153,7 +157,6 @@
 
 	/** The chat's file-artifact registry has nothing here: files the agent showed are
 	 * cards read from the computer, not outputs of a run. */
-	const NO_FILE_ARTIFACTS = { artifacts: new Map() };
 
 	interface Props {
 		deviceId: string;
@@ -363,15 +366,33 @@
 	let presentedWorkspaceId = $derived(workspace?.id ?? workspaceId ?? agent?.workspaceId);
 	let presentedStore = $derived(
 		deviceId && presentedWorkspaceId
-			? new PresentedFilesStore(deviceId, presentedWorkspaceId)
+			? new PresentedFilesStore(deviceId, presentedWorkspaceId, agentId)
 			: null
 	);
-	let presentedRegistry = $derived(buildPresentedRegistry(shownFiles, presentedStore?.live ?? {}));
+	let presentedRegistry = $derived(
+		buildPresentedRegistry(shownFiles, presentedStore?.live ?? {}, presentedStore?.kept)
+	);
+	/** Images, PDFs and Office files Cerea kept a copy of: the chat's file view opens them. */
+	let presentedFileRegistry = $derived(
+		buildPresentedFileRegistry(shownFiles, presentedStore?.kept)
+	);
+	/** A kept file's version is served from Cerea's copy, by its artifact and digest. */
+	function presentedFileUrl(version: { name: string; sha256: string }): string | undefined {
+		const copy = presentedStore?.copies[version.name];
+		return copy ? agentVersionUrl(copy.id, version.sha256) : undefined;
+	}
+	/** "Delete older versions" of a shown file's copies. */
+	async function presentedDeleteOlder(identifier: string): Promise<number> {
+		const path = identifier.startsWith("show:") ? identifier.slice(5) : identifier;
+		return (await presentedStore?.deleteOlder(path)) ?? 0;
+	}
 	setArtifactsContext({
 		get registry() {
 			return presentedRegistry;
 		},
-		fileRegistry: NO_FILE_ARTIFACTS,
+		get fileRegistry() {
+			return presentedFileRegistry;
+		},
 		panel: sidePane,
 	});
 	// Ask the computer about what the transcript names, once per file shown (and
@@ -391,7 +412,24 @@
 		const id = sidePane.open && sidePane.view === "artifact" ? sidePane.identifier : null;
 		if (!store || !id?.startsWith("show:") || skipMachineFetches) return;
 		const wanted = untrack(() => [...shownFiles].reverse().find((p) => `show:${p.path}` === id));
-		if (wanted) untrack(() => void store.refresh(wanted));
+		// Then the first open keeps a copy in Cerea (ADR 0150 item 3), after the computer's file
+		// was read, so a page's files are known.
+		if (wanted) untrack(() => void store.refresh(wanted).then(() => store.openCopy(wanted)));
+	});
+	// The version on show is read back from Cerea's copy, so it opens with the computer offline.
+	$effect(() => {
+		const store = presentedStore;
+		void sidePane.revealNonce;
+		const id = sidePane.open && sidePane.view === "artifact" ? sidePane.identifier : null;
+		const pinned = sidePane.version;
+		if (!store || !id?.startsWith("show:")) return;
+		const wanted = untrack(() => [...shownFiles].reverse().find((p) => `show:${p.path}` === id));
+		if (!wanted) return;
+		void store.loadCopies();
+		// Read here, not after the load: a copy made by this open lands in `copies` and re-runs this.
+		const versions = store.copies[wanted.path]?.versions ?? [];
+		const shownVersion = versions[Math.min(pinned ?? versions.length, versions.length) - 1];
+		if (shownVersion) untrack(() => void store.readCopy(wanted, shownVersion.sha256));
 	});
 	/** The explorer's editor (files.write): the deployment's switch, this
 	 * galopin implementing it, and the machine's policy allowing it. */
@@ -1824,7 +1862,13 @@
 		</ChatMessageColumn>
 
 		<!-- The chat's own artifact panel, for a page or document the agent showed -->
-		<ArtifactPanel registry={presentedRegistry} fileRegistry={NO_FILE_ARTIFACTS} items={[]} />
+		<ArtifactPanel
+			registry={presentedRegistry}
+			fileRegistry={presentedFileRegistry}
+			items={[]}
+			fileUrlFor={presentedFileUrl}
+			deleteOlder={presentedDeleteOlder}
+		/>
 
 		{#if sidePane.open && sidePane.view === "tasks"}
 			<SidePane label={m["code.view.tasks"]()} title={m["code.view.tasks"]()}>
