@@ -406,6 +406,15 @@ async function startSession(
 			permissionMode,
 			...(permissionMode === "auto" ? { autoClasses: await autoClassesFor(userId) } : {}),
 			prompt: input.prompt,
+			// The chat model wrote this prompt, not the user (ADR 0156).
+			sender: {
+				userId,
+				deviceId,
+				source: {
+					origin: "chat",
+					...(ctx.conversationId ? { conversationId: ctx.conversationId } : {}),
+				},
+			},
 		});
 	} catch (err) {
 		const step = err instanceof AgentStepError ? err.step : "create";
@@ -512,7 +521,14 @@ async function sendToSession(
 		...(session.permissionMode ? { mode: session.permissionMode } : {}),
 	};
 	try {
-		await sendPrompt(link, session.id, prompt);
+		await sendPrompt(link, session.id, prompt, {
+			userId,
+			deviceId,
+			source: {
+				origin: "chat",
+				...(ctx.conversationId ? { conversationId: ctx.conversationId } : {}),
+			},
+		});
 	} catch (err) {
 		await recordCodeAuditRow(userId, { action: "agent.send", ...audit, outcome: "failed:prompt" });
 		return { error: `${opMessage(err, "sending the prompt")} Nothing was sent.` };

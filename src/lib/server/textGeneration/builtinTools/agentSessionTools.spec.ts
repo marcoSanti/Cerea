@@ -547,6 +547,47 @@ describe("agent_start", () => {
 	});
 });
 
+describe("who wrote the prompt (ADR 0156)", () => {
+	const origins = () => collections.codeMessageOrigins.find({ userId: person.user._id }).toArray();
+	const sentId = () =>
+		(ops("session.prompt").at(-1)?.args as { clientMessageId: string }).clientMessageId;
+
+	it("agent_start records `chat` with the conversation, under the id the machine got", async () => {
+		const out = parse(
+			await run(AGENT_START_TOOL_NAME, { deviceId, workspaceId: "ws1", prompt: "Fix the test" })
+		);
+		const rows = await origins();
+		expect(rows).toHaveLength(1);
+		expect(rows[0]).toMatchObject({
+			deviceId,
+			sessionId: out.sessionId,
+			clientMessageId: sentId(),
+			origin: "chat",
+		});
+		expect(rows[0].conversationId?.toString()).toBe(conversationId.toString());
+		expect(JSON.stringify(rows[0])).not.toContain("Fix the test");
+	});
+
+	it("agent_send records `chat` with the conversation", async () => {
+		const session = addSession(machine, { permissionMode: "allow", modeId: "build" });
+		await run(AGENT_SEND_TOOL_NAME, { deviceId, sessionId: session.id, prompt: "Now add tests" });
+		const rows = await origins();
+		expect(rows).toHaveLength(1);
+		expect(rows[0]).toMatchObject({
+			sessionId: session.id,
+			clientMessageId: sentId(),
+			origin: "chat",
+		});
+		expect(rows[0].conversationId?.toString()).toBe(conversationId.toString());
+	});
+
+	it("records nothing for a send that was refused", async () => {
+		const working = addSession(machine, { status: "busy" });
+		await run(AGENT_SEND_TOOL_NAME, { deviceId, sessionId: working.id, prompt: "x" });
+		expect(await origins()).toEqual([]);
+	});
+});
+
 describe("agent_send", () => {
 	it("sends to an idle session and leaves its own permission word alone", async () => {
 		const session = addSession(machine, { permissionMode: "allow", modeId: "build" });

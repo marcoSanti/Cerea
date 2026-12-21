@@ -64,6 +64,7 @@ import {
 	reviewMarkSchema,
 	saveReviewMark,
 } from "#lib/server/code/reviewMarks.ts";
+import { deleteSessionOrigins, recordPromptOrigin } from "#lib/server/code/messageOrigins.ts";
 import { isSessionAlreadyGone, readableBackendMessage } from "#lib/server/code/sessionRemoval.ts";
 import {
 	OpError,
@@ -1775,11 +1776,17 @@ export const POST: RequestHandler = async (event) => {
 					parsed.data.messageId
 				)
 			: [];
+		// The user typed it: recorded before the send, so the reviewer of this session's asks can
+		// tell the user's words from a model's (ADR 0156). Never the text.
+		const clientMessageId = parsed.data.messageId ?? randomUUID();
+		await recordPromptOrigin({ userId: device.userId, deviceId, sessionId }, clientMessageId, {
+			origin: "typed",
+		});
 		await callOp(() =>
 			link.sessionPrompt({
 				sessionId,
 				text: parsed.data.text,
-				clientMessageId: parsed.data.messageId ?? randomUUID(),
+				clientMessageId,
 				...(attachments.length ? { attachments } : {}),
 			})
 		);
@@ -1820,13 +1827,19 @@ export const POST: RequestHandler = async (event) => {
 					parsed.data.messageId
 				)
 			: [];
+		// The user ran it: `/name arguments` is theirs, the expanded template is not (the reviewer
+		// reads the message's `command` field, ADR 0156).
+		const commandMessageId = parsed.data.messageId ?? randomUUID();
+		await recordPromptOrigin({ userId: device.userId, deviceId, sessionId }, commandMessageId, {
+			origin: "typed",
+		});
 		try {
 			await callOp(() =>
 				link.sessionCommand({
 					sessionId,
 					name: parsed.data.name,
 					arguments: parsed.data.arguments,
-					clientMessageId: parsed.data.messageId ?? randomUUID(),
+					clientMessageId: commandMessageId,
 					...(parsed.data.templateHash ? { templateHash: parsed.data.templateHash } : {}),
 					...(attachments.length ? { attachments } : {}),
 				})
@@ -1930,7 +1943,19 @@ export const POST: RequestHandler = async (event) => {
 							link.sessionSetModel({ sessionId: fork.id, modelId: parsed.data.modelId as string })
 						);
 					}
-					await callOp(() => link.sessionPrompt({ sessionId: fork.id, text: parsed.data.prompt }));
+					const forkMessageId = randomUUID();
+					await recordPromptOrigin(
+						{ userId: device.userId, deviceId, sessionId: fork.id },
+						forkMessageId,
+						{ origin: "typed" }
+					);
+					await callOp(() =>
+						link.sessionPrompt({
+							sessionId: fork.id,
+							text: parsed.data.prompt,
+							clientMessageId: forkMessageId,
+						})
+					);
 				} catch (err) {
 					await link.sessionArchive({ sessionId: fork.id }).catch(() => undefined);
 					throw err;
@@ -1971,10 +1996,17 @@ export const POST: RequestHandler = async (event) => {
 			})
 		);
 
+		const handoffMessageId = randomUUID();
+		await recordPromptOrigin(
+			{ userId: targetDevice.userId, deviceId: targetDevice._id.toString(), sessionId: session.id },
+			handoffMessageId,
+			{ origin: "typed" }
+		);
 		await callOp(() =>
 			targetLink.sessionPrompt({
 				sessionId: session.id,
 				text: parsed.data.prompt,
+				clientMessageId: handoffMessageId,
 				...(attachments.length ? { attachments } : {}),
 			})
 		);
@@ -2406,6 +2438,9 @@ export const DELETE: RequestHandler = async (event) => {
 	);
 	await deleteSessionReviewMarks(device.userId, deviceId, sessionId).catch((err) =>
 		logger.error({ err, sessionId }, "failed to delete a deleted session's review marks")
+	);
+	await deleteSessionOrigins(device.userId, deviceId, sessionId).catch((err) =>
+		logger.error({ err, sessionId }, "failed to delete a deleted session's prompt origins")
 	);
 	return superjsonResponse({ ok: true });
 };

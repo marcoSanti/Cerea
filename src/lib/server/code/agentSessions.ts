@@ -14,6 +14,7 @@ import { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
 import { logger } from "#lib/server/logger.ts";
 import { MachineLink } from "#lib/server/code/machines.ts";
+import { recordPromptOrigin, type PromptSource } from "#lib/server/code/messageOrigins.ts";
 import { allowsModel, isGatewayModel } from "#lib/server/code/modelPolicy.ts";
 import { isCustomModelId } from "#lib/utils/customModelId.ts";
 import {
@@ -243,9 +244,27 @@ export async function applyPermissionWord(
 	}
 }
 
-/** Send the prompt (a fresh client message id each time). */
-export async function sendPrompt(link: MachineLink, sessionId: string, text: string) {
-	await link.sessionPrompt({ sessionId, text, clientMessageId: randomUUID() });
+/** Who is sending a prompt, and what kind of sender it is (ADR 0156). */
+export interface PromptSender {
+	userId: ObjectId;
+	deviceId: string;
+	source: PromptSource;
+}
+
+/** Send the prompt (a fresh client message id each time), recording its origin first. */
+export async function sendPrompt(
+	link: MachineLink,
+	sessionId: string,
+	text: string,
+	sender: PromptSender
+) {
+	const clientMessageId = randomUUID();
+	await recordPromptOrigin(
+		{ userId: sender.userId, deviceId: sender.deviceId, sessionId },
+		clientMessageId,
+		sender.source
+	);
+	await link.sessionPrompt({ sessionId, text, clientMessageId });
 }
 
 /**
@@ -263,6 +282,8 @@ export async function startAgentSession(
 		/** The user's map, when `permissionMode` is "auto". */
 		autoClasses?: AutoClasses;
 		prompt: string;
+		/** Who is sending it: recorded with the prompt's message id (ADR 0156). */
+		sender: PromptSender;
 		/** Runs once the session exists and before the prompt goes (the project's connector default). */
 		afterCreate?: (session: Session) => Promise<void>;
 	}
@@ -285,7 +306,7 @@ export async function startAgentSession(
 		logger.warn({ err: String(err) }, "agent start: afterCreate failed");
 	}
 	try {
-		await sendPrompt(link, session.id, input.prompt);
+		await sendPrompt(link, session.id, input.prompt, input.sender);
 	} catch (err) {
 		throw new AgentStepError("prompt", err);
 	}
