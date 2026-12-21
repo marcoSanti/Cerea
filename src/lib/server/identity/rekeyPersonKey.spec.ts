@@ -27,6 +27,7 @@ import {
 	findContentBlob,
 	putContentBlob,
 	CAS_PENDING_GRACE_MS,
+	touchContentBlob,
 } from "#lib/server/blobs/contentAddressed.ts";
 import { sweepTransfer } from "#lib/server/transfer/fileRegistry.ts";
 import { PERSON_KEY_MIGRATION_ID, type PersonKeyMigration } from "#lib/types/PersonKeyMigration.ts";
@@ -863,6 +864,136 @@ describe("the file registry and the transfer collections (ADR 0152)", () => {
 		expect(moved.filename).toBe(contentFilename("gw-c", blob.sha256));
 		expect((moved.metadata.cas as { touchedAt?: Date }).touchedAt).toBeInstanceOf(Date);
 		expect(((await rowByTag(reg, entry)) as Document).userId).toBe("gw-c");
+	});
+
+	it("a per-user run touches every blob before it moves, so an old touchedAt cannot be swept after a later target throws", async () => {
+		const reg = target("fileRegistry:userId");
+		const blob = await putContentBlob(store(), cast.c, Buffer.from("c old touch"));
+		await touchContentBlob(
+			store(),
+			cast.c,
+			blob.sha256,
+			new Date(Date.now() - 3 * CAS_PENDING_GRACE_MS)
+		);
+		await seedRow(reg, cast.c, { versions: [version(blob.sha256, "2026-12-01T10:00:00Z")] });
+		await collections.users.updateOne(
+			{ _id: cast.c },
+			{ $set: { gatewayUserId: "gw-c", personKeyPending: true } }
+		);
+		const before = Date.now();
+
+		await expect(
+			rekeyUser(
+				{ _id: cast.c, gatewayUserId: "gw-c" },
+				{
+					afterBatch: (t) => {
+						if (t.id === reg.id) throw new Error("registry step failed");
+					},
+				}
+			)
+		).rejects.toThrow("registry step failed");
+
+		const moved = (await store().stat("files", blob.blob.id)) as NonNullable<
+			Awaited<ReturnType<typeof store.prototype.stat>>
+		>;
+		expect(moved.filename).toBe(contentFilename("gw-c", blob.sha256));
+		const touched = (moved.metadata.cas as { touchedAt: Date }).touchedAt;
+		expect(touched.getTime()).toBeGreaterThanOrEqual(before);
+	});
+
+	it("the sweep leaves the blobs of a user still flagged personKeyPending alone, under either key", async () => {
+		const moved = await putContentBlob(store(), "gw-c", Buffer.from("moved"));
+		const unmoved = await putContentBlob(store(), cast.c, Buffer.from("not moved"));
+		const stranger = await putContentBlob(store(), cast.orphan, Buffer.from("nobody's"));
+		for (const b of [moved, unmoved, stranger])
+			await setUploadDate(b.blob.id, new Date(Date.now() - 3 * CAS_PENDING_GRACE_MS));
+		await collections.users.updateOne(
+			{ _id: cast.c },
+			{ $set: { gatewayUserId: "gw-c", personKeyPending: true } }
+		);
+
+		const swept = await sweepTransfer(new Date(Date.now() + 2 * CAS_PENDING_GRACE_MS));
+
+		expect(swept.blobs).toBe(1); // only the stranger's unreferenced blob
+		expect(await store().stat("files", moved.blob.id)).not.toBeNull();
+		expect(await store().stat("files", unmoved.blob.id)).not.toBeNull();
+		expect(await store().stat("files", stranger.blob.id)).toBeNull();
+	});
+
+	it("a version added to the old entry between the fold and its delete is not lost; the fold runs again", async () => {
+		const t = target("fileRegistry:userId");
+		const mine = await seedRow(t, GID_A, {
+			path: "f.txt",
+			versions: [version(sha("1"), "2026-12-01T10:00:00Z")],
+		});
+		const old = await seedRow(t, cast.a, {
+			path: "f.txt",
+			versions: [version(sha("2"), "2026-12-02T10:00:00Z")],
+		});
+		let injected = false;
+
+		await runPersonKeyMigration({
+			beforeFoldDelete: async () => {
+				if (injected) return;
+				injected = true;
+				await (
+					await raw("fileRegistry")
+				).updateOne({ marker: old }, {
+					$push: { versions: version(sha("4"), "2026-12-04T10:00:00Z") },
+				} as never);
+			},
+		});
+
+		expect(injected).toBe(true);
+		const survivor = (await rowByTag(t, mine)) as Document;
+		expect(survivor.versions.map((v: Document) => v.sha256)).toEqual([
+			sha("1"),
+			sha("2"),
+			sha("4"),
+		]);
+		expect(await rowByTag(t, old)).toBeNull();
+	});
+
+	describe("a crash partway through the content-addressed target", () => {
+		const crashAndResume = async () => {
+			const a = await putContentBlob(store(), cast.a, Buffer.from("a one"));
+			const a2 = await putContentBlob(store(), cast.a, Buffer.from("a two"));
+			const b = await putContentBlob(store(), cast.b, Buffer.from("b one"));
+			const orphan = await putContentBlob(store(), cast.orphan, Buffer.from("nobody"));
+			let owners = 0;
+			await expect(
+				runPersonKeyMigration({
+					afterBatch: (t) => {
+						if (t.cas && ++owners === 1) throw new Error("killed");
+					},
+				})
+			).rejects.toThrow("killed");
+			const done = await runPersonKeyMigration();
+			return { done, blobs: { a, a2, b, orphan } };
+		};
+
+		it("resumes and completes with every blob re-keyed and nothing lost", async () => {
+			const { done, blobs } = await crashAndResume();
+			expect(done.state).toBe("done");
+			for (const [b, owner] of [
+				[blobs.a, GID_A],
+				[blobs.a2, GID_A],
+				[blobs.b, GID_B],
+			] as const) {
+				const row = await store().stat("files", b.blob.id);
+				expect(row?.filename).toBe(contentFilename(owner, b.sha256));
+				expect((row?.metadata.cas as { owner: string }).owner).toBe(owner);
+			}
+			expect(await findBlobs({ "metadata.cas.owner": cast.a.toHexString() })).toHaveLength(0);
+			expect(await findBlobs({ "metadata.cas.owner": cast.b.toHexString() })).toHaveLength(0);
+			expect(await store().stat("files", blobs.orphan.blob.id)).not.toBeNull();
+		});
+
+		it("does not count the person keys it already wrote as owners it cannot map", async () => {
+			const { done } = await crashAndResume();
+			// Only the unmapped owner is left; an already-moved person key is not an old key.
+			expect(done.targets["bucket:contentBlobs"].left).toBe(1);
+		});
 	});
 
 	it("pauses the blob sweep while the re-key runs, so a blob and its entry under different keys are not collected", async () => {

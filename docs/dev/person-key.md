@@ -66,6 +66,9 @@ it with `setPersonKeyMigrationEnabledForTests`.
 4. After it: `db.personKeyMigration.findOne()` says `done` and `pendingUsers`;
    `db.users.countDocuments({personKeyPending: true})` is how many accounts still wait for their
    next login.
+5. **No rolling upgrade: stop all replicas before the release that turns the migration on.** A
+   replica of the previous version keeps writing `ObjectId` owners and knows nothing of the window,
+   the flag or the sweep's pause, and a mixed fleet can create rows the re-key then misses.
 
 ## Not done yet (ADR 0161 steps 1 and 5, decision 2)
 
@@ -85,7 +88,11 @@ it with `setPersonKeyMigrationEnabledForTests`.
     line throws on a person key and must become the owner string as it is when the registry is retyped.
   - `sweepTransfer` skips its blob phases while the re-key's window is open (it cannot match a blob
     to its entry while one has the new key and the other the old). A user re-keyed at their login
-    after that has their blobs touched for the grace period instead, so the sweep leaves them alone
-    until their entries follow.
+    after that has their blobs touched (all of them, before the move) and, while `personKeyPending`
+    is still set (it is cleared only when every target is done), the sweep skips their blobs under
+    either key, so a per-user run that stops partway cannot lose them.
+  - An upload that finalises (`finalizeUpload`) while its owner's own per-user re-key runs can
+    store its blob under the old key after the blob step has passed. Nothing is deleted, but the file
+    stays invisible under the person key until a later run moves it.
   - Tickets and chunks of a mapped user are dropped by the re-key, not re-keyed. A ticket of a
     user not mapped yet stays until it expires, or until the per-user run at their login drops it.

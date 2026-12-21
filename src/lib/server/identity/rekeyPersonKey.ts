@@ -47,10 +47,14 @@ import type { User } from "#lib/types/User.ts";
 
 export const DEFAULT_BATCH_SIZE = 500;
 
+const OBJECT_ID_HEX = /^[0-9a-f]{24}$/;
+
 export interface RekeyOptions {
 	batchSize?: number;
 	/** Called after a batch is written and its progress saved; a spec throws from it to stop the run midway. */
 	afterBatch?: (target: RekeyTarget, progress: PersonKeyTargetProgress) => void | Promise<void>;
+	/** Called between the fold of a colliding registry entry and the delete of the old row; a spec writes from it. */
+	beforeFoldDelete?: () => void | Promise<void>;
 }
 
 /** Old key (hex of a user's `_id`) → person key. */
@@ -151,7 +155,8 @@ async function resolveCollision(
 	row: Document,
 	oldValue: unknown,
 	newKey: string,
-	owners: unknown[]
+	owners: unknown[],
+	options: RekeyOptions = {}
 ): Promise<"merged" | "rewritten" | "skipped"> {
 	const filter = { _id: row._id, [t.field]: oldValue };
 	const rewrite = (extra: Document = {}) =>
@@ -176,21 +181,35 @@ async function resolveCollision(
 		return "merged";
 	}
 	if (t.collision === "fold-versions") {
-		const mine = await coll.findOne({
-			userId: newKey,
-			scopeKey: row.scopeKey,
-			path: row.path,
-		});
-		if (!mine) {
-			// The blocker was removed since: the plain rewrite goes through.
-			return outcome(await rewrite(), "rewritten");
+		for (;;) {
+			const mine = await coll.findOne({
+				userId: newKey,
+				scopeKey: row.scopeKey,
+				path: row.path,
+			});
+			if (!mine) {
+				// The blocker was removed since: the plain rewrite goes through, unless it came back.
+				try {
+					return outcome(await rewrite(), "rewritten");
+				} catch (err) {
+					if (!isDuplicateKey(err) || !(await ownerIndexRaised(coll, err, t.field))) throw err;
+					continue;
+				}
+			}
+			// Read the old row again just before folding: a version added to it since the scan is
+			// folded too, and the delete below is conditional on exactly the versions folded.
+			const current = await coll.findOne(filter);
+			if (!current) return "skipped";
+			const folded = current.versions as FileVersion[];
+			const versions = foldVersions(mine.versions as FileVersion[], folded);
+			// The target's entry first, the old one's deletion after: a crash between leaves the old
+			// entry to collide again, and folding the same versions twice changes nothing (by content).
+			await coll.updateOne({ _id: mine._id }, { $set: { versions } });
+			await options.beforeFoldDelete?.();
+			const deleted = await coll.deleteOne({ ...filter, versions: folded });
+			if (deleted.deletedCount === 1) return "merged";
+			// The old row changed (or went) after it was read: read it again and fold what is there now.
 		}
-		const versions = foldVersions(mine.versions as FileVersion[], row.versions as FileVersion[]);
-		// The target's entry first, the old one's deletion after: a crash between leaves the old
-		// entry to collide again, and folding the same versions twice changes nothing (by content).
-		await coll.updateOne({ _id: mine._id }, { $set: { versions } });
-		await coll.deleteOne(filter);
-		return "merged";
 	}
 	if (t.collision === "rename") {
 		const rename = t.rename;
@@ -233,7 +252,8 @@ async function rewriteBatch(
 	t: RekeyTarget,
 	coll: Collection<Document>,
 	rows: Document[],
-	map: KeyMap
+	map: KeyMap,
+	options: RekeyOptions = {}
 ): Promise<BatchResult> {
 	const result: BatchResult = { rewritten: 0, merged: 0, left: 0 };
 	const ops: AnyBulkWriteOperation<Document>[] = [];
@@ -271,7 +291,7 @@ async function rewriteBatch(
 	for (const index of collided) {
 		const { row, oldValue, newKey } = meta[index];
 		const owners = [oldValue, newKey];
-		const outcome = await resolveCollision(t, coll, row, oldValue, newKey, owners);
+		const outcome = await resolveCollision(t, coll, row, oldValue, newKey, owners, options);
 		if (outcome === "merged") result.merged++;
 		else if (outcome === "skipped") result.left++;
 		else result.rewritten++;
@@ -395,7 +415,8 @@ async function rekeyCasTarget(
 						)
 					)
 						.flat()
-						.filter((o): o is string => typeof o === "string")
+						// A resumed run sees the person keys it already wrote: only a hex `_id` is an old key.
+						.filter((o): o is string => typeof o === "string" && OBJECT_ID_HEX.test(o))
 				),
 			].sort();
 	for (const owner of owners) {
@@ -404,6 +425,16 @@ async function rekeyCasTarget(
 		if (!newKey) {
 			progress.left++;
 		} else {
+			// A per-user run happens after the sweep is back on. Before anything moves, every blob of
+			// the user is touched (`moveContentBlobs` keeps `touchedAt`), so none can be swept for the
+			// grace period between this step and the registry's, or after a later target throws.
+			if (only) {
+				await store.update(
+					CAS_BUCKET,
+					{ "metadata.cas.owner": owner },
+					{ $set: { "metadata.cas.touchedAt": new Date() } }
+				);
+			}
 			const { moved, dropped } = await moveContentBlobs(store, owner, newKey);
 			progress.rewritten += moved;
 			progress.merged += dropped;
@@ -412,15 +443,6 @@ async function rekeyCasTarget(
 					CAS_BUCKET,
 					{ [field]: owner },
 					{ $set: { [field]: newKey } }
-				);
-			}
-			// A per-user run happens after the sweep is back on: a touched blob is left alone for the
-			// grace period, which covers the moment before that user's registry rows follow.
-			if (only && moved > 0) {
-				await store.update(
-					CAS_BUCKET,
-					{ "metadata.cas.owner": newKey, "metadata.cas.touchedAt": { $exists: false } },
-					{ $set: { "metadata.cas.touchedAt": new Date() } }
 				);
 			}
 		}
@@ -487,7 +509,7 @@ async function rekeyTarget(
 			? await dropBatch(t, coll, rows, map)
 			: t.idKeyed
 				? await rewriteCountBatch(coll, rows, map)
-				: await rewriteBatch(t, coll, rows, map);
+				: await rewriteBatch(t, coll, rows, map, options);
 		if (t.drop)
 			progress.dropped = (progress.dropped ?? 0) + ((done as { dropped?: number }).dropped ?? 0);
 		progress.rewritten += done.rewritten;
