@@ -168,7 +168,6 @@ func runCloudEnroll(args []string) error {
 	if err != nil {
 		return fmt.Errorf("the new credential did not work at Cerea's token endpoint: %w", err)
 	}
-	tokens.RefreshToken = grant.RefreshToken
 	doc := &discovery{TokenEndpoint: grant.TokenEndpoint, RevocationEndpoint: grant.RevocationEndpoint}
 	return finishEnroll(ctx, opts, grant.Issuer, gateway, doc, tokens)
 }
