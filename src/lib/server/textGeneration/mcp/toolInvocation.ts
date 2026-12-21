@@ -54,7 +54,7 @@ import { SCHEDULE_TOOL_NAME, parseScheduleToolArgs } from "../builtinTools/sched
 import { AGENT_ACTING_TOOLS } from "../builtinTools/agentSessionTools";
 import type { QueuedApprovalCall } from "#lib/types/McpElicitation.ts";
 import type { ToolReviewer } from "#lib/types/ChatToolReview.ts";
-import { decide, type RunKind } from "#lib/server/approval/decide.ts";
+import { clampSchedulePermission, decide, type RunKind } from "#lib/server/approval/decide.ts";
 import { settleReview } from "#lib/server/approval/settle.ts";
 import {
 	enterPlaywright,
@@ -655,8 +655,10 @@ export async function* executeToolCalls({
 				alwaysConfirm: true,
 				args: {
 					...p.argsObj,
-					permissionMode:
-						proposed === "allow" && toolApproval?.policy === "always-allow" ? "allow" : "ask",
+					permissionMode: clampSchedulePermission(
+						proposed === "allow" ? "allow" : "ask",
+						toolApproval?.policy ?? "manual"
+					),
 				},
 			};
 		}

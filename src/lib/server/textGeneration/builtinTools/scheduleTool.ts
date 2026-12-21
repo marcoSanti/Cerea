@@ -1,3 +1,4 @@
+import { clampSchedulePermission } from "#lib/server/approval/decide.ts";
 import { z } from "zod";
 import type { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
@@ -191,12 +192,10 @@ export async function createScheduleFromApproval(input: {
 	// Never looser than the person's setting, nor than this conversation's own policy.
 	const userPolicy = await userApprovalPolicy(input.userId);
 	const conversationPolicy = conversation.toolApprovalOverride ?? userPolicy;
-	const permissionMode =
-		value.permissionMode === "allow" &&
-		userPolicy === "always-allow" &&
-		conversationPolicy === "always-allow"
-			? "allow"
-			: "ask";
+	const permissionMode = clampSchedulePermission(
+		clampSchedulePermission(value.permissionMode, userPolicy),
+		conversationPolicy
+	);
 	const active = await collections.schedules.countDocuments({
 		userId: input.userId,
 		enabled: true,
