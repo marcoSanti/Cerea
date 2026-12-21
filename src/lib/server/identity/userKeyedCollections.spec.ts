@@ -66,6 +66,7 @@ const ALL_COLLECTIONS: Record<string, boolean> = {
 	agentSessionChats: true, // which chat started or last prompted a coding-agent session (ADR 0106); owner-keyed, merged and erased with the account
 	fileRegistry: true, // ADR 0152: kept files by owner, scope and path; merged with folding, erased with the owner's content-addressed blobs
 	fileScopeUsage: true, // ADR 0152: a session's copy counters (the caller's caps); owner-keyed, dropped on merge, erased with the account
+	agentScopeMissing: true, // ADR 0150 item 3: the clock of the 7-day sweep of agent sessions gone from their computer; owner-keyed, dropped on merge, erased with the account
 	transferTickets: true, // ADR 0152: short-lived transfer tickets and staged-upload state; owner-keyed, deleted on merge, erased with the account
 	transferChunks: true, // ADR 0152: staged bytes of an open upload; owner-keyed, deleted on merge, erased with the account
 	backgroundTasks: true, // a chat's background sub-agents and their threads (ADR 0143); owner-keyed, merged and erased with the account
@@ -141,6 +142,35 @@ describe("USER_KEYED_COLLECTIONS guard", () => {
 				expect(entry.count, `${entry.name} needs its own count()`).toBeTypeOf("function");
 			}
 		}
+	});
+});
+
+describe("agentScopeMissing (the sweep's clock)", () => {
+	beforeAll(async () => {
+		await ready;
+	});
+
+	const row = (userId: ObjectId, sessionId: string) => ({
+		_id: new ObjectId(),
+		userId,
+		scope: { kind: "agentSession" as const, deviceId: "d1", sessionId },
+		scopeKey: `agent:d1:${sessionId}`,
+		missingSince: new Date(),
+	});
+
+	it("is dropped from the stray on a merge (the clock starts over) and erased with the account", async () => {
+		const stray = new ObjectId();
+		const target = new ObjectId();
+		await collections.agentScopeMissing.insertMany([row(stray, "s1"), row(target, "s2")]);
+		const entry = USER_KEYED_COLLECTIONS.find((e) => e.name === "agentScopeMissing");
+		if (!entry) throw new Error("agentScopeMissing must be registered");
+		expect(entry.mergeRule).toBe("delete-stray");
+		expect(entry.eraseRule).toBe("by-owner");
+		await entry.merge(stray, target);
+		expect(await collections.agentScopeMissing.countDocuments({ userId: stray })).toBe(0);
+		expect(await collections.agentScopeMissing.countDocuments({ userId: target })).toBe(1);
+		await entry.erase(target, NO_CONVERSATIONS);
+		expect(await collections.agentScopeMissing.countDocuments({ userId: target })).toBe(0);
 	});
 });
 

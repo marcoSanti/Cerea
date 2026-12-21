@@ -66,22 +66,34 @@ it with `setPersonKeyMigrationEnabledForTests`.
 4. After it: `db.personKeyMigration.findOne()` says `done` and `pendingUsers`;
    `db.users.countDocuments({personKeyPending: true})` is how many accounts still wait for their
    next login.
+5. **No rolling upgrade: stop all replicas before the release that turns the migration on.** A
+   replica of the previous version keeps writing `ObjectId` owners and knows nothing of the window,
+   the flag or the sweep's pause, and a mixed fleet can create rows the re-key then misses.
 
 ## Not done yet (ADR 0161 steps 1 and 5, decision 2)
 
+- A `fold-versions` collision deletes the old-key registry row without the share clean-up `mergeFileRegistry` does (`deleteAgentShares` for the folded row and the trimmed versions): links to the folded entry would point at a row that is gone. Reuse that clean-up before the constant is flipped.
 - The retype to `PersonId` and the dual-key read/write paths in the application (only the machine
   hello is converted).
 - `personAliases` and turning `mergeChatUsers` into alias writing.
 - Removing the dual-key reads once `personKeyPending` is zero.
 - Mid-merge strays (`mergedInto` with `mergeState: "moving"`) are skipped by the migration; a merge
   resumed after it would use `ObjectId`s against rows keyed by string.
-- **The file registry and transfer collections (ADR 0152)** have plan entries but are not ready:
-  - The content-addressed blobs carry the owner in their file name (`<owner hex>-<sha256>`), in
-    `metadata.cas.owner`, and while in flight in `metadata.casPending`. They need their own target,
-    run **before** `fileRegistry`: otherwise the transfer sweep finds no registry row naming an
-    old-owner blob and deletes it after its grace period. A name collision (the new key already
-    holds the same bytes) drops the old copy, as `mergeContentBlobs` does.
-  - A `fileRegistry` collision must fold the two rows' versions together, as `mergeFileRegistry`
-    does; the plan's `keep-target` drops the old row's versions.
-  - Download tickets look their blob up by the ticket's owner, so tickets and chunks should be
-    dropped rather than re-keyed (they live minutes), or re-keyed with their blobs.
+- **The file registry and transfer collections (ADR 0152)** are in the plan and tested, but
+  the application code around them is not retyped yet:
+  - `contentFilename`, `findContentBlob` and the other `blobs/contentAddressed.ts` functions
+    already accept a string person key as well as an `ObjectId` (`ContentOwner`), and the re-key
+    writes the person key as a string into the file name, `metadata.cas.owner`, `casPending` and
+    `casDeleting.owner`. The registry (`fileRegistry.ts`), `tickets.ts`, `download.ts` and the staging
+    store still take `ObjectId` owners, and `sweepTransfer` builds `new ObjectId(cas.owner)`: that
+    line throws on a person key and must become the owner string as it is when the registry is retyped.
+  - `sweepTransfer` skips its blob phases while the re-key's window is open (it cannot match a blob
+    to its entry while one has the new key and the other the old). A user re-keyed at their login
+    after that has their blobs touched (all of them, before the move) and, while `personKeyPending`
+    is still set (it is cleared only when every target is done), the sweep skips their blobs under
+    either key, so a per-user run that stops partway cannot lose them.
+  - An upload that finalises (`finalizeUpload`) while its owner's own per-user re-key runs can
+    store its blob under the old key after the blob step has passed. Nothing is deleted, but the file
+    stays invisible under the person key until a later run moves it.
+  - Tickets and chunks of a mapped user are dropped by the re-key, not re-keyed. A ticket of a
+    user not mapped yet stays until it expires, or until the per-user run at their login drops it.

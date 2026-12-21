@@ -15,6 +15,8 @@
  * - `keep-target`: `reassign-unique-keep-target` and `keep-target-delete-stray`; the old-key row is dropped.
  * - `delete-stray`: `delete-stray`; the old-key row is dropped (`onDrop` runs first, for a credential held at the IdP).
  * - `rename`: `reassign-unique-rename`; the old-key row is renamed until unique, then re-keyed.
+ * - `fold-versions`: `fileRegistry`; the old-key entry's versions are folded into the new-key entry's
+ *   (`foldVersions`, as `mergeFileRegistry` does) and the old-key entry is dropped.
  * - `renumber-slot`: `cloudEnvironments`, see below.
  * - `none`: no unique index includes the field; an E11000 here is a bug, and fails the run.
  *
@@ -25,7 +27,8 @@
  */
 import type { Document } from "mongodb";
 
-export type CollisionRule = "keep-target" | "delete-stray" | "rename" | "renumber-slot" | "none";
+export type CollisionRule =
+	"keep-target" | "delete-stray" | "rename" | "fold-versions" | "renumber-slot" | "none";
 
 export interface RekeyTarget {
 	/** `<collection>:<field with / for .>`: the key of its progress entry. */
@@ -41,6 +44,14 @@ export interface RekeyTarget {
 	idKeyed?: boolean;
 	/** The key is `metadata.owner` of a stored file, reached through the blob store. */
 	blob?: boolean;
+	/**
+	 * The content-addressed blobs (ADR 0152): the owner is in the file name `<owner>-<sha256>`, in
+	 * `metadata.cas.owner`, and while in flight in `metadata.casPending` (`metadata.casDeleting.owner`
+	 * for a claimed one). `field` names `metadata.cas.owner`; a name collision drops the old copy.
+	 */
+	cas?: boolean;
+	/** The rows are dropped, not re-keyed (a ticket and its chunks live minutes): those of a mapped user are deleted. */
+	drop?: boolean;
 	/** `delete-stray` only: what to do with a row about to be dropped. */
 	onDrop?: "revoke-grant";
 }
@@ -81,17 +92,30 @@ export const PERSON_KEY_PLAN: Record<string, RekeyTarget[] | string> = {
 	toolRuns: [target("toolRuns", "userId")],
 	projectDocuments: [target("projectDocuments", "addedByUserId")],
 	agentSessionChats: [target("agentSessionChats", "userId", "keep-target")],
-	// ADR 0152's file registry and transfer collections. Not ready for the migration to be turned
-	// on; see "Not done yet" in docs/dev/person-key.md. Today a `fileRegistry` collision (unique on
-	// {userId, scopeKey, path}) keeps the new-key row and drops the old one with its versions, where
-	// the registry's merge (`mergeFileRegistry`) folds the versions together: it needs that rule, and
-	// a target for the content-addressed blobs, run before this one.
-	fileRegistry: [target("fileRegistry", "userId", "keep-target")],
+	// ADR 0152's file registry and transfer collections.
+	fileRegistry: [
+		// The content-addressed blobs first: the transfer sweep deletes a blob that no registry row of
+		// its owner names, so the blobs must carry the person key by the time the rows do (and the
+		// sweep pauses while the re-key runs, `sweepTransfer`). The key written is the person key as
+		// a string, which is what the retyped `contentFilename`/`findContentBlob` read.
+		target("fileRegistry", "metadata.cas.owner", "none", {
+			id: "bucket:contentBlobs",
+			type: "hexString",
+			cas: true,
+		}),
+		// Unique on {userId, scopeKey, path}: a collision folds the two entries' versions together.
+		target("fileRegistry", "userId", "fold-versions"),
+	],
 	// A usage counter, unique on {userId, scopeKey}: rebuilt by use, so a collision drops the old one.
 	fileScopeUsage: [target("fileScopeUsage", "userId", "delete-stray")],
-	// Minutes-long transfer tickets and their staged chunks: no unique index on the owner.
-	transferTickets: [target("transferTickets", "userId")],
-	transferChunks: [target("transferChunks", "userId")],
+	// The 7-day sweep's clock for agent sessions gone from their computer, unique on {userId, scopeKey}:
+	// rebuilt by the sweep, so a collision drops the old one.
+	agentScopeMissing: [target("agentScopeMissing", "userId", "delete-stray")],
+	// Minutes-long transfer tickets and their staged chunks. A download ticket finds its blob by the
+	// ticket's owner, so a re-keyed ticket would point at the wrong blob while the blobs move:
+	// the rows of a mapped user are dropped, and the person asks again.
+	transferTickets: [target("transferTickets", "userId", "none", { drop: true })],
+	transferChunks: [target("transferChunks", "userId", "none", { drop: true })],
 	chatWakes: [target("chatWakes", "userId")],
 	backgroundTasks: [target("backgroundTasks", "userId")],
 	projects: [target("projects", "userId")],

@@ -123,6 +123,26 @@
 		 * owner's own chat only: never a share or a read-only view.
 		 */
 		canPersistFiles?: boolean;
+		/**
+		 * Where a file artifact's bytes are when they are not the conversation's output store: a
+		 * file an agent showed and Cerea kept (ADR 0150 item 3), by the version. Absent for a chat.
+		 */
+		fileUrlFor?: (version: FileArtifactVersion) => string | undefined;
+		/**
+		 * "Delete older versions" where the artifact is not a chat's (the copies of a file an agent
+		 * showed): called with the open identifier, answers how many it deleted and how many it kept
+		 * because they have an active share link. Its presence is what offers the action there.
+		 */
+		deleteOlder?: (identifier: string) => Promise<{ deleted: number; keptShared: number }>;
+		/**
+		 * Share link… for a file an agent showed (ADR 0150 item 3): the registry entry and digest of
+		 * the version open (1-based), or undefined when Cerea holds no copy of that version (the
+		 * file as it is on the computer now). Its presence is what offers the button there.
+		 */
+		agentShare?: (
+			identifier: string,
+			version: number
+		) => { fileId: string; sha256: string; latest: number } | undefined;
 	}
 
 	let {
@@ -134,6 +154,9 @@
 		canScreenshot = false,
 		onsend,
 		canPersistFiles = false,
+		fileUrlFor,
+		deleteOlder,
+		agentShare,
 	}: Props = $props();
 
 	let artifact = $derived(
@@ -974,22 +997,37 @@
 	let conversationId = $derived(page.params?.id);
 	// Share link… (ADR 0120): the owner's own chat, signed in, sharing on, a finished version.
 	let shareOpen = $state(false);
-	let canShare = $derived(
-		canPersistFiles &&
-			(page.route.id ?? "").startsWith("/conversation/[id]") &&
+	// A file an agent showed shares from its copy in Cerea, by the same dialog and route.
+	let agentRef = $derived(
+		agentShare && sidePane.identifier && (version || fileVersion)
+			? agentShare(sidePane.identifier, version ? displayVersionNumber : fileDisplayVersionNumber)
+			: undefined
+	);
+	let canShareAgent = $derived(
+		Boolean(agentRef) &&
 			Boolean(page.data.user) &&
 			(page.data as { artifactSharingEnabled?: boolean }).artifactSharingEnabled === true &&
-			Boolean(conversationId) &&
-			((version?.complete === true && !version.interrupted) || Boolean(fileVersion))
+			((version?.complete === true && !version.interrupted && !version.deleted) ||
+				(Boolean(fileVersion) && !fileVersion?.deleted))
+	);
+	let canShare = $derived(
+		canShareAgent ||
+			(canPersistFiles &&
+				(page.route.id ?? "").startsWith("/conversation/[id]") &&
+				Boolean(page.data.user) &&
+				(page.data as { artifactSharingEnabled?: boolean }).artifactSharingEnabled === true &&
+				Boolean(conversationId) &&
+				((version?.complete === true && !version.interrupted) || Boolean(fileVersion)))
 	);
 	// Delete older versions (C122): the owner's own chat, an artifact with more than one live version.
 	let olderCount = $derived(
 		fileVersion ? Math.max(0, fileLiveVersions - 1) : Math.max(0, liveVersions - 1)
 	);
 	let canDeleteOlder = $derived(
-		canPersistFiles &&
-			(page.route.id ?? "").startsWith("/conversation/[id]") &&
-			Boolean(conversationId) &&
+		(deleteOlder !== undefined ||
+			(canPersistFiles &&
+				(page.route.id ?? "").startsWith("/conversation/[id]") &&
+				Boolean(conversationId))) &&
 			Boolean(artifact ?? fileArtifact) &&
 			olderCount > 0 &&
 			!isStreamingVersion
@@ -1105,6 +1143,24 @@
 	async function confirmDeleteOlder() {
 		const target = artifact ?? fileArtifact;
 		const latest = target?.versions.at(-1);
+		if (deleteOlder && target && latest) {
+			deleteOlderBusy = true;
+			try {
+				const { deleted, keptShared } = await deleteOlder(
+					artifact ? artifact.identifier : (fileArtifact?.name ?? "")
+				);
+				deleteOlderNote =
+					keptShared > 0
+						? m["chat.panel.delete_older_done"]({ deleted, kept: keptShared })
+						: m["chat.panel.delete_older_done_plain"]({ deleted });
+			} catch {
+				deleteOlderNote = m["chat.panel.delete_older_failed"]();
+			} finally {
+				deleteOlderBusy = false;
+				deleteOlderOpen = false;
+			}
+			return;
+		}
 		if (!target || !latest || !conversationId) return;
 		deleteOlderBusy = true;
 		try {
@@ -1135,9 +1191,11 @@
 	});
 
 	let fileDownloadUrl = $derived(
-		fileVersion && conversationId
-			? `${base}/conversation/${conversationId}/code-execution/output/${fileVersion.sha256}`
-			: undefined
+		fileVersion && fileUrlFor
+			? fileUrlFor(fileVersion)
+			: fileVersion && conversationId
+				? `${base}/conversation/${conversationId}/code-execution/output/${fileVersion.sha256}`
+				: undefined
 	);
 
 	const tabBase =
@@ -1215,7 +1273,14 @@
 				<span class="flex-none rounded-sm bg-sunken px-1 py-px font-mono text-xs text-ink-faint">
 					{m["chat.panel.version"]({ number: displayVersionNumber })}
 				</span>
-				{#if version?.author === "user"}
+				{#if version?.agentOn}
+					<span
+						class="flex-none rounded-sm bg-accent-subtle px-1 py-px text-xs text-accent"
+						data-testid="version-author"
+					>
+						{m["code.present.author"]({ computer: version.agentOn })}
+					</span>
+				{:else if version?.author === "user"}
 					<span
 						class="flex-none rounded-sm bg-accent-subtle px-1 py-px text-xs text-accent"
 						data-testid="version-author"
@@ -1373,7 +1438,7 @@
 	<!-- body -->
 	<div class="relative min-h-0 flex-1 bg-surface">
 		<!-- A file the coding agent showed (/code): what the preview can't tell by itself -->
-		{#if version?.presented && effectiveTab === "preview" && (version.presented.state === "changed" || version.presented.notLoaded?.length)}
+		{#if version?.presented && effectiveTab === "preview" && (version.presented.state === "changed" || version.presented.notKept || version.presented.notLoaded?.length)}
 			<div class="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex flex-col gap-1 p-2">
 				{#if version.presented.state === "changed"}
 					<p
@@ -1381,6 +1446,14 @@
 						data-testid="presented-changed"
 					>
 						{m["code.present.changed_note"]()}
+					</p>
+				{/if}
+				{#if version.presented.notKept}
+					<p
+						class="pointer-events-auto rounded-md bg-sunken px-2.5 py-1.5 text-xs text-ink-muted shadow-xs"
+						data-testid="presented-not-kept"
+					>
+						{m["code.present.not_kept"]()}
 					</p>
 				{/if}
 				{#if version.presented.notLoaded?.length}
@@ -1493,6 +1566,7 @@
 				{conversationId}
 				editable={canPersistFiles && fileIsLatest}
 				ownFile={canPersistFiles}
+				fileUrl={fileUrlFor?.(fileVersion)}
 			/>
 		{:else if !version}
 			<div class="flex h-full items-center justify-center text-sm text-ink-faint">
@@ -1766,9 +1840,10 @@
 	/>
 {/if}
 
-{#if shareOpen && canShare && conversationId}
+{#if shareOpen && canShare && (conversationId || agentRef)}
 	<ShareArtifactDialog
-		{conversationId}
+		conversationId={agentRef ? undefined : conversationId}
+		agent={agentRef}
 		artifact={version
 			? {
 					kind: "text",
@@ -1776,7 +1851,7 @@
 					title: version.title,
 					type: version.type,
 					version: version.version,
-					latestVersion: totalVersions,
+					latestVersion: agentRef?.latest ?? totalVersions,
 					content: version.content,
 				}
 			: fileVersion

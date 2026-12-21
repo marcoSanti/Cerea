@@ -98,6 +98,21 @@ describe("reading a transcript", () => {
 	});
 });
 
+describe("the turn a shown file belongs to", () => {
+	it("is the machine's own message id, else the message's, and absent when neither is known", () => {
+		const list = presentedFilesOf([
+			{
+				id: "local-1",
+				machineMessageId: "msg_a",
+				updates: [result("c1", [{ presented: good }]) as never],
+			},
+			{ id: "local-2", updates: [result("c2", [{ presented: good }]) as never] },
+			{ updates: [result("c3", [{ presented: good }]) as never] },
+		]);
+		expect(list.map((p) => p.turn)).toEqual(["msg_a", "local-2", undefined]);
+	});
+});
+
 describe("presentedKindOfPath", () => {
 	it("derives the chat's kind from the extension, case-blind", () => {
 		const cases: Record<string, string> = {

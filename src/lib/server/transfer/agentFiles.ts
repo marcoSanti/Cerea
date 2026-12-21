@@ -13,7 +13,12 @@ import { codeFileWriteEnabled } from "#lib/server/codeEnabled.ts";
 import { deviceMachineCapabilities } from "#lib/server/code/machines.ts";
 import { OpError } from "#lib/types/machineProtocol.ts";
 import type { FileEntry } from "#lib/types/machineProtocol.ts";
-import type { FileAuthor, FileVersion, RegisteredFile } from "#lib/types/FileRegistry.ts";
+import type {
+	FileAuthor,
+	FileManifestEntry,
+	FileVersion,
+	RegisteredFile,
+} from "#lib/types/FileRegistry.ts";
 import { mintDownloadTicket, mintUploadTicket, TICKET_MAX_BYTES } from "./tickets";
 import { getFile, registerVersion } from "./fileRegistry";
 import { deriveMime, MIME_SNIFF_BYTES } from "./mime";
@@ -71,14 +76,35 @@ export interface CopyFromMachineInput {
 	shownRevision?: string;
 	/** The `show_user` call the copy is made for. */
 	callId?: string;
+	/** A page's files beside the main one, already pushed with `pushFromMachine` (ADR 0150 item 3). */
+	files?: FileManifestEntry[];
+	/** One version per turn: a copy made in the turn of the latest version replaces it. */
+	replaceSameTurn?: boolean;
 }
 
-/** Copy one file of an agent session into Cerea and register it as a version. */
-export async function copyFromMachine(
+/** What one push left in Cerea: the blob's digest and size (Cerea's own), the revision read, the type. */
+export interface PushedFile {
+	sha256: string;
+	size: number;
+	revision: string;
+	mime: string;
+}
+
+/**
+ * Pull one file of an agent session into Cerea's blob store, without registering it: mint a ticket,
+ * have the machine upload, then check what Cerea itself stored. A caller that registers a version
+ * with a manifest (a page and its files) pushes each file this way and registers once.
+ */
+export async function pushFromMachine(
 	link: Pick<TransferLink, "filesPush">,
-	input: CopyFromMachineInput,
+	input: Pick<
+		CopyFromMachineInput,
+		"userId" | "deviceId" | "sessionId" | "workspaceId" | "path"
+	> & {
+		maxBytes?: number;
+	},
 	gate: TransferGate = realGate
-): Promise<{ file: RegisteredFile; version: FileVersion; added: boolean }> {
+): Promise<PushedFile> {
 	requireTransfer(gate, input.deviceId);
 	const maxBytes = Math.min(input.maxBytes ?? TICKET_MAX_BYTES, TICKET_MAX_BYTES);
 	const ticket = await mintUploadTicket({
@@ -113,16 +139,32 @@ export async function copyFromMachine(
 		for await (const c of stream) chunks.push(Buffer.from(c));
 		head = Buffer.concat(chunks);
 	}
-	const version: FileVersion = {
+	return {
 		sha256: up.sha256,
 		size: up.size,
+		revision: answer.revision,
 		mime: deriveMime(input.path, head),
+	};
+}
+
+/** Copy one file of an agent session into Cerea and register it as a version. */
+export async function copyFromMachine(
+	link: Pick<TransferLink, "filesPush">,
+	input: CopyFromMachineInput,
+	gate: TransferGate = realGate
+): Promise<{ file: RegisteredFile; version: FileVersion; added: boolean }> {
+	const pushed = await pushFromMachine(link, input, gate);
+	const version: FileVersion = {
+		sha256: pushed.sha256,
+		size: pushed.size,
+		mime: pushed.mime,
 		author: input.author ?? "agent",
 		...(input.turn ? { turn: input.turn } : {}),
 		at: new Date(),
-		revision: answer.revision,
+		revision: pushed.revision,
 		...(input.shownRevision ? { shownRevision: input.shownRevision } : {}),
 		...(input.callId ? { callId: input.callId } : {}),
+		...(input.files?.length ? { files: input.files } : {}),
 	};
 	const { file, added } = await registerVersion({
 		userId: input.userId,
@@ -137,6 +179,7 @@ export async function copyFromMachine(
 			...(input.shownRevision ? { shownRevision: input.shownRevision } : {}),
 		},
 		version,
+		...(input.replaceSameTurn ? { replaceSameTurn: true } : {}),
 	});
 	return { file, version, added };
 }
