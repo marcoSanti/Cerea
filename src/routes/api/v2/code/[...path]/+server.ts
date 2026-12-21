@@ -64,6 +64,7 @@ import {
 	reviewMarkSchema,
 	saveReviewMark,
 } from "#lib/server/code/reviewMarks.ts";
+import { deleteScope } from "#lib/server/transfer/fileRegistry.ts";
 import { isSessionAlreadyGone, readableBackendMessage } from "#lib/server/code/sessionRemoval.ts";
 import {
 	OpError,
@@ -2319,8 +2320,19 @@ export const POST: RequestHandler = async (event) => {
 	const archiveAgentMatch = new RegExp(`^v1/agents/(${ID})/archive$`).exec(path);
 	if (archiveAgentMatch) {
 		// Already gone from the computer is the state asked for: the row just goes.
-		await callOp(() =>
-			orAlreadyGone(link.sessionArchive({ sessionId: decodeURIComponent(archiveAgentMatch[1]) }))
+		const archivedId = decodeURIComponent(archiveAgentMatch[1]);
+		await callOp(() => orAlreadyGone(link.sessionArchive({ sessionId: archivedId })));
+		// galopin's archive is its delete (`session.archive` runs the same handler): the session is
+		// gone from the computer, so the copies of the files it showed go too (ADR 0150 item 3).
+		await deleteScope(device.userId, {
+			kind: "agentSession",
+			deviceId,
+			sessionId: archivedId,
+		}).catch((err) =>
+			logger.error(
+				{ err, sessionId: archivedId },
+				"failed to delete an archived session's file copies"
+			)
 		);
 		return superjsonResponse({ ok: true });
 	}
@@ -2406,6 +2418,10 @@ export const DELETE: RequestHandler = async (event) => {
 	);
 	await deleteSessionReviewMarks(device.userId, deviceId, sessionId).catch((err) =>
 		logger.error({ err, sessionId }, "failed to delete a deleted session's review marks")
+	);
+	// The copies of the files the session showed (ADR 0150 item 3), with their share links when those exist.
+	await deleteScope(device.userId, { kind: "agentSession", deviceId, sessionId }).catch((err) =>
+		logger.error({ err, sessionId }, "failed to delete a deleted session's file copies")
 	);
 	return superjsonResponse({ ok: true });
 };

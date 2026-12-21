@@ -259,6 +259,11 @@ const OTHER_SAMPLES: Array<[string, string]> = [
 	["GET", "attachments/k1"],
 	["POST", "attachments/k1"],
 	["GET", `attachments/k1/${SHA}`],
+	// The copies of the files an agent showed (ADR 0150 item 3).
+	["GET", "artifacts?device=d1&session=s1"],
+	["POST", "artifacts"],
+	["GET", `artifacts/f1/${SHA}`],
+	["POST", "artifacts/f1/prune"],
 	// The machine link is a WebSocket upgrade that never reaches the hook; an
 	// ordinary GET to its path is just another request under the prefix.
 	["GET", "machine"],
@@ -273,6 +278,9 @@ const KNOWN_ROUTE_FILES = [
 	"../[...path]/+server.ts",
 	"../agents/[id]/stream/+server.ts",
 	"../agents/[id]/usage/+server.ts",
+	"../artifacts/+server.ts",
+	"../artifacts/[id]/[sha256]/+server.ts",
+	"../artifacts/[id]/prune/+server.ts",
 	"../attachments/[key]/+server.ts",
 	"../attachments/[key]/[sha256]/+server.ts",
 	"../auto-approval/+server.ts",

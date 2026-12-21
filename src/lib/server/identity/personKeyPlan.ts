@@ -89,6 +89,9 @@ export const PERSON_KEY_PLAN: Record<string, RekeyTarget[] | string> = {
 	fileRegistry: [target("fileRegistry", "userId", "keep-target")],
 	// A usage counter, unique on {userId, scopeKey}: rebuilt by use, so a collision drops the old one.
 	fileScopeUsage: [target("fileScopeUsage", "userId", "delete-stray")],
+	// The 7-day sweep's clock for agent sessions gone from their computer, unique on {userId, scopeKey}:
+	// rebuilt by the sweep, so a collision drops the old one.
+	agentScopeMissing: [target("agentScopeMissing", "userId", "delete-stray")],
 	// Minutes-long transfer tickets and their staged chunks: no unique index on the owner.
 	transferTickets: [target("transferTickets", "userId")],
 	transferChunks: [target("transferChunks", "userId")],

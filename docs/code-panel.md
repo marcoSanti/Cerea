@@ -508,17 +508,18 @@ and the file opens **beside the conversation** (full screen on a phone) in the
 same panel as the chat's artifacts, so an agent's page and a chat's page look
 and behave the same (ADR 0150).
 
-| The agent shows…                                | You get                                                                 |
-| ----------------------------------------------- | ----------------------------------------------------------------------- |
-| a page (`.html`, `.htm`)                        | an artifact card; the panel previews it, with a Code tab for the source |
-| a drawing (`.svg`)                              | an artifact card, previewed the same way                                |
-| a report (`.md`) or a table (`.csv`)            | an artifact card; markdown rendered, the table as a grid                |
-| a diagram (`.mmd`, `.mermaid`)                  | an artifact card; the diagram rendered                                  |
-| a React component (`.jsx`, `.tsx`)              | an artifact card; the component rendered                                |
-| source or text (`.py .js .ts .go .rs .json …`)  | an artifact card with the highlighted code                              |
-| a deck (Markdown or HTML, with `as: "slides"`)  | an artifact card; the chat's slide viewer                               |
-| an image (`.png .jpg .gif .webp`)               | a file card with the image **shown under it**, and Download             |
-| a PDF, a Word, Excel or PowerPoint file, others | a file card with Download (no panel: the file is saved, not rendered)   |
+| The agent shows…                               | You get                                                                                        |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| a page (`.html`, `.htm`)                       | an artifact card; the panel previews it, with a Code tab for the source                        |
+| a drawing (`.svg`)                             | an artifact card, previewed the same way                                                       |
+| a report (`.md`) or a table (`.csv`)           | an artifact card; markdown rendered, the table as a grid                                       |
+| a diagram (`.mmd`, `.mermaid`)                 | an artifact card; the diagram rendered                                                         |
+| a React component (`.jsx`, `.tsx`)             | an artifact card; the component rendered                                                       |
+| source or text (`.py .js .ts .go .rs .json …`) | an artifact card with the highlighted code                                                     |
+| a deck (Markdown or HTML, with `as: "slides"`) | an artifact card; the chat's slide viewer                                                      |
+| an image (`.png .jpg .gif .webp`)              | a file card with the image **shown under it**, and Download                                    |
+| a PDF, a Word, Excel or PowerPoint file        | a file card with **Open** and Download; Open keeps a copy and opens it in the chat's file view |
+| any other file                                 | a file card with Download (the file is saved, not rendered)                                    |
 
 The kind comes from the file's extension. For a text file whose extension cannot
 say, the agent passes `as` (`slides`, `react`, `mermaid`, `code`, `html` or
@@ -551,14 +552,46 @@ What to know:
   the chat's. The page is put together when you open it; the Code tab, Copy and
   Download give the file as the agent wrote it.
 - **The file is read when you look.** The transcript stays on the computer,
-  with the card in it, so the card is still there after a reload. The chat keeps
-  no copy of the file: it reads it from the computer when the card appears and
-  when you open the panel (the computer must be online and its **Files** policy
-  not off).
+  with the card in it, so the card is still there after a reload. Nothing is
+  copied when the agent shows a file. Until you open it, Cerea only reads it
+  from the computer when the card appears (the computer must be online and its
+  **Files** policy not off).
+- **Opening a file keeps a copy in Cerea** (ADR 0150, on the file engine of
+  ADR 0152). The first time you open a card or its panel, Cerea copies the file
+  from the computer, so it opens again **with the computer offline**, can be
+  downloaded from the copy, and is listed in the [Artifacts
+  tab](artifacts.md#shown-by-a-coding-agent). Only files the panel can show are
+  copied: pages, drawings, reports, tables, diagrams, components, source files
+  and decks up to 2 MiB, images up to 8 MiB, PDFs and Word, Excel and PowerPoint
+  files up to 30 MiB. A page is copied with the files it loaded (at most 64
+  files and 16 MiB in all, never a secret file) and put together again from the
+  copy each time it opens; the copy is the source, not the finished page. Each
+  session keeps at most **200 copies and 250 MiB**. Past a limit, or for a file
+  over its size, the card still opens from the computer and says that no copy
+  was kept. A show more than about 500 messages back in the session cannot be kept
+  either. Any other file stays on the computer and downloads from there.
+  This is a change from before: what you open is now also stored in Cerea, and
+  it goes when the session does (below).
+- **Versions.** Each file is one artifact per session. When the agent shows it
+  again with changes and you open it, that is a new version, at most one per
+  agent turn. The panel's history says "Agent on" and the computer's name, and
+  **Delete older versions** works as in the chat. Up to 20 versions of a file
+  are kept; the oldest goes first.
 - **If the file changes afterwards,** the card says "changed since shown" and the
-  panel shows the **current** file with a note. If the agent shows it again, the
-  newest card names it. If the file is gone the card says "No longer on the computer"
-  and does not open; a file card says the same instead of offering Download.
+  panel shows the **current** file with a note: a copy made after the change
+  says it too, because it is not what the agent showed. With the computer
+  online and the file different from the latest copy, the panel offers the
+  current file after the copies. If the file is gone and there is no copy, the
+  card says "No longer on the computer" and does not open; a file card says
+  the same instead of offering Download.
+- **When the copies go.** When you delete or archive the session in Cerea (the
+  computer's archive removes the session like a delete does); about a week after
+  a session disappears from a computer that is online (the computer's list must
+  be complete, and the computer must say it no longer knows the session); when
+  the computer is removed or unpaired (a computer that was signed out because
+  the account was disabled loses its copies at the next daily clean-up); and
+  with your account. Secret files are never copied. Sharing and editing a copy
+  are not available yet.
 - **Limits:** pages, drawings, reports, tables, diagrams, components, source files and decks up to 2 MiB; images up to 8 MiB;
   other files as for Download. Only a file **inside the session's workspace** can
   be shown: a path that leaves it, a link out of it, a secret on the machine's
@@ -572,7 +605,11 @@ What to know:
   rows. Pages are not shown for agents that cannot call galopin's tools.
 
 For developers: the tool and the `presented` field of its tool part are in the
-machine protocol (`agent/PROTOCOL.md`, "Presented files"); the card is
+machine protocol (`agent/PROTOCOL.md`, "Presented files"); the copy is
+`server/transfer/agentArtifacts.ts` over `copyFromMachine` (the routes are
+`/api/v2/code/artifacts`, and the sweep of vanished sessions is
+`agentSessionSweep.ts`, run by the daily orphan sweep; see
+[File storage](dev/file-storage.md)); the card is
 `AgentPresentedCard` over the chat's `ArtifactCard` / `FileArtifactCard`, and the
 panel is the chat's `ArtifactPanel` fed a registry built by
 `presentedArtifacts.ts`; the kind is derived in `presentedFile.ts` and a page's

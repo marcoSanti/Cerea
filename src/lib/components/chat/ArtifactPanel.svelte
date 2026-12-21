@@ -123,6 +123,17 @@
 		 * owner's own chat only: never a share or a read-only view.
 		 */
 		canPersistFiles?: boolean;
+		/**
+		 * Where a file artifact's bytes are when they are not the conversation's output store: a
+		 * file an agent showed and Cerea kept (ADR 0150 item 3), by the version. Absent for a chat.
+		 */
+		fileUrlFor?: (version: FileArtifactVersion) => string | undefined;
+		/**
+		 * "Delete older versions" where the artifact is not a chat's (the copies of a file an agent
+		 * showed): called with the open identifier, answers how many it deleted. Its presence is
+		 * what offers the action on that surface.
+		 */
+		deleteOlder?: (identifier: string) => Promise<number>;
 	}
 
 	let {
@@ -134,6 +145,8 @@
 		canScreenshot = false,
 		onsend,
 		canPersistFiles = false,
+		fileUrlFor,
+		deleteOlder,
 	}: Props = $props();
 
 	let artifact = $derived(
@@ -987,9 +1000,10 @@
 		fileVersion ? Math.max(0, fileLiveVersions - 1) : Math.max(0, liveVersions - 1)
 	);
 	let canDeleteOlder = $derived(
-		canPersistFiles &&
-			(page.route.id ?? "").startsWith("/conversation/[id]") &&
-			Boolean(conversationId) &&
+		(deleteOlder !== undefined ||
+			(canPersistFiles &&
+				(page.route.id ?? "").startsWith("/conversation/[id]") &&
+				Boolean(conversationId))) &&
 			Boolean(artifact ?? fileArtifact) &&
 			olderCount > 0 &&
 			!isStreamingVersion
@@ -1105,6 +1119,21 @@
 	async function confirmDeleteOlder() {
 		const target = artifact ?? fileArtifact;
 		const latest = target?.versions.at(-1);
+		if (deleteOlder && target && latest) {
+			deleteOlderBusy = true;
+			try {
+				const deleted = await deleteOlder(
+					artifact ? artifact.identifier : (fileArtifact?.name ?? "")
+				);
+				deleteOlderNote = m["chat.panel.delete_older_done_plain"]({ deleted });
+			} catch {
+				deleteOlderNote = m["chat.panel.delete_older_failed"]();
+			} finally {
+				deleteOlderBusy = false;
+				deleteOlderOpen = false;
+			}
+			return;
+		}
 		if (!target || !latest || !conversationId) return;
 		deleteOlderBusy = true;
 		try {
@@ -1135,9 +1164,11 @@
 	});
 
 	let fileDownloadUrl = $derived(
-		fileVersion && conversationId
-			? `${base}/conversation/${conversationId}/code-execution/output/${fileVersion.sha256}`
-			: undefined
+		fileVersion && fileUrlFor
+			? fileUrlFor(fileVersion)
+			: fileVersion && conversationId
+				? `${base}/conversation/${conversationId}/code-execution/output/${fileVersion.sha256}`
+				: undefined
 	);
 
 	const tabBase =
@@ -1215,7 +1246,14 @@
 				<span class="flex-none rounded-sm bg-sunken px-1 py-px font-mono text-xs text-ink-faint">
 					{m["chat.panel.version"]({ number: displayVersionNumber })}
 				</span>
-				{#if version?.author === "user"}
+				{#if version?.agentOn}
+					<span
+						class="flex-none rounded-sm bg-accent-subtle px-1 py-px text-xs text-accent"
+						data-testid="version-author"
+					>
+						{m["code.present.author"]({ computer: version.agentOn })}
+					</span>
+				{:else if version?.author === "user"}
 					<span
 						class="flex-none rounded-sm bg-accent-subtle px-1 py-px text-xs text-accent"
 						data-testid="version-author"
@@ -1373,7 +1411,7 @@
 	<!-- body -->
 	<div class="relative min-h-0 flex-1 bg-surface">
 		<!-- A file the coding agent showed (/code): what the preview can't tell by itself -->
-		{#if version?.presented && effectiveTab === "preview" && (version.presented.state === "changed" || version.presented.notLoaded?.length)}
+		{#if version?.presented && effectiveTab === "preview" && (version.presented.state === "changed" || version.presented.notKept || version.presented.notLoaded?.length)}
 			<div class="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex flex-col gap-1 p-2">
 				{#if version.presented.state === "changed"}
 					<p
@@ -1381,6 +1419,14 @@
 						data-testid="presented-changed"
 					>
 						{m["code.present.changed_note"]()}
+					</p>
+				{/if}
+				{#if version.presented.notKept}
+					<p
+						class="pointer-events-auto rounded-md bg-sunken px-2.5 py-1.5 text-xs text-ink-muted shadow-xs"
+						data-testid="presented-not-kept"
+					>
+						{m["code.present.not_kept"]()}
 					</p>
 				{/if}
 				{#if version.presented.notLoaded?.length}
@@ -1493,6 +1539,7 @@
 				{conversationId}
 				editable={canPersistFiles && fileIsLatest}
 				ownFile={canPersistFiles}
+				fileUrl={fileUrlFor?.(fileVersion)}
 			/>
 		{:else if !version}
 			<div class="flex h-full items-center justify-center text-sm text-ink-faint">

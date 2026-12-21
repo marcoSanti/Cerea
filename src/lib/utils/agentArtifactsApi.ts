@@ -1,0 +1,88 @@
+import { base } from "#lib/utils/base.ts";
+
+/**
+ * The browser's side of agent artifacts (ADR 0150 item 3): the copies Cerea keeps of files an agent
+ * showed, served by `/api/v2/code/artifacts`. The copies are Cerea's own, so listing and reading
+ * them needs no computer.
+ */
+
+export interface AgentArtifactVersion {
+	sha256: string;
+	size: number;
+	mime: string;
+	author: "agent";
+	turn?: string;
+	at: string;
+	/** The revision Cerea read on the computer, and the one the agent showed. */
+	revision?: string;
+	shownRevision?: string;
+	callId?: string;
+	/** Every show this copy stands for. */
+	callIds?: string[];
+	/** The file was not at the shown revision when it was copied. */
+	changedSinceShown: boolean;
+	/** The files kept with a page, beside the main one. */
+	files?: { relPath: string; size: number }[];
+}
+
+export interface AgentArtifact {
+	id: string;
+	path: string;
+	versions: AgentArtifactVersion[];
+}
+
+export type NotKeptReason = "too_large" | "cap";
+
+export type CopyAnswer =
+	| { copied: true; artifact: AgentArtifact }
+	| { copied: false; reason: NotKeptReason | "unsupported" | "unavailable" | "refused" };
+
+const root = () => `${base}/api/v2/code/artifacts`;
+
+export async function listAgentArtifacts(
+	deviceId: string,
+	sessionId: string
+): Promise<{ machine: string; artifacts: AgentArtifact[] }> {
+	const res = await fetch(
+		`${root()}?${new URLSearchParams({ device: deviceId, session: sessionId })}`
+	);
+	if (!res.ok) throw new Error(`HTTP ${res.status}`);
+	return (await res.json()) as { machine: string; artifacts: AgentArtifact[] };
+}
+
+export interface CopyRequest {
+	device: string;
+	workspaceId: string;
+	sessionId: string;
+	path: string;
+	/** The `show_user` call: the server reads the kind, revision and turn from the computer's own record of it. */
+	callId: string;
+	sources?: string[];
+}
+
+export async function copyAgentFile(request: CopyRequest): Promise<CopyAnswer> {
+	const res = await fetch(root(), {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify(request),
+	});
+	// 404: the server will not keep this show (not one the computer lists, or the feature is off); it
+	// would say so again, so the caller remembers it. Any other failure may pass.
+	if (res.status === 404) return { copied: false, reason: "refused" };
+	if (!res.ok) return { copied: false, reason: "unavailable" };
+	return (await res.json()) as CopyAnswer;
+}
+
+/** Where a version's main file is served, or with `file` one of a page's files. */
+export function agentVersionUrl(artifactId: string, sha256: string, file?: string): string {
+	return `${root()}/${artifactId}/${sha256}${file ? `?file=${encodeURIComponent(file)}` : ""}`;
+}
+
+/** `kept`: the digests of the versions the server holds after the prune. */
+export async function pruneAgentArtifact(
+	artifactId: string
+): Promise<{ deleted: number; kept: string[] }> {
+	const res = await fetch(`${root()}/${artifactId}/prune`, { method: "POST" });
+	if (!res.ok) throw new Error(`HTTP ${res.status}`);
+	return (await res.json()) as { deleted: number; kept: string[] };
+}

@@ -159,14 +159,21 @@ keep the click-to-preview and the download.
 
 An agent in the [/code panel](code-panel.md#showing-you-results) can show you a
 page, deck, document, table, diagram, component, source file, drawing, image or
-file it made. It appears as the same
-card and opens in the same panel, with the same sandboxed preview (no network,
-no access to the app). The differences: the file lives on the computer and is
-read from there when you look, so it has no versions here (the panel shows the
-file as it is now, and says when it changed after the agent showed it), it
-and it cannot be shared or deleted from the chat. A page's own files (styles,
-scripts, images, fonts) in its folder are read from the computer and put into
-it, within limits; the panel lists any it could not load.
+file it made. It appears as the same card and opens in the same panel, with the
+same sandboxed preview (no network, no access to the app). The first time you
+open it, Cerea **keeps a copy** (within the limits in [Showing you
+results](code-panel.md#showing-you-results)): it then opens with the computer
+offline, has versions (one per agent turn, "Agent on" the computer's name in the
+history, and **Delete older versions** works), and is listed in the **Artifacts
+tab**: under the project of the chat that started the session, or with the chats
+that are in no project, naming the computer and the session. A row opens the
+session and downloads the copy. Word, Excel and PowerPoint files, PDFs and
+images open in the chat's file view (a Word or PowerPoint file is drawn in the
+browser; an Excel file is a download card there; none can be edited here yet). A page's own files
+(styles, scripts, images, fonts) in its folder are kept with it, within limits;
+the panel lists any it could not load. Share links and editing a copy are not
+available for these yet. The copies go with the session, the computer or the
+account.
 
 ## Deleting older versions
 
