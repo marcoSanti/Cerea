@@ -15,6 +15,7 @@
  * the gateway's events come back untouched. Audio is never stored or logged;
  * only metadata (sizes, counts, durations, close codes) is.
  */
+import { gatewayRequestHeaders } from "#lib/server/gatewayFetch.ts";
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocket, WebSocketServer } from "ws";
@@ -179,7 +180,7 @@ export async function handleLiveTranscriptionUpgrade(
 	// refusal (quota, groups, no live mode behind the model) is then a plain HTTP answer the
 	// composer reads as "record a file instead", never a socket that opens and dies.
 	const upstream = new WebSocket(opts.target, {
-		headers: { Authorization: `Bearer ${opts.token}` },
+		headers: { Authorization: `Bearer ${opts.token}`, ...gatewayRequestHeaders() },
 		maxPayload: 1024 * 1024,
 		handshakeTimeout: UPSTREAM_OPEN_TIMEOUT_MS,
 	});

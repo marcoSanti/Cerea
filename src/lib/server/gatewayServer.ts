@@ -15,13 +15,18 @@
  */
 
 import { appConfig } from "#lib/server/appConfig.ts";
+import { gatewayFetch, pystinoRequestIdOf } from "#lib/server/gatewayFetch.ts";
 
 export class GatewayCallFailed extends Error {
 	constructor(
 		readonly status: number,
 		message: string,
 		/** The gateway's error `code` (e.g. `quota_exceeded`), when the body had one. */
-		readonly code?: string
+		readonly code?: string,
+		/** The gateway's own id for the failed call (`x-pystino-request-id`), for the log. */
+		readonly pystinoRequestId?: string,
+		/** The `x-request-id` Cerea sent on this call (unique per call), for the log. */
+		readonly requestIdSent?: string
 	) {
 		super(message);
 		this.name = "GatewayCallFailed";
@@ -71,7 +76,7 @@ async function call<T>(
 	const started = Date.now();
 	let response: Response;
 	try {
-		response = await fetch(`${base()}/${path}`, {
+		response = await gatewayFetch(`${base()}/${path}`, {
 			method: init.method,
 			headers: {
 				Authorization: `Bearer ${token}`,
@@ -111,7 +116,13 @@ async function call<T>(
 		} catch {
 			/* a non-JSON body: the status is all there is to report */
 		}
-		throw new GatewayCallFailed(response.status, detail, code);
+		throw new GatewayCallFailed(
+			response.status,
+			detail,
+			code,
+			pystinoRequestIdOf(response).pystinoRequestId,
+			pystinoRequestIdOf(response).requestIdSent
+		);
 	}
 	try {
 		return (await response.json()) as T;

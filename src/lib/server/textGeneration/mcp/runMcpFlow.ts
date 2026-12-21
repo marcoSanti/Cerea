@@ -1,4 +1,5 @@
 import { endOnUserTurn } from "#lib/server/textGeneration/utils/endOnUserTurn.ts";
+import { gatewayFetch } from "#lib/server/gatewayFetch.ts";
 import {
 	THINK_CLOSE,
 	THINK_OPEN,
@@ -823,7 +824,7 @@ async function* runMcpFlowInner({
 			input: RequestInfo | URL,
 			init?: RequestInit
 		): Promise<Response> => {
-			const res = await fetch(input, withoutContentLength(init));
+			const res = await gatewayFetch(input, withoutContentLength(init));
 			const p = res.headers.get("x-inference-provider");
 			if (p && !providerHeader) providerHeader = p;
 			return res;

@@ -27,6 +27,7 @@
  * app cannot see.
  */
 
+import { gatewayRequestHeaders } from "#lib/server/gatewayFetch.ts";
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { knowledgeEnabled } from "#lib/server/knowledgeEnabled.ts";
 import { logger } from "#lib/server/logger.ts";
@@ -348,7 +349,10 @@ async function forward(
 	const bearer = token(event.locals);
 	const url = target(path, event.url.search);
 
-	const headers: Record<string, string> = { Authorization: `Bearer ${bearer}` };
+	const headers: Record<string, string> = {
+		Authorization: `Bearer ${bearer}`,
+		...gatewayRequestHeaders(),
+	};
 	let body: BodyInit | undefined;
 	if (method !== "GET" && method !== "DELETE") {
 		const contentType = event.request.headers.get("content-type") ?? "";
