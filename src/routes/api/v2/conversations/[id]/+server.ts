@@ -1,4 +1,5 @@
 import { withArtifactEdits } from "#lib/server/artifactEdits/rows.ts";
+import { awaitPersistedTurnEnd } from "#lib/server/generation/awaitPersistedTurnEnd.ts";
 import { reconcileWithTurnState } from "#lib/utils/generationState.ts";
 import { error, type RequestHandler } from "@sveltejs/kit";
 import { superjsonResponse } from "#lib/server/api/utils/superjsonResponse.ts";
@@ -26,7 +27,7 @@ import { withRunFiles } from "#lib/server/execution/runFiles.ts";
 export const GET: RequestHandler = async ({ locals, params }) => {
 	requireAuth(locals);
 
-	const conversation = await resolveConversation(params.id ?? "", locals);
+	let conversation = await resolveConversation(params.id ?? "", locals);
 
 	// Opening a conversation a scheduled run answered in reads it.
 	if (locals.user && "scheduledUnread" in conversation) {
@@ -41,14 +42,26 @@ export const GET: RequestHandler = async ({ locals, params }) => {
 	// The last assistant message's authoritative liveness, alongside the
 	// snapshot it describes. `serverNow` lets the client correct clock skew so
 	// a waiting turn's countdown renders true remaining time on load.
-	const lastAssistant = [...conversation.messages]
-		.reverse()
-		.find((message) => message.from === "assistant");
+	const lastAssistantOf = (messages: typeof conversation.messages) =>
+		[...messages].reverse().find((message) => message.from === "assistant");
+	const lastAssistant = lastAssistantOf(conversation.messages);
 	const turnStateDoc = lastAssistant
 		? await collections.turnStates
 				.findOne({ conversationId: new ObjectId(conversation._id), messageId: lastAssistant.id })
 				.catch(() => null)
 		: null;
+	// The producer ends the turn state before it saves the message: a read in between would
+	// reconcile a stale, empty copy into a finished one. Wait for the save (bounded), re-reading.
+	if (turnStateDoc && lastAssistant) {
+		await awaitPersistedTurnEnd({
+			status: turnStateDoc.status,
+			endedAt: turnStateDoc.endedAt,
+			load: async () => {
+				conversation = await resolveConversation(params.id ?? "", locals);
+				return lastAssistantOf(conversation.messages);
+			},
+		}).catch(() => undefined);
+	}
 	const turnState: TurnStateSnapshot | undefined = turnStateDoc
 		? {
 				messageId: turnStateDoc.messageId,
