@@ -4,7 +4,6 @@ import { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
 import { logger } from "#lib/server/logger.ts";
 import { onExit } from "#lib/server/exitHandler.ts";
-import { config } from "#lib/server/config.ts";
 import { MAX_FILE_BYTES } from "#lib/utils/execution/protocol.ts";
 import type { PersistedDeliverableRef } from "#lib/types/ParkedCall.ts";
 import type { Conversation } from "#lib/types/Conversation.ts";
@@ -759,7 +758,7 @@ export async function deliverableStorageSummary(days: number, now = Date.now()) 
 }
 
 function sweepIntervalMs(): number {
-	const raw = config.DELIVERABLE_SWEEP_INTERVAL_MS;
+	const raw = appConfig.DELIVERABLE_SWEEP_INTERVAL_MS;
 	const parsed = raw ? parseInt(raw, 10) : NaN;
 	return !isNaN(parsed) && parsed > 0 ? parsed : 60 * 60 * 1000;
 }

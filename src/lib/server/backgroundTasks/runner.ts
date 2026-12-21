@@ -24,7 +24,6 @@
 
 import type { ObjectId } from "mongodb";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
-import { config } from "#lib/server/config.ts";
 import { logger } from "#lib/server/logger.ts";
 import { onExit } from "#lib/server/exitHandler.ts";
 import { backgroundToken, type BackgroundToken } from "#lib/server/schedules/chatTurn.ts";
@@ -85,8 +84,8 @@ function testMs(raw: string | undefined, fallback: number): number {
 	return parsed > 0 ? parsed : fallback;
 }
 /** A running task with no heartbeat for this long lost its process (another instance died). */
-const STALE_MS = testMs(config.BACKGROUND_TASKS_STALE_MS, 2 * 60_000);
-const SWEEP_MS = testMs(config.BACKGROUND_TASKS_SWEEP_MS, 60_000);
+const STALE_MS = testMs(appConfig.BACKGROUND_TASKS_STALE_MS, 2 * 60_000);
+const SWEEP_MS = testMs(appConfig.BACKGROUND_TASKS_SWEEP_MS, 60_000);
 const HEARTBEAT_MS = heartbeatIntervalMs(STALE_MS);
 const PROGRESS_EVERY_MS = 2_000;
 
