@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { Readable, Transform } from "node:stream";
+import { pipeline, Readable, Transform } from "node:stream";
 import {
 	CreateBucketCommand,
 	DeleteObjectCommand,
@@ -118,8 +118,10 @@ export class S3BlobStore extends IndexedBlobStore {
 			},
 		});
 		const source = body instanceof Readable ? body : Readable.from([Buffer.from(body)]);
-		source.once("error", (err) => tap.destroy(err));
-		source.pipe(tap);
+		// `pipeline`, not `pipe` plus an error listener: the `await` above can outlast a source that
+		// already failed (an oversize `putContentBlob` tap), and a listener attached after the fact
+		// never fires, which left the upload reading a stream that would never end.
+		pipeline(source, tap, () => undefined);
 
 		const upload = new Upload({
 			client: this.client,

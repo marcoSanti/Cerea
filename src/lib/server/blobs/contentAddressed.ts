@@ -15,7 +15,7 @@
  *   A blob with no reference is collected by `sweepOrphanContentBlobs`.
  */
 import { createHash } from "node:crypto";
-import { Readable, Transform } from "node:stream";
+import { pipeline, Readable, Transform } from "node:stream";
 import { ObjectId } from "mongodb";
 
 import type { BlobInfo, BlobStore } from "./types";
@@ -110,8 +110,7 @@ export async function putContentBlob(
 		},
 	});
 	const source = body instanceof Readable ? body : Readable.from([Buffer.from(body)]);
-	source.once("error", (err) => tap.destroy(err));
-	source.pipe(tap);
+	pipeline(source, tap, () => undefined);
 
 	const id = new ObjectId();
 	let info: BlobInfo;
