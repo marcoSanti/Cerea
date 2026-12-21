@@ -157,9 +157,9 @@ describe("erasure and merge", () => {
 			await rowsOf(name).insertOne(own(userId) as never);
 		}
 		const entry = h.entryFor(name);
-		expect(await entry.count(a._id, h.NO_CONVERSATIONS)).toBe(2);
+		expect(await entry.count?.(a._id, h.NO_CONVERSATIONS)).toBe(2);
 		await entry.erase(a._id, h.NO_CONVERSATIONS);
-		expect(await entry.count(a._id, h.NO_CONVERSATIONS)).toBe(0);
+		expect(await entry.count?.(a._id, h.NO_CONVERSATIONS)).toBe(0);
 		expect(await rowsOf(name).countDocuments()).toBe(1);
 	});
 });

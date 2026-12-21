@@ -1,3 +1,4 @@
+import { ownerFilterValue, writeOwnerKey } from "#lib/server/identity/personKey.ts";
 import { REASONING_EFFORTS } from "#lib/utils/reasoningEfforts.ts";
 import { promptForRetry } from "#lib/utils/tree/promptForRetry.ts";
 import { classifyGatewayError, quotaMessageForUser } from "#lib/server/gatewayErrors.ts";
@@ -251,7 +252,7 @@ export async function POST({ request, locals, params, getClientAddress }) {
 		// below so the current message is included in its own rate-limit window
 		collections.messageEvents.insertOne({
 			type: "message",
-			userId,
+			userId: locals.user ? await writeOwnerKey(locals.user._id) : userId,
 			createdAt: new Date(),
 			expiresAt: new Date(Date.now() + 60_000),
 			ip: getClientAddress(),
@@ -263,7 +264,7 @@ export async function POST({ request, locals, params, getClientAddress }) {
 		const nEvents = Math.max(
 			...(await Promise.all([
 				collections.messageEvents.countDocuments({
-					userId,
+					userId: locals.user ? await ownerFilterValue(locals.user._id) : userId,
 					type: "message",
 					expiresAt: { $gt: new Date() },
 				}),

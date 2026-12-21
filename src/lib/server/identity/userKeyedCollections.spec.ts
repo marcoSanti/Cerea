@@ -618,8 +618,8 @@ describe("turnStates and parkedCalls (reassign on merge, owner-or-conversation o
 		const entry = USER_KEYED_COLLECTIONS.find((e) => e.name === "turnStates");
 		if (!entry) throw new Error("turnStates must be registered");
 		expect(await entry.merge(stray, target)).toBe(1);
-		expect((await collections.turnStates.findOne({ conversationId }))?.userId?.equals(target)).toBe(
-			true
+		expect((await collections.turnStates.findOne({ conversationId }))?.userId?.toString()).toBe(
+			target.toString()
 		);
 
 		const erased = await entry.erase(target, { conversationIds: [] });
@@ -670,9 +670,9 @@ describe("turnStates and parkedCalls (reassign on merge, owner-or-conversation o
 		const entry = USER_KEYED_COLLECTIONS.find((e) => e.name === "parkedCalls");
 		if (!entry) throw new Error("parkedCalls must be registered");
 		expect(await entry.merge(stray, target)).toBe(1);
-		expect(
-			(await collections.parkedCalls.findOne({ conversationId }))?.userId?.equals(target)
-		).toBe(true);
+		expect((await collections.parkedCalls.findOne({ conversationId }))?.userId?.toString()).toBe(
+			target.toString()
+		);
 
 		await collections.parkedCalls.deleteMany({ conversationId });
 	});

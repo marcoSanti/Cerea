@@ -1,4 +1,4 @@
-import { ownerFilterValue } from "#lib/server/identity/personKey.ts";
+import { ownerFilterValue, userIdOfOwner } from "#lib/server/identity/personKey.ts";
 import { conversationOwnerFilter, resolveConversationModel } from "#lib/server/customModels.ts";
 import { effectiveReasoningEffort } from "#lib/server/reasoningEffort.ts";
 import { randomUUID } from "crypto";
@@ -185,8 +185,10 @@ export async function abandon(park: ParkedCall, reason: string): Promise<void> {
  * tool result, so it can say so rather than failing opaquely on the first call.
  */
 async function rebuildIdentity(park: ParkedCall) {
-	const user = park.userId
-		? ((await collections.users.findOne({ _id: park.userId })) ?? undefined)
+	// The row holds the owner's key; everything below acts as the account behind it.
+	const accountId = park.userId ? await userIdOfOwner(park.userId) : null;
+	const user = accountId
+		? ((await collections.users.findOne({ _id: accountId })) ?? undefined)
 		: undefined;
 
 	const session = park.userId
@@ -212,6 +214,7 @@ async function rebuildIdentity(park: ParkedCall) {
 		...(settings?.billingOrganization ? { billingOrganization: settings.billingOrganization } : {}),
 	};
 	return {
+		accountId: accountId ?? undefined,
 		locals,
 		settings,
 		tokenExpired: tokenExpired || !token?.value,
@@ -263,7 +266,7 @@ async function resumeParkedCallInner(park: ParkedCall): Promise<void> {
 	);
 	if (ended) return abandon(park, "the turn already ended");
 
-	const { locals, settings, tokenExpired } = await rebuildIdentity(park);
+	const { accountId, locals, settings, tokenExpired } = await rebuildIdentity(park);
 
 	// The connectors this turn may use. A resume has no request to read them from, and without
 	// this every round after the park ran with the built-in tools only (the model then hunted
@@ -271,7 +274,7 @@ async function resumeParkedCallInner(park: ParkedCall): Promise<void> {
 	// deployment's policies, the person's switches and what the conversation has loaded
 	// (ADR 0104). Best effort: a failure leaves the built-in tools, as a fresh turn's does.
 	try {
-		locals.mcp = await mcpLocalsFor(conv, park.userId);
+		locals.mcp = await mcpLocalsFor(conv, accountId);
 	} catch (err) {
 		logger.warn({ err }, "[parked] could not restore the turn's MCP selection");
 	}
@@ -295,7 +298,7 @@ async function resumeParkedCallInner(park: ParkedCall): Promise<void> {
 		conversationId: conv._id,
 		messageId: message.id,
 		continueFromSeq: message.materializedSeq,
-		...(park.userId ? { userId: park.userId } : {}),
+		...(accountId ? { userId: accountId } : {}),
 		...(locals.sessionId ? { sessionId: locals.sessionId } : {}),
 		snapshot: () => ({
 			content: message.content,
@@ -340,7 +343,7 @@ async function resumeParkedCallInner(park: ParkedCall): Promise<void> {
 		conversationId: conv._id,
 		messageId: message.id,
 		producerId: generationId,
-		...(park.userId ? { userId: park.userId } : {}),
+		...(accountId ? { userId: accountId } : {}),
 		...(locals.sessionId ? { sessionId: locals.sessionId } : {}),
 	};
 

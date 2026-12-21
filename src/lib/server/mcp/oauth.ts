@@ -43,6 +43,7 @@
  * incomplete.
  */
 
+import { writeOwnerKey } from "#lib/server/identity/personKey.ts";
 import { randomBytes } from "node:crypto";
 import { ObjectId } from "mongodb";
 import {
@@ -318,7 +319,7 @@ class ConnectorOAuthProvider implements OAuthClientProvider {
 			_id: new ObjectId(),
 			state: this.issuedState,
 			connectorId: this.connector._id,
-			userId: this.userId,
+			userId: await writeOwnerKey(this.userId),
 			// The session that started it, kept for the log only. The callback binds to
 			// `userId`: the desktop app finishes a flow in the system browser, which is
 			// a different session of the same person.
@@ -556,7 +557,7 @@ export async function completeAuthorization(options: {
 		throw new Error("that connector is gone, or is no longer configured for OAuth");
 	}
 
-	const provider = new ConnectorOAuthProvider(connector, pending.userId, {
+	const provider = new ConnectorOAuthProvider(connector, userId, {
 		kind: "complete",
 		verifier: pending.verifier,
 	});

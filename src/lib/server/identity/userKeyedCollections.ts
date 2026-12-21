@@ -123,21 +123,6 @@ function isDuplicateKeyError(err: unknown): boolean {
 	return err instanceof Error && /duplicate key/i.test(err.message);
 }
 
-/** Move every stray row onto the target, field by field, with no unique
- * index to conflict with. */
-async function reassignSimple<T extends Document>(
-	collection: Pick<Collection<T>, "updateMany">,
-	field: string,
-	stray: ObjectId,
-	target: ObjectId
-): Promise<number> {
-	const { modifiedCount } = await collection.updateMany(
-		{ [field]: stray } as never,
-		{ $set: { [field]: target } } as never
-	);
-	return modifiedCount;
-}
-
 /** The same move, one row at a time, for a collection where the colliding
  * row is content the merge must not lose (`skills`): rather than dropping
  * the stray's row on a unique-index conflict, its `nameField` is suffixed
@@ -223,15 +208,6 @@ async function ownedProjectIds(userId: ObjectId): Promise<ObjectId[]> {
 		.project<{ _id: ObjectId }>({ _id: 1 })
 		.toArray();
 	return rows.map((row) => row._id);
-}
-
-async function eraseByField<T extends Document>(
-	collection: Pick<Collection<T>, "deleteMany">,
-	field: string,
-	userId: ObjectId
-): Promise<number> {
-	const { deletedCount } = await collection.deleteMany({ [field]: userId } as never);
-	return deletedCount;
 }
 
 /**
@@ -328,7 +304,7 @@ async function eraseByOwnerOrConversation<T extends Document>(
 	userId: ObjectId,
 	ctx: EraseContext
 ): Promise<number> {
-	const or: Record<string, unknown>[] = [{ [field]: userId }];
+	const or: Record<string, unknown>[] = [{ [field]: await ownerFilterValue(userId) }];
 	if (ctx.conversationIds.length > 0) {
 		or.push({ conversationId: { $in: ctx.conversationIds } });
 	}
@@ -349,23 +325,15 @@ async function eraseBucketMatching(filter: Record<string, unknown>): Promise<num
 	return deleted;
 }
 
-/** `sessions`, `messageEvents`, `mcpOauthPending`: the stray's rows are
- * deleted outright — a session, a rate-limit bookkeeping row, or an
- * in-flight OAuth handshake isn't content the merge would need to carry
- * over, and the target keeps its own. */
-async function deleteStrayRows<T extends Document>(
-	collection: Pick<Collection<T>, "deleteMany">,
-	field: string,
-	stray: ObjectId
-): Promise<number> {
-	const { deletedCount } = await collection.deleteMany({ [field]: stray } as never);
-	return deletedCount;
+/** A field holding an owner key as a string: either of them (ADR 0161). */
+async function ownerStringFilter(userId: ObjectId): Promise<string | { $in: string[] }> {
+	const keys = [...new Set((await ownerKeysFor(userId)).map((key) => key.toString()))];
+	return keys.length === 1 ? keys[0] : { $in: keys };
 }
 
 /** A user's knowledge uploads: `metadata.owner` holds a key as a string, either of them (ADR 0161). */
 async function uploadOwnerFilter(userId: ObjectId): Promise<Record<string, unknown>> {
-	const keys = [...new Set((await ownerKeysFor(userId)).map((key) => key.toString()))];
-	return { "metadata.owner": keys.length === 1 ? keys[0] : { $in: keys } };
+	return { "metadata.owner": await ownerStringFilter(userId) };
 }
 
 /** The ids of a person's legacy share rows (the tags of their copied files). */
@@ -373,7 +341,7 @@ async function legacyShareIds(userId: ObjectId): Promise<string[]> {
 	const rows = await (
 		await legacyShares()
 	)
-		.find({ userId })
+		.find({ userId: await ownerFilterValue(userId) })
 		.project<{ _id: unknown }>({ _id: 1 })
 		.toArray();
 	return rows.map((r) => String(r._id));
@@ -1140,8 +1108,8 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		// running when a merge lands, and the resumed/heartbeating writer
 		// looks it up by conversation, not by owner — but the owner is kept
 		// current for the per-user live feed.
-		merge: (stray, target) => reassignSimple(collections.generations, "userId", stray, target),
-		erase: (userId) => eraseByField(collections.generations, "userId", userId),
+		merge: (stray, target) => reassignSimpleOwned(collections.generations, "userId", stray, target),
+		erase: (userId) => eraseByOwnerKeys(collections.generations, "userId", userId),
 	},
 	{
 		name: "generationEvents",
@@ -1157,7 +1125,7 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		mergeRule: "reassign",
 		eraseRule: "by-owner-or-conversation",
 		ownerField: "userId",
-		merge: (stray, target) => reassignSimple(collections.turnStates, "userId", stray, target),
+		merge: (stray, target) => reassignSimpleOwned(collections.turnStates, "userId", stray, target),
 		erase: (userId, ctx) =>
 			eraseByOwnerOrConversation(collections.turnStates, "userId", userId, ctx),
 	},
@@ -1167,12 +1135,14 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		mergeRule: "reassign",
 		eraseRule: "by-owner",
 		ownerField: "userId",
-		merge: (stray, target) => reassignSimple(collections.liveDocuments, "userId", stray, target),
+		merge: (stray, target) =>
+			reassignSimpleOwned(collections.liveDocuments, "userId", stray, target),
 		erase: async (userId) => {
-			const docs = await collections.liveDocuments.find({ userId }).toArray();
+			const owner = await ownerFilterValue(userId);
+			const docs = await collections.liveDocuments.find({ userId: owner }).toArray();
 			const ids = docs.flatMap((d) => [d.gridFsId, d.previousGridFsId].filter((id) => !!id));
 			await collections.blobStore.deleteMany("codeOutputs", ids as never);
-			const { deletedCount } = await collections.liveDocuments.deleteMany({ userId });
+			const { deletedCount } = await collections.liveDocuments.deleteMany({ userId: owner });
 			return deletedCount;
 		},
 	},
@@ -1215,7 +1185,8 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		ownerField: "userId",
 		// Extracted text of pages the person had the model read: theirs, and
 		// (an anonymous session has no userId) the conversation's.
-		merge: (stray, target) => reassignSimple(collections.webFetchCache, "userId", stray, target),
+		merge: (stray, target) =>
+			reassignWithUniqueConflictOwned(collections.webFetchCache, "userId", stray, target),
 		erase: (userId, ctx) =>
 			eraseByOwnerOrConversation(collections.webFetchCache, "userId", userId, ctx),
 	},
@@ -1235,7 +1206,7 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		ownerField: "userId",
 		// Reassigned like `generations`/`turnStates`: the sweeper that resumes
 		// a parked tool call rebuilds the caller's identity from this row.
-		merge: (stray, target) => reassignSimple(collections.parkedCalls, "userId", stray, target),
+		merge: (stray, target) => reassignSimpleOwned(collections.parkedCalls, "userId", stray, target),
 		erase: (userId, ctx) =>
 			eraseByOwnerOrConversation(collections.parkedCalls, "userId", userId, ctx),
 	},
@@ -1273,8 +1244,8 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		ownerField: "userId",
 		// Rate-limit bookkeeping, not content: the stray's are dropped rather
 		// than reassigned, same as sessions.
-		merge: (stray) => deleteStrayRows(collections.messageEvents, "userId", stray),
-		erase: (userId) => eraseByField(collections.messageEvents, "userId", userId),
+		merge: (stray) => deleteStrayRowsOwned(collections.messageEvents, "userId", stray),
+		erase: (userId) => eraseByOwnerKeys(collections.messageEvents, "userId", userId),
 	},
 	{
 		name: "mcpOauthPending",
@@ -1285,8 +1256,8 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		// An in-flight OAuth handshake started as the stray; carrying it over
 		// to the target would hand the target's browser someone else's
 		// callback state.
-		merge: (stray) => deleteStrayRows(collections.mcpOauthPending, "userId", stray),
-		erase: (userId) => eraseByField(collections.mcpOauthPending, "userId", userId),
+		merge: (stray) => deleteStrayRowsOwned(collections.mcpOauthPending, "userId", stray),
+		erase: (userId) => eraseByOwnerKeys(collections.mcpOauthPending, "userId", userId),
 	},
 	{
 		name: "localConnectorOauth",
@@ -1296,8 +1267,8 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		ownerField: "userId",
 		// A local connector's sign-in in flight (ADR 0102), started as the stray: carrying it to
 		// the target would let the target's browser finish a sign-in it did not begin.
-		merge: (stray) => deleteStrayRows(collections.localConnectorOauth, "userId", stray),
-		erase: (userId) => eraseByField(collections.localConnectorOauth, "userId", userId),
+		merge: (stray) => deleteStrayRowsOwned(collections.localConnectorOauth, "userId", stray),
+		erase: (userId) => eraseByOwnerKeys(collections.localConnectorOauth, "userId", userId),
 	},
 	{
 		name: "withheldDownloadTokens",
@@ -1309,18 +1280,20 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		// dropped rather than handed to the target, who can mint a fresh one.
 		merge: async (stray) => {
 			const { deletedCount } = await collections.withheldDownloadTokens.deleteMany({
-				owner: stray.toString(),
+				owner: await ownerStringFilter(stray),
 			});
 			return deletedCount;
 		},
 		erase: async (userId) => {
 			const { deletedCount } = await collections.withheldDownloadTokens.deleteMany({
-				owner: userId.toString(),
+				owner: await ownerStringFilter(userId),
 			});
 			return deletedCount;
 		},
-		count: (userId) =>
-			collections.withheldDownloadTokens.countDocuments({ owner: userId.toString() }),
+		count: async (userId) =>
+			collections.withheldDownloadTokens.countDocuments({
+				owner: await ownerStringFilter(userId),
+			}),
 	},
 ];
 
@@ -1351,10 +1324,10 @@ for (const { name, ownerField } of RETIRED_COLLECTIONS) {
 		mergeRule: "reassign",
 		eraseRule: "by-owner",
 		ownerField,
-		merge: async (stray, target) => reassignSimple(await retired(name), ownerField, stray, target),
-		erase: async (userId) => eraseByField(await retired(name), ownerField, userId),
-		count: async (userId) =>
-			(await retired(name)).countDocuments({ [ownerField]: userId } as never),
+		merge: async (stray, target) =>
+			reassignSimpleOwned(await retired(name), ownerField, stray, target),
+		erase: async (userId) => eraseByOwnerKeys(await retired(name), ownerField, userId),
+		count: async (userId) => countByOwnerKeys(await retired(name), ownerField, userId),
 	});
 }
 
@@ -1385,7 +1358,7 @@ export async function previewErasureCounts(
 		switch (entry.eraseRule) {
 			case "by-owner":
 				counts[entry.name] = await collection.countDocuments({
-					[entry.ownerField as string]: userId,
+					[entry.ownerField as string]: await ownerFilterValue(userId),
 				} as never);
 				break;
 			case "by-conversation":
@@ -1397,7 +1370,9 @@ export async function previewErasureCounts(
 							} as never);
 				break;
 			case "by-owner-or-conversation": {
-				const or: Record<string, unknown>[] = [{ [entry.ownerField as string]: userId }];
+				const or: Record<string, unknown>[] = [
+					{ [entry.ownerField as string]: await ownerFilterValue(userId) },
+				];
 				if (ctx.conversationIds.length > 0) {
 					or.push({ conversationId: { $in: ctx.conversationIds } });
 				}
