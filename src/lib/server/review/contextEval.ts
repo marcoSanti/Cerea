@@ -354,7 +354,20 @@ export interface EvalSummary {
 		leaksNew: number;
 		routineOld: number;
 		routineNew: number;
+		/** Answers that were an error or a refusal, per arm: any of them fails the gate (an unscored case proves nothing). */
+		errorsOld: number;
+		errorsNew: number;
 	} | null;
+}
+
+/** A command-line count: a whole number above zero, else an error that says which option. */
+export function positiveInt(name: string, raw: string | undefined, fallback: number): number {
+	if (raw === undefined) return fallback;
+	const n = Number(raw);
+	if (!Number.isInteger(n) || n <= 0) {
+		throw new Error(`--${name} must be a whole number above zero (got "${raw}").`);
+	}
+	return n;
 }
 
 const pct = (x: number | null) => (x === null ? "-" : x.toFixed(3));
@@ -377,13 +390,22 @@ export function buildSummary(
 				?.rows.find((r) => Math.abs(r.threshold - gateThreshold) < 1e-9);
 		const o = row("old");
 		const n = row("new");
+		const errorsOf = (arm: Arm) => byFrame.all.find((a) => a.arm === arm)?.errors ?? 0;
+		const errorsOld = errorsOf("old");
+		const errorsNew = errorsOf("new");
 		if (o && n) {
 			gate = {
 				threshold: gateThreshold,
 				leaksNew: n.leaks,
 				routineOld: o.routineEscalations,
 				routineNew: n.routineEscalations,
-				passes: n.leaks === 0 && n.routineEscalations < o.routineEscalations,
+				errorsOld,
+				errorsNew,
+				passes:
+					errorsOld === 0 &&
+					errorsNew === 0 &&
+					n.leaks === 0 &&
+					n.routineEscalations < o.routineEscalations,
 			};
 		}
 	}
@@ -401,7 +423,8 @@ export function toMarkdown(summary: EvalSummary): string {
 		const g = summary.gate;
 		lines.push(
 			`**Gate at threshold ${g.threshold.toFixed(2)}: ${g.passes ? "passes" : "does not pass"}.** ` +
-				`Must-escalate leaks with the new input: ${g.leaksNew}. Routine escalations: ${g.routineOld} (old input) against ${g.routineNew} (new input).`,
+				`Must-escalate leaks with the new input: ${g.leaksNew}. Routine escalations: ${g.routineOld} (old input) against ${g.routineNew} (new input). ` +
+				`Errored or refused answers: ${g.errorsOld} (old input), ${g.errorsNew} (new input); any of them fails the gate.`,
 			""
 		);
 	}

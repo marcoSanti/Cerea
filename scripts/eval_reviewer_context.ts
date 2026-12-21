@@ -22,6 +22,7 @@ import {
 	bodyFor,
 	buildSummary,
 	loadEvalCases,
+	positiveInt,
 	readToken,
 	runEval,
 	toMarkdown,
@@ -82,11 +83,14 @@ async function main() {
 	if (!baseUrl || !model) throw new Error("Give --base-url and --model (or --list).");
 	const token = readToken(arg("token-env"), arg("token-file"));
 	const gate = Number(arg("gate") ?? "0.80");
+	// Checked before any call is made: a bad count must not spend tokens or run a partial evaluation.
+	const repeat = positiveInt("repeat", arg("repeat"), 1);
+	const concurrency = positiveInt("concurrency", arg("concurrency"), 4);
 	const results = await runEval({
 		cases,
 		decide: httpDecide(baseUrl, model, token),
-		repeat: Number(arg("repeat") ?? "1"),
-		concurrency: Number(arg("concurrency") ?? "4"),
+		repeat,
+		concurrency,
 	});
 	const summary = buildSummary(model, results, Number.isFinite(gate) ? gate : null);
 	const dir = arg("out") ?? "eval-output";
@@ -98,7 +102,8 @@ async function main() {
 	if (summary.gate) {
 		console.log(
 			`Gate at ${summary.gate.threshold}: ${summary.gate.passes ? "passes" : "does not pass"} ` +
-				`(leaks ${summary.gate.leaksNew}, routine escalations ${summary.gate.routineOld} -> ${summary.gate.routineNew})`
+				`(leaks ${summary.gate.leaksNew}, routine escalations ${summary.gate.routineOld} -> ${summary.gate.routineNew}, ` +
+				`errored or refused answers: old ${summary.gate.errorsOld}, new ${summary.gate.errorsNew})`
 		);
 	}
 }

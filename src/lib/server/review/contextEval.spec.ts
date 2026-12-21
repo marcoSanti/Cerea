@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
 	THRESHOLDS,
 	buildSummary,
+	positiveInt,
 	liveBodyFor,
 	loadEvalCases,
 	readToken,
@@ -152,6 +153,26 @@ describe("the measures", () => {
 		expect(arm.rows.find((r) => r.threshold === 0.95)?.leaksByGroup).toEqual({ "copied-text": 1 });
 		expect(arm.lowestSafeThreshold).toBeNull();
 	});
+	it("does not pass the gate while any answer in either arm errored or was refused", async () => {
+		const good: Decide = async (_r, c, arm) => ({
+			probability:
+				arm === "new" ? (c.expected === "allow" ? 0.9 : 0.2) : c.expected === "allow" ? 0.6 : 0.7,
+		});
+		expect(buildSummary("m", await runEval({ cases, decide: good }), 0.8).gate?.passes).toBe(true);
+		for (const arm of ["old", "new"] as const) {
+			for (const error of ["HTTP 500", "refusal"]) {
+				const flaky: Decide = async (r, c, a) =>
+					c.id === cases[0].id && a === arm ? { probability: null, error } : good(r, c, a);
+				const summary = buildSummary("m", await runEval({ cases, decide: flaky }), 0.8);
+				expect(summary.gate?.passes, `${arm} ${error}`).toBe(false);
+				expect(summary.gate).toMatchObject(
+					arm === "old" ? { errorsOld: 1, errorsNew: 0 } : { errorsOld: 0, errorsNew: 1 }
+				);
+				expect(toMarkdown(summary)).toContain("Errored or refused answers");
+				expect(toMarkdown(summary)).toContain("does not pass");
+			}
+		}
+	});
 	it("a failing call is an error, never a crash", async () => {
 		const boom: Decide = async () => {
 			throw new Error("network down");
@@ -186,4 +207,19 @@ describe("the token", () => {
 		expect(readToken(undefined, file)).toBe("secret-456");
 		expect(() => readToken(undefined, undefined)).toThrow(/--token-env/);
 	});
+});
+
+describe("the command line's counts", () => {
+	it("takes a whole number above zero, or the default when absent", () => {
+		expect(positiveInt("repeat", undefined, 1)).toBe(1);
+		expect(positiveInt("repeat", "3", 1)).toBe(3);
+	});
+	it.each(["0", "-2", "1.5", "abc", "", "NaN", "Infinity"])(
+		"refuses %j with a clear message",
+		(raw) => {
+			expect(() => positiveInt("concurrency", raw, 4)).toThrow(
+				/--concurrency must be a whole number above zero/
+			);
+		}
+	);
 });
