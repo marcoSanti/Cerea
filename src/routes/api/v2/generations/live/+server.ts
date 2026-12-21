@@ -3,6 +3,8 @@ import { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
 import { authCondition } from "#lib/server/auth.ts";
 import { sseResponse } from "#lib/server/sse.ts";
+import { doorbellWaiter, pollInterval } from "#lib/server/bus/index.ts";
+import { LIVE_CHANNEL } from "#lib/server/bus/channels.ts";
 
 /**
  * Cross-conversation liveness feed. Reports the user's own running generations —
@@ -18,7 +20,7 @@ import { sseResponse } from "#lib/server/sse.ts";
  * holds the feed open: its resume happens server-side with no client action, so
  * only a live feed can ever report it.
  */
-const TICK_MS = 2_000;
+// Valkey down or unset: sweep every 2 s; with it up a doorbell wakes the sweep and 10 s is the safety poll.
 const MAX_LIFETIME_MS = 5 * 60_000;
 // Release the connection once nothing is running; the client reopens on the next run.
 const IDLE_TICKS_BEFORE_CLOSE = 2;
@@ -147,10 +149,11 @@ export const GET: RequestHandler = async ({ locals, request, url }) => {
 				return idleTicks < IDLE_TICKS_BEFORE_CLOSE;
 			};
 
+			const bell = doorbellWaiter(LIVE_CHANNEL, sse);
 			try {
 				let alive = await tick();
 				while (alive && !sse.closed) {
-					await sse.sleep(TICK_MS);
+					await bell.wait(() => pollInterval("liveFeed"));
 					if (sse.closed) break;
 					alive = await tick();
 				}

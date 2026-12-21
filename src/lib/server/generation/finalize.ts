@@ -1,6 +1,7 @@
 import type { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
 import { logger } from "#lib/server/logger.ts";
+import { ringTurnState } from "#lib/server/bus/channels.ts";
 import { recordInterruptedCalls } from "#lib/server/textGeneration/utils/interruptedCalls.ts";
 
 export interface ActiveRun {
@@ -37,6 +38,7 @@ export async function markGenerationInterrupted(
 	// Lost the claim: the run completed or errored elsewhere first. Marking the message now
 	// would flag a finished answer as stopped, so leave it untouched.
 	if (claim.matchedCount === 0) return;
+	ringTurnState(run.conversationId, run.messageId);
 	await collections.conversations.updateOne(
 		{
 			_id: run.conversationId,
