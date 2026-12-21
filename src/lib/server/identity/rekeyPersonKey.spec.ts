@@ -22,7 +22,7 @@ vi.mock("#lib/server/schedules/grants.ts", async (original) => ({
 
 import { Database, collections, ready } from "#lib/server/database.ts";
 import { putBlob, findBlobs, removeBlobs } from "#lib/server/blobs/testing.ts";
-import { PERSON_KEY_MIGRATION_ID } from "#lib/types/PersonKeyMigration.ts";
+import { PERSON_KEY_MIGRATION_ID, type PersonKeyMigration } from "#lib/types/PersonKeyMigration.ts";
 import { USER_KEYED_COLLECTIONS } from "./userKeyedCollections";
 import { PERSON_KEY_PLAN, personKeyTargets, type RekeyTarget } from "./personKeyPlan";
 import { rekeyUser, runPersonKeyMigration } from "./rekeyPersonKey";
@@ -393,7 +393,7 @@ describe("a crash midway, and the resume", () => {
 
 		const failed = (await collections.personKeyMigration.findOne({
 			_id: PERSON_KEY_MIGRATION_ID,
-		}))!;
+		})) as PersonKeyMigration;
 		expect(failed.state).toBe("failed");
 		expect(failed.targets[conv.id].state).toBe("running");
 		expect(failed.targets[conv.id].rewritten).toBe(4);
@@ -480,7 +480,6 @@ describe("running it again", () => {
 });
 
 const target = (id: string) => personKeyTargets().find((t) => t.id === id) as RekeyTarget;
-const idOf = (t: RekeyTarget, row: Document) => row._id;
 
 describe("a collision on a unique index is a merge, by the collection's own rule", () => {
 	/** Collections that keep the new-key row and drop the old-key one, with the unique tuple the two share. */
@@ -784,7 +783,7 @@ describe("a deployment without a gateway", () => {
 
 describe("registered with the runner", () => {
 	it("is the last migration, runs every start, and keeps its own record", async () => {
-		const { migrations } = await import("#lib/migrations/routines");
+		const { migrations } = await import("#lib/migrations/routines/index.ts");
 		const last = migrations[migrations.length - 1];
 		expect(last.runEveryTime).toBe(true);
 		expect(last.down).toBeUndefined(); // forward only: rollback is the backup
@@ -794,7 +793,7 @@ describe("registered with the runner", () => {
 		const { PERSON_KEY_MIGRATION_ENABLED, personKeyMigrationEnabled } = await import("./personKey");
 		expect(PERSON_KEY_MIGRATION_ENABLED).toBe(false);
 		expect(personKeyMigrationEnabled()).toBe(false);
-		const { personKeyMigrationUp } = await import("#lib/migrations/routines/rekeyPersonKey");
+		const { personKeyMigrationUp } = await import("#lib/migrations/routines/rekeyPersonKey.ts");
 		const tag = await seedRow(target("conversations:userId"), cast.a);
 		expect(await personKeyMigrationUp()).toBe(true);
 		expect(await collections.personKeyMigration.countDocuments({})).toBe(0);
@@ -807,8 +806,8 @@ describe("registered with the runner", () => {
 
 	it("when enabled, a start after a failed one resumes from the record, though the runner has a failure row for it", async () => {
 		const { setPersonKeyMigrationEnabledForTests } = await import("./personKey");
-		const { checkAndRunMigrations } = await import("#lib/migrations/migrations");
-		const { MIGRATION_PERSON_KEY } = await import("#lib/migrations/routines/rekeyPersonKey");
+		const { checkAndRunMigrations } = await import("#lib/migrations/migrations.ts");
+		const { MIGRATION_PERSON_KEY } = await import("#lib/migrations/routines/rekeyPersonKey.ts");
 		const conv = target("conversations:userId");
 		const tag = await seedRow(conv, cast.a);
 		try {

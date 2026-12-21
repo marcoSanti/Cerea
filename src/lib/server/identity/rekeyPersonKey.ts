@@ -173,10 +173,12 @@ async function resolveCollision(
 		return "merged";
 	}
 	if (t.collision === "rename") {
+		const rename = t.rename;
+		if (!rename) throw new Error(`person key: ${t.id} has a rename rule and no rename`);
 		for (let attempt = 0; ; attempt++) {
 			try {
 				return outcome(
-					await rewrite(attempt === 0 ? {} : t.rename!(row, attempt)),
+					await rewrite(attempt === 0 ? {} : rename(row, attempt)),
 					attempt === 0 ? "rewritten" : "merged"
 				);
 			} catch (err) {
