@@ -68,6 +68,8 @@ export interface ArtifactListScope {
 	projectId: ObjectId | null;
 	/** The signed-in user, who owns agent artifacts (a session with no account has none). */
 	userId?: ObjectId;
+	/** The user may use code agents (the same gate as the copies' download route): without it no agent files are listed. */
+	agents?: boolean;
 }
 
 const fold = (text: string) =>
@@ -246,10 +248,37 @@ async function textItems(scope: ArtifactListScope): Promise<ArtifactListItem[]> 
  * (`agentSessionChats`) and otherwise to the chats in no project; an archived chat's are left out
  * like its other files. Names the computer and the session.
  */
+interface AgentRow {
+	_id: ObjectId;
+	path: string;
+	scope: { deviceId: string; sessionId: string };
+	provenance: { kind: string; workspaceId?: string };
+	versionCount: number;
+	latest: { sha256: string; size: number; mime: string; at: Date } | null;
+}
+
 async function agentItems(scope: ArtifactListScope): Promise<ArtifactListItem[]> {
-	if (!scope.userId) return [];
+	if (!scope.userId || !scope.agents) return [];
+	// Only what a row of the list shows: the path, scope, provenance, the latest version's digest,
+	// size, type and date, and how many versions there are (never the versions themselves).
 	const rows = await collections.fileRegistry
-		.find({ userId: scope.userId, "scope.kind": "agentSession" })
+		.aggregate<AgentRow>([
+			{ $match: { userId: scope.userId, "scope.kind": "agentSession" } },
+			{
+				$project: {
+					path: 1,
+					scope: 1,
+					provenance: 1,
+					versionCount: { $size: "$versions" },
+					latest: {
+						$let: {
+							vars: { v: { $arrayElemAt: ["$versions", -1] } },
+							in: { sha256: "$$v.sha256", size: "$$v.size", mime: "$$v.mime", at: "$$v.at" },
+						},
+					},
+				},
+			},
+		])
 		.toArray();
 	if (rows.length === 0) return [];
 	const links = await collections.agentSessionChats
@@ -291,11 +320,12 @@ async function agentItems(scope: ArtifactListScope): Promise<ArtifactListItem[]>
 	const machineOf = new Map(devices.map((d) => [String(d._id), d.name]));
 	const items: ArtifactListItem[] = [];
 	for (const row of rows) {
-		const latest = row.versions.at(-1);
-		if (!latest) continue;
+		const latest = row.latest;
+		if (!latest?.sha256) continue;
 		const link = linkOf.get(`${row.scope.deviceId}:${row.scope.sessionId}`);
 		const chat = link ? chatOf.get(String(link.conversationId)) : undefined;
-		// A chat that is not the caller's, or archived, does not place the session: it is then in no project.
+		// A chat that is not the caller's does not place the session: it is then in no project. The
+		// sessions of an archived chat are left out, like that chat's other files.
 		const projectId = chat && !chat.archivedAt ? (chat.projectId ?? null) : null;
 		if (chat?.archivedAt) continue;
 		if ((projectId?.toString() ?? null) !== (scope.projectId?.toString() ?? null)) continue;
@@ -304,8 +334,8 @@ async function agentItems(scope: ArtifactListScope): Promise<ArtifactListItem[]>
 			name: row.path.split("/").pop() ?? row.path,
 			identifier: row.path,
 			type: latest.mime,
-			version: row.versions.length,
-			versionCount: row.versions.length,
+			version: row.versionCount,
+			versionCount: row.versionCount,
 			conversationId: chat ? String(chat._id) : "",
 			conversationTitle: chat?.title ?? "",
 			at: latest.at.toISOString(),
@@ -314,7 +344,7 @@ async function agentItems(scope: ArtifactListScope): Promise<ArtifactListItem[]>
 			agent: {
 				fileId: row._id.toHexString(),
 				deviceId: row.scope.deviceId,
-				workspaceId: row.provenance.kind === "machine" ? row.provenance.workspaceId : "",
+				workspaceId: row.provenance.workspaceId ?? "",
 				sessionId: row.scope.sessionId,
 				machine: machineOf.get(row.scope.deviceId) ?? "",
 				sessionTitle: link?.title ?? "",

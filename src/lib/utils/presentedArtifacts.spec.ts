@@ -85,6 +85,24 @@ describe("the registry of what an agent showed", () => {
 		expect(reg.byMessageOp.get(presentedCardKey("call_2"))?.version).toBe(2);
 	});
 
+	it("opens a show of the same bytes on the version that stands for it", () => {
+		const artifact: AgentArtifact = {
+			id: "f1",
+			path: "out/a.md",
+			versions: [
+				version("a1", { callIds: ["call_1", "call_3"] }),
+				version("b2", { callId: "call_2", shownRevision: "r2", revision: "r2" }),
+			],
+		};
+		const reg = buildPresentedRegistry(
+			[shown({ callId: "call_1", revision: "r1" }), shown(), shown({ callId: "call_3" })],
+			{ "out/a.md": { state: "ok", revision: "r2", text: "now" } },
+			kept(artifact)
+		);
+		expect(reg.byMessageOp.get(presentedCardKey("call_3"))?.version).toBe(1);
+		expect(reg.byMessageOp.get(presentedCardKey("call_2"))?.version).toBe(2);
+	});
+
 	it("says a copy changed since it was shown, and is complete only once its text is read", () => {
 		const artifact: AgentArtifact = {
 			id: "f1",

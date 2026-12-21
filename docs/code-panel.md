@@ -583,12 +583,14 @@ What to know:
   current file after the copies. If the file is gone and there is no copy, the
   card says "No longer on the computer" and does not open; a file card says
   the same instead of offering Download.
-- **When the copies go.** When you delete the session in Cerea; when the session
-  has been missing from its computer's list for 7 days while the computer was
-  online and the list was complete, and the computer says it no longer knows
-  it (an archived session is not deleted); when the computer is removed or
-  unpaired; and with your account. Sharing and editing a copy are not available
-  yet.
+- **When the copies go.** When you delete or archive the session in Cerea (the
+  computer's archive removes the session like a delete does); about a week after
+  a session disappears from a computer that is online (the computer's list must
+  be complete, and the computer must say it no longer knows the session); when
+  the computer is removed or unpaired (a computer that was signed out because
+  the account was disabled loses its copies at the next daily clean-up); and
+  with your account. Secret files are never copied. Sharing and editing a copy
+  are not available yet.
 - **Limits:** pages, drawings, reports, tables, diagrams, components, source files and decks up to 2 MiB; images up to 8 MiB;
   other files as for Download. Only a file **inside the session's workspace** can
   be shown: a path that leaves it, a link out of it, a secret on the machine's

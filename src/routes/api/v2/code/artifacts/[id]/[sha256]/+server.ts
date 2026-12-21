@@ -24,7 +24,7 @@ export const GET: RequestHandler = async ({ locals, params, url }) => {
 	if (!ObjectId.isValid(params.id) || !SHA256_HEX.test(params.sha256)) error(404, "No such file.");
 	const file = await getFile(locals.user._id, new ObjectId(params.id));
 	const version = file?.versions.find((v) => v.sha256 === params.sha256);
-	if (!file || !version) error(404, "No such file.");
+	if (!file || !version || file.scope.kind !== "agentSession") error(404, "No such file.");
 	let sha256 = version.sha256;
 	let name = file.path.split("/").pop() ?? "download";
 	const rel = url.searchParams.get("file");

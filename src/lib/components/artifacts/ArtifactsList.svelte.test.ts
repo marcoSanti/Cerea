@@ -136,7 +136,7 @@ describe("ArtifactsList", () => {
 			"fetch",
 			vi.fn(async (input: RequestInfo | URL) => {
 				asked.push(new URL(String(input), "http://localhost"));
-				return Response.json({ deleted: 1 });
+				return Response.json({ deleted: 1, kept: ["b".repeat(64)] });
 			})
 		);
 		const menu = document.body.querySelector('button[aria-label*="report.html"]') as HTMLElement;

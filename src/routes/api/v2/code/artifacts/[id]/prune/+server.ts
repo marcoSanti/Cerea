@@ -14,14 +14,18 @@ export const POST: RequestHandler = async ({ locals, params }) => {
 	if (!ObjectId.isValid(params.id)) error(404, "No such artifact.");
 	const id = new ObjectId(params.id);
 	const file = await getFile(locals.user._id, id);
-	if (!file) error(404, "No such artifact.");
+	// Only agent copies are pruned here (other scopes have their own routes).
+	if (!file || file.scope.kind !== "agentSession") error(404, "No such artifact.");
 	const latest = file.versions.at(-1);
 	const older = file.versions.filter((v) => v.sha256 !== latest?.sha256);
-	if (!latest || older.length === 0) return json({ deleted: 0 });
+	const keptNow = file.versions.map((v) => v.sha256);
+	if (!latest || older.length === 0) return json({ deleted: 0, kept: keptNow });
 	await deleteVersions(
 		locals.user._id,
 		id,
 		older.map((v) => v.sha256)
 	);
-	return json({ deleted: older.length });
+	// What was kept, as the server holds it now: the client keeps exactly these.
+	const after = await getFile(locals.user._id, id);
+	return json({ deleted: older.length, kept: (after?.versions ?? []).map((v) => v.sha256) });
 };

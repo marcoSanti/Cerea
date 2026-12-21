@@ -12,6 +12,7 @@
 	import { isInlineRasterImage } from "#lib/utils/filePreview.ts";
 	import { presentedIdentifier } from "#lib/utils/presentedArtifacts.ts";
 	import { getArtifactsContext } from "#lib/utils/artifactsContext.ts";
+	import { callIdsOf } from "#lib/utils/agentCopy.ts";
 	import { agentVersionUrl } from "#lib/utils/agentArtifactsApi.ts";
 
 	/**
@@ -36,9 +37,10 @@
 	const ctx = getArtifactsContext();
 	// What Cerea kept (ADR 0150 item 3): a file card's copy, made for this call when there is one.
 	let copy = $derived(store.copies[presented.path]);
-	let copied = $derived(
-		copy?.versions.find((v) => v.callId === presented.callId) ?? copy?.versions.at(-1)
-	);
+	let own = $derived(copy?.versions.find((v) => callIdsOf(v).includes(presented.callId)));
+	let copied = $derived(own ?? copy?.versions.at(-1));
+	// Download falls back to the newest copy when none was made for this show: say so.
+	let otherCopy = $derived(!artifactKind && copied !== undefined && own === undefined);
 	// The first open of a file keeps it in Cerea, then opens it in the chat's file view.
 	async function openFile() {
 		await store.openCopy(presented);
@@ -81,6 +83,14 @@
 			data-testid="agent-presented-not-kept"
 		>
 			{m["code.present.not_kept"]()}
+		</p>
+	{/if}
+	{#if otherCopy}
+		<p
+			class="-mt-1 mb-1 max-w-md px-1 text-xs text-ink-muted"
+			data-testid="agent-presented-other-copy"
+		>
+			{m["code.present.other_copy"]()}
 		</p>
 	{/if}
 	{#if presented.note}

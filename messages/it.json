@@ -1504,6 +1504,7 @@
 	"code.present.unavailable": "Questo file non è più sul computer.",
 	"code.present.author": "Agente su {computer}",
 	"code.present.not_kept": "Non è stata conservata una copia, quindi questo file si apre dal computer.",
+	"code.present.other_copy": "Questa è la copia conservata per un'altra volta in cui l'agente ha mostrato questo file.",
 	"chat.artifact.card.unmatched": "Questa modifica non è stata associata a nessun file",
 	"chat.artifact.card.updated": "Aggiornato",
 	"chat.artifact.card.you_edited": "Hai modificato · v{version}",

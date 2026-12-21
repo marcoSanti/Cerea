@@ -68,8 +68,10 @@ Two things the gateway does on the way:
   working tree and the agent's session live on your machine and are not stored
   here, with one exception: when an agent **shows you a file** and you open it,
   the chat keeps a copy of that file (and, for a web page, the files it loads) so
-  it opens again with the computer offline. Secret files are never copied. The
-  copies go when you delete the session, remove the computer or delete your account.
+  it opens again with the computer offline. Secret files are never copied.
+  Copies are deleted when you delete or archive the session in Cerea; about a
+  week after a session disappears from a computer that is online; when the
+  computer is removed or unpaired; and with your account.
 
 ### Reading a URL, and reading a document
 

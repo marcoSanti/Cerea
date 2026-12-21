@@ -10,6 +10,7 @@ import {
 	presentedName,
 	type PresentedFile,
 } from "#lib/utils/presentedFile.ts";
+import { callIdsOf } from "#lib/utils/agentCopy.ts";
 import type { NotLoaded } from "#lib/utils/pageBundle.ts";
 import type { AgentArtifact } from "#lib/utils/agentArtifactsApi.ts";
 import type { FileArtifact, FileArtifactRegistry } from "#lib/utils/fileArtifacts.ts";
@@ -166,7 +167,7 @@ export function buildPresentedRegistry(
 		const versions = registry.artifacts.get(presentedIdentifier(p.path))?.versions ?? [];
 		const copy = kept?.copies[p.path];
 		// The copy made for this call, else the newest version.
-		const own = copy?.versions.findIndex((v) => v.callId === p.callId) ?? -1;
+		const own = copy?.versions.findIndex((v) => callIdsOf(v).includes(p.callId)) ?? -1;
 		registry.byMessageOp.set(presentedCardKey(p.callId), {
 			identifier: presentedIdentifier(p.path),
 			version: own >= 0 ? own + 1 : versions.length || 1,

@@ -93,7 +93,9 @@ parts, not a new chunk protocol. Nothing existing was moved onto them yet (later
 - **Endpoint headers.** Downloads carry `Content-Disposition: attachment` and
   `Content-Security-Policy: sandbox`; the tus server's CORS allows only `PUBLIC_ORIGIN`'s origin,
   never `*`. A device's tickets are deleted when it is unpaired, removed or revoked
-  (`revokeDeviceTickets`, called with the file cleanup from `onDeviceRemoved`). `StagingStore.write`
+  (`revokeDeviceTickets`). The kept files go with them on unpair or removal (`onDeviceRemoved`),
+  not on revoke: a revoked machine only loses its tickets at once, and its files go with the
+  daily sweep. `StagingStore.write`
   needs `upload.status` `"open"`.
 - **Copies are gated.** `copyToMachine` needs `codeFileWriteEnabled()` and the machine's
   `fileTransfer` capability before a ticket is minted; `copyFromMachine` needs the capability.
@@ -105,15 +107,18 @@ For agent artifacts (the registry API a caller may rely on):
   Manifest digests count as references everywhere a version's `sha256` does (release, sweep, merge,
   the `versions.files.sha256` index). Two versions with the same main file and different manifests
   are different versions.
-- `FileVersion.revision` / `shownRevision` / `callId`: per-version provenance (the machine's
-  revision when read, the revision the agent showed, the `show_user` call).
+- `FileVersion.revision` / `shownRevision` / `callId` / `callIds`: per-version provenance (the
+  machine's revision when read, the revision the agent showed, the `show_user` call that made it).
+  `callIds` is every show the version stands for (bounded to 50, `utils/agentCopy.ts`): a show of
+  the same bytes as the latest version adds its call to it instead of a version, and a version that
+  replaces one of its turn keeps the replaced one's. Cards and `existingCopy` match on `callIds`.
 - `scopeUsage(userId, scope)` → `{copies, bytes}`; `reserveScopeUsage(userId, scope, want, limits)`
   (one conditional update, so concurrent copies cannot both pass a cap) and `releaseScopeUsage` when
   the copy fails. A cumulative counter (collection `fileScopeUsage`): deleting a copy does not hand
   the budget back. The caller's policy (200 copies / 250 MiB per session) is the `limits` it passes.
 - `deleteScope(userId, scope)` and `deleteDeviceScopes(userId, deviceId)` (index
-  `{userId, "scope.deviceId"}`): rows, blobs and counters. Machine unpair / removal / revoke call
-  `onDeviceRemoved` (`transfer/deviceRemoval.ts`).
+  `{userId, "scope.deviceId"}`): rows, blobs, counters and the sweep's clock. Machine unpair /
+  removal call `onDeviceRemoved` (`transfer/deviceRemoval.ts`).
 - `copyToMachine` registers nothing. A caller that wants a user version after it registers one with
   `registerVersion` (author `"user"`) and `answer.entry.revision` as the version's `revision`.
 
@@ -122,6 +127,12 @@ For agent artifacts (the registry API a caller may rely on):
 `transfer/agentArtifacts.ts` is the policy over the engine; the routes are under
 `src/routes/api/v2/code/artifacts/`. Rules a change must keep:
 
+- **The browser is trusted for names only.** `POST /api/v2/code/artifacts` takes the session,
+  workspace, path and `show_user` call; `copyVerifiedShow` confirms on the machine
+  (`session.get`, then `session.sync` and a few `session.history` pages, bounded) that the call is a
+  completed `show_user` of that session and workspace that showed that path, and takes the kind,
+  `shownRevision` and `turn` from that tool part. A show it cannot find is refused (404). A copy
+  already made for the call needs no machine. A secret path is never copied.
 - **When.** `copyShownFile` runs when the user first opens a shown file's card or panel (the
   browser's `PresentedFilesStore.openCopy`), never at show time. It is the user's own session that
   asks; no ticket is minted to a browser. `files.push` is still the only way bytes arrive.
@@ -141,10 +152,14 @@ For agent artifacts (the registry API a caller may rely on):
   owner-only, always `attachment`, CSP `sandbox`, `nosniff`, typed `application/octet-stream`: the
   registry's `mime` is a label, never a licence to render. Previews fetch the bytes and render in
   the chat's own sandboxed views.
-- **Deleting.** The session deleted through Cerea (`DELETE v1/agents/:id`) calls `deleteScope`; a
-  removed, unpaired or revoked machine calls `onDeviceRemoved`; erasure is
-  `userKeyedCollections`. The sweep (`agentSessionSweep.ts`, part of the daily orphan sweep) marks a
-  session missing from an online machine's complete `session.list` (`missingSince` on the scope's
-  usage row, cleared when it is listed again), and after 7 days asks `session.get`: only
-  `not_found` deletes, so an archived session, or one a cut listing left out, is kept. An offline
-  machine or a failed listing changes nothing.
+- **Deleting.** The session deleted or archived through Cerea (`DELETE v1/agents/:id`,
+  `POST v1/agents/:id/archive`) calls `deleteScope`: galopin's `session.archive` runs the same
+  handler as `session.delete`, so an archived session is gone from the computer too. A removed or
+  unpaired machine calls `onDeviceRemoved`; erasure is `userKeyedCollections`. The sweep
+  (`agentSessionSweep.ts`, part of the daily orphan sweep) covers every scope that holds copies
+  (`listAgentScopes` reads the registry's scopes, not the usage counters). A scope whose machine
+  row is gone or revoked is deleted at once (`deleteDeviceScopes`). A session missing from an
+  online machine's complete `session.list` is marked (`agentScopeMissing`, its own small
+  collection, cleared when it is listed again), and after 7 days asks `session.get`: only
+  `not_found` deletes, so a session a cut listing left out is kept. An offline machine or a failed
+  listing changes nothing.

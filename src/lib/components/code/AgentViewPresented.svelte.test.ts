@@ -583,7 +583,7 @@ function stubCerea() {
 			const { pathname } = new URL(url, "http://localhost");
 			if (init?.method === "POST" && pathname.endsWith("/prune")) {
 				cerea.prunes.push(pathname);
-				return Response.json({ deleted: 1 });
+				return Response.json({ deleted: 1, kept: [SHA2] });
 			}
 			if (init?.method === "POST") {
 				cerea.posts.push(JSON.parse(String(init.body)));
@@ -612,6 +612,7 @@ function copyOf(
 	versions: Array<{
 		sha256: string;
 		callId?: string;
+		callIds?: string[];
 		revision?: string;
 		shownRevision?: string;
 		changedSinceShown?: boolean;
@@ -653,11 +654,12 @@ describe("a copy in Cerea of what the agent showed (ADR 0150 item 3)", () => {
 			workspaceId: "w1",
 			sessionId: "a1",
 			path: "out/report.html",
-			kind: "html",
-			shownRevision: "r1",
 			callId: "call_1",
-			turn: "a1",
 		});
+		// the kind, the revision shown and the turn are the server's to read, not the browser's
+		expect(cerea.posts[0]).not.toHaveProperty("kind");
+		expect(cerea.posts[0]).not.toHaveProperty("shownRevision");
+		expect(cerea.posts[0]).not.toHaveProperty("turn");
 		// the panel then reads the copy back from Cerea
 		const frame = screen.getByTitle("File preview").element() as HTMLIFrameElement;
 		await vi.waitFor(() =>
@@ -792,8 +794,49 @@ describe("a copy in Cerea of what the agent showed (ADR 0150 item 3)", () => {
 		expect(cerea.posts).toEqual([]);
 		await press(screen.getByRole("button", { name: "Open memo.docx" }));
 		await vi.waitFor(() => expect(cerea.posts).toHaveLength(1));
-		expect(cerea.posts[0]).toMatchObject({ path: "out/memo.docx", kind: "file" });
+		expect(cerea.posts[0]).toMatchObject({ path: "out/memo.docx" });
 		await expect.element(screen.getByTestId("file-artifact-view")).toBeVisible();
 		await vi.waitFor(() => expect(cerea.served.some((u) => u.startsWith(`f1/${SHA1}`))).toBe(true));
+	});
+
+	it("says Download is a copy kept for another show when this show has none", async () => {
+		stubCerea();
+		fake.files = { "out/memo.docx": { revision: "w1", size: 10 } };
+		cerea.list = [
+			copyOf("out/memo.docx", [
+				{ sha256: SHA1, callId: "call_0", shownRevision: "w0", revision: "w0" },
+			]),
+		];
+		const screen = await mount();
+		await arrive(
+			presentedFrames({
+				path: "out/memo.docx",
+				kind: "file",
+				title: "Memo",
+				revision: "w1",
+				size: 10,
+			})
+		);
+		await expect.element(screen.getByTestId("agent-presented-other-copy")).toBeVisible();
+	});
+
+	it("says nothing of the sort when the copy stands for this show (even shown again with the same bytes)", async () => {
+		stubCerea();
+		fake.files = { "out/memo.docx": { revision: "w1", size: 10 } };
+		cerea.list = [
+			copyOf("out/memo.docx", [{ sha256: SHA1, callId: "call_0", callIds: ["call_0", "call_1"] }]),
+		];
+		const screen = await mount();
+		await arrive(
+			presentedFrames({
+				path: "out/memo.docx",
+				kind: "file",
+				title: "Memo",
+				revision: "w1",
+				size: 10,
+			})
+		);
+		await expect.element(screen.getByRole("button", { name: "Open memo.docx" })).toBeVisible();
+		expect(screen.getByTestId("agent-presented-other-copy").elements()).toHaveLength(0);
 	});
 });

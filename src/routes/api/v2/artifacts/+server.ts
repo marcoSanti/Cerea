@@ -12,6 +12,7 @@ import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
 import { authCondition } from "#lib/server/auth.ts";
 import { listArtifacts } from "#lib/server/artifactsList.ts";
+import { codeAgentsAllowedFor, codeAgentsEnabled } from "#lib/server/codeEnabled.ts";
 import { projectAccess, viewerPrincipals } from "#lib/server/projects.ts";
 import { CONV_NUM_PER_PAGE, MAX_TITLE_QUERY_LENGTH } from "#lib/constants/pagination.ts";
 
@@ -33,6 +34,8 @@ export const GET: RequestHandler = async ({ locals, url }) => {
 			owner: authCondition(locals),
 			projectId,
 			...(locals.user ? { userId: locals.user._id } : {}),
+			// The files of agent sessions follow the same gate as their download route.
+			agents: Boolean(locals.user) && codeAgentsEnabled() && (await codeAgentsAllowedFor(locals)),
 		},
 		{
 			q: (url.searchParams.get("q") ?? "").slice(0, MAX_TITLE_QUERY_LENGTH),

@@ -1,5 +1,16 @@
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
+
+const agents = vi.hoisted(() => ({ on: true }));
+vi.mock("#lib/server/config.ts", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("#lib/server/config.ts")>();
+	return {
+		...actual,
+		config: new Proxy(actual.config, {
+			get: (t, k) => (k === "CODE_AGENTS_ENABLED" ? String(agents.on) : Reflect.get(t, k)),
+		}),
+	};
+});
 
 import { collections, ready } from "#lib/server/database.ts";
 import {
@@ -349,6 +360,19 @@ describe("GET /api/v2/artifacts: files an agent showed (ADR 0150 item 3)", () =>
 		const bItem = body.data.find((i: { name: string }) => i.name === "b.html");
 		expect(bItem.conversationId).toBe("");
 		expect(bItem.agent.sessionTitle).toBe("");
+	});
+
+	it("lists none when coding agents are off here, like the download route", async () => {
+		const { owner } = await setup();
+		await pairDevice(owner.user._id);
+		await kept(owner.user._id, "out/a.html");
+		expect((await (await list(owner.locals, "project=none")).json()).data).toHaveLength(1);
+		agents.on = false;
+		try {
+			expect((await (await list(owner.locals, "project=none")).json()).data).toEqual([]);
+		} finally {
+			agents.on = true;
+		}
 	});
 
 	it("is the caller's own: another user, and a colleague in a shared project, see none", async () => {

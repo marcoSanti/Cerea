@@ -1562,6 +1562,7 @@
 	"code.present.unavailable": "[Ťȟíś ƒíľé íś ńó ľóńǧéŕ óń ťȟé ćóḿþúťéŕ.]",
 	"code.present.author": "[Áǧéńť óń {computer}]",
 	"code.present.not_kept": "[Ńó ćóþý ŵáś ķéþť, śó ťȟíś ƒíľé óþéńś ƒŕóḿ ťȟé ćóḿþúťéŕ.]",
+	"code.present.other_copy": "[Ťȟíś íś ťȟé ćóþý ķéþť ƒóŕ áńóťȟéŕ ťíḿé ťȟé áǧéńť śȟóŵéď ťȟíś ƒíľé.]",
 	"chat.artifact.card.unmatched": "[Ťȟíś ćȟáńǧé ćóúľďń'ť ƀé ḿáťćȟéď ťó á ƒíľé]",
 	"chat.artifact.card.updated": "[Úþďáťéď]",
 	"chat.artifact.card.you_edited": "[Ýóú éďíťéď · ǚ{version}]",
