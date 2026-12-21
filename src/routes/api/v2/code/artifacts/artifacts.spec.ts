@@ -23,6 +23,23 @@ vi.mock("#lib/server/config.ts", async (importOriginal) => {
 	};
 });
 
+const world = vi.hoisted(() => ({
+	link: {} as Record<string, ((...args: never[]) => unknown) | undefined>,
+}));
+vi.mock("#lib/server/code/machines.ts", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("#lib/server/code/machines.ts")>();
+	return {
+		...actual,
+		// The computer the route asks, replaced by what each test says it answers.
+		MachineLink: class {
+			constructor() {
+				return new Proxy(this, { get: (_t, k) => world.link[k as string] });
+			}
+		},
+	};
+});
+
+import { OpError } from "#lib/types/machineProtocol.ts";
 import { collections, ready } from "#lib/server/database.ts";
 import { putContentBlob } from "#lib/server/blobs/contentAddressed.ts";
 import { countBlobs, removeBlobs } from "#lib/server/blobs/testing.ts";
@@ -42,6 +59,7 @@ beforeAll(async () => {
 	await collections.blobStore.ensureIndexes();
 });
 afterEach(async () => {
+	world.link = {};
 	await removeBlobs();
 	await collections.fileRegistry.deleteMany({});
 	await collections.fileScopeUsage.deleteMany({});
@@ -169,6 +187,19 @@ describe("serving a copy", () => {
 		await expect(serve(bob, id, sha("x"))).rejects.toMatchObject({ status: 404 });
 	});
 
+	it("serves and prunes only agent copies, not a file of another scope kind", async () => {
+		const row = await keep(alice, "out/a.html", [{ body: "x" }, { body: "y" }]);
+		await collections.fileRegistry.updateOne({ _id: row._id }, {
+			$set: { "scope.kind": "conversation", scopeKey: "conversation:c1" },
+		} as never);
+		const id = row._id.toHexString();
+		await expect(serve(alice, id, sha("x"))).rejects.toMatchObject({ status: 404 });
+		await expect(
+			Promise.resolve(PRUNE({ locals: locals(alice), params: { id } } as never))
+		).rejects.toMatchObject({ status: 404 });
+		expect((await collections.fileRegistry.findOne({ _id: row._id }))?.versions).toHaveLength(2);
+	});
+
 	it("takes only digests the file holds, and ids that are ids", async () => {
 		const row = await keep(alice, "out/a.html", [{ body: "x" }]);
 		await expect(serve(alice, row._id.toHexString(), sha("other"))).rejects.toMatchObject({
@@ -222,11 +253,14 @@ describe("delete older versions", () => {
 		]);
 		expect(await countBlobs()).toBe(3);
 		const res = await prune(alice, row._id.toHexString());
-		expect(await res.json()).toEqual({ deleted: 2 });
+		expect(await res.json()).toEqual({ deleted: 2, kept: [sha("three")] });
 		const after = await collections.fileRegistry.findOne({ _id: row._id });
 		expect(after?.versions.map((v) => v.sha256)).toEqual([sha("three")]);
 		expect(await countBlobs()).toBe(1);
-		expect(await (await prune(alice, row._id.toHexString())).json()).toEqual({ deleted: 0 });
+		expect(await (await prune(alice, row._id.toHexString())).json()).toEqual({
+			deleted: 0,
+			kept: [sha("three")],
+		});
 	});
 
 	it("is the owner's alone", async () => {
@@ -261,15 +295,46 @@ describe("POST: copy a shown file", () => {
 			} as never)
 		);
 
-	it("refuses what is not a plain relative path, a known kind, or the caller's own computer", async () => {
+	/** A computer that has session `s1` in workspace `w1` and a transcript with these messages. */
+	const computer = (messages: unknown[], over: { workspaceId?: string; known?: boolean } = {}) => {
+		world.link = {
+			sessionGet: async ({ sessionId }: { sessionId: string }) => {
+				if (over.known === false || sessionId !== "s1")
+					throw new OpError("not_found", "no such session");
+				return { session: { workspaceId: over.workspaceId ?? "w1" } };
+			},
+			sessionSync: async () => ({
+				epoch: "e",
+				seq: 1,
+				snapshot: { messages, permissions: [], status: "idle", usage: null, todos: [] },
+			}),
+		} as never;
+	};
+	const shown = (callId: string, path: string, kind = "html") => ({
+		message: { id: "m1", role: "assistant" },
+		parts: [
+			{
+				type: "tool",
+				id: "p1",
+				messageId: "m1",
+				role: "assistant",
+				callId,
+				tool: "show_user",
+				status: "completed",
+				input: {},
+				presented: { path, kind, size: 5, revision: "r1" },
+			},
+		],
+	});
+
+	it("refuses what is not a plain relative path, or the caller's own computer", async () => {
 		await pair();
 		for (const bad of [
 			{ path: "/etc/passwd" },
 			{ path: "../x" },
 			{ path: "a//b" },
 			{ path: "a\\b" },
-			{ kind: "script" },
-			{ shownRevision: "" },
+			{ callId: "" },
 			{ sources: "x" },
 		]) {
 			await expect(post(alice, body(bad))).rejects.toMatchObject({ status: 400 });
@@ -280,11 +345,42 @@ describe("POST: copy a shown file", () => {
 
 	it("answers that the file stays a reference when the machine cannot be reached, keeping nothing", async () => {
 		await pair();
+		world.link = {
+			sessionGet: async () => {
+				throw new OpError("unavailable", "This machine is not connected.");
+			},
+		} as never;
 		const res = await post(alice, body());
 		expect(await res.json()).toEqual({ copied: false, reason: "unavailable" });
 		expect(await collections.fileRegistry.countDocuments({})).toBe(0);
-		expect(await collections.fileScopeUsage.countDocuments({})).toBe(1);
-		expect((await collections.fileScopeUsage.findOne({}))?.copies).toBe(0);
+		expect(await collections.fileScopeUsage.countDocuments({})).toBe(0);
+	});
+
+	it("refuses a file the computer's transcript does not show for that call, in that session", async () => {
+		await pair();
+		computer([shown("call_1", "out/a.html")]);
+		// a path that was never shown, a call that was never made, a made-up session, another workspace
+		for (const bad of [
+			{ path: "out/other.html" },
+			{ callId: "call_9" },
+			{ sessionId: "made-up" },
+			{ workspaceId: "w2" },
+		]) {
+			await expect(post(alice, body(bad))).rejects.toMatchObject({ status: 404 });
+		}
+		computer([shown("call_1", "out/a.html")], { known: false });
+		await expect(post(alice, body())).rejects.toMatchObject({ status: 404 });
+		expect(await collections.fileRegistry.countDocuments({})).toBe(0);
+		expect(await collections.fileScopeUsage.countDocuments({})).toBe(0);
+	});
+
+	it("takes the kind from the transcript, not from the request", async () => {
+		await pair();
+		// shown as a plain file: not a kind that is copied, whatever the request would say
+		computer([shown("call_1", "out/data.zip", "file")]);
+		expect(
+			await (await post(alice, { ...body({ path: "out/data.zip" }), kind: "html" })).json()
+		).toEqual({ copied: false, reason: "unsupported" });
 	});
 
 	it("keeps no copy when the machine's files policy is off", async () => {
@@ -295,9 +391,10 @@ describe("POST: copy a shown file", () => {
 		});
 	});
 
-	it("says a file that is not copied is not, without asking the machine", async () => {
+	it("says a shown file that is not a kind that is copied is not", async () => {
 		await pair();
-		expect(await (await post(alice, body({ path: "out/data.zip", kind: "file" }))).json()).toEqual({
+		computer([shown("call_1", "out/data.zip", "file")]);
+		expect(await (await post(alice, body({ path: "out/data.zip" }))).json()).toEqual({
 			copied: false,
 			reason: "unsupported",
 		});

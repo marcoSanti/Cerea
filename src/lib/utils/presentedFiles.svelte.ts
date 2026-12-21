@@ -27,7 +27,7 @@ import {
 	type AgentArtifact,
 	type NotKeptReason,
 } from "#lib/utils/agentArtifactsApi.ts";
-import { copyClassOf, isPageKind } from "#lib/utils/agentCopy.ts";
+import { callIdsOf, copyClassOf, isPageKind } from "#lib/utils/agentCopy.ts";
 import {
 	artifactKindOfPresented,
 	PRESENTED_TEXT_MAX,
@@ -147,10 +147,11 @@ export class PresentedFilesStore {
 		if (!session || !this.copyable(p)) return;
 		await this.loadCopies();
 		const have = this.copies[p.path];
-		if (have?.versions.some((v) => v.callId === p.callId && v.shownRevision === p.revision)) return;
+		if (have?.versions.some((v) => callIdsOf(v).includes(p.callId))) return;
 		const state = this.live[p.path]?.state;
 		if (state === "gone" || state === "error") return;
-		const pending = this.#copying.get(p.path);
+		// Keyed by the show, not the path: opening a second show of the same file is its own copy.
+		const pending = this.#copying.get(p.callId);
 		if (pending) return pending;
 		const run = (async () => {
 			const sources = this.#sources.get(p.path);
@@ -159,10 +160,7 @@ export class PresentedFilesStore {
 				workspaceId: this.#workspaceId,
 				sessionId: session,
 				path: p.path,
-				kind: p.kind,
-				shownRevision: p.revision,
 				callId: p.callId,
-				...(p.turn ? { turn: p.turn } : {}),
 				...(isPageKind(p.path, p.kind) && sources?.length ? { sources } : {}),
 			}).catch(() => undefined);
 			if (!answer) return;
@@ -172,8 +170,8 @@ export class PresentedFilesStore {
 			} else if (answer.reason === "cap" || answer.reason === "too_large") {
 				this.notKept[p.path] = { callId: p.callId, reason: answer.reason };
 			}
-		})().finally(() => this.#copying.delete(p.path));
-		this.#copying.set(p.path, run);
+		})().finally(() => this.#copying.delete(p.callId));
+		this.#copying.set(p.callId, run);
 		return run;
 	}
 
@@ -243,9 +241,10 @@ export class PresentedFilesStore {
 	async deleteOlder(path: string): Promise<number> {
 		const artifact = this.copies[path];
 		if (!artifact) return 0;
-		const { deleted } = await pruneAgentArtifact(artifact.id);
-		const latest = artifact.versions.at(-1);
-		this.copies[path] = latest ? { ...artifact, versions: [latest] } : undefined;
+		const { deleted, kept } = await pruneAgentArtifact(artifact.id);
+		// Keep exactly what the server kept.
+		const left = artifact.versions.filter((v) => kept.includes(v.sha256));
+		this.copies[path] = left.length ? { ...artifact, versions: left } : undefined;
 		return deleted;
 	}
 

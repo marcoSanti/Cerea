@@ -17,6 +17,8 @@ export interface AgentArtifactVersion {
 	revision?: string;
 	shownRevision?: string;
 	callId?: string;
+	/** Every show this copy stands for. */
+	callIds?: string[];
 	/** The file was not at the shown revision when it was copied. */
 	changedSinceShown: boolean;
 	/** The files kept with a page, beside the main one. */
@@ -53,10 +55,8 @@ export interface CopyRequest {
 	workspaceId: string;
 	sessionId: string;
 	path: string;
-	kind: string;
-	shownRevision: string;
+	/** The `show_user` call: the server reads the kind, revision and turn from the computer's own record of it. */
 	callId: string;
-	turn?: string;
 	sources?: string[];
 }
 
@@ -75,8 +75,11 @@ export function agentVersionUrl(artifactId: string, sha256: string, file?: strin
 	return `${root()}/${artifactId}/${sha256}${file ? `?file=${encodeURIComponent(file)}` : ""}`;
 }
 
-export async function pruneAgentArtifact(artifactId: string): Promise<{ deleted: number }> {
+/** `kept`: the digests of the versions the server holds after the prune. */
+export async function pruneAgentArtifact(
+	artifactId: string
+): Promise<{ deleted: number; kept: string[] }> {
 	const res = await fetch(`${root()}/${artifactId}/prune`, { method: "POST" });
 	if (!res.ok) throw new Error(`HTTP ${res.status}`);
-	return (await res.json()) as { deleted: number };
+	return (await res.json()) as { deleted: number; kept: string[] };
 }
