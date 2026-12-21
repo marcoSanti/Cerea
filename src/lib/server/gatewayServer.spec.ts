@@ -85,7 +85,7 @@ describe("gateway calls and the request id", () => {
 		);
 		const init = (fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1];
 		const sent = new Headers(init.headers).get("x-request-id");
-		expect(sent).toMatch(/^req-5\.[0-9a-f]{6}$/);
+		expect(sent).toMatch(/^req-5\.[0-9a-f]{12}$/);
 		expect(failure).toMatchObject({
 			name: "GatewayCallFailed",
 			status: 429,
