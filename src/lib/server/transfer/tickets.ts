@@ -1,0 +1,154 @@
+/**
+ * Transfer tickets (ADR 0152): the only credential the transfer endpoint accepts.
+ *
+ * A ticket is short-lived, single-purpose and single-use. It is bound to a user, to the machine
+ * it was minted for (when one is involved), to a direction, to a maximum size and, for a download,
+ * to a blob's sha256. The secret travels in the `X-Transfer-Ticket` header, never in a URL, and is
+ * never logged; only its hash is stored. An upload ticket's public id (`id`) is also the id of
+ * the staged upload, so the ticket can only ever address its own upload.
+ *
+ * Minting is server-side only in step 1 (no HTTP route): the caller that needs a transfer (the
+ * agent-artifact copy) mints a ticket and hands the secret to the machine over the link.
+ */
+import { createHash, randomBytes } from "node:crypto";
+import { ObjectId } from "mongodb";
+
+import { collections } from "#lib/server/database.ts";
+import { findContentBlob, SHA256_HEX } from "#lib/server/blobs/contentAddressed.ts";
+import type { TransferDirection, TransferTicket } from "#lib/types/FileRegistry.ts";
+import { UPLOAD_MAX_FILE_BYTES } from "#lib/constants/transfer.ts";
+
+export const TICKET_HEADER = "x-transfer-ticket";
+export const MACHINE_HEADER = "x-transfer-machine";
+export const TICKET_PREFIX = "ctk_";
+export const TICKET_DEFAULT_TTL_MS = 15 * 60 * 1000;
+export const TICKET_MAX_TTL_MS = 60 * 60 * 1000;
+/** A machine pull is capped at 50 MiB (ADR 0152): above `files.write`'s 1 MiB, below a browser upload. */
+export const TICKET_MAX_BYTES = 50 * 1024 * 1024;
+
+export class TransferError extends Error {
+	constructor(
+		readonly status: number,
+		message: string
+	) {
+		super(message);
+		this.name = "TransferError";
+	}
+}
+
+export function hashSecret(secret: string): string {
+	return createHash("sha256").update(secret).digest("hex");
+}
+
+export interface MintedTicket {
+	/** The secret, shown once. */
+	ticket: string;
+	/** The ticket's public id; for an upload, the staged upload's id too. */
+	id: string;
+	expiresAt: Date;
+}
+
+interface MintBase {
+	userId: ObjectId;
+	deviceId?: string;
+	sessionId?: string;
+	ttlMs?: number;
+	now?: Date;
+}
+
+function clampTtl(ttlMs: number | undefined): number {
+	return Math.min(Math.max(ttlMs ?? TICKET_DEFAULT_TTL_MS, 1000), TICKET_MAX_TTL_MS);
+}
+
+async function insert(
+	row: Omit<TransferTicket, "tokenHash">,
+	secret: string
+): Promise<MintedTicket> {
+	await collections.transferTickets.insertOne({ ...row, tokenHash: hashSecret(secret) });
+	return { ticket: secret, id: row._id.toHexString(), expiresAt: row.expiresAt };
+}
+
+function newSecret(): string {
+	return TICKET_PREFIX + randomBytes(32).toString("base64url");
+}
+
+/** An upload ticket: one resumable upload of at most `maxSize` bytes. */
+export async function mintUploadTicket(
+	args: MintBase & { maxSize: number }
+): Promise<MintedTicket> {
+	const now = args.now ?? new Date();
+	const maxSize = Math.min(Math.floor(args.maxSize), UPLOAD_MAX_FILE_BYTES);
+	if (!(maxSize > 0)) throw new RangeError("maxSize must be positive");
+	return insert(
+		{
+			_id: new ObjectId(),
+			userId: args.userId,
+			direction: "upload",
+			...(args.deviceId ? { deviceId: args.deviceId } : {}),
+			...(args.sessionId ? { sessionId: args.sessionId } : {}),
+			maxSize,
+			createdAt: now,
+			expiresAt: new Date(now.getTime() + clampTtl(args.ttlMs)),
+		},
+		newSecret()
+	);
+}
+
+/** A download ticket for one of the owner's blobs, bound to its digest. Null when they hold no such blob. */
+export async function mintDownloadTicket(
+	args: MintBase & { sha256: string; mime?: string }
+): Promise<(MintedTicket & { size: number }) | null> {
+	if (!SHA256_HEX.test(args.sha256)) return null;
+	const blob = await findContentBlob(collections.blobStore, args.userId, args.sha256);
+	if (!blob) return null;
+	const now = args.now ?? new Date();
+	const minted = await insert(
+		{
+			_id: new ObjectId(),
+			userId: args.userId,
+			direction: "download",
+			...(args.deviceId ? { deviceId: args.deviceId } : {}),
+			...(args.sessionId ? { sessionId: args.sessionId } : {}),
+			maxSize: blob.length,
+			sha256: args.sha256,
+			size: blob.length,
+			...(args.mime ? { mime: args.mime } : {}),
+			createdAt: now,
+			expiresAt: new Date(now.getTime() + clampTtl(args.ttlMs)),
+		},
+		newSecret()
+	);
+	return { ...minted, size: blob.length };
+}
+
+/**
+ * The ticket a request presents, checked: it exists, has the direction, has not expired, has not
+ * been used up and (when it names a machine) is presented by that machine. A failure is a
+ * `TransferError` whose message never says which check failed beyond 401/403/410.
+ */
+export async function authenticateTicket(
+	headers: Headers,
+	direction: TransferDirection,
+	now: Date = new Date()
+): Promise<TransferTicket> {
+	const secret = headers.get(TICKET_HEADER);
+	if (!secret || !secret.startsWith(TICKET_PREFIX) || secret.length > 128) {
+		throw new TransferError(401, "A transfer ticket is required");
+	}
+	const ticket = await collections.transferTickets.findOne({ tokenHash: hashSecret(secret) });
+	if (!ticket || ticket.direction !== direction) throw new TransferError(401, "Invalid ticket");
+	if (ticket.expiresAt.getTime() <= now.getTime())
+		throw new TransferError(410, "The ticket expired");
+	if (ticket.consumedAt) throw new TransferError(410, "The ticket was already used");
+	if (ticket.deviceId && headers.get(MACHINE_HEADER) !== ticket.deviceId) {
+		throw new TransferError(403, "The ticket belongs to another machine");
+	}
+	return ticket;
+}
+
+export async function consumeTicket(id: ObjectId, now = new Date()): Promise<void> {
+	await collections.transferTickets.updateOne(
+		{ _id: id, consumedAt: { $exists: false } },
+		{ $set: { consumedAt: now } }
+	);
+}

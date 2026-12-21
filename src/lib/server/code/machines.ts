@@ -888,6 +888,28 @@ export class MachineLink {
 	}): Promise<{ entry: FileEntry }> {
 		return this.call("files.write", args);
 	}
+	/** ADR 0152, §9.3 `files.push`: upload one file of the workspace to Cerea's transfer endpoint
+	 * with the upload ticket; answers the digest, size and revision galopin read. Capability `fileTransfer`. */
+	filesPush(args: {
+		workspaceId: string;
+		path: string;
+		ticket: string;
+		maxBytes: number;
+	}): Promise<{ sha256: string; size: number; revision: string }> {
+		return this.call("files.push", args);
+	}
+	/** ADR 0152, §9.3 `files.pull`: download a blob with the download ticket and write it to a path,
+	 * only while the file is still at `ifRevision` (`null`: must not exist), else `conflict`. */
+	filesPull(args: {
+		workspaceId: string;
+		path: string;
+		ticket: string;
+		sha256: string;
+		size: number;
+		ifRevision: string | null;
+	}): Promise<{ entry: FileEntry; sha256: string; size: number }> {
+		return this.call("files.pull", args);
+	}
 	/** The change review's delete of one file (§9.3 files.delete), against its revision. */
 	filesDelete(args: { workspaceId: string; path: string; baseRevision: string }): Promise<unknown> {
 		return this.call("files.delete", args);

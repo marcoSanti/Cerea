@@ -104,6 +104,7 @@
 		"@resvg/resvg-js": "^2.6.2",
 		"@sveltejs/kit": "^3.5.3",
 		"@tailwindcss/vite": "^4.3.0",
+		"@tus/server": "^2.4.7",
 		"@xterm/addon-fit": "0.11.0",
 		"@xterm/addon-unicode11": "0.9.0",
 		"@xterm/addon-web-links": "0.12.0",
