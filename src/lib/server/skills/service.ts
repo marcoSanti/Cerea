@@ -667,7 +667,7 @@ export async function findSkillBody(
 	if (userId) {
 		try {
 			const skill = await collections.skills.findOne({
-				userId,
+				userId: await ownerFilterValue(userId),
 				name,
 				enabled: true,
 				...USER_SCOPE,
@@ -733,7 +733,7 @@ export async function findSkillFile(
 	if (userId) {
 		try {
 			const skill = await collections.skills.findOne({
-				userId,
+				userId: await ownerFilterValue(userId),
 				name: skillName,
 				enabled: true,
 				...USER_SCOPE,

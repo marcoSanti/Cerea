@@ -76,6 +76,18 @@ async function seedModel(userId: ObjectId | string, name: string) {
 	return _id;
 }
 
+describe("a skill's body by name", () => {
+	it("is found under either key only when on, never for another user", async () => {
+		await skills.createSkill(a._id, content("mine"));
+		await h.enableRekey();
+		await skills.createSkill(a._id, content("keyed"));
+		for (const name of ["mine", "keyed"]) {
+			expect((await skills.findSkillBody(a._id, name))?.name).toBe(name);
+			expect(await skills.findSkillBody(b._id, name)).toBeUndefined();
+		}
+	});
+});
+
 describe("custom models", () => {
 	it("is listed and found under either key only when on, never by another user", async () => {
 		await seedModel(a._id, "old");
