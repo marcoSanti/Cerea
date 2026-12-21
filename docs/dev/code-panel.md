@@ -63,7 +63,18 @@ changing the code:
   permitted browser path to exactly one typed op (spec §6); the paths, query,
   bodies and answers of all of them are the contract in `src/lib/codeContract.ts`,
   which `codeApi.ts` calls through `call(entry, input)`. `routes/api/v2/code/[...path]`
-  only refuses what no route serves. Timeline streams, pairing hooks and
+  only refuses what no route serves.
+  Every route file exports only `codeRoute(...)` handlers and `fallback = codeFallback`
+  (`__tests__/route-wrapping.spec.ts` checks it), so no handler skips `requireCodeAgents`.
+  A route file matches `%2F` only inside one path segment, so an id with an encoded slash
+  (`v1/workspaces/w1%2Fagents`, `v1/agents/a1%2Fcancel`, `v1/terminals/t1%2Fname`) is a 404.
+  The old catch-all decoded the path first and served these; the narrowing is deliberate and is
+  recorded in the characterisation spec's `UNKNOWN_PATHS`. A trailing slash is Kit's own 308
+  before any hook. In `npm run dev` (`CHECK_RESPONSES`) a machine answer that is off the contract
+  becomes a 500 by design; a production answer is never checked. The spec harness
+  (`__tests__/forwarder.ts`) ports Kit's ranking, and `routes-characterisation.spec.ts` checks it
+  against Kit's own router (`create_manifest_data`, `find_route`), imported by path from
+  `@sveltejs/kit/src`. Timeline streams, pairing hooks and
   anything beyond one backend's sessions are deliberately absent; read the
   header of `src/lib/server/code/panel/route.ts` before adding anything.
 - **The SSE bridge is cursored on the machine's own `epoch`/`seq`**

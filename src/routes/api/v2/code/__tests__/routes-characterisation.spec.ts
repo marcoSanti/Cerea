@@ -18,7 +18,7 @@
  * `UPDATE_CHARACTERISATION=1` rewrites the expected file (used once, on the catch-all).
  */
 import { readFileSync, writeFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { ObjectId } from "mongodb";
 import superjson from "superjson";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -66,6 +66,7 @@ import {
 	type TestUser,
 } from "#lib/server/api/__tests__/testHelpers.ts";
 import { TEST_ORIGIN, testRequest } from "#lib/server/__tests__/testRequest.ts";
+import { params as matchers } from "../../../../../params/index.ts";
 import { dispatch, methodsOf, resolve } from "./forwarder";
 
 type Method = "GET" | "POST" | "DELETE";
@@ -178,6 +179,13 @@ const UNKNOWN_PATHS = [
 	"v1/workspaces/",
 	"v1/workspaces/a%20b",
 	"v1/workspaces/a%2Fb",
+	// An encoded slash inside an id. The old catch-all decoded the path and served these
+	// (`v1/workspaces/w1%2Fagents` as the workspace's agents, `v1/agents/a1%2Fcancel` as
+	// sessionCancel, `v1/terminals/t1%2Fname` as the terminal's name); a route file's pattern
+	// matches `%2F` only inside one segment, so they are now 404. A deliberate, safer narrowing.
+	"v1/workspaces/w1%2Fagents",
+	"v1/agents/a1%2Fcancel",
+	"v1/terminals/t1%2Fname",
 	"v1/workspaces/w1/files/unknown",
 	"v1/workspaces/w1/files/upload/nope",
 	"v1/workspaces/w1/git/nope",
@@ -419,6 +427,92 @@ describe("the code panel's forwarder routes keep their wire behaviour", () => {
 			expect(match, entry.path).not.toBeNull();
 			expect(match?.route.file, entry.path).toContain("v1/");
 			expect(methodsOf(match?.route.mod ?? {}), entry.path).toContain(entry.method);
+		}
+	});
+});
+
+/**
+ * The harness (`forwarder.ts`) ports SvelteKit's route ranking; this is its check against the real
+ * thing. Kit's own `create_manifest_data` parses and orders the route files, and its own
+ * `find_route` and `exec` run the patterns and the `src/params` matchers, exactly as `respond` does
+ * (the decoded pathname, routes in Kit's order). Kit exports none of this, so the modules are
+ * imported by path; a Kit upgrade that moves them fails this spec loudly rather than silently.
+ */
+describe("the harness routes as SvelteKit's own router does", () => {
+	type KitRoute = { id: string; pattern: RegExp; params: unknown[] };
+	let kitRoutes: KitRoute[];
+	let findRoute: (
+		path: string,
+		routes: KitRoute[],
+		matchers: unknown
+	) => { route: KitRoute; params: Record<string, unknown> } | null;
+	let decodePathname: (path: string) => string;
+
+	beforeAll(async () => {
+		const kit = `${pathToFileURL(`${process.cwd()}/node_modules/@sveltejs/kit/src/`).href}`;
+		const manifest = await import(
+			/* @vite-ignore */ `${kit}core/sync/create_manifest_data/index.js`
+		);
+		const config = await import(/* @vite-ignore */ `${kit}core/config/index.js`);
+		const routing = await import(/* @vite-ignore */ `${kit}utils/routing.js`);
+		const url = await import(/* @vite-ignore */ `${kit}utils/url.js`);
+		const validated = config.process_config(config.validate_config({}), process.cwd());
+		kitRoutes = manifest.default(validated, process.cwd()).routes;
+		findRoute = routing.find_route;
+		decodePathname = url.decode_pathname;
+	});
+
+	const paths = [
+		...new Set([
+			...ENTRIES.map((entry) => entry.path.split("?")[0]),
+			...UNKNOWN_PATHS,
+			...ENCODED_ID_PATHS,
+		]),
+	];
+
+	/** `/api/v2/code/v1/agents/[id=codeId]` is `v1/agents/[id=codeId]/+server.ts`. */
+	const fileOf = (id: string) => `${id.replace("/api/v2/code/", "")}/+server.ts`;
+
+	it("finds the route files this spec's paths are served from in Kit's manifest", () => {
+		const served = new Set(kitRoutes.map((route) => fileOf(route.id)));
+		for (const route of resolveAll()) expect(served.has(route.file), route.file).toBe(true);
+	});
+
+	function resolveAll() {
+		return paths.flatMap((path) => {
+			const match = resolve(`/api/v2/code/${path}`);
+			return match ? [match.route] : [];
+		});
+	}
+
+	it("picks the same route file and parameters for every allowlisted, refused and encoded path", () => {
+		const disagreements: string[] = [];
+		for (const path of paths) {
+			const pathname = `/api/v2/code/${path}`;
+			// Kit matches the decoded pathname and tolerates a trailing slash in the pattern.
+			const kit = findRoute(decodePathname(pathname), kitRoutes, matchers);
+			const mine = resolve(pathname);
+			const kitFile = kit ? fileOf(kit.route.id) : null;
+			const mineFile = mine?.route.file ?? null;
+			// A trailing slash is a 308 before any handler runs, so its params are never read (Kit keeps
+			// the slash in a rest value, the harness drops it).
+			const redirected = pathname.endsWith("/");
+			const kitParams = kit && !redirected ? JSON.stringify(kit.params) : "";
+			const mineParams = mine && !redirected ? JSON.stringify(mine.params) : "";
+			if (kitFile !== mineFile || kitParams !== mineParams) {
+				disagreements.push(
+					`${path || "(empty)"}: kit ${kitFile} ${kitParams}, harness ${mineFile} ${mineParams}`
+				);
+			}
+		}
+		expect(disagreements).toEqual([]);
+	});
+
+	it("serves every allowlisted entry from a route that is not the catch-all", () => {
+		for (const entry of ENTRIES) {
+			const pathname = `/api/v2/code/${entry.path.split("?")[0]}`;
+			const kit = findRoute(decodePathname(pathname), kitRoutes, matchers);
+			expect(kit?.route.id, entry.path).not.toBe("/api/v2/code/[...path]");
 		}
 	});
 });

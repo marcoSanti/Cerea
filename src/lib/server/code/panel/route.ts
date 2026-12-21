@@ -70,11 +70,18 @@ function check<E extends CodeEndpoint>(entry: E, data: unknown): void {
 	}
 }
 
+const CODE_ROUTE = Symbol.for("cerea.codeRoute");
+
+/** Whether a route file's export is a `codeRoute` handler (see `route-wrapping.spec.ts`). */
+export function isCodeRoute(handler: unknown): boolean {
+	return typeof handler === "function" && (handler as { [CODE_ROUTE]?: true })[CODE_ROUTE] === true;
+}
+
 export function codeRoute<E extends CodeEndpoint>(
 	entry: E,
 	handler: (ctx: CodeContext<E>) => Promise<Response | z.output<E["response"]>>
 ): RequestHandler {
-	return async (event) => {
+	const route: RequestHandler = async (event) => {
 		await requireCodeAgents(event.locals);
 		// A chunk is raw bytes; every other POST here is JSON.
 		if (entry.method === "POST" && !entry.raw) requireJsonBody(event.request);
@@ -125,6 +132,7 @@ export function codeRoute<E extends CodeEndpoint>(
 		check(entry, result);
 		return superjsonResponse(result);
 	};
+	return Object.assign(route, { [CODE_ROUTE]: true as const });
 }
 
 /** What a route file answers for a method it does not serve: what the forwarder always answered.
