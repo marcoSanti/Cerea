@@ -1574,7 +1574,12 @@ describe("the handoff route (parity plan §4.2(a))", () => {
 		const { agent: source } = await createSession(machine, deviceId, workspace.id);
 
 		const forks: Array<{ sessionId: string; messageId?: string; title?: string }> = [];
-		const prompts: Array<{ sessionId: string; text: string; attachments?: unknown[] }> = [];
+		const prompts: Array<{
+			sessionId: string;
+			text: string;
+			clientMessageId?: string;
+			attachments?: unknown[];
+		}> = [];
 		machine.onOp("session.fork", (args: (typeof forks)[number]) => {
 			forks.push(args);
 			return {

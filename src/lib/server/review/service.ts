@@ -23,15 +23,23 @@ import {
 	deviceOptedOut,
 	effectiveReviewSettings,
 } from "#lib/server/agentReview.ts";
-import { MachineLink } from "#lib/server/code/machines.ts";
+import { deviceBackends, MachineLink } from "#lib/server/code/machines.ts";
 import { isGatewayPreset } from "#lib/server/identity/gatewayLogin.ts";
 import { accessTokenFor } from "#lib/server/schedules/grants.ts";
+import type { ReviewContext } from "#lib/types/ChatToolReview.ts";
 import type { AgentReviewSettings, ReviewOutcome } from "#lib/types/AgentReview.ts";
 import type { Envelope, PermissionClass, PermissionRequest } from "#lib/types/machineProtocol.ts";
 import { _resetHealth, mayCall, noteCallFailed, noteCallOk } from "./health";
 import { askDecisionModel, type DecisionResult } from "./call";
 import { tooLong, type AskFields } from "./frame";
 import { staticEscalateReason } from "./static";
+import {
+	buildMachineContext,
+	CONTEXT_BUDGET_MS,
+	type ContextLink,
+	type MachineContextDeps,
+} from "./machineContext";
+import { realContextStore } from "./machineContextStore";
 import {
 	allowedNote,
 	belowNote,
@@ -54,7 +62,7 @@ export interface ReviewDeps {
 	optedOut: (userId: ObjectId, deviceId: string) => Promise<boolean>;
 	/** The owner's own access token from their background grant; throws when there is none. */
 	token: (userId: ObjectId) => Promise<string>;
-	link: (deviceId: string) => {
+	link: (deviceId: string) => ContextLink & {
 		sessionGet(a: { sessionId: string }): Promise<{ session: SessionFacts }>;
 		workspaceList(): Promise<{ workspaces: Array<{ id: string; path: string }> }>;
 		permissionReply(a: {
@@ -71,6 +79,11 @@ export interface ReviewDeps {
 	log: typeof appendReviewLog;
 	now: () => number;
 	watchdogMs: () => number;
+	/**
+	 * What the reviewer reads besides the ask (ADR 0156), built only for an ask that goes to the
+	 * model. Absent: no context, and the request is the one sent before ADR 0156.
+	 */
+	context?: MachineContextDeps;
 }
 
 function envNumber(v: unknown, fallback: number, min: number): number {
@@ -100,6 +113,17 @@ export const realDeps: ReviewDeps = {
 	log: appendReviewLog,
 	now: () => Date.now(),
 	watchdogMs: () => envNumber(config.AUTO_REVIEW_WATCHDOG_SECONDS, 60, 1) * 1000,
+	context: {
+		store: realContextStore,
+		pagingCapable: (deviceId) =>
+			deviceBackends(deviceId)?.some((b) => b.capabilities.historyPaging === true) ?? false,
+		// Well under the watchdog (a minute by default), and under the decision call's own timeout.
+		budgetMs: () =>
+			Math.min(
+				CONTEXT_BUDGET_MS,
+				Math.floor(envNumber(config.AUTO_REVIEW_WATCHDOG_SECONDS, 60, 1) * 250)
+			),
+	},
 };
 
 export class NoAccess extends Error {}
@@ -372,11 +396,31 @@ async function judge(ctx: Ctx): Promise<Verdict> {
 	activeCalls += 1;
 	let result: DecisionResult;
 	try {
+		// What the user asked and what the session did (ADR 0156), only now that the ask is going to
+		// the model; a build that fails or gets nothing leaves the request as it was.
+		let context: ReviewContext | undefined;
+		if (deps.context) {
+			try {
+				context = await buildMachineContext({
+					userId: ctx.userId,
+					deviceId,
+					sessionId: request.sessionId || ctx.envelope.sessionId,
+					request,
+					...(t.command ? { command: t.command } : {}),
+					...(t.path ? { path: t.path } : {}),
+					link: ctx.link,
+					deps: deps.context,
+				});
+			} catch (err) {
+				logger.warn({ err: String(err), requestId: request.id }, "review: no context");
+			}
+		}
 		result = await deps.call({
 			token,
 			modelId: settings.decisionModelId ?? "",
 			instructions: settings.instructions,
 			fields,
+			...(context ? { context } : {}),
 		});
 	} finally {
 		activeCalls -= 1;

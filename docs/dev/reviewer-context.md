@@ -54,12 +54,63 @@ have none and are left out of part 1.
 - **Sub-agents and background tasks** (`builtinTools/nestedAgent.ts`): `reviewContextForCall`. The user's words
   come from `deps.reviewUserMessages` (the parent turn's branch); the delegating prompt is part 2, labelled as a
   model's.
-- **Not yet:** agent sessions on users' computers (`push/watch.ts`, `reviewPermissionAsk`) pass no context, and
-  their request is byte for byte what main sent before ADR 0156: the context sentence is added to the default
-  policy only when a context is passed (`predicateInstructions(policy, { withContext })`), and `frame.spec.ts`
-  holds main's `decisionBody("m", "", SAMPLE_ASK)` as a golden literal. The chat's request without a context
-  uses its default without the sentence, but with the chat's new contract text, which changed on purpose.
-  Both defaults and the older stored ones are still read as "the default".
+- **Agent sessions on users' computers** (`push/watch.ts` → `reviewPermissionAsk`, `review/machineContext.ts`):
+  see the next section. Without `ReviewDeps.context` (specs) or when the build gets nothing, the request is
+  byte for byte what main sent before ADR 0156: the context sentence is added to the default policy only when
+  a context is passed (`predicateInstructions(policy, { withContext })`), and `frame.spec.ts` holds main's
+  `decisionBody("m", "", SAMPLE_ASK)` as a golden literal. The chat's request without a context uses its
+  default without the sentence, but with the chat's new contract text, which changed on purpose. Both defaults
+  and the older stored ones are still read as "the default".
+
+## Machine sessions (agents on users' computers)
+
+**Who wrote a prompt: `codeMessageOrigins`.** Cerea sends a `clientMessageId` with every `session.prompt` and
+`session.command`, and the machine echoes it on the user message (PROTOCOL.md §7). Every send site records
+`{userId, deviceId, sessionId, clientMessageId, origin, at}` (`code/messageOrigins.ts`; also `writer` and
+`conversationId` where they apply), before the send, never the text. Sites: the composer
+(`v1/agents/:id/messages`), a slash command (`/command`), the fork and handoff prompts (`/handoff`, which now
+mints an id), the schedule executor (`scheduleAgentExecutor.ts`) and the chat's `agent_start`/`agent_send`
+(`sendPrompt` in `code/agentSessions.ts`, which takes a `PromptSender`; a new site must pass one). Origins:
+
+| Origin           | Written by                                                                   | In the reviewer's input  |
+| ---------------- | ---------------------------------------------------------------------------- | ------------------------ |
+| `typed`          | composer, fork or handoff prompt, slash command the user ran                 | part 1                   |
+| `schedule`       | a schedule whose current prompt a person wrote (`promptIsPersons`)           | part 1 (header line cut) |
+| `schedule-model` | a schedule the chat assistant or an agent wrote (`promptWriterOf`: `writer`) | part 2, labelled         |
+| `chat`           | `agent_start` / `agent_send` (`conversationId` when the chat is known)       | part 2, labelled         |
+
+Unique index `{userId, deviceId, sessionId, clientMessageId}` (it serves lookups by session), TTL 90 days on
+`at`, removed with the session (`deleteSessionOrigins`, called by the delete route) and registered in
+`identity/userKeyedCollections.ts` (merge: reassign, the target's row wins a collision; erase by owner). The
+repository has no migrations folder: indexes are created in `database.ts`.
+
+**What `reviewPermissionAsk` builds.** After the fast read-only path, the opt-out, the Auto checks, the static
+rules, the length, cap, health and grant checks, and never for a relayed ask, `judge` calls
+`buildMachineContext` (inside the in-flight count, before the model call), under a budget of
+`CONTEXT_BUDGET_MS` (3 s, and at most a quarter of `AUTO_REVIEW_WATCHDOG_SECONDS`):
+
+- `session.sync` with a limit of 40 for the newest messages. The goal (the session's first user message) is
+  paged for with `session.history` (50 a page, at most 20 pages) when a backend of the computer has
+  `historyPaging`; otherwise the sync has no limit and the snapshot is the whole transcript. The goal's id and
+  text are kept per session in an LRU of 300 in process memory, so paging happens once per session and process.
+  The goal is the first user message, whoever wrote it: if it was not the user's it is not part 1.
+- Part 1: the messages whose `clientMessageId` is recorded `typed` or `schedule`. A message with `sentBy`, with
+  no id, with an unrecorded id, with only synthetic text, is left out. For a `command` message the text is
+  `/name arguments`, never the expanded template. For a session with a chat (`agentSessionChats`, else the newest
+  `chat` origin record) the chat's current branch (`branchMessagesOf`: the path to the conversation's newest
+  message, through part 1's `userMessagesOf`) is added; only its `typed` and `schedule` messages count. All are
+  ordered by date.
+- Parts 2 and 3: `chat` and `schedule-model` messages as model prompts (the first and the last two, labelled
+  "the chat assistant", "the chat assistant (schedule)", "a coding agent (schedule)"); the tool parts of the
+  window as calls (name, input, source label), the reviewed call left out, the unfinished calls of its own
+  message marked "same round"; the agent's last text before the call as its claim. Tool outputs are capped with
+  `capResult` and used only for part 4.
+- Part 4: the ask's command and path (`targetsOf`) through `buildTargets`. It only sees the 40 newest messages,
+  so "not seen in the output of any earlier call" can miss an older output.
+- Whatever did not arrive in time is omitted. Notes are appended to part 1 for what it lacks (the first message
+  not reached, messages between the first and the window not read, the chat's messages not read). Without the
+  origins, part 1 and part 4 are both missing. A build with nothing at all returns `undefined` and the request is
+  the old one. The late results of a timed-out call are not read; the calls keep their own link deadlines.
 
 ## Evaluation
 
