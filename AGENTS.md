@@ -637,3 +637,29 @@ Full reference: [docs/dev/energy.md](docs/dev/energy.md).
 Cross-process signals are doorbells over Valkey (`src/lib/server/bus/`, ADR 0160): "look now", never a payload of record. Mongo stays the record and replay source, every reader keeps a safety poll, and with `CHAT_VALKEY_URL` unset or Valkey down everything polls as before. Ring after the write (`ringTurn`, `ringLive`, the stop route), never before it.
 
 Full reference: [docs/dev/event-bus.md](docs/dev/event-bus.md).
+
+### Configuration
+
+Every environment variable is declared once in `src/lib/server/env/schema.ts`
+(type, source, default, and for a boolean its convention: "on unless exactly
+`false`" or "on only if exactly `true`"). Server code reads it as a typed value
+through `appConfig` (`#lib/server/appConfig.ts`), never as `config.X === "true"`.
+A spec fails if `src/` reads a variable the schema lacks. The table in
+[docs/dev/configuration-keys.md](docs/dev/configuration-keys.md) is generated
+from the schema (`UPDATE_ENV_TABLE=1 npx vitest run --project=server src/lib/server/env/schema.spec.ts`).
+
+To add a key:
+
+1. Declare it in `ENV_KEYS` (`schema.ts`) with the helper that matches its reading: `on` / `off` for a
+   boolean (pick the convention the code will use), `str`, `url`, `secret`, `num`, `json`, `word` for a
+   fixed set of words (set `normalise` if the site trims or lowercases), or `rawFlag` when its own module
+   parses the value (it is then carried as the raw string and never compared exactly). Give `defaultText`
+   when unset means something other than empty. Use `only("env", ...)` for a key a database row must
+   never change.
+2. Read it as `appConfig.X`. Keys read only through the saved row (`savedOnly`) are not on `appConfig`;
+   use `config.getSaved`.
+3. If `.env` ships the key, give it a value the schema accepts: a spec parses `.env` against the schema.
+4. Regenerate the table with the command above and commit it.
+
+`baseline.before.json` is a historical record of the inventory before the schema existed: do not edit it,
+and a key added later needs no entry there.

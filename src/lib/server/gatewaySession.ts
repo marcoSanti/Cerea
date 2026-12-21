@@ -38,11 +38,11 @@
  * deployment key (the generic preset), or no token to ask with.
  */
 import { collections } from "#lib/server/database.ts";
-import { config } from "#lib/server/config.ts";
 import { logger } from "#lib/server/logger.ts";
 import { identities, me, type GatewayIdentityOptions } from "./identity/gatewayIdentity";
 import { findStrays, mergeStrays } from "./identity/gatewayLogin";
 import type { ObjectId } from "mongodb";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 export type GatewaySessionOutcome =
 	| {
@@ -192,8 +192,8 @@ export async function gatewaySessionCheck(
 	token: string,
 	options: GatewaySessionOptions = {}
 ): Promise<GatewaySessionOutcome | null> {
-	const baseUrl = (options.baseUrl ?? config.OPENAI_BASE_URL ?? "").replace(/\/$/, "");
-	const userToken = options.userToken ?? config.USE_USER_TOKEN === "true";
+	const baseUrl = (options.baseUrl ?? appConfig.OPENAI_BASE_URL ?? "").replace(/\/$/, "");
+	const userToken = options.userToken ?? appConfig.USE_USER_TOKEN;
 	// No gateway, or a shared deployment key (the generic preset): there is
 	// nobody to ask about this person.
 	if (!baseUrl || !userToken || !token) return null;
@@ -303,8 +303,8 @@ export async function gatewayServerTurnCheck(
 	token: string,
 	options: GatewaySessionOptions = {}
 ): Promise<GatewaySessionOutcome | null> {
-	const baseUrl = (options.baseUrl ?? config.OPENAI_BASE_URL ?? "").replace(/\/$/, "");
-	const userToken = options.userToken ?? config.USE_USER_TOKEN === "true";
+	const baseUrl = (options.baseUrl ?? appConfig.OPENAI_BASE_URL ?? "").replace(/\/$/, "");
+	const userToken = options.userToken ?? appConfig.USE_USER_TOKEN;
 	if (!baseUrl || !userToken || !token) return null;
 	const now = (options.now ?? Date.now)();
 	const key = userId.toString();

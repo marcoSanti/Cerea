@@ -18,13 +18,13 @@
 import type { ObjectId } from "mongodb";
 import { base } from "#lib/utils/base.ts";
 import { collections } from "#lib/server/database.ts";
-import { config } from "#lib/server/config.ts";
 import { logger } from "#lib/server/logger.ts";
 import { pushEventEnabled, type PushEvent } from "#lib/utils/pushEvents.ts";
 import { pushFetch } from "./guard";
 import { removeByEndpoint, listSubscriptions } from "./store";
 import { vapidKeys } from "./vapid";
 import { sendWebPush, type PushFetch, type PushUrgency, type SendOutcome } from "./webpush";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 export interface PushMessage {
 	title: string;
@@ -59,7 +59,7 @@ export function buildPayload(
 	event: PushEvent | "test",
 	message: PushMessage,
 	appBase: string = base,
-	assetDir: string = config.PUBLIC_APP_ASSETS || "chatui"
+	assetDir: string = appConfig.PUBLIC_APP_ASSETS || "chatui"
 ): PushPayload {
 	// A path, never a URL: a click cannot be made to open somewhere else.
 	const path = message.path.startsWith("/") && !message.path.startsWith("//") ? message.path : "/";

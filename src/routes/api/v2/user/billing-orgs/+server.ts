@@ -17,10 +17,10 @@
 import { gatewayFetch, pystinoRequestIdOf } from "#lib/server/gatewayFetch.ts";
 import { error, type RequestHandler } from "@sveltejs/kit";
 import { superjsonResponse } from "#lib/server/api/utils/superjsonResponse.ts";
-import { config } from "#lib/server/config.ts";
 import { collections } from "#lib/server/database.ts";
 import { authCondition } from "#lib/server/auth.ts";
 import { logger } from "#lib/server/logger.ts";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 interface GatewayGroup {
 	id: string;
@@ -36,12 +36,12 @@ export const GET: RequestHandler = async ({ locals }) => {
 	if (!locals.token) {
 		error(401, "OAuth token not available. Please log out and log back in.");
 	}
-	if (!config.OPENAI_BASE_URL) {
+	if (!appConfig.OPENAI_BASE_URL) {
 		error(404, "Not available");
 	}
 
 	try {
-		const base = config.OPENAI_BASE_URL.replace(/\/$/, "");
+		const base = appConfig.OPENAI_BASE_URL.replace(/\/$/, "");
 		const response = await gatewayFetch(`${base}/billing/groups`, {
 			headers: { Authorization: `Bearer ${locals.token}` },
 		});
