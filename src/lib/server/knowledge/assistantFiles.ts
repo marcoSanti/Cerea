@@ -65,8 +65,6 @@ export interface WriteTargets {
 	readOnly: KnowledgeTarget[];
 }
 
-/** The caller of a person's own base: ownership is all the write path looks at. */
-
 /**
  * The bases this chat can write to, from the chat's own attached bases and its project's linked
  * ones. Never throws: this runs on the generation path, and a failure means "no targets".

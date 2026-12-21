@@ -774,6 +774,8 @@ export async function createMemoryBase(
 	choice?: { embeddingModel?: string | null; token?: string }
 ): Promise<string | undefined> {
 	const { createStore } = await import("#lib/server/knowledge/service.ts");
+	// An owner no user answers to would leave the base owned by the random id `ownerCaller` makes up.
+	if (!(await userIdOfOwner(project.userId))) return undefined;
 	const created = await createStore(
 		await asOwner(project.userId),
 		{

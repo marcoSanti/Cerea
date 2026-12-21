@@ -111,7 +111,13 @@ no user, the sweep keeps the copies instead of deleting them.
 - **Users it cannot map** (a gateway preset and no `gatewayUserId` yet) are flagged
   `users.personKeyPending`, counted in `pendingUsers`, and re-keyed one at a time by `rekeyUser`
   at their next gateway login (`routes/login/callback/updateUser.ts`), under a per-user lock. Users
-  with `mergedInto` are skipped.
+  with `mergedInto` are skipped. A flagged user may already have a gateway id (their per-user run
+  failed, or has not run): reads match it as well as the old keys, since new rows take it.
+- **An account adopted under a new gateway id** (a login whose gateway id was merged into another
+  and that has no account under the new one, `resolveGatewayLogin`) records the old id in
+  `users.personKeyFormer` and is flagged `personKeyPending`. Reads, erasure and the orphan sweeps
+  match the old id until `rekeyUser`, at that login or a later one, has moved its rows to the new
+  id and cleared both fields. The deployment-wide run does not move those rows and leaves the flag.
 - **The window** is "enabled, on a gateway, and the record is not `done`" (`personKeyWindowOpen`).
   In it, reads match both keys (`ownerKeys`), writes match both and set the new one
   (`windowedFilter`, `windowedSet`), `mergeStrays`, `foldPendingStrays` and the session check's
