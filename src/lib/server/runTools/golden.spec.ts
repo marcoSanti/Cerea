@@ -8,6 +8,7 @@
  * src/lib/server/runTools/golden.spec.ts`, and commit the file.
  */
 import { readFileSync, writeFileSync } from "node:fs";
+import { format, resolveConfig } from "prettier";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { codeRunGrant } from "./grant.ts";
@@ -96,7 +97,12 @@ describe("golden responses shared with the Python tools module", () => {
 	it("are what the server answers now (UPDATE_GOLDEN=1 rewrites the file)", async () => {
 		const fresh = await generate();
 		if (process.env.UPDATE_GOLDEN) {
-			writeFileSync(GOLDEN_PATH, `${JSON.stringify(fresh, null, 2)}\n`);
+			// Written as Prettier formats it, so the repository's format check passes.
+			const options = (await resolveConfig(GOLDEN_PATH)) ?? {};
+			writeFileSync(
+				GOLDEN_PATH,
+				await format(JSON.stringify(fresh), { ...options, filepath: GOLDEN_PATH })
+			);
 		}
 		const committed = JSON.parse(readFileSync(GOLDEN_PATH, "utf8"));
 		expect(
