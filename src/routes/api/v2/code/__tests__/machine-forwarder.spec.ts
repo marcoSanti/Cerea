@@ -1488,6 +1488,91 @@ describe("the forwarder over a live machine link", () => {
 	});
 });
 
+/** The origin records of this test's user (ADR 0156). */
+const originRows = () => collections.codeMessageOrigins.find({ userId: user.user._id }).toArray();
+
+describe("who wrote the prompt (ADR 0156)", () => {
+	it("the composer's message is recorded as typed, under the id the machine got, never its text", async () => {
+		const machine = await connectAndPair();
+		const deviceId = machine.deviceId as string;
+		const { workspace } = await createWorkspace(machine, deviceId);
+		const { agent } = await createSession(machine, deviceId, workspace.id);
+		const sent: Array<{ clientMessageId?: string }> = [];
+		machine.onOp("session.prompt", (args: { clientMessageId?: string }) => {
+			sent.push(args);
+			return {};
+		});
+		const post = (body: Record<string, unknown>) =>
+			forwarder(forwarderPOST, `/api/v2/code/v1/agents/${agent.id}/messages?device=${deviceId}`, {
+				method: "POST",
+				body: JSON.stringify(body),
+				locals: user.locals,
+			});
+		await post({ text: "my private words", messageId: "browser-mid-7" });
+		await post({ text: "no id from the browser" });
+		const rows = await originRows();
+		expect(rows.map((r) => [r.sessionId, r.clientMessageId, r.origin, r.deviceId]).sort()).toEqual(
+			[
+				[agent.id, "browser-mid-7", "typed", deviceId],
+				[agent.id, sent[1].clientMessageId, "typed", deviceId],
+			].sort()
+		);
+		expect(JSON.stringify(rows)).not.toContain("my private words");
+		machine.close();
+	});
+
+	it("a handoff's prompt (no native fork) gets a minted id and is recorded as typed on the new session", async () => {
+		const machine = await connectAndPair();
+		const deviceId = machine.deviceId as string;
+		const { workspace } = await createWorkspace(machine, deviceId);
+		const { agent: source } = await createSession(machine, deviceId, workspace.id);
+		const prompts: Array<{ sessionId: string; clientMessageId?: string }> = [];
+		machine.onOp("session.prompt", (args: (typeof prompts)[number]) => {
+			prompts.push(args);
+			return {};
+		});
+		const res = await forwarder(
+			forwarderPOST,
+			`/api/v2/code/v1/agents/${source.id}/handoff?device=${deviceId}`,
+			{
+				method: "POST",
+				body: JSON.stringify({ prompt: "keep going", carry: false }),
+				locals: user.locals,
+			}
+		);
+		const { agent } = await parse<{ agent: { id: string } }>(res);
+		expect(prompts[0].clientMessageId).toEqual(expect.any(String));
+		expect(await originRows()).toMatchObject([
+			{ sessionId: agent.id, clientMessageId: prompts[0].clientMessageId, origin: "typed" },
+		]);
+		machine.close();
+	});
+
+	it("the records go with the session", async () => {
+		const machine = await connectAndPair();
+		const deviceId = machine.deviceId as string;
+		const { workspace } = await createWorkspace(machine, deviceId);
+		const { agent } = await createSession(machine, deviceId, workspace.id);
+		const other = await createSession(machine, deviceId, workspace.id);
+		machine.onOp("session.prompt", () => ({}));
+		for (const id of [agent.id, other.agent.id]) {
+			await forwarder(forwarderPOST, `/api/v2/code/v1/agents/${id}/messages?device=${deviceId}`, {
+				method: "POST",
+				body: JSON.stringify({ text: "hello" }),
+				locals: user.locals,
+			});
+		}
+		expect(await originRows()).toHaveLength(2);
+		machine.onOp("session.delete", () => ({}));
+		await forwarder(forwarderDELETE, `/api/v2/code/v1/agents/${agent.id}?device=${deviceId}`, {
+			method: "DELETE",
+			locals: user.locals,
+		});
+		expect(await originRows()).toMatchObject([{ sessionId: other.agent.id }]);
+		machine.close();
+	});
+});
+
 describe("the handoff route (parity plan §4.2(a))", () => {
 	it("hands off to a new session on the same device, carrying the chat history as an attachment", async () => {
 		const machine = await connectAndPair();
@@ -1563,7 +1648,12 @@ describe("the handoff route (parity plan §4.2(a))", () => {
 		const { agent: source } = await createSession(machine, deviceId, workspace.id);
 
 		const forks: Array<{ sessionId: string; messageId?: string; title?: string }> = [];
-		const prompts: Array<{ sessionId: string; text: string; attachments?: unknown[] }> = [];
+		const prompts: Array<{
+			sessionId: string;
+			text: string;
+			clientMessageId?: string;
+			attachments?: unknown[];
+		}> = [];
 		machine.onOp("session.fork", (args: (typeof forks)[number]) => {
 			forks.push(args);
 			return {
@@ -1585,6 +1675,18 @@ describe("the handoff route (parity plan §4.2(a))", () => {
 			return {};
 		});
 
+		// What the user typed in the source session before the fork.
+		await collections.codeMessageOrigins.insertMany([
+			{
+				_id: new ObjectId(),
+				userId: user.user._id,
+				deviceId,
+				sessionId: source.id,
+				clientMessageId: "inherited-1",
+				origin: "typed",
+				at: new Date(),
+			},
+		]);
 		const res = await forwarder(
 			forwarderPOST,
 			`/api/v2/code/v1/agents/${source.id}/handoff?device=${deviceId}`,
@@ -1605,7 +1707,27 @@ describe("the handoff route (parity plan §4.2(a))", () => {
 		expect(forks).toEqual([
 			{ sessionId: source.id, messageId: "msg_9", title: "Fork: New session" },
 		]);
-		expect(prompts).toEqual([{ sessionId: "forked-1", text: "carry on" }]);
+		expect(prompts).toEqual([
+			{ sessionId: "forked-1", text: "carry on", clientMessageId: expect.any(String) },
+		]);
+		// The fork's prompt is typed by the user and recorded under the id the machine got (ADR 0156).
+		const rows = await originRows();
+		expect(rows).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({
+					sessionId: "forked-1",
+					clientMessageId: prompts[0].clientMessageId,
+					origin: "typed",
+				}),
+				// The fork's inherited typed message keeps its provenance under the fork's id.
+				expect.objectContaining({
+					sessionId: "forked-1",
+					clientMessageId: "inherited-1",
+					origin: "typed",
+				}),
+				expect.objectContaining({ sessionId: source.id, clientMessageId: "inherited-1" }),
+			])
+		);
 
 		machine.close();
 	});
@@ -2168,6 +2290,25 @@ describe("the slash commands' forwarder rows", () => {
 		// confirmation sheet's accept): the machine answers conflict on a
 		// hash it disagrees with, and this run confirmed nothing.
 		expect(commandArgs[0].templateHash).toBeUndefined();
+		machine.close();
+	});
+
+	it("records a slash command as its own origin, `command`, not `typed` (ADR 0156)", async () => {
+		const { machine, deviceId, agentId } = await machineWithCommands();
+		const sent: Array<{ clientMessageId?: string }> = [];
+		machine.onOp("session.command", (args: { clientMessageId?: string }) => {
+			sent.push(args);
+			return {};
+		});
+		await forwarder(forwarderPOST, `/api/v2/code/v1/agents/${agentId}/command?device=${deviceId}`, {
+			method: "POST",
+			body: JSON.stringify({ name: "deploy", arguments: "--env prod", messageId: "cmd-1" }),
+			locals: user.locals,
+		});
+		expect(sent[0].clientMessageId).toBe("cmd-1");
+		expect(await originRows()).toMatchObject([
+			{ sessionId: agentId, clientMessageId: "cmd-1", origin: "command" },
+		]);
 		machine.close();
 	});
 

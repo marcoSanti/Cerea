@@ -143,7 +143,8 @@ no user, the sweep keeps the copies instead of deleting them.
 
 - **The rest of the retype to `PersonId` and the dual-key read/write paths.** Still `ObjectId` only:
   every other entry of `personKeyPlan.ts` not listed under "State of the change", among them
-  `customModels`, `skills`, `memories`, the connector collections, `codeDevices` writes, the cloud,
+  `customModels`, `skills`, `memories`, the connector collections, `codeMessageOrigins`
+  (`code/messageOrigins.ts`, reads and writes), `codeDevices` writes, the cloud,
   relay and schedule collections, `settings`, the live-inference rows and the retired ones. A link's
   public view and the conversation-side share code still resolve the owner as a Cerea user id
   (`userIdOfOwner`: the gateway outcome caches are keyed by it). The orphan sweeps were searched

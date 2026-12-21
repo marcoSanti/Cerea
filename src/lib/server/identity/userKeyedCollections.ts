@@ -866,6 +866,18 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		erase: (userId) => eraseByField(collections.codeReviewMarks, "userId", userId),
 	},
 	{
+		name: "codeMessageOrigins",
+		owner: "userId",
+		mergeRule: "reassign-unique-keep-target",
+		eraseRule: "by-owner",
+		ownerField: "userId",
+		// Unique on (userId, deviceId, sessionId, clientMessageId): a device is one user's, so a
+		// collision is two accounts that each recorded the same message id; the target's stays.
+		merge: (stray, target) =>
+			reassignWithUniqueConflict(collections.codeMessageOrigins, "userId", stray, target),
+		erase: (userId) => eraseByField(collections.codeMessageOrigins, "userId", userId),
+	},
+	{
 		name: "mcpTokens",
 		owner: "userId",
 		mergeRule: "reassign-unique-keep-target",

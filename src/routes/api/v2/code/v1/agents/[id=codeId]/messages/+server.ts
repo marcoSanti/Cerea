@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { agentsMessages } from "#lib/codeContract.ts";
 import { codeAttachmentKey } from "#lib/server/codeAttachments.ts";
+import { recordPromptOrigin } from "#lib/server/code/messageOrigins.ts";
 import { callOp } from "#lib/server/code/panel/errors.ts";
 import { promptAttachments } from "#lib/server/code/promptAttachments.ts";
 import { codeFallback, codeRoute } from "#lib/server/code/panel/route.ts";
@@ -16,11 +17,19 @@ export const POST = codeRoute(agentsMessages, async (ctx) => {
 				body.messageId
 			)
 		: [];
+	// The user typed it: recorded before the send, so the reviewer of this session's asks can
+	// tell the user's words from a model's (ADR 0156). Never the text.
+	const clientMessageId = body.messageId ?? randomUUID();
+	await recordPromptOrigin(
+		{ userId: ctx.device.userId, deviceId: ctx.deviceId, sessionId },
+		clientMessageId,
+		{ origin: "typed" }
+	);
 	await callOp(() =>
 		ctx.link.sessionPrompt({
 			sessionId,
 			text: body.text,
-			clientMessageId: body.messageId ?? randomUUID(),
+			clientMessageId,
 			...(attachments.length ? { attachments } : {}),
 		})
 	);

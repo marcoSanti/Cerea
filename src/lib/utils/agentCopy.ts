@@ -55,6 +55,19 @@ export function copyCapOf(klass: CopyClass): number {
 			: AGENT_COPY_DOCUMENT_MAX;
 }
 
+/**
+ * What a user may edit in an agent's file and write back to the computer (ADR 0150 item 4): the
+ * kinds the chat edits by hand, Markdown in the panel's editor and a table in the grid. The kind
+ * comes from the path, never from the `as` the agent showed it with, and the same rule decides in
+ * the browser (whether Edit is offered) and on the server (whether a save is taken).
+ */
+export type AgentEditKind = "markdown" | "csv";
+
+export function agentEditKindOf(path: string): AgentEditKind | null {
+	const kind = presentedKindOfPath(path);
+	return kind === "markdown" || kind === "csv" ? kind : null;
+}
+
 /** A page is an html file, or an html deck: the only copies that carry their files. */
 export function isPageKind(path: string, kind: string): boolean {
 	const ext = extensionOf(path);
@@ -86,4 +99,12 @@ export function mergeCallIds(...from: { callId?: string; callIds?: string[] }[])
 			out.push(id);
 		}
 	return out.slice(-MAX_CALL_IDS_PER_VERSION);
+}
+
+/** Whether a text mixes CRLF with bare LF, or has a bare CR: no single line ending writes it back. */
+export function hasMixedLineEndings(text: string): boolean {
+	const bareCr = /\r(?!\n)/.test(text);
+	const crlf = /\r\n/.test(text);
+	const bareLf = /(^|[^\r])\n/.test(text);
+	return bareCr || (crlf && bareLf);
 }

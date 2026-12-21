@@ -49,6 +49,8 @@ export interface PresentedCopyText {
 	notLoaded?: NotLoaded[];
 	/** The text could not be read back: the version opens empty rather than loading for ever. */
 	failed?: boolean;
+	/** The bytes are not valid UTF-8: the text is a lossy reading, and must never be written back. */
+	lossy?: boolean;
 }
 
 /** The key of a copied version's text: the artifact and the bytes. */
@@ -121,7 +123,9 @@ export function buildPresentedRegistry(
 				complete: text !== undefined,
 				version: i + 1,
 				messageId: `presented:${cv.callId ?? p.callId}`,
-				agentOn: kept?.machine,
+				// The user's own edit, written back to the computer (ADR 0150 item 4), is "Your edits",
+				// as in the chat; the agent's copies say which computer's agent made them.
+				...(cv.author === "user" ? { author: "user" as const } : { agentOn: kept?.machine }),
 				presented: {
 					path,
 					...(cv.changedSinceShown ? { state: "changed" as const } : {}),

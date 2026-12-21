@@ -517,6 +517,66 @@ describe("the run header", () => {
 	});
 });
 
+describe("who wrote the prompt (ADR 0156)", () => {
+	const sentId = () =>
+		(ops("session.prompt").at(-1)?.args as { clientMessageId: string }).clientMessageId;
+	const recorded = () => collections.codeMessageOrigins.find({ userId: person.user._id }).toArray();
+
+	it("records `schedule` for a prompt a person wrote, under the id the machine got, and never the text", async () => {
+		const row = await createSchedule(
+			person.user._id,
+			{
+				name: "Nightly",
+				prompt: "a secret plan",
+				recurrence: { type: "daily", at: "02:00" },
+				timezone: "Europe/Rome",
+				target: target(),
+			},
+			{ promptWrittenBy: "person" }
+		);
+		await runNow(person.user._id, row._id.toString());
+		const rows = await recorded();
+		expect(rows).toHaveLength(1);
+		expect(rows[0]).toMatchObject({
+			deviceId,
+			clientMessageId: sentId(),
+			origin: "schedule",
+		});
+		expect(JSON.stringify(rows[0])).not.toContain("secret plan");
+	});
+
+	it("reads a row with no stamp as an agent's: an agent may have rewritten it", async () => {
+		const row = await make();
+		await runNow(person.user._id, row._id.toString());
+		expect(await recorded()).toMatchObject([{ origin: "schedule-model", writer: "agent" }]);
+	});
+
+	it.each([["agent"], ["chat"]] as const)(
+		"records `schedule-model` with the writer for a prompt the %s wrote",
+		async (writer) => {
+			const row = await createSchedule(
+				person.user._id,
+				{
+					name: "Nightly",
+					prompt: "run the suite",
+					recurrence: { type: "daily", at: "02:00" },
+					timezone: "Europe/Rome",
+					target: target(),
+				},
+				{ promptWrittenBy: writer }
+			);
+			await runNow(person.user._id, row._id.toString());
+			const rows = await recorded();
+			expect(rows).toHaveLength(1);
+			expect(rows[0]).toMatchObject({
+				clientMessageId: sentId(),
+				origin: "schedule-model",
+				writer,
+			});
+		}
+	);
+});
+
 describe("coordination", () => {
 	const grants = () => ops("session.grantCoordination");
 
