@@ -220,11 +220,13 @@
 					<div class={s.GRID}>
 						{#each projects as project (project.id)}
 							<div class="relative">
+								<!-- `block h-full`: inside the wrapper the link is no longer a grid item, so
+								     it would render inline and its border would break around the body. -->
 								<a
 									href="{base}/projects/{project.id}"
-									class="{s.card(project.conversationCount > 0)} text-left no-underline {selected[
-										project.id
-									]
+									class="{s.card(
+										project.conversationCount > 0
+									)} block h-full text-left no-underline {selected[project.id]
 										? 'border-accent'
 										: ''}"
 									onclick={(event) => {

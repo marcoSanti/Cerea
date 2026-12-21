@@ -71,4 +71,17 @@ describe("Projects list selection", () => {
 		await vi.waitFor(() => expect(text()).not.toContain("Alpha"));
 		expect(text()).toContain("Beta");
 	});
+
+	it("draws each project card as one box, with its border around the whole body", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => Response.json({ data: [project("p1", "Alpha", true)] }))
+		);
+		await renderWithApp(ProjectsManager, {} as never);
+		await vi.waitFor(() => expect(text()).toContain("Alpha"));
+		const card = document.body.querySelector('a[href$="/projects/p1"]') as HTMLElement;
+		// An inline link splits its border into fragments around the block body (the broken layout).
+		expect(getComputedStyle(card).display).toBe("block");
+		expect(card.getClientRects()).toHaveLength(1);
+	});
 });
