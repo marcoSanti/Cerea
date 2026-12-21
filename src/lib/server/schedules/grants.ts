@@ -22,10 +22,10 @@ import type { TokenSet } from "openid-client";
 import type { ObjectId } from "mongodb";
 import { base } from "#lib/utils/base.ts";
 import { collections } from "#lib/server/database.ts";
-import { config } from "#lib/server/config.ts";
 import { logger } from "#lib/server/logger.ts";
 import { acquireLock, releaseLock } from "#lib/migrations/lock.ts";
 import { open, seal, sealingAvailable } from "#lib/server/mcp/secretBox.ts";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 // `auth.ts` reaches this module (through the identity code) and this one needs auth's OIDC client:
 // loaded when used, so neither is half-initialised for the other.
@@ -77,10 +77,10 @@ function isOAuthErrorResponse(err: unknown): boolean {
 }
 
 function oidcSettings() {
-	return { redirectURI: `${config.PUBLIC_ORIGIN}${base}/login/callback` };
+	return { redirectURI: `${appConfig.PUBLIC_ORIGIN}${base}/login/callback` };
 }
 function oidcUrl(): URL {
-	return new URL(config.PUBLIC_ORIGIN || "http://localhost");
+	return new URL(appConfig.PUBLIC_ORIGIN || "http://localhost");
 }
 
 /** Whether there is a grant at all: the sessions' refresh credential, used or not by schedules. */

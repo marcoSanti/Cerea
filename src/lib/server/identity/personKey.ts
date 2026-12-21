@@ -5,8 +5,9 @@
  * - Without a gateway there is no person id, so it is Cerea's own `users._id`. Nothing is re-keyed
  *   there: the migration records "done" and stops (see `rekeyPersonKey.ts`).
  *
- * The key is read from the user record (`gatewayUserId` if set, else the hex `_id`), never from the
- * current mode, so switching an install between the two orphans nothing.
+ * The key is read from the user record (`gatewayUserId` if set, else the hex `_id`), not from the
+ * current mode. Switching an install from generic to gateway is not yet handled: rows already
+ * keyed on the hex `_id` are not re-keyed when the gateway id arrives (ADR 0161 follow-up).
  *
  * **The window.** From the first boot that carries the re-key until its progress record says
  * "done", rows of one person may sit under either key, and a user the migration could not map yet
@@ -19,7 +20,7 @@
  * stored, and the rest of the application still queries owner fields with `ObjectId`s: running
  * it before every read and write path has moved to the person key (ADR 0161 step 1) would orphan
  * every row. Nothing below runs against a live database while the constant is false: the runner
- * entry returns at once, the window never opens, and `ownerKeysForUserId` answers the `ObjectId`
+ * entry is not registered (no `migrationResults` row is written), the window never opens, and `ownerKeysForUserId` answers the `ObjectId`
  * alone. The change that retypes the application flips it.
  */
 import { ObjectId } from "mongodb";

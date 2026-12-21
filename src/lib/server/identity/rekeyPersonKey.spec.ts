@@ -781,12 +781,28 @@ describe("a deployment without a gateway", () => {
 	});
 });
 
+const { MIGRATION_PERSON_KEY: MIGRATION_PERSON_KEY_ID } =
+	await import("#lib/migrations/routines/rekeyPersonKey.ts");
+
 describe("registered with the runner", () => {
-	it("is the last migration, runs every start, and keeps its own record", async () => {
-		const { migrations } = await import("#lib/migrations/routines/index.ts");
-		const last = migrations[migrations.length - 1];
-		expect(last.runEveryTime).toBe(true);
-		expect(last.down).toBeUndefined(); // forward only: rollback is the backup
+	it("is the last migration, runs every start, and keeps its own record, once enabled", async () => {
+		const { activeMigrations } = await import("#lib/migrations/routines/index.ts");
+		const { setPersonKeyMigrationEnabledForTests } = await import("./personKey");
+		try {
+			setPersonKeyMigrationEnabledForTests(true);
+			const migrations = activeMigrations();
+			const last = migrations[migrations.length - 1];
+			expect(last._id).toEqual(MIGRATION_PERSON_KEY_ID);
+			expect(last.runEveryTime).toBe(true);
+			expect(last.down).toBeUndefined(); // forward only: rollback is the backup
+		} finally {
+			setPersonKeyMigrationEnabledForTests(undefined);
+		}
+	});
+
+	it("is not registered while it is switched off, so no migrationResults row is written", async () => {
+		const { activeMigrations } = await import("#lib/migrations/routines/index.ts");
+		expect(activeMigrations().map((m) => m._id)).not.toContainEqual(MIGRATION_PERSON_KEY_ID);
 	});
 
 	it("does nothing while it is not enabled (the constant is false in this change)", async () => {

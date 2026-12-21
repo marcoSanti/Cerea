@@ -2,9 +2,9 @@ import { z } from "zod";
 import { dev } from "$app/env";
 import { collections } from "#lib/server/database.ts";
 import { authCondition } from "#lib/server/auth.ts";
-import { config } from "#lib/server/config.ts";
 import { logger } from "#lib/server/logger.ts";
 import { parseLocale } from "#lib/i18n/resolve.ts";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 /**
  * The `locale` field of the settings schema, shared by both settings
@@ -20,7 +20,7 @@ export const localeFields = {
 
 /** Whether the pseudo-locale (`en-XA`) may be chosen: development, or CHAT_PSEUDO_LOCALE=true. */
 export function pseudoLocaleEnabled(): boolean {
-	return dev || config.CHAT_PSEUDO_LOCALE === "true";
+	return dev || appConfig.CHAT_PSEUDO_LOCALE;
 }
 
 /**

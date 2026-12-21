@@ -1,4 +1,3 @@
-import { config } from "#lib/server/config.ts";
 import {
 	gatewayServerTurnCheck,
 	gatewaySessionCheck,
@@ -7,6 +6,7 @@ import {
 } from "#lib/server/gatewaySession.ts";
 import { isGatewayPreset } from "#lib/server/identity/gatewayLogin.ts";
 import { schedulesEnabled } from "#lib/server/schedules/limits.ts";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 /**
  * The deployment switch for the `/code` remote-agent panel
@@ -23,7 +23,7 @@ import { schedulesEnabled } from "#lib/server/schedules/limits.ts";
  * `reports/2026-09-24-thin-agent-protocol.md`).
  */
 export function codeAgentsEnabled(): boolean {
-	return config.CODE_AGENTS_ENABLED === "true";
+	return appConfig.CODE_AGENTS_ENABLED;
 }
 
 /**
@@ -35,7 +35,7 @@ export function codeAgentsEnabled(): boolean {
  * connectors-mode machine, the Local connectors tab is hidden and nothing local reaches a turn.
  */
 export function localConnectorsEnabled(): boolean {
-	return config.LOCAL_CONNECTORS_ENABLED === "true";
+	return appConfig.LOCAL_CONNECTORS_ENABLED;
 }
 
 /**
@@ -185,7 +185,7 @@ export async function consoleAllowedFor(locals: App.Locals): Promise<boolean> {
  * deployment switches it off. Each machine can still veto it (--no-files).
  */
 export function codeFilesEnabled(): boolean {
-	return codeAgentsEnabled() && config.CODE_FILES_ENABLED !== "false";
+	return codeAgentsEnabled() && appConfig.CODE_FILES_ENABLED;
 }
 
 /**
@@ -197,7 +197,7 @@ export function codeFilesEnabled(): boolean {
  * forwarded (and again by galopin).
  */
 export function codeFileWriteEnabled(): boolean {
-	return codeFilesEnabled() && config.CODE_FILE_WRITE_ENABLED !== "false";
+	return codeFilesEnabled() && appConfig.CODE_FILE_WRITE_ENABLED;
 }
 
 /**
@@ -209,7 +209,7 @@ export function codeFileWriteEnabled(): boolean {
  * forwarded.
  */
 export function codeTerminalEnabled(): boolean {
-	return codeAgentsEnabled() && config.CODE_TERMINAL_ENABLED === "true";
+	return codeAgentsEnabled() && appConfig.CODE_TERMINAL_ENABLED;
 }
 
 /**
@@ -219,7 +219,7 @@ export function codeTerminalEnabled(): boolean {
  * (`policy.relayedCoordination`) is a third, per-computer switch.
  */
 export function codeRelayedCoordinationEnabled(): boolean {
-	return codeAgentsEnabled() && config.CODE_RELAYED_COORDINATION_ENABLED !== "false";
+	return codeAgentsEnabled() && appConfig.CODE_RELAYED_COORDINATION_ENABLED;
 }
 
 /**

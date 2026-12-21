@@ -14,6 +14,7 @@ import type { TokenSet } from "openid-client";
 
 import { collections, ready } from "#lib/server/database.ts";
 import { GatewayLoginError } from "#lib/server/identity/gatewayLogin.ts";
+import { setPersonKeyMigrationEnabledForTests } from "#lib/server/identity/personKey.ts";
 
 const resolveGatewayLogin = vi.fn();
 const foldPendingStrays = vi.fn();
@@ -55,6 +56,7 @@ beforeAll(async () => {
 });
 
 afterEach(() => {
+	setPersonKeyMigrationEnabledForTests(undefined);
 	vi.clearAllMocks();
 });
 
@@ -130,6 +132,7 @@ describe("updateUser on a gateway preset", () => {
 			createdAt: new Date(),
 			updatedAt: new Date(),
 		} as never);
+		setPersonKeyMigrationEnabledForTests(true);
 		resolveGatewayLogin.mockResolvedValueOnce({
 			user: await collections.users.findOne({ _id: userId }),
 			gatewayUserId,
@@ -142,6 +145,46 @@ describe("updateUser on a gateway preset", () => {
 		const row = await collections.conversations.findOne({ _id: conversationId });
 		expect(row?.userId as unknown).toBe(gatewayUserId);
 		expect((await collections.users.findOne({ _id: userId }))?.personKeyPending).toBeUndefined();
+
+		await collections.conversations.deleteMany({ _id: conversationId });
+		await collections.users.deleteOne({ _id: userId });
+		await collections.sessions.deleteMany({ userId });
+	});
+
+	it("leaves a flagged account's rows alone while the re-key is switched off", async () => {
+		const gatewayUserId = `gw-pending-${new ObjectId().toString()}`;
+		const userId = new ObjectId();
+		await collections.users.insertOne({
+			_id: userId,
+			createdAt: new Date(),
+			updatedAt: new Date(),
+			name: "waiting",
+			hfUserId: "irrelevant-on-a-gateway-preset",
+			gatewayUserId,
+			personKeyPending: true,
+		} as never);
+		const conversationId = new ObjectId();
+		await collections.conversations.insertOne({
+			_id: conversationId,
+			userId,
+			title: "t",
+			messages: [],
+			model: "m",
+			createdAt: new Date(),
+			updatedAt: new Date(),
+		} as never);
+		resolveGatewayLogin.mockResolvedValueOnce({
+			user: await collections.users.findOne({ _id: userId }),
+			gatewayUserId,
+			pendingStrays: [],
+		});
+
+		const locals = { sessionId: new ObjectId().toString() } as unknown as App.Locals;
+		await updateUser({ userData, token, locals, cookies: cookiesMock });
+
+		const row = await collections.conversations.findOne({ _id: conversationId });
+		expect(row?.userId as unknown).toEqual(userId);
+		expect((await collections.users.findOne({ _id: userId }))?.personKeyPending).toBe(true);
 
 		await collections.conversations.deleteMany({ _id: conversationId });
 		await collections.users.deleteOne({ _id: userId });

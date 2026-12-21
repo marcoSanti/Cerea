@@ -27,7 +27,6 @@ import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import http from "node:http";
 import { assertSafeBrowserRequest, isValidUrl } from "#lib/server/urlSafety.ts";
-import { config } from "#lib/server/config.ts";
 import { logger } from "#lib/server/logger.ts";
 import type { FetchedPage } from "./index";
 import {
@@ -41,6 +40,7 @@ import type { Page } from "playwright";
 import { readablePageText } from "./readable";
 import { extractMainLinks } from "./links";
 import { handleConsent, prepareConsent } from "./consent";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 /**
  * Where the renderer listens, inside the compose network only. Empty means no
@@ -50,7 +50,7 @@ import { handleConsent, prepareConsent } from "./consent";
  * it is not configured.
  */
 function endpoint(): string {
-	return (config.PLAYWRIGHT_WS_ENDPOINT || "").trim();
+	return (appConfig.PLAYWRIGHT_WS_ENDPOINT || "").trim();
 }
 
 /** The reason reported when PLAYWRIGHT_WS_ENDPOINT is empty. */

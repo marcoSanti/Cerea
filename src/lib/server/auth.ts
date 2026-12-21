@@ -9,7 +9,6 @@ import {
 import { fillLogoutTemplate } from "#lib/server/oidcLogout.ts";
 import type { RequestEvent } from "@sveltejs/kit";
 import { addHours, addWeeks, differenceInMinutes, subMinutes } from "date-fns";
-import { config } from "#lib/server/config.ts";
 import { discoverViaInternal, withForwardedHeaders } from "#lib/server/oidcBackchannel.ts";
 import { forgetGatewaySession, gatewaySessionCheck } from "#lib/server/gatewaySession.ts";
 import { sha256 } from "#lib/utils/sha256.ts";
@@ -25,6 +24,8 @@ import type { Session } from "#lib/types/Session.ts";
 import { base } from "#lib/utils/base.ts";
 import { acquireLock, isDBLocked, releaseLock } from "#lib/migrations/lock.ts";
 import { Semaphores } from "#lib/types/Semaphore.ts";
+import { appConfig } from "#lib/server/appConfig.ts";
+import { isAlternativeRedirectUrl } from "#lib/server/alternativeRedirectUrls.ts";
 
 export interface OIDCSettings {
 	redirectURI: string;
@@ -43,32 +44,32 @@ const stringWithDefault = (value: string) =>
 
 export const OIDConfig = z
 	.object({
-		CLIENT_ID: stringWithDefault(config.OPENID_CLIENT_ID),
-		CLIENT_SECRET: stringWithDefault(config.OPENID_CLIENT_SECRET),
-		PROVIDER_URL: stringWithDefault(config.OPENID_PROVIDER_URL),
+		CLIENT_ID: stringWithDefault(appConfig.OPENID_CLIENT_ID),
+		CLIENT_SECRET: stringWithDefault(appConfig.OPENID_CLIENT_SECRET),
+		PROVIDER_URL: stringWithDefault(appConfig.OPENID_PROVIDER_URL),
 		// Where this server reaches the issuer when that is not PROVIDER_URL
 		// (the bundled Authelia on the compose network). Empty: use PROVIDER_URL.
-		INTERNAL_URL: stringWithDefault(config.OPENID_INTERNAL_URL),
+		INTERNAL_URL: stringWithDefault(appConfig.OPENID_INTERNAL_URL),
 		// The provider's logout page when it publishes no end_session_endpoint
 		// (the bundled Authelia); `{redirect}` is where to land. See oidcLogout.ts.
-		LOGOUT_URL: stringWithDefault(config.OPENID_LOGOUT_URL),
-		SCOPES: stringWithDefault(config.OPENID_SCOPES),
-		NAME_CLAIM: stringWithDefault(config.OPENID_NAME_CLAIM).refine(
+		LOGOUT_URL: stringWithDefault(appConfig.OPENID_LOGOUT_URL),
+		SCOPES: stringWithDefault(appConfig.OPENID_SCOPES),
+		NAME_CLAIM: stringWithDefault(appConfig.OPENID_NAME_CLAIM).refine(
 			(el) => !["preferred_username", "email", "picture", "sub"].includes(el),
 			{ message: "nameClaim cannot be one of the restricted keys." }
 		),
-		TOLERANCE: stringWithDefault(config.OPENID_TOLERANCE),
-		RESOURCE: stringWithDefault(config.OPENID_RESOURCE),
+		TOLERANCE: stringWithDefault(appConfig.OPENID_TOLERANCE),
+		RESOURCE: stringWithDefault(appConfig.OPENID_RESOURCE),
 		ID_TOKEN_SIGNED_RESPONSE_ALG: z.string().optional(),
 	})
-	.parse(JSON5.parse(config.OPENID_CONFIG || "{}"));
+	.parse(JSON5.parse(appConfig.OPENID_CONFIG || "{}"));
 
 export const loginEnabled = !!OIDConfig.CLIENT_ID;
 
 export const secure = z
 	.boolean()
-	.default(!(dev || config.ALLOW_INSECURE_COOKIES === "true"))
-	.parse(config.COOKIE_SECURE === "" ? undefined : config.COOKIE_SECURE === "true");
+	.default(!(dev || appConfig.ALLOW_INSECURE_COOKIES))
+	.parse(appConfig.COOKIE_SECURE);
 
 // `none` is only needed when the session cookie must ride along on a
 // cross-site request — the one case here is the app being embedded in
@@ -82,11 +83,9 @@ export const secure = z
 export const sameSite = z
 	.enum(["lax", "none", "strict"])
 	.default(
-		config.ALLOW_IFRAME === "true" && secure && !dev && config.ALLOW_INSECURE_COOKIES !== "true"
-			? "none"
-			: "lax"
+		appConfig.ALLOW_IFRAME && secure && !dev && !appConfig.ALLOW_INSECURE_COOKIES ? "none" : "lax"
 	)
-	.parse(config.COOKIE_SAMESITE === "" ? undefined : config.COOKIE_SAMESITE);
+	.parse(appConfig.COOKIE_SAMESITE === "" ? undefined : appConfig.COOKIE_SAMESITE);
 
 /**
  * A post-login return path is accepted only when it is a same-origin path under
@@ -158,7 +157,7 @@ export function clearLoginRetryCookie(cookies: Cookies) {
 }
 
 export function refreshSessionCookie(cookies: Cookies, sessionId: string) {
-	cookies.set(config.COOKIE_NAME, sessionId, {
+	cookies.set(appConfig.COOKIE_NAME, sessionId, {
 		path: "/",
 		// So that it works inside the space's iframe
 		sameSite,
@@ -259,7 +258,7 @@ export async function findUser(
 				try {
 					// Attempt to refresh the token
 					const newTokenSet = await refreshOAuthToken(
-						{ redirectURI: `${config.PUBLIC_ORIGIN}${base}/login/callback` },
+						{ redirectURI: `${appConfig.PUBLIC_ORIGIN}${base}/login/callback` },
 						session.oauth.refreshToken,
 						url
 					);
@@ -392,7 +391,7 @@ export function loginScopes(
 	const listed = Array.isArray(offered) ? offered.map(String) : undefined;
 	const wanted =
 		mode !== "skip" &&
-		config.OPENID_OFFLINE_ACCESS !== "off" &&
+		appConfig.OPENID_OFFLINE_ACCESS !== "off" &&
 		!scopes.includes("offline_access") &&
 		Boolean(listed?.includes("offline_access"));
 	if (wanted) scopes.push("offline_access");
@@ -496,7 +495,7 @@ async function getOIDCClient(settings: OIDCSettings, url: URL): Promise<BaseClie
 		// See https://datatracker.ietf.org/doc/draft-ietf-oauth-client-id-metadata-document/
 		client_config.client_id = new URL(
 			`${base}/.well-known/oauth-cimd`,
-			config.PUBLIC_ORIGIN || url.origin
+			appConfig.PUBLIC_ORIGIN || url.origin
 		).toString();
 	}
 
@@ -752,11 +751,11 @@ export async function validateAndParseCsrfToken(
 type CookieRecord = Cookies;
 
 export async function getCoupledCookieHash(cookie: CookieRecord): Promise<string | undefined> {
-	if (!config.COUPLE_SESSION_WITH_COOKIE_NAME) {
+	if (!appConfig.COUPLE_SESSION_WITH_COOKIE_NAME) {
 		return undefined;
 	}
 
-	const cookieValue = cookie.get(config.COUPLE_SESSION_WITH_COOKIE_NAME);
+	const cookieValue = cookie.get(appConfig.COUPLE_SESSION_WITH_COOKIE_NAME);
 
 	if (!cookieValue) {
 		return "no-cookie";
@@ -769,7 +768,7 @@ export async function authenticateRequest(
 	cookie: CookieRecord,
 	url: URL
 ): Promise<App.Locals & { secretSessionId: string; gatewayUnavailable?: boolean }> {
-	const token = cookie.get(config.COOKIE_NAME);
+	const token = cookie.get(appConfig.COOKIE_NAME);
 
 	let secretSessionId: string | null = null;
 	let sessionId: string | null = null;
@@ -848,7 +847,7 @@ export async function triggerOauthFlow({ url, locals, cookies }: RequestEvent): 
 
 	if (url.searchParams.has("callback")) {
 		const callback = url.searchParams.get("callback") || redirectURI;
-		if (config.ALTERNATIVE_REDIRECT_URLS.includes(callback)) {
+		if (isAlternativeRedirectUrl(appConfig.ALTERNATIVE_REDIRECT_URLS, callback)) {
 			redirectURI = callback;
 		}
 	}

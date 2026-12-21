@@ -13,7 +13,6 @@
  * key would make every user's reviews one account. No grant, or a refresh that fails, escalates.
  */
 import { ObjectId } from "mongodb";
-import { config } from "#lib/server/config.ts";
 import { logger } from "#lib/server/logger.ts";
 import { collections } from "#lib/server/database.ts";
 import {
@@ -45,6 +44,7 @@ import {
 	setReviewNote,
 	unavailableNote,
 } from "./wording";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 /** What the service needs from the outside; the defaults are the real ones, specs pass fakes. */
 export interface ReviewDeps {
@@ -99,7 +99,7 @@ export const realDeps: ReviewDeps = {
 	call: askDecisionModel,
 	log: appendReviewLog,
 	now: () => Date.now(),
-	watchdogMs: () => envNumber(config.AUTO_REVIEW_WATCHDOG_SECONDS, 60, 1) * 1000,
+	watchdogMs: () => envNumber(appConfig.AUTO_REVIEW_WATCHDOG_SECONDS, 60, 1) * 1000,
 };
 
 export class NoAccess extends Error {}

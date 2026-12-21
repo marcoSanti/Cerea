@@ -15,15 +15,16 @@ import crypto from "crypto";
 import { sha256 } from "#lib/utils/sha256.ts";
 import { addWeeks } from "date-fns";
 import { OIDConfig } from "#lib/server/auth.ts";
-import { config } from "#lib/server/config.ts";
 import { logger } from "#lib/server/logger.ts";
 import { rekeyUser } from "#lib/server/identity/rekeyPersonKey.ts";
+import { personKeyMigrationEnabled } from "#lib/server/identity/personKey.ts";
 import {
 	foldPendingStrays,
 	GatewayLoginError,
 	isGatewayPreset,
 	resolveGatewayLogin,
 } from "#lib/server/identity/gatewayLogin.ts";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 // What counts as an email address here mirrors the issuer's own rule
 // (the gateway's LocalLoginRequest): exactly one "@" with a non-empty
@@ -209,7 +210,11 @@ export async function updateUser(params: {
 		// ADR 0161 decision 4: an account the person-key re-key could not map (no gateway id until
 		// now) has its rows re-keyed here, at its first gateway login. A failure is logged and the
 		// flag stays, so the next login tries again; it never fails the login.
-		if (existingUser?.personKeyPending && existingUser.gatewayUserId) {
+		if (
+			personKeyMigrationEnabled() &&
+			existingUser?.personKeyPending &&
+			existingUser.gatewayUserId
+		) {
 			await rekeyUser(existingUser).catch((err) =>
 				logger.error(err, "person_key_rekey_user_failed")
 			);
@@ -221,7 +226,7 @@ export async function updateUser(params: {
 				issuer,
 				email,
 				emailVerified: (userData as Record<string, unknown>).email_verified,
-				migrateFrom: config.CHAT_MIGRATE_ISSUER_FROM,
+				migrateFrom: appConfig.CHAT_MIGRATE_ISSUER_FROM,
 			});
 		} catch (err) {
 			if (err instanceof IssuerMismatchError) error(403, err.message);
