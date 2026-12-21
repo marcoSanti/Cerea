@@ -72,17 +72,29 @@ have none and are left out of part 1.
 mints an id), the schedule executor (`scheduleAgentExecutor.ts`) and the chat's `agent_start`/`agent_send`
 (`sendPrompt` in `code/agentSessions.ts`, which takes a `PromptSender`; a new site must pass one). Origins:
 
-| Origin           | Written by                                                                   | In the reviewer's input  |
-| ---------------- | ---------------------------------------------------------------------------- | ------------------------ |
-| `typed`          | composer, fork or handoff prompt, slash command the user ran                 | part 1                   |
-| `schedule`       | a schedule whose current prompt a person wrote (`promptIsPersons`)           | part 1 (header line cut) |
-| `schedule-model` | a schedule the chat assistant or an agent wrote (`promptWriterOf`: `writer`) | part 2, labelled         |
-| `chat`           | `agent_start` / `agent_send` (`conversationId` when the chat is known)       | part 2, labelled         |
+| Origin           | Written by                                                                                                     | In the reviewer's input                                                   |
+| ---------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `typed`          | composer, fork or handoff prompt                                                                               | part 1                                                                    |
+| `command`        | a slash command the user ran                                                                                   | part 1, only with the machine's `command` marker (then `/name arguments`) |
+| `schedule`       | a schedule whose current prompt a person wrote (`promptIsPersons`)                                             | part 1 (header line cut)                                                  |
+| `schedule-model` | a schedule the chat assistant or an agent wrote (`promptWriterOf`: `writer`)                                   | part 2, labelled                                                          |
+| `chat`           | `agent_start` / `agent_send` (`conversationId` and `chatMessageId`, the turn that called the tool, when known) | part 2, labelled                                                          |
 
 Unique index `{userId, deviceId, sessionId, clientMessageId}` (it serves lookups by session), TTL 90 days on
 `at`, removed with the session (`deleteSessionOrigins`, called by the delete route) and registered in
 `identity/userKeyedCollections.ts` (merge: reassign, the target's row wins a collision; erase by owner). The
 repository has no migrations folder: indexes are created in `database.ts`.
+
+The write is awaited for at most `RECORD_WAIT_MS` (1 s) before a send: on a timeout the send goes on, a warning is
+logged, and that message is simply not counted as the user's. A native fork copies the source session's rows to
+the fork's id (`copySessionOrigins`, in the handoff route), because the fork keeps the source's messages and ids.
+
+Limits of the records:
+
+- A session deleted on the computer itself (not through Cerea's delete route), and the rows of a revoked
+  computer, are not cleaned up: their rows live until the 90-day expiry.
+- A session older than 90 days has lost the records of its oldest messages. Its early typed messages, the goal
+  among them, are then not recognised as the user's, and part 1 holds only what is newer.
 
 **What `reviewPermissionAsk` builds.** After the fast read-only path, the opt-out, the Auto checks, the static
 rules, the length, cap, health and grant checks, and never for a relayed ask, `judge` calls
@@ -91,15 +103,28 @@ rules, the length, cap, health and grant checks, and never for a relayed ask, `j
 
 - `session.sync` with a limit of 40 for the newest messages. The goal (the session's first user message) is
   paged for with `session.history` (50 a page, at most 20 pages) when a backend of the computer has
-  `historyPaging`; otherwise the sync has no limit and the snapshot is the whole transcript. The goal's id and
-  text are kept per session in an LRU of 300 in process memory, so paging happens once per session and process.
-  The goal is the first user message, whoever wrote it: if it was not the user's it is not part 1.
-- Part 1: the messages whose `clientMessageId` is recorded `typed` or `schedule`. A message with `sentBy`, with
-  no id, with an unrecorded id, with only synthetic text, is left out. For a `command` message the text is
-  `/name arguments`, never the expanded template. For a session with a chat (`agentSessionChats`, else the newest
-  `chat` origin record) the chat's current branch (`branchMessagesOf`: the path to the conversation's newest
-  message, through part 1's `userMessagesOf`) is added; only its `typed` and `schedule` messages count. All are
-  ordered by date.
+  `historyPaging`; otherwise the sync has no limit, the goal is taken from the whole snapshot, and only the
+  newest 40 messages are kept as the window (`hasMore` says older ones exist, so part 1 notes the gap).
+  The goal's id and text are kept in an LRU of 300 in process memory, keyed `userId:deviceId:sessionId`.
+  Paging stops at the review's deadline (and a page that does not answer in time is given up), runs
+  single-flight per key (concurrent reviews share one promise, that of the first, with its deadline), and when
+  the goal is not reached (deadline or `MAX_PAGES`) the oldest cursor reached, with the best candidate so far,
+  is cached in a second LRU, so the next review resumes from there instead of from the newest end. (The other
+  option, an "unreachable" marker with an expiry, was not chosen: it would leave a long session without its goal
+  until the expiry.) The goal is the first user message, whoever wrote it: if it was not the user's it is not
+  part 1.
+- A sub-agent's ask (`ctx.session.rootId`, else `envelope.rootSessionId`, differing from the session): the
+  root session is read as above for part 1 and the goal, with the origins and the chat looked up under the
+  root's id; the child's own window gives parts 2 and 4, and its first user message goes to part 2 labelled
+  "the delegating agent".
+- Part 1: the messages whose `clientMessageId` is recorded `typed` or `schedule`, or `command` on a message that
+  carries the machine's `command` marker. A message with `sentBy`, with no id, with an unrecorded id, with only
+  synthetic text, a `command` id without the marker (the text may be the expanded template), or whose id an older
+  message of the session already carries, is left out. For a `command` message the text is `/name arguments`,
+  never the expanded template. For a session with a chat (`agentSessionChats`, else the newest `chat` origin
+  record) the chat's branch (`branchMessagesOf`: the path to the turn that sent the prompt, `chatMessageId`,
+  else to the conversation's newest message, through part 1's `userMessagesOf`) is added; only its `typed` and
+  `schedule` messages count. All are ordered by date.
 - Parts 2 and 3: `chat` and `schedule-model` messages as model prompts (the first and the last two, labelled
   "the chat assistant", "the chat assistant (schedule)", "a coding agent (schedule)"); the tool parts of the
   window as calls (name, input, source label), the reviewed call left out, the unfinished calls of its own
@@ -108,8 +133,11 @@ rules, the length, cap, health and grant checks, and never for a relayed ask, `j
 - Part 4: the ask's command and path (`targetsOf`) through `buildTargets`. It only sees the 40 newest messages,
   so "not seen in the output of any earlier call" can miss an older output.
 - Whatever did not arrive in time is omitted. Notes are appended to part 1 for what it lacks (the first message
-  not reached, messages between the first and the window not read, the chat's messages not read). Without the
-  origins, part 1 and part 4 are both missing. A build with nothing at all returns `undefined` and the request is
+  not reached, messages between the first and the window not read, the chat's messages not read, the session's
+  own messages not read). Without the origins the session's messages are left out (part 1 keeps the chat's own
+  stamped words and says so) and part 4 is missing. When part 1 is empty because something could not be read,
+  `ReviewContext.userWordsUnread` makes the frame say "The user's messages could not be identified in time";
+  when they were read and none matched, it keeps the older line. A build with nothing at all returns `undefined` and the request is
   the old one. The late results of a timed-out call are not read; the calls keep their own link deadlines.
 
 ## Evaluation
