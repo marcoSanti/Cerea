@@ -79,7 +79,7 @@ export async function turnRunning(
 			{ upsert: true }
 		)
 		.catch((err) => logger.error({ err }, "[turnState] failed to record running"));
-	ringTurnState(key.conversationId, key.messageId);
+	ringTurnState(key.conversationId, key.messageId, key);
 	return buildUpdate("running");
 }
 
@@ -108,7 +108,7 @@ export async function turnWaiting(
 			{ upsert: true }
 		)
 		.catch((err) => logger.error({ err }, "[turnState] failed to record waiting"));
-	ringTurnState(key.conversationId, key.messageId);
+	ringTurnState(key.conversationId, key.messageId, key);
 	return buildUpdate("waiting", park);
 }
 
@@ -132,7 +132,7 @@ export async function turnAwaitingInput(key: TurnKey): Promise<MessageTurnStateU
 			{ upsert: true }
 		)
 		.catch((err) => logger.error({ err }, "[turnState] failed to record awaiting_input"));
-	ringTurnState(key.conversationId, key.messageId);
+	ringTurnState(key.conversationId, key.messageId, key);
 	return buildUpdate("awaiting_input");
 }
 
@@ -202,7 +202,7 @@ export async function turnEnded(
 		logger.error({ err }, "[turnState] failed to record turn end");
 		return null;
 	}
-	ringTurnState(key.conversationId, key.messageId);
+	ringTurnState(key.conversationId, key.messageId, key);
 	return buildUpdate(status, outcome.error ? { error: outcome.error } : {});
 }
 

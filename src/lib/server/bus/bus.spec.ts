@@ -112,8 +112,8 @@ describe("Bus over a transport", () => {
 		b.publish("live"); // lost: a is not subscribed while down
 		expect(onA).toHaveBeenCalledTimes(1);
 		ta.setUp(true); // up: one look to catch up, and the subscription is back
-		await Promise.resolve();
-		expect(onA).toHaveBeenCalledTimes(2);
+		await vi.waitFor(() => expect(onA).toHaveBeenCalledTimes(2));
+		expect(ta.channels.has("cerea:bus:live")).toBe(true); // "up" came after the subscribe
 		b.publish("live");
 		expect(onA).toHaveBeenCalledTimes(3);
 	});

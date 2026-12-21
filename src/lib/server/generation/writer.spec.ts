@@ -3,7 +3,7 @@ import { ObjectId } from "mongodb";
 import { randomUUID } from "node:crypto";
 import { collections, ready } from "#lib/server/database.ts";
 import { Bus, setBusForTests } from "#lib/server/bus/index.ts";
-import { LIVE_CHANNEL, turnChannel } from "#lib/server/bus/channels.ts";
+import { liveChannel, turnChannel } from "#lib/server/bus/channels.ts";
 import { createGenerationWriter, mergedStreamToken } from "./writer";
 import {
 	MessageUpdateType,
@@ -155,8 +155,9 @@ describe("generation writer doorbells", { concurrent: false }, () => {
 		const messageId = randomUUID();
 		const generationId = randomUUID();
 		const live = vi.fn();
+		const userId = new ObjectId();
 		const seenAtBell: number[] = [];
-		bus.subscribe(LIVE_CHANNEL, live);
+		bus.subscribe(liveChannel({ userId }), live);
 		bus.subscribe(turnChannel(conversationId, messageId), () => {
 			void collections.generationEvents
 				.countDocuments({ conversationId, messageId })
@@ -167,6 +168,7 @@ describe("generation writer doorbells", { concurrent: false }, () => {
 			generationId,
 			conversationId,
 			messageId,
+			userId,
 			snapshot: () => ({ content: "" }),
 		});
 		expect(live).toHaveBeenCalledTimes(1); // the run began

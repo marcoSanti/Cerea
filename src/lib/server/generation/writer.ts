@@ -158,7 +158,7 @@ export async function createGenerationWriter(
 	}
 
 	registerActiveRun(generationId, { conversationId, messageId });
-	ringLive();
+	ringLive({ userId, sessionId });
 
 	// Once a newer generation exists for the turn this writer is overtaken for
 	// good (generations only move forward), so the answer is cached.
@@ -349,7 +349,7 @@ export async function createGenerationWriter(
 				);
 			});
 			// A tail waiting on this turn sees it end; the liveness feeds see the generation go.
-			ringTurnState(conversationId, messageId);
+			ringTurnState(conversationId, messageId, { userId, sessionId });
 			// After the write, so a person who taps the notification finds the
 			// finished answer. Chat only; a person with the tab open is not told
 			// (the service worker checks).

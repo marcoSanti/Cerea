@@ -65,12 +65,21 @@ export class Bus {
 			this.ring(channel.slice(PREFIX.length));
 		});
 		transport?.onState((up) => {
-			if (up === this.up) return;
-			this.up = up;
-			if (up) {
-				for (const channel of this.listeners.keys()) void this.wire(channel);
+			if (up === this.up && !up) return;
+			if (!up) {
+				this.up = false;
+				for (const set of this.listeners.values()) this.call(set);
+				return;
 			}
-			for (const set of this.listeners.values()) this.call(set);
+			// Up means the subscriptions are live again: say so once they are, so a reader that
+			// lengthens its poll on "up" does not do it before a doorbell can reach it.
+			const markUp = () => {
+				if (this.up || !this.transport?.isUp()) return;
+				this.up = true;
+				for (const set of this.listeners.values()) this.call(set);
+			};
+			if (this.listeners.size === 0) return markUp();
+			void Promise.allSettled([...this.listeners.keys()].map((c) => this.wire(c))).then(markUp);
 		});
 	}
 
@@ -187,18 +196,20 @@ interface Closable {
  * (the safety poll), or when the stream closes. The subscription ends with the stream.
  */
 export function doorbellWaiter(
-	channel: string,
+	channels: string | string[],
 	stream: Closable,
 	bus: Bus = getBus()
 ): { wait(ms: number | (() => number)): Promise<void> } {
 	let rung = false;
 	let wake: (() => void) | undefined;
-	const off = bus.subscribe(channel, () => {
-		rung = true;
-		wake?.();
-	});
+	const offs = [channels].flat().map((channel) =>
+		bus.subscribe(channel, () => {
+			rung = true;
+			wake?.();
+		})
+	);
 	stream.onClose(() => {
-		off();
+		for (const off of offs) off();
 		wake?.();
 	});
 	return {

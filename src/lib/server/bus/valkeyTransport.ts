@@ -15,10 +15,17 @@ const common: RedisOptions = {
 	maxRetriesPerRequest: 1,
 };
 
+/** How often an idle subscriber connection is probed, and how long a probe may take. */
+const PING_EVERY_MS = 15_000;
+const PING_TIMEOUT_MS = 2_000;
+
 /** Two connections to Valkey (a connection in subscribe mode can do nothing else). */
 export function createValkeyTransport(url: string): Transport {
-	const sub = new Redis(url, { ...common, lazyConnect: false });
-	const pub = new Redis(url, { ...common, enableOfflineQueue: false });
+	// The Bus owns re-wiring: on every "up" it subscribes the channels it still has listeners for.
+	// ioredis's own resubscribe would also revive a channel unsubscribed during an outage.
+	const sub = new Redis(url, { ...common, lazyConnect: false, autoResubscribe: false });
+	// A publish that gets no reply within a second is dropped (the safety poll covers it).
+	const pub = new Redis(url, { ...common, enableOfflineQueue: false, commandTimeout: 1_000 });
 
 	// One log line per outage, not one per failed attempt.
 	let outage = false;
@@ -45,6 +52,20 @@ export function createValkeyTransport(url: string): Transport {
 	// "close" fires on every lost connection; reconnecting follows.
 	sub.on("close", () => emit(false));
 
+	// A half-open connection (a silent network drop) raises no "close": probe it, and drop it
+	// when it does not answer, so the reconnect (and the Bus's re-wiring) follows.
+	const probe = setInterval(() => {
+		if (sub.status !== "ready") return;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const dead = new Promise<never>((_, reject) => {
+			timer = setTimeout(() => reject(new Error("no reply to PING")), PING_TIMEOUT_MS);
+		});
+		Promise.race([sub.ping(), dead])
+			.catch(() => sub.disconnect(true))
+			.finally(() => clearTimeout(timer));
+	}, PING_EVERY_MS);
+	probe.unref();
+
 	return {
 		isUp: () => sub.status === "ready",
 		publish: (channel, message) => pub.publish(channel, message),
@@ -57,6 +78,7 @@ export function createValkeyTransport(url: string): Transport {
 			state.push(handler);
 		},
 		close: async () => {
+			clearInterval(probe);
 			await Promise.allSettled([sub.quit(), pub.quit()]);
 			sub.disconnect();
 			pub.disconnect();

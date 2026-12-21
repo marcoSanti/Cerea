@@ -12,6 +12,7 @@ vi.mock("#lib/server/logger.ts", () => ({
 	logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
+import { Redis } from "ioredis";
 import { Bus } from "./index.ts";
 import { createValkeyTransport } from "./valkeyTransport.ts";
 
@@ -157,6 +158,30 @@ describe("Bus over a real Valkey", () => {
 			await until(() => onB.mock.calls.length > before);
 		} finally {
 			await Promise.all([a.close(), b.close()]);
+		}
+	}, 90_000);
+
+	it("does not resubscribe a channel that was unsubscribed during an outage", async () => {
+		if (!server?.restart) return;
+		const b = new Bus(createValkeyTransport(server.url));
+		const probe = new Redis(server.url, { lazyConnect: true, maxRetriesPerRequest: 3 });
+		try {
+			await until(() => b.isUp());
+			const off = b.subscribe("gone", vi.fn());
+			const keep = b.subscribe("kept", vi.fn());
+			await new Promise((r) => setTimeout(r, 200));
+			await server.restart();
+			await until(() => !b.isUp(), 15_000);
+			off(); // the connection is down: nobody can send the UNSUBSCRIBE now
+			await until(() => b.isUp(), 30_000);
+			await new Promise((r) => setTimeout(r, 300));
+			await probe.connect();
+			const counts = await probe.pubsub("NUMSUB", "cerea:bus:gone", "cerea:bus:kept");
+			expect(counts).toEqual(["cerea:bus:gone", 0, "cerea:bus:kept", 1]);
+			keep();
+		} finally {
+			probe.disconnect();
+			await b.close();
 		}
 	}, 90_000);
 });

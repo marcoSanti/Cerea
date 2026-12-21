@@ -588,9 +588,10 @@ services:
       CODE_RELAYED_COORDINATION_ENABLED: ${CODE_RELAYED_COORDINATION_ENABLED:-}
       CHAT_REPLICAS: ${CHAT_REPLICAS:-}
       # The chat's event bus (ADR 0160): doorbells for stops, turn tails and the live
-      # feed. Set by the kit, not by an operator. Database 1 keeps the chat off the
-      # gateway's db 0, so no key or channel name can collide with Pystino's. Without
-      # Valkey the chat polls Mongo as before.
+      # feed. Set by the kit, not by an operator. Database 1 keeps the chat's KEYS apart
+      # from the gateway's db 0; pub/sub ignores the database number, so channels are
+      # kept apart by the `cerea:bus:` prefix instead. Without Valkey the chat polls
+      # Mongo as before.
       CHAT_VALKEY_URL: redis://valkey:6379/1
       # The browser terminal in /code: off unless exactly "true", and even then
       # only for machines enrolled with --allow-terminal.
