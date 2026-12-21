@@ -14,11 +14,13 @@
 	 *
 	 * Guards the other patterns get, this one honours too: the layer is
 	 * hidden under reduced transparency / more contrast (CSS below), frozen to
-	 * a single frame under `prefers-reduced-motion`, and stops its animation
-	 * loop while the tab is hidden (docs/dev/energy.md).
+	 * a single frame under `prefers-reduced-motion`. The animation loop runs
+	 * only while the tab is shown, the layer is not hidden and motion is not
+	 * reduced (`syncLoop`, docs/dev/energy.md).
 	 */
 
 	import { onMount } from "svelte";
+	import { PATTERN_OFF_QUERY } from "#lib/utils/palettes.ts";
 
 	/** Particle count scales with the viewport, clamped to keep the loop cheap. */
 	const MIN_PARTICLES = 40;
@@ -49,7 +51,6 @@
 	};
 
 	let canvas: HTMLCanvasElement | undefined = $state();
-	let reducedMotion = false;
 	let raf = 0;
 	let running = false;
 	let lastTime = 0;
@@ -63,16 +64,31 @@
 	let ink = { r: 96, g: 165, b: 250 };
 
 	onMount(() => {
-		const media = window.matchMedia("(prefers-reduced-motion: reduce)");
-		reducedMotion = media.matches;
-		const onMotionChange = () => {
-			reducedMotion = media.matches;
-			resize();
-			if (!reducedMotion) start();
-		};
-		media.addEventListener("change", onMotionChange);
+		const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+		const patternOff = window.matchMedia(PATTERN_OFF_QUERY);
 
-		const onResize = () => resize();
+		/**
+		 * The one place that decides whether the loop runs; every change to what
+		 * it depends on, or to what is on the canvas, ends here.
+		 */
+		const syncLoop = () => {
+			const visible = !document.hidden && !patternOff.matches;
+			if (visible && !reducedMotion.matches) {
+				start();
+				return;
+			}
+			stop();
+			ripples = [];
+			// Held still but on screen: one static frame, in the current colour.
+			if (visible) drawFrame(0);
+		};
+		reducedMotion.addEventListener("change", syncLoop);
+		patternOff.addEventListener("change", syncLoop);
+
+		const onResize = () => {
+			resize();
+			syncLoop();
+		};
 		window.addEventListener("resize", onResize);
 		const onPointerMove = (e: PointerEvent) => {
 			const rect = canvas?.getBoundingClientRect();
@@ -81,22 +97,35 @@
 		};
 		const onPointerDown = (e: PointerEvent) => {
 			const rect = canvas?.getBoundingClientRect();
-			if (!rect) return;
+			// A stopped loop never ages a ripple, so none may queue up.
+			if (!rect || !running) return;
 			ripples.push({ x: e.clientX - rect.left, y: e.clientY - rect.top, age: 0 });
-			// A static frame never ripples, so nothing accumulates.
-			if (reducedMotion) ripples = [];
 		};
-		const onVisibility = () => {
-			if (document.hidden) stop();
-			else if (!reducedMotion) start();
+		const releasePointer = () => {
+			pointer = null;
+		};
+		// A lifted finger or pen is gone; a mouse stays where it is.
+		const onPointerEnd = (e: PointerEvent) => {
+			if (e.pointerType !== "mouse") releasePointer();
+		};
+		// No related target: the pointer left the page, not just one element.
+		const onPointerOut = (e: PointerEvent) => {
+			if (!e.relatedTarget) releasePointer();
 		};
 		window.addEventListener("pointermove", onPointerMove, { passive: true });
 		window.addEventListener("pointerdown", onPointerDown, { passive: true });
-		document.addEventListener("visibilitychange", onVisibility);
+		window.addEventListener("pointerup", onPointerEnd, { passive: true });
+		window.addEventListener("pointercancel", onPointerEnd, { passive: true });
+		window.addEventListener("pointerout", onPointerOut, { passive: true });
+		window.addEventListener("blur", releasePointer);
+		document.addEventListener("visibilitychange", syncLoop);
 
 		// The accent (data-accent) and the theme (.dark) are attributes on <html>;
 		// either changes the colour the particles are mixed to.
-		const observer = new MutationObserver(() => recomputeInk());
+		const observer = new MutationObserver(() => {
+			recomputeInk();
+			syncLoop();
+		});
 		observer.observe(document.documentElement, {
 			attributes: true,
 			attributeFilter: ["class", "data-accent"],
@@ -104,15 +133,20 @@
 
 		recomputeInk();
 		resize();
-		if (!reducedMotion) start();
+		syncLoop();
 
 		return () => {
 			stop();
-			media.removeEventListener("change", onMotionChange);
+			reducedMotion.removeEventListener("change", syncLoop);
+			patternOff.removeEventListener("change", syncLoop);
 			window.removeEventListener("resize", onResize);
 			window.removeEventListener("pointermove", onPointerMove);
 			window.removeEventListener("pointerdown", onPointerDown);
-			document.removeEventListener("visibilitychange", onVisibility);
+			window.removeEventListener("pointerup", onPointerEnd);
+			window.removeEventListener("pointercancel", onPointerEnd);
+			window.removeEventListener("pointerout", onPointerOut);
+			window.removeEventListener("blur", releasePointer);
+			document.removeEventListener("visibilitychange", syncLoop);
 			observer.disconnect();
 		};
 	});
@@ -161,7 +195,6 @@
 		if (!ctx) return;
 		ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 		seed();
-		if (reducedMotion) drawFrame(0);
 	}
 
 	function seed() {
@@ -397,7 +430,7 @@
 		}
 	}
 	/* Reduced motion: the blobs hold still; the canvas draws one static frame
-	   and never starts its loop. */
+	   and its loop does not run. */
 	@media (prefers-reduced-motion: reduce) {
 		.blob {
 			animation: none;

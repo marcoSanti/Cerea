@@ -15,6 +15,8 @@ export const ACCENTS = ["blue", "violet", "teal", "green", "rose", "orange"] as 
 export const SIDEBARS = ["flat", "contrast"] as const;
 /** The decoration behind the main area, drawn from the accent. */
 export const BACKGROUNDS = ["none", "glow", "bold", "starlight"] as const;
+/** The system settings that switch every background pattern off (appearance.css). */
+export const PATTERN_OFF_QUERY = "(prefers-reduced-transparency: reduce), (prefers-contrast: more)";
 
 export type Accent = (typeof ACCENTS)[number];
 export type Sidebar = (typeof SIDEBARS)[number];
