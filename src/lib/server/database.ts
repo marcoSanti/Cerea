@@ -77,6 +77,7 @@ import type { CodeReviewMarkRow } from "#lib/types/CodeReviewMark.ts";
 import type { AgentSessionChat, ChatWake } from "#lib/types/AgentWake.ts";
 import type {
 	FileScopeUsage,
+	AgentScopeMissing,
 	RegisteredFile,
 	TransferChunk,
 	TransferTicket,
@@ -319,6 +320,7 @@ export class Database {
 		// blobs; and the transfer tickets and staged chunks that move bytes in and out of it.
 		const fileRegistry = db.collection<RegisteredFile>("fileRegistry");
 		const fileScopeUsage = db.collection<FileScopeUsage>("fileScopeUsage");
+		const agentScopeMissing = db.collection<AgentScopeMissing>("agentScopeMissing");
 		const transferTickets = db.collection<TransferTicket>("transferTickets");
 		const transferChunks = db.collection<TransferChunk>("transferChunks");
 		// Sub-agents of a chat that run past its turns (ADR 0143), with their threads.
@@ -422,6 +424,7 @@ export class Database {
 			chatWakes,
 			fileRegistry,
 			fileScopeUsage,
+			agentScopeMissing,
 			transferTickets,
 			transferChunks,
 			backgroundTasks,
@@ -506,6 +509,7 @@ export class Database {
 			chatWakes,
 			fileRegistry,
 			fileScopeUsage,
+			agentScopeMissing,
 			transferTickets,
 			transferChunks,
 			backgroundTasks,
@@ -652,6 +656,13 @@ export class Database {
 		sharedArtifacts
 			.createIndex({ conversationId: 1 })
 			.catch((e) => logger.error(e, "Error creating index for sharedArtifacts by conversationId"));
+		// The links of a file an agent showed are found by its registry entry when a copy is deleted.
+		sharedArtifacts
+			.createIndex(
+				{ ownerId: 1, "agent.fileId": 1 },
+				{ partialFilterExpression: { agent: { $exists: true } } }
+			)
+			.catch((e) => logger.error(e, "Error creating index for sharedArtifacts by agent file"));
 		sharedArtifacts
 			.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 30 * 24 * 60 * 60 })
 			.catch((e) => logger.error(e, "Error creating index for sharedArtifacts by expiresAt"));
@@ -796,6 +807,9 @@ export class Database {
 		fileRegistry
 			.createIndex({ userId: 1, "scope.deviceId": 1 })
 			.catch((e) => logger.error(e, "Error creating index for fileRegistry by device"));
+		fileRegistry
+			.createIndex({ "scope.kind": 1 })
+			.catch((e) => logger.error(e, "Error creating index for fileRegistry by scope kind"));
 		// What a scope has copied, for the caller's caps; one row per owner and scope.
 		fileScopeUsage
 			.createIndex({ userId: 1, scopeKey: 1 }, { unique: true })
@@ -803,6 +817,13 @@ export class Database {
 		fileScopeUsage
 			.createIndex({ userId: 1, "scope.deviceId": 1 })
 			.catch((e) => logger.error(e, "Error creating index for fileScopeUsage by device"));
+		// The 7-day sweep's clock: one row per owner and scope.
+		agentScopeMissing
+			.createIndex({ userId: 1, scopeKey: 1 }, { unique: true })
+			.catch((e) => logger.error(e, "Error creating index for agentScopeMissing by scope"));
+		agentScopeMissing
+			.createIndex({ userId: 1, "scope.deviceId": 1 })
+			.catch((e) => logger.error(e, "Error creating index for agentScopeMissing by device"));
 		// Transfer tickets: looked up by the hash of the secret; gone shortly after they expire.
 		transferTickets
 			.createIndex({ tokenHash: 1 }, { unique: true })

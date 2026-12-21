@@ -31,6 +31,20 @@ export interface FileScopeUsage {
 	updatedAt: Date;
 }
 
+/**
+ * `agentScopeMissing`: the clock of the 7-day sweep (ADR 0150 item 3), one small row per agent
+ * session whose copies are being watched. Kept apart from `fileScopeUsage` because the sweep must
+ * cover every session that holds copies, with or without a usage counter.
+ */
+export interface AgentScopeMissing {
+	_id: ObjectId;
+	userId: ObjectId;
+	scope: FileScope;
+	scopeKey: string;
+	/** When the machine's `session.list` was first found not to hold the session; the row is deleted when it is listed again. */
+	missingSince: Date;
+}
+
 export type FileAuthor = "assistant" | "agent" | "user";
 
 /** One revision of a file's bytes. Oldest first in `RegisteredFile.versions`. */
@@ -58,6 +72,11 @@ export interface FileVersion {
 	shownRevision?: string;
 	/** The `show_user` call this version was made for. */
 	callId?: string;
+	/**
+	 * Every `show_user` call this version stands for (bounded): the one it was made for, those it
+	 * was shown again for with the same bytes, and those of a version of the same turn it replaced.
+	 */
+	callIds?: string[];
 	/**
 	 * A multi-file version (an HTML page and what it loads): the files beside the main one, by
 	 * relative path. `sha256` / `size` stay the main file's. Every digest here is a reference to a

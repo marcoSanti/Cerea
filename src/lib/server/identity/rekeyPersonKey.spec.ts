@@ -100,6 +100,12 @@ function extras(collection: string, tag: string): Document {
 				bytes: 0,
 				updatedAt: new Date(),
 			};
+		case "agentScopeMissing":
+			return {
+				scope: { kind: "agentSession", deviceId: "dev", sessionId: `sess-${tag}` },
+				scopeKey: `agent:dev:sess-${tag}`,
+				missingSince: new Date(),
+			};
 		case "transferTickets":
 			return {
 				tokenHash: `hash-${tag}`,

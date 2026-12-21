@@ -13,7 +13,6 @@ import { collections } from "#lib/server/database.ts";
 import {
 	CAS_BUCKET,
 	CAS_PENDING_GRACE_MS,
-	deleteContentBlob,
 	deleteContentBlobIfIdle,
 	eraseContentBlobs,
 	mergeContentBlobs,
@@ -29,6 +28,9 @@ import {
 	type FileVersion,
 	type RegisteredFile,
 } from "#lib/types/FileRegistry.ts";
+import { mergeCallIds } from "#lib/utils/agentCopy.ts";
+import { deleteAgentShares, repointAgentShares } from "#lib/server/sharing/agentShares.ts";
+import { isReferenced, releaseDigests } from "./blobRefs";
 
 export const MAX_VERSIONS_PER_FILE = 20;
 
@@ -40,7 +42,7 @@ export class InvalidManifestError extends Error {
 }
 
 /** A relative, "/"-separated path with no empty, `.` or `..` segment, no backslash, no control character. */
-function validRelPath(p: string): boolean {
+export function validRelPath(p: string): boolean {
 	if (!p || p.length > 512 || p.startsWith("/") || p.includes("\\")) return false;
 	// eslint-disable-next-line no-control-regex -- control characters are exactly what is refused
 	if (/[\u0000-\u001f\u007f]/.test(p)) return false;
@@ -93,6 +95,17 @@ export interface RegisterVersionInput {
 	path: string;
 	provenance: FileProvenance;
 	version: FileVersion;
+	/**
+	 * One version per turn (ADR 0135 decision 3): when the latest version has the same `turn` and
+	 * author as the new one, the new one takes its place instead of being appended, and the old
+	 * bytes are released unless another version still names them.
+	 */
+	replaceSameTurn?: boolean;
+}
+
+function firstCallIds(v: FileVersion): FileVersion {
+	const callIds = mergeCallIds(v);
+	return callIds.length ? { ...v, callIds } : v;
 }
 
 function isDuplicateKey(err: unknown): boolean {
@@ -121,7 +134,7 @@ export async function registerVersion(
 				scopeKey: key,
 				path: input.path,
 				provenance: input.provenance,
-				versions: [input.version],
+				versions: [firstCallIds(input.version)],
 				createdAt: now,
 				updatedAt: now,
 			};
@@ -135,18 +148,59 @@ export async function registerVersion(
 		}
 		const latest = existing.versions.at(-1);
 		if (latest && contentKey(latest) === contentKey(input.version)) {
+			// The same bytes shown again are no new version, but the show is remembered on it, so
+			// a card for that call finds its copy.
 			const now = new Date();
-			await collections.fileRegistry.updateOne({ _id: existing._id }, { $set: { updatedAt: now } });
-			return { file: { ...existing, updatedAt: now }, added: false };
+			const callIds = mergeCallIds(latest, input.version);
+			const index = existing.versions.length - 1;
+			const touched = await collections.fileRegistry.findOneAndUpdate(
+				{ _id: existing._id, updatedAt: existing.updatedAt },
+				{
+					$set: {
+						updatedAt: now,
+						...(callIds.length ? { [`versions.${index}.callIds`]: callIds } : {}),
+					},
+				},
+				{ returnDocument: "after" }
+			);
+			if (!touched) continue; // lost a race with another registration: re-read and retry
+			return { file: touched, added: false };
 		}
-		const versions = [...existing.versions, input.version];
+		const sameTurn =
+			input.replaceSameTurn === true &&
+			latest !== undefined &&
+			latest.turn !== undefined &&
+			latest.turn === input.version.turn &&
+			latest.author === input.version.author;
+		// A version that replaces one of its turn answers for the shows of both.
+		const callIds = mergeCallIds(...(sameTurn && latest ? [latest] : []), input.version);
+		const next: FileVersion = callIds.length ? { ...input.version, callIds } : input.version;
+		const versions = [...(sameTurn ? existing.versions.slice(0, -1) : existing.versions), next];
 		const dropped = versions.splice(0, Math.max(versions.length - MAX_VERSIONS_PER_FILE, 0));
+		if (sameTurn && latest) dropped.push(latest);
 		const updated = await collections.fileRegistry.findOneAndUpdate(
 			{ _id: existing._id, updatedAt: existing.updatedAt },
 			{ $set: { versions, provenance: input.provenance, updatedAt: new Date() } },
 			{ returnDocument: "after" }
 		);
 		if (!updated) continue; // lost a race with another registration: re-read and retry
+		// Share links (ADR 0150 item 3): a turn's replaced version hands its links to the new one;
+		// a version dropped for room takes its links with it.
+		const kept = new Set(versions.map((v) => v.sha256));
+		if (sameTurn && latest && !kept.has(latest.sha256)) {
+			await repointAgentShares(input.userId, updated, latest.sha256, {
+				sha256: next.sha256,
+				size: next.size,
+				mime: next.mime,
+				files: next.files,
+				version: versions.length,
+			});
+		}
+		await deleteAgentShares(
+			input.userId,
+			[existing._id],
+			dropped.map((v) => v.sha256).filter((sha) => !kept.has(sha) && sha !== latest?.sha256)
+		);
 		await releaseDigests(input.userId, dropped.flatMap(versionDigests));
 		return { file: updated, added: true };
 	}
@@ -172,38 +226,11 @@ export function listScopeFiles(userId: ObjectId, scope: FileScope): Promise<Regi
 		.toArray();
 }
 
-/** True when some row of the owner names the digest: as a version's main file or in a manifest. */
-async function isReferenced(userId: ObjectId, sha256: string): Promise<boolean> {
-	return (
-		(await collections.fileRegistry.countDocuments(
-			{ userId, $or: [{ "versions.sha256": sha256 }, { "versions.files.sha256": sha256 }] },
-			{ limit: 1 }
-		)) > 0
-	);
-}
-
-/**
- * Delete the blobs of these digests unless some registry row of the owner still names them. A
- * blob a dedupe touched within the grace period is skipped (its caller has not registered it yet),
- * and the delete itself is conditional on that, so a dedupe landing between the check and the
- * delete wins (`deleteContentBlobIfIdle`).
- */
-async function releaseDigests(
-	userId: ObjectId,
-	digests: string[],
-	now = new Date()
-): Promise<void> {
-	const cutoff = new Date(now.getTime() - CAS_PENDING_GRACE_MS);
-	for (const sha256 of new Set(digests)) {
-		if (await isReferenced(userId, sha256)) continue;
-		await deleteContentBlob(collections.blobStore, userId, sha256, cutoff);
-	}
-}
-
 /** Delete one file entry, releasing its blobs. */
 export async function deleteFile(userId: ObjectId, fileId: ObjectId): Promise<boolean> {
 	const row = await collections.fileRegistry.findOneAndDelete({ _id: fileId, userId });
 	if (!row) return false;
+	await deleteAgentShares(userId, [row._id]);
 	await releaseDigests(userId, row.versions.flatMap(versionDigests));
 	return true;
 }
@@ -223,6 +250,7 @@ export async function deleteVersions(
 		{ _id: fileId, userId },
 		{ $set: { versions: kept, updatedAt: new Date() } }
 	);
+	await deleteAgentShares(userId, [fileId], [...drop]);
 	await releaseDigests(
 		userId,
 		row.versions.filter((v) => drop.has(v.sha256)).flatMap(versionDigests)
@@ -233,6 +261,8 @@ export async function deleteVersions(
 /** Erasure (ahead of the blob cleanup, which it then performs): the owner's rows, then their blobs. */
 export async function eraseFileRegistry(userId: ObjectId): Promise<number> {
 	const { deletedCount } = await collections.fileRegistry.deleteMany({ userId });
+	// The links go with the account in `sharedArtifacts`' own entry; this keeps none dangling.
+	await collections.sharedArtifacts.deleteMany({ ownerId: userId, agent: { $exists: true } });
 	await eraseContentBlobs(collections.blobStore, userId);
 	return deletedCount;
 }
@@ -260,11 +290,27 @@ export async function mergeFileRegistry(stray: ObjectId, target: ObjectId): Prom
 			continue;
 		}
 		const have = new Set(mine.versions.map(contentKey));
-		const versions = [...mine.versions, ...row.versions.filter((v) => !have.has(contentKey(v)))]
-			.sort((a, b) => a.at.getTime() - b.at.getTime())
-			.slice(-MAX_VERSIONS_PER_FILE);
+		const merged = [...mine.versions, ...row.versions.filter((v) => !have.has(contentKey(v)))].sort(
+			(a, b) => a.at.getTime() - b.at.getTime()
+		);
+		const versions = merged.slice(-MAX_VERSIONS_PER_FILE);
 		await collections.fileRegistry.updateOne({ _id: mine._id }, { $set: { versions } });
+		// The target's own versions the trim dropped take their links with them (a link points at a
+		// version that must exist), unless another kept version has the same main file.
+		const kept = new Set(versions.map((v) => v.sha256));
+		await deleteAgentShares(
+			target,
+			[mine._id],
+			merged
+				.slice(0, merged.length - versions.length)
+				.flatMap((v) => (kept.has(v.sha256) ? [] : [v.sha256]))
+		);
 		await collections.fileRegistry.deleteOne({ _id: row._id });
+		// The folded entry's links point at a row that is gone: they stop working (their versions
+		// the target already holds would need a new link of their own).
+		// (Whichever of the two owns the link by now: the merge moves them in its own order.)
+		await deleteAgentShares(stray, [row._id]);
+		await deleteAgentShares(target, [row._id]);
 		moved += 1;
 	}
 	return moved;
@@ -290,7 +336,7 @@ export async function sweepTransfer(now = new Date()): Promise<{
 		"metadata.cas.touchedAt": { $not: { $gte: cutoff } },
 	})) {
 		const cas = blob.metadata.cas as { owner: string; sha256: string };
-		if (await isReferenced(new ObjectId(cas.owner), cas.sha256)) continue;
+		if (await isReferenced(new ObjectId(cas.owner), cas.sha256, now)) continue;
 		if (await deleteContentBlobIfIdle(store, blob.id, cutoff)) blobs += 1;
 	}
 	// A claim whose delete never ran (a crash between the two).
@@ -399,6 +445,10 @@ export async function releaseScopeUsage(
 async function deleteRows(userId: ObjectId, rows: RegisteredFile[]): Promise<void> {
 	if (rows.length === 0) return;
 	await collections.fileRegistry.deleteMany({ userId, _id: { $in: rows.map((r) => r._id) } });
+	await deleteAgentShares(
+		userId,
+		rows.map((r) => r._id)
+	);
 	await releaseDigests(
 		userId,
 		rows.flatMap((r) => r.versions.flatMap(versionDigests))
@@ -411,6 +461,7 @@ export async function deleteScope(userId: ObjectId, scope: FileScope): Promise<n
 	const rows = await collections.fileRegistry.find({ userId, scopeKey: key }).toArray();
 	await deleteRows(userId, rows);
 	await collections.fileScopeUsage.deleteMany({ userId, scopeKey: key });
+	await collections.agentScopeMissing.deleteMany({ userId, scopeKey: key });
 	return rows.length;
 }
 
@@ -421,5 +472,87 @@ export async function deleteDeviceScopes(userId: ObjectId, deviceId: string): Pr
 		.toArray();
 	await deleteRows(userId, rows);
 	await collections.fileScopeUsage.deleteMany({ userId, "scope.deviceId": deviceId });
+	await collections.agentScopeMissing.deleteMany({ userId, "scope.deviceId": deviceId });
 	return rows.length;
+}
+
+// --- the 7-day sweep of sessions gone from their machine (ADR 0150 item 3) -------------------------
+
+/**
+ * Every agent-session scope that holds copies (the registry's own scopes, not the usage counters),
+ * with when it was first found missing.
+ */
+export async function listAgentScopes(): Promise<
+	{ userId: ObjectId; deviceId: string; sessionId: string; missingSince?: Date }[]
+> {
+	const scopes = await collections.fileRegistry
+		.aggregate<{ _id: { userId: ObjectId; deviceId: string; sessionId: string } }>([
+			{ $match: { "scope.kind": "agentSession" } },
+			{
+				$group: {
+					_id: {
+						userId: "$userId",
+						deviceId: "$scope.deviceId",
+						sessionId: "$scope.sessionId",
+					},
+				},
+			},
+		])
+		.toArray();
+	const missing = new Map<string, Date>();
+	for (const m of await collections.agentScopeMissing.find({}).toArray())
+		missing.set(`${m.userId.toHexString()}:${m.scopeKey}`, m.missingSince);
+	return scopes.map(({ _id }) => {
+		const key = scopeKey({
+			kind: "agentSession",
+			deviceId: _id.deviceId,
+			sessionId: _id.sessionId,
+		});
+		const since = missing.get(`${_id.userId.toHexString()}:${key}`);
+		return { ..._id, ...(since ? { missingSince: since } : {}) };
+	});
+}
+
+/**
+ * Drop the clocks of scopes that no longer hold any files (their copies were deleted by hand, so
+ * nothing is left to sweep). `live` is what `listAgentScopes` returned.
+ */
+export async function pruneScopeMissing(
+	live: { userId: ObjectId; deviceId: string; sessionId: string }[]
+): Promise<number> {
+	const held = new Set(
+		live.map(
+			(r) =>
+				`${r.userId.toHexString()}:${scopeKey({ kind: "agentSession", deviceId: r.deviceId, sessionId: r.sessionId })}`
+		)
+	);
+	const orphans = (await collections.agentScopeMissing.find({}).toArray()).filter(
+		(m) => !held.has(`${m.userId.toHexString()}:${m.scopeKey}`)
+	);
+	if (orphans.length === 0) return 0;
+	return (
+		await collections.agentScopeMissing.deleteMany({ _id: { $in: orphans.map((m) => m._id) } })
+	).deletedCount;
+}
+
+/** Record that the session was not listed (first time only: an earlier mark stands). */
+export async function markScopeMissing(
+	userId: ObjectId,
+	scope: FileScope,
+	now = new Date()
+): Promise<void> {
+	await collections.agentScopeMissing
+		.updateOne(
+			{ userId, scopeKey: scopeKey(scope) },
+			{ $setOnInsert: { scope, missingSince: now } },
+			{ upsert: true }
+		)
+		.catch((err) => {
+			if (!isDuplicateKey(err)) throw err; // a concurrent first mark: its clock stands
+		});
+}
+
+/** The session is listed again (or still exists): its clock starts over. */
+export async function clearScopeMissing(userId: ObjectId, scope: FileScope): Promise<void> {
+	await collections.agentScopeMissing.deleteMany({ userId, scopeKey: scopeKey(scope) });
 }
