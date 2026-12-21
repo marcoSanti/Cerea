@@ -273,7 +273,7 @@ export async function probeEditor(): Promise<ProbeResult> {
 
 export async function probeFetch(): Promise<ProbeResult> {
 	const backend = configuredBackend();
-	if (!config.PLAYWRIGHT_WS_ENDPOINT?.trim()) {
+	if (!appConfig.PLAYWRIGHT_WS_ENDPOINT?.trim()) {
 		return backend === "playwright"
 			? { health: "down", note: "fetch_down" }
 			: { health: "off", note: "fetch_direct" };

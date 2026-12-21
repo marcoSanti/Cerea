@@ -69,7 +69,7 @@ export const GET: RequestHandler = async ({ locals }) => {
 		// Per user: image generation is offered when an image model resolves for them.
 		imageGeneration: Boolean(imageModel),
 		taskModelId,
-		pyodidePyPiInstallAllowed: config.CHAT_PYODIDE_PYPI_DISABLED !== "true",
+		pyodidePyPiInstallAllowed: !appConfig.CHAT_PYODIDE_PYPI_DISABLED,
 		chatSecondOption: secondOptionOf(await getChatToolAutoConfig()),
 		codeRunTimeoutSeconds: Math.round(codeRunTimeoutMs() / 1000),
 		// The model's code runs in the server sandbox, which never installs packages: the PyPI setting
@@ -96,7 +96,7 @@ export const GET: RequestHandler = async ({ locals }) => {
 		// generic has none).
 		// And per person (Pystino's `console` capability): a user whose groups
 		// withhold the console gets no link to it, anywhere. Admins always have it.
-		consoleEnabled: config.CHAT_CONSOLE_ENABLED === "true" && (await consoleAllowedFor(locals)),
+		consoleEnabled: appConfig.CHAT_CONSOLE_ENABLED && (await consoleAllowedFor(locals)),
 		// Per person (ADR 0096), not a deployment fact: the client's only
 		// source for the Chats | Recent | Agents switch (the universal layout load
 		// spreads feature-flags over the layout data), so the deployment-wide

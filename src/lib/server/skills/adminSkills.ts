@@ -1,4 +1,5 @@
 /**
+import { appConfig } from "#lib/server/appConfig.ts";
  * Seeded admin skill definitions (Phase 1, ADR 0072).
  *
  * Read-only shared definitions shaped like an `McpConnector` of scope
@@ -108,7 +109,7 @@ export const ADMIN_SKILL_CONTENTS: string[] = [
  * A global kill-switch per skill that costs nothing; unset means all seeds on.
  */
 export function adminDisabledSkillNames(): Set<string> {
-	const raw = process.env.CHAT_SKILLS_DISABLED ?? "";
+	const raw = appConfig.CHAT_SKILLS_DISABLED ?? "";
 	return new Set(
 		raw
 			.split(",")
