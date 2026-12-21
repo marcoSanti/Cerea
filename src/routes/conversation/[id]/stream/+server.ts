@@ -12,6 +12,8 @@ import {
 } from "#lib/server/generation/turnLog.ts";
 import { logger } from "#lib/server/logger.ts";
 import { sseResponse } from "#lib/server/sse.ts";
+import { doorbellWaiter, pollInterval } from "#lib/server/bus/index.ts";
+import { turnChannel } from "#lib/server/bus/channels.ts";
 
 /**
  * Subscribe to a TURN: replay the turn-scoped event log after `fromSeq`, then
@@ -25,7 +27,8 @@ import { sseResponse } from "#lib/server/sse.ts";
  * terminal and the client closes; a plain close (lifetime cap / transient)
  * means reconnect — lossless by construction, the cursor is turn-scoped.
  */
-const TAIL_INTERVAL_MS = 250;
+// Valkey down or unset: poll the log this often. With Valkey up, an append rings a doorbell and
+// this is only the safety poll (see POLL_MS.turnTail).
 // Cap the connection so it churns rather than ageing behind a proxy; the client reconnects.
 const MAX_LIFETIME_MS = 5 * 60_000;
 const REPLAY_BATCH = 500;
@@ -119,6 +122,9 @@ export const GET: RequestHandler = async ({ params, locals, url, request }) => {
 				return emitted;
 			};
 
+			// Rung by every append and by the turn's end (the writer, any process).
+			const bell = doorbellWaiter(turnChannel(convId, turnMessageId), sse);
+
 			try {
 				await drain();
 
@@ -133,7 +139,7 @@ export const GET: RequestHandler = async ({ params, locals, url, request }) => {
 						return;
 					}
 
-					await sse.sleep(TAIL_INTERVAL_MS);
+					await bell.wait(() => pollInterval("turnTail"));
 					if (sse.closed) break;
 					const emitted = await drain();
 					if (emitted === 0) sse.heartbeat();

@@ -304,6 +304,14 @@ export const ENV_KEYS = {
 		"The MongoDB connection string. Unset: an in-memory MongoDB (development only).",
 		{ defaultText: "empty (in-memory)" }
 	),
+	CHAT_VALKEY_URL: only(
+		"env",
+		secret(
+			DB,
+			"The chat's event bus (ADR 0160): a Valkey/Redis URL; the kit sets redis://valkey:6379/1.",
+			{ defaultText: "empty (in-process bus, Mongo polls)" }
+		)
+	),
 	MONGODB_DB_NAME: str(DB, "The database name (`-test` is appended under test).", {
 		defaultText: "chat-ui",
 	}),

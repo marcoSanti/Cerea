@@ -120,7 +120,7 @@ describe("before and after agree key by key", () => {
 		const wrong: string[] = [];
 		for (const key of Object.keys(ENV_KEYS) as EnvKey[]) {
 			const { kind } = ENV_KEYS[key] as KeySpec;
-			const cmp = baseline[key].compares;
+			const cmp = baseline[key]?.compares ?? [];
 			if (!cmp.length) continue;
 			// A "disabled" variable is read as `!== "true"`; the schema keeps it "on only if true".
 			const positive = (c: string) => c === "===true" || c === "!==true";
