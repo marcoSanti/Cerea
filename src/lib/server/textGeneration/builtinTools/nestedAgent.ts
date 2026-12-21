@@ -261,12 +261,6 @@ export interface SubAgentCallAsk {
 }
 
 /**
- * Whether a sub-agent's MCP call needs the person's approval, and if so what to ask. Null when it
- * does not (the policy is always-allow, the conversation approved the tool, a connector marks it
- * read-only: ADR 0147), when it is no connector call, and for the managed browser, which keeps its
- * own gate and is never asked about on a sub-agent's behalf.
- */
-/**
  * What the reviewer is told about one call of a helper's round (ADR 0156): the user's words from the
  * parent turn, the helper's own earlier calls, the other calls of this round as "same round", and
  * the parent model's brief labelled as written by a model.
@@ -300,6 +294,12 @@ export function reviewContextForCall(input: {
 	});
 }
 
+/**
+ * Whether a sub-agent's MCP call needs the person's approval, and if so what to ask. Null when it
+ * does not (the policy is always-allow, the conversation approved the tool, a connector marks it
+ * read-only: ADR 0147), when it is no connector call, and for the managed browser, which keeps its
+ * own gate and is never asked about on a sub-agent's behalf.
+ */
 export function subAgentCallAsk(
 	mapping: Record<string, McpToolMapping>,
 	approval: NestedAgentDeps["toolApproval"],
