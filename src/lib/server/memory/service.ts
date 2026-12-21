@@ -11,6 +11,14 @@
  * is injected whole rather than a vector store that is searched.
  */
 
+import type { OwnerKey } from "#lib/types/OwnerKey.ts";
+import {
+	hasOwnerKey,
+	ownerIdentity,
+	ownerKeysFor,
+	usersByOwnerKey,
+	writeOwnerKey,
+} from "#lib/server/identity/personKey.ts";
 import { ObjectId, type Collection, type Filter } from "mongodb";
 import { collections } from "#lib/server/database.ts";
 import { logger } from "#lib/server/logger.ts";
@@ -108,7 +116,7 @@ function personalScope(userId: User["_id"]): Scope {
 	};
 }
 
-function projectScope(projectId: ObjectId, authorUserId?: User["_id"]): Scope {
+function projectScope(projectId: ObjectId, authorUserId?: OwnerKey): Scope {
 	return {
 		filter: { projectId },
 		stamp: { projectId, ...(authorUserId ? { authorUserId } : {}) },
@@ -405,13 +413,13 @@ export async function listProjectMemories(projectId: ObjectId): Promise<ProjectM
 
 export async function rememberForProject(options: {
 	projectId: ObjectId;
-	authorUserId: User["_id"];
+	authorUserId: OwnerKey;
 	text: string;
 	source: ProjectMemory["source"];
 	conversationId?: ObjectId;
 }): Promise<{ memory: ProjectMemory; created: boolean }> {
 	const { row, created } = await rememberIn(
-		projectScope(options.projectId, options.authorUserId),
+		projectScope(options.projectId, await writeOwnerKey(options.authorUserId)),
 		options
 	);
 	return { memory: row as ProjectMemory, created };
@@ -457,29 +465,18 @@ export async function projectMemoryViews(
 	owned = false
 ): Promise<ProjectMemoryView[]> {
 	const rows = await listProjectMemories(projectId);
-	const ids = [
-		...new Map(rows.map((row) => [row.authorUserId.toString(), row.authorUserId])).values(),
-	];
-	const users =
-		ids.length > 0
-			? await collections.users
-					.find({ _id: { $in: ids } })
-					.project<{ _id: ObjectId; name?: string; username?: string }>({
-						name: 1,
-						username: 1,
-					})
-					.toArray()
-			: [];
-	const names = new Map(users.map((user) => [user._id.toString(), user.name || user.username]));
+	const users = await usersByOwnerKey(rows.map((row) => row.authorUserId));
+	const viewerKeys = await ownerKeysFor(viewerId);
 	return rows.map((row) => {
-		const key = row.authorUserId.toString();
+		const author = users.get(ownerIdentity(row.authorUserId));
+		const mine = hasOwnerKey(viewerKeys, row.authorUserId);
 		return {
 			id: row._id.toString(),
 			text: row.text,
 			source: row.source,
-			author: names.has(key) ? (names.get(key) ?? "a member") : DELETED_AUTHOR,
-			mine: row.authorUserId.equals(viewerId),
-			canManage: owned || row.authorUserId.equals(viewerId),
+			author: author ? author.name || author.username || "a member" : DELETED_AUTHOR,
+			mine,
+			canManage: owned || mine,
 			...(row.conversationId ? { conversationId: row.conversationId.toString() } : {}),
 			createdAt: row.createdAt.toISOString(),
 			updatedAt: row.updatedAt.toISOString(),

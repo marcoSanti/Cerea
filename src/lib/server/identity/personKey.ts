@@ -297,3 +297,43 @@ export async function existingOwnerKeys(owners: readonly OwnerKey[]): Promise<Se
 	}
 	return live;
 }
+
+type NamedUser = { _id: ObjectId; name?: string; username?: string };
+
+/**
+ * The users behind a set of owner keys (`ObjectId`, gateway id or hex `_id`), looked up by
+ * `ownerIdentity`, for showing who wrote something. A key with no user is absent. Where two
+ * accounts carry one gateway id (mid-merge), the surviving one answers.
+ */
+export async function usersByOwnerKey(
+	owners: readonly OwnerKey[]
+): Promise<Map<string, NamedUser>> {
+	const found = new Map<string, NamedUser>();
+	const objectIds = owners.filter((k): k is ObjectId => typeof k !== "string");
+	const strings = owners.filter((k): k is string => typeof k === "string");
+	const ids = [
+		...objectIds,
+		...strings.filter((s) => /^[0-9a-f]{24}$/.test(s)).map((s) => new ObjectId(s)),
+	];
+	const ors: Record<string, unknown>[] = [];
+	if (ids.length) ors.push({ _id: { $in: ids } });
+	if (strings.length) ors.push({ gatewayUserId: { $in: strings } });
+	if (!ors.length) return found;
+	const users = await collections.users
+		.find(ors.length === 1 ? ors[0] : { $or: ors })
+		.project<NamedUser & Pick<User, "gatewayUserId" | "mergedInto">>({
+			name: 1,
+			username: 1,
+			gatewayUserId: 1,
+			mergedInto: 1,
+		})
+		.toArray();
+	// Merged strays first, so the survivor's entry replaces theirs.
+	users.sort((a, b) => Number(!a.mergedInto) - Number(!b.mergedInto));
+	for (const u of users) {
+		found.set(ownerIdentity(u._id), u);
+		found.set(ownerIdentity(u._id.toHexString()), u);
+		if (u.gatewayUserId) found.set(ownerIdentity(u.gatewayUserId), u);
+	}
+	return found;
+}

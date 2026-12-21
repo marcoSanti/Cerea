@@ -26,6 +26,10 @@ with `setPersonKeyMigrationEnabledForTests`.
 - `conversations`: every read and write by user, the message search, the anonymous claim at
   login, project chat ownership, erasure's conversation ids, and its erase, merge and preview
   entries;
+- who wrote it: `projectMemories.authorUserId`, `projectDocuments.addedByUserId`,
+  `knowledgeDocuments.projectFile.addedByUserId` and `assistantAdded.userId`, with their merge
+  entries. Names come from `usersByOwnerKey`; "mine" and "may manage" from `ownerKeysFor`
+  (`mayManageFile` takes the viewer's keys);
 - the account **erase and merge** entries of all of the above in `userKeyedCollections.ts`
   (`ownerKeysFor`/`ownerMatch`; the tool-run entry calls `deleteToolRunsOfUser`, so the files go too),
   and their erasure-preview counts.
@@ -63,7 +67,7 @@ no user, the sweep keeps the copies instead of deleting them.
   owner, so it sets it itself (`reserveScopeUsage`, `markScopeMissing`, `rememberChat`).
 - A blob is found under whichever key holds it (`findOwnedBlob`); a download ticket names the key
   it was found under.
-- Code that holds per-user state keyed by `users._id` (the gateway outcome caches, conversations) uses
+- Code that holds per-user state keyed by `users._id` (the gateway outcome caches) uses
   `userIdOfOwner`; an orphan sweep asks `existingOwnerKeys` whether an owner's user exists, so a person
   key is not taken for an unknown owner.
 
@@ -128,10 +132,8 @@ no user, the sweep keeps the copies instead of deleting them.
 **Do not flip `PERSON_KEY_MIGRATION_ENABLED` before the first item is done.**
 
 - **The rest of the retype to `PersonId` and the dual-key read/write paths.** Still `ObjectId` only,
-  in the plan's order: `projectMemories`
-  (`authorUserId`), `projectDocuments` and `knowledgeDocuments.projectFile` (`addedByUserId`: these
-  are compared with `.equals` and resolved to a name through `users._id`, so they need a resolver,
-  not only a filter), then every later entry of `personKeyPlan.ts`, including `sessions` (the
+  in the plan's order: `chatWakes`, `backgroundTasks`, `projects`, `knowledgeDocuments`' store
+  owner (`vectorStores.ownerId`, and the `metadata.owner` of knowledge blobs), then every later entry of `personKeyPlan.ts`, including `sessions` (the
   session cookie must keep working), `settings` and `codeDevices` writes. A link's public view and
   the conversation-side share code still resolve the owner as a Cerea user id (`userIdOfOwner`: the
   gateway outcome caches are keyed by it). Every other orphan sweep that compares
