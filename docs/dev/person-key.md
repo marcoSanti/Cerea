@@ -133,11 +133,12 @@ no user, the sweep keeps the copies instead of deleting them.
 
 - **The rest of the retype to `PersonId` and the dual-key read/write paths.** Still `ObjectId` only,
   in the plan's order: `chatWakes`, `backgroundTasks`, `projects`, `knowledgeDocuments`' store
-  owner (`vectorStores.ownerId`, and the `metadata.owner` of knowledge blobs), then every later entry of `personKeyPlan.ts`, including `sessions` (the
-  session cookie must keep working), `settings` and `codeDevices` writes. A link's public view and
-  the conversation-side share code still resolve the owner as a Cerea user id (`userIdOfOwner`: the
-  gateway outcome caches are keyed by it). Every other orphan sweep that compares
-  an owner with `users._id` must be checked as `sweepOrphanToolRuns` was (`existingOwnerKeys`).
+  owner (`vectorStores.ownerId`, and the `metadata.owner` of knowledge blobs), then every later entry of `personKeyPlan.ts`, including
+  `sessions` (the session cookie must keep working), `settings` and `codeDevices` writes. A link's
+  public view and the conversation-side share code still resolve the owner as a Cerea user id
+  (`userIdOfOwner`: the gateway outcome caches are keyed by it). The orphan sweeps were searched
+  for comparisons of an owner with `users._id`: none is left beyond `sweepOrphanToolRuns`, which
+  uses `existingOwnerKeys`. A new one must use it too.
 - **Rows under both keys for one unique key.** Writes that could re-key an old-key row onto a key a
   row already holds now prefer the row under the write key and fold or retry on E11000
   (`registerVersion`, `deleteVersions`, `reserveScopeUsage`, `rememberChat`); the old-key row is left
