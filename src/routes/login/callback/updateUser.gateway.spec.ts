@@ -10,7 +10,7 @@
 import { afterEach, assert, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import type { Cookies } from "@sveltejs/kit";
-import type { TokenSet } from "openid-client";
+import type { TokenSet } from "#lib/server/auth.ts";
 
 import { collections, ready } from "#lib/server/database.ts";
 import { GatewayLoginError } from "#lib/server/identity/gatewayLogin.ts";
@@ -45,7 +45,7 @@ const token = {
 	access_token: "gw-access-token",
 	expires_at: Math.floor(Date.now() / 1000) + 3600,
 	expires_in: 3600,
-} as TokenSet;
+} as unknown as TokenSet;
 
 // @ts-expect-error SvelteKit cookies dumb mock
 const cookiesMock: Cookies = { set: vi.fn() };

@@ -114,7 +114,7 @@ let cachedBackchannel: { base: string; headers: Record<string, string> } | null 
 let cachedAt = 0;
 
 /** The issuer's JWKS, cached per-issuer with a 10-minute TTL — the same
- * discipline `auth.ts`'s `getOIDCClient` applies to its own `Issuer.discover`
+ * discipline `auth.ts`'s `getOIDCClient` applies to its own discovery
  * cache. `createRemoteJWKSet` itself also rate-limits refetches on a cache
  * miss, so a burst of connections during a JWKS rotation cannot hammer the
  * issuer. */
