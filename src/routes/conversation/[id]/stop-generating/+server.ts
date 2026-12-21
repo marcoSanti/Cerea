@@ -1,5 +1,6 @@
 import { authCondition } from "#lib/server/auth.ts";
-import { AbortedGenerations } from "#lib/server/abortedGenerations.ts";
+import { ABORT_CHANNEL, AbortedGenerations } from "#lib/server/abortedGenerations.ts";
+import { getBus } from "#lib/server/bus/index.ts";
 import { collections } from "#lib/server/database.ts";
 import { AbortRegistry } from "#lib/server/abortRegistry.ts";
 import { endRoundOnStop } from "#lib/server/generation/parkedSweeper.ts";
@@ -54,6 +55,8 @@ export async function POST({ params, locals, request }) {
 	);
 	// This process's own generation sees the stop on its next check; other processes read the row.
 	AbortedGenerations.getInstance().noteAbort(conversationId.toString(), stoppedAt);
+	// Ring the other processes, after the row is written: they look at once instead of on their next poll.
+	getBus().publish(ABORT_CHANNEL);
 
 	AbortRegistry.getInstance().abort(conversationId.toString());
 

@@ -168,8 +168,13 @@ services:
 
   # --- profile: gateway ------------------------------------------------------
 
+  # Valkey runs with the gateway (its db 0: rate-limit counters, caches) and with
+  # the chat (db 1: the chat's event bus, ADR 0160). One container serves both
+  # when both profiles are on; neither database is authoritative, and the volume
+  # is only a warm start. No published port: only services on the compose network
+  # reach it.
   valkey:
-    profiles: [gateway]
+    profiles: [gateway, chat]
     image: ${VALKEY_IMAGE:-valkey/valkey:8-alpine}
     restart: unless-stopped
     command: ["valkey-server", "--save", "60", "1", "--appendonly", "no"]
@@ -582,6 +587,12 @@ services:
       CODE_FILE_WRITE_ENABLED: ${CODE_FILE_WRITE_ENABLED:-}
       CODE_RELAYED_COORDINATION_ENABLED: ${CODE_RELAYED_COORDINATION_ENABLED:-}
       CHAT_REPLICAS: ${CHAT_REPLICAS:-}
+      # The chat's event bus (ADR 0160): doorbells for stops, turn tails and the live
+      # feed. Set by the kit, not by an operator. Database 1 keeps the chat's KEYS apart
+      # from the gateway's db 0; pub/sub ignores the database number, so channels are
+      # kept apart by the `cerea:bus:` prefix instead. Without Valkey the chat polls
+      # Mongo as before.
+      CHAT_VALKEY_URL: redis://valkey:6379/1
       # The browser terminal in /code: off unless exactly "true", and even then
       # only for machines enrolled with --allow-terminal.
       CODE_TERMINAL_ENABLED: ${CODE_TERMINAL_ENABLED:-}
@@ -684,6 +695,8 @@ services:
     networks: [default, office, docs, objects, editor, fetch, sandbox-api, machines-edge]
     depends_on:
       chat-mongo:
+        condition: service_healthy
+      valkey:
         condition: service_healthy
       rustfs:
         condition: service_healthy
