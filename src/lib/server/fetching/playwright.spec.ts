@@ -181,8 +181,9 @@ describe("renderWithPlaywright", () => {
 		async function renderWithHop(hop: ReturnType<typeof hopRequest>) {
 			const { page } = makeHarness();
 			page.goto.mockImplementation(async () => {
-				const handler = page.on.mock.calls.find((c) => c[0] === "request")![1];
-				handler(hop);
+				const call = page.on.mock.calls.find((c) => c[0] === "request");
+				if (!call) throw new Error("no request listener was registered");
+				call[1](hop);
 				return { ok: () => true, status: () => 200 };
 			});
 			return { page, result: renderWithPlaywright("https://example.test/") };
