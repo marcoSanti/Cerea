@@ -19,7 +19,7 @@ the target itself (cut to a safe alphabet by the regular expressions), a call nu
 plain identifier. Token estimate everywhere: characters / 4.
 
 Part 4 is heuristic: URLs, scp-style git remotes, e-mail addresses, bare host names with a common top-level
-domain (`BARE_TLDS`, which includes `.sh`: a script name is listed as a host, noise and never a miss), and IP
+domain (`BARE_TLDS`; not `.sh` or `.zip`, which name scripts and archives far more often than hosts, though a URL with a scheme under them still counts), and IP
 addresses. Each string is read twice, as written and with `'`, `"` and `\` removed, and the targets are united,
 because the shell drops those characters before it connects: `curl 'https://good.com'@evil.net` and
 `curl https://good.com\@evil.net` list evil.net (an `@host` right after a URL is a target too). A host is
