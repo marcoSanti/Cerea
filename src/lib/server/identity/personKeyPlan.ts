@@ -81,13 +81,13 @@ export const PERSON_KEY_PLAN: Record<string, RekeyTarget[] | string> = {
 	toolRuns: [target("toolRuns", "userId")],
 	projectDocuments: [target("projectDocuments", "addedByUserId")],
 	agentSessionChats: [target("agentSessionChats", "userId", "keep-target")],
-	// ADR 0152's file registry. Unique on {userId, scopeKey, path}: a collision keeps the new-key
-	// row, as the registry's merge does. NOT YET COVERED: the content-addressed blobs these rows
-	// name carry the owner in their file name (`<owner hex>-<sha256>`) and in `metadata.cas.owner`;
-	// the blob target here rewrites `metadata.owner` only. Those blobs need their own target before
-	// `PERSON_KEY_MIGRATION_ENABLED` is turned on (the retype change).
+	// ADR 0152's file registry and transfer collections. Not ready for the migration to be turned
+	// on; see "Not done yet" in docs/dev/person-key.md. Today a `fileRegistry` collision (unique on
+	// {userId, scopeKey, path}) keeps the new-key row and drops the old one with its versions, where
+	// the registry's merge (`mergeFileRegistry`) folds the versions together: it needs that rule, and
+	// a target for the content-addressed blobs, run before this one.
 	fileRegistry: [target("fileRegistry", "userId", "keep-target")],
-	// A usage counter, unique on {userId, scopeKey}: rebuilt by use, so a collision keeps the new-key row.
+	// A usage counter, unique on {userId, scopeKey}: rebuilt by use, so a collision drops the old one.
 	fileScopeUsage: [target("fileScopeUsage", "userId", "delete-stray")],
 	// Minutes-long transfer tickets and their staged chunks: no unique index on the owner.
 	transferTickets: [target("transferTickets", "userId")],

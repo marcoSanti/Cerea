@@ -75,6 +75,13 @@ it with `setPersonKeyMigrationEnabledForTests`.
 - Removing the dual-key reads once `personKeyPending` is zero.
 - Mid-merge strays (`mergedInto` with `mergeState: "moving"`) are skipped by the migration; a merge
   resumed after it would use `ObjectId`s against rows keyed by string.
-- The content-addressed blobs of the file registry (ADR 0152) carry the owner in their file name
-  (`<owner hex>-<sha256>`) and in `metadata.cas.owner`. The plan re-keys `fileRegistry.userId` but
-  has no target for those blobs yet; one is needed before the constant is flipped.
+- **The file registry and transfer collections (ADR 0152)** have plan entries but are not ready:
+  - The content-addressed blobs carry the owner in their file name (`<owner hex>-<sha256>`), in
+    `metadata.cas.owner`, and while in flight in `metadata.casPending`. They need their own target,
+    run **before** `fileRegistry`: otherwise the transfer sweep finds no registry row naming an
+    old-owner blob and deletes it after its grace period. A name collision (the new key already
+    holds the same bytes) drops the old copy, as `mergeContentBlobs` does.
+  - A `fileRegistry` collision must fold the two rows' versions together, as `mergeFileRegistry`
+    does; the plan's `keep-target` drops the old row's versions.
+  - Download tickets look their blob up by the ticket's owner, so tickets and chunks should be
+    dropped rather than re-keyed (they live minutes), or re-keyed with their blobs.
