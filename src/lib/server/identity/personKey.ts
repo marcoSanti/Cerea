@@ -299,7 +299,7 @@ export async function existingOwnerKeys(owners: readonly OwnerKey[]): Promise<Se
 	return live;
 }
 
-type NamedUser = { _id: ObjectId; name?: string; username?: string };
+type NamedUser = { _id: ObjectId; name?: string; username?: string; email?: string };
 
 /**
  * The users behind a set of owner keys (`ObjectId`, gateway id or hex `_id`), looked up by
@@ -325,6 +325,7 @@ export async function usersByOwnerKey(
 		.project<NamedUser & Pick<User, "gatewayUserId" | "mergedInto">>({
 			name: 1,
 			username: 1,
+			email: 1,
 			gatewayUserId: 1,
 			mergedInto: 1,
 		})

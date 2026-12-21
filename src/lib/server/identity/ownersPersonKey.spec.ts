@@ -17,6 +17,8 @@ const personKey = await import("#lib/server/identity/personKey.ts");
 const { PERSON_KEY_MIGRATION_ID } = await import("#lib/types/PersonKeyMigration.ts");
 const { USER_KEYED_COLLECTIONS } = await import("./userKeyedCollections");
 const tasks = await import("#lib/server/backgroundTasks/store.ts");
+const projects = await import("#lib/server/projects.ts");
+const knowledge = await import("#lib/server/knowledge/service.ts");
 
 const entryFor = (name: string) => {
 	const entry = USER_KEYED_COLLECTIONS.find((e) => e.name === name);
@@ -60,7 +62,14 @@ beforeEach(async () => {
 });
 afterEach(async () => {
 	personKey.setPersonKeyMigrationEnabledForTests(undefined);
-	for (const c of ["users", "personKeyMigration", "backgroundTasks", "chatWakes"] as const)
+	for (const c of [
+		"users",
+		"personKeyMigration",
+		"backgroundTasks",
+		"chatWakes",
+		"projects",
+		"vectorStores",
+	] as const)
 		await dbm.collections[c].deleteMany({});
 });
 
@@ -113,4 +122,92 @@ describe("background tasks and wakes under two keys", () => {
 			expect(await dbm.collections[name].countDocuments({})).toBe(2);
 		}
 	);
+});
+
+const localsOf = (user: Person) => ({ user, sessionId: "s", isAdmin: false }) as never;
+
+async function seedOwned(userId: ObjectId | string) {
+	const projectId = new ObjectId();
+	const storeId = new ObjectId();
+	await dbm.collections.projects.insertOne({
+		_id: projectId,
+		userId,
+		name: "p",
+		instructions: "",
+		knowledgeBaseIds: [],
+		shares: [],
+		createdAt: new Date(),
+		updatedAt: new Date(),
+	} as never);
+	await dbm.collections.vectorStores.insertOne({
+		_id: storeId,
+		ownerId: userId,
+		name: "s",
+		shares: [],
+		createdAt: new Date(),
+		updatedAt: new Date(),
+	} as never);
+	return { projectId: projectId.toString(), storeId: storeId.toString() };
+}
+
+describe("projects and knowledge under two keys", () => {
+	it("opens them under either key, and never to another user", async () => {
+		const rows = [await seedOwned(a._id), await seedOwned(a.gatewayUserId)];
+		const caller = await knowledge.callerFrom(localsOf(a));
+		const other = await knowledge.callerFrom(localsOf(b));
+		for (const { projectId, storeId } of rows) {
+			const access = await projects.projectAccess(projectId, a._id, { groups: [] });
+			expect(access?.owned).toBe(true);
+			expect(await projects.projectAccess(projectId, b._id, { groups: [] })).toBeNull();
+			await expect(knowledge.reachableStore(storeId, caller, "owner")).resolves.toBeDefined();
+			await expect(knowledge.reachableStore(storeId, other)).rejects.toMatchObject({
+				status: 404,
+			});
+		}
+		expect(await projects.listProjects(a._id, { groups: [] })).toHaveLength(2);
+		expect(await projects.listProjects(b._id, { groups: [] })).toHaveLength(0);
+		expect((await knowledge.listStores(caller)).data).toHaveLength(2);
+		expect((await knowledge.listStores(other)).data).toHaveLength(0);
+		// The owner's own identity, as a project space is read and written.
+		expect(knowledge.ownedBy(a._id, await knowledge.ownerCaller(a.gatewayUserId))).toBe(true);
+		expect(knowledge.ownedBy("gw-a", await knowledge.ownerCaller(b._id))).toBe(false);
+	});
+
+	it("stores a knowledge upload under the person key and deletes it only for its owner", async () => {
+		const stored = await knowledge.storeUpload(
+			{ name: "n.txt", bytes: Buffer.from("hello"), mime: "text/plain" },
+			a._id
+		);
+		const file = await dbm.collections.blobStore.stat("files", new ObjectId(stored.id));
+		expect(file?.metadata.owner).toBe("gw-a");
+		await expect(
+			knowledge.deleteUpload(stored.id, await knowledge.callerFrom(localsOf(b)))
+		).rejects.toMatchObject({ status: 404 });
+		await knowledge.deleteUpload(stored.id, await knowledge.callerFrom(localsOf(a)));
+		expect(await dbm.collections.blobStore.stat("files", new ObjectId(stored.id))).toBeNull();
+	});
+
+	it("erases, counts and merges uploads, projects and bases under both keys", async () => {
+		const put = async (owner: string) =>
+			dbm.collections.blobStore.put(
+				"files",
+				{ id: new ObjectId(), filename: "f", metadata: { owner } },
+				Buffer.from("x")
+			);
+		for (const owner of [a._id.toHexString(), a.gatewayUserId, b.gatewayUserId]) await put(owner);
+		await seedOwned(a._id);
+		await seedOwned(a.gatewayUserId);
+		await seedOwned(b.gatewayUserId);
+		const target = await seedUser("gw-target");
+		for (const name of ["bucket:knowledgeBlobs", "projects", "vectorStores"]) {
+			const entry = entryFor(name);
+			expect(await entry.count?.(a._id, { conversationIds: [] })).toBe(2);
+			expect(await entry.merge(a._id, target._id)).toBe(2);
+			expect(await entry.count?.(target._id, { conversationIds: [] })).toBe(2);
+			expect(await entry.erase(target._id, { conversationIds: [] })).toBe(2);
+		}
+		expect(await dbm.collections.projects.countDocuments({ userId: "gw-b" })).toBe(1);
+		expect(await dbm.collections.vectorStores.countDocuments({ ownerId: "gw-b" })).toBe(1);
+		expect(await dbm.collections.blobStore.count("files", { "metadata.owner": "gw-b" })).toBe(1);
+	});
 });

@@ -290,7 +290,9 @@ export function createKnowledgeFileBuiltins(params: KnowledgeFilesParams): Built
 	function projectDest(): Dest {
 		const current = project as Project;
 		const id = current._id;
-		const ownedBy = (ctx: BuiltinToolContext) => Boolean(ctx.userId?.equals(current.userId));
+		// The owner may sit under either key (ADR 0161); read once, before the callbacks need it.
+		const ownedBy = async (ctx: BuiltinToolContext) =>
+			ctx.userId ? hasOwnerKey(await ownerKeysFor(ctx.userId), current.userId) : false;
 		return {
 			key: `project:${id.toString()}`,
 			label: "the project",
@@ -302,7 +304,7 @@ export function createKnowledgeFileBuiltins(params: KnowledgeFilesParams): Built
 				`(${PROJECT_FILE_MAX_MB} MB each at most).`,
 			wroteItself: (row) => row.projectFile?.origin === "assistant",
 			replaceRefusal: async (row, ctx) =>
-				mayManageFile(row, ctx.userId ? await ownerKeysFor(ctx.userId) : [], ownedBy(ctx))
+				mayManageFile(row, ctx.userId ? await ownerKeysFor(ctx.userId) : [], await ownedBy(ctx))
 					? null
 					: `"${nameOf(row)}" was written in another member's chat, so only they or the project's owner can replace it. Add the new version under another name.`,
 			add: async (file, ctx, replacing) => {
@@ -339,7 +341,7 @@ export function createKnowledgeFileBuiltins(params: KnowledgeFilesParams): Built
 						? `added by the assistant in ${by === "you" ? "your" : `${by}'s`} chat`
 						: `added by ${by}`;
 				const replaceable =
-					info?.origin === "assistant" && mayManageFile(row, keys, ownedBy(ctx))
+					info?.origin === "assistant" && mayManageFile(row, keys, await ownedBy(ctx))
 						? " (you can replace it)"
 						: "";
 				return `${origin}${replaceable}`;
@@ -418,7 +420,7 @@ export function createKnowledgeFileBuiltins(params: KnowledgeFilesParams): Built
 		if (hits.length > 0) {
 			const row = await collections.vectorStores.findOne({ _id: new ObjectId(hits[0].id) });
 			// The owner, as of now: a base given away or removed since the turn began is not written.
-			if (!row || !ctx.userId || !row.ownerId.equals(ctx.userId)) {
+			if (!row || !ctx.userId || !hasOwnerKey(await ownerKeysFor(ctx.userId), row.ownerId)) {
 				return { error: `"${asked}" is not a knowledge base you can add to.` };
 			}
 			return { dest: baseDest(row) };
