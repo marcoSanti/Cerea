@@ -33,6 +33,7 @@ import {
 	releasePreviewOwnerStrings,
 	wantsEagerPreview,
 } from "#lib/server/office/previewStore.ts";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 /**
  * Server-side, per-user persistence for `execute_code` deliverables (ADR
@@ -108,7 +109,7 @@ const MAX_VERSION_RETRIES = 3;
  * silently stop expiring.
  */
 export function fileRetentionDays(): number {
-	return parseRetentionDays(config.CHAT_FILE_RETENTION_DAYS);
+	return parseRetentionDays(appConfig.CHAT_FILE_RETENTION_DAYS);
 }
 
 /** `fileRetentionDays`'s reading of a raw value, on its own for the tests. */

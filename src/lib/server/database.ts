@@ -81,6 +81,7 @@ import type { CodeAppPairing } from "#lib/server/code/appPairing.ts";
 import type { CloudEnvironment, CloudEnvToken } from "#lib/types/CloudEnvironment.ts";
 import type { CodeRelayEvent, CodeRelayLedgerRow, CodeRelayTicket } from "#lib/types/CodeRelay.ts";
 import { config } from "#lib/server/config.ts";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 export const CONVERSATION_STATS_COLLECTION = "conversations.stats";
 
@@ -120,10 +121,10 @@ export class Database {
 
 	private async init() {
 		const DB_FOLDER =
-			config.MONGO_STORAGE_PATH ||
+			appConfig.MONGO_STORAGE_PATH ||
 			join(findRepoRoot(dirname(fileURLToPath(import.meta.url))), "db");
 
-		if (!config.MONGODB_URL) {
+		if (!appConfig.MONGODB_URL) {
 			logger.warn("No MongoDB URL found, using in-memory server");
 
 			// Every spec file that boots this module starts its own server, one after
@@ -147,7 +148,7 @@ export class Database {
 			ensureLegacyOpenssl();
 			this.mongoServer = await MongoMemoryServer.create({
 				instance: {
-					dbName: config.MONGODB_DB_NAME + (isTest ? "-test" : ""),
+					dbName: appConfig.MONGODB_DB_NAME + (isTest ? "-test" : ""),
 					...(isTest ? {} : { dbPath: DB_FOLDER }),
 				},
 				binary: {
@@ -155,11 +156,11 @@ export class Database {
 				},
 			});
 			this.client = new MongoClient(this.mongoServer.getUri(), {
-				directConnection: config.MONGODB_DIRECT_CONNECTION === "true",
+				directConnection: appConfig.MONGODB_DIRECT_CONNECTION,
 			});
 		} else {
-			this.client = new MongoClient(config.MONGODB_URL, {
-				directConnection: config.MONGODB_DIRECT_CONNECTION === "true",
+			this.client = new MongoClient(appConfig.MONGODB_URL, {
+				directConnection: appConfig.MONGODB_DIRECT_CONNECTION,
 			});
 		}
 
@@ -167,7 +168,7 @@ export class Database {
 			logger.info("Connecting to database");
 			await this.client.connect();
 			logger.info("Connected to database");
-			this.client.db(config.MONGODB_DB_NAME + (import.meta.env.MODE === "test" ? "-test" : ""));
+			this.client.db(appConfig.MONGODB_DB_NAME + (import.meta.env.MODE === "test" ? "-test" : ""));
 			await this.initDatabase();
 		} catch (err) {
 			logger.error(err, "Error connecting to database");
@@ -202,7 +203,7 @@ export class Database {
 	 */
 	public rawCollection(name: string): Collection<Document> {
 		return this.getClient()
-			.db(config.MONGODB_DB_NAME + (import.meta.env.MODE === "test" ? "-test" : ""))
+			.db(appConfig.MONGODB_DB_NAME + (import.meta.env.MODE === "test" ? "-test" : ""))
 			.collection(name);
 	}
 
@@ -226,7 +227,7 @@ export class Database {
 		}
 
 		const db = this.client.db(
-			config.MONGODB_DB_NAME + (import.meta.env.MODE === "test" ? "-test" : "")
+			appConfig.MONGODB_DB_NAME + (import.meta.env.MODE === "test" ? "-test" : "")
 		);
 
 		// Collections with default readPreference (primary) - critical for read-after-write consistency
