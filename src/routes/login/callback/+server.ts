@@ -19,6 +19,7 @@ import { collections } from "#lib/server/database.ts";
 import { hasGrant } from "#lib/server/schedules/grants.ts";
 import { sealingAvailable } from "#lib/server/mcp/secretBox.ts";
 import { appConfig } from "#lib/server/appConfig.ts";
+import { isAlternativeRedirectUrl } from "#lib/server/alternativeRedirectUrls.ts";
 
 const sanitizeJSONEnv = (val: string, fallback: string) => {
 	const raw = (val ?? "").trim();
@@ -133,7 +134,7 @@ export async function GET({ url, locals, cookies, request, getClientAddress }) {
 				}
 				if (
 					typeof data?.redirectUrl === "string" &&
-					appConfig.ALTERNATIVE_REDIRECT_URLS.includes(data.redirectUrl)
+					isAlternativeRedirectUrl(appConfig.ALTERNATIVE_REDIRECT_URLS, data.redirectUrl)
 				) {
 					retryParams.set("callback", data.redirectUrl);
 				}

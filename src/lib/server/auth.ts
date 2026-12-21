@@ -25,6 +25,7 @@ import { base } from "#lib/utils/base.ts";
 import { acquireLock, isDBLocked, releaseLock } from "#lib/migrations/lock.ts";
 import { Semaphores } from "#lib/types/Semaphore.ts";
 import { appConfig } from "#lib/server/appConfig.ts";
+import { isAlternativeRedirectUrl } from "#lib/server/alternativeRedirectUrls.ts";
 
 export interface OIDCSettings {
 	redirectURI: string;
@@ -846,7 +847,7 @@ export async function triggerOauthFlow({ url, locals, cookies }: RequestEvent): 
 
 	if (url.searchParams.has("callback")) {
 		const callback = url.searchParams.get("callback") || redirectURI;
-		if (appConfig.ALTERNATIVE_REDIRECT_URLS.includes(callback)) {
+		if (isAlternativeRedirectUrl(appConfig.ALTERNATIVE_REDIRECT_URLS, callback)) {
 			redirectURI = callback;
 		}
 	}
