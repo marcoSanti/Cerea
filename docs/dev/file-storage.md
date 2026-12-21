@@ -121,6 +121,38 @@ For agent artifacts (the registry API a caller may rely on):
   removal call `onDeviceRemoved` (`transfer/deviceRemoval.ts`).
 - `copyToMachine` registers nothing. A caller that wants a user version after it registers one with
   `registerVersion` (author `"user"`) and `answer.entry.revision` as the version's `revision`.
+  `CopyToMachineInput.blob` writes bytes the owner's blob store holds that no version names yet
+  (instead of `fileId`), so a write that conflicts leaves nothing in the registry.
+
+### User edits written back (ADR 0150 item 4)
+
+`saveAgentEdit` (`transfer/agentArtifacts.ts`, route `POST /api/v2/code/artifacts/[id]/edit`) is
+the one caller of `copyToMachine` for an agent copy. What a change must keep:
+
+- **Order.** Owner and file (`getFile`; scope `agentSession`), then the version named by the browser
+  must be the **newest** (else `conflict`), then kind (`agentEditKindOf`: `.md`/`.markdown` and
+  `.csv`, by path, never by the agent's `as`), `isSecretPath`, the text cap (2 MiB), a revision on
+  the version, unchanged bytes (no write), the gates (`codeFileWriteEnabled()` and the machine's
+  `fileTransfer`/`fileWrite` capabilities; not connected is `offline`, nothing queued), then the
+  scope's caps (`reserveScopeUsage`, handed back on any failure), the blob, `copyToMachine` with
+  `ifRevision` = the edited version's `revision`, and only then `registerVersion`.
+- **The route** repeats the explorer's three gates (deployment switch, `policy.files`, and
+  `fileSaveBlock`: galopin's capability and the machine's `fileWrite` policy) before it asks.
+  Workspace, device, session and path come from the registry row, never the request.
+- **A conflict is never overwritten.** `OpError("conflict")` is answered 409 with the revision now
+  on disk; nothing is registered, nothing is kept. The browser offers to read the current file.
+- **The user version.** `author: "user"`, `turn: "edit:<editing session>"`, `revision` = the
+  machine's answer (`entry.revision`), registered with `replaceSameTurn`, so one editing session is
+  one version (as in the chat) and the next save of it is guarded by the revision the last one
+  answered. A user version never replaces the agent's (the authors differ), so a share link pinned
+  to an agent version stays; a link on the user's own version follows its replacement
+  (`repointAgentShares`). Nothing else about step 2b changes.
+- **Not done yet: Office files.** The chat's Office editor and converter are keyed by
+  conversation (`euroOffice/tokens.ts` scopes, the live document and its turn lock,
+  `callback.ts` writing into the conversation's own stores), and the Document Server's callback
+  has no channel back to the browser for a `conflict`. Un-keying them needs a source abstraction
+  (conversation file or registry copy) under `euroOffice/store.ts`, `tokens.ts` and the callback,
+  and a status route for the conflict; see ADR 0150 item 4.
 
 ## Agent artifacts (ADR 0150 item 3), the first user
 

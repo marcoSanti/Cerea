@@ -169,12 +169,16 @@ tab**: under the project of the chat that started the session, or with the chats
 that are in no project, naming the computer and the session. A row opens the
 session and downloads the copy. Word, Excel and PowerPoint files, PDFs and
 images open in the chat's file view (a Word or PowerPoint file is drawn in the
-browser; an Excel file is a download card there; none can be edited here yet). A page's own files
+browser; an Excel file is a download card there; Office files cannot be edited here yet). A page's own files
 (styles, scripts, images, fonts) in its folder are kept with it, within limits;
 the panel lists any it could not load. **Share link…** works on a version you
 have a copy of, with the same dialog, audiences, expiry, limits and
-[switch](#sharing-an-artifact) as a chat's artifact (ADR 0150); editing a copy
-is not available for these yet. The copies go with the session, the computer or
+[switch](#sharing-an-artifact) as a chat's artifact (ADR 0150). A **Markdown**
+or **CSV** copy can be edited with the chat's document editor or table grid and
+**written back to the computer** (where the computer allows saving files, on the
+newest copy, with the computer online; a file that changed meanwhile is a
+conflict, never overwritten); the edit is a version marked **Your edits**, see
+[Showing you results](code-panel.md#showing-you-results). The copies go with the session, the computer or
 the account, and their share links stop working with them.
 
 ## Deleting older versions

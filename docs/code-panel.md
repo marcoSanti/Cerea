@@ -590,8 +590,36 @@ What to know:
   be complete, and the computer must say it no longer knows the session); when
   the computer is removed or unpaired (a computer that was signed out because
   the account was disabled loses its copies at the next daily clean-up); and
-  with your account. Secret files are never copied. Editing a copy is not
-  available yet.
+  with your account. Secret files are never copied.
+- **Editing a copy** (ADR 0150 item 4): a **Markdown** file opens in the chat's
+  document editor and a **CSV** file in the chat's table grid, with **Edit** in
+  the panel's header. **Done** writes the whole file back to the computer, so
+  the agent sees your change in its own workspace, and keeps it as a version
+  marked **Your edits**. Edit is shown only where the computer may write files:
+  the deployment's file-saving switch is on, this galopin can save files and the
+  computer's own **File writes** policy allows it (not enrolled with `--no-file-write`) (the same three conditions as
+  the Files editor), and only on the **newest copy** of the file, not on the
+  current file the panel offers after the copies. Word, Excel and PowerPoint
+  files, pages, source files and a file the agent showed with `as` are not
+  edited here yet.
+  - **A conflict is shown, never overwritten.** The write is guarded by the
+    revision of the version you edited. If the agent (or you, elsewhere)
+    changed the file on the computer meanwhile, Cerea says so, keeps your
+    editor open with what you typed so you can copy it, and offers **Show
+    current file**. The same happens when a newer copy of the file exists.
+  - **Offline is refused, not queued.** With the computer offline, **Done**
+    says the computer is offline and nothing is saved; try again when it is
+    back.
+  - A secret file (a `.env`, keys) is never written, and a file over 2 MiB
+    is not saved back. A saved edit is also a copy in Cerea, so it counts
+    against the session's 200 copies and 250 MiB; at the limit it is refused.
+  - **Done** saves; leaving the document without it discards your changes
+    (Cerea does not write to your computer behind your back, unlike a chat
+    document, which keeps unsaved words as a version). Every save of one
+    editing session is one version, so saving again replaces it, and a [share
+    link](artifacts.md#sharing-an-artifact) on that version follows it, while
+    a link on the agent's own version stays where it was. Pictures cannot be
+    added to a Markdown file this way.
 - **Share link…** (ADR 0150) is in the panel's header for a version Cerea holds
   a copy of, when the administrator has sharing on. It is the chat's own
   [share link](artifacts.md#sharing-an-artifact): the same dialog, audiences,
