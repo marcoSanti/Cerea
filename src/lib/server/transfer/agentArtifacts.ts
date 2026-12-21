@@ -12,6 +12,7 @@ import type { ObjectId } from "mongodb";
 import type { OwnerKey } from "#lib/types/OwnerKey.ts";
 import { collections } from "#lib/server/database.ts";
 import { CAS_BUCKET, putContentBlob } from "#lib/server/blobs/contentAddressed.ts";
+import { writeOwnerKey } from "#lib/server/identity/personKey.ts";
 import { logger } from "#lib/server/logger.ts";
 import { findOwnedBlob } from "./blobRefs";
 import { OpError } from "#lib/types/machineProtocol.ts";
@@ -540,7 +541,8 @@ export async function saveAgentEdit(
 	try {
 		// The bytes go into the owner's blob store first (a ticket serves a stored blob); no version
 		// names them until the machine has taken them, and the sweep collects them if it never does.
-		await putContentBlob(collections.blobStore, input.userId, bytes, {
+		// Stored under the key a write uses, as uploads are: a share link reads by that key alone.
+		await putContentBlob(collections.blobStore, await writeOwnerKey(input.userId), bytes, {
 			maxBytes: AGENT_COPY_TEXT_MAX,
 		});
 		answer = await copyToMachine(
