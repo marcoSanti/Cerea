@@ -1,4 +1,5 @@
 import { config } from "#lib/server/config.ts";
+import { gatewayFetch } from "#lib/server/gatewayFetch.ts";
 import { classifyGatewayError, quotaNoticeForModel } from "#lib/server/gatewayErrors.ts";
 import { gateway, GatewayCallFailed } from "#lib/server/gatewayServer.ts";
 import type { BuiltinTool } from "./types";
@@ -48,7 +49,7 @@ export async function findSearchBackends(bearer: string): Promise<SearchBackend[
 	const base = config.OPENAI_BASE_URL?.replace(/\/$/, "");
 	if (!base) return [];
 	try {
-		const response = await fetch(`${base}/models?include=search`, {
+		const response = await gatewayFetch(`${base}/models?include=search`, {
 			headers: { Authorization: `Bearer ${bearer}` },
 			signal: AbortSignal.timeout(5_000),
 		});

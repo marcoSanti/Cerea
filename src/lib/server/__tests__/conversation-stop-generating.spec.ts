@@ -152,3 +152,26 @@ describe("POST /conversation/[id]/stop-generating", { concurrent: false }, () =>
 		}
 	});
 });
+
+describe(
+	"POST /conversation/[id]/stop-generating and the abort tracker",
+	{ concurrent: false },
+	() => {
+		afterEach(async () => {
+			await cleanupTestData();
+		});
+
+		it("makes the stop visible to this process's generation loops at once", async () => {
+			const { AbortedGenerations } = await import("#lib/server/abortedGenerations.ts");
+			const { locals } = await createTestUser();
+			const conversation = await createTestConversation(locals);
+			const before = new Date();
+
+			await POST({ params: { id: conversation._id.toString() }, locals } as never);
+
+			const seen = AbortedGenerations.getInstance().getAbortTime(conversation._id.toString());
+			expect(seen).toBeInstanceOf(Date);
+			expect(seen && seen >= before).toBe(true);
+		});
+	}
+);

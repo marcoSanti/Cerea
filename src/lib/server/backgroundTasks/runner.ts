@@ -48,6 +48,7 @@ import {
 } from "#lib/server/textGeneration/builtinTools/delegateTool.ts";
 import { onBackgroundTaskEnded } from "#lib/server/code/chatWake.ts";
 import type { BackgroundTask, BackgroundTaskOutcome } from "#lib/types/BackgroundTask.ts";
+import { getRequestContext, runWithRequestContext } from "#lib/server/requestContext.ts";
 import { heartbeatIntervalMs } from "./heartbeatInterval";
 import { compactThread } from "./compact";
 import {
@@ -153,7 +154,21 @@ function depsFor(task: BackgroundTask, env: RunEnv): NestedAgentDeps {
  * once; the run goes on after the caller's turn has ended.
  */
 export function startRun(task: BackgroundTask, runId: string, env: RunEnv): void {
-	void executeRun(task, runId, env).catch((err) => {
+	// The run has no request of its own (it outlives the one that started it): its id stands
+	// in for one, so every gateway call it makes carries it as `x-request-id`. The turn's
+	// context (user, url, ip) is kept, so the run's log lines still say whose they are; the
+	// turn's own request id is logged once here, to tie the run to it.
+	const parent = getRequestContext();
+	if (parent?.requestId) {
+		logger.info(
+			{ taskId: task._id.toString(), parentRequestId: parent.requestId },
+			"background_task_run_started"
+		);
+	}
+	void runWithRequestContext(() => executeRun(task, runId, env), {
+		...parent,
+		requestId: runId,
+	}).catch((err) => {
 		logger.error({ err, taskId: task._id.toString() }, "background_task_run_crashed");
 	});
 }
