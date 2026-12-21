@@ -4,7 +4,7 @@
  * cannot map yet, and a deployment with no gateway.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { ObjectId } from "mongodb";
+import { Binary, ObjectId } from "mongodb";
 import type { Document } from "mongodb";
 
 const flags = vi.hoisted(() => ({ gateway: true }));
@@ -83,6 +83,37 @@ function extras(collection: string, tag: string): Document {
 			return { deviceId: "dev", sessionId: `sess-${tag}`, conversationId: new ObjectId() };
 		case "codeReviewMarks":
 			return { deviceId: "dev", sessionId: "sess", turn: 1, path: `src/${tag}.ts` };
+		case "fileRegistry":
+			return {
+				scope: { kind: "agentSession", deviceId: "dev", sessionId: "sess" },
+				scopeKey: "agent:dev:sess",
+				path: `${tag}.txt`,
+				provenance: { kind: "upload" },
+				versions: [],
+				updatedAt: new Date(),
+			};
+		case "fileScopeUsage":
+			return {
+				scope: { kind: "agentSession", deviceId: "dev", sessionId: `sess-${tag}` },
+				scopeKey: `agent:dev:sess-${tag}`,
+				copies: 0,
+				bytes: 0,
+				updatedAt: new Date(),
+			};
+		case "transferTickets":
+			return {
+				tokenHash: `hash-${tag}`,
+				direction: "upload",
+				maxSize: 1024,
+				expiresAt: new Date(Date.now() + 600_000),
+			};
+		case "transferChunks":
+			return {
+				uploadId: new ObjectId(),
+				start: 0,
+				data: new Binary(Buffer.from("x")),
+				expiresAt: new Date(Date.now() + 600_000),
+			};
 		case "webFetchCache":
 			return { conversationId: new ObjectId(), url: `https://example.org/${tag}`, text: "page" };
 		case "codeDevices":
@@ -507,6 +538,8 @@ describe("a collision on a unique index is a merge, by the collection's own rule
 		},
 		{ id: "codeAppPairings:userId", shared: () => ({ machineId: "same-machine" }) },
 		{ id: "scheduleGrants:userId", shared: () => ({}) },
+		{ id: "fileScopeUsage:userId", shared: () => ({ scopeKey: "agent:dev:same" }) },
+		{ id: "fileRegistry:userId", shared: () => ({ path: "same.txt" }) },
 	];
 
 	it.each(keepTarget)(
