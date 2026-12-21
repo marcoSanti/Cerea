@@ -210,7 +210,7 @@ export async function probeEmbedding(ctx: ProbeContext): Promise<ProbeResult> {
 const DEFAULT_REDACTION = "http://redaction:8080";
 
 export async function probeRedaction(): Promise<ProbeResult> {
-	const named = config.CHAT_REDACTION_URL?.trim();
+	const named = appConfig.CHAT_REDACTION_URL?.trim();
 	const url = trimSlash(named || DEFAULT_REDACTION);
 	let answer: Answer;
 	try {
