@@ -40,9 +40,17 @@ const clock = (f: LeaseFields) => (f.until ?? f.beat) as string;
 const lapsed = (f: LeaseFields, now: Date, ttlMs: number) =>
 	f.until ? { $lte: now } : { $lt: new Date(now.getTime() - ttlMs) };
 
-/** What a release writes: the lease's own fields, empty. */
-export function cleared(f: LeaseFields): Document {
-	return Object.fromEntries([clock(f), ...(f.owner ? [f.owner] : [])].map((k) => [k, null]));
+/**
+ * The update that gives the lease back, with the caller's own `set` merged in: the lease's fields
+ * go to null, or are removed when the row keeps no empty fields (`unset`).
+ */
+export function clear(f: LeaseFields, set: Document = {}): Document {
+	const fields = [clock(f), ...(f.owner ? [f.owner] : [])];
+	const all = f.unset ? set : { ...Object.fromEntries(fields.map((k) => [k, null])), ...set };
+	return {
+		...(Object.keys(all).length ? { $set: all } : {}),
+		...(f.unset ? { $unset: Object.fromEntries(fields.map((k) => [k, ""])) } : {}),
+	};
 }
 
 /** Filter: the lease is past its time. A row that never had one does not match (see `free`). */
@@ -77,11 +85,15 @@ export function take(
 	owner: string,
 	now: Date,
 	ttlMs: number,
-	extra: { set?: Document; inc?: Document } = {}
+	extra: { set?: Document; inc?: Document; unset?: string[] } = {}
 ): Document {
 	const set = { ...stamp(f, now, ttlMs), ...(f.owner ? { [f.owner]: owner } : {}), ...extra.set };
 	const inc = { ...(f.token ? { [f.token]: 1 } : {}), ...extra.inc };
-	return { $set: set, ...(Object.keys(inc).length ? { $inc: inc } : {}) };
+	return {
+		$set: set,
+		...(Object.keys(inc).length ? { $inc: inc } : {}),
+		...(extra.unset?.length ? { $unset: Object.fromEntries(extra.unset.map((k) => [k, ""])) } : {}),
+	};
 }
 
 /** Push the lease on. False when `owner` no longer holds it on a row matching `filter`. */
@@ -108,16 +120,8 @@ export async function release<T extends Document>(
 	owner: string | undefined,
 	extra: Document = {}
 ): Promise<boolean> {
-	const fields = Object.keys(cleared(f));
 	const mine = f.owner && owner !== undefined ? { [f.owner]: owner } : {};
-	const set = f.unset ? extra : { ...cleared(f), ...extra };
-	const res = await coll.updateOne(
-		{ ...filter, ...mine } as Filter<T>,
-		{
-			...(Object.keys(set).length ? { $set: set } : {}),
-			...(f.unset ? { $unset: Object.fromEntries(fields.map((k) => [k, ""])) } : {}),
-		} as Document
-	);
+	const res = await coll.updateOne({ ...filter, ...mine } as Filter<T>, clear(f, extra));
 	return res.matchedCount > 0;
 }
 

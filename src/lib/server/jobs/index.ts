@@ -19,7 +19,7 @@
 import type { Collection, Document, Filter, Sort, WithId } from "mongodb";
 import { logger } from "#lib/server/logger.ts";
 import { onExit } from "#lib/server/exitHandler.ts";
-import { cleared, expired, take, type LeaseFields } from "./lease";
+import { clear, expired, take, type LeaseFields } from "./lease";
 
 export * as lease from "./lease";
 
@@ -42,13 +42,16 @@ export async function claim<T extends Document>(
 		now?: Date;
 		sort?: Sort;
 		set?: Document;
+		inc?: Document;
+		unset?: string[];
 		returnDocument?: "before" | "after";
 	}
 ): Promise<WithId<T> | null> {
 	const now = o.now ?? new Date();
 	const update = take(f, o.owner, now, o.ttlMs, {
 		set: o.set,
-		inc: f.attempts ? { [f.attempts]: 1 } : {},
+		inc: { ...(f.attempts ? { [f.attempts]: 1 } : {}), ...o.inc },
+		unset: o.unset,
 	});
 	return coll.findOneAndUpdate(o.filter, update, {
 		...(o.sort ? { sort: o.sort } : {}),
@@ -74,7 +77,7 @@ export async function giveUp<T extends Document>(
 			...expired(f, o.now, o.ttlMs),
 			[f.attempts as string]: { $gte: o.maxAttempts },
 		} as Filter<T>,
-		{ $set: { ...o.set, ...cleared(f) } }
+		clear(f, o.set)
 	);
 	return res.modifiedCount;
 }

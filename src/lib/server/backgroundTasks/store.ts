@@ -9,6 +9,7 @@
 import { ObjectId } from "mongodb";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
 import { collections } from "#lib/server/database.ts";
+import { claim, lease, type JobFields } from "#lib/server/jobs/index.ts";
 import { maxRunningTasksPerUser } from "./limits";
 import type {
 	BackgroundTask,
@@ -16,6 +17,13 @@ import type {
 	BackgroundTaskState,
 	BackgroundTaskView,
 } from "#lib/types/BackgroundTask.ts";
+
+/**
+ * Where a task keeps its lease (ADR 0153): the run's id is the owner, the heartbeat is the clock (a
+ * run silent for longer than the runner's stale window lost its process), `runs` is the attempt
+ * count. A finished task keeps none of them.
+ */
+const RUN: JobFields = { beat: "heartbeatAt", owner: "runId", attempts: "runs", unset: true };
 
 export class TaskLimitError extends Error {
 	constructor(readonly limit: number) {
@@ -125,14 +133,17 @@ export async function heartbeat(
 	runId: string,
 	progress?: BackgroundTask["progress"]
 ): Promise<boolean> {
-	const now = new Date();
-	const res = await collections.backgroundTasks.updateOne(
-		{ _id: taskId, runId, state: "running" },
+	return lease.renew(
+		collections.backgroundTasks,
+		RUN,
+		{ _id: taskId, state: "running" },
+		runId,
+		0,
 		{
-			$set: { heartbeatAt: now, updatedAt: now, ...(progress ? { progress } : {}) },
+			updatedAt: new Date(),
+			...(progress ? { progress } : {}),
 		}
 	);
-	return res.matchedCount > 0;
 }
 
 export async function saveThread(
@@ -171,18 +182,15 @@ export async function finishRun(
 	const now = new Date();
 	const row = await collections.backgroundTasks.findOneAndUpdate(
 		{ _id: taskId, runId, state: "running" },
-		{
-			$set: {
-				state: outcome.state,
-				...(outcome.result !== undefined ? { result: outcome.result } : {}),
-				...(outcome.error !== undefined ? { error: outcome.error } : {}),
-				blocked: outcome.blocked ?? [],
-				...(outcome.thread ? { thread: outcome.thread } : {}),
-				updatedAt: now,
-				finishedAt: now,
-			},
-			$unset: { runId: "", heartbeatAt: "" },
-		},
+		lease.clear(RUN, {
+			state: outcome.state,
+			...(outcome.result !== undefined ? { result: outcome.result } : {}),
+			...(outcome.error !== undefined ? { error: outcome.error } : {}),
+			blocked: outcome.blocked ?? [],
+			...(outcome.thread ? { thread: outcome.thread } : {}),
+			updatedAt: now,
+			finishedAt: now,
+		}),
 		{ returnDocument: "after" }
 	);
 	return row ?? null;
@@ -193,10 +201,7 @@ export async function cancelTask(userId: ObjectId, id: ObjectId): Promise<Backgr
 	const now = new Date();
 	const row = await collections.backgroundTasks.findOneAndUpdate(
 		{ _id: id, userId, state: { $in: ["running", "needs_user", "interrupted"] } },
-		{
-			$set: { state: "cancelled", updatedAt: now, finishedAt: now },
-			$unset: { runId: "", heartbeatAt: "" },
-		},
+		lease.clear(RUN, { state: "cancelled", updatedAt: now, finishedAt: now }),
 		{ returnDocument: "after" }
 	);
 	return row ?? null;
@@ -212,20 +217,20 @@ export async function markInterrupted(staleMs?: number): Promise<BackgroundTask[
 	const filter =
 		staleMs === undefined
 			? { state: "running" as const }
-			: { state: "running" as const, heartbeatAt: { $lt: new Date(now.getTime() - staleMs) } };
+			: { state: "running" as const, ...lease.expired(RUN, now, staleMs) };
 	const rows = await collections.backgroundTasks
 		.find(filter, { projection: { thread: 0 } })
 		.toArray();
 	const marked: BackgroundTask[] = [];
 	for (const row of rows as BackgroundTask[]) {
-		const res = await collections.backgroundTasks.updateOne(
-			{ _id: row._id, state: "running", runId: row.runId },
-			{
-				$set: { state: "interrupted", updatedAt: now, finishedAt: now },
-				$unset: { runId: "", heartbeatAt: "" },
-			}
+		const released = await lease.release(
+			collections.backgroundTasks,
+			RUN,
+			{ _id: row._id, state: "running" },
+			row.runId,
+			{ state: "interrupted", updatedAt: now, finishedAt: now }
 		);
-		if (res.matchedCount > 0) marked.push({ ...row, state: "interrupted" });
+		if (released) marked.push({ ...row, state: "interrupted" });
 	}
 	return marked;
 }
@@ -267,45 +272,30 @@ export async function claimResume(
 ): Promise<{ task: BackgroundTask; runId: string } | null> {
 	const now = new Date();
 	const runId = new ObjectId().toHexString();
-	const before = await collections.backgroundTasks.findOneAndUpdate(
-		{ _id: id, userId, state: { $ne: "running" } },
-		{
-			$set: {
-				state: "running",
-				thread,
-				runId,
-				heartbeatAt: now,
-				updatedAt: now,
-				pending: [],
-				progress: { steps: 0 },
-			},
-			$inc: { runs: 1 },
-			$unset: { result: "", error: "", blocked: "", finishedAt: "" },
-		},
-		{ returnDocument: "before" }
-	);
-	const prior = before;
+	const prior = await claim(collections.backgroundTasks, RUN, {
+		filter: { _id: id, userId, state: { $ne: "running" } },
+		owner: runId,
+		ttlMs: 0,
+		now,
+		set: { state: "running", thread, updatedAt: now, pending: [], progress: { steps: 0 } },
+		unset: ["result", "error", "blocked", "finishedAt"],
+		returnDocument: "before",
+	});
 	if (!prior) return null;
 	const limit = maxRunningTasksPerUser();
 	const running = await collections.backgroundTasks.countDocuments({ userId, state: "running" });
 	if (running > limit) {
 		// Back to how it was, if the claim is still ours.
-		await collections.backgroundTasks.updateOne(
-			{ _id: id, runId },
-			{
-				$set: {
-					state: prior.state,
-					thread: prior.thread,
-					runs: prior.runs,
-					updatedAt: now,
-					...(prior.result !== undefined ? { result: prior.result } : {}),
-					...(prior.error !== undefined ? { error: prior.error } : {}),
-					...(prior.blocked ? { blocked: prior.blocked } : {}),
-					...(prior.finishedAt ? { finishedAt: prior.finishedAt } : {}),
-				},
-				$unset: { runId: "", heartbeatAt: "" },
-			}
-		);
+		await lease.release(collections.backgroundTasks, RUN, { _id: id }, runId, {
+			state: prior.state,
+			thread: prior.thread,
+			runs: prior.runs,
+			updatedAt: now,
+			...(prior.result !== undefined ? { result: prior.result } : {}),
+			...(prior.error !== undefined ? { error: prior.error } : {}),
+			...(prior.blocked ? { blocked: prior.blocked } : {}),
+			...(prior.finishedAt ? { finishedAt: prior.finishedAt } : {}),
+		});
 		throw new TaskLimitError(limit);
 	}
 	const task = await collections.backgroundTasks.findOne({ _id: id, userId });
