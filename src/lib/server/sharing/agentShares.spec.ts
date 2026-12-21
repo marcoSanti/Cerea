@@ -11,18 +11,20 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import type { RequestHandler } from "@sveltejs/kit";
 
+const flags = vi.hoisted(() => ({ agents: "true" }));
+
 vi.mock("#lib/server/config.ts", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("#lib/server/config.ts")>();
 	return {
 		...actual,
 		config: new Proxy(actual.config, {
-			get: (t, k) => (k === "CODE_AGENTS_ENABLED" ? "true" : Reflect.get(t, k)),
+			get: (t, k) => (k === "CODE_AGENTS_ENABLED" ? flags.agents : Reflect.get(t, k)),
 		}),
 	};
 });
 
 import { collections, ready } from "#lib/server/database.ts";
-import { putContentBlob } from "#lib/server/blobs/contentAddressed.ts";
+import { findContentBlob, putContentBlob } from "#lib/server/blobs/contentAddressed.ts";
 import { countBlobs, removeBlobs } from "#lib/server/blobs/testing.ts";
 import {
 	deleteDeviceScopes,
@@ -33,13 +35,21 @@ import {
 	mergeFileRegistry,
 	MAX_VERSIONS_PER_FILE,
 	registerVersion,
+	sweepTransfer,
 } from "#lib/server/transfer/fileRegistry.ts";
 import type { FileScope, FileVersion } from "#lib/types/FileRegistry.ts";
 import { cleanupTestData, createTestUser } from "#lib/server/api/__tests__/testHelpers.ts";
 import { testRequest } from "#lib/server/__tests__/testRequest.ts";
 import { forgetSharingSettingsCache, setSharingEnabled } from "./settings";
 import { resetShareRateLimit } from "./rateLimit";
-import { createAgentShare, findViewableShare, ShareError, updateShare } from "./shares";
+import {
+	createAgentShare,
+	findViewableShare,
+	revokeShare,
+	ShareError,
+	updateShare,
+} from "./shares";
+import { bundleInWorker, nestingDepth } from "./bundleInWorker";
 import { POST as SHARES_POST } from "../../../routes/api/v2/shares/+server";
 import { GET as PAGE_ROUTE } from "../../../routes/s/[token]/+server";
 import { GET as DOC_ROUTE } from "../../../routes/s/[token]/doc/+server";
@@ -60,6 +70,8 @@ beforeAll(async () => {
 }, 30000);
 
 afterEach(async () => {
+	flags.agents = "true";
+	vi.restoreAllMocks();
 	resetShareRateLimit();
 	await removeBlobs();
 	await collections.fileRegistry.deleteMany({});
@@ -462,5 +474,257 @@ describe("the link stops working when the copy is deleted", () => {
 		const { owner, file } = await linked("# one");
 		await deleteFile(owner.user._id, file._id);
 		expect(await countBlobs()).toBe(0);
+	});
+});
+
+describe("bundling a page: once, off the request path, stored", () => {
+	const html =
+		'<!doctype html><html><head><link rel="stylesheet" href="style.css"></head><body><h1>Hi</h1></body></html>';
+	const withStyle = (owner: Owner, body = html) =>
+		keep(owner, "site/index.html", [
+			{ body, mime: "text/html", files: { "site/style.css": "h1{color:rgb(1,2,3)}" } },
+		]);
+	const get = (handler: unknown, path: string, token: string, extra: object = {}) =>
+		testRequest(general(handler), {
+			path: `/s/${token}${path}`,
+			routeId: `/s/[token]${path}` as never,
+			params: { token },
+			...extra,
+		});
+	const bundleOf = async (id: string) =>
+		(await collections.sharedArtifacts.findOne({ _id: new ObjectId(id) }))?.agent?.bundleSha256;
+
+	it("stores the bundled page at create time, and a view serves it without bundling", async () => {
+		const owner = await createTestUser();
+		const kept = await withStyle(owner);
+		const made = await share(owner, kept, html, "html");
+		const stored = await bundleOf(made.id);
+		expect(stored).toMatch(/^[0-9a-f]{64}$/);
+		expect(await findContentBlob(collections.blobStore, owner.user._id, stored!)).not.toBeNull();
+		// The manifest is dropped from the registry: a view that bundled again would lose the style.
+		await collections.fileRegistry.updateOne(
+			{ _id: kept._id },
+			{ $unset: { "versions.0.files": "" } }
+		);
+		const framed = await get(DOC_ROUTE, "/doc", made.token);
+		expect(await framed.text()).toContain("rgb(1,2,3)");
+	});
+
+	it("keeps the blob through a sweep, and deletes it with the link", async () => {
+		const owner = await createTestUser();
+		const kept = await withStyle(owner);
+		const made = await share(owner, kept, html, "html");
+		const stored = (await bundleOf(made.id))!;
+		await sweepTransfer(new Date(Date.now() + 3 * 3_600_000));
+		expect(await findContentBlob(collections.blobStore, owner.user._id, stored)).not.toBeNull();
+		await deleteFile(owner.user._id, kept._id);
+		expect(await findContentBlob(collections.blobStore, owner.user._id, stored)).toBeNull();
+		expect(await countBlobs()).toBe(0);
+	});
+
+	it("releases the bundle when the link is revoked", async () => {
+		const owner = await createTestUser();
+		const kept = await withStyle(owner);
+		const made = await share(owner, kept, html, "html");
+		const stored = (await bundleOf(made.id))!;
+		await revokeShare({ id: owner.user._id }, new ObjectId(made.id));
+		expect(await findContentBlob(collections.blobStore, owner.user._id, stored)).toBeNull();
+		expect(await bundleOf(made.id)).toBeUndefined();
+	});
+
+	it("bundles again when the link moves to the latest version or follows a same-turn replacement", async () => {
+		const owner = await createTestUser();
+		const second = html.replace("Hi", "Second");
+		const files = { "site/style.css": "h1{color:rgb(1,2,3)}" };
+		const kept = await keep(owner, "site/index.html", [
+			{ body: html, mime: "text/html", files, turn: "t1" },
+		]);
+		const made = await share(owner, kept, html, "html");
+		const first = (await bundleOf(made.id))!;
+		await keep(owner, "site/index.html", [{ body: second, mime: "text/html", files, turn: "t2" }]);
+		await updateShare(owner.user, new ObjectId(made.id), { toLatest: true });
+		const latest = (await bundleOf(made.id))!;
+		expect(latest).not.toBe(first);
+		expect(await findContentBlob(collections.blobStore, owner.user._id, first)).toBeNull();
+		await keep(owner, "site/index.html", [
+			{ body: second.replace("Second", "Third"), mime: "text/html", files, turn: "t2" },
+		]);
+		const third = (await bundleOf(made.id))!;
+		expect(third).not.toBe(latest);
+		expect(await findContentBlob(collections.blobStore, owner.user._id, latest)).toBeNull();
+		const framed = await get(DOC_ROUTE, "/doc", made.token);
+		const text = await framed.text();
+		expect(text).toContain("Third");
+		expect(text).toContain("rgb(1,2,3)");
+	});
+
+	it("refuses a page nested too deeply before parsing, and serves it as it is", async () => {
+		const owner = await createTestUser();
+		const deep = `<!doctype html><html><body>${"<div>".repeat(100_000)}x${"</div>".repeat(100_000)}</body></html>`;
+		expect(deep.length).toBeGreaterThan(500_000);
+		expect(nestingDepth(deep)).toBeGreaterThan(256);
+		const kept = await keep(owner, "site/deep.html", [{ body: deep, mime: "text/html" }]);
+		const started = Date.now();
+		const made = await share(owner, kept, deep, "html");
+		expect(Date.now() - started).toBeLessThan(3000);
+		expect(await bundleOf(made.id)).toBeUndefined();
+		const framed = await get(DOC_ROUTE, "/doc", made.token);
+		expect(framed.status).toBe(200);
+		expect(framed.headers.get("content-security-policy")).toBe("sandbox allow-scripts");
+		expect(await framed.text()).toContain("<div><div>");
+	});
+
+	it("stops a bundling that takes too long, without blocking the event loop", async () => {
+		// Shallow, within the caps, and big: parsing it takes far longer than the limit given here.
+		const heavy = `<!doctype html><html><body>${'<p class="a" id="b" data-x="y">text <b>bold</b></p>'.repeat(30_000)}</body></html>`;
+		expect(nestingDepth(heavy)).toBeLessThan(10);
+		let worst = 0;
+		let last = Date.now();
+		const timer = setInterval(() => {
+			const now = Date.now();
+			worst = Math.max(worst, now - last);
+			last = now;
+		}, 5);
+		const started = Date.now();
+		const out = await bundleInWorker({ html: heavy, path: "a.html", deck: false, files: {} }, 30);
+		const took = Date.now() - started;
+		clearInterval(timer);
+		expect(out).toBeNull();
+		expect(took).toBeLessThan(1500);
+		expect(worst).toBeLessThan(400);
+	});
+
+	it("checks who may see the link before it reads anything, in every route", async () => {
+		const owner = await createTestUser();
+		const kept = await withStyle(owner);
+		const made = await createAgentShare(owner.user, {
+			fileId: kept._id,
+			sha256: sha(html),
+			type: "html",
+			audience: "signed_in",
+		});
+		const open = vi.spyOn(collections.blobStore, "open");
+		for (const [handler, path] of [
+			[PAGE_ROUTE, ""],
+			[DOC_ROUTE, "/doc"],
+		] as const) {
+			const res = await get(handler, path, made.token);
+			expect(res.status).toBeGreaterThanOrEqual(302);
+			expect(res.status).toBeLessThan(500);
+		}
+		const dl = await testRequest(general(FILE_ROUTE), {
+			path: `/s/${made.token}/file/index.html`,
+			routeId: "/s/[token]/file/[...name]",
+			params: { token: made.token, name: "index.html" },
+		});
+		expect(dl.status).toBe(404);
+		expect(open).not.toHaveBeenCalled();
+	});
+
+	it("reads no content for the wrapper of a page that runs, only /doc does", async () => {
+		const owner = await createTestUser();
+		const kept = await withStyle(owner);
+		const made = await share(owner, kept, html, "html");
+		const open = vi.spyOn(collections.blobStore, "open");
+		const wrapper = await get(PAGE_ROUTE, "", made.token);
+		expect(wrapper.status).toBe(200);
+		expect(open).not.toHaveBeenCalled();
+		expect((await get(DOC_ROUTE, "/doc", made.token)).status).toBe(200);
+		expect(open).toHaveBeenCalled();
+	});
+
+	it("the download is the file as it was kept, not the bundled page", async () => {
+		const owner = await createTestUser();
+		const kept = await withStyle(owner);
+		const made = await share(owner, kept, html, "html");
+		const dl = await testRequest(general(FILE_ROUTE), {
+			path: `/s/${made.token}/file/index.html`,
+			routeId: "/s/[token]/file/[...name]",
+			params: { token: made.token, name: "index.html" },
+		});
+		expect(await dl.text()).toBe(html);
+	});
+});
+
+describe("the limits of what a link may point at", () => {
+	it("derives the kind from the path and refuses a mismatch", async () => {
+		const owner = await createTestUser();
+		const file = await keep(owner, "out/notes.md", [{ body: "# one" }]);
+		await expect(share(owner, file, "# one", "html")).rejects.toMatchObject({ status: 404 });
+		await expect(share(owner, file, "# one", "slides")).rejects.toMatchObject({ status: 404 });
+		await expect(share(owner, file, "# one", "svg")).rejects.toMatchObject({ status: 404 });
+		// Shown as source is allowed for a path with a language.
+		expect((await share(owner, file, "# one", "code")).listing.type).toBe("code");
+	});
+
+	it("reports the version's place now, not the one it had when the link was made", async () => {
+		const owner = await createTestUser();
+		const file = await keep(owner, "out/notes.md", [{ body: "# one" }, { body: "# two" }]);
+		const made = await share(owner, file, "# two");
+		await deleteVersions(owner.user._id, file._id, [sha("# one")]);
+		expect((await findViewableShare(made.token))?.snapshot).toMatchObject({ version: 1 });
+	});
+
+	it("fails closed beyond the text cap, at view time and when a link would be moved onto it", async () => {
+		const owner = await createTestUser();
+		const file = await keep(owner, "out/notes.md", [{ body: "# one", turn: "t1" }]);
+		const made = await share(owner, file, "# one");
+		const big = "x".repeat(4 * 1024 * 1024 + 1);
+		await keep(owner, "out/notes.md", [{ body: big, turn: "t1" }]);
+		// The same-turn replacement is over the cap: the link goes rather than follow.
+		expect(await shareCount()).toBe(0);
+		expect(await findViewableShare(made.token)).toBeNull();
+		// View time: a copy that grew past the cap behind the link's back is not served.
+		const second = await keep(owner, "out/other.md", [{ body: "# two" }]);
+		const other = await share(owner, second, "# two");
+		await collections.fileRegistry.updateOne(
+			{ _id: second._id },
+			{ $set: { "versions.0.size": 5 * 1024 * 1024 } }
+		);
+		expect(await findViewableShare(other.token)).toBeNull();
+	});
+
+	it("a version dropped by the merge's trim takes the target's link with it", async () => {
+		const stray = await createTestUser();
+		const target = await createTestUser();
+		const bodies = Array.from({ length: MAX_VERSIONS_PER_FILE }, (_, i) => `# t${i}`);
+		const mine = await keep(
+			target,
+			"out/notes.md",
+			bodies.map((body) => ({ body }))
+		);
+		const link = await share(target, mine, bodies[0]);
+		await keep(stray, "out/notes.md", [{ body: "# stray" }]);
+		await mergeFileRegistry(stray.user._id, target.user._id);
+		expect(await findViewableShare(link.token)).toBeNull();
+		expect(await shareCount()).toBe(0);
+	});
+
+	it("deletes a link whose version was deleted while it was being made", async () => {
+		const owner = await createTestUser();
+		const file = await keep(owner, "out/notes.md", [{ body: "# one" }, { body: "# two" }]);
+		const insert = collections.sharedArtifacts.insertOne.bind(collections.sharedArtifacts);
+		vi.spyOn(collections.sharedArtifacts, "insertOne").mockImplementationOnce(async (doc) => {
+			// The delete paths run before the row exists: they find no link to delete.
+			await deleteVersions(owner.user._id, file._id, [sha("# one")]);
+			return insert(doc);
+		});
+		await expect(share(owner, file, "# one")).rejects.toMatchObject({ status: 404 });
+		expect(await shareCount()).toBe(0);
+	});
+
+	it("is closed when coding agents are off for the deployment", async () => {
+		const owner = await createTestUser();
+		const file = await keep(owner, "out/notes.md", [{ body: "# one" }]);
+		const made = await share(owner, file, "# one");
+		expect(await findViewableShare(made.token)).not.toBeNull();
+		flags.agents = "false";
+		expect(await findViewableShare(made.token)).toBeNull();
+		const res = await testRequest(general(PAGE_ROUTE), {
+			path: `/s/${made.token}`,
+			routeId: "/s/[token]",
+			params: { token: made.token },
+		});
+		expect(res.status).toBe(404);
 	});
 });

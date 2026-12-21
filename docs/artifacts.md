@@ -294,14 +294,21 @@ as that file is kept (see [File artifacts](#file-artifacts)).
 the agent's page, once Cerea holds a copy of the version you are looking at (a
 file only on the computer has no button). The link points at that copy, not at
 the computer: it works with the computer offline, and a page is put together
-again from the files kept with it and shown in the same sandbox. Word, Excel and
+again from the files kept with it (once, when you make or move the link, with a
+time limit; a page that cannot be put together is shown as it is, in the same
+sandbox). Word, Excel and
 PowerPoint files, PDFs and images give the visitor a **Download** page, as a
-file from the assistant's code does. The link ends when that version is deleted
-(**Delete older versions** included, so it also ends a link to an older version),
-and when the file's copies go with their session, the computer or your account;
-a visitor then sees the same _Not available_ page as for any link that has
-stopped working. **Update to latest version** moves the link to the copy's
-newest version. The administrator's switch governs these links too.
+file from the assistant's code does. **Delete older versions** keeps a version
+that has an active link, as in a chat. The link ends when its version is
+deleted some other way, including the automatic limit of 20 versions of a file
+(the oldest go first, and their links with them), and when the file's copies go
+with their session, the computer or your account; a visitor then sees the same
+_Not available_ page as for any link that has stopped working. A version
+replaced in the same agent turn is followed by its link, as in a chat.
+**Update to latest version** moves the link to the copy's newest version. The
+administrator's switch governs these links too, and so does the deployment's
+coding-agents switch: with agents turned off here, or known to be refused for
+you, these links stop opening.
 
 What a visitor sees depends on the kind:
 

@@ -70,8 +70,13 @@ export interface SharedArtifact {
 	conversationTitle: string;
 	/** A text artifact's identifier, a file's name, or an agent file's registry id. */
 	artifactId: string;
-	/** Set on the link of a file an agent showed: the file registry entry it points into. */
-	agent?: { fileId: ObjectId };
+	/**
+	 * Set on the link of a file an agent showed: the file registry entry it points into, and for a
+	 * page its markup bundled with the files kept beside it (the digest of the owner's
+	 * content-addressed blob, made once when the link is made or moved; absent: the page is served
+	 * as it is). The blob is deleted with the link and counts as referenced for the sweep.
+	 */
+	agent?: { fileId: ObjectId; bundleSha256?: string };
 	snapshot: SharedSnapshot;
 	audience: ShareAudience;
 	/** Null is never. */

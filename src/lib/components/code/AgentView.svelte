@@ -398,9 +398,11 @@
 			: undefined;
 	}
 	/** "Delete older versions" of a shown file's copies. */
-	async function presentedDeleteOlder(identifier: string): Promise<number> {
+	async function presentedDeleteOlder(
+		identifier: string
+	): Promise<{ deleted: number; keptShared: number }> {
 		const path = identifier.startsWith("show:") ? identifier.slice(5) : identifier;
-		return (await presentedStore?.deleteOlder(path)) ?? 0;
+		return (await presentedStore?.deleteOlder(path)) ?? { deleted: 0, keptShared: 0 };
 	}
 	setArtifactsContext({
 		get registry() {

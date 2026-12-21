@@ -597,9 +597,14 @@ What to know:
   [share link](artifacts.md#sharing-an-artifact): the same dialog, audiences,
   expiry, limits, viewer and sandbox. The link points at **the copy**, so it
   works with the computer offline, and a page is shown from its kept files. It
-  stops working when that version or its copies are deleted (Delete older
-  versions, the session, the computer or the account). Anyone you give the link
-  to can see that copy, as with a chat's link.
+  stops working when that version or its copies are deleted (the session, the
+  computer, the account, or the automatic limit of 20 versions; **Delete older
+  versions** spares a version that has an active link, as in a chat), and a
+  version replaced in the same agent turn is followed by its link. Anyone you
+  give the link to can see that copy, as with a chat's link. The links also stop
+  opening when coding agents are turned off for the deployment, or when the
+  gateway is known to refuse them to you (a visitor has no session of yours to
+  ask with, so this follows the last answer the gateway gave for your account).
 - **Limits:** pages, drawings, reports, tables, diagrams, components, source files and decks up to 2 MiB; images up to 8 MiB;
   other files as for Download. Only a file **inside the session's workspace** can
   be shown: a path that leaves it, a link out of it, a secret on the machine's

@@ -130,6 +130,45 @@ function clientTestBundledMessages() {
 	};
 }
 
+// A Node worker thread's script, built to one self-contained CommonJS string at build time:
+// `import source from "./x.worker.ts?nodeWorkerSource"` then `new Worker(source, { eval: true })`.
+// The server bundle has no separate file for a worker to load, and this needs none.
+function nodeWorkerSource() {
+	const suffix = "?nodeWorkerSource";
+	return {
+		name: "node-worker-source",
+		enforce: "pre" as const,
+		async resolveId(
+			this: { resolve: (...a: unknown[]) => Promise<{ id: string } | null> },
+			id: string,
+			importer?: string
+		) {
+			if (!id.endsWith(suffix)) return null;
+			const resolved = await this.resolve(id.slice(0, -suffix.length), importer, {
+				skipSelf: true,
+			});
+			return resolved ? resolved.id + suffix : null;
+		},
+		async load(this: { addWatchFile: (f: string) => void }, id: string) {
+			if (!id.endsWith(suffix)) return null;
+			const file = id.slice(0, -suffix.length);
+			this.addWatchFile(file);
+			const out = await build({
+				entryPoints: [file],
+				bundle: true,
+				write: false,
+				platform: "node",
+				format: "cjs",
+				target: "node22",
+				logLevel: "silent",
+				minify: true,
+				external: ["canvas"],
+			});
+			return `export default ${JSON.stringify(out.outputFiles[0].text)};`;
+		},
+	};
+}
+
 // `vite dev`'s own http server never sees `server.js` (that file only runs
 // the production build's adapter-node output), so the machine link's
 // WebSocket upgrade needs the same wiring here — the app still registers its
@@ -307,6 +346,7 @@ export default defineConfig({
 		}),
 		Icons({ compiler: "svelte" }),
 		loadTTFAsArrayBuffer(),
+		nodeWorkerSource(),
 		machineLinkDevUpgrade(),
 	],
 	// Allow external access via ngrok tunnel host

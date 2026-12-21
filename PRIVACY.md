@@ -76,7 +76,10 @@ Two things the gateway does on the way:
   If you make a **share link** to one of these copies (when the administrator has
   sharing on), the copy is visible to everyone the link allows, as for a chat's
   artifact: signed-in users of this deployment, or anyone with the link. The
-  link stops working when the copy is deleted.
+  link stops working when the copy is deleted; a copy replaced within the same
+  agent turn is followed by the link. For a web page, Cerea also keeps the page
+  put together with its files for as long as the link lives, and deletes it with
+  the link.
 
 ### Reading a URL, and reading a document
 

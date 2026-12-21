@@ -8,23 +8,30 @@
  *   404 as for any link that does not exist. The delete paths of the registry also delete the rows
  *   (`agentShares.ts`); this lookup is what makes a missed one harmless.
  * - **Same viewer.** What a viewer is served is an equivalent chat snapshot: text for a page,
- *   Markdown, a table or source, a file for Office, PDF and images. A page is bundled again from
- *   the files kept with the version, here with the same bundler the panel uses, and then goes
- *   through the one sandboxed document and CSP of the chat's links.
+ *   Markdown, a table or source, a file for Office, PDF and images. A page is bundled with the
+ *   files kept with the version, with the same bundler the panel uses, and then goes through the
+ *   one sandboxed document and CSP of the chat's links.
+ * - **Bundled once, off the request path.** Bundling parses untrusted markup, so it never runs
+ *   on a view: it runs in a worker thread with a time limit (`bundleInWorker.ts`) when a link is
+ *   made or moved to another version, and the result is stored as a content-addressed blob of the
+ *   owner, named by `SharedArtifact.agent.bundleSha256`. A view serves that blob, or the raw page
+ *   (sandboxed all the same) when there is none.
  */
 import { ObjectId } from "mongodb";
-import { parseHTML } from "linkedom";
-
 import { collections } from "#lib/server/database.ts";
-import { CAS_BUCKET, findContentBlob } from "#lib/server/blobs/contentAddressed.ts";
-import { MANIFEST_MAX_BYTES } from "#lib/types/FileRegistry.ts";
+import { CAS_BUCKET, findContentBlob, putContentBlob } from "#lib/server/blobs/contentAddressed.ts";
 import type { FileVersion, RegisteredFile } from "#lib/types/FileRegistry.ts";
 import type { SharedArtifact, SharedSnapshot, ViewableShare } from "#lib/types/SharedArtifact.ts";
 import { copyClassOf, isPageKind } from "#lib/utils/agentCopy.ts";
 import { isHtmlDeck, type ArtifactKind } from "#lib/utils/artifacts.ts";
-import { bundlePage, PageFileTooLarge } from "#lib/utils/pageBundle.ts";
-import { presentedCodeLanguage } from "#lib/utils/presentedFile.ts";
+import { PAGE_MAX_EMITTED } from "#lib/utils/pageBundle.ts";
+import { presentedCodeLanguage, presentedKindOfPath } from "#lib/utils/presentedFile.ts";
+import { codeAgentsAllowedForOwner } from "#lib/server/codeEnabled.ts";
+import { bundleInWorker } from "./bundleInWorker";
 import { logger } from "#lib/server/logger.ts";
+
+/** A text artifact is copied into its link; this keeps a row well under Mongo's 16 MB. */
+export const MAX_SHARED_TEXT_BYTES = 4 * 1024 * 1024;
 
 const TEXT_ARTIFACT_KINDS: readonly string[] = [
 	"html",
@@ -42,13 +49,22 @@ export type AgentSnapshot = Extract<SharedSnapshot, { kind: "agent" }>;
 /** The file name a link carries: the last segment of the shown path. */
 const nameOf = (path: string) => path.split("/").pop() || path;
 
-/** The kind a copy of this path may be shared as, or null when the path is not one Cerea kept. */
+/**
+ * The kind a copy of this path may be shared as, or null when the path is not one Cerea kept or
+ * the asked kind is not one the path can be opened as. The kind comes from the path (the version
+ * records none), so a caller's word only picks among what the path allows: its own kind, source
+ * (`code`, for any path with a language) or a deck (an html page).
+ */
 export function shareableType(path: string, type: string): ArtifactKind | "file" | null {
-	const klass = copyClassOf(path, type === "table" ? "csv" : type);
+	const byPath = presentedKindOfPath(path);
+	const klass = copyClassOf(path, byPath);
 	if (klass === null) return null;
-	if (klass === "text") return TEXT_ARTIFACT_KINDS.includes(type) ? (type as ArtifactKind) : null;
 	// Office, PDF and images are files, whatever the caller calls them.
-	return type === "file" ? "file" : null;
+	if (klass !== "text") return type === "file" ? "file" : null;
+	const allowed = new Set<string>([byPath === "csv" ? "table" : byPath]);
+	if (presentedCodeLanguage(path) !== undefined) allowed.add("code");
+	if (byPath === "html") allowed.add("slides");
+	return allowed.has(type) && TEXT_ARTIFACT_KINDS.includes(type) ? (type as ArtifactKind) : null;
 }
 
 /** The entry and version a link names, when the owner has them: an agent session's copy. */
@@ -106,49 +122,87 @@ async function readBlob(ownerId: ObjectId, sha256: string, max: number): Promise
 	return Buffer.concat(chunks);
 }
 
-/** The page's own markup with the files kept beside it inlined, as the panel previews it. */
-async function bundled(
+/** Whether a copy, opened as this kind, is a page that carries files (a page, or an html deck). */
+function isBundledPage(path: string, type: string, text: string): boolean {
+	const isPage = type === "html" || (type === "slides" && isHtmlDeck(text));
+	return isPage && isPageKind(path, type);
+}
+
+/**
+ * Bundle a page once and keep the result: the page with the files kept beside it inlined, as the
+ * panel previews it, stored as the owner's content-addressed blob. Returns its digest, or null
+ * when there is nothing to store (not a page, nothing was inlined) or the bundling was refused,
+ * failed or ran out of time, in which case the link serves the page as it is (sandboxed all the
+ * same). Never throws: a page that cannot be bundled is no reason to lose the link.
+ */
+export async function storeAgentBundle(
 	ownerId: ObjectId,
-	file: RegisteredFile,
-	version: FileVersion,
-	text: string,
-	deck: boolean
-): Promise<string> {
-	const kept = new Map((version.files ?? []).map((f) => [f.relPath, f]));
+	file: Pick<RegisteredFile, "path">,
+	version: Pick<FileVersion, "sha256" | "size" | "files">,
+	type: ArtifactKind | "file"
+): Promise<string | null> {
+	if (type === "file" || version.size > MAX_SHARED_TEXT_BYTES) return null;
 	try {
-		const bundle = await bundlePage(
-			text,
-			file.path,
-			async (path, remaining) => {
-				const entry = kept.get(path);
-				if (!entry) throw new Error("not kept");
-				if (entry.size > remaining) throw new PageFileTooLarge();
-				const bytes = await readBlob(ownerId, entry.sha256, remaining);
-				if (!bytes) throw new Error("gone");
-				return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-			},
-			{ deck, parse: (html) => parseHTML(html).document as unknown as Document }
-		);
-		return bundle.html;
+		const bytes = await readBlob(ownerId, version.sha256, MAX_SHARED_TEXT_BYTES);
+		if (!bytes) return null;
+		const text = bytes.toString("utf8");
+		if (!isBundledPage(file.path, type, text)) return null;
+		// The files kept beside the page are read here, on the request's own turn, and handed to the
+		// worker: it touches nothing but memory. Bounded by the manifest's caps.
+		const files: Record<string, Uint8Array> = {};
+		for (const entry of version.files ?? []) {
+			const content = await readBlob(ownerId, entry.sha256, entry.size);
+			if (content) files[entry.relPath] = new Uint8Array(content);
+		}
+		const html = await bundleInWorker({
+			html: text,
+			path: file.path,
+			deck: type === "slides",
+			files,
+		});
+		if (html === null || html === text) return null;
+		if (Buffer.byteLength(html) > PAGE_MAX_EMITTED + MAX_SHARED_TEXT_BYTES) return null;
+		const stored = await putContentBlob(collections.blobStore, ownerId, Buffer.from(html), {
+			contentType: "text/html",
+		});
+		return stored.sha256;
 	} catch (err) {
-		// Not bundling is no reason to lose the page: it is shared as it is, like the panel does.
-		logger.warn({ err }, "[share] could not bundle an agent page");
-		return text;
+		logger.warn({ err }, "[share] could not store the bundled page of an agent file");
+		return null;
 	}
+}
+
+export interface MaterializeOptions {
+	/**
+	 * Read the content (a text link's body). The wrapper page of a page that runs needs none, only
+	 * /doc and /file do; asking for none reads no blob at all.
+	 */
+	content?: boolean;
+	/** Serve the bundled page (default); false for the download, which is the file as it was kept. */
+	bundle?: boolean;
 }
 
 /**
  * The link as a viewer sees it, or null when what it points at is gone (a version, a file, a
- * session, a machine, an account). Never throws for a missing thing: null is the 404.
+ * session, a machine, an account) or agents are off for the deployment or the owner. Never
+ * throws for a missing thing: null is the 404. Callers check who may see the link
+ * (`accessFor`) before this: it does the reads.
  */
-export async function materializeAgentShare(row: SharedArtifact): Promise<ViewableShare | null> {
+export async function materializeAgentShare(
+	row: SharedArtifact,
+	options: MaterializeOptions = {}
+): Promise<ViewableShare | null> {
 	const snapshot = row.snapshot;
 	if (snapshot.kind !== "agent" || !row.agent) return null;
+	// Fail closed when agents are off here or for the owner: the links are the agent's files.
+	if (!codeAgentsAllowedForOwner(row.ownerId)) return null;
 	const found = await ownedAgentVersion(row.ownerId, row.agent.fileId, snapshot.sha256);
 	if (!found) return null;
 	const { file, version } = found;
 	// The type was checked when the link was made; a path that has stopped being shareable is a 404.
 	if (shareableType(file.path, snapshot.type) !== snapshot.type) return null;
+	// The number is the version's place in the entry now, not what it was when the link was made.
+	const number = file.versions.findIndex((v) => v.sha256 === version.sha256) + 1;
 	if (snapshot.type === "file") {
 		return {
 			...row,
@@ -158,16 +212,29 @@ export async function materializeAgentShare(row: SharedArtifact): Promise<Viewab
 				mime: version.mime,
 				size: version.size,
 				sha256: version.sha256,
-				...(snapshot.version ? { version: snapshot.version } : {}),
+				version: number,
 			},
 		};
 	}
-	const bytes = await readBlob(row.ownerId, version.sha256, MANIFEST_MAX_BYTES);
-	if (!bytes) return null;
-	let content = bytes.toString("utf8");
-	const isPage = snapshot.type === "html" || (snapshot.type === "slides" && isHtmlDeck(content));
-	if (isPage && isPageKind(file.path, snapshot.type)) {
-		content = await bundled(row.ownerId, file, version, content, snapshot.type === "slides");
+	if (version.size > MAX_SHARED_TEXT_BYTES) return null;
+	let content = "";
+	if (options.content !== false) {
+		const bytes = await readBlob(row.ownerId, version.sha256, MAX_SHARED_TEXT_BYTES);
+		if (!bytes) return null;
+		content = bytes.toString("utf8");
+		if (
+			options.bundle !== false &&
+			row.agent.bundleSha256 &&
+			isBundledPage(file.path, snapshot.type, content)
+		) {
+			// The page bundled when the link was made; a blob that is gone serves the page as it is.
+			const bundle = await readBlob(
+				row.ownerId,
+				row.agent.bundleSha256,
+				PAGE_MAX_EMITTED + MAX_SHARED_TEXT_BYTES
+			);
+			if (bundle) content = bundle.toString("utf8");
+		}
 	}
 	return {
 		...row,
@@ -178,7 +245,7 @@ export async function materializeAgentShare(row: SharedArtifact): Promise<Viewab
 			type: snapshot.type,
 			title: snapshot.title,
 			...(snapshot.language ? { language: snapshot.language } : {}),
-			version: snapshot.version ?? 1,
+			version: number,
 			content,
 		},
 	};

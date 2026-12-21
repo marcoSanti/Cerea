@@ -143,14 +143,14 @@ describe("PresentedFilesStore", () => {
 
 	it("keeps exactly the versions the server kept after 'delete older versions'", async () => {
 		const [a, b, c] = ["a", "b", "c"].map((x) => x.repeat(64));
-		cerea([], { deleted: 1, kept: [a, c] });
+		cerea([], { deleted: 1, keptShared: 1, kept: [a, c] });
 		const store = new PresentedFilesStore("d", "w", "s");
 		store.copies["index.html"] = {
 			id: "f1",
 			path: "index.html",
 			versions: [version(a), version(b), version(c)],
 		};
-		expect(await store.deleteOlder("index.html")).toBe(1);
+		expect(await store.deleteOlder("index.html")).toEqual({ deleted: 1, keptShared: 1 });
 		expect(store.copies["index.html"]?.versions.map((v) => v.sha256)).toEqual([a, c]);
 	});
 

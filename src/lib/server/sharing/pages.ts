@@ -8,7 +8,7 @@ import { MAX_TABLE_RENDER_ROWS, parseCsvTable } from "#lib/utils/csv.ts";
 import { artifactFileName, type ArtifactKind } from "#lib/utils/artifacts.ts";
 import { buildArtifactSrcdoc } from "#lib/utils/previewSrcdoc.ts";
 import { buildSlidesSrcdoc } from "#lib/utils/slides/srcdoc.ts";
-import type { ViewableShare } from "#lib/types/SharedArtifact.ts";
+import type { SharedArtifact, ViewableShare } from "#lib/types/SharedArtifact.ts";
 import { appConfig } from "#lib/server/appConfig.ts";
 
 /** What the sandbox renders: running pages. Everything else is a read-only viewer. */
@@ -20,8 +20,12 @@ const SANDBOXED_KINDS: ReadonlySet<ArtifactKind> = new Set([
 	"slides",
 ]);
 
-export function isSandboxedShare(share: ViewableShare): boolean {
-	return share.snapshot.kind === "text" && SANDBOXED_KINDS.has(share.snapshot.type);
+export function isSandboxedShare(share: Pick<SharedArtifact, "snapshot">): boolean {
+	const snapshot = share.snapshot;
+	return (
+		(snapshot.kind === "text" || snapshot.kind === "agent") &&
+		SANDBOXED_KINDS.has(snapshot.type as ArtifactKind)
+	);
 }
 
 /** The headers every public response carries. No cookie is ever set. */

@@ -130,10 +130,10 @@
 		fileUrlFor?: (version: FileArtifactVersion) => string | undefined;
 		/**
 		 * "Delete older versions" where the artifact is not a chat's (the copies of a file an agent
-		 * showed): called with the open identifier, answers how many it deleted. Its presence is
-		 * what offers the action on that surface.
+		 * showed): called with the open identifier, answers how many it deleted and how many it kept
+		 * because they have an active share link. Its presence is what offers the action there.
 		 */
-		deleteOlder?: (identifier: string) => Promise<number>;
+		deleteOlder?: (identifier: string) => Promise<{ deleted: number; keptShared: number }>;
 		/**
 		 * Share link… for a file an agent showed (ADR 0150 item 3): the registry entry and digest of
 		 * the version open (1-based), or undefined when Cerea holds no copy of that version (the
@@ -1146,10 +1146,13 @@
 		if (deleteOlder && target && latest) {
 			deleteOlderBusy = true;
 			try {
-				const deleted = await deleteOlder(
+				const { deleted, keptShared } = await deleteOlder(
 					artifact ? artifact.identifier : (fileArtifact?.name ?? "")
 				);
-				deleteOlderNote = m["chat.panel.delete_older_done_plain"]({ deleted });
+				deleteOlderNote =
+					keptShared > 0
+						? m["chat.panel.delete_older_done"]({ deleted, kept: keptShared })
+						: m["chat.panel.delete_older_done_plain"]({ deleted });
 			} catch {
 				deleteOlderNote = m["chat.panel.delete_older_failed"]();
 			} finally {

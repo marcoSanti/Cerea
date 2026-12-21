@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { RequestEvent } from "@sveltejs/kit";
 import { base } from "#lib/utils/base.ts";
-import type { ViewableShare } from "#lib/types/SharedArtifact.ts";
+import type { SharedArtifact } from "#lib/types/SharedArtifact.ts";
 import { publicHeaders, unavailablePage } from "./pages";
 import { shareHost, sharePath } from "./urls";
 
@@ -64,7 +64,7 @@ export type Access = "ok" | "sign_in" | "denied";
  * own host); a signed-in link opens only on the app's origin, with the visitor's
  * session, and a visitor without one is sent to sign in.
  */
-export function accessFor(event: RequestEvent, share: ViewableShare): Access {
+export function accessFor(event: RequestEvent, share: Pick<SharedArtifact, "audience">): Access {
 	const onShare = onShareHost(event);
 	if (share.audience === "anyone") {
 		return shareHost() && !onShare ? "denied" : "ok";

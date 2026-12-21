@@ -1,3 +1,4 @@
+import type { ObjectId } from "mongodb";
 import {
 	gatewayServerTurnCheck,
 	gatewaySessionCheck,
@@ -68,6 +69,20 @@ export function localConnectorsEnabled(): boolean {
  */
 export async function codeAgentsAllowedFor(locals: App.Locals): Promise<boolean> {
 	return (await codeAgentsAccessFor(locals)) === "granted";
+}
+
+/**
+ * Whether an owner's agent files may still be served on a public link (ADR 0150 item 3): the
+ * deployment switch, always; and, with a gateway, the owner's own `code_agents` answer. A viewer
+ * has no owner session to ask the gateway with, so the answer is the one the server last got for
+ * the owner (within the grace, `recentValidGatewayOutcomeForUser`): a known refusal closes the
+ * links; an owner not heard from lately is not known to be refused, and the links stay.
+ */
+export function codeAgentsAllowedForOwner(ownerId: ObjectId): boolean {
+	if (!codeAgentsEnabled()) return false;
+	if (!isGatewayPreset()) return true;
+	const known = recentValidGatewayOutcomeForUser(ownerId);
+	return !known || known.capabilities === "absent" || known.capabilities.code_agents;
 }
 
 /**

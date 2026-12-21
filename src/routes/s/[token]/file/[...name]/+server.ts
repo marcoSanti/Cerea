@@ -9,17 +9,21 @@ import { Readable } from "node:stream";
 import { collections } from "#lib/server/database.ts";
 import { isBlobNotFound } from "#lib/server/blobs/types.ts";
 import { CAS_BUCKET, findContentBlob } from "#lib/server/blobs/contentAddressed.ts";
-import { findViewableShare } from "#lib/server/sharing/shares.ts";
+import { findActiveShare, viewableOf } from "#lib/server/sharing/shares.ts";
 import { accessFor, notAvailable } from "#lib/server/sharing/serve.ts";
 import { attachmentHeaders, downloadName } from "#lib/server/sharing/pages.ts";
 
 export const GET: RequestHandler = async (event) => {
 	const { token, name } = event.params;
 	const locale = event.locals.locale ?? "en";
-	const share = await findViewableShare(token);
-	if (!share || name !== downloadName(share)) return notAvailable(locale);
+	const shared = await findActiveShare(token);
+	if (!shared) return notAvailable(locale);
 
-	if (accessFor(event, share) !== "ok") return notAvailable(locale);
+	if (accessFor(event, shared) !== "ok") return notAvailable(locale);
+
+	// The download is the file as it was kept, not the page bundled for the viewer.
+	const share = await viewableOf(shared, { bundle: false });
+	if (!share || name !== downloadName(share)) return notAvailable(locale);
 
 	const snapshot = share.snapshot;
 	if (snapshot.kind === "text") {

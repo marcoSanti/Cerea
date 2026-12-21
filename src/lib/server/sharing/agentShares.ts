@@ -10,19 +10,41 @@ import type { ObjectId } from "mongodb";
 
 import { collections } from "#lib/server/database.ts";
 import { logger } from "#lib/server/logger.ts";
+import { releaseDigests } from "#lib/server/transfer/blobRefs.ts";
+import type { FileVersion, RegisteredFile } from "#lib/types/FileRegistry.ts";
+import { MAX_SHARED_TEXT_BYTES, storeAgentBundle } from "./agentSource";
 
-/** Delete the links of these registry entries, or of these versions of one entry. */
+/** Release bundled pages nothing names any more (the link that did is gone or moved on). */
+export async function releaseBundles(ownerId: ObjectId, sha256s: (string | undefined)[]) {
+	const shas = sha256s.filter((sha): sha is string => Boolean(sha));
+	if (shas.length > 0) {
+		await releaseDigests(ownerId, shas).catch((err) =>
+			logger.error({ err }, "[share] failed to release a bundled page")
+		);
+	}
+}
+
+/** Delete the links of these registry entries, or of these versions of one entry; their bundled pages go too. */
 export async function deleteAgentShares(
 	ownerId: ObjectId,
 	fileIds: ObjectId[],
 	sha256s?: string[]
 ): Promise<number> {
 	if (fileIds.length === 0 || (sha256s !== undefined && sha256s.length === 0)) return 0;
-	const { deletedCount } = await collections.sharedArtifacts.deleteMany({
+	const filter = {
 		ownerId,
 		"agent.fileId": { $in: fileIds },
 		...(sha256s ? { "snapshot.sha256": { $in: sha256s } } : {}),
-	});
+	};
+	const rows = await collections.sharedArtifacts
+		.find(filter)
+		.project<{ agent?: { bundleSha256?: string } }>({ "agent.bundleSha256": 1 })
+		.toArray();
+	const { deletedCount } = await collections.sharedArtifacts.deleteMany(filter);
+	await releaseBundles(
+		ownerId,
+		rows.map((r) => r.agent?.bundleSha256)
+	);
 	if (deletedCount > 0) {
 		logger.info(
 			{ audit: "artifact_share", shares: deletedCount, reason: "agent_copy_deleted" },
@@ -34,26 +56,48 @@ export async function deleteAgentShares(
 
 /**
  * One version per turn replaced another: a link made to the replaced version follows the turn's
- * version, as a chat link does (`repointShares`), whatever bytes it ends with.
+ * version, as a chat link does (`repointShares`), whatever bytes it ends with, and its page is
+ * bundled again for them. A link that would then point at text over the size a link may carry is
+ * deleted instead of moved.
  */
 export async function repointAgentShares(
 	ownerId: ObjectId,
-	fileId: ObjectId,
+	file: Pick<RegisteredFile, "_id" | "path">,
 	from: string,
-	to: { sha256: string; size: number; mime: string; version: number }
+	to: Pick<FileVersion, "sha256" | "size" | "mime" | "files"> & { version: number }
 ): Promise<void> {
-	await collections.sharedArtifacts
-		.updateMany(
-			{ ownerId, "agent.fileId": fileId, "snapshot.sha256": from },
-			{
-				$set: {
-					"snapshot.sha256": to.sha256,
-					"snapshot.size": to.size,
-					"snapshot.mime": to.mime,
-					"snapshot.version": to.version,
-					updatedAt: new Date(),
-				},
+	try {
+		const rows = await collections.sharedArtifacts
+			.find({ ownerId, "agent.fileId": file._id, "snapshot.sha256": from })
+			.toArray();
+		if (rows.length === 0) return;
+		let bundle: string | null | undefined;
+		for (const row of rows) {
+			const type = row.snapshot.kind === "agent" ? row.snapshot.type : "file";
+			if (type !== "file" && to.size > MAX_SHARED_TEXT_BYTES) {
+				await collections.sharedArtifacts.deleteOne({ _id: row._id });
+				await releaseBundles(ownerId, [row.agent?.bundleSha256]);
+				continue;
 			}
-		)
-		.catch((err) => logger.error({ err }, "[share] failed to follow an agent copy's new version"));
+			if (type !== "file") bundle ??= await storeAgentBundle(ownerId, file, to, type);
+			await collections.sharedArtifacts.updateOne(
+				{ _id: row._id },
+				{
+					$set: {
+						"snapshot.sha256": to.sha256,
+						"snapshot.size": to.size,
+						"snapshot.mime": to.mime,
+						"snapshot.version": to.version,
+						updatedAt: new Date(),
+						...(bundle ? { "agent.bundleSha256": bundle } : {}),
+					},
+					...(bundle ? {} : { $unset: { "agent.bundleSha256": "" } }),
+				}
+			);
+			if (row.agent?.bundleSha256 !== bundle)
+				await releaseBundles(ownerId, [row.agent?.bundleSha256]);
+		}
+	} catch (err) {
+		logger.error({ err }, "[share] failed to follow an agent copy's new version");
+	}
 }

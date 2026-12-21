@@ -583,7 +583,7 @@ function stubCerea() {
 			const { pathname } = new URL(url, "http://localhost");
 			if (init?.method === "POST" && pathname.endsWith("/prune")) {
 				cerea.prunes.push(pathname);
-				return Response.json({ deleted: 1, kept: [SHA2] });
+				return Response.json({ deleted: 1, keptShared: 1, kept: [SHA2] });
 			}
 			if (init?.method === "POST") {
 				cerea.posts.push(JSON.parse(String(init.body)));
@@ -771,6 +771,9 @@ describe("a copy in Cerea of what the agent showed (ADR 0150 item 3)", () => {
 		await press(screen.getByRole("button", { name: "Delete", exact: true }));
 		await vi.waitFor(() => expect(cerea.prunes).toEqual(["/api/v2/code/artifacts/f1/prune"]));
 		await expect.element(screen.getByTestId("delete-older-note")).toBeVisible();
+		await expect
+			.element(screen.getByTestId("delete-older-note"))
+			.toMatchTextContent(/kept because they are shared/);
 	});
 
 	it("offers Share link only for a version Cerea holds a copy of (ADR 0150 item 3)", async () => {

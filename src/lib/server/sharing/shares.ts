@@ -15,15 +15,19 @@ import {
 import {
 	agentLabel,
 	agentSnapshotOf,
+	MAX_SHARED_TEXT_BYTES,
 	materializeAgentShare,
 	ownedAgentVersion,
 	shareableType,
+	storeAgentBundle,
+	type MaterializeOptions,
 } from "./agentSource";
+import { deleteAgentShares, releaseBundles } from "./agentShares";
 import { hashShareToken, newShareToken, SHARE_TOKEN_PATTERN } from "./tokens";
 import { sharingEnabled } from "./settings";
 
 /** A text artifact is copied into its link; this keeps a row well under Mongo's 16 MB. */
-export const MAX_SHARED_TEXT_BYTES = 4 * 1024 * 1024;
+export { MAX_SHARED_TEXT_BYTES };
 export const MAX_ACTIVE_SHARES_PER_USER = 200;
 
 export class ShareError extends Error {
@@ -338,7 +342,7 @@ export async function createAgentShare(
 		throw new ShareError(413, "This artifact is too large to share.");
 	}
 	const number = file.versions.findIndex((v) => v.sha256 === version.sha256) + 1;
-	return insertShare(user, {
+	const made = await insertShare(user, {
 		conversationTitle: await agentLabel(user._id, file),
 		artifactId: file._id.toHexString(),
 		agent: { fileId: file._id },
@@ -346,6 +350,23 @@ export async function createAgentShare(
 		audience: input.audience,
 		expiryDays: input.expiryDays,
 	});
+	const shareId = new ObjectId(made.id);
+	// A page is bundled once, now, off the request path; a view serves the stored result.
+	const bundle = await storeAgentBundle(user._id, file, version, type);
+	if (bundle) {
+		const { matchedCount } = await collections.sharedArtifacts.updateOne(
+			{ _id: shareId },
+			{ $set: { "agent.bundleSha256": bundle } }
+		);
+		if (matchedCount === 0) await releaseBundles(user._id, [bundle]);
+	}
+	// The version may have been deleted while the link was being made (the delete paths delete the
+	// links they can see, and this one may not have been there yet): a link needs its version.
+	if (!(await ownedAgentVersion(user._id, file._id, version.sha256))) {
+		await deleteAgentShares(user._id, [file._id], [version.sha256]);
+		throw new ShareError(404, "No such artifact.");
+	}
+	return made;
 }
 
 export interface ShareChanges {
@@ -370,6 +391,7 @@ export async function updateShare(
 	const now = new Date();
 	const set: Partial<SharedArtifact> = { updatedAt: now };
 	const touched: string[] = [];
+	let staleBundle: string | undefined;
 	if (changes.audience !== undefined && changes.audience !== row.audience) {
 		set.audience = changes.audience;
 		touched.push("audience");
@@ -394,6 +416,10 @@ export async function updateShare(
 			if (row.snapshot.type !== "file" && latest.size > MAX_SHARED_TEXT_BYTES)
 				throw new ShareError(413, "This artifact is too large to share.");
 			set.snapshot = agentSnapshotOf(file, latest, row.snapshot.type, file.versions.length);
+			// The new version's page, bundled now; the old bundle is released after the move.
+			const bundle = await storeAgentBundle(row.ownerId, file, latest, row.snapshot.type);
+			set.agent = { fileId: row.agent.fileId, ...(bundle ? { bundleSha256: bundle } : {}) };
+			staleBundle = row.agent.bundleSha256 !== bundle ? row.agent.bundleSha256 : undefined;
 		} else if (row.conversationId) {
 			const { snapshot, artifactId } = await snapshotOf(
 				row.ownerId,
@@ -412,6 +438,7 @@ export async function updateShare(
 		touched.push("token");
 	}
 	await collections.sharedArtifacts.updateOne({ _id: row._id }, { $set: set });
+	await releaseBundles(row.ownerId, [staleBundle]);
 	const next = { ...row, ...set } as SharedArtifact;
 	audit("artifact_share_updated", {
 		share: row._id.toString(),
@@ -433,6 +460,13 @@ export async function revokeShare(
 		{ $set: { revokedAt: now, updatedAt: now } }
 	);
 	if (res.modifiedCount === 0) return false;
+	// A revoked link stays as a tombstone but serves nothing: its bundled page goes.
+	const revoked = await collections.sharedArtifacts.findOneAndUpdate(
+		{ _id: id },
+		{ $unset: { "agent.bundleSha256": "" } },
+		{ returnDocument: "before", projection: { ownerId: 1, "agent.bundleSha256": 1 } }
+	);
+	await releaseBundles(revoked?.ownerId ?? actor.id, [revoked?.agent?.bundleSha256]);
 	audit("artifact_share_revoked", {
 		share: id.toString(),
 		by: actor.id.toString(),
@@ -473,15 +507,27 @@ export async function findActiveShare(token: string): Promise<SharedArtifact | n
 }
 
 /**
- * What a viewer is served for a token: `findActiveShare`, and for the link of an agent's file the
- * version looked up again under its owner. Null when the version, file, session or account is
- * gone: the same 404 as an unknown link, never a distinct answer.
+ * What a viewer is served for a link: for the link of an agent's file the version looked up again
+ * under its owner (and the page it was bundled to), for a chat's the row itself. Null when the
+ * version, file, session or account is gone, or agents are off: the same 404 as an unknown link,
+ * never a distinct answer. It does the reads, so a route checks who may see the link
+ * (`accessFor`, which needs only the row `findActiveShare` returns) first.
  */
-export async function findViewableShare(token: string): Promise<ViewableShare | null> {
-	const row = await findActiveShare(token);
-	if (!row) return null;
-	if (row.snapshot.kind === "agent") return materializeAgentShare(row);
+export async function viewableOf(
+	row: SharedArtifact,
+	options: MaterializeOptions = {}
+): Promise<ViewableShare | null> {
+	if (row.snapshot.kind === "agent") return materializeAgentShare(row, options);
 	return row as ViewableShare;
+}
+
+/** `findActiveShare` then `viewableOf`, with the content: for callers with no access check to put between. */
+export async function findViewableShare(
+	token: string,
+	options: MaterializeOptions = {}
+): Promise<ViewableShare | null> {
+	const row = await findActiveShare(token);
+	return row ? viewableOf(row, options) : null;
 }
 
 const seenToday = new Map<string, number>();
