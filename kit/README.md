@@ -118,8 +118,11 @@ tools/gen-pystino-deploy --kit-tag vX.Y.Z --check DIR   # exit 1 if DIR differs;
 It writes `compose.yaml` (the services with no profile, plus the `gateway`, `authelia` and
 `redaction` profiles with the gateway services always on, project name `pystino`),
 `.env.example` (only the variables those services read), `caddy/` (gateway mode, no chat or
-share routes), `authelia/` (without the `cerea` client), `tools/pin`, and the upstream image
-lines of `release.env`. Each file starts with "generated from Cerea kit <tag> — do not edit".
+share routes; its 404 page carries Pystino's mark, and Authelia's sign-in page keeps Authelia's
+own look), `authelia/` (without the `cerea` client), `tools/pin`, and the upstream image lines of
+`release.env` (written exactly as this directory's `compose.yaml` defaults them, digest included:
+the kit pins its upstream images, and Pystino's `release-pin` pins only the Cerea and Playwright
+images). Each file starts with "generated from Cerea kit <tag> — do not edit".
 It never writes or deletes `ci/`, `dev/`, `providers.d/`, `proxy.d/`, `.gitignore` or the other
 lines of `release.env`. Text transformation only, standard library only; if the kit changes
 shape so that a rewrite no longer matches, it stops and says which. Change a service, a route

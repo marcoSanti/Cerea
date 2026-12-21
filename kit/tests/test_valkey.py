@@ -30,7 +30,7 @@ class ValkeyInTheKit(unittest.TestCase):
         self.assertIn("valkey-data:/data", v)
 
     def test_image_pin_is_unchanged(self):
-        self.assertIn("image: ${VALKEY_IMAGE:-valkey/valkey:8-alpine}", service("valkey"))
+        self.assertRegex(service("valkey"), r"image: \$\{VALKEY_IMAGE:-valkey/valkey:8-alpine@sha256:[0-9a-f]{64}\}")
 
     def test_chat_is_given_db_1_by_the_kit_and_gateway_keeps_db_0(self):
         self.assertIn("CHAT_VALKEY_URL: redis://valkey:6379/1\n", service("chat"))
