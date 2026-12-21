@@ -123,12 +123,40 @@ describe("AbortedGenerations", { concurrent: false }, () => {
 	it("prunes entries older than the rows' own expiry", async () => {
 		let clock = Date.now();
 		const tracker = await make(() => clock);
-		const id = new ObjectId().toString();
-		tracker.noteAbort(id, new Date(clock));
+		const id = await insertAt(new Date(clock));
 		await tracker.poll();
 		expect(tracker.getAbortTime(id)).toBeDefined();
 		clock += ABORT_KEEP_MS + 1;
 		await tracker.poll();
+		expect(tracker.getAbortTime(id)).toBeUndefined();
+	});
+
+	it("drops a stop whose row was deleted after the next poll", async () => {
+		const tracker = await make();
+		const id = await insertAt(new Date());
+		await tracker.poll();
+		expect(tracker.getAbortTime(id)).toBeDefined();
+		await collections.abortedGenerations.deleteMany({});
+		await tracker.poll();
+		expect(tracker.getAbortTime(id)).toBeUndefined();
+	});
+
+	it("keeps a noted stop through a poll that started before it, drops it after the next", async () => {
+		const tracker = await make();
+		let release: () => void = () => undefined;
+		const gate = new Promise<void>((r) => (release = r));
+		const find = collections.abortedGenerations.find.bind(collections.abortedGenerations);
+		vi.spyOn(collections.abortedGenerations, "find").mockImplementationOnce(((...a: unknown[]) => {
+			const cursor = (find as (...x: unknown[]) => { toArray: () => Promise<unknown[]> })(...a);
+			return { toArray: async () => (await gate, cursor.toArray()) };
+		}) as never);
+		const running = tracker.poll(); // started, not finished
+		const id = new ObjectId().toString();
+		tracker.noteAbort(id, new Date()); // noted while that poll is under way
+		release();
+		await running;
+		expect(tracker.getAbortTime(id)).toBeDefined(); // the poll may not have seen its row
+		await tracker.poll(); // started after: the row is visible or was deleted
 		expect(tracker.getAbortTime(id)).toBeUndefined();
 	});
 

@@ -57,6 +57,58 @@ describe("sseResponse", () => {
 		expect(other.headers.get("cache-control")).toBe("no-store, no-transform");
 	});
 
+	it("send never throws: an unencodable payload closes the stream", async () => {
+		const cyclic: Record<string, unknown> = {};
+		cyclic.self = cyclic;
+		let threw = false;
+		const res = sseResponse(
+			new AbortController().signal,
+			async (sse) => {
+				sse.send("ok", { n: 1 });
+				try {
+					sse.send("big", { n: BigInt(1) });
+					sse.send("cycle", cyclic);
+				} catch {
+					threw = true;
+				}
+				expect(sse.closed).toBe(true);
+			},
+			{ lifetimeMs: 10_000 }
+		);
+		expect(await readAll(res)).toBe('event: ok\ndata: {"n":1}\n\n');
+		expect(threw).toBe(false);
+	});
+
+	it("sends null for a payload JSON cannot represent", async () => {
+		const res = sseResponse(
+			new AbortController().signal,
+			async (sse) => {
+				sse.sendFrame({ event: "f", data: () => 1 });
+			},
+			{ lifetimeMs: 10_000 }
+		);
+		expect(await readAll(res)).toBe("event: f\ndata: null\n\n");
+	});
+
+	it("closes, without an unhandled rejection, when a closeOnReturn:false run rejects", async () => {
+		const unhandled = vi.fn();
+		process.on("unhandledRejection", unhandled);
+		try {
+			const res = sseResponse(
+				new AbortController().signal,
+				async () => {
+					throw new Error("boom");
+				},
+				{ lifetimeMs: 10_000, closeOnReturn: false }
+			);
+			expect(await readAll(res)).toBe("");
+			await new Promise((r) => setTimeout(r, 10));
+			expect(unhandled).not.toHaveBeenCalled();
+		} finally {
+			process.off("unhandledRejection", unhandled);
+		}
+	});
+
 	it("closes when a loop returns", async () => {
 		const res = sseResponse(
 			new AbortController().signal,

@@ -16,6 +16,8 @@
  *   `closeOnReturn: false`, and register their teardown with `sse.onClose`.
  */
 
+import { logger } from "#lib/server/logger.ts";
+
 export interface SseFrame {
 	/** `event:` name. Omitted, the client sees the default `message` event. */
 	event?: string;
@@ -47,7 +49,7 @@ export function sseFrame({ event, id, data, raw }: SseFrame): string {
 	if (id !== undefined) out += `id: ${oneLine(String(id))}\n`;
 	if (event !== undefined) out += `event: ${oneLine(event)}\n`;
 	if (data !== undefined) {
-		const text = raw === true && typeof data === "string" ? data : JSON.stringify(data);
+		const text = raw === true && typeof data === "string" ? data : (JSON.stringify(data) ?? "null");
 		for (const line of text.split(/\r\n|\r|\n/)) out += `data: ${line}\n`;
 	}
 	return `${out}\n`;
@@ -143,12 +145,15 @@ export function sseResponse(
 
 			closeStream = close;
 
-			const write = (chunk: string) => {
+			// The frame is built inside the try: a payload that cannot be encoded (a
+			// BigInt, a cycle) closes the stream instead of throwing into an emitter.
+			const write = (frame: () => string) => {
 				if (closed) return;
 				try {
-					controller.enqueue(encoder.encode(chunk));
+					controller.enqueue(encoder.encode(frame()));
 					lastWrite = Date.now();
-				} catch {
+				} catch (err) {
+					logger.warn(err, "SSE write failed; closing the stream");
 					close();
 				}
 			};
@@ -158,10 +163,10 @@ export function sseResponse(
 				get closed() {
 					return closed;
 				},
-				send: (event, data, id) => write(sseFrame({ event, data: data ?? null, id })),
-				sendFrame: (frame) => write(sseFrame(frame)),
-				comment: (text) => write(sseComment(text)),
-				heartbeat: () => write(sseComment("heartbeat")),
+				send: (event, data, id) => write(() => sseFrame({ event, data: data ?? null, id })),
+				sendFrame: (frame) => write(() => sseFrame(frame)),
+				comment: (text) => write(() => sseComment(text)),
+				heartbeat: () => write(() => sseComment("heartbeat")),
 				sleep: (ms) =>
 					new Promise<void>((resolve) => {
 						if (closed) return resolve();
@@ -215,7 +220,16 @@ export function sseResponse(
 				close();
 				throw err;
 			}
-			if (options.closeOnReturn === false) return;
+			if (options.closeOnReturn === false) {
+				// A rejecting run is not an unhandled rejection: log it and close.
+				if (result instanceof Promise) {
+					result.catch((err) => {
+						logger.error(err, "SSE run rejected");
+						close();
+					});
+				}
+				return;
+			}
 			// A loop's own errors are its to handle; whatever escapes still closes the stream.
 			return Promise.resolve(result).then(close, close);
 		},

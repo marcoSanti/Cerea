@@ -32,26 +32,34 @@ describe("gatewayRequestId", () => {
 	});
 	it("builds the header", () => {
 		runWithRequestContext(
-			() => expect(gatewayRequestHeaders()["x-request-id"]).toMatch(/^r\.[0-9a-f]{6}$/),
+			() => expect(gatewayRequestHeaders()["x-request-id"]).toMatch(/^r\.[0-9a-f]{12}$/),
 			{ requestId: "r" }
 		);
 	});
 });
 
 describe("perCallRequestId", () => {
-	it("is unique per call, keeps the request id as a prefix and stays within 45 safe characters", () => {
+	it("carries over the headers of a Request-shaped input (not only a real Request)", () => {
+		const shaped = { url: "http://x.test/", headers: new Headers({ authorization: "Bearer k" }) };
+		const out = withRequestId(undefined, "r", shaped as never);
+		const h = new Headers(out.headers as HeadersInit);
+		expect(h.get("authorization")).toBe("Bearer k");
+		expect(h.get("x-request-id")).toMatch(/^r\.[0-9a-f]{12}$/);
+	});
+
+	it("is unique per call, keeps the request id as a prefix and stays within 51 safe characters", () => {
 		const base = "0f8fad5b-d9cb-469f-a165-70867728950e";
 		const a = perCallRequestId(base);
 		expect(a).not.toBe(perCallRequestId(base));
 		expect(a.startsWith(`${base}.`)).toBe(true);
-		expect(a).toMatch(/^[A-Za-z0-9._:-]{1,45}$/);
+		expect(a).toMatch(/^[A-Za-z0-9._:-]{1,51}$/);
 	});
 	it("cuts a long or odd id to fit and replaces characters the gateway would not take", () => {
 		const out = perCallRequestId(`${"x".repeat(80)} é/!`);
-		expect(out.length).toBeLessThanOrEqual(45);
+		expect(out.length).toBeLessThanOrEqual(51);
 		expect(out).toMatch(/^[A-Za-z0-9._:-]+$/);
-		expect(perCallRequestId("a b/é")).toMatch(/^a_b__\.[0-9a-f]{6}$/);
-		expect(perCallRequestId("")).toMatch(/^req\.[0-9a-f]{6}$/);
+		expect(perCallRequestId("a b/é")).toMatch(/^a_b__\.[0-9a-f]{12}$/);
+		expect(perCallRequestId("")).toMatch(/^req\.[0-9a-f]{12}$/);
 	});
 	it("gives each gatewayFetch call its own id under one request", async () => {
 		const spy = vi.fn(async () => new Response("{}"));
@@ -80,7 +88,7 @@ describe("withRequestId with Headers-like input", () => {
 		const h = new Headers(withRequestId(init, "r").headers);
 		expect(h.get("authorization")).toBe("Bearer t");
 		expect(h.get("content-length")).toBeNull();
-		expect(h.get("x-request-id")).toMatch(/^r\.[0-9a-f]{6}$/);
+		expect(h.get("x-request-id")).toMatch(/^r\.[0-9a-f]{12}$/);
 	});
 	it("keeps the headers of a Headers subclass or an object with its own prototype", () => {
 		class MyHeaders extends Headers {}
@@ -113,7 +121,7 @@ describe("withRequestId", () => {
 	it("adds the header and keeps the caller's others", () => {
 		const out = withRequestId({ headers: { Authorization: "Bearer t" }, method: "POST" }, "run-1");
 		const h = new Headers(out.headers);
-		expect(h.get("x-request-id")).toMatch(/^run-1\.[0-9a-f]{6}$/);
+		expect(h.get("x-request-id")).toMatch(/^run-1\.[0-9a-f]{12}$/);
 		expect(h.get("authorization")).toBe("Bearer t");
 		expect(out.method).toBe("POST");
 	});
@@ -125,17 +133,17 @@ describe("withRequestId", () => {
 		const out = withRequestId({ headers: { Authorization: "Bearer t" } }, "run-1");
 		expect(out.headers).toEqual({
 			Authorization: "Bearer t",
-			"x-request-id": expect.stringMatching(/^run-1\.[0-9a-f]{6}$/),
+			"x-request-id": expect.stringMatching(/^run-1\.[0-9a-f]{12}$/),
 		});
 		expect(withRequestId(undefined, "run-1").headers).toEqual({
-			"x-request-id": expect.stringMatching(/^run-1\.[0-9a-f]{6}$/),
+			"x-request-id": expect.stringMatching(/^run-1\.[0-9a-f]{12}$/),
 		});
 	});
 	it("carries a Request input's own headers over", () => {
 		const req = new Request("https://gw.test/v1/me", { headers: { authorization: "Bearer t" } });
 		const h = new Headers(withRequestId(undefined, "r", req).headers);
 		expect(h.get("authorization")).toBe("Bearer t");
-		expect(h.get("x-request-id")).toMatch(/^r\.[0-9a-f]{6}$/);
+		expect(h.get("x-request-id")).toMatch(/^r\.[0-9a-f]{12}$/);
 	});
 });
 
@@ -153,7 +161,7 @@ describe("gatewayFetch", () => {
 		);
 		const [url, init] = spy.mock.calls[0] as unknown as [string, RequestInit];
 		expect(url).toBe("https://gw.test/v1/models");
-		expect(new Headers(init.headers).get("x-request-id")).toMatch(/^req-7\.[0-9a-f]{6}$/);
+		expect(new Headers(init.headers).get("x-request-id")).toMatch(/^req-7\.[0-9a-f]{12}$/);
 	});
 
 	it("sends a fresh uuid when there is no request context", async () => {
@@ -161,7 +169,7 @@ describe("gatewayFetch", () => {
 		await gatewayFetchWith(spy as unknown as typeof fetch, "https://gw.test/v1/me");
 		const init = (spy.mock.calls[0] as unknown as [string, RequestInit])[1];
 		expect(new Headers(init.headers).get("x-request-id")).toMatch(
-			new RegExp(`^${UUID.source.slice(1, -1)}\\.[0-9a-f]{6}$`)
+			new RegExp(`^${UUID.source.slice(1, -1)}\\.[0-9a-f]{12}$`)
 		);
 	});
 });

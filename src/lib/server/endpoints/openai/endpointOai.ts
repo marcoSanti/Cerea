@@ -64,7 +64,7 @@ export const endpointOAIParametersSchema = z.object({
 function isGatewayBase(baseURL: string): boolean {
 	const gateway = config.OPENAI_BASE_URL?.trim().replace(/\/+$/, "");
 	if (!gateway) return false;
-	const base = baseURL.replace(/\/+$/, "");
+	const base = baseURL.trim().replace(/\/+$/, "");
 	return base === gateway || base.startsWith(`${gateway}/`);
 }
 

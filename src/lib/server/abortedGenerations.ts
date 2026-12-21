@@ -31,13 +31,23 @@ export interface AbortedGenerationsOptions {
  * written in the last {@link ABORT_KEEP_MS} (the `updatedAt` index; the
  * collection only holds about that much), not a cursor of the newest row seen:
  * a cursor moved by a writer whose clock runs ahead would sit in the future and
- * hide every later stop. The map update is idempotent, so a row seen again
- * changes nothing.
+ * hide every later stop.
+ *
+ * The two sources are kept apart. The polled entries are replaced wholesale by
+ * each poll, so a row that was consumed or cleared drops out within one poll
+ * (an entry that outlived its row could abort a new generation in that
+ * conversation, with a writer clock ahead). A noted entry stays until a poll
+ * that STARTED after it was noted has completed: from then on the row is
+ * visible to the poll, or it was deleted. `getAbortTime` is the later of the two.
  */
 export class AbortedGenerations {
 	private static instance: AbortedGenerations;
 
-	private readonly aborted = new Map<string, Date>();
+	/** Exactly the rows the latest poll returned. */
+	private polled = new Map<string, Date>();
+	/** Stops noted by this process; `seq` orders them against poll starts. */
+	private readonly noted = new Map<string, { at: Date; seq: number }>();
+	private seq = 0;
 	private inflight: Promise<void> | null = null;
 	private readonly timer: ReturnType<typeof setInterval>;
 	private readonly now: () => number;
@@ -60,7 +70,9 @@ export class AbortedGenerations {
 	}
 
 	public getAbortTime(conversationId: string): Date | undefined {
-		return this.aborted.get(conversationId);
+		const a = this.polled.get(conversationId);
+		const b = this.noted.get(conversationId)?.at;
+		return a && b ? (a > b ? a : b) : (a ?? b);
 	}
 
 	/**
@@ -68,8 +80,8 @@ export class AbortedGenerations {
 	 * this process's readers at once. Other processes find it by polling.
 	 */
 	public noteAbort(conversationId: string, at: Date): void {
-		const known = this.aborted.get(conversationId);
-		if (!known || known < at) this.aborted.set(conversationId, at);
+		const known = this.noted.get(conversationId)?.at;
+		this.noted.set(conversationId, { at: !known || known < at ? at : known, seq: ++this.seq });
 	}
 
 	public stop(): void {
@@ -86,6 +98,8 @@ export class AbortedGenerations {
 	}
 
 	private async look(): Promise<void> {
+		// Noted before this look began: the look will see their rows (or their deletion).
+		const startedAfter = this.seq;
 		try {
 			const since = new Date(this.now() - ABORT_KEEP_MS);
 			const rows = await collections.abortedGenerations
@@ -97,9 +111,15 @@ export class AbortedGenerations {
 					],
 				})
 				.toArray();
+			const next = new Map<string, Date>();
 			for (const row of rows) {
-				this.noteAbort(row.conversationId.toString(), row.updatedAt ?? row.createdAt);
+				const id = row.conversationId.toString();
+				const at: Date = row.updatedAt ?? row.createdAt;
+				const known = next.get(id);
+				if (!known || known < at) next.set(id, at);
 			}
+			this.polled = next;
+			for (const [id, entry] of this.noted) if (entry.seq <= startedAfter) this.noted.delete(id);
 			this.prune();
 		} catch (err) {
 			logger.error(err, "Error updating aborted generations list");
@@ -108,8 +128,9 @@ export class AbortedGenerations {
 
 	private prune(): void {
 		const cutoff = this.now() - ABORT_KEEP_MS;
-		for (const [conversationId, at] of this.aborted) {
-			if (at.getTime() < cutoff) this.aborted.delete(conversationId);
+		// A noted entry whose polls keep failing still does not outlive the rows' expiry.
+		for (const [conversationId, { at }] of this.noted) {
+			if (at.getTime() < cutoff) this.noted.delete(conversationId);
 		}
 	}
 }

@@ -11,8 +11,8 @@
  *
  * **One id per call.** The gateway adopts a caller's `x-request-id` (up to 64
  * printable characters) as the ledger id of the usage row it writes, so the
- * header carries `<request id>.<6 hex>`: unique per call, still found by a
- * prefix search for the request's id, at most 45 characters of
+ * header carries `<request id>.<12 hex>`: unique per call, still found by a
+ * prefix search for the request's id, at most 51 characters of
  * `[A-Za-z0-9._:-]`. Cerea's own logs keep the plain request id, and a log line
  * about a call records the id that was sent and the one the gateway returned
  * (`pystinoRequestIdOf`).
@@ -34,12 +34,12 @@ export function gatewayRequestId(fallback?: string): string {
 	return getRequestContext()?.requestId ?? fallback ?? randomUUID();
 }
 
-/** The longest id sent to the gateway (the id, a dot, a 6-character suffix). */
-export const CALL_ID_MAX = 45;
-const CALL_SUFFIX_LENGTH = 6;
+/** The longest id sent to the gateway (the id, a dot, a 12-character suffix). */
+export const CALL_ID_MAX = 51;
+const CALL_SUFFIX_LENGTH = 12;
 
 /**
- * `<base>.<6 hex>`: the request id made unique for one call. The base is
+ * `<base>.<12 hex>`: the request id made unique for one call. The base is
  * reduced to `[A-Za-z0-9._:-]` and cut so that the whole stays within
  * {@link CALL_ID_MAX}.
  */
@@ -64,6 +64,20 @@ function isHeadersLike(value: unknown): boolean {
 }
 
 /**
+ * A Request, by shape (an object with `headers` and a string `url`, not a URL):
+ * `instanceof Request` misses another realm's or a polyfill's.
+ */
+function isRequestLike(input: unknown): input is { headers: HeadersInit; url: string } {
+	return (
+		input !== null &&
+		typeof input === "object" &&
+		!(input instanceof URL) &&
+		"headers" in input &&
+		typeof (input as { url?: unknown }).url === "string"
+	);
+}
+
+/**
  * `init` with `x-request-id` added, unless the caller already set one. A
  * `Request` input's own headers are carried over, because `init.headers`
  * replaces them rather than adding to them.
@@ -73,7 +87,7 @@ export function withRequestId(
 	fallback?: string,
 	input?: RequestInfo | URL
 ): RequestInit {
-	const own = init?.headers ?? (input instanceof Request ? input.headers : undefined);
+	const own = init?.headers ?? (isRequestLike(input) ? input.headers : undefined);
 	// A plain-object `headers` stays one (callers and specs read it as a record); a
 	// Headers or a list of pairs is copied into a Headers.
 	// Detected by shape, not `instanceof Headers`: a Headers from another realm or a
