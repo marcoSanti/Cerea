@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-non-null-assertion -- specs assert presence first */
 /**
  * ADR 0152 step 1: content-addressed blobs, the file registry, tickets, the resumable upload
  * (tus) and the Range download. The routes run through the real `handle` hook (no cookie, so
