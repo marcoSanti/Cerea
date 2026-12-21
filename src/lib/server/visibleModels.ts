@@ -1,4 +1,5 @@
 import { config } from "#lib/server/config.ts";
+import { gatewayFetch, pystinoRequestIdOf } from "#lib/server/gatewayFetch.ts";
 import { logger } from "#lib/server/logger.ts";
 import {
 	buildByokModels,
@@ -39,7 +40,7 @@ async function callerList(
 	const base = config.OPENAI_BASE_URL?.replace(/\/$/, "");
 	if (!base) return null;
 	try {
-		const response = await fetch(`${base}/models`, {
+		const response = await gatewayFetch(`${base}/models`, {
 			headers: {
 				Authorization: `Bearer ${bearer}`,
 				// Which group pays for what the request would run, when the person
@@ -57,7 +58,7 @@ async function callerList(
 		});
 		if (!response.ok) {
 			logger.warn(
-				{ status: response.status },
+				{ status: response.status, ...pystinoRequestIdOf(response) },
 				"[models] Per-caller catalogue fetch refused; showing the unfiltered list"
 			);
 			return null;
