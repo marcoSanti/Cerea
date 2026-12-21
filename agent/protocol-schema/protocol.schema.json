@@ -426,7 +426,10 @@
 					"type": "number"
 				},
 				"rootSessionId": {
-					"type": "string"
+					"type": [
+						"string",
+						"null"
+					]
 				},
 				"event": {
 					"$ref": "#/$defs/NormalizedEvent"
@@ -456,7 +459,10 @@
 					"type": "number"
 				},
 				"rootSessionId": {
-					"type": "string"
+					"type": [
+						"string",
+						"null"
+					]
 				},
 				"event": {
 					"$ref": "#/$defs/NormalizedEvent"

@@ -11,72 +11,57 @@
  */
 
 import { z } from "zod";
+import type { CoordinationKey } from "./machineProtocolConstants.ts";
+import {
+	COORDINATION_KEYS,
+	PERMISSION_CLASSES,
+	PERMISSION_MODES,
+	PERMISSION_STEPS,
+	BIN_TERM_ACK,
+	BIN_TERM_INPUT,
+	BIN_TERM_OUTPUT,
+	DELEGATE_PROFILE_NAME,
+	MACHINE_PATH,
+	MACHINE_PROTOCOL,
+	MAX_CHANNEL_ID_LEN,
+	MAX_DELEGATE_PROFILES,
+	MAX_INPUT_FRAME_PAYLOAD,
+	MAX_OUTPUT_FRAME_PAYLOAD,
+	TERMINAL_PATH,
+	machineMode,
+	stepOf,
+	stepToWire,
+} from "./machineProtocolConstants.ts";
+export {
+	COORDINATION_KEYS,
+	PERMISSION_CLASSES,
+	PERMISSION_MODES,
+	PERMISSION_STEPS,
+	BIN_TERM_ACK,
+	BIN_TERM_INPUT,
+	BIN_TERM_OUTPUT,
+	DELEGATE_PROFILE_NAME,
+	MACHINE_PATH,
+	MACHINE_PROTOCOL,
+	MAX_CHANNEL_ID_LEN,
+	MAX_DELEGATE_PROFILES,
+	MAX_INPUT_FRAME_PAYLOAD,
+	MAX_OUTPUT_FRAME_PAYLOAD,
+	TERMINAL_PATH,
+	machineMode,
+	stepOf,
+	stepToWire,
+};
+export type {
+	CoordinationKey,
+	MachineMode,
+	PermissionClass,
+	PermissionStep,
+} from "./machineProtocolConstants.ts";
 
 // -- backend/policy, reported once in `hello` --------------------------------
 
-/** The coordination tools `session.grantCoordination` accepts (§6): the only
- * keys it takes, in the order Cerea lists them. */
-export const COORDINATION_KEYS = [
-	"session_list",
-	"session_read",
-	"session_send",
-	"session_spawn",
-] as const;
-export type CoordinationKey = (typeof COORDINATION_KEYS)[number];
-
-/** The eight permission classes of a machine's policy (ADR 0107). */
-export const PERMISSION_CLASSES = [
-	"edit",
-	"command",
-	"web",
-	"outside",
-	"secrets",
-	"agents",
-	"tools",
-	"loop",
-] as const;
-export type PermissionClass = (typeof PERMISSION_CLASSES)[number];
-
-export type MachineMode = "agent" | "connectors";
-
-/** A hello's mode: anything but "connectors" (absent, null, a mode this build does not know)
- * reads as an agent machine. */
-export function machineMode(machine: Machine | undefined | null): MachineMode {
-	return machine?.mode === "connectors" ? "connectors" : "agent";
-}
-
 // -- domain types (§6 result shapes) -----------------------------------------
-
-export const PERMISSION_MODES: readonly PermissionMode[] = ["deny", "ask", "allow"];
-
-/**
- * What the composer and a project's agent profile offer (ADR 0109 amendment): Plan · Ask · Auto ·
- * Allow. Auto is the wire word `ask` plus the per-class map (`autoClasses`, PROTOCOL.md §6): the
- * map's presence makes the session Auto, and `permissionMode` stays "ask". Allow is `allow` with
- * no map: hands off apart from the machine's fixed floor.
- */
-export type PermissionStep = "deny" | "ask" | "auto" | "allow";
-export const PERMISSION_STEPS: readonly PermissionStep[] = ["deny", "ask", "auto", "allow"];
-
-/** The wire word and map a step stands for; `auto` needs the user's map. */
-export function stepToWire(
-	step: PermissionStep,
-	autoClasses: AutoClasses | undefined
-): { mode: PermissionMode; autoClasses?: AutoClasses } {
-	if (step === "auto") return { mode: "ask", ...(autoClasses ? { autoClasses } : {}) };
-	return { mode: step };
-}
-
-/** The step a session reads as: `allow` with a map is Auto, without one Allow. */
-export function stepOf(
-	mode: PermissionMode | undefined | null,
-	autoClasses: AutoClasses | undefined | null
-): PermissionStep | null {
-	if (!mode) return null;
-	// The map's presence (even empty) is Auto; it is only ever sent with the word `ask`.
-	if (mode === "ask" && autoClasses) return "auto";
-	return mode;
-}
 
 /** One file of a `session.changes` answer (§6). `before` and `after` are the whole text, or a
  * marker when the file is binary, large or redacted (the flags). Every field a newer or older
@@ -1242,7 +1227,7 @@ export const envelopeSchema = def(
 		/** The top-level ancestor of `sessionId` (itself for a top-level session) — what lets a
 		 * root's watchers receive a subagent's envelopes mid-turn. Absent from machines that
 		 * predate the field; those fall back to matching `sessionId` (see `machines.ts`). */
-		rootSessionId: z.string().optional(),
+		rootSessionId: z.string().nullish(),
 		event: normalizedEventSchema,
 	})
 );
@@ -1538,7 +1523,7 @@ export const eventFrameSchema = def(
 		seq: z.number(),
 		/** The top-level ancestor of `sessionId` (itself for a top-level session). Optional for
 		 * forward compatibility: older machines omit it and Cerea falls back to `sessionId`. */
-		rootSessionId: z.string().optional(),
+		rootSessionId: z.string().nullish(),
 		event: normalizedEventSchema,
 	})
 );
@@ -1705,14 +1690,6 @@ export function parseMachineFrame(raw: unknown): MachineToCereaFrame | null {
 	}
 }
 
-/** WS subprotocol and endpoint path from the spec's §3. */
-export const MACHINE_PROTOCOL = "pystino-machine.v1";
-export const MACHINE_PATH = "/api/v2/code/machine";
-
-/** The browser-facing terminal WebSocket (§9.6, ADR 0090 §5): a single-use
- * ticket in the query string, redeemed at the upgrade. */
-export const TERMINAL_PATH = "/api/v2/code/terminal";
-
 // -- machine powers: files (§9.3) --------------------------------------------
 
 // -- machine powers: terminal (§9.2, §9.3) ------------------------------------
@@ -1730,14 +1707,6 @@ export const TERMINAL_PATH = "/api/v2/code/terminal";
 //   bytes 2..L+1  channel id, ASCII [A-Za-z0-9_-]
 //   next 8 bytes  u64 big-endian offset
 //   rest          payload
-
-export const BIN_TERM_OUTPUT = 0x01;
-export const BIN_TERM_INPUT = 0x02;
-export const BIN_TERM_ACK = 0x03;
-
-export const MAX_CHANNEL_ID_LEN = 32;
-export const MAX_OUTPUT_FRAME_PAYLOAD = 32 * 1024;
-export const MAX_INPUT_FRAME_PAYLOAD = 16 * 1024;
 
 export interface BinaryFrame {
 	kind: number;
@@ -1796,11 +1765,6 @@ export interface DelegateProfiles {
 	default: string | null;
 	profiles: Array<{ name: string; model: string }>;
 }
-
-/** The most profiles a machine keeps, and the shape a name must have: the
- * machine enforces both, the panel only mirrors them to say so early. */
-export const MAX_DELEGATE_PROFILES = 32;
-export const DELEGATE_PROFILE_NAME = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 
 export const delegateProfilesSchema = z.object({
 	// Optional fields arrive as null from some peers: every one is `.nullish()`.

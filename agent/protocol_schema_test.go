@@ -28,7 +28,18 @@ import (
 //     direction (the frame, and for a req/res the op's args/result);
 //  2. a schema is inferred from each registered Go struct (jsonschema.For) and its
 //     property names and required set are compared with the emitted schema's, at every
-//     level, so a field on one side only fails the build.
+//     level; the op results use resultTarget's shapes, which are test-local except where
+//     the header there says otherwise (protocol_fixtures_test.go);
+//  3. coverage: every property of every shape in $defs appears in at least one fixture
+//     that validated against that shape (protoCoverageAllowed names the few that cannot).
+//
+// What this does and does not catch. The emitted objects are open, and an op's args and the
+// frames galopin writes as maps (res, event, notice, mcp, credential, auth) have no Go
+// struct, so (2) does not reach them. A property added only to the schema is caught by (3):
+// no fixture carries it. A field galopin reads from args, or writes into such a frame, that
+// the schema lacks is NOT caught (the fixtures are decoded strictly into the structs of
+// results, events, notices and hello, which covers those, and run through the real dispatch,
+// which accepts unknown args). A struct-backed shape is caught both ways by (2).
 //
 // Only property names and which are required are compared, not types: the fixtures,
 // decoded strictly into the real structs, already pin the types. A known difference goes
@@ -102,12 +113,16 @@ func decodeAny(t *testing.T, raw []byte) any {
 func TestProtocolFixturesValidateAgainstTheSchema(t *testing.T) {
 	ps := loadProtoSchema(t)
 	validated := map[string]int{}
+	cov := newCoverage(ps)
 	check := func(t *testing.T, f protofix.Fixture, def string, instance json.RawMessage) {
 		t.Helper()
-		if err := ps.resolved(t, def).Validate(decodeAny(t, instance)); err != nil {
+		v := decodeAny(t, instance)
+		if err := ps.resolved(t, def).Validate(v); err != nil {
 			t.Errorf("%s does not validate against %s: %v", f.File, def, err)
+			return
 		}
 		validated[def]++
+		cov.record(t, def, v)
 	}
 	for _, f := range protofix.Load(t) {
 		h := f.Head(t)
@@ -154,6 +169,148 @@ func TestProtocolFixturesValidateAgainstTheSchema(t *testing.T) {
 			t.Errorf("the schema has %s for an op the machine does not dispatch", id)
 		}
 	}
+	cov.assert(t)
+}
+
+// -- Coverage: every schema property is carried by a fixture ------------------------------
+
+// The emitted schema's objects are open (additionalProperties is not false), and an op's
+// args and the frames galopin writes as maps have no Go struct to compare, so a property
+// only the schema has would validate and decode everywhere. Coverage closes that: every
+// property of every shape in $defs (named "Def.prop", "Def.inline.prop" for an object
+// written inline in a shape, the names protoSchemaAllowed uses) must appear in at least one
+// fixture that validated against that shape. A new property therefore needs a fixture that
+// carries it, and the fixtures are decoded strictly into the Go structs (results, events,
+// notices, hello) and run through the real dispatch (op args), so galopin must accept it.
+// A property no fixture can carry yet goes in protoCoverageAllowed with the reason; an
+// entry a fixture now covers fails, so the list cannot rot.
+type coverage struct {
+	ps      *protoSchema
+	w       shapeWalker
+	seen    map[string]bool
+	resolve map[string]*jsonschema.Resolved
+}
+
+func newCoverage(ps *protoSchema) *coverage {
+	return &coverage{ps: ps, w: shapeWalker{defs: ps.Defs}, seen: map[string]bool{}, resolve: map[string]*jsonschema.Resolved{}}
+}
+
+// record marks the properties the instance, validated against def, carries.
+func (c *coverage) record(t *testing.T, def string, inst any) {
+	t.Helper()
+	c.walk(t, def, "", c.ps.Defs[def], inst, 0)
+}
+
+func (c *coverage) walk(t *testing.T, owner, rel string, s *jsonschema.Schema, inst any, depth int) {
+	t.Helper()
+	if s == nil || depth > 60 {
+		return
+	}
+	if s.Ref != "" {
+		// A named shape: the instance counts toward it only if it validates against it
+		// (the branch of a union it is not).
+		id := strings.TrimPrefix(s.Ref, "#/$defs/")
+		if c.validates(t, id, inst) {
+			c.walk(t, id, "", c.ps.Defs[id], inst, depth+1)
+		}
+		return
+	}
+	if len(s.AnyOf)+len(s.OneOf) > 0 {
+		for _, b := range append(append([]*jsonschema.Schema{}, s.AnyOf...), s.OneOf...) {
+			c.walk(t, owner, rel, b, inst, depth+1)
+		}
+		return
+	}
+	switch x := inst.(type) {
+	case []any:
+		for _, e := range x {
+			c.walk(t, owner, rel, s.Items, e, depth+1)
+		}
+	case map[string]any:
+		if len(s.Properties) == 0 {
+			// A map: its values are the shape.
+			if s.AdditionalProperties != nil && s.AdditionalProperties.Not == nil {
+				for _, v := range x {
+					c.walk(t, owner, rel, s.AdditionalProperties, v, depth+1)
+				}
+			}
+			return
+		}
+		for name, v := range x {
+			if p, ok := s.Properties[name]; ok {
+				c.seen[owner+rel+"."+name] = true
+				c.walk(t, owner, rel+"."+name, p, v, depth+1)
+			}
+		}
+	}
+}
+
+func (c *coverage) validates(t *testing.T, def string, inst any) bool {
+	t.Helper()
+	rs, ok := c.resolve[def]
+	if !ok {
+		rs = c.ps.resolved(t, def)
+		c.resolve[def] = rs
+	}
+	return rs.Validate(inst) == nil
+}
+
+// universe: every property key of every shape.
+func (c *coverage) universe() map[string]bool {
+	out := map[string]bool{}
+	for id, s := range c.ps.Defs {
+		c.keys(id, "", s, out, 0)
+	}
+	return out
+}
+
+func (c *coverage) keys(owner, rel string, s *jsonschema.Schema, out map[string]bool, depth int) {
+	if s == nil || depth > 20 {
+		return
+	}
+	for _, branch := range c.w.flatten(s, owner, 0) {
+		if branch.owner != owner {
+			continue // a named shape reached from here has its own entry in $defs
+		}
+		for name, p := range branch.s.Properties {
+			out[owner+rel+"."+name] = true
+			c.keys(owner, rel+"."+name, p, out, depth+1)
+		}
+	}
+}
+
+func (c *coverage) assert(t *testing.T) {
+	t.Helper()
+	all := c.universe()
+	var missing []string
+	for k := range all {
+		if c.seen[k] {
+			if _, ok := protoCoverageAllowed[k]; ok {
+				t.Errorf("protoCoverageAllowed has an entry a fixture now covers: %q", k)
+			}
+			continue
+		}
+		if _, ok := protoCoverageAllowed[k]; !ok {
+			missing = append(missing, k)
+		}
+	}
+	sort.Strings(missing)
+	for _, k := range missing {
+		t.Errorf("no fixture carries %s: add one (agent/protocol-fixtures) that sets it, or, if none can yet, add it to protoCoverageAllowed with the reason", k)
+	}
+	for k := range protoCoverageAllowed {
+		if !all[k] {
+			t.Errorf("protoCoverageAllowed names %q, which is not a property of the schema", k)
+		}
+	}
+}
+
+// protoCoverageAllowed: properties no fixture carries, each with why. Prefer a fixture.
+var protoCoverageAllowed = map[string]string{
+	"Policy.permission.rules": "ts-only in protoSchemaAllowed: galopin's policy.PermissionInfo has no rules (retired, ADR 0109), and a fixture carrying it fails the strict decode into link.Hello",
+	"SavedApproval.action":    "ts-only in protoSchemaAllowed: backend.SavedApproval has no such field, so a fixture cannot carry it",
+	"SavedApproval.resource":  "ts-only in protoSchemaAllowed: backend.SavedApproval has no such field, so a fixture cannot carry it",
+	"Question.custom":         "ts-only in protoSchemaAllowed: backend.Question has no such field, so a fixture cannot carry it",
 }
 
 // -- Go structs against the schema -------------------------------------------------
@@ -270,7 +427,7 @@ var protoSchemaAllowed = func() map[string]string {
 				"Policy.permission.rules ts-only",
 				"SavedApproval.action ts-only",
 				"SavedApproval.resource ts-only",
-				"Question.custom ts-only",
+				"Question.custom ts-only", // consequence: Cerea reads q.custom !== false (codeInboxCards.ts:78) and galopin never sends it, so the question card always offers "other" (allowOther) even for a backend question that disallows a custom answer
 			},
 		},
 		{
@@ -605,7 +762,7 @@ func TestGoStructsMatchTheSchema(t *testing.T) {
 			}
 			t.Errorf("%s: the schema lists %q, galopin never sends it", c.name, n)
 		}
-		for _, n := range v.required2() {
+		for _, n := range v.requiredNames() {
 			if !c.keys[n] {
 				t.Errorf("%s: %q is required by the schema but galopin does not send it", c.name, n)
 			}
@@ -618,7 +775,7 @@ func TestGoStructsMatchTheSchema(t *testing.T) {
 	}
 }
 
-func (v shapeView) required2() []string {
+func (v shapeView) requiredNames() []string {
 	var out []string
 	for n, r := range v.required {
 		if r {

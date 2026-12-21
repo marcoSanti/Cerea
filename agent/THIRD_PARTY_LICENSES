@@ -112,7 +112,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 --------------------------------------------------------------------------------
-github.com/google/jsonschema-go v0.3.0
+github.com/google/jsonschema-go v0.4.2
 Copyright (c) 2025 JSON Schema Go Project Authors. Licence: MIT.
 --------------------------------------------------------------------------------
 

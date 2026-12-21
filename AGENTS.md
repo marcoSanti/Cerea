@@ -477,8 +477,13 @@ advertised (MAINTAINING.md section 4).
 optional and advertised; (2) `npm run protocol-schema` regenerates `agent/protocol-schema/protocol.schema.json`,
 which is committed (CI fails on a difference); (3) the Go struct, by hand, with the same JSON name and the same
 required-or-optional (`omitempty`) as the schema; (4) a fixture in `agent/protocol-fixtures/`; (5) `cd agent && go test .`:
-`TestProtocolFixturesValidateAgainstTheSchema` and `TestGoStructsMatchTheSchema` (`agent/protocol_schema_test.go`) fail
-when a field is on one side only. A deliberate difference goes in that file's `protoSchemaAllowed` with the reason. The
+`TestProtocolFixturesValidateAgainstTheSchema` (fixtures validate; every schema property is carried by a fixture) and
+`TestGoStructsMatchTheSchema` (property names and required sets of the registered Go structs equal the schema's)
+(`agent/protocol_schema_test.go`). What is NOT checked: the schema's objects are open, and an op's `args` and the frames
+galopin writes as maps (`res`, `event`, `notice`, `mcp`, `credential`, `auth`) have no Go struct, so a field added only to
+the schema fails only because no fixture carries it (add one), and a field galopin reads or writes there that the schema
+lacks goes unnoticed. A deliberate struct difference goes in `protoSchemaAllowed`, a property no fixture can carry in
+`protoCoverageAllowed`, each with the reason. The
 semantics (what an op does, order, limits, errors) stay in `agent/PROTOCOL.md`.
 
 **Cloud environments** (ADR 0130, `src/lib/server/code/cloud/`, `sandbox/src/manager/machines.ts`): a user's
