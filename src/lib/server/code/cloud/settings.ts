@@ -56,7 +56,7 @@ export function cloudCereaUrl(): string {
 export function cloudGatewayUrl(): string {
 	const raw =
 		trimUrl(env.CLOUD_ENV_GATEWAY_URL) ||
-		trimUrl(config.CODE_GATEWAY_ORIGIN) ||
+		trimUrl(appConfig.CODE_GATEWAY_ORIGIN) ||
 		trimUrl(appConfig.OPENAI_BASE_URL);
 	if (!raw) return "";
 	return /\/v1$/.test(raw) ? raw : `${raw}/v1`;

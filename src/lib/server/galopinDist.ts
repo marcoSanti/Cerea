@@ -23,6 +23,7 @@ import installBody from "./galopinInstall.sh?raw";
 import { GOOSE_SHA256, GOOSE_VERSION } from "#lib/gooseVersion.ts";
 import { OPENCODE_SHA256 } from "#lib/opencodeVersion.ts";
 import { VIBE_LOCK_SHA256, VIBE_VERSION } from "#lib/vibeVersion.ts";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 export const GALOPIN_TARGETS = [
 	"linux-amd64",
@@ -44,7 +45,7 @@ export const GALOPIN_PUBLIC_NAMES = new Set<string>([
 ]);
 
 export function galopinDistDir(): string {
-	return config.GALOPIN_DIST_DIR || "/app/galopin-dist";
+	return appConfig.GALOPIN_DIST_DIR || "/app/galopin-dist";
 }
 
 /** The version the served galopin binaries report: `GALOPIN_VERSION` beside SHA256SUMS (written

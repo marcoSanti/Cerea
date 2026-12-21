@@ -112,6 +112,6 @@ export const GET: RequestHandler = async ({ locals }) => {
 		// makes sense client-side, where "the browser's own origin" is a
 		// meaningful default; guessing at a gateway address server-side would
 		// be a claim about infrastructure this endpoint has no way to check.
-		codeGatewayOrigin: config.CODE_GATEWAY_ORIGIN?.trim() || "",
+		codeGatewayOrigin: appConfig.CODE_GATEWAY_ORIGIN?.trim() || "",
 	} satisfies FeatureFlags);
 };

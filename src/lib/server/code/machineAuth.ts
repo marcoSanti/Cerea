@@ -49,7 +49,7 @@ function normalizeIssuer(raw: string): string {
  * list (`codeDevices.ts`) can flag `enrolledIssuer` drift against the exact
  * same value, rather than a second resolution that could silently diverge. */
 export function machineIssuer(): string {
-	const configured = config.CODE_MACHINE_ISSUER?.trim() || appConfig.OPENID_PROVIDER_URL?.trim();
+	const configured = appConfig.CODE_MACHINE_ISSUER?.trim() || appConfig.OPENID_PROVIDER_URL?.trim();
 	if (!configured) {
 		throw new Error("No OIDC issuer is configured (CODE_MACHINE_ISSUER or OPENID_PROVIDER_URL).");
 	}
@@ -57,19 +57,19 @@ export function machineIssuer(): string {
 }
 
 function machineAudience(): string {
-	return config.CODE_MACHINE_AUDIENCE?.trim() || "pystino-api";
+	return appConfig.CODE_MACHINE_AUDIENCE?.trim() || "pystino-api";
 }
 
 /** Exported for the same reason as `machineIssuer`: the feature flags and the
  * pairing dialog's one-liner need this deployment's actual configured client
  * id, not a second guess at `CODE_MACHINE_CLIENT_ID`'s default. */
 export function machineFlow(): "device" | "loopback" | "auto" {
-	const flow = config.CODE_MACHINE_FLOW?.trim().toLowerCase();
+	const flow = appConfig.CODE_MACHINE_FLOW?.trim().toLowerCase();
 	return flow === "device" || flow === "loopback" ? flow : "auto";
 }
 
 export function machineClientId(): string {
-	return config.CODE_MACHINE_CLIENT_ID?.trim() || "opencode-enrollment";
+	return appConfig.CODE_MACHINE_CLIENT_ID?.trim() || "opencode-enrollment";
 }
 
 /**
