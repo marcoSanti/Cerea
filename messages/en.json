@@ -3307,6 +3307,7 @@
 	"settings.application.background.option.none": "None",
 	"settings.application.background.option.glow": "Glow",
 	"settings.application.background.option.bold": "Bold",
+	"settings.application.background.option.starlight": "Starlight",
 	"settings.application.language.title": "Language",
 	"settings.application.language.description": "The language the app is shown in. Changing it reloads the page. By default it follows your browser.",
 	"settings.application.language.auto_option": "Use my browser's language",
