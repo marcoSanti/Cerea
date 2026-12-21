@@ -237,14 +237,27 @@ describe("the desktop app's own pairing", () => {
 		expect(row?.userId.toString()).toBe(user.user._id.toString());
 	});
 
-	it("a sign-in older than 7 days still gets the app its answer: minting decides nothing", async () => {
+	it("a sign-in older than 7 days still gets the app its answer, but labels nothing app", async () => {
 		await freshSignIn(user, new Date(Date.now() - 8 * 24 * 3600_000));
 		const res = await ask({ machineId: principal.machineId });
 		expect(res.status).toBe(200);
 		expect(await res.json()).toMatchObject({ paired: false });
-		expect(await pairings()).toBe(1);
-		// The machine is paired by its own hello, whatever the sign-in's age.
+		expect(await pairings()).toBe(0);
+		// The machine is paired by its own hello, whatever the sign-in's age, as `hello`.
 		expect((await connectors().hello()).status).toBe("paired");
+		expect(
+			(await collections.codeDevices.findOne({ machineId: principal.machineId }))?.pairedVia
+		).toBe("hello");
+	});
+
+	it("does not upgrade a self-paired computer to app on a stale sign-in", async () => {
+		await connectors().hello();
+		await freshSignIn(user, new Date(Date.now() - 8 * 24 * 3600_000));
+		const res = await ask({ machineId: principal.machineId });
+		expect(res.status).toBe(200);
+		expect(
+			(await collections.codeDevices.findOne({ machineId: principal.machineId }))?.pairedVia
+		).toBe("hello");
 	});
 
 	it("asks for a fresh sign-in only to pair a legacy pending row", async () => {
@@ -299,12 +312,25 @@ describe("the desktop app's own pairing", () => {
 		expect((await row())?.status).toBe("paired");
 	});
 
-	it("does not vouch for a coding-agent computer or another user's", async () => {
+	it("does not vouch for a coding-agent computer", async () => {
 		await agents().hello();
 		await ask({ machineId: principal.machineId });
 		const row = await collections.codeDevices.findOne({ machineId: principal.machineId });
 		expect(row?.status).toBe("pending");
 		expect(row?.pairedVia).toBeUndefined();
+	});
+
+	it("does not vouch for another user's computer", async () => {
+		const other = await createTestUser();
+		await connectors().hello();
+		await freshSignIn(other);
+		const res = await ask({ machineId: principal.machineId }, other);
+		expect(res.status).toBe(200);
+		expect(await res.json()).toMatchObject({ paired: false });
+		expect(
+			(await collections.codeDevices.findOne({ machineId: principal.machineId }))?.pairedVia
+		).toBe("hello");
+		expect(await pairings(other)).toBe(1);
 	});
 
 	it("is refused when the deployment has local connectors off, and records nothing", async () => {

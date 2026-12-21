@@ -1685,7 +1685,8 @@ async function onHello(
 				{
 					_id: existing._id,
 					status: existing.status,
-					"machine.mode": existing.machine?.mode ?? { $exists: false },
+					// `null` matches a missing field and a stored null alike.
+					"machine.mode": existing.machine?.mode ?? null,
 				},
 				{
 					$set: {

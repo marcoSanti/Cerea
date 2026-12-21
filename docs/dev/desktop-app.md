@@ -127,7 +127,8 @@ left for the app to skip); a coding-agent enrolment keeps its Confirm in Agents.
    (the hello only uses the record up so it does not linger), and a coding-agent computer keeps its
    explicit Confirm in Agents. The call needs the sign-in to be younger than 7 days only where it
    pairs a row that connected first and is still `pending` (from before this change; recorded `approve`);
-   otherwise it answers 200 whatever the sign-in's age; a removed
+   otherwise it answers 200 whatever the sign-in's age, but records the expectation (or upgrades a row
+   that paired itself to `app`) only on a fresh sign-in; a removed
    (revoked) computer stays removed. Then the app starts galopin, sets up the browser entry and applies
    the one-time start-at-login default, as the Pair button does.
 
@@ -148,7 +149,8 @@ environment; no field means paired by a human before this existed) and a `hello`
 off, until the user turns them on with the usual switch (`deploymentModes.ts`, `isDefaultOn`). A computer
 paired from the command line therefore starts with its shared folders and browser connectors off in the chat,
 because nobody has looked at it yet. The app's own computer keeps them on: the expectation it mints is
-consumed at the hello (`app`).
+consumed at the hello (`app`), and if its galopin connected before the app's ask, the ask upgrades the
+`hello` row to `app`. Both need a sign-in younger than 7 days; with an older one the computer stays `hello`.
 
 **A server that does not let computers connect** (local connectors off: the endpoint answers 404) is told to the user once, in plain words, and the pairing made is set aside
 so nothing retries in a loop. A sign-in older than 7 days says so and leaves the panel's Pair for a second
