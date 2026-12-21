@@ -1296,6 +1296,17 @@ slides, with an old `kind` beside it, so an older Cerea still shows a card. Limi
 older galopin has none, and one that predates a kind records `file`, which the
 chat re-derives from the extension.
 
+Nothing leaves the computer when the file is shown. When the user first opens
+the card or the panel, Cerea copies the file with `files.push` (ADR 0150 item 3,
+ADR 0152), under the same files policy, deny list and secret-file refusal, and the
+ticket's `maxBytes` is the cap of the kind: 2 MiB for text kinds, 8 MiB for images,
+30 MiB for PDFs and Office files; a page's own files go as one `files.push` each (at most 64, 16 MiB in
+all). Cerea keeps at most 200 copies and 250 MiB per session. A galopin without the
+`fileTransfer` capability is never asked, and its files open from the computer as
+before. The session sweep lists the machine's sessions (`session.list`, optionally
+answering `complete: false` when it was cut) and asks `session.get` before it deletes
+anything. See [Showing you results](code-panel.md#showing-you-results).
+
 #### Transcribing and reading documents
 
 `transcribe {path, language?, model?, offset?}` and `extract_document {path, pages?,

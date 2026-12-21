@@ -116,3 +116,35 @@ For agent artifacts (the registry API a caller may rely on):
   `onDeviceRemoved` (`transfer/deviceRemoval.ts`).
 - `copyToMachine` registers nothing. A caller that wants a user version after it registers one with
   `registerVersion` (author `"user"`) and `answer.entry.revision` as the version's `revision`.
+
+## Agent artifacts (ADR 0150 item 3), the first user
+
+`transfer/agentArtifacts.ts` is the policy over the engine; the routes are under
+`src/routes/api/v2/code/artifacts/`. Rules a change must keep:
+
+- **When.** `copyShownFile` runs when the user first opens a shown file's card or panel (the
+  browser's `PresentedFilesStore.openCopy`), never at show time. It is the user's own session that
+  asks; no ticket is minted to a browser. `files.push` is still the only way bytes arrive.
+- **What and how big.** `utils/agentCopy.ts` (shared with the browser): binary classes from the
+  path (Office and PDF 30 MiB, images 8 MiB), text kinds 2 MiB by the shown kind; anything else is
+  not copied. The cap is the ticket's `maxBytes`, so the machine refuses a larger file before a
+  byte is sent (`too_large`). Per session 200 copies and 250 MiB (`reserveScopeUsage` before the
+  push, handed back down to what was stored, and wholly on a failure or an identical-bytes show).
+- **A page** is its source plus the files the page loaded, as the version's `files` manifest: the
+  browser lists the paths its bundler read (`pageBundle`'s discovery), the server drops what is not
+  a plain relative path inside the page's folder or is a secret path (`isSecretPath`), and pushes
+  each (`pushFromMachine`: blobs, no registry row) before registering the page once. The inlined
+  document is never stored; the preview is bundled from the copy when opened.
+- **One version per turn.** `registerVersion({replaceSameTurn})` replaces the latest version when
+  it has the same `turn` and author. `turn` is the machine's id of the assistant message.
+- **Serving.** `GET /api/v2/code/artifacts/[id]/[sha256]` (`?file=` for a manifest file) is
+  owner-only, always `attachment`, CSP `sandbox`, `nosniff`, typed `application/octet-stream`: the
+  registry's `mime` is a label, never a licence to render. Previews fetch the bytes and render in
+  the chat's own sandboxed views.
+- **Deleting.** The session deleted through Cerea (`DELETE v1/agents/:id`) calls `deleteScope`; a
+  removed, unpaired or revoked machine calls `onDeviceRemoved`; erasure is
+  `userKeyedCollections`. The sweep (`agentSessionSweep.ts`, part of the daily orphan sweep) marks a
+  session missing from an online machine's complete `session.list` (`missingSince` on the scope's
+  usage row, cleared when it is listed again), and after 7 days asks `session.get`: only
+  `not_found` deletes, so an archived session, or one a cut listing left out, is kept. An offline
+  machine or a failed listing changes nothing.
