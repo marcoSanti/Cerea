@@ -12,6 +12,10 @@ are galopin now; nothing on the wire changed.
 
 **Shared fixtures.** `agent/protocol-fixtures/` holds a canonical JSON frame for every frame type, op, event kind and error code, read by both implementations' tests (galopin's Go tests and Cerea's `machineProtocol.fixtures.spec.ts`). A protocol change updates the fixtures in the same commit; the completeness checks on both sides fail until it does. See its README.
 
+**Shapes.** The shape of every frame, op request (`args`), op result and event is a zod schema in Cerea (`src/lib/types/machineProtocol.ts`, `machineOps.ts`), emitted as JSON Schema (draft 2020-12) into `agent/protocol-schema/protocol.schema.json` and committed; `go test` in `agent/` validates every fixture against it and compares galopin's Go structs with it (`protocol_schema_test.go`), so a field on one side only fails the build. This document keeps the semantics: what an op does, ordering, limits and errors. Where a type is written out in the sections below, the schema is the reference for field names and for which fields are optional.
+
+**Adding a field.** (1) Add it to the zod schema, optional and advertised (§4). (2) Run `npm run protocol-schema` in the repository root and commit the regenerated file. (3) Add it to the Go struct by hand: same JSON name, and `omitempty` exactly when the schema makes it optional. (4) Add or extend a fixture in `agent/protocol-fixtures/`. (5) Run `go test .` in `agent/` and the fixtures spec in Cerea. A difference that is meant (a field galopin sends and Cerea does not read yet) goes in `protoSchemaAllowed` in `protocol_schema_test.go`, with the reason.
+
 ## 1. Shape
 
 ```

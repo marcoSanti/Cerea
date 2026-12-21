@@ -472,6 +472,15 @@ image, and file ops (`files.upload.*`, `files.download`, `files.zip.*`) over the
 link. The wire contract is `agent/PROTOCOL.md`; new ops and fields are optional and
 advertised (MAINTAINING.md section 4).
 
+**Adding a protocol field** (ADR 0165): the zod schema is the source, Go is checked against it. In this order:
+(1) the schema in `src/lib/types/machineProtocol.ts` (a shape) or `machineOps.ts` (an op's `args` or `result`),
+optional and advertised; (2) `npm run protocol-schema` regenerates `agent/protocol-schema/protocol.schema.json`,
+which is committed (CI fails on a difference); (3) the Go struct, by hand, with the same JSON name and the same
+required-or-optional (`omitempty`) as the schema; (4) a fixture in `agent/protocol-fixtures/`; (5) `cd agent && go test .`:
+`TestProtocolFixturesValidateAgainstTheSchema` and `TestGoStructsMatchTheSchema` (`agent/protocol_schema_test.go`) fail
+when a field is on one side only. A deliberate difference goes in that file's `protoSchemaAllowed` with the reason. The
+semantics (what an op does, order, limits, errors) stay in `agent/PROTOCOL.md`.
+
 **Cloud environments** (ADR 0130, `src/lib/server/code/cloud/`, `sandbox/src/manager/machines.ts`): a user's
 hosted galopin in a gVisor container the sandbox manager runs (class P of ADR 0115). Rules that must hold:
 class P runs under `runsc` only and nothing (env, test, debug flag) may change that, in the manager, the
