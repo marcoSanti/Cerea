@@ -537,8 +537,10 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		mergeRule: "reassign",
 		eraseRule: "by-owner",
 		ownerField: "userId",
-		merge: (stray, target) => reassignSimple(collections.conversations, "userId", stray, target),
-		erase: (userId) => eraseByField(collections.conversations, "userId", userId),
+		merge: (stray, target) =>
+			reassignSimpleOwned(collections.conversations, "userId", stray, target),
+		erase: (userId) => eraseByOwnerKeys(collections.conversations, "userId", userId),
+		count: (userId) => countByOwnerKeys(collections.conversations, "userId", userId),
 	},
 	{
 		name: "projectMemories",

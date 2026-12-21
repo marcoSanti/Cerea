@@ -137,7 +137,7 @@ async function snapshotOf(
 	target: ShareTarget
 ): Promise<{ snapshot: SharedSnapshot; artifactId: string; conversationTitle: string }> {
 	const conversation = await collections.conversations.findOne(
-		{ _id: conversationId, userId: ownerId },
+		{ _id: conversationId, userId: await ownerFilterValue(ownerId) },
 		{
 			projection: {
 				title: 1,

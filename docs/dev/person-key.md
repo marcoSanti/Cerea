@@ -23,6 +23,9 @@ with `setPersonKeyMigrationEnabledForTests`.
   `revokeShare`, `createAgentShare`, the artifact prune route) and the links of agent files;
 - `toolRuns` (and its GridFS files, found by `toolRunTags`) and `agentSessionChats`;
 - the machine hello's `codeDevices` lookup, which reads either key;
+- `conversations`: every read and write by user, the message search, the anonymous claim at
+  login, project chat ownership, erasure's conversation ids, and its erase, merge and preview
+  entries;
 - the account **erase and merge** entries of all of the above in `userKeyedCollections.ts`
   (`ownerKeysFor`/`ownerMatch`; the tool-run entry calls `deleteToolRunsOfUser`, so the files go too),
   and their erasure-preview counts.
@@ -36,6 +39,19 @@ download (`s/[token]/file/[...name]`), both through `findOwnedBlob`.
 a person key and needs the machine (`deviceIsUsable` in the agent-session sweep, `agentLabel`) looks
 it up under `deviceOwnerKeys` (the owner's keys and the user id behind them). When the owner maps to
 no user, the sweep keeps the copies instead of deleting them.
+
+**Conversations, specifically.**
+
+- A request filters with `ownerCondition(locals)` (`identity/ownerCondition.ts`): `authCondition`
+  while the re-key is off, every key of `locals.user` once it is on. It reads no database
+  (`keysOfUser`). Never spread it into an insert or an upsert.
+- Compare an owner with a user with `isKeyOfUser`, not `.equals`.
+- The text index leads with `userId`, and MongoDB needs an equality on it, so the content search
+  runs once per key and ranks the hits together.
+- Per-user state that is still keyed by `users._id` takes `userIdOfOwner(conversation.userId)`.
+- `conversationOwnerFilter` is async: it reads `customModels` under every key of the owner.
+- `refresh-conversation-stats` groups by the stored owner, so while rows sit under two keys one
+  user can count twice in the distinct-user figures.
 
 **How a retyped path reads and writes** (helpers in `identity/personKey.ts`):
 
@@ -112,13 +128,13 @@ no user, the sweep keeps the copies instead of deleting them.
 **Do not flip `PERSON_KEY_MIGRATION_ENABLED` before the first item is done.**
 
 - **The rest of the retype to `PersonId` and the dual-key read/write paths.** Still `ObjectId` only,
-  in the plan's order: `conversations` (about 80 files read or write it), `projectMemories`
+  in the plan's order: `projectMemories`
   (`authorUserId`), `projectDocuments` and `knowledgeDocuments.projectFile` (`addedByUserId`: these
   are compared with `.equals` and resolved to a name through `users._id`, so they need a resolver,
   not only a filter), then every later entry of `personKeyPlan.ts`, including `sessions` (the
   session cookie must keep working), `settings` and `codeDevices` writes. A link's public view and
   the conversation-side share code still resolve the owner as a Cerea user id (`userIdOfOwner`: the
-  gateway outcome caches and conversations are keyed by it). Every other orphan sweep that compares
+  gateway outcome caches are keyed by it). Every other orphan sweep that compares
   an owner with `users._id` must be checked as `sweepOrphanToolRuns` was (`existingOwnerKeys`).
 - **Rows under both keys for one unique key.** Writes that could re-key an old-key row onto a key a
   row already holds now prefer the row under the write key and fold or retry on E11000

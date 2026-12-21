@@ -43,6 +43,7 @@
  * `schedule` tool are never available.
  */
 
+import { ownerFilterValue } from "#lib/server/identity/personKey.ts";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
 import { collections } from "#lib/server/database.ts";
@@ -131,7 +132,7 @@ async function ownedConversation(userId: ObjectId, id: string | undefined) {
 	const _id = objectId(id);
 	if (!_id) return null;
 	return collections.conversations.findOne(
-		{ _id, userId },
+		{ _id, userId: await ownerFilterValue(userId) },
 		{ projection: { title: 1, model: 1, projectId: 1, messages: 1 } }
 	);
 }

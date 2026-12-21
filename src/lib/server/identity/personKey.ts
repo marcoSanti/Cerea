@@ -162,6 +162,36 @@ export async function ownerKeysFor(owner: OwnerKey): Promise<OwnerKey[]> {
 	return keys;
 }
 
+/**
+ * `ownerKeysFor` for a user record already in hand (a request's `locals.user`), without a database
+ * read: only the `ObjectId` while the re-key is not enabled. Enabled, the `ObjectId` stays in the
+ * list after the window closes too (nothing but this user's own rows can carry it).
+ */
+export function keysOfUser(user: KeyedUser & Pick<User, "personKeyPending">): OwnerKey[] {
+	if (!personKeyMigrationEnabled()) return [user._id];
+	const keys: OwnerKey[] = [user._id];
+	for (const k of ownerKeys(user, true)) {
+		if (!keys.some((have) => sameKey(have, k))) keys.push(k);
+	}
+	return keys;
+}
+
+/** Whether `owner` is one of `keys` (type included). */
+export function hasOwnerKey(
+	keys: readonly OwnerKey[],
+	owner: OwnerKey | undefined | null
+): boolean {
+	return owner !== undefined && owner !== null && keys.some((k) => sameKey(k, owner));
+}
+
+/** Whether a row's owner field names this user, under any of their keys. */
+export function isKeyOfUser(
+	owner: OwnerKey | undefined | null,
+	user: KeyedUser & Pick<User, "personKeyPending">
+): boolean {
+	return hasOwnerKey(keysOfUser(user), owner);
+}
+
 /** The same key, type included: an `ObjectId` and its hex string are two keys. */
 function sameKey(a: OwnerKey, b: OwnerKey): boolean {
 	return typeof a === typeof b && ownerKeyOf(a) === ownerKeyOf(b);
