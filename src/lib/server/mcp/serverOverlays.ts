@@ -8,7 +8,6 @@
  * a listing made with somebody's credential.
  */
 
-import { config } from "#lib/server/config.ts";
 import { logger } from "#lib/server/logger.ts";
 import { isValidUrl } from "#lib/server/urlSafety.ts";
 import { isLocalServerUrl } from "./localUrl";
@@ -43,7 +42,7 @@ export function callableServers(input: McpServerConfig[], token?: string): McpSe
 	// Optionally attach the logged-in user's HF token to the official HF MCP server only.
 	// Never override an explicit Authorization header, and require token to look like an HF token.
 	try {
-		const shouldForward = config.MCP_FORWARD_HF_USER_TOKEN === "true";
+		const shouldForward = appConfig.MCP_FORWARD_HF_USER_TOKEN;
 		const userToken = token;
 		if (shouldForward && hasNonEmptyToken(userToken)) {
 			list = list.map((s) => {

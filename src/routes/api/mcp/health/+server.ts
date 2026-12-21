@@ -15,7 +15,6 @@
  */
 
 import type { KeyValuePair } from "#lib/types/Tool.ts";
-import { config } from "#lib/server/config.ts";
 import { logger } from "#lib/server/logger.ts";
 import type { RequestHandler } from "./$types";
 import { isValidUrl } from "#lib/server/urlSafety.ts";
@@ -98,7 +97,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		try {
 			const userToken = locals?.token;
 			if (
-				config.MCP_FORWARD_HF_USER_TOKEN === "true" &&
+				appConfig.MCP_FORWARD_HF_USER_TOKEN &&
 				typeof headersRecord["Authorization"] !== "string" &&
 				isStrictHfMcpLogin(url) &&
 				hasNonEmptyToken(userToken)
