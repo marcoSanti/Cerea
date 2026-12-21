@@ -19,7 +19,15 @@
  */
 import { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
-import { CAS_BUCKET, findContentBlob, putContentBlob } from "#lib/server/blobs/contentAddressed.ts";
+import { CAS_BUCKET, putContentBlob } from "#lib/server/blobs/contentAddressed.ts";
+import {
+	deviceOwnerKeys,
+	ownerFilterValue,
+	userIdOfOwner,
+	writeOwnerKey,
+} from "#lib/server/identity/personKey.ts";
+import type { OwnerKey } from "#lib/types/OwnerKey.ts";
+import { findOwnedBlob } from "#lib/server/transfer/blobRefs.ts";
 import type { FileVersion, RegisteredFile } from "#lib/types/FileRegistry.ts";
 import type { SharedArtifact, SharedSnapshot, ViewableShare } from "#lib/types/SharedArtifact.ts";
 import { copyClassOf, isPageKind } from "#lib/utils/agentCopy.ts";
@@ -69,11 +77,14 @@ export function shareableType(path: string, type: string): ArtifactKind | "file"
 
 /** The entry and version a link names, when the owner has them: an agent session's copy. */
 export async function ownedAgentVersion(
-	ownerId: ObjectId,
+	ownerId: OwnerKey,
 	fileId: ObjectId,
 	sha256: string
 ): Promise<{ file: RegisteredFile; version: FileVersion } | null> {
-	const file = await collections.fileRegistry.findOne({ _id: fileId, userId: ownerId });
+	const file = await collections.fileRegistry.findOne({
+		_id: fileId,
+		userId: await ownerFilterValue(ownerId),
+	});
 	if (!file || file.scope.kind !== "agentSession") return null;
 	const version = file.versions.find((v) => v.sha256 === sha256);
 	return version ? { file, version } : null;
@@ -81,13 +92,14 @@ export async function ownedAgentVersion(
 
 /** The computer's name, for "Agent on <computer>" in the owner's list of links (the list words it). */
 export async function agentLabel(
-	ownerId: ObjectId,
+	ownerId: OwnerKey,
 	file: Pick<RegisteredFile, "scope">
 ): Promise<string> {
 	const deviceId = file.scope.deviceId;
 	const device = ObjectId.isValid(deviceId)
 		? await collections.codeDevices.findOne(
-				{ _id: new ObjectId(deviceId), userId: ownerId },
+				// Devices stay keyed by the Cerea user id: look under it as well as the owner's keys.
+				{ _id: new ObjectId(deviceId), userId: { $in: await deviceOwnerKeys(ownerId) } as never },
 				{ projection: { name: 1 } }
 			)
 		: null;
@@ -113,8 +125,8 @@ export function agentSnapshotOf(
 	};
 }
 
-async function readBlob(ownerId: ObjectId, sha256: string, max: number): Promise<Buffer | null> {
-	const blob = await findContentBlob(collections.blobStore, ownerId, sha256);
+async function readBlob(ownerId: OwnerKey, sha256: string, max: number): Promise<Buffer | null> {
+	const blob = (await findOwnedBlob(ownerId, sha256))?.blob;
 	if (!blob || blob.length > max) return null;
 	const chunks: Buffer[] = [];
 	const stream = await collections.blobStore.open(CAS_BUCKET, blob.id);
@@ -136,7 +148,7 @@ function isBundledPage(path: string, type: string, text: string): boolean {
  * same). Never throws: a page that cannot be bundled is no reason to lose the link.
  */
 export async function storeAgentBundle(
-	ownerId: ObjectId,
+	ownerId: OwnerKey,
 	file: Pick<RegisteredFile, "path">,
 	version: Pick<FileVersion, "sha256" | "size" | "files">,
 	type: ArtifactKind | "file"
@@ -162,9 +174,14 @@ export async function storeAgentBundle(
 		});
 		if (html === null || html === text) return null;
 		if (Buffer.byteLength(html) > PAGE_MAX_EMITTED + MAX_SHARED_TEXT_BYTES) return null;
-		const stored = await putContentBlob(collections.blobStore, ownerId, Buffer.from(html), {
-			contentType: "text/html",
-		});
+		const stored = await putContentBlob(
+			collections.blobStore,
+			await writeOwnerKey(ownerId),
+			Buffer.from(html),
+			{
+				contentType: "text/html",
+			}
+		);
 		return stored.sha256;
 	} catch (err) {
 		logger.warn({ err }, "[share] could not store the bundled page of an agent file");
@@ -195,7 +212,9 @@ export async function materializeAgentShare(
 	const snapshot = row.snapshot;
 	if (snapshot.kind !== "agent" || !row.agent) return null;
 	// Fail closed when agents are off here or for the owner: the links are the agent's files.
-	if (!codeAgentsAllowedForOwner(row.ownerId)) return null;
+	// The gateway outcome it consults is kept by Cerea user id: an owner it cannot place is refused.
+	const ownerUserId = await userIdOfOwner(row.ownerId);
+	if (!ownerUserId || !codeAgentsAllowedForOwner(ownerUserId)) return null;
 	const found = await ownedAgentVersion(row.ownerId, row.agent.fileId, snapshot.sha256);
 	if (!found) return null;
 	const { file, version } = found;

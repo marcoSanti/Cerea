@@ -9,6 +9,7 @@ import { error, json } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
 import { ObjectId } from "mongodb";
 import { requireCodeAgents } from "#lib/server/codeDevices.ts";
+import { ownerFilterValue } from "#lib/server/identity/personKey.ts";
 import { collections } from "#lib/server/database.ts";
 import { shareStatus } from "#lib/server/sharing/shares.ts";
 import { deleteVersions, getFile } from "#lib/server/transfer/fileRegistry.ts";
@@ -24,7 +25,11 @@ export const POST: RequestHandler = async ({ locals, params }) => {
 	const latest = file.versions.at(-1);
 	const now = new Date();
 	const links = await collections.sharedArtifacts
-		.find({ ownerId: locals.user._id, "agent.fileId": id, revokedAt: null })
+		.find({
+			ownerId: await ownerFilterValue(locals.user._id),
+			"agent.fileId": id,
+			revokedAt: null,
+		})
 		.toArray();
 	const shared = new Set(
 		links

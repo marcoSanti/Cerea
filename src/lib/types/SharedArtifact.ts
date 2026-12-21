@@ -1,7 +1,7 @@
 import type { ObjectId } from "mongodb";
 import type { ArtifactKind } from "#lib/utils/artifacts.ts";
 import type { Conversation } from "./Conversation";
-import type { User } from "./User";
+import type { OwnerKey } from "./OwnerKey";
 
 /** Who may open a share link (ADR 0120). */
 export type ShareAudience = "signed_in" | "anyone";
@@ -61,7 +61,7 @@ export type ViewableSnapshot = Exclude<SharedSnapshot, { kind: "agent" }>;
 export interface SharedArtifact {
 	_id: ObjectId;
 	tokenHash: string;
-	ownerId: User["_id"];
+	ownerId: OwnerKey;
 	/** The owner's display name when the link was made, for the band. */
 	ownerName: string;
 	/** The chat the artifact is from; absent on the link of an agent's file (`agent`). */

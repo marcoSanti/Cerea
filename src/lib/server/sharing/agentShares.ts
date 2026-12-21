@@ -8,6 +8,9 @@
  */
 import type { ObjectId } from "mongodb";
 
+import { ownerFilterValue } from "#lib/server/identity/personKey.ts";
+import type { OwnerKey } from "#lib/types/OwnerKey.ts";
+
 import { collections } from "#lib/server/database.ts";
 import { logger } from "#lib/server/logger.ts";
 import { releaseDigests } from "#lib/server/transfer/blobRefs.ts";
@@ -15,7 +18,7 @@ import type { FileVersion, RegisteredFile } from "#lib/types/FileRegistry.ts";
 import { MAX_SHARED_TEXT_BYTES, storeAgentBundle } from "./agentSource";
 
 /** Release bundled pages nothing names any more (the link that did is gone or moved on). */
-export async function releaseBundles(ownerId: ObjectId, sha256s: (string | undefined)[]) {
+export async function releaseBundles(ownerId: OwnerKey, sha256s: (string | undefined)[]) {
 	const shas = sha256s.filter((sha): sha is string => Boolean(sha));
 	if (shas.length > 0) {
 		await releaseDigests(ownerId, shas).catch((err) =>
@@ -26,13 +29,13 @@ export async function releaseBundles(ownerId: ObjectId, sha256s: (string | undef
 
 /** Delete the links of these registry entries, or of these versions of one entry; their bundled pages go too. */
 export async function deleteAgentShares(
-	ownerId: ObjectId,
+	ownerId: OwnerKey,
 	fileIds: ObjectId[],
 	sha256s?: string[]
 ): Promise<number> {
 	if (fileIds.length === 0 || (sha256s !== undefined && sha256s.length === 0)) return 0;
 	const filter = {
-		ownerId,
+		ownerId: await ownerFilterValue(ownerId),
 		"agent.fileId": { $in: fileIds },
 		...(sha256s ? { "snapshot.sha256": { $in: sha256s } } : {}),
 	};
@@ -61,14 +64,18 @@ export async function deleteAgentShares(
  * deleted instead of moved.
  */
 export async function repointAgentShares(
-	ownerId: ObjectId,
+	ownerId: OwnerKey,
 	file: Pick<RegisteredFile, "_id" | "path">,
 	from: string,
 	to: Pick<FileVersion, "sha256" | "size" | "mime" | "files"> & { version: number }
 ): Promise<void> {
 	try {
 		const rows = await collections.sharedArtifacts
-			.find({ ownerId, "agent.fileId": file._id, "snapshot.sha256": from })
+			.find({
+				ownerId: await ownerFilterValue(ownerId),
+				"agent.fileId": file._id,
+				"snapshot.sha256": from,
+			})
 			.toArray();
 		if (rows.length === 0) return;
 		// Bundled at most once per repoint: a page that fails (null) is not tried again for each link.

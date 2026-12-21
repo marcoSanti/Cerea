@@ -14,7 +14,10 @@ import { createHash, randomBytes } from "node:crypto";
 import { ObjectId } from "mongodb";
 
 import { collections } from "#lib/server/database.ts";
-import { findContentBlob, SHA256_HEX } from "#lib/server/blobs/contentAddressed.ts";
+import { SHA256_HEX } from "#lib/server/blobs/contentAddressed.ts";
+import { writeOwnerKey } from "#lib/server/identity/personKey.ts";
+import { findOwnedBlob } from "./blobRefs";
+import type { OwnerKey } from "#lib/types/OwnerKey.ts";
 import type { TransferDirection, TransferTicket } from "#lib/types/FileRegistry.ts";
 import { UPLOAD_MAX_FILE_BYTES } from "#lib/constants/transfer.ts";
 
@@ -49,7 +52,7 @@ export interface MintedTicket {
 }
 
 interface MintBase {
-	userId: ObjectId;
+	userId: OwnerKey;
 	deviceId?: string;
 	sessionId?: string;
 	ttlMs?: number;
@@ -82,7 +85,8 @@ export async function mintUploadTicket(
 	return insert(
 		{
 			_id: new ObjectId(),
-			userId: args.userId,
+			// What the upload stores is stored under this key: the person key once there is one.
+			userId: await writeOwnerKey(args.userId),
 			direction: "upload",
 			...(args.deviceId ? { deviceId: args.deviceId } : {}),
 			...(args.sessionId ? { sessionId: args.sessionId } : {}),
@@ -99,13 +103,16 @@ export async function mintDownloadTicket(
 	args: MintBase & { sha256: string; mime?: string }
 ): Promise<(MintedTicket & { size: number }) | null> {
 	if (!SHA256_HEX.test(args.sha256)) return null;
-	const blob = await findContentBlob(collections.blobStore, args.userId, args.sha256);
-	if (!blob) return null;
+	// The blob, under whichever of the owner's keys it is stored; the ticket names that key, so
+	// the download finds it by the ticket alone.
+	const found = await findOwnedBlob(args.userId, args.sha256);
+	if (!found) return null;
+	const { blob, key } = found;
 	const now = args.now ?? new Date();
 	const minted = await insert(
 		{
 			_id: new ObjectId(),
-			userId: args.userId,
+			userId: key,
 			direction: "download",
 			...(args.deviceId ? { deviceId: args.deviceId } : {}),
 			...(args.sessionId ? { sessionId: args.sessionId } : {}),
