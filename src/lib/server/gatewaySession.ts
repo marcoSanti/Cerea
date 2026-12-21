@@ -118,7 +118,10 @@ const lastValid = new Map<string, { at: number; outcome: ValidGatewaySessionOutc
 
 /** Each *user's* newest valid answer, from any of their sessions. Only the server-started turns
  * (a wake, a schedule: no sign-in session of their own) read it, and only by their own user id. */
-const lastValidByUser = new Map<string, { at: number; outcome: ValidGatewaySessionOutcome }>();
+const lastValidByUser = new Map<
+	string,
+	{ at: number; outcome: ValidGatewaySessionOutcome; from: string }
+>();
 
 /** Each user's newest `ended` word (a refused token, or a token of another person), by user id and
  * when it came, so the public-link gate (`codeAgentsAllowedForOwner`), which has no session of its
@@ -290,17 +293,25 @@ export async function gatewaySessionCheck(
 	if (outcome.kind === "valid") {
 		lastValid.set(sessionId, { at: now, outcome });
 		if (userKey) {
-			lastValidByUser.set(userKey, { at: now, outcome });
+			lastValidByUser.set(userKey, { at: now, outcome, from: sessionId });
 			lastEndedByUser.delete(userKey);
 		}
 	} else if (outcome.kind === "ended") {
 		lastValid.delete(sessionId);
-		if (userKey) {
+		// A refusal of one token (a stale tab) must not mark the user refused while another of
+		// their sessions was answered validly within the grace.
+		if (userKey && !hasRecentValidForUser(userKey, now, sessionId)) {
 			lastValidByUser.delete(userKey);
 			lastEndedByUser.set(userKey, now);
 		}
 	}
 	return outcome;
+}
+
+/** Whether the user has a valid answer within the grace from a source other than the one now refused. */
+function hasRecentValidForUser(userKey: string, now: number, refusedFrom: string): boolean {
+	const hit = lastValidByUser.get(userKey);
+	return hit !== undefined && hit.from !== refusedFrom && now - hit.at < FAIL_OPEN_GRACE_MS;
 }
 
 export function forgetGatewaySession(sessionId: string): void {
@@ -362,9 +373,9 @@ export async function gatewayServerTurnCheck(
 	if (lastEndedByUser.size >= MAX_ENTRIES) lastEndedByUser.clear();
 	serverTurnCache.set(key, { at: now, outcome });
 	if (outcome.kind === "valid") {
-		lastValidByUser.set(key, { at: now, outcome });
+		lastValidByUser.set(key, { at: now, outcome, from: "server-turn" });
 		lastEndedByUser.delete(key);
-	} else if (outcome.kind === "ended") {
+	} else if (outcome.kind === "ended" && !hasRecentValidForUser(key, now, "server-turn")) {
 		lastValidByUser.delete(key);
 		lastEndedByUser.set(key, now);
 	}

@@ -144,7 +144,10 @@ export async function bundleInWorker(
 			settled = true;
 			clearTimeout(timer);
 			// The slot frees once the thread is really gone, so the cap counts live threads.
-			void worker.terminate().finally(release);
+			void worker
+				.terminate()
+				.catch(() => {})
+				.finally(release);
 			if (why) logger.warn(`[share] could not bundle an agent page: ${why}`);
 			resolve(html);
 		};
