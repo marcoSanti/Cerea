@@ -3348,6 +3348,7 @@
 	"settings.application.background.option.none": "Nessuno",
 	"settings.application.background.option.glow": "Alone",
 	"settings.application.background.option.bold": "Marcato",
+	"settings.application.background.option.starlight": "Stellato",
 	"settings.application.language.title": "Lingua",
 	"settings.application.language.description": "La lingua in cui viene mostrata l'app. Cambiarla ricarica la pagina. Per impostazione predefinita segue il tuo browser.",
 	"settings.application.language.auto_option": "Usa la lingua del mio browser",

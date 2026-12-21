@@ -75,6 +75,7 @@
 		none: m["settings.application.background.option.none"],
 		glow: m["settings.application.background.option.glow"],
 		bold: m["settings.application.background.option.bold"],
+		starlight: m["settings.application.background.option.starlight"],
 	};
 
 	// The product's own name is not a word to translate. i18n: literal
