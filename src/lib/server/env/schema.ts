@@ -818,6 +818,8 @@ export const NOT_CONFIGURATION: readonly string[] = [
 	"APP_BASE",
 	"BODY_SIZE_LIMIT",
 	"MODE",
+	// Vite built-in, import.meta.env.DEV.
+	"DEV",
 	"PORT",
 	"PUBLIC_VERSION",
 	"LD_LIBRARY_PATH",
