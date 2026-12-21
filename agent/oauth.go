@@ -367,6 +367,13 @@ func oauthConfig(clientID string, endpoint oauth2.Endpoint, scope string) *oauth
 func asOAuthError(label, transport, parse string, err error) error {
 	var rerr *oauth2.RetrieveError
 	if errors.As(err, &rerr) {
+		// x/oauth2 also reports a 2xx answer that carries an "error" field as a
+		// RetrieveError. The hand-written client read that as a token response
+		// with no access token: untyped, so retryable. Keep it that way: typed,
+		// {"error":"invalid_grant"} would become permanent and sign the machine out.
+		if rerr.Response != nil && rerr.Response.StatusCode/100 == 2 {
+			return fmt.Errorf("token response carried no access token")
+		}
 		e := &oauth2Error{label: label, Code: rerr.ErrorCode, Description: rerr.ErrorDescription}
 		if rerr.Response != nil {
 			e.Status = rerr.Response.StatusCode
@@ -395,12 +402,12 @@ func tokenSetFromOAuth2(tok *oauth2.Token) *tokenSet {
 }
 
 // refreshTokens trades a refresh token for a fresh access token through
-// x/oauth2's refresh TokenSource. Deliberately not wrapped in
-// oauth2.ReuseTokenSource: the shim already owns the cache, the lock, the
+// x/oauth2. Config.TokenSource returns a reuse wrapper, but it is built per
+// call around a token with no access token, so it never serves a cached
+// token: every call refreshes. The shim owns the real cache, the lock, the
 // cross-process adoption of a token another galopin rotated, and the
-// rate-limit backoff, and its credentials file is the durable store, so a
-// second in-memory cache would only hide a rotation from it. The token handed
-// in has no access token, so the source always refreshes.
+// rate-limit backoff, and its credentials file is the durable store. When the
+// server does not rotate, x/oauth2 returns the refresh token it was given.
 func refreshTokens(ctx context.Context, tokenEndpoint, clientID, refreshToken string) (*tokenSet, error) {
 	cfg := oauthConfig(clientID, oauth2.Endpoint{TokenURL: tokenEndpoint}, "")
 	tok, err := cfg.TokenSource(oauthContext(ctx), &oauth2.Token{RefreshToken: refreshToken}).Token()

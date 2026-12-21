@@ -17,6 +17,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"golang.org/x/oauth2"
 )
 
 // These tests pin the on-wire shape of every request this client makes to an
@@ -192,6 +194,27 @@ func TestRefreshErrorsKeepTheirMessagesAndKinds(t *testing.T) {
 			func(t *testing.T, err error) {
 				if err == nil || !strings.Contains(err.Error(), "token response carried no access token") {
 					t.Fatalf("err = %v", err)
+				}
+			}},
+		// x/oauth2 reports a 2xx answer carrying an "error" field as a
+		// RetrieveError. The old client read it as a response with no access
+		// token: untyped and retryable, so it must never become permanent.
+		{"200 with invalid_grant stays untyped, not permanent", 200, `{"error":"invalid_grant"}`, nil,
+			func(t *testing.T, err error) {
+				var p *permanentRefreshError
+				var o *oauth2Error
+				if err == nil || errors.As(err, &p) || errors.As(err, &o) ||
+					!strings.Contains(err.Error(), "token response carried no access token") {
+					t.Fatalf("err = %T %v", err, err)
+				}
+			}},
+		{"200 with temporarily_unavailable stays untyped", 200, `{"error":"temporarily_unavailable"}`, nil,
+			func(t *testing.T, err error) {
+				var p *permanentRefreshError
+				var o *oauth2Error
+				if err == nil || errors.As(err, &p) || errors.As(err, &o) ||
+					!strings.Contains(err.Error(), "token response carried no access token") {
+					t.Fatalf("err = %T %v", err, err)
 				}
 			}},
 		// The one wording that moved: x/oauth2 reads a non-JSON 200 as a form body,
@@ -419,5 +442,24 @@ func TestRequestDeviceCodeValidation(t *testing.T) {
 	var oerr *oauth2Error
 	if !errors.As(err, &oerr) || oerr.Status != 429 || oerr.RetryAfter != 3*time.Second || err.Error() != "device authorization endpoint answered HTTP 429" {
 		t.Fatalf("err = %v (%+v)", err, oerr)
+	}
+}
+
+// asOAuthError recognises x/oauth2's "no access token" failure by its words,
+// which are not a typed error. If a newer x/oauth2 rewords it, this fails
+// here, loudly, instead of the failure quietly turning into "parsing token
+// response" in production.
+func TestOAuth2MissingAccessTokenWordingIsStillMatched(t *testing.T) {
+	srv, _ := recordingTokenServer(t, 200, `{"expires_in":300}`, map[string]string{"Content-Type": "application/json"})
+	cfg := oauthConfig("opencode-enrollment", oauth2.Endpoint{TokenURL: srv.URL}, "")
+	_, err := cfg.TokenSource(oauthContext(context.Background()), &oauth2.Token{RefreshToken: "r"}).Token()
+	if err == nil {
+		t.Fatal("x/oauth2 accepted a response with no access token")
+	}
+	if !strings.Contains(err.Error(), "missing access_token") {
+		t.Fatalf("x/oauth2 now words the failure %q: update asOAuthError's match", err)
+	}
+	if got := asOAuthError("token endpoint", "token request", "parsing token response", err); got.Error() != "token response carried no access token" {
+		t.Fatalf("asOAuthError = %q", got)
 	}
 }
