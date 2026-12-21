@@ -32,6 +32,7 @@ import {
 } from "./extractorResolution";
 import type { KnowledgeConfig, KnowledgeDocument, VectorStore } from "#lib/types/VectorStore.ts";
 import { indexErrorForUser } from "./indexError";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 
@@ -580,7 +581,7 @@ export async function adminStatus(token: string | undefined): Promise<{
 		}
 	}
 
-	const envExtractorModel = config.CHAT_OCR_MODEL?.trim() || null;
+	const envExtractorModel = appConfig.CHAT_OCR_MODEL?.trim() || null;
 	const extractorResolution = resolveExtractor({
 		envModel: envExtractorModel,
 		storedModel: pipeline.extractorModel?.trim() || null,

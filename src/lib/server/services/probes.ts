@@ -174,12 +174,12 @@ async function knowledgeRow() {
 }
 
 export async function probeExtractor(ctx: ProbeContext): Promise<ProbeResult> {
-	if (config.CHAT_OCR_BASE_URL?.trim()) return { health: "unknown", note: "extractor_direct" };
+	if (appConfig.CHAT_OCR_BASE_URL?.trim()) return { health: "unknown", note: "extractor_direct" };
 	const cards = await ctx.catalogue();
 	if (!cards) return { health: "degraded", note: "catalogue_down" };
 	const row = await knowledgeRow();
 	const resolved = resolveExtractor({
-		envModel: config.CHAT_OCR_MODEL?.trim() || null,
+		envModel: appConfig.CHAT_OCR_MODEL?.trim() || null,
 		storedModel: row?.extractorModel?.trim() || null,
 		candidates: cards.filter((c) => c.kind === "ocr").map((c) => ({ id: c.id, local: c.local })),
 	});
