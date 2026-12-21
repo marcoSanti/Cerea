@@ -22,7 +22,9 @@ import type {
 import { mintDownloadTicket, mintUploadTicket, TICKET_MAX_BYTES } from "./tickets";
 import { getFile, registerVersion } from "./fileRegistry";
 import { deriveMime, MIME_SNIFF_BYTES } from "./mime";
-import { CAS_BUCKET, findContentBlob } from "#lib/server/blobs/contentAddressed.ts";
+import { CAS_BUCKET } from "#lib/server/blobs/contentAddressed.ts";
+import { findOwnedBlob } from "./blobRefs";
+import type { OwnerKey } from "#lib/types/OwnerKey.ts";
 
 /** What the copies ask of the world; replaced in specs. */
 export interface TransferGate {
@@ -62,7 +64,7 @@ export interface TransferLink {
 }
 
 export interface CopyFromMachineInput {
-	userId: ObjectId;
+	userId: OwnerKey;
 	deviceId: string;
 	sessionId: string;
 	workspaceId: string;
@@ -129,7 +131,7 @@ export async function pushFromMachine(
 		throw new OpError("backend", "The copy does not match the file the machine read.");
 	}
 	// What the file is comes from its path and its bytes, never from the machine or the upload.
-	const blob = await findContentBlob(collections.blobStore, input.userId, up.sha256);
+	const blob = (await findOwnedBlob(input.userId, up.sha256))?.blob;
 	let head = Buffer.alloc(0);
 	if (blob && blob.length > 0) {
 		const chunks: Buffer[] = [];
@@ -185,7 +187,7 @@ export async function copyFromMachine(
 }
 
 export interface CopyToMachineInput {
-	userId: ObjectId;
+	userId: OwnerKey;
 	/** The registered file whose version is written. Not needed with `blob`. */
 	fileId?: ObjectId;
 	/** Which version; the latest when omitted. */

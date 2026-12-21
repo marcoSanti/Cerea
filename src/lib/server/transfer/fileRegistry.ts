@@ -9,13 +9,26 @@
  */
 import { ObjectId } from "mongodb";
 
+import type { User } from "#lib/types/User.ts";
+
 import { collections } from "#lib/server/database.ts";
+import {
+	ownerFilterValue,
+	ownerKeysFor,
+	ownerMatch,
+	ownerToStore,
+	personKeyMigrationEnabled,
+	personKeyWindowOpen,
+	writeOwnerKey,
+} from "#lib/server/identity/personKey.ts";
+import type { OwnerKey } from "#lib/types/OwnerKey.ts";
 import {
 	CAS_BUCKET,
 	CAS_PENDING_GRACE_MS,
 	deleteContentBlobIfIdle,
 	eraseContentBlobs,
 	mergeContentBlobs,
+	ownerKey,
 	SHA256_HEX,
 } from "#lib/server/blobs/contentAddressed.ts";
 import {
@@ -89,8 +102,48 @@ function contentKey(v: Pick<FileVersion, "sha256" | "files">): string {
 	return [v.sha256, ...files].join("\n");
 }
 
+/**
+ * Two rows' versions of one file as one list: the first's, then the second's that it lacks (by
+ * content), in date order, the newest `MAX_VERSIONS_PER_FILE` kept. Shared by the merge and the
+ * person-key re-key, so a collision of two owners' entries loses no version either way.
+ */
+export function foldVersions(mine: FileVersion[], other: FileVersion[]): FileVersion[] {
+	const have = new Set(mine.map(contentKey));
+	return [...mine, ...other.filter((v) => !have.has(contentKey(v)))]
+		.sort((a, b) => a.at.getTime() - b.at.getTime())
+		.slice(-MAX_VERSIONS_PER_FILE);
+}
+
+/**
+ * The share clean-up of folding one entry's versions into another's (what `mergeFileRegistry` does,
+ * shared with the person-key re-key's `fold-versions` collision): the links of the surviving entry
+ * to a version that `foldVersions` trimmed go (unless a kept version has the same main file), and
+ * the links of the folded entry, which is deleted, go with it, under whichever owner key holds them.
+ * Call it after the surviving entry holds `folded` and the old one is deleted.
+ */
+export async function deleteFoldedShares(args: {
+	/** The keys the folded entry's and the surviving entry's links may sit under. */
+	owners: OwnerKey[];
+	survivorId: ObjectId;
+	foldedId: ObjectId;
+	/** What `foldVersions(mine, other)` returned, and its inputs. */
+	versions: FileVersion[];
+	mine: FileVersion[];
+	other: FileVersion[];
+}): Promise<void> {
+	const kept = new Set(args.versions.map((v) => v.sha256));
+	const keptContent = new Set(args.versions.map(contentKey));
+	const trimmed = [...args.mine, ...args.other]
+		.filter((v) => !keptContent.has(contentKey(v)) && !kept.has(v.sha256))
+		.map((v) => v.sha256);
+	for (const owner of args.owners) {
+		await deleteAgentShares(owner, [args.survivorId], trimmed);
+		await deleteAgentShares(owner, [args.foldedId]);
+	}
+}
+
 export interface RegisterVersionInput {
-	userId: ObjectId;
+	userId: OwnerKey;
 	scope: FileScope;
 	path: string;
 	provenance: FileProvenance;
@@ -113,6 +166,25 @@ function isDuplicateKey(err: unknown): boolean {
 }
 
 /**
+ * The row of an owner for a query, preferring the one already under the write key. While the re-key
+ * can run, an `ObjectId` row and a person-key row may both exist for one unique key (scope, path);
+ * writing `userId: <write key>` onto the old-key one would then raise E11000, so the write goes to the
+ * row that already has the key, and the old-key row is left for the migration's collision rule.
+ */
+async function findPreferringWriteKey(
+	userId: OwnerKey,
+	rest: Record<string, unknown>
+): Promise<RegisteredFile | null> {
+	const owner = await writeOwnerKey(userId);
+	const mine = await collections.fileRegistry.findOne({ ...rest, userId: owner } as never);
+	if (mine) return mine;
+	return collections.fileRegistry.findOne({
+		...rest,
+		userId: await ownerFilterValue(userId),
+	} as never);
+}
+
+/**
  * Add a version to the file at (owner, scope, path), creating the entry on first use. A version
  * whose digest equals the latest one is not added again (the same bytes shown twice are one
  * version); the entry is touched. Returns the entry and whether a version was added.
@@ -122,14 +194,18 @@ export async function registerVersion(
 ): Promise<{ file: RegisteredFile; added: boolean }> {
 	validateManifest(input.version);
 	const key = scopeKey(input.scope);
-	const filter = { userId: input.userId, scopeKey: key, path: input.path };
+	// Reads match the owner under either key while the re-key can run (`ownerMatch` is the key
+	// itself, so the query is unchanged, when there is only one); a row created or written takes the
+	// person key.
+	const owner = await writeOwnerKey(input.userId);
+	const rest = { scopeKey: key, path: input.path };
 	for (let attempt = 0; attempt < 3; attempt++) {
-		const existing = await collections.fileRegistry.findOne(filter);
+		const existing = await findPreferringWriteKey(input.userId, rest);
 		if (!existing) {
 			const now = new Date();
 			const row: RegisteredFile = {
 				_id: new ObjectId(),
-				userId: input.userId,
+				userId: owner,
 				scope: input.scope,
 				scopeKey: key,
 				path: input.path,
@@ -153,16 +229,24 @@ export async function registerVersion(
 			const now = new Date();
 			const callIds = mergeCallIds(latest, input.version);
 			const index = existing.versions.length - 1;
-			const touched = await collections.fileRegistry.findOneAndUpdate(
-				{ _id: existing._id, updatedAt: existing.updatedAt },
-				{
-					$set: {
-						updatedAt: now,
-						...(callIds.length ? { [`versions.${index}.callIds`]: callIds } : {}),
+			let touched: RegisteredFile | null;
+			try {
+				touched = await collections.fileRegistry.findOneAndUpdate(
+					{ _id: existing._id, updatedAt: existing.updatedAt },
+					{
+						$set: {
+							updatedAt: now,
+							userId: owner,
+							...(callIds.length ? { [`versions.${index}.callIds`]: callIds } : {}),
+						},
 					},
-				},
-				{ returnDocument: "after" }
-			);
+					{ returnDocument: "after" }
+				);
+			} catch (err) {
+				// The old-key row would take the key a row already holds: retry against that row.
+				if (isDuplicateKey(err)) continue;
+				throw err;
+			}
 			if (!touched) continue; // lost a race with another registration: re-read and retry
 			return { file: touched, added: false };
 		}
@@ -178,11 +262,26 @@ export async function registerVersion(
 		const versions = [...(sameTurn ? existing.versions.slice(0, -1) : existing.versions), next];
 		const dropped = versions.splice(0, Math.max(versions.length - MAX_VERSIONS_PER_FILE, 0));
 		if (sameTurn && latest) dropped.push(latest);
-		const updated = await collections.fileRegistry.findOneAndUpdate(
-			{ _id: existing._id, updatedAt: existing.updatedAt },
-			{ $set: { versions, provenance: input.provenance, updatedAt: new Date() } },
-			{ returnDocument: "after" }
-		);
+		let updated: RegisteredFile | null;
+		try {
+			updated = await collections.fileRegistry.findOneAndUpdate(
+				{ _id: existing._id, updatedAt: existing.updatedAt },
+				{
+					$set: {
+						versions,
+						provenance: input.provenance,
+						updatedAt: new Date(),
+						// A row found under the old key is re-keyed by being written.
+						userId: owner,
+					},
+				},
+				{ returnDocument: "after" }
+			);
+		} catch (err) {
+			// The old-key row would take the key a row already holds: retry against that row.
+			if (isDuplicateKey(err)) continue;
+			throw err;
+		}
 		if (!updated) continue; // lost a race with another registration: re-read and retry
 		// Share links (ADR 0150 item 3): a turn's replaced version hands its links to the new one;
 		// a version dropped for room takes its links with it.
@@ -207,28 +306,38 @@ export async function registerVersion(
 	throw new Error("Could not register the file version: too much contention");
 }
 
-export function getFile(userId: ObjectId, fileId: ObjectId): Promise<RegisteredFile | null> {
-	return collections.fileRegistry.findOne({ _id: fileId, userId });
+export async function getFile(userId: OwnerKey, fileId: ObjectId): Promise<RegisteredFile | null> {
+	return collections.fileRegistry.findOne({ _id: fileId, userId: await ownerFilterValue(userId) });
 }
 
-export function findFile(
-	userId: ObjectId,
+export async function findFile(
+	userId: OwnerKey,
 	scope: FileScope,
 	path: string
 ): Promise<RegisteredFile | null> {
-	return collections.fileRegistry.findOne({ userId, scopeKey: scopeKey(scope), path });
+	return collections.fileRegistry.findOne({
+		userId: await ownerFilterValue(userId),
+		scopeKey: scopeKey(scope),
+		path,
+	});
 }
 
-export function listScopeFiles(userId: ObjectId, scope: FileScope): Promise<RegisteredFile[]> {
+export async function listScopeFiles(
+	userId: OwnerKey,
+	scope: FileScope
+): Promise<RegisteredFile[]> {
 	return collections.fileRegistry
-		.find({ userId, scopeKey: scopeKey(scope) })
+		.find({ userId: await ownerFilterValue(userId), scopeKey: scopeKey(scope) })
 		.sort({ path: 1 })
 		.toArray();
 }
 
 /** Delete one file entry, releasing its blobs. */
-export async function deleteFile(userId: ObjectId, fileId: ObjectId): Promise<boolean> {
-	const row = await collections.fileRegistry.findOneAndDelete({ _id: fileId, userId });
+export async function deleteFile(userId: OwnerKey, fileId: ObjectId): Promise<boolean> {
+	const row = await collections.fileRegistry.findOneAndDelete({
+		_id: fileId,
+		userId: await ownerFilterValue(userId),
+	});
 	if (!row) return false;
 	await deleteAgentShares(userId, [row._id]);
 	await releaseDigests(userId, row.versions.flatMap(versionDigests));
@@ -237,7 +346,7 @@ export async function deleteFile(userId: ObjectId, fileId: ObjectId): Promise<bo
 
 /** Delete versions of a file by digest ("delete older versions"); the entry goes with its last version. */
 export async function deleteVersions(
-	userId: ObjectId,
+	userId: OwnerKey,
 	fileId: ObjectId,
 	sha256s: string[]
 ): Promise<boolean> {
@@ -246,10 +355,19 @@ export async function deleteVersions(
 	const drop = new Set(sha256s);
 	const kept = row.versions.filter((v) => !drop.has(v.sha256));
 	if (kept.length === 0) return deleteFile(userId, fileId);
-	await collections.fileRegistry.updateOne(
-		{ _id: fileId, userId },
-		{ $set: { versions: kept, updatedAt: new Date() } }
-	);
+	const where = { _id: fileId, userId: await ownerFilterValue(userId) };
+	try {
+		await collections.fileRegistry.updateOne(where, {
+			$set: { versions: kept, updatedAt: new Date(), userId: await writeOwnerKey(userId) },
+		});
+	} catch (err) {
+		if (!isDuplicateKey(err)) throw err;
+		// A row under the person key already holds this path: leave this one under its old key (the
+		// re-key's collision rule folds it) and write the versions only.
+		await collections.fileRegistry.updateOne(where, {
+			$set: { versions: kept, updatedAt: new Date() },
+		});
+	}
 	await deleteAgentShares(userId, [fileId], [...drop]);
 	await releaseDigests(
 		userId,
@@ -259,11 +377,16 @@ export async function deleteVersions(
 }
 
 /** Erasure (ahead of the blob cleanup, which it then performs): the owner's rows, then their blobs. */
-export async function eraseFileRegistry(userId: ObjectId): Promise<number> {
-	const { deletedCount } = await collections.fileRegistry.deleteMany({ userId });
+export async function eraseFileRegistry(userId: OwnerKey): Promise<number> {
+	// Under every key the person's rows may carry.
+	const keys = await ownerKeysFor(userId);
+	const { deletedCount } = await collections.fileRegistry.deleteMany({ userId: ownerMatch(keys) });
 	// The links go with the account in `sharedArtifacts`' own entry; this keeps none dangling.
-	await collections.sharedArtifacts.deleteMany({ ownerId: userId, agent: { $exists: true } });
-	await eraseContentBlobs(collections.blobStore, userId);
+	await collections.sharedArtifacts.deleteMany({
+		ownerId: ownerMatch(keys),
+		agent: { $exists: true },
+	});
+	for (const key of keys) await eraseContentBlobs(collections.blobStore, key);
 	return deletedCount;
 }
 
@@ -272,7 +395,7 @@ export async function eraseFileRegistry(userId: ObjectId): Promise<number> {
  * one the target holds is folded into it: the stray's versions the target lacks (by digest) are
  * added in date order, the stray's row is dropped. Blobs follow (`mergeContentBlobs`).
  */
-export async function mergeFileRegistry(stray: ObjectId, target: ObjectId): Promise<number> {
+export async function mergeFileRegistry(stray: OwnerKey, target: OwnerKey): Promise<number> {
 	// Blobs first: a row is never moved to an owner whose blob it names is still the stray's. A
 	// crash in between leaves rows naming blobs the target now holds, which the next run finishes.
 	await mergeContentBlobs(collections.blobStore, stray, target);
@@ -329,6 +452,20 @@ export async function sweepTransfer(now = new Date()): Promise<{
 	const cutoff = new Date(now.getTime() - CAS_PENDING_GRACE_MS);
 	const store = collections.blobStore;
 	let blobs = 0;
+	// While the person-key re-key runs, a blob and the registry row that names it may sit under
+	// different owner keys for a moment (blobs are re-keyed first): marking now would delete live
+	// content. Tickets still expire below. False when the re-key is off, which it is by default.
+	if (await personKeyWindowOpen()) return { blobs, pending: 0, tickets: await sweepTickets(now) };
+	// A user flagged `personKeyPending` may be half re-keyed (their login ran the blob step, a later
+	// step failed, the flag is cleared only at the end): their blobs and registry rows can sit under
+	// different keys, so their blobs, under either key, are left alone until the flag is gone.
+	const halfMoved = new Set<string>();
+	for await (const u of collections.users
+		.find({ personKeyPending: true })
+		.project<Pick<User, "_id" | "gatewayUserId">>({ gatewayUserId: 1 })) {
+		halfMoved.add(u._id.toHexString());
+		if (u.gatewayUserId) halfMoved.add(u.gatewayUserId);
+	}
 	for await (const blob of store.iterate(CAS_BUCKET, {
 		"metadata.cas.sha256": { $exists: true },
 		uploadDate: { $lt: cutoff },
@@ -336,7 +473,8 @@ export async function sweepTransfer(now = new Date()): Promise<{
 		"metadata.cas.touchedAt": { $not: { $gte: cutoff } },
 	})) {
 		const cas = blob.metadata.cas as { owner: string; sha256: string };
-		if (await isReferenced(new ObjectId(cas.owner), cas.sha256, now)) continue;
+		if (halfMoved.has(cas.owner)) continue;
+		if (await isReferenced(cas.owner, cas.sha256, now)) continue;
 		if (await deleteContentBlobIfIdle(store, blob.id, cutoff)) blobs += 1;
 	}
 	// A claim whose delete never ran (a crash between the two).
@@ -364,6 +502,11 @@ export async function sweepTransfer(now = new Date()): Promise<{
 				)
 			).deleted
 		: 0;
+	return { blobs, pending, tickets: await sweepTickets(now) };
+}
+
+/** Expired tickets with their staged chunks. */
+async function sweepTickets(now: Date): Promise<number> {
 	const expired = await collections.transferTickets
 		.find({ expiresAt: { $lt: now } })
 		.project<{ _id: ObjectId }>({ _id: 1 })
@@ -375,17 +518,20 @@ export async function sweepTransfer(now = new Date()): Promise<{
 		tickets = (await collections.transferTickets.deleteMany({ _id: { $in: expiredIds } }))
 			.deletedCount;
 	}
-	return { blobs, pending, tickets };
+	return tickets;
 }
 
 // --- per-scope usage, for the caller's caps (ADR 0150) ------------------------------------------
 
 /** What a scope has copied so far: a counter that deleting a copy does not hand back. */
 export async function scopeUsage(
-	userId: ObjectId,
+	userId: OwnerKey,
 	scope: FileScope
 ): Promise<{ copies: number; bytes: number }> {
-	const row = await collections.fileScopeUsage.findOne({ userId, scopeKey: scopeKey(scope) });
+	const row = await collections.fileScopeUsage.findOne({
+		userId: await ownerFilterValue(userId),
+		scopeKey: scopeKey(scope),
+	});
 	return { copies: row?.copies ?? 0, bytes: row?.bytes ?? 0 };
 }
 
@@ -396,7 +542,7 @@ export async function scopeUsage(
  * the copy then fails.
  */
 export async function reserveScopeUsage(
-	userId: ObjectId,
+	userId: OwnerKey,
 	scope: FileScope,
 	want: { copies: number; bytes: number },
 	limits: { copies: number; bytes: number }
@@ -404,36 +550,67 @@ export async function reserveScopeUsage(
 	if (want.copies < 0 || want.bytes < 0) throw new RangeError("A reservation cannot be negative");
 	if (want.copies > limits.copies || want.bytes > limits.bytes) return false;
 	const key = scopeKey(scope);
-	const filter = { userId, scopeKey: key };
+	// The counter of a person whose rows may sit under either key is matched under both, and
+	// takes the person key by being written (an upsert does not inherit it from a `$in`).
+	const keys = await ownerKeysFor(userId);
+	// Decided on the re-key being enabled, not on how many keys the owner has: with it off, the
+	// row keeps the owner as given and is never re-keyed.
+	const rekey = personKeyMigrationEnabled();
+	const owner = await ownerToStore(userId);
+	let filter: Record<string, unknown> = { userId: ownerMatch(keys), scopeKey: key };
+	// Prefer the counter already under the write key: writing it onto an old-key counter beside it
+	// would raise E11000 on the unique (owner, scope).
+	if (
+		rekey &&
+		(await collections.fileScopeUsage.countDocuments({ userId: owner, scopeKey: key }))
+	) {
+		filter = { userId: owner, scopeKey: key };
+	}
 	await collections.fileScopeUsage
 		.updateOne(
-			filter,
+			filter as never,
 			{
-				$setOnInsert: { scope, copies: 0, bytes: 0, updatedAt: new Date() },
+				$setOnInsert: {
+					scope,
+					copies: 0,
+					bytes: 0,
+					updatedAt: new Date(),
+					userId: owner,
+				},
 			},
 			{ upsert: true }
 		)
 		.catch((err) => {
 			if (!isDuplicateKey(err)) throw err; // a concurrent first use: the row is there
 		});
-	const reserved = await collections.fileScopeUsage.updateOne(
-		{
-			...filter,
-			copies: { $lte: limits.copies - want.copies },
-			bytes: { $lte: limits.bytes - want.bytes },
-		},
-		{ $inc: { copies: want.copies, bytes: want.bytes }, $set: { updatedAt: new Date() } }
-	);
+	const limit = {
+		copies: { $lte: limits.copies - want.copies },
+		bytes: { $lte: limits.bytes - want.bytes },
+	};
+	const reserve = (where: Record<string, unknown>, setOwner: boolean) =>
+		collections.fileScopeUsage.updateOne(where as never, {
+			$inc: { copies: want.copies, bytes: want.bytes },
+			$set: { updatedAt: new Date(), ...(setOwner ? { userId: owner } : {}) },
+		});
+	let reserved;
+	try {
+		reserved = await reserve({ ...filter, ...limit }, rekey);
+	} catch (err) {
+		if (!isDuplicateKey(err)) throw err;
+		// An old-key counter would take the key a counter already holds (one made just now):
+		// reserve against that one.
+		reserved = await reserve({ userId: owner, scopeKey: key, ...limit }, false);
+	}
 	return reserved.modifiedCount === 1;
 }
 
 /** Give back a reservation (the copy failed). The counter never goes below zero. */
 export async function releaseScopeUsage(
-	userId: ObjectId,
+	userId: OwnerKey,
 	scope: FileScope,
 	amount: { copies: number; bytes: number }
 ): Promise<void> {
-	const filter = { userId, scopeKey: scopeKey(scope) };
+	const filter = { userId: await ownerFilterValue(userId), scopeKey: scopeKey(scope) };
 	await collections.fileScopeUsage.updateOne(
 		{ ...filter, copies: { $gte: amount.copies }, bytes: { $gte: amount.bytes } },
 		{ $inc: { copies: -amount.copies, bytes: -amount.bytes } }
@@ -442,9 +619,12 @@ export async function releaseScopeUsage(
 
 // --- deleting a scope --------------------------------------------------------------------------
 
-async function deleteRows(userId: ObjectId, rows: RegisteredFile[]): Promise<void> {
+async function deleteRows(userId: OwnerKey, rows: RegisteredFile[]): Promise<void> {
 	if (rows.length === 0) return;
-	await collections.fileRegistry.deleteMany({ userId, _id: { $in: rows.map((r) => r._id) } });
+	await collections.fileRegistry.deleteMany({
+		userId: await ownerFilterValue(userId),
+		_id: { $in: rows.map((r) => r._id) },
+	});
 	await deleteAgentShares(
 		userId,
 		rows.map((r) => r._id)
@@ -456,23 +636,25 @@ async function deleteRows(userId: ObjectId, rows: RegisteredFile[]): Promise<voi
 }
 
 /** Delete every entry of a scope (a session that ended) with its blobs, and its usage counter. Returns the entries removed. */
-export async function deleteScope(userId: ObjectId, scope: FileScope): Promise<number> {
+export async function deleteScope(userId: OwnerKey, scope: FileScope): Promise<number> {
 	const key = scopeKey(scope);
-	const rows = await collections.fileRegistry.find({ userId, scopeKey: key }).toArray();
+	const match = await ownerFilterValue(userId);
+	const rows = await collections.fileRegistry.find({ userId: match, scopeKey: key }).toArray();
 	await deleteRows(userId, rows);
-	await collections.fileScopeUsage.deleteMany({ userId, scopeKey: key });
-	await collections.agentScopeMissing.deleteMany({ userId, scopeKey: key });
+	await collections.fileScopeUsage.deleteMany({ userId: match, scopeKey: key });
+	await collections.agentScopeMissing.deleteMany({ userId: match, scopeKey: key });
 	return rows.length;
 }
 
 /** Delete every scope of a machine (it was unpaired or removed), with blobs and counters. Returns the entries removed. */
-export async function deleteDeviceScopes(userId: ObjectId, deviceId: string): Promise<number> {
+export async function deleteDeviceScopes(userId: OwnerKey, deviceId: string): Promise<number> {
+	const match = await ownerFilterValue(userId);
 	const rows = await collections.fileRegistry
-		.find({ userId, "scope.deviceId": deviceId })
+		.find({ userId: match, "scope.deviceId": deviceId })
 		.toArray();
 	await deleteRows(userId, rows);
-	await collections.fileScopeUsage.deleteMany({ userId, "scope.deviceId": deviceId });
-	await collections.agentScopeMissing.deleteMany({ userId, "scope.deviceId": deviceId });
+	await collections.fileScopeUsage.deleteMany({ userId: match, "scope.deviceId": deviceId });
+	await collections.agentScopeMissing.deleteMany({ userId: match, "scope.deviceId": deviceId });
 	return rows.length;
 }
 
@@ -483,10 +665,10 @@ export async function deleteDeviceScopes(userId: ObjectId, deviceId: string): Pr
  * with when it was first found missing.
  */
 export async function listAgentScopes(): Promise<
-	{ userId: ObjectId; deviceId: string; sessionId: string; missingSince?: Date }[]
+	{ userId: OwnerKey; deviceId: string; sessionId: string; missingSince?: Date }[]
 > {
 	const scopes = await collections.fileRegistry
-		.aggregate<{ _id: { userId: ObjectId; deviceId: string; sessionId: string } }>([
+		.aggregate<{ _id: { userId: OwnerKey; deviceId: string; sessionId: string } }>([
 			{ $match: { "scope.kind": "agentSession" } },
 			{
 				$group: {
@@ -501,14 +683,14 @@ export async function listAgentScopes(): Promise<
 		.toArray();
 	const missing = new Map<string, Date>();
 	for (const m of await collections.agentScopeMissing.find({}).toArray())
-		missing.set(`${m.userId.toHexString()}:${m.scopeKey}`, m.missingSince);
+		missing.set(`${ownerKey(m.userId)}:${m.scopeKey}`, m.missingSince);
 	return scopes.map(({ _id }) => {
 		const key = scopeKey({
 			kind: "agentSession",
 			deviceId: _id.deviceId,
 			sessionId: _id.sessionId,
 		});
-		const since = missing.get(`${_id.userId.toHexString()}:${key}`);
+		const since = missing.get(`${ownerKey(_id.userId)}:${key}`);
 		return { ..._id, ...(since ? { missingSince: since } : {}) };
 	});
 }
@@ -518,17 +700,30 @@ export async function listAgentScopes(): Promise<
  * nothing is left to sweep). `live` is what `listAgentScopes` returned.
  */
 export async function pruneScopeMissing(
-	live: { userId: ObjectId; deviceId: string; sessionId: string }[]
+	live: { userId: OwnerKey; deviceId: string; sessionId: string }[]
 ): Promise<number> {
 	const held = new Set(
 		live.map(
 			(r) =>
-				`${r.userId.toHexString()}:${scopeKey({ kind: "agentSession", deviceId: r.deviceId, sessionId: r.sessionId })}`
+				`${ownerKey(r.userId)}:${scopeKey({ kind: "agentSession", deviceId: r.deviceId, sessionId: r.sessionId })}`
 		)
 	);
-	const orphans = (await collections.agentScopeMissing.find({}).toArray()).filter(
-		(m) => !held.has(`${m.userId.toHexString()}:${m.scopeKey}`)
-	);
+	// A mark is held when a live scope exists under any key of its owner: a mark under the
+	// `ObjectId` and a scope under the person key (or the reverse) are one session.
+	const keysOf = new Map<string, string[]>();
+	const isHeld = async (m: { userId: OwnerKey; scopeKey: string }) => {
+		const id = ownerKey(m.userId);
+		let keys = keysOf.get(id);
+		if (!keys) {
+			keys = (await ownerKeysFor(m.userId)).map(ownerKey);
+			keysOf.set(id, keys);
+		}
+		return keys.some((k) => held.has(`${k}:${m.scopeKey}`));
+	};
+	const orphans = [];
+	for (const m of await collections.agentScopeMissing.find({}).toArray()) {
+		if (!(await isHeld(m))) orphans.push(m);
+	}
 	if (orphans.length === 0) return 0;
 	return (
 		await collections.agentScopeMissing.deleteMany({ _id: { $in: orphans.map((m) => m._id) } })
@@ -537,14 +732,23 @@ export async function pruneScopeMissing(
 
 /** Record that the session was not listed (first time only: an earlier mark stands). */
 export async function markScopeMissing(
-	userId: ObjectId,
+	userId: OwnerKey,
 	scope: FileScope,
 	now = new Date()
 ): Promise<void> {
+	const keys = await ownerKeysFor(userId);
 	await collections.agentScopeMissing
 		.updateOne(
-			{ userId, scopeKey: scopeKey(scope) },
-			{ $setOnInsert: { scope, missingSince: now } },
+			{ userId: ownerMatch(keys), scopeKey: scopeKey(scope) },
+			{
+				$setOnInsert: {
+					scope,
+					missingSince: now,
+					// An upsert does not take the owner from a `$in`. Decided on the re-key being
+					// enabled, not on the key count: with it off the owner is kept as given.
+					userId: await ownerToStore(userId),
+				},
+			},
 			{ upsert: true }
 		)
 		.catch((err) => {
@@ -553,6 +757,9 @@ export async function markScopeMissing(
 }
 
 /** The session is listed again (or still exists): its clock starts over. */
-export async function clearScopeMissing(userId: ObjectId, scope: FileScope): Promise<void> {
-	await collections.agentScopeMissing.deleteMany({ userId, scopeKey: scopeKey(scope) });
+export async function clearScopeMissing(userId: OwnerKey, scope: FileScope): Promise<void> {
+	await collections.agentScopeMissing.deleteMany({
+		userId: await ownerFilterValue(userId),
+		scopeKey: scopeKey(scope),
+	});
 }

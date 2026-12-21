@@ -585,8 +585,15 @@ type (
 	}
 )
 
-// resultTargets: the Go shape each op's result decodes into (the maps
-// dispatch.go builds, as structs).
+// resultTarget: the Go shape each op's result decodes into. Most ops build their result as a
+// map[string]any in dispatch.go (there is no result type), so the struct here is TEST-LOCAL: it
+// names the keys and the real element types (backend.Session, files.Entry, terminal.Snapshot,
+// ...) and is the only thing that pins those keys on the Go side. Where a real result type
+// exists it is used directly: workspaceView, profileSet, coordListResult/ReadResult/SpawnResult,
+// files.ListResult/ReadResult/StatusResult/FindResult/GrepResult/WatchResult/ZipInfo/ZipChunk,
+// files.Git*Result, browserstage.Result and turnchanges.Result (embedded, with the source key
+// dispatch adds). The fx* and anonymous structs are test-local on purpose: introducing a
+// production type only so a test can name it would change galopin for no behaviour.
 func resultTarget(op string) any {
 	switch op {
 	case "workspace.list":
@@ -622,13 +629,10 @@ func resultTarget(op string) any {
 			Files []backend.FileDiff `json:"files"`
 		}{}
 	case "session.changes":
+		// dispatch adds source to turnchanges.Result (changes_dispatch.go).
 		return &struct {
-			Source    string               `json:"source"`
-			Scope     string               `json:"scope"`
-			Since     int64                `json:"since"`
-			Running   bool                 `json:"running"`
-			Files     []turnchanges.Change `json:"files"`
-			Truncated bool                 `json:"truncated,omitempty"`
+			Source string `json:"source"`
+			turnchanges.Result
 		}{}
 	case "session.attachment":
 		return &struct {

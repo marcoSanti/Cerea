@@ -25,6 +25,7 @@ const SRC = join(ROOT, "src");
 const NOT_CONFIGURATION = new Set([
 	"BASE_URL", // Vite
 	"MODE", // Vite
+	"DEV", // Vite (import.meta.env.DEV)
 	"PORT", // the HTTP server's port, read from the process environment
 	"PUBLIC_VERSION", // injected by the build
 	"LD_LIBRARY_PATH", // the container's library path

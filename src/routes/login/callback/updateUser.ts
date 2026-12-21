@@ -9,7 +9,7 @@ import { collections } from "#lib/server/database.ts";
 import { ObjectId } from "mongodb";
 import { DEFAULT_SETTINGS } from "#lib/types/Settings.ts";
 import { z } from "zod";
-import type { UserinfoResponse, TokenSet } from "openid-client";
+import type { UserinfoResponse, TokenSet } from "#lib/server/auth.ts";
 import { error, type Cookies } from "@sveltejs/kit";
 import crypto from "crypto";
 import { sha256 } from "#lib/utils/sha256.ts";

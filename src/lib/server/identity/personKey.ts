@@ -17,20 +17,21 @@
  * second one beside it.
  *
  * **`PERSON_KEY_MIGRATION_ENABLED` is false in this change.** The migration rewrites what is
- * stored, and the rest of the application still queries owner fields with `ObjectId`s: running
- * it before every read and write path has moved to the person key (ADR 0161 step 1) would orphan
- * every row. Nothing below runs against a live database while the constant is false: the runner
- * entry is not registered (no `migrationResults` row is written), the window never opens, and `ownerKeysForUserId` answers the `ObjectId`
- * alone. The change that retypes the application flips it.
+ * stored, and the application is only partly retyped (ADR 0161 step 1; `docs/dev/person-key.md`
+ * lists what is left): running it before every read and write path has moved to the person key
+ * would orphan the rows of the collections not done yet. Nothing below runs against a live
+ * database while the constant is false: the runner entry is not registered (no `migrationResults`
+ * row is written), the window never opens, and `ownerKeysFor` answers the owner as given. The
+ * change that finishes the retype flips it.
  */
 import { ObjectId } from "mongodb";
 
 import { collections } from "#lib/server/database.ts";
 import { PERSON_KEY_MIGRATION_ID } from "#lib/types/PersonKeyMigration.ts";
+import type { OwnerKey, PersonId } from "#lib/types/OwnerKey.ts";
 import type { User } from "#lib/types/User.ts";
 
-/** A person's key in a per-user row: the gateway id, or the hex of Cerea's own user id. */
-export type PersonId = string;
+export type { OwnerKey, PersonId };
 
 export const PERSON_KEY_MIGRATION_ENABLED = false;
 
@@ -129,4 +130,140 @@ export async function windowWriteKeyForUserId(userId: ObjectId): Promise<PersonI
 		{ projection: { gatewayUserId: 1 } }
 	);
 	return user?.gatewayUserId || undefined;
+}
+
+/**
+ * The keys to read an owner's rows by, whichever form the caller holds: the `ObjectId` of a user,
+ * or a person key (a string). While the re-key is not enabled: `[owner]` for an `ObjectId`, without
+ * a database read, so a caller that adopts this behaves as before. Otherwise every key the person's
+ * rows may carry now (`ownerKeys`), the owner given first, or `[owner]` when no user matches.
+ */
+export async function ownerKeysFor(owner: OwnerKey): Promise<OwnerKey[]> {
+	// A person key that is the hex of a Cerea user id (the blobs' `cas.owner`, a no-gateway install's
+	// key) also names the rows still keyed by that `ObjectId`: BSON does not match one for the other.
+	const hexAlias: OwnerKey[] =
+		typeof owner === "string" && /^[0-9a-f]{24}$/.test(owner) ? [new ObjectId(owner)] : [];
+	if (!personKeyMigrationEnabled()) return [owner, ...hexAlias];
+	const user =
+		typeof owner === "string"
+			? await collections.users.findOne(
+					{ $or: [{ gatewayUserId: owner }, ...hexAlias.map((_id) => ({ _id: _id as ObjectId }))] },
+					{ projection: { gatewayUserId: 1, personKeyPending: 1 } }
+				)
+			: await collections.users.findOne(
+					{ _id: owner },
+					{ projection: { gatewayUserId: 1, personKeyPending: 1 } }
+				);
+	if (!user) return [owner, ...hexAlias];
+	const keys: OwnerKey[] = [owner];
+	for (const k of [...hexAlias, ...ownerKeys(user as User, await personKeyWindowOpen())]) {
+		if (!keys.some((have) => sameKey(have, k))) keys.push(k);
+	}
+	return keys;
+}
+
+/** The same key, type included: an `ObjectId` and its hex string are two keys. */
+function sameKey(a: OwnerKey, b: OwnerKey): boolean {
+	return typeof a === typeof b && ownerKeyOf(a) === ownerKeyOf(b);
+}
+
+function ownerKeyOf(key: OwnerKey): string {
+	return typeof key === "string" ? key : key.toHexString();
+}
+
+/**
+ * The value of an owner field in a read filter: the key itself when there is one (the query is
+ * then the one it always was), `{ $in: keys }` when the person's rows may sit under several.
+ */
+export function ownerMatch(keys: readonly OwnerKey[]): OwnerKey | { $in: OwnerKey[] } {
+	return keys.length === 1 ? keys[0] : { $in: [...keys] };
+}
+
+/** `ownerMatch(await ownerKeysFor(owner))`: the owner field of a read filter. */
+export async function ownerFilterValue(owner: OwnerKey): Promise<OwnerKey | { $in: OwnerKey[] }> {
+	return ownerMatch(await ownerKeysFor(owner));
+}
+
+/**
+ * The key a write sets on a new or touched row of this owner: the person key once the re-key is
+ * enabled and the user has one (a touched row is re-keyed by being written), else the owner as
+ * given. A string owner is already a person key.
+ */
+export async function writeOwnerKey(owner: OwnerKey): Promise<OwnerKey> {
+	if (typeof owner === "string") return owner;
+	return (await windowWriteKeyForUserId(owner)) ?? owner;
+}
+
+/**
+ * What an upsert stores as the owner of a row it creates. Re-key enabled: `writeOwnerKey`. Not
+ * enabled: the owner as given, except that the hex of a Cerea user id becomes its `ObjectId`, so an
+ * install that has not re-keyed never stores a hex string beside the `ObjectId` rows.
+ */
+export async function ownerToStore(owner: OwnerKey): Promise<OwnerKey> {
+	if (personKeyMigrationEnabled()) return writeOwnerKey(owner);
+	return typeof owner === "string" && /^[0-9a-f]{24}$/.test(owner) ? new ObjectId(owner) : owner;
+}
+
+/**
+ * The Cerea user id behind an owner key: the `ObjectId` itself, or the user whose gateway id (or hex
+ * `_id`) the person key is. Null when no user has it. For the callers that still hold per-user
+ * state keyed by `users._id` (the gateway outcome caches).
+ */
+export async function userIdOfOwner(owner: OwnerKey): Promise<ObjectId | null> {
+	if (typeof owner !== "string") return owner;
+	const user = await collections.users.findOne(
+		{
+			$or: [
+				{ gatewayUserId: owner },
+				...(/^[0-9a-f]{24}$/.test(owner) ? [{ _id: new ObjectId(owner) }] : []),
+			],
+		},
+		{ projection: { _id: 1 } }
+	);
+	return user?._id ?? null;
+}
+
+/**
+ * The keys a `codeDevices` row of this owner may carry: every key of the owner's rows (`ownerKeysFor`)
+ * and the Cerea user id behind it. `codeDevices` writes are not retyped (a machine's row stays keyed
+ * by `users._id`), so a device is found by the `ObjectId` even when the owner is a person key.
+ */
+export async function deviceOwnerKeys(owner: OwnerKey): Promise<OwnerKey[]> {
+	const keys = await ownerKeysFor(owner);
+	const userId = await userIdOfOwner(owner);
+	if (userId && !keys.some((k) => sameKey(k, userId))) keys.push(userId);
+	return keys;
+}
+
+/** A key as a map key: type included, so an `ObjectId` and its hex string stay two. */
+export function ownerIdentity(key: OwnerKey): string {
+	return `${typeof key === "string" ? "s" : "o"}:${ownerKeyOf(key)}`;
+}
+
+/**
+ * Which of these owner keys belong to a user that still exists, as `ownerIdentity` strings, for the
+ * orphan sweeps that delete the rows of a user who is gone: they must not take a person key for an
+ * unknown owner. An `ObjectId` is checked against `users._id` alone (what they always did); a
+ * string against `gatewayUserId` and the hex of `_id`.
+ */
+export async function existingOwnerKeys(owners: readonly OwnerKey[]): Promise<Set<string>> {
+	const objectIds = owners.filter((k): k is ObjectId => typeof k !== "string");
+	const strings = owners.filter((k): k is string => typeof k === "string");
+	const live = new Set<string>();
+	const hexIds = strings.filter((s) => /^[0-9a-f]{24}$/.test(s)).map((s) => new ObjectId(s));
+	const ors: Record<string, unknown>[] = [];
+	if (objectIds.length) ors.push({ _id: { $in: objectIds } });
+	if (strings.length) ors.push({ gatewayUserId: { $in: strings } });
+	if (hexIds.length) ors.push({ _id: { $in: hexIds } });
+	if (!ors.length) return live;
+	const users = await collections.users
+		.find(ors.length === 1 ? ors[0] : { $or: ors })
+		.project<Pick<User, "_id" | "gatewayUserId">>({ _id: 1, gatewayUserId: 1 })
+		.toArray();
+	for (const u of users) {
+		live.add(ownerIdentity(u._id));
+		live.add(ownerIdentity(u._id.toHexString()));
+		if (u.gatewayUserId) live.add(ownerIdentity(u.gatewayUserId));
+	}
+	return live;
 }

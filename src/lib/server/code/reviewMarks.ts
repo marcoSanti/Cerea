@@ -8,19 +8,13 @@
 import type { ObjectId } from "mongodb";
 import { z } from "zod";
 import { collections } from "#lib/server/database.ts";
+import { reviewMarkSchema } from "#lib/codeContract.ts";
 
 /** Rows one session may hold: a bound, not a feature. */
 export const MAX_MARK_ROWS_PER_SESSION = 2000;
 
-export const reviewMarkSchema = z.object({
-	turn: z.string().trim().min(1).max(256),
-	path: z.string().min(1).max(4096),
-	pair: z.string().max(64),
-	kept: z.boolean(),
-	deleted: z.boolean().default(false),
-	keptHunks: z.array(z.string().max(64)).max(500),
-	reverted: z.array(z.string().max(64)).max(500),
-});
+// The schema is part of the panel's contract (`#lib/codeContract.ts`); re-exported here for the store.
+export { reviewMarkSchema };
 export type ReviewMarkInput = z.infer<typeof reviewMarkSchema>;
 
 export interface ReviewMark {

@@ -11,7 +11,7 @@ import { ObjectId } from "mongodb";
 import { collections, ready } from "#lib/server/database.ts";
 import { testRequest } from "#lib/server/__tests__/testRequest.ts";
 import { cleanupTestData } from "#lib/server/api/__tests__/testHelpers.ts";
-import { putContentBlob } from "#lib/server/blobs/contentAddressed.ts";
+import { ownerKey, putContentBlob } from "#lib/server/blobs/contentAddressed.ts";
 import { countBlobs, removeBlobs } from "#lib/server/blobs/testing.ts";
 import { OpError } from "#lib/types/machineProtocol.ts";
 import {
@@ -960,7 +960,9 @@ describe("the sweep of sessions gone from their machine", () => {
 		expect(await collections.fileScopeUsage.countDocuments({ userId })).toBe(0);
 		await sweepAgentSessions(world({ listed: [] }).w, T0);
 		expect(
-			(await listAgentScopes()).filter((r) => r.userId.equals(userId)).map((r) => r.missingSince)
+			(await listAgentScopes())
+				.filter((r) => ownerKey(r.userId) === userId.toHexString())
+				.map((r) => r.missingSince)
 		).toEqual([T0]);
 		expect(
 			await sweepAgentSessions(world({ listed: [] }).w, new Date(T0.getTime() + 8 * DAY))

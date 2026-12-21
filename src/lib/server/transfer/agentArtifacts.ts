@@ -9,10 +9,11 @@
  */
 import { createHash } from "node:crypto";
 import type { ObjectId } from "mongodb";
-
+import type { OwnerKey } from "#lib/types/OwnerKey.ts";
 import { collections } from "#lib/server/database.ts";
-import { CAS_BUCKET, findContentBlob, putContentBlob } from "#lib/server/blobs/contentAddressed.ts";
+import { CAS_BUCKET, putContentBlob } from "#lib/server/blobs/contentAddressed.ts";
 import { logger } from "#lib/server/logger.ts";
+import { findOwnedBlob } from "./blobRefs";
 import { OpError } from "#lib/types/machineProtocol.ts";
 import type { HistoryPage, Part, SyncResult } from "#lib/types/machineProtocol.ts";
 import { isSessionAlreadyGone } from "#lib/server/code/sessionRemoval.ts";
@@ -79,7 +80,7 @@ export type CopyOutcome =
 	| { copied: false; reason: NotKeptReason };
 
 export interface CopyShownInput {
-	userId: ObjectId;
+	userId: OwnerKey;
 	deviceId: string;
 	sessionId: string;
 	workspaceId: string;
@@ -405,7 +406,7 @@ export type SaveEditOutcome =
 	| { saved: false; reason: EditRefusal; revision?: string | null };
 
 export interface SaveEditInput {
-	userId: ObjectId;
+	userId: OwnerKey;
 	fileId: ObjectId;
 	/** The version the edit started from: the latest version, and the revision that guards the write. */
 	baseSha256: string;
@@ -453,8 +454,8 @@ export function applyTextShape(content: string, shape: TextShape): Buffer {
 }
 
 /** A stored copy's bytes, when it is small enough to be an edited text. */
-async function readCopyBytes(userId: ObjectId, sha256: string): Promise<Buffer | null> {
-	const blob = await findContentBlob(collections.blobStore, userId, sha256);
+async function readCopyBytes(userId: OwnerKey, sha256: string): Promise<Buffer | null> {
+	const blob = (await findOwnedBlob(userId, sha256))?.blob;
 	if (!blob || blob.length > AGENT_COPY_TEXT_MAX) return null;
 	const chunks: Buffer[] = [];
 	const stream = await collections.blobStore.open(CAS_BUCKET, blob.id);

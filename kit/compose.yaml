@@ -54,7 +54,7 @@ services:
   postgres:
     # pgvector: knowledge-base retrieval is a SQL query. The chat's
     # own database lives on the same instance; `bootstrap` creates it.
-    image: ${POSTGRES_IMAGE:-pgvector/pgvector:pg18}
+    image: ${POSTGRES_IMAGE:-pgvector/pgvector:pg18@sha256:63e9cea029fb69c2afb405eadc3e39e40d0619028d7745d203c04fd3352d3f2d}
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-gateway}
@@ -175,7 +175,7 @@ services:
   # reach it.
   valkey:
     profiles: [gateway, chat]
-    image: ${VALKEY_IMAGE:-valkey/valkey:8-alpine}
+    image: ${VALKEY_IMAGE:-valkey/valkey:8-alpine@sha256:bed06242130285d540e3ab29a3a4128b72a05aeef0753d89320d5c1bd9a3998f}
     restart: unless-stopped
     command: ["valkey-server", "--save", "60", "1", "--appendonly", "no"]
     volumes:
@@ -485,7 +485,7 @@ services:
     # MONGO_IMAGE=mongo:4.4.30, which MongoDB 8 cannot open data from; ./configure
     # writes the pin for a new install on such a host, and tools/mongo-upgrade
     # moves an old one to 8. A test keeps this equal to configure's MONGO_DEFAULT.
-    image: ${MONGO_IMAGE:-mongo:8.0.38}
+    image: ${MONGO_IMAGE:-mongo:8.0.38@sha256:9441accde1ef1963cd2c03f8b375d0e68fd0eec1ee087fb5735a4a688023e4f4}
     restart: unless-stopped
     volumes:
       - chat-mongo-data:/data/db

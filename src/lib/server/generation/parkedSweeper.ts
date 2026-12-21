@@ -339,6 +339,13 @@ async function resumeParkedCallInner(park: ParkedCall): Promise<void> {
 	};
 
 	let hasError = false;
+	// How the turn ends is recorded here and written in `finally`, after the content is
+	// saved: whoever sees the turn end must find the answer already persisted.
+	// Failed until the end of the try says otherwise: a throw from the catch must not end the turn done.
+	let outcome: { failed: boolean; error?: string } = {
+		failed: true,
+		error: "The resumed turn failed.",
+	};
 	try {
 		apply(await turnRunning(turnKey, { keepEnded: true }));
 
@@ -457,9 +464,7 @@ async function resumeParkedCallInner(park: ParkedCall): Promise<void> {
 		// made a reloading client reattach to the already-ended generation in a
 		// refresh loop.
 		apply({ type: MessageUpdateType.Status, status: MessageUpdateStatus.Finished });
-		// CAS: misses when the resumed run parked again, and that state stands.
-		const endedUpdate = await turnEnded(turnKey, { failed: false });
-		if (endedUpdate) apply(endedUpdate);
+		outcome = { failed: false };
 	} catch (err) {
 		hasError = true;
 		logger.error({ err, parkedCallId: park.parkedCallId }, "[parked] resumed turn failed");
@@ -469,21 +474,46 @@ async function resumeParkedCallInner(park: ParkedCall): Promise<void> {
 			status: MessageUpdateStatus.Error,
 			message: errorMessage,
 		});
-		const failedUpdate = await turnEnded(turnKey, { failed: true, error: errorMessage });
-		if (failedUpdate) apply(failedUpdate);
+		outcome = { failed: true, error: errorMessage };
 	} finally {
-		await persist();
-		await writer.finish({ status: hasError ? "error" : "completed" });
+		// Content first, then the end (a CAS: it misses when the resumed run parked again,
+		// and that state stands), then the save again so the message carries the end.
+		try {
+			await persist();
+		} catch (err) {
+			// Never end the turn done without its answer saved.
+			logger.error(
+				{ err, parkedCallId: park.parkedCallId },
+				"[parked] saving the resumed turn failed"
+			);
+			hasError = true;
+			outcome = { failed: true, error: "The answer could not be saved." };
+		}
+		try {
+			const endedUpdate = await turnEnded(turnKey, outcome);
+			if (endedUpdate) {
+				apply(endedUpdate);
+				await persist().catch((err) =>
+					logger.error(
+						{ err, parkedCallId: park.parkedCallId },
+						"[parked] re-saving the end failed"
+					)
+				);
+			}
+		} finally {
+			await writer.finish({ status: hasError ? "error" : "completed" });
+			// The park leaves `resuming` whatever happened above.
+			await collections.parkedCalls.updateOne(
+				{ _id: park._id, status: "resuming" },
+				{ $set: { status: "resumed", resumedAt: new Date(), updatedAt: new Date() } }
+			);
+		}
 		settleTurnCost({
 			conversationId: conv._id,
 			messageId: message.id,
 			scopedTag: message.turnTagVersion === 2,
 			token: turnGatewayToken(locals),
 		});
-		await collections.parkedCalls.updateOne(
-			{ _id: park._id, status: "resuming" },
-			{ $set: { status: "resumed", resumedAt: new Date(), updatedAt: new Date() } }
-		);
 		// The approval's result is in the turn now: it no longer holds the round open.
 		if (park.kind === "approval") {
 			await collections.mcpElicitations

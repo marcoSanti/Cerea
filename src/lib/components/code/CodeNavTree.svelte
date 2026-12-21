@@ -106,7 +106,7 @@
 	import LucidePlay from "~icons/lucide/play";
 	import LucideSquare from "~icons/lucide/square";
 	import PermissionsDialog from "./PermissionsDialog.svelte";
-	import { stepOf } from "#lib/types/machineProtocol.ts";
+	import { stepOf } from "#lib/types/machineProtocolConstants.ts";
 	import MachineProfilesDialog from "./MachineProfilesDialog.svelte";
 	import { error as errorToast } from "#lib/stores/errors.ts";
 	import WorkspaceDialog from "./WorkspaceDialog.svelte";
