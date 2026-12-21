@@ -728,6 +728,12 @@ describe("signing in to a local http connector from the chat", () => {
 			new URL(refused.headers.get("location") as string, "http://x").searchParams.get("mcpDetail")
 		).toBe("expired");
 		expect(machine.mcpLogins).toEqual([]);
+		// The stranger's attempt left the state alone: the owner can still finish.
+		const owner = await callback(user, { state, code: "zcode-9q" });
+		expect(
+			new URL(owner.headers.get("location") as string, "http://x").searchParams.get("mcp")
+		).toBe("connected");
+		expect(machine.mcpLogins).toHaveLength(1);
 	});
 
 	it("refuses a reused state and an expired one", async () => {

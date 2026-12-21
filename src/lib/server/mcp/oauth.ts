@@ -21,7 +21,9 @@
  * consents; the tokens would land on the attacker's user). It is the user and
  * not the session, because the desktop app hands the consent page to the
  * system browser, which comes back to the callback in a different session of
- * the same person; the session id is kept on the row for the log only.
+ * the same person; the session id is kept on the row for the log only. The user binding relies on
+ * Cerea's own login being protected against login CSRF (`src/routes/login/callback/+server.ts`
+ * checks its state against the session).
  *
  * **The verifier never leaves the server.** PKCE's point is that an
  * intercepted code cannot be exchanged; that only holds if the verifier is not
@@ -530,7 +532,10 @@ export async function completeAuthorization(options: {
 	const pending = await collections.mcpOauthPending.findOneAndDelete({ state });
 	if (!pending) throw new Error("this sign-in has expired or was already completed");
 	if (!pending.userId.equals(userId)) {
-		logger.warn({ state: state.slice(0, 8) }, "mcp_oauth_state_user_mismatch");
+		logger.warn(
+			{ state: state.slice(0, 8), connectorId: pending.connectorId.toString() },
+			"mcp_oauth_state_user_mismatch"
+		);
 		throw new OAuthUserMismatchError();
 	}
 	if (pending.sessionId !== sessionId) {

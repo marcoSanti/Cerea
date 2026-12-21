@@ -6,8 +6,8 @@
  * only carries the browser there and back, so **no token and no verifier ever reaches Cerea**.
  *
  * What Cerea keeps is a short-lived record keyed by the `state` the machine put in the
- * authorization URL: which person, in which session, for which device and server. The callback
- * accepts a state only from that person's session, once, within ten minutes, and only while the
+ * authorization URL: which person, for which device and server. The callback
+ * accepts a state only from that person (any of their sessions), once, within ten minutes, and only while the
  * person still owns the paired device. Anything else is refused before the machine is asked.
  */
 
@@ -147,7 +147,7 @@ export async function startLocalSignIn(options: {
  */
 export async function completeLocalSignIn(options: {
 	userId: ObjectId;
-	/** Kept for the signature and the log; not compared (see below). */
+	/** Unused; kept for callers. Not compared (see below). */
 	sessionId?: string;
 	state: string;
 	code: string;
