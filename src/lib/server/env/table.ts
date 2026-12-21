@@ -42,7 +42,12 @@ export function renderEnvTable(baseline: Record<string, BaselineEntry>): string 
 		for (const key of Object.keys(ENV_KEYS) as EnvKey[]) {
 			const spec: KeySpec = ENV_KEYS[key];
 			if (spec.area !== area) continue;
-			const b = baseline[key];
+			const b: BaselineEntry = baseline[key] ?? {
+				dotenv: null,
+				accessors: [],
+				compares: [],
+				files: [],
+			};
 			const dot = b.dotenv
 				? b.dotenv.state === "commented"
 					? "commented"
@@ -50,18 +55,26 @@ export function renderEnvTable(baseline: Record<string, BaselineEntry>): string 
 						? "empty"
 						: "`" + b.dotenv.value + "`"
 				: "absent";
-			const type =
-				CONVENTION[spec.kind] ??
-				(spec.kind === "enum" ? `enum (${(spec.values ?? []).join(", ")})` : spec.kind) +
-					(spec.parsedBy ? ` (parsed by ${spec.parsedBy})` : "");
+			const own = spec.parsedBy ? ` (parsed by ${spec.parsedBy}, not the schema)` : "";
+			// A key its module parses is described by that parser, not by the exact-match convention.
+			const type = spec.parsedBy
+				? (spec.kind === "enum"
+						? `enum (${(spec.values ?? []).join(", ")})`
+						: spec.kind === "raw"
+							? "raw string"
+							: (CONVENTION[spec.kind] ?? spec.kind)) + own
+				: (CONVENTION[spec.kind] ??
+					(spec.kind === "enum" ? `enum (${(spec.values ?? []).join(", ")})` : spec.kind));
+			// The stated default wins over the one a convention would derive.
 			const def =
-				spec.kind === "flag-on"
+				spec.defaultText ??
+				(spec.kind === "flag-on"
 					? "on"
 					: spec.kind === "flag-off"
 						? "off"
 						: spec.kind === "flag-tri"
 							? "undefined"
-							: (spec.defaultText ?? "empty");
+							: "empty");
 			const files = b.files.map((f) => f.replace(/^lib\/server\//, "")).join(", ");
 			out.push(
 				`| \`${key}\`${spec.public ? " (public)" : ""}${spec.savedOnly ? " (saved row only)" : ""} | ${cell(before(b))} | ${dot} | ${cell(type)} | ${spec.source} | ${cell(def)} | ${cell(files)} |`

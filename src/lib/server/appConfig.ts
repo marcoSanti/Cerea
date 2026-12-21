@@ -32,6 +32,9 @@ function raw(key: EnvKey): string | undefined {
 
 const view = {} as Record<string, unknown>;
 for (const key of Object.keys(ENV_KEYS) as EnvKey[]) {
+	// Saved-row-only keys are not offered here: reading them through env + overlay would be wrong.
+	// Read them with `config.getSaved`.
+	if (ENV_KEYS[key].savedOnly) continue;
 	Object.defineProperty(view, key, { enumerable: true, get: () => parseValue(key, raw(key)) });
 }
 

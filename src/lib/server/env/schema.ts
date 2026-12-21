@@ -42,7 +42,9 @@ export type Kind =
 	| "url"
 	| "enum"
 	| "number"
-	| "json";
+	| "json"
+	/** A value its own module parses (a flag with its own words, say): carried as the raw string, never compared exactly. */
+	| "raw";
 
 export interface KeySpec {
 	kind: Kind;
@@ -59,6 +61,14 @@ export interface KeySpec {
 	public?: true;
 	/** The module that parses this key's value itself, when the schema only declares it. */
 	parsedBy?: string;
+	/**
+	 * How the code that reads an `enum` normalises the value before comparing: `trim`, or `trim-lower`
+	 * (trim and lowercase). Unset means an exact comparison. Boot validation does the same, so it never
+	 * reports a value the site accepts.
+	 */
+	normalise?: "trim" | "trim-lower";
+	/** `number`: the site reads it with `parseInt`, so a leading whole number (`45min`) is accepted. */
+	readAsInt?: true;
 	/** The key is read only through the administrator's saved row (`getSaved`), never `config.X`. */
 	savedOnly?: true;
 }
@@ -89,6 +99,8 @@ const url = (area: string, doc: string, rest?: Partial<KeySpec>) =>
 	k("url", "config", area, doc, rest);
 const num = (area: string, doc: string, defaultText: string, rest?: Partial<KeySpec>) =>
 	k("number", "config", area, doc, { defaultText, ...rest });
+const rawFlag = (area: string, doc: string, rest?: Partial<KeySpec>) =>
+	k("raw", "config", area, doc, rest);
 const json = (area: string, doc: string, rest?: Partial<KeySpec>) =>
 	k("json", "config", area, doc, rest);
 const word = (area: string, doc: string, values: readonly string[], rest?: Partial<KeySpec>) =>
@@ -220,7 +232,7 @@ export const ENV_KEYS = {
 	),
 	ALTERNATIVE_REDIRECT_URLS: json(
 		AUTH,
-		"Further sign-in redirect URLs (read as given; a JSON list in `.env`).",
+		"Further sign-in redirect URLs: a JSON array of strings, each compared exactly (invalid JSON is an empty list, with a warning).",
 		{ defaultText: "empty" }
 	),
 	AUTOMATIC_LOGIN: off(AUTH, "Redirect to the sign-in page when nobody is signed in."),
@@ -280,6 +292,7 @@ export const ENV_KEYS = {
 	}),
 	CODE_MACHINE_FLOW: word(CODE, "How the machine signs in.", ["device", "loopback", "auto"], {
 		defaultText: "auto",
+		normalise: "trim-lower",
 	}),
 	CODE_GATEWAY_ORIGIN: url(CODE, "The gateway origin `galopin enroll` is told to use.", {
 		defaultText: "empty (the browser's own origin)",
@@ -310,6 +323,7 @@ export const ENV_KEYS = {
 		"env",
 		word(DB, "Where file bytes live.", ["gridfs", "s3"], {
 			defaultText: "gridfs",
+			normalise: "trim-lower",
 			parsedBy: "blobs/config.ts",
 		})
 	),
@@ -338,7 +352,7 @@ export const ENV_KEYS = {
 	),
 	CHAT_S3_FORCE_PATH_STYLE: only(
 		"env",
-		off(
+		rawFlag(
 			DB,
 			"Path-style S3 addressing. Accepts true/1/yes and false/0/no (case-insensitive); anything else stops the blob store at its parser.",
 			{ parsedBy: "blobs/config.ts", defaultText: "decided by the endpoint" }
@@ -350,7 +364,10 @@ export const ENV_KEYS = {
 	),
 	CHAT_S3_SSE: only(
 		"env",
-		word(DB, "Server-side encryption.", ["AES256", "aws:kms"], { parsedBy: "blobs/config.ts" })
+		word(DB, "Server-side encryption.", ["AES256", "aws:kms"], {
+			parsedBy: "blobs/config.ts",
+			normalise: "trim",
+		})
 	),
 	CHAT_S3_SSE_KMS_KEY_ID: only(
 		"env",
@@ -358,7 +375,7 @@ export const ENV_KEYS = {
 	),
 	CHAT_S3_CREATE_BUCKET: only(
 		"env",
-		off(
+		rawFlag(
 			DB,
 			"Create the bucket at start. Accepts true/1/yes and false/0/no; anything else stops the blob store at its parser.",
 			{ parsedBy: "blobs/config.ts", defaultText: "off" }
@@ -398,7 +415,7 @@ export const ENV_KEYS = {
 		CHAT,
 		"Where code runs. Anything else logs a warning and means browser.",
 		["browser", "server", "off"],
-		{ defaultText: "browser" }
+		{ defaultText: "browser", normalise: "trim-lower" }
 	),
 	CHAT_CODE_RUN_TIMEOUT_SECONDS: num(
 		CHAT,
@@ -462,7 +479,7 @@ export const ENV_KEYS = {
 		CHAT,
 		"How pages are fetched. Anything else means direct.",
 		["direct", "playwright", "pystino"],
-		{ defaultText: "direct" }
+		{ defaultText: "direct", normalise: "trim" }
 	),
 	PLAYWRIGHT_WS_ENDPOINT: str(CHAT, "The browser service websocket (fetching, slides, diagrams).", {
 		defaultText: "empty (off)",
@@ -477,16 +494,20 @@ export const ENV_KEYS = {
 		"Minutes a cached page is reused without a new download.",
 		"10 (max 1440)"
 	),
-	CHAT_TURN_MAX_MINUTES: num(CHAT, "Hard cap on one chat turn.", "30 (at least 1)"),
+	CHAT_TURN_MAX_MINUTES: num(CHAT, "Hard cap on one chat turn.", "30 (at least 1)", {
+		readAsInt: true,
+	}),
 	CHAT_STREAM_IDLE_TIMEOUT_MS: num(
 		CHAT,
 		"Longest silence inside a model stream.",
-		"300000 (at least 30000)"
+		"300000 (at least 30000)",
+		{ readAsInt: true }
 	),
 	CHAT_STREAM_TOOLCALL_IDLE_TIMEOUT_MS: num(
 		CHAT,
 		"Longest silence once a tool call has started.",
-		"1200000 (never below the base limit)"
+		"1200000 (never below the base limit)",
+		{ readAsInt: true }
 	),
 	AUTO_REVIEW_TIMEOUT_SECONDS: num(
 		CHAT,
@@ -622,6 +643,7 @@ export const ENV_KEYS = {
 		"env",
 		word(SANDBOX, "The server code sandbox.", ["off", "local", "remote"], {
 			defaultText: "off",
+			normalise: "trim-lower",
 			parsedBy: "sandbox/config.ts",
 		})
 	),
@@ -635,9 +657,9 @@ export const ENV_KEYS = {
 	),
 	SANDBOX_MANAGER_TLS_INSECURE: only(
 		"env",
-		off(
+		rawFlag(
 			SANDBOX,
-			"Skip TLS verification to the sandbox manager. Only true, false or empty are accepted; anything else is reported as a problem and the sandbox stays off.",
+			"Skip TLS verification to the sandbox manager. Exactly `true` turns it on; anything else keeps verification on (a typo is reported by the sandbox module).",
 			{ parsedBy: "sandbox/config.ts" }
 		)
 	),
@@ -645,6 +667,7 @@ export const ENV_KEYS = {
 		"env",
 		word(SANDBOX, "Cloud environments (hosted agent machines).", ["off", "local", "remote"], {
 			defaultText: "off",
+			normalise: "trim-lower",
 			parsedBy: "sandbox/cloudConfig.ts",
 		})
 	),
@@ -658,7 +681,7 @@ export const ENV_KEYS = {
 	),
 	CLOUD_MANAGER_TLS_INSECURE: only(
 		"env",
-		off(
+		rawFlag(
 			SANDBOX,
 			"Skip TLS verification to the cloud manager (same strict reading as the sandbox's).",
 			{ parsedBy: "sandbox/cloudConfig.ts" }
@@ -676,9 +699,13 @@ export const ENV_KEYS = {
 	),
 	SANDBOX_MACHINES_ENABLED: only(
 		"env",
-		off(SANDBOX, "Retired: only true is recognised, and it is reported as a problem.", {
-			parsedBy: "sandbox/cloudConfig.ts",
-		})
+		rawFlag(
+			SANDBOX,
+			"Retired: the value `true` (any case) is reported as a problem and leaves cloud environments off.",
+			{
+				parsedBy: "sandbox/cloudConfig.ts",
+			}
+		)
 	),
 	SANDBOX_MACHINES_PER_USER: only(
 		"env",
@@ -780,6 +807,9 @@ export type EnvKey = keyof typeof ENV_KEYS;
 /** Variables the code reads that are not application configuration (runtime, build or container). */
 export const NOT_CONFIGURATION: readonly string[] = [
 	"BASE_URL",
+	// Docker build variables in `.env`, read by the build and the adapter, not by application code.
+	"APP_BASE",
+	"BODY_SIZE_LIMIT",
 	"MODE",
 	"PORT",
 	"PUBLIC_VERSION",
@@ -796,7 +826,10 @@ export type ValueOf<K extends EnvKey> = (typeof ENV_KEYS)[K]["kind"] extends Fla
 		? boolean | undefined
 		: string;
 
-export type EnvConfig = { readonly [K in EnvKey]: ValueOf<K> };
+/** Keys read only through the administrator's saved row; `appConfig` does not offer them (a spec keeps this list equal to the `savedOnly` flags). */
+export type SavedOnlyKey = "CLOUD_ENVIRONMENTS_ENABLED";
+
+export type EnvConfig = { readonly [K in Exclude<EnvKey, SavedOnlyKey>]: ValueOf<K> };
 
 /**
  * The one boolean parser. Exact string comparison, as the call sites had it:
@@ -840,17 +873,30 @@ function wellFormed(spec: KeySpec): z.ZodType<string | undefined> {
 		case "flag-tri":
 			return optional(z.union([z.literal(""), z.literal("true"), z.literal("false")]));
 		case "enum": {
+			// Normalise exactly as the reading site does, so a value the site accepts is never reported.
 			const values = spec.values ?? [];
-			return optional(z.union([z.literal(""), ...values.map((v) => z.literal(v))] as never));
-		}
-		case "number":
+			const fold = (v: string) =>
+				spec.normalise === "trim-lower"
+					? v.trim().toLowerCase()
+					: spec.normalise === "trim"
+						? v.trim()
+						: v;
 			return optional(
 				z
 					.string()
-					.refine((v) => v.trim() === "" || Number.isFinite(Number(v.trim())), "not a number")
+					.refine((v) => fold(v) === "" || values.includes(fold(v)), "not a recognised value")
 			);
-		case "json":
-			return optional(z.string());
+		}
+		case "number":
+			return optional(
+				z.string().refine((v) => {
+					const t = v.trim();
+					if (t === "") return true;
+					// parseInt-read keys accept a leading whole number (`45min`).
+					if (spec.readAsInt) return /^[+-]?\d/.test(t);
+					return Number.isFinite(Number(t));
+				}, "not a number")
+			);
 		case "url":
 			return optional(
 				z.string().refine((v) => {
@@ -863,7 +909,10 @@ function wellFormed(spec: KeySpec): z.ZodType<string | undefined> {
 					}
 				}, "not a URL")
 			);
+		case "json":
+		case "raw":
 		default:
+			// Own parser or free-form: nothing to say here.
 			return optional(z.string());
 	}
 }
@@ -911,6 +960,7 @@ export function parseEnv(read: (key: EnvKey, spec: KeySpec) => string | undefine
 }
 
 function describeProblem(spec: KeySpec, zodMessage: string): string {
+	const see = spec.parsedBy ? `; see ${spec.parsedBy}` : "";
 	switch (spec.kind) {
 		case "flag-on":
 			return 'expects "true" or "false"; any value other than "false" is read as on';
@@ -919,9 +969,10 @@ function describeProblem(spec: KeySpec, zodMessage: string): string {
 		case "flag-tri":
 			return 'expects "true" or "false"; any value other than "true" is read as false';
 		case "enum":
-			return `is not one of ${(spec.values ?? []).join(", ")}; read as the default (${spec.defaultText ?? "unset"})`;
+			// What an unrecognised word does differs per site (a default, a warning or a refusal to start).
+			return `is not a recognised value (${(spec.values ?? []).join(", ")})${see}`;
 		case "number":
-			return `is not a number; read as the default (${spec.defaultText ?? "unset"})`;
+			return `is not a plain number; the code that reads it decides what that means${see}`;
 		default:
 			return zodMessage;
 	}

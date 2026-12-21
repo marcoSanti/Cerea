@@ -91,7 +91,7 @@ Generated from `src/lib/server/env/schema.ts` and the frozen pre-refactor invent
 | `AUTOMATIC_LOGIN` | `===true` | empty | boolean, on only if exactly "true" | config | off | hooks/handle.ts |
 | `COOKIE_NAME` | string / helper | `hf-chat` | string | config | hf-chat | auth.ts, hooks/handle.ts, sharing/publicHook.ts, routes/galopin/[file]/+server.ts, routes/logout/+server.ts |
 | `COOKIE_SAMESITE` | string / helper | empty | enum (lax, none, strict) | config | empty (lax) | auth.ts |
-| `COOKIE_SECURE` | `===true` | empty | tri-state: unset/empty, else exactly "true" | config | undefined | auth.ts |
+| `COOKIE_SECURE` | `===true` | empty | tri-state: unset/empty, else exactly "true" | config | empty (secure unless dev or ALLOW_INSECURE_COOKIES) | auth.ts |
 | `ALLOW_INSECURE_COOKIES` | `!==true` `===true` | `false` | boolean, on only if exactly "true" | config | off | auth.ts |
 | `ALLOW_IFRAME` | `===true` | `false` | boolean, on only if exactly "true" | config | off | auth.ts, hooks/handle.ts |
 | `COUPLE_SESSION_WITH_COOKIE_NAME` | string / helper | empty | string | config | empty (not coupled) | auth.ts |
@@ -133,18 +133,18 @@ Generated from `src/lib/server/env/schema.ts` and the frozen pre-refactor invent
 | `MONGODB_DIRECT_CONNECTION` | `===true` | `false` | boolean, on only if exactly "true" | config | off | database.ts |
 | `MONGO_STORAGE_PATH` | string / helper | empty | string | config | empty (a temporary directory) | database.ts |
 | `CHAT_PG_URL` | string / helper | commented | secret | env | empty (knowledge search off) | knowledge/db.ts |
-| `CHAT_BLOB_STORE` | string / helper | commented | enum (gridfs, s3) (parsed by blobs/config.ts) | env | gridfs | blobs/config.ts |
-| `CHAT_S3_ENDPOINT` | string / helper | commented | url (parsed by blobs/config.ts) | env | empty | blobs/config.ts |
-| `CHAT_S3_REGION` | string / helper | commented | string (parsed by blobs/config.ts) | env | us-east-1 with an endpoint, else required | blobs/config.ts |
-| `CHAT_S3_BUCKET` | string / helper | commented | string (parsed by blobs/config.ts) | env | empty | blobs/config.ts |
-| `CHAT_S3_ACCESS_KEY_ID` | string / helper | commented | secret (parsed by blobs/config.ts) | env | empty | blobs/config.ts |
-| `CHAT_S3_SECRET_ACCESS_KEY` | string / helper | commented | secret (parsed by blobs/config.ts) | env | empty | blobs/config.ts |
-| `CHAT_S3_FORCE_PATH_STYLE` | string / helper | commented | boolean, on only if exactly "true" | env | off | blobs/config.ts |
-| `CHAT_S3_PREFIX` | string / helper | commented | string (parsed by blobs/config.ts) | env | empty | blobs/config.ts |
-| `CHAT_S3_SSE` | string / helper | commented | enum (AES256, aws:kms) (parsed by blobs/config.ts) | env | empty | blobs/config.ts |
-| `CHAT_S3_SSE_KMS_KEY_ID` | string / helper | commented | string (parsed by blobs/config.ts) | env | empty | blobs/config.ts |
-| `CHAT_S3_CREATE_BUCKET` | string / helper | commented | boolean, on only if exactly "true" | env | off | blobs/config.ts |
-| `CHAT_FILE_RETENTION_DAYS` | string / helper | empty | number (parsed by execution/deliverables.ts) | config | 30 (not a whole number in range reads as the default) | execution/deliverables.ts |
+| `CHAT_BLOB_STORE` | string / helper | commented | enum (gridfs, s3) (parsed by blobs/config.ts, not the schema) | env | gridfs | blobs/config.ts |
+| `CHAT_S3_ENDPOINT` | string / helper | commented | url (parsed by blobs/config.ts, not the schema) | env | empty | blobs/config.ts |
+| `CHAT_S3_REGION` | string / helper | commented | string (parsed by blobs/config.ts, not the schema) | env | us-east-1 with an endpoint, else required | blobs/config.ts |
+| `CHAT_S3_BUCKET` | string / helper | commented | string (parsed by blobs/config.ts, not the schema) | env | empty | blobs/config.ts |
+| `CHAT_S3_ACCESS_KEY_ID` | string / helper | commented | secret (parsed by blobs/config.ts, not the schema) | env | empty | blobs/config.ts |
+| `CHAT_S3_SECRET_ACCESS_KEY` | string / helper | commented | secret (parsed by blobs/config.ts, not the schema) | env | empty | blobs/config.ts |
+| `CHAT_S3_FORCE_PATH_STYLE` | string / helper | commented | raw string (parsed by blobs/config.ts, not the schema) | env | decided by the endpoint | blobs/config.ts |
+| `CHAT_S3_PREFIX` | string / helper | commented | string (parsed by blobs/config.ts, not the schema) | env | empty | blobs/config.ts |
+| `CHAT_S3_SSE` | string / helper | commented | enum (AES256, aws:kms) (parsed by blobs/config.ts, not the schema) | env | empty | blobs/config.ts |
+| `CHAT_S3_SSE_KMS_KEY_ID` | string / helper | commented | string (parsed by blobs/config.ts, not the schema) | env | empty | blobs/config.ts |
+| `CHAT_S3_CREATE_BUCKET` | string / helper | commented | raw string (parsed by blobs/config.ts, not the schema) | env | off | blobs/config.ts |
+| `CHAT_FILE_RETENTION_DAYS` | string / helper | empty | number (parsed by execution/deliverables.ts, not the schema) | config | 30 (not a whole number in range reads as the default) | execution/deliverables.ts |
 
 ## Connectors (MCP)
 
@@ -201,17 +201,17 @@ Generated from `src/lib/server/env/schema.ts` and the frozen pre-refactor invent
 
 | Key | Before (compares) | `.env` | After: type | Source | Default when unset | Read in (before) |
 | --- | --- | --- | --- | --- | --- | --- |
-| `SANDBOX` | string / helper | empty | enum (off, local, remote) (parsed by sandbox/config.ts) | env | off | sandbox/boot.ts, sandbox/config.ts |
-| `SANDBOX_MANAGER_URL` | string / helper | empty | url (parsed by sandbox/config.ts) | env | empty | sandbox/boot.ts, sandbox/config.ts |
-| `SANDBOX_MANAGER_TOKEN` | string / helper | empty | secret (parsed by sandbox/config.ts) | env | empty | sandbox/boot.ts, sandbox/config.ts |
-| `SANDBOX_MANAGER_TLS_INSECURE` | string / helper | empty | boolean, on only if exactly "true" | env | off | sandbox/boot.ts, sandbox/config.ts |
-| `CLOUD_ENVIRONMENTS` | string / helper | empty | enum (off, local, remote) (parsed by sandbox/cloudConfig.ts) | env | off | sandbox/cloudBoot.ts, sandbox/cloudConfig.ts |
-| `CLOUD_MANAGER_URL` | string / helper | empty | url (parsed by sandbox/cloudConfig.ts) | env | empty | sandbox/cloudBoot.ts, sandbox/cloudConfig.ts |
-| `CLOUD_MANAGER_TOKEN` | string / helper | empty | secret (parsed by sandbox/cloudConfig.ts) | env | empty | sandbox/cloudBoot.ts, sandbox/cloudConfig.ts |
-| `CLOUD_MANAGER_TLS_INSECURE` | string / helper | empty | boolean, on only if exactly "true" | env | off | sandbox/cloudBoot.ts, sandbox/cloudConfig.ts |
+| `SANDBOX` | string / helper | empty | enum (off, local, remote) (parsed by sandbox/config.ts, not the schema) | env | off | sandbox/boot.ts, sandbox/config.ts |
+| `SANDBOX_MANAGER_URL` | string / helper | empty | url (parsed by sandbox/config.ts, not the schema) | env | empty | sandbox/boot.ts, sandbox/config.ts |
+| `SANDBOX_MANAGER_TOKEN` | string / helper | empty | secret (parsed by sandbox/config.ts, not the schema) | env | empty | sandbox/boot.ts, sandbox/config.ts |
+| `SANDBOX_MANAGER_TLS_INSECURE` | string / helper | empty | raw string (parsed by sandbox/config.ts, not the schema) | env | empty | sandbox/boot.ts, sandbox/config.ts |
+| `CLOUD_ENVIRONMENTS` | string / helper | empty | enum (off, local, remote) (parsed by sandbox/cloudConfig.ts, not the schema) | env | off | sandbox/cloudBoot.ts, sandbox/cloudConfig.ts |
+| `CLOUD_MANAGER_URL` | string / helper | empty | url (parsed by sandbox/cloudConfig.ts, not the schema) | env | empty | sandbox/cloudBoot.ts, sandbox/cloudConfig.ts |
+| `CLOUD_MANAGER_TOKEN` | string / helper | empty | secret (parsed by sandbox/cloudConfig.ts, not the schema) | env | empty | sandbox/cloudBoot.ts, sandbox/cloudConfig.ts |
+| `CLOUD_MANAGER_TLS_INSECURE` | string / helper | empty | raw string (parsed by sandbox/cloudConfig.ts, not the schema) | env | empty | sandbox/cloudBoot.ts, sandbox/cloudConfig.ts |
 | `CLOUD_ENV_CEREA_URL` | string / helper | empty | url | env | PUBLIC_ORIGIN | code/cloud/settings.ts |
 | `CLOUD_ENV_GATEWAY_URL` | string / helper | empty | url | env | CODE_GATEWAY_ORIGIN, then OPENAI_BASE_URL | code/cloud/settings.ts |
-| `SANDBOX_MACHINES_ENABLED` | string / helper | empty | boolean, on only if exactly "true" | env | off | sandbox/cloudBoot.ts, sandbox/cloudConfig.ts |
+| `SANDBOX_MACHINES_ENABLED` | string / helper | empty | raw string (parsed by sandbox/cloudConfig.ts, not the schema) | env | empty | sandbox/cloudBoot.ts, sandbox/cloudConfig.ts |
 | `SANDBOX_MACHINES_PER_USER` | string / helper | `3` | number | env | 3 | code/cloud/settings.ts |
 | `CLOUD_ENVIRONMENTS_ENABLED` (saved row only) | string / helper | absent | boolean, on unless exactly "false" | config | on | code/cloud/settings.ts |
 
