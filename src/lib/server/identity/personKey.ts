@@ -249,7 +249,8 @@ export async function userIdOfOwner(owner: OwnerKey): Promise<ObjectId | null> {
 				...(/^[0-9a-f]{24}$/.test(owner) ? [{ _id: new ObjectId(owner) }] : []),
 			],
 		},
-		{ projection: { _id: 1 } }
+		// Two accounts can share a gateway id mid-merge: the surviving one (no `mergedInto`) answers.
+		{ projection: { _id: 1 }, sort: { mergedInto: 1 } }
 	);
 	return user?._id ?? null;
 }

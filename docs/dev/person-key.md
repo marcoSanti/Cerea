@@ -30,6 +30,16 @@ with `setPersonKeyMigrationEnabledForTests`.
   `knowledgeDocuments.projectFile.addedByUserId` and `assistantAdded.userId`, with their merge
   entries. Names come from `usersByOwnerKey`; "mine" and "may manage" from `ownerKeysFor`
   (`mayManageFile` takes the viewer's keys);
+- `chatWakes` and `backgroundTasks` (every store read and write; the runner and the wake act as
+  `userIdOfOwner(row.userId)`);
+- `projects.userId` and `vectorStores.ownerId`: access, listing, creation, and the reach checks of
+  the knowledge service. A `Caller` carries `ownerKeys` (`ownedBy` compares a row with it);
+  `ownerCaller` builds the one that acts in an owner's name;
+- the `metadata.owner` of knowledge uploads: written as the person key, matched under either key
+  (as a string), with the `bucket:knowledgeBlobs` erase, merge and preview;
+- `sessions.userId`: written as the person key at sign-in; the request, the gateway check, the
+  terminal and the sign-in freshness checks resolve either key (`userIdOfOwner` prefers the
+  surviving account when two carry one gateway id);
 - the account **erase and merge** entries of all of the above in `userKeyedCollections.ts`
   (`ownerKeysFor`/`ownerMatch`; the tool-run entry calls `deleteToolRunsOfUser`, so the files go too),
   and their erasure-preview counts.
@@ -131,10 +141,10 @@ no user, the sweep keeps the copies instead of deleting them.
 
 **Do not flip `PERSON_KEY_MIGRATION_ENABLED` before the first item is done.**
 
-- **The rest of the retype to `PersonId` and the dual-key read/write paths.** Still `ObjectId` only,
-  in the plan's order: `chatWakes`, `backgroundTasks`, `projects`, `knowledgeDocuments`' store
-  owner (`vectorStores.ownerId`, and the `metadata.owner` of knowledge blobs), then every later entry of `personKeyPlan.ts`, including
-  `sessions` (the session cookie must keep working), `settings` and `codeDevices` writes. A link's
+- **The rest of the retype to `PersonId` and the dual-key read/write paths.** Still `ObjectId` only:
+  every other entry of `personKeyPlan.ts` not listed under "State of the change", among them
+  `customModels`, `skills`, `memories`, the connector collections, `codeDevices` writes, the cloud,
+  relay and schedule collections, `settings`, the live-inference rows and the retired ones. A link's
   public view and the conversation-side share code still resolve the owner as a Cerea user id
   (`userIdOfOwner`: the gateway outcome caches are keyed by it). The orphan sweeps were searched
   for comparisons of an owner with `users._id`: none is left beyond `sweepOrphanToolRuns`, which

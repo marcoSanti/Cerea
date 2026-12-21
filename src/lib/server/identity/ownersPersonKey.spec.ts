@@ -19,6 +19,7 @@ const { USER_KEYED_COLLECTIONS } = await import("./userKeyedCollections");
 const tasks = await import("#lib/server/backgroundTasks/store.ts");
 const projects = await import("#lib/server/projects.ts");
 const knowledge = await import("#lib/server/knowledge/service.ts");
+const { findUser } = await import("#lib/server/auth.ts");
 
 const entryFor = (name: string) => {
 	const entry = USER_KEYED_COLLECTIONS.find((e) => e.name === name);
@@ -69,6 +70,7 @@ afterEach(async () => {
 		"chatWakes",
 		"projects",
 		"vectorStores",
+		"sessions",
 	] as const)
 		await dbm.collections[c].deleteMany({});
 });
@@ -209,5 +211,38 @@ describe("projects and knowledge under two keys", () => {
 		expect(await dbm.collections.projects.countDocuments({ userId: "gw-b" })).toBe(1);
 		expect(await dbm.collections.vectorStores.countDocuments({ ownerId: "gw-b" })).toBe(1);
 		expect(await dbm.collections.blobStore.count("files", { "metadata.owner": "gw-b" })).toBe(1);
+	});
+});
+
+describe("sign-in sessions under two keys", () => {
+	const seedSession = async (userId: ObjectId | string) => {
+		const sessionId = new ObjectId().toString();
+		await dbm.collections.sessions.insertOne({
+			_id: new ObjectId(),
+			sessionId,
+			userId,
+			createdAt: new Date(),
+			updatedAt: new Date(),
+			expiresAt: new Date(Date.now() + 60_000),
+		} as never);
+		return sessionId;
+	};
+	const url = new URL("http://localhost/");
+
+	it("signs in the same user from either key, and never another one", async () => {
+		for (const key of [a._id, a.gatewayUserId]) {
+			const found = await findUser(await seedSession(key), undefined, url);
+			expect(found.user?._id).toStrictEqual(a._id);
+		}
+		expect((await findUser(await seedSession("gw-nobody"), undefined, url)).user).toBeNull();
+	});
+
+	it("erases both keys, and drops both of a merged account's, leaving the other user's", async () => {
+		const entry = entryFor("sessions");
+		for (const key of [a._id, a.gatewayUserId, b._id, b.gatewayUserId]) await seedSession(key);
+		expect(await entry.count?.(a._id, { conversationIds: [] })).toBe(2);
+		expect(await entry.merge(a._id, b._id)).toBe(2);
+		expect(await entry.erase(b._id, { conversationIds: [] })).toBe(2);
+		expect(await dbm.collections.sessions.countDocuments({})).toBe(0);
 	});
 });

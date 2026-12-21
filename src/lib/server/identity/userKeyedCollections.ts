@@ -1113,8 +1113,9 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		mergeRule: "delete-stray",
 		eraseRule: "by-owner",
 		ownerField: "userId",
-		merge: (stray) => deleteStrayRows(collections.sessions, "userId", stray),
-		erase: (userId) => eraseByField(collections.sessions, "userId", userId),
+		merge: (stray) => deleteStrayRowsOwned(collections.sessions, "userId", stray),
+		erase: (userId) => eraseByOwnerKeys(collections.sessions, "userId", userId),
+		count: (userId) => countByOwnerKeys(collections.sessions, "userId", userId),
 	},
 	// Live-inference bookkeeping (ADR 0093 review: not exempt — several hold
 	// user content: generationEvents.event is the streamed output,
