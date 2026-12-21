@@ -368,17 +368,6 @@ async function eraseBucketMatching(filter: Record<string, unknown>): Promise<num
 	return deleted;
 }
 
-/**
- * `settings`: the merge keeps the target's row and deletes the stray's
- * (§7.2) rather than reassigning — there is exactly one settings row per
- * account, so "reassign" would mean overwriting whichever account already
- * had one.
- */
-async function mergeSettings(stray: ObjectId): Promise<number> {
-	const { deletedCount } = await collections.settings.deleteMany({ userId: stray });
-	return deletedCount;
-}
-
 /** `sessions`, `messageEvents`, `mcpOauthPending`: the stray's rows are
  * deleted outright — a session, a rate-limit bookkeeping row, or an
  * in-flight OAuth handshake isn't content the merge would need to carry
@@ -1104,8 +1093,10 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		mergeRule: "keep-target-delete-stray",
 		eraseRule: "by-owner",
 		ownerField: "userId",
-		merge: (stray) => mergeSettings(stray),
-		erase: (userId) => eraseByField(collections.settings, "userId", userId),
+		// There is one settings row per account, so the target's stays and the stray's goes.
+		merge: (stray) => deleteStrayRowsOwned(collections.settings, "userId", stray),
+		erase: (userId) => eraseByOwnerKeys(collections.settings, "userId", userId),
+		count: (userId) => countByOwnerKeys(collections.settings, "userId", userId),
 	},
 	{
 		name: "sessions",

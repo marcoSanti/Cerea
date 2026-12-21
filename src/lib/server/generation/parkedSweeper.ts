@@ -42,6 +42,7 @@ import { resumeParkedToolCall } from "#lib/server/mcp/resumeElicitation.ts";
 import { compressUpdatesForStorage } from "./compressUpdates";
 import { deferDelayMs, liveProducerCount, otherParkedRows, roundBlocker } from "./roundJoin";
 import { appConfig } from "#lib/server/appConfig.ts";
+import { findSettings } from "#lib/server/settingsStore.ts";
 
 const SWEEP_BATCH = 5;
 /** A row this many attempts deep is not going to resume; stop burning turns on it. */
@@ -199,7 +200,7 @@ async function rebuildIdentity(park: ParkedCall) {
 
 	const token = session?.oauth?.token;
 	const tokenExpired = Boolean(token?.expiresAt && token.expiresAt.getTime() <= Date.now());
-	const settings = await collections.settings.findOne(
+	const settings = await findSettings(
 		park.userId ? { userId: park.userId } : { sessionId: park.sessionId ?? "" }
 	);
 

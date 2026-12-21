@@ -25,6 +25,7 @@ import { removeByEndpoint, listSubscriptions } from "./store";
 import { vapidKeys } from "./vapid";
 import { sendWebPush, type PushFetch, type PushUrgency, type SendOutcome } from "./webpush";
 import { appConfig } from "#lib/server/appConfig.ts";
+import { findSettings } from "#lib/server/settingsStore.ts";
 
 export interface PushMessage {
 	title: string;
@@ -206,10 +207,7 @@ export async function notifyUser(
 ): Promise<NotifyResult> {
 	try {
 		if (!vapidKeys()) return { ...NOTHING, skipped: "off" };
-		const settings = await collections.settings.findOne(
-			{ userId },
-			{ projection: { pushEvents: 1 } }
-		);
+		const settings = await findSettings({ userId }, { projection: { pushEvents: 1 } });
 		if (!pushEventEnabled(settings?.pushEvents, event)) {
 			return { ...NOTHING, skipped: "event-disabled" };
 		}

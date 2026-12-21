@@ -66,6 +66,7 @@ import { isV4Uuid } from "#lib/utils/tree/isV4Uuid.ts";
 import { messageIdHasTurnRecords } from "#lib/server/generation/turnRecords.ts";
 import { applyConversationSettings, saveGeneratedTitle } from "#lib/server/conversationSettings.ts";
 import { userDocumentReader } from "#lib/server/files/userReader.ts";
+import { findSettings } from "#lib/server/settingsStore.ts";
 
 // How long a stop marker is protected from the pre-flight cleanup of a new
 // generation. A marker younger than this may still be awaiting observation by
@@ -821,7 +822,7 @@ export async function POST({ request, locals, params, getClientAddress }) {
 
 			try {
 				// Fetch user settings once for all overrides and billing org
-				const userSettings = await collections.settings.findOne(authCondition(locals));
+				const userSettings = await findSettings(authCondition(locals));
 
 				// Add billing organization to locals for the endpoint to use
 				locals.billingOrganization = userSettings?.billingOrganization;
