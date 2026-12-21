@@ -16,7 +16,7 @@
  */
 
 import { randomUUID } from "#lib/utils/randomUuid.ts";
-import { config } from "#lib/server/config.ts";
+import { appConfig } from "#lib/server/appConfig.ts";
 import { logger } from "#lib/server/logger.ts";
 import { onExit } from "#lib/server/exitHandler.ts";
 import { createValkeyTransport } from "./valkeyTransport";
@@ -148,7 +148,7 @@ let instance: Bus | undefined;
 /** The process's bus: connects when `CHAT_VALKEY_URL` is set, in-process otherwise. */
 export function getBus(): Bus {
 	if (!instance) {
-		const url = config.CHAT_VALKEY_URL;
+		const url = appConfig.CHAT_VALKEY_URL;
 		let transport: Transport | null = null;
 		if (url) {
 			try {
