@@ -358,6 +358,7 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 	}
 	defer auditLog.Close()
 	mc.AttachAudit(auditLog)
+	mc.AttachTransfer(cereaOrigin, machineID, nil)
 	mc.AttachReportState(stateDir)
 	mc.AttachActivity(stateDir)
 	if err := mc.AttachBrowserStage(stateDir); err != nil {
@@ -618,7 +619,7 @@ func buildHello(back backend.Backend, pol policy.Policy) link.Hello {
 	h.Machine = link.MachineInfo{Mode: "agent", Capabilities: map[string]bool{
 		// fileWrite: this build implements files.write; whether the owner
 		// allows it is the policy's fileWrite, reported separately.
-		"files": true, "fileSearch": true, "fileWatch": true, "fileWrite": true, "git": true, "fileUpload": true, "fileDownload": true, "fileDelete": true, "folderDownload": true, "browserStage": true, "terminal": terminal.Supported,
+		"files": true, "fileSearch": true, "fileWatch": true, "fileWrite": true, "git": true, "fileUpload": true, "fileDownload": true, "fileDelete": true, "fileTransfer": true, "folderDownload": true, "browserStage": true, "terminal": terminal.Supported,
 		// Delegate profiles (PROTOCOL.md §6): the profiles.list/set ops, with
 		// the agent tools they are for.
 		"delegateProfiles": caps.AgentTools && pol.AgentToolsAllowed(),

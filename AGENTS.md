@@ -561,6 +561,7 @@ a `GridFSBucket`, touch `files.files`/`files.chunks`/`codeOutputs.*`, or build a
 client elsewhere: `blobs/seam.spec.ts` fails the build.
 
 Full reference: [docs/dev/file-storage.md](docs/dev/file-storage.md).
+Content-addressed blobs, the file registry and the transfer tickets (ADR 0152): the last section of the same page.
 
 ### Office previews
 

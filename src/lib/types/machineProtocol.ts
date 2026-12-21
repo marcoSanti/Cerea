@@ -168,6 +168,9 @@ export interface Machine {
 		/** `files.delete` works (§9.3): removes one regular file against its revision (the change
 		 * review's revert of a file the agent created). Absent: an older galopin. */
 		fileDelete?: boolean;
+		/** `files.push` / `files.pull` work (§9.3, ADR 0152): a file moves to or from Cerea over HTTPS
+		 * with a ticket, not as base64 on the link. Absent: an older galopin keeps the old ops. */
+		fileTransfer?: boolean;
 		/** `files.zip.*` work (§9.3): a folder as a streamed zip. */
 		folderDownload?: boolean;
 		terminal?: boolean;
@@ -873,6 +876,8 @@ export const OP_NAMES = [
 	"files.zip.read",
 	"files.zip.abort",
 	"files.download",
+	"files.push",
+	"files.pull",
 	"session.setEffort",
 	"session.unrevert",
 	"backend.modes",
@@ -1001,6 +1006,8 @@ export function opDeadlineMs(op: OpName): number {
 	if (op === "machine.upgrade") return 60_000;
 	// A search runs 5 s machine-side (§9.3); Cerea gives it 10 s.
 	if (op === "files.find" || op === "files.grep") return 10_000;
+	// A transfer streams up to 50 MiB over HTTPS to Cerea's origin (§9.3, ADR 0152).
+	if (op === "files.push" || op === "files.pull") return 300_000;
 	// A commit runs the repository's hooks, which galopin stops after 120 s (§9.3).
 	if (op === "git.commit") return 130_000;
 	if (op === "coord.read" || op === "coord.send" || op === "coord.spawn") return 20_000;

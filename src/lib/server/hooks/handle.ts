@@ -33,6 +33,8 @@ import {
 } from "#lib/server/euroOffice/hook.ts";
 import { appConfig } from "#lib/server/appConfig.ts";
 
+import { handleTransfer, isTransferRoute } from "#lib/server/transfer/hook.ts";
+
 type HandleInput = Parameters<Handle>[0];
 
 function getClientAddressSafe(event: RequestEvent): string | undefined {
@@ -252,6 +254,11 @@ export async function handleRequest({ event, resolve }: HandleInput): Promise<Re
 			// cookie either way, before the login wall. Each checks its own signed link and the server's JWT.
 			if (isDocumentServerRoute(event.route.id)) {
 				return handleDocumentServer(event, resolve);
+			}
+
+			// The transfer endpoint (ADR 0152): a machine with a ticket, no session, before the wall.
+			if (isTransferRoute(event.route.id)) {
+				return handleTransfer(event, resolve);
 			}
 
 			function errorResponse(status: number, message: string) {
