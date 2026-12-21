@@ -49,7 +49,7 @@ function normalizeIssuer(raw: string): string {
  * list (`codeDevices.ts`) can flag `enrolledIssuer` drift against the exact
  * same value, rather than a second resolution that could silently diverge. */
 export function machineIssuer(): string {
-	const configured = config.CODE_MACHINE_ISSUER?.trim() || config.OPENID_PROVIDER_URL?.trim();
+	const configured = config.CODE_MACHINE_ISSUER?.trim() || appConfig.OPENID_PROVIDER_URL?.trim();
 	if (!configured) {
 		throw new Error("No OIDC issuer is configured (CODE_MACHINE_ISSUER or OPENID_PROVIDER_URL).");
 	}
@@ -126,8 +126,8 @@ async function jwksFor(issuer: string): Promise<ReturnType<typeof createRemoteJW
 	}
 	const backchannel = machineBackchannel(
 		issuer,
-		config.OPENID_PROVIDER_URL,
-		config.OPENID_INTERNAL_URL
+		appConfig.OPENID_PROVIDER_URL,
+		appConfig.OPENID_INTERNAL_URL
 	);
 	const discoveryUrl = `${backchannel?.base ?? issuer}/.well-known/openid-configuration`;
 	// Bounded (R1): a slow or hung IdP must fail the handshake, not hold it open.

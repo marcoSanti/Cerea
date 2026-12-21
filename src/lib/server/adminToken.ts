@@ -3,12 +3,13 @@ import type { Session } from "#lib/types/Session.ts";
 import { logger } from "./logger";
 import { v4 } from "uuid";
 import JSON5 from "json5";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 /** Same test as `loginEnabled` in auth.ts, without importing it (auth.ts imports this module). */
 function openIdConfigured(): boolean {
-	if (config.OPENID_CLIENT_ID) return true;
+	if (appConfig.OPENID_CLIENT_ID) return true;
 	try {
-		const parsed = JSON5.parse(config.OPENID_CONFIG || "{}");
+		const parsed = JSON5.parse(appConfig.OPENID_CONFIG || "{}");
 		return !!parsed?.CLIENT_ID;
 	} catch {
 		// An unparseable OPENID_CONFIG: fail closed, treat OpenID as configured.
@@ -17,13 +18,13 @@ function openIdConfigured(): boolean {
 }
 
 class AdminTokenManager {
-	private token = config.ADMIN_TOKEN || v4();
+	private token = appConfig.ADMIN_TOKEN || v4();
 	// contains all session ids that are currently admin sessions
 	private adminSessions: Array<Session["sessionId"]> = [];
 
 	public get enabled() {
 		// Off whenever OpenID is configured, whatever the flag says.
-		return config.ADMIN_CLI_LOGIN === "true" && !openIdConfigured();
+		return appConfig.ADMIN_CLI_LOGIN && !openIdConfigured();
 	}
 	public isAdmin(sessionId: Session["sessionId"]) {
 		if (!this.enabled) return false;
@@ -35,7 +36,7 @@ class AdminTokenManager {
 		if (token === this.token) {
 			logger.info(`[ADMIN] Token validated`);
 			this.adminSessions.push(sessionId);
-			this.token = config.ADMIN_TOKEN || v4();
+			this.token = appConfig.ADMIN_TOKEN || v4();
 			return true;
 		}
 
@@ -48,7 +49,7 @@ class AdminTokenManager {
 
 	public displayToken() {
 		// if admin token is set, don't display it
-		if (!this.enabled || config.ADMIN_TOKEN) return;
+		if (!this.enabled || appConfig.ADMIN_TOKEN) return;
 
 		let port = process.env.PORT
 			? parseInt(process.env.PORT)

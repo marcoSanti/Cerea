@@ -23,6 +23,7 @@ import {
 	isGatewayPreset,
 	resolveGatewayLogin,
 } from "#lib/server/identity/gatewayLogin.ts";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 // What counts as an email address here mirrors the issuer's own rule
 // (the gateway's LocalLoginRequest): exactly one "@" with a non-empty
@@ -212,7 +213,7 @@ export async function updateUser(params: {
 				issuer,
 				email,
 				emailVerified: (userData as Record<string, unknown>).email_verified,
-				migrateFrom: config.CHAT_MIGRATE_ISSUER_FROM,
+				migrateFrom: appConfig.CHAT_MIGRATE_ISSUER_FROM,
 			});
 		} catch (err) {
 			if (err instanceof IssuerMismatchError) error(403, err.message);

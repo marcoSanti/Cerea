@@ -8,6 +8,7 @@ import { OIDConfig } from "#lib/server/auth.ts";
 import { machineClientId, machineFlow } from "#lib/server/code/machineAuth.ts";
 import { config } from "#lib/server/config.ts";
 import { galopinOrigin, serveGalopinFile } from "#lib/server/galopinDist.ts";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 export const GET: RequestHandler = async ({ params, url, request }) => {
 	const result = await serveGalopinFile(params.file ?? "", {
@@ -15,7 +16,7 @@ export const GET: RequestHandler = async ({ params, url, request }) => {
 		issuer: OIDConfig.PROVIDER_URL,
 		clientId: machineClientId(),
 		flow: machineFlow(),
-		sessionCookie: config.COOKIE_NAME,
+		sessionCookie: appConfig.COOKIE_NAME,
 		// The same fallback the Pair dialog uses: the chat's own origin serves the gateway.
 		gateway: config.CODE_GATEWAY_ORIGIN?.trim() || galopinOrigin(url.origin, ""),
 		ifNoneMatch: request.headers.get("if-none-match"),
