@@ -18,6 +18,9 @@
  */
 import { ObjectId } from "mongodb";
 
+import { ownerKey } from "#lib/server/blobs/contentAddressed.ts";
+import { deviceOwnerKeys, userIdOfOwner } from "#lib/server/identity/personKey.ts";
+import type { OwnerKey } from "#lib/types/OwnerKey.ts";
 import { collections } from "#lib/server/database.ts";
 import { logger } from "#lib/server/logger.ts";
 import { OpError } from "#lib/types/machineProtocol.ts";
@@ -36,10 +39,15 @@ export const MISSING_DAYS = 7;
 const MISSING_MS = MISSING_DAYS * 24 * 60 * 60 * 1000;
 
 /** True while the machine's row exists and is not revoked; the sweep deletes the copies of any other. */
-export async function deviceIsUsable(userId: ObjectId, deviceId: string): Promise<boolean> {
+export async function deviceIsUsable(userId: OwnerKey, deviceId: string): Promise<boolean> {
 	if (!ObjectId.isValid(deviceId)) return false;
+	// `codeDevices` writes are not retyped: a machine's row stays keyed by `users._id`, while the
+	// registry row may carry the person key. Look under every key of the owner and the user id
+	// behind it. An owner no user has (a key this deployment cannot resolve) is not proof that the
+	// machine is gone: keep the copies, so a person key never makes the sweep delete a live user's.
+	if (typeof userId === "string" && !(await userIdOfOwner(userId))) return true;
 	const row = await collections.codeDevices.findOne(
-		{ _id: new ObjectId(deviceId), userId },
+		{ _id: new ObjectId(deviceId), userId: { $in: await deviceOwnerKeys(userId) } as never },
 		{ projection: { status: 1 } }
 	);
 	return row !== null && row.status !== "revoked";
@@ -54,7 +62,7 @@ export interface SweepLink {
 export interface SweepWorld {
 	isOnline(deviceId: string): boolean;
 	/** False when the machine's row is gone or revoked: its copies are deleted, whatever the sessions. */
-	deviceExists(userId: ObjectId, deviceId: string): Promise<boolean>;
+	deviceExists(userId: OwnerKey, deviceId: string): Promise<boolean>;
 	link(deviceId: string): SweepLink;
 }
 
@@ -78,7 +86,7 @@ export async function sweepAgentSessions(
 	const scopes = await listAgentScopes();
 	await pruneScopeMissing(scopes);
 	for (const row of scopes) {
-		const key = `${row.userId.toHexString()}:${row.deviceId}`;
+		const key = `${ownerKey(row.userId)}:${row.deviceId}`;
 		byDevice.set(key, [...(byDevice.get(key) ?? []), row]);
 	}
 	for (const rows of byDevice.values()) {

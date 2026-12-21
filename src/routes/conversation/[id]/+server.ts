@@ -5,6 +5,7 @@ import { usageEnabled } from "#lib/server/usage/enabled.ts";
 import { gatewayCurrency } from "#lib/server/usage/pystinoProvider.ts";
 import { effectiveReasoningEffort } from "#lib/server/reasoningEffort.ts";
 import { authCondition } from "#lib/server/auth.ts";
+import { ownerCondition } from "#lib/server/identity/ownerCondition.ts";
 import { collections } from "#lib/server/database.ts";
 import { validModelIdSchema } from "#lib/server/models.ts";
 import { isSelectableCatalogueId, modelsFor } from "#lib/server/visibleModels.ts";
@@ -88,7 +89,7 @@ export async function POST({ request, locals, params, getClientAddress }) {
 	// check if the user has access to the conversation
 	let conv = await collections.conversations.findOne({
 		_id: convId,
-		...authCondition(locals),
+		...ownerCondition(locals),
 	});
 
 	if (conv && !conv.rootMessageId) {
@@ -113,7 +114,7 @@ export async function POST({ request, locals, params, getClientAddress }) {
 		// its single findOne.
 		conv = await collections.conversations.findOne({
 			_id: convId,
-			...authCondition(locals),
+			...ownerCondition(locals),
 		});
 	}
 
@@ -291,7 +292,7 @@ export async function POST({ request, locals, params, getClientAddress }) {
 	const model = (
 		await resolveConversationModel(
 			conv.model,
-			conversationOwnerFilter(conv),
+			await conversationOwnerFilter(conv),
 			await modelsFor(locals, conv.model)
 		)
 	)?.model;
@@ -1133,7 +1134,7 @@ export async function DELETE({ locals, params }) {
 
 	const conv = await collections.conversations.findOne({
 		_id: convId,
-		...authCondition(locals),
+		...ownerCondition(locals),
 	});
 
 	if (!conv) {
@@ -1170,7 +1171,7 @@ export async function PATCH({ request, locals, params }) {
 
 	const conv = await collections.conversations.findOne({
 		_id: convId,
-		...authCondition(locals),
+		...ownerCondition(locals),
 	});
 
 	if (!conv) {
@@ -1180,7 +1181,7 @@ export async function PATCH({ request, locals, params }) {
 	if (
 		values.model !== undefined &&
 		values.model !== conv.model &&
-		!(await isSelectableModel(values.model, conversationOwnerFilter(conv), (id) =>
+		!(await isSelectableModel(values.model, await conversationOwnerFilter(conv), (id) =>
 			isSelectableCatalogueId(locals, id, (i) => validModelIdSchema.safeParse(i).success)
 		))
 	) {

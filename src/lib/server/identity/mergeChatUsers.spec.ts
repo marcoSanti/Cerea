@@ -144,7 +144,8 @@ describe("mergeChatUsers (ADR 0093 §7.2)", () => {
 		);
 
 		expect(
-			(await collections.conversations.findOne({ _id: strayConv }))?.userId?.equals(target)
+			(await collections.conversations.findOne({ _id: strayConv }))?.userId?.toString() ===
+				target.toString()
 		).toBe(true);
 		expect(
 			(await collections.projects.findOne({ _id: strayProject }))?.userId?.equals(target)

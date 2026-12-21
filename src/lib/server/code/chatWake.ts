@@ -30,8 +30,16 @@
  */
 
 import { ObjectId } from "mongodb";
+import type { OwnerKey } from "#lib/types/OwnerKey.ts";
 import { collections } from "#lib/server/database.ts";
 import { logger } from "#lib/server/logger.ts";
+import {
+	ownerFilterValue,
+	ownerKeysFor,
+	ownerMatch,
+	ownerToStore,
+	personKeyMigrationEnabled,
+} from "#lib/server/identity/personKey.ts";
 import { claim, every, giveUp, keepAlive, lease, type JobFields } from "#lib/server/jobs/index.ts";
 import { codeAgentsEnabled } from "#lib/server/codeEnabled.ts";
 import { schedulesEnabled } from "#lib/server/schedules/limits.ts";
@@ -112,7 +120,7 @@ function rowAvailable(row: Pick<ChatWake, "sessions" | "tasks">): boolean {
 // -- remember ----------------------------------------------------------------------------------
 
 export async function rememberChat(
-	userId: ObjectId,
+	userId: OwnerKey,
 	input: {
 		deviceId: string;
 		sessionId: string;
@@ -125,22 +133,48 @@ export async function rememberChat(
 ): Promise<void> {
 	const now = new Date();
 	try {
-		await collections.agentSessionChats.updateOne(
-			{ userId, deviceId: input.deviceId, sessionId: input.sessionId },
-			{
-				// The latest prompt's chat is the one picked up.
-				$set: { conversationId: input.conversationId, updatedAt: now },
-				// The name the chat knew the session by; a rename on the machine (the agent's own words) never gets in.
-				$setOnInsert: {
-					workspaceId: input.workspaceId,
-					title: input.title,
-					machine: input.machine,
-					workspace: input.workspace,
-					createdAt: now,
+		// A person whose rows may sit under two keys matches both and takes the person key by being
+		// written (ADR 0161); with the re-key off the owner is kept as given and never re-keyed.
+		const keys = await ownerKeysFor(userId);
+		const rekey = personKeyMigrationEnabled();
+		const owner = await ownerToStore(userId);
+		const where = { deviceId: input.deviceId, sessionId: input.sessionId };
+		// The latest prompt's chat is the one picked up.
+		const touch = { conversationId: input.conversationId, updatedAt: now };
+		if (rekey) {
+			// Prefer the row already under the person key: re-keying an old-key row beside it would
+			// raise E11000 on the unique (owner, device, session).
+			const mine = await collections.agentSessionChats.updateOne(
+				{ userId: owner, ...where },
+				{ $set: touch }
+			);
+			if (mine.matchedCount > 0) return;
+		}
+		const upsert = () =>
+			collections.agentSessionChats.updateOne(
+				{ userId: ownerMatch(keys), ...where },
+				{
+					$set: { ...touch, ...(rekey ? { userId: owner } : {}) },
+					// The name the chat knew the session by; a rename on the machine (the agent's own words) never gets in.
+					$setOnInsert: {
+						...(rekey ? {} : { userId: owner }),
+						workspaceId: input.workspaceId,
+						title: input.title,
+						machine: input.machine,
+						workspace: input.workspace,
+						createdAt: now,
+					},
 				},
-			},
-			{ upsert: true }
-		);
+				{ upsert: true }
+			);
+		try {
+			await upsert();
+		} catch (err) {
+			if ((err as { code?: number })?.code !== 11000) throw err;
+			// A row under the person key appeared (or the old-key one would collide with it): fold
+			// into that one.
+			await collections.agentSessionChats.updateOne({ userId: owner, ...where }, { $set: touch });
+		}
 	} catch (err) {
 		// A wake that cannot be remembered must not fail the session the user asked for.
 		logger.warn({ err: String(err) }, "chat_wake_remember_failed");
@@ -239,10 +273,14 @@ export async function onAgentSessionEnded(
 ): Promise<boolean> {
 	if (!wakesAvailable()) return false;
 	if (await skippedForTest(userId)) return false;
-	const remembered = await collections.agentSessionChats.findOne({ userId, deviceId, sessionId });
+	const remembered = await collections.agentSessionChats.findOne({
+		userId: await ownerFilterValue(userId),
+		deviceId,
+		sessionId,
+	});
 	if (!remembered) return false;
 	const conversation = await collections.conversations.findOne(
-		{ _id: remembered.conversationId, userId },
+		{ _id: remembered.conversationId, userId: await ownerFilterValue(userId) },
 		{ projection: { _id: 1 } }
 	);
 	if (!conversation) return false;
@@ -278,7 +316,7 @@ export async function onBackgroundTaskEnded(
 	if (!schedulesEnabled() || !backgroundTasksEnabled()) return false;
 	if (await skippedForTest(task.userId)) return false;
 	const conversation = await collections.conversations.findOne(
-		{ _id: task.conversationId, userId: task.userId },
+		{ _id: task.conversationId, userId: await ownerFilterValue(task.userId) },
 		{ projection: { _id: 1 } }
 	);
 	if (!conversation) return false;
@@ -604,7 +642,7 @@ async function processWake(row: ChatWake, now: Date, owner: string): Promise<voi
 	const user = await collections.users.findOne({ _id: userId });
 	const hasTasks = (row.tasks?.length ?? 0) > 0;
 	const conv = await collections.conversations.findOne(
-		{ _id: conversationId, userId },
+		{ _id: conversationId, userId: await ownerFilterValue(userId) },
 		{
 			projection: hasTasks
 				? { title: 1, "messages.id": 1, "messages.children": 1 }

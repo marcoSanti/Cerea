@@ -1,6 +1,6 @@
 import { error, type RequestHandler } from "@sveltejs/kit";
 import { collections } from "#lib/server/database.ts";
-import { authCondition } from "#lib/server/auth.ts";
+import { ownerCondition } from "#lib/server/identity/ownerCondition.ts";
 import yazl from "yazl";
 import { downloadFile } from "#lib/server/files/downloadFile.ts";
 import mimeTypes from "mime-types";
@@ -49,7 +49,7 @@ export const GET: RequestHandler = async ({ locals }) => {
 
 	const promises = [
 		collections.conversations
-			.find({ ...authCondition(locals) })
+			.find({ ...ownerCondition(locals) })
 			.toArray()
 			.then(async (conversations) => {
 				const formattedConversations = await Promise.all(

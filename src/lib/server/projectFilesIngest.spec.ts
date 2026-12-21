@@ -251,7 +251,7 @@ describe.skipIf(!TEST_DATABASE_URL)("project files, with the real pipeline", () 
 		const [row] = await files.listProjectFileRows(await fresh());
 		expect(row.status).toBe("ready");
 		expect(row.projectFile).toMatchObject({ origin: "assistant", pinned: false });
-		expect(row.projectFile?.addedByUserId.equals(memberId)).toBe(true);
+		expect(row.projectFile?.addedByUserId.toString()).toBe(memberId.toString());
 		expect(embedMock.mock.calls[0][0]).toBe("member-token");
 		// Another member's chat finds it, as the project, with nothing pinned.
 		const context = (await ask(await fresh(), memberId, "when does the ferry to Elba leave")) ?? "";

@@ -16,6 +16,7 @@
  * **Who removes.** The base's own rule: its owner. Since only the owner is ever written as, that
  * is also the member whose chat it was.
  */
+import { writeOwnerKey } from "#lib/server/identity/personKey.ts";
 import { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
 import { withoutMemoryBases } from "#lib/server/knowledge/memoryBases.ts";
@@ -159,13 +160,13 @@ export async function addKnowledgeFile(options: {
 			{
 				$set: {
 					assistantAdded: {
-						userId: base.ownerId,
+						userId: await writeOwnerKey(base.ownerId),
 						...(options.conversationId ? { conversationId: options.conversationId } : {}),
 					},
 				},
 			}
 		);
-		return { ...row, assistantAdded: { userId: base.ownerId } };
+		return { ...row, assistantAdded: { userId: await writeOwnerKey(base.ownerId) } };
 	} catch (err) {
 		if (err instanceof KnowledgeError) throw new KnowledgeFileError(err.message, err.status);
 		throw err;
