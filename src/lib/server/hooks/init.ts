@@ -1,6 +1,6 @@
 import { config, ready } from "#lib/server/config.ts";
 import { logger } from "#lib/server/logger.ts";
-import { validateConfigAtBoot } from "#lib/server/appConfig.ts";
+import { appConfig, validateConfigAtBoot } from "#lib/server/appConfig.ts";
 import { registerMachineUpgrade } from "#lib/server/code/machineServer.ts";
 import { startMachineRevalidationLoop } from "#lib/server/code/machines.ts";
 import { startRelaySweepLoop } from "#lib/server/code/relay/tickets.ts";
@@ -90,7 +90,7 @@ export async function initServer(): Promise<void> {
 	// The reviewer's save-time test: the admin route refuses an untested change once this is set.
 	registerReviewTester(makeReviewTester());
 
-	if (config.METRICS_ENABLED === "true") {
+	if (appConfig.METRICS_ENABLED) {
 		MetricsServer.getInstance();
 	}
 

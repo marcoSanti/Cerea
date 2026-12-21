@@ -1,5 +1,4 @@
 /**
-import { appConfig } from "#lib/server/appConfig.ts";
  * Seeded admin skill definitions (Phase 1, ADR 0072).
  *
  * Read-only shared definitions shaped like an `McpConnector` of scope
@@ -16,6 +15,8 @@ import { appConfig } from "#lib/server/appConfig.ts";
  * stdlib-Python-or-nothing, out of scope by architecture (multi-tenant
  * box, no server isolation), not by omission.
  */
+
+import { appConfig } from "#lib/server/appConfig.ts";
 
 export const ADMIN_SKILL_CSV_SHAPING = `---
 name: csv-shaping

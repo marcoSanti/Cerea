@@ -9,7 +9,7 @@ import {
 import { declaredAudio } from "#lib/server/files/audioAttachment.ts";
 import { recorderAllowed } from "#lib/server/dictation.ts";
 import { error, json } from "@sveltejs/kit";
-import { config } from "#lib/server/config.ts";
+import { appConfig } from "#lib/server/appConfig.ts";
 import { getApiToken } from "#lib/server/apiToken.ts";
 import { billToHeader } from "#lib/server/billTo.ts";
 import { logger } from "#lib/server/logger.ts";
@@ -72,7 +72,7 @@ export async function POST({ request, locals }) {
 	}
 
 	warnLegacyTranscription();
-	const transcriptionModel = config.get("TRANSCRIPTION_MODEL");
+	const transcriptionModel = appConfig.TRANSCRIPTION_MODEL;
 	const baseUrl = transcriptionBaseUrl() as string;
 
 	try {

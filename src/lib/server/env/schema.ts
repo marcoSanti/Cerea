@@ -63,18 +63,18 @@ export interface KeySpec {
 	savedOnly?: true;
 }
 
-const k = (
-	kind: Kind,
+const k = <K extends Kind>(
+	kind: K,
 	source: Source,
 	area: string,
 	doc: string,
 	rest: Partial<KeySpec> = {}
-): KeySpec => ({
+): KeySpec & { kind: K } => ({
+	...rest,
 	kind,
 	source,
 	area,
 	doc,
-	...rest,
 });
 
 const on = (area: string, doc: string, rest?: Partial<KeySpec>) =>
@@ -93,7 +93,7 @@ const json = (area: string, doc: string, rest?: Partial<KeySpec>) =>
 	k("json", "config", area, doc, rest);
 const word = (area: string, doc: string, values: readonly string[], rest?: Partial<KeySpec>) =>
 	k("enum", "config", area, doc, { values, ...rest });
-const only = (source: Source, spec: KeySpec): KeySpec => ({ ...spec, source });
+const only = <S extends KeySpec>(source: Source, spec: S): S => ({ ...spec, source });
 
 const MODELS = "Models and gateway";
 const AUTH = "Sign-in and sessions";

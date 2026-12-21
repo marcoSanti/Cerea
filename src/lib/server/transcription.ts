@@ -19,7 +19,6 @@
 
 import { isQuotaError } from "#lib/server/gatewayErrors.ts";
 import { createHash } from "node:crypto";
-import { config } from "#lib/server/config.ts";
 import { collections } from "#lib/server/database.ts";
 import { gateway, GatewayCallFailed, GatewayTimeout } from "#lib/server/gatewayServer.ts";
 import { logger } from "#lib/server/logger.ts";
@@ -37,7 +36,7 @@ const TRANSCRIPTION_TIMEOUT_MS = 180_000;
 
 /** The deprecated direct endpoint's base URL, or undefined. */
 export function transcriptionBaseUrl(): string | undefined {
-	const base = String(config.get("TRANSCRIPTION_BASE_URL") ?? "")
+	const base = String(appConfig.TRANSCRIPTION_BASE_URL ?? "")
 		.trim()
 		.replace(/\/+$/, "");
 	return base || undefined;
@@ -45,7 +44,7 @@ export function transcriptionBaseUrl(): string | undefined {
 
 /** Whether the deprecated `TRANSCRIPTION_MODEL` + `TRANSCRIPTION_BASE_URL` pair is set. */
 export function legacyTranscriptionConfigured(): boolean {
-	return Boolean(config.get("TRANSCRIPTION_MODEL")) && transcriptionBaseUrl() !== undefined;
+	return Boolean(appConfig.TRANSCRIPTION_MODEL) && transcriptionBaseUrl() !== undefined;
 }
 
 let warnedLegacy = false;
