@@ -1,5 +1,6 @@
 import { base } from "#lib/utils/base.ts";
 import { config } from "#lib/server/config.ts";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 /**
  * Where share links live (ADR 0120). Two shapes, chosen by the operator:
@@ -14,7 +15,7 @@ import { config } from "#lib/server/config.ts";
  * prefix (the kit's Caddy does) rewrites it.
  */
 export function shareOrigin(): string | undefined {
-	const value = (config.ARTIFACT_SHARE_ORIGIN ?? "").trim().replace(/\/+$/, "");
+	const value = (appConfig.ARTIFACT_SHARE_ORIGIN ?? "").trim().replace(/\/+$/, "");
 	if (!value) return undefined;
 	try {
 		const url = new URL(value);
@@ -32,7 +33,7 @@ export function shareHost(): string | undefined {
 
 /** The path prefix the app serves links at, on its own origin: `<base>/s` unless the operator publishes another. */
 export function sharePath(): string {
-	const raw = (config.ARTIFACT_SHARE_PATH ?? "").trim().replace(/\/+$/, "");
+	const raw = (appConfig.ARTIFACT_SHARE_PATH ?? "").trim().replace(/\/+$/, "");
 	if (!raw) return `${base}/s`;
 	return raw.startsWith("/") ? raw : `/${raw}`;
 }
