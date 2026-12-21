@@ -353,7 +353,14 @@ export interface ArtifactVersion {
 		path: string;
 		state?: "gone" | "changed" | "error";
 		notLoaded?: string[];
+		/** No copy of the file is kept in Cerea (past a cap): it opens from the computer. */
+		notKept?: true;
 	};
+	/**
+	 * The name of the computer whose agent made this version, on a version Cerea kept a copy of
+	 * (ADR 0150 item 3): the panel's history says "Agent on <computer>".
+	 */
+	agentOn?: string;
 }
 
 export interface Artifact {

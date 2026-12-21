@@ -319,6 +319,9 @@ async function revokeAndClose(state: ConnectionState, reason: string): Promise<v
 			logger.warn({ err, deviceId: state.deviceId }, "machine link: failed to revoke device row")
 		);
 	closeConnection(state, 4403, "this account is no longer active");
+	// Its transfer tickets stop working now (ADR 0152). The files kept for its sessions are not
+	// deleted here, since a revoked machine is not a removed one: they go when the owner unpairs
+	// or removes the machine, or with the daily agent-session sweep (which treats a revoked row as removed).
 	void revokeDeviceTickets(state.deviceId).catch(() => undefined);
 }
 
@@ -655,7 +658,9 @@ export class MachineLink {
 	}): Promise<Record<string, never>> {
 		return this.call("workspace.archive", args);
 	}
-	sessionList(args: { workspaceId?: string } = {}): Promise<{ sessions: Session[] }> {
+	sessionList(
+		args: { workspaceId?: string } = {}
+	): Promise<{ sessions: Session[]; complete?: boolean }> {
 		return this.call("session.list", args);
 	}
 	sessionGet(args: { sessionId: string }): Promise<{ session: Session }> {

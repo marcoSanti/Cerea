@@ -13,7 +13,21 @@ import {
 	PageFileTooLarge,
 	type PageFileReader,
 } from "#lib/utils/pageBundle.ts";
-import type { PresentedLive } from "#lib/utils/presentedArtifacts.ts";
+import {
+	copyKey,
+	type PresentedCopies,
+	type PresentedCopyText,
+	type PresentedLive,
+} from "#lib/utils/presentedArtifacts.ts";
+import {
+	agentVersionUrl,
+	copyAgentFile,
+	listAgentArtifacts,
+	pruneAgentArtifact,
+	type AgentArtifact,
+	type NotKeptReason,
+} from "#lib/utils/agentArtifactsApi.ts";
+import { callIdsOf, copyClassOf, isPageKind } from "#lib/utils/agentCopy.ts";
 import {
 	artifactKindOfPresented,
 	PRESENTED_TEXT_MAX,
@@ -63,8 +77,23 @@ function limiter(n: number) {
  */
 export class PresentedFilesStore {
 	live = $state<Record<string, PresentedLive | undefined>>({});
+	/** What Cerea kept of the shown files, by path (ADR 0150 item 3), and the computer's name. */
+	copies = $state<Record<string, AgentArtifact | undefined>>({});
+	machine = $state("");
+	/** A copy's text (and a page's preview) once read back from Cerea, by `copyKey`. */
+	texts = $state<Record<string, PresentedCopyText | undefined>>({});
+	/** A shown file the session could not keep, by path: the copy was past a cap. */
+	notKept = $state<Record<string, { callId: string; reason: NotKeptReason } | undefined>>({});
 	#deviceId: string;
 	#workspaceId: string;
+	#sessionId: string | undefined;
+	#copiesLoaded: Promise<void> | undefined;
+	#copying = new Map<string, Promise<void>>();
+	/** Shows the server refused (404): not asked again for the page's life. */
+	#refused = new Set<string>();
+	#reading = new Map<string, Promise<void>>();
+	/** The files a page loaded the last time it was bundled from the computer, by path. */
+	#sources = new Map<string, string[]>();
 	#seen = new Map<string, string>(); // path -> revision last looked up for
 	#inflight = new Map<string, Promise<void>>();
 	/** A page's own text as read, so bundling it again reads only the files it names. */
@@ -73,13 +102,161 @@ export class PresentedFilesStore {
 	#assets = new Map<string, { revision: string; bytes: Uint8Array }>();
 	#assetBytes = 0;
 
-	constructor(deviceId: string, workspaceId: string) {
+	constructor(deviceId: string, workspaceId: string, sessionId?: string) {
 		this.#deviceId = deviceId;
 		this.#workspaceId = workspaceId;
+		this.#sessionId = sessionId;
+	}
+
+	/** What the cards and the registry need of the copies. */
+	get kept(): PresentedCopies {
+		return {
+			machine: this.machine,
+			copies: this.copies,
+			texts: this.texts,
+			notKept: this.notKept,
+		};
+	}
+
+	/** Read the session's copies from Cerea (once): they are there with the computer offline. */
+	loadCopies(): Promise<void> {
+		const session = this.#sessionId;
+		if (!session) return Promise.resolve();
+		this.#copiesLoaded ??= listAgentArtifacts(this.#deviceId, session).then(
+			(found) => {
+				if (typeof found?.machine === "string") this.machine = found.machine;
+				if (!Array.isArray(found?.artifacts)) return;
+				for (const artifact of found.artifacts) this.copies[artifact.path] = artifact;
+			},
+			() => undefined
+		);
+		return this.#copiesLoaded;
+	}
+
+	/** Whether a shown file is one Cerea keeps a copy of (the server decides again). */
+	copyable(p: PresentedFile): boolean {
+		return this.#sessionId !== undefined && copyClassOf(p.path, p.kind) !== null;
+	}
+
+	/**
+	 * The user opened this file's card or panel: keep a copy in Cerea if there is none for this show
+	 * yet (ADR 0150 item 3). Never at show time. A file the session cannot keep (past a cap) is
+	 * remembered, so the card can say it opens from the computer; a computer that cannot be reached
+	 * is no failure, the next open tries again.
+	 */
+	async openCopy(p: PresentedFile): Promise<void> {
+		const session = this.#sessionId;
+		if (!session || !this.copyable(p)) return;
+		await this.loadCopies();
+		const have = this.copies[p.path];
+		if (have?.versions.some((v) => callIdsOf(v).includes(p.callId))) return;
+		const state = this.live[p.path]?.state;
+		if (state === "gone" || state === "error") return;
+		// The server refused this show (404): it will say so again, and each time costs it machine ops.
+		if (this.#refused.has(p.callId)) return;
+		// Keyed by the show, not the path: opening a second show of the same file is its own copy.
+		const pending = this.#copying.get(p.callId);
+		if (pending) return pending;
+		const run = (async () => {
+			const sources = this.#sources.get(p.path);
+			const answer = await copyAgentFile({
+				device: this.#deviceId,
+				workspaceId: this.#workspaceId,
+				sessionId: session,
+				path: p.path,
+				callId: p.callId,
+				...(isPageKind(p.path, p.kind) && sources?.length ? { sources } : {}),
+			}).catch(() => undefined);
+			if (!answer) return;
+			if (answer.copied) {
+				this.copies[p.path] = answer.artifact;
+				delete this.notKept[p.path];
+			} else if (answer.reason === "refused") {
+				this.#refused.add(p.callId);
+			} else if (answer.reason === "cap" || answer.reason === "too_large") {
+				this.notKept[p.path] = { callId: p.callId, reason: answer.reason };
+			}
+		})().finally(() => this.#copying.delete(p.callId));
+		this.#copying.set(p.callId, run);
+		return run;
+	}
+
+	/**
+	 * Read a copied version back from Cerea: its text and, for a page, the preview bundled from the
+	 * files kept with it (the copy is never the inlined document). Opens with the computer offline.
+	 */
+	async readCopy(p: PresentedFile, sha256: string): Promise<void> {
+		const artifact = this.copies[p.path];
+		const version = artifact?.versions.find((v) => v.sha256 === sha256);
+		if (!artifact || !version) return;
+		const key = copyKey(artifact.id, sha256);
+		if (this.texts[key]) return;
+		const pending = this.#reading.get(key);
+		if (pending) return pending;
+		const run = (async () => {
+			try {
+				const buffer = await fetchWithinCap(
+					agentVersionUrl(artifact.id, sha256),
+					PRESENTED_TEXT_MAX
+				);
+				const text = new TextDecoder("utf-8").decode(buffer);
+				const isPage = p.kind === "html" || (p.kind === "slides" && isHtmlDeck(text));
+				if (!isPage) {
+					this.texts[key] = { text };
+					return;
+				}
+				this.texts[key] = { text };
+				const kept = new Map((version.files ?? []).map((f) => [f.relPath, f.size]));
+				const abort = new AbortController();
+				const timer = setTimeout(() => abort.abort(), PAGE_BUNDLE_MS);
+				try {
+					const bundle = await bundlePage(
+						text,
+						p.path,
+						async (path, remaining) => {
+							const size = kept.get(path);
+							if (size === undefined) throw new CodeApiError("not kept", 404);
+							if (size > remaining) throw new PageFileTooLarge();
+							return new Uint8Array(
+								await fetchWithinCap(
+									agentVersionUrl(artifact.id, sha256, path),
+									remaining,
+									abort.signal
+								)
+							);
+						},
+						{ deck: p.kind === "slides" }
+					);
+					this.texts[key] = { text, previewHtml: bundle.html, notLoaded: bundle.notLoaded };
+				} catch {
+					// Not bundling is no reason to lose the page: it previews as it is.
+					this.texts[key] = { text, previewHtml: text };
+				} finally {
+					clearTimeout(timer);
+					abort.abort();
+				}
+			} catch {
+				this.texts[key] = { text: "", failed: true };
+			}
+		})().finally(() => this.#reading.delete(key));
+		this.#reading.set(key, run);
+		return run;
+	}
+
+	/** "Delete older versions": keep the latest, drop the rest, then read the session's copies again. */
+	async deleteOlder(path: string): Promise<{ deleted: number; keptShared: number }> {
+		const artifact = this.copies[path];
+		if (!artifact) return { deleted: 0, keptShared: 0 };
+		const { deleted, keptShared, kept } = await pruneAgentArtifact(artifact.id);
+		// Keep exactly what the server kept.
+		const left = artifact.versions.filter((v) => kept.includes(v.sha256));
+		this.copies[path] = left.length ? { ...artifact, versions: left } : undefined;
+		return { deleted, keptShared: keptShared ?? 0 };
 	}
 
 	/** Look up what a transcript names: one stat per distinct path, text for the most recent. */
 	async sync(shown: PresentedFile[]): Promise<void> {
+		void this.loadCopies();
 		const latest = new Map<string, PresentedFile>();
 		for (const p of shown) latest.set(p.path, p);
 		const paths = [...latest.values()];
@@ -183,6 +360,7 @@ export class PresentedFilesStore {
 				// What is fetched ahead, and its limit, belong to this call alone; the signal ends
 				// every download of it when the bundle is done or its time is up.
 				const warm = new Map<string, Promise<Uint8Array>>();
+				const readPaths: string[] = [];
 				const run = limiter(FETCH_CONCURRENCY);
 				const abort = new AbortController();
 				const timer = setTimeout(() => abort.abort(), PAGE_BUNDLE_MS);
@@ -190,7 +368,7 @@ export class PresentedFilesStore {
 					const bundle = await bundlePage(
 						text as string,
 						p.path,
-						this.#pageReader(warm, abort.signal),
+						this.#pageReader(warm, abort.signal, readPaths),
 						{
 							deck: p.kind === "slides",
 							prefetch: (paths) => this.#warmUp(paths, warm, run, abort.signal),
@@ -198,6 +376,7 @@ export class PresentedFilesStore {
 					);
 					previewHtml = bundle.html;
 					notLoaded = bundle.notLoaded;
+					this.#sources.set(key, readPaths);
 				} catch {
 					// Not bundling is no reason to lose the page: it previews as it is.
 					previewHtml = text;
@@ -261,7 +440,11 @@ export class PresentedFilesStore {
 	 * the workspace, no bigger than the room the page has left. The computer's own policy and
 	 * deny list answer for what it refuses (the read throws, and the page says it did not load).
 	 */
-	#pageReader(warm: Map<string, Promise<Uint8Array>>, signal: AbortSignal): PageFileReader {
+	#pageReader(
+		warm: Map<string, Promise<Uint8Array>>,
+		signal: AbortSignal,
+		readPaths: string[]
+	): PageFileReader {
 		return async (path, remaining) => {
 			const ahead = warm.get(path);
 			let bytes: Uint8Array | undefined;
@@ -274,6 +457,7 @@ export class PresentedFilesStore {
 			}
 			bytes ??= await this.#asset(path, remaining, signal);
 			if (bytes.length > remaining) throw new PageFileTooLarge();
+			readPaths.push(path);
 			return bytes;
 		};
 	}
@@ -341,7 +525,12 @@ export class PresentedFilesStore {
 
 	/** The file's bytes, for Download and an inline image: `files.download` through the chat. */
 	async bytes(path: string): Promise<Uint8Array<ArrayBuffer>> {
-		const res = await fetch(this.#downloadUrl(path));
+		// The copy when there is one (ADR 0150 item 3): it is there with the computer offline.
+		const copy = this.copies[path];
+		const latest = copy?.versions.at(-1);
+		const res = await fetch(
+			copy && latest ? agentVersionUrl(copy.id, latest.sha256) : this.#downloadUrl(path)
+		);
 		if (!res.ok) throw new CodeApiError(await res.text(), res.status);
 		return new Uint8Array(await res.arrayBuffer());
 	}

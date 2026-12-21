@@ -165,6 +165,8 @@ export interface PresentedFile {
 	size: number;
 	/** `files.read`'s revision of the file as shown. */
 	revision: string;
+	/** The machine's id of the assistant message the call is in: Cerea's copy keeps one version per turn (ADR 0150 item 3). */
+	turn?: string;
 }
 
 /** Kinds the chat's artifact card and panel show, by the chat's own kind. */
@@ -233,7 +235,9 @@ export function presentedName(p: Pick<PresentedFile, "path" | "title">): string 
 }
 
 /** Every file shown in a transcript, in order (a call shown twice is listed twice). */
-export function presentedFilesOf(messages: { updates?: MessageUpdate[] }[]): PresentedFile[] {
+export function presentedFilesOf(
+	messages: { id?: string; machineMessageId?: string; updates?: MessageUpdate[] }[]
+): PresentedFile[] {
 	const out: PresentedFile[] = [];
 	for (const message of messages) {
 		for (const update of message.updates ?? []) {
@@ -244,7 +248,9 @@ export function presentedFilesOf(messages: { updates?: MessageUpdate[] }[]): Pre
 					(output as { presented?: unknown }).presented,
 					update.uuid
 				);
-				if (found) out.push(found);
+				// The machine's own message id when it said one: it is the same after a reload.
+				const turn = message.machineMessageId ?? message.id;
+				if (found) out.push(turn ? { ...found, turn } : found);
 			}
 		}
 	}

@@ -89,6 +89,11 @@ export interface BundleOptions {
 	 * are still assigned in document order by the reads that follow.
 	 */
 	prefetch?: (paths: string[]) => void;
+	/**
+	 * Parses markup into a document. The browser's `DOMParser` by default; the server (share links
+	 * of an agent's page, ADR 0150 item 3) passes linkedom's, so the one bundler serves both.
+	 */
+	parse?: (html: string) => Document;
 }
 
 const MIME: Record<string, string> = {
@@ -265,11 +270,13 @@ class Bundler {
 	}
 
 	async run(html: string): Promise<PageBundle> {
-		let doc = new DOMParser().parseFromString(html, "text/html");
+		const parse =
+			this.options.parse ?? ((text: string) => new DOMParser().parseFromString(text, "text/html"));
+		let doc = parse(html);
 		if (doc.querySelector("noscript")) {
 			// The frame runs scripts, so a noscript block never shows. The parser has scripting off
 			// and would read one in the head as body content, so it goes before parsing.
-			doc = new DOMParser().parseFromString(stripNoscript(html), "text/html");
+			doc = parse(stripNoscript(html));
 			this.#changed = true;
 		}
 		this.options.prefetch?.(this.#named(doc));
@@ -694,10 +701,14 @@ function stripNoscript(html: string): string {
 function serialize(doc: Document): string {
 	let out = "";
 	for (const node of Array.from(doc.childNodes)) {
-		if (node.nodeType === Node.DOCUMENT_TYPE_NODE)
-			out += new XMLSerializer().serializeToString(node);
-		else if (node.nodeType === Node.COMMENT_NODE) out += `<!--${(node as Comment).data}-->`;
-		else if (node.nodeType === Node.ELEMENT_NODE) out += (node as Element).outerHTML;
+		// Node types by number, so this needs no `Node` global (the server has none).
+		if (node.nodeType === 10) {
+			const type = node as DocumentType;
+			out += `<!DOCTYPE ${type.name}${type.publicId ? ` PUBLIC "${type.publicId}"` : ""}${
+				type.systemId ? `${type.publicId ? "" : " SYSTEM"} "${type.systemId}"` : ""
+			}>`;
+		} else if (node.nodeType === 8) out += `<!--${(node as Comment).data}-->`;
+		else if (node.nodeType === 1) out += (node as Element).outerHTML;
 	}
 	return out;
 }

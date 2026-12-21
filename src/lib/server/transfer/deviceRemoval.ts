@@ -5,9 +5,11 @@ import { deleteDeviceScopes } from "./fileRegistry";
 import { revokeDeviceTickets } from "./tickets";
 
 /**
- * A machine was unpaired, removed or revoked (ADR 0152): its transfer tickets stop working now
- * and the files kept for its sessions are deleted with their blobs. Runs behind the response, so a
- * failure is logged, never surfaced; the sweep collects whatever a failure leaves.
+ * A machine was unpaired or removed (ADR 0152): its transfer tickets stop working now and the
+ * files kept for its sessions are deleted with their blobs. Runs behind the response, so a failure
+ * is logged, never surfaced; the daily agent-session sweep deletes the files of any machine whose
+ * row is gone or revoked, so a failure here (or a revoked machine, which only loses its tickets
+ * at once) is collected there.
  */
 export async function onDeviceRemoved(userId: ObjectId, deviceId: string): Promise<void> {
 	await revokeDeviceTickets(deviceId).catch((err) =>

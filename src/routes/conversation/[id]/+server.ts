@@ -1003,26 +1003,58 @@ export async function POST({ request, locals, params, getClientAddress }) {
 				});
 			}
 
-			// CAS: misses when a park moved the state on mid-run, and the parked
-			// state (waiting / awaiting_input) stands — nothing is emitted.
-			const endedUpdate = await turnEnded(turnKey, {
-				failed: hasError,
-				...(hasError ? { error: "The turn ended on an error." } : {}),
-			});
-			if (endedUpdate) await update(endedUpdate);
-
 			// An overtaken run (a newer generation took the turn over while this one
 			// was finishing a slow call) must not write its stale snapshot over the
 			// newer producer's message: that left a message whose lifecycle the
 			// turn state contradicted, and every client re-attached to it forever.
-			const overtaken = (await writer.isSuperseded()) || (await turnHeldByAnother(turnKey));
-			if (overtaken) {
-				logger.warn(
-					{ conversationId: conversationKey, messageId: messageToWriteTo.id },
-					"[generation] run overtaken by a newer producer; not persisting its snapshot"
-				);
-			} else {
-				await persistConversation(true);
+			let saveFailed = false;
+			try {
+				const overtaken = (await writer.isSuperseded()) || (await turnHeldByAnother(turnKey));
+				if (overtaken) {
+					logger.warn(
+						{ conversationId: conversationKey, messageId: messageToWriteTo.id },
+						"[generation] run overtaken by a newer producer; not persisting its snapshot"
+					);
+				} else {
+					// Content first: whoever sees the turn end must find the answer already saved.
+					try {
+						await persistConversation(true);
+					} catch (err) {
+						// The turn must not end done without its answer saved: it ends failed.
+						saveFailed = true;
+						logger.error(
+							{ err, conversationId: conversationKey, messageId: messageToWriteTo.id },
+							"[generation] saving the finished turn failed"
+						);
+					}
+				}
+
+				// CAS: misses when a park moved the state on mid-run, and the parked
+				// state (waiting / awaiting_input) stands — nothing is emitted.
+				const endedUpdate = await turnEnded(turnKey, {
+					failed: hasError || saveFailed,
+					...(hasError
+						? { error: "The turn ended on an error." }
+						: saveFailed
+							? { error: "The answer could not be saved." }
+							: {}),
+				});
+				if (endedUpdate) {
+					await update(endedUpdate);
+					// Re-stamps the message with the end it now carries (and materializedSeq).
+					if (!overtaken) {
+						await persistConversation(true).catch((err) =>
+							logger.error(
+								{ err, conversationId: conversationKey },
+								"[generation] re-saving the end failed"
+							)
+						);
+					}
+				}
+			} finally {
+				await writer.finish({
+					status: hasError || saveFailed ? "error" : abortedByUser ? "interrupted" : "completed",
+				});
 			}
 
 			// The project's memory, written after the answer is already on its
@@ -1032,7 +1064,7 @@ export async function POST({ request, locals, params, getClientAddress }) {
 			// would be latency spent on something nobody is waiting for.
 			// `indexConversation` swallows and logs its own failures, so there
 			// is nothing here to catch beyond a rejected promise.
-			if (conv.projectId && !hasError) {
+			if (conv.projectId && !hasError && !saveFailed) {
 				void (async () => {
 					const project = await collections.projects.findOne({ _id: conv.projectId });
 					if (!project) return;
@@ -1048,9 +1080,6 @@ export async function POST({ request, locals, params, getClientAddress }) {
 				);
 			}
 
-			await writer.finish({
-				status: hasError ? "error" : abortedByUser ? "interrupted" : "completed",
-			});
 			// The gateway's settled cost covers sub-agents too; the stream's sum does not.
 			settleTurnCost({
 				conversationId: convId,
