@@ -29,6 +29,7 @@ import { collections } from "#lib/server/database.ts";
 import { onExit } from "#lib/server/exitHandler.ts";
 import { knowledgeEnabled } from "#lib/server/knowledgeEnabled.ts";
 import { logger } from "#lib/server/logger.ts";
+import { sweepTransfer } from "#lib/server/transfer/fileRegistry.ts";
 import { sweepOrphanAttachments } from "#lib/server/files/orphanAttachments.ts";
 import { CONVERSATION_SOURCE_PREFIX, deleteDerived } from "./deleteDerived";
 import { ensureSchema, fromUuid, toUuid, withClient } from "./db";
@@ -232,6 +233,14 @@ export async function sweepKnowledgeOrphans(now = new Date()): Promise<SweepCoun
 			},
 		],
 	];
+	parts.push([
+		"transfer",
+		async () => {
+			// ADR 0152: unreferenced content-addressed blobs, expired tickets and their staged chunks.
+			const swept = await sweepTransfer(now);
+			logger.info(swept, "transfer_sweep");
+		},
+	]);
 	for (const [name, run] of parts) {
 		try {
 			await run();

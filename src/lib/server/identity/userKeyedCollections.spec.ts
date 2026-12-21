@@ -64,6 +64,10 @@ const ALL_COLLECTIONS: Record<string, boolean> = {
 	scheduleCounts: true, // the per-user schedule cap counter, _id is the user; rebuilt on merge, dropped with the schedules
 	scheduleRuns: true, // one row per occurrence considered: the record of what a schedule did
 	agentSessionChats: true, // which chat started or last prompted a coding-agent session (ADR 0106); owner-keyed, merged and erased with the account
+	fileRegistry: true, // ADR 0152: kept files by owner, scope and path; merged with folding, erased with the owner's content-addressed blobs
+	fileScopeUsage: true, // ADR 0152: a session's copy counters (the caller's caps); owner-keyed, dropped on merge, erased with the account
+	transferTickets: true, // ADR 0152: short-lived transfer tickets and staged-upload state; owner-keyed, deleted on merge, erased with the account
+	transferChunks: true, // ADR 0152: staged bytes of an open upload; owner-keyed, deleted on merge, erased with the account
 	backgroundTasks: true, // a chat's background sub-agents and their threads (ADR 0143); owner-keyed, merged and erased with the account
 	chatWakes: true, // the queue of chat pick-ups after an agent session ends; owner-keyed, merged and erased with the account
 	scheduleGrants: true, // a person's background OIDC grant for scheduled chats; owner-keyed, dropped on merge, revoked and erased with the account
@@ -88,6 +92,7 @@ const ALL_COLLECTIONS: Record<string, boolean> = {
 	artifactEditors: true, // conversation-keyed, short-lived (TTL)
 	webFetchCache: true, // text web_fetch extracted; userId and conversationId
 	migrationResults: false,
+	personKeyMigration: false, // the person-key re-key's own progress record (ADR 0161), not user content
 	semaphores: false,
 	config: false,
 	erasures: false, // the erasure bookkeeping itself, not user content

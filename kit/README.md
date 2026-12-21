@@ -195,9 +195,11 @@ in `.env` chooses the add-ons.
 
 To add the browser to a running deployment, whatever its preset:
 `./configure --fetch && docker compose up -d`. It adds the `fetch` profile,
-sets `FETCH_BACKEND=playwright` and points `PLAYWRIGHT_WS_ENDPOINT` at the
-bundled renderer, touching nothing else in `.env`. `--no-fetch` undoes it. A
-renderer you point `PLAYWRIGHT_WS_ENDPOINT` at yourself, elsewhere, is kept.
+points `PLAYWRIGHT_WS_ENDPOINT` at the bundled renderer, touching nothing else
+in `.env`: a page is read directly first, and the browser reads the pages that
+need one. `--no-fetch` undoes it, clearing `PLAYWRIGHT_WS_ENDPOINT` too when it
+points at the bundled renderer. A renderer you point `PLAYWRIGHT_WS_ENDPOINT` at
+yourself, elsewhere, is kept.
 
 ### Office previews and document conversion (`office` profile)
 
