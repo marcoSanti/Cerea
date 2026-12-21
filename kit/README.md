@@ -105,6 +105,28 @@ mix ([Configuration](https://paoloviviani.github.io/Cerea/docs/configuration/#tw
 An `.env` from an older install that mixes them: run `./configure`, which says
 so and offers the fix.
 
+## Pystino's gateway-only deployment (generated)
+
+Pystino's own `deploy/` (the gateway and console with no chat) is generated from this
+directory, so there is one hand-written deployment. You do not need this to run Cerea.
+
+```sh
+tools/gen-pystino-deploy --kit-tag vX.Y.Z DIR           # write the generated files into DIR
+tools/gen-pystino-deploy --kit-tag vX.Y.Z --check DIR   # exit 1 if DIR differs; changes nothing
+```
+
+It writes `compose.yaml` (the services with no profile, plus the `gateway`, `authelia` and
+`redaction` profiles with the gateway services always on, project name `pystino`),
+`.env.example` (only the variables those services read), `caddy/` (gateway mode, no chat or
+share routes), `authelia/` (without the `cerea` client), `tools/pin`, and the upstream image
+lines of `release.env`. Each file starts with "generated from Cerea kit <tag> — do not edit".
+It never writes or deletes `ci/`, `dev/`, `providers.d/`, `proxy.d/`, `.gitignore` or the other
+lines of `release.env`. Text transformation only, standard library only; if the kit changes
+shape so that a rewrite no longer matches, it stops and says which. Change a service, a route
+or the Authelia file here, never in the generated tree. ADR 0162 has the reasoning, and
+`tests/test_gen_pystino_deploy.py` lists every difference from Pystino's former hand-written
+compose file.
+
 ## Upgrading
 
 ```sh
