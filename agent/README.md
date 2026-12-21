@@ -112,7 +112,7 @@ default model and is not added. It is recorded as policy `allowEngineProviders` 
 Cerea) so `run` and `models refresh` render the same file. Like opencode, which rebuilds
 `opencode.json` from the flag on every enroll, a re-enroll without the flag turns it off.
 It does not need `--allow-free-models` (independent, like opencode): without it the
-models are filtered as non-gateway models (ADR 0089, 0125, 0157). `allowed_models` lists model
+models are filtered as non-gateway models (ADR 0089, 0125, 0158). `allowed_models` lists model
 names (Vibe matches the name, not the alias).
 
 galopin has no login: the user signs in with Vibe itself (`vibe --setup`). Credentials come
@@ -132,7 +132,7 @@ restarted.
 
 Vibe's `web_search` tool becomes available whenever a Mistral key resolves and calls Mistral's
 API, i.e. spend outside the gateway, which only a machine that allows free models accepts
-(ADR 0157). galopin's template therefore sets
+(ADR 0158). galopin's template therefore sets
 `disabled_tools = ["web_search"]` unless the flag AND allow-free-models are both on (so the flag-off file is no longer
 byte-identical to before: a deliberate fix, `testdata/vibe-config-off.golden.toml`).
 

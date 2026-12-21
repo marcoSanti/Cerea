@@ -64,7 +64,7 @@ func vibeHomeFor(credsPath string) string { return vibeManifest.homeFor(credsPat
 // still has them; galopin does not track the cost. Vibe's other built-in provider,
 // llamacpp, has no default model and is not added. They sit under the provider
 // "mistral", not galopin's, so they are never stamped as gateway models: the deployment
-// neither bills nor tracks them (ADR 0089, 0125, 0157).
+// neither bills nor tracks them (ADR 0089, 0125, 0158).
 type vibeMistralModel struct {
 	Name      string // the Mistral API model name
 	Alias     string // the id Vibe (and Cerea) selects it by

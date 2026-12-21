@@ -345,7 +345,7 @@ policy show`) so `run` and `galopin models refresh` write the same config; openc
 own in `opencode.json` and records nothing there.
 
 - **Independent of Allow free models, as on opencode.** The two controls do not tick each
-  other. The Mistral models are not gateway models (ADR 0089, ADR 0125, ADR 0157): the deployment
+  other. The Mistral models are not gateway models (ADR 0089, ADR 0125, ADR 0158): the deployment
   neither bills nor tracks them, so galopin and Cerea list and accept them only on a computer
   that also allows free models, and filter them out otherwise. In practice the user ticks both
   for them to show. The default model of a new session stays the gateway's.
@@ -362,7 +362,7 @@ own in `opencode.json` and records nothing there.
   then stores the key in `~/.vibe/.env`, which galopin deliberately does not pass on.
 - **Vibe's web search is off unless this and Allow free models are both on.** Vibe's
   `web_search` tool calls Mistral's API with whatever Mistral key Vibe finds, which is spend
-  outside the gateway, allowed only when free models are (ADR 0157). galopin's config turns it
+  outside the gateway, allowed only when free models are (ADR 0158). galopin's config turns it
   off (`disabled_tools`) unless both are on. This also changed on
   computers that never used the choice and had signed Vibe in to their keyring.
 - **A Mistral model with no sign-in found** answers "Vibe has no Mistral sign-in in this
