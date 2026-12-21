@@ -35,6 +35,7 @@ import type { ToolReviewer } from "#lib/types/ChatToolReview.ts";
 import {
 	APPROVAL_REFUSAL_PREFIX,
 	decide,
+	subAgentRefusalText,
 	type RunKind,
 	type ToolFacts,
 } from "#lib/server/approval/decide.ts";
@@ -331,9 +332,13 @@ export function createSubAgentApprovalGuard(
 				{ policy: approval?.policy ?? "manual" },
 				{ approved: approval?.approvedTools.has(facts.tool) ?? false }
 			);
-			return d.outcome === "run" || d.outcome === "card" || d.outcome === "review"
-				? { allow: true }
-				: { allow: false, message: d.message };
+			// Fail closed: only "run" goes through. A card or a review is not this guard's to answer (the loop's
+			// relay asks first), so reaching here with one is a refusal, as is any outcome added later.
+			if (d.outcome === "run") return { allow: true };
+			return {
+				allow: false,
+				message: d.outcome === "refuse" ? d.message : subAgentRefusalText(facts.tool),
+			};
 		},
 		async after() {
 			return undefined;

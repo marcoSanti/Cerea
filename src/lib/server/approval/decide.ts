@@ -147,7 +147,7 @@ export function decide(
 	let reviewable = false;
 	if (!tool.alwaysConfirm) {
 		// Allow is allow (0123); a granted tool is granted; a read-only tool always runs (0147).
-		if (settings.policy !== "manual" || grants.approved || tool.readOnly) return RUN;
+		if (settings.policy === "always-allow" || grants.approved || tool.readOnly) return RUN;
 		reviewable = settings.reviewer === true;
 	}
 	const otherwise = unanswered(runKind, tool.tool, settings);

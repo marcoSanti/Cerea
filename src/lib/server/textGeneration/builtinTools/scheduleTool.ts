@@ -193,7 +193,7 @@ export async function createScheduleFromApproval(input: {
 	const userPolicy = await userApprovalPolicy(input.userId);
 	const conversationPolicy = conversation.toolApprovalOverride ?? userPolicy;
 	const permissionMode = clampSchedulePermission(
-		clampSchedulePermission(value.permissionMode, userPolicy),
+		clampSchedulePermission(value.permissionMode ?? "ask", userPolicy),
 		conversationPolicy
 	);
 	const active = await collections.schedules.countDocuments({

@@ -167,7 +167,13 @@ async function observe(row: Row): Promise<{ outcome: Outcome; reviewed: boolean 
 	if (pauses.length > 0 && "awaitingInput" in result) outcome = "card";
 	else if (toolText.includes("this run is unattended")) outcome = "refused: unattended";
 	else if (toolText.includes("a sub-agent cannot ask")) outcome = "refused: a sub-agent cannot ask";
-	else if (mocks.callMcpTool.mock.calls.length > 0 || row.tool === "ownGate") outcome = "run";
+	else if (row.tool === "ownGate") {
+		// The managed browser keeps its own gate: "run" means the call got past decide() and reached it.
+		// The spec's tool name is not a real browser tool, so the gate's own "not available" answer is the proof.
+		if (!toolText.includes("is not available in this browser"))
+			throw new Error(`the browser's gate was not reached: ${toolText}`);
+		outcome = "run";
+	} else if (mocks.callMcpTool.mock.calls.length > 0) outcome = "run";
 	else throw new Error(`neither ran nor asked: ${JSON.stringify(result)} ${toolText}`);
 	return { outcome, reviewed: reviews.length > 0 };
 }

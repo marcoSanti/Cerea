@@ -145,7 +145,13 @@ async function observe(row: Row): Promise<{ outcome: Outcome; reviewed: boolean 
 	let outcome: Outcome;
 	if (unattended) outcome = "refused: unattended";
 	else if (cardShown) outcome = "card";
-	else if (ran || row.tool === "ownGate") outcome = "run";
+	else if (row.tool === "ownGate") {
+		// The managed browser keeps its own gate: "run" means the call got past decide() and reached it.
+		// The spec's tool name is not a real browser tool, so the gate's own "not available" answer is the proof.
+		if (!errors.some((m) => m.includes("is not available in this browser")))
+			throw new Error(`the browser's gate was not reached: ${JSON.stringify(errors)}`);
+		outcome = "run";
+	} else if (ran) outcome = "run";
 	else throw new Error(`neither ran nor asked: ${JSON.stringify(errors)}`);
 	return { outcome, reviewed: reviews.length > 0 };
 }
