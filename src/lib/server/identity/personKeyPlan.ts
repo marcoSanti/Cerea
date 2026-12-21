@@ -108,6 +108,9 @@ export const PERSON_KEY_PLAN: Record<string, RekeyTarget[] | string> = {
 	],
 	// A usage counter, unique on {userId, scopeKey}: rebuilt by use, so a collision drops the old one.
 	fileScopeUsage: [target("fileScopeUsage", "userId", "delete-stray")],
+	// The 7-day sweep's clock for agent sessions gone from their computer, unique on {userId, scopeKey}:
+	// rebuilt by the sweep, so a collision drops the old one.
+	agentScopeMissing: [target("agentScopeMissing", "userId", "delete-stray")],
 	// Minutes-long transfer tickets and their staged chunks. A download ticket finds its blob by the
 	// ticket's owner, so a re-keyed ticket would point at the wrong blob while the blobs move:
 	// the rows of a mapped user are dropped, and the person asks again.

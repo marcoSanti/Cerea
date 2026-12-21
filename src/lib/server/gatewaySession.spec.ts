@@ -2,7 +2,13 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
 
 import { collections, ready } from "#lib/server/database.ts";
-import { forgetGatewaySession, gatewaySessionCheck, settleGatewayFolds } from "./gatewaySession";
+import {
+	forgetGatewayUser,
+	forgetGatewaySession,
+	gatewaySessionCheck,
+	recentEndedGatewayOutcomeForUser,
+	settleGatewayFolds,
+} from "./gatewaySession";
 
 function fakeFetch(status: number, body: unknown = {}) {
 	let calls = 0;
@@ -152,6 +158,36 @@ describe("gatewaySessionCheck (ADR 0093 §4.4)", () => {
 		});
 		expect(answer).toEqual({ kind: "ended" });
 		forgetGatewaySession(sessionId);
+	});
+
+	it("does not mark a user refused when a stale session's 401 follows a recent valid answer of theirs", async () => {
+		const { sessionId, userId, gatewayUserId } = await makeSession("gw-stale");
+		const staleId = `s-${new ObjectId().toString()}`;
+		await collections.sessions.insertOne({
+			_id: new ObjectId(),
+			sessionId: staleId,
+			userId,
+			createdAt: new Date(),
+			updatedAt: new Date(),
+			expiresAt: new Date(Date.now() + 1000 * 60 * 60),
+		} as never);
+		const now = Date.now();
+		await gatewaySessionCheck(sessionId, "good", {
+			...base,
+			fetchImpl: fakeFetch(200, { id: gatewayUserId, is_admin: false, groups: [] }).impl,
+			now: () => now,
+		});
+		const answer = await gatewaySessionCheck(staleId, "revoked", {
+			...base,
+			fetchImpl: fakeFetch(401).impl,
+			now: () => now + 1000,
+		});
+		expect(answer).toEqual({ kind: "ended" });
+		expect(recentEndedGatewayOutcomeForUser(userId, now + 2000)).toBe(false);
+		forgetGatewaySession(sessionId);
+		forgetGatewaySession(staleId);
+		forgetGatewayUser(userId.toString());
+		await collections.sessions.deleteOne({ sessionId: staleId });
 	});
 
 	it("ends the session when the gateway's id no longer matches (merged elsewhere)", async () => {

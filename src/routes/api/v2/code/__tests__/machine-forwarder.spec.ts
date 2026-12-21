@@ -24,6 +24,9 @@ import { acceptMachineConnection } from "#lib/server/code/machines.ts";
 import type { MachinePrincipal } from "#lib/server/code/machineAuth.ts";
 import { FakeMachine, type FakeMachineOptions } from "../../../../../../tests/fake-machine";
 import { OpError } from "#lib/types/machineProtocol.ts";
+import { putContentBlob } from "#lib/server/blobs/contentAddressed.ts";
+import { countBlobs, removeBlobs } from "#lib/server/blobs/testing.ts";
+import { registerVersion } from "#lib/server/transfer/fileRegistry.ts";
 import {
 	DELETE as forwarderDELETE,
 	GET as forwarderGET,
@@ -78,6 +81,9 @@ let openMachines: FakeMachine[] = [];
 afterEach(async () => {
 	for (const machine of openMachines) machine.close();
 	openMachines = [];
+	await removeBlobs();
+	await collections.fileRegistry.deleteMany({});
+	await collections.fileScopeUsage.deleteMany({});
 	await cleanupTestData();
 });
 
@@ -324,6 +330,78 @@ describe("the forwarder over a live machine link", () => {
 			);
 			expect(res.status).toBe(200);
 			expect(await collections.codeReviewMarks.countDocuments({ userId: user.user._id })).toBe(0);
+			machine.close();
+		});
+
+		it("the copies of the files a session showed are deleted with it (ADR 0150 item 3)", async () => {
+			const machine = await connectAndPair();
+			const deviceId = machine.deviceId as string;
+			const { workspace } = await createWorkspace(machine, deviceId);
+			const { agent } = await createSession(machine, deviceId, workspace.id);
+			const keepFor = async (sessionId: string) => {
+				const bytes = Buffer.from(`from ${sessionId}`);
+				const put = await putContentBlob(collections.blobStore, user.user._id, bytes);
+				await registerVersion({
+					userId: user.user._id,
+					scope: { kind: "agentSession", deviceId, sessionId },
+					path: "out/a.md",
+					provenance: { kind: "upload" },
+					version: {
+						sha256: put.sha256,
+						size: bytes.length,
+						mime: "text/markdown",
+						author: "agent",
+						at: new Date(),
+					},
+				});
+			};
+			await keepFor(agent.id);
+			await keepFor("another-session");
+			machine.onOp("session.delete", () => ({}));
+			const res = await forwarder(
+				forwarderDELETE,
+				`/api/v2/code/v1/agents/${agent.id}?device=${deviceId}`,
+				{ method: "DELETE", locals: user.locals }
+			);
+			expect(res.status).toBe(200);
+			const left = await collections.fileRegistry.find({ userId: user.user._id }).toArray();
+			expect(left.map((f) => f.scope)).toEqual([
+				{ kind: "agentSession", deviceId, sessionId: "another-session" },
+			]);
+			expect(await countBlobs()).toBe(1);
+			machine.close();
+		});
+
+		it("the copies are deleted when the session is archived too: galopin's archive removes it from the computer", async () => {
+			const machine = await connectAndPair();
+			const deviceId = machine.deviceId as string;
+			const { workspace } = await createWorkspace(machine, deviceId);
+			const { agent } = await createSession(machine, deviceId, workspace.id);
+			const bytes = Buffer.from("shown");
+			const put = await putContentBlob(collections.blobStore, user.user._id, bytes);
+			for (const sessionId of [agent.id, "another-session"])
+				await registerVersion({
+					userId: user.user._id,
+					scope: { kind: "agentSession", deviceId, sessionId },
+					path: "out/a.md",
+					provenance: { kind: "upload" },
+					version: {
+						sha256: put.sha256,
+						size: bytes.length,
+						mime: "text/markdown",
+						author: "agent",
+						at: new Date(),
+					},
+				});
+			machine.onOp("session.archive", () => ({}));
+			const res = await forwarder(
+				forwarderPOST,
+				`/api/v2/code/v1/agents/${agent.id}/archive?device=${deviceId}`,
+				{ method: "POST", locals: user.locals }
+			);
+			expect(res.status).toBe(200);
+			const left = await collections.fileRegistry.find({ userId: user.user._id }).toArray();
+			expect(left.map((f) => f.scope.sessionId)).toEqual(["another-session"]);
 			machine.close();
 		});
 

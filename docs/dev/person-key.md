@@ -72,6 +72,7 @@ it with `setPersonKeyMigrationEnabledForTests`.
 
 ## Not done yet (ADR 0161 steps 1 and 5, decision 2)
 
+- A `fold-versions` collision deletes the old-key registry row without the share clean-up `mergeFileRegistry` does (`deleteAgentShares` for the folded row and the trimmed versions): links to the folded entry would point at a row that is gone. Reuse that clean-up before the constant is flipped.
 - The retype to `PersonId` and the dual-key read/write paths in the application (only the machine
   hello is converted).
 - `personAliases` and turning `mergeChatUsers` into alias writing.
