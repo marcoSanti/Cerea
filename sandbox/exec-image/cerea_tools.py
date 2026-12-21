@@ -7,7 +7,10 @@
 Every call is made by the chat server as the person, through the same path a call of the model's
 own takes: the same tools the turn offers, the same approval cards, the same audit. This process has
 no network and holds no credential. A request is a file in the sandbox's bridge folder that the chat
-reads and answers; nothing here can reach a connector.
+reads and answers; nothing here can reach a connector. The files carry MCP JSON-RPC 2.0
+(`tools/list` and `tools/call`, ADR 0166): the request is `{"jsonrpc", "id", "method", "params"}`,
+the answer a JSON-RPC response whose `result` is an MCP tool result (`content` blocks,
+`structuredContent`, `isError`). The chat's run tool server answers it; this module is its client.
 
 A call that is refused, declined, over a limit or that fails raises a subclass of `ToolError` with
 the message the tool or the chat gave. While a call waits (the tool is working, or the person is
@@ -52,6 +55,12 @@ class ToolLimit(ToolError):
     """The run reached a limit: calls, bytes, or time spent waiting."""
 
 
+#: `_meta` keys of the chat's tool results (runTools/codec.ts): why a call failed, and a structured
+#: result that is not an object (MCP's `structuredContent` must be one).
+_KIND_META = "cerea/kind"
+_STRUCTURED_META = "cerea/structured"
+_NO_PARAMETERS_META = "cerea/noParameters"
+
 _KINDS = {
     "unavailable": ToolsUnavailable,
     "refused": ToolRefused,
@@ -88,11 +97,12 @@ def _write_atomic(path: str, data: bytes) -> None:
     os.replace(tmp, path)
 
 
-def _roundtrip(body: dict) -> dict:
+def _roundtrip(method: str, params: dict | None = None) -> dict:
     global _seq, _inflight
     if not _active():
         raise ToolsUnavailable("tools are not available in this run")
     run = _run
+    body = {"jsonrpc": "2.0", "method": method, **({"params": params} if params is not None else {})}
     payload_probe = json.dumps(body).encode()
     if len(payload_probe) > MAX_REQUEST_BYTES:
         raise ToolLimit(f"the call's arguments are too large ({len(payload_probe)} bytes)")
@@ -149,29 +159,63 @@ def begin_run(run: str | None) -> None:
         _seq = 0
 
 
-def _raise_for(reply: dict) -> None:
-    if reply.get("ok"):
+def _result_of(reply: dict) -> dict:
+    """The JSON-RPC response's result; a protocol error is a ToolError with the chat's message."""
+    error = reply.get("error")
+    if error is not None:
+        message = error.get("message") if isinstance(error, dict) else None
+        raise ToolError(str(message or "the call failed"))
+    result = reply.get("result")
+    if not isinstance(result, dict):
+        raise ToolError("the chat's answer was not understood")
+    return result
+
+
+def _text_of(result: dict) -> str:
+    blocks = result.get("content")
+    if not isinstance(blocks, builtins.list):
+        return ""
+    return "".join(b.get("text", "") for b in blocks if isinstance(b, dict) and b.get("type") == "text")
+
+
+def _raise_for(result: dict) -> None:
+    if not result.get("isError"):
         return
-    kind = _KINDS.get(str(reply.get("kind")), ToolError)
-    raise kind(str(reply.get("error") or "the call failed"))
+    meta = result.get("_meta") if isinstance(result.get("_meta"), dict) else {}
+    kind = _KINDS.get(str(meta.get(_KIND_META)), ToolError)
+    raise kind(_text_of(result) or "the call failed")
 
 
 def list() -> builtins.list:  # noqa: A001 - the module's public name
     """The tools this turn offers to code: a list of {"name", "description", "parameters"}."""
-    reply = _roundtrip({"op": "list"})
-    _raise_for(reply)
-    tools = reply.get("tools")
-    return tools if isinstance(tools, builtins.list) else []
+    result = _result_of(_roundtrip("tools/list"))
+    tools = result.get("tools")
+    if not isinstance(tools, builtins.list):
+        return []
+    listed = []
+    for tool in tools:
+        if not isinstance(tool, dict):
+            continue
+        entry = {"name": tool.get("name")}
+        if tool.get("description"):
+            entry["description"] = tool["description"]
+        meta = tool.get("_meta") if isinstance(tool.get("_meta"), dict) else {}
+        if not meta.get(_NO_PARAMETERS_META):
+            entry["parameters"] = tool.get("inputSchema")
+        listed.append(entry)
+    return listed
 
 
 def call(name: str, /, **arguments):
     """Call a tool by the name `list()` gives. Returns its structured result, or its text."""
     if not isinstance(name, str) or not name:
         raise TypeError("the tool's name must be a string")
-    reply = _roundtrip({"op": "call", "name": name, "arguments": arguments})
-    _raise_for(reply)
-    structured = reply.get("structured")
-    return structured if structured is not None else reply.get("text", "")
+    result = _result_of(_roundtrip("tools/call", {"name": name, "arguments": arguments}))
+    _raise_for(result)
+    structured = result.get("structuredContent")
+    if structured is None and isinstance(result.get("_meta"), dict):
+        structured = result["_meta"].get(_STRUCTURED_META)
+    return structured if structured is not None else _text_of(result)
 
 
 async def acall(name: str, /, **arguments):
