@@ -32,7 +32,6 @@
 
 import type { IncomingHttpHeaders } from "node:http";
 import { createRemoteJWKSet, decodeProtectedHeader, jwtVerify, type JWTPayload } from "jose";
-import { config } from "#lib/server/config.ts";
 import { collections } from "#lib/server/database.ts";
 import type { User } from "#lib/types/User.ts";
 import { logger } from "#lib/server/logger.ts";

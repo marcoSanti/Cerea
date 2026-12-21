@@ -19,7 +19,6 @@
  */
 
 import { error } from "@sveltejs/kit";
-import { config } from "#lib/server/config.ts";
 import { logger } from "#lib/server/logger.ts";
 import { appConfig } from "#lib/server/appConfig.ts";
 

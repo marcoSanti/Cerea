@@ -80,7 +80,6 @@ import type { CodeAuditEntry, CodeDevice } from "#lib/types/CodeAgent.ts";
 import type { CodeAppPairing } from "#lib/server/code/appPairing.ts";
 import type { CloudEnvironment, CloudEnvToken } from "#lib/types/CloudEnvironment.ts";
 import type { CodeRelayEvent, CodeRelayLedgerRow, CodeRelayTicket } from "#lib/types/CodeRelay.ts";
-import { config } from "#lib/server/config.ts";
 import { appConfig } from "#lib/server/appConfig.ts";
 
 export const CONVERSATION_STATS_COLLECTION = "conversations.stats";

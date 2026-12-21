@@ -1,5 +1,4 @@
 import { base } from "#lib/utils/base.ts";
-import { config } from "#lib/server/config.ts";
 import { appConfig } from "#lib/server/appConfig.ts";
 
 /**

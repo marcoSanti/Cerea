@@ -15,7 +15,6 @@ import crypto from "crypto";
 import { sha256 } from "#lib/utils/sha256.ts";
 import { addWeeks } from "date-fns";
 import { OIDConfig } from "#lib/server/auth.ts";
-import { config } from "#lib/server/config.ts";
 import { logger } from "#lib/server/logger.ts";
 import {
 	foldPendingStrays,

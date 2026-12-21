@@ -13,7 +13,6 @@ import { createHash, randomUUID } from "node:crypto";
 import { ObjectId } from "bson";
 
 import { collections } from "#lib/server/database.ts";
-import { config } from "#lib/server/config.ts";
 import { gateway, GatewayCallFailed } from "#lib/server/gatewayServer.ts";
 import { logger } from "#lib/server/logger.ts";
 import { chunkMarkdown } from "./chunking";

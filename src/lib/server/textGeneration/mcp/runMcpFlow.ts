@@ -5,7 +5,6 @@ import {
 	thinkBlockCapturePattern,
 	thinkBlockPattern,
 } from "#lib/utils/thinkTags.ts";
-import { config } from "#lib/server/config.ts";
 import { collections } from "#lib/server/database.ts";
 import { m } from "#lib/paraglide/messages.js";
 import { MessageUpdateType, type MessageUpdate } from "#lib/types/MessageUpdate.ts";

@@ -7,7 +7,6 @@ import {
 import type { RequestHandler } from "@sveltejs/kit";
 import { superjsonResponse } from "#lib/server/api/utils/superjsonResponse.ts";
 import { loginEnabled, OIDConfig } from "#lib/server/auth.ts";
-import { config } from "#lib/server/config.ts";
 import { knowledgeEnabled } from "#lib/server/knowledgeEnabled.ts";
 import { sharingEnabled } from "#lib/server/sharing/settings.ts";
 import { memoryEnabled } from "#lib/server/memoryEnabled.ts";
