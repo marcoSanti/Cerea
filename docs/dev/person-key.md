@@ -26,6 +26,9 @@ not paused, and `ownerKeysFor` answers the owner as given (an `ObjectId` alone).
   `userIdOfOwner(device.userId)`;
 - `settings` (`settingsStore.ts`), `customModels`, `skills`, `memories`, the connector collections
   (`mcpConnectors`, `mcpTokens`, `connectorSwitches`, `codeSessionConnectors`, `codeReviewMarks`);
+- `codeMessageOrigins` (`code/messageOrigins.ts`), which tells the reviewer which of a session's
+  messages are the user's own words: read, copied and deleted under every key of the owner, written
+  under the person key, the newest record winning where two keys hold one message;
 - the cloud, audit, pairing and relay collections; the schedule, push and review collections and
   `codeExecutionOutputs`;
 - the live-inference rows that name a user (`generations`, `turnStates`, `liveDocuments`,
