@@ -12,8 +12,8 @@
  *    transcript all run as they do for the model's own calls.
  *
  * The server holds no credential and opens no port. How a message reaches it is the caller's:
- * `handle` takes one JSON-RPC message (code mode reads it from a file, `toolBridge.ts`); a networked
- * transport would feed the same method (ADR 0166 step 4).
+ * `handle` takes one JSON-RPC message (code mode reads it from a file, `toolBridge.ts`); the agent
+ * machines' HTTP endpoint (`routes/api/v2/runs/[id]/mcp`) feeds the same method.
  */
 import {
 	Server,
@@ -38,6 +38,11 @@ export interface OffloadedResult {
 export interface RunToolServerOptions {
 	grant: RunGrant;
 	source: RunToolSource;
+	/** A networked client opens with `initialize` (and may `ping`): answer them. Code mode's file
+	 * relay sends neither and stays on `tools/*` alone. */
+	handshake?: boolean;
+	/** The longest tool name a call may carry. Default `MAX_NAME_LENGTH`. */
+	maxNameLength?: number;
 	/**
 	 * Where a result over `inlineBytes` goes: `offload` stores it and returns what to link to. Absent
 	 * (code mode, which has a per-call cap and a `str` floor): every result is inline.
@@ -65,7 +70,7 @@ const PARSE_ERROR = -32700;
 const INVALID_REQUEST = -32600;
 const INVALID_PARAMS = -32602;
 /** The longest tool name a call may carry (as before MCP). */
-const MAX_NAME_LENGTH = 200;
+export const MAX_NAME_LENGTH = 200;
 
 function errorResponse(id: unknown, code: number, message: string): JSONRPCResponse {
 	return {
@@ -77,6 +82,12 @@ function errorResponse(id: unknown, code: number, message: string): JSONRPCRespo
 
 export function createRunToolServer(options: RunToolServerOptions): RunToolServer {
 	const { grant } = options;
+	const maxName = options.maxNameLength ?? MAX_NAME_LENGTH;
+	const served = new Set([
+		"tools/list",
+		"tools/call",
+		...(options.handshake ? ["initialize", "ping"] : []),
+	]);
 	const abort = new AbortController();
 	// The budget wraps the grant check, so a call the grant refuses still counts toward the run's calls.
 	const source = withRunBudget(
@@ -176,7 +187,7 @@ export function createRunToolServer(options: RunToolServerOptions): RunToolServe
 			// Notifications (no id) get no answer: a method a run is not served is dropped silently, and
 			// `tools/list` or `tools/call` without an id is an error, never run. The relay writes its own
 			// answer file for a notification so the caller is not left waiting.
-			if (m.method !== "tools/list" && m.method !== "tools/call") {
+			if (!served.has(m.method)) {
 				if (m.id === undefined) return null;
 				return errorResponse(m.id, -32601, `${m.method} is not served for a run`);
 			}
@@ -187,11 +198,11 @@ export function createRunToolServer(options: RunToolServerOptions): RunToolServe
 				const params = (m as { params?: unknown }).params as
 					{ name?: unknown; arguments?: unknown } | null | undefined;
 				const name = params && typeof params === "object" ? params.name : undefined;
-				if (typeof name !== "string" || name.length === 0 || name.length > MAX_NAME_LENGTH) {
+				if (typeof name !== "string" || name.length === 0 || name.length > maxName) {
 					return errorResponse(
 						m.id,
 						INVALID_PARAMS,
-						`a tool call needs a name of 1 to ${MAX_NAME_LENGTH} characters`
+						`a tool call needs a name of 1 to ${maxName} characters`
 					);
 				}
 				const args = params?.arguments;

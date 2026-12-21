@@ -1,3 +1,4 @@
+import type { CodeRunToken } from "#lib/server/runTools/runToken.ts";
 import {
 	CONVERSATION_TEXT_INDEX_KEYS,
 	CONVERSATION_TEXT_INDEX_OPTIONS,
@@ -365,6 +366,8 @@ export class Database {
 		const codeRelayEvents = db.collection<CodeRelayEvent>("codeRelayEvents");
 		// Which connectors a coding-agent session may use (ADR 0108); default none.
 		const codeSessionConnectors = db.collection<CodeSessionConnectorsRow>("codeSessionConnectors");
+		// The bearer tokens of agent sessions' run tool endpoint (ADR 0166 step 4), by hash, TTL.
+		const codeRunTokens = db.collection<CodeRunToken>("codeRunTokens");
 		// Keep and Revert marks of the change review, per user (server/code/reviewMarks.ts).
 		const codeReviewMarks = db.collection<CodeReviewMarkRow>("codeReviewMarks");
 		// Scheduled actions (`server/schedules/`): the timetable a person set, and
@@ -456,6 +459,7 @@ export class Database {
 			codeRelayLedger,
 			codeRelayEvents,
 			codeSessionConnectors,
+			codeRunTokens,
 			codeReviewMarks,
 			schedules,
 			scheduleRuns,
@@ -530,6 +534,7 @@ export class Database {
 			codeRelayLedger,
 			codeRelayEvents,
 			codeSessionConnectors,
+			codeRunTokens,
 			codeReviewMarks,
 			agentReviewLog,
 			agentReviewUserSettings,
@@ -1335,6 +1340,15 @@ export class Database {
 		codeSessionConnectors
 			.createIndex({ updatedAt: 1 }, { expireAfterSeconds: 365 * 24 * 60 * 60 })
 			.catch((e) => logger.error(e, "Error creating TTL index for codeSessionConnectors"));
+		codeRunTokens
+			.createIndex({ tokenHash: 1 }, { unique: true })
+			.catch((e) => logger.error(e, "Error creating index for codeRunTokens by hash"));
+		codeRunTokens
+			.createIndex({ expireAt: 1 }, { expireAfterSeconds: 0 })
+			.catch((e) => logger.error(e, "Error creating TTL index for codeRunTokens"));
+		codeRunTokens
+			.createIndex({ userId: 1, deviceId: 1, rootSessionId: 1 })
+			.catch((e) => logger.error(e, "Error creating index for codeRunTokens by session"));
 		codeReviewMarks
 			.createIndex({ userId: 1, deviceId: 1, sessionId: 1, turn: 1, path: 1 }, { unique: true })
 			.catch((e) => logger.error(e, "Error creating index for codeReviewMarks"));

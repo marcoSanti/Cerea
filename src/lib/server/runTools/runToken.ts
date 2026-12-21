@@ -1,0 +1,74 @@
+/**
+ * The run token (ADR 0166, Decision 6): the bearer a coding agent's machine presents on its
+ * session's run tool endpoint. Opaque and random, stored only as its hash, bound to the user, the
+ * device and the session (the grant is that session's connectors, read at each call), short-lived,
+ * and withdrawn when the session ends or the connector opt-in changes. Never logged.
+ */
+import { createHash, randomBytes } from "node:crypto";
+import { ObjectId } from "mongodb";
+import { collections } from "#lib/server/database.ts";
+
+export const RUN_TOKEN_TTL_MS = 10 * 60 * 1000;
+
+export interface CodeRunToken {
+	_id: ObjectId;
+	/** The endpoint's `[id]`: one per (device, session), and no secret. */
+	runId: string;
+	tokenHash: string;
+	userId: ObjectId;
+	deviceId: string;
+	sessionId: string;
+	rootSessionId: string;
+	createdAt: Date;
+	expireAt: Date;
+}
+
+const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
+
+export const runIdOf = (deviceId: string, sessionId: string): string =>
+	sha256(`${deviceId}\0${sessionId}`).slice(0, 32);
+
+export async function mintRunToken(
+	who: { userId: ObjectId; deviceId: string; sessionId: string; rootSessionId: string },
+	now = Date.now()
+): Promise<{ token: string; runId: string; expiresInSeconds: number }> {
+	const token = randomBytes(32).toString("base64url");
+	const runId = runIdOf(who.deviceId, who.sessionId);
+	await collections.codeRunTokens.insertOne({
+		_id: new ObjectId(),
+		...who,
+		runId,
+		tokenHash: sha256(token),
+		createdAt: new Date(now),
+		expireAt: new Date(now + RUN_TOKEN_TTL_MS),
+	});
+	return { token, runId, expiresInSeconds: RUN_TOKEN_TTL_MS / 1000 };
+}
+
+/** The live record of `token` for the run `runId`, or null. The TTL index deletes late, so expiry
+ * is checked here. */
+export async function findRunToken(
+	token: string,
+	runId: string,
+	now = Date.now()
+): Promise<CodeRunToken | null> {
+	const row = await collections.codeRunTokens.findOne({ tokenHash: sha256(token) });
+	if (!row || row.runId !== runId || row.expireAt.getTime() <= now) return null;
+	return row;
+}
+
+/** Withdraw a user's run tokens: all of them, or those of one session (and of its subagents). */
+export async function revokeRunTokens(
+	userId: ObjectId,
+	session?: { deviceId: string; sessionId: string }
+): Promise<void> {
+	await collections.codeRunTokens.deleteMany(
+		session
+			? {
+					userId,
+					deviceId: session.deviceId,
+					$or: [{ sessionId: session.sessionId }, { rootSessionId: session.sessionId }],
+				}
+			: { userId }
+	);
+}

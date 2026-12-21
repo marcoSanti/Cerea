@@ -16,16 +16,24 @@
  * | subAgent    | a card through the parent turn when it has a relay, else refused             |
  * | background  | refused: the task ends `needs_user` with the tool named                      |
  * | scheduled   | refused, in words the model can act on; the turn goes on                      |
+ *
+ * An `agentSession` is a coding agent on a user's computer reaching its session's connectors (ADR
+ * 0166 step 4). The machine has already decided whether the call needs the person (ADR 0107), so
+ * nothing is asked here: a tool in the run's grant (`grants.approved`) runs, anything else is refused.
  */
 import { unattendedRefusalText } from "#lib/server/textGeneration/builtinTools/unattendedRefusal.ts";
 
-export type RunKind = "interactive" | "subAgent" | "background" | "scheduled" | "nestedCode";
+export type RunKind =
+	"interactive" | "subAgent" | "background" | "scheduled" | "nestedCode" | "agentSession";
 export type ToolApprovalPolicy = "always-allow" | "manual";
 /** The browser's Plan · Ask · Allow ceiling (ADR 0097); a chat has no Plan. */
 export type BrowserCeiling = "plan" | "ask" | "allow";
 
 /** What a refusal to a sub-agent starts with; the card and the callers key off it. */
 export const APPROVAL_REFUSAL_PREFIX = "This tool needs the person's approval";
+
+export const notInGrantText = (tool: string): string =>
+	`${tool} is not a tool this session is offered.`;
 
 export const BROWSER_UNATTENDED_REASON =
 	"This action needs the user's approval and nobody is here to give it.";
@@ -142,6 +150,9 @@ export function decide(
 	settings: ApprovalSettings,
 	grants: ApprovalGrants
 ): Decision {
+	if (runKind === "agentSession") {
+		return grants.approved ? RUN : { outcome: "refuse", message: notInGrantText(tool.tool) };
+	}
 	if (tool.browser) return decideBrowser(runKind, tool.browser, settings);
 	if (tool.ownGate || tool.pageOnly) return RUN;
 	let reviewable = false;
