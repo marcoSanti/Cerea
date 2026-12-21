@@ -40,7 +40,7 @@ export class InvalidManifestError extends Error {
 }
 
 /** A relative, "/"-separated path with no empty, `.` or `..` segment, no backslash, no control character. */
-function validRelPath(p: string): boolean {
+export function validRelPath(p: string): boolean {
 	if (!p || p.length > 512 || p.startsWith("/") || p.includes("\\")) return false;
 	// eslint-disable-next-line no-control-regex -- control characters are exactly what is refused
 	if (/[\u0000-\u001f\u007f]/.test(p)) return false;
@@ -93,6 +93,12 @@ export interface RegisterVersionInput {
 	path: string;
 	provenance: FileProvenance;
 	version: FileVersion;
+	/**
+	 * One version per turn (ADR 0135 decision 3): when the latest version has the same `turn` and
+	 * author as the new one, the new one takes its place instead of being appended, and the old
+	 * bytes are released unless another version still names them.
+	 */
+	replaceSameTurn?: boolean;
 }
 
 function isDuplicateKey(err: unknown): boolean {
@@ -139,8 +145,18 @@ export async function registerVersion(
 			await collections.fileRegistry.updateOne({ _id: existing._id }, { $set: { updatedAt: now } });
 			return { file: { ...existing, updatedAt: now }, added: false };
 		}
-		const versions = [...existing.versions, input.version];
+		const sameTurn =
+			input.replaceSameTurn === true &&
+			latest !== undefined &&
+			latest.turn !== undefined &&
+			latest.turn === input.version.turn &&
+			latest.author === input.version.author;
+		const versions = [
+			...(sameTurn ? existing.versions.slice(0, -1) : existing.versions),
+			input.version,
+		];
 		const dropped = versions.splice(0, Math.max(versions.length - MAX_VERSIONS_PER_FILE, 0));
+		if (sameTurn && latest) dropped.push(latest);
 		const updated = await collections.fileRegistry.findOneAndUpdate(
 			{ _id: existing._id, updatedAt: existing.updatedAt },
 			{ $set: { versions, provenance: input.provenance, updatedAt: new Date() } },
@@ -422,4 +438,48 @@ export async function deleteDeviceScopes(userId: ObjectId, deviceId: string): Pr
 	await deleteRows(userId, rows);
 	await collections.fileScopeUsage.deleteMany({ userId, "scope.deviceId": deviceId });
 	return rows.length;
+}
+
+// --- the 7-day sweep of sessions gone from their machine (ADR 0150 item 3) -------------------------
+
+/** Every agent-session scope that holds copies, with when it was first found missing. */
+export function listAgentScopes(): Promise<
+	{ userId: ObjectId; deviceId: string; sessionId: string; missingSince?: Date }[]
+> {
+	return collections.fileScopeUsage
+		.find({ "scope.kind": "agentSession" })
+		.project<{ userId: ObjectId; scope: FileScope; missingSince?: Date }>({
+			userId: 1,
+			scope: 1,
+			missingSince: 1,
+		})
+		.toArray()
+		.then((rows) =>
+			rows.map((r) => ({
+				userId: r.userId,
+				deviceId: r.scope.deviceId,
+				sessionId: r.scope.sessionId,
+				...(r.missingSince ? { missingSince: r.missingSince } : {}),
+			}))
+		);
+}
+
+/** Record that the session was not listed (first time only: an earlier mark stands). */
+export async function markScopeMissing(
+	userId: ObjectId,
+	scope: FileScope,
+	now = new Date()
+): Promise<void> {
+	await collections.fileScopeUsage.updateOne(
+		{ userId, scopeKey: scopeKey(scope), missingSince: { $exists: false } },
+		{ $set: { missingSince: now } }
+	);
+}
+
+/** The session is listed again (or still exists): its clock starts over. */
+export async function clearScopeMissing(userId: ObjectId, scope: FileScope): Promise<void> {
+	await collections.fileScopeUsage.updateOne(
+		{ userId, scopeKey: scopeKey(scope), missingSince: { $exists: true } },
+		{ $unset: { missingSince: "" } }
+	);
 }

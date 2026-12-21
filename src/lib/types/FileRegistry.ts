@@ -28,6 +28,11 @@ export interface FileScopeUsage {
 	scopeKey: string;
 	copies: number;
 	bytes: number;
+	/**
+	 * Agent sessions only: when the machine's `session.list` was first found not to hold this
+	 * session (ADR 0150 item 3, the 7-day sweep). Cleared whenever the session is listed again.
+	 */
+	missingSince?: Date;
 	updatedAt: Date;
 }
 

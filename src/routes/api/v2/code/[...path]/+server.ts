@@ -64,6 +64,7 @@ import {
 	reviewMarkSchema,
 	saveReviewMark,
 } from "#lib/server/code/reviewMarks.ts";
+import { deleteScope } from "#lib/server/transfer/fileRegistry.ts";
 import { isSessionAlreadyGone, readableBackendMessage } from "#lib/server/code/sessionRemoval.ts";
 import {
 	OpError,
@@ -2406,6 +2407,10 @@ export const DELETE: RequestHandler = async (event) => {
 	);
 	await deleteSessionReviewMarks(device.userId, deviceId, sessionId).catch((err) =>
 		logger.error({ err, sessionId }, "failed to delete a deleted session's review marks")
+	);
+	// The copies of the files the session showed (ADR 0150 item 3), with their share links when those exist.
+	await deleteScope(device.userId, { kind: "agentSession", deviceId, sessionId }).catch((err) =>
+		logger.error({ err, sessionId }, "failed to delete a deleted session's file copies")
 	);
 	return superjsonResponse({ ok: true });
 };

@@ -29,7 +29,11 @@ export const GET: RequestHandler = async ({ locals, url }) => {
 		error(400, "Say which: ?project=<id> or ?project=none");
 	}
 	const result = await listArtifacts(
-		{ owner: authCondition(locals), projectId },
+		{
+			owner: authCondition(locals),
+			projectId,
+			...(locals.user ? { userId: locals.user._id } : {}),
+		},
 		{
 			q: (url.searchParams.get("q") ?? "").slice(0, MAX_TITLE_QUERY_LENGTH),
 			page: Math.max(0, parseInt(url.searchParams.get("p") ?? "0") || 0),
