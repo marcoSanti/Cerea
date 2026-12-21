@@ -1,7 +1,14 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import { collections, ready } from "#lib/server/database.ts";
-import { ABORT_KEEP_MS, AbortedGenerations } from "#lib/server/abortedGenerations.ts";
+import {
+	ABORT_CHANNEL,
+	ABORT_KEEP_MS,
+	ABORT_POLL_MS,
+	AbortedGenerations,
+} from "#lib/server/abortedGenerations.ts";
+import { Bus } from "#lib/server/bus/index.ts";
+import { FakeHub, FakeTransport } from "#lib/server/bus/fakeTransport.ts";
 
 beforeAll(async () => {
 	await ready;
@@ -178,5 +185,116 @@ describe("AbortedGenerations", { concurrent: false }, () => {
 		const find = vi.spyOn(collections.abortedGenerations, "find");
 		await Promise.all([tracker.poll(), tracker.poll(), tracker.poll()]);
 		expect(find).toHaveBeenCalledTimes(1);
+	});
+
+	describe("with the bus", () => {
+		function bus(up: boolean, hub = new FakeHub()) {
+			const transport = new FakeTransport(hub);
+			const b = new Bus(transport);
+			if (up) transport.setUp(true);
+			return { b, transport, hub };
+		}
+
+		it("looks at once when another process rings the abort doorbell", async () => {
+			const hub = new FakeHub();
+			const mine = bus(true, hub);
+			const theirs = bus(true, hub);
+			const tracker = new AbortedGenerations({ bus: mine.b });
+			made.push(tracker);
+			await tracker.poll();
+			const conversationId = new ObjectId();
+			const at = new Date();
+			// What another process's stop route does: the row, then the doorbell.
+			await collections.abortedGenerations.insertOne({
+				_id: new ObjectId(),
+				conversationId,
+				createdAt: at,
+				updatedAt: at,
+			});
+			expect(tracker.getAbortTime(conversationId.toString())).toBeUndefined();
+			theirs.b.publish(ABORT_CHANNEL);
+			await tracker.poll(); // joins the look the doorbell started
+			expect(tracker.getAbortTime(conversationId.toString())).toEqual(at);
+		});
+
+		it("ring during inflight look: reads once more after it finishes", async () => {
+			const mine = bus(true);
+			const tracker = new AbortedGenerations({ bus: mine.b, pollMs: 3_600_000 });
+			made.push(tracker);
+			await tracker.poll();
+			const conversationId = new ObjectId();
+			const at = new Date();
+			// Hold the next read open: it has already "read" an empty collection when the row lands.
+			const real = collections.abortedGenerations.find.bind(collections.abortedGenerations);
+			let release!: () => void;
+			const gate = new Promise<void>((r) => (release = r));
+			let calls = 0;
+			vi.spyOn(collections.abortedGenerations, "find").mockImplementation(((...args: unknown[]) => {
+				calls++;
+				const cursor = (real as (...a: unknown[]) => { toArray(): Promise<unknown[]> })(...args);
+				if (calls > 1) return cursor;
+				return { toArray: async () => (await gate, []) };
+			}) as never);
+			const first = tracker.poll();
+			await collections.abortedGenerations.insertOne({
+				_id: new ObjectId(),
+				conversationId,
+				createdAt: at,
+				updatedAt: at,
+			});
+			mine.b.publish(ABORT_CHANNEL); // rings while the first read is in flight
+			release();
+			await first;
+			expect(calls).toBe(2);
+			expect(tracker.getAbortTime(conversationId.toString())).toEqual(at);
+		});
+
+		it("polls every 500 ms without Valkey and every 5 s with it", async () => {
+			vi.useFakeTimers();
+			try {
+				for (const [up, ms] of [
+					[false, ABORT_POLL_MS],
+					[true, 5_000],
+				] as const) {
+					const { b } = bus(up);
+					// No real I/O under fake timers: a look that never ends would swallow the next.
+					const find = vi
+						.spyOn(collections.abortedGenerations, "find")
+						.mockReturnValue({ toArray: async () => [] } as never);
+					const tracker = new AbortedGenerations({ bus: b });
+					made.push(tracker);
+					await vi.advanceTimersByTimeAsync(0);
+					find.mockClear();
+					await vi.advanceTimersByTimeAsync(ms - 1);
+					expect(find).toHaveBeenCalledTimes(0);
+					await vi.advanceTimersByTimeAsync(1);
+					expect(find).toHaveBeenCalledTimes(1);
+					tracker.stop();
+					find.mockRestore();
+				}
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+
+		it("drops to the short poll as soon as Valkey goes down", async () => {
+			vi.useFakeTimers();
+			try {
+				const { b, transport } = bus(true);
+				const find = vi
+					.spyOn(collections.abortedGenerations, "find")
+					.mockReturnValue({ toArray: async () => [] } as never);
+				const tracker = new AbortedGenerations({ bus: b });
+				made.push(tracker);
+				await vi.advanceTimersByTimeAsync(0);
+				transport.setUp(false); // looks once, then every 500 ms
+				await vi.advanceTimersByTimeAsync(0);
+				find.mockClear();
+				await vi.advanceTimersByTimeAsync(ABORT_POLL_MS);
+				expect(find).toHaveBeenCalledTimes(1);
+			} finally {
+				vi.useRealTimers();
+			}
+		});
 	});
 });

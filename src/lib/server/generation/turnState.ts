@@ -5,6 +5,7 @@ import type { Conversation } from "#lib/types/Conversation.ts";
 import type { Message } from "#lib/types/Message.ts";
 import type { TurnStatus } from "#lib/types/TurnState.ts";
 import type { User } from "#lib/types/User.ts";
+import { ringTurnState } from "#lib/server/bus/channels.ts";
 import { MessageUpdateType, type MessageTurnStateUpdate } from "#lib/types/MessageUpdate.ts";
 
 /**
@@ -78,6 +79,7 @@ export async function turnRunning(
 			{ upsert: true }
 		)
 		.catch((err) => logger.error({ err }, "[turnState] failed to record running"));
+	ringTurnState(key.conversationId, key.messageId, key);
 	return buildUpdate("running");
 }
 
@@ -106,6 +108,7 @@ export async function turnWaiting(
 			{ upsert: true }
 		)
 		.catch((err) => logger.error({ err }, "[turnState] failed to record waiting"));
+	ringTurnState(key.conversationId, key.messageId, key);
 	return buildUpdate("waiting", park);
 }
 
@@ -129,6 +132,7 @@ export async function turnAwaitingInput(key: TurnKey): Promise<MessageTurnStateU
 			{ upsert: true }
 		)
 		.catch((err) => logger.error({ err }, "[turnState] failed to record awaiting_input"));
+	ringTurnState(key.conversationId, key.messageId, key);
 	return buildUpdate("awaiting_input");
 }
 
@@ -160,6 +164,7 @@ export async function turnAbandoned(
 		logger.error({ err }, "[turnState] failed to record abandonment");
 		return null;
 	}
+	ringTurnState(conversationId, messageId);
 	return buildUpdate("failed", { error });
 }
 
@@ -197,6 +202,7 @@ export async function turnEnded(
 		logger.error({ err }, "[turnState] failed to record turn end");
 		return null;
 	}
+	ringTurnState(key.conversationId, key.messageId, key);
 	return buildUpdate(status, outcome.error ? { error: outcome.error } : {});
 }
 
@@ -251,5 +257,6 @@ export async function turnOrphaned(
 		logger.error({ err }, "[turnState] failed to close an orphaned turn");
 		return null;
 	}
+	ringTurnState(conversationId, messageId);
 	return buildUpdate("failed", { error });
 }

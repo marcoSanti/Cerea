@@ -633,6 +633,12 @@ specs.
 
 Full reference: [docs/dev/energy.md](docs/dev/energy.md).
 
+### Event bus
+
+Cross-process signals are doorbells over Valkey (`src/lib/server/bus/`, ADR 0160): "look now", never a payload of record. Mongo stays the record and replay source, every reader keeps a safety poll, and with `CHAT_VALKEY_URL` unset or Valkey down everything polls as before. Ring after the write (`ringTurn`, `ringLive`, the stop route), never before it.
+
+Full reference: [docs/dev/event-bus.md](docs/dev/event-bus.md).
+
 ### Configuration
 
 Every environment variable is declared once in `src/lib/server/env/schema.ts`

@@ -129,6 +129,7 @@ Generated from `src/lib/server/env/schema.ts` and the frozen pre-refactor invent
 | Key | Before (compares) | `.env` | After: type | Source | Default when unset | Read in (before) |
 | --- | --- | --- | --- | --- | --- | --- |
 | `MONGODB_URL` | string / helper | empty | secret | config | empty (in-memory) | database.ts |
+| `CHAT_VALKEY_URL` | string / helper | absent | secret | env | empty (in-process bus, Mongo polls) |  |
 | `MONGODB_DB_NAME` | string / helper | `chat-ui` | string | config | chat-ui | database.ts |
 | `MONGODB_DIRECT_CONNECTION` | `===true` | `false` | boolean, on only if exactly "true" | config | off | database.ts |
 | `MONGO_STORAGE_PATH` | string / helper | empty | string | config | empty (a temporary directory) | database.ts |

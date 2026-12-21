@@ -177,7 +177,8 @@ again. Keep the old directory until the new stack works.
 | `proxy` | always | Caddy (stock image) with `caddy/Caddyfile`: TLS, and the routes `/chat`, `/authelia`, `/` itself to `/chat/` (302; the console is at `/console`), everything else to the gateway; a browser that opens an address nothing serves gets the branded `caddy/errors/404.html`, API callers keep the JSON 404 |
 | `postgres` | always | PostgreSQL with pgvector: the gateway's data and the chat's knowledge store |
 | `bootstrap` | always | a one-shot on every `up`: creates the chat's database role and extensions, and the bundled Authelia's signing key and first user if absent; it never overwrites anything |
-| `gateway`, `migrate`, `valkey` | `gateway` | Pystino: the OpenAI-compatible API at `/v1` and the admin console |
+| `gateway`, `migrate` | `gateway` | Pystino: the OpenAI-compatible API at `/v1` and the admin console |
+| `valkey` | `gateway`, `chat` | Valkey, with no published port: the gateway's counters and caches (database 0) and the chat's event bus (database 1, `CHAT_VALKEY_URL`, set by the kit). The chat only uses it to learn sooner that something changed (a stop, a new event, a change in the live feed); the data stays in MongoDB, and a chat whose Valkey is down polls MongoDB as before |
 | `chat`, `chat-mongo` | `chat` | Cerea at `/chat` |
 | `documents` | `chat` | the document service (`cerea-documents`): creates and edits Word, Excel, PowerPoint and PDF files for the chat's `doc_*` tools. On with the chat; internal network only (see below) |
 | `authelia` | `authelia` | the bundled identity provider at `/authelia` (stock image, `authelia/configuration.yml`) |

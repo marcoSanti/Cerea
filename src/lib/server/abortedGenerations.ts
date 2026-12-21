@@ -3,8 +3,16 @@
 import { logger } from "#lib/server/logger.ts";
 import { collections } from "#lib/server/database.ts";
 import { onExit } from "./exitHandler";
+import { getBus, pollInterval, type Bus } from "#lib/server/bus/index.ts";
 
-/** How often aborts written by other processes are looked for. */
+/** The doorbell the stop route rings. */
+export const ABORT_CHANNEL = "abort";
+
+/**
+ * How often aborts written by other processes are looked for when Valkey is not
+ * up. With Valkey up a stop rings a doorbell and the poll is only a safety net
+ * (5 s, well inside {@link ABORT_KEEP_MS}).
+ */
 export const ABORT_POLL_MS = 500;
 /**
  * How long an abort stays in memory: the rows expire 30 s after their last
@@ -16,8 +24,10 @@ export const ABORT_POLL_MS = 500;
 export const ABORT_KEEP_MS = 90_000;
 
 export interface AbortedGenerationsOptions {
+	/** A fixed poll interval (specs). Default: {@link ABORT_POLL_MS}, or the safety interval with Valkey up. */
 	pollMs?: number;
 	now?: () => number;
+	bus?: Bus;
 }
 
 /**
@@ -49,16 +59,44 @@ export class AbortedGenerations {
 	private readonly noted = new Map<string, { at: Date; seq: number }>();
 	private seq = 0;
 	private inflight: Promise<void> | null = null;
-	private readonly timer: ReturnType<typeof setInterval>;
+	/** A doorbell arrived during a look: read once more when it ends. */
+	private again = false;
+	private timer: ReturnType<typeof setTimeout> | undefined;
+	private stopped = false;
 	private readonly now: () => number;
+	private readonly bus: Bus;
+	private readonly fixedPollMs: number | undefined;
+	private readonly unsubscribe: () => void;
 
 	constructor(options: AbortedGenerationsOptions = {}) {
 		this.now = options.now ?? Date.now;
-		this.timer = setInterval(() => void this.poll(), options.pollMs ?? ABORT_POLL_MS);
-		this.timer.unref?.();
+		this.bus = options.bus ?? getBus();
+		this.fixedPollMs = options.pollMs;
+		// A stop rung from another process (or this one) is looked for now; the bus also
+		// calls this when Valkey goes up or down, which re-times the next poll.
+		this.unsubscribe = this.bus.subscribe(ABORT_CHANNEL, () => {
+			// A look already under way may have read before the write that rang: it reads once
+			// more when it ends, so the doorbell is never swallowed.
+			if (this.inflight) this.again = true;
+			void this.poll();
+			this.schedule();
+		});
 		onExit(() => this.stop());
 
 		void this.poll();
+		this.schedule();
+	}
+
+	/** The next safety poll, one interval from now (replacing any pending one). */
+	private schedule(): void {
+		if (this.stopped) return;
+		clearTimeout(this.timer);
+		const ms = this.fixedPollMs ?? pollInterval("abort", this.bus);
+		this.timer = setTimeout(() => {
+			void this.poll();
+			this.schedule();
+		}, ms);
+		this.timer.unref?.();
 	}
 
 	public static getInstance(): AbortedGenerations {
@@ -85,15 +123,27 @@ export class AbortedGenerations {
 	}
 
 	public stop(): void {
-		clearInterval(this.timer);
+		this.stopped = true;
+		clearTimeout(this.timer);
+		this.unsubscribe();
 	}
 
 	/** One look at the collection. Public for tests; the interval calls it. */
 	public poll(): Promise<void> {
 		// A look already under way is the look: overlapping reads would only repeat it.
-		this.inflight ??= this.look().finally(() => {
-			this.inflight = null;
-		});
+		if (this.inflight) return this.inflight;
+		const run = async (): Promise<void> => {
+			try {
+				do {
+					this.again = false;
+					await this.look();
+				} while (this.again && !this.stopped);
+			} finally {
+				this.inflight = null;
+				this.again = false;
+			}
+		};
+		this.inflight = run();
 		return this.inflight;
 	}
 

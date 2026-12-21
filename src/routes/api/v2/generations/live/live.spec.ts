@@ -16,7 +16,7 @@ import { GET } from "./+server.ts";
 describe("generations live feed (bytes)", () => {
 	afterEach(() => vi.useRealTimers());
 
-	it("sends a sync frame each tick, then idle once nothing runs, and closes", async () => {
+	it("sends a sync frame each tick, then idle after 4 s with nothing running, and closes", async () => {
 		vi.useFakeTimers();
 		const request = new Request("http://x/api/v2/generations/live");
 		const res = (await GET({
@@ -26,9 +26,9 @@ describe("generations live feed (bytes)", () => {
 		} as never)) as Response;
 		expect(res.headers.get("content-type")).toBe("text/event-stream");
 		const text = res.text();
-		await vi.advanceTimersByTimeAsync(2_500);
+		await vi.advanceTimersByTimeAsync(4_500);
 		const sync = 'event: sync\ndata: {"running":[],"ended":[],"parked":[]}\n\n';
-		expect(await text).toBe(`${sync}${sync}event: idle\ndata: {}\n\n`);
+		expect(await text).toBe(`${sync}${sync}${sync}event: idle\ndata: {}\n\n`);
 	});
 
 	it("answers 401 when the caller has no auth condition", async () => {
