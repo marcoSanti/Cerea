@@ -13,6 +13,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"galopin/internal/backend"
 	"galopin/internal/link"
 	"galopin/internal/permrules"
 	"galopin/internal/transfer"
@@ -31,6 +32,10 @@ type fakeRunCerea struct {
 	executed []string // "<name> <arguments>"
 	result   *mcp.CallToolResult
 	tokenEr  *link.OpError
+	// tokenGate, when set, holds every tools.token answer until it is closed.
+	tokenGate chan struct{}
+	// refuseAll makes the endpoint refuse every token.
+	refuseAll bool
 }
 
 func (f *fakeRunCerea) Supports(family string) bool {
@@ -41,7 +46,13 @@ func (f *fakeRunCerea) Call(ctx context.Context, c link.Call) (json.RawMessage, 
 	if c.Op != "tools.token" {
 		return f.fakeConnectorCerea.Call(ctx, c)
 	}
+	f.mu.Lock()
 	f.got = append(f.got, c)
+	wait := f.tokenGate
+	f.mu.Unlock()
+	if wait != nil {
+		<-wait
+	}
 	if f.tokenEr != nil {
 		return nil, f.tokenEr
 	}
@@ -71,7 +82,7 @@ func runRig(t *testing.T) (*coordRig, *fakeRunCerea) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		token := strings.TrimPrefix(req.Header.Get("Authorization"), "Bearer ")
 		f.mu.Lock()
-		ok := f.valid[token]
+		ok := f.valid[token] && !f.refuseAll
 		f.mu.Unlock()
 		if req.URL.Path != "/chat/api/v2/runs/run1/mcp" || req.URL.RawQuery != "" {
 			http.NotFound(w, req)
@@ -165,6 +176,50 @@ func TestRunToolsRenewOnceWhenTheTokenIsRefused(t *testing.T) {
 	}
 	if n := len(f.calls("tools.token")); n != 2 || len(f.ran()) != 2 {
 		t.Fatalf("%d tokens, ran %v", n, f.ran())
+	}
+}
+
+func TestRunToolsGiveUpAfterASecondRefusal(t *testing.T) {
+	r, f := runRig(t)
+	f.refuseAll = true
+	if _, err := callFind(r); err == nil || !strings.Contains(err.Error(), "the run token was refused") {
+		t.Fatalf("err = %v", err)
+	}
+	if n := len(f.calls("tools.token")); n != 2 || len(f.ran()) != 0 {
+		t.Fatalf("%d tokens, ran %v", n, f.ran())
+	}
+}
+
+func TestRunToolsAskOneTokenForCallsAtOnce(t *testing.T) {
+	r, f := runRig(t)
+	gate := make(chan struct{})
+	f.tokenGate = gate
+	tc := &toolCaller{session: backend.Session{ID: "caller"}}
+	var wg sync.WaitGroup
+	tokens := make(chan string, 5)
+	for i := 0; i < 5; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			token, err := r.mc.agentTools.runTokenFor(context.Background(), tc, "")
+			if err != nil {
+				t.Error(err)
+			}
+			tokens <- token.Token
+		}()
+	}
+	// Time for every call to find no token held.
+	time.Sleep(200 * time.Millisecond)
+	close(gate)
+	wg.Wait()
+	close(tokens)
+	for token := range tokens {
+		if token != "tok-1" {
+			t.Errorf("token %q, want the one minted", token)
+		}
+	}
+	if n := len(f.calls("tools.token")); n != 1 {
+		t.Fatalf("%d tokens asked, want 1", n)
 	}
 }
 

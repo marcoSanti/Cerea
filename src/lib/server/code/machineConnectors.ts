@@ -55,7 +55,10 @@ export const connectorCallArgs = z.object({
 
 const recent = new Map<string, number[]>();
 
-function underRate(deviceId: string, now = Date.now()): boolean {
+export const TOO_MANY_CALLS = `Too many connector calls from this machine: at most ${MAX_CALLS_PER_MINUTE} a minute.`;
+
+/** Counts one use of the machine's per-minute window; false when it is full. */
+export function underRate(deviceId: string, now = Date.now()): boolean {
 	const times = (recent.get(deviceId) ?? []).filter((t) => now - t < MINUTE_MS);
 	if (times.length >= MAX_CALLS_PER_MINUTE) {
 		recent.set(deviceId, times);
@@ -183,14 +186,16 @@ async function opCall(ctx: Ctx) {
 /**
  * One connector tool call, for either way in: the session's grant (connectors it opted in to,
  * `decide()`'s `agentSession` row), the machine's rate, the connector, the call within its time
- * bound, the text floor and the audit row. Throws `CallError`.
+ * bound, the text floor and the audit row. Throws `CallError`. `signal` is the caller giving up.
  */
 export async function callConnector(
 	caller: ConnectorCaller,
-	{ connector: key, tool, arguments: args }: z.infer<typeof connectorCallArgs>
+	{ connector: key, tool, arguments: args }: z.infer<typeof connectorCallArgs>,
+	signal?: AbortSignal
 ): Promise<{ isError: boolean; text: string }> {
 	const now = await connectorsFor(caller);
 	const connector = now.cerea.find((c) => c.key === key);
+	// The machine already decided (approval); this row only records the grant (ADR 0166 Decision 3).
 	const decision = decide(
 		"agentSession",
 		{ tool: `${connector?.name ?? key}:${tool}` },
@@ -206,10 +211,7 @@ export async function callConnector(
 		);
 	}
 	if (!underRate(caller.deviceId)) {
-		throw new CallError(
-			"limit",
-			`Too many connector calls from this machine: at most ${MAX_CALLS_PER_MINUTE} a minute.`
-		);
+		throw new CallError("limit", TOO_MANY_CALLS);
 	}
 	const opened = await connector.open().catch(() => ({ unavailable: "it could not be opened" }));
 	if (!("server" in opened)) {
@@ -219,7 +221,10 @@ export async function callConnector(
 		);
 	}
 	try {
-		const listed = await listMcpServerTools(opened.server, { signal: AbortSignal.timeout(20_000) });
+		const listBound = AbortSignal.timeout(20_000);
+		const listed = await listMcpServerTools(opened.server, {
+			signal: signal ? AbortSignal.any([signal, listBound]) : listBound,
+		});
 		if (!listed.some((t) => t.name === tool)) {
 			throw new CallError(
 				"not_found",
@@ -228,6 +233,7 @@ export async function callConnector(
 		}
 		const response = await callMcpTool(opened.server, tool, args ?? {}, {
 			timeoutMs: CONNECTOR_CALL_TIMEOUT_MS,
+			signal,
 		});
 		const isError = response.isError === true || Boolean(response.inputRequired);
 		await audit(caller, isError ? "error" : "ok", `${connector.name}: ${tool}`);

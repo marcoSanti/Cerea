@@ -34,6 +34,16 @@ export async function mintRunToken(
 ): Promise<{ token: string; runId: string; expiresInSeconds: number }> {
 	const token = randomBytes(32).toString("base64url");
 	const runId = runIdOf(who.deviceId, who.sessionId);
+	// The session keeps one older token at most, for calls still on their way with it.
+	const older = await collections.codeRunTokens
+		.find({ userId: who.userId, deviceId: who.deviceId, sessionId: who.sessionId })
+		.sort({ createdAt: -1, _id: -1 })
+		.skip(1)
+		.project<{ _id: ObjectId }>({ _id: 1 })
+		.toArray();
+	if (older.length > 0) {
+		await collections.codeRunTokens.deleteMany({ _id: { $in: older.map((row) => row._id) } });
+	}
 	await collections.codeRunTokens.insertOne({
 		_id: new ObjectId(),
 		...who,

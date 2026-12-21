@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -69,10 +70,27 @@ func (at *agentTools) toolsCall(ctx context.Context, tc *toolCaller, op string, 
 	return res, nil
 }
 
+// runTokenLock is the session's lock for asking a new token: callers that
+// find the held one spent wait for one renewal and share it.
+func (at *agentTools) runTokenLock(session string) *sync.Mutex {
+	at.mu.Lock()
+	defer at.mu.Unlock()
+	if at.runTokenLocks == nil {
+		at.runTokenLocks = map[string]*sync.Mutex{}
+	}
+	if at.runTokenLocks[session] == nil {
+		at.runTokenLocks[session] = &sync.Mutex{}
+	}
+	return at.runTokenLocks[session]
+}
+
 // runTokenFor is the session's token: the one held while it has more than
 // runTokenMargin left, else a new one. stale names a token Cerea refused, which
 // is not handed out again.
 func (at *agentTools) runTokenFor(ctx context.Context, tc *toolCaller, stale string) (runToken, error) {
+	renewing := at.runTokenLock(tc.session.ID)
+	renewing.Lock()
+	defer renewing.Unlock()
 	at.mu.Lock()
 	held, ok := at.runTokens[tc.session.ID]
 	at.mu.Unlock()

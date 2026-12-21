@@ -15,8 +15,12 @@ import {
 	connectorCallArgs,
 	connectorsFor,
 	listOne,
+	TOO_MANY_CALLS,
+	underRate,
 	type ConnectorCaller,
 } from "#lib/server/code/machineConnectors.ts";
+import { MachineLink } from "#lib/server/code/machines.ts";
+import { isSessionAlreadyGone } from "#lib/server/code/sessionRemoval.ts";
 import { notInGrantText } from "#lib/server/approval/decide.ts";
 import {
 	createRunToolServer,
@@ -62,6 +66,8 @@ const KIND_OF: Record<CallErrorCode, RunToolFailureKind> = {
 function sourceFor(caller: ConnectorCaller): RunToolSource {
 	return {
 		async list() {
+			// A list opens every connector, so it counts in the machine's window like a call.
+			if (!underRate(caller.deviceId)) throw new CallError("limit", TOO_MANY_CALLS);
 			const now = await connectorsFor(caller);
 			const listed = await Promise.all(now.cerea.map(listOne));
 			return listed.flatMap((c) =>
@@ -72,7 +78,7 @@ function sourceFor(caller: ConnectorCaller): RunToolSource {
 				}))
 			);
 		},
-		async call(name, args): Promise<RunToolOutcome> {
+		async call(name, args, signal): Promise<RunToolOutcome> {
 			const ref = parseRunToolName(name);
 			if (!ref) return { ok: false, kind: "refused", error: notInGrantText(name) };
 			const parsed = connectorCallArgs.safeParse({ ...ref, arguments: args });
@@ -80,7 +86,7 @@ function sourceFor(caller: ConnectorCaller): RunToolSource {
 				return { ok: false, kind: "refused", error: "The arguments are not valid." };
 			}
 			try {
-				const result = await callConnector(caller, parsed.data);
+				const result = await callConnector(caller, parsed.data, signal);
 				// A tool's own failure is a result (`failed`); a refusal carries its own kind.
 				return result.isError
 					? { ok: false, kind: "failed", error: result.text }
@@ -150,6 +156,22 @@ export async function runCallerFor(token: string, runId: string): Promise<Connec
 	};
 }
 
+/**
+ * Whether the machine still has the session and its root. Cerea keeps no record of agent sessions
+ * (the machine owns them), so it asks: a session archived or deleted there is not found. Any other
+ * failure to ask is thrown.
+ */
+async function sessionsLive(deviceId: string, ids: string[]): Promise<boolean> {
+	const link = new MachineLink(deviceId);
+	try {
+		await Promise.all([...new Set(ids)].map((sessionId) => link.sessionGet({ sessionId })));
+		return true;
+	} catch (err) {
+		if (isSessionAlreadyGone(err)) return false;
+		throw err;
+	}
+}
+
 /** Answer one `tools.token` call from the device `deviceId`. Never throws. */
 export async function handleToolsToken(deviceId: string, frame: CallFrame): Promise<CallResFrame> {
 	const fail = (code: CallErrorCode, message: string): CallResFrame => ({
@@ -167,6 +189,9 @@ export async function handleToolsToken(deviceId: string, frame: CallFrame): Prom
 		const args = toolsTokenArgsSchema.safeParse(frame.args);
 		if (!args.success || args.data.sessionId !== frame.sessionId) {
 			return fail("invalid", "A token is for the calling session.");
+		}
+		if (!(await sessionsLive(deviceId, [frame.sessionId, frame.rootSessionId]))) {
+			return fail("forbidden", "This session is no longer on this machine.");
 		}
 		const result = await mintRunToken({
 			userId: device.userId,

@@ -4,10 +4,19 @@
  * real resolver and the real endpoint; only the MCP traffic to the connector is faked.
  */
 import { ObjectId } from "mongodb";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { collections, ready } from "#lib/server/database.ts";
 import { seal } from "#lib/server/mcp/secretBox.ts";
 import { handleMachineCall } from "#lib/server/code/machineCalls.ts";
+import { MachineLink } from "#lib/server/code/machines.ts";
+import {
+	cleanupTestData,
+	createTestUser,
+	type TestUser,
+} from "#lib/server/api/__tests__/testHelpers.ts";
+import { testRequest } from "#lib/server/__tests__/testRequest.ts";
+import { OpError } from "#lib/types/machineProtocol.ts";
+import { dispatch } from "../../../routes/api/v2/code/__tests__/forwarder";
 import { MAX_CALLS_PER_MINUTE, MAX_RESULT_CHARS, resetConnectorRate } from "./machineConnectors";
 import { setSessionConnectorKeys, setUserList } from "./sessionConnectors";
 import { parseRunToolName, runToolName } from "./agentRunTools";
@@ -30,7 +39,11 @@ vi.mock("#lib/server/mcp/tools.ts", async (original) => ({
 	listMcpServerTools: fake.list,
 }));
 
-const owner = new ObjectId();
+let owner = new ObjectId();
+let user: TestUser;
+/** Sessions the machine no longer has (archiving or deleting one removes it there). */
+const gone = new Set<string>();
+const get = vi.spyOn(MachineLink.prototype, "sessionGet");
 const deviceId = new ObjectId();
 const otherDeviceId = new ObjectId();
 const dev = deviceId.toString();
@@ -40,7 +53,13 @@ let tracker = "";
 
 beforeAll(async () => {
 	await ready;
+	user = await createTestUser();
+	owner = user.user._id;
 }, 30000);
+
+afterAll(async () => {
+	await cleanupTestData();
+});
 
 async function addConnector(name: string): Promise<string> {
 	const _id = new ObjectId();
@@ -71,6 +90,12 @@ const device = (_id: ObjectId, capabilities: Record<string, boolean>) => ({
 
 beforeEach(async () => {
 	resetConnectorRate();
+	gone.clear();
+	get.mockReset();
+	get.mockImplementation(async ({ sessionId }) => {
+		if (gone.has(sessionId)) throw new OpError("not_found", "session not found");
+		return { session: { id: sessionId } } as never;
+	});
 	fake.call.mockReset();
 	fake.list.mockReset();
 	fake.list.mockResolvedValue([
@@ -109,6 +134,12 @@ async function mint(session = ROOT, on = dev): Promise<ToolsTokenResult> {
 	expect(res.ok, JSON.stringify(res)).toBe(true);
 	return (res as Extract<CallResFrame, { ok: true }>).result as ToolsTokenResult;
 }
+
+const INIT = {
+	protocolVersion: "2025-06-18",
+	capabilities: {},
+	clientInfo: { name: "t", version: "1" },
+};
 
 interface Rpc {
 	result?: {
@@ -169,14 +200,144 @@ describe("the run token", () => {
 	});
 });
 
+describe("the session behind a token", () => {
+	const ask = (session: string) =>
+		handleMachineCall(dev, frame("tools.token", { sessionId: session }, session));
+	const tokens = () => collections.codeRunTokens.countDocuments({ userId: owner });
+
+	it("asks the machine for the session and its root", async () => {
+		await mint(SUB);
+		expect(get.mock.calls.map((c) => c[0].sessionId).sort()).toEqual([ROOT, SUB]);
+	});
+
+	it("gives none for a session the machine does not have, or whose root it does not", async () => {
+		for (const missing of [SUB, ROOT]) {
+			gone.clear();
+			gone.add(missing);
+			expect(await ask(SUB)).toMatchObject({ ok: false, error: { code: "forbidden" } });
+		}
+		expect(await tokens()).toBe(0);
+	});
+
+	it("gives none once the session is archived or deleted", async () => {
+		// The backend's own words, from a machine that passes its refusal on.
+		get.mockRejectedValue(new OpError("backend", "opencode GET /session/x: status 404: {}"));
+		expect(await ask(ROOT)).toMatchObject({ ok: false, error: { code: "forbidden" } });
+		expect(await tokens()).toBe(0);
+	});
+
+	it("is unavailable when the machine cannot be asked", async () => {
+		get.mockRejectedValue(new OpError("unavailable", "This machine is not connected."));
+		expect(await ask(ROOT)).toMatchObject({ ok: false, error: { code: "unavailable" } });
+		expect(await tokens()).toBe(0);
+	});
+
+	it.each(["archive", "delete"] as const)(
+		"the %s route withdraws the session's tokens and no more are given",
+		async (action) => {
+			const end = async ({ sessionId }: { sessionId: string }) => {
+				gone.add(sessionId);
+				return {};
+			};
+			const spy = vi
+				.spyOn(MachineLink.prototype, action === "archive" ? "sessionArchive" : "sessionDelete")
+				.mockImplementation(end as never);
+			const mine = await mint(ROOT);
+			const sub = await mint(SUB);
+			const res = await testRequest(dispatch, {
+				method: action === "archive" ? "POST" : "DELETE",
+				path:
+					`/api/v2/code/v1/agents/${ROOT}` +
+					`${action === "archive" ? "/archive" : ""}?device=${dev}`,
+				headers: { "content-type": "application/json" },
+				body: "{}",
+				locals: user.locals,
+			});
+			spy.mockRestore();
+			expect(res.status, await res.clone().text()).toBeLessThan(300);
+			expect((await post(mine.runId, mine.token, "tools/list")).status).toBe(401);
+			expect((await post(sub.runId, sub.token, "tools/list")).status).toBe(401);
+			expect(await ask(ROOT)).toMatchObject({ ok: false, error: { code: "forbidden" } });
+		}
+	);
+
+	it("leaves at most two tokens of a session live, the newest two", async () => {
+		const minted = [await mint(), await mint(), await mint(), await mint()];
+		const other = await mint(SUB);
+		expect(await tokens()).toBe(3);
+		const statuses = [];
+		for (const t of [...minted, other]) {
+			statuses.push((await post(t.runId, t.token, "initialize", INIT)).status);
+		}
+		expect(statuses).toEqual([401, 401, 200, 200, 200]);
+	});
+});
+
+describe("the request body", () => {
+	const MB = 1024 * 1024;
+
+	/** A POST whose body streams `chunks` MiB, counting how many were asked for. */
+	function streamed(t: ToolsTokenResult, chunks: number, headers: Record<string, string> = {}) {
+		const seen = { pulls: 0 };
+		const body = new ReadableStream<Uint8Array>(
+			{
+				pull(controller) {
+					if (seen.pulls === chunks) return controller.close();
+					seen.pulls++;
+					controller.enqueue(new Uint8Array(MB).fill(32));
+				},
+			},
+			{ highWaterMark: 0 }
+		);
+		const request = new Request(`http://cerea.test/api/v2/runs/${t.runId}/mcp`, {
+			method: "POST",
+			headers: { authorization: `Bearer ${t.token}`, ...headers },
+			body,
+			duplex: "half",
+		} as RequestInit);
+		return { seen, answer: POST({ request, params: { id: t.runId } } as never) };
+	}
+
+	it("is read no further than the cap without a Content-Length", async () => {
+		const { seen, answer } = streamed(await mint(), 50);
+		expect((await answer).status).toBe(413);
+		expect(seen.pulls).toBe(3);
+	});
+
+	it("is not read when its Content-Length is over the cap", async () => {
+		const { seen, answer } = streamed(await mint(), 3, { "content-length": String(3 * MB) });
+		expect((await answer).status).toBe(413);
+		expect(seen.pulls).toBe(0);
+	});
+
+	it("is stopped at the cap when Content-Length says less than it sends", async () => {
+		const { seen, answer } = streamed(await mint(), 50, { "content-length": "10" });
+		expect((await answer).status).toBe(413);
+		expect(seen.pulls).toBe(3);
+	});
+});
+
+describe("a preflight", () => {
+	it("gets no CORS headers, from an origin other API routes would allow", async () => {
+		const res = await testRequest(fallback, {
+			method: "OPTIONS",
+			path: "/api/v2/runs/x/mcp",
+			routeId: "/api/v2/runs/[id]/mcp",
+			headers: {
+				origin: "http://localhost:5173",
+				"access-control-request-method": "POST",
+				"access-control-request-headers": "authorization",
+			},
+		});
+		expect(res.status).toBe(405);
+		expect([...res.headers.keys()].filter((k) => k.startsWith("access-control-"))).toEqual([]);
+	});
+});
+
 describe("the endpoint's auth", () => {
 	it("serves initialize and tools/list with a live token", async () => {
 		const t = await mint();
-		const init = await post(t.runId, t.token, "initialize", {
-			protocolVersion: "2025-06-18",
-			capabilities: {},
-			clientInfo: { name: "t", version: "1" },
-		});
+		const init = await post(t.runId, t.token, "initialize", INIT);
 		expect(init.status).toBe(200);
 		expect(init.body.result?.serverInfo).toBeTruthy();
 		const listed = await post(t.runId, t.token, "tools/list");
@@ -260,6 +421,52 @@ describe("limits and audit", () => {
 		expect(over.body.result?._meta?.["cerea/kind"]).toBe("limit");
 		expect(textOf(over.body)).toContain(`${MAX_CALLS_PER_MINUTE} a minute`);
 	}, 30_000);
+
+	it("counts tools/list in the same window", async () => {
+		const t = await mint();
+		for (let i = 0; i < MAX_CALLS_PER_MINUTE; i++) {
+			expect((await post(t.runId, t.token, "tools/list")).body.result).toBeTruthy();
+		}
+		fake.list.mockClear();
+		const over = await post(t.runId, t.token, "tools/list");
+		expect(over.body.error?.message).toContain(`${MAX_CALLS_PER_MINUTE} a minute`);
+		expect(fake.list).not.toHaveBeenCalled();
+		const call = await callOn(t, runToolName(tracker, "find"));
+		expect(call.body.result?._meta?.["cerea/kind"]).toBe("limit");
+	}, 30_000);
+
+	it("stops the upstream call when the caller gives up", async () => {
+		const t = await mint();
+		let upstream: AbortSignal | undefined;
+		fake.call.mockImplementation((_s, _t, _a, opts: { signal?: AbortSignal }) => {
+			upstream = opts.signal;
+			return new Promise((_resolve, reject) =>
+				opts.signal?.addEventListener("abort", () => reject(new Error("aborted")))
+			);
+		});
+		const caller = new AbortController();
+		const request = new Request(`http://cerea.test/api/v2/runs/${t.runId}/mcp`, {
+			method: "POST",
+			headers: {
+				"content-type": "application/json",
+				accept: "application/json, text/event-stream",
+				authorization: `Bearer ${t.token}`,
+			},
+			body: JSON.stringify({
+				jsonrpc: "2.0",
+				id: 1,
+				method: "tools/call",
+				params: { name: runToolName(tracker, "find"), arguments: {} },
+			}),
+			signal: caller.signal,
+		});
+		const answer = POST({ request, params: { id: t.runId } } as never);
+		await vi.waitFor(() => expect(upstream).toBeDefined());
+		expect(upstream?.aborted).toBe(false);
+		caller.abort();
+		await answer;
+		expect(upstream?.aborted).toBe(true);
+	});
 
 	it("keeps the 80 s bound", async () => {
 		const t = await mint();

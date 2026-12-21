@@ -18,6 +18,25 @@ const refuse = (status: number, message: string, headers: Record<string, string>
 		headers: { "content-type": "application/json", ...headers },
 	});
 
+/** The body as text, read no further than the cap; null when it is longer. */
+async function readCapped(request: Request): Promise<string | null> {
+	if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) return null;
+	if (!request.body) return "";
+	const reader = request.body.getReader();
+	const chunks: Uint8Array[] = [];
+	let size = 0;
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (done) return Buffer.concat(chunks).toString("utf8");
+		size += value.byteLength;
+		if (size > MAX_BODY_BYTES) {
+			await reader.cancel().catch(() => undefined);
+			return null;
+		}
+		chunks.push(value);
+	}
+}
+
 export const POST: RequestHandler = async ({ request, params }) => {
 	if (!codeAgentsEnabled()) return refuse(404, "Not found");
 	const bearer = /^Bearer ([A-Za-z0-9_-]{1,200})$/.exec(request.headers.get("authorization") ?? "");
@@ -25,15 +44,10 @@ export const POST: RequestHandler = async ({ request, params }) => {
 	if (!caller) {
 		return refuse(401, "This run token is not valid.", { "www-authenticate": "Bearer" });
 	}
-	if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) {
-		return refuse(413, "The request is too large.");
-	}
-	const raw = await request.text();
-	if (Buffer.byteLength(raw, "utf8") > MAX_BODY_BYTES) {
-		return refuse(413, "The request is too large.");
-	}
 	let body: unknown;
 	try {
+		const raw = await readCapped(request);
+		if (raw === null) return refuse(413, "The request is too large.");
 		body = JSON.parse(raw);
 	} catch {
 		return refuse(400, "The request could not be read.");
