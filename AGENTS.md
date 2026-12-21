@@ -631,3 +631,13 @@ thing behind it, no sub-second ticker in galopin. Measure with the `ENERGY=1`
 specs.
 
 Full reference: [docs/dev/energy.md](docs/dev/energy.md).
+
+### Configuration
+
+Every environment variable is declared once in `src/lib/server/env/schema.ts`
+(type, source, default, and for a boolean its convention: "on unless exactly
+`false`" or "on only if exactly `true`"). Server code reads it as a typed value
+through `appConfig` (`#lib/server/appConfig.ts`), never as `config.X === "true"`.
+A spec fails if `src/` reads a variable the schema lacks. The table in
+[docs/dev/configuration-keys.md](docs/dev/configuration-keys.md) is generated
+from the schema (`UPDATE_ENV_TABLE=1 npx vitest run --project=server src/lib/server/env/schema.spec.ts`).

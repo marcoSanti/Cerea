@@ -1,5 +1,6 @@
 import { config, ready } from "#lib/server/config.ts";
 import { logger } from "#lib/server/logger.ts";
+import { validateConfigAtBoot } from "#lib/server/appConfig.ts";
 import { registerMachineUpgrade } from "#lib/server/code/machineServer.ts";
 import { startMachineRevalidationLoop } from "#lib/server/code/machines.ts";
 import { startRelaySweepLoop } from "#lib/server/code/relay/tickets.ts";
@@ -41,6 +42,12 @@ export async function initServer(): Promise<void> {
 	// Wait for config to be fully loaded
 	await ready;
 	const bootedAt = new Date();
+
+	// The environment, parsed once against the schema (ADR 0155). Warnings only: a value the
+	// schema dislikes keeps the meaning it always had; the key names are logged, never the values.
+	for (const w of validateConfigAtBoot()) {
+		logger.warn({ key: w.key }, `[config] ${w.key} ${w.message}`);
+	}
 
 	// A direct OCR endpoint with no model named would otherwise surface as a
 	// 503 on somebody's first attachment; this fails the boot instead.
