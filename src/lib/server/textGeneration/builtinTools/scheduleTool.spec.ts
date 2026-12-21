@@ -289,6 +289,16 @@ describe("confirming the card", () => {
 		});
 	});
 
+	it("stamps the assistant as the writer of the prompt, though the person confirmed it (ADR 0156)", async () => {
+		await createScheduleFromApproval({
+			args: proposal,
+			conversationId,
+			userId: person.user._id,
+			token: "t",
+		});
+		expect((await collections.schedules.findOne({}))?.promptWrittenBy).toBe("chat");
+	});
+
 	it("applies the API's gates: the switch, and a sign-in within 7 days", async () => {
 		limits.enabled = false;
 		expect(

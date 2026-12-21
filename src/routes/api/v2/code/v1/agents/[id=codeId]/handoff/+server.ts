@@ -1,8 +1,10 @@
+import { randomUUID } from "node:crypto";
 import { error } from "@sveltejs/kit";
 import { agentsHandoff } from "#lib/codeContract.ts";
 import { modelDrivable, modelRefusalMessage } from "#lib/server/code/agentSessions.ts";
 import { buildHandoffHistory } from "#lib/server/code/handoff.ts";
 import { MachineLink } from "#lib/server/code/machines.ts";
+import { copySessionOrigins, recordPromptOrigin } from "#lib/server/code/messageOrigins.ts";
 import { callOp } from "#lib/server/code/panel/errors.ts";
 import { toSession } from "#lib/server/code/panel/mappers.ts";
 import { codeFallback, codeRoute } from "#lib/server/code/panel/route.ts";
@@ -72,7 +74,22 @@ export const POST = codeRoute(agentsHandoff, async (ctx) => {
 						link.sessionSetModel({ sessionId: fork.id, modelId: body.modelId as string })
 					);
 				}
-				await callOp(() => link.sessionPrompt({ sessionId: fork.id, text: body.prompt }));
+				// The fork starts with the source's messages and their ids: its inherited typed
+				// messages keep their provenance (ADR 0156).
+				await copySessionOrigins(device.userId, ctx.deviceId, sourceSessionId, fork.id);
+				const forkMessageId = randomUUID();
+				await recordPromptOrigin(
+					{ userId: device.userId, deviceId: ctx.deviceId, sessionId: fork.id },
+					forkMessageId,
+					{ origin: "typed" }
+				);
+				await callOp(() =>
+					link.sessionPrompt({
+						sessionId: fork.id,
+						text: body.prompt,
+						clientMessageId: forkMessageId,
+					})
+				);
 			} catch (err) {
 				await link.sessionArchive({ sessionId: fork.id }).catch(() => undefined);
 				throw err;
@@ -110,10 +127,17 @@ export const POST = codeRoute(agentsHandoff, async (ctx) => {
 		})
 	);
 
+	const handoffMessageId = randomUUID();
+	await recordPromptOrigin(
+		{ userId: targetDevice.userId, deviceId: targetDevice._id.toString(), sessionId: session.id },
+		handoffMessageId,
+		{ origin: "typed" }
+	);
 	await callOp(() =>
 		targetLink.sessionPrompt({
 			sessionId: session.id,
 			text: body.prompt,
+			clientMessageId: handoffMessageId,
 			...(attachments.length ? { attachments } : {}),
 		})
 	);

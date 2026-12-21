@@ -67,6 +67,9 @@ export type ScheduleCreator =
 			title: string;
 	  };
 
+/** Who wrote the text of a schedule's prompt (ADR 0156): a person, the chat assistant, or a coding agent. */
+export type PromptAuthor = "person" | "chat" | "agent";
+
 export interface Schedule extends Timestamps {
 	_id: ObjectId;
 	userId: User["_id"];
@@ -97,6 +100,12 @@ export interface Schedule extends Timestamps {
 	leaseUntil?: Date | null;
 	leaseOwner?: string | null;
 	createdBy?: ScheduleCreator;
+	/**
+	 * Who wrote the current text of `prompt`, stamped on every create and every update that changes
+	 * it (ADR 0156). Only `person` makes it the user's own words to the reviewer. Absent on rows
+	 * written before the field existed: read it with `promptIsPersons` (`schedules/promptAuthor.ts`).
+	 */
+	promptWrittenBy?: PromptAuthor;
 }
 
 /** The result link of a run: where the executor put its output. */

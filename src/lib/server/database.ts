@@ -74,6 +74,7 @@ import type { CustomModel } from "#lib/types/CustomModel.ts";
 import type { ProjectMemory } from "#lib/types/ProjectMemory.ts";
 import type { CodeSessionConnectorsRow } from "#lib/types/CodeSessionConnectors.ts";
 import type { CodeReviewMarkRow } from "#lib/types/CodeReviewMark.ts";
+import type { CodeMessageOriginRow } from "#lib/types/CodeMessageOrigin.ts";
 import type { AgentSessionChat, ChatWake } from "#lib/types/AgentWake.ts";
 import type {
 	FileScopeUsage,
@@ -367,6 +368,9 @@ export class Database {
 		const codeSessionConnectors = db.collection<CodeSessionConnectorsRow>("codeSessionConnectors");
 		// Keep and Revert marks of the change review, per user (server/code/reviewMarks.ts).
 		const codeReviewMarks = db.collection<CodeReviewMarkRow>("codeReviewMarks");
+		// Which kind of sender wrote each prompt sent to a coding-agent session, by `clientMessageId`;
+		// never the text (ADR 0156, server/code/messageOrigins.ts).
+		const codeMessageOrigins = db.collection<CodeMessageOriginRow>("codeMessageOrigins");
 		// Scheduled actions (`server/schedules/`): the timetable a person set, and
 		// one row per occurrence considered — fired or not — which is the record.
 		const schedules = db.collection<Schedule>("schedules");
@@ -457,6 +461,7 @@ export class Database {
 			codeRelayEvents,
 			codeSessionConnectors,
 			codeReviewMarks,
+			codeMessageOrigins,
 			schedules,
 			scheduleRuns,
 			scheduleCounts,
@@ -531,6 +536,7 @@ export class Database {
 			codeRelayEvents,
 			codeSessionConnectors,
 			codeReviewMarks,
+			codeMessageOrigins,
 			agentReviewLog,
 			agentReviewUserSettings,
 			schedules,
@@ -1341,6 +1347,13 @@ export class Database {
 		codeReviewMarks
 			.createIndex({ updatedAt: 1 }, { expireAfterSeconds: 365 * 24 * 60 * 60 })
 			.catch((e) => logger.error(e, "Error creating TTL index for codeReviewMarks"));
+		// One row per prompt sent; the reviewer reads a session's rows, and they expire after 90 days.
+		codeMessageOrigins
+			.createIndex({ userId: 1, deviceId: 1, sessionId: 1, clientMessageId: 1 }, { unique: true })
+			.catch((e) => logger.error(e, "Error creating index for codeMessageOrigins"));
+		codeMessageOrigins
+			.createIndex({ at: 1 }, { expireAfterSeconds: 90 * 24 * 60 * 60 })
+			.catch((e) => logger.error(e, "Error creating TTL index for codeMessageOrigins"));
 		codeAudit
 			.createIndex({ userId: 1, at: -1 })
 			.catch((e) => logger.error(e, "Error creating index for codeAudit by userId"));

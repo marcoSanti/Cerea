@@ -91,6 +91,14 @@ function extras(collection: string, tag: string): Document {
 			return { deviceId: "dev", sessionId: `sess-${tag}`, conversationId: new ObjectId() };
 		case "codeReviewMarks":
 			return { deviceId: "dev", sessionId: "sess", turn: 1, path: `src/${tag}.ts` };
+		case "codeMessageOrigins":
+			return {
+				deviceId: "dev",
+				sessionId: "sess",
+				clientMessageId: `msg-${tag}`,
+				origin: "typed",
+				at: new Date(),
+			};
 		case "fileRegistry":
 			return {
 				scope: { kind: "agentSession", deviceId: "dev", sessionId: "sess" },
@@ -545,6 +553,10 @@ describe("a collision on a unique index is a merge, by the collection's own rule
 		{
 			id: "codeReviewMarks:userId",
 			shared: () => ({ deviceId: "dev", sessionId: "same", turn: 2, path: "src/same.ts" }),
+		},
+		{
+			id: "codeMessageOrigins:userId",
+			shared: () => ({ deviceId: "dev", sessionId: "same", clientMessageId: "same-msg" }),
 		},
 		{ id: "codeDevices:userId", shared: () => ({ machineId: "same-machine" }) },
 		{

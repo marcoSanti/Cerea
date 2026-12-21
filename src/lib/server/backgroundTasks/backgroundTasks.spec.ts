@@ -332,7 +332,13 @@ describe("task_start and the run", () => {
 		);
 		await until(async () => (await stateOf(id)) === "needs_user");
 		expect(review).toHaveBeenCalledWith(
-			{ tool: "crm:lookup", args: { q: "x" } },
+			{
+				tool: "crm:lookup",
+				args: { q: "x" },
+				context: expect.objectContaining({
+					modelPrompts: expect.stringContaining("Look the customer up in the CRM"),
+				}),
+			},
 			expect.anything()
 		);
 		expect((await taskById(id)).blocked).toEqual(["crm:lookup"]);
