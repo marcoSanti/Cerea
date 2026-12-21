@@ -32,7 +32,7 @@
 import { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
 import { logger } from "#lib/server/logger.ts";
-import { onExit } from "#lib/server/exitHandler.ts";
+import { claim, every, giveUp, keepAlive, lease, type JobFields } from "#lib/server/jobs/index.ts";
 import { codeAgentsEnabled } from "#lib/server/codeEnabled.ts";
 import { schedulesEnabled } from "#lib/server/schedules/limits.ts";
 import { isMachineOnline, MachineLink } from "#lib/server/code/machines.ts";
@@ -479,46 +479,43 @@ async function announceTurn(
 
 // -- the runner --------------------------------------------------------------------------------
 
+/** Where a wake keeps its lease and attempts (ADR 0153); a released one is null, not removed. */
+const WAKE = { until: "leaseUntil", owner: "leaseOwner", attempts: "attempts" } satisfies JobFields;
+
 async function claimDue(now: Date, owner: string): Promise<ChatWake | null> {
 	// Rows whose runner died (lease out) too many times are given up, not run again.
-	await collections.chatWakes.updateMany(
-		{ state: "running", leaseUntil: { $lte: now }, attempts: { $gte: wakeConfig.maxAttempts } },
-		{
-			$set: { state: "done", result: "failed", leaseUntil: null, leaseOwner: null, updatedAt: now },
-		}
-	);
-	const claimed = await collections.chatWakes.findOneAndUpdate(
-		{
+	await giveUp(collections.chatWakes, WAKE, {
+		filter: { state: "running" },
+		maxAttempts: wakeConfig.maxAttempts,
+		now,
+		set: { state: "done", result: "failed", updatedAt: now },
+	});
+	return claim(collections.chatWakes, WAKE, {
+		filter: {
 			$or: [
 				{ state: "queued", dueAt: { $lte: now } },
-				{ state: "running", leaseUntil: { $lte: now }, attempts: { $lt: wakeConfig.maxAttempts } },
+				{
+					state: "running",
+					...lease.expired(WAKE, now),
+					attempts: { $lt: wakeConfig.maxAttempts },
+				},
 			],
 		},
-		{
-			$set: {
-				state: "running",
-				leaseUntil: new Date(now.getTime() + wakeConfig.leaseMs),
-				leaseOwner: owner,
-				updatedAt: now,
-			},
-			$inc: { attempts: 1 },
-		},
-		{ sort: { dueAt: 1 }, returnDocument: "after" }
-	);
-	return claimed ?? null;
+		owner,
+		ttlMs: wakeConfig.leaseMs,
+		now,
+		set: { state: "running", updatedAt: now },
+		sort: { dueAt: 1 },
+	});
 }
 
 async function finish(row: ChatWake, result: NonNullable<ChatWake["result"]>): Promise<void> {
-	await collections.chatWakes.updateOne(
+	await lease.release(
+		collections.chatWakes,
+		WAKE,
 		{ _id: row._id },
 		{
-			$set: {
-				state: "done",
-				result,
-				leaseUntil: null,
-				leaseOwner: null,
-				updatedAt: new Date(),
-			},
+			set: { state: "done", result, updatedAt: new Date() },
 		}
 	);
 }
@@ -526,10 +523,12 @@ async function finish(row: ChatWake, result: NonNullable<ChatWake["result"]>): P
 /** Back in the queue, due later. The sessions join the chat's queued row when it has one. */
 async function requeue(row: ChatWake, dueAt: Date): Promise<void> {
 	try {
-		await collections.chatWakes.updateOne(
+		await lease.release(
+			collections.chatWakes,
+			WAKE,
 			{ _id: row._id },
 			{
-				$set: { state: "queued", dueAt, leaseUntil: null, leaseOwner: null, updatedAt: new Date() },
+				set: { state: "queued", dueAt, updatedAt: new Date() },
 			}
 		);
 	} catch (err) {
@@ -656,18 +655,9 @@ async function processWake(row: ChatWake, now: Date, owner: string): Promise<voi
 		{ $set: { ranAt: now, sessions, tasks } }
 	);
 	// The lease is kept while the turn runs.
-	const beat = setInterval(
-		() => {
-			collections.chatWakes
-				.updateOne(
-					{ _id: row._id, leaseOwner: owner },
-					{ $set: { leaseUntil: new Date(Date.now() + wakeConfig.leaseMs) } }
-				)
-				.catch(() => undefined);
-		},
-		Math.floor(wakeConfig.leaseMs / 3)
+	const stopBeating = keepAlive(Math.floor(wakeConfig.leaseMs / 3), () =>
+		lease.renew(collections.chatWakes, WAKE, { _id: row._id }, { owner, ttlMs: wakeConfig.leaseMs })
 	);
-	beat.unref?.();
 	let report: TurnReport;
 	try {
 		const response = await driveTurn({
@@ -685,7 +675,7 @@ async function processWake(row: ChatWake, now: Date, owner: string): Promise<voi
 	} catch (err) {
 		report = { finished: false, error: { message: httpMessage(err).message } };
 	} finally {
-		clearInterval(beat);
+		stopBeating();
 		releaseTurnSlot();
 	}
 	await announceTurn(
@@ -723,12 +713,8 @@ export class ChatWakeRunner {
 	private static instance: ChatWakeRunner;
 
 	private constructor() {
-		const interval = setInterval(() => {
-			// A turn can take minutes: a pass does not wait for the one before. Claiming is atomic.
-			runDueWakes().catch((err) => logger.error({ err }, "[chat-wake] tick failed"));
-		}, wakeConfig.tickMs);
-		interval.unref?.();
-		onExit(() => clearInterval(interval));
+		// A turn can take minutes: a pass does not wait for the one before. Claiming is atomic.
+		every(wakeConfig.tickMs, () => runDueWakes(), "[chat-wake] tick failed");
 	}
 
 	public static getInstance(): ChatWakeRunner {

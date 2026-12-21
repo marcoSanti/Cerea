@@ -25,7 +25,7 @@
 import type { ObjectId } from "mongodb";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
 import { logger } from "#lib/server/logger.ts";
-import { onExit } from "#lib/server/exitHandler.ts";
+import { every, keepAlive } from "#lib/server/jobs/index.ts";
 import { backgroundToken, type BackgroundToken } from "#lib/server/schedules/chatTurn.ts";
 import { NEEDS_GRANT } from "#lib/server/schedules/grants.ts";
 import {
@@ -193,11 +193,9 @@ async function executeRun(task: BackgroundTask, runId: string, env: RunEnv): Pro
 	const beat = async () => {
 		const owned = await heartbeat(task._id, runId, { steps, ...(activity ? { activity } : {}) });
 		if (!owned) lost();
+		return owned;
 	};
-	const timer = setInterval(() => {
-		beat().catch(() => undefined);
-	}, HEARTBEAT_MS);
-	timer.unref?.();
+	const stopBeating = keepAlive(HEARTBEAT_MS, beat);
 	const progress = () => {
 		const now = Date.now();
 		if (now - lastProgressAt < PROGRESS_EVERY_MS) return;
@@ -363,7 +361,7 @@ async function executeRun(task: BackgroundTask, runId: string, env: RunEnv): Pro
 		}).catch(() => null);
 		if (ended) await onBackgroundTaskEnded(ended, "failed").catch(() => undefined);
 	} finally {
-		clearInterval(timer);
+		stopBeating();
 		if (live.get(key)?.runId === runId) live.delete(key);
 	}
 }
@@ -391,11 +389,7 @@ export class BackgroundTaskRunner {
 				if (n > 0) logger.info({ interrupted: n }, "background_tasks_interrupted_by_restart");
 			})
 			.catch((err) => logger.error({ err }, "background_tasks_recover_failed"));
-		const interval = setInterval(() => {
-			recoverTasks(false).catch((err) => logger.error({ err }, "background_tasks_sweep_failed"));
-		}, SWEEP_MS);
-		interval.unref?.();
-		onExit(() => clearInterval(interval));
+		every(SWEEP_MS, () => recoverTasks(false), "background_tasks_sweep_failed");
 	}
 
 	public static getInstance(): BackgroundTaskRunner {
