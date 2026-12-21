@@ -58,11 +58,14 @@ changing the code:
   (`status: "revoked"`) rather than deleting it, so a reconnect under the
   same `machineId` is refused.
 - **The browser never reaches the machine directly.** Every call goes to
-  Cerea, through `MachineLink`. `routes/api/v2/code/[...path]/+server.ts` is
-  the forwarder, and its allowlist maps each permitted browser path to
-  exactly one typed op (spec §6). Timeline streams, pairing hooks and
-  anything beyond one backend's sessions are deliberately absent; read that
-  file's header before adding anything.
+  Cerea, through `MachineLink`. The forwarder is one route file per
+  resource under `routes/api/v2/code/v1/` (ADR 0165), each mapping one
+  permitted browser path to exactly one typed op (spec §6); the paths, query,
+  bodies and answers of all of them are the contract in `src/lib/codeContract.ts`,
+  which `codeApi.ts` calls through `call(entry, input)`. `routes/api/v2/code/[...path]`
+  only refuses what no route serves. Timeline streams, pairing hooks and
+  anything beyond one backend's sessions are deliberately absent; read the
+  header of `src/lib/server/code/panel/route.ts` before adding anything.
 - **The SSE bridge is cursored on the machine's own `epoch`/`seq`**
   (`agents/[id]/stream/+server.ts`), not an invented replay counter — an
   epoch change (the machine's process restarted) sends a `reset` frame down

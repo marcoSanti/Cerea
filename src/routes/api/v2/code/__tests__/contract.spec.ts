@@ -45,7 +45,7 @@ describe("the code panel contract and its routes", () => {
 
 	it("is served by the route file each entry names, with its method", () => {
 		for (const entry of codeEndpoints) {
-			const path = entry.path(sampleParams(entry));
+			const path = entry.path(sampleParams(entry) as never);
 			const match = resolve(`/api/v2/code/${path}`);
 			expect(match?.route.file, `${entry.method} ${path}`).toBe(`${entry.routeDir}/+server.ts`);
 			expect(methodsOf(match?.route.mod ?? {}), entry.name).toContain(entry.method);
