@@ -564,7 +564,8 @@ ENV_ENGINE = ("GATEWAY_REDACTION__ENGINE='http'\n", "GATEWAY_REDACTION__ENGINE='
 #: References to the kit's own build script, which Pystino's deploy/ does not have.
 BUILD_SH_REWRITES = (
     ("run images you built (dev/build.sh writes them) or mirrored:", "run images you built or mirrored:"),
-    ("(dev/build.sh --ner; its model", "(its model"),
+    ("# -ner image built locally (dev/build.sh --ner; its model is non-commercial,\n# so it is never published).",
+     "# -ner image built locally (its model is non-commercial, so it is never\n# published)."),
     ("Image built locally:\n#                   dev/build.sh --ocr. All weights", "Image built locally.\n#                   All weights"),
     ("Image built locally: dev/build.sh --docling. Its", "Image built locally. Its"),
 )
