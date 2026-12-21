@@ -22,7 +22,8 @@ const { PERSON_KEY_MIGRATION_ID } = await import("#lib/types/PersonKeyMigration.
 const personKey = await import("#lib/server/identity/personKey.ts");
 const registry = await import("./fileRegistry");
 const { mintDownloadTicket, mintUploadTicket } = await import("./tickets");
-const { isReferenced } = await import("./blobRefs");
+const { findOwnedBlob, isReferenced } = await import("./blobRefs");
+const { saveAgentEdit } = await import("./agentArtifacts");
 const { deviceIsUsable } = await import("./agentSessionSweep");
 const { rememberChat } = await import("#lib/server/code/chatWake.ts");
 
@@ -305,6 +306,44 @@ describe("with the re-key on", () => {
 		expect((await registry.sweepTransfer(later)).blobs).toBe(1);
 		expect(await findContentBlob(store(), GID, stored.sha256)).not.toBeNull();
 		expect(await findContentBlob(store(), GID, orphan.sha256)).toBeNull();
+	});
+
+	it("a user's edit is stored under the person key, where a share link looks for it", async () => {
+		const base = await putContentBlob(store(), userId, Buffer.from("one\n"));
+		await setRecord("done");
+		const { file } = await registry.registerVersion({
+			userId,
+			scope,
+			path: "a.md",
+			provenance: {
+				kind: "machine",
+				deviceId: "dev",
+				sessionId: "sess",
+				workspaceId: "w",
+				path: "a.md",
+			},
+			version: { ...version("one\n"), revision: "r1" },
+		});
+		// The base sits under the ObjectId's hex, as a copy made before the re-key would.
+		await dbm.collections.personKeyMigration.updateOne({}, { $set: { state: "running" } });
+		const out = await saveAgentEdit(
+			{
+				filesPull: async (args: { sha256: string; size: number }) => ({
+					sha256: args.sha256,
+					size: args.size,
+					entry: { revision: "r2" } as never,
+				}),
+			},
+			{ userId, fileId: file._id, baseSha256: base.sha256, content: "two\n", session: "x" },
+			{
+				fileWriteEnabled: () => true,
+				capabilities: () => ({ fileTransfer: true, fileWrite: true }),
+			}
+		);
+		expect(out).toMatchObject({ saved: true });
+		await setRecord("done");
+		expect(await findContentBlob(store(), GID, sha("two\n"))).not.toBeNull();
+		expect(await findOwnedBlob(GID, sha("two\n"))).not.toBeNull();
 	});
 
 	it("a ticket for a person-key owner stores the key as a string", async () => {

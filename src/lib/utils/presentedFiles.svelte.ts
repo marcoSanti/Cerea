@@ -24,10 +24,12 @@ import {
 	copyAgentFile,
 	listAgentArtifacts,
 	pruneAgentArtifact,
+	saveAgentEdit,
 	type AgentArtifact,
 	type NotKeptReason,
 } from "#lib/utils/agentArtifactsApi.ts";
 import { callIdsOf, copyClassOf, isPageKind } from "#lib/utils/agentCopy.ts";
+import { AgentEditRefused } from "#lib/utils/agentEdit.ts";
 import {
 	artifactKindOfPresented,
 	PRESENTED_TEXT_MAX,
@@ -199,13 +201,22 @@ export class PresentedFilesStore {
 					agentVersionUrl(artifact.id, sha256),
 					PRESENTED_TEXT_MAX
 				);
-				const text = new TextDecoder("utf-8").decode(buffer);
+				// A text that is not valid UTF-8 is read lossily for the preview, and marked so that it is
+				// never edited and written back (the server refuses it too).
+				let lossy = false;
+				let text: string;
+				try {
+					text = new TextDecoder("utf-8", { fatal: true }).decode(buffer);
+				} catch {
+					lossy = true;
+					text = new TextDecoder("utf-8").decode(buffer);
+				}
 				const isPage = p.kind === "html" || (p.kind === "slides" && isHtmlDeck(text));
 				if (!isPage) {
-					this.texts[key] = { text };
+					this.texts[key] = { text, ...(lossy ? { lossy } : {}) };
 					return;
 				}
-				this.texts[key] = { text };
+				this.texts[key] = { text, ...(lossy ? { lossy } : {}) };
 				const kept = new Map((version.files ?? []).map((f) => [f.relPath, f.size]));
 				const abort = new AbortController();
 				const timer = setTimeout(() => abort.abort(), PAGE_BUNDLE_MS);
@@ -241,6 +252,43 @@ export class PresentedFilesStore {
 		})().finally(() => this.#reading.delete(key));
 		this.#reading.set(key, run);
 		return run;
+	}
+
+	/**
+	 * The user's edit of a kept file, written back to the computer as a `user` version (ADR 0150
+	 * item 4). It edits the newest copy, so the write is guarded by that copy's revision: a file
+	 * changed on the computer since is a conflict and stays as it is. On success the list of copies
+	 * is the server's, the new version's text is what was saved, and the computer's current file is
+	 * that text at the new revision (so the panel offers no second "current file" after the copies).
+	 * Throws `AgentEditRefused` when the write did not land; the caller keeps the user's changes.
+	 *
+	 * `baseSha256` is the copy the editing session started from, kept by the caller for every save
+	 * of the session (the one each save answers is the next one's): never the newest copy at the
+	 * time of the save, which would let an edit of an old text overwrite a copy that arrived since.
+	 * Resolves with the digest the next save of the session is based on.
+	 */
+	async saveEdit(
+		path: string,
+		content: string,
+		session: string,
+		baseSha256: string
+	): Promise<string> {
+		const artifact = this.copies[path];
+		if (!artifact) throw new AgentEditRefused("unsupported");
+		const answer = await saveAgentEdit(artifact.id, { baseSha256, content, session });
+		if (!answer.saved) {
+			if ("unchanged" in answer) return baseSha256;
+			throw new AgentEditRefused(answer.reason);
+		}
+		this.copies[path] = answer.artifact;
+		const made = answer.artifact.versions.at(-1);
+		if (!made) return baseSha256;
+		this.texts[copyKey(answer.artifact.id, made.sha256)] = { text: content };
+		if (made.revision) {
+			this.live[path] = { state: "ok", revision: made.revision, text: content };
+			this.#raw.set(path, { revision: made.revision, text: content });
+		}
+		return made.sha256;
 	}
 
 	/** "Delete older versions": keep the latest, drop the rest, then read the session's copies again. */

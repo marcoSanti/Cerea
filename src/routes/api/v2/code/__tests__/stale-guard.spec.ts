@@ -260,6 +260,7 @@ const OTHER_SAMPLES: Array<[string, string]> = [
 	["POST", "artifacts"],
 	["GET", `artifacts/f1/${SHA}`],
 	["POST", "artifacts/f1/prune"],
+	["POST", "artifacts/f1/edit"],
 	// The machine link is a WebSocket upgrade that never reaches the hook; an
 	// ordinary GET to its path is just another request under the prefix.
 	["GET", "machine"],
@@ -276,6 +277,7 @@ const KNOWN_ROUTE_FILES = [
 	"../agents/[id]/usage/+server.ts",
 	"../artifacts/+server.ts",
 	"../artifacts/[id]/[sha256]/+server.ts",
+	"../artifacts/[id]/edit/+server.ts",
 	"../artifacts/[id]/prune/+server.ts",
 	"../attachments/[key]/+server.ts",
 	"../attachments/[key]/[sha256]/+server.ts",

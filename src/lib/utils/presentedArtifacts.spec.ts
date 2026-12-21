@@ -153,6 +153,34 @@ describe("the registry of what an agent showed", () => {
 		).toBeUndefined();
 	});
 
+	it("labels the user's own edit as theirs, not the agent's, and offers no second current file after it (ADR 0150 item 4)", () => {
+		const artifact: AgentArtifact = {
+			id: "f1",
+			path: "out/a.md",
+			versions: [
+				version("a1"),
+				version("u2", {
+					author: "user",
+					callId: undefined,
+					shownRevision: undefined,
+					revision: "r2",
+				}),
+			],
+		};
+		const reg = buildPresentedRegistry(
+			[shown()],
+			// the computer's file is what the user's save wrote
+			{ "out/a.md": { state: "ok", revision: "r2", text: "text u2" } },
+			kept(artifact)
+		);
+		const versions = reg.artifacts.get(presentedIdentifier("out/a.md"))?.versions ?? [];
+		expect(versions).toHaveLength(2);
+		expect(versions[0]).toMatchObject({ agentOn: "Studio" });
+		expect(versions[0].author).toBeUndefined();
+		expect(versions[1].author).toBe("user");
+		expect(versions[1].agentOn).toBeUndefined();
+	});
+
 	it("marks the file that could not be kept, for this call only", () => {
 		const live = { "out/a.md": { state: "ok" as const, revision: "r2", text: "now" } };
 		const reg = buildPresentedRegistry(

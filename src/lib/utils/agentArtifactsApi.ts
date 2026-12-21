@@ -10,7 +10,8 @@ export interface AgentArtifactVersion {
 	sha256: string;
 	size: number;
 	mime: string;
-	author: "agent";
+	/** `user`: the user's own edit, written back to the computer (ADR 0150 item 4). */
+	author: "agent" | "user";
 	turn?: string;
 	at: string;
 	/** The revision Cerea read on the computer, and the one the agent showed. */
@@ -88,4 +89,70 @@ export async function pruneAgentArtifact(
 	const res = await fetch(`${root()}/${artifactId}/prune`, { method: "POST" });
 	if (!res.ok) throw new Error(`HTTP ${res.status}`);
 	return (await res.json()) as { deleted: number; keptShared: number; kept: string[] };
+}
+
+/** Why an edit was not written back to the computer (ADR 0150 item 4). */
+export type EditFailure =
+	| "conflict"
+	| "offline"
+	| "disabled"
+	| "secret"
+	| "too_large"
+	| "cap"
+	| "unsupported"
+	| "failed"
+	/** The computer has the edit, Cerea did not record it: the way on is the file as it is there. */
+	| "not_recorded";
+
+export type SaveEditAnswer =
+	| { saved: true; artifact: AgentArtifact }
+	| { saved: false; unchanged: true }
+	| { saved: false; reason: EditFailure };
+
+const FAILURES: readonly string[] = [
+	"conflict",
+	"offline",
+	"disabled",
+	"secret",
+	"too_large",
+	"cap",
+	"unsupported",
+	"not_recorded",
+];
+
+/**
+ * Write the user's edit of a copy back to the computer, as a `user` version. `baseSha256` is the
+ * version the editing session started from (the newest then, and for its later saves the one the
+ * last save made): the server guards the write with its revision, so a file that changed on the
+ * computer, or a copy that arrived since, is a `conflict` and is never overwritten. `session` names
+ * one editing session: its saves are one version.
+ */
+export async function saveAgentEdit(
+	artifactId: string,
+	edit: { baseSha256: string; content: string; session: string }
+): Promise<SaveEditAnswer> {
+	let res: Response;
+	try {
+		res = await fetch(`${root()}/${artifactId}/edit`, {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify(edit),
+		});
+	} catch {
+		return { saved: false, reason: "failed" };
+	}
+	const body = (await res.json().catch(() => null)) as {
+		saved?: boolean;
+		unchanged?: boolean;
+		reason?: string;
+		artifact?: AgentArtifact;
+	} | null;
+	if (res.ok && body?.saved === true && body.artifact)
+		return { saved: true, artifact: body.artifact };
+	if (res.ok && body?.reason === "unchanged") return { saved: false, unchanged: true };
+	const reason = body?.reason;
+	return {
+		saved: false,
+		reason: reason && FAILURES.includes(reason) ? (reason as EditFailure) : "failed",
+	};
 }

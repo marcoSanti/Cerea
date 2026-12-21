@@ -64,13 +64,19 @@ func (mc *machine) opFilesTransfer(ctx context.Context, op string, args json.Raw
 	if !ok {
 		return nil, notFound("workspace")
 	}
+	// From here the call has reached a workspace: whatever refuses it is one audit line, as
+	// files.write's are (the path as sent when it does not even clean).
+	refuse := func(shown string, operr *link.OpError) (any, *link.OpError) {
+		mc.audit.fileTransfer(w.ID, op, shown, 0, operr.Code)
+		return nil, operr
+	}
 	rel, err := files.CleanRel(a.Path)
 	if err != nil {
-		return nil, filesErr(err)
+		return refuse(auditPathForm(a.Path), filesErr(err))
 	}
 	// Secret files are refused in both directions, whatever the deny list says (ADR 0152).
 	if rel == "." {
-		return nil, opErrf("invalid", "not a file")
+		return refuse(a.Path, opErrf("invalid", "not a file"))
 	}
 	if name, secret := mc.protected.SecretFile(w.Path, filepath.Join(w.Path, filepath.FromSlash(rel))); secret {
 		mc.audit.fileTransfer(w.ID, op, rel, 0, "forbidden")
@@ -81,22 +87,33 @@ func (mc *machine) opFilesTransfer(ctx context.Context, op string, args json.Raw
 	}
 	if a.Size == nil || *a.Size < 0 || *a.Size > files.MaxTransferBytes {
 		if a.Size != nil && *a.Size > files.MaxTransferBytes {
-			return nil, opErrf("too_large", "a file is received up to %d bytes", files.MaxTransferBytes)
+			return refuse(rel, opErrf("too_large", "a file is received up to %d bytes", files.MaxTransferBytes))
 		}
-		return nil, opErrf("invalid", "size is required")
+		return refuse(rel, opErrf("invalid", "size is required"))
 	}
 	sum := strings.ToLower(a.SHA256)
 	if !sha256Hex.MatchString(sum) {
-		return nil, opErrf("invalid", "sha256 must be 64 hex digits")
+		return refuse(rel, opErrf("invalid", "sha256 must be 64 hex digits"))
 	}
 	if len(a.IfRevision) == 0 {
-		return nil, opErrf("invalid", "ifRevision is required (null: the file must not exist yet)")
+		return refuse(rel, opErrf("invalid", "ifRevision is required (null: the file must not exist yet)"))
 	}
 	var ifRev *string
 	if err := json.Unmarshal(a.IfRevision, &ifRev); err != nil {
-		return nil, opErrf("invalid", "ifRevision must be a string or null")
+		return refuse(rel, opErrf("invalid", "ifRevision must be a string or null"))
 	}
 	return mc.filesPull(ctx, w.ID, w.Path, rel, a.Ticket, sum, *a.Size, ifRev)
+}
+
+// maxAuditRawPath caps how much of a path that does not even clean is logged.
+const maxAuditRawPath = 256
+
+// auditPathForm is a raw path as one audit line may carry it: cut to maxAuditRawPath runes.
+func auditPathForm(p string) string {
+	if r := []rune(p); len(r) > maxAuditRawPath {
+		return string(r[:maxAuditRawPath]) + "…"
+	}
+	return p
 }
 
 func transferErr(err error) *link.OpError {
