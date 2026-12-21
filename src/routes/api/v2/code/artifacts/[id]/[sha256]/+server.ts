@@ -13,9 +13,10 @@ import type { RequestHandler } from "./$types";
 import { ObjectId } from "mongodb";
 import { Readable } from "node:stream";
 import { collections } from "#lib/server/database.ts";
-import { CAS_BUCKET, findContentBlob, SHA256_HEX } from "#lib/server/blobs/contentAddressed.ts";
+import { CAS_BUCKET, SHA256_HEX } from "#lib/server/blobs/contentAddressed.ts";
 import { requireCodeAgents } from "#lib/server/codeDevices.ts";
 import { attachmentDisposition } from "#lib/server/files/contentDisposition.ts";
+import { findOwnedBlob } from "#lib/server/transfer/blobRefs.ts";
 import { getFile } from "#lib/server/transfer/fileRegistry.ts";
 
 export const GET: RequestHandler = async ({ locals, params, url }) => {
@@ -34,7 +35,8 @@ export const GET: RequestHandler = async ({ locals, params, url }) => {
 		sha256 = entry.sha256;
 		name = rel.split("/").pop() ?? name;
 	}
-	const blob = await findContentBlob(collections.blobStore, locals.user._id, sha256);
+	// Under whichever key the owner's blob is stored with (ADR 0161).
+	const blob = (await findOwnedBlob(locals.user._id, sha256))?.blob;
 	if (!blob) error(404, "The copy is gone.");
 	const stream = await collections.blobStore.open(CAS_BUCKET, blob.id);
 	return new Response(blob.length === 0 ? null : (Readable.toWeb(stream) as ReadableStream), {

@@ -37,7 +37,8 @@ import {
 	ownerFilterValue,
 	ownerKeysFor,
 	ownerMatch,
-	writeOwnerKey,
+	ownerToStore,
+	personKeyMigrationEnabled,
 } from "#lib/server/identity/personKey.ts";
 import { claim, every, giveUp, keepAlive, lease, type JobFields } from "#lib/server/jobs/index.ts";
 import { codeAgentsEnabled } from "#lib/server/codeEnabled.ts";
@@ -133,28 +134,47 @@ export async function rememberChat(
 	const now = new Date();
 	try {
 		// A person whose rows may sit under two keys matches both and takes the person key by being
-		// written (ADR 0161); otherwise this is the filter and update it always was.
+		// written (ADR 0161); with the re-key off the owner is kept as given and never re-keyed.
 		const keys = await ownerKeysFor(userId);
-		await collections.agentSessionChats.updateOne(
-			{ userId: ownerMatch(keys), deviceId: input.deviceId, sessionId: input.sessionId },
-			{
-				// The latest prompt's chat is the one picked up.
-				$set: {
-					conversationId: input.conversationId,
-					updatedAt: now,
-					...(keys.length === 1 ? {} : { userId: await writeOwnerKey(userId) }),
+		const rekey = personKeyMigrationEnabled();
+		const owner = await ownerToStore(userId);
+		const where = { deviceId: input.deviceId, sessionId: input.sessionId };
+		// The latest prompt's chat is the one picked up.
+		const touch = { conversationId: input.conversationId, updatedAt: now };
+		if (rekey) {
+			// Prefer the row already under the person key: re-keying an old-key row beside it would
+			// raise E11000 on the unique (owner, device, session).
+			const mine = await collections.agentSessionChats.updateOne(
+				{ userId: owner, ...where },
+				{ $set: touch }
+			);
+			if (mine.matchedCount > 0) return;
+		}
+		const upsert = () =>
+			collections.agentSessionChats.updateOne(
+				{ userId: ownerMatch(keys), ...where },
+				{
+					$set: { ...touch, ...(rekey ? { userId: owner } : {}) },
+					// The name the chat knew the session by; a rename on the machine (the agent's own words) never gets in.
+					$setOnInsert: {
+						...(rekey ? {} : { userId: owner }),
+						workspaceId: input.workspaceId,
+						title: input.title,
+						machine: input.machine,
+						workspace: input.workspace,
+						createdAt: now,
+					},
 				},
-				// The name the chat knew the session by; a rename on the machine (the agent's own words) never gets in.
-				$setOnInsert: {
-					workspaceId: input.workspaceId,
-					title: input.title,
-					machine: input.machine,
-					workspace: input.workspace,
-					createdAt: now,
-				},
-			},
-			{ upsert: true }
-		);
+				{ upsert: true }
+			);
+		try {
+			await upsert();
+		} catch (err) {
+			if ((err as { code?: number })?.code !== 11000) throw err;
+			// A row under the person key appeared (or the old-key one would collide with it): fold
+			// into that one.
+			await collections.agentSessionChats.updateOne({ userId: owner, ...where }, { $set: touch });
+		}
 	} catch (err) {
 		// A wake that cannot be remembered must not fail the session the user asked for.
 		logger.warn({ err: String(err) }, "chat_wake_remember_failed");

@@ -206,20 +206,20 @@ async function resolveCollision(
 			// entry to collide again, and folding the same versions twice changes nothing (by content).
 			await coll.updateOne({ _id: mine._id }, { $set: { versions } });
 			await options.beforeFoldDelete?.();
+			// The links first, the row's deletion after: a crash between leaves a link-less row that the
+			// next run folds again, where the other order would leave links to an entry that is gone.
+			// As `mergeFileRegistry` does: links to a trimmed version, and to the folded entry that is
+			// going, stop working. Both owner keys, since the links move in their own order.
+			await deleteFoldedShares({
+				owners: [newKey, oldValue as ObjectId | string],
+				survivorId: mine._id,
+				foldedId: row._id,
+				versions,
+				mine: mine.versions as FileVersion[],
+				other: folded,
+			});
 			const deleted = await coll.deleteOne({ ...filter, versions: folded });
-			if (deleted.deletedCount === 1) {
-				// As `mergeFileRegistry` does: links to a trimmed version, and to the folded entry that is
-				// gone, stop working. Both owner keys, since the links move in their own order.
-				await deleteFoldedShares({
-					owners: [newKey, oldValue as ObjectId | string],
-					survivorId: mine._id,
-					foldedId: row._id,
-					versions,
-					mine: mine.versions as FileVersion[],
-					other: folded,
-				});
-				return "merged";
-			}
+			if (deleted.deletedCount === 1) return "merged";
 			// The old row changed (or went) after it was read: read it again and fold what is there now.
 		}
 	}

@@ -16,6 +16,8 @@ import {
 	ownerFilterValue,
 	ownerKeysFor,
 	ownerMatch,
+	ownerToStore,
+	personKeyMigrationEnabled,
 	personKeyWindowOpen,
 	writeOwnerKey,
 } from "#lib/server/identity/personKey.ts";
@@ -164,6 +166,25 @@ function isDuplicateKey(err: unknown): boolean {
 }
 
 /**
+ * The row of an owner for a query, preferring the one already under the write key. While the re-key
+ * can run, an `ObjectId` row and a person-key row may both exist for one unique key (scope, path);
+ * writing `userId: <write key>` onto the old-key one would then raise E11000, so the write goes to the
+ * row that already has the key, and the old-key row is left for the migration's collision rule.
+ */
+async function findPreferringWriteKey(
+	userId: OwnerKey,
+	rest: Record<string, unknown>
+): Promise<RegisteredFile | null> {
+	const owner = await writeOwnerKey(userId);
+	const mine = await collections.fileRegistry.findOne({ ...rest, userId: owner } as never);
+	if (mine) return mine;
+	return collections.fileRegistry.findOne({
+		...rest,
+		userId: await ownerFilterValue(userId),
+	} as never);
+}
+
+/**
  * Add a version to the file at (owner, scope, path), creating the entry on first use. A version
  * whose digest equals the latest one is not added again (the same bytes shown twice are one
  * version); the entry is touched. Returns the entry and whether a version was added.
@@ -177,13 +198,9 @@ export async function registerVersion(
 	// itself, so the query is unchanged, when there is only one); a row created or written takes the
 	// person key.
 	const owner = await writeOwnerKey(input.userId);
-	const filter = {
-		userId: await ownerFilterValue(input.userId),
-		scopeKey: key,
-		path: input.path,
-	};
+	const rest = { scopeKey: key, path: input.path };
 	for (let attempt = 0; attempt < 3; attempt++) {
-		const existing = await collections.fileRegistry.findOne(filter);
+		const existing = await findPreferringWriteKey(input.userId, rest);
 		if (!existing) {
 			const now = new Date();
 			const row: RegisteredFile = {
@@ -212,17 +229,24 @@ export async function registerVersion(
 			const now = new Date();
 			const callIds = mergeCallIds(latest, input.version);
 			const index = existing.versions.length - 1;
-			const touched = await collections.fileRegistry.findOneAndUpdate(
-				{ _id: existing._id, updatedAt: existing.updatedAt },
-				{
-					$set: {
-						updatedAt: now,
-						userId: owner,
-						...(callIds.length ? { [`versions.${index}.callIds`]: callIds } : {}),
+			let touched: RegisteredFile | null;
+			try {
+				touched = await collections.fileRegistry.findOneAndUpdate(
+					{ _id: existing._id, updatedAt: existing.updatedAt },
+					{
+						$set: {
+							updatedAt: now,
+							userId: owner,
+							...(callIds.length ? { [`versions.${index}.callIds`]: callIds } : {}),
+						},
 					},
-				},
-				{ returnDocument: "after" }
-			);
+					{ returnDocument: "after" }
+				);
+			} catch (err) {
+				// The old-key row would take the key a row already holds: retry against that row.
+				if (isDuplicateKey(err)) continue;
+				throw err;
+			}
 			if (!touched) continue; // lost a race with another registration: re-read and retry
 			return { file: touched, added: false };
 		}
@@ -238,19 +262,26 @@ export async function registerVersion(
 		const versions = [...(sameTurn ? existing.versions.slice(0, -1) : existing.versions), next];
 		const dropped = versions.splice(0, Math.max(versions.length - MAX_VERSIONS_PER_FILE, 0));
 		if (sameTurn && latest) dropped.push(latest);
-		const updated = await collections.fileRegistry.findOneAndUpdate(
-			{ _id: existing._id, updatedAt: existing.updatedAt },
-			{
-				$set: {
-					versions,
-					provenance: input.provenance,
-					updatedAt: new Date(),
-					// A row found under the old key is re-keyed by being written.
-					userId: owner,
+		let updated: RegisteredFile | null;
+		try {
+			updated = await collections.fileRegistry.findOneAndUpdate(
+				{ _id: existing._id, updatedAt: existing.updatedAt },
+				{
+					$set: {
+						versions,
+						provenance: input.provenance,
+						updatedAt: new Date(),
+						// A row found under the old key is re-keyed by being written.
+						userId: owner,
+					},
 				},
-			},
-			{ returnDocument: "after" }
-		);
+				{ returnDocument: "after" }
+			);
+		} catch (err) {
+			// The old-key row would take the key a row already holds: retry against that row.
+			if (isDuplicateKey(err)) continue;
+			throw err;
+		}
 		if (!updated) continue; // lost a race with another registration: re-read and retry
 		// Share links (ADR 0150 item 3): a turn's replaced version hands its links to the new one;
 		// a version dropped for room takes its links with it.
@@ -324,10 +355,19 @@ export async function deleteVersions(
 	const drop = new Set(sha256s);
 	const kept = row.versions.filter((v) => !drop.has(v.sha256));
 	if (kept.length === 0) return deleteFile(userId, fileId);
-	await collections.fileRegistry.updateOne(
-		{ _id: fileId, userId: await ownerFilterValue(userId) },
-		{ $set: { versions: kept, updatedAt: new Date(), userId: await writeOwnerKey(userId) } }
-	);
+	const where = { _id: fileId, userId: await ownerFilterValue(userId) };
+	try {
+		await collections.fileRegistry.updateOne(where, {
+			$set: { versions: kept, updatedAt: new Date(), userId: await writeOwnerKey(userId) },
+		});
+	} catch (err) {
+		if (!isDuplicateKey(err)) throw err;
+		// A row under the person key already holds this path: leave this one under its old key (the
+		// re-key's collision rule folds it) and write the versions only.
+		await collections.fileRegistry.updateOne(where, {
+			$set: { versions: kept, updatedAt: new Date() },
+		});
+	}
 	await deleteAgentShares(userId, [fileId], [...drop]);
 	await releaseDigests(
 		userId,
@@ -513,31 +553,54 @@ export async function reserveScopeUsage(
 	// The counter of a person whose rows may sit under either key is matched under both, and
 	// takes the person key by being written (an upsert does not inherit it from a `$in`).
 	const keys = await ownerKeysFor(userId);
-	const filter = { userId: ownerMatch(keys), scopeKey: key };
-	const owner = await writeOwnerKey(userId);
-	const inserted = { userId: keys.length === 1 ? userId : owner };
+	// Decided on the re-key being enabled, not on how many keys the owner has: with it off, the
+	// row keeps the owner as given and is never re-keyed.
+	const rekey = personKeyMigrationEnabled();
+	const owner = await ownerToStore(userId);
+	let filter: Record<string, unknown> = { userId: ownerMatch(keys), scopeKey: key };
+	// Prefer the counter already under the write key: writing it onto an old-key counter beside it
+	// would raise E11000 on the unique (owner, scope).
+	if (
+		rekey &&
+		(await collections.fileScopeUsage.countDocuments({ userId: owner, scopeKey: key }))
+	) {
+		filter = { userId: owner, scopeKey: key };
+	}
 	await collections.fileScopeUsage
 		.updateOne(
-			filter,
+			filter as never,
 			{
-				$setOnInsert: { scope, copies: 0, bytes: 0, updatedAt: new Date(), ...inserted },
+				$setOnInsert: {
+					scope,
+					copies: 0,
+					bytes: 0,
+					updatedAt: new Date(),
+					userId: owner,
+				},
 			},
 			{ upsert: true }
 		)
 		.catch((err) => {
 			if (!isDuplicateKey(err)) throw err; // a concurrent first use: the row is there
 		});
-	const reserved = await collections.fileScopeUsage.updateOne(
-		{
-			...filter,
-			copies: { $lte: limits.copies - want.copies },
-			bytes: { $lte: limits.bytes - want.bytes },
-		},
-		{
+	const limit = {
+		copies: { $lte: limits.copies - want.copies },
+		bytes: { $lte: limits.bytes - want.bytes },
+	};
+	const reserve = (where: Record<string, unknown>, setOwner: boolean) =>
+		collections.fileScopeUsage.updateOne(where as never, {
 			$inc: { copies: want.copies, bytes: want.bytes },
-			$set: { updatedAt: new Date(), ...(keys.length === 1 ? {} : { userId: owner }) },
-		}
-	);
+			$set: { updatedAt: new Date(), ...(setOwner ? { userId: owner } : {}) },
+		});
+	let reserved;
+	try {
+		reserved = await reserve({ ...filter, ...limit }, rekey);
+	} catch (err) {
+		if (!isDuplicateKey(err)) throw err;
+		// An old-key counter would take the key a counter already holds (one made just now):
+		// reserve against that one.
+		reserved = await reserve({ userId: owner, scopeKey: key, ...limit }, false);
+	}
 	return reserved.modifiedCount === 1;
 }
 
@@ -645,9 +708,22 @@ export async function pruneScopeMissing(
 				`${ownerKey(r.userId)}:${scopeKey({ kind: "agentSession", deviceId: r.deviceId, sessionId: r.sessionId })}`
 		)
 	);
-	const orphans = (await collections.agentScopeMissing.find({}).toArray()).filter(
-		(m) => !held.has(`${ownerKey(m.userId)}:${m.scopeKey}`)
-	);
+	// A mark is held when a live scope exists under any key of its owner: a mark under the
+	// `ObjectId` and a scope under the person key (or the reverse) are one session.
+	const keysOf = new Map<string, string[]>();
+	const isHeld = async (m: { userId: OwnerKey; scopeKey: string }) => {
+		const id = ownerKey(m.userId);
+		let keys = keysOf.get(id);
+		if (!keys) {
+			keys = (await ownerKeysFor(m.userId)).map(ownerKey);
+			keysOf.set(id, keys);
+		}
+		return keys.some((k) => held.has(`${k}:${m.scopeKey}`));
+	};
+	const orphans = [];
+	for (const m of await collections.agentScopeMissing.find({}).toArray()) {
+		if (!(await isHeld(m))) orphans.push(m);
+	}
 	if (orphans.length === 0) return 0;
 	return (
 		await collections.agentScopeMissing.deleteMany({ _id: { $in: orphans.map((m) => m._id) } })
@@ -668,8 +744,9 @@ export async function markScopeMissing(
 				$setOnInsert: {
 					scope,
 					missingSince: now,
-					// An upsert does not take the owner from a `$in`.
-					...(keys.length === 1 ? {} : { userId: await writeOwnerKey(userId) }),
+					// An upsert does not take the owner from a `$in`. Decided on the re-key being
+					// enabled, not on the key count: with it off the owner is kept as given.
+					userId: await ownerToStore(userId),
 				},
 			},
 			{ upsert: true }

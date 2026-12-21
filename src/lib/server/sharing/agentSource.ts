@@ -20,7 +20,12 @@
 import { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
 import { CAS_BUCKET, putContentBlob } from "#lib/server/blobs/contentAddressed.ts";
-import { ownerFilterValue, userIdOfOwner, writeOwnerKey } from "#lib/server/identity/personKey.ts";
+import {
+	deviceOwnerKeys,
+	ownerFilterValue,
+	userIdOfOwner,
+	writeOwnerKey,
+} from "#lib/server/identity/personKey.ts";
 import type { OwnerKey } from "#lib/types/OwnerKey.ts";
 import { findOwnedBlob } from "#lib/server/transfer/blobRefs.ts";
 import type { FileVersion, RegisteredFile } from "#lib/types/FileRegistry.ts";
@@ -93,7 +98,8 @@ export async function agentLabel(
 	const deviceId = file.scope.deviceId;
 	const device = ObjectId.isValid(deviceId)
 		? await collections.codeDevices.findOne(
-				{ _id: new ObjectId(deviceId), userId: (await ownerFilterValue(ownerId)) as never },
+				// Devices stay keyed by the Cerea user id: look under it as well as the owner's keys.
+				{ _id: new ObjectId(deviceId), userId: { $in: await deviceOwnerKeys(ownerId) } as never },
 				{ projection: { name: 1 } }
 			)
 		: null;

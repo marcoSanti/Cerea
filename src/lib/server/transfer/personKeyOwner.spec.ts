@@ -323,7 +323,19 @@ describe("with the re-key on", () => {
 		} as never);
 		expect(await deviceIsUsable(GID, deviceId.toHexString())).toBe(true);
 		expect(await deviceIsUsable(userId, deviceId.toHexString())).toBe(true);
-		expect(await deviceIsUsable("somebody-else", deviceId.toHexString())).toBe(false);
+		// An owner no user has is not proof that the machine is gone: the copies are kept.
+		expect(await deviceIsUsable("somebody-else", deviceId.toHexString())).toBe(true);
+		// A user that exists, with no such machine: gone.
+		const other = await dbm.collections.users.insertOne({
+			_id: new ObjectId(),
+			createdAt: new Date(),
+			updatedAt: new Date(),
+			name: "o",
+			hfUserId: new ObjectId().toString(),
+			gatewayUserId: "gw-other",
+		} as never);
+		expect(await deviceIsUsable("gw-other", deviceId.toHexString())).toBe(false);
+		expect(other.acknowledged).toBe(true);
 	});
 
 	it("erases a person's registry rows under both keys", async () => {

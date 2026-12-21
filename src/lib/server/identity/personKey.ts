@@ -195,6 +195,16 @@ export async function writeOwnerKey(owner: OwnerKey): Promise<OwnerKey> {
 }
 
 /**
+ * What an upsert stores as the owner of a row it creates. Re-key enabled: `writeOwnerKey`. Not
+ * enabled: the owner as given, except that the hex of a Cerea user id becomes its `ObjectId`, so an
+ * install that has not re-keyed never stores a hex string beside the `ObjectId` rows.
+ */
+export async function ownerToStore(owner: OwnerKey): Promise<OwnerKey> {
+	if (personKeyMigrationEnabled()) return writeOwnerKey(owner);
+	return typeof owner === "string" && /^[0-9a-f]{24}$/.test(owner) ? new ObjectId(owner) : owner;
+}
+
+/**
  * The Cerea user id behind an owner key: the `ObjectId` itself, or the user whose gateway id (or hex
  * `_id`) the person key is. Null when no user has it. For the callers that still hold per-user
  * state keyed by `users._id` (the gateway outcome caches).
@@ -211,6 +221,18 @@ export async function userIdOfOwner(owner: OwnerKey): Promise<ObjectId | null> {
 		{ projection: { _id: 1 } }
 	);
 	return user?._id ?? null;
+}
+
+/**
+ * The keys a `codeDevices` row of this owner may carry: every key of the owner's rows (`ownerKeysFor`)
+ * and the Cerea user id behind it. `codeDevices` writes are not retyped (a machine's row stays keyed
+ * by `users._id`), so a device is found by the `ObjectId` even when the owner is a person key.
+ */
+export async function deviceOwnerKeys(owner: OwnerKey): Promise<OwnerKey[]> {
+	const keys = await ownerKeysFor(owner);
+	const userId = await userIdOfOwner(owner);
+	if (userId && !keys.some((k) => sameKey(k, userId))) keys.push(userId);
+	return keys;
 }
 
 /** A key as a map key: type included, so an `ObjectId` and its hex string stay two. */
