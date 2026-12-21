@@ -500,6 +500,41 @@ describe("codeAgentsAllowedForOwner (public links to an agent's files)", () => {
 		forgetGatewayUser(userId.toString());
 	});
 
+	it("closes for an owner whose token the gateway revoked, then reopens on a valid answer", async () => {
+		gatewayPreset();
+		const { sessionId, body } = await makeSession({ code_agents: true });
+		const userId = (await collections.sessions.findOne({ sessionId }))?.userId as ObjectId;
+		const locals = createTestLocals({ sessionId, token: "tok" });
+		stubMe({ status: 200, body });
+		await codeAgentsAllowedFor(locals);
+		expect(codeAgentsAllowedForOwner(userId)).toBe(true);
+		// The gateway now refuses the token: the links close.
+		forgetGatewaySession(sessionId);
+		stubMe({ status: 401 });
+		await codeAgentsAllowedFor(locals);
+		expect(codeAgentsAllowedForOwner(userId)).toBe(false);
+		// Another user is not affected, and a valid answer reopens.
+		expect(codeAgentsAllowedForOwner(new ObjectId())).toBe(true);
+		forgetGatewaySession(sessionId);
+		stubMe({ status: 200, body });
+		await codeAgentsAllowedFor(locals);
+		expect(codeAgentsAllowedForOwner(userId)).toBe(true);
+		forgetGatewaySession(sessionId);
+		forgetGatewayUser(userId.toString());
+	});
+
+	it("closes for an owner whose gateway answer names a different person", async () => {
+		gatewayPreset();
+		const { sessionId, body } = await makeSession({ code_agents: true });
+		const userId = (await collections.sessions.findOne({ sessionId }))?.userId as ObjectId;
+		await collections.users.updateOne({ _id: userId }, { $set: { gatewayUserId: "someone-else" } });
+		stubMe({ status: 200, body });
+		await codeAgentsAllowedFor(createTestLocals({ sessionId, token: "tok" }));
+		expect(codeAgentsAllowedForOwner(userId)).toBe(false);
+		forgetGatewaySession(sessionId);
+		forgetGatewayUser(userId.toString());
+	});
+
 	it("stays open for an owner the gateway grants", async () => {
 		gatewayPreset();
 		const { sessionId, body } = await makeSession({ code_agents: true });

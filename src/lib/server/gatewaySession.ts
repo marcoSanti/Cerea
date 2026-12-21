@@ -120,6 +120,21 @@ const lastValid = new Map<string, { at: number; outcome: ValidGatewaySessionOutc
  * (a wake, a schedule: no sign-in session of their own) read it, and only by their own user id. */
 const lastValidByUser = new Map<string, { at: number; outcome: ValidGatewaySessionOutcome }>();
 
+/** Each user's newest `ended` word (a refused token, or a token of another person), by user id and
+ * when it came, so the public-link gate (`codeAgentsAllowedForOwner`), which has no session of its
+ * own to ask with, can tell a refused owner from one not heard from. Per process; cleared by the
+ * user's next valid answer, and bounded like the caches above. */
+const lastEndedByUser = new Map<string, number>();
+
+/** Whether the gateway refused this user within the grace (and has not answered validly since). Never another user's. */
+export function recentEndedGatewayOutcomeForUser(
+	userId: ObjectId | string,
+	now: number = Date.now()
+): boolean {
+	const at = lastEndedByUser.get(userId.toString());
+	return at !== undefined && now - at < FAIL_OPEN_GRACE_MS;
+}
+
 /** The session's last valid answer, when it is at most `FAIL_OPEN_GRACE_MS`
  * old — the same five minutes the machine link's fail-open allows itself
  * (`machineAuth.ts`). `null` when there is none: first contact, the grace
@@ -221,6 +236,7 @@ export async function gatewaySessionCheck(
 		// 401/403: refused outright.
 		lastGoodAnswerAt.set(sessionId, now);
 		outcome = { kind: "ended" };
+		userKey = (await collections.sessions.findOne({ sessionId }))?.userId.toString();
 	} else {
 		lastGoodAnswerAt.set(sessionId, now);
 		const body = result.value;
@@ -265,6 +281,7 @@ export async function gatewaySessionCheck(
 		cache.clear();
 		lastValid.clear();
 		lastValidByUser.clear();
+		lastEndedByUser.clear();
 	}
 	cache.set(sessionId, { at: now, outcome });
 	// Remember the session's newest valid word, and drop it the moment the
@@ -272,10 +289,16 @@ export async function gatewaySessionCheck(
 	// about it, and an older "yes" must not ride out a refusal.
 	if (outcome.kind === "valid") {
 		lastValid.set(sessionId, { at: now, outcome });
-		if (userKey) lastValidByUser.set(userKey, { at: now, outcome });
+		if (userKey) {
+			lastValidByUser.set(userKey, { at: now, outcome });
+			lastEndedByUser.delete(userKey);
+		}
 	} else if (outcome.kind === "ended") {
 		lastValid.delete(sessionId);
-		if (userKey) lastValidByUser.delete(userKey);
+		if (userKey) {
+			lastValidByUser.delete(userKey);
+			lastEndedByUser.set(userKey, now);
+		}
 	}
 	return outcome;
 }
@@ -288,6 +311,7 @@ export function forgetGatewaySession(sessionId: string): void {
 
 export function forgetGatewayUser(userId: string): void {
 	lastValidByUser.delete(userId);
+	lastEndedByUser.delete(userId);
 	serverTurnCache.delete(userId);
 }
 
@@ -335,9 +359,15 @@ export async function gatewayServerTurnCheck(
 		}
 	}
 	if (serverTurnCache.size >= MAX_ENTRIES) serverTurnCache.clear();
+	if (lastEndedByUser.size >= MAX_ENTRIES) lastEndedByUser.clear();
 	serverTurnCache.set(key, { at: now, outcome });
-	if (outcome.kind === "valid") lastValidByUser.set(key, { at: now, outcome });
-	else if (outcome.kind === "ended") lastValidByUser.delete(key);
+	if (outcome.kind === "valid") {
+		lastValidByUser.set(key, { at: now, outcome });
+		lastEndedByUser.delete(key);
+	} else if (outcome.kind === "ended") {
+		lastValidByUser.delete(key);
+		lastEndedByUser.set(key, now);
+	}
 	return outcome;
 }
 

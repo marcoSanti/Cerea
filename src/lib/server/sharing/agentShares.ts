@@ -71,7 +71,9 @@ export async function repointAgentShares(
 			.find({ ownerId, "agent.fileId": file._id, "snapshot.sha256": from })
 			.toArray();
 		if (rows.length === 0) return;
-		let bundle: string | null | undefined;
+		// Bundled at most once per repoint: a page that fails (null) is not tried again for each link.
+		let bundle: string | null = null;
+		let tried = false;
 		for (const row of rows) {
 			const type = row.snapshot.kind === "agent" ? row.snapshot.type : "file";
 			if (type !== "file" && to.size > MAX_SHARED_TEXT_BYTES) {
@@ -79,7 +81,10 @@ export async function repointAgentShares(
 				await releaseBundles(ownerId, [row.agent?.bundleSha256]);
 				continue;
 			}
-			if (type !== "file") bundle ??= await storeAgentBundle(ownerId, file, to, type);
+			if (type !== "file" && !tried) {
+				tried = true;
+				bundle = await storeAgentBundle(ownerId, file, to, type);
+			}
 			await collections.sharedArtifacts.updateOne(
 				{ _id: row._id },
 				{

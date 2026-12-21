@@ -16,6 +16,10 @@ import { logger } from "#lib/server/logger.ts";
 
 /** The most time the bundling thread gets; then it is terminated. */
 export const BUNDLE_TIMEOUT_MS = 5_000;
+/** At most this many bundling threads live at once, so a burst of shares cannot starve the process. */
+export const MAX_BUNDLE_WORKERS = 3;
+/** A call that cannot get a thread within this long gives up and returns null (the raw page is served). */
+export const BUNDLE_QUEUE_WAIT_MS = 10_000;
 /** Deeper markup than any real page: refused before parsing. */
 export const MAX_PAGE_NESTING = 256;
 /** The page's own markup, at most (the copy cap of a text file, `AGENT_COPY_TEXT_MAX`). */
@@ -37,7 +41,12 @@ const VOID = new Set([
 	"wbr",
 ]);
 
-/** The deepest tag nesting of some markup, by one linear scan (an estimate: it needs no parser). */
+/**
+ * The deepest tag nesting of some markup, by one linear scan. A cheap pre-scan that only catches
+ * the common case (a plain run of nested tags); markup that hides its nesting from a regex
+ * (comments, `<script>` or attribute text, malformed tags) passes it. The worker's time limit is
+ * the real guard.
+ */
 export function nestingDepth(html: string): number {
 	let depth = 0;
 	let max = 0;
@@ -54,6 +63,42 @@ export function nestingDepth(html: string): number {
 	return max;
 }
 
+let live = 0;
+const waiting: Array<(release: (() => void) | null) => void> = [];
+
+/** Threads running now (for tests). */
+export function liveBundleWorkers(): number {
+	return live;
+}
+
+/** A free thread slot, or null when none came free within `waitMs`. */
+function acquire(waitMs: number): Promise<(() => void) | null> {
+	const release = () => {
+		live -= 1;
+		const next = waiting.shift();
+		if (next) {
+			live += 1;
+			next(release);
+		}
+	};
+	if (live < MAX_BUNDLE_WORKERS) {
+		live += 1;
+		return Promise.resolve(release);
+	}
+	return new Promise((resolve) => {
+		const timer = setTimeout(() => {
+			const at = waiting.indexOf(grant);
+			if (at >= 0) waiting.splice(at, 1);
+			resolve(null);
+		}, waitMs);
+		const grant = (r: (() => void) | null) => {
+			clearTimeout(timer);
+			resolve(r);
+		};
+		waiting.push(grant);
+	});
+}
+
 export interface BundleJob {
 	html: string;
 	path: string;
@@ -64,26 +109,42 @@ export interface BundleJob {
 /** The bundled page, or null when it was refused, failed or ran out of time (use the raw page). */
 export async function bundleInWorker(
 	job: BundleJob,
-	timeoutMs = BUNDLE_TIMEOUT_MS
+	timeoutMs = BUNDLE_TIMEOUT_MS,
+	queueWaitMs = BUNDLE_QUEUE_WAIT_MS
 ): Promise<string | null> {
 	if (Buffer.byteLength(job.html) > MAX_PAGE_BYTES) return null;
 	if (nestingDepth(job.html) > MAX_PAGE_NESTING) {
 		logger.warn("[share] an agent page is nested too deeply to bundle");
 		return null;
 	}
+	const release = await acquire(queueWaitMs);
+	if (!release) {
+		logger.warn("[share] could not bundle an agent page: too many bundlings in progress");
+		return null;
+	}
 	const input: WorkerInput = job;
 	return new Promise((resolve) => {
 		let settled = false;
-		const worker = new Worker(workerSource, {
-			eval: true,
-			workerData: input,
-			resourceLimits: { maxOldGenerationSizeMb: 512 },
-		});
+		let worker: Worker;
+		try {
+			worker = new Worker(workerSource, {
+				eval: true,
+				workerData: input,
+				env: {},
+				resourceLimits: { maxOldGenerationSizeMb: 512 },
+			});
+		} catch (err) {
+			release();
+			logger.warn(`[share] could not bundle an agent page: ${(err as Error).message}`);
+			resolve(null);
+			return;
+		}
 		const done = (html: string | null, why?: string) => {
 			if (settled) return;
 			settled = true;
 			clearTimeout(timer);
-			void worker.terminate();
+			// The slot frees once the thread is really gone, so the cap counts live threads.
+			void worker.terminate().finally(release);
 			if (why) logger.warn(`[share] could not bundle an agent page: ${why}`);
 			resolve(html);
 		};

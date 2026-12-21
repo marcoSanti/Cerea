@@ -9,8 +9,16 @@ import type { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
 import { CAS_PENDING_GRACE_MS, deleteContentBlob } from "#lib/server/blobs/contentAddressed.ts";
 
-/** True when some row of the owner names the digest: a registry version (or its manifest), or a link's bundled page. */
-export async function isReferenced(userId: ObjectId, sha256: string): Promise<boolean> {
+/**
+ * True when some row of the owner names the digest: a registry version (or its manifest), or a
+ * link's bundled page. A link past its expiry no longer serves anything, so its bundle does not
+ * count (an expired row keeps `bundleSha256`, and the sweep may collect the blob).
+ */
+export async function isReferenced(
+	userId: ObjectId,
+	sha256: string,
+	now = new Date()
+): Promise<boolean> {
 	const inRegistry =
 		(await collections.fileRegistry.countDocuments(
 			{ userId, $or: [{ "versions.sha256": sha256 }, { "versions.files.sha256": sha256 }] },
@@ -19,7 +27,11 @@ export async function isReferenced(userId: ObjectId, sha256: string): Promise<bo
 	if (inRegistry) return true;
 	return (
 		(await collections.sharedArtifacts.countDocuments(
-			{ ownerId: userId, "agent.bundleSha256": sha256 },
+			{
+				ownerId: userId,
+				"agent.bundleSha256": sha256,
+				$or: [{ expiresAt: { $exists: false } }, { expiresAt: null }, { expiresAt: { $gt: now } }],
+			},
 			{ limit: 1 }
 		)) > 0
 	);
@@ -38,7 +50,7 @@ export async function releaseDigests(
 ): Promise<void> {
 	const cutoff = new Date(now.getTime() - CAS_PENDING_GRACE_MS);
 	for (const sha256 of new Set(digests)) {
-		if (await isReferenced(userId, sha256)) continue;
+		if (await isReferenced(userId, sha256, now)) continue;
 		await deleteContentBlob(collections.blobStore, userId, sha256, cutoff);
 	}
 }

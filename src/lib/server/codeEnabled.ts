@@ -3,6 +3,7 @@ import {
 	gatewayServerTurnCheck,
 	gatewaySessionCheck,
 	recentValidGatewayOutcome,
+	recentEndedGatewayOutcomeForUser,
 	recentValidGatewayOutcomeForUser,
 } from "#lib/server/gatewaySession.ts";
 import { isGatewayPreset } from "#lib/server/identity/gatewayLogin.ts";
@@ -74,13 +75,18 @@ export async function codeAgentsAllowedFor(locals: App.Locals): Promise<boolean>
 /**
  * Whether an owner's agent files may still be served on a public link (ADR 0150 item 3): the
  * deployment switch, always; and, with a gateway, the owner's own `code_agents` answer. A viewer
- * has no owner session to ask the gateway with, so the answer is the one the server last got for
- * the owner (within the grace, `recentValidGatewayOutcomeForUser`): a known refusal closes the
- * links; an owner not heard from lately is not known to be refused, and the links stay.
+ * has no owner session to ask the gateway with, so the answer is the one this process last got
+ * for the owner, within the grace: a known refusal closes the links, whether it is a
+ * `code_agents: false` answer or an `ended` one (a revoked token, or a token of a different
+ * person: `recentEndedGatewayOutcomeForUser`). An owner not heard from within the grace is
+ * *unknown*, and unknown is allowed: the links stay. The record is per process and in memory, so
+ * after a restart, or on another replica that has not heard from the owner, the links stay open
+ * until the owner's next gateway check.
  */
 export function codeAgentsAllowedForOwner(ownerId: ObjectId): boolean {
 	if (!codeAgentsEnabled()) return false;
 	if (!isGatewayPreset()) return true;
+	if (recentEndedGatewayOutcomeForUser(ownerId)) return false;
 	const known = recentValidGatewayOutcomeForUser(ownerId);
 	return !known || known.capabilities === "absent" || known.capabilities.code_agents;
 }

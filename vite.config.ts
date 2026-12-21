@@ -14,6 +14,7 @@ import { defineConfig } from "vitest/config";
 import { config } from "dotenv";
 import { readFileSync } from "fs";
 import { fileURLToPath } from "url";
+import { resolve } from "path";
 
 config({ path: "./.env.local" });
 config({ path: "./.env" });
@@ -154,6 +155,7 @@ function nodeWorkerSource() {
 			const file = id.slice(0, -suffix.length);
 			this.addWatchFile(file);
 			const out = await build({
+				metafile: true,
 				entryPoints: [file],
 				bundle: true,
 				write: false,
@@ -164,6 +166,8 @@ function nodeWorkerSource() {
 				minify: true,
 				external: ["canvas"],
 			});
+			// Rebuild in dev when the worker's own file or any module it imports changes.
+			for (const input of Object.keys(out.metafile.inputs)) this.addWatchFile(resolve(input));
 			return `export default ${JSON.stringify(out.outputFiles[0].text)};`;
 		},
 	};

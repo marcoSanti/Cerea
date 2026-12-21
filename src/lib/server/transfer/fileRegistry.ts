@@ -336,7 +336,7 @@ export async function sweepTransfer(now = new Date()): Promise<{
 		"metadata.cas.touchedAt": { $not: { $gte: cutoff } },
 	})) {
 		const cas = blob.metadata.cas as { owner: string; sha256: string };
-		if (await isReferenced(new ObjectId(cas.owner), cas.sha256)) continue;
+		if (await isReferenced(new ObjectId(cas.owner), cas.sha256, now)) continue;
 		if (await deleteContentBlobIfIdle(store, blob.id, cutoff)) blobs += 1;
 	}
 	// A claim whose delete never ran (a crash between the two).

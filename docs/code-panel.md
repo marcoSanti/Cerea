@@ -603,8 +603,13 @@ What to know:
   version replaced in the same agent turn is followed by its link. Anyone you
   give the link to can see that copy, as with a chat's link. The links also stop
   opening when coding agents are turned off for the deployment, or when the
-  gateway is known to refuse them to you (a visitor has no session of yours to
-  ask with, so this follows the last answer the gateway gave for your account).
+  gateway is known to refuse them to you: it refused `code_agents`, or ended
+  your session or token (revoked, or a different person). A visitor has no
+  session of yours to ask with, so this follows the last answer the gateway gave
+  for your account within the last five minutes. If it has not been heard from
+  in that time, your account is not known to be refused and the links stay open.
+  That record is kept in memory by each server process, so after a restart the
+  links stay open until your next gateway check.
 - **Limits:** pages, drawings, reports, tables, diagrams, components, source files and decks up to 2 MiB; images up to 8 MiB;
   other files as for Download. Only a file **inside the session's workspace** can
   be shown: a path that leaves it, a link out of it, a secret on the machine's

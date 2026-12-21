@@ -11,7 +11,18 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import type { RequestHandler } from "@sveltejs/kit";
 
-const flags = vi.hoisted(() => ({ agents: "true" }));
+const flags = vi.hoisted(() => ({ agents: "true", failBundle: false, bundleCalls: 0 }));
+
+vi.mock("./bundleInWorker", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("./bundleInWorker")>();
+	return {
+		...actual,
+		bundleInWorker: (...args: Parameters<typeof actual.bundleInWorker>) => {
+			flags.bundleCalls += 1;
+			return flags.failBundle ? Promise.resolve(null) : actual.bundleInWorker(...args);
+		},
+	};
+});
 
 vi.mock("#lib/server/config.ts", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("#lib/server/config.ts")>();
@@ -24,6 +35,7 @@ vi.mock("#lib/server/config.ts", async (importOriginal) => {
 });
 
 import { collections, ready } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
 import { findContentBlob, putContentBlob } from "#lib/server/blobs/contentAddressed.ts";
 import { countBlobs, removeBlobs } from "#lib/server/blobs/testing.ts";
 import {
@@ -71,6 +83,8 @@ beforeAll(async () => {
 
 afterEach(async () => {
 	flags.agents = "true";
+	flags.failBundle = false;
+	flags.bundleCalls = 0;
 	vi.restoreAllMocks();
 	resetShareRateLimit();
 	await removeBlobs();
@@ -522,6 +536,28 @@ describe("bundling a page: once, off the request path, stored", () => {
 		expect(await countBlobs()).toBe(0);
 	});
 
+	it("lets the sweep collect the bundle of a link that has expired", async () => {
+		const owner = await createTestUser();
+		const kept = await withStyle(owner);
+		const made = await share(owner, kept, html, "html");
+		const stored = (await bundleOf(made.id))!;
+		const later = new Date(Date.now() + 3 * 3_600_000);
+		// Not yet expired at the sweep's time: kept. Expired by then: collected (the row stays).
+		await collections.sharedArtifacts.updateOne(
+			{ _id: new ObjectId(made.id) },
+			{ $set: { expiresAt: new Date(later.getTime() + 60_000) } }
+		);
+		await sweepTransfer(later);
+		expect(await findContentBlob(collections.blobStore, owner.user._id, stored)).not.toBeNull();
+		await collections.sharedArtifacts.updateOne(
+			{ _id: new ObjectId(made.id) },
+			{ $set: { expiresAt: new Date(later.getTime() - 60_000) } }
+		);
+		await sweepTransfer(later);
+		expect(await findContentBlob(collections.blobStore, owner.user._id, stored)).toBeNull();
+		expect(await shareCount()).toBe(1);
+	});
+
 	it("releases the bundle when the link is revoked", async () => {
 		const owner = await createTestUser();
 		const kept = await withStyle(owner);
@@ -558,6 +594,33 @@ describe("bundling a page: once, off the request path, stored", () => {
 		expect(text).toContain("rgb(1,2,3)");
 	});
 
+	it("bundles a page at most once per repoint, even when it fails and several links follow", async () => {
+		const owner = await createTestUser();
+		const second = html.replace("Hi", "Second");
+		const kept = await keep(owner, "site/index.html", [
+			{ body: html, mime: "text/html", turn: "t1" },
+		]);
+		const a = await share(owner, kept, html, "html");
+		// A second link on the same copy (one link per artifact is enforced on creation, so clone the row).
+		const row = (await collections.sharedArtifacts.findOne({ _id: new ObjectId(a.id) }))!;
+		const b = { id: new ObjectId().toHexString() };
+		await collections.sharedArtifacts.insertOne({
+			...row,
+			_id: new ObjectId(b.id),
+			tokenHash: `${row.tokenHash}b`,
+			artifactId: `${row.artifactId}-b`,
+		});
+		flags.failBundle = true;
+		flags.bundleCalls = 0;
+		await keep(owner, "site/index.html", [{ body: second, mime: "text/html", turn: "t1" }]);
+		expect(flags.bundleCalls).toBe(1);
+		for (const id of [a.id, b.id]) {
+			const moved = await collections.sharedArtifacts.findOne({ _id: new ObjectId(id) });
+			expect((moved?.snapshot as { sha256?: string }).sha256).toBe(sha(second));
+			expect(moved?.agent?.bundleSha256).toBeUndefined();
+		}
+	});
+
 	it("refuses a page nested too deeply before parsing, and serves it as it is", async () => {
 		const owner = await createTestUser();
 		const deep = `<!doctype html><html><body>${"<div>".repeat(100_000)}x${"</div>".repeat(100_000)}</body></html>`;
@@ -585,11 +648,13 @@ describe("bundling a page: once, off the request path, stored", () => {
 			worst = Math.max(worst, now - last);
 			last = now;
 		}, 5);
+		const warn = vi.spyOn(logger, "warn");
 		const started = Date.now();
 		const out = await bundleInWorker({ html: heavy, path: "a.html", deck: false, files: {} }, 30);
 		const took = Date.now() - started;
 		clearInterval(timer);
 		expect(out).toBeNull();
+		expect(warn).toHaveBeenCalledWith(expect.stringContaining("timed out"));
 		expect(took).toBeLessThan(1500);
 		expect(worst).toBeLessThan(400);
 	});
