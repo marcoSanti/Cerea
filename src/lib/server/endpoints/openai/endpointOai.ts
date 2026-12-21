@@ -62,7 +62,7 @@ export const endpointOAIParametersSchema = z.object({
 
 /** True when `baseURL` is the gateway (`OPENAI_BASE_URL`, trailing slashes ignored) or under it. */
 function isGatewayBase(baseURL: string): boolean {
-	const gateway = config.OPENAI_BASE_URL?.trim().replace(/\/+$/, "");
+	const gateway = appConfig.OPENAI_BASE_URL?.trim().replace(/\/+$/, "");
 	if (!gateway) return false;
 	const base = baseURL.trim().replace(/\/+$/, "");
 	return base === gateway || base.startsWith(`${gateway}/`);
