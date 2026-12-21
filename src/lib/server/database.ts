@@ -74,7 +74,12 @@ import type { ProjectMemory } from "#lib/types/ProjectMemory.ts";
 import type { CodeSessionConnectorsRow } from "#lib/types/CodeSessionConnectors.ts";
 import type { CodeReviewMarkRow } from "#lib/types/CodeReviewMark.ts";
 import type { AgentSessionChat, ChatWake } from "#lib/types/AgentWake.ts";
-import type { RegisteredFile, TransferChunk, TransferTicket } from "#lib/types/FileRegistry.ts";
+import type {
+	FileScopeUsage,
+	RegisteredFile,
+	TransferChunk,
+	TransferTicket,
+} from "#lib/types/FileRegistry.ts";
 import type { BackgroundTask } from "#lib/types/BackgroundTask.ts";
 import type { ProjectDocument } from "#lib/types/ProjectDocument.ts";
 import type { CodeAuditEntry, CodeDevice } from "#lib/types/CodeAgent.ts";
@@ -309,6 +314,7 @@ export class Database {
 		// The file registry (ADR 0152): one row per owner, scope and path, naming content-addressed
 		// blobs; and the transfer tickets and staged chunks that move bytes in and out of it.
 		const fileRegistry = db.collection<RegisteredFile>("fileRegistry");
+		const fileScopeUsage = db.collection<FileScopeUsage>("fileScopeUsage");
 		const transferTickets = db.collection<TransferTicket>("transferTickets");
 		const transferChunks = db.collection<TransferChunk>("transferChunks");
 		// Sub-agents of a chat that run past its turns (ADR 0143), with their threads.
@@ -411,6 +417,7 @@ export class Database {
 			agentSessionChats,
 			chatWakes,
 			fileRegistry,
+			fileScopeUsage,
 			transferTickets,
 			transferChunks,
 			backgroundTasks,
@@ -493,6 +500,7 @@ export class Database {
 			agentSessionChats,
 			chatWakes,
 			fileRegistry,
+			fileScopeUsage,
 			transferTickets,
 			transferChunks,
 			backgroundTasks,
@@ -777,6 +785,19 @@ export class Database {
 		fileRegistry
 			.createIndex({ userId: 1, "versions.sha256": 1 })
 			.catch((e) => logger.error(e, "Error creating index for fileRegistry by digest"));
+		fileRegistry
+			.createIndex({ userId: 1, "versions.files.sha256": 1 })
+			.catch((e) => logger.error(e, "Error creating index for fileRegistry by manifest digest"));
+		fileRegistry
+			.createIndex({ userId: 1, "scope.deviceId": 1 })
+			.catch((e) => logger.error(e, "Error creating index for fileRegistry by device"));
+		// What a scope has copied, for the caller's caps; one row per owner and scope.
+		fileScopeUsage
+			.createIndex({ userId: 1, scopeKey: 1 }, { unique: true })
+			.catch((e) => logger.error(e, "Error creating index for fileScopeUsage by scope"));
+		fileScopeUsage
+			.createIndex({ userId: 1, "scope.deviceId": 1 })
+			.catch((e) => logger.error(e, "Error creating index for fileScopeUsage by device"));
 		// Transfer tickets: looked up by the hash of the secret; gone shortly after they expire.
 		transferTickets
 			.createIndex({ tokenHash: 1 }, { unique: true })

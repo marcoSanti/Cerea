@@ -569,6 +569,17 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		erase: (userId) => eraseFileRegistry(userId),
 	},
 	{
+		// What a session has copied (the caller's caps): a counter, rebuilt by use. A merge drops the
+		// stray's; the target's own counter stands.
+		name: "fileScopeUsage",
+		owner: "userId",
+		mergeRule: "delete-stray",
+		eraseRule: "by-owner",
+		ownerField: "userId",
+		merge: (stray) => deleteStrayRows(collections.fileScopeUsage, "userId", stray),
+		erase: (userId) => eraseByField(collections.fileScopeUsage, "userId", userId),
+	},
+	{
 		// A transfer ticket (and its staged upload): minutes long, never carried over a merge.
 		name: "transferTickets",
 		owner: "userId",

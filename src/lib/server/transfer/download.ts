@@ -38,7 +38,9 @@ function plain(status: number, message: string, headers: Record<string, string> 
 export async function handleDownload(request: Request): Promise<Response> {
 	let ticket;
 	try {
-		ticket = await authenticateTicket(request.headers, "download");
+		ticket = await authenticateTicket(request.headers, "download", new Date(), {
+			allowConsumed: true,
+		});
 	} catch (err) {
 		if (err instanceof TransferError) return plain(err.status, err.message);
 		throw err;
@@ -50,6 +52,11 @@ export async function handleDownload(request: Request): Promise<Response> {
 	if (size > ticket.maxSize) return plain(413, "The file is larger than the ticket allows");
 
 	const range = parseRange(request.headers.get("range"), size);
+	// A used-up ticket only resumes: a Range that starts past zero, so a dropped last chunk can be
+	// fetched again until the ticket expires (binding and expiry are checked above). A fresh whole
+	// read of a used ticket is refused as before.
+	if (ticket.consumedAt && !(range && range !== "invalid" && range.start > 0))
+		return plain(410, "The ticket was already used");
 	if (range === "invalid")
 		return plain(416, "Range not satisfiable", { "content-range": `bytes */${size}` });
 	const start = range?.start ?? 0;
@@ -62,6 +69,10 @@ export async function handleDownload(request: Request): Promise<Response> {
 		"x-content-sha256": ticket.sha256,
 		"cache-control": "no-store",
 		"x-content-type-options": "nosniff",
+		// Bytes of a machine file are data, never a page: if a browser is ever pointed at this
+		// URL it downloads them and runs nothing.
+		"content-disposition": "attachment",
+		"content-security-policy": "sandbox",
 	};
 	if (range) headers["content-range"] = `bytes ${start}-${end}/${size}`;
 	const status = range ? 206 : 200;

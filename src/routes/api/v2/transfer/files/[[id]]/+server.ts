@@ -4,9 +4,9 @@
  * is the only credential (see `hooks/handle.ts`, which answers this route before the login wall).
  */
 import type { RequestHandler } from "@sveltejs/kit";
-import { tusServer } from "#lib/server/transfer/tusServer.ts";
+import { handleUpload } from "#lib/server/transfer/tusServer.ts";
 
-const handle: RequestHandler = ({ request }) => tusServer().handleWeb(request);
+const handle: RequestHandler = ({ request }) => handleUpload(request);
 
 export const OPTIONS = handle;
 export const HEAD = handle;

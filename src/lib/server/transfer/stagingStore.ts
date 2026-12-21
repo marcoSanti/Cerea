@@ -40,6 +40,8 @@ export class StagingStore extends DataStore {
 	override async create(file: Upload): Promise<Upload> {
 		const id = asObjectId(file.id);
 		if (!id) throw ERRORS.FILE_NOT_FOUND;
+		// The client's `filetype` metadata is ignored: what a file is is decided by Cerea, from the
+		// path's extension and the bytes (`mime.ts`), never by the sender.
 		const claimed = file.metadata?.sha256?.toLowerCase();
 		const result = await collections.transferTickets.updateOne(
 			{ _id: id, direction: "upload", upload: { $exists: false } },
@@ -50,7 +52,6 @@ export class StagingStore extends DataStore {
 						offset: 0,
 						status: "open",
 						...(claimed && SHA256_HEX.test(claimed) ? { claimedSha256: claimed } : {}),
-						...(file.metadata?.filetype ? { mime: file.metadata.filetype } : {}),
 					},
 				},
 			}
@@ -91,6 +92,9 @@ export class StagingStore extends DataStore {
 			? await collections.transferTickets.findOne({ _id: uploadId, direction: "upload" })
 			: null;
 		if (!uploadId || !ticket?.upload) throw ERRORS.FILE_NOT_FOUND;
+		// A finished or failed upload takes no more bytes.
+		if (ticket.upload.status !== "open")
+			throw { status_code: 410, body: "The upload is no longer open\n" };
 		let position = offset;
 		let pending: Buffer[] = [];
 		let pendingBytes = 0;
@@ -168,7 +172,7 @@ export async function finalizeUpload(id: string): Promise<void> {
 		: null;
 	if (!uploadId || !ticket?.upload) throw ERRORS.FILE_NOT_FOUND;
 	if (ticket.upload.status === "complete") return;
-	const { size, claimedSha256, mime } = ticket.upload;
+	const { size, claimedSha256 } = ticket.upload;
 	const fail = async () => {
 		await collections.transferChunks.deleteMany({ uploadId });
 		await collections.transferTickets.updateOne(
@@ -184,7 +188,6 @@ export async function finalizeUpload(id: string): Promise<void> {
 			{
 				maxBytes: Math.min(size, ticket.maxSize),
 				...(claimedSha256 ? { expectSha256: claimedSha256 } : {}),
-				...(mime ? { contentType: mime } : {}),
 			}
 		);
 		await collections.transferTickets.updateOne(

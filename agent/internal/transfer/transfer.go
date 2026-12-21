@@ -57,11 +57,46 @@ type Client struct {
 	Backoff time.Duration
 }
 
+// ErrOutsideOrigin: a URL Cerea named (the tus Location) does not resolve to Cerea's own origin.
+var ErrOutsideOrigin = errors.New("cerea named a location outside its own origin")
+
+// client never follows a redirect: the ticket header would go wherever it points. A 3xx comes back
+// as the response and is refused as an unexpected status.
 func (c *Client) client() *http.Client {
+	var h http.Client
 	if c.HTTP != nil {
-		return c.HTTP
+		h = *c.HTTP
+	} else {
+		h = http.Client{Timeout: 5 * time.Minute}
 	}
-	return &http.Client{Timeout: 5 * time.Minute}
+	h.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &h
+}
+
+// sameOrigin reports whether u has the scheme and host (with port) of Cerea's origin.
+func (c *Client) sameOrigin(u *url.URL) bool {
+	o, err := url.Parse(c.Origin)
+	if err != nil || o.Host == "" {
+		return false
+	}
+	return strings.EqualFold(u.Scheme, o.Scheme) && strings.EqualFold(u.Host, o.Host) && u.User == nil
+}
+
+// resolveLocation resolves a Location against the endpoint and refuses one outside Cerea's origin.
+func (c *Client) resolveLocation(endpoint, loc string) (string, error) {
+	base, err := url.Parse(endpoint)
+	if err != nil {
+		return "", err
+	}
+	ref, err := url.Parse(loc)
+	if err != nil {
+		return "", err
+	}
+	u := base.ResolveReference(ref)
+	if !c.sameOrigin(u) {
+		return "", ErrOutsideOrigin
+	}
+	return u.String(), nil
 }
 
 func (c *Client) retries() int {
@@ -127,11 +162,15 @@ func retryable(err error) bool {
 	if errors.As(err, &h) {
 		return h.Status >= 500
 	}
-	if errors.Is(err, ErrTicket) || errors.Is(err, ErrHashMismatch) || errors.Is(err, ErrTooLarge) {
+	if errors.Is(err, ErrTicket) || errors.Is(err, ErrHashMismatch) || errors.Is(err, ErrTooLarge) ||
+		errors.Is(err, ErrOutsideOrigin) {
 		return false
 	}
 	return !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded)
 }
+
+// errRetryNow: the attempt learned where the upload is; the next one resumes from there, at once.
+var errRetryNow = errors.New("resume from the upload's location")
 
 // Sum is the lower-case hex sha256 of body.
 func Sum(body []byte) string {
@@ -147,6 +186,7 @@ func (c *Client) Push(ctx context.Context, ticket string, body []byte) error {
 	endpoint := strings.TrimSuffix(c.Origin, "/") + UploadPath
 	var location string
 	var lastErr error
+	resumes := 0
 	for attempt := 0; attempt <= c.retries(); attempt++ {
 		if attempt > 0 {
 			if err := c.wait(ctx, attempt); err != nil {
@@ -157,6 +197,16 @@ func (c *Client) Push(ctx context.Context, ticket string, body []byte) error {
 		location, err = c.pushOnce(ctx, endpoint, ticket, body, sum, location)
 		if err == nil {
 			return nil
+		}
+		if errors.Is(err, errRetryNow) {
+			// Not a failure: the location is known, resume without waiting. Still counts as an attempt.
+			lastErr = errors.New("the upload had been created already")
+			attempt--
+			resumes++
+			if resumes > c.retries() {
+				return fmt.Errorf("the upload did not finish: %w", lastErr)
+			}
+			continue
 		}
 		lastErr = err
 		if !retryable(err) {
@@ -181,19 +231,31 @@ func (c *Client) pushOnce(ctx context.Context, endpoint, ticket string, body []b
 			return "", err
 		}
 		defer resp.Body.Close()
-		if resp.StatusCode != http.StatusCreated {
+		switch resp.StatusCode {
+		case http.StatusCreated:
+		case http.StatusConflict:
+			// The upload exists: an earlier creation landed and its answer was lost. Cerea names it
+			// in Location; carry on from its HEAD.
+			loc := resp.Header.Get("Location")
+			if loc == "" {
+				return "", statusErr(resp)
+			}
+			resolved, err := c.resolveLocation(endpoint, loc)
+			if err != nil {
+				return "", err
+			}
+			return resolved, errRetryNow
+		default:
 			return "", statusErr(resp)
 		}
 		loc := resp.Header.Get("Location")
 		if loc == "" {
 			return "", errors.New("cerea gave no upload location")
 		}
-		base, _ := url.Parse(endpoint)
-		ref, err := url.Parse(loc)
+		location, err = c.resolveLocation(endpoint, loc)
 		if err != nil {
 			return "", err
 		}
-		location = base.ResolveReference(ref).String()
 	} else {
 		o, err := c.headOffset(ctx, location, ticket)
 		if err != nil {
@@ -201,6 +263,7 @@ func (c *Client) pushOnce(ctx context.Context, endpoint, ticket string, body []b
 		}
 		offset = o
 	}
+	conflicts := 0
 	// An empty file is complete at creation: tus answers the creation of a zero-length upload as finished.
 	for offset < int64(len(body)) {
 		end := offset + chunkBytes
@@ -223,7 +286,11 @@ func (c *Client) pushOnce(ctx context.Context, endpoint, ticket string, body []b
 			var h *httpError
 			if errors.As(err, &h) && h.Status == http.StatusConflict {
 				// Our idea of the offset is stale (a PATCH that landed after its answer was lost):
-				// ask again.
+				// ask again, as many times as a retry allows and no more.
+				conflicts++
+				if conflicts > c.retries() {
+					return location, fmt.Errorf("the upload offset keeps disagreeing: %w", err)
+				}
 				o, herr := c.headOffset(ctx, location, ticket)
 				if herr != nil {
 					return location, herr

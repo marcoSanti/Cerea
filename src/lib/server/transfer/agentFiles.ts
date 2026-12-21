@@ -9,11 +9,34 @@
 import { ObjectId } from "mongodb";
 
 import { collections } from "#lib/server/database.ts";
+import { codeFileWriteEnabled } from "#lib/server/codeEnabled.ts";
+import { deviceMachineCapabilities } from "#lib/server/code/machines.ts";
 import { OpError } from "#lib/types/machineProtocol.ts";
 import type { FileEntry } from "#lib/types/machineProtocol.ts";
 import type { FileAuthor, FileVersion, RegisteredFile } from "#lib/types/FileRegistry.ts";
 import { mintDownloadTicket, mintUploadTicket, TICKET_MAX_BYTES } from "./tickets";
 import { getFile, registerVersion } from "./fileRegistry";
+import { deriveMime, MIME_SNIFF_BYTES } from "./mime";
+import { CAS_BUCKET, findContentBlob } from "#lib/server/blobs/contentAddressed.ts";
+
+/** What the copies ask of the world; replaced in specs. */
+export interface TransferGate {
+	fileWriteEnabled(): boolean;
+	/** The capabilities the machine's hello reported; null when it is not connected. */
+	capabilities(deviceId: string): Record<string, boolean> | null;
+}
+
+const realGate: TransferGate = {
+	fileWriteEnabled: codeFileWriteEnabled,
+	capabilities: deviceMachineCapabilities,
+};
+
+function requireTransfer(gate: TransferGate, deviceId: string): void {
+	const caps = gate.capabilities(deviceId);
+	if (!caps) throw new OpError("unavailable", "This machine is not connected.");
+	if (!caps.fileTransfer)
+		throw new OpError("unsupported", "This machine cannot copy files yet; update galopin.");
+}
 
 /** The two machine ops the transfer needs (`MachineLink` has both). */
 export interface TransferLink {
@@ -40,20 +63,23 @@ export interface CopyFromMachineInput {
 	workspaceId: string;
 	/** Workspace-relative path on the machine. */
 	path: string;
-	mime?: string;
 	/** At most `TICKET_MAX_BYTES` (50 MiB); the caller's own, smaller cap for the kind of file goes here. */
 	maxBytes?: number;
 	author?: FileAuthor;
 	turn?: string;
 	/** The revision the agent showed, to say "changed since shown" later. */
 	shownRevision?: string;
+	/** The `show_user` call the copy is made for. */
+	callId?: string;
 }
 
 /** Copy one file of an agent session into Cerea and register it as a version. */
 export async function copyFromMachine(
 	link: Pick<TransferLink, "filesPush">,
-	input: CopyFromMachineInput
+	input: CopyFromMachineInput,
+	gate: TransferGate = realGate
 ): Promise<{ file: RegisteredFile; version: FileVersion; added: boolean }> {
+	requireTransfer(gate, input.deviceId);
 	const maxBytes = Math.min(input.maxBytes ?? TICKET_MAX_BYTES, TICKET_MAX_BYTES);
 	const ticket = await mintUploadTicket({
 		userId: input.userId,
@@ -76,14 +102,27 @@ export async function copyFromMachine(
 	if (answer.sha256.toLowerCase() !== up.sha256 || answer.size !== up.size) {
 		throw new OpError("backend", "The copy does not match the file the machine read.");
 	}
+	// What the file is comes from its path and its bytes, never from the machine or the upload.
+	const blob = await findContentBlob(collections.blobStore, input.userId, up.sha256);
+	let head = Buffer.alloc(0);
+	if (blob && blob.length > 0) {
+		const chunks: Buffer[] = [];
+		const stream = await collections.blobStore.open(CAS_BUCKET, blob.id, {
+			range: { start: 0, end: Math.min(blob.length, MIME_SNIFF_BYTES) - 1 },
+		});
+		for await (const c of stream) chunks.push(Buffer.from(c));
+		head = Buffer.concat(chunks);
+	}
 	const version: FileVersion = {
 		sha256: up.sha256,
 		size: up.size,
-		mime: input.mime ?? up.mime ?? "application/octet-stream",
+		mime: deriveMime(input.path, head),
 		author: input.author ?? "agent",
 		...(input.turn ? { turn: input.turn } : {}),
 		at: new Date(),
 		revision: answer.revision,
+		...(input.shownRevision ? { shownRevision: input.shownRevision } : {}),
+		...(input.callId ? { callId: input.callId } : {}),
 	};
 	const { file, added } = await registerVersion({
 		userId: input.userId,
@@ -118,8 +157,14 @@ export interface CopyToMachineInput {
 /** Write a registered version to a path of an agent session, unless the file changed meanwhile (`conflict`). */
 export async function copyToMachine(
 	link: Pick<TransferLink, "filesPull">,
-	input: CopyToMachineInput
+	input: CopyToMachineInput,
+	gate: TransferGate = realGate
 ): Promise<{ entry: FileEntry; sha256: string; size: number }> {
+	// Both gates before anything is minted: writing to a machine is the deployment's file-write
+	// switch, and an older galopin has no `files.pull`.
+	if (!gate.fileWriteEnabled())
+		throw new OpError("forbidden", "Writing files to a machine is switched off.");
+	requireTransfer(gate, input.deviceId);
 	const file = await getFile(input.userId, input.fileId);
 	const version = input.sha256
 		? file?.versions.find((v) => v.sha256 === input.sha256)
@@ -141,7 +186,7 @@ export async function copyToMachine(
 		size: version.size,
 		ifRevision: input.ifRevision,
 	});
-	if (answer.sha256.toLowerCase() !== version.sha256) {
+	if (answer.sha256.toLowerCase() !== version.sha256 || answer.size !== version.size) {
 		throw new OpError("backend", "The machine wrote different bytes than it was sent.");
 	}
 	return answer;

@@ -30,8 +30,15 @@ import {
 	MACHINE_HEADER,
 } from "./tickets";
 import {
+	deleteDeviceScopes,
 	deleteFile,
+	deleteScope,
 	deleteVersions,
+	InvalidManifestError,
+	releaseScopeUsage,
+	reserveScopeUsage,
+	scopeUsage,
+	validateManifest,
 	eraseFileRegistry,
 	findFile,
 	MAX_VERSIONS_PER_FILE,
@@ -39,8 +46,23 @@ import {
 	registerVersion,
 	sweepTransfer,
 } from "./fileRegistry";
-import { copyFromMachine, copyToMachine } from "./agentFiles";
+import { copyFromMachine as copyFrom, copyToMachine as copyTo } from "./agentFiles";
+import type { TransferGate } from "./agentFiles";
+import { deriveMime } from "./mime";
+import { onDeviceRemoved } from "./deviceRemoval";
+import { deleteContentBlobIfIdle, touchContentBlob } from "#lib/server/blobs/contentAddressed.ts";
 import type { FileVersion } from "#lib/types/FileRegistry.ts";
+
+const okGate: TransferGate = {
+	fileWriteEnabled: () => true,
+	capabilities: () => ({ fileTransfer: true }),
+};
+const copyFromMachine = (
+	link: Parameters<typeof copyFrom>[0],
+	input: Parameters<typeof copyFrom>[1]
+) => copyFrom(link, input, okGate);
+const copyToMachine = (link: Parameters<typeof copyTo>[0], input: Parameters<typeof copyTo>[1]) =>
+	copyTo(link, input, okGate);
 
 const sha = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
 const store = () => collections.blobStore;
@@ -256,8 +278,21 @@ describe("resumable upload (tus)", () => {
 		expect(await collections.transferChunks.countDocuments({ uploadId: new ObjectId(t.id) })).toBe(
 			0
 		);
-		// Single use: the ticket cannot touch the upload again.
-		expect((await tus("HEAD", location, t.ticket)).status).toBe(410);
+		// Single use: the ticket cannot write again; only the HEAD of the finished upload still answers.
+		const done = await tus("HEAD", location, t.ticket);
+		expect(done.status).toBe(200);
+		expect(done.headers.get("upload-offset")).toBe(String(bytes.length));
+		expect(
+			(
+				await tus(
+					"PATCH",
+					location,
+					t.ticket,
+					{ "upload-offset": String(bytes.length) },
+					Buffer.from("x")
+				)
+			).status
+		).toBeGreaterThanOrEqual(400);
 	});
 
 	it("rejects a wrong offset without changing the upload", async () => {
@@ -620,7 +655,6 @@ describe("copies between a machine and Cerea", () => {
 		sessionId: "s1",
 		workspaceId: "w",
 		path: "out/report.md",
-		mime: "text/markdown",
 	});
 
 	it("copyFromMachine registers a version with provenance and the machine's revision", async () => {
@@ -711,5 +745,618 @@ describe("copies between a machine and Cerea", () => {
 				}
 			)
 		).rejects.toMatchObject({ code: "not_found" });
+	});
+});
+
+describe("release and sweep against a dedupe (ADR 0152 review)", () => {
+	const grace = 60 * 60 * 1000;
+
+	it("a dedupe touches the blob, and release and sweep leave a touched blob alone", async () => {
+		const userId = new ObjectId();
+		const bytes = Buffer.from("deduped");
+		const first = await putContentBlob(store(), userId, bytes);
+		const reg = await registerVersion({
+			userId,
+			scope: scope(),
+			path: "a",
+			provenance: { kind: "upload" },
+			version: version(bytes),
+		});
+		expect(first.blob.metadata.cas).not.toHaveProperty("touchedAt");
+		// The same bytes again, before the registry names the new use: a dedupe.
+		const again = await putContentBlob(store(), userId, bytes);
+		expect(again.created).toBe(false);
+		const touched = await findContentBlob(store(), userId, sha(bytes));
+		expect((touched!.metadata.cas as { touchedAt?: Date }).touchedAt).toBeInstanceOf(Date);
+		// The entry that held the blob goes: release must not take the blob out from under the dedupe.
+		await deleteFile(userId, reg.file._id);
+		expect(await findContentBlob(store(), userId, sha(bytes))).not.toBeNull();
+		// Nor may a sweep, even though the blob itself is old: it was touched a moment ago.
+		await store().update(
+			"files",
+			{ "metadata.cas.sha256": sha(bytes) },
+			{ $set: { uploadDate: new Date(Date.now() - 3 * grace) } }
+		);
+		expect((await sweepTransfer()).blobs).toBe(0);
+		// ...and once the grace has passed with nothing registered, it is collected.
+		expect((await sweepTransfer(new Date(Date.now() + 2 * grace))).blobs).toBe(1);
+		expect(await findContentBlob(store(), userId, sha(bytes))).toBeNull();
+	});
+
+	it("deletes conditionally: a blob touched after the cutoff survives, an idle one goes", async () => {
+		const userId = new ObjectId();
+		const bytes = Buffer.from("conditional");
+		const { blob } = await putContentBlob(store(), userId, bytes);
+		const cutoff = new Date(Date.now() - grace);
+		await touchContentBlob(store(), userId, sha(bytes));
+		expect(await deleteContentBlobIfIdle(store(), blob.id, cutoff)).toBe(false);
+		expect(await findContentBlob(store(), userId, sha(bytes))).not.toBeNull();
+		expect(await deleteContentBlobIfIdle(store(), blob.id, new Date(Date.now() + 1000))).toBe(true);
+		expect(await findContentBlob(store(), userId, sha(bytes))).toBeNull();
+		// The digest is free again: a new upload of the same bytes stores its own blob.
+		expect((await putContentBlob(store(), userId, bytes)).created).toBe(true);
+	});
+
+	it("a blob claimed for deletion does not stop a dedupe from storing its bytes", async () => {
+		const userId = new ObjectId();
+		const bytes = Buffer.from("claimed");
+		const { blob } = await putContentBlob(store(), userId, bytes);
+		// A release claims the blob (index entry gone) but has not deleted the bytes yet.
+		await store().update(
+			"files",
+			{ _id: blob.id },
+			{
+				$set: { "metadata.casDeleting": { owner: userId.toHexString(), sha256: sha(bytes) } },
+				$unset: { "metadata.cas": "" },
+			}
+		);
+		const r = await putContentBlob(store(), userId, bytes);
+		expect(r.created).toBe(true);
+		expect(await findContentBlob(store(), userId, sha(bytes))).not.toBeNull();
+		// A claim whose delete never ran is swept after the grace period.
+		expect((await sweepTransfer(new Date(Date.now() + 2 * grace))).blobs).toBeGreaterThanOrEqual(1);
+	});
+});
+
+describe("manifests (G1)", () => {
+	const mf = (n: number, size = 10) =>
+		Array.from({ length: n }, (_, i) => ({
+			relPath: `assets/f${i}.js`,
+			sha256: sha(`f${i}`),
+			size,
+		}));
+
+	it("validates the limits and the paths", () => {
+		const base = { size: 100 };
+		expect(() => validateManifest({ ...base, files: mf(64) })).not.toThrow();
+		expect(() => validateManifest({ ...base, files: mf(65) })).toThrow(InvalidManifestError);
+		expect(() => validateManifest({ ...base, files: mf(2, 8 * 1024 * 1024) })).toThrow(
+			InvalidManifestError
+		);
+		for (const relPath of ["", "/abs", "../up", "a/../b", "a//b", "a\\b", "./x", "a\u0000b"]) {
+			expect(() =>
+				validateManifest({ ...base, files: [{ relPath, sha256: sha("x"), size: 1 }] })
+			).toThrow(InvalidManifestError);
+		}
+		expect(() =>
+			validateManifest({ ...base, files: [{ relPath: "a", sha256: "NOPE", size: 1 }] })
+		).toThrow(InvalidManifestError);
+		expect(() =>
+			validateManifest({ ...base, files: [{ relPath: "a", sha256: sha("x"), size: -1 }] })
+		).toThrow(InvalidManifestError);
+		expect(() =>
+			validateManifest({
+				...base,
+				files: [
+					{ relPath: "a", sha256: sha("x"), size: 1 },
+					{ relPath: "a", sha256: sha("y"), size: 1 },
+				],
+			})
+		).toThrow(InvalidManifestError);
+		expect(() => validateManifest({ size: 1 })).not.toThrow();
+	});
+
+	it("counts manifest digests as references for release, sweep and the dedupe of versions", async () => {
+		const userId = new ObjectId();
+		const page = Buffer.from("<html>");
+		const asset = Buffer.from("console.log(1)");
+		await putContentBlob(store(), userId, page);
+		await putContentBlob(store(), userId, asset);
+		const v = version(page, {
+			mime: "text/html",
+			files: [{ relPath: "a.js", sha256: sha(asset), size: asset.length }],
+		});
+		const reg = await registerVersion({
+			userId,
+			scope: scope(),
+			path: "index.html",
+			provenance: { kind: "upload" },
+			version: v,
+		});
+		const later = new Date(Date.now() + 2 * 60 * 60 * 1000);
+		expect((await sweepTransfer(later)).blobs).toBe(0);
+		expect(await findContentBlob(store(), userId, sha(asset))).not.toBeNull();
+		// Same main file, different manifest: a new version, not a dedupe.
+		const other = Buffer.from("other asset");
+		await putContentBlob(store(), userId, other);
+		const second = await registerVersion({
+			userId,
+			scope: scope(),
+			path: "index.html",
+			provenance: { kind: "upload" },
+			version: version(page, {
+				mime: "text/html",
+				files: [{ relPath: "a.js", sha256: sha(other), size: other.length }],
+			}),
+		});
+		expect(second.added).toBe(true);
+		// Dropping the first version releases the asset only it named.
+		await deleteVersions(userId, reg.file._id, [sha(page)]);
+		expect(await collections.fileRegistry.countDocuments({ userId })).toBe(0);
+		expect(await findContentBlob(store(), userId, sha(asset))).toBeNull();
+		expect(await findContentBlob(store(), userId, sha(other))).toBeNull();
+		await expect(
+			registerVersion({
+				userId,
+				scope: scope(),
+				path: "bad",
+				provenance: { kind: "upload" },
+				version: version(page, { files: mf(65) }),
+			})
+		).rejects.toBeInstanceOf(InvalidManifestError);
+	});
+
+	it("keeps a shared asset while another version still names it, and merges manifests by content", async () => {
+		const userId = new ObjectId();
+		const target = new ObjectId();
+		const page = Buffer.from("<p>");
+		const asset = Buffer.from("shared asset");
+		await putContentBlob(store(), userId, page);
+		await putContentBlob(store(), userId, asset);
+		const files = [{ relPath: "s.css", sha256: sha(asset), size: asset.length }];
+		await registerVersion({
+			userId,
+			scope: scope(),
+			path: "p1",
+			provenance: { kind: "upload" },
+			version: version(page, { files }),
+		});
+		const p2 = await registerVersion({
+			userId,
+			scope: scope(),
+			path: "p2",
+			provenance: { kind: "upload" },
+			version: version(Buffer.from("<b>"), { files }),
+		});
+		await putContentBlob(store(), userId, Buffer.from("<b>"));
+		await deleteFile(userId, p2.file._id);
+		expect(await findContentBlob(store(), userId, sha(asset))).not.toBeNull();
+		expect(await mergeFileRegistry(userId, target)).toBe(1);
+		expect(await findContentBlob(store(), target, sha(asset))).not.toBeNull();
+		expect(await findContentBlob(store(), userId, sha(asset))).toBeNull();
+		expect((await findFile(target, scope(), "p1"))?.versions[0].files).toHaveLength(1);
+	});
+});
+
+describe("provenance and usage (G2, G3)", () => {
+	it("keeps revision, shownRevision and callId on the version", async () => {
+		const userId = new ObjectId();
+		const bytes = Buffer.from("x");
+		const push = async (args: { ticket: string }) => {
+			const id = (await collections.transferTickets.findOne({
+				tokenHash: sha(args.ticket),
+			}))!._id.toHexString();
+			const h = { [TICKET_HEADER]: args.ticket, [MACHINE_HEADER]: "d1", "tus-resumable": "1.0.0" };
+			await testRequest(upload.POST, {
+				method: "POST",
+				path: "/api/v2/transfer/files",
+				routeId: "/api/v2/transfer/files/[[id]]",
+				headers: { ...h, "upload-length": "1" },
+			});
+			await testRequest(upload.PATCH, {
+				method: "PATCH",
+				path: `/api/v2/transfer/files/${id}`,
+				routeId: "/api/v2/transfer/files/[[id]]",
+				headers: {
+					...h,
+					"upload-offset": "0",
+					"content-type": "application/offset+octet-stream",
+					"content-length": "1",
+				},
+				body: new Uint8Array(bytes),
+			});
+			return { sha256: sha(bytes), size: 1, revision: "r1" };
+		};
+		const r = await copyFromMachine(
+			{ filesPush: push },
+			{
+				userId,
+				deviceId: "d1",
+				sessionId: "s1",
+				workspaceId: "w",
+				path: "a.txt",
+				shownRevision: "r0",
+				callId: "call-7",
+			}
+		);
+		expect(r.version).toMatchObject({ revision: "r1", shownRevision: "r0", callId: "call-7" });
+	});
+
+	it("reserves atomically against a cap, and counts what was copied", async () => {
+		const userId = new ObjectId();
+		const limits = { copies: 3, bytes: 100 };
+		expect(await scopeUsage(userId, scope())).toEqual({ copies: 0, bytes: 0 });
+		const results = await Promise.all(
+			Array.from({ length: 10 }, () =>
+				reserveScopeUsage(userId, scope(), { copies: 1, bytes: 10 }, limits)
+			)
+		);
+		expect(results.filter(Boolean)).toHaveLength(3);
+		expect(await scopeUsage(userId, scope())).toEqual({ copies: 3, bytes: 30 });
+		// Bytes cap: one more copy of 90 bytes would pass the copy count (after a release) but not the bytes.
+		await releaseScopeUsage(userId, scope(), { copies: 1, bytes: 10 });
+		expect(await reserveScopeUsage(userId, scope(), { copies: 1, bytes: 90 }, limits)).toBe(false);
+		expect(await reserveScopeUsage(userId, scope(), { copies: 1, bytes: 80 }, limits)).toBe(true);
+		expect(await scopeUsage(userId, scope())).toEqual({ copies: 3, bytes: 100 });
+		// Another scope and another owner have their own counters.
+		expect(await scopeUsage(userId, scope("s2"))).toEqual({ copies: 0, bytes: 0 });
+		expect(await scopeUsage(new ObjectId(), scope())).toEqual({ copies: 0, bytes: 0 });
+	});
+});
+
+describe("deleting scopes and devices (G5)", () => {
+	async function keep(userId: ObjectId, sc: ReturnType<typeof scope>, text: string) {
+		const bytes = Buffer.from(text);
+		await putContentBlob(store(), userId, bytes);
+		await registerVersion({
+			userId,
+			scope: sc,
+			path: `${text}.txt`,
+			provenance: { kind: "upload" },
+			version: version(bytes),
+		});
+		await reserveScopeUsage(
+			userId,
+			sc,
+			{ copies: 1, bytes: bytes.length },
+			{ copies: 5, bytes: 100 }
+		);
+		return sha(bytes);
+	}
+
+	it("deleteScope removes the scope's entries, blobs and counter, and nothing else", async () => {
+		const userId = new ObjectId();
+		const a = await keep(userId, scope("s1"), "one");
+		const b = await keep(userId, scope("s2"), "two");
+		expect(await deleteScope(userId, scope("s1"))).toBe(1);
+		expect(await findContentBlob(store(), userId, a)).toBeNull();
+		expect(await findContentBlob(store(), userId, b)).not.toBeNull();
+		expect(await scopeUsage(userId, scope("s1"))).toEqual({ copies: 0, bytes: 0 });
+		expect((await scopeUsage(userId, scope("s2"))).copies).toBe(1);
+	});
+
+	it("deleteDeviceScopes removes every scope of the device; onDeviceRemoved also revokes its tickets", async () => {
+		const userId = new ObjectId();
+		const other = { kind: "agentSession" as const, deviceId: "d2", sessionId: "s1" };
+		const a = await keep(userId, scope("s1"), "one");
+		const b = await keep(userId, scope("s2"), "two");
+		const c = await keep(userId, other, "three");
+		const t = await mintUploadTicket({ userId, deviceId: "d1", sessionId: "s1", maxSize: 10 });
+		const keepTicket = await mintUploadTicket({ userId, deviceId: "d2", maxSize: 10 });
+		await onDeviceRemoved(userId, "d1");
+		expect(await collections.transferTickets.countDocuments({ _id: new ObjectId(t.id) })).toBe(0);
+		expect(
+			await collections.transferTickets.countDocuments({ _id: new ObjectId(keepTicket.id) })
+		).toBe(1);
+		for (const d of [a, b]) expect(await findContentBlob(store(), userId, d)).toBeNull();
+		expect(await findContentBlob(store(), userId, c)).not.toBeNull();
+		expect(await deleteDeviceScopes(userId, "d2")).toBe(1);
+		expect(await collections.fileScopeUsage.countDocuments({ userId })).toBe(0);
+	});
+});
+
+describe("merge order", () => {
+	it("moves blobs before rows, so a row never names a digest its owner lacks", async () => {
+		const stray = new ObjectId();
+		const target = new ObjectId();
+		const bytes = Buffer.from("moving");
+		await putContentBlob(store(), stray, bytes);
+		await registerVersion({
+			userId: stray,
+			scope: scope(),
+			path: "m",
+			provenance: { kind: "upload" },
+			version: version(bytes),
+		});
+		// Observe the state at the moment the rows move.
+		const seen: boolean[] = [];
+		const orig = collections.fileRegistry.updateOne.bind(collections.fileRegistry);
+		const spy = (async (...args: Parameters<typeof orig>) => {
+			seen.push((await findContentBlob(store(), target, sha(bytes))) !== null);
+			return orig(...args);
+		}) as typeof orig;
+		collections.fileRegistry.updateOne = spy;
+		try {
+			await mergeFileRegistry(stray, target);
+		} finally {
+			collections.fileRegistry.updateOne = orig;
+		}
+		expect(seen).toEqual([true]);
+	});
+});
+
+describe("mime is derived by Cerea (review 7)", () => {
+	const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]);
+	it("uses an allowlist by extension and checks binary kinds against the bytes", () => {
+		expect(deriveMime("a/report.MD", Buffer.from("# x"))).toBe("text/markdown");
+		expect(deriveMime("a/page.html", Buffer.from("<"))).toBe("text/html");
+		expect(deriveMime("pic.png", png)).toBe("image/png");
+		expect(deriveMime("pic.png", Buffer.from("<script>"))).toBe("application/octet-stream");
+		expect(deriveMime("tool.exe", Buffer.from("MZ"))).toBe("application/octet-stream");
+		expect(deriveMime("noext", Buffer.from("x"))).toBe("application/octet-stream");
+		expect(deriveMime(".hidden", Buffer.from("x"))).toBe("application/octet-stream");
+	});
+
+	it("ignores the tus filetype and the caller's idea: the version's mime comes from the path and bytes", async () => {
+		const userId = new ObjectId();
+		const bytes = Buffer.from("<script>alert(1)</script>");
+		const push = async (args: { ticket: string }) => {
+			const id = (await collections.transferTickets.findOne({
+				tokenHash: sha(args.ticket),
+			}))!._id.toHexString();
+			const h = { [TICKET_HEADER]: args.ticket, [MACHINE_HEADER]: "d1", "tus-resumable": "1.0.0" };
+			const created = await testRequest(upload.POST, {
+				method: "POST",
+				path: "/api/v2/transfer/files",
+				routeId: "/api/v2/transfer/files/[[id]]",
+				headers: {
+					...h,
+					"upload-length": String(bytes.length),
+					"upload-metadata": `filetype ${b64("text/html")}`,
+				},
+			});
+			expect(created.status).toBe(201);
+			const row = await collections.transferTickets.findOne({ _id: new ObjectId(id) });
+			expect(row?.upload).not.toHaveProperty("mime");
+			await testRequest(upload.PATCH, {
+				method: "PATCH",
+				path: `/api/v2/transfer/files/${id}`,
+				routeId: "/api/v2/transfer/files/[[id]]",
+				headers: {
+					...h,
+					"upload-offset": "0",
+					"content-type": "application/offset+octet-stream",
+					"content-length": String(bytes.length),
+				},
+				body: new Uint8Array(bytes),
+			});
+			return { sha256: sha(bytes), size: bytes.length, revision: "r" };
+		};
+		const r = await copyFromMachine(
+			{ filesPush: push },
+			{ userId, deviceId: "d1", sessionId: "s1", workspaceId: "w", path: "fake.png" }
+		);
+		expect(r.version.mime).toBe("application/octet-stream");
+	});
+});
+
+describe("copies are gated (review 6)", () => {
+	const link = { filesPull: async () => ({ entry: {} as never, sha256: sha("p"), size: 1 }) };
+	const input = (userId: ObjectId, fileId: ObjectId) => ({
+		userId,
+		fileId,
+		deviceId: "d1",
+		workspaceId: "w",
+		path: "x",
+		ifRevision: null,
+	});
+
+	async function registered() {
+		const userId = new ObjectId();
+		const bytes = Buffer.from("p");
+		await putContentBlob(store(), userId, bytes);
+		const { file } = await registerVersion({
+			userId,
+			scope: scope(),
+			path: "p",
+			provenance: { kind: "upload" },
+			version: version(bytes),
+		});
+		return { userId, file };
+	}
+
+	it("refuses before minting when file writing is off or the machine cannot transfer", async () => {
+		const { userId, file } = await registered();
+		const off: TransferGate = { ...okGate, fileWriteEnabled: () => false };
+		await expect(copyTo(link, input(userId, file._id), off)).rejects.toMatchObject({
+			code: "forbidden",
+		});
+		const old: TransferGate = { ...okGate, capabilities: () => ({}) };
+		await expect(copyTo(link, input(userId, file._id), old)).rejects.toMatchObject({
+			code: "unsupported",
+		});
+		const gone: TransferGate = { ...okGate, capabilities: () => null };
+		await expect(copyTo(link, input(userId, file._id), gone)).rejects.toMatchObject({
+			code: "unavailable",
+		});
+		await expect(
+			copyFrom(
+				{ filesPush: async () => ({ sha256: "", size: 0, revision: "" }) },
+				{ userId, deviceId: "d1", sessionId: "s1", workspaceId: "w", path: "a" },
+				old
+			)
+		).rejects.toMatchObject({ code: "unsupported" });
+		expect(await collections.transferTickets.countDocuments({ userId })).toBe(0);
+	});
+
+	it("compares the size the machine reports with the version's", async () => {
+		const { userId, file } = await registered();
+		await expect(
+			copyTo(
+				{ filesPull: async () => ({ entry: {} as never, sha256: sha("p"), size: 2 }) },
+				input(userId, file._id),
+				okGate
+			)
+		).rejects.toMatchObject({ code: "backend" });
+		await expect(copyTo(link, input(userId, file._id), okGate)).resolves.toMatchObject({ size: 1 });
+	});
+});
+
+describe("transfer endpoint hardening (review 4, 5, 8)", () => {
+	const UP = "/api/v2/transfer/files/[[id]]";
+	const DL = "/api/v2/transfer/blob";
+	const h = (ticket: string, extra: Record<string, string> = {}) => ({
+		[TICKET_HEADER]: ticket,
+		[MACHINE_HEADER]: "d1",
+		"tus-resumable": "1.0.0",
+		...extra,
+	});
+	const bytes = Buffer.from(Array.from({ length: 1000 }, (_, i) => i % 256));
+
+	async function finishedUpload() {
+		const userId = new ObjectId();
+		const t = await mintUploadTicket({ userId, deviceId: "d1", sessionId: "s1", maxSize: 5000 });
+		const create = () =>
+			testRequest(upload.POST, {
+				method: "POST",
+				path: "/api/v2/transfer/files",
+				routeId: UP,
+				headers: h(t.ticket, { "upload-length": String(bytes.length) }),
+			});
+		const created = await create();
+		expect(created.status).toBe(201);
+		const patch = await testRequest(upload.PATCH, {
+			method: "PATCH",
+			path: `/api/v2/transfer/files/${t.id}`,
+			routeId: UP,
+			headers: h(t.ticket, {
+				"upload-offset": "0",
+				"content-type": "application/offset+octet-stream",
+				"content-length": String(bytes.length),
+			}),
+			body: new Uint8Array(bytes),
+		});
+		expect(patch.status).toBe(204);
+		return { t, userId, create };
+	}
+
+	it("answers the HEAD of a finished upload with 200 and Upload-Offset = size", async () => {
+		const { t } = await finishedUpload();
+		const head = await testRequest(upload.HEAD, {
+			method: "HEAD",
+			path: `/api/v2/transfer/files/${t.id}`,
+			routeId: UP,
+			headers: h(t.ticket),
+		});
+		expect(head.status).toBe(200);
+		expect(head.headers.get("upload-offset")).toBe(String(bytes.length));
+		// ...but a finished upload takes no more bytes.
+		const more = await testRequest(upload.PATCH, {
+			method: "PATCH",
+			path: `/api/v2/transfer/files/${t.id}`,
+			routeId: UP,
+			headers: h(t.ticket, {
+				"upload-offset": String(bytes.length),
+				"content-type": "application/offset+octet-stream",
+				"content-length": "1",
+			}),
+			body: new Uint8Array([1]),
+		});
+		expect(more.status).toBeGreaterThanOrEqual(400);
+		// Another machine's HEAD is still refused.
+		const wrong = await testRequest(upload.HEAD, {
+			method: "HEAD",
+			path: `/api/v2/transfer/files/${t.id}`,
+			routeId: UP,
+			headers: { ...h(t.ticket), [MACHINE_HEADER]: "x" },
+		});
+		expect(wrong.status).toBe(403);
+	});
+
+	it("answers a retried creation 409 with the upload's Location", async () => {
+		const { t, create } = await finishedUpload();
+		const again = await create();
+		expect(again.status).toBe(409);
+		expect(again.headers.get("location")).toBe(`/api/v2/transfer/files/${t.id}`);
+		// Also for an upload still open.
+		const open = await mintUploadTicket({ userId: new ObjectId(), deviceId: "d1", maxSize: 5000 });
+		const mk = () =>
+			testRequest(upload.POST, {
+				method: "POST",
+				path: "/api/v2/transfer/files",
+				routeId: UP,
+				headers: h(open.ticket, { "upload-length": "10" }),
+			});
+		expect((await mk()).status).toBe(201);
+		const retry = await mk();
+		expect(retry.status).toBe(409);
+		expect(retry.headers.get("location")).toBe(`/api/v2/transfer/files/${open.id}`);
+	});
+
+	it("serves a Range of a used-up download ticket until it expires, and nothing else", async () => {
+		const userId = new ObjectId();
+		const stored = await putContentBlob(store(), userId, bytes);
+		const t = (await mintDownloadTicket({ userId, deviceId: "d1", sha256: stored.sha256 }))!;
+		const get = (range?: string, machine = "d1") =>
+			testRequest(download.GET, {
+				path: "/api/v2/transfer/blob",
+				routeId: DL,
+				headers: {
+					[TICKET_HEADER]: t.ticket,
+					[MACHINE_HEADER]: machine,
+					...(range ? { range } : {}),
+				},
+			});
+		const tail = await get("bytes=900-");
+		expect(tail.status).toBe(206);
+		await tail.arrayBuffer();
+		await new Promise((r) => setTimeout(r, 50));
+		// Used up: a whole read is refused, a resume from the middle is not.
+		expect((await get()).status).toBe(410);
+		const again = await get("bytes=900-");
+		expect(again.status).toBe(206);
+		expect(Buffer.from(await again.arrayBuffer()).equals(bytes.subarray(900))).toBe(true);
+		expect((await get("bytes=0-")).status).toBe(410);
+		// Still bound to its machine, and gone at expiry.
+		expect((await get("bytes=900-", "x")).status).toBe(403);
+		await collections.transferTickets.updateOne(
+			{ _id: new ObjectId(t.id) },
+			{ $set: { expiresAt: new Date(Date.now() - 1000) } }
+		);
+		expect((await get("bytes=900-")).status).toBe(410);
+	});
+
+	it("marks downloads as attachments in a sandbox", async () => {
+		const userId = new ObjectId();
+		const stored = await putContentBlob(store(), userId, bytes);
+		const t = (await mintDownloadTicket({ userId, deviceId: "d1", sha256: stored.sha256 }))!;
+		const res = await testRequest(download.GET, {
+			path: "/api/v2/transfer/blob",
+			routeId: DL,
+			headers: { [TICKET_HEADER]: t.ticket, [MACHINE_HEADER]: "d1" },
+		});
+		expect(res.headers.get("content-disposition")).toBe("attachment");
+		expect(res.headers.get("content-security-policy")).toBe("sandbox");
+		expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+	});
+
+	it("never allows every origin", async () => {
+		const t = await mintUploadTicket({ userId: new ObjectId(), deviceId: "d1", maxSize: 100 });
+		const res = await testRequest(upload.POST, {
+			method: "POST",
+			path: "/api/v2/transfer/files",
+			routeId: UP,
+			headers: h(t.ticket, { "upload-length": "5", origin: "https://evil.example" }),
+		});
+		expect(res.headers.get("access-control-allow-origin")).not.toBe("*");
+		expect(res.headers.get("access-control-allow-origin")).not.toBe("https://evil.example");
+	});
+
+	it("takes no bytes for an upload that is not open", async () => {
+		const { StagingStore } = await import("./stagingStore");
+		const { t } = await finishedUpload();
+		await expect(
+			new StagingStore().write(Readable.from([Buffer.from("x")]), t.id, bytes.length)
+		).rejects.toMatchObject({ status_code: 410 });
 	});
 });

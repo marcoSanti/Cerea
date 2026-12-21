@@ -17,6 +17,20 @@ export function scopeKey(scope: FileScope): string {
 	return `agent:${scope.deviceId}:${scope.sessionId}`;
 }
 
+/**
+ * `fileScopeUsage`: what a scope has copied so far, for the caller's caps (ADR 0150). A counter,
+ * not a count of live versions, so deleting a copy does not hand the budget back.
+ */
+export interface FileScopeUsage {
+	_id: ObjectId;
+	userId: ObjectId;
+	scope: FileScope;
+	scopeKey: string;
+	copies: number;
+	bytes: number;
+	updatedAt: Date;
+}
+
 export type FileAuthor = "assistant" | "agent" | "user";
 
 /** One revision of a file's bytes. Oldest first in `RegisteredFile.versions`. */
@@ -24,14 +38,46 @@ export interface FileVersion {
 	/** Computed by Cerea while it stored the bytes; never a client's claim. */
 	sha256: string;
 	size: number;
+	/**
+	 * Derived by Cerea from the path's extension and the bytes (`transfer/mime.ts`), from an
+	 * allowlist; never a sender's claim. Still only a label: it is NOT trusted for rendering. Any
+	 * place that shows a registered file decides how itself (sandboxed frame, download), whatever
+	 * this says.
+	 */
 	mime: string;
 	author: FileAuthor;
 	/** The assistant turn the version belongs to (ADR 0135's one-version-per-turn rule), when it has one. */
 	turn?: string;
 	at: Date;
-	/** The machine's revision (`dev:ino:size:mtime`) of the file when it was read, for a machine copy. */
+	/**
+	 * Provenance of this version (not of the entry): the machine's revision (`dev:ino:size:mtime`)
+	 * of the file when it was read, for a machine copy.
+	 */
 	revision?: string;
+	/** The revision the agent showed (`show_user`) when this version was made for it. */
+	shownRevision?: string;
+	/** The `show_user` call this version was made for. */
+	callId?: string;
+	/**
+	 * A multi-file version (an HTML page and what it loads): the files beside the main one, by
+	 * relative path. `sha256` / `size` stay the main file's. Every digest here is a reference to a
+	 * content-addressed blob of the owner, exactly like `sha256`: release, sweep, merge and the
+	 * digest index count them. Validated by `validateManifest` (see `FileRegistry` limits below).
+	 */
+	files?: FileManifestEntry[];
 }
+
+/** One file of a multi-file version. */
+export interface FileManifestEntry {
+	/** "/"-separated, relative, no `.` or `..` segments. */
+	relPath: string;
+	sha256: string;
+	size: number;
+}
+
+/** A page's manifest: at most this many files and this many bytes in all. */
+export const MANIFEST_MAX_FILES = 64;
+export const MANIFEST_MAX_BYTES = 16 * 1024 * 1024;
 
 /** Where a file came from. */
 export type FileProvenance =
@@ -99,7 +145,6 @@ export interface TransferTicket {
 		status: StagedUploadStatus;
 		/** A hash the client announced; checked against what Cerea computed, never trusted. */
 		claimedSha256?: string;
-		mime?: string;
 		/** Set at completion: what Cerea computed over the bytes it stored. */
 		sha256?: string;
 	};

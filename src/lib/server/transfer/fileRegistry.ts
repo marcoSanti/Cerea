@@ -14,11 +14,16 @@ import {
 	CAS_BUCKET,
 	CAS_PENDING_GRACE_MS,
 	deleteContentBlob,
+	deleteContentBlobIfIdle,
 	eraseContentBlobs,
 	mergeContentBlobs,
+	SHA256_HEX,
 } from "#lib/server/blobs/contentAddressed.ts";
 import {
+	MANIFEST_MAX_BYTES,
+	MANIFEST_MAX_FILES,
 	scopeKey,
+	type FileManifestEntry,
 	type FileProvenance,
 	type FileScope,
 	type FileVersion,
@@ -26,6 +31,61 @@ import {
 } from "#lib/types/FileRegistry.ts";
 
 export const MAX_VERSIONS_PER_FILE = 20;
+
+export class InvalidManifestError extends Error {
+	constructor(message: string) {
+		super(message);
+		this.name = "InvalidManifestError";
+	}
+}
+
+/** A relative, "/"-separated path with no empty, `.` or `..` segment, no backslash, no control character. */
+function validRelPath(p: string): boolean {
+	if (!p || p.length > 512 || p.startsWith("/") || p.includes("\\")) return false;
+	// eslint-disable-next-line no-control-regex -- control characters are exactly what is refused
+	if (/[\u0000-\u001f\u007f]/.test(p)) return false;
+	return p.split("/").every((seg) => seg !== "" && seg !== "." && seg !== "..");
+}
+
+/**
+ * Check a version's manifest (pages: at most `MANIFEST_MAX_FILES` files and `MANIFEST_MAX_BYTES`
+ * bytes in all, the main file counted). Throws `InvalidManifestError`; an absent manifest is fine.
+ */
+export function validateManifest(version: Pick<FileVersion, "size" | "files">): void {
+	const files = version.files;
+	if (files === undefined) return;
+	if (!Array.isArray(files)) throw new InvalidManifestError("The manifest is not a list.");
+	if (files.length > MANIFEST_MAX_FILES)
+		throw new InvalidManifestError(`A manifest holds at most ${MANIFEST_MAX_FILES} files.`);
+	const seen = new Set<string>();
+	let total = version.size;
+	for (const f of files) {
+		if (!f || typeof f.relPath !== "string" || !validRelPath(f.relPath))
+			throw new InvalidManifestError("A manifest path is not a plain relative path.");
+		if (seen.has(f.relPath)) throw new InvalidManifestError("A manifest path is listed twice.");
+		seen.add(f.relPath);
+		if (typeof f.sha256 !== "string" || !SHA256_HEX.test(f.sha256))
+			throw new InvalidManifestError("A manifest digest is not a lower-case sha256.");
+		if (!Number.isSafeInteger(f.size) || f.size < 0)
+			throw new InvalidManifestError("A manifest size is not a whole number of bytes.");
+		total += f.size;
+	}
+	if (total > MANIFEST_MAX_BYTES)
+		throw new InvalidManifestError(`A manifest holds at most ${MANIFEST_MAX_BYTES} bytes.`);
+}
+
+/** Every digest a version references: its own and its manifest's. */
+export function versionDigests(v: Pick<FileVersion, "sha256" | "files">): string[] {
+	return [v.sha256, ...(v.files ?? []).map((f: FileManifestEntry) => f.sha256)];
+}
+
+/** What makes two versions the same content: the main digest and the manifest. */
+function contentKey(v: Pick<FileVersion, "sha256" | "files">): string {
+	const files = [...(v.files ?? [])]
+		.sort((a, b) => (a.relPath < b.relPath ? -1 : 1))
+		.map((f) => `${f.relPath}:${f.sha256}`);
+	return [v.sha256, ...files].join("\n");
+}
 
 export interface RegisterVersionInput {
 	userId: ObjectId;
@@ -47,6 +107,7 @@ function isDuplicateKey(err: unknown): boolean {
 export async function registerVersion(
 	input: RegisterVersionInput
 ): Promise<{ file: RegisteredFile; added: boolean }> {
+	validateManifest(input.version);
 	const key = scopeKey(input.scope);
 	const filter = { userId: input.userId, scopeKey: key, path: input.path };
 	for (let attempt = 0; attempt < 3; attempt++) {
@@ -73,7 +134,7 @@ export async function registerVersion(
 			}
 		}
 		const latest = existing.versions.at(-1);
-		if (latest?.sha256 === input.version.sha256) {
+		if (latest && contentKey(latest) === contentKey(input.version)) {
 			const now = new Date();
 			await collections.fileRegistry.updateOne({ _id: existing._id }, { $set: { updatedAt: now } });
 			return { file: { ...existing, updatedAt: now }, added: false };
@@ -86,10 +147,7 @@ export async function registerVersion(
 			{ returnDocument: "after" }
 		);
 		if (!updated) continue; // lost a race with another registration: re-read and retry
-		await releaseDigests(
-			input.userId,
-			dropped.map((v) => v.sha256)
-		);
+		await releaseDigests(input.userId, dropped.flatMap(versionDigests));
 		return { file: updated, added: true };
 	}
 	throw new Error("Could not register the file version: too much contention");
@@ -114,14 +172,31 @@ export function listScopeFiles(userId: ObjectId, scope: FileScope): Promise<Regi
 		.toArray();
 }
 
-/** Delete the blobs of these digests unless some registry row of the owner still names them. */
-async function releaseDigests(userId: ObjectId, digests: string[]): Promise<void> {
-	for (const sha256 of new Set(digests)) {
-		const stillUsed = await collections.fileRegistry.countDocuments(
-			{ userId, "versions.sha256": sha256 },
+/** True when some row of the owner names the digest: as a version's main file or in a manifest. */
+async function isReferenced(userId: ObjectId, sha256: string): Promise<boolean> {
+	return (
+		(await collections.fileRegistry.countDocuments(
+			{ userId, $or: [{ "versions.sha256": sha256 }, { "versions.files.sha256": sha256 }] },
 			{ limit: 1 }
-		);
-		if (!stillUsed) await deleteContentBlob(collections.blobStore, userId, sha256);
+		)) > 0
+	);
+}
+
+/**
+ * Delete the blobs of these digests unless some registry row of the owner still names them. A
+ * blob a dedupe touched within the grace period is skipped (its caller has not registered it yet),
+ * and the delete itself is conditional on that, so a dedupe landing between the check and the
+ * delete wins (`deleteContentBlobIfIdle`).
+ */
+async function releaseDigests(
+	userId: ObjectId,
+	digests: string[],
+	now = new Date()
+): Promise<void> {
+	const cutoff = new Date(now.getTime() - CAS_PENDING_GRACE_MS);
+	for (const sha256 of new Set(digests)) {
+		if (await isReferenced(userId, sha256)) continue;
+		await deleteContentBlob(collections.blobStore, userId, sha256, cutoff);
 	}
 }
 
@@ -129,10 +204,7 @@ async function releaseDigests(userId: ObjectId, digests: string[]): Promise<void
 export async function deleteFile(userId: ObjectId, fileId: ObjectId): Promise<boolean> {
 	const row = await collections.fileRegistry.findOneAndDelete({ _id: fileId, userId });
 	if (!row) return false;
-	await releaseDigests(
-		userId,
-		row.versions.map((v) => v.sha256)
-	);
+	await releaseDigests(userId, row.versions.flatMap(versionDigests));
 	return true;
 }
 
@@ -151,7 +223,10 @@ export async function deleteVersions(
 		{ _id: fileId, userId },
 		{ $set: { versions: kept, updatedAt: new Date() } }
 	);
-	await releaseDigests(userId, sha256s);
+	await releaseDigests(
+		userId,
+		row.versions.filter((v) => drop.has(v.sha256)).flatMap(versionDigests)
+	);
 	return true;
 }
 
@@ -168,6 +243,9 @@ export async function eraseFileRegistry(userId: ObjectId): Promise<number> {
  * added in date order, the stray's row is dropped. Blobs follow (`mergeContentBlobs`).
  */
 export async function mergeFileRegistry(stray: ObjectId, target: ObjectId): Promise<number> {
+	// Blobs first: a row is never moved to an owner whose blob it names is still the stray's. A
+	// crash in between leaves rows naming blobs the target now holds, which the next run finishes.
+	await mergeContentBlobs(collections.blobStore, stray, target);
 	const rows = await collections.fileRegistry.find({ userId: stray }).toArray();
 	let moved = 0;
 	for (const row of rows) {
@@ -181,15 +259,14 @@ export async function mergeFileRegistry(stray: ObjectId, target: ObjectId): Prom
 			moved += 1;
 			continue;
 		}
-		const have = new Set(mine.versions.map((v) => v.sha256));
-		const versions = [...mine.versions, ...row.versions.filter((v) => !have.has(v.sha256))]
+		const have = new Set(mine.versions.map(contentKey));
+		const versions = [...mine.versions, ...row.versions.filter((v) => !have.has(contentKey(v)))]
 			.sort((a, b) => a.at.getTime() - b.at.getTime())
 			.slice(-MAX_VERSIONS_PER_FILE);
 		await collections.fileRegistry.updateOne({ _id: mine._id }, { $set: { versions } });
 		await collections.fileRegistry.deleteOne({ _id: row._id });
 		moved += 1;
 	}
-	await mergeContentBlobs(collections.blobStore, stray, target);
 	return moved;
 }
 
@@ -206,19 +283,28 @@ export async function sweepTransfer(now = new Date()): Promise<{
 	const cutoff = new Date(now.getTime() - CAS_PENDING_GRACE_MS);
 	const store = collections.blobStore;
 	let blobs = 0;
-	const ids: ObjectId[] = [];
 	for await (const blob of store.iterate(CAS_BUCKET, {
 		"metadata.cas.sha256": { $exists: true },
 		uploadDate: { $lt: cutoff },
+		// A blob a dedupe touched within the grace period is waiting for its registration.
+		"metadata.cas.touchedAt": { $not: { $gte: cutoff } },
 	})) {
 		const cas = blob.metadata.cas as { owner: string; sha256: string };
-		const used = await collections.fileRegistry.countDocuments(
-			{ userId: new ObjectId(cas.owner), "versions.sha256": cas.sha256 },
-			{ limit: 1 }
-		);
-		if (!used) ids.push(blob.id);
+		if (await isReferenced(new ObjectId(cas.owner), cas.sha256)) continue;
+		if (await deleteContentBlobIfIdle(store, blob.id, cutoff)) blobs += 1;
 	}
-	if (ids.length) blobs = (await store.deleteMany(CAS_BUCKET, ids)).deleted;
+	// A claim whose delete never ran (a crash between the two).
+	const claimed = await store.find(CAS_BUCKET, {
+		"metadata.casDeleting": { $exists: true },
+		uploadDate: { $lt: cutoff },
+	});
+	if (claimed.length)
+		blobs += (
+			await store.deleteMany(
+				CAS_BUCKET,
+				claimed.map((b) => b.id)
+			)
+		).deleted;
 	const stale = await store.find(CAS_BUCKET, {
 		"metadata.pending": true,
 		"metadata.casPending": { $exists: true },
@@ -244,4 +330,96 @@ export async function sweepTransfer(now = new Date()): Promise<{
 			.deletedCount;
 	}
 	return { blobs, pending, tickets };
+}
+
+// --- per-scope usage, for the caller's caps (ADR 0150) ------------------------------------------
+
+/** What a scope has copied so far: a counter that deleting a copy does not hand back. */
+export async function scopeUsage(
+	userId: ObjectId,
+	scope: FileScope
+): Promise<{ copies: number; bytes: number }> {
+	const row = await collections.fileScopeUsage.findOne({ userId, scopeKey: scopeKey(scope) });
+	return { copies: row?.copies ?? 0, bytes: row?.bytes ?? 0 };
+}
+
+/**
+ * Reserve room for a copy before it is made: one conditional update that adds `want` to the scope's
+ * counter only if the result stays within `limits`, so two concurrent copies cannot both slip under
+ * the cap. True when reserved; the caller gives the reservation back with `releaseScopeUsage` when
+ * the copy then fails.
+ */
+export async function reserveScopeUsage(
+	userId: ObjectId,
+	scope: FileScope,
+	want: { copies: number; bytes: number },
+	limits: { copies: number; bytes: number }
+): Promise<boolean> {
+	if (want.copies < 0 || want.bytes < 0) throw new RangeError("A reservation cannot be negative");
+	if (want.copies > limits.copies || want.bytes > limits.bytes) return false;
+	const key = scopeKey(scope);
+	const filter = { userId, scopeKey: key };
+	await collections.fileScopeUsage
+		.updateOne(
+			filter,
+			{
+				$setOnInsert: { scope, copies: 0, bytes: 0, updatedAt: new Date() },
+			},
+			{ upsert: true }
+		)
+		.catch((err) => {
+			if (!isDuplicateKey(err)) throw err; // a concurrent first use: the row is there
+		});
+	const reserved = await collections.fileScopeUsage.updateOne(
+		{
+			...filter,
+			copies: { $lte: limits.copies - want.copies },
+			bytes: { $lte: limits.bytes - want.bytes },
+		},
+		{ $inc: { copies: want.copies, bytes: want.bytes }, $set: { updatedAt: new Date() } }
+	);
+	return reserved.modifiedCount === 1;
+}
+
+/** Give back a reservation (the copy failed). The counter never goes below zero. */
+export async function releaseScopeUsage(
+	userId: ObjectId,
+	scope: FileScope,
+	amount: { copies: number; bytes: number }
+): Promise<void> {
+	const filter = { userId, scopeKey: scopeKey(scope) };
+	await collections.fileScopeUsage.updateOne(
+		{ ...filter, copies: { $gte: amount.copies }, bytes: { $gte: amount.bytes } },
+		{ $inc: { copies: -amount.copies, bytes: -amount.bytes } }
+	);
+}
+
+// --- deleting a scope --------------------------------------------------------------------------
+
+async function deleteRows(userId: ObjectId, rows: RegisteredFile[]): Promise<void> {
+	if (rows.length === 0) return;
+	await collections.fileRegistry.deleteMany({ userId, _id: { $in: rows.map((r) => r._id) } });
+	await releaseDigests(
+		userId,
+		rows.flatMap((r) => r.versions.flatMap(versionDigests))
+	);
+}
+
+/** Delete every entry of a scope (a session that ended) with its blobs, and its usage counter. Returns the entries removed. */
+export async function deleteScope(userId: ObjectId, scope: FileScope): Promise<number> {
+	const key = scopeKey(scope);
+	const rows = await collections.fileRegistry.find({ userId, scopeKey: key }).toArray();
+	await deleteRows(userId, rows);
+	await collections.fileScopeUsage.deleteMany({ userId, scopeKey: key });
+	return rows.length;
+}
+
+/** Delete every scope of a machine (it was unpaired or removed), with blobs and counters. Returns the entries removed. */
+export async function deleteDeviceScopes(userId: ObjectId, deviceId: string): Promise<number> {
+	const rows = await collections.fileRegistry
+		.find({ userId, "scope.deviceId": deviceId })
+		.toArray();
+	await deleteRows(userId, rows);
+	await collections.fileScopeUsage.deleteMany({ userId, "scope.deviceId": deviceId });
+	return rows.length;
 }

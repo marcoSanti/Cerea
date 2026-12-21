@@ -123,13 +123,16 @@ export async function mintDownloadTicket(
 
 /**
  * The ticket a request presents, checked: it exists, has the direction, has not expired, has not
- * been used up and (when it names a machine) is presented by that machine. A failure is a
+ * been used up and (when it names a machine) is presented by that machine. `allowConsumed` is for
+ * the two requests that must work after the last byte moved (a resumed Range of a download whose
+ * last chunk was lost, the HEAD of a finished upload); binding and expiry are checked all the same. A failure is a
  * `TransferError` whose message never says which check failed beyond 401/403/410.
  */
 export async function authenticateTicket(
 	headers: Headers,
 	direction: TransferDirection,
-	now: Date = new Date()
+	now: Date = new Date(),
+	options: { allowConsumed?: boolean } = {}
 ): Promise<TransferTicket> {
 	const secret = headers.get(TICKET_HEADER);
 	if (!secret || !secret.startsWith(TICKET_PREFIX) || secret.length > 128) {
@@ -139,7 +142,8 @@ export async function authenticateTicket(
 	if (!ticket || ticket.direction !== direction) throw new TransferError(401, "Invalid ticket");
 	if (ticket.expiresAt.getTime() <= now.getTime())
 		throw new TransferError(410, "The ticket expired");
-	if (ticket.consumedAt) throw new TransferError(410, "The ticket was already used");
+	if (ticket.consumedAt && !options.allowConsumed)
+		throw new TransferError(410, "The ticket was already used");
 	if (ticket.deviceId && headers.get(MACHINE_HEADER) !== ticket.deviceId) {
 		throw new TransferError(403, "The ticket belongs to another machine");
 	}
@@ -151,4 +155,18 @@ export async function consumeTicket(id: ObjectId, now = new Date()): Promise<voi
 		{ _id: id, consumedAt: { $exists: false } },
 		{ $set: { consumedAt: now } }
 	);
+}
+
+/**
+ * A machine was unpaired or removed: its tickets stop working now, not when they expire, and the
+ * bytes staged under its uploads go with them.
+ */
+export async function revokeDeviceTickets(deviceId: string): Promise<number> {
+	const rows = await collections.transferTickets
+		.find({ deviceId })
+		.project<{ _id: ObjectId }>({ _id: 1 })
+		.toArray();
+	if (rows.length === 0) return 0;
+	await collections.transferChunks.deleteMany({ uploadId: { $in: rows.map((r) => r._id) } });
+	return (await collections.transferTickets.deleteMany({ deviceId })).deletedCount;
 }

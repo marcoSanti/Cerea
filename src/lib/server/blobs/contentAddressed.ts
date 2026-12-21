@@ -139,28 +139,40 @@ export async function putContentBlob(
 		throw new ContentHashMismatchError(options.expectSha256, sha256);
 	}
 
-	try {
-		await store.update(
-			CAS_BUCKET,
-			{ _id: id },
-			{
-				$set: {
-					filename: contentFilename(owner, sha256),
-					"metadata.cas": { owner: owner.toHexString(), sha256 },
-				},
-				$unset: { "metadata.pending": "", "metadata.casPending": "" },
+	for (let attempt = 0; ; attempt++) {
+		try {
+			await store.update(
+				CAS_BUCKET,
+				{ _id: id },
+				{
+					$set: {
+						filename: contentFilename(owner, sha256),
+						"metadata.cas": { owner: owner.toHexString(), sha256 },
+					},
+					$unset: { "metadata.pending": "", "metadata.casPending": "" },
+				}
+			);
+			break;
+		} catch (err) {
+			if (!isDuplicateKey(err)) {
+				await store.delete(CAS_BUCKET, id).catch(() => undefined);
+				throw err;
 			}
-		);
-	} catch (err) {
-		if (!isDuplicateKey(err)) {
-			await store.delete(CAS_BUCKET, id).catch(() => undefined);
-			throw err;
+			// The owner already holds these bytes (a concurrent upload won the index): keep theirs.
+			// Touch it first, so a release or sweep that is deciding right now leaves it alone until
+			// the caller has registered it; a blob that was claimed for deletion in between no
+			// longer holds the name, and the next attempt takes it.
+			const touched = await touchContentBlob(store, owner, sha256);
+			if (touched) {
+				await store.delete(CAS_BUCKET, id).catch(() => undefined);
+				const existing = await findContentBlob(store, owner, sha256);
+				if (existing) return { blob: existing, sha256, size, created: false };
+			}
+			if (attempt >= 4) {
+				await store.delete(CAS_BUCKET, id).catch(() => undefined);
+				throw err;
+			}
 		}
-		// The owner already holds these bytes (a concurrent upload won the index): keep theirs.
-		await store.delete(CAS_BUCKET, id).catch(() => undefined);
-		const existing = await findContentBlob(store, owner, sha256);
-		if (!existing) throw err;
-		return { blob: existing, sha256, size, created: false };
 	}
 	const named = await store.stat(CAS_BUCKET, id);
 	return {
@@ -171,14 +183,62 @@ export async function putContentBlob(
 	};
 }
 
-/** Delete an owner's blob for a digest. A blob already gone counts as deleted. */
+/**
+ * Mark an owner's blob as just used by a dedupe (`metadata.cas.touchedAt`). Release and sweep
+ * leave a blob touched within `CAS_PENDING_GRACE_MS` alone, which gives the caller time to register
+ * the version that now names it. False when the blob is not there (it was claimed for deletion).
+ */
+export async function touchContentBlob(
+	store: BlobStore,
+	owner: ObjectId,
+	sha256: string,
+	now = new Date()
+): Promise<boolean> {
+	const changed = await store.update(
+		CAS_BUCKET,
+		{ "metadata.cas.owner": owner.toHexString(), "metadata.cas.sha256": sha256 },
+		{ $set: { "metadata.cas.touchedAt": now }, $inc: { "metadata.cas.touches": 1 } }
+	);
+	return changed > 0;
+}
+
+/**
+ * Delete a blob by id only if it was not touched since `idleSince`. The claim is one atomic
+ * update that takes the blob out of the owner+digest index (a dedupe racing with it then finds
+ * no blob and stores its own), and the delete follows. False when it was touched or is gone.
+ */
+export async function deleteContentBlobIfIdle(
+	store: BlobStore,
+	id: ObjectId,
+	idleSince: Date
+): Promise<boolean> {
+	const row = await store.stat(CAS_BUCKET, id);
+	const cas = row?.metadata.cas as { owner: string; sha256: string } | undefined;
+	if (!row || !cas) return false;
+	const claimed = await store.update(
+		CAS_BUCKET,
+		{
+			_id: id,
+			"metadata.cas.sha256": cas.sha256,
+			"metadata.cas.touchedAt": { $not: { $gte: idleSince } },
+		},
+		{ $set: { "metadata.casDeleting": cas }, $unset: { "metadata.cas": "" } }
+	);
+	if (claimed === 0) return false;
+	await store.deleteMany(CAS_BUCKET, [id]);
+	return true;
+}
+
+/** Delete an owner's blob for a digest, unless it was touched since `idleSince` (when given). A blob already gone counts as deleted. */
 export async function deleteContentBlob(
 	store: BlobStore,
 	owner: ObjectId,
-	sha256: string
+	sha256: string,
+	idleSince?: Date
 ): Promise<boolean> {
 	const blob = await findContentBlob(store, owner, sha256);
 	if (!blob) return false;
+	if (idleSince) return deleteContentBlobIfIdle(store, blob.id, idleSince);
 	await store.deleteMany(CAS_BUCKET, [blob.id]);
 	return true;
 }
@@ -195,6 +255,7 @@ export async function eraseContentBlobs(store: BlobStore, owner: ObjectId): Prom
 		$or: [
 			{ "metadata.cas.owner": owner.toHexString() },
 			{ "metadata.casPending": owner.toHexString() },
+			{ "metadata.casDeleting.owner": owner.toHexString() },
 		],
 	});
 	const { deleted } = await store.deleteMany(
@@ -209,6 +270,7 @@ export async function countContentBlobs(store: BlobStore, owner: ObjectId): Prom
 		$or: [
 			{ "metadata.cas.owner": owner.toHexString() },
 			{ "metadata.casPending": owner.toHexString() },
+			{ "metadata.casDeleting.owner": owner.toHexString() },
 		],
 	});
 }
