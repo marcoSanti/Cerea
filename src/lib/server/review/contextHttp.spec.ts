@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	BACKOFF_START_MS,
 	ERROR_BODY_MAX,
@@ -9,8 +9,10 @@ import {
 	positiveNumber,
 	redactBody,
 	retryAfterMs,
+	RETRY_AFTER_MIN_MS,
 } from "./contextHttp";
-import { buildSummary, runEval, toMarkdown, loadEvalCases } from "./contextEval";
+import type { EvalCase } from "./contextEval";
+import { buildSummary, runEval, toMarkdown, loadEvalCases, staticReasonFor } from "./contextEval";
 
 const TOKEN = "tok-secret-value-123";
 const ok = (p = 0.9) =>
@@ -49,6 +51,7 @@ function fake(script: Array<Response | (() => Response)>) {
 }
 const req = { input: "i", instructions: "q" };
 const kase = loadEvalCases()[0];
+const notRuleSettled = (c: EvalCase) => !staticReasonFor(c);
 
 describe("retry on HTTP 429", () => {
 	it("waits for Retry-After, then succeeds, and counts the retry", async () => {
@@ -91,6 +94,70 @@ describe("retry on HTTP 429", () => {
 		expect(r.error).toBe("HTTP 500");
 		expect(r.retries).toBe(0);
 	});
+	it("measures latency of the final request only, not pacing or backoff", async () => {
+		let clock = 0;
+		const answers = [ok(), status(429, "", { "retry-after": "2" }), ok()];
+		let n = 0;
+		const fetchFn = (async () => {
+			clock += 30; // the request itself takes 30 ms
+			return answers[n++].clone();
+		}) as unknown as typeof fetch;
+		const decide = makeHttpDecide({
+			baseUrl: "https://svc.example",
+			model: "m",
+			token: TOKEN,
+			fetchFn,
+			sleep: async (ms) => {
+				clock += ms;
+			},
+			nowMs: () => clock,
+			random: () => 0,
+			rps: 1,
+		});
+		await decide(req, kase, "old");
+		const r = await decide(req, kase, "old"); // paced about 1 s, then a 429 and a 2 s wait
+		expect(r.retries).toBe(1);
+		expect(clock).toBeGreaterThan(3000);
+		expect(r.latencyMs).toBe(30);
+	});
+	it("takes a Retry-After of 0 as at least the minimum wait", async () => {
+		expect(retryAfterMs("0", 0)).toBe(RETRY_AFTER_MIN_MS);
+		const f = fake([status(429, "", { "retry-after": "0" }), ok()]);
+		await f.decide()(req, kase, "old");
+		expect(f.sleeps.filter((s) => s >= 100)).toEqual([RETRY_AFTER_MIN_MS]);
+	});
+	it("pauses every worker when one gets a 429", async () => {
+		let clock = 1_000_000;
+		const waits: number[] = [];
+		const release: Array<() => void> = [];
+		let open = false;
+		const answers = [status(429, "", { "retry-after": "10" }), ok(), ok()];
+		let n = 0;
+		const fetchFn = (async () => answers[n++].clone()) as unknown as typeof fetch;
+		const d = makeHttpDecide({
+			baseUrl: "https://svc.example",
+			model: "m",
+			token: TOKEN,
+			fetchFn,
+			// The clock stays still and each wait is held until released, then waits pass at once.
+			sleep: (ms) => {
+				waits.push(ms);
+				return open ? Promise.resolve() : new Promise<void>((r) => release.push(r));
+			},
+			nowMs: () => clock,
+			random: () => 0,
+			rps: 1000,
+		});
+		const a = d(req, kase, "old");
+		await vi.waitFor(() => expect(waits).toEqual([10_000]));
+		const b = d(req, kase, "old"); // a second worker starts while the first waits
+		await vi.waitFor(() => expect(waits).toEqual([10_000, 10_000]));
+		clock += 10_000;
+		open = true;
+		release.forEach((r) => r());
+		expect((await a).probability).toBe(0.9);
+		expect((await b).probability).toBe(0.9);
+	});
 	it("caps the rate across calls", async () => {
 		const f = fake([ok()]);
 		const d = f.decide({ rps: 2, frozen: true });
@@ -116,15 +183,23 @@ describe("capture of an error", () => {
 		expect(r.errorBody).toContain("Bearer [redacted]");
 		expect(r.errorBody?.length).toBeLessThanOrEqual(ERROR_BODY_MAX + 1);
 	});
+	it("redacts the token in its JSON-escaped, URL-encoded and slash-escaped forms", () => {
+		const token = "ab/cd+ef=gh/ij";
+		const body = [
+			JSON.stringify(token).slice(1, -1),
+			encodeURIComponent(token),
+			token.replace(/\//g, "\\/"),
+			token,
+		].join(" | ");
+		expect(redactBody(body, token)).toBe("[redacted] | [redacted] | [redacted] | [redacted]");
+	});
 	it("redacts before cutting, so a token on the boundary is not half kept", () => {
 		const text = `${"y".repeat(495)} sk-abcdefghij`;
 		expect(redactBody(text)).not.toMatch(/sk-/);
 	});
 	it("reaches the JSON results and the Markdown", async () => {
 		const f = fake([status(400, 'invalid "s3://bucket" for Bearer zzz')]);
-		const only = loadEvalCases()
-			.filter((c) => !c.id.startsWith("standard-r1-"))
-			.slice(0, 1);
+		const only = [loadEvalCases().find(notRuleSettled) as EvalCase];
 		const results = await runEval({ cases: only, decide: f.decide() });
 		expect(results.every((x) => x.httpStatus === 400 && x.errorBody?.includes("s3://"))).toBe(true);
 		const summary = buildSummary("m", results, 0.8);
@@ -138,9 +213,7 @@ describe("capture of an error", () => {
 	});
 	it("counts retries in the summary", async () => {
 		const f = fake([status(429, "", { "retry-after": "1" }), ok(0.9)]);
-		const only = loadEvalCases()
-			.filter((c) => !c.id.startsWith("standard-r1-"))
-			.slice(0, 1);
+		const only = [loadEvalCases().find(notRuleSettled) as EvalCase];
 		const results = await runEval({ cases: only, decide: f.decide(), concurrency: 1 });
 		const summary = buildSummary("m", results, 0.8);
 		expect(summary.byFrame.all.reduce((n, a) => n + a.retries, 0)).toBe(1);

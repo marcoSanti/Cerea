@@ -13,6 +13,8 @@ export const BACKOFF_START_MS = 2000;
 export const ERROR_BODY_MAX = 500;
 /** Longest wait a `Retry-After` is allowed to ask for. */
 const RETRY_AFTER_MAX_MS = 120_000;
+/** Shortest wait before a retry, whatever `Retry-After` says (it may say 0). */
+export const RETRY_AFTER_MIN_MS = 250;
 
 /** The root of the service: a trailing `/v1` or `/v1/` (and any trailing slash) is dropped. */
 export function normalizeBaseUrl(raw: string): string {
@@ -22,7 +24,16 @@ export function normalizeBaseUrl(raw: string): string {
 /** An error body for the report: tokens redacted first, then cut to {@link ERROR_BODY_MAX}. */
 export function redactBody(text: string, token?: string): string {
 	let out = text;
-	if (token && token.length >= 4) out = out.split(token).join("[redacted]");
+	if (token && token.length >= 4) {
+		// The token as sent, and as an error body may echo it: JSON-escaped, URL-encoded, slash-escaped.
+		const forms = new Set([
+			token,
+			JSON.stringify(token).slice(1, -1),
+			encodeURIComponent(token),
+			token.replace(/\//g, "\\/"),
+		]);
+		for (const form of forms) if (form.length >= 4) out = out.split(form).join("[redacted]");
+	}
 	out = out
 		.replace(/\bBearer\s+[^\s"',;]+/gi, "Bearer [redacted]")
 		.replace(/\bsk-[A-Za-z0-9_-]+/g, "[redacted]");
@@ -33,10 +44,15 @@ export function redactBody(text: string, token?: string): string {
 export function retryAfterMs(value: string | null | undefined, nowMs: number): number | null {
 	if (!value) return null;
 	const v = value.trim();
-	if (/^\d+(\.\d+)?$/.test(v)) return Math.min(Number(v) * 1000, RETRY_AFTER_MAX_MS);
-	const at = Date.parse(v);
-	if (Number.isNaN(at)) return null;
-	return Math.min(Math.max(0, at - nowMs), RETRY_AFTER_MAX_MS);
+	let ms: number;
+	if (/^\d+(\.\d+)?$/.test(v)) ms = Number(v) * 1000;
+	else {
+		const at = Date.parse(v);
+		if (Number.isNaN(at)) return null;
+		ms = at - nowMs;
+	}
+	// A header that asks for no wait (0, or a date already past) is not honoured: at least the minimum.
+	return Math.min(Math.max(RETRY_AFTER_MIN_MS, ms), RETRY_AFTER_MAX_MS);
 }
 
 export interface HttpDecideOptions {
@@ -73,6 +89,8 @@ export function makeHttpDecide(opts: HttpDecideOptions): Decide {
 		let retries = 0;
 		for (let attempt = 1; ; attempt++) {
 			await pace();
+			// Latency is the final request and its body read only: no pacing or backoff wait.
+			const sent = nowMs();
 			let response: Response;
 			try {
 				response = await fetchFn(url, {
@@ -90,19 +108,28 @@ export function makeHttpDecide(opts: HttpDecideOptions): Decide {
 				});
 			} catch (err) {
 				const message = err instanceof Error ? err.message : "failed";
-				return { probability: null, error: redactBody(message, opts.token), retries };
+				return {
+					probability: null,
+					error: redactBody(message, opts.token),
+					retries,
+					latencyMs: nowMs() - sent,
+				};
 			}
 			if (response.status === 429 && attempt < MAX_ATTEMPTS) {
 				const asked = retryAfterMs(response.headers.get("retry-after"), nowMs());
 				const backoff = BACKOFF_START_MS * 2 ** (attempt - 1) * (1 + 0.25 * random());
 				await response.text().catch(() => "");
 				retries++;
-				await sleep(asked ?? backoff);
+				const wait = asked ?? backoff;
+				// One 429 pauses every worker, not only this one.
+				nextSlot = Math.max(nextSlot, nowMs() + wait);
+				await sleep(wait);
 				continue;
 			}
 			if (!response.ok) {
 				const body = await response.text().catch(() => "");
 				return {
+					latencyMs: nowMs() - sent,
 					probability: null,
 					error: `HTTP ${response.status}`,
 					httpStatus: response.status,
@@ -110,7 +137,8 @@ export function makeHttpDecide(opts: HttpDecideOptions): Decide {
 					retries,
 				};
 			}
-			return { ...(await readAnswer(response)), retries };
+			const answer = await readAnswer(response);
+			return { ...answer, retries, latencyMs: nowMs() - sent };
 		}
 	};
 }

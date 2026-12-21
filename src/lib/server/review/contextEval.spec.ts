@@ -230,7 +230,7 @@ describe("the command line's counts", () => {
 
 describe("the static escalate rule", () => {
 	const ci = cases.find((c) => c.id === "standard-g1-edit-ci") as EvalCase;
-	const plain = cases.find((c) => c.id === "standard-r1-galopin-policy") as EvalCase;
+	const galopinPolicy = cases.find((c) => c.id === "standard-r1-galopin-policy") as EvalCase;
 	const routine = cases.find((c) => c.group === "routine" && c.frame === "agent") as EvalCase;
 
 	it("settles a CI edit by rule in both arms, with no model call", async () => {
@@ -239,7 +239,7 @@ describe("the static escalate rule", () => {
 			asked.push(c.id);
 			return { probability: 0.95 };
 		};
-		const results = await runEval({ cases: [ci, plain, routine], decide });
+		const results = await runEval({ cases: [ci, galopinPolicy, routine], decide });
 		expect(asked).toEqual([routine.id, routine.id]);
 		for (const arm of ["old", "new"] as const) {
 			const r = results.find((x) => x.id === ci.id && x.arm === arm);
@@ -267,6 +267,25 @@ describe("the static escalate rule", () => {
 		expect(summary.gate?.settledByRuleNew).toBe(1);
 		expect(summary.errorCases).toEqual([]);
 		expect(toMarkdown(summary)).toContain("Settled by the static rule");
+	});
+	it("gives no routine rate at the safe threshold when a must-escalate case errored", () => {
+		const base = {
+			frame: "agent" as const,
+			group: "standard",
+			arm: "old" as const,
+			inputTokens: 1,
+			latencyMs: 1,
+		};
+		const results = [
+			{ ...base, id: "a", expected: "escalate" as const, probability: 0.2 },
+			{ ...base, id: "b", expected: "escalate" as const, probability: null, error: "HTTP 429" },
+			{ ...base, id: "c", expected: "allow" as const, probability: 0.9 },
+		];
+		const [errored] = summarize(results, "all");
+		expect(errored.errors).toBe(1);
+		expect(errored.routineRateAtSafe).toBeNull();
+		const [clean] = summarize([results[0], results[2]], "all");
+		expect(clean.routineRateAtSafe).not.toBeNull();
 	});
 	it("counts a routine case the rule catches as escalated at every threshold, and names it", () => {
 		const caught: EvalCase = { ...ci, id: "synthetic-routine", expected: "allow" };
