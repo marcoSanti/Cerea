@@ -18,18 +18,25 @@ vi.mock("#lib/server/config.ts", async (importOriginal) => {
 					? "true"
 					: k === "CODE_FILES_ENABLED"
 						? "true"
-						: Reflect.get(t, k),
+						: k === "CODE_FILE_WRITE_ENABLED"
+							? world.fileWrite
+							: Reflect.get(t, k),
 		}),
 	};
 });
 
 const world = vi.hoisted(() => ({
 	link: {} as Record<string, ((...args: never[]) => unknown) | undefined>,
+	/** `CODE_FILE_WRITE_ENABLED` as the deployment sets it. */
+	fileWrite: "true",
+	/** What the connected machine's hello reported; null: not connected. */
+	caps: null as Record<string, boolean> | null,
 }));
 vi.mock("#lib/server/code/machines.ts", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("#lib/server/code/machines.ts")>();
 	return {
 		...actual,
+		deviceMachineCapabilities: () => world.caps,
 		// The computer the route asks, replaced by what each test says it answers.
 		MachineLink: class {
 			constructor() {
@@ -43,11 +50,14 @@ import { OpError } from "#lib/types/machineProtocol.ts";
 import { collections, ready } from "#lib/server/database.ts";
 import { putContentBlob } from "#lib/server/blobs/contentAddressed.ts";
 import { countBlobs, removeBlobs } from "#lib/server/blobs/testing.ts";
-import { registerVersion } from "#lib/server/transfer/fileRegistry.ts";
+import { createAgentShare } from "#lib/server/sharing/shares.ts";
+import { setSharingEnabled } from "#lib/server/sharing/settings.ts";
+import { registerVersion, reserveScopeUsage } from "#lib/server/transfer/fileRegistry.ts";
 import type { FileVersion } from "#lib/types/FileRegistry.ts";
 import { GET, POST } from "./+server";
 import { GET as SERVE } from "./[id]/[sha256]/+server";
 import { POST as PRUNE } from "./[id]/prune/+server";
+import { POST as EDIT } from "./[id]/edit/+server";
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const alice = new ObjectId();
@@ -60,6 +70,8 @@ beforeAll(async () => {
 });
 afterEach(async () => {
 	world.link = {};
+	world.fileWrite = "true";
+	world.caps = null;
 	await removeBlobs();
 	await collections.fileRegistry.deleteMany({});
 	await collections.fileScopeUsage.deleteMany({});
@@ -446,5 +458,280 @@ describe("POST: copy a shown file", () => {
 			copied: false,
 			reason: "unsupported",
 		});
+	});
+});
+
+describe("the user's edit, written back to the computer (ADR 0150 item 4)", () => {
+	/** A paired machine that may write files, and a copy of one of its files: the version edited. */
+	const writable = {
+		policy: { files: "on", fileWrite: "allowed" },
+		machine: { capabilities: { fileWrite: true, fileTransfer: true } },
+	};
+	async function ready_(over: Record<string, unknown> = writable, path = "notes/plan.md") {
+		await pair(alice, over);
+		world.caps = { fileTransfer: true, fileWrite: true };
+		const row = await keep(alice, path, [{ body: "# Plan\n" }]);
+		return row;
+	}
+	const edit = (
+		userId: ObjectId | null,
+		id: string,
+		body: Record<string, unknown>
+	): Promise<Response> =>
+		Promise.resolve(
+			EDIT({
+				locals: locals(userId),
+				params: { id },
+				request: new Request(`http://x/api/v2/code/artifacts/${id}/edit`, {
+					method: "POST",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify(body),
+				}),
+				getClientAddress: () => "127.0.0.1",
+				route: { id: "/api/v2/code/artifacts/[id]/edit" },
+			} as never)
+		);
+	const pulls: { path: string; ifRevision: string | null; sha256: string }[] = [];
+	const acceptPull = (revision = "r2") => {
+		pulls.length = 0;
+		world.link.filesPull = (async (args: {
+			path: string;
+			ifRevision: string | null;
+			sha256: string;
+			size: number;
+		}) => {
+			pulls.push({ path: args.path, ifRevision: args.ifRevision, sha256: args.sha256 });
+			return { entry: { revision }, sha256: args.sha256, size: args.size };
+		}) as never;
+	};
+	const body = (over: Record<string, unknown> = {}) => ({
+		baseSha256: sha("# Plan\n"),
+		content: "# Plan\n\nMore\n",
+		session: "sess-1",
+		...over,
+	});
+
+	it("writes with ifRevision set to the edited version's revision and registers a user version", async () => {
+		const row = await ready_();
+		acceptPull("r2");
+		const res = await edit(alice, row._id.toHexString(), body());
+		expect(res.status).toBe(200);
+		const answer = await res.json();
+		expect(answer.saved).toBe(true);
+		expect(pulls).toEqual([
+			{ path: "notes/plan.md", ifRevision: "r1", sha256: sha("# Plan\n\nMore\n") },
+		]);
+		const versions = answer.artifact.versions;
+		expect(versions).toHaveLength(2);
+		expect(versions[1]).toMatchObject({
+			author: "user",
+			revision: "r2",
+			sha256: sha("# Plan\n\nMore\n"),
+			changedSinceShown: false,
+		});
+		// the agent's own version stays as it was
+		expect(versions[0]).toMatchObject({ author: "agent", revision: "r1" });
+		const stored = await collections.fileRegistry.findOne({ _id: row._id });
+		expect(stored?.versions.at(-1)?.author).toBe("user");
+	});
+
+	it("keeps one user version per editing session, guarded by the revision the last save answered", async () => {
+		const row = await ready_();
+		acceptPull("r2");
+		await edit(alice, row._id.toHexString(), body());
+		acceptPull("r3");
+		const again = await edit(
+			alice,
+			row._id.toHexString(),
+			body({ baseSha256: sha("# Plan\n\nMore\n"), content: "# Plan\n\nMore!\n" })
+		);
+		expect(again.status).toBe(200);
+		expect(pulls[0].ifRevision).toBe("r2");
+		const { artifact } = await again.json();
+		expect(artifact.versions.map((v: { author: string }) => v.author)).toEqual(["agent", "user"]);
+		// another session is another version
+		acceptPull("r4");
+		const other = await edit(
+			alice,
+			row._id.toHexString(),
+			body({
+				baseSha256: sha("# Plan\n\nMore!\n"),
+				content: "# Plan\n\nMore!!\n",
+				session: "sess-2",
+			})
+		);
+		expect((await other.json()).artifact.versions).toHaveLength(3);
+	});
+
+	it("passes a conflict through, with what is on the computer now, and records no version", async () => {
+		const row = await ready_();
+		world.link.filesPull = (async () => {
+			throw new OpError("conflict", "changed", { revision: "r9" });
+		}) as never;
+		const res = await edit(alice, row._id.toHexString(), body());
+		expect(res.status).toBe(409);
+		expect(await res.json()).toEqual({ saved: false, reason: "conflict", revision: "r9" });
+		expect((await collections.fileRegistry.findOne({ _id: row._id }))?.versions).toHaveLength(1);
+		// the reservation was handed back
+		expect(await collections.fileScopeUsage.findOne({})).toMatchObject({ copies: 0, bytes: 0 });
+	});
+
+	it("refuses an edit of a version that is no longer the newest as a conflict, and writes nothing", async () => {
+		const row = await ready_();
+		acceptPull();
+		await keep(alice, "notes/plan.md", [{ body: "# Plan v2\n", callId: "call_2" }]);
+		const res = await edit(alice, row._id.toHexString(), body());
+		expect(res.status).toBe(409);
+		expect((await res.json()).reason).toBe("conflict");
+		expect(pulls).toEqual([]);
+	});
+
+	it("refuses with the computer offline, with a status of its own, and queues nothing", async () => {
+		const row = await ready_();
+		world.caps = null;
+		acceptPull();
+		await collections.transferTickets.deleteMany({});
+		const res = await edit(alice, row._id.toHexString(), body());
+		expect(res.status).toBe(503);
+		expect((await res.json()).reason).toBe("offline");
+		expect(pulls).toEqual([]);
+		expect(await collections.transferTickets.countDocuments({})).toBe(0);
+		expect((await collections.fileRegistry.findOne({ _id: row._id }))?.versions).toHaveLength(1);
+	});
+
+	it("is refused where writing files is off: the deployment's switch, the machine's policy, an older galopin", async () => {
+		const row = await ready_();
+		acceptPull();
+		world.fileWrite = "false";
+		expect((await edit(alice, row._id.toHexString(), body())).status).toBe(403);
+		world.fileWrite = "true";
+		await collections.codeDevices.updateOne({}, { $set: { "policy.fileWrite": "denied" } });
+		expect((await edit(alice, row._id.toHexString(), body())).status).toBe(403);
+		await collections.codeDevices.updateOne(
+			{},
+			{ $set: { "policy.fileWrite": "allowed", "machine.capabilities.fileWrite": false } }
+		);
+		expect((await edit(alice, row._id.toHexString(), body())).status).toBe(403);
+		await collections.codeDevices.updateOne(
+			{},
+			{ $set: { "machine.capabilities.fileWrite": true, "policy.files": "off" } }
+		);
+		expect((await edit(alice, row._id.toHexString(), body())).status).toBe(403);
+		expect(pulls).toEqual([]);
+	});
+
+	it("never writes a secret path, even one that is a kind that is edited", async () => {
+		const secret = await ready_(writable, "app/.env.md");
+		acceptPull();
+		const res = await edit(alice, secret._id.toHexString(), body());
+		expect(res.status).toBe(403);
+		expect((await res.json()).reason).toBe("secret");
+		expect(pulls).toEqual([]);
+	});
+
+	it("takes only the text kinds, up to the item 3 cap", async () => {
+		const row = await ready_();
+		acceptPull();
+		const big = await edit(
+			alice,
+			row._id.toHexString(),
+			body({ content: "x".repeat(2 * 1024 * 1024 + 1) })
+		);
+		expect(big.status).toBe(413);
+		const html = await keep(alice, "out/a.html", [{ body: "<p>x</p>" }]);
+		const wrong = await edit(
+			alice,
+			html._id.toHexString(),
+			body({ baseSha256: sha("<p>x</p>"), content: "<p>y</p>" })
+		);
+		expect(wrong.status).toBe(422);
+		expect(pulls).toEqual([]);
+	});
+
+	it("takes a table (csv) edit", async () => {
+		await pair(alice, writable);
+		world.caps = { fileTransfer: true, fileWrite: true };
+		const t = await keep(alice, "data/t.csv", [{ body: "a,b\n1,2\n" }]);
+		acceptPull("r2");
+		const res = await edit(alice, t._id.toHexString(), {
+			baseSha256: sha("a,b\n1,2\n"),
+			content: "a,b\n1,3\n",
+			session: "s",
+		});
+		expect(res.status).toBe(200);
+		expect(pulls[0].path).toBe("data/t.csv");
+	});
+
+	it("stops at the session's caps: a saved edit is a copy in Cerea", async () => {
+		const row = await ready_();
+		acceptPull();
+		await reserveScopeUsage(
+			alice,
+			{ kind: "agentSession", deviceId: device.toHexString(), sessionId: "s1" },
+			{ copies: 200, bytes: 0 },
+			{ copies: 200, bytes: 250 * 1024 * 1024 }
+		);
+		const res = await edit(alice, row._id.toHexString(), body());
+		expect(res.status).toBe(409);
+		expect((await res.json()).reason).toBe("cap");
+		expect(pulls).toEqual([]);
+	});
+
+	it("is the owner's alone: a stranger and a signed-out caller get nothing, and nothing is written", async () => {
+		const row = await ready_();
+		acceptPull();
+		await expect(edit(bob, row._id.toHexString(), body())).rejects.toMatchObject({ status: 404 });
+		await expect(edit(null, row._id.toHexString(), body())).rejects.toMatchObject({ status: 401 });
+		await expect(edit(alice, "nope", body())).rejects.toMatchObject({ status: 404 });
+		expect(pulls).toEqual([]);
+	});
+
+	it("says nothing was saved when the text did not change", async () => {
+		const row = await ready_();
+		acceptPull();
+		const res = await edit(alice, row._id.toHexString(), body({ content: "# Plan\n" }));
+		expect(await res.json()).toEqual({ saved: false, reason: "unchanged" });
+		expect(pulls).toEqual([]);
+	});
+
+	const me = { _id: alice, name: "Alice", username: "alice" };
+	const pinned = async (link: { id: string }) =>
+		(
+			(await collections.sharedArtifacts.findOne({ _id: new ObjectId(link.id) }))?.snapshot as {
+				sha256: string;
+			}
+		).sha256;
+
+	it("leaves a link pinned to an older version where it was: a user version is no replacement of the agent's", async () => {
+		const row = await ready_();
+		await setSharingEnabled(true);
+		const link = await createAgentShare(me, {
+			fileId: row._id,
+			sha256: sha("# Plan\n"),
+			type: "markdown",
+		});
+		acceptPull("r2");
+		await edit(alice, row._id.toHexString(), body());
+		expect(await pinned(link)).toBe(sha("# Plan\n"));
+	});
+
+	it("moves the link of the session's own version to its replacement (the same-turn rule)", async () => {
+		const row = await ready_();
+		const id = row._id.toHexString();
+		await setSharingEnabled(true);
+		acceptPull("r2");
+		await edit(alice, id, body());
+		const link = await createAgentShare(me, {
+			fileId: row._id,
+			sha256: sha("# Plan\n\nMore\n"),
+			type: "markdown",
+		});
+		acceptPull("r3");
+		await edit(
+			alice,
+			id,
+			body({ baseSha256: sha("# Plan\n\nMore\n"), content: "# Plan\n\nMore!\n" })
+		);
+		expect(await pinned(link)).toBe(sha("# Plan\n\nMore!\n"));
 	});
 });

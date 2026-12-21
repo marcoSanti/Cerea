@@ -31,7 +31,7 @@ export interface TransferGate {
 	capabilities(deviceId: string): Record<string, boolean> | null;
 }
 
-const realGate: TransferGate = {
+export const realGate: TransferGate = {
 	fileWriteEnabled: codeFileWriteEnabled,
 	capabilities: deviceMachineCapabilities,
 };
@@ -186,9 +186,16 @@ export async function copyFromMachine(
 
 export interface CopyToMachineInput {
 	userId: ObjectId;
-	fileId: ObjectId;
+	/** The registered file whose version is written. Not needed with `blob`. */
+	fileId?: ObjectId;
 	/** Which version; the latest when omitted. */
 	sha256?: string;
+	/**
+	 * Bytes the owner's blob store already holds that no version names yet (a user's edit, written
+	 * to the machine before it is registered: a write that conflicts leaves no version behind).
+	 * Instead of `fileId`; the caller registers the version after the write.
+	 */
+	blob?: { sha256: string; size: number; mime: string };
 	deviceId: string;
 	sessionId?: string;
 	workspaceId: string;
@@ -208,11 +215,14 @@ export async function copyToMachine(
 	if (!gate.fileWriteEnabled())
 		throw new OpError("forbidden", "Writing files to a machine is switched off.");
 	requireTransfer(gate, input.deviceId);
-	const file = await getFile(input.userId, input.fileId);
-	const version = input.sha256
-		? file?.versions.find((v) => v.sha256 === input.sha256)
-		: file?.versions.at(-1);
-	if (!file || !version) throw new OpError("not_found", "No such file version.");
+	let version: { sha256: string; size: number; mime: string } | undefined = input.blob;
+	if (!version) {
+		const file = input.fileId ? await getFile(input.userId, input.fileId) : null;
+		version = input.sha256
+			? file?.versions.find((v) => v.sha256 === input.sha256)
+			: file?.versions.at(-1);
+		if (!file || !version) throw new OpError("not_found", "No such file version.");
+	}
 	const ticket = await mintDownloadTicket({
 		userId: input.userId,
 		deviceId: input.deviceId,
