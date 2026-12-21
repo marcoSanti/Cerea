@@ -31,6 +31,14 @@ def load_tool():
     return module
 
 
+def load_pin_of(tree: Path):
+    loader = importlib.machinery.SourceFileLoader("pin_under_test", str(tree / "tools" / "pin"))
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
 def run_tool(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run([sys.executable, str(TOOL), *args], capture_output=True, text=True, timeout=120)
 
@@ -129,6 +137,10 @@ ALLOWED = {
     ("proxy", "labels", "cerea.config-rev"): "label renamed to cerea.config-rev",
     ("authelia", "labels", "pystino.config-rev"): "label renamed to cerea.config-rev",
     ("authelia", "labels", "cerea.config-rev"): "label renamed to cerea.config-rev",
+    # The kit pins the upstream images by digest in the compose default (a tag can move; ADR 0087),
+    # which Pystino's release-pin used to do in release.env alone.
+    ("postgres", "image", None): "kit: the default carries the digest",
+    ("valkey", "image", None): "kit: the default carries the digest",
     # The extractor in the kit can run a variant image and be capped (./configure --extractor).
     ("extractor", "image", None): "kit: EXTRACTOR_IMAGE may name a variant; same default",
     ("extractor", "mem_limit", None): "kit: EXTRACTOR_MEM_LIMIT, default 0 (none)",
@@ -175,7 +187,10 @@ class Generated(unittest.TestCase):
             for key in ("volumes", "ports", "profiles", "depends_on", "command", "healthcheck", "restart", "user"):
                 self.assertEqual(old[service].get(key), new[service].get(key), f"{service}.{key}")
         for service in old:
-            if service != "extractor":
+            if service in ("postgres", "valkey"):
+                # The same reference, with the kit's digest after it.
+                self.assertRegex(new[service]["image"], re.escape(old[service]["image"][:-1]) + r"@sha256:[0-9a-f]{64}\}$")
+            elif service != "extractor":
                 self.assertEqual(old[service].get("image"), new[service].get("image"), service)
 
     def test_the_environment_names_of_pystino_are_all_kept(self):
@@ -257,10 +272,24 @@ class Generated(unittest.TestCase):
         page = (self.out / "caddy" / "errors" / "404.html").read_text(encoding="utf-8")
         self.assertNotIn("/chat/", page)
         self.assertIn('href="/console/"', page)
+        # Pystino's own mark and name, not Cerea's.
+        self.assertIn('aria-label="Pystino"', page)
+        self.assertNotIn("Cerea", page.replace("generated from the Cerea kit", "").replace("Cerea repository", ""))
+        self.assertNotIn("crispEdges", page)
+        # Authelia's sign-in page keeps Authelia's own look: no brand stylesheet route, no assets.
+        self.assertNotIn("authelia-brand", caddy)
+        self.assertNotIn("authelia-src", caddy)
+        self.assertIn("handle /authelia/* {", caddy)
+        self.assertFalse((self.out / "caddy" / "authelia-brand.css").exists())
+        self.assertFalse((self.out / "authelia" / "assets").exists())
+        # The internal paths are refused before any backend.
+        self.assertIn("handle /internal/* {\n\t\trespond 404", caddy)
 
     def test_authelia_has_no_cerea_client_and_no_chat_lifespan(self):
         text = (self.out / "authelia" / "configuration.yml").read_text(encoding="utf-8")
         for gone in ("client_id: 'cerea'", "chat_background", "CHAT_CLIENT_DIGEST", "/chat/"):
+            self.assertNotIn(gone, text)
+        for gone in ("asset_path", "theme:", "authelia-brand"):
             self.assertNotIn(gone, text)
         for kept in ("pystino-console", "opencode-enrollment", "agent_machine", "openid_connect_token", "totp:"):
             self.assertIn(kept, text)
@@ -276,6 +305,11 @@ class Generated(unittest.TestCase):
         self.assertFalse([n for n in names if n.startswith(("CHAT_", "SHARE_", "SANDBOX_", "PLAYWRIGHT_"))])
         self.assertIn("COMPOSE_PROJECT_NAME='pystino'", text)
         self.assertIn("COMPOSE_PROFILES='authelia'", text)
+        # Its profiles do not run redaction, so the example does not turn it on (as before the kit).
+        self.assertIn("\nGATEWAY_REDACTION__ENGINE='noop'\n", text)
+        # The kit's build script is not in Pystino's deploy/.
+        self.assertNotIn("dev/build.sh", text)
+        self.assertNotIn("./configure", text)
         self.assertNotIn("cerea", text.replace("Cerea repository", "").lower().replace("cerea kit", ""))
         # Everything the compose reads that the kit documents is documented.
         undocumented = read - names
@@ -286,7 +320,7 @@ class Generated(unittest.TestCase):
 
     def test_every_generated_text_file_says_where_it_came_from(self):
         text_files = [p for p in self.out.rglob("*") if p.is_file() and p.suffix not in (".ico", ".png") and p.name != "release.env"]
-        self.assertGreaterEqual(len(text_files), 8)
+        self.assertGreaterEqual(len(text_files), 7)
         tagged = {"compose.yaml", ".env.example", "pin"}
         for path in text_files:
             head = path.read_text(encoding="utf-8")[:600]
@@ -324,7 +358,13 @@ class Generated(unittest.TestCase):
         kit = (ROOT / "tools" / "pin").read_text(encoding="utf-8").splitlines()
         got = pin.read_text(encoding="utf-8").splitlines()
         self.assertEqual(got[0], kit[0])
-        self.assertEqual([l for l in got[1:] if l not in got[1:3]], kit[1:])
+        # The code is the kit's, line for line; only the header and the docstring (which names the chat's
+        # `--cerea` pin and ./configure) differ.
+        code = lambda lines: lines[next(i for i, l in enumerate(lines) if l == "from __future__ import annotations"):]
+        self.assertEqual(code(got), code(kit))
+        doc = "\n".join(got[: next(i for i, l in enumerate(got) if l == "from __future__ import annotations")])
+        for gone in ("--cerea", "./configure", "CEREA_VERSION", "sandbox"):
+            self.assertNotIn(gone, doc)
 
     def test_pin_check_passes_over_the_generated_tree(self):
         result = subprocess.run([sys.executable, str(self.out / "tools" / "pin"), "--check"], capture_output=True, text=True)
@@ -332,6 +372,10 @@ class Generated(unittest.TestCase):
         shown = subprocess.run([sys.executable, str(self.out / "tools" / "pin"), "--show"], capture_output=True, text=True)
         self.assertIn("pystino=", shown.stdout)
         self.assertNotIn("cerea=", shown.stdout)
+        # --show prints the digest computed from the directories, as deploy/pin.py did, not the stored label.
+        pin = load_pin_of(self.out)
+        for service, directory in (("proxy", "caddy"), ("authelia", "authelia")):
+            self.assertIn(f"{service}.config-rev={pin.config_rev(self.out / directory)}", shown.stdout)
 
     def test_pin_follows_a_pystino_pin_in_the_compose_and_the_example(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -418,17 +462,27 @@ class HandKeptFilesAndCheck(unittest.TestCase):
         old = self.release.splitlines()
         # Hand-kept lines: identical and in place.
         for line in old:
-            if not line.split("=")[0] in ("VALKEY_IMAGE", "MONGO_IMAGE"):
+            if not line.split("=")[0] in ("POSTGRES_IMAGE", "VALKEY_IMAGE", "MONGO_IMAGE"):
                 self.assertIn(line, lines)
+        # Every upstream line is exactly the kit's default, digest included: the kit pins them, so a
+        # digest of the old tree's own is replaced rather than kept (two writers would fight).
         kit = (ROOT / "compose.yaml").read_text(encoding="utf-8")
-        valkey = re.search(r"\$\{VALKEY_IMAGE:-([^}]+)\}", kit).group(1)
-        mongo = re.search(r"\$\{MONGO_IMAGE:-([^}]+)\}", kit).group(1)
-        self.assertIn(f"VALKEY_IMAGE={valkey}", lines)
-        self.assertIn(f"MONGO_IMAGE={mongo}", lines)
-        # The same reference with a digest is kept as it is; the others are appended.
-        self.assertIn("POSTGRES_IMAGE=pgvector/pgvector:pg18@sha256:" + "a" * 64, lines)
+        for name in ("POSTGRES_IMAGE", "VALKEY_IMAGE", "MONGO_IMAGE"):
+            want = re.search(r"\$\{" + name + r":-([^}]+)\}", kit).group(1)
+            self.assertRegex(want, r"@sha256:[0-9a-f]{64}$", f"the kit pins {name} by digest")
+            self.assertIn(f"{name}={want}", lines)
+        self.assertNotIn("POSTGRES_IMAGE=pgvector/pgvector:pg18@sha256:" + "a" * 64, lines)
         self.assertTrue(any(l.startswith("CADDY_IMAGE=caddy:") for l in lines))
         self.assertTrue(any(l.startswith("AUTHELIA_IMAGE=authelia/authelia:") for l in lines))
+
+    def test_a_digest_the_release_pin_wrote_on_an_upstream_line_is_reported_by_check(self):
+        run_tool("--kit-tag", TAG, str(self.dir))
+        path = self.dir / "release.env"
+        text = path.read_text(encoding="utf-8")
+        path.write_text(re.sub(r"(?m)^(VALKEY_IMAGE=[^@\n]*)@sha256:[0-9a-f]{64}$", r"\1@sha256:" + "e" * 64, text), encoding="utf-8")
+        result = run_tool("--kit-tag", TAG, "--check", str(self.dir))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("differs: release.env", result.stdout)
 
     def test_release_env_is_created_when_absent_with_only_those_lines(self):
         (self.dir / "release.env").unlink()
