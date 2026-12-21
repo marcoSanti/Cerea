@@ -194,9 +194,12 @@ func TestRefreshErrorsKeepTheirMessagesAndKinds(t *testing.T) {
 					t.Fatalf("err = %v", err)
 				}
 			}},
+		// The one wording that moved: x/oauth2 reads a non-JSON 200 as a form body,
+		// finds no access token in it, and says so (the hand-written client said
+		// "parsing token response"). Still a clear failure, never a sign-in.
 		{"200 with junk", 200, `not json`, nil,
 			func(t *testing.T, err error) {
-				if err == nil || !strings.Contains(err.Error(), "parsing token response") {
+				if err == nil || !strings.Contains(err.Error(), "token response") {
 					t.Fatalf("err = %v", err)
 				}
 			}},

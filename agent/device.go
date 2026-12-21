@@ -2,15 +2,14 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"net/http"
+	"math"
 	"net/url"
 	"os"
-	"strings"
 	"time"
+
+	"golang.org/x/oauth2"
 )
 
 // deviceAuthorization is the RFC 8628 §3.2 response. Interval and expiry are
@@ -30,27 +29,24 @@ type deviceAuthorization struct {
 // RFC 6749 words (invalid_client, ...) via the same typed error the token
 // endpoint produces, so a refused client_id reads as the refusal it is.
 func requestDeviceCode(ctx context.Context, endpoint, clientID, scope string) (*deviceAuthorization, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint,
-		strings.NewReader(url.Values{"client_id": {clientID}, "scope": {scope}}.Encode()))
+	// The RFC 8628 §3.1 request and its answer are x/oauth2's. Only the token
+	// URL is left empty: nothing here reads it (the polls are ours, below).
+	cfg := oauthConfig(clientID, oauth2.Endpoint{DeviceAuthURL: endpoint}, scope)
+	da, err := cfg.DeviceAuth(oauthContext(ctx))
 	if err != nil {
-		return nil, err
+		return nil, asOAuthError("device authorization endpoint", "device authorization request",
+			"parsing device authorization response", err)
 	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	resp, err := httpClient.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("device authorization request: %w", err)
+	authz := &deviceAuthorization{
+		DeviceCode:              da.DeviceCode,
+		UserCode:                da.UserCode,
+		VerificationURI:         da.VerificationURI,
+		VerificationURIComplete: da.VerificationURIComplete,
+		Interval:                int(da.Interval),
 	}
-	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if err != nil {
-		return nil, fmt.Errorf("reading device authorization response: %w", err)
-	}
-	if resp.StatusCode != http.StatusOK {
-		return nil, oauthErrorFromBody("device authorization endpoint", body, resp.StatusCode, resp.Header)
-	}
-	var authz deviceAuthorization
-	if err := json.Unmarshal(body, &authz); err != nil {
-		return nil, fmt.Errorf("parsing device authorization response: %w", err)
+	if !da.Expiry.IsZero() {
+		// x/oauth2 turns expires_in into an absolute time; back to seconds.
+		authz.ExpiresIn = int(math.Round(time.Until(da.Expiry).Seconds()))
 	}
 	if authz.DeviceCode == "" || authz.UserCode == "" {
 		return nil, fmt.Errorf("device authorization response is missing the device or user code")
@@ -69,7 +65,7 @@ func requestDeviceCode(ctx context.Context, endpoint, clientID, scope string) (*
 	if authz.ExpiresIn <= 0 {
 		authz.ExpiresIn = 600
 	}
-	return &authz, nil
+	return authz, nil
 }
 
 // deviceFlowHooks isolates the two things a unit test replaces: the wall

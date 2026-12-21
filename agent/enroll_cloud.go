@@ -164,11 +164,7 @@ func runCloudEnroll(args []string) error {
 
 	// The first access token, from the same endpoint every later refresh uses: it proves the
 	// credential works before anything is written.
-	tokens, err := exchange(ctx, grant.TokenEndpoint, url.Values{
-		"grant_type":    {"refresh_token"},
-		"refresh_token": {grant.RefreshToken},
-		"client_id":     {grant.ClientID},
-	})
+	tokens, err := refreshTokens(ctx, grant.TokenEndpoint, grant.ClientID, grant.RefreshToken)
 	if err != nil {
 		return fmt.Errorf("the new credential did not work at Cerea's token endpoint: %w", err)
 	}
