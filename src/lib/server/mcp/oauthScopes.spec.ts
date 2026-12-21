@@ -18,7 +18,7 @@ function connector(over: Record<string, unknown> = {}, google = false) {
 		userId: new ObjectId(),
 		scope: "user" as const,
 		name: "Gmail",
-		url: "https://gmailmcp.googleapis.com/mcp/v1",
+		url: google ? "https://gmailmcp.googleapis.com/mcp/v1" : "https://mcp.example.com/mcp",
 		auth: "oauth" as const,
 		oauth: google
 			? {

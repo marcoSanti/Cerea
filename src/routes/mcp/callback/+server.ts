@@ -18,7 +18,7 @@
 
 import { base } from "#lib/utils/base.ts";
 import { redirect, type RequestHandler } from "@sveltejs/kit";
-import { completeAuthorization } from "#lib/server/mcp/oauth.ts";
+import { completeAuthorization, oauthErrorFields } from "#lib/server/mcp/oauth.ts";
 import { logger } from "#lib/server/logger.ts";
 
 /** Back into the app, saying how it went, without leaking detail to the URL. */
@@ -68,7 +68,7 @@ export const GET: RequestHandler = async ({ url, locals }) => {
 	} catch (err) {
 		// A `redirect` is thrown, so it must not be swallowed as a failure.
 		if (err && typeof err === "object" && "status" in err && "location" in err) throw err;
-		logger.warn({ err }, "mcp_oauth_callback_failed");
+		logger.warn(oauthErrorFields(err), "mcp_oauth_callback_failed");
 		back(home, "failed", "exchange");
 	}
 };

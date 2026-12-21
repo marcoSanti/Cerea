@@ -141,4 +141,134 @@ describe("the connector OAuth transport", () => {
 		expect(await collections.mcpOauthPending.countDocuments({ connectorId: c._id })).toBe(0);
 		expect(globalFetch).not.toHaveBeenCalled();
 	});
+
+	it("sends a pathless resource exactly as stored", async () => {
+		const { beginAuthorization, completeAuthorization, staticRegistration } =
+			await import("./oauth");
+		const base = connector();
+		const c = connector({
+			url: "https://mcp.example.com/mcp",
+			oauth: { ...base.oauth, resource: "https://mcp.example.com" },
+			registration: staticRegistration({ clientId: "pasted" }),
+		});
+		await collections.mcpConnectors.insertOne(c as never);
+		const url = new URL(
+			await beginAuthorization({ connector: c as never, userId: c.userId, sessionId: "s" })
+		);
+		expect(url.searchParams.get("resource")).toBe("https://mcp.example.com");
+
+		safeFetch.mockResolvedValueOnce(json({ access_token: "a", token_type: "Bearer" }));
+		await completeAuthorization({
+			state: url.searchParams.get("state") as string,
+			code: "c",
+			sessionId: "s",
+		});
+		const body = new URLSearchParams(safeFetch.mock.calls[0][1].body);
+		expect(body.get("resource")).toBe("https://mcp.example.com");
+	});
+
+	it("exchanges a code once, and keeps an existing token when the server refuses it", async () => {
+		const { beginAuthorization, completeAuthorization, staticRegistration } =
+			await import("./oauth");
+		const { seal } = await import("./secretBox");
+		const c = connector({ registration: staticRegistration({ clientId: "pasted" }) });
+		await collections.mcpConnectors.insertOne(c as never);
+		const url = new URL(
+			await beginAuthorization({ connector: c as never, userId: c.userId, sessionId: "s" })
+		);
+		await collections.mcpTokens.insertOne({
+			_id: new ObjectId(),
+			connectorId: c._id,
+			userId: c.userId,
+			accessTokenSealed: seal("held"),
+			createdAt: new Date(),
+			updatedAt: new Date(),
+		} as never);
+		safeFetch.mockImplementation(() => Promise.resolve(json({ error: "invalid_grant" }, 400)));
+		await expect(
+			completeAuthorization({
+				state: url.searchParams.get("state") as string,
+				code: "spent",
+				sessionId: "s",
+			})
+		).rejects.toThrow(/token exchange failed/);
+		expect(safeFetch).toHaveBeenCalledTimes(1);
+		expect(await collections.mcpTokens.countDocuments({ connectorId: c._id })).toBe(1);
+	});
+
+	it("begins a sign-in even when a refresh token is held, without a refresh call", async () => {
+		const { beginAuthorization, staticRegistration } = await import("./oauth");
+		const { seal } = await import("./secretBox");
+		const c = connector({ registration: staticRegistration({ clientId: "pasted" }) });
+		await collections.mcpConnectors.insertOne(c as never);
+		await collections.mcpTokens.insertOne({
+			_id: new ObjectId(),
+			connectorId: c._id,
+			userId: c.userId,
+			accessTokenSealed: seal("held"),
+			refreshTokenSealed: seal("refresh"),
+			createdAt: new Date(),
+			updatedAt: new Date(),
+		} as never);
+		const url = new URL(
+			await beginAuthorization({ connector: c as never, userId: c.userId, sessionId: "s" })
+		);
+		expect(url.searchParams.get("client_id")).toBe("pasted");
+		expect(safeFetch).not.toHaveBeenCalled();
+	});
+
+	it("uses the registration that won when two sign-ins register at once", async () => {
+		const { beginAuthorization } = await import("./oauth");
+		const c = connector();
+		await collections.mcpConnectors.insertOne(c as never);
+		let calls = 0;
+		safeFetch.mockImplementation(() => {
+			calls += 1;
+			return Promise.resolve(
+				json(
+					{
+						client_id: `client-${calls}`,
+						redirect_uris: ["https://chat.example.org/mcp/callback"],
+					},
+					201
+				)
+			);
+		});
+		const [a, b] = await Promise.all([
+			beginAuthorization({ connector: c as never, userId: c.userId, sessionId: "s1" }),
+			beginAuthorization({ connector: c as never, userId: c.userId, sessionId: "s2" }),
+		]);
+		const stored = await collections.mcpConnectors.findOne({ _id: c._id });
+		const winner = stored?.registration?.clientId;
+		expect(new URL(a).searchParams.get("client_id")).toBe(winner);
+		expect(new URL(b).searchParams.get("client_id")).toBe(winner);
+	});
+
+	it("logs only the class, code and status of a refused refresh, never the body", async () => {
+		const { logger } = await import("#lib/server/logger.ts");
+		const info = vi.spyOn(logger, "info");
+		const { bearerFor, staticRegistration } = await import("./oauth");
+		const { seal } = await import("./secretBox");
+		const c = connector({ registration: staticRegistration({ clientId: "pasted" }) });
+		await collections.mcpTokens.insertOne({
+			_id: new ObjectId(),
+			connectorId: c._id,
+			userId: c.userId,
+			accessTokenSealed: seal("old"),
+			refreshTokenSealed: seal("dead"),
+			expiresAt: new Date(Date.now() - 1000),
+			createdAt: new Date(),
+			updatedAt: new Date(),
+		} as never);
+		safeFetch.mockImplementation(() =>
+			Promise.resolve(json({ error: "invalid_request", error_description: "SECRET-BODY" }, 400))
+		);
+		await bearerFor({ connector: c as never, userId: c.userId });
+		const logged = JSON.stringify(info.mock.calls, (_k, v) =>
+			v instanceof Error ? { name: v.name, message: v.message, stack: v.stack } : v
+		);
+		expect(logged).toContain("mcp_oauth_refresh_failed");
+		expect(logged).not.toContain("SECRET-BODY");
+		info.mockRestore();
+	});
 });

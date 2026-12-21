@@ -40,6 +40,7 @@ import { randomBytes } from "node:crypto";
 import { ObjectId } from "mongodb";
 import {
 	auth,
+	OAuthError,
 	registerClient,
 	resolveClientMetadata,
 	type OAuthClientMetadata,
@@ -94,6 +95,35 @@ export function oauthFetch(url: string | URL, init?: RequestInit): Promise<Respo
 
 /** Thrown by a non-interactive provider when the SDK would start a fresh sign-in. */
 class SignInRequired extends Error {}
+
+/**
+ * What is safe to log or show about an error from the SDK: its class, the
+ * OAuth error code and the HTTP status. An SDK error message can carry the
+ * token endpoint's raw response body, so the message of an `OAuthError` is
+ * never used; any other error's message is truncated.
+ */
+export function oauthErrorFields(err: unknown): {
+	errName: string;
+	errCode?: string;
+	errStatus?: number;
+	errMessage?: string;
+} {
+	const e = err as { name?: unknown; code?: unknown; status?: unknown; message?: unknown };
+	const isOAuth = err instanceof OAuthError;
+	return {
+		errName: typeof e?.name === "string" ? e.name : typeof err,
+		...(typeof e?.code === "string" ? { errCode: e.code } : {}),
+		...(typeof e?.status === "number" ? { errStatus: e.status } : {}),
+		...(!isOAuth && typeof e?.message === "string" ? { errMessage: e.message.slice(0, 200) } : {}),
+	};
+}
+
+/** A short, body-free description of an SDK error, for a message that may be shown. */
+function describeError(err: unknown): string {
+	const f = oauthErrorFields(err);
+	if (err instanceof OAuthError) return `the server answered ${f.errCode ?? "with an error"}`;
+	return f.errMessage ?? f.errName;
+}
 
 /** The issuer to stamp on stored credentials: the one discovery recorded. */
 function issuerOf(connector: McpConnector): string {
@@ -164,12 +194,19 @@ type ProviderMode =
 class ConnectorOAuthProvider implements OAuthClientProvider {
 	authorizationUrl?: URL;
 	private issuedState?: string;
+	private verifierRead = false;
 
 	constructor(
 		private readonly connector: McpConnector,
 		private readonly userId: ObjectId,
 		private readonly mode: ProviderMode
-	) {}
+	) {
+		// Defined only where `resource` must be left out (Google). Otherwise the
+		// hook is absent, and the SDK sends the stored resource string exactly
+		// as it is (a pathless `https://host` is not rewritten to `https://host/`).
+		const oauth = connector.oauth;
+		if (oauth && !sendsResource(oauth)) this.validateResourceURL = () => Promise.resolve(undefined);
+	}
 
 	get redirectUrl(): string {
 		return redirectUri();
@@ -220,13 +257,10 @@ class ConnectorOAuthProvider implements OAuthClientProvider {
 
 	/**
 	 * RFC 8707, except where the provider does not implement it: returning
-	 * `undefined` leaves `resource` out of every request (Google).
+	 * `undefined` leaves `resource` out of every request (Google). Set in the
+	 * constructor, for those providers only.
 	 */
-	validateResourceURL(): Promise<URL | undefined> {
-		const oauth = this.connector.oauth;
-		if (!oauth || !sendsResource(oauth)) return Promise.resolve(undefined);
-		return Promise.resolve(new URL(oauth.resource));
-	}
+	validateResourceURL?: () => Promise<URL | undefined>;
 
 	discoveryState(): OAuthDiscoveryState {
 		return discoveryStateOf(this.connector);
@@ -278,8 +312,15 @@ class ConnectorOAuthProvider implements OAuthClientProvider {
 		});
 	}
 
+	/**
+	 * One-shot in the callback: an authorization code is spent by its first
+	 * exchange, so if `auth()` retries after a refusal the second read fails
+	 * here, before any request, instead of sending the same code again.
+	 */
 	codeVerifier(): string {
 		if (this.mode.kind !== "complete") throw new Error("no code verifier is held for this flow");
+		if (this.verifierRead) throw new Error("the authorization code was already used");
+		this.verifierRead = true;
 		return this.mode.verifier;
 	}
 
@@ -299,9 +340,13 @@ class ConnectorOAuthProvider implements OAuthClientProvider {
 	 * The SDK calls this when the server refuses what we hold. A refused token
 	 * is deleted: the honest outcome is "sign in again", and keeping a dead one
 	 * would make every later call fail the same way with no prompt. A client
-	 * registration is never discarded here (a static one is the person's).
+	 * registration is never discarded here (a static one is the person's). In the
+	 * callback leg nothing is discarded at all.
 	 */
 	async invalidateCredentials(scope: "all" | "client" | "tokens" | "verifier" | "discovery") {
+		// The callback exchanges a code; it must not delete what the person
+		// already holds because that one exchange was refused.
+		if (this.mode.kind === "complete") return;
 		if (scope === "all" || scope === "tokens") {
 			await collections.mcpTokens.deleteOne({
 				connectorId: this.connector._id,
@@ -337,7 +382,7 @@ export async function register(connector: McpConnector): Promise<McpRegistration
 			fetchFn: oauthFetch,
 		});
 	} catch (err) {
-		throw new Error(`registration failed: ${String((err as Error)?.message).slice(0, 200)}`);
+		throw new Error(`registration failed: ${describeError(err)}`, { cause: err });
 	}
 
 	logger.info(
@@ -397,11 +442,19 @@ export async function beginAuthorization(options: {
 
 	if (!connector.registration) {
 		const registration = await register(connector);
-		await collections.mcpConnectors.updateOne(
-			{ _id: connector._id },
+		// Two tabs may both get here; the first write wins and both use it, so
+		// the client id sent to the provider is the one that is stored.
+		const written = await collections.mcpConnectors.updateOne(
+			{ _id: connector._id, registration: { $exists: false } },
 			{ $set: { registration, updatedAt: new Date() } }
 		);
-		connector = { ...connector, registration };
+		if (written.modifiedCount === 1) {
+			connector = { ...connector, registration };
+		} else {
+			const current = await collections.mcpConnectors.findOne({ _id: connector._id });
+			if (!current?.registration) throw new Error("that connector is gone");
+			connector = { ...connector, registration: current.registration };
+		}
 	}
 
 	const provider = new ConnectorOAuthProvider(connector, userId, {
@@ -413,10 +466,11 @@ export async function beginAuthorization(options: {
 		serverUrl: connector.url,
 		scope: requestedScopes(connector)?.join(" "),
 		fetchFn: oauthFetch,
+		// Starting a sign-in must not be answered by silently refreshing a
+		// token the person already holds.
+		forceReauthorization: true,
 	});
 	if (result !== "REDIRECT" || !provider.authorizationUrl) {
-		// A held token would be refreshed and "authorized" here; the sign-in
-		// button is only offered when there is none to refresh.
 		throw new Error("the sign-in did not produce an authorization URL");
 	}
 	return provider.authorizationUrl.toString();
@@ -477,7 +531,7 @@ export async function completeAuthorization(options: {
 			fetchFn: oauthFetch,
 		});
 	} catch (err) {
-		throw new Error(`the token exchange failed: ${String((err as Error)?.message).slice(0, 200)}`);
+		throw new Error(`the token exchange failed: ${describeError(err)}`, { cause: err });
 	}
 
 	logger.info({ connector: connector.name }, "mcp_oauth_connected");
@@ -561,7 +615,10 @@ export async function bearerFor(options: {
 		if (!fresh) throw new SignInRequired();
 		return open(fresh.accessTokenSealed);
 	} catch (err) {
-		logger.info({ err, connector: connector.name }, "mcp_oauth_refresh_failed");
+		logger.info(
+			{ ...oauthErrorFields(err), connector: connector.name },
+			"mcp_oauth_refresh_failed"
+		);
 		await collections.mcpTokens.deleteOne({ _id: row._id });
 		return null;
 	}
