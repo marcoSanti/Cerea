@@ -315,7 +315,7 @@ describe("gatewaySessionCheck (ADR 0093 §4.4)", () => {
 
 		expect(await collections.users.findOne({ _id: strayId })).toBeNull();
 		const movedConv = await collections.conversations.findOne({ _id: conv });
-		expect(movedConv?.userId?.toString()).toBe(userId.toString());
+		expect(movedConv?.userId).toStrictEqual(userId);
 		const target = await collections.users.findOne({ _id: userId });
 		expect(target?.lastMergeSyncAt?.toISOString()).toBe("2026-01-01T00:00:00.000Z");
 

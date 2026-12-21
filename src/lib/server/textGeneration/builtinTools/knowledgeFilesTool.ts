@@ -302,7 +302,7 @@ export function createKnowledgeFileBuiltins(params: KnowledgeFilesParams): Built
 				`(${PROJECT_FILE_MAX_MB} MB each at most).`,
 			wroteItself: (row) => row.projectFile?.origin === "assistant",
 			replaceRefusal: async (row, ctx) =>
-				mayManageFile(row, await ownerKeysFor(ctx.userId as ObjectId), ownedBy(ctx))
+				mayManageFile(row, ctx.userId ? await ownerKeysFor(ctx.userId) : [], ownedBy(ctx))
 					? null
 					: `"${nameOf(row)}" was written in another member's chat, so only they or the project's owner can replace it. Add the new version under another name.`,
 			add: async (file, ctx, replacing) => {
@@ -330,7 +330,7 @@ export function createKnowledgeFileBuiltins(params: KnowledgeFilesParams): Built
 				const user = info
 					? (await usersByOwnerKey([info.addedByUserId])).get(ownerIdentity(info.addedByUserId))
 					: undefined;
-				const keys = await ownerKeysFor(ctx.userId as ObjectId);
+				const keys = ctx.userId ? await ownerKeysFor(ctx.userId) : [];
 				const by = hasOwnerKey(keys, info?.addedByUserId)
 					? "you"
 					: user?.name || user?.username || "a former member";

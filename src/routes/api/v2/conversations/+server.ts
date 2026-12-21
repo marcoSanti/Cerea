@@ -122,6 +122,9 @@ export const GET: RequestHandler = async ({ locals, url }) => {
 			const keys = keysOfUser(locals.user);
 			const skip = Math.max(0, start - (titleTotal ?? 0));
 			const limit = want - titleRows.length;
+			// One key: the database pages. Several: each returns its best `skip + limit`, and
+			// the page is cut from the hits ranked together.
+			const single = keys.length === 1;
 			const perKey = await Promise.all(
 				keys.map((userId) =>
 					collections.conversations
@@ -143,15 +146,19 @@ export const GET: RequestHandler = async ({ locals, url }) => {
 								},
 							},
 							{ $sort: { score: -1, lastActivityAt: -1, updatedAt: -1, _id: -1 } },
-							{ $limit: skip + limit },
+							...(single
+								? [{ $skip: skip }, { $limit: limit }, { $project: { _id: 1 } }]
+								: [{ $limit: skip + limit }]),
 						])
 						.toArray()
 				)
 			);
-			const ranked = perKey
-				.flat()
-				.sort(byRank)
-				.slice(skip, skip + limit);
+			const ranked = single
+				? perKey[0]
+				: perKey
+						.flat()
+						.sort(byRank)
+						.slice(skip, skip + limit);
 			const ids = ranked.map((r) => r._id);
 			if (ids.length) {
 				const docs = await collections.conversations

@@ -115,8 +115,8 @@ describe("resolveGatewayLogin (ADR 0093 §4.3)", () => {
 		expect(await collections.users.findOne({ _id: strayByIdentity._id })).toBeNull();
 		const movedConv1 = await collections.conversations.findOne({ _id: conv1 });
 		const movedConv2 = await collections.conversations.findOne({ _id: conv2 });
-		expect(movedConv1?.userId?.toString()).toBe(target._id.toString());
-		expect(movedConv2?.userId?.toString()).toBe(target._id.toString());
+		expect(movedConv1?.userId).toStrictEqual(target._id);
+		expect(movedConv2?.userId).toStrictEqual(target._id);
 
 		await collections.conversations.deleteMany({ _id: { $in: [conv1, conv2] } });
 	});

@@ -170,6 +170,7 @@ export async function ownerKeysFor(owner: OwnerKey): Promise<OwnerKey[]> {
 export function keysOfUser(user: KeyedUser & Pick<User, "personKeyPending">): OwnerKey[] {
 	if (!personKeyMigrationEnabled()) return [user._id];
 	const keys: OwnerKey[] = [user._id];
+	// `windowOpen` is always true: telling needs a database read, and a key too many only matches this user's own rows.
 	for (const k of ownerKeys(user, true)) {
 		if (!keys.some((have) => sameKey(have, k))) keys.push(k);
 	}

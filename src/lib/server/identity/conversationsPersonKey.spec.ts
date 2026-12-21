@@ -20,6 +20,9 @@ const { PERSON_KEY_MIGRATION_ID } = await import("#lib/types/PersonKeyMigration.
 const { USER_KEYED_COLLECTIONS } = await import("./userKeyedCollections");
 const { resolveConversation } = await import("#lib/server/api/utils/resolveConversation.ts");
 const listRoute = await import("../../../routes/api/v2/conversations/+server");
+const projectChats = await import("../../../routes/api/v2/projects/[id]/conversations/+server");
+const { projectView } = await import("#lib/server/projects.ts");
+const { CONV_NUM_PER_PAGE } = await import("#lib/constants/pagination.ts");
 
 const entry = USER_KEYED_COLLECTIONS.find((e) => e.name === "conversations");
 if (!entry) throw new Error("no conversations entry");
@@ -68,6 +71,19 @@ async function listTitles(user: Person, query = ""): Promise<string[]> {
 	return body.conversations.map((c) => c.title).sort();
 }
 
+/** One page of the list, in the order it came. */
+async function listPage(user: Person, query: string) {
+	const response = await listRoute.GET({
+		locals: localsOf(user),
+		url: new URL(`http://localhost/api/v2/conversations${query}`),
+	} as never);
+	const { default: superjson } = await import("superjson");
+	const body = superjson.parse<{ conversations: { title: string }[]; hasMore: boolean }>(
+		await response.text()
+	);
+	return { titles: body.conversations.map((c) => c.title), hasMore: body.hasMore };
+}
+
 async function openWindow() {
 	await dbm.collections.personKeyMigration.insertOne({
 		_id: PERSON_KEY_MIGRATION_ID,
@@ -94,6 +110,7 @@ afterEach(async () => {
 	await dbm.collections.personKeyMigration.deleteMany({});
 	await dbm.collections.users.deleteMany({});
 	await dbm.collections.conversations.deleteMany({});
+	await dbm.collections.projects.deleteMany({});
 });
 
 describe("conversations with the re-key off", () => {
@@ -131,6 +148,74 @@ describe("conversations with the re-key on", () => {
 				status: 403,
 			});
 		}
+	});
+
+	it("ranks and pages the search across both keys, title hits first", async () => {
+		// The more other words a message has, the lower its score: the order is the index.
+		const count = CONV_NUM_PER_PAGE + 10;
+		const filler = (n: number) => Array.from({ length: n }, (_, i) => `word${i}`).join(" ");
+		const content: string[] = [];
+		for (let i = 0; i < count; i++) {
+			const title = `content ${String(i).padStart(2, "0")}`;
+			content.push(title);
+			// Two in a row per key, so neither key's hits are simply every other one.
+			await seedChat(i % 4 < 2 ? a._id : a.gatewayUserId, title, `giraffe ${filler(i)}`);
+		}
+		const older = await seedChat(a._id, "giraffe older");
+		await dbm.collections.conversations.updateOne(
+			{ _id: older },
+			{ $set: { lastActivityAt: new Date(Date.now() - 60_000) } }
+		);
+		await seedChat(a.gatewayUserId, "giraffe newer");
+		await seedChat(b._id, "theirs", "giraffe");
+		const expected = ["giraffe newer", "giraffe older", ...content];
+
+		const first = await listPage(a, "?q=giraffe&content=1");
+		const second = await listPage(a, "?q=giraffe&content=1&p=1");
+		expect(first.titles).toEqual(expected.slice(0, CONV_NUM_PER_PAGE));
+		expect(first.hasMore).toBe(true);
+		expect(second.titles).toEqual(expected.slice(CONV_NUM_PER_PAGE));
+		expect(second.hasMore).toBe(false);
+	});
+
+	it("never returns another user's chats from a message search that matches them", async () => {
+		await seedChat(a._id, "one", "giraffe");
+		await seedChat(a.gatewayUserId, "two", "giraffe");
+		expect(await listTitles(b, "?q=giraffe&content=1")).toEqual([]);
+	});
+
+	it("counts a project's chats under both keys, in the list and the project view", async () => {
+		const project = {
+			_id: new ObjectId(),
+			userId: a._id,
+			name: "p",
+			instructions: "",
+			knowledgeBaseIds: [],
+			shares: [],
+			indexPastChats: false,
+			createdAt: new Date(),
+			updatedAt: new Date(),
+		};
+		await dbm.collections.projects.insertOne(project as never);
+		for (const owner of [a._id, a.gatewayUserId, b._id]) {
+			const id = await seedChat(owner, String(owner));
+			await dbm.collections.conversations.updateOne(
+				{ _id: id },
+				{ $set: { projectId: project._id } }
+			);
+		}
+
+		const response = await projectChats.GET({
+			locals: localsOf(a),
+			params: { id: project._id.toString() },
+		} as never);
+		const body = (await response.json()) as { data: unknown[]; othersCount: number };
+		expect(body.data).toHaveLength(2);
+		expect(body.othersCount).toBe(1);
+
+		const view = await projectView({ project: project as never, owned: true }, a._id);
+		expect(view.conversationCount).toBe(2);
+		expect(view.othersCount).toBe(1);
 	});
 
 	it("writes the person key, and a write does not duplicate the row", async () => {
