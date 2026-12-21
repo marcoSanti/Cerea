@@ -32,8 +32,11 @@ export interface LeaseFields {
 	owner?: string;
 	/** The fencing counter, bumped by every take. */
 	token?: string;
-	/** `release` unsets the fields instead of setting them to null. */
-	unset?: boolean;
+	/**
+	 * `release` removes the fields instead of setting them to null; a path removes that (the
+	 * sub-document the lease sits in) in place of the fields.
+	 */
+	unset?: boolean | string;
 }
 
 const clock = (f: LeaseFields) => (f.until ?? f.beat) as string;
@@ -50,7 +53,13 @@ export function clear(f: LeaseFields, set: Document = {}, inc: Document = {}): D
 	return {
 		...(Object.keys(all).length ? { $set: all } : {}),
 		...(Object.keys(inc).length ? { $inc: inc } : {}),
-		...(f.unset ? { $unset: Object.fromEntries(fields.map((k) => [k, ""])) } : {}),
+		...(f.unset
+			? {
+					$unset: Object.fromEntries(
+						(typeof f.unset === "string" ? [f.unset] : fields).map((k) => [k, ""])
+					),
+				}
+			: {}),
 	};
 }
 

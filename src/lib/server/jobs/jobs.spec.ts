@@ -134,8 +134,8 @@ describe("renew, release and stillMine", () => {
 		expect(await lease.stillMine(coll, until, { _id: r._id }, "a")).toBe(false);
 	});
 
-	it("works on a lease nested in a sub-document, released by unsetting it", async () => {
-		const f: lease.LeaseFields = { until: "nested.until", owner: "nested.holder", unset: true };
+	it("works on a lease nested in a sub-document, released by removing the sub-document", async () => {
+		const f: lease.LeaseFields = { until: "nested.until", owner: "nested.holder", unset: "nested" };
 		const r = row({});
 		await coll.insertOne(r);
 		const now = new Date();
@@ -147,7 +147,7 @@ describe("renew, release and stillMine", () => {
 		const holder = (await coll.findOne({ _id: r._id }))!.nested!.holder!;
 		expect(await lease.release(coll, f, { _id: r._id }, "nobody")).toBe(false);
 		expect(await lease.release(coll, f, { _id: r._id }, holder)).toBe(true);
-		expect((await coll.findOne({ _id: r._id }))!.nested).toEqual({});
+		expect(await coll.findOne({ _id: r._id })).not.toHaveProperty("nested");
 	});
 
 	it("a lease kept as a last-beat time is free once the silence outlasts the ttl", async () => {
