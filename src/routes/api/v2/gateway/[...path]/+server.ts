@@ -29,9 +29,9 @@
 
 import { gatewayRequestHeaders } from "#lib/server/gatewayFetch.ts";
 import { error, json, type RequestHandler } from "@sveltejs/kit";
-import { config } from "#lib/server/config.ts";
 import { knowledgeEnabled } from "#lib/server/knowledgeEnabled.ts";
 import { logger } from "#lib/server/logger.ts";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 /**
  * Gateway paths the browser may reach, as anchored patterns.
@@ -80,7 +80,7 @@ const FORWARDED = [
 ];
 
 function target(path: string, search: string): string {
-	if (!config.OPENAI_BASE_URL) {
+	if (!appConfig.OPENAI_BASE_URL) {
 		error(404, "The service behind this is not set up.");
 	}
 	if (!INTERNAL.some((pattern) => pattern.test(path)) && !FORWARDED.some((p) => p.test(path))) {
@@ -89,7 +89,7 @@ function target(path: string, search: string): string {
 		// credentials.
 		error(404, "Not available through this endpoint.");
 	}
-	return `${config.OPENAI_BASE_URL.replace(/\/$/, "")}/${path}${search}`;
+	return `${appConfig.OPENAI_BASE_URL.replace(/\/$/, "")}/${path}${search}`;
 }
 
 function token(locals: App.Locals): string {

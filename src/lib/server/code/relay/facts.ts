@@ -1,7 +1,6 @@
 import { AGENT_DEVICE_FILTER } from "#lib/server/code/deviceMode.ts";
 import { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
-import { config } from "#lib/server/config.ts";
 import {
 	deviceMachineCapabilities,
 	devicePolicy,
@@ -12,6 +11,7 @@ import { CallError } from "#lib/server/code/machineCallError.ts";
 import { stepOf, type Session, type Workspace } from "#lib/types/machineProtocol.ts";
 import type { CodeDevice } from "#lib/types/CodeAgent.ts";
 import type { RelayCardFacts, RelayOp } from "#lib/types/CodeRelay.ts";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 /**
  * Cerea reads, itself and live, every name a relay card shows and every fact the call is checked
@@ -50,7 +50,7 @@ export function setChatReplicasForTests(n: number | undefined): void {
 
 export function chatReplicas(): number {
 	if (replicasOverride !== undefined) return replicasOverride;
-	const n = Number(config.CHAT_REPLICAS);
+	const n = Number(appConfig.CHAT_REPLICAS);
 	return Number.isFinite(n) && n >= 1 ? Math.floor(n) : 1;
 }
 

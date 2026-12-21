@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { error } from "@sveltejs/kit";
 import type { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
-import { config } from "#lib/server/config.ts";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 /**
  * The owner's download of a file a privacy rule withheld (C99c).
@@ -52,7 +52,7 @@ export function assertGestureRequest(request: Request): void {
 	if (origin) {
 		const valid = [
 			new URL(request.url).host,
-			...(config.PUBLIC_ORIGIN ? [new URL(config.PUBLIC_ORIGIN).host] : []),
+			...(appConfig.PUBLIC_ORIGIN ? [new URL(appConfig.PUBLIC_ORIGIN).host] : []),
 		];
 		let host = "";
 		try {

@@ -13,9 +13,9 @@ import { createHash } from "node:crypto";
 import type { ObjectId } from "mongodb";
 
 import { collections } from "#lib/server/database.ts";
-import { config } from "#lib/server/config.ts";
 import { logger } from "#lib/server/logger.ts";
 import type { WebFetchCacheEntry } from "#lib/types/WebFetchCache.ts";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 export const DEFAULT_CACHE_DAYS = 7;
 export const MAX_CACHE_DAYS = 365;
@@ -37,12 +37,14 @@ function wholeNumber(value: string | undefined, fallback: number, max: number): 
 
 /** Days a cached text is kept; 0 disables the cache. An unreadable value is the default. */
 export function cacheDays(): number {
-	return wholeNumber(config.CHAT_WEBFETCH_CACHE_DAYS, DEFAULT_CACHE_DAYS, MAX_CACHE_DAYS);
+	return wholeNumber(appConfig.CHAT_WEBFETCH_CACHE_DAYS, DEFAULT_CACHE_DAYS, MAX_CACHE_DAYS);
 }
 
 /** Milliseconds within which a cached text is reused without downloading again. */
 export function freshWindowMs(): number {
-	return wholeNumber(config.CHAT_WEBFETCH_FRESH_MINUTES, DEFAULT_FRESH_MINUTES, 24 * 60) * 60_000;
+	return (
+		wholeNumber(appConfig.CHAT_WEBFETCH_FRESH_MINUTES, DEFAULT_FRESH_MINUTES, 24 * 60) * 60_000
+	);
 }
 
 export function sha256Hex(data: ArrayBuffer | string): string {

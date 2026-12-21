@@ -31,6 +31,7 @@ import {
 	isDocumentServerRoute,
 	loggablePath,
 } from "#lib/server/euroOffice/hook.ts";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 type HandleInput = Parameters<Handle>[0];
 
@@ -278,7 +279,7 @@ export async function handleRequest({ event, resolve }: HandleInput): Promise<Re
 			// answer than the session already in hand. The UI is gated by the
 			// signed-in user, and by the gateway refusing anyone who is not one.
 			if (MACHINE_ADMIN_ROUTES.has(event.route.id ?? "")) {
-				const ADMIN_SECRET = config.ADMIN_API_SECRET;
+				const ADMIN_SECRET = appConfig.ADMIN_API_SECRET;
 
 				if (!ADMIN_SECRET) {
 					return errorResponse(500, "Admin API is not configured");
@@ -298,7 +299,7 @@ export async function handleRequest({ event, resolve }: HandleInput): Promise<Re
 			event.locals.sessionId = auth.sessionId;
 			// A visitor on a deployment with no sign-in keeps their settings row while they keep
 			// coming back (its TTL counts from `updatedAt`); best-effort, once a day.
-			if (!loginEnabled && !auth.user && event.cookies.get(config.COOKIE_NAME)) {
+			if (!loginEnabled && !auth.user && event.cookies.get(appConfig.COOKIE_NAME)) {
 				void touchAnonymousSettings(auth.sessionId).catch(() => undefined);
 			}
 
@@ -309,7 +310,7 @@ export async function handleRequest({ event, resolve }: HandleInput): Promise<Re
 				!PUBLIC_ROUTES.has(event.route.id ?? "") &&
 				!INTERNAL_SERVICE_ROUTES.has(event.route.id ?? "")
 			) {
-				if (config.AUTOMATIC_LOGIN === "true") {
+				if (appConfig.AUTOMATIC_LOGIN) {
 					// AUTOMATIC_LOGIN: always redirect to OAuth flow (unless already on login or healthcheck pages)
 					if (
 						!event.url.pathname.startsWith(`${base}/login`) &&
@@ -427,7 +428,7 @@ export async function handleRequest({ event, resolve }: HandleInput): Promise<Re
 
 					const validOrigins = [
 						new URL(event.request.url).host,
-						...(config.PUBLIC_ORIGIN ? [new URL(config.PUBLIC_ORIGIN).host] : []),
+						...(appConfig.PUBLIC_ORIGIN ? [new URL(appConfig.PUBLIC_ORIGIN).host] : []),
 					];
 
 					if (!validOrigins.includes(new URL(origin).host)) {
@@ -585,7 +586,7 @@ export async function handleRequest({ event, resolve }: HandleInput): Promise<Re
 						}
 						replaced = true;
 
-						return html.replace("%gaId%", config.PUBLIC_GOOGLE_ANALYTICS_ID);
+						return html.replace("%gaId%", appConfig.PUBLIC_GOOGLE_ANALYTICS_ID);
 					},
 					filterSerializedResponseHeaders: (header) => {
 						return header.includes("content-type");
@@ -604,7 +605,7 @@ export async function handleRequest({ event, resolve }: HandleInput): Promise<Re
 
 			// Add CSP header to control iframe embedding
 			// Only this origin may frame the app unless ALLOW_IFRAME=true.
-			const frameAncestors = frameAncestorsPolicy(config.ALLOW_IFRAME);
+			const frameAncestors = frameAncestorsPolicy(appConfig.ALLOW_IFRAME);
 			if (frameAncestors) {
 				response.headers.append("Content-Security-Policy", frameAncestors);
 			}
@@ -630,7 +631,9 @@ export async function handleRequest({ event, resolve }: HandleInput): Promise<Re
 				const requestOrigin = event.request.headers.get("origin");
 
 				// get origin from the config if its defined
-				let allowedOrigin = config.PUBLIC_ORIGIN ? new URL(config.PUBLIC_ORIGIN).origin : undefined;
+				let allowedOrigin = appConfig.PUBLIC_ORIGIN
+					? new URL(appConfig.PUBLIC_ORIGIN).origin
+					: undefined;
 
 				if (
 					dev || // if we're in dev mode

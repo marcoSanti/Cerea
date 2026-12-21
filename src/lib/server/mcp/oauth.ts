@@ -36,13 +36,13 @@
 import { createHash, randomBytes } from "node:crypto";
 import { ObjectId } from "mongodb";
 import { base } from "#lib/utils/base.ts";
-import { config } from "#lib/server/config.ts";
 import { collections } from "#lib/server/database.ts";
 import { logger } from "#lib/server/logger.ts";
 import { ssrfSafeFetch } from "#lib/server/urlSafety.ts";
 import { open, seal } from "./secretBox";
 import type { McpConnector, McpRegistration } from "#lib/types/McpConnector.ts";
 import { authorizationParams, requestedScopes, sendsResource } from "./providerQuirks";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 /** How long a person has to finish a consent screen before the state expires. */
 const PENDING_TTL_MINUTES = 15;
@@ -59,7 +59,7 @@ const REFRESH_SKEW_SECONDS = 60;
  * would be a way to move where a code is delivered.
  */
 export function redirectUri(): string {
-	const origin = config.PUBLIC_ORIGIN;
+	const origin = appConfig.PUBLIC_ORIGIN;
 	if (!origin) {
 		throw new Error("PUBLIC_ORIGIN is not set, so the OAuth redirect URI cannot be built");
 	}
@@ -80,7 +80,7 @@ export async function register(connector: McpConnector): Promise<McpRegistration
 		method: "POST",
 		headers: { "content-type": "application/json" },
 		body: JSON.stringify({
-			client_name: config.PUBLIC_APP_NAME || "Cerea",
+			client_name: appConfig.PUBLIC_APP_NAME || "Cerea",
 			redirect_uris: [redirectUri()],
 			grant_types: ["authorization_code", "refresh_token"],
 			response_types: ["code"],
