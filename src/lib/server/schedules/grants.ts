@@ -18,7 +18,7 @@
  * grant: chat behaves as it always did, and schedules explain what the administrator must allow.
  */
 
-import type { TokenSet } from "openid-client";
+import type { TokenSet } from "#lib/server/auth.ts";
 import type { ObjectId } from "mongodb";
 import { base } from "#lib/utils/base.ts";
 import { collections } from "#lib/server/database.ts";
@@ -73,7 +73,7 @@ export function leewayFor(baseMs: number, lifetimeMs: number | undefined): numbe
 /** An OAuth error response from the token endpoint (`invalid_grant`, `server_error` from a revoked chain, ...), as opposed to the endpoint being unreachable. */
 function isOAuthErrorResponse(err: unknown): boolean {
 	const e = err as { name?: string; error?: unknown } | null;
-	return e?.name === "OPError" || typeof e?.error === "string";
+	return e?.name === "OPError" || e?.name === "ResponseBodyError" || typeof e?.error === "string";
 }
 
 function oidcSettings() {
