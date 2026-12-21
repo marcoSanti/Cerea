@@ -227,7 +227,7 @@
 									class="{s.card(
 										project.conversationCount > 0
 									)} block h-full text-left no-underline {selected[project.id]
-										? 'border-accent'
+										? 'border-accent!'
 										: ''}"
 									onclick={(event) => {
 										if (!selecting) return;
@@ -235,7 +235,7 @@
 										if (project.owned) toggle(project.id);
 									}}
 								>
-									<div class={s.CARD_BODY}>
+									<div class="{s.CARD_BODY} {selecting && project.owned ? 'pr-12' : ''}">
 										<div class="mb-3 min-w-0">
 											<div class="mb-0.5 flex items-center gap-2">
 												<LucideFolderOpen class="size-4 flex-shrink-0 text-ink-faint" />
