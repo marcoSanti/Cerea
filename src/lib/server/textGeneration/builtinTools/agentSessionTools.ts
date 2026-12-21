@@ -106,6 +106,8 @@ const readSchema = z.object({
 export interface AgentToolContext {
 	userId: ObjectId | undefined;
 	conversationId?: ObjectId;
+	/** The assistant message this turn writes into: the leaf of the branch the reviewer reads (ADR 0156). */
+	messageId?: string;
 	sessionId?: string;
 	/**
 	 * Re-checks, at call time, that the gateway still grants this person coding agents. Absent
@@ -407,6 +409,16 @@ async function startSession(
 			permissionMode,
 			...(permissionMode === "auto" ? { autoClasses: await autoClassesFor(userId) } : {}),
 			prompt: input.prompt,
+			// The chat model wrote this prompt, not the user (ADR 0156).
+			sender: {
+				userId,
+				deviceId,
+				source: {
+					origin: "chat",
+					...(ctx.conversationId ? { conversationId: ctx.conversationId } : {}),
+					...(ctx.messageId ? { chatMessageId: ctx.messageId } : {}),
+				},
+			},
 		});
 	} catch (err) {
 		const step = err instanceof AgentStepError ? err.step : "create";
@@ -513,7 +525,15 @@ async function sendToSession(
 		...(session.permissionMode ? { mode: session.permissionMode } : {}),
 	};
 	try {
-		await sendPrompt(link, session.id, prompt);
+		await sendPrompt(link, session.id, prompt, {
+			userId,
+			deviceId,
+			source: {
+				origin: "chat",
+				...(ctx.conversationId ? { conversationId: ctx.conversationId } : {}),
+				...(ctx.messageId ? { chatMessageId: ctx.messageId } : {}),
+			},
+		});
 	} catch (err) {
 		await recordCodeAuditRow(userId, { action: "agent.send", ...audit, outcome: "failed:prompt" });
 		return { error: `${opMessage(err, "sending the prompt")} Nothing was sent.` };
@@ -732,6 +752,7 @@ export function createAgentSessionBuiltins(
 				await runAgentSessionTool(name, args, {
 					userId: ctx.userId,
 					conversationId: ctx.conversationId,
+					messageId: ctx.messageId,
 					sessionId: ctx.sessionId,
 					access: options.access,
 				})

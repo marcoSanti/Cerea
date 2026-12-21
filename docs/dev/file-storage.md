@@ -121,6 +121,73 @@ For agent artifacts (the registry API a caller may rely on):
   removal call `onDeviceRemoved` (`transfer/deviceRemoval.ts`).
 - `copyToMachine` registers nothing. A caller that wants a user version after it registers one with
   `registerVersion` (author `"user"`) and `answer.entry.revision` as the version's `revision`.
+  `CopyToMachineInput.blob` writes bytes the owner's blob store holds that no version names yet
+  (instead of `fileId`), so a write that conflicts leaves nothing in the registry.
+
+### User edits written back (ADR 0150 item 4)
+
+`saveAgentEdit` (`transfer/agentArtifacts.ts`, route `POST /api/v2/code/artifacts/[id]/edit`) is
+the one caller of `copyToMachine` for an agent copy. What a change must keep:
+
+- **Order.** Owner and file (`getFile`; scope `agentSession`: else `not_found`), the version the
+  browser named (`not_found`), then kind (`agentEditKindOf`: `.md`/`.markdown` and `.csv`, by path,
+  never by the agent's `as`; a machine-provenance row; else `unsupported`), `isSecretPath`
+  (`secret`), the version must be the **newest** (`conflict`) and carry a `revision`
+  (`unsupported`), then the **encoding**: the base's blob is read (at most the 2 MiB text cap) and
+  strictly decoded as UTF-8 (`unsupported` if it is not: Latin-1 and the like are never rewritten),
+  and the edit is **written the way the base is** (`applyTextShape`: its byte order mark, its CRLF
+  or LF endings, its final newline or none), then the text cap on those bytes (`too_large`),
+  unchanged bytes (no write: an edit that only differs in shape is "unchanged"), the gates
+  (`codeFileWriteEnabled()` and the machine's `fileTransfer`/`fileWrite` capabilities: `disabled`;
+  not connected is `offline`, nothing queued), then the scope's caps (`reserveScopeUsage`: `cap`,
+  handed back on any failure), the blob, `copyToMachine` with `ifRevision` = the edited version's
+  `revision`, and only then `registerVersion`.
+- **Edit is shown before the caps are known.** The panel offers Edit for any newest copy the
+  gates allow; whether the session can keep one more copy is only known at the save, which is
+  refused with `cap` ("This session cannot keep more copies"). That is deliberate: the caps are the
+  server's, and a refused save keeps the user's draft.
+- **The base is the editing session's, not the newest copy's.** The browser takes the digest of the
+  version it opens the editor or grid on, and sends it with every save of that session (after a save,
+  the digest that save answered). A copy that arrives while the user types makes the base no longer
+  the newest, and the save is a `conflict`: it must never be re-based on the newest copy at save
+  time, which would overwrite what arrived. The panel also keeps the editor open when that happens.
+- **Same session, same version, same budget.** A save that replaces the session's earlier `user`
+  version hands back that version's copy and bytes (`releaseScopeUsage`), so one editing session
+  costs one copy however many times it saves.
+- **Saved on the computer, not recorded.** If `registerVersion` throws after the computer took the
+  write, the route answers 500 `not_recorded` (with the computer's `revision`), logs
+  `agent_edit_registered_failed` with that revision and hands the reservation back. The file on the
+  computer is the edit and the registry does not know it: the panel says so and offers the current
+  file. The blob stays for the sweep.
+- **Table files must round-trip.** The grid writes one way (`serializeCsv`), so the browser offers
+  Edit on a `.csv` only when `csvRoundTrips(text)` holds (the text, gridded and written again, is the
+  text, modulo CRLF and the last newline). Semicolon or tab files, ragged rows and padded cells are
+  read-only, with a note. On save the server puts the base's line ending and last newline back.
+  A copy that is not valid UTF-8 is not offered either (the browser marks it `lossy`).
+- **Audit.** As the explorer's saves: `files.write` (outcome `ok`, or the refusal's reason, with the
+  size) and `files.write.refused` when a gate is closed. Never the content.
+- **Nothing is dropped silently.** An agent editor or grid with unsaved changes is never written
+  behind the user's back, and is never discarded without asking (`code.files.edit.leave_confirm`, the
+  explorer's text): in-app navigation (`beforeNavigate`), showing another artifact or view, closing
+  the pane (`sidePane.artifactEditGuard`), and "Show current file". A reload or a closed tab gets the
+  browser's own question. The pane's auto-open for a new shown file does not switch away from it.
+- **The route** repeats the explorer's three gates (deployment switch, `policy.files`, and
+  `fileSaveBlock`: galopin's capability and the machine's `fileWrite` policy) before it asks.
+  Workspace, device, session and path come from the registry row, never the request.
+- **A conflict is never overwritten.** `OpError("conflict")` is answered 409 with the revision now
+  on disk; nothing is registered, nothing is kept. The browser offers to read the current file.
+- **The user version.** `author: "user"`, `turn: "edit:<editing session>"`, `revision` = the
+  machine's answer (`entry.revision`), registered with `replaceSameTurn`, so one editing session is
+  one version (as in the chat) and the next save of it is guarded by the revision the last one
+  answered. A user version never replaces the agent's (the authors differ), so a share link pinned
+  to an agent version stays; a link on the user's own version follows its replacement
+  (`repointAgentShares`). Nothing else about step 2b changes.
+- **Not done yet: Office files.** The chat's Office editor and converter are keyed by
+  conversation (`euroOffice/tokens.ts` scopes, the live document and its turn lock,
+  `callback.ts` writing into the conversation's own stores), and the Document Server's callback
+  has no channel back to the browser for a `conflict`. Un-keying them needs a source abstraction
+  (conversation file or registry copy) under `euroOffice/store.ts`, `tokens.ts` and the callback,
+  and a status route for the conflict; see ADR 0150 item 4.
 
 ## Agent artifacts (ADR 0150 item 3), the first user
 

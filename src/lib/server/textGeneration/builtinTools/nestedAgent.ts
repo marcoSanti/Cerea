@@ -31,7 +31,9 @@ import { toPrimitive } from "../mcp/toolParams";
 import { readCallReport, type CallReport } from "#lib/server/turnStats.ts";
 import type { PausedNestedRun, SubAgentRun } from "#lib/types/SubAgentRun.ts";
 import { isPlaywrightConfig } from "#lib/server/browser/playwrightHints.ts";
-import type { ToolReviewer } from "#lib/types/ChatToolReview.ts";
+import type { ReviewContext, ToolReviewer } from "#lib/types/ChatToolReview.ts";
+import { buildReviewContext, type UserMessageInput } from "#lib/server/review/context.ts";
+import { callsOfThread, delegatingPrompt } from "#lib/server/review/runHistory.ts";
 import {
 	APPROVAL_REFUSAL_PREFIX,
 	decide,
@@ -94,6 +96,12 @@ export interface NestedAgentDeps {
 	mcpTools: OpenAiTool[];
 	/** Every builtin offered this turn; filtered by the spec's allowlist here. */
 	hostBuiltinTools: BuiltinTool[];
+	/**
+	 * The user messages of the conversation turn that started this run, with their stamped origin:
+	 * what the reviewer is told the user asked (ADR 0156). Absent means the reviewer is told it
+	 * could not be read. The brief a parent model wrote is never among them.
+	 */
+	reviewUserMessages?: UserMessageInput[];
 	contextLengthTokens?: number;
 	/**
 	 * The turn's tool-approval state (ADR 0075). A sub-agent cannot park the turn
@@ -256,6 +264,40 @@ export interface SubAgentCallAsk {
 	tool: string;
 	args: Record<string, unknown>;
 	mcp: { server: string; toolName: string };
+}
+
+/**
+ * What the reviewer is told about one call of a helper's round (ADR 0156): the user's words from the
+ * parent turn, the helper's own earlier calls, the other calls of this round as "same round", and
+ * the parent model's brief labelled as written by a model.
+ */
+export function reviewContextForCall(input: {
+	call: { id: string };
+	round: ReadonlyArray<{ id: string; function?: { name?: string; arguments?: string } }>;
+	thread: ReadonlyArray<ChatCompletionMessageParam>;
+	userMessages: UserMessageInput[] | undefined;
+	explanation: string;
+	args: unknown;
+}): ReviewContext {
+	const roundIds = new Set(input.round.map((c) => c.id));
+	const earlier = callsOfThread(input.thread).filter((c) => !roundIds.has(c.id));
+	const sameRound = input.round
+		.filter((c) => c.id !== input.call.id)
+		.map((c) => ({
+			name: c.function?.name ?? "",
+			args: parseToolArguments(c.function?.arguments ?? "") ?? {},
+			sameRound: true,
+		}));
+	const brief = delegatingPrompt(input.thread);
+	return buildReviewContext({
+		userMessages: input.userMessages ?? [],
+		priorCalls: [...earlier, ...sameRound],
+		...(input.explanation.trim() ? { agentExplanation: input.explanation } : {}),
+		...(brief
+			? { modelPrompts: [{ writer: "the assistant that started this helper", text: brief }] }
+			: {}),
+		reviewedArgs: input.args,
+	});
 }
 
 /**
@@ -993,7 +1035,21 @@ async function runNestedAgentLeased(
 						const ask = subAgentCallAsk(deps.mapping, deps.toolApproval, deps.servers, call);
 						if (!ask) return;
 						try {
-							const v = await reviewer.review({ tool: ask.tool, args: ask.args }, ctx.abortSignal);
+							const v = await reviewer.review(
+								{
+									tool: ask.tool,
+									args: ask.args,
+									context: reviewContextForCall({
+										call,
+										round: toolCalls,
+										thread: messages,
+										userMessages: deps.reviewUserMessages,
+										explanation: typeof msg.content === "string" ? msg.content : "",
+										args: ask.args,
+									}),
+								},
+								ctx.abortSignal
+							);
 							if (v.allow) allowedByReviewer.add(call.id);
 						} catch (err) {
 							// A reviewer that fails is a card, never a silent allow.

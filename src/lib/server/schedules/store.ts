@@ -17,6 +17,7 @@ import { maxSchedulesPerUser } from "./limits";
 import { isValidTimezone, nextOccurrence, validateRecurrence } from "./recurrence";
 import {
 	SCHEDULE_KINDS,
+	type PromptAuthor,
 	type Schedule,
 	type ScheduleCreator,
 	type ScheduleRun,
@@ -133,7 +134,7 @@ async function checkPrecondition(kind: Schedule["kind"], userId: ObjectId): Prom
 export async function createSchedule(
 	userId: ObjectId,
 	body: unknown,
-	options: { createdBy?: ScheduleCreator; token?: string } = {}
+	options: { createdBy?: ScheduleCreator; token?: string; promptWrittenBy?: PromptAuthor } = {}
 ): Promise<Schedule> {
 	const parsed = createSchema.safeParse(body);
 	if (!parsed.success) throw new ScheduleError(400, "The schedule is missing a field.");
@@ -170,6 +171,8 @@ export async function createSchedule(
 		updatedAt: now,
 		...(input.maxOccurrences != null ? { maxOccurrences: input.maxOccurrences } : {}),
 		...(options.createdBy ? { createdBy: options.createdBy } : {}),
+		// Never from the body. A caller that does not say leaves it unstamped, which reads as "not known".
+		...(options.promptWrittenBy ? { promptWrittenBy: options.promptWrittenBy } : {}),
 	};
 	// The slot is taken atomically, after validation so a refusal costs nothing, and given back if
 	// the row does not land. A cap lowered below the count leaves rows alone and refuses new ones.
@@ -202,7 +205,7 @@ export async function updateSchedule(
 	userId: ObjectId,
 	id: string,
 	body: unknown,
-	options: { token?: string } = {}
+	options: { token?: string; promptWrittenBy?: PromptAuthor } = {}
 ): Promise<Schedule> {
 	const parsed = updateSchema.safeParse(body);
 	if (!parsed.success) throw new ScheduleError(400, "The change is not valid.");
@@ -212,7 +215,15 @@ export async function updateSchedule(
 
 	const set: Partial<Schedule> = { updatedAt: now };
 	if (patch.name !== undefined) set.name = checkName(patch.name);
-	if (patch.prompt !== undefined) set.prompt = checkPrompt(patch.prompt);
+	const unset: Record<string, ""> = {};
+	if (patch.prompt !== undefined) {
+		set.prompt = checkPrompt(patch.prompt);
+		// Saving the same text again does not change who wrote it (a form sends every field).
+		if (set.prompt !== existing.prompt) {
+			if (options.promptWrittenBy) set.promptWrittenBy = options.promptWrittenBy;
+			else unset.promptWrittenBy = "";
+		}
+	}
 	const timezone = patch.timezone !== undefined ? checkTimezone(patch.timezone) : existing.timezone;
 	if (patch.timezone !== undefined) set.timezone = timezone;
 	let timetableChanged = patch.timezone !== undefined && patch.timezone !== existing.timezone;
@@ -236,7 +247,6 @@ export async function updateSchedule(
 
 	const enabled = patch.enabled ?? existing.enabled;
 	const revived = patch.enabled === true && !existing.enabled;
-	const unset: Record<string, ""> = {};
 	// The stopping criterion: absent leaves it as it is, `null` clears it, a
 	// number sets it.
 	if (patch.maxOccurrences === null) unset.maxOccurrences = "";

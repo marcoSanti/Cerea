@@ -278,7 +278,11 @@ describe("waking on an end", () => {
 		expect(calls[0].params.id).not.toBe(other.toString());
 		expect(calls[0].locals.user?._id.equals(person.user._id)).toBe(true);
 		expect(calls[0].locals.token).toBe("at-1");
-		expect(calls[0].locals.scheduledRun).toEqual({ permissionMode: "allow", parkApprovals: true });
+		expect(calls[0].locals.scheduledRun).toEqual({
+			permissionMode: "allow",
+			parkApprovals: true,
+			turnKind: "wake",
+		});
 		const text = await turnText(calls[0]);
 		expect(text).toContain('[Agent session "Fix the build" on build box finished]');
 		expect(text).toContain(`sessionId ${session.id}`);

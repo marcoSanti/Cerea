@@ -1307,6 +1307,16 @@ before. The session sweep lists the machine's sessions (`session.list`, optional
 answering `complete: false` when it was cut) and asks `session.get` before it deletes
 anything. See [Showing you results](code-panel.md#showing-you-results).
 
+A user's edit of a Markdown or CSV copy goes the other way with `files.pull` (ADR 0150
+item 4): Cerea stores the edited bytes, mints a download ticket and the machine writes them
+with `ifRevision` set to the revision the edited version was read at, so a file changed
+since answers `conflict` with the revision now on disk and nothing is written. It needs the
+`fileTransfer` and `fileWrite` capabilities, the deployment's `CODE_FILE_WRITE_ENABLED`
+and the machine's `fileWrite` policy, and a connected machine (a computer that is offline
+is refused, nothing is queued). Secret paths are refused by Cerea first and by galopin
+again. Only a write that landed becomes a `user` version of the copy (with the revision the
+machine answered, which guards the next save).
+
 #### Transcribing and reading documents
 
 `transcribe {path, language?, model?, offset?}` and `extract_document {path, pages?,

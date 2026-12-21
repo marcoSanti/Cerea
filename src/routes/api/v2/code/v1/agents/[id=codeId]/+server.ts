@@ -1,6 +1,7 @@
 import { agentsDelete, agentsGet } from "#lib/codeContract.ts";
 import { codeAttachmentKey } from "#lib/server/codeAttachments.ts";
 import { logger } from "#lib/server/logger.ts";
+import { deleteSessionOrigins } from "#lib/server/code/messageOrigins.ts";
 import { deleteSessionReviewMarks } from "#lib/server/code/reviewMarks.ts";
 import { callOp, orAlreadyGone } from "#lib/server/code/panel/errors.ts";
 import { resolveWorkspace } from "#lib/server/code/panel/lookup.ts";
@@ -33,6 +34,9 @@ export const DELETE = codeRoute(agentsDelete, async ({ link, device, deviceId, p
 	);
 	await deleteSessionReviewMarks(device.userId, deviceId, sessionId).catch((err) =>
 		logger.error({ err, sessionId }, "failed to delete a deleted session's review marks")
+	);
+	await deleteSessionOrigins(device.userId, deviceId, sessionId).catch((err) =>
+		logger.error({ err, sessionId }, "failed to delete a deleted session's prompt origins")
 	);
 	// The copies of the files the session showed (ADR 0150 item 3), with their share links when those exist.
 	await deleteScope(device.userId, { kind: "agentSession", deviceId, sessionId }).catch((err) =>

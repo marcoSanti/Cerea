@@ -520,6 +520,16 @@ describe("schedule.list, update and delete", () => {
 		expect(schedules[1].createdBy).toMatchObject({ kind: "agent", sessionId: session.id });
 	});
 
+	it("stamps the agent as the writer of a prompt it creates or rewrites (ADR 0156)", async () => {
+		const item = await createViaCall();
+		expect((await getSchedule(person.user._id, item.id)).promptWrittenBy).toBe("agent");
+		// A person's own schedule (unstamped, as before the field existed), then an agent rewriting its prompt.
+		const mine = (await personSchedule(deviceId))._id.toString();
+		expect((await getSchedule(person.user._id, mine)).promptWrittenBy).toBeUndefined();
+		ok(await machine.call("schedule.update", { id: mine, prompt: "Something the agent wrote" }));
+		expect((await getSchedule(person.user._id, mine)).promptWrittenBy).toBe("agent");
+	});
+
 	it("updates the timetable and pauses", async () => {
 		const item = await createViaCall();
 		const res = ok(
