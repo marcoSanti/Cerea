@@ -264,7 +264,7 @@ describe("adopting an account under a new gateway id", () => {
 			(c) => `${c.title}:${c.userId}`
 		);
 		expect(owners.sort()).toEqual(["old:gw-new", "older:gw-new", "theirs:gw-other"]);
-		expect(await dbm.collections.settings.countDocuments({ userId: "gw-new" })).toBe(1);
+		expect(await dbm.collections.settings.countDocuments({ userId: "gw-new" as never })).toBe(1);
 		expect(await dbm.collections.scheduleCounts.findOne({ _id: "gw-old" as never })).toBeNull();
 		expect(await dbm.collections.scheduleCounts.findOne({ _id: "gw-new" as never })).not.toBeNull();
 		expect((await dbm.collections.blobStore.stat("files", blob))?.metadata.owner).toBe("gw-new");
