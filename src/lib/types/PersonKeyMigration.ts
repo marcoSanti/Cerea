@@ -16,6 +16,8 @@ export interface PersonKeyTargetProgress {
 	rewritten: number;
 	/** Rows folded into a row that already held the new key (a collision on a unique index). */
 	merged: number;
+	/** Rows deleted instead of re-keyed (a target with `drop`). */
+	dropped?: number;
 	/** Rows whose owner is no user (or a user not yet mappable): left as they were. */
 	left: number;
 }

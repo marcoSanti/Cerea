@@ -10,6 +10,7 @@
 import { ObjectId } from "mongodb";
 
 import { collections } from "#lib/server/database.ts";
+import { personKeyWindowOpen } from "#lib/server/identity/personKey.ts";
 import {
 	CAS_BUCKET,
 	CAS_PENDING_GRACE_MS,
@@ -85,6 +86,18 @@ function contentKey(v: Pick<FileVersion, "sha256" | "files">): string {
 		.sort((a, b) => (a.relPath < b.relPath ? -1 : 1))
 		.map((f) => `${f.relPath}:${f.sha256}`);
 	return [v.sha256, ...files].join("\n");
+}
+
+/**
+ * Two rows' versions of one file as one list: the first's, then the second's that it lacks (by
+ * content), in date order, the newest `MAX_VERSIONS_PER_FILE` kept. Shared by the merge and the
+ * person-key re-key, so a collision of two owners' entries loses no version either way.
+ */
+export function foldVersions(mine: FileVersion[], other: FileVersion[]): FileVersion[] {
+	const have = new Set(mine.map(contentKey));
+	return [...mine, ...other.filter((v) => !have.has(contentKey(v)))]
+		.sort((a, b) => a.at.getTime() - b.at.getTime())
+		.slice(-MAX_VERSIONS_PER_FILE);
 }
 
 export interface RegisterVersionInput {
@@ -259,10 +272,7 @@ export async function mergeFileRegistry(stray: ObjectId, target: ObjectId): Prom
 			moved += 1;
 			continue;
 		}
-		const have = new Set(mine.versions.map(contentKey));
-		const versions = [...mine.versions, ...row.versions.filter((v) => !have.has(contentKey(v)))]
-			.sort((a, b) => a.at.getTime() - b.at.getTime())
-			.slice(-MAX_VERSIONS_PER_FILE);
+		const versions = foldVersions(mine.versions, row.versions);
 		await collections.fileRegistry.updateOne({ _id: mine._id }, { $set: { versions } });
 		await collections.fileRegistry.deleteOne({ _id: row._id });
 		moved += 1;
@@ -283,6 +293,10 @@ export async function sweepTransfer(now = new Date()): Promise<{
 	const cutoff = new Date(now.getTime() - CAS_PENDING_GRACE_MS);
 	const store = collections.blobStore;
 	let blobs = 0;
+	// While the person-key re-key runs, a blob and the registry row that names it may sit under
+	// different owner keys for a moment (blobs are re-keyed first): marking now would delete live
+	// content. Tickets still expire below. False when the re-key is off, which it is by default.
+	if (await personKeyWindowOpen()) return { blobs, pending: 0, tickets: await sweepTickets(now) };
 	for await (const blob of store.iterate(CAS_BUCKET, {
 		"metadata.cas.sha256": { $exists: true },
 		uploadDate: { $lt: cutoff },
@@ -318,6 +332,11 @@ export async function sweepTransfer(now = new Date()): Promise<{
 				)
 			).deleted
 		: 0;
+	return { blobs, pending, tickets: await sweepTickets(now) };
+}
+
+/** Expired tickets with their staged chunks. */
+async function sweepTickets(now: Date): Promise<number> {
 	const expired = await collections.transferTickets
 		.find({ expiresAt: { $lt: now } })
 		.project<{ _id: ObjectId }>({ _id: 1 })
@@ -329,7 +348,7 @@ export async function sweepTransfer(now = new Date()): Promise<{
 		tickets = (await collections.transferTickets.deleteMany({ _id: { $in: expiredIds } }))
 			.deletedCount;
 	}
-	return { blobs, pending, tickets };
+	return tickets;
 }
 
 // --- per-scope usage, for the caller's caps (ADR 0150) ------------------------------------------

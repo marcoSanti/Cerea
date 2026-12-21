@@ -21,7 +21,14 @@ vi.mock("#lib/server/schedules/grants.ts", async (original) => ({
 }));
 
 import { Database, collections, ready } from "#lib/server/database.ts";
-import { putBlob, findBlobs, removeBlobs } from "#lib/server/blobs/testing.ts";
+import { putBlob, findBlobs, removeBlobs, setUploadDate } from "#lib/server/blobs/testing.ts";
+import {
+	contentFilename,
+	findContentBlob,
+	putContentBlob,
+	CAS_PENDING_GRACE_MS,
+} from "#lib/server/blobs/contentAddressed.ts";
+import { sweepTransfer } from "#lib/server/transfer/fileRegistry.ts";
 import { PERSON_KEY_MIGRATION_ID, type PersonKeyMigration } from "#lib/types/PersonKeyMigration.ts";
 import { USER_KEYED_COLLECTIONS } from "./userKeyedCollections";
 import { PERSON_KEY_PLAN, personKeyTargets, type RekeyTarget } from "./personKeyPlan";
@@ -288,7 +295,7 @@ describe("the plan", () => {
 
 	it("gives a collision rule to every collection whose unique index holds the owner field", async () => {
 		for (const t of personKeyTargets()) {
-			if (t.blob || t.idKeyed) continue;
+			if (t.blob || t.cas || t.idKeyed) continue;
 			const indexes = await (await raw(t.collection)).indexes().catch(() => []);
 			const unique = indexes.filter((i) => i.unique && i.name !== "_id_");
 			const top = t.field.split(".")[0];
@@ -312,7 +319,7 @@ describe("the migration over every user-keyed collection", () => {
 	it("re-keys every mapped user's rows, loses nothing, and leaves everyone else's alone", async () => {
 		const seeded: { t: RekeyTarget; tag: string; owner: ObjectId; own: boolean }[] = [];
 		const before = new Map<string, Document | null>();
-		for (const t of personKeyTargets()) {
+		for (const t of rekeyedTargets()) {
 			const owners: ObjectId[] = ONE_PER_OWNER.has(t.collection)
 				? [cast.a, cast.b, cast.c, cast.d, cast.orphan]
 				: [cast.a, cast.a, cast.b, cast.c, cast.d, cast.orphan];
@@ -323,7 +330,7 @@ describe("the migration over every user-keyed collection", () => {
 			}
 		}
 		const counts = new Map<string, number>();
-		for (const t of personKeyTargets()) counts.set(t.id, await countRows(t));
+		for (const t of rekeyedTargets()) counts.set(t.id, await countRows(t));
 
 		const record = await runPersonKeyMigration({ batchSize: 3 });
 
@@ -352,7 +359,7 @@ describe("the migration over every user-keyed collection", () => {
 				expect(String(ownerOf(t, row as Document))).toBe(String(owner.toHexString()));
 			}
 		}
-		for (const t of personKeyTargets())
+		for (const t of rekeyedTargets())
 			expect(await countRows(t), `${t.id} count`).toBe(counts.get(t.id));
 		// The unmapped user is flagged, the mapped ones and the folded one are not.
 		const flagged = await collections.users.find({ personKeyPending: true }).toArray();
@@ -485,22 +492,23 @@ describe("running it again", () => {
 	});
 
 	it("is idempotent even when the record is lost: a second full pass finds nothing to rewrite", async () => {
-		for (const t of personKeyTargets()) {
+		for (const t of personKeyTargets().filter((x) => !x.cas)) {
 			await seedRow(t, cast.a);
 			await seedRow(t, cast.b);
 		}
 		await runPersonKeyMigration();
 		const snapshot = new Map<string, Document[]>();
 		for (const t of personKeyTargets()) {
-			if (t.blob) continue;
+			if (t.blob || t.cas) continue;
 			snapshot.set(t.id, await (await raw(t.collection)).find({}).sort({ _id: 1 }).toArray());
 		}
 		await collections.personKeyMigration.deleteMany({});
 		const again = await runPersonKeyMigration();
 		expect(again.state).toBe("done");
-		for (const t of personKeyTargets()) {
+		for (const t of personKeyTargets().filter((x) => !x.cas)) {
 			expect(again.targets[t.id].rewritten, `${t.id} rewrote again`).toBe(0);
 			expect(again.targets[t.id].merged).toBe(0);
+			expect(again.targets[t.id].dropped ?? 0, `${t.id} dropped again`).toBe(0);
 			if (!t.blob) {
 				expect(await (await raw(t.collection)).find({}).sort({ _id: 1 }).toArray()).toEqual(
 					snapshot.get(t.id)
@@ -509,6 +517,9 @@ describe("running it again", () => {
 		}
 	});
 });
+
+/** The targets that re-key rows one for one: not the blobs by digest (`cas`), not the ones that are dropped. */
+const rekeyedTargets = () => personKeyTargets().filter((t) => !t.cas && !t.drop);
 
 const target = (id: string) => personKeyTargets().find((t) => t.id === id) as RekeyTarget;
 
@@ -539,7 +550,6 @@ describe("a collision on a unique index is a merge, by the collection's own rule
 		{ id: "codeAppPairings:userId", shared: () => ({ machineId: "same-machine" }) },
 		{ id: "scheduleGrants:userId", shared: () => ({}) },
 		{ id: "fileScopeUsage:userId", shared: () => ({ scopeKey: "agent:dev:same" }) },
-		{ id: "fileRegistry:userId", shared: () => ({ path: "same.txt" }) },
 	];
 
 	it.each(keepTarget)(
@@ -646,6 +656,226 @@ describe("a collision on a unique index is a merge, by the collection's own rule
 			).toBe("failed");
 		} finally {
 			await memories.dropIndex("marker_1_userId_1");
+		}
+	});
+});
+
+describe("the file registry and the transfer collections (ADR 0152)", () => {
+	const store = () => collections.blobStore;
+	const sha = (c: string) => c.repeat(64);
+	const version = (digest: string, at: string, extra: Document = {}) => ({
+		sha256: digest,
+		size: 1,
+		mime: "text/plain",
+		author: "agent",
+		at: new Date(at),
+		...extra,
+	});
+
+	it("re-keys a blob's name and metadata, and runs before the file registry", async () => {
+		const ids = personKeyTargets().map((t) => t.id);
+		expect(ids.indexOf("bucket:contentBlobs")).toBeGreaterThanOrEqual(0);
+		expect(ids.indexOf("bucket:contentBlobs")).toBeLessThan(ids.indexOf("fileRegistry:userId"));
+
+		const held = await putContentBlob(store(), cast.a, Buffer.from("aaa"));
+		const other = await putContentBlob(store(), cast.b, Buffer.from("bbb"));
+		const orphan = await putContentBlob(store(), cast.orphan, Buffer.from("ooo"));
+		const heldCas = held.blob.metadata.cas as { touchedAt?: Date };
+
+		const record = await runPersonKeyMigration({ batchSize: 2 });
+
+		expect(record.targets["bucket:contentBlobs"].rewritten).toBe(2);
+		const moved = (await store().stat("files", held.blob.id)) as NonNullable<
+			Awaited<ReturnType<typeof store.prototype.stat>>
+		>;
+		expect(moved.filename).toBe(`${GID_A}-${held.sha256}`);
+		expect(moved.filename).toBe(contentFilename(GID_A, held.sha256));
+		expect(moved.metadata.cas).toEqual({ owner: GID_A, sha256: held.sha256 });
+		expect(heldCas.touchedAt).toBeUndefined();
+		// What the retyped reader asks: the person key, as a string.
+		expect((await findContentBlob(store(), GID_A, held.sha256))?.id).toEqual(held.blob.id);
+		expect(await findContentBlob(store(), cast.a, held.sha256)).toBeNull();
+		expect((await findContentBlob(store(), GID_B, other.sha256))?.id).toEqual(other.blob.id);
+		// An owner that is no user is left as it was.
+		expect((await store().stat("files", orphan.blob.id))?.filename).toBe(
+			contentFilename(cast.orphan, orphan.sha256)
+		);
+	});
+
+	it("drops the old copy when the person key already holds the same bytes, and keeps the new one", async () => {
+		const mine = await putContentBlob(store(), GID_A, Buffer.from("same bytes"));
+		const old = await putContentBlob(store(), cast.a, Buffer.from("same bytes"));
+		const distinct = await putContentBlob(
+			store(),
+			cast.a,
+			Buffer.from("only the old key has these")
+		);
+		expect(mine.sha256).toBe(old.sha256);
+
+		const record = await runPersonKeyMigration();
+
+		expect(record.targets["bucket:contentBlobs"].merged).toBe(1);
+		expect(await store().stat("files", old.blob.id)).toBeNull();
+		expect((await store().stat("files", mine.blob.id))?.filename).toBe(
+			contentFilename(GID_A, mine.sha256)
+		);
+		expect((await store().stat("files", distinct.blob.id))?.filename).toBe(
+			contentFilename(GID_A, distinct.sha256)
+		);
+		expect(await findBlobs({ "metadata.cas.owner": GID_A })).toHaveLength(2);
+	});
+
+	it("rewrites an upload in flight (casPending) and a claimed blob (casDeleting)", async () => {
+		const pending = await putBlob("pending-x", { pending: true, casPending: cast.a.toHexString() });
+		const claimed = await putBlob("gone", {
+			casDeleting: { owner: cast.a.toHexString(), sha256: sha("d") },
+		});
+		const anonymous = await putBlob("pending-y", { pending: true, casPending: "someone-else" });
+
+		await runPersonKeyMigration();
+
+		expect((await store().stat("files", pending))?.metadata.casPending).toBe(GID_A);
+		expect((await store().stat("files", claimed))?.metadata.casDeleting).toEqual({
+			owner: GID_A,
+			sha256: sha("d"),
+		});
+		expect((await store().stat("files", anonymous))?.metadata.casPending).toBe("someone-else");
+		expect(await findBlobs({ "metadata.casPending": cast.a.toHexString() })).toHaveLength(0);
+	});
+
+	it("folds the versions of a colliding registry entry, by digest, in date order, capped", async () => {
+		const t = target("fileRegistry:userId");
+		const base = (userId: ObjectId | string, versions: Document[], keep: string) =>
+			seedRow(t, userId, { path: "same.txt", versions, keep });
+		const sharedV = version(sha("1"), "2026-12-01T10:00:00Z");
+		const mine = await base(GID_A, [sharedV, version(sha("3"), "2026-12-03T10:00:00Z")], "new");
+		const old = await base(cast.a, [sharedV, version(sha("2"), "2026-12-02T10:00:00Z")], "old");
+		// Another path of the same person does not collide and is only re-keyed.
+		const plain = await seedRow(t, cast.a, { path: "plain.txt" });
+
+		const record = await runPersonKeyMigration({ batchSize: 2 });
+
+		const survivor = (await rowByTag(t, mine)) as Document;
+		expect(survivor.keep).toBe("new");
+		expect(survivor.versions.map((v: Document) => v.sha256)).toEqual([
+			sha("1"),
+			sha("2"),
+			sha("3"),
+		]);
+		expect(await rowByTag(t, old)).toBeNull();
+		expect(((await rowByTag(t, plain)) as Document).userId).toBe(GID_A);
+		expect(record.targets["fileRegistry:userId"].merged).toBe(1);
+	});
+
+	it("keeps only the newest versions when the fold passes the cap", async () => {
+		const { MAX_VERSIONS_PER_FILE } = await import("#lib/server/transfer/fileRegistry.ts");
+		const t = target("fileRegistry:userId");
+		const day = (n: number) => `2026-11-${String(n).padStart(2, "0")}T10:00:00Z`;
+		const many = (from: number, n: number) =>
+			Array.from({ length: n }, (_, i) =>
+				version((from + i).toString(16).padStart(64, "0"), day(from + i))
+			);
+		const mine = await seedRow(t, GID_A, { path: "big.txt", versions: many(1, 12) });
+		await seedRow(t, cast.a, { path: "big.txt", versions: many(13, 12) });
+
+		await runPersonKeyMigration();
+
+		const versions = ((await rowByTag(t, mine)) as Document).versions as Document[];
+		expect(versions).toHaveLength(MAX_VERSIONS_PER_FILE);
+		expect(versions.at(-1)?.sha256).toBe((24).toString(16).padStart(64, "0"));
+		expect(versions[0].sha256).toBe((5).toString(16).padStart(64, "0"));
+	});
+
+	it("drops the tickets and chunks of a mapped user, and leaves everyone else's", async () => {
+		const tickets = target("transferTickets:userId");
+		const chunks = target("transferChunks:userId");
+		const dropped = [
+			await seedRow(tickets, cast.a),
+			await seedRow(tickets, cast.b),
+			await seedRow(chunks, cast.a),
+			await seedRow(chunks, cast.b),
+		];
+		const left = [
+			await seedRow(tickets, cast.c), // not mappable yet
+			await seedRow(tickets, cast.orphan),
+			await seedRow(chunks, cast.c),
+		];
+
+		const record = await runPersonKeyMigration({ batchSize: 2 });
+
+		for (const tag of dropped) {
+			expect(await rowByTag(tag.startsWith("transferTickets") ? tickets : chunks, tag)).toBeNull();
+		}
+		for (const tag of left) {
+			expect(
+				await rowByTag(tag.startsWith("transferTickets") ? tickets : chunks, tag)
+			).not.toBeNull();
+		}
+		expect(record.targets[tickets.id].dropped).toBe(2);
+		expect(record.targets[chunks.id].dropped).toBe(2);
+		expect(record.targets[tickets.id].rewritten).toBe(0);
+		expect(await (await raw("transferTickets")).countDocuments({ userId: GID_A })).toBe(0);
+	});
+
+	it("is idempotent: a second pass with the record lost finds nothing to move, fold or drop", async () => {
+		const reg = target("fileRegistry:userId");
+		await putContentBlob(store(), cast.a, Buffer.from("one"));
+		await putContentBlob(store(), GID_A, Buffer.from("one"));
+		await putBlob("pending-z", { pending: true, casPending: cast.a.toHexString() });
+		await seedRow(reg, GID_A, {
+			path: "same.txt",
+			versions: [version(sha("1"), "2026-12-01T10:00:00Z")],
+		});
+		await seedRow(reg, cast.a, {
+			path: "same.txt",
+			versions: [version(sha("2"), "2026-12-02T10:00:00Z")],
+		});
+		await seedRow(target("transferTickets:userId"), cast.a);
+		await runPersonKeyMigration();
+		const blobs = (await findBlobs({})).map((b) => [b.filename, b.metadata]);
+		const rows = await (await raw("fileRegistry")).find({}).sort({ _id: 1 }).toArray();
+
+		await collections.personKeyMigration.deleteMany({});
+		const again = await runPersonKeyMigration();
+
+		for (const id of ["bucket:contentBlobs", "fileRegistry:userId", "transferTickets:userId"]) {
+			expect(again.targets[id].rewritten, `${id} rewrote again`).toBe(0);
+			expect(again.targets[id].merged, `${id} merged again`).toBe(0);
+			expect(again.targets[id].dropped ?? 0, `${id} dropped again`).toBe(0);
+		}
+		expect((await findBlobs({})).map((b) => [b.filename, b.metadata])).toEqual(blobs);
+		expect(await (await raw("fileRegistry")).find({}).sort({ _id: 1 }).toArray()).toEqual(rows);
+	});
+
+	it("re-keys one user's blobs and entries at their login, and shields the blobs from the sweep for the grace period", async () => {
+		const reg = target("fileRegistry:userId");
+		const blob = await putContentBlob(store(), cast.c, Buffer.from("c bytes"));
+		const entry = await seedRow(reg, cast.c, {
+			versions: [version(blob.sha256, "2026-12-01T10:00:00Z")],
+		});
+		await collections.users.updateOne({ _id: cast.c }, { $set: { gatewayUserId: "gw-c" } });
+
+		expect(await rekeyUser({ _id: cast.c, gatewayUserId: "gw-c" })).toBe(true);
+
+		const moved = (await store().stat("files", blob.blob.id)) as NonNullable<
+			Awaited<ReturnType<typeof store.prototype.stat>>
+		>;
+		expect(moved.filename).toBe(contentFilename("gw-c", blob.sha256));
+		expect((moved.metadata.cas as { touchedAt?: Date }).touchedAt).toBeInstanceOf(Date);
+		expect(((await rowByTag(reg, entry)) as Document).userId).toBe("gw-c");
+	});
+
+	it("pauses the blob sweep while the re-key runs, so a blob and its entry under different keys are not collected", async () => {
+		const { setPersonKeyMigrationEnabledForTests } = await import("./personKey");
+		const blob = await putContentBlob(store(), GID_A, Buffer.from("kept"));
+		await setUploadDate(blob.blob.id, new Date(Date.now() - 3 * CAS_PENDING_GRACE_MS));
+		try {
+			setPersonKeyMigrationEnabledForTests(true); // no record yet: the window is open
+			const during = await sweepTransfer(new Date());
+			expect(during.blobs).toBe(0);
+			expect(await store().stat("files", blob.blob.id)).not.toBeNull();
+		} finally {
+			setPersonKeyMigrationEnabledForTests(undefined);
 		}
 	});
 });

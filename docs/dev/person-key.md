@@ -75,13 +75,17 @@ it with `setPersonKeyMigrationEnabledForTests`.
 - Removing the dual-key reads once `personKeyPending` is zero.
 - Mid-merge strays (`mergedInto` with `mergeState: "moving"`) are skipped by the migration; a merge
   resumed after it would use `ObjectId`s against rows keyed by string.
-- **The file registry and transfer collections (ADR 0152)** have plan entries but are not ready:
-  - The content-addressed blobs carry the owner in their file name (`<owner hex>-<sha256>`), in
-    `metadata.cas.owner`, and while in flight in `metadata.casPending`. They need their own target,
-    run **before** `fileRegistry`: otherwise the transfer sweep finds no registry row naming an
-    old-owner blob and deletes it after its grace period. A name collision (the new key already
-    holds the same bytes) drops the old copy, as `mergeContentBlobs` does.
-  - A `fileRegistry` collision must fold the two rows' versions together, as `mergeFileRegistry`
-    does; the plan's `keep-target` drops the old row's versions.
-  - Download tickets look their blob up by the ticket's owner, so tickets and chunks should be
-    dropped rather than re-keyed (they live minutes), or re-keyed with their blobs.
+- **The file registry and transfer collections (ADR 0152)** are in the plan and tested, but
+  the application code around them is not retyped yet:
+  - `contentFilename`, `findContentBlob` and the other `blobs/contentAddressed.ts` functions
+    already accept a string person key as well as an `ObjectId` (`ContentOwner`), and the re-key
+    writes the person key as a string into the file name, `metadata.cas.owner`, `casPending` and
+    `casDeleting.owner`. The registry (`fileRegistry.ts`), `tickets.ts`, `download.ts` and the staging
+    store still take `ObjectId` owners, and `sweepTransfer` builds `new ObjectId(cas.owner)`: that
+    line throws on a person key and must become the owner string as it is when the registry is retyped.
+  - `sweepTransfer` skips its blob phases while the re-key's window is open (it cannot match a blob
+    to its entry while one has the new key and the other the old). A user re-keyed at their login
+    after that has their blobs touched for the grace period instead, so the sweep leaves them alone
+    until their entries follow.
+  - Tickets and chunks of a mapped user are dropped by the re-key, not re-keyed. A ticket of a
+    user not mapped yet stays until it expires, or until the per-user run at their login drops it.
