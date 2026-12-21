@@ -37,7 +37,8 @@ export async function claim<T extends Document>(
 	f: JobFields,
 	o: {
 		filter: Filter<T>;
-		owner: string;
+		/** Who takes it; left out for a lease with no owner field. */
+		owner?: string;
 		ttlMs: number;
 		now?: Date;
 		sort?: Sort;

@@ -44,11 +44,12 @@ const lapsed = (f: LeaseFields, now: Date, ttlMs: number) =>
  * The update that gives the lease back, with the caller's own `set` merged in: the lease's fields
  * go to null, or are removed when the row keeps no empty fields (`unset`).
  */
-export function clear(f: LeaseFields, set: Document = {}): Document {
+export function clear(f: LeaseFields, set: Document = {}, inc: Document = {}): Document {
 	const fields = [clock(f), ...(f.owner ? [f.owner] : [])];
 	const all = f.unset ? set : { ...Object.fromEntries(fields.map((k) => [k, null])), ...set };
 	return {
 		...(Object.keys(all).length ? { $set: all } : {}),
+		...(Object.keys(inc).length ? { $inc: inc } : {}),
 		...(f.unset ? { $unset: Object.fromEntries(fields.map((k) => [k, ""])) } : {}),
 	};
 }
@@ -82,12 +83,16 @@ function stamp(f: LeaseFields, now: Date, ttlMs: number): Document {
  */
 export function take(
 	f: LeaseFields,
-	owner: string,
+	owner: string | undefined,
 	now: Date,
 	ttlMs: number,
 	extra: { set?: Document; inc?: Document; unset?: string[] } = {}
 ): Document {
-	const set = { ...stamp(f, now, ttlMs), ...(f.owner ? { [f.owner]: owner } : {}), ...extra.set };
+	const set = {
+		...stamp(f, now, ttlMs),
+		...(f.owner && owner !== undefined ? { [f.owner]: owner } : {}),
+		...extra.set,
+	};
 	const inc = { ...(f.token ? { [f.token]: 1 } : {}), ...extra.inc };
 	return {
 		$set: set,
@@ -118,10 +123,11 @@ export async function release<T extends Document>(
 	f: LeaseFields,
 	filter: Filter<T>,
 	owner: string | undefined,
-	extra: Document = {}
+	set: Document = {},
+	inc: Document = {}
 ): Promise<boolean> {
 	const mine = f.owner && owner !== undefined ? { [f.owner]: owner } : {};
-	const res = await coll.updateOne({ ...filter, ...mine } as Filter<T>, clear(f, extra));
+	const res = await coll.updateOne({ ...filter, ...mine } as Filter<T>, clear(f, set, inc));
 	return res.matchedCount > 0;
 }
 
