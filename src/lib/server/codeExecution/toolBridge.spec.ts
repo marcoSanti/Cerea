@@ -197,6 +197,74 @@ describe("serveBridge", () => {
 		await relay.stop();
 	});
 
+	it("keeps two requests that carry the same id apart, answers each under its own id, and stops", async () => {
+		const sb = fakeSandbox();
+		let release: () => void = () => undefined;
+		const gate = new Promise<void>((r) => (release = r));
+		const relay = await serveBridge({
+			api: sb.api,
+			leaseId: "l",
+			owner: "o",
+			server: serverFor({
+				list: async () => [],
+				call: async (name) => {
+					if (name === "slow") await gate;
+					return ok(name);
+				},
+			}),
+		});
+		// The code writes the ids: both files say 7. Before, the second call's answer went to the
+		// first, the first call never resolved, and `stop` waited for it for ever.
+		sb.files.set(`req-${relay.runId}-1.json`, JSON.stringify({ ...callRequest("slow"), id: 7 }));
+		await new Promise((r) => setTimeout(r, 30));
+		sb.files.set(`req-${relay.runId}-2.json`, JSON.stringify({ ...callRequest("fast"), id: 7 }));
+		expect(await sb.answer(relay.runId, 2)).toEqual(
+			result({ content: [{ type: "text", text: "fast" }] }, 7)
+		);
+		release();
+		expect(await sb.answer(relay.runId, 1)).toEqual(
+			result({ content: [{ type: "text", text: "slow" }] }, 7)
+		);
+		const stopped = await Promise.race([
+			relay.stop().then(() => true),
+			new Promise<boolean>((r) => setTimeout(() => r(false), 2_000)),
+		]);
+		expect(stopped).toBe(true);
+	});
+
+	it("stop ends the relay even when the first of two same-id calls is never answered", async () => {
+		const sb = fakeSandbox();
+		const relay = await serveBridge({
+			api: sb.api,
+			leaseId: "l",
+			owner: "o",
+			server: serverFor({
+				list: async () => [],
+				call: (name, _a, signal) =>
+					name === "hang"
+						? new Promise((resolve) =>
+								signal.addEventListener("abort", () =>
+									resolve({ ok: false, kind: "declined", error: "the run ended" })
+								)
+							)
+						: Promise.resolve(ok(name)),
+			}),
+		});
+		sb.files.set(`req-${relay.runId}-1.json`, JSON.stringify({ ...callRequest("hang"), id: 1 }));
+		await new Promise((r) => setTimeout(r, 30));
+		sb.files.set(`req-${relay.runId}-2.json`, JSON.stringify({ ...callRequest("quick"), id: 1 }));
+		expect(await sb.answer(relay.runId, 2)).toMatchObject({
+			id: 1,
+			result: { content: [{ text: "quick" }] },
+		});
+		const stopped = await Promise.race([
+			relay.stop().then(() => true),
+			new Promise<boolean>((r) => setTimeout(() => r(false), 4_000)),
+		]);
+		expect(stopped).toBe(true);
+		expect(await sb.answer(relay.runId, 1)).toMatchObject({ id: 1, result: { isError: true } });
+	});
+
 	it("stop removes the marker first and aborts calls that are still waiting", async () => {
 		const sb = fakeSandbox();
 		let aborted = false;

@@ -232,6 +232,16 @@ describe("the grant", () => {
 		expect(call).toHaveBeenCalledTimes(1);
 	});
 
+	it("counts a call the grant refuses toward the run's calls", async () => {
+		const server = createRunToolServer({
+			grant: grant({ excluded: new Set(["b"]), limits: { maxCalls: 2 } }),
+			source: source(),
+		});
+		expect(await callRpc(server, "b")).toMatchObject({ kind: "refused" });
+		expect(await callRpc(server, "b")).toMatchObject({ kind: "refused" });
+		expect(await callRpc(server, "a")).toMatchObject({ ok: false, kind: "limit" });
+	});
+
 	it("a code run's grant carries ADR 0141's exclusions and the nested run kind", () => {
 		const g = codeRunGrant({ userId: "u1" });
 		expect(g.runKind).toBe("nestedCode");
@@ -297,6 +307,73 @@ describe("the wire", () => {
 		]);
 	});
 
+	it("answers a call whose id is already waiting with an error and leaves the first alone", async () => {
+		let release: () => void = () => undefined;
+		const gate = new Promise<void>((r) => (release = r));
+		const s = createRunToolServer({
+			grant: { runKind: "nestedCode", excluded: new Set(), limits: {} },
+			source: {
+				list: async () => [],
+				call: async (name) => (await gate, { ok: true, text: name }),
+			},
+		});
+		const request = (name: string) => ({
+			jsonrpc: "2.0",
+			id: 7,
+			method: "tools/call",
+			params: { name, arguments: {} },
+		});
+		const first = s.handle(request("first"));
+		await new Promise((r) => setTimeout(r, 20));
+		expect(await s.handle(request("second"))).toMatchObject({
+			id: 7,
+			error: { code: -32600 },
+		});
+		release();
+		expect(await first).toMatchObject({
+			id: 7,
+			result: { content: [{ type: "text", text: "first" }] },
+		});
+		// Once answered, the id is free again.
+		expect(await s.handle(request("third"))).toMatchObject({
+			result: { content: [{ text: "third" }] },
+		});
+	});
+
+	it("refuses a call without a name of 1 to 200 characters, or with arguments that are not an object", async () => {
+		const call = vi.fn(async () => ({ ok: true as const, text: "" }));
+		const s = createRunToolServer({
+			grant: { runKind: "nestedCode", excluded: new Set(), limits: {} },
+			source: { list: async () => [], call },
+		});
+		for (const params of [
+			undefined,
+			{},
+			{ name: "" },
+			{ name: 5 },
+			{ name: "x".repeat(201) },
+			{ name: "a", arguments: [1] },
+			{ name: "a", arguments: "s" },
+		]) {
+			expect(await rpc(s, "tools/call", params)).toMatchObject({ error: { code: -32602 } });
+		}
+		expect(call).not.toHaveBeenCalled();
+		expect(await callRpc(s, "x".repeat(200))).toMatchObject({ ok: true });
+	});
+
+	it("drops a notification without an answer, and runs no tool call that has no id", async () => {
+		const call = vi.fn(async () => ({ ok: true as const, text: "" }));
+		const s = createRunToolServer({
+			grant: { runKind: "nestedCode", excluded: new Set(), limits: {} },
+			source: { list: async () => [], call },
+		});
+		expect(await s.handle({ jsonrpc: "2.0", method: "notifications/initialized" })).toBeNull();
+		expect(
+			await s.handle({ jsonrpc: "2.0", method: "tools/call", params: { name: "a" } })
+		).toMatchObject({ error: { code: -32600 } });
+		expect(call).not.toHaveBeenCalled();
+	});
+
 	it("a closed server aborts waiting calls and refuses new ones", async () => {
 		let aborted = false;
 		const s = createRunToolServer({
@@ -356,13 +433,24 @@ describe("results as MCP results", () => {
 				parameters: { type: "object", properties: { q: { type: "string" } } },
 			},
 			{ name: "c", parameters: {} },
+			{ name: "d", parameters: { properties: { q: { type: "string" } } } },
+			{ name: "e", parameters: null },
+			{ name: "f", parameters: "free text" },
+			{ name: "g", parameters: [1] },
 		]) {
-			expect(decodeTool(encodeTool(view))).toEqual(
-				view.parameters && Object.keys(view.parameters).length === 0
-					? { ...view, parameters: { type: "object" } }
-					: view
-			);
+			expect(decodeTool(encodeTool(view))).toEqual(view);
 		}
+	});
+
+	it("carries parameters that inputSchema cannot say in _meta, and only those", () => {
+		const typed = { type: "object", properties: { q: { type: "string" } } };
+		expect(encodeTool({ name: "a", parameters: typed })._meta).toBeUndefined();
+		expect(encodeTool({ name: "a", parameters: {} })._meta).toEqual({ "cerea/parameters": {} });
+		expect(encodeTool({ name: "a", parameters: { properties: {} } })._meta).toEqual({
+			"cerea/parameters": { properties: {} },
+		});
+		expect(encodeTool({ name: "a" })._meta).toEqual({ "cerea/noParameters": true });
+		expect(encodeTool({ name: "a", parameters: {} }).inputSchema).toEqual({ type: "object" });
 	});
 
 	it("hands a result over the inline limit out by reference when the caller has a store", async () => {
@@ -382,7 +470,6 @@ describe("results as MCP results", () => {
 			content: [
 				{ type: "resource_link", uri: "cerea://t/1", name: "a", mimeType: "text/plain", size: 9 },
 			],
-			structuredContent: { k: 1 },
 		});
 		expect(offload).toHaveBeenCalledWith("x".repeat(9), { tool: "a" });
 	});

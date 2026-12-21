@@ -13,9 +13,10 @@ export interface RunGrant {
 	conversationId?: string;
 	sessionId?: string;
 	/**
-	 * The run kind `decide()` (ADR 0154) is asked with. The decision itself is made on the existing
-	 * invocation path (`executeToolCalls`), which names the same kind; the server does not decide
-	 * twice, it refuses what the grant does not cover and hands the rest on.
+	 * The run kind this run is. `decide()` (ADR 0154) is not asked with this value: the kind comes
+	 * from `executeToolCalls`, which makes the decision on the existing invocation path. The grant
+	 * records it for the run's description, and the server does not decide twice: it refuses what the
+	 * grant does not cover and hands the rest on.
 	 */
 	runKind: RunKind;
 	/**

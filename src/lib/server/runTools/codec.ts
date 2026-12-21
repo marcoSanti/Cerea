@@ -9,12 +9,15 @@
  *
  * `sandbox/exec-image/cerea_tools.py` reads the same keys; change both together.
  */
+import { isDeepStrictEqual } from "node:util";
 import type { CallToolResult, Tool } from "@modelcontextprotocol/server";
 import type { RunToolFailureKind, RunToolOutcome, RunToolView } from "./outcome.ts";
 
 export const KIND_META = "cerea/kind";
 export const STRUCTURED_META = "cerea/structured";
 export const NO_PARAMETERS_META = "cerea/noParameters";
+/** The tool's own `parameters`, carried when `inputSchema` (always an object schema) cannot say them. */
+export const PARAMETERS_META = "cerea/parameters";
 
 const KINDS: readonly RunToolFailureKind[] = [
 	"unavailable",
@@ -62,13 +65,24 @@ export function decodeResult(result: CallToolResult): RunToolOutcome {
 	return { ok: true, text, ...(structured !== undefined ? { structured } : {}) };
 }
 
+/**
+ * `inputSchema` must be an object schema, so a tool's `parameters` that are not exactly that (`{}`,
+ * a schema without `type`, a non-object) ride in `_meta` unchanged, and `decodeTool` prefers them:
+ * what the model sees from `tools.list()` does not depend on the encoding. Absent parameters are
+ * flagged by `NO_PARAMETERS_META`.
+ */
 export function encodeTool(view: RunToolView): Tool {
 	const schema = isObject(view.parameters) ? view.parameters : undefined;
+	const inputSchema = { type: "object", ...schema };
+	const meta: Record<string, unknown> = {};
+	if (view.parameters === undefined) meta[NO_PARAMETERS_META] = true;
+	else if (!isDeepStrictEqual(view.parameters, inputSchema))
+		meta[PARAMETERS_META] = view.parameters;
 	return {
 		name: view.name,
 		...(view.description ? { description: view.description } : {}),
-		inputSchema: { type: "object", ...schema },
-		...(view.parameters === undefined ? { _meta: { [NO_PARAMETERS_META]: true } } : {}),
+		inputSchema,
+		...(Object.keys(meta).length > 0 ? { _meta: meta } : {}),
 	} as Tool;
 }
 
@@ -76,6 +90,10 @@ export function decodeTool(tool: Tool): RunToolView {
 	return {
 		name: tool.name,
 		...(tool.description ? { description: tool.description } : {}),
-		...(tool._meta?.[NO_PARAMETERS_META] ? {} : { parameters: tool.inputSchema }),
+		...(tool._meta && PARAMETERS_META in tool._meta
+			? { parameters: tool._meta[PARAMETERS_META] }
+			: tool._meta?.[NO_PARAMETERS_META]
+				? {}
+				: { parameters: tool.inputSchema }),
 	};
 }

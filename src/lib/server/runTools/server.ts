@@ -4,10 +4,11 @@
  *
  * A call takes the same steps whatever the way in:
  *
- * 1. the grant: a tool the run is not offered, or may not call, is refused here;
- * 2. the run's limits (calls, bytes, time spent waiting);
+ * 1. the run's limits (calls, bytes, time spent waiting); a call the grant refuses is counted too;
+ * 2. the grant: a tool the run is not offered, or may not call, is refused here;
  * 3. the existing invocation path through the run's `source`, where `decide()` (ADR 0154) is asked
- *    with the grant's run kind and the resolver, blocker, untrusted-data fence, audit, metering and
+ *    (with the run kind `executeToolCalls` names for the run; the grant records the same kind, it
+ *    does not pass it) and the resolver, blocker, untrusted-data fence, audit, metering and
  *    transcript all run as they do for the model's own calls.
  *
  * The server holds no credential and opens no port. How a message reaches it is the caller's:
@@ -62,6 +63,9 @@ export interface RunToolServer {
 const CLOSE_GRACE_MS = 2_000;
 const PARSE_ERROR = -32700;
 const INVALID_REQUEST = -32600;
+const INVALID_PARAMS = -32602;
+/** The longest tool name a call may carry (as before MCP). */
+const MAX_NAME_LENGTH = 200;
 
 function errorResponse(id: unknown, code: number, message: string): JSONRPCResponse {
 	return {
@@ -74,7 +78,17 @@ function errorResponse(id: unknown, code: number, message: string): JSONRPCRespo
 export function createRunToolServer(options: RunToolServerOptions): RunToolServer {
 	const { grant } = options;
 	const abort = new AbortController();
-	const source = withRunBudget(options.source, grant.limits);
+	// The budget wraps the grant check, so a call the grant refuses still counts toward the run's calls.
+	const source = withRunBudget(
+		{
+			list: (signal) => options.source.list(signal),
+			call: async (name, args, signal): Promise<RunToolOutcome> =>
+				grantCovers(grant, name)
+					? options.source.call(name, args, signal)
+					: { ok: false, kind: "refused", error: refusal(name) },
+		},
+		grant.limits
+	);
 	const refusal = grant.refusal ?? ((name: string) => `${name} is not a tool this run is offered.`);
 
 	const server = new Server(
@@ -98,9 +112,7 @@ export function createRunToolServer(options: RunToolServerOptions): RunToolServe
 		const args = request.params.arguments ?? {};
 		let outcome: RunToolOutcome;
 		try {
-			outcome = !grantCovers(grant, name)
-				? { ok: false, kind: "refused", error: refusal(name) }
-				: await source.call(name, args, signalOf(ctx.mcpReq.id));
+			outcome = await source.call(name, args, signalOf(ctx.mcpReq.id));
 		} catch (err) {
 			outcome = {
 				ok: false,
@@ -112,8 +124,11 @@ export function createRunToolServer(options: RunToolServerOptions): RunToolServe
 		if (outcome.ok && inline && Buffer.byteLength(outcome.text, "utf8") > inline.inlineBytes) {
 			try {
 				const ref = await inline.offload(outcome.text, { tool: name });
+				// The text is not inline, so neither is its structured form: only the link is returned.
+				const { structuredContent: _dropped, ...rest } = encodeOutcome(outcome);
+				void _dropped;
 				return {
-					...encodeOutcome(outcome),
+					...rest,
 					content: [
 						{
 							type: "resource_link",
@@ -158,6 +173,9 @@ export function createRunToolServer(options: RunToolServerOptions): RunToolServe
 			if (m.jsonrpc !== "2.0" || typeof m.method !== "string") {
 				return errorResponse(m.id, INVALID_REQUEST, "the request is not a JSON-RPC request");
 			}
+			// Notifications (no id) get no answer: a method a run is not served is dropped silently, and
+			// `tools/list` or `tools/call` without an id is an error, never run. The relay writes its own
+			// answer file for a notification so the caller is not left waiting.
 			if (m.method !== "tools/list" && m.method !== "tools/call") {
 				if (m.id === undefined) return null;
 				return errorResponse(m.id, -32601, `${m.method} is not served for a run`);
@@ -165,8 +183,32 @@ export function createRunToolServer(options: RunToolServerOptions): RunToolServe
 			if (typeof m.id !== "number" && typeof m.id !== "string") {
 				return errorResponse(null, INVALID_REQUEST, "the request has no id");
 			}
+			if (m.method === "tools/call") {
+				const params = (m as { params?: unknown }).params as
+					{ name?: unknown; arguments?: unknown } | null | undefined;
+				const name = params && typeof params === "object" ? params.name : undefined;
+				if (typeof name !== "string" || name.length === 0 || name.length > MAX_NAME_LENGTH) {
+					return errorResponse(
+						m.id,
+						INVALID_PARAMS,
+						`a tool call needs a name of 1 to ${MAX_NAME_LENGTH} characters`
+					);
+				}
+				const args = params?.arguments;
+				if (
+					args !== undefined &&
+					(typeof args !== "object" || args === null || Array.isArray(args))
+				) {
+					return errorResponse(m.id, INVALID_PARAMS, "a tool call's arguments must be an object");
+				}
+			}
 			await connected;
 			const id = m.id;
+			// Answers are matched by id, so an id already waiting would take the other's answer and leave
+			// that call for ever pending. Refuse it; the relay gives each request its own id.
+			if (waiting.has(id)) {
+				return errorResponse(id, INVALID_REQUEST, "a request with this id is already waiting");
+			}
 			const answered = new Promise<JSONRPCResponse>((resolve) => waiting.set(id, resolve));
 			pendingAnswers.add(answered);
 			if (handleOptions?.signal) signals.set(id, handleOptions.signal);

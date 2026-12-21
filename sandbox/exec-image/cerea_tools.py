@@ -16,7 +16,7 @@ A call that is refused, declined, over a limit or that fails raises a subclass o
 the message the tool or the chat gave. While a call waits (the tool is working, or the person is
 deciding on its approval card) the run's time limit does not run.
 
-Calls may overlap (several threads, or `asyncio.gather` over `acall`): the chat answers up to four\nat a time and the rest wait their turn.
+Calls may overlap (several threads, or `asyncio.gather` over `acall`): the chat answers up to four at a time and the rest wait their turn.
 """
 
 from __future__ import annotations
@@ -60,6 +60,7 @@ class ToolLimit(ToolError):
 _KIND_META = "cerea/kind"
 _STRUCTURED_META = "cerea/structured"
 _NO_PARAMETERS_META = "cerea/noParameters"
+_PARAMETERS_META = "cerea/parameters"
 
 _KINDS = {
     "unavailable": ToolsUnavailable,
@@ -200,7 +201,9 @@ def list() -> builtins.list:  # noqa: A001 - the module's public name
         if tool.get("description"):
             entry["description"] = tool["description"]
         meta = tool.get("_meta") if isinstance(tool.get("_meta"), dict) else {}
-        if not meta.get(_NO_PARAMETERS_META):
+        if _PARAMETERS_META in meta:
+            entry["parameters"] = meta[_PARAMETERS_META]  # the tool's own, as it was before the encoding
+        elif not meta.get(_NO_PARAMETERS_META):
             entry["parameters"] = tool.get("inputSchema")
         listed.append(entry)
     return listed

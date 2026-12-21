@@ -125,15 +125,28 @@ export async function serveBridge(options: ServeBridgeOptions): Promise<BridgeRe
 		}
 	};
 
-	async function answer(request: unknown): Promise<Uint8Array> {
-		const reply = await server.handle(request, { signal: abort.signal });
-		return encodeAnswer(
-			reply ?? {
+	/**
+	 * The server matches answers to requests by id, and the code writes the ids: two request files may
+	 * carry the same one. So the server is handed the file number, which is unique, and the caller's
+	 * own id goes back on the answer.
+	 */
+	async function answer(request: unknown, n: number): Promise<Uint8Array> {
+		const asked = request as { id?: unknown } | null;
+		const hasId =
+			typeof request === "object" &&
+			request !== null &&
+			(typeof asked?.id === "number" || typeof asked?.id === "string");
+		const reply = await server.handle(hasId ? { ...(request as object), id: n } : request, {
+			signal: abort.signal,
+		});
+		if (!reply) {
+			return encodeAnswer({
 				jsonrpc: "2.0",
 				id: null,
 				error: { code: -32600, message: "the request needs an answer" },
-			}
-		);
+			});
+		}
+		return encodeAnswer(hasId ? { ...reply, id: asked?.id } : reply);
 	}
 
 	const loop = (async () => {
@@ -168,7 +181,7 @@ export async function serveBridge(options: ServeBridgeOptions): Promise<BridgeRe
 			n += 1;
 			const request = parseRequest(result.stdout.trim());
 			const work = (async () => {
-				await writeAnswer(mine, await answer(request));
+				await writeAnswer(mine, await answer(request, mine));
 			})();
 			inFlight.add(work);
 			void work.finally(() => inFlight.delete(work));
