@@ -78,11 +78,14 @@ export function agentVersionUrl(artifactId: string, sha256: string, file?: strin
 	return `${root()}/${artifactId}/${sha256}${file ? `?file=${encodeURIComponent(file)}` : ""}`;
 }
 
-/** `kept`: the digests of the versions the server holds after the prune. */
+/**
+ * `kept`: the digests of the versions the server holds after the prune; `keptShared`: how many
+ * older versions stayed because they have an active share link.
+ */
 export async function pruneAgentArtifact(
 	artifactId: string
-): Promise<{ deleted: number; kept: string[] }> {
+): Promise<{ deleted: number; keptShared: number; kept: string[] }> {
 	const res = await fetch(`${root()}/${artifactId}/prune`, { method: "POST" });
 	if (!res.ok) throw new Error(`HTTP ${res.status}`);
-	return (await res.json()) as { deleted: number; kept: string[] };
+	return (await res.json()) as { deleted: number; keptShared: number; kept: string[] };
 }

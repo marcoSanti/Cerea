@@ -136,7 +136,7 @@ describe("ArtifactsList", () => {
 			"fetch",
 			vi.fn(async (input: RequestInfo | URL) => {
 				asked.push(new URL(String(input), "http://localhost"));
-				return Response.json({ deleted: 1, kept: ["b".repeat(64)] });
+				return Response.json({ deleted: 1, keptShared: 1, kept: ["b".repeat(64)] });
 			})
 		);
 		const menu = document.body.querySelector('button[aria-label*="report.html"]') as HTMLElement;
@@ -156,6 +156,10 @@ describe("ArtifactsList", () => {
 		await vi.waitFor(() =>
 			expect(document.body.querySelector('[data-testid="artifacts-prune-note"]')).not.toBeNull()
 		);
+		// A version with an active link is spared, and the note says so, as the chat's does.
+		expect(
+			document.body.querySelector('[data-testid="artifacts-prune-note"]')?.textContent
+		).toContain("kept because they are shared");
 	});
 
 	it("marks each row with an icon for its type, decorative because the type is also in words", async () => {

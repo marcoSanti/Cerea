@@ -163,3 +163,44 @@ For agent artifacts (the registry API a caller may rely on):
   collection, cleared when it is listed again), and after 7 days asks `session.get`: only
   `not_found` deletes, so a session a cut listing left out is kept. An offline machine or a failed
   listing changes nothing.
+- **Share links** (ADR 0150 item 3; `sharing/agentSource.ts`, `sharing/agentShares.ts`). One
+  sharing system: `sharedArtifacts` gains `agent: {fileId}` and a snapshot of `kind: "agent"`
+  (type, title, mime, size, `sha256`, version number), and `conversationId` becomes optional. The
+  row references one registry version by digest and keeps no bytes. `POST /api/v2/shares` with
+  `kind: "agent"` goes through `createAgentShare`: `sharingEnabled()`, then `ownedAgentVersion`
+  (owner, scope kind `agentSession`, version exists), then `shareableType` (the type must be one
+  `copyClassOf` allows for the path: a file kind for Office, PDF and images, a text kind else).
+  The same 200-link limit, one live link per file and audiences as the chat's; no new setting.
+  - **View time fails closed, and checks access first.** The routes call `findActiveShare`, then
+    `accessFor` (audience and host: it needs only the row), then `viewableOf(row, { content,
+bundle })`, which for an agent row is `materializeAgentShare`: it looks the version up again
+    under the link's owner and returns a chat-shaped `text` or `file` snapshot, or null (the same
+    404 as any dead link). Nothing is read for a visitor who may not see the link, and the wrapper
+    page of a page that runs reads no content (only `/doc` and `/file` do; `/file` serves the file
+    as kept, not the bundle). It is null too when `CODE_AGENTS_ENABLED` is off, or when the
+    gateway's last answer for the owner refused `code_agents` (`codeAgentsAllowedForOwner`; a
+    visitor has no owner session to ask with, so an owner not heard from lately is not known to be
+    refused). The kind comes from the path (`shareableType`), never from the caller. Text over
+    `MAX_SHARED_TEXT_BYTES` is not served, and a link is deleted rather than moved onto it.
+  - **Bundled once, in a worker, stored.** `bundlePage` (injectable `parse`: linkedom on the
+    server, so one bundler serves browser and server) parses untrusted markup synchronously, so it
+    never runs on a view. `storeAgentBundle` runs it in a `worker_thread` (`bundleInWorker.ts`,
+    script built by the `?nodeWorkerSource` plugin of `vite.config.ts`) with a 5 s hard limit,
+    refusing input over 2 MiB or nested over 256 deep before parsing, and stores the result as the
+    owner's content-addressed blob; its digest is `agent.bundleSha256` on the share row. It is made
+    at create, on **Update to latest version** and when a same-turn replacement repoints the link;
+    a failure or timeout stores nothing and the raw page is served (sandboxed all the same).
+    `isReferenced` (`transfer/blobRefs.ts`) counts `bundleSha256`, so the sweep keeps it, and the
+    blob is released when the link is deleted (`deleteAgentShares`), revoked, or moved to another
+    bundle. A link that Mongo's TTL removes leaves its blob to the next `sweepTransfer`.
+  - **Clean-up in the delete paths.** `deleteAgentShares` runs in `deleteVersions` (the versions
+    named), `deleteFile`, `deleteRows` (so `deleteScope` and `deleteDeviceScopes`), the entry folded
+    away by `mergeFileRegistry`, `eraseFileRegistry`, and `registerVersion` for versions dropped to
+    keep 20 (and the target's own versions the merge's trim drops). A version replaced in its own turn
+    hands its links to the new one (`repointAgentShares`), as `repointShares` does for the chat.
+    `createAgentShare` re-checks the version after inserting the row and deletes the link if a
+    delete path ran in between. "Delete older versions" (`/api/v2/code/artifacts/[id]/prune`)
+    spares versions with an active link, as the chat does; only the automatic trim removes links. The row is removed, not only hidden, so no dead link is
+    listed. Erasure and the person-key merge of `sharedArtifacts` are unchanged (`ownerId`).
+  - **Download** is the viewer's: a page downloads as the file as kept, Markdown, tables and
+    source as their text, Office, PDF and images as the registry blob under the safe-type list.

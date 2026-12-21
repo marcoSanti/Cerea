@@ -64,6 +64,7 @@ afterEach(async () => {
 	await collections.fileRegistry.deleteMany({});
 	await collections.fileScopeUsage.deleteMany({});
 	await collections.codeDevices.deleteMany({});
+	await collections.sharedArtifacts.deleteMany({});
 });
 
 async function pair(userId = alice, over: Record<string, unknown> = {}) {
@@ -253,14 +254,61 @@ describe("delete older versions", () => {
 		]);
 		expect(await countBlobs()).toBe(3);
 		const res = await prune(alice, row._id.toHexString());
-		expect(await res.json()).toEqual({ deleted: 2, kept: [sha("three")] });
+		expect(await res.json()).toEqual({ deleted: 2, keptShared: 0, kept: [sha("three")] });
 		const after = await collections.fileRegistry.findOne({ _id: row._id });
 		expect(after?.versions.map((v) => v.sha256)).toEqual([sha("three")]);
 		expect(await countBlobs()).toBe(1);
 		expect(await (await prune(alice, row._id.toHexString())).json()).toEqual({
 			deleted: 0,
+			keptShared: 0,
 			kept: [sha("three")],
 		});
+	});
+
+	it("spares a version with an active share link, as the chat does, and deletes it once the link is not active", async () => {
+		const row = await keep(alice, "out/a.html", [
+			{ body: "one" },
+			{ body: "two" },
+			{ body: "three" },
+		]);
+		const link = (sha256: string, over: Record<string, unknown> = {}) =>
+			collections.sharedArtifacts.insertOne({
+				_id: new ObjectId(),
+				tokenHash: `h-${sha256.slice(0, 8)}-${Math.random()}`,
+				ownerId: alice,
+				ownerName: "Alice",
+				conversationTitle: "Studio",
+				artifactId: row._id.toHexString(),
+				agent: { fileId: row._id },
+				snapshot: {
+					kind: "agent",
+					type: "html",
+					title: "a.html",
+					mime: "text/html",
+					size: 3,
+					sha256,
+				},
+				audience: "anyone",
+				expiresAt: null,
+				revokedAt: null,
+				views: 0,
+				createdAt: new Date(),
+				updatedAt: new Date(),
+				...over,
+			} as never);
+		await link(sha("one"));
+		const res = await prune(alice, row._id.toHexString());
+		expect(await res.json()).toEqual({
+			deleted: 1,
+			keptShared: 1,
+			kept: [sha("one"), sha("three")],
+		});
+		expect(await collections.sharedArtifacts.countDocuments({})).toBe(1);
+		// A revoked or expired link does not hold a version.
+		await collections.sharedArtifacts.updateMany({}, { $set: { revokedAt: new Date() } });
+		const again = await prune(alice, row._id.toHexString());
+		expect(await again.json()).toEqual({ deleted: 1, keptShared: 0, kept: [sha("three")] });
+		expect(await collections.sharedArtifacts.countDocuments({})).toBe(0);
 	});
 
 	it("is the owner's alone", async () => {

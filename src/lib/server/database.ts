@@ -656,6 +656,13 @@ export class Database {
 		sharedArtifacts
 			.createIndex({ conversationId: 1 })
 			.catch((e) => logger.error(e, "Error creating index for sharedArtifacts by conversationId"));
+		// The links of a file an agent showed are found by its registry entry when a copy is deleted.
+		sharedArtifacts
+			.createIndex(
+				{ ownerId: 1, "agent.fileId": 1 },
+				{ partialFilterExpression: { agent: { $exists: true } } }
+			)
+			.catch((e) => logger.error(e, "Error creating index for sharedArtifacts by agent file"));
 		sharedArtifacts
 			.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 30 * 24 * 60 * 60 })
 			.catch((e) => logger.error(e, "Error creating index for sharedArtifacts by expiresAt"));

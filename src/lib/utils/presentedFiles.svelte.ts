@@ -244,14 +244,14 @@ export class PresentedFilesStore {
 	}
 
 	/** "Delete older versions": keep the latest, drop the rest, then read the session's copies again. */
-	async deleteOlder(path: string): Promise<number> {
+	async deleteOlder(path: string): Promise<{ deleted: number; keptShared: number }> {
 		const artifact = this.copies[path];
-		if (!artifact) return 0;
-		const { deleted, kept } = await pruneAgentArtifact(artifact.id);
+		if (!artifact) return { deleted: 0, keptShared: 0 };
+		const { deleted, keptShared, kept } = await pruneAgentArtifact(artifact.id);
 		// Keep exactly what the server kept.
 		const left = artifact.versions.filter((v) => kept.includes(v.sha256));
 		this.copies[path] = left.length ? { ...artifact, versions: left } : undefined;
-		return deleted;
+		return { deleted, keptShared: keptShared ?? 0 };
 	}
 
 	/** Look up what a transcript names: one stat per distinct path, text for the most recent. */

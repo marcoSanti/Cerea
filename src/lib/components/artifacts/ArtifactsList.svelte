@@ -96,11 +96,14 @@
 		pruneBusy = true;
 		try {
 			if (row.agent) {
-				const { deleted, kept } = await pruneAgentArtifact(row.agent.fileId);
+				const { deleted, keptShared, kept } = await pruneAgentArtifact(row.agent.fileId);
 				row.versionCount = kept.length;
 				pruneNote = {
 					key: rowKey(row),
-					text: m["chat.panel.delete_older_done_plain"]({ deleted }),
+					text:
+						keptShared > 0
+							? m["chat.panel.delete_older_done"]({ deleted, kept: keptShared })
+							: m["chat.panel.delete_older_done_plain"]({ deleted }),
 				};
 				return;
 			}
