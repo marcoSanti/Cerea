@@ -430,3 +430,54 @@ func TestFilesTransferWithoutOrigin(t *testing.T) {
 		t.Errorf("no origin = %+v, want unavailable", operr)
 	}
 }
+
+// Every files.pull that reaches a workspace is exactly one audit line, as files.write's are: a
+// refusal before any byte moves (an unclean path, a .git path, a secret, a malformed digest, size or
+// revision) as much as a write that landed.
+func TestFilesPullEveryAttemptIsOneAuditLine(t *testing.T) {
+	f := newFakeTransferCerea(t)
+	mc, wsID, dir, auditPath := transferMachine(t, fileWritePolicy(), f)
+	ctx := context.Background()
+	f.blob = []byte("data")
+	sum := sumHex(f.blob)
+	lines := func() []string {
+		raw, _ := os.ReadFile(auditPath)
+		var out []string
+		for _, l := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+			if strings.Contains(l, `"action":"files.pull"`) {
+				out = append(out, l)
+			}
+		}
+		return out
+	}
+	noRev, _ := json.Marshal(map[string]any{"workspaceId": wsID, "path": "a.txt", "ticket": f.ticket, "sha256": sum, "size": 4})
+	for name, args := range map[string]json.RawMessage{
+		"unclean path":      pullArgs(wsID, "../escape.txt", f.ticket, sum, 4, nil),
+		"absolute path":     pullArgs(wsID, "/abs.txt", f.ticket, sum, 4, nil),
+		"the root":          pullArgs(wsID, ".", f.ticket, sum, 4, nil),
+		"a .git path":       pullArgs(wsID, ".git/config", f.ticket, sum, 4, nil),
+		"a secret":          pullArgs(wsID, ".env", f.ticket, sum, 4, nil),
+		"a missing folder":  pullArgs(wsID, "nodir/x.txt", f.ticket, sum, 4, nil),
+		"a malformed sha":   pullArgs(wsID, "a.txt", f.ticket, "zz", 4, nil),
+		"too large":         pullArgs(wsID, "a.txt", f.ticket, sum, files.MaxTransferBytes+1, nil),
+		"no ifRevision":     noRev,
+		"a stale revision":  pullArgs(wsID, ".gitignore", f.ticket, sum, 4, "1:2:3:4"),
+		"a refused ticket":  pullArgs(wsID, "b.txt", "ctk_wrong", sum, 4, nil),
+		"a good write":      pullArgs(wsID, "c.txt", f.ticket, sum, 4, nil),
+		"a good write, too": pullArgs(wsID, "d.txt", f.ticket, sum, 4, nil),
+	} {
+		before := len(lines())
+		mc.Handle(ctx, "files.pull", args)
+		if got := len(lines()) - before; got != 1 {
+			t.Errorf("%s: %d audit lines, want 1", name, got)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".git", "config")); err == nil {
+		t.Errorf("a .git path was written")
+	}
+	for _, l := range lines() {
+		if strings.Contains(l, "ctk_") {
+			t.Errorf("the ticket is in the audit: %s", l)
+		}
+	}
+}

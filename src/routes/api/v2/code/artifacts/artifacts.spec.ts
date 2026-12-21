@@ -77,6 +77,7 @@ afterEach(async () => {
 	await collections.fileScopeUsage.deleteMany({});
 	await collections.codeDevices.deleteMany({});
 	await collections.sharedArtifacts.deleteMany({});
+	await collections.codeAudit.deleteMany({});
 });
 
 async function pair(userId = alice, over: Record<string, unknown> = {}) {
@@ -692,6 +693,171 @@ describe("the user's edit, written back to the computer (ADR 0150 item 4)", () =
 		const res = await edit(alice, row._id.toHexString(), body({ content: "# Plan\n" }));
 		expect(await res.json()).toEqual({ saved: false, reason: "unchanged" });
 		expect(pulls).toEqual([]);
+	});
+
+	/** A copy of a file whose bytes are exactly `body` (the editors never see the bytes, only the text). */
+	async function keepBytes(path: string, body: Buffer) {
+		await putContentBlob(collections.blobStore, alice, body);
+		await registerVersion({
+			userId: alice,
+			scope: { kind: "agentSession", deviceId: device.toHexString(), sessionId: "s1" },
+			path,
+			provenance: {
+				kind: "machine",
+				deviceId: device.toHexString(),
+				sessionId: "s1",
+				workspaceId: "w1",
+				path,
+			},
+			version: {
+				sha256: createHash("sha256").update(body).digest("hex"),
+				size: body.length,
+				mime: "text/plain",
+				author: "agent",
+				at: new Date(),
+				revision: "r1",
+				shownRevision: "r1",
+				callId: "call_1",
+			},
+		});
+		return (await collections.fileRegistry.findOne({ userId: alice, path }))!;
+	}
+	const sha_ = (b: Buffer) => createHash("sha256").update(b).digest("hex");
+
+	it("refuses a file that is not UTF-8 (a Latin-1 csv), and writes nothing", async () => {
+		await pair(alice, writable);
+		world.caps = { fileTransfer: true, fileWrite: true };
+		const latin1 = Buffer.from("name,city\nJos\xe9,Z\xfcrich\n", "latin1");
+		const row = await keepBytes("data/people.csv", latin1);
+		acceptPull();
+		const res = await edit(alice, row._id.toHexString(), {
+			baseSha256: sha_(latin1),
+			content: "name,city\nJos\ufffd,Z\ufffdrich\nAda,Rome\n",
+			session: "s",
+		});
+		expect(res.status).toBe(422);
+		expect((await res.json()).reason).toBe("unsupported");
+		expect(pulls).toEqual([]);
+	});
+
+	/** The bytes the computer was asked to take: read back from the blob store by the digest it was told. */
+	async function pulled(): Promise<Buffer> {
+		const blob = await collections.blobStore.findOne("files", {
+			"metadata.cas.owner": alice.toHexString(),
+			"metadata.cas.sha256": pulls.at(-1)?.sha256,
+		});
+		const chunks: Buffer[] = [];
+		for await (const c of await collections.blobStore.open("files", blob!.id))
+			chunks.push(Buffer.from(c as Uint8Array));
+		return Buffer.concat(chunks);
+	}
+
+	it("keeps a UTF-8 byte order mark", async () => {
+		const base = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from("# Plan\n")]);
+		await pair(alice, writable);
+		world.caps = { fileTransfer: true, fileWrite: true };
+		const row = await keepBytes("notes/bom.md", base);
+		acceptPull();
+		const res = await edit(alice, row._id.toHexString(), {
+			baseSha256: sha_(base),
+			content: "# Plan\n\nMore\n",
+			session: "s",
+		});
+		expect(res.status).toBe(200);
+		expect(await pulled()).toEqual(
+			Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from("# Plan\n\nMore\n")])
+		);
+	});
+
+	it("writes a CRLF markdown with CRLF, and keeps a missing final newline missing", async () => {
+		const base = Buffer.from("# Plan\r\n\r\nText");
+		await pair(alice, writable);
+		world.caps = { fileTransfer: true, fileWrite: true };
+		const row = await keepBytes("notes/crlf.md", base);
+		acceptPull();
+		const res = await edit(alice, row._id.toHexString(), {
+			baseSha256: sha_(base),
+			content: "# Plan\n\nText more\n",
+			session: "s",
+		});
+		expect(res.status).toBe(200);
+		expect((await pulled()).toString()).toBe("# Plan\r\n\r\nText more");
+	});
+
+	it("writes a CRLF csv with CRLF and its final newline", async () => {
+		const base = Buffer.from("a,b\r\n1,2\r\n");
+		await pair(alice, writable);
+		world.caps = { fileTransfer: true, fileWrite: true };
+		const row = await keepBytes("data/crlf.csv", base);
+		acceptPull();
+		const res = await edit(alice, row._id.toHexString(), {
+			baseSha256: sha_(base),
+			content: "a,b\n1,3\n",
+			session: "s",
+		});
+		expect(res.status).toBe(200);
+		expect((await pulled()).toString()).toBe("a,b\r\n1,3\r\n");
+	});
+
+	it("is unchanged when only the file's own shape differs from the editor's text", async () => {
+		const base = Buffer.from("a,b\r\n1,2\r\n");
+		await pair(alice, writable);
+		world.caps = { fileTransfer: true, fileWrite: true };
+		const row = await keepBytes("data/same.csv", base);
+		acceptPull();
+		const res = await edit(alice, row._id.toHexString(), {
+			baseSha256: sha_(base),
+			content: "a,b\n1,2\n",
+			session: "s",
+		});
+		expect(await res.json()).toEqual({ saved: false, reason: "unchanged" });
+		expect(pulls).toEqual([]);
+	});
+
+	it("hands back the replaced version's copy and bytes: 200 saves of one session do not exhaust the caps", async () => {
+		const row = await ready_();
+		let base = sha("# Plan\n");
+		for (let i = 1; i <= 200; i++) {
+			acceptPull(`r${i + 1}`);
+			const content = `# Plan\n\nRound ${i}\n`;
+			const res = await edit(alice, row._id.toHexString(), body({ baseSha256: base, content }));
+			expect(res.status).toBe(200);
+			base = sha(content);
+		}
+		const usage = await collections.fileScopeUsage.findOne({});
+		// the agent's copy was counted by `keep` only through the registry, not the usage: one user copy stands
+		expect(usage).toMatchObject({ copies: 1 });
+		expect(usage!.bytes).toBe(Buffer.byteLength("# Plan\n\nRound 200\n"));
+	});
+
+	it("says it was saved on the computer but not recorded when the registry fails, and hands back the reservation", async () => {
+		const row = await ready_();
+		acceptPull("r2");
+		const spy = vi
+			.spyOn(collections.fileRegistry, "findOneAndUpdate")
+			.mockRejectedValueOnce(new Error("db down"));
+		const res = await edit(alice, row._id.toHexString(), body());
+		spy.mockRestore();
+		expect(res.status).toBe(500);
+		expect(await res.json()).toEqual({ saved: false, reason: "not_recorded", revision: "r2" });
+		expect(pulls).toHaveLength(1);
+		expect((await collections.fileRegistry.findOne({ _id: row._id }))?.versions).toHaveLength(1);
+		expect(await collections.fileScopeUsage.findOne({})).toMatchObject({ copies: 0, bytes: 0 });
+	});
+
+	it("audits a save as the explorer's: files.write, and files.write.refused for a closed gate", async () => {
+		const row = await ready_();
+		acceptPull("r2");
+		await edit(alice, row._id.toHexString(), body());
+		await collections.codeDevices.updateOne({}, { $set: { "policy.fileWrite": "denied" } });
+		await edit(alice, row._id.toHexString(), body({ content: "x\n" }));
+		const rows = await collections.codeAudit.find({}).sort({ _id: 1 }).toArray();
+		expect(rows.map((r) => [r.action, r.outcome])).toEqual([
+			["files.write", "ok"],
+			["files.write.refused", undefined],
+		]);
+		expect(rows[0]).toMatchObject({ path: "notes/plan.md", workspaceId: "w1" });
+		expect(rows[0].bytes).toBeGreaterThan(0);
 	});
 
 	const me = { _id: alice, name: "Alice", username: "alice" };

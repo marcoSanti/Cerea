@@ -1501,6 +1501,8 @@
 	"code.present.edit.cap": "This session cannot keep more copies, so your changes were not saved.",
 	"code.present.edit.unsupported": "This file cannot be saved to the computer.",
 	"code.present.edit.failed": "Your changes could not be saved to the computer. Try again.",
+	"code.present.edit.not_recorded": "Your changes were saved on the computer, but Cerea could not record them. Show the current file to see what is there.",
+	"code.present.edit.csv_note": "This file cannot be edited here, because saving would rewrite parts of it that you did not change.",
 	"chat.artifact.card.unmatched": "This change couldn't be matched to a file",
 	"chat.artifact.card.updated": "Updated",
 	"chat.artifact.card.you_edited": "You edited · v{version}",

@@ -93,7 +93,16 @@ export async function pruneAgentArtifact(
 
 /** Why an edit was not written back to the computer (ADR 0150 item 4). */
 export type EditFailure =
-	"conflict" | "offline" | "disabled" | "secret" | "too_large" | "cap" | "unsupported" | "failed";
+	| "conflict"
+	| "offline"
+	| "disabled"
+	| "secret"
+	| "too_large"
+	| "cap"
+	| "unsupported"
+	| "failed"
+	/** The computer has the edit, Cerea did not record it: the way on is the file as it is there. */
+	| "not_recorded";
 
 export type SaveEditAnswer =
 	| { saved: true; artifact: AgentArtifact }
@@ -108,13 +117,15 @@ const FAILURES: readonly string[] = [
 	"too_large",
 	"cap",
 	"unsupported",
+	"not_recorded",
 ];
 
 /**
  * Write the user's edit of a copy back to the computer, as a `user` version. `baseSha256` is the
- * version edited (the newest): the server guards the write with its revision, so a file that
- * changed on the computer is a `conflict` and is never overwritten. `session` names one editing
- * session: its saves are one version.
+ * version the editing session started from (the newest then, and for its later saves the one the
+ * last save made): the server guards the write with its revision, so a file that changed on the
+ * computer, or a copy that arrived since, is a `conflict` and is never overwritten. `session` names
+ * one editing session: its saves are one version.
  */
 export async function saveAgentEdit(
 	artifactId: string,

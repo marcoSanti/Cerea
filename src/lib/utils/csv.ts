@@ -155,3 +155,20 @@ export function serializeCsv(header: string[], rows: string[][]): string {
 	const line = (cells: string[]) => cells.map(field).join(",");
 	return [line(header), ...rows.map(line)].join("\n") + "\n";
 }
+
+/**
+ * Whether the grid can edit this file without changing what it does not touch: the text, gridded
+ * and written out again, must be the text (up to CRLF against LF and the last line break; the
+ * writer of an edit puts both back as the file had them). The grid writes one way (commas, quotes
+ * only where needed, every row as wide as the header), so a file that is written another way
+ * (semicolons or tabs, ragged rows, spaces around a comma, blank lines) would be rewritten on
+ * save, and is edited in a text editor instead.
+ */
+export function csvRoundTrips(text: string): boolean {
+	const table = parseCsvTable(text);
+	if (!table) return false;
+	// One column holding the separator of another dialect: the file is semicolon or tab separated.
+	if (table.header.length === 1 && /[;\t|]/.test(table.header[0] ?? "")) return false;
+	const plain = (s: string) => s.replace(/\r\n/g, "\n").replace(/\n$/, "");
+	return plain(serializeCsv(table.header, table.rows)) === plain(text);
+}

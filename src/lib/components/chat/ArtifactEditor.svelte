@@ -98,6 +98,10 @@
 											: ""
 	);
 	const isDirty = () => !!editor && editor.getMarkdown() !== baseline;
+	/** Words typed and not saved: the panel asks before it switches away from them. */
+	export function hasUnsaved(): boolean {
+		return isDirty() && !locked;
+	}
 	let beatTimer: ReturnType<typeof setInterval> | undefined;
 
 	async function post(body: Record<string, unknown>, keepalive = false) {

@@ -192,6 +192,20 @@
 		if (!locked) lockedNote = false;
 	});
 
+	/** Cells typed and not saved: the panel asks before it switches away from them. */
+	export function hasUnsaved(): boolean {
+		return dirty;
+	}
+
+	// Unsaved cells of a file on the user's computer are never written behind their back, so the
+	// page asks before it unloads with them (the markdown editor does the same).
+	$effect(() => {
+		if (saveOnLeave || !dirty) return;
+		const guard = (event: BeforeUnloadEvent) => event.preventDefault();
+		window.addEventListener("beforeunload", guard);
+		return () => window.removeEventListener("beforeunload", guard);
+	});
+
 	// Leaving with unsaved cells (another document, the pane closed) saves them as the session's version
 	onDestroy(() => {
 		if (saveOnLeave && editing && dirty && onsave) void onsave(draftCsv, session).catch(() => {});

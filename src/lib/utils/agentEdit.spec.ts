@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { agentEditKindFor } from "./agentEdit.ts";
+import { agentEditCheck, agentEditKindFor } from "./agentEdit.ts";
 import { fileSaveBlock } from "./codeFiles.ts";
 import type { AgentArtifact } from "./agentArtifactsApi.ts";
 
@@ -26,13 +26,26 @@ const ask = (over: Partial<Parameters<typeof agentEditKindFor>[0]> = {}) =>
 		copy: copy("notes.md"),
 		listed: 1,
 		writable: true,
+		text: { text: "# Plan\n" },
+		...over,
+	});
+const askTable = (text: string | undefined, over: Record<string, unknown> = {}) =>
+	agentEditCheck({
+		path: "data/t.csv",
+		versionNumber: 1,
+		copy: copy("data/t.csv"),
+		listed: 1,
+		writable: true,
+		text: text === undefined ? undefined : { text },
 		...over,
 	});
 
 describe("when Edit is offered for a file an agent showed (ADR 0150 item 4)", () => {
 	it("offers the kinds the chat edits by hand: a document and a table, by the path", () => {
 		expect(ask()).toBe("markdown");
-		expect(ask({ path: "data/t.csv", copy: copy("data/t.csv") })).toBe("csv");
+		expect(
+			ask({ path: "data/t.csv", copy: copy("data/t.csv"), text: { text: "a,b\n1,2\n" } })
+		).toBe("csv");
 		expect(ask({ path: "page.html", copy: copy("page.html") })).toBeNull();
 		expect(ask({ path: "main.py", copy: copy("main.py") })).toBeNull();
 		expect(ask({ path: "deck.pptx", copy: copy("deck.pptx") })).toBeNull();
@@ -72,5 +85,38 @@ describe("when Edit is offered for a file an agent showed (ADR 0150 item 4)", ()
 	it("offers the user's own newest version for another edit", () => {
 		const mine = copy("notes.md", version(), version({ author: "user", revision: "r2" }));
 		expect(ask({ copy: mine, versionNumber: 2, listed: 2 })).toBe("markdown");
+	});
+
+	it("is not offered before the copy's text is read, or for a text that is not valid UTF-8", () => {
+		expect(ask({ text: undefined })).toBeNull();
+		expect(ask({ text: { text: "Jos\ufffd", lossy: true } })).toBeNull();
+		expect(ask({ text: { text: "", failed: true } })).toBeNull();
+	});
+});
+
+describe("a table is edited only when the grid writes it back unchanged", () => {
+	it("offers a plain comma file, with CRLF or without a last newline", () => {
+		expect(askTable("a,b\n1,2\n").kind).toBe("csv");
+		expect(askTable("a,b\r\n1,2\r\n").kind).toBe("csv");
+		expect(askTable("a,b\n1,2").kind).toBe("csv");
+		expect(askTable('a,b\n"x, y","say ""hi"""\n').kind).toBe("csv");
+	});
+
+	it("offers nothing, and says why, for a semicolon file, ragged rows or padded cells", () => {
+		for (const text of [
+			"a;b\n1;2\n",
+			"a;b\n1,5;2\n",
+			"a\tb\n1\t2\n",
+			"a,b\n1\n",
+			"a,b\n1,2,3\n",
+			"a, b\n1, 2\n",
+			"a,b\n\n1,2\n",
+		])
+			expect(askTable(text), JSON.stringify(text)).toEqual({ kind: null, note: "csv" });
+	});
+
+	it("says nothing about a table that is not offered for another reason", () => {
+		expect(askTable("a;b\n", { writable: false })).toEqual({ kind: null, note: null });
+		expect(askTable(undefined)).toEqual({ kind: null, note: null });
 	});
 });

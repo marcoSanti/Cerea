@@ -1043,6 +1043,8 @@ describe("editing a copy and writing it back to the computer (ADR 0150 item 4)",
 			"conflict"
 		);
 		await expect.element(screen.getByTestId("table-edit-done")).toBeVisible();
+		// dropping the draft is asked first
+		vi.spyOn(window, "confirm").mockReturnValue(true);
 		await press(screen.getByTestId("agent-edit-reload"));
 		await expect.element(screen.getByText("nuts")).toBeVisible();
 		expect(cerea.edits).toHaveLength(1);

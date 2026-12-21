@@ -1514,6 +1514,8 @@
 	"code.present.edit.cap": "Questa sessione non può conservare altre copie, quindi le tue modifiche non sono state salvate.",
 	"code.present.edit.unsupported": "Questo file non può essere salvato sul computer.",
 	"code.present.edit.failed": "Non è stato possibile salvare le tue modifiche sul computer. Riprova.",
+	"code.present.edit.not_recorded": "Le modifiche sono state salvate sul computer, ma Cerea non è riuscita a registrarle. Mostra il file attuale per vedere cosa c'è.",
+	"code.present.edit.csv_note": "Questo file non può essere modificato qui: salvando verrebbero riscritte parti che non hai toccato.",
 	"chat.artifact.card.unmatched": "Questa modifica non è stata associata a nessun file",
 	"chat.artifact.card.updated": "Aggiornato",
 	"chat.artifact.card.you_edited": "Hai modificato · v{version}",

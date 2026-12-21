@@ -122,7 +122,8 @@
 		buildPresentedRegistry,
 	} from "#lib/utils/presentedArtifacts.ts";
 	import { agentVersionUrl } from "#lib/utils/agentArtifactsApi.ts";
-	import { agentEditKindFor, type AgentEditHooks } from "#lib/utils/agentEdit.ts";
+	import { agentEditCheck, AgentEditRefused, type AgentEditHooks } from "#lib/utils/agentEdit.ts";
+	import { copyKey } from "#lib/utils/presentedArtifacts.ts";
 	import { PresentedFilesStore } from "#lib/utils/presentedFiles.svelte.ts";
 	import SidePane from "#lib/components/chat/SidePane.svelte";
 	import AgentHeaderRow, { type PaneId, type PaneItem } from "./AgentHeaderRow.svelte";
@@ -412,20 +413,32 @@
 	 * and only when no later "current file" follows it (that one has no copy to guard the write).
 	 * With the computer offline Edit is still there: saving is refused with a plain message.
 	 */
+	const pathOf = (identifier: string) =>
+		identifier.startsWith("show:") ? identifier.slice(5) : identifier;
+	const editCheck = (identifier: string, versionNumber: number) => {
+		const path = pathOf(identifier);
+		const copy = presentedStore?.copies[path];
+		const sha = copy?.versions[versionNumber - 1]?.sha256;
+		return agentEditCheck({
+			path,
+			versionNumber,
+			copy,
+			listed: presentedRegistry.artifacts.get(identifier)?.versions.length ?? 0,
+			writable: filesOffered && !filesVetoed && fileSaveBlocked === null,
+			text: copy && sha ? presentedStore?.texts[copyKey(copy.id, sha)] : undefined,
+		});
+	};
 	const presentedEdit: AgentEditHooks = {
-		canEdit(identifier, versionNumber) {
-			const path = identifier.startsWith("show:") ? identifier.slice(5) : identifier;
-			return agentEditKindFor({
-				path,
-				versionNumber,
-				copy: presentedStore?.copies[path],
-				listed: presentedRegistry.artifacts.get(identifier)?.versions.length ?? 0,
-				writable: filesOffered && !filesVetoed && fileSaveBlocked === null,
-			});
+		canEdit: (identifier, versionNumber) => editCheck(identifier, versionNumber).kind,
+		editNote: (identifier, versionNumber) => editCheck(identifier, versionNumber).note,
+		baseSha(identifier, versionNumber) {
+			return (
+				presentedStore?.copies[pathOf(identifier)]?.versions[versionNumber - 1]?.sha256 ?? null
+			);
 		},
-		async save(identifier, content, session) {
-			const path = identifier.startsWith("show:") ? identifier.slice(5) : identifier;
-			await presentedStore?.saveEdit(path, content, session);
+		async save(identifier, content, session, baseSha256) {
+			if (!presentedStore) throw new AgentEditRefused("failed");
+			return presentedStore.saveEdit(pathOf(identifier), content, session, baseSha256);
 		},
 		async reload(identifier) {
 			const shown = [...shownFiles].reverse().find((p) => `show:${p.path}` === identifier);

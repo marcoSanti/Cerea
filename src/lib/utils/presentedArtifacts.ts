@@ -49,6 +49,8 @@ export interface PresentedCopyText {
 	notLoaded?: NotLoaded[];
 	/** The text could not be read back: the version opens empty rather than loading for ever. */
 	failed?: boolean;
+	/** The bytes are not valid UTF-8: the text is a lossy reading, and must never be written back. */
+	lossy?: boolean;
 }
 
 /** The key of a copied version's text: the artifact and the bytes. */

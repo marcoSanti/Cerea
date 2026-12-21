@@ -50,7 +50,10 @@ function shown(
 function hooks(over: Partial<AgentEditHooks> = {}): AgentEditHooks {
 	return {
 		canEdit: () => "csv",
-		save: vi.fn(async () => undefined),
+		editNote: () => null,
+		baseSha: () => "sha-v1",
+		// the digest the next save of the session is based on: the one the write made
+		save: vi.fn(async () => "sha-saved"),
 		reload: vi.fn(async () => undefined),
 		...over,
 	};
@@ -128,7 +131,10 @@ describe("Edit on a file an agent showed", () => {
 		expect(banner.element().textContent).toContain("changed on the computer");
 		// the edit stays open with what the user typed: nothing was overwritten, nothing is lost
 		await expect.element(screen.getByTestId("table-edit-done")).toBeVisible();
+		// dropping the draft is asked first; the user says yes
+		const ask = vi.spyOn(window, "confirm").mockReturnValue(true);
 		await screen.getByTestId("agent-edit-reload").click();
+		expect(ask).toHaveBeenCalledTimes(1);
 		await vi.waitFor(() => expect(agent.reload).toHaveBeenCalledWith("show:notes"));
 		await vi.waitFor(() => expect(screen.getByTestId("agent-edit-failed").query()).toBeNull());
 	});
@@ -187,5 +193,127 @@ describe("Edit on a file an agent showed", () => {
 			streaming: undefined,
 		});
 		await expect.element(screen.getByTestId("version-author")).toHaveTextContent("Your edits");
+	});
+
+	it("guards every save by the copy the editor opened on: a newer copy is a conflict, nothing is written", async () => {
+		// the copy that is newest changes while the user types (the agent showed the file again)
+		let newest = "sha-v1";
+		const written: string[] = [];
+		const agent = hooks({
+			baseSha: () => newest,
+			save: vi.fn(async (_id, _content, _session, base) => {
+				if (base !== newest) throw new AgentEditRefused("conflict");
+				written.push(base);
+				return "sha-saved";
+			}),
+		});
+		const screen = await mount(shown("table", "a,b\n1,2\n"), agent);
+		await screen.getByTestId("table-edit").click();
+		newest = "sha-v2";
+		await screen.getByRole("textbox").nth(2).fill("9");
+		await screen.getByTestId("table-edit-done").click();
+		await vi.waitFor(() => expect(agent.save).toHaveBeenCalledTimes(1));
+		expect(vi.mocked(agent.save).mock.calls[0][3]).toBe("sha-v1");
+		const banner = screen.getByTestId("agent-edit-failed");
+		await expect.element(banner).toBeVisible();
+		expect(banner.element().getAttribute("data-reason")).toBe("conflict");
+		expect(written).toEqual([]);
+		// the draft is still there
+		await expect.element(screen.getByTestId("table-edit-done")).toBeVisible();
+	});
+
+	it("explains a table the grid cannot write back unchanged, and offers no Edit", async () => {
+		const screen = await mount(
+			shown("table", "a;b\n1;2\n"),
+			hooks({ canEdit: () => null, editNote: () => "csv" })
+		);
+		await expect.element(screen.getByTestId("agent-edit-note")).toBeVisible();
+		expect(screen.getByTestId("table-edit").query()).toBeNull();
+	});
+
+	it("says a save that landed on the computer but was not recorded, and offers the current file", async () => {
+		const agent = hooks({
+			save: vi.fn(async () => {
+				throw new AgentEditRefused("not_recorded");
+			}),
+		});
+		const screen = await mount(shown("table", "a,b\n1,2\n"), agent);
+		await screen.getByTestId("table-edit").click();
+		await screen.getByRole("textbox").nth(2).fill("9");
+		await screen.getByTestId("table-edit-done").click();
+		const banner = screen.getByTestId("agent-edit-failed");
+		await expect.element(banner).toBeVisible();
+		expect(banner.element().getAttribute("data-reason")).toBe("not_recorded");
+		expect(banner.element().textContent).toContain("could not record");
+		await expect.element(screen.getByTestId("agent-edit-reload")).toBeVisible();
+	});
+
+	describe("unsaved changes are never dropped without asking", () => {
+		async function dirtyGrid(agent = hooks()) {
+			const screen = await mount(shown("table", "a,b\n1,2\n"), agent);
+			await screen.getByTestId("table-edit").click();
+			await screen.getByRole("textbox").nth(2).fill("9");
+			return screen;
+		}
+
+		it("asks before another artifact is shown, and stays on the file when the answer is no", async () => {
+			const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
+			await dirtyGrid();
+			sidePane.openArtifact("show:other");
+			expect(ask).toHaveBeenCalledTimes(1);
+			expect(sidePane.identifier).toBe("show:notes");
+			ask.mockReturnValue(true);
+			sidePane.openArtifact("show:other");
+			expect(sidePane.identifier).toBe("show:other");
+		});
+
+		it("asks before the pane is closed, and does not ask when nothing was typed", async () => {
+			const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
+			const screen = await mount(shown("table", "a,b\n1,2\n"), hooks());
+			await screen.getByTestId("table-edit").click();
+			sidePane.close();
+			expect(ask).not.toHaveBeenCalled();
+			expect(sidePane.open).toBe(false);
+		});
+
+		it("does not let the pane's own auto-open switch away from an editor with changes", async () => {
+			const ask = vi.spyOn(window, "confirm").mockReturnValue(true);
+			await dirtyGrid();
+			sidePane.maybeAutoOpen("show:new", 1);
+			expect(sidePane.identifier).toBe("show:notes");
+			expect(ask).not.toHaveBeenCalled();
+		});
+
+		it("asks before 'Show current file' drops the draft", async () => {
+			const agent = hooks({
+				save: vi.fn(async () => {
+					throw new AgentEditRefused("conflict");
+				}),
+			});
+			const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
+			const screen = await dirtyGrid(agent);
+			await screen.getByTestId("table-edit-done").click();
+			await screen.getByTestId("agent-edit-reload").click();
+			expect(ask).toHaveBeenCalledTimes(1);
+			expect(agent.reload).not.toHaveBeenCalled();
+			ask.mockReturnValue(true);
+			await screen.getByTestId("agent-edit-reload").click();
+			await vi.waitFor(() => expect(agent.reload).toHaveBeenCalledWith("show:notes"));
+		});
+
+		it("makes the page ask before it unloads with unsaved cells", async () => {
+			await dirtyGrid();
+			const event = new Event("beforeunload", { cancelable: true });
+			window.dispatchEvent(event);
+			expect(event.defaultPrevented).toBe(true);
+		});
+
+		it("does not make the page ask when nothing was changed", async () => {
+			const screen = await mount(shown("table", "a,b\n1,2\n"), hooks());
+			await screen.getByTestId("table-edit").click();
+			const event = new Event("beforeunload", { cancelable: true });
+			window.dispatchEvent(event);
+			expect(event.defaultPrevented).toBe(false);
+		});
 	});
 });

@@ -11,7 +11,7 @@ import { createHash } from "node:crypto";
 import type { ObjectId } from "mongodb";
 
 import { collections } from "#lib/server/database.ts";
-import { putContentBlob } from "#lib/server/blobs/contentAddressed.ts";
+import { CAS_BUCKET, findContentBlob, putContentBlob } from "#lib/server/blobs/contentAddressed.ts";
 import { logger } from "#lib/server/logger.ts";
 import { OpError } from "#lib/types/machineProtocol.ts";
 import type { HistoryPage, Part, SyncResult } from "#lib/types/machineProtocol.ts";
@@ -391,7 +391,12 @@ export type EditRefusal =
 	/** The file is no longer at the revision the edit started from, or a newer version exists. */
 	| "conflict"
 	/** The computer refused or failed for another reason. */
-	| "failed";
+	| "failed"
+	/**
+	 * The computer took the write, but Cerea could not record the version: the file on the computer
+	 * is the edit, the registry does not know it. `revision` is what the computer now holds.
+	 */
+	| "not_recorded";
 
 export type SaveEditOutcome =
 	| { saved: true; file: RegisteredFile; version: FileVersion }
@@ -407,6 +412,56 @@ export interface SaveEditInput {
 	content: string;
 	/** One editing session of the browser: its saves are one `user` version, as in the chat. */
 	session: string;
+}
+
+/** What a text file's bytes say about how it is written, so an edit of it is written the same way. */
+export interface TextShape {
+	/** Starts with a UTF-8 byte order mark. */
+	bom: boolean;
+	/** `crlf` or `lf` throughout; `other` is mixed or has bare CRs: the text is then written as given. */
+	eol: "lf" | "crlf" | "other";
+	/** The text ends with a line break (an empty file says nothing: its edit is written as given). */
+	finalNewline: boolean | null;
+}
+
+/** The shape of a file: its bytes (for the byte order mark) and its text, strictly decoded. */
+export function textShapeOf(bytes: Uint8Array, text: string): TextShape {
+	const bom = bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
+	const bareCr = /\r(?!\n)/.test(text);
+	const crlf = /\r\n/.test(text);
+	const bareLf = /(^|[^\r])\n/.test(text);
+	const eol = bareCr || (crlf && bareLf) ? "other" : crlf ? "crlf" : "lf";
+	return { bom, eol, finalNewline: text.length === 0 ? null : text.endsWith("\n") };
+}
+
+/**
+ * The edited text, written the way the file it replaces was: the same line ending, the same
+ * trailing newline (or none) and the same byte order mark. The editors work on plain text with
+ * LF endings and their own habits about the last line; the file keeps its own.
+ */
+export function applyTextShape(content: string, shape: TextShape): Buffer {
+	let text = content.startsWith("\uFEFF") ? content.slice(1) : content;
+	if (shape.eol !== "other") text = text.replace(/\r\n/g, "\n");
+	if (shape.eol !== "other" && shape.finalNewline !== null && text.length > 0) {
+		const ends = text.endsWith("\n");
+		if (shape.finalNewline && !ends) text += "\n";
+		else if (!shape.finalNewline && ends) text = text.replace(/\n+$/, "");
+	}
+	if (shape.eol === "crlf") text = text.replace(/\n/g, "\r\n");
+	return Buffer.concat([
+		shape.bom ? Buffer.from([0xef, 0xbb, 0xbf]) : Buffer.alloc(0),
+		Buffer.from(text, "utf8"),
+	]);
+}
+
+/** A stored copy's bytes, when it is small enough to be an edited text. */
+async function readCopyBytes(userId: ObjectId, sha256: string): Promise<Buffer | null> {
+	const blob = await findContentBlob(collections.blobStore, userId, sha256);
+	if (!blob || blob.length > AGENT_COPY_TEXT_MAX) return null;
+	const chunks: Buffer[] = [];
+	const stream = await collections.blobStore.open(CAS_BUCKET, blob.id);
+	for await (const chunk of stream) chunks.push(Buffer.from(chunk as Uint8Array));
+	return Buffer.concat(chunks);
 }
 
 /** The turn a user version carries: one version per editing session (ADR 0135's rule, as the chat's). */
@@ -442,11 +497,22 @@ export async function saveAgentEdit(
 		return refuse("unsupported");
 	// First line; galopin refuses a secret path again (PROTOCOL §9.7).
 	if (isSecretPath(file.path)) return refuse("secret");
-	const bytes = Buffer.from(input.content, "utf8");
-	if (bytes.length > AGENT_COPY_TEXT_MAX) return refuse("too_large");
 	// Only the newest version is edited: a newer one means the file moved on under this edit.
 	if (file.versions.at(-1)?.sha256 !== base.sha256) return refuse("conflict");
 	if (!base.revision) return refuse("unsupported");
+	// The edit is written the way the file is: its encoding, line ending, last line and byte order
+	// mark. A file that is not UTF-8 is never rewritten (the browser read it as something else).
+	if (base.size > AGENT_COPY_TEXT_MAX) return refuse("unsupported");
+	const baseBytes = await readCopyBytes(input.userId, base.sha256);
+	if (!baseBytes) return refuse("not_found");
+	let baseText: string;
+	try {
+		baseText = new TextDecoder("utf-8", { fatal: true }).decode(baseBytes);
+	} catch {
+		return refuse("unsupported");
+	}
+	const bytes = applyTextShape(input.content, textShapeOf(baseBytes, baseText));
+	if (bytes.length > AGENT_COPY_TEXT_MAX) return refuse("too_large");
 	const sha256 = createHash("sha256").update(bytes).digest("hex");
 	if (sha256 === base.sha256) return { saved: false, reason: "unchanged" };
 
@@ -502,24 +568,45 @@ export async function saveAgentEdit(
 		logger.warn({ code: err.code }, "agent_edit_write_failed");
 		return refuse("failed");
 	}
-	const { file: registered, added } = await registerVersion({
-		userId: input.userId,
-		scope: file.scope,
-		path: file.path,
-		provenance: file.provenance,
-		version: {
-			sha256,
-			size: bytes.length,
-			mime,
-			author: "user",
-			turn: editTurn(input.session),
-			at: new Date(),
-			...(answer.entry.revision ? { revision: answer.entry.revision } : {}),
-		},
-		replaceSameTurn: true,
-	});
+	// The session's own earlier version, which this one replaces (registerVersion's same-turn rule).
+	const replaces = base.author === "user" && base.turn === editTurn(input.session);
+	let registeredAs: Awaited<ReturnType<typeof registerVersion>>;
+	try {
+		registeredAs = await registerVersion({
+			userId: input.userId,
+			scope: file.scope,
+			path: file.path,
+			provenance: file.provenance,
+			version: {
+				sha256,
+				size: bytes.length,
+				mime,
+				author: "user",
+				turn: editTurn(input.session),
+				at: new Date(),
+				...(answer.entry.revision ? { revision: answer.entry.revision } : {}),
+			},
+			replaceSameTurn: true,
+		});
+	} catch (err) {
+		// The computer has the edit and the registry does not: say so, never "saved".
+		logger.error(
+			{ err: String(err), revision: answer.entry.revision ?? null },
+			"agent_edit_registered_failed"
+		);
+		await releaseScopeUsage(input.userId, file.scope, { copies: 1, bytes: bytes.length }).catch(
+			() => undefined
+		);
+		return refuse("not_recorded", answer.entry.revision ?? null);
+	}
+	const { file: registered, added } = registeredAs;
 	if (!added)
 		await releaseScopeUsage(input.userId, file.scope, { copies: 1, bytes: bytes.length }).catch(
+			() => undefined
+		);
+	else if (replaces && !registered.versions.some((v) => v.sha256 === base.sha256))
+		// The version this one replaced is gone: its copy and bytes are no longer kept.
+		await releaseScopeUsage(input.userId, file.scope, { copies: 1, bytes: base.size }).catch(
 			() => undefined
 		);
 	const version = registered.versions.find((v) => v.sha256 === sha256);

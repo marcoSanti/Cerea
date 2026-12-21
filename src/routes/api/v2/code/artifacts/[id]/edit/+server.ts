@@ -10,7 +10,10 @@
  * a refusal with its status: 409 `conflict` (the file changed on the computer, or a newer version
  * exists: never overwritten; `revision` is what is there now), 503 `offline` (the computer is not
  * connected: nothing is queued), 403 `disabled` (writing files is off here), 403 `secret`,
- * 413 `too_large`, 409 `cap`, 422 `unsupported`, 502 `failed`.
+ * 413 `too_large`, 409 `cap`, 422 `unsupported` (also a file that is not UTF-8), 502 `failed`, and
+ * 500 `not_recorded` (the computer has the edit, Cerea could not record it: `revision` is what the
+ * computer holds). Audited as the explorer's saves are: `files.write` (outcome `ok` or the
+ * refusal) and `files.write.refused` for a gate that is closed; never the content.
  */
 import { error, json } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
@@ -48,6 +51,7 @@ const STATUS: Record<EditRefusal, number> = {
 	offline: 503,
 	conflict: 409,
 	failed: 502,
+	not_recorded: 500,
 };
 
 export const POST: RequestHandler = async (event) => {
@@ -69,11 +73,12 @@ export const POST: RequestHandler = async (event) => {
 	const deviceId = file.scope.deviceId;
 	// The caller's own paired machine, the one the file was copied from.
 	const device = await getPairedDevice(locals, deviceId);
+	const workspaceId = file.provenance.kind === "machine" ? file.provenance.workspaceId : "";
 	const audit = (outcome: string, bytes?: number) =>
 		recordCodeAudit(event, {
-			action: "files.edit",
+			action: "files.write",
 			deviceId,
-			workspaceId: file.provenance.kind === "machine" ? file.provenance.workspaceId : "",
+			workspaceId,
 			path: file.path,
 			outcome,
 			...(bytes !== undefined ? { bytes } : {}),
@@ -86,7 +91,7 @@ export const POST: RequestHandler = async (event) => {
 		device.policy?.files === "off" ||
 		fileSaveBlock(true, device) !== null
 	) {
-		await audit("disabled");
+		await recordCodeAudit(event, { action: "files.write.refused", deviceId, workspaceId });
 		return json({ saved: false, reason: "disabled" satisfies EditRefusal }, { status: 403 });
 	}
 	const outcome = await saveAgentEdit(new MachineLink(deviceId), {
