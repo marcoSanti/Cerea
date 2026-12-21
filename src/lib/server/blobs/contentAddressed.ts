@@ -45,8 +45,20 @@ export class ContentHashMismatchError extends Error {
 
 export const SHA256_HEX = /^[0-9a-f]{64}$/;
 
-export function contentFilename(owner: ObjectId, sha256: string): string {
-	return `${owner.toHexString()}-${sha256}`;
+/**
+ * The owner as the blobs store it: the hex of a Cerea user `_id`, or a person key (ADR 0161) as it
+ * is, a string. The two never collide (a hex `_id` is 24 characters, and a person key is the
+ * gateway's UUID), and a no-gateway install keeps the hex as its person key, so one form serves
+ * before and after the retype.
+ */
+export type ContentOwner = ObjectId | string;
+
+export function ownerKey(owner: ContentOwner): string {
+	return typeof owner === "string" ? owner : owner.toHexString();
+}
+
+export function contentFilename(owner: ContentOwner, sha256: string): string {
+	return `${ownerKey(owner)}-${sha256}`;
 }
 
 function isDuplicateKey(err: unknown): boolean {
@@ -76,11 +88,11 @@ export interface PutContentOptions {
 /** The blob this owner holds for these bytes, or null. */
 export function findContentBlob(
 	store: BlobStore,
-	owner: ObjectId,
+	owner: ContentOwner,
 	sha256: string
 ): Promise<BlobInfo | null> {
 	return store.findOne(CAS_BUCKET, {
-		"metadata.cas.owner": owner.toHexString(),
+		"metadata.cas.owner": ownerKey(owner),
 		"metadata.cas.sha256": sha256,
 	});
 }
@@ -92,7 +104,7 @@ export function findContentBlob(
  */
 export async function putContentBlob(
 	store: BlobStore,
-	owner: ObjectId,
+	owner: ContentOwner,
 	body: Readable | Uint8Array,
 	options: PutContentOptions = {}
 ): Promise<StoredContent> {
@@ -121,7 +133,7 @@ export async function putContentBlob(
 				id,
 				filename: `pending-${id.toHexString()}`,
 				...(options.contentType ? { contentType: options.contentType } : {}),
-				metadata: { pending: true, casPending: owner.toHexString() },
+				metadata: { pending: true, casPending: ownerKey(owner) },
 			},
 			tap
 		);
@@ -146,7 +158,7 @@ export async function putContentBlob(
 				{
 					$set: {
 						filename: contentFilename(owner, sha256),
-						"metadata.cas": { owner: owner.toHexString(), sha256 },
+						"metadata.cas": { owner: ownerKey(owner), sha256 },
 					},
 					$unset: { "metadata.pending": "", "metadata.casPending": "" },
 				}
@@ -189,13 +201,13 @@ export async function putContentBlob(
  */
 export async function touchContentBlob(
 	store: BlobStore,
-	owner: ObjectId,
+	owner: ContentOwner,
 	sha256: string,
 	now = new Date()
 ): Promise<boolean> {
 	const changed = await store.update(
 		CAS_BUCKET,
-		{ "metadata.cas.owner": owner.toHexString(), "metadata.cas.sha256": sha256 },
+		{ "metadata.cas.owner": ownerKey(owner), "metadata.cas.sha256": sha256 },
 		{ $set: { "metadata.cas.touchedAt": now }, $inc: { "metadata.cas.touches": 1 } }
 	);
 	return changed > 0;
@@ -231,7 +243,7 @@ export async function deleteContentBlobIfIdle(
 /** Delete an owner's blob for a digest, unless it was touched since `idleSince` (when given). A blob already gone counts as deleted. */
 export async function deleteContentBlob(
 	store: BlobStore,
-	owner: ObjectId,
+	owner: ContentOwner,
 	sha256: string,
 	idleSince?: Date
 ): Promise<boolean> {
@@ -243,18 +255,18 @@ export async function deleteContentBlob(
 }
 
 /** Every digest an owner holds a blob for. */
-export async function listContentDigests(store: BlobStore, owner: ObjectId): Promise<string[]> {
-	const rows = await store.find(CAS_BUCKET, { "metadata.cas.owner": owner.toHexString() });
+export async function listContentDigests(store: BlobStore, owner: ContentOwner): Promise<string[]> {
+	const rows = await store.find(CAS_BUCKET, { "metadata.cas.owner": ownerKey(owner) });
 	return rows.map((row) => (row.metadata.cas as { sha256: string }).sha256);
 }
 
 /** Erasure: every content-addressed blob an owner holds, bytes and rows. Returns how many. */
-export async function eraseContentBlobs(store: BlobStore, owner: ObjectId): Promise<number> {
+export async function eraseContentBlobs(store: BlobStore, owner: ContentOwner): Promise<number> {
 	const rows = await store.find(CAS_BUCKET, {
 		$or: [
-			{ "metadata.cas.owner": owner.toHexString() },
-			{ "metadata.casPending": owner.toHexString() },
-			{ "metadata.casDeleting.owner": owner.toHexString() },
+			{ "metadata.cas.owner": ownerKey(owner) },
+			{ "metadata.casPending": ownerKey(owner) },
+			{ "metadata.casDeleting.owner": ownerKey(owner) },
 		],
 	});
 	const { deleted } = await store.deleteMany(
@@ -264,46 +276,53 @@ export async function eraseContentBlobs(store: BlobStore, owner: ObjectId): Prom
 	return deleted;
 }
 
-export async function countContentBlobs(store: BlobStore, owner: ObjectId): Promise<number> {
+export async function countContentBlobs(store: BlobStore, owner: ContentOwner): Promise<number> {
 	return store.count(CAS_BUCKET, {
 		$or: [
-			{ "metadata.cas.owner": owner.toHexString() },
-			{ "metadata.casPending": owner.toHexString() },
-			{ "metadata.casDeleting.owner": owner.toHexString() },
+			{ "metadata.cas.owner": ownerKey(owner) },
+			{ "metadata.casPending": ownerKey(owner) },
+			{ "metadata.casDeleting.owner": ownerKey(owner) },
 		],
 	});
 }
 
 /**
- * Merge: move the stray's blobs onto the target. A blob whose digest the target already holds is
- * deleted (the target keeps its own, the registry names blobs by owner and digest, so no
- * reference needs repointing). Returns how many blobs moved.
+ * Move every blob `from` holds onto `to` (owner keys as stored): the file name and `metadata.cas.owner`
+ * change, everything else (the digest, `touchedAt`) stays. A blob whose digest `to` already holds is
+ * deleted: the owner keeps their own copy, and the registry names blobs by owner and digest, so no
+ * reference needs repointing. Shared by the merge and the person-key re-key.
  */
-export async function mergeContentBlobs(
+export async function moveContentBlobs(
 	store: BlobStore,
-	stray: ObjectId,
-	target: ObjectId
-): Promise<number> {
-	const rows = await store.find(CAS_BUCKET, { "metadata.cas.owner": stray.toHexString() });
+	from: string,
+	to: string
+): Promise<{ moved: number; dropped: number }> {
+	const rows = await store.find(CAS_BUCKET, { "metadata.cas.owner": from });
 	let moved = 0;
+	let dropped = 0;
 	for (const row of rows) {
 		const sha256 = (row.metadata.cas as { sha256: string }).sha256;
 		try {
 			const changed = await store.update(
 				CAS_BUCKET,
-				{ _id: row.id },
-				{
-					$set: {
-						filename: contentFilename(target, sha256),
-						"metadata.cas": { owner: target.toHexString(), sha256 },
-					},
-				}
+				{ _id: row.id, "metadata.cas.owner": from },
+				{ $set: { filename: contentFilename(to, sha256), "metadata.cas.owner": to } }
 			);
 			if (changed > 0) moved += 1;
 		} catch (err) {
 			if (!isDuplicateKey(err)) throw err;
 			await store.deleteMany(CAS_BUCKET, [row.id]);
+			dropped += 1;
 		}
 	}
-	return moved;
+	return { moved, dropped };
+}
+
+/** Merge: move the stray's blobs onto the target (`moveContentBlobs`). Returns how many blobs moved. */
+export async function mergeContentBlobs(
+	store: BlobStore,
+	stray: ContentOwner,
+	target: ContentOwner
+): Promise<number> {
+	return (await moveContentBlobs(store, ownerKey(stray), ownerKey(target))).moved;
 }
