@@ -941,7 +941,7 @@ export const commandSchema = def(
 	})
 );
 /** `origin` and `shell` may arrive as null (the schema says so); the type keeps them optional, as
- * the panel's code reads them (`toCommand` in the code API forwards `shell` as is). */
+ * the panel's code reads them (`toCommand` in the code API drops a null `shell`). */
 export type Command = Omit<z.infer<typeof commandSchema>, "origin" | "shell"> & {
 	origin?: "builtin" | "machine" | "project";
 	shell?: boolean;
