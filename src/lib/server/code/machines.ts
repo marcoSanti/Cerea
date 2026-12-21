@@ -18,6 +18,7 @@ import { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
 import { consumeAppPairing } from "#lib/server/code/appPairing.ts";
 import { logger } from "#lib/server/logger.ts";
+import { ownerKeysForUserId, windowWriteKeyForUserId } from "#lib/server/identity/personKey.ts";
 import {
 	MachineAuthError,
 	machineCapabilityRefusal,
@@ -1632,13 +1633,20 @@ async function onHello(
 	// Read, decide, write: the write is pinned to the status and mode the decision used, so two
 	// hellos of one machine (a connectors one and an agent one) cannot interleave into a row that is
 	// paired with an agent mode and no Confirm. A write that finds the row changed starts over.
+	// ADR 0161: while the person-key re-key is running a machine's row may sit under either key
+	// (the old `ObjectId` or the person id), and a hello must never insert a second one beside it.
+	// Both are looked up; a row under the new key wins; a revoked row under either stays revoked.
+	// Outside the window these are `[principal.userId]` and `undefined`, the lookup it always was.
+	const ownerKeysForHello = await ownerKeysForUserId(principal.userId);
+	const helloWriteKey = await windowWriteKeyForUserId(principal.userId);
 	for (let attempt = 0; attempt < HELLO_WRITE_ATTEMPTS && !settled; attempt++) {
-		const existing = await collections.codeDevices.findOne({
-			userId: principal.userId,
-			machineId: principal.machineId,
-		});
+		const rows = await collections.codeDevices
+			.find({ userId: { $in: ownerKeysForHello }, machineId: principal.machineId } as never)
+			.toArray();
+		const existing =
+			rows.find((row) => typeof (row.userId as unknown) === "string") ?? rows[0] ?? null;
 
-		if (existing?.status === "revoked") {
+		if (rows.some((row) => row.status === "revoked")) {
 			try {
 				ws.close(4403, "this machine was revoked");
 			} catch {
@@ -1681,42 +1689,51 @@ async function onHello(
 				// Same for how it is kept running: an older galopin reports none.
 				...(hello.agent.runMode ? {} : { agentRunMode: "" }),
 			};
-			const written = await collections.codeDevices.updateOne(
-				{
-					_id: existing._id,
-					status: existing.status,
-					// `null` matches a missing field and a stored null alike.
-					"machine.mode": existing.machine?.mode ?? null,
-				},
-				{
-					$set: {
-						...(gainsAgents ? { status: "pending" as const } : {}),
-						...(promoted
-							? {
-									status: "paired" as const,
-									pairedAt: now,
-									pairedVia: appExpected ? ("app" as const) : ("hello" as const),
-								}
-							: {}),
-						name: principal.machineName,
-						sub: principal.sub,
-						iss: principal.iss,
-						enrolledIssuer: principal.iss,
-						backends: hello.backends,
-						agentVersion: hello.agent.version,
-						agentContainer: hello.agent.container === true,
-						...(hello.machine ? { machine: hello.machine } : {}),
-						policy: hello.policy,
-						credentialState: hello.credential.state,
-						lastSeenAt: now,
-						updatedAt: now,
-						...(hello.agent.upgrade ? { agentUpgrade: hello.agent.upgrade } : {}),
-						...(hello.agent.runMode ? { agentRunMode: hello.agent.runMode } : {}),
+			const written = await collections.codeDevices
+				.updateOne(
+					{
+						_id: existing._id,
+						status: existing.status,
+						// `null` matches a missing field and a stored null alike.
+						"machine.mode": existing.machine?.mode ?? null,
 					},
-					...(Object.keys(unset).length > 0 ? { $unset: unset } : {}),
-				}
-			);
-			if (written.matchedCount === 0) continue;
+					{
+						$set: {
+							// Re-keyed by being written, during the window (ADR 0161 decision 5).
+							...(helloWriteKey ? ({ userId: helloWriteKey } as never) : {}),
+							...(gainsAgents ? { status: "pending" as const } : {}),
+							...(promoted
+								? {
+										status: "paired" as const,
+										pairedAt: now,
+										pairedVia: appExpected ? ("app" as const) : ("hello" as const),
+									}
+								: {}),
+							name: principal.machineName,
+							sub: principal.sub,
+							iss: principal.iss,
+							enrolledIssuer: principal.iss,
+							backends: hello.backends,
+							agentVersion: hello.agent.version,
+							agentContainer: hello.agent.container === true,
+							...(hello.machine ? { machine: hello.machine } : {}),
+							policy: hello.policy,
+							credentialState: hello.credential.state,
+							lastSeenAt: now,
+							updatedAt: now,
+							...(hello.agent.upgrade ? { agentUpgrade: hello.agent.upgrade } : {}),
+							...(hello.agent.runMode ? { agentRunMode: hello.agent.runMode } : {}),
+						},
+						...(Object.keys(unset).length > 0 ? { $unset: unset } : {}),
+					}
+				)
+				.catch((err: unknown) => {
+					// The row's re-key collided with a row a racing hello made under the new key:
+					// start over, and the lookup finds that one.
+					if ((err as { code?: number }).code === 11000) return null;
+					throw err;
+				});
+			if (!written || written.matchedCount === 0) continue;
 			deviceId = existing._id.toHexString();
 			status = nextStatus;
 			settled = true;
@@ -1749,7 +1766,7 @@ async function onHello(
 			try {
 				const inserted = await collections.codeDevices.insertOne({
 					_id: new ObjectId(),
-					userId: principal.userId,
+					userId: (helloWriteKey ?? principal.userId) as never,
 					machineId: principal.machineId,
 					name: principal.machineName,
 					// Cerea paired a cloud environment's machine itself, at enrolment: there is no one to

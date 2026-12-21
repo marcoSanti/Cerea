@@ -88,6 +88,7 @@ const ALL_COLLECTIONS: Record<string, boolean> = {
 	artifactEditors: true, // conversation-keyed, short-lived (TTL)
 	webFetchCache: true, // text web_fetch extracted; userId and conversationId
 	migrationResults: false,
+	personKeyMigration: false, // the person-key re-key's own progress record (ADR 0161), not user content
 	semaphores: false,
 	config: false,
 	erasures: false, // the erasure bookkeeping itself, not user content

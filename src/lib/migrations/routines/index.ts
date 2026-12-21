@@ -15,6 +15,8 @@ import {
 	sidebarContrastDefault,
 } from "./sidebarContrastDefault";
 
+import { MIGRATION_PERSON_KEY, personKeyMigrationUp } from "./rekeyPersonKey";
+
 export interface Migration {
 	_id: ObjectId;
 	name: string;
@@ -78,5 +80,13 @@ export const migrations: Migration[] = [
 			return true;
 		},
 		runForFreshInstall: "never",
+	},
+	{
+		// Last: it rewrites the owner field of every per-user collection, and no other migration
+		// may touch those in the same release (ADR 0161 decision 7).
+		_id: MIGRATION_PERSON_KEY,
+		name: "Key per-user data on the gateway person id (ADR 0161; its own progress record, resumable)",
+		up: async () => personKeyMigrationUp(),
+		runEveryTime: true,
 	},
 ];

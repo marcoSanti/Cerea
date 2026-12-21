@@ -42,6 +42,7 @@ import { config } from "#lib/server/config.ts";
 import { logger } from "#lib/server/logger.ts";
 import { identities, me, type GatewayIdentityOptions } from "./identity/gatewayIdentity";
 import { findStrays, mergeStrays } from "./identity/gatewayLogin";
+import { personKeyWindowOpen } from "./identity/personKey";
 import type { ObjectId } from "mongodb";
 
 export type GatewaySessionOutcome =
@@ -149,6 +150,9 @@ async function foldMergedIdentities(
 	options: GatewayIdentityOptions,
 	mergedAt: Date
 ): Promise<void> {
+	// ADR 0161 decision 5: while the person-key re-key runs, strays are not folded, and
+	// `lastMergeSyncAt` is left alone so the first session check after it finishes folds them.
+	if (await personKeyWindowOpen()) return;
 	const result = await identities(token, options);
 	if (!result.ok) return;
 	const strays = await findStrays(
