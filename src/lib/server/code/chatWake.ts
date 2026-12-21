@@ -480,7 +480,7 @@ async function announceTurn(
 // -- the runner --------------------------------------------------------------------------------
 
 /** Where a wake keeps its lease and attempts (ADR 0153); a released one is null, not removed. */
-const WAKE: JobFields = { until: "leaseUntil", owner: "leaseOwner", attempts: "attempts" };
+const WAKE = { until: "leaseUntil", owner: "leaseOwner", attempts: "attempts" } satisfies JobFields;
 
 async function claimDue(now: Date, owner: string): Promise<ChatWake | null> {
 	// Rows whose runner died (lease out) too many times are given up, not run again.

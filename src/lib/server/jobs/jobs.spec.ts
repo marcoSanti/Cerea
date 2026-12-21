@@ -21,11 +21,11 @@ type Row = {
 const coll = (await Database.getInstance()).rawCollection(
 	"jobs_spec"
 ) as unknown as Collection<Row>;
-const until: JobFields = {
+const until = {
 	until: "leaseUntil",
 	owner: "leaseOwner",
 	attempts: "attempts",
-};
+} satisfies JobFields;
 const MIN = 60_000;
 
 beforeAll(async () => {
