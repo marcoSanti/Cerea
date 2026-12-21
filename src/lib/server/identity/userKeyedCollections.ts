@@ -696,8 +696,9 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		mergeRule: "reassign",
 		eraseRule: "by-owner",
 		ownerField: "userId",
-		merge: (stray, target) => reassignSimple(collections.chatWakes, "userId", stray, target),
-		erase: (userId) => eraseByField(collections.chatWakes, "userId", userId),
+		merge: (stray, target) => reassignSimpleOwned(collections.chatWakes, "userId", stray, target),
+		erase: (userId) => eraseByOwnerKeys(collections.chatWakes, "userId", userId),
+		count: (userId) => countByOwnerKeys(collections.chatWakes, "userId", userId),
 	},
 	{
 		name: "backgroundTasks",
@@ -706,8 +707,10 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		mergeRule: "reassign",
 		eraseRule: "by-owner",
 		ownerField: "userId",
-		merge: (stray, target) => reassignSimple(collections.backgroundTasks, "userId", stray, target),
-		erase: (userId) => eraseByField(collections.backgroundTasks, "userId", userId),
+		merge: (stray, target) =>
+			reassignSimpleOwned(collections.backgroundTasks, "userId", stray, target),
+		erase: (userId) => eraseByOwnerKeys(collections.backgroundTasks, "userId", userId),
+		count: (userId) => countByOwnerKeys(collections.backgroundTasks, "userId", userId),
 	},
 	{
 		name: "projects",
