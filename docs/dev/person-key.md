@@ -6,13 +6,50 @@ code does and what the upgrade needs; the reasons are in the ADR.
 ## State of the change
 
 The migration and its window machinery are built and tested, and **switched off in code**:
-`PERSON_KEY_MIGRATION_ENABLED` in `src/lib/server/identity/personKey.ts` is `false`. The rest of
-the application still queries every owner field with an `ObjectId` (ADR 0161 step 1, the retype of
-about 45 type declarations and every `new ObjectId(userId)`, is not done). Running the migration
-before that would orphan every row, so with the constant false the runner entry returns at once,
-the window never opens, merges are not paused, and `ownerKeysForUserId` answers the `ObjectId`
-alone. **The change that retypes the application is the one that flips the constant.** Specs flip
-it with `setPersonKeyMigrationEnabledForTests`.
+`PERSON_KEY_MIGRATION_ENABLED` in `src/lib/server/identity/personKey.ts` is `false`. The
+application is only **partly retyped** (ADR 0161 step 1). What is done is listed below, and what is
+left under "Not done yet". Running the migration before the rest is done would orphan the rows of the
+collections not done yet, so with the constant false the runner entry returns at once, the window
+never opens, merges are not paused, and `ownerKeysFor` answers the owner as given (an `ObjectId`
+alone). **The change that finishes the retype is the one that flips the constant.** Specs flip it
+with `setPersonKeyMigrationEnabledForTests`.
+
+**Retyped to `OwnerKey` (`ObjectId | PersonId`, `src/lib/types/OwnerKey.ts`), reading both keys:**
+
+- the file registry and transfer collections (ADR 0152): `fileRegistry`, `fileScopeUsage`,
+  `agentScopeMissing`, `transferTickets`, `transferChunks`, and the content-addressed blobs
+  (`blobRefs`, `findOwnedBlob`);
+- `sharedArtifacts.ownerId`: the owner's own-share paths (`listOwnShares`, `updateShare`,
+  `revokeShare`, `createAgentShare`, the artifact prune route) and the links of agent files;
+- `toolRuns` (and its GridFS files, found by `toolRunTags`) and `agentSessionChats`;
+- the machine hello's `codeDevices` lookup, which reads either key;
+- the account **erase and merge** entries of all of the above in `userKeyedCollections.ts`
+  (`ownerKeysFor`/`ownerMatch`; the tool-run entry calls `deleteToolRunsOfUser`, so the files go too),
+  and their erasure-preview counts.
+
+`download.ts` and the staging store did not change: they use the owner a ticket names, and the ticket
+names the key the blob was found under. **Two blob reads that were single-key are now dual-key:** the
+agent artifact download route (`api/v2/code/artifacts/[id]/[sha256]`) and a public link's file
+download (`s/[token]/file/[...name]`), both through `findOwnedBlob`.
+
+**`codeDevices` writes are not retyped:** a machine's row stays keyed by `users._id`. Code that holds
+a person key and needs the machine (`deviceIsUsable` in the agent-session sweep, `agentLabel`) looks
+it up under `deviceOwnerKeys` (the owner's keys and the user id behind them). When the owner maps to
+no user, the sweep keeps the copies instead of deleting them.
+
+**How a retyped path reads and writes** (helpers in `identity/personKey.ts`):
+
+- Read: `await ownerFilterValue(owner)` is the owner field of the filter: the key itself when there
+  is one (the query is then byte for byte the one it was), `{ $in: [...] }` when the person's rows
+  may sit under both keys (`ownerKeysFor`). It accepts an `ObjectId` or a person key.
+- Write: `await writeOwnerKey(owner)` is the key a new or touched row takes (the person key once the
+  re-key is enabled and the user has one). An upsert whose filter is a `$in` does not inherit the
+  owner, so it sets it itself (`reserveScopeUsage`, `markScopeMissing`, `rememberChat`).
+- A blob is found under whichever key holds it (`findOwnedBlob`); a download ticket names the key
+  it was found under.
+- Code that holds per-user state keyed by `users._id` (the gateway outcome caches, conversations) uses
+  `userIdOfOwner`; an orphan sweep asks `existingOwnerKeys` whether an owner's user exists, so a person
+  key is not taken for an unknown owner.
 
 ## What it does
 
@@ -72,28 +109,41 @@ it with `setPersonKeyMigrationEnabledForTests`.
 
 ## Not done yet (ADR 0161 steps 1 and 5, decision 2)
 
-- A `fold-versions` collision deletes the old-key registry row without the share clean-up `mergeFileRegistry` does (`deleteAgentShares` for the folded row and the trimmed versions): links to the folded entry would point at a row that is gone. Reuse that clean-up before the constant is flipped.
-- The retype to `PersonId` and the dual-key read/write paths in the application (only the machine
-  hello is converted).
-- `personAliases` and turning `mergeChatUsers` into alias writing.
-- Removing the dual-key reads once `personKeyPending` is zero.
+**Do not flip `PERSON_KEY_MIGRATION_ENABLED` before the first item is done.**
+
+- **The rest of the retype to `PersonId` and the dual-key read/write paths.** Still `ObjectId` only,
+  in the plan's order: `conversations` (about 80 files read or write it), `projectMemories`
+  (`authorUserId`), `projectDocuments` and `knowledgeDocuments.projectFile` (`addedByUserId`: these
+  are compared with `.equals` and resolved to a name through `users._id`, so they need a resolver,
+  not only a filter), then every later entry of `personKeyPlan.ts`, including `sessions` (the
+  session cookie must keep working), `settings` and `codeDevices` writes. A link's public view and
+  the conversation-side share code still resolve the owner as a Cerea user id (`userIdOfOwner`: the
+  gateway outcome caches and conversations are keyed by it). Every other orphan sweep that compares
+  an owner with `users._id` must be checked as `sweepOrphanToolRuns` was (`existingOwnerKeys`).
+- **Rows under both keys for one unique key.** Writes that could re-key an old-key row onto a key a
+  row already holds now prefer the row under the write key and fold or retry on E11000
+  (`registerVersion`, `deleteVersions`, `reserveScopeUsage`, `rememberChat`); the old-key row is left
+  for the migration's collision rule. The other collections' window-time writes (decision 5) are not
+  done with the rest of the retype.
+- `personAliases` and turning `mergeChatUsers` into alias writing (the merge still moves rows
+  between `ObjectId`s, and `mergeFileRegistry` takes the stray and the target as given). The retyped
+  entries' merges match the stray under both keys and move rows to the target's write key, but
+  detect a collision only on that key: a target row left under its other key is folded by the
+  re-key, not by the merge.
 - Mid-merge strays (`mergedInto` with `mergeState: "moving"`) are skipped by the migration; a merge
   resumed after it would use `ObjectId`s against rows keyed by string.
-- **The file registry and transfer collections (ADR 0152)** are in the plan and tested, but
-  the application code around them is not retyped yet:
-  - `contentFilename`, `findContentBlob` and the other `blobs/contentAddressed.ts` functions
-    already accept a string person key as well as an `ObjectId` (`ContentOwner`), and the re-key
-    writes the person key as a string into the file name, `metadata.cas.owner`, `casPending` and
-    `casDeleting.owner`. The registry (`fileRegistry.ts`), `tickets.ts`, `download.ts` and the staging
-    store still take `ObjectId` owners, and `sweepTransfer` builds `new ObjectId(cas.owner)`: that
-    line throws on a person key and must become the owner string as it is when the registry is retyped.
+- Removing the dual-key reads once `personKeyPending` is zero (ADR 0161 step 5).
+- **File registry and transfer, what stays true of the window** (the retype itself is done):
   - `sweepTransfer` skips its blob phases while the re-key's window is open (it cannot match a blob
     to its entry while one has the new key and the other the old). A user re-keyed at their login
     after that has their blobs touched (all of them, before the move) and, while `personKeyPending`
     is still set (it is cleared only when every target is done), the sweep skips their blobs under
-    either key, so a per-user run that stops partway cannot lose them.
+    either key, so a per-user run that stops partway cannot lose them. It reads a blob's owner as
+    stored (a person key or a hex id) and matches its registry rows under every key of that owner.
   - An upload that finalises (`finalizeUpload`) while its owner's own per-user re-key runs can
     store its blob under the old key after the blob step has passed. Nothing is deleted, but the file
     stays invisible under the person key until a later run moves it.
   - Tickets and chunks of a mapped user are dropped by the re-key, not re-keyed. A ticket of a
     user not mapped yet stays until it expires, or until the per-user run at their login drops it.
+  - A `fold-versions` collision now runs the share clean-up of `mergeFileRegistry`
+    (`deleteFoldedShares`): links to a trimmed version and to the folded entry are deleted.

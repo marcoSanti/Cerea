@@ -63,7 +63,8 @@ import {
 	releasePreviewOwnerStrings,
 } from "#lib/server/office/previewStore.ts";
 import { legacyShares } from "#lib/server/legacyShares.ts";
-import { toolRunOwnerKey } from "#lib/server/tools/runs.ts";
+import { deleteToolRunsOfUser, toolRunOwnerKey } from "#lib/server/tools/runs.ts";
+import { ownerFilterValue, writeOwnerKey } from "#lib/server/identity/personKey.ts";
 import { eraseFileRegistry, mergeFileRegistry } from "#lib/server/transfer/fileRegistry.ts";
 
 export type MergeRuleKind =
@@ -252,6 +253,74 @@ async function eraseByField<T extends Document>(
 	return deletedCount;
 }
 
+/**
+ * The dual-key forms (ADR 0161) for a collection whose owner field is retyped to an `OwnerKey`: the
+ * stray or the erased person is matched under every key their rows may carry (an `ObjectId` and the
+ * person key), and a moved row takes the target's write key. With the re-key off, `ownerFilterValue`
+ * answers the `ObjectId` itself and `writeOwnerKey` the target as given, so these do what the plain
+ * forms above do.
+ */
+async function eraseByOwnerKeys<T extends Document>(
+	collection: Pick<Collection<T>, "deleteMany">,
+	field: string,
+	userId: ObjectId
+): Promise<number> {
+	const { deletedCount } = await collection.deleteMany({
+		[field]: await ownerFilterValue(userId),
+	} as never);
+	return deletedCount;
+}
+
+async function countByOwnerKeys<T extends Document>(
+	collection: Pick<Collection<T>, "countDocuments">,
+	field: string,
+	userId: ObjectId
+): Promise<number> {
+	return collection.countDocuments({ [field]: await ownerFilterValue(userId) } as never);
+}
+
+async function reassignSimpleOwned<T extends Document>(
+	collection: Pick<Collection<T>, "updateMany">,
+	field: string,
+	stray: ObjectId,
+	target: ObjectId
+): Promise<number> {
+	const { modifiedCount } = await collection.updateMany(
+		{ [field]: await ownerFilterValue(stray) } as never,
+		{ $set: { [field]: await writeOwnerKey(target) } } as never
+	);
+	return modifiedCount;
+}
+
+async function reassignWithUniqueConflictOwned<T extends Document>(
+	collection: Pick<Collection<T>, "find" | "updateOne" | "deleteOne">,
+	field: string,
+	stray: ObjectId,
+	target: ObjectId
+): Promise<number> {
+	const rows = await collection.find({ [field]: await ownerFilterValue(stray) } as never).toArray();
+	const key = await writeOwnerKey(target);
+	let moved = 0;
+	for (const row of rows) {
+		try {
+			await collection.updateOne({ _id: row._id } as never, { $set: { [field]: key } } as never);
+			moved++;
+		} catch (err) {
+			if (!isDuplicateKeyError(err)) throw err;
+			await collection.deleteOne({ _id: row._id } as never);
+		}
+	}
+	return moved;
+}
+
+async function deleteStrayRowsOwned<T extends Document>(
+	collection: Pick<Collection<T>, "deleteMany">,
+	field: string,
+	stray: ObjectId
+): Promise<number> {
+	return eraseByOwnerKeys(collection, field, stray);
+}
+
 /** Erase a collection keyed by `conversationId`, using the caller-supplied
  * id list rather than looking accounts up itself (see `EraseContext`). */
 async function eraseByConversation<T extends Document>(
@@ -337,7 +406,7 @@ async function legacyShareIds(userId: ObjectId): Promise<string[]> {
 /** The owner tags (`tool:<id>`) of a user's Tools history entries. */
 async function toolRunTags(userId: ObjectId): Promise<string[]> {
 	const rows = await collections.toolRuns
-		.find({ userId })
+		.find({ userId: await ownerFilterValue(userId) })
 		.project<{ _id: ObjectId }>({ _id: 1 })
 		.toArray();
 	return rows.map((row) => toolRunOwnerKey(row._id));
@@ -510,8 +579,11 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		mergeRule: "reassign",
 		eraseRule: "by-owner",
 		ownerField: "userId",
-		merge: (stray, target) => reassignSimple(collections.toolRuns, "userId", stray, target),
-		erase: (userId) => eraseByField(collections.toolRuns, "userId", userId),
+		merge: (stray, target) => reassignSimpleOwned(collections.toolRuns, "userId", stray, target),
+		// Rows under either key, and their GridFS files (the `bucket:toolRunFiles` entry above has
+		// already taken them by tag; this takes any that came after).
+		erase: (userId) => deleteToolRunsOfUser(userId),
+		count: (userId) => countByOwnerKeys(collections.toolRuns, "userId", userId),
 	},
 	{
 		name: "projectDocuments",
@@ -551,8 +623,9 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		eraseRule: "by-owner",
 		ownerField: "userId",
 		merge: (stray, target) =>
-			reassignWithUniqueConflict(collections.agentSessionChats, "userId", stray, target),
-		erase: (userId) => eraseByField(collections.agentSessionChats, "userId", userId),
+			reassignWithUniqueConflictOwned(collections.agentSessionChats, "userId", stray, target),
+		erase: (userId) => eraseByOwnerKeys(collections.agentSessionChats, "userId", userId),
+		count: (userId) => countByOwnerKeys(collections.agentSessionChats, "userId", userId),
 	},
 	{
 		// ADR 0152: the registry of kept files, and the owner's content-addressed blobs it names.
@@ -576,8 +649,9 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		mergeRule: "delete-stray",
 		eraseRule: "by-owner",
 		ownerField: "userId",
-		merge: (stray) => deleteStrayRows(collections.fileScopeUsage, "userId", stray),
-		erase: (userId) => eraseByField(collections.fileScopeUsage, "userId", userId),
+		merge: (stray) => deleteStrayRowsOwned(collections.fileScopeUsage, "userId", stray),
+		erase: (userId) => eraseByOwnerKeys(collections.fileScopeUsage, "userId", userId),
+		count: (userId) => countByOwnerKeys(collections.fileScopeUsage, "userId", userId),
 	},
 	{
 		// The clock of the 7-day sweep of agent sessions gone from their computer: one small row per
@@ -587,8 +661,9 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		mergeRule: "delete-stray",
 		eraseRule: "by-owner",
 		ownerField: "userId",
-		merge: (stray) => deleteStrayRows(collections.agentScopeMissing, "userId", stray),
-		erase: (userId) => eraseByField(collections.agentScopeMissing, "userId", userId),
+		merge: (stray) => deleteStrayRowsOwned(collections.agentScopeMissing, "userId", stray),
+		erase: (userId) => eraseByOwnerKeys(collections.agentScopeMissing, "userId", userId),
+		count: (userId) => countByOwnerKeys(collections.agentScopeMissing, "userId", userId),
 	},
 	{
 		// A transfer ticket (and its staged upload): minutes long, never carried over a merge.
@@ -597,8 +672,9 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		mergeRule: "delete-stray",
 		eraseRule: "by-owner",
 		ownerField: "userId",
-		merge: (stray) => deleteStrayRows(collections.transferTickets, "userId", stray),
-		erase: (userId) => eraseByField(collections.transferTickets, "userId", userId),
+		merge: (stray) => deleteStrayRowsOwned(collections.transferTickets, "userId", stray),
+		erase: (userId) => eraseByOwnerKeys(collections.transferTickets, "userId", userId),
+		count: (userId) => countByOwnerKeys(collections.transferTickets, "userId", userId),
 	},
 	{
 		// The staged bytes of an open upload: same life as its ticket.
@@ -607,8 +683,9 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		mergeRule: "delete-stray",
 		eraseRule: "by-owner",
 		ownerField: "userId",
-		merge: (stray) => deleteStrayRows(collections.transferChunks, "userId", stray),
-		erase: (userId) => eraseByField(collections.transferChunks, "userId", userId),
+		merge: (stray) => deleteStrayRowsOwned(collections.transferChunks, "userId", stray),
+		erase: (userId) => eraseByOwnerKeys(collections.transferChunks, "userId", userId),
+		count: (userId) => countByOwnerKeys(collections.transferChunks, "userId", userId),
 	},
 	{
 		name: "chatWakes",
@@ -1012,8 +1089,10 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		ownerField: "ownerId",
 		// The links (and the copies of artifacts they hold) belong to the account: moved with
 		// it on a merge, deleted with it. Their conversations are erased by their own entry.
-		merge: (stray, target) => reassignSimple(collections.sharedArtifacts, "ownerId", stray, target),
-		erase: (userId) => eraseByField(collections.sharedArtifacts, "ownerId", userId),
+		merge: (stray, target) =>
+			reassignSimpleOwned(collections.sharedArtifacts, "ownerId", stray, target),
+		erase: (userId) => eraseByOwnerKeys(collections.sharedArtifacts, "ownerId", userId),
+		count: (userId) => countByOwnerKeys(collections.sharedArtifacts, "ownerId", userId),
 	},
 	{
 		name: "settings",

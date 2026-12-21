@@ -5,7 +5,7 @@
     tools/pin --check                 exit 1 if a label or pin is stale (CI)
     tools/pin --pystino sha-e251ba7   pin the gateway and redaction images
     tools/pin --cerea 0.2.0           pin the chat image
-    tools/pin --show                  print the current pins
+    tools/pin --show                  print the current pins and the computed config-rev digests
 
 The labels: compose never notices that a mounted file changed, so the proxy
 and Authelia each carry a digest of their configuration directory. A changed
@@ -89,7 +89,7 @@ def pins(text: str) -> dict[str, set[str]]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="tools/pin", description=__doc__.split("\n\n")[0])
     parser.add_argument("--check", action="store_true", help="change nothing; exit 1 if stale")
-    parser.add_argument("--show", action="store_true", help="print the pins and labels")
+    parser.add_argument("--show", action="store_true", help="print the pins and the computed config-rev digests")
     parser.add_argument("--pystino", metavar="TAG", help="pin pystino-gateway/-redaction")
     parser.add_argument("--cerea", metavar="TAG", help="pin the cerea image")
     args = parser.parse_args(argv)
@@ -107,9 +107,10 @@ def main(argv: list[str] | None = None) -> int:
         for name, found in current.items():
             if found:
                 print(f"{name}={next(iter(found))}")
-        for service in CONFIG_DIRS:
-            match = label_pattern(service).search(text)
-            print(f"{service}.config-rev={match.group(2) if match else '?'}")
+        # The digest of the directory as it is now, which is what the label should say; a stale
+        # label is `--check`'s to report, not this listing's.
+        for service, directory in CONFIG_DIRS.items():
+            print(f"{service}.config-rev={config_rev(ROOT / directory)}")
         return 0
 
     new, changes = refreshed(text)
