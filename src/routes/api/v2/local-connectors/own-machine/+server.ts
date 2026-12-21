@@ -49,6 +49,18 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 				{ $set: { status: "paired", pairedAt: now, pairedVia: "approve", updatedAt: now } }
 			);
 			if (promoted.modifiedCount === 1) notifyDevicePaired(existing._id.toString(), "connectors");
+		} else if (
+			existing.status === "paired" &&
+			existing.pairedVia === "hello" &&
+			machineMode(existing.machine) === "connectors"
+		) {
+			// It paired itself at its first hello before the app's ask arrived. The app, signed in
+			// as this user and naming this computer's own machine id, vouches for it exactly as a
+			// record minted in time would have: its shared folders and browser start on.
+			await collections.codeDevices.updateOne(
+				{ _id: existing._id, status: "paired", pairedVia: "hello", "machine.mode": "connectors" },
+				{ $set: { pairedVia: "app", updatedAt: new Date() } }
+			);
 		}
 		return json({ paired: true }, { headers: { "Cache-Control": "no-store" } });
 	}

@@ -287,6 +287,26 @@ describe("the desktop app's own pairing", () => {
 		).toBe("approve");
 	});
 
+	it("vouches for its own computer that paired itself before the ask arrived", async () => {
+		await connectors().hello();
+		const row = () => collections.codeDevices.findOne({ machineId: principal.machineId });
+		expect((await row())?.pairedVia).toBe("hello");
+
+		const res = await ask({ machineId: principal.machineId });
+		expect(res.status).toBe(200);
+		expect(await res.json()).toMatchObject({ paired: true });
+		expect((await row())?.pairedVia).toBe("app");
+		expect((await row())?.status).toBe("paired");
+	});
+
+	it("does not vouch for a coding-agent computer or another user's", async () => {
+		await agents().hello();
+		await ask({ machineId: principal.machineId });
+		const row = await collections.codeDevices.findOne({ machineId: principal.machineId });
+		expect(row?.status).toBe("pending");
+		expect(row?.pairedVia).toBeUndefined();
+	});
+
 	it("is refused when the deployment has local connectors off, and records nothing", async () => {
 		overrides.LOCAL_CONNECTORS_ENABLED = "false";
 		const res = await ask({ machineId: principal.machineId });
