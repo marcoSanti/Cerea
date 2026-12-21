@@ -5,7 +5,7 @@ import type { MessageUpdate } from "#lib/types/MessageUpdate.ts";
 import { browserBackend } from "./browserBackend";
 import { serverBackend } from "./serverBackend";
 import { sandboxSettings } from "#lib/server/sandbox/boot.ts";
-import type { BridgeHandler } from "./toolBridge";
+import type { RunToolServer } from "#lib/server/runTools/server.ts";
 import { sandboxHealthKnown, sandboxUsable } from "./sandboxHealth";
 import { appConfig } from "#lib/server/appConfig.ts";
 
@@ -123,7 +123,7 @@ export interface ExecutionBackend {
 	 */
 	runWithTools?(
 		request: BackendRunRequest,
-		bridge: BridgeHandler,
+		bridge: RunToolServer,
 		emit: (update: MessageUpdate) => void,
 		executionId?: string
 	): Promise<{ executionId: string; outcome: CodeExecutionOutcome } | null>;
