@@ -41,6 +41,7 @@ import type { MessageEvent } from "#lib/types/MessageEvent.ts";
 import type { Session } from "#lib/types/Session.ts";
 import type { ConversationStats } from "#lib/types/ConversationStats.ts";
 import type { MigrationResult } from "#lib/types/MigrationResult.ts";
+import type { PersonKeyMigration } from "#lib/types/PersonKeyMigration.ts";
 import type { ErasureRecord } from "#lib/types/Erasure.ts";
 import type { Semaphore } from "#lib/types/Semaphore.ts";
 import type { CodeExecutionOutput } from "#lib/types/CodeExecutionOutput.ts";
@@ -246,6 +247,9 @@ export class Database {
 		const semaphores = db.collection<Semaphore>("semaphores");
 		const configCollection = db.collection<ConfigKey>("config");
 		const migrationResults = db.collection<MigrationResult>("migrationResults");
+		// The person-key re-key's own progress record (ADR 0161): not a `migrationResults` row, which
+		// the runner never retries once written.
+		const personKeyMigration = db.collection<PersonKeyMigration>("personKeyMigration");
 		// One row per erasure run (ADR 0093 §9.3), _id the gateway's own
 		// erasure_id — the idempotency and resume key across a retried
 		// delivery or a crash mid-run.
@@ -460,6 +464,7 @@ export class Database {
 			artifactEdits,
 			webFetchCache,
 			migrationResults,
+			personKeyMigration,
 			semaphores,
 			config: configCollection,
 			erasures,
