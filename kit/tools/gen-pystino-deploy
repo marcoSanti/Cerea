@@ -16,10 +16,18 @@ subset that serves the gateway and its console, no chat:
     authelia/                   the kit's file, without the `cerea` client and its chat-only lifespan
     tools/pin                   the kit's tools/pin (it refreshes the config-rev labels)
     release.env                 only its upstream image lines (POSTGRES_IMAGE, VALKEY_IMAGE,
-                                CADDY_IMAGE, AUTHELIA_IMAGE, MONGO_IMAGE), as the kit pins them
+                                CADDY_IMAGE, AUTHELIA_IMAGE, MONGO_IMAGE), as the kit pins them (the
+                                last with a comment: the default for new installs, MongoDB 4.4 stays supported)
 
-Every generated file starts with "generated from Cerea kit <tag> — do not edit".
-A binary file (the Authelia logo and favicon) cannot carry one and is copied as is.
+Every generated text file starts with a "generated from the Cerea kit ... do not edit" header.
+Only compose.yaml, .env.example and tools/pin name the kit tag: the files of caddy/ and authelia/
+carry a tagless header, so a kit bump that changes nothing in them does not alter their bytes (and
+does not recreate the proxy or Authelia). A binary file (the Authelia logo and favicon) cannot carry
+one and is copied as is.
+
+Pystino releases on its own: when DIR/release.env names PYSTINO_VERSION, the generated compose.yaml
+and .env.example carry that version (through tools/pin) rather than the kit's, so --check stays
+clean after a Pystino release.
 
 Hand-kept files are never written or deleted: ci/, dev/, providers.d/, proxy.d/,
 .gitignore, and release.env apart from the lines above. Only caddy/, authelia/ and
@@ -35,6 +43,8 @@ library only, like ./configure.
 from __future__ import annotations
 
 import argparse
+import contextlib
+import io
 import importlib.machinery
 import importlib.util
 import os
@@ -98,14 +108,22 @@ def drop_lines(text: str, pattern: str, what: str, count: int = 1) -> str:
     return regex.sub("", text)
 
 
-def header_lines(tag: str) -> list[str]:
+def header_lines(tag: str | None) -> list[str]:
+    """The header of a generated file. The kit tag is named only in compose.yaml, .env.example and
+    tools/pin (tag given); the files of caddy/ and authelia/ get the tagless one, so a kit bump that
+    changes nothing in them leaves their bytes alone and does not recreate the proxy or Authelia."""
+    if tag is None:
+        return [
+            "generated from the Cerea kit; see compose.yaml for the tag; do not edit",
+            "(tools/gen-pystino-deploy in the Cerea repository: change the kit there and regenerate)",
+        ]
     return [
         f"generated from Cerea kit {tag} — do not edit",
         "(tools/gen-pystino-deploy in the Cerea repository: change the kit there and regenerate)",
     ]
 
 
-def hash_header(tag: str) -> str:
+def hash_header(tag: str | None) -> str:
     return "".join(f"# {line}\n" for line in header_lines(tag))
 
 
@@ -520,6 +538,23 @@ ENV_BLOCK_REWRITES = (
     ("# Signing out of the chat ends the IdP's session through this URL when the IdP\n", "# Signing out of the console ends the IdP's session through this URL when the IdP\n"),
 )
 
+#: Variables the generated compose.yaml reads that the kit's .env.example does not document, today.
+#: Anything else the compose reads must be documented: building the example fails otherwise.
+UNDOCUMENTED = {
+    "AUTHELIA_IMAGE": "image override, named in release.env and the compose; the kit's example does not list it",
+    "CADDY_IMAGE": "image override, named in release.env and the compose; the kit's example does not list it",
+    "POSTGRES_IMAGE": "image override, named in release.env and the compose; the kit's example does not list it",
+    "VALKEY_IMAGE": "image override, named in release.env and the compose; the kit's example does not list it",
+    "GATEWAY_IMAGE": "image override for a local build or private registry; set through PYSTINO_REGISTRY/PYSTINO_VERSION",
+    "REDACTION_IMAGE": "image override for a local build or private registry; set through PYSTINO_REGISTRY/PYSTINO_VERSION",
+    "GATEWAY_BILLING_CURRENCY": "gateway setting with a fixed default (EUR); not in the kit's example",
+    "GATEWAY_ENVIRONMENT": "gateway setting with a fixed default (production); not in the kit's example",
+    "GATEWAY_LOCAL_AUTH__ENABLED": "gateway setting with a fixed default (false); this deployment signs in through OIDC",
+    "GATEWAY_LOG_JSON": "gateway setting with a fixed default (true); not in the kit's example",
+    "GATEWAY_LOG_LEVEL": "gateway setting with a fixed default (INFO); not in the kit's example",
+    "OIDC_ENABLED": "gateway setting with a fixed default (true); this deployment always signs in through OIDC",
+}
+
 ENV_PROFILES = """\
 # Which add-ons run, comma-separated:
 #   authelia   the bundled IdP, at /authelia (leave out with an external IdP)
@@ -594,6 +629,8 @@ def build_env_example(kit_example: str, compose: str, tag: str) -> str:
     body = "\n".join("\n".join(chunk) for chunk in out_items)
     text = ENV_HEADER + "\n" + body.lstrip("\n") + "\n"
     for old, new in ENV_REWRITES:
+        if old not in text:
+            raise Mismatch(f"gen-pystino-deploy: .env.example: no {old!r} to rewrite")
         text = text.replace(old, new)
     for old, new in ENV_BLOCK_REWRITES:
         text = replace_once(text, old, new, ".env.example prose")
@@ -615,7 +652,19 @@ def build_env_example(kit_example: str, compose: str, tag: str) -> str:
     text = re.sub(r"\n{3,}", "\n\n", text)
     # The header, as a comment, after the first line (the file's own title).
     first, rest = text.split("\n", 1)
-    return first + "\n#\n" + hash_header(tag) + rest
+    # This header travels into an operator's .env when the example is copied, so it reads right there.
+    header = (
+        f"# This example file is generated from the Cerea kit {tag}; edit the kit, not this file.\n"
+        "# (tools/gen-pystino-deploy in the Cerea repository)\n"
+    )
+    text = first + "\n#\n" + header + rest
+    missing = sorted(compose_variables(compose) - set(re.findall(r"(?m)^#?\s*([A-Z][A-Z0-9_]*)=", text)) - set(UNDOCUMENTED))
+    if missing:
+        raise Mismatch(
+            "gen-pystino-deploy: the generated compose.yaml reads variables the generated .env.example does not "
+            f"document: {missing} (document them in the kit's .env.example, or list them in UNDOCUMENTED with a reason)"
+        )
+    return text
 
 
 # --- Caddy ---------------------------------------------------------------------
@@ -697,7 +746,7 @@ def build_caddyfile(kit_text: str, tag: str) -> str:
     for left in ("chat:3000", "euro-office", "SHARE_", "PROXY_DEFAULT", "/chat"):
         if left in text:
             raise Mismatch(f"gen-pystino-deploy: the generated Caddyfile still mentions {left!r}")
-    return hash_header(tag) + "#\n" + text
+    return hash_header(None) + "#\n" + text
 
 
 def build_gateway_mode(kit_text: str, tag: str) -> str:
@@ -708,7 +757,7 @@ def build_gateway_mode(kit_text: str, tag: str) -> str:
     if "/chat" in body:
         raise Mismatch("gen-pystino-deploy: gateway.caddy: the gateway block mentions the chat")
     return (
-        hash_header(tag)
+        hash_header(None)
         + "#\n# Every path not routed above goes to the gateway: this deployment runs nothing\n"
         "# else. The gateway's own `/` redirects to /console, which stays at /console.\n" + body
     )
@@ -722,11 +771,11 @@ def build_404(kit_text: str, tag: str) -> str:
     head, rest = text.split("\n", 1)
     if head.lower() != "<!doctype html>":
         raise Mismatch("gen-pystino-deploy: 404.html does not start with the doctype")
-    return head + "\n" + "".join(f"<!-- {line} -->\n" for line in header_lines(tag)) + rest
+    return head + "\n" + "".join(f"<!-- {line} -->\n" for line in header_lines(None)) + rest
 
 
 def build_css(kit_text: str, tag: str) -> str:
-    return "/*\n" + "".join(f" * {line}\n" for line in header_lines(tag)) + " */\n" + kit_text
+    return "/*\n" + "".join(f" * {line}\n" for line in header_lines(None)) + " */\n" + kit_text
 
 
 # --- Authelia -------------------------------------------------------------------
@@ -772,7 +821,7 @@ def build_authelia(kit_text: str, tag: str) -> str:
         "# `docker compose up -d --force-recreate authelia`, or tools/pin to refresh",
         "recreate comment",
     )
-    return hash_header(tag) + "#\n" + text
+    return hash_header(None) + "#\n" + text
 
 
 # --- the pin tool and release.env ------------------------------------------------
@@ -812,7 +861,20 @@ def release_env(existing: str | None, pins: dict[str, str]) -> str:
             text += f"{name}={ref}\n"
         elif m.group(1).split("@", 1)[0] != ref:
             text = text[: m.start()] + f"{name}={ref}" + text[m.end():]
-    return text
+    return with_mongo_comment(text)
+
+
+MONGO_COMMENT = (
+    "# MONGO_IMAGE is the default for new installs. MongoDB 4.4 stays supported: an install whose .env\n"
+    "# sets MONGO_IMAGE keeps running the image it names.\n"
+)
+
+
+def with_mongo_comment(text: str) -> str:
+    m = re.search(r"^MONGO_IMAGE=.*$", text, re.MULTILINE)
+    if m is None or text[: m.start()].endswith(MONGO_COMMENT):
+        return text
+    return text[: m.start()] + MONGO_COMMENT + text[m.start():]
 
 
 # --- assembling and writing ----------------------------------------------------
@@ -826,8 +888,19 @@ def load_pin(path: Path):
     return module
 
 
-def build(kit: Path, tag: str) -> dict[str, bytes]:
-    """Every generated file of the tree, by relative path (the config-rev labels already refreshed)."""
+def pystino_version(target: Path | None) -> str | None:
+    """PYSTINO_VERSION from the target's release.env, when there is one: Pystino releases on its own,
+    so the tree's own pin, not the kit's, is the one to keep."""
+    if target is None or not (target / "release.env").is_file():
+        return None
+    m = re.search(r"^PYSTINO_VERSION=(.*)$", (target / "release.env").read_text(encoding="utf-8"), re.MULTILINE)
+    return m.group(1).strip().strip("'\"") if m else None
+
+
+def build(kit: Path, tag: str, target: Path | None = None) -> dict[str, bytes]:
+    """Every generated file of the tree, by relative path (the config-rev labels already refreshed).
+    `target` is the tree to be written or checked: its release.env names Pystino's own version, which
+    is applied through the tree's pin module over the kit's pin."""
     read = lambda rel: (kit / rel).read_text(encoding="utf-8")
     kit_compose = read("compose.yaml")
     compose = build_compose(kit_compose, tag)
@@ -854,7 +927,17 @@ def build(kit: Path, tag: str) -> dict[str, bytes]:
             (root / rel).parent.mkdir(parents=True, exist_ok=True)
             (root / rel).write_bytes(data)
         pin = load_pin(root / "tools" / "pin")
-        files["compose.yaml"], _ = pin.refreshed(files["compose.yaml"])
+        version = pystino_version(target)
+        if version is not None:
+            # The pin module rewrites the compose defaults and the example's pin lines, and the labels.
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
+                status = pin.main(["--pystino", version])
+            if status != 0:
+                raise Mismatch(f"gen-pystino-deploy: release.env PYSTINO_VERSION={version!r} cannot be applied: {err.getvalue().strip()}")
+            files["compose.yaml"] = (root / "compose.yaml").read_text(encoding="utf-8")
+            files[".env.example"] = (root / ".env.example").read_text(encoding="utf-8")
+        else:
+            files["compose.yaml"], _ = pin.refreshed(files["compose.yaml"])
     out = {rel: text.encode("utf-8") for rel, text in files.items()}
     out.update(binary)
     return out
@@ -879,7 +962,7 @@ def release_env_text(target: Path, kit: Path) -> str:
 
 
 def differences(target: Path, kit: Path, tag: str) -> list[str]:
-    files = build(kit, tag)
+    files = build(kit, tag, target)
     problems = []
     for rel, data in sorted(files.items()):
         path = target / rel
@@ -887,6 +970,8 @@ def differences(target: Path, kit: Path, tag: str) -> list[str]:
             problems.append(f"missing: {rel}")
         elif path.read_bytes() != data:
             problems.append(f"differs: {rel}")
+        elif rel == "tools/pin" and not os.access(path, os.X_OK):
+            problems.append(f"differs: {rel} (not executable)")
     for rel in sorted(existing_generated(target) - set(files)):
         problems.append(f"stale: {rel} (no longer generated)")
     path = target / "release.env"
@@ -899,7 +984,7 @@ def differences(target: Path, kit: Path, tag: str) -> list[str]:
 
 
 def generate(target: Path, kit: Path, tag: str) -> list[str]:
-    files = build(kit, tag)
+    files = build(kit, tag, target)
     target.mkdir(parents=True, exist_ok=True)
     written = []
     for rel, data in sorted(files.items()):

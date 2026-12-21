@@ -1,5 +1,6 @@
 # The deploy kit (kit/): cheap checks on every push to main and every pull
-# request that touches it. No images are pulled or built here; the full
+# request that touches it. Nothing is built and no stack is brought up; only the
+# stock caddy and authelia images are pulled, to validate their configuration. The full
 # bring-up is Pystino's `stack` workflow, on Pystino's release tags, and the
 # fresh-kit test in CONTRIBUTING.md "Releasing".
 name: kit

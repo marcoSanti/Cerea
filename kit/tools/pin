@@ -96,8 +96,11 @@ def main(argv: list[str] | None = None) -> int:
 
     text = COMPOSE.read_text(encoding="utf-8")
     current = pins(text)
+    # The Pystino pin must name exactly one version, always. The Cerea pin must too in the kit tree
+    # (which has sandbox/compose.yaml); a tree without a chat has none, and then it may be absent.
     for name, found in current.items():
-        if len(found) > 1:
+        optional = name == "cerea" and not SANDBOX_COMPOSE.is_file()
+        if len(found) != 1 and not (optional and not found):
             print(f"pin: {name} is pinned inconsistently: {sorted(found)}", file=sys.stderr)
             return 1
     if args.show:

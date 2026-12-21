@@ -279,21 +279,44 @@ class Generated(unittest.TestCase):
         self.assertNotIn("cerea", text.replace("Cerea repository", "").lower().replace("cerea kit", ""))
         # Everything the compose reads that the kit documents is documented.
         undocumented = read - names
-        self.assertEqual(
-            undocumented,
-            {n for n in undocumented if n.endswith(("_IMAGE", "_REGISTRY", "_VERSION", "_MEM_LIMIT")) or n == "PYSTINO_PROVIDERS_DIR"}
-            | {n for n in undocumented if n in {"GATEWAY_ENVIRONMENT", "GATEWAY_LOG_LEVEL", "GATEWAY_LOG_JSON", "GATEWAY_BILLING_CURRENCY",
-                                                "GATEWAY_LOCAL_AUTH__ENABLED", "OIDC_ENABLED", "GATEWAY_TRANSCRIPT_RETENTION_HOURS"}},
-        )
+        self.assertEqual(undocumented, set(load_tool().UNDOCUMENTED))
+        self.assertTrue(all(load_tool().UNDOCUMENTED.values()), "each allowlisted variable has a reason")
 
     # --- headers --------------------------------------------------------------
 
     def test_every_generated_text_file_says_where_it_came_from(self):
         text_files = [p for p in self.out.rglob("*") if p.is_file() and p.suffix not in (".ico", ".png") and p.name != "release.env"]
         self.assertGreaterEqual(len(text_files), 8)
+        tagged = {"compose.yaml", ".env.example", "pin"}
         for path in text_files:
-            head = path.read_text(encoding="utf-8")[:400]
-            self.assertIn(f"generated from Cerea kit {TAG} — do not edit", head, path.name)
+            head = path.read_text(encoding="utf-8")[:600]
+            if path.name in tagged:
+                self.assertIn(TAG, head, path.name)
+            elif path.parent.name in ("caddy", "authelia", "modes", "errors"):
+                self.assertIn("generated from the Cerea kit; see compose.yaml for the tag; do not edit", head, path.name)
+                self.assertNotIn(TAG, path.read_text(encoding="utf-8"), path.name)
+            else:
+                self.fail(f"unexpected generated file {path}")
+        self.assertIn(f"generated from Cerea kit {TAG} — do not edit", self.compose[:200])
+
+    def test_the_env_example_header_reads_right_inside_a_copied_env(self):
+        text = (self.out / ".env.example").read_text(encoding="utf-8")
+        self.assertIn(f"# This example file is generated from the Cerea kit {TAG}; edit the kit, not this file.", text)
+        self.assertNotIn("do not edit", text)
+
+    def test_a_kit_tag_bump_alone_changes_only_the_tagged_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            other = Path(tmp) / "d"
+            self.assertEqual(run_tool("--kit-tag", "v0.0.1", str(other)).returncode, 0)
+            changed = {
+                p.relative_to(self.out).as_posix()
+                for p in self.out.rglob("*")
+                if p.is_file() and p.name != "release.env" and p.read_bytes() != (other / p.relative_to(self.out)).read_bytes()
+            }
+            self.assertEqual(changed, {"compose.yaml", ".env.example", "tools/pin"})
+            # compose.yaml's config-rev labels do not move with the tag.
+            labels = lambda d: re.findall(r"cerea\.config-rev: \"[^\"]*\"", (d / "compose.yaml").read_text(encoding="utf-8"))
+            self.assertEqual(labels(self.out), labels(other))
 
     def test_the_pin_tool_is_the_kits_with_a_header_and_is_executable(self):
         pin = self.out / "tools" / "pin"
@@ -455,6 +478,58 @@ class HandKeptFilesAndCheck(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("release.env", result.stdout)
 
+    def test_pystinos_own_version_in_release_env_wins_over_the_kits_pin(self):
+        # Pystino releases independently: its release.env names 0.45.1 here, the kit may pin another.
+        self.assertEqual(run_tool("--kit-tag", TAG, str(self.dir)).returncode, 0)
+        compose = (self.dir / "compose.yaml").read_text(encoding="utf-8")
+        self.assertIn("${PYSTINO_VERSION:-0.45.1}", compose)
+        self.assertIn("# PYSTINO_VERSION='0.45.1'", (self.dir / ".env.example").read_text(encoding="utf-8"))
+        path = self.dir / "release.env"
+        path.write_text(self.release.replace("PYSTINO_VERSION=0.45.1", "PYSTINO_VERSION=0.99.7"), encoding="utf-8")
+        self.assertEqual(run_tool("--kit-tag", TAG, "--check", str(self.dir)).returncode, 1, "compose still has 0.45.1")
+        self.assertEqual(run_tool("--kit-tag", TAG, str(self.dir)).returncode, 0)
+        compose = (self.dir / "compose.yaml").read_text(encoding="utf-8")
+        self.assertEqual(set(re.findall(r"\$\{PYSTINO_VERSION:-([^}]*)\}", compose)), {"0.99.7"})
+        self.assertIn("# PYSTINO_VERSION='0.99.7'", (self.dir / ".env.example").read_text(encoding="utf-8"))
+        again = run_tool("--kit-tag", TAG, "--check", str(self.dir))
+        self.assertEqual(again.returncode, 0, again.stdout)
+        # The labels agree with the tree's own pin tool.
+        pin = subprocess.run([sys.executable, str(self.dir / "tools" / "pin"), "--check"], capture_output=True, text=True)
+        self.assertEqual(pin.returncode, 0, pin.stdout + pin.stderr)
+
+    def test_a_release_env_without_a_pystino_version_keeps_the_kits_pin(self):
+        (self.dir / "release.env").write_text(self.release.replace("PYSTINO_VERSION=0.45.1\n", ""), encoding="utf-8")
+        self.assertEqual(run_tool("--kit-tag", TAG, str(self.dir)).returncode, 0)
+        kit = (ROOT / "compose.yaml").read_text(encoding="utf-8")
+        want = set(re.findall(r"\$\{PYSTINO_VERSION:-([^}]*)\}", kit))
+        self.assertEqual(set(re.findall(r"\$\{PYSTINO_VERSION:-([^}]*)\}", (self.dir / "compose.yaml").read_text(encoding="utf-8"))), want)
+
+    def test_an_unusable_release_env_pystino_version_is_refused(self):
+        (self.dir / "release.env").write_text("PYSTINO_VERSION=not a tag\n", encoding="utf-8")
+        result = run_tool("--kit-tag", TAG, str(self.dir))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("PYSTINO_VERSION", result.stderr)
+
+    def test_check_flags_a_pin_tool_that_lost_its_executable_bit(self):
+        run_tool("--kit-tag", TAG, str(self.dir))
+        pin = self.dir / "tools" / "pin"
+        os.chmod(pin, 0o644)
+        result = run_tool("--kit-tag", TAG, "--check", str(self.dir))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("differs: tools/pin (not executable)", result.stdout)
+        run_tool("--kit-tag", TAG, str(self.dir))
+        self.assertTrue(os.access(pin, os.X_OK))
+        self.assertEqual(run_tool("--kit-tag", TAG, "--check", str(self.dir)).returncode, 0)
+
+    def test_release_env_says_mongo_image_is_the_new_install_default_and_4_4_stays_supported(self):
+        run_tool("--kit-tag", TAG, str(self.dir))
+        lines = (self.dir / "release.env").read_text(encoding="utf-8").splitlines()
+        i = next(n for n, l in enumerate(lines) if l.startswith("MONGO_IMAGE="))
+        above = " ".join(lines[max(0, i - 2) : i])
+        self.assertIn("default for new installs", above)
+        self.assertIn("MongoDB 4.4 stays supported", above)
+        self.assertEqual(sum(1 for l in lines if "default for new installs" in l), 1)
+
     def test_arguments(self):
         self.assertNotEqual(run_tool().returncode, 0)
         self.assertNotEqual(run_tool("--check", str(self.dir), str(self.dir)).returncode, 0)
@@ -480,6 +555,32 @@ class RewritesMustMatch(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 tool.build(kit, TAG)
 
+    def _kit_copy(self, tmp: str) -> Path:
+        kit = Path(tmp) / "kit"
+        shutil.copytree(ROOT, kit, ignore=shutil.ignore_patterns("tests", "__pycache__", "dev", "sandbox", "playwright", "seccomp"))
+        return kit
+
+    def test_an_env_rewrite_that_no_longer_matches_is_refused(self):
+        tool = load_tool()
+        with tempfile.TemporaryDirectory() as tmp:
+            kit = self._kit_copy(tmp)
+            example = (kit / ".env.example").read_text(encoding="utf-8")
+            (kit / ".env.example").write_text(example.replace("COMPOSE_PROJECT_NAME='cerea'", "COMPOSE_PROJECT_NAME='other'"), encoding="utf-8")
+            with self.assertRaises(SystemExit) as caught:
+                tool.build(kit, TAG)
+            self.assertIn("COMPOSE_PROJECT_NAME='cerea'", str(caught.exception))
+
+    def test_a_variable_the_compose_reads_but_the_example_lacks_is_refused(self):
+        tool = load_tool()
+        with tempfile.TemporaryDirectory() as tmp:
+            kit = self._kit_copy(tmp)
+            example = (kit / ".env.example").read_text(encoding="utf-8")
+            (kit / ".env.example").write_text(re.sub(r"(?m)^#? ?ACCESS_BYOK='[^']*'\n", "", example), encoding="utf-8")
+            with self.assertRaises(SystemExit) as caught:
+                tool.build(kit, TAG)
+            self.assertIn("ACCESS_BYOK", str(caught.exception))
+        self.assertTrue(all(tool.UNDOCUMENTED.values()))
+
     def test_a_new_chat_only_service_in_the_kit_does_not_leak_into_the_output(self):
         tool = load_tool()
         with tempfile.TemporaryDirectory() as tmp:
@@ -489,6 +590,47 @@ class RewritesMustMatch(unittest.TestCase):
             extra = "  newcomer:\n    profiles: [chat]\n    image: example/new:1\n\n"
             (kit / "compose.yaml").write_text(compose.replace("  # --- profile: authelia", extra + "  # --- profile: authelia", 1), encoding="utf-8")
             self.assertNotIn("newcomer", tool.build(kit, TAG)["compose.yaml"].decode())
+
+
+
+class PinToolOnTheKitTree(unittest.TestCase):
+    """tools/pin keeps its own check strict in the kit tree: each pin names exactly one version."""
+
+    def run_pin(self, tree: Path, *args: str) -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, str(tree / "tools" / "pin"), *args], capture_output=True, text=True)
+
+    def copy(self, tmp: str) -> Path:
+        tree = Path(tmp) / "kit"
+        shutil.copytree(ROOT, tree, ignore=shutil.ignore_patterns("tests", "__pycache__", "dev", "playwright", "seccomp"))
+        return tree
+
+    def test_the_kit_tree_passes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(self.run_pin(self.copy(tmp), "--check").returncode, 0)
+
+    def test_the_kit_tree_fails_when_a_pin_is_missing_or_inconsistent(self):
+        for name in ("PYSTINO_VERSION", "CEREA_VERSION"):
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                tree = self.copy(tmp)
+                compose = (tree / "compose.yaml").read_text(encoding="utf-8")
+                (tree / "compose.yaml").write_text(re.sub(rf"\$\{{{name}:-[^}}]*\}}", "x", compose), encoding="utf-8")
+                result = self.run_pin(tree, "--check")
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn(name.split("_")[0].lower(), result.stderr)
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = self.copy(tmp)
+            compose = (tree / "compose.yaml").read_text(encoding="utf-8")
+            (tree / "compose.yaml").write_text(compose.replace("${PYSTINO_VERSION:-", "${PYSTINO_VERSION:-9.9.9-", 1), encoding="utf-8")
+            self.assertEqual(self.run_pin(tree, "--check").returncode, 1)
+
+    def test_a_tree_without_a_chat_may_lack_the_cerea_pin_but_never_the_pystino_pin(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp) / "d"
+            self.assertEqual(run_tool("--kit-tag", TAG, str(tree)).returncode, 0)
+            self.assertEqual(self.run_pin(tree, "--check").returncode, 0)
+            compose = (tree / "compose.yaml").read_text(encoding="utf-8")
+            (tree / "compose.yaml").write_text(re.sub(r"\$\{PYSTINO_VERSION:-[^}]*\}", "x", compose), encoding="utf-8")
+            self.assertEqual(self.run_pin(tree, "--check").returncode, 1)
 
 
 if __name__ == "__main__":
