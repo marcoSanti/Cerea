@@ -23,7 +23,7 @@ import { FakeMachine } from "../../../../../tests/fake-machine";
 import {
 	GET as forwarderGET,
 	POST as forwarderPOST,
-} from "../../../../routes/api/v2/code/[...path]/+server";
+} from "../../../../routes/api/v2/code/__tests__/forwarder";
 import { PATCH as devicesPATCH } from "../../../../routes/api/v2/code/devices/+server";
 import { resetRelayViews } from "./views";
 import type { CallResFrame, Policy, Session } from "#lib/types/machineProtocol.ts";

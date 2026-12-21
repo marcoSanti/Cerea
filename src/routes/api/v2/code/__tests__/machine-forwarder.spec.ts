@@ -27,11 +27,7 @@ import { OpError } from "#lib/types/machineProtocol.ts";
 import { putContentBlob } from "#lib/server/blobs/contentAddressed.ts";
 import { countBlobs, removeBlobs } from "#lib/server/blobs/testing.ts";
 import { registerVersion } from "#lib/server/transfer/fileRegistry.ts";
-import {
-	DELETE as forwarderDELETE,
-	GET as forwarderGET,
-	POST as forwarderPOST,
-} from "../[...path]/+server";
+import { DELETE as forwarderDELETE, GET as forwarderGET, POST as forwarderPOST } from "./forwarder";
 import { PATCH as devicesPATCH } from "../devices/+server";
 import { GET as streamGET } from "../agents/[id]/stream/+server";
 
@@ -1577,6 +1573,8 @@ describe("the handoff route (parity plan §4.2(a))", () => {
 					backend: "opencode",
 					title: args.title ?? "",
 					status: "idle",
+					modeId: null,
+					modelId: null,
 					createdAt: new Date().toISOString(),
 					updatedAt: new Date().toISOString(),
 				},
