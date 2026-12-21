@@ -24,9 +24,9 @@
  * URL button does is a product decision.
  */
 
-import { config } from "#lib/server/config.ts";
 import { logger } from "#lib/server/logger.ts";
 import { FetchStatusError, SLASH_RETRY_STATUSES, toggleTrailingSlash } from "./status";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 export const FETCH_BACKENDS = ["direct", "playwright", "pystino"] as const;
 export type FetchBackend = (typeof FETCH_BACKENDS)[number];
@@ -65,7 +65,7 @@ export interface FetchedPage {
 
 /** The configured backend, defaulting to what this app has always done. */
 export function configuredBackend(): FetchBackend {
-	const raw = (config.FETCH_BACKEND ?? "").trim();
+	const raw = (appConfig.FETCH_BACKEND ?? "").trim();
 	return (FETCH_BACKENDS as readonly string[]).includes(raw) ? (raw as FetchBackend) : "direct";
 }
 

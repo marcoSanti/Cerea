@@ -13,7 +13,6 @@ import { createHash, randomUUID } from "node:crypto";
 import { ObjectId } from "bson";
 
 import { collections } from "#lib/server/database.ts";
-import { config } from "#lib/server/config.ts";
 import { gateway, GatewayCallFailed } from "#lib/server/gatewayServer.ts";
 import { logger } from "#lib/server/logger.ts";
 import { chunkMarkdown } from "./chunking";
@@ -32,6 +31,7 @@ import {
 } from "./extractorResolution";
 import type { KnowledgeConfig, KnowledgeDocument, VectorStore } from "#lib/types/VectorStore.ts";
 import { indexErrorForUser } from "./indexError";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 
@@ -580,7 +580,7 @@ export async function adminStatus(token: string | undefined): Promise<{
 		}
 	}
 
-	const envExtractorModel = config.CHAT_OCR_MODEL?.trim() || null;
+	const envExtractorModel = appConfig.CHAT_OCR_MODEL?.trim() || null;
 	const extractorResolution = resolveExtractor({
 		envModel: envExtractorModel,
 		storedModel: pipeline.extractorModel?.trim() || null,

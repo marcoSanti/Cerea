@@ -1,8 +1,8 @@
-import { config } from "#lib/server/config.ts";
 import { gatewayFetch } from "#lib/server/gatewayFetch.ts";
 import { classifyGatewayError, quotaNoticeForModel } from "#lib/server/gatewayErrors.ts";
 import { gateway, GatewayCallFailed } from "#lib/server/gatewayServer.ts";
 import type { BuiltinTool } from "./types";
+import { appConfig } from "#lib/server/appConfig.ts";
 
 /**
  * The gateway's unified search, as a builtin (`POST /v1/search`).
@@ -46,7 +46,7 @@ export type SearchBackend = {
 };
 
 export async function findSearchBackends(bearer: string): Promise<SearchBackend[]> {
-	const base = config.OPENAI_BASE_URL?.replace(/\/$/, "");
+	const base = appConfig.OPENAI_BASE_URL?.replace(/\/$/, "");
 	if (!base) return [];
 	try {
 		const response = await gatewayFetch(`${base}/models?include=search`, {

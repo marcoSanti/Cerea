@@ -13,12 +13,13 @@ import {
 import { z } from "zod";
 import { logger } from "#lib/server/logger.ts";
 import { base } from "#lib/utils/base.ts";
-import { config } from "#lib/server/config.ts";
 import JSON5 from "json5";
 import { updateUser, issuerEmailSchema } from "./updateUser.js";
 import { collections } from "#lib/server/database.ts";
 import { hasGrant } from "#lib/server/schedules/grants.ts";
 import { sealingAvailable } from "#lib/server/mcp/secretBox.ts";
+import { appConfig } from "#lib/server/appConfig.ts";
+import { isAlternativeRedirectUrl } from "#lib/server/alternativeRedirectUrls.ts";
 
 const sanitizeJSONEnv = (val: string, fallback: string) => {
 	const raw = (val ?? "").trim();
@@ -30,7 +31,7 @@ const allowedUserEmails = z
 	.array(issuerEmailSchema)
 	.optional()
 	.default([])
-	.parse(JSON5.parse(sanitizeJSONEnv(config.ALLOWED_USER_EMAILS, "[]")));
+	.parse(JSON5.parse(sanitizeJSONEnv(appConfig.ALLOWED_USER_EMAILS, "[]")));
 
 const allowedUserDomains = z
 	.array(
@@ -48,7 +49,7 @@ const allowedUserDomains = z
 	)
 	.optional()
 	.default([])
-	.parse(JSON5.parse(sanitizeJSONEnv(config.ALLOWED_USER_DOMAINS, "[]")));
+	.parse(JSON5.parse(sanitizeJSONEnv(appConfig.ALLOWED_USER_DOMAINS, "[]")));
 
 export async function GET({ url, locals, cookies, request, getClientAddress }) {
 	const { error: errorName, error_description: errorDescription } = z
@@ -133,7 +134,7 @@ export async function GET({ url, locals, cookies, request, getClientAddress }) {
 				}
 				if (
 					typeof data?.redirectUrl === "string" &&
-					config.ALTERNATIVE_REDIRECT_URLS.includes(data.redirectUrl)
+					isAlternativeRedirectUrl(appConfig.ALTERNATIVE_REDIRECT_URLS, data.redirectUrl)
 				) {
 					retryParams.set("callback", data.redirectUrl);
 				}
