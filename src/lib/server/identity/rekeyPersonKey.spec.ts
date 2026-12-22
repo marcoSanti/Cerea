@@ -158,6 +158,16 @@ function extras(collection: string, tag: string): Document {
 				name: "env",
 				status: "stopped",
 			};
+		case "codeRunTokens":
+			return {
+				tokenHash: `th-${tag}`,
+				runId: `run-${tag}`,
+				deviceId: "d",
+				sessionId: "s",
+				rootSessionId: "s",
+				createdAt: new Date(),
+				expireAt: new Date(Date.now() + 600_000),
+			};
 		case "cloudEnvTokens":
 			return { tokenHash: `th-${tag}`, environmentId: new ObjectId(), machineId: "m", exp: 1 };
 		case "mcpOauthPending":

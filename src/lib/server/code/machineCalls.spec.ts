@@ -181,6 +181,19 @@ describe("the link", () => {
 		});
 	});
 
+	it("offers the tools family only to a machine whose hello says runTools", async () => {
+		const m = new FakeMachine(
+			`ws://127.0.0.1:${port}/api/v2/code/machine`,
+			{},
+			{ machine: { capabilities: { runTools: true } } }
+		);
+		machines.push(m);
+		await m.hello();
+		expect(m.features).toEqual({
+			machineCalls: ["schedule", "connector", "coord", "tools"],
+		});
+	});
+
 	it("keeps the scheduleTools capability from the hello", async () => {
 		const m = new FakeMachine(
 			`ws://127.0.0.1:${port}/api/v2/code/machine`,

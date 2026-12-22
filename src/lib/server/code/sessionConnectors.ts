@@ -32,6 +32,7 @@ import { localConnectorId, parseLocalConnectorId } from "#lib/server/mcp/localUr
 import { localDevicesOf, serversOf } from "#lib/server/mcp/local.ts";
 import { policyIn, loadPolicies, isLocalKey } from "#lib/server/mcp/deploymentModes.ts";
 import { compareConnectors, localServerLabel } from "#lib/server/mcp/connectorBlurb.ts";
+import { revokeRunTokens } from "#lib/server/runTools/runToken.ts";
 import { ownedDevice } from "#lib/server/code/agentSessions.ts";
 import type { CodeDevice } from "#lib/types/CodeAgent.ts";
 
@@ -183,6 +184,8 @@ export async function setUserList(
 		},
 		{ upsert: true }
 	);
+	// The opt-in changed: every live run token of the user is withdrawn (ADR 0166 Decision 6).
+	await revokeRunTokens(userId);
 	return { keys, appsToo };
 }
 
@@ -273,6 +276,7 @@ export async function setSessionConnectorKeys(
 			{ upsert: true }
 		);
 	}
+	await revokeRunTokens(userId, { deviceId, sessionId });
 	return inherited.filter((k) => wanted.has(k));
 }
 

@@ -29,6 +29,7 @@ import { codeSchedulesEnabled } from "#lib/server/codeEnabled.ts";
 import { recordCodeAuditRow } from "#lib/server/code/audit.ts";
 import { MachineLink } from "#lib/server/code/machines.ts";
 import { CONNECTOR_CALL_OPS, handleConnectorCall } from "#lib/server/code/machineConnectors.ts";
+import { handleToolsToken } from "#lib/server/code/agentRunTools.ts";
 import { COORD_CALL_OPS, handleCoordCall } from "#lib/server/code/machineCoord.ts";
 import "#lib/server/code/scheduleAgentExecutor.ts";
 import { parseTarget, type AgentTarget } from "#lib/server/code/scheduleAgentExecutor.ts";
@@ -56,6 +57,8 @@ import type { Schedule } from "#lib/types/Schedule.ts";
 
 /** The op families `welcome.features.machineCalls` advertises. */
 export const MACHINE_CALL_FEATURES = ["schedule", "connector", "coord"];
+/** The family offered besides, to a machine whose hello says `runTools` (ADR 0166 step 4). */
+export const RUN_TOOLS_CALL_FEATURE = "tools";
 
 export const MAX_ACTIVE_AGENT_SCHEDULES = 5;
 export const MAX_CALLS_PER_HOUR = 10;
@@ -466,6 +469,7 @@ const OPS: Record<
 		MachineCallOp,
 		| "connector.list"
 		| "connector.call"
+		| "tools.token"
 		| "coord.list"
 		| "coord.resolve"
 		| "coord.read"
@@ -507,6 +511,7 @@ export async function handleMachineCall(deviceId: string, frame: CallFrame): Pro
 	// The connector family (ADR 0108, item 3) is its own handler: it has no schedules kill switch
 	// and no serialising queue, and its rules are the connector resolver's.
 	if (CONNECTOR_CALL_OPS.includes(frame.op)) return handleConnectorCall(deviceId, frame);
+	if (frame.op === "tools.token") return handleToolsToken(deviceId, frame);
 	// Relayed coordination (ADR 0121): its own handler, its own switches and limits.
 	if (COORD_CALL_OPS.includes(frame.op)) return handleCoordCall(deviceId, frame);
 	const op = Object.hasOwn(OPS, frame.op) ? OPS[frame.op as keyof typeof OPS] : undefined;

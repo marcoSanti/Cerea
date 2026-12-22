@@ -208,6 +208,7 @@ func callOps(t *testing.T) map[string]bool {
 		"agenttools_schedule.go":   {"cereaCall", "schedule."},
 		"agenttools_connectors.go": {"connectorCerea", "connector."},
 		"agenttools_relay.go":      {"coordCall", "coord."},
+		"agenttools_runtools.go":   {"toolsCall", "tools."},
 	} {
 		ast.Inspect(fxParseGo(t, file), func(n ast.Node) bool {
 			c, ok := n.(*ast.CallExpr)

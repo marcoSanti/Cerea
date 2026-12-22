@@ -142,6 +142,7 @@ export const PERSON_KEY_PLAN: Record<string, RekeyTarget[] | string> = {
 	connectorSwitches: [target("connectorSwitches", "userId", "keep-target")],
 	codeSessionConnectors: [target("codeSessionConnectors", "userId", "keep-target")],
 	codeReviewMarks: [target("codeReviewMarks", "userId", "keep-target")],
+	codeRunTokens: [target("codeRunTokens", "userId")],
 	codeMessageOrigins: [target("codeMessageOrigins", "userId", "keep-target")],
 	mcpTokens: [target("mcpTokens", "userId", "keep-target")],
 	codeDevices: [target("codeDevices", "userId", "keep-target")],
