@@ -2173,7 +2173,8 @@ remove it. galopin reports the same word to Cerea (`hello.agent.runMode`) and th
 Agents panel shows it as a short label next to the computer's name ("service",
 "terminal", …; its tooltip says "Runs as a service", "Runs in a terminal", …); the
 computer's **···** menu, **How it runs…**, shows what that means and how to stop or
-remove it.
+remove it. A computer whose galopin is run by the Cerea desktop app is labelled
+"Desktop app" instead of "terminal".
 `status` tells a `galopin run` apart from a launch's proxy by the pairing lock only
 `run` and `serve` take.
 
