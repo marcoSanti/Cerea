@@ -902,7 +902,7 @@ describe("ToolApprovalCard, a browsing sub-agent's ask (ADR 0116)", () => {
 		]);
 		expect(
 			baseElement.querySelector('[data-testid="browse-approval-task-help"]')?.textContent
-		).toContain("until this task ends");
+		).toContain("on the same kind of page");
 		await getByRole("button", { name: "Allow again in this task" }).click();
 		await vi.waitFor(() =>
 			expect(sentAnswers).toEqual([

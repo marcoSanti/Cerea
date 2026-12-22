@@ -1515,7 +1515,13 @@ describe("fewer cards: Cancel, Apply, Accept, Share, Reply and Post (ADR 0131, a
 	});
 
 	it("a GET form's Apply filters is a read, like a search", () => {
-		const element = el({ name: "Apply filters", submits: true, form: "f1", formMethod: "get" });
+		const element = el({
+			name: "Apply filters",
+			submits: true,
+			form: "f1",
+			formMethod: "get",
+			formExplicitGet: true,
+		});
 		expect(classifyAction({ type: "click", ref: "e1" }, { element, currentUrl: at })).toEqual({
 			class: "read",
 		});

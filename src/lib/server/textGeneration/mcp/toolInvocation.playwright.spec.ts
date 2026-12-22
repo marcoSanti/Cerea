@@ -57,7 +57,8 @@ vi.mock("./fileReferences", async (importOriginal) => ({
 }));
 
 const { executeToolCalls } = await import("./toolInvocation");
-const { resetPlaywrightStates } = await import("#lib/server/browser/playwrightGate.ts");
+const { resetPlaywrightStates, playwrightStateFor, playwrightKey } =
+	await import("#lib/server/browser/playwrightGate.ts");
 const { createBrowserLeaseScope } = await import("#lib/server/browser/playwrightLease.ts");
 const { memoryLeaseStore } = await import("#lib/server/browser/lease.ts");
 
@@ -68,6 +69,7 @@ const USER = "76543210fedcba9876543210";
 // real-galopin e2e, where the generic approval card opened and the gate never ran).
 const SERVER_NAME = "Browser · on e2e-box";
 const SERVERS = [{ name: SERVER_NAME, url: `machine://${DEVICE}/cerea-playwright?user=${USER}` }];
+const SERVER_URL = SERVERS[0].url;
 const MAPPING = Object.fromEntries(
 	[
 		"browser_snapshot",
@@ -263,9 +265,37 @@ describe("the Playwright gate at the approval hook", () => {
 		expect(summary(events).awaitingInput).toBeUndefined();
 	});
 
+	it("reads an open dialog from a failed result, and forgets it when the call throws", async () => {
+		serve();
+		const base = mcpMock.callMcpTool.getMockImplementation();
+		let fail: "result" | "throw" = "result";
+		mcpMock.callMcpTool.mockImplementation(async (s: unknown, tool: string, args: unknown) => {
+			if (tool !== "browser_click") return base?.(s, tool, args);
+			if (fail === "throw") throw new Error("timed out");
+			return {
+				text: '### Error\nblocked\n### Modal state\n- ["confirm" dialog with message "Sure?"]: can be handled by browser_handle_dialog',
+				isError: true,
+			};
+		});
+		const conversationId = new ObjectId();
+		const state = () =>
+			playwrightStateFor(
+				playwrightKey({
+					serverCfg: { name: SERVER_NAME, url: SERVER_URL },
+					conversationId: conversationId.toString(),
+				})
+			);
+		await drain([call("browser_snapshot")], conversationId);
+		await drain([call("browser_click", { target: "e6" })], conversationId);
+		expect(state().dialog?.message).toBe("Sure?");
+		fail = "throw";
+		await drain([call("browser_click", { target: "e6" })], conversationId);
+		expect(state().dialog).toBeUndefined();
+	});
+
 	it("'Allow again in this task' holds for the run and its computer only", async () => {
 		const items = SNAPSHOT_TEXT.replace("/cart", "/items");
-		serve();
+		serve({ tag: "button", pageUrl: "https://shop.example.com/items", top: true });
 		const base = mcpMock.callMcpTool.getMockImplementation();
 		mcpMock.callMcpTool.mockImplementation(async (s: unknown, tool: string, args: unknown) =>
 			tool === "browser_snapshot" || tool === "browser_click"
