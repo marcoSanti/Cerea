@@ -192,15 +192,27 @@ docker compose stop chat                       # leave the rest running
 docker compose exec backup cerea-backup now    # with the restic sidecar
 ```
 
-With the sidecar, also fetch the files of that backup **now, before you upgrade**, into
-`cerea/kit/restore` (a directory that must not exist yet):
+With the sidecar, **go on only if that backup ended with `BACKUP OK`**; if it did not, run it again.
+Then fetch its files **now, before you upgrade**, into `cerea/kit/restore` (a directory that must not
+exist yet). `SNAP` is the id in the line `snapshot … saved` that the backup printed, so that you get
+this backup and not another one in the same repository:
 
 ```sh
-mkdir -m 700 restore &&
-  docker compose run --rm --no-deps --cap-add CHOWN -e BACKUP_RESTORE_CHOWN="$(id -u):$(id -g)" \
-    -v "$PWD/restore:/restore" backup restore &&
-  ls -l restore
+SNAP=xxxxxxxx
 ```
+
+```sh
+: "${SNAP:?set it to the id the backup printed}" &&
+  mkdir -m 700 restore &&
+  docker compose run --rm --no-deps --cap-add CHOWN -e BACKUP_RESTORE_CHOWN="$(id -u):$(id -g)" \
+    -v "$PWD/restore:/restore" backup restore "$SNAP" &&
+  [ -s restore/.env ] && [ -s restore/postgres.sql ] &&
+  [ -s restore/chat-mongo.archive.gz ] && [ -s restore/authelia.tgz ] &&
+  echo "FETCHED: now upgrade"
+```
+
+Upgrade only if it ends with `FETCHED: now upgrade`. If it does not, delete `restore`, correct what it
+complains about and run it again.
 
 Going back needs these files, and the repository may not keep them: with the default retention the
 next scheduled backup of the same day replaces this one. It also shows that the backup can be read.
