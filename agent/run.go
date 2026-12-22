@@ -636,6 +636,9 @@ func buildHello(back backend.Backend, pol policy.Policy) link.Hello {
 		// the outside class of an Auto map. An older galopin reads any unknown word
 		// as "ask", so Cerea sends "rules" only where this is true.
 		"secretRules": true,
+		// Run tools (PROTOCOL.md §5, ADR 0166): this build calls a session's Cerea
+		// connectors on the run's MCP endpoint with a tools.token bearer.
+		"runTools": true,
 	}}
 	return h
 }

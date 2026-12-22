@@ -1122,6 +1122,9 @@
 						},
 						"secretRules": {
 							"type": "boolean"
+						},
+						"runTools": {
+							"type": "boolean"
 						}
 					},
 					"additionalProperties": {
@@ -3059,6 +3062,42 @@
 				"kind",
 				"size",
 				"revision"
+			]
+		},
+		"ToolsTokenArgs": {
+			"type": "object",
+			"properties": {
+				"sessionId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 256
+				}
+			},
+			"required": [
+				"sessionId"
+			]
+		},
+		"ToolsTokenResult": {
+			"type": "object",
+			"properties": {
+				"token": {
+					"type": "string",
+					"minLength": 1
+				},
+				"runId": {
+					"type": "string",
+					"minLength": 1
+				},
+				"expiresInSeconds": {
+					"type": "integer",
+					"exclusiveMinimum": 0,
+					"maximum": 9007199254740991
+				}
+			},
+			"required": [
+				"token",
+				"runId",
+				"expiresInSeconds"
 			]
 		},
 		"Transcript": {
