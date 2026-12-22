@@ -10,9 +10,8 @@
  * changing this: pdf.js's viewer has traps.
  */
 import type { PDFViewer } from "pdfjs-dist/legacy/web/pdf_viewer.mjs";
-import { base } from "#lib/utils/base.ts";
 import { parsePdfLink } from "#lib/utils/pdfLink.ts";
-import { loadPdfJs, type PdfDocument, type PdfJs } from "#lib/utils/pdfRender.ts";
+import { loadPdfJs, pdfAssetsPath, type PdfDocument, type PdfJs } from "#lib/utils/pdfRender.ts";
 
 type ViewerModule = typeof import("pdfjs-dist/legacy/web/pdf_viewer.mjs");
 
@@ -57,6 +56,8 @@ export interface PdfViewerHandle {
 	find(query: string, options?: { again?: boolean; previous?: boolean }): void;
 	endFind(): void;
 	goToOutline(item: PdfOutlineItem): void;
+	/** Close the note popups that are open; false when none was. */
+	closePopups(): boolean;
 	destroy(): void;
 }
 
@@ -129,11 +130,15 @@ export async function createPdfViewer(
 	const { lib, web } = await loadViewer();
 	signal.throwIfAborted();
 	const { container, pages, doc, labels, onExternalLink, onPage, onMatches } = options;
+	// A file whose first page cannot be read would otherwise open as an empty pane.
+	await doc.getPage(1);
+	signal.throwIfAborted();
 	const events = new AbortController();
 	const { apply, l10n } = localizer(labels, doc.numPages);
 
 	const eventBus = new web.EventBus();
-	const linkService = new web.PDFLinkService({ eventBus });
+	// A link or a contents entry never sets the zoom: it would switch off fit to width.
+	const linkService = new web.PDFLinkService({ eventBus, ignoreDestinationZoom: true });
 	// Links of a PDF never carry a real `href`: a click, a middle click or "open in
 	// new tab" would go there without the user seeing the address.
 	linkService.addLinkAttributes = (link: HTMLAnchorElement, url: string) => {
@@ -166,7 +171,10 @@ export async function createPdfViewer(
 		l10n: l10n as unknown as ConstructorParameters<ViewerModule["PDFViewer"]>[0]["l10n"],
 		annotationMode: lib.AnnotationMode.ENABLE,
 		annotationEditorMode: lib.AnnotationEditorType.DISABLE,
-		imageResourcesPath: `${base}/pdfjs/images/`,
+		// pdf.js makes a note's icon address from this, "annotation-", the name the file gives
+		// the note and ".svg". The `#` leaves all of that in the fragment, which is never sent:
+		// a name such as `../../api/x` would otherwise be a request with the user's cookies.
+		imageResourcesPath: `${pdfAssetsPath(lib)}images/annotation-note.svg#`,
 		maxCanvasPixels: MAX_CANVAS_PIXELS,
 		// Not in the published types: it disconnects the viewer's observer and scroll listener.
 		abortSignal: events.signal,
@@ -180,6 +188,11 @@ export async function createPdfViewer(
 	const fitting = () => !viewer.currentScaleValue || viewer.currentScaleValue === FIT_WIDTH;
 
 	eventBus.on("pagesinit", () => {
+		// pdf.js listens for `copy` on the whole document and, when the selection spans this
+		// hidden element, copies all of the PDF's text instead: select all and copy anywhere in
+		// the app would do that. Out of the document it is never in a selection. Copying selected
+		// PDF text is the text layer's own handler and does not need it.
+		container.querySelector("#hiddenCopyElement")?.remove();
 		apply(pages);
 		fitWidth();
 	});
@@ -205,15 +218,17 @@ export async function createPdfViewer(
 	});
 	added.observe(pages, { childList: true, subtree: true });
 
-	// pdf.js does not follow its container's size by itself.
+	// pdf.js does not follow its container's size by itself. A change of height only brings
+	// pages into view; only a change of width changes the fit.
 	let refit: ReturnType<typeof setTimeout> | undefined;
 	let width = container.clientWidth;
 	const resized = new ResizeObserver(() => {
-		if (container.clientWidth === width) return;
-		width = container.clientWidth;
 		clearTimeout(refit);
 		refit = setTimeout(() => {
-			if (viewer.pagesCount && fitting()) fitWidth();
+			if (container.clientWidth !== width) {
+				width = container.clientWidth;
+				if (viewer.pagesCount && fitting()) fitWidth();
+			}
 			viewer.update();
 		}, 100);
 	});
@@ -259,6 +274,15 @@ export async function createPdfViewer(
 			} else if (item.dest) {
 				void linkService.goToDestination(item.dest);
 			}
+		},
+		closePopups() {
+			const open = pages.querySelectorAll<HTMLElement>(".popupAnnotation:not([hidden])");
+			for (const popup of open) {
+				// A click is pdf.js's way to unpin a popup; one shown by hovering has no listener.
+				popup.click();
+				popup.hidden = true;
+			}
+			return open.length > 0;
 		},
 		destroy() {
 			clearTimeout(refit);

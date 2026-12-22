@@ -319,7 +319,7 @@ in the same viewer, on a desktop and a phone. It never changes the file.
   the previous one, and Escape closes it. Elsewhere in Cerea, Ctrl+F is your
   browser's own search.
 - **Zoom.** The page fits the width of the panel and keeps fitting when you
-  resize it, until you zoom in or out.
+  resize it, until you zoom in or out. Links and the contents do not change it.
 - **Contents.** A PDF with a table of contents of its own has a button that
   lists it.
 - **Links.** A link inside the PDF jumps to its place. A web or email link

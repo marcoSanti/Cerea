@@ -64,6 +64,9 @@
 	let outline = $state.raw<PdfOutlineItem[]>([]);
 	let outlineOpen = $state(false);
 	let linkUrl = $state.raw<URL | null>(null);
+	let passwordInput: HTMLInputElement | undefined = $state();
+	let outlineNav: HTMLElement | undefined = $state();
+	let outlineButton: HTMLButtonElement | undefined = $state();
 
 	function source(): Uint8Array {
 		if (bytes) return bytes;
@@ -106,10 +109,14 @@
 				const opened = await openPdf(source(), {
 					signal,
 					onPassword: (submit, wrong) => {
+						// A late question from a document that has since been replaced.
+						if (signal.aborted) return;
 						submitPassword = submit;
 						wrongPassword = wrong;
 						password = "";
 						status = "password";
+						// Submitting moved the focus away; a second try starts in the field.
+						if (wrong) void tick().then(() => passwordInput?.focus());
 					},
 				});
 				destroy = opened.destroy;
@@ -167,6 +174,8 @@
 	function sendPassword(event: SubmitEvent): void {
 		event.preventDefault();
 		if (!password) return;
+		// The form goes away: keep the focus in the viewer.
+		container?.focus({ preventScroll: true });
 		status = "loading";
 		submitPassword?.(password);
 	}
@@ -196,6 +205,13 @@
 		if (query) handle?.find(query, { again: true, previous });
 	}
 
+	/** Before pdf.js's own handlers: Escape on a note closes the note and nothing else. */
+	function onKeydownCapture(event: KeyboardEvent): void {
+		if (event.key !== "Escape" || !handle?.closePopups()) return;
+		event.preventDefault();
+		event.stopPropagation();
+	}
+
 	function onKeydown(event: KeyboardEvent): void {
 		if (status !== "ready") return;
 		// Ctrl/Cmd+F only reaches this while the focus is inside the viewer;
@@ -208,14 +224,20 @@
 			// Consumed here, so it does not also close the side pane.
 			event.preventDefault();
 			if (findOpen) closeFind();
-			else outlineOpen = false;
+			else {
+				if (outlineNav?.contains(document.activeElement)) outlineButton?.focus();
+				outlineOpen = false;
+			}
 		}
 	}
 
 	function pick(item: PdfOutlineItem): void {
 		handle?.goToOutline(item);
 		// On a narrow pane the list covers the page it just jumped to.
-		if ((container?.clientWidth ?? 0) < 520) outlineOpen = false;
+		if ((container?.clientWidth ?? 0) < 520) {
+			outlineOpen = false;
+			container?.focus({ preventScroll: true });
+		}
 	}
 
 	function openInNewTab(): void {
@@ -267,6 +289,7 @@
 	class="cerea-pdf @container flex h-full min-h-0 flex-col bg-sunken"
 	data-testid="pdf-viewer"
 	onkeydown={onKeydown}
+	onkeydowncapture={onKeydownCapture}
 >
 	<div
 		class="flex flex-none flex-wrap items-center gap-x-1 gap-y-0.5 border-b border-line px-1.5 py-1 text-xs text-ink-faint"
@@ -276,6 +299,7 @@
 		{#if status === "ready"}
 			{#if outline.length > 0}
 				<button
+					bind:this={outlineButton}
 					type="button"
 					class={button}
 					aria-label={m["chat.pdf.contents"]()}
@@ -434,7 +458,7 @@
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 		<div
 			bind:this={container}
-			class="absolute inset-0 scrollbar-custom overflow-auto"
+			class="absolute inset-0 scrollbar-custom overflow-x-auto overflow-y-scroll"
 			tabindex="0"
 			role="region"
 			aria-label={title}
@@ -445,6 +469,7 @@
 
 		{#if outlineOpen}
 			<nav
+				bind:this={outlineNav}
 				class="absolute inset-y-0 left-0 z-10 scrollbar-custom w-64 max-w-[85%] overflow-auto border-r border-line bg-surface p-2 text-xs shadow-lg"
 				aria-label={m["chat.pdf.contents"]()}
 				data-testid="pdf-outline"
@@ -465,6 +490,7 @@
 						<p class="text-warn" role="alert">{m["chat.pdf.password_wrong"]()}</p>
 					{/if}
 					<input
+						bind:this={passwordInput}
 						type="password"
 						class="{field} h-9"
 						autocomplete="off"
@@ -490,9 +516,12 @@
 {/if}
 
 <style>
-	/* The app resets every element to border-box; pdf.js sizes a page by its content. */
-	:global(.cerea-pdf .pdfViewer .page),
-	:global(.cerea-pdf .pdfViewer .page *) {
+	/*
+	 * The app resets every element to border-box; pdf.js sizes a page by its content. `:where`
+	 * gives this no weight, so pdf.js's own box-sizing rules (bordered links) win over it, and
+	 * it still wins over the reset, which is in a cascade layer.
+	 */
+	:global(:where(.cerea-pdf .pdfViewer .page, .cerea-pdf .pdfViewer .page *)) {
 		box-sizing: content-box;
 	}
 	/* The viewer's stylesheet sets `color-scheme` on its root; follow the app's theme. */

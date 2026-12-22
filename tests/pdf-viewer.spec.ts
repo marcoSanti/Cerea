@@ -5,9 +5,18 @@
  */
 import type { Page } from "playwright/test";
 import type { Db, ObjectId } from "mongodb";
+import { readFileSync } from "node:fs";
 import { test, expect, E2E_APP_BASE } from "./fixtures.ts";
 import { codeRunUpdates, finalAnswer, seedStoredFile, setUpdates } from "./fileCardSeed.ts";
 import { minimalPdf } from "../src/lib/utils/minimalPdf.ts";
+
+// Headless Chromium hides scrollbars by default; this viewer's layout depends on theirs.
+test.use({ launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+
+/** The data files are served under the pdf.js version the app was built with. */
+const { version } = JSON.parse(
+	readFileSync(new URL("../node_modules/pdfjs-dist/package.json", import.meta.url), "utf8")
+) as { version: string };
 
 type SeedFn = (input: {
 	title?: string;
@@ -164,6 +173,79 @@ test("a link in a PDF shows its address first, and an unsafe one does nothing", 
 	expect(page.url()).toBe(url);
 });
 
+test("the page settles when it is about as tall as the pane", async ({
+	page,
+	db,
+	seedConversation,
+}) => {
+	await page.setViewportSize({ width: 1280, height: 800 });
+	const viewer = await openPdfPanel(page, db, seedConversation, minimalPdf(1));
+	await expect(textLayer(page, 1)).toContainText("Page 1", { timeout: 30_000 });
+	const scroll = viewer.getByTestId("pdf-scroll");
+	const box = () => scroll.evaluate((el) => [el.clientHeight, el.scrollHeight]);
+	const [tall] = await box();
+	// Short enough to overflow, so the scrollbar is there and the page is fitted beside it.
+	await page.setViewportSize({ width: 1280, height: 350 });
+	await page.waitForTimeout(500);
+	const [, content] = await box();
+	// Then just tall enough for that page, and not for one fitted to the whole width.
+	await page.setViewportSize({ width: 1280, height: 800 - tall + content + 2 });
+	await page.waitForTimeout(800);
+	const widths = new Set<number>();
+	for (let i = 0; i < 30; i++) {
+		widths.add((await viewer.locator(".page").first().boundingBox())?.width ?? 0);
+		await page.waitForTimeout(50);
+	}
+	expect([...widths]).toHaveLength(1);
+});
+
+test("select all and copy outside a PDF copies the page, not the PDF", async ({
+	page,
+	context,
+	db,
+	seedConversation,
+}) => {
+	await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+	await openPdfPanel(page, db, seedConversation, minimalPdf(2));
+	await expect(textLayer(page, 1)).toContainText("Page 1", { timeout: 30_000 });
+	await expect(textLayer(page, 2)).toContainText("Page 2");
+	await page.getByText("make a pdf").click();
+	await page.evaluate(() => navigator.clipboard.writeText("nothing yet"));
+	await page.keyboard.press("ControlOrMeta+a");
+	await page.keyboard.press("ControlOrMeta+c");
+	await expect
+		.poll(() => page.evaluate(() => navigator.clipboard.readText()))
+		.toContain("make a pdf");
+});
+
+test("a note's name cannot make the page request anything", async ({
+	page,
+	db,
+	seedConversation,
+}) => {
+	const requested: string[] = [];
+	page.on("request", (request) => requested.push(request.url()));
+	const viewer = await openPdfPanel(
+		page,
+		db,
+		seedConversation,
+		minimalPdf(1, {
+			note: "Hello",
+			noteName: "x#2F..#2F..#2F..#2F..#2F..#2Fapi#2Ffetch-url#3Furl=https:#2F#2Fevil.example#2Fb",
+		})
+	);
+	const icon = viewer.getByRole("img", { name: "Note" });
+	await expect
+		.poll(() => icon.evaluate((el: HTMLImageElement) => el.naturalWidth), { timeout: 30_000 })
+		.toBeGreaterThan(0);
+	await page.waitForTimeout(500);
+	const paths = requested.map((url) => new URL(url));
+	expect(paths.filter((url) => /fetch-url|evil/.test(url.pathname + url.search))).toEqual([]);
+	expect(
+		paths.filter((url) => url.pathname.includes("/images/")).map((url) => url.pathname)
+	).toEqual([`${E2E_APP_BASE}/pdfjs/${version}/images/annotation-note.svg`]);
+});
+
 test("a note in a PDF has its icon and its words", async ({ page, db, seedConversation }) => {
 	const viewer = await openPdfPanel(
 		page,
@@ -180,6 +262,10 @@ test("a note in a PDF has its icon and its words", async ({ page, db, seedConver
 	await icon.click();
 	await expect(viewer.getByText("Check this figure")).toBeVisible();
 	await expect(viewer.locator(".popupDate")).toContainText("2026");
+	// Escape closes the note and leaves the pane.
+	await page.keyboard.press("Escape");
+	await expect(viewer.getByText("Check this figure")).toBeHidden();
+	await expect(viewer).toBeVisible();
 });
 
 test("closing the pane while a PDF is loading leaves no error", async ({
@@ -226,7 +312,8 @@ test("pdf.js reads its character maps and decoders from this origin", async ({
 	const fetched: string[] = [];
 	page.on("request", (request) => origins.add(new URL(request.url()).origin));
 	page.context().on("response", (response) => {
-		if (response.url().includes("/pdfjs/")) fetched.push(`${response.status()} ${response.url()}`);
+		if (response.url().includes(`/pdfjs/${version}/`))
+			fetched.push(`${response.status()} ${response.url()}`);
 	});
 	const viewer = await openPdfPanel(page, db, seedConversation, japanesePdf());
 	await expect(textLayer(page, 1)).toContainText("日本語", { timeout: 30_000 });
@@ -238,7 +325,7 @@ test("pdf.js reads its character maps and decoders from this origin", async ({
 	}
 	for (const line of fetched) expect(line).toMatch(/^(200|304) /);
 	for (const file of ["wasm/jbig2.wasm", "wasm/openjpeg.wasm", "standard_fonts/FoxitSymbol.pfb"]) {
-		const response = await page.request.get(`${E2E_APP_BASE}/pdfjs/${file}`);
+		const response = await page.request.get(`${E2E_APP_BASE}/pdfjs/${version}/${file}`);
 		expect(response.status(), file).toBe(200);
 		if (file.endsWith(".wasm")) {
 			expect(response.headers()["content-type"]).toContain("application/wasm");

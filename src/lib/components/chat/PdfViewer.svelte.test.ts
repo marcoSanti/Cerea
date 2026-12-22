@@ -3,7 +3,20 @@ import { render } from "vitest-browser-svelte";
 import { userEvent } from "vitest/browser";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { minimalPdf } from "#lib/utils/minimalPdf.ts";
-import { dataUrlBytes } from "#lib/utils/pdfRender.ts";
+import { dataUrlBytes, loadPdfJs, type OpenPdfOptions } from "#lib/utils/pdfRender.ts";
+
+/** What the viewer handed `openPdf`, so a test can call an old document's question late. */
+const opened = vi.hoisted(() => [] as OpenPdfOptions[]);
+vi.mock("#lib/utils/pdfRender.ts", async (importOriginal) => {
+	const real = await importOriginal<typeof import("#lib/utils/pdfRender.ts")>();
+	return {
+		...real,
+		openPdf: (bytes: Uint8Array, options: OpenPdfOptions = {}) => {
+			opened.push(options);
+			return real.openPdf(bytes, options);
+		},
+	};
+});
 
 /**
  * One page reading "Secret page", encrypted with the standard handler (RC4, 40 bit);
@@ -37,6 +50,24 @@ async function ready(total: number) {
 		.toBe(`/ ${total}`);
 	await expect.poll(() => textOf(1), slow).toContain("Page 1");
 }
+
+/** A file changed after it was built: same length, so its offsets still hold. */
+function patched(bytes: Uint8Array, from: string, to: string): Uint8Array {
+	expect(to).toHaveLength(from.length);
+	const before = new TextDecoder().decode(bytes);
+	expect(before).toContain(from);
+	return new TextEncoder().encode(before.replace(from, to));
+}
+
+/** Press a key on an element; true when something consumed it. */
+function press(target: Element, init: KeyboardEventInit): boolean {
+	const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
+	target.dispatchEvent(event);
+	return event.defaultPrevented;
+}
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const scroller = () => q('[data-testid="pdf-scroll"]') as HTMLElement;
 
 async function goTo(value: string) {
 	await userEvent.fill(pageInput() as HTMLInputElement, value);
@@ -130,6 +161,89 @@ describe("PdfViewer pages", () => {
 		await expect.poll(() => Math.abs(width() - fitted), slow).toBeLessThan(3);
 		button("Zoom out")?.click();
 		await expect.poll(width, slow).toBeLessThan(fitted - 20);
+	});
+
+	it("draws the pages when a pane of no height grows", async () => {
+		const screen = await show({ bytes: minimalPdf(3) });
+		screen.container.style.height = "0px";
+		await expect.poll(() => all(".page").length, slow).toBe(3);
+		await wait(500);
+		expect(pageDiv(1)?.querySelector("canvas")).toBeNull();
+		screen.container.style.height = "500px";
+		await expect.poll(() => textOf(1), slow).toContain("Page 1");
+	});
+
+	it("leaves copying outside the viewer alone, and copies selected PDF text", async () => {
+		const outside = document.createElement("p");
+		outside.textContent = "words of the chat";
+		document.body.prepend(outside);
+		const copy = (selected: Element, target: Element = selected) => {
+			window.getSelection()?.selectAllChildren(selected);
+			const clipboardData = new DataTransfer();
+			const event = new ClipboardEvent("copy", {
+				bubbles: true,
+				cancelable: true,
+				clipboardData,
+			});
+			target.dispatchEvent(event);
+			return { handled: event.defaultPrevented, text: clipboardData.getData("text/plain") };
+		};
+		try {
+			await show({ bytes: minimalPdf(2) });
+			await ready(2);
+			// pdf.js starts listening once the first page is drawn.
+			await wait(500);
+			expect(copy(document.body).handled).toBe(false);
+			expect(copy(outside).handled).toBe(false);
+			const layer = pageDiv(1)?.querySelector(".textLayer") as HTMLElement;
+			const span = layer.querySelector("span") as HTMLElement;
+			expect(copy(span)).toEqual({ handled: true, text: "Page 1" });
+		} finally {
+			window.getSelection()?.removeAllRanges();
+			outside.remove();
+		}
+	});
+
+	it("keeps a bordered link to its own size", async () => {
+		await show({
+			bytes: patched(minimalPdf(1, { links: [{ page: 1 }] }), "/Border [0 0 0]", "/Border [0 0 4]"),
+		});
+		await ready(1);
+		const link = () => q(".annotationLayer .linkAnnotation");
+		await expect.poll(link, slow).toBeTruthy();
+		const canvas = pageDiv(1)?.querySelector("canvas") as HTMLElement;
+		// 250 of the page's 300 points.
+		expect(link()?.getBoundingClientRect().width).toBeCloseTo(
+			(canvas.getBoundingClientRect().width * 250) / 300,
+			0
+		);
+	});
+
+	it("keeps its own zoom when a link or the contents name one", async () => {
+		const bytes = patched(
+			minimalPdf(3, { links: [{ page: 3 }], outline: [{ title: "Second", page: 2 }] }),
+			"/XYZ 0 200 0] >>",
+			"/XYZ 0 200 4] >>"
+		);
+		const screen = await show({
+			bytes: patched(bytes, "/XYZ 0 200 0]", "/XYZ 0 200 4]"),
+		});
+		await ready(3);
+		const width = () => (pageDiv(1) as HTMLElement).getBoundingClientRect().width;
+		const fitted = width();
+		await expect.poll(() => q(".annotationLayer [data-internal-link] a"), slow).toBeTruthy();
+		(q(".annotationLayer [data-internal-link] a") as HTMLElement).click();
+		await expect.poll(() => pageInput()?.value, slow).toBe("3");
+		expect(width()).toBeCloseTo(fitted, 0);
+		await expect.poll(() => button("Contents"), slow).toBeTruthy();
+		button("Contents")?.click();
+		await expect.poll(() => q('[data-testid="pdf-outline"] button')).toBeTruthy();
+		q('[data-testid="pdf-outline"] button')?.click();
+		await expect.poll(() => pageInput()?.value, slow).toBe("2");
+		expect(width()).toBeCloseTo(fitted, 0);
+		// Still fitting: a narrower pane gives a narrower page.
+		screen.container.style.width = "400px";
+		await expect.poll(width, slow).toBeLessThan(fitted - 150);
 	});
 
 	it("opens the next document when the file changes", async () => {
@@ -294,6 +408,88 @@ describe("PdfViewer links and contents", () => {
 	});
 });
 
+describe("PdfViewer notes and focus", () => {
+	it("never lets a note's name choose what is fetched", async () => {
+		const name = "x#2F..#2F..#2F..#2F..#2F..#2Fapi#2Ffetch-url#3Furl=https:#2F#2Fevil.example#2Fb";
+		performance.clearResourceTimings();
+		await show({ bytes: minimalPdf(1, { note: "Hello", noteName: name }) });
+		await ready(1);
+		const icon = () => q<HTMLImageElement>(".textAnnotation img");
+		await expect.poll(icon, slow).toBeTruthy();
+		const src = new URL(icon()?.src ?? "");
+		const { version } = await loadPdfJs();
+		expect(src.pathname).toBe(`/pdfjs/${version}/images/annotation-note.svg`);
+		expect(src.search).toBe("");
+		await wait(300);
+		const fetched = performance.getEntriesByType("resource").map((entry) => entry.name);
+		expect(fetched.filter((url) => /fetch-url|evil/.test(url.split("#")[0]))).toEqual([]);
+	});
+
+	it("closes a note's popup on Escape, and only the popup", async () => {
+		await show({ bytes: minimalPdf(1, { note: "Check this figure" }) });
+		await ready(1);
+		const popup = () => q(".popupAnnotation");
+		await expect.poll(() => q(".textAnnotation img"), slow).toBeTruthy();
+		q(".textAnnotation img")?.click();
+		await expect.poll(() => popup()?.hidden).toBe(false);
+		expect(press(scroller(), { key: "Escape" })).toBe(true);
+		expect(popup()?.hidden).toBe(true);
+		// Nothing left open: Escape is the side pane's again.
+		expect(press(scroller(), { key: "Escape" })).toBe(false);
+		// And the icon still opens it, at the first click.
+		q(".textAnnotation img")?.click();
+		await expect.poll(() => popup()?.hidden).toBe(false);
+	});
+
+	it("keeps the focus in the viewer when the contents close", async () => {
+		const bytes = minimalPdf(6, { outline: [{ title: "Results", page: 5 }] });
+		await show({ bytes }, 400);
+		await ready(6);
+		await expect.poll(() => button("Contents"), slow).toBeTruthy();
+		const entry = () => q<HTMLButtonElement>('[data-testid="pdf-outline"] button');
+
+		button("Contents")?.click();
+		await expect.poll(entry).toBeTruthy();
+		entry()?.focus();
+		expect(press(entry() as Element, { key: "Escape" })).toBe(true);
+		await expect.poll(entry).toBeNull();
+		expect(document.activeElement).toBe(button("Contents"));
+
+		button("Contents")?.click();
+		await expect.poll(entry).toBeTruthy();
+		entry()?.focus();
+		entry()?.click();
+		await expect.poll(entry).toBeNull();
+		expect(q('[data-testid="pdf-viewer"]')?.contains(document.activeElement)).toBe(true);
+		expect(document.activeElement).not.toBe(document.body);
+	});
+
+	it("keeps the focus in the viewer when a password is sent", async () => {
+		await show({ bytes: dataUrlBytes(ENCRYPTED) });
+		const field = () => q<HTMLInputElement>('input[aria-label="Password"]');
+		await expect.poll(field, slow).toBeTruthy();
+		await userEvent.fill(field() as HTMLInputElement, "guess");
+		await userEvent.keyboard("{Enter}");
+		await expect.poll(() => q('[role="alert"]'), slow).toBeTruthy();
+		await expect.poll(() => field() !== null && document.activeElement === field()).toBe(true);
+		await userEvent.fill(field() as HTMLInputElement, "open");
+		await userEvent.keyboard("{Enter}");
+		await expect.poll(() => textOf(1), slow).toContain("Secret page");
+		expect(document.activeElement).toBe(scroller());
+	});
+
+	it("ignores a password question from a document that was replaced", async () => {
+		const screen = await show({ bytes: dataUrlBytes(ENCRYPTED) });
+		await expect.poll(() => q('input[aria-label="Password"]'), slow).toBeTruthy();
+		const old = opened.at(-1)?.onPassword;
+		await screen.rerender({ title: "report", bytes: minimalPdf(2) });
+		await ready(2);
+		old?.(() => {}, false);
+		await wait(50);
+		expect(q('input[aria-label="Password"]')).toBeNull();
+	});
+});
+
 describe("PdfViewer failures and closing", () => {
 	it("asks for the password of a protected file", async () => {
 		await show({ bytes: dataUrlBytes(ENCRYPTED) });
@@ -314,6 +510,14 @@ describe("PdfViewer failures and closing", () => {
 		await expect
 			.poll(() => q('[role="alert"]')?.textContent, slow)
 			.toBe("This PDF could not be shown. Download it to read it.");
+	});
+
+	it("says so when the first page cannot be read", async () => {
+		await show({ bytes: patched(minimalPdf(1), "/Kids [4 0 R]", "/Kids [9 0 R]") });
+		await expect
+			.poll(() => q('[role="alert"]')?.textContent, slow)
+			.toBe("This PDF could not be shown. Download it to read it.");
+		expect(q('[data-testid="pdf-page-total"]')).toBeNull();
 	});
 
 	it("leaves no error behind when closed while loading, or after", async () => {

@@ -13,6 +13,8 @@ export interface MinimalPdfExtras {
 	field?: string;
 	/** A note annotation on page 1, written on 2 March 2026. */
 	note?: string;
+	/** The note's icon name, as written in the file (`#2F` for a slash). */
+	noteName?: string;
 }
 
 /**
@@ -20,7 +22,7 @@ export interface MinimalPdfExtras {
  * for tests that need real bytes for pdf.js to draw.
  */
 export function minimalPdf(pages = 1, extras: MinimalPdfExtras = {}): Uint8Array {
-	const { links = [], outline = [], field, note, text = {} } = extras;
+	const { links = [], outline = [], field, note, noteName = "Note", text = {} } = extras;
 	const pageObject = (n: number) => 4 + (n - 1) * 2;
 	const objects: string[] = [];
 	objects.push(""); // the catalog, filled in last
@@ -44,7 +46,7 @@ export function minimalPdf(pages = 1, extras: MinimalPdfExtras = {}): Uint8Array
 	}
 	if (note !== undefined) {
 		annotations.push(
-			`<< /Type /Annot /Subtype /Text /Name /Note /Contents (${note}) /M (D:20260302120000Z) /Rect [260 160 280 180] >>`
+			`<< /Type /Annot /Subtype /Text /Name /${noteName} /Contents (${note}) /M (D:20260302120000Z) /Rect [260 160 280 180] >>`
 		);
 	}
 	const annots = annotations.map((_, i) => `${firstAnnotation + i} 0 R`).join(" ");

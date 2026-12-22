@@ -30,6 +30,13 @@ export async function loadPdfJs(): Promise<PdfJs> {
 	return loading;
 }
 
+/**
+ * Where the data files of this pdf.js version are served from (`scripts/sync_pdfjs.mjs`).
+ * The version is in the path so that a cached decoder of an older release never meets a
+ * newer worker.
+ */
+export const pdfAssetsPath = (lib: PdfJs): string => `${base}/pdfjs/${lib.version}/`;
+
 /** Decode a `data:` URL's payload without going through fetch. */
 export function dataUrlBytes(dataUrl: string): Uint8Array {
 	const comma = dataUrl.indexOf(",");
@@ -62,7 +69,7 @@ export async function openPdf(
 ): Promise<{ doc: PdfDocument; destroy: () => Promise<void> }> {
 	const lib = await loadPdfJs();
 	signal?.throwIfAborted();
-	const assets = new URL(`${base}/pdfjs/`, window.location.href).href;
+	const assets = new URL(pdfAssetsPath(lib), window.location.href).href;
 	const task = lib.getDocument({
 		data: bytes.slice(),
 		enableXfa: false,
