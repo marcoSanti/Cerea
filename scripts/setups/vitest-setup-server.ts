@@ -10,6 +10,7 @@ import { resolve } from "path";
 import fs from "fs";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import { mongoMemoryVersion } from "../../src/lib/server/mongoMemoryVersion";
+import { emptyTestDatabases } from "./emptyTestDatabase";
 import { ensureLegacyOpenssl } from "./legacyOpenssl";
 import { MODELS_FIXTURE, TEST_OPENAI_BASE_URL } from "../../src/lib/server/__fixtures__/models";
 
@@ -17,6 +18,9 @@ import { MODELS_FIXTURE, TEST_OPENAI_BASE_URL } from "../../src/lib/server/__fix
 // worker, ahead of any spec, because specs that mock the env without a MONGODB_URL
 // reach `database.ts`'s own in-memory start as well as the one below.
 ensureLegacyOpenssl();
+
+// Before the spec file is imported, so its own start-up writes stay.
+if (process.env.TEST_MONGODB_URL) await emptyTestDatabases(process.env.TEST_MONGODB_URL);
 
 let mongoServer: MongoMemoryServer;
 // Load the .env file
