@@ -299,6 +299,7 @@ let filesAt = 0;
 let infoTimer: ReturnType<typeof setTimeout> | undefined;
 /** The user chose "Add coding agents": the pairing options show, with a button that re-pairs. */
 let addingAgents = false;
+let recordedEngine = "";
 /** One fetch for any burst of changes, and only while the This computer tab is showing. */
 function scheduleInfo(forceFiles = false) {
 	if (!state?.panel.open || state.panel.pane !== "galopin") return;
@@ -540,6 +541,13 @@ function renderGalopin() {
 	primary.hidden = false;
 	primary.disabled = false;
 	if (i.pairing !== "ok") addingAgents = false;
+	// Pairing sends the chosen engine, so the choice starts on the one this computer already uses
+	// (set again only when that changes, so the user's own choice stays).
+	if ((i.engine || "opencode") !== recordedEngine) {
+		recordedEngine = i.engine || "opencode";
+		const select = $<HTMLSelectElement>("p-engine");
+		if ([...select.options].some((o) => o.value === recordedEngine)) select.value = recordedEngine;
+	}
 	const profileLine = i.profileName ? `Profile ${i.profileName}. ` : "";
 	if (!available) {
 		headline.textContent = "This app cannot pair this computer.";

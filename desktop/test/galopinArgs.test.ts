@@ -81,6 +81,14 @@ describe("galopin command lines", () => {
 		expect(a).not.toContain("--connectors-only");
 	});
 
+	it("names the chosen engine, opencode included, so a goose or Vibe pairing switches", () => {
+		for (const engine of ["opencode", "goose", "vibe"] as const) {
+			const a = enrollArgs(addr, { agent: true, engine }, true);
+			expect(a.slice(a.indexOf("--engine"))).toEqual(["--engine", engine]);
+		}
+		expect(enrollArgs(addr, { agent: false, engine: "opencode" })).not.toContain("--engine");
+	});
+
 	it("builds the files commands and gives them --creds after the subcommand", () => {
 		const c = "/ud/profiles/abc/galopin/credentials.json";
 		expect(filesListArgs()).toEqual(["files", "list", "--json"]);
