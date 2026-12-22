@@ -28,18 +28,23 @@ address. Browser use _acts_.
   **Allow this action** lets that one action run. **Deny** tells the assistant it was refused; it
   must choose another path or stop. Some cards also offer **Allow again in this task** (below). A script the assistant writes for the page asks too, and offers
   **Allow scripts in this chat** (on any site, so one card per chat at most; it lapses after an hour without use). A site on the deny list still refuses scripts.
-- **Allow again in this task** lets the same thing run again without a card until the task ends. A
-  task is one reply of the assistant (the helpers it starts included) or one background task, on one
-  computer. It is offered for:
+- **Allow again in this task** lets the same kind of action run again without a card until the task
+  ends. A task is one reply of the assistant (the helpers it starts included) or one background task,
+  on one computer. If a reply pauses for another approval or a question and then continues, you are
+  asked again. It is offered for:
   - a button or link that submits a form, has a commit word in its name, downloads or leads to
-    another site: the same name, form and destination on the same site, on other rows and pages too;
-  - opening another site: that site, from the site you were on;
+    another site: the same button (name, form and destination) on the same kind of page of the same
+    site, even for another item. `/entries/12/edit` and `/entries/13/edit` are the same kind of page;
+    `/admin/users/new` is not;
+  - opening another site: that site's address (scheme, name and port), from the site you were on;
   - accepting a page's question: the same question on the same site.
 
-  It is never offered for anything that spends money (a name, form or question such as "Pay", "Buy",
-  "Order", "Book" or "Subscribe", or a checkout, payment or cart page), uploads, drags, key presses,
-  typing followed by Enter, a button with no name, your own tabs, or an element the browser could not
-  read. A site on the deny list still refuses, and nothing is remembered after the task.
+  It is never offered for anything about money (a name, form or question such as "Pay", "Buy",
+  "Order", "Book", "Subscribe", "Upgrade", "Payment" or an amount like "€20", a checkout, payment or
+  cart page, or a payment service's address), uploads, drags, key presses, typing followed by Enter,
+  a button with no name, a button inside a frame within the page, your own tabs, or an element the
+  browser could not read. A site on the deny list still refuses, and nothing is remembered after the
+  task.
 
 - **Approvals reach you wherever you are.** An ask also appears in the **Needs you** bar (the same one
   agent asks use, on every page, on a phone too) and sends the usual push notification ("Permission"
@@ -67,8 +72,9 @@ Each call is sorted into one of three classes before it runs:
 | **Input**  | Typing into a field, choosing an option                                                                                                                                                                                                                                                                                                                                   | Runs         |
 | **Commit** | Submitting a form, a button that means pay, buy, order, send, delete, remove, save, confirm, approve, upload, publish or sign, cancelling something you have such as a subscription, order or booking (in English, Italian, Spanish, French and German: "Paga", "Invia", "Elimina", "Conferma", "Acquista"), starting a download, uploading a file, going to another site | **Asks you** |
 
-**Cancel**, **Apply**, **Accept**, **Share**, **Reply** and **Post** ask only when they submit a form
-(a search-style form that only fetches, such as **Apply filters**, does not ask).
+**Cancel**, **Apply**, **Accept**, **Share**, **Reply** and **Post** (and their Italian forms) ask only
+when they submit a form. A form that says it only fetches (`method="get"`, such as **Apply filters**)
+does not ask; a form that names no method does.
 
 Every click target's name is checked, whatever its kind (a plain `div` named "Delete" is still
 Delete). A button that is only a symbol (an expand chevron, an arrow, a menu `⋯`) does not ask: it

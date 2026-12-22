@@ -1457,7 +1457,7 @@
 	"chat.approval.browse.allow_site": "Consenti su questo sito per questa chat",
 	"chat.approval.browse.allow_scripts": "Consenti gli script in questa chat",
 	"chat.approval.browse.allow_task": "Consenti ancora in questa attività",
-	"chat.approval.browse.allow_task_help": "Consenti ancora: per lo stesso pulsante, sito o domanda, anche su un altro elemento, non ti verrà chiesto di nuovo fino alla fine di questa attività.",
+	"chat.approval.browse.allow_task_help": "Consenti ancora: per lo stesso pulsante nello stesso tipo di pagina, o per lo stesso sito o la stessa domanda, non ti verrà chiesto di nuovo fino alla fine di questa attività, anche per un altro elemento.",
 	"chat.approval.browse.site": "Sito",
 	"chat.approval.browse.why": "Perché ti viene chiesto",
 	"chat.approval.browse.screenshot": "L'elemento nella pagina",

@@ -87,17 +87,28 @@ of its own, so every call to it is judged in Cerea before `tools/call`:
 - **Asking** is `createElicitationApprover` (the card waits in process, like a sub-agent's), with a
   `browser_take_screenshot` of the target. "Allow on this site for this chat" is offered for the
   model's own scripts (`<origin>|script`) and kept in `kept.ts` (a field per conversation on the device row; it lapses after an hour idle and at 8 hours).
-- **Allow again in this task** (ADR 0131, amended). `taskKey` (`siteScope.ts`) gives the exact key of an ask, or
-  nothing when it is not offered: a click whose reason is `submit`, `verb`, `download` or `new-domain`, a
-  navigation to a new site, or accepting a known dialog; never anything that spends money
-  (`nameMeansSpending`, or a checkout, payment or cart path). The grants are `BrowserLeaseScope.grants`: in
-  memory, one set per run (a turn and its delegates, or one background task), cleared by `releaseAll`, and
-  keyed by server url so each computer has its own. Without a scope the choice is not offered. `settle()`
-  checks them after `decide`, so a deny list and an unattended run still refuse, and keeps one only on a
-  `task` answer whose recheck passed.
-- **Words that ask.** "Cancel", "Apply", "Accept", "Share", "Reply" and "Post" (and the Italian forms) are
-  not commit words: they ask when they submit a non-GET form. "Cancel" with a subscription, account, order,
-  booking and the like still does (`nameMeansCommit`). `browser-runtime/` keeps the old list.
+- **Allow again in this task** (ADR 0131, amended). `taskKey` (`siteScope.ts`) gives the key of an ask, or
+  nothing when it is not offered. A click whose reason is `submit`, `verb`, `download` or `new-domain`: the
+  site, role, name, form, where the form and link go, and the **kind of page** (`pageKind`: path and hash
+  route with numbers, ids and dates replaced, no query), read from the element's own document
+  (`location.href` in `FACTS_FUNCTION`); not offered or honoured when that is unknown, the element is not in
+  the top frame, or its origin is not the page's. A navigation to a new site: the target's full origin. A
+  dialog: the message, read whole (`parseDialog`), else no offer. Never anything about money
+  (`mentionsMoney` on name, hint, form label and message; a checkout, payment or cart word in the host,
+  path, hash or a query value of the page, link, form action or target; a payment provider's host). Those
+  extra money words only withdraw the offer, they make nothing ask. The grants are `BrowserLeaseScope.grants`:
+  in memory, one set per run (a turn and its delegates, or one background task), cleared by `releaseAll`, and
+  keyed by server url so each computer has its own. A reply that pauses (another approval, a question) and
+  resumes is a new run, so it asks again. Without a scope the choice is not offered. `settle()` checks them
+  after `decide`, so a deny list and an unattended run still refuse, and keeps one only on a `task` answer
+  whose recheck passed.
+- **Words that ask.** "Cancel", "Apply", "Accept", "Share", "Reply" and "Post" (and the Italian forms,
+  `SUBMIT_ONLY_WORDS`) are not commit words: they ask when they submit a form that does not state
+  `method="get"` (on the form or the submit control's `formmethod`). "Cancel" with a subscription, account,
+  order, booking, contract, flight, meeting and the like still does (`nameMeansCommit`). `browser-runtime/`
+  keeps the old list.
+- **Where a link leads.** A `verb` or `download` click whose link goes to another site carries it as
+  `targetHost`: the deny list applies and the card names it, and an allow list must cover both sites.
 - **Uploads from the conversation (staging).** `browser_file_upload` and `browser_drop` take paths
   on the machine. Playwright MCP refuses any path outside its output folder (`--output-dir`), so it is only ever
   given a staged copy. An entry of `paths` is a path on the computer (it must be inside a folder the user
