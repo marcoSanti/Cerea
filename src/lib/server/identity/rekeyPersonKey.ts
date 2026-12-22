@@ -47,6 +47,7 @@ import {
 	type PersonKeyTargetProgress,
 } from "#lib/types/PersonKeyMigration.ts";
 import { isGatewayPreset } from "./gatewayLogin";
+import { contestedFormerIds } from "./personKey";
 import { personKeyTargets, type RekeyTarget } from "./personKeyPlan";
 import type { User } from "#lib/types/User.ts";
 
@@ -792,11 +793,18 @@ export async function runPersonKeyMigration(
 	})) as PersonKeyMigration;
 }
 
+/** Times one call of `rekeyUser` starts over when the account changed under it. */
+const MAX_USER_ROUNDS = 3;
+
 /**
  * Re-key one flagged user whose gateway id is now known (at their gateway login). The same rewrite,
  * scoped to that user's rows, under a per-user lock; clears the flag when every collection is done.
- * Returns false when another request holds the lock, or when rows are still under an old key (the
- * flag then stays, so reads go on matching it); the next login retries.
+ * The gateway id and former ids are read from the record, and the flag is cleared only if they are
+ * still what was read: an adoption made during the run (a second merge) starts it over with the new
+ * values. A former id another account lays claim to is not moved (`contestedFormerIds`).
+ * Returns false when another request holds the lock, when rows are still under an old key, when the
+ * account kept changing, or when a former id that two accounts hold is left (the flag then stays, so
+ * reads go on matching the old keys); the next login retries.
  */
 export async function rekeyUser(
 	user: Pick<User, "_id" | "gatewayUserId">,
@@ -807,38 +815,55 @@ export async function rekeyUser(
 	const lock = await acquireLock(`person-key:${hex}`);
 	if (!lock) return false;
 	try {
-		const newKey = user.gatewayUserId;
-		const stored = await collections.users.findOne(
-			{ _id: user._id },
-			{ projection: { personKeyFormer: 1 } }
-		);
-		const olds: { hex: string; oid: ObjectId | string }[] = [{ hex, oid: user._id }];
-		for (const former of stored?.personKeyFormer ?? []) {
-			if (former !== newKey) olds.push({ hex: former, oid: former });
-		}
-		for (const only of olds) {
-			const map: KeyMap = new Map([[only.hex, newKey]]);
-			for (const t of personKeyTargets()) {
-				await rekeyTarget(t, map, freshProgress(), options, only);
+		for (let round = 0; round < MAX_USER_ROUNDS; round++) {
+			const stored = await collections.users.findOne(
+				{ _id: user._id },
+				{ projection: { gatewayUserId: 1, personKeyFormer: 1 } }
+			);
+			const newKey = stored?.gatewayUserId;
+			if (!stored || !newKey) return false;
+			const former = (stored.personKeyFormer ?? []).filter((id) => id !== newKey);
+			const contested = await contestedFormerIds(user._id, former);
+			const olds: { hex: string; oid: ObjectId | string }[] = [{ hex, oid: user._id }];
+			for (const id of former) {
+				if (!contested.live.has(id) && !contested.shared.has(id)) olds.push({ hex: id, oid: id });
 			}
+			for (const only of olds) {
+				const map: KeyMap = new Map([[only.hex, newKey]]);
+				for (const t of personKeyTargets()) {
+					await rekeyTarget(t, map, freshProgress(), options, only);
+				}
+			}
+			await options.beforeCount?.();
+			const left: Record<string, number> = {};
+			for (const t of personKeyTargets()) {
+				let count = 0;
+				for (const only of olds) count += await countUnder(t, [only.oid], [only.hex]);
+				if (count > 0) left[t.id] = count;
+			}
+			if (Object.keys(left).length > 0) {
+				logger.warn({ left }, "person_key_rekey_user_incomplete");
+				return false;
+			}
+			// An id two accounts hold stays on the record: taking it off here would give it to the other.
+			const kept = former.filter((id) => contested.shared.has(id));
+			const written = await collections.users.updateOne(
+				{
+					_id: user._id,
+					gatewayUserId: newKey,
+					personKeyFormer: stored.personKeyFormer ?? { $exists: false },
+				},
+				kept.length
+					? { $set: { personKeyFormer: kept } }
+					: { $unset: { personKeyPending: "", personKeyFormer: "" } }
+			);
+			if (written.matchedCount === 0) continue;
+			if (kept.length) return false;
+			logger.info({ user: hex }, "person_key_rekey_user_done");
+			return true;
 		}
-		await options.beforeCount?.();
-		const left: Record<string, number> = {};
-		for (const t of personKeyTargets()) {
-			let count = 0;
-			for (const only of olds) count += await countUnder(t, [only.oid], [only.hex]);
-			if (count > 0) left[t.id] = count;
-		}
-		if (Object.keys(left).length > 0) {
-			logger.warn({ left }, "person_key_rekey_user_incomplete");
-			return false;
-		}
-		await collections.users.updateOne(
-			{ _id: user._id },
-			{ $unset: { personKeyPending: "", personKeyFormer: "" } }
-		);
-		logger.info({ user: hex }, "person_key_rekey_user_done");
-		return true;
+		logger.warn({ user: hex }, "person_key_rekey_user_kept_changing");
+		return false;
 	} finally {
 		await releaseLock(`person-key:${hex}`, lock);
 	}

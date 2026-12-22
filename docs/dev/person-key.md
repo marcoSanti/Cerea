@@ -144,6 +144,11 @@ targets a merge does not move.
   `users.personKeyFormer` and is flagged `personKeyPending`. Reads, erasure and the orphan sweeps
   match the old id until `rekeyUser`, at that login or a later one, has moved its rows to the new
   id and cleared both fields. The deployment-wide run does not move those rows and leaves the flag.
+  The clearing is conditional on the gateway id and former ids the run read, so an adoption made
+  during it starts it over. A former id that is another account's gateway id is never matched or
+  moved for this one, and one that two accounts hold is matched and moved for neither: it stays on
+  both records, both stay flagged (`person_key_former_id_contested` in the log), and an operator
+  decides whose the rows are.
 - **The window** is "enabled, on a gateway, and the record is not `done`" (`personKeyWindowOpen`).
   In it, reads match both keys (`ownerKeys`), writes match both and set the new one
   (`windowedFilter`, `windowedSet`), `mergeStrays`, `foldPendingStrays` and the session check's

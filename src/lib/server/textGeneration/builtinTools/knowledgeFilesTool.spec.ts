@@ -51,7 +51,11 @@ import {
 	normalizeFileName,
 	settleWait,
 } from "./knowledgeFilesTool";
-import { writeOwnerKey, ownerKeysFor } from "#lib/server/identity/personKey.ts";
+import {
+	writeOwnerKey,
+	ownerKeysFor,
+	setPersonKeyMigrationEnabledForTests,
+} from "#lib/server/identity/personKey.ts";
 
 beforeAll(async () => {
 	await ready;
@@ -240,6 +244,26 @@ describe("which tools are offered", () => {
 		for (const tool of [add, replace, list]) {
 			expect(JSON.stringify(tool.definition)).not.toMatch(/"pinned?"/);
 		}
+	});
+});
+
+describe("the caller's keys", () => {
+	afterEach(() => {
+		setPersonKeyMigrationEnabledForTests(undefined);
+		vi.restoreAllMocks();
+	});
+
+	it("are read again after a read that failed", async () => {
+		const { projectId, member } = await setup();
+		const { run } = await toolsFor(projectId, member.user._id);
+		await run(ADD_KNOWLEDGE_FILE_TOOL_NAME, { name: "Mine", text: "first" });
+		setPersonKeyMigrationEnabledForTests(true);
+		const spy = vi
+			.spyOn(collections.users, "findOne")
+			.mockRejectedValueOnce(new Error("database away"));
+		await expect(run(LIST_KNOWLEDGE_FILES_TOOL_NAME, {})).rejects.toThrow("database away");
+		await expect(run(LIST_KNOWLEDGE_FILES_TOOL_NAME, {})).resolves.toBeDefined();
+		expect(spy.mock.calls.length).toBeGreaterThan(1);
 	});
 });
 

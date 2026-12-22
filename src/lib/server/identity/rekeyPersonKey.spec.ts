@@ -1221,6 +1221,7 @@ describe("users the re-key cannot map yet", () => {
 	it("takes a per-user lock, and a second login at the same time does not run it twice", async () => {
 		const conv = target("conversations:userId");
 		const tag = await seedRow(conv, cast.c);
+		await collections.users.updateOne({ _id: cast.c }, { $set: { gatewayUserId: "gw-c" } });
 		const lock = await acquireLock(`person-key:${cast.c.toHexString()}`);
 		expect(lock).toBeTruthy();
 		expect(await rekeyUser({ _id: cast.c, gatewayUserId: "gw-c" })).toBe(false);

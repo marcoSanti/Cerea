@@ -1,4 +1,8 @@
-import { ownerFilterValue, userIdOfOwner } from "#lib/server/identity/personKey.ts";
+import {
+	ownerFilterValue,
+	userIdOfOwner,
+	withUsableFormerIds,
+} from "#lib/server/identity/personKey.ts";
 import { conversationOwnerFilter, resolveConversationModel } from "#lib/server/customModels.ts";
 import { effectiveReasoningEffort } from "#lib/server/reasoningEffort.ts";
 import { randomUUID } from "crypto";
@@ -187,9 +191,8 @@ export async function abandon(park: ParkedCall, reason: string): Promise<void> {
 export async function rebuildIdentity(park: ParkedCall) {
 	// The row holds the owner's key; everything below acts as the account behind it.
 	const accountId = park.userId ? await userIdOfOwner(park.userId) : null;
-	const user = accountId
-		? ((await collections.users.findOne({ _id: accountId })) ?? undefined)
-		: undefined;
+	const account = accountId ? await collections.users.findOne({ _id: accountId }) : null;
+	const user = account ? await withUsableFormerIds(account) : undefined;
 
 	const session = park.userId
 		? await collections.sessions

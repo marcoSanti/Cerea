@@ -43,7 +43,11 @@
  * `schedule` tool are never available.
  */
 
-import { ownerFilterValue, userIdOfOwner } from "#lib/server/identity/personKey.ts";
+import {
+	ownerFilterValue,
+	userIdOfOwner,
+	withUsableFormerIds,
+} from "#lib/server/identity/personKey.ts";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
 import { collections } from "#lib/server/database.ts";
@@ -334,7 +338,8 @@ registerExecutor({
 		if (!target) return { status: "failed", detail: "The schedule's target is not valid." };
 
 		const userId = await userIdOfOwner(schedule.userId);
-		const user = userId ? await collections.users.findOne({ _id: userId }) : null;
+		const account = userId ? await collections.users.findOne({ _id: userId }) : null;
+		const user = account && (await withUsableFormerIds(account));
 		if (!userId || !user) {
 			return {
 				status: "failed",

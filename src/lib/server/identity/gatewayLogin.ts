@@ -19,7 +19,7 @@ import type { User } from "#lib/types/User.ts";
 import { normalizeIssuer } from "#lib/server/loginIdentity.ts";
 import { announce, type GatewayIdentityOptions } from "./gatewayIdentity";
 import { mergeChatUsers } from "./mergeChatUsers";
-import { personKeyMigrationEnabled, personKeyWindowOpen } from "./personKey";
+import { contestedFormerIds, personKeyMigrationEnabled, personKeyWindowOpen } from "./personKey";
 import { appConfig } from "#lib/server/appConfig.ts";
 
 export function isGatewayPreset(): boolean {
@@ -113,15 +113,23 @@ export async function mergeStrays(strays: User[], targetId: ObjectId): Promise<v
  * may already be keyed by the id it had. Recorded before it is overwritten, and flagged, so reads
  * go on matching it and the login's per-user re-key moves the rows (`rekeyUser`), now or at a
  * later login if it fails.
+ *
+ * An id that is another account's gateway id now is not carried: the rows under it are theirs. One
+ * that another account also holds as former is recorded all the same, so that it stays contested
+ * and neither account matches or moves it (`contestedFormerIds`); dropping it here would hand the
+ * rows to the other.
  */
-function carriedKeys(
+async function carriedKeys(
 	adopted: User,
 	gatewayUserId: string
-): Pick<User, "personKeyPending" | "personKeyFormer"> {
+): Promise<Pick<User, "personKeyPending" | "personKeyFormer">> {
 	const old = adopted.gatewayUserId;
 	if (!personKeyMigrationEnabled() || !old || old === gatewayUserId) return {};
 	const former = new Set([...(adopted.personKeyFormer ?? []), old]);
 	former.delete(gatewayUserId);
+	const { live } = await contestedFormerIds(adopted._id, [...former]);
+	for (const id of live) former.delete(id);
+	if (former.size === 0) return {};
 	return { personKeyPending: true, personKeyFormer: [...former] };
 }
 
@@ -156,7 +164,7 @@ export async function resolveGatewayLogin(
 
 	if (!target && strays.length === 1) {
 		const adopted = strays[0];
-		const changes = { gatewayUserId: info.id, ...carriedKeys(adopted, info.id) };
+		const changes = { gatewayUserId: info.id, ...(await carriedKeys(adopted, info.id)) };
 		await collections.users.updateOne({ _id: adopted._id }, { $set: changes });
 		target = { ...adopted, ...changes };
 		strays = [];

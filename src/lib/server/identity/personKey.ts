@@ -27,6 +27,7 @@
 import { ObjectId } from "mongodb";
 
 import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
 import { PERSON_KEY_MIGRATION_ID } from "#lib/types/PersonKeyMigration.ts";
 import type { OwnerKey, PersonId } from "#lib/types/OwnerKey.ts";
 import type { User } from "#lib/types/User.ts";
@@ -95,6 +96,56 @@ export async function personKeyWindowOpen(): Promise<boolean> {
 }
 
 /**
+ * The former ids of an account that another account also lays claim to: `live` are another
+ * account's gateway id now (the rows under it are theirs), `shared` are also held as a former id
+ * by another account (nobody can say whose they are). Neither may be matched or moved for this
+ * account. Accounts already merged away claim nothing. Logged without the ids.
+ */
+export async function contestedFormerIds(
+	userId: ObjectId,
+	former: readonly string[]
+): Promise<{ live: Set<string>; shared: Set<string> }> {
+	const live = new Set<string>();
+	const shared = new Set<string>();
+	if (former.length === 0) return { live, shared };
+	const ids = [...former];
+	const others = await collections.users
+		.find({
+			_id: { $ne: userId },
+			mergedInto: { $exists: false },
+			$or: [{ gatewayUserId: { $in: ids } }, { personKeyFormer: { $in: ids } }],
+		})
+		.project<Pick<User, "gatewayUserId" | "personKeyFormer">>({
+			gatewayUserId: 1,
+			personKeyFormer: 1,
+		})
+		.toArray();
+	for (const id of ids) {
+		if (others.some((o) => o.gatewayUserId === id)) live.add(id);
+		else if (others.some((o) => o.personKeyFormer?.includes(id))) shared.add(id);
+	}
+	if (live.size || shared.size) {
+		logger.warn({ live: live.size, shared: shared.size }, "person_key_former_id_contested");
+	}
+	return { live, shared };
+}
+
+/**
+ * The user record without the former ids another account lays claim to (`contestedFormerIds`), for
+ * any record whose keys will be matched (`keysOfUser`). The record itself when there is nothing to
+ * check: the re-key off, or no former id (no database read).
+ */
+export async function withUsableFormerIds<T extends Pick<User, "_id" | "personKeyFormer">>(
+	user: T
+): Promise<T> {
+	const former = user.personKeyFormer;
+	if (!personKeyMigrationEnabled() || !former?.length) return user;
+	const { live, shared } = await contestedFormerIds(user._id, former);
+	if (!live.size && !shared.size) return user;
+	return { ...user, personKeyFormer: former.filter((id) => !live.has(id) && !shared.has(id)) };
+}
+
+/**
  * The keys to read a user's rows by, from their `ObjectId`. Only the `ObjectId` while the re-key is
  * not enabled, so a caller that adopts this today behaves exactly as before.
  */
@@ -105,7 +156,7 @@ export async function ownerKeysForUserId(userId: ObjectId): Promise<(string | Ob
 		{ projection: { gatewayUserId: 1, personKeyPending: 1, personKeyFormer: 1 } }
 	);
 	if (!user) return [userId];
-	return ownerKeys(user as User, await personKeyWindowOpen());
+	return ownerKeys(await withUsableFormerIds(user as User), await personKeyWindowOpen());
 }
 
 /**
@@ -163,7 +214,8 @@ export async function ownerKeysFor(owner: OwnerKey): Promise<OwnerKey[]> {
 				);
 	if (!user) return [owner, ...hexAlias];
 	const keys: OwnerKey[] = [owner];
-	for (const k of [...hexAlias, ...ownerKeys(user as User, await personKeyWindowOpen())]) {
+	const usable = await withUsableFormerIds(user as User);
+	for (const k of [...hexAlias, ...ownerKeys(usable, await personKeyWindowOpen())]) {
 		if (!keys.some((have) => sameKey(have, k))) keys.push(k);
 	}
 	return keys;
@@ -226,11 +278,15 @@ export async function ownerFilterValue(owner: OwnerKey): Promise<OwnerKey | { $i
  * The key a write sets on a new or touched row of this owner: the person key once the re-key is
  * enabled and the user has one (a touched row is re-keyed by being written), else the owner as
  * given. A string owner is already a person key, unless it is the hex of the id of a user who has a
- * gateway id (a run grant, a blob's owner), which is mapped too.
+ * gateway id (a run grant, a blob's owner), which is mapped too, or, with the re-key on, an id its
+ * user carried before (`personKeyFormer`), which becomes their current one.
  */
 export async function writeOwnerKey(owner: OwnerKey): Promise<OwnerKey> {
 	if (typeof owner === "string") {
-		if (!/^[0-9a-f]{24}$/.test(owner)) return owner;
+		if (!/^[0-9a-f]{24}$/.test(owner)) {
+			if (!personKeyMigrationEnabled()) return owner;
+			return (await userOfPersonKey(owner))?.gatewayUserId ?? owner;
+		}
 		return (await windowWriteKeyForUserId(new ObjectId(owner))) ?? owner;
 	}
 	return (await windowWriteKeyForUserId(owner)) ?? owner;
@@ -249,7 +305,7 @@ export async function ownerToStore(owner: OwnerKey): Promise<OwnerKey> {
 /**
  * The user a person key (a string) names: by gateway id or hex `_id`, else, with the re-key on, by
  * an id they carried before (`personKeyFormer`). Two accounts can share a gateway id mid-merge: the
- * surviving one (no `mergedInto`) answers.
+ * surviving one (no `mergedInto`) answers. A former id that two accounts hold names neither.
  */
 async function userOfPersonKey(owner: string) {
 	const options = {
@@ -266,7 +322,9 @@ async function userOfPersonKey(owner: string) {
 		options
 	);
 	if (user || !personKeyMigrationEnabled()) return user;
-	return collections.users.findOne({ personKeyFormer: owner }, options);
+	const before = await collections.users.findOne({ personKeyFormer: owner }, options);
+	if (!before) return before;
+	return (await contestedFormerIds(before._id, [owner])).shared.size ? null : before;
 }
 
 /**
@@ -365,10 +423,11 @@ export async function usersByOwnerKey(
 	// Merged strays first, so the survivor's entry replaces theirs.
 	users.sort((a, b) => Number(!a.mergedInto) - Number(!b.mergedInto));
 	for (const u of users) {
+		const former = (await withUsableFormerIds(u)).personKeyFormer;
 		found.set(ownerIdentity(u._id), u);
 		found.set(ownerIdentity(u._id.toHexString()), u);
 		if (u.gatewayUserId) found.set(ownerIdentity(u.gatewayUserId), u);
-		for (const id of u.personKeyFormer ?? []) found.set(ownerIdentity(id), u);
+		for (const id of former ?? []) found.set(ownerIdentity(id), u);
 	}
 	return found;
 }
