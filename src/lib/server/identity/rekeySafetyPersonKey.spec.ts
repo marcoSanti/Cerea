@@ -18,6 +18,8 @@ const personKey = await import("./personKey.ts");
 const rekey = await import("./rekeyPersonKey.ts");
 const registry = await import("#lib/server/transfer/fileRegistry.ts");
 const { mergeFileRegistry } = registry;
+const { mergeChatUsers } = await import("./mergeChatUsers.ts");
+const { logger } = await import("#lib/server/logger.ts");
 const { PERSON_KEY_MIGRATION_ID } = await import("#lib/types/PersonKeyMigration.ts");
 
 type Person = import("./restPersonKey.testHelpers.ts").Person;
@@ -179,6 +181,18 @@ describe("a merge that stopped midway", () => {
 		// The operator drops the account: the next start clears the report.
 		await dbm.collections.users.deleteOne({ _id: orphan });
 		expect((await rekey.runPersonKeyMigration()).orphanMerges).toBeUndefined();
+	});
+
+	it("into an account that was then merged away ends with the survivor", async () => {
+		const s = await stray(a._id);
+		await memory(s);
+
+		await mergeChatUsers(a._id, b._id);
+		expect((await dbm.collections.users.findOne({ _id: s }))?.mergedInto).toEqual(b._id);
+		await rekey.runPersonKeyMigration();
+
+		expect(await dbm.collections.users.findOne({ _id: s })).toBeNull();
+		expect(await memoryOwners()).toEqual(["gw-b"]);
 	});
 
 	it("after the record said done is finished at the next start", async () => {
@@ -377,6 +391,63 @@ describe("merging the file registry", () => {
 		expect(await dbm.collections.fileRegistry.countDocuments({})).toBe(1);
 	});
 
+	it("a plain move is not undone by a registration that read the row before it", async () => {
+		await h.enableRekey();
+		await atScope(a.gatewayUserId, "f", "1", 1);
+		const before = await dbm.collections.fileRegistry.findOne({ path: "f" });
+		const spy = beforeNextRegisterWrite(() => mergeFileRegistry(a._id, b._id));
+		await register(a.gatewayUserId, "f", "3");
+		spy.mockRestore();
+
+		const moved = await dbm.collections.fileRegistry.findOne({ _id: before?._id });
+		expect(moved?.userId).toBe("gw-b");
+		expect(moved?.updatedAt.getTime()).toBeGreaterThan(before?.updatedAt.getTime() ?? 0);
+		// The late version is not lost: it has a row of its own under the key it was made for.
+		expect(
+			(await dbm.collections.fileRegistry.findOne({ userId: "gw-a" }))?.versions[0].sha256[0]
+		).toBe("3");
+	});
+
+	it("a registration is refused by the owner alone when the row moved under it", async () => {
+		await h.enableRekey();
+		await atScope(a.gatewayUserId, "f", "1", 1);
+		const spy = beforeNextRegisterWrite(() =>
+			dbm.collections.fileRegistry.updateMany({}, { $set: { userId: "gw-b" } })
+		);
+		await register(a.gatewayUserId, "f", "3");
+		spy.mockRestore();
+		expect((await dbm.collections.fileRegistry.findOne({ userId: "gw-b" }))?.versions).toHaveLength(
+			1
+		);
+	});
+
+	it("deleting every version keeps one registered meanwhile", async () => {
+		await atScope(a._id, "f", "1", 1);
+		const id = (await dbm.collections.fileRegistry.findOne({ path: "f" }))?._id as ObjectId;
+		const coll = dbm.collections.fileRegistry;
+		const real = coll.findOneAndDelete.bind(coll);
+		const spy = vi.spyOn(coll, "findOneAndDelete").mockImplementationOnce((async (
+			...args: Parameters<typeof real>
+		) => {
+			await register(a._id, "f", "3");
+			return real(...args);
+		}) as never);
+		expect(await registry.deleteVersions(a._id, id, ["1".repeat(64)])).toBe(true);
+		spy.mockRestore();
+		expect(await shas("f")).toEqual(["3"]);
+	});
+
+	it.each([false, true])(
+		"keeps ten versions of one path registered at once (entry there: %s)",
+		async (existing) => {
+			if (existing) await atScope(a._id, "f", "a", 1);
+			const ten = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
+			await Promise.all(ten.map((sha) => register(a._id, "f", sha)));
+			expect(await shas("f")).toEqual(existing ? [...ten, "a"] : ten);
+			expect(await dbm.collections.fileRegistry.countDocuments({})).toBe(1);
+		}
+	);
+
 	it("deleting versions keeps one registered meanwhile", async () => {
 		await atScope(a._id, "f", "1", 1);
 		const id = (await dbm.collections.fileRegistry.findOne({ path: "f" }))?._id as ObjectId;
@@ -392,6 +463,24 @@ describe("merging the file registry", () => {
 		expect(await registry.deleteVersions(a._id, id, ["1".repeat(64)])).toBe(true);
 		spy.mockRestore();
 		expect(await shas("f")).toEqual(["2", "3"]);
+	});
+});
+
+describe("a former id two accounts hold", () => {
+	it("is logged once for each account, not at every key lookup", async () => {
+		await dbm.collections.users.updateMany(
+			{ _id: { $in: [a._id, b._id] } },
+			{ $set: { personKeyFormer: ["gw-both"], personKeyPending: true } }
+		);
+		const warn = vi.spyOn(logger, "warn");
+		for (let i = 0; i < 3; i++) {
+			await personKey.ownerKeysFor(a._id);
+			await personKey.ownerKeysFor(b._id);
+		}
+		expect(warn.mock.calls.filter((c) => c[1] === "person_key_former_id_contested")).toHaveLength(
+			2
+		);
+		warn.mockRestore();
 	});
 });
 

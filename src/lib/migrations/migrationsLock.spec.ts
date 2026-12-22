@@ -19,6 +19,7 @@ vi.mock("./routines", () => ({
 }));
 
 const { checkAndRunMigrations } = await import("./migrations");
+const { acquireLock } = await import("./lock");
 const { Semaphores } = await import("#lib/types/Semaphore.ts");
 const dbm = await import("#lib/server/database.ts");
 
@@ -62,5 +63,29 @@ describe("the migration runner and its lock", () => {
 		expect(ran.count).toBe(1);
 		expect((await result())?.status).toBe("success");
 		expect(await dbm.collections.semaphores.countDocuments({})).toBe(0);
+	}, 20_000);
+});
+
+describe("a database error while taking the lock", () => {
+	const failNext = (code: number) =>
+		vi
+			.spyOn(dbm.collections.semaphores, "insertOne")
+			.mockRejectedValueOnce(Object.assign(new Error("boom"), { code }) as never);
+
+	it("is thrown, and only a duplicate key means the lock is held", async () => {
+		const spy = failNext(11000);
+		expect(await acquireLock(Semaphores.MIGRATION)).toBe(false);
+		spy.mockRestore();
+		const other = failNext(91);
+		await expect(acquireLock(Semaphores.MIGRATION)).rejects.toThrow("boom");
+		other.mockRestore();
+	});
+
+	it("does not stop the runner, which tries again", async () => {
+		const spy = failNext(91);
+		await checkAndRunMigrations();
+		spy.mockRestore();
+		expect(ran.count).toBe(1);
+		expect((await result())?.status).toBe("success");
 	}, 20_000);
 });

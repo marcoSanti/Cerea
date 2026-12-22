@@ -320,7 +320,14 @@ export async function findUser(
 			const lockKey = `${Semaphores.OAUTH_TOKEN_REFRESH}:${sessionId}`;
 
 			// Acquire lock for token refresh
-			const lockId = await acquireLock(lockKey);
+			// A database error is not "another refresh holds it": with a token that is still good the
+			// request goes on with it, else the error stands (it must not sign the user out).
+			const expiresAt = session.oauth.token.expiresAt;
+			const lockId = await acquireLock(lockKey).catch((err) => {
+				if (new Date() > expiresAt) throw err;
+				logger.warn({ err }, "Could not take the token refresh lock");
+				return false as const;
+			});
 			if (lockId) {
 				try {
 					// Attempt to refresh the token

@@ -1,9 +1,10 @@
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 
 import { collections, ready } from "#lib/server/database.ts";
 import { mockGateway } from "./mockGateway";
 import { foldPendingStrays, GatewayLoginError, resolveGatewayLogin } from "./gatewayLogin";
+import { logger } from "#lib/server/logger.ts";
 import { writeOwnerKey } from "#lib/server/identity/personKey.ts";
 
 const BASE_URL = "http://gateway.invalid/v1";
@@ -50,6 +51,27 @@ describe("resolveGatewayLogin (ADR 0093 §4.3)", () => {
 
 		expect(resolved.user?._id.equals(target._id)).toBe(true);
 		expect(resolved.pendingStrays).toHaveLength(0);
+	});
+
+	it("logs and fails the login when the account it adopts keeps changing", async () => {
+		const gateway = mockGateway();
+		await insertUser({ issuer: "https://old.example.org", hfUserId: "busy-sub" });
+		gateway.tokens.set("tok-busy", {
+			id: "gw-busy",
+			identities: [{ issuer: "https://old.example.org", subject: "busy-sub" }],
+		});
+		const write = vi
+			.spyOn(collections.users, "updateOne")
+			.mockResolvedValue({ matchedCount: 0 } as never);
+		const warn = vi.spyOn(logger, "warn");
+
+		await expect(
+			resolveGatewayLogin("tok-busy", { baseUrl: BASE_URL, fetchImpl: gateway.fetch })
+		).rejects.toThrow(GatewayLoginError);
+
+		expect(warn).toHaveBeenCalledWith({ attempts: 3 }, "gateway_login_account_kept_changing");
+		write.mockRestore();
+		warn.mockRestore();
 	});
 
 	it("adopts the one stray that matches by (issuer, hfUserId), lazily backfilling gatewayUserId", async () => {

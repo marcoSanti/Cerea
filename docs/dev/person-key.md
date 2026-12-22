@@ -193,19 +193,26 @@ accounts were merged may see only part of their data until it finishes.** A mach
 races the rewrite closes with 1013 and galopin reconnects. Stopping the process is safe: the next
 start waits for the old lock to expire (up to about three minutes) and resumes.
 
-The log (`docker compose logs chat | grep person_key`):
+The log (`docker compose logs chat | grep -E 'person_key|MIGRATIONS'`):
 
-| Line                                                             | Meaning                                                                                      |
-| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `person_key_rekey_started`                                       | The run began: accounts mapped, pending and mid-merge.                                       |
-| `person_key_rekey_target_start`, `…_target_done`                 | One collection begins (with its row count) and ends.                                         |
-| `person_key_rekey_done`                                          | Finished.                                                                                    |
-| `person_key_rekey_incomplete`                                    | Ended with rows left; the window stays open.                                                 |
-| `person_key_rekey_reopened`                                      | A later start found rows under an old key and is running again.                              |
-| `person_key_rekey_merges_finished`                               | Unfinished account merges were completed.                                                    |
-| `person_key_rekey_merge_failed`                                  | One merge raised an error; it is tried again at the next start.                              |
-| `person_key_rekey_merge_without_target`                          | Unfinished merges with no surviving account (`strays`).                                      |
-| `person_key_rekey_user_done`, `person_key_rekey_user_incomplete` | One user's own run at sign-in finished, or left rows behind (retried at their next sign-in). |
+| Line                                             | Meaning                                                                                                                                |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `person_key_rekey_started`                       | The run began: accounts mapped, pending and mid-merge.                                                                                 |
+| `person_key_rekey_target_start`, `…_target_done` | One collection begins (with its row count) and ends.                                                                                   |
+| `person_key_rekey_done`                          | Finished.                                                                                                                              |
+| `person_key_rekey_incomplete`                    | Ended with rows left; the window stays open.                                                                                           |
+| `person_key_rekey_reopened`                      | A later start found rows under an old key and is running again.                                                                        |
+| `person_key_rekey_merges_finished`               | Unfinished account merges were completed.                                                                                              |
+| `person_key_rekey_merge_failed`                  | One merge raised an error; it is tried again at the next start.                                                                        |
+| `person_key_rekey_merge_without_target`          | Unfinished merges with no surviving account (`strays`).                                                                                |
+| `person_key_rekey_user_done`                     | One user's own run at sign-in finished.                                                                                                |
+| `person_key_rekey_user_incomplete`               | It left rows behind; it is retried at their next sign-in.                                                                              |
+| `person_key_rekey_user_failed`                   | It raised an error. The sign-in goes on; it is retried at the next one.                                                                |
+| `person_key_rekey_user_kept_changing`            | The account changed under every attempt; retried at the next sign-in.                                                                  |
+| `person_key_merge_paused`                        | A merge was held back because the window is open. It runs once it closes.                                                              |
+| `person_key_former_id_contested`                 | An account's former id is claimed by another account too (below). Once per account per process.                                        |
+| `gateway_login_account_kept_changing`            | A sign-in gave up because the account it was taking over changed under every attempt. The user sees "not available" and can try again. |
+| `[MIGRATIONS]  "Key per-user data…" failed!`     | The runner caught the error of a run; the next start resumes.                                                                          |
 
 **After: is it finished?** The log has `person_key_rekey_done`, and in the database:
 
@@ -216,9 +223,50 @@ docker compose exec chat-mongo mongosh chat-ui --quiet --eval '
   printjson(db.users.countDocuments({ personKeyPending: true }));'
 ```
 
-(On MongoDB 4.4 the shell is `mongo`.) Finished is `state: "done"`. Pending users are accounts with
-no gateway id yet; each is re-keyed at its next sign-in, so a non-zero count is expected and does
-not keep the window open.
+(On MongoDB 4.4 the shell is `mongo`.) Finished is `state: "done"`. A non-zero count of pending
+users is expected and does not keep the window open. They are accounts with no gateway id yet, and
+accounts that still have rows under a former id (`personKeyFormer`); each is re-keyed at its next
+sign-in. The exception is a former id that two accounts hold: both stay flagged until an operator
+resolves it (below).
+
+**A contested former id.** Two accounts carried the same earlier gateway id, so nobody can tell from
+the chat's data whose the rows are, and they are matched and moved for neither
+(`person_key_former_id_contested`). Find them (in `mongosh chat-ui`):
+
+```js
+db.users.aggregate([
+	{ $match: { mergedInto: { $exists: false }, personKeyFormer: { $exists: true } } },
+	{ $unwind: "$personKeyFormer" },
+	{
+		$group: {
+			_id: "$personKeyFormer",
+			accounts: {
+				$push: { _id: "$_id", email: "$email", username: "$username", gateway: "$gatewayUserId" },
+			},
+			holders: { $sum: 1 },
+		},
+	},
+	{ $match: { holders: { $gt: 1 } } },
+]);
+```
+
+Each result is one contested id (`_id`) and the accounts that hold it. The owner is the account the
+gateway merged that id into: in the gateway's database, `user_merges` has the row with
+`source_user_id` equal to the id; follow `target_user_id` (through further merges, if it was merged
+again) to the account whose `gateway` it is. If the gateway has no such row, ask the users. Then
+take the id off **every other** account, and leave it on the owner:
+
+```js
+db.users.updateOne(
+	{ _id: ObjectId("<account that does not own the rows>") },
+	{ $pull: { personKeyFormer: "<contested id>" } }
+);
+```
+
+The owner's next sign-in moves the rows and clears the flag; the others clear theirs at their next
+sign-in. If the rows are nobody's, leave the id where it is: it keeps them out of every user's reach.
+A former id that is another account's _current_ gateway id is logged the same way and needs no
+action: those rows are that account's, and the next run of the other one drops the id.
 
 **When it is not `done`.** The chat keeps working in the window, and rows under either key stay
 visible. Do not downgrade.
@@ -243,8 +291,18 @@ db.users.aggregate([
 ```
 
 The query finds missing targets; accounts that name each other in a loop show only in the log line.
-If the data belongs to an account that exists (the target was itself merged into it), name that
-account and restart the chat, which finishes the merge:
+A merge made by this version repoints such an account before it deletes the one it named, so this
+is left from earlier. To find the account the target (`mergedInto`) was merged into:
+
+- the log of that merge, if you still have it:
+  `docker compose logs chat | grep chat_user_merged | grep '"stray":"<mergedInto id>"'`; its
+  `target` is the next account (repeat if that one is gone too);
+- else the missing account in a backup (`users`, by `_id`) gives its `gatewayUserId`, and the
+  gateway's `user_merges` table says which user that one was merged into; the chat account with that
+  `gatewayUserId` is the one.
+
+If the data belongs to an account that exists, name that account and restart the chat, which
+finishes the merge:
 
 ```js
 db.users.updateOne(

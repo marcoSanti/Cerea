@@ -194,6 +194,9 @@ async function findPreferringWriteKey(
 	} as never);
 }
 
+/** Tries of `registerVersion` before it gives up: more than the writers of one path at one moment. */
+const REGISTER_ATTEMPTS = 25;
+
 /**
  * Add a version to the file at (owner, scope, path), creating the entry on first use. A version
  * whose digest equals the latest one is not added again (the same bytes shown twice are one
@@ -209,7 +212,7 @@ export async function registerVersion(
 	// person key.
 	const owner = await writeOwnerKey(input.userId);
 	const rest = { scopeKey: key, path: input.path };
-	for (let attempt = 0; attempt < 3; attempt++) {
+	for (let attempt = 0; attempt < REGISTER_ATTEMPTS; attempt++) {
 		const existing = await findPreferringWriteKey(input.userId, rest);
 		if (!existing) {
 			const now = new Date();
@@ -242,7 +245,8 @@ export async function registerVersion(
 			let touched: RegisteredFile | null;
 			try {
 				touched = await collections.fileRegistry.findOneAndUpdate(
-					{ _id: existing._id, updatedAt: existing.updatedAt },
+					// The owner too: a merge or the re-key may have moved the row since it was read.
+					{ _id: existing._id, updatedAt: existing.updatedAt, userId: existing.userId },
 					{
 						$set: {
 							updatedAt: now,
@@ -275,7 +279,7 @@ export async function registerVersion(
 		let updated: RegisteredFile | null;
 		try {
 			updated = await collections.fileRegistry.findOneAndUpdate(
-				{ _id: existing._id, updatedAt: existing.updatedAt },
+				{ _id: existing._id, updatedAt: existing.updatedAt, userId: existing.userId },
 				{
 					$set: {
 						versions,
@@ -349,9 +353,14 @@ export async function deleteFile(userId: OwnerKey, fileId: ObjectId): Promise<bo
 		userId: await ownerFilterValue(userId),
 	});
 	if (!row) return false;
+	await releaseRow(userId, row);
+	return true;
+}
+
+/** What a deleted entry leaves behind: its links and its blob references. */
+async function releaseRow(userId: OwnerKey, row: RegisteredFile): Promise<void> {
 	await deleteAgentShares(userId, [row._id]);
 	await releaseDigests(userId, row.versions.flatMap(versionDigests));
-	return true;
 }
 
 /** Delete versions of a file by digest ("delete older versions"); the entry goes with its last version. */
@@ -365,7 +374,17 @@ export async function deleteVersions(
 		const row = await getFile(userId, fileId);
 		if (!row) return false;
 		const kept = row.versions.filter((v) => !drop.has(v.sha256));
-		if (kept.length === 0) return deleteFile(userId, fileId);
+		if (kept.length === 0) {
+			// Only the entry as read: a version registered meanwhile must not go with it.
+			const deleted = await collections.fileRegistry.findOneAndDelete({
+				_id: fileId,
+				userId: await ownerFilterValue(userId),
+				updatedAt: row.updatedAt,
+			});
+			if (!deleted) continue;
+			await releaseRow(userId, deleted);
+			return true;
+		}
 		// Conditional on what was read: a version registered meanwhile must not be written away.
 		const where = {
 			_id: fileId,
@@ -449,7 +468,11 @@ export async function mergeFileRegistry(
 				(await collections.fileRegistry.findOne({ userId: ownerMatch(targetKeys), ...at }));
 			if (!mine) {
 				try {
-					await collections.fileRegistry.updateOne({ _id: row._id }, { $set: { userId: write } });
+					// `updatedAt` moves with it, so a write made from the row as read is refused.
+					await collections.fileRegistry.updateOne(
+						{ _id: row._id },
+						{ $set: { userId: write, updatedAt: nextUpdatedAt(row.updatedAt) } }
+					);
 				} catch (err) {
 					// A first registration took the path since: fold into it.
 					if (isDuplicateKey(err)) continue;

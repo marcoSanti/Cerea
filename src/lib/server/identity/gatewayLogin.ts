@@ -173,6 +173,7 @@ export async function resolveGatewayLogin(
 		const resolution = await resolveOnce(accessToken, options);
 		if (resolution) return resolution;
 	}
+	logger.warn({ attempts: LOGIN_ATTEMPTS }, "gateway_login_account_kept_changing");
 	throw new GatewayLoginError(
 		503,
 		"The service is not available right now. Try again in a minute."

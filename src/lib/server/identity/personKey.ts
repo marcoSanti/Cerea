@@ -96,11 +96,15 @@ export async function personKeyWindowOpen(): Promise<boolean> {
 	return record?.state !== "done" || record.mode === "generic";
 }
 
+/** Accounts already named in `person_key_former_id_contested`, so that the key lookups log it once. */
+const reportedContested = new Set<string>();
+
 /**
  * The former ids of an account that another account also lays claim to: `live` are another
  * account's gateway id now (the rows under it are theirs), `shared` are also held as a former id
  * by another account (nobody can say whose they are). Neither may be matched or moved for this
- * account. Accounts already merged away claim nothing. Logged without the ids.
+ * account. Accounts already merged away claim nothing. Logged without the ids, once per account in
+ * each process.
  */
 export async function contestedFormerIds(
 	userId: ObjectId,
@@ -125,7 +129,8 @@ export async function contestedFormerIds(
 		if (others.some((o) => o.gatewayUserId === id)) live.add(id);
 		else if (others.some((o) => o.personKeyFormer?.includes(id))) shared.add(id);
 	}
-	if (live.size || shared.size) {
+	if ((live.size || shared.size) && !reportedContested.has(userId.toHexString())) {
+		reportedContested.add(userId.toHexString());
 		logger.warn({ live: live.size, shared: shared.size }, "person_key_former_id_contested");
 	}
 	return { live, shared };

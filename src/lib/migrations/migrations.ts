@@ -21,22 +21,14 @@ export async function checkAndRunMigrations() {
 	// it. Either way: wait for it to go, then take it and look at what is left to run. A healthy
 	// holder leaves nothing behind, so the second instance finds the work done; after a killed one,
 	// the restarted process runs what it did not.
-	let lockId = await acquireLock(Semaphores.MIGRATION);
-	while (!lockId) {
-		logger.debug(
-			"[MIGRATIONS] Another instance already has the lock. Waiting for DB to be unlocked."
-		);
-		do {
-			await new Promise((resolve) => setTimeout(resolve, 1000));
-		} while (await isDBLocked(Semaphores.MIGRATION));
-		lockId = await acquireLock(Semaphores.MIGRATION);
-	}
-	const heldLock = lockId;
+	const heldLock = await waitForLock();
 
 	// once here, we have the lock
 	// make sure to refresh it regularly while it's running
 	const refreshInterval = setInterval(async () => {
-		await refreshLock(Semaphores.MIGRATION, heldLock);
+		await refreshLock(Semaphores.MIGRATION, heldLock).catch((err) =>
+			logger.error(err, "[MIGRATIONS] Could not refresh the lock")
+		);
 	}, 1000 * 10);
 
 	try {
@@ -44,6 +36,28 @@ export async function checkAndRunMigrations() {
 	} finally {
 		clearInterval(refreshInterval);
 		await releaseLock(Semaphores.MIGRATION, heldLock);
+	}
+}
+
+/** The migrations lock, once it is free. A database error is logged and the wait goes on. */
+async function waitForLock() {
+	let waiting = false;
+	for (;;) {
+		try {
+			if (!waiting || !(await isDBLocked(Semaphores.MIGRATION))) {
+				const lockId = await acquireLock(Semaphores.MIGRATION);
+				if (lockId) return lockId;
+				if (!waiting) {
+					logger.info(
+						"[MIGRATIONS] Another instance already has the lock. Waiting for DB to be unlocked."
+					);
+					waiting = true;
+				}
+			}
+		} catch (err) {
+			logger.error(err, "[MIGRATIONS] Could not take the lock; trying again");
+		}
+		await new Promise((resolve) => setTimeout(resolve, 1000));
 	}
 }
 
