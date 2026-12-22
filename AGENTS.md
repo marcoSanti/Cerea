@@ -94,7 +94,8 @@ Two things about running the suites in a container:
   works on such a machine. To use a real MongoDB instead, and run the files
   serially because they then share that database and their clean-up helpers
   would wipe each other's collections, set `TEST_MONGODB_URL` (not
-  `MONGODB_URL`, which the setup ignores):
+  `MONGODB_URL`, which the setup ignores). Each file starts by emptying every
+  database named `*-test` on that server:
 
   ```bash
   TEST_MONGODB_URL=mongodb://127.0.0.1:27017/ npx vitest run --project=server --project=ssr --no-file-parallelism
