@@ -1,3 +1,4 @@
+import type { MongoClient } from "mongodb";
 import { Database } from "#lib/server/database.ts";
 import { activeMigrations } from "./routines";
 import { acquireLock, releaseLock, isDBLocked, refreshLock } from "./lock";
@@ -11,40 +12,53 @@ export async function checkAndRunMigrations() {
 		throw new Error("Duplicate migration GUIDs found.");
 	}
 
-	// check if all migrations have already been run
+	logger.debug("[MIGRATIONS] Begin check...");
+
+	// connect to the database
+	const connectedClient = await (await Database.getInstance()).getClient().connect();
+
+	// The lock may be held by a live instance, or left behind by a killed one until its TTL removes
+	// it. Either way: wait for it to go, then take it and look at what is left to run. A healthy
+	// holder leaves nothing behind, so the second instance finds the work done; after a killed one,
+	// the restarted process runs what it did not.
+	let lockId = await acquireLock(Semaphores.MIGRATION);
+	while (!lockId) {
+		logger.debug(
+			"[MIGRATIONS] Another instance already has the lock. Waiting for DB to be unlocked."
+		);
+		do {
+			await new Promise((resolve) => setTimeout(resolve, 1000));
+		} while (await isDBLocked(Semaphores.MIGRATION));
+		lockId = await acquireLock(Semaphores.MIGRATION);
+	}
+	const heldLock = lockId;
+
+	// once here, we have the lock
+	// make sure to refresh it regularly while it's running
+	const refreshInterval = setInterval(async () => {
+		await refreshLock(Semaphores.MIGRATION, heldLock);
+	}, 1000 * 10);
+
+	try {
+		await runMigrations(migrations, connectedClient);
+	} finally {
+		clearInterval(refreshInterval);
+		await releaseLock(Semaphores.MIGRATION, heldLock);
+	}
+}
+
+/** Runs what has no result yet (and what runs every time). Call it only while holding the lock. */
+async function runMigrations(
+	migrations: ReturnType<typeof activeMigrations>,
+	connectedClient: MongoClient
+) {
+	// Read under the lock: another instance may have run them since this one started.
 	const migrationResults = await (
 		await Database.getInstance()
 	)
 		.getCollections()
 		.migrationResults.find()
 		.toArray();
-
-	logger.debug("[MIGRATIONS] Begin check...");
-
-	// connect to the database
-	const connectedClient = await (await Database.getInstance()).getClient().connect();
-
-	const lockId = await acquireLock(Semaphores.MIGRATION);
-
-	if (!lockId) {
-		// another instance already has the lock, so we exit early
-		logger.debug(
-			"[MIGRATIONS] Another instance already has the lock. Waiting for DB to be unlocked."
-		);
-
-		// Todo: is this necessary? Can we just return?
-		// block until the lock is released
-		while (await isDBLocked(Semaphores.MIGRATION)) {
-			await new Promise((resolve) => setTimeout(resolve, 1000));
-		}
-		return;
-	}
-
-	// once here, we have the lock
-	// make sure to refresh it regularly while it's running
-	const refreshInterval = setInterval(async () => {
-		await refreshLock(Semaphores.MIGRATION, lockId);
-	}, 1000 * 10);
 
 	// iterate over all migrations
 	for (const migration of migrations) {
@@ -102,7 +116,4 @@ export async function checkAndRunMigrations() {
 	}
 
 	logger.debug("[MIGRATIONS] All migrations applied. Releasing lock");
-
-	clearInterval(refreshInterval);
-	await releaseLock(Semaphores.MIGRATION, lockId);
 }
