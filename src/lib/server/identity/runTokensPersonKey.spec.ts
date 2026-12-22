@@ -104,6 +104,15 @@ describe.each(["running", "done"])("with the re-key on (%s)", (state) => {
 		expect(await owners()).toEqual(["gw-a", "gw-a"]);
 	});
 
+	it("keeps one older token when minted by person key beside one under the account id", async () => {
+		const dev = await device(a.gatewayUserId);
+		await mint(a._id, dev);
+		await mint(a._id, dev);
+		await dbm.collections.codeRunTokens.updateMany({}, { $set: { userId: a._id } });
+		await mint(a.gatewayUserId, dev);
+		expect((await owners()).map(String).sort()).toEqual([String(a._id), "gw-a"].sort());
+	});
+
 	it("revokes, counts, erases and merges under both keys, never another user's", async () => {
 		const entry = h.entryFor("codeRunTokens");
 		const seed = async () => {
@@ -126,7 +135,7 @@ describe.each(["running", "done"])("with the re-key on (%s)", (state) => {
 
 		await seed();
 		await tokens.revokeRunTokens(a.gatewayUserId);
-		expect(await left()).toEqual(state === "done" ? [a._id.toString(), ...onlyB].sort() : onlyB);
+		expect(await left()).toEqual(onlyB);
 
 		await seed();
 		await tokens.revokeRunTokens(a._id);

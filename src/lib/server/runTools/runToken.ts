@@ -7,7 +7,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
-import { ownerFilterValue, writeOwnerKey } from "#lib/server/identity/personKey.ts";
+import { deviceOwnerKeys, ownerMatch, writeOwnerKey } from "#lib/server/identity/personKey.ts";
 import type { OwnerKey } from "#lib/types/OwnerKey.ts";
 
 export const RUN_TOKEN_TTL_MS = 10 * 60 * 1000;
@@ -39,7 +39,8 @@ export async function mintRunToken(
 	// The session keeps one older token at most, for calls still on their way with it.
 	const older = await collections.codeRunTokens
 		.find({
-			userId: await ownerFilterValue(who.userId),
+			// The keys a token is accepted under (`runCallerFor`), so no accepted token is missed.
+			userId: ownerMatch(await deviceOwnerKeys(who.userId)),
 			deviceId: who.deviceId,
 			sessionId: who.sessionId,
 		})
@@ -79,7 +80,7 @@ export async function revokeRunTokens(
 	userId: OwnerKey,
 	session?: { deviceId: string; sessionId: string }
 ): Promise<void> {
-	const owner = await ownerFilterValue(userId);
+	const owner = ownerMatch(await deviceOwnerKeys(userId));
 	await collections.codeRunTokens.deleteMany(
 		session
 			? {
