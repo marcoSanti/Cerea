@@ -15,7 +15,8 @@ const dbm = await import("#lib/server/database.ts");
 const h = await import("./restPersonKey.testHelpers.ts");
 const personKey = await import("./personKey.ts");
 const rekey = await import("./rekeyPersonKey.ts");
-const { mergeFileRegistry } = await import("#lib/server/transfer/fileRegistry.ts");
+const registry = await import("#lib/server/transfer/fileRegistry.ts");
+const { mergeFileRegistry } = registry;
 const { PERSON_KEY_MIGRATION_ID } = await import("#lib/types/PersonKeyMigration.ts");
 
 type Person = import("./restPersonKey.testHelpers.ts").Person;
@@ -154,15 +155,72 @@ describe("a merge that stopped midway", () => {
 		expect(await dbm.collections.users.countDocuments({})).toBe(2);
 	});
 
-	it("with no target left fails the run and leaves the window open", async () => {
-		await stray(new ObjectId());
-		await expect(rekey.runPersonKeyMigration()).rejects.toThrow("no surviving target");
-		expect((await record())?.state).toBe("failed");
+	it("with no target left is reported and left, and the others are finished", async () => {
+		const orphan = await stray(new ObjectId());
+		const valid = await stray(a._id);
+		await memory(orphan);
+		await memory(valid);
+
+		const result = await rekey.runPersonKeyMigration();
+
+		expect(result.state).toBe("done");
+		expect(result.orphanMerges).toBe(1);
+		expect(await personKey.personKeyWindowOpen()).toBe(false);
+		expect(await dbm.collections.users.findOne({ _id: valid })).toBeNull();
+		// The orphan's account and rows are as they were, for the operator.
+		expect(await dbm.collections.users.findOne({ _id: orphan })).toMatchObject({
+			mergeState: "moving",
+		});
+		expect(await memoryOwners()).toEqual([String(orphan), "gw-a"].sort());
+
+		// The operator drops the account: the next start clears the report.
+		await dbm.collections.users.deleteOne({ _id: orphan });
+		expect((await rekey.runPersonKeyMigration()).orphanMerges).toBeUndefined();
+	});
+
+	it("after the record said done is finished at the next start", async () => {
+		await rekey.runPersonKeyMigration();
+		const late = await stray(a._id);
+		await memory(late);
+
+		const result = await rekey.runPersonKeyMigration();
+
+		expect(result.state).toBe("done");
+		expect(await dbm.collections.users.findOne({ _id: late })).toBeNull();
+		expect(await memoryOwners()).toEqual(["gw-a"]);
+	});
+});
+
+describe("a record written by a boot with no gateway", () => {
+	it("does not end the migration on a gateway", async () => {
+		await memory(a._id);
+		await dbm.collections.personKeyMigration.insertOne({
+			_id: PERSON_KEY_MIGRATION_ID,
+			state: "done",
+			mode: "generic",
+			startedAt: new Date(0),
+			updatedAt: new Date(0),
+			finishedAt: new Date(0),
+			targets: {},
+		});
 		expect(await personKey.personKeyWindowOpen()).toBe(true);
+
+		const seen: string[] = [];
+		const result = await rekey.runPersonKeyMigration({
+			beforeCount: async () => void seen.push((await record())?.state ?? ""),
+		});
+
+		expect(seen).toEqual(["running"]);
+		expect(result).toMatchObject({ state: "done", mode: "gateway" });
+		expect(result.startedAt.getTime()).toBeGreaterThan(0);
+		expect(result.targets["memories:userId"].rewritten).toBe(1);
+		expect(await memoryOwners()).toEqual(["gw-a"]);
+		expect(await personKey.personKeyWindowOpen()).toBe(false);
 	});
 });
 
 describe("merging the file registry", () => {
+	const agentScope = { kind: "agent", deviceId: "d", sessionId: "s" } as const;
 	const version = (sha: string, at: number) => ({
 		sha256: sha.repeat(64),
 		size: 1,
@@ -174,7 +232,7 @@ describe("merging the file registry", () => {
 			_id: new ObjectId(),
 			userId,
 			scopeKey: "s",
-			scope: { kind: "conversation", conversationId: "c" },
+			scope: agentScope,
 			path,
 			provenance: "agent",
 			versions: [version(sha, at)],
@@ -199,6 +257,137 @@ describe("merging the file registry", () => {
 		]);
 		// The target's own row under its account id keeps its key; the moved ones take the person key.
 		expect(rows.map((r) => String(r.userId))).toEqual([String(b._id), "gw-b", "gw-b"]);
+	});
+
+	const shas = async (path: string) =>
+		(await dbm.collections.fileRegistry.findOne({ path }))?.versions.map((v) => v.sha256[0]).sort();
+	const register = (userId: ObjectId | string, path: string, sha: string) =>
+		registry.registerVersion({
+			userId,
+			scope: agentScope,
+			path,
+			provenance: "agent",
+			version: version(sha, 10),
+		});
+	const scope = "agent:d:s";
+	const atScope = async (userId: ObjectId | string, path: string, sha: string, at: number) => {
+		await file(userId, path, sha, at);
+		await dbm.collections.fileRegistry.updateMany({ scopeKey: "s" }, { $set: { scopeKey: scope } });
+	};
+	/** Runs `between` after the next conditional write of `registerVersion` read its row. */
+	const beforeNextRegisterWrite = (between: () => Promise<unknown>) => {
+		const coll = dbm.collections.fileRegistry;
+		const real = coll.findOneAndUpdate.bind(coll);
+		return vi.spyOn(coll, "findOneAndUpdate").mockImplementationOnce((async (
+			...args: Parameters<typeof real>
+		) => {
+			await between();
+			return real(...args);
+		}) as never);
+	};
+
+	// The fold of one user's two rows: by the merge of two accounts, and by the re-key's collision rule.
+	const folds = {
+		"the merge": {
+			seed: async () => {
+				await atScope(a.gatewayUserId, "f", "1", 1);
+				await atScope(b.gatewayUserId, "f", "2", 2);
+			},
+			fold: (hooks: { beforeFoldWrite?: () => unknown } = {}) =>
+				mergeFileRegistry(a._id, b._id, hooks),
+			owner: () => b.gatewayUserId,
+		},
+		"the re-key": {
+			seed: async () => {
+				await atScope(a._id, "f", "1", 1);
+				await atScope(a.gatewayUserId, "f", "2", 2);
+			},
+			fold: (hooks: { beforeFoldWrite?: () => Promise<void> } = {}) =>
+				rekey.runPersonKeyMigration(hooks),
+			owner: () => a.gatewayUserId,
+		},
+	};
+
+	describe.each(Object.entries(folds))("%s folding two rows", (_name, f) => {
+		beforeEach(async () => {
+			await h.enableRekey();
+			await f.seed();
+		});
+
+		it("keeps a version registered between its read and its write", async () => {
+			let once = true;
+			await f.fold({
+				beforeFoldWrite: async () => {
+					if (!once) return;
+					once = false;
+					await register(f.owner(), "f", "3");
+				},
+			});
+			expect(await shas("f")).toEqual(["1", "2", "3"]);
+			expect(await dbm.collections.fileRegistry.countDocuments({})).toBe(1);
+		});
+
+		it("is kept by a registration that read the row before it", async () => {
+			const spy = beforeNextRegisterWrite(async () => {
+				await f.fold();
+			});
+			await register(f.owner(), "f", "3");
+			spy.mockRestore();
+			expect(await shas("f")).toEqual(["1", "2", "3"]);
+			expect(await dbm.collections.fileRegistry.countDocuments({})).toBe(1);
+		});
+
+		it("does so with every write in one millisecond", async () => {
+			const now = Date.now();
+			await dbm.collections.fileRegistry.updateMany({}, { $set: { updatedAt: new Date(now) } });
+			const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+			let once = true;
+			try {
+				await f.fold({
+					beforeFoldWrite: async () => {
+						if (!once) return;
+						once = false;
+						await register(f.owner(), "f", "3");
+					},
+				});
+			} finally {
+				clock.mockRestore();
+			}
+			expect(await shas("f")).toEqual(["1", "2", "3"]);
+		});
+	});
+
+	it("keeps a version registered on the stray's row between the fold and its delete", async () => {
+		await h.enableRekey();
+		await atScope(a.gatewayUserId, "f", "1", 1);
+		await atScope(b.gatewayUserId, "f", "2", 2);
+		let once = true;
+		await mergeFileRegistry(a._id, b._id, {
+			beforeFoldDelete: async () => {
+				if (!once) return;
+				once = false;
+				await register(a.gatewayUserId, "f", "3");
+			},
+		});
+		expect(await shas("f")).toEqual(["1", "2", "3"]);
+		expect(await dbm.collections.fileRegistry.countDocuments({})).toBe(1);
+	});
+
+	it("deleting versions keeps one registered meanwhile", async () => {
+		await atScope(a._id, "f", "1", 1);
+		const id = (await dbm.collections.fileRegistry.findOne({ path: "f" }))?._id as ObjectId;
+		await register(a._id, "f", "2");
+		const coll = dbm.collections.fileRegistry;
+		const real = coll.updateOne.bind(coll);
+		const spy = vi.spyOn(coll, "updateOne").mockImplementationOnce((async (
+			...args: Parameters<typeof real>
+		) => {
+			await register(a._id, "f", "3");
+			return real(...args);
+		}) as never);
+		expect(await registry.deleteVersions(a._id, id, ["1".repeat(64)])).toBe(true);
+		spy.mockRestore();
+		expect(await shas("f")).toEqual(["2", "3"]);
 	});
 });
 

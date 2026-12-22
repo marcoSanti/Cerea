@@ -80,7 +80,7 @@ export function personKeyMigrationEnabled(): boolean {
 
 type KeyedUser = Pick<User, "_id" | "gatewayUserId" | "personKeyFormer">;
 
-/** Whether the re-key's progress record says it is not finished. False when it is not enabled, and without a gateway. */
+/** Whether the re-key's progress record says it is not finished on a gateway. False when it is not enabled, and without a gateway. */
 export async function personKeyWindowOpen(): Promise<boolean> {
 	if (!personKeyMigrationEnabled()) return false;
 	if (forcedState) return forcedState === "running";
@@ -90,9 +90,10 @@ export async function personKeyWindowOpen(): Promise<boolean> {
 	if (!isGatewayPreset()) return false;
 	const record = await collections.personKeyMigration.findOne(
 		{ _id: PERSON_KEY_MIGRATION_ID },
-		{ projection: { state: 1 } }
+		{ projection: { state: 1, mode: 1 } }
 	);
-	return record?.state !== "done";
+	// A "done" written by a boot with no gateway rewrote nothing: the window is open until a run here.
+	return record?.state !== "done" || record.mode === "generic";
 }
 
 /**

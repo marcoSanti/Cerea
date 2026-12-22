@@ -36,6 +36,8 @@ export interface PersonKeyMigration {
 	/** Per `<collection>.<field>`. */
 	targets: Record<string, PersonKeyTargetProgress>;
 	error?: string;
+	/** Unfinished merges with no surviving target account, left for the operator (`resumeMerges`). */
+	orphanMerges?: number;
 	/** `incomplete` only: per target, the rows of mapped users still under the old key. */
 	leftovers?: Record<string, number>;
 }

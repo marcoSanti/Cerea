@@ -23,7 +23,8 @@
  * Users the run cannot map (a gateway preset, and no `gatewayUserId` yet) are flagged
  * `personKeyPending` and re-keyed one at a time at their next login (`rekeyUser`). Users merged into
  * another account (`mergedInto`) are skipped by the rewrite; a merge that stopped midway is finished
- * after it, so that the target's rows already hold the person key when the stray's meet them.
+ * after it, so that the target's rows already hold the person key when the stray's meet them. It is
+ * also tried at every start once the record says done (`resumeMerges`).
  *
  * **It is done when it can show it is.** After the rewrite the rows of mapped users still under the
  * old key are counted, per target. While any is left the record is not `done`: reads go on matching
@@ -39,7 +40,11 @@ import { Database, collections } from "#lib/server/database.ts";
 import { logger } from "#lib/server/logger.ts";
 import { acquireLock, releaseLock } from "#lib/migrations/lock.ts";
 import { CAS_BUCKET, moveContentBlobs } from "#lib/server/blobs/contentAddressed.ts";
-import { deleteFoldedShares, foldVersions } from "#lib/server/transfer/fileRegistry.ts";
+import {
+	deleteFoldedShares,
+	foldVersions,
+	nextUpdatedAt,
+} from "#lib/server/transfer/fileRegistry.ts";
 import type { FileVersion } from "#lib/types/FileRegistry.ts";
 import {
 	PERSON_KEY_MIGRATION_ID,
@@ -59,6 +64,8 @@ export interface RekeyOptions {
 	batchSize?: number;
 	/** Called after a batch is written and its progress saved; a spec throws from it to stop the run midway. */
 	afterBatch?: (target: RekeyTarget, progress: PersonKeyTargetProgress) => void | Promise<void>;
+	/** Called between reading a colliding registry entry and writing the fold into it; a spec writes from it. */
+	beforeFoldWrite?: () => void | Promise<void>;
 	/** Called between the fold of a colliding registry entry and the delete of the old row; a spec writes from it. */
 	beforeFoldDelete?: () => void | Promise<void>;
 	/** Called after a pass over the targets, before what is left is counted; a spec leaves a row behind from it. */
@@ -212,7 +219,13 @@ async function resolveCollision(
 			const versions = foldVersions(mine.versions as FileVersion[], folded);
 			// The target's entry first, the old one's deletion after: a crash between leaves the old
 			// entry to collide again, and folding the same versions twice changes nothing (by content).
-			await coll.updateOne({ _id: mine._id }, { $set: { versions } });
+			// Conditional on what was read: a version registered on it meanwhile is folded again.
+			await options.beforeFoldWrite?.();
+			const written = await coll.updateOne(
+				{ _id: mine._id, updatedAt: mine.updatedAt },
+				{ $set: { versions, updatedAt: nextUpdatedAt(mine.updatedAt as Date) } }
+			);
+			if (written.matchedCount === 0) continue;
 			await options.beforeFoldDelete?.();
 			// The links first, the row's deletion after: a crash between leaves a link-less row that the
 			// next run folds again, where the other order would leave links to an entry that is gone.
@@ -639,19 +652,23 @@ async function reopenTargets(ids: string[]): Promise<void> {
 
 /**
  * Finishes the merges that stopped midway (`mergeState: "moving"`), which the rewrite skips. A merge
- * is safe to run again (`mergeChatUsers`). A stray whose target account is gone cannot be finished:
- * that fails the run, for the operator to decide what the rows are.
+ * is safe to run again (`mergeChatUsers`).
+ *
+ * A stray with no surviving target account (the target is gone, or the chain is a loop) cannot be
+ * finished: it is left as it is, counted in the record (`orphanMerges`) and logged, for the operator
+ * to decide what its rows are. It does not hold up the other merges, and it does not keep the window
+ * open: no live account reads those rows either way, under the old keys or the new one, while an
+ * open window pauses merges for everyone. A merge that fails is thrown, after the others have run.
  */
 async function resumeMerges(): Promise<number> {
 	const moving = await collections.users
 		.find({ mergeState: "moving", mergedInto: { $exists: true } })
 		.project<Pick<User, "_id" | "mergedInto">>({ mergedInto: 1 })
 		.toArray();
-	if (moving.length === 0) return 0;
-	const { mergeChatUsers } = await import("./mergeChatUsers");
 	const into = new Map(moving.map((u) => [u._id.toHexString(), u.mergedInto as ObjectId]));
 	// Every target is resolved before anything moves: a merge deletes its stray's account.
 	const merges: { stray: ObjectId; target: ObjectId }[] = [];
+	const orphans: string[] = [];
 	for (const { _id, mergedInto } of moving) {
 		// A target that was itself being merged away: follow to the account that survives.
 		const seen = new Set([_id.toHexString()]);
@@ -665,14 +682,34 @@ async function resumeMerges(): Promise<number> {
 			into.has(target.toHexString()) ||
 			!(await collections.users.findOne({ _id: target }, { projection: { _id: 1 } }))
 		) {
-			throw new Error(
-				"person key: an unfinished merge has no surviving target account (users with `mergeState`)"
-			);
+			orphans.push(_id.toHexString());
+		} else {
+			merges.push({ stray: _id, target });
 		}
-		merges.push({ stray: _id, target });
 	}
-	for (const { stray, target } of merges) await mergeChatUsers(stray, target);
-	return merges.length;
+	await collections.personKeyMigration.updateOne(
+		{ _id: PERSON_KEY_MIGRATION_ID },
+		orphans.length ? { $set: { orphanMerges: orphans.length } } : { $unset: { orphanMerges: "" } }
+	);
+	if (orphans.length) {
+		logger.error({ strays: orphans }, "person_key_rekey_merge_without_target");
+	}
+	if (merges.length === 0) return 0;
+	const { mergeChatUsers } = await import("./mergeChatUsers");
+	let failure: unknown;
+	let resumed = 0;
+	for (const { stray, target } of merges) {
+		try {
+			await mergeChatUsers(stray, target);
+			resumed++;
+		} catch (err) {
+			logger.error({ err, stray: stray.toHexString() }, "person_key_rekey_merge_failed");
+			failure ??= err;
+		}
+	}
+	if (resumed > 0) logger.info({ resumed }, "person_key_rekey_merges_finished");
+	if (failure) throw failure;
+	return resumed;
 }
 
 /** Passes over the targets in one run before what is left is reported. */
@@ -687,10 +724,20 @@ export async function runPersonKeyMigration(
 ): Promise<PersonKeyMigration> {
 	const existing = await collections.personKeyMigration.findOne({ _id: PERSON_KEY_MIGRATION_ID });
 	const mode = isGatewayPreset() ? "gateway" : "generic";
-	if (existing?.state === "done") {
+	if (existing?.mode === "generic" && mode === "gateway") {
+		// Written by a boot with no gateway configured, which rewrote nothing: start over.
+		await collections.personKeyMigration.deleteOne({ _id: PERSON_KEY_MIGRATION_ID });
+	} else if (existing?.state === "done") {
 		if (existing.mode !== "gateway" || mode !== "gateway") return existing;
+		// A merge can stop midway at any time, and nothing else finishes it. A failure is logged by
+		// `resumeMerges` and tried again at the next start; the record stays done.
+		await resumeMerges().catch(() => undefined);
 		const found = await countUnmigrated();
-		if (Object.keys(found).length === 0) return existing;
+		if (Object.keys(found).length === 0) {
+			return (await collections.personKeyMigration.findOne({
+				_id: PERSON_KEY_MIGRATION_ID,
+			})) as PersonKeyMigration;
+		}
 		logger.warn({ left: found }, "person_key_rekey_reopened");
 		// The window opens first: reads match both keys before anything else happens.
 		await collections.personKeyMigration.updateOne(
@@ -757,8 +804,7 @@ export async function runPersonKeyMigration(
 					"person_key_rekey_target_done"
 				);
 			}
-			const resumed = await resumeMerges();
-			if (resumed > 0) logger.info({ resumed }, "person_key_rekey_merges_finished");
+			await resumeMerges();
 			await options.beforeCount?.();
 			left = await countUnmigrated(map);
 			if (Object.keys(left).length === 0) break;
