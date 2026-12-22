@@ -192,7 +192,19 @@ docker compose stop chat                       # leave the rest running
 docker compose exec backup cerea-backup now    # with the restic sidecar
 ```
 
-Note the snapshot id it prints: going back needs that snapshot, not the newest one.
+With the sidecar, also fetch the files of that backup **now, before you upgrade**, into
+`cerea/kit/restore` (a directory that must not exist yet):
+
+```sh
+mkdir -m 700 restore &&
+  docker compose run --rm --no-deps --cap-add CHOWN -e BACKUP_RESTORE_CHOWN="$(id -u):$(id -g)" \
+    -v "$PWD/restore:/restore" backup restore &&
+  ls -l restore
+```
+
+Going back needs these files, and the repository may not keep them: with the default retention the
+next scheduled backup of the same day replaces this one. It also shows that the backup can be read.
+`restore` holds every secret in the clear: delete it once you are sure you stay on the new release.
 
 Without the sidecar, take the whole backup of [Backup and restore](#backup-and-restore) now:
 `.env`, Postgres, Mongo, the Authelia volumes and, with the chat's files in S3
@@ -227,13 +239,10 @@ the databases in use does not work: the Postgres dump does not replace what is t
 **Keep this page open on GitHub, or copy this section and [Backup and restore](#backup-and-restore)
 first**: checking out the old release also puts its older README on disk.
 
-First have the backup's files at hand, in a directory under `cerea/kit`. With the restic sidecar,
-fetch them now, while its image and settings are still in place (see
-[Restoring from the repository](#restoring-from-the-repository)), and **name the snapshot you took
-before the upgrade**: `restore` alone takes the newest one, which a scheduled run may have made
-after it. The files are then in `restore`.
+It needs the files of the backup you took before the upgrade, in a directory under `cerea/kit`:
+`restore` with the restic sidecar, the `backup-…` directory with a backup by hand.
 
-Set the two values, the backup's directory and the release you came from:
+Set the two values, that directory and the release you came from:
 
 ```sh
 cd cerea/kit
