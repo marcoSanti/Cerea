@@ -39,38 +39,18 @@ export interface Classification {
 	targetHost?: string;
 }
 
-/** The names of controls that mean pay, buy, order, send, delete, remove, confirm, publish or sign. */
-const COMMIT_WORDS: ReadonlySet<string> = new Set([
-	// en
+/** The words of a control that spends money: never allowed again for a task (`siteScope.ts`). */
+const SPENDING_WORDS: ReadonlySet<string> = new Set([
 	"pay",
 	"buy",
 	"purchase",
 	"order",
 	"checkout",
-	"send",
-	"submit",
-	"delete",
-	"remove",
-	"confirm",
-	"publish",
-	"sign",
+	"donate",
+	"transfer",
 	"book",
 	"reserve",
-	"donate",
 	"subscribe",
-	"transfer",
-	"post",
-	"save",
-	"apply",
-	"accept",
-	"approve",
-	"share",
-	"reply",
-	"upload",
-	"cancel",
-	"unsubscribe",
-	"deactivate",
-	// it
 	"paga",
 	"pagare",
 	"paghi",
@@ -80,6 +60,45 @@ const COMMIT_WORDS: ReadonlySet<string> = new Set([
 	"comprare",
 	"ordina",
 	"ordinare",
+	"prenota",
+	"prenotare",
+	"iscriviti",
+	"dona",
+	"trasferisci",
+	"bonifico",
+	"pagar",
+	"comprar",
+	"reservar",
+	"pedir",
+	"payer",
+	"acheter",
+	"commander",
+	"reserver",
+	"bezahlen",
+	"kaufen",
+	"bestellen",
+	"buchen",
+]);
+
+/**
+ * The names of controls that mean pay, buy, order, send, delete, remove, confirm, publish or sign.
+ * "Cancel", "Apply", "Accept", "Share", "Reply" and "Post" are not here: they ask when they submit
+ * a form (`submitClass`), and "Cancel" also when it ends something the user has (below).
+ */
+const COMMIT_WORDS: ReadonlySet<string> = new Set([
+	...SPENDING_WORDS,
+	"send",
+	"submit",
+	"delete",
+	"remove",
+	"confirm",
+	"publish",
+	"sign",
+	"save",
+	"approve",
+	"upload",
+	"unsubscribe",
+	"deactivate",
 	"invia",
 	"inviare",
 	"elimina",
@@ -94,56 +113,26 @@ const COMMIT_WORDS: ReadonlySet<string> = new Set([
 	"pubblicare",
 	"firma",
 	"firmare",
-	"prenota",
-	"prenotare",
-	"iscriviti",
-	"dona",
-	"trasferisci",
-	"bonifico",
 	"salva",
 	"salvare",
-	"applica",
-	"applicare",
-	"accetta",
-	"accettare",
 	"approva",
 	"approvare",
-	"condividi",
-	"condividere",
-	"rispondi",
-	"rispondere",
 	"carica",
 	"caricare",
-	"annulla",
-	"annullare",
 	"disiscriviti",
 	"disattiva",
 	"disattivare",
-	// es
-	"pagar",
-	"comprar",
 	"enviar",
 	"eliminar",
 	"borrar",
 	"confirmar",
 	"publicar",
 	"firmar",
-	"reservar",
-	"pedir",
-	// fr
-	"payer",
-	"acheter",
-	"commander",
 	"envoyer",
 	"supprimer",
 	"confirmer",
 	"publier",
 	"signer",
-	"reserver",
-	// de
-	"bezahlen",
-	"kaufen",
-	"bestellen",
 	"senden",
 	"absenden",
 	"loschen",
@@ -151,7 +140,39 @@ const COMMIT_WORDS: ReadonlySet<string> = new Set([
 	"bestatigen",
 	"veroffentlichen",
 	"unterschreiben",
-	"buchen",
+]);
+
+/** "Cancel subscription" ends something the user has, like "Unsubscribe"; a bare "Cancel" does not. */
+const CANCEL_WORDS: ReadonlySet<string> = new Set(["cancel", "annulla", "annullare"]);
+const HELD_THINGS: ReadonlySet<string> = new Set([
+	"subscription",
+	"subscriptions",
+	"membership",
+	"memberships",
+	"account",
+	"accounts",
+	"plan",
+	"plans",
+	"order",
+	"orders",
+	"booking",
+	"bookings",
+	"reservation",
+	"reservations",
+	"appointment",
+	"appointments",
+	"abbonamento",
+	"abbonamenti",
+	"iscrizione",
+	"iscrizioni",
+	"piano",
+	"piani",
+	"ordine",
+	"ordini",
+	"prenotazione",
+	"prenotazioni",
+	"appuntamento",
+	"appuntamenti",
 ]);
 
 /** "Sign in", "sign up" and "sign out" are not signing a document. */
@@ -162,11 +183,21 @@ export function normalizeName(name: string): string {
 	return name.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 }
 
+const wordsOf = (text: string) =>
+	normalizeName(text)
+		.split(/[^a-z]+/)
+		.filter(Boolean);
+
+/** Whether a control's name (or a page's question) speaks of spending money. */
+export function nameMeansSpending(name: string): boolean {
+	return wordsOf(name).some((word) => SPENDING_WORDS.has(word));
+}
+
 /** Whether a control's name means a commit. */
 export function nameMeansCommit(name: string): boolean {
 	const text = normalizeName(name);
-	if (!text.trim()) return false;
-	const words = text.split(/[^a-z]+/).filter(Boolean);
+	const words = wordsOf(name);
+	if (words.some((w) => CANCEL_WORDS.has(w)) && words.some((w) => HELD_THINGS.has(w))) return true;
 	return words.some((word) => {
 		if (!COMMIT_WORDS.has(word)) return false;
 		return !(word === "sign" && NOT_A_SIGNATURE.test(text));
