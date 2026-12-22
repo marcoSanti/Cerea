@@ -8,6 +8,9 @@ import {
 	USER_KEYED_COLLECTIONS,
 } from "./userKeyedCollections";
 import { findBlobs, putBlob, removeBlobs } from "#lib/server/blobs/testing.ts";
+// The merge's keep-target and rename rules act on a duplicate key: without the unique index, which
+// `database.ts` builds without awaiting, a merge moves the row and the spec fails.
+import { indexesReady } from "./restPersonKey.indexes.ts";
 
 const NO_CONVERSATIONS: EraseContext = { conversationIds: [] };
 
@@ -179,6 +182,8 @@ describe("agentScopeMissing (the sweep's clock)", () => {
 describe("reassignWithUniqueConflict (mcpTokens, codeDevices: keep the target's)", () => {
 	beforeAll(async () => {
 		await ready;
+		await indexesReady("mcpTokens", "connectorId_1_userId_1");
+		await indexesReady("codeDevices", "userId_1_machineId_1");
 	});
 
 	it("mcpTokens: keeps the target's row and drops the stray's on a unique-index collision", async () => {
@@ -285,6 +290,7 @@ describe("reassignWithUniqueConflict (mcpTokens, codeDevices: keep the target's)
 describe("reassignWithRenameOnConflict (skills: rename, never drop)", () => {
 	beforeAll(async () => {
 		await ready;
+		await indexesReady("skills", "scope_1_userId_1_name_1");
 	});
 
 	function skillDoc(userId: ObjectId, name: string) {
@@ -360,6 +366,7 @@ describe("reassignWithRenameOnConflict (skills: rename, never drop)", () => {
 describe("customModels: merge renames, erase removes", () => {
 	beforeAll(async () => {
 		await ready;
+		await indexesReady("customModels", "userId_1_nameKey_1");
 	});
 
 	function customModel(userId: ObjectId, name: string) {
