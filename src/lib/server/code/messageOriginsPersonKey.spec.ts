@@ -94,6 +94,18 @@ describe("with the re-key on", () => {
 		expect((await stored()).sort()).toEqual([`s1:m1:${a._id}:typed`, "s1:m1:gw-a:typed"]);
 	});
 
+	it("does not name a chat from a record a newer one replaced", async () => {
+		const older = new ObjectId();
+		await seed(a._id, "m1", { origin: "chat", conversationId: older, at: new Date(1) });
+		await seed(a.gatewayUserId, "m1", { origin: "typed", at: new Date(2) });
+		expect(await origins.lastChatOf(a._id, "d1", "s1")).toBeNull();
+		const conversationId = new ObjectId();
+		await seed(a._id, "m2", { origin: "chat", conversationId, at: new Date(0) });
+		expect((await origins.lastChatOf(a._id, "d1", "s1"))?.conversationId).toStrictEqual(
+			conversationId
+		);
+	});
+
 	it("never shows, copies or deletes another user's, whatever the ids", async () => {
 		const conversationId = new ObjectId();
 		for (const owner of [b._id, b.gatewayUserId]) {

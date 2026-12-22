@@ -166,17 +166,19 @@ export async function lastChatOf(
 	deviceId: string,
 	sessionId: string
 ): Promise<{ conversationId: ObjectId; chatMessageId?: string } | null> {
-	const row = await collections.codeMessageOrigins
-		.find({
-			userId: await ownerFilterValue(userId),
-			deviceId,
-			sessionId,
-			origin: "chat",
-			conversationId: { $exists: true },
-		})
-		.sort({ at: -1 })
-		.limit(1)
-		.next();
+	// The newest record of each message first, then the filter: where two keys hold one message
+	// (ADR 0161), an older "chat" record must not outlive the newer one that says otherwise.
+	const [row] = await collections.codeMessageOrigins
+		.aggregate<{ conversationId?: ObjectId; chatMessageId?: string }>([
+			{ $match: { userId: await ownerFilterValue(userId), deviceId, sessionId } },
+			{ $sort: { at: -1 } },
+			{ $group: { _id: "$clientMessageId", newest: { $first: "$$ROOT" } } },
+			{ $replaceRoot: { newRoot: "$newest" } },
+			{ $match: { origin: "chat", conversationId: { $exists: true } } },
+			{ $sort: { at: -1 } },
+			{ $limit: 1 },
+		])
+		.toArray();
 	if (!row?.conversationId) return null;
 	return {
 		conversationId: row.conversationId,
