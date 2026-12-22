@@ -435,22 +435,35 @@ function targetArgs(target: string): Record<string, unknown> {
  */
 export const FACTS_FUNCTION = `(el) => {
   const CONTROL = 'button, a[href], input, select, textarea, summary, [role=button], [role=link], [role=menuitem], [role=tab], [onclick]';
-  // Read through the prototypes: a form control or an image named "baseURI", "getAttribute",
-  // "parentNode" and the like would otherwise stand in for the page's own property.
-  const prop = (proto, name, node) => { const d = Object.getOwnPropertyDescriptor(proto, name); return d && d.get ? d.get.call(node) : node[name]; };
-  const isElement = (n) => !!n && n instanceof Element;
-  const tagOf = (n) => isElement(n) ? String(prop(Element.prototype, 'tagName', n)).toLowerCase() : '';
-  const attrOf = (n, name) => isElement(n) ? Element.prototype.getAttribute.call(n, name) : null;
-  const closest = (n, selector) => isElement(n) ? Element.prototype.closest.call(n, selector) : null;
-  const html = (n, name) => n instanceof HTMLElement ? prop(HTMLElement.prototype, name, n) : '';
+  // Nothing here goes through the page's Element, Document or Node globals (a library or the
+  // page's own classes may replace them). A getter or method is looked up on the node's own
+  // prototype chain, so that a form control or an image named "baseURI", "getAttribute",
+  // "parentNode" and the like cannot stand in for it.
+  const prop = (node, name) => {
+    for (let p = Object.getPrototypeOf(node); p; p = Object.getPrototypeOf(p)) {
+      const d = Object.getOwnPropertyDescriptor(p, name);
+      if (d) return d.get ? d.get.call(node) : d.value;
+    }
+    return undefined;
+  };
+  const call = (n, name, arg) => prop(n, name).call(n, arg);
+  const kind = (n) => n && typeof n === 'object' ? prop(n, 'nodeType') : 0;
+  const isElement = (n) => kind(n) === 1;
+  if (!isElement(el)) return null;
+  const tagOf = (n) => isElement(n) ? String(prop(n, 'tagName')).toLowerCase() : '';
+  const attrOf = (n, name) => isElement(n) ? call(n, 'getAttribute', name) : null;
+  const closest = (n, selector) => isElement(n) ? call(n, 'closest', selector) : null;
+  const html = (n, name) => isElement(n) ? prop(n, name) || '' : '';
   // The parent, stepping out of a shadow root to its host.
-  const up = (n) => prop(Node.prototype, 'parentNode', n) || (n instanceof ShadowRoot ? n.host : null);
-  const rootOf = (n) => Node.prototype.getRootNode.call(n);
-  const protoOf = (n) => n instanceof Document ? Document.prototype : n instanceof DocumentFragment ? DocumentFragment.prototype : Element.prototype;
+  const up = (n) => prop(n, 'parentNode') || (kind(n) === 11 ? n.host || null : null);
+  const rootOf = (n) => call(n, 'getRootNode');
+  // By index: a library may replace Array.from.
+  const list = (l) => { const out = []; for (let i = 0; i < l.length; i++) out.push(l[i]); return out; };
   const ownerForm = (n) => { const f = isElement(n) && tagOf(n) !== 'form' ? n.form : null; return tagOf(f) === 'form' ? f : null; };
   // A form's own controls in document order, those outside it (form=) included.
-  const owned = (f, selector) => f ? Array.from(protoOf(rootOf(f)).querySelectorAll.call(rootOf(f), selector)).filter((n) => ownerForm(n) === f) : [];
+  const owned = (f, selector) => f ? list(call(rootOf(f), 'querySelectorAll', selector)).filter((n) => ownerForm(n) === f) : [];
   const isSubmitButton = (n) => (tagOf(n) === 'button' && n.type === 'submit') || (tagOf(n) === 'input' && (n.type === 'submit' || n.type === 'image'));
+  const isButton = (n) => tagOf(n) === 'button' || (tagOf(n) === 'input' && ['submit', 'button', 'image', 'reset'].includes(n.type));
   const nameOf = (n) => n ? [attrOf(n, 'aria-label'), tagOf(n) === 'input' ? n.value || attrOf(n, 'alt') : html(n, 'innerText'), attrOf(n, 'title')].filter(Boolean).join(' / ').slice(0, 200) : '';
 
   const t = closest(el, CONTROL) || el;
@@ -472,7 +485,7 @@ export const FACTS_FUNCTION = `(el) => {
   const stated = String(attrOf(submitter, 'formmethod') || attrOf(form, 'method') || '').trim().toLowerCase();
   const fm = stated || 'get';
   const fa = attrOf(submitter, 'formaction') || attrOf(form, 'action');
-  const base = prop(Node.prototype, 'baseURI', document);
+  const base = prop(document, 'baseURI');
   // null: an address the browser cannot resolve either.
   const resolve = (u) => { try { return new URL(u, base).href; } catch (e) { return null; } };
   const full = (u) => { const s = resolve(u); return s && s.length <= 4096 ? s : ''; };
@@ -488,11 +501,10 @@ export const FACTS_FUNCTION = `(el) => {
     const id = attrOf(n, 'form');
     const root = isElement(n) && id ? rootOf(n) : null;
     if (!member && root && !isElement(root)) {
-      const named = protoOf(root).getElementById.call(root, id);
+      const named = call(root, 'getElementById', id);
       if (tagOf(named) === 'form') member = named;
     }
   }
-  const memberMethod = isSubmit ? stated : String(attrOf(member, 'method') || '').trim().toLowerCase();
   // What never submits: a native field or type=button/reset, text being edited, and a link to
   // another page.
   const bare = (u) => String(u).split('#')[0];
@@ -505,12 +517,27 @@ export const FACTS_FUNCTION = `(el) => {
   const fields = owned(form, 'input, select, textarea')
     .filter((n) => !['submit', 'button', 'image', 'reset'].includes(n.type))
     .slice(0, 30).map((n) => String(attrOf(n, 'name') || '').slice(0, 40) + ':' + n.type).join(',');
+  // Which action the form carries: the button's own name and value (Enter presses the default
+  // one), and what is chosen in fields named like an action. Never typed text, tokens or ids.
+  const clipped = (v, n) => { const s = String(v); return s.length > n ? s.slice(0, n) + '~' + s.length : s; };
+  const namesAction = (n) => {
+    let s = String(attrOf(n, 'name') || '');
+    while (s.endsWith('[]')) s = s.slice(0, -2);
+    return /(^|[^a-z0-9])(action2?|op|operation|do|cmd|command|task|mode|method)]?$/i.test(s);
+  };
+  const carries = (n) => tagOf(n) === 'select' || n.type === 'hidden' || (n.type === 'radio' && n.checked);
+  const chosen = (n) => tagOf(n) === 'select' ? list(prop(n, 'options')).filter((o) => o.selected).map((o) => o.value) : [n.value];
+  const button = isButton(native) ? native : native ? defaultButton : null;
+  const choices = owned(form, 'input, select')
+    .filter((n) => namesAction(n) && carries(n) && !call(n, 'matches', ':disabled'))
+    .map((n) => [clipped(attrOf(n, 'name'), 40), ...chosen(n).map((v) => clipped(v, 100))]);
+  if (attrOf(button, 'name')) choices.unshift(['button', clipped(attrOf(button, 'name'), 40), clipped(attrOf(button, 'value') || '', 100)]);
   return {
     tag, type, role: String(attr('role') || '').slice(0, 40),
     form: !!form,
     method: fm === 'get' ? 'get' : 'post',
     explicitGet: !!form && stated === 'get',
-    inUnstatedForm: !!member && !quiet && memberMethod !== 'get',
+    mayFormSubmit: !!member && !quiet,
     actionHost: form ? host(fa || location.href) : '',
     actionUrl: form ? full(fa || location.href) : '',
     actionStated: !!(form && fa),
@@ -521,9 +548,12 @@ export const FACTS_FUNCTION = `(el) => {
     formSubmit: form ? (!!defaultButton || textFields === 1) : null,
     defaultName: nameOf(defaultButton),
     formFields: fields.slice(0, 1000),
-    search: !!(closest(t, '[role=search]') || type === 'search' || (form && fm === 'get' && textFields === 1)),
+    searchBox: !!(closest(t, '[role=search]') || type === 'search'),
+    loneField: !!(form && fm === 'get' && textFields === 1),
+    formChoices: choices.length ? clipped(JSON.stringify(choices), 1000) : '',
     editable,
-    download: isElement(t) && Element.prototype.hasAttribute.call(t, 'download'),
+    download: isElement(t) && call(t, 'hasAttribute', 'download'),
+    linkTarget: href ? String(attr('target') ?? attrOf(call(prop(t, 'ownerDocument'), 'querySelector', 'base[target]'), 'target') ?? '').slice(0, 100) : '',
     href: tag === 'a' || href ? href : null,
     hrefUrl: href ? full(href) : '',
     label: String(attr('aria-label') || '').slice(0, 200),
@@ -543,7 +573,11 @@ const factsSchema = z
 		form: z.boolean().optional(),
 		method: z.enum(["get", "post"]).optional(),
 		explicitGet: z.boolean().optional(),
-		inUnstatedForm: z.boolean().optional(),
+		mayFormSubmit: z.boolean().optional(),
+		formChoices: z.string().max(1100).optional(),
+		linkTarget: z.string().max(100).optional(),
+		searchBox: z.boolean().optional(),
+		loneField: z.boolean().optional(),
 		actionStated: z.boolean().optional(),
 		unresolved: z.boolean().optional(),
 		defaultName: z.string().max(500).optional(),
@@ -556,7 +590,6 @@ const factsSchema = z
 		hrefUrl: z.string().max(4096).optional(),
 		submits: z.boolean().optional(),
 		formSubmit: z.boolean().nullish(),
-		search: z.boolean().optional(),
 		editable: z.boolean().optional(),
 		download: z.boolean().optional(),
 		href: z.string().max(2048).nullish(),
@@ -793,7 +826,9 @@ async function elementFor(
 		...(facts.form && facts.explicitGet ? { formExplicitGet: true as const } : {}),
 		...(facts.form && facts.actionUrl ? { formActionUrl: facts.actionUrl } : {}),
 		...(facts.form && facts.actionStated ? { formActionStated: true as const } : {}),
-		...(facts.inUnstatedForm ? { inUnstatedForm: true as const } : {}),
+		...(facts.mayFormSubmit ? { mayFormSubmit: true as const } : {}),
+		...(facts.formChoices ? { formChoices: facts.formChoices } : {}),
+		...(facts.linkTarget ? { linkTarget: facts.linkTarget } : {}),
 		...(facts.form && facts.defaultName ? { formDefaultName: facts.defaultName } : {}),
 		...(facts.form && facts.formFields ? { formFields: facts.formFields } : {}),
 		// An address the page states and nobody can resolve: nothing says where the element leads.
@@ -805,7 +840,8 @@ async function elementFor(
 		...(facts.formSubmit === false ? { formSubmit: false } : {}),
 		...(facts.form && facts.formSubmit === true ? { formSubmit: true } : {}),
 		...(facts.editable ? { editable: true as const } : {}),
-		...(facts.search ? { search: true as const } : {}),
+		...(facts.searchBox || facts.loneField ? { search: true as const } : {}),
+		...(facts.searchBox ? { searchBox: true as const } : {}),
 		// Named elements keep it too, for the money check; what asks reads it only with no name.
 		...(facts.hint ? { hint: facts.hint } : {}),
 		...(facts.formLabel ? { formLabel: facts.formLabel } : {}),
@@ -1296,7 +1332,10 @@ async function elementActionJudged(
 			const sameButton =
 				action.type === "click" || element.formDefaultName === again.formDefaultName;
 			return (
-				actionDigest(action, ctx2) === digest && sameButton && sameDestinations(element, again)
+				actionDigest(action, ctx2) === digest &&
+				sameButton &&
+				element.formChoices === again.formChoices &&
+				sameDestinations(element, again)
 			);
 		},
 	};

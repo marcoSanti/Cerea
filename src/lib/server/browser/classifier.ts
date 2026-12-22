@@ -144,7 +144,7 @@ const COMMIT_WORDS: ReadonlySet<string> = new Set([
 
 /**
  * "Cancel", "Apply", "Accept", "Share", "Reply" and "Post", with their Italian forms: a commit only
- * when they submit a form that does not say it is a GET (a script-handled form has no method).
+ * when they submit a form, whatever its method (a GET form can act: WordPress's bulk "Apply").
  */
 export const SUBMIT_ONLY_WORDS: ReadonlySet<string> = new Set([
 	"cancel",
@@ -454,9 +454,9 @@ export interface ClassifyContext {
 	tab?: { id: string; url: string; title: string };
 }
 
-/** Whether submitting this form under this name commits because the form is not a stated GET. */
+/** Whether submitting a form under this name commits, whatever the form's method. */
 function asksOnSubmit(el: SnapshotElement): boolean {
-	if (!el.form || el.formExplicitGet) return false;
+	if (!el.form) return false;
 	return hasSubmitOnlyWord(el.name.trim() ? el.name : (el.hint ?? ""));
 }
 
@@ -465,13 +465,13 @@ function hasSubmitOnlyWord(label: string): boolean {
 }
 
 /**
- * Enter in a field presses the form's default button: what that button says counts too. A search
- * form that states a GET, with a "Search" or "Go" button, stays a read.
+ * Enter in a field presses the form's default button: what that button says counts too. Not in a
+ * real search box or a form that states a GET: what the field and the form say decides there.
  */
 function orDefaultButton(c: Classification, el: SnapshotElement | undefined): Classification {
 	const name = el?.formDefaultName ?? "";
-	if (c.class !== "read" || !el || !name) return c;
-	const asks = nameMeansCommit(name) || (!el.formExplicitGet && hasSubmitOnlyWord(name));
+	if (c.class !== "read" || !el || !name || el.searchBox || el.formExplicitGet) return c;
+	const asks = nameMeansCommit(name) || hasSubmitOnlyWord(name);
 	return asks ? { class: "commit", reason: "submit" } : c;
 }
 
@@ -608,12 +608,16 @@ export function classifyAction(action: BrowserAction, ctx: ClassifyContext): Cla
 			const away =
 				linkHost && (!from || !sameSite(linkHost, from)) ? { targetHost: linkHost } : undefined;
 			// It only leaves when it is another site than the element's own document too (a frame of
-			// another site linking within itself), and is not just a place in that document.
+			// another site linking within itself), and is not just a place in that document; neither
+			// holds for a link that opens somewhere else (`_top`, `_blank`, a `<base target>`).
 			const home = el.documentUrl ? hostOf(el.documentUrl) : undefined;
-			const leaves =
+			const inPlace = !el.linkTarget || el.linkTarget.toLowerCase() === "_self";
+			const within =
+				inPlace &&
 				away !== undefined &&
-				!(home && sameSite(away.targetHost, home)) &&
-				!isOwnAnchor(el.hrefUrl, el.documentUrl);
+				((home !== undefined && sameSite(away.targetHost, home)) ||
+					isOwnAnchor(el.hrefUrl, el.documentUrl));
+			const leaves = away !== undefined && !within;
 			if (el.download) return { class: "commit", reason: "download", ...away };
 			if (el.href && !isInertScriptHref(el.href)) {
 				const target = resolveUrl(el.href, ctx.currentUrl);
@@ -636,9 +640,9 @@ export function classifyAction(action: BrowserAction, ctx: ClassifyContext): Cla
 			// A control with no name is told apart by its hint (title, description, icon text).
 			const hint = el.name.trim() ? "" : (el.hint ?? "");
 			if (hint && nameMeansCommit(hint)) return { class: "commit", reason: "verb", ...away };
-			// Inside a form that states no GET, "Post" or "Reply" may submit it through a script, a
-			// label or a wrapper the DOM does not call a submit button.
-			if (el.inUnstatedForm && hasSubmitOnlyWord(el.name.trim() ? el.name : hint)) {
+			// Inside a form, "Post" or "Reply" may submit it through a script, a label or a wrapper
+			// the DOM does not call a submit button.
+			if (el.mayFormSubmit && hasSubmitOnlyWord(el.name.trim() ? el.name : hint)) {
 				return { class: "commit", reason: "submit", ...away };
 			}
 			// A symbol-only or unreadable name is not a reason to ask (owner decision, ADR 0131): a

@@ -346,7 +346,7 @@ test.describe("the chat drives the Playwright browser", () => {
 		expect(click?.content).toMatch(/declin|denied|refus|not allowed|did not allow/i);
 	});
 
-	test("browser_evaluate asks once per site per chat; a link to another origin asks", async ({
+	test("browser_evaluate asks once per chat; a link to another origin asks", async ({
 		page,
 		db,
 		session,
@@ -361,13 +361,13 @@ test.describe("the chat drives the Playwright browser", () => {
 		await turn(page, mockOpenAI, id, [open, evaluate], "First evaluate done.");
 		await expect(card(page)).toBeVisible({ timeout: 90_000 });
 		await expect(page.getByTestId("browse-approval-reason")).toBeVisible();
-		await page.getByRole("button", { name: "Allow on this site for this chat" }).click();
+		await page.getByRole("button", { name: "Allow scripts in this chat" }).click();
 		await expect(page.locator('[data-message-role="assistant"]').last()).toContainText(
 			"First evaluate done.",
 			{ timeout: 90_000 }
 		);
 
-		// The same site, the same chat: no card this time, the turn runs to its end.
+		// The same chat: no card this time, the turn runs to its end.
 		await turn(page, mockOpenAI, id, [evaluate], "Second evaluate done.");
 		await expect(page.locator('[data-message-role="assistant"]').last()).toContainText(
 			"Second evaluate done.",

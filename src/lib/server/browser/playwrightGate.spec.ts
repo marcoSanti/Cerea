@@ -410,7 +410,7 @@ describe("browser_click", () => {
 					method: "get",
 					submits: true,
 					formSubmit: true,
-					search: true,
+					loneField: true,
 					actionHost: "shop.example.com",
 				},
 			}
@@ -617,7 +617,7 @@ describe("browser_type, browser_fill_form, browser_select_option", () => {
 					type: "search",
 					form: true,
 					method: "get",
-					search: true,
+					searchBox: true,
 					formSubmit: true,
 					actionHost: "shop.example.com",
 				},
@@ -683,7 +683,7 @@ describe("browser_press_key", () => {
 					type: "search",
 					form: true,
 					method: "get",
-					search: true,
+					searchBox: true,
 					formSubmit: true,
 					actionHost: "shop.example.com",
 				},
@@ -722,7 +722,7 @@ describe("browser_press_key", () => {
 	});
 
 	it("Control+Enter asks (submit); a model script moving focus forgets it", async () => {
-		const h = harness({}, { e8: { tag: "input", type: "search", search: true } });
+		const h = harness({}, { e8: { tag: "input", type: "search", searchBox: true } });
 		await h.judge("browser_press_key", { key: "Control+Enter" });
 		expect(h.asks[0]).toMatchObject({ reason: "submit" });
 		h.see("### Result\n1", "browser_evaluate", {});
@@ -1069,7 +1069,7 @@ describe("the gate agrees with ADR 0131's classifier on the same facts", () => {
 			actionHost: element.formActionHost,
 			submits: element.submits,
 			formSubmit: element.formSubmit,
-			search: element.search,
+			loneField: element.search,
 			editable: element.editable,
 			download: element.download,
 			href: element.href ?? null,
@@ -1996,12 +1996,12 @@ describe("the element read on a real DOM", () => {
 		const { h, click } = taskHarness({ e1: factsOf(html, "button") });
 		await click();
 		expect(h.asks).toMatchObject([{ reason: "submit" }]);
-		// The same word on a form that says it is a GET only fetches.
+		// Saying GET changes nothing: a GET form can act too.
 		const get = taskHarness({
 			e1: factsOf(html.replace("<form>", '<form method="get">'), "button"),
 		});
-		expect(await get.click()).toEqual({ allow: true });
-		expect(get.h.asks).toHaveLength(0);
+		await get.click();
+		expect(get.h.asks).toMatchObject([{ reason: "submit" }]);
 	});
 
 	it.each(DROPPED)("Enter in a field named %s of a form with no method asks", async (word) => {
@@ -2443,7 +2443,7 @@ describe("money: the words a review found missing", () => {
 	});
 });
 
-describe("a dropped word anywhere in a form that states no GET", () => {
+describe("a dropped word anywhere in a form", () => {
 	const form = (inner: string, attrs = "") => `<form ${attrs}><input name="t">${inner}</form>`;
 	const SHADOW = (kind: string) =>
 		`document.querySelector("md-b").attachShadow({ mode: "open" }).innerHTML =
@@ -2465,6 +2465,7 @@ describe("a dropped word anywhere in a form that states no GET", () => {
 		["a div with a handler", form('<div id="x" onclick="1">Share</div>', 'method="post"')],
 		["a link that goes nowhere", form('<a id="x" href="#">Post</a>')],
 		["a script link", form('<a id="x" href="javascript:void(0)">Post</a>')],
+		["an element in a stated GET form", form('<md-b id="x">Apply</md-b>', 'method="get"')],
 		["a role=button link", form('<a id="x" role="button" href="/p">Post</a>')],
 		[
 			"a button with form= outside",
@@ -2485,7 +2486,6 @@ describe("a dropped word anywhere in a form that states no GET", () => {
 			form('<input type="checkbox" id="c"><label id="x" for="c">Accept terms</label>'),
 		],
 		["a link to another page", form('<a id="x" href="/entries">Cancel</a>', 'method="post"')],
-		["a stated GET", form('<md-b id="x">Apply</md-b>', 'method="get"')],
 		["outside any form", '<div id="x" onclick="1">Share</div>'],
 	])("%s does not", async (_label, html, selector, setup) => {
 		expect(await clicked(html, selector, setup)).toHaveLength(0);
@@ -2529,7 +2529,7 @@ describe("a dropped word anywhere in a form that states no GET", () => {
 
 describe("a button the facts cannot place", () => {
 	it("is asked about and not offered again", async () => {
-		expect(await offered({ tag: "button", label: "Post", inUnstatedForm: true })).toBe(false);
+		expect(await offered({ tag: "button", label: "Post", mayFormSubmit: true })).toBe(false);
 	});
 });
 
@@ -2732,19 +2732,39 @@ describe("Enter and the form's default button", () => {
 			"a type the page made up",
 			'<form method="post"><input id="x" name="q"><button type="foo">Go</button></form>',
 		],
-		[
-			"a commit word on a GET form",
-			'<form method="get"><input id="x" type="search"><button>Delete</button></form>',
-		],
 		["an image button", '<form><input id="x" name="q"><input type="image" alt="Post"></form>'],
 	])("%s asks", async (_label, html) => {
 		expect(await enter(html)).toBe(1);
 	});
 
-	it.each(["Search", "Go", "Apply"])("a stated GET search with %s reads", async (name) => {
-		expect(
-			await enter(`<form method="get"><input id="x" type="search"><button>${name}</button></form>`)
-		).toBe(0);
+	it.each(["Search", "Go", "Apply", "Submit", "Send", "Delete"])(
+		"a stated GET form with %s on its button reads, as before the default button was judged",
+		async (name) => {
+			expect(
+				await enter(`<form method="get"><input id="x" name="q"><button>${name}</button></form>`)
+			).toBe(0);
+		}
+	);
+
+	it.each<[string, string]>([
+		[
+			"an Algolia InstantSearch box",
+			'<form action="" role="search" novalidate><input id="x" type="search"><button type="submit" title="Submit the search query."></button></form>',
+		],
+		[
+			"a type=search field",
+			'<form><input id="x" type="search"><input name="min"><button>Apply</button></form>',
+		],
+		[
+			"a field inside role=search",
+			'<form role="search"><input id="x" name="q"><button>Submit</button></form>',
+		],
+	])("%s reads", async (_label, html) => {
+		expect(await enter(html)).toBe(0);
+	});
+
+	it("a lone field of a form with no method is still judged by the button", async () => {
+		expect(await enter('<form><input id="x" name="q"><button>Submit</button></form>')).toBe(1);
 	});
 });
 
@@ -2807,5 +2827,152 @@ describe("a page whose controls take the DOM's names", () => {
 		]) {
 			expect(await clicked(html)).toMatchObject([{ reason: "unknown-element" }]);
 		}
+	});
+});
+
+describe("WordPress's bulk Apply", () => {
+	const wp = `<form method="get"><select name="action"><option value="trash">Trash</option></select>
+		<input type="submit" id="x" value="Apply"><input type="checkbox" name="post[]" value="5" checked></form>`;
+
+	it("asks, though the form is a GET", async () => {
+		expect(await clicked(wp)).toMatchObject([{ reason: "submit" }]);
+	});
+});
+
+describe("the action a form carries is part of what was allowed", () => {
+	const select = (value: string) =>
+		`<form id="changelist-form" method="post"><select name="action">
+			<option value="archive" ${value === "archive" ? "selected" : ""}>Archive</option>
+			<option value="delete_selected" ${value === "delete_selected" ? "selected" : ""}>Delete</option>
+		</select><button id="x">Go</button></form>`;
+
+	/** Allows the first for the task, then whether the second still asks. */
+	const asksAgain = async (first: string, second: string, selector = "#x") => {
+		const { h, click } = taskHarness({
+			e1: factsOf(first, selector),
+			e2: factsOf(second, selector),
+		});
+		await click("e1");
+		expect(h.asks[0].taskScope).toBe(true);
+		await click("e2");
+		return h.asks.length === 2;
+	};
+
+	it("a changed action select asks again; the same one does not", async () => {
+		expect(await asksAgain(select("archive"), select("delete_selected"))).toBe(true);
+		expect(await asksAgain(select("archive"), select("archive"))).toBe(false);
+	});
+
+	it.each(
+		"action action2 op operation do cmd command task mode method _method bulk_action user[action] form-op DO cmd[]".split(
+			" "
+		)
+	)("a hidden %s field", async (name) => {
+		const form = (v: string) =>
+			`<form method="post"><input type="hidden" name="${name}" value="${v}"><button id="x">Confirm</button></form>`;
+		expect(await asksAgain(form("keep"), form("wipe"))).toBe(true);
+	});
+
+	it("a checked radio, and the button's own name and value", async () => {
+		const radio = (v: string) =>
+			`<form method="post"><input type="radio" name="mode" value="a" ${v === "a" ? "checked" : ""}><input type="radio" name="mode" value="b" ${v === "b" ? "checked" : ""}><button id="x">Save</button></form>`;
+		expect(await asksAgain(radio("a"), radio("b"))).toBe(true);
+		const button = (v: string) =>
+			`<form method="post" name="f"><button id="x" name="intent" value="${v}">Confirm</button></form>`;
+		expect(await asksAgain(button("keep"), button("wipe"))).toBe(true);
+	});
+
+	it("fields tell two forms with the same label apart", async () => {
+		const form = (field: string) =>
+			`<form name="f" method="post"><input name="${field}"><button id="x">Save</button></form>`;
+		expect(await asksAgain(form("nick"), form("newpw"))).toBe(true);
+	});
+
+	it("leaves tokens, ids and what was typed out", async () => {
+		const form = (v: string) =>
+			`<form method="post"><input type="hidden" name="_token" value="${v}"><input type="hidden" name="id" value="${v}"><input name="command" value="${v}"><select name="colour"><option selected>${v}</option></select><button id="x">Save</button></form>`;
+		expect(factsOf(form("one"), "#x").formChoices).toBe("");
+		expect(await asksAgain(form("one"), form("two"))).toBe(false);
+	});
+
+	it("caps what it reads", () => {
+		const long = "v".repeat(5000);
+		const facts = factsOf(
+			`<form>${`<input type="hidden" name="op" value="${long}">`.repeat(40)}<button id="x">Go</button></form>`,
+			"#x"
+		);
+		expect(String(facts.formChoices).length).toBeLessThanOrEqual(1100);
+	});
+
+	it("an action changed while the user decided is refused", async () => {
+		const facts = { e1: factsOf(select("archive"), "#x") };
+		const h = harness({}, facts);
+		h.see(page(FORMS, "- generic [ref=e99]: x"));
+		h.answer.current = { verdict: "approved", id: "a" };
+		h.deps.approve = async () => {
+			facts.e1 = factsOf(select("delete_selected"), "#x");
+			return { verdict: "approved", id: "a" };
+		};
+		expect(await h.judge("browser_click", { target: "e1" })).toMatchObject({
+			allow: false,
+			message: expect.stringContaining("the page changed"),
+		});
+	});
+});
+
+describe("a page that replaces the DOM's globals", () => {
+	const html = '<form method="post" action="/do"><input name="t"><button id="x">Go</button></form>';
+
+	it.each([
+		["Element, Document and Node", "class Element {}; class Node {}; function Document() {}"],
+		["HTMLElement and ShadowRoot", "HTMLElement = {}; ShadowRoot = {}; DocumentFragment = {}"],
+		["Array.from", "Array.from = (x) => [x]"],
+	])("%s: the facts are still read", (_label, setup) => {
+		const replaced = setup.startsWith("HTMLElement")
+			? `window.${setup.replace(/; /g, "; window.")}`
+			: setup
+					.replace("class Element {}", "window.Element = class {}")
+					.replace("class Node {}", "window.Node = class {}")
+					.replace("function Document() {}", "window.Document = function () {}");
+		expect(factsOf(html, "#x", FORMS, false, replaced)).toMatchObject({
+			tag: "button",
+			form: true,
+			method: "post",
+			submits: true,
+			actionUrl: "https://app.example.com/do",
+		});
+	});
+
+	it("something that is no element reads as nothing", () => {
+		expect(factsOf(html, "#missing")).toBeNull();
+	});
+});
+
+describe("a link in a frame that opens somewhere else", () => {
+	const link = (attrs: string, head = "") => ({
+		...factsOf(
+			`${head}<a id="x" href="https://widgets.test/p2" ${attrs}>Next</a>`,
+			"#x",
+			"https://widgets.test/doc"
+		),
+		top: false,
+	});
+
+	it.each<[string, string, string?]>([
+		["_top", 'target="_top"'],
+		["_blank", 'target="_blank"'],
+		["_parent", 'target="_parent"'],
+		["a named window", 'target="main"'],
+		["a base target", "", '<base target="_top">'],
+	])("%s leaves the site", async (_label, attrs, head) => {
+		expect(await cards(link(attrs, head))).toMatchObject([{ reason: "new-domain" }]);
+	});
+
+	it.each<[string, string, string?]>([
+		["no target", ""],
+		["_self", 'target="_SELF"'],
+		["an empty target over a base one", 'target=""', '<base target="_top">'],
+	])("%s stays", async (_label, attrs, head) => {
+		expect(await cards(link(attrs, head))).toHaveLength(0);
 	});
 });

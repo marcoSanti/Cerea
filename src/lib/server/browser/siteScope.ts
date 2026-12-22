@@ -419,7 +419,7 @@ export function taskKey(ask: TaskAsk): string | undefined {
 	if (link && isMoneyPage(link, documentUrl)) return undefined;
 	if (element.form && !element.formActionUrl) return undefined;
 	// It may submit a form the facts cannot say where to (from a shadow root): no key for that.
-	if (element.inUnstatedForm && !element.form) return undefined;
+	if (element.mayFormSubmit && !element.form) return undefined;
 	if (element.formActionUrl && isMoneyPage(element.formActionUrl)) return undefined;
 	let linkHost = "";
 	if (link) {
@@ -437,8 +437,9 @@ export function taskKey(ask: TaskAsk): string | undefined {
 		element.role,
 		name,
 		element.formLabel ?? "",
-		// A form with no label is told apart by its fields.
-		element.formLabel ? "" : (element.formFields ?? ""),
+		// Forms are told apart by their fields, and one form by the action it carries.
+		element.formFields ?? "",
+		element.formChoices ?? "",
 		element.formMethod ?? "",
 		element.formActionHost ?? "",
 		element.download === true,

@@ -78,7 +78,9 @@ of its own, so every call to it is judged in Cerea before `tools/call`:
   the gate's own `browser_evaluate` on the target, never from the model's `element` text. Its
   `FACTS_FUNCTION` lifts the target to its control, names it by the snapshot's name plus the page's
   own label and text (never a field's value), and a failed read is `metaUnknown` (a commit). These
-  calls are not gated and never reach the transcript. A page that patches its own prototypes can
+  calls are not gated and never reach the transcript. It does not use the page's `Element`,
+  `Document` or `Node` globals (libraries replace them): getters and methods are looked up on the
+  node's own prototype chain. A page that patches its own prototypes can
   lie to them; the machine's `allowedTools` is the only runtime-side limit.
 - **Decision.** The call becomes a `BrowserAction` and `classifyAction` and `decide` run unchanged,
   with `browserSettings().rules` and `ceilingOf(policy)`. What has no `BrowserAction` (script, drag,
@@ -91,7 +93,10 @@ of its own, so every call to it is judged in Cerea before `tools/call`:
   nothing when it is not offered. A click whose reason is `submit`, `verb`, `download` or `new-domain`: the
   site, role, name, form, where the form and link go, and the **kind of page** (`pageKind`: path and hash
   route with their queries, numbers, ids and dates replaced, paging, sorting and tracking parameters
-  dropped), for a form with no label its field names and types, read from the element's own document
+  dropped), the form's field names and types, and the action it carries (`formChoices`: the button's
+  own `name=value`, and the chosen values of selects, checked radios and hidden fields named like an
+  action: `action`, `op`, `do`, `cmd`, `command`, `task`, `mode`, `method`, `_method` and the like;
+  never tokens, ids or typed text; capped), read from the element's own document
   (`location.href` in `FACTS_FUNCTION`); not offered or honoured when that is unknown, the element is not in
   the top frame, or its origin is not the page's, or for an element that may submit a form the facts
   cannot name (a button in a shadow root). A navigation to a new site: the target's full origin. A
@@ -106,19 +111,24 @@ of its own, so every call to it is judged in Cerea before `tools/call`:
   after `decide`, so a deny list and an unattended run still refuse, and keeps one only on a `task` answer
   whose recheck passed. The recheck compares the element's document by origin, path and `#/` route
   (the query may be rewritten under the card, unless an `id` parameter changes), a stated form action and
-  a link also by query, never a plain anchor.
+  a link also by query, never a plain anchor; a changed `formChoices` is refused too.
 - **Words that ask.** "Cancel", "Apply", "Accept", "Share", "Reply" and "Post" (and the Italian forms,
-  `SUBMIT_ONLY_WORDS`) are not commit words: they ask when they submit a form that does not state
-  `method="get"` (on the form or the submit control's `formmethod`). A click asks for them on anything
-  that belongs to such a form (inside it or a button of it, a label for one, a custom element, a shadow
-  root inside it, `form=`), except a native field, `type=button` or `type=reset`, and a link to another
-  page. Enter in a field is also judged by the name of the form's default button. "Cancel" with a subscription, account,
-  order, booking, contract, flight, meeting and the like still does (`nameMeansCommit`). `browser-runtime/`
+  `SUBMIT_ONLY_WORDS`) are not commit words: they ask when they submit a form, whatever its method (a
+  GET form can act: WordPress's bulk "Apply"). A click asks for them on anything that belongs to a form
+  (inside it or a button of it, a label for one, a custom element, a shadow root inside it, `form=`),
+  except a native field, `type=button` or `type=reset`, and a link to another page. Enter in a field is
+  also judged by the name of the form's default button, unless the field is a real search box
+  (`searchBox`: `type=search` or `role=search`) or the form states `method="get"` (on the form or the
+  submit control's `formmethod`). A GET form with a single text field and no stated method still reads
+  as a search, and its button is judged. "Cancel" with a subscription, account, order, booking,
+  contract, flight, meeting and the like still asks anywhere (`nameMeansCommit`). `browser-runtime/`
   keeps the old list.
 - **Where a link leads.** A link leaves (`new-domain`) only when it is another site than both the tab's
-  and the element's own document's, and is not a plain `#anchor` of it; the deny list sees its host either
-  way. A `verb` or `download` click whose link goes to another site carries it as
-  `targetHost`: the deny list applies and the card names it, and an allow list must cover both sites.
+  and the element's own document's, and is not a plain `#anchor` of it; those two exceptions hold only
+  when the link opens in place (its `target`, else the `<base target>`, is empty or `_self`). The deny
+  list sees its host either way. A `verb`, `submit` or `download` click whose link goes to another site
+  carries it as `targetHost`: the deny list applies and the card names it, and an allow list must cover
+  both sites.
 - **Uploads from the conversation (staging).** `browser_file_upload` and `browser_drop` take paths
   on the machine. Playwright MCP refuses any path outside its output folder (`--output-dir`), so it is only ever
   given a staged copy. An entry of `paths` is a path on the computer (it must be inside a folder the user
