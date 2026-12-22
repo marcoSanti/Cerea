@@ -6,6 +6,9 @@
  *
  * `PERSON_KEY_REHEARSAL_ROWS` (default 200000) and `PERSON_KEY_REHEARSAL_USERS` (default 200) set the
  * size. It prints the figures; `docs/dev/person-key.md` records one run's.
+ *
+ * A conversation carries about 30 KB of messages: rewriting one re-indexes its text (the owner leads
+ * the text index), which is most of the duration.
  */
 import { describe, expect, it, vi } from "vitest";
 import { ObjectId, type Collection, type Document } from "mongodb";
@@ -38,6 +41,28 @@ const SHARES: [collection: string, share: number][] = [
 	["codeRelayEvents", 0.01],
 ];
 
+const WORDS = Array.from({ length: 3000 }, (_, i) =>
+	[i % 14, Math.floor(i / 14) % 14, Math.floor(i / 196) % 16]
+		.map((n) => "bcdfglmnprstvzkh"[n] + "aeiou"[(n + i) % 5])
+		.join("")
+);
+
+/**
+ * Twenty messages of about 1.5 KB each. A word is drawn as in natural text, a few often and most
+ * rarely (the k-th about 1/k of the time), so a conversation has some 1,500 different words.
+ */
+function messages(seed: number): Document[] {
+	let state = seed + 1;
+	const random = () => (state = (state * 48271) % 2147483647) / 2147483647;
+	const word = () => WORDS[Math.floor(WORDS.length ** random()) - 1];
+	return Array.from({ length: 20 }, (_, i) => ({
+		id: `${seed}-${i}`,
+		from: i % 2 ? "assistant" : "user",
+		content: Array.from({ length: 260 }, word).join(" ").slice(0, 1500),
+		createdAt: new Date(),
+	}));
+}
+
 const raw = async (name: string): Promise<Collection<Document>> =>
 	(await dbm.Database.getInstance()).rawCollection(name);
 
@@ -46,7 +71,7 @@ const seconds = (from: number) => ((performance.now() - from) / 1000).toFixed(1)
 describe.skipIf(!process.env.PERSON_KEY_REHEARSAL)("a rehearsal of the re-key", () => {
 	it(
 		"survives a crash halfway, ends with nothing left and runs once",
-		{ timeout: 1_800_000 },
+		{ timeout: 3_600_000 },
 		async () => {
 			await dbm.ready;
 			const users = Array.from({ length: USERS }, (_, i) => ({
@@ -77,6 +102,7 @@ describe.skipIf(!process.env.PERSON_KEY_REHEARSAL)("a rehearsal of the re-key", 
 								messageId: unique,
 								title: "a conversation",
 								content: "x".repeat(200),
+								...(name === "conversations" ? { messages: messages(n) } : {}),
 								createdAt: new Date(),
 								updatedAt: new Date(),
 							};
@@ -97,6 +123,25 @@ describe.skipIf(!process.env.PERSON_KEY_REHEARSAL)("a rehearsal of the re-key", 
 			console.log(`seeded ${ROWS} rows for ${USERS} users in ${seconds(at)} s`);
 
 			personKey.setPersonKeyMigrationEnabledForTests(true);
+			const size = await (
+				await raw("conversations")
+			)
+				.aggregate([{ $limit: 100 }, { $project: { size: { $bsonSize: "$$ROOT" } } }])
+				.toArray();
+			const average = size.reduce((sum, d) => sum + d.size, 0) / size.length;
+			const words = new Set(messages(1).flatMap((m) => String(m.content).split(" "))).size;
+			console.log(`a conversation is ${Math.round(average / 1024)} KB, ${words} different words`);
+
+			// From the first batch of conversations to the last, over both runs.
+			let conversationSeconds = 0;
+			let lastBatch = 0;
+			const time = (collection: string) => {
+				const now = performance.now();
+				if (collection === "conversations" && lastBatch)
+					conversationSeconds += (now - lastBatch) / 1000;
+				lastBatch = now;
+			};
+
 			// Crash after half the batches.
 			const half = Math.floor(ROWS / rekey.DEFAULT_BATCH_SIZE / 2);
 			let batches = 0;
@@ -105,6 +150,7 @@ describe.skipIf(!process.env.PERSON_KEY_REHEARSAL)("a rehearsal of the re-key", 
 				rekey.runPersonKeyMigration({
 					// Row batches only: the blob steps save once per owner.
 					afterBatch: (target) => {
+						time(target.collection);
 						if (target.blob || target.cas) return;
 						if (++batches === half) throw new Error("killed");
 					},
@@ -114,7 +160,11 @@ describe.skipIf(!process.env.PERSON_KEY_REHEARSAL)("a rehearsal of the re-key", 
 			expect(await personKey.personKeyWindowOpen()).toBe(true);
 
 			at = performance.now();
-			const result = await rekey.runPersonKeyMigration();
+			lastBatch = performance.now();
+			const result = await rekey.runPersonKeyMigration({
+				afterBatch: (target) => time(target.collection),
+			});
+			console.log(`rewriting the conversations took ${conversationSeconds.toFixed(1)} s`);
 			console.log(`resumed and finished in ${seconds(at)} s: ${result.state}`);
 			expect(result.state).toBe("done");
 			expect(result.pendingUsers).toBe(USERS - mapped.length);

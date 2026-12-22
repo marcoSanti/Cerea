@@ -130,9 +130,14 @@ targets a merge does not move.
   with `mergedInto` are skipped by the rewrite (see the next item). A flagged user may already have a gateway id (their per-user run
   failed, or has not run): reads match it as well as the old keys, since new rows take it.
 - **A merge that stopped midway** (`mergeState: "moving"`) is finished by the migration, after the
-  rewrite, so that the target's rows already hold the person key when the stray's meet them. A chain
-  is followed to the account that survives. A stray with no surviving target fails the run before
-  any merge moves; the operator decides what its rows are.
+  rewrite, so that the target's rows already hold the person key when the stray's meet them, and at
+  every later start once the record says `done`. A chain is followed to the account that survives.
+  A stray with no surviving target is left as it is, counted in the record (`orphanMerges`) and
+  logged; the others are finished and the record can still be `done`, because no live account reads
+  those rows under either key, and an open window would pause merges for everyone. A merge that
+  fails does fail the run, after the others have run.
+- **A record written without a gateway** (`mode: "generic"`, `done`) does not count on a gateway:
+  the window is open and the migration starts afresh.
 - **It counts what is left.** After the rewrite, the rows of mapped users still under an `ObjectId`
   are counted per target (`countUnmigrated`). Targets with rows left are run again, up to three
   passes. If rows are still left the record is `incomplete`, with `leftovers` (counts per target, no
@@ -162,35 +167,58 @@ targets a merge does not move.
 For the release that sets `PERSON_KEY_MIGRATION_ENABLED` to `true`. On a deployment without a
 gateway nothing is rewritten.
 
+The commands are for the kit (database `chat-ui`, services `chat`, `chat-mongo` and, with the
+backup sidecar, `backup`). Elsewhere use your own names for them.
+
 **Before**
 
-1. **Back up Mongo, files included** (they are GridFS): `cerea-backup now` where the backup sidecar
-   runs (`kit/tools/backup`), `mongodump` otherwise. Nothing checks that a backup exists. Check that
-   it restores.
-2. Look for unfinished merges whose target is gone, which fail the run:
-   `db.users.find({ mergeState: "moving" }, { mergedInto: 1 })`, then check each `mergedInto` exists.
-3. **Stop all replicas.** No rolling upgrade: the previous version keeps writing `ObjectId` owners
-   and knows nothing of the window.
+1. Look for unfinished merges with no surviving target (below). They do not stop the upgrade.
+2. **Stop all replicas of the chat**, on every host, and leave Mongo running:
+   `docker compose stop chat`. No rolling upgrade: the previous version keeps writing `ObjectId`
+   owners and knows nothing of the window.
+3. **Then back up**, so that nothing is written after it. Files are included (they are GridFS):
+
+   ```sh
+   docker compose exec backup cerea-backup now        # with the backup sidecar (kit/tools/backup)
+   # without it:
+   docker compose exec -T chat-mongo mongodump --quiet --archive --gzip > chat-mongo.archive.gz
+   ```
+
+   With the files in S3 (`CHAT_BLOB_STORE=s3`) the bucket is part of the backup: the sidecar copies
+   it, `mongodump` does not. Nothing checks that a backup exists. Check that it restores.
 
 **During.** Start the new version. The migration runs at boot while the chat serves; reads match
-both keys, account merges are paused, and the orphan sweep leaves blobs alone. A machine's hello
-that races the rewrite closes with 1013 and galopin reconnects. The log has
-`person_key_rekey_started`, one `person_key_rekey_target_done` per target, then
-`person_key_rekey_done` or `person_key_rekey_incomplete`. Stopping the process is safe: the next
-start resumes.
+both keys, account merges are paused, and the orphan sweep leaves blobs alone. **A user whose
+accounts were merged may see only part of their data until it finishes.** A machine's hello that
+races the rewrite closes with 1013 and galopin reconnects. Stopping the process is safe: the next
+start waits for the old lock to expire (up to about three minutes) and resumes.
 
-**After: is it finished?**
+The log (`docker compose logs chat | grep person_key`):
 
-```js
-db.personKeyMigration.findOne(
-	{ _id: "person-key-v1" },
-	{ state: 1, leftovers: 1, pendingUsers: 1, error: 1 }
-);
-db.users.countDocuments({ personKeyPending: true });
+| Line                                                             | Meaning                                                                                      |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `person_key_rekey_started`                                       | The run began: accounts mapped, pending and mid-merge.                                       |
+| `person_key_rekey_target_start`, `…_target_done`                 | One collection begins (with its row count) and ends.                                         |
+| `person_key_rekey_done`                                          | Finished.                                                                                    |
+| `person_key_rekey_incomplete`                                    | Ended with rows left; the window stays open.                                                 |
+| `person_key_rekey_reopened`                                      | A later start found rows under an old key and is running again.                              |
+| `person_key_rekey_merges_finished`                               | Unfinished account merges were completed.                                                    |
+| `person_key_rekey_merge_failed`                                  | One merge raised an error; it is tried again at the next start.                              |
+| `person_key_rekey_merge_without_target`                          | Unfinished merges with no surviving account (`strays`).                                      |
+| `person_key_rekey_user_done`, `person_key_rekey_user_incomplete` | One user's own run at sign-in finished, or left rows behind (retried at their next sign-in). |
+
+**After: is it finished?** The log has `person_key_rekey_done`, and in the database:
+
+```sh
+docker compose exec chat-mongo mongosh chat-ui --quiet --eval '
+  printjson(db.personKeyMigration.findOne({ _id: "person-key-v1" },
+    { state: 1, finishedAt: 1, leftovers: 1, pendingUsers: 1, orphanMerges: 1, error: 1 }));
+  printjson(db.users.countDocuments({ personKeyPending: true }));'
 ```
 
-Finished is `state: "done"`. Pending users are accounts with no gateway id yet; each is re-keyed at
-its next sign-in, so a non-zero count is expected and does not keep the window open.
+(On MongoDB 4.4 the shell is `mongo`.) Finished is `state: "done"`. Pending users are accounts with
+no gateway id yet; each is re-keyed at its next sign-in, so a non-zero count is expected and does
+not keep the window open.
 
 **When it is not `done`.** The chat keeps working in the window, and rows under either key stay
 visible. Do not downgrade.
@@ -198,19 +226,50 @@ visible. Do not downgrade.
 - `incomplete`: `leftovers` says which `collection:field` still has rows. Restart once. If the same
   counts come back, something is still writing `ObjectId`s: check that no replica of the previous
   version is running, then treat it as a bug.
-- `failed`: `error` and the log say why. Fix the cause (disk space, a merge with no target, a
-  duplicate key on a collection with no collision rule) and restart; it resumes.
+- `failed`: `error` and the log say why. Fix the cause (disk space, a duplicate key on a collection
+  with no collision rule) and restart; it resumes.
 - `running` with no process working on it: it was stopped. Restart.
+
+**A merge with no surviving target.** The account was being merged into one that no longer exists.
+List them (in `mongosh chat-ui`):
+
+```js
+db.users.aggregate([
+	{ $match: { mergeState: "moving" } },
+	{ $lookup: { from: "users", localField: "mergedInto", foreignField: "_id", as: "target" } },
+	{ $match: { target: { $size: 0 } } },
+	{ $project: { email: 1, username: 1, gatewayUserId: 1, mergedInto: 1 } },
+]);
+```
+
+The query finds missing targets; accounts that name each other in a loop show only in the log line.
+If the data belongs to an account that exists (the target was itself merged into it), name that
+account and restart the chat, which finishes the merge:
+
+```js
+db.users.updateOne(
+	{ _id: ObjectId("<stray _id>"), mergeState: "moving" },
+	{ $set: { mergedInto: ObjectId("<surviving _id>") } }
+);
+```
+
+If it belongs to nobody, leave it: it is out of every user's reach and only the log line and
+`orphanMerges` mention it. Do not delete the `users` document alone, which leaves its rows behind
+with nothing naming them.
 
 **Rollback.** Forward only. Once the migration has started, the previous version does not work
 against the database: it looks rows up by `ObjectId` and would not see the rewritten ones. To go
 back, stop all replicas, restore the backup and start the previous image; what was written after the
 backup is lost.
 
-**Duration.** The rehearsal (200,000 rows of 200 users, on a 4-core development machine with a
-throwaway local Mongo) took about 14 seconds in two runs, one stopped halfway and one resuming;
-counting what is left, which each later start repeats, took 0.1 second. These are synthetic rows.
-Time it on a copy of the real data before the live upgrade.
+**Duration.** Most of it is conversations: the owner leads the text index, so rewriting one
+re-indexes its text. In the rehearsal on a 4-core development machine with a throwaway local Mongo
+(7.0), 20,000 conversations of 31 KB and about 1,200 different words each took 289 seconds: about
+**14 seconds per 1,000 conversations, or 25 minutes per 100,000**. The other 80,000 rows took a few
+seconds, and counting what is left, which each later start repeats, took 0.1 second. Longer
+conversations, or text with more different words, take longer (a run with some 2,500 different words
+each was about three times slower). These are synthetic rows: time it on a copy of the real data
+before the live upgrade.
 
 ### Testing it
 
