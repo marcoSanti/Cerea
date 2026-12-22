@@ -435,8 +435,10 @@ export interface GalopinInfo {
 	engine: string;
 	/** False only when that engine is known to be missing: galopin's own goose or Vibe is not there. */
 	engineInstalled: boolean;
-	/** The engine is being installed or checked: galopin starts when it is done. */
-	preparing: boolean;
+	/** The engine being installed or checked, "" when none is. */
+	preparing: OwnEngine | "";
+	/** A pairing or an engine install is under way: no other one can be asked for. */
+	working: boolean;
 	/** Whether the account may use coding agents (read from the server; unknown when it cannot be). */
 	codeAgents: "allowed" | "not-allowed" | "unknown";
 	/** An agent computer: waiting for confirmation in Agents, confirmed there, or not known. */

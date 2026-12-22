@@ -89,7 +89,12 @@ TOOL` (not `--desktop`) takes no `--creds`: its shims follow the default pairing
 - **goose and Vibe are installed by the app** (`galopin engine install`), beside its galopin in
   `<userData>/bin`: before the enrolment in Pair and Add coding agents (a failure enrols nothing
   and leaves the running galopin), and in `Galopin.start` before `galopin run` (in the
-  background; `stop` ends it; a failure still starts an older copy).
+  background; a failure still starts an older copy). An install can take minutes and sits in the
+  queue of profile operations, so Stop, a profile switch, removing the active profile and quit
+  end it before they queue (`operations.ts`, `Galopin.interrupt`), with no dialog. Meanwhile the
+  card says what is being installed and offers Stop, one pairing or install runs at a time (a
+  second is refused, not queued), and the card does not wait for `files:list`, which is queued
+  behind it. galopin gives up a goose download after 60 s without data.
 - **No galopin service.** On a desktop galopin runs only inside the app (see "Tray-only mode"
   below), so switching profiles never installs or removes a service. **Start at login** is the app's, not a
   profile's: it opens the app on the profile that was active.

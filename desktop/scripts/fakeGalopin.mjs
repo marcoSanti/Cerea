@@ -52,7 +52,11 @@ if (cmd === "run") {
 	setTimeout(() => process.exit(1), 60000);
 } else if (cmd === "engine") {
 	// galopin engine install goose|vibe: nothing is downloaded, the engine appears beside this file
+	// after FAKE_ENGINE_DELAY_MS, as a download takes its time; engine.pid names the process
 	const [, , , , engine] = process.argv;
+	writeFileSync(join(dirname(process.argv[1]), "engine.pid"), String(process.pid));
+	process.on("SIGTERM", () => process.exit(1));
+	await new Promise((r) => setTimeout(r, Number(process.env.FAKE_ENGINE_DELAY_MS ?? 0)));
 	const file =
 		engine === "vibe"
 			? join(dirname(process.argv[1]), "galopin-vibe", "venv", "bin", "python")

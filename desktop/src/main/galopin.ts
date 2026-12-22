@@ -43,7 +43,10 @@ export interface RunResult {
 	output: string;
 }
 
-export type EngineResult = { ok: true } | { ok: false; reason: string };
+/** `stopped`: the user ended it (Stop, a profile switch or removal, quit), so nothing is to be said. */
+export type EngineResult = { ok: true } | { ok: false; reason: string; stopped?: true };
+
+const STOPPED: EngineResult = { ok: false, reason: "The installation was stopped.", stopped: true };
 
 /** galopin's own reason: its last `error:` line, else the last thing it said. */
 function failureReason(r: RunResult): string {
@@ -62,8 +65,12 @@ export class Galopin {
 	private startedAt = 0;
 	/** The PID of the other galopin that holds this pairing, when galopin refused to start for it. */
 	private holder: number | undefined;
-	/** Engine installs under way; `stop` ends them. */
-	private readonly installs = new Set<AbortController>();
+	/** The restart waiting out its backoff after `galopin run` stopped. */
+	private retry: NodeJS.Timeout | undefined;
+	/** Engine installs under way; `stop` and `interrupt` end them. */
+	private readonly installs = new Map<AbortController, OwnEngine>();
+	/** Calls of `interrupt` not yet released: no engine is installed meanwhile. */
+	private holds = 0;
 	/** The install `start` is waiting for before it runs galopin. */
 	private starting: AbortController | undefined;
 
@@ -138,14 +145,40 @@ export class Galopin {
 			: undefined;
 	}
 
-	/** Whether an engine is being installed or checked. */
-	get preparing(): boolean {
-		return this.installs.size > 0;
+	/** The engine being installed or checked, "" when none is. */
+	get preparing(): OwnEngine | "" {
+		for (const [abort, engine] of this.installs) if (!abort.signal.aborted) return engine;
+		return "";
 	}
 
-	/** Running, or about to be: not to be replaced by another instance without `stop`. */
+	/** Running, installing, or about to run: not to be replaced by another instance without `stop`. */
 	get busy(): boolean {
-		return this.running || this.starting !== undefined;
+		return this.startingOrRunning || this.retry !== undefined;
+	}
+
+	/** What keeps `start` from doing anything (a pending restart is replaced, not kept). */
+	private get startingOrRunning(): boolean {
+		return this.running || this.starting !== undefined || this.preparing !== "";
+	}
+
+	/**
+	 * Ends the installs under way and refuses new ones until the returned function is called. For
+	 * what has to wait its turn in the queue behind an install (Stop, a profile switch or removal)
+	 * or cannot wait for one (quit).
+	 */
+	interrupt(): () => void {
+		this.holds++;
+		this.abortInstalls();
+		let held = true;
+		return () => {
+			if (held) this.holds--;
+			held = false;
+		};
+	}
+
+	private abortInstalls(): void {
+		this.starting = undefined;
+		for (const abort of this.installs.keys()) abort.abort();
 	}
 
 	/** `galopin engine install`: quick when the pinned release is already there. */
@@ -153,11 +186,12 @@ export class Galopin {
 		engine: OwnEngine,
 		abort: AbortController = new AbortController()
 	): Promise<EngineResult> {
-		this.installs.add(abort);
+		if (this.holds > 0) return STOPPED;
+		this.installs.set(abort, engine);
 		this.onChange();
 		try {
 			const r = await this.exec(engineInstallArgs(engine), { signal: abort.signal });
-			if (abort.signal.aborted) return { ok: false, reason: "The installation was stopped." };
+			if (abort.signal.aborted) return STOPPED;
 			return r.code === 0 ? { ok: true } : { ok: false, reason: failureReason(r) };
 		} finally {
 			this.installs.delete(abort);
@@ -173,9 +207,10 @@ export class Galopin {
 		args: string[],
 		engine: string | undefined,
 		beforeEnroll?: () => Promise<void>
-	): Promise<{ code: number | null; output: string; engineError?: string }> {
+	): Promise<{ code: number | null; output: string; engineError?: string; stopped?: true }> {
 		if (engine && isOwnEngine(engine)) {
 			const r = await this.installEngine(engine);
+			if (!r.ok && r.stopped) return { code: null, output: "", stopped: true };
 			if (!r.ok)
 				return {
 					code: null,
@@ -243,7 +278,7 @@ export class Galopin {
 	 * Vibe pairing has its engine installed first (an app update can pin a newer one), in the background.
 	 */
 	start(): void {
-		if (!this.bin || this.busy) return;
+		if (!this.bin || this.holds > 0 || this.startingOrRunning) return;
 		// Never run galopin for a profile with another server's pairing.
 		const p = this.pairing();
 		if (p.state === "other") {
@@ -252,6 +287,7 @@ export class Galopin {
 			);
 			return;
 		}
+		this.cancelRetry();
 		this.wantRunning = true;
 		this.strikes = 0;
 		const engine = this.pairedEngine();
@@ -266,6 +302,7 @@ export class Galopin {
 		// stopped meanwhile, or stopped and started again: that start runs galopin, not this one
 		if (this.starting !== abort) return;
 		this.starting = undefined;
+		if (!r.ok && r.stopped) return;
 		// A failure (offline, say) starts galopin all the same: an older copy still works.
 		if (!r.ok) this.onLine(`${TOOL_LABELS[engine]} could not be installed: ${r.reason}`);
 		if (this.pairing().state !== "other") this.spawnRun();
@@ -273,7 +310,7 @@ export class Galopin {
 	}
 
 	private spawnRun(): void {
-		if (!this.bin || !this.wantRunning) return;
+		if (!this.bin || !this.wantRunning || this.running) return;
 		this.startedAt = Date.now();
 		this.holder = undefined;
 		this.onLine("$ galopin run");
@@ -308,15 +345,28 @@ export class Galopin {
 				);
 				return;
 			}
-			setTimeout(() => this.spawnRun(), 2000 * (this.strikes + 1)).unref();
+			this.cancelRetry();
+			this.retry = setTimeout(
+				() => {
+					this.retry = undefined;
+					this.spawnRun();
+				},
+				2000 * (this.strikes + 1)
+			);
+			this.retry.unref();
 		});
+	}
+
+	private cancelRetry(): void {
+		clearTimeout(this.retry);
+		this.retry = undefined;
 	}
 
 	/** Stops `galopin run` and resolves when the process has exited (killed after 5 s). */
 	stop(): Promise<void> {
 		this.wantRunning = false;
-		this.starting = undefined;
-		for (const install of this.installs) install.abort();
+		this.cancelRetry();
+		this.abortInstalls();
 		const child = this.run;
 		if (!child || child.exitCode !== null) return Promise.resolve();
 		return new Promise((resolve) => {

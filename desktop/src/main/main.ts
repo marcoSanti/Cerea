@@ -23,6 +23,7 @@ import {
 	type WebContents,
 } from "electron";
 import { Mutex, serialize } from "./mutex.ts";
+import { aheadOfInstalls, Enrolling } from "./operations.ts";
 import { permissionHandlers } from "./permissions.ts";
 import {
 	clampPanelWidth,
@@ -165,6 +166,8 @@ let store: Store = { active: null, profiles: [] };
 const router = new BridgeRouter();
 /** Profile operations (switch, add, remove) run one at a time, in order. */
 const ops = new Mutex();
+/** A pairing or an engine install under way: a second one is refused. */
+const enrolling = new Enrolling(() => pushState());
 /** The app's own Node, for every galopin it starts (appNode.ts). */
 const appNode = createAppNode(
 	() => ensureNode({ resources: process.resourcesPath, userData: app.getPath("userData") }),
@@ -847,9 +850,6 @@ function openSignInWindow(p: Profile, url: string): { closed: Promise<void>; clo
 	};
 }
 
-/** At most one pairing at first sign-in at a time. */
-let autoPairing = false;
-
 /**
  * The one pairing at first sign-in (autoPair.ts): when a profile that was just added shows the user
  * signed in, and this computer has no pairing for it yet. Whatever happens, it is not tried again; the
@@ -857,7 +857,7 @@ let autoPairing = false;
  */
 async function maybeAutoPair(id: string): Promise<void> {
 	const p = cur();
-	if (!p || p.id !== id || !p.pairDue || autoPairing || !galopin.available) return;
+	if (!p || p.id !== id || !p.pairDue || enrolling.busy || !galopin.available) return;
 	if (galopin.pairing().state !== "none") {
 		// Paired already (the CLI did it) or paired with another server: nothing to do, nothing to ask.
 		store = clearPairDue(store, p.id);
@@ -876,7 +876,12 @@ async function maybeAutoPair(id: string): Promise<void> {
 	} catch {
 		return;
 	}
-	autoPairing = true;
+	// Paired by hand, or being paired, while the server answered.
+	if (enrolling.busy || galopin.pairing().state !== "none") return;
+	await enrolling.run(() => pairAtSignIn(p, ses));
+}
+
+async function pairAtSignIn(p: Profile, ses: Electron.Session): Promise<void> {
 	store = clearPairDue(store, p.id);
 	saveStore(app.getPath("userData"), store);
 	const g = galopin;
@@ -917,7 +922,6 @@ async function maybeAutoPair(id: string): Promise<void> {
 			});
 		}
 	} finally {
-		autoPairing = false;
 		accountCache.delete(p.id);
 		pushState();
 	}
@@ -990,7 +994,7 @@ const handlers: { [C in Channel]: Handler<C> } = {
 	"server:probe": async ({ address }) => probe(address),
 	"profile:add": async ({ address, name }) => {
 		const server = await probe(address);
-		return ops.run(async () => {
+		const add = async () => {
 			const { store: next, profile } = addProfile(store, server, name);
 			const first = store.profiles.length === 0;
 			store = next;
@@ -1002,7 +1006,10 @@ const handlers: { [C in Channel]: Handler<C> } = {
 			setMenu();
 			pushState();
 			return profile.id;
-		});
+		};
+		// Adding another server switches to it; the active one's own address does not.
+		const leaves = !!cur() && cur()!.server.address !== server.address;
+		return leaves ? aheadOfInstalls(ops, galopin, add) : ops.run(add);
 	},
 	"profile:switch": async ({ id }) => {
 		await switchProfile(id);
@@ -1021,6 +1028,7 @@ const handlers: { [C in Channel]: Handler<C> } = {
 		const p = cur();
 		if (!p) throw new IpcError("Choose a server first.");
 		const r = await galopin.enroll(enrollArgs(p.server.address, o, galopin.paired()), o.engine);
+		if (r.stopped) return "";
 		if (r.engineError) return engineFailed("This computer was not paired.", r.engineError);
 		if (r.code === 0) {
 			galopin.start();
@@ -1036,10 +1044,12 @@ const handlers: { [C in Channel]: Handler<C> } = {
 		galopin.start();
 		setTimeout(pushState, 500);
 	},
-	"galopin:stop": async () => {
-		await galopin.stop();
-		pushState();
-	},
+	"galopin:stop": () =>
+		aheadOfInstalls(ops, galopin, async () => {
+			await refreshProfile(guardDeps());
+			await galopin.stop();
+			pushState();
+		}),
 	"galopin:launch": async ({ tool, dir }) => {
 		let cwd = dir;
 		if (!cwd) {
@@ -1131,6 +1141,7 @@ const handlers: { [C in Channel]: Handler<C> } = {
 		const r = await galopin.enroll(enrollArgs(p.server.address, o, true), o.engine, () =>
 			galopin.stop()
 		);
+		if (r.stopped) return "";
 		if (r.engineError) return engineFailed("Coding agents were not added.", r.engineError);
 		if (galopin.paired() && !TEST) galopin.start();
 		accountCache.delete(p.id);
@@ -1141,6 +1152,7 @@ const handlers: { [C in Channel]: Handler<C> } = {
 		const engine = galopin.pairedEngine();
 		if (!engine) return "";
 		const r = await galopin.installEngine(engine);
+		if (!r.ok && r.stopped) return "";
 		if (!r.ok)
 			return engineFailed(
 				"Coding agents cannot start.",
@@ -1234,6 +1246,7 @@ const handlers: { [C in Channel]: Handler<C> } = {
 			engine,
 			engineInstalled: engineInstalled({ engine, installDir, env: process.env }),
 			preparing: g.preparing,
+			working: enrolling.busy || !!g.preparing,
 			codeAgents: account.codeAgents,
 			confirmation: account.confirmation,
 			computerName: hostname(),
@@ -1315,7 +1328,6 @@ serialize(
 	handlers,
 	[
 		"galopin:start",
-		"galopin:stop",
 		"galopin:pair",
 		"galopin:use-app-browser",
 		"galopin:add-agents",
@@ -1350,6 +1362,12 @@ serialize(
 		if (msg) throw new IpcError(msg);
 	}
 );
+
+// Refused, not queued, while one is under way (outside the queue, so the refusal is immediate).
+for (const key of ["galopin:pair", "galopin:add-agents", "galopin:install-engine"] as const) {
+	const h = handlers[key] as (arg: unknown) => Promise<unknown>;
+	handlers[key] = (arg: unknown) => enrolling.run(() => h(arg));
+}
 
 /** A profile only keeps galopin's default directory if the pairing in it is for its own server. */
 function reconcile(): void {
@@ -1617,7 +1635,9 @@ async function askAboutConnector(): Promise<void> {
  */
 /** Public entry: queued behind any other profile operation. */
 function switchProfile(id: string): Promise<void> {
-	return ops.run(() => doSwitch(id));
+	const leaves = id !== store.active && store.profiles.some((p) => p.id === id);
+	const work = () => doSwitch(id);
+	return leaves ? aheadOfInstalls(ops, galopin, work) : ops.run(work);
 }
 
 async function doSwitch(id: string): Promise<void> {
@@ -1647,11 +1667,8 @@ async function doSwitch(id: string): Promise<void> {
 }
 
 /** Removes a profile after a confirmation: its sessions and its pairing on this computer go; the server is not told. */
-function removeProfileFlow(id: string): Promise<boolean> {
-	return ops.run(() => doRemove(id));
-}
-
-async function doRemove(id: string): Promise<boolean> {
+async function removeProfileFlow(id: string): Promise<boolean> {
+	// Asked before it queues: an install is ended only for a removal the user confirmed.
 	const p = store.profiles.find((x) => x.id === id);
 	if (!p) throw new IpcError("No such profile.");
 	const ok = await confirm(
@@ -1664,6 +1681,13 @@ async function doRemove(id: string): Promise<boolean> {
 		"Remove"
 	);
 	if (!ok) return false;
+	const work = () => doRemove(id);
+	return store.active === id ? aheadOfInstalls(ops, galopin, work) : ops.run(work);
+}
+
+async function doRemove(id: string): Promise<boolean> {
+	const p = store.profiles.find((x) => x.id === id);
+	if (!p) throw new IpcError("No such profile.");
 	if (store.active === id) {
 		const other = store.profiles.find((x) => x.id !== id);
 		if (other) await doSwitch(other.id);
@@ -1952,6 +1976,8 @@ else {
 		flushWidth();
 		tray?.destroy();
 		tray = undefined;
+		// Never released: nothing queued behind an install starts another while the app goes.
+		galopin?.interrupt();
 		void Promise.allSettled([galopin?.stop(), bridgeServer?.close()]).finally(() => app.quit());
 	});
 }

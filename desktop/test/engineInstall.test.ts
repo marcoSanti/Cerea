@@ -10,10 +10,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { Galopin } from "../src/main/galopin.ts";
+import { Mutex } from "../src/main/mutex.ts";
+import { aheadOfInstalls, Enrolling } from "../src/main/operations.ts";
 
 /**
  * A stand-in galopin that logs its command lines. `engine install` fails while `fail` exists and
- * hangs while `slow` exists; `run` stays up.
+ * hangs while `slow` exists; `run` stays up, except once while `quit-once` exists.
  */
 function rig(creds?: object) {
 	const dir = join(mkdtempSync(join(tmpdir(), "engine-")), "Application Support");
@@ -31,7 +33,10 @@ engine)
 	[ -f "$d/fail" ] && { echo "error: uv said something first"; echo "error: no network"; exit 1; }
 	exit 0
 	;;
-run) exec sleep 30 ;;
+run)
+	[ -f "$d/quit-once" ] && { rm "$d/quit-once"; exit 1; }
+	exec sleep 30
+	;;
 esac
 `
 	);
@@ -49,7 +54,7 @@ esac
 	return {
 		galopin,
 		lines,
-		set: (flag: "fail" | "slow") => writeFileSync(join(dir, flag), ""),
+		set: (flag: "fail" | "slow" | "quit-once") => writeFileSync(join(dir, flag), ""),
 		calls: () => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : []),
 		creds: credsPath,
 	};
@@ -110,13 +115,13 @@ describe("starting a goose or Vibe pairing", () => {
 	it("installs first, without blocking, then runs", async () => {
 		const r = track(rig(paired));
 		r.galopin.start();
-		expect(r.galopin.preparing).toBe(true);
+		expect(r.galopin.preparing).toBe("goose");
 		expect(r.galopin.busy).toBe(true);
 		expect(r.galopin.running).toBe(false);
 		r.galopin.start(); // a second caller while it installs
 		await until(() => r.calls().length === 2);
 		expect(r.calls()).toEqual(["engine install goose", `run --creds ${r.creds}`]);
-		expect(r.galopin.preparing).toBe(false);
+		expect(r.galopin.preparing).toBe("");
 	});
 
 	it("still runs when the install fails", async () => {
@@ -144,7 +149,116 @@ describe("starting a goose or Vibe pairing", () => {
 			const r = track(rig(creds));
 			r.galopin.start();
 			expect(r.galopin.running).toBe(true);
-			expect(r.galopin.preparing).toBe(false);
+			expect(r.galopin.preparing).toBe("");
 		}
 	});
+});
+
+describe("an install and what must not wait for it", () => {
+	const installing = async () => {
+		const r = track(rig());
+		r.set("slow");
+		const ops = new Mutex();
+		const pair = ops.run(() => r.galopin.enroll(enroll, "vibe"));
+		await until(() => r.calls().length === 1);
+		return { ...r, ops, pair };
+	};
+
+	it("counts as busy, so the galopin running it is not replaced", async () => {
+		const r = await installing();
+		expect(r.galopin.busy).toBe(true);
+		expect(r.galopin.preparing).toBe("vibe");
+		await r.galopin.stop();
+		// at once: a profile switch decides right after `stop` whether to make another galopin
+		expect(r.galopin.busy).toBe(false);
+		expect(r.galopin.preparing).toBe("");
+	});
+
+	it("is ended by Stop (or a switch) before that takes its turn, and says nothing", async () => {
+		const r = await installing();
+		let ran = false;
+		await aheadOfInstalls(r.ops, r.galopin, async () => {
+			await r.galopin.stop();
+			ran = true;
+		});
+		expect(ran).toBe(true);
+		expect(await r.pair).toEqual({ code: null, output: "", stopped: true });
+		expect(r.calls()).toEqual(["engine install vibe"]);
+	}, 10_000);
+
+	it("installs nothing queued ahead of the Stop, and installs again after it", async () => {
+		const r = await installing();
+		const second = r.ops.run(() => r.galopin.enroll(enroll, "vibe"));
+		await aheadOfInstalls(r.ops, r.galopin, () => r.galopin.stop());
+		expect((await second).stopped).toBe(true);
+		expect(r.calls()).toEqual(["engine install vibe"]);
+		const again = r.galopin.installEngine("vibe");
+		await until(() => r.calls().length === 2);
+		await r.galopin.stop();
+		await again;
+	}, 10_000);
+
+	it("is ended for good at quit, and nothing starts after it", async () => {
+		const r = await installing();
+		r.galopin.interrupt();
+		expect((await r.pair).stopped).toBe(true);
+		r.galopin.start();
+		expect((await r.galopin.installEngine("vibe")).ok).toBe(false);
+		expect(r.galopin.busy).toBe(false);
+		expect(r.calls()).toEqual(["engine install vibe"]);
+	});
+});
+
+describe("one pairing at a time", () => {
+	it("refuses a second while one is under way, and says when it changes", async () => {
+		let changes = 0;
+		const gate = new Enrolling(() => changes++);
+		let finish = () => {};
+		const first = gate.run(() => new Promise<void>((done) => (finish = done)));
+		expect(gate.busy).toBe(true);
+		let ran = false;
+		await expect(gate.run(() => (ran = true))).rejects.toThrow("already being set up");
+		expect(ran).toBe(false);
+		finish();
+		await first;
+		expect(gate.busy).toBe(false);
+		expect(changes).toBe(2);
+		await expect(gate.run(() => Promise.reject(new Error("x")))).rejects.toThrow("x");
+		expect(gate.busy).toBe(false);
+	});
+});
+
+describe("galopin run waiting to restart", () => {
+	const runs = (r: ReturnType<typeof rig>) => r.calls().filter((c) => c.startsWith("run")).length;
+	const backingOff = async () => {
+		const r = track(rig({}));
+		r.set("quit-once");
+		r.galopin.start();
+		await until(() => runs(r) === 1 && !r.galopin.running);
+		expect(r.galopin.busy).toBe(true);
+		return r;
+	};
+	// past the 4 s backoff of a first quick exit
+	const past = () => new Promise((done) => setTimeout(done, 4500));
+
+	it("is replaced by a start, not added to", async () => {
+		const r = await backingOff();
+		r.galopin.start();
+		await until(() => runs(r) === 2);
+		await past();
+		expect(runs(r)).toBe(2);
+		expect(r.galopin.running).toBe(true);
+	}, 15_000);
+
+	it("is cancelled by stop", async () => {
+		const r = await backingOff();
+		await r.galopin.stop();
+		expect(r.galopin.busy).toBe(false);
+		r.galopin.start();
+		await until(() => runs(r) === 2);
+		await r.galopin.stop();
+		await past();
+		expect(runs(r)).toBe(2);
+		expect(r.galopin.running).toBe(false);
+	}, 15_000);
 });
