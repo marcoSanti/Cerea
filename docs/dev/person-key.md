@@ -185,7 +185,9 @@ backup sidecar, `backup`). Elsewhere use your own names for them.
    ```
 
    With the files in S3 (`CHAT_BLOB_STORE=s3`) the bucket is part of the backup: the sidecar copies
-   it, `mongodump` does not. Nothing checks that a backup exists. Check that it restores.
+   it, `mongodump` does not. Nothing checks that a backup exists. With the sidecar, fetch the files
+   out of the repository before upgrading (`kit/README.md` has the command): its default retention
+   keeps one snapshot a day, so a later backup of the same day replaces this one.
 
 **During.** Start the new version. The migration runs at boot while the chat serves; reads match
 both keys, account merges are paused, and the orphan sweep leaves blobs alone. **A user whose
