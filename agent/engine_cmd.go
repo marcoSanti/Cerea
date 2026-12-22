@@ -54,7 +54,11 @@ const (
 	vibeLockStamp = ".galopin-lock-sha256"
 
 	engineInstallTimeout = 30 * time.Minute
-	maxEngineArchive     = 1 << 30
+	// A download that stops sending is given up after downloadIdle: run waits for
+	// this install, so a stalled one must not hold the computer offline.
+	downloadIdle     = 60 * time.Second
+	downloadHeaders  = 60 * time.Second
+	maxEngineArchive = 1 << 30
 )
 
 func runEngine(args []string) error {
@@ -83,6 +87,7 @@ type engineInstaller struct {
 	gooseSums string
 	vibeLock  []byte
 	client    *http.Client
+	idle      time.Duration // no byte of a download for this long ends it
 	findUv    func() (string, error)
 }
 
@@ -92,9 +97,18 @@ func newEngineInstaller(dir string, out io.Writer) *engineInstaller {
 		gooseBase: "https://github.com/block/goose/releases/download",
 		gooseSums: packaging.GooseSHA256(),
 		vibeLock:  packaging.VibeRequirements(),
-		client:    http.DefaultClient,
+		client:    downloadClient(),
+		idle:      downloadIdle,
 		findUv:    findUv,
 	}
+}
+
+// downloadClient is the default transport (its proxy settings, its connect and
+// TLS handshake timeouts) that also gives up on a server which never answers.
+func downloadClient() *http.Client {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.ResponseHeaderTimeout = downloadHeaders
+	return &http.Client{Transport: t}
 }
 
 func (in *engineInstaller) logf(format string, args ...any) {
@@ -183,10 +197,15 @@ func (in *engineInstaller) current(ctx context.Context, id, bin, version string)
 		if got, err := os.ReadFile(filepath.Join(venv, vibeLockStamp)); err == nil && strings.TrimSpace(string(got)) != in.lockSum() {
 			return false
 		}
-		return engineRunVersion(ctx, bin, "-c", "import vibe; print(vibe.__version__)") == version
+		return engineRunVersion(ctx, bin, vibeVersionArgs...) == version
 	}
 	return engineRunVersion(ctx, bin, "--version") == version
 }
+
+// vibeVersionArgs asks a venv's python which Vibe it holds. -I: a vibe/ folder
+// in the current directory is not imported instead (it also ignores PYTHON*
+// variables, hence -B for no bytecode).
+var vibeVersionArgs = []string{"-I", "-B", "-c", "import vibe; print(vibe.__version__)"}
 
 // engineRunVersion is the last word bin prints, "" when it does not run.
 func engineRunVersion(ctx context.Context, bin string, args ...string) string {
@@ -269,7 +288,7 @@ func (in *engineInstaller) installVibe(ctx context.Context, tmp, dest, version s
 		"--require-hashes", "--no-deps", "--only-binary", ":all:", "-r", req); err != nil {
 		return fmt.Errorf("could not install Mistral Vibe %s: %w", version, err)
 	}
-	if got := engineRunVersion(ctx, python, "-c", "import vibe; print(vibe.__version__)"); got != version {
+	if got := engineRunVersion(ctx, python, vibeVersionArgs...); got != version {
 		return fmt.Errorf("the Mistral Vibe %s install does not run on this computer", version)
 	}
 	if err := os.WriteFile(filepath.Join(venv, vibeLockStamp), []byte(in.lockSum()+"\n"), 0o600); err != nil {
@@ -332,6 +351,8 @@ func (in *engineInstaller) installGoose(ctx context.Context, tmp, dest, version 
 
 // download writes url to file and returns the sha256 of what it wrote.
 func (in *engineInstaller) download(ctx context.Context, url, file string) (string, error) {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return "", err
@@ -350,11 +371,28 @@ func (in *engineInstaller) download(ctx context.Context, url, file string) (stri
 	}
 	defer f.Close()
 	sum := sha256.New()
-	if _, err := io.Copy(io.MultiWriter(f, sum), io.LimitReader(res.Body, maxEngineArchive)); err != nil {
+	stalled := fmt.Errorf("the download stalled: nothing arrived for %s", in.idle)
+	idle := time.AfterFunc(in.idle, func() { cancel(stalled) })
+	defer idle.Stop()
+	body := readerFunc(func(p []byte) (int, error) {
+		n, err := res.Body.Read(p)
+		if n > 0 {
+			idle.Reset(in.idle)
+		}
+		return n, err
+	})
+	if _, err := io.Copy(io.MultiWriter(f, sum), io.LimitReader(body, maxEngineArchive)); err != nil {
+		if errors.Is(context.Cause(ctx), stalled) {
+			return "", stalled
+		}
 		return "", err
 	}
 	return hex.EncodeToString(sum.Sum(nil)), f.Close()
 }
+
+type readerFunc func([]byte) (int, error)
+
+func (r readerFunc) Read(p []byte) (int, error) { return r(p) }
 
 // extractFromTarGz writes the regular file called name (at any depth) to dest, executable.
 func extractFromTarGz(archive, name, dest string) error {

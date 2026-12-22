@@ -10,10 +10,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"galopin/packaging"
 )
@@ -276,8 +278,12 @@ func TestLaunchFindsToolsOutsideAShortPath(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("PATH", t.TempDir())
+	t.Setenv(launchDepthEnv, "")
 	shScript(t, filepath.Join(home, ".claude", "local", "claude"), "exit 0")
-	addToolDirsToPath()
+	// not enrolled: launch stops there, after it has set up PATH
+	if err := runLaunch([]string{"claude", "--creds", filepath.Join(home, "none.json")}); err == nil {
+		t.Fatal("launch without a pairing succeeded")
+	}
 	got, err := resolveToolBin("", "claude")
 	if err != nil {
 		t.Fatal(err)
@@ -285,5 +291,49 @@ func TestLaunchFindsToolsOutsideAShortPath(t *testing.T) {
 	// a claude in an earlier of these directories wins, as it would on a real PATH
 	if got != filepath.Join(home, ".claude", "local", "claude") && !strings.HasPrefix(got, "/usr/local/") && !strings.HasPrefix(got, "/opt/") {
 		t.Fatalf("got %q", got)
+	}
+}
+
+// A vibe/ folder where galopin happens to run is not the installed Vibe.
+func TestVibeVersionIsAskedInIsolation(t *testing.T) {
+	py, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("no python3")
+	}
+	cwd := t.TempDir()
+	if err := os.Mkdir(filepath.Join(cwd, "vibe"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cwd, "vibe", "__init__.py"), []byte("__version__ = 'planted'\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(cwd)
+	if got := engineRunVersion(context.Background(), py, vibeVersionArgs...); got == "planted" {
+		t.Fatal("the folder in the current directory was imported")
+	}
+}
+
+func TestEngineDownloadGivesUpOnAStall(t *testing.T) {
+	in, _, _ := installRig(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("some"))
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	}))
+	t.Cleanup(srv.Close)
+	in.gooseBase, in.client, in.idle = srv.URL, srv.Client(), 200*time.Millisecond
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	err := in.install(ctx, "goose")
+	if err == nil || !strings.Contains(err.Error(), "stalled") {
+		t.Fatalf("got %v", err)
+	}
+	noLeftovers(t, in.dir)
+}
+
+func TestEngineDownloadClient(t *testing.T) {
+	tr, ok := newEngineInstaller(t.TempDir(), nil).client.Transport.(*http.Transport)
+	if !ok || tr.Proxy == nil || tr.DialContext == nil || tr.TLSHandshakeTimeout == 0 || tr.ResponseHeaderTimeout == 0 {
+		t.Fatalf("transport %+v: want the proxy and the connect, handshake and header timeouts", tr)
 	}
 }
