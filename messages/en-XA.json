@@ -1509,6 +1509,8 @@
 	"chat.approval.browse.allow": "[Áľľóŵ ťȟíś áćťíóń]",
 	"chat.approval.browse.allow_site": "[Áľľóŵ óń ťȟíś śíťé ƒóŕ ťȟíś ćȟáť]",
 	"chat.approval.browse.allow_scripts": "[Áľľóŵ śćŕíþťś íń ťȟíś ćȟáť]",
+	"chat.approval.browse.allow_task": "[Áľľóŵ áǧáíń íń ťȟíś ťáśķ]",
+	"chat.approval.browse.allow_task_help": "[Áľľóŵ áǧáíń: ťȟé śáḿé ƀúťťóń óń ťȟé śáḿé ķíńď óƒ þáǧé, óŕ ťȟé śáḿé śíťé óŕ ǫúéśťíóń, ŵóń'ť áśķ áǧáíń úńťíľ ťȟíś ťáśķ éńďś, éǚéń ƒóŕ áńóťȟéŕ íťéḿ.]",
 	"chat.approval.browse.site": "[Śíťé]",
 	"chat.approval.browse.why": "[Ŵȟý ýóú áŕé áśķéď]",
 	"chat.approval.browse.screenshot": "[Ťȟé éľéḿéńť óń ťȟé þáǧé]",
