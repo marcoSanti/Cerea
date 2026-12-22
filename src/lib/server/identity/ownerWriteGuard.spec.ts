@@ -128,7 +128,7 @@ async function drive(userId: ObjectId) {
 	});
 	await files.registerVersion({
 		userId,
-		scope: { kind: "agent", deviceId, sessionId },
+		scope: { kind: "agentSession", deviceId, sessionId },
 		path: "a.txt",
 		provenance: "agent" as never,
 		version: { sha256: "0".repeat(64), size: 1, mime: "text/plain", at: new Date() } as never,
@@ -156,7 +156,7 @@ async function drive(userId: ObjectId) {
 		sha256: "0".repeat(64),
 	});
 	await tickets.mintUploadTicket({ userId, maxSize: 10 });
-	const scope = { kind: "agent", deviceId, sessionId } as const;
+	const scope = { kind: "agentSession", deviceId, sessionId } as const;
 	await files.reserveScopeUsage(userId, scope, { copies: 1, bytes: 1 }, { copies: 10, bytes: 10 });
 	await files.markScopeMissing(userId, scope);
 	await webFetch.putCachedFetch({ conversationId, userId }, "https://example.com/", {

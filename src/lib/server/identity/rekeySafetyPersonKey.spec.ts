@@ -223,12 +223,13 @@ describe("a record written by a boot with no gateway", () => {
 });
 
 describe("merging the file registry", () => {
-	const agentScope = { kind: "agent", deviceId: "d", sessionId: "s" } as const;
+	const agentScope = { kind: "agentSession", deviceId: "d", sessionId: "s" } as const;
 	const version = (sha: string, at: number) => ({
 		sha256: sha.repeat(64),
 		size: 1,
 		mime: "text/plain",
 		at: new Date(at),
+		author: "agent" as const,
 	});
 	const file = (userId: ObjectId | string, path: string, sha: string, at = 1) =>
 		dbm.collections.fileRegistry.insertOne({
@@ -269,7 +270,7 @@ describe("merging the file registry", () => {
 			userId,
 			scope: agentScope,
 			path,
-			provenance: "agent",
+			provenance: { kind: "upload" },
 			version: version(sha, 10),
 		});
 	const scope = "agent:d:s";
@@ -405,8 +406,8 @@ describe("the sweep and a half re-keyed account", () => {
 			{ $set: { personKeyPending: true, personKeyFormer: ["gw-before"] } }
 		);
 		const store = dbm.collections.blobStore;
-		const held = await putContentBlob(store, "gw-before", Buffer.from("held"), "text/plain");
-		const orphan = await putContentBlob(store, "gw-nobody", Buffer.from("orphan"), "text/plain");
+		const held = await putContentBlob(store, "gw-before", Buffer.from("held"));
+		const orphan = await putContentBlob(store, "gw-nobody", Buffer.from("orphan"));
 
 		await registry.sweepTransfer(new Date(Date.now() + 30 * 86_400_000));
 
