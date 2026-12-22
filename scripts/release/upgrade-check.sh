@@ -8,7 +8,8 @@
 # few messages and an attached file, a knowledge base with a file, a project with a chat), then
 # upgrades to TO the way kit/README.md says (`get-kit.sh --upgrade`, `./configure --check`,
 # `docker compose pull`, `up -d --wait`), and checks that the user still signs in and every seeded
-# object is still there and readable. Prints `UPGRADE_OK FROM -> TO`.
+# object is still there and readable. Where TO switches on the person-key re-key, it also waits for
+# the migration record to say `done` with nothing left over. Prints `UPGRADE_OK FROM -> TO`.
 #
 # TO is a release tag (its images are pulled, with no registry login) or any other ref of the
 # repository, such as `main`: then the images are built locally with kit/dev/build.sh (slow).
@@ -158,5 +159,31 @@ phase "sign in and verify on $TO"
 RESIGNIN=true AFTER_SIGNIN=$HERE/upgrade_seed.py SEED_MODE=verify SEED_STATE=$SCRATCH/seed.json signin >"$SCRATCH/verify.log" 2>&1 ||
 	{ tail -40 "$SCRATCH/verify.log"; exit 1; }
 grep -E '^(verified|SEED)' "$SCRATCH/verify.log" || true
+# The person-key re-key (ADR 0161, docs/dev/person-key.md): where TO's code switches it on, it runs at
+# boot while the chat serves. It must end `done` with nothing left over.
+if git -C "$SCRATCH/checkout" show HEAD:src/lib/server/identity/personKey.ts 2>/dev/null |
+	grep -q '^export const PERSON_KEY_MIGRATION_ENABLED = true;'; then
+	phase "wait for the person-key re-key"
+	mongo_eval() {
+		docker compose exec -T chat-mongo sh -c \
+			'if command -v mongosh >/dev/null; then s=mongosh; else s=mongo; fi; exec "$s" chat-ui --quiet --eval "$1"' sh "$1"
+	}
+	record='db.personKeyMigration.findOne({ _id: "person-key-v1" })'
+	for _ in $(seq 1 150); do
+		[ "$(mongo_eval "print(($record || {}).state)")" != done ] || break
+		sleep 2
+	done
+	result=$(mongo_eval "var r = $record || {}; print([r.state, r.mode, Object.keys(r.leftovers || {}).length,
+		r.orphanMerges || 0, r.error ? 1 : 0, db.users.countDocuments({ personKeyPending: true }),
+		db.conversations.countDocuments({ userId: { \$type: 'objectId' } })].join(' '))")
+	# state, mode, targets with rows left, merges without a target, error, users pending, chats under an old key
+	[ "$result" = "done gateway 0 0 0 0 0" ] || {
+		echo "person-key re-key: expected 'done gateway 0 0 0 0 0', got '$result'" >&2
+		mongo_eval "printjson($record)" >&2
+		docker compose logs chat 2>&1 | grep -E 'person_key|MIGRATIONS' | tail -30 >&2
+		exit 1
+	}
+	echo "verified: the person-key re-key is done, nothing left over"
+fi
 phase "done"
 echo "UPGRADE_OK $FROM -> $TO"

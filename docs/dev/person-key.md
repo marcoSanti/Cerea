@@ -5,13 +5,13 @@ code does and what the upgrade needs; the reasons are in the ADR.
 
 ## State of the change
 
-The migration and its window machinery are built and tested, and **switched off in code**:
-`PERSON_KEY_MIGRATION_ENABLED` in `src/lib/server/identity/personKey.ts` is `false`. The application
-is **retyped** (ADR 0161 step 1): the collections of `personKeyPlan.ts` are read under both keys and
-written under the write key. Turning it on is "Operating the upgrade"; what is left out is under "Not
-done yet". With the constant false the runner entry returns at once, the window never opens, merges are
-not paused, and `ownerKeysFor` answers the owner as given (an `ObjectId` alone). Specs flip it with
-`setPersonKeyMigrationEnabledForTests`.
+**On.** `PERSON_KEY_MIGRATION_ENABLED` in `src/lib/server/identity/personKey.ts` is `true`: the
+migration runs at the first boot of this version on a gateway preset, and it is forward only ("Operating
+the upgrade"). The application is retyped (ADR 0161 step 1): the collections of `personKeyPlan.ts` are
+read under both keys and written under the write key; what is left out is under "Not done yet". Specs of
+the off state switch it off with `setPersonKeyMigrationEnabledForTests(false)`; with it off the runner
+entry returns at once, the window never opens, merges are not paused, and `ownerKeysFor` answers the
+owner as given (an `ObjectId` alone).
 
 **Retyped to `OwnerKey` (`ObjectId | PersonId`, `src/lib/types/OwnerKey.ts`), reading both keys:**
 
@@ -164,8 +164,8 @@ targets a merge does not move.
 
 ## Operating the upgrade
 
-For the release that sets `PERSON_KEY_MIGRATION_ENABLED` to `true`. On a deployment without a
-gateway nothing is rewritten.
+For the first upgrade to the version that turns the re-key on. The short form, for an operator, is in
+`kit/README.md` "Upgrading". On a deployment without a gateway nothing is rewritten.
 
 The commands are for the kit (database `chat-ui`, services `chat`, `chat-mongo` and, with the
 backup sidecar, `backup`). Elsewhere use your own names for them.
