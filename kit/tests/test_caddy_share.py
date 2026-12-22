@@ -1,7 +1,8 @@
 """The proxy's artifact-share routes (ADR 0120), in all three TLS modes and both
 share modes. The real, pinned Caddy image adapts this repository's Caddyfile
 (`caddy adapt`) and, for the path an upstream receives, runs it in front of a
-stub `chat` on a throwaway network; skipped without Docker or the image."""
+stub `chat` on a throwaway network. Skipped without Docker; each class pulls
+the image first when the machine does not have it yet (a CI runner)."""
 
 from __future__ import annotations
 
@@ -25,11 +26,12 @@ TLS = {
 }
 
 
-def _have_image() -> bool:
-    if not shutil.which("docker"):
-        return False
-    done = subprocess.run(["docker", "image", "inspect", IMAGE], capture_output=True)
-    return done.returncode == 0
+def pull_image() -> None:
+    """On its own generous timeout, so a cold image cache does not eat into the
+    shorter ones below. An image already here is not pulled again: Docker Hub
+    limits how often."""
+    if subprocess.run(["docker", "image", "inspect", IMAGE], capture_output=True).returncode != 0:
+        subprocess.run(["docker", "pull", "-q", IMAGE], check=True, capture_output=True, timeout=600)
 
 
 def adapt(mode: str, tls: str) -> dict:
@@ -63,18 +65,22 @@ def docker(*args: str) -> str:
 TOKEN = "Ab3_-" + "x" * 17  # 22 characters, the shape the share host accepts
 
 
-@unittest.skipUnless(_have_image(), f"needs Docker and the {IMAGE} image")
+@unittest.skipUnless(shutil.which("docker"), "needs docker")
 class TestShareUpstreamPaths(unittest.TestCase):
     """What the chat actually receives. The adapted JSON can hold the right
     strings while Caddy applies them in the wrong order."""
+
+    @classmethod
+    def setUpClass(cls):
+        pull_image()
 
     def setUp(self):
         self.name = f"caddy-share-{uuid.uuid4().hex[:12]}"
         self.containers: list[str] = []
         docker("network", "create", self.name)
-        # The stub answers as `chat:3000` and echoes the path and query it got.
+        # The stub answers as `chat:3000` (also named `gateway`) and echoes the path and query it got.
         stub = 'printf ":3000 {\\n respond \\"{uri}\\"\\n}\\n" > /tmp/Caddyfile && exec caddy run --config /tmp/Caddyfile --adapter caddyfile'
-        self.run_container("chat", "--network-alias", "chat", IMAGE, "sh", "-c", stub)
+        self.run_container("chat", "--network-alias", "chat", "--network-alias", "gateway", IMAGE, "sh", "-c", stub)
 
     def tearDown(self):
         if self.containers:
@@ -87,8 +93,8 @@ class TestShareUpstreamPaths(unittest.TestCase):
         docker("run", "-d", "--name", name, "--network", self.name, *args)
         return name
 
-    def start_proxy(self, mode: str, share_path: str) -> int:
-        env = {**TLS["upstream"], "SHARE_MODE": mode, "SHARE_PATH": share_path, "PROXY_DEFAULT": "chat"}
+    def start_proxy(self, mode: str, share_path: str, default: str) -> int:
+        env = {**TLS["upstream"], "SHARE_MODE": mode, "SHARE_PATH": share_path, "PROXY_DEFAULT": default}
         args = ["-p", "127.0.0.1::80", "-v", f"{ROOT / 'caddy'}:/etc/caddy:ro", "-v", f"{ROOT / 'proxy.d'}:/etc/caddy.d:ro"]
         for key, value in env.items():
             args += ["-e", f"{key}={value}"]
@@ -111,8 +117,8 @@ class TestShareUpstreamPaths(unittest.TestCase):
                     raise
             time.sleep(0.1)
 
-    def assert_short_links(self, mode: str, share_path: str):
-        port = self.start_proxy(mode, share_path)
+    def assert_short_links(self, mode: str, share_path: str, default: str = "chat"):
+        port = self.start_proxy(mode, share_path, default)
         for rest in (TOKEN, f"{TOKEN}/doc", f"{TOKEN}/file/a.txt?x=1"):
             with self.subTest(rest=rest):
                 got = self.fetch(port, "llm.example.org", f"{share_path}/{rest}")
@@ -131,9 +137,17 @@ class TestShareUpstreamPaths(unittest.TestCase):
     def test_custom_share_path(self):
         self.assert_short_links("path", "/share")
 
+    def test_gateway_default(self):
+        # The default install: the share route has to win against the gateway's catch-all.
+        self.assert_short_links("path", "/s", default="gateway")
 
-@unittest.skipUnless(_have_image(), f"needs Docker and the {IMAGE} image")
+
+@unittest.skipUnless(shutil.which("docker"), "needs docker")
 class TestShareRoutes(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        pull_image()
+
     def test_every_tls_mode_adapts_in_every_share_mode(self):
         for tls in TLS:
             for mode in ("off", "path", "subdomain"):
