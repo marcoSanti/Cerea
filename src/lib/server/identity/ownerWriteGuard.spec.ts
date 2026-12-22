@@ -39,6 +39,12 @@ const files = await import("#lib/server/transfer/fileRegistry.ts");
 const toolRuns = await import("#lib/server/tools/runs.ts");
 const userKeys = await import("#lib/server/mcp/userKeys.ts");
 const switches = await import("#lib/server/mcp/deploymentModes.ts");
+const memories = await import("#lib/server/memory/service.ts");
+const push = await import("#lib/server/push/store.ts");
+const download = await import("#lib/server/files/withheldDownloadToken.ts");
+const tickets = await import("#lib/server/transfer/tickets.ts");
+const webFetch = await import("#lib/server/webFetchCache.ts");
+const turns = await import("#lib/server/generation/turnState.ts");
 
 type Person = import("./restPersonKey.testHelpers.ts").Person;
 let a: Person;
@@ -122,7 +128,7 @@ async function drive(userId: ObjectId) {
 	});
 	await files.registerVersion({
 		userId,
-		scope: { kind: "agentSession", deviceId, sessionId },
+		scope: { kind: "agent", deviceId, sessionId },
 		path: "a.txt",
 		provenance: "agent" as never,
 		version: { sha256: "0".repeat(64), size: 1, mime: "text/plain", at: new Date() } as never,
@@ -138,6 +144,26 @@ async function drive(userId: ObjectId) {
 	});
 	await userKeys.storeUserKey({ _id: new ObjectId() } as never, userId, "key");
 	await switches.setSwitch(userId, "connector:x", false);
+	await memories.rememberFact({ userId, text: "a fact", source: "user" as never });
+	await push.saveSubscription(userId, {
+		endpoint: "https://push.example.com/e",
+		p256dh: Buffer.alloc(65, 4).toString("base64url"),
+		auth: Buffer.alloc(16, 1).toString("base64url"),
+	});
+	await download.mintWithheldDownloadToken({
+		owner: userId.toString(),
+		conversationId,
+		sha256: "0".repeat(64),
+	});
+	await tickets.mintUploadTicket({ userId, maxSize: 10 });
+	const scope = { kind: "agent", deviceId, sessionId } as const;
+	await files.reserveScopeUsage(userId, scope, { copies: 1, bytes: 1 }, { copies: 10, bytes: 10 });
+	await files.markScopeMissing(userId, scope);
+	await webFetch.putCachedFetch({ conversationId, userId }, "https://example.com/", {
+		text: "t",
+	} as never);
+	await turns.turnRunning({ conversationId, messageId: "m1", producerId: "p", userId });
+	await review.appendReviewLog({ userId, summary: "s", reason: "r" } as never);
 }
 
 describe("with the re-key on", () => {
@@ -150,7 +176,9 @@ describe("with the re-key on", () => {
 			)
 		);
 		expect([...guard.seen].filter((s) => planned.has(s)).sort()).toEqual([
+			"agentReviewLog.userId",
 			"agentReviewUserSettings.userId",
+			"agentScopeMissing.userId",
 			"agentSessionChats.userId",
 			"backgroundTasks.userId",
 			"codeAppPairings.userId",
@@ -164,14 +192,111 @@ describe("with the re-key on", () => {
 			"connectorSwitches.userId",
 			"conversations.userId",
 			"fileRegistry.userId",
+			"fileScopeUsage.userId",
 			"mcpTokens.userId",
+			"memories.userId",
+			"pushSubscriptions.userId",
 			"scheduleCounts._id",
 			"scheduleGrants.userId",
 			"schedules.userId",
 			"settings.userId",
 			"skills.userId",
 			"toolRuns.userId",
+			"transferTickets.userId",
+			"turnStates.userId",
+			"webFetchCache.userId",
+			"withheldDownloadTokens.owner",
 		]);
+	});
+
+	// The calls are made from this file, which the guard takes for application code.
+	const forms: [string, (id: ObjectId) => Promise<unknown>][] = [
+		[
+			"an upsert by $eq",
+			(id) =>
+				dbm.collections.memories.updateOne(
+					{ userId: { $eq: id } },
+					{ $set: { updatedAt: new Date() } },
+					{ upsert: true }
+				),
+		],
+		[
+			"an upsert by a one-element $in",
+			(id) =>
+				dbm.collections.memories.updateOne(
+					{ userId: { $in: [id] } },
+					{ $set: { updatedAt: new Date() } },
+					{ upsert: true }
+				),
+		],
+		[
+			"an upsert by $and",
+			(id) =>
+				dbm.collections.memories.findOneAndUpdate(
+					{ $and: [{ content: "none" }, { userId: id }] },
+					{ $set: { updatedAt: new Date() } },
+					{ upsert: true }
+				),
+		],
+		[
+			"a pipeline $replaceWith",
+			(id) =>
+				dbm.collections.memories.updateOne(
+					{ content: "none" },
+					[{ $replaceWith: { $mergeObjects: ["$$ROOT", { userId: id }] } }],
+					{ upsert: true }
+				),
+		],
+		[
+			"an ordered bulk insert",
+			(id) => {
+				const bulk = dbm.collections.memories.initializeOrderedBulkOp();
+				bulk.insert({ _id: new ObjectId(), userId: id } as never);
+				return bulk.execute();
+			},
+		],
+		[
+			"an unordered bulk upsert",
+			(id) => {
+				const bulk = dbm.collections.memories.initializeUnorderedBulkOp();
+				bulk
+					.find({ userId: id })
+					.upsert()
+					.updateOne({ $set: { updatedAt: new Date() } });
+				return bulk.execute();
+			},
+		],
+		[
+			"a replaceOne upsert keyed by _id",
+			(id) =>
+				dbm.collections.scheduleCounts.replaceOne({ _id: id }, { count: 0 } as never, {
+					upsert: true,
+				}),
+		],
+		[
+			"a bulkWrite replaceOne upsert keyed by _id",
+			(id) =>
+				dbm.collections.scheduleCounts.bulkWrite([
+					{ replaceOne: { filter: { _id: id }, replacement: { count: 0 } as never, upsert: true } },
+				]),
+		],
+	];
+
+	it.each(forms)("sees an account id written by %s", async (_name, write) => {
+		await write(a._id);
+		expect([...guard.violations]).toHaveLength(1);
+		await dbm.collections.memories.deleteMany({});
+		await dbm.collections.scheduleCounts.deleteMany({});
+	});
+
+	it("does not report an upsert whose filter names several owners", async () => {
+		await dbm.collections.memories.updateOne(
+			{ userId: { $in: [a._id, a.gatewayUserId] } },
+			{ $set: { updatedAt: new Date() } },
+			{ upsert: true }
+		);
+		expect([...guard.violations]).toEqual([]);
+		await dbm.collections.memories.deleteMany({});
 	});
 
 	it("catches an application write that stores one", async () => {
