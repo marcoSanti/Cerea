@@ -43,7 +43,13 @@ import {
 } from "./classifier";
 import { decide, ceilingOf, type Ceiling } from "./policy";
 import { hostOf, type SiteRules } from "./siteRules";
-import { SCRIPT_CHAT_ALLOWANCE, SCRIPT_SCOPE_KEY, scopeKey, scopeOrigin } from "./siteScope";
+import {
+	SCRIPT_CHAT_ALLOWANCE,
+	SCRIPT_SCOPE_KEY,
+	scopeKey,
+	scopeOrigin,
+	taskKey,
+} from "./siteScope";
 import { createElicitationApprover, type ApprovalAsk, type Approver } from "./approvals";
 import type { ResolvedFile } from "#lib/server/textGeneration/mcp/fileReferences.ts";
 import type { FileToStage, StagedFile } from "./stageFile";
@@ -523,6 +529,11 @@ export interface PlaywrightGateDeps {
 	unattended?: boolean;
 	/** "Allow on this site for this chat", kept beyond this process. */
 	scopes?: { has(key: string): Promise<boolean>; add(key: string): Promise<void> };
+	/**
+	 * "Allow again in this task": what the user allowed for this run, on this computer. In memory
+	 * only; absent (no run to hold it), the choice is not offered.
+	 */
+	taskGrants?: { has(key: string): boolean; add(key: string): void };
 	/** The folders the user shares from the machine (absolute paths); undefined when they could not be read. */
 	sharedFolders: () => Promise<string[] | undefined>;
 	/**
@@ -594,6 +605,8 @@ interface Judged {
 	ctx?: ClassifyContext;
 	/** The reason this ask may be allowed for the whole site (the `script` kind). */
 	allowanceKind?: string;
+	/** The dialog being accepted with nothing typed into it (for "Allow again in this task"). */
+	dialog?: { kind: string; message: string };
 	/** Look at the element again after the answer; false when the page changed under the user. */
 	recheck?: () => Promise<boolean>;
 	/** The element to photograph for the card. */
@@ -883,6 +896,8 @@ async function planCall(
 			return {
 				classification: { class: "commit", reason: "dialog" },
 				sentence: `Accept the page's ${state.dialog?.kind ?? "dialog"}${what} on ${site}`,
+				// Typed text is sent to the page and differs each time: always asked.
+				...(state.dialog && typeof args.promptText !== "string" ? { dialog: state.dialog } : {}),
 			};
 		}
 
@@ -1190,6 +1205,17 @@ async function settle(
 			return { allow: true };
 		}
 	}
+	const again =
+		deps.taskGrants && !allowance
+			? taskKey({
+					pageUrl: currentUrl,
+					classification: j.classification,
+					...(j.action ? { action: j.action } : {}),
+					...(j.ctx?.element ? { element: j.ctx.element } : {}),
+					...(j.dialog ? { dialog: j.dialog } : {}),
+				})
+			: undefined;
+	if (again && deps.taskGrants?.has(again)) return { allow: true };
 	if (!deps.approve) {
 		return refuse("This action needs the user's approval and there is nobody here to give it.");
 	}
@@ -1216,6 +1242,7 @@ async function settle(
 		reason: j.classification.reason,
 		...(j.action ? { action: j.action } : {}),
 		...(allowance ? { siteScope: true } : {}),
+		...(again ? { taskScope: true } : {}),
 		...(screenshot ? { screenshot } : {}),
 	});
 	if (answer.verdict === "aborted")
@@ -1234,6 +1261,7 @@ async function settle(
 		state.scopes.add(allowance);
 		await deps.scopes?.add(allowance).catch(() => undefined);
 	}
+	if (answer.scope === "task" && again) deps.taskGrants?.add(again);
 	return { allow: true };
 }
 
@@ -1401,6 +1429,8 @@ export interface PlaywrightWiring {
 	policy?: "always-allow" | "manual";
 	unattended?: boolean;
 	rules: SiteRules;
+	/** The run's "Allow again in this task" grants (`BrowserLeaseScope.grants`). */
+	taskGrants?: Set<string>;
 	/** Test seams: replace any part of the production wiring. */
 	overrides?: Partial<PlaywrightGateDeps>;
 }
@@ -1471,7 +1501,14 @@ export async function playwrightDepsFor(w: PlaywrightWiring): Promise<Playwright
 				})
 			: undefined;
 	const bound = approve && w.signal ? (ask: ApprovalAsk) => approve(ask, w.signal) : approve;
+	const held = w.taskGrants;
+	// One run can use several computers: the url names the computer, so a grant stays on its own.
+	const taskGrants: PlaywrightGateDeps["taskGrants"] = held && {
+		has: (key) => held.has(`${w.serverCfg.url}\n${key}`),
+		add: (key) => void held.add(`${w.serverCfg.url}\n${key}`),
+	};
 	return {
+		...(taskGrants ? { taskGrants } : {}),
 		call: (tool, args) =>
 			callMcpTool(w.serverCfg, tool, args, {
 				client: w.client,

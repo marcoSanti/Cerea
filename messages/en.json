@@ -1444,6 +1444,8 @@
 	"chat.approval.browse.allow": "Allow this action",
 	"chat.approval.browse.allow_site": "Allow on this site for this chat",
 	"chat.approval.browse.allow_scripts": "Allow scripts in this chat",
+	"chat.approval.browse.allow_task": "Allow again in this task",
+	"chat.approval.browse.allow_task_help": "Allow again: the same button, site or question, even for another item, won't ask again until this task ends.",
 	"chat.approval.browse.site": "Site",
 	"chat.approval.browse.why": "Why you are asked",
 	"chat.approval.browse.screenshot": "The element on the page",

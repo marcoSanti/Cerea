@@ -1650,3 +1650,234 @@ describe("the gate's own element read", () => {
 		}
 	});
 });
+
+describe('"Allow again in this task"', () => {
+	const ITEMS = "https://app.example.com/items";
+	const ROWS = [
+		'- button "Delete" [ref=e1]',
+		'- button "Delete" [ref=e2]',
+		'- button "Remove" [ref=e3]',
+		'- button "Pay now" [ref=e4]',
+		'- button "Send" [ref=e5]',
+		'- textbox "Name" [active] [ref=e6]',
+	].join("\n");
+	const BUTTON = { tag: "button" };
+
+	function rows(over: Partial<PlaywrightGateDeps> = {}, facts: FactsByTarget = {}) {
+		const grants = new Set<string>();
+		const h = harness(
+			{ taskGrants: grants, ...over },
+			{ e1: BUTTON, e2: BUTTON, e3: BUTTON, e4: BUTTON, e5: BUTTON, ...facts }
+		);
+		h.see(page(ITEMS, ROWS));
+		h.answer.current = { verdict: "approved", id: "a", scope: "task" };
+		return { h, grants };
+	}
+	const click = (h: Harness, target: string) => h.judge("browser_click", { target });
+
+	it("is offered, and the same button on another row or page then runs with no card", async () => {
+		const { h } = rows();
+		expect(await click(h, "e1")).toEqual({ allow: true });
+		expect(h.asks[0].taskScope).toBe(true);
+		expect(await click(h, "e1")).toEqual({ allow: true });
+		expect(await click(h, "e2")).toEqual({ allow: true });
+		h.see(page("https://app.example.com/items/7?page=2", ROWS));
+		expect(await click(h, "e1")).toEqual({ allow: true });
+		expect(h.asks).toHaveLength(1);
+	});
+
+	it("another name, form, target host or site asks again", async () => {
+		const { h } = rows();
+		await click(h, "e1");
+		await click(h, "e3");
+		expect(h.asks).toHaveLength(2);
+		const form = { tag: "button", type: "submit", form: true, submits: true, method: "post" };
+		h.facts.e1 = { ...form, actionHost: "app.example.com" };
+		await click(h, "e1");
+		h.facts.e1 = { ...form, actionHost: "app.example.com", formLabel: "Archive" };
+		await click(h, "e1");
+		h.facts.e1 = { ...form, actionHost: "other.test" };
+		await click(h, "e1");
+		h.facts.e1 = { ...form, actionHost: "third.test" };
+		await click(h, "e1");
+		h.facts.e1 = BUTTON;
+		h.see(page("https://admin.example.com/items", ROWS));
+		await click(h, "e1");
+		expect(h.asks).toHaveLength(7);
+	});
+
+	it("a download is allowed again like any click", async () => {
+		const { h } = rows({}, { e1: { tag: "a", download: true, label: "Export" } });
+		await click(h, "e1");
+		await click(h, "e1");
+		expect(h.asks).toHaveLength(1);
+		expect(h.asks[0].reason).toBe("download");
+	});
+
+	it('an answer of "once" keeps nothing', async () => {
+		const { h, grants } = rows();
+		h.answer.current = { verdict: "approved", id: "a" };
+		await click(h, "e1");
+		await click(h, "e1");
+		expect(h.asks).toHaveLength(2);
+		expect(h.asks[1].taskScope).toBe(true);
+		expect(grants.size).toBe(0);
+	});
+
+	it("nothing is kept when the page changed while the user decided", async () => {
+		const { h, grants } = rows();
+		h.deps.approve = async (ask) => {
+			h.asks.push(ask);
+			h.facts.e1 = { tag: "button", label: "Delete everything" };
+			return { verdict: "approved", id: "a", scope: "task" };
+		};
+		expect(await click(h, "e1")).toMatchObject({ allow: false });
+		expect(h.asks[0].taskScope).toBe(true);
+		expect(grants.size).toBe(0);
+	});
+
+	it("a new run asks again, and without a run it is not offered", async () => {
+		const { h } = rows();
+		await click(h, "e1");
+		h.deps.taskGrants = new Set();
+		await click(h, "e1");
+		expect(h.asks).toHaveLength(2);
+		h.deps.taskGrants = undefined;
+		await click(h, "e1");
+		expect(h.asks[2].taskScope).toBeUndefined();
+	});
+
+	it("a deny list and an unattended run still refuse what was allowed", async () => {
+		const { h } = rows();
+		await click(h, "e1");
+		h.deps.unattended = true;
+		expect(await click(h, "e1")).toMatchObject({ allow: false });
+		h.deps.unattended = false;
+		expect(await click(h, "e1")).toEqual({ allow: true });
+		h.deps.rules = { allow: [], deny: ["app.example.com"] };
+		expect(await click(h, "e1")).toMatchObject({ allow: false });
+		expect(h.asks).toHaveLength(1);
+	});
+
+	it("opening another site: kept for that host from that site", async () => {
+		const { h } = rows();
+		const open = (url: string) => h.judge("browser_navigate", { url });
+		await open("https://docs.test/a");
+		expect(h.asks[0]).toMatchObject({ reason: "new-domain", taskScope: true });
+		await open("https://docs.test/b");
+		await h.judge("browser_tabs", { action: "new", url: "https://docs.test/c" });
+		expect(h.asks).toHaveLength(1);
+		await open("https://else.test/");
+		expect(h.asks).toHaveLength(2);
+		h.see(page("https://admin.example.com/", ROWS));
+		await open("https://docs.test/a");
+		expect(h.asks).toHaveLength(3);
+		// A checkout there is money: asked, and not offered.
+		await open("https://docs.test/checkout");
+		expect(h.asks[3].taskScope).toBeUndefined();
+	});
+
+	it("accepting the same dialog again runs; another message, a typed answer or a payment asks", async () => {
+		const { h } = rows();
+		const dialog = (message: string, kind = "confirm") =>
+			h.see(
+				page(
+					ITEMS,
+					ROWS,
+					`### Modal state\n- ["${kind}" dialog with message "${message}"]: can be handled by the "browser_handle_dialog" tool`
+				)
+			);
+		const accept = (args = {}) => h.judge("browser_handle_dialog", { accept: true, ...args });
+		dialog("Delete this row?");
+		await accept();
+		expect(h.asks[0].taskScope).toBe(true);
+		await accept();
+		expect(h.asks).toHaveLength(1);
+		dialog("Delete all rows?");
+		await accept();
+		dialog("Delete this row?", "alert");
+		await accept();
+		expect(h.asks).toHaveLength(3);
+		dialog("Delete this row?");
+		await accept({ promptText: "yes" });
+		expect(h.asks[3].taskScope).toBeUndefined();
+		dialog("Pay 20 EUR now?");
+		await accept();
+		expect(h.asks[4].taskScope).toBeUndefined();
+		h.see(page(ITEMS, ROWS));
+		await accept();
+		expect(h.asks[5].taskScope).toBeUndefined();
+	});
+
+	describe("never offered", () => {
+		/** The ask one call raises, after a control shows the offer is there at all. */
+		async function asked(
+			tool: string,
+			args: Record<string, unknown>,
+			facts: FactsByTarget = {},
+			url = ITEMS
+		) {
+			const control = rows().h;
+			await click(control, "e1");
+			expect(control.asks[0].taskScope).toBe(true);
+			const { h } = rows({}, facts);
+			h.see(page(url, ROWS));
+			await h.judge(tool, args);
+			expect(h.asks).toHaveLength(1);
+			return h.asks[0];
+		}
+		const submit = { tag: "button", type: "submit", form: true, submits: true, method: "post" };
+
+		it.each<[string, string, Record<string, unknown>]>([
+			["an upload", "browser_file_upload", { paths: ["/Users/me/Documents/a.pdf"] }],
+			["a drop", "browser_drop", { paths: ["/Users/me/Documents/a.pdf"], target: "e1" }],
+			["a drag", "browser_drag", { startTarget: "e1", endTarget: "e2" }],
+			["closing the user's tab", "browser_tabs", { action: "close", index: 0 }],
+			["a script", "browser_evaluate", { function: "() => 1" }],
+			["a key press", "browser_press_key", { key: "Enter" }],
+			["typing with Enter", "browser_type", { target: "e6", text: "x", submit: true }],
+		])("%s", async (_label, tool, args) => {
+			const ask = await asked(tool, args, {
+				e6: { tag: "input", type: "text", form: true, method: "post", formSubmit: true },
+			});
+			expect(ask.taskScope).toBeUndefined();
+		});
+
+		it.each<[string, Record<string, unknown> | "fail", string]>([
+			["an element that could not be read", "fail", ITEMS],
+			["a button that spends", { tag: "button", label: "Buy" }, ITEMS],
+			["a form labelled for money", { ...submit, formLabel: "checkout-form" }, ITEMS],
+			["a checkout page", BUTTON, "https://app.example.com/checkout/2"],
+			["a payment page", BUTTON, "https://app.example.com/payment"],
+			["a cart behind a hash", BUTTON, "https://app.example.com/#/cart"],
+			[
+				"a link to a checkout",
+				{ tag: "a", label: "Continue", download: true, href: "/checkout" },
+				ITEMS,
+			],
+		])("%s", async (_label, facts, url) => {
+			const ask = await asked("browser_click", { target: "e1" }, { e1: facts }, url);
+			expect(ask.taskScope).toBeUndefined();
+		});
+
+		it("a button with neither name nor hint, and a hint that spends", async () => {
+			for (const [hint, offered] of [
+				["", undefined],
+				["Pay", undefined],
+				["Archive", true],
+			] as const) {
+				const { h } = rows({}, { e9: { ...submit, hint } });
+				await click(h, "e9");
+				expect(h.asks[0].taskScope).toBe(offered);
+			}
+		});
+
+		it("a payment button asks every time, whatever was answered", async () => {
+			const { h, grants } = rows();
+			await click(h, "e4");
+			await click(h, "e4");
+			expect(h.asks).toHaveLength(2);
+			expect(grants.size).toBe(0);
+		});
+	});
+});

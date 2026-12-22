@@ -1040,6 +1040,7 @@ export async function* executeToolCalls({
 					policy: toolApproval?.policy,
 					unattended: toolApproval?.unattended,
 					rules: browserSettings().rules,
+					taskGrants: browserLeases?.grants,
 				});
 				const verdict = await judgePlaywrightCall(state, deps, mappingEntry.tool, argsObj);
 				if (!verdict.allow) refusal = verdict.message;
