@@ -2,6 +2,10 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 
+vi.mock("#lib/server/schedules/limits.ts", async (original) => ({
+	...(await original<typeof import("#lib/server/schedules/limits.ts")>()),
+	schedulesEnabled: () => true,
+}));
 vi.mock("#lib/server/identity/gatewayLogin.ts", async (original) => ({
 	...(await original<typeof import("#lib/server/identity/gatewayLogin.ts")>()),
 	isGatewayPreset: () => true,
@@ -13,6 +17,8 @@ const slots = await import("#lib/server/schedules/slots.ts");
 const grants = await import("#lib/server/schedules/grants.ts");
 const push = await import("#lib/server/push/store.ts");
 const review = await import("#lib/server/agentReview.ts");
+await import("#lib/server/schedules/chatScheduleExecutor.ts");
+const store = await import("#lib/server/schedules/store.ts");
 
 type Person = import("./restPersonKey.testHelpers.ts").Person;
 let a: Person;
@@ -161,5 +167,91 @@ describe("erasure and merge", () => {
 		await entry.erase(a._id, h.NO_CONVERSATIONS);
 		expect(await entry.count?.(a._id, h.NO_CONVERSATIONS)).toBe(0);
 		expect(await rowsOf(name).countDocuments()).toBe(1);
+	});
+});
+
+describe("a chat schedule made after the re-key finished", () => {
+	it("keeps the grant's schedule use when a sibling is deleted", async () => {
+		await h.enableRekey();
+		await h.finishRekey();
+		const conversationId = new ObjectId();
+		await dbm.collections.conversations.insertOne({
+			_id: conversationId,
+			userId: a.gatewayUserId,
+			title: "t",
+			messages: [],
+		} as never);
+		await rowsOf("scheduleGrants").insertOne({
+			_id: new ObjectId(),
+			userId: a.gatewayUserId,
+			refreshSealed: "not-a-sealed-token",
+			scheduleUse: true,
+		} as never);
+		const sibling = (await schedule(a.gatewayUserId)).insertedId;
+
+		// The request holds the account id.
+		const made = await store.createSchedule(a._id, {
+			name: "s",
+			kind: "chat",
+			prompt: "p",
+			recurrence: { type: "weekly", day: 1, at: "08:00" },
+			timezone: "UTC",
+			target: { mode: "continue", conversationId: conversationId.toString() },
+		});
+		expect(made.userId).toBe("gw-a");
+		await store.deleteSchedule(a._id, sibling.toString());
+
+		expect(await grants.scheduleGrantUsable(a._id)).toBe(true);
+		await store.deleteSchedule(a._id, made._id.toString());
+		expect(await grants.scheduleGrantUsable(a._id)).toBe(false);
+		await dbm.collections.conversations.deleteMany({});
+	});
+});
+
+describe("changing and deleting a schedule", () => {
+	const row = async (userId: ObjectId | string) => {
+		const _id = new ObjectId();
+		await rowsOf("schedules").insertOne({
+			_id,
+			userId,
+			kind: "chat",
+			name: "old",
+			prompt: "p",
+			recurrence: { type: "weekly", day: 1, at: "08:00" },
+			timezone: "UTC",
+			anchorAt: new Date(),
+			enabled: false,
+			nextRunAt: null,
+		} as never);
+		return _id.toString();
+	};
+	const name = async (id: string) =>
+		(await rowsOf("schedules").findOne({ _id: new ObjectId(id) }))?.name;
+
+	it.each(["running", "done"])(
+		"reaches a row under either key, never another's (%s)",
+		async (state) => {
+			await h.enableRekey();
+			if (state === "done") await h.finishRekey();
+			for (const key of [a._id, a.gatewayUserId]) {
+				const id = await row(key);
+				await expect(store.updateSchedule(b._id, id, { name: "theirs" })).rejects.toMatchObject({
+					status: 404,
+				});
+				await expect(store.deleteSchedule(b._id, id)).rejects.toMatchObject({ status: 404 });
+				expect((await store.updateSchedule(a._id, id, { name: "mine" })).name).toBe("mine");
+				expect(await name(id)).toBe("mine");
+				await store.deleteSchedule(a._id, id);
+				expect(await name(id)).toBeUndefined();
+			}
+		}
+	);
+
+	it("matches the account id alone while off", async () => {
+		const id = await row(a.gatewayUserId);
+		await expect(store.updateSchedule(a._id, id, { name: "x" })).rejects.toMatchObject({
+			status: 404,
+		});
+		await expect(store.deleteSchedule(a._id, id)).rejects.toMatchObject({ status: 404 });
 	});
 });

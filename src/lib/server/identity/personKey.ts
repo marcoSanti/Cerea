@@ -30,8 +30,10 @@ import { collections } from "#lib/server/database.ts";
 import { PERSON_KEY_MIGRATION_ID } from "#lib/types/PersonKeyMigration.ts";
 import type { OwnerKey, PersonId } from "#lib/types/OwnerKey.ts";
 import type { User } from "#lib/types/User.ts";
+import { ownerKeys, personKeyOf } from "./ownerKeys.ts";
 
 export type { OwnerKey, PersonId };
+export { ownerKeys, personKeyOf };
 
 export const PERSON_KEY_MIGRATION_ENABLED = false;
 
@@ -47,31 +49,6 @@ export function personKeyMigrationEnabled(): boolean {
 }
 
 type KeyedUser = Pick<User, "_id" | "gatewayUserId" | "personKeyFormer">;
-
-/** The key this user's rows are stored under once re-keyed. */
-export function personKeyOf(user: KeyedUser): PersonId {
-	return user.gatewayUserId ?? user._id.toHexString();
-}
-
-/**
- * Every key this user's rows may carry right now, the person key first.
- *
- * `windowOpen` is true while the re-key is running (`personKeyWindowOpen`). A user flagged
- * `personKeyPending` still has rows under the old key: the `ObjectId` (and, on an install that ran
- * without a gateway, possibly its hex), and any gateway id in `personKeyFormer`. They may already
- * have a gateway id, which new rows take (`windowWriteKeyForUserId`), so it is matched too.
- */
-export function ownerKeys(
-	user: KeyedUser & Pick<User, "personKeyPending">,
-	windowOpen: boolean
-): (string | ObjectId)[] {
-	const former = user.personKeyFormer ?? [];
-	if (!user.gatewayUserId) return [user._id, user._id.toHexString(), ...former];
-	if (user.personKeyPending) {
-		return [user.gatewayUserId, user._id, user._id.toHexString(), ...former];
-	}
-	return windowOpen ? [user.gatewayUserId, user._id, ...former] : [user.gatewayUserId, ...former];
-}
 
 /** Whether the re-key's progress record says it is not finished. False when it is not enabled, and without a gateway. */
 export async function personKeyWindowOpen(): Promise<boolean> {

@@ -62,7 +62,7 @@ const patchSchema = z.discriminatedUnion("action", [
 /** Start an upgrade of the owner's computer. Refuses a computer that is offline, did not report
  * `agent.upgrade.inPlace: true`, is current already, or is mid-upgrade; records the start so
  * the panel can show it, and takes the record back when galopin refuses before detaching. */
-async function startUpgrade(device: CodeDevice): Promise<Response> {
+async function startUpgrade(device: CodeDevice, userId: ObjectId): Promise<Response> {
 	const deviceId = device._id.toString();
 	if (device.status !== "paired") error(409, "That computer is not confirmed yet.");
 	if (!isMachineOnline(deviceId)) error(409, "That computer is offline.");
@@ -83,7 +83,7 @@ async function startUpgrade(device: CodeDevice): Promise<Response> {
 	const claimed = await collections.codeDevices.updateOne(
 		{
 			_id: device._id,
-			userId: device.userId,
+			userId: await ownerFilterValue(userId),
 			$or: [
 				{ upgradeRun: { $exists: false } },
 				{ "upgradeRun.state": { $ne: "running" } },
@@ -133,12 +133,15 @@ export const PATCH: RequestHandler = async ({ locals, request, url }) => {
 	}
 
 	const device = await getOwnedDevice(locals, id.data);
-	if (parsed.data.action === "upgrade") return startUpgrade(device);
+	const userId = locals.user?._id;
+	if (!userId) error(401, "Login required");
+	if (parsed.data.action === "upgrade") return startUpgrade(device, userId);
 	if (parsed.data.action === "never-review") {
-		await collections.codeDevices.updateOne(
-			{ _id: device._id, userId: device.userId },
+		const { matchedCount } = await collections.codeDevices.updateOne(
+			{ _id: device._id, userId: await ownerFilterValue(userId) },
 			{ $set: { neverReview: parsed.data.value, updatedAt: new Date() } }
 		);
+		if (matchedCount === 0) error(404, "No such paired device.");
 		return superjsonResponse({ neverReview: parsed.data.value });
 	}
 	if (device.status !== "pending") error(409, "That device is not awaiting confirmation.");

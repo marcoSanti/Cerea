@@ -805,9 +805,9 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		eraseRule: "by-owner",
 		ownerField: "userId",
 		// Ten-minute bearers (ADR 0166): the machine asks for a new one, under the target.
-		merge: async (stray) =>
-			(await collections.codeRunTokens.deleteMany({ userId: stray })).deletedCount ?? 0,
-		erase: (userId) => eraseByField(collections.codeRunTokens, "userId", userId),
+		merge: (stray) => deleteStrayRowsOwned(collections.codeRunTokens, "userId", stray),
+		erase: (userId) => eraseByOwnerKeys(collections.codeRunTokens, "userId", userId),
+		count: (userId) => countByOwnerKeys(collections.codeRunTokens, "userId", userId),
 	},
 	{
 		name: "codeReviewMarks",

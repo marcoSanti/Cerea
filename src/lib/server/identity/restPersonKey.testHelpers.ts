@@ -33,6 +33,14 @@ export async function enableRekey(): Promise<void> {
 	} as never);
 }
 
+/** The re-key's record as a finished run leaves it: the window is closed. */
+export async function finishRekey(): Promise<void> {
+	await collections.personKeyMigration.updateOne(
+		{ _id: PERSON_KEY_MIGRATION_ID },
+		{ $set: { state: "done", updatedAt: new Date() } }
+	);
+}
+
 export async function disableRekey(): Promise<void> {
 	setPersonKeyMigrationEnabledForTests(undefined);
 	await collections.personKeyMigration.deleteMany({});

@@ -184,7 +184,7 @@ export async function abandon(park: ParkedCall, reason: string): Promise<void> {
  * An expired token is not a reason to drop the turn: the model is told, in the
  * tool result, so it can say so rather than failing opaquely on the first call.
  */
-async function rebuildIdentity(park: ParkedCall) {
+export async function rebuildIdentity(park: ParkedCall) {
 	// The row holds the owner's key; everything below acts as the account behind it.
 	const accountId = park.userId ? await userIdOfOwner(park.userId) : null;
 	const user = accountId

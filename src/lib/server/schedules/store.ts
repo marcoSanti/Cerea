@@ -24,7 +24,7 @@ import {
 	type ScheduleRunView,
 	type ScheduleView,
 } from "#lib/types/Schedule.ts";
-import { ownerFilterValue, userIdOfOwner } from "#lib/server/identity/personKey.ts";
+import { ownerFilterValue, userIdOfOwner, writeOwnerKey } from "#lib/server/identity/personKey.ts";
 
 export class ScheduleError extends Error {
 	constructor(
@@ -160,7 +160,7 @@ export async function createSchedule(
 	if (enabled) await checkPrecondition(input.kind, userId);
 	const schedule: Schedule = {
 		_id: new ObjectId(),
-		userId,
+		userId: await writeOwnerKey(userId),
 		kind: input.kind,
 		name,
 		target,
