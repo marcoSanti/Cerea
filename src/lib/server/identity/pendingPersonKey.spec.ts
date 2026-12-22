@@ -292,6 +292,13 @@ describe("adopting an account under a new gateway id", () => {
 		expect((await record(user._id))?.personKeyFormer).toBeUndefined();
 	});
 
+	it("keeps the earlier former ids through a second adoption before any run", async () => {
+		const { user } = await seedOldRows();
+		await login("gw-new", ["gw-old"]);
+		await login("gw-third", ["gw-old", "gw-new"]);
+		expect((await record(user._id))?.personKeyFormer).toStrictEqual(["gw-old", "gw-new"]);
+	});
+
 	it("loses no id when two logins adopt the account at once", async () => {
 		const user = await seedUser({ gatewayUserId: "gw-old" });
 		const coll = dbm.collections.users;

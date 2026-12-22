@@ -61,6 +61,46 @@ afterEach(() => {
 });
 
 describe("updateUser on a gateway preset", () => {
+	it.each(["a new account", "an existing account"])(
+		"stores the session of %s under the person key once the re-key is on",
+		async (kind) => {
+			setPersonKeyMigrationEnabledForTests(true);
+			const gatewayUserId = `gw-${new ObjectId().toString()}`;
+			const existing =
+				kind === "an existing account"
+					? {
+							_id: new ObjectId(),
+							createdAt: new Date(),
+							updatedAt: new Date(),
+							name: "n",
+							hfUserId: new ObjectId().toString(),
+							gatewayUserId,
+						}
+					: null;
+			if (existing) await collections.users.insertOne(existing as never);
+			resolveGatewayLogin.mockResolvedValueOnce({
+				user: existing,
+				gatewayUserId,
+				pendingStrays: [],
+			});
+
+			const sessionId = new ObjectId().toString();
+			const locals = { sessionId } as unknown as App.Locals;
+			await updateUser({ userData, token, locals, cookies: cookiesMock });
+
+			// `locals.sessionId` is replaced at sign-in.
+			const session = await collections.sessions.findOne({ sessionId: locals.sessionId });
+			expect(session?.userId).toBe(gatewayUserId);
+			const user = await collections.users.findOne({ gatewayUserId });
+			assert(user);
+			await collections.users.deleteOne({ _id: user._id });
+			await collections.sessions.deleteMany({ sessionId: locals.sessionId });
+			await collections.settings.deleteMany({
+				userId: { $in: [user._id, gatewayUserId] as never[] },
+			});
+		}
+	);
+
 	it("stamps gatewayUserId on a brand-new account and folds the pending strays", async () => {
 		const gatewayUserId = `gw-${new ObjectId().toString()}`;
 		const strayId = new ObjectId();

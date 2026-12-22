@@ -13,6 +13,7 @@ vi.mock("#lib/server/identity/gatewayLogin.ts", async (original) => ({
 
 const dbm = await import("#lib/server/database.ts");
 const h = await import("./restPersonKey.testHelpers.ts");
+const { indexesReady } = await import("./restPersonKey.indexes.ts");
 const personKey = await import("./personKey.ts");
 const rekey = await import("./rekeyPersonKey.ts");
 const registry = await import("#lib/server/transfer/fileRegistry.ts");
@@ -31,6 +32,8 @@ const memoryOwners = async () =>
 
 beforeAll(async () => {
 	await dbm.ready;
+	await indexesReady("fileRegistry", "userId_1_scopeKey_1_path_1");
+	await indexesReady("connectorSwitches", "userId_1");
 }, 60_000);
 beforeEach(async () => {
 	a = await h.seedUser("gw-a");
@@ -388,6 +391,57 @@ describe("merging the file registry", () => {
 		expect(await registry.deleteVersions(a._id, id, ["1".repeat(64)])).toBe(true);
 		spy.mockRestore();
 		expect(await shas("f")).toEqual(["2", "3"]);
+	});
+});
+
+describe("the sweep and a half re-keyed account", () => {
+	it("leaves the blobs under a former id of an account that is still pending", async () => {
+		const { CAS_BUCKET, putContentBlob, findContentBlob } =
+			await import("#lib/server/blobs/contentAddressed.ts");
+		await h.enableRekey();
+		await h.finishRekey();
+		await dbm.collections.users.updateOne(
+			{ _id: a._id },
+			{ $set: { personKeyPending: true, personKeyFormer: ["gw-before"] } }
+		);
+		const store = dbm.collections.blobStore;
+		const held = await putContentBlob(store, "gw-before", Buffer.from("held"), "text/plain");
+		const orphan = await putContentBlob(store, "gw-nobody", Buffer.from("orphan"), "text/plain");
+
+		await registry.sweepTransfer(new Date(Date.now() + 30 * 86_400_000));
+
+		expect(await findContentBlob(store, "gw-before", held.sha256)).not.toBeNull();
+		// The control: a blob nothing names, of no pending account, does go.
+		expect(await findContentBlob(store, "gw-nobody", orphan.sha256)).toBeNull();
+		const left = await store.find(CAS_BUCKET, {});
+		await store.deleteMany(
+			CAS_BUCKET,
+			left.map((blob) => blob.id)
+		);
+	});
+});
+
+describe("a replaced grant", () => {
+	it("moves the access token on sessions stored under the person key", async () => {
+		const { saveGrant } = await import("#lib/server/schedules/grants.ts");
+		await h.enableRekey();
+		await h.finishRekey();
+		await dbm.collections.sessions.insertOne({
+			_id: new ObjectId(),
+			sessionId: "s-grant",
+			userId: a.gatewayUserId,
+			oauth: { token: { value: "old", expiresAt: new Date() } },
+			createdAt: new Date(),
+			updatedAt: new Date(),
+			expiresAt: new Date(Date.now() + 60_000),
+		} as never);
+		await saveGrant(a._id, { refresh_token: "r1", access_token: "first" } as never);
+		await saveGrant(a._id, { refresh_token: "r2", access_token: "second" } as never);
+
+		const session = await dbm.collections.sessions.findOne({ sessionId: "s-grant" });
+		expect(session?.oauth?.token.value).toBe("second");
+		await dbm.collections.sessions.deleteMany({});
+		await dbm.collections.scheduleGrants.deleteMany({});
 	});
 });
 
