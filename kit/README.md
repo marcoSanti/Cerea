@@ -133,8 +133,8 @@ compose file.
 ## Upgrading
 
 > [!WARNING]
-> **The next release rewrites the chat's database, once, and there is no way back without a
-> backup.** Stop the chat first, then back up, then upgrade: follow
+> **Upgrading from v0.94.1 or older rewrites the chat's database, once, and there is no way back
+> without a backup.** Stop the chat first, then back up, then upgrade: follow
 > [Upgrading to the release that moves to the gateway's user ids](#upgrading-to-the-release-that-moves-to-the-gateways-user-ids),
 > not the short commands below.
 
@@ -174,7 +174,7 @@ something more, such as re-running the install line on each agent machine.
 
 ### Upgrading to the release that moves to the gateway's user ids
 
-With this release the chat files each user's data under the gateway's id for that user. At its
+From the first release after v0.94.1, the chat files each user's data under the gateway's id for that user. At its
 first start it rewrites what is stored, while the chat is up. With the `generic` preset (no
 gateway) nothing is rewritten and the usual commands are enough.
 
@@ -219,14 +219,25 @@ downgrade: restart the chat once, and see "When it is not `done`" in
 [the upgrade notes](https://github.com/paoloviviani/Cerea/blob/stable/docs/dev/person-key.md#operating-the-upgrade),
 which also explain every log line.
 
-**To go back**, stop the chat, check out the old release
-(`sh get-kit.sh --upgrade --version <old>`), restore the backup as in
-[Backup and restore](#backup-and-restore) (the bucket too), and before starting the old chat drop
-the record of the rewrite, which the backup does not contain and so does not replace:
+**To go back**, restore the whole backup into empty databases, under the old release. Restoring over
+the databases in use does not work: the Postgres dump does not replace what is there.
+
+First have the backup's files at hand. With the restic sidecar, fetch them now, while its image and
+settings are still in place (see [Restoring from the repository](#restoring-from-the-repository)).
+Then, from `cerea/kit`:
 
 ```sh
-docker compose exec chat-mongo mongosh chat-ui --quiet --eval 'db.personKeyMigration.drop()'
+B=backup-…                                     # the directory that holds the backup's files
+P=cerea                                        # COMPOSE_PROJECT_NAME: the volumes are named after it
+ls -l "$B/.env" "$B/postgres.sql" "$B/chat-mongo.archive.gz"    # all there, none empty: the next steps delete the databases
+docker compose down                            # WITHOUT -v
+sh get-kit.sh --upgrade --version <old>        # the release you came from
+docker volume rm ${P}_postgres-data ${P}_chat-mongo-data
 ```
+
+Now follow the restore steps in [Backup and restore](#backup-and-restore), from `cp "$B/.env" .env`
+to the end. With the chat's files in S3, use the variant with the bucket and add `--one-way` to
+`rc check`: files added since the backup are still in the bucket, and do no harm.
 
 ## Moving from a `cerea-deploy` install
 

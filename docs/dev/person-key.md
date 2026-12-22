@@ -277,6 +277,8 @@ visible. Do not downgrade.
 - `failed`: `error` and the log say why. Fix the cause (disk space, a duplicate key on a collection
   with no collision rule) and restart; it resumes.
 - `running` with no process working on it: it was stopped. Restart.
+- `null` (no record): the re-key has not begun. Just after a start, wait a moment. Otherwise the log
+  says why (a database error before it began ends the attempt until the next start). Restart.
 
 **A merge with no surviving target.** The account was being merged into one that no longer exists.
 List them (in `mongosh chat-ui`):
@@ -317,8 +319,10 @@ with nothing naming them.
 
 **Rollback.** Forward only. Once the migration has started, the previous version does not work
 against the database: it looks rows up by `ObjectId` and would not see the rewritten ones. To go
-back, stop all replicas, restore the backup and start the previous image; what was written after the
-backup is lost.
+back, stop all replicas, restore the backup **into empty Mongo and Postgres volumes** and start the
+previous release; what was written after the backup is lost. The commands are in `kit/README.md`,
+"Upgrading to the release that moves to the gateway's user ids". (`pg_dumpall` output replayed over
+a populated Postgres leaves the newer rows in place, and `psql` still exits 0.)
 
 **Duration.** Most of it is conversations: the owner leads the text index, so rewriting one
 re-indexes its text. In the rehearsal on a 4-core development machine with a throwaway local Mongo

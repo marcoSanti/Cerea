@@ -155,14 +155,27 @@ for _ in $(seq 1 60); do
 	sleep 2
 done
 
+verify() {
+	RESIGNIN=true AFTER_SIGNIN=$HERE/upgrade_seed.py SEED_MODE=verify SEED_STATE=$SCRATCH/seed.json signin >"$SCRATCH/verify.log" 2>&1 ||
+		{ tail -40 "$SCRATCH/verify.log"; exit 1; }
+	grep -E '^(verified|SEED)' "$SCRATCH/verify.log" || true
+}
 phase "sign in and verify on $TO"
-RESIGNIN=true AFTER_SIGNIN=$HERE/upgrade_seed.py SEED_MODE=verify SEED_STATE=$SCRATCH/seed.json signin >"$SCRATCH/verify.log" 2>&1 ||
-	{ tail -40 "$SCRATCH/verify.log"; exit 1; }
-grep -E '^(verified|SEED)' "$SCRATCH/verify.log" || true
+verify
 # The person-key re-key (ADR 0161, docs/dev/person-key.md): where TO's code switches it on, it runs at
-# boot while the chat serves. It must end `done` with nothing left over.
-if git -C "$SCRATCH/checkout" show HEAD:src/lib/server/identity/personKey.ts 2>/dev/null |
-	grep -q '^export const PERSON_KEY_MIGRATION_ENABLED = true;'; then
+# boot while the chat serves. It must end `done` with nothing left over. The checkout is sparse and
+# blob-filtered, so reading the switch fetches it: a failed read, or a switch this cannot parse, fails
+# the check instead of skipping it. Only a TO without the file (before the re-key existed) has none.
+switch_file=src/lib/server/identity/personKey.ts
+rekey=absent
+if [ -n "$(git -C "$SCRATCH/checkout" ls-tree --name-only HEAD "$switch_file")" ]; then
+	switch_source=$(git -C "$SCRATCH/checkout" show "HEAD:$switch_file") ||
+		{ echo "person-key re-key: cannot read $switch_file at $TO" >&2; exit 1; }
+	rekey=$(sed -n 's/^export const PERSON_KEY_MIGRATION_ENABLED\(: boolean\)\{0,1\} = \(true\|false\);.*/\2/p' <<<"$switch_source")
+	[ -n "$rekey" ] || { echo "person-key re-key: no PERSON_KEY_MIGRATION_ENABLED in $switch_file at $TO" >&2; exit 1; }
+fi
+echo "person-key re-key in $TO: $rekey"
+if [ "$rekey" = true ]; then
 	phase "wait for the person-key re-key"
 	mongo_eval() {
 		docker compose exec -T chat-mongo sh -c \
@@ -184,6 +197,8 @@ if git -C "$SCRATCH/checkout" show HEAD:src/lib/server/identity/personKey.ts 2>/
 		exit 1
 	}
 	echo "verified: the person-key re-key is done, nothing left over"
+	phase "sign in and verify again, after the re-key"
+	verify
 fi
 phase "done"
 echo "UPGRADE_OK $FROM -> $TO"
