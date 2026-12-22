@@ -26,8 +26,21 @@ address. Browser use _acts_.
 - **You are asked before anything that commits.** An approval card appears with a plain sentence
   ("Click 'Pay €120' on shop.example.com"), the site, why you are asked and a picture of the page.
   **Allow this action** lets that one action run. **Deny** tells the assistant it was refused; it
-  must choose another path or stop. A script the assistant writes for the page asks too, and offers
+  must choose another path or stop. Some cards also offer **Allow again in this task** (below). A script the assistant writes for the page asks too, and offers
   **Allow scripts in this chat** (on any site, so one card per chat at most; it lapses after an hour without use). A site on the deny list still refuses scripts.
+- **Allow again in this task** lets the same thing run again without a card until the task ends. A
+  task is one reply of the assistant (the helpers it starts included) or one background task, on one
+  computer. It is offered for:
+  - a button or link that submits a form, has a commit word in its name, downloads or leads to
+    another site: the same name, form and destination on the same site, on other rows and pages too;
+  - opening another site: that site, from the site you were on;
+  - accepting a page's question: the same question on the same site.
+
+  It is never offered for anything that spends money (a name, form or question such as "Pay", "Buy",
+  "Order", "Book" or "Subscribe", or a checkout, payment or cart page), uploads, drags, key presses,
+  typing followed by Enter, a button with no name, your own tabs, or an element the browser could not
+  read. A site on the deny list still refuses, and nothing is remembered after the task.
+
 - **Approvals reach you wherever you are.** An ask also appears in the **Needs you** bar (the same one
   agent asks use, on every page, on a phone too) and sends the usual push notification ("Permission"
   events), so you can answer from your phone with the chat closed.
@@ -48,11 +61,14 @@ address. Browser use _acts_.
 
 Each call is sorted into one of three classes before it runs:
 
-| Class      | Examples                                                                                                                                                                                                                                                                   | What happens |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
-| **Read**   | Scrolling, waiting, taking a screenshot, opening a page on the same site, following a link on the site, submitting a search form that only fetches                                                                                                                         | Runs         |
-| **Input**  | Typing into a field, choosing an option                                                                                                                                                                                                                                    | Runs         |
-| **Commit** | Submitting a form, a button that means pay, buy, order, send, delete, remove, confirm, publish or sign (in English, Italian, Spanish, French and German: "Paga", "Invia", "Elimina", "Conferma", "Acquista"), starting a download, uploading a file, going to another site | **Asks you** |
+| Class      | Examples                                                                                                                                                                                                                                                                                                                                                                  | What happens |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| **Read**   | Scrolling, waiting, taking a screenshot, opening a page on the same site, following a link on the site, submitting a search form that only fetches                                                                                                                                                                                                                        | Runs         |
+| **Input**  | Typing into a field, choosing an option                                                                                                                                                                                                                                                                                                                                   | Runs         |
+| **Commit** | Submitting a form, a button that means pay, buy, order, send, delete, remove, save, confirm, approve, upload, publish or sign, cancelling something you have such as a subscription, order or booking (in English, Italian, Spanish, French and German: "Paga", "Invia", "Elimina", "Conferma", "Acquista"), starting a download, uploading a file, going to another site | **Asks you** |
+
+**Cancel**, **Apply**, **Accept**, **Share**, **Reply** and **Post** ask only when they submit a form
+(a search-style form that only fetches, such as **Apply filters**, does not ask).
 
 Every click target's name is checked, whatever its kind (a plain `div` named "Delete" is still
 Delete). A button that is only a symbol (an expand chevron, an arrow, a menu `⋯`) does not ask: it

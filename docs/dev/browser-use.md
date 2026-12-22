@@ -87,6 +87,17 @@ of its own, so every call to it is judged in Cerea before `tools/call`:
 - **Asking** is `createElicitationApprover` (the card waits in process, like a sub-agent's), with a
   `browser_take_screenshot` of the target. "Allow on this site for this chat" is offered for the
   model's own scripts (`<origin>|script`) and kept in `kept.ts` (a field per conversation on the device row; it lapses after an hour idle and at 8 hours).
+- **Allow again in this task** (ADR 0131, amended). `taskKey` (`siteScope.ts`) gives the exact key of an ask, or
+  nothing when it is not offered: a click whose reason is `submit`, `verb`, `download` or `new-domain`, a
+  navigation to a new site, or accepting a known dialog; never anything that spends money
+  (`nameMeansSpending`, or a checkout, payment or cart path). The grants are `BrowserLeaseScope.grants`: in
+  memory, one set per run (a turn and its delegates, or one background task), cleared by `releaseAll`, and
+  keyed by server url so each computer has its own. Without a scope the choice is not offered. `settle()`
+  checks them after `decide`, so a deny list and an unattended run still refuse, and keeps one only on a
+  `task` answer whose recheck passed.
+- **Words that ask.** "Cancel", "Apply", "Accept", "Share", "Reply" and "Post" (and the Italian forms) are
+  not commit words: they ask when they submit a non-GET form. "Cancel" with a subscription, account, order,
+  booking and the like still does (`nameMeansCommit`). `browser-runtime/` keeps the old list.
 - **Uploads from the conversation (staging).** `browser_file_upload` and `browser_drop` take paths
   on the machine. Playwright MCP refuses any path outside its output folder (`--output-dir`), so it is only ever
   given a staged copy. An entry of `paths` is a path on the computer (it must be inside a folder the user
