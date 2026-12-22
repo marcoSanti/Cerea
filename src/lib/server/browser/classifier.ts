@@ -82,8 +82,8 @@ const SPENDING_WORDS: ReadonlySet<string> = new Set([
 
 /**
  * The names of controls that mean pay, buy, order, send, delete, remove, confirm, publish or sign.
- * "Cancel", "Apply", "Accept", "Share", "Reply" and "Post" are not here: they ask when they submit
- * a form (`submitClass`), and "Cancel" also when it ends something the user has (below).
+ * The words of `SUBMIT_ONLY_WORDS` are not here: they ask when they submit a form, and "Cancel"
+ * also when it ends something the user has (below).
  */
 const COMMIT_WORDS: ReadonlySet<string> = new Set([
 	...SPENDING_WORDS,
@@ -142,6 +142,29 @@ const COMMIT_WORDS: ReadonlySet<string> = new Set([
 	"unterschreiben",
 ]);
 
+/**
+ * "Cancel", "Apply", "Accept", "Share", "Reply" and "Post", with their Italian forms: a commit only
+ * when they submit a form that does not say it is a GET (a script-handled form has no method).
+ */
+export const SUBMIT_ONLY_WORDS: ReadonlySet<string> = new Set([
+	"cancel",
+	"apply",
+	"accept",
+	"share",
+	"reply",
+	"post",
+	"annulla",
+	"annullare",
+	"applica",
+	"applicare",
+	"accetta",
+	"accettare",
+	"condividi",
+	"condividere",
+	"rispondi",
+	"rispondere",
+]);
+
 /** "Cancel subscription" ends something the user has, like "Unsubscribe"; a bare "Cancel" does not. */
 const CANCEL_WORDS: ReadonlySet<string> = new Set(["cancel", "annulla", "annullare"]);
 const HELD_THINGS: ReadonlySet<string> = new Set([
@@ -173,6 +196,38 @@ const HELD_THINGS: ReadonlySet<string> = new Set([
 	"prenotazioni",
 	"appuntamento",
 	"appuntamenti",
+	"contract",
+	"contracts",
+	"policy",
+	"policies",
+	"service",
+	"services",
+	"flight",
+	"flights",
+	"trip",
+	"trips",
+	"ticket",
+	"tickets",
+	"meeting",
+	"meetings",
+	"event",
+	"events",
+	"contratto",
+	"contratti",
+	"polizza",
+	"polizze",
+	"servizio",
+	"servizi",
+	"volo",
+	"voli",
+	"viaggio",
+	"viaggi",
+	"biglietto",
+	"biglietti",
+	"riunione",
+	"riunioni",
+	"evento",
+	"eventi",
 ]);
 
 /** "Sign in", "sign up" and "sign out" are not signing a document. */
@@ -350,6 +405,13 @@ export interface ClassifyContext {
 	tab?: { id: string; url: string; title: string };
 }
 
+/** Whether submitting this form under this name commits because the form is not a stated GET. */
+function asksOnSubmit(el: SnapshotElement): boolean {
+	if (!el.form || el.formExplicitGet) return false;
+	const label = el.name.trim() ? el.name : (el.hint ?? "");
+	return wordsOf(label).some((word) => SUBMIT_ONLY_WORDS.has(word));
+}
+
 /** Submitting a form: a read when it is a GET form (a search), else a commit. */
 function submitClass(el: SnapshotElement | undefined, currentUrl: string): Classification {
 	const current = hostOf(currentUrl);
@@ -358,7 +420,9 @@ function submitClass(el: SnapshotElement | undefined, currentUrl: string): Class
 	if (target && current && !sameSite(target, current)) {
 		return { class: "commit", reason: "new-domain", targetHost: target };
 	}
-	if (el?.formMethod === "get" && !nameMeansCommit(el.name)) return { class: "read" };
+	if (el?.formMethod === "get" && !nameMeansCommit(el.name) && !asksOnSubmit(el)) {
+		return { class: "read" };
+	}
 	return { class: "commit", reason: "submit" };
 }
 
@@ -370,6 +434,7 @@ function searchClass(el: SnapshotElement, currentUrl: string): Classification {
 	if (target && current && !sameSite(target, current)) {
 		return { class: "commit", reason: "new-domain", targetHost: target };
 	}
+	if (asksOnSubmit(el)) return { class: "commit", reason: "submit" };
 	return { class: "read" };
 }
 
@@ -457,7 +522,16 @@ export function classifyAction(action: BrowserAction, ctx: ClassifyContext): Cla
 		case "click": {
 			const el = ctx.element;
 			if (!el) return { class: "commit", reason: "unknown-element" };
-			if (el.download) return { class: "commit", reason: "download" };
+			// Where the element's link leads, when that is another site: named on the card and held
+			// against the site lists, whatever else makes the click a commit. A relative href resolves
+			// on the current site (`hrefUrl` is what the page itself resolves it to).
+			const link = el.hrefUrl || el.href;
+			const hrefHost = link ? resolveUrl(link, ctx.currentUrl)?.hostname.toLowerCase() : undefined;
+			const linkHost = el.linkDomain ? hostOf(el.linkDomain) : hrefHost && hostOf(hrefHost);
+			const from = current ?? ctx.lastSite;
+			const away =
+				linkHost && (!from || !sameSite(linkHost, from)) ? { targetHost: linkHost } : undefined;
+			if (el.download) return { class: "commit", reason: "download", ...away };
 			if (el.href && !isInertScriptHref(el.href)) {
 				const target = resolveUrl(el.href, ctx.currentUrl);
 				if (
@@ -475,23 +549,15 @@ export function classifyAction(action: BrowserAction, ctx: ClassifyContext): Cla
 			}
 			// The name of every click target counts, whatever its role: a div with an onclick is
 			// still "Delete".
-			if (nameMeansCommit(el.name)) return { class: "commit", reason: "verb" };
+			if (nameMeansCommit(el.name)) return { class: "commit", reason: "verb", ...away };
 			// A control with no name is told apart by its hint (title, description, icon text).
 			const hint = el.name.trim() ? "" : (el.hint ?? "");
-			if (hint && nameMeansCommit(hint)) return { class: "commit", reason: "verb" };
+			if (hint && nameMeansCommit(hint)) return { class: "commit", reason: "verb", ...away };
 			// A symbol-only or unreadable name is not a reason to ask (owner decision, ADR 0131): a
 			// button with no verb in its name or hint that submits nothing, downloads nothing and
 			// leaves no site only changes what the page shows.
-			// A relative href resolves on the current site; only an absolute one can leave it.
-			const hrefHost = el.href
-				? resolveUrl(el.href, ctx.currentUrl)?.hostname.toLowerCase()
-				: undefined;
-			const linkHost = el.linkDomain ? hostOf(el.linkDomain) : hrefHost && hostOf(hrefHost);
-			const from = current ?? ctx.lastSite;
 			// Any element that leads away counts, not only a link: a menu item with an href too.
-			if (linkHost && (!from || !sameSite(linkHost, from))) {
-				return { class: "commit", reason: "new-domain", targetHost: linkHost };
-			}
+			if (away) return { class: "commit", reason: "new-domain", ...away };
 			return { class: "read" };
 		}
 	}

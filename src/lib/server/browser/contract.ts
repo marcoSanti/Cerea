@@ -84,6 +84,11 @@ export const snapshotElementSchema = z.object({
 	 * search box), so submitting it reads; `post` or absent (unknown) commits.
 	 */
 	formMethod: z.enum(["get", "post"]).optional(),
+	/**
+	 * The method is `get` because the page says so (the form's `method`, or the submit control's
+	 * `formmethod`). Absent: a form with no method, which a script may well post itself.
+	 */
+	formExplicitGet: z.literal(true).optional(),
 	/** True for a control that submits its form (`type=submit`, or a form's default button). */
 	submits: z.boolean().optional(),
 	/**
@@ -105,6 +110,14 @@ export const snapshotElementSchema = z.object({
 	formLabel: z.string().max(120).optional(),
 	/** A link's target, as written in the page. */
 	href: z.string().max(2048).optional(),
+	/** `href` as the page itself resolves it (its `<base>` and frame included). */
+	hrefUrl: z.string().max(4096).optional(),
+	/** The address of the document the element is in (a frame has its own). */
+	documentUrl: z.string().max(4096).optional(),
+	/** Whether that document is the tab's top one. */
+	topFrame: z.boolean().optional(),
+	/** The resolved `action` of the form the element is in (or of its submit control). */
+	formActionUrl: z.string().max(4096).optional(),
 	/**
 	 * The host a form submits to (its resolved `action`), for a control that submits a form. A
 	 * submit whose action host is on another site is a commit that leaves the site.
