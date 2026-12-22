@@ -6,8 +6,10 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, readFileSync, renameSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
-import { galopinConfigDir, terminalCommand, withCreds } from "./galopinArgs.ts";
+import { engineInstallArgs, galopinConfigDir, terminalCommand, withCreds } from "./galopinArgs.ts";
+import { isOwnEngine, TOOL_LABELS } from "./galopinInfo.ts";
 import { lockHolderPid } from "./galopinScan.ts";
+import type { OwnEngine } from "../shared/ipc.ts";
 import { pairingFor, readCreds, type Pairing, type ServerIdentity } from "./pairing.ts";
 
 export function findGalopin(opts: {
@@ -41,6 +43,18 @@ export interface RunResult {
 	output: string;
 }
 
+export type EngineResult = { ok: true } | { ok: false; reason: string };
+
+/** galopin's own reason: its last `error:` line, else the last thing it said. */
+function failureReason(r: RunResult): string {
+	const lines = r.output
+		.split(/\r?\n/)
+		.map((l) => l.trim())
+		.filter(Boolean);
+	const error = lines.findLast((l) => l.startsWith("error: "));
+	return error?.slice("error: ".length) ?? lines.at(-1) ?? `exit ${r.code}`;
+}
+
 export class Galopin {
 	private run?: ChildProcess;
 	private wantRunning = false;
@@ -48,6 +62,10 @@ export class Galopin {
 	private startedAt = 0;
 	/** The PID of the other galopin that holds this pairing, when galopin refused to start for it. */
 	private holder: number | undefined;
+	/** Engine installs under way; `stop` ends them. */
+	private readonly installs = new Set<AbortController>();
+	/** The install `start` is waiting for before it runs galopin. */
+	private starting: AbortController | undefined;
 
 	constructor(
 		readonly bin: string | undefined,
@@ -111,6 +129,64 @@ export class Galopin {
 		return to;
 	}
 
+	/** The goose or Vibe this profile's pairing runs; undefined for opencode, connectors only or no pairing. */
+	pairedEngine(): OwnEngine | undefined {
+		if (!this.paired()) return undefined;
+		const creds = readCreds(this.credentialsFile());
+		return creds?.mode !== "connectors" && creds?.engine && isOwnEngine(creds.engine)
+			? creds.engine
+			: undefined;
+	}
+
+	/** Whether an engine is being installed or checked. */
+	get preparing(): boolean {
+		return this.installs.size > 0;
+	}
+
+	/** Running, or about to be: not to be replaced by another instance without `stop`. */
+	get busy(): boolean {
+		return this.running || this.starting !== undefined;
+	}
+
+	/** `galopin engine install`: quick when the pinned release is already there. */
+	async installEngine(
+		engine: OwnEngine,
+		abort: AbortController = new AbortController()
+	): Promise<EngineResult> {
+		this.installs.add(abort);
+		this.onChange();
+		try {
+			const r = await this.exec(engineInstallArgs(engine), { signal: abort.signal });
+			if (abort.signal.aborted) return { ok: false, reason: "The installation was stopped." };
+			return r.code === 0 ? { ok: true } : { ok: false, reason: failureReason(r) };
+		} finally {
+			this.installs.delete(abort);
+			this.onChange();
+		}
+	}
+
+	/**
+	 * Enrols with `args`, after installing the engine it names. When that fails nothing is enrolled
+	 * and `beforeEnroll` (stopping the galopin of the existing pairing) is not run.
+	 */
+	async enroll(
+		args: string[],
+		engine: string | undefined,
+		beforeEnroll?: () => Promise<void>
+	): Promise<{ code: number | null; output: string; engineError?: string }> {
+		if (engine && isOwnEngine(engine)) {
+			const r = await this.installEngine(engine);
+			if (!r.ok)
+				return {
+					code: null,
+					output: "",
+					engineError: `${TOOL_LABELS[engine]} could not be installed: ${r.reason}`,
+				};
+		}
+		await beforeEnroll?.();
+		return this.exec(args);
+	}
+
 	/** Run a command to the end, streaming its lines. */
 	exec(
 		rawArgs: string[],
@@ -162,9 +238,12 @@ export class Galopin {
 		return this.holder;
 	}
 
-	/** Keep `galopin run` going: restarted when it stops, unless it fails at once three times. */
+	/**
+	 * Keep `galopin run` going: restarted when it stops, unless it fails at once three times. A goose or
+	 * Vibe pairing has its engine installed first (an app update can pin a newer one), in the background.
+	 */
 	start(): void {
-		if (!this.bin || this.running) return;
+		if (!this.bin || this.busy) return;
 		// Never run galopin for a profile with another server's pairing.
 		const p = this.pairing();
 		if (p.state === "other") {
@@ -175,7 +254,22 @@ export class Galopin {
 		}
 		this.wantRunning = true;
 		this.strikes = 0;
-		this.spawnRun();
+		const engine = this.pairedEngine();
+		if (engine) void this.startWithEngine(engine);
+		else this.spawnRun();
+	}
+
+	private async startWithEngine(engine: OwnEngine): Promise<void> {
+		const abort = new AbortController();
+		this.starting = abort;
+		const r = await this.installEngine(engine, abort);
+		// stopped meanwhile, or stopped and started again: that start runs galopin, not this one
+		if (this.starting !== abort) return;
+		this.starting = undefined;
+		// A failure (offline, say) starts galopin all the same: an older copy still works.
+		if (!r.ok) this.onLine(`${TOOL_LABELS[engine]} could not be installed: ${r.reason}`);
+		if (this.pairing().state !== "other") this.spawnRun();
+		this.onChange();
 	}
 
 	private spawnRun(): void {
@@ -221,6 +315,8 @@ export class Galopin {
 	/** Stops `galopin run` and resolves when the process has exited (killed after 5 s). */
 	stop(): Promise<void> {
 		this.wantRunning = false;
+		this.starting = undefined;
+		for (const install of this.installs) install.abort();
 		const child = this.run;
 		if (!child || child.exitCode !== null) return Promise.resolve();
 		return new Promise((resolve) => {

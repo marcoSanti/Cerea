@@ -86,6 +86,10 @@ TOOL` (not `--desktop`) takes no `--creds`: its shims follow the default pairing
   start that profile's galopin. Only the active profile's galopin runs, and the bridge only ever
   targets the active profile's panel: a command with an old session id gets "No session" from the
   new bridge (unit test and smoke step).
+- **goose and Vibe are installed by the app** (`galopin engine install`), beside its galopin in
+  `<userData>/bin`: before the enrolment in Pair and Add coding agents (a failure enrols nothing
+  and leaves the running galopin), and in `Galopin.start` before `galopin run` (in the
+  background; `stop` ends it; a failure still starts an older copy).
 - **No galopin service.** On a desktop galopin runs only inside the app (see "Tray-only mode"
   below), so switching profiles never installs or removes a service. **Start at login** is the app's, not a
   profile's: it opens the app on the profile that was active.

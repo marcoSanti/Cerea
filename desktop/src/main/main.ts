@@ -56,7 +56,7 @@ import {
 } from "./galopinArgs.ts";
 import { ensureStableGalopin, migrateGalopinPaths, stableDir } from "./stableGalopin.ts";
 import { APP_LOG, ProfileLogs } from "./profileLogs.ts";
-import { mcpSummary, signInState, toolsInfo } from "./galopinInfo.ts";
+import { engineInstalled, mcpSummary, signInState, TOOL_LABELS, toolsInfo } from "./galopinInfo.ts";
 import { readAccount, unwrapSuperjson, type AccountFacts } from "./account.ts";
 import { autoPair } from "./autoPair.ts";
 import { parseFilesList } from "./files.ts";
@@ -666,7 +666,7 @@ function loadActive(): void {
 	}
 	// A running galopin is kept: closing the window does not stop it (the computer stays paired), so
 	// opening the window again must not orphan it. A switch stops it first (switchTo).
-	if (!galopin.running) galopin = makeGalopin(p);
+	if (!galopin.busy) galopin = makeGalopin(p);
 	// Closed unless this profile had it open this session, or a task is running right now.
 	panelUi = p
 		? { ...(panelMemory.get(p.id) ?? { open: false, pane: "browser" as Pane }) }
@@ -1020,7 +1020,8 @@ const handlers: { [C in Channel]: Handler<C> } = {
 	"galopin:pair": async (o) => {
 		const p = cur();
 		if (!p) throw new IpcError("Choose a server first.");
-		const r = await galopin.exec(enrollArgs(p.server.address, o, galopin.paired()));
+		const r = await galopin.enroll(enrollArgs(p.server.address, o, galopin.paired()), o.engine);
+		if (r.engineError) return engineFailed("This computer was not paired.", r.engineError);
 		if (r.code === 0) {
 			galopin.start();
 			applyLoginDefault(true);
@@ -1127,12 +1128,27 @@ const handlers: { [C in Channel]: Handler<C> } = {
 			"Add coding agents"
 		);
 		if (!ok) return "Cancelled.";
-		await galopin.stop();
-		const r = await galopin.exec(enrollArgs(p.server.address, o, true));
+		const r = await galopin.enroll(enrollArgs(p.server.address, o, true), o.engine, () =>
+			galopin.stop()
+		);
+		if (r.engineError) return engineFailed("Coding agents were not added.", r.engineError);
 		if (galopin.paired() && !TEST) galopin.start();
 		accountCache.delete(p.id);
 		pushState();
 		return r.code === 0 ? "Coding agents added." : `Adding coding agents failed (exit ${r.code}).`;
+	},
+	"galopin:install-engine": async () => {
+		const engine = galopin.pairedEngine();
+		if (!engine) return "";
+		const r = await galopin.installEngine(engine);
+		if (!r.ok)
+			return engineFailed(
+				"Coding agents cannot start.",
+				`${TOOL_LABELS[engine]} could not be installed: ${r.reason}`
+			);
+		if (galopin.paired() && !TEST) galopin.start();
+		pushState();
+		return `${TOOL_LABELS[engine]} is installed.`;
 	},
 	"files:list": async () => {
 		const r = await galopin.exec(filesListArgs(), { quiet: true });
@@ -1190,6 +1206,8 @@ const handlers: { [C in Channel]: Handler<C> } = {
 				: "unknown";
 		const engine =
 			pairing.state === "ok" ? (readCreds(g.credentialsFile())?.engine ?? "opencode") : "";
+		// galopin runs from this directory too, so its own goose and Vibe are under it
+		const installDir = shimDir();
 		const account: AccountFacts =
 			p && pairing.state === "ok"
 				? await accountFor(p, mode === "agent")
@@ -1208,12 +1226,14 @@ const handlers: { [C in Channel]: Handler<C> } = {
 			running: g.running,
 			profileName: p?.name ?? "",
 			serverName: p?.server.name ?? "",
-			tools: toolsInfo({ path: process.env.PATH ?? "", home: homedir(), installDir: shimDir() }),
+			tools: toolsInfo({ path: process.env.PATH ?? "", home: homedir(), installDir }),
 			shimDir: join(shimDir(), "galopin-shims"),
 			browser: { owner: mcp.browser },
 			connectors: mcp.connectors,
 			mode,
 			engine,
+			engineInstalled: engineInstalled({ engine, installDir, env: process.env }),
+			preparing: g.preparing,
 			codeAgents: account.codeAgents,
 			confirmation: account.confirmation,
 			computerName: hostname(),
@@ -1276,6 +1296,19 @@ const handlers: { [C in Channel]: Handler<C> } = {
 	},
 };
 
+/** An engine that would not install: said where the user sees it, not only in the log. */
+async function engineFailed(what: string, why: string): Promise<string> {
+	pushState();
+	await askDialog({
+		type: "info",
+		message: what,
+		detail: why,
+		buttons: ["OK"],
+		defaultId: 0,
+	});
+	return `${what} ${why}`;
+}
+
 // These act on "the" galopin: queued behind any switch, so none reaches a profile that is being left.
 serialize(
 	ops,
@@ -1286,6 +1319,7 @@ serialize(
 		"galopin:pair",
 		"galopin:use-app-browser",
 		"galopin:add-agents",
+		"galopin:install-engine",
 		"files:list",
 		"files:add",
 		"files:remove",
@@ -1341,7 +1375,7 @@ async function ensureIdentity(): Promise<void> {
 		const before = store;
 		for (const { id, info } of found) store = withIdentity(store, id, info);
 		if (store !== before) saveStore(app.getPath("userData"), store);
-		if (!galopin.running) galopin = makeGalopin(cur());
+		if (!galopin.busy) galopin = makeGalopin(cur());
 		await refreshProfile(guardDeps());
 		pushState();
 	});

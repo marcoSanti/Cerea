@@ -546,7 +546,8 @@ try {
 			agentsAllowed = true;
 		}
 
-		// 4e. a coding-agent pairing shows its engine and the coding tools
+		// 4e. a coding-agent pairing shows its engine and the coding tools; a goose that is not there
+		// is said so, and installed from the row
 		{
 			writeFileSync(
 				creds4,
@@ -561,12 +562,23 @@ try {
 			await app.ready;
 			await wait(1500);
 			await open(app);
-			const row = (await rows(app)).find((x) => x.text.startsWith("Coding agents"));
+			const agents = async () => (await rows(app)).find((x) => x.text.startsWith("Coding agents"));
+			let row = await agents();
+			assert.match(row.text, /goose is not installed/);
+			assert.equal(row.button, "Install goose");
+			await read(
+				app,
+				"[...document.querySelectorAll('#g-caps button')].find((b) => b.textContent === 'Install goose').click(); return 1"
+			);
+			for (let i = 0; i < 40 && !/On, with goose/.test(row.text); i++) {
+				await wait(250);
+				row = await agents();
+			}
 			assert.match(row.text, /On, with goose/);
 			assert.equal(row.button, null);
 			assert.equal(await read(app, "return document.getElementById('g-tools').hidden"), false);
 			await app.hook(`screenshot ${join(SHOTS, "this-computer-agents.png")}`, "SHOT");
-			step("a coding-agent pairing names its engine and shows the coding tools");
+			step("a missing engine is installed from its row; then the row names it and the tools show");
 			await app.stop();
 		}
 		assert.ok(existsSync(mcp4));

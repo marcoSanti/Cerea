@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	engineInstallArgs,
 	enrollArgs,
 	filesAddArgs,
 	filesListArgs,
@@ -14,6 +15,13 @@ import {
 
 describe("galopin command lines", () => {
 	const addr = "https://cerea.example.org/chat";
+	it("installs an engine without a profile's --creds", () => {
+		expect(withCreds(engineInstallArgs("vibe"), "/c/credentials.json")).toEqual([
+			"engine",
+			"install",
+			"vibe",
+		]);
+	});
 	it("passes no sign-in flag on Automatic, so galopin's own auto rule (device on GitLab) applies", () => {
 		for (const o of [
 			{ agent: true },

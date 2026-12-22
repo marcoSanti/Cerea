@@ -50,6 +50,16 @@ if (cmd === "run") {
 		);
 	});
 	setTimeout(() => process.exit(1), 60000);
+} else if (cmd === "engine") {
+	// galopin engine install goose|vibe: nothing is downloaded, the engine appears beside this file
+	const [, , , , engine] = process.argv;
+	const file =
+		engine === "vibe"
+			? join(dirname(process.argv[1]), "galopin-vibe", "venv", "bin", "python")
+			: join(dirname(process.argv[1]), "galopin-goose", "goose");
+	mkdirSync(dirname(file), { recursive: true });
+	writeFileSync(file, "");
+	process.exit(0);
 } else if (cmd === "browser" && process.env.FAKE_GALOPIN_BROWSER_OK === "1") {
 	process.exit(0);
 } else if (cmd !== "files") {

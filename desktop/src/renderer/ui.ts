@@ -263,7 +263,10 @@ function log(line: string) {
 	logLines = [...logLines.slice(-499), line];
 	// While pairing or signing in, galopin's own words (a link to open, a code to type) are the news.
 	if (
-		(busy === "pair" || busy === "sign in" || busy === "add coding agents") &&
+		(busy === "pair" ||
+			busy === "sign in" ||
+			busy === "add coding agents" ||
+			busy === "install engine") &&
 		!line.startsWith("$")
 	)
 		$("g-detail").textContent = line;
@@ -367,6 +370,10 @@ function capRow(r: CapRow): HTMLLIElement {
 	return li;
 }
 
+/** The paired engine as the user reads it ("Vibe", not "vibe"). */
+const engineLabel = (i: GalopinInfo) =>
+	i.tools.find((t) => t.tool === i.engine)?.label ?? (i.engine || "opencode");
+
 /** The capability rows, one per thing this computer can give the server, from facts the main process reads. */
 function capabilityRows(i: GalopinInfo, files: FilesResult | undefined): CapRow[] {
 	const rows: CapRow[] = [];
@@ -383,11 +390,23 @@ function capabilityRows(i: GalopinInfo, files: FilesResult | undefined): CapRow[
 		},
 	});
 	if (i.mode === "agent") {
-		const engine = i.engine || "opencode";
+		const label = engineLabel(i);
 		rows.push({
-			on: true,
+			on: i.engineInstalled,
 			title: "Coding agents",
-			text: `On, with ${engine}.`,
+			text: i.engineInstalled
+				? `On, with ${label}.`
+				: i.preparing
+					? `Installing ${label}…`
+					: `${label} is not installed, so coding agents cannot start.`,
+			...(i.engineInstalled || i.preparing
+				? {}
+				: {
+						action: {
+							label: `Install ${label}`,
+							run: () => void run("install engine", call("galopin:install-engine")),
+						},
+					}),
 			note:
 				i.confirmation === "pending"
 					? "Waiting for confirmation in Agents."
@@ -553,6 +572,11 @@ function renderGalopin() {
 		detail.textContent = `This computer's sign-in to ${i.serverName} ended. Sign in again to carry on; nothing else changes.`;
 		primary.textContent = "Sign in again";
 		action = () => void run("sign in", call("galopin:signin"));
+	} else if (i.preparing && !i.running) {
+		headline.textContent = `Connecting to ${i.serverName}`;
+		detail.textContent = `${profileLine}Getting ${engineLabel(i)} ready. The first time can take a few minutes.`;
+		primary.textContent = "Stop";
+		action = () => void run("stop", call("galopin:stop"));
 	} else if (i.running) {
 		tone = "ok";
 		headline.textContent = `Connected to ${i.serverName}`;
