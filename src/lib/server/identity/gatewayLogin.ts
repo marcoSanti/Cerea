@@ -133,6 +133,31 @@ async function carriedKeys(
 	return { personKeyPending: true, personKeyFormer: [...former] };
 }
 
+/**
+ * Takes an account over for a new gateway id, only if it still has the id that was read: two logins
+ * adopting at once would otherwise overwrite one another, and the earlier id would be lost. False
+ * when the account changed (or another took the gateway id), for the caller to look again.
+ */
+async function adopt(adopted: User, changes: Partial<User>): Promise<boolean> {
+	try {
+		const written = await collections.users.updateOne(
+			{
+				_id: adopted._id,
+				mergedInto: { $exists: false },
+				gatewayUserId: adopted.gatewayUserId ?? { $exists: false },
+			},
+			{ $set: changes }
+		);
+		return written.matchedCount === 1;
+	} catch (err) {
+		if ((err as { code?: number }).code === 11000) return false;
+		throw err;
+	}
+}
+
+/** Times a login looks again after another one changed the account it was adopting. */
+const LOGIN_ATTEMPTS = 3;
+
 export async function resolveGatewayLogin(
 	accessToken: string | undefined,
 	options?: GatewayIdentityOptions
@@ -143,6 +168,22 @@ export async function resolveGatewayLogin(
 			"The service is not available right now. Try again in a minute."
 		);
 	}
+	// The gateway is asked again on each attempt: what changed the account may be a newer merge.
+	for (let attempt = 0; attempt < LOGIN_ATTEMPTS; attempt++) {
+		const resolution = await resolveOnce(accessToken, options);
+		if (resolution) return resolution;
+	}
+	throw new GatewayLoginError(
+		503,
+		"The service is not available right now. Try again in a minute."
+	);
+}
+
+/** One pass of `resolveGatewayLogin`; null when the account it was adopting changed meanwhile. */
+async function resolveOnce(
+	accessToken: string,
+	options?: GatewayIdentityOptions
+): Promise<GatewayLoginResolution | null> {
 	const result = await announce(accessToken, gatewayOptions(options));
 	if (!result.ok) {
 		if (result.refused) {
@@ -165,7 +206,7 @@ export async function resolveGatewayLogin(
 	if (!target && strays.length === 1) {
 		const adopted = strays[0];
 		const changes = { gatewayUserId: info.id, ...(await carriedKeys(adopted, info.id)) };
-		await collections.users.updateOne({ _id: adopted._id }, { $set: changes });
+		if (!(await adopt(adopted, changes))) return null;
 		target = { ...adopted, ...changes };
 		strays = [];
 	}

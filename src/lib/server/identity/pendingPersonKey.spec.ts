@@ -292,6 +292,28 @@ describe("adopting an account under a new gateway id", () => {
 		expect((await record(user._id))?.personKeyFormer).toBeUndefined();
 	});
 
+	it("loses no id when two logins adopt the account at once", async () => {
+		const user = await seedUser({ gatewayUserId: "gw-old" });
+		const coll = dbm.collections.users;
+		const real = coll.updateOne.bind(coll);
+		// The other login (a first merge) lands after this one read the account and before it writes.
+		const spy = vi.spyOn(coll, "updateOne").mockImplementationOnce((async (
+			...args: Parameters<typeof real>
+		) => {
+			await login("gw-new", ["gw-old"]);
+			return real(...args);
+		}) as never);
+
+		const resolved = await login("gw-third", ["gw-old", "gw-new"]);
+		spy.mockRestore();
+
+		expect(resolved.user?._id).toEqual(user._id);
+		const after = await record(user._id);
+		expect(after?.gatewayUserId).toBe("gw-third");
+		expect(after?.personKeyFormer?.sort()).toEqual(["gw-new", "gw-old"]);
+		expect(await dbm.collections.users.countDocuments({})).toBe(1);
+	});
+
 	it("starts over when a second adoption lands during the run", async () => {
 		const { user } = await seedOldRows();
 		await login("gw-new", ["gw-old"]);
