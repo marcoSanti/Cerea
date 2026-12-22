@@ -13,6 +13,7 @@ import type { User } from "#lib/types/User.ts";
 
 import { collections } from "#lib/server/database.ts";
 import {
+	hasOwnerKey,
 	ownerFilterValue,
 	ownerKeysFor,
 	ownerMatch,
@@ -396,19 +397,28 @@ export async function eraseFileRegistry(userId: OwnerKey): Promise<number> {
  * added in date order, the stray's row is dropped. Blobs follow (`mergeContentBlobs`).
  */
 export async function mergeFileRegistry(stray: OwnerKey, target: OwnerKey): Promise<number> {
+	// Every key either account's rows may carry (ADR 0161); one each while the re-key is off.
+	const write = await writeOwnerKey(target);
+	const targetKeys = await ownerKeysFor(target);
+	const strayKeys = (await ownerKeysFor(stray)).filter((k) => !hasOwnerKey(targetKeys, k));
 	// Blobs first: a row is never moved to an owner whose blob it names is still the stray's. A
 	// crash in between leaves rows naming blobs the target now holds, which the next run finishes.
-	await mergeContentBlobs(collections.blobStore, stray, target);
-	const rows = await collections.fileRegistry.find({ userId: stray }).toArray();
+	// A blob names its owner as a string, so an id and its hex are one owner there.
+	for (const from of new Set(strayKeys.map(String))) {
+		if (from !== String(write)) await mergeContentBlobs(collections.blobStore, from, write);
+	}
+	const rows = await collections.fileRegistry.find({ userId: ownerMatch(strayKeys) }).toArray();
+	const dropShares = async (owners: OwnerKey[], ids: ObjectId[], shas?: string[]) => {
+		for (const owner of owners) await deleteAgentShares(owner, ids, shas);
+	};
 	let moved = 0;
 	for (const row of rows) {
-		const mine = await collections.fileRegistry.findOne({
-			userId: target,
-			scopeKey: row.scopeKey,
-			path: row.path,
-		});
+		const at = { scopeKey: row.scopeKey, path: row.path };
+		const mine =
+			(await collections.fileRegistry.findOne({ userId: write, ...at })) ??
+			(await collections.fileRegistry.findOne({ userId: ownerMatch(targetKeys), ...at }));
 		if (!mine) {
-			await collections.fileRegistry.updateOne({ _id: row._id }, { $set: { userId: target } });
+			await collections.fileRegistry.updateOne({ _id: row._id }, { $set: { userId: write } });
 			moved += 1;
 			continue;
 		}
@@ -421,8 +431,8 @@ export async function mergeFileRegistry(stray: OwnerKey, target: OwnerKey): Prom
 		// The target's own versions the trim dropped take their links with them (a link points at a
 		// version that must exist), unless another kept version has the same main file.
 		const kept = new Set(versions.map((v) => v.sha256));
-		await deleteAgentShares(
-			target,
+		await dropShares(
+			targetKeys,
 			[mine._id],
 			merged
 				.slice(0, merged.length - versions.length)
@@ -432,8 +442,7 @@ export async function mergeFileRegistry(stray: OwnerKey, target: OwnerKey): Prom
 		// The folded entry's links point at a row that is gone: they stop working (their versions
 		// the target already holds would need a new link of their own).
 		// (Whichever of the two owns the link by now: the merge moves them in its own order.)
-		await deleteAgentShares(stray, [row._id]);
-		await deleteAgentShares(target, [row._id]);
+		await dropShares([...strayKeys, ...targetKeys], [row._id]);
 		moved += 1;
 	}
 	return moved;

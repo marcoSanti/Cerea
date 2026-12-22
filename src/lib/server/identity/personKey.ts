@@ -39,9 +39,38 @@ export const PERSON_KEY_MIGRATION_ENABLED = false;
 
 let enabledOverride: boolean | undefined;
 
-/** For specs only: switch the re-key on or off without editing the constant. `undefined` restores it. */
+/** The forced state of a whole test run, see `forcePersonKeyStateForTests`. */
+let forcedState: "running" | "done" | undefined;
+
+/** The switches below exist for Vitest: they refuse everywhere else, so no build can be switched. */
+function assertTestRun(): void {
+	if (import.meta.env.MODE !== "test") {
+		throw new Error("the person-key test switches work in a test run only");
+	}
+}
+
+/**
+ * For specs only: switch the re-key on or off without editing the constant. `undefined` restores it.
+ * A spec that calls this takes over from a forced state.
+ */
 export function setPersonKeyMigrationEnabledForTests(value: boolean | undefined): void {
+	assertTestRun();
 	enabledOverride = value;
+	forcedState = undefined;
+}
+
+/**
+ * For the forced test runs (`PERSON_KEY_FORCE`, `scripts/setups/personKeyForced.ts`): the re-key on,
+ * its window open (`running`) or closed (`done`), with no progress record and on any preset.
+ */
+export function forcePersonKeyStateForTests(state: "running" | "done" | undefined): void {
+	assertTestRun();
+	enabledOverride = state === undefined ? undefined : true;
+	forcedState = state;
+}
+
+export function forcedPersonKeyStateForTests(): "running" | "done" | undefined {
+	return forcedState;
 }
 
 export function personKeyMigrationEnabled(): boolean {
@@ -53,6 +82,7 @@ type KeyedUser = Pick<User, "_id" | "gatewayUserId" | "personKeyFormer">;
 /** Whether the re-key's progress record says it is not finished. False when it is not enabled, and without a gateway. */
 export async function personKeyWindowOpen(): Promise<boolean> {
 	if (!personKeyMigrationEnabled()) return false;
+	if (forcedState) return forcedState === "running";
 	// Loaded when used: `gatewayLogin.ts` imports this module (to pause its merges), and a static
 	// import back would make the two a cycle.
 	const { isGatewayPreset } = await import("./gatewayLogin");
@@ -195,10 +225,14 @@ export async function ownerFilterValue(owner: OwnerKey): Promise<OwnerKey | { $i
 /**
  * The key a write sets on a new or touched row of this owner: the person key once the re-key is
  * enabled and the user has one (a touched row is re-keyed by being written), else the owner as
- * given. A string owner is already a person key.
+ * given. A string owner is already a person key, unless it is the hex of the id of a user who has a
+ * gateway id (a run grant, a blob's owner), which is mapped too.
  */
 export async function writeOwnerKey(owner: OwnerKey): Promise<OwnerKey> {
-	if (typeof owner === "string") return owner;
+	if (typeof owner === "string") {
+		if (!/^[0-9a-f]{24}$/.test(owner)) return owner;
+		return (await windowWriteKeyForUserId(new ObjectId(owner))) ?? owner;
+	}
 	return (await windowWriteKeyForUserId(owner)) ?? owner;
 }
 

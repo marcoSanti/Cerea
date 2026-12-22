@@ -113,11 +113,61 @@ export interface OwnerWriteGuard {
 	restore(): void;
 }
 
-export function installOwnerWriteGuard(): OwnerWriteGuard {
+export function installOwnerWriteGuard(
+	options: {
+		/** Writes are only looked at while this says so (a spec may switch the re-key off). */
+		active?: () => boolean;
+		/** Given each document a spec or helper inserts, before it is written. */
+		onSeed?: (name: string, docs: Document[], db: import("mongodb").Db) => Promise<void>;
+		/** Given each filter a spec or helper reads, updates or deletes by; returns the one to use. */
+		onSpecFilter?: (name: string, fields: ReadonlySet<string>, filter: unknown) => unknown;
+		/** Which of the two keys a row takes when a spec upserts by a filter that was widened to both. */
+		upsertTakes?: "userId" | "personKey";
+	} = {}
+): OwnerWriteGuard {
 	const violations = new Set<string>();
 	const seen = new Set<string>();
 	const proto = Collection.prototype as unknown as Record<string, (...a: unknown[]) => unknown>;
 	const originals = new Map<string, (...a: unknown[]) => unknown>();
+
+	const FILTERED = [
+		"find",
+		"findOne",
+		"countDocuments",
+		"deleteOne",
+		"deleteMany",
+		"updateOne",
+		"updateMany",
+		"findOneAndUpdate",
+		"findOneAndDelete",
+	];
+	const specFilters = (method: string) => {
+		const original = proto[method];
+		if (!originals.has(method)) originals.set(method, original);
+		proto[method] = function (this: Collection, ...args: unknown[]) {
+			const fields = PLANNED.get(this.collectionName);
+			if (fields && args[0] && (!options.active || options.active())) {
+				const from = caller();
+				if (from && SEEDING.test(from)) {
+					const before = args[0] as Document;
+					const after = options.onSpecFilter?.(this.collectionName, fields, before) as Document;
+					args[0] = after;
+					// An upsert whose filter is a `$in` does not give the new row its owner.
+					if ((args[2] as { upsert?: boolean } | undefined)?.upsert && after) {
+						const owners: Document = {};
+						for (const field of fields) {
+							if (before[field] === after[field]) continue;
+							const [id, key] = (after[field] as { $in: unknown[] }).$in;
+							owners[field] = options.upsertTakes === "personKey" ? key : id;
+						}
+						const update = args[1] as Document;
+						args[1] = { ...update, $setOnInsert: { ...update.$setOnInsert, ...owners } };
+					}
+				}
+			}
+			return original.apply(this, args);
+		};
+	};
 
 	for (const method of METHODS) {
 		const original = proto[method];
@@ -125,11 +175,22 @@ export function installOwnerWriteGuard(): OwnerWriteGuard {
 		proto[method] = function (this: Collection, ...args: unknown[]) {
 			const name = this.collectionName;
 			const fields = name.endsWith(".files") ? FILE_FIELDS : PLANNED.get(name);
-			const from = fields ? caller() : undefined;
-			if (!fields || (from && SEEDING.test(from))) return original.apply(this, args);
+			if (options.active && !options.active()) return original.apply(this, args);
+			const inserting = method === "insertOne" || method === "insertMany";
+			const seeds = options.onSeed && inserting && (fields || name === "users");
+			const from = fields || seeds ? caller() : undefined;
+			const db = (this as unknown as { s: { db: import("mongodb").Db } }).s.db;
+			if (from && SEEDING.test(from)) {
+				if (!seeds) return original.apply(this, args);
+				const docs = (method === "insertOne" ? [args[0]] : args[0]) as Document[];
+				return (async () => {
+					await options.onSeed?.(name, docs, db);
+					return original.apply(this, args);
+				})();
+			}
+			if (!fields) return original.apply(this, args);
 			// Read now: the driver adds `_id` to what it inserts, and callers reuse their objects.
 			const writes = [...fields].flatMap((field) => writesOf(method, args, field));
-			const db = (this as unknown as { s: { db: import("mongodb").Db } }).s.db;
 			return (async () => {
 				const result = await original.apply(this, args);
 				for (const { field, value } of writes) {
@@ -148,6 +209,8 @@ export function installOwnerWriteGuard(): OwnerWriteGuard {
 			})();
 		};
 	}
+
+	if (options.onSpecFilter) FILTERED.forEach(specFilters);
 
 	return {
 		violations,

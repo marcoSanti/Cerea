@@ -8,8 +8,8 @@ code does and what the upgrade needs; the reasons are in the ADR.
 The migration and its window machinery are built and tested, and **switched off in code**:
 `PERSON_KEY_MIGRATION_ENABLED` in `src/lib/server/identity/personKey.ts` is `false`. The application
 is **retyped** (ADR 0161 step 1): the collections of `personKeyPlan.ts` are read under both keys and
-written under the write key. What to deal with before the constant is flipped is under "Not done
-yet". With the constant false the runner entry returns at once, the window never opens, merges are
+written under the write key. Turning it on is "Operating the upgrade"; what is left out is under "Not
+done yet". With the constant false the runner entry returns at once, the window never opens, merges are
 not paused, and `ownerKeysFor` answers the owner as given (an `ObjectId` alone). Specs flip it with
 `setPersonKeyMigrationEnabledForTests`.
 
@@ -104,7 +104,7 @@ targets a merge does not move.
 - **One migration** (`migrations/routines/rekeyPersonKey.ts`, registered last, `runEveryTime`)
   runs `runPersonKeyMigration` (`identity/rekeyPersonKey.ts`). It keeps its own progress record,
   the `personKeyMigration` collection, document `person-key-v1`: state `running` / `done` /
-  `failed`, and per target (`<collection>:<field>`) the last finished row `_id` and counts. The
+  `incomplete` / `failed`, and per target (`<collection>:<field>`) the last finished row `_id` and counts. The
   runner never retries a migration with a `migrationResults` row, so this one decides for itself,
   from the record, whether anything is left. A failure throws, the runner logs it, the next start
   resumes after the last finished batch.
@@ -127,8 +127,18 @@ targets a merge does not move.
 - **Users it cannot map** (a gateway preset and no `gatewayUserId` yet) are flagged
   `users.personKeyPending`, counted in `pendingUsers`, and re-keyed one at a time by `rekeyUser`
   at their next gateway login (`routes/login/callback/updateUser.ts`), under a per-user lock. Users
-  with `mergedInto` are skipped. A flagged user may already have a gateway id (their per-user run
+  with `mergedInto` are skipped by the rewrite (see the next item). A flagged user may already have a gateway id (their per-user run
   failed, or has not run): reads match it as well as the old keys, since new rows take it.
+- **A merge that stopped midway** (`mergeState: "moving"`) is finished by the migration, after the
+  rewrite, so that the target's rows already hold the person key when the stray's meet them. A chain
+  is followed to the account that survives. A stray with no surviving target fails the run before
+  any merge moves; the operator decides what its rows are.
+- **It counts what is left.** After the rewrite, the rows of mapped users still under an `ObjectId`
+  are counted per target (`countUnmigrated`). Targets with rows left are run again, up to three
+  passes. If rows are still left the record is `incomplete`, with `leftovers` (counts per target, no
+  ids), the window stays open and the next start tries again. A record that says `done` is counted
+  again at each start and reopened if a row is found. The per-user run does the same and keeps
+  `personKeyPending` while rows are left.
 - **An account adopted under a new gateway id** (a login whose gateway id was merged into another
   and that has no account under the new one, `resolveGatewayLogin`) records the old id in
   `users.personKeyFormer` and is flagged `personKeyPending`. Reads, erasure and the orphan sweeps
@@ -142,26 +152,70 @@ targets a merge does not move.
   new-key row when both exist, treats a revoked row under either key as revoked, and never inserts a
   second row.
 
-## Upgrade note (for the release that flips the constant)
+## Operating the upgrade
 
-1. **Back up Mongo first.** `cerea-backup now` where the backup sidecar runs (`kit/tools/backup`),
-   `mongodump` otherwise. Nothing in the migration checks that a backup exists. Rollback is
-   restoring the backup and the previous image: the migration is forward only.
-2. The first start with the new version runs the migration at boot while the chat serves. A hello
-   that races the rewrite of its row retries, and after four attempts closes with 1013 ("try
-   again"); galopin reconnects.
-3. Duration: not measured yet. Measure per million rows on a copy of the owner's data before the
-   live upgrade, and write it here.
-4. After it: `db.personKeyMigration.findOne()` says `done` and `pendingUsers`;
-   `db.users.countDocuments({personKeyPending: true})` is how many accounts still wait for their
-   next login.
-5. **No rolling upgrade: stop all replicas before the release that turns the migration on.** A
-   replica of the previous version keeps writing `ObjectId` owners and knows nothing of the window,
-   the flag or the sweep's pause, and a mixed fleet can create rows the re-key then misses.
+For the release that sets `PERSON_KEY_MIGRATION_ENABLED` to `true`. On a deployment without a
+gateway nothing is rewritten.
+
+**Before**
+
+1. **Back up Mongo, files included** (they are GridFS): `cerea-backup now` where the backup sidecar
+   runs (`kit/tools/backup`), `mongodump` otherwise. Nothing checks that a backup exists. Check that
+   it restores.
+2. Look for unfinished merges whose target is gone, which fail the run:
+   `db.users.find({ mergeState: "moving" }, { mergedInto: 1 })`, then check each `mergedInto` exists.
+3. **Stop all replicas.** No rolling upgrade: the previous version keeps writing `ObjectId` owners
+   and knows nothing of the window.
+
+**During.** Start the new version. The migration runs at boot while the chat serves; reads match
+both keys, account merges are paused, and the orphan sweep leaves blobs alone. A machine's hello
+that races the rewrite closes with 1013 and galopin reconnects. The log has
+`person_key_rekey_started`, one `person_key_rekey_target_done` per target, then
+`person_key_rekey_done` or `person_key_rekey_incomplete`. Stopping the process is safe: the next
+start resumes.
+
+**After: is it finished?**
+
+```js
+db.personKeyMigration.findOne(
+	{ _id: "person-key-v1" },
+	{ state: 1, leftovers: 1, pendingUsers: 1, error: 1 }
+);
+db.users.countDocuments({ personKeyPending: true });
+```
+
+Finished is `state: "done"`. Pending users are accounts with no gateway id yet; each is re-keyed at
+its next sign-in, so a non-zero count is expected and does not keep the window open.
+
+**When it is not `done`.** The chat keeps working in the window, and rows under either key stay
+visible. Do not downgrade.
+
+- `incomplete`: `leftovers` says which `collection:field` still has rows. Restart once. If the same
+  counts come back, something is still writing `ObjectId`s: check that no replica of the previous
+  version is running, then treat it as a bug.
+- `failed`: `error` and the log say why. Fix the cause (disk space, a merge with no target, a
+  duplicate key on a collection with no collision rule) and restart; it resumes.
+- `running` with no process working on it: it was stopped. Restart.
+
+**Rollback.** Forward only. Once the migration has started, the previous version does not work
+against the database: it looks rows up by `ObjectId` and would not see the rewritten ones. To go
+back, stop all replicas, restore the backup and start the previous image; what was written after the
+backup is lost.
+
+**Duration.** The rehearsal (200,000 rows of 200 users, on a 4-core development machine with a
+throwaway local Mongo) took about 14 seconds in two runs, one stopped halfway and one resuming;
+counting what is left, which each later start repeats, took 0.1 second. These are synthetic rows.
+Time it on a copy of the real data before the live upgrade.
+
+### Testing it
+
+- `PERSON_KEY_FORCE=running npx vitest run --project=server src/lib/server src/routes`, and `=done`:
+  the server specs with the re-key forced on (`scripts/setups/personKeyForced.ts`). The switches
+  refuse outside a test run.
+- `PERSON_KEY_REHEARSAL=1 npx vitest run --project=server src/lib/server/identity/rekeyRehearsal`:
+  a seeded database, a crash halfway, a resume and a second run.
 
 ## Not done yet (ADR 0161 steps 1 and 5, decision 2)
-
-**Do not flip `PERSON_KEY_MIGRATION_ENABLED` before the items below are dealt with.**
 
 - A link's public view and the conversation-side share code still resolve the owner as a Cerea user
   id (`userIdOfOwner`: the gateway outcome caches are keyed by it). The orphan sweeps were searched
@@ -169,16 +223,15 @@ targets a merge does not move.
   uses `existingOwnerKeys`. A new one must use it too.
 - **Rows under both keys for one unique key.** A write prefers the row under the write key and
   folds or retries on E11000; the old-key row is left for the migration's collision rule.
-- A merge does not move `codeRelayTickets.approvedBy` or
-  `knowledgeDocuments.assistantAdded.userId` (attribution only; nothing reads who). The owner stored
-  inside an elicitation's `pending` is not in the plan: it is the account id a resume acts as.
-- `personAliases` and turning `mergeChatUsers` into alias writing (the merge still moves rows
-  between `ObjectId`s, and `mergeFileRegistry` takes the stray and the target as given). The retyped
-  entries' merges match the stray under both keys and move rows to the target's write key, but
-  detect a collision only on that key: a target row left under its other key is folded by the
-  re-key, not by the merge.
-- Mid-merge strays (`mergedInto` with `mergeState: "moving"`) are skipped by the migration; a merge
-  resumed after it would use `ObjectId`s against rows keyed by string.
+- A merge does not move the follows-conversation `userId` fields (`mcpElicitations`,
+  `subAgentRuns`, `liveDocuments` and the like), `codeRelayTickets.approvedBy` or
+  `knowledgeDocuments.assistantAdded.userId`, as before the re-key. The owner stored inside an
+  elicitation's `pending` is not in the plan: it is the account id a resume acts as.
+- **`personAliases`** (decision 2) is not built, and `mergeChatUsers` still moves rows rather than
+  writing an alias. It is not needed to turn the migration on: every merge entry matches the stray
+  under both keys and moves its rows to the target's write key. It can follow (step 5). Until then a
+  row the target holds under its old key only, during the window, is folded by the re-key and not by
+  the merge (merges from a login are paused then anyway).
 - Removing the dual-key reads once `personKeyPending` is zero (ADR 0161 step 5).
 - **File registry and transfer, what stays true of the window** (the retype itself is done):
   - `sweepTransfer` skips its blob phases while the re-key's window is open (it cannot match a blob

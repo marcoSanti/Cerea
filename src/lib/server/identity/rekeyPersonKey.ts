@@ -22,8 +22,13 @@
  *
  * Users the run cannot map (a gateway preset, and no `gatewayUserId` yet) are flagged
  * `personKeyPending` and re-keyed one at a time at their next login (`rekeyUser`). Users merged into
- * another account (`mergedInto`) are skipped: their rows were handed to the target or will be by the
- * merge that is paused for the duration.
+ * another account (`mergedInto`) are skipped by the rewrite; a merge that stopped midway is finished
+ * after it, so that the target's rows already hold the person key when the stray's meet them.
+ *
+ * **It is done when it can show it is.** After the rewrite the rows of mapped users still under the
+ * old key are counted, per target. While any is left the record is not `done`: reads go on matching
+ * both keys and the next start runs those targets again. A record that says `done` is checked the
+ * same way at each start and reopened if a row is found.
  *
  * Without a gateway nothing is rewritten: the record is written as done.
  */
@@ -55,6 +60,8 @@ export interface RekeyOptions {
 	afterBatch?: (target: RekeyTarget, progress: PersonKeyTargetProgress) => void | Promise<void>;
 	/** Called between the fold of a colliding registry entry and the delete of the old row; a spec writes from it. */
 	beforeFoldDelete?: () => void | Promise<void>;
+	/** Called after a pass over the targets, before what is left is counted; a spec leaves a row behind from it. */
+	beforeCount?: () => void | Promise<void>;
 }
 
 /** Old key (hex of a user's `_id`) → person key. */
@@ -565,14 +572,132 @@ async function unflagMapped(map: KeyMap): Promise<void> {
 	}
 }
 
-/** The migration. Returns once the record says "done", or throws after recording "failed"; call it again to resume. */
+/**
+ * How many rows of a target still hold one of these old keys: `oids` in the fields that hold an
+ * `ObjectId`, `hexes` in those that hold a string.
+ */
+async function countUnder(
+	t: RekeyTarget,
+	oids: (ObjectId | string)[],
+	hexes: string[]
+): Promise<number> {
+	const store = collections.blobStore;
+	let count = 0;
+	for (let i = 0; i < hexes.length; i += 1000) {
+		const ids = oids.slice(i, i + 1000);
+		const strings = hexes.slice(i, i + 1000);
+		if (t.cas) {
+			for (const field of [
+				"metadata.cas.owner",
+				"metadata.casPending",
+				"metadata.casDeleting.owner",
+			]) {
+				count += await store.count(CAS_BUCKET, { [field]: { $in: strings } });
+			}
+		} else if (t.blob) {
+			count += await store.count("files", { "metadata.owner": { $in: strings } });
+		} else {
+			const field = t.idKeyed ? "_id" : t.field;
+			const values = t.type === "objectId" ? ids : strings;
+			count += await (
+				await rawCollection(t.collection)
+			).countDocuments({ [field]: { $in: values } } as Document);
+		}
+	}
+	return count;
+}
+
+/** The targets that still hold rows of a mapped user under the old key, with how many. */
+export async function countUnmigrated(map?: KeyMap): Promise<Record<string, number>> {
+	const users = map ?? (await loadUsers()).map;
+	const hexes = [...users.keys()];
+	const oids = hexes.map((hex) => new ObjectId(hex));
+	const left: Record<string, number> = {};
+	for (const t of personKeyTargets()) {
+		const count = await countUnder(t, oids, hexes);
+		if (count > 0) left[t.id] = count;
+	}
+	return left;
+}
+
+/** Makes these targets run again from their start. The counts of what they rewrote are kept. */
+async function reopenTargets(ids: string[]): Promise<void> {
+	const record = await collections.personKeyMigration.findOne({ _id: PERSON_KEY_MIGRATION_ID });
+	for (const id of ids) {
+		const saved = record?.targets?.[id];
+		if (!saved) continue;
+		await saveTarget(id, {
+			state: "pending",
+			rewritten: saved.rewritten,
+			merged: saved.merged,
+			...(saved.dropped === undefined ? {} : { dropped: saved.dropped }),
+			left: 0,
+		});
+	}
+}
+
+/**
+ * Finishes the merges that stopped midway (`mergeState: "moving"`), which the rewrite skips. A merge
+ * is safe to run again (`mergeChatUsers`). A stray whose target account is gone cannot be finished:
+ * that fails the run, for the operator to decide what the rows are.
+ */
+async function resumeMerges(): Promise<number> {
+	const moving = await collections.users
+		.find({ mergeState: "moving", mergedInto: { $exists: true } })
+		.project<Pick<User, "_id" | "mergedInto">>({ mergedInto: 1 })
+		.toArray();
+	if (moving.length === 0) return 0;
+	const { mergeChatUsers } = await import("./mergeChatUsers");
+	const into = new Map(moving.map((u) => [u._id.toHexString(), u.mergedInto as ObjectId]));
+	// Every target is resolved before anything moves: a merge deletes its stray's account.
+	const merges: { stray: ObjectId; target: ObjectId }[] = [];
+	for (const { _id, mergedInto } of moving) {
+		// A target that was itself being merged away: follow to the account that survives.
+		const seen = new Set([_id.toHexString()]);
+		let target = mergedInto as ObjectId;
+		for (let next = into.get(target.toHexString()); next; next = into.get(target.toHexString())) {
+			if (seen.has(target.toHexString())) break;
+			seen.add(target.toHexString());
+			target = next;
+		}
+		if (
+			into.has(target.toHexString()) ||
+			!(await collections.users.findOne({ _id: target }, { projection: { _id: 1 } }))
+		) {
+			throw new Error(
+				"person key: an unfinished merge has no surviving target account (users with `mergeState`)"
+			);
+		}
+		merges.push({ stray: _id, target });
+	}
+	for (const { stray, target } of merges) await mergeChatUsers(stray, target);
+	return merges.length;
+}
+
+/** Passes over the targets in one run before what is left is reported. */
+const MAX_PASSES = 3;
+
+/**
+ * The migration. Returns once the record says "done", or "incomplete" when rows of mapped users are
+ * still under the old key, or throws after recording "failed"; call it again to resume.
+ */
 export async function runPersonKeyMigration(
 	options: RekeyOptions = {}
 ): Promise<PersonKeyMigration> {
 	const existing = await collections.personKeyMigration.findOne({ _id: PERSON_KEY_MIGRATION_ID });
-	if (existing?.state === "done") return existing;
-
 	const mode = isGatewayPreset() ? "gateway" : "generic";
+	if (existing?.state === "done") {
+		if (existing.mode !== "gateway" || mode !== "gateway") return existing;
+		const found = await countUnmigrated();
+		if (Object.keys(found).length === 0) return existing;
+		logger.warn({ left: found }, "person_key_rekey_reopened");
+		// The window opens first: reads match both keys before anything else happens.
+		await collections.personKeyMigration.updateOne(
+			{ _id: PERSON_KEY_MIGRATION_ID },
+			{ $set: { state: "running", updatedAt: new Date() }, $unset: { finishedAt: "" } }
+		);
+		await reopenTargets(Object.keys(found));
+	}
 	const now = new Date();
 	if (mode === "generic") {
 		await collections.personKeyMigration.updateOne(
@@ -604,36 +729,55 @@ export async function runPersonKeyMigration(
 		await flagPending(pending);
 		await collections.personKeyMigration.updateOne(
 			{ _id: PERSON_KEY_MIGRATION_ID },
-			{ $set: { pendingUsers: pending.length } }
+			{ $set: { pendingUsers: pending.length }, $unset: { leftovers: "" } }
 		);
 		logger.info(
-			{ mapped: map.size, pending: pending.length, merged: skipped },
+			{ mapped: map.size, pending: pending.length, merging: skipped },
 			"person_key_rekey_started"
 		);
-		for (const t of personKeyTargets()) {
-			const record = await collections.personKeyMigration.findOne({ _id: PERSON_KEY_MIGRATION_ID });
-			const saved = record?.targets?.[t.id];
-			if (saved?.state === "done") continue;
-			const progress = saved ? { ...saved } : freshProgress();
-			const finished = await rekeyTarget(t, map, progress, options);
-			await saveTarget(t.id, finished);
-			logger.info(
-				{
-					target: t.id,
-					rewritten: finished.rewritten,
-					merged: finished.merged,
-					left: finished.left,
-				},
-				"person_key_rekey_target_done"
-			);
+		let left: Record<string, number> = {};
+		for (let pass = 1; pass <= MAX_PASSES; pass++) {
+			for (const t of personKeyTargets()) {
+				const record = await collections.personKeyMigration.findOne({
+					_id: PERSON_KEY_MIGRATION_ID,
+				});
+				const saved = record?.targets?.[t.id];
+				if (saved?.state === "done") continue;
+				const progress = saved ? { ...saved } : freshProgress();
+				const finished = await rekeyTarget(t, map, progress, options);
+				await saveTarget(t.id, finished);
+				logger.info(
+					{
+						target: t.id,
+						rewritten: finished.rewritten,
+						merged: finished.merged,
+						left: finished.left,
+					},
+					"person_key_rekey_target_done"
+				);
+			}
+			const resumed = await resumeMerges();
+			if (resumed > 0) logger.info({ resumed }, "person_key_rekey_merges_finished");
+			await options.beforeCount?.();
+			left = await countUnmigrated(map);
+			if (Object.keys(left).length === 0) break;
+			await reopenTargets(Object.keys(left));
 		}
 		await unflagMapped(map);
-		const finishedAt = new Date();
-		await collections.personKeyMigration.updateOne(
-			{ _id: PERSON_KEY_MIGRATION_ID },
-			{ $set: { state: "done", updatedAt: finishedAt, finishedAt } }
-		);
-		logger.info({ pending: pending.length }, "person_key_rekey_done");
+		if (Object.keys(left).length > 0) {
+			await collections.personKeyMigration.updateOne(
+				{ _id: PERSON_KEY_MIGRATION_ID },
+				{ $set: { state: "incomplete", leftovers: left, updatedAt: new Date() } }
+			);
+			logger.warn({ left }, "person_key_rekey_incomplete");
+		} else {
+			const finishedAt = new Date();
+			await collections.personKeyMigration.updateOne(
+				{ _id: PERSON_KEY_MIGRATION_ID },
+				{ $set: { state: "done", updatedAt: finishedAt, finishedAt } }
+			);
+			logger.info({ pending: pending.length }, "person_key_rekey_done");
+		}
 	} catch (err) {
 		await collections.personKeyMigration
 			.updateOne(
@@ -651,7 +795,8 @@ export async function runPersonKeyMigration(
 /**
  * Re-key one flagged user whose gateway id is now known (at their gateway login). The same rewrite,
  * scoped to that user's rows, under a per-user lock; clears the flag when every collection is done.
- * Returns false when another request holds the lock (the next login retries).
+ * Returns false when another request holds the lock, or when rows are still under an old key (the
+ * flag then stays, so reads go on matching it); the next login retries.
  */
 export async function rekeyUser(
 	user: Pick<User, "_id" | "gatewayUserId">,
@@ -676,6 +821,17 @@ export async function rekeyUser(
 			for (const t of personKeyTargets()) {
 				await rekeyTarget(t, map, freshProgress(), options, only);
 			}
+		}
+		await options.beforeCount?.();
+		const left: Record<string, number> = {};
+		for (const t of personKeyTargets()) {
+			let count = 0;
+			for (const only of olds) count += await countUnder(t, [only.oid], [only.hex]);
+			if (count > 0) left[t.id] = count;
+		}
+		if (Object.keys(left).length > 0) {
+			logger.warn({ left }, "person_key_rekey_user_incomplete");
+			return false;
 		}
 		await collections.users.updateOne(
 			{ _id: user._id },

@@ -192,45 +192,49 @@ describe("updateUser on a gateway preset", () => {
 		await collections.sessions.deleteMany({ userId });
 	});
 
-	it("leaves a flagged account's rows alone while the re-key is switched off", async () => {
-		const gatewayUserId = `gw-pending-${new ObjectId().toString()}`;
-		const userId = new ObjectId();
-		await collections.users.insertOne({
-			_id: userId,
-			createdAt: new Date(),
-			updatedAt: new Date(),
-			name: "waiting",
-			hfUserId: "irrelevant-on-a-gateway-preset",
-			gatewayUserId,
-			personKeyPending: true,
-		} as never);
-		const conversationId = new ObjectId();
-		await collections.conversations.insertOne({
-			_id: conversationId,
-			userId,
-			title: "t",
-			messages: [],
-			model: "m",
-			createdAt: new Date(),
-			updatedAt: new Date(),
-		} as never);
-		resolveGatewayLogin.mockResolvedValueOnce({
-			user: await collections.users.findOne({ _id: userId }),
-			gatewayUserId,
-			pendingStrays: [],
-		});
+	// About the re-key switched off.
+	it.skipIf(process.env.PERSON_KEY_FORCE)(
+		"leaves a flagged account's rows alone while the re-key is switched off",
+		async () => {
+			const gatewayUserId = `gw-pending-${new ObjectId().toString()}`;
+			const userId = new ObjectId();
+			await collections.users.insertOne({
+				_id: userId,
+				createdAt: new Date(),
+				updatedAt: new Date(),
+				name: "waiting",
+				hfUserId: "irrelevant-on-a-gateway-preset",
+				gatewayUserId,
+				personKeyPending: true,
+			} as never);
+			const conversationId = new ObjectId();
+			await collections.conversations.insertOne({
+				_id: conversationId,
+				userId,
+				title: "t",
+				messages: [],
+				model: "m",
+				createdAt: new Date(),
+				updatedAt: new Date(),
+			} as never);
+			resolveGatewayLogin.mockResolvedValueOnce({
+				user: await collections.users.findOne({ _id: userId }),
+				gatewayUserId,
+				pendingStrays: [],
+			});
 
-		const locals = { sessionId: new ObjectId().toString() } as unknown as App.Locals;
-		await updateUser({ userData, token, locals, cookies: cookiesMock });
+			const locals = { sessionId: new ObjectId().toString() } as unknown as App.Locals;
+			await updateUser({ userData, token, locals, cookies: cookiesMock });
 
-		const row = await collections.conversations.findOne({ _id: conversationId });
-		expect(row?.userId as unknown).toEqual(userId);
-		expect((await collections.users.findOne({ _id: userId }))?.personKeyPending).toBe(true);
+			const row = await collections.conversations.findOne({ _id: conversationId });
+			expect(row?.userId as unknown).toEqual(userId);
+			expect((await collections.users.findOne({ _id: userId }))?.personKeyPending).toBe(true);
 
-		await collections.conversations.deleteMany({ _id: conversationId });
-		await collections.users.deleteOne({ _id: userId });
-		await collections.sessions.deleteMany({ userId });
-	});
+			await collections.conversations.deleteMany({ _id: conversationId });
+			await collections.users.deleteOne({ _id: userId });
+			await collections.sessions.deleteMany({ userId });
+		}
+	);
 
 	it("fails the login closed and never touches the database when the gateway refuses", async () => {
 		resolveGatewayLogin.mockRejectedValueOnce(
