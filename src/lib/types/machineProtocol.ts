@@ -522,6 +522,7 @@ export const MACHINE_CALL_OPS = [
 	"schedule.delete",
 	"connector.list",
 	"connector.call",
+	"tools.token",
 	"coord.list",
 	"coord.resolve",
 	"coord.read",
@@ -701,6 +702,9 @@ const machineCapabilitiesSchema = z.object({
 	sessionChanges: z.boolean().optional(),
 	/** The Auto map's `outside` class accepts the word `rules` (Secret rules, C175). */
 	secretRules: z.boolean().optional(),
+	/** galopin calls a session's Cerea connectors on the run's own MCP endpoint, with a token from
+	 * the `tools.token` call (§5, ADR 0166). Absent reads false: `connector.call`. */
+	runTools: z.boolean().optional(),
 });
 
 export const machineSchema = def(
@@ -1555,6 +1559,23 @@ export const callFrameSchema = def(
 	})
 );
 export type CallFrame = z.infer<typeof callFrameSchema>;
+
+/** `tools.token`'s `args` (§5): the session the token is for, the calling one. */
+export const toolsTokenArgsSchema = def(
+	"ToolsTokenArgs",
+	z.object({ sessionId: z.string().min(1).max(256) })
+);
+
+/** `tools.token`'s `result`: the bearer for `POST /api/v2/runs/<runId>/mcp` and how long it lasts. */
+export const toolsTokenResultSchema = def(
+	"ToolsTokenResult",
+	z.object({
+		token: z.string().min(1),
+		runId: z.string().min(1),
+		expiresInSeconds: z.number().int().positive(),
+	})
+);
+export type ToolsTokenResult = z.infer<typeof toolsTokenResultSchema>;
 
 /** C→M, answering a `call` by id. */
 export const callResFrameSchema = def(

@@ -33,6 +33,7 @@ import {
 } from "#lib/server/euroOffice/hook.ts";
 import { appConfig } from "#lib/server/appConfig.ts";
 
+import { handleRunTools, RUN_TOOL_ROUTE } from "#lib/server/runTools/hook.ts";
 import { handleTransfer, isTransferRoute } from "#lib/server/transfer/hook.ts";
 
 type HandleInput = Parameters<Handle>[0];
@@ -259,6 +260,9 @@ export async function handleRequest({ event, resolve }: HandleInput): Promise<Re
 			// The transfer endpoint (ADR 0152): a machine with a ticket, no session, before the wall.
 			if (isTransferRoute(event.route.id)) {
 				return handleTransfer(event, resolve);
+			}
+			if (event.route.id === RUN_TOOL_ROUTE) {
+				return handleRunTools(event, resolve);
 			}
 
 			function errorResponse(status: number, message: string) {
