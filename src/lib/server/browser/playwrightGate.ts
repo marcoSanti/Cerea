@@ -225,12 +225,31 @@ export function parseTabs(text: string, fromResult = false): TabInfo[] | undefin
 	return tabs;
 }
 
-/** The open dialog named in a result's "### Modal state" section. */
+const DIALOG_END = '"]: can be handled by';
+
+/**
+ * The open dialog named in a result's "### Modal state" section. Playwright prints the page's
+ * message as it is, quotes and line breaks included, so the message runs to the last
+ * `"]: can be handled by`. Undefined when it cannot be read whole: the ask then carries no message
+ * and "Allow again in this task" is not offered.
+ */
 export function parseDialog(text: string): { kind: string; message: string } | undefined {
-	const body = sectionBody(text, /^### Modal state\s*$/m);
-	if (body === undefined) return undefined;
-	const m = /\[\s*"?(\w+)"?\s+dialog with message\s+"((?:[^"\\]|\\.)*)"/.exec(body);
-	return m ? { kind: m[1], message: m[2].replace(/\\(.)/g, "$1") } : undefined;
+	const heading = /^### Modal state\s*$/m.exec(text);
+	if (!heading) return undefined;
+	const rest = text.slice(heading.index + heading[0].length);
+	const start = /^\s*- \[\s*"?(\w+)"?\s+dialog with message\s+"/m.exec(rest);
+	const nextSection = rest.search(/^### /m);
+	if (!start || (nextSection !== -1 && start.index > nextSection)) return undefined;
+	const after = rest.slice(start.index + start[0].length);
+	const end = after.lastIndexOf(DIALOG_END);
+	if (end === -1) return undefined;
+	// What follows must be the rest of that line, then nothing, another state or a section.
+	const tail = after.slice(end + DIALOG_END.length);
+	const line = tail.split("\n", 1)[0];
+	const next = tail.slice(line.length).trimStart();
+	if (!line.includes("browser_handle_dialog")) return undefined;
+	if (next && !next.startsWith("### ") && !next.startsWith("- [")) return undefined;
+	return { kind: start[1], message: after.slice(0, end) };
 }
 
 const ELEMENT_LINE =
@@ -424,23 +443,33 @@ export const FACTS_FUNCTION = `(el) => {
   const formAttr = (n) => (form && form.getAttribute ? form.getAttribute(n) : null);
   const base = document.baseURI;
   const host = (u) => { try { return new URL(u, base).host; } catch (e) { return ''; } };
+  const full = (u) => { try { const s = new URL(u, base).href; return s.length > 4096 ? '' : s; } catch (e) { return ''; } };
   const submitControl = form && form.querySelector('button:not([type]), button[type=submit], input[type=submit], input[type=image]');
   const textFields = form ? form.querySelectorAll('input:not([type]), input[type=text], input[type=search], input[type=email], input[type=url], input[type=tel], input[type=number], input[type=password]').length : 0;
   const isSubmit = !!form && ((tag === 'button' && (type === 'submit' || !attr('type'))) || (tag === 'input' && (type === 'submit' || type === 'image')));
-  const fm = String(attr('formmethod') || formAttr('method') || 'get').toLowerCase();
-  const fa = attr('formaction') || formAttr('action');
+  // What submits the form: the control itself, else (Enter in a field) the form's default button.
+  const submitter = isSubmit ? t : submitControl;
+  const subAttr = (n) => (submitter && submitter.getAttribute ? submitter.getAttribute(n) : null);
+  const stated = String(subAttr('formmethod') || formAttr('method') || '').trim().toLowerCase();
+  const fm = stated || 'get';
+  const fa = subAttr('formaction') || formAttr('action');
   const label = form ? (formAttr('aria-label') || formAttr('name') || formAttr('id') || '') : '';
   return {
     tag, type, role: String(attr('role') || '').slice(0, 40),
     form: !!form,
     method: fm === 'get' ? 'get' : 'post',
+    explicitGet: !!form && stated === 'get',
     actionHost: form ? host(fa || location.href) : '',
+    actionUrl: form ? full(fa || location.href) : '',
+    pageUrl: full(location.href),
+    top: typeof window !== 'undefined' && window.top === window,
     submits: isSubmit,
     formSubmit: form ? (!!submitControl || textFields === 1) : null,
     search: !!((t && t.closest && t.closest('[role=search]')) || type === 'search' || (form && fm === 'get' && textFields === 1)),
     editable: !!((el && el.isContentEditable) || (attr('role') === 'textbox' && tag !== 'input' && tag !== 'textarea')),
     download: !!(t && t.hasAttribute && t.hasAttribute('download')),
     href: tag === 'a' || attr('href') ? attr('href') : null,
+    hrefUrl: attr('href') ? full(attr('href')) : '',
     label: String(attr('aria-label') || '').slice(0, 200),
     text: String(tag === 'input' ? (['submit', 'button', 'reset', 'image'].includes(type) ? t.value : '') : (tag === 'textarea' || tag === 'select') ? '' : (t && t.innerText) || '').slice(0, 200),
     hint: String(attr('title') || attr('aria-description') || '').slice(0, 120),
@@ -455,7 +484,12 @@ const factsSchema = z
 		type: z.string().max(40).optional(),
 		form: z.boolean().optional(),
 		method: z.enum(["get", "post"]).optional(),
+		explicitGet: z.boolean().optional(),
 		actionHost: z.string().max(255).optional(),
+		actionUrl: z.string().max(4096).optional(),
+		pageUrl: z.string().max(4096).optional(),
+		top: z.boolean().optional(),
+		hrefUrl: z.string().max(4096).optional(),
 		submits: z.boolean().optional(),
 		formSubmit: z.boolean().nullish(),
 		search: z.boolean().optional(),
@@ -692,6 +726,11 @@ async function elementFor(
 		name,
 		...(facts.type ? { inputType: facts.type.slice(0, 32) } : {}),
 		...(facts.form ? { form: "form", formMethod: facts.method ?? "post" } : {}),
+		...(facts.form && facts.explicitGet ? { formExplicitGet: true as const } : {}),
+		...(facts.form && facts.actionUrl ? { formActionUrl: facts.actionUrl } : {}),
+		...(facts.pageUrl ? { documentUrl: facts.pageUrl } : {}),
+		...(facts.top !== undefined ? { topFrame: facts.top } : {}),
+		...(facts.hrefUrl ? { hrefUrl: facts.hrefUrl } : {}),
 		...(facts.submits ? { submits: true } : {}),
 		...(facts.formSubmit === false ? { formSubmit: false } : {}),
 		...(facts.form && facts.formSubmit === true ? { formSubmit: true } : {}),
@@ -728,6 +767,8 @@ export async function judgePlaywrightCall(
 		const judged = await planCall(state, deps, tool, args);
 		if ("allow" in judged) return judged;
 		const verdict = await settle(state, deps, tool, judged);
+		// The answer to the dialog is on its way: what the gate knew of it is spent.
+		if (verdict.allow && tool === "browser_handle_dialog") state.dialog = undefined;
 		if (!verdict.allow || !judged.stage) return verdict;
 		return judged.stage();
 	} catch (err) {
@@ -1076,6 +1117,16 @@ async function planFiles(
 	return { entries, names: fileNames(shown), from, stage };
 }
 
+/** A navigation to a port that is not the scheme's own: the card names it. */
+function portSite(url: string, base: string): { site?: string } {
+	try {
+		const target = new URL(url, base);
+		return target.port ? { site: target.host } : {};
+	} catch {
+		return {};
+	}
+}
+
 function navigateJudged(
 	state: PlaywrightState,
 	url: string,
@@ -1090,6 +1141,7 @@ function navigateJudged(
 		action,
 		ctx,
 		escape: true,
+		...portSite(url, ctx.currentUrl),
 	};
 }
 
@@ -1121,6 +1173,7 @@ function tabsJudged(
 				action: nav,
 				ctx,
 				escape: true,
+				...portSite(url, ctx.currentUrl),
 			};
 		}
 		case "close": {
@@ -1167,7 +1220,12 @@ async function elementActionJudged(
 		recheck: async () => {
 			const again = await elementFor(state, deps, target, element.described);
 			const ctx2 = baseCtx({ element: again });
-			return actionDigest(action, ctx2) === digest;
+			// The element's own page and where its form goes must not have changed either.
+			return (
+				actionDigest(action, ctx2) === digest &&
+				again.documentUrl === element.documentUrl &&
+				again.formActionUrl === element.formActionUrl
+			);
 		},
 	};
 }
@@ -1288,7 +1346,11 @@ export function observePlaywrightResult(
 	args: Record<string, unknown>,
 	result: { text: string; isError: boolean }
 ): void {
-	if (result.isError) return;
+	// A refused or failed call still says whether a dialog is open; nothing else is learned from it.
+	if (result.isError) {
+		state.dialog = parseDialog(result.text);
+		return;
+	}
 	const text = result.text;
 	const before = { pageUrl: state.pageUrl };
 
