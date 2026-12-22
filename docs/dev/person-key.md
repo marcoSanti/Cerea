@@ -191,7 +191,7 @@ backup sidecar, `backup`). Elsewhere use your own names for them.
 both keys, account merges are paused, and the orphan sweep leaves blobs alone. **A user whose
 accounts were merged may see only part of their data until it finishes.** A machine's hello that
 races the rewrite closes with 1013 and galopin reconnects. Stopping the process is safe: the next
-start waits for the old lock to expire (up to about three minutes) and resumes.
+start waits for the old lock to expire (three to four minutes) and resumes.
 
 The log (`docker compose logs chat | grep -E 'person_key|MIGRATIONS'`):
 
