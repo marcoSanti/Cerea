@@ -195,24 +195,24 @@ start waits for the old lock to expire (up to about three minutes) and resumes.
 
 The log (`docker compose logs chat | grep -E 'person_key|MIGRATIONS'`):
 
-| Line                                             | Meaning                                                                                                                                |
-| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `person_key_rekey_started`                       | The run began: accounts mapped, pending and mid-merge.                                                                                 |
-| `person_key_rekey_target_start`, `…_target_done` | One collection begins (with its row count) and ends.                                                                                   |
-| `person_key_rekey_done`                          | Finished.                                                                                                                              |
-| `person_key_rekey_incomplete`                    | Ended with rows left; the window stays open.                                                                                           |
-| `person_key_rekey_reopened`                      | A later start found rows under an old key and is running again.                                                                        |
-| `person_key_rekey_merges_finished`               | Unfinished account merges were completed.                                                                                              |
-| `person_key_rekey_merge_failed`                  | One merge raised an error; it is tried again at the next start.                                                                        |
-| `person_key_rekey_merge_without_target`          | Unfinished merges with no surviving account (`strays`).                                                                                |
-| `person_key_rekey_user_done`                     | One user's own run at sign-in finished.                                                                                                |
-| `person_key_rekey_user_incomplete`               | It left rows behind; it is retried at their next sign-in.                                                                              |
-| `person_key_rekey_user_failed`                   | It raised an error. The sign-in goes on; it is retried at the next one.                                                                |
-| `person_key_rekey_user_kept_changing`            | The account changed under every attempt; retried at the next sign-in.                                                                  |
-| `person_key_merge_paused`                        | A merge was held back because the window is open. It runs once it closes.                                                              |
-| `person_key_former_id_contested`                 | An account's former id is claimed by another account too (below). Once per account per process.                                        |
-| `gateway_login_account_kept_changing`            | A sign-in gave up because the account it was taking over changed under every attempt. The user sees "not available" and can try again. |
-| `[MIGRATIONS]  "Key per-user data…" failed!`     | The runner caught the error of a run; the next start resumes.                                                                          |
+| Line                                             | Meaning                                                                                                                                                                |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `person_key_rekey_started`                       | The run began: accounts mapped, pending and mid-merge.                                                                                                                 |
+| `person_key_rekey_target_start`, `…_target_done` | One collection begins (with its row count) and ends. `notMoved` counts rows whose owner is no account, such as the built-in skills; that is normal and not a leftover. |
+| `person_key_rekey_done`                          | Finished.                                                                                                                                                              |
+| `person_key_rekey_incomplete`                    | Ended with rows left; the window stays open.                                                                                                                           |
+| `person_key_rekey_reopened`                      | A later start found rows under an old key and is running again.                                                                                                        |
+| `person_key_rekey_merges_finished`               | Unfinished account merges were completed.                                                                                                                              |
+| `person_key_rekey_merge_failed`                  | One merge raised an error; it is tried again at the next start.                                                                                                        |
+| `person_key_rekey_merge_without_target`          | Unfinished merges with no surviving account (`strays`).                                                                                                                |
+| `person_key_rekey_user_done`                     | One user's own run at sign-in finished.                                                                                                                                |
+| `person_key_rekey_user_incomplete`               | It left rows behind; it is retried at their next sign-in.                                                                                                              |
+| `person_key_rekey_user_failed`                   | It raised an error. The sign-in goes on; it is retried at the next one.                                                                                                |
+| `person_key_rekey_user_kept_changing`            | The account changed under every attempt; retried at the next sign-in.                                                                                                  |
+| `person_key_merge_paused`                        | A merge was held back because the window is open. It runs once it closes.                                                                                              |
+| `person_key_former_id_contested`                 | An account's former id is claimed by another account too (below). Once per account per process.                                                                        |
+| `gateway_login_account_kept_changing`            | A sign-in gave up because the account it was taking over changed under every attempt. The user sees "not available" and can try again.                                 |
+| `[MIGRATIONS]  "Key per-user data…" failed!`     | The runner caught the error of a run; the next start resumes.                                                                                                          |
 
 **After: is it finished?** The log has `person_key_rekey_done`, and in the database:
 

@@ -799,7 +799,7 @@ export async function runPersonKeyMigration(
 						target: t.id,
 						rewritten: finished.rewritten,
 						merged: finished.merged,
-						left: finished.left,
+						notMoved: finished.left,
 					},
 					"person_key_rekey_target_done"
 				);
