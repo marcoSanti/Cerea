@@ -186,13 +186,20 @@ gateway) nothing is rewritten and the usual commands are enough.
 - **It takes about 25 minutes per 100,000 conversations** (longer for long ones). Until it ends, a
   user whose accounts were merged may see only part of their data, and account merges wait.
 
+Stop the chat and leave the rest running:
+
 ```sh
 cd cerea/kit
-docker compose stop chat                       # leave the rest running
-docker compose exec backup cerea-backup now    # with the restic sidecar
+docker compose stop chat
 ```
 
-With the sidecar, **go on only if that backup ended with `BACKUP OK`**; if it did not, run it again.
+With the restic sidecar, back up:
+
+```sh
+docker compose exec backup cerea-backup now
+```
+
+**Go on only if that ended with `BACKUP OK`**; if it did not, run it again.
 Then fetch its files **now, before you upgrade**, into `cerea/kit/restore` (a directory that must not
 exist yet). `SNAP` is the id in the line `snapshot … saved` that the backup printed, so that you get
 this backup and not another one in the same repository:
@@ -211,8 +218,10 @@ SNAP=xxxxxxxx
   echo "FETCHED: now upgrade"
 ```
 
-Upgrade only if it ends with `FETCHED: now upgrade`. If it does not, delete `restore`, correct what it
-complains about and run it again.
+Upgrade only if it ends with `FETCHED: now upgrade`. If it does not, look at the error
+and at `sudo ls -la restore` (all four files must be there and not empty), delete the directory with
+`sudo rm -rf restore`, and run it again. With the chat's files in S3 and `BACKUP_OBJECTS=no`, the
+sidecar does not hold those files: copy the bucket yourself before you upgrade.
 
 Going back needs these files, and the repository may not keep them: with the default retention the
 next scheduled backup of the same day replaces this one. It also shows that the backup can be read.
@@ -224,16 +233,18 @@ Without the sidecar, take the whole backup of [Backup and restore](#backup-and-r
 that the backup is complete, then upgrade:
 
 ```sh
-sh get-kit.sh --upgrade            # or --version vX.Y.Z
+sh get-kit.sh --upgrade
 ./configure --check
 docker compose pull
 docker compose up -d
 ```
 
-**Check that it finished:**
+(`--upgrade --version vX.Y.Z` takes a given release.)
+
+**Check that it finished:** the log ends with `person_key_rekey_done`.
 
 ```sh
-docker compose logs chat | grep person_key     # ends with person_key_rekey_done
+docker compose logs chat | grep person_key
 docker compose exec chat-mongo mongosh chat-ui --quiet --eval '
   printjson(db.personKeyMigration.findOne({ _id: "person-key-v1" },
     { state: 1, finishedAt: 1, leftovers: 1, pendingUsers: 1, orphanMerges: 1, error: 1 }))'
