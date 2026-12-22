@@ -107,6 +107,16 @@ const MONEY_PAGES: ReadonlySet<string> = new Set([
 	"warenkorb",
 	"kasse",
 	"zahlung",
+	...(
+		"billing order orders donate donation donations booking bookings reservation reservations " +
+		"reserve subscribe subscription subscriptions purchase purchases transfer transfers payout " +
+		"payouts invoice invoices transaction transactions refund refunds topup recharge " +
+		"ordine ordini acquisto acquisti fattura fatture fatturazione abbonamento abbonamenti " +
+		"prenota prenotazione prenotazioni donazione donazioni bonifico ricarica pedido pedidos " +
+		"reserva reservas facturacion suscripcion donar commande commandes facturation abonnement " +
+		"abonnements virement bestellung bestellungen buchung buchungen rechnung rechnungen " +
+		"spende spenden uberweisung"
+	).split(" "),
 ]);
 
 /** Payment services, as a label of a host name. */
@@ -140,55 +150,90 @@ const PAYMENT_PROVIDERS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Words beyond `nameMeansSpending` that speak of money. They only withdraw "Allow again in this
- * task": none of them makes a control ask that would otherwise run.
+ * Words beyond `nameMeansSpending` that speak of money, in en, it, es, fr and de, matched against
+ * one whole word (lower case, accents folded), so "reorder", "border", "discharge" or "pagina" are
+ * not "order", "charge" or "paga". They only withdraw "Allow again in this task": none of them
+ * makes a control ask that would otherwise run. The list cannot be complete.
  */
-const MONEY_WORDS: ReadonlySet<string> = new Set([
-	"payment",
-	"payments",
-	"pagamento",
-	"pagamenti",
-	"pago",
-	"pagos",
-	"paiement",
-	"paiements",
-	"zahlung",
-	"zahlungen",
-	"money",
-	"denaro",
-	"soldi",
-	"dinero",
-	"argent",
-	"geld",
-	"bid",
-	"bids",
-	"upgrade",
-	"renew",
-	"renewal",
-	"tip",
-	"tips",
-	"deposit",
-	"deposits",
-	"withdraw",
-	"withdrawal",
-	"invest",
-	"investment",
-	"wire",
-	"bonifico",
-	"donation",
-	"donations",
-	"purchases",
-	"purchasing",
-	"abonner",
-	"abonnez",
-	"abonne",
-	"suscribir",
-	"suscribirse",
-	"suscribirme",
-	"suscribete",
-	"abonnieren",
-	"abonniere",
-]);
+const MONEY_WORD = new RegExp(
+	`^(?:${[
+		// English
+		"book(?:s|ed|ing|ings)?",
+		"reserv(?:e|es|ed|ing|ation|ations)",
+		"order(?:s|ed|ing)?",
+		"subscri(?:be|bes|bed|bing|ber|ption|ptions)",
+		"charg(?:e|es|ed|ing)",
+		"bill(?:s|ed|ing)?",
+		"invoic(?:e|es|ed|ing)",
+		"(?:pre|re)?pa(?:y|ys|id|ying|yment|yments|yer|yee|yable|yout|youts)",
+		"transact(?:ion|ions)",
+		"purchas(?:e|es|ed|ing)",
+		"refund(?:s|ed|ing)?",
+		"donat(?:e|es|ed|ing|ion|ions|or|ors)",
+		"transfer(?:s|red|ring)?",
+		"spen(?:d|ds|ding|t)",
+		"(?:check|top)(?:out|up)s?",
+		"money|bids?|upgrade|renew|renewal|tips?|deposits?|withdraw|withdrawal|invest|investment|wire",
+		// Currencies, spelled out
+		"euros?|dollars?|pounds?|francs?|sterling|sterlin[ae]|dollar[oi]|franch[io]|dolar(?:es)?|libras?",
+		// Italian
+		"pag(?:a|o|hi|hiamo|are|ato|ata|amento|amenti)",
+		"acquist(?:a|o|i|are|ato|iamo)",
+		"compr(?:a|o|are|ato|ar|as)",
+		"ordin(?:a|o|e|i|are|ato|azione|azioni)",
+		"prenot(?:a|o|i|are|ato|azione|azioni)",
+		"abbon(?:a|o|ati|are|arsi|arti|armi|amento|amenti|ato)",
+		"rinnov(?:a|o|i|are|ato|amento|amenti)",
+		"ricaric(?:a|o|are|ato|he)",
+		"addebit(?:a|o|i|are|ato)",
+		"fattur(?:a|e|are|ato|azione)",
+		"transazion[ei]",
+		"bonific[oi]",
+		"rimbors(?:a|o|i|are|ato)",
+		"don(?:a|o|i|are|ato|azione|azioni)",
+		"trasfer(?:isci|ire|ito|imento|imenti)",
+		"spend(?:i|o|ere)|spes[ae]|versa(?:re|mento|menti)?|import[oi]|denaro|soldi",
+		// Spanish
+		"pag(?:ar|ue|os)",
+		"pedir|pedidos?",
+		"reserv(?:a|as|ar|acion|aciones)",
+		"suscri(?:b|p)[a-z]*",
+		"cargos?|cobr(?:a|o|os|ar)",
+		"factur(?:a|as|ar|acion)",
+		"transferir|transferencias?",
+		"reembols(?:o|os|ar)",
+		"don(?:ar|acion|aciones|ativo)",
+		"recarg(?:a|as|ar)|abonar|abono|gast(?:ar|o|os)|renovar|renovacion|dinero",
+		// French
+		"pay(?:er|ez|e|es)|paie|paiements?",
+		"achet(?:er|ez|e|es)|achats?",
+		"command(?:e|es|er|ez)",
+		"reserv(?:er|ez)",
+		"abonn[a-z]*",
+		"renouvel(?:er|ez|le|lement)",
+		"recharg(?:er|ez|e)",
+		"regl(?:er|ez|ement|ements)",
+		"virer|virements?",
+		"factur(?:e|es|er|ation)",
+		"rembours(?:er|ez|ement|ements)",
+		"dons|argent|depens(?:er|e|es)",
+		// German (compounds start with these)
+		"(?:ein|aus|an)?zahl(?:en|e|t|ung|ungen)[a-z]*",
+		"bezahl[a-z]*",
+		"(?:ein|ver)?kauf(?:en|e|t|preis|betrag|abschluss)?",
+		"(?:ab)?bestell[a-z]*",
+		"buch(?:en|e|t|ung|ungen)[a-z]*",
+		"(?:u|ue)berweis[a-z]*",
+		"spende[a-z]*",
+		"(?:ab)?rechnung[a-z]*",
+		"(?:ruck)?erstatt[a-z]*",
+		"auflad[a-z]*|gebuhr[a-z]*|lastschrift[a-z]*|kostenpflichtig[a-z]*|erneuer[a-z]*|verlanger(?:n|ung)|betrag|geld",
+	].join("|")})$`
+);
+
+/** Money said in more than one word. */
+const MONEY_PHRASE =
+	/\b(?:(?:check(?:ing|ed|s)?|top(?:ping|ped|s)?)[\s-]+(?:out|up)|faire un don)\b/;
 
 const CURRENCY_CODES =
 	"EUR|USD|GBP|CHF|JPY|CNY|CAD|AUD|NZD|SEK|NOK|DKK|PLN|CZK|HUF|RON|BGN|TRY|INR|BRL|MXN|ZAR|HKD|SGD|KRW|AED|SAR|ILS|RUB|BTC|ETH";
@@ -210,7 +255,11 @@ const lettersOf = (text: string) =>
 /** Whether a name, hint, form label or question speaks of money. */
 export function mentionsMoney(text: string): boolean {
 	if (/\p{Sc}/u.test(text) || AMOUNT.test(text)) return true;
-	return nameMeansSpending(splitCamel(text)) || lettersOf(text).some((w) => MONEY_WORDS.has(w));
+	return (
+		nameMeansSpending(splitCamel(text)) ||
+		MONEY_PHRASE.test(normalizeName(splitCamel(text))) ||
+		lettersOf(text).some((w) => MONEY_WORD.test(w))
+	);
 }
 
 /** Whether the address is a checkout, payment or cart page, or a payment service. */
@@ -231,7 +280,8 @@ function isMoneyPage(address: string, base?: string): boolean {
 	];
 	return parts.some((part) => {
 		const words = lettersOf(part);
-		return words.join("") === "checkout" || words.some((word) => MONEY_PAGES.has(word));
+		const joined = words.join("");
+		return joined === "checkout" || joined === "topup" || words.some((w) => MONEY_PAGES.has(w));
 	});
 }
 
@@ -244,17 +294,41 @@ const ITEM_SEGMENT = [
 	/^\d{1,2}[-.]\d{1,2}[-.]\d{4}$/,
 ];
 
+const isItem = (value: string) => ITEM_SEGMENT.some((re) => re.test(value));
+
 const normalPath = (path: string) =>
 	"/" +
 	path
 		.split("/")
 		.filter(Boolean)
-		.map((segment) => (ITEM_SEGMENT.some((re) => re.test(segment)) ? ":id" : segment))
+		.map((segment) => (isItem(segment) ? ":id" : segment))
 		.join("/");
 
+/** A parameter that only pages, sorts or tracks: it does not make another kind of page. */
+function isViewParameter(name: string, value: string): boolean {
+	const key = name.toLowerCase();
+	if (key.startsWith("utm_") || key === "sort") return true;
+	// `page=users` is a route and `order=1042` an order: only their view values are dropped.
+	if (key === "page" || key === "offset" || key === "limit") return /^\d*$/.test(value);
+	return key === "order" && /^(asc|desc)$/i.test(value);
+}
+
+/** A query as part of a kind of page: sorted, item values replaced, view parameters dropped. */
+function normalQuery(params: URLSearchParams): string {
+	const kept = [...params]
+		.filter(([name, value]) => !isViewParameter(name, value))
+		.map(
+			([name, value]) =>
+				`${encodeURIComponent(name)}=${isItem(value) ? ":id" : encodeURIComponent(value)}`
+		)
+		.sort();
+	return kept.length ? `?${kept.join("&")}` : "";
+}
+
 /**
- * An address as a kind of page: the path (and a hash route's path) with item segments replaced,
- * without query or anchor. `/entries/12/edit` and `/entries/13/edit` are one kind.
+ * An address as a kind of page: the path and query (and a hash route's) with item segments and
+ * values replaced, without paging, sorting or tracking parameters and without a plain anchor.
+ * `/entries/12/edit` and `/entries/13/edit` are one kind; `?action=edit` and `?action=delete` two.
  */
 export function pageKind(address: string, base?: string): string {
 	let url: URL;
@@ -265,7 +339,14 @@ export function pageKind(address: string, base?: string): string {
 	}
 	const hash = url.hash.slice(1);
 	const route = hash.startsWith("!") || hash.includes("/") ? hash.replace(/^!/, "") : "";
-	return normalPath(url.pathname) + (route ? `#${normalPath(route.split("?")[0])}` : "");
+	const [routePath, ...routeQuery] = route.split("?");
+	return (
+		normalPath(url.pathname) +
+		normalQuery(url.searchParams) +
+		(route
+			? `#${normalPath(routePath)}${normalQuery(new URLSearchParams(routeQuery.join("?")))}`
+			: "")
+	);
 }
 
 const plainName = (text: string | undefined) =>
@@ -337,6 +418,8 @@ export function taskKey(ask: TaskAsk): string | undefined {
 	const link = element.hrefUrl || element.href;
 	if (link && isMoneyPage(link, documentUrl)) return undefined;
 	if (element.form && !element.formActionUrl) return undefined;
+	// It may submit a form the facts cannot say where to (from a shadow root): no key for that.
+	if (element.inUnstatedForm && !element.form) return undefined;
 	if (element.formActionUrl && isMoneyPage(element.formActionUrl)) return undefined;
 	let linkHost = "";
 	if (link) {
@@ -354,6 +437,8 @@ export function taskKey(ask: TaskAsk): string | undefined {
 		element.role,
 		name,
 		element.formLabel ?? "",
+		// A form with no label is told apart by its fields.
+		element.formLabel ? "" : (element.formFields ?? ""),
 		element.formMethod ?? "",
 		element.formActionHost ?? "",
 		element.download === true,

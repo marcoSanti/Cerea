@@ -228,6 +228,55 @@ const HELD_THINGS: ReadonlySet<string> = new Set([
 	"riunioni",
 	"evento",
 	"eventi",
+	"payment",
+	"payments",
+	"delivery",
+	"deliveries",
+	"shipment",
+	"shipments",
+	"return",
+	"returns",
+	"trial",
+	"trials",
+	"registration",
+	"registrations",
+	"rental",
+	"rentals",
+	"insurance",
+	"request",
+	"requests",
+	"invitation",
+	"invitations",
+	"visit",
+	"visits",
+	"class",
+	"classes",
+	"lesson",
+	"lessons",
+	"pagamento",
+	"pagamenti",
+	"spedizione",
+	"spedizioni",
+	"consegna",
+	"consegne",
+	"reso",
+	"resi",
+	"prova",
+	"prove",
+	"registrazione",
+	"registrazioni",
+	"noleggio",
+	"noleggi",
+	"assicurazione",
+	"assicurazioni",
+	"richiesta",
+	"richieste",
+	"invito",
+	"inviti",
+	"visita",
+	"visite",
+	"lezione",
+	"lezioni",
 ]);
 
 /** "Sign in", "sign up" and "sign out" are not signing a document. */
@@ -408,8 +457,30 @@ export interface ClassifyContext {
 /** Whether submitting this form under this name commits because the form is not a stated GET. */
 function asksOnSubmit(el: SnapshotElement): boolean {
 	if (!el.form || el.formExplicitGet) return false;
-	const label = el.name.trim() ? el.name : (el.hint ?? "");
+	return hasSubmitOnlyWord(el.name.trim() ? el.name : (el.hint ?? ""));
+}
+
+function hasSubmitOnlyWord(label: string): boolean {
 	return wordsOf(label).some((word) => SUBMIT_ONLY_WORDS.has(word));
+}
+
+/**
+ * Enter in a field presses the form's default button: what that button says counts too. A search
+ * form that states a GET, with a "Search" or "Go" button, stays a read.
+ */
+function orDefaultButton(c: Classification, el: SnapshotElement | undefined): Classification {
+	const name = el?.formDefaultName ?? "";
+	if (c.class !== "read" || !el || !name) return c;
+	const asks = nameMeansCommit(name) || (!el.formExplicitGet && hasSubmitOnlyWord(name));
+	return asks ? { class: "commit", reason: "submit" } : c;
+}
+
+/** Whether the link only names a place in its own document (`#top`, not a `#/` or `#!` route). */
+function isOwnAnchor(link: string | undefined, document: string | undefined): boolean {
+	if (!link || !document) return false;
+	const hash = link.indexOf("#");
+	const route = hash !== -1 && /^#[!/]/.test(link.slice(hash));
+	return !route && urlWithoutFragment(link) === urlWithoutFragment(document);
 }
 
 /** Submitting a form: a read when it is a GET form (a search), else a commit. */
@@ -462,7 +533,9 @@ export function classifyAction(action: BrowserAction, ctx: ClassifyContext): Cla
 		case "select":
 			return { class: "input" };
 		case "fill":
-			return action.submit ? submitClass(ctx.element, ctx.currentUrl) : { class: "input" };
+			return action.submit
+				? orDefaultButton(submitClass(ctx.element, ctx.currentUrl), ctx.element)
+				: { class: "input" };
 		case "press": {
 			const { kind, modified, mutates } = normalizeKey(action.key);
 			if (kind === "clipboard") return { class: "commit", reason: "clipboard" };
@@ -489,12 +562,14 @@ export function classifyAction(action: BrowserAction, ctx: ClassifyContext): Cla
 				// A rich-text editor sends on Enter (Slack, WhatsApp Web, Discord), form or not.
 				if (el.editable) return { class: "commit", reason: "submit" };
 				// A search box submitted by Enter reads, unless it leaves the site or the name is a verb.
-				if (el.search) return searchClass(el, ctx.currentUrl);
+				if (el.search) return orDefaultButton(searchClass(el, ctx.currentUrl), el);
 				// Enter in a field of a form with no submit control only takes the key. Anything else
 				// submits or sends (a form's submit control, or a page script that listens for Enter):
 				// the same as typing with `submit`.
 				if (el.form && el.formSubmit === false) return { class: "input" };
-				if (el.form || el.submits) return submitClass(el, ctx.currentUrl);
+				if (el.form || el.submits) {
+					return orDefaultButton(submitClass(el, ctx.currentUrl), el);
+				}
 				return { class: "commit", reason: "submit" };
 			}
 			return { class: "input" };
@@ -529,8 +604,16 @@ export function classifyAction(action: BrowserAction, ctx: ClassifyContext): Cla
 			const hrefHost = link ? resolveUrl(link, ctx.currentUrl)?.hostname.toLowerCase() : undefined;
 			const linkHost = el.linkDomain ? hostOf(el.linkDomain) : hrefHost && hostOf(hrefHost);
 			const from = current ?? ctx.lastSite;
+			// Another site than the tab's: the deny list and the card see it.
 			const away =
 				linkHost && (!from || !sameSite(linkHost, from)) ? { targetHost: linkHost } : undefined;
+			// It only leaves when it is another site than the element's own document too (a frame of
+			// another site linking within itself), and is not just a place in that document.
+			const home = el.documentUrl ? hostOf(el.documentUrl) : undefined;
+			const leaves =
+				away !== undefined &&
+				!(home && sameSite(away.targetHost, home)) &&
+				!isOwnAnchor(el.hrefUrl, el.documentUrl);
 			if (el.download) return { class: "commit", reason: "download", ...away };
 			if (el.href && !isInertScriptHref(el.href)) {
 				const target = resolveUrl(el.href, ctx.currentUrl);
@@ -553,12 +636,17 @@ export function classifyAction(action: BrowserAction, ctx: ClassifyContext): Cla
 			// A control with no name is told apart by its hint (title, description, icon text).
 			const hint = el.name.trim() ? "" : (el.hint ?? "");
 			if (hint && nameMeansCommit(hint)) return { class: "commit", reason: "verb", ...away };
+			// Inside a form that states no GET, "Post" or "Reply" may submit it through a script, a
+			// label or a wrapper the DOM does not call a submit button.
+			if (el.inUnstatedForm && hasSubmitOnlyWord(el.name.trim() ? el.name : hint)) {
+				return { class: "commit", reason: "submit", ...away };
+			}
 			// A symbol-only or unreadable name is not a reason to ask (owner decision, ADR 0131): a
 			// button with no verb in its name or hint that submits nothing, downloads nothing and
 			// leaves no site only changes what the page shows.
 			// Any element that leads away counts, not only a link: a menu item with an href too.
-			if (away) return { class: "commit", reason: "new-domain", ...away };
-			return { class: "read" };
+			if (leaves) return { class: "commit", reason: "new-domain", ...away };
+			return { class: "read", ...away };
 		}
 	}
 }

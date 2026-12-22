@@ -35,13 +35,15 @@ address. Browser use _acts_.
   - a button or link that submits a form, has a commit word in its name, downloads or leads to
     another site: the same button (name, form and destination) on the same kind of page of the same
     site, even for another item. `/entries/12/edit` and `/entries/13/edit` are the same kind of page;
-    `/admin/users/new` is not;
+    `/admin/users/new` is not, and neither is a page whose address says something else after the `?`
+    (`?action=delete` rather than `?action=edit`);
   - opening another site: that site's address (scheme, name and port), from the site you were on;
   - accepting a page's question: the same question on the same site.
 
-  It is never offered for anything about money (a name, form or question such as "Pay", "Buy",
-  "Order", "Book", "Subscribe", "Upgrade", "Payment" or an amount like "€20", a checkout, payment or
-  cart page, or a payment service's address), uploads, drags, key presses, typing followed by Enter,
+  It isn't offered when the button, question or page looks like it is about money (a name, title, form
+  or question such as "Pay", "Buy", "Order", "Book", "Subscribe", "Upgrade", "Payment" or an amount
+  like "€20", a checkout, payment, billing or booking page, or a payment service's address). It also
+  isn't offered for uploads, drags, key presses, typing followed by Enter,
   a button with no name, a button inside a frame within the page, your own tabs, or an element the
   browser could not read. A site on the deny list still refuses, and nothing is remembered after the
   task.
@@ -73,8 +75,10 @@ Each call is sorted into one of three classes before it runs:
 | **Commit** | Submitting a form, a button that means pay, buy, order, send, delete, remove, save, confirm, approve, upload, publish or sign, cancelling something you have such as a subscription, order or booking (in English, Italian, Spanish, French and German: "Paga", "Invia", "Elimina", "Conferma", "Acquista"), starting a download, uploading a file, going to another site | **Asks you** |
 
 **Cancel**, **Apply**, **Accept**, **Share**, **Reply** and **Post** (and their Italian forms) ask only
-when they submit a form. A form that says it only fetches (`method="get"`, such as **Apply filters**)
-does not ask; a form that names no method does.
+when they could submit a form. A form that says it only fetches (`method="get"`, such as **Apply
+filters**) does not ask; a form that names no method does. Pressing Enter in a field asks when the
+button it would press has one of these words or a commit word, except that a form that only fetches
+runs with "Cancel", "Apply" and the rest.
 
 Every click target's name is checked, whatever its kind (a plain `div` named "Delete" is still
 Delete). A button that is only a symbol (an expand chevron, an arrow, a menu `⋯`) does not ask: it
@@ -163,6 +167,8 @@ Site entries are a host (`shop.example.com`), a wildcard (`*.example.com`) or a 
 it would cover unrelated sites. Sites are told apart by the public suffix list, so two users' pages on a
 shared host such as `github.io` are different sites; an IP address matches only itself. The deny list wins
 over the allow list. An allow-listed site covers commits on it, not a commit that leaves for another site.
+A download link, or a link with a commit word, that leads to another site needs both sites on the allow
+list to run without asking.
 
 `CHAT_BROWSER_MODEL`, `CHAT_BROWSER_MAX_STEPS`, `CHAT_BROWSER_MAX_TOKENS` and `CHAT_BROWSER_MAX_SECONDS`
 belonged to the retired browsing agent and are ignored: the chat's own model drives the browser, inside

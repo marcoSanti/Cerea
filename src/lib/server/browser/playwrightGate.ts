@@ -435,43 +435,101 @@ function targetArgs(target: string): Record<string, unknown> {
  */
 export const FACTS_FUNCTION = `(el) => {
   const CONTROL = 'button, a[href], input, select, textarea, summary, [role=button], [role=link], [role=menuitem], [role=tab], [onclick]';
-  const t = (el && el.closest && el.closest(CONTROL)) || el;
-  const attr = (n) => (t && t.getAttribute ? t.getAttribute(n) : null);
-  const tag = String((t && t.tagName) || '').toLowerCase();
-  const type = String((t && t.type) || attr('type') || '').toLowerCase();
-  const form = (t && t.form) || (t && t.closest && t.closest('form')) || null;
-  const formAttr = (n) => (form && form.getAttribute ? form.getAttribute(n) : null);
-  const base = document.baseURI;
-  const host = (u) => { try { return new URL(u, base).host; } catch (e) { return ''; } };
-  const full = (u) => { try { const s = new URL(u, base).href; return s.length > 4096 ? '' : s; } catch (e) { return ''; } };
-  const submitControl = form && form.querySelector('button:not([type]), button[type=submit], input[type=submit], input[type=image]');
-  const textFields = form ? form.querySelectorAll('input:not([type]), input[type=text], input[type=search], input[type=email], input[type=url], input[type=tel], input[type=number], input[type=password]').length : 0;
-  const isSubmit = !!form && ((tag === 'button' && (type === 'submit' || !attr('type'))) || (tag === 'input' && (type === 'submit' || type === 'image')));
+  // Read through the prototypes: a form control or an image named "baseURI", "getAttribute",
+  // "parentNode" and the like would otherwise stand in for the page's own property.
+  const prop = (proto, name, node) => { const d = Object.getOwnPropertyDescriptor(proto, name); return d && d.get ? d.get.call(node) : node[name]; };
+  const isElement = (n) => !!n && n instanceof Element;
+  const tagOf = (n) => isElement(n) ? String(prop(Element.prototype, 'tagName', n)).toLowerCase() : '';
+  const attrOf = (n, name) => isElement(n) ? Element.prototype.getAttribute.call(n, name) : null;
+  const closest = (n, selector) => isElement(n) ? Element.prototype.closest.call(n, selector) : null;
+  const html = (n, name) => n instanceof HTMLElement ? prop(HTMLElement.prototype, name, n) : '';
+  // The parent, stepping out of a shadow root to its host.
+  const up = (n) => prop(Node.prototype, 'parentNode', n) || (n instanceof ShadowRoot ? n.host : null);
+  const rootOf = (n) => Node.prototype.getRootNode.call(n);
+  const protoOf = (n) => n instanceof Document ? Document.prototype : n instanceof DocumentFragment ? DocumentFragment.prototype : Element.prototype;
+  const ownerForm = (n) => { const f = isElement(n) && tagOf(n) !== 'form' ? n.form : null; return tagOf(f) === 'form' ? f : null; };
+  // A form's own controls in document order, those outside it (form=) included.
+  const owned = (f, selector) => f ? Array.from(protoOf(rootOf(f)).querySelectorAll.call(rootOf(f), selector)).filter((n) => ownerForm(n) === f) : [];
+  const isSubmitButton = (n) => (tagOf(n) === 'button' && n.type === 'submit') || (tagOf(n) === 'input' && (n.type === 'submit' || n.type === 'image'));
+  const nameOf = (n) => n ? [attrOf(n, 'aria-label'), tagOf(n) === 'input' ? n.value || attrOf(n, 'alt') : html(n, 'innerText'), attrOf(n, 'title')].filter(Boolean).join(' / ').slice(0, 200) : '';
+
+  const t = closest(el, CONTROL) || el;
+  const attr = (n) => attrOf(t, n);
+  const tag = tagOf(t);
+  const type = String((tag !== 'form' && t.type) || attr('type') || '').toLowerCase();
+  // The native control the element is, is inside, or labels.
+  let native = null;
+  for (let n = el; n && !native && tagOf(n) !== 'form'; n = up(n)) {
+    const g = tagOf(n);
+    if (g === 'button' || g === 'input' || g === 'select' || g === 'textarea') native = n;
+    else if (g === 'label') native = n.control || null;
+  }
+  const isSubmit = !!native && isSubmitButton(native) && !!ownerForm(native);
+  const form = isSubmit ? ownerForm(native) : ownerForm(t) || closest(t, 'form');
   // What submits the form: the control itself, else (Enter in a field) the form's default button.
-  const submitter = isSubmit ? t : submitControl;
-  const subAttr = (n) => (submitter && submitter.getAttribute ? submitter.getAttribute(n) : null);
-  const stated = String(subAttr('formmethod') || formAttr('method') || '').trim().toLowerCase();
+  const defaultButton = owned(form, 'button, input').find(isSubmitButton) || null;
+  const submitter = isSubmit ? native : defaultButton;
+  const stated = String(attrOf(submitter, 'formmethod') || attrOf(form, 'method') || '').trim().toLowerCase();
   const fm = stated || 'get';
-  const fa = subAttr('formaction') || formAttr('action');
-  const label = form ? (formAttr('aria-label') || formAttr('name') || formAttr('id') || '') : '';
+  const fa = attrOf(submitter, 'formaction') || attrOf(form, 'action');
+  const base = prop(Node.prototype, 'baseURI', document);
+  // null: an address the browser cannot resolve either.
+  const resolve = (u) => { try { return new URL(u, base).href; } catch (e) { return null; } };
+  const full = (u) => { const s = resolve(u); return s && s.length <= 4096 ? s : ''; };
+  const host = (u) => { const s = resolve(u); return s ? new URL(s).host : ''; };
+  const href = attr('href');
+  const editable = !!((el && html(el, 'isContentEditable')) || (attr('role') === 'textbox' && tag !== 'input' && tag !== 'textarea'));
+
+  // The form the element belongs to, however loosely: a click on it may submit that form.
+  let member = null;
+  for (let n = el; n && !member; n = up(n)) {
+    if (tagOf(n) === 'form') { member = n; break; }
+    member = ownerForm(n);
+    const id = attrOf(n, 'form');
+    const root = isElement(n) && id ? rootOf(n) : null;
+    if (!member && root && !isElement(root)) {
+      const named = protoOf(root).getElementById.call(root, id);
+      if (tagOf(named) === 'form') member = named;
+    }
+  }
+  const memberMethod = isSubmit ? stated : String(attrOf(member, 'method') || '').trim().toLowerCase();
+  // What never submits: a native field or type=button/reset, text being edited, and a link to
+  // another page.
+  const bare = (u) => String(u).split('#')[0];
+  const target = href ? resolve(href) : null;
+  const quiet = native ? !isSubmitButton(native)
+    : attr('role') !== 'button' && (editable || (tag === 'a' && !!target && target.startsWith('http') && bare(target) !== bare(location.href)));
+
+  const label = form ? (attrOf(form, 'aria-label') || attrOf(form, 'name') || attrOf(form, 'id') || '') : '';
+  const textFields = owned(form, 'input:not([type]), input[type=text], input[type=search], input[type=email], input[type=url], input[type=tel], input[type=number], input[type=password]').length;
+  const fields = owned(form, 'input, select, textarea')
+    .filter((n) => !['submit', 'button', 'image', 'reset'].includes(n.type))
+    .slice(0, 30).map((n) => String(attrOf(n, 'name') || '').slice(0, 40) + ':' + n.type).join(',');
   return {
     tag, type, role: String(attr('role') || '').slice(0, 40),
     form: !!form,
     method: fm === 'get' ? 'get' : 'post',
     explicitGet: !!form && stated === 'get',
+    inUnstatedForm: !!member && !quiet && memberMethod !== 'get',
     actionHost: form ? host(fa || location.href) : '',
     actionUrl: form ? full(fa || location.href) : '',
+    actionStated: !!(form && fa),
+    unresolved: !!((form && fa && resolve(fa) === null) || (href && target === null)),
     pageUrl: full(location.href),
     top: typeof window !== 'undefined' && window.top === window,
     submits: isSubmit,
-    formSubmit: form ? (!!submitControl || textFields === 1) : null,
-    search: !!((t && t.closest && t.closest('[role=search]')) || type === 'search' || (form && fm === 'get' && textFields === 1)),
-    editable: !!((el && el.isContentEditable) || (attr('role') === 'textbox' && tag !== 'input' && tag !== 'textarea')),
-    download: !!(t && t.hasAttribute && t.hasAttribute('download')),
-    href: tag === 'a' || attr('href') ? attr('href') : null,
-    hrefUrl: attr('href') ? full(attr('href')) : '',
+    formSubmit: form ? (!!defaultButton || textFields === 1) : null,
+    defaultName: nameOf(defaultButton),
+    formFields: fields.slice(0, 1000),
+    search: !!(closest(t, '[role=search]') || type === 'search' || (form && fm === 'get' && textFields === 1)),
+    editable,
+    download: isElement(t) && Element.prototype.hasAttribute.call(t, 'download'),
+    href: tag === 'a' || href ? href : null,
+    hrefUrl: href ? full(href) : '',
     label: String(attr('aria-label') || '').slice(0, 200),
-    text: String(tag === 'input' ? (['submit', 'button', 'reset', 'image'].includes(type) ? t.value : '') : (tag === 'textarea' || tag === 'select') ? '' : (t && t.innerText) || '').slice(0, 200),
+    text: String(tag === 'input' ? (['submit', 'button', 'reset', 'image'].includes(type) ? t.value : '') : (tag === 'textarea' || tag === 'select') ? '' : html(t, 'innerText') || '').slice(0, 200),
+    // The submit button around or behind the element says what the click does.
+    ownerName: isSubmit && native !== t ? nameOf(native) : '',
     hint: String(attr('title') || attr('aria-description') || '').slice(0, 120),
     formLabel: String(label).slice(0, 120),
   };
@@ -485,6 +543,12 @@ const factsSchema = z
 		form: z.boolean().optional(),
 		method: z.enum(["get", "post"]).optional(),
 		explicitGet: z.boolean().optional(),
+		inUnstatedForm: z.boolean().optional(),
+		actionStated: z.boolean().optional(),
+		unresolved: z.boolean().optional(),
+		defaultName: z.string().max(500).optional(),
+		formFields: z.string().max(1000).optional(),
+		ownerName: z.string().max(500).optional(),
 		actionHost: z.string().max(255).optional(),
 		actionUrl: z.string().max(4096).optional(),
 		pageUrl: z.string().max(4096).optional(),
@@ -714,7 +778,7 @@ async function elementFor(
 	// The snapshot's name may be older than the page, and the page's own words are what a click
 	// does: every distinct name counts for the verb rule, as the runtime joins them.
 	const names: string[] = [];
-	for (const candidate of [cached?.name, facts.label, facts.text]) {
+	for (const candidate of [cached?.name, facts.label, facts.text, facts.ownerName]) {
 		const clean = (candidate ?? "").replace(/\s+/g, " ").trim();
 		if (clean && !names.some((n) => n.toLowerCase() === clean.toLowerCase())) names.push(clean);
 	}
@@ -728,6 +792,12 @@ async function elementFor(
 		...(facts.form ? { form: "form", formMethod: facts.method ?? "post" } : {}),
 		...(facts.form && facts.explicitGet ? { formExplicitGet: true as const } : {}),
 		...(facts.form && facts.actionUrl ? { formActionUrl: facts.actionUrl } : {}),
+		...(facts.form && facts.actionStated ? { formActionStated: true as const } : {}),
+		...(facts.inUnstatedForm ? { inUnstatedForm: true as const } : {}),
+		...(facts.form && facts.defaultName ? { formDefaultName: facts.defaultName } : {}),
+		...(facts.form && facts.formFields ? { formFields: facts.formFields } : {}),
+		// An address the page states and nobody can resolve: nothing says where the element leads.
+		...(facts.unresolved ? { metaUnknown: true as const } : {}),
 		...(facts.pageUrl ? { documentUrl: facts.pageUrl } : {}),
 		...(facts.top !== undefined ? { topFrame: facts.top } : {}),
 		...(facts.hrefUrl ? { hrefUrl: facts.hrefUrl } : {}),
@@ -736,7 +806,8 @@ async function elementFor(
 		...(facts.form && facts.formSubmit === true ? { formSubmit: true } : {}),
 		...(facts.editable ? { editable: true as const } : {}),
 		...(facts.search ? { search: true as const } : {}),
-		...(!name && facts.hint ? { hint: facts.hint } : {}),
+		// Named elements keep it too, for the money check; what asks reads it only with no name.
+		...(facts.hint ? { hint: facts.hint } : {}),
 		...(facts.formLabel ? { formLabel: facts.formLabel } : {}),
 		...(href ? { href: href.slice(0, 2048) } : {}),
 		...(facts.form && facts.actionHost ? { formActionHost: facts.actionHost } : {}),
@@ -1220,14 +1291,59 @@ async function elementActionJudged(
 		recheck: async () => {
 			const again = await elementFor(state, deps, target, element.described);
 			const ctx2 = baseCtx({ element: again });
-			// The element's own page and where its form goes must not have changed either.
+			// The element's own page and where it leads must not have changed either.
+			// Enter presses the default button, so that one must not have been swapped either.
+			const sameButton =
+				action.type === "click" || element.formDefaultName === again.formDefaultName;
 			return (
-				actionDigest(action, ctx2) === digest &&
-				again.documentUrl === element.documentUrl &&
-				again.formActionUrl === element.formActionUrl
+				actionDigest(action, ctx2) === digest && sameButton && sameDestinations(element, again)
 			);
 		},
 	};
+}
+
+/** An address as the recheck compares it: a plain anchor is dropped, a `#/` or `#!` route kept. */
+function comparable(address: string | undefined, query: boolean): string {
+	if (!address) return "";
+	let url: URL;
+	try {
+		url = new URL(address);
+	} catch {
+		return address;
+	}
+	if (url.protocol !== "http:" && url.protocol !== "https:") return address;
+	const route = /^#[!/]/.test(url.hash) ? url.hash : "";
+	return url.origin + url.pathname + (query ? url.search : "") + route;
+}
+
+/** The query parameters that name an item (`id`, `user_id`, `orderId`). */
+function itemsOf(address: string | undefined): string {
+	if (!address || !URL.canParse(address)) return "";
+	return JSON.stringify(
+		[...new URL(address).searchParams].filter(([name]) => /^id$|_id$|[a-z]I[dD]$/.test(name))
+	);
+}
+
+/**
+ * The page's own address may have its query rewritten while the card is open (a timestamp, a
+ * filter in the address bar), unless that changes which item it names.
+ */
+const samePage = (a: string | undefined, b: string | undefined) =>
+	comparable(a, false) === comparable(b, false) && itemsOf(a) === itemsOf(b);
+
+/** Whether the element's document, its form and its link still go where they did. */
+function sameDestinations(before: SnapshotElement, after: SnapshotElement): boolean {
+	if (!samePage(before.documentUrl, after.documentUrl)) return false;
+	if (before.formActionStated !== after.formActionStated) return false;
+	// A form with no action goes to the page itself, whatever the page's address now says.
+	if (before.formActionStated) {
+		if (comparable(before.formActionUrl, true) !== comparable(after.formActionUrl, true)) {
+			return false;
+		}
+	} else if (!samePage(before.formActionUrl, after.formActionUrl)) return false;
+	// `#section` resolves against the page's address: the link as written is what counts.
+	if (before.href?.startsWith("#")) return before.href === after.href;
+	return comparable(before.hrefUrl, true) === comparable(after.hrefUrl, true);
 }
 
 /** Decide, ask when the decision is to ask, and say yes or no. */

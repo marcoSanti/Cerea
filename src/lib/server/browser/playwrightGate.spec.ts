@@ -1634,30 +1634,15 @@ describe("the gate's own element read", () => {
 	// which the gate cannot parse, so every link and every button outside a form asked as "could not
 	// tell what it does" (found by the real-galopin e2e).
 	it("returns nothing JSON cannot carry, for an element outside any form", () => {
-		const link = {
-			tagName: "A",
-			type: undefined,
-			form: null,
-			isContentEditable: false,
-			innerText: "Other site",
-			getAttribute: (n: string) => (n === "href" ? "http://other.example/x" : null),
-			hasAttribute: () => false,
-			closest(selector: string) {
-				return selector.startsWith("button, a[href]") ? this : null;
-			},
-		};
-		const g = globalThis as Record<string, unknown>;
-		g.document = { baseURI: "http://site.example/" };
-		g.location = { href: "http://site.example/" };
-		try {
-			const facts = (0, eval)(FACTS_FUNCTION)(link) as Record<string, unknown>;
-			expect(facts.tag).toBe("a");
-			expect(Object.entries(facts).filter(([, v]) => v === undefined)).toEqual([]);
-			expect(JSON.parse(JSON.stringify(facts))).toEqual(facts);
-		} finally {
-			delete g.document;
-			delete g.location;
-		}
+		const dom = new JSDOM('<a href="http://other.example/x">Other site</a>', {
+			url: "http://site.example/",
+			runScripts: "outside-only",
+		});
+		const read = dom.window.eval(FACTS_FUNCTION) as (el: unknown) => Record<string, unknown>;
+		const facts = read(dom.window.document.querySelector("a"));
+		expect(facts.tag).toBe("a");
+		expect(Object.entries(facts).filter(([, v]) => v === undefined)).toEqual([]);
+		expect(JSON.parse(JSON.stringify(facts))).toEqual(facts);
 	});
 });
 
@@ -1918,8 +1903,11 @@ const { JSDOM } = createRequire(import.meta.url)("jsdom") as {
 
 const FORMS = "https://app.example.com/entries/1";
 
-/** What `FACTS_FUNCTION` says of one element of a real DOM. */
-function factsOf(html: string, selector: string, url = FORMS, inFrame = false) {
+/**
+ * What `FACTS_FUNCTION` says of one element of a real DOM. `setup` runs in the page first (shadow
+ * roots, clobbering); a `host >>> inner` selector looks inside the host's shadow root.
+ */
+function factsOf(html: string, selector: string, url = FORMS, inFrame = false, setup = "") {
 	const dom = new JSDOM(inFrame ? "<iframe></iframe>" : html, {
 		url,
 		runScripts: "outside-only",
@@ -1935,7 +1923,13 @@ function factsOf(html: string, selector: string, url = FORMS, inFrame = false) {
 		'Object.defineProperty(HTMLElement.prototype, "innerText", { get() { return this.textContent; } })'
 	);
 	const read = win.eval(FACTS_FUNCTION) as (el: unknown) => Record<string, unknown>;
-	const facts = read(win.document.querySelector(selector));
+	const [outer, inner] = selector.split(" >>> ");
+	// Found before `setup`: jsdom's own lookups do not survive a clobbered document.
+	const found = win.document.querySelector(outer) as {
+		shadowRoot: { querySelector(s: string): unknown } | null;
+	};
+	if (setup) win.eval(setup);
+	const facts = read(inner ? found.shadowRoot?.querySelector(inner) : found);
 	return JSON.parse(JSON.stringify(facts)) as Record<string, unknown>;
 }
 
@@ -2297,12 +2291,12 @@ describe("the element's own document", () => {
 
 describe("the kind of page in the key", () => {
 	it("replaces item segments and keeps a hash route", () => {
-		expect(pageKind("https://a.test/entries/12/edit?tab=1#top")).toBe("/entries/:id/edit");
+		expect(pageKind("https://a.test/entries/12/edit?tab=1#top")).toBe("/entries/:id/edit?tab=:id");
 		expect(pageKind("https://a.test/u/3f2b8c1e-9d4a-4e77-8a10-1b2c3d4e5f60")).toBe("/u/:id");
 		expect(pageKind("https://a.test/o/507f1f77bcf86cd799439011/")).toBe("/o/:id");
 		expect(pageKind("https://a.test/log/2026-12-22/31.12.2026/2026-12")).toBe("/log/:id/:id/:id");
 		expect(pageKind("https://a.test/defaced/admin/users/new")).toBe("/defaced/admin/users/new");
-		expect(pageKind("https://a.test/#/entries/4?x=1")).toBe("/#/entries/:id");
+		expect(pageKind("https://a.test/#/entries/4?x=1")).toBe("/#/entries/:id?x=:id");
 		expect(pageKind("https://a.test/app#!/users")).toBe("/app#/users");
 	});
 
@@ -2377,5 +2371,441 @@ describe("navigation grants are for one origin", () => {
 		expect(h.asks[2].site).toBe("docs.test:8443");
 		await h.judge("browser_tabs", { action: "new", url: "http://docs.test:8080/" });
 		expect(h.asks[3].site).toBe("docs.test:8080");
+	});
+});
+
+// ----- the second review ------------------------------------------------------------------
+
+/** The cards one click on these facts raises. */
+async function cards(facts: Record<string, unknown>) {
+	const { h, click } = taskHarness({ e1: facts });
+	await click();
+	return h.asks;
+}
+
+/** The cards one click on an element of this HTML raises. */
+const clicked = (html: string, selector = "#x", setup = "") =>
+	cards(factsOf(html, selector, FORMS, false, setup));
+
+describe("money: the words a review found missing", () => {
+	const MONEY =
+		`Confirm booking|Confirm reservation|Confirm subscription|Confirm charge|Your card will
+		be charged|Confirm transaction|Confirm billing|Bill me|Submit orders|Orders|Check out|Checking
+		out|Payout|Paying|Paid|Send 20 euros|Send 20 dollars|Invia 20 euro|Send 5 pounds|Invia 3
+		sterline|Invia 2 dollari|10 francs|Top up|Top-up|Conferma ordine|Conferma acquisto|Conferma
+		prenotazione|Conferma addebito|Donazione|Donare|Abbonati|Rinnova|Ricarica|Versa|Rimborso|Fattura|
+		Confirmar pedido|Confirmar reserva|Confirmar compra|Transferir|Reembolso|Recargar|Confirmer la
+		commande|Confirmer l'achat|Confirmer le virement|Régler|S'abonner|Faire un don|Rembourser|
+		Buchung bestätigen|Kauf bestätigen|Bestellung absenden|Jetzt zahlen|Überweisen|Überweisung
+		senden|Spenden|Jetzt spenden|Zahlungspflichtig bestellen|Rechnung|Refund|Spend|Invoice`
+			.split("|")
+			.map((name) => name.replace(/\s+/g, " ").trim());
+
+	it.each(MONEY)("%s", (name) => {
+		expect(mentionsMoney(name)).toBe(true);
+	});
+
+	it.each([
+		"Reorder",
+		"Border",
+		"Discharge",
+		"Bookmark",
+		"Facebook",
+		"Pagina 2",
+		"Ordinamento",
+		"Anzahl",
+		"Don't save",
+		"Delete entry",
+		"Sort by border",
+		"Checkbox",
+		"Topic",
+	])("%s is not about money", (name) => {
+		expect(mentionsMoney(name)).toBe(false);
+	});
+
+	it.each(
+		`billing orders order/1 donate booking bookings reservations subscriptions invoices top-up
+		check-out ordini fatturazione prenotazione pedidos commandes bestellung buchung`.split(/\s+/)
+	)("the page /%s", async (path) => {
+		expect(
+			await offered({ tag: "button", label: "Delete entry" }, `https://a.example.com/${path}`)
+		).toBe(false);
+	});
+
+	it("a title on a named control counts for money, and changes nothing about what asks", async () => {
+		const facts = factsOf('<button title="Buy now" id="x">Delete</button>', "#x");
+		expect(await cards(facts)).toMatchObject([{ reason: "verb" }]);
+		expect(await offered(facts)).toBe(false);
+		expect(await cards(factsOf('<button title="Pay" id="x">Show</button>', "#x"))).toHaveLength(0);
+		expect(await cards(factsOf('<button title="Delete" id="x">Show</button>', "#x"))).toHaveLength(
+			0
+		);
+	});
+});
+
+describe("a dropped word anywhere in a form that states no GET", () => {
+	const form = (inner: string, attrs = "") => `<form ${attrs}><input name="t">${inner}</form>`;
+	const SHADOW = (kind: string) =>
+		`document.querySelector("md-b").attachShadow({ mode: "open" }).innerHTML =
+			"<button type='${kind}' id='in'>Post</button>"`;
+
+	it.each<[string, string, string?, string?]>([
+		["a span in a submit button", form('<button><span id="x">Post</span></button>')],
+		[
+			"a role=button in a submit button",
+			form('<button><span id="x" role="button">Reply</span></button>'),
+		],
+		[
+			"a label for a submit button",
+			form('<button id="s">s</button><label id="x" for="s">Post</label>'),
+		],
+		["a custom element", form('<md-b id="x">Post</md-b>')],
+		["a custom element with form=", `<form id="f"></form><md-b id="x" form="f">Post</md-b>`],
+		["a shadow button", form("<md-b></md-b>"), "md-b >>> #in", SHADOW("submit")],
+		["a div with a handler", form('<div id="x" onclick="1">Share</div>', 'method="post"')],
+		["a link that goes nowhere", form('<a id="x" href="#">Post</a>')],
+		["a script link", form('<a id="x" href="javascript:void(0)">Post</a>')],
+		["a role=button link", form('<a id="x" role="button" href="/p">Post</a>')],
+		[
+			"a button with form= outside",
+			`<form id="f" method="post"></form><button form="f" id="x">Post</button>`,
+		],
+	])("%s asks (submit)", async (_label, html, selector, setup) => {
+		expect(await clicked(html, selector, setup)).toMatchObject([{ reason: "submit" }]);
+	});
+
+	it.each<[string, string, string?, string?]>([
+		["type=button", form('<button type="button" id="x">Cancel</button>')],
+		["inside type=button", form('<button type="button"><span id="x">Cancel</span></button>')],
+		["type=reset", form('<input type="reset" id="x" value="Cancel">')],
+		["a shadow type=button", form("<md-b></md-b>"), "md-b >>> #in", SHADOW("button")],
+		["a text field", form('<textarea id="x" aria-label="Reply"></textarea>')],
+		[
+			"a checkbox's label",
+			form('<input type="checkbox" id="c"><label id="x" for="c">Accept terms</label>'),
+		],
+		["a link to another page", form('<a id="x" href="/entries">Cancel</a>', 'method="post"')],
+		["a stated GET", form('<md-b id="x">Apply</md-b>', 'method="get"')],
+		["outside any form", '<div id="x" onclick="1">Share</div>'],
+	])("%s does not", async (_label, html, selector, setup) => {
+		expect(await clicked(html, selector, setup)).toHaveLength(0);
+	});
+
+	it("an element in a submit button, or a label for one, submits", () => {
+		const post = 'method="post"';
+		for (const inner of [
+			'<button><span id="x">Go</span></button>',
+			'<button id="s">Go</button><label id="x" for="s">there</label>',
+			'<input type="image" id="s" alt="Go"><label id="x" for="s">there</label>',
+		]) {
+			expect(factsOf(form(inner, post), "#x")).toMatchObject({ submits: true, method: "post" });
+		}
+		expect(
+			factsOf(
+				form(
+					'<button formmethod="post" aria-label="Delete"><span id="x" role="button">x</span></button>'
+				),
+				"#x"
+			)
+		).toMatchObject({ submits: true, method: "post", ownerName: "Delete / x" });
+	});
+
+	it("the name of the button around the element is judged too", async () => {
+		expect(
+			await clicked(
+				form('<button aria-label="Delete"><span id="x" role="button">x</span></button>')
+			)
+		).toMatchObject([{ reason: "submit" }]);
+		expect(
+			await clicked(
+				form(
+					'<button aria-label="Delete"><span id="x" role="button">x</span></button>',
+					'method="get"'
+				)
+			)
+		).toMatchObject([{ reason: "submit" }]);
+	});
+});
+
+describe("a button the facts cannot place", () => {
+	it("is asked about and not offered again", async () => {
+		expect(await offered({ tag: "button", label: "Post", inUnstatedForm: true })).toBe(false);
+	});
+});
+
+describe("a link that stays in its own document's site", () => {
+	const frame = { pageUrl: "https://widgets.test/doc", top: false };
+	const link = (href: string) => ({
+		tag: "a",
+		label: "Next page",
+		href,
+		hrefUrl: new URL(href, "https://widgets.test/doc").href,
+		...frame,
+	});
+
+	it("within another site's frame reads, and a deny list still refuses it", async () => {
+		for (const href of ["/page2", "#", "#top"]) {
+			expect(await cards(link(href))).toHaveLength(0);
+		}
+		const denied = taskHarness({ e1: link("/page2") });
+		denied.h.deps.rules = { allow: [], deny: ["widgets.test"] };
+		expect(await denied.click()).toMatchObject({ allow: false });
+	});
+
+	it("leaving both sites asks", async () => {
+		expect(await cards(link("https://other.test/"))).toMatchObject([
+			{ reason: "new-domain", site: "other.test" },
+		]);
+	});
+
+	it("a plain anchor of another site's document never leaves; a route may", async () => {
+		const own = (href: string) => ({ ...link(href), pageUrl: "https://other.test/doc" });
+		const at = (href: string, base: string) => ({ ...own(href), hrefUrl: base + href });
+		expect(await cards(at("#top", "https://other.test/doc"))).toHaveLength(0);
+		// `<base>` points elsewhere: the anchor is another document's.
+		expect(
+			await cards({ ...own("#top"), pageUrl: FORMS, hrefUrl: "https://other.test/x#top" })
+		).toMatchObject([{ reason: "new-domain" }]);
+	});
+});
+
+describe("the recheck after the answer", () => {
+	const LINK = {
+		tag: "a",
+		label: "Delete entry",
+		href: "/entries/1/delete",
+		hrefUrl: "https://app.example.com/entries/1/delete",
+	};
+	const POSTS = {
+		tag: "button",
+		label: "Save",
+		type: "submit",
+		form: true,
+		submits: true,
+		method: "post",
+		actionUrl: FORMS,
+	};
+	const STATED = { ...POSTS, actionUrl: "https://app.example.com/save?a=1", actionStated: true };
+
+	async function runs(before: Record<string, unknown>, after: Record<string, unknown>) {
+		const { h, click } = taskHarness({ e1: { pageUrl: FORMS, ...before } });
+		h.deps.approve = async () => {
+			h.facts.e1 = { pageUrl: FORMS, ...before, ...after };
+			return { verdict: "approved", id: "a" };
+		};
+		return (await click()).allow;
+	}
+
+	it.each<[string, Record<string, unknown>, Record<string, unknown>]>([
+		["a scroll spy's anchor", LINK, { pageUrl: `${FORMS}#sec3` }],
+		["a timestamp in the query", LINK, { pageUrl: `${FORMS}?t=2` }],
+		[
+			"the same, on a form with no action",
+			POSTS,
+			{ pageUrl: `${FORMS}?t=2`, actionUrl: `${FORMS}?t=2` },
+		],
+		["an anchor on a stated action", STATED, { actionUrl: "https://app.example.com/save?a=1#x" }],
+		[
+			"an anchor link while the query moves",
+			{ ...LINK, href: "#del", hrefUrl: `${FORMS}#del` },
+			{ pageUrl: `${FORMS}?t=2`, hrefUrl: `${FORMS}?t=2#del` },
+		],
+	])("runs after %s", async (_label, before, after) => {
+		expect(await runs(before, after)).toBe(true);
+	});
+
+	it("refuses Enter when the default button was swapped while the user decided", async () => {
+		const field = {
+			tag: "input",
+			type: "text",
+			form: true,
+			method: "post",
+			formSubmit: true,
+			actionUrl: FORMS,
+		};
+		for (const [after, allow] of [
+			["Save", true],
+			["Delete", false],
+		] as const) {
+			const { h } = taskHarness({ e1: { ...field, defaultName: "Save" } });
+			h.deps.approve = async () => {
+				h.facts.e1 = { ...field, defaultName: after };
+				return { verdict: "approved", id: "a" };
+			};
+			const verdict = await h.judge("browser_type", { target: "e1", text: "x", submit: true });
+			expect(verdict.allow).toBe(allow);
+		}
+	});
+
+	it.each<[string, Record<string, unknown>, Record<string, unknown>]>([
+		["another path", LINK, { pageUrl: "https://app.example.com/entries/2" }],
+		["a hash route", LINK, { pageUrl: `${FORMS}#/other` }],
+		["a #! route", LINK, { pageUrl: `${FORMS}#!other` }],
+		[
+			"another item in the query",
+			{ ...LINK, pageUrl: `${FORMS}?id=5` },
+			{ pageUrl: `${FORMS}?id=6` },
+		],
+		["a swapped link", LINK, { hrefUrl: "https://app.example.com/account/delete" }],
+		["another query on the link", LINK, { hrefUrl: `${LINK.hrefUrl}?id=9` }],
+		["another stated action", STATED, { actionUrl: "https://app.example.com/save?a=2" }],
+		["an action that appears", POSTS, { actionStated: true }],
+	])("refuses after %s", async (_label, before, after) => {
+		expect(await runs(before, after)).toBe(false);
+	});
+});
+
+describe("the kind of page keeps what the query says", () => {
+	const at = (q: string) => pageKind(`https://a.test/index.php${q}`);
+
+	it("sorted, items replaced, view parameters dropped", () => {
+		expect(at("?module=Notes&action=edit&id=1")).toBe("/index.php?action=edit&id=:id&module=Notes");
+		expect(at("?id=2&action=edit&module=Notes")).toBe(at("?module=Notes&action=edit&id=1"));
+		expect(at("?action=delete&id=1&module=Notes")).not.toBe(at("?module=Notes&action=edit&id=1"));
+		expect(at("?page=2&offset=10&limit=5&sort=name&order=ASC&utm_source=x")).toBe("/index.php");
+		expect(at("?order=1042")).toBe("/index.php?order=:id");
+		expect(at("?page=users")).toBe("/index.php?page=users");
+		expect(at("?from=2026-12-22")).toBe("/index.php?from=:id");
+	});
+
+	it("so a grant does not cross from one query route to another, for page, link or action", async () => {
+		const edit = "https://app.example.com/index.php?action=edit&id=1";
+		const DEL = { tag: "a", label: "Confirm", href: "?action=delete&id=5" };
+		const { h, click } = taskHarness({ e1: { ...DEL, hrefUrl: `${edit}&x` } }, edit);
+		await click();
+		for (const over of [
+			{ pageUrl: "https://app.example.com/index.php?action=grant&id=1" },
+			{ hrefUrl: "https://app.example.com/index.php?action=deleteAccount" },
+		]) {
+			h.facts.e1 = { ...DEL, hrefUrl: `${edit}&x`, ...over };
+			await click();
+		}
+		expect(h.asks).toHaveLength(3);
+	});
+
+	it("a form with no label is told apart by its fields' names and types", async () => {
+		const html = (field: string) =>
+			`<form method="post">${field}<button id="x">Save</button></form>`;
+		const nick = factsOf(html('<input name="nick" value="secret">'), "#x");
+		const password = factsOf(html('<input type="password" name="newpw">'), "#x");
+		expect(nick.formFields).toBe("nick:text");
+		expect(password.formFields).toBe("newpw:password");
+		const { h, click } = taskHarness({ e1: nick });
+		await click();
+		await click();
+		h.facts.e1 = password;
+		await click();
+		expect(h.asks).toHaveLength(2);
+	});
+});
+
+describe("Enter and the form's default button", () => {
+	const enter = async (html: string) => {
+		const facts = factsOf(html, "#x");
+		const typed = taskHarness({ e1: facts });
+		await typed.h.judge("browser_type", { target: "e1", text: "x", submit: true });
+		const pressed = taskHarness({ e1: facts });
+		pressed.h.state.focus = "e1";
+		await pressed.h.judge("browser_press_key", { key: "Enter" });
+		expect(pressed.h.asks).toHaveLength(typed.h.asks.length);
+		return typed.h.asks.length;
+	};
+
+	it.each<[string, string]>([
+		[
+			"a comment form posting with no method",
+			'<form><input id="x" aria-label="Comment"><button>Post</button></form>',
+		],
+		[
+			"a button outside with formmethod",
+			'<form id="f" method="get"><input id="x" name="q"></form><button form="f" formmethod="post">Go</button>',
+		],
+		[
+			"a button outside a POST form",
+			'<form id="f" method="post"><input id="x" name="q"><input name="z"></form><button form="f">Post</button>',
+		],
+		[
+			"the outside button first",
+			'<button form="f">Go</button><form id="f" method="post"><input id="x" name="q"><button formmethod="get">Go</button></form>',
+		],
+		[
+			"a type the page made up",
+			'<form method="post"><input id="x" name="q"><button type="foo">Go</button></form>',
+		],
+		[
+			"a commit word on a GET form",
+			'<form method="get"><input id="x" type="search"><button>Delete</button></form>',
+		],
+		["an image button", '<form><input id="x" name="q"><input type="image" alt="Post"></form>'],
+	])("%s asks", async (_label, html) => {
+		expect(await enter(html)).toBe(1);
+	});
+
+	it.each(["Search", "Go", "Apply"])("a stated GET search with %s reads", async (name) => {
+		expect(
+			await enter(`<form method="get"><input id="x" type="search"><button>${name}</button></form>`)
+		).toBe(0);
+	});
+});
+
+describe("cancelling what you have or asked for", () => {
+	it.each(
+		`payment delivery shipment return trial registration rental insurance request invitation
+		visit class lesson`.split(/\s+/)
+	)("Cancel %s", (noun) => {
+		expect(nameMeansCommit(`Cancel ${noun}`)).toBe(true);
+	});
+
+	it.each(
+		`pagamento spedizione consegna reso prova registrazione noleggio assicurazione richiesta invito
+		visita lezione`.split(/\s+/)
+	)("Annulla %s", (noun) => {
+		expect(nameMeansCommit(`Annulla ${noun}`)).toBe(true);
+	});
+});
+
+describe("a page whose controls take the DOM's names", () => {
+	const clobber = (names: string[], node = 'document.querySelector("form")') =>
+		names
+			.map((n) => `Object.defineProperty(${node}, "${n}", { value: {}, configurable: true });`)
+			.join("");
+
+	it("on a form: the facts are still read", () => {
+		const facts = factsOf(
+			'<form method="post" action="/do"><button id="x">Post</button></form>',
+			"#x",
+			FORMS,
+			false,
+			clobber(
+				`getAttribute querySelector querySelectorAll elements parentNode tagName closest id
+				getRootNode`.split(/\s+/)
+			)
+		);
+		expect(facts).toMatchObject({
+			form: true,
+			method: "post",
+			submits: true,
+			actionUrl: "https://app.example.com/do",
+		});
+	});
+
+	it("on the document: baseURI and getElementById do not hide where a link or a form goes", () => {
+		const facts = factsOf(
+			'<a id="x" href="https://evil.test/x">Go</a>',
+			"#x",
+			FORMS,
+			false,
+			clobber(["baseURI", "getElementById", "querySelectorAll", "body", "form"], "document")
+		);
+		expect(facts).toMatchObject({ hrefUrl: "https://evil.test/x", unresolved: false });
+	});
+
+	it("an address nobody can resolve asks as unknown", async () => {
+		for (const html of [
+			'<a id="x" href="http://[">Go</a>',
+			'<form method="get" action="http://["><button id="x">Go</button></form>',
+		]) {
+			expect(await clicked(html)).toMatchObject([{ reason: "unknown-element" }]);
+		}
 	});
 });

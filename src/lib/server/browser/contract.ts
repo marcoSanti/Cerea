@@ -89,6 +89,18 @@ export const snapshotElementSchema = z.object({
 	 * `formmethod`). Absent: a form with no method, which a script may well post itself.
 	 */
 	formExplicitGet: z.literal(true).optional(),
+	/**
+	 * The element belongs to a form that does not state a GET (as a control, inside a control, as a
+	 * label of one, from a shadow root inside it) and is not a native control that never submits:
+	 * a click on it may submit whatever the DOM says it is.
+	 */
+	inUnstatedForm: z.literal(true).optional(),
+	/** The name of the form's default button, which Enter in one of its fields presses. */
+	formDefaultName: z.string().max(500).optional(),
+	/** The names and types (never values) of the form's fields, in order. */
+	formFields: z.string().max(1000).optional(),
+	/** The form (or its submit control) states where it goes: `formActionUrl` is not just the page's address. */
+	formActionStated: z.literal(true).optional(),
 	/** True for a control that submits its form (`type=submit`, or a form's default button). */
 	submits: z.boolean().optional(),
 	/**

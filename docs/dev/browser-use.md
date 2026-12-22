@@ -90,24 +90,34 @@ of its own, so every call to it is judged in Cerea before `tools/call`:
 - **Allow again in this task** (ADR 0131, amended). `taskKey` (`siteScope.ts`) gives the key of an ask, or
   nothing when it is not offered. A click whose reason is `submit`, `verb`, `download` or `new-domain`: the
   site, role, name, form, where the form and link go, and the **kind of page** (`pageKind`: path and hash
-  route with numbers, ids and dates replaced, no query), read from the element's own document
+  route with their queries, numbers, ids and dates replaced, paging, sorting and tracking parameters
+  dropped), for a form with no label its field names and types, read from the element's own document
   (`location.href` in `FACTS_FUNCTION`); not offered or honoured when that is unknown, the element is not in
-  the top frame, or its origin is not the page's. A navigation to a new site: the target's full origin. A
-  dialog: the message, read whole (`parseDialog`), else no offer. Never anything about money
-  (`mentionsMoney` on name, hint, form label and message; a checkout, payment or cart word in the host,
+  the top frame, or its origin is not the page's, or for an element that may submit a form the facts
+  cannot name (a button in a shadow root). A navigation to a new site: the target's full origin. A
+  dialog: the message, read whole (`parseDialog`), else no offer. It isn't offered when the button,
+  question or page looks like it is about money (word lists in en, it, es, fr, de, so never complete:
+  `mentionsMoney` on name, title or hint, form label and message; a checkout, payment or cart word in the host,
   path, hash or a query value of the page, link, form action or target; a payment provider's host). Those
   extra money words only withdraw the offer, they make nothing ask. The grants are `BrowserLeaseScope.grants`:
   in memory, one set per run (a turn and its delegates, or one background task), cleared by `releaseAll`, and
   keyed by server url so each computer has its own. A reply that pauses (another approval, a question) and
   resumes is a new run, so it asks again. Without a scope the choice is not offered. `settle()` checks them
   after `decide`, so a deny list and an unattended run still refuse, and keeps one only on a `task` answer
-  whose recheck passed.
+  whose recheck passed. The recheck compares the element's document by origin, path and `#/` route
+  (the query may be rewritten under the card, unless an `id` parameter changes), a stated form action and
+  a link also by query, never a plain anchor.
 - **Words that ask.** "Cancel", "Apply", "Accept", "Share", "Reply" and "Post" (and the Italian forms,
   `SUBMIT_ONLY_WORDS`) are not commit words: they ask when they submit a form that does not state
-  `method="get"` (on the form or the submit control's `formmethod`). "Cancel" with a subscription, account,
+  `method="get"` (on the form or the submit control's `formmethod`). A click asks for them on anything
+  that belongs to such a form (inside it or a button of it, a label for one, a custom element, a shadow
+  root inside it, `form=`), except a native field, `type=button` or `type=reset`, and a link to another
+  page. Enter in a field is also judged by the name of the form's default button. "Cancel" with a subscription, account,
   order, booking, contract, flight, meeting and the like still does (`nameMeansCommit`). `browser-runtime/`
   keeps the old list.
-- **Where a link leads.** A `verb` or `download` click whose link goes to another site carries it as
+- **Where a link leads.** A link leaves (`new-domain`) only when it is another site than both the tab's
+  and the element's own document's, and is not a plain `#anchor` of it; the deny list sees its host either
+  way. A `verb` or `download` click whose link goes to another site carries it as
   `targetHost`: the deny list applies and the card names it, and an allow list must cover both sites.
 - **Uploads from the conversation (staging).** `browser_file_upload` and `browser_drop` take paths
   on the machine. Playwright MCP refuses any path outside its output folder (`--output-dir`), so it is only ever
