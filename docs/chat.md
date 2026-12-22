@@ -611,15 +611,15 @@ computers have their own, separate kind of delegation: see
 ## Tools
 
 **Tools**, at the foot of the sidebar (and in the phone's menu and the command
-palette), is one page with three sections: **Schedules** (see [Scheduled chats](#scheduled-chats)),
-**Document extraction** and **Transcription**. Every signed-in user has them; there is no role
+palette), is one page with four sections: **Schedules** (see [Scheduled chats](#scheduled-chats)),
+**Document extraction**, **Transcription** and **Speech**. Every signed-in user has them; there is no role
 to ask for. Each section has its own address (`/tools/schedules`, `/tools/extraction`,
-`/tools/transcription`), and on a phone the sections are one switcher under the title.
+`/tools/transcription`, `/tools/speech`), and on a phone the sections are one switcher under the title.
 A section that has nothing behind it says so instead of showing a form: no document
 reader or no transcription model set up means an explanation (and who can fix it), and
 Schedules is left out when an administrator turned scheduled actions off.
 
-Both tools do on demand what the chat does with an attachment, as you: the file goes to the
+The file-based tools do on demand what the chat does with an attachment, as you: the file goes to the
 gateway with your sign-in, so it is metered, limited by your groups, billed to your billing
 group and subject to privacy rules exactly as in a chat. A privacy refusal is shown as the
 reason. Whatever failed is shown in a sentence, never silently.
@@ -638,6 +638,10 @@ minutes), and get its transcript. Pick the language when you know it; when you m
 more than one transcription model, a picker appears. Copy the text or download it as `.txt`.
 The gateway returns text without timings, so there is no subtitle (`.srt`/`.vtt`) download.
 Recording here is not offered: the message box already has dictation.
+
+**Speech.** Enter text, choose a speech model and voice, and set the speaking speed (1 is normal).
+Synthesize an MP3 or WAV file, then play it or download it from the page. The generated file stays
+in the current page; it is not added to Tools history.
 
 **Recent, and what is stored.** Each run of Document extraction or Transcription is kept as
 an entry of your history, under **Recent** in its section, by the same rule as a chat's
