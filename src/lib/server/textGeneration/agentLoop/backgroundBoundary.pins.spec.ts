@@ -4,9 +4,14 @@
  * `handoff.spec.ts` cover the behaviour end to end; these record the boundary itself, so the port
  * cannot change a budget, a prompt, a hook or a dependency unnoticed. Transcripts are in
  * `backgroundBoundary.pins/`.
+ *
+ * A key whose value is `undefined` is recorded as absent: to the loop it is the same. The long fixed
+ * texts (the system prompts, the stop and failure messages) are written out in the scenarios named
+ * in `FULL_TEXT` and are placeholders elsewhere, so an edit of their wording changes few files.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
+import { readdirSync } from "node:fs";
 
 const h = vi.hoisted(() => ({
 	entries: [] as Array<[string, unknown]>,
@@ -70,9 +75,11 @@ const TASK_ID = new ObjectId("bbbbbbbbbbbbbbbbbbbbbbbb");
 const USER_ID = new ObjectId("cccccccccccccccccccccccc");
 const CONVERSATION_ID = new ObjectId("aaaaaaaaaaaaaaaaaaaaaaaa");
 
-const { startRun } = await import("#lib/server/backgroundTasks/runner.ts");
+const { startRun, TASK_SYSTEM_PROMPT } = await import("#lib/server/backgroundTasks/runner.ts");
 const { moveToBackground, startBackgroundTask } =
 	await import("#lib/server/backgroundTasks/handoff.ts");
+const { RESEARCH_SYSTEM_PROMPT, stopMessages, failureMessages } =
+	await import("#lib/server/textGeneration/builtinTools/delegateTool.ts");
 import type { RunEnv } from "#lib/server/backgroundTasks/runner.ts";
 import type {
 	NestedAgentDeps,
@@ -112,7 +119,12 @@ const deps = (): NestedAgentDeps => ({
 	mcpTools: [],
 	hostBuiltinTools: [],
 	contextLengthTokens: 50_000,
-	toolApproval: { policy: "manual", approvedTools: new Set() },
+	toolApproval: {
+		policy: "manual",
+		approvedTools: new Set(["crm:lookup", "crm:search"]),
+		relay: true,
+		reviewer: { review: async () => ({ allow: false, reason: "unused" }) } as never,
+	},
 	reviewUserMessages: [{ text: "user words", origin: "typed" }],
 	browserLeases: { ensure: async () => undefined, releaseAll: async () => {} },
 });
@@ -125,13 +137,32 @@ const env = (extra: Partial<RunEnv> = {}): RunEnv => ({
 	...extra,
 });
 
+/** What `truncateOutput` keeps of a text numbered in blocks of ten, and where it starts to cut. */
+function truncation(truncate: (text: string) => string) {
+	const numbered = Array.from({ length: 2_000 }, (_, i) => `[${String(i).padStart(8, "0")}]`);
+	const out = truncate(numbered.join(""));
+	const marker = "\n...(truncated)...\n";
+	const cut = out.indexOf(marker);
+	return {
+		length: out.length,
+		headChars: cut,
+		tailChars: out.length - cut - marker.length,
+		headStart: out.slice(0, 20),
+		beforeCut: out.slice(cut - 20, cut),
+		afterCut: out.slice(cut + marker.length, cut + marker.length + 20),
+		tailEnd: out.slice(-20),
+		lengthAt12000: truncate("x".repeat(12_000)).length,
+		lengthAt12001: truncate("x".repeat(12_001)).length,
+	};
+}
+
 /** Records what the loop was given. */
 function recordCall(spec: NestedAgentSpec, ctx: BuiltinToolContext, d: NestedAgentDeps) {
 	const { allowedTools, truncateOutput, observer, onThread, pullMessages, ...plain } = spec;
 	h.log("loop.spec", {
 		...plain,
 		allowedTools: [...allowedTools],
-		truncatedLength: truncateOutput("x".repeat(20_000)).length,
+		truncate: truncation(truncateOutput),
 		hooks: {
 			observer: Object.keys(observer ?? {}),
 			onThread: Boolean(onThread),
@@ -145,7 +176,11 @@ function recordCall(spec: NestedAgentSpec, ctx: BuiltinToolContext, d: NestedAge
 		...kept,
 		openai: undefined,
 		hostBuiltinTools: undefined,
-		toolApproval: toolApproval?.policy,
+		toolApproval: toolApproval && {
+			...toolApproval,
+			approvedTools: [...toolApproval.approvedTools],
+			reviewer: toolApproval.reviewer ? "present" : "none",
+		},
 		browserLeases: browserLeases ? "present" : "none",
 	});
 }
@@ -162,13 +197,29 @@ async function settle() {
 const transcript = () =>
 	h.entries.map(([kind, data], i) => `#${i + 1} ${kind} ${JSON.stringify(data)}`).join("\n") + "\n";
 
+/** The scenarios whose transcripts write the long fixed texts out. */
+const FULL_TEXT = new Set(["resumed from its stored thread", "own model and research preset"]);
+/** Each text as JSON, and what stands for it. Only an exact match is replaced. */
+const FIXED_TEXTS: Array<[string, string]> = [
+	[JSON.stringify(TASK_SYSTEM_PROMPT), '"<TASK_SYSTEM_PROMPT>"'],
+	[JSON.stringify(RESEARCH_SYSTEM_PROMPT), '"<RESEARCH_SYSTEM_PROMPT>"'],
+	[JSON.stringify(stopMessages("the task")), '"<stopMessages: the task>"'],
+	[JSON.stringify(failureMessages("The background task")), '"<failureMessages: background>"'],
+];
+
+/** The files the scenarios write, gathered as they are declared. */
+const pinned: string[] = [];
+
 function pin(name: string, body: () => Promise<void>) {
+	const file = `${name.replace(/ /g, "-")}.txt`;
+	pinned.push(file);
 	it(name, async () => {
 		await body();
 		await settle();
-		await expect(transcript()).toMatchFileSnapshot(
-			`./backgroundBoundary.pins/${name.replace(/ /g, "-")}.txt`
-		);
+		const text = FULL_TEXT.has(name)
+			? transcript()
+			: FIXED_TEXTS.reduce((t, [full, short]) => t.replaceAll(full, short), transcript());
+		await expect(text).toMatchFileSnapshot(`./backgroundBoundary.pins/${file}`);
 	});
 }
 
@@ -195,6 +246,20 @@ describe("the runner around runNestedAgent", () => {
 			return { resultText: "done now" };
 		});
 		startRun(baseTask(), "run-1", env());
+	});
+
+	pin("an unattended turn's approval state is handed on", async () => {
+		loop(() => ({ resultText: "ok" }));
+		startRun(
+			baseTask(),
+			"run-1",
+			env({
+				deps: {
+					...deps(),
+					toolApproval: { policy: "manual", approvedTools: new Set(), unattended: true },
+				},
+			})
+		);
 	});
 
 	pin("own model and research preset", async () => {
@@ -284,4 +349,10 @@ describe("the runner around runNestedAgent", () => {
 			})
 		);
 	});
+});
+
+// Last, so that every scenario has been declared, and has run, when the folder is read.
+it("has one transcript file for each scenario and no other", () => {
+	const files = readdirSync(new URL("./backgroundBoundary.pins/", import.meta.url));
+	expect(files.filter((f) => f.endsWith(".txt")).sort()).toEqual([...pinned].sort());
 });

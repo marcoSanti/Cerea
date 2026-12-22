@@ -12,12 +12,6 @@
   "body": {
     "model": "test/model",
     "stream": true,
-    "temperature": "«undefined»",
-    "top_p": "«undefined»",
-    "frequency_penalty": "«undefined»",
-    "presence_penalty": "«undefined»",
-    "stop": "«undefined»",
-    "max_tokens": "«undefined»",
     "tool_choice": "auto",
     "stream_options": {
       "include_usage": true
@@ -53,7 +47,7 @@
 }
 [3] update {"type":"stream","token":"Looking."}
 [4] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[5] stream 1 closed "read to the end"
+[5] stream 1 closed {"at":0,"how":"read to the end"}
 [6] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [7] executeToolCalls {
   "calls": [
@@ -141,7 +135,7 @@
   "abortedAlready": false
 }
 [10] update {"type":"stream","token":"«think»I never say it."}
-[11] stream 2 closed "read to the end"
+[11] stream 2 closed {"at":0,"how":"read to the end"}
 [12] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [13] update {"type":"stream","token":"«/think»"}
 [14] request {
@@ -150,18 +144,11 @@
   "body": {
     "model": "test/model",
     "stream": true,
-    "temperature": "«undefined»",
-    "top_p": "«undefined»",
-    "frequency_penalty": "«undefined»",
-    "presence_penalty": "«undefined»",
-    "stop": "«undefined»",
-    "max_tokens": "«undefined»",
-    "tool_choice": "«undefined»",
     "stream_options": {
       "include_usage": true
     }
   },
-  "tools": "«undefined»",
+  "tools": "«absent»",
   "messages": {
     "keptFromPrevious": 4,
     "then": [
@@ -179,7 +166,7 @@
   "n": 4,
   "at": 10000,
   "body": "=",
-  "tools": "=",
+  "tools": "«absent»",
   "messages": {
     "keptFromPrevious": 5,
     "then": []
@@ -189,7 +176,7 @@
   "abortedAlready": false
 }
 [16] update {"type":"stream","token":"After waiting."}
-[17] stream 4 closed "read to the end"
+[17] stream 4 closed {"at":10000,"how":"read to the end"}
 [18] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [19] update {"type":"finalAnswer","text":"After waiting.","interrupted":false}
 [20] browser leases released null

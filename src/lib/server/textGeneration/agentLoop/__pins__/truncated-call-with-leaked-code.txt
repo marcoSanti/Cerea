@@ -12,12 +12,6 @@
   "body": {
     "model": "test/model",
     "stream": true,
-    "temperature": "«undefined»",
-    "top_p": "«undefined»",
-    "frequency_penalty": "«undefined»",
-    "presence_penalty": "«undefined»",
-    "stop": "«undefined»",
-    "max_tokens": "«undefined»",
     "tool_choice": "auto",
     "stream_options": {
       "include_usage": true
@@ -53,7 +47,7 @@
 }
 [3] update {"type":"stream","token":"<execute_code>\nprint(1)\n</execute_code>"}
 [4] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":8}
-[5] stream 1 closed "read to the end"
+[5] stream 1 closed {"at":0,"how":"read to the end"}
 [6] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [7] request {
   "n": 2,
@@ -79,7 +73,7 @@
 }
 [8] update {"type":"stream","token":"<execute_code>\nprint(1)\n</execute_code>"}
 [9] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":8}
-[10] stream 2 closed "read to the end"
+[10] stream 2 closed {"at":0,"how":"read to the end"}
 [11] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [12] request {
   "n": 3,
@@ -105,7 +99,7 @@
 }
 [13] update {"type":"stream","token":"<execute_code>\nprint(1)\n</execute_code>"}
 [14] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":8}
-[15] stream 3 closed "read to the end"
+[15] stream 3 closed {"at":0,"how":"read to the end"}
 [16] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [17] request {
   "n": 4,
@@ -130,7 +124,7 @@
   "abortedAlready": false
 }
 [18] update {"type":"stream","token":"plain"}
-[19] stream 4 closed "read to the end"
+[19] stream 4 closed {"at":0,"how":"read to the end"}
 [20] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [21] update {"type":"finalAnswer","text":"plain","interrupted":false}
 [22] browser leases released null

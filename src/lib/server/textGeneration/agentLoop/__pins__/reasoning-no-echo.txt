@@ -12,12 +12,6 @@
   "body": {
     "model": "test/model",
     "stream": true,
-    "temperature": "«undefined»",
-    "top_p": "«undefined»",
-    "frequency_penalty": "«undefined»",
-    "presence_penalty": "«undefined»",
-    "stop": "«undefined»",
-    "max_tokens": "«undefined»",
     "tool_choice": "auto",
     "stream_options": {
       "include_usage": true
@@ -54,7 +48,7 @@
 [3] update {"type":"stream","token":"«think»  I should look.  "}
 [4] update {"type":"stream","token":"«/think»Looking."}
 [5] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[6] stream 1 closed "read to the end"
+[6] stream 1 closed {"at":0,"how":"read to the end"}
 [7] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [8] executeToolCalls {
   "calls": [
@@ -144,7 +138,7 @@
 [11] update {"type":"stream","token":"«think» \nThen check."}
 [12] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
 [13] update {"type":"stream","token":"«/think»"}
-[14] stream 2 closed "read to the end"
+[14] stream 2 closed {"at":0,"how":"read to the end"}
 [15] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [16] executeToolCalls {
   "calls": [
@@ -210,7 +204,7 @@
 }
 [19] update {"type":"stream","token":"Early."}
 [20] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[21] stream 3 closed "read to the end"
+[21] stream 3 closed {"at":0,"how":"read to the end"}
 [22] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [23] executeToolCalls {
   "calls": [
@@ -276,7 +270,7 @@
 }
 [26] update {"type":"stream","token":"«think»Open."}
 [27] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[28] stream 4 closed "read to the end"
+[28] stream 4 closed {"at":0,"how":"read to the end"}
 [29] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [30] update {"type":"stream","token":"«/think»"}
 [31] executeToolCalls {
@@ -343,7 +337,7 @@
 }
 [34] update {"type":"stream","token":"«think»Sum up."}
 [35] update {"type":"stream","token":"«/think»Done now."}
-[36] stream 5 closed "read to the end"
+[36] stream 5 closed {"at":0,"how":"read to the end"}
 [37] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [38] update {"type":"finalAnswer","text":"«think»Sum up.«/think»Done now.","interrupted":false}
 [39] browser leases released null

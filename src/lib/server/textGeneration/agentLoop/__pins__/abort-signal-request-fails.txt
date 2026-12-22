@@ -12,12 +12,6 @@
   "body": {
     "model": "test/model",
     "stream": true,
-    "temperature": "«undefined»",
-    "top_p": "«undefined»",
-    "frequency_penalty": "«undefined»",
-    "presence_penalty": "«undefined»",
-    "stop": "«undefined»",
-    "max_tokens": "«undefined»",
     "tool_choice": "auto",
     "stream_options": {
       "include_usage": true
@@ -52,7 +46,7 @@
   "abortedAlready": false
 }
 [3] Stop pressed "signal"
-[4] turn signal aborted null
-[5] request 1 signal aborted null
+[4] turn signal aborted {"at":0}
+[5] request 1 signal aborted {"at":0}
 [6] browser leases released null
 [7] returned "aborted"

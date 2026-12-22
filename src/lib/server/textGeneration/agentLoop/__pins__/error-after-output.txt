@@ -12,12 +12,6 @@
   "body": {
     "model": "test/model",
     "stream": true,
-    "temperature": "«undefined»",
-    "top_p": "«undefined»",
-    "frequency_penalty": "«undefined»",
-    "presence_penalty": "«undefined»",
-    "stop": "«undefined»",
-    "max_tokens": "«undefined»",
     "tool_choice": "auto",
     "stream_options": {
       "include_usage": true
@@ -52,6 +46,6 @@
   "abortedAlready": false
 }
 [3] update {"type":"stream","token":"Partial"}
-[4] stream 1 closed "not read to the end"
+[4] stream 1 closed {"at":0,"how":"not read to the end"}
 [5] browser leases released null
 [6] threw {"name":"Error","message":"socket hang up","status":"«undefined»"}

@@ -12,12 +12,6 @@
   "body": {
     "model": "test/model",
     "stream": true,
-    "temperature": "«undefined»",
-    "top_p": "«undefined»",
-    "frequency_penalty": "«undefined»",
-    "presence_penalty": "«undefined»",
-    "stop": "«undefined»",
-    "max_tokens": "«undefined»",
     "tool_choice": "auto",
     "stream_options": {
       "include_usage": true
@@ -51,7 +45,7 @@
   "signal": "the request's own",
   "abortedAlready": false
 }
-[3] request 1 signal aborted null
+[3] request 1 signal aborted {"at":1200000}
 [4] browser leases released null
 [5] threw {
   "name": "StreamIdleError",

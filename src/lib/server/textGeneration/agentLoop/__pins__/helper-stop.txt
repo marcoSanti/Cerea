@@ -73,12 +73,6 @@
   "body": {
     "model": "test/model",
     "stream": true,
-    "temperature": "«undefined»",
-    "top_p": "«undefined»",
-    "frequency_penalty": "«undefined»",
-    "presence_penalty": "«undefined»",
-    "stop": "«undefined»",
-    "max_tokens": "«undefined»",
     "tool_choice": "auto",
     "stream_options": {
       "include_usage": true
@@ -114,7 +108,7 @@
   "abortedAlready": false
 }
 [4] update {"type":"toolDraft","toolCallId":"index-0","name":"helper","bytes":2}
-[5] stream 1 closed "read to the end"
+[5] stream 1 closed {"at":0,"how":"read to the end"}
 [6] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [7] executeToolCalls {
   "calls": [
@@ -181,8 +175,8 @@
 }
 [9] update {"type":"tool","subtype":"eta","uuid":"<uuid 1>","eta":10}
 [10] Stop pressed "record"
-[11] turn signal aborted null
-[12] request 1 signal aborted null
+[11] turn signal aborted {"at":500}
+[12] request 1 signal aborted {"at":500}
 [13] update {
   "type": "tool",
   "subtype": "result",

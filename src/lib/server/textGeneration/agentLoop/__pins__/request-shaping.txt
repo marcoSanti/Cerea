@@ -57,7 +57,7 @@
 }
 [3] update {"type":"routerMetadata","route":"","model":"","provider":"prov-a"}
 [4] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[5] stream 1 closed "read to the end"
+[5] stream 1 closed {"at":0,"how":"read to the end"}
 [6] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [7] executeToolCalls {
   "calls": [
@@ -185,7 +185,7 @@
 }
 [10] update {"type":"routerMetadata","route":"","model":"","provider":"prov-a"}
 [11] update {"type":"stream","token":"ok"}
-[12] stream 2 closed "read to the end"
+[12] stream 2 closed {"at":0,"how":"read to the end"}
 [13] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [14] update {"type":"finalAnswer","text":"ok","interrupted":false}
 [15] browser leases released null

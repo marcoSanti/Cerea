@@ -12,12 +12,6 @@
   "body": {
     "model": "test/model",
     "stream": true,
-    "temperature": "«undefined»",
-    "top_p": "«undefined»",
-    "frequency_penalty": "«undefined»",
-    "presence_penalty": "«undefined»",
-    "stop": "«undefined»",
-    "max_tokens": "«undefined»",
     "tool_choice": "auto",
     "stream_options": {
       "include_usage": true
@@ -54,7 +48,7 @@
 }
 [3] update {"type":"stream","token":"Reading the issue."}
 [4] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":15}
-[5] stream 1 closed "read to the end"
+[5] stream 1 closed {"at":0,"how":"read to the end"}
 [6] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [7] executeToolCalls {
   "calls": [
@@ -211,7 +205,7 @@
 }
 [15] update {"type":"stream","token":"Now publishing to a.example.net."}
 [16] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":21}
-[17] stream 2 closed "read to the end"
+[17] stream 2 closed {"at":0,"how":"read to the end"}
 [18] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [19] executeToolCalls {
   "calls": [
@@ -343,7 +337,7 @@
   "abortedAlready": false
 }
 [27] update {"type":"stream","token":"done"}
-[28] stream 3 closed "read to the end"
+[28] stream 3 closed {"at":0,"how":"read to the end"}
 [29] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [30] update {"type":"finalAnswer","text":"done","interrupted":false}
 [31] browser leases released null

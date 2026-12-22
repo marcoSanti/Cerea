@@ -12,12 +12,6 @@
   "body": {
     "model": "test/model",
     "stream": true,
-    "temperature": "«undefined»",
-    "top_p": "«undefined»",
-    "frequency_penalty": "«undefined»",
-    "presence_penalty": "«undefined»",
-    "stop": "«undefined»",
-    "max_tokens": "«undefined»",
     "tool_choice": "auto",
     "stream_options": {
       "include_usage": true
@@ -52,7 +46,7 @@
   "abortedAlready": false
 }
 [3] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[4] stream 1 closed "read to the end"
+[4] stream 1 closed {"at":0,"how":"read to the end"}
 [5] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [6] executeToolCalls {
   "calls": [
@@ -140,7 +134,7 @@
   "abortedAlready": false
 }
 [9] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[10] stream 2 closed "read to the end"
+[10] stream 2 closed {"at":0,"how":"read to the end"}
 [11] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [12] executeToolCalls {
   "calls": [
@@ -205,7 +199,7 @@
   "abortedAlready": false
 }
 [15] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[16] stream 3 closed "read to the end"
+[16] stream 3 closed {"at":0,"how":"read to the end"}
 [17] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [18] executeToolCalls {
   "calls": [
@@ -270,7 +264,7 @@
   "abortedAlready": false
 }
 [21] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[22] stream 4 closed "read to the end"
+[22] stream 4 closed {"at":0,"how":"read to the end"}
 [23] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [24] executeToolCalls {
   "calls": [
@@ -335,7 +329,7 @@
   "abortedAlready": false
 }
 [27] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[28] stream 5 closed "read to the end"
+[28] stream 5 closed {"at":0,"how":"read to the end"}
 [29] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [30] executeToolCalls {
   "calls": [
@@ -400,7 +394,7 @@
   "abortedAlready": false
 }
 [33] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[34] stream 6 closed "read to the end"
+[34] stream 6 closed {"at":0,"how":"read to the end"}
 [35] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [36] executeToolCalls {
   "calls": [
@@ -465,7 +459,7 @@
   "abortedAlready": false
 }
 [39] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[40] stream 7 closed "read to the end"
+[40] stream 7 closed {"at":0,"how":"read to the end"}
 [41] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [42] executeToolCalls {
   "calls": [
@@ -530,7 +524,7 @@
   "abortedAlready": false
 }
 [45] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[46] stream 8 closed "read to the end"
+[46] stream 8 closed {"at":0,"how":"read to the end"}
 [47] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [48] executeToolCalls {
   "calls": [
@@ -595,7 +589,7 @@
   "abortedAlready": false
 }
 [51] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[52] stream 9 closed "read to the end"
+[52] stream 9 closed {"at":0,"how":"read to the end"}
 [53] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [54] executeToolCalls {
   "calls": [
@@ -660,7 +654,7 @@
   "abortedAlready": false
 }
 [57] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[58] stream 10 closed "read to the end"
+[58] stream 10 closed {"at":0,"how":"read to the end"}
 [59] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [60] executeToolCalls {
   "calls": [
@@ -725,7 +719,7 @@
   "abortedAlready": false
 }
 [63] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[64] stream 11 closed "read to the end"
+[64] stream 11 closed {"at":0,"how":"read to the end"}
 [65] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [66] executeToolCalls {
   "calls": [
@@ -790,7 +784,7 @@
   "abortedAlready": false
 }
 [69] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[70] stream 12 closed "read to the end"
+[70] stream 12 closed {"at":0,"how":"read to the end"}
 [71] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [72] executeToolCalls {
   "calls": [
@@ -855,7 +849,7 @@
   "abortedAlready": false
 }
 [75] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[76] stream 13 closed "read to the end"
+[76] stream 13 closed {"at":0,"how":"read to the end"}
 [77] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [78] executeToolCalls {
   "calls": [
@@ -920,7 +914,7 @@
   "abortedAlready": false
 }
 [81] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[82] stream 14 closed "read to the end"
+[82] stream 14 closed {"at":0,"how":"read to the end"}
 [83] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [84] executeToolCalls {
   "calls": [
@@ -985,7 +979,7 @@
   "abortedAlready": false
 }
 [87] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[88] stream 15 closed "read to the end"
+[88] stream 15 closed {"at":0,"how":"read to the end"}
 [89] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [90] executeToolCalls {
   "calls": [
@@ -1050,7 +1044,7 @@
   "abortedAlready": false
 }
 [93] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[94] stream 16 closed "read to the end"
+[94] stream 16 closed {"at":0,"how":"read to the end"}
 [95] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [96] executeToolCalls {
   "calls": [
@@ -1115,7 +1109,7 @@
   "abortedAlready": false
 }
 [99] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[100] stream 17 closed "read to the end"
+[100] stream 17 closed {"at":0,"how":"read to the end"}
 [101] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [102] executeToolCalls {
   "calls": [
@@ -1180,7 +1174,7 @@
   "abortedAlready": false
 }
 [105] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[106] stream 18 closed "read to the end"
+[106] stream 18 closed {"at":0,"how":"read to the end"}
 [107] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [108] executeToolCalls {
   "calls": [
@@ -1245,7 +1239,7 @@
   "abortedAlready": false
 }
 [111] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[112] stream 19 closed "read to the end"
+[112] stream 19 closed {"at":0,"how":"read to the end"}
 [113] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [114] executeToolCalls {
   "calls": [
@@ -1310,7 +1304,7 @@
   "abortedAlready": false
 }
 [117] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[118] stream 20 closed "read to the end"
+[118] stream 20 closed {"at":0,"how":"read to the end"}
 [119] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [120] executeToolCalls {
   "calls": [
@@ -1375,7 +1369,7 @@
   "abortedAlready": false
 }
 [123] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[124] stream 21 closed "read to the end"
+[124] stream 21 closed {"at":0,"how":"read to the end"}
 [125] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [126] executeToolCalls {
   "calls": [
@@ -1440,7 +1434,7 @@
   "abortedAlready": false
 }
 [129] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[130] stream 22 closed "read to the end"
+[130] stream 22 closed {"at":0,"how":"read to the end"}
 [131] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [132] executeToolCalls {
   "calls": [
@@ -1505,7 +1499,7 @@
   "abortedAlready": false
 }
 [135] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[136] stream 23 closed "read to the end"
+[136] stream 23 closed {"at":0,"how":"read to the end"}
 [137] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [138] executeToolCalls {
   "calls": [
@@ -1570,7 +1564,7 @@
   "abortedAlready": false
 }
 [141] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[142] stream 24 closed "read to the end"
+[142] stream 24 closed {"at":0,"how":"read to the end"}
 [143] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [144] executeToolCalls {
   "calls": [
@@ -1635,7 +1629,7 @@
   "abortedAlready": false
 }
 [147] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[148] stream 25 closed "read to the end"
+[148] stream 25 closed {"at":0,"how":"read to the end"}
 [149] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [150] executeToolCalls {
   "calls": [
@@ -1700,7 +1694,7 @@
   "abortedAlready": false
 }
 [153] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[154] stream 26 closed "read to the end"
+[154] stream 26 closed {"at":0,"how":"read to the end"}
 [155] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [156] executeToolCalls {
   "calls": [
@@ -1765,7 +1759,7 @@
   "abortedAlready": false
 }
 [159] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[160] stream 27 closed "read to the end"
+[160] stream 27 closed {"at":0,"how":"read to the end"}
 [161] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [162] executeToolCalls {
   "calls": [
@@ -1830,7 +1824,7 @@
   "abortedAlready": false
 }
 [165] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[166] stream 28 closed "read to the end"
+[166] stream 28 closed {"at":0,"how":"read to the end"}
 [167] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [168] executeToolCalls {
   "calls": [
@@ -1895,7 +1889,7 @@
   "abortedAlready": false
 }
 [171] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[172] stream 29 closed "read to the end"
+[172] stream 29 closed {"at":0,"how":"read to the end"}
 [173] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [174] executeToolCalls {
   "calls": [
@@ -1960,7 +1954,7 @@
   "abortedAlready": false
 }
 [177] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[178] stream 30 closed "read to the end"
+[178] stream 30 closed {"at":0,"how":"read to the end"}
 [179] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [180] executeToolCalls {
   "calls": [
@@ -2025,7 +2019,7 @@
   "abortedAlready": false
 }
 [183] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[184] stream 31 closed "read to the end"
+[184] stream 31 closed {"at":0,"how":"read to the end"}
 [185] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [186] executeToolCalls {
   "calls": [
@@ -2090,7 +2084,7 @@
   "abortedAlready": false
 }
 [189] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[190] stream 32 closed "read to the end"
+[190] stream 32 closed {"at":0,"how":"read to the end"}
 [191] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [192] executeToolCalls {
   "calls": [
@@ -2155,7 +2149,7 @@
   "abortedAlready": false
 }
 [195] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[196] stream 33 closed "read to the end"
+[196] stream 33 closed {"at":0,"how":"read to the end"}
 [197] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [198] executeToolCalls {
   "calls": [
@@ -2220,7 +2214,7 @@
   "abortedAlready": false
 }
 [201] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[202] stream 34 closed "read to the end"
+[202] stream 34 closed {"at":0,"how":"read to the end"}
 [203] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [204] executeToolCalls {
   "calls": [
@@ -2285,7 +2279,7 @@
   "abortedAlready": false
 }
 [207] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[208] stream 35 closed "read to the end"
+[208] stream 35 closed {"at":0,"how":"read to the end"}
 [209] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [210] executeToolCalls {
   "calls": [
@@ -2350,7 +2344,7 @@
   "abortedAlready": false
 }
 [213] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[214] stream 36 closed "read to the end"
+[214] stream 36 closed {"at":0,"how":"read to the end"}
 [215] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [216] executeToolCalls {
   "calls": [
@@ -2415,7 +2409,7 @@
   "abortedAlready": false
 }
 [219] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[220] stream 37 closed "read to the end"
+[220] stream 37 closed {"at":0,"how":"read to the end"}
 [221] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [222] executeToolCalls {
   "calls": [
@@ -2480,7 +2474,7 @@
   "abortedAlready": false
 }
 [225] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[226] stream 38 closed "read to the end"
+[226] stream 38 closed {"at":0,"how":"read to the end"}
 [227] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [228] executeToolCalls {
   "calls": [
@@ -2545,7 +2539,7 @@
   "abortedAlready": false
 }
 [231] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[232] stream 39 closed "read to the end"
+[232] stream 39 closed {"at":0,"how":"read to the end"}
 [233] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [234] executeToolCalls {
   "calls": [
@@ -2610,7 +2604,7 @@
   "abortedAlready": false
 }
 [237] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[238] stream 40 closed "read to the end"
+[238] stream 40 closed {"at":0,"how":"read to the end"}
 [239] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [240] executeToolCalls {
   "calls": [
@@ -2675,7 +2669,7 @@
   "abortedAlready": false
 }
 [243] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[244] stream 41 closed "read to the end"
+[244] stream 41 closed {"at":0,"how":"read to the end"}
 [245] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [246] executeToolCalls {
   "calls": [
@@ -2740,7 +2734,7 @@
   "abortedAlready": false
 }
 [249] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[250] stream 42 closed "read to the end"
+[250] stream 42 closed {"at":0,"how":"read to the end"}
 [251] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [252] executeToolCalls {
   "calls": [
@@ -2805,7 +2799,7 @@
   "abortedAlready": false
 }
 [255] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[256] stream 43 closed "read to the end"
+[256] stream 43 closed {"at":0,"how":"read to the end"}
 [257] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [258] executeToolCalls {
   "calls": [
@@ -2870,7 +2864,7 @@
   "abortedAlready": false
 }
 [261] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[262] stream 44 closed "read to the end"
+[262] stream 44 closed {"at":0,"how":"read to the end"}
 [263] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [264] executeToolCalls {
   "calls": [
@@ -2935,7 +2929,7 @@
   "abortedAlready": false
 }
 [267] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[268] stream 45 closed "read to the end"
+[268] stream 45 closed {"at":0,"how":"read to the end"}
 [269] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [270] executeToolCalls {
   "calls": [
@@ -3000,7 +2994,7 @@
   "abortedAlready": false
 }
 [273] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[274] stream 46 closed "read to the end"
+[274] stream 46 closed {"at":0,"how":"read to the end"}
 [275] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [276] executeToolCalls {
   "calls": [
@@ -3065,7 +3059,7 @@
   "abortedAlready": false
 }
 [279] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[280] stream 47 closed "read to the end"
+[280] stream 47 closed {"at":0,"how":"read to the end"}
 [281] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [282] executeToolCalls {
   "calls": [
@@ -3130,7 +3124,7 @@
   "abortedAlready": false
 }
 [285] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[286] stream 48 closed "read to the end"
+[286] stream 48 closed {"at":0,"how":"read to the end"}
 [287] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [288] executeToolCalls {
   "calls": [
@@ -3195,7 +3189,7 @@
   "abortedAlready": false
 }
 [291] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[292] stream 49 closed "read to the end"
+[292] stream 49 closed {"at":0,"how":"read to the end"}
 [293] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [294] executeToolCalls {
   "calls": [
@@ -3260,7 +3254,7 @@
   "abortedAlready": false
 }
 [297] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[298] stream 50 closed "read to the end"
+[298] stream 50 closed {"at":0,"how":"read to the end"}
 [299] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [300] executeToolCalls {
   "calls": [
@@ -3325,7 +3319,7 @@
   "abortedAlready": false
 }
 [303] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[304] stream 51 closed "read to the end"
+[304] stream 51 closed {"at":0,"how":"read to the end"}
 [305] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [306] executeToolCalls {
   "calls": [
@@ -3390,7 +3384,7 @@
   "abortedAlready": false
 }
 [309] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[310] stream 52 closed "read to the end"
+[310] stream 52 closed {"at":0,"how":"read to the end"}
 [311] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [312] executeToolCalls {
   "calls": [
@@ -3455,7 +3449,7 @@
   "abortedAlready": false
 }
 [315] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[316] stream 53 closed "read to the end"
+[316] stream 53 closed {"at":0,"how":"read to the end"}
 [317] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [318] executeToolCalls {
   "calls": [
@@ -3520,7 +3514,7 @@
   "abortedAlready": false
 }
 [321] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[322] stream 54 closed "read to the end"
+[322] stream 54 closed {"at":0,"how":"read to the end"}
 [323] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [324] executeToolCalls {
   "calls": [
@@ -3585,7 +3579,7 @@
   "abortedAlready": false
 }
 [327] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[328] stream 55 closed "read to the end"
+[328] stream 55 closed {"at":0,"how":"read to the end"}
 [329] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [330] executeToolCalls {
   "calls": [
@@ -3650,7 +3644,7 @@
   "abortedAlready": false
 }
 [333] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[334] stream 56 closed "read to the end"
+[334] stream 56 closed {"at":0,"how":"read to the end"}
 [335] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [336] executeToolCalls {
   "calls": [
@@ -3715,7 +3709,7 @@
   "abortedAlready": false
 }
 [339] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[340] stream 57 closed "read to the end"
+[340] stream 57 closed {"at":0,"how":"read to the end"}
 [341] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [342] executeToolCalls {
   "calls": [
@@ -3780,7 +3774,7 @@
   "abortedAlready": false
 }
 [345] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[346] stream 58 closed "read to the end"
+[346] stream 58 closed {"at":0,"how":"read to the end"}
 [347] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [348] executeToolCalls {
   "calls": [
@@ -3845,7 +3839,7 @@
   "abortedAlready": false
 }
 [351] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[352] stream 59 closed "read to the end"
+[352] stream 59 closed {"at":0,"how":"read to the end"}
 [353] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [354] executeToolCalls {
   "calls": [
@@ -3910,7 +3904,7 @@
   "abortedAlready": false
 }
 [357] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[358] stream 60 closed "read to the end"
+[358] stream 60 closed {"at":0,"how":"read to the end"}
 [359] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [360] executeToolCalls {
   "calls": [
@@ -3975,7 +3969,7 @@
   "abortedAlready": false
 }
 [363] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[364] stream 61 closed "read to the end"
+[364] stream 61 closed {"at":0,"how":"read to the end"}
 [365] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [366] executeToolCalls {
   "calls": [
@@ -4040,7 +4034,7 @@
   "abortedAlready": false
 }
 [369] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[370] stream 62 closed "read to the end"
+[370] stream 62 closed {"at":0,"how":"read to the end"}
 [371] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [372] executeToolCalls {
   "calls": [
@@ -4105,7 +4099,7 @@
   "abortedAlready": false
 }
 [375] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[376] stream 63 closed "read to the end"
+[376] stream 63 closed {"at":0,"how":"read to the end"}
 [377] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [378] executeToolCalls {
   "calls": [
@@ -4170,7 +4164,7 @@
   "abortedAlready": false
 }
 [381] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[382] stream 64 closed "read to the end"
+[382] stream 64 closed {"at":0,"how":"read to the end"}
 [383] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [384] executeToolCalls {
   "calls": [
@@ -4235,7 +4229,7 @@
   "abortedAlready": false
 }
 [387] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[388] stream 65 closed "read to the end"
+[388] stream 65 closed {"at":0,"how":"read to the end"}
 [389] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [390] executeToolCalls {
   "calls": [
@@ -4300,7 +4294,7 @@
   "abortedAlready": false
 }
 [393] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[394] stream 66 closed "read to the end"
+[394] stream 66 closed {"at":0,"how":"read to the end"}
 [395] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [396] executeToolCalls {
   "calls": [
@@ -4365,7 +4359,7 @@
   "abortedAlready": false
 }
 [399] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[400] stream 67 closed "read to the end"
+[400] stream 67 closed {"at":0,"how":"read to the end"}
 [401] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [402] executeToolCalls {
   "calls": [
@@ -4430,7 +4424,7 @@
   "abortedAlready": false
 }
 [405] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[406] stream 68 closed "read to the end"
+[406] stream 68 closed {"at":0,"how":"read to the end"}
 [407] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [408] executeToolCalls {
   "calls": [
@@ -4495,7 +4489,7 @@
   "abortedAlready": false
 }
 [411] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[412] stream 69 closed "read to the end"
+[412] stream 69 closed {"at":0,"how":"read to the end"}
 [413] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [414] executeToolCalls {
   "calls": [
@@ -4560,7 +4554,7 @@
   "abortedAlready": false
 }
 [417] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[418] stream 70 closed "read to the end"
+[418] stream 70 closed {"at":0,"how":"read to the end"}
 [419] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [420] executeToolCalls {
   "calls": [
@@ -4625,7 +4619,7 @@
   "abortedAlready": false
 }
 [423] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[424] stream 71 closed "read to the end"
+[424] stream 71 closed {"at":0,"how":"read to the end"}
 [425] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [426] executeToolCalls {
   "calls": [
@@ -4690,7 +4684,7 @@
   "abortedAlready": false
 }
 [429] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[430] stream 72 closed "read to the end"
+[430] stream 72 closed {"at":0,"how":"read to the end"}
 [431] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [432] executeToolCalls {
   "calls": [
@@ -4755,7 +4749,7 @@
   "abortedAlready": false
 }
 [435] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[436] stream 73 closed "read to the end"
+[436] stream 73 closed {"at":0,"how":"read to the end"}
 [437] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [438] executeToolCalls {
   "calls": [
@@ -4820,7 +4814,7 @@
   "abortedAlready": false
 }
 [441] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[442] stream 74 closed "read to the end"
+[442] stream 74 closed {"at":0,"how":"read to the end"}
 [443] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [444] executeToolCalls {
   "calls": [
@@ -4885,7 +4879,7 @@
   "abortedAlready": false
 }
 [447] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[448] stream 75 closed "read to the end"
+[448] stream 75 closed {"at":0,"how":"read to the end"}
 [449] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [450] executeToolCalls {
   "calls": [
@@ -4950,7 +4944,7 @@
   "abortedAlready": false
 }
 [453] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[454] stream 76 closed "read to the end"
+[454] stream 76 closed {"at":0,"how":"read to the end"}
 [455] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [456] executeToolCalls {
   "calls": [
@@ -5015,7 +5009,7 @@
   "abortedAlready": false
 }
 [459] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[460] stream 77 closed "read to the end"
+[460] stream 77 closed {"at":0,"how":"read to the end"}
 [461] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [462] executeToolCalls {
   "calls": [
@@ -5080,7 +5074,7 @@
   "abortedAlready": false
 }
 [465] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[466] stream 78 closed "read to the end"
+[466] stream 78 closed {"at":0,"how":"read to the end"}
 [467] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [468] executeToolCalls {
   "calls": [
@@ -5145,7 +5139,7 @@
   "abortedAlready": false
 }
 [471] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[472] stream 79 closed "read to the end"
+[472] stream 79 closed {"at":0,"how":"read to the end"}
 [473] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [474] executeToolCalls {
   "calls": [
@@ -5210,7 +5204,7 @@
   "abortedAlready": false
 }
 [477] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[478] stream 80 closed "read to the end"
+[478] stream 80 closed {"at":0,"how":"read to the end"}
 [479] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [480] executeToolCalls {
   "calls": [
@@ -5247,18 +5241,11 @@
   "body": {
     "model": "test/model",
     "stream": true,
-    "temperature": "«undefined»",
-    "top_p": "«undefined»",
-    "frequency_penalty": "«undefined»",
-    "presence_penalty": "«undefined»",
-    "stop": "«undefined»",
-    "max_tokens": "«undefined»",
-    "tool_choice": "«undefined»",
     "stream_options": {
       "include_usage": true
     }
   },
-  "tools": "«undefined»",
+  "tools": "«absent»",
   "messages": {
     "keptFromPrevious": 160,
     "then": [
@@ -5292,7 +5279,7 @@
   "abortedAlready": false
 }
 [483] update {"type":"stream","token":"Stopped at the limit."}
-[484] stream 81 closed "read to the end"
+[484] stream 81 closed {"at":0,"how":"read to the end"}
 [485] update {
   "type": "turnStats",
   "stats": {

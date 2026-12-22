@@ -12,12 +12,6 @@
   "body": {
     "model": "test/model",
     "stream": true,
-    "temperature": "«undefined»",
-    "top_p": "«undefined»",
-    "frequency_penalty": "«undefined»",
-    "presence_penalty": "«undefined»",
-    "stop": "«undefined»",
-    "max_tokens": "«undefined»",
     "tool_choice": "auto",
     "stream_options": {
       "include_usage": true
@@ -53,9 +47,9 @@
 }
 [3] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
 [4] Stop pressed "signal"
-[5] turn signal aborted null
-[6] request 1 signal aborted null
-[7] stream 1 closed "read to the end"
+[5] turn signal aborted {"at":0}
+[6] request 1 signal aborted {"at":0}
+[7] stream 1 closed {"at":0,"how":"read to the end"}
 [8] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [9] browser leases released null
 [10] returned "aborted"

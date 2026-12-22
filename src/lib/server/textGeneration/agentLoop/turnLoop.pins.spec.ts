@@ -10,8 +10,16 @@
  *
  * In a transcript, `"="` means "the same as in the previous entry of this kind", and a request's
  * messages are given as how many of the previous request's messages it keeps, then the rest.
+ *
+ * In a request, a key holding `undefined` is recorded as absent: the two are the same on the wire.
+ * `at` is the time on the faked clock since the turn's first request.
+ *
+ * The default builtins are fixed to `FIXED_BUILTINS`, so a new default builtin does not change
+ * every pin. Only the scenarios that pass `realBuiltins` see the real list.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { readdirSync } from "node:fs";
+import { APIUserAbortError } from "openai";
 import { ObjectId } from "mongodb";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
 import { collections, ready } from "#lib/server/database.ts";
@@ -43,6 +51,14 @@ const mocks = vi.hoisted(() => ({
 	config: {} as Record<string, string | undefined>,
 	reviewer: undefined as undefined | { allow: boolean },
 	extraBuiltins: [] as unknown[],
+	realBuiltins: false,
+	codeMode: false,
+	image: undefined as undefined | { askFirst: boolean },
+	// Kept by identity, for what a transcript cannot show.
+	scopes: [] as unknown[],
+	execParams: [] as unknown[],
+	fetchUrls: undefined as unknown,
+	requestSignal: undefined as AbortSignal | undefined,
 }));
 
 const record = (kind: string, data: unknown) => {
@@ -50,9 +66,11 @@ const record = (kind: string, data: unknown) => {
 	mocks.log.push({
 		kind,
 		data: JSON.parse(
-			JSON.stringify(data ?? null, (_k, v) =>
-				v === undefined ? "«undefined»" : v instanceof Set ? [...v] : v
-			)
+			JSON.stringify(data ?? null, (_k, v) => {
+				// JSON leaves an undefined key out, which is what a request does on the wire.
+				if (v === undefined) return kind === "request" ? undefined : "«undefined»";
+				return v instanceof Set ? [...v] : v;
+			})
 		),
 	});
 };
@@ -100,6 +118,7 @@ vi.mock("../mcp/toolInvocation", async (importOriginal) => {
 	return {
 		...real,
 		executeToolCalls: (params: ExecuteToolCallsParams) => {
+			mocks.execParams.push(params);
 			record("executeToolCalls", describeExec(params));
 			return (mocks.exec as Exec)(params);
 		},
@@ -147,13 +166,15 @@ vi.mock("#lib/server/browser/playwrightLease.ts", async (importOriginal) => {
 		...real,
 		createBrowserLeaseScope: () => {
 			const scope = real.createBrowserLeaseScope();
-			return {
+			const wrapped = {
 				...scope,
 				releaseAll: async () => {
 					record("browser leases released", null);
 					await scope.releaseAll();
 				},
 			};
+			mocks.scopes.push(wrapped);
+			return wrapped;
 		},
 	};
 });
@@ -178,16 +199,41 @@ vi.mock("../builtinTools/subAgentApprovals", async (importOriginal) => ({
 	},
 }));
 
+/** The default builtins the pins see. `load_tools` and the skill loaders are added elsewhere. */
+const FIXED_BUILTINS = [
+	"artifact",
+	"update_plan",
+	"ask_user_question",
+	"execute_code",
+	"generate_image",
+	"schedule",
+];
+
 vi.mock("../builtinTools", async (importOriginal) => {
 	const real = await importOriginal<typeof import("../builtinTools")>();
 	return {
 		...real,
-		getEnabledBuiltinTools: (params: Parameters<typeof real.getEnabledBuiltinTools>[0]) => [
-			...real.getEnabledBuiltinTools(params),
-			...(mocks.extraBuiltins as BuiltinTool[]),
-		],
+		getEnabledBuiltinTools: (params: Parameters<typeof real.getEnabledBuiltinTools>[0]) => {
+			mocks.fetchUrls = params.allowedFetchUrls;
+			return [
+				...real
+					.getEnabledBuiltinTools(params)
+					.filter((t) => mocks.realBuiltins || FIXED_BUILTINS.includes(t.name)),
+				...(mocks.extraBuiltins as BuiltinTool[]),
+			];
+		},
 	};
 });
+
+vi.mock("#lib/server/codeExecution/codeMode.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/server/codeExecution/codeMode.ts")>()),
+	codeModeAvailable: () => mocks.codeMode,
+}));
+vi.mock("#lib/server/imageGeneration.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/server/imageGeneration.ts")>()),
+	resolveImageModel: async () => ({ model: mocks.image ? "image/model" : null }),
+	imageAskFirst: async () => mocks.image?.askFirst === true,
+}));
 
 vi.mock("#lib/server/mcp/registry.ts", () => ({ getMcpServers: () => mocks.servers }));
 vi.mock("#lib/server/mcp/tools.ts", () => ({
@@ -379,9 +425,12 @@ const httpError = (status: number, message = `${status} scripted`, extra: object
 	Object.assign(new Error(message), { status, ...extra });
 
 const T0 = new Date("2026-12-21T12:00:00.000Z").getTime();
-/** The clock at the first model request: `at` in a request is measured from it. */
+/** The clock at the first model request: every `at` is measured from it. */
 let firstRequestAt = 0;
+const at = () => Date.now() - firstRequestAt;
 let turnSignal: AbortSignal | undefined;
+/** Record a request's whole tool definitions, not only their names. */
+let fullTools = false;
 
 function streamFor(n: number, round: Round) {
 	const deltas: NonNullable<Round["deltas"]> = round.deltas ?? [
@@ -407,7 +456,10 @@ function streamFor(n: number, round: Round) {
 			round.onEnd?.();
 			done = true;
 		} finally {
-			record(`stream ${n} closed`, done ? "read to the end" : "not read to the end");
+			record(`stream ${n} closed`, {
+				at: at(),
+				how: done ? "read to the end" : "not read to the end",
+			});
 		}
 	})();
 }
@@ -422,11 +474,12 @@ function script(rounds: Round[]) {
 			const n = ++next;
 			const { tools, messages, ...body } = request;
 			if (n === 1) firstRequestAt = Date.now();
+			mocks.requestSignal = options?.signal;
 			record("request", {
 				n,
-				at: Date.now() - firstRequestAt,
+				at: at(),
 				body,
-				tools: "tools" in request ? (names(tools) ?? "«undefined»") : "«absent»",
+				tools: tools === undefined ? "«absent»" : fullTools ? tools : names(tools),
 				messages,
 				headers: options?.headers,
 				signal: !options?.signal
@@ -436,7 +489,9 @@ function script(rounds: Round[]) {
 						: "the request's own",
 				abortedAlready: Boolean(options?.signal?.aborted),
 			});
-			options?.signal?.addEventListener("abort", () => record(`request ${n} signal aborted`, null));
+			options?.signal?.addEventListener("abort", () =>
+				record(`request ${n} signal aborted`, { at: at() })
+			);
 			const round = rounds[n - 1];
 			if (!round) throw new Error(`request ${n} is not scripted`);
 			round.onRequest?.();
@@ -533,7 +588,16 @@ type Args = Record<string, unknown> & {
 	model?: Record<string, unknown>;
 };
 
-async function turn(over: Args = {}, opts: { timers?: boolean; fullPrompt?: boolean } = {}) {
+type Opts = {
+	timers?: boolean;
+	fullPrompt?: boolean;
+	fullTools?: boolean;
+	realBuiltins?: boolean;
+};
+
+async function turn(over: Args = {}, opts: Opts = {}) {
+	fullTools = opts.fullTools ?? false;
+	mocks.realBuiltins = opts.realBuiltins ?? false;
 	const args = {
 		messages: [{ from: "user", content: "Do the job.", createdAt: new Date(T0) }],
 		generationId: "g-1",
@@ -544,7 +608,7 @@ async function turn(over: Args = {}, opts: { timers?: boolean; fullPrompt?: bool
 		locals: { timezone: "UTC", ...over.locals },
 	};
 	turnSignal = args.abortSignal;
-	turnSignal?.addEventListener("abort", () => record("turn signal aborted", null));
+	turnSignal?.addEventListener("abort", () => record("turn signal aborted", { at: at() }));
 	if (opts.timers) {
 		vi.useFakeTimers({
 			toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"],
@@ -587,13 +651,17 @@ async function turn(over: Args = {}, opts: { timers?: boolean; fullPrompt?: bool
 	return { result, error, transcript: () => render(opts.fullPrompt ?? false) };
 }
 
-async function pin(
-	name: string,
-	over: Args = {},
-	opts: { timers?: boolean; fullPrompt?: boolean } = {}
-) {
+/** The scenarios that wrote a transcript in this run. */
+const pinned = new Set<string>();
+
+async function snapshot(name: string, transcript: string) {
+	pinned.add(`${name}.txt`);
+	await expect(transcript).toMatchFileSnapshot(`./__pins__/${name}.txt`);
+}
+
+async function pin(name: string, over: Args = {}, opts: Opts = {}) {
 	const out = await turn(over, opts);
-	await expect(out.transcript()).toMatchFileSnapshot(`./__pins__/${name}.txt`);
+	await snapshot(name, out.transcript());
 	return out;
 }
 
@@ -617,11 +685,15 @@ const SCHEMA = {
 
 /** hf lists `do_thing` and `other_thing`; every other server lists `<name>_find`. */
 function listTools(servers: { name: string }[]) {
-	const tools: Array<{ type: "function"; function: { name: string } }> = [];
+	const tools: Array<{
+		type: "function";
+		function: { name: string; description: string; parameters: object };
+	}> = [];
 	const mapping: Record<string, unknown> = {};
 	for (const s of servers) {
 		for (const name of s.name === "hf" ? ["do_thing", "other_thing"] : [`${s.name}_find`]) {
-			tools.push({ type: "function", function: { name } });
+			const description = `${name} on ${s.name}.`;
+			tools.push({ type: "function", function: { name, description, parameters: SCHEMA } });
 			mapping[name] = { fnName: name, server: s.name, tool: name, inputSchema: SCHEMA };
 		}
 	}
@@ -671,6 +743,12 @@ beforeEach(async () => {
 	mocks.listTools = listTools;
 	mocks.reviewer = undefined;
 	mocks.extraBuiltins = [];
+	mocks.codeMode = false;
+	mocks.image = undefined;
+	mocks.scopes = [];
+	mocks.execParams = [];
+	mocks.fetchUrls = undefined;
+	firstRequestAt = T0;
 	mocks.provider = null;
 	mocks.exec = fakeExec();
 	await Promise.all([
@@ -691,7 +769,11 @@ afterEach(() => {
 describe("turn loop pins: rounds", () => {
 	it("plain answer", async () => {
 		script([{ content: "The answer.", report: usage(100, 5) }]);
-		const { result } = await pin("plain-answer", {}, { fullPrompt: true });
+		const { result } = await pin(
+			"plain-answer",
+			{},
+			{ fullPrompt: true, fullTools: true, realBuiltins: true }
+		);
 		expect(result).toBe("completed");
 	});
 
@@ -731,7 +813,7 @@ describe("turn loop pins: rounds", () => {
 					showRedactionValues: true,
 				},
 			},
-			{ fullPrompt: true }
+			{ fullPrompt: true, realBuiltins: true }
 		);
 	});
 
@@ -864,11 +946,89 @@ describe("turn loop pins: rounds", () => {
 		await pin("call-without-name");
 	});
 
+	it("the id recovery request: signal, the user's token, retry, ends on a user turn", async () => {
+		mocks.config.USE_USER_TOKEN = "true";
+		const controller = new AbortController();
+		script([
+			{ toolCalls: [{ name: "do_thing", arguments: "{}" }] },
+			{ error: httpError(429) },
+			{ response: recovered("do_thing") },
+			{ content: "done" },
+		]);
+		await pin(
+			"missing-call-id-request",
+			{
+				abortController: controller,
+				abortSignal: controller.signal,
+				locals: { token: "user-token" },
+				messages: [
+					{ from: "user", content: "hello" },
+					{ from: "assistant", content: "half of an ans" },
+				],
+			},
+			{ timers: true }
+		);
+		const recovery = entries("request")[2] as { signal: string; headers: object };
+		expect(recovery.signal).toBe("the turn's");
+		expect(recovery.headers).toHaveProperty("Authorization", "Bearer user-token");
+	});
+
 	it("a tool parks the turn", async () => {
 		mocks.exec = fakeExec({ awaitingInput: true });
 		script([tool("c1")]);
 		const { result } = await pin("parked-by-tool");
 		expect(result).toBe("awaiting_input");
+	});
+});
+
+/** A non-stream answer holding the call the stream sent without an id. */
+const recovered = (name: string) => ({
+	choices: [
+		{
+			message: {
+				tool_calls: [{ id: "r1", type: "function", function: { name, arguments: "{}" } }],
+			},
+		},
+	],
+});
+
+describe("turn loop pins: what the tools are given", () => {
+	const params = () => mocks.execParams[0] as ExecuteToolCallsParams;
+
+	it("file references, the turn's browser leases and the live set of fetchable URLs", async () => {
+		script([tool("c1"), { content: "done" }]);
+		await turn({
+			messages: [
+				{
+					from: "user",
+					content: "Look at https://a.example.net/x",
+					files: [{ type: "base64", name: "a.png", mime: "image/png", value: "aGVsbG8=" }],
+				},
+			],
+		});
+		expect(params().resolveFileRef?.("image_1")?.name).toBe("a.png");
+		expect(mocks.scopes).toHaveLength(1);
+		expect(params().browserLeases).toBe(mocks.scopes[0]);
+		expect(params().toolApproval?.webFetchAllowedUrls).toBe(mocks.fetchUrls);
+		expect([...(mocks.fetchUrls as Set<string>)]).toEqual(["https://a.example.net/x"]);
+		expect(params().toolDefinitions).toBeUndefined();
+		expect(params().toolApproval?.askBeforeImages).toBeUndefined();
+	});
+
+	it("code mode: the tools the model was sent", async () => {
+		mocks.codeMode = true;
+		script([tool("c1"), { content: "done" }]);
+		await turn();
+		expect(names(params().toolDefinitions)).toEqual(
+			(entries("request")[0] as { tools: string[] }).tools
+		);
+	});
+
+	it("image generation with ask first: ask before images", async () => {
+		mocks.image = { askFirst: true };
+		script([tool("c1"), { content: "done" }]);
+		await turn({ locals: { token: "user-token" } });
+		expect(params().toolApproval?.askBeforeImages).toBe(true);
 	});
 });
 
@@ -1006,6 +1166,55 @@ describe("turn loop pins: the answer without tools", () => {
 		await pin("no-tools-think-only");
 	});
 
+	it("the no-tools call carries the user's token", async () => {
+		mocks.config.USE_USER_TOKEN = "true";
+		script([first, empty, { content: "The answer." }]);
+		await pin("no-tools-user-token", { locals: { token: "user-token" } });
+		expect((entries("request")[2] as { headers: object }).headers).toHaveProperty(
+			"Authorization",
+			"Bearer user-token"
+		);
+	});
+
+	it("Stop during the no-tools backoff", async () => {
+		const controller = new AbortController();
+		script([
+			first,
+			empty,
+			{ error: httpError(429), onRequest: () => setTimeout(() => controller.abort(), 100) },
+		]);
+		const { result } = await pin(
+			"no-tools-abort-during-backoff",
+			{ abortController: controller, abortSignal: controller.signal },
+			{ timers: true }
+		);
+		expect(result).toBe("aborted");
+		expect(entries("request")).toHaveLength(3);
+	});
+
+	it("chunks that carry only a cost or only a redaction are counted", async () => {
+		const redaction = {
+			pystino_redaction: { applied: true, entities: [{ type: "PERSON", count: 1 }] },
+		};
+		script([
+			{ ...tool("c1"), report: { pystino_cost: "0.001" } },
+			{ report: redaction },
+			{ content: "The answer.", report: { pystino_cost: "0.002" } },
+		]);
+		await pin("report-cost-and-redaction");
+		expect(updates(MessageUpdateType.TurnStats).at(-1)?.stats.cost).toBe("0.003");
+		expect(updates(MessageUpdateType.TurnStats).at(-1)?.stats.redaction).toBeDefined();
+	});
+
+	it("a redaction-only chunk on the no-tools answer is counted", async () => {
+		const report = {
+			pystino_redaction: { applied: true, entities: [{ type: "PERSON", count: 1 }] },
+		};
+		script([first, empty, { content: "The answer.", report }]);
+		await turn();
+		expect(updates(MessageUpdateType.TurnStats).at(-1)?.stats.redaction).toBeDefined();
+	});
+
 	it("the no-tools call fails", async () => {
 		script([first, empty, { error: httpError(500) }]);
 		await pin("no-tools-failed");
@@ -1032,6 +1241,8 @@ describe("turn loop pins: the answer without tools", () => {
 		expect((error as Error).name).toBe("StreamIdleError");
 	});
 });
+
+const MAX_TOKENS = 2_500_000;
 
 describe("turn loop pins: limits", () => {
 	const lastStats = () => updates(MessageUpdateType.TurnStats).at(-1)?.stats;
@@ -1064,6 +1275,45 @@ describe("turn loop pins: limits", () => {
 		]);
 		await pin("limit-tokens");
 		expect(lastStats()?.stoppedAt).toBe("tokens");
+	});
+
+	const atTimeLimit = later(20 * 60_000);
+	const overTokens = usage(MAX_TOKENS, 0);
+
+	it("time and tokens at once: time", async () => {
+		script([{ ...tool("c1"), onRequest: atTimeLimit, report: overTokens }, { content: "done" }]);
+		await turn();
+		expect(lastStats()?.stoppedAt).toBe("time");
+	});
+
+	it("rounds, time and tokens at once: rounds", async () => {
+		const all = rounds(80);
+		all[79] = { ...all[79], onRequest: atTimeLimit, report: overTokens };
+		script([...all, { content: "done" }]);
+		await turn();
+		expect(lastStats()?.stoppedAt).toBe("rounds");
+	});
+
+	it("rounds without tools count towards the round limit", async () => {
+		const cut: Round = { ...tool("c0", '{"q":"ab'), finish: "length" };
+		script([cut, cut, ...rounds(78), { content: "done" }]);
+		await turn();
+		expect(entries("request")).toHaveLength(81);
+		expect(entries("executeToolCalls")).toHaveLength(78);
+		expect(lastStats()?.stoppedAt).toBe("rounds");
+	});
+
+	it("text written after a tool call is streamed when it becomes the fallback", async () => {
+		script([
+			{
+				deltas: [callDelta("{}", { name: "do_thing" }, "c1"), { content: "Written late." }],
+				finish: "tool_calls",
+				report: overTokens,
+			},
+			{},
+		]);
+		await pin("limit-text-after-tool-delta");
+		expect(updates(MessageUpdateType.Stream).map((u) => u.token)).toContain("Written late.");
 	});
 
 	it("limit reached and the no-tools call empty: exhausted", async () => {
@@ -1108,6 +1358,60 @@ describe("turn loop pins: gateway errors", () => {
 		script([down, down, down, down]);
 		await pin("retry-exhausted", {}, { timers: true });
 	});
+
+	it("a stream that fails after only a tool draft was sent: falls back", async () => {
+		script([
+			{
+				deltas: [callDelta("", { name: "do_thing" }, "c1")],
+				streamError: new Error("socket hang up"),
+			},
+		]);
+		const { result } = await pin("error-after-tool-draft");
+		expect(result).toBe("not_applicable");
+		expect(updates(MessageUpdateType.ToolDraft)).toHaveLength(1);
+	});
+
+	const abortErrors = {
+		sdk: () => new APIUserAbortError(),
+		dom: () => new DOMException("This operation was aborted", "AbortError"),
+	};
+
+	describe.each(["sdk", "dom"] as const)("a Stop that the %s stream throws on", (kind) => {
+		it.each([
+			["before output", []],
+			["after output", [{ content: "one" }]],
+		])("%s", async (when, before) => {
+			const controller = new AbortController();
+			script([
+				{
+					deltas: [
+						...before,
+						() => {
+							record("Stop pressed", "signal");
+							controller.abort();
+							// Only a request that follows the turn's signal is cut.
+							if (mocks.requestSignal?.aborted) throw abortErrors[kind]();
+						},
+					],
+				},
+			]);
+			const { result } = await pin(`stop-thrown-${kind}-${when.replace(" ", "-")}`, {
+				abortController: controller,
+				abortSignal: controller.signal,
+			});
+			expect(result).toBe("aborted");
+		});
+	});
+
+	it.each(["AbortError", "APIUserAbortError"])(
+		"an error named %s with no Stop is taken as a Stop",
+		async (name) => {
+			const error = Object.assign(new Error("cut"), { name });
+			script([{ content: "Partial", streamError: error }]);
+			const { result } = await pin(`abort-named-${name}`);
+			expect(result).toBe("aborted");
+		}
+	);
 
 	const redaction = {
 		error: {
@@ -1233,6 +1537,17 @@ describe.each(["signal", "record"] as const)("turn loop pins: Stop by the abort 
 	});
 });
 
+describe("turn loop pins: an old Stop", () => {
+	it("an abort record older than the prompt does not stop the turn", async () => {
+		mocks.getAbortTime.mockReturnValue(new Date(T0 - 2000));
+		script([tool("c1"), { content: "done" }]);
+		const { result } = await pin("abort-record-older-than-prompt", {
+			promptedAt: new Date(T0 - 1000),
+		});
+		expect(result).toBe("completed");
+	});
+});
+
 describe("turn loop pins: Stop while waiting", () => {
 	it("during a backoff", async () => {
 		const controller = new AbortController();
@@ -1286,7 +1601,7 @@ describe("turn loop pins: pictures", () => {
 describe("turn loop pins: the user's browser", () => {
 	// The managed Playwright server: its hint in the system prompt, and old page text trimmed from
 	// what the model reads (ADR 0144).
-	it("page text is trimmed in every request, the no-tools one too", async () => {
+	const browser = async () => {
 		mocks.servers = [{ name: PLAYWRIGHT_SERVER, url: "https://browser.test/mcp" }];
 		mocks.listTools = () => ({
 			tools: [{ type: "function", function: { name: "browser_snapshot" } }],
@@ -1303,16 +1618,34 @@ describe("turn loop pins: the user's browser", () => {
 		mocks.exec = fakeExec({
 			output: (id) => `### Snapshot\n\`\`\`yaml\n- heading "page ${id}"\n\`\`\`\n`,
 		});
-		const read = (id: string) => tool(id, "{}", "browser_snapshot");
+	};
+	const read = (id: string) => tool(id, "{}", "browser_snapshot");
+
+	it("page text is trimmed in every request, the no-tools one too", async () => {
+		await browser();
 		script([read("c1"), read("c2"), read("c3"), read("c4"), {}, { content: "done" }]);
 		await pin("browser-page-text", {}, { fullPrompt: true });
 		expect(JSON.stringify(entries("request"))).toContain("older page snapshot removed");
 		expect(JSON.stringify(entries("request"))).toContain("BROWSER: the user has a browser");
 	});
+
+	it("page text is trimmed in the id recovery request", async () => {
+		await browser();
+		script([
+			read("c1"),
+			read("c2"),
+			read("c3"),
+			{ toolCalls: [{ name: "browser_snapshot", arguments: "{}" }] },
+			{ response: recovered("browser_snapshot") },
+			{ content: "done" },
+		]);
+		await pin("browser-page-text-id-recovery");
+		expect(JSON.stringify(entries("request")[4])).toContain("older page snapshot removed");
+	});
 });
 
 describe("turn loop pins: drafts", () => {
-	const at = (ms: number, delta: Delta) => () => {
+	const when = (ms: number, delta: Delta) => () => {
 		vi.setSystemTime(T0 + ms);
 		return delta;
 	};
@@ -1329,15 +1662,15 @@ describe("turn loop pins: drafts", () => {
 		script([
 			{
 				deltas: [
-					at(0, callDelta("", { name: "artifact" })),
-					at(1, callDelta("{", {}, "a1")),
-					at(2, callDelta(full.slice(1, cutAt))),
-					at(100, callDelta("Hel")),
-					at(251, callDelta("lo")),
-					at(1999, callDelta(full.slice(cutAt + 5, cutAt + 12))),
-					at(2000, callDelta("")),
-					at(2000, callDelta("{}", { name: "do_thing" }, "c9", 1)),
-					at(2010, callDelta(full.slice(cutAt + 12))),
+					when(0, callDelta("", { name: "artifact" })),
+					when(1, callDelta("{", {}, "a1")),
+					when(2, callDelta(full.slice(1, cutAt))),
+					when(100, callDelta("Hel")),
+					when(251, callDelta("lo")),
+					when(1999, callDelta(full.slice(cutAt + 5, cutAt + 12))),
+					when(2000, callDelta("")),
+					when(2000, callDelta("{}", { name: "do_thing" }, "c9", 1)),
+					when(2010, callDelta(full.slice(cutAt + 12))),
 				],
 				finish: "tool_calls",
 			},
@@ -1379,10 +1712,10 @@ describe("turn loop pins: connectors", () => {
 			createdAt: new Date(T0),
 			updatedAt: new Date(T0),
 		} as never);
-	const run = async (name: string) => {
-		const out = await turn({ conv: { approvedTools: ["osm:osm_find"] } });
+	const run = async (name: string, opts: Opts = {}) => {
+		const out = await turn({ conv: { approvedTools: ["osm:osm_find"] } }, opts);
 		await saved();
-		await expect(out.transcript()).toMatchFileSnapshot(`./__pins__/${name}.txt`);
+		await snapshot(name, out.transcript());
 	};
 
 	it("load_tools appends the next request's tools", async () => {
@@ -1393,7 +1726,7 @@ describe("turn loop pins: connectors", () => {
 			tool("c2", "{}", "osm_find"),
 			{ content: "done" },
 		]);
-		await run("connector-load-tools");
+		await run("connector-load-tools", { fullTools: true });
 	});
 
 	it("calling a tool of an unloaded connector loads it", async () => {
@@ -1486,7 +1819,7 @@ describe("turn loop pins: the real tool execution", () => {
 			"approval cards",
 			cards.map((c) => ({ ...c, conversationId: String(c.conversationId) }))
 		);
-		await expect(out.transcript()).toMatchFileSnapshot(`./__pins__/${name}.txt`);
+		await snapshot(name, out.transcript());
 		return out;
 	};
 	const two: Round[] = [
@@ -1570,6 +1903,20 @@ describe("turn loop pins: the real tool execution", () => {
 		expect((entries("reviewer asked")[0] as Ask).context?.userWords).toBeTruthy();
 	});
 
+	it("the reviewer is told the chat assistant wrote a schedule's prompt", async () => {
+		mocks.reviewer = { allow: true };
+		script(reviewed);
+		await approve("reviewer-chat-written-prompt", {
+			...reviewedTurn,
+			reviewMessages: undefined,
+			locals: {
+				user: { _id: new ObjectId(USER) },
+				scheduledRun: { permissionMode: "allow", promptWriter: "chat" },
+			},
+		});
+		expect(JSON.stringify(entries("reviewer asked")[0])).toContain("the chat assistant");
+	});
+
 	it("the reviewer escalates in a scheduled run: refused", async () => {
 		mocks.reviewer = { allow: false };
 		script(reviewed);
@@ -1635,6 +1982,78 @@ describe("turn loop pins: helpers", () => {
 			},
 		];
 	}
+
+	// The whole binding of a helper's approvals, for each kind of turn.
+	it.each<[string, Args]>([
+		["manual", { conv: { approvedTools: ["hf:do_thing"] } }],
+		[
+			"scheduled",
+			{
+				conv: { approvedTools: ["hf:do_thing"] },
+				locals: { scheduledRun: { permissionMode: "ask" } },
+			},
+		],
+		[
+			"scheduled-parks",
+			{ locals: { scheduledRun: { permissionMode: "ask", parkApprovals: true } } },
+		],
+		[
+			"reviewer",
+			{
+				conv: { toolApprovalOverride: "always-allow" },
+				locals: { user: { _id: new ObjectId(USER) } },
+			},
+		],
+	])("helper bound: %s", async (kind, over) => {
+		if (kind === "reviewer") mocks.reviewer = { allow: true };
+		helper(async () => "unused");
+		script([{ content: "ok" }]);
+		await pin(`helper-bound-${kind}`, over);
+		expect(entries("helper bound")).toHaveLength(1);
+	});
+
+	it("a helper shares the turn's browser leases", async () => {
+		let bound: Deps | undefined;
+		mocks.extraBuiltins = [
+			{
+				name: "helper",
+				definition: { type: "function", function: { name: "helper" } },
+				bind: (deps: Deps) => {
+					bound = deps;
+				},
+				execute: async () => ({ resultText: "x" }),
+			},
+		];
+		script([{ content: "ok" }]);
+		await turn();
+		expect(mocks.scopes).toHaveLength(1);
+		expect(bound?.browserLeases).toBe(mocks.scopes[0]);
+	});
+
+	it("a helper's tokens do not count towards the token limit", async () => {
+		helper(async (deps) => {
+			deps.reportUsage({ inputTokens: MAX_TOKENS + 1, outputTokens: 0 });
+			return "helped";
+		});
+		realTools();
+		script([tool("c1", "{}", "helper"), { content: "done" }]);
+		await pin("limit-tokens-main-only");
+		expect(updates(MessageUpdateType.TurnStats).at(-1)?.stats.stoppedAt).toBeUndefined();
+	});
+
+	it("the Stop poll ends with the round", async () => {
+		const timers: number[] = [];
+		const count = () => void timers.push(vi.getTimerCount());
+		helper(async () => "helped");
+		realTools();
+		script([
+			{ ...tool("c1", "{}", "helper"), onRequest: count },
+			{ content: "done", onRequest: count },
+		]);
+		await turn({}, { timers: true });
+		expect(timers).toHaveLength(2);
+		expect(timers[1]).toBe(timers[0]);
+	});
 
 	it("usage arriving during a tool run is reported at once", async () => {
 		helper(async (deps) => {
@@ -1703,5 +2122,13 @@ describe("turn loop pins: helpers", () => {
 			resumeSubAgentsOnly: true,
 			messageId: undefined,
 		});
+	});
+});
+
+// Last in the file, so every scenario has run. A run filtered to some tests cannot pass it.
+describe("turn loop pins: the transcripts", () => {
+	it("every transcript file belongs to a scenario, and every scenario has its file", () => {
+		const files = readdirSync(new URL("./__pins__/", import.meta.url));
+		expect(files.filter((f) => f.endsWith(".txt")).sort()).toEqual([...pinned].sort());
 	});
 });

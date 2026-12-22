@@ -12,12 +12,6 @@
   "body": {
     "model": "test/model",
     "stream": true,
-    "temperature": "«undefined»",
-    "top_p": "«undefined»",
-    "frequency_penalty": "«undefined»",
-    "presence_penalty": "«undefined»",
-    "stop": "«undefined»",
-    "max_tokens": "«undefined»",
     "tool_choice": "auto",
     "stream_options": {
       "include_usage": true
@@ -51,7 +45,7 @@
   "abortedAlready": false
 }
 [3] update {"type":"stream","token":"<execute_code lang=\"python\">\nprint(1)\n</execute_code>"}
-[4] stream 1 closed "read to the end"
+[4] stream 1 closed {"at":0,"how":"read to the end"}
 [5] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [6] update {
   "type": "finalAnswer",

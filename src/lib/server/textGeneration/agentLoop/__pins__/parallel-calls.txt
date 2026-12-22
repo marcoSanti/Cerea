@@ -12,12 +12,6 @@
   "body": {
     "model": "test/model",
     "stream": true,
-    "temperature": "«undefined»",
-    "top_p": "«undefined»",
-    "frequency_penalty": "«undefined»",
-    "presence_penalty": "«undefined»",
-    "stop": "«undefined»",
-    "max_tokens": "«undefined»",
     "tool_choice": "auto",
     "stream_options": {
       "include_usage": true
@@ -53,7 +47,7 @@
 }
 [3] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":9}
 [4] update {"type":"toolDraft","toolCallId":"index-1","name":"other_thing","bytes":2}
-[5] stream 1 closed "read to the end"
+[5] stream 1 closed {"at":0,"how":"read to the end"}
 [6] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [7] executeToolCalls {
   "calls": [
@@ -160,7 +154,7 @@
   "abortedAlready": false
 }
 [11] update {"type":"stream","token":"done"}
-[12] stream 2 closed "read to the end"
+[12] stream 2 closed {"at":0,"how":"read to the end"}
 [13] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [14] update {"type":"finalAnswer","text":"done","interrupted":false}
 [15] browser leases released null

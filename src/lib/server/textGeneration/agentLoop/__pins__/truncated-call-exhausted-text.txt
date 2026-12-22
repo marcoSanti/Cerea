@@ -12,12 +12,6 @@
   "body": {
     "model": "test/model",
     "stream": true,
-    "temperature": "«undefined»",
-    "top_p": "«undefined»",
-    "frequency_penalty": "«undefined»",
-    "presence_penalty": "«undefined»",
-    "stop": "«undefined»",
-    "max_tokens": "«undefined»",
     "tool_choice": "auto",
     "stream_options": {
       "include_usage": true
@@ -54,7 +48,7 @@
 [3] update {"type":"stream","token":"«think»Plan."}
 [4] update {"type":"stream","token":"«/think»Writing it."}
 [5] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":8}
-[6] stream 1 closed "read to the end"
+[6] stream 1 closed {"at":0,"how":"read to the end"}
 [7] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [8] request {
   "n": 2,
@@ -81,7 +75,7 @@
 [9] update {"type":"stream","token":"«think»Plan."}
 [10] update {"type":"stream","token":"«/think»Writing it."}
 [11] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":8}
-[12] stream 2 closed "read to the end"
+[12] stream 2 closed {"at":0,"how":"read to the end"}
 [13] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [14] request {
   "n": 3,
@@ -108,7 +102,7 @@
 [15] update {"type":"stream","token":"«think»Plan."}
 [16] update {"type":"stream","token":"«/think»Writing it."}
 [17] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":8}
-[18] stream 3 closed "read to the end"
+[18] stream 3 closed {"at":0,"how":"read to the end"}
 [19] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [20] update {"type":"finalAnswer","text":"«think»Plan.«/think»Writing it.","interrupted":false}
 [21] browser leases released null

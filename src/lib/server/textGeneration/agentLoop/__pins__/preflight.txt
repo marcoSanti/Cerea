@@ -12,12 +12,6 @@
   "body": {
     "model": "test/model",
     "stream": true,
-    "temperature": "«undefined»",
-    "top_p": "«undefined»",
-    "frequency_penalty": "«undefined»",
-    "presence_penalty": "«undefined»",
-    "stop": "«undefined»",
-    "max_tokens": "«undefined»",
     "tool_choice": "auto",
     "stream_options": {
       "include_usage": true
@@ -52,7 +46,7 @@
   "abortedAlready": false
 }
 [3] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":10}
-[4] stream 1 closed "read to the end"
+[4] stream 1 closed {"at":0,"how":"read to the end"}
 [5] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [6] executeToolCalls {
   "calls": [
@@ -162,7 +156,7 @@
   "abortedAlready": false
 }
 [11] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":10}
-[12] stream 2 closed "read to the end"
+[12] stream 2 closed {"at":0,"how":"read to the end"}
 [13] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [14] executeToolCalls {
   "calls": [
@@ -246,7 +240,7 @@
   "abortedAlready": false
 }
 [19] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":10}
-[20] stream 3 closed "read to the end"
+[20] stream 3 closed {"at":0,"how":"read to the end"}
 [21] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [22] executeToolCalls {
   "calls": [
@@ -330,7 +324,7 @@
   "abortedAlready": false
 }
 [27] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":10}
-[28] stream 4 closed "read to the end"
+[28] stream 4 closed {"at":0,"how":"read to the end"}
 [29] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [30] executeToolCalls {
   "calls": [
@@ -432,7 +426,7 @@
   "abortedAlready": false
 }
 [36] update {"type":"stream","token":"done"}
-[37] stream 5 closed "read to the end"
+[37] stream 5 closed {"at":0,"how":"read to the end"}
 [38] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [39] update {"type":"finalAnswer","text":"done","interrupted":false}
 [40] browser leases released null

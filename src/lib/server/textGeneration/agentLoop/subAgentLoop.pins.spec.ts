@@ -6,10 +6,18 @@
  *
  * The real tool executor runs; only the MCP client, the database, the logger, the config and the
  * run's own browser lease scope are stand-ins. Time is faked, so every timestamp is exact.
+ *
+ * What is recorded, and what is not:
+ * - A request key whose value is `undefined` is recorded as absent: on the wire it is the same
+ *   request. So a request without tools has no `tools` entry, and `null` would be recorded as such.
+ * - The guard line about outside content (`UNTRUSTED_SYSTEM_LINE`) is written out in "plain answer"
+ *   only and is a placeholder elsewhere, so an edit of its wording changes one transcript.
+ * - Tools are recorded by name, and as full definitions in one scenario.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OpenAI } from "openai";
 import { ObjectId } from "mongodb";
+import { readdirSync } from "node:fs";
 
 /** The transcript of the scenario under way, and the knobs the stand-ins read. */
 const h = vi.hoisted(() => ({
@@ -26,6 +34,8 @@ const h = vi.hoisted(() => ({
 	mcp: undefined as
 		undefined | ((tool: string, args: unknown, signal?: AbortSignal) => Promise<unknown>),
 	leaseBusy: undefined as string | undefined,
+	/** Record each request's tools as full definitions rather than by name. */
+	fullTools: false,
 }));
 
 vi.mock("#lib/server/database.ts", () => ({
@@ -90,13 +100,15 @@ import type { McpToolMapping, OpenAiTool } from "#lib/server/mcp/tools.ts";
 import type { PausedNestedRun } from "#lib/types/SubAgentRun.ts";
 import type { ReviewContext } from "#lib/types/ChatToolReview.ts";
 import type { ToolCallGuard } from "../mcp/toolGuard";
+import { UNTRUSTED_SYSTEM_LINE } from "../untrusted";
 
 const T0 = Date.parse("2026-01-02T03:04:05.000Z");
 
 // ---------------------------------------------------------------------------------------------
 // The scripted model
 
-type CallSpec = { name: string; args?: object | string };
+/** `kind`: a custom (non-function) tool call, or a function call whose backend omits `type`. */
+type CallSpec = { name: string; args?: object | string; kind?: "custom" | "untyped" };
 interface Reply {
 	content?: string | null;
 	calls?: CallSpec[];
@@ -119,7 +131,8 @@ function upstream(...script: Step[]): OpenAI {
 		h.log("model-request", {
 			at: Date.now() - T0,
 			params,
-			tools: (tools as OpenAiTool[] | undefined)?.map((t) => t.function.name) ?? null,
+			// `undefined` is dropped by the log, as it is on the wire.
+			tools: h.fullTools || !tools ? tools : (tools as OpenAiTool[]).map((t) => t.function.name),
 			headers: opts.headers,
 			timeout: opts.timeout,
 			signal: h.signal(opts.signal),
@@ -140,17 +153,21 @@ function upstream(...script: Step[]): OpenAI {
 								...(reply.reasoning ? { reasoning_content: reply.reasoning } : {}),
 								...(reply.calls
 									? {
-											tool_calls: reply.calls.map((call, i) => ({
-												id: `c${n}_${i}`,
-												type: "function",
-												function: {
-													name: call.name,
-													arguments:
-														typeof call.args === "string"
-															? call.args
-															: JSON.stringify(call.args ?? {}),
-												},
-											})),
+											tool_calls: reply.calls.map((call, i) => {
+												const id = `c${n}_${i}`;
+												const args =
+													typeof call.args === "string"
+														? call.args
+														: JSON.stringify(call.args ?? {});
+												if (call.kind === "custom") {
+													return { id, type: "custom", custom: { name: call.name, input: args } };
+												}
+												return {
+													id,
+													...(call.kind === "untyped" ? {} : { type: "function" }),
+													function: { name: call.name, arguments: args },
+												};
+											}),
 										}
 									: {}),
 							},
@@ -377,11 +394,25 @@ const slug = (name: string) =>
 		.replace(/[^a-z0-9]+/g, "-")
 		.replace(/^-|-$/g, "");
 
+/** The one scenario whose transcript writes the guard line out. */
+const GUARD_LINE_PIN = "plain answer";
+/** As it appears inside a JSON string. */
+const GUARD_LINE_JSON = JSON.stringify(UNTRUSTED_SYSTEM_LINE).slice(1, -1);
+
+/** The files the scenarios write, gathered as they are declared. */
+const pinned: string[] = [];
+
 /** A test whose transcript is compared with its file when it ends. */
 function pin(name: string, body: () => Promise<void>) {
+	const file = `${slug(name)}.txt`;
+	pinned.push(file);
 	it(name, async () => {
 		await body();
-		await expect(transcript()).toMatchFileSnapshot(`./subAgentLoop.pins/${slug(name)}.txt`);
+		const text =
+			name === GUARD_LINE_PIN
+				? transcript()
+				: transcript().replaceAll(GUARD_LINE_JSON, "<UNTRUSTED_SYSTEM_LINE>");
+		await expect(text).toMatchFileSnapshot(`./subAgentLoop.pins/${file}`);
 	});
 }
 
@@ -392,6 +423,7 @@ beforeEach(() => {
 	h.entries.length = 0;
 	h.mcp = undefined;
 	h.leaseBusy = undefined;
+	h.fullTools = false;
 	user.abort = new AbortController();
 	h.signals.set(user.abort.signal, "user");
 	vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
@@ -527,6 +559,52 @@ describe("answers and tool rounds", () => {
 
 	pin("no allowed tool at all", async () => {
 		await run(spec({ allowedTools: new Set(["nothing"]) }), deps(upstream(done)));
+	});
+});
+
+describe("what a request and a reply carry", () => {
+	pin("custom tool calls are dropped from a reply", async () => {
+		await run(
+			spec(),
+			deps(
+				upstream(
+					{
+						content: "mixed",
+						calls: [
+							{ name: "web_search", args: "raw", kind: "custom" },
+							{ name: "srv_get", args: { v: "a" }, kind: "untyped" },
+							search("b"),
+						],
+					},
+					// Nothing but a custom call: the reply is taken as the answer.
+					{ content: "the answer", calls: [{ name: "web_search", kind: "custom" }] }
+				)
+			)
+		);
+	});
+
+	pin("a request carries the full tool definitions", async () => {
+		h.fullTools = true;
+		const described = (name: string): OpenAiTool => ({
+			type: "function",
+			function: {
+				name,
+				description: `What ${name} does.`,
+				parameters: {
+					type: "object",
+					properties: { q: { type: "string", description: `The q of ${name}.` } },
+					required: ["q"],
+					additionalProperties: false,
+				},
+			},
+		});
+		await run(
+			spec(),
+			deps(upstream(done), {
+				hostBuiltinTools: [{ ...builtin("web_search"), definition: described("web_search") }],
+				mcpTools: [described("srv_get"), described("srv_write")],
+			})
+		);
 	});
 });
 
@@ -1230,6 +1308,41 @@ describe("approvals", () => {
 		await run({ ...s, resume: { paused: r.kept[2], allow: false } }, d);
 	});
 
+	pin("a run that pauses twice keeps all its active time", async () => {
+		const r = relay();
+		const s = spec({ relay: r.relay, deadlineMs: 10_000 });
+		const slow = (reply: Reply, ms: number) => () => {
+			vi.advanceTimersByTime(ms);
+			return reply;
+		};
+		const d = deps(
+			upstream(slow({ calls: [write("a")] }, 300), slow({ calls: [write("b")] }, 400), done),
+			{ toolApproval: asking() }
+		);
+		await run(s, d);
+		vi.advanceTimersByTime(60_000);
+		await run({ ...s, resume: { paused: r.kept[0], allow: true } }, d);
+		expect(r.kept.map((p) => p.activeMs)).toEqual([300, 700]);
+		vi.advanceTimersByTime(60_000);
+		await run({ ...s, resume: { paused: r.kept[1], allow: true } }, d);
+	});
+
+	pin("a deadline that passes before a gated call still asks about it", async () => {
+		const r = relay();
+		const s = spec({ relay: r.relay, deadlineMs: 1_000 });
+		const d = deps(upstream({ calls: [search("slow"), write("a")] }, done), {
+			toolApproval: asking(),
+			hostBuiltinTools: [
+				builtin("web_search", () => {
+					vi.advanceTimersByTime(1_000);
+					return { resultText: "slow" };
+				}),
+			],
+		});
+		await run(s, d);
+		expect(r.kept).toHaveLength(1);
+	});
+
 	pin("a resumed run whose time is already spent", async () => {
 		const r = relay();
 		const s = spec({ relay: r.relay, deadlineMs: 1_000 });
@@ -1389,6 +1502,54 @@ describe("the reviewer", () => {
 				toolApproval: manual({
 					unattended: true,
 					reviewer: reviewer((t) => (t === "srv:write" ? "allow" : "escalate")),
+				}),
+			})
+		);
+	});
+
+	pin("the reviewer hears the persons stop and not the deadline", async () => {
+		await run(
+			spec({ deadlineMs: 60_000 }),
+			deps(upstream({ calls: [write("a")] }, done), {
+				toolApproval: manual({ reviewer: reviewer(() => "allow") }),
+			})
+		);
+	});
+
+	/** A reviewer that takes a while, and records when each review starts and ends. */
+	const slowReviewer = (verdict: (tool: string) => Verdict, during?: () => void) => ({
+		review: async (ask: { tool: string }) => {
+			h.log("review-start", { tool: ask.tool, at: Date.now() - T0 });
+			during?.();
+			await new Promise((resolve) => setTimeout(resolve, 100));
+			h.log("review-end", { tool: ask.tool, at: Date.now() - T0 });
+			return { allow: verdict(ask.tool) === "allow", reason: "slow" } as {
+				allow: true;
+				reason: string;
+			};
+		},
+	});
+
+	pin("the reviews of a round run all at once", async () => {
+		await run(
+			spec(),
+			deps(upstream({ calls: [write("a"), send("b"), write("c")] }, done), {
+				toolApproval: manual({ reviewer: slowReviewer(() => "allow") }),
+			})
+		);
+	});
+
+	// The loop does not return as soon as the reviewers answer: it goes on to run the round.
+	pin("the person stops during a review", async () => {
+		const r = relay();
+		await run(
+			spec({ relay: r.relay }),
+			deps(upstream({ calls: [get("a"), search("b"), write("c"), send("d")] }, done), {
+				toolApproval: asking({
+					reviewer: slowReviewer(
+						(t) => (t === "srv:write" ? "allow" : "escalate"),
+						() => user.abort.abort()
+					),
 				}),
 			})
 		);
@@ -1619,6 +1780,12 @@ describe("connectors loaded on the way", () => {
 	pin("loaded tools still answer to requireToolServer", async () => {
 		await loading(["load_tools"], { requireToolServer: (server) => server.name === "srv" });
 	});
+
+	pin("a late connector that requireToolServer accepts is offered", async () => {
+		await loading(["load_tools"], {
+			requireToolServer: (server) => server.url === "https://late.test/mcp",
+		});
+	});
 });
 
 describe("output", () => {
@@ -1714,4 +1881,10 @@ describe("the browser lease", () => {
 			})
 		);
 	});
+});
+
+// Last, so that every scenario has been declared, and has run, when the folder is read.
+it("has one transcript file for each scenario and no other", () => {
+	const files = readdirSync(new URL("./subAgentLoop.pins/", import.meta.url));
+	expect(files.filter((f) => f.endsWith(".txt")).sort()).toEqual([...pinned].sort());
 });

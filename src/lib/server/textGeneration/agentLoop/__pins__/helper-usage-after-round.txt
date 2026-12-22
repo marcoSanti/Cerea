@@ -12,12 +12,6 @@
   "body": {
     "model": "test/model",
     "stream": true,
-    "temperature": "«undefined»",
-    "top_p": "«undefined»",
-    "frequency_penalty": "«undefined»",
-    "presence_penalty": "«undefined»",
-    "stop": "«undefined»",
-    "max_tokens": "«undefined»",
     "tool_choice": "auto",
     "stream_options": {
       "include_usage": true
@@ -53,7 +47,7 @@
   "abortedAlready": false
 }
 [3] update {"type":"toolDraft","toolCallId":"index-0","name":"do_thing","bytes":2}
-[4] stream 1 closed "read to the end"
+[4] stream 1 closed {"at":0,"how":"read to the end"}
 [5] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [6] executeToolCalls {
   "calls": [
@@ -155,7 +149,7 @@
   "abortedAlready": false
 }
 [10] update {"type":"stream","token":"done"}
-[11] stream 2 closed "read to the end"
+[11] stream 2 closed {"at":0,"how":"read to the end"}
 [12] update {
   "type": "turnStats",
   "stats": {

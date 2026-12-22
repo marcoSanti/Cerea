@@ -12,12 +12,6 @@
   "body": {
     "model": "test/model",
     "stream": true,
-    "temperature": "«undefined»",
-    "top_p": "«undefined»",
-    "frequency_penalty": "«undefined»",
-    "presence_penalty": "«undefined»",
-    "stop": "«undefined»",
-    "max_tokens": "«undefined»",
     "tool_choice": "auto",
     "stream_options": {
       "include_usage": true
@@ -52,7 +46,7 @@
   "abortedAlready": false
 }
 [3] update {"type":"stream","token":"«think»Only thinking."}
-[4] stream 1 closed "read to the end"
+[4] stream 1 closed {"at":0,"how":"read to the end"}
 [5] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [6] update {"type":"stream","token":"«/think»"}
 [7] request {
@@ -78,7 +72,7 @@
   "abortedAlready": false
 }
 [8] update {"type":"stream","token":"«think»Again."}
-[9] stream 2 closed "read to the end"
+[9] stream 2 closed {"at":0,"how":"read to the end"}
 [10] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":0,"at":1797854400000}}
 [11] update {"type":"stream","token":"«/think»"}
 [12] update {"type":"finalAnswer","text":"«think»Again.«/think»","interrupted":true}

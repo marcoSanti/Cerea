@@ -12,12 +12,6 @@
   "body": {
     "model": "test/model",
     "stream": true,
-    "temperature": "«undefined»",
-    "top_p": "«undefined»",
-    "frequency_penalty": "«undefined»",
-    "presence_penalty": "«undefined»",
-    "stop": "«undefined»",
-    "max_tokens": "«undefined»",
     "tool_choice": "auto",
     "stream_options": {
       "include_usage": true
@@ -78,7 +72,7 @@
   "abortedAlready": false
 }
 [5] update {"type":"stream","token":"ok"}
-[6] stream 3 closed "read to the end"
+[6] stream 3 closed {"at":35000,"how":"read to the end"}
 [7] update {"type":"turnStats","stats":{"model":"Test model","firstTokenMs":35000,"at":1797854400000}}
 [8] update {"type":"finalAnswer","text":"ok","interrupted":false}
 [9] browser leases released null
