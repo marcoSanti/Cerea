@@ -22,6 +22,7 @@ import {
 import * as upload from "../../../routes/api/v2/transfer/files/[[id]]/+server";
 import * as download from "../../../routes/api/v2/transfer/blob/+server";
 import { OpError } from "#lib/types/machineProtocol.ts";
+import { setPersonKeyMigrationEnabledForTests } from "#lib/server/identity/personKey.ts";
 import {
 	authenticateTicket,
 	mintDownloadTicket,
@@ -257,6 +258,48 @@ describe("the machine a ticket is bound to", () => {
 		await expect(authenticateTicket(headers(unknown.ticket, M1), "upload")).rejects.toMatchObject(
 			refused
 		);
+	});
+
+	it("is refused once its pairing is revoked, and accepted while it is pending", async () => {
+		const userId = new ObjectId();
+		await pair(userId);
+		const t = await mintUploadTicket({ userId, deviceId: D1, maxSize: 100 });
+		const setStatus = (status: "pending" | "revoked") =>
+			collections.codeDevices.updateOne({ _id: new ObjectId(D1) }, { $set: { status } });
+		await setStatus("revoked");
+		await expect(authenticateTicket(headers(t.ticket, M1), "upload")).rejects.toMatchObject(
+			refused
+		);
+		await setStatus("pending");
+		await expect(authenticateTicket(headers(t.ticket, M1), "upload")).resolves.toMatchObject({
+			deviceId: D1,
+		});
+	});
+
+	it("is found by its users._id row when the ticket holds the person key", async () => {
+		const userId = new ObjectId();
+		const gatewayUserId = "gw-ticket-0000-4000-8000-00000000000a";
+		setPersonKeyMigrationEnabledForTests(true);
+		try {
+			await collections.users.insertOne({
+				_id: userId,
+				createdAt: new Date(),
+				updatedAt: new Date(),
+				name: "n",
+				hfUserId: new ObjectId().toString(),
+				gatewayUserId,
+			} as never);
+			await pair(userId);
+			const t = await mintUploadTicket({ userId, deviceId: D1, maxSize: 100 });
+			const row = await collections.transferTickets.findOne({ _id: new ObjectId(t.id) });
+			expect(row?.userId).toBe(gatewayUserId);
+			await expect(authenticateTicket(headers(t.ticket, M1), "upload")).resolves.toMatchObject({
+				deviceId: D1,
+			});
+		} finally {
+			setPersonKeyMigrationEnabledForTests(undefined);
+			await collections.users.deleteOne({ _id: userId });
+		}
 	});
 });
 

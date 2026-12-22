@@ -131,7 +131,7 @@ export async function mintDownloadTicket(
 /**
  * Whether `machineId` (the id galopin sends, from its `machine-id` file) is that of the machine the
  * ticket names. `ticket.deviceId` is the pairing row's `_id`, never the machine's own id, so the row
- * is read, among the ticket owner's machines only. No such row: false.
+ * is read, among the ticket owner's machines only. No such row, or a revoked one: false.
  */
 async function isTicketMachine(ticket: TransferTicket, machineId: string | null): Promise<boolean> {
 	if (!machineId || !ticket.deviceId || !ObjectId.isValid(ticket.deviceId)) return false;
@@ -140,6 +140,8 @@ async function isTicketMachine(ticket: TransferTicket, machineId: string | null)
 			_id: new ObjectId(ticket.deviceId),
 			// `codeDevices` rows stay keyed by `users._id` while the ticket may hold the person key.
 			userId: { $in: await deviceOwnerKeys(ticket.userId) } as never,
+			// Not "paired": a connectors machine that gains agents goes back to "pending".
+			status: { $ne: "revoked" },
 		},
 		{ projection: { machineId: 1 } }
 	);
