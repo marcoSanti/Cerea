@@ -192,6 +192,8 @@ docker compose stop chat                       # leave the rest running
 docker compose exec backup cerea-backup now    # with the restic sidecar
 ```
 
+Note the snapshot id it prints: going back needs that snapshot, not the newest one.
+
 Without the sidecar, take the whole backup of [Backup and restore](#backup-and-restore) now:
 `.env`, Postgres, Mongo, the Authelia volumes and, with the chat's files in S3
 (`CHAT_BLOB_STORE=s3`), **the bucket**. The Mongo backup alone does not hold those files. Check
@@ -225,20 +227,36 @@ the databases in use does not work: the Postgres dump does not replace what is t
 **Keep this page open on GitHub, or copy this section and [Backup and restore](#backup-and-restore)
 first**: checking out the old release also puts its older README on disk.
 
-First have the backup's files at hand. With the restic sidecar, fetch them now, while its image and
-settings are still in place (see [Restoring from the repository](#restoring-from-the-repository)).
-Then, from `cerea/kit`:
+First have the backup's files at hand, in a directory under `cerea/kit`. With the restic sidecar,
+fetch them now, while its image and settings are still in place (see
+[Restoring from the repository](#restoring-from-the-repository)), and **name the snapshot you took
+before the upgrade**: `restore` alone takes the newest one, which a scheduled run may have made
+after it. The files are then in `restore`.
+
+Set the two values, the backup's directory and the release you came from:
 
 ```sh
-B=backup-…                                     # the directory that holds the backup's files
-P=$(sed -n "s/^COMPOSE_PROJECT_NAME=//p" .env | tr -d "'\""); P=${P:-cerea}    # the volumes are named after it
-ls -l "$B/.env" "$B/postgres.sql" "$B/chat-mongo.archive.gz"    # all there, none empty: the next steps delete the databases
-docker compose down                            # WITHOUT -v
-sh get-kit.sh --upgrade --version <old>        # the release you came from; do NOT run the "Next:" commands it prints
-docker volume rm ${P}_postgres-data ${P}_chat-mongo-data
+cd cerea/kit
+B=backup-YYYYMMDD-HHMMSS
+OLD=vX.Y.Z
 ```
 
-Start nothing before both volumes are gone. Then follow the restore steps in
+Then remove the databases. Each step runs only if the one before it worked, so nothing is deleted
+when a file is missing or the old release cannot be fetched. (`down` is without `-v`, on purpose.)
+
+```sh
+P=$(sed -n "s/^COMPOSE_PROJECT_NAME=//p" .env | tr -d "'\""); P=${P:-cerea}
+[ -s "$B/.env" ] && [ -s "$B/postgres.sql" ] && [ -s "$B/chat-mongo.archive.gz" ] && [ -s "$B/authelia.tgz" ] &&
+  docker compose down &&
+  sh get-kit.sh --upgrade --version "$OLD" &&
+  docker volume rm "${P}_postgres-data" "${P}_chat-mongo-data" &&
+  echo "REMOVED: now restore"
+```
+
+**Go on only if it ends with `REMOVED: now restore`**, and do not run the "Next:" commands that
+`get-kit.sh` prints before that: they would start the old release on the rewritten databases.
+
+Then follow the restore steps in
 [Backup and restore](#backup-and-restore), from `cp "$B/.env" .env` to the end. With the chat's
 files in S3, use the variant with the bucket and add `--one-way` to `rc check`: files added since
 the backup are still in the bucket, and do no harm.
@@ -251,7 +269,7 @@ The kit used to be its own repository, `cerea-deploy`. If you installed it by cl
 ```sh
 curl -fsSL https://raw.githubusercontent.com/paoloviviani/Cerea/stable/kit/get-kit.sh |
   sh -s -- --from /path/to/cerea-deploy --dir /path/to/cerea     # installs; changes nothing in the old directory
-cd /path/to/cerea-deploy && docker compose down                  # step 1, yours: stop the old stack, WITHOUT -v
+cd /path/to/cerea-deploy && docker compose down                  # step 1, yours: stop the old stack and keep its volumes
 cd /path/to/cerea/kit && docker compose up -d --wait             # step 2, yours: start it from the new place
 ```
 
@@ -1617,7 +1635,7 @@ B=backup-$(date +%Y%m%d-%H%M%S); mkdir -m 700 "$B"
 cp .env "$B/"
 docker compose exec -T postgres pg_dumpall -U gateway > "$B/postgres.sql"
 docker compose exec -T chat-mongo mongodump --quiet --archive --gzip > "$B/chat-mongo.archive.gz"
-P=$(sed -n "s/^COMPOSE_PROJECT_NAME=//p" .env | tr -d "'\""); P=${P:-cerea}    # the volumes are named after it
+P=$(sed -n "s/^COMPOSE_PROJECT_NAME=//p" .env | tr -d "'\""); P=${P:-cerea}
 docker run --rm -v ${P}_authelia-config:/authelia-config:ro -v ${P}_authelia-data:/authelia-data:ro \
   -v "$PWD/$B:/out" alpine tar czf /out/authelia.tgz -C / authelia-config authelia-data
 ```
@@ -1626,7 +1644,7 @@ With the chat's files in S3, copy the bucket out **after** the Mongo dump (a fil
 
 ```sh
 set -a; . ./.env; set +a
-P=$(sed -n "s/^COMPOSE_PROJECT_NAME=//p" .env | tr -d "'\""); P=${P:-cerea}    # the volumes are named after it
+P=$(sed -n "s/^COMPOSE_PROJECT_NAME=//p" .env | tr -d "'\""); P=${P:-cerea}
 NET="--network ${P}_objects"      # the bundled RustFS; with your own S3: NET=
 export RCLONE_CONFIG_CHAT_TYPE=s3 RCLONE_CONFIG_CHAT_PROVIDER=Other RCLONE_CONFIG_CHAT_NO_CHECK_BUCKET=true \
   RCLONE_CONFIG_CHAT_ENDPOINT="$CHAT_S3_ENDPOINT" RCLONE_CONFIG_CHAT_FORCE_PATH_STYLE="${CHAT_S3_FORCE_PATH_STYLE:-true}" \
@@ -1642,16 +1660,18 @@ rc sync "CHAT:$CHAT_S3_BUCKET" /data/objects      # after the mongodump above
 Prefer it automatic, scheduled and off the box? The [restic sidecar](#example-backups-with-restic)
 writes exactly these files, and the bucket's objects, encrypted, to a repository of your choice.
 
-To restore into a fresh install with the same `.env`:
+To restore into a fresh install with the same `.env` (`psql` prints two errors that are expected, that
+the role and the database `gateway` already exist; `P` is the compose project's name, which the
+volumes are named after):
 
 ```sh
 cp "$B/.env" .env && chmod 600 .env
 docker compose up -d --wait postgres chat-mongo
-docker compose exec -T postgres psql -U gateway -d postgres < "$B/postgres.sql"    # two errors are expected: role and database "gateway" already exist
+docker compose exec -T postgres psql -U gateway -d postgres < "$B/postgres.sql"
 docker compose exec -T chat-mongo mongorestore --quiet --archive --gzip --drop < "$B/chat-mongo.archive.gz"
 # The archive stores `authelia-config/` and `authelia-data/` at its root;
 # unpack, then move each into its volume.
-P=$(sed -n "s/^COMPOSE_PROJECT_NAME=//p" .env | tr -d "'\""); P=${P:-cerea}    # the volumes are named after it
+P=$(sed -n "s/^COMPOSE_PROJECT_NAME=//p" .env | tr -d "'\""); P=${P:-cerea}
 docker run --rm -v ${P}_authelia-config:/c -v ${P}_authelia-data:/d -v "$PWD/$B:/in:ro" \
   alpine sh -c "tar xzf /in/authelia.tgz -C /tmp && cp -a /tmp/authelia-config/. /c/ && cp -a /tmp/authelia-data/. /d/"
 docker compose up -d --wait
