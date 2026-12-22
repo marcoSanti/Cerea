@@ -19,6 +19,12 @@ pictures of their values. `ENABLE_FORMS` or `ENABLE_STORAGE` make real inputs.
   user's cookies. `imageResourcesPath` ends in the one icon file and `#`, so all of that is
   the fragment, which is never sent: every note and attachment has the same icon. After
   an upgrade, look for any new place where text from the file becomes an address.
+- **Embedded media.** pdf.js draws a play button for a RichMedia, Screen or Sound
+  annotation, and a click loads the embedded file with the MIME type the file names: an
+  HLS playlist (`audio/mpegurl`) makes the browser fetch any address, with the user's
+  cookies and no question asked. `linkService.getAttachmentContent` returns `null`, the
+  only way the button gets content, and `.mediaAnnotation` is hidden. After an upgrade,
+  look for any other way embedded bytes reach the page.
 - **The copy listener.** pdf.js puts a hidden element before the pages and listens for
   `copy` on the whole document: a selection that spans the element, which select all
   anywhere in the app does, copies the PDF's text instead. `pdfViewer.ts` takes the
@@ -51,7 +57,10 @@ pictures of their values. `ENABLE_FORMS` or `ENABLE_STORAGE` make real inputs.
 - **Zoom in the file.** `ignoreDestinationZoom` on the link service: a link or contents
   entry would otherwise set any zoom and end fit to width.
 - **Escape** first closes an open note popup (`closePopups`, on the way down so that it
-  runs before pdf.js's own key handler), and only then reaches the side pane.
+  runs before pdf.js's own key handler), and only then reaches the side pane. That handler
+  is on the scroll container, not the viewer, and counts only popups on screen: a file can
+  have `/Open true` popups on pages drawn out of view, and Escape typed in the search
+  field or the contents is theirs.
 - **Strings.** pdf.js's own translator speaks English only. `localizer` in
   `pdfViewer.ts` stands in for it and fills the few `data-l10n-id`s a viewer reaches
   (page name, note icon, note date). The editor has many more.

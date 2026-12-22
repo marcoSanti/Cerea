@@ -15,6 +15,13 @@ export interface MinimalPdfExtras {
 	note?: string;
 	/** The note's icon name, as written in the file (`#2F` for a slash). */
 	noteName?: string;
+	/** A note on this page whose popup the file says is open. */
+	openNote?: number;
+	/**
+	 * A RichMedia annotation on page 1 whose embedded file is an HLS playlist
+	 * (`audio/mpegurl`) naming this address.
+	 */
+	media?: string;
 }
 
 /**
@@ -23,6 +30,7 @@ export interface MinimalPdfExtras {
  */
 export function minimalPdf(pages = 1, extras: MinimalPdfExtras = {}): Uint8Array {
 	const { links = [], outline = [], field, note, noteName = "Note", text = {} } = extras;
+	const { openNote, media } = extras;
 	const pageObject = (n: number) => 4 + (n - 1) * 2;
 	const objects: string[] = [];
 	objects.push(""); // the catalog, filled in last
@@ -49,11 +57,34 @@ export function minimalPdf(pages = 1, extras: MinimalPdfExtras = {}): Uint8Array
 			`<< /Type /Annot /Subtype /Text /Name /${noteName} /Contents (${note}) /M (D:20260302120000Z) /Rect [260 160 280 180] >>`
 		);
 	}
-	const annots = annotations.map((_, i) => `${firstAnnotation + i} 0 R`).join(" ");
+	// Each page's annotations, and the other objects they refer to, by object number.
+	const onPage: Record<number, number[]> = { 1: annotations.map((_, i) => firstAnnotation + i) };
+	const add = (body: string) => firstAnnotation + annotations.push(body) - 1;
+	if (openNote !== undefined) {
+		const own = firstAnnotation + annotations.length;
+		add(
+			`<< /Type /Annot /Subtype /Text /Contents (Open note) /Rect [20 160 40 180] /Popup ${own + 1} 0 R >>`
+		);
+		add(`<< /Type /Annot /Subtype /Popup /Parent ${own} 0 R /Open true /Rect [50 100 200 180] >>`);
+		(onPage[openNote] ??= []).push(own, own + 1);
+	}
+	if (media !== undefined) {
+		const playlist = `#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXTINF:1,\n${media}\n#EXT-X-ENDLIST`;
+		const file = add(
+			`<< /Type /EmbeddedFile /Subtype /audio#2Fmpegurl /Length ${playlist.length} >>\nstream\n${playlist}\nendstream`
+		);
+		const spec = add(`<< /Type /Filespec /F (a.m3u8) /UF (a.m3u8) /EF << /F ${file} 0 R >> >>`);
+		onPage[1].push(
+			add(
+				`<< /Type /Annot /Subtype /RichMedia /Rect [40 30 260 110] /RichMediaContent << /Configurations [<< /Instances [<< /Asset ${spec} 0 R >>] >>] >> >>`
+			)
+		);
+	}
 	for (let n = 1; n <= pages; n++) {
 		let content = `BT /F1 36 Tf 40 140 Td (Page ${n}) Tj ET`;
 		if (text[n]) content += ` BT /F1 12 Tf 40 120 Td (${text[n]}) Tj ET`;
-		const own = n === 1 && annotations.length > 0 ? ` /Annots [${annots}]` : "";
+		const refs = (onPage[n] ?? []).map((number) => `${number} 0 R`).join(" ");
+		const own = refs ? ` /Annots [${refs}]` : "";
 		objects.push(
 			`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Resources << /Font << /F1 3 0 R >> >> /Contents ${pageObject(n) + 1} 0 R${own} >>`
 		);

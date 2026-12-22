@@ -56,7 +56,7 @@ export interface PdfViewerHandle {
 	find(query: string, options?: { again?: boolean; previous?: boolean }): void;
 	endFind(): void;
 	goToOutline(item: PdfOutlineItem): void;
-	/** Close the note popups that are open; false when none was. */
+	/** Close the note popups that are open and on screen; false when none was. */
 	closePopups(): boolean;
 	destroy(): void;
 }
@@ -161,6 +161,10 @@ export async function createPdfViewer(
 	// Internal links are handled by their own click handler; this is only what a
 	// middle click would open.
 	linkService.getAnchorUrl = () => "#";
+	// The file's embedded files are never handed to the page. pdf.js's play button for a
+	// RichMedia, Screen or Sound annotation would load one with the type the file names: a
+	// playlist (`audio/mpegurl`) makes the browser fetch any address, with the user's cookies.
+	linkService.getAttachmentContent = async () => null;
 	const findController = new web.PDFFindController({ eventBus, linkService });
 	const viewerOptions = {
 		container,
@@ -276,7 +280,20 @@ export async function createPdfViewer(
 			}
 		},
 		closePopups() {
-			const open = pages.querySelectorAll<HTMLElement>(".popupAnnotation:not([hidden])");
+			// Pages next to the view are drawn too, with any popup the file says is open:
+			// closing one the user cannot see would swallow their Escape.
+			const view = container.getBoundingClientRect();
+			const open = [
+				...pages.querySelectorAll<HTMLElement>(".popupAnnotation:not([hidden])"),
+			].filter((popup) => {
+				const box = popup.getBoundingClientRect();
+				return (
+					box.bottom > view.top &&
+					box.top < view.bottom &&
+					box.right > view.left &&
+					box.left < view.right
+				);
+			});
 			for (const popup of open) {
 				// A click is pdf.js's way to unpin a popup; one shown by hovering has no listener.
 				popup.click();

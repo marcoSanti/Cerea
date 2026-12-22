@@ -246,6 +246,27 @@ test("a note's name cannot make the page request anything", async ({
 	).toEqual([`${E2E_APP_BASE}/pdfjs/${version}/images/annotation-note.svg`]);
 });
 
+test("media embedded in a PDF cannot make the page request anything", async ({
+	page,
+	db,
+	seedConversation,
+}) => {
+	const requested: string[] = [];
+	page.context().on("request", (request) => requested.push(request.url()));
+	// The test server's own address: a playlist in a `blob:` URL has no base for a bare path.
+	await page.goto(`${E2E_APP_BASE}/`);
+	const probe = new URL("/api/pdf-media-probe", page.url()).href;
+	const viewer = await openPdfPanel(page, db, seedConversation, minimalPdf(1, { media: probe }));
+	// The button is hidden; a script's click stands for any other way to reach it.
+	const play = viewer.locator(".mediaAnnotation .mediaPlayButton");
+	await expect(play).toBeAttached({ timeout: 30_000 });
+	await expect(play).toBeHidden();
+	await play.dispatchEvent("click");
+	await page.waitForTimeout(1500);
+	expect(requested.filter((url) => url.includes("pdf-media-probe"))).toEqual([]);
+	await expect(viewer.locator("audio[src], video[src]")).toHaveCount(0);
+});
+
 test("a note in a PDF has its icon and its words", async ({ page, db, seedConversation }) => {
 	const viewer = await openPdfPanel(
 		page,

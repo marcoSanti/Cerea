@@ -205,7 +205,10 @@
 		if (query) handle?.find(query, { again: true, previous });
 	}
 
-	/** Before pdf.js's own handlers: Escape on a note closes the note and nothing else. */
+	/**
+	 * On the scroll container, before pdf.js's own handlers: Escape on a note closes the note
+	 * and nothing else. Escape in the search field or the contents never comes here.
+	 */
 	function onKeydownCapture(event: KeyboardEvent): void {
 		if (event.key !== "Escape" || !handle?.closePopups()) return;
 		event.preventDefault();
@@ -289,7 +292,6 @@
 	class="cerea-pdf @container flex h-full min-h-0 flex-col bg-sunken"
 	data-testid="pdf-viewer"
 	onkeydown={onKeydown}
-	onkeydowncapture={onKeydownCapture}
 >
 	<div
 		class="flex flex-none flex-wrap items-center gap-x-1 gap-y-0.5 border-b border-line px-1.5 py-1 text-xs text-ink-faint"
@@ -463,6 +465,7 @@
 			role="region"
 			aria-label={title}
 			data-testid="pdf-scroll"
+			onkeydowncapture={onKeydownCapture}
 		>
 			<div bind:this={pages} class="pdfViewer"></div>
 		</div>
@@ -523,6 +526,10 @@
 	 */
 	:global(:where(.cerea-pdf .pdfViewer .page, .cerea-pdf .pdfViewer .page *)) {
 		box-sizing: content-box;
+	}
+	/* pdf.js's play button for embedded media, which `pdfViewer.ts` gives nothing to play. */
+	:global(.cerea-pdf .mediaAnnotation) {
+		display: none;
 	}
 	/* The viewer's stylesheet sets `color-scheme` on its root; follow the app's theme. */
 	:global(.cerea-pdf.cerea-pdf) {

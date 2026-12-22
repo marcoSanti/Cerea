@@ -441,6 +441,49 @@ describe("PdfViewer notes and focus", () => {
 		await expect.poll(() => popup()?.hidden).toBe(false);
 	});
 
+	it("leaves Escape alone for an open popup that is out of view", async () => {
+		await show({ bytes: minimalPdf(3, { openNote: 3 }) });
+		await ready(3);
+		const popup = () => q(".popupAnnotation");
+		await expect.poll(() => popup()?.hidden, slow).toBe(false);
+		expect(popup()?.getBoundingClientRect().top).toBeGreaterThan(
+			scroller().getBoundingClientRect().bottom
+		);
+		expect(press(scroller(), { key: "Escape" })).toBe(false);
+		expect(popup()?.hidden).toBe(false);
+		// Scrolled to, it is the note that Escape closes.
+		popup()?.scrollIntoView({ block: "center" });
+		expect(press(scroller(), { key: "Escape" })).toBe(true);
+		expect(popup()?.hidden).toBe(true);
+	});
+
+	it("closes the search on Escape in its field, not a note that is on screen", async () => {
+		await show({ bytes: minimalPdf(1, { openNote: 1 }) });
+		await ready(1);
+		const popup = () => q(".popupAnnotation");
+		await expect.poll(() => popup()?.hidden, slow).toBe(false);
+		button("Search in the PDF")?.click();
+		const field = () => q<HTMLInputElement>('input[aria-label="Search in the PDF"]');
+		await expect.poll(field).toBeTruthy();
+		expect(press(field() as Element, { key: "Escape" })).toBe(true);
+		await expect.poll(field).toBeNull();
+		expect(popup()?.hidden).toBe(false);
+	});
+
+	it("never loads media embedded in the file", async () => {
+		// The request itself is watched in tests/pdf-viewer.spec.ts.
+		const probe = `${location.origin}/api/pdf-media-probe`;
+		await show({ bytes: minimalPdf(1, { media: probe }) });
+		await ready(1);
+		const play = () => q<HTMLButtonElement>(".mediaAnnotation .mediaPlayButton");
+		await expect.poll(play, slow).toBeTruthy();
+		expect(getComputedStyle(q(".mediaAnnotation") as Element).display).toBe("none");
+		// Even pressed by script.
+		play()?.click();
+		await wait(1500);
+		expect(all("audio[src], video[src]")).toHaveLength(0);
+	});
+
 	it("keeps the focus in the viewer when the contents close", async () => {
 		const bytes = minimalPdf(6, { outline: [{ title: "Results", page: 5 }] });
 		await show({ bytes }, 400);
