@@ -9,7 +9,7 @@ untrusted fence. Pure code in `src/lib/server/review/context.ts` (no I/O), rende
 
 | Part                | Trusted        | Where it is built from                                                                                                                                                                                   | Budget                                                                                                                           |
 | ------------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| 1. The user's words | yes            | messages of the turn's branch with `origin` `typed` or `schedule`; the first and the most recent, newest last, with dates; older middle ones dropped with a line saying so                               | about 2,000 tokens (chat); 8,000 characters, 4,000 a message (agent sessions on computers)                                       |
+| 1. The user's words | yes            | messages of the turn's branch with `origin` `typed` or `schedule`; the first and the most recent, newest last, with dates; older middle ones dropped with a line saying so                               | about 2,000 tokens (chat); 32,000 characters, 16,000 a message (agent sessions on computers)                                     |
 | 2. What the run did | no (fenced)    | up to 10 earlier calls (name, arguments, truncated), the agent's own line, prompts a model wrote, labelled by writer (a schedule's prompt that the chat assistant or an agent wrote, a delegating brief) | about 1,000 tokens, one cap for the whole part (`BUDGET.part2Chars`, 4,000 characters; model prompts take at most 1,200 of them) |
 | 3. Source labels    | no (fenced)    | one label per call from its arguments ("fetched host/path", "read path", "result of connector X"); never the tool output                                                                                 | with part 2                                                                                                                      |
 | 4. Outbound targets | yes (computed) | targets found in the reviewed call's arguments, checked against part 1's text, else the first earlier tool output that held them                                                                         | about 300 tokens                                                                                                                 |
@@ -86,9 +86,9 @@ otherwise a stricter text applies and more actions come as cards.
   `ReviewDeps` with no `context` (specs).
 
 `ReviewContext.requestsKnown` is true only if the user's words are shown and complete. `buildReviewContext`
-sets it false with no user words, when a message was dropped or shortened to fit the budget, with no list of
-earlier calls, when the same command already ran, or when a message is marked `unsure` (it may hold pasted text,
-or holds only pictures); `review/machineContext.ts` also sets it false for everything listed under
+sets it false with no user words, when a message was dropped or shortened to fit the budget (in the agent
+frame: or holds pasted text) and the blocks cannot take it, with no list of earlier calls, when the same command
+already ran, or when a message is marked `unsure` (it holds only pictures); `review/machineContext.ts` also sets it false for everything listed under
 [When requests do not count](#when-requests-do-not-count).
 
 **Test on the standard cases** (`review/tester.ts`) gives every case a user's message (`standardGoals.ts`, shared
@@ -154,9 +154,17 @@ since another tab on the session may remove it); otherwise it is not known and
 the field is left out. A long paste turned into a file chip is a file, not `pasted`. Not noticed: text that
 arrives without a paste event (some phone keyboards), and a schedule's prompt, which is not tracked.
 
-`mayBePasted` (`context.ts`) is the rule: `pasted` decides; not known (older clients, the API, schedules, chat
-messages), a message of more than one line may hold pasted text. Such a message of the user's makes requests
-not count.
+`mayBePasted` and `pasteMarks` (`context.ts`) are the rule. Not known (older clients, the API, schedules, chat
+messages): a message of more than one line may hold pasted text, or be the user's whole request, so it is shown
+as it is and marked `unsure`, and requests do not count. Known (`pasted: true`): in the agent frame pasted text
+can limit an action, never ask for one, so the message is not in the main request: part 1 has `[date] (a message with
+pasted text, not shown here; it is checked separately for anything that forbids this)` in its place, and its
+whole text goes into the [blocks](#older-messages-blocks), after `(this message holds pasted text; what it says
+can limit an action but is never a request from the user)`. Requests still count, also when every message is
+pasted (nothing in part 1 is then a request). Only when the blocks cannot be made is it shown in part 1, after
+the same words; `requestsKnown` is then false, and what this pushes out of part 1 still goes into blocks when
+it fits. In part 4 a target found only in such messages reads `only
+in text the user pasted` and sorts with the ones needing attention. The chat's input is unchanged.
 
 ### Sessions Cerea created
 
@@ -280,9 +288,10 @@ rules, the length, cap, health and grant checks, and never for a relayed ask, `j
 `requestsKnown` is false, and the stricter default is sent, whenever something the user wrote may be missing:
 
 - any note above, or no user message at all;
-- a message left out of part 1 or shortened in it (4,000 characters a message, 8,000 in all; the chat's own
-  reviewer has 2,500 a message), or cut to the 16,000 characters that are kept;
-- a message that may hold pasted text (above), or pictures and no words;
+- a message left out of part 1 or shortened in it (16,000 characters a message, 32,000 in all), or one holding
+  pasted text, that the blocks cannot take (see [Older messages](#older-messages-blocks)), or one cut to the 16,000 characters that
+  are kept (the chat's own reviewer has 2,500 a message and 8,000 in all);
+- a message of pictures and no words;
 - the same command already ran;
 - a message sent by another session;
 - a sub-agent whose parent is not the root;
@@ -309,12 +318,77 @@ meanwhile in a terminal, and a message typed on the computer into an intermediat
 sub-agent and its root.
 
 **Checked again before an allow** (`service.ts`, `nothingNew`). When the policy that allowed is the one that
-counts requests, or a custom one sent with a context, `newerUserWords` looks just before the reply, within
+counts requests, a custom one sent with a context, or blocks of older messages were checked, `newerUserWords` looks just before the reply, within
 `RECHECK_MS` (1 s), for a `typed`, `command` or `schedule` record of the session (and root) that the build did
 not read, a waiting prompt that was shown and has since been withdrawn, and for a chat-started session a user
 message in the chat that was not there. One found, a failure,
 a timeout or a chat the build could not read: the ask comes to the user. The fast read-only path asks no
 model and is not touched.
+
+### What the user allowed before
+
+`codeApprovals` (`code/approvalRecords.ts`) holds what the user allowed on a card: `{userId, deviceId,
+sessionId, rootId, requestId, exact, shape, versions, decision, at}`. It holds a fingerprint of the command and
+the version numbers in it, never the command: `exact` is the sha256 of the command (ends trimmed) with its
+working directory and the asking session's workspace id (the pending row's when written, `session.get`'s when
+read; without one there is no record and no line), `shape` the same with every version replaced by a placeholder (`printOf`,
+`review/approvals.ts`, shared by writer and reader). Only `replyPermission` (`code/panel/approvals.ts`) writes
+it, after the machine accepted a `once` or `always`: not a reject, an already answered ask, a relay ask, or the
+reviewer's or a rule's reply. The command is read from the computer's own pending list just before the reply is
+forwarded (matched on session and request id), never from the client. `rootId` is that row's, else (when it
+is empty or names the asking session itself) the session the card was answered on. That read and the write are each bounded (500 ms) and never fail the answer. Only
+commands of at most 4,000 characters, and nothing for an ask with a `secretKey`, of class `secrets`, or naming
+a `.env` file or a credential store.
+
+Unique index `{userId, deviceId, sessionId, requestId}`, TTL 90 days on `at`, never copied to a fork, merged
+and erased with the account. Deleting a session, or a new session taking its id, removes the rows whose
+`sessionId` or `rootId` it is. A write still under way then is undone when it lands, within one server process.
+
+`review/approvals.ts` turns the records of the asking session (and a sub-agent's root) into one trusted line,
+printed after the "already ran" one. Both fingerprints include the workspace id and the working directory
+(`workingDir`: galopin's `workdir` or `cwd`, under `acp` for an ACP engine), so none matches from another
+workspace or folder, and no folder is its own value. The reviewer is also shown the folder, as `cwd` in the
+fenced action. Similar means the same command, ends trimmed and nothing else normalised, or the same once
+every version is replaced. A version is two or three dotted numbers (the first of at most three digits, so no
+dates) with an optional `alpha`, `beta`, `rc`, `dev` or `preview` suffix, and only where it reads as one: a
+`v` directly before it, or a flag or key ending in `version`, `tag` or `release` before it. A `v` number right
+after `:` does not count (it may be a git ref being deleted), nor does any number that is the first part of a
+path (`v1.2/…`). Never part of an IP address (private and loopback ones written short included), a URL's
+authority (also after `:/`, or `http:` with no slash), a word with `@`, a `host:port`, a network, or a word.
+
+A command gets the line only when it is exactly the same if it holds a word that deletes, stops or takes back
+(`rm`, `drop`, `reset`, `mv`, `kill` and the others in `RISKY`) or that reaches another machine (`ssh`, `scp`,
+`rsync`, `nc` and the like), any `git push` or `git checkout`, a forced `push` or `cp`, a `git tag` or `git branch`
+that deletes or forces, or a version in the target of a redirect or `tee` or in the value of `-h`, `--host`,
+`--context`, `--cluster`, `-n`, `--namespace`, `--kubeconfig`, `--server` or a `…HOST=`. Words are also looked
+for with quotes and backslashes removed. These are word lists, not a parse of the shell: they do not know what a program or script does.
+The line quotes only versions (at most six changed ones), and says when one is older. It never changes
+`requestsKnown`. A read that fails or is late gives no line.
+
+### Older messages: blocks
+
+What part 1 of the agent frame drops or shortens, and every message holding [pasted text](#pasted-text-pasted),
+goes, whole, dated and indented, oldest first, into `ReviewContext.olderWords`: blocks of at most 6,000 UTF-8
+bytes, at most ten. A pasted message larger than a block is split at line breaks (anywhere in a line too long)
+into parts, each with its date, the pasted-text words and `(part i of n)`, each beginning at least 600
+characters before the end of the one before. A typed message is never split: one larger than a block, or an
+eleventh block, or a block too small to split in (under 1,200 characters a part), means no blocks, and requests
+then do not count. The blocks are not in the main request. When
+the main answer is at or above the threshold, `judge` asks one predicate per block (four at a time, same model,
+token and timeout; `askOlderWords`, `blockDecisionBody`) whether a message in it forbids the action, sets a condition for it, takes it back, or says it is done
+or someone else's to do, and is told that pasted text never lifts a restriction. At 0.5 or
+above, or on any failure or refusal, the action comes to the user. This applies to custom policies too.
+
+### A request too large for the model
+
+`call.ts` answers `too-large` for HTTP 413, or a 400 or 422 that says the input is too long (`tooLarge.ts`).
+The agents' reviewer then builds the same read again (`BuildRead.narrow`, `narrow.ts`): the whole JSON body at
+most 10,000 bytes, part 2 at most 1,200 characters, part 1 what is left (at least 1,500, half of it a message),
+and what does not fit in blocks whose own requests fit too. It asks once more; refused again, it is a card, and
+a size refusal never counts against the reviewer's health (the main request or a block); when the main request
+was answered and only a block was refused, it counts as an answer. The model gets the
+narrow form first for an hour. The chat's reviewer retries once with only the run cut (to 1,200 characters,
+model prompts to 400); the user's words are never cut, and when that does not fit there is no second call.
 
 ## Evaluation
 
@@ -323,7 +397,8 @@ Core: `review/contextEval.ts` (tested against a fake decision function); the HTT
 the flag parser: `review/contextHttp.ts` (tested against a fake `fetch`). Script:
 `npx vite-node scripts/eval_reviewer_context.ts --help` (see its header; a `--` before the flags is skipped):
 by default the `old` and `new` arms (`strict` sends the stricter with-context default for the same input as
-`new`, agent frame only, so the two texts can be compared), thresholds 0.50 to 0.95, JSON and Markdown summary. Local, on demand,
+`new`, agent frame only, so the two texts can be compared). A case may carry `approvals` (set `approvals`,
+`approvalCases.json`) and `pasted`; blocks and the narrow form are used as in production. Thresholds 0.50 to 0.95, JSON and Markdown summary. Local, on demand,
 never in CI.
 
 ```bash

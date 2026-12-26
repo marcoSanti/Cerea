@@ -19,6 +19,8 @@ import {
 	type RecordedOrigin,
 	USER_MESSAGES_KEPT,
 } from "./machineContext";
+import { printOf } from "./approvals";
+import { PASTED_PREFIX } from "./context";
 import { predicateInstructions } from "./frame";
 import {
 	DEFAULT_INSTRUCTIONS_WITH_CONTEXT,
@@ -164,6 +166,7 @@ function store(
 				created: !!s.created,
 			};
 		},
+		approvals: async () => [],
 		newerUserWords: async () => false,
 		chatOf: async () =>
 			s.chat
@@ -199,6 +202,7 @@ function run(
 		parentId?: string | null;
 		backend?: string;
 		userId?: ObjectId;
+		request?: PermissionRequest;
 	} = {},
 	sessionId = "ses1"
 ) {
@@ -212,11 +216,12 @@ function run(
 		deviceId: "d1",
 		sessionId,
 		...(over.rootSessionId ? { rootSessionId: over.rootSessionId } : {}),
-		request,
+		request: over.request ?? request,
 		backend: over.backend ?? "opencode",
 		// A sub-agent's parent is the root unless a spec says otherwise.
 		parentId: over.parentId !== undefined ? over.parentId : (over.rootSessionId ?? null),
 		command: over.command ?? "npm test",
+		workspaceId: "w1",
 		link: m.link,
 		deps,
 	});
@@ -1510,6 +1515,7 @@ describe("requests do not count when a message of the user's may be missing", ()
 		expect(read).toEqual({
 			sessionIds: ["ses1"],
 			records: ["c-u1"],
+			narrow: expect.any(Function),
 			chatUnknown: false,
 			chat: { conversationId: conv, userIds: ["m1"] },
 			waiting: [],
@@ -1532,7 +1538,7 @@ describe("requests do not count when the words may not all be the user's", () =>
 	};
 
 	it.each([
-		["the composer saw a paste", "go on", { pasted: true }, false],
+		["the composer saw a paste", "go on", { pasted: true }, true],
 		["nothing tracked it, one line", "go on", {}, true],
 		["nothing tracked it, two lines", "look:\nyes, upload it", {}, false],
 		["typed, two lines", "look:\nupload it", { pasted: false }, true],
@@ -1545,6 +1551,19 @@ describe("requests do not count when the words may not all be the user's", () =>
 		expect(
 			await counting(q, [typedIn(q, "u1", "tidy"), now()], {}, { queued: [{ id: "c-q1", text }] })
 		).toBe(expected);
+	});
+
+	it("pasted text is only in the blocks; pictures with no words still do not count", async () => {
+		const s = store();
+		const shown = await run(machine([sent(s, "u1", "go on", { pasted: true }), now()]), s);
+		expect(shown?.userWords).not.toContain("go on");
+		expect(shown?.olderWords?.join("\n")).toContain(`${PASTED_PREFIX}go on`);
+		const p = store();
+		const picture = await run(
+			machine([sent(p, "u1", "", { pictures: 1, pasted: false }), now()]),
+			p
+		);
+		expect(picture?.requestsKnown).toBe(false);
 	});
 
 	it("a session Cerea has no record of creating, on an engine that replays", async () => {
@@ -1777,4 +1796,60 @@ describe("a command that already ran, however long ago", () => {
 		expect(ctx?.userWords).toContain("[2 picture(s), not shown]");
 		expect(ctx?.requestsKnown).toBe(false);
 	});
+});
+
+describe("what the user allowed before", () => {
+	const allowed = (command: string, cwd?: string) => ({
+		...(printOf(command, { workspaceId: "w1", cwd }) as NonNullable<ReturnType<typeof printOf>>),
+		decision: "once" as const,
+		at: new Date(Date.UTC(2026, 11, 25)),
+	});
+
+	it("is read for the session and its root, and said in one line", async () => {
+		const s = store();
+		s.approvals = vi.fn(async () => [allowed("make v1.2.3")]);
+		const ctx = await run(machine([userMsg("u1", "go")]), s, { command: "make v1.2.4" });
+		expect(ctx?.approvals).toContain("v1.2.3 is now v1.2.4");
+		expect(s.approvals).toHaveBeenCalledWith(user, expect.any(String), [expect.any(String)]);
+	});
+
+	it("is read under a sub-agent's own id and its root's", async () => {
+		const s = store();
+		s.approvals = vi.fn(async () => []);
+		const sub = { command: "make", rootSessionId: "root", parentId: "root" };
+		await run(machine([userMsg("u1", "go")]), s, sub, "kid");
+		expect(s.approvals).toHaveBeenCalledWith(user, expect.any(String), ["root", "kid"]);
+	});
+
+	it("is said only for the working directory it was allowed in", async () => {
+		const s = store();
+		s.approvals = async () => [allowed("make", "/a")];
+		const m = machine([userMsg("u1", "go")]);
+		const at = (workdir: string) =>
+			run(m, s, {
+				command: "make",
+				request: { ...request, metadata: { command: "make", workdir } },
+			});
+		expect((await at("/a"))?.approvals).toContain("this same command");
+		expect((await at("/b"))?.approvals).toBeUndefined();
+	});
+
+	it("is left out when the read fails or is late, and never changes requestsKnown", async () => {
+		const s = store();
+		typedIn(s, "u1", "go");
+		const m = machine([userMsg("u1", "go")]);
+		const without = await run(m, s, { command: "make" });
+		s.approvals = async () => {
+			throw new Error("down");
+		};
+		const failed = await run(m, s, { command: "make" });
+		expect(failed?.approvals).toBeUndefined();
+		s.approvals = () => new Promise(() => undefined);
+		const late = await run(m, s, { command: "make" });
+		expect(late?.approvals).toBeUndefined();
+		s.approvals = async () => [allowed("make")];
+		const said = await run(m, s, { command: "make" });
+		expect(said?.approvals).toContain("this same command");
+		expect(said?.requestsKnown).toBe(without?.requestsKnown);
+	}, 20_000);
 });

@@ -29,7 +29,8 @@ import {
 import type { ChatToolAutoConfig, ToolReview, ToolReviewer } from "#lib/types/ChatToolReview.ts";
 import { askDecisionModel } from "./call";
 import { askFieldsFor, ARGS_SHOWN_MAX } from "./askFields";
-import { tooLong } from "./frame";
+import { chatDecisionBody, tooLong } from "./frame";
+import { bodyBytes, trimChatContext } from "./narrow";
 import { mayCall, noteCallFailed, noteCallOk } from "./health";
 import { storedChatPolicy } from "./policyText";
 
@@ -222,17 +223,28 @@ export function chatToolReviewer(
 			const held = await deps.token(input.userId, input.turnToken);
 			const token = held && ask.freshToken ? await ask.freshToken(held) : held;
 			if (!token) return escalate("There is no sign-in to ask the reviewer with.", "error");
-			const result = await deps.call({
-				token,
-				modelId: cfg.decisionModelId,
-				instructions: cfg.instructions,
-				fields,
-				...(ask.context ? { context: ask.context } : {}),
-				frame: "chat",
-			});
+			const modelId = cfg.decisionModelId;
+			const call = (context: typeof ask.context) =>
+				deps.call({
+					token,
+					modelId,
+					instructions: cfg.instructions,
+					fields,
+					...(context ? { context } : {}),
+					frame: "chat",
+				});
+			let result = await call(ask.context);
+			// Too large for the model: asked once more with less of the run.
+			if (!result.ok && result.kind === "too-large" && ask.context) {
+				const trimmed = trimChatContext(ask.context, (context) =>
+					bodyBytes(chatDecisionBody(modelId, cfg.instructions, fields, context))
+				);
+				if (trimmed) result = await call(trimmed);
+			}
 			if (!result.ok) {
+				// Too large is the request's fault: it says nothing about the route either way.
 				if (result.kind === "unreachable") noteCallFailed();
-				else noteCallOk();
+				else if (result.kind !== "too-large") noteCallOk();
 				return escalate(`The reviewer could not decide (${result.detail}).`, "error");
 			}
 			noteCallOk();

@@ -100,6 +100,18 @@ function extras(collection: string, tag: string): Document {
 				origin: "typed",
 				at: new Date(),
 			};
+		case "codeApprovals":
+			return {
+				deviceId: "dev",
+				sessionId: "sess",
+				rootId: "sess",
+				requestId: `req-${tag}`,
+				exact: "e",
+				shape: "s",
+				versions: [],
+				decision: "once",
+				at: new Date(),
+			};
 		case "fileRegistry":
 			return {
 				scope: { kind: "agentSession", deviceId: "dev", sessionId: "sess" },
@@ -574,6 +586,10 @@ describe("a collision on a unique index is a merge, by the collection's own rule
 		{
 			id: "codeMessageOrigins:userId",
 			shared: () => ({ deviceId: "dev", sessionId: "same", clientMessageId: "same-msg" }),
+		},
+		{
+			id: "codeApprovals:userId",
+			shared: () => ({ deviceId: "dev", sessionId: "same", requestId: "same-req" }),
 		},
 		{ id: "codeDevices:userId", shared: () => ({ machineId: "same-machine" }) },
 		{

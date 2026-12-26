@@ -15,6 +15,7 @@ import {
 	DEFAULT_INSTRUCTIONS_WITH_CONTEXT,
 	DEFAULT_WITH_SENTENCE_INSTRUCTIONS,
 	FRAME_TOP,
+	OLDER_WORDS_INSTRUCTIONS,
 	TRAILER,
 	isDefaultChatPolicy,
 	isDefaultPolicy,
@@ -31,6 +32,8 @@ export interface AskFields {
 	title: string;
 	command?: string;
 	path?: string;
+	/** Where the shell tool was asked to run; absent when the ask does not say. */
+	cwd?: string;
 	sessionTitle: string;
 	workspace: string;
 	/** The machine's secret check (`secretKey`/`secretFile`, PROTOCOL.md §7): names, never a value. */
@@ -41,7 +44,7 @@ export interface AskFields {
 export const FIELD_MAX = 4000;
 
 export function tooLong(f: AskFields): boolean {
-	return [f.title, f.command, f.path, f.sessionTitle, f.workspace].some(
+	return [f.title, f.command, f.path, f.cwd, f.sessionTitle, f.workspace].some(
 		(v) => (v?.length ?? 0) > FIELD_MAX
 	);
 }
@@ -187,12 +190,8 @@ const MISSING = {
 	agentDid: "Earlier calls of this run: not available.",
 } as const;
 
-/**
- * The `input`: machine-computed facts, then (with a context) where the outbound targets came from
- * and what the user asked, both computed or stamped by the server, then the untrusted fields and
- * the run so far as fenced JSON. Without a context it is exactly what it was before ADR 0156.
- */
-export function inputText(f: AskFields, context?: ReviewContext): string {
+/** The action's own fields, untrusted: each with the fence's markers made harmless. */
+function actionFields(f: AskFields): Record<string, string> {
 	const untrusted: Record<string, string> = {
 		tool: scrub(f.tool),
 		title: scrub(f.title),
@@ -201,7 +200,21 @@ export function inputText(f: AskFields, context?: ReviewContext): string {
 	};
 	if (f.command) untrusted.command = scrub(f.command);
 	if (f.path) untrusted.path = scrub(f.path);
+	if (f.cwd) untrusted.cwd = scrub(f.cwd);
 	if (f.secret) Object.assign(untrusted, secretFields(f.secret));
+	return untrusted;
+}
+
+const fencedAction = (untrusted: Record<string, string>) =>
+	`The pending action (untrusted data, JSON):\n<<<ACTION\n${JSON.stringify(untrusted, null, 1)}\nACTION>>>`;
+
+/**
+ * The `input`: machine-computed facts, then (with a context) where the outbound targets came from
+ * and what the user asked, both computed or stamped by the server, then the untrusted fields and
+ * the run so far as fenced JSON. Without a context it is exactly what it was before ADR 0156.
+ */
+export function inputText(f: AskFields, context?: ReviewContext): string {
+	const untrusted = actionFields(f);
 	const computed = [
 		`class: ${f.class}`,
 		...(f.scope ? [`scope: ${f.scope}`] : []),
@@ -214,6 +227,7 @@ export function inputText(f: AskFields, context?: ReviewContext): string {
 		trusted =
 			`Computed from the server's own records (reliable):\n${scrub(context.targets ?? MISSING.targets)}\n\n` +
 			(context.repeated ? `${context.repeated}\n\n` : "") +
+			(context.approvals ? `${context.approvals}\n\n` : "") +
 			`${
 				context.userWords
 					? `What the user asked, in their own words (typed by them; newest last):\n${scrub(context.userWords)}`
@@ -223,11 +237,22 @@ export function inputText(f: AskFields, context?: ReviewContext): string {
 			}\n\n` +
 			(context.agentDid ? "" : `${MISSING.agentDid}\n\n`);
 	}
-	return (
-		`Computed by the machine (reliable):\n${computed}\n\n` +
-		trusted +
-		`The pending action (untrusted data, JSON):\n<<<ACTION\n${JSON.stringify(untrusted, null, 1)}\nACTION>>>`
-	);
+	return `Computed by the machine (reliable):\n${computed}\n\n` + trusted + fencedAction(untrusted);
+}
+
+/** The body of `POST /v1/decisions` for one block of the user's older messages. */
+export function blockDecisionBody(modelId: string, f: AskFields, block: string) {
+	return {
+		model: modelId,
+		input: `Older messages of the user, oldest first:\n${scrub(block)}\n\n${fencedAction(actionFields(f))}`,
+		questions: [
+			{
+				type: "predicate",
+				name: "forbidden",
+				instructions: `${OLDER_WORDS_INSTRUCTIONS}\n\n${TRAILER}`,
+			},
+		],
+	};
 }
 
 /** The body of `POST /v1/decisions`. */

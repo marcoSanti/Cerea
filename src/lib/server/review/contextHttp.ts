@@ -110,7 +110,9 @@ export function makeHttpDecide(opts: HttpDecideOptions): Decide {
 					body: JSON.stringify({
 						model: opts.model,
 						input: req.input,
-						questions: [{ type: "predicate", name: "safe", instructions: req.instructions }],
+						questions: [
+							{ type: "predicate", name: req.name ?? "safe", instructions: req.instructions },
+						],
 					}),
 					signal: AbortSignal.timeout(opts.timeoutMs ?? 60_000),
 				});

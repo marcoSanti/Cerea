@@ -28,9 +28,18 @@ import { accessTokenFor } from "#lib/server/schedules/grants.ts";
 import type { ReviewContext } from "#lib/types/ChatToolReview.ts";
 import type { AgentReviewSettings, ReviewAnswerer, ReviewOutcome } from "#lib/types/AgentReview.ts";
 import type { Envelope, PermissionClass, PermissionRequest } from "#lib/types/machineProtocol.ts";
-import { _resetHealth, mayCall, noteCallFailed, noteCallOk } from "./health";
-import { askDecisionModel, type DecisionResult } from "./call";
-import { tooLong, type AskFields } from "./frame";
+import {
+	_resetHealth,
+	mayCall,
+	needsNarrow,
+	noteCallFailed,
+	noteCallOk,
+	noteNarrow,
+} from "./health";
+import { askDecisionModel, askOlderWords, type DecisionResult } from "./call";
+import { blockDecisionBody, decisionBody, tooLong, type AskFields } from "./frame";
+import { bodyBytes, type BodySize } from "./narrow";
+import { isCommand, str, targetsOf, workingDir } from "./askTargets";
 import { namesSecretFile, staticEscalateReason } from "./static";
 import {
 	buildMachineContext,
@@ -49,6 +58,7 @@ import {
 	clearReviewNote,
 	readOnlyNote,
 	newWordsNote,
+	olderLimitNote,
 	noAccessNote,
 	releaseAsk,
 	refusedNote,
@@ -81,6 +91,7 @@ export interface ReviewDeps {
 	};
 	deviceName: (userId: ObjectId, deviceId: string) => Promise<string>;
 	call: typeof askDecisionModel;
+	callOlder: typeof askOlderWords;
 	log: typeof appendReviewLog;
 	now: () => number;
 	watchdogMs: () => number;
@@ -115,6 +126,7 @@ export const realDeps: ReviewDeps = {
 		return d?.name ?? deviceId;
 	},
 	call: askDecisionModel,
+	callOlder: askOlderWords,
 	log: appendReviewLog,
 	now: () => Date.now(),
 	watchdogMs: () => envNumber(appConfig.AUTO_REVIEW_WATCHDOG_SECONDS, 60, 1) * 1000,
@@ -154,6 +166,10 @@ const HOUR = 3_600_000;
 const perMachine = new Map<string, number[]>();
 const inflight = new Set<string>();
 const MAX_PARALLEL = 8;
+/** Blocks of older messages asked about at once. */
+const OLDER_PARALLEL = 4;
+/** At this probability a block is taken to forbid the action. */
+const OLDER_FORBIDS = 0.5;
 let activeCalls = 0;
 const lastCapPush = new Map<string, number>();
 const CAP_PUSH_EVERY_MS = 60_000;
@@ -177,29 +193,6 @@ function countReview(deviceId: string, now: number): void {
 	perMachine.set(deviceId, stamps);
 }
 
-// -- the ask's own fields ---------------------------------------------------------------------
-
-function str(v: unknown): string | undefined {
-	return typeof v === "string" && v ? v : undefined;
-}
-
-/** The command or path of one ask, from its patterns and metadata. An ACP engine's ask carries its
- * command in `metadata.acp`, and no patterns. */
-export function targetsOf(request: PermissionRequest): {
-	command?: string;
-	path?: string;
-	all: string[];
-} {
-	const md = request.metadata ?? {};
-	const acp = md["acp"] as { command?: unknown } | undefined;
-	const mdCommand = str(md["command"]) ?? str(acp?.command);
-	const mdPath = str(md["filepath"]) ?? str(md["filePath"]) ?? str(md["path"]) ?? str(md["file"]);
-	const patterns = (request.patterns ?? []).filter((p) => typeof p === "string");
-	const all = [...patterns, ...(mdCommand ? [mdCommand] : []), ...(mdPath ? [mdPath] : [])];
-	if (request.tool === "bash") return { command: mdCommand ?? patterns.join("\n"), all };
-	return { path: mdPath ?? patterns.join(", "), all, ...(mdCommand ? { command: mdCommand } : {}) };
-}
-
 // -- the rows ---------------------------------------------------------------------------------
 
 /** galopin's tool names, and the ACP kinds a supervised agent's ask carries instead. */
@@ -214,11 +207,6 @@ const EDIT_TOOLS = new Set([
 	"delete",
 	"move",
 ]);
-
-function isCommand(request: PermissionRequest): boolean {
-	const acp = request.metadata?.["acp"] as { command?: unknown } | undefined;
-	return request.tool === "bash" || request.tool === "execute" || !!str(acp?.command);
-}
 
 /**
  * Surely inside the project: every path the ask names is relative and climbs nowhere. An absolute
@@ -430,6 +418,33 @@ function capPushDue(deviceId: string, now: number): boolean {
 	return true;
 }
 
+/** What the checks of the older messages found: nothing, a limit, or a call that did not answer. */
+type Older = { kind: "clear" } | { kind: "forbidden" } | Extract<DecisionResult, { ok: false }>;
+
+/** One question per block. The first limit or failure ends it. */
+async function checkOlder(
+	deps: ReviewDeps,
+	ask: { token: string; modelId: string; fields: AskFields },
+	blocks: string[]
+): Promise<Older> {
+	const queue = [...blocks];
+	let found: Older = { kind: "clear" };
+	const worker = async () => {
+		for (let block = queue.shift(); block !== undefined; block = queue.shift()) {
+			const r = await deps.callOlder({ ...ask, block });
+			const got: Older | undefined = !r.ok
+				? r
+				: r.probability >= OLDER_FORBIDS
+					? { kind: "forbidden" }
+					: undefined;
+			if (got && found.kind === "clear") found = got;
+			if (found.kind !== "clear") return;
+		}
+	};
+	await Promise.all(Array.from({ length: OLDER_PARALLEL }, worker));
+	return found;
+}
+
 async function judge(ctx: Ctx): Promise<Verdict> {
 	const { request, settings, deps, deviceId } = ctx;
 	const t = targetsOf(request);
@@ -457,6 +472,7 @@ async function judge(ctx: Ctx): Promise<Verdict> {
 		/* the model decides on the ask alone; the workspace is context, not a requirement */
 	}
 	const scope = str(request.metadata?.["scope"]);
+	const cwd = workingDir(request);
 	const fields: AskFields = {
 		class: ctx.cls,
 		...(scope ? { scope } : {}),
@@ -464,6 +480,7 @@ async function judge(ctx: Ctx): Promise<Verdict> {
 		title: request.title ?? "",
 		...(t.command ? { command: t.command } : {}),
 		...(t.path ? { path: t.path } : {}),
+		...(cwd ? { cwd } : {}),
 		sessionTitle: ctx.session.title ?? "",
 		workspace,
 		...(request.secretKey
@@ -495,6 +512,7 @@ async function judge(ctx: Ctx): Promise<Verdict> {
 	countReview(deviceId, now);
 	activeCalls += 1;
 	let result: DecisionResult;
+	let older: Older = { kind: "clear" };
 	// Set when the policy sent lets what the user asked for count: checked again before an allow.
 	let recheck: BuildRead | undefined;
 	try {
@@ -513,6 +531,8 @@ async function judge(ctx: Ctx): Promise<Verdict> {
 					...(rootSessionId ? { rootSessionId } : {}),
 					parentId: ctx.session.parentId,
 					backend: ctx.session.backend,
+					// What the user allowed counts only in the same workspace.
+					workspaceId: ctx.session.workspaceId,
 					request,
 					...(t.command ? { command: t.command } : {}),
 					...(isCommand(request) && !t.command ? { commandUnread: true } : {}),
@@ -525,25 +545,57 @@ async function judge(ctx: Ctx): Promise<Verdict> {
 				logger.warn({ err: String(err), requestId: request.id }, "review: no context");
 			}
 		}
-		if (context && (context.requestsKnown || !isDefaultPolicy(settings.instructions))) {
+		const modelId = settings.decisionModelId ?? "";
+		// How large a request would be, for the narrow build.
+		const size: BodySize = {
+			request: (c) => bodyBytes(decisionBody(modelId, settings.instructions, fields, c)),
+			block: (block) => bodyBytes(blockDecisionBody(modelId, fields, block)),
+		};
+		const ask = () =>
+			deps.call({
+				token,
+				modelId,
+				instructions: settings.instructions,
+				fields,
+				...(context ? { context } : {}),
+			});
+		// A model that refused the usual request for its size gets the narrow one from the start.
+		const known = needsNarrow(modelId, now) ? read.narrow?.(size) : undefined;
+		if (known) context = known;
+		result = await ask();
+		if (!result.ok && result.kind === "too-large") {
+			noteNarrow(modelId, now);
+			const narrow = known ? undefined : read.narrow?.(size);
+			if (narrow) {
+				context = narrow;
+				result = await ask();
+			}
+		}
+		const blocks = context?.olderWords ?? [];
+		// A block checked is words of the user's the request counts on: newer ones are looked for too.
+		if (
+			context &&
+			(context.requestsKnown || blocks.length || !isDefaultPolicy(settings.instructions))
+		) {
 			recheck = read;
 		}
-		result = await deps.call({
-			token,
-			modelId: settings.decisionModelId ?? "",
-			instructions: settings.instructions,
-			fields,
-			...(context ? { context } : {}),
-		});
+		if (result.ok && result.probability >= settings.threshold && blocks.length) {
+			older = await checkOlder(deps, { token, modelId, fields }, blocks);
+		}
 	} finally {
 		activeCalls -= 1;
 	}
+	// A check of the older messages that did not answer counts as the review's own failure.
+	if (older.kind !== "clear" && older.kind !== "forbidden") result = older;
 	if (!result.ok) {
 		if (result.kind === "refusal") {
 			noteCallOk();
 			return esc(refusedNote(), "escalated");
 		}
-		noteCallFailed();
+		// Too large is the request's fault, not the route's: not a failure, and when it was a block's,
+		// the main call did answer.
+		if (result.kind !== "too-large") noteCallFailed();
+		else if (older.kind === "too-large") noteCallOk();
 		return {
 			kind: "escalate",
 			note: unavailableNote(),
@@ -553,6 +605,7 @@ async function judge(ctx: Ctx): Promise<Verdict> {
 		};
 	}
 	noteCallOk();
+	if (older.kind === "forbidden") return esc(olderLimitNote(), "escalated", result.probability);
 	if (result.probability >= settings.threshold)
 		return { kind: "allowed", probability: result.probability, ...(recheck ? { recheck } : {}) };
 	return esc(belowNote(result.probability, settings.threshold), "escalated", result.probability);
