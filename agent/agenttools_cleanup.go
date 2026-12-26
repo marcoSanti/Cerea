@@ -268,6 +268,9 @@ func (at *agentTools) cleanup(ctx context.Context, tc *toolCaller, call backend.
 		}
 		raw, _ := json.Marshal(map[string]string{"sessionId": id})
 		if _, operr := at.mc.opSessionDelete(ctx, raw); operr != nil {
+			if o.Stopped {
+				at.stoppedNotDeleted(id)
+			}
 			at.releaseReport(id, held)
 			o.Failed = "could not delete it: " + operr.Message
 			outcomes = append(outcomes, o)
@@ -382,7 +385,7 @@ func (at *agentTools) forgetDeleted(id string, rec *delegateRec) {
 	rs.dropAsksFromLocked(func(from string) bool { return from == id })
 	var asked []string
 	if rec != nil {
-		asked = rs.tellAskersLocked(id, rec)
+		asked = rs.tellAskersLocked(id, rec, askDeleted)
 	}
 	var closeNow []string
 	inGroup := false
@@ -482,7 +485,7 @@ func (at *agentTools) forgetSessions(ids []string) (closeNow, wake []string) {
 	}
 	// after the filter above, which drops what is from a gone session
 	for id, rec := range orphaned {
-		wake = append(wake, rs.tellAskersLocked(id, rec)...)
+		wake = append(wake, rs.tellAskersLocked(id, rec, askDeleted)...)
 	}
 	for gid, g := range rs.Groups {
 		members := g.Members[:0]

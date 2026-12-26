@@ -29,10 +29,15 @@ type ask struct {
 	// it left behind may still hold the answer, for a turn that continues it.
 	ended    bool
 	end, err string
-	queued   bool // listed as waiting in the target
-	fresh    bool // added by this process: not for recoverAsks
-	// withdrawing: the person's dequeue is running, which tells the sender.
-	withdrawing bool
+	// news: the message, of the engine's own making, whose turn continues it.
+	news string
+	// The target's queue: it was listed there once, and it is now.
+	queued, listed bool
+	// The person's dequeue is running, or it said the message came out.
+	withdrawing, withdrawn bool
+	// fresh: added by this process, or settled by recoverAsks. What happens to
+	// the others before recoverAsks is not known to be theirs.
+	fresh bool
 }
 
 // seenMsg is a message of a target that has asks.
@@ -54,13 +59,25 @@ func newAnswerID() string {
 
 func (r *delegateRec) tracked() bool { return r.Pending || len(r.Asks) > 0 }
 
+// lost says whether an untaken ask will not be read any more. An engine that
+// steers lists a message until it delivers it, the message first: one that
+// leaves the list untaken was dropped or withdrawn. One that only queues drops
+// nothing but on a Stop, and unlists a message before it sends it: there the
+// dequeue's own answer says it.
+func (a *ask) lost(steers bool) bool {
+	if a.MsgID != "" || a.withdrawing {
+		return false
+	}
+	return a.withdrawn && !steers || steers && a.queued && !a.listed
+}
+
 func (r *delegateRec) hasEnded() bool {
 	return slices.ContainsFunc(r.Asks, func(a *ask) bool { return a.ended })
 }
 
 func (r *delegateRec) runTaken() {
 	for _, a := range r.Asks {
-		if a.MsgID != "" {
+		if a.MsgID != "" && a.fresh {
 			a.ran = true
 		}
 	}
@@ -72,7 +89,7 @@ func (r *delegateRec) take(m *backend.Message) bool {
 		return false
 	}
 	for _, a := range r.Asks {
-		if a.MsgID == "" && a.ID == m.ClientMessageID && a.From == m.SentBy.SessionID {
+		if a.fresh && a.MsgID == "" && a.ID == m.ClientMessageID && a.From == m.SentBy.SessionID {
 			a.MsgID, a.ran = m.ID, r.turn
 			return true
 		}
@@ -108,7 +125,7 @@ func (r *delegateRec) endTurn(goesOn bool) []ask {
 	for _, a := range r.Asks {
 		a.err = r.errMsg
 		if a.ran {
-			a.ended, a.end = true, r.lastMsg
+			a.ended, a.end, a.news = true, r.lastMsg, ""
 		}
 	}
 	for _, s := range r.seen {
@@ -167,7 +184,16 @@ func (at *agentTools) noteUserPart(id string, p *backend.Part) {
 	rs.mu.Lock()
 	defer rs.mu.Unlock()
 	rec := rs.Delegates[id]
-	if rec == nil || !rec.hasEnded() {
+	if rec == nil {
+		return
+	}
+	// A reminder the engine puts before the person's words is no news.
+	for _, a := range rec.Asks {
+		if !p.Synthetic && a.news == p.MessageID {
+			a.ended = true
+		}
+	}
+	if !rec.hasEnded() {
 		return
 	}
 	if s := rec.seen[p.MessageID]; s != nil && (s.old || s.theirs) {
@@ -175,82 +201,69 @@ func (at *agentTools) noteUserPart(id string, p *backend.Part) {
 	}
 	if p.Synthetic {
 		for _, a := range rec.Asks {
-			a.ended = false
+			if a.ended {
+				a.ended, a.news = false, p.MessageID
+			}
 		}
 	} else if !rec.deleting {
 		send = at.answerLocked(id, rec, rec.takeEnded())
 	}
 }
 
-// noteQueue follows which asks wait in the target. An engine that steers lists
-// a message until it delivers it, the message first: one that leaves the list
-// untaken was dropped (a failed or interrupted turn). One that only queues
-// drops nothing but on a Stop, and unlists a message before it sends it.
+// noteQueue follows which asks wait in the target.
 func (at *agentTools) noteQueue(id string, waiting []backend.QueuedPrompt) {
+	at.settleLost(id, func(a *ask) {
+		a.listed = slices.ContainsFunc(waiting, func(q backend.QueuedPrompt) bool { return q.ID == a.ID })
+		a.queued = a.queued || a.listed
+	})
+}
+
+// withdrawing marks the ask of a message the person is taking out of the queue;
+// the returned function says whether the engine took it out.
+func (at *agentTools) withdrawing(target, askID string) func(bool) {
+	set := func(running, out bool) {
+		at.settleLost(target, func(a *ask) {
+			if a.ID == askID {
+				a.withdrawing, a.withdrawn = running, out
+			}
+		})
+	}
+	set(true, false)
+	return func(out bool) { set(false, out) }
+}
+
+// settleLost updates a target's asks, then tells the senders of those that are
+// lost by it.
+func (at *agentTools) settleLost(id string, update func(*ask)) {
 	steers := at.mc.back.Capabilities().Steer
 	rs := at.reports
-	var dropped []ask
-	defer func() { at.flushAskers(dropped) }() // runs after the unlock
+	var lost []ask
+	defer func() { at.flushAskers(lost) }() // runs after the unlock
 	rs.mu.Lock()
 	defer rs.mu.Unlock()
 	rec := rs.Delegates[id]
-	if rec == nil || rec.deleting {
+	if rec == nil {
 		return
 	}
-	dropped = rec.takeAsks(func(a *ask) bool {
-		if a.MsgID != "" || a.withdrawing {
-			return false
-		}
-		if slices.ContainsFunc(waiting, func(q backend.QueuedPrompt) bool { return q.ID == a.ID }) {
-			a.queued = true
-			return false
-		}
-		return a.queued && steers
-	})
-	for _, a := range dropped {
+	for _, a := range rec.Asks {
+		update(a)
+	}
+	if rec.deleting {
+		return
+	}
+	lost = rec.takeAsks(func(a *ask) bool { return a.lost(steers) })
+	for _, a := range lost {
 		why := "did not answer: your message was dropped before it was read."
-		if a.err != "" {
+		switch {
+		case a.withdrawn:
+			why = "did not answer: your message was withdrawn before it was read."
+		case a.err != "":
 			why = "failed before it answered: " + a.err
 		}
 		rs.noAnswerLocked(id, rec.Title, why, a)
 	}
-	if len(dropped) > 0 {
+	if len(lost) > 0 {
 		rs.dropEmptyLocked(id, rec)
-		rs.saveLocked()
-	}
-}
-
-// withdrawing marks the ask of a message the person is taking out of the queue;
-// the returned function says whether it came out.
-func (at *agentTools) withdrawing(target, askID string) func(bool) {
-	rs := at.reports
-	set := func(v bool) (rec *delegateRec, found *ask) {
-		if rec = rs.Delegates[target]; rec != nil {
-			for _, a := range rec.Asks {
-				if a.ID == askID {
-					a.withdrawing = v
-					return rec, a
-				}
-			}
-		}
-		return rec, nil
-	}
-	rs.mu.Lock()
-	defer rs.mu.Unlock()
-	set(true)
-	return func(out bool) {
-		var told []ask
-		defer func() { at.flushAskers(told) }() // runs after the unlock
-		rs.mu.Lock()
-		defer rs.mu.Unlock()
-		rec, a := set(false)
-		if a == nil || !out {
-			return
-		}
-		rec.Asks = slices.DeleteFunc(rec.Asks, func(o *ask) bool { return o == a })
-		rs.noAnswerLocked(target, rec.Title, "did not answer: your message was withdrawn before it was read.", *a)
-		told = []ask{*a}
-		rs.dropEmptyLocked(target, rec)
 		rs.saveLocked()
 	}
 }
@@ -388,7 +401,8 @@ func (at *agentTools) recoverAsks(ctx context.Context, status map[string]backend
 		idle := status[id] == backend.StatusIdle
 		entries := at.entries(ctx, id)
 		if idle && entries == nil {
-			continue // could not read it: left for the next start
+			at.retryAsks(ctx) // could not read it
+			continue
 		}
 		working := at.mc.mat.Working(id)
 		rs.mu.Lock()
@@ -417,6 +431,7 @@ func (at *agentTools) recoverAsks(ctx context.Context, status map[string]backend
 			if a.fresh {
 				continue
 			}
+			a.fresh = true
 			i := slices.IndexFunc(entries, func(e backend.TranscriptEntry) bool {
 				m := e.Message
 				return m.Role == "user" && m.ClientMessageID == a.ID && m.SentBy != nil && m.SentBy.SessionID == a.From
@@ -465,6 +480,37 @@ func (at *agentTools) recoverAsks(ctx context.Context, status map[string]backend
 	}
 }
 
+// maxAskRetries bounds retryAsks; what is left then waits for the next start.
+const maxAskRetries = 10
+
+// retryAsks runs recoverAsks again later, when a session could not be read.
+func (at *agentTools) retryAsks(ctx context.Context) {
+	rs := at.reports
+	rs.mu.Lock()
+	defer rs.mu.Unlock()
+	if rs.askRetryArmed || rs.askRetries >= maxAskRetries || ctx.Err() != nil {
+		return
+	}
+	rs.askRetryArmed = true
+	wait := at.retryBase << rs.askRetries
+	rs.askRetries++
+	at.afterFunc(wait, func() {
+		rs.mu.Lock()
+		rs.askRetryArmed = false
+		rs.mu.Unlock()
+		all, err := at.allSessions(ctx)
+		if err != nil {
+			at.retryAsks(ctx)
+			return
+		}
+		status := map[string]backend.SessionStatus{}
+		for _, l := range all {
+			status[l.s.ID] = l.s.Status
+		}
+		at.recoverAsks(ctx, status)
+	})
+}
+
 // dropEmptyLocked removes a record that only held asks and holds none now.
 func (rs *reportState) dropEmptyLocked(id string, rec *delegateRec) {
 	if rec.Spawner == "" && len(rec.Asks) == 0 {
@@ -496,12 +542,31 @@ func (rs *reportState) spawnerGoneLocked(id string, rec *delegateRec) {
 	rec.NoReport, rec.Pending, rec.busy = true, false, false
 }
 
-// tellAskersLocked queues, for each sender still waiting on a deleted session,
-// that no answer will come. It returns them, to be flushed.
-func (rs *reportState) tellAskersLocked(id string, rec *delegateRec) (wake []string) {
+const askDeleted = "was deleted before it answered."
+
+// tellAskersLocked queues, for each sender still waiting on a session, why no
+// answer will come. It returns them, to be flushed.
+func (rs *reportState) tellAskersLocked(id string, rec *delegateRec, why string) (wake []string) {
 	for _, a := range rec.takeAsks(func(*ask) bool { return true }) {
-		rs.Queue[a.From] = append(rs.Queue[a.From], noAnswer(id, rec.Title, "was deleted before it answered.", a))
+		rs.Queue[a.From] = append(rs.Queue[a.From], noAnswer(id, rec.Title, why, a))
 		wake = append(wake, a.From)
 	}
 	return wake
+}
+
+// stoppedNotDeleted tells the senders waiting on a session that a cleanup
+// stopped and then could not delete: its turn was cut and its queue is empty.
+func (at *agentTools) stoppedNotDeleted(id string) {
+	rs := at.reports
+	rs.mu.Lock()
+	var wake []string
+	if rec := rs.Delegates[id]; rec != nil {
+		wake = rs.tellAskersLocked(id, rec, "was stopped before it answered.")
+		rs.dropEmptyLocked(id, rec)
+		rs.saveLocked()
+	}
+	rs.mu.Unlock()
+	for _, from := range wake {
+		at.async(func() { at.flush(from) })
+	}
 }

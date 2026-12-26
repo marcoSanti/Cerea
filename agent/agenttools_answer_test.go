@@ -752,3 +752,88 @@ func TestAPersonsMessageWhileHeldSettlesTheAnswer(t *testing.T) {
 		t.Errorf("caller got %q", p.Text)
 	}
 }
+
+// What an earlier process left is not answered by events alone: until the
+// recovery could read the transcript, a turn may be anybody's.
+func TestAnAskNotRecoveredYetIsNotAnsweredWithALaterTurn(t *testing.T) {
+	r := reportRig(t)
+	r.send("caller", "peer", "q")
+	r.arrive("peer", "caller")
+	r.setStatus("peer", backend.StatusIdle)
+	r.cb.failList = true
+	at := r.restart()
+	var again []func()
+	at.afterFunc = func(_ time.Duration, f func()) { again = append(again, f) }
+	at.recover(context.Background())
+	r.cb.failList = false
+	r.status("peer", backend.StatusBusy)
+	r.wrote("peer", "PRIVATE")
+	r.status("peer", backend.StatusIdle)
+	r.wantNone("caller")
+	if len(again) != 1 {
+		t.Fatalf("retries armed = %d, want 1", len(again))
+	}
+	again[0]()
+	if got := r.deliveries("caller"); len(got) != 1 || strings.Contains(got[0].Text, "PRIVATE") {
+		t.Fatalf("deliveries = %+v", got)
+	}
+}
+
+func TestAWithdrawalThatLostToDeliveryKeepsTheAnswer(t *testing.T) {
+	r := reportRig(t)
+	r.status("peer", backend.StatusBusy)
+	r.send("caller", "peer", "q")
+	id := r.lastSent("peer", "caller").ClientMessageID
+	r.queue("peer", id)
+	done := r.mc.agentTools.withdrawing("peer", id)
+	done(true) // the engine says yes, and delivers it
+	r.arrive("peer", "caller")
+	r.queue("peer")
+	r.wrote("peer", "the answer")
+	r.status("peer", backend.StatusIdle)
+	r.wantOne("caller", "the answer")
+}
+
+func TestAMessageDroppedDuringAFailedWithdrawalIsSaid(t *testing.T) {
+	r := reportRig(t)
+	r.status("peer", backend.StatusBusy)
+	r.send("caller", "peer", "q")
+	id := r.lastSent("peer", "caller").ClientMessageID
+	r.queue("peer", id)
+	done := r.mc.agentTools.withdrawing("peer", id)
+	r.queue("peer")
+	r.wantNone("caller")
+	done(false)
+	r.wantOne("caller", "dropped before it was read")
+}
+
+func TestACleanupThatStopsButCannotDeleteTellsTheAskers(t *testing.T) {
+	r := reportRig(t)
+	child := r.spawn(map[string]any{"report": false})
+	r.status(child, backend.StatusBusy)
+	r.send("peer", child, "q")
+	r.cb.failDelete = map[string]bool{child: true}
+	if _, err := r.call("caller", "session_cleanup", map[string]any{"target": child}); err != nil {
+		t.Fatal(err)
+	}
+	r.wantOne("peer", "was stopped before it answered.")
+}
+
+func TestAReminderBeforeThePersonsWordsIsNoNews(t *testing.T) {
+	r, _ := committeeRig(t)
+	r.send("caller", "peer", "q")
+	r.arrive("peer", "caller")
+	r.status("peer", backend.StatusBusy)
+	r.background("peer", 1, 0)
+	r.wrote("peer", "For caller.")
+	r.status("peer", backend.StatusIdle)
+	r.status("peer", backend.StatusBusy)
+	r.ev("peer", backend.Event{Kind: backend.EventMessage, Message: &backend.Message{ID: "typed", Role: "user", CreatedAt: time.Now()}})
+	for i, syn := range []bool{true, false} {
+		r.ev("peer", backend.Event{Kind: backend.EventPart, Part: &backend.Part{ID: fmt.Sprintf("typed:%d", i), MessageID: "typed", Role: "user", Type: backend.PartText, Text: "x", Synthetic: syn}})
+	}
+	r.wrote("peer", "PRIVATE")
+	r.background("peer", 0, 0)
+	r.status("peer", backend.StatusIdle)
+	r.wantOne("caller", "For caller.")
+}

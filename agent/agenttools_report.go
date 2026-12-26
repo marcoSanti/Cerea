@@ -130,6 +130,9 @@ type reportState struct {
 	stopped map[string]time.Time
 	// flushing: one lock per spawner, so a slow delivery holds up no other's.
 	flushing map[string]*flushLock
+	// askRetries counts the later tries of recoverAsks; one may be waiting.
+	askRetries    int
+	askRetryArmed bool
 }
 
 func newReportState() *reportState {
@@ -758,6 +761,7 @@ func (at *agentTools) recover(ctx context.Context) {
 	rs := at.reports
 	all, err := at.allSessions(ctx)
 	if err != nil {
+		at.retryAsks(ctx)
 		return
 	}
 	at.prune(all)
