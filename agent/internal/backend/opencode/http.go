@@ -427,12 +427,24 @@ func (b *Backend) applySelection(ctx context.Context, sessionID string) error {
 		}
 		write = true
 	}
+	if !write && cur.recheck {
+		// Written again only when the level turns out not to be offered.
+		if offered, known := b.offersEffort(ctx, sessionID, cur.model, cur.effort); known {
+			model, write, cur.recheck = cur.model, !offered, false
+		}
+	}
 	if write {
 		// opencode 2 fails a turn whose variant the model does not have, so a
 		// stored effort the model no longer offers is written as the default.
-		effort := ov.Effort
-		if effort != "" && b.effortGone(ctx, sessionID, model, effort) {
-			effort = ""
+		// While the server does not list the model (it has just started), the
+		// effort goes out as stored and is checked again before the next prompt.
+		effort, recheck := ov.Effort, false
+		if effort != "" {
+			offered, known := b.offersEffort(ctx, sessionID, model, effort)
+			if known && !offered {
+				effort = ""
+			}
+			recheck = !known
 		}
 		providerID, modelID := splitModelID(model)
 		ref := map[string]any{"id": modelID, "providerID": providerID}
@@ -442,7 +454,7 @@ func (b *Backend) applySelection(ctx context.Context, sessionID string) error {
 		if err := b.doJSON(ctx, http.MethodPost, "/api/session/"+url.PathEscape(sessionID)+"/model", map[string]any{"model": ref}, nil); err != nil {
 			return err
 		}
-		cur.model, cur.effort = model, effort
+		cur.model, cur.effort, cur.recheck = model, effort, recheck
 		// Read again: the user may have picked another model or effort meanwhile.
 		if now := b.getOverlay(sessionID); effort != ov.Effort && now.ModelID == ov.ModelID && now.Effort == ov.Effort {
 			now.Effort = effort
@@ -457,20 +469,20 @@ func (b *Backend) applySelection(ctx context.Context, sessionID string) error {
 	return nil
 }
 
-// effortGone reports that the server lists model ("provider/model") without the
-// effort among its variants. A list that cannot be read, or lacks the model,
-// says nothing.
-func (b *Backend) effortGone(ctx context.Context, sessionID, model, effort string) bool {
+// offersEffort reports whether the server lists the effort among the variants of
+// model ("provider/model"). known is false when the list cannot be read or lacks
+// the model.
+func (b *Backend) offersEffort(ctx context.Context, sessionID, model, effort string) (offered, known bool) {
 	var list []any
 	if err := b.doData(ctx, http.MethodGet, withLoc("/api/model", b.sessionDir(ctx, sessionID)), nil, &list); err != nil {
-		return false
+		return false, false
 	}
 	for _, mm := range asMaps(list) {
 		if getStr(mm, "providerID")+"/"+getStr(mm, "modelID", "id") == model {
-			return !slices.Contains(variantIDsV2(getSlice(mm, "variants")), effort)
+			return slices.Contains(variantIDsV2(getSlice(mm, "variants")), effort), true
 		}
 	}
-	return false
+	return false, false
 }
 
 // sessionOrDefaultModel is "provider/model" of the session's own model, else the

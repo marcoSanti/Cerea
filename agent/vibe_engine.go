@@ -140,11 +140,11 @@ type vibeModel struct {
 
 // A reasoning model offers Cerea its levels (effortLevels) limited to vibeEfforts
 // (above): for a model without thinking_levels, Vibe 3.2.9's ACP option lists only
-// off, low, medium, high and max, and effortTarget drops a level the option lacks.
-// The models carry no thinking_levels in the config on purpose: with the list, no
-// choice sends a level (the lowest listed one, "none" for off) and so overrides the
-// gateway's default effort, while without it off sends nothing, which is what no
-// choice means here (as for opencode).
+// off, low, medium, high and max, and effortTarget pushes nothing for a level the
+// option lacks. The models carry no thinking_levels in the config on purpose: with
+// the list, Vibe always sends one of the levels, which overrides the gateway's
+// default effort, while without it off sends nothing, which is what no choice means
+// here (as for opencode).
 
 // vibeEffortDefault is the Vibe thinking level that stands for "the model's default".
 const vibeEffortDefault = "off"
