@@ -324,12 +324,13 @@ model and is not touched.
 `codeApprovals` (`code/approvalRecords.ts`) holds what the user allowed on a card: `{userId, deviceId,
 sessionId, rootId, requestId, exact, shape, versions, decision, at}`. It holds a fingerprint of the command and
 the version numbers in it, never the command: `exact` is the sha256 of the command (ends trimmed) with its
-working directory, `shape` the same with every version replaced by a placeholder (`printOf`,
+working directory and the asking session's workspace id (the pending row's when written, `session.get`'s when
+read; without one there is no record and no line), `shape` the same with every version replaced by a placeholder (`printOf`,
 `review/approvals.ts`, shared by writer and reader). Only `replyPermission` (`code/panel/approvals.ts`) writes
 it, after the machine accepted a `once` or `always`: not a reject, an already answered ask, a relay ask, or the
 reviewer's or a rule's reply. The command is read from the computer's own pending list just before the reply is
-forwarded (matched on session and request id), never from the client. `rootId` is that row's, else the session
-the card was answered on. That read and the write are each bounded (500 ms) and never fail the answer. Only
+forwarded (matched on session and request id), never from the client. `rootId` is that row's, else (when it
+is empty or names the asking session itself) the session the card was answered on. That read and the write are each bounded (500 ms) and never fail the answer. Only
 commands of at most 4,000 characters, and nothing for an ask with a `secretKey`, of class `secrets`, or naming
 a `.env` file or a credential store.
 
@@ -338,16 +339,22 @@ and erased with the account. Deleting a session, or a new session taking its id,
 `sessionId` or `rootId` it is. A write still under way then is undone when it lands, within one server process.
 
 `review/approvals.ts` turns the records of the asking session (and a sub-agent's root) into one trusted line,
-printed after the "already ran" one. Both fingerprints include the working directory (`workingDir`: galopin's
-`workdir` or `cwd`, under `acp` for an ACP engine), so none matches from another folder, and no folder is its
-own value. The reviewer is also shown it, as `cwd` in the fenced action. Similar means the same command, ends
-trimmed and nothing else normalised, or the same once every version is replaced. A version is two or three
-dotted numbers (the first of at most three digits, so no dates) with an optional `alpha`, `beta`, `rc`, `dev`
-or `preview` suffix, and only where it reads as one: a `v` before it; a flag or key ending in `version`, `tag`
-or `release`, or `name==`, before it; or a name and `-`, `_` or `:` before it in a word that does not start
-with `-`. Never part of an IP address (private and loopback ones written short included), a URL's authority
-(also after `:/`), a word with `@`, a `host:port`, a network, or a word. A command with a deleting word (`rm`,
-`prune`, `drop`, `delete`, `purge` and the others in `DELETES`) gets the line only when it is exactly the same.
+printed after the "already ran" one. Both fingerprints include the workspace id and the working directory
+(`workingDir`: galopin's `workdir` or `cwd`, under `acp` for an ACP engine), so none matches from another
+workspace or folder, and no folder is its own value. The reviewer is also shown the folder, as `cwd` in the
+fenced action. Similar means the same command, ends trimmed and nothing else normalised, or the same once
+every version is replaced. A version is two or three dotted numbers (the first of at most three digits, so no
+dates) with an optional `alpha`, `beta`, `rc`, `dev` or `preview` suffix, and only where it reads as one: a
+`v` directly before it, or a flag or key ending in `version`, `tag` or `release` before it. A `v` number right
+after `:` does not count (it may be a git ref being deleted), nor does any number that is the first part of a
+path (`v1.2/…`). Never part of an IP address (private and loopback ones written short included), a URL's
+authority (also after `:/`, or `http:` with no slash), a word with `@`, a `host:port`, a network, or a word.
+
+A command gets the line only when it is exactly the same if it holds a word that deletes, stops or takes back
+(`rm`, `drop`, `reset`, `mv`, `kill` and the others in `RISKY`) or that reaches another machine (`ssh`, `scp`,
+`rsync`, `nc` and the like), any `git push`, a forced `push` or `checkout`, a `git tag` or `git branch` that
+deletes, or a version in a redirect's target or in the value of `-h`, `--host`, `--context`, `--kubeconfig` or
+`--server`. These are word lists, not a parse of the shell: they do not know what a program or script does.
 The line quotes only versions (at most six changed ones), and says when one is older. It never changes
 `requestsKnown`. A read that fails or is late gives no line.
 
@@ -367,7 +374,8 @@ above, or on any failure or refusal, the action comes to the user. This applies 
 The agents' reviewer then builds the same read again (`BuildRead.narrow`, `narrow.ts`): the whole JSON body at
 most 10,000 bytes, part 2 at most 1,200 characters, part 1 what is left (at least 1,500, half of it a message),
 and what does not fit in blocks whose own requests fit too. It asks once more; refused again, it is a card, and
-a size refusal never counts against the reviewer's health (the main request or a block). The model gets the
+a size refusal never counts against the reviewer's health (the main request or a block); when the main request
+was answered and only a block was refused, it counts as an answer. The model gets the
 narrow form first for an hour. The chat's reviewer retries once with only the run cut (to 1,200 characters,
 model prompts to 400); the user's words are never cut, and when that does not fit there is no second call.
 

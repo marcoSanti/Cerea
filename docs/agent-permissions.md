@@ -373,4 +373,7 @@ kind. Rows are kept 90 days and erased with your account. Administrators see eve
 
 For the reviewer, Cerea also keeps, for each command you allow on a session's cards, a fingerprint of
 the command and the version numbers in it, never the command (nothing for one that names a secret), for
-90 days, or until the session is deleted or your account is erased.
+90 days, or until the session is deleted or your account is erased. Your reviewer is told when you allowed
+the same command before, or one that differs only in version numbers, in the same workspace and folder.
+The second is not said for commands that delete, stop or undo something, push with git, or reach another
+machine.
