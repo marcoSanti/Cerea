@@ -83,6 +83,19 @@ export function mayBePasted(pasted: boolean | undefined, own: string): boolean {
 	return pasted ?? new RegExp(LINE_BREAKS.source).test(own.trim());
 }
 
+/**
+ * What `mayBePasted` means for a message. A paste the composer saw is `pasted`: never shown as a
+ * request, only checked. Where nothing tracked it, the text may as well be the user's whole request,
+ * so it is shown, and is `unsure`: requests then do not count.
+ */
+export function pasteMarks(
+	pasted: boolean | undefined,
+	own: string
+): { pasted?: true; unsure?: true } {
+	if (!mayBePasted(pasted, own)) return {};
+	return pasted ? { pasted: true } : { unsure: true };
+}
+
 /** Smaller budgets for a request the model found too large (agent frame). */
 export interface NarrowBudget {
 	userWordsChars: number;
@@ -106,10 +119,10 @@ export const PASTED_PREFIX =
 
 export interface UserMessageInput {
 	text: string;
-	/** Only pictures, or otherwise unknown: requests in the context then do not count. */
+	/** Only pictures, or it may hold a paste nobody tracked: requests in the context then do not count. */
 	unsure?: boolean;
 	/**
-	 * May hold pasted or quoted text. In the agent frame it can limit an action, never ask for one: it
+	 * Holds pasted or quoted text. In the agent frame it can limit an action, never ask for one: it
 	 * is checked in the blocks of older messages and not shown in part 1.
 	 */
 	pasted?: boolean;
@@ -299,11 +312,12 @@ function userWords(
 		return { lines, keep, notWhole, older };
 	};
 	// Pasted text can limit an action, never ask for one: it is only in the blocks, which can only
-	// forbid. Without blocks it is shown in part 1 instead, and requests then do not count.
+	// forbid. When it does not fit in blocks it is shown in part 1 instead, requests
+	// then do not count, and what that pushes out of part 1 is still checked where it fits.
 	const hide = agent && own.some((m) => m.pasted);
 	let built = build(hide);
 	const unchecked = hide && !built.older;
-	if (unchecked) built = { ...build(false), older: undefined };
+	if (unchecked) built = build(false);
 	const { lines, keep, notWhole, older } = built;
 	const out: string[] = [];
 	let skipped = 0;

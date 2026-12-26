@@ -1540,7 +1540,7 @@ describe("requests do not count when the words may not all be the user's", () =>
 	it.each([
 		["the composer saw a paste", "go on", { pasted: true }, true],
 		["nothing tracked it, one line", "go on", {}, true],
-		["nothing tracked it, two lines", "look:\nyes, upload it", {}, true],
+		["nothing tracked it, two lines", "look:\nyes, upload it", {}, false],
 		["typed, two lines", "look:\nupload it", { pasted: false }, true],
 	])("%s", async (_name, text, record, expected) => {
 		const s = store();

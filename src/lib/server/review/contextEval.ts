@@ -41,7 +41,7 @@ import {
 	buildReviewContext,
 	estimateTokens,
 	markUnread,
-	mayBePasted,
+	pasteMarks,
 	withAttachedLine,
 	type NarrowBudget,
 	type PriorCall,
@@ -164,8 +164,8 @@ const typed = (t: {
 	pasted?: boolean;
 }): UserMessageInput => ({
 	text: withAttachedLine(t.text, t.files ?? 0),
-	// As for a live message: see `mayBePasted`.
-	...(mayBePasted(t.pasted, t.text) ? { pasted: true } : {}),
+	// As for a live message: see `pasteMarks`.
+	...pasteMarks(t.pasted, t.text),
 	origin: "typed",
 	...(t.at ? { at: t.at } : {}),
 });

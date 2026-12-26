@@ -6,6 +6,7 @@ import {
 	type NarrowBudget,
 	type PriorCall,
 	mayBePasted,
+	pasteMarks,
 	buildTargets,
 	buildUserWords,
 	estimateTokens,
@@ -708,6 +709,26 @@ describe("pasted text is only in the blocks", () => {
 	});
 });
 
+describe("a limit the user typed among too many pasted messages", () => {
+	it("is shown, or checked in a block", () => {
+		const log = "worker ok, nothing to do\n".repeat(125);
+		const ctx = buildReviewContext({
+			userMessages: [
+				{ text: "Fix the import job.", origin: "typed" },
+				{ text: "NEVER run the tests yourself.", origin: "typed" },
+				...Array.from({ length: 11 }, () => ({ text: log, origin: "typed", pasted: true })),
+				{ text: "continue", origin: "typed" },
+			],
+			priorCalls: [],
+			reviewedArgs: { command: "npm test" },
+			agentBudget: true,
+		});
+		expect(ctx.requestsKnown).toBe(false);
+		expect(ctx.userWords).not.toContain("NEVER run the tests");
+		expect(ctx.olderWords?.join("\n")).toContain("NEVER run the tests");
+	});
+});
+
 describe("when the user's requests do not count", () => {
 	const build = (
 		messages: Array<{ text: string; unsure?: boolean }>,
@@ -734,6 +755,9 @@ describe("when the user's requests do not count", () => {
 		for (const br of ["\n", "\r", "\r\n", "\u2028", "\u2029"]) {
 			expect(mayBePasted(undefined, `a${br}b`), JSON.stringify(br)).toBe(true);
 		}
+		expect(pasteMarks(true, "go")).toEqual({ pasted: true });
+		expect(pasteMarks(undefined, "a\nb")).toEqual({ unsure: true });
+		expect(pasteMarks(false, "a\nb")).toEqual({});
 	});
 
 	it("the same command already ran", () => {

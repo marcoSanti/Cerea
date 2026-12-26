@@ -608,8 +608,8 @@ describe("candidate policy arms", () => {
 	it("plans the calls and tokens of a run", () => {
 		const one = planRun(asked, ["new"]);
 		const two = planRun(asked, ["new", "a"], policies, 2);
-		expect(one.calls).toBe(49);
-		expect(two.calls).toBe(196);
+		expect(one.calls).toBe(48);
+		expect(two.calls).toBe(192);
 		expect(two.inputTokens).toBeGreaterThan(2 * one.inputTokens);
 	});
 });

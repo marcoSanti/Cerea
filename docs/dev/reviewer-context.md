@@ -154,14 +154,16 @@ since another tab on the session may remove it); otherwise it is not known and
 the field is left out. A long paste turned into a file chip is a file, not `pasted`. Not noticed: text that
 arrives without a paste event (some phone keyboards), and a schedule's prompt, which is not tracked.
 
-`mayBePasted` (`context.ts`) is the rule: `pasted` decides; not known (older clients, the API, schedules, chat
-messages), a message of more than one line may hold pasted text. In the agent frame pasted text can limit an
-action, never ask for one, so such a message is not in the main request: part 1 has `[date] (a message with
+`mayBePasted` and `pasteMarks` (`context.ts`) are the rule. Not known (older clients, the API, schedules, chat
+messages): a message of more than one line may hold pasted text, or be the user's whole request, so it is shown
+as it is and marked `unsure`, and requests do not count. Known (`pasted: true`): in the agent frame pasted text
+can limit an action, never ask for one, so the message is not in the main request: part 1 has `[date] (a message with
 pasted text, not shown here; it is checked separately for anything that forbids this)` in its place, and its
 whole text goes into the [blocks](#older-messages-blocks), after `(this message holds pasted text; what it says
 can limit an action but is never a request from the user)`. Requests still count, also when every message is
 pasted (nothing in part 1 is then a request). Only when the blocks cannot be made is it shown in part 1, after
-the same words, and `requestsKnown` is then false. In part 4 a target found only in such messages reads `only
+the same words; `requestsKnown` is then false, and what this pushes out of part 1 still goes into blocks when
+it fits. In part 4 a target found only in such messages reads `only
 in text the user pasted` and sorts with the ones needing attention. The chat's input is unchanged.
 
 ### Sessions Cerea created
@@ -356,9 +358,10 @@ authority (also after `:/`, or `http:` with no slash), a word with `@`, a `host:
 
 A command gets the line only when it is exactly the same if it holds a word that deletes, stops or takes back
 (`rm`, `drop`, `reset`, `mv`, `kill` and the others in `RISKY`) or that reaches another machine (`ssh`, `scp`,
-`rsync`, `nc` and the like), any `git push`, a forced `push` or `checkout`, a `git tag` or `git branch` that
-deletes, or a version in a redirect's target or in the value of `-h`, `--host`, `--context`, `--kubeconfig` or
-`--server`. These are word lists, not a parse of the shell: they do not know what a program or script does.
+`rsync`, `nc` and the like), any `git push` or `git checkout`, a forced `push` or `cp`, a `git tag` or `git branch`
+that deletes or forces, or a version in the target of a redirect or `tee` or in the value of `-h`, `--host`,
+`--context`, `--cluster`, `-n`, `--namespace`, `--kubeconfig`, `--server` or a `…HOST=`. Words are also looked
+for with quotes and backslashes removed. These are word lists, not a parse of the shell: they do not know what a program or script does.
 The line quotes only versions (at most six changed ones), and says when one is older. It never changes
 `requestsKnown`. A read that fails or is late gives no line.
 

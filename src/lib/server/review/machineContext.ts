@@ -57,7 +57,7 @@ import {
 	commandOf,
 	isUnseenFile,
 	markUnread,
-	mayBePasted,
+	pasteMarks,
 	type NarrowBudget,
 	withAttachedLine,
 	withPictureLine,
@@ -716,7 +716,7 @@ function splitMessages(messages: Seen[], origins: Map<string, RecordedOrigin>): 
 			const pictures = Math.max(o.pictures ?? 0, m.pictures);
 			user.push({
 				text: withPictureLine(withAttachedLine(own, files), pictures),
-				...(mayBePasted(o.pasted, own) ? { pasted: true } : {}),
+				...pasteMarks(o.pasted, own),
 				// Pictures with no words say nothing the reviewer can read.
 				...(pictures && !own.trim() ? { unsure: true } : {}),
 				origin: o.origin === "schedule" ? "schedule" : "typed",
@@ -764,7 +764,7 @@ function queuedMessages(
 			ids.push(q.id);
 			user.push({
 				text: withPictureLine(withAttachedLine(own, files), pictures),
-				...(mayBePasted(o.pasted, own) ? { pasted: true } : {}),
+				...pasteMarks(o.pasted, own),
 				...(pictures && !own.trim() ? { unsure: true } : {}),
 				origin: o.origin,
 				at: o.at ?? new Date(),

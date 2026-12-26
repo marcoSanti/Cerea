@@ -78,7 +78,7 @@ describe("a similar command", () => {
 	});
 
 	it("says when a version is older", () => {
-		expect(line("git checkout v1.2.3", "git checkout v1.3.0")).toContain(
+		expect(line("make use v1.2.3", "make use v1.3.0")).toContain(
 			"(v1.3.0 is now v1.2.3, an older version)"
 		);
 		expect(line("pub v1.2.3-rc1", "pub v1.2.3")).toContain(
@@ -223,6 +223,24 @@ describe("a similar command", () => {
 		"hg push -f V",
 		"git checkout -f V",
 		"git checkout --force V",
+		"git checkout V",
+		"git checkout V -- .",
+		"git switch --discard-changes V",
+		"git tag -f V",
+		"git branch -f main V",
+		"git update-ref -d refs/tags/V",
+		"alembic downgrade V",
+		"docker compose down app V",
+		"pkill -f V",
+		"flyway undo --version V",
+		"npm publish --tag V",
+		"cp -f a V",
+		"make | tee -a V.txt",
+		"kubectl --cluster V apply -f x",
+		"kubectl -n V apply -f x",
+		"PGHOST=V psql -c x",
+		"r\\m -r x/V",
+		"docker compose do''wn app V",
 		"git tag -d V",
 		"git tag --delete V",
 		"git branch -D V",
@@ -246,7 +264,6 @@ describe("a similar command", () => {
 	});
 
 	it.each([
-		"git checkout V",
 		"git tag -a V -m x",
 		"git branch --list V",
 		"tool V 2>&1 | tail -1 > out.log",

@@ -262,7 +262,7 @@ as holding pasted text when you pasted more than one word into the message box (
 without spaces that is not a single address or path), used **Ask about this**, or retried a message.
 Where Cerea cannot tell (a message typed in a chat, sent by a schedule or through the API, sent from
 an older version of the page, or some drafts brought back after a reload), a message of more than one
-line counts. Cerea notices what is pasted or quoted into its own message box. It cannot notice every
+line is shown to the reviewer, but your requests do not count while it is in the session. Cerea notices what is pasted or quoted into its own message box. It cannot notice every
 way text gets there (a phone keyboard's clipboard key may not be seen), and words you copy and retype
 are yours as far as it can tell.
 

@@ -17,7 +17,7 @@ import { buildSubtree } from "#lib/utils/tree/buildSubtree.ts";
 import type { Message } from "#lib/types/Message.ts";
 import { MessageUpdateType, type MessageUpdate } from "#lib/types/MessageUpdate.ts";
 import { ASK_USER_QUESTION_TOOL_NAME } from "#lib/server/askUserQuestion.ts";
-import { isUnseenFile, mayBePasted, withAttachedLine, withPictureLine } from "./context";
+import { isUnseenFile, pasteMarks, withAttachedLine, withPictureLine } from "./context";
 import type { BranchMessages, ContextStore } from "./machineContext";
 import { userMessagesOf } from "./runHistory";
 
@@ -79,7 +79,7 @@ export async function branchMessagesOf(
 	// Nothing tracks what was pasted into a chat message, so one of more than one line may hold it.
 	const out: BranchMessages = userMessagesOf(path).map((m, i) => ({
 		...m,
-		...(mayBePasted(undefined, m.text) ? { pasted: true } : {}),
+		...pasteMarks(undefined, m.text),
 		...(pictures[i] && !m.text.trim() ? { unsure: true } : {}),
 		text: withPictureLine(withAttachedLine(m.text, files[i]), pictures[i]),
 	}));

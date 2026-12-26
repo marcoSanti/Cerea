@@ -70,11 +70,13 @@ const wordsOf = (list: string) => new RegExp(`(?<![A-Za-z0-9])(?:${list})(?![A-Z
 const RISKY = wordsOf(
 	"rm|rmi|rmdir|rb|del|unlink|shred|prune|drop|dropdb|dropuser|truncate|delete|destroy|uninstall|" +
 		"autoremove|unpublish|purge|remove|wipe|terminate\\w*|mkfs\\w*|dd|mv|reset|clean|kill|stop|" +
-		"rollback|restore|revert|ssh|scp|sftp|rsync|nc|socat|telnet"
+		"rollback|restore|revert|down|downgrade|undo|publish|pkill|killall|update-ref|switch|" +
+		"ssh|scp|sftp|rsync|nc|socat|telnet"
 );
 const GIT = wordsOf("git");
 const PUSH = wordsOf("push");
 const CHECKOUT = wordsOf("checkout");
+const COPY = wordsOf("cp");
 const TAG_OR_BRANCH = wordsOf("tag|branch");
 const FORCE = /(?<![\w-])(?:-[A-Za-z]*f[A-Za-z]*(?![\w-])|--force)/;
 const DELETE_OPTION = /(?<![\w-])(?:-[A-Za-z]*[dD][A-Za-z]*(?![\w-])|--delete(?![\w-]))/;
@@ -85,18 +87,28 @@ const HOLE = "\u0000";
 const WORD = `(?:"[^"]*"?|'[^']*'?|[^\\s;|&<>"'])*`;
 /** A redirect's target, and the value of an option that says which machine is meant. */
 const AIMED = new RegExp(
-	`(?:>[>|&]?\\s*|(?<![\\w-])(?:-h|--host|--context|--kubeconfig|--server)(?:=|\\s+))${WORD}`,
+	`(?:>[>|&]?\\s*|(?<![\\w-])(?:-h|--host|--context|--cluster|-n|--namespace|--kubeconfig|--server)(?:=|\\s+)|(?<![\\w-])tee\\s+(?:-\\w+\\s+)*|\\b\\w*HOST=)${WORD}`,
 	"g"
 );
 
 /** Whether a command with another version than an allowed one is too risky to call similar. */
-function notSimilar(command: string, shape: string): boolean {
+function notSimilar(written: string, shape: string): boolean {
+	// The shell drops quotes and backslashes inside a word: `r\m` is `rm`.
+	const plain = written.replace(/['"\\]/g, "");
+	return [written, plain].some((command) => riskyCommand(command)) || aimsAtVersion(shape);
+}
+
+const aimsAtVersion = (shape: string) =>
+	(shape.match(AIMED) ?? []).some((aimed) => aimed.includes(HOLE));
+
+function riskyCommand(command: string): boolean {
 	return (
 		RISKY.test(command) ||
-		(GIT.test(command) && PUSH.test(command)) ||
-		((PUSH.test(command) || CHECKOUT.test(command)) && FORCE.test(command)) ||
-		(GIT.test(command) && TAG_OR_BRANCH.test(command) && DELETE_OPTION.test(command)) ||
-		(shape.match(AIMED) ?? []).some((aimed) => aimed.includes(HOLE))
+		(GIT.test(command) && (PUSH.test(command) || CHECKOUT.test(command))) ||
+		((PUSH.test(command) || COPY.test(command)) && FORCE.test(command)) ||
+		(GIT.test(command) &&
+			TAG_OR_BRANCH.test(command) &&
+			(DELETE_OPTION.test(command) || FORCE.test(command)))
 	);
 }
 
