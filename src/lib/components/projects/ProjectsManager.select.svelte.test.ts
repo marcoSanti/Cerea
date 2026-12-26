@@ -93,8 +93,8 @@ describe("Projects list selection", () => {
 				return Response.json({});
 			}
 			if (url.pathname === "/api/v3/agents/started") {
-				const id = url.searchParams.get("projectId") as string;
-				return Response.json({ items: id === "p1" ? [startedItem("one")] : [] });
+				expect(url.searchParams.get("projectIds")).toBe("p1,p2");
+				return Response.json({ items: [startedItem("one", { projectId: "p1" })] });
 			}
 			return Response.json({
 				items: [project("p1", "Alpha", true), project("p2", "Beta", true)],

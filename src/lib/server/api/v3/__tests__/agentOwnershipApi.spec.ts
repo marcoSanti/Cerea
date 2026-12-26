@@ -39,6 +39,8 @@ const { forcePersonKeyStateForTests } = await import("#lib/server/identity/perso
 const v3Agents = await import("../../../../../routes/api/v3/agents/+server.ts");
 const workspaceAgents =
 	await import("../../../../../routes/api/v2/code/v1/workspaces/[id=codeId]/agents/+server.ts");
+const { registerVersion } = await import("#lib/server/transfer/fileRegistry.ts");
+const { allArtifacts } = await import("#lib/server/artifactsList.ts");
 const { rememberChat } = await import("#lib/server/code/chatWake.ts");
 const { forgetEarlierSession } = await import("#lib/server/code/reusedSessionId.ts");
 const { runErasure } = await import("#lib/server/identity/erasure.ts");
@@ -598,6 +600,197 @@ describe("the queue", () => {
 		).toEqual(["mine"]);
 		const pending = await pendingAsks(new MachineLink(deviceId), deviceId);
 		expect(pending.permissions.map((p) => p.sessionId)).toEqual(["mine"]);
+	});
+
+	it("walks past a link to the deleted chat itself, taken over while it went", async () => {
+		const { m, deviceId, sessionId } = await computer();
+		m.model.sessions.push(fakeSession("child", spawnedBy(sessionId)));
+		const gone = new ObjectId();
+		await prompted(deviceId, "child", gone);
+		await db().agentSessionChats.updateOne(
+			{ sessionId: "child" },
+			{ $set: { startedIn: gone }, $unset: { expiresAt: "" } }
+		);
+		await waiting(deviceId, sessionId, gone);
+		expect(await withoutQueued(deviceId, m.model.sessions as never)).toEqual([]);
+		await runSessionRemovals(later(1));
+		expect(deletes(m)).toEqual(["child", sessionId]);
+	});
+
+	it("takes nothing over for a chat deleted while its session is being deleted", async () => {
+		const { m, deviceId, sessionId, id } = await owning();
+		m.onOp("session.delete", async () => {
+			await db().conversations.deleteOne({ _id: id });
+			return { confirmed: true };
+		});
+		const res = await call(v3Agents.DELETE, owner, {
+			query: new URLSearchParams({ computerId: deviceId, agentId: sessionId }).toString(),
+		});
+		expect(res.status).toBe(204);
+		expect(await db().agentSessionChats.findOne({ sessionId: "child" })).toBeNull();
+	});
+
+	it("hides subagents listed before the one they are under", async () => {
+		const { deviceId, sessionId } = await computer();
+		await waiting(deviceId, sessionId);
+		const listed = [
+			fakeSession("nested", { parentId: "sub" }),
+			fakeSession("sub", { parentId: sessionId }),
+			fakeSession(sessionId),
+			fakeSession("mine"),
+		];
+		expect((await withoutQueued(deviceId, listed as never)).map((s) => s.id)).toEqual(["mine"]);
+	});
+
+	it("leaves no row for a computer removed while it was deleting", async () => {
+		const { m, deviceId, sessionId, id } = await owning();
+		m.onOp<{ sessionId: string }>("session.delete", async ({ sessionId: gone }) => {
+			if (gone === "child") throw new OpError("backend", "busy");
+			await db().codeDevices.updateMany({}, { $set: { status: "revoked" } });
+			const { dropDeviceRemovals } = await import("#lib/server/code/sessionRemovals.ts");
+			await dropDeviceRemovals(deviceId);
+			return { confirmed: true };
+		});
+		await deleteChat(id, "delete");
+		expect(deletes(m)).toEqual(["child", sessionId]);
+		expect(await queue()).toEqual([]);
+	});
+
+	/** The computer drops the link on every delete it is sent. */
+	const dropping = (m: Machine) =>
+		m.onOp("session.delete", () => {
+			m.close();
+			return new Promise<never>(() => {});
+		});
+
+	it.each(["child", "root"])(
+		"counts a delete that dropped the link as a try, and waits (%s)",
+		async (which) => {
+			const { m, deviceId, sessionId, id } = await owning();
+			if (which === "root") m.model.sessions = m.model.sessions.filter((s) => s.id !== "child");
+			dropping(m);
+			await deleteChat(id, "delete");
+			await waitOffline(deviceId);
+			await kickSessionRemovals();
+			const dropped = which === "root" ? sessionId : "child";
+			const row = (await queue()).find((r) => r.sessionId === dropped);
+			expect(row?.attempts).toBe(1);
+			expect(row?.nextTryAt.getTime()).toBeGreaterThan(Date.now() + 20_000);
+		}
+	);
+
+	it("gives up on a delete that drops the link every time", async () => {
+		const { m, deviceId, sessionId, reconnect, id } = await owning();
+		m.model.sessions = m.model.sessions.filter((s) => s.id !== "child");
+		dropping(m);
+		await deleteChat(id, "delete");
+		await waitOffline(deviceId);
+		await kickSessionRemovals();
+		await db().agentSessionRemovals.updateMany({}, { $set: { failingMs: GIVE_UP_AFTER_MS } });
+		const back = await reconnect((next) => {
+			next.model.sessions.push(fakeSession(sessionId) as never);
+			dropping(next);
+		});
+		await runSessionRemovals(later(1));
+		expect(deletes(back)).toEqual([sessionId]);
+		expect(await queue()).toEqual([]);
+		expect((await db().agentSessionChats.findOne({ sessionId }))?.startedIn ?? null).toBeNull();
+	});
+
+	it("is left out of a folder's sessions when what started it is in another", async () => {
+		const { m, deviceId, sessionId } = await computer();
+		for (const workspace of ["ws1", "ws2"]) {
+			m.model.workspaces.push({
+				id: workspace,
+				name: workspace,
+				path: `/${workspace}`,
+				createdAt: new Date().toISOString(),
+				isGitRepo: false,
+			});
+		}
+		m.model.sessions[0].workspaceId = "ws2";
+		m.model.sessions.push(fakeSession("child", spawnedBy(sessionId)), fakeSession("mine"));
+		const folderV2 = async () => {
+			const res = await workspaceAgents.GET({
+				params: { id: "ws1" },
+				url: new URL(`http://localhost/x?device=${deviceId}`),
+				request: new Request("http://localhost/x"),
+				locals: { user: owner.user },
+			} as never);
+			return [...(await res.text()).matchAll(/"(child|mine)"/g)].map((match) => match[1]);
+		};
+		const folderV3 = async () => {
+			const res = await call(v3Agents.GET, owner, {
+				query: new URLSearchParams({ computerId: deviceId, workspaceId: "ws1" }).toString(),
+			});
+			return (res.body.items as { id: string }[]).map((a) => a.id);
+		};
+		const listings = () => m.opLog.filter((o) => o.op === "session.list").length;
+
+		let before = listings();
+		expect(await folderV2()).toEqual(["child", "mine"]);
+		expect(await folderV3()).toEqual(["child", "mine"]);
+		// Nothing queued: each asks for its folder alone.
+		expect(listings() - before).toBe(2);
+
+		await waiting(deviceId, sessionId);
+		before = listings();
+		expect(await folderV2()).toEqual(["mine"]);
+		expect(await folderV3()).toEqual(["mine"]);
+		expect(listings() - before).toBe(4);
+	});
+
+	it("leaves a queued session's files, and those of what it started, out of the artifacts", async () => {
+		const { m, deviceId, sessionId } = await owning();
+		m.pushEvent("child", {
+			kind: "session",
+			session: fakeSession("child", spawnedBy(sessionId)),
+		} as never);
+		for (const session of [sessionId, "child", "mine"]) {
+			await registerVersion({
+				userId: await writeOwnerKey(owner.user._id),
+				scope: { kind: "agentSession", deviceId, sessionId: session },
+				path: `${session}.md`,
+				provenance: {
+					kind: "machine",
+					deviceId,
+					sessionId: session,
+					workspaceId: "ws1",
+					path: `${session}.md`,
+				},
+				version: {
+					sha256: "a".repeat(64),
+					size: 1,
+					mime: "text/markdown",
+					author: "agent",
+					at: new Date(),
+					revision: "r1",
+					shownRevision: "r1",
+					callId: "call",
+				},
+			});
+		}
+		const listed = async () =>
+			(
+				await allArtifacts({
+					owner: {},
+					projectId: null,
+					userId: owner.user._id,
+					agents: true,
+				})
+			)
+				.map((item) => item.name)
+				.sort();
+		expect(await listed()).toHaveLength(3);
+		// The delete waits, so nothing it started gets a row of its own.
+		m.onOp("session.list", () => ({ sessions: m.model.sessions, complete: false }));
+		const id = await chat();
+		await db().agentSessionChats.deleteMany({});
+		await prompted(deviceId, sessionId, id);
+		await deleteChat(id, "delete");
+		expect((await queue()).map((r) => r.sessionId)).toEqual([sessionId]);
+		await vi.waitFor(async () => expect(await listed()).toEqual(["mine.md"]));
+		await db().fileRegistry.deleteMany({});
 	});
 
 	it("is left out of a folder's sessions", async () => {

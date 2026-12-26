@@ -7862,7 +7862,7 @@
 		"/api/v3/agents/started": {
 			"get": {
 				"operationId": "listStartedAgents",
-				"summary": "The sessions that some of the user's conversations own (they started them), sessions those started on the same computer included, to ask about them before the conversations are deleted. Send exactly one of `conversationIds`, `projectId` (the user's own conversations in a project) and `all` (every conversation of the user's). Archived conversations count; ids that are not the user's are ignored. Sub-agents are not listed. A session its computer no longer has, and one of a removed computer, is left out. Delete them with the conversations (`agents=delete` there). Not paged.",
+				"summary": "The sessions that some of the user's conversations own (they started them), sessions those started on the same computer included, to ask about them before the conversations are deleted. Send exactly one of `conversationIds`, `projectIds` (the user's own conversations in those projects) and `all` (every conversation of the user's). Archived conversations count; ids that are not the user's are ignored. Sub-agents are not listed. A session its computer no longer has, and one of a removed computer, is left out. Delete them with the conversations (`agents=delete` there). Not paged.",
 				"tags": [
 					"agents"
 				],
@@ -7884,12 +7884,13 @@
 						}
 					},
 					{
-						"name": "projectId",
+						"name": "projectIds",
 						"in": "query",
 						"required": false,
 						"schema": {
+							"description": "Up to 100 project ids, separated by commas.",
 							"type": "string",
-							"pattern": "^[0-9a-fA-F]{24}$"
+							"pattern": "^[0-9a-fA-F]{24}(,[0-9a-fA-F]{24}){0,99}$"
 						}
 					},
 					{
@@ -52530,6 +52531,10 @@
 					"conversationId": {
 						"type": "string",
 						"description": "The asked conversation that owns it."
+					},
+					"projectId": {
+						"description": "That conversation's project, when it is in one.",
+						"type": "string"
 					},
 					"state": {
 						"type": "string",

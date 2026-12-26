@@ -77,7 +77,7 @@ describe("BulkDeleteModal", () => {
 		expect(text()).toContain("These projects' chats started 2 agent sessions.");
 		expect(text()).toContain("Session one");
 		expect(text()).toContain("Session two");
-		expect(api.asked.map((q) => q.get("projectId"))).toEqual(projectIds);
+		expect(api.asked.map((q) => q.get("projectIds"))).toEqual([projectIds.join(",")]);
 		// Keep the chats, and keep these sessions, both unticked.
 		expect(boxes().map((box) => box.checked)).toEqual([false, false]);
 		button("Delete").click();

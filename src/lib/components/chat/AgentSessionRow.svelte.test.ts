@@ -96,6 +96,15 @@ beforeEach(() => {
 	globalThis.fetch = vi.fn(async () => new Response(JSON.stringify({ files: [] }))) as never;
 });
 
+/**
+ * Waits for the panel's own reads (the files, then the background tasks, which this stub fails):
+ * each moves the rows when it lands, and a click on its way then misses the row's menu.
+ */
+async function settled(screen: Awaited<ReturnType<typeof renderPanel>>) {
+	await expect.element(screen.getByRole("button", { name: "Reload files" })).toBeEnabled();
+	await expect.element(screen.getByTestId("background-work-failed")).toBeVisible();
+}
+
 describe("AgentSessionRow", () => {
 	it("shows the title, computer, workspace, tile and state, and opens it in Agents", async () => {
 		machines([{ id: "d1", online: true }]);
@@ -186,6 +195,7 @@ describe("Background work section: agent sessions", () => {
 		await expect
 			.element(screen.getByTestId("agent-session-row-state"))
 			.toMatchTextContent("Working");
+		await settled(screen);
 		await screen.getByRole("button", { name: /Manage Fix the flaky login test/ }).click();
 		await screen.getByTestId(`agent-session-row-${item}`).click();
 		return screen;
@@ -235,6 +245,7 @@ describe("Keep as its own session, from the chat's row", () => {
 		await expect
 			.element(screen.getByTestId("agent-session-row-state"))
 			.toMatchTextContent("Working");
+		await settled(screen);
 		await screen.getByRole("button", { name: /Manage Fix the flaky login test/ }).click();
 		await expect.element(screen.getByTestId("agent-session-row-delete")).toBeVisible();
 		return screen;

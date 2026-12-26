@@ -719,6 +719,15 @@ function isHidden(c: Computer, sessionId: string): boolean {
 	return false;
 }
 
+/** Whether the feed leaves this session out. What it started, and its subagents, are known only
+ * while its computer is connected. */
+export function agentFeedHidden(deviceId: string, sessionId: string): boolean {
+	const c = computers.get(deviceId);
+	if (!c) return hidden.has(`${deviceId}:${sessionId}`);
+	const root = c.titles.get(sessionId)?.root;
+	return isHidden(c, sessionId) || (!!root && isHidden(c, root));
+}
+
 /** The root sessions of a computer that have something to show, as the feed has them. */
 export function agentFeedStates(deviceId: string): ReadonlyMap<string, FeedAgent["state"]> {
 	const c = computers.get(deviceId);

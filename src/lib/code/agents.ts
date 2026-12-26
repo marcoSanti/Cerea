@@ -1085,12 +1085,12 @@ export async function getAgentGatewayUsage(
 
 /** The sessions some chats own, to ask about them before the chats are deleted. */
 export async function listStartedAgents(
-	scope: { conversationIds: string[] } | { projectId: string } | { all: true },
+	scope: { conversationIds: string[] } | { projectIds: string[] } | { all: true },
 	signal?: AbortSignal
 ): Promise<StartedAgentItem[]> {
 	const query = new URLSearchParams(
-		"projectId" in scope
-			? { projectId: scope.projectId }
+		"projectIds" in scope
+			? { projectIds: scope.projectIds.join(",") }
 			: "conversationIds" in scope
 				? { conversationIds: scope.conversationIds.join(",") }
 				: { all: "true" }

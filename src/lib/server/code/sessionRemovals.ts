@@ -188,17 +188,24 @@ async function runQueued(rows: AgentSessionRemoval[]): Promise<void> {
 
 const watched = new Set<string>();
 
+/** A link that keeps a session out of what goes with a queued one. A link to the queued row's own
+ * chat, which is gone, does not. */
+function ownedElsewhere(link: string | null | undefined, conversationId?: ObjectId): boolean {
+	return link !== undefined && link !== String(conversationId);
+}
+
 /** Hides the session from the event feed, and runs the queue when its computer connects. */
 function watch({
 	userId,
 	deviceId,
 	sessionId,
-}: Pick<AgentSessionRemoval, "userId" | "deviceId" | "sessionId">) {
+	conversationId,
+}: Pick<AgentSessionRemoval, "userId" | "deviceId" | "sessionId" | "conversationId">) {
 	agentFeedHide(deviceId, sessionId, true);
 	// What it started is hidden with it, but for what has a link of its own.
 	void sessionLinks(userId, deviceId)
 		.then((links) => {
-			const own = [...links].filter(([, link]) => link !== undefined);
+			const own = [...links].filter(([, link]) => ownedElsewhere(link, conversationId));
 			agentFeedOwnLinks(deviceId, new Set(own.map(([key]) => key.slice(deviceId.length + 1))));
 		})
 		.catch((err) => logger.warn({ err: String(err) }, "failed to read a computer's session links"));
@@ -219,30 +226,50 @@ export async function queuedSessions(deviceId: string): Promise<Set<string>> {
 }
 
 /** The session ids that are not to be shown: those that wait to be deleted, those they started
- * and the subagents of both. `sessions` is what the computer lists. */
+ * and the subagents of both. `sessions` is everything the computer lists. */
 export async function hiddenByQueue(deviceId: string, sessions: Session[]): Promise<Set<string>> {
-	const first = await collections.agentSessionRemovals.findOne({ deviceId });
-	if (!first) return new Set();
-	const queued = await queuedSessions(deviceId);
-	const links = await sessionLinks(first.userId, deviceId);
-	const hidden = new Set(queued);
-	for (const id of queued) {
-		for (const session of startedFrom(
-			deviceId,
-			id,
-			sessions,
-			(key) => links.get(key) !== undefined
+	const rows = await collections.agentSessionRemovals.find({ deviceId }).toArray();
+	if (!rows.length) return new Set();
+	const links = await sessionLinks(rows[0].userId, deviceId);
+	const hidden = new Set(rows.map((row) => row.sessionId));
+	for (const row of rows) {
+		for (const session of startedFrom(deviceId, row.sessionId, sessions, (key) =>
+			ownedElsewhere(links.get(key), row.conversationId)
 		)) {
 			hidden.add(session.id);
 		}
 	}
-	for (const s of sessions) if (s.parentId && hidden.has(s.parentId)) hidden.add(s.id);
+	// A subagent may be listed before the one it is under.
+	const parents = new Map(sessions.map((s) => [s.id, s.parentId]));
+	for (const s of sessions) {
+		const seen = new Set<string>();
+		for (
+			let at: string | null | undefined = s.parentId;
+			at && !seen.has(at);
+			at = parents.get(at)
+		) {
+			if (hidden.has(at)) {
+				hidden.add(s.id);
+				break;
+			}
+			seen.add(at);
+		}
+	}
 	return hidden;
 }
 
-/** A computer's list without what `hiddenByQueue` names. */
-export async function withoutQueued(deviceId: string, sessions: Session[]): Promise<Session[]> {
-	const hidden = await hiddenByQueue(deviceId, sessions);
+/**
+ * A computer's list, or one folder's, without what `hiddenByQueue` names. For a folder's,
+ * `everySession` reads the computer's whole list, asked only when something is queued: what started
+ * a session may be in another folder.
+ */
+export async function withoutQueued(
+	deviceId: string,
+	sessions: Session[],
+	everySession?: () => Promise<Session[]>
+): Promise<Session[]> {
+	if (!(await collections.agentSessionRemovals.findOne({ deviceId }))) return sessions;
+	const hidden = await hiddenByQueue(deviceId, everySession ? await everySession() : sessions);
 	return hidden.size ? sessions.filter((s) => !hidden.has(s.id)) : sessions;
 }
 
@@ -270,17 +297,25 @@ async function finish(row: AgentSessionRemoval): Promise<void> {
 	agentFeedHide(row.deviceId, row.sessionId, false);
 }
 
+/** Whether a delete of this run was sent and lost with the link. It then counts as a try: a
+ * delete that drops the link each time would otherwise run again at once, with no end. */
+interface Sent {
+	lost: boolean;
+}
+
 /** One delete, with the panel's calls and the audit row. Done or already gone both return. */
 async function remove(
 	row: AgentSessionRemoval,
 	device: CodeDevice,
 	link: MachineLink,
-	sessionId: string
+	sessionId: string,
+	sent: Sent
 ): Promise<void> {
 	try {
 		const outcome = await deleteCodeSession(link, device, sessionId);
 		await audit(row, sessionId, outcome === "gone" ? "already-gone" : "ok");
 	} catch (err) {
+		if (lostAfterSending(err)) sent.lost = true;
 		await audit(row, sessionId, "failed");
 		throw err;
 	}
@@ -333,6 +368,9 @@ interface FailedChild {
 
 const isUnsupported = (err: unknown) => err instanceof OpError && err.code === "unsupported";
 
+/** The request was sent and the link went before the answer (never for one that was not sent). */
+const lostAfterSending = (err: unknown) => err instanceof OpError && err.details?.linkLost === true;
+
 /** A session that was started by a deleted one and could not be deleted gets a row of its own.
  * One whose computer cannot delete is left as it is. */
 async function queueFailed(
@@ -348,9 +386,18 @@ async function queueFailed(
 			logger.warn({ err: String(err), key }, "a started session is left on its computer");
 			continue;
 		}
+		// A computer removed meanwhile has nothing left to delete.
+		if (
+			!(await collections.codeDevices.countDocuments(
+				{ _id: new ObjectId(row.deviceId), status: "paired" },
+				{ limit: 1 }
+			))
+		) {
+			return;
+		}
 		logger.info({ err: String(err), key }, "delete of a started session will be retried");
 		const where = { userId: row.userId, deviceId: row.deviceId, sessionId: session.id };
-		const online = isMachineOnline(row.deviceId);
+		const online = isMachineOnline(row.deviceId) || lostAfterSending(err);
 		await collections.agentSessionRemovals.updateOne(
 			where,
 			{
@@ -367,7 +414,7 @@ async function queueFailed(
 			},
 			{ upsert: true }
 		);
-		watch(where);
+		watch({ ...where, conversationId: row.conversationId });
 	}
 }
 
@@ -379,7 +426,7 @@ async function queueFailed(
 async function attempt(
 	row: AgentSessionRemoval,
 	device: CodeDevice,
-	{ failingMs, lastTry, now }: { failingMs: number; lastTry: boolean; now: Date }
+	{ failingMs, lastTry, now, sent }: { failingMs: number; lastTry: boolean; now: Date; sent: Sent }
 ): Promise<"deleted" | "spared" | "stopped"> {
 	const link = new MachineLink(row.deviceId);
 	const listing = await link.sessionList();
@@ -395,12 +442,14 @@ async function attempt(
 		row.deviceId,
 		row.sessionId,
 		listing.sessions,
-		(key) => links.get(key) !== undefined || queued.has(key.slice(row.deviceId.length + 1))
+		(key) =>
+			ownedElsewhere(links.get(key), row.conversationId) ||
+			queued.has(key.slice(row.deviceId.length + 1))
 	);
 	const failed: FailedChild[] = [];
 	for (const session of children) {
 		try {
-			await remove(row, device, link, session.id);
+			await remove(row, device, link, session.id, sent);
 		} catch (err) {
 			failed.push({ session, err });
 		}
@@ -413,11 +462,11 @@ async function attempt(
 			return "stopped";
 		}
 		if (takenBack(row, await sessionLinks(row.userId, row.deviceId))) return "stopped";
-		await remove(row, device, link, row.sessionId);
+		await remove(row, device, link, row.sessionId, sent);
 		return "deleted";
 	} catch (err) {
 		// The row is given up, and what it started with it.
-		given = isMachineOnline(row.deviceId) && (lastTry || isUnsupported(err));
+		given = (sent.lost || isMachineOnline(row.deviceId)) && (lastTry || isUnsupported(err));
 		throw err;
 	} finally {
 		if (!given) {
@@ -482,11 +531,12 @@ async function runRow(row: AgentSessionRemoval, clock: () => Date): Promise<void
 	const failingMs = (row.failingMs ?? 0) + Math.min(since, retryDelay(row.attempts - 1) + PASS_MS);
 	const lastTry = failingMs >= GIVE_UP_AFTER_MS;
 	let outcome: Awaited<ReturnType<typeof attempt>>;
+	const sent: Sent = { lost: false };
 	try {
-		outcome = await attempt(row, device, { failingMs, lastTry, now: clock() });
+		outcome = await attempt(row, device, { failingMs, lastTry, now: clock(), sent });
 	} catch (err) {
-		// Not a try: it went away.
-		if (!isMachineOnline(row.deviceId)) return postpone(row, clock());
+		// Not a try: it went away, with no delete of ours in flight.
+		if (!sent.lost && !isMachineOnline(row.deviceId)) return postpone(row, clock());
 		if (isUnsupported(err) || lastTry) {
 			await leaveStandalone(row);
 			await finish(row);

@@ -155,6 +155,7 @@ export async function detachSession(
 /**
  * A chat deletes one of its sessions (`agent_delete`): the sessions that one started stay the
  * chat's, each with a row of its own. `sessions` is the computer's list from before the delete.
+ * Nothing is taken over when the chat was deleted meanwhile: a row naming it would never expire.
  */
 export async function adoptStartedSessions(
 	userId: OwnerKey,
@@ -167,12 +168,13 @@ export async function adoptStartedSessions(
 	const links = await sessionLinks(userId, deviceId);
 	const owner = await writeOwnerKey(userId);
 	const now = new Date();
-	for (const session of startedFrom(
-		deviceId,
-		deletedId,
-		sessions,
-		(key) => links.get(key) !== undefined
-	)) {
+	const started = startedFrom(deviceId, deletedId, sessions, (key) => links.get(key) !== undefined);
+	const chatThere = await collections.conversations.countDocuments(
+		{ _id: conversationId, userId: await ownerFilterValue(userId) },
+		{ limit: 1 }
+	);
+	if (!chatThere) return;
+	for (const session of started) {
 		const where = { userId: await ownerFilterValue(userId), deviceId, sessionId: session.id };
 		const row = await collections.agentSessionChats.findOne(where);
 		if (row) {

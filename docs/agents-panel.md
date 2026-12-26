@@ -381,7 +381,8 @@ You can still open and steer them; writing in one does not change that.
   offline has its sessions deleted when it is back; until then they are hidden. A session is deleted
   also when another chat sent it a message; the confirmation says so. A delete that fails is tried
   again; after 24 hours of failures with the computer online, or at once if its engine cannot delete,
-  the session is left there and shows again. If the confirmation could not check for sessions,
+  the session is left there and shows again. On goose, a session that went on working after the delete
+  was asked and before the computer was back may be kept and shown again. If the confirmation could not check for sessions,
   **Keep these sessions** starts ticked.
 - **Archiving** the chat hides its sessions in Cerea; unarchiving, or sending a message in it, shows
   them again. A session that is working or needs you stays visible until it is done. Nothing changes on

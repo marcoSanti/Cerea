@@ -267,7 +267,7 @@ export const GET = agentRoute(
   asked again. Its pages go by computer and session id, the order of the unique index.
 - **A conversation owns the sessions it started** (`agentSessionChats.startedIn`, `code/ownedSessions.ts`),
   and those they started on the same computer (the nearest link wins). `GET /agents/started`
-  (`panel/startedSessions.ts`) lists them by `conversationIds`, `projectId` or `all`, not paged, asking
+  (`panel/startedSessions.ts`) lists them by `conversationIds`, `projectIds` or `all`, not paged, asking
   each computer that holds one (8 s together). `computerOffline` and `usedByAnotherConversation` are
   for the question the client asks; neither keeps a session.
 - **The server deletes them**, with `agents=delete` on `DELETE /conversations/{id}`, `DELETE /conversations`
@@ -281,7 +281,9 @@ export const GET = agentRoute(
   (`GIVE_UP_AFTER_MS`), or `unsupported`, it gives up and the session is an ordinary one again. On
   engines that give ids out again (all but opencode and Vibe), a session made under the id after the
   delete was asked is left (`agent.delete` audit outcome `id-reused`). Queued sessions, and what they
-  started, are left out of every list, the pending asks and the event feed.
+  started, are left out of every session list, the pending asks and the event feed. The artifacts list
+  leaves out a queued session's files; those of the sessions it started only while the computer is
+  connected, since only then is it known which they are.
 - **`DELETE /agents/conversations`** detaches one session ("keep as its own session"). It works with
   the computer offline, except for a session that belongs to the chat only through the one that started
   it. `GET /agents/conversations` leaves out archived conversations' links unless `includeArchived=true`

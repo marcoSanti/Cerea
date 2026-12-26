@@ -90,7 +90,7 @@ describe("DeleteProjectModal", () => {
 		await vi.waitFor(() =>
 			expect(text(baseElement)).toContain("This project's chats started 1 agent session.")
 		);
-		expect(api.asked[0].get("projectId")).toBe(project().id);
+		expect(api.asked[0].get("projectIds")).toBe(project().id);
 		await vi.waitFor(() => expect(button(baseElement, "Delete").disabled).toBe(false));
 		button(baseElement, "Delete").click();
 		await vi.waitFor(() => expect(sentWith(ondelete)).toEqual(["delete"]));

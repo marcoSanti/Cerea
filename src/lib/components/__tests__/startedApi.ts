@@ -19,7 +19,7 @@ export const startedItem = (
 
 export interface StartedApi {
 	items: StartedAgentItem[];
-	/** When set, what a query by `projectId` answers, in place of `items`. */
+	/** When set, what a query by `projectIds` answers, in place of `items`. */
 	byProject?: Record<string, StartedAgentItem[]>;
 	/** The queries of `/agents/started`, in order. */
 	asked: URLSearchParams[];
@@ -55,7 +55,9 @@ export function stubStartedApi(items: StartedAgentItem[] = []): StartedApi {
 					? Response.json({ detail: "No." }, { status: 500 })
 					: Response.json({
 							items: api.byProject
-								? (api.byProject[url.searchParams.get("projectId") ?? ""] ?? [])
+								? (url.searchParams.get("projectIds")?.split(",") ?? []).flatMap((projectId) =>
+										(api.byProject?.[projectId] ?? []).map((item) => ({ ...item, projectId }))
+									)
 								: api.items,
 						});
 			}

@@ -42,7 +42,11 @@ export async function listSessions(
 		link.sessionList(workspaceId ? { workspaceId } : {})
 	);
 	return {
-		sessions: await withoutQueued(link.deviceId, sessions),
+		sessions: await withoutQueued(
+			link.deviceId,
+			sessions,
+			workspaceId ? async () => (await callOp(() => link.sessionList())).sessions : undefined
+		),
 		partial: complete === false || fromMemory === true,
 	};
 }

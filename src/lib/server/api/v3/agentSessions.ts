@@ -345,15 +345,15 @@ export async function listStartedAgents(
 	locals: App.Locals,
 	{
 		conversationIds,
-		projectId,
+		projectIds,
 		all,
-	}: { conversationIds?: string; projectId?: string; all?: string }
+	}: { conversationIds?: string; projectIds?: string; all?: string }
 ): Promise<{ items: StartedAgentItem[] }> {
 	if (!locals.user) throw new ApiProblem("unauthenticated", "Sign in to continue.");
 	const scope = all
 		? { all: true as const }
-		: projectId
-			? { projectId }
+		: projectIds
+			? { projectIds: projectIds.split(",") }
 			: { conversationIds: conversationIds?.split(",") ?? [] };
 	const found = await startedSessions(locals, locals.user._id, scope);
 	return {
@@ -364,6 +364,7 @@ export async function listStartedAgents(
 			title: item.title,
 			...(item.workspace ? { workspace: item.workspace } : {}),
 			conversationId: item.conversationId,
+			...(item.projectId ? { projectId: item.projectId } : {}),
 			...(session
 				? {
 						state:

@@ -14,9 +14,7 @@ import {
 	loadDeviceTree,
 } from "#lib/stores/codeTreeCache.svelte.ts";
 
-export type StartedScope = { conversationIds: string[] } | { projectId: string } | { all: true };
-/** Several projects are asked about one by one. */
-export type DialogScope = StartedScope | { projectIds: string[] };
+export type StartedScope = { conversationIds: string[] } | { projectIds: string[] } | { all: true };
 
 export interface SessionsDecision {
 	/** What to send as `agents`; absent when the dialog had nothing to ask. */
@@ -32,12 +30,22 @@ export interface SessionsDecision {
 /** A dialog with nothing to say about sessions. */
 export const NO_SESSIONS: SessionsDecision = { deleted: () => {} };
 
-/** The most chats one request asks about. */
+/** The most chats, or projects, one request asks about. */
 const CHUNK = 100;
-/** The most projects asked about at the same time. */
-const PROJECTS_AT_ONCE = 4;
 /** The server gives the computers about 8 s: past this the dialog stops waiting. */
 export const STARTED_TIMEOUT_MS = 12_000;
+
+/** The scope as the requests that ask about it. */
+function chunks(scope: StartedScope): StartedScope[] {
+	if ("all" in scope) return [scope];
+	const ids = "projectIds" in scope ? scope.projectIds : scope.conversationIds;
+	const parts: StartedScope[] = [];
+	for (let i = 0; i < ids.length; i += CHUNK) {
+		const part = ids.slice(i, i + CHUNK);
+		parts.push("projectIds" in scope ? { projectIds: part } : { conversationIds: part });
+	}
+	return parts;
+}
 
 export class StartedSessions {
 	status = $state<"loading" | "ready" | "failed">("ready");
@@ -46,13 +54,14 @@ export class StartedSessions {
 	 * the check failed: nothing is deleted that was not shown. */
 	keep = $state(false);
 	#abort = new AbortController();
-	/** Which of several projects each conversation's sessions came with. */
-	#projectOf = new Map<string, string>();
+	/** Asked about projects: `deleted` is then told project ids. */
+	#byProject = false;
 
 	/** `enabled`: the user has coding agents. Without them nothing is asked. */
-	constructor(scope: DialogScope, enabled: boolean) {
+	constructor(scope: StartedScope, enabled: boolean) {
 		if (!enabled || ("conversationIds" in scope && !scope.conversationIds.length)) return;
 		if ("projectIds" in scope && !scope.projectIds.length) return;
+		this.#byProject = "projectIds" in scope;
 		this.status = "loading";
 		void this.#load(scope);
 	}
@@ -67,6 +76,7 @@ export class StartedSessions {
 	/** The choice as it stands. A check that failed asks too: there may be sessions. */
 	decision(): SessionsDecision {
 		const items = this.#items;
+		const byProject = this.#byProject;
 		const failed = this.status === "failed";
 		if (!failed && !items.length) return NO_SESSIONS;
 		const agents = this.keep ? "keep" : "delete";
@@ -77,8 +87,7 @@ export class StartedSessions {
 					agents === "delete"
 						? items.filter(
 								(item) =>
-									ids?.includes(this.#projectOf.get(item.conversationId) ?? item.conversationId) ??
-									true
+									ids?.includes(byProject ? (item.projectId ?? "") : item.conversationId) ?? true
 							)
 						: [];
 				for (const item of gone) {
@@ -97,53 +106,23 @@ export class StartedSessions {
 		};
 	}
 
-	async #load(scope: DialogScope) {
+	async #load(scope: StartedScope) {
 		const timer = setTimeout(() => this.#abort.abort(), STARTED_TIMEOUT_MS);
 		try {
-			this.#items =
-				"projectIds" in scope
-					? await this.#askProjects(scope.projectIds)
-					: await this.#askScope(scope);
+			const pages = await Promise.all(
+				chunks(scope).map((part) => listStartedAgents(part, this.#abort.signal))
+			);
+			this.#items = pages.flat();
 			this.status = "ready";
 		} catch (err) {
 			console.error(err);
 			this.status = "failed";
 			this.keep = true;
-			// What is still out, or not asked yet, is of no use.
+			// What is still out is of no use.
 			this.#abort.abort();
 		} finally {
 			clearTimeout(timer);
 		}
-	}
-
-	async #askScope(scope: StartedScope) {
-		const scopes: StartedScope[] = [];
-		if (!("conversationIds" in scope)) scopes.push(scope);
-		else {
-			for (let i = 0; i < scope.conversationIds.length; i += CHUNK) {
-				scopes.push({ conversationIds: scope.conversationIds.slice(i, i + CHUNK) });
-			}
-		}
-		const pages = await Promise.all(
-			scopes.map((part) => listStartedAgents(part, this.#abort.signal))
-		);
-		return pages.flat();
-	}
-
-	async #askProjects(projectIds: string[]) {
-		const pages: StartedAgentItem[][] = [];
-		let next = 0;
-		const worker = async () => {
-			while (next < projectIds.length && !this.#abort.signal.aborted) {
-				const index = next++;
-				const projectId = projectIds[index];
-				pages[index] = await listStartedAgents({ projectId }, this.#abort.signal);
-				for (const item of pages[index]) this.#projectOf.set(item.conversationId, projectId);
-			}
-		};
-		await Promise.all(Array.from({ length: PROJECTS_AT_ONCE }, worker));
-		this.#abort.signal.throwIfAborted();
-		return pages.flat();
 	}
 
 	/** The dialog is gone: a check still out is of no use. */

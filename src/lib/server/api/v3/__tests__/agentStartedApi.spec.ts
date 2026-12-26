@@ -112,7 +112,7 @@ describe("who gets through", () => {
 		const id = String(await chat(owner));
 		for (const query of [
 			{},
-			{ conversationIds: id, projectId: id },
+			{ conversationIds: id, projectIds: id },
 			{ conversationIds: "nope" },
 			{ conversationIds: id, all: "true" },
 			{ conversationIds: Array.from({ length: 101 }, () => id).join(",") },
@@ -276,6 +276,22 @@ describe("the sessions", () => {
 		expect((await started(id))[0].usedByAnotherConversation).toBe(false);
 	});
 
+	it("of several projects counts a chat of any of them as one that goes", async () => {
+		const { deviceId, sessionId } = await computer();
+		const [first, second] = [new ObjectId(), new ObjectId()];
+		const inFirst = await chat(owner, { projectId: first });
+		const inSecond = await chat(owner, { projectId: second });
+		await row(deviceId, sessionId, inFirst, { conversationId: inSecond });
+		const one = await ask({ projectIds: String(first) });
+		expect(one.body.items[0].usedByAnotherConversation).toBe(true);
+		const both = await ask({ projectIds: `${first},${second}` });
+		expect(both.body.items).toHaveLength(1);
+		expect(both.body.items[0]).toMatchObject({
+			projectId: String(first),
+			usedByAnotherConversation: false,
+		});
+	});
+
 	it("of a project are those of the caller's chats in it", async () => {
 		const { m, deviceId, sessionId } = await computer();
 		m.model.sessions.push(fakeSession("outside"));
@@ -284,7 +300,7 @@ describe("the sessions", () => {
 		await row(deviceId, sessionId, inside, { conversationId: await chat(owner, { projectId }) });
 		await row(deviceId, "outside", await chat(owner));
 		await chat(stranger, { projectId });
-		const res = await ask({ projectId: String(projectId) });
+		const res = await ask({ projectIds: String(projectId) });
 		expect(res.body.items).toHaveLength(1);
 		expect(res.body.items[0]).toMatchObject({ agentId: sessionId });
 		expect(res.body.items[0].usedByAnotherConversation).toBe(false);

@@ -29,8 +29,8 @@ describe("StartedSessions", () => {
 		expect(api.asked.map((q) => q.get("conversationIds")?.split(",").length)).toEqual([
 			100, 100, 1,
 		]);
-		await ready(new StartedSessions({ projectId: "p".repeat(24) }, true));
-		expect(api.asked[3].get("projectId")).toBe("p".repeat(24));
+		await ready(new StartedSessions({ projectIds: ["p".repeat(24)] }, true));
+		expect(api.asked[3].get("projectIds")).toBe("p".repeat(24));
 		await ready(new StartedSessions({ all: true }, true));
 		expect(api.asked[4].get("all")).toBe("true");
 	});
@@ -78,20 +78,17 @@ describe("StartedSessions", () => {
 		expect(sessions.decision().agents).toBe("delete");
 	});
 
-	it("asks about several projects a few at a time, and merges the answers", async () => {
+	it("asks about several projects in one request, a hundred at a time", async () => {
 		const api = stubStartedApi();
-		const projectIds = ids(10);
+		const projectIds = ids(101);
 		api.byProject = {
 			[projectIds[0]]: [startedItem("one", { conversationId: "1" })],
-			[projectIds[9]]: [startedItem("nine", { conversationId: "9" })],
+			[projectIds[100]]: [startedItem("last", { conversationId: "9" })],
 		};
-		const release = api.hold();
 		const sessions = new StartedSessions({ projectIds }, true);
-		await vi.waitFor(() => expect(api.asked).toHaveLength(4));
-		release();
 		await ready(sessions);
-		expect(api.asked.map((q) => q.get("projectId"))).toEqual(projectIds);
-		expect(sessions.items.map((item) => item.agentId)).toEqual(["one", "nine"]);
+		expect(api.asked.map((q) => q.get("projectIds")?.split(",").length)).toEqual([100, 1]);
+		expect(sessions.items.map((item) => item.agentId)).toEqual(["one", "last"]);
 	});
 
 	it("forgets only the sessions of the projects that were deleted", async () => {
@@ -106,16 +103,5 @@ describe("StartedSessions", () => {
 		sessions.decision().deleted([first]);
 		expect(removed("gone")).toBe("deleted");
 		expect(removed("stays")).toBeUndefined();
-	});
-
-	it("stops asking about projects once one check failed", async () => {
-		const api = stubStartedApi();
-		api.broken = true;
-		const sessions = new StartedSessions({ projectIds: ids(10) }, true);
-		await ready(sessions);
-		expect(sessions.status).toBe("failed");
-		expect(sessions.keep).toBe(true);
-		expect(sessions.decision().agents).toBe("keep");
-		expect(api.asked).toHaveLength(4);
 	});
 });

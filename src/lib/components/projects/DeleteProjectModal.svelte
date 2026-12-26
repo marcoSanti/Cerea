@@ -39,7 +39,7 @@
 
 	// Asked once, about the project the dialog was opened on.
 	const sessions = untrack(
-		() => new StartedSessions({ projectId: project.id }, page.data.codeAgentsEnabled === true)
+		() => new StartedSessions({ projectIds: [project.id] }, page.data.codeAgentsEnabled === true)
 	);
 	let checking = $state(sessions.loading);
 	// Kept chats keep their sessions: nothing to wait for or to ask.

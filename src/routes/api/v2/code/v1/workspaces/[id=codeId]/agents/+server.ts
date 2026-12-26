@@ -8,7 +8,12 @@ import { withoutQueued } from "#lib/server/code/sessionRemovals.ts";
 export const GET = codeRoute(workspacesAgents, async ({ link, params }) => {
 	await resolveWorkspace(link, params.id);
 	const { sessions } = await callOp(() => link.sessionList({ workspaceId: params.id }));
-	return { agents: (await withoutQueued(link.deviceId, sessions)).map(toSession) };
+	const shown = await withoutQueued(
+		link.deviceId,
+		sessions,
+		async () => (await callOp(() => link.sessionList())).sessions
+	);
+	return { agents: shown.map(toSession) };
 });
 
 export const fallback = codeFallback;

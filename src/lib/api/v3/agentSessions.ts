@@ -374,6 +374,7 @@ const startedAgentSchema = z
 		title: z.string(),
 		workspace: z.string().optional().describe("Its folder's name, when known."),
 		conversationId: z.string().describe("The asked conversation that owns it."),
+		projectId: z.string().optional().describe("That conversation's project, when it is in one."),
 		state: openEnum(
 			["idle", "running", "waiting_approval", "error"],
 			"As `Agent.state`, sub-agents and background commands counted. Absent when the computer did not say."
@@ -401,7 +402,7 @@ export const listStartedAgentsEndpoint = defineEndpoint({
 	method: "GET",
 	path: "/api/v3/agents/started",
 	summary:
-		"The sessions that some of the user's conversations own (they started them), sessions those started on the same computer included, to ask about them before the conversations are deleted. Send exactly one of `conversationIds`, `projectId` (the user's own conversations in a project) and `all` (every conversation of the user's). Archived conversations count; ids that are not the user's are ignored. Sub-agents are not listed. A session its computer no longer has, and one of a removed computer, is left out. Delete them with the conversations (`agents=delete` there). Not paged.",
+		"The sessions that some of the user's conversations own (they started them), sessions those started on the same computer included, to ask about them before the conversations are deleted. Send exactly one of `conversationIds`, `projectIds` (the user's own conversations in those projects) and `all` (every conversation of the user's). Archived conversations count; ids that are not the user's are ignored. Sub-agents are not listed. A session its computer no longer has, and one of a removed computer, is left out. Delete them with the conversations (`agents=delete` there). Not paged.",
 	query: z
 		.object({
 			conversationIds: z
@@ -409,15 +410,16 @@ export const listStartedAgentsEndpoint = defineEndpoint({
 				.regex(new RegExp(`^${OBJECT_ID}(,${OBJECT_ID}){0,99}$`))
 				.optional()
 				.describe("Up to 100 conversation ids, separated by commas."),
-			projectId: z
+			projectIds: z
 				.string()
-				.regex(new RegExp(`^${OBJECT_ID}$`))
-				.optional(),
+				.regex(new RegExp(`^${OBJECT_ID}(,${OBJECT_ID}){0,99}$`))
+				.optional()
+				.describe("Up to 100 project ids, separated by commas."),
 			all: z.enum(["true"]).optional(),
 		})
 		.refine(
 			(query) =>
-				[query.conversationIds, query.projectId, query.all].filter((v) => v !== undefined)
+				[query.conversationIds, query.projectIds, query.all].filter((v) => v !== undefined)
 					.length === 1
 		),
 	errors: ["not_found"],

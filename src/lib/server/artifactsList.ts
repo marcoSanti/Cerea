@@ -1,6 +1,7 @@
 import { withArtifactEdits } from "#lib/server/artifactEdits/rows.ts";
 import { ObjectId } from "mongodb";
 import { ownerFilterValue } from "#lib/server/identity/personKey.ts";
+import { agentFeedHidden } from "#lib/server/code/agentFeed.ts";
 import { collections } from "#lib/server/database.ts";
 import { agentVersionId } from "#lib/server/transfer/agentArtifacts.ts";
 import type { FileManifestEntry } from "#lib/types/FileRegistry.ts";
@@ -327,12 +328,14 @@ async function agentItems(scope: ArtifactListScope, ids = false): Promise<Artifa
 		})
 		.toArray();
 	const linkOf = new Map(links.map((l) => [`${l.deviceId}:${l.sessionId}`, l]));
-	// The files of a session that waits to be deleted are not listed.
+	// The files of a session that waits to be deleted are not listed, nor, while its computer is
+	// connected, those of the sessions it started (the event feed knows them).
 	const waiting = await collections.agentSessionRemovals
 		.find({ userId: await ownerFilterValue(scope.userId) })
 		.project<{ deviceId: string; sessionId: string }>({ deviceId: 1, sessionId: 1 })
 		.toArray();
 	const queued = new Set(waiting.map((w) => `${w.deviceId}:${w.sessionId}`));
+	const queuedOn = new Set(waiting.map((w) => w.deviceId));
 	const chatIds = [...new Set(links.map((l) => String(l.conversationId)))].map(
 		(id) => new ObjectId(id)
 	);
@@ -364,7 +367,9 @@ async function agentItems(scope: ArtifactListScope, ids = false): Promise<Artifa
 	for (const row of rows) {
 		const latest = row.latest;
 		if (!latest?.sha256) continue;
-		if (queued.has(`${row.scope.deviceId}:${row.scope.sessionId}`)) continue;
+		const { deviceId, sessionId } = row.scope;
+		if (queued.has(`${deviceId}:${sessionId}`)) continue;
+		if (queuedOn.has(deviceId) && agentFeedHidden(deviceId, sessionId)) continue;
 		const link = linkOf.get(`${row.scope.deviceId}:${row.scope.sessionId}`);
 		const chat = link ? chatOf.get(String(link.conversationId)) : undefined;
 		// A chat that is not the caller's does not place the session: it is then in no project. The

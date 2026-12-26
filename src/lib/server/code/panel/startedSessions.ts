@@ -26,7 +26,7 @@ import {
 /** How long all the computers together may take to answer. */
 const LIST_TIMEOUT_MS = 8000;
 
-export type StartedScope = { conversationIds: string[] } | { projectId: string } | { all: true };
+export type StartedScope = { conversationIds: string[] } | { projectIds: string[] } | { all: true };
 
 export interface StartedSession {
 	deviceId: string;
@@ -36,6 +36,8 @@ export interface StartedSession {
 	workspace?: string;
 	/** The one of the asked chats that started it. */
 	conversationId: string;
+	/** That chat's project. */
+	projectId?: string;
 	/** As the computer lists it now; absent when it did not. */
 	session?: Session;
 	/** What it asks of the user, subagents counted (the sidebar's rule). */
@@ -65,14 +67,14 @@ export async function startedSessions(
 ): Promise<StartedSession[]> {
 	const chats = await collections.conversations
 		.find({
-			...("projectId" in scope
-				? { projectId: new ObjectId(scope.projectId) }
+			...("projectIds" in scope
+				? { projectId: { $in: scope.projectIds.map((id) => new ObjectId(id)) } }
 				: "conversationIds" in scope
 					? { _id: { $in: scope.conversationIds.map((id) => new ObjectId(id)) } }
 					: {}),
 			...ownerCondition(locals),
 		})
-		.project<{ _id: ObjectId }>({ _id: 1 })
+		.project<{ _id: ObjectId; projectId?: ObjectId | null }>({ projectId: 1 })
 		.toArray();
 	if (!chats.length) return [];
 	const asked = new Set(chats.map((chat) => String(chat._id)));
@@ -121,6 +123,15 @@ export async function startedSessions(
 	);
 	const found = perDevice.flat();
 	await markShared(locals, owner, asked, rowOf, found);
+	const projects = new Map(
+		chats.flatMap((chat) =>
+			chat.projectId ? [[String(chat._id), String(chat.projectId)] as const] : []
+		)
+	);
+	for (const item of found) {
+		const projectId = projects.get(item.conversationId);
+		if (projectId) item.projectId = projectId;
+	}
 	return found;
 }
 
