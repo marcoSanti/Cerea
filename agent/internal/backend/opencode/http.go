@@ -677,9 +677,9 @@ func (b *Backend) ReplyPermission(ctx context.Context, workspaceDir string, sess
 	return err
 }
 
-// agentReads bounds how often a list that is not known to be complete is read,
-// a quarter of a second apart.
-const agentReads = 40
+// agentLoadWait bounds the wait for a complete list; a caller's own deadline
+// ends it earlier (floorSendMargin), so that it still gets what was read.
+const agentLoadWait = 10 * time.Second
 
 // agentEntries is GET /api/agent for a directory, and whether the list is
 // complete. A location opencode has just opened answers with the agents loaded so
@@ -689,16 +689,17 @@ const agentReads = 40
 // complete once in this process, it is read until the plugin was active before
 // the read and two answers in a row agree. Later reads are single.
 func (b *Backend) agentEntries(ctx context.Context, workspaceDir string) (entries []map[string]any, complete bool, err error) {
-	loaded := func() bool { return true }
+	loaded := func(context.Context) bool { return true }
 	if b.cfg.Permissions != nil {
 		want, err := floorPluginDir(b.cfg)
 		if err != nil {
 			return nil, false, err
 		}
-		loaded = func() bool {
-			// One listed as failed has had its turn too: nothing more is coming.
+		start := time.Now()
+		loaded = func(ctx context.Context) bool {
 			state, _ := b.floorState(ctx, workspaceDir, want)
-			return state == floorActive || state == floorWrong
+			// One that stays listed wrong will not become active: nothing more is coming.
+			return state == floorActive || state == floorWrong && time.Since(start) > floorRestoreWait
 		}
 	}
 	return b.settledAgents(ctx, workspaceDir, loaded)
@@ -706,14 +707,20 @@ func (b *Backend) agentEntries(ctx context.Context, workspaceDir string) (entrie
 
 // settledAgents reads a directory's agents until loaded says that opencode has
 // finished opening it and two answers in a row agree.
-func (b *Backend) settledAgents(ctx context.Context, workspaceDir string, loaded func() bool) (entries []map[string]any, complete bool, err error) {
+func (b *Backend) settledAgents(ctx context.Context, workspaceDir string, loaded func(context.Context) bool) (entries []map[string]any, complete bool, err error) {
 	b.perm.agentMu.Lock()
 	warm := b.perm.agentsWarm[workspaceDir]
 	b.perm.agentMu.Unlock()
+	until := time.Now().Add(agentLoadWait)
+	if d, ok := ctx.Deadline(); ok && d.Add(-floorSendMargin).Before(until) {
+		until = d.Add(-floorSendMargin)
+	}
+	waiting, cancel := context.WithDeadline(ctx, until)
+	defer cancel()
 	var last []map[string]any
 	prev := ""
-	for attempt := 0; attempt < agentReads; attempt++ {
-		ready := warm || loaded() // before the read: the list is at least as new
+	for {
+		ready := warm || loaded(waiting) // before the read: the list is at least as new
 		var raw []any
 		if err := b.doData(ctx, http.MethodGet, withLoc("/api/agent", workspaceDir), nil, &raw); err != nil {
 			return nil, false, err
@@ -734,12 +741,14 @@ func (b *Backend) settledAgents(ctx context.Context, workspaceDir string, loaded
 		}
 		prev = string(enc)
 		select {
-		case <-ctx.Done():
+		case <-waiting.Done():
+			if ctx.Err() == nil {
+				b.cfg.Logf("opencode: the agents of %s may be incomplete: opencode has not finished opening it", workspaceDir)
+			}
 			return last, false, ctx.Err()
 		case <-time.After(250 * time.Millisecond):
 		}
 	}
-	return last, false, nil
 }
 
 func (b *Backend) Modes(ctx context.Context, workspaceDir string) ([]backend.Mode, error) {

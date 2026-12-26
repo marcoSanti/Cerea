@@ -453,10 +453,14 @@ func TestAgentsOfAFolderStillOpeningAreWaitedFor(t *testing.T) {
 func TestAnIncompleteAgentListIsNotKept(t *testing.T) {
 	b, f := newPermFake(t, func() permrules.Layers { return permrules.Layers{} })
 	f.opening = 1000
-	ctx, cancel := context.WithTimeout(context.Background(), 700*time.Millisecond)
+	// The wait ends before the caller's deadline, which still gets an answer.
+	ctx, cancel := context.WithTimeout(context.Background(), floorSendMargin+700*time.Millisecond)
 	defer cancel()
-	if _, err := b.agentRuleset(ctx, "/w", "explore"); err == nil {
-		t.Fatal("an agent was found in a folder that is still opening")
+	if modes, err := b.Modes(ctx, "/w"); err != nil || len(modes) != 1 {
+		t.Fatalf("modes = %+v, %v; want the one listed so far", modes, err)
+	}
+	if _, err := b.agentRuleset(ctx, "/w", "explore"); err == nil || ctx.Err() != nil {
+		t.Fatalf("err = %v, deadline %v; want no such agent, in time", err, ctx.Err())
 	}
 	f.mu.Lock()
 	f.opening = 0

@@ -276,7 +276,7 @@ func (b *Backend) agentEntriesWithFloor(ctx context.Context) ([]map[string]any, 
 	var entries []map[string]any
 	var err error
 	for attempt := 0; attempt < 40; attempt++ {
-		entries, _, err = b.settledAgents(ctx, "", func() bool { return true })
+		entries, _, err = b.settledAgents(ctx, "", func(context.Context) bool { return true })
 		if err != nil || hasFloorMarker(entries) {
 			break
 		}
