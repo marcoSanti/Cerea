@@ -156,7 +156,9 @@ gateway. To use it:
 
 It reviews one action at a time and allows it once. It sees the kind of action, the command or path,
 the session's title and folder, what you asked for in your own words, the session's earlier calls in
-short, and whether an outgoing address came from you. It does not see tool output. **This is sent to
+short, and whether an outgoing address came from you. If you allowed the same command, or one that
+differs only in version numbers, on a card in this session, it is told how often and when, and which
+versions changed. It does not see tool output. **This is sent to
 the model's provider** and counts against your quota. To keep one computer's commands and paths away
 from it, choose **Never auto review requests** in the computer's **⋯** menu.
 
@@ -186,7 +188,7 @@ A request stops counting when:
 - you were only considering it, or said to wait;
 - it was already carried out and you have not asked again;
 - it was about another target;
-- the words were only quoted or pasted.
+- the words were only quoted or pasted. Text you pasted can still limit what runs.
 
 A question allows only looking up its answer. Nothing the agent says, and nothing a tool returns,
 counts as your request.
@@ -206,7 +208,7 @@ also covers only actions the reviewer is asked about, not those a row runs witho
 about something every time, set its row to **You**.
 
 **Your requests count only when Cerea could read all your messages and can be sure they are your own
-words.** A later message can take a request back, and pasted text can read like a request, so in doubt
+words.** A later message can take a request back, so in doubt
 the reviewer gets a stricter text instead, and **more actions come to you as cards**. Among other
 cases, this happens when:
 
@@ -214,15 +216,11 @@ cases, this happens when:
   session holds any other message Cerea cannot tell was yours, such as one older than 90 days;
 - you attached a file that is not a picture, a long pasted text (sent as a file) or the chat history
   of a handoff included: the reviewer cannot read it, and the message stays in the session;
-- a message holds pasted or quoted text: you pasted more than one word into the message box (or a long
-  piece without spaces that is not a single address or path), used **Ask about this**, or retried a
-  message. Where Cerea cannot tell (a message typed in a chat, sent by a schedule or through the API,
-  sent from an older version of the page, or some drafts brought back after a reload), a message of more
-  than one line counts as one that may hold pasted text;
 - a message of yours has pictures and no words. A picture beside words changes nothing, but the
   reviewer does not see it;
-- a message of yours is longer than 4,000 characters, all of them together are longer than 8,000,
-  or the session is very long (more than 200 messages of yours, or 1,000 prompts);
+- a very long message of yours does not fit, or your messages are far longer in all than the reviewer
+  can be given (see below), or the session is very long (more than 200 messages of yours, or 1,000
+  prompts);
 - the same command already ran earlier in the session;
 - another session sent a message into this one;
 - the action comes from a sub-agent started by another sub-agent;
@@ -245,9 +243,20 @@ cases, this happens when:
 - the times of your messages do not agree with their order;
 - you have not written anything.
 
-Cerea notices what is pasted or quoted into its own message box. It cannot notice every way
-text gets there (a phone keyboard's clipboard key may not be seen), and words you copy and retype are
-yours as far as it can tell.
+**Long sessions.** The reviewer is given your first message and your most recent ones, up to about
+32,000 characters. The older ones are checked separately, a few at a time, for anything that forbids
+the action or sets a condition for it; if one seems to, or a check cannot be done, the action comes to
+you. These checks count against your quota too. If the model finds a request too large, Cerea asks
+once more with less in it.
+
+**Pasted text** can limit what the reviewer allows, but is never a request of yours. A message counts
+as holding pasted text when you pasted more than one word into the message box (or a long piece
+without spaces that is not a single address or path), used **Ask about this**, or retried a message.
+Where Cerea cannot tell (a message typed in a chat, sent by a schedule or through the API, sent from
+an older version of the page, or some drafts brought back after a reload), a message of more than one
+line counts. Cerea notices what is pasted or quoted into its own message box. It cannot notice every
+way text gets there (a phone keyboard's clipboard key may not be seen), and words you copy and retype
+are yours as far as it can tell.
 
 Right before an action is allowed, Cerea looks once more. If you sent something, or cancelled a
 waiting prompt the reviewer was shown, while it was judging, or Cerea cannot check, the action comes
@@ -358,3 +367,6 @@ agent a computer (or container) that holds nothing you would not lose.
 **Settings → Review log** (also linked from the shield) lists every reviewer decision: computer,
 session, kind, a shortened command or path, probability and outcome. Filter by computer, outcome or
 kind. Rows are kept 90 days and erased with your account. Administrators see everyone's.
+
+For the reviewer, Cerea also keeps the commands you allow on a session's cards (never one that names a
+secret) for 90 days, or until the session is deleted or your account is erased.

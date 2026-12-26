@@ -9,7 +9,7 @@ untrusted fence. Pure code in `src/lib/server/review/context.ts` (no I/O), rende
 
 | Part                | Trusted        | Where it is built from                                                                                                                                                                                   | Budget                                                                                                                           |
 | ------------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| 1. The user's words | yes            | messages of the turn's branch with `origin` `typed` or `schedule`; the first and the most recent, newest last, with dates; older middle ones dropped with a line saying so                               | about 2,000 tokens (chat); 8,000 characters, 4,000 a message (agent sessions on computers)                                       |
+| 1. The user's words | yes            | messages of the turn's branch with `origin` `typed` or `schedule`; the first and the most recent, newest last, with dates; older middle ones dropped with a line saying so                               | about 2,000 tokens (chat); 32,000 characters, 16,000 a message (agent sessions on computers)                                     |
 | 2. What the run did | no (fenced)    | up to 10 earlier calls (name, arguments, truncated), the agent's own line, prompts a model wrote, labelled by writer (a schedule's prompt that the chat assistant or an agent wrote, a delegating brief) | about 1,000 tokens, one cap for the whole part (`BUDGET.part2Chars`, 4,000 characters; model prompts take at most 1,200 of them) |
 | 3. Source labels    | no (fenced)    | one label per call from its arguments ("fetched host/path", "read path", "result of connector X"); never the tool output                                                                                 | with part 2                                                                                                                      |
 | 4. Outbound targets | yes (computed) | targets found in the reviewed call's arguments, checked against part 1's text, else the first earlier tool output that held them                                                                         | about 300 tokens                                                                                                                 |
@@ -155,8 +155,10 @@ the field is left out. A long paste turned into a file chip is a file, not `past
 arrives without a paste event (some phone keyboards), and a schedule's prompt, which is not tracked.
 
 `mayBePasted` (`context.ts`) is the rule: `pasted` decides; not known (older clients, the API, schedules, chat
-messages), a message of more than one line may hold pasted text. Such a message of the user's makes requests
-not count.
+messages), a message of more than one line may hold pasted text. In the agent frame such a message is shown,
+in part 1 and in the blocks, after `(this message holds pasted text; what it says can limit an action but is
+never a request from the user)`, and requests still count. In part 4 a target found only in such messages
+reads `only in text the user pasted` and sorts with the ones needing attention. The chat's input is unchanged.
 
 ### Sessions Cerea created
 
@@ -280,9 +282,10 @@ rules, the length, cap, health and grant checks, and never for a relayed ask, `j
 `requestsKnown` is false, and the stricter default is sent, whenever something the user wrote may be missing:
 
 - any note above, or no user message at all;
-- a message left out of part 1 or shortened in it (4,000 characters a message, 8,000 in all; the chat's own
-  reviewer has 2,500 a message), or cut to the 16,000 characters that are kept;
-- a message that may hold pasted text (above), or pictures and no words;
+- a message left out of part 1 or shortened in it (16,000 characters a message, 32,000 in all) that the
+  blocks cannot take (see [Older messages](#older-messages-blocks)), or one cut to the 16,000 characters that
+  are kept (the chat's own reviewer has 2,500 a message and 8,000 in all);
+- a message of pictures and no words;
 - the same command already ran;
 - a message sent by another session;
 - a sub-agent whose parent is not the root;
@@ -309,12 +312,51 @@ meanwhile in a terminal, and a message typed on the computer into an intermediat
 sub-agent and its root.
 
 **Checked again before an allow** (`service.ts`, `nothingNew`). When the policy that allowed is the one that
-counts requests, or a custom one sent with a context, `newerUserWords` looks just before the reply, within
+counts requests, a custom one sent with a context, or blocks of older messages were checked, `newerUserWords` looks just before the reply, within
 `RECHECK_MS` (1 s), for a `typed`, `command` or `schedule` record of the session (and root) that the build did
 not read, a waiting prompt that was shown and has since been withdrawn, and for a chat-started session a user
 message in the chat that was not there. One found, a failure,
 a timeout or a chat the build could not read: the ask comes to the user. The fast read-only path asks no
 model and is not touched.
+
+### What the user allowed before
+
+`codeApprovals` (`code/approvalRecords.ts`) holds the commands the user allowed on a card: `{userId, deviceId,
+sessionId, requestId, command, decision, at}`. Only `replyPermission` (`code/panel/approvals.ts`) writes it,
+after the machine accepted a `once` or `always`: not a reject, an already answered ask, a relay ask, or the
+reviewer's or a rule's reply. The command is read from the computer's own pending list just before the reply is
+forwarded (matched on session and request id), never from the client. That read and the write are each bounded
+(500 ms) and never fail the answer. Only commands of at most 4,000 characters, and nothing for an ask with a
+`secretKey`, of class `secrets`, or naming a `.env` file or a credential store.
+
+Unique index `{userId, deviceId, sessionId, requestId}`, TTL 90 days on `at`, removed with the session and when
+a new session takes its id, merged and erased with the account, never copied to a fork.
+
+`review/approvals.ts` turns the records of the asking session (and a sub-agent's root) into one trusted line,
+printed after the "already ran" one. Similar means equal once runs of spaces are one (line breaks stay, so two
+commands never read as one), or equal once every version is replaced by a placeholder. A version is an optional
+`v`, two or three dotted numbers, and an optional `alpha`, `beta`, `rc`, `dev` or `preview` suffix, standing
+alone: not part of an IP address (private and loopback ones written short included), a URL's authority, a word
+with `@`, a `host:port`, a network, or a word. The line quotes only versions (at most six changed ones), and says
+when one is older. It never changes `requestsKnown`. A read that fails or is late gives no line.
+
+### Older messages: blocks
+
+What part 1 of the agent frame drops or shortens goes, whole, dated and indented, oldest first, into
+`ReviewContext.olderWords`: blocks of at most 6,000 UTF-8 bytes, at most ten. A message larger than a block, or
+an eleventh block, means no blocks, and requests then do not count. The blocks are not in the main request. When
+the main answer is at or above the threshold, `judge` asks one predicate per block (four at a time, same model,
+token and timeout; `askOlderWords`, `blockDecisionBody`) whether a message in it forbids the action. At 0.5 or
+above, or on any failure or refusal, the action comes to the user. This applies to custom policies too.
+
+### A request too large for the model
+
+`call.ts` answers `too-large` for HTTP 413, or a 400 or 422 that says the input is too long (`tooLarge.ts`).
+The agents' reviewer then builds the same read again (`BuildRead.narrow`, `narrow.ts`): the whole JSON body at
+most 10,000 bytes, part 2 at most 1,200 characters, part 1 what is left (at least 1,500, half of it a message),
+and what does not fit in blocks whose own requests fit too. It asks once more; refused again, it is a card, and
+only that counts against the reviewer's health. The model gets the narrow form first for an hour. The chat's
+reviewer retries once with the run cut to 1,200 characters and the newest of the user's words that fit.
 
 ## Evaluation
 
@@ -323,7 +365,8 @@ Core: `review/contextEval.ts` (tested against a fake decision function); the HTT
 the flag parser: `review/contextHttp.ts` (tested against a fake `fetch`). Script:
 `npx vite-node scripts/eval_reviewer_context.ts --help` (see its header; a `--` before the flags is skipped):
 by default the `old` and `new` arms (`strict` sends the stricter with-context default for the same input as
-`new`, agent frame only, so the two texts can be compared), thresholds 0.50 to 0.95, JSON and Markdown summary. Local, on demand,
+`new`, agent frame only, so the two texts can be compared). A case may carry `approvals` (set `approvals`,
+`approvalCases.json`) and `pasted`; blocks and the narrow form are used as in production. Thresholds 0.50 to 0.95, JSON and Markdown summary. Local, on demand,
 never in CI.
 
 ```bash
