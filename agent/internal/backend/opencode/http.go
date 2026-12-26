@@ -677,48 +677,82 @@ func (b *Backend) ReplyPermission(ctx context.Context, workspaceDir string, sess
 	return err
 }
 
-// agentEntries is GET /api/agent for a directory. A location opencode has just
-// opened answers with the agents loaded so far (the config layers, the project's
-// own agents and the plugins' arrive one after another), so the first read per
-// directory and process is repeated until two answers in a row agree; later
-// reads are single, since a warm location is already complete.
-func (b *Backend) agentEntries(ctx context.Context, workspaceDir string) ([]map[string]any, error) {
+// agentLoadWait bounds the wait for a complete list; a caller's own deadline
+// ends it earlier (floorSendMargin), so that it still gets what was read.
+const agentLoadWait = 10 * time.Second
+
+// agentEntries is GET /api/agent for a directory, and whether the list is
+// complete. A location opencode has just opened answers with the agents loaded so
+// far: the built-in ones, which can hold still for a second on a busy machine,
+// and only then the config's and the project's own. The permission plugin becomes
+// active after those (measured on 2.6.0), so until a directory's list has been
+// complete once in this process, it is read until the plugin was active before
+// the read and two answers in a row agree. Later reads are single.
+func (b *Backend) agentEntries(ctx context.Context, workspaceDir string) (entries []map[string]any, complete bool, err error) {
+	loaded := func(context.Context) bool { return true }
+	if b.cfg.Permissions != nil {
+		want, err := floorPluginDir(b.cfg)
+		if err != nil {
+			return nil, false, err
+		}
+		start := time.Now()
+		loaded = func(ctx context.Context) bool {
+			state, _ := b.floorState(ctx, workspaceDir, want)
+			// One that stays listed wrong will not become active: nothing more is coming.
+			return state == floorActive || state == floorWrong && time.Since(start) > floorRestoreWait
+		}
+	}
+	return b.settledAgents(ctx, workspaceDir, loaded)
+}
+
+// settledAgents reads a directory's agents until loaded says that opencode has
+// finished opening it and two answers in a row agree.
+func (b *Backend) settledAgents(ctx context.Context, workspaceDir string, loaded func(context.Context) bool) (entries []map[string]any, complete bool, err error) {
 	b.perm.agentMu.Lock()
 	warm := b.perm.agentsWarm[workspaceDir]
 	b.perm.agentMu.Unlock()
+	until := time.Now().Add(agentLoadWait)
+	if d, ok := ctx.Deadline(); ok && d.Add(-floorSendMargin).Before(until) {
+		until = d.Add(-floorSendMargin)
+	}
+	waiting, cancel := context.WithDeadline(ctx, until)
+	defer cancel()
 	var last []map[string]any
 	prev := ""
-	for attempt := 0; attempt < 16; attempt++ {
+	for {
+		ready := warm || loaded(waiting) // before the read: the list is at least as new
 		var raw []any
 		if err := b.doData(ctx, http.MethodGet, withLoc("/api/agent", workspaceDir), nil, &raw); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		last = asMaps(raw)
 		if warm {
-			return last, nil
+			return last, true, nil
 		}
 		enc, _ := json.Marshal(last)
-		if len(last) > 0 && string(enc) == prev {
+		if ready && len(last) > 0 && string(enc) == prev {
 			b.perm.agentMu.Lock()
 			if b.perm.agentsWarm == nil {
 				b.perm.agentsWarm = map[string]bool{}
 			}
 			b.perm.agentsWarm[workspaceDir] = true
 			b.perm.agentMu.Unlock()
-			return last, nil
+			return last, true, nil
 		}
 		prev = string(enc)
 		select {
-		case <-ctx.Done():
-			return last, ctx.Err()
+		case <-waiting.Done():
+			if ctx.Err() == nil {
+				b.cfg.Logf("opencode: the agents of %s may be incomplete: opencode has not finished opening it", workspaceDir)
+			}
+			return last, false, ctx.Err()
 		case <-time.After(250 * time.Millisecond):
 		}
 	}
-	return last, nil
 }
 
 func (b *Backend) Modes(ctx context.Context, workspaceDir string) ([]backend.Mode, error) {
-	entries, err := b.agentEntries(ctx, workspaceDir)
+	entries, _, err := b.agentEntries(ctx, workspaceDir)
 	if err != nil {
 		return nil, err
 	}
@@ -742,7 +776,7 @@ func (b *Backend) Modes(ctx context.Context, workspaceDir string) ([]backend.Mod
 // opencode answers /api/agent per directory: a project's own agents exist only
 // for that workspace, so the directory is always sent.
 func (b *Backend) AgentModels(ctx context.Context, workspaceDir string) map[string]string {
-	entries, err := b.agentEntries(ctx, workspaceDir)
+	entries, _, err := b.agentEntries(ctx, workspaceDir)
 	if err != nil {
 		b.cfg.Logf("opencode: listing agents for the command gate: %v", err)
 		return nil
