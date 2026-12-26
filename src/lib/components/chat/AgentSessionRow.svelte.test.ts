@@ -3,14 +3,18 @@
  * same /code data the card reads, the link into /code, and the /code archive and
  * delete operations behind the row's menu.
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import AgentSessionRow from "./AgentSessionRow.svelte";
 import DeliverablesPanel from "./DeliverablesPanel.svelte";
 import AgentSessionCard from "./AgentSessionCard.svelte";
 import { sidePane } from "#lib/stores/sidePane.svelte.ts";
 import { codeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
-import { clearCodePanelCache, loadDeviceTree } from "#lib/stores/codeTreeCache.svelte.ts";
+import {
+	clearCodePanelCache,
+	loadDeviceTree,
+	TREE_POLL_MS,
+} from "#lib/stores/codeTreeCache.svelte.ts";
 import { codeAsks } from "#lib/stores/codeAsks.svelte.ts";
 import { resetCodeReauth } from "#lib/stores/codeReauth.svelte.ts";
 import { clearSessionChats, sessionChats } from "#lib/stores/codeSessionChats.svelte.ts";
@@ -244,6 +248,13 @@ describe("Completed: finished agent sessions", () => {
 		apiMock.listAgents.mockResolvedValue({ agents: [{ ...agent(state), ...over }] });
 	const reread = () => loadDeviceTree("d1", { force: true });
 
+	afterEach(() => {
+		vi.useRealTimers();
+		dateNow?.mockRestore();
+		codeAsks.items = [];
+	});
+	let dateNow: { mockRestore: () => void } | undefined;
+
 	beforeEach(() => {
 		machines([{ id: "d1", online: true }]);
 		codeAsks.items = [];
@@ -269,19 +280,41 @@ describe("Completed: finished agent sessions", () => {
 			.toMatchTextContent("Working");
 	});
 
+	it("drops one that was deleted elsewhere while it was folded", async () => {
+		finish();
+		const screen = await renderPanel();
+		await expect.element(screen.getByTestId("completed-toggle")).toBeVisible();
+		apiMock.listAgents.mockResolvedValue({ agents: [] });
+		await reread();
+		await expect.element(screen.getByTestId("completed-toggle")).not.toBeInTheDocument();
+		expect(agentSessionRemovals["d1:ses 1"]).toBe("gone");
+		await expect.element(screen.getByTestId("agent-session-row")).not.toBeInTheDocument();
+	});
+
+	it("goes on reading the computer while the panel is open", async () => {
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+		finish();
+		const screen = await renderPanel();
+		await expect.element(screen.getByTestId("completed-toggle")).toBeVisible();
+		finish("running");
+		await vi.advanceTimersByTimeAsync(TREE_POLL_MS);
+		await expect
+			.element(screen.getByTestId("agent-session-row-state"))
+			.toMatchTextContent("Working");
+	});
+
 	it("keeps the computer read while the session has no row", async () => {
 		finish();
 		await reread();
 		apiMock.listAgents.mockClear();
 		// Known to be finished before the panel opens, so no row is ever drawn to ask.
-		vi.spyOn(Date, "now").mockReturnValue(Date.now() + 60_000);
+		dateNow = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 60_000);
 		codeDeviceList.devices = [{ id: "d1", name: "Studio laptop", online: true } as never];
 		finish("running");
 		const screen = await renderPanel();
 		await expect
 			.element(screen.getByTestId("agent-session-row-state"))
 			.toMatchTextContent("Working");
-		vi.restoreAllMocks();
 	});
 
 	it.each([
@@ -304,7 +337,9 @@ describe("Completed: finished agent sessions", () => {
 		finish();
 		codeAsks.items = [{ deviceId: "d1", sessionId: "ses 1", request: { id: "r1" } } as never];
 		const screen = await renderPanel();
-		await expect.element(screen.getByTestId("agent-session-row-state")).toMatchTextContent("Idle");
+		await expect
+			.element(screen.getByTestId("agent-session-row-state"))
+			.toMatchTextContent("Needs you");
 		await expect.element(screen.getByTestId("completed-toggle")).not.toBeInTheDocument();
 		codeAsks.items = [];
 	});

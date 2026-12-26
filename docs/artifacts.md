@@ -166,9 +166,10 @@ versions; files have their own **Download**. Files older than the retention peri
 - **Schedules:** whether each is on and when it runs next.
 
 Helpers and background tasks that are **Done**, and agent sessions that have finished (**Idle**), move
-under **Completed**, near the end of the panel. It is closed until you click it. What failed, was
-stopped or cancelled, or needs you stays in view, and so does a session on an offline computer whose
-state is not known. A session that starts working again returns to the list by itself.
+under **Completed**, near the end of the panel. It is closed until you click it. What failed or needs
+you stays in view, and so do helpers and tasks that were stopped or cancelled, and a session on an
+offline computer whose state is not known. A session that starts working again returns to the list by
+itself.
 
 ### Archive or delete a helper or task { #archive-or-delete }
 

@@ -15,14 +15,18 @@
 	import * as styles from "#lib/components/overlay/styles.ts";
 
 	import SidePane from "./SidePane.svelte";
-	import { agentSessionRemovals, removalKey } from "#lib/stores/agentSessionRemovals.svelte.ts";
+	import {
+		agentSessionRemovals,
+		markAgentSessionRemoved,
+		removalKey,
+	} from "#lib/stores/agentSessionRemovals.svelte.ts";
 	import AgentSessionRow from "./AgentSessionRow.svelte";
 	import BackgroundTaskRow from "./BackgroundTaskRow.svelte";
 	import SubAgentRowItem from "./SubAgentRow.svelte";
 	import type { SubAgentRow } from "#lib/utils/subAgents.ts";
 	import BackgroundScheduleRow from "./BackgroundScheduleRow.svelte";
 	import type { ChatAgentSession } from "#lib/utils/agentSessions.ts";
-	import { agentSessionFinished } from "#lib/utils/agentSessionState.ts";
+	import { agentSessionFinished, agentSessionGone } from "#lib/utils/agentSessionState.ts";
 	import { codeAsks, isAskOf } from "#lib/stores/codeAsks.svelte.ts";
 	import { codeDeviceList, useCodeDevicePoll } from "#lib/stores/codeDeviceList.svelte.ts";
 	import { codeReauth } from "#lib/stores/codeReauth.svelte.ts";
@@ -373,6 +377,21 @@
 			for (const id of ids) if (!isCodeTreeFresh(id)) void loadDeviceTree(id);
 			return useCodeTreePoll(() => ids);
 		});
+	});
+
+	// A folded session has no row to notice that it was deleted elsewhere. Its computer had listed it,
+	// so a whole list without it says so: it goes now, rather than come back into view first.
+	const wasFolded = new Set<string>();
+	$effect(() => {
+		for (const s of completedSessions) wasFolded.add(removalKey(s.deviceId, s.sessionId));
+		for (const { deviceId, sessionId } of agentSessions) {
+			if (!wasFolded.has(removalKey(deviceId, sessionId))) continue;
+			const device = codeDeviceList.devices.find((d) => d.id === deviceId);
+			const tree = codeTreeCache.trees[deviceId];
+			if (agentSessionGone(device, tree, codeTreeCache.fetchedAt[deviceId], sessionId, 0)) {
+				markAgentSessionRemoved(deviceId, sessionId, "gone");
+			}
+		}
 	});
 
 	// Read the tasks again when a turn starts or ends: the assistant may have changed them

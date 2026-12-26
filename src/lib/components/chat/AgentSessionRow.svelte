@@ -27,6 +27,7 @@
 	import { keepAsOwnSession } from "#lib/stores/keepSession.ts";
 	import { spawnChain } from "#lib/utils/sessionMark.ts";
 	import { codeDeviceList, useCodeDevicePoll } from "#lib/stores/codeDeviceList.svelte.ts";
+	import { codeAsks, isAskOf } from "#lib/stores/codeAsks.svelte.ts";
 	import { codeReauth } from "#lib/stores/codeReauth.svelte.ts";
 	import {
 		codeTreeCache,
@@ -80,6 +81,13 @@
 	let liveState = $derived<AgentSessionState>(
 		(() => {
 			const state = agentSessionState(device, tree, session.sessionId, codeDeviceList.loading);
+			// A question arrives before the computer's list says that the session waits.
+			if (
+				(state === "idle" || state === "working") &&
+				codeAsks.items.some((ask) => isAskOf(ask, session.deviceId, session.sessionId))
+			) {
+				return "needs-you";
+			}
 			// Absent from a list that may predate the row: not yet known to be gone.
 			return state === "missing" && !gone ? "checking" : state;
 		})()
