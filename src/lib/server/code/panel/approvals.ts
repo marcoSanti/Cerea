@@ -6,6 +6,7 @@
  * order mint, forward, revoke. Never a second path to it, and never a reviewer's or a rule's reply.
  */
 import { error, type RequestEvent } from "@sveltejs/kit";
+import { recordApproval, APPROVAL_WAIT_MS } from "#lib/server/code/approvalRecords.ts";
 import { recordCodeAudit } from "#lib/server/code/audit.ts";
 import type { MachineLink } from "#lib/server/code/machines.ts";
 import { withReviewNote } from "#lib/server/code/machineTimeline.ts";
@@ -16,6 +17,8 @@ import {
 	refusePermission,
 	revokeTicket,
 } from "#lib/server/code/relay/tickets.ts";
+import { recordableCommand } from "#lib/server/review/approvals.ts";
+import { within } from "#lib/server/review/machineContext.ts";
 import { isAskHeld } from "#lib/server/review/wording.ts";
 import { parsePermissionRules, type PermissionsPendingResult } from "#lib/types/machineProtocol.ts";
 import { callOp } from "./errors.ts";
@@ -63,6 +66,25 @@ export interface PermissionAnswer {
 }
 
 /**
+ * The command of the pending ask about to be allowed, from the computer's own list (never the
+ * client's body), to be remembered for the reviewer (ADR 0156). Bounded, and never fails.
+ */
+async function commandToRecord(link: MachineLink, sessionId: string, requestId: string) {
+	try {
+		const pending = await within(
+			Promise.resolve().then(() => link.permissionsPending()),
+			APPROVAL_WAIT_MS
+		);
+		const ask = pending?.permissions?.find(
+			(p) => p.sessionId === sessionId && p.request.id === requestId
+		);
+		return ask && recordableCommand(ask.request);
+	} catch {
+		return undefined;
+	}
+}
+
+/**
  * The card's own three buttons, unmediated: "once" and "always" both answer through the same call
  * the agent's tool is waiting on, and only differ in whether the grant outlives this one call
  * (`permission.reply`, spec §8). There is no fourth option to invent here: the machine owns the
@@ -90,6 +112,8 @@ export async function replyPermission(
 	// card: nothing is stored for it.
 	let decision = body.decision;
 	let minted = false;
+	// A relay card is never remembered as an approved command.
+	let relayed = !!body.ticket;
 	if (decision !== "reject") {
 		// A ticket on this very ask (same computer, id AND session) binds the answer to the card the
 		// user saw: no ticket hash, a stale one or a tombstone is refused and nothing is forwarded, so
@@ -97,6 +121,7 @@ export async function replyPermission(
 		// session's ask of the same id never touches this ticket.
 		const held = await findTicket(deviceId, requestId);
 		if (held && held.callerSessionId === targetSessionId) {
+			relayed = true;
 			if (held.state === "spoiled" || (held.state === "asked" && held.hash !== body.ticket)) {
 				refuse(
 					409,
@@ -118,6 +143,10 @@ export async function replyPermission(
 			)) !== null;
 		if (minted) decision = "once";
 	}
+	const command =
+		decision === "reject" || minted || relayed
+			? undefined
+			: await commandToRecord(link, targetSessionId, requestId);
 	let replied;
 	try {
 		replied = await callOp(() =>
@@ -144,6 +173,17 @@ export async function replyPermission(
 	}
 	if (minted && (replied as { alreadyResolved?: boolean } | undefined)?.alreadyResolved) {
 		await revokeTicket(deviceId, requestId);
+	}
+	if (
+		command &&
+		decision !== "reject" &&
+		!(replied as { alreadyResolved?: boolean } | undefined)?.alreadyResolved
+	) {
+		await recordApproval(
+			{ userId: owner._id, deviceId, sessionId: targetSessionId, requestId },
+			command,
+			decision
+		);
 	}
 	// The machine answers "already resolved" for an ask something else answered first: not an
 	// error, and the card says so.

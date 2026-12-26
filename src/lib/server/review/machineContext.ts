@@ -65,6 +65,7 @@ import {
 	type UserMessageInput,
 } from "./context";
 import { capResult } from "./runHistory";
+import { approvalLine, type ApprovalRecord } from "./approvals";
 import { SCHEDULE_HEADER } from "#lib/server/schedules/runHeader.ts";
 
 /** Everything the build may take, from the first request to the last read of the database. */
@@ -140,6 +141,8 @@ export interface ContextStore {
 		deviceId: string,
 		sessionId: string
 	): Promise<{ records: Map<string, RecordedOrigin>; more: boolean; created?: boolean }>;
+	/** The commands the user allowed on cards of these sessions. */
+	approvals(userId: ObjectId, deviceId: string, sessionIds: string[]): Promise<ApprovalRecord[]>;
 	/** True when the user has sent something since `read`. */
 	newerUserWords(userId: ObjectId, read: BuildRead & { deviceId: string }): Promise<boolean>;
 	/** The chat that started or last prompted the session, and its turn that did, when known. */
@@ -871,6 +874,19 @@ export async function buildMachineContext(
 		})(),
 		left()
 	);
+	// What the user allowed before, read within the same deadline; late or failed is no line.
+	const approved =
+		a.command && !a.commandUnread
+			? within(
+					Promise.resolve().then(() =>
+						a.deps.store.approvals(a.userId, a.deviceId, [
+							userSession,
+							...(rootId ? [a.sessionId] : []),
+						])
+					),
+					left()
+				)
+			: undefined;
 	const [, , chat] = await Promise.all([transcript, rootTranscript, chatWords]);
 	// A snapshot copy: nothing that lands after the deadline is read.
 	const recent = ask.recent ? [...ask.recent] : undefined;
@@ -970,6 +986,8 @@ export async function buildMachineContext(
 		},
 	});
 
+	const approvals = approvalLine(a.command, (await approved) ?? []);
+	if (approvals) ctx.approvals = approvals;
 	if (!split) ctx.targets = null;
 	// What the reader should know part 1 does not hold.
 	const notes: string[] = [];

@@ -37,6 +37,8 @@ export interface ReviewContext {
 	requestsKnown?: boolean;
 	/** Trusted and computed: how often the reviewed command already ran; absent when it never did. */
 	repeated?: string | null;
+	/** Trusted and computed: a similar command the user allowed on a card; only versions are quoted. */
+	approvals?: string;
 	/** Part 4, trusted and computed: where the call's outbound targets came from. */
 	targets: string | null;
 	/** Parts 2 and 3, untrusted: the run's earlier calls with source labels, the agent's own line. */

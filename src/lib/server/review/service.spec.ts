@@ -910,6 +910,7 @@ describe("the session's context for the reviewer (ADR 0156)", () => {
 				records: new Map([["c1", { origin: "typed" as const }]]),
 				more: false,
 			})),
+			approvals: vi.fn(async () => []),
 			newerUserWords: vi.fn(async () => false),
 			chatOf: async () => null,
 			branchMessages: async () => [],

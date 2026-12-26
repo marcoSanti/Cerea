@@ -77,6 +77,7 @@ import type { ProjectMemory } from "#lib/types/ProjectMemory.ts";
 import type { CodeSessionConnectorsRow } from "#lib/types/CodeSessionConnectors.ts";
 import type { CodeReviewMarkRow } from "#lib/types/CodeReviewMark.ts";
 import type { CodeMessageOriginRow } from "#lib/types/CodeMessageOrigin.ts";
+import type { CodeApprovalRow } from "#lib/types/CodeApproval.ts";
 import type { AgentSessionChat, ChatWake } from "#lib/types/AgentWake.ts";
 import type {
 	FileScopeUsage,
@@ -407,6 +408,9 @@ export class Database {
 		// Which kind of sender wrote each prompt sent to a coding-agent session, by `clientMessageId`;
 		// never the text (ADR 0156, server/code/messageOrigins.ts).
 		const codeMessageOrigins = db.collection<CodeMessageOriginRow>("codeMessageOrigins");
+		// The commands a user allowed on a session's cards, for its reviewer (ADR 0156,
+		// server/code/approvalRecords.ts).
+		const codeApprovals = db.collection<CodeApprovalRow>("codeApprovals");
 		// Scheduled actions (`server/schedules/`): the timetable a person set, and
 		// one row per occurrence considered — fired or not — which is the record.
 		const schedules = db.collection<Schedule>("schedules");
@@ -502,6 +506,7 @@ export class Database {
 			codeRunTokens,
 			codeReviewMarks,
 			codeMessageOrigins,
+			codeApprovals,
 			schedules,
 			scheduleRuns,
 			scheduleCounts,
@@ -583,6 +588,7 @@ export class Database {
 			codeRunTokens,
 			codeReviewMarks,
 			codeMessageOrigins,
+			codeApprovals,
 			agentReviewLog,
 			agentReviewUserSettings,
 			schedules,
@@ -1486,6 +1492,12 @@ export class Database {
 		codeMessageOrigins
 			.createIndex({ at: 1 }, { expireAfterSeconds: 90 * 24 * 60 * 60 })
 			.catch((e) => logger.error(e, "Error creating TTL index for codeMessageOrigins"));
+		codeApprovals
+			.createIndex({ userId: 1, deviceId: 1, sessionId: 1, requestId: 1 }, { unique: true })
+			.catch((e) => logger.error(e, "Error creating index for codeApprovals"));
+		codeApprovals
+			.createIndex({ at: 1 }, { expireAfterSeconds: 90 * 24 * 60 * 60 })
+			.catch((e) => logger.error(e, "Error creating TTL index for codeApprovals"));
 		codeAudit
 			.createIndex({ userId: 1, at: -1 })
 			.catch((e) => logger.error(e, "Error creating index for codeAudit by userId"));

@@ -164,6 +164,7 @@ function store(
 				created: !!s.created,
 			};
 		},
+		approvals: async () => [],
 		newerUserWords: async () => false,
 		chatOf: async () =>
 			s.chat
@@ -1777,4 +1778,39 @@ describe("a command that already ran, however long ago", () => {
 		expect(ctx?.userWords).toContain("[2 picture(s), not shown]");
 		expect(ctx?.requestsKnown).toBe(false);
 	});
+});
+
+describe("what the user allowed before", () => {
+	const allowed = (command: string) => ({
+		command,
+		decision: "once" as const,
+		at: new Date(Date.UTC(2026, 11, 25)),
+	});
+
+	it("is read for the session and its root, and said in one line", async () => {
+		const s = store();
+		s.approvals = vi.fn(async () => [allowed("make v1.2.3")]);
+		const ctx = await run(machine([userMsg("u1", "go")]), s, { command: "make v1.2.4" });
+		expect(ctx?.approvals).toContain("v1.2.3 is now v1.2.4");
+		expect(s.approvals).toHaveBeenCalledWith(user, expect.any(String), [expect.any(String)]);
+	});
+
+	it("is left out when the read fails or is late, and never changes requestsKnown", async () => {
+		const s = store();
+		typedIn(s, "u1", "go");
+		const m = machine([userMsg("u1", "go")]);
+		const without = await run(m, s, { command: "make" });
+		s.approvals = async () => {
+			throw new Error("down");
+		};
+		const failed = await run(m, s, { command: "make" });
+		expect(failed?.approvals).toBeUndefined();
+		s.approvals = () => new Promise(() => undefined);
+		const late = await run(m, s, { command: "make" });
+		expect(late?.approvals).toBeUndefined();
+		s.approvals = async () => [allowed("make")];
+		const said = await run(m, s, { command: "make" });
+		expect(said?.approvals).toContain("this same command");
+		expect(said?.requestsKnown).toBe(without?.requestsKnown);
+	}, 20_000);
 });

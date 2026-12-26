@@ -214,6 +214,7 @@ export function inputText(f: AskFields, context?: ReviewContext): string {
 		trusted =
 			`Computed from the server's own records (reliable):\n${scrub(context.targets ?? MISSING.targets)}\n\n` +
 			(context.repeated ? `${context.repeated}\n\n` : "") +
+			(context.approvals ? `${context.approvals}\n\n` : "") +
 			`${
 				context.userWords
 					? `What the user asked, in their own words (typed by them; newest last):\n${scrub(context.userWords)}`

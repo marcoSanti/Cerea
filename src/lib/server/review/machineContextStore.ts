@@ -11,6 +11,7 @@ import {
 	lastChatOf,
 	sessionOrigins,
 } from "#lib/server/code/messageOrigins.ts";
+import { sessionApprovals } from "#lib/server/code/approvalRecords.ts";
 import { ownerFilterValue } from "#lib/server/identity/personKey.ts";
 import { buildSubtree } from "#lib/utils/tree/buildSubtree.ts";
 import type { Message } from "#lib/types/Message.ts";
@@ -96,6 +97,7 @@ export async function branchMessagesOf(
 
 export const realContextStore: ContextStore = {
 	records: sessionOrigins,
+	approvals: sessionApprovals,
 	newerUserWords: async (userId, { deviceId, sessionIds, records, waiting, chat }) => {
 		if (await hasUserRecordBesides(userId, deviceId, sessionIds, records)) return true;
 		// A waiting prompt the request showed was taken back since.

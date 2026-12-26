@@ -145,6 +145,7 @@ export const PERSON_KEY_PLAN: Record<string, RekeyTarget[] | string> = {
 	codeReviewMarks: [target("codeReviewMarks", "userId", "keep-target")],
 	codeRunTokens: [target("codeRunTokens", "userId")],
 	codeMessageOrigins: [target("codeMessageOrigins", "userId", "keep-target")],
+	codeApprovals: [target("codeApprovals", "userId", "keep-target")],
 	mcpTokens: [target("mcpTokens", "userId", "keep-target")],
 	codeDevices: [target("codeDevices", "userId", "keep-target")],
 	cloudEnvironments: [target("cloudEnvironments", "userId", "renumber-slot")],

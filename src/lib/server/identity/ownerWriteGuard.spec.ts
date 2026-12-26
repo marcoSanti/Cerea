@@ -34,6 +34,7 @@ const review = await import("#lib/server/agentReview.ts");
 const marks = await import("#lib/server/code/reviewMarks.ts");
 const pairing = await import("#lib/server/code/appPairing.ts");
 const origins = await import("#lib/server/code/messageOrigins.ts");
+const approvals = await import("#lib/server/code/approvalRecords.ts");
 const chatWake = await import("#lib/server/code/chatWake.ts");
 const files = await import("#lib/server/transfer/fileRegistry.ts");
 const toolRuns = await import("#lib/server/tools/runs.ts");
@@ -116,6 +117,7 @@ async function drive(userId: ObjectId) {
 	} as never);
 	await pairing.mintAppPairing(userId, "machine-0001");
 	await origins.recordPromptOrigin({ userId, deviceId, sessionId }, "m1", { origin: "typed" });
+	await approvals.recordApproval({ userId, deviceId, sessionId, requestId: "r1" }, "make", "once");
 	await chatWake.rememberChat(userId, {
 		deviceId,
 		sessionId,
@@ -182,6 +184,7 @@ describe("with the re-key on", () => {
 			"agentSessionChats.userId",
 			"backgroundTasks.userId",
 			"codeAppPairings.userId",
+			"codeApprovals.userId",
 			"codeAudit.userId",
 			"codeMessageOrigins.userId",
 			"codeRelayEvents.userId",
