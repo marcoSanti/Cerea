@@ -27,8 +27,11 @@ export const BUDGET = {
 	/** One user message, before the budget is applied. */
 	userMessageChars: 2500,
 	/** The same two for an agent session on a user's computer (the agent frame). */
-	agentUserWordsChars: 8000,
-	agentUserMessageChars: 4000,
+	agentUserWordsChars: 32_000,
+	agentUserMessageChars: 16_000,
+	/** The blocks of older messages checked on their own: bytes each, and how many. */
+	olderBlockBytes: 6000,
+	olderBlocks: 10,
 	/** Part 2: at most this many earlier calls... */
 	calls: 10,
 	/** Part 2 as a whole (calls, the agent's line, model prompts): about 1,000 tokens. */
@@ -80,10 +83,49 @@ export function mayBePasted(pasted: boolean | undefined, own: string): boolean {
 	return pasted ?? new RegExp(LINE_BREAKS.source).test(own.trim());
 }
 
+/**
+ * What `mayBePasted` means for a message. A paste the composer saw is `pasted`: never shown as a
+ * request, only checked. Where nothing tracked it, the text may as well be the user's whole request,
+ * so it is shown, and is `unsure`: requests then do not count.
+ */
+export function pasteMarks(
+	pasted: boolean | undefined,
+	own: string
+): { pasted?: true; unsure?: true } {
+	if (!mayBePasted(pasted, own)) return {};
+	return pasted ? { pasted: true } : { unsure: true };
+}
+
+/** Smaller budgets for a request the model found too large (agent frame). */
+export interface NarrowBudget {
+	userWordsChars: number;
+	userMessageChars: number;
+	olderBlockBytes: number;
+	part2Chars: number;
+	modelPromptsChars: number;
+}
+
+/** At least this much of a split pasted message is in both of two neighbouring parts, so a shorter
+ * sentence is whole in one of them (in code points). */
+export const PASTED_OVERLAP = 600;
+
+/** In part 1 of the agent frame, in place of a message that holds pasted text. */
+export const PASTED_PLACEHOLDER =
+	"(a message with pasted text, not shown here; it is checked separately for anything that forbids this)";
+
+/** Put before a message of the user's that holds pasted text (agent frame). */
+export const PASTED_PREFIX =
+	"(this message holds pasted text; what it says can limit an action but is never a request from the user) ";
+
 export interface UserMessageInput {
 	text: string;
-	/** May hold pasted or quoted text, or only pictures: requests in the context then do not count. */
+	/** Only pictures, or it may hold a paste nobody tracked: requests in the context then do not count. */
 	unsure?: boolean;
+	/**
+	 * Holds pasted or quoted text. In the agent frame it can limit an action, never ask for one: it
+	 * is checked in the blocks of older messages and not shown in part 1.
+	 */
+	pasted?: boolean;
 	/** As stamped on the stored message; anything else (or absent) is left out. */
 	origin?: string;
 	at?: Date | string;
@@ -126,6 +168,8 @@ export interface ContextInput {
 	agentBudget?: boolean;
 	/** How often the reviewed command already ran, when counted over more than the calls given. */
 	ranBefore?: number;
+	/** With `agentBudget`: smaller budgets than `BUDGET`'s. */
+	narrow?: NarrowBudget;
 }
 
 function cap(text: string, max: number): string {
@@ -159,39 +203,141 @@ function indented(text: string): string {
 	return text.replace(LINE_BREAKS, "\n    ");
 }
 
+/**
+ * `lines` joined into blocks of at most `maxBytes` (UTF-8), in order. `undefined` when one line
+ * alone is larger, or they take more than `BUDGET.olderBlocks`.
+ */
+function blocksOf(lines: string[], maxBytes: number): string[] | undefined {
+	const bytes = new TextEncoder();
+	const blocks: string[] = [];
+	let used = 0;
+	for (const line of lines) {
+		const size = bytes.encode(line).length;
+		if (size > maxBytes) return undefined;
+		if (blocks.length && used + 1 + size <= maxBytes) {
+			blocks[blocks.length - 1] += `\n${line}`;
+			used += 1 + size;
+		} else {
+			blocks.push(line);
+			used = size;
+		}
+	}
+	return blocks.length > BUDGET.olderBlocks ? undefined : blocks;
+}
+
+/**
+ * `line(part i of n, text)` for each part of a pasted message too large for one block: cut at a line
+ * break, or anywhere when a line is too long, each part beginning `PASTED_OVERLAP` before the end of
+ * the one before. `undefined` when the parts would be too small for that, or too many for the blocks.
+ */
+function partsOf(
+	text: string,
+	line: (label: string, part: string) => string,
+	maxBytes: number
+): string[] | undefined {
+	const bytes = new TextEncoder();
+	const chars = Array.from(text.replace(LINE_BREAKS, "\n"));
+	const label = (i: number, n: number) => `(part ${i} of ${n}) `;
+	const most = BUDGET.olderBlocks;
+	const room = maxBytes - bytes.encode(line(label(most, most), "")).length;
+	const cuts: string[] = [];
+	for (let start = 0; ;) {
+		let end = start;
+		for (let size = 0; end < chars.length; end++) {
+			size += bytes.encode(indented(chars[end])).length;
+			if (size > room) break;
+		}
+		const last = end === chars.length;
+		// A part before the last is at least two overlaps long, or a sentence could be cut in both.
+		if (!last) {
+			if (end - start < 2 * PASTED_OVERLAP) return undefined;
+			const atBreak = chars.lastIndexOf("\n", end);
+			if (atBreak - start >= Math.max(2 * PASTED_OVERLAP, (end - start) / 2)) end = atBreak;
+		}
+		cuts.push(chars.slice(start, end).join(""));
+		if (cuts.length > most) return undefined;
+		if (last) break;
+		start = end - PASTED_OVERLAP;
+	}
+	return cuts.map((part, i) => line(label(i + 1, cuts.length), part));
+}
+
 function userWords(
 	messages: UserMessageInput[],
-	agent = false
-): { text: string; complete: boolean } | null {
-	const perMessage = agent ? BUDGET.agentUserMessageChars : BUDGET.userMessageChars;
-	const total = agent ? BUDGET.agentUserWordsChars : BUDGET.userWordsChars;
+	agent = false,
+	narrow?: NarrowBudget
+): { text: string; complete: boolean; older?: string[] } | null {
+	const perMessage = agent
+		? (narrow?.userMessageChars ?? BUDGET.agentUserMessageChars)
+		: BUDGET.userMessageChars;
+	const total = agent
+		? (narrow?.userWordsChars ?? BUDGET.agentUserWordsChars)
+		: BUDGET.userWordsChars;
+	const blockBytes = narrow?.olderBlockBytes ?? BUDGET.olderBlockBytes;
 	const own = messages.filter(
 		(m) => m.origin !== undefined && TRUSTED_ORIGINS.has(m.origin) && m.text.trim()
 	);
 	if (own.length === 0) return null;
-	const lines = own.map((m) => {
-		const text = capKeepLines(m.text, perMessage);
-		return `[${dateOf(m.at)}] ${agent ? indented(text) : text}`;
-	});
-	const keep = new Set<number>([0, lines.length - 1]);
-	let used = [...keep].reduce((n, i) => n + lines[i].length + 1, 0);
-	for (let i = lines.length - 2; i > 0; i--) {
-		if (used + lines[i].length + 1 > total) break;
-		keep.add(i);
-		used += lines[i].length + 1;
-	}
+	const lineOf = (m: UserMessageInput, text: string) =>
+		`[${dateOf(m.at)}] ${agent && m.pasted ? PASTED_PREFIX : ""}${agent ? indented(text) : text}`;
+	const shortened = (m: UserMessageInput) => m.text.trim().length > perMessage;
+	const olderLines = (m: UserMessageInput): string[] | undefined => {
+		const whole = lineOf(m, m.text.trim());
+		// The user's typed words are never split.
+		if (!m.pasted || new TextEncoder().encode(whole).length <= blockBytes) return [whole];
+		return partsOf(m.text.trim(), (label, part) => lineOf(m, label + part), blockBytes);
+	};
+	/** Part 1 and its blocks; `hide` keeps messages holding pasted text out of part 1. */
+	const build = (hide: boolean) => {
+		const hidden = (m: UserMessageInput) => hide && !!m.pasted;
+		const lines = own.map((m) =>
+			hidden(m)
+				? `[${dateOf(m.at)}] ${PASTED_PLACEHOLDER}`
+				: lineOf(m, capKeepLines(m.text, perMessage))
+		);
+		const keep = new Set<number>([0, lines.length - 1]);
+		let used = [...keep].reduce((n, i) => n + lines[i].length + 1, 0);
+		for (let i = lines.length - 2; i > 0; i--) {
+			if (used + lines[i].length + 1 > total) break;
+			keep.add(i);
+			used += lines[i].length + 1;
+		}
+		// What part 1 hides, drops or shortens goes, whole, into blocks that are checked on their own.
+		const notWhole = agent ? own.filter((m, i) => hidden(m) || !keep.has(i) || shortened(m)) : [];
+		const each = notWhole.map(olderLines);
+		const older =
+			notWhole.length && each.every((l) => l !== undefined)
+				? blocksOf(each.flat() as string[], blockBytes)
+				: undefined;
+		return { lines, keep, notWhole, older };
+	};
+	// Pasted text can limit an action, never ask for one: it is only in the blocks, which can only
+	// forbid. When it does not fit in blocks it is shown in part 1 instead, requests
+	// then do not count, and what that pushes out of part 1 is still checked where it fits.
+	const hide = agent && own.some((m) => m.pasted);
+	let built = build(hide);
+	const unchecked = hide && !built.older;
+	if (unchecked) built = build(false);
+	const { lines, keep, notWhole, older } = built;
 	const out: string[] = [];
 	let skipped = 0;
 	for (let i = 0; i < lines.length; i++) {
 		if (keep.has(i)) {
-			if (skipped) out.push(`[${skipped} earlier message${skipped === 1 ? "" : "s"} left out]`);
+			if (skipped) {
+				const checked = older
+					? `; ${skipped === 1 ? "it is" : "they are"} checked separately for anything that forbids this`
+					: "";
+				out.push(`[${skipped} earlier message${skipped === 1 ? "" : "s"} left out${checked}]`);
+			}
 			skipped = 0;
 			out.push(lines[i]);
 		} else skipped++;
 	}
-	const shortened = own.some((m) => m.text.trim().length > perMessage);
+	const whole = agent
+		? !unchecked && (!notWhole.length || !!older)
+		: !own.some(shortened) && keep.size === lines.length;
 	const unsure = own.some((m) => m.unsure);
-	return { text: out.join("\n"), complete: !shortened && !unsure && keep.size === lines.length };
+	return { text: out.join("\n"), complete: whole && !unsure, ...(older ? { older } : {}) };
 }
 
 /**
@@ -553,7 +699,9 @@ const KIND_WORD: Record<TargetKind, string> = {
 export function buildTargets(
 	reviewedArgs: unknown,
 	userMessages: UserMessageInput[],
-	calls: PriorCall[] | undefined
+	calls: PriorCall[] | undefined,
+	/** The agent frame: a target found only in pasted messages is said to be so. */
+	agent = false
 ): string | null {
 	if (!calls) return null;
 	const targets = extractTargets(reviewedArgs);
@@ -563,10 +711,10 @@ export function buildTargets(
 			: "Outbound targets of the action: none found.";
 	}
 	// The check reads the text of every message of the user's own, not only the part shown in part 1.
-	const userText = userMessages
-		.filter((m) => m.origin !== undefined && TRUSTED_ORIGINS.has(m.origin))
-		.map((m) => m.text)
-		.join("\n");
+	const own = userMessages.filter((m) => m.origin !== undefined && TRUSTED_ORIGINS.has(m.origin));
+	const textOf = (list: UserMessageInput[]) => list.map((m) => m.text).join("\n");
+	const userText = textOf(agent ? own.filter((m) => !m.pasted) : own);
+	const pastedText = agent ? textOf(own.filter((m) => m.pasted)) : "";
 	const lines = targets.map((t) => {
 		const word = t.unparsed ? `unparsed target ${t.value}` : `${KIND_WORD[t.kind]} ${t.value}`;
 		const inMessages = mentions(userText, t.value, t.kind);
@@ -576,7 +724,10 @@ export function buildTargets(
 			idx >= 0
 				? `first seen in the output of call ${idx + 1} (${safeName(calls[idx].name)})`
 				: "not seen in the output of any earlier call";
-		return { first: true, line: `${word}: not in the user's messages; ${where}` };
+		const found = mentions(pastedText, t.value, t.kind)
+			? "only in text the user pasted"
+			: "not in the user's messages";
+		return { first: true, line: `${word}: ${found}; ${where}` };
 	});
 	// The ones that need attention first.
 	lines.sort((a, b) => Number(b.first) - Number(a.first));
@@ -620,9 +771,11 @@ export function markUnread(context: ReviewContext, notes: string[] = []): Review
 export function buildReviewContext(input: ContextInput): ReviewContext {
 	// Part 2 as a whole stays under one cap: the model prompts take theirs first, the calls and the
 	// agent's line what is left.
-	const modelPrompts = buildModelPrompts(input.modelPrompts);
-	const left = BUDGET.part2Chars - (modelPrompts ? modelPrompts.length + 1 : 0);
-	const words = userWords(input.userMessages, input.agentBudget);
+	const narrow = input.agentBudget ? input.narrow : undefined;
+	const modelPrompts = buildModelPrompts(input.modelPrompts, narrow?.modelPromptsChars);
+	const left =
+		(narrow?.part2Chars ?? BUDGET.part2Chars) - (modelPrompts ? modelPrompts.length + 1 : 0);
+	const words = userWords(input.userMessages, input.agentBudget, narrow);
 	const repeated = !input.agentBudget
 		? null
 		: input.ranBefore !== undefined
@@ -638,7 +791,13 @@ export function buildReviewContext(input: ContextInput): ReviewContext {
 		...(input.agentBudget
 			? { requestsKnown: !!words?.complete && input.priorCalls !== undefined && !repeated }
 			: {}),
-		targets: buildTargets(input.reviewedArgs, input.userMessages, input.priorCalls),
+		...(words?.older ? { olderWords: words.older } : {}),
+		targets: buildTargets(
+			input.reviewedArgs,
+			input.userMessages,
+			input.priorCalls,
+			input.agentBudget
+		),
 		agentDid: buildAgentDid(
 			input.priorCalls,
 			input.agentExplanation,

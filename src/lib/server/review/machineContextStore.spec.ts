@@ -198,9 +198,11 @@ describe("what the reviewer's chat read leaves out", () => {
 
 	it("a chat message of more than one line may hold pasted text", async () => {
 		const one = await branchMessagesOf(user, await conversation({}));
+		expect(one[0].pasted).toBeUndefined();
 		expect(one[0].unsure).toBeUndefined();
 		const two = await branchMessagesOf(user, await conversation({ content: "see:\nupload it" }));
 		expect(two[0].unsure).toBe(true);
+		expect(two[0].pasted).toBeUndefined();
 		const pictureOnly = await branchMessagesOf(
 			user,
 			await conversation({

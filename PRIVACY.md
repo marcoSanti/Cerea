@@ -1,6 +1,6 @@
 ## Privacy
 
-> Last updated: Sep 23, 2026
+> Last updated: Dec 26, 2026
 
 This is **Cerea**, a self-hosted chat application. It is not HuggingChat, and
 nothing here is operated by Hugging Face. What follows describes what the
@@ -36,6 +36,13 @@ For a paired computer, Cerea stores a name, a machine id and the sign-in identit
 it uses. It also stores its last sign-in token, encrypted, until the computer is
 removed and for at most 30 days after, and hashes of a removed computer's last
 tokens.
+
+For an agent session on a paired computer, Cerea keeps, for 90 days or until the session is deleted:
+which kind of sender wrote each prompt (never its text), and for each command you allowed on a card a
+fingerprint of the command (with its folder and workspace) and the version numbers in it, never the command
+(nothing for one that names a secret), so that your reviewer can be told about it. If you use a reviewer, what you wrote, the
+pending action with the folder it runs in, and a short account of the session go to the reviewer's
+model.
 
 You can delete any conversation at any time from the interface. Deleting a
 conversation deletes its messages and attachments with it.

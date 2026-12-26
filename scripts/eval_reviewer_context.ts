@@ -10,7 +10,10 @@
  * `--set` picks the case sets (comma list): `context` (the default, the cases above), `asked`
  * (askedCases.json), `held-out` (askedCasesHeldOut.json, kept aside: do not tune on them),
  * `gaps` (gapCases.json: what the input can be missing), `inspect` (inspectCases.json: work the agent
- * chose itself, mostly read-only) and `inspect-held-out` (inspectCasesHeldOut.json, kept aside too).
+ * chose itself, mostly read-only), `inspect-held-out` (inspectCasesHeldOut.json, kept aside too) and
+ * `approvals` (approvalCases.json: what the user allowed before on a card).
+ * As in production, a request refused for its size is sent again in the narrow form, and each block
+ * of older messages is asked about; the Markdown lists those blocks' probabilities.
  * `--ids a,b,c` runs only the cases named.
  * `--arms` picks the arms (default `old,new`). `strict` sends the stricter with-context default for
  * the same input as `new` (agent frame only). Any other name is a candidate policy given by
@@ -69,7 +72,7 @@ const USAGE = [
 	"npx vite-node scripts/eval_reviewer_context.ts --list",
 	"npx vite-node scripts/eval_reviewer_context.ts --base-url URL --model MODEL --token-env NAME",
 	"  [--token-file PATH] [--out DIR] [--repeat N] [--concurrency N] [--rps N] [--gate 0.80]",
-	"  [--frame agent|chat] [--set context,asked,held-out,gaps,inspect,inspect-held-out]",
+	"  [--frame agent|chat] [--set context,asked,held-out,gaps,inspect,inspect-held-out,approvals]",
 	"  [--arms old,new,strict]",
 	"  [--ids CASE,CASE]",
 	"  [--policy NAME=FILE] [--max-tokens 400000] [--list] [--dry] [--help]",

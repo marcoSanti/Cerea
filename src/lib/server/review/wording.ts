@@ -11,6 +11,8 @@ export const unavailableNote = () => "The reviewer couldn't be reached, so this 
 export const refusedNote = () => "The reviewer declined to judge this, so it comes to you";
 export const newWordsNote = () =>
 	"You may have written something while the reviewer judged, so this comes to you";
+export const olderLimitNote = () =>
+	"An earlier message of yours may rule this out, so this comes to you";
 export const cappedNote = () =>
 	"The reviewer has reached its hourly limit for this machine, so this comes to you";
 export const noAccessNote = () =>

@@ -9,6 +9,7 @@ import { codeAttachmentKey } from "#lib/server/codeAttachments.ts";
 import { logger } from "#lib/server/logger.ts";
 import { deleteSessionChats } from "#lib/server/code/panel/sessionChats.ts";
 import { deleteSessionOrigins } from "#lib/server/code/messageOrigins.ts";
+import { deleteSessionApprovals } from "#lib/server/code/approvalRecords.ts";
 import { deleteSessionReviewMarks } from "#lib/server/code/reviewMarks.ts";
 import { deleteSessionConnectors } from "#lib/server/code/sessionConnectors.ts";
 import {
@@ -107,6 +108,9 @@ export async function deleteCodeSession(
 	);
 	await deleteSessionOrigins(device.userId, deviceId, sessionId).catch((err) =>
 		logger.error({ err, sessionId }, "failed to delete a deleted session's prompt origins")
+	);
+	await deleteSessionApprovals(device.userId, deviceId, sessionId).catch((err) =>
+		logger.error({ err, sessionId }, "failed to delete a deleted session's approvals")
 	);
 	// goose gives a deleted session's id out again: the next one must inherit neither its chat nor
 	// its connectors.

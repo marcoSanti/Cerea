@@ -15,8 +15,8 @@ import {
 	normalizeChatToolAuto,
 	type ChatReviewDeps,
 } from "./chatTools";
-import { _resetHealth } from "./health";
-import { chatPredicateInstructions, inputText } from "./frame";
+import { _resetHealth, reviewerDegraded } from "./health";
+import { chatDecisionBody, chatPredicateInstructions, inputText } from "./frame";
 import { CHAT_DEFAULT_INSTRUCTIONS, TRAILER } from "./policyText";
 
 const cfg = normalizeChatToolAuto({
@@ -155,5 +155,48 @@ describe("a review late in a long run", () => {
 		const { d, call } = deps({ ok: true, probability: 0.99 });
 		await reviewer(d).review({ ...ASK, freshToken: async () => "fresh-token" });
 		expect(call).toHaveBeenCalledWith(expect.objectContaining({ token: "fresh-token" }));
+	});
+});
+
+describe("a call the model finds too large", () => {
+	const tooLarge = { ok: false, kind: "too-large", detail: "413" } as const;
+	const words = (chars: number) =>
+		Array.from({ length: 4 }, (_, i) => `[2026-12-0${i + 1}] ${"w".repeat(chars)}`).join("\n");
+	const context = {
+		userWords: words(600),
+		targets: null,
+		agentDid: `${"c".repeat(9000)} last call`,
+		modelPrompts: null,
+	};
+
+	it("is asked once more with less of the run, and all of the user's words", async () => {
+		const { d, call } = deps({ ok: true, probability: 0.99 });
+		call.mockResolvedValueOnce(tooLarge as never);
+		expect((await reviewer(d).review({ ...ASK, context })).allow).toBe(true);
+		expect(call).toHaveBeenCalledTimes(2);
+		const [, [second]] = call.mock.calls as unknown as Array<
+			[Parameters<ChatReviewDeps["call"]>[0]]
+		>;
+		const body = chatDecisionBody("judge", "", second.fields, second.context);
+		expect(new TextEncoder().encode(JSON.stringify(body)).length).toBeLessThanOrEqual(10_000);
+		expect(second.context?.agentDid?.length).toBe(1200);
+		expect(second.context?.agentDid).toContain("last call");
+		expect(second.context?.userWords).toBe(context.userWords);
+	});
+
+	it("is not asked again when only cutting the user's words would fit it", async () => {
+		const { d, call } = deps(tooLarge as never);
+		const long = { ...context, userWords: words(2400) };
+		expect((await reviewer(d).review({ ...ASK, context: long })).allow).toBe(false);
+		expect(call).toHaveBeenCalledTimes(1);
+	});
+
+	it("refused again, it comes to the user, and the route is not counted as failing", async () => {
+		const { d, call } = deps(tooLarge as never);
+		for (let i = 0; i < 4; i++) {
+			expect((await reviewer(d).review({ ...ASK, context })).allow).toBe(false);
+		}
+		expect(call).toHaveBeenCalledTimes(8);
+		expect(reviewerDegraded()).toBe(false);
 	});
 });
