@@ -36,7 +36,7 @@ import {
 import { hasBackgroundWork } from "#lib/utils/sessionWork.ts";
 import { userSignInFresh } from "#lib/server/code/stepUp.ts";
 import { isAppSessionId } from "#lib/server/appSignIn/sessionId.ts";
-import { forgetSession, rememberChat, wakesAvailable } from "#lib/server/code/chatWake.ts";
+import { forgetSession, oweEnd, rememberChat, wakesAvailable } from "#lib/server/code/chatWake.ts";
 import { isGatewayPreset } from "#lib/server/identity/gatewayLogin.ts";
 import { scheduleGrantUsable } from "#lib/server/schedules/grants.ts";
 import { MessageUpdateType, type MessageAgentSessionUpdate } from "#lib/types/MessageUpdate.ts";
@@ -726,6 +726,7 @@ async function sendToSession(
 		// The session keeps its own word: record what it is, never a change.
 		...(session.permissionMode ? { mode: session.permissionMode } : {}),
 	};
+	if (ctx.conversationId) await oweEnd(userId, deviceId, session.id, ctx.conversationId);
 	try {
 		await sendPrompt(link, session.id, prompt, {
 			userId,

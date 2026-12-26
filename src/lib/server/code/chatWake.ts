@@ -1,9 +1,13 @@
 /**
- * A chat picks up when a coding-agent session it started ends (ADR 0106, amendment 2026-12-12).
+ * A chat picks up when a coding-agent session ends (ADR 0106, amendment 2026-12-12): every time one
+ * it started ends, and once per message for one it only sent a message to. Only the last chat to
+ * prompt a session is picked up.
  *
  * **Remember.** `agent_start` and `agent_send` write `rememberChat`: which conversation started or
  * last prompted a session (`agentSessionChats`, owner-keyed). Only that chat is woken. The row also
- * keeps which conversation started it (`startedIn`), which is what the sidebar files it under.
+ * keeps which conversation started it (`startedIn`), which is what the sidebar files it under. For a
+ * chat that did not start the session, the row is marked `answered` once a wake has told of the end,
+ * and later ends wake nothing until that chat sends another message.
  *
  * **Hear the end.** The machine link tells `push/watch.ts` about every event; when a root session
  * goes from busy to idle with no ask open and no subagent at work, it calls `onAgentSessionEnded`
@@ -159,10 +163,11 @@ export async function rememberChat(
 			updatedAt: now,
 			...(appSession ? { appSession } : {}),
 		};
-		// A prompt puts the session back to work: a stop's mark goes with it.
+		// A prompt puts the session back to work: a stop's mark goes with it, and its end is owed anew.
 		const unheld = {
 			$unset: {
 				stopped: "" as const,
+				answered: "" as const,
 				...(appSession ? {} : { appSession: "" as const }),
 			},
 		};
@@ -228,6 +233,26 @@ export async function rememberChat(
 	} catch (err) {
 		// A wake that cannot be remembered must not fail the session the user asked for.
 		logger.warn({ err: String(err) }, "chat_wake_remember_failed");
+	}
+}
+
+/**
+ * This chat is about to send the session a message, so its next end is owed to the chat. Before the
+ * send: a turn can end, or the answer to the send be lost, before `rememberChat` runs.
+ */
+export async function oweEnd(
+	userId: OwnerKey,
+	deviceId: string,
+	sessionId: string,
+	conversationId: ObjectId
+): Promise<void> {
+	try {
+		await collections.agentSessionChats.updateMany(
+			{ userId: await ownerFilterValue(userId), deviceId, sessionId, conversationId },
+			{ $unset: { answered: "" } }
+		);
+	} catch (err) {
+		logger.warn({ err: String(err) }, "chat_wake_owe_failed");
 	}
 }
 
@@ -468,6 +493,15 @@ export async function onAgentSessionEnded(
 		stopped: { $ne: true },
 	});
 	if (!remembered) return false;
+	// A chat that did not start the session is told once per message. A row with no `startedIn` is
+	// from before the field.
+	if (
+		remembered.answered &&
+		remembered.startedIn !== undefined &&
+		!remembered.startedIn?.equals(remembered.conversationId)
+	) {
+		return false;
+	}
 	const conversation = await collections.conversations.findOne(
 		{ _id: remembered.conversationId, userId: await ownerFilterValue(userId) },
 		{ projection: { _id: 1 } }
@@ -485,6 +519,7 @@ export async function onAgentSessionEnded(
 				machine: remembered.machine,
 				workspace: remembered.workspace,
 				outcome,
+				promptedAt: remembered.updatedAt,
 				...(remembered.appSession ? { appSession: remembered.appSession } : {}),
 			},
 		],
@@ -832,6 +867,31 @@ async function stillEndedTasks(userId: OwnerKey, tasks: WakeTask[]): Promise<Wak
 	return kept;
 }
 
+/**
+ * The chat has been told of these sessions' ends: one it did not start wakes it no more until it
+ * sends another message. A message sent after the end being told stays unanswered.
+ */
+async function markAnswered(row: ChatWake, sessions: WakeSession[], now: Date): Promise<void> {
+	if (sessions.length === 0) return;
+	try {
+		// `updatedAt` is left alone: the row's expiry counts from the last prompt.
+		await collections.agentSessionChats.updateMany(
+			{
+				userId: await ownerFilterValue(row.userId),
+				conversationId: row.conversationId,
+				$or: sessions.map(({ deviceId, sessionId, promptedAt }) => ({
+					deviceId,
+					sessionId,
+					updatedAt: { $lte: promptedAt ?? now },
+				})),
+			},
+			{ $set: { answered: true } }
+		);
+	} catch (err) {
+		logger.warn({ err: String(err) }, "chat_wake_answered_failed");
+	}
+}
+
 /** Those of no app, and those whose app is still signed in. */
 async function stillSignedIn<T extends { appSession?: string }>(
 	userId: ObjectId,
@@ -890,6 +950,7 @@ async function processWake(row: ChatWake, now: Date, owner: string): Promise<voi
 	if (sessions.length === 0 && tasks.length === 0) {
 		await markUnread(conversationId);
 		await pushEnded(userId, conversationId, endedSessions, endedTasks);
+		await markAnswered(row, endedSessions, now);
 		return finish(row, "no-access");
 	}
 
@@ -908,6 +969,7 @@ async function processWake(row: ChatWake, now: Date, owner: string): Promise<voi
 		await markUnread(conversationId);
 		if (sessions.length > 0) await appendCards(conversationId, sessions, "paused");
 		await pushEnded(userId, conversationId, sessions, tasks);
+		await markAnswered(row, sessions, now);
 		return finish(row, "capped");
 	}
 
@@ -921,6 +983,7 @@ async function processWake(row: ChatWake, now: Date, owner: string): Promise<voi
 			await appendCards(conversationId, sessions, "needs-access");
 		}
 		await pushEnded(userId, conversationId, sessions, tasks);
+		await markAnswered(row, sessions, now);
 		return finish(row, access.reason === "error" ? "failed" : "no-access");
 	}
 
@@ -932,6 +995,7 @@ async function processWake(row: ChatWake, now: Date, owner: string): Promise<voi
 		{ _id: row._id },
 		{ $set: { ranAt: now, sessions, tasks } }
 	);
+	await markAnswered(row, sessions, now);
 	// The lease is kept while the turn runs.
 	const stopBeating = keepAlive(Math.floor(wakeConfig.leaseMs / 3), () =>
 		lease.renew(collections.chatWakes, WAKE, { _id: row._id }, { owner, ttlMs: wakeConfig.leaseMs })
