@@ -5,7 +5,7 @@
  * | key                        | meaning                                                              |
  * |----------------------------|----------------------------------------------------------------------|
  * | CLOUD_ENVIRONMENTS         | the operator's switch: off (default), local or remote; with CLOUD_MANAGER_URL and _TOKEN (sandbox/cloudConfig.ts) |
- * | SANDBOX_MACHINES_PER_USER  | environments one user may have (default 3); the manager enforces it too |
+ * | SANDBOX_MACHINES_PER_USER  | environments one user may have (default 3), until the manager says its own |
  * | CLOUD_ENVIRONMENTS_ENABLED | the administrator's switch, saved in the chat's config: `false` turns it off |
  * | CLOUD_ENV_CEREA_URL        | Cerea's address as the container reaches it (default PUBLIC_ORIGIN)    |
  * | CLOUD_ENV_GATEWAY_URL      | the gateway's address as the container reaches it                      |
@@ -61,7 +61,11 @@ export function cloudGatewayUrl(): string {
 	return /\/v1$/.test(raw) ? raw : `${raw}/v1`;
 }
 
-/** Environments one user may have: `SANDBOX_MACHINES_PER_USER`, default 3, a whole number from 1. */
+/**
+ * Environments one user may have by the chat's own settings: `SANDBOX_MACHINES_PER_USER`, default 3,
+ * a whole number from 1. The manager has its own, and its answer counts: `cloudEnvironmentLimit()`
+ * (`environments.ts`) asks it and uses this only when it does not say.
+ */
 export function cloudEnvironmentsPerUser(): number {
 	const n = Number((appConfig.SANDBOX_MACHINES_PER_USER ?? "").trim());
 	return Number.isInteger(n) && n >= 1 ? n : 3;

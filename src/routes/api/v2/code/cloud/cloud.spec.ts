@@ -28,6 +28,8 @@ const state = vi.hoisted(() => ({
 		enforcePerUser: false,
 		/** The manager's own per-user limit, which can differ from Cerea's setting (the operator set them apart). */
 		limit: 3,
+		/** Whether it says so (`/v1/limits`): a manager older than that has no such field, or refuses the call. */
+		saysLimit: "no" as "yes" | "no" | "refused" | "down",
 		calls: [] as { method: string; path: string; owner: string | null; body: unknown }[],
 		runsc: true,
 		failCreate: false,
@@ -153,6 +155,15 @@ function stubManager() {
 					runsc_registered: state.manager.runsc,
 					ready: !["not_ready", "adopting"].includes(state.manager.failDelete ?? ""),
 				},
+			});
+		}
+		if (url.pathname === "/v1/limits") {
+			if (state.manager.saysLimit === "down") return json(502, {});
+			if (state.manager.saysLimit === "refused")
+				return json(403, { error: { code: "exec_disabled", message: "x" } });
+			return json(200, {
+				cpus: 1,
+				...(state.manager.saysLimit === "yes" ? { machinesPerOwner: state.manager.limit } : {}),
 			});
 		}
 		if (!owner) return json(400, { error: { code: "owner_required" } });
@@ -327,6 +338,7 @@ beforeEach(() => {
 	state.perUser = 3;
 	state.manager.enforcePerUser = false;
 	state.manager.limit = 3;
+	state.manager.saysLimit = "no";
 	state.adminSwitch = undefined;
 	state.grant = true;
 	state.accessToken = "idp-access-token-1";
@@ -429,6 +441,54 @@ describe("the signed-in API: owner scoping", () => {
 		state.perUser = 1;
 		expect((await a.list()).data).toMatchObject({ limit: 1, used: 2 });
 		expect((await a.create()).data.error.code).toBe("limit");
+	});
+
+	it("shows and applies the manager's limit over the chat's own setting, whichever is lower", async () => {
+		state.perUser = 3;
+		state.manager.limit = 1;
+		state.manager.saysLimit = "yes";
+		state.manager.enforcePerUser = true;
+		const a = mine(await person());
+		expect((await a.availability()).data).toMatchObject({ limit: 1, used: 0 });
+		expect((await a.list()).data).toMatchObject({ limit: 1, used: 0 });
+		expect((await a.create()).status).toBe(201);
+		// Refused by Cerea's own count, with the real number, before the manager is asked for a machine.
+		const creates = () => state.manager.calls.filter((c) => c.path === "/v1/leases").length;
+		const before = creates();
+		expect((await a.create()).data.error).toMatchObject({
+			code: "limit",
+			message: "You have 1 of 1 cloud environments: delete one to make another.",
+		});
+		expect(creates()).toBe(before);
+		// The chat's own setting is the lower one: it does not hold a user back.
+		state.perUser = 1;
+		state.manager.limit = 2;
+		expect((await a.create()).status).toBe(201);
+		// Lowered below what the user has: what they have is counted as it is.
+		state.manager.limit = 1;
+		expect((await a.create()).data.error.message).toContain("You have 2 of 1 ");
+	});
+
+	it("keeps what the manager last said while it does not answer, and the setting for one that never says", async () => {
+		const a = mine(await person());
+		const limit = async () => (await a.availability()).data.limit;
+		state.perUser = 3;
+		state.manager.limit = 1;
+		for (const older of ["no", "refused"] as const) {
+			state.manager.saysLimit = older;
+			expect(await limit()).toBe(3);
+			state.manager.saysLimit = "down";
+			expect(await limit()).toBe(3);
+			state.manager.saysLimit = "yes";
+			expect(await limit()).toBe(1);
+			state.manager.saysLimit = "down";
+			expect(await limit()).toBe(1);
+		}
+		// Turned off by the administrator, the manager is not asked.
+		state.adminSwitch = "false";
+		state.manager.calls.length = 0;
+		expect(await limit()).toBe(3);
+		expect(state.manager.calls).toEqual([]);
 	});
 
 	it("two creates racing for the last place cannot both take it", async () => {
