@@ -86,6 +86,16 @@ describe("the managed browser in a turn", () => {
 		]);
 	});
 
+	it("says nothing of the browser of a computer that paired itself, until it is turned on", async () => {
+		const _id = new ObjectId();
+		await collections.codeDevices.insertOne({ _id, userId: user, pairedVia: "hello" } as never);
+		state.views = [view(_id.toString(), "cerea-playwright", "Browser · on Laptop")];
+		const locals = await mcpLocalsFor({ loadedConnectors: [] }, user);
+		expect(locals.servers).toEqual([]);
+		expect(locals.blocked).toEqual([]);
+		await collections.codeDevices.deleteOne({ _id });
+	});
+
 	it("does not mention a switched-off browser while another is on, or while it is offline", async () => {
 		await setSwitch(user, localConnectorId(laptop, "cerea-playwright"), false);
 		state.views = [

@@ -489,7 +489,8 @@ func fillFromCerea(client *http.Client, opts *enrollOptions, set map[string]bool
 	// An address typed without a path is checked even when nothing else is missing: it is recorded,
 	// and 'run' dials it.
 	noPath := err == nil && base.Path == ""
-	if !(needIssuer || needGateway || needClient || needFlow) && !(noPath && set["cerea"]) {
+	missing := needIssuer || needGateway || needClient || needFlow
+	if !missing && !(noPath && set["cerea"]) {
 		return nil
 	}
 	if err != nil || base.Host == "" || !secureURL(base) {
@@ -506,6 +507,10 @@ func fillFromCerea(client *http.Client, opts *enrollOptions, set map[string]bool
 		if f, at, chatErr := askCereaFacts(&c, &chat); chatErr == nil && at != nil && f.Issuer != "" {
 			facts, found, err = f, at, nil
 		}
+	}
+	if !missing && (err != nil || found == nil || facts.Issuer == "") {
+		fmt.Fprintf(os.Stderr, "note: no Cerea answered at %s or %s/chat; keeping the address as typed.\n", base, base)
+		return nil
 	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "note: could not ask %s for its sign-in settings (%v); you will be asked for what is missing.\n", base, err)

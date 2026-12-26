@@ -864,12 +864,12 @@ async function* runMcpFlowInner({
 				`BROWSER: the user has a browser on their computer ("${browserServer.name}"). When they ask you to look something up on a website, open a page, read it or do something there, use its browser_* tools (start with browser_navigate, then browser_snapshot) instead of answering from memory; they are asked before anything that commits. Use browser_evaluate only to read or compute from the page; act on the page through clicks, typing, selects and uploads (the actions the user approves), never through a script.`
 			);
 		} else {
-			const off = turnMcp?.blocked?.find(
+			const off = turnMcp?.blocked?.some(
 				(b) => b.reason === "switched off" && isPlaywrightConnectorId(b.key)
 			);
 			if (off) {
 				prepromptPieces.push(
-					`BROWSER: the user's browser ("${off.name}") is connected, but it is switched off for chats, so you cannot use it. If they ask for something that needs it, do not say that there is no browser: tell them to turn on "Use in my chats" on its card under Resources, Connectors, then ask again. Otherwise do not mention it.`
+					'BROWSER: the user\'s browser is connected, but it is switched off for chats, so you cannot use it. If they ask for something that needs it, do not say that there is no browser: tell them to turn on "Use in my chats" on its card under Resources, Connectors, then ask again. Otherwise do not mention it.'
 				);
 			}
 		}

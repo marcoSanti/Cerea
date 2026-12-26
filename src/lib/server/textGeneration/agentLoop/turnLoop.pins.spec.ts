@@ -1680,7 +1680,8 @@ describe("turn loop pins: the user's browser", () => {
 			},
 		});
 		const sent = JSON.stringify(entries("request"));
-		expect(sent).toContain("Browser · on Chrome");
+		// The name is the computer's own claim: it stays out of the prompt.
+		expect(sent).not.toContain("Browser · on Chrome");
 		expect(sent).toContain("it is switched off for chats");
 		expect(sent).not.toContain("BROWSER: the user has a browser");
 	});
