@@ -73,7 +73,8 @@ func (at *agentTools) joinGroup(child, group string) {
 // false when the item is not the committee's to take: not a member, or an
 // approval notice (the spawner should see those at once).
 func (at *agentTools) groupAbsorb(item reportItem) bool {
-	if item.Kind != "report" && item.Kind != "error" {
+	// An answer is for the session that asked, never the committee's.
+	if item.Answer || (item.Kind != "report" && item.Kind != "error") {
 		return false
 	}
 	rs := at.reports

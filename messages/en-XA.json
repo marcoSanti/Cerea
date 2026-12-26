@@ -1379,6 +1379,8 @@
 	"chat.approval.deny": "[Ďéńý]",
 	"chat.approval.expand": "[Éẋþáńď]",
 	"chat.approval.fact.committee": "[á ćóḿḿíťťéé]",
+	"chat.approval.fact.answer": "[Áńśŵéŕ]",
+	"chat.approval.fact.answer_comes_back": "[Ťȟé óťȟéŕ śéśśíóń'ś ƒíńáľ áńśŵéŕ íś śéńť ƀáćķ ťó ťȟíś óńé]",
 	"chat.approval.fact.from": "[Ƒŕóḿ]",
 	"chat.approval.fact.from_parent": "[á ťáśķ śúƀáǧéńť óƒ \"{parent}\"]",
 	"chat.approval.fact.from_unnamed": "[á ťáśķ śúƀáǧéńť óƒ íťś þáŕéńť śéśśíóń]",

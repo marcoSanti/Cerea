@@ -809,7 +809,14 @@ func (mc *machine) opSessionDequeue(ctx context.Context, args json.RawMessage) (
 	if !ok || !mc.back.Capabilities().Queue {
 		return nil, opErrf("unsupported", "backend %s does not queue prompts", mc.back.ID())
 	}
-	if err := dq.Dequeue(ctx, dir, a.SessionID, a.ID); err != nil {
+	// A session waiting for the answer to that message is told it will not come.
+	withdrawn := func(bool) {}
+	if mc.agentTools != nil {
+		withdrawn = mc.agentTools.withdrawing(a.SessionID, a.ID)
+	}
+	err := dq.Dequeue(ctx, dir, a.SessionID, a.ID)
+	withdrawn(err == nil)
+	if err != nil {
 		if errors.Is(err, backend.ErrNotQueued) {
 			return nil, opErrf("not_found", "%v", err)
 		}

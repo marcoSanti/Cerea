@@ -102,7 +102,7 @@ func TestAgentToolsWithNoRuleRaiseACardIntegration(t *testing.T) {
 	}
 	a, b, c := newSession("it-deny-a"), newSession("it-deny-b"), newSession("it-deny-c")
 	setMockScenario(t, mockOrigin, map[string]any{"content": []string{"ok"}, "chunkDelayMs": 5, "finishReason": "stop", "routes": []map[string]any{
-		{"contains": "trigger-deny-send", "scenario": map[string]any{
+		{"lastUser": "trigger-deny-send", "scenario": map[string]any{
 			"toolCalls": []map[string]any{{"id": "call_deny_send", "name": "session_send", "arguments": mustJSON2(map[string]any{"target": b.ID, "text": "deny hello"})}},
 			"content":   []string{"done"}, "chunkDelayMs": 5, "finishReason": "stop",
 		}},
@@ -117,7 +117,7 @@ func TestAgentToolsWithNoRuleRaiseACardIntegration(t *testing.T) {
 		from             backend.Session
 		trig, tool, want string
 	}{
-		{a, "trigger-deny-send", "session_send", "{}"},
+		{a, "trigger-deny-send", "session_send", `{"answerComesBack":true}`},
 		{c, "trigger-deny-spawn", "session_spawn", ""},
 	} {
 		mark := hub.mark()

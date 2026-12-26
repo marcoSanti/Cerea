@@ -207,7 +207,7 @@ func TestAllowBlanketCoversSendWithoutAGrant(t *testing.T) {
 	r.say("peer", "assistant", "done", t0)
 
 	res, err := r.call("caller", "session_send", map[string]any{"target": "peer", "text": "thanks"})
-	if err != nil || res != `{"autoApproved":true}` {
+	if err != nil || res != `{"answerComesBack":true,"autoApproved":true}` {
 		t.Fatalf("send: %v %q", err, res)
 	}
 	if n := len(r.asks()); n != 0 {
