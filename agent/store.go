@@ -271,10 +271,15 @@ func opencodeInputModalities(in []string) []string {
 	return out
 }
 
-// effortVariants are the levels a reasoning-capable gateway model gets.
-func effortVariants() map[string]map[string]string {
+// effortVariants are a model's thinking levels as opencode variants, nil when
+// it offers none (the entry then has no variants key).
+func effortVariants(m gatewayModel) map[string]map[string]string {
+	levels := effortLevels(m)
+	if len(levels) == 0 {
+		return nil
+	}
 	out := map[string]map[string]string{}
-	for _, level := range []string{"low", "medium", "high"} {
+	for _, level := range levels {
 		out[level] = map[string]string{"reasoningEffort": level}
 	}
 	return out
@@ -367,9 +372,7 @@ func modelEntries(models []gatewayModel) map[string]opencodeModel {
 			output = defaultMaxOutputTokens
 		}
 		entry.Limit = &opencodeLimit{Context: context, Output: output}
-		if hasFeature(m.SupportedFeatures, "reasoning") {
-			entry.Variants = effortVariants()
-		}
+		entry.Variants = effortVariants(m)
 		if hasFeature(m.InputModalities, "image") {
 			t := true
 			entry.Attachment = &t
