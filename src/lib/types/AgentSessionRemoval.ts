@@ -14,11 +14,13 @@ export interface AgentSessionRemoval {
 	title: string;
 	/** The deleted chat that owned it. */
 	conversationId: ObjectId;
+	/** When the delete was asked: a session made under the id after it is another one. */
 	queuedAt: Date;
 	/** Tries made while the computer was online. */
 	attempts: number;
 	/** When the row is due and, while an instance works on it, its lease. */
 	nextTryAt: Date;
-	/** The computer was offline at the first try: the id may have been given to a new session. */
-	waited?: boolean;
+	/** How long the tries have been failing with the computer online, and when the last one did. */
+	failingMs?: number;
+	lastFailedAt?: Date;
 }

@@ -309,7 +309,7 @@ Never write a conversation's `messages` array back from an earlier read: see
 - `projects` - Groups of conversations sharing standing context
 - `users` - User accounts (OIDC-backed)
 - `agentSessionChats` - Which chat owns or last prompted each coding-agent session. A row with an owner (`startedIn`) lives as long as the chat; only a row without one expires (`expiresAt`) ([docs/dev/sidebar.md](docs/dev/sidebar.md))
-- `agentSessionRemovals` - Sessions of deleted chats still to be deleted on their computers, retried until the computer confirms; owner-keyed (`code/sessionRemovals.ts`)
+- `agentSessionRemovals` - Sessions of deleted chats still to be deleted on their computers, retried until the computer confirms (given up after 24 hours of failures with it online); owner-keyed (`code/sessionRemovals.ts`)
 - `messageSendClaims` - Sends over `/api/v3` by the reply id the client chose, so that a repeat is safe; TTL 30 days ([docs/dev/public-api-send.md](docs/dev/public-api-send.md))
 - `waitingMessages` - Messages sent while a chat's reply runs, sent when it ends as whoever wrote them (ADR 0172, [docs/dev/public-api-send.md](docs/dev/public-api-send.md#messages-sent-while-a-reply-runs)); content goes once sent or withdrawn (10 minutes later for a withdrawal that can be repeated), the id stays 30 days
 - `appSignIns`, `appSignInRequests` - Native apps signed in as a user, and their one-time consent forms and codes; hashes only, TTL (ADR 0169)

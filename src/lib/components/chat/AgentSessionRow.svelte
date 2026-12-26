@@ -230,7 +230,7 @@
 						}}
 						class="flex h-8 w-full items-center gap-2 px-3 text-left text-sm whitespace-nowrap text-ink-muted hover:bg-hover"
 					>
-						<LucideUnlink class="size-3.5" />
+						<LucideUnlink class="size-3.5 shrink-0" />
 						{m["code.nav.keep_own"]()}
 					</button>
 				{/if}
@@ -244,7 +244,7 @@
 					}}
 					class="flex h-8 w-full items-center gap-2 px-3 text-left text-sm whitespace-nowrap text-ink-muted hover:bg-hover"
 				>
-					<LucideArchive class="size-3.5" />
+					<LucideArchive class="size-3.5 shrink-0" />
 					{m["code.nav.archive"]()}
 				</button>
 				<button
@@ -257,7 +257,7 @@
 					}}
 					class="flex h-8 w-full items-center gap-2 px-3 text-left text-sm whitespace-nowrap text-danger hover:bg-hover"
 				>
-					<LucideTrash2 class="size-3.5" />
+					<LucideTrash2 class="size-3.5 shrink-0" />
 					{m["code.nav.delete"]()}
 				</button>
 			{/snippet}

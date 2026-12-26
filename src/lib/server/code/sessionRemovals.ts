@@ -2,7 +2,8 @@
  * Deleting the sessions a deleted chat owned (`agentSessionRemovals`). The rows are written before
  * the chat goes and stay until the computer has confirmed, so nothing is forgotten while a computer
  * is off: it waits with no limit and runs when the computer is back. While a row waits, its session
- * is hidden from every list.
+ * is hidden from every list, with the sessions that one started. Nothing is sent for a row whose
+ * chat still exists.
  *
  * The computer links live in one process (the panel assumes one replica), so an instance takes
  * only the rows of computers connected to it; the lease keeps two instances off one row.
@@ -11,7 +12,7 @@ import { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
 import { logger } from "#lib/server/logger.ts";
 import { claim, every, type JobFields } from "#lib/server/jobs/index.ts";
-import { agentFeedHide } from "#lib/server/code/agentFeed.ts";
+import { agentFeedHide, agentFeedOwnLinks } from "#lib/server/code/agentFeed.ts";
 import { recordCodeAuditRow } from "#lib/server/code/audit.ts";
 import { deleteCodeSession } from "#lib/server/code/deleteSession.ts";
 import {
@@ -28,17 +29,28 @@ import {
 } from "#lib/server/code/ownedSessions.ts";
 import { lookUpSession } from "#lib/server/code/sessionRemoval.ts";
 import { codeAgentsAllowedFor, codeAgentsEnabled } from "#lib/server/codeEnabled.ts";
-import { ownerFilterValue, writeOwnerKey } from "#lib/server/identity/personKey.ts";
+import {
+	deviceOwnerKeys,
+	ownerFilterValue,
+	ownerMatch,
+	writeOwnerKey,
+} from "#lib/server/identity/personKey.ts";
 import type { AgentSessionRemoval } from "#lib/types/AgentSessionRemoval.ts";
 import type { CodeDevice } from "#lib/types/CodeAgent.ts";
 import type { OwnerKey } from "#lib/types/OwnerKey.ts";
 import { OpError, type Session } from "#lib/types/machineProtocol.ts";
 
 const PASS_MS = 30_000;
-/** The first retry, doubled after each failure. */
+/** The first retry, doubled after each failure, up to `RETRY_MAX_MS`. */
 const RETRY_FIRST_MS = 30_000;
-/** Tries while the computer was online before the session is left as it is. */
-export const MAX_TRIES = 5;
+const RETRY_MAX_MS = 60 * 60_000;
+/** How long a delete may go on failing, the computer online, before the session is left. */
+export const GIVE_UP_AFTER_MS = 24 * 60 * 60_000;
+/** Engines that never give a session id out again. */
+const NEVER_REUSE = new Set(["opencode", "vibe"]);
+
+const retryDelay = (attempts: number) =>
+	Math.min(RETRY_FIRST_MS * 2 ** Math.max(0, attempts - 1), RETRY_MAX_MS);
 /** How long one instance has a row to itself: longer than its deletes can take. */
 const LEASE_MS = 5 * 60_000;
 
@@ -81,10 +93,17 @@ export async function deletingChats<T>(
 			.toArray()
 			.catch(() => chatIds.map((_id) => ({ _id })));
 		const stay = new Set(left.map((chat) => String(chat._id)));
-		await dropQueued(queued.filter((row) => stay.has(String(row.conversationId))));
-		const gone = chatIds.filter((id) => !stay.has(String(id)));
-		await releaseOwnedSessions(userId, gone).catch(() => undefined);
-		await runQueued(queued.filter((row) => !stay.has(String(row.conversationId))));
+		const kept = (row: AgentSessionRemoval) => stay.has(String(row.conversationId));
+		// Nothing here may take the place of the error. A row that stays is dropped by the pass,
+		// which finds its chat.
+		const failed = (cleanup: unknown) =>
+			logger.error({ err: cleanup }, "failed to clean up after a chat that was not deleted");
+		await dropQueued(queued.filter(kept)).catch(failed);
+		await releaseOwnedSessions(
+			userId,
+			chatIds.filter((id) => !stay.has(String(id)))
+		).catch(failed);
+		await runQueued(queued.filter((row) => !kept(row))).catch(failed);
 		throw err;
 	}
 	await releaseOwnedSessions(userId, chatIds).catch((err) =>
@@ -102,7 +121,11 @@ export async function queueOwnedSessions(
 ): Promise<AgentSessionRemoval[]> {
 	const owner = await ownerFilterValue(userId);
 	const devices = await collections.codeDevices
-		.find({ userId: owner, status: "paired", "machine.mode": { $ne: "connectors" } })
+		.find({
+			userId: ownerMatch(await deviceOwnerKeys(userId)),
+			status: "paired",
+			"machine.mode": { $ne: "connectors" },
+		})
 		.project<{ _id: ObjectId }>({ _id: 1 })
 		.toArray();
 	if (!devices.length) return [];
@@ -128,7 +151,6 @@ export async function queueOwnedSessions(
 		attempts: 0,
 		// Held back from the pass until the chat is gone.
 		nextTryAt: new Date(now.getTime() + LEASE_MS),
-		...(isMachineOnline(row.deviceId) ? {} : { waited: true }),
 	}));
 	try {
 		for (const row of rows) {
@@ -167,8 +189,19 @@ async function runQueued(rows: AgentSessionRemoval[]): Promise<void> {
 const watched = new Set<string>();
 
 /** Hides the session from the event feed, and runs the queue when its computer connects. */
-function watch({ deviceId, sessionId }: Pick<AgentSessionRemoval, "deviceId" | "sessionId">) {
+function watch({
+	userId,
+	deviceId,
+	sessionId,
+}: Pick<AgentSessionRemoval, "userId" | "deviceId" | "sessionId">) {
 	agentFeedHide(deviceId, sessionId, true);
+	// What it started is hidden with it, but for what has a link of its own.
+	void sessionLinks(userId, deviceId)
+		.then((links) => {
+			const own = [...links].filter(([, link]) => link !== undefined);
+			agentFeedOwnLinks(deviceId, new Set(own.map(([key]) => key.slice(deviceId.length + 1))));
+		})
+		.catch((err) => logger.warn({ err: String(err) }, "failed to read a computer's session links"));
 	if (watched.has(deviceId)) return;
 	watched.add(deviceId);
 	subscribeDeviceConnection(deviceId, (online) => {
@@ -185,10 +218,11 @@ export async function queuedSessions(deviceId: string): Promise<Set<string>> {
 	return new Set(rows.map((row) => row.sessionId));
 }
 
-/** A computer's list without the sessions that wait to be deleted, and those they started. */
-export async function withoutQueued(deviceId: string, sessions: Session[]): Promise<Session[]> {
+/** The session ids that are not to be shown: those that wait to be deleted, those they started
+ * and the subagents of both. `sessions` is what the computer lists. */
+export async function hiddenByQueue(deviceId: string, sessions: Session[]): Promise<Set<string>> {
 	const first = await collections.agentSessionRemovals.findOne({ deviceId });
-	if (!first) return sessions;
+	if (!first) return new Set();
 	const queued = await queuedSessions(deviceId);
 	const links = await sessionLinks(first.userId, deviceId);
 	const hidden = new Set(queued);
@@ -202,7 +236,14 @@ export async function withoutQueued(deviceId: string, sessions: Session[]): Prom
 			hidden.add(session.id);
 		}
 	}
-	return sessions.filter((s) => !hidden.has(s.id) && !(s.parentId && hidden.has(s.parentId)));
+	for (const s of sessions) if (s.parentId && hidden.has(s.parentId)) hidden.add(s.id);
+	return hidden;
+}
+
+/** A computer's list without what `hiddenByQueue` names. */
+export async function withoutQueued(deviceId: string, sessions: Session[]): Promise<Session[]> {
+	const hidden = await hiddenByQueue(deviceId, sessions);
+	return hidden.size ? sessions.filter((s) => !hidden.has(s.id)) : sessions;
 }
 
 /** goose gives a deleted session's id out again: a waiting delete is not the new one's. */
@@ -236,42 +277,119 @@ async function remove(
 	link: MachineLink,
 	sessionId: string
 ): Promise<void> {
-	const audit = {
-		action: "agent.delete",
-		deviceId: row.deviceId,
-		sessionId,
-		conversationId: row.conversationId.toString(),
-	};
 	try {
 		const outcome = await deleteCodeSession(link, device, sessionId);
-		await recordCodeAuditRow(row.userId, {
-			...audit,
-			outcome: outcome === "gone" ? "already-gone" : "ok",
-		});
+		await audit(row, sessionId, outcome === "gone" ? "already-gone" : "ok");
 	} catch (err) {
-		await recordCodeAuditRow(row.userId, { ...audit, outcome: "failed" });
+		await audit(row, sessionId, "failed");
 		throw err;
 	}
 }
 
-async function attempt(row: AgentSessionRemoval, device: CodeDevice): Promise<void> {
+async function audit(row: AgentSessionRemoval, sessionId: string, outcome: string): Promise<void> {
+	await recordCodeAuditRow(row.userId, {
+		action: "agent.delete",
+		deviceId: row.deviceId,
+		sessionId,
+		conversationId: row.conversationId.toString(),
+		outcome,
+	});
+}
+
+/** The user kept the session as its own, or another chat has it now. */
+function takenBack(
+	row: AgentSessionRemoval,
+	links: Map<string, string | null | undefined>
+): boolean {
+	const link = links.get(sessionKey(row.deviceId, row.sessionId));
+	return link === null || (link !== undefined && link !== row.conversationId.toString());
+}
+
+/** Whether the session now under the row's id was made after the delete was asked: goose gives a
+ * deleted session's id out again, so it is another one. */
+async function idGivenOutAgain(
+	row: AgentSessionRemoval,
+	device: CodeDevice,
+	link: MachineLink,
+	listing: Awaited<ReturnType<MachineLink["sessionList"]>>
+): Promise<boolean> {
+	let live = listing.sessions.find((s) => s.id === row.sessionId);
+	const backends = device.backends ?? [];
+	const mayReuse = !backends.length || backends.some((b) => !NEVER_REUSE.has(b.id));
+	if (!live && mayReuse && (listing.complete === false || listing.fromMemory)) {
+		const looked = await lookUpSession(link, row.sessionId);
+		if (looked.state === "unknown" || looked.state === "error") throw looked.err;
+		if (looked.state === "there") live = looked.session;
+	}
+	return (
+		!!live && !NEVER_REUSE.has(live.backend) && Date.parse(live.createdAt) > row.queuedAt.getTime()
+	);
+}
+
+interface FailedChild {
+	session: Session;
+	err: unknown;
+}
+
+const isUnsupported = (err: unknown) => err instanceof OpError && err.code === "unsupported";
+
+/** A session that was started by a deleted one and could not be deleted gets a row of its own.
+ * One whose computer cannot delete is left as it is. */
+async function queueFailed(
+	row: AgentSessionRemoval,
+	failed: FailedChild[],
+	now: Date,
+	/** Carried over, so that its row is given up with the one it comes from. */
+	failingMs: number
+) {
+	for (const { session, err } of failed) {
+		const key = sessionKey(row.deviceId, session.id);
+		if (isUnsupported(err)) {
+			logger.warn({ err: String(err), key }, "a started session is left on its computer");
+			continue;
+		}
+		logger.info({ err: String(err), key }, "delete of a started session will be retried");
+		const where = { userId: row.userId, deviceId: row.deviceId, sessionId: session.id };
+		const online = isMachineOnline(row.deviceId);
+		await collections.agentSessionRemovals.updateOne(
+			where,
+			{
+				$setOnInsert: {
+					_id: new ObjectId(),
+					title: session.title,
+					conversationId: row.conversationId,
+					queuedAt: now,
+					attempts: online ? 1 : 0,
+					failingMs,
+					...(online ? { lastFailedAt: now } : {}),
+					nextTryAt: online ? new Date(now.getTime() + RETRY_FIRST_MS) : now,
+				},
+			},
+			{ upsert: true }
+		);
+		watch(where);
+	}
+}
+
+/**
+ * Deletes what the row's session started, then the session: every one is tried, and what decides
+ * about the row is the session's own delete. "spared": another session has the id now.
+ * "stopped": there is nothing to delete for this row any more.
+ */
+async function attempt(
+	row: AgentSessionRemoval,
+	device: CodeDevice,
+	{ failingMs, lastTry, now }: { failingMs: number; lastTry: boolean; now: Date }
+): Promise<"deleted" | "spared" | "stopped"> {
 	const link = new MachineLink(row.deviceId);
 	const listing = await link.sessionList();
 	// A folder that could not be listed may hold what it started. The last try goes ahead anyway.
-	if (listing.complete === false && row.attempts < MAX_TRIES) {
+	if (listing.complete === false && !lastTry) {
 		throw new OpError("backend", "The computer could not list all its sessions.");
 	}
-	if (row.waited) {
-		let live = listing.sessions.find((s) => s.id === row.sessionId);
-		if (!live && (listing.complete === false || listing.fromMemory)) {
-			const looked = await lookUpSession(link, row.sessionId);
-			if (looked.state === "unknown" || looked.state === "error") throw looked.err;
-			if (looked.state === "there") live = looked.session;
-		}
-		// Made after the delete was asked: a new session under the old one's id.
-		if (live && Date.parse(live.createdAt) > row.queuedAt.getTime()) return;
-	}
 	const links = await sessionLinks(row.userId, row.deviceId);
+	if (takenBack(row, links)) return "stopped";
+	if (await idGivenOutAgain(row, device, link, listing)) return "spared";
 	const queued = await queuedSessions(row.deviceId);
 	const children = startedFrom(
 		row.deviceId,
@@ -279,74 +397,134 @@ async function attempt(row: AgentSessionRemoval, device: CodeDevice): Promise<vo
 		listing.sessions,
 		(key) => links.get(key) !== undefined || queued.has(key.slice(row.deviceId.length + 1))
 	);
-	for (const child of children) await remove(row, device, link, child.id);
-	await remove(row, device, link, row.sessionId);
+	const failed: FailedChild[] = [];
+	for (const session of children) {
+		try {
+			await remove(row, device, link, session.id);
+		} catch (err) {
+			failed.push({ session, err });
+		}
+	}
+	let given = false;
+	try {
+		// The deletes above take a while: the row may be gone (the id given to a new session), or
+		// the session kept.
+		if (!(await collections.agentSessionRemovals.countDocuments({ _id: row._id }))) {
+			return "stopped";
+		}
+		if (takenBack(row, await sessionLinks(row.userId, row.deviceId))) return "stopped";
+		await remove(row, device, link, row.sessionId);
+		return "deleted";
+	} catch (err) {
+		// The row is given up, and what it started with it.
+		given = isMachineOnline(row.deviceId) && (lastTry || isUnsupported(err));
+		throw err;
+	} finally {
+		if (!given) {
+			await queueFailed(row, failed, now, failingMs).catch((err) =>
+				logger.error({ err, sessionId: row.sessionId }, "failed to queue started sessions")
+			);
+		}
+	}
 }
 
-/** Leaves the session on the computer, with no owner, so that it shows again. */
-async function giveUpOn(row: AgentSessionRemoval, err: unknown): Promise<void> {
+/** The session stays on the computer with no owner, so that it shows again. */
+async function leaveStandalone(row: AgentSessionRemoval, only?: ObjectId): Promise<void> {
 	await collections.agentSessionChats.updateMany(
 		{
 			userId: await ownerFilterValue(row.userId),
 			deviceId: row.deviceId,
 			sessionId: row.sessionId,
 			detached: { $ne: true },
+			...(only ? { startedIn: only } : {}),
 		},
 		{ $set: { startedIn: null, expiresAt: unownedExpiry() } }
 	);
-	await finish(row);
-	logger.warn(
-		{ err: String(err), key: sessionKey(row.deviceId, row.sessionId), attempts: row.attempts },
-		"a deleted chat's session could not be deleted; it is left on its computer"
+}
+
+/** Puts a row back without counting the try: nothing was learnt from it. */
+async function postpone(row: AgentSessionRemoval, at: Date): Promise<void> {
+	await collections.agentSessionRemovals.updateOne(
+		{ _id: row._id },
+		{ $set: { nextTryAt: at }, $inc: { attempts: -1 } }
 	);
 }
 
 async function runRow(row: AgentSessionRemoval, clock: () => Date): Promise<void> {
+	const key = sessionKey(row.deviceId, row.sessionId);
+	// Rows are written before the chat goes: a row whose chat is still there deletes nothing.
+	let chatThere: number;
+	try {
+		chatThere = await collections.conversations.countDocuments(
+			{ _id: row.conversationId },
+			{ limit: 1 }
+		);
+	} catch (err) {
+		logger.warn({ err: String(err), key }, "session delete put off: the chat could not be read");
+		return postpone(row, new Date(clock().getTime() + RETRY_FIRST_MS));
+	}
+	if (chatThere) {
+		logger.warn({ key }, "session delete dropped: its chat was not deleted");
+		return finish(row);
+	}
 	const device = await collections.codeDevices.findOne({
 		_id: new ObjectId(row.deviceId),
-		userId: await ownerFilterValue(row.userId),
+		userId: ownerMatch(await deviceOwnerKeys(row.userId)),
 		status: "paired",
 	});
-	if (!device) return finish(row);
+	if (!device) {
+		logger.info({ key }, "session delete dropped: its computer is gone");
+		return finish(row);
+	}
+	// Time failing with the computer online: a gap longer than the wait asked for (it was off)
+	// counts as that wait.
+	const since = row.lastFailedAt ? clock().getTime() - row.lastFailedAt.getTime() : 0;
+	const failingMs = (row.failingMs ?? 0) + Math.min(since, retryDelay(row.attempts - 1) + PASS_MS);
+	const lastTry = failingMs >= GIVE_UP_AFTER_MS;
+	let outcome: Awaited<ReturnType<typeof attempt>>;
 	try {
-		await attempt(row, device);
+		outcome = await attempt(row, device, { failingMs, lastTry, now: clock() });
 	} catch (err) {
-		if (!isMachineOnline(row.deviceId)) {
-			// Not a try: it went away. It waits for it, and then checks the id.
-			await collections.agentSessionRemovals.updateOne(
-				{ _id: row._id },
-				{ $set: { nextTryAt: clock(), waited: true }, $inc: { attempts: -1 } }
+		// Not a try: it went away.
+		if (!isMachineOnline(row.deviceId)) return postpone(row, clock());
+		if (isUnsupported(err) || lastTry) {
+			await leaveStandalone(row);
+			await finish(row);
+			logger.warn(
+				{ err: String(err), key, attempts: row.attempts },
+				"a deleted chat's session could not be deleted; it is left on its computer"
 			);
 			return;
 		}
-		if ((err instanceof OpError && err.code === "unsupported") || row.attempts >= MAX_TRIES) {
-			return giveUpOn(row, err);
-		}
-		logger.info({ err: String(err), sessionId: row.sessionId }, "session delete will be retried");
+		logger.info({ err: String(err), key }, "session delete will be retried");
+		const now = clock();
 		await collections.agentSessionRemovals.updateOne(
 			{ _id: row._id },
 			{
 				$set: {
-					nextTryAt: new Date(clock().getTime() + RETRY_FIRST_MS * 2 ** (row.attempts - 1)),
+					failingMs,
+					lastFailedAt: now,
+					nextTryAt: new Date(now.getTime() + retryDelay(row.attempts)),
 				},
 			}
 		);
 		return;
 	}
+	if (outcome === "spared") {
+		logger.info({ key }, "session delete dropped: another session has the id now");
+		await leaveStandalone(row, row.conversationId);
+		await audit(row, row.sessionId, "id-reused");
+	}
 	await finish(row);
 }
 
-/** One pass: every due row of a connected computer, one at a time. */
-export async function runSessionRemovals(clock = () => new Date()): Promise<void> {
+/** Every due row of one computer, one at a time. */
+async function runComputer(deviceId: string, clock: () => Date): Promise<void> {
 	const tried: ObjectId[] = [];
-	for (;;) {
-		const online = (await collections.agentSessionRemovals.distinct("deviceId")).filter((id) =>
-			isMachineOnline(id)
-		);
-		if (!online.length) return;
+	while (isMachineOnline(deviceId)) {
 		const now = clock();
 		const row = await claim(collections.agentSessionRemovals, FIELDS, {
-			filter: { _id: { $nin: tried }, deviceId: { $in: online }, nextTryAt: { $lte: now } },
+			filter: { _id: { $nin: tried }, deviceId, nextTryAt: { $lte: now } },
 			ttlMs: LEASE_MS,
 			now,
 			sort: { nextTryAt: 1 },
@@ -359,26 +537,42 @@ export async function runSessionRemovals(clock = () => new Date()): Promise<void
 	}
 }
 
-let running: Promise<void> | null = null;
-let again = false;
+/** One lane per computer, so that a slow one does not hold up the others. */
+const lanes = new Map<string, { clock: () => Date; again: boolean; done: Promise<void> }>();
 
-/** Runs a pass now, or one more after the pass that is running. */
-export function kickSessionRemovals(): Promise<void> {
+function runLane(deviceId: string, clock: () => Date): Promise<void> {
+	const running = lanes.get(deviceId);
 	if (running) {
-		again = true;
-		return running;
+		running.again = true;
+		running.clock = clock;
+		return running.done;
 	}
-	running = (async () => {
+	const lane = { clock, again: false, done: Promise.resolve() };
+	lanes.set(deviceId, lane);
+	lane.done = (async () => {
 		do {
-			again = false;
-			await runSessionRemovals();
-		} while (again);
+			lane.again = false;
+			await runComputer(deviceId, lane.clock);
+		} while (lane.again);
 	})()
-		.catch((err) => logger.error({ err }, "[code] session removal pass failed"))
+		.catch((err) => logger.error({ err, deviceId }, "[code] session removal pass failed"))
 		.finally(() => {
-			running = null;
+			lanes.delete(deviceId);
 		});
-	return running;
+	return lane.done;
+}
+
+/** One pass: every due row of every connected computer. */
+export async function runSessionRemovals(clock = () => new Date()): Promise<void> {
+	const devices = await collections.agentSessionRemovals.distinct("deviceId");
+	await Promise.all(devices.filter(isMachineOnline).map((id) => runLane(id, clock)));
+}
+
+/** Runs a pass now; a computer that is being worked on gets one more after it. */
+export function kickSessionRemovals(): Promise<void> {
+	return runSessionRemovals().catch((err) =>
+		logger.error({ err }, "[code] session removal pass failed")
+	);
 }
 
 let stop: (() => void) | undefined;

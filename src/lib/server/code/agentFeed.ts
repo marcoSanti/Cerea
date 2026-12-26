@@ -83,6 +83,8 @@ interface Computer {
 	/** By session: those the computer's next list decides about, with their root and since when.
 	 * `back` marks one that was removed and has been heard of again. */
 	unsure: Map<string, { root: string; at: number; back: boolean }>;
+	/** By session: the one on this computer that started it. */
+	spawners: Map<string, string>;
 	/** By session, to tell a new or renamed one from one heard of again. */
 	titles: Map<string, { title: string; root: string; workspaceId?: string }>;
 	/** Root sessions to announce whether or not their state differs, each with when. */
@@ -235,11 +237,24 @@ function settle(c: Computer, there: Map<string, string>, whole: boolean, asOf: n
 	}
 }
 
+/** Keeps which session started one. */
+function noteSpawner(c: Computer, sessionId: string, spawnedBy: ListedSession["spawnedBy"]) {
+	if (!spawnedBy || spawnedBy.computerId || !fits(sessionId, spawnedBy.sessionId)) return;
+	if (c.spawners.size >= MAX_TITLES) c.spawners.delete(c.spawners.keys().next().value as string);
+	c.spawners.set(sessionId, spawnedBy.sessionId);
+}
+
 /** A session was created or renamed: by the computer's event, or by a change made here, since not
  * every engine sends one for that. */
 export function agentFeedSession(
 	deviceId: string,
-	session: { id: string; title: string; rootId?: string; workspaceId?: string },
+	session: {
+		id: string;
+		title: string;
+		rootId?: string;
+		workspaceId?: string;
+		spawnedBy?: ListedSession["spawnedBy"];
+	},
 	eventRoot?: string
 ): void {
 	const c = computers.get(deviceId);
@@ -248,6 +263,7 @@ export function agentFeedSession(
 	// An old galopin's rename answer names no root: the one already known holds.
 	const root = eventRoot || session.rootId || c.titles.get(session.id)?.root || session.id;
 	if (!fits(session.id, root)) return;
+	noteSpawner(c, session.id, session.spawnedBy);
 	// Removed, and heard of again: its folder was added back, or this is the late answer to a
 	// create or rename of a deleted session. Only the computer can tell which.
 	if (c.removed.has(session.id)) {
@@ -554,6 +570,7 @@ async function ask(c: Computer): Promise<void> {
 		}
 		for (const s of sessions) {
 			c.removed.delete(s.id);
+			noteSpawner(c, s.id, s.spawnedBy);
 			// What an event said meanwhile is newer than the list.
 			if (!c.titles.has(s.id)) {
 				noteTitle(c, s.id, s.rootId || s.id, s.title ?? "", s.workspaceId);
@@ -602,6 +619,7 @@ export function openAgentFeed(deviceId: string, owner: ObjectId | string, link: 
 		asks: new Map(),
 		removed: new Set(),
 		unsure: new Map(),
+		spawners: new Map(),
 		titles: new Map(),
 		touched: new Map(),
 		log: null,
@@ -668,8 +686,10 @@ function statesOf(c: Computer): Map<string, FeedAgent["state"]> {
 
 /** `deviceId:sessionId` of sessions waiting to be deleted: not said to anyone. */
 const hidden = new Set<string>();
+/** By computer, the sessions with a link of their own: not hidden with the one that started them. */
+const ownLinks = new Map<string, ReadonlySet<string>>();
 
-/** Hide a session from the feed, or show it again. */
+/** Hide a session, and what it started, from the feed, or show it again. */
 export function agentFeedHide(deviceId: string, sessionId: string, hide: boolean): void {
 	const key = `${deviceId}:${sessionId}`;
 	if (hidden.has(key) === hide) return;
@@ -677,6 +697,26 @@ export function agentFeedHide(deviceId: string, sessionId: string, hide: boolean
 	else hidden.delete(key);
 	const c = computers.get(deviceId);
 	if (c) ringAgents(c.owner);
+}
+
+export function agentFeedOwnLinks(deviceId: string, sessionIds: ReadonlySet<string>): void {
+	ownLinks.set(deviceId, sessionIds);
+	const c = computers.get(deviceId);
+	if (c && hidden.size) ringAgents(c.owner);
+}
+
+/** It waits to be deleted, or was started by one that does. */
+function isHidden(c: Computer, sessionId: string): boolean {
+	const own = ownLinks.get(c.deviceId);
+	const seen = new Set<string>();
+	let at: string | undefined = sessionId;
+	while (at && !seen.has(at)) {
+		if (hidden.has(`${c.deviceId}:${at}`)) return true;
+		if (own?.has(at)) return false;
+		seen.add(at);
+		at = c.spawners.get(at);
+	}
+	return false;
 }
 
 /** The root sessions of a computer that have something to show, as the feed has them. */
@@ -688,7 +728,7 @@ export function agentFeedStates(deviceId: string): ReadonlyMap<string, FeedAgent
 function shown(c: Computer): ReadonlyMap<string, FeedAgent["state"]> {
 	const states = statesOf(c);
 	if (!hidden.size) return states;
-	return new Map([...states].filter(([id]) => !hidden.has(`${c.deviceId}:${id}`)));
+	return new Map([...states].filter(([id]) => !isHidden(c, id)));
 }
 
 /** What is going on on the computers of one user, under any of their owner keys. */
@@ -701,8 +741,8 @@ export function agentFeedOf(owners: string[]) {
 	>();
 	for (const [computerId, c] of computers) {
 		if (!owners.includes(c.owner)) continue;
-		for (const { id, sessionId } of c.asks.values()) {
-			if (!theirs(id) || hidden.has(`${computerId}:${sessionId}`)) continue;
+		for (const { id, sessionId, root } of c.asks.values()) {
+			if (!theirs(id) || isHidden(c, sessionId) || isHidden(c, root)) continue;
 			asks.set(`${computerId} ${sessionId} ${id}`, { id, computerId, agentId: sessionId });
 		}
 		for (const [agentId, state] of shown(c)) {
@@ -714,7 +754,7 @@ export function agentFeedOf(owners: string[]) {
 			});
 		}
 		for (const [agentId, at] of c.touched) {
-			if (hidden.has(`${computerId}:${agentId}`)) continue;
+			if (isHidden(c, agentId)) continue;
 			const { connection } = c;
 			touched.set(`${computerId} ${agentId}`, { computerId, agentId, connection, at });
 		}

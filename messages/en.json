@@ -1194,6 +1194,16 @@
 			}
 		}
 	],
+	"app.started_sessions.intro_projects": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "These projects' chats started {count} agent session. It is deleted with them.",
+				"countPlural=other": "These projects' chats started {count} agent sessions. They are deleted with them."
+			}
+		}
+	],
 	"app.started_sessions.intro_all": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],
@@ -1215,12 +1225,13 @@
 		}
 	],
 	"app.started_sessions.note": "Deleted sessions are gone for good, with their transcripts and any attached files. Files on the computer stay.",
-	"app.started_sessions.offline": "Computer is offline: deleted when it is back",
+	"app.started_sessions.offline": "Computer is offline: deleted when it is back, with any sessions it started",
 	"app.started_sessions.shared": "Another chat also uses it",
-	"app.started_sessions.unchecked_chat": "Could not check whether this chat started agent sessions. Any it started are deleted with it.",
-	"app.started_sessions.unchecked_chats": "Could not check whether these chats started agent sessions. Any they started are deleted with them.",
-	"app.started_sessions.unchecked_project": "Could not check whether this project's chats started agent sessions. Any they started are deleted with them.",
-	"app.started_sessions.unchecked_all": "Could not check whether your chats started agent sessions. Any they started are deleted with them.",
+	"app.started_sessions.unchecked_chat": "Could not check whether this chat started agent sessions. Any it started are kept unless you untick the box.",
+	"app.started_sessions.unchecked_chats": "Could not check whether these chats started agent sessions. Any they started are kept unless you untick the box.",
+	"app.started_sessions.unchecked_project": "Could not check whether this project's chats started agent sessions. Any they started are kept unless you untick the box.",
+	"app.started_sessions.unchecked_projects": "Could not check whether these projects' chats started agent sessions. Any they started are kept unless you untick the box.",
+	"app.started_sessions.unchecked_all": "Could not check whether your chats started agent sessions. Any they started are kept unless you untick the box.",
 	"app.started_sessions.untitled": "Untitled session",
 	"app.errors.auth_only": "Please sign in first.",
 	"app.errors.default": "Something went wrong. Try again.",
@@ -5443,6 +5454,7 @@
 			}
 		}
 	],
+	"select.projects.keep_chats": "Keep the projects' chats as regular chats",
 	"select.projects.delete_title": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],

@@ -2,6 +2,7 @@ import { ObjectId } from "mongodb";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { collections, ready } from "#lib/server/database.ts";
 import { MessageUpdateType } from "#lib/types/MessageUpdate.ts";
+import { forcePersonKeyStateForTests } from "#lib/server/identity/personKey.ts";
 import { lastingSessionLinks } from "./lastingSessionLinks";
 
 const userId = new ObjectId();
@@ -127,14 +128,61 @@ describe("lasting session links", () => {
 		expect(await collections.agentSessionChats.countDocuments({ userId })).toBe(3);
 	});
 
-	it("leaves the rows to the TTL on expiresAt, the one on updatedAt dropped", async () => {
-		await expect
-			.poll(async () => {
-				const indexes = await collections.agentSessionChats.indexes();
-				return indexes
-					.filter((index) => index.expireAfterSeconds !== undefined)
-					.map((index) => [Object.keys(index.key).join(), index.expireAfterSeconds]);
-			})
-			.toEqual([["expiresAt", 0]]);
+	it("does not write again what was deleted after it was last started", async () => {
+		await device();
+		await chat([{ sessionId: "deleted" }, { sessionId: "again" }, { sessionId: "failed" }]);
+		const audit = (sessionId: string, action: string, outcome: string, minute: number) =>
+			collections.codeAudit.insertOne({
+				_id: new ObjectId(),
+				userId,
+				deviceId: new ObjectId(deviceId),
+				sessionId,
+				action,
+				outcome,
+				at: new Date(updatedAt.getTime() + minute * 60_000),
+			} as never);
+		const carded = (await collections.conversations.findOne({ userId }))?._id.toString();
+		for (const sessionId of ["deleted", "again", "failed"]) {
+			await audit(sessionId, "agent.start", "ok", 0);
+			await collections.codeAudit.updateOne(
+				{ userId, sessionId, action: "agent.start" },
+				{ $set: { conversationId: carded } }
+			);
+		}
+		await audit("deleted", "agent.delete", "already-gone", 1);
+		await audit("again", "agent.delete", "ok", 1);
+		await audit("again", "agent.start", "ok", 2);
+		await collections.codeAudit.updateOne(
+			{ userId, sessionId: "again", at: new Date(updatedAt.getTime() + 120_000) },
+			{ $set: { conversationId: carded } }
+		);
+		await audit("failed", "agent.delete", "failed", 1);
+
+		await lastingSessionLinks(collections);
+
+		expect(await read("deleted")).toBeNull();
+		expect(await read("again")).not.toBeNull();
+		expect(await read("failed")).not.toBeNull();
+	});
+
+	it("finds the computer of a chat kept under the person key", async () => {
+		await device();
+		const gatewayUserId = `gw-${new ObjectId()}`;
+		await collections.users.insertOne({ _id: userId, gatewayUserId } as never);
+		forcePersonKeyStateForTests("done");
+		const mine = await chat([{ sessionId: "expired" }]);
+		await collections.conversations.updateOne({ _id: mine }, { $set: { userId: gatewayUserId } });
+		try {
+			await lastingSessionLinks(collections);
+			expect(await collections.agentSessionChats.findOne({ userId: gatewayUserId })).toMatchObject({
+				sessionId: "expired",
+				startedIn: mine,
+			});
+		} finally {
+			forcePersonKeyStateForTests(undefined);
+			await collections.agentSessionChats.deleteMany({ userId: gatewayUserId });
+			await collections.conversations.deleteMany({ userId: gatewayUserId });
+			await collections.users.deleteMany({ _id: userId });
+		}
 	});
 });

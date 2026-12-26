@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { get } from "svelte/store";
 import { projectsRevision } from "#lib/stores/projectsRevision.ts";
 import ProjectsManager from "./ProjectsManager.svelte";
-import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
+import { renderWithApp, unmountRendered } from "#lib/components/__tests__/renderWithApp.ts";
+import { startedItem } from "#lib/components/__tests__/startedApi.ts";
 
 const project = (id: string, name: string, owned: boolean) => ({
 	id,
@@ -25,7 +26,8 @@ const text = () => document.body.textContent ?? "";
 const byTestId = (id: string) =>
 	document.body.querySelector(`[data-testid="${id}"]`) as HTMLElement;
 
-afterEach(() => {
+afterEach(async () => {
+	await unmountRendered();
 	vi.unstubAllGlobals();
 	document.body.innerHTML = "";
 });
@@ -77,6 +79,56 @@ describe("Projects list selection", () => {
 		expect(deleted[0]).toMatch(/\/api\/v3\/projects\/p1$/);
 		await vi.waitFor(() => expect(text()).not.toContain("Alpha"));
 		expect(text()).toContain("Beta");
+	});
+
+	it.each([
+		["deletes the chats' sessions with each project", false, "delete"],
+		["keeps them once the box is ticked", true, "keep"],
+	])("%s", async (_, keep, agents) => {
+		const deleted: string[] = [];
+		vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+			const url = new URL(String(input), "http://localhost");
+			if (init?.method === "DELETE") {
+				deleted.push(`${url.pathname}${url.search}`);
+				return Response.json({});
+			}
+			if (url.pathname === "/api/v3/agents/started") {
+				const id = url.searchParams.get("projectId") as string;
+				return Response.json({ items: id === "p1" ? [startedItem("one")] : [] });
+			}
+			return Response.json({
+				items: [project("p1", "Alpha", true), project("p2", "Beta", true)],
+				nextCursor: null,
+			});
+		});
+		await renderWithApp(ProjectsManager, {} as never, {
+			page: { data: { codeAgentsEnabled: true } },
+		});
+		await vi.waitFor(() => expect(text()).toContain("Alpha"));
+		byTestId("projects-select").click();
+		await vi.waitFor(() =>
+			expect(document.body.querySelectorAll('[data-testid="projects-row-check"]')).toHaveLength(2)
+		);
+		for (const box of document.body.querySelectorAll<HTMLInputElement>(
+			'[data-testid="projects-row-check"]'
+		)) {
+			box.click();
+		}
+		await vi.waitFor(() => expect(text()).toContain("2 selected"));
+		byTestId("projects-bulk-delete").click();
+		await vi.waitFor(() => expect(text()).toContain("Session one"));
+		if (keep) {
+			byTestId("started-sessions").querySelector<HTMLInputElement>("input")?.click();
+		}
+		[...document.body.querySelectorAll("button")]
+			.filter((b) => b.textContent?.trim() === "Delete")
+			.at(-1)
+			?.click();
+		await vi.waitFor(() => expect(deleted).toHaveLength(2));
+		expect(deleted).toEqual([
+			`/api/v3/projects/p1?agents=${agents}`,
+			`/api/v3/projects/p2?agents=${agents}`,
+		]);
 	});
 
 	it("reads projects again once after deleting several", async () => {

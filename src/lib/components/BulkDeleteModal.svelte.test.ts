@@ -10,11 +10,18 @@ const button = (label: string) =>
 		(b) => b.textContent?.trim() === label
 	) as HTMLButtonElement;
 
-async function open(conversationIds?: string[]) {
+async function open(conversationIds?: string[], projects?: { projectIds: string[] }) {
 	const ondelete = vi.fn().mockResolvedValue(undefined);
 	await renderWithApp(
 		BulkDeleteModal,
-		{ title: "Delete", body: "Sure?", ondelete, onclose: vi.fn(), conversationIds },
+		{
+			title: "Delete",
+			body: "Sure?",
+			ondelete,
+			onclose: vi.fn(),
+			conversationIds,
+			...(projects ? { ...projects, checkbox: "Keep the chats" } : {}),
+		},
 		{ page: { data: { codeAgentsEnabled: true } } }
 	);
 	return { ondelete, sent: () => ondelete.mock.calls.map(([, sessions]) => sessions.agents) };
@@ -54,5 +61,40 @@ describe("BulkDeleteModal", () => {
 		button("Delete").click();
 		await vi.waitFor(() => expect(sent()).toEqual([undefined]));
 		expect(api.asked).toHaveLength(0);
+	});
+
+	const projectIds = ["c".repeat(24), "d".repeat(24)];
+	const boxes = () => [...document.body.querySelectorAll<HTMLInputElement>("input[type=checkbox]")];
+
+	it("lists the sessions of several projects together, with one checkbox for them", async () => {
+		const api = stubStartedApi();
+		api.byProject = {
+			[projectIds[0]]: [startedItem("one")],
+			[projectIds[1]]: [startedItem("two")],
+		};
+		const { sent } = await open(undefined, { projectIds });
+		await settled();
+		expect(text()).toContain("These projects' chats started 2 agent sessions.");
+		expect(text()).toContain("Session one");
+		expect(text()).toContain("Session two");
+		expect(api.asked.map((q) => q.get("projectId"))).toEqual(projectIds);
+		// Keep the chats, and keep these sessions, both unticked.
+		expect(boxes().map((box) => box.checked)).toEqual([false, false]);
+		button("Delete").click();
+		await vi.waitFor(() => expect(sent()).toEqual(["delete"]));
+	});
+
+	it("says nothing of sessions, and sends nothing, when the chats are kept", async () => {
+		const api = stubStartedApi([startedItem("one")]);
+		api.hold();
+		const { sent, ondelete } = await open(undefined, { projectIds });
+		boxes()[0].click();
+		// The check is still out: kept chats do not wait for it.
+		await settled();
+		expect(boxes()).toHaveLength(1);
+		expect(text()).not.toContain("agent session");
+		button("Delete").click();
+		await vi.waitFor(() => expect(sent()).toEqual([undefined]));
+		expect(ondelete.mock.calls[0][0]).toBe(true);
 	});
 });

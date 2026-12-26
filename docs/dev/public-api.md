@@ -274,10 +274,14 @@ export const GET = agentRoute(
   and `DELETE /projects/{id}`; absent means `keep`, so an app that never showed them deletes none. One
   row per session goes into `agentSessionRemovals` before the conversation is deleted
   (`code/sessionRemovals.ts`): a failed write deletes nothing. The runner takes the rows of computers
-  connected to this instance, deletes what the session started and then the session with the panel's
-  call, and waits without limit for an offline one. After `MAX_TRIES` failures with the computer
-  online, or `unsupported`, it gives up and the session is an ordinary one again. Queued sessions are
-  left out of every list.
+  connected to this instance, one lane per computer, and sends nothing for a row whose conversation
+  still exists. It tries every session that the session started, then the session, with the panel's
+  call, and waits without limit for an offline computer. A started session that fails gets a row of
+  its own. Retries double from 30 s to an hour; after 24 hours of failures with the computer online
+  (`GIVE_UP_AFTER_MS`), or `unsupported`, it gives up and the session is an ordinary one again. On
+  engines that give ids out again (all but opencode and Vibe), a session made under the id after the
+  delete was asked is left (`agent.delete` audit outcome `id-reused`). Queued sessions, and what they
+  started, are left out of every list, the pending asks and the event feed.
 - **`DELETE /agents/conversations`** detaches one session ("keep as its own session"). It works with
   the computer offline, except for a session that belongs to the chat only through the one that started
   it. `GET /agents/conversations` leaves out archived conversations' links unless `includeArchived=true`

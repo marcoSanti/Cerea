@@ -47,7 +47,7 @@
 				`${base}/tools/schedules?kind=agent&new=1&device=${device.id}&ws=${agent.workspaceId}&agent=${agent.id}`
 			)}
 	>
-		<LucideClock class="size-4 opacity-90 dark:opacity-80" />
+		<LucideClock class="size-4 shrink-0 opacity-90 dark:opacity-80" />
 		{m["code.nav.schedule_this"]()}
 	</DropdownMenu.Item>
 {/if}
@@ -59,12 +59,12 @@
 		class={MENU_ITEM}
 		onSelect={() => onrequest({ kind: "permissions", device, agent })}
 	>
-		<LucideShield class="size-4 opacity-90 dark:opacity-80" />
+		<LucideShield class="size-4 shrink-0 opacity-90 dark:opacity-80" />
 		{m["code.nav.permissions"]()}
 	</DropdownMenu.Item>
 {/if}
 <DropdownMenu.Item class={MENU_ITEM} onSelect={() => onrequest({ kind: "rename", device, agent })}>
-	<LucidePencil class="size-4 opacity-90 dark:opacity-80" />
+	<LucidePencil class="size-4 shrink-0 opacity-90 dark:opacity-80" />
 	{m["code.nav.rename"]()}
 </DropdownMenu.Item>
 {#if owned}
@@ -73,18 +73,18 @@
 		onSelect={() => void keepAsOwnSession(device.id, agent.id)}
 		data-testid="session-keep-own"
 	>
-		<LucideUnlink class="size-4 opacity-90 dark:opacity-80" />
+		<LucideUnlink class="size-4 shrink-0 opacity-90 dark:opacity-80" />
 		{m["code.nav.keep_own"]()}
 	</DropdownMenu.Item>
 {/if}
 <DropdownMenu.Item class={MENU_ITEM} onSelect={() => onrequest({ kind: "archive", device, agent })}>
-	<LucideTrash2 class="size-4 opacity-90 dark:opacity-80" />
+	<LucideTrash2 class="size-4 shrink-0 opacity-90 dark:opacity-80" />
 	{m["code.nav.archive"]()}
 </DropdownMenu.Item>
 <DropdownMenu.Item
 	class={MENU_ITEM_DANGER}
 	onSelect={() => onrequest({ kind: "delete", device, agent })}
 >
-	<LucideTrash2 class="size-4 opacity-90 dark:opacity-80" />
+	<LucideTrash2 class="size-4 shrink-0 opacity-90 dark:opacity-80" />
 	{m["code.nav.delete"]()}
 </DropdownMenu.Item>

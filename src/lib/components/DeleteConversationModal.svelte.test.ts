@@ -83,13 +83,13 @@ describe("DeleteConversationModal", () => {
 		expect(sent()).toEqual(["keep"]);
 	});
 
-	it("says when it could not check, with the same box", async () => {
+	it("says when it could not check, with the same box ticked", async () => {
 		stubStartedApi().broken = true;
 		const { sent } = await open();
 		await settled();
-		expect(text()).toContain("Any it started are deleted with it.");
-		expect(boxes()).toHaveLength(1);
+		expect(text()).toContain("Any it started are kept unless you untick the box.");
+		expect([...boxes()].map((box) => (box as HTMLInputElement).checked)).toEqual([true]);
 		button("Delete").click();
-		expect(sent()).toEqual(["delete"]);
+		expect(sent()).toEqual(["keep"]);
 	});
 });

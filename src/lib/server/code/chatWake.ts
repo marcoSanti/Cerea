@@ -155,12 +155,17 @@ export async function rememberChat(
 		const rekey = personKeyMigrationEnabled();
 		const owner = await ownerToStore(userId);
 		const where = { deviceId: input.deviceId, sessionId: input.sessionId };
+		const chatThere = async (id: ObjectId) =>
+			(await collections.conversations.countDocuments({ _id: id }, { limit: 1 })) > 0;
+		// The chat may have been deleted while the session was starting: it owns nothing.
+		const starter =
+			input.started && (await chatThere(input.conversationId)) ? input.conversationId : null;
 		// The latest prompt's chat is the one picked up, under that prompt's app or none.
 		const { appSession } = input;
 		const touch = {
 			conversationId: input.conversationId,
 			// A start overwrites: a session id can be given out again.
-			...(input.started ? { startedIn: input.conversationId } : {}),
+			...(input.started ? { startedIn: starter } : {}),
 			updatedAt: now,
 			...(appSession ? { appSession } : {}),
 		};
@@ -230,10 +235,7 @@ export async function rememberChat(
 					input.conversationId
 				);
 				// A chat that is gone owns nothing.
-				if (
-					startedIn &&
-					!(await collections.conversations.countDocuments({ _id: startedIn }, { limit: 1 }))
-				) {
+				if (startedIn && !(await chatThere(startedIn))) {
 					startedIn = null;
 				}
 				await collections.agentSessionChats.updateMany(unfilled, { $set: { startedIn } });

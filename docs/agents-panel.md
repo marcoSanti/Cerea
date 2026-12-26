@@ -379,13 +379,16 @@ You can still open and steer them; writing in one does not change that.
   sessions and deletes them with it: gone for good, with their transcripts; files on the computer
   stay. Tick **Keep these sessions** to keep them as sessions of their own. A computer that is
   offline has its sessions deleted when it is back; until then they are hidden. A session is deleted
-  also when another chat sent it a message; the confirmation says so. If the computer keeps refusing,
-  the session is left there and shows again. Deleting several projects at once from the Projects page
-  keeps their sessions.
+  also when another chat sent it a message; the confirmation says so. A delete that fails is tried
+  again; after 24 hours of failures with the computer online, or at once if its engine cannot delete,
+  the session is left there and shows again. If the confirmation could not check for sessions,
+  **Keep these sessions** starts ticked.
 - **Archiving** the chat hides its sessions in Cerea; unarchiving, or sending a message in it, shows
   them again. A session that is working or needs you stays visible until it is done. Nothing changes on
   the computer.
 - **Keep as its own session**, in the session's menu, takes it out of its chat for good.
+- On goose and Mistral Vibe, once galopin restarts, sessions that a session started are no longer
+  known as such: they stay when the chat is deleted.
 
 Deleting a chat from an older app keeps its sessions.
 

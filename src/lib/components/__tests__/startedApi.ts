@@ -19,6 +19,8 @@ export const startedItem = (
 
 export interface StartedApi {
 	items: StartedAgentItem[];
+	/** When set, what a query by `projectId` answers, in place of `items`. */
+	byProject?: Record<string, StartedAgentItem[]>;
 	/** The queries of `/agents/started`, in order. */
 	asked: URLSearchParams[];
 	/** Every other request that changes something, as `METHOD path?query`. */
@@ -51,7 +53,11 @@ export function stubStartedApi(items: StartedAgentItem[] = []): StartedApi {
 				await held;
 				return api.broken
 					? Response.json({ detail: "No." }, { status: 500 })
-					: Response.json({ items: api.items });
+					: Response.json({
+							items: api.byProject
+								? (api.byProject[url.searchParams.get("projectId") ?? ""] ?? [])
+								: api.items,
+						});
 			}
 			if (init?.method && init.method !== "GET") {
 				api.sent.push(`${init.method} ${url.pathname}${url.search}`);

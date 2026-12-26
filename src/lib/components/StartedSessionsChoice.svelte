@@ -1,6 +1,7 @@
 <!--
 	In a delete dialog, the agent sessions that the chats started. They are deleted with the chats
-	unless the one checkbox is ticked. Nothing at all when there are none.
+	unless the one checkbox is ticked, which it is at first when they could not be checked. Nothing
+	at all when there are none.
 -->
 <script lang="ts">
 	import { m } from "#lib/paraglide/messages.js";
@@ -11,7 +12,7 @@
 	interface Props {
 		sessions: StartedSessions;
 		/** What is being deleted, for the wording. */
-		kind: "chat" | "chats" | "project" | "all";
+		kind: "chat" | "chats" | "project" | "projects" | "all";
 		/** True while the answer is not on screen yet: the dialog's Delete waits. */
 		pending?: boolean;
 		busy?: boolean;
@@ -36,6 +37,10 @@
 		project: {
 			intro: m["app.started_sessions.intro_project"],
 			unchecked: m["app.started_sessions.unchecked_project"],
+		},
+		projects: {
+			intro: m["app.started_sessions.intro_projects"],
+			unchecked: m["app.started_sessions.unchecked_projects"],
 		},
 		all: {
 			intro: m["app.started_sessions.intro_all"],
@@ -69,7 +74,7 @@
 		{:else}
 			<p class="text-ink">{words.intro({ count: items.length })}</p>
 			<ul
-				class="scrollbar-custom flex max-h-40 flex-col gap-1.5 overflow-y-auto pl-4"
+				class="scrollbar-custom flex max-h-60 flex-col gap-1.5 overflow-y-auto rounded-lg border border-line px-3 py-2"
 				data-testid="started-sessions-list"
 			>
 				{#each items as item (`${item.computerId}:${item.agentId}`)}

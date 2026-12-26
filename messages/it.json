@@ -1211,6 +1211,17 @@
 			}
 		}
 	],
+	"app.started_sessions.intro_projects": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Le chat di questi progetti hanno avviato {count} sessione di un agente. Viene eliminata con loro.",
+				"countPlural=other": "Le chat di questi progetti hanno avviato {count} sessioni di agenti. Vengono eliminate con loro.",
+				"countPlural=many": "Le chat di questi progetti hanno avviato {count} sessioni di agenti. Vengono eliminate con loro."
+			}
+		}
+	],
 	"app.started_sessions.intro_all": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],
@@ -1234,12 +1245,13 @@
 		}
 	],
 	"app.started_sessions.note": "Le sessioni eliminate spariscono per sempre, con le trascrizioni e gli eventuali file allegati. I file sul computer restano.",
-	"app.started_sessions.offline": "Il computer è offline: viene eliminata quando torna",
+	"app.started_sessions.offline": "Il computer non è in linea: viene eliminata quando torna, con le sessioni che ha avviato",
 	"app.started_sessions.shared": "La usa anche un'altra chat",
-	"app.started_sessions.unchecked_chat": "Impossibile verificare se questa chat ha avviato sessioni degli agenti. Quelle avviate vengono eliminate con la chat.",
-	"app.started_sessions.unchecked_chats": "Impossibile verificare se queste chat hanno avviato sessioni degli agenti. Quelle avviate vengono eliminate con loro.",
-	"app.started_sessions.unchecked_project": "Impossibile verificare se le chat di questo progetto hanno avviato sessioni degli agenti. Quelle avviate vengono eliminate con loro.",
-	"app.started_sessions.unchecked_all": "Impossibile verificare se le tue chat hanno avviato sessioni degli agenti. Quelle avviate vengono eliminate con loro.",
+	"app.started_sessions.unchecked_chat": "Impossibile verificare se questa chat ha avviato sessioni degli agenti. Quelle avviate vengono conservate, se non togli la spunta.",
+	"app.started_sessions.unchecked_chats": "Impossibile verificare se queste chat hanno avviato sessioni degli agenti. Quelle avviate vengono conservate, se non togli la spunta.",
+	"app.started_sessions.unchecked_project": "Impossibile verificare se le chat di questo progetto hanno avviato sessioni degli agenti. Quelle avviate vengono conservate, se non togli la spunta.",
+	"app.started_sessions.unchecked_projects": "Impossibile verificare se le chat di questi progetti hanno avviato sessioni degli agenti. Quelle avviate vengono conservate, se non togli la spunta.",
+	"app.started_sessions.unchecked_all": "Impossibile verificare se le tue chat hanno avviato sessioni degli agenti. Quelle avviate vengono conservate, se non togli la spunta.",
 	"app.started_sessions.untitled": "Sessione senza titolo",
 	"app.errors.auth_only": "Accedi prima.",
 	"app.errors.default": "Qualcosa è andato storto. Riprova.",
@@ -5521,6 +5533,7 @@
 			}
 		}
 	],
+	"select.projects.keep_chats": "Mantieni le chat dei progetti come normali chat",
 	"select.projects.delete_title": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],

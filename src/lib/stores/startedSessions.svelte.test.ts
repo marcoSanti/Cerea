@@ -68,13 +68,54 @@ describe("StartedSessions", () => {
 		expect(removed("theirs")).toBeUndefined();
 	});
 
-	it("still says delete, or keep, when the check failed", async () => {
+	it("starts on keep when the check failed, and can be told to delete", async () => {
 		stubStartedApi().broken = true;
 		const sessions = new StartedSessions({ conversationIds: ids(1) }, true);
 		await ready(sessions);
 		expect(sessions.status).toBe("failed");
-		expect(sessions.decision().agents).toBe("delete");
-		sessions.keep = true;
 		expect(sessions.decision().agents).toBe("keep");
+		sessions.keep = false;
+		expect(sessions.decision().agents).toBe("delete");
+	});
+
+	it("asks about several projects a few at a time, and merges the answers", async () => {
+		const api = stubStartedApi();
+		const projectIds = ids(10);
+		api.byProject = {
+			[projectIds[0]]: [startedItem("one", { conversationId: "1" })],
+			[projectIds[9]]: [startedItem("nine", { conversationId: "9" })],
+		};
+		const release = api.hold();
+		const sessions = new StartedSessions({ projectIds }, true);
+		await vi.waitFor(() => expect(api.asked).toHaveLength(4));
+		release();
+		await ready(sessions);
+		expect(api.asked.map((q) => q.get("projectId"))).toEqual(projectIds);
+		expect(sessions.items.map((item) => item.agentId)).toEqual(["one", "nine"]);
+	});
+
+	it("forgets only the sessions of the projects that were deleted", async () => {
+		const api = stubStartedApi();
+		const [first, second] = ids(2);
+		api.byProject = {
+			[first]: [startedItem("gone", { conversationId: "1" })],
+			[second]: [startedItem("stays", { conversationId: "2" })],
+		};
+		const sessions = new StartedSessions({ projectIds: [first, second] }, true);
+		await ready(sessions);
+		sessions.decision().deleted([first]);
+		expect(removed("gone")).toBe("deleted");
+		expect(removed("stays")).toBeUndefined();
+	});
+
+	it("stops asking about projects once one check failed", async () => {
+		const api = stubStartedApi();
+		api.broken = true;
+		const sessions = new StartedSessions({ projectIds: ids(10) }, true);
+		await ready(sessions);
+		expect(sessions.status).toBe("failed");
+		expect(sessions.keep).toBe(true);
+		expect(sessions.decision().agents).toBe("keep");
+		expect(api.asked).toHaveLength(4);
 	});
 });

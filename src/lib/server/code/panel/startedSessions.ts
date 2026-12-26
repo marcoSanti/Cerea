@@ -11,7 +11,7 @@ import { linkOfRow } from "#lib/server/code/ownedSessions.ts";
 import { createdAt } from "#lib/server/code/startingChat.ts";
 import { toSession } from "#lib/server/code/panel/mappers.ts";
 import { ownerCondition } from "#lib/server/identity/ownerCondition.ts";
-import { ownerFilterValue } from "#lib/server/identity/personKey.ts";
+import { deviceOwnerKeys, ownerFilterValue, ownerMatch } from "#lib/server/identity/personKey.ts";
 import { logger } from "#lib/server/logger.ts";
 import type { AgentSessionChat } from "#lib/types/AgentWake.ts";
 import type { Session, Workspace } from "#lib/types/machineProtocol.ts";
@@ -79,7 +79,11 @@ export async function startedSessions(
 
 	const owner = await ownerFilterValue(userId);
 	const devices = await collections.codeDevices
-		.find({ userId: owner, status: "paired", "machine.mode": { $ne: "connectors" } })
+		.find({
+			userId: ownerMatch(await deviceOwnerKeys(userId)),
+			status: "paired",
+			"machine.mode": { $ne: "connectors" },
+		})
 		.project<{ _id: ObjectId; name: string }>({ name: 1 })
 		.toArray();
 	if (!devices.length) return [];
