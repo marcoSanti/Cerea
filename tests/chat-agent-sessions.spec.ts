@@ -311,6 +311,14 @@ test.describe("chat drives agent sessions: real machine", () => {
 		expect((await agentNamed("Changelog run"))?.permissionMode).toBe("allow");
 		expect(await agents()).toHaveLength(1);
 
+		// The chat's side panel folds the finished session under Completed.
+		await page.getByRole("button", { name: "Open the In this chat panel" }).click();
+		const sidePanel = page.getByLabel("In this chat", { exact: true });
+		await sidePanel.getByRole("button", { name: "Completed (1)" }).click({ timeout: 60_000 });
+		await expect(
+			sidePanel.getByTestId("completed-entries").getByTestId("agent-session-row")
+		).toHaveAttribute("data-state", "idle");
+
 		// ===== d. With explicit ids, agent_start begins in the user's current Begin in (Ask). =====
 		const looseId = await newConversation();
 		await page.goto(`${E2E_APP_BASE}/conversation/${looseId}`);

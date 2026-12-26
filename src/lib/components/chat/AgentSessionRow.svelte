@@ -10,7 +10,7 @@
 	  "Computer removed" and no link.
 -->
 <script lang="ts">
-	import { onMount } from "svelte";
+	import { onDestroy, onMount } from "svelte";
 	import { base } from "#lib/utils/base.ts";
 	import { page } from "$app/state";
 	import { m } from "#lib/paraglide/messages.js";
@@ -48,7 +48,12 @@
 	import { sidePane } from "#lib/stores/sidePane.svelte.ts";
 	import { getAgentSessionChat } from "#lib/utils/agentSessionChat.ts";
 
-	let { session }: { session: ChatAgentSession } = $props();
+	interface Props {
+		session: ChatAgentSession;
+		/** The Archive or Delete question opened or closed. */
+		onasking?: (open: boolean) => void;
+	}
+	let { session, onasking }: Props = $props();
 
 	let live = $derived(page.data.codeAgentsEnabled === true && !codeReauth.required);
 	/** Set in the chat that holds the sessions: only there can one be followed beside it. */
@@ -116,6 +121,13 @@
 	/** The same two removals as the /code session menu, confirmed the same way; a refusal (an
 	 * offline computer, say) stays in the dialog in the computer's own words. */
 	let confirming = $state<"archive" | "delete" | null>(null);
+	function confirm(kind: "archive" | "delete" | null) {
+		confirming = kind;
+		onasking?.(kind !== null);
+	}
+	onDestroy(() => {
+		if (confirming) onasking?.(false);
+	});
 	async function remove(kind: "archive" | "delete") {
 		if (kind === "archive") await archiveAgent(session.deviceId, session.sessionId);
 		else await deleteAgent(session.deviceId, session.sessionId);
@@ -240,7 +252,7 @@
 					data-testid="agent-session-row-archive"
 					onclick={() => {
 						close();
-						confirming = "archive";
+						confirm("archive");
 					}}
 					class="flex h-8 w-full items-center gap-2 px-3 text-left text-sm whitespace-nowrap text-ink-muted hover:bg-hover"
 				>
@@ -253,7 +265,7 @@
 					data-testid="agent-session-row-delete"
 					onclick={() => {
 						close();
-						confirming = "delete";
+						confirm("delete");
 					}}
 					class="flex h-8 w-full items-center gap-2 px-3 text-left text-sm whitespace-nowrap text-danger hover:bg-hover"
 				>
@@ -278,6 +290,6 @@
 			: m["code.nav.delete_session"]()}
 		busyLabel={kind === "archive" ? m["code.nav.archiving"]() : m["code.nav.deleting"]()}
 		onconfirm={() => remove(kind)}
-		onclose={() => (confirming = null)}
+		onclose={() => confirm(null)}
 	/>
 {/if}

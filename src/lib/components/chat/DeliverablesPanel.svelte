@@ -22,6 +22,16 @@
 	import type { SubAgentRow } from "#lib/utils/subAgents.ts";
 	import BackgroundScheduleRow from "./BackgroundScheduleRow.svelte";
 	import type { ChatAgentSession } from "#lib/utils/agentSessions.ts";
+	import { agentSessionFinished } from "#lib/utils/agentSessionState.ts";
+	import { codeAsks, isAskOf } from "#lib/stores/codeAsks.svelte.ts";
+	import { codeDeviceList, useCodeDevicePoll } from "#lib/stores/codeDeviceList.svelte.ts";
+	import { codeReauth } from "#lib/stores/codeReauth.svelte.ts";
+	import {
+		codeTreeCache,
+		isCodeTreeFresh,
+		loadDeviceTree,
+		useCodeTreePoll,
+	} from "#lib/stores/codeTreeCache.svelte.ts";
 	import {
 		archiveChatTask,
 		archiveSubAgent,
@@ -104,9 +114,25 @@
 	}: Props = $props();
 	// A session archived or deleted from here (or just now, anywhere in this browser) leaves the
 	// section, as it leaves the /code list.
-	let agentSessions = $derived(
+	let listedSessions = $derived(
 		allAgentSessions.filter((s) => !agentSessionRemovals[removalKey(s.deviceId, s.sessionId)])
 	);
+	let sessionsLive = $derived(page.data.codeAgentsEnabled === true && !codeReauth.required);
+	/** The session whose Archive or Delete question is open: it stays where it is, as moving the
+	 * row would close the question. */
+	let asking = $state<{ key: string; completed: boolean } | null>(null);
+	// Only a finished one goes under Completed: one that works, waits, failed or whose state is not
+	// known stays in view.
+	function sessionCompleted(s: ChatAgentSession): boolean {
+		if (asking?.key === removalKey(s.deviceId, s.sessionId)) return asking.completed;
+		if (!sessionsLive || codeAsks.items.some((a) => isAskOf(a, s.deviceId, s.sessionId))) {
+			return false;
+		}
+		const device = codeDeviceList.devices.find((d) => d.id === s.deviceId);
+		return agentSessionFinished(device, codeTreeCache.trees[s.deviceId], s.sessionId);
+	}
+	let completedSessions = $derived(listedSessions.filter(sessionCompleted));
+	let agentSessions = $derived(listedSessions.filter((s) => !completedSessions.includes(s)));
 
 	// One moved to the background is already a row of Background work.
 	let listedSubAgents = $derived(
@@ -126,7 +152,9 @@
 	let archivedTasks = $derived(allTasks.filter((task) => task.archived));
 	let archivedCount = $derived(archivedSubAgents.length + archivedTasks.length);
 	let archivedOpen = $state(false);
-	let completedCount = $derived(completedSubAgents.length + completedTasks.length);
+	let completedCount = $derived(
+		completedSubAgents.length + completedTasks.length + completedSessions.length
+	);
 	let completedOpen = $state(false);
 	let archiveError = $state<string | null>(null);
 	let schedules = $state<ScheduleView[]>([]);
@@ -238,6 +266,7 @@
 		ontoggle: () => void;
 		helpers: SubAgentRow[];
 		tasks: BackgroundTaskView[];
+		sessions: ChatAgentSession[];
 	}
 
 	interface DeliverableFile {
@@ -264,7 +293,7 @@
 	// No "0" over a list that holds only helpers or agent sessions.
 	let showCount = $derived(
 		(unified || loadState === "ready") &&
-			(headerCount > 0 || (keptSubAgents.length === 0 && agentSessions.length === 0))
+			(headerCount > 0 || (keptSubAgents.length === 0 && listedSessions.length === 0))
 	);
 	let hasFileRows = $derived(paneList.some((item) => item.kind === "file"));
 
@@ -318,6 +347,32 @@
 			if (allTasks.some((task) => taskIsLive(task.state))) void loadTasks(id);
 		}, BACKGROUND_POLL_MS);
 		return () => clearInterval(timer);
+	});
+
+	// A folded session has no row to keep its state current: while the list is open the panel reads
+	// the computers of its sessions, so one that starts working or waits comes back into view.
+	let sessionComputers = $derived(
+		sessionsLive && sidePane.open && sidePane.view === "library"
+			? [...new Set(listedSessions.map((s) => s.deviceId))]
+					.filter((id) => codeDeviceList.devices.some((d) => d.id === id && d.online))
+					.sort()
+					.join(" ")
+			: ""
+	);
+	let watchSessions = $derived(
+		sessionsLive && sidePane.open && sidePane.view === "library" && listedSessions.length > 0
+	);
+	$effect(() => {
+		if (!watchSessions) return;
+		return untrack(() => useCodeDevicePoll());
+	});
+	$effect(() => {
+		if (!sessionComputers) return;
+		const ids = sessionComputers.split(" ");
+		return untrack(() => {
+			for (const id of ids) if (!isCodeTreeFresh(id)) void loadDeviceTree(id);
+			return useCodeTreePoll(() => ids);
+		});
 	});
 
 	// Read the tasks again when a turn starts or ends: the assistant may have changed them
@@ -487,6 +542,17 @@
 					</li>
 				{/snippet}
 
+				{#snippet sessionRow(session: ChatAgentSession, completed: boolean)}
+					<AgentSessionRow
+						{session}
+						onasking={(open) => {
+							const key = removalKey(session.deviceId, session.sessionId);
+							if (open) asking = { key, completed };
+							else if (asking?.key === key) asking = null;
+						}}
+					/>
+				{/snippet}
+
 				<!-- Completed and Archived: closed until clicked. An archived task has no Resume. -->
 				{#snippet foldedEntries(group: FoldedGroup)}
 					<section class="mt-6" aria-label={group.label}>
@@ -523,6 +589,9 @@
 										ondelete={deleteTask}
 									/>
 								{/each}
+								{#each group.sessions as session (`${session.deviceId}:${session.sessionId}`)}
+									{@render sessionRow(session, true)}
+								{/each}
 							</ul>
 						{/if}
 					</section>
@@ -557,7 +626,7 @@
 								{@render fileRow(file)}
 							{/each}
 						</ul>
-					{:else if list.length === 0 && (agentSessions.length > 0 || keptSubAgents.length > 0)}
+					{:else if list.length === 0 && (listedSessions.length > 0 || keptSubAgents.length > 0)}
 						<!-- Only helpers or agent sessions: the sections below are the content. -->
 					{:else if list.length === 0}
 						<div class={styles.EMPTY}>
@@ -753,7 +822,7 @@
 								/>
 							{/each}
 							{#each agentSessions as session (`${session.deviceId}:${session.sessionId}`)}
-								<AgentSessionRow {session} />
+								{@render sessionRow(session, false)}
 							{/each}
 							{#each schedules as schedule (schedule.id)}
 								<BackgroundScheduleRow {schedule} />
@@ -774,6 +843,7 @@
 						ontoggle: () => (completedOpen = !completedOpen),
 						helpers: completedSubAgents,
 						tasks: completedTasks,
+						sessions: completedSessions,
 					})}
 				{/if}
 				{#if unified && archivedCount > 0}
@@ -785,6 +855,7 @@
 						ontoggle: () => (archivedOpen = !archivedOpen),
 						helpers: archivedSubAgents,
 						tasks: archivedTasks,
+						sessions: [],
 					})}
 				{/if}
 

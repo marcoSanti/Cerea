@@ -10,7 +10,8 @@ import DeliverablesPanel from "./DeliverablesPanel.svelte";
 import AgentSessionCard from "./AgentSessionCard.svelte";
 import { sidePane } from "#lib/stores/sidePane.svelte.ts";
 import { codeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
-import { clearCodePanelCache } from "#lib/stores/codeTreeCache.svelte.ts";
+import { clearCodePanelCache, loadDeviceTree } from "#lib/stores/codeTreeCache.svelte.ts";
+import { codeAsks } from "#lib/stores/codeAsks.svelte.ts";
 import { resetCodeReauth } from "#lib/stores/codeReauth.svelte.ts";
 import { clearSessionChats, sessionChats } from "#lib/stores/codeSessionChats.svelte.ts";
 import { agentSessionRemovals } from "#lib/stores/agentSessionRemovals.svelte.ts";
@@ -235,6 +236,104 @@ describe("Background work section: agent sessions", () => {
 		await screen.getByRole("button", { name: "Archive session" }).click();
 		await expect.element(screen.getByText("Studio laptop is offline")).toBeVisible();
 		expect(agentSessionRemovals["d1:ses 1"]).toBeUndefined();
+	});
+});
+
+describe("Completed: finished agent sessions", () => {
+	const finish = (state = "idle", over: object = {}) =>
+		apiMock.listAgents.mockResolvedValue({ agents: [{ ...agent(state), ...over }] });
+	const reread = () => loadDeviceTree("d1", { force: true });
+
+	beforeEach(() => {
+		machines([{ id: "d1", online: true }]);
+		codeAsks.items = [];
+	});
+
+	it("folds a finished one, and shows it again when it works", async () => {
+		finish();
+		const screen = await renderPanel();
+		const toggle = screen.getByRole("button", { name: "Completed (1)" });
+		await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
+		await expect.element(screen.getByTestId("agent-session-row")).not.toBeInTheDocument();
+		await expect.element(screen.getByText("No files yet")).not.toBeInTheDocument();
+		await toggle.click();
+		await expect
+			.element(screen.getByTestId("completed-entries").getByTestId("agent-session-row-state"))
+			.toMatchTextContent("Idle");
+
+		finish("running");
+		await reread();
+		await expect.element(screen.getByTestId("completed-toggle")).not.toBeInTheDocument();
+		await expect
+			.element(screen.getByTestId("agent-session-row-state"))
+			.toMatchTextContent("Working");
+	});
+
+	it("keeps the computer read while the session has no row", async () => {
+		finish();
+		await reread();
+		apiMock.listAgents.mockClear();
+		// Known to be finished before the panel opens, so no row is ever drawn to ask.
+		vi.spyOn(Date, "now").mockReturnValue(Date.now() + 60_000);
+		codeDeviceList.devices = [{ id: "d1", name: "Studio laptop", online: true } as never];
+		finish("running");
+		const screen = await renderPanel();
+		await expect
+			.element(screen.getByTestId("agent-session-row-state"))
+			.toMatchTextContent("Working");
+		vi.restoreAllMocks();
+	});
+
+	it.each([
+		["waits for the user", "waiting-permission", {}],
+		["failed", "error", {}],
+		["has a subagent at work", "idle", { childSummary: { running: 1, waiting: 0 } }],
+		["has a subagent that waits", "idle", { childSummary: { running: 0, waiting: 1 } }],
+	])("keeps one that %s in view", async (_what, state, over) => {
+		finish(state, over);
+		const screen = await renderPanel();
+		await vi.waitFor(() => expect(apiMock.listAgents).toHaveBeenCalled());
+		await expect
+			.element(screen.getByTestId("agent-session-row-state"))
+			.not.toMatchTextContent("Checking");
+		await expect.element(screen.getByTestId("agent-session-row")).toBeVisible();
+		await expect.element(screen.getByTestId("completed-toggle")).not.toBeInTheDocument();
+	});
+
+	it("keeps one with a question pending in view", async () => {
+		finish();
+		codeAsks.items = [{ deviceId: "d1", sessionId: "ses 1", request: { id: "r1" } } as never];
+		const screen = await renderPanel();
+		await expect.element(screen.getByTestId("agent-session-row-state")).toMatchTextContent("Idle");
+		await expect.element(screen.getByTestId("completed-toggle")).not.toBeInTheDocument();
+		codeAsks.items = [];
+	});
+
+	it("leaves a finished one folded when its computer goes offline", async () => {
+		finish();
+		const screen = await renderPanel();
+		await expect.element(screen.getByTestId("completed-toggle")).toBeVisible();
+		codeDeviceList.devices = codeDeviceList.devices.map((d) => ({ ...d, online: false }));
+		await screen.getByTestId("completed-toggle").click();
+		await expect
+			.element(screen.getByTestId("completed-entries").getByTestId("agent-session-row-state"))
+			.toMatchTextContent("Offline");
+	});
+
+	it("does not close the delete question when the session finishes meanwhile", async () => {
+		finish("running");
+		const screen = await renderPanel();
+		await expect
+			.element(screen.getByTestId("agent-session-row-state"))
+			.toMatchTextContent("Working");
+		await settled(screen);
+		await screen.getByRole("button", { name: /Manage Fix the flaky login test/ }).click();
+		await screen.getByTestId("agent-session-row-delete").click();
+		finish();
+		await reread();
+		await expect.element(screen.getByRole("button", { name: "Delete session" })).toBeVisible();
+		await screen.getByRole("button", { name: "Cancel" }).click();
+		await expect.element(screen.getByRole("button", { name: "Completed (1)" })).toBeVisible();
 	});
 });
 
