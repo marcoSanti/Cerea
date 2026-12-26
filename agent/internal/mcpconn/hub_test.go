@@ -332,7 +332,7 @@ func TestLinkDownClosesEverythingQuietly(t *testing.T) {
 }
 
 // pidGone: no such process (kill -0 says ESRCH, on Linux and macOS alike), or
-// only a zombie waiting to be reaped.
+// only a zombie waiting to be reaped (Z) or being reaped just now (X).
 func pidGone(pid int) bool {
 	if err := syscall.Kill(pid, 0); err == syscall.ESRCH {
 		return true
@@ -341,7 +341,7 @@ func pidGone(pid int) bool {
 	if err != nil && !os.IsPermission(err) && runtime.GOOS == "linux" {
 		return true // reaped between the two checks
 	}
-	return strings.Contains(string(b), ") Z ")
+	return strings.Contains(string(b), ") Z ") || strings.Contains(string(b), ") X ")
 }
 
 func TestProcessGroupIsKilledOnClose(t *testing.T) {
@@ -479,11 +479,11 @@ func (r *rig) parkedPid() (int, bool) {
 func waitGone(t *testing.T, pid int) {
 	t.Helper()
 	deadline := time.Now().Add(6 * time.Second)
-	for !pidGone(pid) && time.Now().Before(deadline) {
+	for !pidGone(pid) {
+		if time.Now().After(deadline) {
+			t.Fatalf("process %d still running", pid)
+		}
 		time.Sleep(50 * time.Millisecond)
-	}
-	if !pidGone(pid) {
-		t.Fatalf("process %d still running", pid)
 	}
 }
 
