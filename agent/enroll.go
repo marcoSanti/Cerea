@@ -56,6 +56,7 @@ Usage:
   --gateway    Gateway origin or /v1 base, e.g. https://llm.example.org
                (a bare origin gets /v1 appended; read from the Cerea address when missing, else prompted).
   --cerea      Cerea origin 'run' dials by default, e.g. https://cerea.example.org
+               (a Cerea under /chat is found without typing /chat)
                (optional: 'run --cerea' overrides it; unset means 'run' has
                no default and --cerea becomes required on that command).
   --client-id  OAuth client id (default opencode-enrollment: the id baked
@@ -481,28 +482,42 @@ func fillFromCerea(client *http.Client, opts *enrollOptions, set map[string]bool
 	needFlow := !set["device"] && !set["loopback"] && !opts.device && !opts.loopback
 	needIssuer := opts.issuer == ""
 	needGateway := !opts.connectorsOnly && opts.gateway == ""
-	if opts.cerea == "" || !(needIssuer || needGateway || needClient || needFlow) {
+	if opts.cerea == "" {
 		return nil
 	}
 	base, err := url.Parse(strings.TrimSuffix(opts.cerea, "/"))
+	// An address typed without a path is checked even when nothing else is missing: it is recorded,
+	// and 'run' dials it.
+	noPath := err == nil && base.Path == ""
+	if !(needIssuer || needGateway || needClient || needFlow) && !(noPath && set["cerea"]) {
+		return nil
+	}
 	if err != nil || base.Host == "" || !secureURL(base) {
 		fmt.Fprintf(os.Stderr, "note: not asking %s for its sign-in settings (it needs an https address); you will be asked for what is missing.\n", opts.cerea)
 		return nil
 	}
 	c := *client
 	c.CheckRedirect = sameOriginRedirects(base)
-	resp, err := c.Get(base.String() + "/galopin/enroll.json")
+	facts, found, err := askCereaFacts(&c, base)
+	if noPath && (found == nil || facts.Issuer == "") {
+		// The person may have left out the path Cerea lives under: /chat, as the deploy kit has it.
+		chat := *base
+		chat.Path = "/chat"
+		if f, at, chatErr := askCereaFacts(&c, &chat); chatErr == nil && at != nil && f.Issuer != "" {
+			facts, found, err = f, at, nil
+		}
+	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "note: could not ask %s for its sign-in settings (%v); you will be asked for what is missing.\n", base, err)
 		return nil
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
+	if found == nil {
 		return nil
 	}
-	var facts cereaEnrollFacts
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&facts); err != nil {
-		return nil
+	if noPath && facts.Issuer != "" && found.Path != "" {
+		base = found
+		opts.cerea = base.String()
+		fmt.Fprintf(os.Stderr, "Cerea answers at %s: using that address.\n", opts.cerea)
 	}
 	issuer, gateway, clientID := "", "", ""
 	if needIssuer && facts.Issuer != "" {
@@ -574,6 +589,28 @@ func fillFromCerea(client *http.Client, opts *enrollOptions, set map[string]bool
 		opts.loopback = true
 	}
 	return nil
+}
+
+// askCereaFacts reads the enroll.json of the Cerea at base, and says at which address it answered:
+// base, or where a redirect on the same site led. That address is nil when no Cerea answered.
+func askCereaFacts(c *http.Client, base *url.URL) (facts cereaEnrollFacts, at *url.URL, err error) {
+	const page = "/galopin/enroll.json"
+	resp, err := c.Get(base.String() + page)
+	if err != nil {
+		return facts, nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return facts, nil, nil
+	}
+	if json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&facts) != nil {
+		return cereaEnrollFacts{}, nil, nil
+	}
+	found := *base
+	if path, ok := strings.CutSuffix(resp.Request.URL.Path, page); ok {
+		found.Path = path
+	}
+	return facts, &found, nil
 }
 
 // secureURL is an https URL, or an http one on a loopback address (a development stack).

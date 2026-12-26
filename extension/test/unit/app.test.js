@@ -201,3 +201,68 @@ test("a tab a group page opened joins; one the user opened from the address bar 
 	await wait();
 	assert.equal((await api.tabs.get(elsewhere.id)).groupId, -1);
 });
+
+/** A site that answers `pages` (path to JSON, or a status), and 404 elsewhere. */
+async function setUp(typed, pages) {
+	const api = browser();
+	api.permissions = { contains: async () => true };
+	const asked = [];
+	const app = new App(api, {
+		fetch: async (url, init) => {
+			assert.equal(init.redirect, "manual");
+			asked.push(url.replace("https://site.example.org", ""));
+			const page = pages[new URL(url).pathname] ?? 404;
+			if (page === "down") throw new TypeError("Failed to fetch");
+			const status = typeof page === "number" ? page : 200;
+			return { status, ok: status === 200, json: async () => page };
+		},
+	});
+	apps.push(app);
+	await app.setAddress(typed);
+	return { app, asked, base: app.config?.base };
+}
+const CONFIG = "/api/v2/browser-extension/config";
+const ANSWER = { available: true, issuer: "https://id.example.org", clientId: "c", flow: "device" };
+
+test("a Cerea under /chat is found from the site's address alone", async () => {
+	// 404: another service at the root. 0: a redirect to /chat/. {}: a site that answers everything.
+	for (const root of [404, 0, 502, {}, "down"]) {
+		const { app, base } = await setUp("site.example.org", {
+			[CONFIG]: root,
+			[`/chat${CONFIG}`]: ANSWER,
+		});
+		assert.equal(base, "https://site.example.org/chat", JSON.stringify(root));
+		assert.equal(app.notice, null);
+	}
+});
+
+test("a Cerea at the root is used as typed, and nothing else is asked", async () => {
+	const { base, asked } = await setUp("site.example.org/", { [CONFIG]: ANSWER });
+	assert.equal(base, "https://site.example.org");
+	assert.deepEqual(asked, [CONFIG]);
+});
+
+test("the site's web app manifest says where another path is, on the same site only", async () => {
+	const pages = { [`/assistant${CONFIG}`]: ANSWER };
+	const at = (start_url) =>
+		setUp("site.example.org", { ...pages, "/manifest.webmanifest": { start_url } });
+	assert.equal((await at("/assistant/")).base, "https://site.example.org/assistant");
+	assert.equal((await at("https://other.example.org/assistant/")).base, undefined);
+});
+
+test("a typed path is the only one tried", async () => {
+	const { app, base, asked } = await setUp("site.example.org/other", {
+		[`/chat${CONFIG}`]: ANSWER,
+	});
+	assert.equal(base, undefined);
+	assert.deepEqual(asked, [`/other${CONFIG}`]);
+	assert.match(app.notice, /does not offer the browser extension/);
+});
+
+test("without a Cerea the notice says whether the site answered", async () => {
+	assert.match((await setUp("site.example.org", {})).app.notice, /does not offer/);
+	const down = await setUp("site.example.org", { [`/chat${CONFIG}`]: 502 });
+	assert.match(down.app.notice, /Could not reach Cerea/);
+	const off = await setUp("site.example.org", { [`/chat${CONFIG}`]: { available: false } });
+	assert.match(off.app.notice, /does not let you connect a browser/);
+});

@@ -448,6 +448,64 @@ export class App {
 		}
 	}
 
+	/**
+	 * Where on the typed site Cerea answers. A Cerea may live under a path the user left out, so
+	 * after the address as typed come the start page of the site's web app manifest and `/chat`, as
+	 * in the desktop app (`desktop/src/main/server.ts`). A typed path is the only one tried.
+	 *
+	 * @param {{ base: string, origin: string }} typed
+	 * @returns {Promise<{ base: string, answer: any } | { base?: undefined, missing: boolean }>}
+	 *   `missing` when every address tried answered that it has no such page
+	 */
+	async #findCerea({ base: typed, origin }) {
+		let missing = true;
+		const ask = async (/** @type {string} */ base) => {
+			try {
+				// A redirect is not followed: the link and the panel need the address Cerea is really at.
+				const response = await this.fetch(`${base}/api/v2/browser-extension/config`, {
+					credentials: "omit",
+					redirect: "manual",
+				});
+				if (response.status === 404) return null;
+				if (!response.ok) throw new Error(String(response.status));
+				const body = await response.json();
+				const answer = body?.json ?? body;
+				if (typeof answer?.available === "boolean") return { base, answer };
+			} catch {
+				// Not Cerea, or not reachable.
+			}
+			missing = false;
+			return null;
+		};
+		const asTyped = await ask(typed);
+		if (asTyped || typed !== origin) return asTyped ?? { missing };
+		for (const base of new Set([await this.#startPage(origin), `${origin}/chat`])) {
+			const found = base && base !== origin ? await ask(base) : null;
+			if (found) return found;
+		}
+		return { missing };
+	}
+
+	/**
+	 * The path the site's own web app manifest starts at, when it has one on the same site.
+	 *
+	 * @param {string} origin
+	 */
+	async #startPage(origin) {
+		try {
+			const response = await this.fetch(`${origin}/manifest.webmanifest`, {
+				credentials: "omit",
+				redirect: "manual",
+			});
+			if (!response.ok) return null;
+			const start = new URL((await response.json()).start_url, `${origin}/`);
+			const first = start.pathname.split("/").find(Boolean);
+			return start.origin === origin && first ? `${origin}/${first}` : null;
+		} catch {
+			return null;
+		}
+	}
+
 	/** Step 1: ask the Cerea address how to sign in. @param {string} input */
 	async setAddress(input) {
 		const fail = (/** @type {string} */ notice) => {
@@ -460,22 +518,15 @@ export class App {
 		if (!(await this.api.permissions.contains({ origins: [originPattern(parsed.base)] }))) {
 			return fail("The browser did not give access to that address. Try again and allow it.");
 		}
-		let body;
-		try {
-			const response = await this.fetch(`${parsed.base}/api/v2/browser-extension/config`, {
-				credentials: "omit",
-			});
-			if (response.status === 404) {
-				return fail(
-					"That address does not offer the browser extension. Check it, or ask your administrator to update Cerea."
-				);
-			}
-			if (!response.ok) throw new Error(String(response.status));
-			body = await response.json();
-		} catch {
-			return fail("Could not reach Cerea at that address. Check it and try again.");
+		const found = await this.#findCerea(parsed);
+		if (found.base === undefined) {
+			return fail(
+				found.missing
+					? "That address does not offer the browser extension. Check it, or ask your administrator to update Cerea."
+					: "Could not reach Cerea at that address. Check it and try again."
+			);
 		}
-		const answer = body?.json ?? body;
+		const { base, answer } = found;
 		if (answer?.available !== true) {
 			return fail("This Cerea does not let you connect a browser. Ask your administrator.");
 		}
@@ -489,7 +540,7 @@ export class App {
 			return fail("This Cerea cannot sign in a browser extension. Ask your administrator.");
 		}
 		this.config = {
-			base: parsed.base,
+			base,
 			origin: parsed.origin,
 			issuer: answer.issuer,
 			clientId: answer.clientId,

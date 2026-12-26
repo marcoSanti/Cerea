@@ -29,8 +29,9 @@ page.
 
 ![The extension asking for the address of your Cerea.](assets/screenshots/browser-extension-setup.webp){ loading=lazy width=360 }
 
-Click the Cerea button in the toolbar. A side panel opens. Type the address of your Cerea, allow the
-extension to reach it when the browser asks, and sign in in the tab that opens. The sign-in page may ask
+Click the Cerea button in the toolbar. A side panel opens. Type the address of your Cerea (if it ends in
+`/chat`, you can leave that out), allow the extension to reach it when the browser asks, and sign in in
+the tab that opens. The sign-in page may ask
 you to approve this browser. The panel shows a code: if the page asks for one, enter it, and if the
 page shows one, check that they match. For a Cerea on the same computer, type `localhost` or
 `127.0.0.1`: `[::1]` is not accepted. The browser then

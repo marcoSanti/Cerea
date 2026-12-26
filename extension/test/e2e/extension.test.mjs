@@ -118,7 +118,7 @@ test("the extension drives only its tab group, through the pinned Playwright MCP
 		await panel.click("#address-form button");
 		await panel.getByText("starts with https://").waitFor();
 		await shoot(panel, "02-setup-error");
-		await panel.fill("#address", cerea.base.replace("http://", "") + "/");
+		await panel.fill("#address", new URL(cerea.base).host);
 		await panel.press("#address", "Enter");
 		await panel.locator("#view-signin").waitFor();
 		assert.equal(await panel.locator("#signin-title").textContent(), "Sign in to Cerea");
