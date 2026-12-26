@@ -38,9 +38,11 @@ removed and for at most 30 days after, and hashes of a removed computer's last
 tokens.
 
 For an agent session on a paired computer, Cerea keeps, for 90 days or until the session is deleted:
-which kind of sender wrote each prompt (never its text), and the commands you allowed on a card (never
-one that names a secret), so that your reviewer can be told about them. If you use a reviewer, what
-you wrote, the pending action and a short account of the session go to the reviewer's model.
+which kind of sender wrote each prompt (never its text), and for each command you allowed on a card a
+fingerprint of the command and the version numbers in it, never the command (nothing for one that names
+a secret), so that your reviewer can be told about it. If you use a reviewer, what you wrote, the
+pending action with the folder it runs in, and a short account of the session go to the reviewer's
+model.
 
 You can delete any conversation at any time from the interface. Deleting a
 conversation deletes its messages and attachments with it.

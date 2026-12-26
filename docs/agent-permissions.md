@@ -154,11 +154,14 @@ gateway. To use it:
 4. **Test on the standard cases** runs your reviewer on sample actions. Key cases should pass under any
    sensible policy; the examples show what yours decides. It never stops you saving.
 
-It reviews one action at a time and allows it once. It sees the kind of action, the command or path,
+It reviews one action at a time and allows it once. It sees the kind of action, the command or path
+(and the folder a command is to run in),
 the session's title and folder, what you asked for in your own words, the session's earlier calls in
 short, and whether an outgoing address came from you. If you allowed the same command, or one that
-differs only in version numbers, on a card in this session, it is told how often and when, and which
-versions changed. It does not see tool output. **This is sent to
+differs only in version numbers, on a card in this session and for the same folder, it is told how
+often and when, and which versions changed. A number counts as a version only where it reads as one
+(`v1.2.3`, `--version 1.2.3`, `app-1.2.3`), and a command that deletes something (`rm`, `prune`,
+`delete` and the like) gets this only when it is exactly the same. It does not see tool output. **This is sent to
 the model's provider** and counts against your quota. To keep one computer's commands and paths away
 from it, choose **Never auto review requests** in the computer's **⋯** menu.
 
@@ -368,5 +371,6 @@ agent a computer (or container) that holds nothing you would not lose.
 session, kind, a shortened command or path, probability and outcome. Filter by computer, outcome or
 kind. Rows are kept 90 days and erased with your account. Administrators see everyone's.
 
-For the reviewer, Cerea also keeps the commands you allow on a session's cards (never one that names a
-secret) for 90 days, or until the session is deleted or your account is erased.
+For the reviewer, Cerea also keeps, for each command you allow on a session's cards, a fingerprint of
+the command and the version numbers in it, never the command (nothing for one that names a secret), for
+90 days, or until the session is deleted or your account is erased.

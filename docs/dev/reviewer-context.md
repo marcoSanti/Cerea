@@ -321,24 +321,35 @@ model and is not touched.
 
 ### What the user allowed before
 
-`codeApprovals` (`code/approvalRecords.ts`) holds the commands the user allowed on a card: `{userId, deviceId,
-sessionId, requestId, command, decision, at}`. Only `replyPermission` (`code/panel/approvals.ts`) writes it,
-after the machine accepted a `once` or `always`: not a reject, an already answered ask, a relay ask, or the
+`codeApprovals` (`code/approvalRecords.ts`) holds what the user allowed on a card: `{userId, deviceId,
+sessionId, rootId, requestId, exact, shape, versions, decision, at}`. It holds a fingerprint of the command and
+the version numbers in it, never the command: `exact` is the sha256 of the command (ends trimmed) with its
+working directory, `shape` the same with every version replaced by a placeholder (`printOf`,
+`review/approvals.ts`, shared by writer and reader). Only `replyPermission` (`code/panel/approvals.ts`) writes
+it, after the machine accepted a `once` or `always`: not a reject, an already answered ask, a relay ask, or the
 reviewer's or a rule's reply. The command is read from the computer's own pending list just before the reply is
-forwarded (matched on session and request id), never from the client. That read and the write are each bounded
-(500 ms) and never fail the answer. Only commands of at most 4,000 characters, and nothing for an ask with a
-`secretKey`, of class `secrets`, or naming a `.env` file or a credential store.
+forwarded (matched on session and request id), never from the client. `rootId` is that row's, else the session
+the card was answered on. That read and the write are each bounded (500 ms) and never fail the answer. Only
+commands of at most 4,000 characters, and nothing for an ask with a `secretKey`, of class `secrets`, or naming
+a `.env` file or a credential store.
 
-Unique index `{userId, deviceId, sessionId, requestId}`, TTL 90 days on `at`, removed with the session and when
-a new session takes its id, merged and erased with the account, never copied to a fork.
+Unique index `{userId, deviceId, sessionId, requestId}`, TTL 90 days on `at`, never copied to a fork, merged
+and erased with the account. Deleting a session, or a new session taking its id, removes the rows whose
+`sessionId` or `rootId` it is. A write still under way then is undone when it lands, within one server process.
 
 `review/approvals.ts` turns the records of the asking session (and a sub-agent's root) into one trusted line,
-printed after the "already ran" one. Similar means equal once runs of spaces are one (line breaks stay, so two
-commands never read as one), or equal once every version is replaced by a placeholder. A version is an optional
-`v`, two or three dotted numbers, and an optional `alpha`, `beta`, `rc`, `dev` or `preview` suffix, standing
-alone: not part of an IP address (private and loopback ones written short included), a URL's authority, a word
-with `@`, a `host:port`, a network, or a word. The line quotes only versions (at most six changed ones), and says
-when one is older. It never changes `requestsKnown`. A read that fails or is late gives no line.
+printed after the "already ran" one. Both fingerprints include the working directory (`workingDir`: galopin's
+`workdir` or `cwd`, under `acp` for an ACP engine), so none matches from another folder, and no folder is its
+own value. The reviewer is also shown it, as `cwd` in the fenced action. Similar means the same command, ends
+trimmed and nothing else normalised, or the same once every version is replaced. A version is two or three
+dotted numbers (the first of at most three digits, so no dates) with an optional `alpha`, `beta`, `rc`, `dev`
+or `preview` suffix, and only where it reads as one: a `v` before it; a flag or key ending in `version`, `tag`
+or `release`, or `name==`, before it; or a name and `-`, `_` or `:` before it in a word that does not start
+with `-`. Never part of an IP address (private and loopback ones written short included), a URL's authority
+(also after `:/`), a word with `@`, a `host:port`, a network, or a word. A command with a deleting word (`rm`,
+`prune`, `drop`, `delete`, `purge` and the others in `DELETES`) gets the line only when it is exactly the same.
+The line quotes only versions (at most six changed ones), and says when one is older. It never changes
+`requestsKnown`. A read that fails or is late gives no line.
 
 ### Older messages: blocks
 
@@ -346,7 +357,8 @@ What part 1 of the agent frame drops or shortens goes, whole, dated and indented
 `ReviewContext.olderWords`: blocks of at most 6,000 UTF-8 bytes, at most ten. A message larger than a block, or
 an eleventh block, means no blocks, and requests then do not count. The blocks are not in the main request. When
 the main answer is at or above the threshold, `judge` asks one predicate per block (four at a time, same model,
-token and timeout; `askOlderWords`, `blockDecisionBody`) whether a message in it forbids the action. At 0.5 or
+token and timeout; `askOlderWords`, `blockDecisionBody`) whether a message in it forbids the action, sets a condition for it, takes it back, or says it is done
+or someone else's to do. At 0.5 or
 above, or on any failure or refusal, the action comes to the user. This applies to custom policies too.
 
 ### A request too large for the model
@@ -355,8 +367,9 @@ above, or on any failure or refusal, the action comes to the user. This applies 
 The agents' reviewer then builds the same read again (`BuildRead.narrow`, `narrow.ts`): the whole JSON body at
 most 10,000 bytes, part 2 at most 1,200 characters, part 1 what is left (at least 1,500, half of it a message),
 and what does not fit in blocks whose own requests fit too. It asks once more; refused again, it is a card, and
-only that counts against the reviewer's health. The model gets the narrow form first for an hour. The chat's
-reviewer retries once with the run cut to 1,200 characters and the newest of the user's words that fit.
+a size refusal never counts against the reviewer's health (the main request or a block). The model gets the
+narrow form first for an hour. The chat's reviewer retries once with only the run cut (to 1,200 characters,
+model prompts to 400); the user's words are never cut, and when that does not fit there is no second call.
 
 ## Evaluation
 

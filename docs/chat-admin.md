@@ -193,8 +193,8 @@ saved policy of your own does not follow later changes to the default.
 - Reviews are billed to the user and use up to about 5,000 input tokens each.
 - **What the reviewer's provider receives:** the call and its arguments, the chat's title, what the
   user typed, where each web address in the call came from, and the recent calls. Tool results are not
-  sent. A request the model finds too large is sent once more with less of the calls and of the older
-  messages.
+  sent. A request the model finds too large is sent once more with less of the calls, never of what the
+  user typed; if that is still too large, the call comes to the user as a card.
 - Cards that always confirm (images when you require it, browser actions that pay, send or the like,
   and a schedule proposed in a scheduled reply that goes on after its card is answered) are never reviewed. Creating a schedule is
   otherwise reviewed like any other action, but an "allow for this chat" never covers it.
