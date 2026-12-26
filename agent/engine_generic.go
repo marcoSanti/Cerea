@@ -150,6 +150,8 @@ func (m *engineManifest) prepare(cfg *backendacp.Config, home string, pol policy
 			if err := resetVibeTrust(home); err != nil {
 				return err
 			}
+			// A sign-in choice Vibe guessed itself is guessed again, from the keyring.
+			removeInferredVibeAuth(home, logf)
 		case "vibe-efforts":
 			efforts := readVibeEfforts(home)
 			cfg.ModelEfforts = func() map[string][]string { return efforts }
