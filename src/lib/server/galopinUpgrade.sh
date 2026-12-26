@@ -344,7 +344,7 @@ upgrade_engines() {
 		mine="$dir/galopin-goose/goose"
 		dogoose=1
 		if [ -x "$mine" ]; then
-			now=$(upgrade_opencode_version "$mine")
+			now=$("$mine" --version 2>/dev/null </dev/null | head -n 1 || true)
 			nowv=$(printf '%s' "$now" | grep -o '[0-9][0-9.]*' | head -n 1 || true)
 			if [ "$nowv" = "$goose_pinned" ]; then
 				dogoose=

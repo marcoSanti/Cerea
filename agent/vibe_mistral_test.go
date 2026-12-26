@@ -45,7 +45,7 @@ func TestVibeConfigWithoutEngineProvidersIsUnchanged(t *testing.T) {
 func TestVibeConfigWithEngineProvidersAddsMistralProviderAndModels(t *testing.T) {
 	home := filepath.Join(t.TempDir(), "vibe")
 	creds := &credentials{ShimPort: 41871, ShimSecret: "sec"}
-	if err := writeVibeEngineConfigWith(home, creds, []gatewayModel{{ID: "beta", ContextWindow: 20000}, {ID: "alpha", ContextWindow: 50000}}, true, true); err != nil {
+	if err := writeVibeEngineConfigWith(home, creds, []gatewayModel{{ID: "beta", ContextWindow: 40000}, {ID: "alpha", ContextWindow: 50000}}, true, true); err != nil {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(filepath.Join(home, "config.toml"))
@@ -69,7 +69,7 @@ func TestVibeConfigWithEngineProvidersAddsMistralProviderAndModels(t *testing.T)
 	}
 	// The discovery diff (readVibeModels) sees the gateway models only.
 	got, _ := readVibeModels(filepath.Join(home, "config.toml"))
-	if len(got) != 2 || got["alpha"] != 50000 || got["beta"] != 20000 {
+	if len(got) != 2 || got["alpha"] != 50000 || got["beta"] != 40000 {
 		t.Errorf("readVibeModels = %v, want the gateway's two", got)
 	}
 }
