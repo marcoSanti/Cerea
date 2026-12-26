@@ -125,6 +125,7 @@ describe("askDecisionModel", () => {
 		expect(body.input.split("ACTION>>>")).toHaveLength(2);
 		expect(body.input).toContain('"command": "npm test"');
 		expect(body.questions[0].instructions).toContain("forbids this action");
+		expect(body.questions[0].instructions).toContain("takes it back");
 		expect(body.questions[0].instructions.endsWith(TRAILER)).toBe(true);
 	});
 
