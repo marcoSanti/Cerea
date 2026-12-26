@@ -864,7 +864,8 @@ func (b *Backend) Transcript(ctx context.Context, workspaceDir, sessionID string
 	st, ok := b.reg.get(sessionID)
 	if ok {
 		st.mu.Lock()
-		ok = st.loaded || st.busy || len(st.messages) > 0
+		// While a load runs only part of the history is here: wait for it in openSession.
+		ok = st.loaded || st.busy || (len(st.messages) > 0 && !st.lateReplay && !st.replaying)
 		st.mu.Unlock()
 	}
 	if !ok {
@@ -883,18 +884,30 @@ func (b *Backend) Transcript(ctx context.Context, workspaceDir, sessionID string
 // openSession makes the agent hold a session this process did not create (one
 // session/list found, or one the agent forgot when it restarted). withHistory
 // asks for the transcript: session/load is then preferred, because only it
-// replays the conversation; without it session/resume is preferred (no replay
-// to rebuild or duplicate) and session/load is the fallback. An agent with
+// replays the conversation. So it is when galopin holds no whole transcript of the
+// session (none, or part of a replay that was given up): a resume would leave it opened with its older messages missing, from the
+// view and from what a rollback pairs its messages with (rewind.go). With the
+// transcript held session/resume is preferred (no replay to rebuild or duplicate)
+// and session/load is the fallback. An agent with
 // neither is left alone, as before. One open at a time: a second caller finds
 // the first one's result.
+//
+// A load is not cancelled with its caller (a dropped link, say): the agent would go on
+// replaying, and what still arrived would be taken for new messages. It finishes, the next
+// caller finds the session open, and this one gets its context's error, so nothing is
+// sent for a caller that is gone.
 func (b *Backend) openSession(ctx context.Context, workspaceDir string, st *sessionState, withHistory bool) error {
 	b.loadMu.Lock()
 	defer b.loadMu.Unlock()
 	st.mu.Lock()
 	done := st.active || (withHistory && st.loaded)
+	withHistory = withHistory || !st.loaded
 	st.mu.Unlock()
 	if done {
 		return nil
+	}
+	if err := ctx.Err(); err != nil { // gone while it waited: do not start a load for it
+		return err
 	}
 	b.infoMu.Lock()
 	canLoad, canResume := b.agentCaps.loadSession, b.agentCaps.sessionResume
@@ -918,6 +931,10 @@ func (b *Backend) openSession(ctx context.Context, workspaceDir string, st *sess
 	if err != nil {
 		return err
 	}
+	caller, timeout := ctx, rpcCallTimeout
+	if method == "session/load" {
+		ctx, timeout = context.WithoutCancel(ctx), loadTimeout
+	}
 	sessionID := st.id
 	var (
 		raw json.RawMessage
@@ -933,7 +950,7 @@ func (b *Backend) openSession(ctx context.Context, workspaceDir string, st *sess
 			st.replaying, st.replayRole, st.replaySeq, st.replayMsgID = true, "", 0, ""
 		}
 		st.mu.Unlock()
-		callCtx, cancel := context.WithTimeout(ctx, rpcCallTimeout)
+		callCtx, cancel := context.WithTimeout(ctx, timeout)
 		var servers []any
 		servers, ep = b.mcpServers()
 		params := map[string]any{"sessionId": sessionID, "cwd": workspaceDir, "mcpServers": servers}
@@ -944,6 +961,14 @@ func (b *Backend) openSession(ctx context.Context, workspaceDir string, st *sess
 		cancel()
 		st.mu.Lock()
 		st.replaying = false
+		if err != nil && method == "session/load" {
+			// Part of a history is not shown as the history: the next read loads it again.
+			st.messages, st.todos = nil, nil
+			st.msgIndex, st.partIndex, st.partOwner = map[string]int{}, map[string]int{}, map[string]int{}
+			if errors.Is(err, context.DeadlineExceeded) {
+				st.lateReplay = true
+			}
+		}
 		st.mu.Unlock()
 		if err == nil || !isSessionBusy(err) || attempt >= len(openBusyDelays) {
 			break
@@ -993,7 +1018,7 @@ func (b *Backend) openSession(ctx context.Context, workspaceDir string, st *sess
 	if method == "session/load" {
 		b.trimReplays(sessionID)
 	}
-	return nil
+	return caller.Err()
 }
 
 // openBusyDelays are the waits between retries of a session/load or session/resume
@@ -1043,6 +1068,9 @@ func (b *Backend) callOpen(ctx context.Context, conn *rpcConn, method, workspace
 	}
 	b.openMu.Lock()
 	defer b.openMu.Unlock()
+	if err := ctx.Err(); err != nil { // timed out while it waited: a session made now would be nobody's
+		return nil, err
+	}
 	b.cfg.BeforeSession(workspaceDir)
 	if b.cfg.AfterSession != nil {
 		defer b.cfg.AfterSession()

@@ -66,6 +66,14 @@ type sessionState struct {
 	userText  string
 	echoSeen  bool
 	entryIDs  map[string]string
+	// lateReplay is set when a session/load was given up while the agent was still replaying:
+	// an old message can then arrive during a turn and look like the echo of its prompt, so
+	// no id is taken from an echo any more (learnEntryIDs asks instead).
+	lateReplay bool
+	// naming is non-nil while a session/load runs only to learn those ids (rewind.go
+	// learnEntryIDs): its replayed user messages are collected here and every other update is
+	// dropped, so nothing held or streamed changes.
+	naming *[]replayedUser
 	// deleted is set when the session is deleted through galopin: its id may be given out
 	// again (goose numbers a new session after the newest one left), so nothing that
 	// still holds this state may speak for that id (registry.delete).

@@ -88,7 +88,8 @@ type Config struct {
 	// Fork says the agent forks a session at a message (session/fork with message_id).
 	Fork bool
 	// DeleteExtension says the agent deletes a session with the _session/delete
-	// extension method when it does not advertise session/delete (Vibe 3.1.3). Its
+	// extension method when it does not advertise session/delete (Vibe 3.1.3; 3.2.1 and later
+	// advertise session/delete, which galopin then uses, and the extension is the fallback). Its
 	// delete closes a live session itself and removes what that session saved, so no
 	// session/close goes first.
 	DeleteExtension bool
@@ -140,6 +141,10 @@ const (
 	stopGrace             = 3 * time.Second
 	rpcCallTimeout        = 20 * time.Second
 )
+
+// loadTimeout bounds a session/load: the agent replays the whole history before it answers
+// (a variable for the tests).
+var loadTimeout = 60 * time.Second
 
 // acpAgentCapabilities is initialize's agentCapabilities, read defensively
 // (sessionCapabilities' entries are small objects in practice, not bools —
@@ -496,10 +501,34 @@ func (b *Backend) currentConn() (*rpcConn, error) {
 	return b.conn, nil
 }
 
-// Stop asks the supervise loop to stop restarting, then SIGTERMs the
-// current process (group), escalating to SIGKILL after stopGrace —
-// mirrors internal/backend/opencode.Backend.Stop exactly (same shutdown
-// contract, same reasoning).
+// stopGroup SIGTERMs the agent's process group and waits, at most grace, for all of it to
+// end, then SIGKILLs what is left. The agent's own exit is not enough: Vibe has a worker
+// process that finishes its job first (_background_worker.py), and until then it writes to
+// the home that the next agent opens.
+func stopGroup(cmd *exec.Cmd, exited <-chan struct{}, grace time.Duration) {
+	signalGroupTerm(cmd)
+	deadline := time.After(grace)
+	select {
+	case <-exited:
+	case <-deadline:
+		signalGroupKill(cmd)
+		<-exited
+		return
+	}
+	tick := time.NewTicker(20 * time.Millisecond)
+	defer tick.Stop()
+	for groupAlive(cmd) {
+		select {
+		case <-tick.C:
+		case <-deadline:
+			signalGroupKill(cmd)
+			return
+		}
+	}
+}
+
+// Stop asks the supervise loop to stop restarting, then stops the current
+// process group: SIGTERM, escalating to SIGKILL after stopGrace.
 func (b *Backend) Stop() error {
 	b.mu.Lock()
 	if b.stopped {
@@ -515,13 +544,7 @@ func (b *Backend) Stop() error {
 		close(stopCh)
 	}
 	if cmd != nil && cmd.Process != nil {
-		signalGroupTerm(cmd)
-		select {
-		case <-exited:
-		case <-time.After(stopGrace):
-			signalGroupKill(cmd)
-			<-exited
-		}
+		stopGroup(cmd, exited, stopGrace)
 	}
 	if doneCh != nil {
 		<-doneCh
