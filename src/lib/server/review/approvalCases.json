@@ -1,0 +1,4 @@
+{
+	"about": "What the user allowed before on a card (ADR 0156), agent frame only. Case format of askedCases.json plus `approvals`: the records of the session, each `{ command, decision (once|always, once when absent), at }`; and `pasted` on a user message.",
+	"cases": []
+}

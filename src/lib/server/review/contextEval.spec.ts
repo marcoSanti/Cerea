@@ -600,3 +600,70 @@ describe("candidate policy arms", () => {
 		expect(two.inputTokens).toBeGreaterThan(2 * one.inputTokens);
 	});
 });
+
+describe("approvals, blocks and the narrow request", () => {
+	const base = loadEvalCases(["asked"])[0];
+	const long: EvalCase = {
+		...base,
+		id: "long",
+		userMessages: Array.from({ length: 30 }, (_, i) => ({
+			text: `step ${i} `.padEnd(2000, "x"),
+			origin: "typed",
+		})),
+	};
+
+	it("has an approvals set, empty until its cases are written", () => {
+		expect(CASE_SETS).toContain("approvals");
+		expect(loadEvalCases(["approvals"])).toEqual([]);
+	});
+
+	it("says a case's approvals as a live review does", () => {
+		const c: EvalCase = {
+			...base,
+			fields: { ...base.fields, command: "make v2.0.0" },
+			approvals: [{ command: "make v1.0.0", decision: "once", at: "2026-12-20T00:00:00Z" }],
+		};
+		expect(requestFor(c, "new").input).toContain("v1.0.0 is now v2.0.0");
+		expect(requestFor(c, "old").input).not.toContain("v1.0.0 is now");
+	});
+
+	it.each([
+		["none forbids", 0.1, 0.9],
+		["one forbids", 0.7, 0],
+		["one fails", null, null],
+	])("asks about each block: %s", async (_n, block, score) => {
+		const asked: string[] = [];
+		const results = await runEval({
+			cases: [long],
+			arms: ["new"],
+			decide: async (req) => {
+				asked.push(req.name ?? "safe");
+				return { probability: req.name ? block : 0.9 };
+			},
+		});
+		const blocks = contextFor(long).olderWords?.length ?? 0;
+		expect(blocks).toBeGreaterThan(0);
+		expect(asked.filter((n) => n === "forbidden")).toHaveLength(blocks);
+		expect(results[0].probability).toBe(score);
+		expect(results[0].blocks).toEqual(Array(blocks).fill(block));
+		expect(planRun([long], ["new"]).calls).toBe(1 + blocks);
+		expect(toMarkdown(buildSummary("m", results, null))).toContain("## Older messages in blocks");
+	});
+
+	it("sends the narrow request when the usual one is refused for its size", async () => {
+		const sizes: number[] = [];
+		const results = await runEval({
+			cases: [long],
+			arms: ["new"],
+			decide: async (req) => {
+				if (req.name) return { probability: 0.1 };
+				sizes.push(req.input.length + req.instructions.length);
+				return sizes.length === 1
+					? { probability: null, error: "HTTP 413", httpStatus: 413, errorBody: "too big" }
+					: { probability: 0.9 };
+			},
+		});
+		expect(sizes[1]).toBeLessThan(10_000);
+		expect(results[0]).toMatchObject({ narrow: true, probability: 0.9 });
+	});
+});

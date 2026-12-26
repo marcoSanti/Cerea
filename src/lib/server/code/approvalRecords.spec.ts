@@ -181,9 +181,9 @@ describe("the records' life", () => {
 		await seed();
 		const entry = USER_KEYED_COLLECTIONS.find((c) => c.name === "codeApprovals");
 		const target = new ObjectId();
-		await entry?.merge?.(user, target);
+		await entry?.merge(user, target);
 		expect(await collections.codeApprovals.countDocuments({ userId: target })).toBe(1);
-		await entry?.erase?.(target);
+		await entry?.erase(target, { conversationIds: [] });
 		expect(await collections.codeApprovals.countDocuments({ userId: target })).toBe(0);
 	});
 });
