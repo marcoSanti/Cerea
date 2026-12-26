@@ -61,7 +61,7 @@ type gatewayModel struct {
 	MaxOutputTokens int    `json:"max_output_tokens"`
 	Kind            string `json:"kind"`
 	// SupportedFeatures is the gateway's per-model capability list; a
-	// "reasoning" entry gets thinking-effort variants in opencode.json.
+	// "reasoning" entry gets thinking-effort levels (effortLevels).
 	SupportedFeatures []string `json:"supported_features"`
 	// InputModalities is the gateway's flat capability list (AGENTS.md's
 	// open-set contract: membership, not a boolean per feature). An
@@ -70,6 +70,41 @@ type gatewayModel struct {
 	// the Read tool renders images into prompts instead of refusing with
 	// "this model does not support image input".
 	InputModalities []string `json:"input_modalities"`
+	// ReasoningEfforts are the reasoning_effort values the gateway declares for
+	// the model; absent or null is unknown (effortLevels).
+	ReasoningEfforts []string `json:"reasoning_efforts"`
+}
+
+// knownEfforts are the thinking levels galopin can offer, lowest first. "off"
+// and "none" are not among them: neither engine offers off, and no choice
+// already means the model's default.
+var knownEfforts = []string{"minimal", "low", "medium", "high", "xhigh", "max"}
+
+// defaultEfforts are offered for a reasoning model that declares no levels.
+var defaultEfforts = []string{"low", "medium", "high"}
+
+// effortLevels are the thinking levels a model offers, lowest first: none
+// without the "reasoning" feature; else the declared ones that are known words
+// (none when only off/none are declared); else, when the list is absent, empty
+// or has no known word, low, medium and high (as the web chat does).
+func effortLevels(m gatewayModel) []string {
+	if !hasFeature(m.SupportedFeatures, "reasoning") {
+		return nil
+	}
+	declared := map[string]bool{}
+	for _, e := range m.ReasoningEfforts {
+		declared[strings.ToLower(strings.TrimSpace(e))] = true
+	}
+	var out []string
+	for _, level := range knownEfforts {
+		if declared[level] {
+			out = append(out, level)
+		}
+	}
+	if len(out) == 0 && !declared["off"] && !declared["none"] {
+		out = append(out, defaultEfforts...)
+	}
+	return out
 }
 
 // fetchModels discovers the caller's catalogue for the opencode models map.

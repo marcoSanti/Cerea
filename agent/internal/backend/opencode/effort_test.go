@@ -80,6 +80,37 @@ func TestSetEffortIsSentAsTheVariant(t *testing.T) {
 	}
 }
 
+// A session saved with a level its model no longer offers goes out on the
+// model's default (opencode 2 fails a turn with an unknown variant), and the
+// session stops showing the level. The same on a fresh galopin, which has not
+// written this session's model yet.
+func TestStoredEffortTheModelLacksIsNotSent(t *testing.T) {
+	for _, modelID := range []string{"", "pystino/thinker", "pystino/plain"} {
+		b, last := fakeOpencode(t)
+		ctx := context.Background()
+		if err := b.setOverlay("ses_1", sessionOverlay{ModelID: modelID, Effort: "max"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := b.Prompt(ctx, "/ws", "ses_1", backend.Prompt{Text: "go"}); err != nil {
+			t.Fatal(err)
+		}
+		ref, _ := (*last)["model"].(map[string]any)
+		if _, ok := ref["variant"]; ok || ref == nil {
+			t.Errorf("%q: model selection = %v, want the model without a variant", modelID, *last)
+		}
+		if got := b.getOverlay("ses_1").Effort; got != "" {
+			t.Errorf("%q: stored effort = %q, want none", modelID, got)
+		}
+	}
+}
+
+func TestEffortOrderPutsXhighBeforeMax(t *testing.T) {
+	got := variantIDs(map[string]any{"max": nil, "xhigh": nil, "high": nil, "minimal": nil})
+	if !reflect.DeepEqual(got, []string{"minimal", "high", "xhigh", "max"}) {
+		t.Errorf("order = %v", got)
+	}
+}
+
 func TestModelsListTheirEffortsLowToHigh(t *testing.T) {
 	b, _ := fakeOpencode(t)
 	models, err := b.Models(context.Background(), "/ws")
