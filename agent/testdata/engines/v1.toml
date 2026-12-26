@@ -44,5 +44,5 @@ name = "b"
 provider = "galopin"
 alias = "b"
 display_name = "B \"x\""
-max_context_length = 32000
+max_context_length = 40000
 supports_images = true

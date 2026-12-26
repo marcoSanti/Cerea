@@ -238,9 +238,21 @@ func TestVibeEngineModesAreGalopins(t *testing.T) {
 }
 
 // A model too small for Vibe's own prompt, first in the list and so the active one, does
-// not stop new sessions.
+// not stop new sessions, also with as much of an AGENTS.md as a session gets.
 func TestVibeEngineOpensWithATinyFirstModel(t *testing.T) {
-	r := newVibeRig(t)
+	pol := policy.Default()
+	pol.ProjectConfig = policy.TerminalAllowed
+	r := newVibeRigPolicy(t, pol)
+	rules, err := os.ReadFile("../AGENTS.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rules) < vibeInstructionsMax {
+		rules = []byte(strings.Repeat(string(rules)+"\n", vibeInstructionsMax/len(rules)+1))
+	}
+	if err := os.WriteFile(filepath.Join(r.work, "AGENTS.md"), rules, 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if err := writeVibeEngineConfig(r.home, r.creds, []gatewayModel{{ID: "a-tiny", ContextWindow: 4000}, {ID: "mock-model", ContextWindow: 200000}}); err != nil {
 		t.Fatal(err)
 	}

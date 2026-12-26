@@ -99,9 +99,10 @@ type engineManifest struct {
 	DisplayName string `json:"display_name"`
 	Pin         string `json:"pin"`
 	HomeDir     string `json:"home_dir"`
-	// MinContext is the smallest window the engine is told of: Vibe 3.2.9 refuses every
-	// new session while its active model's window does not hold its prompt and tools
-	// (between 20,000 and 24,000 tokens without connectors).
+	// MinContext is the smallest window the engine is told of. Vibe 3.2.9 refuses every
+	// new session while its prompt and tools do not fit in the active model's compaction
+	// threshold, half of a small window: they need a window of up to 24,000 tokens, and
+	// up to 40,000 with a full AGENTS.md (vibeInstructionsMax).
 	MinContext int           `json:"min_context"`
 	Binary     engineBinary  `json:"binary"`
 	Env        engineEnvSpec `json:"env"`
