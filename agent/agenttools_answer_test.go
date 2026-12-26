@@ -837,3 +837,59 @@ func TestAReminderBeforeThePersonsWordsIsNoNews(t *testing.T) {
 	r.status("peer", backend.StatusIdle)
 	r.wantOne("caller", "For caller.")
 }
+
+// replied plays the reply of an engine that announces no message for it (goose,
+// Vibe): only its parts.
+func (r *coordRig) replied(id, msgID, text string) {
+	r.t.Helper()
+	r.ev(id, backend.Event{Kind: backend.EventPart, Part: &backend.Part{ID: msgID + "_p", MessageID: msgID, Role: "assistant", Type: backend.PartText, Text: text}})
+}
+
+func TestAReplyKnownByItsPartsAloneIsTheAnswer(t *testing.T) {
+	r := reportRig(t)
+	r.send("caller", "peer", "hello")
+	r.arrive("peer", "caller")
+	r.status("peer", backend.StatusBusy)
+	r.replied("peer", "r1", "It is green.")
+	r.status("peer", backend.StatusIdle)
+	r.wantOne("caller", "It is green.")
+}
+
+func TestQueuedMessagesAnsweredByPartsAloneKeepTheirOwnTurn(t *testing.T) {
+	r := reportRig(t)
+	r.userMessage("peer", "typed", backend.Prompt{ClientMessageID: "c1"}, time.Now())
+	r.status("peer", backend.StatusBusy)
+	r.send("caller", "peer", "first")
+	r.send("other", "peer", "second")
+	r.replied("peer", "r0", "for the person")
+	r.status("peer", backend.StatusIdle)
+	r.wantNone("caller")
+	r.arrive("peer", "caller")
+	r.status("peer", backend.StatusBusy)
+	r.replied("peer", "r1", "for the first")
+	r.status("peer", backend.StatusIdle)
+	r.wantNone("other")
+	r.arrive("peer", "other")
+	r.status("peer", backend.StatusBusy)
+	r.status("peer", backend.StatusIdle) // no reply: not an older one
+	if p := r.wantOne("caller", "for the first"); strings.Contains(p.Text, "person") {
+		t.Errorf("the caller got another turn's text: %q", p.Text)
+	}
+	if p := r.wantOne("other", "finished with no message"); strings.Contains(p.Text, "first") {
+		t.Errorf("the other got another turn's text: %q", p.Text)
+	}
+}
+
+// A command of an old reply can end after the newer one was written.
+func TestALatePartOfAnOldReplyIsNotTheNewestMessage(t *testing.T) {
+	r := reportRig(t)
+	r.wrote("peer", "an old reply")
+	old := fmt.Sprintf("a%d", msgSeq)
+	r.send("caller", "peer", "hello")
+	r.arrive("peer", "caller")
+	r.status("peer", backend.StatusBusy)
+	r.wrote("peer", "It is green.")
+	r.replied("peer", old, "an old reply, longer")
+	r.status("peer", backend.StatusIdle)
+	r.wantOne("caller", "It is green.")
+}

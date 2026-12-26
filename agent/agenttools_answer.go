@@ -44,6 +44,7 @@ type ask struct {
 type seenMsg struct {
 	old    bool // it was there when a turn last ended
 	theirs bool // the person's or a session's, not the engine's own
+	user   bool
 }
 
 const answerPreface = "[Automatic message from galopin with the answer of a session you messaged: not from your person. " +
@@ -159,7 +160,7 @@ func (at *agentTools) noteMessage(id string, m *backend.Message) {
 		if rec.seen == nil {
 			rec.seen = map[string]*seenMsg{}
 		}
-		s = &seenMsg{}
+		s = &seenMsg{user: m.Role == "user"}
 		rec.seen[m.ID], rec.lastMsg = s, m.ID
 	}
 	if m.Role == "user" && (m.SentBy != nil || m.ClientMessageID != "") {
@@ -172,6 +173,24 @@ func (at *agentTools) noteMessage(id string, m *backend.Message) {
 	if rec.take(m) || len(done) > 0 {
 		send = at.answerLocked(id, rec, done)
 	}
+}
+
+// noteReplyPart follows the reply of an engine that announces only the user's
+// messages (goose, Vibe): its first part is the first sign of the reply. Only
+// after a user message: one that announces every message may also update a part
+// of an old reply, which is not the newest message.
+func (at *agentTools) noteReplyPart(id, msgID string) {
+	rs := at.reports
+	rs.mu.Lock()
+	defer rs.mu.Unlock()
+	rec := rs.Delegates[id]
+	if rec == nil || len(rec.Asks) == 0 || msgID == "" || rec.seen[msgID] != nil {
+		return
+	}
+	if last := rec.seen[rec.lastMsg]; last == nil || !last.user {
+		return
+	}
+	rec.seen[msgID], rec.lastMsg = &seenMsg{}, msgID
 }
 
 // noteUserPart tells the person's words from the news the engine puts in the
@@ -416,7 +435,7 @@ func (at *agentTools) recoverAsks(ctx context.Context, status map[string]backend
 		}
 		for _, e := range entries {
 			if rec.seen[e.Message.ID] == nil {
-				rec.seen[e.Message.ID] = &seenMsg{old: idle}
+				rec.seen[e.Message.ID] = &seenMsg{old: idle, user: e.Message.Role == "user"}
 			}
 		}
 		if rec.lastMsg == "" && len(entries) > 0 { // else events have said newer
