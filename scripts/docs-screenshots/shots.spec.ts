@@ -52,6 +52,7 @@ import {
 	sessionRow,
 	text,
 	MIN,
+	afternoonZone,
 	openShop,
 	openWaiting,
 	phonePage,
@@ -65,7 +66,7 @@ const DESKTOP = { width: 1280, height: 800 };
 test.use({
 	viewport: DESKTOP,
 	deviceScaleFactor: 1.25,
-	timezoneId: "Europe/Rome",
+	timezoneId: afternoonZone(),
 	locale: "en-GB",
 });
 // eslint-disable-next-line no-empty-pattern
@@ -204,64 +205,69 @@ test("chat web search", async ({ page, db, session }) => {
 	await shoot(page, "chat-web-search");
 });
 
-test("schedules", async ({ page, db, session }) => {
-	const userId = await signInAda(db, session, TITLES);
-	const fake = await connectFake("ada-workstation", "ada-sub", emptyModel());
-	try {
-		await confirmPairing(page, "ada-workstation");
-		const device = await db.collection("codeDevices").findOne({ userId });
-		// Tomorrow at h:00 in Rome (UTC+1 in winter).
-		const next = (days: number, h: number) => {
-			const now = new Date();
-			return new Date(
-				Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + days, h - 1)
-			);
-		};
-		/** The first weekday from tomorrow on, as days from today. */
-		const weekday = [1, 2, 3].find((days) => ![0, 6].includes(next(days, 8).getUTCDay())) ?? 1;
-		const common = {
-			userId,
-			timezone: "Europe/Rome",
-			anchorAt: new Date(),
-			enabled: true,
-			consecutiveFailures: 0,
-			firedCount: 0,
-			createdAt: new Date(),
-			updatedAt: new Date(),
-		};
-		await db.collection("schedules").insertMany([
-			{
-				...common,
-				kind: "agent",
-				name: "Nightly test run",
-				target: {
-					deviceId: String(device?._id),
-					workspaceId: "ws-shop",
-					sessionMode: "new",
-					permissionMode: "ask",
-					labels: { machine: "ada-workstation", workspace: "shop-api" },
+test.describe("in Rome", () => {
+	// The times of the schedules are shown in the browser's time zone.
+	test.use({ timezoneId: "Europe/Rome" });
+
+	test("schedules", async ({ page, db, session }) => {
+		const userId = await signInAda(db, session, TITLES);
+		const fake = await connectFake("ada-workstation", "ada-sub", emptyModel());
+		try {
+			await confirmPairing(page, "ada-workstation");
+			const device = await db.collection("codeDevices").findOne({ userId });
+			// Tomorrow at h:00 in Rome (UTC+1 in winter).
+			const next = (days: number, h: number) => {
+				const now = new Date();
+				return new Date(
+					Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + days, h - 1)
+				);
+			};
+			/** The first weekday from tomorrow on, as days from today. */
+			const weekday = [1, 2, 3].find((days) => ![0, 6].includes(next(days, 8).getUTCDay())) ?? 1;
+			const common = {
+				userId,
+				timezone: "Europe/Rome",
+				anchorAt: new Date(),
+				enabled: true,
+				consecutiveFailures: 0,
+				firedCount: 0,
+				createdAt: new Date(),
+				updatedAt: new Date(),
+			};
+			await db.collection("schedules").insertMany([
+				{
+					...common,
+					kind: "agent",
+					name: "Daily test run",
+					target: {
+						deviceId: String(device?._id),
+						workspaceId: "ws-shop",
+						sessionMode: "new",
+						permissionMode: "ask",
+						labels: { machine: "ada-workstation", workspace: "shop-api" },
+					},
+					prompt: "Run the tests and summarise any failures.",
+					recurrence: { type: "daily", at: "09:00" },
+					nextRunAt: next(1, 9),
 				},
-				prompt: "Run the tests and summarise any failures.",
-				recurrence: { type: "daily", at: "09:00" },
-				nextRunAt: next(1, 9),
-			},
-			{
-				...common,
-				kind: "chat",
-				name: "Morning digest",
-				target: { mode: "new" },
-				prompt: "Summarise yesterday's news about our product.",
-				recurrence: { type: "weekdays", at: "08:00" },
-				nextRunAt: next(weekday, 8),
-			},
-		] as never);
-		await page.goto(`${E2E_APP_BASE}/schedules`);
-		await expect(page.getByText("Nightly test run")).toBeVisible();
-		await expect(page.getByText("Morning digest")).toBeVisible();
-		await shoot(page, "schedules");
-	} finally {
-		fake.close();
-	}
+				{
+					...common,
+					kind: "chat",
+					name: "Morning digest",
+					target: { mode: "new" },
+					prompt: "Summarise yesterday's news about our product.",
+					recurrence: { type: "weekdays", at: "08:00" },
+					nextRunAt: next(weekday, 8),
+				},
+			] as never);
+			await page.goto(`${E2E_APP_BASE}/schedules`);
+			await expect(page.getByText("Daily test run")).toBeVisible();
+			await expect(page.getByText("Morning digest")).toBeVisible();
+			await shoot(page, "schedules");
+		} finally {
+			fake.close();
+		}
+	});
 });
 
 // ── agents ───────────────────────────────────────────────────────────────────
@@ -371,6 +377,7 @@ test("computers page", async ({ page, db, session }) => {
 		await page.goto(`${E2E_APP_BASE}/code`);
 		await expect(page.getByRole("heading", { name: "Computers", exact: true })).toBeVisible();
 		await expect(page.getByText("All 8 sessions")).toBeVisible({ timeout: 30_000 });
+		await expect(page.getByTestId("agents-start-waiting").getByText("Needs you")).toHaveCount(4);
 		await expect(page.getByText("field-notes").nth(1)).toBeVisible({ timeout: 30_000 });
 		await shoot(page, "computers-page");
 	} finally {
@@ -416,7 +423,25 @@ test("follow a session from a chat", async ({ page, db, session, seedConversatio
 				},
 			],
 		});
+		await db.collection("agentSessionChats").insertOne({
+			_id: new ObjectId(),
+			userId: user?._id,
+			deviceId: shop.deviceId,
+			sessionId: shop.waiting,
+			conversationId: new ObjectId(id),
+			startedIn: new ObjectId(id),
+			title: "Fix coupon rounding",
+			machine: "ada-workstation",
+			workspaceId: "ws-shop",
+			workspace: "shop-api",
+			createdAt: new Date(),
+			updatedAt: new Date(),
+		});
 		await page.goto(`${E2E_APP_BASE}/conversation/${id}`);
+		const chatRow = page
+			.getByTestId("sidebar-list")
+			.locator("div.group", { hasText: "Coupon takes too much off" });
+		await expect(chatRow.getByTestId("session-mark")).toHaveText("Needs you", { timeout: 30_000 });
 		const card = page.getByTestId("agent-session-card");
 		await card
 			.getByRole("button", { name: "Follow Fix coupon rounding here" })
@@ -481,6 +506,7 @@ test("chat rail", async ({ page, db, session, seedConversation }) => {
 	const ticks = page.getByTestId("chat-rail").getByRole("button");
 	await expect(ticks).toHaveCount(RAIL_TURNS.length);
 	await ticks.nth(2).hover();
+	await expect(page.getByTestId("chat-rail-preview")).toContainText("Draft an agenda");
 	await shoot(page, "chat-rail");
 });
 

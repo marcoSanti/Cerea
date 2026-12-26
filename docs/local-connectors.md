@@ -61,7 +61,7 @@ add coding agents.
 In **Resources → Connectors**, **Remove computer** on the computer's card removes it from Cerea: its
 connectors leave your chats, and it must be enrolled again to come back. On a computer that also runs
 coding agents, removing it ends those agents too. A cloud environment has no button here: delete it in
-**Computers** in the sidebar, which removes its container as well.
+**Computers** in the sidebar or on the Computers page, which removes its container as well.
 
 Cerea also asks where you sign in to end that computer's sign-in, also when the computer is off. Whether
 and when that ends it depends on that provider (one without a revocation endpoint is not asked), so if the

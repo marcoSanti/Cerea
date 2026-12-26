@@ -254,6 +254,16 @@ export async function confirmPairing(page: Page, name: string) {
 	await expect(page.getByRole("button", { name: "Confirm this computer" })).toHaveCount(0);
 }
 
+/**
+ * A time zone in which it is afternoon now. The sidebar groups chats by calendar day, so a run just
+ * after midnight would put a chat of an hour ago under "This week".
+ */
+export function afternoonZone(): string {
+	const ahead = Math.min(15 - new Date().getUTCHours(), 14);
+	// The sign of these names is the other way round: Etc/GMT-2 is two hours ahead of UTC.
+	return ahead === 0 ? "Etc/GMT" : `Etc/GMT${ahead > 0 ? "-" : "+"}${Math.abs(ahead)}`;
+}
+
 export const MIN = 60_000;
 export function sessionRow(
 	id: string,

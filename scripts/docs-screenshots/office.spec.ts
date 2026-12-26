@@ -12,7 +12,7 @@ import type { ObjectId, Db } from "mongodb";
 import type { Page } from "playwright/test";
 import { test, expect, E2E_APP_BASE } from "../../tests/fixtures.ts";
 import { seedOffice, NAME } from "../../tests/office-shot-seed.ts";
-import { TITLES, signInAda, useModel, send, retitle, phonePage } from "./common.ts";
+import { TITLES, afternoonZone, signInAda, useModel, send, retitle, phonePage } from "./common.ts";
 
 const OUT = process.env.SHOTS_OUT ?? "/var/tmp/shots-tmp/out";
 mkdirSync(OUT, { recursive: true });
@@ -21,7 +21,7 @@ const ONLY = process.env.SHOTS_ONLY; // a regexp on the test title
 test.use({
 	viewport: { width: 1440, height: 900 },
 	deviceScaleFactor: 1.25,
-	timezoneId: "Europe/Rome",
+	timezoneId: afternoonZone(),
 	locale: "en-GB",
 });
 // eslint-disable-next-line no-empty-pattern

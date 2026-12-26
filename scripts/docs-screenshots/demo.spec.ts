@@ -22,12 +22,13 @@ import {
 	retitle,
 	openShop,
 	openWaiting,
+	afternoonZone,
 } from "./common.ts";
 
 const OUT = process.env.DEMO_OUT ?? "/var/tmp/readme-tmp/demo";
 mkdirSync(OUT, { recursive: true });
 
-test.use({ timezoneId: "Europe/Rome", locale: "en-GB" });
+test.use({ timezoneId: afternoonZone(), locale: "en-GB" });
 test.describe.configure({ mode: "serial" });
 
 const offsets: Record<string, number> = {};
@@ -43,7 +44,7 @@ async function recorder(
 	const t0 = Date.now();
 	const context = await browser.newContext({
 		storageState: state,
-		timezoneId: "Europe/Rome",
+		timezoneId: afternoonZone(),
 		locale: "en-GB",
 		colorScheme: "light",
 		...options,
