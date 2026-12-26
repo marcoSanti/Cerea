@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -54,6 +53,10 @@ type delegateRec struct {
 	// Asks: messages from sessions that did not spawn it, waiting for their
 	// answer (agenttools_answer.go).
 	Asks []*ask `json:"asks,omitempty"`
+
+	// What a record with asks has seen of its messages; lastMsg is the newest.
+	seen    map[string]*seenMsg
+	lastMsg string
 
 	busy     bool // busy seen since Pending was set
 	held     bool // its turn ended with work still going: not reported yet
@@ -233,12 +236,13 @@ func (at *agentTools) noteStopped(id string) {
 	rs.mu.Lock()
 	held := false
 	if rec := rs.Delegates[id]; rec != nil {
-		// Both engines drop their waiting messages on a Stop: no turn will
-		// take them. (Not when the Stop is part of a delete, which tells.)
+		// No answer after a Stop: the engine drops what waits, and the turn's
+		// end is not a result. (Not when the Stop is part of a delete, which
+		// tells the senders.)
 		if !rec.deleting {
-			rec.Asks = slices.DeleteFunc(rec.Asks, func(a *ask) bool { return a.MsgID == "" })
+			rec.Asks = nil
 		}
-		if rec.Pending || rec.hasTaken() {
+		if rec.Pending {
 			rec.stopped, held = true, rec.held
 		}
 		rs.dropEmptyLocked(id, rec)
@@ -329,11 +333,21 @@ func (at *agentTools) observe(env sessions.Envelope) {
 		}
 		return
 	case backend.EventMessage:
-		if m := env.Event.Message; m != nil && m.Role == "assistant" && m.Aborted {
-			at.noteAborted(env.SessionID, m.ID)
-		} else if m != nil && m.Role == "user" && m.SentBy != nil {
-			at.noteTaken(env.SessionID, m)
+		if m := env.Event.Message; m != nil {
+			if m.Role == "assistant" && m.Aborted {
+				at.noteAborted(env.SessionID, m.ID)
+			}
+			at.noteMessage(env.SessionID, m)
 		}
+		return
+	case backend.EventPart:
+		// parts are frequent: only a user's text matters here
+		if p := env.Event.Part; p != nil && p.Role == "user" && p.Type == backend.PartText {
+			at.noteUserPart(env.SessionID, p)
+		}
+		return
+	case backend.EventQueue:
+		at.noteQueue(env.SessionID, env.Event.Queued)
 		return
 	default:
 		return
@@ -359,6 +373,7 @@ func (at *agentTools) observe(env sessions.Envelope) {
 			rec.turn = false
 		}
 	}
+	deliver, send := false, func() {}
 	if rec != nil && rec.tracked() {
 		switch env.Event.Kind {
 		case backend.EventStatus:
@@ -372,23 +387,29 @@ func (at *agentTools) observe(env sessions.Envelope) {
 					rec.held, rec.errMsg = false, ""
 				}
 			case backend.StatusIdle:
+				// Asks first: the report below changes what says whether
+				// work goes on. A held record stays so on a repeated idle.
+				var answers []ask
+				goesOn := false
+				if len(rec.Asks) > 0 {
+					goesOn = rec.held || rec.drained || rec.running > 0 || at.mc.mat.Working(id)
+					answers = rec.endTurn(goesOn)
+				}
 				// A command that ended during the turn brings a turn of its
 				// own: hold for it (recheckHeld below), report if none comes.
 				// One still counted here ended after this idle was read.
 				if rec.held && !rec.stopped {
 					// a repeat: recheckHeld has this one
-				} else if rec.due() && !rec.stopped && (rec.drained || rec.running > 0) {
+				} else if rec.busy && !rec.stopped && (rec.drained || rec.running > 0) {
 					rec.held, rec.drained = true, false
-				} else if rec.due() {
-					rs.mu.Unlock()
-					at.async(func() { at.delegateIdle(id) })
-					goto spawnerSide
-				} else {
-					// nobody is owed this turn: its end stays its own
-					rec.errMsg = ""
-					if !rec.Pending {
-						rec.stopped = false
-					}
+				} else if rec.busy {
+					deliver = true
+				}
+				if goesOn && rec.hasEnded() {
+					rec.held, rec.drained = true, false
+				}
+				if len(answers) > 0 {
+					send = at.answerLocked(id, rec, answers)
 				}
 			}
 		case backend.EventError:
@@ -399,8 +420,11 @@ func (at *agentTools) observe(env sessions.Envelope) {
 		}
 	}
 	rs.mu.Unlock()
+	send()
+	if deliver {
+		at.async(func() { at.delegateIdle(id) })
+	}
 
-spawnerSide:
 	if env.Event.Kind != backend.EventStatus {
 		return
 	}
@@ -431,86 +455,92 @@ func (at *agentTools) noteRunning(id string, running int) {
 	}
 }
 
-// finalMessage is the last assistant message with text: its id and text.
-func (at *agentTools) finalMessage(ctx context.Context, id string) (msgID, text string) {
-	return at.finalMessageAfter(ctx, id, "")
-}
-
-// finalMessageAfter is finalMessage among the messages after the given one
-// (all of them when it is not there).
-func (at *agentTools) finalMessageAfter(ctx context.Context, id, after string) (msgID, text string) {
+// entries is a session's transcript; nil when it cannot be read.
+func (at *agentTools) entries(ctx context.Context, id string) []backend.TranscriptEntry {
 	res, err := at.mc.mat.Sync(ctx, id, "", 0)
 	if err != nil || res.Snapshot == nil {
-		return "", ""
+		return nil
 	}
-	entries := res.Snapshot.Messages
+	out := make([]backend.TranscriptEntry, len(res.Snapshot.Messages))
+	for i, e := range res.Snapshot.Messages {
+		out[i] = backend.TranscriptEntry{Message: e.Message, Parts: e.Parts}
+	}
+	return out
+}
+
+// assistantText is what an assistant message says.
+func assistantText(e backend.TranscriptEntry) string {
+	if e.Message.Role != "assistant" {
+		return ""
+	}
+	var parts []string
+	for _, p := range e.Parts {
+		if p.Type == backend.PartText && !p.Synthetic && strings.TrimSpace(p.Text) != "" {
+			parts = append(parts, p.Text)
+		}
+	}
+	return strings.Join(parts, "\n")
+}
+
+// finalMessage is the last assistant message with text: its id and text.
+func (at *agentTools) finalMessage(ctx context.Context, id string) (msgID, text string) {
+	entries := at.entries(ctx, id)
 	for i := len(entries) - 1; i >= 0; i-- {
-		e := entries[i]
-		if after != "" && e.Message.ID == after {
-			break
-		}
-		if e.Message.Role != "assistant" {
-			continue
-		}
-		var parts []string
-		for _, p := range e.Parts {
-			if p.Type == backend.PartText && !p.Synthetic && strings.TrimSpace(p.Text) != "" {
-				parts = append(parts, p.Text)
-			}
-		}
-		if len(parts) > 0 {
-			return e.Message.ID, strings.Join(parts, "\n")
+		if text := assistantText(entries[i]); text != "" {
+			return entries[i].Message.ID, text
 		}
 	}
 	return "", ""
 }
 
-// delegateIdle ends a turn that is owed to someone: the spawner's report (or
-// error notice), and the answer of each session whose message the turn took.
+// delegateIdle ends what was waited for: the spawner's report (or error
+// notice), and the answers of the asks whose turn has ended.
 func (at *agentTools) delegateIdle(id string) {
 	rs := at.reports
 	rs.mu.Lock()
 	rec := rs.Delegates[id]
-	if rec == nil || !rec.due() || rec.deleting {
+	if rec == nil || rec.deleting {
 		rs.mu.Unlock()
 		return
 	}
-	if !rec.stopped {
-		// A turn that has started meanwhile reports when it ends; so does the
-		// one opencode starts for the news of a command or subagent.
-		if st, ok := at.mc.mat.Status(id); ok && (st == backend.StatusBusy || st == backend.StatusRetry) {
+	report := rec.Pending && rec.busy
+	if !report && !rec.hasEnded() {
+		rec.held = false
+		rs.mu.Unlock()
+		return
+	}
+	// A turn that has started meanwhile reports when it ends; so does the one
+	// opencode starts for the news of a command or subagent.
+	st, ok := at.mc.mat.Status(id)
+	busy := ok && (st == backend.StatusBusy || st == backend.StatusRetry)
+	working := at.mc.mat.Working(id)
+	if !report || !rec.stopped {
+		if busy {
 			rs.mu.Unlock()
 			return
 		}
-		if at.mc.mat.Working(id) {
+		if working {
 			rec.held = true
 			rs.mu.Unlock()
 			return
 		}
 	}
 	rec.held = false
-	report := rec.Pending && rec.busy
 	stopped, errMsg, title, spawner := rec.stopped, rec.errMsg, rec.Title, rec.Spawner
-	asks := rec.takeRan()
+	var asks []ask
+	if !busy && !working {
+		asks = rec.takeEnded()
+	}
 	if report {
-		rec.Pending, rec.busy = false, false
+		rec.Pending, rec.busy, rec.stopped, rec.errMsg = false, false, false, ""
 	}
-	if !rec.Pending {
-		rec.stopped = false
-	}
-	rec.errMsg = ""
 	rs.dropEmptyLocked(id, rec)
 	rs.saveLocked()
 	rs.mu.Unlock()
 	if report {
 		at.report(id, title, spawner, errMsg, stopped)
 	}
-	if stopped {
-		return // the person's Stop: no answer
-	}
-	for _, a := range asks {
-		at.enqueue(a.From, at.answerItem(id, title, errMsg, a))
-	}
+	at.answer(id, title, asks)
 }
 
 // report tells the spawner how its turn ended.

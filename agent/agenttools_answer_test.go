@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -40,7 +41,7 @@ func (r *coordRig) lastSent(id, from string) backend.Prompt {
 // userMessage plays the engine putting a message into a session.
 func (r *coordRig) userMessage(id, msgID string, p backend.Prompt, created time.Time) {
 	r.t.Helper()
-	r.ev(id, backend.Event{Kind: backend.EventMessage, Message: &backend.Message{ID: msgID, Role: "user", CreatedAt: created, SentBy: p.SentBy}})
+	r.ev(id, backend.Event{Kind: backend.EventMessage, Message: &backend.Message{ID: msgID, Role: "user", CreatedAt: created, SentBy: p.SentBy, ClientMessageID: p.ClientMessageID}})
 }
 
 var msgSeq int
@@ -363,14 +364,14 @@ func (r *coordRig) inTranscript(id, from string) {
 	r.cb.mu.Lock()
 	defer r.cb.mu.Unlock()
 	t := r.cb.transcripts[id]
-	t[len(t)-1].Message.SentBy = p.SentBy
+	t[len(t)-1].Message.SentBy, t[len(t)-1].Message.ClientMessageID = p.SentBy, p.ClientMessageID
 }
 
 func TestATurnFinishedWhileDownIsAnswered(t *testing.T) {
 	r := reportRig(t)
 	r.send("caller", "peer", "q")
 	r.inTranscript("peer", "caller")
-	r.say("peer", "assistant", "done in the dark", time.Now())
+	r.completed("peer", "done in the dark")
 	at := r.restart()
 	at.recover(context.Background())
 	r.wantOne("caller", "done in the dark")
@@ -378,20 +379,37 @@ func TestATurnFinishedWhileDownIsAnswered(t *testing.T) {
 	r.wantOne("caller")
 }
 
-func TestAnUntakenAskOutlivesARestart(t *testing.T) {
+func TestAnUntakenAskOutlivesARestartOfARunningTarget(t *testing.T) {
 	r := reportRig(t)
+	r.setStatus("peer", backend.StatusBusy)
+	r.cb.mu.Lock()
+	p := r.cb.sessions["peer"]
+	p.Status = backend.StatusBusy
+	r.cb.sessions["peer"] = p
+	r.cb.mu.Unlock()
 	r.send("caller", "peer", "q")
 	at := r.restart()
 	at.recover(context.Background())
 	r.wantNone("caller")
+	r.status("peer", backend.StatusIdle)
 	r.answerTurn("peer", "caller", "late")
 	r.wantOne("caller", "late")
 }
 
-func TestAReplayedOldMessageTakesNoNewAsk(t *testing.T) {
+// An idle target's waiting message did not survive, or its answer cannot be told.
+func TestAnUntakenAskOfAnIdleTargetIsSaidLostAfterARestart(t *testing.T) {
 	r := reportRig(t)
 	r.send("caller", "peer", "q")
-	r.userMessage("peer", "old", r.lastSent("peer", "caller"), t0)
+	r.restart().recover(context.Background())
+	r.wantOne("caller", "cut short by a restart")
+}
+
+func TestAnotherMessageOfTheSameSenderTakesNoAsk(t *testing.T) {
+	r := reportRig(t)
+	r.send("caller", "peer", "q")
+	other := r.lastSent("peer", "caller")
+	other.ClientMessageID = "ask_old"
+	r.userMessage("peer", "old", other, time.Now())
 	r.freed("peer")
 	r.wantNone("caller")
 	r.answerTurn("peer", "caller", "the new one")
@@ -465,5 +483,272 @@ func TestASubagentSenderGetsNoAnswer(t *testing.T) {
 	cards := r.asks()
 	if slices.ContainsFunc(cards, func(a backend.PermissionRequest) bool { return a.Metadata["answerComesBack"] != nil }) {
 		t.Errorf("cards = %+v", cards)
+	}
+}
+
+// typed is a user message as the engine puts it in the transcript, text and all.
+func (r *coordRig) typed(id, msgID, text string, synthetic bool) {
+	r.t.Helper()
+	r.ev(id, backend.Event{Kind: backend.EventMessage, Message: &backend.Message{ID: msgID, Role: "user", CreatedAt: time.Now()}})
+	r.ev(id, backend.Event{Kind: backend.EventPart, Part: &backend.Part{ID: msgID + "_p", MessageID: msgID, Role: "user", Type: backend.PartText, Text: text, Synthetic: synthetic}})
+}
+
+// ahead: the materializer has applied every event before the observer sees one.
+func (r *coordRig) ahead(id string, evs ...backend.Event) {
+	r.t.Helper()
+	dir, _, _ := r.mc.resolveSession(id)
+	for _, e := range evs {
+		r.mc.mat.ApplyBackendEvent(context.Background(), backend.BackendEvent{WorkspaceDir: dir, SessionID: id, Event: e})
+	}
+	for len(r.mc.mat.Events()) > 0 {
+		r.mc.agentTools.observe(<-r.mc.mat.Events())
+	}
+}
+
+func statusEvent(s backend.SessionStatus) backend.Event {
+	return backend.Event{Kind: backend.EventStatus, Status: s}
+}
+
+func userEvent(msgID string, p backend.Prompt) backend.Event {
+	return backend.Event{Kind: backend.EventMessage, Message: &backend.Message{ID: msgID, Role: "user", CreatedAt: time.Now(), SentBy: p.SentBy, ClientMessageID: p.ClientMessageID}}
+}
+
+func (r *coordRig) queue(id string, ids ...string) {
+	r.t.Helper()
+	q := []backend.QueuedPrompt{}
+	for _, i := range ids {
+		q = append(q, backend.QueuedPrompt{ID: i})
+	}
+	r.ev(id, backend.Event{Kind: backend.EventQueue, Queued: q})
+}
+
+// completed is a finished assistant message in the transcript only.
+func (r *coordRig) completed(id, text string) {
+	r.t.Helper()
+	r.say(id, "assistant", text, time.Now())
+	r.cb.mu.Lock()
+	defer r.cb.mu.Unlock()
+	t := r.cb.transcripts[id]
+	now := time.Now()
+	t[len(t)-1].Message.CompletedAt = &now
+}
+
+// queueingBackend lists waiting prompts and lets one be withdrawn, steering
+// (opencode) or not (ACP).
+type queueingBackend struct {
+	*coordBackend
+	steer bool
+}
+
+func (q queueingBackend) Capabilities() backend.Capabilities {
+	c := q.coordBackend.Capabilities()
+	c.Queue, c.Steer = true, q.steer
+	return c
+}
+
+func (q queueingBackend) Dequeue(context.Context, string, string, string) error { return nil }
+
+// heldAnswer leaves caller's message answered by a turn that ended with a
+// command running.
+func heldAnswer(t *testing.T) *coordRig {
+	r, _ := committeeRig(t)
+	r.send("caller", "peer", "q")
+	r.arrive("peer", "caller")
+	r.status("peer", backend.StatusBusy)
+	r.background("peer", 1, 0)
+	r.wrote("peer", "For caller.")
+	r.status("peer", backend.StatusIdle)
+	r.wantNone("caller")
+	return r
+}
+
+func TestANextSendersTurnSeenLateIsNotTheAnswer(t *testing.T) {
+	r := reportRig(t)
+	r.send("caller", "peer", "one")
+	r.arrive("peer", "caller")
+	r.status("peer", backend.StatusBusy)
+	r.send("other", "peer", "two")
+	r.wrote("peer", "For caller.")
+	r.ahead("peer", statusEvent(backend.StatusIdle), userEvent("m2", r.lastSent("peer", "other")), statusEvent(backend.StatusBusy))
+	r.wrote("peer", "SECRET for other.")
+	r.status("peer", backend.StatusIdle)
+	if p := r.wantOne("caller", "For caller."); strings.Contains(p.Text, "SECRET") {
+		t.Errorf("caller got %q", p.Text)
+	}
+	r.wantOne("other", "SECRET for other.")
+}
+
+func TestAPersonsTurnSeenLateIsNotTheAnswer(t *testing.T) {
+	r := reportRig(t)
+	r.send("caller", "peer", "one")
+	r.arrive("peer", "caller")
+	r.status("peer", backend.StatusBusy)
+	r.wrote("peer", "For caller.")
+	r.ahead("peer", statusEvent(backend.StatusIdle), userEvent("m2", backend.Prompt{}), statusEvent(backend.StatusBusy))
+	r.wrote("peer", "PRIVATE.")
+	r.status("peer", backend.StatusIdle)
+	if p := r.wantOne("caller", "For caller."); strings.Contains(p.Text, "PRIVATE") {
+		t.Errorf("caller got %q", p.Text)
+	}
+}
+
+func TestAnAnswerGivenOutlivesTheCleanupOfItsSession(t *testing.T) {
+	r := reportRig(t)
+	child := r.spawn(map[string]any{"report": false})
+	r.send("peer", child, "q")
+	r.status("peer", backend.StatusBusy)
+	r.answerTurn(child, "peer", "the answer")
+	if n := len(r.queued("peer")); n != 1 {
+		t.Fatalf("queued = %d", n)
+	}
+	if _, err := r.call("caller", "session_cleanup", map[string]any{"target": child}); err != nil {
+		t.Fatal(err)
+	}
+	r.status("peer", backend.StatusIdle)
+	r.wantOne("peer", "the answer")
+}
+
+func TestAWithdrawnMessageIsSaidToItsSender(t *testing.T) {
+	r := reportRig(t)
+	r.mc.back = queueingBackend{r.cb, true}
+	r.status("peer", backend.StatusBusy)
+	r.send("caller", "peer", "withdrawn")
+	id := r.lastSent("peer", "caller").ClientMessageID
+	r.queue("peer", id)
+	raw, _ := json.Marshal(map[string]string{"sessionId": "peer", "id": id})
+	if _, operr := r.mc.Handle(context.Background(), "session.dequeue", raw); operr != nil {
+		t.Fatal(operr)
+	}
+	r.queue("peer")
+	r.status("peer", backend.StatusIdle)
+	r.wantOne("caller", "did not answer: your message was withdrawn before it was read.")
+	if n := r.mc.agentTools.delegateCount(); n != 0 {
+		t.Errorf("records left = %d", n)
+	}
+}
+
+func TestAFailedTurnSaysWhatItDroppedFromItsInbox(t *testing.T) {
+	r := reportRig(t)
+	r.status("peer", backend.StatusBusy)
+	r.send("caller", "peer", "waiting")
+	r.queue("peer", r.lastSent("peer", "caller").ClientMessageID)
+	r.ev("peer", backend.Event{Kind: backend.EventError, ErrorMessage: "provider down"})
+	r.status("peer", backend.StatusIdle)
+	r.queue("peer")
+	r.wantOne("caller", "Peer (session peer) failed before it answered: provider down")
+	if n := r.mc.agentTools.delegateCount(); n != 0 {
+		t.Errorf("records left = %d", n)
+	}
+}
+
+// ACP sends a waiting prompt after a failed turn, unlisting it first.
+func TestAQueuedMessageSentAfterAFailedTurnIsAnswered(t *testing.T) {
+	r := reportRig(t)
+	r.mc.back = queueingBackend{r.cb, false}
+	r.status("peer", backend.StatusBusy)
+	r.send("caller", "peer", "waiting")
+	r.queue("peer", r.lastSent("peer", "caller").ClientMessageID)
+	r.ev("peer", backend.Event{Kind: backend.EventError, ErrorMessage: "not yours"})
+	r.status("peer", backend.StatusIdle)
+	r.queue("peer")
+	r.answerTurn("peer", "caller", "Yours.")
+	if p := r.wantOne("caller", "Yours."); strings.Contains(p.Text, "not yours") {
+		t.Errorf("leaked: %q", p.Text)
+	}
+}
+
+func TestARestartNeverSendsAnOlderAnswer(t *testing.T) {
+	r := reportRig(t)
+	r.say("peer", "assistant", "OLD PRIVATE ANSWER", t0)
+	r.send("caller", "peer", "q")
+	r.mc.agentTools.noteMessage("peer", userEvent("peer:t5:user", r.lastSent("peer", "caller")).Message)
+	r.setStatus("peer", backend.StatusIdle)
+	r.restart().recover(context.Background())
+	if p := r.wantOne("caller", "cut short by a restart"); strings.Contains(p.Text, "OLD PRIVATE") {
+		t.Errorf("stale: %q", p.Text)
+	}
+}
+
+func TestATurnCutShortByARestartIsNotAnAnswer(t *testing.T) {
+	r := reportRig(t)
+	r.send("caller", "peer", "q")
+	r.inTranscript("peer", "caller")
+	r.say("peer", "assistant", "half of a thought", time.Now())
+	at := r.restart()
+	at.recover(context.Background())
+	p := r.wantOne("caller", "Peer (session peer) was cut short by a restart before it answered.")
+	if strings.Contains(p.Text, "half") {
+		t.Errorf("partial text sent: %q", p.Text)
+	}
+	if n := at.delegateCount(); n != 0 {
+		t.Errorf("records left = %d", n)
+	}
+}
+
+func TestASendAfterARestartIntoARunningTurnIsAnsweredOnce(t *testing.T) {
+	r := reportRig(t)
+	child := r.spawn(map[string]any{"report": false})
+	r.status(child, backend.StatusBusy)
+	r.restart().recover(context.Background())
+	r.send("peer", child, "steer")
+	r.arrive(child, "peer")
+	r.wrote(child, "the answer")
+	r.status(child, backend.StatusIdle)
+	r.wantOne("peer", "the answer")
+	r.status(child, backend.StatusBusy)
+	r.wrote(child, "PRIVATE")
+	r.status(child, backend.StatusIdle)
+	r.wantOne("peer", "the answer")
+}
+
+func TestASendRightAfterAStopIsAnswered(t *testing.T) {
+	r := reportRig(t)
+	r.send("caller", "peer", "q")
+	r.arrive("peer", "caller")
+	r.status("peer", backend.StatusBusy)
+	r.mc.agentTools.noteStopped("peer")
+	r.send("other", "peer", "after the stop")
+	var fs []func()
+	r.mc.agentTools.async = func(f func()) { fs = append(fs, f) }
+	r.ahead("peer", statusEvent(backend.StatusIdle), userEvent("m2", r.lastSent("peer", "other")), statusEvent(backend.StatusBusy))
+	r.mc.agentTools.async = func(f func()) { f() }
+	for _, f := range fs {
+		f()
+	}
+	r.wrote("peer", "for other")
+	r.status("peer", backend.StatusIdle)
+	r.wantOne("other", "for other")
+	r.wantNone("caller")
+}
+
+// The turn the engine starts with the news of the ended command continues the
+// held one, whether or not the person steers into it.
+func TestTheNewsTurnAnswersForAHeldOne(t *testing.T) {
+	for _, steered := range []bool{false, true} {
+		r := heldAnswer(t)
+		r.background("peer", 0, 0)
+		r.status("peer", backend.StatusBusy)
+		r.typed("peer", "news", "<shell ended>", true)
+		if steered {
+			r.typed("peer", "steer", "and be brief", false)
+		}
+		r.wrote("peer", "Build passed.")
+		r.status("peer", backend.StatusIdle)
+		if p := r.wantOne("caller", "Build passed."); strings.Contains(p.Text, "For caller.") {
+			t.Errorf("steered=%v: %q", steered, p.Text)
+		}
+	}
+}
+
+func TestAPersonsMessageWhileHeldSettlesTheAnswer(t *testing.T) {
+	r := heldAnswer(t)
+	r.typed("peer", "typed", "something else", false)
+	r.status("peer", backend.StatusBusy)
+	r.wrote("peer", "PRIVATE")
+	r.background("peer", 0, 0)
+	r.status("peer", backend.StatusIdle)
+	r.freed("peer")
+	if p := r.wantOne("caller", "For caller."); strings.Contains(p.Text, "PRIVATE") {
+		t.Errorf("caller got %q", p.Text)
 	}
 }

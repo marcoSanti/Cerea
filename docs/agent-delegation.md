@@ -49,9 +49,9 @@ session.
   notice if it fails or waits for you. What you type in the delegate yourself is not reported.
 - A session that messages another one it did not start, on the same computer, gets the answer back by
   itself: the final answer of the turn that takes the message appears in the sender's transcript, or a notice
-  if it fails or the other session is deleted. If you stop the other session, nothing is sent. If your
-  message and the agent's are handled in the same turn, the sender sees that turn's final answer. Sessions
-  on your other computers do not send answers back.
+  if it fails, the message is withdrawn or lost, or the other session is deleted. If you stop the other
+  session, nothing is sent. If your message and the agent's are handled in the same turn, the sender sees
+  that turn's final answer. Sessions on your other computers do not send answers back.
 
 Otherwise each call follows the session's step: Plan refuses, Ask shows a card (there is no "always"),
 Allow runs it, and Auto follows your **agents** row. On Ask and Auto, reading or messaging a session in

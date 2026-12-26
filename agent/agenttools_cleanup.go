@@ -469,7 +469,8 @@ func (at *agentTools) forgetSessions(ids []string) (closeNow, wake []string) {
 	for spawner, items := range rs.Queue {
 		kept := items[:0]
 		for _, it := range items {
-			if !gone[it.Delegate] {
+			// an answer already given is for someone who is still there
+			if !gone[it.Delegate] || it.Answer {
 				kept = append(kept, it)
 			}
 		}

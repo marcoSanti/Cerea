@@ -991,7 +991,11 @@ func (at *agentTools) send(ctx context.Context, tc *toolCaller, call backend.Too
 		preface += answerNotice
 		waiting = at.addAsk(targetID, target.s.Title, tc.session.ID, hop)
 	}
-	if err := at.mc.back.Prompt(ctx, target.ws.Path, targetID, backend.Prompt{Text: text, SentBy: sender, Preface: preface}); err != nil {
+	prompt := backend.Prompt{Text: text, SentBy: sender, Preface: preface}
+	if waiting != nil {
+		prompt.ClientMessageID = waiting.ID // how the message is known again
+	}
+	if err := at.mc.back.Prompt(ctx, target.ws.Path, targetID, prompt); err != nil {
 		if waiting != nil {
 			at.dropAsk(targetID, waiting)
 		}
