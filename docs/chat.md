@@ -83,6 +83,8 @@ thinking, and tool calls if you ask for them.
 You do not have to wait for a reply to end. Type your next message and press **Enter** or **Send**:
 it waits above the box and is sent even if you close the page meanwhile.
 
+![A message waiting above the box while the reply is being written.](assets/screenshots/chat-waiting-message.webp){ loading=lazy }
+
 - While the assistant works with tools, it reads your message at the next step: the reply stops
   there, your message follows it, and a new reply carries on with the work, taking your message into
   account. A long step, such as a helper or a timer, has to end first.
@@ -216,6 +218,8 @@ In a wide window, with a mouse or trackpad, a chat with three or more of your me
 column of short lines at its right edge, one for each message you wrote. Point at a line to see the
 question and the start of the answer, and click it to go there. With the keyboard, Tab reaches the
 column, the arrow keys move along it and Enter goes to the message.
+
+![The column of lines at the right edge of a long chat, with one question and its answer shown.](assets/screenshots/chat-rail.webp){ loading=lazy }
 
 ## Tool approvals
 

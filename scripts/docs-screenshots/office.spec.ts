@@ -378,9 +378,9 @@ for (const scheme of ["light", "dark"] as const) {
 		const userId = await signInAda(db, session, TITLES);
 		const id = await seedOffice(db, userId, OFFICE_PROMPT, OFFICE_ANSWER);
 		await page.goto(`${E2E_APP_BASE}/conversation/${id.toString()}`);
-		await page.getByRole("button", { name: "Open files panel" }).click();
+		await page.getByRole("button", { name: "Open the In this chat panel" }).click();
 		await page
-			.getByLabel("Files panel", { exact: true })
+			.getByLabel("In this chat", { exact: true })
 			.getByRole("button", { name: `Open ${NAME} in panel` })
 			.click();
 		const panel = panelOf(page);
@@ -404,9 +404,9 @@ test("office editor phone", async ({ browser, page, db, session }) => {
 	const id = await seedOffice(db, userId, OFFICE_PROMPT, OFFICE_ANSWER);
 	const phone = await phonePage(browser, page);
 	await phone.goto(`${E2E_APP_BASE}/conversation/${id.toString()}`);
-	await phone.getByRole("button", { name: "Open files panel" }).click();
+	await phone.getByRole("button", { name: "Open the In this chat panel" }).click();
 	await phone
-		.getByLabel("Files panel", { exact: true })
+		.getByLabel("In this chat", { exact: true })
 		.getByRole("button", { name: `Open ${NAME} in panel` })
 		.click();
 	const panel = panelOf(phone);

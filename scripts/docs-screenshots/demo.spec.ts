@@ -190,7 +190,12 @@ test("record b and c, the agents", async ({ browser, page, db, session }) => {
 		const phoneId = "ses-cache";
 		model.transcripts.set(phoneId, {
 			...base,
-			permissions: base.permissions.map((p) => ({ ...p, id: "perm-phone", sessionId: phoneId })),
+			// The id the computer lists as pending: another one counts as answered already.
+			permissions: base.permissions.map((p) => ({
+				...p,
+				id: `perm-${phoneId}`,
+				sessionId: phoneId,
+			})),
 		});
 		{
 			const rec = await recorder(browser, page, "b", {
