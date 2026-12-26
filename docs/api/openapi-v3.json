@@ -6646,6 +6646,204 @@
 				}
 			}
 		},
+		"/api/v3/agents/revert/preview": {
+			"post": {
+				"operationId": "previewRevertAgent",
+				"summary": "The files a revert to before that user message would restore, as paths in the workspace. Changes nothing. `invalid_request` during a turn, or when the revert would restore files outside the workspace (the detail says so), `not_supported_by_computer` when the engine cannot tell.",
+				"tags": [
+					"agents"
+				],
+				"security": [
+					{
+						"appToken": []
+					}
+				],
+				"x-recent-sign-in": true,
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"computerId": {
+										"type": "string",
+										"minLength": 1,
+										"maxLength": 64,
+										"description": "The computer, from `GET /computers`."
+									},
+									"agentId": {
+										"type": "string",
+										"maxLength": 200,
+										"pattern": "^[A-Za-z0-9_.:~-]+$",
+										"description": "The session, from `GET /agents`."
+									},
+									"messageId": {
+										"type": "string",
+										"minLength": 1,
+										"maxLength": 200
+									}
+								},
+								"required": [
+									"computerId",
+									"agentId",
+									"messageId"
+								]
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Success.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"files": {
+											"type": "array",
+											"items": {
+												"type": "string"
+											}
+										}
+									},
+									"required": [
+										"files"
+									]
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Codes: invalid_request.",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Codes: unauthenticated, invalid_token, reauth_required.",
+						"headers": {
+							"WWW-Authenticate": {
+								"description": "`Bearer`; `Bearer error=\"invalid_token\"`; or, for `reauth_required`, `Bearer error=\"insufficient_user_authentication\", max_age=\"<seconds>\"`: the app signs in again with that `max_age`. It is 0 when the server lost its access to the user's account. Parameters may come in any order, and others may be added.",
+								"schema": {
+									"type": "string"
+								}
+							}
+						},
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Codes: refused_by_computer, forbidden_origin.",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Codes: not_found.",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Codes: computer_not_confirmed, conflict, computer_offline, not_supported_by_computer.",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"413": {
+						"description": "Codes: file_too_large, body_too_large.",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "Codes: unsupported_media_type.",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "Codes: internal.",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"502": {
+						"description": "Codes: upstream_error.",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"503": {
+						"description": "Codes: unavailable, gateway_unavailable.",
+						"headers": {
+							"Retry-After": {
+								"description": "Seconds to wait.",
+								"schema": {
+									"type": "integer"
+								}
+							}
+						},
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"504": {
+						"description": "Codes: computer_did_not_answer.",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/v3/agents/review-log": {
 			"get": {
 				"operationId": "listReviewLog",
@@ -45268,6 +45466,10 @@
 						"type": "boolean",
 						"description": "Doing so restores files too, in a git repository."
 					},
+					"revertPreview": {
+						"type": "boolean",
+						"description": "It can name the files a rollback would restore."
+					},
 					"unrevert": {
 						"type": "boolean",
 						"description": "It can be undone."
@@ -45300,6 +45502,7 @@
 					"compact",
 					"revert",
 					"revertFiles",
+					"revertPreview",
 					"unrevert",
 					"fork",
 					"efforts",

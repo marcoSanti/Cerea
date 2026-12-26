@@ -153,6 +153,7 @@ func (m *engineManifest) prepare(cfg *backendacp.Config, home string, pol policy
 		case "vibe-efforts":
 			efforts := readVibeEfforts(home)
 			cfg.ModelEfforts = func() map[string][]string { return efforts }
+			cfg.EffortsPath = filepath.Join(home, vibeSessionEffortsFile)
 		case "vibe-instructions":
 			removeVibeInstructions(home, logf)
 			cfg.BeforeSession = vibeBeforeSession(home, pol.ProjectConfigAllowed(), protect, logf)

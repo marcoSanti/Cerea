@@ -107,6 +107,9 @@ type Config struct {
 	Efforts       bool
 	EffortDefault string
 	ModelEfforts  func() map[string][]string
+	// EffortsPath is the file galopin keeps each session's chosen level in, so that it
+	// survives a restart (efforts.go); "" keeps it in memory only.
+	EffortsPath string
 	// ErrorHint, when set, may rewrite the message of an error the agent answered a prompt
 	// or a model change with, into one that says what the person can do (Vibe: a
 	// Mistral model picked with no sign-in stored). It returns the message unchanged, or
@@ -235,10 +238,12 @@ func New(cfg Config) *Backend {
 	if cfg.Logf == nil {
 		cfg.Logf = func(string, ...any) {}
 	}
+	reg := newRegistry()
+	reg.efforts = loadEfforts(cfg.EffortsPath, cfg.Logf)
 	return &Backend{
 		cfg:   cfg,
 		att:   attach.New(0),
-		reg:   newRegistry(),
+		reg:   reg,
 		diffs: filediff.New(cfg.Protect),
 		ready: make(chan struct{}),
 	}
@@ -283,7 +288,7 @@ func (b *Backend) Capabilities() backend.Capabilities {
 		// Queue: a prompt sent mid-turn waits and is sent when the turn ends (queue.go).
 		Queue: true,
 		// Revert/Fork/Children: the engine's own rewind, fork and subagent reports (rewind.go).
-		Revert: b.cfg.Rewind, RevertFiles: b.cfg.Rewind, Fork: b.cfg.Fork, Children: b.cfg.Subagents,
+		Revert: b.cfg.Rewind, RevertFiles: b.cfg.Rewind, RevertPreview: b.cfg.Rewind, Fork: b.cfg.Fork, Children: b.cfg.Subagents,
 		Images: images, Files: embedded, Worktrees: false,
 		// Questions: galopin's ask_user tool (questions.go), so only where the agent has the tools.
 		Questions: tools,

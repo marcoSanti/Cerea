@@ -233,7 +233,15 @@ func (b *Backend) CreateSession(ctx context.Context, workspaceDir string, opts b
 // was another's, nothing of that one stays under it. It says whether it was.
 func (b *Backend) startClean(id string) bool {
 	old, _ := b.reg.get(id)
-	if !b.reg.revive(id) {
+	revived := b.reg.revive(id)
+	// a level chosen under this id was another session's
+	b.reg.efforts.set(id, "")
+	if st, ok := b.reg.get(id); ok { // early notifications of the new one
+		st.mu.Lock()
+		st.effort = ""
+		st.mu.Unlock()
+	}
+	if !revived {
 		return false
 	}
 	gone := []string{id}
@@ -291,6 +299,7 @@ func (b *Backend) DeleteSession(ctx context.Context, workspaceDir, sessionID str
 		issuer.RevokeSession(sessionID)
 	}
 	b.reg.delete(sessionID)
+	b.reg.efforts.set(sessionID, "")
 	for _, k := range kids { // a subagent goes with its parent
 		b.reg.delete(k)
 	}
@@ -329,10 +338,10 @@ func (b *Backend) deleteInAgent(ctx context.Context, sessionID string) error {
 	// Close frees the agent's live resources (a failure is not the delete's). An
 	// agent with the extension closes by itself, and needs the live session to
 	// know what it saved, so it is not closed first.
-	letGo := b.cfg.DeleteExtension
+	letGo, closed := b.cfg.DeleteExtension, false
 	if canClose && !b.cfg.DeleteExtension {
 		if err := call("session/close"); err == nil {
-			letGo = true
+			letGo, closed = true, true
 		} else if !isUnknownSession(err) {
 			b.cfg.Logf("acp: session/close %s: %v", sessionID, err)
 		}
@@ -352,6 +361,8 @@ func (b *Backend) deleteInAgent(ctx context.Context, sessionID string) error {
 	// The agent may hold the session no longer: the next prompt opens it again.
 	if st, ok := b.reg.get(sessionID); ok && letGo {
 		st.mu.Lock()
+		// without a close, it may hold it still: offer the same endpoint then
+		st.agentHolds = !closed && (st.agentHolds || st.active)
 		st.active = false
 		st.mu.Unlock()
 	}
@@ -684,7 +695,7 @@ func (b *Backend) SetModel(ctx context.Context, workspaceDir, sessionID, modelID
 		return backend.Session{}, unknownSession(sessionID)
 	}
 	st.mu.Lock()
-	configID := st.modelConfigID
+	configID, prev := st.modelConfigID, st.modelID
 	st.mu.Unlock()
 	callCtx, cancel := context.WithTimeout(ctx, rpcCallTimeout)
 	defer cancel()
@@ -715,6 +726,9 @@ func (b *Backend) SetModel(ctx context.Context, workspaceDir, sessionID, modelID
 	st.modelID = modelID
 	st.updatedAt = time.Now()
 	st.mu.Unlock()
+	if modelID != prev {
+		b.dropEffort(st)
+	}
 	// the agent puts the new model on that model's own thinking level: the person's choice
 	// (or the default) goes back on
 	b.syncEffort(ctx, workspaceDir, st)
@@ -949,10 +963,19 @@ func (b *Backend) openSession(ctx context.Context, workspaceDir string, st *sess
 			st.msgIndex, st.partIndex, st.partOwner = map[string]int{}, map[string]int{}, map[string]int{}
 			st.replaying, st.replayRole, st.replaySeq, st.replayMsgID = true, "", 0, ""
 		}
+		var kept backend.MCPEndpoint
+		if st.agentHolds {
+			kept = st.mcp
+		}
 		st.mu.Unlock()
 		callCtx, cancel := context.WithTimeout(ctx, timeout)
 		var servers []any
-		servers, ep = b.mcpServers()
+		if kept != nil && b.MCPCapable() {
+			// ep stays nil: the endpoint is already bound, and no failure here may revoke it
+			servers = mcpEntry(kept)
+		} else {
+			servers, ep = b.mcpServers()
+		}
 		params := map[string]any{"sessionId": sessionID, "cwd": workspaceDir, "mcpServers": servers}
 		if len(b.cfg.SessionMeta) > 0 {
 			params["_meta"] = b.cfg.SessionMeta
@@ -1010,7 +1033,7 @@ func (b *Backend) openSession(ctx context.Context, workspaceDir string, st *sess
 	}
 	st.mu.Lock()
 	st.loaded = true
-	st.active = true
+	st.active, st.agentHolds = true, false
 	st.replayed = method == "session/load"
 	st.mu.Unlock()
 	b.adoptMCP(st, ep)

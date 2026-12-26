@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 
 	"galopin/internal/foldname"
@@ -30,6 +31,11 @@ type Protected struct {
 	OwnDirs []string
 	// SecretDirs are absolute credential directories (and files).
 	SecretDirs []string
+	// ReadableDirs are directories directly under a protected one that a
+	// file-reading request may reach as if unprotected: the skills folder of the
+	// user's own Vibe home. Changes there, commands, and sending a file off the
+	// computer are not excepted.
+	ReadableDirs []string
 	// WorkspaceGlobs are workspace-relative globs for WRITES only. `**` matches
 	// any depth.
 	WorkspaceGlobs []string
@@ -119,6 +125,21 @@ func NewProtected(home, stateDir string, extraOwn ...string) Protected {
 	}
 	add(&pr.OwnDirs, vibe...)
 	add(&pr.SecretDirs, vibe...)
+	// The files bundled with the user's Vibe skills can be read. The root is
+	// taken with its links resolved and `skills` joined to it, never resolved
+	// itself: a skills folder that links to ~/.vibe must open nothing. A root that
+	// is (or is inside) galopin's own state has no exception.
+	var galopins []string
+	add(&galopins, stateDir)
+	add(&galopins, extraOwn...)
+	galopins = withResolved(galopins)
+	var roots []string
+	add(&roots, vibe...)
+	for _, v := range withResolved(roots) {
+		if !slices.ContainsFunc(galopins, func(g string) bool { return under(pr.cmp(g), pr.cmp(v)) }) {
+			pr.ReadableDirs = append(pr.ReadableDirs, filepath.Join(v, "skills"))
+		}
+	}
 	pr.OwnDirs = withResolved(pr.OwnDirs)
 	pr.SecretDirs = withResolved(pr.SecretDirs)
 	return pr
@@ -246,18 +267,62 @@ func (pr Protected) hit(dirs []string, r Request) (string, bool) {
 		}
 		abs := pr.abs(pat, r.Workspace)
 		forms := []string{abs}
-		if real, ok := resolve(abs); ok && real != abs {
+		real, ok := resolve(abs)
+		if ok && real != abs {
 			forms = append(forms, real)
 		}
+		// a path that cannot be resolved, or whose spelling cannot be trusted,
+		// gets no exception
+		reading := ok && r.readsFiles() && plainPath(pat)
 		for _, d := range dirs {
 			for _, f := range forms {
-				if under(pr.cmp(d), pr.cmp(f)) {
+				if under(pr.cmp(d), pr.cmp(f)) && !(reading && pr.readable(d, f)) {
 					return d, true
 				}
 			}
 		}
 	}
 	return "", false
+}
+
+// readsFiles reports a request that only reads files: ACP's reads and searches
+// (both "read"), opencode's read, glob, grep, list and lsp, and the
+// external_directory ask one of those tools raised. external_directory does not
+// say by itself whether a read or a change follows, and any other key is not
+// taken for a read.
+func (r Request) readsFiles() bool {
+	switch r.Key {
+	case "read", "glob", "grep", "list", "lsp":
+		return true
+	case "external_directory":
+		return r.ReadTool
+	}
+	return false
+}
+
+// plainPath reports a pattern that means the path it cleans to. After a link,
+// ".." leads elsewhere than cleaning says, and braces can expand to "..".
+func plainPath(pat string) bool {
+	return !strings.Contains(pat, "{") && !slices.Contains(strings.Split(filepath.ToSlash(pat), "/"), "..")
+}
+
+// readable reports a path in a readable directory of the protected directory dir.
+// Only dir's own protection is lifted: another protected directory above or
+// below it still holds.
+func (pr Protected) readable(dir, path string) bool {
+	for _, rd := range pr.ReadableDirs {
+		if pr.cmp(filepath.Dir(rd)) == pr.cmp(filepath.Clean(dir)) && under(pr.cmp(rd), pr.cmp(path)) {
+			return true
+		}
+	}
+	return false
+}
+
+// strict is the list with no readable exception, for the checks that guard
+// something other than an agent's file read.
+func (pr Protected) strict() Protected {
+	pr.ReadableDirs = nil
+	return pr
 }
 
 // bashHit is hit for a command: the raw text (absolute, ~/, $HOME/ and ${HOME}/

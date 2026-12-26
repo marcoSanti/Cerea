@@ -340,62 +340,120 @@ func (b *Backend) checkRewindPaths(workspaceDir string, paths []string) error {
 	return nil
 }
 
-// Revert implements backend.Reverter over the agent's rewind.
-func (b *Backend) Revert(ctx context.Context, workspaceDir, sessionID, messageID string) error {
+// rewindPlan is what a rewind to messageID would do: the agent's entry id for the message
+// and the files it would restore, refused if any may not be written. On success the session
+// is reserved, and the caller calls done.
+func (b *Backend) rewindPlan(ctx context.Context, workspaceDir, sessionID, messageID string) (st *sessionState, entry string, paths []string, done func(), err error) {
 	if !b.cfg.Rewind {
-		return fmt.Errorf("acp: this agent cannot roll a session back")
+		return nil, "", nil, nil, fmt.Errorf("acp: this agent cannot roll a session back")
 	}
 	st, ok := b.reg.get(sessionID)
 	if !ok {
-		return unknownSession(sessionID)
+		return nil, "", nil, nil, unknownSession(sessionID)
 	}
 	st.mu.Lock()
 	if st.parentID != "" {
 		st.mu.Unlock()
-		return fmt.Errorf("acp: a subagent's session cannot be rolled back")
+		return nil, "", nil, nil, fmt.Errorf("acp: a subagent's session cannot be rolled back")
 	}
 	if err := st.reserveLocked(); err != nil {
 		st.mu.Unlock()
-		return err
+		return nil, "", nil, nil, err
 	}
 	st.mu.Unlock()
-	defer b.release(workspaceDir, st)
-	if err := b.ensureActive(ctx, workspaceDir, st); err != nil {
-		return err
+	done = func() { b.release(workspaceDir, st) }
+	defer func() {
+		if err != nil {
+			done()
+		}
+	}()
+	if err = b.ensureActive(ctx, workspaceDir, st); err != nil {
+		return
 	}
-	if err := b.learnEntryIDs(ctx, workspaceDir, st, messageID); err != nil {
-		return err
+	if err = b.learnEntryIDs(ctx, workspaceDir, st, messageID); err != nil {
+		return
 	}
 	st.mu.Lock()
 	idx, known := st.msgIndex[messageID]
 	if !known || st.messages[idx].Message.Role != "user" {
 		st.mu.Unlock()
-		return fmt.Errorf("acp: %q is not a user message of this session", messageID)
+		err = fmt.Errorf("acp: %q is not a user message of this session", messageID)
+		return
 	}
-	entry, err := st.entryIDLocked(messageID)
+	entry, err = st.entryIDLocked(messageID)
 	st.mu.Unlock()
 	if err != nil {
-		return err
+		return
 	}
 	conn, err := b.currentConn()
 	if err != nil {
-		return err
+		return
 	}
 	callCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 	// What the rewind would write is checked first: the agent restores files itself.
 	raw, err := conn.call(callCtx, "_rewind/preview", map[string]any{"sessionId": sessionID, "messageId": entry})
 	if err != nil {
-		return fmt.Errorf("acp: rewind preview: %w", err)
+		err = fmt.Errorf("acp: rewind preview: %w", err)
+		return
 	}
 	var prev struct {
 		Paths []string `json:"paths"`
 	}
 	_ = json.Unmarshal(raw, &prev)
-	if err := b.checkRewindPaths(workspaceDir, prev.Paths); err != nil {
+	paths = prev.Paths
+	err = b.checkRewindPaths(workspaceDir, paths)
+	return
+}
+
+// RevertPreview implements backend.RevertPreviewer.
+func (b *Backend) RevertPreview(ctx context.Context, workspaceDir, sessionID, messageID string) ([]string, error) {
+	_, _, paths, done, err := b.rewindPlan(ctx, workspaceDir, sessionID, messageID)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	return workspaceRelative(workspaceDir, paths), nil
+}
+
+// workspaceRelative names paths checkRewindPaths let through relative to the workspace, with
+// forward slashes, sorted, each once. The agent may name them under the resolved root.
+func workspaceRelative(workspaceDir string, paths []string) []string {
+	root, err := filepath.EvalSymlinks(workspaceDir)
+	if err != nil {
+		root = workspaceDir
+	}
+	out := []string{}
+	for _, p := range paths {
+		if !filepath.IsAbs(p) {
+			p = filepath.Join(workspaceDir, p)
+		}
+		rel, err := filepath.Rel(workspaceDir, p)
+		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			if rel, err = filepath.Rel(root, p); err != nil {
+				continue
+			}
+		}
+		out = append(out, filepath.ToSlash(rel))
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// Revert implements backend.Reverter over the agent's rewind.
+func (b *Backend) Revert(ctx context.Context, workspaceDir, sessionID, messageID string) error {
+	st, entry, _, done, err := b.rewindPlan(ctx, workspaceDir, sessionID, messageID)
+	if err != nil {
 		return err
 	}
-	raw, err = conn.call(callCtx, "_rewind/to", map[string]any{"sessionId": sessionID, "messageId": entry, "restoreFiles": true})
+	defer done()
+	conn, err := b.currentConn()
+	if err != nil {
+		return err
+	}
+	callCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	raw, err := conn.call(callCtx, "_rewind/to", map[string]any{"sessionId": sessionID, "messageId": entry, "restoreFiles": true})
 	if err != nil {
 		return fmt.Errorf("acp: rewind: %w", err)
 	}
@@ -607,7 +665,7 @@ func (b *Backend) reopenFork(ctx context.Context, workspaceDir string, child *se
 		todos     []backend.Todo
 		entryIDs  map[string]string
 	}{child.messages, child.msgIndex, child.partIndex, child.partOwner, child.todos, child.entryIDs}
-	child.active, child.loaded = false, false
+	child.active, child.loaded, child.agentHolds = false, false, false
 	child.mu.Unlock()
 	if err := b.openSession(context.WithoutCancel(ctx), workspaceDir, child, true); err != nil {
 		b.cfg.Logf("acp: reloading fork %s: %v", child.id, err)
@@ -747,7 +805,8 @@ func (b *Backend) Children(_ context.Context, _, sessionID string) ([]backend.Se
 }
 
 var (
-	_ backend.Reverter   = (*Backend)(nil)
-	_ backend.Forker     = (*Backend)(nil)
-	_ backend.Childrener = (*Backend)(nil)
+	_ backend.Reverter        = (*Backend)(nil)
+	_ backend.RevertPreviewer = (*Backend)(nil)
+	_ backend.Forker          = (*Backend)(nil)
+	_ backend.Childrener      = (*Backend)(nil)
 )

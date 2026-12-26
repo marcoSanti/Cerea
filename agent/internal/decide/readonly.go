@@ -575,10 +575,10 @@ func (ro *roCheck) objectPathOK(path string) bool {
 		return false
 	}
 	rq := Request{Key: "read", Patterns: []string{ro.abs(path)}, Workspace: ro.ws}
-	if _, hit := ro.p.Protected.SecretHit(rq); hit {
+	if _, hit := ro.p.Protected.strict().SecretHit(rq); hit {
 		return false
 	}
-	_, hit := ro.p.Protected.OwnHit(rq)
+	_, hit := ro.p.Protected.strict().OwnHit(rq)
 	return !hit
 }
 
@@ -687,10 +687,10 @@ func (ro *roCheck) paths(pos []string) bool {
 			return false
 		}
 		rq := Request{Key: "read", Patterns: []string{real, ro.abs(a)}, Workspace: ro.ws}
-		if _, hit := ro.p.Protected.SecretHit(rq); hit {
+		if _, hit := ro.p.Protected.strict().SecretHit(rq); hit {
 			return false
 		}
-		if _, hit := ro.p.Protected.OwnHit(rq); hit {
+		if _, hit := ro.p.Protected.strict().OwnHit(rq); hit {
 			return false
 		}
 	}

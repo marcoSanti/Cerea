@@ -306,6 +306,7 @@ export const OP_NAMES = [
 	"session.compact",
 	"session.attachment",
 	"session.revert",
+	"session.revertPreview",
 	"browser.stage",
 	"browser.stageShared",
 	"browser.unstage",
@@ -624,6 +625,8 @@ export const backendSchema = def(
 			revert: z.boolean().optional(),
 			/** Whether a revert also restores files (opencode: in a git repository). */
 			revertFiles: z.boolean().optional(),
+			/** `session.revertPreview` names the files a revert would restore. */
+			revertPreview: z.boolean().optional(),
 			/** A per-session thinking effort (session.setEffort). */
 			efforts: z.boolean().optional(),
 			/** Tool calls list their images on the part (`attachments`) and `session.attachment`

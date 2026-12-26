@@ -218,6 +218,10 @@ export const OP_SCHEMAS: Record<OpName, OpSchemas> = {
 		res: z.object({ mime: str, data: str }),
 	},
 	"session.revert": { req: z.object({ sessionId: str, messageId: str }), res: empty },
+	"session.revertPreview": {
+		req: z.object({ sessionId: str, messageId: str }),
+		res: z.object({ files: z.array(str) }),
+	},
 	"session.unrevert": { req: sessionArgs, res: empty },
 	"session.setEffort": {
 		req: z.object({ sessionId: str, effort: str.nullable() }),

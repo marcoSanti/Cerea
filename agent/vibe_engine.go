@@ -128,6 +128,30 @@ func withVibeMistral(on, allowFree bool) func(*engineTemplateData) {
 	}
 }
 
+// withVibeSkills lets Vibe see the user's own skills, which its private home does not
+// hold. ~/.agents/skills is first so that it keeps winning a duplicate name. Vibe skips a
+// folder that does not exist.
+func withVibeSkills() func(*engineTemplateData) {
+	return func(d *engineTemplateData) {
+		user, err := os.UserHomeDir()
+		if err != nil || user == "" {
+			return
+		}
+		vibeHome := os.Getenv("VIBE_HOME")
+		switch {
+		case vibeHome == "":
+			vibeHome = filepath.Join(user, ".vibe")
+		case vibeHome == "~" || strings.HasPrefix(vibeHome, "~/"):
+			vibeHome = filepath.Join(user, vibeHome[1:])
+		}
+		for _, dir := range []string{filepath.Join(user, ".agents"), filepath.Join(user, ".claude"), vibeHome} {
+			if abs, err := filepath.Abs(filepath.Join(dir, "skills")); err == nil {
+				d.SkillPaths = append(d.SkillPaths, abs)
+			}
+		}
+	}
+}
+
 // vibeModel is one entry of the generated models list.
 type vibeModel struct {
 	ID      string
@@ -152,6 +176,10 @@ const vibeEffortDefault = "off"
 // vibeEffortsFile is galopin's record, in the Vibe home, of which models offer which
 // efforts (Vibe reports levels for the model a session is on only).
 const vibeEffortsFile = "galopin-efforts.json"
+
+// vibeSessionEffortsFile is galopin's record, in the Vibe home, of the effort chosen for
+// each session (Vibe keeps none per session).
+const vibeSessionEffortsFile = "galopin-session-efforts.json"
 
 // vibeModels turns the gateway catalogue into Vibe's models (chat models only, sorted
 // by id so the file is stable; a window under Vibe's floor is raised to it, because Vibe
@@ -227,7 +255,7 @@ func writeVibeEngineConfig(home string, creds *credentials, models []gatewayMode
 // writeVibeEngineConfigWith is writeVibeEngineConfig for a machine whose policy may
 // carry AllowEngineProviders and AllowFreeModels (web_search stays off unless both are on).
 func writeVibeEngineConfigWith(home string, creds *credentials, models []gatewayModel, engineProviders, allowFree bool) error {
-	if err := vibeManifest.writeConfig(home, creds, models, withVibeMistral(engineProviders, allowFree)); err != nil {
+	if err := vibeManifest.writeConfig(home, creds, models, withVibeMistral(engineProviders, allowFree), withVibeSkills()); err != nil {
 		return err
 	}
 	return writeVibeExtras(home, vibeModels(models))

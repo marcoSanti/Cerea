@@ -52,6 +52,7 @@ const messages = await import("../../../../../routes/api/v3/agents/messages/+ser
 const stop = await import("../../../../../routes/api/v3/agents/stop/+server.ts");
 const compact = await import("../../../../../routes/api/v3/agents/compact/+server.ts");
 const revert = await import("../../../../../routes/api/v3/agents/revert/+server.ts");
+const revertPreview = await import("../../../../../routes/api/v3/agents/revert/preview/+server.ts");
 const handoff = await import("../../../../../routes/api/v3/agents/handoff/+server.ts");
 const commands = await import("../../../../../routes/api/v3/agents/commands/+server.ts");
 const usage = await import("../../../../../routes/api/v3/agents/usage/+server.ts");
@@ -193,6 +194,7 @@ const OPERATIONS: Array<[string, RequestHandler, Record<string, unknown>, boolea
 	["stop", stop.POST, {}, true],
 	["compact", compact.POST, {}, true],
 	["revert", revert.POST, { messageId: null }, true],
+	["preview a revert", revertPreview.POST, { messageId: "m1" }, true],
 	["handoff", handoff.POST, { prompt: "go on", carry: false }, true],
 	["commands", commands.GET, {}, true],
 	["usage", usage.GET, {}, true],
@@ -745,6 +747,29 @@ describe("messages and turns", () => {
 			throw new OpError("unsupported", "No compaction.");
 		});
 		expect((await api(compact.POST, input)).body.code).toBe("not_supported_by_computer");
+	});
+
+	it("names the files a revert would restore, or says why it cannot", async () => {
+		const { m, deviceId, sessionId } = await machine();
+		m.onOp("session.revertPreview", () => ({ files: ["a.txt", "src/b.ts"] }));
+		const input = { computerId: deviceId, agentId: sessionId };
+		const res = await api(revertPreview.POST, { ...input, messageId: "m2" });
+		expect(res.status).toBe(200);
+		expect(res.body).toEqual({ files: ["a.txt", "src/b.ts"] });
+		expect(ops(m, "session.revertPreview")).toEqual([{ sessionId, messageId: "m2" }]);
+		expect((await api(revertPreview.POST, { ...input, messageId: null })).status).toBe(400);
+		m.onOp("session.revertPreview", () => {
+			throw new OpError("invalid", "It would restore a file outside the workspace.");
+		});
+		const refused = await api(revertPreview.POST, { ...input, messageId: "m2" });
+		expect(refused.body.code).toBe("invalid_request");
+		expect(refused.body.detail).toContain("outside the workspace");
+		m.onOp("session.revertPreview", () => {
+			throw new OpError("unsupported", "No preview.");
+		});
+		expect((await api(revertPreview.POST, { ...input, messageId: "m2" })).body.code).toBe(
+			"not_supported_by_computer"
+		);
 	});
 
 	it("records what the reviewer needs: who made the session, pasted text, what never arrived", async () => {

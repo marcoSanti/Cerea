@@ -65,6 +65,9 @@ you a file and starting a subagent need no approval: the subagent's own actions 
 
 - **galopin's own state and configuration** (its settings, credentials, connector file and the engine
   configuration it owns, including your own opencode, goose and Vibe folders) are refused in every step.
+  One exception: an agent can read the files in the `skills` folder of your own Vibe folder
+  (`~/.vibe/skills`, or `skills` in your `VIBE_HOME`), like any other file outside the project.
+  Changing them, running a command that names them and sending them off the computer stay refused.
 - **A local deny.** The computer's owner can refuse a kind of action on that computer whatever the step:
   `galopin policy set --deny command` (or `edit`, `web`, `outside`, `secrets`, `agents`, `tools`),
   lifted with `--no-deny`. It can also be set with `enroll --deny`. It is never settable from Cerea.

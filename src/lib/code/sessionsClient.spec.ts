@@ -14,6 +14,7 @@ import {
 	listAgentCommands,
 	listAgents,
 	listProviderModels,
+	previewRevert,
 	runAgentCommand,
 	sendFollowUp,
 	setAgentModel,
@@ -191,6 +192,17 @@ describe("changes", () => {
 		expect(calls[1].body).toEqual({ computerId: "d1", agentId: "a1", messageId: null });
 		await setAgentModel("d1", "a1", null);
 		expect(calls).toHaveLength(2);
+	});
+
+	it("asks which files a rollback would restore", async () => {
+		const calls = stubFetch(answers({ files: ["a.txt"] }), problem(400, "invalid_request", "No."));
+		expect(await previewRevert("d1", "a1", "m1")).toEqual({ files: ["a.txt"] });
+		expect(calls[0]).toMatchObject({
+			method: "POST",
+			body: { computerId: "d1", agentId: "a1", messageId: "m1" },
+		});
+		expect(calls[0].url).toContain("/api/v3/agents/revert/preview");
+		await expect(previewRevert("d1", "a1", "m1")).rejects.toThrow("No.");
 	});
 
 	it("deletes over one address, and creates in plan mode", async () => {

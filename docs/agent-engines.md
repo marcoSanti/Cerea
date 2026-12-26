@@ -133,8 +133,8 @@ Telemetry, update checks and Vibe's own connectors are off.
 **What works:** approvals, changes, history, model choice, connectors, the task
 list, `ask_user` questions, **thinking effort** (for reasoning models: the levels
 the gateway declares for the model among low, medium, high and max, or low, medium
-and high when it declares none), rollback (`/undo`, retry), **Fork from here**, and subagents as task
-cards.
+and high when it declares none; the level you choose is kept for each session), rollback (`/undo`,
+retry, which list the files to be restored first), **Fork from here**, and subagents as task cards.
 
 **What differs:**
 
@@ -142,7 +142,13 @@ cards.
 - Rollback is final: there is no `/redo`.
 - A subagent shows its task and, if Vibe reports it, its answer, but no timeline.
 - Sessions live apart from your own Vibe's.
-- A chosen effort is forgotten when galopin restarts.
+
+Vibe sessions see the skills in your `~/.agents/skills/`, `~/.claude/skills/` and `~/.vibe/skills/`
+(or `skills/` in your `VIBE_HOME`). For a name used twice, `~/.agents/skills/` wins. A repository's
+skills (`.vibe/`, `.agents/`, `.claude/`) are not loaded.
+
+An agent can read the files bundled with a skill in `~/.vibe/skills/`, but a command cannot use
+them. Put a skill with scripts to run in `~/.agents/skills/` or `~/.claude/skills/`.
 
 A repository's own `.vibe/` is never loaded. Its `AGENTS.md` (or `CLAUDE.md`, up
 to 32 KiB) is read only with `--allow-project-config`, and a change to it reaches

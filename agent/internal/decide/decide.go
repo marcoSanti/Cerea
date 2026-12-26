@@ -68,6 +68,9 @@ type Request struct {
 	// Args is the text of a tool call's arguments (a connector or MCP tool, a
 	// web fetch), for the secret-value guard to search. Never shown or logged.
 	Args string
+	// ReadTool marks an external_directory ask raised by a tool that only reads
+	// (opencode's read, glob, grep, list, lsp). False when the tool is not known.
+	ReadTool bool
 	// SecretRules is set by Decide, never by a caller: the session is on Auto with
 	// the outside-access row on Secret rules, so the outgoing check reads a computed
 	// word narrowly (envblind.go). With any other row it stays false and the check

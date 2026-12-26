@@ -670,7 +670,7 @@ func (pr Protected) SecretFile(workspace, path string) (string, bool) {
 		if isSensitive(f) {
 			return filepath.Base(f), true
 		}
-		if _, ok := pr.credentialHit(Request{Key: "read", Patterns: []string{f}, Workspace: workspace}); ok {
+		if _, ok := pr.strict().credentialHit(Request{Key: "read", Patterns: []string{f}, Workspace: workspace}); ok {
 			return filepath.Base(f), true
 		}
 	}

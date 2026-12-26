@@ -609,7 +609,7 @@ func buildHello(back backend.Backend, pol policy.Policy) link.Hello {
 			"diff": caps.Diff, "children": caps.Children, "usage": caps.Usage,
 			"compact": caps.Compact, "images": caps.Images, "files": caps.Files,
 			"worktrees": caps.Worktrees, "unrevert": caps.Unrevert, "fork": caps.Fork,
-			"questions": caps.Questions, "revert": caps.Revert, "revertFiles": caps.RevertFiles,
+			"questions": caps.Questions, "revert": caps.Revert, "revertFiles": caps.RevertFiles, "revertPreview": caps.RevertPreview,
 			"efforts": caps.Efforts, "commands": caps.Commands, "toolImages": caps.ToolImages,
 			"agentTools": caps.AgentTools, "steer": caps.Steer, "queue": caps.Queue,
 			"permissions": caps.Permissions, "coordinationGrant": caps.CoordinationGrant,
@@ -1052,15 +1052,20 @@ func sessionTagFunc(mat *sessions.Materializer) func(string) string {
 
 // diffProtect is the predicate galopin's own diffs use to avoid reading a path
 // into a diff: galopin's own state, the credential stores, and the files a
-// read of which is already sensitive (.env).
+// read of which is already sensitive (.env). A rollback asks it too before it
+// writes a path, so what may be read but not changed is protected as well.
 func diffProtect(pr decide.Protected) filediff.Protect {
 	return func(workspace, path string) bool {
 		rq := decide.Request{Key: "read", Patterns: []string{path}, Workspace: workspace}
-		if _, hit := pr.SecretHit(rq); hit {
-			return true
-		}
-		if _, hit := pr.OwnHit(rq); hit {
-			return true
+		edit := rq
+		edit.Key = "edit"
+		for _, q := range []decide.Request{rq, edit} {
+			if _, hit := pr.SecretHit(q); hit {
+				return true
+			}
+			if _, hit := pr.OwnHit(q); hit {
+				return true
+			}
 		}
 		_, sensitive := decide.Classify(decide.Policy{Protected: pr}, rq)
 		return sensitive

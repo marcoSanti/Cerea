@@ -100,7 +100,11 @@ type sessionState struct {
 	// (created, loaded or resumed since the agent last started); a listed or
 	// restart-orphaned session must be reopened before it can be prompted.
 	active bool
-	usage  *backend.Usage
+	// agentHolds is set when galopin dropped a session the agent process still holds
+	// (history.go trimReplays): its reload offers the same MCP endpoint, because the
+	// agent may ignore the servers of a session it has.
+	agentHolds bool
+	usage      *backend.Usage
 	// reasserting is non-nil while a hidden mode is being put back (modeguard.go);
 	// closed when it is done. Permission answers wait on it.
 	reasserting chan struct{}
@@ -243,6 +247,8 @@ type registry struct {
 	// gone holds ids deleted through galopin: an agent without session/delete
 	// would otherwise list them again.
 	gone map[string]bool
+	// efforts is the stored thinking level a new state starts with (efforts.go).
+	efforts *effortStore
 
 	capsMu sync.Mutex
 	caps   map[string]workspaceCaps
@@ -301,6 +307,7 @@ func (r *registry) getOrCreateLocked(id, workspaceDir string) *sessionState {
 		return st
 	}
 	st := newSessionState(id, workspaceDir)
+	st.effort = r.efforts.get(id)
 	r.sessions[id] = st
 	return st
 }
@@ -406,7 +413,7 @@ func (r *registry) ownCaps(workspaceDir string) workspaceCaps {
 func (r *registry) deactivateAll() {
 	for _, st := range r.all() {
 		st.mu.Lock()
-		st.active = false
+		st.active, st.agentHolds = false, false
 		st.mu.Unlock()
 	}
 }

@@ -1039,6 +1039,17 @@ func TestVibeEngineRevertRollsBackHistoryAndFiles(t *testing.T) {
 	if len(users) != 2 {
 		t.Fatalf("user messages before the rollback: %v (a Vibe echo must not duplicate them)", users)
 	}
+	// the preview names the file and changes nothing
+	files, err := r.b.(backend.RevertPreviewer).RevertPreview(ctx, r.work, sess.ID, users[1])
+	if err != nil || !slices.Equal(files, []string{"made-in-turn-two.txt"}) {
+		t.Fatalf("preview = %v %v", files, err)
+	}
+	if _, err := os.Stat(target); err != nil {
+		t.Fatalf("the preview touched the file: %v", err)
+	}
+	if after, _, _ := transcriptIDs(t, r, sess.ID); !slices.Equal(after, users) {
+		t.Fatalf("the preview changed the transcript: %v, was %v", after, users)
+	}
 	rv := r.b.(backend.Reverter)
 	if err := rv.Revert(ctx, r.work, sess.ID, users[1]); err != nil {
 		t.Fatal(err)

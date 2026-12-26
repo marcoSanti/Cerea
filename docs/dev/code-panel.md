@@ -508,7 +508,15 @@ Checked against the source and a live `vibe-acp`; re-check on a bump.
 
 - Config options: `mode`, `model`, `thinking` (off to max), `max_turns`, `max_tokens`; a set is
   the session's only (3.1.3 saved it for the model), and galopin sets the effort again on a new or
-  reopened session.
+  reopened session. The chosen level is kept in `galopin-session-efforts.json` in Vibe's home. Vibe
+  keeps each session's model itself.
+- `session/load` and `session/resume` of a session the process already holds ignore `mcpServers`. So
+  when galopin drops a replayed transcript (`trimReplays`), its reload offers the same MCP endpoint;
+  only a restart of Vibe gets a new one.
+- Vibe's home is galopin's, so `config.toml` names the user's skill folders in `skill_paths`:
+  `~/.agents/skills` (first, so it wins a duplicate name), `~/.claude/skills`, and `skills` in the
+  user's own `VIBE_HOME` (else `~/.vibe`). A repository's skill folders are not loaded. `galopin
+launch` does not write it.
 - One process serves many sessions, so there is no per-session key; the session id arrives as
   `x-affinity` on each model call, which attributes cost.
 - Subagents are a tool call of kind `think` with `_meta.effect_kind: "subagent"`; a child session
@@ -519,7 +527,8 @@ Checked against the source and a live `vibe-acp`; re-check on a bump.
   are Vibe's own. It no longer echoes a prompt with its id (only to its VS Code extension), so when a
   rollback or fork needs one, galopin sends `session/load` for the open session, which replays the
   history with the ids, and pairs the messages by order and text (`learnEntryIDs`). A message it
-  cannot pair for certain is refused.
+  cannot pair for certain is refused. `session.revertPreview` answers the `rewind/preview` paths after
+  the same checks as a rollback.
 - Background commands (`tools.process.start`) ask like any command, but nothing over ACP says that one
   is running or has ended: the session shows finished when its turn ends.
 - `web_fetch` (since 3.2.3) asks for each site and reads from the computer (`source = "local"`).

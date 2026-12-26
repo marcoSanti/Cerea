@@ -33,6 +33,8 @@ type Capabilities struct {
 	// Unrevert says session.unrevert works: a rollback can be undone while no prompt has
 	// been sent since (opencode). An engine whose rollback is final (Vibe's rewind) says no.
 	Unrevert bool `json:"unrevert"`
+	// RevertPreview says session.revertPreview lists the files a rollback would restore.
+	RevertPreview bool `json:"revertPreview"`
 	// Fork says session.fork works: a new session that continues from a copy of this one,
 	// up to a message (Vibe's session/fork).
 	Fork bool `json:"fork"`
@@ -257,6 +259,13 @@ type Reverter interface {
 // one up to (and including) the turn that ends with messageID ("" for the whole session).
 type Forker interface {
 	Fork(ctx context.Context, workspaceDir, sessionID, messageID, title string) (Session, error)
+}
+
+// RevertPreviewer is the optional "revertPreview" capability.
+type RevertPreviewer interface {
+	// RevertPreview lists the files Revert would restore, relative to the workspace,
+	// and changes nothing. It refuses what Revert would refuse.
+	RevertPreview(ctx context.Context, workspaceDir, sessionID, messageID string) ([]string, error)
 }
 
 // ErrUnrevertUnsupported is session.unrevert on an engine whose rollback cannot be undone.

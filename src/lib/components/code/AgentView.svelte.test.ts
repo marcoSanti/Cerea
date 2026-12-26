@@ -55,6 +55,12 @@ const fake = vi.hoisted(() => ({
 	wake: null as null | (() => void),
 	/** Calls the rollback test expects the view to make. */
 	reverts: [] as string[],
+	/** Each `previewRevert` call, for the test to answer. */
+	previews: [] as {
+		messageId: string;
+		resolve: (files: string[]) => void;
+		reject: (err: Error) => void;
+	}[],
 	sends: [] as string[],
 	sendIds: [] as string[],
 	/** How many sends get no answer before one does. */
@@ -151,6 +157,10 @@ vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
 		fake.mode = mode;
 		return { ok: true };
 	},
+	previewRevert: (_device: string, _agent: string, messageId: string) =>
+		new Promise<{ files: string[] }>((resolve, reject) => {
+			fake.previews.push({ messageId, resolve: (files) => resolve({ files }), reject });
+		}),
 	revertAgent: async (_device: string, _agent: string, messageId: string) => {
 		fake.reverts.push(messageId);
 		return { ok: true };
@@ -253,6 +263,7 @@ beforeEach(() => {
 	fake.live = [];
 	fake.wake = null;
 	fake.reverts = [];
+	fake.previews = [];
 	fake.sends = [];
 	fake.sendIds = [];
 	fake.sendsLost = 0;
@@ -923,14 +934,16 @@ describe("AgentView send", () => {
 	});
 });
 
+/** One finished turn, as the machine replays it. */
+const turn = (user: string, answer: string, ids: [string, string]) => [
+	{ type: "messageBoundary", role: "user", messageId: ids[0] },
+	{ type: "user", text: user },
+	{ type: "messageBoundary", role: "assistant", messageId: ids[1] },
+	{ type: MessageUpdateType.Stream, token: answer, partId: `p-${ids[1]}` },
+	{ type: MessageUpdateType.TurnState, state: "done", serverNow: 0 },
+];
+
 describe("AgentView transcript cache", () => {
-	const turn = (user: string, answer: string, ids: [string, string]) => [
-		{ type: "messageBoundary", role: "user", messageId: ids[0] },
-		{ type: "user", text: user },
-		{ type: "messageBoundary", role: "assistant", messageId: ids[1] },
-		{ type: MessageUpdateType.Stream, token: answer, partId: `p-${ids[1]}` },
-		{ type: MessageUpdateType.TurnState, state: "done", serverNow: 0 },
-	];
 	const forkButtons = (screen: { baseElement: HTMLElement }) =>
 		screen.baseElement.querySelectorAll<HTMLButtonElement>('button[aria-label="Fork from here"]');
 
@@ -1003,6 +1016,105 @@ describe("AgentView transcript cache", () => {
 		// stored under the address while the history is in question.
 		await expect.element(screen.getByTestId("transcript-loading")).toBeVisible();
 		expect(getTranscript("d1:a1")).toBeUndefined();
+	});
+});
+
+describe("AgentView rollback confirmation: the files it restores", () => {
+	async function open(capabilities: Record<string, boolean> = {}) {
+		await browserPage.viewport(1200, 800);
+		const backends = [
+			{ id: "opencode", capabilities: { revert: true, revertPreview: true, ...capabilities } },
+		];
+		const screen = await mount("a1", backends);
+		await arrive([...turn("my prompt", "my answer", ["u1", "m1"]), { type: "historyDone" }]);
+		await expect.element(screen.getByText("my answer")).toBeVisible();
+		await vi.waitFor(() =>
+			expect(screen.baseElement.querySelector('[title="Retry"]')).not.toBeNull()
+		);
+		const retry = () =>
+			(screen.baseElement.querySelector('[title="Retry"]') as HTMLElement).click();
+		retry();
+		const confirm = screen.getByRole("button", { name: "Roll back and send" });
+		return { screen, confirm, retry };
+	}
+	const CHECKING = "Checking which files will be restored…";
+
+	it("waits for the list, then shows it, and only then can be confirmed", async () => {
+		const { screen, confirm } = await open();
+		await expect.element(screen.getByText(CHECKING)).toBeVisible();
+		await expect.element(confirm).toBeDisabled();
+		expect(fake.previews.map((p) => p.messageId)).toEqual(["u1"]);
+
+		fake.previews[0].resolve(["src/app.ts", "src/lib/util.ts"]);
+		const list = screen.getByRole("list", { name: "These files will be restored:" });
+		await expect.element(list).toBeVisible();
+		expect(list.getByRole("listitem").elements()).toHaveLength(2);
+		await expect.element(list.getByText("src/lib/util.ts")).toBeVisible();
+		await expect.element(screen.getByText(CHECKING)).not.toBeInTheDocument();
+		await expect.element(confirm).toBeEnabled();
+		await expect.element(confirm).toHaveFocus();
+		expect(fake.reverts).toEqual([]);
+	});
+
+	it("says that no files will change for an empty list", async () => {
+		const { screen, confirm } = await open();
+		fake.previews[0].resolve([]);
+		await expect
+			.element(screen.getByText("No files will change: only the session is rolled back."))
+			.toBeVisible();
+		await expect.element(confirm).toBeEnabled();
+	});
+
+	it("shows why the list could not be had, and still lets the user decide", async () => {
+		const { screen, confirm } = await open();
+		fake.previews[0].reject(new Error("It would restore a file outside the workspace."));
+		await expect
+			.element(screen.getByText("It would restore a file outside the workspace."))
+			.toBeVisible();
+		await expect.element(confirm).toBeEnabled();
+		await expect
+			.element(screen.getByText(/Files on disk are NOT restored/))
+			.not.toBeInTheDocument();
+	});
+
+	it("keeps the general sentence for a computer that cannot list them", async () => {
+		const { screen, confirm } = await open({ revertPreview: false });
+		await expect.element(screen.getByText(/Files on disk are NOT restored/)).toBeVisible();
+		await expect.element(confirm).toBeEnabled();
+		expect(fake.previews).toEqual([]);
+	});
+
+	it("drops the answer meant for a dialog that was closed", async () => {
+		const { screen, confirm, retry } = await open();
+		await screen.getByRole("button", { name: "Cancel" }).click();
+		await expect.element(confirm).not.toBeInTheDocument();
+		retry();
+		await vi.waitFor(() => expect(fake.previews).toHaveLength(2));
+		fake.previews[0].resolve(["old.txt"]);
+		await expect.element(screen.getByText(CHECKING)).toBeVisible();
+		await expect.element(confirm).toBeDisabled();
+		fake.previews[1].resolve(["new.txt"]);
+		await expect.element(screen.getByText("new.txt")).toBeVisible();
+		await expect.element(screen.getByText("old.txt")).not.toBeInTheDocument();
+	});
+
+	it("lists them for /undo too", async () => {
+		const { screen } = await open();
+		await screen.getByRole("button", { name: "Cancel" }).click();
+		await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
+		const box = screen
+			.getByPlaceholder("Follow up with the agent…")
+			.element() as HTMLTextAreaElement;
+		box.value = "/undo";
+		box.dispatchEvent(new Event("input", { bubbles: true }));
+		box.focus();
+		await userEvent.keyboard("{Enter}");
+		await expect.element(screen.getByRole("heading", { name: "Roll back?" })).toBeVisible();
+		await vi.waitFor(() => expect(fake.previews).toHaveLength(2));
+		fake.previews[1].resolve(["notes.md"]);
+		await expect.element(screen.getByText("notes.md")).toBeVisible();
+		await screen.getByRole("button", { name: "Roll back", exact: true }).click();
+		await vi.waitFor(() => expect(fake.reverts).toEqual(["u1"]));
 	});
 });
 

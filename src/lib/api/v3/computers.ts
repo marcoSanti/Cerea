@@ -47,6 +47,7 @@ const engineCapabilities = z
 		compact: z.boolean().describe("A session can be compacted."),
 		revert: z.boolean().describe("A session can be taken back to before a message."),
 		revertFiles: z.boolean().describe("Doing so restores files too, in a git repository."),
+		revertPreview: z.boolean().describe("It can name the files a rollback would restore."),
 		unrevert: z.boolean().describe("It can be undone."),
 		fork: z.boolean().describe("A handoff can copy the session up to a turn."),
 		efforts: z.boolean().describe("A thinking effort can be set."),

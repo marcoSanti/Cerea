@@ -360,8 +360,10 @@ The ring in the message box shows how full the model's context is (or a token co
 - **Fork from here**, on a finished answer, starts a new session with your prompt and the chat up to that
   point as an attachment, on this or another of your computers, with its own mode and model.
 - **Retry** on an answer, or editing a prompt, rolls the session back to before it and sends again.
-  `/undo` and `/redo` do the same from the message box. The confirmation says whether files come back:
-  only in a git repository. Offered when the agent supports it.
+  `/undo` and `/redo` do the same from the message box. The confirmation says whether files come back.
+  With opencode, files come back only in a git repository. With Mistral Vibe, git is not needed: the
+  confirmation lists the files to be restored first, and there is no `/redo`. Offered when the agent
+  supports it.
 
 ## Rename, archive, delete, remove
 

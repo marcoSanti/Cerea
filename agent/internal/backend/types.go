@@ -631,3 +631,8 @@ const (
 	ProcessRestartedCode    = "process_restarted"
 	ProcessRestartedMessage = "The agent process restarted before this turn ended."
 )
+
+// MetaSourceTool is the permission metadata key under which an adapter names the
+// tool that raised the ask, when it knows it. The adapter sets or removes it, so
+// that an agent's own metadata cannot.
+const MetaSourceTool = "galopinSourceTool"

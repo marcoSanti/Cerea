@@ -455,7 +455,7 @@ veto that only `enroll` can loosen:
   `agents`, `tools`, `loop`. The floor is in code and not configurable:
   galopin's **own state and configuration** (the state directory,
   `policy.json`, the credentials, the opencode config it owns) are refused
-  always; on Ask and Auto (never on Allow) a write into `.git` or a CI
+  always (the files in your own `~/.vibe/skills` can be read, not changed); on Ask and Auto (never on Allow) a write into `.git` or a CI
   configuration file, a credential store and a repeating agent are a card, as is
   an outbound command that carries a secret's value or names a `.env` or
   credential file; a `.env` file's name alone is not one on Auto (Ask asks, Plan
