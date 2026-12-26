@@ -206,14 +206,15 @@ func (at *agentTools) cleanup(ctx context.Context, tc *toolCaller, call backend.
 	// A deleted session is forgotten at once: the engine may give its id to the
 	// next one while the rest of the tree is still being deleted.
 	remoteOf := map[string][]remoteKid{}
-	var closeNow []string
+	var closeNow, wake []string
 	forget := func(id string) {
 		// Read first: forgetting drops them.
 		at.reports.mu.Lock()
 		remoteOf[id] = at.reports.RemoteKids[id]
 		at.reports.mu.Unlock()
 		at.host.ForgetSpawnMarks(id)
-		closeNow = append(closeNow, at.forgetSessions([]string{id})...)
+		groups, askers := at.forgetSessions([]string{id})
+		closeNow, wake = append(closeNow, groups...), append(wake, askers...)
 	}
 	for _, id := range order {
 		o := cleanupOutcome{SessionID: id}
@@ -248,6 +249,8 @@ func (at *agentTools) cleanup(ctx context.Context, tc *toolCaller, call backend.
 				continue
 			}
 		}
+		// Held: the stop below is a step of the delete, not the person's.
+		held := at.holdReport(id)
 		status := s.Status
 		if st, ok := at.mc.mat.Status(id); ok && st != "" {
 			status = st
@@ -255,6 +258,7 @@ func (at *agentTools) cleanup(ctx context.Context, tc *toolCaller, call backend.
 		if status != "" && status != backend.StatusIdle {
 			raw, _ := json.Marshal(map[string]string{"sessionId": id})
 			if _, operr := at.mc.opSessionCancel(ctx, raw); operr != nil {
+				at.releaseReport(id, held)
 				o.Failed = "could not stop its running turn: " + operr.Message
 				outcomes = append(outcomes, o)
 				failedBelow[parent] = id
@@ -264,6 +268,7 @@ func (at *agentTools) cleanup(ctx context.Context, tc *toolCaller, call backend.
 		}
 		raw, _ := json.Marshal(map[string]string{"sessionId": id})
 		if _, operr := at.mc.opSessionDelete(ctx, raw); operr != nil {
+			at.releaseReport(id, held)
 			o.Failed = "could not delete it: " + operr.Message
 			outcomes = append(outcomes, o)
 			failedBelow[parent] = id
@@ -287,6 +292,10 @@ func (at *agentTools) cleanup(ctx context.Context, tc *toolCaller, call backend.
 	at.reports.mu.Unlock()
 	for _, gid := range closeNow {
 		at.closeGroup(gid, false)
+	}
+	// Now that the whole tree is gone: one of its own is not woken.
+	for _, from := range wake {
+		at.async(func() { at.flush(from) })
 	}
 
 	stopped, deleted, failed := 0, 0, 0
@@ -367,6 +376,14 @@ func (at *agentTools) forgetDeleted(id string, rec *delegateRec) {
 	}
 	rs := at.reports
 	rs.mu.Lock()
+	if cur := rs.Delegates[id]; cur != nil {
+		rec = cur
+	}
+	rs.dropAsksFromLocked(func(from string) bool { return from == id })
+	var asked []string
+	if rec != nil {
+		asked = rs.tellAskersLocked(id, rec)
+	}
 	var closeNow []string
 	inGroup := false
 	for gid, g := range rs.Groups {
@@ -403,7 +420,7 @@ func (at *agentTools) forgetDeleted(id string, rec *delegateRec) {
 	delete(rs.RemoteKids, id)
 	for child, r := range rs.Delegates {
 		if r.Spawner == id {
-			delete(rs.Delegates, child)
+			rs.spawnerGoneLocked(child, r)
 		}
 	}
 	rs.saveLocked()
@@ -413,7 +430,10 @@ func (at *agentTools) forgetDeleted(id string, rec *delegateRec) {
 	}
 	at.recheckHeld() // what was deleted may have been all a delegate waited for
 	if wake != "" {
-		at.async(func() { at.flush(wake) })
+		asked = append(asked, wake)
+	}
+	for _, from := range asked {
+		at.async(func() { at.flush(from) })
 	}
 }
 
@@ -421,16 +441,22 @@ func (at *agentTools) forgetDeleted(id string, rec *delegateRec) {
 // sessions that are gone: their delegate records, reports still queued from
 // them or for them, committee seats and cancellation notes, so nothing is
 // delivered to a spawner about, or to, a session that no longer exists. It is
-// session_cleanup's; a user's delete is forgetDeleted. The committees it
-// completed are returned, for the caller to close.
-func (at *agentTools) forgetSessions(ids []string) (closeNow []string) {
+// session_cleanup's; a user's delete is forgetDeleted. It returns the
+// committees it completed, for the caller to close, and the sessions that are
+// now told no answer will come, for the caller to flush.
+func (at *agentTools) forgetSessions(ids []string) (closeNow, wake []string) {
 	gone := map[string]bool{}
 	for _, id := range ids {
 		gone[id] = true
 	}
 	rs := at.reports
 	rs.mu.Lock()
+	rs.dropAsksFromLocked(func(from string) bool { return gone[from] })
+	orphaned := map[string]*delegateRec{}
 	for id := range gone {
+		if rec := rs.Delegates[id]; rec != nil {
+			orphaned[id] = rec
+		}
 		delete(rs.Delegates, id)
 		delete(rs.Queue, id)
 		delete(rs.CancelNoted, id)
@@ -453,6 +479,10 @@ func (at *agentTools) forgetSessions(ids []string) (closeNow []string) {
 			rs.Queue[spawner] = kept
 		}
 	}
+	// after the filter above, which drops what is from a gone session
+	for id, rec := range orphaned {
+		wake = append(wake, rs.tellAskersLocked(id, rec)...)
+	}
 	for gid, g := range rs.Groups {
 		members := g.Members[:0]
 		for _, m := range g.Members {
@@ -472,5 +502,5 @@ func (at *agentTools) forgetSessions(ids []string) (closeNow []string) {
 	}
 	rs.saveLocked()
 	rs.mu.Unlock()
-	return closeNow
+	return closeNow, wake
 }

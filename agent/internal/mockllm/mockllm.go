@@ -47,7 +47,10 @@ type Scenario struct {
 
 // Route is one content-based override inside a Scenario.
 type Route struct {
-	Contains string   `json:"contains"`
+	Contains string `json:"contains"`
+	// LastUser matches the newest user message alone, for a turn that must not
+	// act on what is only in its history.
+	LastUser string   `json:"lastUser"`
 	Scenario Scenario `json:"scenario"`
 }
 
@@ -380,7 +383,16 @@ func (sc Scenario) route(messages []map[string]any) (Scenario, bool) {
 	if err != nil {
 		return Scenario{}, false
 	}
+	var lastUser []byte
+	for _, m := range messages {
+		if m["role"] == "user" {
+			lastUser, _ = json.Marshal(m)
+		}
+	}
 	for _, r := range sc.Routes {
+		if r.LastUser != "" && strings.Contains(string(lastUser), r.LastUser) {
+			return r.Scenario, true
+		}
 		if r.Contains != "" && strings.Contains(string(raw), r.Contains) {
 			return r.Scenario, true
 		}

@@ -47,6 +47,11 @@ session.
 - A session and the one it started (its **delegate**) read and message each other without a card. When the
   delegate finishes a turn its spawner started, its final answer appears in the spawner's transcript, with a
   notice if it fails or waits for you. What you type in the delegate yourself is not reported.
+- A session that messages another one it did not start, on the same computer, gets the answer back by
+  itself: the final answer of the turn that takes the message appears in the sender's transcript, or a notice
+  if it fails or the other session is deleted. If you stop the other session, nothing is sent. If your
+  message and the agent's are handled in the same turn, the sender sees that turn's final answer. Sessions
+  on your other computers do not send answers back.
 
 Otherwise each call follows the session's step: Plan refuses, Ask shows a card (there is no "always"),
 Allow runs it, and Auto follows your **agents** row. On Ask and Auto, reading or messaging a session in

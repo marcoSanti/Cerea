@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -50,6 +51,9 @@ type delegateRec struct {
 	// Group is the open committee this delegate answers to ("" for none): its
 	// report is gathered there instead of delivered alone.
 	Group string `json:"group,omitempty"`
+	// Asks: messages from sessions that did not spawn it, waiting for their
+	// answer (agenttools_answer.go).
+	Asks []*ask `json:"asks,omitempty"`
 
 	busy     bool // busy seen since Pending was set
 	held     bool // its turn ended with work still going: not reported yet
@@ -64,11 +68,15 @@ type delegateRec struct {
 }
 
 type reportItem struct {
-	Kind     string `json:"kind"` // report, error, cancelled
+	Kind     string `json:"kind"` // report, answer, error, cancelled
 	Delegate string `json:"delegate"`
 	Title    string `json:"title"`
 	Text     string `json:"text"`
 	Tries    int    `json:"tries,omitempty"`
+	// Answer marks the answer, or its failure, to a session_send; Hop is that
+	// message's.
+	Answer bool `json:"answer,omitempty"`
+	Hop    int  `json:"hop,omitempty"`
 }
 
 type hold struct {
@@ -224,8 +232,17 @@ func (at *agentTools) noteStopped(id string) {
 	rs := at.reports
 	rs.mu.Lock()
 	held := false
-	if rec := rs.Delegates[id]; rec != nil && rec.Pending {
-		rec.stopped, held = true, rec.held
+	if rec := rs.Delegates[id]; rec != nil {
+		// Both engines drop their waiting messages on a Stop: no turn will
+		// take them. (Not when the Stop is part of a delete, which tells.)
+		if !rec.deleting {
+			rec.Asks = slices.DeleteFunc(rec.Asks, func(a *ask) bool { return a.MsgID == "" })
+		}
+		if rec.Pending || rec.hasTaken() {
+			rec.stopped, held = true, rec.held
+		}
+		rs.dropEmptyLocked(id, rec)
+		rs.saveLocked()
 	}
 	rs.mu.Unlock()
 	if held {
@@ -314,6 +331,8 @@ func (at *agentTools) observe(env sessions.Envelope) {
 	case backend.EventMessage:
 		if m := env.Event.Message; m != nil && m.Role == "assistant" && m.Aborted {
 			at.noteAborted(env.SessionID, m.ID)
+		} else if m != nil && m.Role == "user" && m.SentBy != nil {
+			at.noteTaken(env.SessionID, m)
 		}
 		return
 	default:
@@ -328,22 +347,26 @@ func (at *agentTools) observe(env sessions.Envelope) {
 		switch env.Event.Status {
 		case backend.StatusBusy, backend.StatusRetry:
 			if !rec.turn {
-				// this turn carries the news of what ended before it
-				rec.turn, rec.drained = true, false
+				// this turn carries the news of what ended before it, and no
+				// failure of an earlier one
+				rec.turn, rec.drained, rec.errMsg = true, false, ""
 			}
 			// a wait armed for an earlier turn's end is not this one's
 			rec.armed = false
 			rec.recheck++
+			rec.runTaken()
 		case backend.StatusIdle:
 			rec.turn = false
 		}
 	}
-	if rec != nil && rec.Pending {
+	if rec != nil && rec.tracked() {
 		switch env.Event.Kind {
 		case backend.EventStatus:
 			switch env.Event.Status {
 			case backend.StatusBusy, backend.StatusRetry:
-				rec.busy = true
+				if rec.Pending {
+					rec.busy = true
+				}
 				if rec.held {
 					// a new turn: an earlier one's failure is not its own
 					rec.held, rec.errMsg = false, ""
@@ -354,12 +377,18 @@ func (at *agentTools) observe(env sessions.Envelope) {
 				// One still counted here ended after this idle was read.
 				if rec.held && !rec.stopped {
 					// a repeat: recheckHeld has this one
-				} else if rec.busy && !rec.stopped && (rec.drained || rec.running > 0) {
+				} else if rec.due() && !rec.stopped && (rec.drained || rec.running > 0) {
 					rec.held, rec.drained = true, false
-				} else if rec.busy {
+				} else if rec.due() {
 					rs.mu.Unlock()
 					at.async(func() { at.delegateIdle(id) })
 					goto spawnerSide
+				} else {
+					// nobody is owed this turn: its end stays its own
+					rec.errMsg = ""
+					if !rec.Pending {
+						rec.stopped = false
+					}
 				}
 			}
 		case backend.EventError:
@@ -404,6 +433,12 @@ func (at *agentTools) noteRunning(id string, running int) {
 
 // finalMessage is the last assistant message with text: its id and text.
 func (at *agentTools) finalMessage(ctx context.Context, id string) (msgID, text string) {
+	return at.finalMessageAfter(ctx, id, "")
+}
+
+// finalMessageAfter is finalMessage among the messages after the given one
+// (all of them when it is not there).
+func (at *agentTools) finalMessageAfter(ctx context.Context, id, after string) (msgID, text string) {
 	res, err := at.mc.mat.Sync(ctx, id, "", 0)
 	if err != nil || res.Snapshot == nil {
 		return "", ""
@@ -411,6 +446,9 @@ func (at *agentTools) finalMessage(ctx context.Context, id string) (msgID, text 
 	entries := res.Snapshot.Messages
 	for i := len(entries) - 1; i >= 0; i-- {
 		e := entries[i]
+		if after != "" && e.Message.ID == after {
+			break
+		}
 		if e.Message.Role != "assistant" {
 			continue
 		}
@@ -427,12 +465,13 @@ func (at *agentTools) finalMessage(ctx context.Context, id string) (msgID, text 
 	return "", ""
 }
 
-// delegateIdle ends a reportable turn: a report, or an error notice.
+// delegateIdle ends a turn that is owed to someone: the spawner's report (or
+// error notice), and the answer of each session whose message the turn took.
 func (at *agentTools) delegateIdle(id string) {
 	rs := at.reports
 	rs.mu.Lock()
 	rec := rs.Delegates[id]
-	if rec == nil || !rec.Pending || !rec.busy || rec.deleting {
+	if rec == nil || !rec.due() || rec.deleting {
 		rs.mu.Unlock()
 		return
 	}
@@ -450,10 +489,32 @@ func (at *agentTools) delegateIdle(id string) {
 		}
 	}
 	rec.held = false
+	report := rec.Pending && rec.busy
 	stopped, errMsg, title, spawner := rec.stopped, rec.errMsg, rec.Title, rec.Spawner
-	rec.Pending, rec.busy, rec.stopped, rec.errMsg = false, false, false, ""
+	asks := rec.takeRan()
+	if report {
+		rec.Pending, rec.busy = false, false
+	}
+	if !rec.Pending {
+		rec.stopped = false
+	}
+	rec.errMsg = ""
+	rs.dropEmptyLocked(id, rec)
 	rs.saveLocked()
 	rs.mu.Unlock()
+	if report {
+		at.report(id, title, spawner, errMsg, stopped)
+	}
+	if stopped {
+		return // the person's Stop: no answer
+	}
+	for _, a := range asks {
+		at.enqueue(a.From, at.answerItem(id, title, errMsg, a))
+	}
+}
+
+// report tells the spawner how its turn ended.
+func (at *agentTools) report(id, title, spawner, errMsg string, stopped bool) {
 	if stopped {
 		// A stop is no result, but a committee must not wait on it.
 		at.groupAbsorb(reportItem{Kind: "error", Delegate: id, Title: title,
@@ -471,13 +532,19 @@ func (at *agentTools) delegateIdle(id string) {
 	at.enqueue(spawner, item)
 }
 
-func (at *agentTools) reportItemFor(id, title, msgID, text string) reportItem {
+// cutReport is a session's final text as another one is given it.
+func cutReport(text string) string {
 	if strings.TrimSpace(text) == "" {
-		text = "(finished with no message)"
+		return "(finished with no message)"
 	}
 	if cut, was := truncateBytes(text, maxToolText); was {
-		text = cut + "\n[report cut at 8 KB; use session_read for the rest]"
+		return cut + "\n[report cut at 8 KB; use session_read for the rest]"
 	}
+	return text
+}
+
+func (at *agentTools) reportItemFor(id, title, msgID, text string) reportItem {
+	text = cutReport(text)
 	if msgID != "" {
 		rs := at.reports
 		rs.mu.Lock()
@@ -573,7 +640,12 @@ func (at *agentTools) flush(spawner string) {
 	}
 	last := items[len(items)-1]
 	body := strings.Join(texts, "\n\n---\n\n")
-	sender := &backend.MessageSender{SessionID: last.Delegate, Title: last.Title, Hop: 0}
+	// An answer counts as its message's hop, so a back-and-forth meets maxHop.
+	hop := 0
+	for _, it := range items {
+		hop = max(hop, it.Hop)
+	}
+	sender := &backend.MessageSender{SessionID: last.Delegate, Title: last.Title, Hop: hop}
 	preface := prefaceFor(items)
 	// Whether it can be sent is asked first, which may take a while: the mark
 	// below must not stand meanwhile, over a turn whose report is still due.
@@ -639,9 +711,10 @@ func (at *agentTools) dropSpawner(spawner, why string) {
 	n := len(rs.Queue[spawner])
 	delete(rs.Queue, spawner)
 	delete(rs.refused, spawner)
+	rs.dropAsksFromLocked(func(from string) bool { return from == spawner })
 	for id, rec := range rs.Delegates {
 		if rec.Spawner == spawner {
-			delete(rs.Delegates, id)
+			rs.spawnerGoneLocked(id, rec)
 		}
 	}
 	rs.saveLocked()
@@ -697,6 +770,7 @@ func (at *agentTools) recover(ctx context.Context) {
 		}
 		at.enqueue(c.spawner, at.reportItemFor(c.id, c.title, msgID, text))
 	}
+	at.recoverAsks(ctx, status)
 	for _, sp := range spawners {
 		at.async(func() { at.flush(sp) })
 	}
@@ -750,7 +824,7 @@ func (at *agentTools) prune(all []listed) {
 	rs := at.reports
 	rs.mu.Lock()
 	defer rs.mu.Unlock()
-	changed := false
+	changed := rs.dropAsksFromLocked(func(from string) bool { return !live[from] })
 	for id := range rs.Delegates {
 		if !live[id] {
 			delete(rs.Delegates, id)
@@ -958,21 +1032,32 @@ func (at *agentTools) cancelledItem(parent string, tasks []cancelledTask) report
 }
 
 // prefaceFor is the preface of a delivery: report-back's for delegate items,
-// the cancellation one for cancellation notes, both when mixed.
+// the answer one for answers to a session_send, the cancellation one for
+// cancellation notes; each that applies when mixed.
 func prefaceFor(items []reportItem) string {
-	var report, cancel bool
+	var report, answer, cancel bool
 	for _, it := range items {
-		if it.Kind == "cancelled" {
+		switch {
+		case it.Kind == "cancelled":
 			cancel = true
-		} else {
+		case it.Answer:
+			answer = true
+		default:
 			report = true
 		}
 	}
-	switch {
-	case cancel && report:
-		return reportPreface + "\n" + cancelPreface
-	case cancel:
-		return cancelPreface
+	var parts []string
+	if report {
+		parts = append(parts, reportPreface)
 	}
-	return reportPreface
+	if answer {
+		parts = append(parts, answerPreface)
+	}
+	if cancel {
+		parts = append(parts, cancelPreface)
+	}
+	if len(parts) == 0 {
+		return reportPreface
+	}
+	return strings.Join(parts, "\n")
 }

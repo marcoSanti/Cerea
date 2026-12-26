@@ -135,6 +135,11 @@ export function agentFactsOf(
 		}
 		facts.push({ label: m["chat.approval.fact.to"](), value: text(target?.title) });
 		facts.push({ label: m["chat.approval.fact.message"](), value: text(args.text), long: true });
+		if (args.answerComesBack === true)
+			facts.push({
+				label: m["chat.approval.fact.answer"](),
+				value: m["chat.approval.fact.answer_comes_back"](),
+			});
 		if (typeof args.hop === "number")
 			facts.push({
 				label: m["chat.approval.fact.hop"](),

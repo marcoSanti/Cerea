@@ -188,6 +188,30 @@ describe("ToolApprovalCard, galopin approvals", () => {
 		await expect.element(facts).toMatchTextContent("1 of 3");
 	});
 
+	it("says the other session's answer comes back, only when it does", async () => {
+		const screen = await render(ToolApprovalCard, {
+			conversationId: "a1",
+			request: request("session_send", {
+				galopin: true,
+				target: { sessionId: "s2", title: "Docs agent", workspaceId: "w1" },
+				text: "hello",
+				answerComesBack: true,
+			}),
+			onanswer: async () => ({ ok: true }),
+		});
+		await expect
+			.element(screen.getByTestId("galopin-approval"))
+			.toMatchTextContent("final answer is sent back to this one");
+		const plain = await render(ToolApprovalCard, {
+			conversationId: "a2",
+			request: send,
+			onanswer: async () => ({ ok: true }),
+		});
+		await expect
+			.element(plain.getByTestId("galopin-approval").last())
+			.not.toMatchTextContent("sent back to this one");
+	});
+
 	it("names a subagent sender and its parent on a send raised by a task subagent", async () => {
 		const screen = await render(ToolApprovalCard, {
 			conversationId: "a1",

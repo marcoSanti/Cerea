@@ -483,7 +483,8 @@ PATH` may only remove from it.
   `session_read`, `session_send` and `session_spawn`, so a session's model can
   find, **read** (the other session's user and assistant text only, never its
   tool output, truncated at 4 KB a message and 32 KB an answer), message and
-  start other sessions on this machine. What happens is the **agents** class (above): on Plan every call is refused, on Ask each is a card, on Allow they run, and on Auto they follow the owner's **Agents** row (Resources, Agents: Runs runs, Reviewer or You is a card); `session_list` never asks, a spawner and the session it spawned talk freely, and with `--deny agents` none works. A target in another workspace, a send past the hop limit and a send from a task subagent raise their card on Ask and Auto; on Allow they run without a card (Allow never asks), because a card there would answer itself and a deny would end an unattended run. A spawned session
+  start other sessions on this machine. The final message of the turn that
+  takes a `session_send` comes back to the sender by itself. What happens is the **agents** class (above): on Plan every call is refused, on Ask each is a card, on Allow they run, and on Auto they follow the owner's **Agents** row (Resources, Agents: Runs runs, Reviewer or You is a card); `session_list` never asks, a spawner and the session it spawned talk freely, and with `--deny agents` none works. A target in another workspace, a send past the hop limit and a send from a task subagent raise their card on Ask and Auto; on Allow they run without a card (Allow never asks), because a card there would answer itself and a deny would end an unattended run. A spawned session
   inherits its spawner's exceptions, and its word only as Allow (an
   Allow spawner starts an Allow child, any other starts on Ask), never more. There is no
   per-session coordination grant any more: `session.grantCoordination` is a

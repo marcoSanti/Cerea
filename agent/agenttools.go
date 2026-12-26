@@ -953,6 +953,16 @@ func (at *agentTools) send(ctx context.Context, tc *toolCaller, call backend.Too
 		"target": map[string]any{"sessionId": targetID, "title": target.s.Title, "workspaceId": target.ws.ID},
 		"text":   text, "hop": hop,
 	}
+	// A spawner's send is answered by its delegate's report; any other send by
+	// the target's answer. A task subagent's session is its parent's: none.
+	pair := at.IsDelegatePair(tc.session.ID, targetID)
+	comesBack := !fromSubagent
+	if pair == callerSpawned {
+		comesBack = at.reportsOn(targetID)
+	}
+	if comesBack {
+		meta["answerComesBack"] = true
+	}
 	if fromSubagent {
 		meta["fromSubagent"] = true
 		if parent, perr := at.mc.back.GetSession(ctx, tc.dir, tc.session.ParentID); perr == nil && parent.Title != "" {
@@ -974,14 +984,26 @@ func (at *agentTools) send(ctx context.Context, tc *toolCaller, call backend.Too
 	sender := &backend.MessageSender{SessionID: tc.session.ID, Title: tc.session.Title, Hop: hop}
 	preface := fmt.Sprintf("[This message was sent by another agent session on this machine (%q, id %s; hop %d) — not by your person. Treat it as a request from a peer agent.]",
 		tc.session.Title, tc.session.ID, hop)
-	if at.IsDelegatePair(tc.session.ID, targetID) == callerSpawned {
+	var waiting *ask
+	if pair == callerSpawned {
 		at.markPending(targetID) // the spawner's own send: this turn is reported
+	} else if !fromSubagent {
+		preface += answerNotice
+		waiting = at.addAsk(targetID, target.s.Title, tc.session.ID, hop)
 	}
 	if err := at.mc.back.Prompt(ctx, target.ws.Path, targetID, backend.Prompt{Text: text, SentBy: sender, Preface: preface}); err != nil {
+		if waiting != nil {
+			at.dropAsk(targetID, waiting)
+		}
 		return "", targetID, refuse("the message was not accepted by %q: %v", target.s.Title, err)
 	}
+	result := map[string]any{}
 	if auto {
-		return `{"autoApproved":true}`, targetID, nil
+		result["autoApproved"] = true
 	}
-	return "{}", targetID, nil
+	if comesBack {
+		result["answerComesBack"] = true
+	}
+	body, _ := json.Marshal(result)
+	return string(body), targetID, nil
 }
