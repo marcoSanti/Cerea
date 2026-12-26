@@ -131,8 +131,9 @@ Vibe runs with its own home, never your `~/.vibe`, on your gateway's chat models
 Telemetry, update checks and Vibe's own connectors are off.
 
 **What works:** approvals, changes, history, model choice, connectors, the task
-list, `ask_user` questions, **thinking effort** (low, medium, high, for reasoning
-models), rollback (`/undo`, retry), **Fork from here**, and subagents as task
+list, `ask_user` questions, **thinking effort** (for reasoning models: the levels
+the gateway declares for the model among low, medium, high and max, or low, medium
+and high when it declares none), rollback (`/undo`, retry), **Fork from here**, and subagents as task
 cards.
 
 **What differs:**

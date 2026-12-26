@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -413,40 +414,75 @@ func (b *Backend) applySelection(ctx context.Context, sessionID string) error {
 		}
 		cur.agent = ov.ModeID
 	}
-	if ov.ModelID != "" && (ov.ModelID != cur.model || ov.Effort != cur.effort) {
-		providerID, modelID := splitModelID(ov.ModelID)
-		ref := map[string]any{"id": modelID, "providerID": providerID}
-		if ov.Effort != "" {
-			ref["variant"] = ov.Effort
-		}
-		if err := b.doJSON(ctx, http.MethodPost, "/api/session/"+url.PathEscape(sessionID)+"/model", map[string]any{"model": ref}, nil); err != nil {
-			return err
-		}
-		cur.model, cur.effort = ov.ModelID, ov.Effort
-	} else if ov.ModelID == "" && ov.Effort != cur.effort {
+	model, write := ov.ModelID, ov.ModelID != "" && (ov.ModelID != cur.model || ov.Effort != cur.effort)
+	if ov.ModelID == "" && ov.Effort != cur.effort {
 		// A variant belongs to a model reference, and the overlay chose no
 		// model: write the session's own (or the default) model with it.
-		base := cur.model
-		if base == "" {
-			base = b.sessionOrDefaultModel(ctx, sessionID)
+		model = cur.model
+		if model == "" {
+			model = b.sessionOrDefaultModel(ctx, sessionID)
 		}
-		if base == "" {
+		if model == "" {
 			return fmt.Errorf("opencode: no model known to apply the %q effort to", ov.Effort)
 		}
-		providerID, modelID := splitModelID(base)
+		write = true
+	}
+	if !write && cur.recheck {
+		// Written again only when the level turns out not to be offered.
+		if offered, known := b.offersEffort(ctx, sessionID, cur.model, cur.effort); known {
+			model, write, cur.recheck = cur.model, !offered, false
+		}
+	}
+	if write {
+		// opencode 2 fails a turn whose variant the model does not have, so a
+		// stored effort the model no longer offers is written as the default.
+		// While the server does not list the model (it has just started), the
+		// effort goes out as stored and is checked again before the next prompt.
+		effort, recheck := ov.Effort, false
+		if effort != "" {
+			offered, known := b.offersEffort(ctx, sessionID, model, effort)
+			if known && !offered {
+				effort = ""
+			}
+			recheck = !known
+		}
+		providerID, modelID := splitModelID(model)
 		ref := map[string]any{"id": modelID, "providerID": providerID}
-		if ov.Effort != "" {
-			ref["variant"] = ov.Effort
+		if effort != "" {
+			ref["variant"] = effort
 		}
 		if err := b.doJSON(ctx, http.MethodPost, "/api/session/"+url.PathEscape(sessionID)+"/model", map[string]any{"model": ref}, nil); err != nil {
 			return err
 		}
-		cur.model, cur.effort = base, ov.Effort
+		cur.model, cur.effort, cur.recheck = model, effort, recheck
+		// Read again: the user may have picked another model or effort meanwhile.
+		if now := b.getOverlay(sessionID); effort != ov.Effort && now.ModelID == ov.ModelID && now.Effort == ov.Effort {
+			now.Effort = effort
+			if err := b.setOverlay(sessionID, now); err != nil {
+				return err
+			}
+		}
 	}
 	b.selMu.Lock()
 	b.selApplied[sessionID] = cur
 	b.selMu.Unlock()
 	return nil
+}
+
+// offersEffort reports whether the server lists the effort among the variants of
+// model ("provider/model"). known is false when the list cannot be read or lacks
+// the model.
+func (b *Backend) offersEffort(ctx context.Context, sessionID, model, effort string) (offered, known bool) {
+	var list []any
+	if err := b.doData(ctx, http.MethodGet, withLoc("/api/model", b.sessionDir(ctx, sessionID)), nil, &list); err != nil {
+		return false, false
+	}
+	for _, mm := range asMaps(list) {
+		if getStr(mm, "providerID")+"/"+getStr(mm, "modelID", "id") == model {
+			return slices.Contains(variantIDsV2(getSlice(mm, "variants")), effort), true
+		}
+	}
+	return false, false
 }
 
 // sessionOrDefaultModel is "provider/model" of the session's own model, else the
@@ -1298,7 +1334,7 @@ func splitModelID(id string) (providerID, modelID string) {
 }
 
 // effortOrder ranks the usual variant ids, so a picker lists them low to high.
-var effortOrder = map[string]int{"minimal": 0, "low": 1, "medium": 2, "high": 3, "max": 4}
+var effortOrder = map[string]int{"minimal": 0, "low": 1, "medium": 2, "high": 3, "xhigh": 4, "max": 5}
 
 // variantIDs lists a model's enabled variant ids (opencode's thinking-effort
 // levels), usual ones in low-to-high order, any others after, alphabetically.
