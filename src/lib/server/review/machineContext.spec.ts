@@ -1512,6 +1512,7 @@ describe("requests do not count when a message of the user's may be missing", ()
 		expect(read).toEqual({
 			sessionIds: ["ses1"],
 			records: ["c-u1"],
+			narrow: expect.any(Function),
 			chatUnknown: false,
 			chat: { conversationId: conv, userIds: ["m1"] },
 			waiting: [],

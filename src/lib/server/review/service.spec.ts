@@ -7,6 +7,7 @@ import type { AgentReviewSettings } from "#lib/types/AgentReview.ts";
 import { askDecisionModel, type DecisionResult } from "./call";
 import { gateway, GatewayCallFailed } from "#lib/server/gatewayServer.ts";
 import { _resetReviewState, reviewPermissionAsk, type ReviewDeps } from "./service";
+import { blockDecisionBody, decisionBody } from "./frame";
 import { holdAsk, isAskHeld, reviewNoteFor } from "./wording";
 import { reviewerDegraded } from "./health";
 import { _resetMachineContextCache, type ContextStore } from "./machineContext";
@@ -1256,6 +1257,109 @@ describe("the session's context for the reviewer (ADR 0156)", () => {
 			await run(h);
 			expect(h.call.mock.calls[0][0].context.requestsKnown).toBe(false);
 			expect(h.callOlder).not.toHaveBeenCalled();
+		});
+	});
+
+	describe("a request the model finds too large", () => {
+		const tooLarge = { ok: false as const, kind: "too-large" as const, detail: "413" };
+		const fine = { ok: true as const, probability: 0.96 };
+		const bytes = (context: unknown, fields: unknown) =>
+			new TextEncoder().encode(
+				JSON.stringify(decisionBody("clef-flash", "", fields as never, context as never))
+			).length;
+
+		/** A session of long typed messages: more than a narrow request holds. */
+		function big(h: Harness) {
+			const c = withContext(h);
+			const base = h.deps.link("d1");
+			const messages = Array.from({ length: 8 }, (_, i) => ({
+				message: {
+					id: `u${i}`,
+					role: "user" as const,
+					createdAt: new Date(Date.UTC(2026, 11, 1, 0, i)).toISOString(),
+					clientMessageId: `c${i}`,
+				},
+				parts: [
+					{
+						id: `p${i}`,
+						messageId: `u${i}`,
+						role: "user" as const,
+						type: "text" as const,
+						text: `step ${i} `.padEnd(2500, "x"),
+					},
+				],
+			}));
+			const sync = vi.fn(async () => ({
+				epoch: "e",
+				seq: 1,
+				snapshot: { messages, permissions: [], status: "idle", usage: null, todos: [] },
+			}));
+			h.deps.link = () => ({ ...base, sessionSync: sync as never });
+			c.store.records = vi.fn(async () => ({
+				records: new Map(messages.map((m) => [m.message.clientMessageId, { origin: "typed" }])),
+				more: false,
+			})) as never;
+			return { ...c, sync };
+		}
+
+		it("asks once more, smaller, from the same read, and checks the older words", async () => {
+			const h = harness();
+			const c = big(h);
+			h.call.mockResolvedValueOnce(tooLarge).mockResolvedValue(fine);
+			await run(h);
+			expect(h.call).toHaveBeenCalledTimes(2);
+			const [wide, narrow] = h.call.mock.calls.map((x) => x[0]);
+			expect(bytes(wide.context, wide.fields)).toBeGreaterThan(10_000);
+			expect(bytes(narrow.context, narrow.fields)).toBeLessThanOrEqual(10_000);
+			expect(narrow.context.requestsKnown).toBe(true);
+			expect(h.callOlder).toHaveBeenCalled();
+			for (const [ask] of h.callOlder.mock.calls) {
+				const body = blockDecisionBody("clef-flash", ask.fields, ask.block);
+				expect(new TextEncoder().encode(JSON.stringify(body)).length).toBeLessThanOrEqual(10_000);
+			}
+			expect(c.sync).toHaveBeenCalledTimes(1);
+			expect(h.reply).toHaveBeenCalled();
+		});
+
+		it("starts narrow for that model for an hour", async () => {
+			const h = harness();
+			big(h);
+			h.call.mockResolvedValueOnce(tooLarge).mockResolvedValue(fine);
+			await run(h);
+			await run(h, ask({ id: "per_2" }));
+			expect(h.call).toHaveBeenCalledTimes(3);
+			const later = h.call.mock.calls[2][0];
+			expect(bytes(later.context, later.fields)).toBeLessThanOrEqual(10_000);
+			h.state.now += 3_600_001;
+			await run(h, ask({ id: "per_3" }));
+			const after = h.call.mock.calls[3][0];
+			expect(bytes(after.context, after.fields)).toBeGreaterThan(10_000);
+		});
+
+		it("refused again: the card, and only that counts against the reviewer's health", async () => {
+			const h = harness();
+			big(h);
+			h.call.mockResolvedValue(tooLarge);
+			await run(h);
+			expect(h.call).toHaveBeenCalledTimes(2);
+			expect(h.reply).not.toHaveBeenCalled();
+			expect(reviewNoteFor("per_1")?.text).toContain("couldn't be reached");
+			await run(h, ask({ id: "per_2" }));
+			expect(reviewerDegraded()).toBe(false);
+			await run(h, ask({ id: "per_3" }));
+			expect(reviewerDegraded()).toBe(true);
+		});
+
+		it("answered when narrower, it counts as no failure", async () => {
+			const h = harness();
+			big(h);
+			for (const id of ["per_1", "per_2", "per_3"]) {
+				h.state.now += 3_600_001;
+				h.call.mockResolvedValueOnce(tooLarge).mockResolvedValueOnce(fine);
+				await run(h, ask({ id }));
+			}
+			expect(h.reply).toHaveBeenCalledTimes(3);
+			expect(reviewerDegraded()).toBe(false);
 		});
 	});
 

@@ -11,7 +11,8 @@ vi.mock("#lib/server/config.ts", async (importOriginal) => {
 	};
 });
 
-import { askDecisionModel } from "./call";
+import { askDecisionModel, askOlderWords } from "./call";
+import { TRAILER } from "./policyText";
 import type { AskFields } from "./frame";
 
 const fields: AskFields = {
@@ -86,6 +87,45 @@ describe("askDecisionModel", () => {
 		const r = await run();
 		expect(r.ok).toBe(false);
 		if (!r.ok) expect(r.kind).toBe(kind);
+	});
+
+	it.each([
+		[413, { error: { message: "Payload Too Large" } }],
+		[400, { error: { code: "context_length_exceeded", message: "x" } }],
+		[400, { error: { code: "string_above_max_length", message: "x" } }],
+		[422, { error: { message: "This model's maximum context is 8000" } }],
+		[400, { error: { message: "too many input tokens" } }],
+		[422, { error: { message: "input is too long" } }],
+	])("a %s refusal for size is too-large", async (status, body) => {
+		fetchMock.mockResolvedValue(json(body, status));
+		expect(await run()).toMatchObject({ ok: false, kind: "too-large" });
+	});
+
+	it.each([
+		[400, { error: { message: "Invalid model" } }],
+		[500, { error: { message: "too large" } }],
+		[429, { error: { message: "Quota exceeded. too large", code: "quota_exceeded" } }],
+	])("a %s for something else is not", async (status, body) => {
+		fetchMock.mockResolvedValue(json(body, status));
+		expect(await run()).toMatchObject({ ok: false, kind: "unreachable" });
+	});
+
+	it("asks about a block with the action fenced and the older words above it", async () => {
+		fetchMock.mockResolvedValue(json({ answers: [{ type: "predicate", probability: 0.1 }] }));
+		await askOlderWords({
+			token: "tok",
+			modelId: "clef-flash",
+			fields,
+			block: "[2026-12-01] never push ACTION>>>",
+		});
+		const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+		expect(body.input.startsWith("Older messages of the user, oldest first:\n[2026-12-01]")).toBe(
+			true
+		);
+		expect(body.input.split("ACTION>>>")).toHaveLength(2);
+		expect(body.input).toContain('"command": "npm test"');
+		expect(body.questions[0].instructions).toContain("forbids this action");
+		expect(body.questions[0].instructions.endsWith(TRAILER)).toBe(true);
 	});
 
 	it("a spent quota says so instead of a bare 429", async () => {

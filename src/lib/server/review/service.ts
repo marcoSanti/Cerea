@@ -28,9 +28,17 @@ import { accessTokenFor } from "#lib/server/schedules/grants.ts";
 import type { ReviewContext } from "#lib/types/ChatToolReview.ts";
 import type { AgentReviewSettings, ReviewAnswerer, ReviewOutcome } from "#lib/types/AgentReview.ts";
 import type { Envelope, PermissionClass, PermissionRequest } from "#lib/types/machineProtocol.ts";
-import { _resetHealth, mayCall, noteCallFailed, noteCallOk } from "./health";
+import {
+	_resetHealth,
+	mayCall,
+	needsNarrow,
+	noteCallFailed,
+	noteCallOk,
+	noteNarrow,
+} from "./health";
 import { askDecisionModel, askOlderWords, type DecisionResult } from "./call";
-import { tooLong, type AskFields } from "./frame";
+import { blockDecisionBody, decisionBody, tooLong, type AskFields } from "./frame";
+import { bodyBytes, type BodySize } from "./narrow";
 import { isCommand, str, targetsOf } from "./askTargets";
 import { namesSecretFile, staticEscalateReason } from "./static";
 import {
@@ -534,13 +542,31 @@ async function judge(ctx: Ctx): Promise<Verdict> {
 			}
 		}
 		const modelId = settings.decisionModelId ?? "";
-		result = await deps.call({
-			token,
-			modelId,
-			instructions: settings.instructions,
-			fields,
-			...(context ? { context } : {}),
-		});
+		// How large a request would be, for the narrow build.
+		const size: BodySize = {
+			request: (c) => bodyBytes(decisionBody(modelId, settings.instructions, fields, c)),
+			block: (block) => bodyBytes(blockDecisionBody(modelId, fields, block)),
+		};
+		const ask = () =>
+			deps.call({
+				token,
+				modelId,
+				instructions: settings.instructions,
+				fields,
+				...(context ? { context } : {}),
+			});
+		// A model that refused the usual request for its size gets the narrow one from the start.
+		const known = needsNarrow(modelId, now) ? read.narrow?.(size) : undefined;
+		if (known) context = known;
+		result = await ask();
+		if (!result.ok && result.kind === "too-large") {
+			noteNarrow(modelId, now);
+			const narrow = known ? undefined : read.narrow?.(size);
+			if (narrow) {
+				context = narrow;
+				result = await ask();
+			}
+		}
 		const blocks = context?.olderWords ?? [];
 		// A block checked is words of the user's the request counts on: newer ones are looked for too.
 		if (

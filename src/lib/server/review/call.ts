@@ -5,13 +5,14 @@
  */
 import { isQuotaError } from "#lib/server/gatewayErrors.ts";
 import { gateway, GatewayCallFailed, GatewayTimeout } from "#lib/server/gatewayServer.ts";
+import { isTooLarge } from "./tooLarge";
 import type { ReviewContext } from "#lib/types/ChatToolReview.ts";
 import { blockDecisionBody, chatDecisionBody, decisionBody, type AskFields } from "./frame";
 import { appConfig } from "#lib/server/appConfig.ts";
 
 export type DecisionResult =
 	| { ok: true; probability: number }
-	| { ok: false; kind: "refusal" | "unreachable" | "malformed"; detail: string };
+	| { ok: false; kind: "refusal" | "unreachable" | "malformed" | "too-large"; detail: string };
 
 export function reviewTimeoutMs(): number {
 	const s = Number(appConfig.AUTO_REVIEW_TIMEOUT_SECONDS);
@@ -69,6 +70,9 @@ async function decide(token: string, body: unknown, timeoutMs?: number): Promise
 		if (err instanceof GatewayCallFailed) {
 			if (isQuotaError(err)) {
 				return { ok: false, kind: "unreachable", detail: "the usage quota is used up" };
+			}
+			if (isTooLarge(err.status, err.code, err.message)) {
+				return { ok: false, kind: "too-large", detail: `the gateway answered ${err.status}` };
 			}
 			return { ok: false, kind: "unreachable", detail: `the gateway answered ${err.status}` };
 		}

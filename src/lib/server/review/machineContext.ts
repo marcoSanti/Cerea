@@ -58,6 +58,7 @@ import {
 	isUnseenFile,
 	markUnread,
 	mayBePasted,
+	type NarrowBudget,
 	withAttachedLine,
 	withPictureLine,
 	type ModelPromptInput,
@@ -66,6 +67,7 @@ import {
 } from "./context";
 import { capResult } from "./runHistory";
 import { approvalLine, type ApprovalRecord } from "./approvals";
+import { narrowContext, type BodySize } from "./narrow";
 import { SCHEDULE_HEADER } from "#lib/server/schedules/runHeader.ts";
 
 /** Everything the build may take, from the first request to the last read of the database. */
@@ -128,6 +130,8 @@ export interface BuildRead {
 	chat?: { conversationId: ObjectId; userIds: string[] };
 	/** The session's chat could not be read: newer words cannot be ruled out. */
 	chatUnknown?: boolean;
+	/** The same read, built again for a request the model found too large. */
+	narrow?: (size: BodySize) => ReviewContext | undefined;
 }
 
 /** Cerea's own records, behind an interface so a spec can stand in for them. */
@@ -975,22 +979,7 @@ export async function buildMachineContext(
 		modelPrompts.unshift({ writer: "the delegating agent", text: brief.text });
 	}
 
-	const ctx = buildReviewContext({
-		userMessages,
-		...(ownRecent ? { priorCalls: priorCallsOf(ownRecent, a.request) } : {}),
-		ranBefore,
-		...(ownRecent ? { agentExplanation: explanationOf(ownRecent, a.request) } : {}),
-		modelPrompts,
-		agentBudget: true,
-		reviewedArgs: {
-			...(a.command ? { command: a.command } : {}),
-			...(a.path ? { path: a.path } : {}),
-		},
-	});
-
 	const approvals = approvalLine(a.command, (await approved) ?? []);
-	if (approvals) ctx.approvals = approvals;
-	if (!split) ctx.targets = null;
 	// What the reader should know part 1 does not hold.
 	const notes: string[] = [];
 	if (chat === undefined) notes.push("The chat's messages could not be read in time.");
@@ -1042,10 +1031,31 @@ export async function buildMachineContext(
 				ownUsers.some(
 					(m) => m !== brief && !m.sentBy && (m.text.trim() || m.files || m.pictures)
 				)));
-	if (notes.length || elsewhere) markUnread(ctx, notes);
+	const assemble = (budget?: NarrowBudget): ReviewContext | undefined => {
+		const ctx = buildReviewContext({
+			...(budget ? { narrow: budget } : {}),
+			userMessages,
+			...(ownRecent ? { priorCalls: priorCallsOf(ownRecent, a.request) } : {}),
+			ranBefore,
+			...(ownRecent ? { agentExplanation: explanationOf(ownRecent, a.request) } : {}),
+			modelPrompts,
+			agentBudget: true,
+			reviewedArgs: {
+				...(a.command ? { command: a.command } : {}),
+				...(a.path ? { path: a.path } : {}),
+			},
+		});
 
-	// Nothing shown, because something could not be read; not because nothing matched.
-	if (!ctx.userWords && notes.length) ctx.userWordsUnread = true;
-	if (!ctx.userWords && !ctx.targets && !ctx.agentDid && !ctx.modelPrompts) return undefined;
-	return ctx;
+		if (approvals) ctx.approvals = approvals;
+		if (!split) ctx.targets = null;
+		if (notes.length || elsewhere) markUnread(ctx, notes);
+
+		// Nothing shown, because something could not be read; not because nothing matched.
+		if (!ctx.userWords && notes.length) ctx.userWordsUnread = true;
+		if (!ctx.userWords && !ctx.targets && !ctx.agentDid && !ctx.modelPrompts) return undefined;
+		return ctx;
+	};
+	const built = assemble();
+	if (built && a.read) a.read.narrow = (size) => narrowContext(assemble, size);
+	return built;
 }
