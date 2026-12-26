@@ -34,6 +34,9 @@ export interface AgentSessionChat extends Timestamps {
 	/** The chat stopped the session: its end wakes nothing, but the session is still this chat's.
 	 * Cleared by the next prompt from a chat. */
 	stopped?: boolean;
+	/** The chat has been told of the end that followed its last prompt; cleared by the next prompt.
+	 * Counts only for a session the chat did not start. */
+	answered?: boolean;
 }
 
 export type WakeOutcome = "ended" | "failed";
@@ -47,6 +50,8 @@ export interface WakeSession {
 	machine: string;
 	workspace: string;
 	outcome: WakeOutcome;
+	/** When the chat had last prompted it, as known when it ended. Absent on rows from before the field. */
+	promptedAt?: Date;
 	/** Commands the session left running in the background on purpose, read when the wake runs. */
 	commandsLeft?: number;
 	/** As on `AgentSessionChat`: the app the turn is held to. */

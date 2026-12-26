@@ -148,7 +148,8 @@ and delete one it started.
 - It reaches only your computers, needs a sign-in from the last 7 days, and records each start, send, stop and delete.
 
 **When a session ends**, the chat that started or last prompted it picks up by itself, shows the result and any
-approval it needs, and sends you a notification. A session has not ended while its subagents or
+approval it needs, and sends you a notification. A chat picks up each time a session it started ends, until
+another chat sends that session a message; for a session it only sent a message to, it picks up once per message. A session has not ended while its subagents or
 [background commands](agents-panel.md#commands-left-running) still work; commands left running on purpose do
 not hold it, and the chat is told how many there are. Waiting for an approval does not count as ending. Sessions that
 end together make one pick-up, at most 20 an hour per chat. It runs on the background access your sign-in gives:

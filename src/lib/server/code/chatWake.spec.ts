@@ -559,6 +559,175 @@ describe("waking on an end", () => {
 	});
 });
 
+describe("once per message for a session the chat did not start", () => {
+	const send = async (conversationId: ObjectId, session: Session) => {
+		session.status = "idle";
+		const sent = await runAgentSessionTool(
+			"agent_send",
+			{ deviceId, sessionId: session.id, prompt: "and then this" },
+			{ userId: person.user._id, conversationId, sessionId: person.session.sessionId }
+		);
+		expect(sent).not.toHaveProperty("error");
+	};
+	const rowOf = (session: Session) =>
+		collections.agentSessionChats.findOne({ sessionId: session.id });
+	const end = (session: Session, now = new Date()) =>
+		onAgentSessionEnded(person.user._id, deviceId, session.id, "ended", now);
+
+	/** A session the user started on the machine: no chat did. */
+	async function byHand(): Promise<Session> {
+		const own = {
+			...(await startFrom(await seedConversation())),
+			id: randomUUID(),
+			status: "idle" as const,
+		};
+		machine.model.sessions.push(own);
+		return own;
+	}
+
+	it("wakes a chat that only sent a message once, and again after another message", async () => {
+		const b = await seedConversation();
+		const session = await byHand();
+		await send(b, session);
+		expect(await end(session)).toBe(true);
+		await runDueWakes(later());
+		expect(turnCalls()).toHaveLength(1);
+
+		expect(await end(session)).toBe(false);
+		expect(await collections.chatWakes.countDocuments({ state: "queued" })).toBe(0);
+
+		await send(b, session);
+		expect((await rowOf(session))?.answered).toBeUndefined();
+		expect(await end(session)).toBe(true);
+		await runDueWakes(later());
+		expect(turnCalls()).toHaveLength(2);
+	});
+
+	it("wakes a chat once for a session another chat started", async () => {
+		const a = await seedConversation(person, "A");
+		const b = await seedConversation(person, "B");
+		const session = await startFrom(a);
+		await send(b, session);
+		expect(await end(session)).toBe(true);
+		await runDueWakes(later());
+		expect(turnCalls()[0].conversationId.toString()).toBe(b.toString());
+		expect(await end(session)).toBe(false);
+	});
+
+	it("wakes the starting chat at every end", async () => {
+		const session = await startFrom(await seedConversation());
+		for (let i = 0; i < 2; i++) {
+			expect(await end(session)).toBe(true);
+			await runDueWakes(later());
+		}
+		expect(turnCalls()).toHaveLength(2);
+	});
+
+	it("keeps waking for a row from before `startedIn`", async () => {
+		const session = await startFrom(await seedConversation());
+		await collections.agentSessionChats.updateOne(
+			{ sessionId: session.id },
+			{ $unset: { startedIn: "" }, $set: { answered: true } }
+		);
+		expect(await end(session)).toBe(true);
+	});
+
+	it("leaves an end dropped because the session works again unanswered", async () => {
+		const session = await byHand();
+		await send(await seedConversation(), session);
+		expect(await end(session)).toBe(true);
+		session.status = "busy";
+		await runDueWakes(later());
+		expect(turnCalls()).toHaveLength(0);
+		expect((await rowOf(session))?.answered).toBeUndefined();
+
+		session.status = "idle";
+		expect(await end(session)).toBe(true);
+	});
+
+	it("counts a capped end as answered", async () => {
+		const b = await seedConversation();
+		const session = await byHand();
+		await send(b, session);
+		for (let i = 0; i < wakeConfig.maxPerHour; i++) {
+			await collections.chatWakes.insertOne({
+				_id: new ObjectId(),
+				userId: person.user._id,
+				conversationId: b,
+				sessions: [],
+				state: "done",
+				dueAt: new Date(),
+				attempts: 1,
+				result: "turn",
+				ranAt: new Date(),
+				createdAt: new Date(),
+				updatedAt: new Date(),
+			});
+		}
+		expect(await end(session)).toBe(true);
+		await runDueWakes(later());
+		expect(turnCalls()).toHaveLength(0);
+		expect(await end(session)).toBe(false);
+	});
+
+	it("counts an end with no background access as answered", async () => {
+		const session = await byHand();
+		await send(await seedConversation(), session);
+		await collections.scheduleGrants.deleteMany({});
+		expect(await end(session)).toBe(true);
+		await runDueWakes(later());
+		expect(await collections.chatWakes.findOne({})).toMatchObject({ result: "no-access" });
+		expect(await end(session)).toBe(false);
+	});
+
+	it("counts an end whose app was removed as answered", async () => {
+		const tokens = await signIn(person.user._id);
+		const found = await useAccessToken(tokens.accessToken);
+		if (!found) throw new Error("no sign-in");
+		const session = await byHand();
+		await send(await seedConversation(), session);
+		await collections.agentSessionChats.updateOne(
+			{ sessionId: session.id },
+			{ $set: { appSession: `app:${found._id.toString()}` } }
+		);
+		expect(await end(session)).toBe(true);
+		await collections.appSignIns.updateMany({}, { $set: { revokedAt: new Date() } });
+		await runDueWakes(later());
+		expect(await collections.chatWakes.findOne({})).toMatchObject({ result: "no-access" });
+		expect(await end(session)).toBe(false);
+	});
+
+	it("leaves a message sent after the end being told unanswered", async () => {
+		const session = await byHand();
+		await send(await seedConversation(), session);
+		expect(await end(session)).toBe(true);
+		// Sent before the pass, which cannot see that the session works again.
+		await collections.agentSessionChats.updateOne({ sessionId: session.id }, [
+			{ $set: { updatedAt: { $add: ["$updatedAt", 1] } } },
+		]);
+		await runDueWakes(later());
+		expect(turnCalls()).toHaveLength(1);
+		expect((await rowOf(session))?.answered).toBeUndefined();
+	});
+
+	it("hears an end that comes before the send has been answered", async () => {
+		const b = await seedConversation();
+		const session = await byHand();
+		await send(b, session);
+		await end(session);
+		await runDueWakes(later());
+		expect(await end(session)).toBe(false);
+
+		let heard: boolean | undefined;
+		machine.onOp("session.prompt", async () => {
+			heard = await end(session);
+			return {};
+		});
+		await send(b, session);
+		expect(heard).toBe(true);
+	});
+});
+
 describe("merging, waiting, the cap", () => {
 	it("makes one wake of sessions that end close together, naming each", async () => {
 		const a = await seedConversation();
