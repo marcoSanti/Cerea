@@ -294,6 +294,25 @@ type engineTemplateData struct {
 	WebSearch bool
 }
 
+// startModelContext is a window that holds an engine's own prompt and tools with room to work.
+const startModelContext = 64000
+
+// startModel is the model an engine starts on: the first with a window that holds the
+// engine's prompt and tools, else the one with the largest. Vibe 3.2.9 refuses every new
+// session, whatever model it is for, while its active model is too small for them.
+func startModel(models []engineModel) string {
+	best := models[0]
+	for _, mo := range models {
+		if mo.Context >= startModelContext {
+			return mo.ID
+		}
+		if mo.Context > best.Context {
+			best = mo
+		}
+	}
+	return best.ID
+}
+
 func (m *engineManifest) templateData(shimAddr, secret string, models []engineModel, sessionHeader bool) engineTemplateData {
 	if len(models) == 0 {
 		models = []engineModel{{ID: placeholderModelID, Context: max(defaultContextWindow, m.MinContext)}}
@@ -304,7 +323,7 @@ func (m *engineManifest) templateData(shimAddr, secret string, models []engineMo
 	}
 	return engineTemplateData{
 		ProviderID: m.Wiring.ProviderID, ShimAddr: shimAddr, Secret: secret, Models: models, ModelIDs: ids,
-		DefaultModel: models[0].ID, SafeMode: m.Modes.Safe, SessionHeader: sessionHeader, AskUserTool: vibeAskUserTool,
+		DefaultModel: startModel(models), SafeMode: m.Modes.Safe, SessionHeader: sessionHeader, AskUserTool: vibeAskUserTool,
 		AllowedIDs: ids,
 	}
 }

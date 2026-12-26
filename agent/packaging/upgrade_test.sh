@@ -104,7 +104,7 @@ fresh() {
 	chmod 600 "$cfg/credentials.json"
 	echo '{"keep":"me"}' > "$cfg/policy.json"
 	echo '{}' > "$cfg/browser/browser.json"; echo big > "$cfg/browser/runtime/huge.bin"; echo big > "$cfg/opencode-tools/x"
-	printf '#!/bin/sh\necho %s\n' "$ocver" > "$HOME/.opencode/bin/opencode"; chmod 755 "$HOME/.opencode/bin/opencode"
+	printf '#!/bin/sh\necho "opencode v%s"\n' "$ocver" > "$HOME/.opencode/bin/opencode"; chmod 755 "$HOME/.opencode/bin/opencode"
 	echo db1 > "$HOME/.local/share/opencode/opencode.db"; echo wal1 > "$HOME/.local/share/opencode/opencode.db-wal"
 	rm -rf "$t/cfg-before"; cp -R "$cfg" "$t/cfg-before"
 	: > "$UNIT"; : > "$CALLS"
@@ -186,11 +186,11 @@ echo "ok 5: engine download failure changes nothing"
 
 # 5b. A newer opencode than the pin is not downgraded.
 fresh
-printf '#!/bin/sh\necho 99.0.0\n' > "$HOME/.opencode/bin/opencode"
+printf '#!/bin/sh\necho opencode v99.0.0\n' > "$HOME/.opencode/bin/opencode"
 run --upgrade
 [ "$rc" -eq 0 ] || fail "upgrade with a newer opencode failed ($rc)"
 has "$t/out" "is newer than the $ocver this Cerea pins"
-[ "$("$HOME/.opencode/bin/opencode" --version)" = 99.0.0 ] || fail "opencode was downgraded"
+[ "$("$HOME/.opencode/bin/opencode" --version)" = "opencode v99.0.0" ] || fail "opencode was downgraded"
 echo "ok 5b: no opencode downgrade"
 
 # 6. A new galopin that does not run: the old one is put back at once, and the service restarted.
