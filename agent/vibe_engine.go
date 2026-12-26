@@ -251,6 +251,28 @@ func resetVibeTrust(home string) error {
 	return writeFileAtomic(filepath.Join(home, "trusted_folders.toml"), []byte("trusted = []\nuntrusted = []\n"), 0o600)
 }
 
+// removeInferredVibeAuth removes the sign-in method Vibe recorded in galopin's home by
+// inference (auth_mechanism.json with source "inferred": Vibe 3.2.9 writes "api_key" when
+// it finds a MISTRAL_API_KEY in the keyring and no account sign-in). `vibe --setup` records
+// a later account sign-in in ~/.vibe only, so the guess would hide it for good. A missing,
+// unreadable or malformed file, or one with another source, is left alone.
+func removeInferredVibeAuth(home string, logf func(string, ...any)) {
+	path := filepath.Join(home, "auth_mechanism.json")
+	body, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	var rec struct {
+		Source string `json:"source"`
+	}
+	if json.Unmarshal(body, &rec) != nil || rec.Source != "inferred" {
+		return
+	}
+	if err := os.Remove(path); err != nil {
+		logf("warning: could not remove %s, Vibe may not use a new sign-in: %v", path, err)
+	}
+}
+
 // readVibeEfforts reads galopin's model -> efforts record (empty when absent).
 func readVibeEfforts(home string) map[string][]string {
 	out := map[string][]string{}

@@ -149,31 +149,74 @@ the next session.
 
 ### Using your own Mistral plan
 
-To add Vibe's own Mistral provider (Mistral Large 4 and Mistral Medium 3.5) next
-to your gateway's models:
+You can run a Vibe session on your own Mistral subscription. Vibe's Mistral models
+(Mistral Large 4 and Mistral Medium 3.5) then appear next to your gateway's, and
+you choose per session.
 
-1. Enroll with `--engine vibe --allow-opencode-provider` (dialog: **Keep Vibe's
-   own providers**).
-2. Also tick **Allow free models** (`--allow-free-models`). Without it the Mistral
-   models are not listed.
-3. On the computer, run `vibe --setup` to sign in with Vibe itself. galopin has no
-   sign-in for this.
-4. Restart `galopin run`.
+**Needs:** a Mistral account, and galopin installed from the command line on a
+computer with a **system keyring** (macOS Keychain, or GNOME Keyring or KWallet on
+Linux). The desktop app does not offer these options, and most headless Linux
+machines have no keyring.
 
-What to know:
+1. Pair the computer, or pair it again. In **Pair a computer**, open **Advanced**,
+   choose **Mistral Vibe** as the coding engine, tick **Keep Vibe's own providers**
+   and **Allow free models**, and run the command it prints. If the computer is
+   already paired, this does the same:
 
-- Mistral no longer includes Medium 3.5 in its Free and Pro plans. On those, choose
-  Mistral Large 4.
-- Usage is billed to your own Mistral account and not tracked by your deployment.
-  It is for personal use under Mistral's terms: do not share the account.
-- The key is read only from the **system keyring**. `MISTRAL_API_KEY` and
-  `~/.vibe/.env` are not passed on, so a computer with no keyring (some headless
-  Linux) cannot use this.
-- A command the agent runs can still ask an unlocked keyring for the key. On Ask,
-  commands ask you first.
-- After rotating or removing the key, restart `galopin run`.
-- Vibe's web search, which spends on Mistral, stays off unless both options are on.
-- Every enroll reads the flag: leave it out and the provider is turned off.
+   ```sh
+   galopin engine install vibe
+   galopin enroll --engine vibe --allow-opencode-provider --allow-free-models
+   ```
+
+2. Sign in to Mistral with the Vibe that galopin installed. It is not on your
+   `PATH`, so use its full path:
+
+   ```sh
+   ~/.local/bin/galopin-vibe/venv/bin/vibe --setup
+   ```
+
+   Choose a browser sign-in. An API key works too, but Mistral's Free mode
+   includes no API usage. Do this at the computer itself: over SSH, Vibe may keep
+   the sign-in in a file, which galopin does not use. If you have your own Vibe,
+   signed in on this computer with the keyring, you can skip this step.
+
+3. Restart galopin: stop `galopin run` and start it again, or restart its
+   [service](galopin.md#keeping-it-running).
+4. In the panel, start a **New session** on that computer and pick **Mistral
+   Large 4** or **Mistral Medium 3.5** in the model picker. Your gateway's model
+   stays the default.
+
+**What it uses.** Requests go from your computer straight to Mistral. They are
+billed to your Mistral account, and your gateway's quotas, usage reports and
+privacy rules do not apply to them. Sessions on your gateway's models work as
+before.
+
+Pro, Max and Team plans have two monthly allowances, one for Vibe and one for the
+API. Mistral counts third-party coding tools towards the
+[API allowance](https://docs.mistral.ai/admin/billing-usage/subscriptions#included-monthly-usage),
+and does not say which one applies when another program drives Vibe, as galopin
+does. To find out for your account, compare your usage in Mistral's admin panel
+before and after a session. If the session offers `/usage`, it shows how much of
+the Vibe allowance is used. When an allowance runs out, requests stop, or draw on
+your prepaid credits if you turned on pay-as-you-go.
+
+**If it does not work:**
+
+| What you see                          | What to do                                                                                  |
+| ------------------------------------- | ------------------------------------------------------------------------------------------- |
+| The Mistral models are not listed     | Enroll again with both options                                                              |
+| "Vibe has no working Mistral sign-in" | Do step 2, then step 3. Vibe remembers a missing sign-in until it restarts                  |
+| Mistral Medium 3.5 is refused         | Mistral no longer includes it in Free and Pro: choose Mistral Large 4                       |
+| It worked until you enrolled again    | Every enroll reads `--allow-opencode-provider`: leave it out and the provider is turned off |
+
+**Good to know:**
+
+- The plan is for your personal use under Mistral's terms: do not share the account.
+- galopin does not pass on `MISTRAL_API_KEY` or `~/.vibe/.env`. A command the agent
+  runs can still ask an unlocked keyring for your sign-in. On Ask, commands ask you
+  first.
+- After you change or remove the sign-in, restart galopin.
+- Vibe's web search, which spends on Mistral, is available only with both options.
 
 ## Claude Code with your own subscription
 
