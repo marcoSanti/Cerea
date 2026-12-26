@@ -29,7 +29,7 @@ const state = vi.hoisted(() => ({
 		/** The manager's own per-user limit, which can differ from Cerea's setting (the operator set them apart). */
 		limit: 3,
 		/** Whether it says so (`/v1/limits`): a manager older than that has no such field, or refuses the call. */
-		saysLimit: "no" as "yes" | "no" | "refused" | "down",
+		saysLimit: "no" as "yes" | "no" | "refused" | "down" | "proxy",
 		calls: [] as { method: string; path: string; owner: string | null; body: unknown }[],
 		runsc: true,
 		failCreate: false,
@@ -159,6 +159,7 @@ function stubManager() {
 		}
 		if (url.pathname === "/v1/limits") {
 			if (state.manager.saysLimit === "down") return json(502, {});
+			if (state.manager.saysLimit === "proxy") return new Response("<html>", { status: 404 });
 			if (state.manager.saysLimit === "refused")
 				return json(403, { error: { code: "exec_disabled", message: "x" } });
 			return json(200, {
@@ -481,8 +482,10 @@ describe("the signed-in API: owner scoping", () => {
 			expect(await limit()).toBe(3);
 			state.manager.saysLimit = "yes";
 			expect(await limit()).toBe(1);
-			state.manager.saysLimit = "down";
-			expect(await limit()).toBe(1);
+			for (const silent of ["down", "proxy"] as const) {
+				state.manager.saysLimit = silent;
+				expect(await limit()).toBe(1);
+			}
 		}
 		// Turned off by the administrator, the manager is not asked.
 		state.adminSwitch = "false";

@@ -258,9 +258,9 @@ export async function cloudEnvironmentLimit(): Promise<number> {
 		if (machinesPerOwner != null) heardLimits.set(url, machinesPerOwner);
 		else heardLimits.delete(url);
 	} catch (err) {
-		// It has no such route, or refuses it with code execution off: an older manager.
-		if (err instanceof SandboxError && (err.status === 403 || err.status === 404))
-			heardLimits.delete(url);
+		// An older manager with code execution off refuses the call. Any other failure, a proxy's own
+		// 403 or 404 included, says nothing about the limit.
+		if (err instanceof SandboxError && err.code === "exec_disabled") heardLimits.delete(url);
 	}
 	return heardLimits.get(url) ?? cloudEnvironmentsPerUser();
 }

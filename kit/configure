@@ -4954,7 +4954,8 @@ def parser() -> argparse.ArgumentParser:
                         "with other hosts. Default: none")
     o.add_argument("--cloud-per-user", dest="cloud_per_user", type=int, metavar="N",
                    help="cloud environments: how many one user may have (SANDBOX_MACHINES_PER_USER; default 3), "
-                        "within the deployment's maximum (SANDBOX_MACHINES_MAX; default 20)")
+                        "within the deployment's maximum (SANDBOX_MACHINES_MAX; default 20). With the manager on "
+                        "another host, set it there")
     o.add_argument("--code-execution", dest="code_execution", choices=("browser", "server", "off"),
                    help="where the model's execute_code runs (CHAT_CODE_EXECUTION): the user's browser "
                         "(default), a server sandbox (needs --sandbox local or remote), or nowhere")

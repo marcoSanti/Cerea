@@ -192,7 +192,8 @@ did, run the removals above. With no environment running, skip the `docker rm` l
 - Budget about the memory limit times the environments running at once.
 - **Idle** means no galopin activity (a prompt, command, terminal or running turn). An open browser tab
   does not count. The volume stays, and **Start** brings it back.
-- `./configure --cloud-per-user N` sets the per-user limit.
+- `./configure --cloud-per-user N` sets the per-user limit. Run it on the sandbox host when that is a
+  separate machine.
 
 ## Secrets and deletion
 
