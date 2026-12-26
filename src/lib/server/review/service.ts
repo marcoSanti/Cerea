@@ -39,7 +39,7 @@ import {
 import { askDecisionModel, askOlderWords, type DecisionResult } from "./call";
 import { blockDecisionBody, decisionBody, tooLong, type AskFields } from "./frame";
 import { bodyBytes, type BodySize } from "./narrow";
-import { isCommand, str, targetsOf } from "./askTargets";
+import { isCommand, str, targetsOf, workingDir } from "./askTargets";
 import { namesSecretFile, staticEscalateReason } from "./static";
 import {
 	buildMachineContext,
@@ -472,6 +472,7 @@ async function judge(ctx: Ctx): Promise<Verdict> {
 		/* the model decides on the ask alone; the workspace is context, not a requirement */
 	}
 	const scope = str(request.metadata?.["scope"]);
+	const cwd = workingDir(request);
 	const fields: AskFields = {
 		class: ctx.cls,
 		...(scope ? { scope } : {}),
@@ -479,6 +480,7 @@ async function judge(ctx: Ctx): Promise<Verdict> {
 		title: request.title ?? "",
 		...(t.command ? { command: t.command } : {}),
 		...(t.path ? { path: t.path } : {}),
+		...(cwd ? { cwd } : {}),
 		sessionTitle: ctx.session.title ?? "",
 		workspace,
 		...(request.secretKey

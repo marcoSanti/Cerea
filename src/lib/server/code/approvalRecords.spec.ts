@@ -12,10 +12,12 @@ import { deleteSessionApprovals, recordApproval, sessionApprovals } from "./appr
 import { forgetEarlierSession } from "./reusedSessionId";
 import { deleteCodeSession } from "./deleteSession";
 import { replyPermission, type AskContext } from "./panel/approvals";
+import { printOf } from "#lib/server/review/approvals.ts";
 import type { MachineLink } from "./machines";
 
 const user = new ObjectId();
-const where = { userId: user, deviceId: "d1", sessionId: "s1", requestId: "p1" };
+const where = { userId: user, deviceId: "d1", sessionId: "s1", rootId: "s1", requestId: "p1" };
+const print = (command: string) => printOf(command) as NonNullable<ReturnType<typeof printOf>>;
 const rows = () => collections.codeApprovals.find({ userId: user }).toArray();
 
 beforeAll(async () => {
@@ -26,10 +28,13 @@ beforeEach(async () => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-function pending(over: { sessionId?: string; metadata?: Record<string, unknown> } = {}) {
+function pending(
+	over: { sessionId?: string; rootId?: string; metadata?: Record<string, unknown> } = {}
+) {
 	const sessionId = over.sessionId ?? "s1";
 	return {
 		sessionId,
+		...(over.rootId ? { rootId: over.rootId } : {}),
 		request: {
 			id: "p1",
 			sessionId,
@@ -38,7 +43,7 @@ function pending(over: { sessionId?: string; metadata?: Record<string, unknown> 
 			patterns: [],
 			always: [],
 			class: "command" as const,
-			metadata: { command: "make  deploy", ...over.metadata },
+			metadata: { command: "make  deploy v1.2.0", ...over.metadata },
 		},
 	} as unknown as PendingPermission;
 }
@@ -77,9 +82,43 @@ describe("an allowed command", () => {
 	it.each(["once", "always"] as const)("is recorded on %s", async (decision) => {
 		const c = context();
 		await answer(c.ctx, decision);
-		expect(await rows()).toMatchObject([
-			{ deviceId: "d1", sessionId: "s1", requestId: "p1", command: "make deploy", decision },
-		]);
+		const [row] = await rows();
+		expect(row).toMatchObject({
+			deviceId: "d1",
+			sessionId: "s1",
+			rootId: "s1",
+			requestId: "p1",
+			...print("make  deploy v1.2.0"),
+			decision,
+		});
+		expect(JSON.stringify(row)).not.toContain("deploy");
+	});
+
+	it("records the working directory with it", async () => {
+		const row = pending({ metadata: { workdir: "/w" } });
+		await answer(
+			context({ list: async () => ({ permissions: [row], questions: [] }) }).ctx,
+			"once"
+		);
+		expect((await rows())[0].exact).toBe(printOf("make  deploy v1.2.0", "/w")?.exact);
+	});
+
+	it.each([
+		["the machine's word", "top", undefined, "top"],
+		["the session the card was answered on", undefined, "kid", "s1"],
+	])("takes a sub-agent's root from %s", async (_n, rootId, child, expected) => {
+		const row = pending({ sessionId: child ?? "s1", ...(rootId ? { rootId } : {}) });
+		const c = context({ list: async () => ({ permissions: [row], questions: [] }) });
+		(c.ctx.link as unknown as { sessionGet: unknown }).sessionGet = async () => ({
+			session: { id: "kid", parentId: "s1" },
+		});
+		await replyPermission(c.ctx, {
+			sessionId: "s1",
+			...(child ? { childSessionId: child } : {}),
+			requestId: "p1",
+			decision: "once",
+		});
+		expect((await rows())[0].rootId).toBe(expected);
 	});
 
 	it("is not on reject, and the list is not read", async () => {
@@ -144,7 +183,7 @@ describe("an allowed command", () => {
 });
 
 describe("the records' life", () => {
-	const seed = () => recordApproval(where, "make", "once");
+	const seed = () => recordApproval(where, print("make"), "once");
 
 	it("has a unique index and a 90 day expiry", async () => {
 		const indexes = await collections.codeApprovals.indexes();
@@ -156,8 +195,10 @@ describe("the records' life", () => {
 
 	it("is read by session, and deleted with it", async () => {
 		await seed();
-		await recordApproval({ ...where, sessionId: "s2" }, "other", "once");
-		expect((await sessionApprovals(user, "d1", ["s1"])).map((r) => r.command)).toEqual(["make"]);
+		await recordApproval({ ...where, sessionId: "s2", rootId: "s2" }, print("other"), "once");
+		expect((await sessionApprovals(user, "d1", ["s1"])).map((r) => r.exact)).toEqual([
+			print("make").exact,
+		]);
 		await deleteSessionApprovals(user, "d1", "s1");
 		expect((await rows()).map((r) => r.sessionId)).toEqual(["s2"]);
 	});
@@ -170,6 +211,35 @@ describe("the records' life", () => {
 		await deleteCodeSession(link, { _id, userId: user, backends: [] }, "s1");
 		expect(await rows()).toEqual([]);
 	});
+
+	it.each([
+		["deleted", () => deleteSessionApprovals(user, "d1", "s1")],
+		["reused", () => forgetEarlierSession(user, "d1", "s1")],
+	])("a sub-agent's record goes when its root's id is %s", async (_n, drop) => {
+		await recordApproval({ ...where, sessionId: "kid", requestId: "p2" }, print("make"), "once");
+		await recordApproval({ ...where, sessionId: "s2", rootId: "s2" }, print("make"), "once");
+		await drop();
+		expect((await rows()).map((r) => r.sessionId)).toEqual(["s2"]);
+	});
+
+	it.each([["s1"], ["kid"]])(
+		"a write that lands after %s was deleted is undone",
+		async (deleted) => {
+			const real = collections.codeApprovals.updateOne.bind(collections.codeApprovals);
+			let release = () => {};
+			const gate = new Promise<void>((r) => (release = r));
+			let landed: Promise<unknown> = Promise.resolve();
+			vi.spyOn(collections.codeApprovals, "updateOne").mockImplementationOnce(
+				((...args: Parameters<typeof real>) => (landed = gate.then(() => real(...args)))) as never
+			);
+			await recordApproval({ ...where, sessionId: "kid" }, print("make"), "once", 10);
+			await deleteSessionApprovals(user, "d1", deleted);
+			release();
+			await landed;
+			await new Promise((r) => setTimeout(r, 100));
+			await vi.waitFor(async () => expect(await rows()).toEqual([]));
+		}
+	);
 
 	it("goes when a new session takes the id", async () => {
 		await seed();

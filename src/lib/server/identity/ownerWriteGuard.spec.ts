@@ -117,7 +117,11 @@ async function drive(userId: ObjectId) {
 	} as never);
 	await pairing.mintAppPairing(userId, "machine-0001");
 	await origins.recordPromptOrigin({ userId, deviceId, sessionId }, "m1", { origin: "typed" });
-	await approvals.recordApproval({ userId, deviceId, sessionId, requestId: "r1" }, "make", "once");
+	await approvals.recordApproval(
+		{ userId, deviceId, sessionId, rootId: sessionId, requestId: "r1" },
+		{ exact: "e", shape: "s", versions: [] },
+		"once"
+	);
 	await chatWake.rememberChat(userId, {
 		deviceId,
 		sessionId,

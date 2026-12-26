@@ -17,7 +17,7 @@ import {
 	refusePermission,
 	revokeTicket,
 } from "#lib/server/code/relay/tickets.ts";
-import { recordableCommand } from "#lib/server/review/approvals.ts";
+import { recordablePrint } from "#lib/server/review/approvals.ts";
 import { within } from "#lib/server/review/machineContext.ts";
 import { isAskHeld } from "#lib/server/review/wording.ts";
 import { parsePermissionRules, type PermissionsPendingResult } from "#lib/types/machineProtocol.ts";
@@ -66,10 +66,10 @@ export interface PermissionAnswer {
 }
 
 /**
- * The command of the pending ask about to be allowed, from the computer's own list (never the
- * client's body), to be remembered for the reviewer (ADR 0156). Bounded, and never fails.
+ * What to remember of the pending ask about to be allowed (ADR 0156), from the computer's own list
+ * (never the client's body). Bounded, and never fails.
  */
-async function commandToRecord(link: MachineLink, sessionId: string, requestId: string) {
+async function askToRecord(link: MachineLink, sessionId: string, requestId: string) {
 	try {
 		const pending = await within(
 			Promise.resolve().then(() => link.permissionsPending()),
@@ -78,7 +78,8 @@ async function commandToRecord(link: MachineLink, sessionId: string, requestId: 
 		const ask = pending?.permissions?.find(
 			(p) => p.sessionId === sessionId && p.request.id === requestId
 		);
-		return ask && recordableCommand(ask.request);
+		const print = ask && recordablePrint(ask.request);
+		return print && { print, rootId: ask.rootId };
 	} catch {
 		return undefined;
 	}
@@ -143,10 +144,10 @@ export async function replyPermission(
 			)) !== null;
 		if (minted) decision = "once";
 	}
-	const command =
+	const allowed =
 		decision === "reject" || minted || relayed
 			? undefined
-			: await commandToRecord(link, targetSessionId, requestId);
+			: await askToRecord(link, targetSessionId, requestId);
 	let replied;
 	try {
 		replied = await callOp(() =>
@@ -175,13 +176,20 @@ export async function replyPermission(
 		await revokeTicket(deviceId, requestId);
 	}
 	if (
-		command &&
+		allowed &&
 		decision !== "reject" &&
 		!(replied as { alreadyResolved?: boolean } | undefined)?.alreadyResolved
 	) {
 		await recordApproval(
-			{ userId: owner._id, deviceId, sessionId: targetSessionId, requestId },
-			command,
+			{
+				userId: owner._id,
+				deviceId,
+				sessionId: targetSessionId,
+				// Without the machine's word, the session the card was answered on.
+				rootId: allowed.rootId || parentSessionId,
+				requestId,
+			},
+			allowed.print,
 			decision
 		);
 	}

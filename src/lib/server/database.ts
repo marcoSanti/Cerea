@@ -408,7 +408,7 @@ export class Database {
 		// Which kind of sender wrote each prompt sent to a coding-agent session, by `clientMessageId`;
 		// never the text (ADR 0156, server/code/messageOrigins.ts).
 		const codeMessageOrigins = db.collection<CodeMessageOriginRow>("codeMessageOrigins");
-		// The commands a user allowed on a session's cards, for its reviewer (ADR 0156,
+		// Fingerprints of the commands a user allowed on a session's cards, for its reviewer (ADR 0156,
 		// server/code/approvalRecords.ts).
 		const codeApprovals = db.collection<CodeApprovalRow>("codeApprovals");
 		// Scheduled actions (`server/schedules/`): the timetable a person set, and
@@ -1495,6 +1495,9 @@ export class Database {
 		codeApprovals
 			.createIndex({ userId: 1, deviceId: 1, sessionId: 1, requestId: 1 }, { unique: true })
 			.catch((e) => logger.error(e, "Error creating index for codeApprovals"));
+		codeApprovals
+			.createIndex({ userId: 1, deviceId: 1, rootId: 1 })
+			.catch((e) => logger.error(e, "Error creating root index for codeApprovals"));
 		codeApprovals
 			.createIndex({ at: 1 }, { expireAfterSeconds: 90 * 24 * 60 * 60 })
 			.catch((e) => logger.error(e, "Error creating TTL index for codeApprovals"));

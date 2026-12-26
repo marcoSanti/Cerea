@@ -32,6 +32,8 @@ export interface AskFields {
 	title: string;
 	command?: string;
 	path?: string;
+	/** Where the shell tool was asked to run; absent when the ask does not say. */
+	cwd?: string;
 	sessionTitle: string;
 	workspace: string;
 	/** The machine's secret check (`secretKey`/`secretFile`, PROTOCOL.md §7): names, never a value. */
@@ -42,7 +44,7 @@ export interface AskFields {
 export const FIELD_MAX = 4000;
 
 export function tooLong(f: AskFields): boolean {
-	return [f.title, f.command, f.path, f.sessionTitle, f.workspace].some(
+	return [f.title, f.command, f.path, f.cwd, f.sessionTitle, f.workspace].some(
 		(v) => (v?.length ?? 0) > FIELD_MAX
 	);
 }
@@ -198,6 +200,7 @@ function actionFields(f: AskFields): Record<string, string> {
 	};
 	if (f.command) untrusted.command = scrub(f.command);
 	if (f.path) untrusted.path = scrub(f.path);
+	if (f.cwd) untrusted.cwd = scrub(f.cwd);
 	if (f.secret) Object.assign(untrusted, secretFields(f.secret));
 	return untrusted;
 }

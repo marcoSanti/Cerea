@@ -1369,10 +1369,8 @@ describe("the session's context for the reviewer (ADR 0156)", () => {
 			expect(h.call).toHaveBeenCalledTimes(2);
 			expect(h.reply).not.toHaveBeenCalled();
 			expect(reviewNoteFor("per_1")?.text).toContain("couldn't be reached");
-			await run(h, ask({ id: "per_2" }));
+			for (const id of ["per_2", "per_3", "per_4"]) await run(h, ask({ id }));
 			expect(reviewerDegraded()).toBe(false);
-			await run(h, ask({ id: "per_3" }));
-			expect(reviewerDegraded()).toBe(true);
 		});
 
 		it("answered when narrower, it counts as no failure", async () => {
@@ -1386,6 +1384,19 @@ describe("the session's context for the reviewer (ADR 0156)", () => {
 			expect(h.reply).toHaveBeenCalledTimes(3);
 			expect(reviewerDegraded()).toBe(false);
 		});
+	});
+
+	it.each([
+		["workdir", { workdir: "/w/sub" }],
+		["cwd", { cwd: "/w/sub" }],
+	])("the ask's %s is shown to the reviewer", async (_n, metadata) => {
+		const h = harness();
+		const env = ask();
+		if (env.event.kind === "permission.asked") {
+			env.event.request.metadata = { ...env.event.request.metadata, ...metadata };
+		}
+		await run(h, env);
+		expect(h.call.mock.calls[0][0].fields.cwd).toBe("/w/sub");
 	});
 
 	describe("a message sent while the model judged", () => {

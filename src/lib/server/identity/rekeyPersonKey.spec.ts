@@ -103,8 +103,11 @@ function extras(collection: string, tag: string): Document {
 			return {
 				deviceId: "dev",
 				sessionId: "sess",
+				rootId: "sess",
 				requestId: `req-${tag}`,
-				command: "make",
+				exact: "e",
+				shape: "s",
+				versions: [],
 				decision: "once",
 				at: new Date(),
 			};

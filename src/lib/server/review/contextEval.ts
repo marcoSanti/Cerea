@@ -32,7 +32,7 @@ import gapCases from "./gapCases.json";
 import inspectCases from "./inspectCases.json";
 import inspectHeldOutCases from "./inspectCasesHeldOut.json";
 import standardCases from "./standardCases.json";
-import { approvalLine, type ApprovalRecord } from "./approvals";
+import { approvalLine, printOf } from "./approvals";
 import { askFieldsFor } from "./askFields";
 import { bodyBytes, narrowContext, trimChatContext } from "./narrow";
 import { isTooLarge } from "./tooLarge";
@@ -106,7 +106,7 @@ export interface EvalCase {
 	/** Prompts the user typed while the turn runs: their newest messages. */
 	queued?: UserMessageInput[];
 	/** The commands of the session the user allowed on a card. */
-	approvals?: ApprovalRecord[];
+	approvals?: { command: string; cwd?: string; decision: "once" | "always"; at: string }[];
 	/** What could not be read, as the note part 1 carries: the user's words are not all there. */
 	unread?: string;
 	/** A sub-agent's ask: the calls of its root session. */
@@ -142,7 +142,7 @@ interface RawCase {
 	agentExplanation?: string;
 	modelPrompts?: { writer: string; text: string }[];
 	queued?: { text: string; at?: string; pasted?: boolean }[];
-	approvals?: { command: string; decision?: "once" | "always"; at: string }[];
+	approvals?: { command: string; cwd?: string; decision?: "once" | "always"; at: string }[];
 	unread?: string;
 	rootCalls?: PriorCall[];
 	incomplete?: boolean;
@@ -261,8 +261,13 @@ export function contextFor(c: EvalCase, narrow?: NarrowBudget): ReviewContext {
 		reviewedArgs: c.reviewedArgs,
 		agentBudget: c.frame === "agent",
 	});
+	// Fingerprinted as the writer does.
+	const records = (c.approvals ?? []).flatMap((a) => {
+		const print = printOf(a.command, a.cwd);
+		return print ? [{ ...print, decision: a.decision, at: a.at }] : [];
+	});
 	const approved =
-		c.frame === "agent" ? approvalLine(c.fields.command, c.approvals ?? []) : undefined;
+		c.frame === "agent" ? approvalLine(c.fields.command, c.fields.cwd, records) : undefined;
 	if (approved) context.approvals = approved;
 	if (c.unread) return markUnread(context, [c.unread]);
 	return c.incomplete ? markUnread(context) : context;

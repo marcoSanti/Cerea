@@ -67,6 +67,7 @@ import {
 } from "./context";
 import { capResult } from "./runHistory";
 import { approvalLine, type ApprovalRecord } from "./approvals";
+import { workingDir } from "./askTargets";
 import { narrowContext, type BodySize } from "./narrow";
 import { SCHEDULE_HEADER } from "#lib/server/schedules/runHeader.ts";
 
@@ -145,7 +146,7 @@ export interface ContextStore {
 		deviceId: string,
 		sessionId: string
 	): Promise<{ records: Map<string, RecordedOrigin>; more: boolean; created?: boolean }>;
-	/** The commands the user allowed on cards of these sessions. */
+	/** What the user allowed on cards of these sessions. */
 	approvals(userId: ObjectId, deviceId: string, sessionIds: string[]): Promise<ApprovalRecord[]>;
 	/** True when the user has sent something since `read`. */
 	newerUserWords(userId: ObjectId, read: BuildRead & { deviceId: string }): Promise<boolean>;
@@ -979,7 +980,7 @@ export async function buildMachineContext(
 		modelPrompts.unshift({ writer: "the delegating agent", text: brief.text });
 	}
 
-	const approvals = approvalLine(a.command, (await approved) ?? []);
+	const approvals = approvalLine(a.command, workingDir(a.request), (await approved) ?? []);
 	// What the reader should know part 1 does not hold.
 	const notes: string[] = [];
 	if (chat === undefined) notes.push("The chat's messages could not be read in time.");

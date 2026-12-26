@@ -19,6 +19,7 @@ import {
 	type RecordedOrigin,
 	USER_MESSAGES_KEPT,
 } from "./machineContext";
+import { printOf } from "./approvals";
 import { PASTED_PREFIX } from "./context";
 import { predicateInstructions } from "./frame";
 import {
@@ -201,6 +202,7 @@ function run(
 		parentId?: string | null;
 		backend?: string;
 		userId?: ObjectId;
+		request?: PermissionRequest;
 	} = {},
 	sessionId = "ses1"
 ) {
@@ -214,7 +216,7 @@ function run(
 		deviceId: "d1",
 		sessionId,
 		...(over.rootSessionId ? { rootSessionId: over.rootSessionId } : {}),
-		request,
+		request: over.request ?? request,
 		backend: over.backend ?? "opencode",
 		// A sub-agent's parent is the root unless a spec says otherwise.
 		parentId: over.parentId !== undefined ? over.parentId : (over.rootSessionId ?? null),
@@ -1795,8 +1797,8 @@ describe("a command that already ran, however long ago", () => {
 });
 
 describe("what the user allowed before", () => {
-	const allowed = (command: string) => ({
-		command,
+	const allowed = (command: string, cwd?: string) => ({
+		...(printOf(command, cwd) as NonNullable<ReturnType<typeof printOf>>),
 		decision: "once" as const,
 		at: new Date(Date.UTC(2026, 11, 25)),
 	});
@@ -1807,6 +1809,27 @@ describe("what the user allowed before", () => {
 		const ctx = await run(machine([userMsg("u1", "go")]), s, { command: "make v1.2.4" });
 		expect(ctx?.approvals).toContain("v1.2.3 is now v1.2.4");
 		expect(s.approvals).toHaveBeenCalledWith(user, expect.any(String), [expect.any(String)]);
+	});
+
+	it("is read under a sub-agent's own id and its root's", async () => {
+		const s = store();
+		s.approvals = vi.fn(async () => []);
+		const sub = { command: "make", rootSessionId: "root", parentId: "root" };
+		await run(machine([userMsg("u1", "go")]), s, sub, "kid");
+		expect(s.approvals).toHaveBeenCalledWith(user, expect.any(String), ["root", "kid"]);
+	});
+
+	it("is said only for the working directory it was allowed in", async () => {
+		const s = store();
+		s.approvals = async () => [allowed("make", "/a")];
+		const m = machine([userMsg("u1", "go")]);
+		const at = (workdir: string) =>
+			run(m, s, {
+				command: "make",
+				request: { ...request, metadata: { command: "make", workdir } },
+			});
+		expect((await at("/a"))?.approvals).toContain("this same command");
+		expect((await at("/b"))?.approvals).toBeUndefined();
 	});
 
 	it("is left out when the read fails or is late, and never changes requestsKnown", async () => {
