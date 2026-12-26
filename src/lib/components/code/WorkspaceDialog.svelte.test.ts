@@ -88,9 +88,14 @@ describe("WorkspaceDialog folder field", () => {
 	it("ends on an ordinary folder, as an older galopin marks none", async () => {
 		const { screen, field } = await mount();
 		await field.fill("/home/me/Documents/");
+		// The empty field's list offers the same folder: wait for the typed text's own.
+		await vi.waitFor(() =>
+			expect(api.suggestWorkspaceDirectories).toHaveBeenCalledWith("d1", "/home/me/Documents/")
+		);
+		const lookups = api.suggestWorkspaceDirectories.mock.calls.length;
 		await screen.getByRole("option", { name: "/home/me/Documents/X" }).click();
 		await expect.element(field).toHaveValue("/home/me/Documents/X");
-		expect(api.suggestWorkspaceDirectories).toHaveBeenCalledTimes(1);
+		expect(api.suggestWorkspaceDirectories).toHaveBeenCalledTimes(lookups);
 	});
 
 	it("is driven by the arrow keys and Enter, which does not send the form until a choice is made", async () => {
