@@ -3134,7 +3134,7 @@ describe("the user stops browser control while the card is open", () => {
 	});
 });
 
-// ----- fewer cards (ADR 0131, amended 2026-12-27) ------------------------------------------
+// ----- fewer cards (ADR 0131, amended) ------------------------------------------
 
 describe("an element that is not there", () => {
 	const answers = (text: string) => {
@@ -3185,6 +3185,16 @@ const EDITABLE =
 	'Object.defineProperty(HTMLElement.prototype, "isContentEditable", { configurable: true, get() { return !!this.closest("[contenteditable=true]"); } })';
 
 describe("clicks that do nothing by themselves", () => {
+	it("not inside a control across a shadow root", async () => {
+		const facts = factsOf(
+			'<div id="h" role="button" aria-label="Pay"></div>',
+			"#h >>> input",
+			FORMS,
+			false,
+			`document.getElementById("h").attachShadow({ mode: "open" }).innerHTML = '<input aria-label="Pay now">'`
+		);
+		expect(await cards(facts)).toHaveLength(1);
+	});
 	const tabs = '<div role="tablist"><button type="button" role="tab" id="x">Book</button></div>';
 	const counter = (minus: string, middle: string, plus: string) =>
 		`<div><button type="button" id="x" aria-label="${minus}">-</button>${middle}<button type="button" aria-label="${plus}">+</button></div>`;
@@ -3195,7 +3205,7 @@ describe("clicks that do nothing by themselves", () => {
 		],
 		[
 			"a post code field",
-			'<form method="post"><label for="x">Post code</label><input id="x"><button>Pay</button></form>',
+			'<form method="post"><input id="x" aria-label="Post code"><button>Pay</button></form>',
 		],
 		["a date field", '<input id="x" type="date" aria-label="Book from">'],
 		["a native list", '<select id="x" aria-label="Order"><option>1</option></select>'],
@@ -3239,12 +3249,42 @@ describe("clicks that do nothing by themselves", () => {
 			"a toolbar's Remove user",
 			'<div><h2>Users</h2><span>3</span><button type="button">Add user</button><button type="button" id="x">Remove user</button></div>',
 		],
-		["Remove with no number", counter("Remove user", "", "Add user")],
+		["Remove with no number", counter("Remove adult", "", "Add adult")],
 		[
 			"Remove among other buttons",
-			counter("Remove user", "<span>3</span><button>Save</button>", "Add user"),
+			counter("Remove adult", "<span>3</span><button>Save</button>", "Add user"),
 		],
-		["Remove another thing", counter("Remove card", "<span>3</span>", "Add user")],
+		["Remove another thing", counter("Remove child", "<span>3</span>", "Add adult")],
+		["a member", counter("Remove member", "<span>3</span>", "Add member")],
+		[
+			"a row with more than a number",
+			counter("Remove guest", "<span>7</span><span>Bob</span>", "Add guest"),
+		],
+		[
+			"a tab holding a button",
+			'<div role="tablist"><div role="tab" id="x"><button type="button">Delete account</button></div></div>',
+		],
+		[
+			"a tab holding a link",
+			'<div role="tablist"><li role="tab" id="x"><a href="/account/delete">Delete account</a></li></div>',
+		],
+		[
+			"an editor holding a button",
+			'<div id="x" contenteditable="true" role="textbox"><div contenteditable="false"><button type="button">Send invoice</button></div></div>',
+		],
+		[
+			"a list holding a button",
+			'<div id="x" role="combobox" aria-expanded="false" aria-haspopup="listbox" aria-label="Share with"><button>Delete Anna</button></div>',
+		],
+		[
+			"a read-only field wired as a button",
+			'<input id="x" readonly aria-label="Pay now" onclick="pay()">',
+		],
+		[
+			"an editable button",
+			'<button type="button" id="x" contenteditable="true" aria-label="Delete">x</button>',
+		],
+		["a field in an option", '<div role="option"><input id="x" aria-label="Delete"></div>'],
 	])("%s still asks", async (_label, html) => {
 		expect(await cards(factsOf(html, "#x", FORMS, false, EDITABLE))).toHaveLength(1);
 	});
@@ -3275,6 +3315,11 @@ describe("a key press goes by what has the focus", () => {
 	it("Enter takes a highlighted suggestion, judged by its own name", async () => {
 		expect((await press(list("New York"), "x")).asks).toHaveLength(0);
 		expect((await press(list("Delete project"), "x")).asks).toMatchObject([{ reason: "verb" }]);
+		const labelled = list("Delete <b>acme</b>").replace('id="o"', 'id="o" aria-label="acme"');
+		expect((await press(labelled, "x")).asks).toMatchObject([{ reason: "verb" }]);
+		expect((await press(list('<a href="https://other.test/">Partner</a>'), "x")).asks).toHaveLength(
+			1
+		);
 	});
 	it("Enter asks where it may send", async () => {
 		expect((await press(list("New York").replace('id="o"', ""), "x")).asks).toHaveLength(1);
@@ -3285,6 +3330,21 @@ describe("a key press goes by what has the focus", () => {
 		const amount = '<form method="post"><input id="x" type="number"><button>Go</button></form>';
 		expect((await press(amount, "x")).asks).toMatchObject([{ reason: "submit" }]);
 		expect((await press('<button id="x">Pay</button>', "x", "Space")).asks).toHaveLength(1);
+	});
+	it("Enter on a list that takes no typing asks: it may run the highlighted choice", async () => {
+		const html =
+			'<div id="x" tabindex="0" role="combobox" aria-haspopup="listbox" aria-expanded="true" aria-activedescendant="o" aria-label="Actions"></div><ul role="listbox"><li role="option" id="o">Delete project</li></ul>';
+		expect((await press(html, "x")).asks).toHaveLength(1);
+	});
+	it("Enter goes by the remembered focus when the page cannot say, and asks for a list", async () => {
+		const list = factsOf(
+			'<button type="button" id="x" role="combobox" aria-haspopup="dialog" aria-label="Choose card">x</button>',
+			"#x"
+		);
+		const { h } = taskHarness({ e1: list });
+		h.state.focus = "e1";
+		await h.judge("browser_press_key", { key: "Enter" });
+		expect(h.asks).toHaveLength(1);
 	});
 	it("Enter with nothing it can name focused still asks", async () => {
 		for (const [html, id] of [

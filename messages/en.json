@@ -1744,6 +1744,7 @@
 	"chat.approval.browse.title.dialog_unknown": "Accept the page's question on {site}",
 	"chat.approval.browse.title.script": "Run a script on {site}: {code}",
 	"chat.approval.browse.title.close_tab": "Close your tab {tab} ({site})",
+	"chat.approval.browse.title.close_a_tab": "Close one of your tabs",
 	"chat.approval.browse.from.chat": "this conversation",
 	"chat.approval.browse.from.computer": "your computer",
 	"chat.approval.browse.from.both": "this conversation and your computer",

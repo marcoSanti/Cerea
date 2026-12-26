@@ -285,12 +285,14 @@ const HELD_THINGS: ReadonlySet<string> = new Set([
 /**
  * Italian phrases built on a commit word that means something else in them: "Carica altri" loads
  * more, "Attiva/disattiva" toggles (what "Toggle" is in English, which does not ask), "Ordina per
- * prezzo" sorts. "Ordina per" alone is not enough: "Ordina per domani" places an order.
+ * prezzo" sorts. Kept narrow: "Carica altri 50 €" tops up, "Carica altri file" uploads, "Ordina per
+ * domani" places an order.
  */
+const TOGGLE = /\battiva\s*\/\s*disattiva\b/g;
 const HARMLESS_PHRASES = [
-	/\bcarica\s+(?:altr[oiae]|(?:di\s+)?piu|ancora)\b/g,
-	/\battiva\s*\/\s*disattiva\b/g,
-	/\bordina\s+per(?:\s*:|\s+(?:prezzo|rilevanza|data|nome|popolarita|valutazion[ei]|recensioni|novita|distanza|durata)\b)/g,
+	/\bcarica\s+(?:altr[oiae]|(?:di\s+)?piu|ancora)\b(?!.*(?:[\d€$£]|\b(?:euro|file|foto|video|document|allegat|immagin)))/g,
+	TOGGLE,
+	/\bordina\s+per\s*:?\s*(?:prezzo|rilevanza|data|nome|popolarita|valutazion[ei]|recensioni|novita|distanza|durata|consigliati)(?:\s+(?:de)?crescente)?(?=\s*(?:$|[/,;(]))/g,
 ];
 
 /** The name without the phrases above: any other commit word in it still counts. */
@@ -319,7 +321,8 @@ export function nameMeansSpending(name: string): boolean {
 export function nameMeansCommit(name: string): boolean {
 	const text = withoutHarmlessPhrases(name);
 	const words = wordsOf(text);
-	if (words.some((w) => CANCEL_WORDS.has(w)) && words.some((w) => HELD_THINGS.has(w))) return true;
+	const ends = words.some((w) => CANCEL_WORDS.has(w)) || normalizeName(name).search(TOGGLE) !== -1;
+	if (ends && words.some((w) => HELD_THINGS.has(w))) return true;
 	return words.some((word) => {
 		if (!COMMIT_WORDS.has(word)) return false;
 		return !(word === "sign" && NOT_A_SIGNATURE.test(text));
@@ -329,15 +332,32 @@ export function nameMeansCommit(name: string): boolean {
 const REMOVE_WORDS: ReadonlySet<string> = new Set(["remove", "rimuovi", "rimuovere"]);
 const ADD_WORDS: ReadonlySet<string> = new Set(["add", "aggiungi", "aggiungere"]);
 
+/** What a counter on a booking form counts. Not "user" or "card": removing one of those is real. */
+const COUNTED: ReadonlySet<string> = new Set(
+	(
+		"adult adults child children kid kids infant infants baby babies teen teens youth senior " +
+		"seniors student students passenger passengers traveller travellers traveler travelers guest " +
+		"guests room rooms night nights bag bags pet pets animal animals " +
+		"adulto adulti bambino bambini neonato neonati ragazzo ragazzi studente studenti passeggero " +
+		"passeggeri viaggiatore viaggiatori ospite ospiti camera camere notte notti bagaglio bagagli " +
+		"animale animali"
+	).split(" ")
+);
+
 /**
  * Whether two buttons with a number between them are the two halves of one counter: "Remove adult"
- * and "Add adult". The rest of the two names must be the same, and hold no commit word of its own.
+ * and "Add adult". The rest of the two names must be the same, start with something a booking counts, and hold no
+ * commit word of its own.
  */
 export function isCounterPair(minus: string, plus: string): boolean {
 	const [first, ...rest] = wordsOf(minus);
 	const [other, ...same] = wordsOf(plus);
 	if (!REMOVE_WORDS.has(first ?? "") || !ADD_WORDS.has(other ?? "")) return false;
-	return rest.length > 0 && rest.join(" ") === same.join(" ") && !nameMeansCommit(rest.join(" "));
+	return (
+		COUNTED.has(rest[0] ?? "") &&
+		rest.join(" ") === same.join(" ") &&
+		!nameMeansCommit(rest.join(" "))
+	);
 }
 
 export { sameSite, siteOf };
@@ -590,10 +610,7 @@ export function classifyAction(action: BrowserAction, ctx: ClassifyContext): Cla
 			// Enter or Space on anything that is not a place to type is a click on it: the verb,
 			// href, download and cross-site rules apply whatever its role.
 			const field = el.clickOnly === "field" || el.inputType === "number" || typing(el.role);
-			// A list to choose from that takes no typing (a custom dropdown) is opened or answered.
-			if (!field || el.clickOnly === "list") {
-				return classifyAction({ type: "click", ref: el.ref }, ctx);
-			}
+			if (!field) return classifyAction({ type: "click", ref: el.ref }, ctx);
 			// The page says a suggestion is highlighted: Enter takes it, like a click on it, and what
 			// it is called counts the same (a command palette's "Delete project").
 			if (kind === "enter" && el.picksOption && !el.form && !el.editable) {
@@ -727,14 +744,14 @@ const clip = (text: string, max: number) =>
  * and go on as if Cerea were speaking.
  */
 export function quoted(text: string, max: number): string {
-	return `"${unquoted(text, max).replace(/["\u201c-\u201f\u2033\u2036\uff02]/g, "'")}"`;
+	return `"${unquoted(text, max).replace(/["\u02ba\u201c-\u201f\u2033\u2036\u301d-\u301f\uff02]|''/g, "'")}"`;
 }
 
 /** The same with its own quotes left as they are: only for text that ends the sentence (a script). */
 export function unquoted(text: string, max: number): string {
 	const plain = sanitizeText(text)
 		// eslint-disable-next-line no-control-regex
-		.replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
+		.replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
 		.trim();
 	return clip(plain, max);
 }

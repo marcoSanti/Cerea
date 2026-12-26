@@ -1854,6 +1854,7 @@
 	"chat.approval.browse.title.dialog_unknown": "[Áććéþť ťȟé þáǧé'ś ǫúéśťíóń óń {site}]",
 	"chat.approval.browse.title.script": "[Ŕúń á śćŕíþť óń {site}: {code}]",
 	"chat.approval.browse.title.close_tab": "[Ćľóśé ýóúŕ ťáƀ {tab} ({site})]",
+	"chat.approval.browse.title.close_a_tab": "[Ćľóśé óńé óƒ ýóúŕ ťáƀś]",
 	"chat.approval.browse.from.chat": "[ťȟíś ćóńǚéŕśáťíóń]",
 	"chat.approval.browse.from.computer": "[ýóúŕ ćóḿþúťéŕ]",
 	"chat.approval.browse.from.both": "[ťȟíś ćóńǚéŕśáťíóń áńď ýóúŕ ćóḿþúťéŕ]",

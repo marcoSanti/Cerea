@@ -520,23 +520,37 @@ export const FACTS_FUNCTION = `(el) => {
   // A click that by itself only places the cursor, opens a list, turns to a tab or counts down.
   // Never inside something else that is clicked, and never the submit of a form.
   const parent = up(el);
-  const within = isElement(parent) ? closest(parent, 'a[href], button, [role=button], [role=link], [role=menuitem], [onclick]') : null;
+  const CLICKED = 'a[href], button, summary, [role=button], [role=link], [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=option], [role=switch], [onclick]';
+  let within = false;
+  let inTabs = false;
+  for (let n = parent; n && !within; n = up(n)) {
+    if (!isElement(n)) continue;
+    within = call(n, 'matches', CLICKED) || attrOf(n, 'role') === 'tab';
+    inTabs = inTabs || attrOf(n, 'role') === 'tablist';
+  }
+  // A click lands in the middle of the element: on whatever control is inside it.
+  const holds = (more) => !!call(el, 'querySelector', CLICKED + ', select, input:not([type=hidden])' + more);
   const role = String(attrOf(el, 'role') || '').trim().toLowerCase();
   const TYPED = ['text', 'search', 'email', 'url', 'tel', 'number', 'password', 'date', 'time', 'month', 'week', 'datetime-local'];
+  const custom = tag.includes('-');
+  const wired = attrOf(el, 'onclick') !== null;
   let clickOnly = '';
-  if (!within && !isSubmit && t === el) {
-    if (tag === 'textarea' || tag === 'select' || (tag === 'input' && TYPED.includes(type))) clickOnly = 'field';
-    else if (tag !== 'input' && !href && role === 'combobox' && !html(el, 'isContentEditable') && (attr('aria-haspopup') || attr('aria-expanded'))) clickOnly = 'list';
-    else if (!href && role === 'tab' && closest(parent, '[role=tablist]')) clickOnly = 'tab';
+  if (!within && !isSubmit && !custom && t === el) {
+    if (tag === 'select' || ((tag === 'textarea' || (tag === 'input' && TYPED.includes(type))) && !wired && !call(el, 'hasAttribute', 'readonly'))) clickOnly = 'field';
+    else if (tag !== 'input' && !href && role === 'combobox' && !html(el, 'isContentEditable') && (attr('aria-haspopup') || attr('aria-expanded')) && !holds('')) clickOnly = 'list';
+    else if (!href && role === 'tab' && inTabs && !holds(', textarea')) clickOnly = 'tab';
   }
-  if (!within && !clickOnly && kind(el) === 1 && html(el, 'isContentEditable') && (attrOf(el, 'contenteditable') !== null) && !attrOf(el, 'onclick')) clickOnly = 'field';
+  if (!within && !clickOnly && !custom && !wired && !['button', 'a', 'input'].includes(tag) && (role === '' || role === 'textbox' || role === 'combobox') && html(el, 'isContentEditable') && attrOf(el, 'contenteditable') !== null && !holds('')) clickOnly = 'field';
   // Enter takes the suggestion the field says is highlighted.
   const lit = tag === 'input' && attr('aria-expanded') === 'true' && attr('aria-activedescendant');
   const litNode = lit ? list(call(rootOf(t), 'querySelectorAll', '[role=option]')).find((n) => attrOf(n, 'id') === lit) : null;
+  // A suggestion that is or holds a link goes somewhere: not taken for a mere choice.
+  const litName = litNode && !call(litNode, 'matches', 'a, [download]') && !call(litNode, 'querySelector', 'a[href], button, [download]')
+    ? [attrOf(litNode, 'aria-label'), html(litNode, 'innerText'), attrOf(litNode, 'title')].filter(Boolean).join(' / ').slice(0, 500) : '';
   // The other half of a counter: "Remove adult", a number, "Add adult", and no other button.
   let counterPlus = '';
   if (!isSubmit && !href && (tag === 'button' || attr('role') === 'button')) {
-    for (let p = up(t), i = 0; isElement(p) && i < 4; p = up(p), i++) {
+    for (let p = up(t), i = 0; isElement(p) && i < 3; p = up(p), i++) {
       const buttons = list(call(p, 'querySelectorAll', 'button, input, select, textarea, a[href], [role=button], [role=link], [role=menuitem]'))
         .filter((n) => !(tagOf(n) === 'input' && ['number', 'text', 'tel', 'hidden'].includes(n.type)));
       if (buttons.length < 2) continue;
@@ -544,8 +558,11 @@ export const FACTS_FUNCTION = `(el) => {
       const all = list(call(p, 'querySelectorAll', '*'));
       const from = all.indexOf(t);
       const to = all.indexOf(buttons[1]);
-      const isNumber = (n) => /^[0-9]{1,2}$/.test(String(tagOf(n) === 'input' ? n.value : prop(n, 'childElementCount') ? '' : prop(n, 'textContent')).trim());
-      if (all.slice(from + 1, to).some((n) => !call(t, 'contains', n) && isNumber(n))) counterPlus = String(attrOf(buttons[1], 'aria-label') || attrOf(buttons[1], 'title') || html(buttons[1], 'innerText') || '').slice(0, 200);
+      // Between the two there is the number and nothing else.
+      const said = all.slice(from + 1, to)
+        .filter((n) => !call(t, 'contains', n) && !prop(n, 'childElementCount'))
+        .map((n) => String(tagOf(n) === 'input' ? n.value : prop(n, 'textContent')).trim()).filter(Boolean);
+      if (said.length === 1 && /^[0-9]{1,2}$/.test(said[0])) counterPlus = String(attrOf(buttons[1], 'aria-label') || attrOf(buttons[1], 'title') || html(buttons[1], 'innerText') || '').slice(0, 200);
       break;
     }
   }
@@ -597,7 +614,7 @@ export const FACTS_FUNCTION = `(el) => {
     label: String(attr('aria-label') || '').slice(0, 200),
     text: String(tag === 'input' ? (['submit', 'button', 'reset', 'image'].includes(type) ? t.value : '') : (tag === 'textarea' || tag === 'select') ? '' : html(t, 'innerText') || '').slice(0, 200),
     clickOnly,
-    picksOption: litNode ? String(attrOf(litNode, 'aria-label') || html(litNode, 'innerText') || '').slice(0, 200) : '',
+    picksOption: litName,
     counterPlus,
     // The words of the field's <label>, for a field the snapshot did not name.
     fieldLabel: native && native === t && native.labels ? list(native.labels).map((n) => html(n, 'innerText')).join(' ').slice(0, 200) : '',
@@ -627,7 +644,7 @@ const factsSchema = z
 		formFields: z.string().max(1000).optional(),
 		ownerName: z.string().max(500).optional(),
 		clickOnly: z.enum(["", "field", "list", "tab"]).optional(),
-		picksOption: z.string().max(200).optional(),
+		picksOption: z.string().max(500).optional(),
 		counterPlus: z.string().max(200).optional(),
 		fieldLabel: z.string().max(200).optional(),
 		actionHost: z.string().max(255).optional(),
@@ -1138,6 +1155,8 @@ async function planCall(
 				};
 			}
 			const element = acts ? await elementFor(state, deps, target) : cachedElement(state, target);
+			// Only remembered to have the focus: what the page says of the field's list is not used.
+			delete element.picksOption;
 			return elementActionJudged(state, deps, action, element, target, baseCtx);
 		}
 
@@ -1469,10 +1488,12 @@ function tabsJudged(
 					reason: "user-tab",
 					...(where ? { targetHost: where } : {}),
 				},
-				sentence: m["chat.approval.browse.title.close_tab"]({
-					tab: tab?.title || where ? quoted(tab?.title || where || "", 80) : "",
-					site: where ?? site,
-				}),
+				sentence: tab
+					? m["chat.approval.browse.title.close_tab"]({
+							tab: quoted(tab.title || where || tab.url, 80),
+							site: where ?? tab.url.slice(0, 80),
+						})
+					: m["chat.approval.browse.title.close_a_tab"](),
 				escape: true,
 				site: where ?? site,
 			};

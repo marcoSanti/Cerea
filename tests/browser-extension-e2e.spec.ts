@@ -372,7 +372,7 @@ test.describe("the browser extension with the built app", () => {
 		// Enter in that field: the gate reads what has the focus through the extension too.
 		await turn([{ name: "browser_press_key", args: { key: "Enter" } }], "I left it.");
 		await expect(card).toBeVisible({ timeout: 90_000 });
-		await expect(card).toContainText("Post code");
+		await expect(chat.getByText('Press Enter in "Post code" on 127.0.0.1').first()).toBeVisible();
 		await chat.getByRole("button", { name: "Deny" }).click();
 		await finished("I left it.");
 
