@@ -158,10 +158,12 @@ computer with a **system keyring** (macOS Keychain, or GNOME Keyring or KWallet 
 Linux). The desktop app does not offer these options, and most headless Linux
 machines have no keyring.
 
-1. Pair the computer, or pair it again. In **Pair a computer**, open **Advanced**,
-   choose **Mistral Vibe** as the coding engine, tick **Keep Vibe's own providers**
-   and **Allow free models**, and run the command it prints. If the computer is
-   already paired, this does the same:
+1. **Not paired yet:** in **Pair a computer**, open **Advanced**, choose **Mistral
+   Vibe** as the coding engine, tick **Keep Vibe's own providers** and **Allow free
+   models**, and run the command it prints.
+
+   **Already paired:** stop galopin first (Ctrl-C, or `galopin service uninstall`),
+   then run:
 
    ```sh
    galopin engine install vibe
@@ -175,30 +177,31 @@ machines have no keyring.
    ~/.local/bin/galopin-vibe/venv/bin/vibe --setup
    ```
 
-   Choose a browser sign-in. An API key works too, but Mistral's Free mode
-   includes no API usage. Do this at the computer itself: over SSH, Vibe may keep
-   the sign-in in a file, which galopin does not use. If you have your own Vibe,
-   signed in on this computer with the keyring, you can skip this step.
+   Choose **Launch browser**. Do this at the computer itself: over SSH, Vibe may
+   keep the sign-in in a file, which galopin does not use. If your own Vibe is
+   already signed in on this computer, through the keyring, you can skip this step.
 
-3. Restart galopin: stop `galopin run` and start it again, or restart its
-   [service](galopin.md#keeping-it-running).
-4. In the panel, start a **New session** on that computer and pick **Mistral
-   Large 4** or **Mistral Medium 3.5** in the model picker. Your gateway's model
-   stays the default.
+3. Start galopin again with `galopin run` or `galopin service install`, which also
+   restarts a service that is running. Give any options you had after `--` again.
+4. In the panel, click **Confirm this computer** if it is pending. Then start a
+   **New session** on it and pick **Mistral Large 4** or **Mistral Medium 3.5** in
+   the model picker. Your gateway's model stays the default.
 
 **What it uses.** Requests go from your computer straight to Mistral. They are
 billed to your Mistral account, and your gateway's quotas, usage reports and
 privacy rules do not apply to them. Sessions on your gateway's models work as
 before.
 
-Pro, Max and Team plans have two monthly allowances, one for Vibe and one for the
-API. Mistral counts third-party coding tools towards the
-[API allowance](https://docs.mistral.ai/admin/billing-usage/subscriptions#included-monthly-usage),
-and does not say which one applies when another program drives Vibe, as galopin
-does. To find out for your account, compare your usage in Mistral's admin panel
-before and after a session. If the session offers `/usage`, it shows how much of
-the Vibe allowance is used. When an allowance runs out, requests stop, or draw on
-your prepaid credits if you turned on pay-as-you-go.
+Pro, Max and Team plans have
+[two monthly allowances](https://docs.mistral.ai/admin/billing-usage/subscriptions#included-monthly-usage),
+one for Vibe and one for the API. Free mode has only the Vibe one. On Pro and Max,
+Vibe usage also has a weekly limit. Mistral says that Vibe usage counts towards
+the first, and third-party coding tools towards the second. It does not say which
+applies when another program drives Vibe, as galopin does. To find out for your
+account, compare your usage in Mistral's admin panel before and after a session.
+If the session offers `/usage`, it shows how much of the Vibe allowance is used.
+When an allowance runs out, requests stop, or draw on your prepaid credits if you
+turned on pay-as-you-go.
 
 **If it does not work:**
 
@@ -215,7 +218,11 @@ your prepaid credits if you turned on pay-as-you-go.
 - galopin does not pass on `MISTRAL_API_KEY` or `~/.vibe/.env`. A command the agent
   runs can still ask an unlocked keyring for your sign-in. On Ask, commands ask you
   first.
-- After you change or remove the sign-in, restart galopin.
+- An API key works too. In Free mode, use one made for the Vibe CLI: a key made in
+  Mistral's Studio needs pay-as-you-go there.
+- To change from your account to an API key, sign out first with
+  `~/.local/bin/galopin-vibe/venv/bin/vibe logout`: while both are in the keyring,
+  galopin's Vibe uses the account. After any change, restart galopin.
 - Vibe's web search, which spends on Mistral, is available only with both options.
 
 ## Claude Code with your own subscription

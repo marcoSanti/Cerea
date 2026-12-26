@@ -8,7 +8,6 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 ## Unreleased
 
 - **Coding sessions in Mistral Vibe run Vibe 3.2.9** (was 3.1.3). Vibe can now read a web page itself: it asks you for each site, and the page is read from the computer. A level of reasoning you choose stays with its session. If a model call breaks off for a moment, Vibe tries again instead of failing the turn. For users who added their own Mistral plan: Vibe now also looks for the account sign-in that current versions of Vibe save, not only an API key. Mistral no longer includes Medium 3.5 in its Free and Pro plans, so choose Large 4 on those. On a computer that runs Vibe, update galopin: the update brings the new Vibe. A command Vibe leaves running in the background still does not keep the session **Working**.
-- **Vibe on your own Mistral plan follows a new sign-in.** If you had used Vibe with a Mistral API key and later signed in with your Mistral account, coding sessions kept looking for the key. Restarting galopin now picks up the new sign-in. No action needed on update.
 
 ## v0.101.0 — 2026-12-26
 
