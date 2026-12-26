@@ -108,8 +108,8 @@ once (`stores/revealAsk.svelte.ts`); a user who scrolls or presses anything firs
 is one whose side panel shows that session already.
 
 - **Only the chat that started a session** carries its mark (`startedIn`). A session a chat only
-  sent a message to keeps its own row and gives that chat no mark; the chat is still picked up when
-  it ends.
+  sent a message to keeps its own row and gives that chat no mark; the chat is picked up once for
+  each message it sent.
 - **Which chat started a session** comes from `GET /api/v3/agents/conversations`, read to the last
   page: the caller's own links only, without deleted or archived chats. The link is written whenever coding agents are on;
   stopping a session keeps it (flagged `stopped`, which only stops the wake), deleting the session
