@@ -531,6 +531,8 @@ async function judge(ctx: Ctx): Promise<Verdict> {
 					...(rootSessionId ? { rootSessionId } : {}),
 					parentId: ctx.session.parentId,
 					backend: ctx.session.backend,
+					// What the user allowed counts only in the same workspace.
+					workspaceId: ctx.session.workspaceId,
 					request,
 					...(t.command ? { command: t.command } : {}),
 					...(isCommand(request) && !t.command ? { commandUnread: true } : {}),
@@ -590,8 +592,10 @@ async function judge(ctx: Ctx): Promise<Verdict> {
 			noteCallOk();
 			return esc(refusedNote(), "escalated");
 		}
-		// Too large is the request's fault, not the route's.
+		// Too large is the request's fault, not the route's: not a failure, and when it was a block's,
+		// the main call did answer.
 		if (result.kind !== "too-large") noteCallFailed();
+		else if (older.kind === "too-large") noteCallOk();
 		return {
 			kind: "escalate",
 			note: unavailableNote(),

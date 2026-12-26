@@ -261,13 +261,16 @@ export function contextFor(c: EvalCase, narrow?: NarrowBudget): ReviewContext {
 		reviewedArgs: c.reviewedArgs,
 		agentBudget: c.frame === "agent",
 	});
-	// Fingerprinted as the writer does.
+	// Fingerprinted as the writer does, every case in one workspace.
+	const workspaceId = "eval";
 	const records = (c.approvals ?? []).flatMap((a) => {
-		const print = printOf(a.command, a.cwd);
+		const print = printOf(a.command, { workspaceId, cwd: a.cwd });
 		return print ? [{ ...print, decision: a.decision, at: a.at }] : [];
 	});
 	const approved =
-		c.frame === "agent" ? approvalLine(c.fields.command, c.fields.cwd, records) : undefined;
+		c.frame === "agent"
+			? approvalLine(c.fields.command, { workspaceId, cwd: c.fields.cwd }, records)
+			: undefined;
 	if (approved) context.approvals = approved;
 	if (c.unread) return markUnread(context, [c.unread]);
 	return c.incomplete ? markUnread(context) : context;

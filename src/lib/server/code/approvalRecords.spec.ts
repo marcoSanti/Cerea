@@ -17,7 +17,8 @@ import type { MachineLink } from "./machines";
 
 const user = new ObjectId();
 const where = { userId: user, deviceId: "d1", sessionId: "s1", rootId: "s1", requestId: "p1" };
-const print = (command: string) => printOf(command) as NonNullable<ReturnType<typeof printOf>>;
+const print = (command: string) =>
+	printOf(command, { workspaceId: "w1" }) as NonNullable<ReturnType<typeof printOf>>;
 const rows = () => collections.codeApprovals.find({ userId: user }).toArray();
 
 beforeAll(async () => {
@@ -29,12 +30,18 @@ beforeEach(async () => {
 afterEach(() => vi.restoreAllMocks());
 
 function pending(
-	over: { sessionId?: string; rootId?: string; metadata?: Record<string, unknown> } = {}
+	over: {
+		sessionId?: string;
+		rootId?: string;
+		workspaceId?: string;
+		metadata?: Record<string, unknown>;
+	} = {}
 ) {
 	const sessionId = over.sessionId ?? "s1";
 	return {
 		sessionId,
-		...(over.rootId ? { rootId: over.rootId } : {}),
+		workspaceId: over.workspaceId ?? "w1",
+		...(over.rootId !== undefined ? { rootId: over.rootId } : {}),
 		request: {
 			id: "p1",
 			sessionId,
@@ -100,14 +107,26 @@ describe("an allowed command", () => {
 			context({ list: async () => ({ permissions: [row], questions: [] }) }).ctx,
 			"once"
 		);
-		expect((await rows())[0].exact).toBe(printOf("make  deploy v1.2.0", "/w")?.exact);
+		expect((await rows())[0].exact).toBe(
+			printOf("make  deploy v1.2.0", { workspaceId: "w1", cwd: "/w" })?.exact
+		);
+	});
+
+	it("is not without the workspace of the asking session", async () => {
+		const row = pending({ workspaceId: "" });
+		const c = context({ list: async () => ({ permissions: [row], questions: [] }) });
+		await answer(c.ctx, "once");
+		expect(c.reply).toHaveBeenCalled();
+		expect(await rows()).toEqual([]);
 	});
 
 	it.each([
 		["the machine's word", "top", undefined, "top"],
 		["the session the card was answered on", undefined, "kid", "s1"],
+		["the card's session when the machine names the asking one", "kid", "kid", "s1"],
+		["the card's session when the machine's is empty", "", "kid", "s1"],
 	])("takes a sub-agent's root from %s", async (_n, rootId, child, expected) => {
-		const row = pending({ sessionId: child ?? "s1", ...(rootId ? { rootId } : {}) });
+		const row = pending({ sessionId: child ?? "s1", ...(rootId !== undefined ? { rootId } : {}) });
 		const c = context({ list: async () => ({ permissions: [row], questions: [] }) });
 		(c.ctx.link as unknown as { sessionGet: unknown }).sessionGet = async () => ({
 			session: { id: "kid", parentId: "s1" },

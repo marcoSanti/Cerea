@@ -221,6 +221,7 @@ function run(
 		// A sub-agent's parent is the root unless a spec says otherwise.
 		parentId: over.parentId !== undefined ? over.parentId : (over.rootSessionId ?? null),
 		command: over.command ?? "npm test",
+		workspaceId: "w1",
 		link: m.link,
 		deps,
 	});
@@ -1798,7 +1799,7 @@ describe("a command that already ran, however long ago", () => {
 
 describe("what the user allowed before", () => {
 	const allowed = (command: string, cwd?: string) => ({
-		...(printOf(command, cwd) as NonNullable<ReturnType<typeof printOf>>),
+		...(printOf(command, { workspaceId: "w1", cwd }) as NonNullable<ReturnType<typeof printOf>>),
 		decision: "once" as const,
 		at: new Date(Date.UTC(2026, 11, 25)),
 	});

@@ -829,6 +829,8 @@ export interface MachineContextArgs {
 	sessionId: string;
 	/** The top-level ancestor, when it is another session than `sessionId`: the user's words are its. */
 	rootSessionId?: string;
+	/** The reviewed session's workspace, as the machine names it. */
+	workspaceId?: string;
 	/** The asking session's parent; `null` or absent when it has none or it is not known. */
 	parentId?: string | null;
 	/** The session's engine; absent when not known. */
@@ -980,7 +982,11 @@ export async function buildMachineContext(
 		modelPrompts.unshift({ writer: "the delegating agent", text: brief.text });
 	}
 
-	const approvals = approvalLine(a.command, workingDir(a.request), (await approved) ?? []);
+	const approvals = approvalLine(
+		a.command,
+		{ workspaceId: a.workspaceId, cwd: workingDir(a.request) },
+		(await approved) ?? []
+	);
 	// What the reader should know part 1 does not hold.
 	const notes: string[] = [];
 	if (chat === undefined) notes.push("The chat's messages could not be read in time.");

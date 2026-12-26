@@ -78,7 +78,7 @@ async function askToRecord(link: MachineLink, sessionId: string, requestId: stri
 		const ask = pending?.permissions?.find(
 			(p) => p.sessionId === sessionId && p.request.id === requestId
 		);
-		const print = ask && recordablePrint(ask.request);
+		const print = ask && recordablePrint(ask.request, ask.workspaceId);
 		return print && { print, rootId: ask.rootId };
 	} catch {
 		return undefined;
@@ -185,8 +185,9 @@ export async function replyPermission(
 				userId: owner._id,
 				deviceId,
 				sessionId: targetSessionId,
-				// Without the machine's word, the session the card was answered on.
-				rootId: allowed.rootId || parentSessionId,
+				// Without the machine's word for another session, the one the card was answered on.
+				rootId:
+					allowed.rootId && allowed.rootId !== targetSessionId ? allowed.rootId : parentSessionId,
 				requestId,
 			},
 			allowed.print,

@@ -15,7 +15,7 @@ export interface CodeApprovalRow {
 	/** The top-level session above it; `sessionId` itself when there is none. */
 	rootId: string;
 	requestId: string;
-	/** sha256 of the command and its working directory (`review/approvals.ts`). */
+	/** sha256 of the command, its working directory and workspace (`review/approvals.ts`). */
 	exact: string;
 	/** The same with the versions taken out. */
 	shape: string;

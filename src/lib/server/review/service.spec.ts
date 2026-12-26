@@ -9,6 +9,7 @@ import { gateway, GatewayCallFailed } from "#lib/server/gatewayServer.ts";
 import { _resetReviewState, reviewPermissionAsk, type ReviewDeps } from "./service";
 import { blockDecisionBody, decisionBody } from "./frame";
 import { holdAsk, isAskHeld, reviewNoteFor } from "./wording";
+import { printOf } from "./approvals";
 import { reviewerDegraded } from "./health";
 import { _resetMachineContextCache, type ContextStore } from "./machineContext";
 
@@ -1260,6 +1261,22 @@ describe("the session's context for the reviewer (ADR 0156)", () => {
 			expect(reviewerDegraded()).toBe(false);
 		});
 
+		it("a refused block leaves the main call's answer counted as a success", async () => {
+			const h = harness();
+			longSession(h);
+			const down = async () => ({ ok: false as const, kind: "unreachable" as const, detail: "x" });
+			const up = h.state.result;
+			h.state.result = down;
+			for (const id of ["per_1", "per_2"]) await run(h, ask({ id }));
+			h.state.result = up;
+			h.callOlder.mockImplementation(async () => ({ ok: false, kind: "too-large", detail: "x" }));
+			await run(h, ask({ id: "per_3" }));
+			expect(h.callOlder).toHaveBeenCalled();
+			h.state.result = down;
+			for (const id of ["per_4", "per_5"]) await run(h, ask({ id }));
+			expect(reviewerDegraded()).toBe(false);
+		});
+
 		it("newer words are looked for when the blocks were checked but requests do not count", async () => {
 			const h = harness();
 			const c = longSession(h);
@@ -1384,6 +1401,37 @@ describe("the session's context for the reviewer (ADR 0156)", () => {
 			expect(h.reply).toHaveBeenCalledTimes(3);
 			expect(reviewerDegraded()).toBe(false);
 		});
+	});
+
+	it("a too-large main call is neither a failure nor a success", async () => {
+		const h = harness();
+		const answers = (kind: "unreachable" | "too-large") => async () => ({
+			ok: false as const,
+			kind,
+			detail: "x",
+		});
+		h.state.result = answers("unreachable");
+		for (const id of ["per_1", "per_2"]) await run(h, ask({ id }));
+		h.state.result = answers("too-large");
+		await run(h, ask({ id: "per_3" }));
+		expect(reviewerDegraded()).toBe(false);
+		h.state.result = answers("unreachable");
+		await run(h, ask({ id: "per_4" }));
+		expect(reviewerDegraded()).toBe(true);
+	});
+
+	it.each([
+		["w1", true],
+		["another", false],
+	])("what was allowed in workspace %s is said: %s", async (workspaceId, told) => {
+		const h = harness();
+		const c = withContext(h);
+		const print = printOf("npm test", { workspaceId });
+		c.store.approvals = vi.fn(async () => [
+			{ ...(print as NonNullable<typeof print>), decision: "once" as const, at: new Date() },
+		]);
+		await run(h);
+		expect(!!h.call.mock.calls[0][0].context.approvals).toBe(told);
 	});
 
 	it.each([
