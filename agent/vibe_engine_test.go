@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -331,6 +332,26 @@ func TestVibeReasoningModelsGetAnEffortsRecordNotConfigLevels(t *testing.T) {
 	}
 	if len(readVibeEfforts(t.TempDir())) != 0 {
 		t.Error("an absent record reads as efforts")
+	}
+}
+
+// The record holds each model's declared levels, limited to what Vibe's thinking
+// option has; a model left with none is not recorded.
+func TestVibeEffortsRecordFollowsDeclaredLevels(t *testing.T) {
+	reasoning := []string{"reasoning"}
+	dir := t.TempDir()
+	if err := writeVibeEngineConfig(dir, &credentials{ShimPort: 1, ShimSecret: "s"}, []gatewayModel{
+		{ID: "nano", SupportedFeatures: reasoning, ReasoningEfforts: []string{"max", "low", "high"}},
+		{ID: "wide", SupportedFeatures: reasoning, ReasoningEfforts: []string{"minimal", "medium", "xhigh"}},
+		{ID: "none-left", SupportedFeatures: reasoning, ReasoningEfforts: []string{"minimal", "xhigh"}},
+		{ID: "off-only", SupportedFeatures: reasoning, ReasoningEfforts: []string{"off"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got := readVibeEfforts(dir)
+	want := map[string][]string{"nano": {"low", "high", "max"}, "wide": {"medium"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("efforts record = %v, want %v", got, want)
 	}
 }
 

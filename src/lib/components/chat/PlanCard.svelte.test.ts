@@ -30,6 +30,22 @@ const stepLi = (el: HTMLElement, status: PlanStep["status"]) =>
 	el.querySelector<HTMLLIElement>(`li[data-status="${status}"]`);
 
 describe("the plan card", () => {
+	it("draws inline code in the goal, the steps and the note, and nothing else", async () => {
+		const { baseElement } = await mount(
+			plan({
+				goal: "Fix `a < b` in `src/x.ts`, **not** <b>this</b> or a lone ` tick",
+				explanation: "Now `npm test`",
+				steps: [{ step: "Run `npm ci`", status: "pending" }],
+			})
+		);
+		const codes = [...baseElement.querySelectorAll("code")].map((c) => c.textContent);
+		expect(codes.sort()).toEqual(["a < b", "npm ci", "npm test", "src/x.ts"]);
+		expect(baseElement.querySelector("p")?.textContent).toBe(
+			"Fix a < b in src/x.ts, **not** <b>this</b> or a lone ` tick"
+		);
+		expect(baseElement.querySelector("p b, p strong")).toBeNull();
+	});
+
 	it("renders the goal, every step, and the progress fraction", async () => {
 		const { baseElement } = await mount();
 		expect(baseElement.textContent).toContain("Ship the plan card end to end");

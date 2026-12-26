@@ -127,7 +127,7 @@ func (b *Backend) agentRuleset(ctx context.Context, dir, agent string) ([]permru
 	}
 	b.perm.agentMu.Unlock()
 
-	entries, err := b.agentEntries(ctx, dir)
+	entries, complete, err := b.agentEntries(ctx, dir)
 	if err != nil {
 		return nil, err
 	}
@@ -135,12 +135,14 @@ func (b *Backend) agentRuleset(ctx context.Context, dir, agent string) ([]permru
 	for _, a := range entries {
 		all[getStr(a, "id", "name")] = rulesFromV2(getSlice(a, "permissions"))
 	}
-	b.perm.agentMu.Lock()
-	if b.perm.agentCache == nil {
-		b.perm.agentCache = map[string]agentRulesEntry{}
+	if complete { // a list read while the folder was still opening is not kept
+		b.perm.agentMu.Lock()
+		if b.perm.agentCache == nil {
+			b.perm.agentCache = map[string]agentRulesEntry{}
+		}
+		b.perm.agentCache[dir] = agentRulesEntry{at: time.Now(), rules: all}
+		b.perm.agentMu.Unlock()
 	}
-	b.perm.agentCache[dir] = agentRulesEntry{at: time.Now(), rules: all}
-	b.perm.agentMu.Unlock()
 	rules, found := all[agent]
 	if !found {
 		return nil, fmt.Errorf("opencode has no agent %q in %s", agent, dir)

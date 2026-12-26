@@ -72,6 +72,12 @@ func newVibeRigPolicy(t *testing.T, pol policy.Policy) *vibeRig {
 // pol keeps the engine's own providers.
 func newVibeRigWith(t *testing.T, pol policy.Policy, mistral bool) *vibeRig {
 	t.Helper()
+	return newVibeRigEfforts(t, pol, mistral, nil)
+}
+
+// newVibeRigEfforts is newVibeRigWith whose gateway model declares these thinking levels.
+func newVibeRigEfforts(t *testing.T, pol policy.Policy, mistral bool, declared []string) *vibeRig {
+	t.Helper()
 	vibeITBin(t)
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -102,7 +108,7 @@ func newVibeRigWith(t *testing.T, pol policy.Policy, mistral bool) *vibeRig {
 	srv := &httptest.Server{Listener: ln, Config: &http.Server{Handler: http.HandlerFunc(proxy.requireLocalAuth(proxy.handler))}}
 	srv.Start()
 	t.Cleanup(srv.Close)
-	if err := writeVibeEngineConfigWith(vibeHomeFor(credsPath), creds, []gatewayModel{{ID: "mock-model", ContextWindow: 32000, SupportedFeatures: []string{"reasoning"}}}, mistral, pol.AllowFreeModels); err != nil {
+	if err := writeVibeEngineConfigWith(vibeHomeFor(credsPath), creds, []gatewayModel{{ID: "mock-model", ContextWindow: 32000, SupportedFeatures: []string{"reasoning"}, ReasoningEfforts: declared}}, mistral, pol.AllowFreeModels); err != nil {
 		t.Fatal(err)
 	}
 	r := &vibeRig{t: t, pol: pol, proxy: proxy, work: t.TempDir(), home: vibeHomeFor(credsPath), credsPath: credsPath, creds: creds, stateDir: stateDir, mockURL: mock.URL}
@@ -731,6 +737,51 @@ func TestVibeEngineEfforts(t *testing.T) {
 	}
 	if _, err := setter.SetEffort(ctx, r.work, sess.ID, "extreme"); err == nil {
 		t.Fatal("an unoffered level was accepted")
+	}
+}
+
+// A model declaring its levels offers exactly those, "max" reaches the wire, and a
+// level it lacks is refused.
+func TestVibeEngineDeclaredEfforts(t *testing.T) {
+	r := newVibeRigEfforts(t, policy.Default(), false, []string{"low", "high", "max"})
+	ctx := context.Background()
+	setter := r.b.(backend.EffortSetter)
+	r.scenario(mockllm.Scenario{Content: []string{"ok"}, FinishReason: "stop"})
+	sess, err := r.b.CreateSession(ctx, r.work, backend.CreateSessionOptions{Title: "declared"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	models, err := r.b.Models(ctx, r.work)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var offered []string
+	for _, m := range models {
+		if m.ID == "mock-model" {
+			offered = m.Efforts
+		}
+	}
+	if strings.Join(offered, ",") != "low,high,max" {
+		t.Fatalf("Cerea is offered %v", offered)
+	}
+	if _, err := setter.SetEffort(ctx, r.work, sess.ID, "medium"); err == nil {
+		t.Fatal("a level the model lacks was accepted")
+	}
+	for _, level := range []string{"low", "high", "max"} {
+		if _, err := setter.SetEffort(ctx, r.work, sess.ID, level); err != nil {
+			t.Fatal(err)
+		}
+		probe := "effort-probe " + level
+		r.turn(sess.ID, probe, backend.DecisionOnce)
+		got, found := "", false
+		for _, q := range r.requestLog() {
+			if slices.Contains(q.Prompts, probe) {
+				got, found = q.Headers["x-body-reasoning-effort"], true
+			}
+		}
+		if !found || got != level {
+			t.Fatalf("reasoning_effort = %q (request seen: %v), want %s", got, found, level)
+		}
 	}
 }
 

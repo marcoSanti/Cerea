@@ -243,11 +243,12 @@ func manifestEngineIDs() []string {
 
 // engineModel is one gateway model as a template sees it.
 type engineModel struct {
-	ID        string
-	Display   string
-	Context   int
-	Images    bool
-	Reasoning bool
+	ID      string
+	Display string
+	Context int
+	Images  bool
+	// Efforts are the thinking levels the model offers (effortLevels).
+	Efforts []string
 }
 
 // engineModels turns the gateway catalogue into the engine's models: chat models only,
@@ -271,7 +272,7 @@ func (m *engineManifest) engineModels(models []gatewayModel) []engineModel {
 				images = true
 			}
 		}
-		out = append(out, engineModel{ID: g.ID, Display: g.DisplayName, Context: ctx, Images: images, Reasoning: hasFeature(g.SupportedFeatures, "reasoning")})
+		out = append(out, engineModel{ID: g.ID, Display: g.DisplayName, Context: ctx, Images: images, Efforts: effortLevels(g)})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out
