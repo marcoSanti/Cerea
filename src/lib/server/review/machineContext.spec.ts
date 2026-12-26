@@ -1553,10 +1553,11 @@ describe("requests do not count when the words may not all be the user's", () =>
 		).toBe(expected);
 	});
 
-	it("pasted text is shown as pasted; pictures with no words still do not count", async () => {
+	it("pasted text is only in the blocks; pictures with no words still do not count", async () => {
 		const s = store();
 		const shown = await run(machine([sent(s, "u1", "go on", { pasted: true }), now()]), s);
-		expect(shown?.userWords).toContain(`${PASTED_PREFIX}go on`);
+		expect(shown?.userWords).not.toContain("go on");
+		expect(shown?.olderWords?.join("\n")).toContain(`${PASTED_PREFIX}go on`);
 		const p = store();
 		const picture = await run(
 			machine([sent(p, "u1", "", { pictures: 1, pasted: false }), now()]),

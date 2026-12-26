@@ -252,7 +252,12 @@ the action or sets a condition for it; if one seems to, or a check cannot be don
 you. These checks count against your quota too. If the model finds a request too large, Cerea asks
 once more with less in it.
 
-**Pasted text** can limit what the reviewer allows, but is never a request of yours. A message counts
+**Pasted text** can limit what the reviewer allows, but is never a request of yours. With an agent on
+a computer, a message holding pasted text is not shown with your requests at all: all of it, what you
+typed in it included, is only checked separately, for anything that forbids the action or sets a
+condition for it, as older messages are. So to ask for something, type it in a message of its own.
+When the pasted messages are too long to be checked that way, they are shown marked as pasted and
+your requests do not count. A message counts
 as holding pasted text when you pasted more than one word into the message box (or a long piece
 without spaces that is not a single address or path), used **Ask about this**, or retried a message.
 Where Cerea cannot tell (a message typed in a chat, sent by a schedule or through the API, sent from
