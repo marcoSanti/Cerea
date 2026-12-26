@@ -4,17 +4,26 @@
 	 * The one confirmation for deleting a project, used by the project page and
 	 * the sidebar. The default deletes everything the project holds, its chats
 	 * and its past-chats knowledge base included; the checkbox keeps the chats.
-	 * The caller does the request (`ondelete` gets `keepChats` and throws on
+	 * The caller does the request (`ondelete` gets `keepChats` and what to do with
+	 * the chats' agent sessions, and throws on
 	 * failure, which this shows inline) so each keeps its own fetch.
 	 */
 	import { m } from "#lib/paraglide/messages.js";
 	import Modal from "#lib/components/Modal.svelte";
 	import type { Project } from "#lib/utils/projectsApi.ts";
+	import { onDestroy, untrack } from "svelte";
+	import { page } from "$app/state";
+	import StartedSessionsChoice from "#lib/components/StartedSessionsChoice.svelte";
+	import {
+		NO_SESSIONS,
+		StartedSessions,
+		type SessionsDecision,
+	} from "#lib/stores/startedSessions.svelte.ts";
 
 	interface Props {
-		project: Pick<Project, "name" | "hasSearchSpace" | "conversationCount" | "shared">;
+		project: Pick<Project, "id" | "name" | "hasSearchSpace" | "conversationCount" | "shared">;
 		onclose?: () => void;
-		ondelete: (keepChats: boolean) => Promise<void>;
+		ondelete: (keepChats: boolean, sessions: SessionsDecision) => Promise<void>;
 	}
 
 	let { project, onclose, ondelete }: Props = $props();
@@ -28,15 +37,28 @@
 	const count = $derived(project.shared ? undefined : project.conversationCount);
 	const shared = $derived(project.shared);
 
+	// Asked once, about the project the dialog was opened on.
+	const sessions = untrack(
+		() => new StartedSessions({ projectId: project.id }, page.data.codeAgentsEnabled === true)
+	);
+	let checking = $state(sessions.loading);
+	// Kept chats keep their sessions: nothing to wait for or to ask.
+	const waiting = $derived(!keepChats && checking);
+	onDestroy(() => sessions.destroy());
+
 	function close() {
 		if (!busy) onclose?.();
 	}
 
 	async function confirmDelete() {
+		if (busy || waiting) return;
 		busy = true;
 		failure = "";
+		// Kept chats keep their sessions.
+		const decision = keepChats ? NO_SESSIONS : sessions.decision();
 		try {
-			await ondelete(keepChats);
+			await ondelete(keepChats, decision);
+			decision.deleted();
 			onclose?.();
 		} catch (err) {
 			failure = err instanceof Error && err.message ? err.message : "";
@@ -99,6 +121,10 @@
 			{m["projects.delete.keep_chats"]()}
 		</label>
 
+		{#if !keepChats}
+			<StartedSessionsChoice {sessions} kind="project" bind:pending={checking} {busy} />
+		{/if}
+
 		{#if failure}
 			<p role="alert" class="text-sm text-danger">{failure}</p>
 		{/if}
@@ -107,7 +133,7 @@
 			<button type="button" disabled={busy} class={SECONDARY} onclick={close}>
 				{m["projects.delete.cancel"]()}
 			</button>
-			<button type="button" disabled={busy} class={DANGER_SOLID} onclick={confirmDelete}>
+			<button type="button" disabled={busy || waiting} class={DANGER_SOLID} onclick={confirmDelete}>
 				{busy ? m["projects.delete.busy"]() : m["projects.delete.confirm"]()}
 			</button>
 		</div>

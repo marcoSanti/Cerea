@@ -103,6 +103,8 @@ const MUTABLE_COLLECTIONS = [
 	"users",
 	"codeDevices",
 	"codeAudit",
+	"agentSessionChats",
+	"agentSessionRemovals",
 	"codeRelayTickets",
 	"codeRelayLedger",
 	"codeRelayEvents",

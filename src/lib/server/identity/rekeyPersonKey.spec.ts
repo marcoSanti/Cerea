@@ -87,6 +87,7 @@ function extras(collection: string, tag: string): Document {
 		case "mcpTokens":
 			return { connectorId: new ObjectId(), sealed: `sealed-${tag}` };
 		case "agentSessionChats":
+		case "agentSessionRemovals":
 		case "codeSessionConnectors":
 			return { deviceId: "dev", sessionId: `sess-${tag}`, conversationId: new ObjectId() };
 		case "codeReviewMarks":
@@ -564,6 +565,7 @@ describe("a collision on a unique index is a merge, by the collection's own rule
 			shared: () => ({ connectorId: new ObjectId("6a0000000000000000000001") }),
 		},
 		{ id: "agentSessionChats:userId", shared: () => ({ deviceId: "dev", sessionId: "same" }) },
+		{ id: "agentSessionRemovals:userId", shared: () => ({ deviceId: "dev", sessionId: "same" }) },
 		{ id: "codeSessionConnectors:userId", shared: () => ({ deviceId: "dev", sessionId: "same" }) },
 		{
 			id: "codeReviewMarks:userId",

@@ -8,6 +8,8 @@ import { ObjectId } from "mongodb";
 import { z } from "zod";
 import { collections } from "#lib/server/database.ts";
 import { codeAgentsAccessFor, codeAgentsEnabled } from "#lib/server/codeEnabled.ts";
+import { adoptStartedSessions } from "#lib/server/code/ownedSessions.ts";
+import { withoutQueued } from "#lib/server/code/sessionRemovals.ts";
 import { deleteCodeSession, isDeleteUnconfirmed } from "#lib/server/code/deleteSession.ts";
 import {
 	isListingIncomplete,
@@ -19,6 +21,7 @@ import { logger } from "#lib/server/logger.ts";
 import { createdAt } from "#lib/server/code/startingChat.ts";
 import { recordCodeAuditRow } from "#lib/server/code/audit.ts";
 import { isMachineOnline, MachineLink } from "#lib/server/code/machines.ts";
+import { PROMPT_MAY_HAVE_RUN, promptRows } from "#lib/server/code/promptAudit.ts";
 import { allowsModel, isGatewayModel } from "#lib/server/code/modelPolicy.ts";
 import { findOfferedModel } from "#lib/utils/activeModel.ts";
 import { stopPassTiming } from "#lib/server/code/stopAgentWork.ts";
@@ -387,6 +390,7 @@ async function listSessions(userId: ObjectId): Promise<ToolOutcome> {
 					link.workspaceList(),
 					link.sessionList(),
 				]);
+				const shown = await withoutQueued(id, sessions);
 				return {
 					id,
 					name: device.name,
@@ -397,7 +401,7 @@ async function listSessions(userId: ObjectId): Promise<ToolOutcome> {
 								note: "Some sessions could not be listed: one missing here is not known to be gone.",
 							}
 						: {}),
-					sessions: sessions
+					sessions: shown
 						.filter((s) => !s.parentId)
 						.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
 						.slice(0, MAX_LISTED_SESSIONS)
@@ -862,8 +866,6 @@ async function readSession(userId: ObjectId, args: Record<string, unknown>): Pro
 
 // -- agent_stop --------------------------------------------------------------------------------
 
-const PROMPT_MAY_HAVE_RUN = ["ok", "unanswered:prompt"];
-
 /**
  * Whether this conversation started or prompted the session, from what the server itself stored:
  * the card kept with a message, or the audit row written with the call (there at once, also within
@@ -1066,7 +1068,7 @@ async function startedByIt(
 	link: MachineLink,
 	sessionId: string,
 	wait: Within
-): Promise<{ atWork: number; checked: boolean }> {
+): Promise<{ atWork: number; checked: boolean; sessions: Session[] }> {
 	try {
 		const { sessions, complete } = await wait(link.sessionList());
 		const atWork = sessions.filter(
@@ -1075,9 +1077,9 @@ async function startedByIt(
 				!s.spawnedBy.computerId &&
 				(running(s) || s.pendingPermissions > 0 || hasBackgroundWork(s))
 		).length;
-		return { atWork, checked: complete !== false };
+		return { atWork, checked: complete !== false, sessions };
 	} catch {
-		return { atWork: 0, checked: false };
+		return { atWork: 0, checked: false, sessions: [] };
 	}
 }
 
@@ -1337,12 +1339,7 @@ async function promptedElsewhere(
 	const since = await createdAt(owner, deviceId, sessionId);
 	const audited = await collections.codeAudit.countDocuments(
 		{
-			userId: owner,
-			deviceId: new ObjectId(deviceId),
-			sessionId,
-			...(since ? { at: { $gte: since } } : {}),
-			action: "agent.send",
-			outcome: { $in: PROMPT_MAY_HAVE_RUN },
+			...promptRows(owner, deviceId, sessionId, since),
 			conversationId: { $ne: conversationId.toString() },
 		},
 		{ limit: 1 }
@@ -1558,6 +1555,12 @@ async function deleteSession(
 		sessionId,
 		conversationId: conversationId.toString(),
 	};
+	// Read before the delete, which forgets it: whether this chat still owns the session.
+	const row = await collections.agentSessionChats.findOne({
+		userId: await ownerFilterValue(userId),
+		deviceId,
+		sessionId,
+	});
 	// Past this point the delete is sent, and only its own outcome is reported.
 	if (ctx.signal?.aborted) return { error: `The reply was stopped. ${kept}.` };
 	if (deadline.aborted) {
@@ -1583,6 +1586,19 @@ async function deleteSession(
 		...audit,
 		outcome: outcome === "gone" ? "already-gone" : "ok",
 	});
+	// What it started stays this chat's.
+	if (!row?.detached) {
+		await adoptStartedSessions(
+			userId,
+			conversationId,
+			deviceId,
+			sessionId,
+			others.sessions,
+			device.name
+		).catch((err) =>
+			logger.warn({ err: String(err), sessionId }, "failed to keep a deleted session's sessions")
+		);
+	}
 	// Deleted is deleted, whatever happens to the chat's own memory of it.
 	await forgetSession(userId, deviceId, sessionId, conversationId, { deleted: true }).catch((err) =>
 		logger.warn({ err: String(err), sessionId }, "failed to forget a deleted session's chat wake")

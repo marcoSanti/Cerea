@@ -84,6 +84,7 @@
 	import { cloudFor, useCloudPoll } from "#lib/stores/cloudEnvironments.svelte.ts";
 	import WorkspaceRenameDialog from "./WorkspaceRenameDialog.svelte";
 	import WorktreeDialog from "./WorktreeDialog.svelte";
+	import { visibleSessions } from "#lib/stores/codeComputers.svelte.ts";
 	import SessionMenuItems from "./SessionMenuItems.svelte";
 	import SessionDialogs, { type SessionRequest } from "./SessionDialogs.svelte";
 	import AgentDialog from "./AgentDialog.svelte";
@@ -277,8 +278,13 @@
 		persistTreeState();
 	}
 
-	function agentsOf(tree: DeviceSubtree | undefined, workspaceId: string): CodeAgentSession[] {
-		return visibleAgents(tree?.agents ?? [], showSubagents).filter(
+	function agentsOf(
+		deviceId: string,
+		tree: DeviceSubtree | undefined,
+		workspaceId: string
+	): CodeAgentSession[] {
+		const open = deviceId === selectedDeviceId ? selectedAgentId : null;
+		return visibleAgents(visibleSessions(deviceId, tree?.agents ?? [], open), showSubagents).filter(
 			(agent) => agent.workspaceId === workspaceId
 		);
 	}
@@ -800,7 +806,7 @@
 							{#each tree?.workspaces ?? [] as ws (ws.id)}
 								{@const wsActive = ws.id === selectedWorkspaceId && deviceActive}
 								{@const wsExpanded = isWorkspaceExpanded(device.id, ws.id)}
-								{@const wsSessionCount = agentsOf(tree, ws.id).length}
+								{@const wsSessionCount = agentsOf(device.id, tree, ws.id).length}
 								{@const wsLabel = workspaceLabel(ws)}
 								{@const wsMenu = `w:${device.id}:${ws.id}`}
 								<div>
@@ -1044,7 +1050,7 @@
 											</div>
 										{/snippet}
 										<div class="ml-3 border-l border-line pl-2" data-testid="workspace-rail">
-											{#each nestSessions(agentsOf(tree, ws.id)) as node (node.agent.id)}
+											{#each nestSessions(agentsOf(device.id, tree, ws.id)) as node (node.agent.id)}
 												{@const agent = node.agent}
 												{@const sub = subagentRow(
 													agent,
@@ -1156,7 +1162,7 @@
 													{/if}
 												</div>
 											{/each}
-											{#if !tree?.agents.some((a) => a.workspaceId === ws.id)}
+											{#if !visibleSessions(device.id, tree?.agents ?? [], selectedAgentId).some((a) => a.workspaceId === ws.id)}
 												<!-- An empty workspace offers its first session where that
 												     session's row will be. -->
 												<div class="nav-row flex items-center gap-1 pr-1">

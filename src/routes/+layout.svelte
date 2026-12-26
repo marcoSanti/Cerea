@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { SessionsDecision } from "#lib/stores/startedSessions.svelte.ts";
 	import { changeChat, deleteChat, refusalMessage, renameRefusal } from "#lib/utils/chatApi.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import "../styles/main.css";
@@ -97,9 +98,10 @@
 		}, 5000);
 	}
 
-	async function deleteConversation(id: string) {
-		deleteChat(id)
+	async function deleteConversation(id: string, sessions: SessionsDecision) {
+		deleteChat(id, sessions.agents)
 			.then(async () => {
+				sessions.deleted();
 				chatDeleted(convsStore, id);
 
 				if (page.params.id === id) {
@@ -380,7 +382,7 @@
 			user={data.user}
 			gatewayIsAdmin={data.gatewayIsAdmin}
 			codeAgentsEnabled={data.codeAgentsEnabled}
-			ondeleteConversation={(id) => deleteConversation(id)}
+			ondeleteConversation={(id, sessions) => deleteConversation(id, sessions)}
 			oneditConversationTitle={(payload) => editConversationTitle(payload.id, payload.title)}
 			onregenerateTitle={(id) => regenerateTitle(id)}
 		/>
@@ -394,7 +396,7 @@
 			user={data.user}
 			gatewayIsAdmin={data.gatewayIsAdmin}
 			codeAgentsEnabled={data.codeAgentsEnabled}
-			ondeleteConversation={(id) => deleteConversation(id)}
+			ondeleteConversation={(id, sessions) => deleteConversation(id, sessions)}
 			oneditConversationTitle={(payload) => editConversationTitle(payload.id, payload.title)}
 			onregenerateTitle={(id) => regenerateTitle(id)}
 		/>

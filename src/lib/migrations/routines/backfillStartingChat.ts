@@ -8,8 +8,8 @@ export const MIGRATION_BACKFILL_STARTING_CHAT = new ObjectId("6a3e8c1f7b2d4e9a8c
 
 /**
  * Gives every `agentSessionChats` row without `startedIn` the chat that started the session, or
- * null when no chat did or it is not known (`startingChat`). `updatedAt` is left alone: it expires
- * the row. A row that fails is left without the field, which the session's next prompt fills.
+ * null when no chat did or it is not known (`startingChat`). `updatedAt` is left alone: the row's
+ * expiry is counted from it (`lastingSessionLinks`). A row that fails is left without the field, which the session's next prompt fills.
  * Returns how many were filled.
  */
 export async function backfillStartingChat(db: {

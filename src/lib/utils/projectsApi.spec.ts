@@ -33,9 +33,11 @@ describe("projectsApi", () => {
 		stub(() => new Response(null, { status: 204 }));
 		await deleteProject("p1", false);
 		await deleteProject("p1", true);
+		await deleteProject("p1", false, "delete");
 		expect(asked).toEqual([
 			"DELETE /api/v3/projects/p1",
 			"DELETE /api/v3/projects/p1?keepConversations=true",
+			"DELETE /api/v3/projects/p1?agents=delete",
 		]);
 	});
 });

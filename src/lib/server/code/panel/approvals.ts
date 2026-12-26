@@ -19,6 +19,7 @@ import {
 import { isAskHeld } from "#lib/server/review/wording.ts";
 import { parsePermissionRules, type PermissionsPendingResult } from "#lib/types/machineProtocol.ts";
 import { callOp } from "./errors.ts";
+import { queuedSessions } from "#lib/server/code/sessionRemovals.ts";
 import { resolveReplyTarget } from "./lookup.ts";
 import { refuse } from "./refusal.ts";
 
@@ -38,16 +39,22 @@ export async function pendingAsks(
 	const requests = (pending.permissions ?? []).map((p) => p.request);
 	await primeRelayCards(deviceId, requests);
 	await awaitRelayAsks(requests);
+	// A session that waits to be deleted asks nothing of anyone.
+	const gone = await queuedSessions(deviceId);
 	return {
 		// An ask the reviewer is still deciding is not the user's yet: it is not listed (and so not
 		// counted, badged or notified) until it escalates or the watchdog hands it over.
 		permissions: (pending.permissions ?? [])
-			.filter((p) => !isAskHeld(p.request.id))
+			.filter(
+				(p) => !isAskHeld(p.request.id) && !gone.has(p.sessionId) && !gone.has(p.rootId ?? "")
+			)
 			.map((p) => ({
 				...p,
 				request: withReviewNote(p.request),
 			})),
-		questions: pending.questions ?? [],
+		questions: (pending.questions ?? []).filter(
+			(q) => !gone.has(q.sessionId) && !gone.has(q.rootId ?? "")
+		),
 		...(pending.complete === false ? { complete: false } : {}),
 	};
 }

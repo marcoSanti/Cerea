@@ -327,6 +327,12 @@ async function agentItems(scope: ArtifactListScope, ids = false): Promise<Artifa
 		})
 		.toArray();
 	const linkOf = new Map(links.map((l) => [`${l.deviceId}:${l.sessionId}`, l]));
+	// The files of a session that waits to be deleted are not listed.
+	const waiting = await collections.agentSessionRemovals
+		.find({ userId: await ownerFilterValue(scope.userId) })
+		.project<{ deviceId: string; sessionId: string }>({ deviceId: 1, sessionId: 1 })
+		.toArray();
+	const queued = new Set(waiting.map((w) => `${w.deviceId}:${w.sessionId}`));
 	const chatIds = [...new Set(links.map((l) => String(l.conversationId)))].map(
 		(id) => new ObjectId(id)
 	);
@@ -358,6 +364,7 @@ async function agentItems(scope: ArtifactListScope, ids = false): Promise<Artifa
 	for (const row of rows) {
 		const latest = row.latest;
 		if (!latest?.sha256) continue;
+		if (queued.has(`${row.scope.deviceId}:${row.scope.sessionId}`)) continue;
 		const link = linkOf.get(`${row.scope.deviceId}:${row.scope.sessionId}`);
 		const chat = link ? chatOf.get(String(link.conversationId)) : undefined;
 		// A chat that is not the caller's does not place the session: it is then in no project. The

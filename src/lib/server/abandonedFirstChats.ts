@@ -13,6 +13,7 @@
  */
 import type { Filter } from "mongodb";
 import { collections } from "#lib/server/database.ts";
+import { releaseOwnedSessions } from "#lib/server/code/ownedSessions.ts";
 import { deleteConversationStorage } from "#lib/server/conversationStorage.ts";
 import type { Conversation } from "#lib/types/Conversation.ts";
 import type { Message } from "#lib/types/Message.ts";
@@ -59,7 +60,8 @@ export async function removeAbandonedFirstChats(
 			"messages.1": { $exists: true },
 			"messages.3": { $exists: false },
 		})
-		.project<Pick<Conversation, "_id" | "messages" | "titleSource">>({
+		.project<Pick<Conversation, "_id" | "userId" | "messages" | "titleSource">>({
+			userId: 1,
 			messages: 1,
 			titleSource: 1,
 		})
@@ -68,6 +70,8 @@ export async function removeAbandonedFirstChats(
 	for (const conv of candidates) {
 		if (!isAbandonedFirstChat(conv)) continue;
 		await collections.conversations.deleteOne({ _id: conv._id });
+		// Any session it started stays, with no owner.
+		if (conv.userId) await releaseOwnedSessions(conv.userId, [conv._id]);
 		await deleteConversationStorage(conv._id);
 		removed.push(conv._id.toString());
 	}

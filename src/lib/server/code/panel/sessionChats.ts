@@ -1,8 +1,9 @@
 /**
  * Which of the caller's chats started each coding-agent session (`agentSessionChats.startedIn`,
  * ADR 0106), for `/api/v3/agents/conversations`. A chat that only sent a session a prompt has no
- * link to it. The caller has been checked for coding agents. A link whose chat is gone or archived
- * is left out: the session then stands on its own in the list.
+ * link to it. The caller has been checked for coding agents. A link whose chat is gone is left
+ * out, and so is an archived chat's unless asked for (`includeArchived`); a session the user kept
+ * as its own is listed only when asked for (`includeDetached`).
  */
 import type { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
@@ -17,7 +18,15 @@ export interface SessionChatPosition {
 }
 
 export interface SessionChatLink extends SessionChatPosition {
+	/** Empty for a `detached` one. */
 	conversationId: string;
+	archived?: true;
+	detached?: true;
+}
+
+export interface LinkOptions {
+	includeArchived?: boolean;
+	includeDetached?: boolean;
 }
 
 /** The fewest links a page reads at a time, so that left-out ones do not cost two queries each. */
@@ -26,54 +35,69 @@ const BATCH = 200;
 async function rowsAfter(
 	owner: Awaited<ReturnType<typeof ownerFilterValue>>,
 	after: SessionChatPosition | undefined,
-	limit: number
+	limit: number,
+	{ includeDetached }: LinkOptions
 ) {
 	const cursor = collections.agentSessionChats
 		.find({
 			userId: owner,
-			startedIn: { $type: "objectId" },
-			// The first condition bounds the index scan; the second is the position itself.
-			...(after
-				? {
-						deviceId: { $gte: after.deviceId },
-						$or: [{ deviceId: { $gt: after.deviceId } }, { sessionId: { $gt: after.sessionId } }],
-					}
-				: {}),
+			$and: [
+				includeDetached
+					? { $or: [{ startedIn: { $type: "objectId" as const } }, { detached: true }] }
+					: { startedIn: { $type: "objectId" as const } },
+				// The first condition bounds the index scan; the second is the position itself.
+				...(after
+					? [
+							{
+								deviceId: { $gte: after.deviceId },
+								$or: [
+									{ deviceId: { $gt: after.deviceId } },
+									{ sessionId: { $gt: after.sessionId } },
+								],
+							},
+						]
+					: []),
+			],
 		})
-		.project<{ deviceId: string; sessionId: string; startedIn: ObjectId }>({
+		.project<{ deviceId: string; sessionId: string; startedIn?: ObjectId; detached?: boolean }>({
 			_id: 0,
 			deviceId: 1,
 			sessionId: 1,
 			startedIn: 1,
+			detached: 1,
 		});
 	return cursor.sort({ deviceId: 1, sessionId: 1 }).limit(limit).toArray();
 }
 
 async function withLiveChat(
 	locals: App.Locals,
-	rows: Awaited<ReturnType<typeof rowsAfter>>
+	rows: Awaited<ReturnType<typeof rowsAfter>>,
+	{ includeArchived }: LinkOptions
 ): Promise<SessionChatLink[]> {
 	if (rows.length === 0) return [];
 	const chats = await collections.conversations
 		.find({
-			_id: { $in: rows.map((r) => r.startedIn) },
-			archivedAt: null,
+			_id: { $in: rows.flatMap((r) => (r.startedIn ? [r.startedIn] : [])) },
+			...(includeArchived ? {} : { archivedAt: null }),
 			...ownerCondition(locals),
 		})
-		.project<{ _id: ObjectId }>({ _id: 1 })
+		.project<{ _id: ObjectId; archivedAt?: Date | null }>({ _id: 1, archivedAt: 1 })
 		.toArray();
-	const live = new Set(chats.map((c) => String(c._id)));
-	return rows.flatMap((r) =>
-		live.has(String(r.startedIn))
+	const live = new Map(chats.map((c) => [String(c._id), c]));
+	return rows.flatMap((r): SessionChatLink[] => {
+		const at = { deviceId: r.deviceId, sessionId: r.sessionId };
+		if (r.detached) return [{ ...at, conversationId: "", detached: true }];
+		const chat = live.get(String(r.startedIn));
+		return chat
 			? [
 					{
-						deviceId: r.deviceId,
-						sessionId: r.sessionId,
+						...at,
 						conversationId: String(r.startedIn),
+						...(chat.archivedAt ? { archived: true as const } : {}),
 					},
 				]
-			: []
-	);
+			: [];
+	});
 }
 
 /**
@@ -83,7 +107,7 @@ async function withLiveChat(
 export async function sessionChatPage(
 	locals: App.Locals,
 	userId: ObjectId,
-	{ after, limit }: { after?: SessionChatPosition; limit: number }
+	{ after, limit, ...options }: { after?: SessionChatPosition; limit: number } & LinkOptions
 ): Promise<{ links: SessionChatLink[]; next: SessionChatPosition | null }> {
 	const links: SessionChatLink[] = [];
 	let from = after;
@@ -91,8 +115,8 @@ export async function sessionChatPage(
 	const batch = Math.max(limit + 1, BATCH);
 	// One link more than asked for says whether another page follows.
 	while (links.length <= limit) {
-		const rows = await rowsAfter(owner, from, batch);
-		links.push(...(await withLiveChat(locals, rows)));
+		const rows = await rowsAfter(owner, from, batch, options);
+		links.push(...(await withLiveChat(locals, rows, options)));
 		if (rows.length < batch) break;
 		from = rows[rows.length - 1];
 	}

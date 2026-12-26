@@ -666,10 +666,29 @@ function statesOf(c: Computer): Map<string, FeedAgent["state"]> {
 	return roots;
 }
 
+/** `deviceId:sessionId` of sessions waiting to be deleted: not said to anyone. */
+const hidden = new Set<string>();
+
+/** Hide a session from the feed, or show it again. */
+export function agentFeedHide(deviceId: string, sessionId: string, hide: boolean): void {
+	const key = `${deviceId}:${sessionId}`;
+	if (hidden.has(key) === hide) return;
+	if (hide) hidden.add(key);
+	else hidden.delete(key);
+	const c = computers.get(deviceId);
+	if (c) ringAgents(c.owner);
+}
+
 /** The root sessions of a computer that have something to show, as the feed has them. */
 export function agentFeedStates(deviceId: string): ReadonlyMap<string, FeedAgent["state"]> {
 	const c = computers.get(deviceId);
-	return c ? statesOf(c) : new Map();
+	return c ? shown(c) : new Map();
+}
+
+function shown(c: Computer): ReadonlyMap<string, FeedAgent["state"]> {
+	const states = statesOf(c);
+	if (!hidden.size) return states;
+	return new Map([...states].filter(([id]) => !hidden.has(`${c.deviceId}:${id}`)));
 }
 
 /** What is going on on the computers of one user, under any of their owner keys. */
@@ -683,10 +702,10 @@ export function agentFeedOf(owners: string[]) {
 	for (const [computerId, c] of computers) {
 		if (!owners.includes(c.owner)) continue;
 		for (const { id, sessionId } of c.asks.values()) {
-			if (!theirs(id)) continue;
+			if (!theirs(id) || hidden.has(`${computerId}:${sessionId}`)) continue;
 			asks.set(`${computerId} ${sessionId} ${id}`, { id, computerId, agentId: sessionId });
 		}
-		for (const [agentId, state] of statesOf(c)) {
+		for (const [agentId, state] of shown(c)) {
 			agents.set(`${computerId} ${agentId}`, {
 				computerId,
 				agentId,
@@ -695,6 +714,7 @@ export function agentFeedOf(owners: string[]) {
 			});
 		}
 		for (const [agentId, at] of c.touched) {
+			if (hidden.has(`${computerId}:${agentId}`)) continue;
 			const { connection } = c;
 			touched.set(`${computerId} ${agentId}`, { computerId, agentId, connection, at });
 		}

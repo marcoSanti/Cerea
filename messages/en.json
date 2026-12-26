@@ -477,6 +477,8 @@
 	"code.nav.create_session": "Create session",
 	"code.nav.credential_expired": "credential expired",
 	"code.nav.credential_title": "This computer's gateway credential expired or was revoked.",
+	"code.nav.keep_own": "Keep as its own session",
+	"code.nav.keep_failed": "Could not keep the session as its own. Try again.",
 	"code.nav.delete": "Delete",
 	"code.nav.delete_session": "Delete session",
 	"code.nav.delete_session_message": "The session is gone for good: its transcript and any files attached to it are deleted too. Local files on the computer are untouched.",
@@ -1161,6 +1163,65 @@
 	"app.delete": "Delete",
 	"app.delete_chat.body": "Delete \"{#name}{title}{/name}\"? This cannot be undone.",
 	"app.delete_chat.title": "Delete chat",
+	"app.started_sessions.checking": "Checking for agent sessions…",
+	"app.started_sessions.intro_chat": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "This chat started {count} agent session. It is deleted with the chat.",
+				"countPlural=other": "This chat started {count} agent sessions. They are deleted with the chat."
+			}
+		}
+	],
+	"app.started_sessions.intro_chats": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "These chats started {count} agent session. It is deleted with them.",
+				"countPlural=other": "These chats started {count} agent sessions. They are deleted with them."
+			}
+		}
+	],
+	"app.started_sessions.intro_project": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "This project's chats started {count} agent session. It is deleted with them.",
+				"countPlural=other": "This project's chats started {count} agent sessions. They are deleted with them."
+			}
+		}
+	],
+	"app.started_sessions.intro_all": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Your chats started {count} agent session. It is deleted with them.",
+				"countPlural=other": "Your chats started {count} agent sessions. They are deleted with them."
+			}
+		}
+	],
+	"app.started_sessions.keep": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Keep this session",
+				"countPlural=other": "Keep these sessions"
+			}
+		}
+	],
+	"app.started_sessions.note": "Deleted sessions are gone for good, with their transcripts and any attached files. Files on the computer stay.",
+	"app.started_sessions.offline": "Computer is offline: deleted when it is back",
+	"app.started_sessions.shared": "Another chat also uses it",
+	"app.started_sessions.unchecked_chat": "Could not check whether this chat started agent sessions. Any it started are deleted with it.",
+	"app.started_sessions.unchecked_chats": "Could not check whether these chats started agent sessions. Any they started are deleted with them.",
+	"app.started_sessions.unchecked_project": "Could not check whether this project's chats started agent sessions. Any they started are deleted with them.",
+	"app.started_sessions.unchecked_all": "Could not check whether your chats started agent sessions. Any they started are deleted with them.",
+	"app.started_sessions.untitled": "Untitled session",
 	"app.errors.auth_only": "Please sign in first.",
 	"app.errors.default": "Something went wrong. Try again.",
 	"app.errors.rate_limited": "You are sending messages too fast. Try again in a moment.",

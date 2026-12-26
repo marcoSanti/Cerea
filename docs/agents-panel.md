@@ -372,6 +372,23 @@ computer's engine cannot delete sessions, refuses, or does not answer, the panel
 with an older galopin on an engine other than opencode cannot confirm a delete: the panel says the session may
 come back, and updating galopin there fixes it.
 
+A chat **owns** the sessions it started, and the ones those sessions started on the same computer.
+You can still open and steer them; writing in one does not change that.
+
+- **Deleting** the chat (also several chats, a project with its chats, or all chats) lists those
+  sessions and deletes them with it: gone for good, with their transcripts; files on the computer
+  stay. Tick **Keep these sessions** to keep them as sessions of their own. A computer that is
+  offline has its sessions deleted when it is back; until then they are hidden. A session is deleted
+  also when another chat sent it a message; the confirmation says so. If the computer keeps refusing,
+  the session is left there and shows again. Deleting several projects at once from the Projects page
+  keeps their sessions.
+- **Archiving** the chat hides its sessions in Cerea; unarchiving, or sending a message in it, shows
+  them again. A session that is working or needs you stays visible until it is done. Nothing changes on
+  the computer.
+- **Keep as its own session**, in the session's menu, takes it out of its chat for good.
+
+Deleting a chat from an older app keeps its sessions.
+
 After **Remove computer** the computer is refused; to pair it again, run `enroll` again, which makes
 a new computer. Cerea also asks where you sign in to end that computer's sign-in, also when it is off.
 Whether and when that ends it depends on that provider (one without a revocation endpoint is not asked),

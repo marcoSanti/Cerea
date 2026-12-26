@@ -8,6 +8,7 @@ import { ObjectId } from "mongodb";
 import { ringChats, ringChatsOfRow } from "#lib/server/bus/channels.ts";
 import { deleteConversationStorage } from "#lib/server/conversationStorage.ts";
 import { collections } from "#lib/server/database.ts";
+import { deletingChats, type DeletingChats } from "#lib/server/code/sessionRemovals.ts";
 import { hasOwnerKey, ownerKeysFor, writeOwnerKey } from "#lib/server/identity/personKey.ts";
 import { deleteDerived } from "#lib/server/knowledge/deleteDerived.ts";
 import { rejectMemoryBases } from "#lib/server/knowledge/memoryBases.ts";
@@ -90,7 +91,8 @@ export async function updateProject(
 export async function deleteProject(
 	locals: App.Locals,
 	project: Project,
-	keepChats: boolean
+	keepChats: boolean,
+	sessions: DeletingChats = {}
 ): Promise<void> {
 	// Chats first, then the memory, then notes and documents, and the project
 	// row last: a failure midway leaves a project that still exists, never one
@@ -113,7 +115,12 @@ export async function deleteProject(
 	const detachIds = rows.map((row) => row._id).filter((id) => !owned.has(String(id)));
 
 	if (ownedIds.length > 0) {
-		await collections.conversations.deleteMany({ _id: { $in: ownedIds } });
+		await deletingChats(
+			locals,
+			ownedIds.map((id) => new ObjectId(id)),
+			sessions,
+			() => collections.conversations.deleteMany({ _id: { $in: ownedIds } })
+		);
 		await deleteConversationStorage(ownedIds);
 		ringChats(locals);
 	}

@@ -22,6 +22,10 @@
 	import CodeConfirmDialog from "#lib/components/code/CodeConfirmDialog.svelte";
 	import LucideArchive from "~icons/lucide/archive";
 	import LucideTrash2 from "~icons/lucide/trash-2";
+	import LucideUnlink from "~icons/lucide/unlink";
+	import { ownerOfChain } from "#lib/stores/codeSessionChats.svelte.ts";
+	import { keepAsOwnSession } from "#lib/stores/keepSession.ts";
+	import { spawnChain } from "#lib/utils/sessionMark.ts";
 	import { codeDeviceList, useCodeDevicePoll } from "#lib/stores/codeDeviceList.svelte.ts";
 	import { codeReauth } from "#lib/stores/codeReauth.svelte.ts";
 	import {
@@ -51,6 +55,10 @@
 	const chat = getAgentSessionChat();
 	let device = $derived(codeDeviceList.devices.find((d) => d.id === session.deviceId));
 	let tree = $derived(codeTreeCache.trees[session.deviceId]);
+	/** It belongs to a chat, by its own link or through what started it. */
+	let owned = $derived(
+		ownerOfChain(spawnChain(session.deviceId, session.sessionId, tree?.agents ?? [])) !== undefined
+	);
 	/** The list has been read and this computer is not in it: removed or revoked. */
 	let removed = $derived(!device && !codeDeviceList.loading && codeDeviceList.fetchedAt > 0);
 	/** Only a list read after this row appeared can say the session is gone. */
@@ -211,6 +219,21 @@
 	{#if live && !removed}
 		<RowMenu label={session.title}>
 			{#snippet children(close)}
+				{#if owned}
+					<button
+						type="button"
+						role="menuitem"
+						data-testid="agent-session-row-keep"
+						onclick={() => {
+							close();
+							void keepAsOwnSession(session.deviceId, session.sessionId);
+						}}
+						class="flex h-8 w-full items-center gap-2 px-3 text-left text-sm whitespace-nowrap text-ink-muted hover:bg-hover"
+					>
+						<LucideUnlink class="size-3.5" />
+						{m["code.nav.keep_own"]()}
+					</button>
+				{/if}
 				<button
 					type="button"
 					role="menuitem"

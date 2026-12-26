@@ -13,6 +13,11 @@
 	import LucideShield from "~icons/lucide/shield";
 	import LucidePencil from "~icons/lucide/pencil";
 	import LucideTrash2 from "~icons/lucide/trash-2";
+	import LucideUnlink from "~icons/lucide/unlink";
+	import { ownerOfChain } from "#lib/stores/codeSessionChats.svelte.ts";
+	import { codeTreeCache } from "#lib/stores/codeTreeCache.svelte.ts";
+	import { keepAsOwnSession } from "#lib/stores/keepSession.ts";
+	import { spawnChain } from "#lib/utils/sessionMark.ts";
 	import { MENU_ITEM, MENU_ITEM_DANGER } from "./RowMenu.svelte";
 	import type { SessionRequest } from "./SessionDialogs.svelte";
 	import type { CodeDeviceView } from "#lib/codeApi.ts";
@@ -24,6 +29,14 @@
 		onrequest: (request: SessionRequest) => void;
 	}
 	let { device, agent, onrequest }: Props = $props();
+
+	/** It belongs to a chat, by its own link or through what started it. */
+	let owned = $derived(
+		!agent.parentId &&
+			ownerOfChain(
+				spawnChain(device.id, agent.id, codeTreeCache.trees[device.id]?.agents ?? [agent])
+			) !== undefined
+	);
 </script>
 
 {#if page.data.codeSchedulesEnabled === true}
@@ -54,6 +67,16 @@
 	<LucidePencil class="size-4 opacity-90 dark:opacity-80" />
 	{m["code.nav.rename"]()}
 </DropdownMenu.Item>
+{#if owned}
+	<DropdownMenu.Item
+		class={MENU_ITEM}
+		onSelect={() => void keepAsOwnSession(device.id, agent.id)}
+		data-testid="session-keep-own"
+	>
+		<LucideUnlink class="size-4 opacity-90 dark:opacity-80" />
+		{m["code.nav.keep_own"]()}
+	</DropdownMenu.Item>
+{/if}
 <DropdownMenu.Item class={MENU_ITEM} onSelect={() => onrequest({ kind: "archive", device, agent })}>
 	<LucideTrash2 class="size-4 opacity-90 dark:opacity-80" />
 	{m["code.nav.archive"]()}

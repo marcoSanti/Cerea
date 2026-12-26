@@ -11,6 +11,7 @@ import type {
 	AgentModeItem,
 	AgentReviewMarkItem,
 	AgentUsageTotalsItem,
+	StartedAgentItem,
 } from "#lib/api/v3/agentSessions.ts";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
@@ -21,6 +22,7 @@ import type { MachineLink } from "#lib/server/code/machines.ts";
 import { callOp } from "#lib/server/code/panel/errors.ts";
 import { toSession } from "#lib/server/code/panel/mappers.ts";
 import { sessionChatPage } from "#lib/server/code/panel/sessionChats.ts";
+import { startedSessions } from "#lib/server/code/panel/startedSessions.ts";
 import { panelRefusal } from "#lib/server/code/panel/refusal.ts";
 import { attachmentsOf } from "#lib/server/code/promptAttachments.ts";
 import type { ReviewMark } from "#lib/server/code/reviewMarks.ts";
@@ -306,7 +308,12 @@ const conversationPosition = z.object({ computerId: z.string(), agentId: z.strin
 
 export async function listAgentConversations(
 	locals: App.Locals,
-	{ cursor, limit }: { cursor?: string; limit: number }
+	{
+		cursor,
+		limit,
+		includeArchived,
+		includeDetached,
+	}: { cursor?: string; limit: number; includeArchived?: string; includeDetached?: string }
 ) {
 	if (!locals.user) throw new ApiProblem("unauthenticated", "Sign in to continue.");
 	const list = "agent-conversations";
@@ -314,12 +321,16 @@ export async function listAgentConversations(
 	const { links, next } = await sessionChatPage(locals, locals.user._id, {
 		after: after && { deviceId: after.computerId, sessionId: after.agentId },
 		limit,
+		includeArchived: includeArchived === "true",
+		includeDetached: includeDetached === "true",
 	});
 	return {
 		items: links.map((link) => ({
 			computerId: link.deviceId,
 			agentId: link.sessionId,
 			conversationId: link.conversationId,
+			...(link.archived ? { archived: true } : {}),
+			...(link.detached ? { detached: true } : {}),
 		})),
 		nextCursor: next
 			? encodeCursor(list, conversationPosition, {
@@ -327,5 +338,44 @@ export async function listAgentConversations(
 					agentId: next.sessionId,
 				})
 			: null,
+	};
+}
+
+export async function listStartedAgents(
+	locals: App.Locals,
+	{
+		conversationIds,
+		projectId,
+		all,
+	}: { conversationIds?: string; projectId?: string; all?: string }
+): Promise<{ items: StartedAgentItem[] }> {
+	if (!locals.user) throw new ApiProblem("unauthenticated", "Sign in to continue.");
+	const scope = all
+		? { all: true as const }
+		: projectId
+			? { projectId }
+			: { conversationIds: conversationIds?.split(",") ?? [] };
+	const found = await startedSessions(locals, locals.user._id, scope);
+	return {
+		items: found.map(({ session, mark, ...item }) => ({
+			computerId: item.deviceId,
+			computer: item.computer,
+			agentId: item.sessionId,
+			title: item.title,
+			...(item.workspace ? { workspace: item.workspace } : {}),
+			conversationId: item.conversationId,
+			...(session
+				? {
+						state:
+							mark === "needs-you"
+								? "waiting_approval"
+								: mark === "working"
+									? "running"
+									: toAgent(session).state,
+					}
+				: {}),
+			computerOffline: item.computerOffline,
+			usedByAnotherConversation: item.usedByAnotherConversation,
+		})),
 	};
 }

@@ -40,6 +40,7 @@
 	project's page (`/projects/<id>`), Delete removes it.
 -->
 <script lang="ts">
+	import type { SessionsDecision } from "#lib/stores/startedSessions.svelte.ts";
 	import { listProjects } from "#lib/utils/projectsApi.ts";
 	import { untrack } from "svelte";
 	import { base } from "#lib/utils/base.ts";
@@ -93,7 +94,7 @@
 		codeAgentsEnabled?: boolean;
 		/** Where the page after `conversations` starts; null when there is none. */
 		nextCursor?: string | null;
-		ondeleteConversation?: (id: string) => void;
+		ondeleteConversation?: (id: string, sessions: SessionsDecision) => void;
 		oneditConversationTitle?: (payload: { id: string; title: string }) => void;
 		onregenerateTitle?: (id: string) => void;
 	}

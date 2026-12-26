@@ -492,6 +492,8 @@
 	"code.nav.create_session": "[Ćŕéáťé śéśśíóń]",
 	"code.nav.credential_expired": "[ćŕéďéńťíáľ éẋþíŕéď]",
 	"code.nav.credential_title": "[Ťȟíś ćóḿþúťéŕ'ś ǧáťéŵáý ćŕéďéńťíáľ éẋþíŕéď óŕ ŵáś ŕéǚóķéď.]",
+	"code.nav.keep_own": "[Ķééþ áś íťś óŵń śéśśíóń]",
+	"code.nav.keep_failed": "[Ćóúľď ńóť ķééþ ťȟé śéśśíóń áś íťś óŵń. Ťŕý áǧáíń.]",
 	"code.nav.delete": "[Ďéľéťé]",
 	"code.nav.delete_session": "[Ďéľéťé śéśśíóń]",
 	"code.nav.delete_session_message": "[Ťȟé śéśśíóń íś ǧóńé ƒóŕ ǧóóď: íťś ťŕáńśćŕíþť áńď áńý ƒíľéś áťťáćȟéď ťó íť áŕé ďéľéťéď ťóó. Ĺóćáľ ƒíľéś óń ťȟé ćóḿþúťéŕ áŕé úńťóúćȟéď.]",
@@ -1231,6 +1233,90 @@
 	"app.delete": "[Ďéľéťé]",
 	"app.delete_chat.body": "[Ďéľéťé \"{#name}{title}{/name}\"? Ťȟíś ćáńńóť ƀé úńďóńé.]",
 	"app.delete_chat.title": "[Ďéľéťé ćȟáť]",
+	"app.started_sessions.checking": "[Ćȟéćķíńǧ ƒóŕ áǧéńť śéśśíóńś…]",
+	"app.started_sessions.intro_chat": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "[Ťȟíś ćȟáť śťáŕťéď {count} áǧéńť śéśśíóń. Íť íś ďéľéťéď ŵíťȟ ťȟé ćȟáť.]",
+				"countPlural=other": "[Ťȟíś ćȟáť śťáŕťéď {count} áǧéńť śéśśíóńś. Ťȟéý áŕé ďéľéťéď ŵíťȟ ťȟé ćȟáť.]"
+			}
+		}
+	],
+	"app.started_sessions.intro_chats": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "[Ťȟéśé ćȟáťś śťáŕťéď {count} áǧéńť śéśśíóń. Íť íś ďéľéťéď ŵíťȟ ťȟéḿ.]",
+				"countPlural=other": "[Ťȟéśé ćȟáťś śťáŕťéď {count} áǧéńť śéśśíóńś. Ťȟéý áŕé ďéľéťéď ŵíťȟ ťȟéḿ.]"
+			}
+		}
+	],
+	"app.started_sessions.intro_project": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "[Ťȟíś þŕóĵéćť'ś ćȟáťś śťáŕťéď {count} áǧéńť śéśśíóń. Íť íś ďéľéťéď ŵíťȟ ťȟéḿ.]",
+				"countPlural=other": "[Ťȟíś þŕóĵéćť'ś ćȟáťś śťáŕťéď {count} áǧéńť śéśśíóńś. Ťȟéý áŕé ďéľéťéď ŵíťȟ ťȟéḿ.]"
+			}
+		}
+	],
+	"app.started_sessions.intro_all": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "[Ýóúŕ ćȟáťś śťáŕťéď {count} áǧéńť śéśśíóń. Íť íś ďéľéťéď ŵíťȟ ťȟéḿ.]",
+				"countPlural=other": "[Ýóúŕ ćȟáťś śťáŕťéď {count} áǧéńť śéśśíóńś. Ťȟéý áŕé ďéľéťéď ŵíťȟ ťȟéḿ.]"
+			}
+		}
+	],
+	"app.started_sessions.keep": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "[Ķééþ ťȟíś śéśśíóń]",
+				"countPlural=other": "[Ķééþ ťȟéśé śéśśíóńś]"
+			}
+		}
+	],
+	"app.started_sessions.note": "[Ďéľéťéď śéśśíóńś áŕé ǧóńé ƒóŕ ǧóóď, ŵíťȟ ťȟéíŕ ťŕáńśćŕíþťś áńď áńý áťťáćȟéď ƒíľéś. Ƒíľéś óń ťȟé ćóḿþúťéŕ śťáý.]",
+	"app.started_sessions.offline": "[Ćóḿþúťéŕ íś óƒƒľíńé: ďéľéťéď ŵȟéń íť íś ƀáćķ]",
+	"app.started_sessions.shared": "[Áńóťȟéŕ ćȟáť áľśó úśéś íť]",
+	"app.started_sessions.unchecked_chat": "[Ćóúľď ńóť ćȟéćķ ŵȟéťȟéŕ ťȟíś ćȟáť śťáŕťéď áǧéńť śéśśíóńś. Áńý íť śťáŕťéď áŕé ďéľéťéď ŵíťȟ íť.]",
+	"app.started_sessions.unchecked_chats": "[Ćóúľď ńóť ćȟéćķ ŵȟéťȟéŕ ťȟéśé ćȟáťś śťáŕťéď áǧéńť śéśśíóńś. Áńý ťȟéý śťáŕťéď áŕé ďéľéťéď ŵíťȟ ťȟéḿ.]",
+	"app.started_sessions.unchecked_project": "[Ćóúľď ńóť ćȟéćķ ŵȟéťȟéŕ ťȟíś þŕóĵéćť'ś ćȟáťś śťáŕťéď áǧéńť śéśśíóńś. Áńý ťȟéý śťáŕťéď áŕé ďéľéťéď ŵíťȟ ťȟéḿ.]",
+	"app.started_sessions.unchecked_all": "[Ćóúľď ńóť ćȟéćķ ŵȟéťȟéŕ ýóúŕ ćȟáťś śťáŕťéď áǧéńť śéśśíóńś. Áńý ťȟéý śťáŕťéď áŕé ďéľéťéď ŵíťȟ ťȟéḿ.]",
+	"app.started_sessions.untitled": "[Úńťíťľéď śéśśíóń]",
 	"app.errors.auth_only": "[Þľéáśé śíǧń íń ƒíŕśť.]",
 	"app.errors.default": "[Śóḿéťȟíńǧ ŵéńť ŵŕóńǧ. Ťŕý áǧáíń.]",
 	"app.errors.rate_limited": "[Ýóú áŕé śéńďíńǧ ḿéśśáǧéś ťóó ƒáśť. Ťŕý áǧáíń íń á ḿóḿéńť.]",

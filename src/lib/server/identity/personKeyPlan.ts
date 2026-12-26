@@ -92,6 +92,7 @@ export const PERSON_KEY_PLAN: Record<string, RekeyTarget[] | string> = {
 	toolRuns: [target("toolRuns", "userId")],
 	projectDocuments: [target("projectDocuments", "addedByUserId")],
 	agentSessionChats: [target("agentSessionChats", "userId", "keep-target")],
+	agentSessionRemovals: [target("agentSessionRemovals", "userId", "keep-target")],
 	// ADR 0152's file registry and transfer collections.
 	fileRegistry: [
 		// The content-addressed blobs first: the transfer sweep deletes a blob that no registry row of

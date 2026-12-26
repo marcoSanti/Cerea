@@ -19,8 +19,11 @@ export function changeChat(id: string, changes: z.input<typeof updateConversatio
 	return apiV3<z.infer<typeof conversationSchema>>(path(id), { method: "PATCH", body: changes });
 }
 
-export function deleteChat(id: string): Promise<void> {
-	return apiV3(path(id), { method: "DELETE" });
+/** What happens to the agent sessions the chat started; the server keeps them unless told. */
+type Agents = "delete" | "keep" | undefined;
+
+export function deleteChat(id: string, agents?: Agents): Promise<void> {
+	return apiV3(`${path(id)}${agents ? `?agents=${agents}` : ""}`, { method: "DELETE" });
 }
 
 type Created = z.output<typeof createConversationEndpoint.response>;
@@ -59,8 +62,10 @@ export function pageDataOf(chat: Created): ConversationData | undefined {
 	};
 }
 
-export function deleteAllChats(): Promise<void> {
-	return apiV3("/conversations?confirm=delete-all", { method: "DELETE" });
+export function deleteAllChats(agents?: Agents): Promise<void> {
+	return apiV3(`/conversations?confirm=delete-all${agents ? `&agents=${agents}` : ""}`, {
+		method: "DELETE",
+	});
 }
 
 type Summary = z.output<typeof listConversationsEndpoint.response>["items"][number];

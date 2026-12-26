@@ -10,7 +10,10 @@ export const WAKE_MAX_PER_HOUR = 20;
  * started or last prompted it, and `startedIn`, the chat that started it. One row per
  * (user, machine, session); `agent_start` and `agent_send` write it. A later prompt from another
  * chat takes over `conversationId`, never `startedIn`. Owner-keyed: a session of another user
- * never matches. Expires 30 days after its last prompt.
+ * never matches.
+ *
+ * A chat OWNS the sessions it started (`startedIn`): such a row lives as long as its chat. A row
+ * with no owner expires 30 days after its last prompt (`expiresAt`).
  */
 export interface AgentSessionChat extends Timestamps {
 	_id: ObjectId;
@@ -24,6 +27,11 @@ export interface AgentSessionChat extends Timestamps {
 	 * (`/api/v3/agents/conversations`). Null: no chat did, or it is not known. Absent only on rows
 	 * made before the field, until the migration or the next prompt fills it. */
 	startedIn?: ObjectId | null;
+	/** The user kept the session as its own: it has no owner, never gets one again, and this row
+	 * never expires. It also ends the walk up to the session that started it (`chatOfChain`). */
+	detached?: boolean;
+	/** When the row goes. Set and refreshed only while it has no owner and is not `detached`. */
+	expiresAt?: Date;
 	/** The title and names the chat knew the session by when it was started (never the machine's later renames). */
 	title: string;
 	machine: string;

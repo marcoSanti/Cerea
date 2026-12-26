@@ -18,6 +18,7 @@
 	server, where a relative fetch has no origin.
 -->
 <script lang="ts">
+	import type { SessionsDecision } from "#lib/stores/startedSessions.svelte.ts";
 	import { deleteChat as removeConversation, listChats } from "#lib/utils/chatApi.ts";
 	import { errorSentence } from "#lib/utils/apiV3Sentence.ts";
 	import { m } from "#lib/paraglide/messages.js";
@@ -108,9 +109,10 @@
 	 * confirmation modal and the same endpoint. The row goes once the server
 	 * has agreed; the sidebar's flat list and the Projects tree are told.
 	 */
-	async function deleteChat(row: ChatRow) {
+	async function deleteChat(row: ChatRow, sessions: SessionsDecision) {
 		try {
-			await removeConversation(String(row.id));
+			await removeConversation(String(row.id), sessions.agents);
+			sessions.deleted();
 			rows = rows.filter((entry) => String(entry.id) !== String(row.id));
 			chatDeleted(convsStore, String(row.id));
 		} catch (err) {
@@ -176,18 +178,19 @@
 		}
 	}
 
-	async function deleteSelected() {
+	async function deleteSelected(_: boolean, sessions: SessionsDecision) {
 		const done: string[] = [];
 		const failed: string[] = [];
 		for (const id of selectedIds) {
 			try {
-				await removeConversation(id);
+				await removeConversation(id, sessions.agents);
 				done.push(id);
 			} catch (err) {
 				console.error(err);
 				failed.push(id);
 			}
 		}
+		if (done.length > 0) sessions.deleted(done);
 		chatsDeleted(convsStore, done);
 		if (done.length > 0) {
 			toasts?.pushMessage(m["select.chats.deleted"]({ count: done.length }));
@@ -465,11 +468,12 @@
 	<DeleteConversationModal
 		open={true}
 		title={deleting.title}
+		conversationId={String(deleting.id)}
 		onclose={() => (deleting = null)}
-		ondelete={() => {
+		ondelete={(sessions) => {
 			const target = deleting;
 			deleting = null;
-			if (target) void deleteChat(target);
+			if (target) void deleteChat(target, sessions);
 		}}
 	/>
 {/if}
@@ -478,6 +482,7 @@
 	<BulkDeleteModal
 		title={m["select.chats.delete_title"]({ count: selectedIds.length })}
 		body={m["select.chats.delete_body"]({ count: selectedIds.length })}
+		conversationIds={selectedIds}
 		onclose={() => (confirmingBulkDelete = false)}
 		ondelete={deleteSelected}
 	/>

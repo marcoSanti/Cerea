@@ -11,11 +11,7 @@ import {
 } from "#lib/utils/conversationGroups.ts";
 import { spawnChain, topLevelSessions } from "#lib/utils/sessionMark.ts";
 
-/**
- * A session older than this is not listed (all of them are under Computers): the link to the chat
- * that started a session expires 30 days after its last prompt, so an older chat session would
- * otherwise turn up here as standalone.
- */
+/** A session older than this is not listed (all of them are under Computers). */
 export const SESSION_LIST_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 
 export interface SidebarMachine {
@@ -48,8 +44,8 @@ export function buildSidebarList(input: {
 	/** False while more chat pages exist. */
 	chatsComplete: boolean;
 	machines: SidebarMachine[];
-	/** Whether a session, as `${deviceId}:${sessionId}`, is known to belong to no chat: `chain` is
-	 * it and the sessions it came from (`spawnChain`). */
+	/** Whether a session, as `${deviceId}:${sessionId}`, gets a row of its own (`listedInSidebar`):
+	 * `chain` is it and the sessions it came from (`spawnChain`). */
 	standalone: (key: string, chain: string[]) => boolean;
 	/** A session waiting for the user is listed even before its chat page is loaded. */
 	needsYou?: (deviceId: string, sessionId: string) => boolean;

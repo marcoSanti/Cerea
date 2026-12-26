@@ -3710,7 +3710,7 @@
 		"/api/v3/agents/conversations": {
 			"get": {
 				"operationId": "listAgentConversations",
-				"summary": "Which of the user's conversations started each session, on all computers at once; computers need not be online. A conversation that only sent a session a message has no entry for it. A session with no entry belongs to the conversation of the nearest session above it that has one: go up by `parentId`, else by `startedBy` when it is on the same computer (no `computerId`). Entries of archived and deleted conversations are left out. The entry is written once the conversation has sent its prompt, so a session that has just appeared may not have it yet, and it goes 30 days after the last prompt. In the order of `computerId` and `agentId`.",
+				"summary": "Which of the user's conversations started each session, on all computers at once; computers need not be online. A conversation that only sent a session a message has no entry for it. A session with no entry belongs to the conversation of the nearest session above it that has one: go up by `parentId`, else by `startedBy` when it is on the same computer (no `computerId`), and stop with none at a `detached` entry. Entries of deleted conversations are left out, and those of archived ones unless asked for. The entry is written once the conversation has sent its prompt, so a session that has just appeared may not have it yet. It stays as long as the conversation does. In the order of `computerId` and `agentId`.",
 				"tags": [
 					"agents"
 				],
@@ -3740,6 +3740,30 @@
 							"type": "integer",
 							"minimum": 1,
 							"maximum": 500
+						}
+					},
+					{
+						"name": "includeArchived",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "string",
+							"enum": [
+								"true",
+								"false"
+							]
+						}
+					},
+					{
+						"name": "includeDetached",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "string",
+							"enum": [
+								"true",
+								"false"
+							]
 						}
 					}
 				],
@@ -3831,6 +3855,164 @@
 								}
 							}
 						},
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"operationId": "detachAgent",
+				"summary": "Keeps a session as its own: it no longer belongs to the conversation that started it, is not deleted with it, and never belongs to one again. For a session that belongs to a conversation only through the one that started it, this one alone. The session and what it did are untouched. `not_found` when it belongs to none. A session with an entry of its own works with its computer offline; one that belongs through another needs it online (`computer_offline`).",
+				"tags": [
+					"agents"
+				],
+				"security": [
+					{
+						"appToken": []
+					}
+				],
+				"x-recent-sign-in": true,
+				"parameters": [
+					{
+						"name": "computerId",
+						"in": "query",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 64,
+							"description": "The computer, from `GET /computers`."
+						}
+					},
+					{
+						"name": "agentId",
+						"in": "query",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"maxLength": 200,
+							"pattern": "^[A-Za-z0-9_.:~-]+$",
+							"description": "The session, from `GET /agents`."
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Success."
+					},
+					"400": {
+						"description": "Codes: invalid_request.",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Codes: unauthenticated, invalid_token, reauth_required.",
+						"headers": {
+							"WWW-Authenticate": {
+								"description": "`Bearer`; `Bearer error=\"invalid_token\"`; or, for `reauth_required`, `Bearer error=\"insufficient_user_authentication\", max_age=\"<seconds>\"`: the app signs in again with that `max_age`. It is 0 when the server lost its access to the user's account. Parameters may come in any order, and others may be added.",
+								"schema": {
+									"type": "string"
+								}
+							}
+						},
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Codes: refused_by_computer, forbidden_origin.",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Codes: not_found.",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Codes: computer_not_confirmed, conflict, computer_offline, not_supported_by_computer.",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"413": {
+						"description": "Codes: file_too_large.",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "Codes: internal.",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"502": {
+						"description": "Codes: upstream_error.",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"503": {
+						"description": "Codes: unavailable, gateway_unavailable.",
+						"headers": {
+							"Retry-After": {
+								"description": "Seconds to wait.",
+								"schema": {
+									"type": "integer"
+								}
+							}
+						},
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"504": {
+						"description": "Codes: computer_did_not_answer.",
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -7638,6 +7820,142 @@
 					},
 					"415": {
 						"description": "Codes: unsupported_media_type.",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "Codes: internal.",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"503": {
+						"description": "Codes: unavailable, gateway_unavailable.",
+						"headers": {
+							"Retry-After": {
+								"description": "Seconds to wait.",
+								"schema": {
+									"type": "integer"
+								}
+							}
+						},
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/v3/agents/started": {
+			"get": {
+				"operationId": "listStartedAgents",
+				"summary": "The sessions that some of the user's conversations own (they started them), sessions those started on the same computer included, to ask about them before the conversations are deleted. Send exactly one of `conversationIds`, `projectId` (the user's own conversations in a project) and `all` (every conversation of the user's). Archived conversations count; ids that are not the user's are ignored. Sub-agents are not listed. A session its computer no longer has, and one of a removed computer, is left out. Delete them with the conversations (`agents=delete` there). Not paged.",
+				"tags": [
+					"agents"
+				],
+				"security": [
+					{
+						"appToken": []
+					}
+				],
+				"x-recent-sign-in": true,
+				"parameters": [
+					{
+						"name": "conversationIds",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"description": "Up to 100 conversation ids, separated by commas.",
+							"type": "string",
+							"pattern": "^[0-9a-fA-F]{24}(,[0-9a-fA-F]{24}){0,99}$"
+						}
+					},
+					{
+						"name": "projectId",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "string",
+							"pattern": "^[0-9a-fA-F]{24}$"
+						}
+					},
+					{
+						"name": "all",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "string",
+							"enum": [
+								"true"
+							]
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Success.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"items": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/StartedAgent"
+											}
+										}
+									},
+									"required": [
+										"items"
+									]
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Codes: invalid_request.",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Codes: unauthenticated, invalid_token, reauth_required.",
+						"headers": {
+							"WWW-Authenticate": {
+								"description": "`Bearer`; `Bearer error=\"invalid_token\"`; or, for `reauth_required`, `Bearer error=\"insufficient_user_authentication\", max_age=\"<seconds>\"`: the app signs in again with that `max_age`. It is 0 when the server lost its access to the user's account. Parameters may come in any order, and others may be added.",
+								"schema": {
+									"type": "string"
+								}
+							}
+						},
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Codes: not_found.",
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -12907,7 +13225,7 @@
 			},
 			"delete": {
 				"operationId": "deleteAllConversations",
-				"summary": "Delete every conversation of the user's, archived and project ones included.",
+				"summary": "Delete every conversation of the user's, archived and project ones included. `agents` says what happens to the coding-agent sessions started by what is deleted (`GET /agents/started` lists them). With `delete` they are deleted for good, those of a computer that is offline when it is back; it needs a recent sign-in when there are any, and is ignored for a user who has no coding agents. With `keep`, or without it (ask the user before deleting sessions: an app that never showed them must not send `delete`), they stay as sessions of their own.",
 				"tags": [
 					"conversations"
 				],
@@ -12928,6 +13246,19 @@
 								"delete-all"
 							],
 							"description": "Must be `delete-all`. Ask the user before sending it."
+						}
+					},
+					{
+						"name": "agents",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"description": "What happens to the agent sessions they started. Absent means `keep`.",
+							"type": "string",
+							"enum": [
+								"delete",
+								"keep"
+							]
 						}
 					}
 				],
@@ -12963,7 +13294,7 @@
 						}
 					},
 					"401": {
-						"description": "Codes: unauthenticated, invalid_token, reauth_required.",
+						"description": "Codes: reauth_required, unauthenticated, invalid_token.",
 						"headers": {
 							"WWW-Authenticate": {
 								"description": "`Bearer`; `Bearer error=\"invalid_token\"`; or, for `reauth_required`, `Bearer error=\"insufficient_user_authentication\", max_age=\"<seconds>\"`: the app signs in again with that `max_age`. It is 0 when the server lost its access to the user's account. Parameters may come in any order, and others may be added.",
@@ -13335,7 +13666,7 @@
 			},
 			"delete": {
 				"operationId": "deleteConversation",
-				"summary": "Delete a conversation and everything in it.",
+				"summary": "Delete a conversation and everything in it. `agents` says what happens to the coding-agent sessions started by what is deleted (`GET /agents/started` lists them). With `delete` they are deleted for good, those of a computer that is offline when it is back; it needs a recent sign-in when there are any, and is ignored for a user who has no coding agents. With `keep`, or without it (ask the user before deleting sessions: an app that never showed them must not send `delete`), they stay as sessions of their own.",
 				"tags": [
 					"conversations"
 				],
@@ -13352,6 +13683,19 @@
 						"required": true,
 						"schema": {
 							"type": "string"
+						}
+					},
+					{
+						"name": "agents",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"description": "What happens to the agent sessions they started. Absent means `keep`.",
+							"type": "string",
+							"enum": [
+								"delete",
+								"keep"
+							]
 						}
 					}
 				],
@@ -13370,7 +13714,7 @@
 						}
 					},
 					"401": {
-						"description": "Codes: unauthenticated, invalid_token, reauth_required.",
+						"description": "Codes: reauth_required, unauthenticated, invalid_token.",
 						"headers": {
 							"WWW-Authenticate": {
 								"description": "`Bearer`; `Bearer error=\"invalid_token\"`; or, for `reauth_required`, `Bearer error=\"insufficient_user_authentication\", max_age=\"<seconds>\"`: the app signs in again with that `max_age`. It is 0 when the server lost its access to the user's account. Parameters may come in any order, and others may be added.",
@@ -27021,7 +27365,7 @@
 			},
 			"delete": {
 				"operationId": "deleteProject",
-				"summary": "Delete a project with its files, notes, index and the owner's conversations in it. The owner only.",
+				"summary": "Delete a project with its files, notes, index and the owner's conversations in it. The owner only. `agents` says what happens to the coding-agent sessions started by what is deleted (`GET /agents/started` lists them). With `delete` they are deleted for good, those of a computer that is offline when it is back; it needs a recent sign-in when there are any, and is ignored for a user who has no coding agents. With `keep`, or without it (ask the user before deleting sessions: an app that never showed them must not send `delete`), they stay as sessions of their own.",
 				"tags": [
 					"projects"
 				],
@@ -27052,6 +27396,19 @@
 								"false"
 							]
 						}
+					},
+					{
+						"name": "agents",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"description": "What happens to the agent sessions they started. Absent means `keep`.",
+							"type": "string",
+							"enum": [
+								"delete",
+								"keep"
+							]
+						}
 					}
 				],
 				"responses": {
@@ -27069,7 +27426,7 @@
 						}
 					},
 					"401": {
-						"description": "Codes: unauthenticated, invalid_token, reauth_required.",
+						"description": "Codes: reauth_required, unauthenticated, invalid_token.",
 						"headers": {
 							"WWW-Authenticate": {
 								"description": "`Bearer`; `Bearer error=\"invalid_token\"`; or, for `reauth_required`, `Bearer error=\"insufficient_user_authentication\", max_age=\"<seconds>\"`: the app signs in again with that `max_age`. It is 0 when the server lost its access to the user's account. Parameters may come in any order, and others may be added.",
@@ -42559,7 +42916,16 @@
 						"type": "string"
 					},
 					"conversationId": {
-						"type": "string"
+						"type": "string",
+						"description": "Empty for a `detached` entry."
+					},
+					"archived": {
+						"description": "The conversation is archived. Only with `includeArchived`.",
+						"type": "boolean"
+					},
+					"detached": {
+						"description": "The user kept the session as its own: it belongs to no conversation, also not to that of a session above it. Only with `includeDetached`.",
+						"type": "boolean"
 					}
 				},
 				"required": [
@@ -52139,6 +52505,59 @@
 					"modelIds",
 					"defaultModelId",
 					"maxChars"
+				]
+			},
+			"StartedAgent": {
+				"type": "object",
+				"properties": {
+					"computerId": {
+						"type": "string"
+					},
+					"computer": {
+						"type": "string",
+						"description": "The computer's name."
+					},
+					"agentId": {
+						"type": "string"
+					},
+					"title": {
+						"type": "string"
+					},
+					"workspace": {
+						"description": "Its folder's name, when known.",
+						"type": "string"
+					},
+					"conversationId": {
+						"type": "string",
+						"description": "The asked conversation that owns it."
+					},
+					"state": {
+						"type": "string",
+						"x-extensible-enum": [
+							"idle",
+							"running",
+							"waiting_approval",
+							"error"
+						],
+						"description": "As `Agent.state`, sub-agents and background commands counted. Absent when the computer did not say. Known values: idle, running, waiting_approval, error. More may be added."
+					},
+					"computerOffline": {
+						"type": "boolean",
+						"description": "Its computer is offline or did not answer: with `agents=delete` it is deleted when the computer is back."
+					},
+					"usedByAnotherConversation": {
+						"type": "boolean",
+						"description": "A conversation that was not asked about also sent it a message. For information: it is deleted like the others."
+					}
+				},
+				"required": [
+					"computerId",
+					"computer",
+					"agentId",
+					"title",
+					"conversationId",
+					"computerOffline",
+					"usedByAnotherConversation"
 				]
 			},
 			"StatusUpdate": {

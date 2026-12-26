@@ -265,6 +265,23 @@ export const GET = agentRoute(
   field of the session: the links are Cerea's, so one call covers every computer, offline ones
   included, and a chat archived or a link written after a session was listed needs no computer
   asked again. Its pages go by computer and session id, the order of the unique index.
+- **A conversation owns the sessions it started** (`agentSessionChats.startedIn`, `code/ownedSessions.ts`),
+  and those they started on the same computer (the nearest link wins). `GET /agents/started`
+  (`panel/startedSessions.ts`) lists them by `conversationIds`, `projectId` or `all`, not paged, asking
+  each computer that holds one (8 s together). `computerOffline` and `usedByAnotherConversation` are
+  for the question the client asks; neither keeps a session.
+- **The server deletes them**, with `agents=delete` on `DELETE /conversations/{id}`, `DELETE /conversations`
+  and `DELETE /projects/{id}`; absent means `keep`, so an app that never showed them deletes none. One
+  row per session goes into `agentSessionRemovals` before the conversation is deleted
+  (`code/sessionRemovals.ts`): a failed write deletes nothing. The runner takes the rows of computers
+  connected to this instance, deletes what the session started and then the session with the panel's
+  call, and waits without limit for an offline one. After `MAX_TRIES` failures with the computer
+  online, or `unsupported`, it gives up and the session is an ordinary one again. Queued sessions are
+  left out of every list.
+- **`DELETE /agents/conversations`** detaches one session ("keep as its own session"). It works with
+  the computer offline, except for a session that belongs to the chat only through the one that started
+  it. `GET /agents/conversations` leaves out archived conversations' links unless `includeArchived=true`
+  (`archived`), and detached sessions unless `includeDetached=true` (`detached`).
 - **`PATCH /agents` takes one field.** Each is its own call to the computer, and two could half
   succeed.
 - **Repeats.** `POST /agents/messages` takes the sender's `messageId` (the machine's

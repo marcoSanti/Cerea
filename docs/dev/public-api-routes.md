@@ -151,7 +151,8 @@ WebSocket upgrades are not route files, so the check does not cover them.
 | `/api/v3/events`                                                         | GET, stream           | everything that happens to the user         | 1     |
 | `/api/v3/agents`                                                         | GET POST PATCH DELETE | agent sessions: list, start, change, delete | 3     |
 | `/api/v3/agents/detail`                                                  | GET                   | one session                                 | 3     |
-| `/api/v3/agents/conversations`                                           | GET                   | which chat started each session             | 3     |
+| `/api/v3/agents/conversations`                                           | GET DELETE            | which chat owns each session; keep one      | 3     |
+| `/api/v3/agents/started`                                                 | GET                   | sessions that go with chats to be deleted   | 3     |
 | `/api/v3/agents/messages`                                                | GET POST DELETE       | transcript page; send; withdraw             | 3     |
 | `/api/v3/agents/stop`                                                    | POST                  | stop the turn                               | 3     |
 | `/api/v3/agents/compact`                                                 | POST                  | compact the context                         | 3     |

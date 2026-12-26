@@ -7,6 +7,7 @@ import { authCondition } from "#lib/server/auth.ts";
 import { error } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
+import { deletingChats, type DeletingChats } from "#lib/server/code/sessionRemovals.ts";
 import { ownerCondition } from "#lib/server/identity/ownerCondition.ts";
 import { isKeyOfUser } from "#lib/server/identity/personKey.ts";
 import { deleteConversationStorage } from "#lib/server/conversationStorage.ts";
@@ -71,8 +72,17 @@ export async function projectOfChat(
 }
 
 /** False when there is no such conversation of the caller's. */
-export async function deleteConversation(locals: App.Locals, id: ObjectId): Promise<boolean> {
-	const res = await collections.conversations.deleteOne({ _id: id, ...ownerCondition(locals) });
+export async function deleteConversation(
+	locals: App.Locals,
+	id: ObjectId,
+	sessions: DeletingChats = {}
+): Promise<boolean> {
+	const where = { _id: id, ...ownerCondition(locals) };
+	// Checked first: another's chat must queue nothing.
+	if (!(await collections.conversations.countDocuments(where, { limit: 1 }))) return false;
+	const res = await deletingChats(locals, [id], sessions, () =>
+		collections.conversations.deleteOne(where)
+	);
 	if (res.deletedCount === 0) return false;
 	await deleteConversationStorage(id);
 	ringChats(locals);
@@ -84,13 +94,19 @@ export async function deleteConversation(locals: App.Locals, id: ObjectId): Prom
  * attachments and indexed transcripts with them, would not mean what it says. The web's dialog
  * says so (`DeleteAllConversationsModal`). Returns how many went.
  */
-export async function deleteAllConversations(locals: App.Locals): Promise<number> {
+export async function deleteAllConversations(
+	locals: App.Locals,
+	sessions: DeletingChats = {}
+): Promise<number> {
 	const filter = { ...ownerCondition(locals) };
 	const ids = await collections.conversations
 		.find(filter)
 		.project<{ _id: Conversation["_id"] }>({ _id: 1 })
 		.toArray();
-	const res = await collections.conversations.deleteMany(filter);
+	const chatIds = ids.map((c) => new ObjectId(c._id));
+	const res = await deletingChats(locals, chatIds, sessions, () =>
+		collections.conversations.deleteMany(filter)
+	);
 	await deleteConversationStorage(ids.map((c) => c._id));
 	ringChats(locals);
 	return res.deletedCount;

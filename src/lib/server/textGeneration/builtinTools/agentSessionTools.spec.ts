@@ -1876,6 +1876,20 @@ describe("agent_delete", () => {
 		});
 	});
 
+	it("keeps what the deleted session had started as the chat's", async () => {
+		const session = await started();
+		const spawnedBy = (id: string) => ({ spawnedBy: { sessionId: id, title: "t" } });
+		const child = addSession(machine, spawnedBy(session.id));
+		const grandchild = addSession(machine, spawnedBy(child.id));
+		addSession(machine, { parentId: session.id });
+		expect(parse(await del(session.id))).toMatchObject({ deleted: true });
+		expect(deletes()).toEqual([session.id]);
+		expect((await rows()).map((row) => [row.sessionId, String(row.startedIn)]).sort()).toEqual(
+			[child.id, grandchild.id].map((id) => [id, conversationId.toString()]).sort()
+		);
+		expect((await rows()).every((row) => row.expiresAt === undefined)).toBe(true);
+	});
+
 	it("refuses in a turn nobody sent, before anything reaches the computer, and stops nothing", async () => {
 		const session = await started({ status: "busy" });
 		const audited = (await auditRows()).length;

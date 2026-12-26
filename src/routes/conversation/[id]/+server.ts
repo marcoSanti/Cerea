@@ -1,6 +1,7 @@
 import { REASONING_EFFORTS } from "#lib/utils/reasoningEfforts.ts";
 import { ownerCondition } from "#lib/server/identity/ownerCondition.ts";
 import { collections } from "#lib/server/database.ts";
+import { deletingChats } from "#lib/server/code/sessionRemovals.ts";
 import { ringChats } from "#lib/server/bus/channels.ts";
 import { validModelIdSchema } from "#lib/server/models.ts";
 import { isSelectableCatalogueId } from "#lib/server/visibleModels.ts";
@@ -283,7 +284,9 @@ export async function DELETE({ locals, params }) {
 		error(404, "Conversation not found");
 	}
 
-	await collections.conversations.deleteOne({ _id: conv._id });
+	await deletingChats(locals, [conv._id], {}, () =>
+		collections.conversations.deleteOne({ _id: conv._id })
+	);
 	await deleteConversationStorage(conv._id);
 	ringChats(locals);
 

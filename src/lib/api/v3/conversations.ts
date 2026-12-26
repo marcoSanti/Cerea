@@ -248,6 +248,15 @@ export const updateConversationEndpoint = defineEndpoint({
 	response: conversationSchema,
 });
 
+/** What becomes of the agent sessions that deleted conversations started. */
+export const agentSessionsChoice = z
+	.enum(["delete", "keep"])
+	.optional()
+	.describe("What happens to the agent sessions they started. Absent means `keep`.");
+
+export const AGENT_SESSIONS =
+	"`agents` says what happens to the coding-agent sessions started by what is deleted (`GET /agents/started` lists them). With `delete` they are deleted for good, those of a computer that is offline when it is back; it needs a recent sign-in when there are any, and is ignored for a user who has no coding agents. With `keep`, or without it (ask the user before deleting sessions: an app that never showed them must not send `delete`), they stay as sessions of their own.";
+
 export const deleteConversationEndpoint = defineEndpoint({
 	name: "deleteConversation",
 	method: "DELETE",
@@ -256,9 +265,10 @@ export const deleteConversationEndpoint = defineEndpoint({
 	access: "user",
 	recentSignIn: false,
 	status: 204,
-	summary: "Delete a conversation and everything in it.",
-	errors: ["not_found"],
+	summary: `Delete a conversation and everything in it. ${AGENT_SESSIONS}`,
+	errors: ["not_found", "reauth_required"],
 	params: conversationParams,
+	query: z.object({ agents: agentSessionsChoice }),
 	response: z.undefined(),
 });
 
@@ -269,12 +279,13 @@ export const deleteAllConversationsEndpoint = defineEndpoint({
 	area: "conversations",
 	access: "user",
 	recentSignIn: false,
-	summary: "Delete every conversation of the user's, archived and project ones included.",
-	errors: [],
+	summary: `Delete every conversation of the user's, archived and project ones included. ${AGENT_SESSIONS}`,
+	errors: ["reauth_required"],
 	query: z.object({
 		confirm: z
 			.enum(["delete-all"])
 			.describe("Must be `delete-all`. Ask the user before sending it."),
+		agents: agentSessionsChoice,
 	}),
 	response: z.object({ deleted: z.number().int() }),
 });

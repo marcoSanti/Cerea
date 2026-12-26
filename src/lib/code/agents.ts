@@ -47,7 +47,11 @@ import {
 	type CommandRow,
 	type SubagentRow,
 } from "#lib/code/sessionRow.ts";
-import type { AgentConversationItem, AgentModelItem } from "#lib/api/v3/agentSessions.ts";
+import type {
+	AgentConversationItem,
+	StartedAgentItem,
+	AgentModelItem,
+} from "#lib/api/v3/agentSessions.ts";
 import type { AgentMessage } from "#lib/api/v3/agentTimeline.ts";
 import type { getAgentProfilesEndpoint } from "#lib/api/v3/agentSettings.ts";
 import type { getAgentRulesEndpoint } from "#lib/api/v3/agentApprovals.ts";
@@ -1017,6 +1021,11 @@ export async function deleteAgent(deviceId: string, agentId: string): Promise<{ 
 	return { ok: true };
 }
 
+/** Keep a session as its own: it no longer belongs to the chat that started it. */
+export async function detachAgent(deviceId: string, agentId: string): Promise<void> {
+	await agentV3(`/agents/conversations?${where(deviceId, { agentId })}`, { method: "DELETE" });
+}
+
 /**
  * A fork handoff (parity plan §4.2(a)): a new session — on `targetDevice`
  * when given, else the source's own device — seeded with `prompt` and,
@@ -1074,22 +1083,49 @@ export async function getAgentGatewayUsage(
 	) as Promise<GatewayUsageResponse>;
 }
 
-/** Which chat started each session, for the sidebar (`/api/v3/agents/conversations`). */
+/** The sessions some chats own, to ask about them before the chats are deleted. */
+export async function listStartedAgents(
+	scope: { conversationIds: string[] } | { projectId: string } | { all: true },
+	signal?: AbortSignal
+): Promise<StartedAgentItem[]> {
+	const query = new URLSearchParams(
+		"projectId" in scope
+			? { projectId: scope.projectId }
+			: "conversationIds" in scope
+				? { conversationIds: scope.conversationIds.join(",") }
+				: { all: "true" }
+	);
+	const { items } = await agentV3<{ items: StartedAgentItem[] }>(`/agents/started?${query}`, {
+		...(signal ? { signal } : {}),
+	});
+	return items;
+}
+
+/** Which chat owns each session, for the sidebar (`/api/v3/agents/conversations`), those of
+ * archived chats and the sessions the user kept as their own included. */
 export async function listSessionChats(): Promise<{
-	links: { deviceId: string; sessionId: string; conversationId: string }[];
+	links: {
+		deviceId: string;
+		sessionId: string;
+		conversationId: string;
+		archived?: boolean;
+		detached?: boolean;
+	}[];
 }> {
 	const items = await allPages<AgentConversationItem>(
 		"/agents/conversations",
-		new URLSearchParams({ limit: "500" }),
+		new URLSearchParams({ includeArchived: "true", includeDetached: "true", limit: "500" }),
 		{ signal: AbortSignal.timeout(DEVICE_TIMEOUT_MS) }
 	).catch((err: unknown) => {
 		throw panelRefusal(err);
 	});
 	return {
-		links: items.map(({ computerId, agentId, conversationId }) => ({
+		links: items.map(({ computerId, agentId, conversationId, archived, detached }) => ({
 			deviceId: computerId,
 			sessionId: agentId,
 			conversationId,
+			...(archived ? { archived } : {}),
+			...(detached ? { detached } : {}),
 		})),
 	};
 }

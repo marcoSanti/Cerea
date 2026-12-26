@@ -12,6 +12,7 @@ import { sidePane } from "#lib/stores/sidePane.svelte.ts";
 import { codeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
 import { clearCodePanelCache } from "#lib/stores/codeTreeCache.svelte.ts";
 import { resetCodeReauth } from "#lib/stores/codeReauth.svelte.ts";
+import { clearSessionChats, sessionChats } from "#lib/stores/codeSessionChats.svelte.ts";
 import { agentSessionRemovals } from "#lib/stores/agentSessionRemovals.svelte.ts";
 import { MessageUpdateType } from "#lib/types/MessageUpdate.ts";
 import type { ChatAgentSession } from "#lib/utils/agentSessions.ts";
@@ -23,6 +24,8 @@ const apiMock = vi.hoisted(() => ({
 	loadCodeStatus: vi.fn(async () => undefined),
 	archiveAgent: vi.fn(),
 	deleteAgent: vi.fn(),
+	detachAgent: vi.fn(),
+	listSessionChats: vi.fn(),
 }));
 
 vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
@@ -79,6 +82,7 @@ function renderPanel() {
 
 beforeEach(() => {
 	clearCodePanelCache();
+	clearSessionChats();
 	resetCodeReauth();
 	codeDeviceList.devices = [];
 	codeDeviceList.loading = true;
@@ -86,6 +90,7 @@ beforeEach(() => {
 	for (const key of Object.keys(agentSessionRemovals)) delete agentSessionRemovals[key];
 	Object.values(apiMock).forEach((f) => f.mockReset());
 	apiMock.loadCodeStatus.mockResolvedValue(undefined);
+	apiMock.listSessionChats.mockResolvedValue({ links: [] });
 	apiMock.listWorkspaces.mockResolvedValue({ workspaces: [] });
 	apiMock.listAgents.mockResolvedValue({ agents: [agent("running")] });
 	globalThis.fetch = vi.fn(async () => new Response(JSON.stringify({ files: [] }))) as never;
@@ -220,6 +225,33 @@ describe("Background work section: agent sessions", () => {
 		await screen.getByRole("button", { name: "Archive session" }).click();
 		await expect.element(screen.getByText("Studio laptop is offline")).toBeVisible();
 		expect(agentSessionRemovals["d1:ses 1"]).toBeUndefined();
+	});
+});
+
+describe("Keep as its own session, from the chat's row", () => {
+	async function menu() {
+		machines([{ id: "d1", online: true }]);
+		const screen = await renderPanel();
+		await expect
+			.element(screen.getByTestId("agent-session-row-state"))
+			.toMatchTextContent("Working");
+		await screen.getByRole("button", { name: /Manage Fix the flaky login test/ }).click();
+		await expect.element(screen.getByTestId("agent-session-row-delete")).toBeVisible();
+		return screen;
+	}
+
+	it("is offered for a session the chat owns, and lets it go", async () => {
+		sessionChats.links = { "d1:ses 1": "c1" };
+		apiMock.detachAgent.mockResolvedValue(undefined);
+		const screen = await menu();
+		await screen.getByTestId("agent-session-row-keep").click();
+		await vi.waitFor(() => expect(apiMock.detachAgent).toHaveBeenCalledWith("d1", "ses 1"));
+		await vi.waitFor(() => expect(apiMock.listSessionChats).toHaveBeenCalled());
+	});
+
+	it("is not offered for one with no owner", async () => {
+		const screen = await menu();
+		expect(screen.baseElement.querySelector('[data-testid="agent-session-row-keep"]')).toBeNull();
 	});
 });
 

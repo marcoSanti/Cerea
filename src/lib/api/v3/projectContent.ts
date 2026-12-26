@@ -1,4 +1,5 @@
 /** A project: its settings, chats, files, notes, past chats and members. */
+import { AGENT_SESSIONS, agentSessionsChoice } from "./conversations.ts";
 import { z } from "zod";
 import { PROJECT_INSTRUCTIONS_MAX_CHARS } from "#lib/types/Project.ts";
 import { defineEndpoint, type Endpoint } from "./define.ts";
@@ -123,17 +124,17 @@ const deleteProjectEndpoint = defineEndpoint({
 	area: "projects",
 	access: "user",
 	recentSignIn: false,
-	summary:
-		"Delete a project with its files, notes, index and the owner's conversations in it. The owner only.",
+	summary: `Delete a project with its files, notes, index and the owner's conversations in it. The owner only. ${AGENT_SESSIONS}`,
 	params,
 	query: z.object({
 		keepConversations: z
 			.enum(["true", "false"])
 			.optional()
 			.describe("`true` keeps the owner's conversations, outside any project."),
+		agents: agentSessionsChoice,
 	}),
 	status: 204,
-	errors: ["not_found", "forbidden"],
+	errors: ["not_found", "forbidden", "reauth_required"],
 	response: z.undefined(),
 });
 
