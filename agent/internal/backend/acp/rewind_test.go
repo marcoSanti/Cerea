@@ -829,3 +829,59 @@ func TestALoadGivenUpNeverNamesAnOldMessageForANewOne(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 }
+
+func TestAReadDuringALoadWaitsForTheWholeHistory(t *testing.T) {
+	b, fa, started, finish := slowReplay(t)
+	defer finish()
+	ctx, cancel := context.WithCancel(context.Background())
+	first := make(chan error, 1)
+	go func() { _, err := b.Transcript(ctx, "/work", "ext-1"); first <- err }()
+	<-started
+	st, _ := b.reg.get("ext-1")
+	for deadline := time.Now().Add(3 * time.Second); ; time.Sleep(time.Millisecond) {
+		st.mu.Lock()
+		n := len(st.messages)
+		st.mu.Unlock()
+		if n == 1 {
+			break // the first message is in, the second is not
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the replay never began")
+		}
+	}
+	cancel()
+	second := make(chan int, 1)
+	go func() {
+		tr, _ := b.Transcript(context.Background(), "/work", "ext-1")
+		second <- len(tr.Messages)
+	}()
+	select {
+	case n := <-second:
+		t.Fatalf("a read during the load got %d of 2 messages", n)
+	case <-time.After(100 * time.Millisecond):
+	}
+	finish()
+	<-first
+	if n := <-second; n != 2 {
+		t.Fatalf("%d messages, want 2", n)
+	}
+	if n := len(fa.called("session/load")); n != 1 {
+		t.Fatalf("%d loads, want 1", n)
+	}
+}
+
+func TestACallerThatIsGoneStartsNothing(t *testing.T) {
+	b, fa := newBackend(t, func(*fakeAgent) {})
+	b.cfg.BeforeSession = func(string) {}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := b.Transcript(ctx, "/work", "ext-1"); !errors.Is(err, context.Canceled) {
+		t.Errorf("transcript = %v", err)
+	}
+	if _, err := b.CreateSession(ctx, "/work", backend.CreateSessionOptions{}); !errors.Is(err, context.Canceled) {
+		t.Errorf("create = %v", err)
+	}
+	if n := len(fa.called("session/load")) + len(fa.called("session/new")); n != 0 {
+		t.Errorf("%d requests sent for a caller that is gone", n)
+	}
+}

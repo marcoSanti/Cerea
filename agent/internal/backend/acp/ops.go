@@ -864,7 +864,8 @@ func (b *Backend) Transcript(ctx context.Context, workspaceDir, sessionID string
 	st, ok := b.reg.get(sessionID)
 	if ok {
 		st.mu.Lock()
-		ok = st.loaded || st.busy || (len(st.messages) > 0 && !st.lateReplay)
+		// While a load runs only part of the history is here: wait for it in openSession.
+		ok = st.loaded || st.busy || (len(st.messages) > 0 && !st.lateReplay && !st.replaying)
 		st.mu.Unlock()
 	}
 	if !ok {
@@ -904,6 +905,9 @@ func (b *Backend) openSession(ctx context.Context, workspaceDir string, st *sess
 	st.mu.Unlock()
 	if done {
 		return nil
+	}
+	if err := ctx.Err(); err != nil { // gone while it waited: do not start a load for it
+		return err
 	}
 	b.infoMu.Lock()
 	canLoad, canResume := b.agentCaps.loadSession, b.agentCaps.sessionResume
@@ -1064,6 +1068,9 @@ func (b *Backend) callOpen(ctx context.Context, conn *rpcConn, method, workspace
 	}
 	b.openMu.Lock()
 	defer b.openMu.Unlock()
+	if err := ctx.Err(); err != nil { // timed out while it waited: a session made now would be nobody's
+		return nil, err
+	}
 	b.cfg.BeforeSession(workspaceDir)
 	if b.cfg.AfterSession != nil {
 		defer b.cfg.AfterSession()
