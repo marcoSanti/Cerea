@@ -1,6 +1,7 @@
 /**
- * Which chat started each coding-agent session, as the server keeps it
- * (`GET /api/v3/agents/conversations`); a chat that only sent it a message is not linked. Memory
+ * Which chat owns each coding-agent session, as the server keeps it
+ * (`GET /api/v3/agents/conversations`): the chat that started it; one that only sent it a message is
+ * not linked. A session the user kept as its own is `detached`: in no chat, whatever started it. Memory
  * only, one person's: dropped on sign-out, another account and a stale sign-in (`codeTreeCache`,
  * which calls `clearSessionChats`).
  *
@@ -23,13 +24,17 @@ export const SESSION_NEW_MS = 60_000;
 export const sessionChats = $state<{
 	/** `${deviceId}:${sessionId}` → conversation id. */
 	links: Record<string, string>;
+	/** Sessions the user kept as their own. */
+	detached: Record<string, true>;
+	/** Linked chats that are archived: their sessions are put away. */
+	archivedChats: Record<string, true>;
 	/** Sessions a finished read covered. */
 	asked: Record<string, true>;
 	/** Sessions first seen while a chat was generating and not linked yet, by when. */
 	held: Record<string, number>;
 	/** The last read failed: unasked sessions are shown rather than held back. */
 	failed: boolean;
-}>({ links: {}, asked: {}, held: {}, failed: false });
+}>({ links: {}, detached: {}, archivedChats: {}, asked: {}, held: {}, failed: false });
 
 let generation = 0;
 let inflight: Promise<void> | null = null;
@@ -70,7 +75,8 @@ function armHold() {
 function settleHeld() {
 	const now = Date.now();
 	for (const [key, since] of Object.entries(sessionChats.held)) {
-		if (key in sessionChats.links || now - since >= SESSION_HOLD_MS) delete sessionChats.held[key];
+		if (chatOfKey(key) !== undefined || now - since >= SESSION_HOLD_MS)
+			delete sessionChats.held[key];
 	}
 	armHold();
 }
@@ -82,8 +88,15 @@ async function read(): Promise<void> {
 	try {
 		const { links } = await listSessionChats();
 		if (gen !== generation) return;
+		const keyed = links.map((l) => ({ ...l, key: `${l.deviceId}:${l.sessionId}` }));
 		sessionChats.links = Object.fromEntries(
-			links.map((l) => [`${l.deviceId}:${l.sessionId}`, l.conversationId])
+			keyed.filter((l) => !l.detached).map((l) => [l.key, l.conversationId])
+		);
+		sessionChats.detached = Object.fromEntries(
+			keyed.filter((l) => l.detached).map((l) => [l.key, true as const])
+		);
+		sessionChats.archivedChats = Object.fromEntries(
+			keyed.filter((l) => l.archived).map((l) => [l.conversationId, true as const])
 		);
 		for (const key of covered) sessionChats.asked[key] = true;
 		sessionChats.failed = false;
@@ -184,12 +197,25 @@ export function noteSessions(
 	if (!sessionChats.failed && !inflight) void refreshSessionChats();
 }
 
+/** The owner of one session by its own link (`chatOfChain`'s `chatOf`). */
+export const chatOfKey = (key: string): string | null | undefined =>
+	key in sessionChats.detached ? null : sessionChats.links[key];
+
+/** The chat a session belongs to, `chain` being it and the ones it came from. */
+export const ownerOfChain = (chain: string[]): string | undefined => chatOfChain(chain, chatOfKey);
+
+/** Whether the chat that owns it is archived. */
+export function ofArchivedChat(chain: string[]): boolean {
+	const chat = ownerOfChain(chain);
+	return chat !== undefined && chat in sessionChats.archivedChats;
+}
+
 /**
  * Listed as standalone: asked about (or unaskable) and in no chat. `chain` is the session and the
  * ones it came from (`spawnChain`): a session spawned by a chat's session is that chat's.
  */
 export function isStandalone(key: string, chain: string[] = [key]): boolean {
-	if (chatOfChain(chain, (at) => sessionChats.links[at]) !== undefined) return false;
+	if (ownerOfChain(chain) !== undefined) return false;
 	if (sessionChats.failed) return true;
 	return key in sessionChats.asked && !chain.some((at) => at in sessionChats.held);
 }
@@ -212,6 +238,8 @@ export function clearSessionChats(): void {
 	disarm();
 	disarmHold();
 	sessionChats.links = {};
+	sessionChats.detached = {};
+	sessionChats.archivedChats = {};
 	sessionChats.asked = {};
 	sessionChats.held = {};
 	sessionChats.failed = false;

@@ -13,6 +13,7 @@ import { ScheduleRunner } from "#lib/server/schedules/scheduler.ts";
 import { BackgroundTaskRunner } from "#lib/server/backgroundTasks/runner.ts";
 import { ChatWakeRunner } from "#lib/server/code/chatWake.ts";
 import { startCloudRemovals } from "#lib/server/code/cloud/removals.ts";
+import { startSessionRemovals } from "#lib/server/code/sessionRemovals.ts";
 import { initExitHandler } from "#lib/server/exitHandler.ts";
 import { assertModelModeValid } from "#lib/server/modelMode.ts";
 import { assertOcrConfigValid } from "#lib/server/files/extractDocument.ts";
@@ -131,6 +132,8 @@ export async function initServer(): Promise<void> {
 	ChatWakeRunner.getInstance();
 	// Cloud machines of erased or merged accounts that the manager has not removed yet.
 	startCloudRemovals();
+	// Sessions of deleted chats still to be deleted on their computers.
+	startSessionRemovals();
 	// Background tasks (ADR 0143): those running when the server stopped are interrupted, and their chats told.
 	BackgroundTaskRunner.getInstance();
 	// A restart strands in-flight background ingests with no token to re-drive

@@ -26,7 +26,7 @@
 	import type { CodeAgentSession, CodeWorkspace } from "#lib/types/CodeAgent.ts";
 	import { codeDeviceList, refreshCodeDevices } from "#lib/stores/codeDeviceList.svelte.ts";
 	import { codeNeedsYou } from "#lib/stores/codeNeedsYou.svelte.ts";
-	import { markOfSession } from "#lib/stores/codeComputers.svelte.ts";
+	import { markOfSession, visibleSessions } from "#lib/stores/codeComputers.svelte.ts";
 	import { cloudFor, useCloudPoll } from "#lib/stores/cloudEnvironments.svelte.ts";
 	import {
 		bindCodeCacheOwner,
@@ -142,7 +142,9 @@
 				const state = deviceState(device, cloudEnv);
 				const reachable = !revoked && (cloudEnv ? state === "online" : device.online !== false);
 				const tree = connectorsOnly ? undefined : codeTreeCache.trees[device.id];
-				const sessions = topLevelSessions(tree?.agents ?? []).sort((a, b) => time(b) - time(a));
+				const sessions = topLevelSessions(visibleSessions(device.id, tree?.agents ?? [])).sort(
+					(a, b) => time(b) - time(a)
+				);
 				return {
 					device,
 					connectorsOnly,

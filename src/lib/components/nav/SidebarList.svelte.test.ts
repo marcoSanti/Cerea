@@ -7,6 +7,7 @@ import {
 } from "#lib/components/__tests__/renderWithApp.ts";
 import SidebarList from "./SidebarList.svelte";
 import { codeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
+import { clearSessionChats, sessionChats } from "#lib/stores/codeSessionChats.svelte.ts";
 import { clearCodePanelCache, codeTreeCache } from "#lib/stores/codeTreeCache.svelte.ts";
 
 /**
@@ -25,12 +26,14 @@ const api = vi.hoisted(() => ({
 	})),
 	listWorkspaces: vi.fn(),
 	listAgents: vi.fn(),
+	detachAgent: vi.fn(async () => undefined),
+	listSessionChats: vi.fn(async () => ({ links: [] })),
 }));
 vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
 	...(await importOriginal<typeof import("#lib/codeApi.ts")>()),
 	...api,
 }));
-// No chat started any of these sessions.
+// Every row is listed; which chat owns a session is set by the tests that need it.
 vi.mock("#lib/stores/codeSessionChats.svelte.ts", async (importOriginal) => ({
 	...(await importOriginal<typeof import("#lib/stores/codeSessionChats.svelte.ts")>()),
 	isStandalone: () => true,
@@ -52,6 +55,7 @@ let listed = ["a1", "a2"];
 beforeEach(() => {
 	listed = ["a1", "a2"];
 	clearCodePanelCache();
+	clearSessionChats();
 	for (const fn of Object.values(api)) fn.mockClear();
 	api.listWorkspaces.mockImplementation(async () => ({ workspaces: [workspace] }));
 	api.listAgents.mockImplementation(async () => ({ agents: listed.map(session) }));
@@ -122,6 +126,19 @@ describe("a session's ⋯ menu in the sidebar's list", () => {
 		await vi.waitFor(() =>
 			expect(items()).toEqual(["Permissions…", "Rename", "Archive", "Delete"])
 		);
+	});
+
+	it("offers to keep an owned session as its own, and only an owned one", async () => {
+		sessionChats.links = { "d1:a1": "c1" };
+		await mount();
+		await browser.elementLocator(menuButton("Agent a2")).click();
+		await vi.waitFor(() => expect(items()).toContain("Rename"));
+		expect(items()).not.toContain("Keep as its own session");
+		await userEvent.keyboard("{Escape}");
+		await choose("Agent a1", "Keep as its own session");
+		await vi.waitFor(() => expect(api.detachAgent).toHaveBeenCalledWith("d1", "a1"));
+		// The links are read again.
+		await vi.waitFor(() => expect(api.listSessionChats).toHaveBeenCalled());
 	});
 
 	it("opens the editor prefilled for the session", async () => {

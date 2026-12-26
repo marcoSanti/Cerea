@@ -7,8 +7,8 @@ import { MessageUpdateType } from "#lib/types/MessageUpdate.ts";
  *
  * The source is the conversation's own messages (`agent_start` and
  * `agent_send` store an `AgentSession` update with the message), not the
- * `agentSessionChats` collection: that row expires 30 days after the last
- * prompt, the stored update does not, so the list survives it. The messages
+ * `agentSessionChats` collection: a row without an owner expires 30 days after
+ * the last prompt, the stored update does not, so the list survives it. The messages
  * are the owner's own conversation, so ownership is the chat's: nothing here
  * reads another user's sessions. Like the other pane items, a session whose
  * message is off the visible path (a branch switch, an edit) drops out.

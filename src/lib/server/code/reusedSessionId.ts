@@ -5,10 +5,12 @@
 import { deleteSessionApprovals } from "#lib/server/code/approvalRecords.ts";
 import { deleteSessionChats } from "#lib/server/code/panel/sessionChats.ts";
 import { deleteSessionConnectors } from "#lib/server/code/sessionConnectors.ts";
+import { forgetQueuedRemoval } from "#lib/server/code/sessionRemovals.ts";
 import { logger } from "#lib/server/logger.ts";
 import type { OwnerKey } from "#lib/types/OwnerKey.ts";
 
-/** Forgets the chat, the connector choice and the allowed commands of an earlier session under a new session's id. */
+/** Forgets the chat, the connector choice, the allowed commands and a waiting delete of an earlier
+ * session under a new session's id. */
 export async function forgetEarlierSession(
 	userId: OwnerKey,
 	deviceId: string,
@@ -17,6 +19,7 @@ export async function forgetEarlierSession(
 	await Promise.all([
 		deleteSessionChats(userId, deviceId, sessionId),
 		deleteSessionConnectors(userId, deviceId, sessionId),
+		forgetQueuedRemoval(userId, deviceId, sessionId),
 		deleteSessionApprovals(userId, deviceId, sessionId),
 	]).catch((err) =>
 		logger.error({ err, sessionId }, "failed to clear an earlier session's rows under this id")

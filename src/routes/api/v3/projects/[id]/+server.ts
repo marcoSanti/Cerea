@@ -5,7 +5,7 @@ import {
 } from "#lib/api/v3/projectContent.ts";
 import { projectCall, projectItem, requireOwner } from "#lib/server/api/v3/projects.ts";
 import { deleteProject, updateProject } from "#lib/server/projectManage.ts";
-import { apiMethodNotAllowed, apiRoute } from "#lib/server/api/v3/route.ts";
+import { apiMethodNotAllowed, apiRoute, requireRecentSignIn } from "#lib/server/api/v3/route.ts";
 import { requireProjectAccess } from "#lib/server/projects.ts";
 
 export const GET = apiRoute(getProjectEndpoint, async ({ locals, params }) => {
@@ -23,7 +23,10 @@ export const PATCH = apiRoute(updateProjectEndpoint, async ({ locals, params, bo
 export const DELETE = apiRoute(deleteProjectEndpoint, async ({ locals, params, query }) => {
 	const access = await requireProjectAccess(locals, params.id);
 	requireOwner(access, "delete");
-	await deleteProject(locals, access.project, query.keepConversations === "true");
+	await deleteProject(locals, access.project, query.keepConversations === "true", {
+		agents: query.agents,
+		beforeDeletingSessions: () => requireRecentSignIn(locals),
+	});
 	return undefined;
 });
 

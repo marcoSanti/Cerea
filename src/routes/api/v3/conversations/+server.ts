@@ -3,7 +3,7 @@ import {
 	deleteAllConversationsEndpoint,
 	listConversationsEndpoint,
 } from "#lib/api/v3/conversations.ts";
-import { apiMethodNotAllowed, apiRoute } from "#lib/server/api/v3/route.ts";
+import { apiMethodNotAllowed, apiRoute, requireRecentSignIn } from "#lib/server/api/v3/route.ts";
 import { listPage, startConversation } from "#lib/server/api/v3/conversations.ts";
 import { deleteAllConversations } from "#lib/server/conversation/manage.ts";
 
@@ -22,8 +22,11 @@ export const POST = apiRoute(createConversationEndpoint, ({ event, locals, body 
 	})
 );
 
-export const DELETE = apiRoute(deleteAllConversationsEndpoint, async ({ locals }) => ({
-	deleted: await deleteAllConversations(locals),
+export const DELETE = apiRoute(deleteAllConversationsEndpoint, async ({ locals, query }) => ({
+	deleted: await deleteAllConversations(locals, {
+		agents: query.agents,
+		beforeDeletingSessions: () => requireRecentSignIn(locals),
+	}),
 }));
 
 export const fallback = apiMethodNotAllowed;

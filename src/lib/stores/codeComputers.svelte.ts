@@ -22,20 +22,23 @@ import {
 } from "#lib/stores/codeTreeCache.svelte.ts";
 import { codeNeedsYou } from "#lib/stores/codeNeedsYou.svelte.ts";
 import {
+	isStandalone,
 	noteComputers,
+	ofArchivedChat,
+	ownerOfChain,
 	refreshSessionChats,
 	sessionChats,
 	sessionsOfChat,
 } from "#lib/stores/codeSessionChats.svelte.ts";
 import { pendingSessions } from "#lib/utils/agentsStart.ts";
 import {
-	chatOfChain,
 	sessionMark,
 	spawnChain,
 	strongestMark,
 	topLevelSessions,
 	type SessionMark,
 } from "#lib/utils/sessionMark.ts";
+import type { CodeAgentSession } from "#lib/types/CodeAgent.ts";
 import type { SidebarMachine } from "#lib/utils/sidebarList.ts";
 
 export const computersBranch = $state({ open: false, restored: false });
@@ -127,7 +130,7 @@ const spawnedByChat = $derived.by(() => {
 			const chain = spawnChain(deviceId, session.id, tree.agents);
 			const [own] = chain;
 			if (own in sessionChats.links) continue;
-			const chat = chatOfChain(chain, (key) => sessionChats.links[key]);
+			const chat = ownerOfChain(chain);
 			if (chat) (chats[chat] ??= []).push(own);
 		}
 	}
@@ -145,6 +148,54 @@ export function markOfChat(conversationId: string): SessionMark | null {
 			return markOfSession(key.slice(0, at), key.slice(at + 1), pending);
 		})
 	);
+}
+
+/** Put away with its archived chat: hidden, until it works or needs the user. */
+function putAway(deviceId: string, chain: string[], pending: Set<string>): boolean {
+	const [own] = chain;
+	return ofArchivedChat(chain) && !markOfSession(deviceId, own.slice(deviceId.length + 1), pending);
+}
+
+/**
+ * A computer's sessions without those put away with their archived chat (subagents go with their
+ * session). `open` is the one on screen: opened from its chat, it stays listed.
+ */
+export function visibleSessions(
+	deviceId: string,
+	agents: CodeAgentSession[],
+	open: string | null = null
+): CodeAgentSession[] {
+	const pending = pendingSessions(codeNeedsYou.pending);
+	const away = new Set(
+		topLevelSessions(agents)
+			.filter(
+				(s) => s.id !== open && putAway(deviceId, spawnChain(deviceId, s.id, agents), pending)
+			)
+			.map((s) => s.id)
+	);
+	if (!away.size) return agents;
+	const byId = new Map(agents.map((a) => [a.id, a]));
+	const hidden = (agent: CodeAgentSession) => {
+		const seen = new Set<string>();
+		let at: CodeAgentSession | undefined = agent;
+		while (at && !seen.has(at.id)) {
+			if (away.has(at.id)) return true;
+			seen.add(at.id);
+			at = at.parentId ? byId.get(at.parentId) : undefined;
+		}
+		return false;
+	};
+	return agents.filter((agent) => !hidden(agent));
+}
+
+/**
+ * Whether a session has a row of its own in the sidebar's list: one in no chat, and one of an
+ * archived chat (which has no row) while it works or needs the user.
+ */
+export function listedInSidebar(key: string, chain: string[]): boolean {
+	if (isStandalone(key, chain)) return true;
+	const at = key.indexOf(":");
+	return ofArchivedChat(chain) && !!markOfSession(key.slice(0, at), key.slice(at + 1));
 }
 
 let users = 0;

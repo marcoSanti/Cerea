@@ -33,6 +33,7 @@
 	import { projectsDeleted } from "#lib/stores/chatSync.ts";
 	import { useConversationsStore } from "#lib/stores/conversations.svelte.ts";
 	import { useNotificationsStore } from "#lib/stores/notifications.svelte.ts";
+	import type { SessionsDecision } from "#lib/stores/startedSessions.svelte.ts";
 
 	const knowledgeOn = $derived(
 		(page.data as { knowledgeEnabled?: boolean }).knowledgeEnabled !== false
@@ -70,18 +71,19 @@
 
 	const convsStore = useConversationsStore();
 
-	async function deleteSelected(keepChats: boolean) {
+	async function deleteSelected(keepChats: boolean, sessions: SessionsDecision) {
 		const done: string[] = [];
 		const failed: string[] = [];
 		for (const id of selectedIds) {
 			try {
-				await deleteProject(id, keepChats);
+				await deleteProject(id, keepChats, sessions.agents);
 				done.push(id);
 			} catch {
 				failed.push(id);
 			}
 		}
 		projectsDeleted(convsStore, done, keepChats);
+		if (done.length > 0) sessions.deleted(done);
 		if (done.length > 0) {
 			const gone = new Set(done);
 			projects = projects.filter((project) => !gone.has(project.id));
@@ -122,7 +124,10 @@
 	<BulkDeleteModal
 		title={m["select.projects.delete_title"]({ count: selectedIds.length })}
 		body={m["select.projects.delete_body"]({ count: selectedIds.length })}
-		checkbox={m["projects.delete.keep_chats"]()}
+		checkbox={selectedIds.length > 1
+			? m["select.projects.keep_chats"]()
+			: m["projects.delete.keep_chats"]()}
+		projectIds={selectedIds}
 		onclose={() => (confirmingDelete = false)}
 		ondelete={deleteSelected}
 	/>

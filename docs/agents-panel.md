@@ -372,6 +372,27 @@ computer's engine cannot delete sessions, refuses, or does not answer, the panel
 with an older galopin on an engine other than opencode cannot confirm a delete: the panel says the session may
 come back, and updating galopin there fixes it.
 
+A chat **owns** the sessions it started, and the ones those sessions started on the same computer.
+You can still open and steer them; writing in one does not change that.
+
+- **Deleting** the chat (also several chats, a project with its chats, or all chats) lists those
+  sessions and deletes them with it: gone for good, with their transcripts; files on the computer
+  stay. Tick **Keep these sessions** to keep them as sessions of their own. A computer that is
+  offline has its sessions deleted when it is back; until then they are hidden. A session is deleted
+  also when another chat sent it a message; the confirmation says so. A delete that fails is tried
+  again; after 24 hours of failures with the computer online, or at once if its engine cannot delete,
+  the session is left there and shows again. On goose, a session that went on working after the delete
+  was asked and before the computer was back may be kept and shown again. If the confirmation could not check for sessions,
+  **Keep these sessions** starts ticked.
+- **Archiving** the chat hides its sessions in Cerea; unarchiving, or sending a message in it, shows
+  them again. A session that is working or needs you stays visible until it is done. Nothing changes on
+  the computer.
+- **Keep as its own session**, in the session's menu, takes it out of its chat for good.
+- On goose and Mistral Vibe, once galopin restarts, sessions that a session started are no longer
+  known as such: they stay when the chat is deleted.
+
+Deleting a chat from an older app keeps its sessions.
+
 After **Remove computer** the computer is refused; to pair it again, run `enroll` again, which makes
 a new computer. Cerea also asks where you sign in to end that computer's sign-in, also when it is off.
 Whether and when that ends it depends on that provider (one without a revocation endpoint is not asked),

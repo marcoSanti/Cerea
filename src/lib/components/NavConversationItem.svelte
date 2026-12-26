@@ -19,6 +19,7 @@
 
 	import EditConversationModal from "#lib/components/EditConversationModal.svelte";
 	import DeleteConversationModal from "#lib/components/DeleteConversationModal.svelte";
+	import type { SessionsDecision } from "#lib/stores/startedSessions.svelte.ts";
 	import MoveToProjectModal from "#lib/components/MoveToProjectModal.svelte";
 	import { CHAT_DRAG_TYPE, chatDrag } from "#lib/stores/chatDrag.svelte.ts";
 	import { requireAuthUser } from "#lib/utils/auth.ts";
@@ -36,7 +37,7 @@
 	interface Props {
 		conv: ConvSidebar;
 		readOnly?: true;
-		ondeleteConversation?: (id: string) => void;
+		ondeleteConversation?: (id: string, sessions: SessionsDecision) => void;
 		oneditConversationTitle?: (payload: { id: string; title: string }) => void;
 		/** Ask for the title to be written again; the caller shows the result. */
 		onregenerateTitle?: (id: string) => void;
@@ -368,10 +369,11 @@
 	<DeleteConversationModal
 		open={deleteOpen}
 		title={target.title}
+		conversationId={target.id}
 		onclose={() => (deleteOpen = false)}
-		ondelete={() => {
+		ondelete={(sessions) => {
 			deleteOpen = false;
-			if (target) ondeleteConversation?.(target.id);
+			if (target) ondeleteConversation?.(target.id, sessions);
 		}}
 	/>
 {/if}

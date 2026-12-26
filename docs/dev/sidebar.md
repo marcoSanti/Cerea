@@ -111,13 +111,24 @@ is one whose side panel shows that session already.
   sent a message to keeps its own row and gives that chat no mark; the chat is picked up once for
   each message it sent.
 - **Which chat started a session** comes from `GET /api/v3/agents/conversations`, read to the last
-  page: the caller's own links only, without deleted or archived chats. The link is written whenever coding agents are on;
+  page: the caller's own links only, without deleted chats. The link is written whenever coding agents are on;
   stopping a session keeps it (flagged `stopped`, which only stops the wake), deleting the session
   removes it. `stores/codeSessionChats.svelte.ts` keeps them in memory and reads again for a session
   it has not asked about, on window focus, when a chat's answer ends, and when a chat is archived,
   unarchived or deleted. It holds a session back from the list until it has asked; one first seen
   while a chat is generating may be asked about before its link is written, so it is held, and asked
   again every few seconds, for `SESSION_HOLD_MS` (30 s) before it counts as standalone.
+- **A chat owns what it started** (`startedIn`), with what those sessions started (`spawnChain`,
+  `chatOfChain`). The row lives as long as the chat; only a row with no owner expires, 30 days after its
+  last prompt. A session the user kept as its own (`detached`, `stores/keepSession.ts`) is in no chat,
+  whatever started it, and no later prompt takes it back.
+- **Archived chats**: the client asks for their links too (`includeArchived`) and leaves their sessions
+  out of this list and the Computers tree (`visibleSessions`, `listedInSidebar`), except one that works
+  or needs the user, or the one on screen. Nothing is sent to the computer: galopin's archive deletes.
+- **Deleting chats** asks `GET /api/v3/agents/started` what goes with them
+  (`stores/startedSessions.svelte.ts`, `components/StartedSessionsChoice.svelte`, used by the delete,
+  bulk delete, project delete and delete-all dialogs) and passes the choice to the delete as `agents`;
+  the server does the deleting ([public-api.md](public-api.md)).
 - **The sessions themselves** are the machines' answers (`codeTreeCache`), read on every page while
   agents are on by one shared owner (`stores/codeComputers.svelte.ts`, `useComputers`). There is no
   server-side session store: the machine owns its sessions, and `CodeAgent.ts` forbids a second one.

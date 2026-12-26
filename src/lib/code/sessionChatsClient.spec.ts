@@ -31,7 +31,9 @@ describe("the session-to-chat links", () => {
 				{ deviceId: "d1", sessionId: "b", conversationId: "c1" },
 			],
 		});
-		expect(calls[0].url).toBe("/api/v3/agents/conversations?limit=500");
+		expect(calls[0].url).toBe(
+			"/api/v3/agents/conversations?includeArchived=true&includeDetached=true&limit=500"
+		);
 		expect(calls[1].url).toContain("cursor=n");
 		expect(calls[0].signal).toBeInstanceOf(AbortSignal);
 	});

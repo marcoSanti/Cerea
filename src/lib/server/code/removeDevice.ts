@@ -8,6 +8,7 @@ import { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
 import { dropMachineConnection, liveMachineToken } from "#lib/server/code/machines.ts";
 import { endDeviceSignIn, markSignInRemoved } from "#lib/server/code/endSignIn.ts";
+import { dropDeviceRemovals } from "#lib/server/code/sessionRemovals.ts";
 import { disableSchedulesForDevice } from "#lib/server/code/scheduleAgentExecutor.ts";
 import { deleteCodeDeviceAttachments } from "#lib/server/codeAttachments.ts";
 import { resetLocalListCache } from "#lib/server/mcp/local.ts";
@@ -66,6 +67,10 @@ export async function removeOwnedDevice(
 	// What the device's sessions were sent goes with it: nothing could authorize reading it again.
 	void deleteCodeDeviceAttachments(deviceId).catch((err) =>
 		logger.error({ err, deviceId }, "failed to delete a revoked device's attachments")
+	);
+	// Nothing is left to delete on a computer that is gone.
+	void dropDeviceRemovals(deviceId).catch((err) =>
+		logger.error({ err, deviceId }, "failed to drop a revoked device's queued deletions")
 	);
 	// Its transfer tickets stop working and the files kept for its sessions go (ADR 0152).
 	void onDeviceRemoved(userId, deviceId);

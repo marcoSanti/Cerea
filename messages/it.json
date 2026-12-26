@@ -480,6 +480,8 @@
 	"code.nav.create_session": "Crea sessione",
 	"code.nav.credential_expired": "credenziale scaduta",
 	"code.nav.credential_title": "La credenziale del gateway di questo computer è scaduta o è stata revocata.",
+	"code.nav.keep_own": "Tieni come sessione a sé",
+	"code.nav.keep_failed": "Impossibile tenere la sessione a sé. Riprova.",
 	"code.nav.delete": "Elimina",
 	"code.nav.delete_session": "Elimina sessione",
 	"code.nav.delete_session_message": "La sessione sparisce per sempre: vengono eliminati anche la sua trascrizione e tutti i file allegati. I file locali sul computer non vengono toccati.",
@@ -1175,6 +1177,82 @@
 	"app.delete": "Elimina",
 	"app.delete_chat.body": "Eliminare \"{#name}{title}{/name}\"? L'operazione non si può annullare.",
 	"app.delete_chat.title": "Elimina chat",
+	"app.started_sessions.checking": "Controllo delle sessioni degli agenti…",
+	"app.started_sessions.intro_chat": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Questa chat ha avviato {count} sessione di un agente. Viene eliminata con la chat.",
+				"countPlural=other": "Questa chat ha avviato {count} sessioni di agenti. Vengono eliminate con la chat.",
+				"countPlural=many": "Questa chat ha avviato {count} sessioni di agenti. Vengono eliminate con la chat."
+			}
+		}
+	],
+	"app.started_sessions.intro_chats": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Queste chat hanno avviato {count} sessione di un agente. Viene eliminata con loro.",
+				"countPlural=other": "Queste chat hanno avviato {count} sessioni di agenti. Vengono eliminate con loro.",
+				"countPlural=many": "Queste chat hanno avviato {count} sessioni di agenti. Vengono eliminate con loro."
+			}
+		}
+	],
+	"app.started_sessions.intro_project": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Le chat di questo progetto hanno avviato {count} sessione di un agente. Viene eliminata con loro.",
+				"countPlural=other": "Le chat di questo progetto hanno avviato {count} sessioni di agenti. Vengono eliminate con loro.",
+				"countPlural=many": "Le chat di questo progetto hanno avviato {count} sessioni di agenti. Vengono eliminate con loro."
+			}
+		}
+	],
+	"app.started_sessions.intro_projects": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Le chat di questi progetti hanno avviato {count} sessione di un agente. Viene eliminata con loro.",
+				"countPlural=other": "Le chat di questi progetti hanno avviato {count} sessioni di agenti. Vengono eliminate con loro.",
+				"countPlural=many": "Le chat di questi progetti hanno avviato {count} sessioni di agenti. Vengono eliminate con loro."
+			}
+		}
+	],
+	"app.started_sessions.intro_all": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Le tue chat hanno avviato {count} sessione di un agente. Viene eliminata con loro.",
+				"countPlural=other": "Le tue chat hanno avviato {count} sessioni di agenti. Vengono eliminate con loro.",
+				"countPlural=many": "Le tue chat hanno avviato {count} sessioni di agenti. Vengono eliminate con loro."
+			}
+		}
+	],
+	"app.started_sessions.keep": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Conserva questa sessione",
+				"countPlural=other": "Conserva queste sessioni",
+				"countPlural=many": "Conserva queste sessioni"
+			}
+		}
+	],
+	"app.started_sessions.note": "Le sessioni eliminate spariscono per sempre, con le trascrizioni e gli eventuali file allegati. I file sul computer restano.",
+	"app.started_sessions.offline": "Il computer non è in linea: viene eliminata quando torna, con le sessioni che ha avviato",
+	"app.started_sessions.shared": "La usa anche un'altra chat",
+	"app.started_sessions.unchecked_chat": "Impossibile verificare se questa chat ha avviato sessioni degli agenti. Quelle avviate vengono conservate, se non togli la spunta.",
+	"app.started_sessions.unchecked_chats": "Impossibile verificare se queste chat hanno avviato sessioni degli agenti. Quelle avviate vengono conservate, se non togli la spunta.",
+	"app.started_sessions.unchecked_project": "Impossibile verificare se le chat di questo progetto hanno avviato sessioni degli agenti. Quelle avviate vengono conservate, se non togli la spunta.",
+	"app.started_sessions.unchecked_projects": "Impossibile verificare se le chat di questi progetti hanno avviato sessioni degli agenti. Quelle avviate vengono conservate, se non togli la spunta.",
+	"app.started_sessions.unchecked_all": "Impossibile verificare se le tue chat hanno avviato sessioni degli agenti. Quelle avviate vengono conservate, se non togli la spunta.",
+	"app.started_sessions.untitled": "Sessione senza titolo",
 	"app.errors.auth_only": "Accedi prima.",
 	"app.errors.default": "Qualcosa è andato storto. Riprova.",
 	"app.errors.rate_limited": "Stai inviando messaggi troppo in fretta. Riprova tra un momento.",
@@ -5455,6 +5533,7 @@
 			}
 		}
 	],
+	"select.projects.keep_chats": "Mantieni le chat dei progetti come normali chat",
 	"select.projects.delete_title": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],

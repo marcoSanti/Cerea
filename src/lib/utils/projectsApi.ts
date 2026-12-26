@@ -33,7 +33,14 @@ export async function listProjects(options?: ApiV3Options): Promise<Project[]> {
 	).items;
 }
 
-export const deleteProject = (id: string, keepConversations: boolean) =>
-	apiV3(`${projectPath(id)}${keepConversations ? "?keepConversations=true" : ""}`, {
-		method: "DELETE",
-	});
+export const deleteProject = (
+	id: string,
+	keepConversations: boolean,
+	agents?: "delete" | "keep"
+) => {
+	const query = new URLSearchParams();
+	if (keepConversations) query.set("keepConversations", "true");
+	// Absent keeps the chats' agent sessions.
+	if (agents) query.set("agents", agents);
+	return apiV3(`${projectPath(id)}${query.size ? `?${query}` : ""}`, { method: "DELETE" });
+};

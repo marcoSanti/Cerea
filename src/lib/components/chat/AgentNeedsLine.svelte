@@ -22,7 +22,7 @@
 	import { sidePane, type AgentSessionPaneRef } from "#lib/stores/sidePane.svelte.ts";
 	import { codeTreeCache } from "#lib/stores/codeTreeCache.svelte.ts";
 	import { chatOfChain, spawnChain } from "#lib/utils/sessionMark.ts";
-	import { sessionChats } from "#lib/stores/codeSessionChats.svelte.ts";
+	import { chatOfKey } from "#lib/stores/codeSessionChats.svelte.ts";
 	import { claimSessions } from "#lib/stores/codeNeedsYou.svelte.ts";
 
 	/** The sessions this chat started or prompted; `started` marks the ones it started. */
@@ -40,10 +40,10 @@
 			const chain = spawnChain(ask.deviceId, sessionId, agents);
 			const [own] = chain;
 			// A session this chat started is this chat's while no link says otherwise.
-			const chat = chatOfChain(
-				chain,
-				(key) => sessionChats.links[key] ?? (started.has(key) ? page.params.id : undefined)
-			);
+			const chat = chatOfChain(chain, (key) => {
+				const link = chatOfKey(key);
+				return link === undefined && started.has(key) ? page.params.id : link;
+			});
 			if (mine.has(own) || chat !== page.params.id) continue;
 			const session = agents.find((a) => a.id === sessionId);
 			spawned.set(own, {

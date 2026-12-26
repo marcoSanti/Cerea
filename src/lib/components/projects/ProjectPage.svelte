@@ -36,6 +36,7 @@
 	page body runs on the server, where a relative fetch has no origin.
 -->
 <script lang="ts">
+	import type { SessionsDecision } from "#lib/stores/startedSessions.svelte.ts";
 	import { ApiV3Error } from "#lib/utils/apiV3.ts";
 	import {
 		createChat,
@@ -445,10 +446,11 @@
 	 * the sidebar's row menu uses and the same endpoint. Offered for the
 	 * author's chats only: the server's delete is the caller's own anyway.
 	 */
-	async function deleteChat(conversation: ProjectConversation) {
+	async function deleteChat(conversation: ProjectConversation, sessions: SessionsDecision) {
 		failure = null;
 		try {
-			await removeConversation(conversation.id);
+			await removeConversation(conversation.id, sessions.agents);
+			sessions.deleted();
 			leftProject(conversation);
 			chatDeleted(convsStore, conversation.id);
 		} catch (err) {
@@ -504,10 +506,10 @@
 
 	let deletingProject = $state(false);
 
-	async function destroy(keepChats: boolean) {
+	async function destroy(keepChats: boolean, sessions: SessionsDecision) {
 		if (!project) return;
 		try {
-			await deleteProject(project.id, keepChats);
+			await deleteProject(project.id, keepChats, sessions.agents);
 		} catch (err) {
 			throw new Error(sentence(err, m["projects.page.delete.failed"]()));
 		}
@@ -584,11 +586,12 @@
 	<DeleteConversationModal
 		open={true}
 		title={deleting.title}
+		conversationId={String(deleting.id)}
 		onclose={() => (deleting = null)}
-		ondelete={() => {
+		ondelete={(sessions) => {
 			const target = deleting;
 			deleting = null;
-			if (target) void deleteChat(target);
+			if (target) void deleteChat(target, sessions);
 		}}
 	/>
 {/if}

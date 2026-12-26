@@ -55,6 +55,7 @@ import { schedulesEnabled } from "#lib/server/schedules/limits.ts";
 import { isMachineOnline, MachineLink } from "#lib/server/code/machines.ts";
 import { sessionState } from "#lib/server/code/agentSessions.ts";
 import { startingChat } from "#lib/server/code/startingChat.ts";
+import { unownedExpiry } from "#lib/server/code/ownedSessions.ts";
 import {
 	backgroundToken,
 	conversationBusy,
@@ -154,12 +155,17 @@ export async function rememberChat(
 		const rekey = personKeyMigrationEnabled();
 		const owner = await ownerToStore(userId);
 		const where = { deviceId: input.deviceId, sessionId: input.sessionId };
+		const chatThere = async (id: ObjectId) =>
+			(await collections.conversations.countDocuments({ _id: id }, { limit: 1 })) > 0;
+		// The chat may have been deleted while the session was starting: it owns nothing.
+		const starter =
+			input.started && (await chatThere(input.conversationId)) ? input.conversationId : null;
 		// The latest prompt's chat is the one picked up, under that prompt's app or none.
 		const { appSession } = input;
 		const touch = {
 			conversationId: input.conversationId,
 			// A start overwrites: a session id can be given out again.
-			...(input.started ? { startedIn: input.conversationId } : {}),
+			...(input.started ? { startedIn: starter } : {}),
 			updatedAt: now,
 			...(appSession ? { appSession } : {}),
 		};
@@ -168,6 +174,7 @@ export async function rememberChat(
 			$unset: {
 				stopped: "" as const,
 				answered: "" as const,
+				...(input.started ? { detached: "" as const } : {}),
 				...(appSession ? {} : { appSession: "" as const }),
 			},
 		};
@@ -221,15 +228,35 @@ export async function rememberChat(
 				startedIn: { $exists: false },
 			};
 			if (await collections.agentSessionChats.findOne(unfilled, { projection: { _id: 1 } })) {
-				const startedIn = await startingChat(
+				let startedIn = await startingChat(
 					userId,
 					input.deviceId,
 					input.sessionId,
 					input.conversationId
 				);
+				// A chat that is gone owns nothing.
+				if (startedIn && !(await chatThere(startedIn))) {
+					startedIn = null;
+				}
 				await collections.agentSessionChats.updateMany(unfilled, { $set: { startedIn } });
 			}
 		}
+		// Only a row with no owner expires, from its last prompt.
+		await collections.agentSessionChats.updateMany({ userId: ownerMatch(keys), ...where }, [
+			{
+				$set: {
+					expiresAt: {
+						$cond: [
+							{
+								$or: [{ $eq: [{ $type: "$startedIn" }, "objectId"] }, { $eq: ["$detached", true] }],
+							},
+							"$$REMOVE",
+							unownedExpiry(now),
+						],
+					},
+				},
+			},
+		]);
 	} catch (err) {
 		// A wake that cannot be remembered must not fail the session the user asked for.
 		logger.warn({ err: String(err) }, "chat_wake_remember_failed");

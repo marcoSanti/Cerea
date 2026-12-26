@@ -3,8 +3,14 @@
  * what Cerea keeps for it. The one body behind the panel's delete and archive routes and the
  * chat's `agent_delete`.
  */
+import { ObjectId } from "mongodb";
 import { agentFeedForget } from "#lib/server/code/agentFeed.ts";
 import { dropSessionWakes } from "#lib/server/code/chatWake.ts";
+import { collections } from "#lib/server/database.ts";
+import { ownerFilterValue } from "#lib/server/identity/personKey.ts";
+import { adoptStartedSessions, sessionLinks } from "#lib/server/code/ownedSessions.ts";
+import { toSession } from "#lib/server/code/panel/mappers.ts";
+import { chatOfChain, spawnChain } from "#lib/utils/sessionMark.ts";
 import { codeAttachmentKey } from "#lib/server/codeAttachments.ts";
 import { logger } from "#lib/server/logger.ts";
 import { deleteSessionChats } from "#lib/server/code/panel/sessionChats.ts";
@@ -130,14 +136,49 @@ export async function deleteCodeSession(
 	return outcome;
 }
 
+/**
+ * For a session a chat owns, read before its delete: what keeps the sessions it started that
+ * chat's afterwards (`adoptStartedSessions`). Undefined when there is nothing to keep.
+ */
+async function keepingStarted(
+	link: MachineLink,
+	device: DeleteDevice & Partial<Pick<CodeDevice, "name">>,
+	sessionId: string
+): Promise<(() => Promise<void>) | undefined> {
+	const deviceId = device._id.toHexString();
+	const owner = await ownerFilterValue(device.userId);
+	const owned = { userId: owner, deviceId, startedIn: { $type: "objectId" as const } };
+	if (!(await collections.agentSessionChats.countDocuments(owned, { limit: 1 }))) return;
+	const { sessions } = await link.sessionList();
+	const links = await sessionLinks(device.userId, deviceId);
+	const chat = chatOfChain(spawnChain(deviceId, sessionId, sessions.map(toSession)), (key) =>
+		links.get(key)
+	);
+	if (!chat) return;
+	const _id = new ObjectId(chat);
+	if (!(await collections.conversations.countDocuments({ _id, userId: owner }, { limit: 1 }))) {
+		return;
+	}
+	return () =>
+		adoptStartedSessions(device.userId, _id, deviceId, sessionId, sessions, device.name ?? "");
+}
+
 /** `deleteCodeSession` for the panel: a lost answer is said in the user's words. */
 export async function deleteCodeSessionForPanel(
 	link: MachineLink,
-	device: DeleteDevice,
+	device: DeleteDevice & Partial<Pick<CodeDevice, "name">>,
 	sessionId: string
 ): Promise<"deleted" | "gone"> {
+	// Best effort: it never stops or fails the delete.
+	const failed = (err: unknown) => {
+		logger.warn({ err: String(err), sessionId }, "failed to keep a deleted session's sessions");
+		return undefined;
+	};
+	const keep = await keepingStarted(link, device, sessionId).catch(failed);
 	try {
-		return await deleteCodeSession(link, device, sessionId);
+		const outcome = await deleteCodeSession(link, device, sessionId);
+		await keep?.().catch(failed);
+		return outcome;
 	} catch (err) {
 		// Nothing was sent to the engine: say the session was not deleted.
 		if (isListingIncomplete(err)) throw new OpError("backend", SESSION_NOT_KNOWN);

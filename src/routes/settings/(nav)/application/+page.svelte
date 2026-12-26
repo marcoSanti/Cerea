@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { SessionsDecision } from "#lib/stores/startedSessions.svelte.ts";
 	import { SELECT_NATIVE } from "#lib/components/overlay/styles.ts";
 	import Select from "#lib/components/Select.svelte";
 	import { APP_VERSION } from "#lib/utils/appVersion.ts";
@@ -223,9 +224,10 @@
 
 	let deleteAllOpen = $state(false);
 
-	async function deleteAllConversations() {
+	async function deleteAllConversations(sessions: SessionsDecision) {
 		try {
-			await deleteAllChats();
+			await deleteAllChats(sessions.agents);
+			sessions.deleted();
 			projectsChanged();
 			chatsChanged();
 			await goto(`${base}/`, { refreshAll: true });

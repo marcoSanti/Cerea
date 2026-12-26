@@ -148,6 +148,8 @@ and delete one it started.
   keep running, and it says so, or says that it could not check. A scheduled run, or a turn the chat starts by
   itself, cannot delete sessions, also after you approve something in it: ask in the chat, or delete them under
   **Computers**.
+- The sessions a chat starts are its own: [deleting or archiving the chat](agents-panel.md#rename-archive-delete-remove)
+  takes them with it. Those a session it deleted had started stay the chat's.
 - Starting and sending follow the chat's tool approval setting; listing and reading never ask. A scheduled chat
   set to ask refuses to start or send.
 - It reaches only your computers, needs a sign-in from the last 7 days, and records each start, send, stop and delete.

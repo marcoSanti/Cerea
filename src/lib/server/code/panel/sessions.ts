@@ -10,6 +10,7 @@ import { agentFeedSession } from "#lib/server/code/agentFeed.ts";
 import { modelDrivable, modelRefusalMessage } from "#lib/server/code/agentSessions.ts";
 import { recordCodeAudit } from "#lib/server/code/audit.ts";
 import { releaseSession } from "#lib/server/code/chatWake.ts";
+import { withoutQueued } from "#lib/server/code/sessionRemovals.ts";
 import { isMachineOnline, type MachineLink } from "#lib/server/code/machines.ts";
 import {
 	markWithdrawn,
@@ -40,7 +41,14 @@ export async function listSessions(
 	const { sessions, complete, fromMemory } = await callOp(() =>
 		link.sessionList(workspaceId ? { workspaceId } : {})
 	);
-	return { sessions, partial: complete === false || fromMemory === true };
+	return {
+		sessions: await withoutQueued(
+			link.deviceId,
+			sessions,
+			workspaceId ? async () => (await callOp(() => link.sessionList())).sessions : undefined
+		),
+		partial: complete === false || fromMemory === true,
+	};
 }
 
 /** An ACP engine sends no event for a rename, so the event feed is told here. */

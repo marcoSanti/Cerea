@@ -571,6 +571,19 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		count: (userId) => countByOwnerKeys(collections.agentSessionChats, "userId", userId),
 	},
 	{
+		// Sessions of deleted chats still to be deleted. Unique on (userId, deviceId, sessionId), as
+		// the links they come from. Erased with the account: its computers go with it.
+		name: "agentSessionRemovals",
+		owner: "userId",
+		mergeRule: "reassign-unique-keep-target",
+		eraseRule: "by-owner",
+		ownerField: "userId",
+		merge: (stray, target) =>
+			reassignWithUniqueConflictOwned(collections.agentSessionRemovals, "userId", stray, target),
+		erase: (userId) => eraseByOwnerKeys(collections.agentSessionRemovals, "userId", userId),
+		count: (userId) => countByOwnerKeys(collections.agentSessionRemovals, "userId", userId),
+	},
+	{
 		// ADR 0152: the registry of kept files, and the owner's content-addressed blobs it names.
 		// Unique on (userId, scopeKey, path): a collision means both accounts kept an entry for one
 		// path of one session, which only one can own. The target's stays and the stray's versions

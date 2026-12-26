@@ -6,6 +6,7 @@
 	dropped to take it out of its project.
 -->
 <script lang="ts">
+	import type { SessionsDecision } from "#lib/stores/startedSessions.svelte.ts";
 	import { onMount, untrack } from "svelte";
 	import { page } from "$app/state";
 	import { base } from "#lib/utils/base.ts";
@@ -32,8 +33,12 @@
 	import { reconcileById } from "#lib/utils/reconcileById.ts";
 	import { chatDrag } from "#lib/stores/chatDrag.svelte.ts";
 	import { useActiveGenerationsStore } from "#lib/stores/activeGenerations.svelte.ts";
-	import { isStandalone, refreshSessionChats } from "#lib/stores/codeSessionChats.svelte.ts";
-	import { markOfSession, sidebarMachines } from "#lib/stores/codeComputers.svelte.ts";
+	import { refreshSessionChats } from "#lib/stores/codeSessionChats.svelte.ts";
+	import {
+		listedInSidebar,
+		markOfSession,
+		sidebarMachines,
+	} from "#lib/stores/codeComputers.svelte.ts";
 	import {
 		bindProjectsCacheOwner,
 		projectsTreeCache,
@@ -50,7 +55,7 @@
 		/** The deployment has coding agents and the sign-in is fresh. */
 		agentsOn: boolean;
 		oneditConversationTitle?: (payload: { id: string; title: string }) => void;
-		ondeleteConversation?: (id: string) => void;
+		ondeleteConversation?: (id: string, sessions: SessionsDecision) => void;
 		onregenerateTitle?: (id: string) => void;
 	}
 
@@ -75,7 +80,7 @@
 			chats: conversations,
 			chatsComplete: !hasMore,
 			machines: agentsOn ? sidebarMachines() : [],
-			standalone: isStandalone,
+			standalone: listedInSidebar,
 			needsYou: (deviceId, sessionId) => markOfSession(deviceId, sessionId) === "needs-you",
 			now: new Date(now),
 		})

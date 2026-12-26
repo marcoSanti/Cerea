@@ -318,7 +318,21 @@ export const deleteAgentEndpoint = defineEndpoint({
 });
 
 const agentConversationSchema = z
-	.object({ computerId: z.string(), agentId: z.string(), conversationId: z.string() })
+	.object({
+		computerId: z.string(),
+		agentId: z.string(),
+		conversationId: z.string().describe("Empty for a `detached` entry."),
+		archived: z
+			.boolean()
+			.optional()
+			.describe("The conversation is archived. Only with `includeArchived`."),
+		detached: z
+			.boolean()
+			.optional()
+			.describe(
+				"The user kept the session as its own: it belongs to no conversation, also not to that of a session above it. Only with `includeDetached`."
+			),
+	})
 	.meta({ id: "AgentConversation" });
 
 export type AgentConversationItem = z.output<typeof agentConversationSchema>;
@@ -329,10 +343,87 @@ export const listAgentConversationsEndpoint = defineEndpoint({
 	method: "GET",
 	path: "/api/v3/agents/conversations",
 	summary:
-		"Which of the user's conversations started each session, on all computers at once; computers need not be online. A conversation that only sent a session a message has no entry for it. A session with no entry belongs to the conversation of the nearest session above it that has one: go up by `parentId`, else by `startedBy` when it is on the same computer (no `computerId`). Entries of archived and deleted conversations are left out. The entry is written once the conversation has sent its prompt, so a session that has just appeared may not have it yet, and it goes 30 days after the last prompt. In the order of `computerId` and `agentId`.",
-	query: z.object({ ...pageQuery(100, 500) }),
+		"Which of the user's conversations started each session, on all computers at once; computers need not be online. A conversation that only sent a session a message has no entry for it. A session with no entry belongs to the conversation of the nearest session above it that has one: go up by `parentId`, else by `startedBy` when it is on the same computer (no `computerId`), and stop with none at a `detached` entry. Entries of deleted conversations are left out, and those of archived ones unless asked for. The entry is written once the conversation has sent its prompt, so a session that has just appeared may not have it yet. It stays as long as the conversation does. In the order of `computerId` and `agentId`.",
+	query: z.object({
+		...pageQuery(100, 500),
+		includeArchived: z.enum(["true", "false"]).optional(),
+		includeDetached: z.enum(["true", "false"]).optional(),
+	}),
 	errors: ["not_found", "invalid_cursor"],
 	response: pageOf(agentConversationSchema),
+});
+
+export const detachAgentEndpoint = defineEndpoint({
+	...common,
+	name: "detachAgent",
+	method: "DELETE",
+	path: "/api/v3/agents/conversations",
+	summary:
+		"Keeps a session as its own: it no longer belongs to the conversation that started it, is not deleted with it, and never belongs to one again. For a session that belongs to a conversation only through the one that started it, this one alone. The session and what it did are untouched. `not_found` when it belongs to none. A session with an entry of its own works with its computer offline; one that belongs through another needs it online (`computer_offline`).",
+	status: 204,
+	query: z.object(ofAgent),
+	errors: COMPUTER_CALL_ERRORS,
+	response: z.undefined(),
+});
+
+const startedAgentSchema = z
+	.object({
+		computerId: z.string(),
+		computer: z.string().describe("The computer's name."),
+		agentId: z.string(),
+		title: z.string(),
+		workspace: z.string().optional().describe("Its folder's name, when known."),
+		conversationId: z.string().describe("The asked conversation that owns it."),
+		projectId: z.string().optional().describe("That conversation's project, when it is in one."),
+		state: openEnum(
+			["idle", "running", "waiting_approval", "error"],
+			"As `Agent.state`, sub-agents and background commands counted. Absent when the computer did not say."
+		).optional(),
+		computerOffline: z
+			.boolean()
+			.describe(
+				"Its computer is offline or did not answer: with `agents=delete` it is deleted when the computer is back."
+			),
+		usedByAnotherConversation: z
+			.boolean()
+			.describe(
+				"A conversation that was not asked about also sent it a message. For information: it is deleted like the others."
+			),
+	})
+	.meta({ id: "StartedAgent" });
+
+export type StartedAgentItem = z.output<typeof startedAgentSchema>;
+
+const OBJECT_ID = "[0-9a-fA-F]{24}";
+
+export const listStartedAgentsEndpoint = defineEndpoint({
+	...common,
+	name: "listStartedAgents",
+	method: "GET",
+	path: "/api/v3/agents/started",
+	summary:
+		"The sessions that some of the user's conversations own (they started them), sessions those started on the same computer included, to ask about them before the conversations are deleted. Send exactly one of `conversationIds`, `projectIds` (the user's own conversations in those projects) and `all` (every conversation of the user's). Archived conversations count; ids that are not the user's are ignored. Sub-agents are not listed. A session its computer no longer has, and one of a removed computer, is left out. Delete them with the conversations (`agents=delete` there). Not paged.",
+	query: z
+		.object({
+			conversationIds: z
+				.string()
+				.regex(new RegExp(`^${OBJECT_ID}(,${OBJECT_ID}){0,99}$`))
+				.optional()
+				.describe("Up to 100 conversation ids, separated by commas."),
+			projectIds: z
+				.string()
+				.regex(new RegExp(`^${OBJECT_ID}(,${OBJECT_ID}){0,99}$`))
+				.optional()
+				.describe("Up to 100 project ids, separated by commas."),
+			all: z.enum(["true"]).optional(),
+		})
+		.refine(
+			(query) =>
+				[query.conversationIds, query.projectIds, query.all].filter((v) => v !== undefined)
+					.length === 1
+		),
+	errors: ["not_found"],
+	response: z.object({ items: z.array(startedAgentSchema) }),
 });
 
 // -- messages and turns -------------------------------------------------------------------------
@@ -616,6 +707,8 @@ export const agentSessionEndpoints: readonly Endpoint[] = [
 	revertAgentEndpoint,
 	handOffAgentEndpoint,
 	listAgentConversationsEndpoint,
+	detachAgentEndpoint,
+	listStartedAgentsEndpoint,
 	listAgentCommandsEndpoint,
 	getAgentUsageEndpoint,
 	listAgentEnginesEndpoint,

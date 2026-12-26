@@ -49,15 +49,16 @@ export function spawnChain(
 
 /**
  * The chat a session belongs to: that of the NEAREST session of its `spawnChain` that has one.
- * The sidebar's marks and the chat's line above the message box both file by this.
+ * The sidebar's marks and the chat's line above the message box both file by this. `chatOf`
+ * answers null for a session the user kept as its own: the walk ends there, with no chat.
  */
 export function chatOfChain(
 	chain: string[],
-	chatOf: (key: string) => string | undefined
+	chatOf: (key: string) => string | null | undefined
 ): string | undefined {
 	for (const key of chain) {
 		const chat = chatOf(key);
-		if (chat !== undefined) return chat;
+		if (chat !== undefined) return chat ?? undefined;
 	}
 	return undefined;
 }

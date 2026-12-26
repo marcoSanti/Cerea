@@ -37,7 +37,11 @@ is `docs/adr/0106-chat-drives-agent-sessions.md` in the ai-stack repository, the
   the assistant (`ask_user_question`) asks in such a turn, it counts as the user's. One deadline covers the reads, the stop and the delete. Work running is stopped by `agent_stop`'s own `stopWork`; anything short
   of stopped deletes nothing. The delete itself is `code/deleteSession.ts`, shared with the panel's delete and
   archive routes (run tokens, attachments, review marks, origins, file copies). It emits a `deleted` `agentSession` update, which
-  the chat's earlier cards read and the side pane's lists drop, and writes an `agent.delete` row.
+  the chat's earlier cards read and the side pane's lists drop, and writes an `agent.delete` row. What the
+  deleted session had started stays the chat's: each gets a row of its own (`adoptStartedSessions`).
+  A deleted chat's sessions are removed by `code/sessionRemovals.ts` ([public-api.md](public-api.md)).
+  The panel's and `/api/v3`'s delete of a session a chat owns keeps what it started the chat's too, best
+  effort (`deleteCodeSessionForPanel`). They write no audit row.
 - Whether a session is there is asked with `lookUpSession` (`code/sessionRemoval.ts`): galopin goes on
   tracking a deleted session, so "gone" arrives as the engine's own refusal; `not_found` means only
   that galopin does not track the id, so the sessions are listed again before it counts as gone. A listing

@@ -31,6 +31,7 @@
 	every toggle.
 -->
 <script lang="ts">
+	import type { SessionsDecision } from "#lib/stores/startedSessions.svelte.ts";
 	import { changeChat, createChat, deleteChat } from "#lib/utils/chatApi.ts";
 	import { errorSentence } from "#lib/utils/apiV3Sentence.ts";
 	import { m } from "#lib/paraglide/messages.js";
@@ -339,7 +340,11 @@
 	 * one on screen the app returns to the ordinary list, mirroring what
 	 * deleting from the flat Chats list does.
 	 */
-	async function destroyChat(projectId: string, conversationId: string) {
+	async function destroyChat(
+		projectId: string,
+		conversationId: string,
+		sessions: SessionsDecision
+	) {
 		const before = cache.chats[projectId] ?? [];
 		const index = before.findIndex((entry) => entry.id === conversationId);
 		const row = before[index];
@@ -353,7 +358,7 @@
 				: entry
 		);
 		try {
-			await deleteChat(conversationId);
+			await deleteChat(conversationId, sessions.agents);
 		} catch (err) {
 			console.error(err);
 			// The server kept the chat (it is not the caller's, or the request
@@ -374,6 +379,7 @@
 			alert(m["nav.projects.delete_chat_failed"]());
 			return;
 		}
+		sessions.deleted();
 		chatDeleted(convsStore, conversationId);
 		if (page.params.id === conversationId) {
 			await goto(base);
@@ -399,10 +405,10 @@
 		);
 	}
 
-	async function destroy(project: Project, keepChats: boolean) {
+	async function destroy(project: Project, keepChats: boolean, sessions: SessionsDecision) {
 		busy = true;
 		try {
-			await deleteProject(project.id, keepChats);
+			await deleteProject(project.id, keepChats, sessions.agents);
 			const leaving = !keepChats && openChatIn(project.id);
 			delete cache.expanded[project.id];
 			rememberOpen();
@@ -558,7 +564,7 @@
 									conv={sidebarConv}
 									oneditConversationTitle={(payload) =>
 										renameChat(project.id, payload.id, payload.title)}
-									ondeleteConversation={(id) => destroyChat(project.id, id)}
+									ondeleteConversation={(id, sessions) => destroyChat(project.id, id, sessions)}
 									onregenerateTitle={(id) => regenerateChat(id)}
 								/>
 							{/each}
@@ -583,6 +589,6 @@
 	<DeleteProjectModal
 		project={target}
 		onclose={() => (deleting = null)}
-		ondelete={(keepChats) => destroy(target, keepChats)}
+		ondelete={(keepChats, sessions) => destroy(target, keepChats, sessions)}
 	/>
 {/if}

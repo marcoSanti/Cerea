@@ -72,6 +72,8 @@ need the gateway; the rest work with any OpenAI-compatible endpoint.
   started](agent-machines.md), [The Agents panel](agents-panel.md).
 - **Follow a session inside a chat** that started it, and answer what it asks: [Follow a session from
   a chat](agents-panel.md#follow-a-session-from-a-chat).
+- **A chat owns the sessions it started**: deleting it deletes them too, unless you keep them:
+  [Rename, archive, delete, remove](agents-panel.md#rename-archive-delete-remove).
 - **Permissions** (Plan, Ask, Auto, Allow) with approval cards: [Permissions](agent-permissions.md).
 - **Delegating** to other sessions and models: [Delegating work](agent-delegation.md).
 - **Engines** (opencode, goose, Claude Code and others): [Coding engines](agent-engines.md).

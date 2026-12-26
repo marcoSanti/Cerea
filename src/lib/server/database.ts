@@ -77,6 +77,7 @@ import type { ProjectMemory } from "#lib/types/ProjectMemory.ts";
 import type { CodeSessionConnectorsRow } from "#lib/types/CodeSessionConnectors.ts";
 import type { CodeReviewMarkRow } from "#lib/types/CodeReviewMark.ts";
 import type { CodeMessageOriginRow } from "#lib/types/CodeMessageOrigin.ts";
+import type { AgentSessionRemoval } from "#lib/types/AgentSessionRemoval.ts";
 import type { CodeApprovalRow } from "#lib/types/CodeApproval.ts";
 import type { AgentSessionChat, ChatWake } from "#lib/types/AgentWake.ts";
 import type {
@@ -348,6 +349,8 @@ export class Database {
 		// pick-ups for when it ends (ADR 0106 amendment).
 		const agentSessionChats = db.collection<AgentSessionChat>("agentSessionChats");
 		const chatWakes = db.collection<ChatWake>("chatWakes");
+		// Sessions of deleted chats still to be deleted on their computers.
+		const agentSessionRemovals = db.collection<AgentSessionRemoval>("agentSessionRemovals");
 		// The file registry (ADR 0152): one row per owner, scope and path, naming content-addressed
 		// blobs; and the transfer tickets and staged chunks that move bytes in and out of it.
 		const fileRegistry = db.collection<RegisteredFile>("fileRegistry");
@@ -465,6 +468,7 @@ export class Database {
 			projectDocuments,
 			toolRuns,
 			agentSessionChats,
+			agentSessionRemovals,
 			chatWakes,
 			fileRegistry,
 			fileScopeUsage,
@@ -559,6 +563,7 @@ export class Database {
 			projectDocuments,
 			toolRuns,
 			agentSessionChats,
+			agentSessionRemovals,
 			chatWakes,
 			fileRegistry,
 			fileScopeUsage,
@@ -846,13 +851,27 @@ export class Database {
 		toolRuns
 			.createIndex({ userId: 1, tool: 1, _id: -1 })
 			.catch((e) => logger.error(e, "Error creating index for toolRuns by user"));
-		// One row per (user, machine, session); expires 30 days after the last prompt.
+		// One row per (user, machine, session). A row with an owning chat lives as long as it; one
+		// without expires (`expiresAt`, 30 days after the last prompt).
+		//
+		// Awaited: the old TTL on `updatedAt` would take owned rows too, so it goes first. Codes 26
+		// and 27: a new database, and an index already gone.
+		await agentSessionChats.dropIndex("updatedAt_1").catch((e) => {
+			const code = (e as { code?: number }).code;
+			if (code !== 26 && code !== 27) throw e;
+		});
 		agentSessionChats
 			.createIndex({ userId: 1, deviceId: 1, sessionId: 1 }, { unique: true })
 			.catch((e) => logger.error(e, "Error creating index for agentSessionChats"));
 		agentSessionChats
-			.createIndex({ updatedAt: 1 }, { expireAfterSeconds: 30 * 24 * 60 * 60 })
+			.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
 			.catch((e) => logger.error(e, "Error creating TTL index for agentSessionChats"));
+		agentSessionRemovals
+			.createIndex({ userId: 1, deviceId: 1, sessionId: 1 }, { unique: true })
+			.catch((e) => logger.error(e, "Error creating index for agentSessionRemovals"));
+		agentSessionRemovals
+			.createIndex({ deviceId: 1, nextTryAt: 1 })
+			.catch((e) => logger.error(e, "Error creating index for agentSessionRemovals by due"));
 		// At most one queued pick-up per chat (a second session ending joins it); the runner's sweep
 		// and the hourly cap read the rest.
 		chatWakes
