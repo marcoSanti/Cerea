@@ -83,7 +83,8 @@ async function startSite(): Promise<Site> {
 		res.end(`<!doctype html><title>Contact form</title><h1>Contact</h1>
 <form method="POST" action="/save"><label>Note <input name="note" type="text"></label>
 <button type="button" onclick="this.textContent='Shown'">Show details</button>
-<button type="submit">Save</button></form>`);
+<button type="submit">Save</button></form>
+<label>Post code <input type="text"></label>`);
 	});
 	await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
 	return {
@@ -340,6 +341,7 @@ test.describe("the browser extension with the built app", () => {
 				note: refIn(results, /textbox "Note"/),
 				show: refIn(results, /button "Show details"/),
 				save: refIn(results, /button "Save"/),
+				postCode: refIn(results, /textbox "Post code"/),
 			};
 		};
 
@@ -353,6 +355,26 @@ test.describe("the browser extension with the built app", () => {
 			.filter((r) => r.conversationId === conversation && r.stream)
 			.at(-1);
 		expect(JSON.stringify(offered?.body)).toContain("browser_click");
+
+		// An element that is gone is said to the assistant, and a field is only a field: no card.
+		await turn(
+			[
+				{ name: "browser_click", args: { element: "Departure", target: "e99999" } },
+				{ name: "browser_click", args: { element: "Post code", target: refs.postCode } },
+			],
+			"I clicked the field."
+		);
+		await finished("I clicked the field.");
+		await expect(card).toHaveCount(0);
+		const [gone, field] = (await toolResults(mockOpenAI, conversation)).slice(-2);
+		expect(gone.content).toContain("this ref no longer exists");
+		expect(field.content).not.toMatch(/refused|error/i);
+		// Enter in that field: the gate reads what has the focus through the extension too.
+		await turn([{ name: "browser_press_key", args: { key: "Enter" } }], "I left it.");
+		await expect(card).toBeVisible({ timeout: 90_000 });
+		await expect(card).toContainText("Post code");
+		await chat.getByRole("button", { name: "Deny" }).click();
+		await finished("I left it.");
 
 		await turn(
 			[

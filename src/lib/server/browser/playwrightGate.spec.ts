@@ -1,3 +1,4 @@
+import { runWithLocale } from "#lib/server/requestLocale.ts";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +10,7 @@ import type { ApprovalAsk, ApprovalOutcome } from "./approvals";
 import {
 	enterPlaywright,
 	FACTS_FUNCTION,
+	FOCUS_FACTS_FUNCTION,
 	insideShared,
 	judgePlaywrightCall,
 	observePlaywrightResult,
@@ -3129,5 +3131,196 @@ describe("the user stops browser control while the card is open", () => {
 			return { verdict: "approved", id: "a" };
 		};
 		expect(await click()).toEqual({ allow: false, message: TAKEN });
+	});
+});
+
+// ----- fewer cards (ADR 0131, amended 2026-12-27) ------------------------------------------
+
+describe("an element that is not there", () => {
+	const answers = (text: string) => {
+		const h = harness();
+		const call = h.deps.call;
+		h.deps.call = async (tool, args) =>
+			tool === "browser_evaluate" ? { text, isError: true } : call(tool, args);
+		return h;
+	};
+	it.each([
+		"### Error\nError: Ref e166 not found in the current page snapshot. Try capturing new snapshot.",
+		`### Error\nstrict mode violation: locator('[aria-label="Partenza"]') resolved to 2 elements`,
+		'### Error\nError: "#nope" does not match any elements.',
+		'### Error\nError: Tool "browser_evaluate" does not handle the modal state.',
+	])("is told to the assistant, with no card and nothing run: %s", async (text) => {
+		const h = answers(text);
+		const verdict = await h.judge("browser_click", { target: "e166", element: "Partenza" });
+		expect(verdict).toMatchObject({
+			allow: false,
+			message: expect.stringContaining("Nothing was done"),
+		});
+		// The browser's own words quote the page.
+		expect(verdict).not.toMatchObject({ message: expect.stringContaining("Partenza") });
+		expect(h.asks).toHaveLength(0);
+	});
+	it("any other failed read still asks", async () => {
+		const h = answers("### Error\nTimeout 5000ms exceeded.");
+		await h.judge("browser_click", { target: "e6" });
+		expect(h.asks.map((a) => a.reason)).toEqual(["unknown-element"]);
+	});
+	it("an element that went away while the card was open is a changed page", async () => {
+		const h = harness({}, { e5: { tag: "button" } });
+		const call = h.deps.call;
+		let reads = 0;
+		h.deps.call = async (tool, args) =>
+			tool === "browser_evaluate" && ++reads > 1
+				? { text: "Ref e5 not found in the current page snapshot.", isError: true }
+				: call(tool, args);
+		expect(await h.judge("browser_click", { target: "e5" })).toMatchObject({
+			allow: false,
+			message: expect.stringContaining("page changed"),
+		});
+	});
+});
+
+/** jsdom has no `isContentEditable`. */
+const EDITABLE =
+	'Object.defineProperty(HTMLElement.prototype, "isContentEditable", { configurable: true, get() { return !!this.closest("[contenteditable=true]"); } })';
+
+describe("clicks that do nothing by themselves", () => {
+	const tabs = '<div role="tablist"><button type="button" role="tab" id="x">Book</button></div>';
+	const counter = (minus: string, middle: string, plus: string) =>
+		`<div><button type="button" id="x" aria-label="${minus}">-</button>${middle}<button type="button" aria-label="${plus}">+</button></div>`;
+	it.each([
+		[
+			"a password field",
+			'<form method="post"><input id="x" type="password" aria-label="Confirm password"></form>',
+		],
+		[
+			"a post code field",
+			'<form method="post"><label for="x">Post code</label><input id="x"><button>Pay</button></form>',
+		],
+		["a date field", '<input id="x" type="date" aria-label="Book from">'],
+		["a native list", '<select id="x" aria-label="Order"><option>1</option></select>'],
+		["a text area", '<textarea id="x" aria-label="Reply"></textarea>'],
+		[
+			"an editor",
+			'<div id="x" contenteditable="true" role="textbox" aria-label="Post text"></div>',
+		],
+		[
+			"a custom list",
+			'<div id="x" role="combobox" aria-haspopup="listbox" aria-label="Order"></div>',
+		],
+		["a tab", tabs],
+		["a counter", counter("Remove adult", "<span>2</span>", "Add adult")],
+		[
+			"a counter with a field",
+			counter("Remove adult", '<input type="text" value="2">', "Add adult"),
+		],
+	])("%s runs", async (_label, html) => {
+		expect(await cards(factsOf(html, "#x", FORMS, false, EDITABLE))).toHaveLength(0);
+	});
+	it.each([
+		[
+			"a submit named like a list",
+			'<form method="post"><button id="x" role="combobox" aria-haspopup="listbox">Order</button></form>',
+		],
+		["a field inside a button", '<div role="button"><input id="x" aria-label="Delete"></div>'],
+		["a list with no popup", '<div id="x" role="combobox" aria-label="Delete"></div>'],
+		["a tab outside a tab list", '<button type="button" role="tab" id="x">Pay</button>'],
+		[
+			"a tab that is a link",
+			'<div role="tablist"><a role="tab" href="/delete" id="x">Delete</a></div>',
+		],
+		["a submit input", '<form method="post"><input id="x" type="submit" value="Pay"></form>'],
+		[
+			"a button in an editor",
+			'<div contenteditable="true"><button type="button" id="x">Delete</button></div>',
+		],
+		["words in an editor", '<div contenteditable="true"><span id="x" title="">Delete</span></div>'],
+		[
+			"a toolbar's Remove user",
+			'<div><h2>Users</h2><span>3</span><button type="button">Add user</button><button type="button" id="x">Remove user</button></div>',
+		],
+		["Remove with no number", counter("Remove user", "", "Add user")],
+		[
+			"Remove among other buttons",
+			counter("Remove user", "<span>3</span><button>Save</button>", "Add user"),
+		],
+		["Remove another thing", counter("Remove card", "<span>3</span>", "Add user")],
+	])("%s still asks", async (_label, html) => {
+		expect(await cards(factsOf(html, "#x", FORMS, false, EDITABLE))).toHaveLength(1);
+	});
+});
+
+describe("a key press goes by what has the focus", () => {
+	const focusOf = (html: string, id: string) => {
+		const dom = new JSDOM(html, { url: FORMS, runScripts: "outside-only" });
+		dom.window.eval(
+			'Object.defineProperty(HTMLElement.prototype, "innerText", { get() { return this.textContent; } })'
+		);
+		if (id) dom.window.eval(`document.getElementById("${id}").focus()`);
+		return JSON.parse(
+			JSON.stringify((dom.window.eval(FOCUS_FACTS_FUNCTION) as () => unknown)())
+		) as Record<string, unknown> | null;
+	};
+	const press = async (html: string, id: string, key = "Enter") => {
+		const facts = focusOf(html, id);
+		const { h } = taskHarness(facts ? { "": facts } : {});
+		// The gate's own idea is out of date.
+		h.state.focus = undefined;
+		const verdict = await h.judge("browser_press_key", { key });
+		return { asks: h.asks, verdict };
+	};
+	const list = (option: string, attrs = "") =>
+		`<input id="x" role="combobox" aria-expanded="true" aria-activedescendant="o" aria-label="Where to" ${attrs}><ul role="listbox"><li role="option" id="o">${option}</li></ul>`;
+
+	it("Enter takes a highlighted suggestion, judged by its own name", async () => {
+		expect((await press(list("New York"), "x")).asks).toHaveLength(0);
+		expect((await press(list("Delete project"), "x")).asks).toMatchObject([{ reason: "verb" }]);
+	});
+	it("Enter asks where it may send", async () => {
+		expect((await press(list("New York").replace('id="o"', ""), "x")).asks).toHaveLength(1);
+		expect((await press(`<form method="post">${list("New York")}</form>`, "x")).asks).toHaveLength(
+			1
+		);
+		expect((await press('<input id="x">', "x")).asks).toMatchObject([{ reason: "submit" }]);
+		const amount = '<form method="post"><input id="x" type="number"><button>Go</button></form>';
+		expect((await press(amount, "x")).asks).toMatchObject([{ reason: "submit" }]);
+		expect((await press('<button id="x">Pay</button>', "x", "Space")).asks).toHaveLength(1);
+	});
+	it("Enter with nothing it can name focused still asks", async () => {
+		for (const [html, id] of [
+			["<p>x</p>", ""],
+			['<iframe id="x"></iframe>', "x"],
+			['<div id="x" tabindex="0">chat</div>', "x"],
+			['<my-pay id="x" tabindex="0"></my-pay>', "x"],
+		]) {
+			expect((await press(html, id)).asks).toMatchObject([{ reason: "unknown-element" }]);
+		}
+	});
+	it("an image named activeElement does not stand in for the focus", () => {
+		expect(focusOf('<img name="activeElement"><button id="x">Pay</button>', "x")).toMatchObject({
+			tag: "button",
+		});
+	});
+	it("a number field in a form that posts asks from the snapshot's focus too", async () => {
+		const h = harness(
+			{},
+			{
+				e9: factsOf(
+					'<form method="post"><input id="x" type="number"><button>Go</button></form>',
+					"#x"
+				),
+			}
+		);
+		h.see(page(SHOP, '- spinbutton "Amount" [active] [ref=e9]'));
+		await h.judge("browser_press_key", { key: "Enter" });
+		expect(h.asks).toMatchObject([{ reason: "submit" }]);
+	});
+});
+
+describe("the card's title", () => {
+	it("is in the user's language, with plain quotes", async () => {
+		const { h, click } = taskHarness({ e1: { tag: "button", label: 'Elimina "Partenza"' } });
+		await runWithLocale("it", FORMS, () => click());
+		expect(h.asks[0].sentence).toBe(`Clic su "Elimina 'Partenza'" in app.example.com`);
 	});
 });

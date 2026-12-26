@@ -25,6 +25,7 @@
  * only runtime-side limit: this gate is Cerea's judgement, not a second check.
  */
 
+import { m } from "#lib/paraglide/messages.js";
 import { FILES_NOT_THROUGH_EXTENSION } from "./extensionCeiling";
 import { z } from "zod";
 import type { Client } from "@modelcontextprotocol/client";
@@ -37,8 +38,11 @@ import {
 	actionDigest,
 	classifyAction,
 	describeAction,
+	isCounterPair,
+	nameMeansCommit,
 	normalizeKey,
 	quoted,
+	unquoted,
 	type Classification,
 	type ClassifyContext,
 } from "./classifier";
@@ -513,6 +517,39 @@ export const FACTS_FUNCTION = `(el) => {
   const quiet = native ? !isSubmitButton(native)
     : attr('role') !== 'button' && (editable || (tag === 'a' && !!target && target.startsWith('http') && bare(target) !== bare(location.href)));
 
+  // A click that by itself only places the cursor, opens a list, turns to a tab or counts down.
+  // Never inside something else that is clicked, and never the submit of a form.
+  const parent = up(el);
+  const within = isElement(parent) ? closest(parent, 'a[href], button, [role=button], [role=link], [role=menuitem], [onclick]') : null;
+  const role = String(attrOf(el, 'role') || '').trim().toLowerCase();
+  const TYPED = ['text', 'search', 'email', 'url', 'tel', 'number', 'password', 'date', 'time', 'month', 'week', 'datetime-local'];
+  let clickOnly = '';
+  if (!within && !isSubmit && t === el) {
+    if (tag === 'textarea' || tag === 'select' || (tag === 'input' && TYPED.includes(type))) clickOnly = 'field';
+    else if (tag !== 'input' && !href && role === 'combobox' && !html(el, 'isContentEditable') && (attr('aria-haspopup') || attr('aria-expanded'))) clickOnly = 'list';
+    else if (!href && role === 'tab' && closest(parent, '[role=tablist]')) clickOnly = 'tab';
+  }
+  if (!within && !clickOnly && kind(el) === 1 && html(el, 'isContentEditable') && (attrOf(el, 'contenteditable') !== null) && !attrOf(el, 'onclick')) clickOnly = 'field';
+  // Enter takes the suggestion the field says is highlighted.
+  const lit = tag === 'input' && attr('aria-expanded') === 'true' && attr('aria-activedescendant');
+  const litNode = lit ? list(call(rootOf(t), 'querySelectorAll', '[role=option]')).find((n) => attrOf(n, 'id') === lit) : null;
+  // The other half of a counter: "Remove adult", a number, "Add adult", and no other button.
+  let counterPlus = '';
+  if (!isSubmit && !href && (tag === 'button' || attr('role') === 'button')) {
+    for (let p = up(t), i = 0; isElement(p) && i < 4; p = up(p), i++) {
+      const buttons = list(call(p, 'querySelectorAll', 'button, input, select, textarea, a[href], [role=button], [role=link], [role=menuitem]'))
+        .filter((n) => !(tagOf(n) === 'input' && ['number', 'text', 'tel', 'hidden'].includes(n.type)));
+      if (buttons.length < 2) continue;
+      if (buttons.length !== 2 || buttons[0] !== t) break;
+      const all = list(call(p, 'querySelectorAll', '*'));
+      const from = all.indexOf(t);
+      const to = all.indexOf(buttons[1]);
+      const isNumber = (n) => /^[0-9]{1,2}$/.test(String(tagOf(n) === 'input' ? n.value : prop(n, 'childElementCount') ? '' : prop(n, 'textContent')).trim());
+      if (all.slice(from + 1, to).some((n) => !call(t, 'contains', n) && isNumber(n))) counterPlus = String(attrOf(buttons[1], 'aria-label') || attrOf(buttons[1], 'title') || html(buttons[1], 'innerText') || '').slice(0, 200);
+      break;
+    }
+  }
+
   const label = form ? (attrOf(form, 'aria-label') || attrOf(form, 'name') || attrOf(form, 'id') || '') : '';
   const textFields = owned(form, 'input:not([type]), input[type=text], input[type=search], input[type=email], input[type=url], input[type=tel], input[type=number], input[type=password]').length;
   const fields = owned(form, 'input, select, textarea')
@@ -559,6 +596,11 @@ export const FACTS_FUNCTION = `(el) => {
     hrefUrl: href ? full(href) : '',
     label: String(attr('aria-label') || '').slice(0, 200),
     text: String(tag === 'input' ? (['submit', 'button', 'reset', 'image'].includes(type) ? t.value : '') : (tag === 'textarea' || tag === 'select') ? '' : html(t, 'innerText') || '').slice(0, 200),
+    clickOnly,
+    picksOption: litNode ? String(attrOf(litNode, 'aria-label') || html(litNode, 'innerText') || '').slice(0, 200) : '',
+    counterPlus,
+    // The words of the field's <label>, for a field the snapshot did not name.
+    fieldLabel: native && native === t && native.labels ? list(native.labels).map((n) => html(n, 'innerText')).join(' ').slice(0, 200) : '',
     // The submit button around or behind the element says what the click does.
     ownerName: isSubmit && native !== t ? nameOf(native) : '',
     hint: String(attr('title') || attr('aria-description') || '').slice(0, 120),
@@ -584,6 +626,10 @@ const factsSchema = z
 		defaultName: z.string().max(500).optional(),
 		formFields: z.string().max(1000).optional(),
 		ownerName: z.string().max(500).optional(),
+		clickOnly: z.enum(["", "field", "list", "tab"]).optional(),
+		picksOption: z.string().max(200).optional(),
+		counterPlus: z.string().max(200).optional(),
+		fieldLabel: z.string().max(200).optional(),
 		actionHost: z.string().max(255).optional(),
 		actionUrl: z.string().max(4096).optional(),
 		pageUrl: z.string().max(4096).optional(),
@@ -619,6 +665,26 @@ export function parseEvaluateResult(text: string): unknown {
 		}
 	}
 }
+
+/**
+ * The facts of whatever has the keyboard focus, for a key press: the gate's own idea of the focus
+ * comes from a snapshot, and a page that redraws itself makes it out of date. Null when nothing
+ * useful has it (the page itself, or a frame, whose document this cannot stand in for).
+ */
+export const FOCUS_FACTS_FUNCTION = `() => {
+  // Read off the prototype: a form or an image named "activeElement" would stand in for it.
+  const prop = (node, name) => {
+    for (let p = Object.getPrototypeOf(node); p; p = Object.getPrototypeOf(p)) {
+      const d = Object.getOwnPropertyDescriptor(p, name);
+      if (d) return d.get ? d.get.call(node) : d.value;
+    }
+    return undefined;
+  };
+  let el = prop(document, 'activeElement');
+  for (let root = el && prop(el, 'shadowRoot'); root && prop(root, 'activeElement'); root = prop(el, 'shadowRoot')) el = prop(root, 'activeElement');
+  if (!el) return null;
+  return (${FACTS_FUNCTION})(el);
+}`;
 
 const ROLE_OF_TAG = (facts: Facts): string => {
 	if (facts.editable) return "textbox";
@@ -776,19 +842,57 @@ const TAKEN_OVER = /user (has taken over the browser|stopped browser control)/i;
 /** The gate's own read ran into a take-over: the call is answered with the bridge's words, unasked. */
 class TakenOverError extends Error {}
 
-async function readFacts(deps: PlaywrightGateDeps, target: string): Promise<Facts | undefined> {
+/**
+ * What the browser answers when a call names an element that is not there, or not one element. The
+ * action itself would get the same answer, so there is nothing to ask the user about: the assistant
+ * is told to look at the page again. The words are Cerea's own, since the browser's quote the page.
+ */
+const NOT_THERE: [RegExp, string][] = [
+	[
+		/\bRef \S+ not found in the current page snapshot/i,
+		"The page changed and this ref no longer exists. Nothing was done. Take a new browser_snapshot and use the ref it gives.",
+	],
+	[
+		/strict mode violation/i,
+		"This selector matches several elements. Nothing was done. Take a browser_snapshot and use the element's ref.",
+	],
+	[
+		/does not match any elements/i,
+		"Nothing on the page matches this selector. Nothing was done. Take a browser_snapshot and use the element's ref.",
+	],
+	[
+		/does not handle the modal state/i,
+		"The page has a dialog or a file chooser open. Nothing was done. Answer that first, then try again.",
+	],
+];
+
+/** The gate's own read found no such element: the call is answered with that, unasked. */
+class NotThereError extends Error {}
+
+function throwIfNotThere(text: string): void {
+	const found = NOT_THERE.find(([pattern]) => pattern.test(text));
+	if (found) throw new NotThereError(found[1]);
+}
+
+/** One read of the gate's own in the page: of the element named, or with none, of what has focus. */
+async function readFacts(
+	deps: PlaywrightGateDeps,
+	target: string | undefined
+): Promise<Facts | undefined> {
 	let res: GateCallResult;
 	try {
 		res = await deps.call("browser_evaluate", {
-			...targetArgs(target),
-			function: FACTS_FUNCTION,
+			...(target === undefined ? {} : targetArgs(target)),
+			function: target === undefined ? FOCUS_FACTS_FUNCTION : FACTS_FUNCTION,
 		});
 	} catch (err) {
 		if (TAKEN_OVER.test(String(err))) throw new TakenOverError(String(err));
+		throwIfNotThere(String(err));
 		return undefined;
 	}
 	if (res.isError) {
 		if (TAKEN_OVER.test(res.text)) throw new TakenOverError(res.text);
+		throwIfNotThere(res.text);
 		return undefined;
 	}
 	const parsed = factsSchema.safeParse(parseEvaluateResult(res.text));
@@ -809,7 +913,26 @@ async function elementFor(
 	const ref = target.slice(0, 64);
 	const described = said ? { described: said.slice(0, 120) } : {};
 	const cached = isRefTarget(target) ? state.refs.get(target) : undefined;
-	const facts = await readFacts(deps, target);
+	return elementFrom(await readFacts(deps, target), ref, cached, described);
+}
+
+/** What has the keyboard focus right now, or undefined when the page does not say. */
+async function focusedElement(deps: PlaywrightGateDeps): Promise<SnapshotElement | undefined> {
+	const facts = await readFacts(deps, undefined).catch((err) => {
+		if (err instanceof NotThereError) return undefined;
+		throw err;
+	});
+	const el = facts && elementFrom(facts, "focus", undefined, {});
+	// The page itself, a frame or a custom element that hides what is inside it: not known.
+	return el && FOCUSABLE_ROLES.has(el.role) ? el : undefined;
+}
+
+function elementFrom(
+	facts: Facts | undefined,
+	ref: string,
+	cached: CachedElement | undefined,
+	described: { described?: string }
+): SnapshotElement {
 	if (!facts) {
 		return {
 			ref,
@@ -823,12 +946,26 @@ async function elementFor(
 	// The snapshot's name may be older than the page, and the page's own words are what a click
 	// does: every distinct name counts for the verb rule, as the runtime joins them.
 	const names: string[] = [];
-	for (const candidate of [cached?.name, facts.label, facts.text, facts.ownerName]) {
+	for (const candidate of [
+		cached?.name,
+		facts.label,
+		facts.text,
+		facts.ownerName,
+		facts.fieldLabel,
+	]) {
 		const clean = (candidate ?? "").replace(/\s+/g, " ").trim();
 		if (clean && !names.some((n) => n.toLowerCase() === clean.toLowerCase())) names.push(clean);
 	}
 	const name = names.join(" / ").slice(0, 500);
 	const href = facts.href ?? cached?.href ?? undefined;
+	// One half of a counter: one of its names says so, and no other says it commits.
+	const plus = facts.counterPlus ?? "";
+	const said = [...names, facts.hint ?? ""];
+	const counts =
+		plus !== "" &&
+		said.some((n) => isCounterPair(n, plus)) &&
+		said.every((n) => isCounterPair(n, plus) || !nameMeansCommit(n));
+	const clickOnly = facts.clickOnly || (counts ? ("counter" as const) : undefined);
 	return {
 		ref,
 		role: cached?.role ?? (facts.role?.trim() || ROLE_OF_TAG(facts)),
@@ -848,6 +985,8 @@ async function elementFor(
 		...(facts.pageUrl ? { documentUrl: facts.pageUrl } : {}),
 		...(facts.top !== undefined ? { topFrame: facts.top } : {}),
 		...(facts.hrefUrl ? { hrefUrl: facts.hrefUrl } : {}),
+		...(clickOnly ? { clickOnly } : {}),
+		...(facts.picksOption?.trim() ? { picksOption: facts.picksOption } : {}),
 		...(facts.submits ? { submits: true } : {}),
 		...(facts.formSubmit === false ? { formSubmit: false } : {}),
 		...(facts.form && facts.formSubmit === true ? { formSubmit: true } : {}),
@@ -893,6 +1032,7 @@ export async function judgePlaywrightCall(
 	} catch (err) {
 		// The user has the browser: say so as an un-gated call would hear it. No card, nothing sent.
 		if (err instanceof TakenOverError) return { allow: false, message: err.message };
+		if (err instanceof NotThereError) return { allow: false, message: err.message };
 		throw err;
 	}
 }
@@ -976,14 +1116,18 @@ async function planCall(
 		case "browser_press_key": {
 			const key = str(args.key);
 			if (!key) return refuse("browser_press_key needs a key.");
-			// The key acts on whatever has focus. The gate knows the focused field only from the
-			// snapshot's `[active]` marker or the last field it saw typed into; else it is unknown.
-			const target = state.focus;
-			const action: BrowserAction = {
-				type: "press",
-				key,
-				...(target ? { ref: target.slice(0, 64) } : {}),
-			};
+			// Only Enter and Space act on what has focus: any other key needs no facts from the page.
+			const kind = normalizeKey(key).kind;
+			const acts = kind === "enter" || kind === "space";
+			// The page itself says what has focus. When it cannot (a frame has it), the gate goes by
+			// the snapshot's `[active]` marker or the last field it saw typed into; else it is unknown.
+			const focused = acts ? await focusedElement(deps) : undefined;
+			const target = focused ? undefined : state.focus;
+			const ref = focused ? focused.ref : target?.slice(0, 64);
+			const action: BrowserAction = { type: "press", key, ...(ref ? { ref } : {}) };
+			if (focused) {
+				return elementActionJudged(state, deps, action, focused, undefined, baseCtx);
+			}
 			if (!target) {
 				const ctx = baseCtx();
 				return {
@@ -993,12 +1137,7 @@ async function planCall(
 					ctx,
 				};
 			}
-			// Only Enter and Space act on the element: any other key needs no facts from the page.
-			const kind = normalizeKey(key).kind;
-			const element =
-				kind === "enter" || kind === "space"
-					? await elementFor(state, deps, target)
-					: cachedElement(state, target);
+			const element = acts ? await elementFor(state, deps, target) : cachedElement(state, target);
 			return elementActionJudged(state, deps, action, element, target, baseCtx);
 		}
 
@@ -1015,7 +1154,11 @@ async function planCall(
 			const to = str(args.endElement) ?? targetOf(args, "end") ?? "another place";
 			return {
 				classification: { class: "commit", reason: "drag" },
-				sentence: `Drag ${quoted(from, 60)} onto ${quoted(to, 60)} on ${site}`,
+				sentence: m["chat.approval.browse.title.drag"]({
+					from: quoted(from, 60),
+					to: quoted(to, 60),
+					site,
+				}),
 				shotTarget: targetOf(args, "start"),
 			};
 		}
@@ -1026,13 +1169,17 @@ async function planCall(
 			if (!planned.entries.length) {
 				return {
 					classification: { class: "commit", reason: "drag" },
-					sentence: `Drop data onto the page on ${site}`,
+					sentence: m["chat.approval.browse.title.drop"]({ site }),
 					shotTarget: targetOf(args),
 				};
 			}
 			return {
 				classification: { class: "commit", reason: "upload" },
-				sentence: `Drop ${planned.names} from ${planned.from} onto the page on ${site}`,
+				sentence: m["chat.approval.browse.title.drop_files"]({
+					files: planned.names,
+					from: planned.from,
+					site,
+				}),
 				shotTarget: targetOf(args),
 				stage: planned.stage,
 			};
@@ -1045,17 +1192,25 @@ async function planCall(
 			if (!planned.entries.length) return read;
 			return {
 				classification: { class: "commit", reason: "upload" },
-				sentence: `Upload ${planned.names} from ${planned.from} to ${site}`,
+				sentence: m["chat.approval.browse.title.upload"]({
+					files: planned.names,
+					from: planned.from,
+					site,
+				}),
 				stage: planned.stage,
 			};
 		}
 
 		case "browser_handle_dialog": {
 			if (args.accept !== true) return read;
-			const what = state.dialog ? ` ${quoted(state.dialog.message, 120)}` : "";
 			return {
 				classification: { class: "commit", reason: "dialog" },
-				sentence: `Accept the page's ${state.dialog?.kind ?? "dialog"}${what} on ${site}`,
+				sentence: state.dialog
+					? m["chat.approval.browse.title.dialog"]({
+							message: quoted(state.dialog.message, 120),
+							site,
+						})
+					: m["chat.approval.browse.title.dialog_unknown"]({ site }),
 				// Typed text is sent to the page and differs each time: always asked.
 				...(state.dialog && typeof args.promptText !== "string" ? { dialog: state.dialog } : {}),
 			};
@@ -1066,7 +1221,10 @@ async function planCall(
 			const target = targetOf(args);
 			return {
 				classification: { class: "commit", reason: "script" },
-				sentence: `Run a script on ${site}${target ? " (on an element)" : ""}: ${quoted(fn.replace(/\s+/g, " "), 200)}`,
+				sentence: m["chat.approval.browse.title.script"]({
+					site,
+					code: unquoted(fn.replace(/\s+/g, " "), 200),
+				}),
 				allowanceKind: SCRIPT_SCOPE_KEY,
 				shotTarget: target,
 			};
@@ -1080,7 +1238,9 @@ async function planCall(
 
 function fileNames(paths: string[]): string {
 	const names = paths.map((p) => normalPath(p).split("/").pop() ?? p);
-	return names.length === 1 ? quoted(names[0], 80) : `${names.length} files`;
+	return names.length === 1
+		? quoted(names[0], 80)
+		: m["chat.approval.browse.title.files"]({ count: names.length });
 }
 
 /** The refusal for files outside the shared folders, or undefined when every path is inside one. */
@@ -1189,10 +1349,10 @@ async function planFiles(
 	const shown = entries.map((e) => ("path" in e ? e.path : (found.get(e.ref)?.name ?? e.ref)));
 	const from =
 		paths.length === 0
-			? "this conversation"
+			? m["chat.approval.browse.from.chat"]()
 			: refs.length === 0
-				? "your computer"
-				: "this conversation and your computer";
+				? m["chat.approval.browse.from.computer"]()
+				: m["chat.approval.browse.from.both"]();
 	const stage = async (): Promise<GateVerdict> => {
 		const staged: StagedFile[] = [];
 		const undo = async () => {
@@ -1309,7 +1469,10 @@ function tabsJudged(
 					reason: "user-tab",
 					...(where ? { targetHost: where } : {}),
 				},
-				sentence: `Close your tab ${quoted(tab?.title || where || "a tab", 80)}${where ? ` (${where})` : ""}`,
+				sentence: m["chat.approval.browse.title.close_tab"]({
+					tab: tab?.title || where ? quoted(tab?.title || where || "", 80) : "",
+					site: where ?? site,
+				}),
 				escape: true,
 				site: where ?? site,
 			};
@@ -1324,7 +1487,8 @@ async function elementActionJudged(
 	deps: PlaywrightGateDeps,
 	action: BrowserAction,
 	element: SnapshotElement,
-	target: string,
+	/** The ref or selector named; undefined for a key press on whatever has focus. */
+	target: string | undefined,
 	baseCtx: (extra?: Partial<ClassifyContext>) => ClassifyContext
 ): Promise<Judged> {
 	const ctx = baseCtx({ element });
@@ -1337,9 +1501,18 @@ async function elementActionJudged(
 		action,
 		ctx,
 		...(allowanceKind ? { allowanceKind } : {}),
-		shotTarget: target,
+		...(target === undefined ? {} : { shotTarget: target }),
 		recheck: async () => {
-			const again = await elementFor(state, deps, target, element.described);
+			const again = await (
+				target === undefined
+					? focusedElement(deps)
+					: elementFor(state, deps, target, element.described)
+			).catch((err) => {
+				// The element is gone: the page changed.
+				if (err instanceof NotThereError) return undefined;
+				throw err;
+			});
+			if (!again) return false;
 			const ctx2 = baseCtx({ element: again });
 			// The element's own page and where it leads must not have changed either.
 			// Enter presses the default button, so that one must not have been swapped either.

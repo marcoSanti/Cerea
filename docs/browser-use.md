@@ -92,6 +92,11 @@ order or booking). This works in English, Italian, Spanish, French and German.
   filters** in a form asks too.
 - Pressing Enter in a field asks when the button it would press would ask, except in a search box or a
   form that only fetches.
+- Clicking a text field, opening a list, changing tab, or the minus of a counter ("Remove adult") does
+  not ask, whatever its name.
+- Enter on a suggestion highlighted in a list picks it, and asks only when the suggestion's own name
+  would.
+- If the page changed and the element is gone, nothing is asked: the assistant looks at the page again.
 - A button that is only a symbol (an arrow, a chevron, a `⋯` menu) does not ask unless it submits a
   form, downloads, leads to another site or is titled with one of those words.
 - Dragging, closing one of your own tabs, a script, and anything the browser cannot identify also ask.

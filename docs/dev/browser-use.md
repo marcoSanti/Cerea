@@ -98,6 +98,19 @@ of its own, so every call to it is judged in Cerea before `tools/call`:
   `Document` or `Node` globals (libraries replace them): getters and methods are looked up on the
   node's own prototype chain. A page that patches its own prototypes can
   lie to them; the machine's `allowedTools` is the only runtime-side limit.
+- **An element that is not there never asks** (ADR 0131, amended). When the fact read is answered with
+  "Ref … not found", a selector that matches nothing or several elements, or an open dialog
+  (`NOT_THERE`), the action would get the same answer, so the call is refused with Cerea's own words
+  (the browser's quote the page) and the assistant takes a new snapshot. A page renumbers its elements
+  when a pop-up hides the rest of it, so old refs are common. Any other failed read still asks.
+- **A key press** that acts (Enter, Space) is judged by what the page says has the focus
+  (`FOCUS_FACTS_FUNCTION`), else by the focus the gate remembers. A frame, the page itself, or an
+  element with no control role is not known, and asks.
+- **Clicks that do nothing by themselves** (`clickOnly`) run whatever the name says: the cursor in a
+  native field or an editor, opening a list (`role=combobox` with a popup), a tab in a tab list, and one
+  half of a counter ("Remove adult", a number, "Add adult", and no other button). Not when it submits a
+  form or sits inside another control. Enter on a suggestion the field marks as highlighted
+  (`picksOption`) is judged by the suggestion's name; in a form it is still a submit.
 - **Decision.** The call becomes a `BrowserAction` and `classifyAction` and `decide` run unchanged,
   with `browserSettings().rules` and `ceilingOf(policy)`. What has no `BrowserAction` (script, drag,
   dialog, upload by path, closing a tab) goes straight to `decide` with the reasons `script`,

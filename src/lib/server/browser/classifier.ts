@@ -18,6 +18,7 @@ import type { BrowserAction, SnapshotElement } from "./contract";
 import { hostOf, sameSite, siteOf } from "./siteRules";
 import { createHash } from "node:crypto";
 import { sanitizeText } from "./sanitize";
+import { m } from "#lib/paraglide/messages.js";
 import { safeSlice } from "#lib/utils/cutText.ts";
 
 export type ActionClass = "read" | "input" | "commit";
@@ -281,6 +282,21 @@ const HELD_THINGS: ReadonlySet<string> = new Set([
 	"lezioni",
 ]);
 
+/**
+ * Italian phrases built on a commit word that means something else in them: "Carica altri" loads
+ * more, "Attiva/disattiva" toggles (what "Toggle" is in English, which does not ask), "Ordina per
+ * prezzo" sorts. "Ordina per" alone is not enough: "Ordina per domani" places an order.
+ */
+const HARMLESS_PHRASES = [
+	/\bcarica\s+(?:altr[oiae]|(?:di\s+)?piu|ancora)\b/g,
+	/\battiva\s*\/\s*disattiva\b/g,
+	/\bordina\s+per(?:\s*:|\s+(?:prezzo|rilevanza|data|nome|popolarita|valutazion[ei]|recensioni|novita|distanza|durata)\b)/g,
+];
+
+/** The name without the phrases above: any other commit word in it still counts. */
+const withoutHarmlessPhrases = (name: string): string =>
+	HARMLESS_PHRASES.reduce((text, phrase) => text.replace(phrase, " "), normalizeName(name));
+
 /** "Sign in", "sign up" and "sign out" are not signing a document. */
 const NOT_A_SIGNATURE = /\b(sign|log)\s*(in|up|out|on|off)\b/;
 
@@ -301,13 +317,27 @@ export function nameMeansSpending(name: string): boolean {
 
 /** Whether a control's name means a commit. */
 export function nameMeansCommit(name: string): boolean {
-	const text = normalizeName(name);
-	const words = wordsOf(name);
+	const text = withoutHarmlessPhrases(name);
+	const words = wordsOf(text);
 	if (words.some((w) => CANCEL_WORDS.has(w)) && words.some((w) => HELD_THINGS.has(w))) return true;
 	return words.some((word) => {
 		if (!COMMIT_WORDS.has(word)) return false;
 		return !(word === "sign" && NOT_A_SIGNATURE.test(text));
 	});
+}
+
+const REMOVE_WORDS: ReadonlySet<string> = new Set(["remove", "rimuovi", "rimuovere"]);
+const ADD_WORDS: ReadonlySet<string> = new Set(["add", "aggiungi", "aggiungere"]);
+
+/**
+ * Whether two buttons with a number between them are the two halves of one counter: "Remove adult"
+ * and "Add adult". The rest of the two names must be the same, and hold no commit word of its own.
+ */
+export function isCounterPair(minus: string, plus: string): boolean {
+	const [first, ...rest] = wordsOf(minus);
+	const [other, ...same] = wordsOf(plus);
+	if (!REMOVE_WORDS.has(first ?? "") || !ADD_WORDS.has(other ?? "")) return false;
+	return rest.length > 0 && rest.join(" ") === same.join(" ") && !nameMeansCommit(rest.join(" "));
 }
 
 export { sameSite, siteOf };
@@ -366,7 +396,7 @@ export function normalizeKey(raw: string): {
 		modified,
 		kind: "unknown",
 	});
-	if (!modifiers.every((m) => MODIFIER.test(m.trim()))) return unknown();
+	if (!modifiers.every((mod) => MODIFIER.test(mod.trim()))) return unknown();
 	const lower = last.toLowerCase();
 	if (
 		last === "\n" ||
@@ -376,7 +406,7 @@ export function normalizeKey(raw: string): {
 	) {
 		return { key: "enter", modified, kind: "enter" };
 	}
-	const shortcut = modifiers.some((m) => SHORTCUT_MODIFIER.test(m.trim()));
+	const shortcut = modifiers.some((mod) => SHORTCUT_MODIFIER.test(mod.trim()));
 	// Copy, cut and paste use the user's own clipboard, which every app on the machine shares:
 	// not available (the policy refuses them with a reason, the runtime again).
 	if (isClipboardShortcut(modifiers, lower)) return { key: lower, modified, kind: "clipboard" };
@@ -403,7 +433,7 @@ export function normalizeKey(raw: string): {
  * would replace it. A page's text is read with `extract` and written with `fill` instead.
  */
 export function isClipboardShortcut(modifiers: string[], key: string): boolean {
-	const names = modifiers.map((m) => m.trim().toLowerCase());
+	const names = modifiers.map((mod) => mod.trim().toLowerCase());
 	if (names.length === 0) return false;
 	if (key === "insert") return names.every((m) => m === "shift" || EDIT_MODIFIER.test(m));
 	if (key === "delete") return names.length === 1 && names[0] === "shift";
@@ -421,7 +451,7 @@ export const CLIPBOARD_REFUSAL =
  * the field and send nothing. Copy, cut and paste are `isClipboardShortcut`.
  */
 function isEditShortcut(modifiers: string[], key: string): boolean {
-	const names = modifiers.map((m) => m.trim().toLowerCase());
+	const names = modifiers.map((mod) => mod.trim().toLowerCase());
 	const shift = names.includes("shift");
 	if (!names.every((m) => m === "shift" || EDIT_MODIFIER.test(m))) return false;
 	if (!names.some((m) => EDIT_MODIFIER.test(m))) return false;
@@ -559,7 +589,18 @@ export function classifyAction(action: BrowserAction, ctx: ClassifyContext): Cla
 			if (kind === "enter" && modified) return { class: "commit", reason: "submit" };
 			// Enter or Space on anything that is not a place to type is a click on it: the verb,
 			// href, download and cross-site rules apply whatever its role.
-			if (!typing(el.role)) return classifyAction({ type: "click", ref: el.ref }, ctx);
+			const field = el.clickOnly === "field" || el.inputType === "number" || typing(el.role);
+			// A list to choose from that takes no typing (a custom dropdown) is opened or answered.
+			if (!field || el.clickOnly === "list") {
+				return classifyAction({ type: "click", ref: el.ref }, ctx);
+			}
+			// The page says a suggestion is highlighted: Enter takes it, like a click on it, and what
+			// it is called counts the same (a command palette's "Delete project").
+			if (kind === "enter" && el.picksOption && !el.form && !el.editable) {
+				return nameMeansCommit(el.picksOption)
+					? { class: "commit", reason: "verb" }
+					: { class: "input" };
+			}
 			if (kind === "enter") {
 				// A rich-text editor sends on Enter (Slack, WhatsApp Web, Discord), form or not.
 				if (el.editable) return { class: "commit", reason: "submit" };
@@ -636,6 +677,9 @@ export function classifyAction(action: BrowserAction, ctx: ClassifyContext): Cla
 				const submitted = submitClass(el, ctx.currentUrl);
 				if (submitted.class === "commit") return submitted;
 			}
+			// Placing the cursor in a field, opening a list, turning to a tab or counting down does
+			// nothing by itself, whatever the name says ("Confirm password", "Post code").
+			if (el.clickOnly && !leaves) return { class: "read", ...away };
 			// The name of every click target counts, whatever its role: a div with an onclick is
 			// still "Delete".
 			if (nameMeansCommit(el.name)) return { class: "commit", reason: "verb", ...away };
@@ -677,23 +721,36 @@ function isWebUrl(url: URL): boolean {
 const clip = (text: string, max: number) =>
 	text.length > max ? `${safeSlice(text, 0, max - 1)}…` : text;
 
-/** A string from the page, safe to put in a sentence: fence tags removed, one line, quoted. */
+/**
+ * A string from the page, safe to put in a sentence: fence tags and control characters removed, one
+ * line, quoted. A double quote inside becomes a single one, so the text cannot end its own quotes
+ * and go on as if Cerea were speaking.
+ */
 export function quoted(text: string, max: number): string {
-	return JSON.stringify(clip(sanitizeText(text).trim(), max));
+	return `"${unquoted(text, max).replace(/["\u201c-\u201f\u2033\u2036\uff02]/g, "'")}"`;
 }
 
-const ROLE_NOUN: Record<string, string> = {
-	button: "button",
-	link: "link",
-	textbox: "field",
-	searchbox: "search field",
-	combobox: "list",
-	checkbox: "checkbox",
-	radio: "option",
-	switch: "switch",
-	menuitem: "menu item",
-	clickable: "clickable item",
-	tab: "tab",
+/** The same with its own quotes left as they are: only for text that ends the sentence (a script). */
+export function unquoted(text: string, max: number): string {
+	const plain = sanitizeText(text)
+		// eslint-disable-next-line no-control-regex
+		.replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
+		.trim();
+	return clip(plain, max);
+}
+
+const ROLE_NOUN: Record<string, () => string> = {
+	button: m["chat.approval.browse.noun.button"],
+	link: m["chat.approval.browse.noun.link"],
+	textbox: m["chat.approval.browse.noun.field"],
+	searchbox: m["chat.approval.browse.noun.search"],
+	combobox: m["chat.approval.browse.noun.list"],
+	checkbox: m["chat.approval.browse.noun.checkbox"],
+	radio: m["chat.approval.browse.noun.option"],
+	switch: m["chat.approval.browse.noun.switch"],
+	menuitem: m["chat.approval.browse.noun.menu_item"],
+	clickable: m["chat.approval.browse.noun.clickable"],
+	tab: m["chat.approval.browse.noun.tab"],
 };
 
 /**
@@ -705,21 +762,33 @@ export function describeTarget(el: SnapshotElement | undefined, generic: string)
 	if (!el) return generic;
 	const name = sanitizeText(el.name).trim();
 	if (name) return quoted(name, 80);
-	const noun = ROLE_NOUN[el.role] ?? "element";
+	const noun = (ROLE_NOUN[el.role] ?? m["chat.approval.browse.noun.element"])();
 	const said = el.described ? sanitizeText(el.described).trim() : "";
 	const hint = el.hint ? sanitizeText(el.hint).trim() : "";
 	const form = el.formLabel ? sanitizeText(el.formLabel).trim() : "";
-	const where = form ? ` in the ${quoted(form, 60)} form` : "";
-	if (hint) return `the ${quoted(hint, 60)} ${noun} (no label)${where}`;
+	const within = (target: string) =>
+		form ? m["chat.approval.browse.target.in_form"]({ target, form: quoted(form, 60) }) : target;
+	if (hint) {
+		return within(m["chat.approval.browse.target.hint"]({ hint: quoted(hint, 60), noun }));
+	}
 	// The page gave nothing: the assistant's own description, said to be the assistant's.
 	if (said) {
-		const at = el.ref && !/^e\d+$/i.test(el.ref) ? `, at ${quoted(el.ref, 60)}` : "";
-		return `${quoted(said, 60)} (as the assistant describes it${at}; the page gives it no label)${where}`;
+		return within(
+			el.ref && !/^e\d+$/i.test(el.ref)
+				? m["chat.approval.browse.target.said_at"]({
+						said: quoted(said, 60),
+						at: quoted(el.ref, 60),
+					})
+				: m["chat.approval.browse.target.said"]({ said: quoted(said, 60) })
+		);
 	}
-	return `an unlabelled ${noun}${where}`;
+	return within(m["chat.approval.browse.target.unlabelled"]({ noun }));
 }
 
-/** The plain sentence an approval card shows: 'Click "Pay €120" on shop.example.com'. */
+/**
+ * The plain sentence an approval card shows: 'Click "Pay €120" on shop.example.com', in the
+ * language of the request the turn runs for.
+ */
 export function describeAction(action: BrowserAction, ctx: ClassifyContext): string {
 	const site = hostOf(ctx.currentUrl) ?? ctx.currentUrl;
 	const el = ctx.element;
@@ -735,15 +804,30 @@ export function describeAction(action: BrowserAction, ctx: ClassifyContext): str
 		}
 		case "click":
 			if (el?.download) {
-				return `Download ${sanitizeText(el.name).trim() ? quoted(el.name, 80) : "a file"} from ${site}`;
+				return sanitizeText(el.name).trim()
+					? m["chat.approval.browse.title.download"]({ name: quoted(el.name, 80), site })
+					: m["chat.approval.browse.title.download_file"]({ site });
 			}
-			return `Click ${describeTarget(el, "an element")} on ${site}`;
-		case "fill":
-			return `Type into ${describeTarget(el, "a field")} on ${site}${action.submit ? " and press Enter" : ""}`;
+			return m["chat.approval.browse.title.click"]({
+				target: describeTarget(el, m["chat.approval.browse.target.element"]()),
+				site,
+			});
+		case "fill": {
+			const target = describeTarget(el, m["chat.approval.browse.target.field"]());
+			return action.submit
+				? m["chat.approval.browse.title.type_enter"]({ target, site })
+				: m["chat.approval.browse.title.type"]({ target, site });
+		}
 		case "select":
 			return `Choose ${quoted(action.value, 60)} in ${describeTarget(el, "a list")} on ${site}`;
 		case "press":
-			return `Press ${action.key}${el ? ` in ${describeTarget(el, "a field")}` : ""} on ${site}`;
+			return el
+				? m["chat.approval.browse.title.press_in"]({
+						key: action.key,
+						target: describeTarget(el, m["chat.approval.browse.target.field"]()),
+						site,
+					})
+				: m["chat.approval.browse.title.press"]({ key: action.key, site });
 		case "scroll":
 			return `Scroll ${action.direction} on ${site}`;
 		case "wait_for":
@@ -751,7 +835,7 @@ export function describeAction(action: BrowserAction, ctx: ClassifyContext): str
 		case "navigate": {
 			const target = resolveUrl(action.url, ctx.currentUrl);
 			const to = target ? target.hostname : clip(action.url, 80);
-			return `Open ${to} from ${site}`;
+			return m["chat.approval.browse.title.open"]({ to, site });
 		}
 	}
 }
