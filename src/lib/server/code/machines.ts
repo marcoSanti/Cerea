@@ -1946,6 +1946,11 @@ async function onHello(
 		!principal.cloudEnvironmentId && helloMode === "connectors" && !isBrowser
 			? await consumeAppPairing(principal.userId, principal.machineId, now)
 			: false;
+	const selfPairedVia = isBrowser
+		? ("extension" as const)
+		: appExpected
+			? ("app" as const)
+			: ("hello" as const);
 
 	let deviceId = "";
 	let status: CodeDevice["status"] = "pending";
@@ -2042,7 +2047,7 @@ async function onHello(
 								? {
 										status: "paired" as const,
 										pairedAt: now,
-										pairedVia: appExpected ? ("app" as const) : ("hello" as const),
+										pairedVia: selfPairedVia,
 									}
 								: {}),
 							name: principal.machineName,
@@ -2098,9 +2103,7 @@ async function onHello(
 			const pairedVia = principal.cloudEnvironmentId
 				? ("cloud" as const)
 				: connectorsOnly
-					? appExpected
-						? ("app" as const)
-						: ("hello" as const)
+					? selfPairedVia
 					: undefined;
 			try {
 				const inserted = await collections.codeDevices.insertOne({

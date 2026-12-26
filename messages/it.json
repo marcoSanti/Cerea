@@ -4163,6 +4163,8 @@
 	"mcp.connectors.save": "Salva",
 	"mcp.connectors.save_changes": "Salva le modifiche",
 	"mcp.connectors.saving": "Salvataggio in corso…",
+	"mcp.local.browser.name": "Browser",
+	"mcp.local.browser.description": "L'assistente può aprire pagine e svolgere attività in questo browser. Ti chiede conferma prima di ogni azione che ha effetto.",
 	"mcp.connectors.server_description": "Server {transport}",
 	"mcp.connectors.sign_in": "Accedi",
 	"mcp.connectors.sign_in_blocked": "Questo connettore richiede prima i dettagli della tua app. Usa Aggiungi i dettagli dell'app.",

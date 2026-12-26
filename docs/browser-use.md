@@ -54,8 +54,8 @@ assistant.
 
 ## Use it in a chat
 
-1. In **Resources**, **Connectors**, switch on **Use in my chats** for the browser. It is called
-   **Browser · on** followed by the computer or browser name. The desktop app's is on already.
+1. In **Resources**, **Connectors**, check that **Use in my chats** is on for the browser. It is called
+   **Browser · on** followed by the computer or browser name. A newly connected one is on already.
 2. Ask for the task, for example "Find the cheapest train to Milan on Friday on this site".
 
 ![Resources, Connectors, with a connected browser listed.](assets/screenshots/connectors-browser.webp){ loading=lazy }

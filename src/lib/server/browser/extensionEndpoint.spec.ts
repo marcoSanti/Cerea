@@ -65,7 +65,8 @@ const host = await import("./extensionHost");
 const { withoutMeta } = await import("./extensionCeiling");
 const { FakeExtension, EXTENSION_ORIGIN } = await import("./testing/fakeExtension");
 const { getClient, disposeAllClientsForTests } = await import("./testing/client");
-const { localServerUrl } = await import("#lib/server/mcp/localUrl.ts");
+const { localConnectorId, localServerUrl } = await import("#lib/server/mcp/localUrl.ts");
+const { isEnabled, loadSwitches, setSwitch } = await import("#lib/server/mcp/deploymentModes.ts");
 const { localConnectorViews, resetLocalListCache } = await import("#lib/server/mcp/local.ts");
 const { base } = await import("#lib/utils/base.ts");
 const { BROWSER_PATH, BROWSER_UNSUPPORTED_CONNECT } = await import("#lib/types/machineProtocol.ts");
@@ -279,10 +280,29 @@ describe("the browser endpoint", () => {
 		});
 		expect(device).toMatchObject({
 			status: "paired",
+			pairedVia: "extension",
 			machine: { mode: "connectors", capabilities: { browserPipe: true } },
 		});
 		fake.send({ type: "ping" });
 		await fake.waitFor((f) => f.type === "pong");
+	});
+
+	it("a connected browser starts on in chats; one the user switched off stays off when it connects again", async () => {
+		const { deviceId } = await paired();
+		const key = localConnectorId(deviceId, "cerea-playwright");
+		const userId = auth.userId as never;
+		expect(isEnabled(key, undefined, await loadSwitches(userId))).toBe(true);
+		await setSwitch(userId, key, false);
+		const again = await paired();
+		expect(again.deviceId).toBe(deviceId);
+		expect(isEnabled(key, undefined, await loadSwitches(userId))).toBe(false);
+		// Connected before browsers started on: as it was.
+		await setSwitch(userId, key, true);
+		await database.collections.codeDevices.updateOne(
+			{ _id: again.device._id },
+			{ $set: { pairedVia: "hello" } }
+		);
+		expect(isEnabled(key, undefined, await loadSwitches(userId))).toBe(false);
 	});
 
 	it("takes browserPipe on this endpoint only, and nothing else on it", async () => {

@@ -282,12 +282,10 @@ test.describe("the browser extension with the built app", () => {
 		await expect(resources.getByTestId("local-pending-machine")).toHaveCount(0);
 		const name = (await machine.getByRole("heading").first().innerText()).trim();
 		expect(name).toMatch(/^Chrome on /);
-		// A computer that connected by itself starts with its switch off: the user turns it on.
+		// It starts switched on. Turned off by the user, it stays off (step 6).
 		const use = machine.getByTestId("local-connector").getByRole("switch");
-		await expect(use).toHaveAttribute("aria-checked", "false");
-		await use.click();
 		await expect(use).toHaveAttribute("aria-checked", "true");
-		await expect.poll(() => db.collection("connectorSwitches").findOne({})).not.toBeNull();
+		await expect(machine.getByTestId("local-connector")).not.toContainText("cerea-playwright");
 		await shot(resources, "connectors");
 
 		// 3. The chat, framed in the panel: the app's one framing policy lets this extension in.
@@ -504,7 +502,7 @@ test.describe("the browser extension with the built app", () => {
 		expect(target.posts).toEqual(["/save note=hello", "/save note="]);
 		await elsewhere.goto(`${cerea}/resources?tab=mcp`);
 
-		// 6. Signing out and in again is the same browser in Cerea, its switch still on.
+		// 6. Signing out and in again is the same browser in Cerea, its switch as the user left it.
 		const signOut = async () => {
 			await panel.bringToFront();
 			await panel.click("#menu-button");
@@ -527,6 +525,15 @@ test.describe("the browser extension with the built app", () => {
 		await expect(machine).toHaveCount(1);
 		await expect(machine).toContainText("Connected");
 		await expect(use).toHaveAttribute("aria-checked", "true");
+		await use.click();
+		await expect(use).toHaveAttribute("aria-checked", "false");
+		await expect.poll(() => db.collection("connectorSwitches").findOne({})).not.toBeNull();
+		await signOut();
+		await signIn();
+		await resources.bringToFront();
+		await resources.reload();
+		await expect(machine).toContainText("Connected");
+		await expect(use).toHaveAttribute("aria-checked", "false");
 
 		// 7. Signing out takes the browser offline; removing it in Cerea signs the extension out.
 		await panel.bringToFront();

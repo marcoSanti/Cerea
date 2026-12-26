@@ -15,6 +15,7 @@
  */
 
 import { z } from "zod";
+import { PLAYWRIGHT_BROWSER_SERVER } from "#lib/types/LocalConnectors.ts";
 
 /**
  * The entry of a runtime retired by ADR 0144. A computer with an old galopin may still list it: it is
@@ -45,7 +46,7 @@ export type RuntimeToolName = (typeof RUNTIME_TOOLS)[number];
  * The browser's well-known name (ADR 0144): Playwright MCP, managed by `galopin browser enable`. The
  * chat model drives it directly through its tools, behind Cerea's gate (`playwrightGate.ts`).
  */
-export const PLAYWRIGHT_BROWSER_SERVER = "cerea-playwright";
+export { PLAYWRIGHT_BROWSER_SERVER };
 
 /** The retired runtime's entry: kept out of every connector list. */
 export function isBrowserRuntimeServer(name: string): boolean {

@@ -73,6 +73,17 @@ describe("LocalConnectorCard", () => {
 	});
 	afterEach(() => vi.unstubAllGlobals());
 
+	it("calls the managed browser a browser, never by its internal name", async () => {
+		const screen = await mount(
+			localOf("cerea-playwright", { description: "Your browser, in its Cerea tab group." })
+		);
+		const card = screen.baseElement.querySelector('[data-testid="local-connector"]') as HTMLElement;
+		expect(card.textContent).toContain("Browser");
+		expect(card.textContent).toContain("do tasks in this browser");
+		expect(card.textContent).not.toContain("cerea-playwright");
+		expect(card.textContent).not.toContain("tab group");
+	});
+
 	it("names the server, shows its description and a green 'Ready' pill while ready, and not the computer", async () => {
 		const screen = await mount(localOf("notes", { description: "My notes folder" }));
 		await expect.element(screen.getByText("notes", { exact: true })).toBeInTheDocument();

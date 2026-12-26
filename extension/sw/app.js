@@ -14,6 +14,8 @@ import { SUPPORTED_PROTOCOL_VERSION, Session } from "./session.js";
 const CONFIG_KEY = "cerea";
 const ALARM = "cerea-wake";
 const STOPPED_KEY = "stopped";
+/** The tab of the sign-in under way, and the provider it is at. */
+const SIGN_IN_TAB_KEY = "signInTab";
 /** The assistant's tool error. The server's approval gate matches "user stopped browser control". */
 export const STOPPED_DETAIL =
 	"The user stopped browser control from the browser's debugging bar. Do not try again. Tell the user they can resume it with Resume in the Cerea side panel.";
@@ -361,10 +363,35 @@ export class App {
 		if (change.groupId !== undefined) this.broadcast();
 	}
 
-	/** Opens a page in a tab that is never part of the Cerea group. */
+	/** Opens a page in a tab that is never part of the Cerea group, and says which tab. */
 	async openOutside(/** @type {string} */ url, /** @type {number | undefined} */ windowId) {
 		const tab = await this.api.tabs.create({ url, windowId });
 		if (tab.id !== undefined) await this.group.exclude(tab.id);
+		return tab.id;
+	}
+
+	/** Opens the provider's sign-in page, and remembers its tab for `#continueToCerea`. */
+	async #openSignInPage(/** @type {string} */ url, /** @type {number | undefined} */ windowId) {
+		const tabId = await this.openOutside(url, windowId);
+		await this.api.storage.session.set({
+			[SIGN_IN_TAB_KEY]: { tabId, origin: new URL(url).origin },
+		});
+	}
+
+	/**
+	 * The browser is connected; the panel's chat needs Cerea's own sign-in too, in this browser. The
+	 * user has just signed in to the provider in the sign-in tab, so that tab goes on to Cerea's
+	 * ordinary sign-in, which then has nothing to ask. Only while the tab is still at the provider:
+	 * otherwise, or if Cerea wants more, the panel offers the sign-in as a button.
+	 */
+	async #continueToCerea() {
+		const stored = (await this.api.storage.session.get(SIGN_IN_TAB_KEY))[SIGN_IN_TAB_KEY];
+		await this.api.storage.session.remove(SIGN_IN_TAB_KEY);
+		const { tabId, origin } = /** @type {{ tabId?: number, origin?: string }} */ (stored ?? {});
+		if (!this.config || this.cereaSession !== false || tabId === undefined) return;
+		const tab = await this.api.tabs.get(tabId).catch(() => null);
+		if (!tab?.url || new URL(tab.url).origin !== origin || (await this.group.member(tabId))) return;
+		await this.api.tabs.update(tabId, { url: `${this.config.base}/login` }).catch(() => {});
 	}
 
 	// -- the side panel ---------------------------------------------------------
@@ -427,11 +454,14 @@ export class App {
 				this.broadcast();
 				break;
 			case "openCerea":
-				if (this.config) await this.openOutside(`${this.config.base}/`, this.windows.get(port));
+				if (this.config) {
+					const page = this.cereaSession === false ? "/login" : "/";
+					await this.openOutside(this.config.base + page, this.windows.get(port));
+				}
 				break;
 			case "openSignIn": {
 				const pending = await this.auth.pending();
-				if (pending) await this.openOutside(pending.verificationUri, this.windows.get(port));
+				if (pending) await this.#openSignInPage(pending.verificationUri, this.windows.get(port));
 				break;
 			}
 			case "showGroup":
@@ -578,7 +608,7 @@ export class App {
 				base: config.base,
 			});
 			await this.#updateForbidden();
-			await this.openOutside(pending.verificationUri, windowId);
+			await this.#openSignInPage(pending.verificationUri, windowId);
 			this.broadcast();
 			void this.#waitForSignIn();
 		} catch (error) {
@@ -596,6 +626,7 @@ export class App {
 			this.link = null;
 			await this.tick();
 			await this.checkCereaSession();
+			await this.#continueToCerea();
 		} catch (error) {
 			if (!(error instanceof AuthError) || error.code === "cancelled") return;
 			this.notice = error.message;

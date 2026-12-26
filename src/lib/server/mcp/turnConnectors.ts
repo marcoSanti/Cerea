@@ -274,6 +274,16 @@ export async function resolveConnectors(userId: ObjectId | undefined): Promise<R
 		const wanted = listed
 			.filter((view) => isEnabled(view.id, undefined, switches))
 			.map((view) => view.id);
+		// A browser that is there but switched off is said when no other is on, so the assistant can
+		// tell the user about the switch instead of answering that it has no browser.
+		const readyBrowsers = listed.filter(
+			(view) => isPlaywrightConnectorId(view.id) && view.local?.state === "ready"
+		);
+		if (!switches.unreadable && !readyBrowsers.some((view) => wanted.includes(view.id))) {
+			for (const { id, name } of readyBrowsers) {
+				blocked.push({ key: id, name, reason: "switched off" });
+			}
+		}
 		if (wanted.length > 0) {
 			const views = listed;
 			// A computer's server named like another connector, or like another computer's, loses.
