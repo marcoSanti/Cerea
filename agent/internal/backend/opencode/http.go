@@ -534,7 +534,11 @@ func (b *Backend) Prompt(ctx context.Context, workspaceDir string, sessionID str
 	}
 	if prompt.ClientMessageID != "" {
 		b.recordExactClientMessageID(messageID, prompt.ClientMessageID)
-		b.claimPendingClientMessageID(sessionID, messageID, prompt.ClientMessageID)
+		// Not for another session's message: the fallback tags the next new
+		// user message, and its id is what that session's answer is matched by.
+		if prompt.SentBy == nil {
+			b.claimPendingClientMessageID(sessionID, messageID, prompt.ClientMessageID)
+		}
 	}
 	if err := b.doJSON(ctx, http.MethodPost, "/api/session/"+url.PathEscape(sessionID)+"/prompt", body, nil); err != nil {
 		return err

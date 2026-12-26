@@ -1309,6 +1309,8 @@
 	"chat.approval.deny": "Deny",
 	"chat.approval.expand": "Expand",
 	"chat.approval.fact.committee": "a committee",
+	"chat.approval.fact.answer": "Answer",
+	"chat.approval.fact.answer_comes_back": "The other session's final answer is sent back to this one",
 	"chat.approval.fact.from": "From",
 	"chat.approval.fact.from_parent": "a task subagent of \"{parent}\"",
 	"chat.approval.fact.from_unnamed": "a task subagent of its parent session",

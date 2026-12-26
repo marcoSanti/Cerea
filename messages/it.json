@@ -1323,6 +1323,8 @@
 	"chat.approval.deny": "Rifiuta",
 	"chat.approval.expand": "Espandi",
 	"chat.approval.fact.committee": "un comitato",
+	"chat.approval.fact.answer": "Risposta",
+	"chat.approval.fact.answer_comes_back": "La risposta finale dell'altra sessione torna a questa",
 	"chat.approval.fact.from": "Da",
 	"chat.approval.fact.from_parent": "un sotto-agente di attività di \"{parent}\"",
 	"chat.approval.fact.from_unnamed": "un sotto-agente di attività della sua sessione madre",

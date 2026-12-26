@@ -61,6 +61,7 @@ var mcpTools = []mcpserve.Tool{
 	{
 		Name: "session_send",
 		Description: "Send a message to ANOTHER session (by id from session_list); it arrives as a prompt marked as coming from you, folded into its running turn if it is busy. " +
+			"The answer comes back by itself, as a message to you, when the target's turn ends: do not poll or ask it to send the answer (not from a session on another computer). " +
 			"Between you and a session you spawned (either way) it needs no card; any other session asks the person unless this machine's rules allow it. Not for your own subagents or yourself. Limits apply (hops, rate).",
 		Schema: json.RawMessage(`{"type":"object","properties":{"target":{"type":"string","description":"The target session id, from session_list; <computerId>:<sessionId> for a session on another computer (always asks the person; the text arrives marked as a peer's)."},` +
 			`"text":{"type":"string","description":"The message."}},"required":["target","text"]}`),
