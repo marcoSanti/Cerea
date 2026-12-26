@@ -1251,6 +1251,31 @@ describe("the session's context for the reviewer (ADR 0156)", () => {
 			expect(c.store.newerUserWords).toHaveBeenCalled();
 		});
 
+		it("a refused block is not counted against the route", async () => {
+			const h = harness();
+			longSession(h);
+			h.callOlder.mockImplementation(async () => ({ ok: false, kind: "too-large", detail: "x" }));
+			for (const id of ["per_1", "per_2", "per_3", "per_4"]) await run(h, ask({ id }));
+			expect(h.callOlder).toHaveBeenCalled();
+			expect(reviewerDegraded()).toBe(false);
+		});
+
+		it("newer words are looked for when the blocks were checked but requests do not count", async () => {
+			const h = harness();
+			const c = longSession(h);
+			const records = c.store.records;
+			c.store.records = vi.fn(async (...a: Parameters<typeof records>) => ({
+				...(await records(...a)),
+				more: true,
+			}));
+			c.store.newerUserWords = vi.fn(async () => true);
+			await run(h);
+			expect(h.call.mock.calls[0][0].context.requestsKnown).toBe(false);
+			expect(h.callOlder).toHaveBeenCalled();
+			expect(c.store.newerUserWords).toHaveBeenCalled();
+			expect(h.reply).not.toHaveBeenCalled();
+		});
+
 		it("a message larger than a block: the strict text, and no blocks", async () => {
 			const h = harness();
 			longSession(h, { size: 7000 });
@@ -1336,7 +1361,7 @@ describe("the session's context for the reviewer (ADR 0156)", () => {
 			expect(bytes(after.context, after.fields)).toBeGreaterThan(10_000);
 		});
 
-		it("refused again: the card, and only that counts against the reviewer's health", async () => {
+		it("refused again: the card, and the route is not counted as failing", async () => {
 			const h = harness();
 			big(h);
 			h.call.mockResolvedValue(tooLarge);

@@ -588,7 +588,8 @@ async function judge(ctx: Ctx): Promise<Verdict> {
 			noteCallOk();
 			return esc(refusedNote(), "escalated");
 		}
-		noteCallFailed();
+		// Too large is the request's fault, not the route's.
+		if (result.kind !== "too-large") noteCallFailed();
 		return {
 			kind: "escalate",
 			note: unavailableNote(),

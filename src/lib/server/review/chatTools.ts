@@ -234,7 +234,7 @@ export function chatToolReviewer(
 					frame: "chat",
 				});
 			let result = await call(ask.context);
-			// Too large for the model: asked once more with less of the run and of the older words.
+			// Too large for the model: asked once more with less of the run.
 			if (!result.ok && result.kind === "too-large" && ask.context) {
 				const trimmed = trimChatContext(ask.context, (context) =>
 					bodyBytes(chatDecisionBody(modelId, cfg.instructions, fields, context))
@@ -242,8 +242,9 @@ export function chatToolReviewer(
 				if (trimmed) result = await call(trimmed);
 			}
 			if (!result.ok) {
-				if (result.kind === "unreachable" || result.kind === "too-large") noteCallFailed();
-				else noteCallOk();
+				// Too large is the request's fault: it says nothing about the route either way.
+				if (result.kind === "unreachable") noteCallFailed();
+				else if (result.kind !== "too-large") noteCallOk();
 				return escalate(`The reviewer could not decide (${result.detail}).`, "error");
 			}
 			noteCallOk();

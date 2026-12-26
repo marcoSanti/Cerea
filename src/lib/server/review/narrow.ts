@@ -68,31 +68,17 @@ const tail = (text: string, max: number) =>
 	text.length > max ? `…${text.slice(-(max - 1))}` : text;
 
 /**
- * The chat's context within the same limit: the run cut short, and of the user's words the newest
- * part that fits, with a line saying older ones are left out. `undefined` when nothing would fit.
+ * The chat's context within the same limit, with only the run cut short: the user's own words are
+ * never trimmed. `undefined` when that is still too large.
  */
 export function trimChatContext(
 	context: ReviewContext,
 	size: (context: ReviewContext) => number
 ): ReviewContext | undefined {
-	const base: ReviewContext = {
+	const trimmed: ReviewContext = {
 		...context,
 		agentDid: context.agentDid && tail(context.agentDid, PART2_CHARS),
 		modelPrompts: context.modelPrompts && tail(context.modelPrompts, MODEL_PROMPTS_CHARS),
 	};
-	if (size(base) <= NARROW_BODY_BYTES) return base;
-	const words = context.userWords ?? "";
-	for (
-		let keep = Math.min(words.length, NARROW_BODY_BYTES);
-		keep >= STEP_MIN;
-		keep = Math.floor(keep * 0.8)
-	) {
-		let part = words.slice(-keep);
-		// Start at a line where there is one.
-		const line = part.indexOf("\n");
-		if (line >= 0 && line < part.length - 1) part = part.slice(line + 1);
-		const trimmed = { ...base, userWords: `[older words left out]\n${part}` };
-		if (size(trimmed) <= NARROW_BODY_BYTES) return trimmed;
-	}
-	return undefined;
+	return size(trimmed) <= NARROW_BODY_BYTES ? trimmed : undefined;
 }
