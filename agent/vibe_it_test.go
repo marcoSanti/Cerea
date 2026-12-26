@@ -1496,3 +1496,54 @@ func TestVibeEnginePromptBeforeReadingKeepsTheHistory(t *testing.T) {
 		t.Errorf("rolling back the newest turn touched an older turn's file: %v", err)
 	}
 }
+
+// The link to Cerea drops while a reopened session's history is still arriving. The next
+// prompt repeats an older one word for word: its rollback is its own, never the older turn's.
+func TestVibeEngineALoadCutShortStillRollsBackTheRightTurn(t *testing.T) {
+	r := newVibeRig(t)
+	ctx := context.Background()
+	sess, err := r.b.CreateSession(ctx, r.work, backend.CreateSessionOptions{Title: "cut short"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.scenario(mockllm.Scenario{Content: []string{"ok"}, FinishReason: "stop"})
+	for i := range 12 {
+		r.turn(sess.ID, fmt.Sprintf("turn %d", i), backend.DecisionOnce)
+	}
+	target := filepath.Join(r.work, "important.txt")
+	r.scenario(mockllm.Scenario{
+		ToolCalls:    []mockllm.ToolCall{{ID: "w1", Name: "write_file", Arguments: `{"path":"` + target + `","content":"keep me\n"}`}},
+		FinishReason: "tool_calls",
+		Routes:       []mockllm.Route{{Contains: "keep me", Scenario: mockllm.Scenario{Content: []string{"written"}, FinishReason: "stop"}}},
+	})
+	r.turn(sess.ID, "fix the tests", backend.DecisionOnce)
+	r.scenario(mockllm.Scenario{Content: []string{"ok"}, FinishReason: "stop"})
+	r.turn(sess.ID, "beta", backend.DecisionOnce)
+
+	if err := r.b.Stop(); err != nil {
+		t.Logf("stop: %v", err)
+	}
+	r.start()
+	if _, err := r.b.ListSessions(ctx, r.work); err != nil {
+		t.Fatal(err)
+	}
+	cut, cancel := context.WithTimeout(ctx, 20*time.Millisecond)
+	defer cancel()
+	if _, err := r.b.Transcript(cut, r.work, sess.ID); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("the load was not cut short: %v", err)
+	}
+	r.turn(sess.ID, "fix the tests", backend.DecisionOnce)
+	users, _, _ := transcriptIDs(t, r, sess.ID)
+	if len(users) != 15 {
+		t.Fatalf("%d user messages after the reopen, want the 14 older ones and the new one", len(users))
+	}
+	if err := r.b.(backend.Reverter).Revert(ctx, r.work, sess.ID, users[14]); err != nil {
+		t.Fatalf("rollback: %v", err)
+	}
+	if left, _, _ := transcriptIDs(t, r, sess.ID); len(left) != 14 {
+		t.Errorf("%d user messages after the rollback, want 14", len(left))
+	}
+	if _, err := os.Stat(target); err != nil {
+		t.Errorf("the rollback touched the older turn's file: %v", err)
+	}
+}

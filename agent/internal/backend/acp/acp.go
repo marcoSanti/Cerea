@@ -142,6 +142,10 @@ const (
 	rpcCallTimeout        = 20 * time.Second
 )
 
+// loadTimeout bounds a session/load: the agent replays the whole history before it answers
+// (a variable for the tests).
+var loadTimeout = 60 * time.Second
+
 // acpAgentCapabilities is initialize's agentCapabilities, read defensively
 // (sessionCapabilities' entries are small objects in practice, not bools —
 // found live; present() in mapping.go treats "key exists, not false" as

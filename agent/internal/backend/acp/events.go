@@ -225,7 +225,7 @@ func (b *Backend) handleTextChunk(st *sessionState, role string, upd map[string]
 		st.mu.Lock()
 		if !st.replaying && st.busy && st.userMsgID != "" && !st.echoSeen && st.userText == "" {
 			st.echoSeen = true
-			if id := getStr(upd, "messageId", "messageID"); id != "" {
+			if id := getStr(upd, "messageId", "messageID"); id != "" && !st.lateReplay {
 				st.entryIDs[st.userMsgID] = id
 			}
 		}
@@ -246,7 +246,7 @@ func (b *Backend) handleTextChunk(st *sessionState, role string, upd map[string]
 		// echo of the turn, and only when its text is the prompt's, is kept (rewind and fork
 		// name it). Any other user chunk is shown as the message it is.
 		st.echoSeen = true
-		if acpMsgID != "" {
+		if acpMsgID != "" && !st.lateReplay {
 			st.entryIDs[st.userMsgID] = acpMsgID
 		}
 		st.mu.Unlock()

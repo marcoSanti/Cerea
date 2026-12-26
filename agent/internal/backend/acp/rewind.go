@@ -24,6 +24,7 @@ package acp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -224,9 +225,14 @@ func (b *Backend) learnEntryIDs(ctx context.Context, workspaceDir string, st *se
 	if len(b.cfg.SessionMeta) > 0 {
 		params["_meta"] = b.cfg.SessionMeta
 	}
-	callCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 60*time.Second)
+	callCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), loadTimeout)
 	defer cancel()
 	if _, err := conn.call(callCtx, "session/load", params); err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			st.mu.Lock()
+			st.lateReplay = true
+			st.mu.Unlock()
+		}
 		return fmt.Errorf("acp: the agent could not list the session's messages: %w", err)
 	}
 	st.mu.Lock()
@@ -603,7 +609,7 @@ func (b *Backend) reopenFork(ctx context.Context, workspaceDir string, child *se
 	}{child.messages, child.msgIndex, child.partIndex, child.partOwner, child.todos, child.entryIDs}
 	child.active, child.loaded = false, false
 	child.mu.Unlock()
-	if err := b.openSession(ctx, workspaceDir, child, true); err != nil {
+	if err := b.openSession(context.WithoutCancel(ctx), workspaceDir, child, true); err != nil {
 		b.cfg.Logf("acp: reloading fork %s: %v", child.id, err)
 		child.mu.Lock()
 		child.messages, child.msgIndex, child.partIndex, child.partOwner = kept.messages, kept.msgIndex, kept.partIndex, kept.partOwner

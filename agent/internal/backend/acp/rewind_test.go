@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -732,5 +733,99 @@ func TestRevertSaysWhenTheAgentDoesNotListTheMessage(t *testing.T) {
 	err := b.Revert(context.Background(), t.TempDir(), sid, userIDs(t, b, sid)[0])
 	if err == nil || !strings.Contains(err.Error(), "does not list it") || len(fa.called("_rewind/to")) != 0 {
 		t.Fatalf("revert = %v", err)
+	}
+}
+
+// slowReplay is an agent that replays an older "fix the tests" and answers session/load only
+// when told to, as one with a long history does.
+func slowReplay(t *testing.T) (b *Backend, fa *fakeAgent, started <-chan string, finish func()) {
+	t.Helper()
+	loads := make(chan string, 4)
+	release := make(chan struct{})
+	var replays sync.WaitGroup
+	b, fa = newBackend(t, func(fa *fakeAgent) {
+		fa.hook = func(fa *fakeAgent, id json.RawMessage, method string, p map[string]any) bool {
+			if method != "session/load" {
+				return false
+			}
+			sid := getStr(p, "sessionId")
+			replays.Add(1)
+			go func() {
+				defer replays.Done()
+				userEcho(fa, sid, "e1", "one")
+				loads <- sid
+				<-release
+				userEcho(fa, sid, "e2", "fix the tests")
+				_ = fa.conn.respond(id, map[string]any{}, nil)
+			}()
+			return true
+		}
+	})
+	return b, fa, loads, sync.OnceFunc(func() {
+		close(release)
+		replays.Wait() // the agent's pipe closes with the test
+	})
+}
+
+func TestALoadOutlivesItsCallerAndKeepsTheWholeHistory(t *testing.T) {
+	b, fa, started, finish := slowReplay(t)
+	defer finish()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- b.Prompt(ctx, "/work", "ext-1", backend.Prompt{Text: "never sent"}) }()
+	<-started
+	cancel() // the link drops while the history arrives
+	select {
+	case err := <-done:
+		t.Fatalf("the load was given up mid-replay (%v): the rest would arrive as new messages", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	finish()
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Fatalf("prompt = %v, want the caller's cancellation", err)
+	}
+	if got := userIDs(t, b, "ext-1"); !slices.Equal(got, []string{"e1", "e2"}) {
+		t.Fatalf("user messages = %v, want the whole history and nothing sent", got)
+	}
+	if n := len(fa.called("session/load")); n != 1 {
+		t.Fatalf("%d loads, want 1", n)
+	}
+}
+
+func TestALoadGivenUpNeverNamesAnOldMessageForANewOne(t *testing.T) {
+	old := loadTimeout
+	loadTimeout = 200 * time.Millisecond
+	defer func() { loadTimeout = old }()
+	b, fa, started, finish := slowReplay(t)
+	defer finish()
+	if _, err := b.Transcript(context.Background(), "/work", "ext-1"); err == nil {
+		t.Fatal("a load that never ended succeeded")
+	}
+	<-started
+	st, _ := b.reg.get("ext-1")
+	st.mu.Lock()
+	left, loaded := len(st.messages), st.loaded
+	// the turn a new, identical prompt starts, while the old replay still arrives
+	st.busy, st.userMsgID, st.userText, st.echoSeen = true, "ext-1:t1:user", "fix the tests", false
+	st.mu.Unlock()
+	if left != 0 || loaded {
+		t.Fatalf("part of a history was kept: %d messages, loaded %v", left, loaded)
+	}
+	userEcho(fa, "ext-1", "e2", "fix the tests")
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		st.mu.Lock()
+		seen, id := st.echoSeen, st.entryIDs["ext-1:t1:user"]
+		st.mu.Unlock()
+		if id != "" {
+			t.Fatalf("the new message took the old one's id %q", id)
+		}
+		if seen {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the late message never arrived")
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 }
