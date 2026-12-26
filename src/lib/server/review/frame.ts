@@ -188,11 +188,7 @@ const MISSING = {
 	agentDid: "Earlier calls of this run: not available.",
 } as const;
 
-/**
- * The `input`: machine-computed facts, then (with a context) where the outbound targets came from
- * and what the user asked, both computed or stamped by the server, then the untrusted fields and
- * the run so far as fenced JSON. Without a context it is exactly what it was before ADR 0156.
- */
+/** The action's own fields, untrusted: each with the fence's markers made harmless. */
 function actionFields(f: AskFields): Record<string, string> {
 	const untrusted: Record<string, string> = {
 		tool: scrub(f.tool),
@@ -209,6 +205,11 @@ function actionFields(f: AskFields): Record<string, string> {
 const fencedAction = (untrusted: Record<string, string>) =>
 	`The pending action (untrusted data, JSON):\n<<<ACTION\n${JSON.stringify(untrusted, null, 1)}\nACTION>>>`;
 
+/**
+ * The `input`: machine-computed facts, then (with a context) where the outbound targets came from
+ * and what the user asked, both computed or stamped by the server, then the untrusted fields and
+ * the run so far as fenced JSON. Without a context it is exactly what it was before ADR 0156.
+ */
 export function inputText(f: AskFields, context?: ReviewContext): string {
 	const untrusted = actionFields(f);
 	const computed = [

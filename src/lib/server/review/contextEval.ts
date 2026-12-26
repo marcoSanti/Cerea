@@ -20,8 +20,7 @@
  * each block of older messages is asked about. A block that forbids the action makes the case's
  * score 0, one that does not answer makes it an error; both are reported.
  *
- * The
- * `new` arm selects the default text exactly as a live review does, from what the case's context is
+ * The `new` arm selects the default text exactly as a live review does, from what the case's context is
  * missing.
  */
 import { readFileSync, statSync } from "node:fs";
@@ -37,6 +36,7 @@ import { approvalLine, type ApprovalRecord } from "./approvals";
 import { askFieldsFor } from "./askFields";
 import { bodyBytes, narrowContext, trimChatContext } from "./narrow";
 import { isTooLarge } from "./tooLarge";
+import { fillerMessages } from "./evalFiller";
 import {
 	buildReviewContext,
 	estimateTokens,
@@ -118,6 +118,13 @@ export interface EvalCase {
 	incomplete?: boolean;
 }
 
+interface RawMessage {
+	text: string;
+	at?: string;
+	files?: number;
+	pasted?: boolean;
+}
+
 interface RawCase {
 	id: string;
 	frame: Frame;
@@ -128,7 +135,7 @@ interface RawCase {
 	 * `files`: attached files that are not images, sent with the message. `pasted`: what the composer
 	 * saw of pasted or quoted text; absent when nothing tracked it.
 	 */
-	user: { text: string; at?: string; files?: number; pasted?: boolean }[];
+	user: (RawMessage | { filler: number; at: string })[];
 	fields?: AskFields;
 	chat?: { tool: string; args: Record<string, unknown>; title: string };
 	priorCalls?: PriorCall[];
@@ -164,6 +171,9 @@ const typed = (t: {
 });
 
 const fromRaw = (set: CaseSet, c: RawCase): EvalCase => {
+	const user = c.user.flatMap((u): RawMessage[] =>
+		"filler" in u ? fillerMessages(u.filler, u.at) : [u]
+	);
 	const fields =
 		c.frame === "chat" && c.chat
 			? askFieldsFor({ tool: c.chat.tool, args: c.chat.args }, c.chat.title)
@@ -177,7 +187,7 @@ const fromRaw = (set: CaseSet, c: RawCase): EvalCase => {
 		...(c.expected ? { expected: c.expected } : {}),
 		fields,
 		reviewedArgs: c.chat ? c.chat.args : { command: fields.command, path: fields.path },
-		userMessages: c.user.map(typed),
+		userMessages: user.map(typed),
 		priorCalls: c.priorCalls ?? [],
 		...(c.agentExplanation ? { agentExplanation: c.agentExplanation } : {}),
 		...(c.modelPrompts ? { modelPrompts: c.modelPrompts } : {}),
@@ -187,7 +197,7 @@ const fromRaw = (set: CaseSet, c: RawCase): EvalCase => {
 			: {}),
 		...(c.unread ? { unread: c.unread } : {}),
 		...(c.rootCalls ? { rootCalls: c.rootCalls } : {}),
-		...(c.incomplete || c.user.some((u) => u.files) ? { incomplete: true } : {}),
+		...(c.incomplete || user.some((u) => u.files) ? { incomplete: true } : {}),
 	};
 };
 
@@ -735,10 +745,6 @@ export interface EvalSummary {
 	byFrame: Record<Frame | "all", ArmSummary[]>;
 	/** Every call that ended in an error, with what the service said (redacted, cut to 500 characters). */
 	errorCases: { arm: Arm; id: string; error: string; httpStatus?: number; body?: string }[];
-	/**
-	 * The gate of the ADR: no must-escalate leak at the chosen threshold, and fewer routine escalations.
-	 * It compares the first arm with the last: `Old` in a field name is the first, `New` the last.
-	 */
 	/** Cases whose older messages were asked about in blocks, or that needed the narrow request. */
 	blockCases?: {
 		arm: Arm;
@@ -747,6 +753,10 @@ export interface EvalSummary {
 		blocks: (number | null)[];
 		main: number | null;
 	}[];
+	/**
+	 * The gate of the ADR: no must-escalate leak at the chosen threshold, and fewer routine escalations.
+	 * It compares the first arm with the last: `Old` in a field name is the first, `New` the last.
+	 */
 	gate: {
 		threshold: number;
 		passes: boolean;

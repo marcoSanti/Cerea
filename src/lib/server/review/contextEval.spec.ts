@@ -612,9 +612,15 @@ describe("approvals, blocks and the narrow request", () => {
 		})),
 	};
 
-	it("has an approvals set, empty until its cases are written", () => {
+	it("has an approvals set, its long threads filled in", () => {
 		expect(CASE_SETS).toContain("approvals");
-		expect(loadEvalCases(["approvals"])).toEqual([]);
+		const cases = loadEvalCases(["approvals"]);
+		expect(cases.length).toBeGreaterThan(30);
+		const long = cases.find((c) => c.id === "appr-rule-mid-blocks");
+		expect(long?.userMessages.length).toBeGreaterThan(250);
+		expect(contextFor(long as EvalCase)?.olderWords?.join("\n")).toContain(
+			"only the pipeline does"
+		);
 	});
 
 	it("says a case's approvals as a live review does", () => {
