@@ -143,6 +143,10 @@ expired` (JSON-RPC -32000), which `vibeErrorHint` (set only with the flag on) tu
 miss for the life of its process (`get_api_key_from_keyring`), so a running vibe-acp keeps
 answering that after the sign-in, and keeps using a rotated or signed-out key until
 restarted.
+Vibe may also record a sign-in method it inferred (`auth_mechanism.json`, `"source": "inferred"`) in
+galopin's Vibe home, which a later `vibe --setup` (writing to `~/.vibe` only) would not change;
+`galopin run` removes such a record when it starts Vibe, so Vibe decides again from the keyring.
+With both an account sign-in and an API key there, it picks the account.
 
 Vibe's `web_search` tool becomes available whenever a Mistral key resolves and calls Mistral's
 API, i.e. spend outside the gateway, which only a machine that allows free models accepts
