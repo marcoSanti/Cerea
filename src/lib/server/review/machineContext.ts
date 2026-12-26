@@ -711,8 +711,9 @@ function splitMessages(messages: Seen[], origins: Map<string, RecordedOrigin>): 
 			const pictures = Math.max(o.pictures ?? 0, m.pictures);
 			user.push({
 				text: withPictureLine(withAttachedLine(own, files), pictures),
+				...(mayBePasted(o.pasted, own) ? { pasted: true } : {}),
 				// Pictures with no words say nothing the reviewer can read.
-				...(mayBePasted(o.pasted, own) || (pictures && !own.trim()) ? { unsure: true } : {}),
+				...(pictures && !own.trim() ? { unsure: true } : {}),
 				origin: o.origin === "schedule" ? "schedule" : "typed",
 				// The server's time of the send; the machine's clock only for a record without one.
 				at: o.at ?? m.createdAt,
@@ -758,7 +759,8 @@ function queuedMessages(
 			ids.push(q.id);
 			user.push({
 				text: withPictureLine(withAttachedLine(own, files), pictures),
-				...(mayBePasted(o.pasted, own) || (pictures && !own.trim()) ? { unsure: true } : {}),
+				...(mayBePasted(o.pasted, own) ? { pasted: true } : {}),
+				...(pictures && !own.trim() ? { unsure: true } : {}),
 				origin: o.origin,
 				at: o.at ?? new Date(),
 			});

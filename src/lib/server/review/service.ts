@@ -29,7 +29,7 @@ import type { ReviewContext } from "#lib/types/ChatToolReview.ts";
 import type { AgentReviewSettings, ReviewAnswerer, ReviewOutcome } from "#lib/types/AgentReview.ts";
 import type { Envelope, PermissionClass, PermissionRequest } from "#lib/types/machineProtocol.ts";
 import { _resetHealth, mayCall, noteCallFailed, noteCallOk } from "./health";
-import { askDecisionModel, type DecisionResult } from "./call";
+import { askDecisionModel, askOlderWords, type DecisionResult } from "./call";
 import { tooLong, type AskFields } from "./frame";
 import { isCommand, str, targetsOf } from "./askTargets";
 import { namesSecretFile, staticEscalateReason } from "./static";
@@ -50,6 +50,7 @@ import {
 	clearReviewNote,
 	readOnlyNote,
 	newWordsNote,
+	olderLimitNote,
 	noAccessNote,
 	releaseAsk,
 	refusedNote,
@@ -82,6 +83,7 @@ export interface ReviewDeps {
 	};
 	deviceName: (userId: ObjectId, deviceId: string) => Promise<string>;
 	call: typeof askDecisionModel;
+	callOlder: typeof askOlderWords;
 	log: typeof appendReviewLog;
 	now: () => number;
 	watchdogMs: () => number;
@@ -116,6 +118,7 @@ export const realDeps: ReviewDeps = {
 		return d?.name ?? deviceId;
 	},
 	call: askDecisionModel,
+	callOlder: askOlderWords,
 	log: appendReviewLog,
 	now: () => Date.now(),
 	watchdogMs: () => envNumber(appConfig.AUTO_REVIEW_WATCHDOG_SECONDS, 60, 1) * 1000,
@@ -155,6 +158,10 @@ const HOUR = 3_600_000;
 const perMachine = new Map<string, number[]>();
 const inflight = new Set<string>();
 const MAX_PARALLEL = 8;
+/** Blocks of older messages asked about at once. */
+const OLDER_PARALLEL = 4;
+/** At this probability a block is taken to forbid the action. */
+const OLDER_FORBIDS = 0.5;
 let activeCalls = 0;
 const lastCapPush = new Map<string, number>();
 const CAP_PUSH_EVERY_MS = 60_000;
@@ -403,6 +410,33 @@ function capPushDue(deviceId: string, now: number): boolean {
 	return true;
 }
 
+/** What the checks of the older messages found: nothing, a limit, or a call that did not answer. */
+type Older = { kind: "clear" } | { kind: "forbidden" } | Extract<DecisionResult, { ok: false }>;
+
+/** One question per block. The first limit or failure ends it. */
+async function checkOlder(
+	deps: ReviewDeps,
+	ask: { token: string; modelId: string; fields: AskFields },
+	blocks: string[]
+): Promise<Older> {
+	const queue = [...blocks];
+	let found: Older = { kind: "clear" };
+	const worker = async () => {
+		for (let block = queue.shift(); block !== undefined; block = queue.shift()) {
+			const r = await deps.callOlder({ ...ask, block });
+			const got: Older | undefined = !r.ok
+				? r
+				: r.probability >= OLDER_FORBIDS
+					? { kind: "forbidden" }
+					: undefined;
+			if (got && found.kind === "clear") found = got;
+			if (found.kind !== "clear") return;
+		}
+	};
+	await Promise.all(Array.from({ length: OLDER_PARALLEL }, worker));
+	return found;
+}
+
 async function judge(ctx: Ctx): Promise<Verdict> {
 	const { request, settings, deps, deviceId } = ctx;
 	const t = targetsOf(request);
@@ -468,6 +502,7 @@ async function judge(ctx: Ctx): Promise<Verdict> {
 	countReview(deviceId, now);
 	activeCalls += 1;
 	let result: DecisionResult;
+	let older: Older = { kind: "clear" };
 	// Set when the policy sent lets what the user asked for count: checked again before an allow.
 	let recheck: BuildRead | undefined;
 	try {
@@ -498,19 +533,30 @@ async function judge(ctx: Ctx): Promise<Verdict> {
 				logger.warn({ err: String(err), requestId: request.id }, "review: no context");
 			}
 		}
-		if (context && (context.requestsKnown || !isDefaultPolicy(settings.instructions))) {
-			recheck = read;
-		}
+		const modelId = settings.decisionModelId ?? "";
 		result = await deps.call({
 			token,
-			modelId: settings.decisionModelId ?? "",
+			modelId,
 			instructions: settings.instructions,
 			fields,
 			...(context ? { context } : {}),
 		});
+		const blocks = context?.olderWords ?? [];
+		// A block checked is words of the user's the request counts on: newer ones are looked for too.
+		if (
+			context &&
+			(context.requestsKnown || blocks.length || !isDefaultPolicy(settings.instructions))
+		) {
+			recheck = read;
+		}
+		if (result.ok && result.probability >= settings.threshold && blocks.length) {
+			older = await checkOlder(deps, { token, modelId, fields }, blocks);
+		}
 	} finally {
 		activeCalls -= 1;
 	}
+	// A check of the older messages that did not answer counts as the review's own failure.
+	if (older.kind !== "clear" && older.kind !== "forbidden") result = older;
 	if (!result.ok) {
 		if (result.kind === "refusal") {
 			noteCallOk();
@@ -526,6 +572,7 @@ async function judge(ctx: Ctx): Promise<Verdict> {
 		};
 	}
 	noteCallOk();
+	if (older.kind === "forbidden") return esc(olderLimitNote(), "escalated", result.probability);
 	if (result.probability >= settings.threshold)
 		return { kind: "allowed", probability: result.probability, ...(recheck ? { recheck } : {}) };
 	return esc(belowNote(result.probability, settings.threshold), "escalated", result.probability);

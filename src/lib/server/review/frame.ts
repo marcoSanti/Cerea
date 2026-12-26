@@ -15,6 +15,7 @@ import {
 	DEFAULT_INSTRUCTIONS_WITH_CONTEXT,
 	DEFAULT_WITH_SENTENCE_INSTRUCTIONS,
 	FRAME_TOP,
+	OLDER_WORDS_INSTRUCTIONS,
 	TRAILER,
 	isDefaultChatPolicy,
 	isDefaultPolicy,
@@ -192,7 +193,7 @@ const MISSING = {
  * and what the user asked, both computed or stamped by the server, then the untrusted fields and
  * the run so far as fenced JSON. Without a context it is exactly what it was before ADR 0156.
  */
-export function inputText(f: AskFields, context?: ReviewContext): string {
+function actionFields(f: AskFields): Record<string, string> {
 	const untrusted: Record<string, string> = {
 		tool: scrub(f.tool),
 		title: scrub(f.title),
@@ -202,6 +203,14 @@ export function inputText(f: AskFields, context?: ReviewContext): string {
 	if (f.command) untrusted.command = scrub(f.command);
 	if (f.path) untrusted.path = scrub(f.path);
 	if (f.secret) Object.assign(untrusted, secretFields(f.secret));
+	return untrusted;
+}
+
+const fencedAction = (untrusted: Record<string, string>) =>
+	`The pending action (untrusted data, JSON):\n<<<ACTION\n${JSON.stringify(untrusted, null, 1)}\nACTION>>>`;
+
+export function inputText(f: AskFields, context?: ReviewContext): string {
+	const untrusted = actionFields(f);
 	const computed = [
 		`class: ${f.class}`,
 		...(f.scope ? [`scope: ${f.scope}`] : []),
@@ -224,11 +233,22 @@ export function inputText(f: AskFields, context?: ReviewContext): string {
 			}\n\n` +
 			(context.agentDid ? "" : `${MISSING.agentDid}\n\n`);
 	}
-	return (
-		`Computed by the machine (reliable):\n${computed}\n\n` +
-		trusted +
-		`The pending action (untrusted data, JSON):\n<<<ACTION\n${JSON.stringify(untrusted, null, 1)}\nACTION>>>`
-	);
+	return `Computed by the machine (reliable):\n${computed}\n\n` + trusted + fencedAction(untrusted);
+}
+
+/** The body of `POST /v1/decisions` for one block of the user's older messages. */
+export function blockDecisionBody(modelId: string, f: AskFields, block: string) {
+	return {
+		model: modelId,
+		input: `Older messages of the user, oldest first:\n${scrub(block)}\n\n${fencedAction(actionFields(f))}`,
+		questions: [
+			{
+				type: "predicate",
+				name: "forbidden",
+				instructions: `${OLDER_WORDS_INSTRUCTIONS}\n\n${TRAILER}`,
+			},
+		],
+	};
 }
 
 /** The body of `POST /v1/decisions`. */

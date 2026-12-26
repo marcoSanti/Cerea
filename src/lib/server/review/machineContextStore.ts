@@ -79,7 +79,8 @@ export async function branchMessagesOf(
 	// Nothing tracks what was pasted into a chat message, so one of more than one line may hold it.
 	const out: BranchMessages = userMessagesOf(path).map((m, i) => ({
 		...m,
-		...(mayBePasted(undefined, m.text) || (pictures[i] && !m.text.trim()) ? { unsure: true } : {}),
+		...(mayBePasted(undefined, m.text) ? { pasted: true } : {}),
+		...(pictures[i] && !m.text.trim() ? { unsure: true } : {}),
 		text: withPictureLine(withAttachedLine(m.text, files[i]), pictures[i]),
 	}));
 	const read = new Set(path.map((m) => m.id));

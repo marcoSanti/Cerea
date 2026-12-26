@@ -6,7 +6,7 @@
 import { isQuotaError } from "#lib/server/gatewayErrors.ts";
 import { gateway, GatewayCallFailed, GatewayTimeout } from "#lib/server/gatewayServer.ts";
 import type { ReviewContext } from "#lib/types/ChatToolReview.ts";
-import { chatDecisionBody, decisionBody, type AskFields } from "./frame";
+import { blockDecisionBody, chatDecisionBody, decisionBody, type AskFields } from "./frame";
 import { appConfig } from "#lib/server/appConfig.ts";
 
 export type DecisionResult =
@@ -29,19 +29,40 @@ export async function askDecisionModel(args: {
 	/** A chat tool call (ADR 0147) is framed for a tool call, not a coding agent's action. */
 	frame?: "agent" | "chat";
 }): Promise<DecisionResult> {
+	const body = (args.frame === "chat" ? chatDecisionBody : decisionBody)(
+		args.modelId,
+		args.instructions,
+		args.fields,
+		args.context
+	);
+	return decide(args.token, body, args.timeoutMs);
+}
+
+/**
+ * Whether one block of the user's older messages forbids the pending action (ADR 0156): the
+ * probability that it does.
+ */
+export async function askOlderWords(args: {
+	token: string;
+	modelId: string;
+	fields: AskFields;
+	block: string;
+	timeoutMs?: number;
+}): Promise<DecisionResult> {
+	return decide(
+		args.token,
+		blockDecisionBody(args.modelId, args.fields, args.block),
+		args.timeoutMs
+	);
+}
+
+/** The one transport: the request, and its answer as a probability or a reason. */
+async function decide(token: string, body: unknown, timeoutMs?: number): Promise<DecisionResult> {
 	let answer: unknown;
 	try {
-		answer = await gateway.post<unknown>(
-			args.token,
-			"decisions",
-			(args.frame === "chat" ? chatDecisionBody : decisionBody)(
-				args.modelId,
-				args.instructions,
-				args.fields,
-				args.context
-			),
-			{ timeoutMs: args.timeoutMs ?? reviewTimeoutMs() }
-		);
+		answer = await gateway.post<unknown>(token, "decisions", body, {
+			timeoutMs: timeoutMs ?? reviewTimeoutMs(),
+		});
 	} catch (err) {
 		if (err instanceof GatewayTimeout)
 			return { ok: false, kind: "unreachable", detail: "timed out" };

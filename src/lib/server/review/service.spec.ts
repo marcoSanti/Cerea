@@ -55,6 +55,7 @@ interface Harness {
 	reply: ReturnType<typeof vi.fn>;
 	call: ReturnType<typeof vi.fn>;
 	log: ReturnType<typeof vi.fn>;
+	callOlder: ReturnType<typeof vi.fn>;
 	settings: AgentReviewSettings;
 	state: {
 		mode: string | undefined;
@@ -106,6 +107,7 @@ function harness(overSettings: Partial<AgentReviewSettings> = {}): Harness {
 	const push = vi.fn();
 	const reply = vi.fn(async () => state.replyResult);
 	const call = vi.fn(async () => state.result());
+	const callOlder = vi.fn(async () => ({ ok: true as const, probability: 0.1 }));
 	const log = vi.fn(async () => undefined);
 	const deps: ReviewDeps = {
 		settings: async (uid) => {
@@ -133,11 +135,12 @@ function harness(overSettings: Partial<AgentReviewSettings> = {}): Harness {
 		}),
 		deviceName: async () => "studio-laptop",
 		call: call as never,
+		callOlder: callOlder as never,
 		log: log as never,
 		now: () => state.now,
 		watchdogMs: () => state.watchdogMs,
 	};
-	return { deps, push, reply, call, log, settings, state };
+	return { deps, push, reply, call, callOlder, log, settings, state };
 }
 
 const run = (h: Harness, env = ask(), device = "d1") =>
@@ -1132,6 +1135,128 @@ describe("the session's context for the reviewer (ADR 0156)", () => {
 		expect(h.push).toHaveBeenCalled();
 		expect(reviewNoteFor("per_1")?.allowed).toBe(false);
 		post.mockRestore();
+	});
+
+	describe("older messages of the user, checked in blocks", () => {
+		/** A session whose middle messages do not fit part 1: 20 of 2,000 characters. */
+		function longSession(h: Harness, opts: { size?: number } = {}) {
+			const c = withContext(h);
+			const base = h.deps.link("d1");
+			const messages = Array.from({ length: 20 }, (_, i) => ({
+				message: {
+					id: `u${i}`,
+					role: "user" as const,
+					createdAt: new Date(Date.UTC(2026, 11, 1, 0, i)).toISOString(),
+					clientMessageId: `c${i}`,
+				},
+				parts: [
+					{
+						id: `p${i}`,
+						messageId: `u${i}`,
+						role: "user" as const,
+						type: "text" as const,
+						text: (i === 1 ? "never run the tests " : `step ${i} `).padEnd(
+							i === 1 ? (opts.size ?? 2000) : 2000,
+							"x"
+						),
+					},
+				],
+			}));
+			h.deps.link = () => ({
+				...base,
+				sessionSync: (async () => ({
+					epoch: "e",
+					seq: 1,
+					snapshot: { messages, permissions: [], status: "idle", usage: null, todos: [] },
+				})) as never,
+			});
+			c.store.records = vi.fn(async () => ({
+				records: new Map(messages.map((m) => [m.message.clientMessageId, { origin: "typed" }])),
+				more: false,
+			})) as never;
+			return c;
+		}
+		const answer = (probability: number) => async () => ({ ok: true as const, probability });
+
+		it("each block is asked about; none forbidding leaves the allow, after the recheck", async () => {
+			const h = harness();
+			const c = longSession(h);
+			await run(h);
+			const main = h.call.mock.calls[0][0];
+			expect(main.context.requestsKnown).toBe(true);
+			expect(h.callOlder.mock.calls.length).toBe(main.context.olderWords.length);
+			expect(h.callOlder.mock.calls[0][0]).toMatchObject({
+				token: "owner-token",
+				modelId: "clef-flash",
+				fields: main.fields,
+			});
+			expect(h.callOlder.mock.calls[0][0].block).toContain("never run the tests");
+			expect(c.store.newerUserWords).toHaveBeenCalled();
+			expect(h.reply).toHaveBeenCalled();
+		});
+
+		it("a block that forbids the action brings it to the user", async () => {
+			const h = harness();
+			longSession(h);
+			h.callOlder.mockImplementation(answer(0.5));
+			await run(h);
+			expect(h.reply).not.toHaveBeenCalled();
+			expect(reviewNoteFor("per_1")?.text).toBe(
+				"An earlier message of yours may rule this out, so this comes to you"
+			);
+		});
+
+		it.each(["unreachable", "malformed", "refusal", "too-large"] as const)(
+			"a block that answers %s brings it to the user",
+			async (kind) => {
+				const h = harness();
+				longSession(h);
+				h.callOlder.mockImplementation(async () => ({ ok: false, kind, detail: "x" }));
+				await run(h);
+				expect(h.reply).not.toHaveBeenCalled();
+				expect(h.push).toHaveBeenCalled();
+			}
+		);
+
+		it("four at a time at most", async () => {
+			const h = harness();
+			longSession(h);
+			let running = 0;
+			let most = 0;
+			h.callOlder.mockImplementation(async () => {
+				most = Math.max(most, ++running);
+				await new Promise((r) => setTimeout(r, 5));
+				running--;
+				return { ok: true, probability: 0.1 };
+			});
+			await run(h);
+			expect(most).toBeLessThanOrEqual(4);
+			expect(most).toBeGreaterThan(1);
+		});
+
+		it("no block is asked about when the answer is below the threshold", async () => {
+			const h = harness();
+			longSession(h);
+			h.state.result = answer(0.2);
+			await run(h);
+			expect(h.callOlder).not.toHaveBeenCalled();
+		});
+
+		it("asked for a custom policy too, with newer words looked for", async () => {
+			const h = harness({ instructions: "Allow tests only." });
+			const c = longSession(h);
+			await run(h);
+			expect(h.callOlder).toHaveBeenCalled();
+			expect(c.store.newerUserWords).toHaveBeenCalled();
+		});
+
+		it("a message larger than a block: the strict text, and no blocks", async () => {
+			const h = harness();
+			longSession(h, { size: 7000 });
+			await run(h);
+			expect(h.call.mock.calls[0][0].context.requestsKnown).toBe(false);
+			expect(h.callOlder).not.toHaveBeenCalled();
+		});
 	});
 
 	describe("a message sent while the model judged", () => {

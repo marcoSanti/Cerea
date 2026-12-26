@@ -141,7 +141,7 @@ const typed = (t: {
 }): UserMessageInput => ({
 	text: withAttachedLine(t.text, t.files ?? 0),
 	// As for a live message: see `mayBePasted`.
-	...(mayBePasted(t.pasted, t.text) ? { unsure: true } : {}),
+	...(mayBePasted(t.pasted, t.text) ? { pasted: true } : {}),
 	origin: "typed",
 	...(t.at ? { at: t.at } : {}),
 });

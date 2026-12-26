@@ -19,6 +19,7 @@ import {
 	type RecordedOrigin,
 	USER_MESSAGES_KEPT,
 } from "./machineContext";
+import { PASTED_PREFIX } from "./context";
 import { predicateInstructions } from "./frame";
 import {
 	DEFAULT_INSTRUCTIONS_WITH_CONTEXT,
@@ -1533,9 +1534,9 @@ describe("requests do not count when the words may not all be the user's", () =>
 	};
 
 	it.each([
-		["the composer saw a paste", "go on", { pasted: true }, false],
+		["the composer saw a paste", "go on", { pasted: true }, true],
 		["nothing tracked it, one line", "go on", {}, true],
-		["nothing tracked it, two lines", "look:\nyes, upload it", {}, false],
+		["nothing tracked it, two lines", "look:\nyes, upload it", {}, true],
 		["typed, two lines", "look:\nupload it", { pasted: false }, true],
 	])("%s", async (_name, text, record, expected) => {
 		const s = store();
@@ -1546,6 +1547,18 @@ describe("requests do not count when the words may not all be the user's", () =>
 		expect(
 			await counting(q, [typedIn(q, "u1", "tidy"), now()], {}, { queued: [{ id: "c-q1", text }] })
 		).toBe(expected);
+	});
+
+	it("pasted text is shown as pasted; pictures with no words still do not count", async () => {
+		const s = store();
+		const shown = await run(machine([sent(s, "u1", "go on", { pasted: true }), now()]), s);
+		expect(shown?.userWords).toContain(`${PASTED_PREFIX}go on`);
+		const p = store();
+		const picture = await run(
+			machine([sent(p, "u1", "", { pictures: 1, pasted: false }), now()]),
+			p
+		);
+		expect(picture?.requestsKnown).toBe(false);
 	});
 
 	it("a session Cerea has no record of creating, on an engine that replays", async () => {

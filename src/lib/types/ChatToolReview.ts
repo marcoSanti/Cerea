@@ -35,6 +35,11 @@ export interface ReviewContext {
 	 * count (`frame.ts`). False, or absent, whenever something of theirs may be missing.
 	 */
 	requestsKnown?: boolean;
+	/**
+	 * The user's older messages that `userWords` drops or shortens, whole, in blocks. Not part of the
+	 * request: each block is checked on its own for anything that forbids the action.
+	 */
+	olderWords?: string[];
 	/** Trusted and computed: how often the reviewed command already ran; absent when it never did. */
 	repeated?: string | null;
 	/** Trusted and computed: a similar command the user allowed on a card; only versions are quoted. */
