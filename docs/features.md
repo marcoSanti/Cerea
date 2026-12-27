@@ -76,7 +76,8 @@ need the gateway; the rest work with any OpenAI-compatible endpoint.
   [Rename, archive, delete, remove](agents-panel.md#rename-archive-delete-remove).
 - **Permissions** (Plan, Ask, Auto, Allow) with approval cards: [Permissions](agent-permissions.md).
 - **Delegating** to other sessions and models: [Delegating work](agent-delegation.md).
-- **Engines** (opencode, goose, Claude Code and others): [Coding engines](agent-engines.md).
+- **Engines** (opencode, goose, Claude Code and others): [Coding engines](agent-engines.md). Mistral Vibe
+  can also run on [your own Mistral plan](agent-engines.md#using-your-own-mistral-plan).
 - **galopin**, the small program that runs on your computer: [Installing and running
   galopin](galopin.md).
 - Files an agent shows you open like the chat's own, and are kept when the computer is off:

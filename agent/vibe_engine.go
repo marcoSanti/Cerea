@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -46,7 +47,9 @@ var (
 	vibeInstallDirName = vibeManifest.Binary.InstallDir
 	vibeProviderName   = vibeManifest.Wiring.ProviderID
 	vibeMinContext     = vibeManifest.MinContext
-	vibeEfforts        = []string{"low", "medium", "high"}
+	// vibeEfforts are the levels Vibe's thinking option can be set to for galopin's
+	// models (see below).
+	vibeEfforts = []string{"low", "medium", "high", "max"}
 )
 
 // vibeAskUserTool is the config key of galopin's ask_user MCP tool (Vibe 3.2.9 reads the
@@ -131,15 +134,17 @@ type vibeModel struct {
 	Display string
 	Context int
 	Images  bool
-	// Reasoning is the gateway's "reasoning" feature: the model takes a thinking effort.
-	Reasoning bool
+	// Efforts are the thinking levels the model offers (effortLevels).
+	Efforts []string
 }
 
-// vibeEfforts (above) are the levels a reasoning model offers Cerea, the same three
-// opencode's variants have. The models carry no thinking_levels in the config: a model
-// whose levels are listed and include off gets reasoning_effort "none" sent for off
-// (checked against Vibe 3.2.9), while one without the list sends nothing for off, which
-// is what no choice means here (as for opencode).
+// A reasoning model offers Cerea its levels (effortLevels) limited to vibeEfforts
+// (above): for a model without thinking_levels, Vibe 3.2.9's ACP option lists only
+// off, low, medium, high and max, and effortTarget pushes nothing for a level the
+// option lacks. The models carry no thinking_levels in the config on purpose: with
+// the list, Vibe always sends one of the levels, which overrides the gateway's
+// default effort, while without it off sends nothing, which is what no choice means
+// here (as for opencode).
 
 // vibeEffortDefault is the Vibe thinking level that stands for "the model's default".
 const vibeEffortDefault = "off"
@@ -154,7 +159,7 @@ const vibeEffortsFile = "galopin-efforts.json"
 func vibeModels(models []gatewayModel) []vibeModel {
 	var out []vibeModel
 	for _, m := range vibeManifest.engineModels(models) {
-		out = append(out, vibeModel{ID: m.ID, Display: m.Display, Context: m.Context, Images: m.Images, Reasoning: m.Reasoning})
+		out = append(out, vibeModel{ID: m.ID, Display: m.Display, Context: m.Context, Images: m.Images, Efforts: m.Efforts})
 	}
 	return out
 }
@@ -233,8 +238,15 @@ func writeVibeEngineConfigWith(home string, creds *credentials, models []gateway
 func writeVibeExtras(home string, vm []vibeModel) error {
 	efforts := map[string][]string{}
 	for _, m := range vm {
-		if m.Reasoning {
-			efforts[m.ID] = vibeEfforts
+		var levels []string
+		for _, level := range m.Efforts {
+			if slices.Contains(vibeEfforts, level) {
+				levels = append(levels, level)
+			}
+		}
+		// A model with nothing left is not recorded: it offers no effort choice.
+		if len(levels) > 0 {
+			efforts[m.ID] = levels
 		}
 	}
 	eb, _ := json.Marshal(efforts)
@@ -249,6 +261,28 @@ func writeVibeExtras(home string, vm []vibeModel) error {
 // .vibe/ config, which could loosen the floor.
 func resetVibeTrust(home string) error {
 	return writeFileAtomic(filepath.Join(home, "trusted_folders.toml"), []byte("trusted = []\nuntrusted = []\n"), 0o600)
+}
+
+// removeInferredVibeAuth removes the sign-in method Vibe recorded in galopin's home by
+// inference (auth_mechanism.json with source "inferred": Vibe 3.2.9 writes "api_key" when
+// it finds a MISTRAL_API_KEY in the keyring and no account sign-in). `vibe --setup` records
+// a later account sign-in in ~/.vibe only, so the guess would hide it for good. A missing,
+// unreadable or malformed file, or one with another source, is left alone.
+func removeInferredVibeAuth(home string, logf func(string, ...any)) {
+	path := filepath.Join(home, "auth_mechanism.json")
+	body, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	var rec struct {
+		Source string `json:"source"`
+	}
+	if json.Unmarshal(body, &rec) != nil || rec.Source != "inferred" {
+		return
+	}
+	if err := os.Remove(path); err != nil {
+		logf("warning: could not remove %s, Vibe may not use a new sign-in: %v", path, err)
+	}
 }
 
 // readVibeEfforts reads galopin's model -> efforts record (empty when absent).

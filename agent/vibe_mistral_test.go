@@ -211,6 +211,43 @@ func TestVibeErrorHintOnlyWithEngineProviders(t *testing.T) {
 	}
 }
 
+// A sign-in method Vibe inferred is removed at start, so a later `vibe --setup` account
+// sign-in (recorded in ~/.vibe only) is picked up from the keyring; any other file stays.
+func TestVibeStartRemovesOnlyAnInferredAuthMechanism(t *testing.T) {
+	for _, c := range []struct {
+		name, body string // no body: no file
+		kept       bool
+	}{
+		{"inferred api key", `{"version":1,"mechanism":"api_key","source":"inferred"}`, false},
+		{"inferred oidc", `{"version":1,"mechanism":"oidc","source":"inferred"}`, false},
+		{"explicit", `{"version":1,"mechanism":"api_key","source":"explicit"}`, true},
+		{"no source", `{"version":1,"mechanism":"api_key"}`, true},
+		{"malformed", `{"source":"inferred"`, true},
+		{"missing", "", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			home := t.TempDir()
+			path := filepath.Join(home, "auth_mechanism.json")
+			if c.body != "" {
+				if err := os.WriteFile(path, []byte(c.body), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var cfg backendacp.Config
+			if err := vibeManifest.prepare(&cfg, home, policy.Default(), nil, t.Logf); err != nil {
+				t.Fatal(err)
+			}
+			b, err := os.ReadFile(path)
+			if c.kept && (err != nil || string(b) != c.body) {
+				t.Errorf("file changed: %q, %v", b, err)
+			}
+			if !c.kept && !os.IsNotExist(err) {
+				t.Errorf("file still there: %q, %v", b, err)
+			}
+		})
+	}
+}
+
 // Vibe matches allowed_models on the model NAME: every entry must be some [[models]] name.
 func TestVibeAllowedModelsAreModelNames(t *testing.T) {
 	home := filepath.Join(t.TempDir(), "vibe")

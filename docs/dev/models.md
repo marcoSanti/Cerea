@@ -116,7 +116,10 @@ default is not among the declared ones carries the nearest declared level instea
 that mentions `reasoning_effort` and lists what it expects (`parseEffortRefusal`) is
 remembered per model for the life of the process, which wins over the catalogue, so the
 user's Retry goes out right; the chat shows `EffortRefusedCard` for it (the client keeps
-the learned levels for the browser session in `stores/learnedEfforts.ts`).
+the learned levels for the browser session in `stores/learnedEfforts.ts`). galopin reads the same
+`reasoning_efforts` (`effortLevels` in `agent/gateway.go`): opencode offers the declared levels, Vibe
+those among low, medium, high and max, neither offers `off`, and a model that declares no list gets
+low, medium and high. A computer picks up new levels when galopin restarts.
 
 **The client sees custom models as ordinary catalogue entries.** `+layout.ts`
 loads `GET /api/v3/custom-models` beside the catalogue and appends
