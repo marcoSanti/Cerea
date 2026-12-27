@@ -161,9 +161,14 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 	}
 	credsPath := opts.credsPath
 	if credsPath == "" {
-		path, err := pickCredsPath(opts.stateDir)
+		path, err := defaultCredsPath()
 		if err != nil {
 			return err
+		}
+		if opts.stateDir == "" {
+			if err := refuseBesideApp(path); err != nil {
+				return err
+			}
 		}
 		credsPath = path
 	}

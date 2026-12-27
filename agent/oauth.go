@@ -32,6 +32,7 @@ type discovery struct {
 	// RevocationEndpoint (RFC 7009) is where a revoked machine revokes its
 	// own refresh token; optional, since not every IdP advertises one.
 	RevocationEndpoint string `json:"revocation_endpoint"`
+	UserinfoEndpoint   string `json:"userinfo_endpoint"`
 	// ScopesSupported and GrantTypesSupported are what enroll narrows its
 	// scope request by: some IdPs (Infomaniak) answer invalid_scope to a
 	// scope they do not list, however standard it is elsewhere.

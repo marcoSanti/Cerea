@@ -221,7 +221,7 @@ to stop it while you sign in. Afterwards, open the app, which runs galopin
 
 Later `galopin` commands without `--creds` use the app's pairing too, as long
 as it is the only one there with coding agents. The app runs galopin itself, so
-`galopin service install` refuses. If the app's entry already has coding agents,
+`galopin run`, `serve` and `service install` refuse. If the app's entry already has coding agents,
 change them in the app, under **This Mac**.
 
 ### Changing the policy later

@@ -760,8 +760,11 @@ func runServe(args []string) error {
 		if err := migrateLegacyState(); err != nil {
 			return err
 		}
-		path, err := pickCredsPath("")
+		path, err := defaultCredsPath()
 		if err != nil {
+			return err
+		}
+		if err := refuseBesideApp(path); err != nil {
 			return err
 		}
 		credsPath = path

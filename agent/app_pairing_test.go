@@ -71,7 +71,7 @@ func snapshot(t *testing.T, dir string) map[string]string {
 	}
 	out := map[string]string{}
 	for _, e := range entries {
-		if !strings.HasSuffix(e.Name(), ".running") {
+		if !e.IsDir() && !strings.HasSuffix(e.Name(), ".running") {
 			out[e.Name()] = readFile(t, filepath.Join(dir, e.Name()))
 		}
 	}
@@ -129,6 +129,8 @@ func TestEnrollAddsAgentsToTheAppsPairing(t *testing.T) {
 	if err := policy.Save(policyPathFor(app), pol); err != nil {
 		t.Fatal(err)
 	}
+	body := readFile(t, policyPathFor(app))
+	writeFile(t, policyPathFor(app), strings.Replace(body, "{", `{"fromANewerGalopin": [1],`, 1))
 	writeFile(t, filepath.Join(dir, mcpConfigFileName), `{"mcpServers":{}}`)
 	writeFile(t, filepath.Join(dir, "folders.json"), `{"kept":true}`)
 
@@ -149,6 +151,9 @@ func TestEnrollAddsAgentsToTheAppsPairing(t *testing.T) {
 	kept, err := policy.Load(policyPathFor(app))
 	if err != nil || kept.TerminalAllowed() {
 		t.Fatalf("policy not kept: %+v %v", kept, err)
+	}
+	if !strings.Contains(readFile(t, policyPathFor(app)), "fromANewerGalopin") {
+		t.Fatal("a setting this galopin does not know was dropped")
 	}
 	if readFile(t, filepath.Join(dir, mcpConfigFileName)) != `{"mcpServers":{}}` || readFile(t, filepath.Join(dir, "folders.json")) != `{"kept":true}` {
 		t.Fatal("other files changed")
@@ -218,7 +223,8 @@ func TestEnrollRefusesWhenTheAppsPairingCannotTakeAgents(t *testing.T) {
 		"two matches":   {mode: modeConnectors, two: true, want: "with --creds and the one you want"},
 		"has agents":    {mode: "", want: "already has coding agents"},
 		"other account": {mode: modeConnectors, sub: "someone-else", want: "another account"},
-		"other issuer":  {mode: modeConnectors, issuer: "https://idp.invalid", want: "does not match"},
+		"other issuer":  {mode: modeConnectors, issuer: "https://idp.invalid", want: "is not one coding agents can be added to"},
+		"app changing":  {mode: modeConnectors, want: "in the middle of changing"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			root, def := appMac(t)
@@ -233,6 +239,9 @@ func TestEnrollRefusesWhenTheAppsPairingCannotTakeAgents(t *testing.T) {
 			apps := []string{writePairing(t, filepath.Join(root, "galopin", "credentials.json"), c.mode, issuer, srv.URL, subJWT(sub))}
 			if c.two {
 				apps = append(apps, writePairing(t, filepath.Join(root, "galopin-2", "credentials.json"), c.mode, issuer, srv.URL, subJWT(sub)))
+			}
+			if name == "app changing" {
+				writeFileIn(t, filepath.Join(filepath.Dir(apps[0]), "before-switch", "credentials.json"), "{}")
 			}
 			before := snapshot(t, filepath.Dir(apps[0]))
 			// With no address given, every app pairing is a candidate.
@@ -480,6 +489,75 @@ func TestServiceInstallRefusesTheAppsPairing(t *testing.T) {
 		if err := refuseAppPairingService(args); err != nil {
 			t.Fatalf("%v: %v", args, err)
 		}
+	}
+}
+
+// Many sign-in servers give tokens that say nothing: the account is asked for.
+func TestEnrollAsksTheSignInServerForTheAccount(t *testing.T) {
+	for name, c := range map[string]struct {
+		app  string // the account the app's token belongs to, "" for one the server refuses
+		want string
+	}{
+		"same account":    {app: "u1"},
+		"another account": {app: "u2", want: "another account"},
+		"cannot be told":  {want: "cannot tell which account"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root, _ := appMac(t)
+			srv := enrollServer(t, "opaque-new")
+			inner := srv.Config.Handler
+			signIns := 0
+			srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/.well-known/openid-configuration":
+					_ = json.NewEncoder(w).Encode(map[string]string{
+						"token_endpoint": srv.URL + "/token", "device_authorization_endpoint": srv.URL + "/device", "userinfo_endpoint": srv.URL + "/userinfo",
+					})
+				case "/userinfo":
+					sub := map[string]string{"Bearer opaque-new": "u1", "Bearer opaque-app": c.app}[r.Header.Get("Authorization")]
+					if sub == "" {
+						w.WriteHeader(http.StatusUnauthorized)
+						return
+					}
+					_ = json.NewEncoder(w).Encode(map[string]string{"sub": sub})
+				default:
+					if r.URL.Path == "/device" {
+						signIns++
+					}
+					inner.ServeHTTP(w, r)
+				}
+			})
+			app := writePairing(t, filepath.Join(root, "galopin", "credentials.json"), modeConnectors, srv.URL, srv.URL, "opaque-app")
+			before := snapshot(t, filepath.Dir(app))
+			out, err := runEnrollSaying(t, appEnrollArgs(srv, srv.URL))
+			if c.want == "" {
+				if err != nil {
+					t.Fatalf("enroll: %v\n%s", err, out)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("err = %v, want %q", err, c.want)
+			}
+			if c.app == "" && signIns != 0 {
+				t.Fatal("asked for a sign-in it could not use")
+			}
+			sameSnapshot(t, filepath.Dir(app), before)
+		})
+	}
+}
+
+func TestRunAndServeLeaveTheAppsPairingToTheApp(t *testing.T) {
+	root, _ := appMac(t)
+	writePairing(t, filepath.Join(root, "galopin", "credentials.json"), "", "https://idp.invalid", "https://cerea.invalid", "at")
+	for name, run := range map[string]func([]string) error{"run": runRun, "serve": runServe} {
+		if err := run(nil); !errors.Is(err, errAppRunsGalopin) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	out, err := captureStdout(t, func() error { return runStatus(nil) })
+	if err != nil || !strings.Contains(out, "open the Cerea app, which runs it") {
+		t.Errorf("status: %v\n%s", err, out)
 	}
 }
 

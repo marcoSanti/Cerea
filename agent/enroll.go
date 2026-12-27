@@ -795,12 +795,18 @@ func enroll(ctx context.Context, opts *enrollOptions) error {
 	if useDevice {
 		fmt.Fprintln(os.Stderr, deviceFlowAnnouncement(doc))
 	}
+	account := ""
+	if opts.appPairing {
+		if account, err = appAccount(ctx, opts.creds, doc, issuer, opts.cerea); err != nil {
+			return err
+		}
+	}
 	tokens, err := signIn(ctx, doc, opts.clientID, useDevice, defaultDeviceHooks())
 	if err != nil {
 		return err
 	}
 	if opts.appPairing {
-		if err := checkAppAccount(opts.creds, issuer, opts.cerea, tokens); err != nil {
+		if err := checkSameAccount(ctx, doc, account, tokens); err != nil {
 			return err
 		}
 	}
@@ -864,7 +870,11 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 		}
 	}
 
-	if err := confirmOverwrite(opts.output, opts.creds, opts.yes); err != nil {
+	replaced := opts.creds
+	if opts.appPairing {
+		replaced = "" // adding to it is what enroll said it does
+	}
+	if err := confirmOverwrite(opts.output, replaced, opts.yes); err != nil {
 		return err
 	}
 
@@ -945,7 +955,12 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 	if pol.Terminal == policy.TerminalAllowed {
 		fmt.Fprintln(os.Stderr, "warning: terminals are on: the /code panel can open a remote shell here, outside every permission rule (--no-terminal turns them off).")
 	}
-	if err := policy.Save(policyPathFor(opts.creds), pol); err != nil {
+	savePolicy := policy.Save
+	if opts.appPairing {
+		// The app may bring a newer galopin than this one.
+		savePolicy = policy.SaveKeepingUnknown
+	}
+	if err := savePolicy(policyPathFor(opts.creds), pol); err != nil {
 		return err
 	}
 	fmt.Fprintln(os.Stderr, filesPolicySummary(pol))
