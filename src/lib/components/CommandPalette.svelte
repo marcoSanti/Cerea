@@ -105,7 +105,15 @@
 			...(signedIn && data.codeAgentsEnabled === true
 				? [page("w-agents", m["workspace.tab.agents"](), "/resources?tab=agents", workspace)]
 				: []),
-			page("s-app", m["settings.tabs.application"](), "/settings/application", settings),
+			page("settings", settings, "/settings"),
+			page(
+				"s-appearance",
+				m["settings.application.appearance.heading"](),
+				"/settings/appearance",
+				settings
+			),
+			page("s-language", m["settings.menu.language"](), "/settings/language", settings),
+			page("s-chats", m["settings.menu.chats"](), "/settings/chats", settings),
 			...(signedIn
 				? [
 						page(

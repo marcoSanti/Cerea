@@ -29,10 +29,10 @@
 	import LucidePlus from "~icons/lucide/plus";
 	import LucideTrash2 from "~icons/lucide/trash-2";
 	import LucideEye from "~icons/lucide/eye";
-	import LucideArrowLeft from "~icons/lucide/arrow-left";
 	import LucideFileText from "~icons/lucide/file-text";
 	import LucideUpload from "~icons/lucide/upload";
 	import LucideFolder from "~icons/lucide/folder";
+	import { offerItem } from "#lib/settings/topicItem.svelte.ts";
 	import * as s from "#lib/components/overlay/styles.ts";
 
 	type UserSkill = SkillRow;
@@ -74,6 +74,8 @@
 	// The create/edit form holds raw SKILL.md text: what is stored is what
 	// was typed, frontmatter included, so a skill ports out unchanged.
 	let formContent = $state("");
+	/** The text as it was when the form opened. */
+	let openedContent = $state("");
 	let formError = $state<string | null>(null);
 	let formBusy = $state(false);
 	let editing = $state<UserSkill | null>(null);
@@ -133,7 +135,7 @@
 	function openCreate() {
 		editing = null;
 		editingDeployment = false;
-		formContent = "";
+		formContent = openedContent = "";
 		formError = null;
 		view = "create";
 	}
@@ -163,7 +165,7 @@
 		formError = null;
 		formBusy = false;
 		try {
-			formContent = (await skillsApi.get(skill.id)).content;
+			formContent = openedContent = (await skillsApi.get(skill.id)).content;
 			view = "edit";
 		} catch (err) {
 			failure = err instanceof Error ? err.message : m["skills.manager.skill_load_failed"]();
@@ -352,6 +354,27 @@
 		}
 	}
 
+	function itemTitle(): string {
+		if (view === "create")
+			return admin ? m["skills.manager.new_builtin"]() : m["skills.manager.new_skill"]();
+		if (view === "edit")
+			return m["skills.manager.edit_title"]({
+				name: editing?.name ?? m["skills.manager.edit_fallback"](),
+			});
+		if (view === "import")
+			return admin ? m["skills.manager.import.title_admin"]() : m["skills.manager.import.title"]();
+		return detailName;
+	}
+	offerItem(() =>
+		view === "list"
+			? null
+			: {
+					title: itemTitle(),
+					close: back,
+					dirty: (view === "create" || view === "edit") && formContent !== openedContent,
+				}
+	);
+
 	function back() {
 		editing = null;
 		editingDeployment = false;
@@ -366,18 +389,11 @@
 
 <div class={s.EMBEDDED}>
 	<div class={s.PANEL}>
-		<div class="mb-6">
-			<h2 class={s.TITLE}>
-				{admin ? m["skills.manager.title_admin"]() : m["skills.manager.title"]()}
-			</h2>
-			<p class="text-sm text-ink-muted">
-				{#if admin}
-					{m["skills.manager.subtitle_admin"]()}
-				{:else}
-					{m["skills.manager.subtitle"]()}
-				{/if}
+		{#if view === "list"}
+			<p class="mb-6 text-sm text-ink-muted">
+				{admin ? m["skills.manager.subtitle_admin"]() : m["skills.manager.subtitle"]()}
 			</p>
-		</div>
+		{/if}
 
 		{#if failure}
 			<div class="{s.ERROR} mb-4" role="alert">{failure}</div>
@@ -676,21 +692,6 @@
 				</div>
 			{/if}
 		{:else if view === "create" || view === "edit"}
-			<div class="mb-4">
-				<button onclick={back} class={s.CARD_ACTION}>
-					<LucideArrowLeft class="size-3.5" />
-					{m["skills.manager.back"]()}
-				</button>
-			</div>
-			<h3 class="mb-1 text-base font-semibold text-ink">
-				{view === "create"
-					? admin
-						? m["skills.manager.new_builtin"]()
-						: m["skills.manager.new_skill"]()
-					: m["skills.manager.edit_title"]({
-							name: editing?.name ?? m["skills.manager.edit_fallback"](),
-						})}
-			</h3>
 			<p class="mb-4 text-sm text-ink-muted">
 				<Rich
 					parts={m["skills.manager.form.description"].parts({
@@ -739,15 +740,6 @@
 				<button onclick={back} class={s.SECONDARY}>{m["skills.manager.cancel"]()}</button>
 			</div>
 		{:else if view === "import"}
-			<div class="mb-4">
-				<button onclick={back} class={s.CARD_ACTION}>
-					<LucideArrowLeft class="size-3.5" />
-					{m["skills.manager.back"]()}
-				</button>
-			</div>
-			<h3 class="mb-1 text-base font-semibold text-ink">
-				{admin ? m["skills.manager.import.title_admin"]() : m["skills.manager.import.title"]()}
-			</h3>
 			<p class="mb-4 text-sm text-ink-muted">
 				<Rich
 					parts={m["skills.manager.import.description"].parts({
@@ -788,75 +780,64 @@
 				</button>
 				<button onclick={back} class={s.SECONDARY}>{m["skills.manager.cancel"]()}</button>
 			</div>
+		{:else if detailLoading}
+			<p class="text-sm text-ink-faint">
+				{m["skills.manager.detail.loading"]()}
+			</p>
 		{:else}
-			<div class="mb-4">
-				<button onclick={back} class={s.CARD_ACTION}>
-					<LucideArrowLeft class="size-3.5" />
-					{m["skills.manager.back"]()}
-				</button>
-			</div>
-			{#if detailLoading}
-				<p class="text-sm text-ink-faint">
-					{m["skills.manager.detail.loading"]()}
-				</p>
-			{:else}
-				<div class="mb-2 flex items-center gap-2">
-					<h3 class="text-base font-semibold text-ink">{detailName}</h3>
-					{#if detailReadOnly}
-						<span class="{s.PILL} {s.PILL_TONES.neutral}"
-							>{m["skills.manager.detail.read_only"]()}</span
-						>
-					{/if}
-				</div>
-				<p class="mb-4 text-sm text-ink-muted">{detailDescription}</p>
-				<pre
-					class="scrollbar-custom max-h-[32rem] overflow-auto rounded-lg border border-line bg-sunken p-4 font-mono text-xs whitespace-pre-wrap text-ink">{detailContent}</pre>
+			{#if detailReadOnly}
+				<span class="{s.PILL} {s.PILL_TONES.neutral} mb-2 inline-flex"
+					>{m["skills.manager.detail.read_only"]()}</span
+				>
+			{/if}
+			<p class="mb-4 text-sm text-ink-muted">{detailDescription}</p>
+			<pre
+				class="scrollbar-custom max-h-[32rem] overflow-auto rounded-lg border border-line bg-sunken p-4 font-mono text-xs whitespace-pre-wrap text-ink">{detailContent}</pre>
 
-				{#if detailFiles.length > 0}
-					<div class="mt-4">
-						<h4 class="mb-2 text-sm font-medium text-ink-muted">
-							{m["skills.manager.detail.files"]({ count: detailFiles.length })}
-						</h4>
-						{#if fileError}
-							<div class="{s.ERROR} mb-2" role="alert">{fileError}</div>
-						{/if}
-						<div class="space-y-1.5">
-							{#each detailFiles as path (path)}
-								<div class="rounded-lg border border-line">
-									<div class="flex items-center justify-between gap-2 px-3 py-2">
-										<span class="truncate font-mono text-xs text-ink-muted">{path}</span>
-										<div class="flex shrink-0 gap-1.5">
-											<button onclick={() => void viewFile(path)} class={s.CARD_ACTION}>
-												<LucideEye class="size-3.5" />
-												{openFilePath === path
-													? m["skills.manager.detail.hide"]()
-													: m["skills.manager.view"]()}
+			{#if detailFiles.length > 0}
+				<div class="mt-4">
+					<h4 class="mb-2 text-sm font-medium text-ink-muted">
+						{m["skills.manager.detail.files"]({ count: detailFiles.length })}
+					</h4>
+					{#if fileError}
+						<div class="{s.ERROR} mb-2" role="alert">{fileError}</div>
+					{/if}
+					<div class="space-y-1.5">
+						{#each detailFiles as path (path)}
+							<div class="rounded-lg border border-line">
+								<div class="flex items-center justify-between gap-2 px-3 py-2">
+									<span class="truncate font-mono text-xs text-ink-muted">{path}</span>
+									<div class="flex shrink-0 gap-1.5">
+										<button onclick={() => void viewFile(path)} class={s.CARD_ACTION}>
+											<LucideEye class="size-3.5" />
+											{openFilePath === path
+												? m["skills.manager.detail.hide"]()
+												: m["skills.manager.view"]()}
+										</button>
+										{#if !detailReadOnly}
+											<button onclick={() => void removeFile(path)} class={s.CARD_DESTRUCTIVE}>
+												<LucideTrash2 class="size-3.5" />
+												{m["skills.manager.detail.remove"]()}
 											</button>
-											{#if !detailReadOnly}
-												<button onclick={() => void removeFile(path)} class={s.CARD_DESTRUCTIVE}>
-													<LucideTrash2 class="size-3.5" />
-													{m["skills.manager.detail.remove"]()}
-												</button>
-											{/if}
-										</div>
+										{/if}
 									</div>
-									{#if openFilePath === path}
-										<div class="border-t border-line px-3 py-2">
-											{#if openFileLoading}
-												<p class="text-xs text-ink-faint">
-													{m["skills.manager.detail.file_loading"]()}
-												</p>
-											{:else}
-												<pre
-													class="scrollbar-custom max-h-64 overflow-auto text-xs whitespace-pre-wrap text-ink">{openFileContent}</pre>
-											{/if}
-										</div>
-									{/if}
 								</div>
-							{/each}
-						</div>
+								{#if openFilePath === path}
+									<div class="border-t border-line px-3 py-2">
+										{#if openFileLoading}
+											<p class="text-xs text-ink-faint">
+												{m["skills.manager.detail.file_loading"]()}
+											</p>
+										{:else}
+											<pre
+												class="scrollbar-custom max-h-64 overflow-auto text-xs whitespace-pre-wrap text-ink">{openFileContent}</pre>
+										{/if}
+									</div>
+								{/if}
+							</div>
+						{/each}
 					</div>
-				{/if}
+				</div>
 			{/if}
 		{/if}
 	</div>

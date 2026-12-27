@@ -216,7 +216,7 @@
 							</tbody>
 						</table>
 						<a
-							href="{base}/workspace?tab=agents"
+							href="{base}/resources?tab=agents&topic=rules"
 							onclick={leave}
 							class="mt-1 mr-3 inline-block text-xs text-ink-muted underline hover:text-ink"
 							data-testid="permission-agents-link">{m["code.permissions.agents_link"]()}</a

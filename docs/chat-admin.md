@@ -15,16 +15,23 @@ change is checked again on the server.
 
 ## The screens { #the-sections }
 
-| Screen                                  | Sets                                                     |
-| --------------------------------------- | -------------------------------------------------------- |
-| [Knowledge](#knowledge)                 | embedding model, document reader, passages, reindexing   |
-| [Web](#web)                             | search backend, how web pages are read                   |
-| [Connectors](#connectors-for-everybody) | connectors for everyone                                  |
-| [Skills](#skills)                       | skills for everyone                                      |
-| [Assistant](#assistant)                 | instructions, helpers, approvals, voice, images and more |
-| [Agents](#agent-auto-approval)          | reviewers for coding agents                              |
-| [Storage](#storage)                     | how long produced files are kept, shared links           |
-| [Services](#services)                   | whether each part is working                             |
+| Screen                                  | Sets                                                                                                                                                                         |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Knowledge](#knowledge)                 | embedding model, document reader, passages, reindexing                                                                                                                       |
+| [Web](#web)                             | search backend, how web pages are read                                                                                                                                       |
+| [Connectors](#connectors-for-everybody) | connectors for everyone                                                                                                                                                      |
+| [Skills](#skills)                       | skills for everyone                                                                                                                                                          |
+| [Assistant](#assistant)                 | one screen each: instructions, sub-agents, tool approvals, code mode, long chats, browser use, starter suggestions                                                           |
+| Models and media                        | one screen each: [model for titles](#model-for-titles), [hidden models](#hiding-a-model-from-the-chat-picker), [voice & audio](#voice), [images](#images), [slides](#slides) |
+| [Agents](#agent-auto-approval)          | reviewers for coding agents                                                                                                                                                  |
+| [Storage](#storage)                     | how long produced files are kept, versions per artifact                                                                                                                      |
+| [Shared links](#shared-links)           | every shared artifact link, sharing on or off                                                                                                                                |
+| [Services](#services)                   | whether each part is working                                                                                                                                                 |
+
+**Administration** opens on a list with the current values, a menu on the left on a wide window; each row
+is one screen, and **Back to chat** is on all of them. Switches and choices are saved at once, for
+everybody; text is saved with **Save**. Letting chat tools run without asking, and ending **Never expire**,
+ask you to confirm first.
 
 Most settings are saved by the chat and override the environment variable named here. Many need
 `ENABLE_CONFIG_MANAGER=true`; without it they can only be set in the environment, and the screen says so.
@@ -297,7 +304,7 @@ box on a desktop, never on a phone. Environment default: `STARTER_SUGGESTIONS`.
 ## Agents
 
 **Let users use a reviewer for Auto** is the one setting. Each user chooses their own model, threshold,
-policy and which actions run, under **Resources → Agents** ([Permissions](agent-permissions.md)).
+policy and which actions run, in **Resources**, under **For your agents** ([Permissions](agent-permissions.md)).
 
 ### Agent auto-approval
 

@@ -7,7 +7,7 @@
 	fallback whenever one is deployed. This only says whether it is, and whether
 	it answers.
 
-	A section of the Web tab (`/admin/web#fetch`), under web search.
+	A section of the Web screen (`/admin/web#fetch`), under web search.
 -->
 <script lang="ts">
 	import { delayedLoading } from "#lib/utils/delayedLoading.svelte.ts";
@@ -49,16 +49,16 @@
 
 {#snippet code(text: string)}<code>{text}</code>{/snippet}
 
-<section id="fetch" class="flex scroll-mt-4 flex-col gap-5 rounded-lg border border-line p-5">
-	<div class="flex flex-col gap-1">
-		<h2 class="font-medium">{m["admin.fetch.title"]()}</h2>
-		<p class="text-xs text-ink-faint">
+<section id="fetch" class="flex max-w-3xl scroll-mt-4 flex-col gap-3">
+	<div>
+		<h2 class="text-md font-semibold text-ink">{m["admin.fetch.title"]()}</h2>
+		<p class="mt-0.5 text-sm text-ink-muted">
 			{m["admin.fetch.description"]()}
 		</p>
 	</div>
 
 	{#if failure}
-		<p class="rounded-lg border border-danger/25 bg-danger-subtle p-3 text-sm text-danger">
+		<p class={s.ERROR} role="alert">
 			{failure}
 		</p>
 	{/if}
@@ -71,7 +71,7 @@
 		<!-- inside the delay: nothing yet -->
 	{:else if renderer}
 		{#if retiredSetting}
-			<p class="rounded-lg border border-warn/20 bg-warn-subtle p-3 text-sm text-warn">
+			<p class={s.NOTICE_WARN}>
 				<Rich
 					parts={m["admin.fetch.retired_setting"].parts({
 						name: "FETCH_BACKEND",
@@ -82,7 +82,7 @@
 			</p>
 		{/if}
 
-		<div class="flex flex-col gap-1 rounded-lg border border-line p-3">
+		<div class="flex flex-col gap-1 rounded-lg border border-line bg-surface p-4">
 			<span class="flex items-center gap-2">
 				<span class="text-sm font-medium">{m["admin.fetch.browser"]()}</span>
 				{#if !renderer.configured}

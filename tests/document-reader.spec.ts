@@ -43,7 +43,7 @@ test("choose a default reader for chat uploads and a reader for one knowledge ba
 	const userId = await installUserSession(db, session.sessionId);
 
 	// The user's default, starting as the deployment's.
-	await page.goto(`${E2E_APP_BASE}/settings/application`);
+	await page.goto(`${E2E_APP_BASE}/settings/chats`);
 	const mine = page.getByLabel("Read documents with");
 	await expect(mine).toBeVisible();
 	await expect(mine.getByRole("option", { name: "mistral-ocr-4.1" })).toBeAttached();

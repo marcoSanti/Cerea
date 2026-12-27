@@ -1,4 +1,4 @@
-<!-- Settings → Application: the apps signed in as the user, and Remove (ADR 0169). -->
+<!-- Settings → Connected apps: the apps signed in as the user, and Remove (ADR 0169). -->
 <script lang="ts">
 	import { onMount } from "svelte";
 	import { m } from "#lib/paraglide/messages.js";
@@ -38,24 +38,17 @@
 	}
 </script>
 
-<section
-	aria-labelledby="connected-apps-heading"
-	class="rounded-lg border border-line bg-surface px-3 py-3"
-	data-testid="connected-apps"
->
-	<h2 id="connected-apps-heading" class="text-sm font-medium text-ink">
-		{m["settings.connected_apps.title"]()}
-	</h2>
-	<p class="text-xs text-ink-faint">{m["settings.connected_apps.intro"]()}</p>
+<section class="flex max-w-3xl flex-col gap-4" data-testid="connected-apps">
+	<p class="text-sm text-ink-muted">{m["settings.connected_apps.intro"]()}</p>
 	{#if failure}
-		<p class="mt-2 text-xs text-danger" role="alert">{m["settings.connected_apps.failed"]()}</p>
+		<p class="text-sm text-danger" role="alert">{m["settings.connected_apps.failed"]()}</p>
 	{/if}
 	{#if loaded && apps.length === 0}
-		<p class="mt-2 text-xs text-ink-muted">{m["settings.connected_apps.empty"]()}</p>
+		<p class="text-sm text-ink-muted">{m["settings.connected_apps.empty"]()}</p>
 	{:else if apps.length > 0}
-		<ul class="mt-2 divide-y divide-line">
+		<ul class="divide-y divide-line rounded-lg border border-line bg-surface px-4">
 			{#each apps as app (app.id)}
-				<li class="flex items-center justify-between gap-3 py-2" data-testid="connected-app">
+				<li class="flex items-center justify-between gap-3 py-3" data-testid="connected-app">
 					<div class="min-w-0">
 						<div class="text-sm font-medium break-all text-ink"><bdi>{app.appName}</bdi></div>
 						<div class="text-xs break-all text-ink-muted"><bdi>{app.deviceName}</bdi></div>

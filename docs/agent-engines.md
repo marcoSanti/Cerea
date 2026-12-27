@@ -115,8 +115,7 @@ or the [service](galopin.md#keeping-it-running)). `galopin models refresh` keeps
 its model list current. Comments in your goose config are not kept.
 
 Unless you pass `--no-connectors`, it also adds a **Cerea connectors** extension:
-the computer's own connectors, and those in **Resources → Agents → Connectors your
-agents may use** while **Apps on my computers may use these connectors too** is
+the computer's own connectors, and those in **Resources → Connectors for agents** while **Apps on my computers may use these connectors too** is
 on. goose approves these calls itself; Plan, Ask and Allow do not apply. Each is
 recorded in the review log.
 

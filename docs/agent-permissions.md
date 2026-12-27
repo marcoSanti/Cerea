@@ -21,7 +21,7 @@ Vibe have no plan agent: there galopin itself refuses every change, the session 
 engine's own mode, and it stays on Plan after galopin restarts (other steps go back to Ask).
 
 New sessions start on **Ask**. To start on another step, set **Begin in** under
-**Resources → Agents → New coding sessions**.
+**Resources → New coding sessions**.
 
 !!! danger "These checks are guardrails, not a sandbox"
 
@@ -90,7 +90,7 @@ you a file and starting a subagent need no approval: the subagent's own actions 
 
 ## Auto
 
-On Auto, each kind of action has a row, under **Resources → Agents → On Auto, per kind of action**.
+On Auto, each kind of action has a row, under **Resources → What Auto may do**.
 
 | Kind of action            | Starts as        | Choices                           |
 | ------------------------- | ---------------- | --------------------------------- |
@@ -152,7 +152,7 @@ not updated since sends you every command that opens a credential store while ou
 
 ### The reviewer
 
-The reviewer is a decision model that you choose under **Resources → Agents → Reviewer**. It needs
+The reviewer is a decision model that you choose under **Resources → Reviewer**. It needs
 your administrator to switch reviewers on, and it works only where the chat is connected to a
 gateway. To use it:
 

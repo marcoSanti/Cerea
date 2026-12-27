@@ -1,3 +1,4 @@
+import { saveNote } from "#lib/settings/saveNote.svelte.ts";
 import { browser } from "$app/env";
 import { createSettingsSaver } from "#lib/utils/settingsSave.ts";
 import type { Accent, Background, Sidebar } from "#lib/utils/palettes.ts";
@@ -38,7 +39,8 @@ type SettingsStore = {
 };
 
 type SettingsStoreWritable = Writable<SettingsStore> & {
-	instantSet: (settings: Partial<SettingsStore>) => Promise<void>;
+	/** Saves at once; whether it was kept. Rejects when the server does not answer. */
+	instantSet: (settings: Partial<SettingsStore>) => Promise<boolean>;
 	initValue: <K extends keyof SettingsStore>(
 		key: K,
 		nestedKey: string,
@@ -61,10 +63,9 @@ export function createSettingsStore(initialValue: Omit<SettingsStore, "recentlyS
 	function saveSoon() {
 		clearTimeout(timeoutId);
 		timeoutId = setTimeout(async () => {
-			try {
-				await saver.flush();
-			} catch {
-				// Offline: nothing was saved, so nothing says it was.
+			// Offline or refused: nothing says it was saved.
+			if (!(await saver.flush().catch(() => false))) {
+				saveNote.fail();
 				return;
 			}
 
@@ -145,8 +146,17 @@ export function createSettingsStore(initialValue: Omit<SettingsStore, "recentlyS
 
 		if (browser) {
 			saver.note(get(baseStore), Object.keys(settings));
-			await saver.flush();
+			try {
+				const kept = await saver.flush();
+				if (kept) saveNote.show();
+				else saveNote.fail();
+				return kept;
+			} catch (err) {
+				saveNote.fail();
+				throw err;
+			}
 		}
+		return true;
 	}
 
 	const newStore = {

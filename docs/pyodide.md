@@ -76,7 +76,7 @@ a phone, a run continues only while the page is open.
 ## More packages
 
 You do not need to install anything: imports of Pyodide's packages and the office libraries load by
-themselves. For a **pure-Python** package from PyPI, the setting **Let code install extra Python packages** under Settings → Application settings (on by
+themselves. For a **pure-Python** package from PyPI, the setting **Let code install extra Python packages** under Settings → Chats (on by
 default, no credentials sent) lets code fetch it. `ModuleNotFoundError` means the package is not
 available: compiled packages that Pyodide does not ship cannot be installed.
 

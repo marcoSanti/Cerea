@@ -114,12 +114,12 @@
 		itself is already absent from `settings/+layout.svelte`'s `sections`.
 	-->
 	<div
-		class="rounded-lg border border-line bg-surface px-3 py-6 text-center text-sm text-ink-faint"
+		class="rounded-lg border border-line bg-surface px-4 py-6 text-center text-sm text-ink-faint"
 	>
 		{m["settings.usage.unavailable"]()}
 	</div>
 {:else}
-	<div class="flex w-full flex-col gap-4">
+	<div class="flex w-full max-w-3xl flex-col gap-4">
 		{#if sk.visible}
 			<SkeletonBusy region="usage" label={m["settings.usage.loading"]()}>
 				<SkeletonFormRow count={4} />
@@ -127,14 +127,14 @@
 		{:else if loading}
 			<!-- inside the delay: nothing yet -->
 		{:else if loadError}
-			<div class="rounded-lg border border-line bg-surface px-3 py-3 text-sm text-ink-faint">
+			<div class="rounded-lg border border-line bg-surface px-4 py-3 text-sm text-ink-faint">
 				{loadError}
 			</div>
 		{:else if sections.length === 0}
 			<p class="text-sm text-ink-faint">{m["settings.usage.none"]()}</p>
 		{:else}
 			{#if summary}
-				<div data-testid="usage-summary" class="rounded-lg border border-line bg-surface px-3 py-3">
+				<div data-testid="usage-summary" class="rounded-lg border border-line bg-surface px-4 py-3">
 					<h2 class="text-sm font-medium text-ink">
 						{m["settings.usage.summary_title"]()}
 					</h2>
@@ -173,7 +173,7 @@
 				</div>
 			{/if}
 			{#each sections as section (section.title)}
-				<div class="rounded-lg border border-line bg-surface px-3">
+				<div class="rounded-lg border border-line bg-surface px-4">
 					<div class="flex items-center justify-between py-3">
 						<h2 class="text-sm font-medium text-ink">
 							{section.title}
@@ -211,7 +211,7 @@
 		     one billable group, so a deployment that does not answer shows
 		     nothing rather than an empty control. -->
 		{#if page.data.user && billingOrgs.length > 0}
-			<div class="rounded-lg border border-line bg-surface px-3">
+			<div class="rounded-lg border border-line bg-surface px-4">
 				<div class="flex items-start justify-between gap-3 py-3 max-sm:flex-col">
 					<div>
 						<div class="text-sm font-medium text-ink">

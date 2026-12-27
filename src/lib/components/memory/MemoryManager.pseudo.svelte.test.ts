@@ -45,7 +45,7 @@ describe("Memory, in the pseudo-locale", () => {
 			context: new Map<unknown, unknown>([["settings", writable({ memoryEnabled: false })]]),
 		} as never);
 
-		const title = m["memory.manager.title"]({}, { locale: "en-XA" });
+		const title = m["memory.manager.subtitle"]({}, { locale: "en-XA" });
 		expect(title).toMatch(/^\[.+\]$/);
 		await expect.element(page.getByText(title)).toBeVisible();
 		await expect.element(page.getByText("Likes tea")).toBeVisible();

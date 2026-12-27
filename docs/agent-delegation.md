@@ -84,7 +84,7 @@ With more than one computer, an agent can list, read, message and start sessions
   A session started this way begins on **Ask**, inherits no "always" answers and does not report back.
 - Limits: 8 KB a message, three hops between computers, five sends or reads a minute per pair, 30 requests a
   minute per computer. An offline computer gets an error; nothing is queued.
-- Turn it off for yourself under **Resources → Agents → Other computers** (**Let my agents talk to my other
+- Turn it off for yourself under **Resources → Other computers** (**Let my agents talk to my other
   computers**), or on one computer with `galopin policy set --no-relayed-coordination`.
 
 ## Delegate profiles

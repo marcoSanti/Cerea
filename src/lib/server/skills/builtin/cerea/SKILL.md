@@ -111,7 +111,7 @@ Made in Tools → Schedules, from a chat's menu (Schedule…), or by asking.
 computers where coding agents run under `galopin`, with their sessions; a chat
 can also start and steer an agent session. The composer offers Plan, Ask and
 Auto: in Auto, each kind of action runs, goes to a reviewer model the user set
-up, or reaches the user's Needs-you inbox, as the user sets in Resources → Agents
+up, or reaches the user's Needs-you inbox, as the user sets in Resources → What Auto may do
 (administrators only switch reviewers on for the deployment); Allow is hands off,
 and the rest reach the user's Needs-you inbox, where "Always allow"
 covers a pattern for the session. The files stay on the computer, but what the agent reads goes to the model. Example: "On

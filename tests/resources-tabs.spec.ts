@@ -1,22 +1,22 @@
 /**
- * The Resources page's tab bar (it was the Workspace page), through the real app: each tab is an address
+ * The Resources page's list (it was the Workspace page), through the real app: each screen is an address
  * (`/resources?tab=<key>`), the current one is marked, and the sections that
  * absorbed Custom models and Local connectors (on in this stack through
  * LOCAL_CONNECTORS_ENABLED) are reachable, old addresses included.
- * What a tab's manager does is the per-area specs' business; this is the
+ * What a screen's manager does is the per-area specs' business; this is the
  * frame around them.
  */
 import { test, expect, E2E_APP_BASE } from "./fixtures.ts";
 
-test("@smoke the Resources tabs navigate between managers, with Custom models and Local connectors as sections", async ({
+test("@smoke the Resources list navigates between managers, with Custom models and Local connectors as sections", async ({
 	page,
 }) => {
 	await page.goto(`${E2E_APP_BASE}/resources`);
 
-	// Six tabs at most; Custom models and Local connectors are sections now.
+	// Custom models and Local connectors are sections, not screens.
 	await expect(page.getByRole("link", { name: "Custom models", exact: true })).toHaveCount(0);
 	await expect(page.getByRole("link", { name: "Local connectors", exact: true })).toHaveCount(0);
-	// A bare /resources is the Models tab, with the user's own models under it.
+	// On a wide screen a bare /resources opens Models, with the user's own models under it.
 	await expect(page.getByRole("link", { name: "Models", exact: true })).toHaveAttribute(
 		"aria-current",
 		"page"
@@ -28,7 +28,7 @@ test("@smoke the Resources tabs navigate between managers, with Custom models an
 	await expect(page.getByRole("heading", { name: "On your computers", level: 2 })).toBeVisible();
 	await expect(page.getByRole("heading", { name: "Connect a computer" })).toBeVisible();
 
-	// The address alone selects a tab, so a reload lands on the same one.
+	// The address alone selects a screen, so a reload lands on the same one.
 	await page.reload();
 	await expect(page.getByRole("heading", { name: "Connect a computer" })).toBeVisible();
 });
@@ -49,8 +49,9 @@ test("the old /workspace address redirects to /resources, query and sub-path kep
 	page,
 }) => {
 	await page.goto(`${E2E_APP_BASE}/workspace`);
-	await expect(page).toHaveURL(/\/resources$/);
-	await expect(page.getByRole("heading", { name: "Resources", level: 1 })).toBeVisible();
+	// On a wide screen the list opens its first screen beside it.
+	await expect(page).toHaveURL(/\/resources\?tab=models$/);
+	await expect(page.getByRole("heading", { name: "Models", level: 1 })).toBeVisible();
 
 	await page.goto(`${E2E_APP_BASE}/workspace?tab=mcp`);
 	await expect(page).toHaveURL(/\/resources\?tab=mcp$/);

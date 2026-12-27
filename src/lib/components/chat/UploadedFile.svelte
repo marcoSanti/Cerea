@@ -542,7 +542,8 @@
 	</a>
 {/snippet}
 
-{#snippet link(text: string)}<a href={`${base}/settings`} class="underline">{text}</a>{/snippet}
+{#snippet link(text: string)}<a href={`${base}/settings/chats`} class="underline">{text}</a
+	>{/snippet}
 
 {#if showModal && isClickable}
 	<!-- show the image file full screen, click outside to exit -->

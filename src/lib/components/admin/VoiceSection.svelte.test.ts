@@ -1,5 +1,6 @@
 import VoiceSection from "./VoiceSection.svelte";
-import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
+import { renderScreen } from "#lib/components/__tests__/settingsScreen.ts";
+import { unmountRendered } from "#lib/components/__tests__/renderWithApp.ts";
 import { page } from "vitest/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -35,7 +36,8 @@ function stub(
 	);
 }
 
-afterEach(() => {
+afterEach(async () => {
+	await unmountRendered();
 	vi.unstubAllGlobals();
 	document.body.innerHTML = "";
 });
@@ -50,7 +52,7 @@ const base = {
 describe("Administration -> Voice", () => {
 	it("offers Browser, Transcription model and Off, with the privacy wording of each", async () => {
 		stub(base);
-		await renderWithApp(VoiceSection, {});
+		await renderScreen(VoiceSection);
 		await expect.element(page.getByText("Transcription model", { exact: true })).toBeVisible();
 		await expect.element(page.getByText("Browser", { exact: true })).toBeVisible();
 		await expect.element(page.getByText("Off", { exact: true })).toBeVisible();
@@ -63,9 +65,9 @@ describe("Administration -> Voice", () => {
 
 	it("saves the chosen mode", async () => {
 		stub(base);
-		await renderWithApp(VoiceSection, {});
+		await renderScreen(VoiceSection);
 		await page.getByRole("radio", { name: /Transcription model/ }).click();
-		await page.getByRole("button", { name: /save/i }).first().click();
+		await vi.waitFor(() => expect(calls.some((call) => call.init?.method === "PATCH")).toBe(true));
 		const patch = calls.find((call) => call.init?.method === "PATCH");
 		expect(patch?.url).toContain("/api/v2/admin/dictation");
 		expect(JSON.parse(String(patch?.init?.body))).toEqual({ mode: "model" });
@@ -79,7 +81,7 @@ describe("Administration -> Voice", () => {
 			env_model: null,
 			available_models: [],
 		});
-		await renderWithApp(VoiceSection, {});
+		await renderScreen(VoiceSection);
 		await expect
 			.element(page.getByTestId("voice-model-state"))
 			.toMatchTextContent(/no transcription model in its catalogue/);
@@ -95,13 +97,13 @@ describe("Administration -> Voice", () => {
 			account_available: false,
 			account_reason: "not_granted",
 		});
-		await renderWithApp(VoiceSection, {});
+		await renderScreen(VoiceSection);
 		await expect
 			.element(page.getByTestId("voice-account-state"))
 			.toMatchTextContent(
 				/Available to your account: no — .*not granted to you in the gateway console/
 			);
-		await expect.element(page.getByTestId("voice-grant-hint")).toMatchTextContent(/after a reload/);
+		await expect.element(page.getByText(/after a reload/)).toBeVisible();
 	});
 
 	it("says yes when the model is in the admin's catalogue", async () => {
@@ -114,19 +116,16 @@ describe("Administration -> Voice", () => {
 			account_available: true,
 			account_reason: null,
 		});
-		await renderWithApp(VoiceSection, {});
+		await renderScreen(VoiceSection);
 		await expect
 			.element(page.getByTestId("voice-account-state"))
 			.toMatchTextContent("Available to your account: yes");
 	});
 
-	it("is called Voice & audio and picks the transcription model, saved to its own route", async () => {
+	it("picks the transcription model, saved to its own route", async () => {
 		stub(base);
-		await renderWithApp(VoiceSection, {});
-		await expect.element(page.getByRole("heading", { name: "Voice & audio" })).toBeVisible();
+		await renderScreen(VoiceSection);
 		await page.getByTestId("transcription-model").selectOptions("voxtral-mini");
-		await expect.element(page.getByTestId("save-transcription-model")).toBeEnabled();
-		await page.getByTestId("save-transcription-model").click();
 		await expect.poll(() => calls.some((call) => call.init?.method === "PUT")).toBe(true);
 		const put = calls.find((call) => call.init?.method === "PUT");
 		expect(put?.url).toContain("/api/v2/admin/transcription");
@@ -137,7 +136,7 @@ describe("Administration -> Voice", () => {
 
 	it("says the legacy endpoint uses the deployment's key", async () => {
 		stub({ ...base, legacyTranscription: true });
-		await renderWithApp(VoiceSection, {});
+		await renderScreen(VoiceSection);
 		await expect
 			.element(page.getByTestId("voice-legacy"))
 			.toMatchTextContent(/deployment's own key, not each user's token/);
@@ -145,7 +144,7 @@ describe("Administration -> Voice", () => {
 
 	it("is read-only when configuration is environment-only", async () => {
 		stub({ ...base, configurable: false });
-		await renderWithApp(VoiceSection, {});
+		await renderScreen(VoiceSection);
 		await expect.element(page.getByRole("radio", { name: /Off/ })).toBeDisabled();
 	});
 });

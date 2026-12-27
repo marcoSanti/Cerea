@@ -76,7 +76,7 @@ CHAT_IMAGE_MODEL=flux-2-klein-4b
 ```
 
 Unset, the first `kind: image` model the user may use is chosen. The choice on
-Administration → Assistant → Images wins.
+Administration → Images wins.
 
 ## Feature Flags
 

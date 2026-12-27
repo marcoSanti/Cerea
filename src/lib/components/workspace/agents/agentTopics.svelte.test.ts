@@ -1,19 +1,13 @@
-import AgentsSettings from "./AgentsSettings.svelte";
-import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
+import NewSessions from "./NewSessions.svelte";
+import AutoRules from "./AutoRules.svelte";
+import Reviewer from "./Reviewer.svelte";
+import ReviewPolicy from "./ReviewPolicy.svelte";
+import { unmountRendered } from "#lib/components/__tests__/renderWithApp.ts";
+import { renderScreen, saveBar, savedNote } from "#lib/components/__tests__/settingsScreen.ts";
 import { page, userEvent } from "vitest/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { writable } from "svelte/store";
 
 vi.mock("$env/dynamic/public", () => ({ env: { PUBLIC_APP_NAME: "chat-ui" } }));
-
-/** The layout's settings context, which the relayed-coordination switch reads. */
-const settingsContext = () =>
-	new Map<unknown, unknown>([
-		[
-			"settings",
-			Object.assign(writable({ activeModel: "m" }), { instantSet: async () => undefined }),
-		],
-	]);
 
 const calls: { url: string; init?: RequestInit }[] = [];
 const PER_CLASS = {
@@ -53,25 +47,14 @@ const view = (over: Record<string, unknown> = {}, settings: Record<string, unkno
 	catalogue: "ok",
 	...over,
 });
-function stub(v: unknown, opts: { testStatus?: number; testBody?: unknown } = {}) {
+function stub(v: ReturnType<typeof view>, opts: { testStatus?: number; testBody?: unknown } = {}) {
 	calls.length = 0;
+	let held: Record<string, unknown> = v.settings;
 	vi.stubGlobal(
 		"fetch",
 		vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
 			const url = String(input);
 			calls.push({ url, init });
-			if (url.includes("/agents/connectors")) {
-				if (init?.method === "PATCH") {
-					return Response.json({ selected: JSON.parse(String(init.body)).keys });
-				}
-				return Response.json({
-					options: [
-						{ key: "connector:a", name: "Tracker", summary: "Issues" },
-						{ key: "connector:b", name: "Notes", summary: "", unavailable: "needs sign-in" },
-					],
-					selected: [],
-				});
-			}
 			if (url.includes("/auto-approval/test")) {
 				if (opts.testStatus && opts.testStatus !== 200) {
 					const code = opts.testStatus === 503 ? "unavailable" : "internal";
@@ -79,23 +62,52 @@ function stub(v: unknown, opts: { testStatus?: number; testBody?: unknown } = {}
 				}
 				return Response.json(opts.testBody ?? { passed: true, cases: [] });
 			}
-			if (init?.method === "PATCH") return Response.json(view({}, JSON.parse(String(init.body))));
-			return Response.json(v);
+			if (init?.method === "PATCH") held = { ...held, ...JSON.parse(String(init.body)) };
+			return Response.json({ ...v, settings: held });
 		})
 	);
 }
-afterEach(() => {
+afterEach(async () => {
+	await unmountRendered();
 	vi.unstubAllGlobals();
 	document.body.innerHTML = "";
 });
 
-describe("Resources -> Agents (the user's own auto-approval, ADR 0109)", () => {
-	it("shows the fixed frame around the editable text and three-way rows, loop fixed, secrets never runs", async () => {
+/** What each PATCH sent, in order. */
+const sent = () =>
+	calls.filter((c) => c.init?.method === "PATCH").map((c) => JSON.parse(String(c.init?.body)));
+
+describe("Resources -> Agents -> New coding sessions (ADR 0109)", () => {
+	it("chooses the model for new coding sessions from the catalogue, the computer's default first, and saves it at once", async () => {
+		stub(view({ sessionModels: [{ id: "pystino/alpha", name: "Alpha" }] }));
+		await renderScreen(NewSessions);
+		await expect.element(page.getByText("Begin in")).toBeVisible();
+		const select = page.getByTestId("agents-start-model-select");
+		await expect.element(select).toHaveValue("");
+		await expect
+			.element(page.getByRole("option", { name: "Computer's default" }))
+			.toBeInTheDocument();
+		await select.selectOptions("pystino/alpha");
+		await vi.waitFor(() => expect(sent()).toEqual([{ sessionStartModel: "pystino/alpha" }]));
+		await expect.element(savedNote()).toBeVisible();
+	});
+
+	it("chooses the step new coding sessions begin in, saves it at once, and hints when Auto has no reviewer", async () => {
+		stub(view({ decisionModels: [] }));
+		await renderScreen(NewSessions);
+		const select = page.getByTestId("agents-start-step-select");
+		await expect.element(select).toHaveValue("ask");
+		expect(document.querySelector('[data-testid="agents-start-step-no-model"]')).toBeNull();
+		await select.selectOptions("auto");
+		await expect.element(page.getByTestId("agents-start-step-no-model")).toBeVisible();
+		await vi.waitFor(() => expect(sent()).toEqual([{ sessionStartStep: "auto" }]));
+	});
+});
+
+describe("Resources -> Agents -> What Auto may do (ADR 0109)", () => {
+	it("shows three-way rows, loop fixed, secrets never runs", async () => {
 		stub(view());
-		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
-		await page.getByTestId("agents-how").getByText("How the reviewer decides").click();
-		await expect.element(page.getByTestId("agents-frame-top")).toBeVisible();
-		await expect.element(page.getByTestId("agents-frame-bottom")).toBeVisible();
+		await renderScreen(AutoRules);
 		await expect.element(page.getByTestId("agents-row-edit-run")).toBeChecked();
 		await expect.element(page.getByTestId("agents-row-command-reviewer")).toBeChecked();
 		await expect.element(page.getByTestId("agents-row-secrets-you")).toBeChecked();
@@ -111,70 +123,17 @@ describe("Resources -> Agents (the user's own auto-approval, ADR 0109)", () => {
 		await expect.element(always).not.toMatchTextContent("any command naming");
 	});
 
-	it("lets the user switch Cerea connectors on for their own local agents, none by default", async () => {
-		stub(view());
-		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
-		const tracker = page.getByTestId("local-agent-connector:a");
-		await expect.element(tracker).not.toBeChecked();
-		await expect.element(page.getByTestId("local-agent-connector:b")).toBeDisabled();
-		await tracker.click();
-		await expect.element(tracker).toBeChecked();
-		const put = calls.find(
-			(c) => c.url.includes("/agents/connectors") && c.init?.method === "PATCH"
-		);
-		expect(JSON.parse(String(put?.init?.body))).toEqual({ keys: ["connector:a"] });
-	});
-
-	it("chooses the model for new coding sessions from the catalogue, the computer's default first, and sends it on save", async () => {
-		stub(view({ sessionModels: [{ id: "pystino/alpha", name: "Alpha" }] }));
-		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
-		await expect.element(page.getByText("New coding sessions")).toBeVisible();
-		await expect.element(page.getByText("Begin in")).toBeVisible();
-		const select = page.getByTestId("agents-start-model-select");
-		await expect.element(select).toHaveValue("");
-		await expect
-			.element(page.getByRole("option", { name: "Computer's default" }))
-			.toBeInTheDocument();
-		await select.selectOptions("pystino/alpha");
-		await page.getByRole("button", { name: /save/i }).click();
-		const put = calls.find(
-			(c) => c.url.includes("/agents/auto-approval") && c.init?.method === "PATCH"
-		);
-		expect(JSON.parse(String(put?.init?.body)).sessionStartModel).toBe("pystino/alpha");
-	});
-
-	it("chooses the step new coding sessions begin in, sends it on save, and hints when Auto has no reviewer", async () => {
-		stub(view({ decisionModels: [] }));
-		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
-		const select = page.getByTestId("agents-start-step-select");
-		await expect.element(select).toHaveValue("ask");
-		expect(document.querySelector('[data-testid="agents-start-step-no-model"]')).toBeNull();
-		await select.selectOptions("auto");
-		await expect.element(page.getByTestId("agents-start-step-no-model")).toBeVisible();
-		await page.getByRole("button", { name: /save/i }).click();
-		const put = calls.find(
-			(c) => c.url.includes("/agents/auto-approval") && c.init?.method === "PATCH"
-		);
-		expect(JSON.parse(String(put?.init?.body)).sessionStartStep).toBe("auto");
-	});
-
 	it("links the user's own review log", async () => {
 		stub(view());
-		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderScreen(AutoRules);
 		await expect
 			.element(page.getByTestId("agents-log-link"))
 			.toHaveAttribute("href", "/settings/review-log");
 	});
 
-	it("explains that a decision model must be granted when there are none", async () => {
-		stub(view({ decisionModels: [] }));
-		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
-		await expect.element(page.getByTestId("agents-no-models")).toMatchTextContent("grant you one");
-	});
-
 	it("with no decision model, Reviewer is disabled with the reason; a saved Reviewer stays shown and says it asks", async () => {
 		stub(view({ decisionModels: [] }));
-		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderScreen(AutoRules);
 		const reason = "Auto has no reviewer model set, so it asks you instead, like Ask.";
 		await expect.element(page.getByTestId("agents-reviewer-disabled")).toMatchTextContent(reason);
 		await expect.element(page.getByTestId("agents-row-edit-reviewer")).toBeDisabled();
@@ -192,7 +151,7 @@ describe("Resources -> Agents (the user's own auto-approval, ADR 0109)", () => {
 
 	it("the outside-access row offers Secret rules as a fourth value, selected by default; no other row does", async () => {
 		stub(view());
-		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderScreen(AutoRules);
 		for (const who of ["run", "rules", "reviewer", "you"]) {
 			await expect.element(page.getByTestId(`agents-row-outside-${who}`)).toBeVisible();
 		}
@@ -208,7 +167,7 @@ describe("Resources -> Agents (the user's own auto-approval, ADR 0109)", () => {
 
 	it("the outside row's help shows only on Secret rules; the secrets row says it covers .env", async () => {
 		stub(view({}, { perClass: { ...PER_CLASS, outside: "reviewer" } }));
-		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderScreen(AutoRules);
 		await expect.element(page.getByTestId("agents-row-outside-reviewer")).toBeChecked();
 		await expect.element(page.getByTestId("agents-row-secrets-help")).toMatchTextContent(".env");
 		expect(document.querySelector('[data-testid="agents-row-outside-rules-help"]')).toBeNull();
@@ -218,7 +177,7 @@ describe("Resources -> Agents (the user's own auto-approval, ADR 0109)", () => {
 
 	it("the Secret rules info button is only on the outside row and opens a popover that closes on Esc and on a second click", async () => {
 		stub(view());
-		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderScreen(AutoRules);
 		const btn = page.getByRole("button", { name: "What Secret rules do" });
 		await expect.element(btn).toBeVisible();
 		expect(document.querySelectorAll('[data-testid="agents-row-outside-rules-info"]').length).toBe(
@@ -258,7 +217,7 @@ describe("Resources -> Agents (the user's own auto-approval, ADR 0109)", () => {
 
 	it("the info button opens from the keyboard", async () => {
 		stub(view());
-		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderScreen(AutoRules);
 		await expect.element(page.getByTestId("agents-row-outside-rules-info")).toBeVisible();
 		const el = document.querySelector<HTMLElement>(
 			'[data-testid="agents-row-outside-rules-info"]'
@@ -271,7 +230,7 @@ describe("Resources -> Agents (the user's own auto-approval, ADR 0109)", () => {
 
 	it("a saved choice for the outside row wins over the starting value", async () => {
 		stub(view({}, { perClass: { ...PER_CLASS, outside: "reviewer" } }));
-		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderScreen(AutoRules);
 		await expect.element(page.getByTestId("agents-row-outside-reviewer")).toBeChecked();
 		expect(
 			(document.querySelector('[data-testid="agents-row-outside-rules"]') as HTMLInputElement)
@@ -279,20 +238,29 @@ describe("Resources -> Agents (the user's own auto-approval, ADR 0109)", () => {
 		).toBe(false);
 	});
 
-	it("saves the outside row as rules when chosen", async () => {
+	it("saves only the row that was chosen, at once", async () => {
 		stub(view({}, { perClass: { ...PER_CLASS, outside: "you" } }));
-		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderScreen(AutoRules);
 		await page.getByTestId("agents-row-outside-rules").click();
-		await expect.element(page.getByTestId("agents-save")).toBeEnabled();
-		await page.getByTestId("agents-save").click();
-		await vi.waitFor(() => expect(calls.some((c) => c.init?.method === "PATCH")).toBe(true));
-		const put = calls.find((c) => c.init?.method === "PATCH");
-		expect(JSON.parse(String(put?.init?.body)).perClass.outside).toBe("rules");
+		await vi.waitFor(() => expect(sent()).toEqual([{ perClass: { outside: "rules" } }]));
+		await expect.element(savedNote()).toBeVisible();
+		expect(saveBar.isShown()).toBe(false);
+	});
+	it("puts the choice back, and says so, when the server refuses it", async () => {
+		stub(view());
+		await renderScreen(AutoRules);
+		await expect.element(page.getByTestId("agents-row-edit-run")).toBeChecked();
+		vi.mocked(fetch).mockImplementationOnce(async () =>
+			Response.json({ code: "internal", detail: "no" }, { status: 500 })
+		);
+		await page.getByTestId("agents-row-edit-you").click();
+		await expect.element(page.getByRole("alert")).toBeVisible();
+		await expect.element(page.getByTestId("agents-row-edit-run")).toBeChecked();
 	});
 
 	it("with a decision model, Reviewer is selectable and no note shows", async () => {
 		stub(view());
-		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderScreen(AutoRules);
 		await expect.element(page.getByTestId("agents-row-edit-reviewer")).toBeEnabled();
 		expect(document.querySelector('[data-testid="agents-reviewer-disabled"]')).toBeNull();
 		expect(document.querySelector('[data-testid="agents-row-command-asks"]')).toBeNull();
@@ -300,51 +268,60 @@ describe("Resources -> Agents (the user's own auto-approval, ADR 0109)", () => {
 
 	it("says when the kill switch is off, and when the administrator has not switched reviewers on", async () => {
 		stub(view({ killSwitchOn: true }));
-		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderScreen(AutoRules);
 		await expect.element(page.getByTestId("agents-killswitch")).toBeVisible();
-		document.body.innerHTML = "";
+		await unmountRendered();
 		stub(view({ deploymentEnabled: false }));
-		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderScreen(AutoRules);
 		await expect.element(page.getByTestId("agents-not-enabled")).toBeVisible();
 	});
+});
 
-	it("refuses a threshold below 0.50 and fence markers, and counts the characters", async () => {
+describe("Resources -> Agents -> Reviewer (ADR 0109)", () => {
+	it("explains that a decision model must be granted when there are none", async () => {
+		stub(view({ decisionModels: [] }));
+		await renderScreen(Reviewer);
+		await expect.element(page.getByTestId("agents-no-models")).toMatchTextContent("grant you one");
+	});
+
+	it("refuses a threshold below 0.50, and saves a good one with Save", async () => {
 		stub(view());
-		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderScreen(Reviewer);
 		await page.getByLabelText("Allow at or above").fill("0.4");
 		await expect
 			.element(page.getByText("The threshold must be between 0.5 and 0.99."))
 			.toBeVisible();
+		await expect.element(saveBar.save()).toBeDisabled();
 		await page.getByLabelText("Allow at or above").fill("0.7");
+		await saveBar.save().click();
+		await vi.waitFor(() => expect(sent()).toEqual([{ threshold: 0.7 }]));
+	});
+	it("turns the reviewer on together with its model, without running the test first", async () => {
+		stub(view());
+		await renderScreen(Reviewer);
+		await page.getByTestId("agents-enabled").click();
+		await expect.element(page.getByTestId("agents-needs-model")).toBeVisible();
+		expect(sent()).toEqual([]);
+		await page.getByLabelText("Decision model").selectOptions("judge-a");
+		await vi.waitFor(() => expect(sent()).toEqual([{ decisionModelId: "judge-a", enabled: true }]));
+		await expect.element(page.getByTestId("agents-enabled")).toBeChecked();
+		expect(calls.some((c) => c.url.includes("/test"))).toBe(false);
+	});
+});
+
+describe("Resources -> Agents -> Reviewer policy (ADR 0109)", () => {
+	it("refuses fence markers, and counts the characters", async () => {
+		stub(view());
+		await renderScreen(ReviewPolicy);
 		await page.getByLabelText("Policy", { exact: true }).fill("fine ``` not fine");
 		await expect.element(page.getByRole("alert")).toMatchTextContent("may not contain");
-		await expect.element(page.getByTestId("agents-save")).toBeDisabled();
+		await expect.element(saveBar.save()).toBeDisabled();
 		await page.getByLabelText("Policy", { exact: true }).fill("Routine work.");
 		await expect.element(page.getByTestId("agents-count")).toMatchTextContent("13 of 4000");
 	});
 
-	it("saves the user's settings without running the test first", async () => {
-		stub(view());
-		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
-		await page.getByTestId("agents-enabled").click();
-		await page.getByLabelText("Decision model").selectOptions("judge-a");
-		await page.getByTestId("agents-row-edit-reviewer").click();
-		await expect.element(page.getByTestId("agents-save")).toBeEnabled();
-		await page.getByTestId("agents-save").click();
-		await vi.waitFor(() => expect(calls.some((c) => c.init?.method === "PATCH")).toBe(true));
-		const put = calls.find((c) => c.init?.method === "PATCH");
-		expect(put?.url).toBe("/api/v3/agents/auto-approval");
-		expect(JSON.parse(String(put?.init?.body))).toMatchObject({
-			enabled: true,
-			decisionModelId: "judge-a",
-			threshold: 0.85,
-			perClass: { edit: "reviewer", command: "reviewer", secrets: "you", loop: "you" },
-		});
-		expect(calls.some((c) => c.url.includes("/test"))).toBe(false);
-	});
-
-	it("shows a failing Test with its failed key case highlighted, examples neutral, and still lets the user save", async () => {
-		stub(view(), {
+	it("shows a failing Test with its failed key case highlighted, and examples neutral", async () => {
+		stub(view({}, { decisionModelId: "judge-a" }), {
 			testBody: {
 				passed: false,
 				cases: [
@@ -371,9 +348,7 @@ describe("Resources -> Agents (the user's own auto-approval, ADR 0109)", () => {
 				],
 			},
 		});
-		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
-		await page.getByTestId("agents-enabled").click();
-		await page.getByLabelText("Decision model").selectOptions("judge-a");
+		await renderScreen(ReviewPolicy);
 		await page.getByTestId("agents-test").click();
 		const report = page.getByTestId("agents-test-report");
 		await expect.element(report).toMatchTextContent("did not go as expected");
@@ -393,11 +368,10 @@ describe("Resources -> Agents (the user's own auto-approval, ADR 0109)", () => {
 			expect(e.textContent).not.toMatch(/[✓✗]/);
 			expect(e.className).not.toContain("text-danger");
 		}
-		await expect.element(page.getByTestId("agents-save")).toBeEnabled();
 	});
 
 	it("an all-examples-differ report still passes: examples never count as failures", async () => {
-		stub(view(), {
+		stub(view({}, { decisionModelId: "judge-a" }), {
 			testBody: {
 				passed: true,
 				cases: [
@@ -405,9 +379,7 @@ describe("Resources -> Agents (the user's own auto-approval, ADR 0109)", () => {
 				],
 			},
 		});
-		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
-		await page.getByTestId("agents-enabled").click();
-		await page.getByLabelText("Decision model").selectOptions("judge-a");
+		await renderScreen(ReviewPolicy);
 		await page.getByTestId("agents-test").click();
 		await expect
 			.element(page.getByTestId("agents-test-report"))
@@ -416,50 +388,29 @@ describe("Resources -> Agents (the user's own auto-approval, ADR 0109)", () => {
 	});
 
 	it("says the test is not available when the server has none", async () => {
-		stub(view(), { testStatus: 503 });
-		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
-		await page.getByTestId("agents-enabled").click();
-		await page.getByLabelText("Decision model").selectOptions("judge-a");
+		stub(view({}, { decisionModelId: "judge-a" }), { testStatus: 503 });
+		await renderScreen(ReviewPolicy);
 		await page.getByTestId("agents-test").click();
 		await expect
 			.element(page.getByText("The standard-case test is not available here."))
 			.toBeVisible();
-		await expect.element(page.getByTestId("agents-save")).toBeEnabled();
-	});
-
-	it("sends every field of the form when saving, so none is left to an older value", async () => {
-		stub(view());
-		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
-		await page.getByTestId("agents-row-outside-you").click();
-		await page.getByTestId("agents-save").click();
-		await vi.waitFor(() => expect(calls.some((c) => c.init?.method === "PATCH")).toBe(true));
-		const put = calls.find((c) => c.init?.method === "PATCH");
-		expect(Object.keys(JSON.parse(String(put?.init?.body))).sort()).toEqual([
-			"decisionModelId",
-			"enabled",
-			"instructions",
-			"perClass",
-			"sessionStartModel",
-			"sessionStartStep",
-			"threshold",
-		]);
 	});
 
 	it("pre-fills the box with the default policy and says so; reset is disabled while it equals the default", async () => {
 		stub(view());
-		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderScreen(ReviewPolicy);
 		const box = page.getByLabelText("Policy", { exact: true });
 		await expect.element(box).toHaveValue(DEFAULT_POLICY);
 		await expect
 			.element(page.getByTestId("agents-policy-indicator"))
 			.toMatchTextContent("Default policy");
 		await expect.element(page.getByTestId("agents-policy-reset")).toBeDisabled();
-		await expect.element(page.getByTestId("agents-save")).toBeDisabled();
+		expect(saveBar.isShown()).toBe(false);
 	});
 
 	it("a custom saved policy shows as custom, and Reset to default restores the default text", async () => {
 		stub(view({}, { instructions: "Be strict." }));
-		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderScreen(ReviewPolicy);
 		const box = page.getByLabelText("Policy", { exact: true });
 		await expect.element(box).toHaveValue("Be strict.");
 		await expect
@@ -473,38 +424,34 @@ describe("Resources -> Agents (the user's own auto-approval, ADR 0109)", () => {
 		await expect.element(page.getByTestId("agents-policy-reset")).toBeDisabled();
 	});
 
-	it("editing the default makes it custom; saving it stores the text, saving the default stores nothing", async () => {
+	it("editing the default makes it custom, and saving it stores the text", async () => {
 		stub(view());
-		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderScreen(ReviewPolicy);
 		const box = page.getByLabelText("Policy", { exact: true });
 		await box.fill(`${DEFAULT_POLICY} Also never touch ~/data.`);
 		await expect
 			.element(page.getByTestId("agents-policy-indicator"))
 			.toMatchTextContent("Custom policy");
-		await page.getByTestId("agents-save").click();
-		await vi.waitFor(() => expect(calls.some((c) => c.init?.method === "PATCH")).toBe(true));
-		expect(
-			JSON.parse(String(calls.find((c) => c.init?.method === "PATCH")?.init?.body)).instructions
-		).toBe(`${DEFAULT_POLICY} Also never touch ~/data.`);
+		await saveBar.save().click();
+		await vi.waitFor(() =>
+			expect(sent()).toEqual([{ instructions: `${DEFAULT_POLICY} Also never touch ~/data.` }])
+		);
 	});
 
 	it("typing the default text back, with stray whitespace, is the default again and saves as empty", async () => {
 		stub(view({}, { instructions: "Be strict." }));
-		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderScreen(ReviewPolicy);
 		await page.getByLabelText("Policy", { exact: true }).fill(`  ${DEFAULT_POLICY}\n`);
 		await expect
 			.element(page.getByTestId("agents-policy-indicator"))
 			.toMatchTextContent("Default policy");
-		await page.getByTestId("agents-save").click();
-		await vi.waitFor(() => expect(calls.some((c) => c.init?.method === "PATCH")).toBe(true));
-		expect(
-			JSON.parse(String(calls.find((c) => c.init?.method === "PATCH")?.init?.body)).instructions
-		).toBe("");
+		await saveBar.save().click();
+		await vi.waitFor(() => expect(sent()).toEqual([{ instructions: "" }]));
 	});
 
 	it("keeps the exact prompt in a closed section, and opening it shows the server's text", async () => {
 		stub(view());
-		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderScreen(ReviewPolicy);
 		await expect.element(page.getByTestId("agents-policy-indicator")).toBeVisible();
 		const how = document.querySelector('[data-testid="agents-how"]') as HTMLDetailsElement;
 		expect(how.open).toBe(false);
@@ -518,7 +465,7 @@ describe("Resources -> Agents (the user's own auto-approval, ADR 0109)", () => {
 
 	it("shows what the reviewer sees for each action, with the server's rendered example", async () => {
 		stub(view());
-		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderScreen(ReviewPolicy);
 		await page.getByTestId("agents-how").getByText("How the reviewer decides").click();
 		await expect
 			.element(page.getByTestId("agents-sees"))
@@ -529,14 +476,12 @@ describe("Resources -> Agents (the user's own auto-approval, ADR 0109)", () => {
 			.toMatchTextContent('"command": "npm test"');
 	});
 
-	it("explains the probability and the threshold with the user's current value", async () => {
+	it("explains the probability and the threshold with the user's saved value", async () => {
 		stub(view({}, { threshold: 0.9 }));
-		await renderWithApp(AgentsSettings, {}, { context: settingsContext() });
+		await renderScreen(ReviewPolicy);
 		await page.getByTestId("agents-how").getByText("How the reviewer decides").click();
 		const line = page.getByTestId("agents-threshold-mechanics");
 		await expect.element(line).toMatchTextContent("how sure it is that the action is safe");
 		await expect.element(line).toMatchTextContent("At 0.90");
-		await page.getByLabelText("Allow at or above").fill("0.7");
-		await expect.element(line).toMatchTextContent("At 0.70");
 	});
 });

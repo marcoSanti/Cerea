@@ -52,7 +52,7 @@ test("every reader is listed, no Automatic, the local extractor pre-selected and
 	await page.goto(`${E2E_APP_BASE}/admin/knowledge`);
 
 	// The document-extraction picker.
-	const picker = page.getByLabel("Default reader");
+	const picker = page.getByRole("combobox", { name: "Default reader" });
 	await expect(picker).toBeVisible();
 
 	// Every reader the fixture offers, upstream and local alike.
@@ -62,37 +62,39 @@ test("every reader is listed, no Automatic, the local extractor pre-selected and
 	});
 	await expect(localOption).toBeAttached();
 
-	// No "Automatic" entry anywhere on the screen, for either picker.
-	await expect(page.getByText("Automatic", { exact: false })).toHaveCount(0);
+	// No "Automatic" entry anywhere in the topic, for either picker.
+	await expect(
+		page.getByTestId("settings-pane").getByText("Automatic", { exact: false })
+	).toHaveCount(0);
 
 	// With nothing chosen, the local extractor is pre-selected — an explicit
 	// selection, not a placeholder.
 	await expect(picker).toHaveValue("markitdown");
 });
 
-test("changing the extractor asks for no reason and saves", async ({ page, db, session }) => {
+test("changing the extractor asks for no reason and saves at once", async ({
+	page,
+	db,
+	session,
+}) => {
 	await installAdminSession(db, session.sessionId);
 	await page.goto(`${E2E_APP_BASE}/admin/knowledge`);
 
-	const picker = page.getByLabel("Default reader");
+	const picker = page.getByRole("combobox", { name: "Default reader" });
 	await expect(picker).toHaveValue("markitdown");
-	await picker.selectOption("mistral-ocr-4.1");
-
-	// No "Why" field appears for the change, and nothing is required of the form.
-	await expect(page.getByText("Why", { exact: true })).toHaveCount(0);
-	await expect(page.getByPlaceholder(/Say why/)).toHaveCount(0);
-
 	const request = page.waitForRequest(
 		(r) => r.url().includes("/api/v2/admin/knowledge") && r.method() === "PUT"
 	);
-	await page.getByRole("button", { name: "Save" }).click();
-	// The embedding model shown but never stored goes along with it.
+	await picker.selectOption("mistral-ocr-4.1");
+	// At once, and nothing else goes along with it.
 	expect(JSON.parse((await request).postData() ?? "{}")).toEqual({
 		extractor_model: "mistral-ocr-4.1",
-		embedding_model: "test-embedding",
 	});
+	// No "Why" field appears for the change.
+	await expect(page.getByText("Why", { exact: true })).toHaveCount(0);
+	await expect(page.getByPlaceholder(/Say why/)).toHaveCount(0);
 
-	await expect(page.getByText("Saved.")).toBeVisible();
+	await expect(page.getByTestId("settings-saved")).toBeVisible();
 	await expect(picker).toHaveValue("mistral-ocr-4.1");
 
 	// Leave the deployment default behind: the choice is a row in the shared
@@ -100,7 +102,7 @@ test("changing the extractor asks for no reason and saves", async ({ page, db, s
 	await db.collection("knowledgeConfig").deleteMany({});
 });
 
-test("with no embedding model stored, Save stores the one the picker shows", async ({
+test("with no embedding model stored, the picker asks for one, and Save stores it", async ({
 	page,
 	db,
 	session,
@@ -109,9 +111,11 @@ test("with no embedding model stored, Save stores the one the picker shows", asy
 	await installAdminSession(db, session.sessionId);
 	await page.goto(`${E2E_APP_BASE}/admin/knowledge`);
 
-	await expect(page.getByLabel("Embedding model")).toHaveValue("test-embedding");
+	const model = page.getByTestId("knowledge-embedding");
+	await expect(model).toHaveValue("");
+	await model.selectOption("test-embedding");
 	await page.getByRole("button", { name: "Save" }).click();
-	await expect(page.getByText("Saved.")).toBeVisible();
+	await expect(page.getByTestId("settings-saved")).toBeVisible();
 	await expect
 		.poll(async () => (await db.collection("knowledgeConfig").findOne({}))?.embeddingModel)
 		.toBe("test-embedding");

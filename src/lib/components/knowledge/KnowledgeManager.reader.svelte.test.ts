@@ -5,6 +5,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import KnowledgeManager from "./KnowledgeManager.svelte";
+import { topicItem } from "#lib/settings/topicItem.svelte.ts";
 import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 
 const ID = "b".repeat(24);
@@ -283,7 +284,7 @@ describe("the list of readers", () => {
 				? new Response("", { status: 502 })
 				: usual(url, init)
 		);
-		byText("All knowledge bases")?.click();
+		topicItem.leave();
 		await vi.waitFor(() => expect(readerReads()).toBe(2));
 		await vi.waitFor(() => expect(document.body.textContent).toContain("Handbook"));
 		buttons()

@@ -1,5 +1,7 @@
 import ChatToolApprovalSection from "./ChatToolApprovalSection.svelte";
-import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
+import { renderScreen, saveBar, savedNote } from "#lib/components/__tests__/settingsScreen.ts";
+import { unmountRendered } from "#lib/components/__tests__/renderWithApp.ts";
+import { m } from "#lib/paraglide/messages.js";
 import { page } from "vitest/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -26,12 +28,15 @@ function stub(initial: Record<string, unknown> = {}) {
 		"fetch",
 		vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
 			calls.push({ url: String(input), init });
-			if (init?.method === "PUT") return Response.json(view(JSON.parse(String(init.body))));
+			if (init?.method === "PUT") {
+				return Response.json(view({ ...initial, ...JSON.parse(String(init.body)) }));
+			}
 			return Response.json(view(initial));
 		})
 	);
 }
-afterEach(() => {
+afterEach(async () => {
+	await unmountRendered();
 	vi.unstubAllGlobals();
 	document.body.innerHTML = "";
 });
@@ -39,29 +44,53 @@ afterEach(() => {
 describe("Administration -> Assistant -> Tool approvals in chat (ADR 0147)", () => {
 	it("starts on Allow and shows no reviewer settings", async () => {
 		stub();
-		await renderWithApp(ChatToolApprovalSection, {});
+		await renderScreen(ChatToolApprovalSection);
 		await expect.element(page.getByTestId("chat-tools-allow")).toBeChecked();
 		expect(document.querySelector('[data-testid="chat-tools-model"]')).toBeNull();
 		expect(document.querySelector('[data-testid="chat-tools-instructions"]')).toBeNull();
-		await expect.element(page.getByTestId("chat-tools-save")).toBeDisabled();
+		expect(saveBar.isShown()).toBe(false);
 	});
 
-	it("shows the model, threshold and policy for Auto, and saves them", async () => {
+	it("turns Auto on together with its model, not before", async () => {
 		stub();
-		await renderWithApp(ChatToolApprovalSection, {});
+		await renderScreen(ChatToolApprovalSection);
 		await page.getByTestId("chat-tools-auto").click();
 		await expect.element(page.getByTestId("chat-tools-model")).toBeVisible();
 		await expect.element(page.getByTestId("chat-tools-frame-top")).toMatchTextContent("Policy:");
+		await expect.element(page.getByTestId("chat-tools-needs-model")).toBeVisible();
+		expect(calls.some((c) => c.init?.method === "PUT")).toBe(false);
 		await page.getByTestId("chat-tools-model").selectOptions("judge");
-		await page.getByTestId("chat-tools-save").click();
 		await vi.waitFor(() => expect(calls.some((c) => c.init?.method === "PUT")).toBe(true));
 		const put = calls.find((c) => c.init?.method === "PUT");
 		expect(JSON.parse(String(put?.init?.body))).toEqual({
 			mode: "auto",
 			decisionModelId: "judge",
-			threshold: 0.85,
-			instructions: "default text",
 		});
-		await expect.element(page.getByText("Saved.")).toBeVisible();
+		await expect.element(savedNote()).toBeVisible();
+	});
+
+	it("asks before every call runs without a check, and changes nothing when refused", async () => {
+		stub({ mode: "auto", decisionModelId: "judge" });
+		await renderScreen(ChatToolApprovalSection);
+		await page.getByTestId("chat-tools-allow").click();
+		await page.getByRole("button", { name: "Cancel" }).click();
+		await expect.element(page.getByTestId("chat-tools-auto")).toBeChecked();
+		expect(calls.some((c) => c.init?.method === "PUT")).toBe(false);
+
+		await page.getByTestId("chat-tools-allow").click();
+		await page.getByRole("button", { name: m["admin.chat_tools.confirm_allow.confirm"]() }).click();
+		await vi.waitFor(() => expect(calls.some((c) => c.init?.method === "PUT")).toBe(true));
+		const put = calls.find((c) => c.init?.method === "PUT");
+		expect(JSON.parse(String(put?.init?.body))).toEqual({ mode: "allow" });
+	});
+
+	it("keeps typed text until Save, and sends only what was typed", async () => {
+		stub({ mode: "auto", decisionModelId: "judge" });
+		await renderScreen(ChatToolApprovalSection);
+		await page.getByTestId("chat-tools-instructions").fill("Be strict.");
+		await saveBar.save().click();
+		await vi.waitFor(() => expect(calls.some((c) => c.init?.method === "PUT")).toBe(true));
+		const put = calls.find((c) => c.init?.method === "PUT");
+		expect(JSON.parse(String(put?.init?.body))).toEqual({ instructions: "Be strict." });
 	});
 });

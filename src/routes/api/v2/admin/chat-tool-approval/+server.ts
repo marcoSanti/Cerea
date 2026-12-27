@@ -19,11 +19,15 @@ import {
 } from "#lib/server/review/policyText.ts";
 import { INSTRUCTIONS_MAX, THRESHOLD_MAX, THRESHOLD_MIN } from "#lib/types/AgentReview.ts";
 
+/** A field that is not sent stays as it is. */
 const body = z.object({
-	mode: z.enum(["allow", "auto"]),
-	decisionModelId: z.string().trim().max(200).nullable(),
-	threshold: z.number().min(THRESHOLD_MIN).max(THRESHOLD_MAX),
-	instructions: z.string().max(INSTRUCTIONS_MAX + 200),
+	mode: z.enum(["allow", "auto"]).optional(),
+	decisionModelId: z.string().trim().max(200).nullable().optional(),
+	threshold: z.number().min(THRESHOLD_MIN).max(THRESHOLD_MAX).optional(),
+	instructions: z
+		.string()
+		.max(INSTRUCTIONS_MAX + 200)
+		.optional(),
 });
 
 async function view(token: string | undefined) {
@@ -58,7 +62,7 @@ export const PUT: RequestHandler = async ({ locals, request }) => {
 	const admin = await requireAdmin(locals);
 	const parsed = body.safeParse(await request.json().catch(() => null));
 	if (!parsed.success) {
-		error(400, "Send { mode: 'allow' | 'auto', decisionModelId, threshold, instructions }.");
+		error(400, "Send { mode?: 'allow' | 'auto', decisionModelId?, threshold?, instructions? }.");
 	}
 	try {
 		await saveChatToolAutoConfig(parsed.data);

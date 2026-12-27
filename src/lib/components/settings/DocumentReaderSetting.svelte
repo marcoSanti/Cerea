@@ -71,11 +71,11 @@
 </script>
 
 {#if loaded && (models.length > 0 || defaultReader)}
-	<div class="py-3" data-testid="document-reader-setting">
+	<div class="p-4" data-testid="document-reader-setting">
 		<div class="text-sm font-medium text-ink">
 			{m["settings.application.reader.title"]()}
 		</div>
-		<p class="mb-2 text-xs text-ink-faint">
+		<p class="mt-0.5 mb-2 text-xs text-ink-muted">
 			{m["settings.application.reader.description"]()}
 		</p>
 		<div class="max-w-sm">

@@ -45,7 +45,7 @@ with `Failed to parse URL from /chat/api/v2/...`. Every manager loads in
 
 ## Palettes: accent, and the one warm tone
 
-**Settings → Application settings → Appearance** offers an accent (Blue,
+**Settings → Appearance** offers an accent (Blue,
 Violet, Teal, Green, Rose, Orange), stored as `Settings.accent` (`utils/palettes.ts`). The
 background is always the warm tone: Neutral and Cool were removed (2026-12), so there is no setting,
 no `Settings.neutral` and no `data-neutral` attribute. The warm greys are written for `:root:root` /

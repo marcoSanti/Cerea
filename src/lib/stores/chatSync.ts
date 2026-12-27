@@ -6,6 +6,7 @@
 import { projectsTreeCache } from "#lib/stores/projectsTreeCache.svelte.ts";
 import { projectsChanged } from "#lib/stores/projectsRevision.ts";
 import { chatsChanged } from "#lib/stores/codeSessionChats.svelte.ts";
+import { lastChat } from "#lib/stores/lastChat.svelte.ts";
 import type { useConversationsStore } from "#lib/stores/conversations.svelte.ts";
 
 type Conversations = ReturnType<typeof useConversationsStore> | undefined;
@@ -39,6 +40,7 @@ export function chatsDeleted(convs: Conversations, ids: string[]): void {
 	for (const id of ids) {
 		convs?.remove(id);
 		dropProjectRows(id);
+		lastChat.forget(id);
 	}
 	reread();
 }

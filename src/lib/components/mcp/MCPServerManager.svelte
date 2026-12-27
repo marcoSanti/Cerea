@@ -36,9 +36,6 @@
 	<div class={s.PANEL}>
 		<!-- Header -->
 		<div class="mb-6">
-			<h2 class={s.TITLE}>
-				{m["mcp.manager.title"]()}
-			</h2>
 			<p class="text-sm text-ink-muted">
 				{m["mcp.manager.intro"]({ name: publicConfig.PUBLIC_APP_NAME })}
 			</p>

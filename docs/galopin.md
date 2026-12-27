@@ -424,8 +424,7 @@ Claude Code goes through the gateway's Anthropic-compatible address; some of
 Anthropic's own server tools, such as web search, may not work there.
 
 Every launched tool also gets your **Cerea connectors**, as one extra server
-called `cerea-connectors`: the computer's own, plus those in **Resources →
-Agents → Connectors your agents may use** while **Apps on my computers may use
+called `cerea-connectors`: the computer's own, plus those in **Resources → Connectors for agents** while **Apps on my computers may use
 these connectors too** is on. Cerea's need a running `galopin run`. Each call is
 approved by the tool's own rules.
 

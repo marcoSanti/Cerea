@@ -1,13 +1,14 @@
 /**
- * The Resources panel: the three managers as tabs of one page.
+ * The Resources panel: a list, and one screen per topic.
  *
- * The tab and the item are the address — `?tab=models|mcp|kb`, an `?id=`
- * opening one item's own view — so these checks pin what each address renders
- * and that the tab bar offers the three addresses. The managers themselves
+ * The screen and the item are the address (`?tab=models|mcp|kb`, an `?id=`
+ * opening one item's own view), so these checks pin what each address renders
+ * and which rows the list offers. The managers themselves
  * have their own cover; here it is the addressing that is under test.
  */
 import WorkspacePanel from "#lib/components/workspace/WorkspacePanel.svelte";
-import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
+import { appNavigation, renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
+import { page } from "vitest/browser";
 import { describe, expect, it, afterEach, vi } from "vitest";
 import { writable } from "svelte/store";
 import { connectors } from "#lib/stores/mcpConnectors.ts";
@@ -68,20 +69,26 @@ afterEach(() => {
 });
 
 describe("the Resources panel", () => {
-	it("defaults to the Models tab on a bare /resources", async () => {
+	it("a bare /resources is the list, and opens its first screen where there is room for both", async () => {
 		vi.stubGlobal(
 			"fetch",
 			vi.fn(async () => Response.json({ data: [] }))
 		);
-		const screen = await mountWorkspace("");
+		const { goto } = appNavigation();
+		goto.mockClear();
+		await page.viewport(390, 844);
+		const phone = await mountWorkspace("");
+		await expect.element(phone.getByRole("heading", { name: "Resources" })).toBeVisible();
+		expect(phone.baseElement.textContent).not.toContain("Every model available to you.");
+		expect(goto).not.toHaveBeenCalled();
+		phone.unmount();
+		document.getElementById("app")?.remove();
 
-		expect(screen.getByRole("heading", { name: "Models", exact: true })).toBeInTheDocument();
-		expect(screen.baseElement.textContent).toContain("Every model available to you.");
-		// The other two managers are not mounted beside it.
-		expect(screen.baseElement.textContent).not.toContain(
-			"Connect Cerea to other apps and services"
+		await page.viewport(1440, 900);
+		await mountWorkspace("");
+		await vi.waitFor(() =>
+			expect(goto).toHaveBeenCalledWith("/resources?tab=models", { replaceState: true })
 		);
-		expect(screen.baseElement.textContent).not.toContain("Documents an assistant can search");
 	});
 
 	it("renders the MCP and Knowledge managers on their tab param", async () => {
@@ -95,7 +102,7 @@ describe("the Resources panel", () => {
 		document.getElementById("app")?.remove();
 
 		const kb = await mountWorkspace("?tab=kb");
-		expect(kb.getByRole("heading", { name: "Knowledge bases" })).toBeInTheDocument();
+		expect(kb.getByRole("heading", { name: "Knowledge", exact: true })).toBeInTheDocument();
 	});
 
 	it("draws the On your machines section under Connectors only when LOCAL_CONNECTORS_ENABLED is on (ADR 0102)", async () => {
@@ -137,7 +144,7 @@ describe("the Resources panel", () => {
 		}
 	});
 
-	it("offers the Agents tab (the user's own auto-approval, ADR 0109) only for a signed-in user where coding agents exist", async () => {
+	it("offers the agents' screens (the user's own auto-approval, ADR 0109) only for a signed-in user where coding agents exist", async () => {
 		vi.stubGlobal(
 			"fetch",
 			vi.fn(async () =>
@@ -160,14 +167,19 @@ describe("the Resources panel", () => {
 			user: { id: "u" },
 			codeAgentsEnabled: false,
 		});
-		expect(off.baseElement.textContent).not.toContain("Auto-approval");
+		expect(off.baseElement.querySelector('nav a[href*="tab=agents"]')).toBeNull();
 		expect(off.getByRole("heading", { name: "Models", exact: true })).toBeInTheDocument();
 		off.unmount();
 		document.getElementById("app")?.remove();
 
 		const on = await mountWorkspace("?tab=agents", { user: { id: "u" }, codeAgentsEnabled: true });
-		expect(on.baseElement.querySelector('nav a[href$="/resources?tab=agents"]')).not.toBeNull();
-		await expect.element(on.getByRole("heading", { name: "Auto-approval" })).toBeInTheDocument();
+		// The bare address of the old tab is what Auto may do.
+		await expect.element(on.getByTestId("agents-rules")).toBeInTheDocument();
+		expect(
+			on.baseElement
+				.querySelector('nav a[href$="/resources?tab=agents&topic=rules"]')
+				?.getAttribute("aria-current")
+		).toBe("page");
 	});
 
 	it("a mistyped tab param falls back to Models", async () => {
@@ -208,7 +220,7 @@ describe("the Resources panel", () => {
 		expect(screen.baseElement.querySelector('a[href="/resources?tab=custom"]')).toBeNull();
 	});
 
-	it("has six tabs at most: Models, Memory, Knowledge, Skills, Connectors and Agents", async () => {
+	it("lists every screen, in order", async () => {
 		vi.stubGlobal(
 			"fetch",
 			vi.fn(async () => Response.json({ data: [] }))
@@ -227,11 +239,16 @@ describe("the Resources panel", () => {
 			"/resources?tab=kb",
 			"/resources?tab=skills",
 			"/resources?tab=mcp",
-			"/resources?tab=agents",
+			"/resources?tab=agents&topic=sessions",
+			"/resources?tab=agents&topic=rules",
+			"/resources?tab=agents&topic=reviewer",
+			"/resources?tab=agents&topic=policy",
+			"/resources?tab=agents&topic=computers",
+			"/resources?tab=agents&topic=connectors",
 		]);
 	});
 
-	it("the tab bar links the three addresses, marking the active one", async () => {
+	it("the list links the addresses, marking the active one", async () => {
 		vi.stubGlobal(
 			"fetch",
 			vi.fn(async () => Response.json({ data: [] }))

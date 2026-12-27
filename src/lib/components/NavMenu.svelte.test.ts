@@ -164,13 +164,11 @@ describe("NavMenu's foot", () => {
 		const text = (host.textContent ?? "").replace(/\s+/g, " ");
 		expect(text).not.toContain("Knowledge");
 		expect(text).not.toContain("MCP Servers");
-		expect(host.querySelector('a[href="/settings/application"]')).toBeNull();
+		expect(host.querySelector('a[href="/settings"]')).toBeNull();
 		expect(host.querySelector('a[href="/admin"]')).toBeNull();
 		await screen.getByTestId("user-menu-button").click();
 		await vi.waitFor(() =>
-			expect(
-				host.querySelector('[data-testid="user-menu"] a[href="/settings/application"]')
-			).not.toBeNull()
+			expect(host.querySelector('[data-testid="user-menu"] a[href="/settings"]')).not.toBeNull()
 		);
 		expect(host.querySelector('[data-testid="user-menu"] a[href="/admin"]')).not.toBeNull();
 	});
@@ -185,7 +183,7 @@ describe("NavMenu's foot", () => {
 		await mount(null);
 
 		expect(host.querySelector('a[href="/resources"]')).not.toBeNull();
-		expect(host.querySelector('a[href="/settings/application"]')).not.toBeNull();
+		expect(host.querySelector('a[href="/settings"]')).not.toBeNull();
 		expect(host.querySelector('[data-testid="user-menu-button"]')).toBeNull();
 		expect(host.querySelector("form")).toBeNull();
 	});
