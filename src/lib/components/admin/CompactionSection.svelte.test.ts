@@ -1,5 +1,6 @@
 import CompactionSection from "./CompactionSection.svelte";
-import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
+import { renderScreen, saveBar } from "#lib/components/__tests__/settingsScreen.ts";
+import { unmountRendered } from "#lib/components/__tests__/renderWithApp.ts";
 import { page } from "vitest/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -18,7 +19,8 @@ function stub(configurable = true) {
 	);
 }
 
-afterEach(() => {
+afterEach(async () => {
+	await unmountRendered();
 	vi.unstubAllGlobals();
 	document.body.innerHTML = "";
 });
@@ -26,21 +28,21 @@ afterEach(() => {
 describe("Administration -> Assistant -> Long chats", () => {
 	it("shows the percentage and saves a new one", async () => {
 		stub();
-		await renderWithApp(CompactionSection, {});
+		await renderScreen(CompactionSection);
 		const input = page.getByTestId("compaction-percent");
 		await expect.element(input).toHaveValue(80);
-		await expect.element(page.getByRole("button", { name: "Save" })).toBeDisabled();
+		expect(saveBar.isShown()).toBe(false);
 		await input.fill("95");
-		await expect.element(page.getByRole("button", { name: "Save" })).toBeDisabled();
+		await expect.element(saveBar.save()).toBeDisabled();
 		await input.fill("60");
-		await page.getByRole("button", { name: "Save" }).click();
+		await saveBar.save().click();
 		await vi.waitFor(() => expect(calls.at(-1)?.init?.method).toBe("PATCH"));
 		expect(JSON.parse(String(calls.at(-1)?.init?.body))).toEqual({ percent: 60 });
 	});
 
 	it("cannot be changed when configuration is environment-only", async () => {
 		stub(false);
-		await renderWithApp(CompactionSection, {});
+		await renderScreen(CompactionSection);
 		await expect.element(page.getByTestId("compaction-percent")).toBeDisabled();
 	});
 });
