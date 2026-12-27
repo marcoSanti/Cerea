@@ -42,7 +42,7 @@ function connectorsOf(machines: LocalMachineView[]): McpConnectorView[] {
 			manageable: false,
 			connected: server.state === "ready",
 			canAuthorize: false,
-			updatedAt: new Date().toISOString(),
+			updatedAt: "2026-12-01T09:00:00.000Z",
 			local: {
 				deviceId: machine.id,
 				machineName: machine.name,
