@@ -44,7 +44,7 @@ func TestGooseEngineAnswersAnotherSession(t *testing.T) {
 
 func answersOnACP(t *testing.T, work string, scenario func(mockllm.Scenario), engine func(restart bool) runningBackend) {
 	stateDir := t.TempDir()
-	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 	defer cancel()
 	reg, err := workspaces.Load(filepath.Join(stateDir, "workspaces.json"))
 	if err != nil {

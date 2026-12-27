@@ -845,6 +845,12 @@ func (r *coordRig) replied(id, msgID, text string) {
 	r.ev(id, backend.Event{Kind: backend.EventPart, Part: &backend.Part{ID: msgID + "_p", MessageID: msgID, Role: "assistant", Type: backend.PartText, Text: text}})
 }
 
+// toolUpdate plays a tool call of a message going on.
+func (r *coordRig) toolUpdate(id, msgID string, status backend.ToolStatus) {
+	r.t.Helper()
+	r.ev(id, backend.Event{Kind: backend.EventPart, Part: &backend.Part{ID: msgID + "_tool", MessageID: msgID, Role: "assistant", Type: backend.PartTool, Tool: "bash", CallID: "call_0", ToolStatus: status}})
+}
+
 func TestAReplyKnownByItsPartsAloneIsTheAnswer(t *testing.T) {
 	r := reportRig(t)
 	r.send("caller", "peer", "hello")
@@ -889,7 +895,36 @@ func TestALatePartOfAnOldReplyIsNotTheNewestMessage(t *testing.T) {
 	r.arrive("peer", "caller")
 	r.status("peer", backend.StatusBusy)
 	r.wrote("peer", "It is green.")
-	r.replied("peer", old, "an old reply, longer")
+	r.toolUpdate("peer", old, backend.ToolCompleted)
 	r.status("peer", backend.StatusIdle)
 	r.wantOne("caller", "It is green.")
+}
+
+// The same on an engine that announces no reply: the old one was there before the
+// message, or was written while it waited.
+func TestALatePartOfAnUnannouncedReplyDoesNotHideTheNextOne(t *testing.T) {
+	for _, waiting := range []bool{false, true} {
+		r := reportRig(t)
+		r.mc.back = queueingBackend{r.cb, false}
+		r.userMessage("peer", "typed", backend.Prompt{ClientMessageID: "c1"}, time.Now())
+		r.status("peer", backend.StatusBusy)
+		if waiting {
+			r.send("caller", "peer", "hello")
+		}
+		r.replied("peer", "r1", "for the person")
+		r.status("peer", backend.StatusIdle)
+		if !waiting {
+			r.cb.transcripts["peer"] = []backend.TranscriptEntry{{Message: backend.Message{ID: "r1", Role: "assistant"}}}
+			r.send("caller", "peer", "hello")
+		}
+		r.arrive("peer", "caller")
+		r.status("peer", backend.StatusBusy)
+		r.toolUpdate("peer", "r1", backend.ToolRunning)
+		r.replied("peer", "r2", "It is green.")
+		r.toolUpdate("peer", "r1", backend.ToolCompleted)
+		r.status("peer", backend.StatusIdle)
+		if got := r.deliveries("caller"); len(got) != 1 || !strings.Contains(got[0].Text, "It is green.") {
+			t.Errorf("waiting %v: %+v", waiting, got)
+		}
+	}
 }
