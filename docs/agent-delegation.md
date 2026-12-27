@@ -78,9 +78,8 @@ With more than one computer, an agent can list, read, message and start sessions
 **yours**, through Cerea.
 
 - **Whether you are asked follows the calling session's step.** Plan refuses; Ask shows a card; Allow goes
-  ahead without one; Auto follows your **agents (coordination)** row (Runs, your reviewer, or you). One
-  exception: on **Auto**, a message to a session that is on **Allow** always shows a card, because that
-  session can do more than the sender. Listing never asks.
+  ahead without one; Auto follows your **agents (coordination)** row (Runs, your reviewer, or you). Listing
+  never asks. A message can reach a session on **Allow**, which may then act on it without asking you.
 - **A card is also shown** when Cerea has no record that you chose that step for the session (it was set on
   the computer itself, or more than 90 days ago), and until **both** computers run a galopin that supports
   this. The card shows the computer, workspace, session and the full message or prompt. There is no

@@ -25,7 +25,7 @@ import {
 	type RelayMeta,
 	type World,
 } from "./relay/testWorld";
-import { borrowsPower, callerStep, routeFor } from "./relay/policy";
+import { callerStep, routeFor } from "./relay/policy";
 import { relayViewFor } from "./relay/views";
 import { LIMITS } from "./relay/limits";
 import { recordSessionCreated } from "./messageOrigins";
@@ -192,35 +192,17 @@ async function answerable(id: string) {
 describe("the policy", () => {
 	const words: Array<Word | null> = [null, "plan", "ask", "auto", "allow"];
 	const rows: Array<ReviewAnswerer | null> = [null, "run", "reviewer", "you", "rules"];
-	const ops = ["send", "read", "spawn"] as const;
-	const targets = [undefined, "plan", "ask", "auto", "allow"];
 
-	it("routes every step, row, op and target word", () => {
+	it("routes every step and row", () => {
 		for (const step of words) {
 			for (const row of rows) {
-				for (const op of ops) {
-					for (const targetWord of targets) {
-						let want = "card";
-						if (step === "allow") want = "run";
-						if (step === "auto" && !(op === "send" && targetWord === "allow")) {
-							if (row === "run") want = "run";
-							if (row === "reviewer") want = "review";
-						}
-						expect(
-							routeFor({ step, row, op, targetWord }),
-							`${step} ${row} ${op} ${targetWord}`
-						).toBe(want);
-					}
-				}
+				let want = "card";
+				if (step === "allow") want = "run";
+				if (step === "auto" && row === "run") want = "run";
+				if (step === "auto" && row === "reviewer") want = "review";
+				expect(routeFor({ step, row }), `${step} ${row}`).toBe(want);
 			}
 		}
-	});
-
-	it("keeps the one exception to Auto's sends to Allow", () => {
-		expect(borrowsPower("send", "auto", "allow")).toBe(true);
-		expect(borrowsPower("send", "allow", "allow")).toBe(false);
-		expect(borrowsPower("read", "auto", "allow")).toBe(false);
-		expect(borrowsPower("spawn", "auto", undefined)).toBe(false);
 	});
 
 	const claims = ["plan", "ask", "auto", "allow"] as const;
@@ -282,14 +264,14 @@ describe("a call that needs no card", () => {
 		expect(world.b.machine.model.coordInbox).toHaveLength(1);
 	});
 
-	it("runs on Auto with the agents row on Runs; a message to a session on Allow is a card", async () => {
+	it("runs on Auto with the agents row on Runs, also to a session on Allow", async () => {
 		await caller("auto", "auto");
 		await settings("run");
 		await settled();
 		seedSession(world.b, { id: "ses_free", title: "Free", permissionMode: "allow" });
 		await settled({ op: "read", sessionId: "ses_free", last: 5, text: undefined });
-		await carded({ sessionId: "ses_free" });
-		expect(await asksCounted()).toBe(1);
+		await settled({ sessionId: "ses_free" });
+		expect(await asksCounted()).toBe(0);
 	});
 
 	it("is a card on Auto with the row on You", async () => {

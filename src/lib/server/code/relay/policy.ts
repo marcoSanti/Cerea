@@ -17,30 +17,16 @@ import { MachineLink, deviceMachineCapabilities } from "#lib/server/code/machine
 import { createdAt } from "#lib/server/code/startingChat.ts";
 import { ownerFilterValue } from "#lib/server/identity/personKey.ts";
 import type { ReviewAnswerer } from "#lib/types/AgentReview.ts";
-import type { RelayOp } from "#lib/types/CodeRelay.ts";
 import type { Session } from "#lib/types/machineProtocol.ts";
 import { looser, wordOf, type Word } from "./facts";
 
 export type RelayRoute = "run" | "review" | "card";
 
-/**
- * The one exception to the rows: on Auto, a message to a session on Allow is the user's to approve,
- * because it borrows more power than the sender has. Delete this and its use to drop it.
- */
-export function borrowsPower(op: RelayOp, step: Word, targetWord: string | undefined): boolean {
-	return step === "auto" && op === "send" && targetWord === "allow";
-}
-
 /** What a call from a session on `step` gets. `row` is the user's own agents row. */
-export function routeFor(input: {
-	step: Word | null;
-	row: ReviewAnswerer | null;
-	op: RelayOp;
-	targetWord: string | undefined;
-}): RelayRoute {
-	const { step, row, op, targetWord } = input;
+export function routeFor(input: { step: Word | null; row: ReviewAnswerer | null }): RelayRoute {
+	const { step, row } = input;
 	if (step === "allow") return "run";
-	if (step !== "auto" || borrowsPower(op, step, targetWord)) return "card";
+	if (step !== "auto") return "card";
 	if (row === "run") return "run";
 	return row === "reviewer" ? "review" : "card";
 }
@@ -115,14 +101,12 @@ export async function callerStep(
 export async function relayRoute(
 	userId: ObjectId,
 	deviceId: string,
-	sessionId: string,
-	op: RelayOp,
-	targetWord: string | undefined
+	sessionId: string
 ): Promise<RelayRoute> {
 	try {
 		const step = await callerStep(userId, deviceId, sessionId);
 		const row = step === "auto" ? (await getUserReviewSettings(userId)).perClass.agents : null;
-		return routeFor({ step, row, op, targetWord });
+		return routeFor({ step, row });
 	} catch (err) {
 		logger.warn({ err: String(err), deviceId }, "relay: could not decide, asking the user");
 		return "card";

@@ -273,7 +273,7 @@ test.describe("relayed coordination across computers", () => {
 		expect((await answerCard(page, a.deviceId, first, "reject")).status).toBe(200);
 		await expect.poll(async () => (await pending(page, a.deviceId)).length).toBe(0);
 
-		// Auto: the user's agents row lets it run (the default), and the target is not on Allow.
+		// Auto: the user's agents row lets it run (the default).
 		expect(
 			(
 				await api(

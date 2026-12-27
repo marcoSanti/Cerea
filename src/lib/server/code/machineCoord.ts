@@ -383,13 +383,7 @@ async function opResolve(ctx: Ctx) {
 	if (
 		cap &&
 		(!bothSettleByRule(ctx.deviceId, args.computerId) ||
-			(await relayRoute(
-				ctx.userId,
-				ctx.deviceId,
-				ctx.frame.sessionId,
-				args.op,
-				target.session?.word
-			)) === "card")
+			(await relayRoute(ctx.userId, ctx.deviceId, ctx.frame.sessionId)) === "card")
 	) {
 		throw new CallError("limit", cap);
 	}

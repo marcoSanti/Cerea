@@ -178,7 +178,7 @@ export async function recordRelayAsk(
 			);
 		}
 		const route = bothSettleByRule(deviceId, m.computerId)
-			? await relayRoute(userId, deviceId, callerSessionId, m.op, facts.target.word)
+			? await relayRoute(userId, deviceId, callerSessionId)
 			: "card";
 		if (route === "card") {
 			const cap = await askCapReason(userId, deviceId);
@@ -335,13 +335,7 @@ async function settleAsk(
 	/** Read again right before an answer goes out: the step, the row or a computer may have changed. */
 	const stillSo = async () =>
 		bothSettleByRule(deviceId, computerId) &&
-		(await relayRoute(
-			userId,
-			deviceId,
-			request.sessionId,
-			ticket.facts.op,
-			ticket.facts.target.word
-		)) === route;
+		(await relayRoute(userId, deviceId, request.sessionId)) === route;
 	if (route === "run") {
 		if (!(await stillSo())) return toUser();
 		const settled = await answerAsk(userId, deviceId, ticket, "rule", () => {

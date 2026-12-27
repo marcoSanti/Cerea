@@ -329,8 +329,7 @@ through Cerea. The wire contract is `agent/PROTOCOL.md` section 11; this is the 
   `machineCoord.spec.ts`, `relayTickets.spec.ts` and `relayRules.spec.ts`.
 - **Who answers** is `relay/policy.ts`, from Cerea's own `codeAudit` rows and the user's `perClass.agents`
   row, never the computer's report: a step with no record that the user chose it is a card. A scheduled run
-  writes that record only for a step a person saved (`Schedule.permissionWrittenBy`). The one exception on
-  top of the row, a send from Auto to a session on Allow, is `borrowsPower`. The reviewer is shown the call
+  writes that record only for a step a person saved (`Schedule.permissionWrittenBy`). The reviewer is shown the call
   from the ticket's record (`review/frame.ts`, `RelayFields`), and both computers need `relayedByRule`.
 - **The card is Cerea's record.** `withReviewNote` (the one place every card, inbox row and re-sent ask passes
   through) replaces a relay ask's title and metadata with `relayRequest`'s; a relay ask with no record draws as
