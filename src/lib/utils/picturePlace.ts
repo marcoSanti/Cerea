@@ -1,13 +1,21 @@
 /**
  * Where a pasted or dropped picture goes. It arrives only once it is stored, and by then the user may
  * have selected a word, everything or a formula, which must not be replaced: the place is taken at
- * the moment of pasting and mapped through every change since.
+ * the moment of pasting and mapped through every change since. What was selected at a paste makes way
+ * only when a picture really arrives: until then the document keeps it.
  */
 import { editorViewCtx } from "@milkdown/kit/core";
 import type { Editor } from "@milkdown/kit/core";
 import type { Node as ProseNode, NodeType } from "@milkdown/kit/prose/model";
 import { GapCursor } from "@milkdown/kit/prose/gapcursor";
-import { NodeSelection, Plugin, PluginKey, TextSelection } from "@milkdown/kit/prose/state";
+import {
+	AllSelection,
+	NodeSelection,
+	Plugin,
+	PluginKey,
+	Selection,
+	TextSelection,
+} from "@milkdown/kit/prose/state";
 import type { Transaction } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 
@@ -19,10 +27,36 @@ interface Mark {
 	 * otherwise stays where the user took it.
 	 */
 	untouched: boolean;
+	/** What the first picture to arrive replaces: the text selected at the paste. */
+	replace?: Range;
+}
+
+interface Range {
+	from: number;
+	to: number;
 }
 
 type Marks = ReadonlyMap<object, Mark>;
 const key = new PluginKey<Marks>("cereaPicturePlace");
+
+/**
+ * `range` after `tr`, or nothing once the user has edited inside it or selected in it again: what is
+ * there then stays, and the picture only goes in beside it.
+ */
+function keptRange(range: Range, tr: Transaction, selection?: Selection): Range | undefined {
+	let { from, to } = range;
+	for (const map of tr.mapping.maps) {
+		let inside = false;
+		map.forEach((start, end) => {
+			if (start < to && end > from) inside = true;
+		});
+		if (inside) return undefined;
+		from = map.map(from, 1);
+		to = map.map(to, -1);
+	}
+	if (selection && selection.from < to && selection.to > from) return undefined;
+	return from < to ? { from, to } : undefined;
+}
 
 export const picturePlaces = () =>
 	new Plugin<Marks>({
@@ -30,22 +64,27 @@ export const picturePlaces = () =>
 		state: {
 			init: () => new Map(),
 			apply(tr, marks, before, state) {
-				const set = tr.getMeta(key) as [object, Mark | undefined][] | undefined;
+				const set = tr.getMeta(key) as [object, Partial<Mark> | undefined][] | undefined;
 				// What plugins add to a change of their own accord is not the user's.
 				const touched =
 					!tr.getMeta("appendedTransaction") &&
 					(tr.docChanged || !state.selection.eq(before.selection));
 				if (!set && ((!tr.docChanged && !touched) || !marks.size)) return marks;
 				const next = new Map<object, Mark>();
+				// Only a selection the user made counts, not one these places set themselves.
+				const selected = !set && !state.selection.eq(before.selection);
 				// Text typed where the picture was pasted comes after it.
 				for (const [id, mark] of marks) {
 					next.set(id, {
 						at: tr.mapping.map(mark.at, -1),
 						untouched: mark.untouched && !touched,
+						replace:
+							mark.replace && keptRange(mark.replace, tr, selected ? state.selection : undefined),
 					});
 				}
 				for (const [id, mark] of set ?? []) {
-					if (mark) next.set(id, mark);
+					// A change names only what it changes; a new place names everything.
+					if (mark) next.set(id, { ...next.get(id), ...mark } as Mark);
 					else next.delete(id);
 				}
 				return next;
@@ -78,7 +117,8 @@ function insert(tr: Transaction, at: number, node: ProseNode, caretInside: boole
 			tr.replaceWith($pos.before(), $pos.after(), node);
 			return $pos.before();
 		}
-		if ($pos.parentOffset === 0 && size && fits(depth, index)) pos = $pos.before();
+		// Also before a line the user emptied and is still on.
+		if ($pos.parentOffset === 0 && (size || caretInside) && fits(depth, index)) pos = $pos.before();
 		else if (
 			$pos.parentOffset > 0 &&
 			$pos.parentOffset < size &&
@@ -97,16 +137,16 @@ function insert(tr: Transaction, at: number, node: ProseNode, caretInside: boole
 }
 
 /**
- * The cursor goes on behind the picture: into the text there, or on a new line at the document's end.
- * Elsewhere an empty line would be written as `<br />`, so the cursor stands between the blocks, and
- * typing makes the line.
+ * The cursor goes on behind the picture: into the paragraph there, or on a new line at the document's
+ * end. Elsewhere (before a heading or a code block, which typing must not join) an empty line would be
+ * written as `<br />`, so the cursor stands between the blocks, and typing makes the line.
  */
 function cursorBehind(tr: Transaction, after: number) {
 	const next = tr.doc.nodeAt(after);
 	const paragraph = tr.doc.type.schema.nodes.paragraph;
 	if (!next && after === tr.doc.content.size) tr.insert(after, paragraph.create());
 	tr.setSelection(
-		tr.doc.nodeAt(after)?.isTextblock
+		tr.doc.nodeAt(after)?.type === paragraph
 			? TextSelection.create(tr.doc, after + 1)
 			: new GapCursor(tr.doc.resolve(after))
 	);
@@ -116,28 +156,37 @@ const FORMULA = ".milkdown-latex-inline-edit";
 
 /**
  * A formula inside a sentence is open: any change to the document draws its editor anew from the
- * document, so what was typed in it goes in with the picture, and the new editor gets the keys.
+ * document, so what was typed in it goes in with the picture, and the new editor gets the keys. If
+ * the formula closes instead, the text gets them.
  */
 function keepFormula(view: EditorView, tr: Transaction): (() => void) | undefined {
+	const root = view.dom.closest(".milkdown") ?? view.dom.parentElement ?? view.dom;
 	const box = document.activeElement?.closest(FORMULA);
 	const selection = view.state.selection;
 	const typed = box?.querySelector(".ProseMirror")?.textContent;
-	if (!box || typed == null || !(selection instanceof NodeSelection)) return undefined;
-	if (selection.node.type.name !== "math_inline") return undefined;
+	if (!box || !root.contains(box) || typed == null) return undefined;
+	if (!(selection instanceof NodeSelection) || selection.node.type.name !== "math_inline") {
+		return undefined;
+	}
 	if (typed !== selection.node.attrs.value)
 		tr.setNodeAttribute(tr.mapping.map(selection.from), "value", typed);
 	const old = box.querySelector(".ProseMirror");
 	const focusNew = (tries: number) => {
-		const field = document.querySelector<HTMLElement>(`${FORMULA} .ProseMirror`);
+		const field = root.querySelector<HTMLElement>(`${FORMULA} .ProseMirror`);
 		if (!field || field === old) {
 			if (tries) setTimeout(() => focusNew(tries - 1), 10);
+			else if (document.activeElement === document.body) view.focus();
 			return;
 		}
 		field.focus();
 		window.getSelection()?.selectAllChildren(field);
 		window.getSelection()?.collapseToEnd();
 	};
-	return () => focusNew(20);
+	return () => {
+		const now = view.state.selection;
+		if (now instanceof NodeSelection && now.node.type.name === "math_inline") focusNew(20);
+		else view.focus();
+	};
 }
 
 export interface Place {
@@ -146,8 +195,9 @@ export interface Place {
 }
 
 /**
- * Takes the place of a paste, at once: what is selected in the text goes now, as with any paste (a
- * selected picture or formula stays). A drop goes where it was let go and takes nothing.
+ * Takes the place of a paste, at once. Text that is selected stays until a picture arrives, and only
+ * then makes way (a selected picture, formula or table cells stay); the caret goes to its end
+ * meanwhile. A drop goes where it was let go and takes nothing.
  */
 export function takePlace(editor: Editor, drop?: DragEvent): Place {
 	const id = {};
@@ -157,11 +207,22 @@ export function takePlace(editor: Editor, drop?: DragEvent): Place {
 		const selection = view.state.selection;
 		// A selection in the text is not what a paste into a caption or a formula is about.
 		const inText = view.hasFocus() || !!document.activeElement?.closest(".cm-editor");
-		if (!drop && inText && view.editable && !(selection instanceof NodeSelection))
-			tr.deleteSelection();
+		const replaces =
+			!drop &&
+			inText &&
+			!selection.empty &&
+			(selection instanceof TextSelection || selection instanceof AllSelection);
+		if (replaces) {
+			const end = Selection.findFrom(selection.$to, -1, true);
+			if (end) tr.setSelection(end);
+		}
 		const dropped = drop && view.posAtCoords({ left: drop.clientX, top: drop.clientY })?.pos;
-		const at = dropped ?? tr.selection.to;
-		view.dispatch(tr.setMeta(key, [[id, { at, untouched: true }]]));
+		const mark: Mark = {
+			at: dropped ?? selection.to,
+			untouched: true,
+			replace: replaces ? { from: selection.from, to: selection.to } : undefined,
+		};
+		view.dispatch(tr.setMeta(key, [[id, mark]]));
 	});
 	return {
 		put(view, node) {
@@ -170,17 +231,21 @@ export function takePlace(editor: Editor, drop?: DragEvent): Place {
 			const tr = view.state.tr;
 			const { from, to, empty } = view.state.selection;
 			const untouched = !!mark?.untouched;
-			const caretInside = !untouched && empty && from === mark?.at;
-			const start = insert(tr, mark?.at ?? to, node, caretInside);
+			const replace = mark?.replace;
+			const caretInside = !replace && !untouched && empty && from === mark?.at;
+			if (replace) tr.deleteRange(replace.from, replace.to);
+			const at = replace ? tr.mapping.map(replace.from, -1) : (mark?.at ?? to);
+			const start = insert(tr, at, node, caretInside);
 			const after = start + node.nodeSize;
 			if (untouched) cursorBehind(tr, after);
-			const moved: [object, Mark][] = [[id, { at: after, untouched }]];
-			// A later paste at the very same place comes after this one.
+			const moved: [object, Partial<Mark>][] = [[id, { at: after, untouched, replace: undefined }]];
+			// Pictures of several pastes at the very same place keep the order of the pastes.
 			let later = false;
 			for (const [other, its] of marks ?? []) {
 				if (other === id) later = true;
-				else if (later && its.at === mark?.at)
-					moved.push([other, { at: after, untouched: its.untouched }]);
+				else if (its.at !== mark?.at) continue;
+				else if (later) moved.push([other, { at: after, untouched: its.untouched }]);
+				else if (tr.mapping.map(its.at, -1) > start) moved.push([other, { at: start }]);
 			}
 			const refocus = keepFormula(view, tr);
 			view.dispatch(untouched ? tr.setMeta(key, moved).scrollIntoView() : tr.setMeta(key, moved));

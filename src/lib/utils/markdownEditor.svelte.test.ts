@@ -4,7 +4,7 @@
  * stored pictures are shown through their reference, and the top bar answers a keyboard.
  */
 import { afterEach, describe, expect, it } from "vitest";
-import { userEvent } from "vitest/browser";
+import { cdp, userEvent } from "vitest/browser";
 import { createMarkdownEditor, splitFrontMatter, type EditorLabels } from "./markdownEditor";
 import cases from "./__fixtures__/documentRoundTrip.json";
 import memo from "./__fixtures__/documentMemo.md?raw";
@@ -525,14 +525,235 @@ describe("pictures added by hand", () => {
 		await editor.destroy();
 	});
 
-	it("replaces what was selected when pasting, at once", async () => {
+	/** Selects the last `count` characters of the line that ends in `needle`, with the keyboard. */
+	const selectTail = async (root: HTMLElement, needle: string, count: number) => {
+		await end(root, needle);
+		await userEvent.keyboard(`{Shift>}{ArrowLeft>${count}}{/Shift}`);
+		expect(window.getSelection()?.toString()).toBe(needle.slice(-count));
+	};
+	/** Both pastes' uploads have started; ends them in the order given (0 is the first paste's). */
+	async function arriveInOrder({ pending, editor }: Opened, order: number[]) {
+		await expect.poll(() => pending.length).toBe(order.length);
+		for (const i of order) {
+			pending[i].resolve(ref(i + 1));
+			await expect.poll(() => editor.getMarkdown()).toContain(ref(i + 1));
+		}
+		return editor.getMarkdown();
+	}
+	const caret = () => window.getSelection();
+
+	it("replaces what was selected only when the picture arrives", async () => {
+		const opened = await editorWith("Take this word\n");
+		const { root, editor, pending } = opened;
+		await selectTail(root, "Take this word", 5);
+		paste();
+		await expect.poll(() => pending.length).toBe(1);
+		// Still all there for whoever reads the document now, with the caret behind the selection.
+		expect(editor.getMarkdown()).toBe("Take this word\n");
+		expect(caret()?.isCollapsed).toBe(true);
+		expect(await arrive(opened)).toMatch(/^Take this ?\n\n!\[1\]\([^)]*\)\n$/);
+		await editor.destroy();
+	});
+
+	it("keeps the selected words when the upload fails", async () => {
+		const opened = await editorWith("Take this word\n");
+		const { root, editor, pending, problems } = opened;
+		await selectTail(root, "Take this word", 5);
+		paste();
+		await expect.poll(() => pending.length).toBe(1);
+		pending[0].reject(new Error("offline"));
+		await expect.poll(() => problems).toEqual(["failed"]);
+		expect(editor.getMarkdown()).toBe("Take this word\n");
+		await editor.destroy();
+	});
+
+	it("keeps everything selected when the upload fails, and replaces it when it works", async () => {
+		const text = "# Title\n\nFirst line.\n\n- one\n- two\n";
+		for (const works of [false, true]) {
+			const opened = await editorWith(text);
+			const { pm, editor, pending, problems } = opened;
+			await userEvent.click(pm);
+			await userEvent.keyboard("{Control>}a{/Control}");
+			paste();
+			await expect.poll(() => pending.length).toBe(1);
+			expect(editor.getMarkdown()).toBe(text);
+			if (works) {
+				expect(await arrive(opened)).toBe(`${image(1)}\n`);
+			} else {
+				pending[0].reject(new Error("offline"));
+				await expect.poll(() => problems).toEqual(["failed"]);
+				expect(editor.getMarkdown()).toBe(text);
+			}
+			await editor.destroy();
+		}
+	});
+
+	it("replaces the selection with the first picture that arrives, after one that failed", async () => {
+		const opened = await editorWith("Take this word\n");
+		const { root, editor, pending } = opened;
+		await selectTail(root, "Take this word", 5);
+		paste(2);
+		await expect.poll(() => pending.length).toBe(1);
+		pending[0].reject(new Error("offline"));
+		await expect.poll(() => pending.length).toBe(2);
+		pending[1].resolve(ref(2));
+		await expect.poll(() => editor.getMarkdown()).toContain(ref(2));
+		expect(editor.getMarkdown()).not.toContain("word");
+		await editor.destroy();
+	});
+
+	it("replaces the selection and keeps what was typed after it meanwhile", async () => {
 		const opened = await editorWith("Take this word\n");
 		const { root, editor } = opened;
-		await end(root, "Take this word");
-		await userEvent.keyboard("{Shift>}{ArrowLeft>5}{/Shift}");
+		await selectTail(root, "Take this word", 5);
 		paste();
-		expect(editor.getMarkdown()).toMatch(/^Take this ?\n$/);
-		expect(await arrive(opened)).toMatch(/^Take this ?\n\n!\[1\]\([^)]*\)\n$/);
+		await userEvent.keyboard(" now");
+		const after = await arrive(opened);
+		expect(after).not.toContain("word");
+		expect(after).toMatch(/^Take this ?\n\n!\[1\]\([^)]*\)\n\n(&#x20;| )?now\n$/);
+		await editor.destroy();
+	});
+
+	it("deletes nothing once the user has typed inside what was selected", async () => {
+		const opened = await editorWith("Take this word\n");
+		const { root, editor } = opened;
+		await selectTail(root, "Take this word", 5);
+		paste();
+		await userEvent.keyboard("{ArrowLeft}{ArrowLeft}XY");
+		expect(await arrive(opened)).toContain("Take this woXYrd");
+		await editor.destroy();
+	});
+
+	it("deletes nothing once the user has selected again inside what was selected", async () => {
+		const opened = await editorWith("Take this word\n");
+		const { root, editor } = opened;
+		await selectTail(root, "Take this word", 9);
+		paste();
+		await userEvent.keyboard("{Shift>}{ArrowLeft>2}{/Shift}");
+		expect(await arrive(opened)).toBe(`Take this word\n\n${image(1)}\n`);
+		await editor.destroy();
+	});
+
+	for (const [where, markdown, move, expected] of [
+		["the start", "Text.\n", "{ArrowLeft>5}", (a: string, b: string) => `${a}\n\n${b}\n\nText.\n`],
+		["the end", "Text.\n", "{End}", (a: string, b: string) => `Text.\n\n${a}\n\n${b}\n`],
+		[
+			"the middle",
+			"Text.\n",
+			"{ArrowLeft>3}",
+			(a: string, b: string) => `Te\n\n${a}\n\n${b}\n\nxt.\n`,
+		],
+	] as const) {
+		for (const order of [
+			[0, 1],
+			[1, 0],
+		]) {
+			it(`keeps two pastes at ${where} of a paragraph in order (upload ${order[0] + 1} ends first)`, async () => {
+				const opened = await editorWith(markdown);
+				const { root, editor } = opened;
+				await typeAfter(root, "Text.", move);
+				// The editor learns of a moved caret a moment after the key.
+				await new Promise((resolve) => setTimeout(resolve, 50));
+				paste();
+				paste();
+				expect(await arriveInOrder(opened, order)).toBe(
+					expected(`![1](${ref(1)})`, `![1](${ref(2)})`)
+				);
+				await editor.destroy();
+			});
+		}
+	}
+
+	it("waits for an input method to finish its word", async () => {
+		const opened = await editorWith("Text.\n");
+		const { root, editor, pending } = opened;
+		await end(root, "Text.");
+		paste();
+		await expect.poll(() => pending.length).toBe(1);
+		const ime = cdp() as unknown as {
+			send(method: string, params: object): Promise<unknown>;
+		};
+		const compose = (text: string) =>
+			ime.send("Input.imeSetComposition", {
+				text,
+				selectionStart: text.length,
+				selectionEnd: text.length,
+			});
+		await compose("ni");
+		pending[0].resolve(ref(1));
+		await new Promise((resolve) => setTimeout(resolve, 200));
+		expect(editor.getMarkdown()).not.toContain(ref(1));
+		await compose("nih");
+		await ime.send("Input.insertText", { text: "nihao" });
+		await expect.poll(() => editor.getMarkdown()).toContain(ref(1));
+		const after = editor.getMarkdown();
+		expect(after.match(/ni/g)).toHaveLength(1);
+		expect(after).toContain("nihao");
+		await editor.destroy();
+	});
+
+	for (const [what, block] of [
+		["a heading", "## Next\n"],
+		["a code block", "```js\nconst a = 1;\n```\n"],
+	]) {
+		it(`does not type into ${what} behind the picture`, async () => {
+			const opened = await editorWith(`Text.\n\n${block}`);
+			const { root, editor } = opened;
+			// Not `typeAfter`: a code block's editor is in the way of its click on the whole text.
+			await userEvent.click(root.querySelector(".ProseMirror p") as HTMLElement);
+			await userEvent.keyboard("{End}");
+			paste();
+			await arrive(opened);
+			await userEvent.keyboard("x");
+			expect(editor.getMarkdown()).toBe(`Text.\n\n${image(1)}\n\nx\n\n${block}`);
+			await editor.destroy();
+		});
+	}
+
+	it("puts the picture before a line the user emptied meanwhile", async () => {
+		const opened = await editorWith("Above.\n\nab\n\nBelow.\n");
+		const { root, editor } = opened;
+		await end(root, "ab");
+		paste();
+		await userEvent.keyboard("{Backspace}{Backspace}");
+		await arrive(opened);
+		await userEvent.keyboard("x");
+		expect(editor.getMarkdown()).toBe(`Above.\n\n${image(1)}\n\nx\n\nBelow.\n`);
+		await editor.destroy();
+	});
+
+	it("gives the text the keys when a picture closes an open formula", async () => {
+		const opened = await editorWith("Sum $a$ here.\n");
+		const { root, pm, editor } = opened;
+		await userEvent.click(root.querySelector("[data-type=math_inline]") as HTMLElement);
+		const formula = ".milkdown-latex-inline-edit .ProseMirror";
+		await expect.poll(() => root.querySelector(formula)).not.toBeNull();
+		await userEvent.click(root.querySelector(formula) as HTMLElement);
+		paste();
+		await arrive(opened);
+		await expect.poll(() => document.activeElement).toBe(pm);
+		await editor.destroy();
+	});
+
+	it("takes no paste and no drop while read-only", async () => {
+		const opened = await editorWith("Text.\n");
+		const { root, pm, editor, pending } = opened;
+		await end(root, "Text.");
+		editor.setReadonly(true);
+		for (const event of [
+			new ClipboardEvent("paste", {
+				clipboardData: picturesData(1),
+				bubbles: true,
+				cancelable: true,
+			}),
+			new DragEvent("drop", { dataTransfer: picturesData(1), bubbles: true, cancelable: true }),
+		]) {
+			pm.dispatchEvent(event);
+			expect(event.defaultPrevented).toBe(true);
+		}
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		expect(pending).toHaveLength(0);
+		expect(editor.getMarkdown()).toBe("Text.\n");
 		await editor.destroy();
 	});
 

@@ -276,6 +276,9 @@ export async function createMarkdownEditor(
 			} catch {
 				continue;
 			}
+			// A change to the text in the middle of an input method's word writes that word twice.
+			while (!destroyed && builder.editor.action((ctx) => ctx.get(core.editorViewCtx).composing))
+				await new Promise((resolve) => setTimeout(resolve, 50));
 			if (destroyed) return;
 			builder.editor.action((ctx) => {
 				const view = ctx.get(editorViewCtx);
@@ -288,6 +291,8 @@ export async function createMarkdownEditor(
 		}
 		place?.done();
 	};
+	// A read-only document takes no picture (the browser is still kept from opening the file).
+	const editable = () => builder.editor.action((ctx) => ctx.get(core.editorViewCtx).editable);
 	const pictureFiles = (list: FileList | null | undefined) =>
 		[...(list ?? [])].filter((f) => f.type.startsWith("image/"));
 	const onPaste = (event: ClipboardEvent) => {
@@ -295,7 +300,7 @@ export async function createMarkdownEditor(
 		if (!files.length || !hooks.uploadImage) return;
 		event.preventDefault();
 		event.stopPropagation();
-		void insertPictures(files);
+		if (editable()) void insertPictures(files);
 	};
 	const onDragOver = (event: DragEvent) => {
 		if (hooks.uploadImage && event.dataTransfer?.types.includes("Files")) event.preventDefault();
@@ -305,7 +310,7 @@ export async function createMarkdownEditor(
 		if (!files.length || !hooks.uploadImage) return;
 		event.preventDefault();
 		event.stopPropagation();
-		void insertPictures(files, event);
+		if (editable()) void insertPictures(files, event);
 	};
 	const focusEditor = () => (root.querySelector(".ProseMirror") as HTMLElement | null)?.focus();
 	const stopOperable = makeToolbarOperable(root, labels, focusEditor);
