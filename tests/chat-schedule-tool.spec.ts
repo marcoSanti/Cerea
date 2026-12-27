@@ -86,7 +86,8 @@ test("the assistant's schedule asks on Ask and is made at once on Allow", async 
 		finishReason: "stop" as const,
 	});
 	await page.goto(`${E2E_APP_BASE}/tools/schedules`);
-	const row = page.getByTestId("schedule-row").filter({ hasText: "Made at once" });
+	await page.getByRole("link", { name: "Made at once" }).click();
+	const row = page.getByTestId("schedule-details");
 	await row.getByRole("button", { name: "Run now" }).click();
 	await expect(row.getByTestId("planned-check")).toContainText("Checks again", { timeout: 60_000 });
 	await expect(row.getByTestId("planned-check")).toContainText("The report is not sent yet.");

@@ -42,7 +42,8 @@ wins over yours, yours over one on your computer, and of two of a kind the older
 
 ## Using them
 
-Switch each connector on or off with **Use in my chats** in Resources. A connector that is on is
+Each connector is a row in **Resources → Connectors**, with a switch that turns it on or off in your
+chats. Open the row for its address, its tools, **Check** and the sign-in. A connector that is on is
 available in every chat; there is nothing to choose per chat. A connector that needs a sign-in is not
 offered until you have signed in.
 

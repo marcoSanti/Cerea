@@ -114,11 +114,7 @@
 			: undefined
 	);
 	const stateOf = (skill: UserSkill) =>
-		!skill.enabled
-			? { label: m["skills.manager.off"]() }
-			: skill.builtin?.changed
-				? { label: m["skills.manager.changed_here"]() }
-				: null;
+		skill.enabled ? null : { label: m["skills.manager.off"]() };
 
 	const PLACEHOLDER = m["skills.manager.form.placeholder"]();
 
@@ -452,6 +448,7 @@
 								<ItemRow
 									title={skill.name}
 									detail={skill.description}
+									facts={[skill.builtin?.changed && m["skills.manager.changed_here"]()]}
 									state={stateOf(skill)}
 									testid="skill-row"
 									onclick={() => void openDetail(skill.id)}
