@@ -177,7 +177,7 @@ the model's provider** and counts against your quota. To keep one computer's com
 from it, choose **Never auto review requests** in the computer's **⋯** menu.
 
 It never judges actions naming the agent's own configuration, edits to CI configuration or `.git`, a
-repeating agent, calls to your other computers, or, with outside access on Secret rules, anything
+repeating agent, or, with outside access on Secret rules, anything
 seen sending a secret off the computer. All of these come to you, except that what names the agent's
 own configuration may instead be refused, or run where its row is on **Runs**. The temporary folder
 galopin gives the agent does not count as its configuration. An action also comes to you when the
@@ -186,7 +186,8 @@ computer, or when you have turned off background access (sign in again to turn i
 
 When it judges an action that galopin's secret check marked, it is told which key or file was seen,
 never the value on its own. The command itself is sent as written. For a connector or other tool call
-it sees the call's name, not its arguments.
+it sees the call's name, not its arguments. For a call to another of your computers it is sent the whole
+message or prompt, and where it goes.
 
 #### The default policy
 

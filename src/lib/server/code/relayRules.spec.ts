@@ -28,6 +28,11 @@ import {
 import { callerStep, routeFor } from "./relay/policy";
 import { relayViewFor } from "./relay/views";
 import { LIMITS } from "./relay/limits";
+import { primeRelayCards, recordRelayAsk } from "./relay/cards";
+import { settleTicket } from "./relay/tickets";
+import { setSessionMode } from "./panel/sessions";
+import { deleteCodeSession } from "./deleteSession";
+import { MachineLink } from "./machines";
 import { recordSessionCreated } from "./messageOrigins";
 import type { ReviewAnswerer } from "#lib/types/AgentReview.ts";
 import type { PermissionStep, Session } from "#lib/types/machineProtocol.ts";
@@ -463,6 +468,138 @@ describe("a call that needs no card", () => {
 				)
 			).code
 		).toBe("limit");
+	});
+});
+
+describe("what outlives a change or a stop", () => {
+	const step = (id = "ses_caller") => callerStep(world.owner.user._id, world.a.deviceId, id);
+	const later = (ms: number) => new Date(Date.now() + ms);
+	const request = (id: string) => ({
+		id,
+		sessionId: "ses_caller",
+		tool: "session_send",
+		title: "t",
+		patterns: [],
+		always: [],
+		metadata: { relay: true, ...meta() },
+	});
+	/** An ask recorded to be settled, by a Cerea that then stopped. */
+	const abandoned = async (id: string) => {
+		const { settle } = await recordRelayAsk(world.owner.user._id, world.a.deviceId, request(id));
+		expect(settle?.route).toBe("run");
+	};
+
+	it("counts a lower step the computer refused, never a higher one", async () => {
+		await caller("allow", "allow");
+		await choose("ses_caller", "ask", later(5), world.a, { outcome: "refused" });
+		await choose("ses_caller", "allow", later(10), world.a, { outcome: "refused" });
+		expect(await step()).toBe("ask");
+		await carded();
+		expect(replies).toHaveLength(0);
+		await choose("ses_caller", "allow", later(15));
+		expect(await step()).toBe("allow");
+	});
+
+	it("counts Plan chosen as a mode, whatever the computer answers", async () => {
+		await caller("allow", "allow", "ses_unknown_mode");
+		world.a.machine.onOp("session.setMode", async () => {
+			throw new Error("refused");
+		});
+		await expect(
+			setSessionMode(
+				{
+					locals: world.owner.locals,
+					request: new Request("http://x"),
+					getClientAddress: () => "",
+				} as never,
+				new MachineLink(world.a.deviceId),
+				world.a.deviceId,
+				"ses_unknown_mode",
+				"plan"
+			)
+		).rejects.toBeTruthy();
+		expect(await step("ses_unknown_mode")).toBe("plan");
+	});
+
+	it("gives a session deleted in Cerea nothing, should its computer still name it", async () => {
+		await caller("allow", "allow");
+		world.a.machine.onOp("session.delete", async () => ({ confirmed: true }));
+		const device = await collections.codeDevices.findOne({ _id: new ObjectId(world.a.deviceId) });
+		if (!device) throw new Error("no device");
+		await deleteCodeSession(
+			new MachineLink(world.a.deviceId),
+			{ _id: device._id, userId: world.owner.user._id, backends: device.backends },
+			"ses_caller"
+		);
+		await caller("allow");
+		expect(await step()).toBeNull();
+	});
+
+	it("gives a spawned session nothing once its spawner is lowered on the computer", async () => {
+		await caller("ask", "allow", "ses_root");
+		seedSession(world.a, {
+			id: "ses_child",
+			permissionMode: "allow",
+			spawnedBy: { sessionId: "ses_root", title: "t" },
+		});
+		expect(await step("ses_child")).toBeNull();
+	});
+
+	it("refuses a call allowed before the user lowered the session", async () => {
+		await caller("allow", "allow");
+		const id = await settled();
+		await choose("ses_caller", "ask", later(5));
+		expect(errOf(await callSend(id)).message).toContain("permissions changed");
+		expect(world.b.machine.model.coordInbox).toHaveLength(0);
+	});
+
+	it("never settles an ask that became the user's card", async () => {
+		await caller("allow", "ask");
+		const id = await carded();
+		const ticket = await ticketOf(id);
+		if (!ticket) throw new Error("no ticket");
+		expect(await settleTicket(world.owner.user._id, ticket, "reviewer")).toBeNull();
+		await answerable(id);
+	});
+
+	it("makes an ask Cerea stopped on a counted card, when it is sent again", async () => {
+		await caller("allow", "allow");
+		await abandoned("gp_again");
+		await raiseRelayAsk(world.a, "ses_caller", meta(), { id: "gp_again" });
+		await vi.waitFor(async () => expect((await ticketOf("gp_again"))?.settling).toBeUndefined());
+		await vi.waitFor(() => expect(isAskHeld("gp_again")).toBe(false));
+		expect(await asksCounted()).toBe(1);
+		expect(replies).toHaveLength(0);
+		await answerable("gp_again");
+	});
+
+	it("makes an ask Cerea stopped on a counted card, when it is only listed", async () => {
+		await caller("allow", "allow");
+		await abandoned("gp_listed");
+		await primeRelayCards(world.a.deviceId, [request("gp_listed")]);
+		expect(relayViewFor(request("gp_listed"))).toMatchObject({ approvable: true });
+		expect(await asksCounted()).toBe(1);
+		// Stopped after the approval: nothing is left for the user to approve.
+		await abandoned("gp_minted");
+		const ticket = await ticketOf("gp_minted");
+		if (!ticket) throw new Error("no ticket");
+		expect(await settleTicket(world.owner.user._id, ticket, "rule")).not.toBeNull();
+		await primeRelayCards(world.a.deviceId, [request("gp_minted")]);
+		expect(relayViewFor(request("gp_minted"))).toMatchObject({ approvable: false });
+	});
+
+	it("settles only so many asks of one computer a minute; the next is a card", async () => {
+		await caller("allow", "allow");
+		await collections.codeRelayEvents.insertMany(
+			Array.from({ length: LIMITS.settledPerComputerPerMinute }, () => ({
+				_id: new ObjectId(),
+				kind: "settle" as const,
+				userId: world.owner.user._id,
+				deviceId: world.a.deviceId,
+				at: new Date(),
+			}))
+		);
+		await answerable(await carded());
 	});
 });
 

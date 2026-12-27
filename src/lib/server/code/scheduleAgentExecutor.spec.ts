@@ -324,6 +324,17 @@ describe("a new session each run", () => {
 		);
 		await runNow(person.user._id, id);
 		expect(await rows()).toEqual([{ mode: "ask", outcome: "sent" }]);
+
+		// Not once an agent has rewritten the prompt, though the step is still the user's.
+		await collections.codeAudit.deleteMany({});
+		await updateSchedule(
+			person.user._id,
+			id,
+			{ prompt: "do something else" },
+			{ promptWrittenBy: "agent" }
+		);
+		await runNow(person.user._id, id);
+		expect(await rows()).toEqual([]);
 	});
 
 	it("applies Deny and Ask as chosen, and leaves a new session's Ask alone", async () => {

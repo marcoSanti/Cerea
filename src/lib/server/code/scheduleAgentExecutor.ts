@@ -332,8 +332,8 @@ registerExecutor({
 			return { ...failedFrom(err, "setting the permission mode"), result };
 		}
 		// Cerea's evidence that the user put this session on this step (`code/relay/policy.ts`). Not
-		// for a step an agent wrote into the schedule: that is the computer's word, not the user's.
-		if (schedule.permissionWrittenBy === "person") {
+		// for a step or a prompt someone else wrote into the schedule: the user did not choose that run.
+		if (schedule.permissionWrittenBy === "person" && promptIsPersons(schedule)) {
 			await recordCodeAuditRow(userId, {
 				action: "permission.mode",
 				deviceId: target.deviceId,

@@ -7,6 +7,7 @@
  * executor for its kind (`executors.ts`) and stores what comes back.
  */
 
+import { isDeepStrictEqual } from "node:util";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
 import { claimScheduleSlot, releaseScheduleSlot } from "./slots";
@@ -292,9 +293,8 @@ async function updateOnce(
 		);
 		set.consecutiveFailures = 0;
 		// Who chose the step a run sets (`code/relay/policy.ts` counts only the user's): the user
-		// saving the target chose it, anyone else only when they changed it.
-		const word = (t: unknown) => (t as { permissionMode?: unknown } | undefined)?.permissionMode;
-		if (options.promptWrittenBy === "person" || word(set.target) !== word(existing.target)) {
+		// saving the target chose it; anyone else who changes anything in the target takes it over.
+		if (options.promptWrittenBy === "person" || !isDeepStrictEqual(set.target, existing.target)) {
 			if (options.promptWrittenBy) set.permissionWrittenBy = options.promptWrittenBy;
 			else unset.permissionWrittenBy = "";
 		}

@@ -6,8 +6,8 @@
  * put that session on the step, and takes the stricter of the two. The record is the /code audit
  * trail, which every place Cerea sets a step for the user writes: the composer and the API
  * (`permission.mode`, outcome `sent`), the chat's `agent_start` (outcome `ok`) and a scheduled run
- * whose step a person chose. A row that is missing (it expires after 90 days, or its write failed)
- * only means a card, so a best-effort trail is safe to lean on here.
+ * whose step a person chose. No row at all (they expire after 90 days) means a card. A stricter step the
+ * computer refused still counts: the user chose it, and the computer must not keep the looser one.
  */
 import { ObjectId } from "mongodb";
 import { getUserReviewSettings } from "#lib/server/agentReview.ts";
@@ -36,8 +36,12 @@ const CLOCK_SKEW_MS = 60_000;
 
 const WORDS: Record<string, Word> = { deny: "plan", ask: "ask", auto: "auto", allow: "allow" };
 
+/** Newest rows read for one session; more refusals than this in a row read as no record. */
+const MAX_ROWS = 50;
+
 /**
- * The step the newest audit row says the user put this session on, or null. Rows from before the
+ * The step the audit rows say the user put this session on, or null: the newest one the computer took,
+ * or a stricter one it refused since. Null too for a session deleted in Cerea. Rows from before the
  * session existed are an earlier session's under the same id (goose reuses ids): the computer's
  * creation time bounds them, and so does Cerea's own creation record where it has one.
  */
@@ -50,20 +54,32 @@ async function recordedStep(
 	const born = Date.parse(session.createdAt);
 	if (!Number.isFinite(born)) return null;
 	const made = await createdAt(owner, deviceId, session.id);
-	const row = await collections.codeAudit.findOne(
+	const rows = collections.codeAudit.find(
 		{
 			userId: owner,
 			deviceId: new ObjectId(deviceId),
 			sessionId: session.id,
 			$or: [
-				{ action: "permission.mode", outcome: "sent" },
+				{ action: "permission.mode", outcome: { $in: ["sent", "refused"] } },
 				{ action: "agent.start", outcome: "ok" },
+				{ action: "session.delete" },
 			],
 			at: { $gte: new Date(Math.max(born - CLOCK_SKEW_MS, made?.getTime() ?? 0)) },
 		},
-		{ sort: { at: -1, _id: -1 }, projection: { mode: 1 } }
+		{
+			sort: { at: -1, _id: -1 },
+			limit: MAX_ROWS,
+			projection: { action: 1, outcome: 1, mode: 1 },
+		}
 	);
-	return (row?.mode && WORDS[row.mode]) || null;
+	let refused: Word | null = null;
+	for await (const row of rows) {
+		const word = row.mode ? WORDS[row.mode] : undefined;
+		if (row.action === "session.delete" || !word) return null;
+		if (row.outcome !== "refused") return refused && looser(word, refused) ? refused : word;
+		if (!refused || looser(refused, word)) refused = word;
+	}
+	return null;
 }
 
 /** How many `spawnedBy` links are followed to the session whose step a spawned one was given. */
@@ -91,6 +107,7 @@ export async function callerStep(
 		const spawner = session.spawnedBy;
 		if (!spawner || spawner.computerId) break;
 		({ session } = await link.sessionGet({ sessionId: spawner.sessionId }));
+		if (wordOf(session) !== "allow") return null;
 		const record = await recordedStep(userId, deviceId, session);
 		if (record) return record === "allow" ? "allow" : null;
 	}

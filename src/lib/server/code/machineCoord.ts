@@ -483,6 +483,18 @@ async function opRelay(ctx: Ctx, op: RelayOp, note: (f: AuditFacts) => void) {
 	if (!hasOwnerKey(await ownerKeysFor(ctx.userId), ticket.userId) || ticket.hash !== hash) {
 		throw new TicketMismatch("forbidden", NO_TICKET + " What was approved is not what was sent.");
 	}
+	// Settled without the user: what allowed it must still, now.
+	if (ticket.settledBy) {
+		const route = bothSettleByRule(ctx.deviceId, computerId)
+			? await relayRoute(ctx.userId, ctx.deviceId, callerSessionId)
+			: "card";
+		if (route !== "run" && !(route === "review" && ticket.settledBy === "reviewer")) {
+			throw new CallError(
+				"forbidden",
+				"This session's permissions changed after this was allowed. Ask again."
+			);
+		}
+	}
 	// 8. The target as it is now: top-level, and not looser than the card showed.
 	const target = await targetFacts(ctx.userId, { op, computerId, ...named });
 	if (target.session) {
@@ -490,7 +502,7 @@ async function opRelay(ctx: Ctx, op: RelayOp, note: (f: AuditFacts) => void) {
 		if (approved && looser(target.session.word, approved)) {
 			throw new CallError(
 				"forbidden",
-				`That session's permissions were loosened after the user approved this (it was on ${approved}, it is now on ${target.session.word}). Ask again.`
+				`That session's permissions were loosened after this was approved (it was on ${approved}, it is now on ${target.session.word}). Ask again.`
 			);
 		}
 	}

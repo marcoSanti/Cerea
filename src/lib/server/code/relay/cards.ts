@@ -16,7 +16,7 @@ import type { CodeRelayTicket, RelayCardFacts, RelayCardView } from "#lib/types/
 import { callerFacts, cardFacts, targetFacts } from "./facts";
 import { isRelayAsk, notes, setView, viewKey, viewOf, views } from "./views";
 import { ticketHash } from "./hash";
-import { askCapReason, noteAsk, serializedFor } from "./limits";
+import { askCapReason, noteAsk, serializedFor, takeSettle } from "./limits";
 import {
 	findTicket,
 	recordTicket,
@@ -29,6 +29,7 @@ import { bothSettleByRule, relayRoute, type RelayRoute } from "./policy";
 import { relayedCoordinationOn } from "./switch";
 import { codeRelayedCoordinationEnabled } from "#lib/server/codeEnabled.ts";
 import { collections } from "#lib/server/database.ts";
+import { userIdOfOwner } from "#lib/server/identity/personKey.ts";
 
 /**
  * A relay ask, from arrival to card or no card (ADR 0121 sections 4 and 5). What a person reads
@@ -139,11 +140,39 @@ export async function recordRelayAsk(
 		hop: m.hop,
 		callerSessionId,
 	});
-	return serializedFor(`owner:${userId.toHexString()}`, async () => {
-		// The switches, at ask time: a card that could only fail is not offered.
+	const switchedOn = async () => {
 		if (!codeRelayedCoordinationEnabled() || !(await relayedCoordinationOn(userId))) {
 			throw new RelayAskRefused("Relayed coordination is switched off in your Cerea settings.");
 		}
+	};
+	// The switches, at ask time: a card that could only fail is not offered.
+	await switchedOn();
+	// What is read from the computers is read before the owner's queue, so a slow one holds up no
+	// other computer's asks.
+	let fresh: { facts: RelayCardFacts; route: RelayRoute } | undefined;
+	if (!(await findTicket(deviceId, request.id))) {
+		try {
+			const caller = await callerFacts(userId, deviceId, callerSessionId);
+			const target = await targetFacts(userId, {
+				op: m.op,
+				computerId: m.computerId,
+				sessionId: m.sessionId,
+				workspaceId: m.workspaceId,
+			});
+			fresh = {
+				facts: cardFacts(m.op, caller, caller.sessionTitle, target, covered),
+				route: bothSettleByRule(deviceId, m.computerId)
+					? await relayRoute(userId, deviceId, callerSessionId)
+					: "card",
+			};
+		} catch (err) {
+			throw new RelayAskRefused(
+				err instanceof CallError ? err.message : "Cerea could not check this request just now."
+			);
+		}
+	}
+	return serializedFor(`owner:${userId.toHexString()}`, async () => {
+		await switchedOn();
 		// The same card id again (a re-sent ask, or another session's): the record that exists is the
 		// one the owner may have read. Identical (hash and caller session): nothing changes. Different:
 		// the ticket is tombstoned (never deleted, never re-armed) and the card cannot be approved, so a
@@ -155,6 +184,10 @@ export async function recordRelayAsk(
 				existing.hash === hash &&
 				existing.callerSessionId === callerSessionId
 			) {
+				// Cerea stopped while settling it: it is the user's now.
+				if (existing.state === "asked" && existing.settling) {
+					return { view: await toCard(userId, deviceId, existing) };
+				}
 				return { view: viewOf(existing.facts, existing.hash) };
 			}
 			// Never delete and never re-arm: a tombstone stays, so this id can not be approved again
@@ -162,24 +195,10 @@ export async function recordRelayAsk(
 			if (existing.state !== "spoiled") await spoilTicket(deviceId, request.id);
 			throw new RelayAskRefused("This request changed after it was asked. Ask again.");
 		}
-		let facts: RelayCardFacts;
-		try {
-			const caller = await callerFacts(userId, deviceId, callerSessionId);
-			const target = await targetFacts(userId, {
-				op: m.op,
-				computerId: m.computerId,
-				sessionId: m.sessionId,
-				workspaceId: m.workspaceId,
-			});
-			facts = cardFacts(m.op, caller, caller.sessionTitle, target, covered);
-		} catch (err) {
-			throw new RelayAskRefused(
-				err instanceof CallError ? err.message : "Cerea could not check this request just now."
-			);
-		}
-		const route = bothSettleByRule(deviceId, m.computerId)
-			? await relayRoute(userId, deviceId, callerSessionId)
-			: "card";
+		if (!fresh) throw new RelayAskRefused("This request can no longer be approved. Ask again.");
+		const { facts } = fresh;
+		const route =
+			fresh.route !== "card" && (await takeSettle(userId, deviceId)) ? fresh.route : "card";
 		if (route === "card") {
 			const cap = await askCapReason(userId, deviceId);
 			if (cap) throw new RelayAskRefused(cap);
@@ -198,6 +217,26 @@ export async function recordRelayAsk(
 	});
 }
 
+/** Make an ask Cerea was to settle the user's card, with the card caps. In the owner's queue. */
+async function toCard(
+	userId: ObjectId,
+	deviceId: string,
+	ticket: CodeRelayTicket
+): Promise<RelayCardView> {
+	const cap = await askCapReason(userId, deviceId);
+	if (cap) {
+		await spoilTicket(deviceId, ticket.requestId);
+		return { approvable: false, reason: cap };
+	}
+	await collections.codeRelayTickets.updateOne({ _id: ticket._id }, { $unset: { settling: "" } });
+	await noteAsk(userId, deviceId);
+	return viewOf(ticket.facts, ticket.hash);
+}
+
+/** The asks this process is settling now, by computer and request id. */
+const inProgress = new Set<string>();
+const progressKey = (deviceId: string, requestId: string) => `${deviceId}:${requestId}`;
+
 /**
  * Load the records of relay asks this process has no view for (a restart, an ask seen first by a
  * snapshot), so a card or an inbox row renders from the record, not as "cannot be approved".
@@ -213,6 +252,17 @@ export async function primeRelayCards(
 		if (views.has(viewKey(request)) || notes.has(viewKey(request))) continue;
 		const ticket = await findTicket(deviceId, request.id);
 		if (!ticket || ticket.callerSessionId !== (request.sessionId ?? ticket.callerSessionId)) {
+			continue;
+		}
+		if (ticket.settling && !inProgress.has(progressKey(deviceId, request.id))) {
+			// Cerea stopped while settling it. Still asked: the user's card now. Approved: the answer
+			// may not have arrived, and the ticket it left is spent or about to lapse.
+			const userId = await userIdOfOwner(ticket.userId);
+			const view = userId && (await asCard(userId, deviceId, request.id));
+			setView(
+				request,
+				view || { approvable: false, reason: "This request can no longer be approved. Ask again." }
+			);
 			continue;
 		}
 		setView(
@@ -307,14 +357,9 @@ function asCard(
 			return { approvable: false, reason: "This request can no longer be approved. Ask again." };
 		}
 		if (ticket.state !== "asked") return null;
-		const cap = await askCapReason(userId, deviceId);
-		if (cap) {
-			await spoilTicket(deviceId, requestId);
-			return { approvable: false, reason: cap };
-		}
-		await collections.codeRelayTickets.updateOne({ _id: ticket._id }, { $unset: { settling: "" } });
-		await noteAsk(userId, deviceId);
-		return viewOf(ticket.facts, ticket.hash);
+		// Another reader of the same ask made it a card first.
+		if (!ticket.settling) return viewOf(ticket.facts, ticket.hash);
+		return toCard(userId, deviceId, ticket);
 	});
 }
 
@@ -383,6 +428,10 @@ export function observeRelayAsk(
 	const event = envelope.event;
 	if (event.kind !== "permission.asked") return;
 	const request = event.request;
+	const progress = progressKey(deviceId, request.id);
+	// Sent again while it is being recorded or settled: the first one goes on.
+	if (inProgress.has(progress)) return;
+	inProgress.add(progress);
 	holdAsk(request.id, [request.sessionId, envelope.sessionId, envelope.rootSessionId]);
 	/** Show the card; one that cannot be approved needs no one's attention. */
 	const show = (view: RelayCardView, note?: string) => {
@@ -435,5 +484,5 @@ export function observeRelayAsk(
 		}
 		if (handedOver) await handedOver;
 		else releaseAsk(request.id);
-	})();
+	})().finally(() => inProgress.delete(progress));
 }

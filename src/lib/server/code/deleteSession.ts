@@ -12,6 +12,7 @@ import { adoptStartedSessions, sessionLinks } from "#lib/server/code/ownedSessio
 import { toSession } from "#lib/server/code/panel/mappers.ts";
 import { chatOfChain, spawnChain } from "#lib/utils/sessionMark.ts";
 import { codeAttachmentKey } from "#lib/server/codeAttachments.ts";
+import { recordCodeAuditRow } from "#lib/server/code/audit.ts";
 import { logger } from "#lib/server/logger.ts";
 import { deleteSessionChats } from "#lib/server/code/panel/sessionChats.ts";
 import { deleteSessionOrigins } from "#lib/server/code/messageOrigins.ts";
@@ -102,6 +103,13 @@ export async function deleteCodeSession(
 	}
 	const deviceId = device._id.toHexString();
 	agentFeedForget(deviceId, sessionId);
+	// Ends what the user chose for it: the id must not go on standing for that (`relay/policy.ts`).
+	await recordCodeAuditRow(device.userId, {
+		action: "session.delete",
+		deviceId,
+		sessionId,
+		outcome,
+	});
 	await revokeRunTokens(device.userId, { deviceId, sessionId }).catch((err) =>
 		logger.error({ err, sessionId }, "failed to revoke a deleted session's run tokens")
 	);

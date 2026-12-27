@@ -134,8 +134,8 @@ export async function approveTicket(
 
 /**
  * Mint for the rule or the reviewer, atomically, bound like the user's to the computer, the card id,
- * the calling session, the hash and the owner. Null when the ticket is no longer `asked` (the user
- * answered first, the switch went off, it expired): then nothing was minted.
+ * the calling session, the hash and the owner. Null when the ticket is no longer Cerea's to settle (it
+ * became the user's card, they answered first, the switch went off, it expired): nothing was minted.
  */
 export async function settleTicket(
 	userId: ObjectId,
@@ -151,11 +151,13 @@ export async function settleTicket(
 			callerSessionId: ticket.callerSessionId,
 			hash: ticket.hash,
 			state: "asked",
+			settling: true,
 			expiresAt: { $gt: new Date(now) },
 		},
 		{
 			$set: {
 				state: "approved",
+				settledBy: by,
 				approvedAt: new Date(now),
 				approvedBy: await writeOwnerKey(userId),
 				expiresAt: new Date(now + APPROVED_TTL_MS),
@@ -182,7 +184,7 @@ export async function returnTicket(
 		{ deviceId, requestId, userId: await ownerFilterValue(userId), state: "approved" },
 		{
 			$set: { state: "asked", expiresAt: new Date(now + ASKED_TTL_MS) },
-			$unset: { approvedAt: "", approvedBy: "" },
+			$unset: { approvedAt: "", approvedBy: "", settledBy: "" },
 		},
 		{ returnDocument: "after", includeResultMetadata: false }
 	);

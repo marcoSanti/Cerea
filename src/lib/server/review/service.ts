@@ -225,11 +225,14 @@ const RELAY_TITLE = {
 	spawn: "Start a session on another computer",
 } as const;
 
-/** The ask rebuilt from Cerea's record: nothing the computer wrote but the two ids. */
+/** The ask rebuilt from Cerea's record: nothing the computer wrote but the ids. The call and message
+ * ids tell the transcript reader which call is this one, so it is not read as an earlier one. */
 function relayAsk(asked: PermissionRequest, facts: RelayCardFacts): PermissionRequest {
 	return {
 		id: asked.id,
 		sessionId: asked.sessionId,
+		...(asked.callId !== undefined ? { callId: asked.callId } : {}),
+		...(asked.messageId !== undefined ? { messageId: asked.messageId } : {}),
 		tool: `session_${facts.op}`,
 		title: `${RELAY_TITLE[facts.op]} (${facts.target.computer})`,
 		patterns: [],

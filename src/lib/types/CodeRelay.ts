@@ -68,6 +68,8 @@ export interface CodeRelayTicket {
 	state: RelayTicketState;
 	/** Cerea is settling it without a card: it does not count as one that waits for the user. */
 	settling?: true;
+	/** Approved without a card, by the user's permissions or their reviewer; absent for their click. */
+	settledBy?: "rule" | "reviewer";
 	askedAt: Date;
 	approvedAt?: Date;
 	approvedBy?: OwnerKey;
@@ -87,10 +89,10 @@ export interface CodeRelayLedgerRow {
 	at: Date;
 }
 
-/** One counted event: a relayed call, a list, or a card asked. Short-lived. */
+/** One counted event: a relayed call, a list, a card asked, or an ask Cerea set out to settle. */
 export interface CodeRelayEvent {
 	_id: ObjectId;
-	kind: "call" | "list" | "ask";
+	kind: "call" | "list" | "ask" | "settle";
 	/** For a call: send, read or spawn. */
 	op?: string;
 	userId: OwnerKey;
