@@ -103,7 +103,7 @@ or an answer, you can send as before.
 The model button in the message box opens the list of models. Up to ten models are all listed. With
 more, you see the current one and your recent picks (six at most), a search field and **More
 models**. Choosing a model there changes it **for that chat** only. To set the model new chats start
-on, use **Set as default** in **Resources → Models**.
+on, open it in **Resources → Models** and use **Set as default**.
 
 Some names in the list stand for several models ([aliases](https://paoloviviani.github.io/Pystino/model-aliases/),
 Pystino). A chat stays with the one that answered it, and moves if it fails or after a pause of 30 to
@@ -135,6 +135,7 @@ with your account.
 
 - It appears in the model lists beside the others and keeps the original model's abilities (images,
   tools, effort). The provider only ever sees the original model.
+- Open one to change it, make it the default or delete it.
 - **Delete** one and its chats carry on with the original model.
 - If the original model is removed, chats on your custom model use the default model until you pick
   another.
@@ -145,7 +146,7 @@ project's.
 ### Your own keys
 
 If your group allows it, **Your providers and models** (in **Resources → Models**) opens the console,
-where you add your own providers and models. They are private to you, carry a **Your key** badge and
+where you add your own providers and models. They are private to you, say **Your key** in the list and
 ids starting with `my/`, and work like any other model in chats, projects and schedules. A custom
 model cannot be based on one. They use your own API key, so they are not counted against your group's
 limits, and only you see their usage.

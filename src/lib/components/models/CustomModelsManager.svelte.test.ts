@@ -86,6 +86,9 @@ async function mount(
 	return { instantSet };
 }
 
+/** A row opens its model's own screen. */
+const openIt = () => page.getByRole("button", { name: EXISTING.name }).click();
+
 const cards = () => [...document.body.querySelectorAll('[data-testid="custom-model-card"]')];
 
 describe("Customize models", () => {
@@ -178,11 +181,11 @@ describe("Customize models", () => {
 			description: "Strict",
 		});
 
-		// Back on the list, with the card showing its base; the chat's model
+		// Back on the list, with its description; the chat's model
 		// list is reloaded so the picker offers it.
 		await vi.waitFor(() => expect(cards()).toHaveLength(1));
 		expect(cards()[0].textContent).toContain("Reviewer");
-		expect(cards()[0].textContent).toContain("based on Kimi K3");
+		expect(cards()[0].textContent).toContain("Strict");
 		expect(appNavigation().invalidateAll).toHaveBeenCalled();
 	});
 
@@ -224,7 +227,7 @@ describe("Customize models", () => {
 			problem(400, "invalid_request", "The request does not match the contract.", fields)
 		);
 		await mount([EXISTING]);
-		await page.getByRole("button", { name: "Edit" }).click();
+		await openIt();
 		await page.getByRole("button", { name: "Save changes" }).click();
 
 		await expect.element(page.getByRole("alert")).toHaveTextContent(expected);
@@ -233,7 +236,7 @@ describe("Customize models", () => {
 	it("words an unreachable gateway itself, not in the server's English", async () => {
 		stubApi(() => problem(503, "gateway_unavailable", "The gateway cannot be reached."));
 		await mount([EXISTING]);
-		await page.getByRole("button", { name: "Edit" }).click();
+		await openIt();
 		await page.getByRole("button", { name: "Save changes" }).click();
 
 		await expect
@@ -244,7 +247,7 @@ describe("Customize models", () => {
 	it("shows the status when something other than Cerea answered", async () => {
 		stubApi(() => new Response("<html>Bad gateway</html>", { status: 502 }));
 		await mount([EXISTING]);
-		await page.getByRole("button", { name: "Edit" }).click();
+		await openIt();
 		await page.getByRole("button", { name: "Save changes" }).click();
 
 		await expect
@@ -260,7 +263,7 @@ describe("Customize models", () => {
 		);
 		await mount([EXISTING]);
 
-		await page.getByRole("button", { name: "Edit" }).click();
+		await openIt();
 		await expect.element(page.getByLabelText("Name")).toHaveValue("Menu helper");
 		await expect.element(page.getByLabelText("Instructions")).toHaveValue("You plan menus.");
 		await page.getByLabelText("Instructions").fill("You plan dinners.");
@@ -277,13 +280,14 @@ describe("Customize models", () => {
 		const calls = stubApi(() => new Response(null, { status: 204 }));
 		await mount([EXISTING]);
 
+		await openIt();
 		await page.getByRole("button", { name: "Delete" }).click();
 		// Nothing is sent by the first click.
 		expect(calls.filter((c) => c.method === "DELETE")).toHaveLength(0);
 		await expect
 			.element(page.getByText(/Chats on it move to the original model/))
 			.toBeInTheDocument();
-		await page.getByRole("button", { name: "Delete" }).click();
+		await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
 
 		await vi.waitFor(() =>
 			expect(calls.find((c) => c.method === "DELETE")?.url).toBe(
@@ -296,6 +300,7 @@ describe("Customize models", () => {
 	it("makes a custom model the default for new chats", async () => {
 		stubApi(() => Response.json({}));
 		const { instantSet } = await mount([EXISTING]);
+		await openIt();
 		await page.getByRole("button", { name: "Set as default" }).click();
 		expect(instantSet).toHaveBeenCalledWith({ activeModel: EXISTING.id });
 	});
@@ -304,7 +309,14 @@ describe("Customize models", () => {
 		stubApi(() => Response.json({}));
 		await mount([{ ...EXISTING, baseModelId: "retired/model" }]);
 		await expect.element(page.getByText("retired/model is unavailable")).toBeInTheDocument();
+		await openIt();
 		await expect.element(page.getByRole("button", { name: "Set as default" })).toBeDisabled();
+	});
+
+	it("says what it is based on when it has no description", async () => {
+		stubApi(() => Response.json({}));
+		await mount([{ ...EXISTING, description: undefined }]);
+		await expect.element(page.getByText("based on GLM 5.3 Flash")).toBeInTheDocument();
 	});
 
 	it("opens straight onto a model's form from ?id=", async () => {

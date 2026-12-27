@@ -1380,7 +1380,7 @@
 	"app.update_banner.reload": "Ricarica",
 	"app.web_search.needs_tools": "Questo modello non può usare strumenti, quindi non può cercare sul web. Scegli un modello che supporti gli strumenti.",
 	"app.web_search.unavailable": "La ricerca web non è ancora configurata qui.",
-	"app.web_search.unavailable_admin": "La ricerca web non è ancora configurata qui. Un amministratore può configurarla in Amministrazione → Ricerca web.",
+	"app.web_search.unavailable_admin": "La ricerca web non è ancora configurata qui. Un amministratore può configurarla in Amministrazione → Web.",
 	"chat.annotate.add": "Aggiungi alla chat",
 	"chat.annotate.clear": "Cancella tutti i segni",
 	"chat.annotate.colour": "Disegna con questo colore",

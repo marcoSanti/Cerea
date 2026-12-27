@@ -1,5 +1,5 @@
 /**
- * Gateway BYOK in the Models list: a "Your key" badge on a user's own-key model only, and the
+ * Gateway BYOK in the Models list: "Your key" on a user's own-key model only, and the
  * "Your providers and models" link only for a user who holds the capability on a deployment that
  * serves the console.
  */
@@ -41,12 +41,12 @@ describe("ModelsManager BYOK", () => {
 		document.body.innerHTML = "";
 	});
 
-	it("badges only the own-key model, with the tooltip", async () => {
+	it("names the own key on that model only, and explains it on its screen", async () => {
 		await mount({});
 		await expect.element(page.getByText("Home llama")).toBeVisible();
-		const badges = page.getByText("Your key").elements();
-		expect(badges).toHaveLength(1);
-		expect(badges[0].getAttribute("title")).toContain("Uses your own API key");
+		expect(page.getByText("Your key").elements()).toHaveLength(1);
+		await page.getByRole("button", { name: "Home llama" }).click();
+		await expect.element(page.getByText(/Uses your own API key/)).toBeVisible();
 	});
 
 	it("shows the link only with the capability and a served console", async () => {

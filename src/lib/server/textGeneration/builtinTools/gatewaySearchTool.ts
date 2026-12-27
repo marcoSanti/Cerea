@@ -10,7 +10,7 @@ import { safeSlice } from "#lib/utils/cutText.ts";
  * The gateway's unified search, as a builtin (`POST /v1/search`).
  *
  * One shape in, one shape out: the gateway picks the backend — the one the
- * administrator chose on Admin → Web search when the caller is granted it,
+ * administrator chose on Administration → Web when the caller is granted it,
  * otherwise the caller's billing-group policy — and translates both ways, always at the
  * vendor's default depth. The per-vendor adapters this file used to carry —
  * Linkup's `q`/`depth`, Exa's `query`/`type` — are deleted, not moved: a
@@ -216,7 +216,7 @@ export function createGatewaySearchBuiltins(params: {
 	/** The search backends this caller is granted, by name. */
 	searchModelIds: string[];
 	/**
-	 * The backend the administrator chose (Admin → Web search), named in the
+	 * The backend the administrator chose (Administration → Web), named in the
 	 * request. The gateway accepts it only among this caller's grants; absent,
 	 * the billing-group policy decides.
 	 */
