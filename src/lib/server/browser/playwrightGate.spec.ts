@@ -3364,6 +3364,16 @@ describe("a key press goes by what has the focus", () => {
 			expect((await press(html, "x")).asks).toMatchObject([{ reason: "unknown-element" }]);
 		}
 	});
+	it.each([
+		'<form><input id="x" placeholder="Send a message"><button></button></form>',
+		'<form><input id="x" title="Reply to Anna"><button></button></form>',
+		'<form method="get" action="/pay"><textarea id="x" placeholder="Rispondi a Anna"></textarea><button></button></form>',
+	])("Enter in a field named only by its placeholder or title asks: %s", async (html) => {
+		expect((await press(html, "x")).asks).toHaveLength(1);
+		expect(
+			(await press(html.replace(/(placeholder|title)="[^"]*"/, 'placeholder="Search"'), "x")).asks
+		).toHaveLength(0);
+	});
 	it("Enter asks where it may send", async () => {
 		expect((await press(list("New York").replace('id="o"', ""), "x")).asks).toHaveLength(1);
 		expect((await press(`<form method="post">${list("New York")}</form>`, "x")).asks).toHaveLength(

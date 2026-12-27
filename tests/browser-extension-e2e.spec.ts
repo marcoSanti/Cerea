@@ -505,6 +505,10 @@ test.describe("the browser extension with the built app", () => {
 		await expect.poll(() => target.posts).toEqual(["/save note=hello", "/save note="]);
 
 		// The page is reloaded while a card waits, then the user stops the turn there.
+		// Saving left the form: its button is gone until the page is opened again.
+		await turn(open, "The form is back.");
+		await finished("The form is back.");
+		refs = await fields();
 		await turn(
 			[{ name: "browser_click", args: { element: "Save", target: refs.save } }],
 			"Never sent."

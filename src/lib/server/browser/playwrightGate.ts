@@ -530,7 +530,7 @@ export const FACTS_FUNCTION = `(el) => {
   }
   // A click lands in the middle of the element: on whatever control is inside it.
   const custom = (n) => tagOf(n).includes('-');
-  const holds = (more) => list(call(el, 'querySelectorAll', '*')).some((n) => custom(n) || call(n, 'matches', CLICKED + ', select, input:not([type=hidden]), label, [role=tab], [tabindex], [contenteditable=false]' + more));
+  const holds = (more) => list(call(el, 'querySelectorAll', '*')).some((n) => custom(n) || prop(n, 'shadowRoot') || call(n, 'matches', CLICKED + ', select, input:not([type=hidden]), label, [role=tab], [tabindex], [contenteditable=false]' + more));
   const role = String(attrOf(el, 'role') || '').trim().toLowerCase();
   const TYPED = ['text', 'search', 'email', 'url', 'tel', 'number', 'password', 'date', 'time', 'month', 'week', 'datetime-local'];
   const wired = attrOf(el, 'onclick') !== null;
@@ -631,7 +631,7 @@ export const FACTS_FUNCTION = `(el) => {
     picksOption: litName,
     counterPlus,
     // The words of the field's <label>, for a field the snapshot did not name.
-fieldLabel: native && native === t ? [...(native.labels ? list(native.labels).map((n) => html(n, 'innerText')) : []), attr('aria-labelledby') ? wordsFor(t) : ''].filter(Boolean).join(' ').slice(0, 200) : '',
+fieldLabel: native && native === t ? [...(tag === 'textarea' || tag === 'select' || TYPED.includes(type) ? [attr('placeholder'), attr('title')] : []), ...(native.labels ? list(native.labels).map((n) => html(n, 'innerText')) : []), attr('aria-labelledby') ? wordsFor(t) : ''].filter(Boolean).join(' ').slice(0, 500) : '',
     // The submit button around or behind the element says what the click does.
     ownerName: isSubmit && native !== t ? nameOf(native) : '',
     hint: String(attr('title') || attr('aria-description') || '').slice(0, 120),
@@ -660,7 +660,7 @@ const factsSchema = z
 		clickOnly: z.enum(["", "field", "list", "tab"]).optional(),
 		picksOption: z.string().max(500).optional(),
 		counterPlus: z.string().max(200).optional(),
-		fieldLabel: z.string().max(200).optional(),
+		fieldLabel: z.string().max(500).optional(),
 		actionHost: z.string().max(255).optional(),
 		actionUrl: z.string().max(4096).optional(),
 		pageUrl: z.string().max(4096).optional(),
@@ -956,10 +956,13 @@ async function focusedElement(deps: PlaywrightGateDeps): Promise<SnapshotElement
 	if (!facts) return undefined;
 	// Only a place to type. A button's name is what decides, and the snapshot knows it better than
 	// these facts (a label elsewhere, a picture, a style); a frame or a custom element hides its own.
+	// Something typable that is said to be another control (a switch, an editable button) is that.
 	const typed =
-		facts.editable ||
+		(facts.editable && facts.tag !== "button" && facts.tag !== "a") ||
 		["textarea", "select"].includes(facts.tag ?? "") ||
-		(facts.tag === "input" && ["textbox", "searchbox"].includes(ROLE_OF_TAG(facts)));
+		(facts.tag === "input" &&
+			["textbox", "searchbox"].includes(ROLE_OF_TAG(facts)) &&
+			["", "textbox", "searchbox", "combobox", "spinbutton"].includes(facts.role?.trim() ?? ""));
 	return typed
 		? { ...elementFrom(facts, "focus", undefined, {}), clickOnly: "field" as const }
 		: undefined;
