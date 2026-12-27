@@ -219,6 +219,9 @@ no longer billable. A new machine id is minted, so Cerea shows the machine as
 a new device (a coding-agent machine waits for your Confirm in the chat; a
 connectors-only one is paired by itself). To pick up models added to the gateway, do NOT
 re-enroll: run 'galopin models refresh'.
+
+On a Mac where the Cerea app is paired and galopin's own folder is not, enroll
+without --creds adds coding agents to the app's entry for this Mac.
 `
 
 // defaultShimPort is the loopback port serve listens on. Unprivileged and
@@ -284,6 +287,9 @@ type enrollOptions struct {
 	allowRemoteUpgrade     bool
 	maxTerminals           int
 	yes                    bool
+	// appPairing: creds is the Cerea Mac app's pairing, chosen because no
+	// --creds was given (app_pairing.go).
+	appPairing bool
 	// set holds the flag names given on the command line. When non-nil the
 	// policy is the existing one (base) with only those options changed
 	// (re-enrolling keeps every setting you did not pass); nil (a test calling
@@ -418,17 +424,34 @@ func runEnroll(args []string) error {
 			return err
 		}
 		opts.creds = path
+		if !opts.connectorsOnly {
+			app, err := appPairingForEnroll(path, opts.cerea)
+			if err != nil {
+				return err
+			}
+			if app != "" {
+				opts.creds, opts.appPairing = app, true
+				fmt.Fprintln(os.Stderr, "Adding coding agents to the Cerea app's entry for this Mac, so the Mac stays one entry.")
+			}
+		}
+	}
+	if set["group"] && set["default-group"] {
+		return fmt.Errorf("--group and --default-group conflict: pin one group, or follow your Pystino default")
 	}
 	// Pairing again under a running agent would swap its credential out from
 	// under it (and leave two galopins refreshing different tokens).
 	unlockInstance, err := lockInstanceFor(opts.creds, "enroll", 0)
+	stoppedApp := false
 	if err != nil {
-		return fmt.Errorf("%w -- enroll replaces its credential, so stop the agent first, then enroll again", err)
+		if !opts.appPairing {
+			return fmt.Errorf("%w -- enroll replaces its credential, so stop the agent first, then enroll again", err)
+		}
+		if unlockInstance, err = stopAppGalopin(opts.creds, err, opts.yes); err != nil {
+			return err
+		}
+		stoppedApp = true
 	}
 	defer unlockInstance()
-	if set["group"] && set["default-group"] {
-		return fmt.Errorf("--group and --default-group conflict: pin one group, or follow your Pystino default")
-	}
 	if applyRecordedDefaults(&opts, set) {
 		fmt.Fprintf(os.Stderr, "note: re-enrolling: using the settings recorded in %s where you gave no flag.\n", opts.creds)
 	}
@@ -447,7 +470,11 @@ func runEnroll(args []string) error {
 	if opts.connectorsOnly && set["engine"] && opts.engine != engineOpencode {
 		return fmt.Errorf("--connectors-only runs no coding agent: it conflicts with --engine %s", opts.engine)
 	}
-	return enroll(context.Background(), &opts)
+	err = enroll(context.Background(), &opts)
+	if err != nil && stoppedApp {
+		fmt.Fprintln(os.Stderr, "note: the Cerea app's galopin was stopped: press Start in the app to run it again.")
+	}
+	return err
 }
 
 // defaultEnrollClientID is the --client-id default: the id baked into both bundled IdPs.
@@ -772,6 +799,11 @@ func enroll(ctx context.Context, opts *enrollOptions) error {
 	if err != nil {
 		return err
 	}
+	if opts.appPairing {
+		if err := checkAppAccount(opts.creds, issuer, opts.cerea, tokens); err != nil {
+			return err
+		}
+	}
 
 	return finishEnroll(ctx, opts, issuer, gateway, doc, tokens)
 }
@@ -973,11 +1005,17 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 		}
 	} else {
 		fmt.Fprintf(os.Stderr, "wrote opencode config %s (provider pystino via local proxy %s) and credentials %s\n", opts.output, shimAddr, opts.creds)
-		fmt.Fprintf(os.Stderr, "'galopin run' finds the opencode config through the credentials, from any directory.\n")
+		if !opts.appPairing {
+			fmt.Fprintf(os.Stderr, "'galopin run' finds the opencode config through the credentials, from any directory.\n")
+		}
 	}
 	fmt.Fprintf(os.Stderr, "%s\n", billingStartupLine(creds))
-	fmt.Fprintf(os.Stderr, "next: run 'galopin run', then confirm this machine in the chat's /code panel.\n")
-	fmt.Fprintf(os.Stderr, "      (for opencode on its own without the panel, 'galopin serve' runs just the local gateway proxy.)\n")
+	if opts.appPairing {
+		fmt.Fprintf(os.Stderr, "next: open the Cerea app, which runs galopin (press Start there if this Mac stays offline), then confirm this computer in Cerea under Computers.\n")
+	} else {
+		fmt.Fprintf(os.Stderr, "next: run 'galopin run', then confirm this machine in the chat's /code panel.\n")
+		fmt.Fprintf(os.Stderr, "      (for opencode on its own without the panel, 'galopin serve' runs just the local gateway proxy.)\n")
+	}
 	fmt.Fprintf(os.Stderr, "usage is billed to the billing group above; see it in the console.\n")
 	return nil
 }

@@ -98,7 +98,7 @@ func runStatus(args []string) error {
 	}
 	credsPath := *credsFlag
 	if credsPath == "" {
-		if credsPath, err = resolveDefaultCredsPath(); err != nil {
+		if credsPath, err = resolveCredsPath(); err != nil {
 			return err
 		}
 	}

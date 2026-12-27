@@ -103,7 +103,7 @@ func runAuthLogin(args []string) error {
 		return fmt.Errorf("--device and --loopback conflict: pick one flow")
 	}
 	if opts.creds == "" {
-		path, err := resolveDefaultCredsPath()
+		path, err := resolveCredsPath()
 		if err != nil {
 			return err
 		}
@@ -238,7 +238,7 @@ func runAuthGroup(args []string) error {
 		return fmt.Errorf("--default and the billing group %q conflict: follow your default, or pin %q", name, name)
 	}
 	if credsPath == "" {
-		path, err := resolveDefaultCredsPath()
+		path, err := resolveCredsPath()
 		if err != nil {
 			return err
 		}
@@ -417,7 +417,7 @@ func runAuthStatus(args []string) error {
 		return fmt.Errorf("unexpected arguments: %s", strings.Join(fs.Args(), " "))
 	}
 	if credsPath == "" {
-		path, err := resolveDefaultCredsPath()
+		path, err := resolveCredsPath()
 		if err != nil {
 			return err
 		}
@@ -482,26 +482,34 @@ func authStatus(credsPath string) error {
 // "which account does this machine run as", not "is this token good". A
 // bearer token from an IdP that does not issue JWTs yields nothing.
 func jwtUser(token string) string {
-	if strings.Count(token, ".") != 2 {
-		return ""
-	}
-	parts := strings.Split(token, ".")
-	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
-	if err != nil {
-		return ""
-	}
-	var claims struct {
-		Email             string `json:"email"`
-		PreferredUsername string `json:"preferred_username"`
-		Sub               string `json:"sub"`
-	}
-	if json.Unmarshal(payload, &claims) != nil {
-		return ""
-	}
+	claims := jwtClaims(token)
 	for _, v := range []string{claims.Email, claims.PreferredUsername} {
 		if v != "" {
 			return v
 		}
 	}
 	return claims.Sub
+}
+
+// jwtSub is the token's sub claim, "" when it cannot be read.
+func jwtSub(token string) string { return jwtClaims(token).Sub }
+
+type tokenClaims struct {
+	Email             string `json:"email"`
+	PreferredUsername string `json:"preferred_username"`
+	Sub               string `json:"sub"`
+}
+
+// jwtClaims reads a token's claims unverified; empty for a token that is not a JWT.
+func jwtClaims(token string) tokenClaims {
+	var claims tokenClaims
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 {
+		return claims
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil || json.Unmarshal(payload, &claims) != nil {
+		return tokenClaims{}
+	}
+	return claims
 }
