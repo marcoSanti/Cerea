@@ -95,16 +95,20 @@ type engineFlags struct {
 }
 
 type engineManifest struct {
-	ID          string        `json:"id"`
-	DisplayName string        `json:"display_name"`
-	Pin         string        `json:"pin"`
-	HomeDir     string        `json:"home_dir"`
-	MinContext  int           `json:"min_context"`
-	Binary      engineBinary  `json:"binary"`
-	Env         engineEnvSpec `json:"env"`
-	Wiring      engineWiring  `json:"wiring"`
-	Modes       engineModes   `json:"modes"`
-	Flags       engineFlags   `json:"flags"`
+	ID          string `json:"id"`
+	DisplayName string `json:"display_name"`
+	Pin         string `json:"pin"`
+	HomeDir     string `json:"home_dir"`
+	// MinContext is the smallest window the engine is told of. Vibe 3.2.9 refuses every
+	// new session while its prompt and tools do not fit in the active model's compaction
+	// threshold, half of a small window: they need a window of up to 24,000 tokens, and
+	// up to 40,000 with a full AGENTS.md (vibeInstructionsMax).
+	MinContext int           `json:"min_context"`
+	Binary     engineBinary  `json:"binary"`
+	Env        engineEnvSpec `json:"env"`
+	Wiring     engineWiring  `json:"wiring"`
+	Modes      engineModes   `json:"modes"`
+	Flags      engineFlags   `json:"flags"`
 	// ModelSource names the reader of the config galopin wrote that says which models
 	// are the gateway's (code: it parses the file format); extensions are named hooks.
 	ModelSource string   `json:"model_source"`

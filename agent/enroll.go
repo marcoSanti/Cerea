@@ -136,7 +136,7 @@ Usage:
                 --allow-background-subagents restates the default.
   --allow-auto-accept  Does nothing, and is accepted for one more release so
                existing scripts keep working. Auto-accept is gone: a session
-               now has a Deny / Ask / Allow selector in the /code composer
+               now has a Plan / Ask / Allow selector in the /code composer
                (new sessions start on Ask), and this machine's ceiling —
                --permission-max — is what no session can go past.
   --permission-max KEY=ACTION  The ceiling: the most KEY (edit, bash, webfetch,
@@ -152,7 +152,7 @@ Usage:
                deny: no schedule tool works at all).
   --permission-rule KEY=ACTION  This machine's own rule for KEY (repeatable;
                default none). Applied as a session rule, so it beats the
-               opencode.json written here; a session's Deny / Ask / Allow
+               opencode.json written here; a session's Plan / Ask / Allow
                selector sits after it, and the ceiling still caps both.
   --safe-dir PATH  A directory outside the workspace whose contents never
                ask (repeatable; given, it REPLACES the default list: /tmp
@@ -1067,7 +1067,7 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 		}
 	}
 	if opts.allowAutoAccept {
-		fmt.Fprintln(os.Stderr, "warning: --allow-auto-accept does nothing any more: auto-accept was replaced by the Deny / Ask / Allow selector in the /code composer. Nothing was written for it; drop the flag.")
+		fmt.Fprintln(os.Stderr, "warning: --allow-auto-accept does nothing any more: auto-accept was replaced by the Plan / Ask / Allow selector in the /code composer. Nothing was written for it; drop the flag.")
 	}
 	// Enrolling is a new identity for Cerea too: a fresh machine id means the
 	// machine appears as a new pending device to confirm, and a machine revoked

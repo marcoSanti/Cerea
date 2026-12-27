@@ -45,7 +45,7 @@ func TestVibeConfigWithoutEngineProvidersIsUnchanged(t *testing.T) {
 func TestVibeConfigWithEngineProvidersAddsMistralProviderAndModels(t *testing.T) {
 	home := filepath.Join(t.TempDir(), "vibe")
 	creds := &credentials{ShimPort: 41871, ShimSecret: "sec"}
-	if err := writeVibeEngineConfigWith(home, creds, []gatewayModel{{ID: "beta", ContextWindow: 20000}, {ID: "alpha", ContextWindow: 50000}}, true, true); err != nil {
+	if err := writeVibeEngineConfigWith(home, creds, []gatewayModel{{ID: "beta", ContextWindow: 50000}, {ID: "alpha", ContextWindow: 50000}}, true, true); err != nil {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(filepath.Join(home, "config.toml"))
@@ -69,7 +69,7 @@ func TestVibeConfigWithEngineProvidersAddsMistralProviderAndModels(t *testing.T)
 	}
 	// The discovery diff (readVibeModels) sees the gateway models only.
 	got, _ := readVibeModels(filepath.Join(home, "config.toml"))
-	if len(got) != 2 || got["alpha"] != 50000 || got["beta"] != 20000 {
+	if len(got) != 2 || got["alpha"] != 50000 || got["beta"] != 50000 {
 		t.Errorf("readVibeModels = %v, want the gateway's two", got)
 	}
 }
@@ -77,7 +77,7 @@ func TestVibeConfigWithEngineProvidersAddsMistralProviderAndModels(t *testing.T)
 // A gateway model that already has one of Mistral's aliases keeps it: Vibe refuses duplicates.
 func TestVibeMistralModelWithAGatewayAliasIsListedUnderAnother(t *testing.T) {
 	home := filepath.Join(t.TempDir(), "vibe")
-	if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, []gatewayModel{{ID: "mistral-large-4-0", ContextWindow: 40000}}, true, true); err != nil {
+	if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, []gatewayModel{{ID: "mistral-large-4-0", ContextWindow: 50000}}, true, true); err != nil {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(filepath.Join(home, "config.toml"))
@@ -93,7 +93,7 @@ func TestVibeMistralModelWithAGatewayAliasIsListedUnderAnother(t *testing.T) {
 // models: not stamped, so the gate refuses them when models outside the gateway are not allowed and offers them when they are.
 func TestVibeMistralModelsAreNotGatewayModels(t *testing.T) {
 	home := filepath.Join(t.TempDir(), "vibe")
-	if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, []gatewayModel{{ID: "gw", ContextWindow: 40000}}, true, true); err != nil {
+	if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, []gatewayModel{{ID: "gw", ContextWindow: 50000}}, true, true); err != nil {
 		t.Fatal(err)
 	}
 	prov := vibeModelProvider(home)
@@ -253,7 +253,7 @@ func TestVibeAllowedModelsAreModelNames(t *testing.T) {
 	home := filepath.Join(t.TempDir(), "vibe")
 	for _, gw := range [][]gatewayModel{
 		{{ID: "alpha", ContextWindow: 50000}},
-		{{ID: "mistral-large-4-0", ContextWindow: 40000}}, // alias collision: Mistral's is left out
+		{{ID: "mistral-large-4-0", ContextWindow: 50000}}, // alias collision: Mistral's is left out
 	} {
 		if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, gw, true, true); err != nil {
 			t.Fatal(err)

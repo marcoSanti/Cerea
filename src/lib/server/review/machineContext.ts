@@ -1000,6 +1000,9 @@ export async function buildMachineContext(
 	} else if (!whole) {
 		notes.push("Some of the session's messages are not shown.");
 	}
+	if (seen.some((m) => m.cut)) {
+		notes.push("The middle of a very long message is neither shown nor checked.");
+	}
 
 	// The user's words may also be missing without a line to say so.
 	const elsewhere =
@@ -1010,7 +1013,7 @@ export async function buildMachineContext(
 		!!split?.chats.some((id) => id !== chatId) ||
 		(chatId !== undefined && chat?.length === 0) ||
 		// The session: not vouched for, sent and not there, with a file or a question's answer that
-		// is not shown, in an order not known, or shortened to be kept.
+		// is not shown, or in an order not known.
 		!!split?.unvouched ||
 		!!waiting?.unvouched ||
 		!!split?.attached ||
@@ -1025,7 +1028,6 @@ export async function buildMachineContext(
 		contradicted ||
 		!!ask.asked ||
 		uncounted ||
-		seen.some((m) => m.cut) ||
 		// A sub-agent's own session: the user can write there too.
 		(rootId !== undefined &&
 			(!own.whole ||

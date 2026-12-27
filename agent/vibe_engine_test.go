@@ -106,7 +106,7 @@ func TestTomlStringEscapes(t *testing.T) {
 func TestWriteVibeEngineConfigAndReadItBack(t *testing.T) {
 	home := filepath.Join(t.TempDir(), "vibe")
 	creds := &credentials{ShimPort: 41871, ShimSecret: "sec"}
-	models := []gatewayModel{{ID: "m1", ContextWindow: 64000}, {ID: "m2", ContextWindow: 30000}}
+	models := []gatewayModel{{ID: "m1", ContextWindow: 64000}, {ID: "m2", ContextWindow: 50000}}
 	if err := writeVibeEngineConfig(home, creds, models); err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +115,7 @@ func TestWriteVibeEngineConfigAndReadItBack(t *testing.T) {
 		t.Errorf("config.toml: %v %v (it holds the proxy secret: owner only)", fi, err)
 	}
 	got, err := readVibeModels(path)
-	if err != nil || got["m1"] != 64000 || got["m2"] != 30000 || len(got) != 2 {
+	if err != nil || got["m1"] != 64000 || got["m2"] != 50000 || len(got) != 2 {
 		t.Errorf("read back %v, %v", got, err)
 	}
 	// the trust list is empty, and put back if something filled it
@@ -366,7 +366,7 @@ func TestVibeConfiguredModelsAreWhatWriteVibeEngineConfigWrote(t *testing.T) {
 	creds := &credentials{ShimPort: 41871, ShimSecret: "sec"}
 	models := []gatewayModel{
 		{ID: "zeta", DisplayName: "Zeta Large", ContextWindow: 64000, InputModalities: []string{"text", "image"}},
-		{ID: "alpha", ContextWindow: 30000},
+		{ID: "alpha", ContextWindow: 50000},
 		{ID: "embed", Kind: "embedding"},
 	}
 	if err := writeVibeEngineConfig(home, creds, models); err != nil {
@@ -380,7 +380,7 @@ func TestVibeConfiguredModelsAreWhatWriteVibeEngineConfigWrote(t *testing.T) {
 		images    bool
 		def       bool
 	}{
-		{"alpha", "alpha", 30000, false, true},
+		{"alpha", "alpha", 50000, false, true},
 		{"zeta", "Zeta Large", 64000, true, false},
 	}
 	if len(got) != len(want) {

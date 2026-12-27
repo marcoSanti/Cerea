@@ -115,18 +115,24 @@
 	// The first click of the double click that starts an edit also opens the chat, and the router takes
 	// the focus away when that page arrives. That blur is not the user leaving: the edit stays, with
 	// its focus and caret. Any other page that opens ends the edit, which saves it.
+	// The field takes the focus back at once, before the router finds it on the page's body: the router
+	// would then clear the selection a moment later, and a key pressed just then was lost.
 	let pageArriving = false;
 	onNavigate(({ to, type }) => {
+		pageArriving = false; // still set when the navigation before this one never ended
 		if (!inlineEditing || document.activeElement !== inputEl) return;
 		if (type !== "link" || to?.params?.id !== conv.id.toString()) return;
-		const caret = [inputEl?.selectionStart ?? null, inputEl?.selectionEnd ?? null] as const;
 		pageArriving = true;
-		return () => {
-			pageArriving = false;
+		return () => (pageArriving = false);
+	});
+
+	function keepEditing() {
+		const caret = [inputEl?.selectionStart ?? null, inputEl?.selectionEnd ?? null] as const;
+		queueMicrotask(() => {
 			inputEl?.focus({ preventScroll: true });
 			inputEl?.setSelectionRange(...caret);
-		};
-	});
+		});
+	}
 
 	function commitInlineEdit() {
 		if (!inlineEditing || inlineCancelled) return;
@@ -197,7 +203,8 @@
 				}
 			}}
 			onblur={() => {
-				if (!pageArriving) commitInlineEdit();
+				if (pageArriving) keepEditing();
+				else commitInlineEdit();
 			}}
 			class="my-0 h-full min-w-0 flex-1 truncate border-none bg-transparent p-0 text-inherit outline-hidden first-letter:uppercase focus:ring-0"
 		/>
