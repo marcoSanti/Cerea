@@ -1,182 +1,61 @@
 <!--
-	Image generation: the model the assistant's image tool draws with, and
-	whether each generation waits for the user's approval. A section of the
-	Assistant tab (`/admin/assistant#images`).
+	Image generation: the model the assistant's image tool draws with, and whether each generation
+	waits for the user's approval (`/admin/assistant/images`).
 -->
 <script lang="ts">
-	import { SELECT_NATIVE } from "#lib/components/overlay/styles.ts";
-	import { delayedLoading } from "#lib/utils/delayedLoading.svelte.ts";
-	import SkeletonBusy from "#lib/components/skeleton/SkeletonBusy.svelte";
-	import SkeletonFormRow from "#lib/components/skeleton/SkeletonFormRow.svelte";
-	import { onMount } from "svelte";
-	import { base } from "#lib/utils/base.ts";
 	import { m } from "#lib/paraglide/messages.js";
+	import { SELECT_NATIVE } from "#lib/components/overlay/styles.ts";
+	import LearnMore from "#lib/components/settings/LearnMore.svelte";
+	import TopicBody from "#lib/components/settings/TopicBody.svelte";
+	import SettingsCard from "#lib/components/settings/SettingsCard.svelte";
+	import SettingRow from "#lib/components/settings/SettingRow.svelte";
+	import SwitchRow from "#lib/components/settings/SwitchRow.svelte";
+	import ModelAccount from "#lib/components/admin/ModelAccount.svelte";
+	import { adminSettings, type ImagesSetting } from "#lib/settings/adminSettings.svelte.ts";
 
-	type Status = {
-		model: string | null;
-		stored_model: string | null;
-		available_models: string[];
-		account_available?: boolean;
-		account_reason?: string | null;
-		ask_first: boolean;
-	};
+	const setting = adminSettings().images;
 
-	let model = $state("");
-	let savedModel = $state("");
-	let askFirst = $state(false);
-	let savedAskFirst = $state(false);
-	let resolvedModel = $state<string | null>(null);
-	let available = $state<string[]>([]);
-	let accountAvailable = $state<boolean | null>(null);
-	let accountReason = $state<string | null>(null);
-	let loading = $state(true);
-	const sk = delayedLoading(() => loading);
-	let busy = $state(false);
-	let failure = $state<string | null>(null);
-	let note = $state<string | null>(null);
-
-	const dirty = $derived(model !== savedModel || askFirst !== savedAskFirst);
-
-	function apply(data: Status) {
-		accountAvailable = data.account_available ?? null;
-		accountReason = data.account_reason ?? null;
-		resolvedModel = data.model;
-		available = data.available_models;
-		savedModel = data.stored_model ?? "";
-		model = savedModel;
-		savedAskFirst = Boolean(data.ask_first);
-		askFirst = savedAskFirst;
-	}
-
-	async function problem(response: Response): Promise<Error> {
-		const parsed = (await response.json().catch(() => null)) as { message?: string } | null;
-		return new Error(
-			parsed?.message ?? m["admin.common.error_status"]({ status: response.status })
-		);
-	}
-
-	async function load() {
-		try {
-			const response = await fetch(`${base}/api/v2/admin/images`);
-			if (!response.ok) throw await problem(response);
-			apply(await response.json());
-		} catch (err) {
-			failure = err instanceof Error ? err.message : m["admin.common.read_failed"]();
-		} finally {
-			loading = false;
-		}
-	}
-
-	async function save() {
-		busy = true;
-		failure = null;
-		note = null;
-		try {
-			const response = await fetch(`${base}/api/v2/admin/images`, {
-				method: "PUT",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ model: model || null, ask_first: askFirst }),
-			});
-			if (!response.ok) throw await problem(response);
-			apply(await response.json());
-			note = m["admin.images.saved"]();
-		} catch (err) {
-			failure = err instanceof Error ? err.message : m["admin.common.save_failed"]();
-		} finally {
-			busy = false;
-		}
-	}
-
-	const accountReasonText = $derived(
-		accountReason === "no_gateway"
-			? m["admin.images.account_no_gateway"]()
-			: accountReason === "gateway_unreachable"
-				? m["admin.images.account_unreachable"]()
-				: accountReason === "not_granted"
-					? m["admin.images.account_not_granted"]()
-					: m["admin.images.account_no_model"]()
-	);
-
-	onMount(load);
+	/** The server takes the choice as `model`, and answers with it as `stored_model`. */
+	const choose = (chosen: string | null) =>
+		setting.save({ model: chosen } as Partial<ImagesSetting>, { shown: { stored_model: chosen } });
 </script>
 
-<section id="images" class="flex scroll-mt-4 flex-col gap-5 rounded-lg border border-line p-5">
-	<div class="flex flex-col gap-1">
-		<h2 class="font-medium">{m["admin.images.title"]()}</h2>
-		<p class="text-xs text-ink-faint">{m["admin.images.description"]()}</p>
-	</div>
-
-	{#if failure}
-		<p class="rounded-lg border border-danger/25 bg-danger-subtle p-3 text-sm text-danger">
-			{failure}
-		</p>
-	{/if}
-
-	{#if sk.visible}
-		<SkeletonBusy label={m["admin.common.loading"]()}>
-			<SkeletonFormRow count={3} />
-		</SkeletonBusy>
-	{:else if loading}
-		<!-- inside the delay: nothing yet -->
-	{:else}
-		<div class="flex flex-col gap-2">
-			<label class="flex flex-col gap-1">
-				<span class="text-sm font-medium">{m["admin.images.label"]()}</span>
-				<select class={SELECT_NATIVE} bind:value={model} disabled={busy} data-testid="image-model">
+<TopicBody {setting} intro={m["admin.images.description"]()}>
+	{#snippet children(data)}
+		<SettingsCard>
+			<SettingRow
+				label={m["admin.images.label"]()}
+				for="image-model"
+				description={m["admin.images.grant_hint"]()}
+			>
+				<select
+					id="image-model"
+					class="{SELECT_NATIVE} sm:w-full"
+					value={data.stored_model ?? ""}
+					onchange={(event) => void choose(event.currentTarget.value || null)}
+					data-testid="image-model"
+				>
 					<option value="">{m["admin.images.default"]()}</option>
-					{#each available as name (name)}
+					{#each data.available_models as name (name)}
 						<option value={name}>{name}</option>
 					{/each}
+					{#if data.stored_model && !data.available_models.includes(data.stored_model)}
+						<option value={data.stored_model}>{data.stored_model}</option>
+					{/if}
 				</select>
-			</label>
-			<p class="text-xs text-ink-faint" data-testid="images-model-state">
-				{#if available.length === 0 && !resolvedModel}
-					{m["admin.images.none"]()}
-				{:else}
-					{m["admin.images.hint"]()}
-					{#if resolvedModel}
-						{m["admin.images.current"]({ model: resolvedModel })}
-					{/if}
-				{/if}
-			</p>
-			{#if accountAvailable !== null}
-				<p class="text-xs text-ink-faint" data-testid="images-account-state">
-					{#if accountAvailable}
-						{m["admin.images.account_yes"]()}
-					{:else}
-						{m["admin.images.account_no"]({ reason: accountReasonText })}
-					{/if}
-				</p>
-			{/if}
-			<p class="text-xs text-ink-faint">{m["admin.images.grant_hint"]()}</p>
-		</div>
-
-		<label class="flex cursor-pointer items-start gap-3 rounded-lg border border-line p-3 text-sm">
-			<input
-				type="checkbox"
-				class="mt-1"
-				bind:checked={askFirst}
-				disabled={busy}
-				data-testid="image-ask-first"
+				{#snippet after()}
+					<ModelAccount {data} none={m["admin.images.none"]()} area="images" />
+					<LearnMore><p>{m["admin.images.hint"]()}</p></LearnMore>
+				{/snippet}
+			</SettingRow>
+			<SwitchRow
+				name="image-ask-first"
+				label={m["admin.images.ask_first.label"]()}
+				description={m["admin.images.ask_first.detail"]()}
+				checked={data.ask_first}
+				testid="image-ask-first"
+				onchange={(ask_first) => void setting.save({ ask_first }, { shown: { ask_first } })}
 			/>
-			<span class="flex flex-col gap-0.5">
-				<span class="font-medium">{m["admin.images.ask_first.label"]()}</span>
-				<span class="text-xs text-ink-faint">
-					{m["admin.images.ask_first.detail"]()}
-				</span>
-			</span>
-		</label>
-
-		<div class="flex items-center justify-between gap-3">
-			<p class="text-xs text-ink-faint">{note ?? ""}</p>
-			<button
-				onclick={save}
-				disabled={busy || !dirty}
-				class="btn min-h-9 rounded-lg bg-accent-solid px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-solid-hover disabled:opacity-50 max-sm:min-h-11"
-				data-testid="save-images"
-			>
-				{busy ? m["admin.common.saving"]() : m["admin.common.save"]()}
-			</button>
-		</div>
-	{/if}
-</section>
+		</SettingsCard>
+	{/snippet}
+</TopicBody>

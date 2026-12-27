@@ -1,7 +1,7 @@
 /**
- * The admin sections that were folded into the Web and Assistant tabs: their
- * old addresses still answer, with a permanent redirect to the new tab and the
- * section's anchor, so bookmarks and links in old documents keep working.
+ * The admin sections that were moved: their
+ * old addresses still answer, with a permanent redirect to the screen or section
+ * that has them now, so bookmarks and links in old documents keep working.
  */
 import { describe, expect, it } from "vitest";
 
@@ -25,9 +25,9 @@ describe("old admin addresses", () => {
 	it.each([
 		["web-search", webSearch, "/admin/web#web-search"],
 		["fetch", fetching, "/admin/web#fetch"],
-		["instructions", instructions, "/admin/assistant#instructions"],
-		["delegation", delegation, "/admin/assistant#sub-agents"],
-		["voice", voice, "/admin/assistant#voice"],
+		["instructions", instructions, "/admin/assistant/instructions"],
+		["delegation", delegation, "/admin/assistant/sub-agents"],
+		["voice", voice, "/admin/assistant/voice"],
 		["auto-approval", autoApproval, "/admin/agents#auto-approval"],
 	])("/admin/%s redirects to %s", async (_old, load, expected) => {
 		const result = await target(load as never);

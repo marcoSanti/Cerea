@@ -1,249 +1,238 @@
 <!--
-	Administration -> Assistant -> Tool approvals (ADR 0147): what the chat's second option is on this
-	deployment. Users have two choices in the chat, Ask and one more; here the administrator decides
-	whether that one is Allow (every call runs) or Auto (a decision model reviews each call that
-	writes, and anything it is not sure of comes to the user as a card). For Auto: the model, the
-	threshold and the policy text, the same reviewer the agents use, set for everyone.
+	Tool approvals (ADR 0147): what the chat's second option is on this deployment. Users have two
+	choices in the chat, Ask and one more; here the administrator decides whether that one is Allow
+	(every call runs) or Auto (a decision model reviews each call that writes, and anything it is
+	not sure of comes to the user as a card). For Auto: the model, the threshold and the policy
+	text, the same reviewer the agents use, set for everyone (`/admin/assistant/chat-tool-approval`).
+
+	Two choices here are not a plain save. Auto needs a model, so choosing it without one waits for
+	the model and both go together. And going to Allow takes the check away for all users, so it asks.
 -->
 <script lang="ts">
-	import { delayedLoading } from "#lib/utils/delayedLoading.svelte.ts";
-	import SkeletonBusy from "#lib/components/skeleton/SkeletonBusy.svelte";
-	import SkeletonFormRow from "#lib/components/skeleton/SkeletonFormRow.svelte";
-	import { onMount } from "svelte";
 	import { base } from "#lib/utils/base.ts";
 	import { m } from "#lib/paraglide/messages.js";
+	import { INPUT, NOTICE, NOTICE_WARN, SELECT_NATIVE } from "#lib/components/overlay/styles.ts";
+	import ChoiceRows from "#lib/components/settings/ChoiceRows.svelte";
+	import ConfirmDialog from "#lib/components/settings/ConfirmDialog.svelte";
+	import LearnMore from "#lib/components/settings/LearnMore.svelte";
+	import TopicBody from "#lib/components/settings/TopicBody.svelte";
+	import SettingsCard from "#lib/components/settings/SettingsCard.svelte";
+	import SettingRow from "#lib/components/settings/SettingRow.svelte";
+	import { adminSettings, type ChatToolSetting } from "#lib/settings/adminSettings.svelte.ts";
+	import { Draft, offerDraft, saveOnEnter } from "#lib/settings/draft.svelte.ts";
 
-	interface View {
-		settings: {
-			mode: "allow" | "auto";
-			decisionModelId: string | null;
-			threshold: number;
-			instructions: string;
-		};
-		frame: { top: string; bottom: string; defaultInstructions: string };
-		killSwitchOn: boolean;
-		decisionModels: string[];
-		catalogue: "ok" | "unreachable" | "no_gateway";
-		limits: { instructionsMax: number; thresholdMin: number; thresholdMax: number };
-	}
+	type Values = ChatToolSetting["settings"];
 
-	let loading = $state(true);
-	const sk = delayedLoading(() => loading);
-	let loadFailure = $state<string | null>(null);
-	let data = $state<View | null>(null);
-	let saved = $state<View["settings"] | null>(null);
+	const setting = adminSettings().chatTools;
+	const values = $derived(setting.data?.settings);
 
-	let mode = $state<"allow" | "auto">("allow");
-	let decisionModelId = $state<string | null>(null);
-	let threshold = $state(0.85);
-	let instructions = $state("");
+	/** Auto was chosen and still needs its model: nothing is saved yet. */
+	let autoWaits = $state(false);
+	let askAllow = $state(false);
+	const mode = $derived(autoWaits ? "auto" : (values?.mode ?? "allow"));
 
-	let busy = $state(false);
-	let failure = $state<string | null>(null);
-	let note = $state<string | null>(null);
-
-	const dirty = $derived(
-		saved !== null &&
-			(mode !== saved.mode ||
-				decisionModelId !== saved.decisionModelId ||
-				threshold !== saved.threshold ||
-				instructions !== saved.instructions)
+	const threshold = new Draft<number | null>(() => values?.threshold ?? null);
+	const policy = new Draft(() => values?.instructions ?? "");
+	const limits = $derived(setting.data?.limits);
+	const thresholdBad = $derived(
+		typeof threshold.value !== "number" ||
+			(limits !== undefined &&
+				(threshold.value < limits.thresholdMin || threshold.value > limits.thresholdMax))
 	);
 
-	async function problem(response: Response): Promise<string> {
-		const parsed = (await response.json().catch(() => null)) as { message?: string } | null;
-		return parsed?.message ?? m["admin.common.error_status"]({ status: response.status });
-	}
+	const change = (patch: Partial<Values>) =>
+		setting.save(patch, values ? { shown: { settings: { ...values, ...patch } } } : {});
 
-	function apply(next: View) {
-		data = next;
-		saved = { ...next.settings };
-		mode = next.settings.mode;
-		decisionModelId = next.settings.decisionModelId;
-		threshold = next.settings.threshold;
-		instructions = next.settings.instructions;
+	function chooseMode(next: Values["mode"]) {
+		if (next === mode) return;
+		if (next === "auto") {
+			if (values?.decisionModelId) void change({ mode: "auto" });
+			else autoWaits = true;
+		} else if (autoWaits) autoWaits = false;
+		else askAllow = true;
 	}
-
-	async function load() {
-		try {
-			const response = await fetch(`${base}/api/v2/admin/chat-tool-approval`);
-			if (!response.ok) throw new Error(await problem(response));
-			apply(await response.json());
-		} catch (err) {
-			loadFailure = err instanceof Error ? err.message : m["admin.common.read_failed"]();
-		} finally {
-			loading = false;
-		}
+	async function chooseModel(id: string | null) {
+		const kept = await change({
+			decisionModelId: id,
+			...(autoWaits && id ? { mode: "auto" as const } : {}),
+		});
+		if (kept) autoWaits = false;
 	}
-	onMount(load);
 
 	async function save() {
-		busy = true;
-		failure = null;
-		note = null;
-		try {
-			const response = await fetch(`${base}/api/v2/admin/chat-tool-approval`, {
-				method: "PUT",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ mode, decisionModelId, threshold, instructions }),
-			});
-			if (!response.ok) throw new Error(await problem(response));
-			apply(await response.json());
-			note = m["admin.chat_tools.saved"]();
-		} catch (err) {
-			failure = err instanceof Error ? err.message : m["admin.common.save_failed"]();
-		} finally {
-			busy = false;
+		const from = {
+			threshold: threshold.dirty ? threshold.over : null,
+			policy: policy.dirty ? policy.over : null,
+		};
+		const kept = await setting.save(
+			{
+				...(threshold.dirty ? { threshold: Number(threshold.value) } : {}),
+				...(policy.dirty ? { instructions: policy.value } : {}),
+			},
+			{
+				unchanged: ({ settings: now }) =>
+					(from.threshold === null || now.threshold === from.threshold) &&
+					(from.policy === null || now.instructions === from.policy),
+			}
+		);
+		for (const draft of [threshold, policy]) {
+			if (kept) draft.reset();
+			else draft.rebase();
 		}
 	}
-
-	const BTN =
-		"btn rounded-lg bg-accent-solid px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-solid-hover disabled:opacity-50";
-	const FIELD = "rounded-lg border border-line bg-surface px-2 py-1.5 text-sm";
+	function discard() {
+		threshold.reset();
+		policy.reset();
+	}
+	offerDraft(() => ({
+		dirty: threshold.dirty || policy.dirty,
+		invalid: thresholdBad,
+		busy: setting.busy,
+		save,
+		discard,
+	}));
 </script>
 
-<section
-	id="chat-tool-approval"
-	aria-labelledby="chat-tools-title"
-	class="flex flex-col gap-4"
-	data-testid="chat-tool-approval"
->
-	<div>
-		<h2 id="chat-tools-title" class="text-lg font-semibold">{m["admin.chat_tools.title"]()}</h2>
-		<p class="mt-1 text-sm text-ink-muted">{m["admin.chat_tools.intro"]()}</p>
-		<a
-			href="{base}/admin/agents/review-log"
-			class="mt-1 inline-block text-sm underline"
-			data-testid="chat-tools-log-link">{m["admin.auto.log.link"]()}</a
-		>
-	</div>
+{#snippet intro()}
+	<p>{m["admin.chat_tools.intro"]()}</p>
+	<a
+		href="{base}/admin/agents/review-log"
+		class="mt-1 inline-flex min-h-8 items-center text-accent hover:underline max-lg:min-h-11"
+		data-testid="chat-tools-log-link">{m["admin.auto.log.link"]()}</a
+	>
+{/snippet}
 
-	{#if sk.visible}
-		<SkeletonBusy label={m["admin.common.loading"]()}>
-			<SkeletonFormRow count={3} />
-		</SkeletonBusy>
-	{:else if loading}
-		<!-- inside the delay: nothing yet -->
-	{:else if loadFailure}
-		<p class="text-sm text-danger" role="alert">{loadFailure}</p>
-	{:else if data}
-		<fieldset class="flex flex-col gap-2">
-			<legend class="text-sm font-medium">{m["admin.chat_tools.second_option"]()}</legend>
-			<label class="flex items-start gap-2 text-sm">
-				<input
-					type="radio"
-					bind:group={mode}
-					value="allow"
-					class="mt-0.5"
-					data-testid="chat-tools-allow"
-				/>
-				<span>
-					<span class="font-medium">{m["admin.chat_tools.allow"]()}</span>
-					<span class="block text-ink-muted">{m["admin.chat_tools.allow_detail"]()}</span>
-				</span>
-			</label>
-			<label class="flex items-start gap-2 text-sm">
-				<input
-					type="radio"
-					bind:group={mode}
-					value="auto"
-					class="mt-0.5"
-					data-testid="chat-tools-auto"
-				/>
-				<span>
-					<span class="font-medium">{m["admin.chat_tools.auto"]()}</span>
-					<span class="block text-ink-muted">{m["admin.chat_tools.auto_detail"]()}</span>
-				</span>
-			</label>
-		</fieldset>
+<TopicBody {setting} {intro} testid="chat-tool-approval">
+	{#snippet children(data)}
+		<SettingsCard title={m["admin.chat_tools.second_option"]()}>
+			<ChoiceRows
+				label={m["admin.chat_tools.second_option"]()}
+				name="chat-tools-mode"
+				value={mode}
+				options={[
+					{
+						value: "allow",
+						title: m["admin.chat_tools.allow"](),
+						detail: m["admin.chat_tools.allow_detail"](),
+						testid: "chat-tools-allow",
+					},
+					{
+						value: "auto",
+						title: m["admin.chat_tools.auto"](),
+						detail: m["admin.chat_tools.auto_detail"](),
+						testid: "chat-tools-auto",
+					},
+				]}
+				onchange={chooseMode}
+			/>
+		</SettingsCard>
 
 		{#if mode === "auto"}
 			{#if data.killSwitchOn}
-				<p
-					class="rounded-md border border-line bg-sunken px-3 py-2 text-sm"
-					data-testid="chat-tools-killswitch"
-				>
+				<p class={NOTICE_WARN} data-testid="chat-tools-killswitch">
 					{m["admin.auto.killswitch"]()}
 				</p>
 			{/if}
-
-			<label class="flex flex-col gap-1 text-sm">
-				<span class="font-medium">{m["admin.chat_tools.model"]()}</span>
-				<select bind:value={decisionModelId} class={FIELD} data-testid="chat-tools-model">
-					<option value={null}>{m["admin.chat_tools.model_none"]()}</option>
-					{#each data.decisionModels as id (id)}
-						<option value={id}>{id}</option>
-					{/each}
-					{#if decisionModelId && !data.decisionModels.includes(decisionModelId)}
-						<option value={decisionModelId}>{decisionModelId}</option>
-					{/if}
-				</select>
-				{#if data.catalogue === "unreachable"}
-					<span class="text-ink-muted">{m["admin.chat_tools.catalogue_unreachable"]()}</span>
-				{:else if data.catalogue === "no_gateway"}
-					<span class="text-ink-muted">{m["admin.chat_tools.catalogue_no_gateway"]()}</span>
-				{:else if data.decisionModels.length === 0}
-					<span class="text-ink-muted">{m["admin.chat_tools.catalogue_none"]()}</span>
-				{/if}
-			</label>
-
-			<label class="flex flex-col gap-1 text-sm">
-				<span class="font-medium">{m["admin.chat_tools.threshold"]()}</span>
-				<input
-					type="number"
-					step="0.01"
-					min={data.limits.thresholdMin}
-					max={data.limits.thresholdMax}
-					bind:value={threshold}
-					class="{FIELD} w-28"
-					data-testid="chat-tools-threshold"
-				/>
-				<span class="text-ink-muted">{m["admin.chat_tools.threshold_detail"]()}</span>
-			</label>
-
-			<div class="flex flex-col gap-1 text-sm">
-				<label for="chat-tools-instructions" class="font-medium"
-					>{m["admin.chat_tools.instructions"]()}</label
-				>
-				<p class="rounded-md bg-sunken px-3 py-2 text-ink-muted" data-testid="chat-tools-frame-top">
-					{data.frame.top}
+			{#if autoWaits}
+				<p class={NOTICE_WARN} role="status" data-testid="chat-tools-needs-model">
+					{m["admin.chat_tools.needs_model"]()}
 				</p>
-				<textarea
-					id="chat-tools-instructions"
-					bind:value={instructions}
-					rows="7"
-					maxlength={data.limits.instructionsMax}
-					class={FIELD}
-					data-testid="chat-tools-instructions"
-				></textarea>
-				<p class="rounded-md bg-sunken px-3 py-2 text-ink-muted">{data.frame.bottom}</p>
-				<div>
-					<button
-						type="button"
-						class="text-sm underline"
-						onclick={() => (instructions = data?.frame.defaultInstructions ?? "")}
-						data-testid="chat-tools-reset"
-					>
-						{m["admin.chat_tools.reset"]()}
-					</button>
-				</div>
-			</div>
-		{/if}
+			{/if}
 
-		<div class="flex flex-col gap-2">
-			<div>
-				<button
-					type="button"
-					class={BTN}
-					onclick={save}
-					disabled={busy || !dirty}
-					data-testid="chat-tools-save"
+			<SettingsCard title={m["admin.chat_tools.reviewer"]()}>
+				<SettingRow label={m["admin.chat_tools.model"]()} for="chat-tools-model">
+					<select
+						id="chat-tools-model"
+						class="{SELECT_NATIVE} sm:w-full"
+						value={data.settings.decisionModelId ?? ""}
+						onchange={(event) => void chooseModel(event.currentTarget.value || null)}
+						data-testid="chat-tools-model"
+					>
+						<!-- Auto cannot run without one, so there is no way back to none while it is on. -->
+						<option value="" disabled={data.settings.decisionModelId !== null}
+							>{m["admin.chat_tools.model_none"]()}</option
+						>
+						{#each data.decisionModels as id (id)}
+							<option value={id}>{id}</option>
+						{/each}
+						{#if data.settings.decisionModelId && !data.decisionModels.includes(data.settings.decisionModelId)}
+							<option value={data.settings.decisionModelId}>{data.settings.decisionModelId}</option>
+						{/if}
+					</select>
+					{#snippet after()}
+						{#if data.catalogue === "unreachable"}
+							<p class="text-xs text-warn">{m["admin.chat_tools.catalogue_unreachable"]()}</p>
+						{:else if data.catalogue === "no_gateway"}
+							<p class="text-xs text-warn">{m["admin.chat_tools.catalogue_no_gateway"]()}</p>
+						{:else if data.decisionModels.length === 0}
+							<p class="text-xs text-warn">{m["admin.chat_tools.catalogue_none"]()}</p>
+						{/if}
+					{/snippet}
+				</SettingRow>
+				<SettingRow
+					label={m["admin.chat_tools.threshold"]()}
+					for="chat-tools-threshold"
+					description={m["admin.chat_tools.threshold_detail"]()}
 				>
-					{busy ? m["admin.common.saving"]() : m["admin.common.save"]()}
-				</button>
-			</div>
-			{#if failure}<p class="text-sm text-danger" role="alert">{failure}</p>{/if}
-			{#if note}<p class="text-sm text-ok" role="status">{note}</p>{/if}
-		</div>
-	{/if}
-</section>
+					<input
+						id="chat-tools-threshold"
+						type="number"
+						inputmode="decimal"
+						step="0.01"
+						min={data.limits.thresholdMin}
+						max={data.limits.thresholdMax}
+						bind:value={threshold.value}
+						onkeydown={saveOnEnter}
+						aria-invalid={thresholdBad}
+						class="{INPUT} !w-28"
+						data-testid="chat-tools-threshold"
+					/>
+				</SettingRow>
+				<SettingRow
+					stacked
+					label={m["admin.chat_tools.instructions"]()}
+					for="chat-tools-instructions"
+				>
+					<textarea
+						id="chat-tools-instructions"
+						bind:value={policy.value}
+						rows="7"
+						maxlength={data.limits.instructionsMax}
+						class={INPUT}
+						data-testid="chat-tools-instructions"
+					></textarea>
+					<div class="flex flex-wrap items-center justify-between gap-2">
+						<LearnMore label={m["admin.chat_tools.frame"]()}>
+							<p class={NOTICE} data-testid="chat-tools-frame-top">{data.frame.top}</p>
+							<p class={NOTICE}>{data.frame.bottom}</p>
+						</LearnMore>
+						<button
+							type="button"
+							class="min-h-8 text-sm text-accent hover:underline max-lg:min-h-11"
+							onclick={() => (policy.value = data.frame.defaultInstructions)}
+							data-testid="chat-tools-reset"
+						>
+							{m["admin.chat_tools.reset"]()}
+						</button>
+					</div>
+				</SettingRow>
+			</SettingsCard>
+		{/if}
+	{/snippet}
+</TopicBody>
+
+{#if askAllow}
+	<ConfirmDialog
+		title={m["admin.chat_tools.confirm_allow.title"]()}
+		body={m["admin.chat_tools.confirm_allow.body"]()}
+		cancel={m["settings.confirm.cancel"]()}
+		confirm={m["admin.chat_tools.confirm_allow.confirm"]()}
+		testid="chat-tools-confirm-allow"
+		oncancel={() => (askAllow = false)}
+		onconfirm={() => {
+			askAllow = false;
+			discard();
+			void change({ mode: "allow" });
+		}}
+	/>
+{/if}

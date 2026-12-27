@@ -1,17 +1,22 @@
 <!--
-	The organisation's default look for slide decks: an accent colour, a font
-	and a logo, all optional and off by default. Decks can still override them
-	in their front matter. A section of the Assistant tab (`/admin/assistant#slides`).
+	The organisation's default look for slide decks: an accent colour, a font and a logo, all
+	optional and off by default. Decks can still override them in their front matter
+	(`/admin/assistant/slides`).
 -->
 <script lang="ts">
-	import { SELECT_NATIVE } from "#lib/components/overlay/styles.ts";
-	import { delayedLoading } from "#lib/utils/delayedLoading.svelte.ts";
-	import SkeletonBusy from "#lib/components/skeleton/SkeletonBusy.svelte";
-	import SkeletonFormRow from "#lib/components/skeleton/SkeletonFormRow.svelte";
-	import { onMount } from "svelte";
-	import { base } from "#lib/utils/base.ts";
 	import { m } from "#lib/paraglide/messages.js";
+	import {
+		CARD_ACTION_DANGER,
+		ERROR,
+		INPUT,
+		SELECT_NATIVE,
+	} from "#lib/components/overlay/styles.ts";
+	import TopicBody from "#lib/components/settings/TopicBody.svelte";
+	import SettingsCard from "#lib/components/settings/SettingsCard.svelte";
+	import SettingRow from "#lib/components/settings/SettingRow.svelte";
 	import { FONT_IDS, MAX_LOGO_DATA_URL } from "#lib/utils/slides/themes.ts";
+	import { adminSettings, type SlidesSetting } from "#lib/settings/adminSettings.svelte.ts";
+	import { Draft, offerDraft, saveOnEnter } from "#lib/settings/draft.svelte.ts";
 
 	const FONT_NAMES: Record<(typeof FONT_IDS)[number], () => string> = {
 		sans: m["admin.slides.font_sans"],
@@ -19,75 +24,41 @@
 		humanist: m["admin.slides.font_humanist"],
 		mono: m["admin.slides.font_mono"],
 	};
+	const ACCENT = /^#[0-9a-f]{6}$/i;
 
-	type Defaults = { font?: string; accent?: string; logo?: string };
+	const setting = adminSettings().slides;
+	const accent = new Draft(() => setting.data?.defaults.accent ?? "");
+	const accentBad = $derived(accent.value.trim() !== "" && !ACCENT.test(accent.value.trim()));
+	let logoFailure = $state<string | null>(null);
 
-	let font = $state("");
-	let accent = $state("");
-	let logo = $state("");
-	let saved = $state<Defaults>({});
-	let configurable = $state(true);
-	let loading = $state(true);
-	const sk = delayedLoading(() => loading);
-	let busy = $state(false);
-	let failure = $state<string | null>(null);
-	let note = $state<string | null>(null);
-
-	const dirty = $derived(
-		font !== (saved.font ?? "") || accent !== (saved.accent ?? "") || logo !== (saved.logo ?? "")
-	);
-
-	function apply(data: { defaults: Defaults; configurable: boolean }) {
-		saved = data.defaults;
-		configurable = data.configurable;
-		font = saved.font ?? "";
-		accent = saved.accent ?? "";
-		logo = saved.logo ?? "";
-	}
-
-	async function problem(response: Response): Promise<Error> {
-		const parsed = (await response.json().catch(() => null)) as { message?: string } | null;
-		return new Error(
-			parsed?.message ?? m["admin.common.error_status"]({ status: response.status })
-		);
-	}
-
-	async function load() {
-		try {
-			const response = await fetch(`${base}/api/v2/admin/slides`);
-			if (!response.ok) throw await problem(response);
-			apply(await response.json());
-		} catch (err) {
-			failure = err instanceof Error ? err.message : m["admin.common.read_failed"]();
-		} finally {
-			loading = false;
-		}
+	/** One field at a time; an empty value turns that default off. */
+	function choose(change: SlidesSetting["defaults"]) {
+		void setting.save(change, {
+			shown: { defaults: { ...setting.data?.defaults, ...change } },
+		});
 	}
 
 	async function save() {
-		busy = true;
-		failure = null;
-		note = null;
-		try {
-			const response = await fetch(`${base}/api/v2/admin/slides`, {
-				method: "PUT",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ font, accent, logo }),
-			});
-			if (!response.ok) throw await problem(response);
-			apply(await response.json());
-			note = m["admin.slides.saved"]();
-		} catch (err) {
-			failure = err instanceof Error ? err.message : m["admin.common.save_failed"]();
-		} finally {
-			busy = false;
-		}
+		const from = accent.over;
+		const kept = await setting.save(
+			{ accent: accent.value.trim() },
+			{ unchanged: (now) => (now.defaults.accent ?? "") === from }
+		);
+		if (kept) accent.reset();
+		else accent.rebase();
 	}
+	offerDraft(() => ({
+		dirty: accent.dirty,
+		invalid: accentBad,
+		busy: setting.busy,
+		save,
+		discard: () => accent.reset(),
+	}));
 
 	function pickLogo(event: Event) {
 		const file = (event.currentTarget as HTMLInputElement).files?.[0];
 		if (!file) return;
-		failure = null;
+		logoFailure = null;
 		const reader = new FileReader();
 		reader.onload = () => {
 			const url = typeof reader.result === "string" ? reader.result : "";
@@ -96,43 +67,25 @@
 				url.length > MAX_LOGO_DATA_URL ||
 				!/^data:image\/(png|jpeg|webp|gif|svg\+xml);/.test(url)
 			) {
-				failure = m["admin.slides.logo_invalid"]();
+				logoFailure = m["admin.slides.logo_invalid"]();
 				return;
 			}
-			logo = url;
+			choose({ logo: url });
 		};
 		reader.readAsDataURL(file);
 	}
-
-	onMount(load);
 </script>
 
-<section id="slides" class="flex scroll-mt-4 flex-col gap-5 rounded-lg border border-line p-5">
-	<div class="flex flex-col gap-1">
-		<h2 class="font-medium">{m["admin.slides.title"]()}</h2>
-		<p class="text-xs text-ink-faint">{m["admin.slides.description"]()}</p>
-	</div>
-
-	{#if failure}
-		<p class="rounded-lg border border-danger/25 bg-danger-subtle p-3 text-sm text-danger">
-			{failure}
-		</p>
-	{/if}
-
-	{#if sk.visible}
-		<SkeletonBusy label={m["admin.common.loading"]()}>
-			<SkeletonFormRow count={3} />
-		</SkeletonBusy>
-	{:else if loading}
-		<!-- inside the delay: nothing yet -->
-	{:else}
-		<div class="grid gap-4 sm:grid-cols-3">
-			<label class="flex flex-col gap-1">
-				<span class="text-sm font-medium">{m["admin.slides.font"]()}</span>
+<TopicBody {setting} intro={m["admin.slides.description"]()} envName="CHAT_SLIDES_DEFAULTS">
+	{#snippet children(data)}
+		<SettingsCard>
+			<SettingRow label={m["admin.slides.font"]()} for="slides-font">
 				<select
-					class={SELECT_NATIVE}
-					bind:value={font}
-					disabled={busy || !configurable}
+					id="slides-font"
+					class="{SELECT_NATIVE} sm:w-full"
+					value={data.defaults.font ?? ""}
+					onchange={(event) => choose({ font: event.currentTarget.value })}
+					disabled={!data.configurable}
 					data-testid="slides-font"
 				>
 					<option value="">{m["admin.slides.off"]()}</option>
@@ -140,61 +93,61 @@
 						<option value={id}>{FONT_NAMES[id]()}</option>
 					{/each}
 				</select>
-			</label>
-			<label class="flex flex-col gap-1">
-				<span class="text-sm font-medium">{m["admin.slides.accent"]()}</span>
+			</SettingRow>
+			<SettingRow
+				label={m["admin.slides.accent"]()}
+				for="slides-accent"
+				description={m["admin.slides.accent_hint"]()}
+			>
 				<span class="flex items-center gap-2">
-					<input
-						class="min-h-9 w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm focus:border-line-strong focus:outline-hidden focus-visible:shadow-focus max-sm:min-h-11"
-						maxlength="7"
-						bind:value={accent}
-						disabled={busy || !configurable}
-						data-testid="slides-accent"
-					/>
-					{#if /^#[0-9a-f]{6}$/i.test(accent)}
-						<span class="size-6 flex-none rounded border border-line" style:background={accent}
+					{#if ACCENT.test(accent.value.trim())}
+						<span
+							class="size-6 flex-none rounded border border-line"
+							style:background={accent.value.trim()}
 						></span>
 					{/if}
+					<input
+						id="slides-accent"
+						class="{INPUT} !w-32"
+						maxlength="7"
+						bind:value={accent.value}
+						onkeydown={saveOnEnter}
+						disabled={!data.configurable}
+						aria-invalid={accentBad}
+						data-testid="slides-accent"
+					/>
 				</span>
-			</label>
-			<div class="flex flex-col gap-1">
-				<span class="text-sm font-medium">{m["admin.slides.logo"]()}</span>
-				<span class="flex items-center gap-2">
-					{#if logo}
-						<img src={logo} alt="" class="h-8 max-w-24 rounded border border-line object-contain" />
+			</SettingRow>
+			<SettingRow label={m["admin.slides.logo"]()} for="slides-logo">
+				{#if data.defaults.logo}
+					<span class="flex items-center gap-3">
+						<img
+							src={data.defaults.logo}
+							alt=""
+							class="h-8 max-w-24 rounded border border-line object-contain"
+						/>
 						<button
 							type="button"
-							class="text-xs text-ink-faint underline"
-							onclick={() => (logo = "")}
-							disabled={busy || !configurable}>{m["admin.slides.logo_remove"]()}</button
+							class={CARD_ACTION_DANGER}
+							onclick={() => choose({ logo: "" })}
+							disabled={!data.configurable}>{m["admin.slides.logo_remove"]()}</button
 						>
-					{:else}
-						<input
-							type="file"
-							accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
-							class="w-full text-xs"
-							onchange={pickLogo}
-							disabled={busy || !configurable}
-							data-testid="slides-logo"
-						/>
-					{/if}
-				</span>
-			</div>
-		</div>
-		{#if !configurable}
-			<p class="text-xs text-ink-faint">{m["admin.slides.env_only"]()}</p>
-		{/if}
-
-		<div class="flex items-center justify-between gap-3">
-			<p class="text-xs text-ink-faint">{note ?? ""}</p>
-			<button
-				onclick={save}
-				disabled={busy || !dirty || !configurable}
-				class="btn min-h-9 rounded-lg bg-accent-solid px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-solid-hover disabled:opacity-50 max-sm:min-h-11"
-				data-testid="save-slides"
-			>
-				{busy ? m["admin.common.saving"]() : m["admin.common.save"]()}
-			</button>
-		</div>
-	{/if}
-</section>
+					</span>
+				{:else}
+					<input
+						id="slides-logo"
+						type="file"
+						accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+						class="w-full text-xs"
+						onchange={pickLogo}
+						disabled={!data.configurable}
+						data-testid="slides-logo"
+					/>
+				{/if}
+				{#snippet after()}
+					{#if logoFailure}<p class={ERROR} role="alert">{logoFailure}</p>{/if}
+				{/snippet}
+			</SettingRow>
+		</SettingsCard>
+	{/snippet}
+</TopicBody>

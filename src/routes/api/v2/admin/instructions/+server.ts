@@ -20,8 +20,8 @@ import {
 import { appConfig } from "#lib/server/appConfig.ts";
 
 const body = z.object({
-	instructions: z.string().trim().max(ADMIN_INSTRUCTIONS_MAX),
-	visible: z.boolean(),
+	instructions: z.string().trim().max(ADMIN_INSTRUCTIONS_MAX).optional(),
+	visible: z.boolean().optional(),
 });
 
 const current = () => ({
@@ -51,7 +51,7 @@ export const PUT: RequestHandler = async ({ locals, request }) => {
 	if (!parsed.success) {
 		error(
 			400,
-			`Send { instructions, visible }: instructions up to ${ADMIN_INSTRUCTIONS_MAX} characters.`
+			`Send { instructions?, visible? }: instructions up to ${ADMIN_INSTRUCTIONS_MAX} characters.`
 		);
 	}
 	// Two writes that are not atomic, so the order decides what a half-finished
@@ -59,13 +59,18 @@ export const PUT: RequestHandler = async ({ locals, request }) => {
 	// it leaves the old text hidden (safe), where text first would leave the
 	// new text visible against the administrator's wish. When showing, a failure
 	// leaves the old text shown, which is what it already was applying.
-	await config.set("ADMIN_INSTRUCTIONS_VISIBLE", parsed.data.visible ? "true" : "false");
-	await config.set("ADMIN_INSTRUCTIONS", parsed.data.instructions);
+	// A field that was not sent stays as it is.
+	if (parsed.data.visible !== undefined) {
+		await config.set("ADMIN_INSTRUCTIONS_VISIBLE", parsed.data.visible ? "true" : "false");
+	}
+	if (parsed.data.instructions !== undefined) {
+		await config.set("ADMIN_INSTRUCTIONS", parsed.data.instructions);
+	}
 	// Who and how long, never the text: it can name internal policy.
 	logger.info(
 		{
 			admin: admin.email,
-			length: parsed.data.instructions.length,
+			length: parsed.data.instructions?.length,
 			visible: parsed.data.visible,
 		},
 		"admin_instructions_changed"
