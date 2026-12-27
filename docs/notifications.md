@@ -41,7 +41,7 @@ Choose under **Tell me when**. The switches apply to all your devices.
   told when the work is done.
 - **A scheduled run** is reported when it answered, failed, found the computer offline, or was skipped
   because you must sign in again (once, not at every run). A run skipped because the last one was still
-  working, or missed while Cerea was down, is only in the schedule's **History**.
+  working, or missed while Cerea was down, is only in the schedule's history.
 - **You are not told while you are looking.** If a Cerea window is open, visible and focused, the
   notification is skipped. The test is always shown.
 - Cancelling a session is not reported as a failure.

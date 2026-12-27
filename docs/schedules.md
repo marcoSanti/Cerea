@@ -26,8 +26,8 @@ Give it a name, a prompt and a timetable: every N hours, daily, weekdays, weekly
 never closer than **15 minutes**, in the time zone you choose. **Stop after (runs)** switches it off
 after that many runs, so 1 makes a one-time reminder.
 
-You can switch a schedule off and on, edit it, delete it, or press **Run now** (which does not count
-towards **Stop after**).
+The switch in the list turns a schedule off and on. Open the schedule to edit it, delete it, or press
+**Run now** (which does not count towards **Stop after**).
 
 ## Checking again, and stopping
 
@@ -43,12 +43,12 @@ It cannot change the prompt, the timetable, where it runs or the permission mode
 not count towards **Stop after**; a schedule that had switched off at that number comes back on for
 the one extra run. After **20** extra checks in a row no more can be planned until the timetable runs
 again, or you edit the schedule or switch it on. Switching a schedule off, or changing its timetable,
-cancels a planned check. A schedule you switched off stays off. The History marks these runs **Extra
+cancels a planned check. A schedule you switched off stays off. The history marks these runs **Extra
 check**.
 
 An extra check that finds the chat or session still working, the computer offline, or your access
 expired, is tried again 15 minutes later, or with the schedule's next run if that is sooner. Each try
-counts as one of the 20, so after about 5 hours it gives up: the History shows each try. An agent that
+counts as one of the 20, so after about 5 hours it gives up: the history shows each try. An agent that
 you moved to stricter permissions than its schedule has can still plan a check, but not leave a note.
 
 A chat run can also make another schedule, under the same rules as any tool that needs approval:
@@ -175,8 +175,8 @@ up to refuse agent actions refuses all changes.
 
 ## History
 
-Each schedule's **History** lists every run, whether it fired or not, with why, and links to the chat or
-session. Runs are kept for 90 days. Three failures in a row switch a schedule off, and the reason is
+Open a schedule to see its history: every run, whether it fired or not, with why, and links to the chat
+or session. Runs are kept for 90 days. Three failures in a row switch a schedule off, and the reason is
 shown on it.
 
 After Cerea itself was down, one late run is made up only if it is under half the interval late (at

@@ -60,8 +60,15 @@ test("each computer is a section with its connectors and its Remove button", asy
 		await expect(laptop.getByText("Connectors only")).toBeVisible();
 		await expect(laptop.getByText("Connected", { exact: true })).toBeVisible();
 		await expect(laptop.getByTestId("local-connector")).toHaveCount(2);
-		await expect(laptop.getByRole("button", { name: "Sign in" })).toBeVisible();
 		await expect(laptop.getByRole("button", { name: "Remove computer" })).toBeVisible();
+		// A row says that it needs a sign-in; the connector's own screen offers it.
+		const crm = laptop.getByTestId("local-connector").filter({ hasText: "crm" });
+		await expect(crm).toContainText("Needs sign-in");
+		await crm.getByRole("button", { name: "crm" }).click();
+		await expect(page.getByRole("heading", { name: "crm" })).toBeVisible();
+		await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
+		await page.goBack();
+		await expect(laptop.getByTestId("local-connector")).toHaveCount(2);
 
 		const box = page.getByRole("region", { name: "Dev box" });
 		await expect(box.getByText("Coding agents and connectors")).toBeVisible();

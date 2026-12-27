@@ -19,12 +19,17 @@ import { allMcpServers } from "#lib/stores/mcpServers.ts";
 import type { MCPServer } from "#lib/types/Tool.ts";
 import { renderWithApp } from "../__tests__/renderWithApp";
 import { setPage } from "../__tests__/appMocks";
+import { openRow } from "#lib/components/__tests__/openRow.ts";
+import { openConnector } from "#lib/settings/openConnector.svelte.ts";
 import { connectorListing, LIST_URL } from "../__tests__/connectorListing";
 
 // The client setup mocks `$app/*` but not `$env/dynamic/*`: the store behind
 // this component reads a deployment name off the environment at module scope,
 // and the bare name is all a test needs.
 vi.mock("$env/dynamic/public", () => ({ env: { PUBLIC_APP_NAME: "chat-ui" } }));
+
+// The open connector is module state and outlives a mount.
+beforeEach(() => openConnector.close());
 
 function connector(overrides: Partial<McpConnectorView> & { id: string }): McpConnectorView {
 	return {
@@ -82,15 +87,13 @@ function stubApi(
 	);
 }
 
-/** The buttons inside one section, named by their text. */
-function sectionButtons(baseElement: HTMLElement, heading: string): (string | undefined)[] {
-	const head = [...baseElement.querySelectorAll("h3")].find(
-		(element) => element.textContent === heading
+/** The buttons of the open connector's screen, named by their text. */
+function screenButtons(baseElement: HTMLElement): (string | undefined)[] {
+	const screen = baseElement.querySelector('[data-testid="connector-screen"]');
+	expect(screen).not.toBeNull();
+	return [...(screen?.querySelectorAll("button") ?? [])].map((button) =>
+		button.textContent?.trim()
 	);
-	expect(head, `section “${heading}”`).not.toBeUndefined();
-	// The heading sits directly in its section's wrapper, beside its grid.
-	const section = head?.closest("div") as HTMLElement;
-	return [...section.querySelectorAll("button")].map((button) => button.textContent?.trim());
 }
 
 /** One mount. The `as never` is `renderWithApp`'s generic failing to see a
@@ -131,13 +134,17 @@ describe("ConnectorsSection", () => {
 			.element(screen.getByText("Your connectors (1)", { exact: true }))
 			.toBeInTheDocument();
 
-		const removes = [...screen.baseElement.querySelectorAll("button")].filter((button) =>
-			button.textContent?.includes("Remove")
-		);
-		// Exactly the one: the deployment row is not anybody's to delete from here.
-		expect(removes).toHaveLength(1);
-		const card = removes[0].closest("div.rounded-lg");
-		expect(card?.textContent).toContain("Mine");
+		const removes = () =>
+			[...screen.baseElement.querySelectorAll("button")].filter((button) =>
+				button.textContent?.includes("Remove")
+			);
+		expect(removes()).toHaveLength(0);
+		await openRow("Mine");
+		expect(removes()).toHaveLength(1);
+		openConnector.close();
+		// The deployment row is not anybody's to delete from here.
+		await openRow("Shared");
+		expect(removes()).toHaveLength(0);
 	});
 
 	it("removes the person's own connector with the overlay's plain delete", async () => {
@@ -149,6 +156,7 @@ describe("ConnectorsSection", () => {
 		await expect
 			.element(screen.getByText("Your connectors (1)", { exact: true }))
 			.toBeInTheDocument();
+		await openRow("Mine");
 		const remove = [...screen.baseElement.querySelectorAll("button")].find((button) =>
 			button.textContent?.includes("Remove")
 		);
@@ -171,7 +179,8 @@ describe("ConnectorsSection", () => {
 		await expect
 			.element(screen.getByText("Built-in connectors (1)", { exact: true }))
 			.toBeInTheDocument();
-		const names = sectionButtons(screen.baseElement, "Built-in connectors (1)");
+		await openRow("Shared");
+		const names = screenButtons(screen.baseElement);
 		expect(names).not.toContain("Edit");
 		expect(names).not.toContain("Check");
 		expect(names.some((name) => name?.includes("Remove"))).toBe(false);
@@ -184,7 +193,8 @@ describe("ConnectorsSection", () => {
 		await expect
 			.element(screen.getByText("Built-in connectors (1)", { exact: true }))
 			.toBeInTheDocument();
-		const names = sectionButtons(screen.baseElement, "Built-in connectors (1)");
+		await openRow("Shared");
+		const names = screenButtons(screen.baseElement);
 		// These were buttons whose requests the server was already refusing;
 		// `manageable` is the server saying so, and the row finally listens.
 		expect(names).not.toContain("Edit");
@@ -217,6 +227,7 @@ describe("ConnectorsSection: adding a token to a connector the probe could not w
 			})
 		);
 		const screen = await mount();
+		await openRow("Notion");
 
 		await expect.element(screen.getByTestId("name-clash")).toBeInTheDocument();
 		await expect
@@ -265,7 +276,7 @@ describe("ConnectorsSection: adding a token to a connector the probe could not w
 		);
 		const screen = await mount();
 
-		await expect.element(screen.getByText("jmcp", { exact: true })).toBeInTheDocument();
+		await openRow("jmcp");
 		const edit = [...screen.baseElement.querySelectorAll("button")].find(
 			(button) => button.textContent?.trim() === "Edit"
 		);
@@ -379,7 +390,7 @@ describe("ConnectorsSection: connectors on the person's computers", () => {
 	});
 });
 
-describe("ConnectorsSection: cards on a phone, and the detail sheet", () => {
+describe("ConnectorsSection: rows on a phone, and a connector's own screen", () => {
 	/** List endpoint plus a computer's connector detail, answering by connector id. */
 	function stub(
 		list: McpConnectorView[],
@@ -421,7 +432,7 @@ describe("ConnectorsSection: cards on a phone, and the detail sheet", () => {
 		]);
 		const screen = await mount();
 		await screen.getByRole("button", { name: "Remote one" }).click();
-		await expect.element(page.getByTestId("connector-detail")).toMatchTextContent("lookup");
+		await expect.element(page.getByTestId("connector-screen")).toMatchTextContent("lookup");
 	});
 
 	it("groups the .env servers and the administrator's connectors in one list, by name", async () => {
@@ -441,34 +452,28 @@ describe("ConnectorsSection: cards on a phone, and the detail sheet", () => {
 		// No separate "Base Servers" group any more.
 		expect(screen.baseElement.textContent).not.toContain("Base Servers");
 		const section = screen.baseElement.querySelector('[data-testid="provided-section"]');
-		const names = [...(section?.querySelectorAll('[data-testid="card-name"]') ?? [])].map((el) =>
-			el.textContent?.trim()
-		);
-		expect(names).toEqual(["osm", "search", "Shared"]);
-		// Alike: every card leads with an icon, one verb for the probe, the URL on one line.
-		const cards = [...(section?.querySelectorAll('[data-testid="card-name"]') ?? [])].map(
-			(el) => el.closest("div.rounded-lg") as HTMLElement
-		);
-		// One look: a connected connector and a built-in base server are not tinted differently.
-		expect(
-			new Set(cards.map((card) => card.className.replace("cursor-pointer", "").trim())).size
-		).toBe(1);
-		for (const card of cards) {
-			expect(card.querySelector("h4 img"), card.textContent ?? "").not.toBeNull();
-			// The `.env` card has its own Check; an administrator's connector is checked in Admin.
-			expect(
-				[...card.querySelectorAll("button")].some((b) => b.textContent?.trim() === "Check")
-			).toBe(card.textContent?.includes("Shared") === false);
-			const url = card.querySelector('[data-testid="card-description"]') as HTMLElement;
-			expect(getComputedStyle(url).textOverflow).toBe("ellipsis");
-			expect(url.getAttribute("title")).toMatch(/^https?:\/\//);
+		const rows = [...(section?.querySelectorAll('[data-testid="connector-row"]') ?? [])];
+		const nameOf = (row: Element) =>
+			row.querySelector('[data-testid="row-name"]')?.textContent?.trim();
+		expect(rows.map(nameOf)).toEqual(["osm", "search", "Shared"]);
+		// Alike: every row leads with an icon and says on one line what it is, or where.
+		for (const row of rows) {
+			expect(row.querySelector("img"), row.textContent ?? "").not.toBeNull();
+			const line = row.querySelector('[data-testid="row-detail"]') as HTMLElement;
+			expect(getComputedStyle(line).textOverflow).toBe("ellipsis");
 		}
 		// The person's own connector stays out of the group.
 		expect(section?.textContent).not.toContain("Mine");
+		// The `.env` connector has its own Check; an administrator's is checked in Admin.
+		await openRow("osm");
+		expect(screenButtons(screen.baseElement)).toContain("Check");
+		openConnector.close();
+		await openRow("Shared");
+		expect(screenButtons(screen.baseElement)).not.toContain("Check");
 	});
 });
 
-describe("ConnectorsSection: what every card says about its tools", () => {
+describe("ConnectorsSection: what every connector says about its tools", () => {
 	beforeEach(() => {
 		vi.unstubAllGlobals();
 		connectors.set([]);
@@ -480,7 +485,7 @@ describe("ConnectorsSection: what every card says about its tools", () => {
 		{ name: "route", description: "Plan a route" },
 	];
 
-	it("renders a .env card and an administrator's card with the same tool count and disclosure", async () => {
+	it("gives a .env connector and an administrator's one the same tool count and list", async () => {
 		allMcpServers.set([
 			{
 				id: "base-osm",
@@ -506,25 +511,20 @@ describe("ConnectorsSection: what every card says about its tools", () => {
 			.element(screen.getByText("Built-in connectors (2)", { exact: true }))
 			.toBeInTheDocument();
 
-		const cardOf = (name: string) =>
-			[...screen.baseElement.querySelectorAll('[data-testid="card-name"]')]
-				.find((el) => el.textContent?.trim() === name)
-				?.closest("div.rounded-lg") as HTMLElement;
-		const shape = (card: HTMLElement) => ({
-			count: card.textContent?.match(/\d+ tools/)?.[0],
-			disclosure: card.querySelector("details > summary")?.textContent?.trim(),
-			items: [...card.querySelectorAll("details li")].map((li) =>
-				li.querySelector("span")?.textContent?.trim()
-			),
-			// Neither opens a sheet: a deployment connector is read-only here.
-			opensSheet: card.querySelector('h4 button[aria-haspopup="dialog"]') !== null,
-		});
-		const env = shape(cardOf("OpenStreetMap"));
-		const added = shape(cardOf("Find locations"));
-		expect(env.count).toBe("2 tools");
-		expect(env.disclosure).toBe("Available tools (2)");
-		expect(added).toEqual(env);
-		expect(added.opensSheet).toBe(false);
+		const factsOf = (name: string) =>
+			[...screen.baseElement.querySelectorAll('[data-testid="connector-row"]')]
+				.find((row) => row.querySelector('[data-testid="row-name"]')?.textContent?.trim() === name)
+				?.querySelector('[data-testid="row-facts"]')
+				?.textContent?.trim();
+		expect(factsOf("OpenStreetMap")).toBe("2 tools");
+		expect(factsOf("Find locations")).toBe("2 tools");
+		for (const name of ["OpenStreetMap", "Find locations"]) {
+			await openRow(name);
+			const opened = screen.baseElement.querySelector('[data-testid="connector-screen"]');
+			expect(opened?.textContent, name).toContain("geocode");
+			expect(opened?.textContent, name).toContain("Plan a route");
+			openConnector.close();
+		}
 	});
 
 	it("says 'Tools not checked yet', 'No tools found' or that listing failed, with the error", async () => {
@@ -551,16 +551,19 @@ describe("ConnectorsSection: what every card says about its tools", () => {
 		await expect
 			.element(screen.getByText("Built-in connectors (3)", { exact: true }))
 			.toBeInTheDocument();
-		const statusOf = (name: string) =>
-			[...screen.baseElement.querySelectorAll('[data-testid="card-name"]')]
-				.find((el) => el.textContent?.trim() === name)
-				?.closest("div.rounded-lg")
-				?.querySelector('[data-testid="tools-status"]')
-				?.textContent?.trim();
-		expect(statusOf("Unchecked")).toBe("Tools not checked yet");
-		expect(statusOf("Empty")).toBe("No tools found");
-		expect(statusOf("Broken")).toBe("Could not list its tools");
-		expect(screen.baseElement.textContent).toContain("401 Unauthorized");
+		const status = async (name: string) => {
+			await openRow(name);
+			const said = screen.baseElement.querySelector('[data-testid="connector-screen"]');
+			const text = said?.querySelector('[data-testid="tools-status"]')?.textContent?.trim();
+			const all = said?.textContent ?? "";
+			openConnector.close();
+			return { text, all };
+		};
+		expect((await status("Unchecked")).text).toBe("Tools not checked yet");
+		expect((await status("Empty")).text).toBe("No tools found");
+		const broken = await status("Broken");
+		expect(broken.text).toBe("Could not list its tools");
+		expect(broken.all).toContain("401 Unauthorized");
 	});
 });
 
@@ -625,6 +628,74 @@ describe("ConnectorsSection: switching connectors on and off (ADR 0104)", () => 
 	});
 });
 
+describe("ConnectorsSection: a connector's own screen follows what happens to it", () => {
+	beforeEach(() => {
+		vi.unstubAllGlobals();
+		connectors.set([]);
+		allMcpServers.set([]);
+	});
+	afterEach(() => vi.unstubAllGlobals());
+
+	const field = (root: HTMLElement, selector: string) =>
+		vi.waitFor(() => {
+			const found = root.querySelector<HTMLInputElement>(selector);
+			expect(found).not.toBeNull();
+			return found as HTMLInputElement;
+		});
+	const type = (input: HTMLInputElement, value: string) => {
+		input.value = value;
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+	};
+
+	it("says in the row of a .env server that its switch was refused", async () => {
+		allMcpServers.set([
+			{ id: "base-osm", key: "base:osm", name: "osm", url: "https://osm.test/mcp", type: "base" },
+		]);
+		stubApi([], [], 409);
+		const screen = await mount();
+		await screen.getByRole("switch", { name: "osm" }).click();
+		await expect
+			.element(screen.getByTestId("row-error"))
+			.toMatchTextContent("Your administrator keeps this on.");
+	});
+
+	it("lists the tools a Check finds while it is open", async () => {
+		stubApi([MINE()]);
+		const screen = await mount();
+		await openRow("Mine");
+		await expect.element(screen.getByText("Use Check to see its tools.")).toBeInTheDocument();
+		connectors.update((all) => all.map((c) => ({ ...c, tools: [{ name: "lookup" }] })));
+		await expect.element(screen.getByText("lookup", { exact: true })).toBeInTheDocument();
+	});
+
+	it("does not offer one connector's discarded app details to another", async () => {
+		const plain = (id: string) => connector({ id, name: id, auth: "oauth", connected: false });
+		stubApi([plain("one"), plain("two")]);
+		const screen = await mount();
+		await openRow("one");
+		await screen.getByRole("button", { name: "Add app details" }).click();
+		type(await field(screen.baseElement, 'form input[placeholder="Client ID"]'), "mine");
+		await vi.waitFor(() => expect(openConnector.dirty).toBe(true));
+		openConnector.close();
+		await openRow("two");
+		await screen.getByRole("button", { name: "Add app details" }).click();
+		const next = await field(screen.baseElement, 'form input[placeholder="Client ID"]');
+		expect(next.value).toBe("");
+		expect(openConnector.dirty).toBe(false);
+	});
+
+	it("counts any typed text as unsaved, the scopes too", async () => {
+		stubApi([connector({ id: "o", name: "Oauth", auth: "oauth", scopes: ["a"] })]);
+		const screen = await mount();
+		await openRow("Oauth");
+		await screen.getByRole("button", { name: "Edit" }).click();
+		const scopes = await field(screen.baseElement, "form textarea");
+		expect(openConnector.dirty).toBe(false);
+		type(scopes, "a b");
+		await vi.waitFor(() => expect(openConnector.dirty).toBe(true));
+	});
+});
+
 describe("ConnectorsSection: what a failed sign-in callback says", () => {
 	beforeEach(() => {
 		vi.unstubAllGlobals();
@@ -685,7 +756,7 @@ describe("ConnectorsSection: what each action sends", () => {
 			})
 		);
 		const screen = await mount();
-		await expect.element(screen.getByText(view.name, { exact: true })).toBeInTheDocument();
+		await openRow(view.name);
 		return { screen, calls };
 	}
 

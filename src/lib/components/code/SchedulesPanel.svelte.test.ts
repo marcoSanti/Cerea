@@ -7,6 +7,7 @@ import type { ScheduleView } from "#lib/types/Schedule.ts";
 const api = vi.hoisted(() => ({
 	listSchedules: vi.fn(),
 	deleteSchedule: vi.fn(),
+	listScheduleRuns: vi.fn(),
 	runScheduleNow: vi.fn(),
 	updateSchedule: vi.fn(),
 }));
@@ -40,68 +41,110 @@ describe("SchedulesPanel list rows", () => {
 		codeDeviceList.loading = false;
 	});
 
-	it("shows the run progress only where a stopping criterion is set", async () => {
+	const schedulesPage = (
+		search: string,
+		flags = { chatSchedulesEnabled: true, codeSchedulesEnabled: true }
+	) => ({ page: { url: new URL(`http://localhost:3000/tools/schedules${search}`), data: flags } });
+	/** One schedule's own screen. */
+	function openOne(schedule: ScheduleView) {
+		api.listSchedules.mockResolvedValue({ schedules: [schedule], limit: 20 });
+		api.listScheduleRuns.mockResolvedValue({ schedule, runs: [] });
+		return renderWithApp(SchedulesPanel, undefined, schedulesPage(`?schedule=${schedule.id}`));
+	}
+	const factsOf = (screen: { container: HTMLElement }) =>
+		screen.container
+			.querySelector('[data-testid="row-facts"]')
+			?.textContent?.replace(/\s+/g, " ")
+			.trim();
+
+	it("says in a row when it runs, when next in its own zone, and where; the row opens it", async () => {
 		api.listSchedules.mockResolvedValue({
-			schedules: [row({ id: "capped", maxOccurrences: 5, firedCount: 3 }), row({ id: "open" })],
+			schedules: [row({ timezone: "Asia/Tokyo" })],
 			limit: 20,
 		});
 		const screen = await renderWithApp(SchedulesPanel);
-		await expect.element(screen.getByTestId("run-progress")).toMatchTextContent("3/5 run");
-		// One progress readout: the row without a cap shows nothing.
-		expect(screen.getByTestId("run-progress").elements()).toHaveLength(1);
+		await expect
+			.element(screen.getByRole("link", { name: "Nightly check" }))
+			.toHaveAttribute("href", expect.stringContaining("?schedule=sch1"));
+		await expect.element(screen.getByTestId("row-detail")).toMatchTextContent("Every day at 09:00");
+		// 09:00 UTC is 18:00 in Tokyo, whatever zone the browser is in.
+		expect(factsOf(screen)).toMatch(/^next .*(18:00|0?6:00).* · Build box › repo/);
+	});
+
+	it("puts what needs a look first in a row, and nothing when all is well", async () => {
+		const cases: [Partial<ScheduleView>, string | null][] = [
+			[{ lastStatus: "sent" }, null],
+			[{ lastStatus: "failed" }, "Last run: Failed"],
+			[{ accessIssue: "Sign in again." }, "Sign in again."],
+			[{ enabled: false }, null],
+			[{ enabled: false, disabledReason: "It kept failing." }, "It kept failing."],
+		];
+		for (const [over, problem] of cases) {
+			api.listSchedules.mockResolvedValue({ schedules: [row(over)], limit: 20 });
+			const screen = await renderWithApp(SchedulesPanel);
+			await expect.element(screen.getByText("Nightly check")).toBeInTheDocument();
+			const said = screen.container.querySelector('[data-testid="row-problem"]');
+			expect(said?.textContent ?? null, JSON.stringify(over)).toBe(problem);
+			await screen.unmount();
+		}
+	});
+
+	it("turns a schedule off from its row", async () => {
+		api.listSchedules.mockResolvedValue({ schedules: [row()], limit: 20 });
+		api.updateSchedule.mockResolvedValue({});
+		const screen = await renderWithApp(SchedulesPanel);
+		await screen.getByRole("switch").click();
+		expect(api.updateSchedule).toHaveBeenCalledWith("sch1", { enabled: false });
+	});
+
+	it("shows the run progress only where a stopping criterion is set", async () => {
+		const capped = await openOne(row({ maxOccurrences: 5, firedCount: 3 }));
+		await expect.element(capped.getByTestId("run-progress")).toMatchTextContent("3/5 run");
+		await capped.unmount();
+		const zero = await openOne(row({ maxOccurrences: 12, firedCount: 0 }));
+		await expect.element(zero.getByTestId("run-progress")).toMatchTextContent("0/12 run");
+		await zero.unmount();
+		const open = await openOne(row());
+		await expect.element(open.getByTestId("schedule-details")).toBeInTheDocument();
+		expect(open.getByTestId("run-progress").elements()).toHaveLength(0);
 	});
 
 	it("shows the next run in the schedule's own zone, and names it", async () => {
-		api.listSchedules.mockResolvedValue({
-			schedules: [row({ timezone: "Asia/Tokyo", nextRunAt: new Date("2026-10-12T09:00:00Z") })],
-			limit: 20,
-		});
-		const screen = await renderWithApp(SchedulesPanel);
-		// 09:00 UTC is 18:00 in Tokyo, whatever zone the browser is in.
+		const screen = await openOne(row({ timezone: "Asia/Tokyo" }));
 		await expect.element(screen.getByTestId("next-run")).toMatchTextContent(/18:00|0?6:00/);
 		await expect.element(screen.getByTestId("next-run")).toMatchTextContent("Asia/Tokyo");
 	});
 
 	it("shows the sign-in warning on an enabled schedule while access is expired, and not once it is back", async () => {
 		const issue = "Sign in again: the background access stopped working.";
-		api.listSchedules.mockResolvedValueOnce({
-			schedules: [row({ accessIssue: issue })],
-			limit: 20,
-		});
-		const first = await renderWithApp(SchedulesPanel);
+		const first = await openOne(row({ accessIssue: issue }));
 		await expect.element(first.getByTestId("access-issue")).toMatchTextContent(issue);
 		expect(first.getByTestId("disabled-reason").elements()).toHaveLength(0);
 		await first.unmount();
 
 		// After a sign-in the server derives no warning: the same schedule, still enabled, shows none.
-		api.listSchedules.mockResolvedValueOnce({
-			schedules: [row()],
-			limit: 20,
-		});
-		const second = await renderWithApp(SchedulesPanel);
-		await expect.element(second.getByText("Nightly check")).toBeInTheDocument();
+		const second = await openOne(row());
+		await expect.element(second.getByTestId("schedule-details")).toBeInTheDocument();
 		expect(second.getByTestId("access-issue").elements()).toHaveLength(0);
 	});
 
 	it("shows a planned check and its note, and not on a schedule that is off", async () => {
 		const again = { at: new Date("2026-10-12T07:00:00Z"), note: "The build was still running." };
-		api.listSchedules.mockResolvedValue({
-			schedules: [row({ again }), row({ id: "off", enabled: false, again })],
-			limit: 20,
-		});
-		const screen = await renderWithApp(SchedulesPanel);
-		await expect.element(screen.getByTestId("planned-check")).toMatchTextContent("Checks again");
-		await expect.element(screen.getByTestId("planned-check")).toMatchTextContent(again.note);
-		expect(screen.getByTestId("planned-check").elements()).toHaveLength(1);
+		const on = await openOne(row({ again }));
+		await expect.element(on.getByTestId("planned-check")).toMatchTextContent("Checks again");
+		await expect.element(on.getByTestId("planned-check")).toMatchTextContent(again.note);
+		await on.unmount();
+		const off = await openOne(row({ enabled: false, again }));
+		await expect.element(off.getByTestId("schedule-details")).toBeInTheDocument();
+		expect(off.getByTestId("planned-check").elements()).toHaveLength(0);
 	});
 
-	it("shows a zero count the same way", async () => {
-		api.listSchedules.mockResolvedValue({
-			schedules: [row({ maxOccurrences: 12, firedCount: 0 })],
-			limit: 20,
-		});
-		const screen = await renderWithApp(SchedulesPanel);
-		await expect.element(screen.getByTestId("run-progress")).toMatchTextContent("0/12 run");
+	it("runs it now from its own screen, says how that went and reads the history again", async () => {
+		api.runScheduleNow.mockResolvedValue({ run: { status: "sent" } });
+		const screen = await openOne(row());
+		await screen.getByRole("button", { name: "Run now" }).click();
+		await expect.element(screen.getByTestId("run-notice")).toMatchTextContent("Sent");
+		expect(api.listScheduleRuns).toHaveBeenCalledTimes(2);
 	});
 
 	const chat = row({
@@ -112,25 +155,14 @@ describe("SchedulesPanel list rows", () => {
 		targetLabel: "Chat › News",
 	});
 
-	function mountAt(
-		search: string,
-		flags = { chatSchedulesEnabled: true, codeSchedulesEnabled: true }
-	) {
-		return renderWithApp(SchedulesPanel, undefined, {
-			page: { url: new URL(`http://localhost:3000/tools/schedules${search}`), data: flags },
-		});
-	}
+	const mountAt = (search: string, flags?: Parameters<typeof schedulesPage>[1]) =>
+		renderWithApp(SchedulesPanel, undefined, schedulesPage(search, flags));
 
-	it("lists both kinds under All, each with its Chat or Agent badge", async () => {
+	it("lists both kinds under All", async () => {
 		api.listSchedules.mockResolvedValue({ schedules: [row(), chat], limit: 20 });
 		const screen = await mountAt("");
 		await expect.element(screen.getByText("Nightly check")).toBeVisible();
 		await expect.element(screen.getByText("Weekly news")).toBeVisible();
-		const badges = screen
-			.getByTestId("schedule-kind")
-			.elements()
-			.map((el) => el.textContent?.trim());
-		expect(badges.sort()).toEqual(["Agent", "Chat"]);
 		await expect
 			.element(screen.getByTestId("schedules-filter-all"))
 			.toHaveAttribute("aria-current", "true");

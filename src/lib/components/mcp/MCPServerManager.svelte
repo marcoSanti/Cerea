@@ -3,19 +3,31 @@
 	import { usePublicConfig } from "#lib/utils/PublicConfig.svelte.ts";
 	import ConnectorsSection from "./ConnectorsSection.svelte";
 	import { allMcpServers, refreshMcpServers, healthCheckServer } from "#lib/stores/mcpServers.ts";
-	import { connectors, enabledConnectorsCount } from "#lib/stores/mcpConnectors.ts";
 	import LucideRefreshCw from "~icons/lucide/refresh-cw";
-	import IconMCP from "#lib/components/icons/IconMCP.svelte";
 	import * as s from "#lib/components/overlay/styles.ts";
+	import { onDestroy, untrack } from "svelte";
+	import { offerItem } from "#lib/settings/topicItem.svelte.ts";
+	import { openConnector } from "#lib/settings/openConnector.svelte.ts";
 
 	const publicConfig = usePublicConfig();
 
 	let isRefreshing = $state(false);
 
-	// What is on for this person: their switches, the administrator's locked ones included.
-	const enabledCount = $derived($enabledConnectorsCount);
-	// Everything listed below: the built-in servers, the connectors in Resources and the ones on machines.
-	const serverCount = $derived($allMcpServers.length + $connectors.length);
+	offerItem(() =>
+		openConnector.current
+			? {
+					key: openConnector.current.local ? "local-connector" : "connector",
+					title: openConnector.current.name,
+					close: openConnector.close,
+					dirty: openConnector.dirty,
+				}
+			: null
+	);
+	// One that is gone stays closed, also if a later list has it again.
+	$effect(() => {
+		if (!openConnector.current) untrack(openConnector.close);
+	});
+	onDestroy(openConnector.close);
 
 	async function handleRefresh() {
 		if (isRefreshing) return;
@@ -34,47 +46,17 @@
 <!-- The workspace tab's card, where the overlay shell used to be. -->
 <div class={s.EMBEDDED}>
 	<div class={s.PANEL}>
-		<!-- Header -->
-		<div class="mb-6">
-			<p class="text-sm text-ink-muted">
-				{m["mcp.manager.intro"]({ name: publicConfig.PUBLIC_APP_NAME })}
-			</p>
-		</div>
-
-		<!-- Content -->
-		<div
-			class="mb-6 flex justify-between rounded-lg p-4 max-sm:flex-col max-sm:gap-4 sm:items-center {!enabledCount
-				? 'bg-sunken'
-				: 'bg-sunken'}"
-		>
-			<div class="flex items-center gap-3">
-				<div
-					class="flex size-10 items-center justify-center rounded-md border border-line bg-surface"
-					class:grayscale={!enabledCount}
-				>
-					<IconMCP classNames="size-8 text-accent" />
-				</div>
-				<div>
-					<p class="text-sm font-semibold text-ink">
-						{m["mcp.manager.set_up"]({ count: serverCount })}
-					</p>
-					<p class="text-xs text-ink-muted">
-						{m["mcp.manager.enabled"]({ count: enabledCount })}
-					</p>
-				</div>
-			</div>
-
-			<div class="flex gap-2">
-				<button
-					onclick={handleRefresh}
-					disabled={isRefreshing}
-					class="btn min-h-9 gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-sm font-medium text-ink-muted hover:bg-hover disabled:opacity-50 max-sm:min-h-11"
-				>
+		{#if !openConnector.current}
+			<div class="mb-6 flex items-start justify-between gap-3">
+				<p class="text-sm text-ink-muted">
+					{m["mcp.manager.intro"]({ name: publicConfig.PUBLIC_APP_NAME })}
+				</p>
+				<button onclick={handleRefresh} disabled={isRefreshing} class="{s.SECONDARY} shrink-0">
 					<LucideRefreshCw class="size-4 {isRefreshing ? 'animate-spin' : ''}" />
 					{isRefreshing ? m["mcp.manager.refreshing"]() : m["mcp.manager.refresh"]()}
 				</button>
 			</div>
-		</div>
+		{/if}
 		<div class="space-y-5">
 			<!-- Connectors: remote servers with OAuth or a server-side token
 			     (ADR 0064). The way a person brings their own server — the

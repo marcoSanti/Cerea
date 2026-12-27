@@ -6,6 +6,7 @@
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
 import { page } from "vitest/browser";
 
+import { openRow } from "#lib/components/__tests__/openRow.ts";
 import SkillsManager from "./SkillsManager.svelte";
 import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 
@@ -174,15 +175,18 @@ describe("SkillsManager", () => {
 		await vi.waitFor(() => expect(page.getByText("my-skill").elements()).not.toHaveLength(0));
 		expect(page.getByText("Does a useful thing.").elements()).not.toHaveLength(0);
 		expect(page.getByText("csv-shaping").elements()).not.toHaveLength(0);
-		// The deployment row carries its marker; the user row does not.
-		expect(page.getByText("Default", { exact: true }).elements()).toHaveLength(1);
+		// The user's own can be changed on its screen, a built-in one only read.
+		await openRow("my-skill");
+		await expect.element(page.getByRole("switch")).toBeInTheDocument();
+		await expect.element(page.getByRole("button", { name: "Edit" })).toBeInTheDocument();
 	});
 
-	it("disables a skill through the API and flips its pill", async () => {
+	it("turns a skill off on its screen, through the API", async () => {
 		await vi.waitFor(() => expect(page.getByText("my-skill").elements()).not.toHaveLength(0));
-		await page.getByRole("button", { name: "Disable" }).first().click();
+		await openRow("my-skill");
+		await page.getByRole("switch").click();
 		await vi.waitFor(() =>
-			expect(page.getByText("Off", { exact: true }).elements()).not.toHaveLength(0)
+			expect(page.getByRole("switch").element().getAttribute("aria-checked")).toBe("false")
 		);
 		expect(
 			calls.some(
@@ -232,11 +236,32 @@ describe("SkillsManager", () => {
 		await expect.element(page.getByText("You already have a skill with this name.")).toBeVisible();
 	});
 
+	it("opens a skill whose text cannot be loaded, says so, and can still turn it off", async () => {
+		await vi.waitFor(() => expect(page.getByText("my-skill").elements()).not.toHaveLength(0));
+		const real = globalThis.fetch;
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async (url: string, init?: RequestInit) =>
+				(init?.method ?? "GET") === "GET" && url.includes(USER_SKILL.id)
+					? Response.json({ code: "internal", detail: "It broke." }, { status: 500 })
+					: real(url, init)
+			)
+		);
+		await openRow("my-skill");
+		await expect.element(page.getByRole("alert")).toBeInTheDocument();
+		await page.getByRole("switch").click();
+		await vi.waitFor(() =>
+			expect(page.getByRole("switch").element().getAttribute("aria-checked")).toBe("false")
+		);
+		// The error does not follow the user on.
+		expect(page.getByRole("alert").elements()).toHaveLength(0);
+	});
+
 	it("lists a skill's bundled files and shows one's content on View", async () => {
 		(userSkills[0] ?? USER_SKILL).files = ["scripts/helper.py"];
 		fileContents["scripts/helper.py"] = "def run():\n    return 42\n";
 		await vi.waitFor(() => expect(page.getByText("my-skill").elements()).not.toHaveLength(0));
-		await page.getByRole("button", { name: "View" }).first().click();
+		await openRow("my-skill");
 		await vi.waitFor(() =>
 			expect(page.getByText("Bundled files (1)").elements()).not.toHaveLength(0)
 		);
@@ -248,7 +273,7 @@ describe("SkillsManager", () => {
 	it("removes a bundled file through the API", async () => {
 		(userSkills[0] ?? USER_SKILL).files = ["scripts/helper.py"];
 		await vi.waitFor(() => expect(page.getByText("my-skill").elements()).not.toHaveLength(0));
-		await page.getByRole("button", { name: "View" }).first().click();
+		await openRow("my-skill");
 		await vi.waitFor(() =>
 			expect(page.getByText("Bundled files (1)").elements()).not.toHaveLength(0)
 		);
@@ -287,16 +312,18 @@ describe("SkillsManager in admin mode", () => {
 		await vi.waitFor(() => expect(page.getByText("csv-shaping").elements()).not.toHaveLength(0));
 		// No personal section in admin mode; the deployment row is manageable.
 		expect(page.getByText("my-skill").elements()).toHaveLength(0);
-		expect(page.getByRole("button", { name: "Disable" }).elements()).not.toHaveLength(0);
+		await openRow("csv-shaping");
+		await expect.element(page.getByRole("switch")).toBeInTheDocument();
 		expect(page.getByRole("button", { name: "Edit" }).elements()).not.toHaveLength(0);
 		expect(page.getByRole("button", { name: "Delete" }).elements()).not.toHaveLength(0);
 	});
 
 	it("disables a built-in skill through the API — a toggle, not a delete", async () => {
 		await vi.waitFor(() => expect(page.getByText("csv-shaping").elements()).not.toHaveLength(0));
-		await page.getByRole("button", { name: "Disable" }).click();
+		await openRow("csv-shaping");
+		await page.getByRole("switch").click();
 		await vi.waitFor(() =>
-			expect(page.getByText("Off", { exact: true }).elements()).not.toHaveLength(0)
+			expect(page.getByRole("switch").element().getAttribute("aria-checked")).toBe("false")
 		);
 		expect(
 			calls.some(
@@ -306,12 +333,13 @@ describe("SkillsManager in admin mode", () => {
 					(call.body as { enabled?: boolean } | undefined)?.enabled === false
 			)
 		).toBe(true);
-		// Still listed — disabling is not deleting.
-		expect(page.getByText("csv-shaping").elements()).not.toHaveLength(0);
+		// Still there: turning off is not deleting.
+		await expect.element(page.getByRole("button", { name: "Delete" })).toBeInTheDocument();
 	});
 
 	it("deletes through the panel confirm idiom", async () => {
 		await vi.waitFor(() => expect(page.getByText("csv-shaping").elements()).not.toHaveLength(0));
+		await openRow("csv-shaping");
 		await page.getByRole("button", { name: "Delete" }).click();
 		expect(vi.mocked(window.confirm)).toHaveBeenCalledOnce();
 		await vi.waitFor(() => expect(page.getByText("csv-shaping").elements()).toHaveLength(0));
@@ -382,9 +410,10 @@ describe("SkillsManager in admin mode, with a built-in skill edited here", () =>
 
 	it("marks the edited one, explains it, and clears the mark on restore", async () => {
 		await vi.waitFor(() => expect(page.getByText("csv-shaping").elements()).not.toHaveLength(0));
-		expect(page.getByText("Default", { exact: true }).elements()).toHaveLength(2);
 		// Only the edited skill is badged.
 		expect(page.getByText("Changed here", { exact: true }).elements()).toHaveLength(1);
+		await openRow("csv-shaping");
+		await expect.element(page.getByText("Default", { exact: true })).toBeInTheDocument();
 		expect(
 			page
 				.getByText(/Updates aren.t installed for this skill because it was changed here\./)
@@ -398,11 +427,10 @@ describe("SkillsManager in admin mode, with a built-in skill edited here", () =>
 		await page.getByRole("button", { name: "Restore the shipped version" }).click();
 		expect(vi.mocked(window.confirm)).toHaveBeenCalledOnce();
 		await vi.waitFor(() =>
-			expect(page.getByText("Changed here", { exact: true }).elements()).toHaveLength(0)
+			expect(
+				page.getByRole("button", { name: "Restore the shipped version" }).elements()
+			).toHaveLength(0)
 		);
-		expect(
-			page.getByRole("button", { name: "Restore the shipped version" }).elements()
-		).toHaveLength(0);
 		expect(
 			calls.some(
 				(call) =>
@@ -418,8 +446,11 @@ describe("SkillsManager in admin mode, with a built-in skill edited here", () =>
 			vi.fn(() => false)
 		);
 		await vi.waitFor(() => expect(page.getByText("csv-shaping").elements()).not.toHaveLength(0));
+		await openRow("csv-shaping");
 		await page.getByRole("button", { name: "Restore the shipped version" }).click();
 		expect(calls.some((call) => call.url.endsWith("/restore"))).toBe(false);
-		expect(page.getByText("Changed here", { exact: true }).elements()).toHaveLength(1);
+		await expect
+			.element(page.getByRole("button", { name: "Restore the shipped version" }))
+			.toBeInTheDocument();
 	});
 });

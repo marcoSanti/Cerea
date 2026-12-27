@@ -8,15 +8,32 @@ describe("ItemRow", () => {
 		document.body.innerHTML = "";
 	});
 
-	it("is one button with the name, the line and the state, which opens the item", async () => {
+	const text = () => document.querySelector("li")?.textContent?.replace(/\s+/g, " ").trim();
+
+	it("shows the name, the line, the facts and the state, and opens from anywhere on it", async () => {
 		const onclick = vi.fn();
 		await renderWithApp(ItemRow, {
 			title: "Quantum papers",
 			detail: "3 documents",
-			state: { label: "1 failed", tone: "bad" },
+			facts: ["Access key", false, "42 tools"],
+			state: { label: "Off" },
 			onclick,
 		} as never);
-		await page.getByRole("button", { name: "Quantum papers 3 documents 1 failed" }).click();
+		expect(text()).toBe("Quantum papers 3 documents Access key · 42 tools Off");
+		await page.getByRole("listitem").click({ position: { x: 5, y: 5 } });
 		expect(onclick).toHaveBeenCalledOnce();
+	});
+
+	it("puts a problem first, and is a link when it has an address", async () => {
+		await renderWithApp(ItemRow, {
+			title: "GitLab",
+			facts: ["31 tools"],
+			problem: { label: "No key yet", tone: "warn" },
+			href: "/chat/x",
+		} as never);
+		await expect
+			.element(page.getByRole("link", { name: "GitLab" }))
+			.toHaveAttribute("href", "/chat/x");
+		expect(text()).toBe("GitLab No key yet · 31 tools");
 	});
 });

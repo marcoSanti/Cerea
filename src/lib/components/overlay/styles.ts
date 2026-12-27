@@ -112,7 +112,6 @@ export const CARD_ACTION_DANGER =
 
 /** A section of cards, with its count in the heading. */
 export const SECTION_TITLE = "mb-3 text-sm font-medium text-ink";
-export const GRID = "grid grid-cols-1 gap-3 md:grid-cols-2";
 export const STACK = "space-y-5";
 
 /**

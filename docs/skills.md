@@ -100,7 +100,7 @@ page. Fonts are named, not embedded, so the viewer's system may substitute them.
 
 ## Managing skills
 
-- **Your skills** have an on/off switch in **Resources → Skills**. An imported zip holds up to 200
+- **Your skills:** open one in **Resources → Skills** to turn it off, edit it or delete it. An imported zip holds up to 200
   files, 2 MB each and 8 MB in all.
 - **Administrators** edit, turn off, delete or add skills for everyone under **Admin → Skills**. Updates
   never overwrite an edited skill.

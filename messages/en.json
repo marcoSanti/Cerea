@@ -861,16 +861,6 @@
 	"code.schedules.could_not_change": "Could not change the schedule.",
 	"code.schedules.could_not_load": "Could not load your schedules.",
 	"code.schedules.could_not_run": "Could not run the schedule.",
-	"code.schedules.count": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{count} schedule",
-				"countPlural=other": "{count} schedules"
-			}
-		}
-	],
 	"code.schedules.delete": "Delete",
 	"code.schedules.delete_message": "The schedule stops and is removed. Sessions it already started stay on the computer, and its past runs stay on record for 90 days.",
 	"code.schedules.delete_title": "Delete schedule",
@@ -879,7 +869,6 @@
 	"code.schedules.empty_detail": "Make one here, or choose “Schedule this…” in a session's menu to start from it.",
 	"code.schedules.empty_detail_chat": "Make one here, or choose “Schedule…” in a chat's menu to start from it.",
 	"code.schedules.empty_title": "No schedules yet",
-	"code.schedules.history": "History",
 	"code.schedules.last_run": "Last run",
 	"code.schedules.loading": "Loading…",
 	"code.schedules.never": "Never",
@@ -902,7 +891,6 @@
 	"code.schedules.tips.offline": "A run on an offline computer is recorded as missed and not made up. Each computer's runs are billed through its own credential.",
 	"code.schedules.tips.skipped": "If the previous run is still working, the next is skipped. After downtime, at most one late run is made up.",
 	"code.schedules.tips.spacing": "Runs are at least 15 minutes apart, in the schedule's timezone.",
-	"code.schedules.tips.title": "Good to know",
 	"code.schedules.title": "Schedules",
 	"code.schedules.turn_off": "Turn off {name}",
 	"code.schedules.turn_on": "Turn on {name}",
@@ -3633,26 +3621,6 @@
 			}
 		}
 	],
-	"projects.manager.chats_in_them": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{count} chat in them",
-				"countPlural=other": "{count} chats in them"
-			}
-		}
-	],
-	"projects.manager.count": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{count} project",
-				"countPlural=other": "{count} projects"
-			}
-		}
-	],
 	"projects.manager.empty.create": "Create your first project",
 	"projects.manager.empty.detail": "Give a group of chats the same instructions and files",
 	"projects.manager.empty.title": "No projects yet",
@@ -3661,15 +3629,12 @@
 	"projects.manager.load_failed": "Could not load projects. Try again.",
 	"projects.manager.loading": "Loading…",
 	"projects.manager.new": "New project",
-	"projects.manager.no_description": "No description",
-	"projects.manager.past_chats": "past chats",
 	"projects.manager.shared_with_you": "shared with you",
 	"projects.manager.subtitle": "Chats that share the same instructions, files and knowledge.",
-	"projects.manager.tips.delete": "• Deleting a project deletes its chats, notes, files and search index. You can keep its chats as regular chats instead.",
-	"projects.manager.tips.instructions": "• Every chat in a project uses its instructions, notes and files (searched, or pinned to be read in full).",
-	"projects.manager.tips.knowledge": "• Sharing a project shares its files, but {#strong}not{/strong} its linked knowledge bases.",
-	"projects.manager.tips.shared": "• In a shared project, everyone sees every chat.",
-	"projects.manager.tips.title": "Quick tips",
+	"projects.manager.tips.delete": "Deleting a project deletes its chats, notes, files and search index. You can keep its chats as regular chats instead.",
+	"projects.manager.tips.instructions": "Every chat in a project uses its instructions, notes and files (searched, or pinned to be read in full).",
+	"projects.manager.tips.knowledge": "Sharing a project shares its files, but {#strong}not{/strong} its linked knowledge bases.",
+	"projects.manager.tips.shared": "In a shared project, everyone sees every chat.",
 	"projects.manager.title": "Projects",
 	"projects.move.failed": "Could not move the chat.",
 	"projects.move.moved_to": "Moved to {name}",
@@ -3930,7 +3895,6 @@
 	"mcp.card.from_env": "Set up by the administrator",
 	"mcp.card.from_env_title": "Set up by your administrator; it can't be changed here",
 	"mcp.card.hf_settings_label": "Open Hugging Face connector settings",
-	"mcp.card.on_machine": "on {machine}",
 	"mcp.card.settings": "Settings",
 	"mcp.card.status.connected": "Connected",
 	"mcp.card.status.connecting": "Connecting…",
@@ -3942,7 +3906,6 @@
 	"mcp.card.tools_none": "No tools found",
 	"mcp.card.tools_not_checked": "Tools not checked yet",
 	"mcp.card.toggle_label": "Use in my chats",
-	"mcp.card.toggle_label_short": "Use in chats",
 	"mcp.card.tools_count": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],
@@ -3961,7 +3924,6 @@
 	"mcp.connectors.adding": "Adding…",
 	"mcp.connectors.address_change": "Changing the address clears what we know about this connector. Check it again, then sign in if needed.",
 	"mcp.connectors.apps_allowed": "Allow apps from this connector",
-	"mcp.connectors.allowed_only": "That computer allows only: {tools}",
 	"mcp.connectors.auth.none": "no sign-in",
 	"mcp.connectors.auth.oauth": "sign-in",
 	"mcp.connectors.auth.token": "access key",
@@ -4080,7 +4042,7 @@
 	"mcp.detail.connection_type": "Connection type",
 	"mcp.detail.loading_tools": "Loading tools…",
 	"mcp.detail.no_tools": "No tools.",
-	"mcp.detail.not_checked": "Not checked yet. Use Check on the card to see its tools.",
+	"mcp.detail.not_checked": "Not checked yet. Use Check to see its tools.",
 	"mcp.detail.on_machine": "on {machine}",
 	"mcp.detail.state.connected": "Connected",
 	"mcp.detail.state.disabled": "Disabled",
@@ -4088,26 +4050,15 @@
 	"mcp.detail.state.needs_login": "Needs sign-in",
 	"mcp.detail.state.not_signed_in": "Not signed in",
 	"mcp.detail.state.offline": "Offline",
-	"mcp.detail.state.ready": "On",
 	"mcp.detail.state.ready_no_auth": "Ready",
 	"mcp.detail.status": "Status",
 	"mcp.detail.tools": "Tools",
 	"mcp.detail.tools_error": "Couldn't load the tools: {reason}",
 	"mcp.detail.tools_when_on": "Tools are listed while the connector is on.",
-	"mcp.manager.enabled": "{count} enabled",
 	"mcp.manager.intro": "Connect {name} to other apps and services so the assistant can use them.",
 	"mcp.manager.refresh": "Refresh",
 	"mcp.manager.refreshing": "Refreshing…",
-	"mcp.manager.set_up": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{count} connector set up",
-				"countPlural=other": "{count} connectors set up"
-			}
-		}
-	],
+	"mcp.row.signed_in": "Signed in",
 	"nav.footer.account": "Account",
 	"nav.footer.dark": "Dark theme",
 	"nav.footer.light": "Light theme",
@@ -4214,30 +4165,9 @@
 		}
 	],
 	"settings.notifications.notice.not_taken": "The notification did not go through. Try again in a moment.",
-	"skills.manager.admin.count": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{count} built-in skill",
-				"countPlural=other": "{count} built-in skills"
-			}
-		}
-	],
 	"skills.manager.admin.empty_title": "No built-in skills",
-	"skills.manager.admin.enabled": "{count} enabled · changes here apply to everyone",
 	"skills.manager.builtin.heading": "Built-in skills ({count}) — read-only",
 	"skills.manager.builtin.pill": "Default",
-	"skills.manager.bundled_files": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{count} bundled file",
-				"countPlural=other": "{count} bundled files"
-			}
-		}
-	],
 	"skills.manager.cancel": "Cancel",
 	"skills.manager.change_failed": "Could not change the skill. Try again.",
 	"skills.manager.changed_here": "Changed here",
@@ -4253,13 +4183,11 @@
 	"skills.manager.detail.loading": "Loading skill…",
 	"skills.manager.detail.read_only": "Read-only built-in skill",
 	"skills.manager.detail.remove": "Remove",
-	"skills.manager.disable": "Disable",
 	"skills.manager.edit": "Edit",
 	"skills.manager.edit_fallback": "skill",
 	"skills.manager.edit_title": "Edit {name}",
 	"skills.manager.empty.detail": "Write one as a SKILL.md file: a short header, then the steps.",
 	"skills.manager.empty.title": "No skills yet",
-	"skills.manager.enable": "Enable",
 	"skills.manager.error_status": "Something went wrong ({status}). Try again.",
 	"skills.manager.file_load_failed": "Could not load that file. Try again.",
 	"skills.manager.file_remove_failed": "Could not remove that file. Try again.",
@@ -4288,7 +4216,6 @@
 	"skills.manager.new_skill": "New skill",
 	"skills.manager.newer_version_note": "A newer version came with this release.",
 	"skills.manager.off": "Off",
-	"skills.manager.on": "On",
 	"skills.manager.remove_confirm": "Remove “{name}” for everyone? Nobody will be able to use it.",
 	"skills.manager.restore": "Restore the shipped version",
 	"skills.manager.restore_confirm": "Replace “{name}” with the version that came with this release? Changes made here are lost for everyone, and it gets updates again.",
@@ -4297,25 +4224,13 @@
 	"skills.manager.skill_load_failed": "Could not load the skill. Try again.",
 	"skills.manager.subtitle": "Saved ways of doing things that the assistant can follow: your own skills, plus the built-in ones.",
 	"skills.manager.subtitle_admin": "Built-in skills that everyone's assistant can use. Turning one off stops it for everybody. Deleting one removes it for good.",
-	"skills.manager.tips.admin.off": "• Turning a skill off stops it for everybody. Deleting it removes it for good.",
-	"skills.manager.tips.admin.override": "• A user's own skill of the same name wins over the built-in one for them",
-	"skills.manager.tips.auto": "• Otherwise the assistant picks a skill itself when it fits the task",
-	"skills.manager.tips.builtin": "• Everyone can use the built-in skills. Only an administrator can change them.",
-	"skills.manager.tips.import": "• Import a zip of a skill folder to bring along its scripts, notes and other files",
-	"skills.manager.tips.mention": "• Type @name in a chat to make the assistant use that skill",
-	"skills.manager.tips.python": "• Skills that use Python run it in your browser, or on a server if your administrator set one up. Some extra packages can be installed, but only in the browser.",
-	"skills.manager.tips.title": "Quick tips",
-	"skills.manager.user.count": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{count} skill of yours",
-				"countPlural=other": "{count} skills of yours"
-			}
-		}
-	],
-	"skills.manager.user.enabled": "{enabled} enabled · {builtin} built-in skills",
+	"skills.manager.tips.admin.off": "Turning a skill off stops it for everybody. Deleting it removes it for good.",
+	"skills.manager.tips.admin.override": "A user's own skill of the same name wins over the built-in one for them",
+	"skills.manager.tips.auto": "Otherwise the assistant picks a skill itself when it fits the task",
+	"skills.manager.tips.builtin": "Everyone can use the built-in skills. Only an administrator can change them.",
+	"skills.manager.tips.import": "Import a zip of a skill folder to bring along its scripts, notes and other files",
+	"skills.manager.tips.mention": "Type @name in a chat to make the assistant use that skill",
+	"skills.manager.tips.python": "Skills that use Python run it in your browser, or on a server if your administrator set one up. Some extra packages can be installed, but only in the browser.",
 	"skills.manager.user.heading": "Your skills ({count})",
 	"skills.manager.view": "View",
 	"workspace.local.add_machine": "Add a computer",
@@ -5495,5 +5410,19 @@
 	"settings.menu.language": "Language and location",
 	"settings.menu.chats": "Chats",
 	"settings.chats.new": "New chats",
-	"settings.chats.reading": "Writing and reading"
+	"settings.chats.reading": "Writing and reading",
+	"skills.manager.use": "Use in my chats",
+	"skills.manager.use_admin": "On for everyone",
+	"code.schedules.next": "next {when}",
+	"code.schedules.last_run_was": "Last run: {status}",
+	"projects.manager.chats": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} chat",
+				"countPlural=other": "{count} chats"
+			}
+		}
+	]
 }

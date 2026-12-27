@@ -266,7 +266,7 @@ describe("the Resources panel", () => {
 		).toBeNull();
 	});
 
-	it("the MCP tab labels the per-connector switch", async () => {
+	it("the MCP tab names each switch after its connector", async () => {
 		// The connectors store is module state shared with the cases above,
 		// which all stub an empty list: serve one connected connector here so
 		// its card (and label) renders, then put the empty list back.
@@ -298,7 +298,7 @@ describe("the Resources panel", () => {
 		);
 		const screen = await mountWorkspace("?tab=mcp");
 
-		await expect.element(screen.getByText("Use in my chats", { exact: true })).toBeInTheDocument();
+		await expect.element(screen.getByRole("switch", { name: "Notion" })).toBeInTheDocument();
 		screen.unmount();
 		document.getElementById("app")?.remove();
 		connectors.set([]);
