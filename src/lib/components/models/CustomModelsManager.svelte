@@ -30,6 +30,9 @@
 	import { invalidateAll } from "$app/navigation";
 	import { offerItem } from "#lib/settings/topicItem.svelte.ts";
 	import { Draft, offerDraft } from "#lib/settings/draft.svelte.ts";
+	import ItemRow, { ROWS } from "#lib/components/settings/ItemRow.svelte";
+	import LearnMore from "#lib/components/settings/LearnMore.svelte";
+	import ConfirmDialog from "#lib/components/settings/ConfirmDialog.svelte";
 	import * as s from "#lib/components/overlay/styles.ts";
 	import { useSettingsStore } from "#lib/stores/settings.ts";
 	import {
@@ -40,9 +43,7 @@
 		type CustomModelView,
 	} from "#lib/types/CustomModel.ts";
 	import LucideSparkles from "~icons/lucide/sparkles";
-	import LucideCircleCheck from "~icons/lucide/circle-check";
 	import LucidePlus from "~icons/lucide/plus";
-	import LucidePencil from "~icons/lucide/pencil";
 	import LucideTrash2 from "~icons/lucide/trash-2";
 
 	interface ModelOption {
@@ -86,7 +87,7 @@
 
 	let failure = $state<string | null>(null);
 	let busy = $state(false);
-	/** The row whose delete is awaiting its confirmation. */
+	/** The model whose delete is awaiting its confirmation. */
 	let confirmingId = $state<string | null>(null);
 
 	// ---- the global prompt --------------------------------------------------
@@ -209,8 +210,8 @@
 		try {
 			await deleteCustomModel(model.id);
 			rows = rows.filter((row) => row.id !== model.id);
-			confirmingId = null;
-			await invalidateAll();
+			await invalidateAll().catch(() => undefined);
+			backToList();
 		} catch (err) {
 			failure = sentence(err, m["models.custom.delete_failed"]());
 		} finally {
@@ -243,28 +244,6 @@
 		{/if}
 
 		{#if view === "list"}
-			<div class="{s.STRIP} {rows.length > 0 ? s.STRIP_ACTIVE : s.STRIP_IDLE}">
-				<div class="flex items-center gap-3">
-					<div class="{s.STRIP_TILE} {rows.length > 0 ? '' : 'grayscale'}">
-						<LucideSparkles class="size-5 text-accent" />
-					</div>
-					<div>
-						<p class={s.STRIP_HEADLINE}>
-							{m["models.custom.count"]({ count: rows.length })}
-						</p>
-						<p class={s.STRIP_DETAIL}>
-							{($settings.globalSystemPrompt ?? "").trim()
-								? m["models.custom.global_set"]()
-								: m["models.custom.global_unset"]()}
-						</p>
-					</div>
-				</div>
-				<button type="button" class={s.PRIMARY} onclick={() => begin(null)}>
-					<LucidePlus class="size-4" />
-					{m["models.custom.new"]()}
-				</button>
-			</div>
-
 			<div class={s.STACK}>
 				{#if $settings.adminInstructions}
 					<div data-testid="admin-instructions">
@@ -293,7 +272,17 @@
 				</div>
 
 				<div>
-					<h3 class={s.SECTION_TITLE}>{m["models.custom.list_heading"]({ count: rows.length })}</h3>
+					<div class="mb-3 flex items-center justify-between gap-3">
+						<h3 class="text-sm font-medium text-ink">
+							{m["models.custom.list_heading"]({ count: rows.length })}
+						</h3>
+						{#if rows.length > 0}
+							<button type="button" class={s.PRIMARY} onclick={() => begin(null)}>
+								<LucidePlus class="size-4" />
+								{m["models.custom.new"]()}
+							</button>
+						{/if}
+					</div>
 					{#if rows.length === 0}
 						<div class={s.EMPTY}>
 							<LucideSparkles class={s.EMPTY_ICON} />
@@ -307,111 +296,56 @@
 							</button>
 						</div>
 					{:else}
-						<div class={s.GRID}>
+						<ul class={ROWS} data-testid="custom-models-list">
 							{#each rows as model (model.id)}
-								{@const isDefault = model.id === $settings.activeModel}
-								{@const available = baseName(model.baseModelId) !== null}
-								<div class={s.card(isDefault)} data-testid="custom-model-card">
-									<div class={s.CARD_BODY}>
-										<div class="mb-3 min-w-0">
-											<div class="mb-0.5 flex items-center gap-2">
-												<h4 class={s.CARD_TITLE}>{model.name}</h4>
-												{#if isDefault}
-													<LucideCircleCheck class="size-4 shrink-0 text-accent" />
-												{/if}
-											</div>
-											<p class={s.CARD_SUBTITLE}>
-												{model.description || model.systemPrompt}
-											</p>
-										</div>
-										<div class="mb-3 flex flex-wrap items-center gap-2">
-											<span class="{s.PILL} {available ? s.PILL_TONES.busy : s.PILL_TONES.bad}">
-												{available
-													? m["models.custom.card.based_on"]({
-															name: baseName(model.baseModelId) ?? "",
-														})
-													: m["models.custom.card.unavailable"]({ id: model.baseModelId })}
-											</span>
-											{#if isDefault}
-												<span class="{s.PILL} {s.PILL_TONES.good}"
-													>{m["models.custom.card.default"]()}</span
-												>
-											{/if}
-										</div>
-										{#if confirmingId === model.id}
-											<div class="flex flex-wrap items-center gap-2">
-												<p class="text-xs text-ink-muted">
-													{m["models.custom.card.delete_confirm"]({ name: model.name })}
-												</p>
-												<button
-													type="button"
-													class={s.CARD_DESTRUCTIVE}
-													disabled={busy}
-													onclick={() => remove(model)}
-												>
-													<LucideTrash2 class="size-3" />
-													{m["models.custom.card.delete"]()}
-												</button>
-												<button
-													type="button"
-													class={s.CARD_ACTION}
-													onclick={() => (confirmingId = null)}
-												>
-													{m["models.custom.card.cancel"]()}
-												</button>
-											</div>
-										{:else}
-											<div class="flex flex-wrap gap-1">
-												{#if isDefault}
-													<span class="{s.CARD_ACTION} cursor-default opacity-60">
-														<LucideCircleCheck class="size-3" />
-														{m["models.custom.card.is_default"]()}
-													</span>
-												{:else}
-													<button
-														type="button"
-														class={s.CARD_ACTION}
-														disabled={!available}
-														onclick={() => setDefault(model)}
-													>
-														<LucideCircleCheck class="size-3" />
-														{m["models.custom.card.set_default"]()}
-													</button>
-												{/if}
-												<button type="button" class={s.CARD_ACTION} onclick={() => begin(model)}>
-													<LucidePencil class="size-3" />
-													{m["models.custom.card.edit"]()}
-												</button>
-												<button
-													type="button"
-													class={s.CARD_DESTRUCTIVE}
-													onclick={() => (confirmingId = model.id)}
-												>
-													<LucideTrash2 class="size-3" />
-													{m["models.custom.card.delete"]()}
-												</button>
-											</div>
-										{/if}
-									</div>
-								</div>
+								{@const original = baseName(model.baseModelId)}
+								<ItemRow
+									title={model.name}
+									detail={original === null
+										? m["models.custom.card.unavailable"]({ id: model.baseModelId })
+										: model.description || m["models.custom.card.based_on"]({ name: original })}
+									state={original === null
+										? { label: m["models.custom.card.not_available"](), tone: "bad" }
+										: model.id === $settings.activeModel
+											? { label: m["models.custom.card.default"](), tone: "accent" }
+											: null}
+									testid="custom-model-card"
+									onclick={() => begin(model)}
+								/>
 							{/each}
-						</div>
+						</ul>
 					{/if}
 				</div>
 
-				<div class={s.TIPS}>
-					<h4 class={s.TIPS_TITLE}>{m["models.custom.tips.title"]()}</h4>
-					<ul class={s.TIPS_LIST}>
-						<li>
-							<Rich parts={m["models.custom.tips.inherits"].parts({})} tags={{ strong }} />
-						</li>
-						<li>{m["models.custom.tips.private"]()}</li>
-						<li>{m["models.custom.tips.delete"]()}</li>
-					</ul>
-				</div>
+				<LearnMore>
+					<p><Rich parts={m["models.custom.tips.inherits"].parts({})} tags={{ strong }} /></p>
+					<p>{m["models.custom.tips.private"]()}</p>
+					<p>{m["models.custom.tips.delete"]()}</p>
+				</LearnMore>
 			</div>
 		{:else}
 			<div class={s.STACK}>
+				{#if editing}
+					{@const model = editing}
+					{@const isDefault = model.id === $settings.activeModel}
+					<div class="{s.STRIP} {s.STRIP_IDLE} mb-0">
+						<p class={s.STRIP_HEADLINE}>
+							{isDefault
+								? m["models.manager.detail.is_default"]()
+								: m["models.manager.detail.not_default"]()}
+						</p>
+						{#if !isDefault}
+							<button
+								type="button"
+								class={s.SECONDARY}
+								disabled={baseName(model.baseModelId) === null}
+								onclick={() => setDefault(model)}
+							>
+								{m["models.custom.card.set_default"]()}
+							</button>
+						{/if}
+					</div>
+				{/if}
 				<div>
 					<label class={s.LABEL} for="custom-model-name">{m["models.custom.form.name"]()}</label>
 					<input
@@ -477,7 +411,38 @@
 						>{m["models.custom.form.cancel"]()}</button
 					>
 				</div>
+
+				{#if editing}
+					{@const model = editing}
+					<div class="border-t border-line pt-5">
+						<button
+							type="button"
+							class={s.CARD_ACTION_DANGER}
+							disabled={busy}
+							onclick={() => (confirmingId = model.id)}
+						>
+							<LucideTrash2 class="size-3" />
+							{m["models.custom.card.delete"]()}
+						</button>
+					</div>
+				{/if}
 			</div>
 		{/if}
 	</div>
 </div>
+
+{#if editing && confirmingId === editing.id}
+	{@const model = editing}
+	<ConfirmDialog
+		title={m["models.custom.card.delete_title"]({ name: model.name })}
+		body={m["models.custom.card.delete_confirm"]()}
+		cancel={m["models.custom.card.cancel"]()}
+		confirm={m["models.custom.card.delete"]()}
+		testid="custom-model-delete"
+		oncancel={() => (confirmingId = null)}
+		onconfirm={() => {
+			confirmingId = null;
+			void remove(model);
+		}}
+	/>
+{/if}

@@ -3379,17 +3379,6 @@
 	"knowledge.manager.add_failed": "Impossibile aggiungerlo. Riprova.",
 	"knowledge.manager.card.documents": "{count} documenti",
 	"knowledge.manager.card.shared": "condivisa · {role}",
-	"knowledge.manager.count": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{count} base di conoscenza",
-				"countPlural=other": "{count} basi di conoscenza",
-				"countPlural=many": "{count} basi di conoscenza"
-			}
-		}
-	],
 	"knowledge.manager.create_failed": "Impossibile crearla. Riprova.",
 	"knowledge.manager.create_subtitle": "Dalle un nome e trascina dentro i file.",
 	"knowledge.manager.created_partial": "La base di conoscenza è stata creata, ma alcuni file non è stato possibile aggiungerli.",
@@ -3462,28 +3451,6 @@
 	"knowledge.manager.progress.adding_note": "Aggiunta della nota…",
 	"knowledge.manager.progress.creating": "Creazione in corso…",
 	"knowledge.manager.progress.uploading": "Caricamento di {index} su {total}: {name}",
-	"knowledge.manager.ready": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{count} documento pronto",
-				"countPlural=other": "{count} documenti pronti",
-				"countPlural=many": "{count} documenti pronti"
-			}
-		}
-	],
-	"knowledge.manager.ready_working": [
-		{
-			"declarations": ["input count", "input working", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{count} documento pronto, {working} in corso",
-				"countPlural=other": "{count} documenti pronti, {working} in corso",
-				"countPlural=many": "{count} documenti pronti, {working} in corso"
-			}
-		}
-	],
 	"knowledge.manager.rejected.file": "{name}: {reason}",
 	"knowledge.manager.rejected.note": "la nota: {reason}",
 	"knowledge.manager.rejected.note_failed": "non è stato possibile aggiungerla",
@@ -3503,14 +3470,11 @@
 	"knowledge.manager.shared_notice": "Condivisa. Possono leggerla; solo tu puoi modificarla.",
 	"knowledge.manager.some_failed": "Alcuni file non è stato possibile aggiungerli.",
 	"knowledge.manager.subtitle": "Documenti che l'assistente può cercare. Sono tuoi e puoi condividerli.",
-	"knowledge.manager.tips.project": "• Allega una base di conoscenza a un progetto e verrà cercata in ogni chat al suo interno.",
-	"knowledge.manager.tips.scan": "• Una scansione senza testo vero non si può leggere qui, a meno che un amministratore non configuri un lettore di scansioni.",
-	"knowledge.manager.tips.sharing": "• Condividere permette a qualcuno di leggere una base di conoscenza. Solo tu puoi modificarla.",
-	"knowledge.manager.tips.title": "Consigli rapidi",
-	"knowledge.manager.tone.empty": "vuota",
+	"knowledge.manager.tips.project": "Allega una base di conoscenza a un progetto e verrà cercata in ogni chat al suo interno.",
+	"knowledge.manager.tips.scan": "Una scansione senza testo vero non si può leggere qui, a meno che un amministratore non configuri un lettore di scansioni.",
+	"knowledge.manager.tips.sharing": "Condividere permette a qualcuno di leggere una base di conoscenza. Solo tu puoi modificarla.",
 	"knowledge.manager.tone.failed": "{count} non riuscite",
 	"knowledge.manager.tone.indexing": "{count} in indicizzazione",
-	"knowledge.manager.tone.ready": "{count} pronte",
 	"knowledge.manager.unreachable": "Impossibile raggiungere il servizio. Riprova.",
 	"knowledge.manager.update_failed": "Impossibile aggiornarla. Riprova.",
 	"knowledge.manager.older_model": "Preparata con un modello di ricerca più vecchio. Reindicizza per usare quello attuale: se il vecchio viene rimosso, fino ad allora la ricerca trova meno.",
@@ -3590,22 +3554,11 @@
 	"models.custom.card.cancel": "Annulla",
 	"models.custom.card.default": "Predefinito",
 	"models.custom.card.delete": "Elimina",
-	"models.custom.card.delete_confirm": "Eliminare “{name}”? Le chat che lo usano passano al modello originale.",
-	"models.custom.card.edit": "Modifica",
-	"models.custom.card.is_default": "È il predefinito",
+	"models.custom.card.delete_confirm": "Le chat che lo usano passano al modello originale.",
+	"models.custom.card.delete_title": "Eliminare “{name}”?",
+	"models.custom.card.not_available": "Non disponibile",
 	"models.custom.card.set_default": "Imposta come predefinito",
 	"models.custom.card.unavailable": "{id} non è disponibile",
-	"models.custom.count": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{count} modello personalizzato",
-				"countPlural=other": "{count} modelli personalizzati",
-				"countPlural=many": "{count} modelli personalizzati"
-			}
-		}
-	],
 	"models.custom.delete_failed": "Impossibile eliminare quel modello personalizzato. Riprova.",
 	"models.custom.edit_title": "Modifica {name}",
 	"models.custom.empty.detail": "Scegli un modello, scrivi le sue istruzioni e comparirà quando scegli un modello.",
@@ -3634,17 +3587,14 @@
 	"models.custom.global.hint": "Usate in ogni chat, prima delle istruzioni di un modello personalizzato e di quelle di un progetto. Non usate dagli agenti né per dare un nome a una chat.",
 	"models.custom.global.placeholder": "Le istruzioni con cui parte ogni chat, qualunque sia il modello.",
 	"models.custom.global.title": "Istruzioni per ogni chat",
-	"models.custom.global_set": "Le istruzioni per ogni chat sono impostate",
-	"models.custom.global_unset": "Nessuna istruzione per ogni chat",
 	"models.custom.list_heading": "Modelli personalizzati ({count})",
 	"models.custom.new": "Nuovo modello personalizzato",
 	"models.custom.new_title": "Nuovo modello personalizzato",
 	"models.custom.save_failed": "Impossibile salvare quel modello personalizzato. Riprova.",
 	"models.custom.subtitle": "Di' all'assistente come comportarsi: una volta per ogni chat, oppure come un modello tutto tuo.",
-	"models.custom.tips.delete": "• Se ne elimini uno, le sue chat proseguono con il modello di base.",
-	"models.custom.tips.inherits": "• Un modello personalizzato {#strong}eredita tutto{/strong} dal modello originale: immagini, strumenti, ragionamento e impegno. Sono tue solo le istruzioni.",
-	"models.custom.tips.private": "• Solo tu puoi usare i tuoi modelli personalizzati. L'azienda che sta dietro al modello vede solo il modello originale.",
-	"models.custom.tips.title": "Consigli rapidi",
+	"models.custom.tips.delete": "Se ne elimini uno, le sue chat proseguono con il modello di base.",
+	"models.custom.tips.inherits": "Un modello personalizzato {#strong}eredita tutto{/strong} dal modello originale: immagini, strumenti, ragionamento e impegno. Sono tue solo le istruzioni.",
+	"models.custom.tips.private": "Solo tu puoi usare i tuoi modelli personalizzati. L'azienda che sta dietro al modello vede solo il modello originale.",
 	"models.custom.title": "I tuoi modelli personalizzati",
 	"models.list.active": "Attivo",
 	"models.list.can_see_images": "Questo modello può guardare le immagini.",
@@ -3657,17 +3607,6 @@
 	"models.list.settings_label": "Impostazioni del modello {name}",
 	"models.list.subtitle": "Tutti i modelli disponibili",
 	"models.list.title": "Modelli",
-	"models.manager.available_count": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{count} modello disponibile",
-				"countPlural=other": "{count} modelli disponibili",
-				"countPlural=many": "{count} modelli disponibili"
-			}
-		}
-	],
 	"models.manager.available_heading": "Disponibili ({count})",
 	"models.manager.byok_link": "I tuoi provider e modelli",
 	"models.manager.cap.artifacts.detail": "Mostra i risultati più lunghi in un pannello laterale invece che nella chat.",
@@ -3678,8 +3617,6 @@
 	"models.manager.cap.reasoning.label": "Ragionamento",
 	"models.manager.cap.tools.detail": "Fagli usare strumenti: i tuoi connettori e quelli integrati.",
 	"models.manager.cap.tools.label": "Usa strumenti",
-	"models.manager.card.edit": "Modifica",
-	"models.manager.card.is_default": "È il predefinito",
 	"models.manager.card.set_default": "Imposta come predefinito",
 	"models.manager.detail.hint": "Per impostazione predefinita seguono ciò che il modello dichiara di saper fare. Usa gli interruttori per cambiarlo, in un senso o nell'altro, se l'informazione è sbagliata o manca.",
 	"models.manager.detail.is_default": "Il predefinito per le nuove chat",
@@ -3690,21 +3627,15 @@
 	"models.manager.empty.clear": "Cancella la ricerca",
 	"models.manager.empty.detail": "Prova con una ricerca più breve, oppure cancellala per vedere tutto.",
 	"models.manager.empty.title": "Niente corrisponde a “{filter}”",
-	"models.manager.is_default": "{name} è il predefinito",
-	"models.manager.no_default": "nessun predefinito scelto",
-	"models.manager.pill.custom": "personalizzato",
 	"models.manager.pill.default": "Predefinito",
 	"models.manager.search_label": "Cerca modelli per nome",
 	"models.manager.search_placeholder": "Cerca per nome",
 	"models.manager.subtitle": "Tutti i modelli a tua disposizione. Il predefinito è quello con cui parte una nuova chat; una chat già aperta mantiene il proprio.",
-	"models.manager.tips.custom": "• I modelli {#strong}personalizzati{/strong} sono tuoi: un modello di base con le sue istruzioni, creati in {#strong}I tuoi modelli personalizzati{/strong}, più in basso in questa pagina.",
+	"models.manager.tips.custom": "I modelli {#strong}personalizzati{/strong} sono tuoi: un modello di base con le sue istruzioni, creati in {#strong}I tuoi modelli personalizzati{/strong}, più in basso in questa pagina.",
 	"models.manager.tips.next_message": "• Valgono dal tuo prossimo messaggio, anche nelle chat già aperte.",
-	"models.manager.tips.router": "• Un router sceglie un modello per ogni messaggio invece di usare sempre lo stesso.",
+	"models.manager.tips.router": "Un router sceglie un modello per ogni messaggio invece di usare sempre lo stesso.",
 	"models.manager.tips.title": "Consigli rapidi",
 	"models.manager.tips.yours": "• Queste sono le {#strong}tue{/strong} impostazioni per questo modello, non quelle di tutti.",
-	"models.manager.trait.images": "immagini",
-	"models.manager.trait.reasoning": "ragionamento",
-	"models.manager.trait.tools": "strumenti",
 	"projects.documents.add": "Aggiungi file",
 	"projects.documents.added_by": "aggiunto da {who}",
 	"projects.documents.added_by_assistant": "aggiunto dall'assistente nella chat di {who}",

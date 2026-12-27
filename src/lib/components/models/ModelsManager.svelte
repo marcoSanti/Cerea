@@ -5,14 +5,14 @@
 	Splitting a searchable list of cards across a page and a settings corner
 	meant two places showing the same models with different affordances.
 
-	Two views, as everywhere else in this app's managers. The list, with a card
-	per model; and one model, where it can be made the default and its own
-	settings changed.
+	Two views, as everywhere else in this app's managers. The list, with a row
+	per model: its name, one line, and which one is the default. And one model,
+	where it can be made the default and what it may do is shown and changed.
 
 	**"Default" is what a new chat starts on.** An open conversation keeps the
 	model it was started with, so changing this does not move a chat that is
 	already running — which is why the button says "Set as default" rather than
-	"Use", and why the card's pill says "Default" rather than "Active".
+	"Use", and why the row says "Default" rather than "Active".
 
 -->
 <script lang="ts">
@@ -29,12 +29,10 @@
 	import LucideCircleCheck from "~icons/lucide/circle-check";
 	import LucideSearch from "~icons/lucide/search";
 	import LucideExternalLink from "~icons/lucide/external-link";
-	import LucideSettings from "~icons/lucide/settings";
-	import LucideHammer from "~icons/lucide/hammer";
-	import LucideImage from "~icons/lucide/image";
 	import LucideBoxes from "~icons/lucide/boxes";
-	import LucideBrain from "~icons/lucide/brain";
 	import { offerItem } from "#lib/settings/topicItem.svelte.ts";
+	import ItemRow, { ROWS } from "#lib/components/settings/ItemRow.svelte";
+	import LearnMore from "#lib/components/settings/LearnMore.svelte";
 	import * as s from "#lib/components/overlay/styles.ts";
 
 	interface ModelCard {
@@ -94,12 +92,21 @@
 
 	const shown = $derived(
 		browsable.filter((model) => {
+			// The user's own have their list below; a search finds them here too.
+			if (model.customBase && tokens.length === 0) return false;
 			const haystack = normalise(`${model.id} ${model.name ?? ""} ${model.displayName ?? ""}`);
 			return tokens.every((token) => haystack.includes(token));
 		})
 	);
 
-	const defaultModel = $derived(browsable.find((model) => model.id === $settings.activeModel));
+	/** The row's one line: whose key it uses, and what the model is. */
+	const lineOf = (model: ModelCard) =>
+		[
+			model.byok ? m["app.model_picker.byok_badge"]() : null,
+			model.description || (modelLabel(model) === model.id ? null : model.id),
+		]
+			.filter(Boolean)
+			.join(" · ");
 
 	function setDefault(model: ModelCard) {
 		settings.instantSet({ activeModel: model.id });
@@ -232,24 +239,6 @@
 		</div>
 
 		{#if view === "list"}
-			<div class="{s.STRIP} {defaultModel ? s.STRIP_ACTIVE : s.STRIP_IDLE}">
-				<div class="flex items-center gap-3">
-					<div class={s.STRIP_TILE} class:grayscale={!defaultModel}>
-						<LucideBoxes class="size-5 text-accent" />
-					</div>
-					<div>
-						<p class={s.STRIP_HEADLINE}>
-							{m["models.manager.available_count"]({ count: browsable.length })}
-						</p>
-						<p class={s.STRIP_DETAIL}>
-							{defaultModel
-								? m["models.manager.is_default"]({ name: modelLabel(defaultModel) })
-								: m["models.manager.no_default"]()}
-						</p>
-					</div>
-				</div>
-			</div>
-
 			<div class={s.STACK}>
 				{#if page.data.byokAllowed && page.data.consoleEnabled}
 					<!-- Gateway BYOK: the user's own providers and models are managed in the
@@ -291,102 +280,27 @@
 						<h3 class={s.SECTION_TITLE}>
 							{m["models.manager.available_heading"]({ count: shown.length })}
 						</h3>
-						<div class={s.GRID}>
+						<ul class={ROWS}>
 							{#each shown as model (model.id)}
-								{@const isDefault = model.id === $settings.activeModel}
-								<!-- A div, not a button: the card carries its own buttons, and
-								     nesting one inside another is invalid and unreachable. -->
-								<div class={s.card(isDefault)}>
-									<div class={s.CARD_BODY}>
-										<div class="mb-3 flex items-start justify-between gap-3">
-											<div class="min-w-0 flex-1">
-												<div class="mb-0.5 flex items-center gap-2">
-													{#if model.logoUrl}
-														<img src={model.logoUrl} alt="" class="size-4 shrink-0 rounded-sm" />
-													{/if}
-													<h3 class={s.CARD_TITLE}>{modelLabel(model)}</h3>
-												</div>
-												<p class={s.CARD_SUBTITLE}>
-													{model.description || model.id}
-												</p>
-											</div>
-											{#if isDefault}
-												<LucideCircleCheck class="size-5 shrink-0 text-accent" />
-											{/if}
-										</div>
-
-										<div class="mb-3 flex flex-wrap items-center gap-2">
-											{#if isDefault}
-												<span class="{s.PILL} {s.PILL_TONES.busy}">
-													<LucideCircleCheck class="size-3" />
-													{m["models.manager.pill.default"]()}
-												</span>
-											{/if}
-											{#if model.customBase}
-												<span class="{s.PILL} {s.PILL_TONES.good}"
-													>{m["models.manager.pill.custom"]()}</span
-												>
-											{/if}
-											{#if model.byok}
-												<span
-													class="{s.PILL} {s.PILL_TONES.neutral}"
-													title={m["app.model_picker.byok_tooltip"]()}
-													>{m["app.model_picker.byok_badge"]()}</span
-												>
-											{/if}
-											{#if model.supportsTools}
-												<span class="inline-flex items-center gap-1 text-xs text-ink-muted">
-													<LucideHammer class="size-3" />
-													{m["models.manager.trait.tools"]()}
-												</span>
-											{/if}
-											{#if model.multimodal}
-												<span class="inline-flex items-center gap-1 text-xs text-ink-muted">
-													<LucideImage class="size-3" />
-													{m["models.manager.trait.images"]()}
-												</span>
-											{/if}
-											{#if model.supportsReasoning}
-												<span class="inline-flex items-center gap-1 text-xs text-ink-muted">
-													<LucideBrain class="size-3" />
-													{m["models.manager.trait.reasoning"]()}
-												</span>
-											{/if}
-										</div>
-
-										<div class="flex flex-wrap gap-1">
-											{#if isDefault}
-												<span class="{s.CARD_ACTION} cursor-default opacity-60">
-													<LucideCircleCheck class="size-3" />
-													{m["models.manager.card.is_default"]()}
-												</span>
-											{:else}
-												<button onclick={() => setDefault(model)} class={s.CARD_ACTION}>
-													<LucideCircleCheck class="size-3" />
-													{m["models.manager.card.set_default"]()}
-												</button>
-											{/if}
-											<button onclick={() => open(model)} class={s.CARD_ACTION}>
-												<LucideSettings class="size-3" />
-												{m["models.manager.card.edit"]()}
-											</button>
-										</div>
-									</div>
-								</div>
+								<ItemRow
+									title={modelLabel(model)}
+									detail={lineOf(model)}
+									logoUrl={model.logoUrl}
+									state={model.id === $settings.activeModel
+										? { label: m["models.manager.pill.default"](), tone: "accent" }
+										: null}
+									testid="model-row"
+									onclick={() => open(model)}
+								/>
 							{/each}
-						</div>
+						</ul>
 					</div>
 				{/if}
 
-				<div class={s.TIPS}>
-					<h4 class={s.TIPS_TITLE}>{m["models.manager.tips.title"]()}</h4>
-					<ul class={s.TIPS_LIST}>
-						<li>
-							<Rich parts={m["models.manager.tips.custom"].parts({})} tags={{ strong }} />
-						</li>
-						<li>{m["models.manager.tips.router"]()}</li>
-					</ul>
-				</div>
+				<LearnMore>
+					<p><Rich parts={m["models.manager.tips.custom"].parts({})} tags={{ strong }} /></p>
+					<p>{m["models.manager.tips.router"]()}</p>
+				</LearnMore>
 			</div>
 		{:else if current}
 			{@const model = current}
@@ -404,6 +318,9 @@
 									: m["models.manager.detail.not_default"]()}
 							</p>
 							<p class={s.STRIP_DETAIL}><code>{model.id}</code></p>
+							{#if model.byok}
+								<p class={s.STRIP_DETAIL}>{m["app.model_picker.byok_tooltip"]()}</p>
+							{/if}
 						</div>
 					</div>
 					<div class="flex gap-2">
