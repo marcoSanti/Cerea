@@ -1425,9 +1425,8 @@ test("browser extension", async ({ db, mockOpenAI, request }) => {
 		const machine = resources.getByTestId("local-machine");
 		await expect(machine).toContainText("Connected");
 		const use = machine.getByTestId("local-connector").getByRole("switch");
-		await use.click();
+		// On from the start.
 		await expect(use).toHaveAttribute("aria-checked", "true");
-		await expect.poll(() => db.collection("connectorSwitches").findOne({})).not.toBeNull();
 		await resources
 			.getByText("Connect a computer", { exact: true })
 			.evaluate((el) => el.scrollIntoView({ block: "start" }));
