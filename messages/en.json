@@ -4143,6 +4143,8 @@
 	"mcp.connectors.save": "Save",
 	"mcp.connectors.save_changes": "Save changes",
 	"mcp.connectors.saving": "Saving…",
+	"mcp.local.browser.name": "Browser",
+	"mcp.local.browser.description": "The assistant can open pages and do tasks in this browser. It asks you before anything that commits.",
 	"mcp.connectors.server_description": "{transport} server",
 	"mcp.connectors.sign_in": "Sign in",
 	"mcp.connectors.sign_in_blocked": "This connector needs your own app details first. Use Add app details.",

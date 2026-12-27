@@ -14,6 +14,7 @@
 	import Rich from "#lib/i18n/Rich.svelte";
 	import ServerCardFrame from "./ServerCardFrame.svelte";
 	import ConnectorDetailSheet from "./ConnectorDetailSheet.svelte";
+	import { localConnectorText } from "#lib/localConnectorText.ts";
 	import { startLocalSignIn } from "#lib/localConnectorsApi.ts";
 	import { setConnectorEnabled } from "#lib/stores/mcpConnectors.ts";
 	import type { McpConnectorView, McpLocalView } from "#lib/types/McpConnector.ts";
@@ -27,6 +28,7 @@
 	}
 	let { connector, local }: Props = $props();
 
+	const text = $derived(localConnectorText(local));
 	let detail = $state(false);
 	let busy = $state(false);
 	let failure = $state<string | null>(null);
@@ -61,8 +63,8 @@
 {/if}
 
 <ServerCardFrame
-	name={local.server}
-	description={local.description ??
+	name={text.name}
+	description={text.description ??
 		m["mcp.connectors.server_description"]({ transport: local.transport })}
 	toggleLabel={connector.connected
 		? m["mcp.card.toggle_label"]()
