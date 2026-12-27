@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"galopin/internal/backend"
+	"galopin/internal/policy"
 	"galopin/internal/sessions"
 )
 
@@ -44,7 +45,7 @@ func TestBackgroundResultStartsAParentTurnOnTheSessionsModel(t *testing.T) {
 	if err := os.WriteFile(pinFile, []byte("---\nmodel: nosuch/model\n---\n\nYou build.\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	pins := scanModelPins(false)
+	pins := scanModelPins(policy.Policy{})
 	if len(pins) != 1 || pins[0].Model != "nosuch/model" || pins[0].File != pinFile {
 		t.Fatalf("pins = %+v, want the one bogus agent pin", pins)
 	}
@@ -57,7 +58,7 @@ func TestBackgroundResultStartsAParentTurnOnTheSessionsModel(t *testing.T) {
 	if err := os.Remove(pinFile); err != nil {
 		t.Fatal(err)
 	}
-	if pins := scanModelPins(false); len(pins) != 0 {
+	if pins := scanModelPins(policy.Policy{}); len(pins) != 0 {
 		t.Fatalf("pins after removal = %+v, want none", pins)
 	}
 

@@ -44,8 +44,9 @@ testing), set `GALOPIN_GOOSE_BIN` or `GALOPIN_VIBE_BIN`; `run` warns each time.
 
 galopin writes its own `opencode.json` for the gateway, so your
 `~/.config/opencode` is left alone, though your global config still applies. Only
-your gateway's models are offered, unless you add `--allow-free-models` or
-`--allow-opencode-provider`.
+your gateway's models are offered. `--allow-opencode-provider` keeps opencode's own
+providers and offers their models too; `--allow-free-models` alone adds only
+opencode's free models.
 
 Every agent and tool follows the session's [permission step](agent-permissions.md),
 including custom agents and tools added by plugins. If galopin cannot confirm
@@ -170,15 +171,15 @@ Linux). The desktop app does not offer these options, and most headless Linux
 machines have no keyring.
 
 1. **Not paired yet:** in **Pair a computer**, open **Advanced**, choose **Mistral
-   Vibe** as the coding engine, tick **Keep Vibe's own providers** and **Allow free
-   models**, and run the command it prints.
+   Vibe** as the coding engine, tick **Keep Vibe's own providers**, and run the command
+   it prints.
 
    **Already paired:** stop galopin first (Ctrl-C, or `galopin service uninstall`),
    then run:
 
    ```sh
    galopin engine install vibe
-   galopin enroll --engine vibe --allow-opencode-provider --allow-free-models
+   galopin enroll --engine vibe --allow-opencode-provider
    ```
 
 2. Sign in to Mistral with the Vibe that galopin installed. It is not on your
@@ -218,7 +219,7 @@ turned on pay-as-you-go.
 
 | What you see                          | What to do                                                                                  |
 | ------------------------------------- | ------------------------------------------------------------------------------------------- |
-| The Mistral models are not listed     | Enroll again with both options                                                              |
+| The Mistral models are not listed     | Enroll again with `--allow-opencode-provider`                                               |
 | "Vibe has no working Mistral sign-in" | Do step 2, then step 3. Vibe remembers a missing sign-in until it restarts                  |
 | Mistral Medium 3.5 is refused         | Mistral no longer includes it in Free and Pro: choose Mistral Large 4                       |
 | "may not include this model"          | Mistral refused the model for your account: pick another, or check your plan                |
@@ -235,7 +236,11 @@ turned on pay-as-you-go.
 - To change from your account to an API key, sign out first with
   `~/.local/bin/galopin-vibe/venv/bin/vibe logout`: while both are in the keyring,
   galopin's Vibe uses the account. After any change, restart galopin.
-- Vibe's web search, which spends on Mistral, is available only with both options.
+- **Web search.** With your own providers kept, Vibe can search the web with your Mistral
+  account, whichever model the session uses. Each search follows the
+  [**Fetch or search the web**](agent-permissions.md) rule: Plan refuses it, Ask shows you the
+  query. It needs the sign-in above. To turn it off, tick **Disable Vibe's web search**, or
+  enroll with `--no-vibe-search`.
 
 ## Claude Code with your own subscription
 

@@ -154,7 +154,7 @@ func TestVibeEngineAFailedTurnStays(t *testing.T) {
 // that name, and Mistral's refusal (403) says what it most likely means.
 func TestVibeEngineOwnAndGatewayModelsOfOneName(t *testing.T) {
 	pol := policy.Default()
-	pol.AllowFreeModels, pol.AllowEngineProviders = true, true
+	pol.AllowFreeModels, pol.AllowEngineProviders = true, boolPtr(true)
 	r := newVibeRigWith(t, pol, true)
 	_ = r.b.Stop()
 	var mu sync.Mutex

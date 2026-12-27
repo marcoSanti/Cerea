@@ -138,6 +138,8 @@ func AskKey(kind string) string {
 		return "bash"
 	case "fetch":
 		return "webfetch"
+	case "websearch":
+		return "websearch"
 	case "think":
 		return "todowrite"
 	}
@@ -155,6 +157,9 @@ func (b *Backend) NormalizeAsk(req backend.PermissionRequest) (string, []string)
 	m, _ := req.Metadata["acp"].(map[string]any)
 	kind, _ := m["kind"].(string)
 	var patterns []string
+	if q, _ := req.Metadata["query"].(string); kind == "websearch" && q != "" {
+		return "websearch", []string{q}
+	}
 	cmd, _ := m["command"].(string)
 	if cmd != "" {
 		patterns = append(patterns, cmd)
@@ -291,7 +296,23 @@ func askMetadata(toolCall map[string]any) map[string]any {
 	if len(paths) > 0 {
 		meta["paths"] = paths
 	}
-	return map[string]any{"acp": meta}
+	out := map[string]any{"acp": meta}
+	// Vibe calls its web search a "search", which would read as one over files. A call
+	// that names a command or a path is not treated as one.
+	if raw, ok := toolCall["rawInput"].(map[string]any); ok && isWebSearch(toolCall) && meta["command"] == nil && len(paths) == 0 {
+		if q := getStr(raw, "query"); q != "" {
+			meta["kind"] = "websearch"
+			out["query"] = q // the card shows it
+		}
+	}
+	return out
+}
+
+// isWebSearch reports a web search by the engine's own mark on the call (Mistral Vibe's
+// _meta.effect_kind).
+func isWebSearch(call map[string]any) bool {
+	m, _ := call["_meta"].(map[string]any)
+	return m != nil && getStr(m, "effect_kind") == "web_search"
 }
 
 // inferKind is the tool call's ACP kind, or, when the agent sends none or the

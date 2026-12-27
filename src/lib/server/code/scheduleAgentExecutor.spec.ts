@@ -212,7 +212,8 @@ describe("validateTarget", () => {
 			message: "This computer does not offer that model.",
 		});
 		await expect(make({}, { modelId: "opencode/coder" })).rejects.toMatchObject({
-			message: "This computer was enrolled without --allow-free-models.",
+			message:
+				"This computer was enrolled without --allow-opencode-provider or --allow-free-models.",
 		});
 		await expect(make({}, { permissionMode: "yolo" })).rejects.toMatchObject({ status: 400 });
 	});

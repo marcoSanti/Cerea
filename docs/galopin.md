@@ -170,8 +170,9 @@ What a session may do within them is its
 | `--no-command-shell`                 | allowed            | refuse slash commands that run shell snippets                                                             |
 | `--no-background-subagents`          | allowed            | remove the subagent tool                                                                                  |
 | `--no-agent-tools`                   | installed          | none of galopin's own tools: sessions, schedules, showing files, transcribing                             |
-| `--allow-free-models`                | off                | allow models that do not go through your gateway                                                          |
-| `--allow-opencode-provider`          | off                | keep the engine's own providers (opencode or Mistral Vibe)                                                |
+| `--allow-free-models`                | off                | allow models that do not go through your gateway (on opencode, its free models)                           |
+| `--allow-opencode-provider`          | off                | keep the engine's own providers (opencode or Mistral Vibe) and allow their models                         |
+| `--no-vibe-search`                   | search on          | with Vibe's own providers, do not let Vibe search the web with your Mistral account                       |
 | `--allow-project-config`             | off                | load a [repository's own opencode setup](agent-engines.md#opencode); not with `--allow-opencode-provider` |
 | `--workspace-root PATH` (repeatable) | anywhere           | workspaces only under these folders; the **Add a workspace** field leads you to them                      |
 | `--no-files`                         | read-only browsing | no file browser                                                                                           |

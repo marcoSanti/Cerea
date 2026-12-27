@@ -184,6 +184,9 @@ describe("every exposed flag has a control", () => {
 		expect(Object.keys(FLAG_CONTROLS).sort()).toEqual(exposedFlags().sort());
 		const screen = await mount();
 		await openAdvanced(screen);
+		// Vibe's web search switch shows for Vibe with its own providers.
+		await screen.getByTestId("enroll-engine").selectOptions("vibe");
+		await screen.getByTestId("enroll-allow-opencode-provider").click();
 		// Terminals are on by default, so their cap is on the screen too.
 		for (const testid of Object.values(FLAG_CONTROLS)) {
 			await expect.element(screen.getByTestId(testid)).toBeInTheDocument();
@@ -462,6 +465,12 @@ describe("keeping the engine's own providers", () => {
 		expect(policyPart(screen)).toBe(
 			"--engine vibe --default-group --allow-free-models --allow-opencode-provider"
 		);
+		// Vibe's web search switch sits under its own providers, and prints only then.
+		await screen.getByTestId("enroll-no-vibe-search").click();
+		expect(policyPart(screen)).toContain("--allow-opencode-provider --no-vibe-search");
+		await screen.getByTestId("enroll-allow-opencode-provider").click();
+		await expect.element(screen.getByTestId("enroll-no-vibe-search")).not.toBeInTheDocument();
+		expect(policyPart(screen)).not.toContain("--no-vibe-search");
 		// goose has no providers of its own to keep: the control stays as it was.
 		await screen.getByTestId("enroll-engine").selectOptions("goose");
 		expect(control()?.textContent).toContain("opencode");

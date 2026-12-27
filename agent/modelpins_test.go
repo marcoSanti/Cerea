@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"galopin/internal/policy"
 )
 
 // The pin scanner (A2): every config source opencode merges — the JSON(C)
@@ -37,7 +39,7 @@ func TestScanModelPinDirs(t *testing.T) {
 	writePinFile(t, filepath.Join(cfg, "agents", "ok.md"), "---\nmodel: pystino/coder\n---\n\nFine.\n")
 	writePinFile(t, filepath.Join(cfg, "agents", "plain.md"), "No frontmatter at all.\n")
 
-	pins := scanModelPinDirs([]string{cfg}, false)
+	pins := scanModelPinDirs([]string{cfg}, policy.Policy{})
 	got := map[string]string{}
 	for _, p := range pins {
 		got[p.Key] = p.Model
@@ -69,10 +71,10 @@ func TestScanModelPinDirs(t *testing.T) {
 	// With free models allowed, the opencode provider's own models pass and
 	// third providers still do not.
 	writePinFile(t, filepath.Join(cfg, "opencode.jsonc"), `{"model": "opencode/free-model"}`)
-	if pins := scanModelPinDirs([]string{cfg}, true); len(pins) != 4 {
+	if pins := scanModelPinDirs([]string{cfg}, policy.Policy{AllowFreeModels: true}); len(pins) != 4 {
 		t.Errorf("free models allowed: pins = %v, want the opencode pin dropped and nothing else changed", pins)
 	}
-	if pins := scanModelPinDirs([]string{cfg}, false); len(pins) != 5 {
+	if pins := scanModelPinDirs([]string{cfg}, policy.Policy{}); len(pins) != 5 {
 		t.Errorf("free models off: pins = %v, want the opencode pin flagged too", pins)
 	}
 
@@ -80,7 +82,7 @@ func TestScanModelPinDirs(t *testing.T) {
 	broken := filepath.Join(root, "broken")
 	writePinFile(t, filepath.Join(broken, "opencode.json"), `{"model": `)
 	writePinFile(t, filepath.Join(broken, "agents", "x.md"), "---\nmodel: [unclosed\n---\n")
-	if pins := scanModelPinDirs([]string{broken, filepath.Join(root, "absent")}, false); len(pins) != 0 {
+	if pins := scanModelPinDirs([]string{broken, filepath.Join(root, "absent")}, policy.Policy{}); len(pins) != 0 {
 		t.Errorf("broken sources: pins = %v, want none", pins)
 	}
 }
@@ -115,6 +117,16 @@ func TestFrontmatterModel(t *testing.T) {
 	}
 }
 
+// With opencode's own providers kept, any provider is inside what the user allowed.
+func TestPinAllowedWithOwnProviders(t *testing.T) {
+	own := true
+	for _, m := range []string{"cortecs/x", "opencode/free", "anything"} {
+		if !pinProviderAllowed(m, policy.Policy{AllowEngineProviders: &own}) {
+			t.Errorf("%q flagged with own providers kept", m)
+		}
+	}
+}
+
 func TestPinProviderAllowed(t *testing.T) {
 	for _, tc := range []struct {
 		model string
@@ -129,7 +141,7 @@ func TestPinProviderAllowed(t *testing.T) {
 		{"cortecs/x", false, false},
 		{"cortecs/x", true, false},
 	} {
-		if got := pinProviderAllowed(tc.model, tc.free); got != tc.want {
+		if got := pinProviderAllowed(tc.model, policy.Policy{AllowFreeModels: tc.free}); got != tc.want {
 			t.Errorf("pinProviderAllowed(%q, free=%v) = %v, want %v", tc.model, tc.free, got, tc.want)
 		}
 	}

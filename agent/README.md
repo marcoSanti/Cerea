@@ -119,11 +119,14 @@ writing a provider into the user's `~/.vibe/config.toml`, and is not built.
 as it does to opencode: it adds Vibe's built-in Mistral provider and two of its
 models (`vibeMistralModels` in `vibe_engine.go`, under Vibe's own display names) to the
 generated `config.toml` (`engines/vibe/config.toml.tmpl`). Vibe's llamacpp built-in has no
-default model and is not added. It is recorded as policy `allowEngineProviders` (never sent to
-Cerea) so `run` and `models refresh` render the same file. Like opencode, which rebuilds
+default model and is not added. It is recorded as policy `allowEngineProviders` (on Vibe and
+opencode; not sent to Cerea as such) so `run` and `models refresh` render the same file. An
+opencode computer paired before it was recorded is read from galopin's own `opencode.json` (no
+`enabled_providers`; `own_providers.go`), without rewriting it. Like opencode, which rebuilds
 `opencode.json` from the flag on every enroll, a re-enroll without the flag turns it off.
-It does not need `--allow-free-models` (independent, like opencode): without it the
-models are filtered as non-gateway models (ADR 0089, 0125, 0158). `allowed_models` lists model
+Keeping them is enough to list and accept their models (`policy.OutsideModelsAllowed`, which
+is also what the hello reports as `allowFreeModels`): they stay non-gateway models, neither
+billed nor tracked (ADR 0089, 0125, 0158). `allowed_models` lists model
 names (Vibe matches the name, not the alias).
 
 galopin has no login: the user signs in with Vibe itself (`vibe --setup`). Credentials come
@@ -148,11 +151,16 @@ galopin's Vibe home, which a later `vibe --setup` (writing to `~/.vibe` only) wo
 `galopin run` removes such a record when it starts Vibe, so Vibe decides again from the keyring.
 With both an account sign-in and an API key there, it picks the account.
 
-Vibe's `web_search` tool becomes available whenever a Mistral key resolves and calls Mistral's
-API, i.e. spend outside the gateway, which only a machine that allows free models accepts
-(ADR 0158). galopin's template therefore sets
-`disabled_tools = ["web_search"]` unless the flag AND allow-free-models are both on (so the flag-off file is no longer
-byte-identical to before: a deliberate fix, `testdata/vibe-config-off.golden.toml`).
+Vibe's own `web_search` calls Mistral's Conversations API with whatever Mistral credential it
+finds, so it is on only with the engine's own providers kept and without `--no-vibe-search`
+(`policy.VibeSearchAllowed`), for any model. With `enable_connectors = false` Vibe 3.2.9 answers
+"never" unless `[tools.web_search] permission` is written (`effective_web_search_permission`),
+so the template always writes it: `ask`, or `never` together with `disabled_tools =
+["web_search"]`. Vibe also leaves the tool out when no Mistral credential resolves. `run` turns
+it off in an existing `config.toml` when the policy says off, should the model refresh not run.
+Vibe calls the ask a `search` (the file search kind); the ACP backend reads its
+`_meta.effect_kind = web_search` and makes it a `websearch` ask with the query, so the web rule
+covers it (Plan refuses it).
 
 ## Engine manifests
 
@@ -557,7 +565,8 @@ pages?, model?, offset?}`** (installed with the agent tools; capability
   `global_config.model_pin` row, `status.json` and hello warnings for the
   device card); it never edits them. With `--allow-free-models` the
   generated config allows the `pystino` and `opencode` providers, nothing
-  else; see [PROTOCOL.md](PROTOCOL.md) §6.
+  else; with `--allow-opencode-provider` it has no allowlist and no pin is
+  reported; see [PROTOCOL.md](PROTOCOL.md) §6.
 - **A terminal**: a real, interactive shell, **on by default** (as are
   slash commands that run shell and background subagents; `enroll
 --no-terminal`, `--no-command-shell` and `--no-background-subagents`

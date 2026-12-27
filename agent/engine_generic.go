@@ -128,7 +128,12 @@ func (m *engineManifest) prepare(cfg *backendacp.Config, home string, pol policy
 		// a gateway model (engine list and session-reported models alike).
 		cfg.ModelProvider = vibeModelProvider(home)
 		cfg.Models = func() []backend.Model { return vibeConfiguredModels(home) }
-		if pol.AllowEngineProviders {
+		if !pol.VibeSearchAllowed() {
+			if err := disableVibeSearch(home); err != nil {
+				return fmt.Errorf("turning Vibe's web search off: %w", err)
+			}
+		}
+		if pol.OwnProviders() {
 			cfg.ErrorHint = vibeErrorHint
 			cfg.ModelErrorHint = vibeModelErrorHint(home)
 		}

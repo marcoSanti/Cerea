@@ -233,6 +233,7 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 	if err != nil {
 		return err
 	}
+	inferOwnProviders(&pol, creds)
 
 	machineID, err := loadOrMintMachineID(filepath.Join(stateDir, machineIDFileName))
 	if err != nil {
@@ -392,7 +393,7 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 	// Model pins outside Pystino in opencode's global config (modelpins.go):
 	// logged, audited and filed in status.json at every start (and carried
 	// on every hello by buildHello). The files are the user's, never edited.
-	reportModelPins(scanModelPins(pol.AllowFreeModels), auditLog, sh)
+	reportModelPins(scanModelPins(pol), auditLog, sh)
 	go watchPolicy(ctx, filepath.Join(stateDir, policyFileName), live, policyPollEvery, func(ch policy.Change) {
 		logf("permissions: policy tightened (local deny or safe dirs: %v)", ch.Tightened)
 		mc.policyTightened(ctx, ch)
@@ -669,7 +670,7 @@ func buildHelloBase(pol policy.Policy) link.Hello {
 			AutoAccept:          autoAcceptRetired,
 			Permission:          permissionInfo(pol),
 			WorkspaceRoots:      roots,
-			AllowFreeModels:     pol.AllowFreeModels,
+			AllowFreeModels:     pol.OutsideModelsAllowed(), // own providers count too
 			Files:               filesPolicyWord(pol),
 			FileDeny:            orEmptyStrings(pol.EffectiveFileDeny()),
 			FileWrite:           fileWritePolicyWord(pol),
@@ -692,7 +693,7 @@ func buildHelloBase(pol policy.Policy) link.Hello {
 // stays silent.
 func modelPinWarnings(pol policy.Policy) []string {
 	var out []string
-	for _, p := range scanModelPins(pol.AllowFreeModels) {
+	for _, p := range scanModelPins(pol) {
 		out = append(out, p.Warning())
 	}
 	return out

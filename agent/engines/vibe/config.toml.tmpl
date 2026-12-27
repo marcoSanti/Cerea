@@ -28,6 +28,10 @@ permission = "ask"
 permission = "ask"
 source = "local"
 
+# With connectors off Vibe answers "never" unless a permission is written here.
+[tools.web_search]
+permission = "{{if .WebSearch}}ask{{else}}never{{end}}"
+
 [tools.{{.AskUserTool}}]
 permission = "always"
 [[providers]]

@@ -522,6 +522,9 @@ func (b *Backend) Compact(ctx context.Context, workspaceDir, sessionID string) e
 // (stable tool-call names), then the title. "" when the update carries none of
 // them (an update that only moves the status).
 func toolName(call map[string]any) string {
+	if isWebSearch(call) {
+		return "websearch"
+	}
 	kind := getStr(call, "kind")
 	if kind != "" && kind != "other" {
 		return kind

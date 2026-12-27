@@ -50,6 +50,9 @@ New sessions start on **Ask**. To start on another step, set **Begin in** under
 | Connector, plugin and other tools                           | Refused     | Asks     | Row                   | Runs  |
 | The agent repeating the same action                         | Refused     | Asks     | Asks                  | Runs  |
 
+Mistral Vibe's own web search follows this rule too, and the card shows the query. It is on
+only when the computer [keeps Vibe's own providers](agent-engines.md#using-your-own-mistral-plan).
+
 [^1]: Plan files under `.opencode/plans/` can be written.
 
 [^2]: Reading in the [safe directories](#limits-that-always-hold) runs.

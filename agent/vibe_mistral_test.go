@@ -200,7 +200,7 @@ func TestVibeChildEnvNeverCarriesTheMistralKey(t *testing.T) {
 func TestVibeErrorHintOnlyWithEngineProviders(t *testing.T) {
 	for _, on := range []bool{false, true} {
 		pol := policy.Default()
-		pol.AllowEngineProviders = on
+		pol.AllowEngineProviders = &on
 		var cfg backendacp.Config
 		if err := vibeManifest.prepare(&cfg, t.TempDir(), pol, nil, t.Logf); err != nil {
 			t.Fatal(err)
@@ -290,23 +290,48 @@ func TestVibeAllowedModelsAreModelNames(t *testing.T) {
 	}
 }
 
-// web_search calls Mistral with whatever key Vibe finds: off unless the engine's own providers are kept.
-func TestVibeWebSearchIsDisabledUnlessEngineProvidersAreKept(t *testing.T) {
+// web_search calls Mistral with whatever key Vibe finds: on only with Vibe's own
+// providers kept and no --no-vibe-search, and "never" written out when off.
+func TestVibeWebSearchFollowsOwnProviders(t *testing.T) {
 	off, _ := os.ReadFile("testdata/vibe-config-off.golden.toml")
-	if !strings.Contains(string(off), `disabled_tools = ["web_search"]`) {
-		t.Error("the flag-off config does not disable web_search")
+	if !strings.Contains(string(off), `disabled_tools = ["web_search"]`) || !strings.Contains(string(off), "[tools.web_search]\npermission = \"never\"") {
+		t.Error("the flag-off config does not turn web_search off")
 	}
-	// web_search stays on only with BOTH the engine-providers flag and allow-free-models.
-	for _, c := range []struct{ providers, free, disabled bool }{
-		{false, false, true}, {false, true, true}, {true, false, true}, {true, true, false},
+	for _, c := range []struct{ providers, noSearch, on bool }{
+		{false, false, false}, {false, true, false}, {true, false, true}, {true, true, false},
 	} {
+		pol := policy.Policy{AllowFreeModels: true, AllowEngineProviders: &c.providers, NoVibeSearch: c.noSearch}
 		home := filepath.Join(t.TempDir(), "vibe")
-		if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, []gatewayModel{{ID: "a", ContextWindow: 50000}}, c.providers, c.free); err != nil {
+		if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, []gatewayModel{{ID: "a", ContextWindow: 50000}}, pol.OwnProviders(), pol.VibeSearchAllowed()); err != nil {
 			t.Fatal(err)
 		}
 		b, _ := os.ReadFile(filepath.Join(home, "config.toml"))
-		if got := strings.Contains(string(b), `disabled_tools = ["web_search"]`); got != c.disabled {
-			t.Errorf("providers=%v free=%v: web_search disabled = %v, want %v:\n%s", c.providers, c.free, got, c.disabled, b)
+		want := "[tools.web_search]\npermission = \"never\""
+		if c.on {
+			want = "[tools.web_search]\npermission = \"ask\""
+		}
+		if !strings.Contains(string(b), want) || strings.Contains(string(b), `disabled_tools = ["web_search"]`) == c.on {
+			t.Errorf("providers=%v noSearch=%v: want %q:\n%s", c.providers, c.noSearch, want, b)
+		}
+	}
+}
+
+// A start with search off turns it off in a config a skipped model refresh left on.
+func TestVibeStartTurnsSearchOffInAStaleConfig(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "vibe")
+	if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, []gatewayModel{{ID: "a", ContextWindow: 50000}}, true, true); err != nil {
+		t.Fatal(err)
+	}
+	own := true
+	for _, noSearch := range []bool{false, true} {
+		pol := policy.Policy{AllowEngineProviders: &own, NoVibeSearch: noSearch}
+		var cfg backendacp.Config
+		if err := vibeManifest.prepare(&cfg, home, pol, nil, t.Logf); err != nil {
+			t.Fatal(err)
+		}
+		b, _ := os.ReadFile(filepath.Join(home, "config.toml"))
+		if got := strings.Contains(string(b), "[tools.web_search]\npermission = \"never\""); got != noSearch {
+			t.Errorf("noSearch=%v: off = %v:\n%s", noSearch, got, b)
 		}
 	}
 }
@@ -339,7 +364,7 @@ func TestEnrollAllowOpencodeProviderOnVibeIsPersistedShownAndKept(t *testing.T) 
 	if err := runEnroll(enrollArgs(srv.URL, creds, "--engine", "vibe")); err != nil {
 		t.Fatal(err)
 	}
-	if p := loadPol(t, creds); p.AllowEngineProviders {
+	if p := loadPol(t, creds); p.OwnProviders() {
 		t.Fatal("the engine's own providers are kept by default")
 	}
 	cfgPath := filepath.Join(vibeHomeFor(creds), "config.toml")
@@ -353,7 +378,7 @@ func TestEnrollAllowOpencodeProviderOnVibeIsPersistedShownAndKept(t *testing.T) 
 		t.Fatal(err)
 	}
 	p := loadPol(t, creds)
-	if !p.AllowEngineProviders || p.AllowFreeModels {
+	if !p.OwnProviders() || p.AllowFreeModels {
 		t.Fatalf("policy = %+v", p)
 	}
 	if b, _ := os.ReadFile(cfgPath); !strings.Contains(string(b), `provider = "mistral"`) || !strings.Contains(string(b), `display_name = "Mistral Large 4 (your Mistral account)"`) {
@@ -364,7 +389,7 @@ func TestEnrollAllowOpencodeProviderOnVibeIsPersistedShownAndKept(t *testing.T) 
 	if err := runEnroll(enrollArgs(srv.URL, creds, "--allow-opencode-provider", "--allow-free-models")); err != nil {
 		t.Fatal(err)
 	}
-	if p := loadPol(t, creds); !p.AllowEngineProviders || !p.AllowFreeModels {
+	if p := loadPol(t, creds); !p.OwnProviders() || !p.AllowFreeModels {
 		t.Errorf("re-enroll with the flag lost the choice: %+v", p)
 	}
 	out, err := captureStdout(t, func() error { return runPolicyShow([]string{"--creds", creds}) })
@@ -378,7 +403,7 @@ func TestEnrollAllowOpencodeProviderOnVibeIsPersistedShownAndKept(t *testing.T) 
 	if err := runEnroll(enrollArgs(srv.URL, creds)); err != nil {
 		t.Fatal(err)
 	}
-	if p := loadPol(t, creds); p.AllowEngineProviders || !p.AllowFreeModels {
+	if p := loadPol(t, creds); p.OwnProviders() || !p.AllowFreeModels {
 		t.Errorf("re-enroll without the flag: %+v, want it off and allowFreeModels kept", p)
 	}
 	if b, _ := os.ReadFile(cfgPath); strings.Contains(string(b), "mistral") {
@@ -388,42 +413,41 @@ func TestEnrollAllowOpencodeProviderOnVibeIsPersistedShownAndKept(t *testing.T) 
 	if err := runEnroll(enrollArgs(srv.URL, creds, "--allow-opencode-provider")); err != nil {
 		t.Fatal(err)
 	}
-	if p := loadPol(t, creds); !p.AllowEngineProviders {
+	if p := loadPol(t, creds); !p.OwnProviders() {
 		t.Fatalf("not back on: %+v", p)
 	}
 	// Switching the machine to another engine drops it (goose has no built-in providers here).
 	if err := runEnroll(enrollArgs(srv.URL, creds, "--engine", "goose")); err != nil {
 		t.Fatal(err)
 	}
-	if p := loadPol(t, creds); p.AllowEngineProviders {
+	if p := loadPol(t, creds); p.OwnProviders() {
 		t.Errorf("the choice survived a switch to goose: %+v", p)
 	}
 }
 
-// On opencode the flag changes opencode.json only (enabled_providers) and writes nothing
-// new to policy.json, exactly as before.
-func TestEnrollAllowOpencodeProviderOnOpencodeLeavesThePolicyAlone(t *testing.T) {
+// On opencode the choice is in opencode.json (enabled_providers) and in policy.json, so
+// that run knows it.
+func TestEnrollAllowOpencodeProviderOnOpencodeRecordsIt(t *testing.T) {
 	srv := fakeEnrollServer(t)
 	t.Setenv("HOME", t.TempDir())
 	creds := filepath.Join(t.TempDir(), "credentials.json")
 	out := filepath.Join(t.TempDir(), "opencode.json")
-	if err := runEnroll(enrollArgs(srv.URL, creds, "--output", out, "--allow-opencode-provider")); err != nil {
-		t.Fatal(err)
-	}
-	if p := loadPol(t, creds); p.AllowEngineProviders {
-		t.Errorf("opencode machine recorded the engine-provider choice: %+v", p)
-	}
-	cfg, _ := os.ReadFile(out)
-	if strings.Contains(string(cfg), "enabled_providers") {
-		t.Errorf("opencode.json still allowlists pystino with the flag on:\n%s", cfg)
-	}
-	out2 := filepath.Join(t.TempDir(), "opencode2.json")
-	if err := runEnroll(enrollArgs(srv.URL, creds, "--output", out2)); err != nil {
-		t.Fatal(err)
-	}
-	cfg2, _ := os.ReadFile(out2)
-	if !strings.Contains(string(cfg2), `"enabled_providers"`) {
-		t.Errorf("opencode.json lacks enabled_providers with the flag off:\n%s", cfg2)
+	for _, on := range []bool{true, false} {
+		args := []string{"--output", out}
+		if on {
+			args = append(args, "--allow-opencode-provider")
+		}
+		if err := runEnroll(enrollArgs(srv.URL, creds, args...)); err != nil {
+			t.Fatal(err)
+		}
+		p := loadPol(t, creds)
+		if p.AllowEngineProviders == nil || p.OwnProviders() != on || p.OutsideModelsAllowed() != on {
+			t.Errorf("flag %v: policy = %+v", on, p)
+		}
+		cfg, _ := os.ReadFile(out)
+		if strings.Contains(string(cfg), `"enabled_providers"`) == on {
+			t.Errorf("flag %v: opencode.json:\n%s", on, cfg)
+		}
 	}
 }
 
@@ -447,6 +471,10 @@ func TestRefreshVibeConfigFollowsThePolicy(t *testing.T) {
 	cfg, _ := os.ReadFile(filepath.Join(vibeHomeFor(creds), "config.toml"))
 	if !strings.Contains(string(cfg), `name = "gw-model"`) || !strings.Contains(string(cfg), `alias = "mistral-large-4-0"`) {
 		t.Errorf("refreshed config:\n%s", cfg)
+	}
+	// a computer paired with own providers before the search existed gets it here
+	if !strings.Contains(string(cfg), "[tools.web_search]\npermission = \"ask\"") {
+		t.Errorf("the refreshed config leaves search off:\n%s", cfg)
 	}
 	// The choice off (policy reset to the defaults): the refresh drops Mistral again.
 	if err := policy.Save(policyPathFor(creds), policy.Default()); err != nil {

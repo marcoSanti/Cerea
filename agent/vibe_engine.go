@@ -16,7 +16,9 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -109,14 +111,14 @@ const vibeOwnAliasPrefix = "own-account-"
 
 // withVibeMistral is the template tweak that keeps Vibe's own Mistral models (and the
 // provider block restating Vibe's built-in "mistral" provider, which Vibe has anyway).
-// webSearch needs both the flag and allowFree: web_search spends outside the gateway,
-// which only a machine allowing free models accepts.
+// webSearch leaves Vibe's web_search on: it spends on the user's own Mistral account,
+// so it goes with their own providers (policy.VibeSearchAllowed).
 // A Mistral model whose alias a gateway model already has is listed under
 // "own-account-<alias>": Vibe refuses duplicate aliases, and the gateway's model keeps
 // its id. allowed_models lists model NAMES
 // (vibe_schema.py _matches_allowed matches the name, not the alias); for a gateway model
 // the name and the alias are the same.
-func withVibeMistral(on, allowFree bool) func(*engineTemplateData) {
+func withVibeMistral(on, webSearch bool) func(*engineTemplateData) {
 	return func(d *engineTemplateData) {
 		if !on {
 			return
@@ -126,7 +128,7 @@ func withVibeMistral(on, allowFree bool) func(*engineTemplateData) {
 			taken[id] = true
 		}
 		d.OwnProviders = true
-		d.WebSearch = allowFree
+		d.WebSearch = webSearch
 		d.AllowedIDs = append([]string(nil), d.ModelIDs...)
 		d.MistralModels = nil
 		for _, m := range vibeMistralModels {
@@ -269,9 +271,9 @@ func writeVibeEngineConfig(home string, creds *credentials, models []gatewayMode
 }
 
 // writeVibeEngineConfigWith is writeVibeEngineConfig for a machine whose policy may
-// carry AllowEngineProviders and AllowFreeModels (web_search stays off unless both are on).
-func writeVibeEngineConfigWith(home string, creds *credentials, models []gatewayModel, engineProviders, allowFree bool) error {
-	if err := vibeManifest.writeConfig(home, creds, models, withVibeMistral(engineProviders, allowFree), withVibeSkills()); err != nil {
+// keep Vibe's own providers, and with them web_search (webSearch, ignored without them).
+func writeVibeEngineConfigWith(home string, creds *credentials, models []gatewayModel, engineProviders, webSearch bool) error {
+	if err := vibeManifest.writeConfig(home, creds, models, withVibeMistral(engineProviders, webSearch), withVibeSkills()); err != nil {
 		return err
 	}
 	return writeVibeExtras(home, vibeModels(models))
@@ -305,6 +307,24 @@ func writeVibeExtras(home string, vm []vibeModel) error {
 // .vibe/ config, which could loosen the floor.
 func resetVibeTrust(home string) error {
 	return writeFileAtomic(filepath.Join(home, "trusted_folders.toml"), []byte("trusted = []\nuntrusted = []\n"), 0o600)
+}
+
+// disableVibeSearch turns web_search off in an existing config.toml. `run` calls it when
+// the policy says off, so a skipped or failed model refresh never leaves it on.
+func disableVibeSearch(home string) error {
+	path := filepath.Join(home, "config.toml")
+	body, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	out := strings.Replace(string(body), "[tools.web_search]\npermission = \"ask\"", "[tools.web_search]\npermission = \"never\"", 1)
+	if out == string(body) {
+		return nil
+	}
+	return writeFileAtomic(path, []byte(out), 0o600)
 }
 
 // removeInferredVibeAuth removes the sign-in method Vibe recorded in galopin's home by

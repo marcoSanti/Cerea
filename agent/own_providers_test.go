@@ -1,0 +1,138 @@
+package main
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"galopin/internal/backend"
+	"galopin/internal/policy"
+)
+
+func boolPtr(b bool) *bool { return &b }
+
+// A computer paired before policy.json recorded the choice: it is read from galopin's own
+// opencode.json, and from nothing else. No file is rewritten.
+func TestInferOwnProvidersFromTheRecordedOpencodeJSON(t *testing.T) {
+	ours := `"provider": {"pystino": {"options": {"apiKey": "sec"}}}`
+	cases := []struct {
+		name, body string // "": no file
+		recorded   *bool
+		engine     string
+		want       bool
+	}{
+		{name: "no allowlist", body: "{" + ours + "}", want: true},
+		{name: "allowlist", body: `{"enabled_providers": ["pystino"], ` + ours + "}"},
+		{name: "empty allowlist", body: `{"enabled_providers": [], ` + ours + "}"},
+		{name: "recorded off wins", body: "{" + ours + "}", recorded: boolPtr(false)},
+		{name: "missing"},
+		{name: "unreadable", body: `{"provider":`},
+		{name: "foreign: no gateway provider", body: `{"provider": {"other": {}}}`},
+		{name: "foreign: another secret", body: `{"provider": {"pystino": {"options": {"apiKey": "x"}}}}`},
+		{name: "vibe", body: "{" + ours + "}", engine: engineVibe},
+		{name: "goose", body: "{" + ours + "}", engine: engineGoose},
+	}
+	for _, c := range cases {
+		path := filepath.Join(t.TempDir(), "opencode.json")
+		if c.body != "" {
+			if err := os.WriteFile(path, []byte(c.body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		pol := policy.Policy{AllowEngineProviders: c.recorded}
+		inferOwnProviders(&pol, &credentials{Engine: c.engine, OpencodeConfig: path, ShimSecret: "sec"})
+		if pol.OwnProviders() != c.want {
+			t.Errorf("%s: own providers = %v, want %v", c.name, pol.OwnProviders(), c.want)
+		}
+		if b, _ := os.ReadFile(path); string(b) != c.body {
+			t.Errorf("%s: the file was rewritten", c.name)
+		}
+	}
+}
+
+// Keeping the engine's own providers is enough for their models, with no second option:
+// the gate, the offer, the hello and the id filter agree.
+func TestOwnProvidersAloneAllowOutsideModels(t *testing.T) {
+	ctx := context.Background()
+	offer := offerBack{models: []backend.Model{{ID: "free/x", ProviderID: "mistral"}}}
+	pol := policy.Policy{AllowEngineProviders: boolPtr(true)}
+	mc := &machine{back: offer, pol: pol}
+	if !mc.modelAllowed(ctx, "", "free/x") {
+		t.Error("the gate refused a model of the kept providers")
+	}
+	if got, hidden, err := mc.offeredModels(ctx, ""); err != nil || len(got) != 1 || hidden != 0 {
+		t.Errorf("offered = %v hidden = %d err = %v", got, hidden, err)
+	}
+	if !buildHelloBase(pol).Policy.AllowFreeModels {
+		t.Error("hello does not report allowFreeModels, so Cerea would hide the models")
+	}
+	if got := pol.FilterModelIDs([]string{"free/x"}); len(got) != 1 {
+		t.Errorf("FilterModelIDs = %v", got)
+	}
+	closed := &machine{back: offer, pol: policy.Policy{AllowEngineProviders: boolPtr(false)}}
+	if closed.modelAllowed(ctx, "", "free/x") || buildHelloBase(closed.pol).Policy.AllowFreeModels {
+		t.Error("a machine without them allows them")
+	}
+}
+
+// --no-vibe-search is recorded, kept by a re-enroll that does not name it, and set by
+// policy set.
+func TestNoVibeSearchEnrollAndPolicySet(t *testing.T) {
+	srv := fakeEnrollServer(t)
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("VIBE_HOME", "")
+	creds := filepath.Join(t.TempDir(), "credentials.json")
+	cfg := filepath.Join(vibeHomeFor(creds), "config.toml")
+	enroll := func(extra ...string) policy.Policy {
+		t.Helper()
+		args := append([]string{"--engine", "vibe", "--allow-opencode-provider"}, extra...)
+		if err := runEnroll(enrollArgs(srv.URL, creds, args...)); err != nil {
+			t.Fatal(err)
+		}
+		return loadPol(t, creds)
+	}
+	searchIs := func(word string) {
+		t.Helper()
+		b, _ := os.ReadFile(cfg)
+		if want := "[tools.web_search]\npermission = \"" + word + "\""; !strings.Contains(string(b), want) {
+			t.Errorf("config lacks %q:\n%s", want, b)
+		}
+	}
+	if p := enroll(); p.NoVibeSearch || !p.VibeSearchAllowed() {
+		t.Errorf("policy = %+v", p)
+	}
+	searchIs("ask")
+	if p := enroll("--no-vibe-search"); !p.NoVibeSearch || p.VibeSearchAllowed() || !p.OutsideModelsAllowed() {
+		t.Errorf("policy = %+v", p)
+	}
+	searchIs("never")
+	if p := enroll(); !p.NoVibeSearch {
+		t.Errorf("a re-enroll that does not name it dropped it: %+v", p)
+	}
+	if p := enroll("--no-vibe-search=false"); p.NoVibeSearch {
+		t.Errorf("--no-vibe-search=false left it on: %+v", p)
+	}
+	if err := runPolicy([]string{"set", "--no-vibe-search", "--creds", creds}); err != nil {
+		t.Fatal(err)
+	}
+	if p := loadPol(t, creds); !p.NoVibeSearch {
+		t.Errorf("policy set: %+v", p)
+	}
+}
+
+// `policy set` on an older computer leaves the choice unrecorded, so run still reads it
+// from opencode.json.
+func TestPolicySetKeepsAnUnrecordedChoiceUnrecorded(t *testing.T) {
+	creds := filepath.Join(t.TempDir(), "credentials.json")
+	if err := policy.Save(policyPathFor(creds), policy.Default()); err != nil {
+		t.Fatal(err)
+	}
+	if err := runPolicy([]string{"set", "--no-terminal", "--creds", creds}); err != nil {
+		t.Fatal(err)
+	}
+	if p := loadPol(t, creds); p.AllowEngineProviders != nil {
+		t.Errorf("policy set recorded a choice nobody made: %v", *p.AllowEngineProviders)
+	}
+}

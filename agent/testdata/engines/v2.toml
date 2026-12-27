@@ -25,6 +25,10 @@ permission = "ask"
 permission = "ask"
 source = "local"
 
+# With connectors off Vibe answers "never" unless a permission is written here.
+[tools.web_search]
+permission = "never"
+
 [tools.galopin_ask_user]
 permission = "always"
 [[providers]]

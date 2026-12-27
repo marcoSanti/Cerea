@@ -51,6 +51,7 @@
 		| "noAgentTools"
 		| "allowFreeModels"
 		| "allowOpencodeProvider"
+		| "noVibeSearch"
 		| "noFiles"
 		| "allowFileWrite"
 		| "noDefaultFileDeny"
@@ -270,6 +271,16 @@
 					? m["code.enroll.provider_text_vibe"]()
 					: m["code.enroll.provider_text"]()
 			)}
+			{#if choices.engine === "vibe" && choices.allowOpencodeProvider}
+				<div class="ml-6">
+					{@render flag(
+						"noVibeSearch",
+						"enroll-no-vibe-search",
+						m["code.enroll.no_search_label"](),
+						m["code.enroll.no_search_text"]()
+					)}
+				</div>
+			{/if}
 			{@render listField(
 				"enroll-workspace-roots",
 				m["code.enroll.roots_label"](),

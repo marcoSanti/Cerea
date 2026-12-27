@@ -30,7 +30,7 @@ Usage:
                 [--device | --loopback] [--device-endpoint URL]
                 [--group NAME | --default-group] [--output PATH]
                 [--creds PATH] [--shim-port PORT] [--no-discover]
-                [--allow-opencode-provider] [--connectors-only]
+                [--allow-opencode-provider] [--no-vibe-search] [--connectors-only]
                 [--engine opencode|goose|vibe] [--group-choice-cmd ARG ...] [--yes]
 
   --engine     The coding engine this machine runs: opencode (default), goose
@@ -86,7 +86,8 @@ Usage:
                By default the written config names pystino in
                enabled_providers, so the gateway's models are the only
                ones opencode offers; this flag omits that allowlist for
-               operators who want the built-ins too.
+               operators who want the built-ins too. Their models are then
+               listed and accepted: no other option is needed.
                With --engine vibe it keeps Vibe's own built-in provider
                (Mistral, with its two default models) next to the gateway's.
                Sign in with Vibe itself ('vibe --setup'): galopin has no login
@@ -98,13 +99,16 @@ Usage:
                Vibe keeps a missing, rotated or signed-out key until then. A
                computer with no system keyring (some headless Linux) cannot
                use this.
-               Cerea lists those models only with --allow-free-models. Usage
+               Those models are listed and accepted with no other option. Usage
                is billed to your own Mistral account, not tracked by this
                deployment; personal use under Mistral's terms: do not share
                the account. Like opencode's, the flag is read on every enroll:
-               a re-enroll without it turns this off. Vibe's web_search
-               tool (which spends on Mistral) is off unless this and
-               --allow-free-models are both on.
+               a re-enroll without it turns this off. With it, Vibe's web
+               search is on for every model (each search asks, and it spends
+               on your Mistral account); --no-vibe-search turns it off.
+  --no-vibe-search  Do not let Vibe search the web with your Mistral account.
+               Matters only with --engine vibe and --allow-opencode-provider.
+               A re-enroll keeps it; --no-vibe-search=false lifts it.
    --allow-project-config  Load a repo's own opencode config (default: ignored).
                 By default opencode starts with OPENCODE_DISABLE_PROJECT_CONFIG=1:
                 a workspace's opencode.json, .opencode/ (plugins, tools,
@@ -162,7 +166,8 @@ Usage:
   --allow-free-models  Let 'run' list and accept models from providers
                other than the gateway's own (default: only pystino/*
                models, so spend always lands in the account this machine
-               enrolled under).
+               enrolled under). --allow-opencode-provider allows the models
+               of the providers it keeps without this.
   --no-files   Keep the /code explorer out of this machine's workspace files
                (default: read-only browsing, confined to each workspace, with
                secrets such as .env and private keys redacted).
@@ -275,6 +280,7 @@ type enrollOptions struct {
 	allowTerminal          bool
 	allowCommandShell      bool
 	noAgentTools           bool
+	noVibeSearch           bool
 	allowProjectConfig     bool
 	allowBackground        bool
 	noTerminal             bool
@@ -361,6 +367,7 @@ func newEnrollFlagSet(opts *enrollOptions) (fs *flag.FlagSet, noDiscover *bool) 
 	fs.BoolVar(&opts.noRemoteUpgrade, "no-remote-upgrade", false, "")
 	fs.BoolVar(&opts.allowRemoteUpgrade, "allow-remote-upgrade", true, "")
 	fs.BoolVar(&opts.noAgentTools, "no-agent-tools", false, "")
+	fs.BoolVar(&opts.noVibeSearch, "no-vibe-search", false, "")
 	fs.BoolVar(&opts.allowProjectConfig, "allow-project-config", false, "")
 	fs.BoolVar(&opts.allowBackground, "allow-background-subagents", true, "")
 	fs.IntVar(&opts.maxTerminals, "max-terminals", policy.DefaultMaxTerminals, "")
@@ -880,10 +887,9 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 	if err != nil {
 		return err
 	}
-	// Only a Vibe machine records the choice (opencode keeps it in its opencode.json, and
-	// the other engines have no built-in providers to keep).
-	if !vibe {
-		pol.AllowEngineProviders = false
+	// goose has no built-in providers to keep.
+	if goose {
+		pol.AllowEngineProviders = nil
 	}
 	// Read before the file is overwritten: adding coding agents to a connectors-only pairing keeps
 	// the machine id (see keepsMachineID).
@@ -899,7 +905,7 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 			return err
 		}
 	} else if vibe {
-		if err := writeVibeEngineConfigWith(vibeHomeFor(opts.creds), creds, models, pol.AllowEngineProviders, pol.AllowFreeModels); err != nil {
+		if err := writeVibeEngineConfigWith(vibeHomeFor(opts.creds), creds, models, pol.OwnProviders(), pol.VibeSearchAllowed()); err != nil {
 			return err
 		}
 	} else {
@@ -933,7 +939,7 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 	// background results once the provider is unreachable). Warn now, while
 	// the files can still be fixed; run reports them again at every start.
 	if !goose && !vibe {
-		for _, p := range scanModelPins(opts.allowFreeModels) {
+		for _, p := range scanModelPins(pol) {
 			fmt.Fprintf(os.Stderr, "warning: %s\n", p.Warning())
 		}
 	}
@@ -968,8 +974,13 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 	} else if vibe {
 		fmt.Fprintf(os.Stderr, "wrote galopin's Mistral Vibe config under %s (provider galopin via local proxy %s; never ~/.vibe) and credentials %s\n", vibeHomeFor(opts.creds), shimAddr, opts.creds)
 		fmt.Fprintf(os.Stderr, "engine: Mistral Vibe %s. %s\n", packaging.VibeVersion(), vibeInstalledNote())
-		if pol.AllowEngineProviders {
-			fmt.Fprintln(os.Stderr, "Vibe's own providers: kept. Vibe's built-in Mistral models are listed next to the gateway's (Cerea shows them only with --allow-free-models). Sign in with Vibe itself ('vibe --setup'; it needs a system keyring), then restart 'galopin run'; usage is billed to your own Mistral account, not to this deployment (personal use under Mistral's terms: do not share the account).")
+		if pol.OwnProviders() {
+			search := "Vibe's web search is on and asks before each search (--no-vibe-search turns it off)."
+			if pol.NoVibeSearch {
+				search = "Vibe's web search is off (--no-vibe-search)."
+			}
+			fmt.Fprintln(os.Stderr, search)
+			fmt.Fprintln(os.Stderr, "Vibe's own providers: kept. Vibe's built-in Mistral models are listed next to the gateway's. Sign in with Vibe itself ('vibe --setup'; it needs a system keyring), then restart 'galopin run'; usage is billed to your own Mistral account, not to this deployment (personal use under Mistral's terms: do not share the account).")
 		}
 	} else {
 		fmt.Fprintf(os.Stderr, "wrote opencode config %s (provider pystino via local proxy %s) and credentials %s\n", opts.output, shimAddr, opts.creds)
@@ -1399,7 +1410,11 @@ func enrollPolicy(opts *enrollOptions) (policy.Policy, error) {
 	}
 	// Rebuilt from the flag on every enroll, exactly as opencode rebuilds its opencode.json
 	// (enabled_providers) from it: a re-enroll without --allow-opencode-provider turns it off.
-	pol.AllowEngineProviders = opts.allowOpencodeProviders
+	kept := opts.allowOpencodeProviders
+	pol.AllowEngineProviders = &kept
+	if given("no-vibe-search") {
+		pol.NoVibeSearch = opts.noVibeSearch
+	}
 	if given("no-files") && opts.noFiles {
 		pol.Files = policy.FilesOff
 	}

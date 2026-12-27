@@ -292,8 +292,8 @@ type engineTemplateData struct {
 	AllowedIDs    []string
 	// SkillPaths are the folders Vibe loads the user's own skills from.
 	SkillPaths []string
-	// WebSearch leaves Vibe's web_search tool on: only when the machine keeps the
-	// engine's own providers AND allows free models (its spend is outside the gateway).
+	// WebSearch leaves Vibe's web_search tool on: with the engine's own providers,
+	// unless --no-vibe-search (policy.VibeSearchAllowed).
 	WebSearch bool
 }
 

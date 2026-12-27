@@ -91,6 +91,17 @@ describe("enrollFlags (the TypeScript copy)", () => {
 				.filter((arg) => arg.startsWith("--"))
 				.map((arg) => arg.slice(2))
 		);
+		// Vibe's web search switch is printed for Vibe with its own providers only.
+		everything.push(
+			...policyFlagArgs({
+				...defaultPolicyChoices(),
+				engine: "vibe",
+				allowOpencodeProvider: true,
+				noVibeSearch: true,
+			})
+				.filter((arg) => arg.startsWith("--"))
+				.map((arg) => arg.slice(2))
+		);
 		expect([...new Set(everything)].sort()).toEqual(exposedFlags().sort());
 	});
 });
