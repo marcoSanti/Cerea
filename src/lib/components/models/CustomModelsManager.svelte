@@ -149,6 +149,7 @@
 	function backToList() {
 		view = "list";
 		editing = null;
+		confirmingId = null;
 		failure = null;
 	}
 
@@ -302,7 +303,14 @@
 								<ItemRow
 									title={model.name}
 									detail={original === null
-										? m["models.custom.card.unavailable"]({ id: model.baseModelId })
+										? [
+												model.id === $settings.activeModel
+													? m["models.custom.card.default"]()
+													: null,
+												m["models.custom.card.unavailable"]({ id: model.baseModelId }),
+											]
+												.filter(Boolean)
+												.join(" · ")
 										: model.description || m["models.custom.card.based_on"]({ name: original })}
 									state={original === null
 										? { label: m["models.custom.card.not_available"](), tone: "bad" }

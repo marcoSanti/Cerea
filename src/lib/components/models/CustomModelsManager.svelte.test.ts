@@ -313,6 +313,14 @@ describe("Customize models", () => {
 		await expect.element(page.getByRole("button", { name: "Set as default" })).toBeDisabled();
 	});
 
+	it("still says Default on a model whose original is gone", async () => {
+		stubApi(() => Response.json({}));
+		await mount([{ ...EXISTING, baseModelId: "retired/model" }], {}, { activeModel: EXISTING.id });
+		await expect
+			.element(page.getByText("Default · retired/model is unavailable"))
+			.toBeInTheDocument();
+	});
+
 	it("says what it is based on when it has no description", async () => {
 		stubApi(() => Response.json({}));
 		await mount([{ ...EXISTING, description: undefined }]);

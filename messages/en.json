@@ -3333,7 +3333,6 @@
 	"knowledge.manager.add.title": "Add to it",
 	"knowledge.manager.advanced": "Advanced",
 	"knowledge.manager.add_failed": "Could not add that. Try again.",
-	"knowledge.manager.card.documents": "{count} documents",
 	"knowledge.manager.card.shared": "shared · {role}",
 	"knowledge.manager.create_failed": "Could not create it. Try again.",
 	"knowledge.manager.create_subtitle": "Name it and drop the files in.",

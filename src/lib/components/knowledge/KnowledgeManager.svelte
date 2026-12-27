@@ -177,7 +177,7 @@
 	const lineOf = (store: KnowledgeBase) =>
 		[
 			store.owned ? null : m["knowledge.manager.card.shared"]({ role: store.role }),
-			m["knowledge.manager.card.documents"]({ count: store.documentCounts.total }),
+			m["knowledge.manager.detail.count"]({ count: store.documentCounts.total }),
 			store.description,
 		]
 			.filter(Boolean)
@@ -689,6 +689,7 @@
 			backToList();
 		} catch (err) {
 			failure = sentence(err, m["knowledge.manager.delete_failed"]());
+		} finally {
 			busy = false;
 		}
 	}
