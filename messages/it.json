@@ -867,17 +867,6 @@
 	"code.schedules.could_not_change": "Impossibile modificare la pianificazione.",
 	"code.schedules.could_not_load": "Impossibile caricare le tue pianificazioni.",
 	"code.schedules.could_not_run": "Impossibile eseguire la pianificazione.",
-	"code.schedules.count": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{count} pianificazione",
-				"countPlural=other": "{count} pianificazioni",
-				"countPlural=many": "{count} pianificazioni"
-			}
-		}
-	],
 	"code.schedules.delete": "Elimina",
 	"code.schedules.delete_message": "La pianificazione si ferma e viene rimossa. Le sessioni che ha già avviato restano sul computer e le sue esecuzioni passate restano registrate per 90 giorni.",
 	"code.schedules.delete_title": "Elimina pianificazione",
@@ -886,7 +875,6 @@
 	"code.schedules.empty_detail": "Creane una qui, oppure scegli “Pianifica questa…” nel menu di una sessione per partire da quella.",
 	"code.schedules.empty_detail_chat": "Creane una qui, oppure scegli “Pianifica…” nel menu di una chat per partire da quella.",
 	"code.schedules.empty_title": "Ancora nessuna pianificazione",
-	"code.schedules.history": "Cronologia",
 	"code.schedules.last_run": "Ultima esecuzione",
 	"code.schedules.loading": "Caricamento…",
 	"code.schedules.never": "Mai",
@@ -909,7 +897,6 @@
 	"code.schedules.tips.offline": "Un'esecuzione su un computer offline viene registrata come saltata e non viene recuperata. Le esecuzioni di ogni computer sono fatturate tramite la sua credenziale.",
 	"code.schedules.tips.skipped": "Se l'esecuzione precedente è ancora in corso, la successiva viene saltata. Dopo un fermo, si recupera al massimo un'esecuzione in ritardo.",
 	"code.schedules.tips.spacing": "Le esecuzioni distano almeno 15 minuti, nel fuso orario della pianificazione.",
-	"code.schedules.tips.title": "Da sapere",
 	"code.schedules.title": "Pianificazioni",
 	"code.schedules.turn_off": "Disattiva {name}",
 	"code.schedules.turn_on": "Attiva {name}",
@@ -1380,7 +1367,7 @@
 	"app.update_banner.reload": "Ricarica",
 	"app.web_search.needs_tools": "Questo modello non può usare strumenti, quindi non può cercare sul web. Scegli un modello che supporti gli strumenti.",
 	"app.web_search.unavailable": "La ricerca web non è ancora configurata qui.",
-	"app.web_search.unavailable_admin": "La ricerca web non è ancora configurata qui. Un amministratore può configurarla in Amministrazione → Ricerca web.",
+	"app.web_search.unavailable_admin": "La ricerca web non è ancora configurata qui. Un amministratore può configurarla in Amministrazione → Web.",
 	"chat.annotate.add": "Aggiungi alla chat",
 	"chat.annotate.clear": "Cancella tutti i segni",
 	"chat.annotate.colour": "Disegna con questo colore",
@@ -3372,19 +3359,7 @@
 	"knowledge.manager.add.title": "Aggiungi",
 	"knowledge.manager.advanced": "Avanzate",
 	"knowledge.manager.add_failed": "Impossibile aggiungerlo. Riprova.",
-	"knowledge.manager.card.documents": "{count} documenti",
 	"knowledge.manager.card.shared": "condivisa · {role}",
-	"knowledge.manager.count": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{count} base di conoscenza",
-				"countPlural=other": "{count} basi di conoscenza",
-				"countPlural=many": "{count} basi di conoscenza"
-			}
-		}
-	],
 	"knowledge.manager.create_failed": "Impossibile crearla. Riprova.",
 	"knowledge.manager.create_subtitle": "Dalle un nome e trascina dentro i file.",
 	"knowledge.manager.created_partial": "La base di conoscenza è stata creata, ma alcuni file non è stato possibile aggiungerli.",
@@ -3457,28 +3432,6 @@
 	"knowledge.manager.progress.adding_note": "Aggiunta della nota…",
 	"knowledge.manager.progress.creating": "Creazione in corso…",
 	"knowledge.manager.progress.uploading": "Caricamento di {index} su {total}: {name}",
-	"knowledge.manager.ready": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{count} documento pronto",
-				"countPlural=other": "{count} documenti pronti",
-				"countPlural=many": "{count} documenti pronti"
-			}
-		}
-	],
-	"knowledge.manager.ready_working": [
-		{
-			"declarations": ["input count", "input working", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{count} documento pronto, {working} in corso",
-				"countPlural=other": "{count} documenti pronti, {working} in corso",
-				"countPlural=many": "{count} documenti pronti, {working} in corso"
-			}
-		}
-	],
 	"knowledge.manager.rejected.file": "{name}: {reason}",
 	"knowledge.manager.rejected.note": "la nota: {reason}",
 	"knowledge.manager.rejected.note_failed": "non è stato possibile aggiungerla",
@@ -3498,14 +3451,11 @@
 	"knowledge.manager.shared_notice": "Condivisa. Possono leggerla; solo tu puoi modificarla.",
 	"knowledge.manager.some_failed": "Alcuni file non è stato possibile aggiungerli.",
 	"knowledge.manager.subtitle": "Documenti che l'assistente può cercare. Sono tuoi e puoi condividerli.",
-	"knowledge.manager.tips.project": "• Allega una base di conoscenza a un progetto e verrà cercata in ogni chat al suo interno.",
-	"knowledge.manager.tips.scan": "• Una scansione senza testo vero non si può leggere qui, a meno che un amministratore non configuri un lettore di scansioni.",
-	"knowledge.manager.tips.sharing": "• Condividere permette a qualcuno di leggere una base di conoscenza. Solo tu puoi modificarla.",
-	"knowledge.manager.tips.title": "Consigli rapidi",
-	"knowledge.manager.tone.empty": "vuota",
+	"knowledge.manager.tips.project": "Allega una base di conoscenza a un progetto e verrà cercata in ogni chat al suo interno.",
+	"knowledge.manager.tips.scan": "Una scansione senza testo vero non si può leggere qui, a meno che un amministratore non configuri un lettore di scansioni.",
+	"knowledge.manager.tips.sharing": "Condividere permette a qualcuno di leggere una base di conoscenza. Solo tu puoi modificarla.",
 	"knowledge.manager.tone.failed": "{count} non riuscite",
 	"knowledge.manager.tone.indexing": "{count} in indicizzazione",
-	"knowledge.manager.tone.ready": "{count} pronte",
 	"knowledge.manager.unreachable": "Impossibile raggiungere il servizio. Riprova.",
 	"knowledge.manager.update_failed": "Impossibile aggiornarla. Riprova.",
 	"knowledge.manager.older_model": "Preparata con un modello di ricerca più vecchio. Reindicizza per usare quello attuale: se il vecchio viene rimosso, fino ad allora la ricerca trova meno.",
@@ -3585,22 +3535,11 @@
 	"models.custom.card.cancel": "Annulla",
 	"models.custom.card.default": "Predefinito",
 	"models.custom.card.delete": "Elimina",
-	"models.custom.card.delete_confirm": "Eliminare “{name}”? Le chat che lo usano passano al modello originale.",
-	"models.custom.card.edit": "Modifica",
-	"models.custom.card.is_default": "È il predefinito",
+	"models.custom.card.delete_confirm": "Le chat che lo usano passano al modello originale.",
+	"models.custom.card.delete_title": "Eliminare “{name}”?",
+	"models.custom.card.not_available": "Non disponibile",
 	"models.custom.card.set_default": "Imposta come predefinito",
 	"models.custom.card.unavailable": "{id} non è disponibile",
-	"models.custom.count": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{count} modello personalizzato",
-				"countPlural=other": "{count} modelli personalizzati",
-				"countPlural=many": "{count} modelli personalizzati"
-			}
-		}
-	],
 	"models.custom.delete_failed": "Impossibile eliminare quel modello personalizzato. Riprova.",
 	"models.custom.edit_title": "Modifica {name}",
 	"models.custom.empty.detail": "Scegli un modello, scrivi le sue istruzioni e comparirà quando scegli un modello.",
@@ -3629,17 +3568,14 @@
 	"models.custom.global.hint": "Usate in ogni chat, prima delle istruzioni di un modello personalizzato e di quelle di un progetto. Non usate dagli agenti né per dare un nome a una chat.",
 	"models.custom.global.placeholder": "Le istruzioni con cui parte ogni chat, qualunque sia il modello.",
 	"models.custom.global.title": "Istruzioni per ogni chat",
-	"models.custom.global_set": "Le istruzioni per ogni chat sono impostate",
-	"models.custom.global_unset": "Nessuna istruzione per ogni chat",
 	"models.custom.list_heading": "Modelli personalizzati ({count})",
 	"models.custom.new": "Nuovo modello personalizzato",
 	"models.custom.new_title": "Nuovo modello personalizzato",
 	"models.custom.save_failed": "Impossibile salvare quel modello personalizzato. Riprova.",
 	"models.custom.subtitle": "Di' all'assistente come comportarsi: una volta per ogni chat, oppure come un modello tutto tuo.",
-	"models.custom.tips.delete": "• Se ne elimini uno, le sue chat proseguono con il modello di base.",
-	"models.custom.tips.inherits": "• Un modello personalizzato {#strong}eredita tutto{/strong} dal modello originale: immagini, strumenti, ragionamento e impegno. Sono tue solo le istruzioni.",
-	"models.custom.tips.private": "• Solo tu puoi usare i tuoi modelli personalizzati. L'azienda che sta dietro al modello vede solo il modello originale.",
-	"models.custom.tips.title": "Consigli rapidi",
+	"models.custom.tips.delete": "Se ne elimini uno, le sue chat proseguono con il modello di base.",
+	"models.custom.tips.inherits": "Un modello personalizzato {#strong}eredita tutto{/strong} dal modello originale: immagini, strumenti, ragionamento e impegno. Sono tue solo le istruzioni.",
+	"models.custom.tips.private": "Solo tu puoi usare i tuoi modelli personalizzati. L'azienda che sta dietro al modello vede solo il modello originale.",
 	"models.custom.title": "I tuoi modelli personalizzati",
 	"models.list.active": "Attivo",
 	"models.list.can_see_images": "Questo modello può guardare le immagini.",
@@ -3652,17 +3588,6 @@
 	"models.list.settings_label": "Impostazioni del modello {name}",
 	"models.list.subtitle": "Tutti i modelli disponibili",
 	"models.list.title": "Modelli",
-	"models.manager.available_count": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{count} modello disponibile",
-				"countPlural=other": "{count} modelli disponibili",
-				"countPlural=many": "{count} modelli disponibili"
-			}
-		}
-	],
 	"models.manager.available_heading": "Disponibili ({count})",
 	"models.manager.byok_link": "I tuoi provider e modelli",
 	"models.manager.cap.artifacts.detail": "Mostra i risultati più lunghi in un pannello laterale invece che nella chat.",
@@ -3673,8 +3598,6 @@
 	"models.manager.cap.reasoning.label": "Ragionamento",
 	"models.manager.cap.tools.detail": "Fagli usare strumenti: i tuoi connettori e quelli integrati.",
 	"models.manager.cap.tools.label": "Usa strumenti",
-	"models.manager.card.edit": "Modifica",
-	"models.manager.card.is_default": "È il predefinito",
 	"models.manager.card.set_default": "Imposta come predefinito",
 	"models.manager.detail.hint": "Per impostazione predefinita seguono ciò che il modello dichiara di saper fare. Usa gli interruttori per cambiarlo, in un senso o nell'altro, se l'informazione è sbagliata o manca.",
 	"models.manager.detail.is_default": "Il predefinito per le nuove chat",
@@ -3685,21 +3608,15 @@
 	"models.manager.empty.clear": "Cancella la ricerca",
 	"models.manager.empty.detail": "Prova con una ricerca più breve, oppure cancellala per vedere tutto.",
 	"models.manager.empty.title": "Niente corrisponde a “{filter}”",
-	"models.manager.is_default": "{name} è il predefinito",
-	"models.manager.no_default": "nessun predefinito scelto",
-	"models.manager.pill.custom": "personalizzato",
 	"models.manager.pill.default": "Predefinito",
 	"models.manager.search_label": "Cerca modelli per nome",
 	"models.manager.search_placeholder": "Cerca per nome",
 	"models.manager.subtitle": "Tutti i modelli a tua disposizione. Il predefinito è quello con cui parte una nuova chat; una chat già aperta mantiene il proprio.",
-	"models.manager.tips.custom": "• I modelli {#strong}personalizzati{/strong} sono tuoi: un modello di base con le sue istruzioni, creati in {#strong}I tuoi modelli personalizzati{/strong}, più in basso in questa pagina.",
+	"models.manager.tips.custom": "I modelli {#strong}personalizzati{/strong} sono tuoi: un modello di base con le sue istruzioni, creati in {#strong}I tuoi modelli personalizzati{/strong}, più in basso in questa pagina.",
 	"models.manager.tips.next_message": "• Valgono dal tuo prossimo messaggio, anche nelle chat già aperte.",
-	"models.manager.tips.router": "• Un router sceglie un modello per ogni messaggio invece di usare sempre lo stesso.",
+	"models.manager.tips.router": "Un router sceglie un modello per ogni messaggio invece di usare sempre lo stesso.",
 	"models.manager.tips.title": "Consigli rapidi",
 	"models.manager.tips.yours": "• Queste sono le {#strong}tue{/strong} impostazioni per questo modello, non quelle di tutti.",
-	"models.manager.trait.images": "immagini",
-	"models.manager.trait.reasoning": "ragionamento",
-	"models.manager.trait.tools": "strumenti",
 	"projects.documents.add": "Aggiungi file",
 	"projects.documents.added_by": "aggiunto da {who}",
 	"projects.documents.added_by_assistant": "aggiunto dall'assistente nella chat di {who}",
@@ -3750,28 +3667,6 @@
 			}
 		}
 	],
-	"projects.manager.chats_in_them": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{count} chat al loro interno",
-				"countPlural=other": "{count} chat al loro interno",
-				"countPlural=many": "{count} chat al loro interno"
-			}
-		}
-	],
-	"projects.manager.count": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{count} progetto",
-				"countPlural=other": "{count} progetti",
-				"countPlural=many": "{count} progetti"
-			}
-		}
-	],
 	"projects.manager.empty.create": "Crea il tuo primo progetto",
 	"projects.manager.empty.detail": "Dai a un gruppo di chat le stesse istruzioni e gli stessi file",
 	"projects.manager.empty.title": "Ancora nessun progetto",
@@ -3780,15 +3675,12 @@
 	"projects.manager.load_failed": "Impossibile caricare i progetti. Riprova.",
 	"projects.manager.loading": "Caricamento…",
 	"projects.manager.new": "Nuovo progetto",
-	"projects.manager.no_description": "Nessuna descrizione",
-	"projects.manager.past_chats": "chat passate",
 	"projects.manager.shared_with_you": "condiviso con te",
 	"projects.manager.subtitle": "Chat che condividono le stesse istruzioni, gli stessi file e la stessa conoscenza.",
-	"projects.manager.tips.delete": "• Eliminare un progetto elimina le sue chat, note, file e indice di ricerca. Puoi invece mantenere le sue chat come normali chat.",
-	"projects.manager.tips.instructions": "• Ogni chat di un progetto usa le sue istruzioni, le sue note e i suoi file (cercati, o fissati per essere letti per intero).",
-	"projects.manager.tips.knowledge": "• Condividere un progetto condivide i suoi file, ma {#strong}non{/strong} le sue basi di conoscenza collegate.",
-	"projects.manager.tips.shared": "• In un progetto condiviso, tutti vedono ogni chat.",
-	"projects.manager.tips.title": "Consigli rapidi",
+	"projects.manager.tips.delete": "Eliminare un progetto elimina le sue chat, note, file e indice di ricerca. Puoi invece mantenere le sue chat come normali chat.",
+	"projects.manager.tips.instructions": "Ogni chat di un progetto usa le sue istruzioni, le sue note e i suoi file (cercati, o fissati per essere letti per intero).",
+	"projects.manager.tips.knowledge": "Condividere un progetto condivide i suoi file, ma {#strong}non{/strong} le sue basi di conoscenza collegate.",
+	"projects.manager.tips.shared": "In un progetto condiviso, tutti vedono ogni chat.",
 	"projects.manager.title": "Progetti",
 	"projects.move.failed": "Impossibile spostare la chat.",
 	"projects.move.moved_to": "Spostata in {name}",
@@ -4054,7 +3946,6 @@
 	"mcp.card.from_env": "Configurato dall'amministratore",
 	"mcp.card.from_env_title": "Configurato dall'amministratore; non si può cambiare qui",
 	"mcp.card.hf_settings_label": "Apri le impostazioni del connettore Hugging Face",
-	"mcp.card.on_machine": "su {machine}",
 	"mcp.card.settings": "Impostazioni",
 	"mcp.card.status.connected": "Connesso",
 	"mcp.card.status.connecting": "Connessione in corso…",
@@ -4066,7 +3957,6 @@
 	"mcp.card.tools_none": "Nessuno strumento trovato",
 	"mcp.card.tools_not_checked": "Strumenti non ancora verificati",
 	"mcp.card.toggle_label": "Usa nelle mie chat",
-	"mcp.card.toggle_label_short": "Usa nelle chat",
 	"mcp.card.tools_count": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],
@@ -4086,7 +3976,6 @@
 	"mcp.connectors.adding": "Aggiunta in corso…",
 	"mcp.connectors.address_change": "Cambiare l'indirizzo cancella ciò che sappiamo di questo connettore. Verificalo di nuovo, poi accedi se serve.",
 	"mcp.connectors.apps_allowed": "Consenti le app di questo connettore",
-	"mcp.connectors.allowed_only": "Quel computer consente solo: {tools}",
 	"mcp.connectors.auth.none": "nessun accesso",
 	"mcp.connectors.auth.oauth": "accesso",
 	"mcp.connectors.auth.token": "chiave di accesso",
@@ -4206,7 +4095,7 @@
 	"mcp.detail.connection_type": "Tipo di connessione",
 	"mcp.detail.loading_tools": "Caricamento degli strumenti…",
 	"mcp.detail.no_tools": "Nessuno strumento.",
-	"mcp.detail.not_checked": "Non ancora verificato. Usa Verifica sulla scheda per vedere i suoi strumenti.",
+	"mcp.detail.not_checked": "Non ancora verificato. Usa Verifica per vedere i suoi strumenti.",
 	"mcp.detail.on_machine": "su {machine}",
 	"mcp.detail.state.connected": "Connesso",
 	"mcp.detail.state.disabled": "Disattivato",
@@ -4214,27 +4103,15 @@
 	"mcp.detail.state.needs_login": "Richiede l'accesso",
 	"mcp.detail.state.not_signed_in": "Accesso non effettuato",
 	"mcp.detail.state.offline": "Offline",
-	"mcp.detail.state.ready": "Attivo",
 	"mcp.detail.state.ready_no_auth": "Pronto",
 	"mcp.detail.status": "Stato",
 	"mcp.detail.tools": "Strumenti",
 	"mcp.detail.tools_error": "Impossibile caricare gli strumenti: {reason}",
 	"mcp.detail.tools_when_on": "Gli strumenti vengono elencati mentre il connettore è attivo.",
-	"mcp.manager.enabled": "{count} attivati",
 	"mcp.manager.intro": "Collega {name} ad altre app e servizi così l'assistente può usarli.",
 	"mcp.manager.refresh": "Aggiorna",
 	"mcp.manager.refreshing": "Aggiornamento in corso…",
-	"mcp.manager.set_up": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{count} connettore configurato",
-				"countPlural=other": "{count} connettori configurati",
-				"countPlural=many": "{count} connettori configurati"
-			}
-		}
-	],
+	"mcp.row.signed_in": "Accesso effettuato",
 	"nav.footer.account": "Account",
 	"nav.footer.dark": "Tema scuro",
 	"nav.footer.light": "Tema chiaro",
@@ -4342,32 +4219,9 @@
 		}
 	],
 	"settings.notifications.notice.not_taken": "La notifica non è andata a buon fine. Riprova tra un momento.",
-	"skills.manager.admin.count": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{count} skill integrata",
-				"countPlural=other": "{count} skill integrate",
-				"countPlural=many": "{count} skill integrate"
-			}
-		}
-	],
 	"skills.manager.admin.empty_title": "Nessuna skill integrata",
-	"skills.manager.admin.enabled": "{count} attivate · le modifiche qui valgono per tutti",
 	"skills.manager.builtin.heading": "Skill integrate ({count}): sola lettura",
 	"skills.manager.builtin.pill": "Predefinita",
-	"skills.manager.bundled_files": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{count} file incluso",
-				"countPlural=other": "{count} file inclusi",
-				"countPlural=many": "{count} file inclusi"
-			}
-		}
-	],
 	"skills.manager.cancel": "Annulla",
 	"skills.manager.change_failed": "Impossibile cambiare la skill. Riprova.",
 	"skills.manager.changed_here": "Modificata qui",
@@ -4383,13 +4237,11 @@
 	"skills.manager.detail.loading": "Caricamento della skill…",
 	"skills.manager.detail.read_only": "Skill integrata in sola lettura",
 	"skills.manager.detail.remove": "Rimuovi",
-	"skills.manager.disable": "Disattiva",
 	"skills.manager.edit": "Modifica",
 	"skills.manager.edit_fallback": "skill",
 	"skills.manager.edit_title": "Modifica {name}",
 	"skills.manager.empty.detail": "Scrivine una come file SKILL.md: una breve intestazione, poi i passaggi.",
 	"skills.manager.empty.title": "Ancora nessuna skill",
-	"skills.manager.enable": "Attiva",
 	"skills.manager.error_status": "Qualcosa è andato storto ({status}). Riprova.",
 	"skills.manager.file_load_failed": "Impossibile caricare quel file. Riprova.",
 	"skills.manager.file_remove_failed": "Impossibile rimuovere quel file. Riprova.",
@@ -4418,7 +4270,6 @@
 	"skills.manager.new_skill": "Nuova skill",
 	"skills.manager.newer_version_note": "Con questo aggiornamento è arrivata una versione più recente.",
 	"skills.manager.off": "Disattivata",
-	"skills.manager.on": "Attiva",
 	"skills.manager.remove_confirm": "Rimuovere “{name}” per tutti? Nessuno potrà più usarla.",
 	"skills.manager.restore": "Ripristina la versione fornita",
 	"skills.manager.restore_confirm": "Sostituire “{name}” con la versione fornita con questo aggiornamento? Le modifiche fatte qui andranno perse per tutti e la skill tornerà a ricevere gli aggiornamenti.",
@@ -4427,26 +4278,13 @@
 	"skills.manager.skill_load_failed": "Impossibile caricare la skill. Riprova.",
 	"skills.manager.subtitle": "Modi salvati di fare le cose che l'assistente può seguire: le tue skill, più quelle integrate.",
 	"skills.manager.subtitle_admin": "Skill integrate che l'assistente di tutti può usare. Disattivarne una la ferma per tutti. Eliminarne una la rimuove per sempre.",
-	"skills.manager.tips.admin.off": "• Disattivare una skill la ferma per tutti. Eliminarla la rimuove per sempre.",
-	"skills.manager.tips.admin.override": "• Una skill personale con lo stesso nome ha la precedenza su quella integrata, per quell'utente",
-	"skills.manager.tips.auto": "• Altrimenti l'assistente sceglie da solo una skill quando è adatta all'attività",
-	"skills.manager.tips.builtin": "• Tutti possono usare le skill integrate. Solo un amministratore può modificarle.",
-	"skills.manager.tips.import": "• Importa uno zip di una cartella di skill per portare con te i suoi script, le note e gli altri file",
-	"skills.manager.tips.mention": "• Scrivi @nome in una chat per far usare all'assistente quella skill",
-	"skills.manager.tips.python": "• Le skill che usano Python lo eseguono nel tuo browser, oppure su un server se l'amministratore ne ha configurato uno. Si possono installare alcuni pacchetti aggiuntivi, ma solo nel browser.",
-	"skills.manager.tips.title": "Consigli rapidi",
-	"skills.manager.user.count": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{count} tua skill",
-				"countPlural=other": "{count} tue skill",
-				"countPlural=many": "{count} tue skill"
-			}
-		}
-	],
-	"skills.manager.user.enabled": "{enabled} attivate · {builtin} skill integrate",
+	"skills.manager.tips.admin.off": "Disattivare una skill la ferma per tutti. Eliminarla la rimuove per sempre.",
+	"skills.manager.tips.admin.override": "Una skill personale con lo stesso nome ha la precedenza su quella integrata, per quell'utente",
+	"skills.manager.tips.auto": "Altrimenti l'assistente sceglie da solo una skill quando è adatta all'attività",
+	"skills.manager.tips.builtin": "Tutti possono usare le skill integrate. Solo un amministratore può modificarle.",
+	"skills.manager.tips.import": "Importa uno zip di una cartella di skill per portare con te i suoi script, le note e gli altri file",
+	"skills.manager.tips.mention": "Scrivi @nome in una chat per far usare all'assistente quella skill",
+	"skills.manager.tips.python": "Le skill che usano Python lo eseguono nel tuo browser, oppure su un server se l'amministratore ne ha configurato uno. Si possono installare alcuni pacchetti aggiuntivi, ma solo nel browser.",
 	"skills.manager.user.heading": "Le tue skill ({count})",
 	"skills.manager.view": "Vedi",
 	"workspace.local.add_machine": "Aggiungi un computer",
@@ -5641,5 +5479,19 @@
 	"settings.menu.language": "Lingua e posizione",
 	"settings.menu.chats": "Chat",
 	"settings.chats.new": "Nuove chat",
-	"settings.chats.reading": "Scrittura e lettura"
+	"settings.chats.reading": "Scrittura e lettura",
+	"skills.manager.use": "Usa nelle mie chat",
+	"skills.manager.use_admin": "Attiva per tutti",
+	"code.schedules.next": "prossima {when}",
+	"code.schedules.last_run_was": "Ultima esecuzione: {status}",
+	"projects.manager.chats": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} chat",
+				"countPlural=other": "{count} chat"
+			}
+		}
+	]
 }

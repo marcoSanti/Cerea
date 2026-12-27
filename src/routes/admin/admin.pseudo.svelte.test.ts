@@ -304,6 +304,8 @@ describe("Administration, in the pseudo-locale", () => {
 			unbracketedWords([
 				"Notion",
 				"wiki",
+				// A row without a description shows the address's host.
+				"notion.test",
 				"https://",
 				"MCP_SERVERS",
 				".env",

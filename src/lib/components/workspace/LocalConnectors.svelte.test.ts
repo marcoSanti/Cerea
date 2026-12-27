@@ -5,6 +5,8 @@
  */
 import { describe, expect, it, vi, afterEach } from "vitest";
 
+import { openRow } from "#lib/components/__tests__/openRow.ts";
+import { openConnector } from "#lib/settings/openConnector.svelte.ts";
 import LocalConnectors from "./LocalConnectors.svelte";
 import { codeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
 import type { LocalMachineView } from "#lib/types/LocalConnectors.ts";
@@ -40,7 +42,7 @@ function connectorsOf(machines: LocalMachineView[]): McpConnectorView[] {
 			manageable: false,
 			connected: server.state === "ready",
 			canAuthorize: false,
-			updatedAt: new Date().toISOString(),
+			updatedAt: "2026-12-01T09:00:00.000Z",
 			local: {
 				deviceId: machine.id,
 				machineName: machine.name,
@@ -366,7 +368,6 @@ describe("LocalConnectors", () => {
 		await expect.element(screen.getByRole("heading", { name: "laptop" })).toBeInTheDocument();
 		const body = text(screen);
 		for (const word of [
-			"Ready",
 			"Needs sign-in",
 			"Disabled",
 			"Invalid",
@@ -376,9 +377,14 @@ describe("LocalConnectors", () => {
 		]) {
 			expect(body, word).toContain(word);
 		}
-		expect(body).toContain("Needs a sign-in");
-		expect(body).toContain("galopin connectors login crm");
-		expect(body).toContain("${API_KEY} is not set");
+		// Why, and what to do about it, are on the connector's own screen.
+		await openRow("crm");
+		expect(text(screen)).toContain("Needs a sign-in");
+		expect(text(screen)).toContain("galopin connectors login crm");
+		openConnector.close();
+		await openRow("broken");
+		expect(text(screen)).toContain("${API_KEY} is not set");
+		openConnector.close();
 	});
 
 	it("revokes only after a confirmation", async () => {

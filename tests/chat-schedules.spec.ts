@@ -84,9 +84,11 @@ test("schedule a chat from its menu, run it now, and read the answer in the same
 	await editor.getByLabel("Prompt", { exact: true }).fill("Summarise the news on space travel.");
 	await editor.getByRole("button", { name: "Create schedule" }).click();
 
-	// The list names the chat it posts into.
-	const schedule = page.getByTestId("schedule-row").filter({ hasText: "Weekly news" });
-	await expect(schedule).toBeVisible();
+	// The row names the chat it posts into, and so does the schedule's own screen.
+	const listed = page.getByTestId("schedule-row").filter({ hasText: "Weekly news" });
+	await expect(listed).toContainText("Chat ›");
+	await listed.getByRole("link", { name: "Weekly news" }).click();
+	const schedule = page.getByTestId("schedule-details");
 	await expect(schedule.getByTestId("schedule-target")).toContainText("Chat ›");
 
 	await mockOpenAI.reset();
@@ -120,8 +122,7 @@ test("schedule a chat from its menu, run it now, and read the answer in the same
 	await expect(page.getByTestId("unread-dot")).toBeVisible();
 
 	// The history links to the chat, and the answer is there, after the first exchange.
-	const listed = page.getByTestId("schedule-row").filter({ hasText: "Weekly news" });
-	await listed.getByRole("link", { name: "History" }).click();
+	await listed.getByRole("link", { name: "Weekly news" }).click();
 	const history = page.getByTestId("run-row");
 	await expect(history).toHaveCount(1);
 	await history
@@ -147,11 +148,8 @@ test("schedule a chat from its menu, run it now, and read the answer in the same
 	});
 	const other = await page.context().newPage();
 	await other.goto(`${E2E_APP_BASE}/tools/schedules`);
-	await other
-		.getByTestId("schedule-row")
-		.filter({ hasText: "Weekly news" })
-		.getByRole("button", { name: "Run now" })
-		.click();
+	await other.getByRole("link", { name: "Weekly news" }).click();
+	await other.getByRole("button", { name: "Run now" }).click();
 	// The chat's tab is the one in front again (a hidden tab does not look).
 	await page.bringToFront();
 	await expect(page.locator('[data-message-role="assistant"]').last()).toContainText(
@@ -163,9 +161,10 @@ test("schedule a chat from its menu, run it now, and read the answer in the same
 
 	// Deleting the schedule removes it; the chat and its answer stay.
 	await page.goto(`${E2E_APP_BASE}/tools/schedules`);
-	const again = page.getByTestId("schedule-row").filter({ hasText: "Weekly news" });
-	await again.getByRole("button", { name: "Delete" }).click();
+	await listed.getByRole("link", { name: "Weekly news" }).click();
+	await schedule.getByRole("button", { name: "Delete" }).click();
 	await page.getByRole("dialog").getByRole("button", { name: "Delete schedule" }).click();
+	await expect(page.getByTestId("schedules-list")).toBeVisible();
 	await expect(page.getByTestId("schedule-row")).toHaveCount(0);
 	expect(await db.collection("schedules").countDocuments({})).toBe(0);
 	expect(

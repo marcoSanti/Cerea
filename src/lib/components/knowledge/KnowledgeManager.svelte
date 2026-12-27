@@ -49,6 +49,8 @@
 	import LucideDownload from "~icons/lucide/download";
 	import LucideLibrary from "~icons/lucide/library";
 	import { offerItem } from "#lib/settings/topicItem.svelte.ts";
+	import ItemRow, { ROWS } from "#lib/components/settings/ItemRow.svelte";
+	import LearnMore from "#lib/components/settings/LearnMore.svelte";
 	import * as s from "#lib/components/overlay/styles.ts";
 
 	interface Props {
@@ -141,9 +143,6 @@
 	const detailSk = delayedLoading(() => detailLoading);
 	let failure = $state<string | null>(null);
 
-	const indexed = $derived(
-		stores.reduce((total, store) => total + store.documentCounts.completed, 0)
-	);
 	const working = $derived(
 		stores.reduce((total, store) => total + store.documentCounts.inProgress, 0)
 	);
@@ -174,23 +173,24 @@
 		return load();
 	});
 
-	function tone(store: KnowledgeBase): { tone: s.PillTone; label: string } {
-		if (store.documentCounts.failed > 0)
-			return {
-				tone: "bad",
-				label: m["knowledge.manager.tone.failed"]({ count: store.documentCounts.failed }),
-			};
-		if (store.documentCounts.inProgress > 0)
-			return {
-				tone: "busy",
-				label: m["knowledge.manager.tone.indexing"]({ count: store.documentCounts.inProgress }),
-			};
-		if (store.documentCounts.completed > 0)
-			return {
-				tone: "good",
-				label: m["knowledge.manager.tone.ready"]({ count: store.documentCounts.completed }),
-			};
-		return { tone: "neutral", label: m["knowledge.manager.tone.empty"]() };
+	/** The row's one line: whether it is somebody else's, how much is in it, and what it is. */
+	const lineOf = (store: KnowledgeBase) =>
+		[
+			store.owned ? null : m["knowledge.manager.card.shared"]({ role: store.role }),
+			m["knowledge.manager.detail.count"]({ count: store.documentCounts.total }),
+			store.description,
+		]
+			.filter(Boolean)
+			.join(" · ");
+
+	/** Only what is not as it should be: a base whose documents are all ready says nothing. */
+	function stateOf(store: KnowledgeBase): { label: string; tone?: "bad" } | null {
+		const { failed, inProgress } = store.documentCounts;
+		if (failed > 0)
+			return { tone: "bad", label: m["knowledge.manager.tone.failed"]({ count: failed }) };
+		if (inProgress > 0)
+			return { label: m["knowledge.manager.tone.indexing"]({ count: inProgress }) };
+		return null;
 	}
 
 	// ---- create -------------------------------------------------------------
@@ -689,6 +689,7 @@
 			backToList();
 		} catch (err) {
 			failure = sentence(err, m["knowledge.manager.delete_failed"]());
+		} finally {
 			busy = false;
 		}
 	}
@@ -747,36 +748,6 @@
 		{/if}
 
 		{#if view === "list"}
-			<div class="{s.STRIP} {indexed > 0 ? s.STRIP_ACTIVE : s.STRIP_IDLE}">
-				<div class="flex items-center gap-3">
-					<div class={s.STRIP_TILE} class:grayscale={indexed === 0}>
-						<LucideLibrary class="size-5 text-accent" />
-					</div>
-					<div>
-						<p class={s.STRIP_HEADLINE}>
-							{m["knowledge.manager.count"]({ count: stores.length })}
-						</p>
-						<p class={s.STRIP_DETAIL}>
-							{working > 0
-								? m["knowledge.manager.ready_working"]({ count: indexed, working })
-								: m["knowledge.manager.ready"]({ count: indexed })}
-						</p>
-					</div>
-				</div>
-				<div class="flex gap-2">
-					<button
-						onclick={() => {
-							resetForm();
-							view = "create";
-						}}
-						class={s.PRIMARY}
-					>
-						<LucidePlus class="size-4" />
-						{m["knowledge.manager.new"]()}
-					</button>
-				</div>
-			</div>
-
 			<div class={s.STACK}>
 				{#if status && !status.ready}
 					<p class={s.NOTICE}>
@@ -810,53 +781,32 @@
 					</div>
 				{:else}
 					<div>
-						<h3 class={s.SECTION_TITLE}>
-							{m["knowledge.manager.list_heading"]({ count: stores.length })}
-						</h3>
-						<div class={s.GRID}>
-							{#each stores as store (store.id)}
-								{@const state = tone(store)}
-								<button
-									type="button"
-									onclick={() => openDetail(store.id)}
-									class="{s.card(store.documentCounts.completed > 0)} text-left"
-								>
-									<div class={s.CARD_BODY}>
-										<div class="mb-3 min-w-0">
-											<div class="mb-0.5 flex items-center gap-2">
-												<LucideFileText class="size-4 flex-shrink-0 text-ink-faint" />
-												<h3 class={s.CARD_TITLE}>{store.name}</h3>
-											</div>
-											<p class={s.CARD_SUBTITLE}>
-												{store.description ||
-													m["knowledge.manager.card.documents"]({
-														count: store.documentCounts.total,
-													})}
-											</p>
-										</div>
-										<div class="flex flex-wrap items-center gap-2">
-											<span class="{s.PILL} {s.PILL_TONES[state.tone]}">
-												{#if state.tone === "good"}
-													<LucideCircleCheck class="size-3" />
-												{:else if state.tone === "busy"}
-													<LucideClock class="size-3" />
-												{:else if state.tone === "bad"}
-													<LucideTriangleAlert class="size-3" />
-												{:else}
-													<LucideClock class="size-3" />
-												{/if}
-												{state.label}
-											</span>
-											{#if !store.owned}
-												<span class="{s.PILL} {s.PILL_TONES.neutral}">
-													{m["knowledge.manager.card.shared"]({ role: store.role })}
-												</span>
-											{/if}
-										</div>
-									</div>
-								</button>
-							{/each}
+						<div class="mb-3 flex items-center justify-between gap-3">
+							<h3 class="text-sm font-medium text-ink">
+								{m["knowledge.manager.list_heading"]({ count: stores.length })}
+							</h3>
+							<button
+								onclick={() => {
+									resetForm();
+									view = "create";
+								}}
+								class="{s.PRIMARY} shrink-0"
+							>
+								<LucidePlus class="size-4" />
+								{m["knowledge.manager.new"]()}
+							</button>
 						</div>
+						<ul class={ROWS}>
+							{#each stores as store (store.id)}
+								<ItemRow
+									title={store.name}
+									detail={lineOf(store)}
+									state={stateOf(store)}
+									testid="knowledge-row"
+									onclick={() => void openDetail(store.id)}
+								/>
+							{/each}
+						</ul>
 					</div>
 				{/if}
 
@@ -879,14 +829,11 @@
 					</details>
 				{/if}
 
-				<div class={s.TIPS}>
-					<h4 class={s.TIPS_TITLE}>{m["knowledge.manager.tips.title"]()}</h4>
-					<ul class={s.TIPS_LIST}>
-						<li>{m["knowledge.manager.tips.project"]()}</li>
-						<li>{m["knowledge.manager.tips.sharing"]()}</li>
-						<li>{m["knowledge.manager.tips.scan"]()}</li>
-					</ul>
-				</div>
+				<LearnMore>
+					<p>{m["knowledge.manager.tips.project"]()}</p>
+					<p>{m["knowledge.manager.tips.sharing"]()}</p>
+					<p>{m["knowledge.manager.tips.scan"]()}</p>
+				</LearnMore>
 			</div>
 		{:else if view === "create"}
 			<form class="flex flex-col gap-4" onsubmit={create}>

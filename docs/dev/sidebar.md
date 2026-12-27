@@ -72,7 +72,7 @@ Four rules:
   which always offers it. There is no overlay and
   no nested Edit: the page tells the tree to reload through `projectsRevision`;
 - **the list of all projects is a page, and the label opens it.** `/projects`
-  (`ProjectsManager`, just that list, each card a link to the project's page)
+  (`ProjectsManager`, just that list, each row a link to the project's page)
   was once reachable only from a project page's back link, and the rule here
   said nothing in the sidebar opens it. That rule is reversed on purpose: the
   Projects label is the way to it, and still no overlay;
