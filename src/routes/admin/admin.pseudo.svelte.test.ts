@@ -111,7 +111,12 @@ describe("Administration, in the pseudo-locale", () => {
 				available_models: [{ id: "m1", name: "Model one", reasoning: false }],
 				configurable: false,
 			},
-			"/admin/hidden-models": { configurable: false, models: [] },
+			"/admin/hidden-models": {
+				configurable: false,
+				models: [
+					{ id: "m1", name: "Model one", reasoning: false, hidden: false, env_unlisted: false },
+				],
+			},
 			"/admin/slides": { defaults: {}, configurable: false },
 			"/admin/starters": { enabled: false, configurable: false },
 			"/admin/browser": {

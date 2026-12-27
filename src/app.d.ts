@@ -89,6 +89,8 @@ declare global {
 			pendingFilesNonce?: string;
 			/** Some of the first message was spoken: it is stored marked as dictated. */
 			pendingDictated?: boolean;
+			/** The history entry an item opened inside a settings screen holds (topicItem). */
+			settingsItem?: boolean;
 			/**
 			 * Set on the history entries the phone's full-screen side pane holds: how many
 			 * (1 = open, more = steps inside it). See `#lib/utils/paneHistory.svelte.ts`.

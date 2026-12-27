@@ -394,7 +394,7 @@ test.describe("chat composer at 390×844", () => {
 
 		await page.getByTestId("permission-shield").click();
 		await page.getByTestId("permission-shield-settings").click();
-		await page.waitForURL(/\/settings\/application#tool-approvals$/);
+		await page.waitForURL(/\/settings\/chats#tool-approvals$/);
 
 		const row = page.locator("#tool-approvals");
 		await expect(row).toBeInViewport();

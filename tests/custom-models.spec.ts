@@ -24,7 +24,7 @@ test("a custom model is created, picked in a new chat, and runs on its base with
 	// The global prompt.
 	await page.getByRole("textbox", { name: "Instructions for every chat" }).fill(GLOBAL_PROMPT);
 	await page.getByRole("button", { name: "Save", exact: true }).click();
-	await expect(page.getByText("Saved")).toBeVisible();
+	await expect(page.getByTestId("settings-saved")).toBeVisible();
 
 	// A custom model on the thinking model.
 	await page.getByRole("button", { name: "New custom model" }).first().click();

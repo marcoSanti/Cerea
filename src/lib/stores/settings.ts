@@ -1,3 +1,4 @@
+import { saveNote } from "#lib/settings/saveNote.svelte.ts";
 import { browser } from "$app/env";
 import { createSettingsSaver } from "#lib/utils/settingsSave.ts";
 import type { Accent, Background, Sidebar } from "#lib/utils/palettes.ts";
@@ -146,6 +147,7 @@ export function createSettingsStore(initialValue: Omit<SettingsStore, "recentlyS
 		if (browser) {
 			saver.note(get(baseStore), Object.keys(settings));
 			await saver.flush();
+			saveNote.show();
 		}
 	}
 

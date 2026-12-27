@@ -4,6 +4,7 @@
  * so does the phone's Back, through a history entry the item holds (shallow: the address stays).
  */
 import { goto } from "$app/navigation";
+import { page } from "$app/state";
 import { untrack } from "svelte";
 
 export interface TopicItem {
@@ -44,13 +45,13 @@ export const topicItem = {
 	},
 };
 
-const push = () => void goto("", { shallow: true, state: {} });
+const push = () => void goto("", { shallow: true, state: { settingsItem: true } });
 
 /** Call while a component is being set up. `item` is null while its list is shown. */
 export function offerItem(item: () => TopicItem | null): void {
 	// An item the address itself opened has no list behind it in the history.
 	let holdsEntry = false;
-	let wasOpen = untrack(() => item() !== null);
+	let wasOpen: boolean | null = null;
 
 	$effect(() => {
 		untrack(() => (offered = [...offered, item]));
@@ -62,14 +63,16 @@ export function offerItem(item: () => TopicItem | null): void {
 
 	const open = $derived(item() !== null);
 	$effect(() => {
-		if (open === wasOpen) return;
+		const before = wasOpen;
 		wasOpen = open;
+		if (before === null || open === before) return;
 		if (open) {
 			holdsEntry = true;
 			push();
 		} else if (holdsEntry) {
 			holdsEntry = false;
-			history.back();
+			// Only over an entry of the item's own, never out of the screen.
+			if (untrack(() => page.state.settingsItem)) history.back();
 		}
 	});
 
