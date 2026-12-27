@@ -54,6 +54,7 @@ import {
 	workspaceNameOn,
 } from "#lib/server/code/agentSessions.ts";
 import { promptIsPersons, promptWriterOf } from "#lib/server/schedules/promptAuthor.ts";
+import { recordCodeAuditRow } from "#lib/server/code/audit.ts";
 import { noteLine, runStamp, scheduledRunHeader } from "#lib/server/schedules/runHeader.ts";
 import { registerExecutor, type ExecutorOutcome } from "#lib/server/schedules/executors.ts";
 import { OpError, type Session } from "#lib/types/machineProtocol.ts";
@@ -329,6 +330,18 @@ registerExecutor({
 			);
 		} catch (err) {
 			return { ...failedFrom(err, "setting the permission mode"), result };
+		}
+		// Cerea's evidence that the user put this session on this step (`code/relay/policy.ts`). Not
+		// for a step or a prompt someone else wrote into the schedule: the user did not choose that run.
+		if (schedule.permissionWrittenBy === "person" && promptIsPersons(schedule)) {
+			await recordCodeAuditRow(userId, {
+				action: "permission.mode",
+				deviceId: target.deviceId,
+				sessionId: session.id,
+				mode: permissionMode === "allow" ? "auto" : permissionMode,
+				scheduleId: schedule._id.toString(),
+				outcome: "sent",
+			});
 		}
 		try {
 			await sendPrompt(

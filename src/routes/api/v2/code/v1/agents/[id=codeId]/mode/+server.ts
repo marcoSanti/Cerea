@@ -4,7 +4,7 @@ import { codeFallback, codeRoute } from "#lib/server/code/panel/route.ts";
 
 export const POST = codeRoute(agentsMode, async (ctx) => {
 	const { modeId } = await ctx.body();
-	await setSessionMode(ctx.link, ctx.params.id, modeId);
+	await setSessionMode(ctx.event, ctx.link, ctx.deviceId, ctx.params.id, modeId);
 	return { ok: true, notice: null };
 });
 

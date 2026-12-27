@@ -1435,7 +1435,7 @@ func relayedCoordinationPolicySummary(pol policy.Policy) string {
 	if !pol.RelayedCoordinationAllowed() {
 		return "Relayed coordination: OFF — this machine refuses every request from the owner's other computers to list, read, message or start sessions here."
 	}
-	return "Relayed coordination: ON — the owner's other computers can list this machine's sessions, and read, message or start one here through Cerea, each time after the owner approved it there. A message arrives marked as a peer's, and a session started this way begins on Ask."
+	return "Relayed coordination: ON — the owner's other computers can list this machine's sessions, and read, message or start one here through Cerea, after the owner approved it there or the permissions they set allowed it. A message arrives marked as a peer's, and a session started this way begins on Ask."
 }
 
 // projectConfigPolicySummary says, in plain words, what a workspace's own

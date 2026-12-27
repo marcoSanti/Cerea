@@ -71,6 +71,7 @@
 				"delegateProfiles": true,
 				"mcp": true,
 				"relayedCoordination": true,
+				"relayedByRule": true,
 				"sessionChanges": true,
 				"secretRules": true
 			},

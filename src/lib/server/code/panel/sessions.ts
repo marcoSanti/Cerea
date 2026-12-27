@@ -126,11 +126,23 @@ export async function discardSession(link: MachineLink, deviceId: string, sessio
 }
 
 /** The mode switch. Plan asked of an engine without a plan agent is held on Deny. */
-export async function setSessionMode(link: MachineLink, sessionId: string, modeId: string) {
+export async function setSessionMode(
+	event: AuditEvent,
+	link: MachineLink,
+	deviceId: string,
+	sessionId: string,
+	modeId: string
+) {
+	// Plan narrows what the session may do like a step does (`code/relay/policy.ts`). It is recorded
+	// first, so a computer that refuses it or never answers does not go on as if it was not chosen.
+	const record = () =>
+		recordCodeAudit(event, { action: "session.mode", deviceId, sessionId, mode: modeId });
+	if (modeId === "plan") await record();
 	await callOp(async () => {
 		const { session } = await link.sessionSetMode({ sessionId, modeId });
 		if (modeId === "plan") await holdPlan(link, session, modeId);
 	});
+	if (modeId !== "plan") await record();
 }
 
 export async function setSessionModel(

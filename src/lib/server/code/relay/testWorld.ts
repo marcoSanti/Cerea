@@ -53,6 +53,8 @@ export interface ConnectOptions {
 	unpaired?: boolean;
 	/** hello.machine.capabilities.relayedCoordination (default true). */
 	relay?: boolean;
+	/** hello.machine.capabilities.relayedByRule (default true). */
+	byRule?: boolean;
 	policy?: Partial<Policy>;
 }
 
@@ -86,7 +88,12 @@ export async function startWorld(): Promise<World> {
 			`ws://127.0.0.1:${port}/api/v2/code/machine`,
 			{},
 			{
-				machine: { capabilities: { relayedCoordination: opts.relay !== false } },
+				machine: {
+					capabilities: {
+						relayedCoordination: opts.relay !== false,
+						relayedByRule: opts.byRule !== false,
+					},
+				},
 				policy: {
 					workspaceRoots: [],
 					allowFreeModels: false,

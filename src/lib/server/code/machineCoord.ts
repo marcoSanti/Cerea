@@ -18,7 +18,8 @@
  *  9. delivery, audit, answer.
  *
  * Cerea never trusts the caller's computer for a fact about the target or for "an approval
- * happened": it reads names itself and demands the one-shot ticket the owner's answer minted.
+ * happened": it reads names itself and demands the one-shot ticket Cerea minted, for the owner's
+ * answer or for what the owner's permissions allow (`relay/cards.ts`).
  */
 
 import { AGENT_DEVICE_FILTER, isConnectorsDevice } from "#lib/server/code/deviceMode.ts";
@@ -51,6 +52,7 @@ import {
 	takeList,
 	writeLedger,
 } from "#lib/server/code/relay/limits.ts";
+import { bothSettleByRule, relayRoute } from "#lib/server/code/relay/policy.ts";
 import { consumeTicket } from "#lib/server/code/relay/tickets.ts";
 import { relayedCoordinationOn } from "#lib/server/code/relay/switch.ts";
 import type { CallErrorCode, CallFrame, CallResFrame } from "#lib/types/machineProtocol.ts";
@@ -375,9 +377,16 @@ async function opResolve(ctx: Ctx) {
 	}
 	await ownedDevice(ctx.userId, args.computerId);
 	const cap = await askCapReason(ctx.userId, ctx.deviceId);
-	if (cap) throw new CallError("limit", cap);
 	const caller = await callerFacts(ctx.userId, ctx.deviceId, ctx.frame.sessionId);
 	const target = await targetFacts(ctx.userId, args);
+	// The caps are on cards: a call that needs none is not stopped by the ones already waiting.
+	if (
+		cap &&
+		(!bothSettleByRule(ctx.deviceId, args.computerId) ||
+			(await relayRoute(ctx.userId, ctx.deviceId, ctx.frame.sessionId)) === "card")
+	) {
+		throw new CallError("limit", cap);
+	}
 	return {
 		computer: { id: args.computerId, name: target.computer },
 		workspace: { id: target.workspaceId, name: target.workspace },
@@ -474,6 +483,18 @@ async function opRelay(ctx: Ctx, op: RelayOp, note: (f: AuditFacts) => void) {
 	if (!hasOwnerKey(await ownerKeysFor(ctx.userId), ticket.userId) || ticket.hash !== hash) {
 		throw new TicketMismatch("forbidden", NO_TICKET + " What was approved is not what was sent.");
 	}
+	// Settled without the user: what allowed it must still, now.
+	if (ticket.settledBy) {
+		const route = bothSettleByRule(ctx.deviceId, computerId)
+			? await relayRoute(ctx.userId, ctx.deviceId, callerSessionId)
+			: "card";
+		if (route !== "run" && !(route === "review" && ticket.settledBy === "reviewer")) {
+			throw new CallError(
+				"forbidden",
+				"This session's permissions changed after this was allowed. Ask again."
+			);
+		}
+	}
 	// 8. The target as it is now: top-level, and not looser than the card showed.
 	const target = await targetFacts(ctx.userId, { op, computerId, ...named });
 	if (target.session) {
@@ -481,7 +502,7 @@ async function opRelay(ctx: Ctx, op: RelayOp, note: (f: AuditFacts) => void) {
 		if (approved && looser(target.session.word, approved)) {
 			throw new CallError(
 				"forbidden",
-				`That session's permissions were loosened after the user approved this (it was on ${approved}, it is now on ${target.session.word}). Ask again.`
+				`That session's permissions were loosened after this was approved (it was on ${approved}, it is now on ${target.session.word}). Ask again.`
 			);
 		}
 	}

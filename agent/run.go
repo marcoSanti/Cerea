@@ -633,6 +633,9 @@ func buildHello(back backend.Backend, pol policy.Policy) link.Hello {
 		// coord.* machine calls and answers the coord.* requests. Whether the
 		// owner allows it is the policy's relayedCoordination, reported apart.
 		"relayedCoordination": caps.AgentTools,
+		// The rule's reply to a relayed call's card, and the envelope that says the
+		// user or their permissions allowed the message (PROTOCOL.md §11).
+		"relayedByRule": caps.AgentTools,
 		// Local MCP connectors (§10.2, §10.8): always true, since the built-in cerea-files
 		// can appear at any time and Cerea lists connectors only for machines that say so.
 		"mcp": true,

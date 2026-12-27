@@ -70,7 +70,7 @@ export const PATCH = agentRoute(
 		if (name !== undefined) {
 			await renameSession(link, sessionId, name);
 		} else if (mode !== undefined) {
-			await setSessionMode(link, sessionId, mode);
+			await setSessionMode(event, link, deviceId, sessionId, mode);
 		} else if (model !== undefined) {
 			await setSessionModel(link, deviceId, device, sessionId, model);
 		} else if (effort !== undefined) {

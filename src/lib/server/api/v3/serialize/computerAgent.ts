@@ -41,6 +41,7 @@ export type MachineCapabilitiesAreMapped = AssertNever<
 		| "browserPipe"
 		| "fileTransfer"
 		| "relayedCoordination"
+		| "relayedByRule"
 		| "secretRules"
 		| "runTools"
 	>

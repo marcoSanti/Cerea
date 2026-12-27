@@ -77,11 +77,18 @@ agent.
 With more than one computer, an agent can list, read, message and start sessions on another of
 **yours**, through Cerea.
 
-- **Every use except listing shows a card**, on every step, with the computer, workspace, session and the
-  full message or prompt. There is no "always", and the reviewer never answers it. Plan refuses. Answer it
-  in Cerea: an answer given on the computer itself does not count.
-- The other computer marks the message as coming from an agent on another computer, with your approval.
-  A session started this way begins on **Ask**, inherits no "always" answers and does not report back.
+- **Whether you are asked follows the calling session's step.** Plan refuses; Ask shows a card; Allow goes
+  ahead without one; Auto follows your **agents (coordination)** row (Runs, your reviewer, or you). Listing
+  never asks. A message can reach a session on **Allow**, which may then act on it without asking you.
+- **A card is also shown** when Cerea has no record that you chose that step for the session (it was set on
+  the computer itself, or more than 90 days ago), and until **both** computers run a galopin that supports
+  this. The card shows the computer, workspace, session and the full message or prompt. There is no
+  "always". Answer it in Cerea: an answer given on the computer itself does not count.
+- Your reviewer reads the whole message or prompt. One too long for it to read in full (about 4,000
+  characters), or naming a secret file while your secrets row is **You**, comes to you.
+- The other computer marks the message as coming from an agent on another computer, allowed by you or by the
+  permissions you set. A session started this way begins on **Ask**, inherits no "always" answers and does
+  not report back.
 - Limits: 8 KB a message, three hops between computers, five sends or reads a minute per pair, 30 requests a
   minute per computer. An offline computer gets an error; nothing is queued.
 - Turn it off for yourself under **Resources → Other computers** (**Let my agents talk to my other

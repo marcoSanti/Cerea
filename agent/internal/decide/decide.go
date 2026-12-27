@@ -677,7 +677,9 @@ var askCallersAreFree = false
 // narrows the function: a remote session is never a delegate, so Plan refuses
 // even session_read; and nothing frees the call except listing: no blanket
 // exception, no Auto Agents row, no same-or-more-cautious target and not the
-// Allow word. A relayed call is a card on Ask, Allow and Auto alike.
+// Allow word. A relayed call is an Ask here on Ask, Allow and Auto alike:
+// Cerea answers that ask itself where the step the user chose and their agents
+// row allow it, and shows it as a card otherwise.
 func CoordinationFor(p Policy, s State, key string, delegate bool, target permrules.Action, relayed bool) (permrules.Action, string) {
 	if p.Deny[ClassAgents] {
 		return permrules.Deny, denyReason(ClassAgents)
