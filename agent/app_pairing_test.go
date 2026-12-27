@@ -185,7 +185,6 @@ func TestEnrollLeavesTheAppsPairingAlone(t *testing.T) {
 	}{
 		"another Cerea":      {mode: modeConnectors, cerea: "https://other.invalid", args: []string{"SERVER"}},
 		"connectors-only":    {mode: modeConnectors, args: []string{"--connectors-only", "SERVER"}},
-		"app runs galopin":   {mode: modeConnectors, args: []string{"SERVER"}},
 		"revoked in the app": {mode: modeConnectors, args: []string{"SERVER"}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -197,8 +196,6 @@ func TestEnrollLeavesTheAppsPairingAlone(t *testing.T) {
 			}
 			app := writePairing(t, filepath.Join(root, "galopin", "credentials.json"), c.mode, srv.URL, cerea, subJWT("u1"))
 			switch name {
-			case "app runs galopin":
-				t.Setenv(desktopAppEnv, "1")
 			case "revoked in the app":
 				writeFile(t, filepath.Join(filepath.Dir(app), revokedMarkerFileName), "app-machine\n")
 			}
@@ -648,6 +645,22 @@ func TestTheAppsPairingByNameIsProtectedToo(t *testing.T) {
 		t.Fatalf("enroll with a relative path: %v", err)
 	}
 	sameSnapshot(t, filepath.Dir(app), before)
+}
+
+// The app's own enroll of its pairing, marked and with nobody at the keyboard, is left to the app.
+func TestTheAppsOwnEnrollIsLeftToIt(t *testing.T) {
+	root, _ := appMac(t)
+	srv := enrollServer(t, subJWT("u1"))
+	app := writePairing(t, filepath.Join(root, "galopin", "credentials.json"), modeConnectors, srv.URL, srv.URL, subJWT("u1"))
+	writeFileIn(t, filepath.Join(filepath.Dir(app), "before-switch", "credentials.json"), "{}")
+	t.Setenv(desktopAppEnv, "1")
+	answerStdin(t, "")
+	if _, err := runEnrollSaying(t, appEnrollArgs(srv, srv.URL)); err == nil || !strings.Contains(err.Error(), "in the middle of changing") {
+		t.Fatalf("without --creds: %v", err)
+	}
+	if out, err := runEnrollSaying(t, appEnrollArgs(srv, "--creds", app)); err != nil {
+		t.Fatalf("the app's own: %v\n%s", err, out)
+	}
 }
 
 // auth login renews an app sign-in that has ended, which is what it is for.

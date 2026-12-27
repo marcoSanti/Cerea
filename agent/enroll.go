@@ -437,7 +437,7 @@ func runEnroll(args []string) error {
 			}
 		}
 	}
-	if path, ok := appPairingPath(opts.creds); ok && !opts.connectorsOnly {
+	if path, ok := appPairingPath(opts.creds); ok && !opts.connectorsOnly && !(set["creds"] && appRunsThisEnroll()) {
 		opts.creds, opts.appPairing = path, true
 		app, err := checkAppPairing(opts.creds, opts.issuer)
 		if err != nil {

@@ -60,11 +60,10 @@ func usablePairing(credsPath string) (*credentials, bool) {
 }
 
 // appPairings lists the app's usable pairings: galopin/, and galopin-<hash>/
-// for another account or server. None for a galopin the app itself runs, which
-// is always told its --creds.
+// for another account or server.
 func appPairings() []appPairing {
 	root := appPairingDir()
-	if root == "" || os.Getenv(desktopAppEnv) != "" {
+	if root == "" {
 		return nil
 	}
 	// Not filepath.Glob: a home folder may hold a pattern character.
@@ -292,7 +291,7 @@ func appAccount(ctx context.Context, credsPath string, doc *discovery) (string, 
 		return "", errAppSignInEnded
 	}
 	if err != nil {
-		return "", fmt.Errorf("cannot tell which account the Cerea app is signed in with, so nothing was changed: %w", err)
+		return "", fmt.Errorf("cannot tell which account the Cerea app is signed in with: %w", err)
 	}
 	return account, nil
 }
@@ -300,6 +299,11 @@ func appAccount(ctx context.Context, credsPath string, doc *discovery) (string, 
 // checkSameAccount refuses, before anything is saved, a sign-in with another
 // account than the app's.
 func checkSameAccount(ctx context.Context, doc *discovery, account string, tokens *tokenSet) error {
+	// The app's account may have been read from its token (appAccount), and a
+	// server may name it otherwise in userinfo.
+	if jwtSub(tokens.AccessToken) == account {
+		return nil
+	}
 	is, err := accountOf(ctx, doc, tokens.AccessToken)
 	if err != nil {
 		return fmt.Errorf("cannot tell which account you signed in with (%w), so nothing was changed", err)
@@ -369,11 +373,10 @@ func refuseBesideApp(credsPath string) error {
 }
 
 // appPairingPath is credsPath's full path when it is one of the app's live
-// pairings, however it was typed (relative, through a link, in another case);
-// false otherwise, and for a galopin the app itself runs.
+// pairings, however it was typed (relative, through a link, in another case).
 func appPairingPath(credsPath string) (string, bool) {
 	root := appPairingDir()
-	if root == "" || os.Getenv(desktopAppEnv) != "" {
+	if root == "" {
 		return "", false
 	}
 	path, err := filepath.Abs(credsPath)
@@ -394,6 +397,13 @@ func appPairingPath(credsPath string) (string, bool) {
 		return "", false
 	}
 	return filepath.Join(root, name, credentialsFileName), true
+}
+
+// appRunsThisEnroll: the app enrolls its own pairing itself, with --creds and
+// checks of its own. Its mark alone does not tell, because a terminal opened in
+// Cerea on that Mac inherits it: there a user is at the keyboard.
+func appRunsThisEnroll() bool {
+	return os.Getenv(desktopAppEnv) != "" && !stdinInteractive()
 }
 
 // refuseAppPairingService: a service running 'galopin run' with no --creds or
