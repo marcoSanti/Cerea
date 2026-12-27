@@ -33,6 +33,11 @@ describe("enrollFlags (the TypeScript copy)", () => {
 		expect(new Set(names).size).toBe(names.length);
 	});
 
+	it("`--allow-free-models` is gone from the table and from every control", () => {
+		expect(ENROLL_FLAGS.map((flag) => flag.flag)).not.toContain("allow-free-models");
+		expect(Object.keys(FLAG_CONTROLS)).not.toContain("allow-free-models");
+	});
+
 	it("`--allow-auto-accept` is gone from the table and from every control", () => {
 		expect(ENROLL_FLAGS.map((flag) => flag.flag)).not.toContain("allow-auto-accept");
 		expect(Object.keys(FLAG_CONTROLS)).not.toContain("allow-auto-accept");
@@ -78,7 +83,6 @@ describe("enrollFlags (the TypeScript copy)", () => {
 				allowCommandShell: false,
 				allowBackgroundSubagents: false,
 				noAgentTools: true,
-				allowFreeModels: true,
 				allowOpencodeProvider: true,
 				engine: "goose" as const,
 				workspaceRoots: ["/a"],
@@ -112,11 +116,10 @@ describe("against the agent", () => {
 		const registered = [
 			...source.matchAll(/fs\.(?:StringVar|BoolVar|IntVar|Var|Bool|String|Int)\([^"]*"([a-z-]+)"/g),
 		].map((match) => match[1]);
-		// The retired flag still parses (it warns that it does nothing), so it
-		// is registered but classified nowhere: it is not a policy any more.
 		// The retired flags still parse (they warn that they do nothing), so they are registered
-		// but classified nowhere: `--limit` (ADR 0109) like `--allow-auto-accept`.
-		const tolerated = new Set(["allow-auto-accept", "limit"]);
+		// but classified nowhere: `--limit` (ADR 0109) like `--allow-auto-accept` and
+		// `--allow-free-models`.
+		const tolerated = new Set(["allow-auto-accept", "allow-free-models", "limit"]);
 		const policyRegistered = registered.filter((name) => !tolerated.has(name)).sort();
 		expect(policyRegistered).toEqual(ENROLL_FLAGS.map((flag) => flag.flag).sort());
 	});
@@ -144,10 +147,10 @@ describe("against the agent", () => {
 				expect(theirs?.kind, `${flag.flag} kind`).toBe(flag.kind);
 				expect(theirs?.default, `${flag.flag} default`).toEqual(flag.default);
 			}
-			// The retired flag stays unexposed in their file, and has no control here.
-			expect(file.flags.find((flag) => flag.flag === "allow-auto-accept")?.exposed ?? false).toBe(
-				false
-			);
+			// The retired flags stay unexposed in their file, and have no control here.
+			for (const name of ["allow-auto-accept", "allow-free-models"]) {
+				expect(file.flags.find((flag) => flag.flag === name)?.exposed ?? false, name).toBe(false);
+			}
 			// The one control that is not an enroll flag: it must be on the dialog.
 			expect(file.dialogOnly.map((row) => row.control)).toEqual(["install-opencode"]);
 		}

@@ -736,7 +736,7 @@ func (mc *machine) opSessionCreate(ctx context.Context, args json.RawMessage) (a
 		return nil, notFound("workspace")
 	}
 	if a.ModelID != "" && !mc.modelAllowed(ctx, w.Path, a.ModelID) {
-		return nil, opErrf("forbidden", "model %q is not a gateway model, and this machine does not allow free models", a.ModelID)
+		return nil, opErrf("forbidden", "model %q is not a gateway model, and this machine allows only the gateway's models", a.ModelID)
 	}
 	// A session is created for a prompt: not when that one would be refused.
 	if err := mc.checkSend(ctx, w.Path); err != nil {
@@ -1044,7 +1044,7 @@ func (mc *machine) opSessionSetModel(ctx context.Context, args json.RawMessage) 
 		return nil, operr
 	}
 	if !mc.modelAllowed(ctx, dir, a.ModelID) {
-		return nil, opErrf("forbidden", "model %q is not a gateway model, and this machine does not allow free models", a.ModelID)
+		return nil, opErrf("forbidden", "model %q is not a gateway model, and this machine allows only the gateway's models", a.ModelID)
 	}
 	s, err := mc.back.SetModel(ctx, dir, a.SessionID, a.ModelID)
 	if err != nil {
@@ -1985,7 +1985,7 @@ func (mc *machine) opSessionCommand(ctx context.Context, args json.RawMessage) (
 	// applies, and the same answer.
 	if command.Model != "" {
 		if !mc.modelAllowed(ctx, dir, command.Model) {
-			return refuse("forbidden", "this command pins model %q, which is not a gateway model, and this machine does not allow free models", command.Model)
+			return refuse("forbidden", "this command pins model %q, which is not a gateway model, and this machine allows only the gateway's models", command.Model)
 		}
 	}
 
@@ -2004,7 +2004,7 @@ func (mc *machine) opSessionCommand(ctx context.Context, args json.RawMessage) (
 		}
 		if agentModel != "" {
 			if !mc.modelAllowed(ctx, dir, agentModel) {
-				return refuse("forbidden", "this command runs in agent %q, whose model %q is not a gateway model, and this machine does not allow free models", command.Agent, agentModel)
+				return refuse("forbidden", "this command runs in agent %q, whose model %q is not a gateway model, and this machine allows only the gateway's models", command.Agent, agentModel)
 			}
 		}
 	}

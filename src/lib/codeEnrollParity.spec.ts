@@ -225,7 +225,6 @@ describe.skipIf(!HAVE_BINARY)(
 					allowCommandShell: false,
 					allowBackgroundSubagents: false,
 					noAgentTools: true,
-					allowFreeModels: true,
 					allowOpencodeProvider: true,
 				}),
 			],
@@ -252,7 +251,6 @@ describe.skipIf(!HAVE_BINARY)(
 					allowCommandShell: true,
 					allowBackgroundSubagents: true,
 					noAgentTools: true,
-					allowFreeModels: true,
 					// not allowOpencodeProvider: galopin refuses it together with project config
 					workspaceRoots: ["/a b"],
 					noFiles: false,

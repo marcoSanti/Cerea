@@ -19,8 +19,8 @@ import (
 // them.
 
 // ModelPin is one pinned model whose provider is outside what the machine allows
-// (not Pystino, nor opencode when free models are allowed; none with opencode's
-// own providers kept): the file and the key that pins it.
+// (not Pystino, nor opencode on a machine paired with free models allowed; none
+// with opencode's own providers kept): the file and the key that pins it.
 type ModelPin struct {
 	File  string
 	Key   string
@@ -172,7 +172,7 @@ func frontmatterModel(path string) (string, error) {
 // pinProviderAllowed reports whether a pinned model stays inside what the user
 // allowed: any provider with opencode's own providers kept, else the gateway:
 // provider/model with a pystino provider (or the opencode provider's own
-// models when free models are allowed). A bare name counts as its own
+// models under an older policy that allows free models). A bare name counts as its own
 // provider (a bare "pystino" is the gateway's default model, not a bypass), so
 // IsGatewayModel sees the provider, not just the id's prefix.
 func pinProviderAllowed(model string, pol policy.Policy) bool {

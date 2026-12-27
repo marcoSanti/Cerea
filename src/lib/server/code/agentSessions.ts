@@ -100,7 +100,7 @@ export async function checkOwnedTarget(
  * Whether this machine may drive a model named by its id. The id must be one the machine
  * itself offers under the gateway provider (galopin stamps it on engines that reach their
  * models only through its proxy: Vibe's bare aliases), or a gateway id, or the machine
- * allows free models. A custom model is never driven. The offer is asked from the machine
+ * allows models outside the gateway. A custom model is never driven. The offer is asked from the machine
  * (with the workspace when one is named, else without, as the model lists do), so an id the
  * machine did not offer is refused. An unreachable machine is refused, and says so.
  */

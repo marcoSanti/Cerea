@@ -90,7 +90,7 @@ func TestVibeMistralModelWithAGatewayAliasIsListedUnderAnother(t *testing.T) {
 }
 
 // ADR 0125: only entries under galopin's provider are gateway models. Mistral's are free
-// models: not stamped, so the gate refuses them without --allow-free-models and offers them with it.
+// models: not stamped, so the gate refuses them when models outside the gateway are not allowed and offers them when they are.
 func TestVibeMistralModelsAreNotGatewayModels(t *testing.T) {
 	home := filepath.Join(t.TempDir(), "vibe")
 	if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, []gatewayModel{{ID: "gw", ContextWindow: 50000}}, true, true); err != nil {
@@ -372,8 +372,7 @@ func TestEnrollAllowOpencodeProviderOnVibeIsPersistedShownAndKept(t *testing.T) 
 		t.Fatalf("default enroll wrote Mistral:\n%s", b)
 	}
 
-	// The two flags are independent: the provider alone is accepted (the models are then
-	// filtered as non-gateway models), exactly as on opencode.
+	// Keeping the provider writes no allowFreeModels.
 	if err := runEnroll(enrollArgs(srv.URL, creds, "--allow-opencode-provider")); err != nil {
 		t.Fatal(err)
 	}
@@ -386,10 +385,10 @@ func TestEnrollAllowOpencodeProviderOnVibeIsPersistedShownAndKept(t *testing.T) 
 	}
 	// Like opencode (which rebuilds opencode.json from the flag on every enroll), the flag
 	// is read on each enroll: a re-enroll that repeats it keeps the choice...
-	if err := runEnroll(enrollArgs(srv.URL, creds, "--allow-opencode-provider", "--allow-free-models")); err != nil {
+	if err := runEnroll(enrollArgs(srv.URL, creds, "--allow-opencode-provider")); err != nil {
 		t.Fatal(err)
 	}
-	if p := loadPol(t, creds); !p.OwnProviders() || !p.AllowFreeModels {
+	if p := loadPol(t, creds); !p.OwnProviders() || p.AllowFreeModels {
 		t.Errorf("re-enroll with the flag lost the choice: %+v", p)
 	}
 	out, err := captureStdout(t, func() error { return runPolicyShow([]string{"--creds", creds}) })
@@ -403,8 +402,8 @@ func TestEnrollAllowOpencodeProviderOnVibeIsPersistedShownAndKept(t *testing.T) 
 	if err := runEnroll(enrollArgs(srv.URL, creds)); err != nil {
 		t.Fatal(err)
 	}
-	if p := loadPol(t, creds); p.OwnProviders() || !p.AllowFreeModels {
-		t.Errorf("re-enroll without the flag: %+v, want it off and allowFreeModels kept", p)
+	if p := loadPol(t, creds); p.OwnProviders() || p.AllowFreeModels {
+		t.Errorf("re-enroll without the flag: %+v, want it off", p)
 	}
 	if b, _ := os.ReadFile(cfgPath); strings.Contains(string(b), "mistral") {
 		t.Errorf("re-enroll without the flag kept Mistral in the config:\n%s", b)
@@ -457,7 +456,7 @@ func TestRefreshVibeConfigFollowsThePolicy(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("VIBE_HOME", "")
 	creds := filepath.Join(t.TempDir(), "credentials.json")
-	if err := runEnroll(enrollArgs(srv.URL, creds, "--engine", "vibe", "--allow-free-models", "--allow-opencode-provider")); err != nil {
+	if err := runEnroll(enrollArgs(srv.URL, creds, "--engine", "vibe", "--allow-opencode-provider")); err != nil {
 		t.Fatal(err)
 	}
 	rec, err := loadCredentials(creds)
