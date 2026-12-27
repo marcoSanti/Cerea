@@ -109,7 +109,7 @@ func runUpgrade(args []string) error {
 		return err
 	}
 	if credsPath == "" {
-		p, err := defaultCredsPath()
+		p, err := pickCredsPath("")
 		if err != nil {
 			return err
 		}

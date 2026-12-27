@@ -620,7 +620,8 @@ func plausibleSecret(key, val string) bool {
 // (standard and URL-safe) at each of the three byte alignments a value can sit
 // at inside a longer base64 text.
 func needlesFor(v string) []string {
-	set := map[string]bool{v: true}
+	// as is, and as it reads inside single quotes (`export K='…'; `)
+	set := map[string]bool{v: true, strings.ReplaceAll(v, "'", `'\''`): true}
 	for _, e := range []string{url.QueryEscape(v), url.PathEscape(v)} {
 		set[e] = true
 		set[lowerPercent(e)] = true
@@ -670,7 +671,7 @@ func (pr Protected) SecretFile(workspace, path string) (string, bool) {
 		if isSensitive(f) {
 			return filepath.Base(f), true
 		}
-		if _, ok := pr.credentialHit(Request{Key: "read", Patterns: []string{f}, Workspace: workspace}); ok {
+		if _, ok := pr.strict().credentialHit(Request{Key: "read", Patterns: []string{f}, Workspace: workspace}); ok {
 			return filepath.Base(f), true
 		}
 	}

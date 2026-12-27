@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -335,5 +336,26 @@ func TestEngineDownloadClient(t *testing.T) {
 	tr, ok := newEngineInstaller(t.TempDir(), nil).client.Transport.(*http.Transport)
 	if !ok || tr.Proxy == nil || tr.DialContext == nil || tr.TLSHandshakeTimeout == 0 || tr.ResponseHeaderTimeout == 0 {
 		t.Fatalf("transport %+v: want the proxy and the connect, handshake and header timeouts", tr)
+	}
+}
+
+func TestEngineInstallRefusesVibeOnAnIntelMac(t *testing.T) {
+	t.Setenv(vibeEnvOverride, "")
+	dir := t.TempDir()
+	in := newEngineInstaller(dir, io.Discard)
+	in.intelMac = func() bool { return true }
+	in.findUv = func() (string, error) { t.Fatal("uv was looked for"); return "", nil }
+	err := in.install(context.Background(), "vibe")
+	if err == nil || !strings.HasPrefix(err.Error(), "Mistral Vibe can't be installed on Intel Macs") {
+		t.Fatalf("err = %v", err)
+	}
+	// nothing was started, the lock file included
+	if left, _ := os.ReadDir(dir); len(left) != 0 {
+		t.Errorf("left behind: %v", left)
+	}
+	// an override is not refused
+	t.Setenv(vibeEnvOverride, "/opt/vibe-acp")
+	if err := in.install(context.Background(), "vibe"); err != nil {
+		t.Errorf("override: %v", err)
 	}
 }

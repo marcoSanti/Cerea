@@ -172,8 +172,9 @@
 						}
 					);
 				} catch {
-					// The session exists and starts on Ask, which changes nothing unasked; the selector
-					// inside it shows what it is and can change it.
+					// The session exists. One made on Plan already only reads (the create holds it so
+					// on an engine without a plan agent); any other starts on Ask, which changes
+					// nothing unasked. The selector inside shows what it is and can change it.
 				}
 			}
 			if (modelId) {

@@ -187,3 +187,21 @@ describe("AgentDialog new session", () => {
 			.toHaveAttribute("aria-pressed", "true");
 	});
 });
+
+describe("AgentDialog refused create", () => {
+	it("keeps the reason on screen until the user tries again", async () => {
+		api.listProviders.mockResolvedValue({ providers: [{ id: "opencode", available: true }] });
+		api.createAgent.mockReset();
+		api.createAgent.mockRejectedValueOnce(new Error("The computer refused it."));
+		api.createAgent.mockReturnValue(new Promise(() => {}));
+		const screen = await mount();
+		await screen.getByRole("button", { name: "Start session" }).click();
+		await expect.element(screen.getByText("The computer refused it.")).toBeVisible();
+		await screen.getByRole("button", { name: "Ask", exact: true }).click();
+		await expect.element(screen.getByText("The computer refused it.")).toBeVisible();
+		await screen.getByRole("button", { name: "Start session" }).click();
+		await vi.waitFor(() =>
+			expect(screen.getByText("The computer refused it.").elements()).toHaveLength(0)
+		);
+	});
+});

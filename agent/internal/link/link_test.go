@@ -513,6 +513,11 @@ func TestMachineUpgradeHasItsOwnOpTimeout(t *testing.T) {
 	if got := opTimeout(cfg, "machine.upgrade"); got < 60*time.Second {
 		t.Fatalf("machine.upgrade timeout %s is below Cerea's 60s", got)
 	}
+	for _, op := range []string{"session.revert", "session.revertPreview"} {
+		if got := opTimeout(cfg, op); got != time.Minute {
+			t.Errorf("%s: %v", op, got)
+		}
+	}
 	if got := opTimeout(cfg, "session.list"); got != cfg.DefaultOpTimeout {
 		t.Fatalf("other ops keep the default, got %s", got)
 	}

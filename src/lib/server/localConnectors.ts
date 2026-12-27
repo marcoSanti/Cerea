@@ -1,3 +1,4 @@
+import { displayRunMode } from "#lib/galopinRunMode.ts";
 import { error } from "@sveltejs/kit";
 import type { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
@@ -85,6 +86,7 @@ export async function machineView(
 		...(codeAgents && device.agentsOffAt && device.status === "paired"
 			? { canUseForAgents: true as const }
 			: {}),
+		...(displayRunMode(device) === "desktop_app" ? { desktopApp: true as const } : {}),
 		online,
 		...(device.machine?.capabilities?.browserPipe ? { extension: true as const } : {}),
 		createdAt: device.createdAt.toISOString(),

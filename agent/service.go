@@ -171,6 +171,9 @@ func (e *serviceEnv) install(runArgs []string) error {
 		return fmt.Errorf("the Cerea connector app is retired and its LaunchAgent is still installed (%s): remove the connector first (the Cerea desktop app offers to), then install the service again", connectorPlist(e.home))
 	}
 	if e.goos == "darwin" {
+		if err := refuseAppPairingService(runArgs); err != nil {
+			return err
+		}
 		return e.installLaunchd(runArgs)
 	}
 	return e.installSystemd(runArgs)

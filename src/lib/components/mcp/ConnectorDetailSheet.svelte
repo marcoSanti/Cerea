@@ -15,6 +15,7 @@
 	import { onMount } from "svelte";
 	import Modal from "#lib/components/Modal.svelte";
 	import { listLocalServerTools } from "#lib/localConnectorsApi.ts";
+	import { localConnectorText } from "#lib/localConnectorText.ts";
 	import type { McpConnectorView } from "#lib/types/McpConnector.ts";
 	import LucideX from "~icons/lucide/x";
 
@@ -26,7 +27,8 @@
 	let { connector, onclose }: Props = $props();
 
 	const local = $derived(connector.local);
-	const title = $derived(local ? local.server : connector.name);
+	const text = $derived(local ? localConnectorText(local) : undefined);
+	const title = $derived(text ? text.name : connector.name);
 	const titleId = `connector-detail-${Math.random().toString(36).slice(2, 8)}`;
 
 	const STATES = {
@@ -58,7 +60,7 @@
 	);
 	const stateDetail = $derived(local ? local.detail : connector.lastError);
 	const transport = $derived(local ? local.transport : "http");
-	const description = $derived(local ? local.description : undefined);
+	const description = $derived(text?.description);
 
 	type Listing =
 		| { kind: "idle" }

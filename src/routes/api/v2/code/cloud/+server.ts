@@ -6,15 +6,14 @@
 import { json, type RequestHandler } from "@sveltejs/kit";
 import { z } from "zod";
 import { cloudErrorResponse, cloudUser, cloudUserEnabled } from "#lib/server/code/cloud/http.ts";
-import { createFor, listFor } from "#lib/server/code/cloud/environments.ts";
-import { cloudEnvironmentsPerUser } from "#lib/server/code/cloud/settings.ts";
+import { cloudEnvironmentLimit, createFor, listFor } from "#lib/server/code/cloud/environments.ts";
 
 export const GET: RequestHandler = async ({ locals }) => {
 	try {
 		const userId = await cloudUser(locals);
-		const environments = await listFor(userId);
+		const [environments, limit] = await Promise.all([listFor(userId), cloudEnvironmentLimit()]);
 		return json(
-			{ environments, limit: cloudEnvironmentsPerUser(), used: environments.length },
+			{ environments, limit, used: environments.length },
 			{ headers: { "Cache-Control": "no-store" } }
 		);
 	} catch (err) {

@@ -62,7 +62,8 @@ Point `OPENAI_BASE_URL` at any OpenAI-compatible endpoint. Chats, attachments, a
 execution and knowledge bases (with a pgvector Postgres) work. You do not get what the gateway
 provides: per-user tokens and billing, quotas, per-user model access, redaction, the console and
 billed coding agents. Computers still pair with `/code`, but to call models they must be enrolled
-with `--allow-opencode-provider` or `--allow-free-models`, using their own providers and keys, and
+with `--allow-opencode-provider` (or `--allow-free-models`, for opencode's free models), using
+their own providers and keys, and
 nothing they spend is metered. The `generic` preset is this shape.
 
 ## Your own reverse proxy

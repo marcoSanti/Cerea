@@ -35,6 +35,7 @@
 					"questions": true,
 					"revert": true,
 					"revertFiles": true,
+					"revertPreview": false,
 					"unrevert": true,
 					"fork": false,
 					"efforts": true,

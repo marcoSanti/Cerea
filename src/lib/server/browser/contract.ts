@@ -15,6 +15,7 @@
  */
 
 import { z } from "zod";
+import { PLAYWRIGHT_BROWSER_SERVER } from "#lib/types/LocalConnectors.ts";
 
 /**
  * The entry of a runtime retired by ADR 0144. A computer with an old galopin may still list it: it is
@@ -45,7 +46,7 @@ export type RuntimeToolName = (typeof RUNTIME_TOOLS)[number];
  * The browser's well-known name (ADR 0144): Playwright MCP, managed by `galopin browser enable`. The
  * chat model drives it directly through its tools, behind Cerea's gate (`playwrightGate.ts`).
  */
-export const PLAYWRIGHT_BROWSER_SERVER = "cerea-playwright";
+export { PLAYWRIGHT_BROWSER_SERVER };
 
 /** The retired runtime's entry: kept out of every connector list. */
 export function isBrowserRuntimeServer(name: string): boolean {
@@ -123,6 +124,13 @@ export const snapshotElementSchema = z.object({
 	search: z.literal(true).optional(),
 	/** A real search box: `role=search` or `type=search`. */
 	searchBox: z.literal(true).optional(),
+	/**
+	 * A click on it, by itself, only places the cursor (`field`), opens a list of choices (`list`),
+	 * turns to a tab (`tab`) or counts one down (`counter`), whatever its name says.
+	 */
+	clickOnly: z.enum(["field", "list", "tab", "counter"]).optional(),
+	/** The suggestion the page says is highlighted in the field's open list: Enter takes it. */
+	picksOption: z.string().max(500).optional(),
 	/** For a control with no accessible name: its title, aria-description, icon text or symbol. Only ever shown in a sentence. */
 	hint: z.string().max(120).optional(),
 	/** The name of the form the element is in (its label, name or legend). Only ever shown in a sentence. */

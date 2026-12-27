@@ -202,14 +202,14 @@ func (at *agentTools) profiles() (string, error) {
 }
 
 // offeredModels is the model list this machine offers for sessions: what
-// backend.models answers (the free-model gate applied), without a workspace.
+// backend.models answers (the model gate applied), without a workspace.
 func (mc *machine) offeredModels(ctx context.Context, dir string) (models []backend.Model, hidden int, err error) {
 	all, err := mc.back.Models(ctx, dir)
 	if err != nil {
 		return nil, 0, err
 	}
 	for _, m := range all {
-		if !mc.pol.AllowFreeModels && !policy.IsGatewayModel(m.ID, m.ProviderID) {
+		if !mc.pol.OutsideModelsAllowed() && !policy.IsGatewayModel(m.ID, m.ProviderID) {
 			hidden++
 			continue
 		}

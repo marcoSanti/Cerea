@@ -152,7 +152,7 @@ schedule or a relayed request (`deviceMode.ts`), and a hello that later says age
 The last gap is the two connectors that are on by default for a computer of the user's own, its shared
 folders (`cerea-files`) and the Playwright browser: on a phished connectors computer they would put tools in
 front of the model with no click. So the row records how it was paired (`pairedVia`: `hello` for a hello-time
-pairing, `app` when this app's expectation was consumed, `approve` for a click, `cloud` for a cloud
+pairing, `extension` for a browser connected with the Cerea extension, which starts on, `app` when this app's expectation was consumed, `approve` for a click, `cloud` for a cloud
 environment; no field means paired by a human before this existed) and a `hello` row starts with those two
 off, until the user turns them on with the usual switch (`deploymentModes.ts`, `isDefaultOn`). A computer
 paired from the command line therefore starts with its shared folders and browser connectors off in the chat,

@@ -39,6 +39,7 @@
 		type ScheduleView,
 		getAutoApproval,
 	} from "#lib/codeApi.ts";
+	import { hasCustomAgents, inUnusualMode, usualMode } from "#lib/utils/engineModes.ts";
 	import { codeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
 	import type {
 		CodeAgentSession,
@@ -190,6 +191,16 @@
 	const makingWorkspace = $derived(workspaceChoice === NEW);
 	const knownWorkspace = $derived(workspaces.find((w) => w.id === workspaceChoice));
 	const timezones = allTimezones();
+	/** The mode choice is for opencode's agents. Elsewhere it shows only for a stored mode that is
+	 * not the usual one, or a Plan mode the chosen step does not say. */
+	const engine = $derived(
+		device?.backends?.find((b) => b.id === provider)?.id ?? device?.backends?.[0]?.id
+	);
+	const showMode = $derived(
+		!engine ||
+			hasCustomAgents(engine) ||
+			(modeId === "plan" ? permissionMode !== "deny" : inUnusualMode(engine, modeId, modes))
+	);
 	const recurrence = $derived<Recurrence>(
 		preset === "hours"
 			? { type: "hours", every: Math.trunc(Number(hoursEvery)) }
@@ -228,7 +239,13 @@
 			modes = modeList.modes;
 			models = modelList.models;
 			applyModelDefault();
-			if (!modeId) modeId = modes.find((x) => x.id === "plan")?.id ?? modes[0]?.id ?? "";
+			if (!modeId) {
+				// Another engine's modes are its permission settings: its usual one, so the step below
+				// decides what a run may do ("build" is the word for a list without it).
+				const wanted = hasCustomAgents(provider) ? "plan" : usualMode(provider);
+				const fallback = hasCustomAgents(provider) ? (modes[0]?.id ?? "") : "build";
+				modeId = modes.find((x) => x.id === wanted)?.id ?? fallback;
+			}
 		} catch (err) {
 			machineNote = err instanceof Error ? err.message : m["code.schedule_editor.could_not_read"]();
 		} finally {
@@ -396,12 +413,16 @@
 				workspaceChoice = workspace.id;
 			}
 			const existing = sessionChoice !== NEW && !makingWorkspace;
+			// Picked while the computer could not be asked: no mode would mean Plan, which on an
+			// engine without custom agents would overrule the step chosen here.
+			const moved = !editing || deviceId !== stored.deviceId;
+			const mode = modeId || (moved && engine && !hasCustomAgents(engine) ? "build" : "");
 			const target = {
 				deviceId,
 				workspaceId,
 				sessionMode: existing ? "existing" : "new",
 				...(existing ? { sessionId: sessionChoice } : {}),
-				...(modeId ? { modeId } : {}),
+				...(mode ? { modeId: mode } : {}),
 				...(modelId ? { modelId } : {}),
 				permissionMode,
 				labels: {
@@ -741,24 +762,24 @@
 
 				<h3 class="{s.SECTION_TITLE} mt-6">{m["code.schedule_editor.how"]()}</h3>
 				<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-					<div class="min-w-0">
-						<label class={s.LABEL} for="sched-mode">{m["code.schedule_editor.mode"]()}</label>
-						<select
-							id="sched-mode"
-							class={s.INPUT}
-							style="font-size: 16px;"
-							bind:value={modeId}
-							disabled={busy || !deviceId}
-						>
-							<option value="">{m["code.schedule_editor.mode_default"]()}</option>
-							{#each modes as mode (mode.id)}
-								<option value={mode.id}>{mode.label}</option>
-							{/each}
-							{#if modeId && !modes.some((x) => x.id === modeId)}
-								<option value={modeId}>{modeId}</option>
-							{/if}
-						</select>
-					</div>
+					{#if showMode}<div class="min-w-0">
+							<label class={s.LABEL} for="sched-mode">{m["code.schedule_editor.mode"]()}</label>
+							<select
+								id="sched-mode"
+								class={s.INPUT}
+								style="font-size: 16px;"
+								bind:value={modeId}
+								disabled={busy || !deviceId}
+							>
+								<option value="">{m["code.schedule_editor.mode_default"]()}</option>
+								{#each modes as mode (mode.id)}
+									<option value={mode.id}>{mode.label}</option>
+								{/each}
+								{#if modeId && !modes.some((x) => x.id === modeId)}
+									<option value={modeId}>{modeId}</option>
+								{/if}
+							</select>
+						</div>{/if}
 					<div class="min-w-0">
 						<label class={s.LABEL} for="sched-model">{m["code.schedule_editor.model"]()}</label>
 						<select

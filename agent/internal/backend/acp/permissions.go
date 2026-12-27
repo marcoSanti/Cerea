@@ -7,17 +7,26 @@ package acp
 // and the ceiling cannot refuse what it does not see (the docs say so).
 //
 // The selector, exceptions and coordination grant are galopin's own state, kept
-// here in memory per session: a restart of galopin starts every session on Ask,
-// the safe side.
+// here in memory per session: a restart of galopin starts every session on Ask.
+// The one exception is Plan (deny), kept in Config.PlanPath: on an engine with no
+// plan agent it is all that makes a plan session one.
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"os"
+	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 
 	"galopin/internal/backend"
+	"galopin/internal/fsutil"
 	"galopin/internal/permrules"
 )
 
@@ -25,6 +34,58 @@ type selectors struct {
 	mu  sync.Mutex
 	sel map[string]permrules.Selector
 	fn  func()
+	// path keeps the sessions on Plan ("" keeps them in memory only).
+	path string
+	logf func(string, ...any)
+	// unsaved: the last write of the Plan list failed, so it is written again on any change.
+	unsaved bool
+}
+
+// loadSelectors starts the sessions kept on Plan on Plan again.
+func (s *selectors) load(path string, logf func(string, ...any)) {
+	s.path, s.logf = path, logf
+	if path == "" {
+		return
+	}
+	var ids []string
+	body, err := os.ReadFile(path)
+	if err == nil {
+		err = json.Unmarshal(body, &ids)
+	}
+	if err != nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			logf("acp: reading the sessions on Plan: %v", err)
+		}
+		return
+	}
+	s.sel = map[string]permrules.Selector{}
+	for _, id := range ids {
+		s.sel[id] = permrules.Selector{Mode: permrules.Deny}
+	}
+}
+
+// save writes the sessions on Plan (s.mu held).
+func (s *selectors) save() error {
+	if s.path == "" {
+		return nil
+	}
+	ids := []string{}
+	for id, sel := range s.sel {
+		if sel.Mode == permrules.Deny {
+			ids = append(ids, id)
+		}
+	}
+	sort.Strings(ids)
+	body, err := json.Marshal(ids)
+	if err == nil {
+		err = fsutil.WriteFileAtomic(s.path, body, 0o600)
+	}
+	if err != nil {
+		err = fmt.Errorf("keeping the session on Plan: %w", err)
+		s.logf("acp: %v", err)
+	}
+	s.unsaved = err != nil
+	return err
 }
 
 func (s *selectors) get(id string) permrules.Selector {
@@ -33,21 +94,44 @@ func (s *selectors) get(id string) permrules.Selector {
 	return s.sel[id]
 }
 
-func (s *selectors) update(id string, f func(permrules.Selector) permrules.Selector) {
+// update changes a session's selector. A failed write of the Plan list is an
+// error, and never leaves the session looser than it was.
+func (s *selectors) update(id string, f func(permrules.Selector) permrules.Selector) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.sel == nil {
 		s.sel = map[string]permrules.Selector{}
 	}
-	s.sel[id] = f(s.sel[id])
+	old := s.sel[id]
+	next := f(old)
+	s.sel[id] = next
+	if (old.Mode == permrules.Deny) == (next.Mode == permrules.Deny) {
+		if s.unsaved {
+			// Only a session on Plan is told: another change must not fail for it.
+			if err := s.save(); next.Mode == permrules.Deny {
+				return err
+			}
+		}
+		return nil
+	}
+	err := s.save()
+	if err != nil && next.Mode != permrules.Deny {
+		s.sel[id] = old
+	}
+	return err
 }
 
 // forget drops the selectors of deleted sessions, whose ids may be given out again.
 func (s *selectors) forget(ids ...string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	plan := false
 	for _, id := range ids {
+		plan = plan || s.sel[id].Mode == permrules.Deny
 		delete(s.sel, id)
+	}
+	if plan || s.unsaved {
+		_ = s.save()
 	}
 }
 
@@ -66,6 +150,8 @@ func AskKey(kind string) string {
 		return "bash"
 	case "fetch":
 		return "webfetch"
+	case "websearch":
+		return "websearch"
 	case "think":
 		return "todowrite"
 	}
@@ -83,6 +169,9 @@ func (b *Backend) NormalizeAsk(req backend.PermissionRequest) (string, []string)
 	m, _ := req.Metadata["acp"].(map[string]any)
 	kind, _ := m["kind"].(string)
 	var patterns []string
+	if q, _ := req.Metadata["query"].(string); kind == "websearch" && q != "" {
+		return "websearch", []string{q}
+	}
 	cmd, _ := m["command"].(string)
 	if cmd != "" {
 		patterns = append(patterns, cmd)
@@ -113,12 +202,11 @@ func (b *Backend) PermissionMode(sessionID string) permrules.Action {
 	return b.sels.get(sessionID).Effective()
 }
 func (b *Backend) SetPermissionMode(_ context.Context, _, sessionID string, mode permrules.Action) error {
-	b.sels.update(sessionID, func(s permrules.Selector) permrules.Selector {
+	return b.sels.update(sessionID, func(s permrules.Selector) permrules.Selector {
 		s.Mode = mode
 		s.Auto, s.AutoClasses = false, nil
 		return s
 	})
-	return nil
 }
 func (b *Backend) AutoClasses(sessionID string) (map[string]string, bool) {
 	s := b.sels.get(sessionID)
@@ -132,32 +220,31 @@ func (b *Backend) AutoClasses(sessionID string) (map[string]string, bool) {
 	return out, true
 }
 func (b *Backend) SetAuto(_ context.Context, _, sessionID string, classes map[string]string) error {
-	b.sels.update(sessionID, func(s permrules.Selector) permrules.Selector {
+	return b.sels.update(sessionID, func(s permrules.Selector) permrules.Selector {
 		s.Mode, s.Auto, s.AutoClasses = permrules.Ask, true, classes
 		return s
 	})
-	return nil
 }
 func (b *Backend) Exceptions(sessionID string) []permrules.Exception {
 	return append([]permrules.Exception(nil), b.sels.get(sessionID).Exceptions...)
 }
 func (b *Backend) AddException(_ context.Context, _, sessionID string, e permrules.Exception) (permrules.Exception, error) {
 	var kept permrules.Exception
-	b.sels.update(sessionID, func(s permrules.Selector) permrules.Selector {
+	err := b.sels.update(sessionID, func(s permrules.Selector) permrules.Selector {
 		next, k := s.With(e)
 		kept = k
 		return next
 	})
-	return kept, nil
+	return kept, err
 }
 func (b *Backend) RemoveException(_ context.Context, _, sessionID, id string) (bool, error) {
 	found := false
-	b.sels.update(sessionID, func(s permrules.Selector) permrules.Selector {
+	err := b.sels.update(sessionID, func(s permrules.Selector) permrules.Selector {
 		next, ok := s.Without(id)
 		found = ok
 		return next
 	})
-	return found, nil
+	return found, err
 }
 func (b *Backend) Coordination(sessionID string) []string {
 	return append([]string(nil), b.sels.get(sessionID).Coordination...)
@@ -165,8 +252,7 @@ func (b *Backend) Coordination(sessionID string) []string {
 func (b *Backend) SetCoordination(_ context.Context, _, sessionID string, keys []string) error {
 	keys = append([]string(nil), keys...)
 	sort.Strings(keys)
-	b.sels.update(sessionID, func(s permrules.Selector) permrules.Selector { s.Coordination = keys; return s })
-	return nil
+	return b.sels.update(sessionID, func(s permrules.Selector) permrules.Selector { s.Coordination = keys; return s })
 }
 
 // PendingAsks: an ACP agent's pending request dies with its connection, and
@@ -209,6 +295,12 @@ func askMetadata(toolCall map[string]any) map[string]any {
 	}
 	if raw, ok := toolCall["rawInput"].(map[string]any); ok {
 		if c := getStr(raw, "command"); c != "" {
+			// The environment the call sets goes in front of the command, so that the
+			// card, the reviewer and the decision all read what will run.
+			if env := envAssigns(raw["env"]); len(env) > 0 {
+				meta["env"] = env
+				c = "export " + strings.Join(env, " ") + "; " + c
+			}
 			meta["command"] = c
 		}
 		// where the call asked to run: its relative words are read from there
@@ -222,7 +314,71 @@ func askMetadata(toolCall map[string]any) map[string]any {
 	if len(paths) > 0 {
 		meta["paths"] = paths
 	}
-	return map[string]any{"acp": meta}
+	out := map[string]any{"acp": meta}
+	// Vibe calls its web search a "search", which would read as one over files. A call
+	// that names a command or a path is not treated as one.
+	if raw, ok := toolCall["rawInput"].(map[string]any); ok && isWebSearch(toolCall) && meta["command"] == nil && len(paths) == 0 {
+		if q := getStr(raw, "query"); q != "" {
+			meta["kind"] = "websearch"
+			out["query"] = q // the card shows it
+		}
+	}
+	return out
+}
+
+// envAssigns is a call's `env` (a map, or a list of {name, value} or "K=V") as
+// shell assignments, the values quoted; nil when it sets nothing. A shape that
+// cannot be read is kept whole as one assignment, never dropped.
+func envAssigns(v any) []string {
+	var out []string
+	ok := true
+	add := func(name, value any) {
+		n, nameOK := name.(string)
+		s, valueOK := value.(string)
+		if !nameOK || !valueOK || !envName.MatchString(n) {
+			ok = false
+			return
+		}
+		out = append(out, n+"="+shellQuote(s))
+	}
+	switch env := v.(type) {
+	case nil:
+	case map[string]any:
+		for _, k := range slices.Sorted(maps.Keys(env)) {
+			add(k, env[k])
+		}
+	case []any:
+		for _, e := range env {
+			switch x := e.(type) {
+			case map[string]any:
+				add(x["name"], x["value"])
+			case string:
+				n, s, assigned := strings.Cut(x, "=")
+				ok = ok && assigned
+				add(n, s)
+			default:
+				ok = false
+			}
+		}
+	default:
+		ok = false
+	}
+	if !ok {
+		raw, _ := json.Marshal(v)
+		return []string{"UNREADABLE_ENV=" + shellQuote(string(raw))}
+	}
+	return out
+}
+
+var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
+
+// isWebSearch reports a web search by the engine's own mark on the call (Mistral Vibe's
+// _meta.effect_kind).
+func isWebSearch(call map[string]any) bool {
+	m, _ := call["_meta"].(map[string]any)
+	return m != nil && getStr(m, "effect_kind") == "web_search"
 }
 
 // inferKind is the tool call's ACP kind, or, when the agent sends none or the

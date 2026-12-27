@@ -85,6 +85,9 @@
 						"revertFiles": {
 							"type": "boolean"
 						},
+						"revertPreview": {
+							"type": "boolean"
+						},
 						"efforts": {
 							"type": "boolean"
 						},
@@ -1319,6 +1322,9 @@
 				"error": {
 					"type": "string"
 				},
+				"errorVerbatim": {
+					"type": "boolean"
+				},
 				"clientMessageId": {
 					"type": "string"
 				},
@@ -2505,6 +2511,7 @@
 						"session.compact",
 						"session.attachment",
 						"session.revert",
+						"session.revertPreview",
 						"browser.stage",
 						"browser.stageShared",
 						"browser.unstage",
@@ -5611,6 +5618,35 @@
 		"op.session.revert.res": {
 			"type": "object",
 			"properties": {}
+		},
+		"op.session.revertPreview.req": {
+			"type": "object",
+			"properties": {
+				"sessionId": {
+					"type": "string"
+				},
+				"messageId": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"sessionId",
+				"messageId"
+			]
+		},
+		"op.session.revertPreview.res": {
+			"type": "object",
+			"properties": {
+				"files": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				}
+			},
+			"required": [
+				"files"
+			]
 		},
 		"op.session.setEffort.req": {
 			"type": "object",

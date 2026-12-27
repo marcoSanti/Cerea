@@ -269,6 +269,9 @@ export class AgentTranscript {
 				const current = this.current();
 				const entry = current?.role === "assistant" ? current : this.lastAssistant();
 				if (!entry) return;
+				// A turn that failed before writing anything has no message: the state event says
+				// it, and the answer above the prompt is an earlier turn's.
+				if (failed && !this.replaying && !this.seeding && this.promptedSince(entry)) return;
 				await this.upsert(entry, "turnState", update);
 				if (!this.seeding) this.finish((e) => e === entry, failed);
 				return;
@@ -362,6 +365,11 @@ export class AgentTranscript {
 
 	private lastAssistant(): Entry | undefined {
 		return this.find((entry) => entry.role === "assistant");
+	}
+
+	private promptedSince(entry: Entry): boolean {
+		const list = [...this.entries.values()];
+		return list.slice(list.indexOf(entry) + 1).some((other) => other.role === "user");
 	}
 
 	private published(entry: Entry): AgentMessage {

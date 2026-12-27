@@ -118,15 +118,16 @@ test("the extension drives only its tab group, through the pinned Playwright MCP
 		await panel.click("#address-form button");
 		await panel.getByText("starts with https://").waitFor();
 		await shoot(panel, "02-setup-error");
-		await panel.fill("#address", cerea.base.replace("http://", "") + "/");
+		await panel.fill("#address", new URL(cerea.base).host);
 		await panel.press("#address", "Enter");
 		await panel.locator("#view-signin").waitFor();
 		assert.equal(await panel.locator("#signin-title").textContent(), "Sign in to Cerea");
 		await shoot(panel, "03-signin");
 	});
 
+	let approval;
 	await t.test("step 2: the device flow, approved in a tab outside the group", async () => {
-		const approval = await newPageAfter(() => panel.click("#sign-in"));
+		approval = await newPageAfter(() => panel.click("#sign-in"));
 		await panel.getByText("WDJB-MJHT").waitFor();
 		// True whether the sign-in page asks for the code, shows it or says nothing of it.
 		assert.match(
@@ -139,7 +140,6 @@ test("the extension drives only its tab group, through the pinned Playwright MCP
 		assert.equal((await groups())[0].tabs.length, 1, "the sign-in tab is not in the group");
 		await approval.click("button");
 		await until(() => cerea.state.hellos.length, "the link");
-		await approval.close();
 		const [connect] = cerea.state.connects;
 		assert.match(connect.machineId, /^[0-9a-f-]{36}$/);
 		assert.match(connect.machineName, /^Chrome on /);
@@ -154,12 +154,18 @@ test("the extension drives only its tab group, through the pinned Playwright MCP
 	});
 
 	await t.test("signing in to Cerea itself loads it in the panel", async () => {
+		// The sign-in tab goes on to Cerea by itself: nothing to press.
+		await approval.getByText("Signed in").waitFor();
+		assert.equal((await groups())[0].tabs.length, 1, "the Cerea tab is not in the group");
+		await approval.close();
+		await panel.frameLocator("#cerea").getByText("Signed in").waitFor();
+		// Signed out of Cerea later: the panel offers its sign-in, one press.
+		await context.clearCookies();
+		await panel.evaluate(() => dispatchEvent(new Event("focus")));
 		await panel.locator("#view-session").waitFor();
 		await shoot(panel, "05-sign-in-to-cerea");
 		const tab = await newPageAfter(() => panel.click("#open-cerea"));
-		await tab.getByRole("link", { name: "Log in" }).click();
 		await tab.getByText("Signed in").waitFor();
-		assert.equal((await groups())[0].tabs.length, 1, "the Cerea tab is not in the group");
 		await tab.close();
 		await panel.bringToFront();
 		await panel.evaluate(() => dispatchEvent(new Event("focus")));

@@ -198,6 +198,42 @@ describe("install.sh", () => {
 		}
 	});
 
+	it("refuses to install Mistral Vibe on an Intel Mac before downloading anything", () => {
+		const script = renderInstallScript("http://127.0.0.1:1", { enrollReady: true });
+		const home = mkdtempSync(join(tmpdir(), "galopin-intel-"));
+		try {
+			const fake = (name: string, body: string) =>
+				writeFileSync(join(home, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+			fake("uname", '[ "$1" = -s ] && echo Darwin || echo x86_64');
+			fake("curl", "echo downloading >&2; exit 1");
+			const run = (translated: string, extra: Record<string, string> = {}) => {
+				fake("sysctl", `echo ${translated}`);
+				return spawnSync("sh", ["-s", "--", "--engine", "vibe"], {
+					input: script,
+					env: {
+						PATH: `${home}:${process.env.PATH ?? ""}`,
+						HOME: home,
+						TMPDIR: home,
+						GALOPIN_INSTALL_DIR: join(home, "bin"),
+						...extra,
+					},
+					encoding: "utf8",
+				});
+			};
+			const intel = run("0");
+			expect(intel.status).not.toBe(0);
+			expect(intel.stderr).toContain("Mistral Vibe can't be installed on Intel Macs");
+			expect(intel.stderr).not.toContain("downloading");
+			// Rosetta on Apple Silicon, or a Vibe of the user's own: not refused
+			for (const other of [run("1"), run("0", { GALOPIN_VIBE_BIN: "/opt/vibe-acp" })]) {
+				expect(other.stderr).not.toContain("Intel Macs");
+				expect(other.stderr).toContain("downloading");
+			}
+		} finally {
+			rmSync(home, { recursive: true, force: true });
+		}
+	});
+
 	it("installs the pinned opencode, checksum-verified, only with --with-opencode", () => {
 		const script = renderInstallScript("https://stack.example.org/chat");
 		expect(script).toContain('if [ "$engine" = opencode ] && [ -n "$withopencode" ]; then');

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"text/tabwriter"
@@ -96,7 +97,11 @@ func connectorsStateDir(o *connectorsOptions) (string, error) {
 	case o.stateDir != "" || o.creds != "":
 		return resolveStateDir(o.stateDir, o.creds), nil
 	}
-	return defaultStateDir()
+	path, err := pickCredsPath("")
+	if err != nil {
+		return "", err
+	}
+	return filepath.Dir(path), nil
 }
 
 func connectorsList(cfg mcpconn.Config) error {

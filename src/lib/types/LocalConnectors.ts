@@ -1,5 +1,8 @@
 import type { McpLocalView } from "./McpConnector";
 
+/** The managed browser's name on the machine link (ADR 0144): internal, never shown to users. */
+export const PLAYWRIGHT_BROWSER_SERVER = "cerea-playwright";
+
 /** One server of a machine, as the Local connectors tab shows it. */
 export interface LocalServerView {
 	/** `local:<deviceId>:<server>`: what the chat's selection and the MCP panel call it. */
@@ -27,6 +30,8 @@ export interface LocalMachineView {
 	canUseForAgents?: true;
 	/** A cloud environment's computer: deleted from the sidebar (Computers), not from here. */
 	cloud?: true;
+	/** The Cerea desktop app runs its galopin, by the computer's own word. */
+	desktopApp?: true;
 	online: boolean;
 	/** The user's own browser, connected by the Cerea extension (ADR 0149); nothing else runs there. */
 	extension?: true;

@@ -48,6 +48,7 @@ import {
 	updateSchedule,
 } from "#lib/server/schedules/store.ts";
 import { recurrenceText } from "#lib/utils/scheduleFormat.ts";
+import { hasCustomAgents } from "#lib/utils/engineModes.ts";
 import {
 	COORDINATION_KEYS,
 	type CallErrorCode,
@@ -200,7 +201,13 @@ async function schedulesRunIn(ctx: CallContext): Promise<ObjectId[]> {
 	return runs.map((r) => r.scheduleId);
 }
 
-function listItem(schedule: Schedule, self: boolean) {
+/** Only opencode has a plan agent for a schedule with no stored mode to start on. */
+async function startsOnPlan(ctx: CallContext): Promise<boolean> {
+	const device = await collections.codeDevices.findOne({ _id: new ObjectId(ctx.deviceId) });
+	return hasCustomAgents(device?.backends?.[0]?.id);
+}
+
+function listItem(schedule: Schedule, self: boolean, planDefault: boolean) {
 	const target = parseTargetOf(schedule);
 	const by = schedule.createdBy;
 	return {
@@ -221,8 +228,8 @@ function listItem(schedule: Schedule, self: boolean) {
 		workspace: { id: target.workspaceId, name: target.labels?.workspace ?? "" },
 		session: target.sessionMode === "existing" ? (target.sessionId ?? "new") : "new",
 		permissionMode: target.permissionMode,
-		// No stored mode: the executor's own default for a new session.
-		agentMode: target.modeId ?? "plan",
+		// No stored mode: the executor starts opencode on Plan; elsewhere it runs on its step.
+		...(target.modeId || planDefault ? { agentMode: target.modeId ?? "plan" } : {}),
 		// Absent = repeats for ever; firedCount is what the limit counts.
 		...(schedule.maxOccurrences !== undefined
 			? { maxOccurrences: schedule.maxOccurrences, firedCount: schedule.firedCount ?? 0 }
@@ -247,7 +254,8 @@ async function itemFor(ctx: CallContext, schedule: Schedule) {
 	const own = await schedulesRunIn(ctx);
 	return listItem(
 		schedule,
-		own.some((id) => id.equals(schedule._id))
+		own.some((id) => id.equals(schedule._id)),
+		await startsOnPlan(ctx)
 	);
 }
 
@@ -398,6 +406,7 @@ async function opList(ctx: CallContext) {
 			.toArray(),
 		schedulesRunIn(ctx),
 	]);
+	const planDefault = await startsOnPlan(ctx);
 	return {
 		// A row whose target no longer parses is left out, not allowed to fail the list.
 		schedules: rows
@@ -405,7 +414,8 @@ async function opList(ctx: CallContext) {
 			.map((row) =>
 				listItem(
 					row,
-					own.some((id) => id.equals(row._id))
+					own.some((id) => id.equals(row._id)),
+					planDefault
 				)
 			),
 	};

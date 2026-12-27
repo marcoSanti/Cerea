@@ -157,6 +157,7 @@ WebSocket upgrades are not route files, so the check does not cover them.
 | `/api/v3/agents/stop`                                                    | POST                  | stop the turn                               | 3     |
 | `/api/v3/agents/compact`                                                 | POST                  | compact the context                         | 3     |
 | `/api/v3/agents/revert`                                                  | POST                  | revert, or undo it                          | 3     |
+| `/api/v3/agents/revert/preview`                                          | POST                  | the files a revert would restore            | 3     |
 | `/api/v3/agents/handoff`                                                 | POST                  | a new session from this one                 | 3     |
 | `/api/v3/agents/commands`                                                | GET                   | slash commands                              | 3     |
 | `/api/v3/agents/usage`                                                   | GET                   | a session's metered usage                   | 3     |
