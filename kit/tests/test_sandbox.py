@@ -443,8 +443,10 @@ class CloudEnvironments(Deploy):
         sock = self.dir / "docker.sock"
         sock.touch()
         with mock.patch.object(cfg, "docker_runtimes", return_value={"runsc"}):
+            self.run_cli(*self.args())
             for mode in ("on", "local"):
-                self.run_cli(*self.args("--set", f"SANDBOX_DOCKER_SOCKET_HOST={sock}", "--set", "SANDBOX_DOCKER_GID="))
+                code, _, err = self.run_cli("--set", f"SANDBOX_DOCKER_SOCKET_HOST={sock}", "SANDBOX_DOCKER_GID=")
+                self.assertEqual(code, 0, err)
                 code, _, err = self.run_cli(*self.args("--sandbox", "off", "--cloud-environments", mode))
                 self.assertEqual(code, 0, err)
                 self.assertEqual(self.env()["SANDBOX_DOCKER_GID"], str(sock.stat().st_gid))
