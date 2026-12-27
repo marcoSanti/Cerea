@@ -438,6 +438,19 @@ class CloudEnvironments(Deploy):
         with mock.patch.object(cfg, "docker_runtimes", return_value=None):
             self.assertIsNotNone(cfg.machines_runtime_problem())
 
+    def test_cloud_environments_alone_record_the_group_of_dockers_socket(self):
+        # Without it the socket proxy can't reach Docker, and the chat, which waits for it, does not start.
+        sock = self.dir / "docker.sock"
+        sock.touch()
+        with mock.patch.object(cfg, "docker_runtimes", return_value={"runsc"}):
+            self.run_cli(*self.args())
+            for mode in ("on", "local"):
+                code, _, err = self.run_cli("--set", f"SANDBOX_DOCKER_SOCKET_HOST={sock}", "SANDBOX_DOCKER_GID=")
+                self.assertEqual(code, 0, err)
+                code, _, err = self.run_cli(*self.args("--sandbox", "off", "--cloud-environments", mode))
+                self.assertEqual(code, 0, err)
+                self.assertEqual(self.env()["SANDBOX_DOCKER_GID"], str(sock.stat().st_gid))
+
     def test_the_egress_list_is_validated_and_stored(self):
         with mock.patch.object(cfg, "docker_runtimes", return_value={"runsc"}):
             code, _, err = self.run_cli(*self.args("--sandbox", "local", "--cloud-egress-allow", "http://x.org/path"))

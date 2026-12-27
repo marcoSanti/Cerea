@@ -3945,12 +3945,13 @@ def cmd_configure(args, root: Path) -> int:
             if answers.code_execution == "server":
                 print("configure: not setting --code-execution server without sandboxes", file=sys.stderr)
                 answers.code_execution = None
-        else:
-            try:
-                sock = Path(existing.get("SANDBOX_DOCKER_SOCKET_HOST") or "/var/run/docker.sock")
-                answers.sandbox_docker_gid = str(sock.stat().st_gid)
-            except OSError:
-                pass
+    if (answers.sandbox == "local" and "sandbox" in given) or answers.cloud_environments in ("on", "local"):
+        # Either one runs the manager here, and its proxy needs the group of Docker's socket.
+        try:
+            sock = Path(existing.get("SANDBOX_DOCKER_SOCKET_HOST") or "/var/run/docker.sock")
+            answers.sandbox_docker_gid = str(sock.stat().st_gid)
+        except OSError:
+            pass
     if args.import_smtp:
         imported = import_smtp_env(root)
         for key, attr in (

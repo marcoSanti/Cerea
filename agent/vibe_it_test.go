@@ -38,6 +38,7 @@ type vibeRig struct {
 	requests  func() [][]string
 	pol       policy.Policy
 	proxy     *shim
+	creds     *credentials
 }
 
 func vibeITBin(t *testing.T) string {
@@ -110,7 +111,7 @@ func newVibeRigEfforts(t *testing.T, pol policy.Policy, mistral bool, declared [
 	if err := writeVibeEngineConfigWith(vibeHomeFor(credsPath), creds, []gatewayModel{{ID: "mock-model", ContextWindow: 32000, SupportedFeatures: []string{"reasoning"}, ReasoningEfforts: declared}}, mistral, pol.VibeSearchAllowed()); err != nil {
 		t.Fatal(err)
 	}
-	r := &vibeRig{t: t, pol: pol, proxy: proxy, work: t.TempDir(), home: vibeHomeFor(credsPath), credsPath: credsPath, stateDir: stateDir, mockURL: mock.URL}
+	r := &vibeRig{t: t, pol: pol, proxy: proxy, work: t.TempDir(), home: vibeHomeFor(credsPath), credsPath: credsPath, creds: creds, stateDir: stateDir, mockURL: mock.URL}
 	r.start()
 	return r
 }
@@ -239,6 +240,31 @@ func TestVibeEngineModesAreGalopins(t *testing.T) {
 	}
 	if len(models) == 0 {
 		t.Error("no model offered")
+	}
+}
+
+// A model too small for Vibe's own prompt, first in the list and so the active one, does
+// not stop new sessions, also with as much of an AGENTS.md as a session gets.
+func TestVibeEngineOpensWithATinyFirstModel(t *testing.T) {
+	pol := policy.Default()
+	pol.ProjectConfig = policy.TerminalAllowed
+	r := newVibeRigPolicy(t, pol)
+	rules, err := os.ReadFile("../AGENTS.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rules) < vibeInstructionsMax {
+		rules = []byte(strings.Repeat(string(rules)+"\n", vibeInstructionsMax/len(rules)+1))
+	}
+	if err := os.WriteFile(filepath.Join(r.work, "AGENTS.md"), rules, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeVibeEngineConfig(r.home, r.creds, []gatewayModel{{ID: "a-tiny", ContextWindow: 4000}, {ID: "mock-model", ContextWindow: 200000}}); err != nil {
+		t.Fatal(err)
+	}
+	r.start()
+	if _, err := r.b.CreateSession(context.Background(), r.work, backend.CreateSessionOptions{Title: "it"}); err != nil {
+		t.Fatal(err)
 	}
 }
 

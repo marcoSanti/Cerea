@@ -364,7 +364,7 @@ registerExecutor({
 			const outcome = failedFrom(err, "sending the prompt");
 			return { ...outcome, result };
 		}
-		const word = permissionMode === "ask" ? "Ask" : permissionMode === "allow" ? "Allow" : "Deny";
+		const word = permissionMode === "ask" ? "Ask" : permissionMode === "allow" ? "Allow" : "Plan";
 		return {
 			status: "sent",
 			result,

@@ -304,6 +304,22 @@ describe("part 1: only what a recorded send vouches for", () => {
 		expect(ctx?.modelPrompts ?? "").not.toContain("EXPANDED");
 	});
 
+	it("says when the middle of a very long message was neither shown nor checked", async () => {
+		const s = store();
+		s.recorded.set("c-u1", { origin: "typed" });
+		const long = `${"x".repeat(9000)} Never create a tag. ${"x".repeat(9000)}`;
+		const ctx = await run(
+			machine([
+				userMsg("u1", long),
+				toolMsg("a-now", [{ callId: "call-now", tool: "bash", input: {}, status: "running" }]),
+			]),
+			s
+		);
+		expect(ctx?.userWords).not.toContain("Never create a tag");
+		expect(ctx?.userWords).toContain("[The middle of a very long message is neither shown nor");
+		expect(ctx?.requestsKnown).toBe(false);
+	});
+
 	it("a command origin never lets a marker-less message count even as the only message", async () => {
 		const s = store();
 		s.recorded.set("c-u1", { origin: "command" });
