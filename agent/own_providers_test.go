@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -243,5 +244,71 @@ func TestRunAllowsTheProvidersTheOpencodeJSONKept(t *testing.T) {
 	case <-done:
 	case <-time.After(15 * time.Second):
 		t.Fatal("run did not stop")
+	}
+}
+
+// The removed --allow-free-models still parses, says it does nothing and writes nothing:
+// an enroll turns off what an earlier pairing had.
+func TestRetiredAllowFreeModelsFlag(t *testing.T) {
+	srv := fakeEnrollServer(t)
+	t.Setenv("HOME", t.TempDir())
+	for _, flagWord := range []string{"--allow-free-models", "--allow-free-models=true", "--allow-free-models=false"} {
+		creds := filepath.Join(t.TempDir(), "credentials.json")
+		out := filepath.Join(t.TempDir(), "opencode.json")
+		if err := os.WriteFile(policyPathFor(creds), []byte(`{"permission":{},"workspaceRoots":[],"allowFreeModels":true}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var err error
+		notes := captureStderr(t, func() { err = runEnroll(enrollArgs(srv.URL, creds, "--output", out, flagWord)) })
+		if err != nil {
+			t.Fatalf("%s: %v", flagWord, err)
+		}
+		if n := strings.Count(notes, "--allow-free-models was removed"); n != 1 || !strings.Contains(notes, "--allow-opencode-provider keeps opencode's own models") {
+			t.Errorf("%s: note printed %d times:\n%s", flagWord, n, notes)
+		}
+		if !strings.Contains(notes, "models outside the gateway were allowed on this machine and no longer are") {
+			t.Errorf("%s: turning the earlier pairing's free models off is not said:\n%s", flagWord, notes)
+		}
+		if p := loadPol(t, creds); p.AllowFreeModels || p.OutsideModelsAllowed() {
+			t.Errorf("%s: policy = %+v", flagWord, p)
+		}
+		var cfg struct {
+			Enabled []string `json:"enabled_providers"`
+		}
+		b, _ := os.ReadFile(out)
+		if err := json.Unmarshal(b, &cfg); err != nil || strings.Join(cfg.Enabled, ",") != "pystino" {
+			t.Errorf("%s: opencode.json (%v):\n%s", flagWord, err, b)
+		}
+	}
+	if strings.Contains(enrollUsage, "allow-free-models") {
+		t.Error("the help still offers --allow-free-models")
+	}
+}
+
+func TestKeepOwnProvidersHintNamesTheEngine(t *testing.T) {
+	for engine, want := range map[string]string{"": "opencode's own models", engineVibe: "Vibe's own providers", engineGoose: ""} {
+		got := keepOwnProvidersHint(engine)
+		if !strings.Contains(got, want) || strings.Contains(got, "--allow-opencode-provider") != (want != "") {
+			t.Errorf("%q: %q", engine, got)
+		}
+	}
+}
+
+// A computer paired with allowFreeModels keeps it until it is enrolled again.
+func TestEarlierAllowFreeModelsStillHonoured(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, policyFileName), []byte(`{"permission":{},"workspaceRoots":[],"allowFreeModels":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	pol, err := loadMachinePolicy(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mc := &machine{back: offerBack{models: []backend.Model{{ID: "opencode/free", ProviderID: "opencode"}}}, pol: pol}
+	if !mc.modelAllowed(context.Background(), "", "opencode/free") || !buildHelloBase(pol).Policy.AllowFreeModels {
+		t.Error("an earlier choice is no longer honoured")
+	}
+	if !pinProviderAllowed("opencode/free", pol) {
+		t.Error("an opencode pin is flagged")
 	}
 }

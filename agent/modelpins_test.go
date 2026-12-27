@@ -144,5 +144,9 @@ func TestPinProviderAllowed(t *testing.T) {
 		if got := pinProviderAllowed(tc.model, policy.Policy{AllowFreeModels: tc.free}); got != tc.want {
 			t.Errorf("pinProviderAllowed(%q, free=%v) = %v, want %v", tc.model, tc.free, got, tc.want)
 		}
+		// Own providers kept allows every one of them, opencode's free models included.
+		if !pinProviderAllowed(tc.model, policy.Policy{AllowEngineProviders: boolPtr(true)}) {
+			t.Errorf("pinProviderAllowed(%q) with own providers = false", tc.model)
+		}
 	}
 }

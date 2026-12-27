@@ -38,7 +38,6 @@ export interface EnrollPolicyChoices {
 	allowCommandShell: boolean;
 	allowBackgroundSubagents: boolean;
 	noAgentTools: boolean;
-	allowFreeModels: boolean;
 	allowOpencodeProvider: boolean;
 	/** `--no-vibe-search`: only meaningful, and only emitted, for Vibe with its own providers. */
 	noVibeSearch: boolean;
@@ -71,7 +70,6 @@ export function defaultPolicyChoices(): EnrollPolicyChoices {
 		allowCommandShell: true,
 		allowBackgroundSubagents: true,
 		noAgentTools: false,
-		allowFreeModels: false,
 		allowOpencodeProvider: false,
 		noVibeSearch: false,
 		workspaceRoots: [],
@@ -91,7 +89,6 @@ export const FLAG_CONTROLS: Readonly<Record<string, string>> = {
 	"no-command-shell": "enroll-allow-command-shell",
 	"no-background-subagents": "enroll-allow-background-subagents",
 	"no-agent-tools": "enroll-no-agent-tools",
-	"allow-free-models": "enroll-allow-free-models",
 	"allow-opencode-provider": "enroll-allow-opencode-provider",
 	"no-vibe-search": "enroll-no-vibe-search",
 	"workspace-root": "enroll-workspace-roots",
@@ -124,6 +121,11 @@ export function maxTerminalsProblem(value: number): string | null {
 	return Number.isInteger(value) && value >= 1 ? null : m["code.enroll.whole_number"]();
 }
 
+/** Whether `--allow-opencode-provider` applies: goose has no providers of its own. */
+export function keepsOwnProviders(choices: EnrollPolicyChoices): boolean {
+	return choices.engine !== "goose" && choices.allowOpencodeProvider;
+}
+
 /** Whether `--no-vibe-search` applies: Vibe's search exists only with its own providers. */
 export function vibeSearchDisabled(choices: EnrollPolicyChoices): boolean {
 	return choices.engine === "vibe" && choices.allowOpencodeProvider && choices.noVibeSearch;
@@ -150,8 +152,7 @@ export function policyFlagArgs(choices: EnrollPolicyChoices): string[] {
 	if (!choices.allowCommandShell) args.push("--no-command-shell");
 	if (!choices.allowBackgroundSubagents) args.push("--no-background-subagents");
 	if (choices.noAgentTools) args.push("--no-agent-tools");
-	if (choices.allowFreeModels) args.push("--allow-free-models");
-	if (choices.allowOpencodeProvider) args.push("--allow-opencode-provider");
+	if (keepsOwnProviders(choices)) args.push("--allow-opencode-provider");
 	if (vibeSearchDisabled(choices)) args.push("--no-vibe-search");
 	for (const root of listed(choices.workspaceRoots)) {
 		args.push("--workspace-root", quoteShellArg(root));
@@ -174,8 +175,7 @@ export function advancedChangedCount(choices: EnrollPolicyChoices): number {
 		!choices.allowCommandShell,
 		!choices.allowBackgroundSubagents,
 		choices.noAgentTools,
-		choices.allowFreeModels,
-		choices.allowOpencodeProvider,
+		keepsOwnProviders(choices),
 		vibeSearchDisabled(choices),
 		listed(choices.workspaceRoots).length > 0,
 		choices.noFiles,
@@ -193,7 +193,7 @@ export function advancedChangedCount(choices: EnrollPolicyChoices): number {
  * allowlist is left out. */
 export interface PromisedPolicy {
 	workspaceRoots: string[];
-	allowFreeModels: boolean;
+	allowFreeModels: false;
 	files: "read" | "off";
 	fileWrite: "allowed" | "denied";
 	fileDeny: string[];
@@ -216,7 +216,8 @@ export function promisedPolicy(choices: EnrollPolicyChoices): PromisedPolicy {
 			: DEFAULT_MAX_TERMINALS;
 	return {
 		workspaceRoots: listed(choices.workspaceRoots),
-		allowFreeModels: choices.allowFreeModels,
+		// Never set by an enroll any more; only an older pairing has it.
+		allowFreeModels: false,
 		files: choices.noFiles ? "off" : "read",
 		// The file editor is on by default (ADR 0107): off with files off or unticked.
 		fileWrite: allowed(!choices.noFiles && choices.allowFileWrite),

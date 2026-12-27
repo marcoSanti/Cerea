@@ -18,8 +18,9 @@
  * two key/action flags that is the empty list, and what enroll then does
  * (the default ceiling, `bash=ask` and `session_spawn=ask`) is the ceiling
  * table's business (`codeEnrollPolicy.ts`, `DEFAULT_CEILING`). The retired
- * `--allow-auto-accept` is registered by enroll (it warns that it does
- * nothing) and listed by the agent's file as `retired`; it is not here.
+ * `--allow-auto-accept` and `--allow-free-models` are registered by enroll
+ * (they say that they do nothing) and listed by the agent's file as `retired`;
+ * they are not here.
  */
 export type EnrollFlagKind = "bool" | "int" | "string" | "list" | "keyAction";
 
@@ -55,7 +56,6 @@ export const ENROLL_FLAGS: readonly EnrollFlag[] = [
 	{ flag: "allow-command-shell", kind: "bool", default: true, exposed: false },
 	{ flag: "allow-terminal", kind: "bool", default: true, exposed: false },
 	// Machine policy: one control each in the dialog.
-	{ flag: "allow-free-models", kind: "bool", default: false, exposed: true },
 	{ flag: "allow-opencode-provider", kind: "bool", default: false, exposed: true },
 	{ flag: "allow-project-config", kind: "bool", default: false, exposed: true },
 	{ flag: "default-group", kind: "bool", default: false, exposed: true },

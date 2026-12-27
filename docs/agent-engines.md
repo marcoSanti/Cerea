@@ -45,8 +45,7 @@ testing), set `GALOPIN_GOOSE_BIN` or `GALOPIN_VIBE_BIN`; `run` warns each time.
 galopin writes its own `opencode.json` for the gateway, so your
 `~/.config/opencode` is left alone, though your global config still applies. Only
 your gateway's models are offered. `--allow-opencode-provider` keeps opencode's own
-providers and offers their models too; `--allow-free-models` alone adds only
-opencode's free models.
+providers and offers their models too, including opencode's free models.
 
 Every agent and tool follows the session's [permission step](agent-permissions.md),
 including custom agents and tools added by plugins. If galopin cannot confirm
