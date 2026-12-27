@@ -239,7 +239,7 @@ galopin policy set --no-terminal
 `policy set` only tightens: `--no-files`, `--no-file-write`, `--no-terminal`,
 `--max-terminals N`, `--no-command-shell`, `--no-agent-tools`,
 `--no-project-config`, `--no-background-subagents`, `--no-remote-upgrade`,
-`--file-deny GLOB`, `--deny CLASS` and `--no-safe-dir PATH`. One more,
+`--no-vibe-search`, `--file-deny GLOB`, `--deny CLASS` and `--no-safe-dir PATH`. One more,
 `--no-relayed-coordination`, stops your other computers from using this one's
 sessions. It can also lift a deny (`--no-deny`) and re-allow saving
 (`--allow-file-write`). A new deny or a removed safe folder applies within
@@ -248,13 +248,17 @@ seconds; restart `galopin run` for the rest, `--no-deny` included.
 Enrolling again keeps the policy and changes only what you name, so leaving out
 `--no-terminal` does not turn terminals back on. To loosen, enroll again with
 `--allow-terminal`, `--allow-command-shell`, `--allow-background-subagents`,
-`--allow-remote-upgrade`, `--max-terminals N` or `--safe-dir PATH`. Anything else
+`--allow-remote-upgrade`, `--no-vibe-search=false`, `--max-terminals N` or `--safe-dir PATH`. Anything else
 (such as `--no-files` or `--no-agent-tools`) goes back only with `galopin reset`,
 which puts the whole policy back to the defaults (it asks first, and a running
 agent needs a restart).
 
+One flag is read each time: repeat `--allow-opencode-provider` to keep the engine's own
+providers and models, or they are turned off.
+
 Enrolling again also keeps your sign-in settings, group and engine, but the computer
-gets a new identity: confirm it again in the panel. Stop the running galopin
+gets a new identity, except when you add coding agents to a connectors-only one:
+confirm it again in the panel either way. Stop the running galopin
 first. For new models, do not enroll again: run `galopin models refresh`.
 
 ## Keeping it running

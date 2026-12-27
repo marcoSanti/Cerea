@@ -36,6 +36,8 @@ not appear in anything the chat read or was given: your messages and files, inst
 knowledge, searches, pages, connector results and earlier replies. The assistant may have made it up
 or remembered it wrongly. Check the link before you rely on it.
 
+![A reply with two links, one of them marked.](assets/screenshots/chat-unseen-link.webp){ loading=lazy }
+
 A link without the mark is not verified. It only means that the address appeared somewhere in the
 chat, not that the page exists or says what the reply says. Where Cerea cannot tell, it does not mark:
 for example when the assistant was shown a picture, such as one you attached or a page of a scanned

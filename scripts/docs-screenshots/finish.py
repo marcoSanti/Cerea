@@ -46,6 +46,11 @@ PLAIN = {
     "browser-approval": "screenshots/browser-approval.webp",
     "connectors-browser": "screenshots/connectors-browser.webp",
     "agent-shown-file": "screenshots/agent-shown-file.webp",
+    "computers-page": "screenshots/computers-page.webp",
+    "chat-follow-session": "screenshots/chat-follow-session.webp",
+    "chat-rail": "screenshots/chat-rail.webp",
+    "chat-waiting-message": "screenshots/chat-waiting-message.webp",
+    "chat-unseen-link": "screenshots/chat-unseen-link.webp",
     # office.spec.ts: documents, decks, tables and the Office editor (docs and the landing page)
     "office-document-light": "screenshots/office-document-light.webp",
     "office-document-dark": "screenshots/office-document-dark.webp",
