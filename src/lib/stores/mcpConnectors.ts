@@ -11,7 +11,7 @@ import { m } from "#lib/paraglide/messages.js";
  */
 
 import { writable, derived, get } from "svelte/store";
-import { apiV3 } from "#lib/utils/apiV3.ts";
+import { apiV3, ApiV3Error } from "#lib/utils/apiV3.ts";
 import { errorSentence } from "#lib/utils/apiV3Sentence.ts";
 import { browser } from "$app/env";
 import { createConnector, listConnectors, type NewConnector } from "#lib/utils/connectorsApi.ts";
@@ -42,7 +42,10 @@ export async function refreshConnectors(): Promise<void> {
 	} catch (error) {
 		if (generation !== refreshGeneration) return;
 		console.error("Failed to load MCP connectors:", error);
-		connectors.set([]);
+		// Keep what is there, as `refreshMcpServers` does: this is polled, and one failed refresh
+		// must not empty the list, or close the connector somebody is editing. Signed out, there
+		// is nothing of theirs to show.
+		if (error instanceof ApiV3Error && error.status === 401) connectors.set([]);
 		connectorsFailed.set(true);
 	} finally {
 		if (generation === refreshGeneration) connectorsLoaded.set(true);

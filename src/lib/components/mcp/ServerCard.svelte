@@ -131,15 +131,12 @@
 	description={screen ? server.url : hostOf(server.url)}
 	problem={server.status === "error" ? { label: statusInfo.label, tone: "bad" } : null}
 	facts={[!!server.tools?.length && m["mcp.card.tools_count"]({ count: server.tools.length })]}
+	error={switchError}
 	toggleLabel={m["mcp.card.toggle_label"]()}
 	toggle={locked ? undefined : enableSwitch}
 	fixedLabel={locked ? m["mcp.card.locked"]() : undefined}
 	toggleTitle={locked ? m["mcp.card.locked_title"]() : undefined}
 >
-	{#if switchError}
-		<p class="mb-2 text-xs text-danger">{switchError}</p>
-	{/if}
-
 	<!-- Error Message -->
 	{#if server.errorMessage}
 		<div class="mb-2 flex items-center gap-2">

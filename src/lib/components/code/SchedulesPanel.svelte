@@ -364,12 +364,10 @@
 		<div class="p-6"><div class={s.ERROR}>{m["code.schedules.no_such"]()}</div></div>
 	{/if}
 {:else if scheduleId}
-	{#key ran}
-		<ScheduleHistory {scheduleId} onback={toList}>
-			{#if failure}<div class="{s.ERROR} mb-4" role="alert">{failure}</div>{/if}
-			{#if edited}{@render details(edited)}{/if}
-		</ScheduleHistory>
-	{/key}
+	<ScheduleHistory {scheduleId} {ran} onback={toList}>
+		{#if failure}<div class="{s.ERROR} mb-4" role="alert">{failure}</div>{/if}
+		{#if edited}{@render details(edited)}{/if}
+	</ScheduleHistory>
 {:else}
 	<div class="pointer-events-auto scrollbar-custom min-h-0 flex-1 overflow-y-auto p-3 sm:p-6">
 		<div class={s.EMBEDDED} data-testid="schedules-list">

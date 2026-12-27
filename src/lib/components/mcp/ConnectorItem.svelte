@@ -25,6 +25,8 @@
 		facts?: RowFacts;
 		/** What stops it from working, before the facts. */
 		problem?: RowProblem | null;
+		/** Why its switch was refused. */
+		error?: string | null;
 		/** The status pills of the screen. */
 		pills?: Snippet;
 		/** The switch, with its own `name`. Absent: no switch. */
@@ -47,6 +49,7 @@
 		description,
 		facts = [],
 		problem,
+		error,
 		pills,
 		toggle,
 		toggleLabel,
@@ -80,6 +83,7 @@
 				{#if toggle}{@render toggle()}{:else}{@render locked()}{/if}
 			</div>
 		{/if}
+		{#if error}<p class="text-xs text-danger" role="alert">{error}</p>{/if}
 		{#if pills}<div class="flex flex-wrap items-center gap-2">{@render pills()}</div>{/if}
 		<div>{@render children?.()}</div>
 	</div>
@@ -89,6 +93,7 @@
 		detail={description}
 		{facts}
 		{problem}
+		{error}
 		logoUrl={iconSrc}
 		icon={LucidePlug}
 		{testid}

@@ -79,7 +79,7 @@
 		void opened;
 		untrack(() => {
 			cancelEdit();
-			credentialsFor = null;
+			closeDetails();
 			keyFor = null;
 			keyValue = "";
 			failure = null;
@@ -88,10 +88,9 @@
 	});
 	$effect(() => {
 		openConnector.dirty =
-			(editing !== null &&
-				(editName !== editing.name || editUrl !== editing.url || editToken !== "")) ||
+			(editing !== null && editText() !== editStart) ||
 			keyValue !== "" ||
-			(credentialsFor !== null && (rowClientId !== "" || rowClientSecret !== ""));
+			(credentialsFor !== null && `${rowClientId}${rowClientSecret}${rowScopes}` !== "");
 	});
 
 	// Two sections, because the two kinds of connector are not the same thing
@@ -305,6 +304,27 @@
 		}
 	}
 
+	/** The app details typed for one connector are never offered to the next. */
+	function closeDetails() {
+		credentialsFor = null;
+		rowClientId = "";
+		rowClientSecret = "";
+		rowScopes = "";
+	}
+
+	/** Everything the edit form holds, to tell whether something was typed. */
+	const editText = () =>
+		JSON.stringify([
+			editName,
+			editUrl,
+			editToken,
+			editTokenHeader,
+			editScopes,
+			editAppsAllowed,
+			clearEditToken,
+		]);
+	let editStart = "";
+
 	function beginEdit(connector: McpConnectorView) {
 		editing = connector;
 		editName = connector.name;
@@ -314,6 +334,7 @@
 		editScopes = (connector.scopes ?? []).join("\n");
 		editAppsAllowed = connector.appsAllowed !== false;
 		clearEditToken = false;
+		editStart = editText();
 		failure = null;
 		nameError = null;
 	}

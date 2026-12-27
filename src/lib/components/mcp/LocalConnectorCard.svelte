@@ -78,6 +78,7 @@
 	toggleTitle={connector.connected
 		? m["mcp.connectors.on_for_new"]()
 		: m["mcp.connectors.unavailable_title"]()}
+	error={failure}
 	testid="local-connector"
 >
 	{#snippet toggle()}
@@ -88,11 +89,6 @@
 			bind:checked={() => connector.enabled && connector.connected, (on) => setOn(on)}
 		/>
 	{/snippet}
-
-	<!-- An offline computer says so once, in its own header: not once per connector. -->
-	{#if failure}
-		<p class="mb-2 text-xs text-danger" role="alert">{failure}</p>
-	{/if}
 
 	{#if local.state === "needs-login" && local.transport === "http"}
 		<p class="mb-2 rounded-sm bg-sunken px-2 py-1 text-xs wrap-break-word text-ink-muted">
@@ -122,5 +118,8 @@
 		</div>
 	{/if}
 
-	<div class="mt-4"><ConnectorDetails {connector} /></div>
+	<p class="mt-4 mb-2 text-sm text-ink-muted">
+		{m["mcp.detail.on_machine"]({ machine: local.machineName })}
+	</p>
+	<div><ConnectorDetails {connector} /></div>
 </ConnectorItem>

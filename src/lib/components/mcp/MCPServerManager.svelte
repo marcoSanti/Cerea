@@ -5,7 +5,7 @@
 	import { allMcpServers, refreshMcpServers, healthCheckServer } from "#lib/stores/mcpServers.ts";
 	import LucideRefreshCw from "~icons/lucide/refresh-cw";
 	import * as s from "#lib/components/overlay/styles.ts";
-	import { onDestroy } from "svelte";
+	import { onDestroy, untrack } from "svelte";
 	import { offerItem } from "#lib/settings/topicItem.svelte.ts";
 	import { openConnector } from "#lib/settings/openConnector.svelte.ts";
 
@@ -23,6 +23,10 @@
 				}
 			: null
 	);
+	// One that is gone stays closed, also if a later list has it again.
+	$effect(() => {
+		if (!openConnector.current) untrack(openConnector.close);
+	});
 	onDestroy(openConnector.close);
 
 	async function handleRefresh() {

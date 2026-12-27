@@ -277,27 +277,45 @@
 		openId = null;
 		cancelEdit();
 		detailsFor = null;
+		rowClientId = "";
+		rowClientSecret = "";
+		rowScopes = "";
+		testKeys = {};
 		failure = null;
 	}
+	function openItem(id: string) {
+		failure = null;
+		openId = id;
+	}
+	/** Everything the edit form holds, to tell whether something was typed. */
+	const editText = () =>
+		JSON.stringify([
+			editName,
+			editUrl,
+			editDescription,
+			editToken,
+			editTokenHeader,
+			editKeyHelpText,
+			editKeyHelpUrl,
+			editScopes,
+			clearEditToken,
+		]);
+	let editStart = "";
 	offerItem(() =>
 		opened
 			? {
 					title: opened.name,
 					close: closeItem,
 					dirty:
-						(editing !== null &&
-							(editName !== editing.name ||
-								editUrl !== editing.url ||
-								editDescription !== (editing.description ?? "") ||
-								editToken !== "")) ||
-						(detailsFor !== null && (rowClientId !== "" || rowClientSecret !== "")),
+						(editing !== null && editText() !== editStart) ||
+						(detailsFor !== null && `${rowClientId}${rowClientSecret}${rowScopes}` !== ""),
 				}
 			: null
 	);
 	/** How it is offered, for its row: said only when it is not simply on. */
 	const offered = (mode: string | undefined) =>
 		mode === "off"
-			? { label: m["skills.manager.off"]() }
+			? { label: m["admin.connectors.mode.off"]() }
 			: mode === "locked"
 				? { label: m["mcp.card.locked"]() }
 				: null;
@@ -378,6 +396,7 @@
 		editKeyHelpUrl = connector.keyHelpUrl ?? "";
 		editScopes = (connector.scopes ?? []).join("\n");
 		clearEditToken = false;
+		editStart = editText();
 		failure = null;
 		nameError = null;
 	}
@@ -865,7 +884,7 @@
 							state={offered(server.mode)}
 							logoUrl={getMcpServerFaviconUrl(server.url)}
 							testid="env-row"
-							onclick={() => (openId = server.id)}
+							onclick={() => openItem(server.id)}
 						/>
 					{/each}
 				</ul>
@@ -966,7 +985,7 @@
 						state={offered(connector.mode)}
 						logoUrl={getMcpServerFaviconUrl(connector.url)}
 						testid="shared-row"
-						onclick={() => (openId = connector.id)}
+						onclick={() => openItem(connector.id)}
 					/>
 				{/each}
 			</ul>

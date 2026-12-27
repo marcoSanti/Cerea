@@ -31,6 +31,8 @@
 		detail?: string | null;
 		facts?: RowFacts;
 		problem?: RowProblem | null;
+		/** Why the row's own control was refused. */
+		error?: string | null;
 		state?: { label: string; tone?: "bad" | "accent" } | null;
 		logoUrl?: string | null;
 		icon?: Icon;
@@ -48,6 +50,7 @@
 		detail,
 		facts = [],
 		problem,
+		error,
 		state,
 		logoUrl,
 		icon: Glyph,
@@ -92,6 +95,9 @@
 					>{quiet ? ` · ${quiet}` : ""}{:else}{quiet}{/if}
 			</p>
 		{/if}
+		{#if error}
+			<p class="text-xs break-words text-danger" role="alert" data-testid="row-error">{error}</p>
+		{/if}
 	</div>
 	{#if state}
 		<span class="shrink-0 text-sm {state.tone ? TONES[state.tone] : 'text-ink-muted'}"
@@ -99,7 +105,10 @@
 		>
 	{/if}
 	{#if end}
-		<div class="relative z-1 shrink-0">{@render end()}</div>
+		<!-- As large as a finger, so that a near miss does not open the row. -->
+		<div class="relative z-1 -my-2.5 -mr-4 flex min-h-13 shrink-0 items-center py-2.5 pr-4 pl-3">
+			{@render end()}
+		</div>
 	{:else}
 		<LucideChevronRight class="-mr-1 size-4 shrink-0 text-ink-faint" />
 	{/if}

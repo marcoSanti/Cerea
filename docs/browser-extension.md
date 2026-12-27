@@ -39,7 +39,7 @@ appears in Cerea under **Resources**, **Connectors**, by its name, for example *
 There is nothing to approve in Cerea.
 
 It is on from the start: the assistant can use its Cerea tab group in any of your chats. To stop that,
-turn off **Use in my chats** on its card. The assistant knows it as
+turn off its switch. The assistant knows it as
 **Browser · on** followed by its name. If you sign out and sign in again to the same Cerea with the
 same account, it is the same entry, on or off as you left it. After you **Remove** it, signing in again adds
 a new one, switched on. Some identity providers give no way to recognise you at the next sign-in:

@@ -1,7 +1,7 @@
 <!--
 	A connector's facts in full: its state and the detail behind it, the transport, the address, a
 	computer's `allowedTools` when it sets one, and the tool names. On the connector's own screen in
-	Resources, and in the sheet the agents' connectors open.
+	Resources.
 
 	Tools come from where each kind keeps them. A local server is listed through
 	`GET /api/v3/connectors/detail` (the chat's own cached listing, owner checked on the server); a
@@ -10,7 +10,6 @@
 -->
 <script lang="ts">
 	import { m } from "#lib/paraglide/messages.js";
-	import { onMount } from "svelte";
 	import { listLocalServerTools } from "#lib/localConnectorsApi.ts";
 	import type { McpConnectorView } from "#lib/types/McpConnector.ts";
 
@@ -59,26 +58,32 @@
 		| { kind: "loading" }
 		| { kind: "tools"; tools: { name: string; description?: string }[] }
 		| { kind: "error"; reason: string };
-	let listing = $state<Listing>({ kind: "idle" });
+	/** What a computer answered; a remote connector carries its own. */
+	let asked = $state<Listing>({ kind: "idle" });
+	const listing = $derived<Listing>(
+		local ? asked : connector.tools ? { kind: "tools", tools: connector.tools } : { kind: "idle" }
+	);
 
-	onMount(() => {
-		if (!local) {
-			listing = connector.tools ? { kind: "tools", tools: connector.tools } : { kind: "idle" };
+	/** The computer's connector to ask, while it can answer. A string: a refreshed list with the
+	 * same connector does not ask again. */
+	const askable = $derived(local?.state === "ready" && connector.connected ? connector.id : null);
+	$effect(() => {
+		if (askable === null) {
+			asked = { kind: "idle" };
 			return;
 		}
-		if (local.state !== "ready" || !connector.connected) return;
-		listing = { kind: "loading" };
+		asked = { kind: "loading" };
 		let live = true;
-		listLocalServerTools(connector.id).then(
+		listLocalServerTools(askable).then(
 			(answer) => {
 				if (!live) return;
-				listing = answer.error
+				asked = answer.error
 					? { kind: "error", reason: answer.error }
 					: { kind: "tools", tools: answer.tools ?? [] };
 			},
 			(err) => {
 				if (live)
-					listing = { kind: "error", reason: err instanceof Error ? err.message : String(err) };
+					asked = { kind: "error", reason: err instanceof Error ? err.message : String(err) };
 			}
 		);
 		return () => {
@@ -145,6 +150,10 @@
 	{/if}
 {:else}
 	<p class="text-sm text-ink-muted">
-		{local ? m["mcp.detail.tools_when_on"]() : m["mcp.detail.not_checked"]()}
+		{local
+			? m["mcp.detail.tools_when_on"]()
+			: connector.manageable
+				? m["mcp.detail.not_checked"]()
+				: m["mcp.card.tools_not_checked"]()}
 	</p>
 {/if}

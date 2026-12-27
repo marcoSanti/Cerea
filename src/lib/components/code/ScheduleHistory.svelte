@@ -6,7 +6,7 @@
 <script lang="ts">
 	import { visibleInterval } from "#lib/utils/visibleInterval.ts";
 	import { m } from "#lib/paraglide/messages.js";
-	import { onMount, type Snippet } from "svelte";
+	import { onMount, untrack, type Snippet } from "svelte";
 	import { base } from "#lib/utils/base.ts";
 	import LucideClock from "~icons/lucide/clock";
 	import LucideArrowLeft from "~icons/lucide/arrow-left";
@@ -20,9 +20,11 @@
 		onback: () => void;
 		/** The schedule itself, above its runs. */
 		children?: Snippet;
+		/** Goes up when a run was started above: the runs are read again at once. */
+		ran?: number;
 	}
 
-	let { scheduleId, onback, children }: Props = $props();
+	let { scheduleId, onback, children, ran = 0 }: Props = $props();
 
 	let schedule = $state<ScheduleView | null>(null);
 	let runs = $state<ScheduleRunView[]>([]);
@@ -42,8 +44,12 @@
 		}
 	}
 
+	$effect(() => {
+		void ran;
+		untrack(() => void load());
+	});
+
 	onMount(() => {
-		void load();
 		return visibleInterval(() => void load(), 10_000);
 	});
 

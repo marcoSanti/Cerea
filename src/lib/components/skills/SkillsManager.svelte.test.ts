@@ -236,6 +236,27 @@ describe("SkillsManager", () => {
 		await expect.element(page.getByText("You already have a skill with this name.")).toBeVisible();
 	});
 
+	it("opens a skill whose text cannot be loaded, says so, and can still turn it off", async () => {
+		await vi.waitFor(() => expect(page.getByText("my-skill").elements()).not.toHaveLength(0));
+		const real = globalThis.fetch;
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async (url: string, init?: RequestInit) =>
+				(init?.method ?? "GET") === "GET" && url.includes(USER_SKILL.id)
+					? Response.json({ code: "internal", detail: "It broke." }, { status: 500 })
+					: real(url, init)
+			)
+		);
+		await openRow("my-skill");
+		await expect.element(page.getByRole("alert")).toBeInTheDocument();
+		await page.getByRole("switch").click();
+		await vi.waitFor(() =>
+			expect(page.getByRole("switch").element().getAttribute("aria-checked")).toBe("false")
+		);
+		// The error does not follow the user on.
+		expect(page.getByRole("alert").elements()).toHaveLength(0);
+	});
+
 	it("lists a skill's bundled files and shows one's content on View", async () => {
 		(userSkills[0] ?? USER_SKILL).files = ["scripts/helper.py"];
 		fileContents["scripts/helper.py"] = "def run():\n    return 42\n";

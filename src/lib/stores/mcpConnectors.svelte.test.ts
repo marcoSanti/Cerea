@@ -275,6 +275,18 @@ describe("refreshConnectors", () => {
 		expect(get(connectors)).toEqual(views);
 	});
 
+	it("keeps the list it had when a refresh fails", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => Response.json({}, { status: 502 }))
+		);
+		const kept = [{ id: "kept" } as McpConnectorView];
+		connectors.set(kept);
+		await refreshConnectors();
+		expect(get(connectors)).toEqual(kept);
+		expect(get(connectorsFailed)).toBe(true);
+	});
+
 	it("is a failed, empty list for a signed-out visitor", async () => {
 		connectors.set([view("a")]);
 		stub(() => Response.json({ code: "unauthenticated", detail: "x" }, { status: 401 }));

@@ -202,6 +202,7 @@
 	}
 
 	async function toggle(skill: UserSkill, deployment = false) {
+		failure = null;
 		try {
 			const updated = await skillsApi.update(skill.id, { enabled: !skill.enabled });
 			if (deployment) {
@@ -267,26 +268,42 @@
 	}
 
 	async function openDetail(id: string) {
+		failure = null;
 		detailLoading = true;
 		detailReadOnly = false;
 		openFilePath = null;
 		fileError = null;
+		// The row already says enough to open its screen: a text that cannot be loaded does not
+		// keep anybody from turning the skill off or deleting it.
+		const listed = (admin ? adminSkills : userSkills).find((skill) => skill.id === id);
+		if (listed) {
+			detailId = id;
+			detailName = listed.name;
+			detailDescription = listed.description;
+			detailFiles = listed.files;
+			detailContent = "";
+			view = "detail";
+		}
 		try {
 			const loaded = await skillsApi.get(id);
+			if (listed && (view !== "detail" || detailId !== id)) return;
 			detailName = loaded.name;
 			detailDescription = loaded.description;
 			detailContent = loaded.content;
 			detailFiles = loaded.files;
 			detailId = loaded.id;
 			view = "detail";
-		} catch {
-			view = "list";
+		} catch (err) {
+			if (listed && (view !== "detail" || detailId !== id)) return;
+			failure = err instanceof Error ? err.message : m["skills.manager.skill_load_failed"]();
+			if (!listed) view = "list";
 		} finally {
 			detailLoading = false;
 		}
 	}
 
 	async function openAdmin(id: string) {
+		failure = null;
 		detailLoading = true;
 		detailReadOnly = true;
 		openFilePath = null;
@@ -387,6 +404,7 @@
 	);
 
 	function back() {
+		failure = null;
 		editing = null;
 		editingDeployment = false;
 		deleteArmed = null;
@@ -684,8 +702,8 @@
 					</button>
 				</div>
 			{/if}
-			<pre
-				class="scrollbar-custom max-h-[32rem] overflow-auto rounded-lg border border-line bg-sunken p-4 font-mono text-xs whitespace-pre-wrap text-ink">{detailContent}</pre>
+			{#if detailContent}<pre
+					class="scrollbar-custom max-h-[32rem] overflow-auto rounded-lg border border-line bg-sunken p-4 font-mono text-xs whitespace-pre-wrap text-ink">{detailContent}</pre>{/if}
 
 			{#if detailFiles.length > 0}
 				<div class="mt-4">

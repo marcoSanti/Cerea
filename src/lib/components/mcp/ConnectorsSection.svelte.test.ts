@@ -628,6 +628,74 @@ describe("ConnectorsSection: switching connectors on and off (ADR 0104)", () => 
 	});
 });
 
+describe("ConnectorsSection: a connector's own screen follows what happens to it", () => {
+	beforeEach(() => {
+		vi.unstubAllGlobals();
+		connectors.set([]);
+		allMcpServers.set([]);
+	});
+	afterEach(() => vi.unstubAllGlobals());
+
+	const field = (root: HTMLElement, selector: string) =>
+		vi.waitFor(() => {
+			const found = root.querySelector<HTMLInputElement>(selector);
+			expect(found).not.toBeNull();
+			return found as HTMLInputElement;
+		});
+	const type = (input: HTMLInputElement, value: string) => {
+		input.value = value;
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+	};
+
+	it("says in the row of a .env server that its switch was refused", async () => {
+		allMcpServers.set([
+			{ id: "base-osm", key: "base:osm", name: "osm", url: "https://osm.test/mcp", type: "base" },
+		]);
+		stubApi([], [], 409);
+		const screen = await mount();
+		await screen.getByRole("switch", { name: "osm" }).click();
+		await expect
+			.element(screen.getByTestId("row-error"))
+			.toMatchTextContent("Your administrator keeps this on.");
+	});
+
+	it("lists the tools a Check finds while it is open", async () => {
+		stubApi([MINE()]);
+		const screen = await mount();
+		await openRow("Mine");
+		await expect.element(screen.getByText("Use Check to see its tools.")).toBeInTheDocument();
+		connectors.update((all) => all.map((c) => ({ ...c, tools: [{ name: "lookup" }] })));
+		await expect.element(screen.getByText("lookup", { exact: true })).toBeInTheDocument();
+	});
+
+	it("does not offer one connector's discarded app details to another", async () => {
+		const plain = (id: string) => connector({ id, name: id, auth: "oauth", connected: false });
+		stubApi([plain("one"), plain("two")]);
+		const screen = await mount();
+		await openRow("one");
+		await screen.getByRole("button", { name: "Add app details" }).click();
+		type(await field(screen.baseElement, 'form input[placeholder="Client ID"]'), "mine");
+		await vi.waitFor(() => expect(openConnector.dirty).toBe(true));
+		openConnector.close();
+		await openRow("two");
+		await screen.getByRole("button", { name: "Add app details" }).click();
+		const next = await field(screen.baseElement, 'form input[placeholder="Client ID"]');
+		expect(next.value).toBe("");
+		expect(openConnector.dirty).toBe(false);
+	});
+
+	it("counts any typed text as unsaved, the scopes too", async () => {
+		stubApi([connector({ id: "o", name: "Oauth", auth: "oauth", scopes: ["a"] })]);
+		const screen = await mount();
+		await openRow("Oauth");
+		await screen.getByRole("button", { name: "Edit" }).click();
+		const scopes = await field(screen.baseElement, "form textarea");
+		expect(openConnector.dirty).toBe(false);
+		type(scopes, "a b");
+		await vi.waitFor(() => expect(openConnector.dirty).toBe(true));
+	});
+});
+
 describe("ConnectorsSection: what a failed sign-in callback says", () => {
 	beforeEach(() => {
 		vi.unstubAllGlobals();
