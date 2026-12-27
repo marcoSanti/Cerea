@@ -14,6 +14,7 @@
 	import { onMount } from "svelte";
 	import { base } from "#lib/utils/base.ts";
 	import Switch from "#lib/components/Switch.svelte";
+	import { saveNote } from "#lib/settings/saveNote.svelte.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import Rich from "#lib/i18n/Rich.svelte";
 	import { formatDateTime } from "#lib/i18n/format.ts";
@@ -160,15 +161,19 @@
 		if (!view) return;
 		const before = view.events[event];
 		view.events[event] = on;
+		notice = null;
+		// No answer at all is a change that was not saved, like a refusal.
 		const response = await fetch(`${base}/api/v2/push`, {
 			method: "PATCH",
 			headers: { "Content-Type": "application/json" },
 			body: JSON.stringify({ events: { [event]: on } }),
-		});
-		if (!response.ok) {
-			view.events[event] = before;
-			notice = { kind: "error", text: m["settings.notifications.notice.save_failed"]() };
+		}).catch(() => null);
+		if (response?.ok) {
+			saveNote.show();
+			return;
 		}
+		view.events[event] = before;
+		notice = { kind: "error", text: m["settings.notifications.notice.save_failed"]() };
 	}
 
 	const sendTest = () =>

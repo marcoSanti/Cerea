@@ -7,6 +7,7 @@
 <script lang="ts">
 	import { onMount } from "svelte";
 	import { base } from "#lib/utils/base.ts";
+	import { saveNote } from "#lib/settings/saveNote.svelte.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import DocumentReaderPicker from "#lib/components/knowledge/DocumentReaderPicker.svelte";
 
@@ -60,6 +61,7 @@
 				value = previous;
 			} else {
 				saved = choice;
+				saveNote.show();
 			}
 		} catch {
 			failure = m["settings.application.reader.failed"]();

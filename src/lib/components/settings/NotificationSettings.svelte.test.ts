@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
+import { saveNote } from "#lib/settings/saveNote.svelte.ts";
 import NotificationSettings from "./NotificationSettings.svelte";
 
 vi.mock("$env/dynamic/public", () => ({
@@ -71,6 +72,7 @@ const device = (over: Partial<Device> = {}): Device => ({
 });
 
 beforeEach(() => {
+	saveNote.clear();
 	calls.length = 0;
 	client.support = { ok: true };
 	client.subscription = null;
@@ -160,6 +162,21 @@ describe("NotificationSettings", () => {
 		await expect
 			.poll(() => calls.find((c) => c.method === "PATCH"))
 			.toMatchObject({ body: { events: { chatTurn: true } } });
+		await expect.poll(() => saveNote.visible).toBe(true);
+	});
+
+	it.each([
+		["refuses", () => Promise.resolve(Response.json({}, { status: 500 }))],
+		["cannot be reached", () => Promise.reject(new TypeError("Failed to fetch"))],
+	])("puts a toggle back and says so when the server %s", async (_, answer) => {
+		stubFetch();
+		const { container } = await renderWithApp(NotificationSettings);
+		await expect.poll(() => switches(container).length).toBe(5);
+		vi.stubGlobal("fetch", vi.fn(answer));
+		must(switches(container)[4]).click();
+		await expect.poll(() => container.textContent).toContain("Could not save that.");
+		expect(must(switches(container)[4]).getAttribute("aria-checked")).toBe("false");
+		expect(saveNote.visible).toBe(false);
 	});
 
 	it("lists devices, marks this one, and removes one", async () => {

@@ -6,6 +6,7 @@
  * one administrator's request to another's.
  */
 import { base } from "#lib/utils/base.ts";
+import { thrownSentence } from "#lib/utils/apiV3Sentence.ts";
 import { m } from "#lib/paraglide/messages.js";
 import { RemoteSetting } from "#lib/settings/remoteSetting.svelte.ts";
 import type { KnowledgeChange, KnowledgeSetting } from "#lib/settings/adminKnowledge.ts";
@@ -140,11 +141,10 @@ function at<T extends object, P extends object = Partial<T>>(path: string, metho
 }
 
 const sentence = (err: unknown, during: "read" | "save") =>
-	err instanceof Error && err.message
-		? err.message
-		: during === "read"
-			? m["admin.common.read_failed"]()
-			: m["admin.common.save_failed"]();
+	thrownSentence(
+		err,
+		during === "read" ? m["admin.common.read_failed"]() : m["admin.common.save_failed"]()
+	);
 
 const json = (method: string, body: unknown): RequestInit => ({
 	method,

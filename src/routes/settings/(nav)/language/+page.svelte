@@ -27,20 +27,23 @@
 	// Whether the person has chosen a language (the saved setting), or follows the browser's.
 	const languageChoice = $derived(parseLocale($settings.locale, pseudoAllowed) ?? "auto");
 
+	/** Whether the server kept it. When it did not, the title says so: a reload would hide that. */
+	const keep = (locale: string) => settings.instantSet({ locale }).catch(() => false);
+
 	async function chooseLanguage(value: string) {
 		if (value === "auto") {
 			if (languageChoice === "auto") return;
+			if (!(await keep("auto"))) return;
 			forgetLocaleCookie();
-			await settings.instantSet({ locale: "auto" });
 			window.location.reload();
 			return;
 		}
 		const next = parseLocale(value, pseudoAllowed);
 		if (!next || next === languageChoice) return;
-		rememberLocaleCookie(next);
 		// Saved before the reload: the server reads the saved choice first, so a
 		// reload that outran the save would come back in the old language.
-		await settings.instantSet({ locale: next });
+		if (!(await keep(next))) return;
+		rememberLocaleCookie(next);
 		window.location.reload();
 	}
 </script>

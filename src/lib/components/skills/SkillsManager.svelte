@@ -24,6 +24,8 @@
 	import SkeletonCard from "#lib/components/skeleton/SkeletonCard.svelte";
 	import { onMount, untrack } from "svelte";
 	import { deploymentSkills, ownSkills, type SkillRow } from "./skillsApi.ts";
+	import { thrownSentence } from "#lib/utils/apiV3Sentence.ts";
+	import { saveNote } from "#lib/settings/saveNote.svelte.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import Rich from "#lib/i18n/Rich.svelte";
 	import LucidePlus from "~icons/lucide/plus";
@@ -125,7 +127,7 @@
 			userSkills = listed.user;
 			adminSkills = listed.deployment;
 		} catch (err) {
-			failure = err instanceof Error ? err.message : m["skills.manager.load_failed"]();
+			failure = thrownSentence(err, m["skills.manager.load_failed"]());
 		} finally {
 			loading = false;
 		}
@@ -161,7 +163,7 @@
 			}
 			view = "list";
 		} catch (err) {
-			formError = err instanceof Error ? err.message : m["skills.manager.create_failed"]();
+			formError = thrownSentence(err, m["skills.manager.create_failed"]());
 		} finally {
 			formBusy = false;
 		}
@@ -176,7 +178,7 @@
 			formContent = openedContent = (await skillsApi.get(skill.id)).content;
 			view = "edit";
 		} catch (err) {
-			failure = err instanceof Error ? err.message : m["skills.manager.skill_load_failed"]();
+			failure = thrownSentence(err, m["skills.manager.skill_load_failed"]());
 		}
 	}
 
@@ -195,7 +197,7 @@
 			editingDeployment = false;
 			view = "list";
 		} catch (err) {
-			formError = err instanceof Error ? err.message : m["skills.manager.save_failed"]();
+			formError = thrownSentence(err, m["skills.manager.save_failed"]());
 		} finally {
 			formBusy = false;
 		}
@@ -210,8 +212,9 @@
 			} else {
 				userSkills = userSkills.map((entry) => (entry.id === skill.id ? updated : entry));
 			}
+			saveNote.show();
 		} catch (err) {
-			failure = err instanceof Error ? err.message : m["skills.manager.change_failed"]();
+			failure = thrownSentence(err, m["skills.manager.change_failed"]());
 		}
 	}
 
@@ -224,7 +227,7 @@
 			adminSkills = adminSkills.map((entry) => (entry.id === skill.id ? restored : entry));
 			if (detailId === skill.id) await openDetail(skill.id);
 		} catch (err) {
-			failure = err instanceof Error ? err.message : m["skills.manager.restore_failed"]();
+			failure = thrownSentence(err, m["skills.manager.restore_failed"]());
 		}
 	}
 
@@ -245,7 +248,7 @@
 					view = "list";
 				}
 			} catch (err) {
-				failure = err instanceof Error ? err.message : m["skills.manager.delete_failed"]();
+				failure = thrownSentence(err, m["skills.manager.delete_failed"]());
 			}
 			return;
 		}
@@ -263,7 +266,7 @@
 				view = "list";
 			}
 		} catch (err) {
-			failure = err instanceof Error ? err.message : m["skills.manager.delete_failed"]();
+			failure = thrownSentence(err, m["skills.manager.delete_failed"]());
 		}
 	}
 
@@ -295,7 +298,7 @@
 			view = "detail";
 		} catch (err) {
 			if (listed && (view !== "detail" || detailId !== id)) return;
-			failure = err instanceof Error ? err.message : m["skills.manager.skill_load_failed"]();
+			failure = thrownSentence(err, m["skills.manager.skill_load_failed"]());
 			if (!listed) view = "list";
 		} finally {
 			detailLoading = false;
@@ -317,7 +320,7 @@
 			detailId = loaded.id;
 			view = "admin";
 		} catch (err) {
-			failure = err instanceof Error ? err.message : m["skills.manager.skill_load_failed"]();
+			failure = thrownSentence(err, m["skills.manager.skill_load_failed"]());
 		} finally {
 			detailLoading = false;
 		}
@@ -334,7 +337,7 @@
 		try {
 			openFileContent = (await skillsApi.file(detailId, path)).content;
 		} catch (err) {
-			fileError = err instanceof Error ? err.message : m["skills.manager.file_load_failed"]();
+			fileError = thrownSentence(err, m["skills.manager.file_load_failed"]());
 			openFilePath = null;
 		} finally {
 			openFileLoading = false;
@@ -352,7 +355,7 @@
 			if (detailReadOnly) adminSkills = patched;
 			else userSkills = patched;
 		} catch (err) {
-			fileError = err instanceof Error ? err.message : m["skills.manager.file_remove_failed"]();
+			fileError = thrownSentence(err, m["skills.manager.file_remove_failed"]());
 		}
 	}
 
@@ -376,7 +379,7 @@
 			}
 			view = "list";
 		} catch (err) {
-			importError = err instanceof Error ? err.message : m["skills.manager.import_failed"]();
+			importError = thrownSentence(err, m["skills.manager.import_failed"]());
 		} finally {
 			importBusy = false;
 		}

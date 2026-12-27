@@ -8,6 +8,7 @@
 -->
 <script lang="ts">
 	import { onMount } from "svelte";
+	import { thrownSentence } from "#lib/utils/apiV3Sentence.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import {
 		getScheduleGrant,
@@ -41,7 +42,7 @@
 			stoppedNote = disabled;
 			await load();
 		} catch (err) {
-			failure = err instanceof Error ? err.message : m["settings.schedule_access.could_not_stop"]();
+			failure = thrownSentence(err, m["settings.schedule_access.could_not_stop"]());
 		} finally {
 			busy = false;
 		}

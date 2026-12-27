@@ -14,6 +14,7 @@
 	import { apiV3, ApiV3Error } from "#lib/utils/apiV3.ts";
 	import type { reviewLogEntrySchema } from "#lib/api/v3/agentSettings.ts";
 	import type { z } from "zod";
+	import { thrownSentence } from "#lib/utils/apiV3Sentence.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import { formatDateTime } from "#lib/i18n/format.ts";
 	import { FULL_DATE_TIME } from "#lib/i18n/dateOptions.ts";
@@ -120,7 +121,7 @@
 			entries = page.entries;
 			next = page.next;
 		} catch (err) {
-			failure = err instanceof Error ? err.message : m["admin.common.read_failed"]();
+			failure = thrownSentence(err, m["admin.common.read_failed"]());
 		} finally {
 			loading = false;
 		}
@@ -134,7 +135,7 @@
 			entries = [...entries, ...page.entries.filter((e) => !have.has(e.id))];
 			next = page.next;
 		} catch (err) {
-			failure = err instanceof Error ? err.message : m["admin.common.read_failed"]();
+			failure = thrownSentence(err, m["admin.common.read_failed"]());
 		}
 	}
 	onMount(reload);

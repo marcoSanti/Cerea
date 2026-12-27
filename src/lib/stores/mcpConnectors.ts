@@ -1,3 +1,4 @@
+import { saveNote } from "#lib/settings/saveNote.svelte.ts";
 import { m } from "#lib/paraglide/messages.js";
 /**
  * Which connectors this person has, and which are on (ADR 0064, ADR 0104).
@@ -74,6 +75,7 @@ export async function setConnectorEnabled(key: string, enabled: boolean): Promis
 	connectors.update(($c) => $c.map((c) => (c.key === key ? { ...c, enabled } : c)));
 	try {
 		await apiV3("/connectors", { method: "PATCH", body: { id: key, enabled } });
+		saveNote.show();
 	} catch (error) {
 		allMcpServers.set(before.servers);
 		connectors.set(before.connectors);

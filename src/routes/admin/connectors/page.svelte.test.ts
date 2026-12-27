@@ -9,6 +9,7 @@ import { page } from "vitest/browser";
 
 import Page from "./+page.svelte";
 import { openRow } from "#lib/components/__tests__/openRow.ts";
+import { saveNote } from "#lib/settings/saveNote.svelte.ts";
 import { topicItem } from "#lib/settings/topicItem.svelte.ts";
 import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 
@@ -55,6 +56,7 @@ let posts: Array<{ url: string; body: Record<string, unknown> }>;
 let putStatus = 200;
 
 beforeEach(() => {
+	saveNote.clear();
 	puts = [];
 	posts = [];
 	putStatus = 200;
@@ -85,6 +87,8 @@ beforeEach(() => {
 				return Response.json([...ENV, ...more]);
 			}
 			if (url.includes("/api/v2/mcp/connectors")) return Response.json({ data: [NOTION] });
+			if (url.includes("/api/v2/admin/mcp-apps") && !init?.method)
+				return Response.json({ mode: "all", configurable: true });
 			return Response.json({});
 		})
 	);
@@ -208,6 +212,26 @@ describe("admin MCP page", () => {
 				body: { kind: "base", name: "search", alwaysLoaded: true },
 			})
 		);
+	});
+
+	it("says that Apps from connectors was saved, and puts it back when the server is away", async () => {
+		const screen = await renderWithApp(Page, {} as never);
+		await expect.element(page.getByText("Notion", { exact: true })).toBeInTheDocument();
+		const select = page.getByLabelText("Apps from connectors");
+		await expect.element(select).toHaveValue("all");
+		await select.selectOptions("off");
+		await expect.poll(() => saveNote.visible).toBe(true);
+		saveNote.clear();
+
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(() => Promise.reject(new TypeError("Failed to fetch")))
+		);
+		await select.selectOptions("deployment");
+		await expect.poll(() => screen.baseElement.textContent).toContain("Could not change it.");
+		await expect.element(select).toHaveValue("off");
+		expect(screen.baseElement.textContent).not.toContain("Failed to fetch");
+		expect(saveNote.visible).toBe(false);
 	});
 
 	it("puts a mode back and says so when the server refuses it", async () => {

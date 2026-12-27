@@ -17,6 +17,8 @@
 -->
 <script lang="ts">
 	import { visibleInterval } from "#lib/utils/visibleInterval.ts";
+	import { thrownSentence } from "#lib/utils/apiV3Sentence.ts";
+	import { saveNote } from "#lib/settings/saveNote.svelte.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import { formatDate } from "#lib/i18n/format.ts";
 	import { dropCodeDevice, refreshCodeDevices } from "#lib/stores/codeDeviceList.svelte.ts";
@@ -110,7 +112,7 @@
 			toasts?.pushMessage(m["workspace.local.browser.opened"]({ computer: machine.name }));
 		} catch (err) {
 			// i18n: server text (busy, offline)
-			failure = err instanceof Error ? err.message : m["workspace.local.browser.open_failed"]();
+			failure = thrownSentence(err, m["workspace.local.browser.open_failed"]());
 		} finally {
 			openingBrowser = null;
 		}
@@ -125,8 +127,9 @@
 				...x,
 				browserDefault: on && x.id === machine.id ? true : undefined,
 			}));
+			saveNote.show();
 		} catch (err) {
-			failure = err instanceof Error ? err.message : m["workspace.local.browser.default_failed"]();
+			failure = thrownSentence(err, m["workspace.local.browser.default_failed"]());
 			void refresh();
 		}
 	}
@@ -149,8 +152,7 @@
 				failure = null;
 			}
 		} catch (err) {
-			if (mine === epoch)
-				failure = err instanceof Error ? err.message : m["workspace.local.could_not_load"]();
+			if (mine === epoch) failure = thrownSentence(err, m["workspace.local.could_not_load"]());
 		} finally {
 			loading = false;
 		}
@@ -177,7 +179,7 @@
 			if (err instanceof LocalConnectorsApiError && err.code === "reauth_required") {
 				needsFreshSignIn = "approve";
 			} else {
-				failure = err instanceof Error ? err.message : m["workspace.local.could_not_approve"]();
+				failure = thrownSentence(err, m["workspace.local.could_not_approve"]());
 			}
 		} finally {
 			busy = null;
@@ -197,8 +199,7 @@
 			if (err instanceof CodeApiError && err.status === 401) {
 				needsFreshSignIn = "agents";
 			} else {
-				failure =
-					err instanceof Error ? err.message : m["workspace.local.could_not_use_for_agents"]();
+				failure = thrownSentence(err, m["workspace.local.could_not_use_for_agents"]());
 			}
 		} finally {
 			busy = null;
@@ -228,12 +229,12 @@
 			machines = machines.filter((m) => m.id !== machine.id);
 			void refresh();
 		} catch (err) {
-			failure =
-				err instanceof Error
-					? err.message
-					: verb === "reject"
-						? m["workspace.local.could_not_reject"]()
-						: m["workspace.local.could_not_revoke"]();
+			failure = thrownSentence(
+				err,
+				verb === "reject"
+					? m["workspace.local.could_not_reject"]()
+					: m["workspace.local.could_not_revoke"]()
+			);
 		} finally {
 			busy = null;
 		}
