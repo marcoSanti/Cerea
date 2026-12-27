@@ -184,14 +184,16 @@ did, run the removals above. With no environment running, skip the `docker rm` l
 | `SANDBOX_MACHINES_PER_USER`    | Environments per user   | 3       |
 | `SANDBOX_MACHINES_MAX`         | Environments in all     | 20      |
 
-- The chat applies `SANDBOX_MACHINES_PER_USER` too. With the manager on another host, set the same value on
-  both.
+- Set `SANDBOX_MACHINES_PER_USER` where the manager runs. Cerea asks the manager for it, then shows and
+  applies that number. Cerea's own value counts only for a manager older than this, or one that has not
+  answered since Cerea started. `SANDBOX_MACHINES_MAX` also applies when it is the lower one.
 - **The disk limit is soft.** A local Docker volume has no hard size: usage is reported and a start is
   refused above the limit.
 - Budget about the memory limit times the environments running at once.
 - **Idle** means no galopin activity (a prompt, command, terminal or running turn). An open browser tab
   does not count. The volume stays, and **Start** brings it back.
-- `./configure --cloud-per-user N` sets the per-user limit.
+- `./configure --cloud-per-user N` sets the per-user limit. Run it on the sandbox host when that is a
+  separate machine.
 
 ## Secrets and deletion
 
