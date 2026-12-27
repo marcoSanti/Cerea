@@ -285,18 +285,14 @@ func under(dir, path string) bool {
 }
 
 func (p Policy) planPath(workspace, pat string) bool {
-	if permrules.Match(pat, ".opencode/plans/*.md") {
-		return true
-	}
-	if workspace != "" && filepath.IsAbs(pat) && permrules.Match(pat, filepath.Join(workspace, ".opencode", "plans", "*.md")) {
-		return true
-	}
-	for _, d := range p.PlanDirs {
-		if filepath.IsAbs(pat) && under(d, pat) {
+	if workspace == "" {
+		if permrules.Match(pat, ".opencode/plans/*.md") && !strings.Contains(pat, "..") {
 			return true
 		}
+	} else if strings.HasSuffix(pat, ".md") && underReal(filepath.Join(workspace, ".opencode", "plans"), p.patternPath(workspace, pat)) {
+		return true
 	}
-	return false
+	return underAny(p.PlanDirs, pat)
 }
 
 // coveredBy reports whether one of an exception's patterns matches s.
@@ -619,25 +615,15 @@ func allMatch(pats []string, f func(string) bool) bool {
 	return true
 }
 
-func (p Policy) safeDirGlob(pat string) bool {
-	for _, d := range p.SafeDirs {
-		if under(d, pat) {
-			return true
-		}
-	}
-	return false
+func (p Policy) safeDirGlob(pat string) bool { return underAny(p.SafeDirs, pat) }
+
+// underAny reports an absolute path that is, and really leads, inside one of dirs.
+func underAny(dirs []string, pat string) bool {
+	return filepath.IsAbs(pat) && slices.ContainsFunc(dirs, func(d string) bool { return underReal(d, pat) })
 }
 
 func (p Policy) safeOrPlan(pat string) bool {
-	if p.safeDirGlob(pat) {
-		return true
-	}
-	for _, d := range p.PlanDirs {
-		if under(d, pat) {
-			return true
-		}
-	}
-	return false
+	return p.safeDirGlob(pat) || underAny(p.PlanDirs, pat)
 }
 
 // DelegateHook reports whether caller and target are a spawner and the session

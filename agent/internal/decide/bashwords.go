@@ -282,11 +282,11 @@ func (pr Protected) analyze(r Request) *bashAnalysis {
 		for _, c := range pathCandidates(g) {
 			var pats []string
 			if filepath.IsAbs(c) {
-				pats = []string{filepath.Clean(c)}
+				pats = globForms(c)
 			} else {
 				for _, cwd := range cwds {
 					if cwd != "" {
-						pats = append(pats, filepath.Join(cwd, c))
+						pats = append(pats, globForms(joinRaw(cwd, c))...)
 					}
 				}
 			}
@@ -362,6 +362,19 @@ func (pr Protected) workdirOf(r Request) string {
 		}
 	}
 	return pr.rawAbs(d, r.Workspace)
+}
+
+// globForms is an absolute glob as tidied text and, when it holds `..`, with the
+// folders ahead of its first glob character taken to where they really lead.
+func globForms(g string) []string {
+	forms := []string{filepath.Clean(g)}
+	if at := strings.IndexAny(g, `*?[`); at > 0 && strings.Contains(g[:at], "..") {
+		cut := strings.LastIndex(g[:at], "/") + 1
+		if real, ok := resolve(g[:cut]); ok {
+			forms = append(forms, filepath.Join(real, g[cut:]))
+		}
+	}
+	return forms
 }
 
 func (pr Protected) joinCwd(cwd, p string) string {

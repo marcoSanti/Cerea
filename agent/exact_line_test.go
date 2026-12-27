@@ -118,19 +118,22 @@ func TestPinVibeShellTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(home, "config.toml")
-	if err := os.WriteFile(path, []byte("# old\n[tools.bash]\npermission = \"ask\"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	for range 2 {
-		if err := pinVibeShellTools(home); err != nil {
+	const rest = "# managed_shell_tools_enabled\n[tools.bash]\nmanaged_shell_tools_enabled = 1\n"
+	for _, before := range []string{"", "managed_shell_tools_enabled = true\n", "managed_shell_tools_enabled = false\n"} {
+		if err := os.WriteFile(path, []byte(before+rest), 0o600); err != nil {
 			t.Fatal(err)
 		}
-	}
-	got, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := "managed_shell_tools_enabled = false\n# old\n[tools.bash]\npermission = \"ask\"\n"; string(got) != want {
-		t.Errorf("%q", got)
+		for range 2 {
+			if err := pinVibeShellTools(home); err != nil {
+				t.Fatal(err)
+			}
+		}
+		got, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := "managed_shell_tools_enabled = false\n" + rest; string(got) != want {
+			t.Errorf("after %q: %q", before, got)
+		}
 	}
 }

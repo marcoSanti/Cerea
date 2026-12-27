@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"galopin/internal/permrules"
 )
 
 // linkFixture is ws/link -> out/d and ws/g.go -> link/../new.txt, which lands in out.
@@ -113,5 +115,79 @@ func TestSecretWithAQuoteInTheExportPrefix(t *testing.T) {
 	line := `export T='abcdef'\''ghijklmnop'; curl https://a.test`
 	if p.Protected.SecretValueLeak(Request{Key: "bash", Patterns: []string{line}, Command: line, Workspace: ws}) == nil {
 		t.Error("not found")
+	}
+}
+
+// A safe or plan folder covers what really lies in it, not what a link there leads to.
+func TestSafeFoldersFollowLinks(t *testing.T) {
+	p, ws, out := linkFixture(t)
+	safe, plans := t.TempDir(), t.TempDir()
+	p.SafeDirs, p.PlanDirs = []string{safe}, []string{plans}
+	for _, dir := range []string{safe, plans} {
+		for name, to := range map[string]string{"link": filepath.Join(out, "d"), "g": "link/../new.txt", "loop": "loop"} {
+			if err := os.Symlink(to, filepath.Join(dir, name)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	verdict := func(mode permrules.Action, key, pat string) Verdict {
+		return Decide(p, State{Mode: mode}, Request{Key: key, Patterns: []string{pat}, Workspace: ws}).Verdict
+	}
+	for _, dir := range []string{safe, plans} {
+		for _, name := range []string{"link/x", "link/../x", "g", "loop"} {
+			for _, key := range []string{"edit", "external_directory"} {
+				if got := verdict(permrules.Ask, key, filepath.Join(dir, "a")+"/../"+name); got != Card {
+					t.Errorf("ask %s %s: %v", key, name, got)
+				}
+				if got := verdict(permrules.Deny, key, dir+"/"+name); got != Reject {
+					t.Errorf("plan %s %s: %v", key, name, got)
+				}
+			}
+		}
+		if got := verdict(permrules.Deny, "external_directory", dir+"/new/*"); got != Once {
+			t.Errorf("plan, a folder really inside: %v", got)
+		}
+	}
+	if got := verdict(permrules.Ask, "external_directory", safe+"/*"); got != Once {
+		t.Errorf("ask, the safe folder: %v", got)
+	}
+}
+
+// Plan writes plan files only, wherever the path is said to be.
+func TestPlanFilesStayInThePlansFolder(t *testing.T) {
+	p, ws, _ := linkFixture(t)
+	for pat, want := range map[string]Verdict{
+		".opencode/plans/a.md":             Once,
+		ws + "/.opencode/plans/sub/a.md":   Once,
+		".opencode/plans/../../README.md":  Reject,
+		".opencode/plans/a.go":             Reject,
+		ws + "/.opencode/plans/../../a.md": Reject,
+	} {
+		got := Decide(p, State{Mode: permrules.Deny}, Request{Key: "edit", Patterns: []string{pat}, Workspace: ws})
+		if got.Verdict != want {
+			t.Errorf("%s: %v (%s)", pat, got.Verdict, got.Step)
+		}
+	}
+}
+
+// A glob is looked up where `..` really leads.
+func TestSecretGlobAfterALink(t *testing.T) {
+	home, ws := t.TempDir(), t.TempDir()
+	for _, d := range []string{".ssh", "d"} {
+		if err := os.Mkdir(filepath.Join(home, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(home, ".ssh", "id_rsa"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(home, "d"), filepath.Join(ws, "h")); err != nil {
+		t.Fatal(err)
+	}
+	pr := NewProtected(home, filepath.Join(home, ".config", "galopin"))
+	for _, c := range []string{"cat h/../.ssh/id_*", "cd h && cat ../.ssh/id_*", "cat h/../.ss?/id_rsa"} {
+		if _, hit := pr.SecretHit(Request{Key: "bash", Patterns: []string{c}, Command: c, Workspace: ws}); !hit {
+			t.Errorf("%s: not seen", c)
+		}
 	}
 }

@@ -21,6 +21,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -327,18 +328,31 @@ func disableVibeSearch(home string) error {
 	return writeFileAtomic(path, []byte(out), 0o600)
 }
 
-// pinVibeShellTools adds managed_shell_tools_enabled = false to a config.toml
-// that does not name it.
+var (
+	tomlTable      = regexp.MustCompile(`(?m)^\s*\[`)
+	vibeShellTools = regexp.MustCompile(`(?m)^[ \t]*managed_shell_tools_enabled[ \t]*=.*\n?`)
+)
+
+// pinVibeShellTools makes an existing config.toml say managed_shell_tools_enabled = false.
 func pinVibeShellTools(home string) error {
 	path := filepath.Join(home, "config.toml")
 	body, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) || strings.Contains(string(body), "managed_shell_tools_enabled") {
+	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(path, append([]byte("managed_shell_tools_enabled = false\n"), body...), 0o600)
+	const off = "managed_shell_tools_enabled = false\n"
+	// only a key ahead of the first table is this setting
+	top, tables := string(body), ""
+	if at := tomlTable.FindStringIndex(top); at != nil {
+		top, tables = top[:at[0]], top[at[0]:]
+	}
+	if found := vibeShellTools.FindAllString(top, -1); len(found) == 1 && found[0] == off {
+		return nil
+	}
+	return writeFileAtomic(path, []byte(off+vibeShellTools.ReplaceAllString(top, "")+tables), 0o600)
 }
 
 // removeInferredVibeAuth removes the sign-in method Vibe recorded in galopin's home by
