@@ -130,6 +130,8 @@ installer's `-s -- --engine vibe`). Every package is checked against a hash.
 Mistral Vibe can't be installed on Intel Macs: a package it needs has no ready-made build for them.
 
 Vibe runs with its own home, never your `~/.vibe`, on your gateway's chat models.
+Choose a model with a context window of at least 40,000 tokens: Vibe can't work with less, and a
+long session on a smaller model can end with an error from the provider.
 Telemetry, update checks and Vibe's own connectors are off.
 
 **What works:** approvals, changes, history, model choice, connectors, the task

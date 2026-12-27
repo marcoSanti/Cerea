@@ -119,6 +119,7 @@
 	// would then clear the selection a moment later, and a key pressed just then was lost.
 	let pageArriving = false;
 	onNavigate(({ to, type }) => {
+		pageArriving = false; // still set when the navigation before this one never ended
 		if (!inlineEditing || document.activeElement !== inputEl) return;
 		if (type !== "link" || to?.params?.id !== conv.id.toString()) return;
 		pageArriving = true;
