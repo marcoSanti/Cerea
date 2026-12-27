@@ -130,6 +130,10 @@ func (m *engineManifest) prepare(cfg *backendacp.Config, home string, pol policy
 		// a gateway model (engine list and session-reported models alike).
 		cfg.ModelProvider = vibeModelProvider(home)
 		cfg.Models = func() []backend.Model { return vibeConfiguredModels(home) }
+		// a skipped or failed model refresh leaves an older config.toml
+		if err := pinVibeShellTools(home); err != nil {
+			return fmt.Errorf("turning Vibe's managed shell tools off: %w", err)
+		}
 		if !pol.VibeSearchAllowed() {
 			if err := disableVibeSearch(home); err != nil {
 				return fmt.Errorf("turning Vibe's web search off: %w", err)

@@ -327,6 +327,20 @@ func disableVibeSearch(home string) error {
 	return writeFileAtomic(path, []byte(out), 0o600)
 }
 
+// pinVibeShellTools adds managed_shell_tools_enabled = false to a config.toml
+// that does not name it.
+func pinVibeShellTools(home string) error {
+	path := filepath.Join(home, "config.toml")
+	body, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) || strings.Contains(string(body), "managed_shell_tools_enabled") {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return writeFileAtomic(path, append([]byte("managed_shell_tools_enabled = false\n"), body...), 0o600)
+}
+
 // removeInferredVibeAuth removes the sign-in method Vibe recorded in galopin's home by
 // inference (auth_mechanism.json with source "inferred": Vibe 3.2.9 writes "api_key" when
 // it finds a MISTRAL_API_KEY in the keyring and no account sign-in). `vibe --setup` records

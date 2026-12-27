@@ -245,26 +245,34 @@ func (pr Protected) analyze(r Request) *bashAnalysis {
 		a.unknown = append(a.unknown, w)
 	}
 	seen := map[string]bool{}
+	keep := func(p string) {
+		if !seen[p] {
+			seen[p] = true
+			a.paths = append(a.paths, p)
+		}
+	}
+	// p may hold `..`: it is judged as tidied text and by where it really leads
 	add := func(p string) {
-		if p == "" || seen[p] {
+		if p == "" {
 			return
 		}
-		seen[p] = true
-		a.paths = append(a.paths, p)
-		if real, ok := resolve(p); ok && real != p && !seen[real] {
-			seen[real] = true
-			a.paths = append(a.paths, real)
+		tidy := filepath.Clean(p)
+		keep(tidy)
+		for _, q := range []string{tidy, p} {
+			if real, ok := resolve(q); ok {
+				keep(real)
+			}
 		}
 	}
 	for _, w := range a.words {
 		for _, c := range pathCandidates(w) {
 			if filepath.IsAbs(c) {
-				add(filepath.Clean(c))
+				add(c)
 				continue
 			}
 			for _, cwd := range cwds {
 				if cwd != "" {
-					add(filepath.Join(cwd, c))
+					add(joinRaw(cwd, c))
 				}
 			}
 		}
@@ -353,7 +361,7 @@ func (pr Protected) workdirOf(r Request) string {
 			d = pr.Home + strings.TrimPrefix(d, h)
 		}
 	}
-	return pr.abs(d, r.Workspace)
+	return pr.rawAbs(d, r.Workspace)
 }
 
 func (pr Protected) joinCwd(cwd, p string) string {

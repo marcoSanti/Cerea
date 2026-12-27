@@ -246,15 +246,20 @@ func (pr Protected) CIHit(r Request) (string, bool) {
 }
 
 func (pr Protected) abs(pat, workspace string) string {
+	return filepath.Clean(pr.rawAbs(pat, workspace))
+}
+
+// rawAbs is abs with `..` left in, for resolve.
+func (pr Protected) rawAbs(pat, workspace string) string {
 	abs := pat
 	if strings.HasPrefix(abs, "~/") {
 		if pr.Home != "" {
-			abs = filepath.Join(pr.Home, abs[2:])
+			abs = joinRaw(pr.Home, abs[2:])
 		}
-	} else if !filepath.IsAbs(abs) && workspace != "" {
-		abs = filepath.Join(workspace, abs)
+	} else {
+		abs = joinRaw(workspace, abs)
 	}
-	return filepath.Clean(strings.TrimSuffix(abs, "/*"))
+	return strings.TrimSuffix(abs, "/*")
 }
 
 // hit is structural: paths are compared as paths (as written and with symlinks
@@ -274,6 +279,9 @@ func (pr Protected) hit(dirs []string, r Request) (string, bool) {
 		real, ok := resolve(abs)
 		if ok && real != abs {
 			forms = append(forms, real)
+		}
+		if phys, ok := resolve(pr.rawAbs(pat, r.Workspace)); ok && phys != abs && phys != real {
+			forms = append(forms, phys)
 		}
 		// Only a plain read of an existing file is excepted. A folder could be
 		// searched and meet a link to the key; a path that cannot be resolved, or

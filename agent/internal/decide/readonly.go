@@ -29,7 +29,7 @@ func (p Policy) ReadOnlyCommand(r Request) bool {
 	if r.Key != "bash" || r.Workspace == "" || len(r.Patterns) == 0 {
 		return false
 	}
-	if ClassOf(p, r) != ClassCommand {
+	if ClassOf(p, r) != ClassCommand || p.elsewhere(r) {
 		return false
 	}
 	ro := &roCheck{p: p, home: p.Protected.Home}
@@ -656,17 +656,16 @@ func (ro *roCheck) journalctl(args []string) bool {
 	return true
 }
 
-// abs is a path argument made absolute against the command's directory.
+// abs is a path argument made absolute against the command's directory, its `..`
+// left in for resolve.
 func (ro *roCheck) abs(a string) string {
 	switch {
 	case a == "~" && ro.home != "":
 		return ro.home
 	case strings.HasPrefix(a, "~/") && ro.home != "":
-		return filepath.Join(ro.home, a[2:])
-	case filepath.IsAbs(a):
-		return filepath.Clean(a)
+		return joinRaw(ro.home, a[2:])
 	}
-	return filepath.Join(ro.cwd, a)
+	return joinRaw(ro.cwd, a)
 }
 
 // paths: every argument that is not "-" (stdin) resolves inside the workspace
@@ -697,36 +696,67 @@ func (ro *roCheck) paths(pos []string) bool {
 	return true
 }
 
-// resolve follows symlinks of the longest existing prefix of p and appends the
-// rest, so a path that does not exist yet is still judged by where it would be.
-func resolve(p string) (string, bool) { return resolveLinks(p, 0) }
+// joinRaw is p taken from dir with `..` left in: tidying it as text would take a
+// `..` after a link from the link's own folder.
+func joinRaw(dir, p string) string {
+	if filepath.IsAbs(p) || dir == "" {
+		return p
+	}
+	return strings.TrimSuffix(dir, string(filepath.Separator)) + string(filepath.Separator) + p
+}
 
-func resolveLinks(p string, hops int) (string, bool) {
-	p = filepath.Clean(p)
-	rest := ""
-	for cur := p; ; cur = filepath.Dir(cur) {
-		real, err := filepath.EvalSymlinks(cur)
-		if err == nil {
-			return filepath.Join(real, rest), true
+// resolve is where p leads, one component at a time, so that `..` leaves the
+// folder a link led to. What does not exist yet is appended, so a path (or a link
+// to nothing) is judged by where a write would land.
+func resolve(p string) (string, bool) {
+	sep := string(filepath.Separator)
+	done := filepath.VolumeName(p)
+	rest := filepath.ToSlash(p[len(done):])
+	if strings.HasPrefix(rest, "/") {
+		done += sep
+	}
+	todo := strings.Split(rest, "/")
+	for hops := 0; len(todo) > 0; {
+		c := todo[0]
+		todo = todo[1:]
+		next := filepath.Join(done, c)
+		if c == "" || c == "." || c == ".." {
+			done = next
+			continue
 		}
-		if !os.IsNotExist(err) || cur == filepath.Dir(cur) {
+		fi, err := os.Lstat(next)
+		switch {
+		case err != nil && !os.IsNotExist(err):
 			return "", false
-		}
-		// a link to nothing yet still says where a write would land
-		if to, err := os.Readlink(cur); err == nil {
-			if !filepath.IsAbs(to) {
-				dir, err := filepath.EvalSymlinks(filepath.Dir(cur))
-				if err != nil {
-					return "", false
-				}
-				to = filepath.Join(dir, to)
-			}
-			if hops >= 40 {
+		case err != nil || fi.Mode()&os.ModeSymlink == 0:
+			done = next
+		default:
+			to, err := os.Readlink(next)
+			if hops++; err != nil || hops > 40 {
 				return "", false
 			}
-			return resolveLinks(filepath.Join(to, rest), hops+1)
+			vol := filepath.VolumeName(to)
+			to = filepath.ToSlash(to[len(vol):])
+			if vol != "" || strings.HasPrefix(to, "/") {
+				if vol == "" {
+					vol = filepath.VolumeName(done)
+				}
+				done = vol + sep
+			}
+			todo = append(strings.Split(to, "/"), todo...)
 		}
-		rest = filepath.Join(filepath.Base(cur), rest)
+	}
+	// no links or `..` are left: this only gives the existing part its true name
+	// (Windows short names)
+	tail := ""
+	for cur := done; ; cur = filepath.Dir(cur) {
+		if real, err := filepath.EvalSymlinks(cur); err == nil {
+			return filepath.Join(real, tail), true
+		}
+		if cur == filepath.Dir(cur) {
+			return done, true
+		}
+		tail = filepath.Join(filepath.Base(cur), tail)
 	}
 }
 

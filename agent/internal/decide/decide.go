@@ -231,16 +231,18 @@ func isSensitive(path string) bool {
 // is taken from the session's directory, and `~/` from the home directory, so
 // neither slips past as "not absolute".
 func (p Policy) withinPattern(workspace, pat string) bool {
-	abs := pat
-	if strings.HasPrefix(pat, "~") {
-		abs = p.Protected.abs(pat, workspace)
-	} else if !filepath.IsAbs(pat) {
-		if workspace == "" {
-			return true // nothing to resolve against
-		}
-		abs = filepath.Join(workspace, pat)
+	if workspace == "" && !strings.HasPrefix(pat, "~") && !filepath.IsAbs(pat) {
+		return true // nothing to resolve against
 	}
-	return p.within(workspace, abs)
+	return p.within(workspace, p.patternPath(workspace, pat))
+}
+
+// patternPath is a read or edit pattern as an absolute path, its `..` left in.
+func (p Policy) patternPath(workspace, pat string) string {
+	if strings.HasPrefix(pat, "~") {
+		return p.Protected.rawAbs(pat, workspace)
+	}
+	return joinRaw(workspace, pat)
 }
 
 // within reports whether path is inside the workspace or a safe directory. It is
@@ -259,15 +261,15 @@ func (p Policy) within(workspace, path string) bool {
 	return false
 }
 
-// underReal is under on the paths as written and, when they can be resolved, on
-// their symlink-resolved forms.
+// underReal is under both on the paths as written and on where they really lead.
+// A path that cannot be resolved is not inside.
 func underReal(dir, path string) bool {
 	if !under(dir, path) {
 		return false
 	}
 	rp, ok := resolve(strings.TrimSuffix(path, "/*"))
 	if !ok {
-		return true
+		return false
 	}
 	rd, ok := resolve(dir)
 	if !ok {
@@ -308,9 +310,12 @@ func (p Policy) elsewhere(r Request) bool {
 	if r.Workdir == "" {
 		return false
 	}
-	at, ok := resolve(p.Protected.workdirOf(r))
+	dir := p.Protected.workdirOf(r)
+	at, ok := resolve(dir)
+	// also as text: an engine may tidy the name before it goes there
+	tidy, tidyOK := resolve(filepath.Clean(dir))
 	ws, wsOK := resolve(r.Workspace)
-	return !ok || !wsOK || r.Workspace == "" || at != ws
+	return !ok || !tidyOK || !wsOK || r.Workspace == "" || at != ws || tidy != ws
 }
 
 // Unexceptable reports a request no "always" of its own ever answers: a command
@@ -337,6 +342,11 @@ func (p Policy) excepted(exs []permrules.Exception, r Request, overAskOnly ...bo
 		return false
 	}
 	overAsk := len(overAskOnly) > 0 && overAskOnly[0]
+	// the full command line, which an "always" stores and matches as it is
+	line := ""
+	if r.Key == "bash" {
+		line = strings.TrimSpace(r.Command)
+	}
 	pats := r.Patterns
 	if len(pats) == 0 {
 		pats = []string{"*"}
@@ -351,13 +361,19 @@ func (p Policy) excepted(exs []permrules.Exception, r Request, overAskOnly ...bo
 		if !sameKey || (overAsk && !e.OverAsk) {
 			continue
 		}
+		// An "always" on reading a file of the workspace is not one for where a link now leads.
+		if e.Permission == "read" && r.Key == "read" && p.leadsOut(r) {
+			continue
+		}
 		covered := true
+		whole := line != "" && slices.Contains(e.Patterns, line)
 		// A bash exception names the commands that run: every text of the ask
 		// (the full command line and each pattern) must be a plain line (no
 		// redirect to a file, substitution, background job, env assignment that
-		// runs code), and every simple command of the full line must itself be
-		// covered, so nothing rides along a pattern the pattern does not show
-		// (audit H1). A line stored whole, exactly as asked, is covered as it is.
+		// runs code). A line stored whole, exactly as asked, covers it and the
+		// patterns taken from it; otherwise every simple command of the line must
+		// itself be covered, so nothing rides along that the patterns do not show
+		// (audit H1).
 		if r.Key == "bash" {
 			for _, text := range r.commandTexts() {
 				calls, ok := plainCalls(text)
@@ -365,7 +381,7 @@ func (p Policy) excepted(exs []permrules.Exception, r Request, overAskOnly ...bo
 					covered = false
 					break
 				}
-				if text == r.Command && !slices.Contains(e.Patterns, text) {
+				if text == r.Command && !whole {
 					for _, call := range calls {
 						if !coveredBy(e.Patterns, call) {
 							covered = false
@@ -378,13 +394,20 @@ func (p Policy) excepted(exs []permrules.Exception, r Request, overAskOnly ...bo
 			if !covered {
 				break
 			}
-			covered = coveredBy(e.Patterns, pat)
+			covered = whole && strings.Contains(r.Command, pat) || coveredBy(e.Patterns, pat)
 		}
 		if covered {
 			return true
 		}
 	}
 	return false
+}
+
+// leadsOut reports a path written inside the workspace that is really outside it.
+func (p Policy) leadsOut(r Request) bool {
+	return slices.ContainsFunc(r.Patterns, func(pat string) bool {
+		return under(r.Workspace, p.patternPath(r.Workspace, pat)) && !p.withinPattern(r.Workspace, pat)
+	})
 }
 
 // priority orders the classes a request can belong to when more than one

@@ -8,7 +8,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -177,7 +176,8 @@ func (mc *machine) askClass(dir string, req backend.PermissionRequest) (string, 
 	if leak != nil {
 		return string(class), false
 	}
-	return string(class), askReadOnly(pol, dr, req.Metadata)
+	// the read-only mark (ADR 0107 amendment), computed from the command text and folder
+	return string(class), pol.ReadOnlyCommand(dr)
 }
 
 // askLeak is the key and file of the local secret the secret check found in an
@@ -224,20 +224,6 @@ func metadataText(meta map[string]any) string {
 	}
 	walk(meta, 0)
 	return b.String()
-}
-
-// askReadOnly is the machine's read-only mark (ADR 0107 amendment): computed
-// from the command text only. The one use of the agent's metadata is to
-// narrow: a command that names another working directory is never read-only.
-func askReadOnly(pol decide.Policy, dr decide.Request, meta map[string]any) bool {
-	for _, k := range []string{"workdir", "cwd", "workingDirectory"} {
-		if v, ok := meta[k]; ok {
-			if s, _ := v.(string); s != "" && filepath.Clean(s) != filepath.Clean(dr.Workspace) {
-				return false
-			}
-		}
-	}
-	return pol.ReadOnlyCommand(dr)
 }
 
 // installPermissions wires what runs on its own: every permission ask is
@@ -613,8 +599,8 @@ func (mc *machine) grantException(ctx context.Context, rh backend.RuleHost, dir,
 		case strings.HasPrefix(key, "acp_"):
 			// One key for every tool of an unknown kind: an exception would cover them all.
 			patterns, note = nil, noAlwaysScope
-		case key == "bash" && slices.ContainsFunc(askPatterns, func(p string) bool { return p != askCommand(asked.Metadata) }):
-			// A path beside the command would be stored as a command that may run.
+		case key == "bash" && askCommand(asked.Metadata) == "":
+			// Only paths: they would be stored as commands that may run.
 			patterns, note = nil, noAlwaysScope
 		}
 	}
@@ -625,7 +611,7 @@ func (mc *machine) grantException(ctx context.Context, rh backend.RuleHost, dir,
 		switch {
 		case dr.Removes:
 			patterns, note = nil, noAlwaysRemoval
-		case pol.Unexceptable(dr), normalized && (key == "bash" || key == "edit") && !pol.Covers(e, dr):
+		case pol.Unexceptable(dr), (key == "bash" || normalized && key == "edit") && !pol.Covers(e, dr):
 			patterns, note = nil, noAlwaysScope
 		}
 	}
@@ -652,7 +638,7 @@ const noAlwaysRemoval = "always-not-stored: a delete or move asks every time"
 //     ask's metadata filepath / files, else its own patterns), workspace-relative;
 //     none usable -> nothing is stored.
 //   - external_directory: the directory (an absolute pattern naming one).
-//   - bash: the exact command(s) of the ask (none if one holds a `*`);
+//   - bash: the exact full line of the ask, else its commands (none with a `*`);
 //     opencode's proposed prefix (`git *`) is not used (audit L4).
 //   - webfetch, websearch, codesearch: the same, falling back to the exact ask.
 //   - everything else (agents, MCP tools): opencode's own, else the ask's, else
@@ -703,9 +689,13 @@ func alwaysPatterns(dir, key string, askPatterns []string, asked *backend.Permis
 		}
 		return nil, noAlwaysScope
 	case "bash":
-		// The exact commands of the ask, never opencode's prefix (`git *` would
-		// cover `git push --force`): "always" on a command is that command.
-		// A pattern that holds a `*` cannot be stored exactly: nothing is.
+		// The exact command of the ask, never opencode's prefix (`git *` would
+		// cover `git push --force`): the full line when the ask carries it (the
+		// patterns leave out `cd` and split a compound line), else the patterns.
+		// A text that holds a `*` cannot be stored exactly: nothing is.
+		if line := strings.TrimSpace(askCommand(asked.Metadata)); line != "" {
+			askPatterns = []string{line}
+		}
 		var exact []string
 		for _, p := range askPatterns {
 			if p == "" || strings.Contains(p, "*") {
