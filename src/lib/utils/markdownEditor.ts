@@ -114,15 +114,22 @@ export async function createMarkdownEditor(
 			throw err;
 		}
 	};
-	const [{ Crepe }, { $prose }, { Plugin, NodeSelection, TextSelection }, core, latex] =
-		await Promise.all([
-			import("@milkdown/crepe"),
-			import("@milkdown/kit/utils"),
-			import("@milkdown/kit/prose/state"),
-			import("@milkdown/kit/core"),
-			import("./latexLanguage"),
-			import("./markdownEditorTheme.css"),
-		]);
+	const [
+		{ Crepe },
+		{ $prose },
+		{ Plugin, NodeSelection, TextSelection },
+		core,
+		latex,
+		{ picturePlaces, takePlace },
+	] = await Promise.all([
+		import("@milkdown/crepe"),
+		import("@milkdown/kit/utils"),
+		import("@milkdown/kit/prose/state"),
+		import("@milkdown/kit/core"),
+		import("./latexLanguage"),
+		import("./picturePlace"),
+		import("./markdownEditorTheme.css"),
+	]);
 	const insertInlineEquation = makeInlineEquation(core, { NodeSelection, TextSelection });
 	const headingOptions = [
 		{ label: labels.paragraph, level: null },
@@ -247,10 +254,17 @@ export async function createMarkdownEditor(
 				})
 		)
 	);
+	builder.editor.use($prose(picturePlaces));
 	await builder.create();
 
 	// Pictures pasted or dropped into the text are stored the same way (Crepe handles neither).
-	const insertPictures = async (files: File[]) => {
+	// They arrive later: where they go is taken now (`picturePlace.ts`).
+	let destroyed = false;
+	const insertPictures = async (files: File[], drop?: DragEvent) => {
+		// Files that will all be refused take no place, so the selection stays.
+		const place = files.some((f) => IMAGE_TYPES.has(f.type) && f.size <= MAX_IMAGE_BYTES)
+			? takePlace(builder.editor, drop)
+			: undefined;
 		const [{ editorViewCtx }, { imageBlockSchema }] = await Promise.all([
 			import("@milkdown/kit/core"),
 			import("@milkdown/kit/component/image-block"),
@@ -262,15 +276,17 @@ export async function createMarkdownEditor(
 			} catch {
 				continue;
 			}
+			if (destroyed) return;
 			builder.editor.action((ctx) => {
 				const view = ctx.get(editorViewCtx);
 				const node = imageBlockSchema.type(ctx).create({
 					src,
 					alt: file.name.replace(/\.[^.]+$/, ""),
 				});
-				view.dispatch(view.state.tr.replaceSelectionWith(node).scrollIntoView());
+				place?.put(view, node);
 			});
 		}
+		place?.done();
 	};
 	const pictureFiles = (list: FileList | null | undefined) =>
 		[...(list ?? [])].filter((f) => f.type.startsWith("image/"));
@@ -289,7 +305,7 @@ export async function createMarkdownEditor(
 		if (!files.length || !hooks.uploadImage) return;
 		event.preventDefault();
 		event.stopPropagation();
-		void insertPictures(files);
+		void insertPictures(files, event);
 	};
 	const focusEditor = () => (root.querySelector(".ProseMirror") as HTMLElement | null)?.focus();
 	const stopOperable = makeToolbarOperable(root, labels, focusEditor);
@@ -308,6 +324,7 @@ export async function createMarkdownEditor(
 		getMarkdown: () => front + builder.getMarkdown(),
 		setReadonly: (value) => void builder.setReadonly(value),
 		destroy: async () => {
+			destroyed = true;
 			stopToolbar();
 			root.removeEventListener("paste", onPaste, true);
 			root.removeEventListener("dragover", onDragOver, true);
