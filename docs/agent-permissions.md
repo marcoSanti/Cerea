@@ -59,7 +59,7 @@ only when the computer [keeps Vibe's own providers](agent-engines.md#using-your-
 
 [^3]: On Auto a `.env` file is an ordinary file. Reading one inside the project runs; editing it, naming it in a command or reaching one outside the project follows that row. Where the row is **Reviewer** or **You**, the **secrets** row decides too ([Auto](#auto)).
 
-[^4]: Listing sessions never asks, and reading a session this one started is allowed even on Plan. A session and the one it started can also message each other without a card on Ask. On Ask and Auto, reading or messaging a session in another workspace asks even where the row runs, and so does a message sent by a subagent. A call to **another computer** asks on Ask, Auto and Allow, except listing.
+[^4]: Listing sessions never asks, and reading a session this one started is allowed even on Plan. A session and the one it started can also message each other without a card on Ask. On Ask and Auto, reading or messaging a session in another workspace asks even where the row runs, and so does a message sent by a subagent. A call to **another computer** is refused on Plan and asks on Ask; on Allow it runs, and on Auto it follows the agents row, except that a message to a session on Allow asks. It also asks when Cerea has no record that you chose the session's step, or a computer needs a galopin update. Listing never asks. See [Sessions on other computers](agent-delegation.md#sessions-on-other-computers).
 
 [^5]: The **secrets** row decides, and the action's own row on **You** keeps it with you ([Auto](#auto)). With outside access on **Secret rules**, the file tools open a credential store without asking.
 

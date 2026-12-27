@@ -117,12 +117,12 @@ work to [helpers and other sessions](agent-delegation.md), and you can
 Each session has one setting, in its composer. New sessions start on **Ask**.
 [Permissions](agent-permissions.md) has the details.
 
-| Setting   | What happens when the agent wants to act                                               |
-| --------- | -------------------------------------------------------------------------------------- |
-| **Plan**  | it reads and plans; changes are refused                                                |
-| **Ask**   | you get an approval card (reading the project does not ask)                            |
-| **Auto**  | each kind of action runs, goes to your reviewer model, or comes to you                 |
-| **Allow** | everything runs, credential files included; only calls to your other computers ask you |
+| Setting   | What happens when the agent wants to act                                     |
+| --------- | ---------------------------------------------------------------------------- |
+| **Plan**  | it reads and plans; changes are refused                                      |
+| **Ask**   | you get an approval card (reading the project does not ask)                  |
+| **Auto**  | each kind of action runs, goes to your reviewer model, or comes to you       |
+| **Allow** | everything runs, credential files and calls to your other computers included |
 
 On **Allow**, only galopin's own files and what you denied on the computer are
 refused.
