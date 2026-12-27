@@ -740,6 +740,10 @@ const machineCapabilitiesSchema = z.object({
 	/** This galopin sends `coord.*` machine calls and answers the `coord.*` requests
 	 * (§5, §6, ADR 0121). Whether the owner allows it is the policy's `relayedCoordination`. */
 	relayedCoordination: z.boolean().optional(),
+	/** Takes Cerea's `rule` reply to a relayed call's card when its own state agrees, and words a
+	 * relayed message as allowed by the user or their permissions (§11). Without it on both
+	 * computers every relayed call is a card. */
+	relayedByRule: z.boolean().optional(),
 	/** `session.changes` works (§6): what the agent changed in one turn, from git snapshots. */
 	sessionChanges: z.boolean().optional(),
 	/** The Auto map's `outside` class accepts the word `rules` (Secret rules, C175). */

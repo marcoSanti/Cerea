@@ -188,6 +188,7 @@ export async function createSchedule(
 		...(options.createdBy ? { createdBy: options.createdBy } : {}),
 		// Never from the body. A caller that does not say leaves it unstamped, which reads as "not known".
 		...(options.promptWrittenBy ? { promptWrittenBy: options.promptWrittenBy } : {}),
+		...(options.promptWrittenBy ? { permissionWrittenBy: options.promptWrittenBy } : {}),
 	};
 	// The slot is taken atomically, after validation so a refusal costs nothing, and given back if
 	// the row does not land. A cap lowered below the count leaves rows alone and refuses new ones.
@@ -290,6 +291,13 @@ async function updateOnce(
 			existing.target
 		);
 		set.consecutiveFailures = 0;
+		// Who chose the step a run sets (`code/relay/policy.ts` counts only the user's): the user
+		// saving the target chose it, anyone else only when they changed it.
+		const word = (t: unknown) => (t as { permissionMode?: unknown } | undefined)?.permissionMode;
+		if (options.promptWrittenBy === "person" || word(set.target) !== word(existing.target)) {
+			if (options.promptWrittenBy) set.permissionWrittenBy = options.promptWrittenBy;
+			else unset.permissionWrittenBy = "";
+		}
 	}
 
 	const enabled = patch.enabled ?? existing.enabled;

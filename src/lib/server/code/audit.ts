@@ -48,6 +48,8 @@ export interface CodeAuditInput {
 	relayId?: string;
 	/** The app sign-in that did it; absent means the web or a machine. */
 	appSignInId?: string;
+	/** Who answered a relayed call's approval (`coord.approval`). */
+	approver?: "user" | "rule" | "reviewer";
 }
 
 /** The row-writing core, independent of a SvelteKit `RequestEvent`: the
@@ -87,6 +89,7 @@ export async function recordCodeAuditRow(
 			...(input.hop !== undefined ? { hop: input.hop } : {}),
 			...(input.relayId ? { relayId: input.relayId.slice(0, 64) } : {}),
 			...(input.appSignInId ? { appSignInId: input.appSignInId } : {}),
+			...(input.approver ? { approver: input.approver } : {}),
 			...(context.ip ? { ip: context.ip } : {}),
 			...(context.userAgent ? { userAgent: context.userAgent.slice(0, 256) } : {}),
 			at: new Date(),

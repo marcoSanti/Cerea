@@ -178,7 +178,7 @@ describe("the permission selector", () => {
 	it("says on Allow's tooltip that nothing is ever asked, and what is refused", async () => {
 		const screen = await mount(session());
 		const title = segment(screen, "allow").element().getAttribute("title") ?? "";
-		expect(title).toContain("Nothing is ever asked");
+		expect(title).toContain("Everything runs without asking");
 		expect(title).toContain("refused");
 		expect(segment(screen, "ask").element().getAttribute("title")).toContain("Reading is allowed");
 	});

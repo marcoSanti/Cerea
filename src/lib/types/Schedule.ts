@@ -115,6 +115,8 @@ export interface Schedule extends Timestamps {
 	 * written before the field existed: read it with `promptIsPersons` (`schedules/promptAuthor.ts`).
 	 */
 	promptWrittenBy?: PromptAuthor;
+	/** Who chose the permission step in `target`, as above; only the user's counts as theirs. */
+	permissionWrittenBy?: PromptAuthor;
 	/**
 	 * One extra run a run of this schedule planned (`schedules/again.ts`). `nextRunAt` is the earlier
 	 * of this and the timetable's next occurrence.

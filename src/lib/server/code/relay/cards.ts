@@ -2,25 +2,45 @@ import type { ObjectId } from "mongodb";
 import { z } from "zod";
 import { logger } from "#lib/server/logger.ts";
 import { CallError } from "#lib/server/code/machineCallError.ts";
-import { holdAsk, isAskHeld, releaseAsk } from "#lib/server/review/wording.ts";
+import {
+	clearReviewNote,
+	holdAsk,
+	isAskHeld,
+	relayRuleNote,
+	releaseAsk,
+	setReviewNote,
+} from "#lib/server/review/wording.ts";
+import { MachineLink } from "#lib/server/code/machines.ts";
 import type { Envelope, PermissionRequest } from "#lib/types/machineProtocol.ts";
-import type { RelayCardFacts, RelayCardView } from "#lib/types/CodeRelay.ts";
+import type { CodeRelayTicket, RelayCardFacts, RelayCardView } from "#lib/types/CodeRelay.ts";
 import { callerFacts, cardFacts, targetFacts } from "./facts";
 import { isRelayAsk, notes, setView, viewKey, viewOf, views } from "./views";
 import { ticketHash } from "./hash";
 import { askCapReason, noteAsk, serializedFor } from "./limits";
-import { findTicket, recordTicket, spoilTicket } from "./tickets";
+import {
+	findTicket,
+	recordTicket,
+	returnTicket,
+	revokeTicket,
+	settleTicket,
+	spoilTicket,
+} from "./tickets";
+import { bothSettleByRule, relayRoute, type RelayRoute } from "./policy";
 import { relayedCoordinationOn } from "./switch";
 import { codeRelayedCoordinationEnabled } from "#lib/server/codeEnabled.ts";
+import { collections } from "#lib/server/database.ts";
 
 /**
- * The relay card (ADR 0121 sections 4 and 5): what a person reads before approving a call to
- * another computer is Cerea's own record, never what the asking galopin wrote.
+ * A relay ask, from arrival to card or no card (ADR 0121 sections 4 and 5). What a person reads
+ * before approving a call to another computer is Cerea's own record, never what the asking galopin
+ * wrote. When the session's step and the user's agents row allow the call, or their reviewer does,
+ * Cerea answers the held ask itself (`policy.ts`); anything else, and any failure on the way, is
+ * the card.
  *
  * A relay ask is a `permission.asked` whose metadata says `relay: true`. At that moment Cerea
- * holds the ask (it draws as a quiet line, uncounted and unpushed, and the reviewer never sees
- * it), resolves every name itself, writes the ticket and only then releases it: the card, the
- * Needs-you row and the push all render from `relayView`, which reads the record's facts. An ask
+ * holds the ask (it draws as a quiet line, uncounted and unpushed), resolves every name itself,
+ * writes the ticket and only then settles or releases it: the card, the Needs-you row and the push
+ * all render from `relayView`, which reads the record's facts. An ask
  * with no record (metadata dropped, over the cap, the resolve failed) renders as "cannot be
  * approved from here", and nothing can mint a ticket for it: fail closed.
  */
@@ -54,15 +74,23 @@ function tooLong(s: string | undefined): boolean {
 /** Why a relay ask cannot be recorded; every one fails closed. */
 export class RelayAskRefused extends Error {}
 
+/** A recorded ask that may be answered without a card. */
+export interface Settling {
+	route: Exclude<RelayRoute, "card">;
+	ticket: CodeRelayTicket;
+	computerId: string;
+}
+
 /**
- * Resolve the labels, check the caps and write the ticket for one relay ask. Throws
- * `RelayAskRefused` with a sentence for the card when it cannot.
+ * Resolve the labels, decide, check the card caps and write the ticket for one relay ask. Throws
+ * `RelayAskRefused` with a sentence for the card when it cannot. `settle` is set when the call may
+ * go ahead without the card; the caps and the hourly count are for cards only, so it spends none.
  */
 export async function recordRelayAsk(
 	userId: ObjectId,
 	deviceId: string,
 	request: PermissionRequest
-): Promise<RelayCardView> {
+): Promise<{ view: RelayCardView; settle?: Settling }> {
 	const parsed = askMeta.safeParse(request.metadata ?? {});
 	if (!parsed.success) throw new RelayAskRefused("The request's details were not valid.");
 	const m = parsed.data;
@@ -127,15 +155,13 @@ export async function recordRelayAsk(
 				existing.hash === hash &&
 				existing.callerSessionId === callerSessionId
 			) {
-				return viewOf(existing.facts, existing.hash);
+				return { view: viewOf(existing.facts, existing.hash) };
 			}
 			// Never delete and never re-arm: a tombstone stays, so this id can not be approved again
 			// by a card the owner may still have open from before.
 			if (existing.state !== "spoiled") await spoilTicket(deviceId, request.id);
 			throw new RelayAskRefused("This request changed after it was asked. Ask again.");
 		}
-		const cap = await askCapReason(userId, deviceId);
-		if (cap) throw new RelayAskRefused(cap);
 		let facts: RelayCardFacts;
 		try {
 			const caller = await callerFacts(userId, deviceId, callerSessionId);
@@ -151,9 +177,24 @@ export async function recordRelayAsk(
 				err instanceof CallError ? err.message : "Cerea could not check this request just now."
 			);
 		}
-		await recordTicket({ userId, deviceId, requestId: request.id, callerSessionId, hash, facts });
-		await noteAsk(userId, deviceId);
-		return viewOf(facts, hash);
+		const route = bothSettleByRule(deviceId, m.computerId)
+			? await relayRoute(userId, deviceId, callerSessionId, m.op, facts.target.word)
+			: "card";
+		if (route === "card") {
+			const cap = await askCapReason(userId, deviceId);
+			if (cap) throw new RelayAskRefused(cap);
+		}
+		const ticket = await recordTicket(
+			{ userId, deviceId, requestId: request.id, callerSessionId, hash, facts },
+			Date.now(),
+			route !== "card"
+		);
+		const view = viewOf(facts, hash);
+		if (route === "card") {
+			await noteAsk(userId, deviceId);
+			return { view };
+		}
+		return { view, settle: { route, ticket, computerId: m.computerId } };
 	});
 }
 
@@ -217,12 +258,127 @@ function pushBody(view: RelayCardView): string {
 	}
 }
 
+// -- settling without a card -------------------------------------------------------------------
+
+/** What became of an answer Cerea tried to give: sent; the ask was already answered on the
+ * computer; or the ticket was not there to mint (the user answered first, the switch went off). */
+type Settled = "sent" | "gone" | "taken";
+
 /**
- * A relay ask arrived: hold it, record it, release it, then push. Called by the push watcher for a
- * paired machine's `permission.asked` with `metadata.relay`, before any reviewer, push or card.
- * The held ask is not counted or shown (its line says it is being checked); on release every open
- * stream re-sends it, now from the record. A refusal still releases it (as "cannot be approved"),
- * and an ask refused by a cap sends no push.
+ * Mint the ticket and forward one "once" reply. Throws when the reply did not reach the computer,
+ * after putting the ticket back to wait for the user.
+ */
+async function answerAsk(
+	userId: ObjectId,
+	deviceId: string,
+	ticket: CodeRelayTicket,
+	by: "rule" | "reviewer",
+	reply: () => Promise<{ alreadyResolved?: boolean }>
+): Promise<Settled> {
+	if (!(await relayedCoordinationOn(userId))) return "taken";
+	if (!(await settleTicket(userId, ticket, by))) return "taken";
+	let replied: { alreadyResolved?: boolean };
+	try {
+		replied = await reply();
+	} catch (err) {
+		// Gone already means the call used it: the reply did arrive.
+		if (!(await returnTicket(userId, deviceId, ticket.requestId, by))) return "sent";
+		throw err;
+	}
+	if (replied.alreadyResolved) {
+		await revokeTicket(deviceId, ticket.requestId);
+		return "gone";
+	}
+	return "sent";
+}
+
+/**
+ * The ask is the user's after all: count it as a card, with the card caps, and return its view, or
+ * null when there is nothing to tell them (they already answered it).
+ */
+function asCard(
+	userId: ObjectId,
+	deviceId: string,
+	requestId: string
+): Promise<RelayCardView | null> {
+	return serializedFor(`owner:${userId.toHexString()}`, async () => {
+		const ticket = await findTicket(deviceId, requestId);
+		if (!ticket) {
+			return { approvable: false, reason: "This request can no longer be approved. Ask again." };
+		}
+		if (ticket.state !== "asked") return null;
+		const cap = await askCapReason(userId, deviceId);
+		if (cap) {
+			await spoilTicket(deviceId, requestId);
+			return { approvable: false, reason: cap };
+		}
+		await collections.codeRelayTickets.updateOne({ _id: ticket._id }, { $unset: { settling: "" } });
+		await noteAsk(userId, deviceId);
+		return viewOf(ticket.facts, ticket.hash);
+	});
+}
+
+/**
+ * Answer a held ask by the rule or the reviewer; `toUser(note)` is called instead (at most once)
+ * when it is the user's to answer. Releases the ask only on the paths that do not call it.
+ */
+async function settleAsk(
+	userId: ObjectId,
+	deviceId: string,
+	envelope: Envelope,
+	request: PermissionRequest & { sessionId: string },
+	{ route, ticket, computerId }: Settling,
+	toUser: (note?: string) => void
+): Promise<void> {
+	const link = new MachineLink(deviceId);
+	const ask = { sessionId: request.sessionId, requestId: request.id, decision: "once" as const };
+	/** Read again right before an answer goes out: the step, the row or a computer may have changed. */
+	const stillSo = async () =>
+		bothSettleByRule(deviceId, computerId) &&
+		(await relayRoute(
+			userId,
+			deviceId,
+			request.sessionId,
+			ticket.facts.op,
+			ticket.facts.target.word
+		)) === route;
+	if (route === "run") {
+		if (!(await stillSo())) return toUser();
+		const settled = await answerAsk(userId, deviceId, ticket, "rule", () => {
+			// Before the reply, so the computer's `permission.replied` finds the line to draw.
+			setReviewNote(request.id, { text: relayRuleNote(), allowed: true });
+			return link.permissionReply({
+				...ask,
+				actor: { kind: "rule", reason: "the permissions the user set for this session" },
+			});
+		});
+		if (settled !== "sent") clearReviewNote(request.id);
+		if (settled === "taken") toUser();
+		return;
+	}
+	// Loaded when used: the review service reaches the machine link, which reaches this module.
+	const { reviewPermissionAsk } = await import("#lib/server/review/service.ts");
+	let taken = false;
+	await reviewPermissionAsk(userId, deviceId, envelope, toUser, undefined, {
+		facts: ticket.facts,
+		stillSo,
+		reply: async (actor) => {
+			const settled = await answerAsk(userId, deviceId, ticket, "reviewer", () =>
+				link.permissionReply({ ...ask, actor })
+			);
+			taken = settled === "taken";
+			return { alreadyResolved: settled !== "sent" };
+		},
+	});
+	if (taken) toUser();
+}
+
+/**
+ * A relay ask arrived: hold it, record it, then answer it or release it as a card and push. Called
+ * by the push watcher for a paired machine's `permission.asked` with `metadata.relay`, before any
+ * reviewer, push or card. The held ask is not counted or shown (its line says it is being checked);
+ * on release every open stream re-sends it, now from the record. A refusal still releases it (as
+ * "cannot be approved"), and an ask refused by a cap sends no push.
  */
 export function observeRelayAsk(
 	userId: ObjectId,
@@ -234,25 +390,56 @@ export function observeRelayAsk(
 	if (event.kind !== "permission.asked") return;
 	const request = event.request;
 	holdAsk(request.id, [request.sessionId, envelope.sessionId, envelope.rootSessionId]);
+	/** Show the card; one that cannot be approved needs no one's attention. */
+	const show = (view: RelayCardView, note?: string) => {
+		setView(request, view);
+		releaseAsk(request.id);
+		if (view.approvable) send(pushBody(view) + (note ? ` ${note}.` : ""));
+	};
 	void (async () => {
-		let view: RelayCardView;
+		let recorded: Awaited<ReturnType<typeof recordRelayAsk>>;
 		try {
-			view = await recordRelayAsk(userId, deviceId, request);
+			recorded = await recordRelayAsk(userId, deviceId, request);
 		} catch (err) {
-			view = {
+			if (!(err instanceof RelayAskRefused)) {
+				logger.warn({ err: String(err), requestId: request.id }, "relay: could not record an ask");
+			}
+			return show({
 				approvable: false,
 				reason:
 					err instanceof RelayAskRefused
 						? err.message
 						: "Cerea could not record this request, so it cannot be approved from here.",
-			};
-			if (!(err instanceof RelayAskRefused)) {
-				logger.warn({ err: String(err), requestId: request.id }, "relay: could not record an ask");
-			}
+			});
 		}
+		const { view, settle } = recorded;
+		if (!settle || !request.sessionId) return show(view);
 		setView(request, view);
-		releaseAsk(request.id);
-		// A card that cannot be approved needs no one's attention.
-		if (view.approvable) send(pushBody(view));
+		let handedOver: Promise<void> | undefined;
+		const toUser = (note?: string) => {
+			handedOver ??= asCard(userId, deviceId, request.id)
+				.then((card) => (card ? show(card, note) : releaseAsk(request.id)))
+				.catch((err) => {
+					// The ticket is as it was, so the card stays answerable.
+					logger.warn({ err: String(err), requestId: request.id }, "relay: could not hand over");
+					show(view, note);
+				});
+		};
+		try {
+			await settleAsk(
+				userId,
+				deviceId,
+				envelope,
+				{ ...request, sessionId: request.sessionId },
+				settle,
+				toUser
+			);
+		} catch (err) {
+			logger.warn({ err: String(err), requestId: request.id }, "relay: could not answer an ask");
+			clearReviewNote(request.id);
+			toUser();
+		}
+		if (handedOver) await handedOver;
+		else releaseAsk(request.id);
 	})();
 }

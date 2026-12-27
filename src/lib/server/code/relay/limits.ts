@@ -144,8 +144,16 @@ export async function askCapReason(
 ): Promise<string | null> {
 	const owner = await ownerFilterValue(userId);
 	const [device, asked, hour] = await Promise.all([
-		collections.codeRelayTickets.countDocuments({ deviceId, state: "asked" }),
-		collections.codeRelayTickets.countDocuments({ userId: owner, state: "asked" }),
+		collections.codeRelayTickets.countDocuments({
+			deviceId,
+			state: "asked",
+			settling: { $ne: true },
+		}),
+		collections.codeRelayTickets.countDocuments({
+			userId: owner,
+			state: "asked",
+			settling: { $ne: true },
+		}),
 		collections.codeRelayEvents.countDocuments({
 			userId: owner,
 			kind: "ask",

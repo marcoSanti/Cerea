@@ -18,7 +18,8 @@
  *  9. delivery, audit, answer.
  *
  * Cerea never trusts the caller's computer for a fact about the target or for "an approval
- * happened": it reads names itself and demands the one-shot ticket the owner's answer minted.
+ * happened": it reads names itself and demands the one-shot ticket Cerea minted, for the owner's
+ * answer or for what the owner's permissions allow (`relay/cards.ts`).
  */
 
 import { AGENT_DEVICE_FILTER, isConnectorsDevice } from "#lib/server/code/deviceMode.ts";
@@ -51,6 +52,7 @@ import {
 	takeList,
 	writeLedger,
 } from "#lib/server/code/relay/limits.ts";
+import { bothSettleByRule, relayRoute } from "#lib/server/code/relay/policy.ts";
 import { consumeTicket } from "#lib/server/code/relay/tickets.ts";
 import { relayedCoordinationOn } from "#lib/server/code/relay/switch.ts";
 import type { CallErrorCode, CallFrame, CallResFrame } from "#lib/types/machineProtocol.ts";
@@ -375,9 +377,22 @@ async function opResolve(ctx: Ctx) {
 	}
 	await ownedDevice(ctx.userId, args.computerId);
 	const cap = await askCapReason(ctx.userId, ctx.deviceId);
-	if (cap) throw new CallError("limit", cap);
 	const caller = await callerFacts(ctx.userId, ctx.deviceId, ctx.frame.sessionId);
 	const target = await targetFacts(ctx.userId, args);
+	// The caps are on cards: a call that needs none is not stopped by the ones already waiting.
+	if (
+		cap &&
+		(!bothSettleByRule(ctx.deviceId, args.computerId) ||
+			(await relayRoute(
+				ctx.userId,
+				ctx.deviceId,
+				ctx.frame.sessionId,
+				args.op,
+				target.session?.word
+			)) === "card")
+	) {
+		throw new CallError("limit", cap);
+	}
 	return {
 		computer: { id: args.computerId, name: target.computer },
 		workspace: { id: target.workspaceId, name: target.workspace },
