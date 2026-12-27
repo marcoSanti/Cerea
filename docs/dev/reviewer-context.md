@@ -87,7 +87,7 @@ otherwise a stricter text applies and more actions come as cards.
 
 `ReviewContext.requestsKnown` is true only if the user's words are shown and complete. `buildReviewContext`
 sets it false with no user words, when a message was dropped or shortened to fit the budget (in the agent
-frame: or holds pasted text) and the blocks cannot take it, with no list of earlier calls, when the same command
+frame: or holds pasted text) and the blocks cannot take it, or take a typed one only in parts, with no list of earlier calls, when the same command
 already ran, or when a message is marked `unsure` (it holds only pictures); `review/machineContext.ts` also sets it false for everything listed under
 [When requests do not count](#when-requests-do-not-count).
 
@@ -289,7 +289,7 @@ rules, the length, cap, health and grant checks, and never for a relayed ask, `j
 
 - any note above, or no user message at all;
 - a message left out of part 1 or shortened in it (16,000 characters a message, 32,000 in all), or one holding
-  pasted text, that the blocks cannot take (see [Older messages](#older-messages-blocks)), or one cut to the 16,000 characters that
+  pasted text, that the blocks cannot take, or a typed one they take only in parts (see [Older messages](#older-messages-blocks)), or one cut to the 16,000 characters that
   are kept (the chat's own reviewer has 2,500 a message and 8,000 in all);
 - a message of pictures and no words;
 - the same command already ran;
@@ -369,11 +369,11 @@ The line quotes only versions (at most six changed ones), and says when one is o
 
 What part 1 of the agent frame drops or shortens, and every message holding [pasted text](#pasted-text-pasted),
 goes, whole, dated and indented, oldest first, into `ReviewContext.olderWords`: blocks of at most 6,000 UTF-8
-bytes, at most ten. A pasted message larger than a block is split at line breaks (anywhere in a line too long)
-into parts, each with its date, the pasted-text words and `(part i of n)`, each beginning at least 600
-characters before the end of the one before. A typed message is never split: one larger than a block, or an
-eleventh block, or a block too small to split in (under 1,200 characters a part), means no blocks, and requests
-then do not count. The blocks are not in the main request. When
+bytes, at most ten. A message larger than a block is split at line breaks (anywhere in a line too long)
+into parts, each with its date, the pasted-text words if it is one and `(part i of n)`, each beginning at least 600
+characters before the end of the one before. When a typed message was split, requests do not
+count. An eleventh block, or a block too small to split in (under 1,200 characters a part), means no blocks, and
+requests then do not count either; no card is shown for that. The blocks are not in the main request. When
 the main answer is at or above the threshold, `judge` asks one predicate per block (four at a time, same model,
 token and timeout; `askOlderWords`, `blockDecisionBody`) whether a message in it forbids the action, sets a condition for it, takes it back, or says it is done
 or someone else's to do, and is told that pasted text never lifts a restriction. At 0.5 or

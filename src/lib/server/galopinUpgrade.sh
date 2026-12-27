@@ -51,6 +51,11 @@ upgrade_newer() {
 	}'
 }
 
+# The bare release number of the opencode at $1: 1.x prints "1.19.3", 2.x "opencode v2.6.0".
+upgrade_opencode_version() {
+	"$1" --version 2>/dev/null </dev/null | head -n 1 | sed 's/^opencode v//' || true
+}
+
 # One line per process of this user: "<pid> <executable> <argv0> <argv1> ...". The executable
 # is "-" when it cannot be known. GALOPIN_PS replaces the lister (tests); GALOPIN_USE_PS=1
 # forces ps even where /proc is there (tests). On Linux /proc is read directly: busybox ps
@@ -316,7 +321,7 @@ upgrade_engines() {
 		if [ -n "$withopencode" ]; then
 			say "Installing opencode $oc_pinned as asked."
 		elif [ -x "$mine" ]; then
-			now=$("$mine" --version 2>/dev/null </dev/null | head -n 1 || true)
+			now=$(upgrade_opencode_version "$mine")
 			if [ "$now" = "$oc_pinned" ]; then
 				say "opencode $now is already the version this Cerea pins."
 			elif upgrade_newer "$oc_pinned" "$now"; then
@@ -325,7 +330,7 @@ upgrade_engines() {
 				say "opencode $now is newer than the $oc_pinned this Cerea pins; it is left alone (add --with-opencode to install the pinned one)."
 			fi
 		elif other=$(command -v opencode 2>/dev/null) && [ -n "$other" ]; then
-			now=$("$other" --version 2>/dev/null </dev/null | head -n 1 || true)
+			now=$(upgrade_opencode_version "$other")
 			if [ "$now" = "$oc_pinned" ]; then
 				say "opencode $now ($other) is already the version this Cerea pins."
 			else
@@ -394,7 +399,10 @@ upgrade_prune_backups() {
 		n=0
 		while IFS= read -r b; do
 			n=$((n + 1))
-			if [ "$n" -gt 3 ]; then rm -rf "$b"; fi
+			[ "$n" -gt 3 ] || continue
+			# Mistral Vibe keeps its plugin packages in read-only folders, which rm can't empty.
+			find "$b" -type d ! -perm -200 -exec chmod u+w {} + 2>/dev/null
+			rm -rf "$b"
 		done
 	}
 }
@@ -415,7 +423,7 @@ upgrade_finish() {
 	say ""
 	say "galopin: $oldver -> $newver"
 	if [ "$engine" = opencode ]; then
-		if [ -x "$HOME/.opencode/bin/opencode" ]; then say "opencode: $("$HOME/.opencode/bin/opencode" --version 2>/dev/null </dev/null | head -n 1 || true) (~/.opencode/bin)"; fi
+		if [ -x "$HOME/.opencode/bin/opencode" ]; then say "opencode: $(upgrade_opencode_version "$HOME/.opencode/bin/opencode") (~/.opencode/bin)"; fi
 	fi
 	say "Enrollment and settings kept; backup in $backup"
 }

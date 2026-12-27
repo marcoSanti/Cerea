@@ -104,7 +104,7 @@ fresh() {
 	chmod 600 "$cfg/credentials.json"
 	echo '{"keep":"me"}' > "$cfg/policy.json"
 	echo '{}' > "$cfg/browser/browser.json"; echo big > "$cfg/browser/runtime/huge.bin"; echo big > "$cfg/opencode-tools/x"
-	printf '#!/bin/sh\necho %s\n' "$ocver" > "$HOME/.opencode/bin/opencode"; chmod 755 "$HOME/.opencode/bin/opencode"
+	printf '#!/bin/sh\necho "opencode v%s"\n' "$ocver" > "$HOME/.opencode/bin/opencode"; chmod 755 "$HOME/.opencode/bin/opencode"
 	echo db1 > "$HOME/.local/share/opencode/opencode.db"; echo wal1 > "$HOME/.local/share/opencode/opencode.db-wal"
 	rm -rf "$t/cfg-before"; cp -R "$cfg" "$t/cfg-before"
 	: > "$UNIT"; : > "$CALLS"
@@ -158,8 +158,11 @@ run --upgrade
 [ "$rc" -eq 0 ] || fail "second upgrade failed ($rc)"
 [ "$(ls -d "$cfg"/backups/pre-upgrade-* | wc -l)" -eq 2 ] || fail "expected a second backup"
 [ "$("$bin/galopin.prev" version)" = 0.1.0 ] || fail "a rerun must not overwrite galopin.prev with the incoming binary"
-for _ in 1 2 3; do run --upgrade; sleep 1; done
+# Mistral Vibe keeps its plugin packages in read-only folders: an old backup of them goes too.
+mkdir -p "$cfg/vibe/plugins/p"; echo x > "$cfg/vibe/plugins/p/f"; chmod 555 "$cfg/vibe/plugins/p"
+for _ in 1 2 3 4; do run --upgrade; hasnt "$t/out" "ermission denied"; sleep 1; done
 [ "$(ls -d "$cfg"/backups/pre-upgrade-* | wc -l)" -le 3 ] || fail "only the last 3 backups are kept"
+chmod -R u+w "$cfg"
 echo "ok 3: idempotent, prev kept, 3 backups kept"
 
 # 4. A bad checksum: found before anything is stopped.
@@ -186,11 +189,11 @@ echo "ok 5: engine download failure changes nothing"
 
 # 5b. A newer opencode than the pin is not downgraded.
 fresh
-printf '#!/bin/sh\necho 99.0.0\n' > "$HOME/.opencode/bin/opencode"
+printf '#!/bin/sh\necho opencode v99.0.0\n' > "$HOME/.opencode/bin/opencode"
 run --upgrade
 [ "$rc" -eq 0 ] || fail "upgrade with a newer opencode failed ($rc)"
 has "$t/out" "is newer than the $ocver this Cerea pins"
-[ "$("$HOME/.opencode/bin/opencode" --version)" = 99.0.0 ] || fail "opencode was downgraded"
+[ "$("$HOME/.opencode/bin/opencode" --version)" = "opencode v99.0.0" ] || fail "opencode was downgraded"
 echo "ok 5b: no opencode downgrade"
 
 # 6. A new galopin that does not run: the old one is put back at once, and the service restarted.

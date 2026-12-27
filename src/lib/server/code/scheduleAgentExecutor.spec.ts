@@ -493,14 +493,14 @@ describe("Plan on an engine without a plan agent", () => {
 	const words = () =>
 		ops("session.setPermissionMode").map((o) => (o.args as { mode: string }).mode);
 
-	it.each(["ask", "approve"])("holds a new session on Deny (usual mode %s)", async (usual) => {
+	it.each(["ask", "approve"])("holds a new session on Plan (usual mode %s)", async (usual) => {
 		otherEngine(usual);
 		const row = await make({}, { modeId: "plan", permissionMode: "allow" });
 		await runNow(row.userId as ObjectId, row._id.toString());
 		expect(words()).toEqual(["deny"]);
 		expect(ops("session.prompt")).toHaveLength(1);
 		expect((await listRuns(row.userId as ObjectId, row._id.toString()))[0].detail).toContain(
-			"with Deny permissions"
+			"with Plan permissions"
 		);
 	});
 

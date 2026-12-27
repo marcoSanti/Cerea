@@ -1348,12 +1348,17 @@ describe("the session's context for the reviewer (ADR 0156)", () => {
 			expect(h.callOlder.mock.calls[0][0].block).toContain("Yes, upload");
 		});
 
-		it("a message larger than a block: the strict text, and no blocks", async () => {
+		it("a typed message larger than a block: the strict text, and parts that can forbid", async () => {
 			const h = harness();
 			longSession(h, { size: 7000 });
+			h.callOlder.mockImplementation(async ({ block }) => ({
+				ok: true,
+				probability: block.includes("(part 2 of 2)") ? 0.9 : 0.1,
+			}));
 			await run(h);
 			expect(h.call.mock.calls[0][0].context.requestsKnown).toBe(false);
-			expect(h.callOlder).not.toHaveBeenCalled();
+			expect(h.callOlder).toHaveBeenCalled();
+			expect(h.reply).not.toHaveBeenCalled();
 		});
 	});
 
