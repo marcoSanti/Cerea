@@ -589,7 +589,6 @@ WebSocket upgrades are not route files, so the check does not cover them.
 | ---------------------- | ----------- | -------------------------------------------- | ----------------------- |
 | `/`                    | layout load | session, features, slide look for every page | 1                       |
 | `/admin`               | layout load | admin gate                                   | outside: administration |
-| `/admin`               | load        | redirect to the first tab                    | outside: administration |
 | `/admin/auto-approval` | load        | old address                                  | outside: administration |
 | `/admin/delegation`    | load        | old address                                  | outside: administration |
 | `/admin/fetch`         | load        | old address                                  | outside: administration |
@@ -598,7 +597,6 @@ WebSocket upgrades are not route files, so the check does not cover them.
 | `/admin/web-search`    | load        | old address                                  | outside: administration |
 | `/code`                | load        | gate of the agents page                      | 3                       |
 | `/resources`           | load        | old tab addresses                            | outside: web redirect   |
-| `/settings/(nav)`      | load        | redirect to the first tab                    | outside: web redirect   |
 | `/tools`               | layout load | which tools can work                         | 4                       |
 | `/tools`               | load        | redirect to the first tool                   | outside: web redirect   |
 | `/tools/extraction`    | load        | extraction history                           | 4                       |

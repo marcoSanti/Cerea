@@ -586,8 +586,8 @@ test("workspace agents connectors", async ({ page, db, session }) => {
 	try {
 		await confirmPairing(page, "ada-workstation");
 		await page.setViewportSize({ width: 1280, height: 1400 });
-		await page.goto(`${E2E_APP_BASE}/workspace?tab=agents`);
-		const heading = page.getByText("Connectors your agents may use", { exact: true });
+		await page.goto(`${E2E_APP_BASE}/resources?tab=agents&topic=connectors`);
+		const heading = page.getByRole("heading", { name: "Connectors for agents", level: 1 });
 		await expect(heading).toBeAttached({ timeout: 30_000 });
 		await expect(
 			page.getByText("Apps on my computers may use these connectors too")
@@ -670,10 +670,9 @@ test("settings usage", async ({ page, db, session }) => {
 test("settings appearance", async ({ page, db, session }) => {
 	await signInAda(db, session, TITLES);
 	await page.setViewportSize({ width: 1280, height: 800 });
-	await page.goto(`${E2E_APP_BASE}/settings/application`);
-	const heading = page.getByRole("heading", { name: "Appearance" });
+	await page.goto(`${E2E_APP_BASE}/settings/appearance`);
+	const heading = page.getByRole("heading", { name: "Appearance", level: 1 });
 	await expect(heading).toBeVisible();
-	await heading.evaluate((el) => el.scrollIntoView({ block: "start" }));
 	await shoot(page, "settings-appearance");
 });
 

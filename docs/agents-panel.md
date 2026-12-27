@@ -68,7 +68,7 @@ environment** (where your deployment offers it) and **New session**, then:
 
 Start a session from a workspace, or with **New session**. The dialog asks for a **Mode** (the
 permission step, preset from your defaults), a model and an optional title. Set your defaults under
-**Resources → Agents → New coding sessions** (**Begin in** and **Model**). If the computer does not
+**Resources → New coding sessions** (**Begin in** and **Model**). If the computer does not
 offer your default model, the session uses the computer's own and says so. If the computer refuses
 the session, the dialog stays open with the reason until you try again.
 
@@ -333,7 +333,7 @@ workspace is refused. An older galopin cannot show files.
 
 ## Connectors for an agent
 
-Your agents use one list, under **Resources → Agents → Connectors your agents may use**: your Cerea
+Your agents use one list, under **Resources → Connectors for agents**: your Cerea
 [connectors](connectors.md) and the servers of your own computers
 ([local connectors](local-connectors.md)). **None is on by default.**
 

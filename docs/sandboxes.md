@@ -98,7 +98,7 @@ replica, or accept that.
 
 ### Code mode: calling the chat's tools from code
 
-With **Code mode** on (Administration → Assistant → Code mode, on by default) sandboxed code can call
+With **Code mode** on (Administration → Code mode, on by default) sandboxed code can call
 the chat's tools:
 
 ```python

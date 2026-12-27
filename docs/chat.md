@@ -253,7 +253,7 @@ a connector tool that writes or acts.
   that would change something, lets it run, or asks you when it is not sure. It never refuses on its
   own.
 
-**Default for new chats…** in the same menu opens **Settings → Application settings → Asking before acting**.
+**Default for new chats…** in the same menu opens **Settings → Chats → Asking before acting**.
 
 **When nobody can answer:** a [helper](chat-tools.md#helpers) pauses and asks you. A
 [background task](chat-tools.md#background-tasks) stops and waits for you. A
@@ -264,15 +264,14 @@ it.
 
 ## Language
 
-The interface is in English or Italian. It uses your choice in **Settings → Application settings →
-Language**; with none, your browser's language, then English. **Use my browser's language** goes back
+The interface is in English or Italian. It uses your choice in **Settings → Language and location**; with none, your browser's language, then English. **Use my browser's language** goes back
 to following the browser. The assistant answers in whatever language you write in.
 
 ## Appearance
 
-![Settings, Application settings: Appearance.](assets/screenshots/settings-appearance.webp)
+![Settings: Appearance.](assets/screenshots/settings-appearance.webp)
 
-**Settings → Application settings** (Appearance):
+**Settings → Appearance**:
 
 - **Theme:** System, Light or Dark. Kept in this browser.
 - **Accent colour:** Blue, Violet, Teal, Green, Rose or Orange.
@@ -284,10 +283,19 @@ to following the browser. The assistant answers in whatever language you write i
 Accent colour, sidebar and pattern follow you to every device. Long messages of yours fold behind
 **Show more**.
 
-The same page also has **How replies appear** (smooth or as they arrive), **Paste text directly**
+**Settings → Chats** has **How replies appear** (smooth or as they arrive), **Paste text directly**
 (see [attachments](attachments.md#attaching-files)), **Vibration**, **Use web search when available**,
-**Document reader** (for your attachments), **Location** and **Let code install extra Python
-packages**.
+**Document reader** (for your attachments) and **Let code install extra Python packages**.
+
+## Finding a setting { #settings }
+
+**Settings**, **Resources** and **Administration** work the same way. On a phone each opens on a list
+that shows the current values; choose a row to open it. On a wide window the list stays on the left.
+
+- **Back to chat**, on every screen, returns to the chat you came from. The arrow above a screen's
+  title, and your phone's Back button, go up one level.
+- Switches and choices are saved when you make them, and **Saved** appears. Text you type is saved
+  with **Save**, in the bar that appears at the bottom; **Discard** undoes it.
 
 ## Redaction
 
@@ -299,7 +307,7 @@ Your administrator may hide personal data from the model, or block messages that
 - The **i** under an answer turns **yellow** when values were hidden and **red** when the request was
   refused. The [turn details](chat-tools.md#turn-details) say what was hidden, by which rule, and
   whether each value was restored in the answer. **See all redactions** opens the console's page.
-- **Show hidden values in the turn details** (Settings → Application settings, off by default) also lists
+- **Show hidden values in the turn details** (**Settings → Chats**, off by default) also lists
   each hidden value. They are kept with the chat, and never go into a Markdown or data export.
 
 Coding agent sessions have no turn details.
