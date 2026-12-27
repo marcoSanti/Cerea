@@ -30,7 +30,7 @@ change is checked again on the server.
 
 **Administration** opens on a list with the current values, a menu on the left on a wide window; each row
 is one screen, and **Back to chat** is on all of them. Switches and choices are saved at once, for
-everybody; text is saved with **Save**. Letting chat tools run without asking, and deleting files sooner,
+everybody; text is saved with **Save**. Letting chat tools run without asking, and ending **Never expire**,
 ask you to confirm first.
 
 Most settings are saved by the chat and override the environment variable named here. Many need

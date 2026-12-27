@@ -60,13 +60,14 @@ export class RemoteSetting<T extends object, P extends object = Partial<T>> {
 	}
 
 	/**
-	 * Saves `patch`. `shown` is how it looks on screen meanwhile. `unchanged` is for typed text: is
+	 * Saves `patch`, or what it makes of the saved values when its turn comes: for a setting sent
+	 * whole, so that a choice refused meanwhile is not sent again with the next one. `shown` is how it looks on screen meanwhile. `unchanged` is for typed text: is
 	 * what the server holds now still what the user started from? When it is not, nothing is
 	 * written: the newer text is loaded and the user is told, and saving again then replaces it
 	 * knowingly.
 	 */
 	save(
-		patch: P,
+		patch: P | ((saved: T | null) => P),
 		options: { shown?: Partial<T>; unchanged?: (now: T) => boolean } = {}
 	): Promise<boolean> {
 		const shown = options.shown ?? {};
@@ -82,7 +83,9 @@ export class RemoteSetting<T extends object, P extends object = Partial<T>> {
 						return false;
 					}
 				}
-				const answer = await this.#source.write(patch);
+				const answer = await this.#source.write(
+					typeof patch === "function" ? patch(this.#saved) : patch
+				);
 				this.#saved = Object.assign({}, this.#saved, answer);
 				saveNote.show();
 				return true;

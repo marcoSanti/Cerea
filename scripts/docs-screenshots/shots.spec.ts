@@ -585,19 +585,13 @@ test("workspace agents connectors", async ({ page, db, session }) => {
 	});
 	try {
 		await confirmPairing(page, "ada-workstation");
-		await page.setViewportSize({ width: 1280, height: 1400 });
+		await page.setViewportSize({ width: 1280, height: 800 });
 		await page.goto(`${E2E_APP_BASE}/resources?tab=agents&topic=connectors`);
 		const heading = page.getByRole("heading", { name: "Connectors for agents", level: 1 });
 		await expect(heading).toBeAttached({ timeout: 30_000 });
 		await expect(
 			page.getByText("Apps on my computers may use these connectors too")
 		).toBeAttached();
-		// The apps switch at the bottom of the window, so the whole list above it shows.
-		await page.getByText("Apps on my computers may use these connectors too").evaluate((el) => {
-			for (let box = el.parentElement; box; box = box.parentElement) {
-				if (box.scrollHeight > box.clientHeight) box.scrollTop = box.scrollHeight;
-			}
-		});
 		await shoot(page, "workspace-agents-connectors");
 	} finally {
 		fake.close();

@@ -348,7 +348,7 @@ Your agents use one list, under **Resources → Connectors for agents**: your Ce
   call is recorded.
 - Agents without MCP or tool files (such as pi over ACP) do not get connectors.
 
-![Resources, Agents tab: Connectors your agents may use, with the servers of a computer and the switch for apps on your computers.](assets/screenshots/workspace-agents-connectors.webp)
+![Resources: Connectors for agents, with the servers of a computer and the switch for apps on your computers.](assets/screenshots/workspace-agents-connectors.webp)
 
 ## Transcribing and reading documents
 

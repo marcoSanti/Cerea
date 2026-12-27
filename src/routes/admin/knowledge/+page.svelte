@@ -106,19 +106,25 @@
 			Number(chunkOverlap.value) > 5000
 	);
 
+	/** What a saved change of the embedding setup means for the bases there are. */
+	let savedNotice = $state<string | null>(null);
+
 	async function save() {
 		const fields = FIELDS.filter(changed);
 		const from = new Map(fields.map((field) => [field, drafts[field].over]));
 		const change = Object.fromEntries(
 			fields.map((field) => [field, drafts[field].value])
 		) as Partial<KnowledgeChange>;
+		const settle = FIELDS.map((field) => drafts[field].sending());
+		savedNotice = null;
 		const kept = await setting.save(change, {
 			unchanged: (now) => fields.every((field) => read[field](now) === from.get(field)),
 		});
-		for (const field of FIELDS) {
-			if (kept) drafts[field].reset();
-			else drafts[field].rebase();
-		}
+		settle.forEach((done) => done(kept));
+		const stale = setting.data?.stale_base_count ?? 0;
+		const setup: Field[] = ["embedding_model", "query_prefix", "passage_prefix"];
+		if (kept && stale > 0 && setup.some((field) => fields.includes(field)))
+			savedNotice = m["admin.knowledge.saved_stale"]({ count: stale });
 	}
 	offerDraft(() => ({
 		dirty: FIELDS.some(changed),
@@ -239,6 +245,9 @@
 					disabled={!preset}
 					onclick={usePreset}>{m["admin.knowledge.prefix.preset"]()}</button
 				>
+				{#if savedNotice}
+					<p class={NOTICE_WARN} role="status" data-testid="knowledge-saved-stale">{savedNotice}</p>
+				{/if}
 			</div>
 			<SettingRow
 				label={m["admin.knowledge.chunk.chars"]()}

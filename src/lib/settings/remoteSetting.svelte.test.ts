@@ -50,9 +50,38 @@ describe("RemoteSetting", () => {
 		expect(setting.data?.a).toBe(7);
 		expect(await setting.save({ a: 2 }, { unchanged: (now) => now.a === 7 })).toBe(true);
 	});
+
+	it("builds a setting sent whole from what was kept, not from a choice that was refused", async () => {
+		const sent: Partial<Value>[] = [];
+		const { setting } = make(async (patch) => {
+			sent.push(patch);
+			if (sent.length === 1) throw new Error("no");
+			return patch;
+		});
+		await setting.load();
+		const first = setting.save((now) => ({ ...now, a: 2 }), { shown: { a: 2 } });
+		const second = setting.save((now) => ({ ...now, b: 2 }), { shown: { b: 2 } });
+		expect(await Promise.all([first, second])).toEqual([false, true]);
+		expect(sent[1]).toEqual({ a: 1, b: 2 });
+	});
 });
 
 describe("Draft", () => {
+	it("keeps what is typed while a save runs", () => {
+		let saved = $state("one");
+		const draft = new Draft(() => saved);
+		draft.value = "two";
+		const settle = draft.sending();
+		draft.value = "two and more";
+		saved = "two";
+		settle(true);
+		expect([draft.value, draft.over, draft.dirty]).toEqual(["two and more", "two", true]);
+		const again = draft.sending();
+		saved = "two and more";
+		again(true);
+		expect(draft.dirty).toBe(false);
+	});
+
 	it("is over what is saved, and follows it until something is typed", () => {
 		let saved = $state("one");
 		const draft = new Draft(() => saved);

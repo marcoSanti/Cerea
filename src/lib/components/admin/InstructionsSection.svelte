@@ -22,12 +22,12 @@
 
 	async function save() {
 		const from = text.over;
+		const settle = text.sending();
 		const kept = await setting.save(
 			{ instructions: text.value.trim() },
 			{ unchanged: (now) => now.instructions === from }
 		);
-		if (kept) text.reset();
-		else text.rebase();
+		settle(kept);
 	}
 	offerDraft(() => ({
 		dirty: text.dirty,

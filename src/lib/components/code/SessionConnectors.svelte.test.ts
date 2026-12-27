@@ -77,7 +77,7 @@ describe("the session's connector switches", () => {
 		await expect.element(screen.getByTestId("connector-detail")).toMatchTextContent("(calendar)");
 		await expect.element(screen.getByText("Issues and boards")).toBeVisible();
 		// It is the user's list, inherited: the hint says where it comes from.
-		await expect.element(screen.getByText(/From Resources → Agents/)).toBeVisible();
+		await expect.element(screen.getByText(/From Resources → Connectors for agents/)).toBeVisible();
 	});
 
 	it("turning one off saves only the narrowed set, and turning it back on restores it", async () => {

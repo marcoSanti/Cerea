@@ -3054,6 +3054,16 @@
 	"admin.common.loading": "Loading…",
 	"admin.common.read_failed": "Could not read the setting.",
 	"admin.common.save_failed": "Could not save it.",
+	"admin.knowledge.saved_stale": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Saved. {count} knowledge base is now on an older embedding setup. It still answers searches.",
+				"countPlural=other": "Saved. {count} knowledge bases are now on an older embedding setup. They still answer searches."
+			}
+		}
+	],
 	"admin.connectors.add": "Add",
 	"admin.connectors.add_failed": "Could not add it. Try again.",
 	"admin.connectors.auth.none": "no sign-in",

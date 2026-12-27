@@ -8,7 +8,8 @@
 	reads this as "everything goes after N days".
 
 	A shorter period deletes files, so its cost is said before it is saved: under the number while
-	it is typed, and in a question when "Never expire" is switched off.
+	it is typed, and in a question when that ends "Never expire". Switching that off therefore waits
+	for its number of days: the number is typed first, and both go in one save.
 -->
 <script lang="ts">
 	import { onMount } from "svelte";
@@ -46,7 +47,9 @@
 	const days = new Draft<number | null>(() => keptDays(setting.data));
 	const versions = new Draft(() => versionsText(setting.data));
 
-	const forever = $derived(data?.retentionDays === 0);
+	/** "Never expire" was switched off and the days are not saved yet. */
+	let ending = $state(false);
+	const forever = $derived(data?.retentionDays === 0 && !ending);
 	const daysBad = $derived(
 		!forever &&
 			(!Number.isInteger(days.value) ||
@@ -60,7 +63,11 @@
 			versionsWanted > (data?.maxArtifactVersionsLimit ?? 1000)
 	);
 
+	/** "Never expire" is about to end, and the user is asked. */
+	let asking = $state(false);
 	async function save() {
+		asking = false;
+		const settle = [days.sending(), versions.sending()];
 		const from = {
 			days: days.dirty ? days.over : undefined,
 			versions: versions.dirty ? versions.over : undefined,
@@ -76,17 +83,19 @@
 					(from.versions === undefined || versionsText(now) === from.versions),
 			}
 		);
-		for (const draft of [days, versions]) {
-			if (kept) draft.reset();
-			else draft.rebase();
-		}
+		settle.forEach((done) => done(kept));
+		if (setting.data?.retentionDays !== 0) ending = false;
 	}
 	offerDraft(() => ({
-		dirty: days.dirty || versions.dirty,
+		dirty: ending || days.dirty || versions.dirty,
 		invalid: daysBad || versionsBad,
 		busy: setting.busy,
-		save,
+		save: () => {
+			if (ending) asking = true;
+			else void save();
+		},
 		discard: () => {
+			ending = false;
 			days.reset();
 			versions.reset();
 		},
@@ -95,18 +104,18 @@
 	const keep = (retentionDays: number) =>
 		setting.save({ retentionDays }, { shown: { retentionDays } });
 
-	/** The days about to replace "never expire", while the user is asked. */
-	let askDays = $state<number | null>(null);
 	function setForever(on: boolean) {
 		days.reset();
-		if (on) void keep(0);
-		else askDays = data?.defaultDays ?? 30;
+		if (!on) {
+			ending = true;
+			days.value = data?.defaultDays ?? 30;
+		} else if (ending) ending = false;
+		else void keep(0);
 	}
 
-	// The cost of a shorter period, asked for the value being typed or proposed.
+	// The cost of a shorter period, for the value being typed.
 	const shorter = $derived(
-		askDays ??
-			(days.dirty && !daysBad && Number(days.value) < Number(days.over) ? days.value : null)
+		days.dirty && !daysBad && (ending || Number(days.value) < Number(days.over)) ? days.value : null
 	);
 	let cost = $state<{ days: number; files: number; bytes: number } | null>(null);
 	$effect(() => {
@@ -207,7 +216,7 @@
 							<p class="text-sm text-danger" role="alert">
 								{m["admin.storage.invalid"]({ max: summary.maxDays })}
 							</p>
-						{:else if askDays === null && costText}
+						{:else if costText}
 							<p class={NOTICE_WARN} role="status" data-testid="storage-expiring">{costText}</p>
 						{/if}
 					{/snippet}
@@ -265,18 +274,14 @@
 	{/snippet}
 </TopicBody>
 
-{#if askDays !== null}
+{#if asking}
 	<ConfirmDialog
-		title={m["admin.storage.confirm_expire.title"]({ days: askDays })}
+		title={m["admin.storage.confirm_expire.title"]({ days: Number(days.value) })}
 		body={costText ?? m["admin.storage.confirm_expire.body"]()}
 		cancel={m["settings.confirm.cancel"]()}
 		confirm={m["admin.storage.confirm_expire.confirm"]()}
 		testid="storage-confirm-expire"
-		oncancel={() => (askDays = null)}
-		onconfirm={() => {
-			const wanted = askDays;
-			askDays = null;
-			if (wanted !== null) void keep(wanted);
-		}}
+		oncancel={() => (asking = false)}
+		onconfirm={() => void save()}
 	/>
 {/if}

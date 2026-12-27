@@ -33,6 +33,17 @@ export class Draft<T extends string | number | null> {
 	reset() {
 		this.#typed = null;
 	}
+	/**
+	 * Call when a save starts, and the answer once it is over, with whether it was kept. What was
+	 * typed while it ran is not part of it, and stays.
+	 */
+	sending(): (kept: boolean) => void {
+		const sent = this.value;
+		return (kept) => {
+			if (kept && this.value === sent) this.reset();
+			else this.rebase();
+		};
+	}
 	/** Someone else's newer value was loaded: from now on the user is typing over that one. */
 	rebase() {
 		if (this.#typed) this.#typed = { value: this.#typed.value, over: this.#saved() };

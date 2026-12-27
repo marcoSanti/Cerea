@@ -93,13 +93,29 @@
 
 	const globalPrompt = new Draft(() => $settings.globalSystemPrompt ?? "");
 	async function saveGlobal() {
-		await settings.instantSet({ globalSystemPrompt: globalPrompt.value.trim() });
-		globalPrompt.reset();
+		const before = notKept ? notKept.before : ($settings.globalSystemPrompt ?? "");
+		const settle = globalPrompt.sending();
+		const wanted = globalPrompt.value.trim();
+		savingGlobal = true;
+		const kept = await settings.instantSet({ globalSystemPrompt: wanted }).catch(() => false);
+		savingGlobal = false;
+		// The store shows it either way; until the server has it, the Save bar stays.
+		notKept = kept ? null : { before };
+		settle(true);
 	}
+	let savingGlobal = $state(false);
+	let notKept = $state.raw<{ before: string } | null>(null);
 	offerDraft(() => ({
-		dirty: globalPrompt.dirty,
-		save: saveGlobal,
-		discard: () => globalPrompt.reset(),
+		dirty: globalPrompt.dirty || notKept !== null,
+		busy: savingGlobal,
+		save: () => void saveGlobal(),
+		discard: () => {
+			globalPrompt.reset();
+			if (notKept) {
+				void settings.instantSet({ globalSystemPrompt: notKept.before }).catch(() => undefined);
+				notKept = null;
+			}
+		},
 	}));
 
 	// ---- custom models ------------------------------------------------------
@@ -175,9 +191,10 @@
 			rows = editing
 				? rows.map((row) => (row.id === saved.id ? saved : row))
 				: [...rows, saved].sort((a, b) => a.name.localeCompare(b.name));
+			// The pickers read the layout's model list: reload it, before going back in the history,
+			// which would drop the answer.
+			await invalidateAll().catch(() => undefined);
 			backToList();
-			// The pickers read the layout's model list: reload it.
-			await invalidateAll();
 		} catch (err) {
 			failure = sentence(err, m["models.custom.save_failed"]());
 		} finally {

@@ -181,7 +181,13 @@ const build = () => ({
 		// The answer to a change leaves out what follows from it (the environment's value, the files).
 		write: async (patch) => {
 			await send("storage", json("PATCH", patch));
-			return send<StorageSetting>("storage");
+			// Kept already: a failed read afterwards is not a failed save.
+			return send<StorageSetting>("storage").catch(() => ({
+				...(patch.retentionDays === undefined ? {} : { retentionDays: patch.retentionDays }),
+				...(patch.maxArtifactVersions == null
+					? {}
+					: { maxArtifactVersions: patch.maxArtifactVersions }),
+			}));
 		},
 		sentence,
 	}),

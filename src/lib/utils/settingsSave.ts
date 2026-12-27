@@ -148,6 +148,9 @@ export function createSettingsSaver(initial: object) {
 		pending = over(pending, changes);
 	}
 
+	/** Whether the running save has kept all it was given so far. */
+	let allKept = true;
+
 	/** How often the page has gone, to come back from the back/forward cache or not at all. */
 	let departures = 0;
 
@@ -156,6 +159,7 @@ export function createSettingsSaver(initial: object) {
 	 * leaving sent those values again, and newer ones may be saved by now.
 	 */
 	const retry = (failed: Values, began: number) => {
+		allKept = false;
 		if (began === departures) pending = over(failed, pending);
 	};
 
@@ -165,6 +169,7 @@ export function createSettingsSaver(initial: object) {
 	 * again only once it is changed or chosen again.
 	 */
 	function drop(fields: Values, field: string, at: string[]): void {
+		allKept = false;
 		if (MODEL_RECORDS.has(field)) {
 			const entries = Object.entries(fields[field] as Values);
 			const named = ([id]: [string, unknown]) => at.includes(`body.${API_NAMES[field]}.${id}`);
@@ -312,13 +317,16 @@ export function createSettingsSaver(initial: object) {
 	/** What was sent on leaving and is still unanswered. */
 	let left: Values = {};
 
-	/** Send what is waiting, after any save still running. Rejects only when unanswered. */
-	function flush(): Promise<void> {
+	/** Send what is waiting, after any save still running. Rejects when unanswered;
+	 *  otherwise says whether all of it was kept. */
+	function flush(): Promise<boolean> {
 		const run = queue.then(async () => {
 			sending = pending;
 			pending = {};
+			allKept = true;
 			try {
 				await send(sending, false);
+				return allKept;
 			} finally {
 				sending = {};
 			}

@@ -42,12 +42,12 @@
 	);
 	async function save() {
 		const from = threshold.over;
+		const settle = threshold.sending();
 		const kept = await setting.save(
 			{ threshold: Number(threshold.value) },
 			{ unchanged: (now) => now.settings.threshold === from }
 		);
-		if (kept) threshold.reset();
-		else threshold.rebase();
+		settle(kept);
 	}
 	offerDraft(() => ({
 		dirty: threshold.dirty,

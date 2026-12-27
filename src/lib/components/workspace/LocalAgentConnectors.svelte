@@ -32,10 +32,13 @@
 			.join(" · ");
 
 	function toggle(option: AgentConnector, on: boolean) {
-		// From what is on screen, choices still on their way included.
-		const now = setting.data?.selected ?? [];
-		const selected = on ? [...now, option.key] : now.filter((key) => key !== option.key);
-		void setting.save({ keys: selected }, { shown: { selected } });
+		const applied = (now: string[]) => {
+			const others = now.filter((key) => key !== option.key);
+			return on ? [...others, option.key] : others;
+		};
+		void setting.save((saved) => ({ keys: applied(saved?.selected ?? []) }), {
+			shown: { selected: applied(setting.data?.selected ?? []) },
+		});
 	}
 </script>
 

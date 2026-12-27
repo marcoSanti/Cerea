@@ -41,6 +41,7 @@
 			allow: allow.dirty ? allow.over : null,
 			deny: deny.dirty ? deny.over : null,
 		};
+		const settle = drafts.map((draft) => draft.sending());
 		const kept = await setting.save(
 			{
 				...(maxFileMb.dirty ? { max_file_mb: Number(maxFileMb.value) } : {}),
@@ -54,10 +55,7 @@
 					(from.deny === null || denyText(now) === from.deny),
 			}
 		);
-		for (const draft of drafts) {
-			if (kept) draft.reset();
-			else draft.rebase();
-		}
+		settle.forEach((done) => done(kept));
 	}
 	offerDraft(() => ({
 		dirty: drafts.some((draft) => draft.dirty),

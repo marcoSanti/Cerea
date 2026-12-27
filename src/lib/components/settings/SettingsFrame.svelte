@@ -72,7 +72,9 @@
 	// The arrow up is the browser's Back when the list is the entry before this one, so that going
 	// down and up again does not pile up history; otherwise it opens the list in this one's place.
 	let listIsBehind = false;
-	afterNavigate(({ from, to, type }) => {
+	afterNavigate(({ from, to, type, shallow }) => {
+		// An item opened over this screen: still the same screen.
+		if (shallow) return;
 		const path = (url: URL | undefined | null) => (url ? url.pathname + url.search : null);
 		listIsBehind = type === "link" && path(from?.url) === home;
 		if (path(from?.url) !== path(to?.url)) {
@@ -89,23 +91,28 @@
 		else void goto(home, { replaceState: true });
 	}
 
+	// On opening or closing an item, not when what is typed in it renames it.
+	const openItem = $derived(item && (item.key ?? "item"));
 	$effect(() => {
-		void item?.title;
+		void openItem;
 		pane?.scrollTo({ top: 0 });
 	});
 
 	// Typed text that is not saved yet is not dropped by a tap elsewhere.
 	const draft = $derived(topicDraft.current);
-	let leavingTo = $state<{ url: URL; delta?: number } | null>(null);
+	let leavingTo = $state<{ url: URL; delta?: number; outside: boolean } | null>(null);
 	let discarding = false;
 	beforeNavigate((navigation) => {
+		// Opening an item leaves nothing: the screen under it keeps its draft.
+		if (navigation.shallow) return;
 		if (discarding || !(topicDraft.current?.dirty || topicItem.current?.dirty)) return;
 		navigation.cancel();
 		// Closing or reloading the page: the browser asks in its own words.
-		if (navigation.willUnload || !navigation.to) return;
+		if (navigation.type === "leave" || !navigation.to) return;
 		leavingTo = {
 			url: navigation.to.url,
 			delta: navigation.type === "popstate" ? navigation.delta : undefined,
+			outside: navigation.willUnload,
 		};
 	});
 	function leave() {
@@ -115,7 +122,8 @@
 		topicDraft.current?.discard();
 		discarding = true;
 		const done = () => (discarding = false);
-		if (going.delta) {
+		if (going.outside) location.assign(going.url);
+		else if (going.delta) {
 			addEventListener("popstate", () => setTimeout(done), { once: true });
 			history.go(going.delta);
 		} else void goto(going.url).finally(done);
@@ -169,6 +177,10 @@
 								<LucideCheck class="size-4" />
 								{m["settings.save_bar.saved"]()}
 							</span>
+						{:else if saveNote.failed}
+							<span class="text-sm text-danger" data-testid="settings-not-saved">
+								{m["admin.common.save_failed"]()}
+							</span>
 						{/if}
 					</span>
 				</div>
@@ -180,7 +192,7 @@
 			>
 				{@render children?.()}
 			</div>
-			{#if draft?.dirty}
+			{#if draft?.dirty && !item}
 				<div class="px-4 sm:px-6">
 					<SaveBar
 						docked

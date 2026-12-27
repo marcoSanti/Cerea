@@ -3092,6 +3092,17 @@
 	"admin.common.loading": "Caricamento…",
 	"admin.common.read_failed": "Impossibile leggere l'impostazione.",
 	"admin.common.save_failed": "Impossibile salvarlo.",
+	"admin.knowledge.saved_stale": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Salvato. {count} base di conoscenza ora usa una configurazione di embedding più vecchia: risponde ancora alle ricerche.",
+				"countPlural=other": "Salvato. {count} basi di conoscenza ora usano una configurazione di embedding più vecchia: rispondono ancora alle ricerche.",
+				"countPlural=many": "Salvato. {count} basi di conoscenza ora usano una configurazione di embedding più vecchia: rispondono ancora alle ricerche."
+			}
+		}
+	],
 	"admin.connectors.add": "Aggiungi",
 	"admin.connectors.add_failed": "Impossibile aggiungerlo. Riprova.",
 	"admin.connectors.auth.none": "nessun accesso",

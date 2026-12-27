@@ -35,7 +35,8 @@ test("a custom model is created, picked in a new chat, and runs on its base with
 	await expect(page.getByTestId("custom-model-card")).toContainText("Menu helper");
 
 	// A new chat: the pill offers it beside the base models, marked custom.
-	await page.goto(`${E2E_APP_BASE}/`);
+	// Without a reload: the pickers know the new model as soon as it is saved.
+	await page.getByRole("link", { name: "Back to chat" }).click();
 	const pill = page.getByRole("button", { name: "Model and effort" });
 	await pill.click();
 	const row = page.getByRole("menuitem").filter({ hasText: "Menu helper" });

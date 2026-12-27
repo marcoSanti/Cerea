@@ -54,6 +54,62 @@ test.describe("on a phone", () => {
 		await expect(page).toHaveURL(chat);
 	});
 
+	test("Back on an item with typed text asks once, and keeps its level", async ({ page }) => {
+		await page.goto(`${E2E_APP_BASE}/resources`);
+		await page.getByRole("link", { name: "Skills", exact: true }).click();
+		await page.getByRole("button", { name: "New skill" }).first().click();
+		const item = page.getByRole("heading", { name: "New skill", level: 1 });
+		await expect(item).toBeVisible();
+		const text = page.getByTestId("settings-pane").locator("textarea").first();
+		await text.fill(Array.from({ length: 80 }, (_, i) => `Line ${i}`).join("\n"));
+		const ask = page.getByRole("heading", { name: "Leave without saving?" });
+
+		await page.goBack();
+		await expect(ask).toBeVisible();
+		await page.getByRole("button", { name: "Keep editing" }).click();
+		await expect(ask).toBeHidden();
+		await expect(text).toHaveValue(/Line 79/);
+
+		await page.goBack();
+		await expect(ask).toBeVisible();
+		await page.getByRole("button", { name: "Discard changes" }).click();
+		await expect(ask).toBeHidden();
+		await expect(page.getByRole("heading", { name: "Skills", level: 1 })).toBeVisible();
+		await page.goBack();
+		await expect(page.getByRole("heading", { name: "Resources", level: 1 })).toBeVisible();
+	});
+
+	test("typing in an item does not scroll it", async ({ page }) => {
+		// As with the phone's keyboard open.
+		await page.setViewportSize({ width: 390, height: 420 });
+		await page.goto(`${E2E_APP_BASE}/resources?tab=skills`);
+		await page.getByRole("button", { name: "New skill" }).first().click();
+		await expect(page.getByRole("heading", { name: "New skill", level: 1 })).toBeVisible();
+		const pane = page.getByTestId("settings-pane");
+		const text = pane.locator("textarea").first();
+		await text.click();
+		const scrolled = await pane.evaluate((el) => (el.scrollTop = el.scrollHeight) && el.scrollTop);
+		expect(scrolled).toBeGreaterThan(0);
+		await page.keyboard.type("abc");
+		expect(await pane.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+	});
+
+	test("an item opened over a draft leaves the draft alone", async ({ page }) => {
+		await page.goto(`${E2E_APP_BASE}/resources?tab=models`);
+		const global = page.getByRole("textbox", { name: "Instructions for every chat" });
+		await global.fill("Be brief.");
+		await expect(page.getByTestId("save-bar")).toBeVisible();
+		await page.getByRole("button", { name: "New custom model" }).first().click();
+		await expect(page.getByRole("heading", { name: "New custom model", level: 1 })).toBeVisible();
+		await expect(page.getByRole("heading", { name: "Leave without saving?" })).toHaveCount(0);
+		await expect(page.getByTestId("save-bar")).toHaveCount(0);
+		await page.goBack();
+		await expect(global).toHaveValue("Be brief.");
+		await expect(page.getByTestId("save-bar")).toBeVisible();
+		await page.getByTestId("save-bar-save").click();
+		await expect(page.getByTestId("settings-saved")).toBeVisible();
+	});
+
 	test("typed text asks before it is lost, and a choice needs no Save", async ({ page }) => {
 		await page.goto(`${E2E_APP_BASE}/settings`);
 		await page.getByRole("link", { name: /^Language and location/ }).click();

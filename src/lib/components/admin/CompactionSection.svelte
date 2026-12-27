@@ -21,12 +21,12 @@
 
 	async function save() {
 		const from = percent.over;
+		const settle = percent.sending();
 		const kept = await setting.save(
 			{ percent: Number(percent.value) },
 			{ unchanged: (now) => now.percent === from }
 		);
-		if (kept) percent.reset();
-		else percent.rebase();
+		settle(kept);
 	}
 	offerDraft(() => ({
 		dirty: percent.dirty,

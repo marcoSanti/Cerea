@@ -40,12 +40,12 @@
 
 	async function save() {
 		const from = accent.over;
+		const settle = accent.sending();
 		const kept = await setting.save(
 			{ accent: accent.value.trim() },
 			{ unchanged: (now) => (now.defaults.accent ?? "") === from }
 		);
-		if (kept) accent.reset();
-		else accent.rebase();
+		settle(kept);
 	}
 	offerDraft(() => ({
 		dirty: accent.dirty,

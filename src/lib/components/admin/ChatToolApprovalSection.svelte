@@ -40,6 +40,8 @@
 				(threshold.value < limits.thresholdMin || threshold.value > limits.thresholdMax))
 	);
 
+	const typed = $derived(threshold.dirty || policy.dirty);
+
 	const change = (patch: Partial<Values>) =>
 		setting.save(patch, values ? { shown: { settings: { ...values, ...patch } } } : {});
 
@@ -64,6 +66,7 @@
 			threshold: threshold.dirty ? threshold.over : null,
 			policy: policy.dirty ? policy.over : null,
 		};
+		const settle = [threshold.sending(), policy.sending()];
 		const kept = await setting.save(
 			{
 				...(threshold.dirty ? { threshold: Number(threshold.value) } : {}),
@@ -75,17 +78,14 @@
 					(from.policy === null || now.instructions === from.policy),
 			}
 		);
-		for (const draft of [threshold, policy]) {
-			if (kept) draft.reset();
-			else draft.rebase();
-		}
+		settle.forEach((done) => done(kept));
 	}
 	function discard() {
 		threshold.reset();
 		policy.reset();
 	}
 	offerDraft(() => ({
-		dirty: threshold.dirty || policy.dirty,
+		dirty: typed,
 		invalid: thresholdBad,
 		busy: setting.busy,
 		save,
@@ -127,7 +127,8 @@
 			/>
 		</SettingsCard>
 
-		{#if mode === "auto"}
+		<!-- Text typed for Auto and not saved yet stays in view when the choice goes to Allow. -->
+		{#if mode === "auto" || typed}
 			{#if data.killSwitchOn}
 				<p class={NOTICE_WARN} data-testid="chat-tools-killswitch">
 					{m["admin.auto.killswitch"]()}
@@ -231,7 +232,6 @@
 		oncancel={() => (askAllow = false)}
 		onconfirm={() => {
 			askAllow = false;
-			discard();
 			void change({ mode: "allow" });
 		}}
 	/>

@@ -3259,6 +3259,21 @@
 	"admin.common.loading": "[Ĺóáďíńǧ…]",
 	"admin.common.read_failed": "[Ćóúľď ńóť ŕéáď ťȟé śéťťíńǧ.]",
 	"admin.common.save_failed": "[Ćóúľď ńóť śáǚé íť.]",
+	"admin.knowledge.saved_stale": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "[Śáǚéď. {count} ķńóŵľéďǧé ƀáśé íś ńóŵ óń áń óľďéŕ éḿƀéďďíńǧ śéťúþ. Íť śťíľľ áńśŵéŕś śéáŕćȟéś.]",
+				"countPlural=other": "[Śáǚéď. {count} ķńóŵľéďǧé ƀáśéś áŕé ńóŵ óń áń óľďéŕ éḿƀéďďíńǧ śéťúþ. Ťȟéý śťíľľ áńśŵéŕ śéáŕćȟéś.]"
+			}
+		}
+	],
 	"admin.connectors.add": "[Áďď]",
 	"admin.connectors.add_failed": "[Ćóúľď ńóť áďď íť. Ťŕý áǧáíń.]",
 	"admin.connectors.auth.none": "[ńó śíǧń-íń]",
