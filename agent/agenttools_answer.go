@@ -44,6 +44,10 @@ type ask struct {
 type seenMsg struct {
 	old    bool // it was there when a turn last ended
 	theirs bool // the person's or a session's, not the engine's own
+	user   bool
+	// parts: a reply known by its parts, or from before the ask: no event has
+	// announced it.
+	parts bool
 }
 
 const answerPreface = "[Automatic message from galopin with the answer of a session you messaged: not from your person. " +
@@ -154,12 +158,12 @@ func (at *agentTools) noteMessage(id string, m *backend.Message) {
 	}
 	var done []ask
 	s := rec.seen[m.ID]
-	first := s == nil
+	first := s == nil || s.parts
 	if first {
 		if rec.seen == nil {
 			rec.seen = map[string]*seenMsg{}
 		}
-		s = &seenMsg{}
+		s = &seenMsg{user: m.Role == "user"}
 		rec.seen[m.ID], rec.lastMsg = s, m.ID
 	}
 	if m.Role == "user" && (m.SentBy != nil || m.ClientMessageID != "") {
@@ -171,6 +175,28 @@ func (at *agentTools) noteMessage(id string, m *backend.Message) {
 	}
 	if rec.take(m) || len(done) > 0 {
 		send = at.answerLocked(id, rec, done)
+	}
+}
+
+// noteReplyPart follows the reply of an engine that announces only the user's
+// messages (goose, Vibe): its first part is the first sign of the reply. Only
+// after a user message, and the first time the reply is seen: an old one can still
+// get a part (a command that ends late, a call id used again).
+func (at *agentTools) noteReplyPart(id, msgID string) {
+	rs := at.reports
+	rs.mu.Lock()
+	defer rs.mu.Unlock()
+	rec := rs.Delegates[id]
+	if rec == nil || len(rec.Asks) == 0 || msgID == "" || rec.seen[msgID] != nil {
+		return
+	}
+	last := rec.seen[rec.lastMsg]
+	if rec.seen == nil {
+		rec.seen = map[string]*seenMsg{}
+	}
+	rec.seen[msgID] = &seenMsg{parts: true}
+	if last != nil && last.user {
+		rec.lastMsg = msgID
 	}
 }
 
@@ -268,9 +294,33 @@ func (at *agentTools) settleLost(id string, update func(*ask)) {
 	}
 }
 
+// unannounced lists the replies a target already has, on an engine that only
+// queues: it does not announce them, so noteReplyPart could not tell them from a
+// new one. (One that steers, opencode, announces every message.)
+func (at *agentTools) unannounced(target string) (ids []string) {
+	if at.mc.back.Capabilities().Steer {
+		return nil
+	}
+	dir, _, operr := at.mc.resolveSession(target)
+	if operr != nil {
+		return nil
+	}
+	tr, err := at.mc.back.Transcript(context.Background(), dir, target)
+	if err != nil {
+		return nil
+	}
+	for _, e := range tr.Messages {
+		if e.Message.Role == "assistant" {
+			ids = append(ids, e.Message.ID)
+		}
+	}
+	return ids
+}
+
 // addAsk records that from waits for target's answer. It comes before the
 // Prompt: the target's events may arrive before that returns.
 func (at *agentTools) addAsk(target, title, from string, hop int) *ask {
+	replies := at.unannounced(target)
 	rs := at.reports
 	rs.mu.Lock()
 	defer rs.mu.Unlock()
@@ -286,6 +336,14 @@ func (at *agentTools) addAsk(target, title, from string, hop int) *ask {
 	// a record loaded from disk does not know the turn that runs now
 	if st, _ := at.mc.mat.Status(target); st == backend.StatusBusy || st == backend.StatusRetry {
 		rec.turn = true
+	}
+	if rec.seen == nil {
+		rec.seen = map[string]*seenMsg{}
+	}
+	for _, msgID := range replies { // none of these is the answer
+		if rec.seen[msgID] == nil {
+			rec.seen[msgID] = &seenMsg{parts: true}
+		}
 	}
 	a := &ask{ID: newAnswerID(), From: from, Hop: hop, fresh: true}
 	rec.Asks = append(rec.Asks, a)
@@ -416,7 +474,7 @@ func (at *agentTools) recoverAsks(ctx context.Context, status map[string]backend
 		}
 		for _, e := range entries {
 			if rec.seen[e.Message.ID] == nil {
-				rec.seen[e.Message.ID] = &seenMsg{old: idle}
+				rec.seen[e.Message.ID] = &seenMsg{old: idle, user: e.Message.Role == "user"}
 			}
 		}
 		if rec.lastMsg == "" && len(entries) > 0 { // else events have said newer
