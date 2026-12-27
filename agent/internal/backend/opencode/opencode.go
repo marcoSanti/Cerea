@@ -259,7 +259,12 @@ type Backend struct {
 }
 
 // appliedSel is the agent, model and variant last written to a session.
-type appliedSel struct{ agent, model, effort string }
+type appliedSel struct {
+	agent, model, effort string
+	// recheck: effort went out while the server did not list the model yet, so
+	// the next prompt checks it again.
+	recheck bool
+}
 
 type sessionOverlay struct {
 	// Name is the stand-in title of a session opencode has not named yet: the

@@ -265,18 +265,18 @@ func rulesFromV1Object(p map[string]any) []rule {
 	return out
 }
 
-// agentEntriesWithFloor is agentEntries, repeated until the floor's own marker
+// agentEntriesWithFloor reads the agents until the floor's own marker
 // shows on the build agent of the server's own location. A location that has just opened
 // (or reopened after a restart) answers with the agents loaded so far, and that
 // partial answer, the built-ins before the galopin-owned config layer arrives,
-// can hold still for longer than agentEntries' two-equal-answers test waits, so
+// can hold still for longer than two equal answers take, so
 // only the marker proves the answer is complete. The wait is bounded: one that
 // never shows it (the floor is not in force there) is judged as read.
 func (b *Backend) agentEntriesWithFloor(ctx context.Context) ([]map[string]any, error) {
 	var entries []map[string]any
 	var err error
 	for attempt := 0; attempt < 40; attempt++ {
-		entries, err = b.agentEntries(ctx, "")
+		entries, _, err = b.settledAgents(ctx, "", func(context.Context) bool { return true })
 		if err != nil || hasFloorMarker(entries) {
 			break
 		}
