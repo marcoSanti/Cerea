@@ -188,6 +188,10 @@ export async function recordRelayAsk(
 				if (existing.state === "asked" && existing.settling) {
 					return { view: await toCard(userId, deviceId, existing) };
 				}
+				// Settled, but the computer still asks: the answer was lost, and the ticket is about to lapse.
+				if (existing.state === "approved" && existing.settledBy) {
+					throw new RelayAskRefused("This request can no longer be approved. Ask again.");
+				}
 				return { view: viewOf(existing.facts, existing.hash) };
 			}
 			// Never delete and never re-arm: a tombstone stays, so this id can not be approved again
@@ -484,5 +488,9 @@ export function observeRelayAsk(
 		}
 		if (handedOver) await handedOver;
 		else releaseAsk(request.id);
-	})().finally(() => inProgress.delete(progress));
+	})().finally(() => {
+		inProgress.delete(progress);
+		// Held again by a repeat of the ask meanwhile.
+		releaseAsk(request.id);
+	});
 }

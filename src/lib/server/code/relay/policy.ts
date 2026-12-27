@@ -62,6 +62,7 @@ async function recordedStep(
 			$or: [
 				{ action: "permission.mode", outcome: { $in: ["sent", "refused"] } },
 				{ action: "agent.start", outcome: "ok" },
+				{ action: "session.mode" },
 				{ action: "session.delete" },
 			],
 			at: { $gte: new Date(Math.max(born - CLOCK_SKEW_MS, made?.getTime() ?? 0)) },
@@ -73,7 +74,14 @@ async function recordedStep(
 		}
 	);
 	let refused: Word | null = null;
+	let modeSeen = false;
 	for await (const row of rows) {
+		if (row.action === "session.mode") {
+			// Only the newest mode counts, and only Plan narrows the step.
+			if (!modeSeen && row.mode === "plan") return "plan";
+			modeSeen = true;
+			continue;
+		}
 		const word = row.mode ? WORDS[row.mode] : undefined;
 		if (row.action === "session.delete" || !word) return null;
 		if (row.outcome !== "refused") return refused && looser(word, refused) ? refused : word;

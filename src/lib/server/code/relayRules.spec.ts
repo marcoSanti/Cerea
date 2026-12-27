@@ -521,6 +521,14 @@ describe("what outlives a change or a stop", () => {
 		expect(await step("ses_unknown_mode")).toBe("plan");
 	});
 
+	it("gives the step back once the user leaves Plan by mode", async () => {
+		await caller("allow", "allow");
+		await choose("ses_caller", "plan" as never, later(5), world.a, { action: "session.mode" });
+		expect(await step()).toBe("plan");
+		await choose("ses_caller", "build" as never, later(10), world.a, { action: "session.mode" });
+		expect(await step()).toBe("allow");
+	});
+
 	it("gives a session deleted in Cerea nothing, should its computer still name it", async () => {
 		await caller("allow", "allow");
 		world.a.machine.onOp("session.delete", async () => ({ confirmed: true }));
@@ -532,6 +540,22 @@ describe("what outlives a change or a stop", () => {
 			"ses_caller"
 		);
 		await caller("allow");
+		expect(await step()).toBeNull();
+	});
+
+	it("nor one whose computer did not confirm the delete", async () => {
+		await caller("allow", "allow");
+		await expect(
+			deleteCodeSession(
+				{ sessionDelete: async () => ({}) } as never,
+				{
+					_id: new ObjectId(world.a.deviceId),
+					userId: world.owner.user._id,
+					backends: [{ id: "acp:goose" }] as never,
+				},
+				"ses_caller"
+			)
+		).rejects.toBeTruthy();
 		expect(await step()).toBeNull();
 	});
 
@@ -586,6 +610,9 @@ describe("what outlives a change or a stop", () => {
 		expect(await settleTicket(world.owner.user._id, ticket, "rule")).not.toBeNull();
 		await primeRelayCards(world.a.deviceId, [request("gp_minted")]);
 		expect(relayViewFor(request("gp_minted"))).toMatchObject({ approvable: false });
+		await expect(
+			recordRelayAsk(world.owner.user._id, world.a.deviceId, request("gp_minted"))
+		).rejects.toThrow("can no longer be approved");
 	});
 
 	it("settles only so many asks of one computer a minute; the next is a card", async () => {

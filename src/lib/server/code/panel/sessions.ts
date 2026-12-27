@@ -133,21 +133,16 @@ export async function setSessionMode(
 	sessionId: string,
 	modeId: string
 ) {
-	// Plan is a permission step too: recorded first, so a computer that refuses it or never answers
-	// does not keep the looser step on record (`code/relay/policy.ts`).
-	if (modeId === "plan") {
-		await recordCodeAudit(event, {
-			action: "permission.mode",
-			deviceId,
-			sessionId,
-			mode: "deny",
-			outcome: "sent",
-		});
-	}
+	// Plan narrows what the session may do like a step does (`code/relay/policy.ts`). It is recorded
+	// first, so a computer that refuses it or never answers does not go on as if it was not chosen.
+	const record = () =>
+		recordCodeAudit(event, { action: "session.mode", deviceId, sessionId, mode: modeId });
+	if (modeId === "plan") await record();
 	await callOp(async () => {
 		const { session } = await link.sessionSetMode({ sessionId, modeId });
 		if (modeId === "plan") await holdPlan(link, session, modeId);
 	});
+	if (modeId !== "plan") await record();
 }
 
 export async function setSessionModel(
