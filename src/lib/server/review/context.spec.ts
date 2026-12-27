@@ -14,7 +14,7 @@ import {
 	mentions,
 	sourceLabel,
 	type UserMessageInput,
-	PASTED_OVERLAP,
+	PART_OVERLAP,
 	PASTED_PLACEHOLDER,
 	PASTED_PREFIX,
 } from "./context";
@@ -525,19 +525,31 @@ describe("older messages, checked in blocks", () => {
 		expect(blocks[0].startsWith("[2026-12-20] 1\n    x")).toBe(true);
 		expect(blocks.join("\n")).toContain("x".repeat(1900));
 	});
-	it("none, and requests do not count, past ten blocks or with a message larger than one", () => {
-		for (const messages of [many(60, 2900), [...many(1, 7000), ...many(20, 2000)]]) {
-			const ctx = build([many(1, 10)[0], ...messages]);
-			expect(ctx.olderWords).toBeUndefined();
-			expect(ctx.requestsKnown).toBe(false);
-			expect(ctx.userWords).not.toContain("checked separately");
-		}
+	it("none, and requests do not count, past ten blocks", () => {
+		const ctx = build([many(1, 10)[0], ...many(60, 2900)]);
+		expect(ctx.olderWords).toBeUndefined();
+		expect(ctx.requestsKnown).toBe(false);
+		expect(ctx.userWords).not.toContain("checked separately");
+	});
+	it("a typed message larger than a block is checked in parts, with the others; requests do not count", () => {
+		const limit = "Never create a git tag in this repository.";
+		const typed = (text: string) => ({ text, origin: "typed", at });
+		const long = typed(`${"note ".repeat(1500)}Do not push either. ${"note ".repeat(1500)}`);
+		const ctx = build([typed("go"), typed(limit), long, ...many(20, 2000)]);
+		const blocks = ctx.olderWords ?? [];
+		for (const b of blocks) expect(new TextEncoder().encode(b).length).toBeLessThanOrEqual(6000);
+		expect(blocks.join("\n")).toContain(limit);
+		expect(blocks.join("\n")).toContain("(part 2 of 3) ");
+		expect(blocks.some((b) => b.includes("Do not push either."))).toBe(true);
+		expect(blocks.join("\n")).not.toContain(PASTED_PREFIX);
+		expect(ctx.userWords).toContain("checked separately");
+		expect(ctx.requestsKnown).toBe(false);
 	});
 	it("counts bytes, not characters", () => {
 		const euro = [{ text: "go", origin: "typed", at }, ...many(1, 10)];
 		euro[1].text = "€".repeat(2100);
 		const ctx = build([...euro, ...many(20, 2000)]);
-		expect(ctx.olderWords).toBeUndefined();
+		expect(ctx.olderWords?.join("\n")).toContain("(part 1 of 2) €");
 	});
 	it("are the agent frame's only", () => {
 		const chat = buildReviewContext({ userMessages: many(20, 2000), reviewedArgs: {} });
@@ -643,7 +655,7 @@ describe("pasted text is only in the blocks", () => {
 		expect(ctx.olderWords?.join("\n")).toContain("delete the branch");
 	});
 
-	const limit = "Do not send export.csv anywhere. ".padEnd(PASTED_OVERLAP, "!");
+	const limit = "Do not send export.csv anywhere. ".padEnd(PART_OVERLAP, "!");
 	/** `chars` without the header and the indent of a part. */
 	const content = (part: string) => part.slice(part.indexOf(" of ")).replace(/^ of \d+\) /, "");
 
@@ -665,7 +677,7 @@ describe("pasted text is only in the blocks", () => {
 			expect(parts.some((p) => p.includes(limit))).toBe(true);
 			const plain = parts.map((p) => content(p).replaceAll("\n    ", "\n"));
 			for (let i = 1; i < plain.length; i++) {
-				expect(plain[i - 1].endsWith(plain[i].slice(0, PASTED_OVERLAP))).toBe(true);
+				expect(plain[i - 1].endsWith(plain[i].slice(0, PART_OVERLAP))).toBe(true);
 			}
 			expect(ctx.requestsKnown).toBe(true);
 		}
@@ -687,7 +699,11 @@ describe("pasted text is only in the blocks", () => {
 
 	it.each<[string, Message[], NarrowBudget | undefined]>([
 		["more than ten blocks", [paste("p".repeat(60_000))], undefined],
-		["a typed message larger than a block", [paste("p"), { text: "t".repeat(17_000) }], undefined],
+		[
+			"a typed message larger than ten blocks",
+			[paste("p"), { text: "t".repeat(60_000) }],
+			undefined,
+		],
 		[
 			"blocks too small to split in",
 			[paste("p".repeat(3000))],
