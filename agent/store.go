@@ -332,10 +332,9 @@ type opencodeConfig struct {
 	// stays correct when an opencode release ships a new built-in.
 	// Omitted entirely when the operator opts out with
 	// --allow-opencode-provider, so nothing about opencode's default
-	// behaviour is claimed either way. With --allow-free-models it names
-	// pystino and opencode: the machine may run the opencode provider's own
-	// models, so the allowlist must name both (PROTOCOL.md §6); "every
-	// provider" stays opt-in behind --allow-opencode-provider alone.
+	// behaviour is claimed either way. For a machine whose policy still has
+	// allowFreeModels (paired before that option was removed) it names pystino
+	// and opencode, so the allowlist names both (PROTOCOL.md §6).
 	EnabledProviders []string                    `json:"enabled_providers,omitempty"`
 	Provider         map[string]opencodeProvider `json:"provider"`
 	// Permission is opencode's static permission block, written once by
@@ -404,10 +403,10 @@ func modelEntries(models []gatewayModel) map[string]opencodeModel {
 // built-in provider with ambient credentials (an ANTHROPIC_API_KEY in the
 // environment, a logged-in Copilot) would otherwise offer models that
 // bypass the gateway — its spend would never land in the caller's
-// account, which the whole point of enrolling is. allowFreeModels widens
-// the allowlist to pystino and opencode (the opencode provider's own models
-// are the free ones a machine may run); allowOpencodeProviders opts out for
-// operators who want both, omitting the key entirely.
+// account, which the whole point of enrolling is. allowOpencodeProviders omits
+// the key entirely, so every provider is on, opencode's own free models among
+// them. allowFreeModels (only from an older policy; enroll passes false) widens
+// the allowlist to pystino and opencode.
 func buildOpencodeConfig(
 	shimAddr string,
 	shimSecret string,

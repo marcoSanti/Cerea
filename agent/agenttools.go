@@ -632,7 +632,7 @@ func (at *agentTools) spawnCore(ctx context.Context, tc *toolCaller, call backen
 		}
 	}
 	// The child runs on the caller's model (or its profile's), under the same
-	// free-model gate as session.setModel.
+	// model gate as session.setModel.
 	childModel := tc.session.ModelID
 	if prof.Model != "" {
 		if err := at.checkProfileModel(ctx, tc.dir, prof.Model); err != nil {
@@ -641,7 +641,7 @@ func (at *agentTools) spawnCore(ctx context.Context, tc *toolCaller, call backen
 		childModel = prof.Model
 	}
 	if childModel != "" && !at.mc.modelAllowed(ctx, tc.dir, childModel) {
-		return "", "", refuse("model %q is not a gateway model, and this machine does not allow free models", childModel)
+		return "", "", refuse("model %q is not a gateway model, and this machine allows only the gateway's models", childModel)
 	}
 
 	// The child's starting word: the caller's. Backends without a selector

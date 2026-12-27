@@ -67,7 +67,6 @@ describe("each control emits exactly its flag", () => {
 			["--default-group", "--no-background-subagents"],
 		],
 		["no agent tools", { noAgentTools: true }, ["--default-group", "--no-agent-tools"]],
-		["free models", { allowFreeModels: true }, ["--default-group", "--allow-free-models"]],
 		[
 			"opencode provider",
 			{ allowOpencodeProvider: true },
@@ -161,7 +160,6 @@ describe("each control emits exactly its flag", () => {
 			allowCommandShell: true,
 			allowBackgroundSubagents: true,
 			noAgentTools: true,
-			allowFreeModels: true,
 			allowOpencodeProvider: true,
 			noFiles: true,
 			noDefaultFileDeny: true,
@@ -312,7 +310,6 @@ describe("the promised policy.json", () => {
 				allowCommandShell: true,
 				allowBackgroundSubagents: true,
 				noAgentTools: true,
-				allowFreeModels: true,
 				allowOpencodeProvider: true,
 				workspaceRoots: ["/a b"],
 				noFiles: true,
@@ -323,7 +320,7 @@ describe("the promised policy.json", () => {
 		);
 		expect(promised).toEqual({
 			workspaceRoots: ["/a b"],
-			allowFreeModels: true,
+			allowFreeModels: false,
 			files: "off",
 			// Asked for, but there is nothing to save from with files off.
 			fileWrite: "denied",

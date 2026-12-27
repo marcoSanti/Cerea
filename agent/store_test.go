@@ -147,7 +147,7 @@ func TestBuildOpencodeConfigAllowOpencodeProvider(t *testing.T) {
 }
 
 // TestBuildOpencodeConfigFreeModels pins the day-1 decision (PROTOCOL.md
-// §6): with --allow-free-models the allowlist names pystino and opencode —
+// §6): for a machine paired with free models allowed the allowlist names pystino and opencode —
 // the opencode provider's own models are the free ones a machine may run —
 // and only --allow-opencode-provider omits it.
 func TestBuildOpencodeConfigFreeModels(t *testing.T) {

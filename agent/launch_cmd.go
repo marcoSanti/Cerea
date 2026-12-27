@@ -396,7 +396,9 @@ func launchOpencode(ctx context.Context, opts launchOptions) error {
 		// Never ~/.config/opencode and never the machine's state: a private
 		// file in this launch's own directory. It holds this launch's proxy
 		// secret, not the long-lived one.
-		configPath, err = writeLaunchOpencodeConfig(launchDir, ls.shimAddr(), ls.toolSecret, models, pol.AllowFreeModels)
+		configPath, err = writeLaunchOpencodeConfig(launchDir, ls.shimAddr(), ls.toolSecret, models,
+			// Own providers kept on a Vibe or goose machine is about that engine, not opencode.
+			pol.OwnProviders() && creds.Engine == "", pol.AllowFreeModels)
 		if err != nil {
 			removeAllWritable(launchDir)
 			return err
@@ -442,17 +444,18 @@ func launchOpencode(ctx context.Context, opts launchOptions) error {
 }
 
 // writeLaunchOpencodeConfig writes the opencode.json a launch uses when the
-// machine recorded none (its engine is not opencode): the same content enroll
-// would write (buildOpencodeConfig: the pystino provider and the discovered
-// chat models, gateway-only providers unless the machine allows free models),
-// pointed at this launch's proxy. It lives under dir/config and goes away with
+// machine recorded none (its engine is not opencode, or it was enrolled before
+// enroll recorded it): the same content enroll would write (buildOpencodeConfig:
+// the pystino provider and the discovered chat models, gateway-only providers
+// unless an opencode machine keeps opencode's own, or was paired with free
+// models allowed), pointed at this launch's proxy. It lives under dir/config and goes away with
 // dir.
-func writeLaunchOpencodeConfig(dir, shimAddr, secret string, models []gatewayModel, allowFreeModels bool) (string, error) {
+func writeLaunchOpencodeConfig(dir, shimAddr, secret string, models []gatewayModel, ownProviders, allowFreeModels bool) (string, error) {
 	cfgDir := filepath.Join(dir, "config")
 	if err := os.MkdirAll(cfgDir, 0o700); err != nil {
 		return "", err
 	}
-	cfg := buildOpencodeConfig(shimAddr, secret, models, false, allowFreeModels)
+	cfg := buildOpencodeConfig(shimAddr, secret, models, ownProviders, allowFreeModels)
 	cfg.Permission = staticPermission()
 	path := filepath.Join(cfgDir, opencodeConfigFileName)
 	if err := writeOpencodeConfig(path, cfg); err != nil {

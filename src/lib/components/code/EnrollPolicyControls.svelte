@@ -49,7 +49,6 @@
 		| "allowCommandShell"
 		| "allowBackgroundSubagents"
 		| "noAgentTools"
-		| "allowFreeModels"
 		| "allowOpencodeProvider"
 		| "noVibeSearch"
 		| "noFiles"
@@ -252,12 +251,6 @@
 				"enroll-no-agent-tools",
 				m["code.enroll.no_tools_label"](),
 				m["code.enroll.no_tools_text"]()
-			)}
-			{@render flag(
-				"allowFreeModels",
-				"enroll-allow-free-models",
-				m["code.enroll.free_label"](),
-				m["code.enroll.free_text"]()
 			)}
 			<!-- opencode's own providers, and Vibe's (its built-in Mistral provider, signed in with
 			     Vibe itself). goose has none, and shows the opencode wording as before. -->

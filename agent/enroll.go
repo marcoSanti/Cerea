@@ -87,8 +87,10 @@ Usage:
                By default the written config names pystino in
                enabled_providers, so the gateway's models are the only
                ones opencode offers; this flag omits that allowlist for
-               operators who want the built-ins too. Their models are then
-               listed and accepted: no other option is needed.
+               operators who want the built-ins too. Their models, opencode's
+               own free models among them, are then listed and accepted
+               (default: only pystino/* models, so spend always lands in the
+               account this machine enrolled under).
                With --engine vibe it keeps Vibe's own built-in provider
                (Mistral, with its two default models) next to the gateway's.
                Sign in with Vibe itself ('vibe --setup'): galopin has no login
@@ -165,11 +167,6 @@ Usage:
   --workspace-root PATH  Confine workspace.create to this path or below
                (repeatable; default unrestricted). Every occurrence is
                recorded; 'run' refuses a workspace outside all of them.
-  --allow-free-models  Let 'run' list and accept models from providers
-               other than the gateway's own (default: only pystino/*
-               models, so spend always lands in the account this machine
-               enrolled under). --allow-opencode-provider allows the models
-               of the providers it keeps without this.
   --no-files   Keep the /code explorer out of this machine's workspace files
                (default: read-only browsing, confined to each workspace, with
                secrets such as .env and private keys redacted).
@@ -281,7 +278,6 @@ type enrollOptions struct {
 	allowFileWrite         bool
 	noFileWrite            bool
 	workspaceRoots         []string
-	allowFreeModels        bool
 	allowTerminal          bool
 	allowCommandShell      bool
 	noAgentTools           bool
@@ -360,7 +356,8 @@ func newEnrollFlagSet(opts *enrollOptions) (fs *flag.FlagSet, noDiscover *bool) 
 	fs.Var(stringListFlag{&opts.safeDirs}, "safe-dir", "")
 	fs.BoolVar(&opts.noSafeDirs, "no-safe-dirs", false, "")
 	fs.Var(stringListFlag{&opts.workspaceRoots}, "workspace-root", "")
-	fs.BoolVar(&opts.allowFreeModels, "allow-free-models", false, "")
+	// Retired: still parsed so that an old pasted command enrolls, and ignored.
+	fs.Bool("allow-free-models", false, "")
 	fs.BoolVar(&opts.noFiles, "no-files", false, "")
 	fs.Var(stringListFlag{&opts.fileDeny}, "file-deny", "")
 	fs.BoolVar(&opts.noDefaultFileDeny, "no-default-file-deny", false, "")
@@ -425,6 +422,10 @@ func runEnroll(args []string) error {
 		set["cerea"] = true
 	}
 	opts.set = set
+	// Here and not in enrollPolicy, which runs twice.
+	if set["allow-free-models"] {
+		fmt.Fprintln(os.Stderr, "note: --allow-free-models was removed and does nothing; --allow-opencode-provider keeps opencode's own models.")
+	}
 	// A bad permission flag fails now, not after the person has signed in.
 	if _, err := enrollPolicy(&opts); err != nil {
 		return err
@@ -1018,7 +1019,7 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 			return err
 		}
 	} else {
-		ocConfig := buildOpencodeConfig(shimAddr, shimSecret, models, opts.allowOpencodeProviders, opts.allowFreeModels)
+		ocConfig := buildOpencodeConfig(shimAddr, shimSecret, models, opts.allowOpencodeProviders, false)
 		ocConfig.Permission = staticPermission()
 		if err := writeOpencodeConfig(opts.output, ocConfig); err != nil {
 			return err
@@ -1052,6 +1053,9 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 	fmt.Fprintln(os.Stderr, permissionPolicySummary(pol))
 	if opts.base != nil {
 		fmt.Fprintln(os.Stderr, "note: re-enrolled: the settings already on this machine were kept except the options you passed ('galopin reset' returns the policy to the defaults).")
+	}
+	if !goose && !vibe && opts.base != nil && opts.base.AllowFreeModels && !pol.OutsideModelsAllowed() {
+		fmt.Fprintln(os.Stderr, "note: opencode's free models are no longer offered here; enroll with --allow-opencode-provider to keep opencode's own models.")
 	}
 	// opencode loads the user's own global config into every session, so a
 	// model pinned there outside Pystino would bypass this gateway (or break
@@ -1530,9 +1534,8 @@ func enrollPolicy(opts *enrollOptions) (policy.Policy, error) {
 	if given("workspace-root") && (opts.set == nil || len(opts.workspaceRoots) > 0) {
 		pol.WorkspaceRoots = opts.workspaceRoots
 	}
-	if given("allow-free-models") && (opts.set == nil || opts.allowFreeModels) {
-		pol.AllowFreeModels = opts.allowFreeModels
-	}
+	// The option is gone. A computer paired with it keeps it until it is enrolled again.
+	pol.AllowFreeModels = false
 	// Rebuilt from the flag on every enroll, exactly as opencode rebuilds its opencode.json
 	// (enabled_providers) from it: a re-enroll without --allow-opencode-provider turns it off.
 	kept := opts.allowOpencodeProviders

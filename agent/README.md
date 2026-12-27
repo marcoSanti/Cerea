@@ -124,7 +124,7 @@ opencode; not sent to Cerea as such) so `run` and `models refresh` render the sa
 opencode computer paired before it was recorded is read from galopin's own `opencode.json` (no
 `enabled_providers`; `own_providers.go`), without rewriting it. Like opencode, which rebuilds
 `opencode.json` from the flag on every enroll, a re-enroll without the flag turns it off.
-Keeping them is enough to list and accept their models (`policy.OutsideModelsAllowed`, which
+Keeping them is enough to list and accept their models, opencode's own free models included (`policy.OutsideModelsAllowed`, which
 is also what the hello reports as `allowFreeModels`): they stay non-gateway models, neither
 billed nor tracked (ADR 0089, 0125, 0158). `allowed_models` lists model
 names (Vibe matches the name, not the alias).
@@ -563,10 +563,10 @@ pages?, model?, offset?}`** (installed with the agent tools; capability
   which carry no model. At every start galopin scans those sources and
   reports any pin (a log warning naming file and key, an audit
   `global_config.model_pin` row, `status.json` and hello warnings for the
-  device card); it never edits them. With `--allow-free-models` the
-  generated config allows the `pystino` and `opencode` providers, nothing
-  else; with `--allow-opencode-provider` it has no allowlist and no pin is
-  reported; see [PROTOCOL.md](PROTOCOL.md) §6.
+  device card); it never edits them. With `--allow-opencode-provider` the
+  generated config has no allowlist and no pin is reported (a machine paired
+  when free models could be allowed on their own keeps its `pystino` and
+  `opencode` allowlist until enrolled again); see [PROTOCOL.md](PROTOCOL.md) §6.
 - **A terminal**: a real, interactive shell, **on by default** (as are
   slash commands that run shell and background subagents; `enroll
 --no-terminal`, `--no-command-shell` and `--no-background-subagents`
