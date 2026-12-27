@@ -950,6 +950,8 @@ export const messageSchema = def(
 		modelId: z.string().optional(),
 		completedAt: z.string().optional(),
 		error: z.string().optional(),
+		/** `error` says what happened as it is, not a provider's refusal to frame as one. */
+		errorVerbatim: z.boolean().optional(),
 		/** Echoed back on the user message the machine creates from a `session.prompt` call. The
 		 * key later attachments (images/files) key off. */
 		clientMessageId: z.string().optional(),

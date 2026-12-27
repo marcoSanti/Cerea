@@ -806,6 +806,12 @@ export function providerRefusalReason(
 	return `The model's provider refused the request: ${message}${hint}`;
 }
 
+/** A stored message's error as the failed turn shows it: framed as a provider refusal unless
+ * the machine says it is not one. */
+function messageErrorReason(message: { error?: string; errorVerbatim?: boolean }) {
+	return message.errorVerbatim ? message.error : providerRefusalReason(message.error);
+}
+
 /** galopin's `error` code for a loop it stopped (the loop class's limit is `stop`): the turn was cancelled on
  * purpose, so it is read as finished, with this reason for the view's plain line. */
 const LOOP_STOPPED_CODE = "loop_stopped";
@@ -1245,7 +1251,7 @@ export function transcriptMessagesToUpdates(
 		// reload). The provider's HTTP code is not stored with the message, so
 		// the credit hint stays live-only.
 		if (message.role === "assistant" && message.error && message.id !== skipFailedFor) {
-			updates.push(turnStateUpdate("failed", providerRefusalReason(message.error)));
+			updates.push(turnStateUpdate("failed", messageErrorReason(message)));
 		}
 	}
 	return updates;
@@ -1325,7 +1331,7 @@ export function snapshotToUpdates(
 	for (const { message } of transcript.messages ?? []) {
 		if (message.role === "assistant") {
 			lastAssistantId = message.id;
-			lastAssistantError = providerRefusalReason(message.error);
+			lastAssistantError = messageErrorReason(message);
 		}
 	}
 	// The last assistant's ending is the snapshot's final frame below (it
@@ -1372,7 +1378,7 @@ export function lastAssistantErrorOf(transcript: Transcript): string | undefined
 	let lastAssistantError: string | undefined;
 	const running = transcript.status === "busy" || transcript.status === "retry";
 	for (const { message } of transcript.messages ?? []) {
-		if (message.role === "assistant") lastAssistantError = providerRefusalReason(message.error);
+		if (message.role === "assistant") lastAssistantError = messageErrorReason(message);
 		// A prompt under a running turn: the failure above it was an earlier turn's.
 		else if (running) lastAssistantError = undefined;
 	}
@@ -1442,7 +1448,7 @@ export function foldEnvelopeEvents(
 		const child = childOf?.(sessionId);
 		if (!child && event.kind === "message") {
 			if (event.message.role === "assistant") {
-				lastAssistantError = providerRefusalReason(event.message.error);
+				lastAssistantError = messageErrorReason(event.message);
 			} else if (event.message.clientMessageId) {
 				userMessageIds.set(event.message.id, event.message.clientMessageId);
 			}

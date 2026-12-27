@@ -726,6 +726,11 @@ func (at *agentTools) spawnCore(ctx context.Context, tc *toolCaller, call backen
 	}
 	at.mc.trackNewSession(w, child)
 	at.mc.auditProjectConfig(w, child.ID)
+	// createSession put a child that is not in the plan mode it was asked for on Deny:
+	// the inherited word must not lift that.
+	if _, own := at.mc.back.(backend.OwnModes); own && childMode == "plan" && child.ModeID != "plan" {
+		childWord = permrules.Deny
+	}
 	// Apply the inherited word and grant: never more than the caller has —
 	// an Allow spawner makes a child that runs without a card, an Ask
 	// spawner a child that asks, and the machine's ceiling caps both the

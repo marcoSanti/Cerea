@@ -647,8 +647,14 @@ func (b *Backend) Fork(ctx context.Context, workspaceDir, sessionID, messageID, 
 	// the fork keeps the parent's permission word, exceptions and coordination, as a spawned
 	// session does: forking is no way to a looser session
 	inherited := b.sels.get(sessionID)
-	b.sels.update(id, func(permrules.Selector) permrules.Selector { return inherited })
+	err = b.sels.update(id, func(permrules.Selector) permrules.Selector { return inherited })
 	b.adoptMCP(child, ep)
+	if err != nil {
+		if derr := b.DeleteSession(context.WithoutCancel(ctx), workspaceDir, id); derr != nil {
+			b.cfg.Logf("acp: the fork %s, which could not be kept on Plan, was not deleted: %v", id, derr)
+		}
+		return backend.Session{}, err
+	}
 	// The agent gives a fork entry ids of its own (checked), so the copied messages carry ids
 	// no rewind or fork could name: close the fork and load it again, which replays its
 	// history under the agent's ids and replaces galopin's copy. If that fails the copy stands

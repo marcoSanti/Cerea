@@ -639,6 +639,42 @@ describe("eventToUpdates: one live event at a time", () => {
 		);
 	});
 
+	it("shows an error that is not a provider refusal as it is, live, at idle and on reload", () => {
+		const text = "the agent stopped: the model's output token limit was reached";
+		const message = { ...assistantMessage("a1", text), errorVerbatim: true };
+		const transcript: Transcript = {
+			messages: [{ message, parts: [] }],
+			permissions: [],
+			status: "idle",
+			usage: null,
+			todos: [],
+		};
+		const envelope = (seq: number, event: Envelope["event"]) => ({
+			sessionId: "s1",
+			epoch: "e1",
+			seq,
+			event,
+		});
+		const live = foldEnvelopeEvents([
+			envelope(1, { kind: "message", message }),
+			envelope(2, { kind: "error", message: text, code: "-32603" }),
+			envelope(3, { kind: "status", status: "idle" }),
+		]).updates;
+		const reasons = [...live, ...snapshotToUpdates(transcript)].flatMap((u) =>
+			u.type === MessageUpdateType.TurnState ? [u.reason] : []
+		);
+		expect(reasons).toEqual([text, text, text]);
+		expect(lastAssistantErrorOf(transcript)).toBe(text);
+		// an earlier failed turn, replayed from history
+		const later = {
+			...transcript,
+			messages: [...transcript.messages, { message: assistantMessage("a2", undefined), parts: [] }],
+		};
+		expect(snapshotToUpdates(later)).toContainEqual(
+			expect.objectContaining({ state: "failed", reason: text })
+		);
+	});
+
 	it("carries the sender of a session_send message on the boundary, live and in a snapshot", () => {
 		const sentBy = { sessionId: "ses_a", title: "Docs agent", hop: 1 };
 		const message = { ...userMessage("m9"), sentBy };

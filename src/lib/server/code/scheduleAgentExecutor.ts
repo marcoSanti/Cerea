@@ -61,6 +61,7 @@ import type { Schedule } from "#lib/types/Schedule.ts";
 import { isListingIncomplete } from "#lib/server/code/sessionRemoval.ts";
 import { ownerFilterValue, userIdOfOwner } from "#lib/server/identity/personKey.ts";
 import { safeSlice } from "#lib/utils/cutText.ts";
+import { hasCustomAgents } from "#lib/utils/engineModes.ts";
 
 /** Cut, not refused: these are names of chats and folders, and a long one must not stop a schedule. */
 const label = z
@@ -291,6 +292,9 @@ registerExecutor({
 			}
 		}
 
+		// Only opencode has a plan agent to default to. Elsewhere a schedule with no stored mode
+		// runs on its step: the editor offered no mode and said nothing about reading only.
+		const engineDefault = !hasCustomAgents(device.backends?.[0]?.id);
 		let session: Session;
 		try {
 			session = await createOrReuseSession(link, {
@@ -299,6 +303,7 @@ registerExecutor({
 				title: sessionTitle(schedule, now),
 				modeId: target.modeId,
 				modelId: target.modelId,
+				engineDefault,
 				...(target.sessionMode === "existing" && existing ? { existing } : {}),
 			});
 		} catch (err) {
@@ -310,8 +315,8 @@ registerExecutor({
 			ids: { deviceId: target.deviceId, workspaceId: target.workspaceId, sessionId: session.id },
 			label: session.title,
 		};
-		// A new session with no stored mode starts on Plan; a reused one keeps its own.
-		const asked = target.modeId ?? (existing ? undefined : "plan");
+		// A new opencode session with no stored mode starts on Plan; a reused one keeps its own.
+		const asked = target.modeId ?? (existing || engineDefault ? undefined : "plan");
 		const permissionMode = planHeld(session, asked) ? "deny" : target.permissionMode;
 		try {
 			// A schedule's "allow" keeps meaning Auto (ADR 0109): an unattended run is still routed to

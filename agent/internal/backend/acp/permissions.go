@@ -34,6 +34,8 @@ type selectors struct {
 	// path keeps the sessions on Plan ("" keeps them in memory only).
 	path string
 	logf func(string, ...any)
+	// unsaved: the last write of the Plan list failed, so it is written again on any change.
+	unsaved bool
 }
 
 // loadSelectors starts the sessions kept on Plan on Plan again.
@@ -79,6 +81,7 @@ func (s *selectors) save() error {
 		err = fmt.Errorf("keeping the session on Plan: %w", err)
 		s.logf("acp: %v", err)
 	}
+	s.unsaved = err != nil
 	return err
 }
 
@@ -100,6 +103,12 @@ func (s *selectors) update(id string, f func(permrules.Selector) permrules.Selec
 	next := f(old)
 	s.sel[id] = next
 	if (old.Mode == permrules.Deny) == (next.Mode == permrules.Deny) {
+		if s.unsaved {
+			// Only a session on Plan is told: another change must not fail for it.
+			if err := s.save(); next.Mode == permrules.Deny {
+				return err
+			}
+		}
 		return nil
 	}
 	err := s.save()
@@ -118,7 +127,7 @@ func (s *selectors) forget(ids ...string) {
 		plan = plan || s.sel[id].Mode == permrules.Deny
 		delete(s.sel, id)
 	}
-	if plan {
+	if plan || s.unsaved {
 		_ = s.save()
 	}
 }

@@ -48,8 +48,13 @@ func (mc *machine) createSession(ctx context.Context, dir string, opts backend.C
 		return s, err
 	}
 	lacks, err := mc.selectorWord(ctx, dir, s.ID, opts.ModeID)
-	if err == nil && lacks {
-		err = mc.holdOnPlan(ctx, dir, s.ID)
+	// An engine with a plan mode that did not take it is in another mode: hold it too.
+	// opencode (no OwnModes) reports the mode as asked.
+	_, own := mc.back.(backend.OwnModes)
+	if err == nil && (lacks || own && s.ModeID != "plan") {
+		if err = mc.holdOnPlan(ctx, dir, s.ID); err == nil {
+			s.PermissionMode = string(permrules.Deny)
+		}
 	}
 	if err != nil {
 		if derr := mc.back.DeleteSession(ctx, dir, s.ID); derr != nil {

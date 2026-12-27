@@ -197,3 +197,76 @@ func TestForkOfAPlanSessionIsOnPlan(t *testing.T) {
 		t.Errorf("fork is %q", s.PermissionMode)
 	}
 }
+
+// planningEngine is an engine with a plan mode: a session gets it only when took says so.
+type planningEngine struct {
+	*ownModes
+	took bool
+}
+
+func (b *planningEngine) CreateSession(ctx context.Context, dir string, o backend.CreateSessionOptions) (backend.Session, error) {
+	s, err := b.ownModes.CreateSession(ctx, dir, o)
+	if b.took && err == nil {
+		b.mu.Lock()
+		s.ModeID = o.ModeID
+		b.sessions[s.ID] = s
+		b.mu.Unlock()
+	}
+	return s, err
+}
+
+func TestAnEngineThatDidNotTakeItsPlanModeIsHeld(t *testing.T) {
+	for _, took := range []bool{false, true} {
+		rig := func() (*coordRig, *planningEngine) {
+			r, own := ownModesRig(t)
+			r.cb.modes = []backend.Mode{{ID: "approve"}, {ID: "plan"}}
+			b := &planningEngine{own, took}
+			r.mc.back = b
+			_ = b.SetPermissionMode(context.Background(), "", "caller", permrules.Allow)
+			return r, b
+		}
+		want := permrules.Deny
+		if took {
+			want = permrules.Ask // nothing of galopin's: the engine holds it
+		}
+
+		r, b := rig()
+		res, oe := coordHandle(r, "session.create", map[string]any{"workspaceId": r.w1.ID, "modeId": "plan"})
+		if oe != nil {
+			t.Fatal(oe)
+		}
+		s := sessionOf(t, res)
+		if got := b.PermissionMode(s.ID); (got == permrules.Deny) == took {
+			t.Errorf("took %v: create left %s", took, got)
+		}
+
+		// a caller on Allow: the child must not get its word back
+		r, b = rig()
+		out, err := r.call("caller", "session_spawn", map[string]any{"title": "w", "prompt": "p", "mode": "plan"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var spawned map[string]any
+		_ = json.Unmarshal([]byte(out), &spawned)
+		child := spawned["sessionId"].(string)
+		if took {
+			want = permrules.Allow
+		}
+		if got := b.PermissionMode(child); got != want || spawned["permissionMode"] != string(want) {
+			t.Errorf("took %v: spawn left %s, said %v", took, got, spawned["permissionMode"])
+		}
+
+		r, b = rig()
+		got, oe := coordHandle(r, "coord.spawn", map[string]any{"workspaceId": r.w1.ID, "prompt": "p", "mode": "plan", "hop": 1, "from": fromFor("remote_s1"), "relayId": "r1"})
+		if oe != nil {
+			t.Fatal(oe)
+		}
+		want = permrules.Deny
+		if took {
+			want = permrules.Ask
+		}
+		if word := b.PermissionMode(got.(coordSpawnResult).SessionID); word != want {
+			t.Errorf("took %v: relayed spawn left %s", took, word)
+		}
+	}
+}

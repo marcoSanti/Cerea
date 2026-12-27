@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -542,9 +543,14 @@ func (b *Backend) awaitPromptResult(workspaceDir, sessionID string, st *sessionS
 		// that follows. A cancel is no error, and a lost process is shown as before.
 		var failed *backend.Message
 		var reason string
+		status := providerStatus(msg.Error.Message)
 		if !msg.Error.lost && msg.Error.Code != errRequestCancelled {
 			reason = b.turnHint(modelID, msg.Error.Message)
 			failed = st.failTurnLocked(assistantMsgID, reason)
+			if status != "" {
+				failed.ErrorVerbatim = false
+				st.upsertMessage(*failed)
+			}
 		}
 		st.mu.Unlock()
 		b.emitSessions(workspaceDir, finished...)
@@ -557,7 +563,11 @@ func (b *Backend) awaitPromptResult(workspaceDir, sessionID string, st *sessionS
 				ErrorMessage: backend.ProcessRestartedMessage, ErrorCode: backend.ProcessRestartedCode})
 		case failed != nil:
 			b.emit(workspaceDir, sessionID, backend.Event{Kind: backend.EventMessage, Message: failed})
-			b.emit(workspaceDir, sessionID, backend.Event{Kind: backend.EventError, ErrorMessage: reason, ErrorCode: fmt.Sprint(msg.Error.Code)})
+			code := fmt.Sprint(msg.Error.Code)
+			if status != "" {
+				code = status
+			}
+			b.emit(workspaceDir, sessionID, backend.Event{Kind: backend.EventError, ErrorMessage: reason, ErrorCode: code})
 		}
 		b.emit(workspaceDir, sessionID, backend.Event{Kind: backend.EventStatus, Status: backend.StatusIdle})
 		b.drainQueue(workspaceDir, st)
@@ -579,6 +589,7 @@ func (b *Backend) awaitPromptResult(workspaceDir, sessionID string, st *sessionS
 	} else if idx, ok := st.msgIndex[assistantMsgID]; ok {
 		st.messages[idx].Message.CompletedAt = &now
 		st.messages[idx].Message.Error = ""
+		st.messages[idx].Message.ErrorVerbatim = false
 	}
 	st.mu.Unlock()
 	b.emitSessions(workspaceDir, finished...)
@@ -604,6 +615,17 @@ func (b *Backend) awaitPromptResult(workspaceDir, sessionID string, st *sessionS
 	b.drainQueue(workspaceDir, st)
 }
 
+// providerStatusRe is how Vibe words a request its provider answered with an HTTP error.
+var providerStatusRe = regexp.MustCompile(`^(?:Client|Server) error '([45]\d\d) `)
+
+// providerStatus is the HTTP status of such a message, "" for any other failure.
+func providerStatus(message string) string {
+	if m := providerStatusRe.FindStringSubmatch(message); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
 // failTurnLocked ends the turn's assistant message with reason, making the message
 // if the turn produced none (s.mu held).
 func (s *sessionState) failTurnLocked(id, reason string) *backend.Message {
@@ -612,7 +634,7 @@ func (s *sessionState) failTurnLocked(id, reason string) *backend.Message {
 	if idx, ok := s.msgIndex[id]; ok {
 		msg = s.messages[idx].Message
 	}
-	msg.CompletedAt, msg.Error = &now, reason
+	msg.CompletedAt, msg.Error, msg.ErrorVerbatim = &now, reason, true
 	s.upsertMessage(msg)
 	return &msg
 }

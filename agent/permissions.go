@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -595,15 +596,31 @@ func newExceptionID() string {
 // checked the ceiling does not cap the key.
 func (mc *machine) grantException(ctx context.Context, rh backend.RuleHost, dir, sessionID string, asked *backend.PermissionRequest, overAsk bool) (stored bool, note string, err error) {
 	key, askPatterns := asked.Tool, asked.Patterns
-	if n, ok := mc.back.(backend.AskNormalizer); ok {
+	n, normalized := mc.back.(backend.AskNormalizer)
+	if normalized {
 		key, askPatterns = n.NormalizeAsk(*asked)
 	}
 	patterns, note := alwaysPatterns(dir, key, askPatterns, asked)
+	if normalized && len(patterns) > 0 {
+		switch {
+		case key == "edit" || key == "read":
+			// The next ask carries the same absolute paths, which a workspace-relative
+			// pattern would not match.
+			patterns = append([]string(nil), askPatterns...)
+		case strings.HasPrefix(key, "acp_"):
+			// One key for every tool of an unknown kind: an exception would cover them all.
+			patterns, note = nil, noAlwaysScope
+		case key == "bash" && slices.ContainsFunc(askPatterns, func(p string) bool { return p != askCommand(asked.Metadata) }):
+			// A path beside the command would be stored as a command that may run.
+			patterns, note = nil, noAlwaysScope
+		}
+	}
 	if len(patterns) == 0 {
 		return false, note, nil
 	}
 	_, err = rh.AddException(ctx, dir, mc.mat.RootOf(sessionID), permrules.Exception{
-		ID: newExceptionID(), Permission: asked.Tool, Patterns: patterns,
+		// The key the decision function matches, not the engine's name for the tool.
+		ID: newExceptionID(), Permission: key, Patterns: patterns,
 		GrantedAt: time.Now().UTC().Format(time.RFC3339), OverAsk: overAsk,
 	})
 	return err == nil, "", err

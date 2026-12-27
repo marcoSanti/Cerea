@@ -1308,7 +1308,7 @@ describe("a revert", () => {
 	}, 30_000);
 
 	it("rings unless the computer refused it outright, and once more when it answers late", async () => {
-		const { OpError } = await import("#lib/types/machineProtocol.ts");
+		const { OpError, opDeadlineMs } = await import("#lib/types/machineProtocol.ts");
 		const s = await start();
 		const link = new MachineLink(s.deviceId);
 		const rung = vi.fn();
@@ -1344,7 +1344,7 @@ describe("a revert", () => {
 				let answer: (value: object) => void = () => undefined;
 				s.machine.onOp("session.revert", () => new Promise((resolve) => (answer = resolve)));
 				const sent = revertIt();
-				await vi.advanceTimersByTimeAsync(16_000);
+				await vi.advanceTimersByTimeAsync(opDeadlineMs("session.revert") + 1_000);
 				await sent;
 				expect(rung).toHaveBeenCalledTimes(1);
 				if (late) {

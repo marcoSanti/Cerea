@@ -473,6 +473,23 @@ describe("Plan on an engine without a plan agent", () => {
 		expect(words()).toEqual(["ask"]);
 	});
 
+	it("runs a schedule with no stored mode on its step, not on Plan", async () => {
+		otherEngine("ask");
+		await collections.codeDevices.updateOne(
+			{ _id: new ObjectId(deviceId) },
+			{ $set: { "backends.0.id": "acp:vibe" } }
+		);
+		const row = await make({}, { modeId: undefined, permissionMode: "ask" });
+		await runNow(row.userId as ObjectId, row._id.toString());
+		// no mode goes to the computer, so it has no reason to hold the session on Deny
+		expect(ops("session.create")[0].args).not.toHaveProperty("modeId");
+		expect(words()).not.toContain("deny");
+		expect(ops("session.prompt")).toHaveLength(1);
+		expect((await listRuns(row.userId as ObjectId, row._id.toString()))[0].detail).toContain(
+			"with Ask permissions"
+		);
+	});
+
 	it("sends nothing when Deny cannot be set", async () => {
 		otherEngine("ask");
 		machine.onOp("session.setPermissionMode", () => {

@@ -205,6 +205,8 @@ export async function createOrReuseSession(
 		modeId?: string;
 		modelId?: string;
 		existing?: Session;
+		/** No mode means the engine's own, not `plan`. */
+		engineDefault?: boolean;
 	}
 ): Promise<Session> {
 	if (input.existing) {
@@ -222,7 +224,7 @@ export async function createOrReuseSession(
 	const { session } = await link.sessionCreate({
 		workspaceId: input.workspaceId,
 		title: input.title,
-		modeId: input.modeId ?? "plan",
+		...(input.modeId || !input.engineDefault ? { modeId: input.modeId ?? "plan" } : {}),
 		...(input.modelId ? { modelId: input.modelId } : {}),
 	});
 	await forgetEarlierSession(input.owner.userId, input.owner.deviceId, session.id);

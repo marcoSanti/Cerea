@@ -105,6 +105,8 @@ func startEngineBackend(ctx context.Context, m *engineManifest, credsPath string
 		if cfg.Env, err = m.wiringEnv(os.Environ(), creds); err != nil {
 			return nil, err
 		}
+		// No home of its own here: kept in galopin's state directory, one file per engine.
+		cfg.PlanPath = filepath.Join(filepath.Dir(credsPath), m.ID+"-"+planSessionsFile)
 	}
 	acpBackend := backendacp.New(cfg)
 	if err := acpBackend.Start(ctx); err != nil {
