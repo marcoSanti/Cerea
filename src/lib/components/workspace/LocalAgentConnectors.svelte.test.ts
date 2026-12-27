@@ -1,11 +1,14 @@
 import LocalAgentConnectors from "./LocalAgentConnectors.svelte";
-import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
+import { renderWithApp, unmountRendered } from "#lib/components/__tests__/renderWithApp.ts";
+import { resetAgentSettings } from "#lib/settings/agentSettings.svelte.ts";
 import { page } from "vitest/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("$env/dynamic/public", () => ({ env: { PUBLIC_APP_NAME: "chat-ui" } }));
 
-afterEach(() => {
+afterEach(async () => {
+	await unmountRendered();
+	resetAgentSettings();
 	vi.unstubAllGlobals();
 	document.body.innerHTML = "";
 });
@@ -57,9 +60,6 @@ describe("Resources -> Agents: the one list of connectors your agents may use", 
 	it("shows each connector's title and own description, and a computer's servers under its name", async () => {
 		stub();
 		await renderWithApp(LocalAgentConnectors, {});
-		await expect
-			.element(page.getByRole("heading", { name: "Connectors your agents may use" }))
-			.toBeVisible();
 		await expect.element(page.getByText("Issues and pull requests")).toBeVisible();
 		await expect.element(page.getByTestId("local-agent-connector:g")).toBeChecked();
 		await expect.element(page.getByTestId("local-agent-connector:k")).not.toBeChecked();
@@ -69,7 +69,7 @@ describe("Resources -> Agents: the one list of connectors your agents may use", 
 		await expect
 			.element(page.getByTestId("local-agents-computer-d1"))
 			.toMatchTextContent("Infomaniak Calendar");
-		await expect.element(page.getByText("(calendar)")).toBeVisible();
+		await expect.element(page.getByText("calendar", { exact: true })).toBeVisible();
 		await expect.element(page.getByTestId("local-agent-local:d1:calendar")).not.toBeChecked();
 	});
 

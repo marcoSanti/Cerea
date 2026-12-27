@@ -22,7 +22,12 @@ import {
 import { FakeMachine, type FakeMachineOptions } from "../../../../tests/fake-machine";
 import { getExecutor } from "#lib/server/schedules/executors.ts";
 import { runDue, runNow } from "#lib/server/schedules/scheduler.ts";
-import { createSchedule, getSchedule, listRuns } from "#lib/server/schedules/store.ts";
+import {
+	createSchedule,
+	getSchedule,
+	listRuns,
+	updateSchedule,
+} from "#lib/server/schedules/store.ts";
 import { runStamp } from "./scheduleAgentExecutor";
 import type { Schedule } from "#lib/types/Schedule.ts";
 
@@ -271,6 +276,65 @@ describe("a new session each run", () => {
 			type: "agent-session",
 			ids: { deviceId, workspaceId: "ws1", sessionId: session.id },
 		});
+	});
+
+	it("records the step the user chose, as their evidence for calls to other computers", async () => {
+		const rows = () =>
+			collections.codeAudit
+				.find({ action: "permission.mode" }, { projection: { _id: 0, mode: 1, outcome: 1 } })
+				.toArray();
+		const body = {
+			name: "Nightly",
+			prompt: "run the suite",
+			recurrence: { type: "daily", at: "02:00" },
+			timezone: "Europe/Rome",
+		};
+		const own = await createSchedule(
+			person.user._id,
+			{ ...body, target: target() },
+			{ promptWrittenBy: "person" }
+		);
+		await runNow(person.user._id, own._id.toString());
+		expect(await rows()).toEqual([{ mode: "auto", outcome: "sent" }]);
+
+		// A step an agent wrote, at creation or by changing the user's, is not the user's choice.
+		await collections.codeAudit.deleteMany({});
+		const agents = await createSchedule(
+			person.user._id,
+			{ ...body, name: "Theirs", target: target() },
+			{ promptWrittenBy: "agent" }
+		);
+		await runNow(person.user._id, agents._id.toString());
+		const id = own._id.toString();
+		await updateSchedule(
+			person.user._id,
+			id,
+			{ target: target({ permissionMode: "ask" }) },
+			{ promptWrittenBy: "agent" }
+		);
+		await runNow(person.user._id, id);
+		expect(await rows()).toEqual([]);
+
+		// Saving it again makes the step theirs.
+		await updateSchedule(
+			person.user._id,
+			id,
+			{ target: target({ permissionMode: "ask" }) },
+			{ promptWrittenBy: "person" }
+		);
+		await runNow(person.user._id, id);
+		expect(await rows()).toEqual([{ mode: "ask", outcome: "sent" }]);
+
+		// Not once an agent has rewritten the prompt, though the step is still the user's.
+		await collections.codeAudit.deleteMany({});
+		await updateSchedule(
+			person.user._id,
+			id,
+			{ prompt: "do something else" },
+			{ promptWrittenBy: "agent" }
+		);
+		await runNow(person.user._id, id);
+		expect(await rows()).toEqual([]);
 	});
 
 	it("applies Deny and Ask as chosen, and leaves a new session's Ask alone", async () => {

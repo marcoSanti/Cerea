@@ -1226,6 +1226,9 @@
 						"relayedCoordination": {
 							"type": "boolean"
 						},
+						"relayedByRule": {
+							"type": "boolean"
+						},
 						"sessionChanges": {
 							"type": "boolean"
 						},

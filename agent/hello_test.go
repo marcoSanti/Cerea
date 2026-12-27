@@ -106,6 +106,9 @@ func TestHelloAdvertisesEveryCapability(t *testing.T) {
 // policy says separately whether the owner allows it (denied by default).
 func TestHelloReportsFileWriteCapabilityAndPolicy(t *testing.T) {
 	h := buildHello(allCapsBackend{}, policy.Default())
+	if !h.Machine.Capabilities["relayedByRule"] {
+		t.Errorf("machine capabilities = %v, want relayedByRule true", h.Machine.Capabilities)
+	}
 	if !h.Machine.Capabilities["fileWrite"] {
 		t.Errorf("machine capabilities = %v, want fileWrite true", h.Machine.Capabilities)
 	}

@@ -194,12 +194,7 @@
 				<div class="mx-1 mb-1 border-t border-line"></div>
 			{/if}
 
-			<a
-				href="{base}/settings/application"
-				role="menuitem"
-				class={ITEM}
-				onclick={() => (open = false)}
-			>
+			<a href="{base}/settings" role="menuitem" class={ITEM} onclick={() => (open = false)}>
 				<LucideSettings class="size-4 shrink-0" />
 				{m["app.nav.settings"]()}
 			</a>

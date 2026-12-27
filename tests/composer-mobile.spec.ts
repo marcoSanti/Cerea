@@ -234,7 +234,7 @@ test.describe("/code composer: no note beside the shield on mobile", () => {
 		await expect(page.getByTestId("permission-mode-note")).toBeHidden();
 		await expect(selector.getByRole("radio", { name: "Allow" })).toHaveAttribute(
 			"title",
-			/Nothing is ever asked/
+			/Everything runs without asking/
 		);
 		const attach = page.getByRole("button", { name: "Add attachment" });
 		const send = page.getByRole("button", { name: "Send message" });
@@ -394,7 +394,7 @@ test.describe("chat composer at 390×844", () => {
 
 		await page.getByTestId("permission-shield").click();
 		await page.getByTestId("permission-shield-settings").click();
-		await page.waitForURL(/\/settings\/application#tool-approvals$/);
+		await page.waitForURL(/\/settings\/chats#tool-approvals$/);
 
 		const row = page.locator("#tool-approvals");
 		await expect(row).toBeInViewport();

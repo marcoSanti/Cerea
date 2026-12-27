@@ -303,7 +303,7 @@ test("Settings lists the app, and Remove signs it out at once", async ({ browser
 	const { client } = await signedIn(page);
 	expect((await client.me()).status).toBe(200);
 
-	await page.goto(`${server}/settings/application`);
+	await page.goto(`${server}/settings/apps`);
 	const section = page.getByTestId("connected-apps");
 	const row = section.getByTestId("connected-app");
 	await expect(row).toContainText(APP_NAME);
@@ -314,7 +314,7 @@ test("Settings lists the app, and Remove signs it out at once", async ({ browser
 			storageState: await context.storageState(),
 			deviceScaleFactor: 2,
 		});
-		await sharp.page.goto(`${server}/settings/application`);
+		await sharp.page.goto(`${server}/settings/apps`);
 		const copy = sharp.page.getByTestId("connected-apps");
 		await expect(copy.getByTestId("connected-app")).toBeVisible();
 		await shot(sharp.page, "connected-apps", copy);
@@ -416,7 +416,7 @@ test("the consent page cannot be framed, although the rest of the app can", asyn
 		res.writeHead(200, { "content-type": "text/html" });
 		res.end(
 			`<!doctype html><iframe name="consent" src="${src(pending.url)}"></iframe>` +
-				`<iframe name="other" src="${src(`${server}/settings/application`)}"></iframe>`
+				`<iframe name="other" src="${src(`${server}/settings/apps`)}"></iframe>`
 		);
 	});
 	await new Promise<void>((resolve) => framer.listen(0, "127.0.0.1", resolve));

@@ -1,163 +1,67 @@
 <!--
-	Models hidden from the chat picker: a switch per gateway chat model. A hidden
-	model is not offered to users but stays usable for internal tasks (the title
-	model) and in chats already on it. A section of the Assistant tab
-	(`/admin/assistant#hidden-models`).
+	Models hidden from the chat picker: a switch per gateway chat model. A hidden model is not
+	offered to users but stays usable for internal tasks (the title model) and in chats already on
+	it (`/admin/assistant/hidden-models`).
 -->
 <script lang="ts">
-	import { delayedLoading } from "#lib/utils/delayedLoading.svelte.ts";
-	import SkeletonBusy from "#lib/components/skeleton/SkeletonBusy.svelte";
-	import SkeletonFormRow from "#lib/components/skeleton/SkeletonFormRow.svelte";
-	import { onMount } from "svelte";
-	import { base } from "#lib/utils/base.ts";
 	import { m } from "#lib/paraglide/messages.js";
+	import LearnMore from "#lib/components/settings/LearnMore.svelte";
+	import TopicBody from "#lib/components/settings/TopicBody.svelte";
+	import SettingsCard from "#lib/components/settings/SettingsCard.svelte";
+	import SwitchRow from "#lib/components/settings/SwitchRow.svelte";
+	import { adminSettings, type HiddenModelsSetting } from "#lib/settings/adminSettings.svelte.ts";
 
-	type Row = {
-		id: string;
-		name: string;
-		reasoning: boolean;
-		hidden: boolean;
-		env_unlisted: boolean;
-		is_default: boolean;
-	};
+	const setting = adminSettings().hiddenModels;
+	type Row = HiddenModelsSetting["models"][number];
 
-	let rows = $state<Row[]>([]);
-	let hidden = $state<string[]>([]);
-	let saved = $state<string[]>([]);
-	let configurable = $state(true);
-	let loading = $state(true);
-	const sk = delayedLoading(() => loading);
-	let busy = $state(false);
-	let failure = $state<string | null>(null);
-	let note = $state<string | null>(null);
+	const about = (row: Row) =>
+		[
+			row.id,
+			row.reasoning ? m["admin.titles.reasoning"]() : null,
+			row.is_default ? m["admin.hidden_models.default"]() : null,
+			row.env_unlisted ? m["admin.hidden_models.env"]() : null,
+		]
+			.filter(Boolean)
+			.join(" · ");
 
-	const dirty = $derived(
-		hidden.length !== saved.length || hidden.some((id) => !saved.includes(id))
-	);
-
-	function apply(data: { configurable: boolean; models: Row[] }) {
-		rows = data.models;
-		configurable = data.configurable;
-		saved = data.models.filter((r) => r.hidden).map((r) => r.id);
-		hidden = [...saved];
-	}
-
-	function toggle(id: string, on: boolean) {
-		hidden = on ? [...hidden, id] : hidden.filter((x) => x !== id);
-	}
-
-	async function problem(response: Response): Promise<Error> {
-		const parsed = (await response.json().catch(() => null)) as { message?: string } | null;
-		return new Error(
-			parsed?.message ?? m["admin.common.error_status"]({ status: response.status })
+	/** One model at a time, so two administrators' switches do not undo each other. */
+	const hide = (row: Row, hidden: boolean) =>
+		setting.save(
+			{ model: row.id, hidden },
+			{
+				shown: {
+					models: setting.data?.models.map((r) => (r.id === row.id ? { ...r, hidden } : r)) ?? [],
+				},
+			}
 		);
-	}
-
-	async function load() {
-		try {
-			const response = await fetch(`${base}/api/v2/admin/hidden-models`);
-			if (!response.ok) throw await problem(response);
-			apply(await response.json());
-		} catch (err) {
-			failure = err instanceof Error ? err.message : m["admin.common.read_failed"]();
-		} finally {
-			loading = false;
-		}
-	}
-
-	async function save() {
-		busy = true;
-		failure = null;
-		note = null;
-		try {
-			const response = await fetch(`${base}/api/v2/admin/hidden-models`, {
-				method: "PUT",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ hidden }),
-			});
-			if (!response.ok) throw await problem(response);
-			apply(await response.json());
-			note = m["admin.hidden_models.saved"]();
-		} catch (err) {
-			failure = err instanceof Error ? err.message : m["admin.common.save_failed"]();
-		} finally {
-			busy = false;
-		}
-	}
-
-	onMount(load);
 </script>
 
-<section
-	id="hidden-models"
-	class="flex scroll-mt-4 flex-col gap-5 rounded-lg border border-line p-5"
->
-	<div class="flex flex-col gap-1">
-		<h2 class="font-medium">{m["admin.hidden_models.title"]()}</h2>
-		<p class="text-xs text-ink-faint">{m["admin.hidden_models.description"]()}</p>
-	</div>
+{#snippet intro()}
+	<p>{m["admin.hidden_models.intro"]()}</p>
+	<LearnMore>
+		<p>{m["admin.hidden_models.description"]()}</p>
+		<p>{m["admin.hidden_models.hint"]()}</p>
+	</LearnMore>
+{/snippet}
 
-	{#if failure}
-		<p class="rounded-lg border border-danger/25 bg-danger-subtle p-3 text-sm text-danger">
-			{failure}
-		</p>
-	{/if}
-
-	{#if sk.visible}
-		<SkeletonBusy label={m["admin.common.loading"]()}>
-			<SkeletonFormRow count={3} />
-		</SkeletonBusy>
-	{:else if loading}
-		<!-- inside the delay: nothing yet -->
-	{:else}
-		{#if rows.length === 0}
-			<p class="text-sm text-ink-faint">{m["admin.hidden_models.empty"]()}</p>
+<TopicBody {setting} {intro} envName="HIDDEN_MODELS">
+	{#snippet children(data)}
+		{#if data.models.length === 0}
+			<p class="text-sm text-ink-muted">{m["admin.hidden_models.empty"]()}</p>
 		{:else}
-			<ul class="flex flex-col divide-y divide-line-quiet">
-				{#each rows as row (row.id)}
-					{@const locked = row.is_default || row.env_unlisted}
-					<li class="flex items-center justify-between gap-3 py-2">
-						<label class="flex flex-1 items-center justify-between gap-3 text-sm">
-							<span class="flex flex-col">
-								<span class="font-medium">{row.name}</span>
-								<span class="text-xs text-ink-faint">
-									{row.id}{row.reasoning
-										? ` · ${m["admin.titles.reasoning"]()}`
-										: ""}{row.is_default
-										? ` · ${m["admin.hidden_models.default"]()}`
-										: ""}{row.env_unlisted ? ` · ${m["admin.hidden_models.env"]()}` : ""}
-								</span>
-							</span>
-							<input
-								type="checkbox"
-								role="switch"
-								class="size-4"
-								aria-label={`${m["admin.hidden_models.switch"]()}: ${row.name}`}
-								checked={row.env_unlisted || hidden.includes(row.id)}
-								disabled={busy || !configurable || locked}
-								onchange={(e) => toggle(row.id, e.currentTarget.checked)}
-								data-testid={`hide-${row.id}`}
-							/>
-						</label>
-					</li>
+			<SettingsCard title={m["admin.hidden_models.switch"]()}>
+				{#each data.models as row (row.id)}
+					<SwitchRow
+						name="hide-{row.id}"
+						label={row.name}
+						description={about(row)}
+						checked={row.env_unlisted || row.hidden}
+						disabled={!data.configurable || row.is_default || row.env_unlisted}
+						testid="hide-{row.id}"
+						onchange={(hidden) => void hide(row, hidden)}
+					/>
 				{/each}
-			</ul>
+			</SettingsCard>
 		{/if}
-		<p class="text-xs text-ink-faint">{m["admin.hidden_models.hint"]()}</p>
-		{#if !configurable}
-			<p class="text-xs text-ink-faint">{m["admin.hidden_models.env_only"]()}</p>
-		{/if}
-
-		<div class="flex items-center justify-between gap-3">
-			<p class="text-xs text-ink-faint">{note ?? ""}</p>
-			<button
-				onclick={save}
-				disabled={busy || !dirty || !configurable}
-				class="btn min-h-9 rounded-lg bg-accent-solid px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-solid-hover disabled:opacity-50 max-sm:min-h-11"
-				data-testid="save-hidden-models"
-			>
-				{busy ? m["admin.common.saving"]() : m["admin.common.save"]()}
-			</button>
-		</div>
-	{/if}
-</section>
+	{/snippet}
+</TopicBody>

@@ -12,6 +12,7 @@ import { adoptStartedSessions, sessionLinks } from "#lib/server/code/ownedSessio
 import { toSession } from "#lib/server/code/panel/mappers.ts";
 import { chatOfChain, spawnChain } from "#lib/utils/sessionMark.ts";
 import { codeAttachmentKey } from "#lib/server/codeAttachments.ts";
+import { recordCodeAuditRow } from "#lib/server/code/audit.ts";
 import { logger } from "#lib/server/logger.ts";
 import { deleteSessionChats } from "#lib/server/code/panel/sessionChats.ts";
 import { deleteSessionOrigins } from "#lib/server/code/messageOrigins.ts";
@@ -84,7 +85,7 @@ async function deleteUntracked(
 /**
  * Returns once the computer has confirmed: "deleted", or "gone" when it was not there any more.
  * Throws otherwise (the computer's refusal, no answer, or an answer that confirms nothing:
- * `isDeleteUnconfirmed`), and then nothing Cerea keeps is touched. `wait` bounds each call to the
+ * `isDeleteUnconfirmed`), and then nothing Cerea keeps is touched but the record of its permissions. `wait` bounds each call to the
  * computer.
  */
 export async function deleteCodeSession(
@@ -93,6 +94,14 @@ export async function deleteCodeSession(
 	sessionId: string,
 	wait: <T>(call: Promise<T>) => Promise<T> = (call) => call
 ): Promise<"deleted" | "gone"> {
+	// Ends what the user chose for it (`relay/policy.ts`), whatever the computer answers: one that
+	// keeps the session must not keep its permissions.
+	await recordCodeAuditRow(device.userId, {
+		action: "session.delete",
+		deviceId: device._id.toHexString(),
+		sessionId,
+		outcome: "sent",
+	});
 	let outcome: "deleted" | "gone" = "deleted";
 	try {
 		await sendDelete(link, device, sessionId, wait);
@@ -102,6 +111,7 @@ export async function deleteCodeSession(
 	}
 	const deviceId = device._id.toHexString();
 	agentFeedForget(deviceId, sessionId);
+
 	await revokeRunTokens(device.userId, { deviceId, sessionId }).catch((err) =>
 		logger.error({ err, sessionId }, "failed to revoke a deleted session's run tokens")
 	);

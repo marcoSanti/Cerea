@@ -6,7 +6,7 @@
 
 	import { onDestroy, onMount } from "svelte";
 	import { browser } from "$app/env";
-	import { beforeNavigate, goto, invalidateAll } from "$app/navigation";
+	import { afterNavigate, beforeNavigate, goto, invalidateAll } from "$app/navigation";
 	import { base } from "#lib/utils/base.ts";
 	import { page, updated } from "$app/state";
 
@@ -44,6 +44,7 @@
 	import { requireAuthUser } from "#lib/utils/auth.ts";
 	import { createConversationsStore } from "#lib/stores/conversations.svelte.ts";
 	import { chatDeleted, chatRenamed } from "#lib/stores/chatSync.ts";
+	import { lastChat } from "#lib/stores/lastChat.svelte.ts";
 	import { followChats, readingEverything } from "#lib/stores/chatFollow.ts";
 	import { createActiveGenerationsStore } from "#lib/stores/activeGenerations.svelte.ts";
 	import { projectTitle } from "#lib/stores/projectTitle.ts";
@@ -155,6 +156,12 @@
 	beforeNavigate(({ willUnload, to, shallow, type }) => {
 		if (shallow && type === "goto") return;
 		if (updated.current && !willUnload && to?.url) location.href = to.url.href;
+	});
+
+	// Settings, Resources and Administration offer the way back to the chat the user came from.
+	afterNavigate(({ to, type }) => {
+		if (type === "enter") lastChat.restore();
+		if (to?.url) lastChat.visit(to.url);
 	});
 
 	const cleanups: Array<() => void> = [];

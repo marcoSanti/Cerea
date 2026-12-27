@@ -83,6 +83,14 @@ describe("/api/v2/admin/browser", () => {
 		expect(setMock).toHaveBeenCalledWith("CHAT_BROWSER_SITES_DENY", "bank.test");
 	});
 
+	it("leaves alone what was not sent", async () => {
+		await PUT(put(valid));
+		setMock.mockClear();
+		const body = await (await PUT(put({ sites_deny: [] }))).json();
+		expect(body).toMatchObject({ enabled: true, sites_allow: valid.sites_allow, sites_deny: [] });
+		expect(setMock.mock.calls.map(([key]) => key)).toEqual(["CHAT_BROWSER_SITES_DENY"]);
+	});
+
 	it("stores the file limit in MB, leaves it alone when an older page does not send it, and bounds it", async () => {
 		const saved = await (await PUT(put({ ...valid, max_file_mb: 250 }))).json();
 		expect(saved.max_file_mb).toBe(250);

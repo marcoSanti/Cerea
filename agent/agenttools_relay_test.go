@@ -137,10 +137,10 @@ func TestParseRemoteTarget(t *testing.T) {
 	}
 }
 
-// The card is a card on every word, the resolve runs before it, and its id is
+// The call asks on every word (Cerea answers or shows it), the resolve runs before it, and its id is
 // the approval id of the call; the card carries the relay mark and every
 // hash-covered field.
-func TestRelaySendIsACardOnEveryWord(t *testing.T) {
+func TestRelaySendIsAnAskOnEveryWord(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		setup func(*coordRig)

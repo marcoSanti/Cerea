@@ -84,7 +84,7 @@ instead, which you change by asking.
 - **Download** saves the slides' source.
 - **Look:** ask for a theme: **Cerea**, **Cerea dark**, or reveal.js's **white**, **black**,
   **simple**, **moon**, **solarized** or **dracula**. Your administrator can set a brand colour, font
-  and logo under [Administration → Assistant](chat-admin.md).
+  and logo under [Administration → Slides](chat-admin.md#slides).
 - A deck's own scripts, event handlers, remote images, styles and embedded frames are removed.
 
 **PowerPoint** (Markdown decks, where the document service runs) downloads an editable `.pptx`, one

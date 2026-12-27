@@ -11,7 +11,7 @@
 import { test, expect, E2E_APP_BASE } from "./fixtures";
 import type { Page } from "playwright/test";
 
-const SETTINGS = `${E2E_APP_BASE}/settings/application`;
+const SETTINGS = `${E2E_APP_BASE}/settings/appearance`;
 
 const saved = (page: Page) =>
 	page.waitForResponse(
@@ -240,7 +240,7 @@ test.describe("Appearance", () => {
 		for (const [path, field] of [
 			["/chats", page.getByTestId("chats-search")],
 			["/models", page.getByRole("searchbox", { name: "Search models by name" })],
-			["/settings/application", page.locator("#language-select")],
+			["/settings/language", page.locator("#language-select")],
 		] as const) {
 			await page.goto(`${E2E_APP_BASE}${path}`);
 			await field.focus();

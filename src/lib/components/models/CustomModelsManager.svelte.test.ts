@@ -10,6 +10,7 @@ import { writable } from "svelte/store";
 import { page } from "vitest/browser";
 
 import CustomModelsManager from "./CustomModelsManager.svelte";
+import { renderScreen, saveBar } from "#lib/components/__tests__/settingsScreen.ts";
 import { appNavigation, renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import type { CustomModelView } from "#lib/types/CustomModel.ts";
 
@@ -99,17 +100,17 @@ describe("Customize models", () => {
 
 	it("saves the global system prompt through the settings store", async () => {
 		stubApi(() => Response.json({}));
-		const { instantSet } = await mount([]);
+		const { context, instantSet } = settingsContext({});
+		await renderScreen(CustomModelsManager, { models: MODELS, customModels: [] }, { context });
 
 		await page
 			.getByRole("textbox", { name: "Instructions for every chat" })
 			.fill("  Always be brief.  ");
-		await page.getByRole("button", { name: "Save", exact: true }).click();
+		await saveBar.save().click();
 
 		await vi.waitFor(() =>
 			expect(instantSet).toHaveBeenCalledWith({ globalSystemPrompt: "Always be brief." })
 		);
-		await expect.element(page.getByText("Saved")).toBeInTheDocument();
 	});
 
 	it("shows the administrator's instructions read-only, labelled, when the settings carry them", async () => {

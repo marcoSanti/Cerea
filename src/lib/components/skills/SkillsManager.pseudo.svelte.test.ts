@@ -85,7 +85,7 @@ describe("Skills, in the pseudo-locale", () => {
 			.element(page.getByText(m["skills.manager.form.admin_saved"]({}, { locale: "en-XA" })))
 			.not.toBeInTheDocument();
 		await expect
-			.element(page.getByText(m["skills.manager.back"]({}, { locale: "en-XA" })))
+			.element(page.getByText(m["skills.manager.form.create"]({}, { locale: "en-XA" })))
 			.toBeVisible();
 		expect(unbracketedWords(ALLOWED)).toEqual([]);
 	});

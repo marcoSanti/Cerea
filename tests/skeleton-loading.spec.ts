@@ -347,7 +347,7 @@ for (const vp of VIEWPORTS) {
 			});
 		}
 
-		test("notifications settings: header and tabs do not move when the pane arrives", async ({
+		test("notifications settings: the title does not move when the pane arrives", async ({
 			page,
 			db,
 			session,
@@ -355,7 +355,7 @@ for (const vp of VIEWPORTS) {
 			await installUserSession(db, session.sessionId);
 			await delay(page, /\/api\/v2\/push$/, 1500);
 			await page.goto(`${E2E_APP_BASE}/settings/notifications`, { waitUntil: "domcontentloaded" });
-			const heading = page.getByRole("heading", { name: "Settings", exact: true });
+			const heading = page.getByRole("heading", { name: "Notifications", exact: true });
 			await expect(page.locator("[data-region=notifications]")).toBeVisible();
 			const before = await heading.boundingBox();
 			await expect(page.locator("[data-region=notifications]")).toHaveCount(0, {
@@ -382,71 +382,69 @@ for (const vp of VIEWPORTS) {
 			await expect(title).toHaveCSS("opacity", "1");
 		});
 
-		test("the application pane is one skeleton, then every setting at once", async ({
+		test("the Chats screen is one skeleton, then every setting at once", async ({
 			page,
 			db,
 			session,
 		}) => {
 			await installUserSession(db, session.sessionId);
-			// The document reader row and the gateway URL come from requests of their own.
+			// The document reader row comes from a request of its own.
 			await delay(page, /\/api\/v2\/user\/document-reader$/, 1500);
-			await delay(page, /\/api\/v2\/debug\/config$/, 600);
-			await page.goto(`${E2E_APP_BASE}/settings/application`, { waitUntil: "domcontentloaded" });
+			await page.goto(`${E2E_APP_BASE}/settings/chats`, { waitUntil: "domcontentloaded" });
 
-			const region = page.locator("[data-region=application]");
-			const heading = page.getByRole("heading", { name: "Settings", exact: true });
+			const region = page.locator("[data-region=chats]");
+			const heading = page.getByRole("heading", { name: "Chats", exact: true });
 			await expect(region).toBeVisible();
 			await expect(region).toHaveAttribute("aria-busy", "true");
 			const before = await heading.boundingBox();
 			// Nothing of the pane shows while its skeleton does, not even the settings that need no request.
-			await expect(page.getByTestId("about-server")).toBeHidden();
+			await expect(page.getByTestId("delete-all-chats")).toBeHidden();
 			await expect(page.getByTestId("document-reader-setting")).toBeHidden();
 
 			// First moment any setting is visible, all of them are, and the skeleton is gone.
-			await expect(page.getByTestId("about-server")).toBeVisible({ timeout: 20_000 });
+			await expect(page.getByTestId("delete-all-chats")).toBeVisible({ timeout: 20_000 });
 			await expect(page.getByTestId("document-reader-setting")).toBeVisible({ timeout: 1 });
-			await expect(page.locator("[data-region=application]")).toHaveCount(0);
+			await expect(page.locator("[data-region=chats]")).toHaveCount(0);
 			expect(await heading.boundingBox()).toEqual(before);
 		});
 
-		test("the application pane shows no skeleton when its requests are fast", async ({
+		test("the Chats screen shows no skeleton when its requests are fast", async ({
 			page,
 			db,
 			session,
 		}) => {
 			await installUserSession(db, session.sessionId);
-			await watchSkeletons(page, "application");
+			await watchSkeletons(page, "chats");
 			// Every request the pane waits on answers at once, so the rule is the only variable.
 			await answerInPage(page, [
 				["/api/v3/schedules/access$", { required: false }],
-				["/api/v2/debug/config$", {}],
 				[
 					"/api/v2/user/document-reader$",
 					{ reader_model: null, reader_models: ["test-reader"], reader_default: "test-reader" },
 				],
 			]);
-			await page.goto(`${E2E_APP_BASE}/settings/application`);
+			await page.goto(`${E2E_APP_BASE}/settings/chats`);
 			await expect(page.getByTestId("document-reader-setting")).toBeVisible();
 			await page.waitForTimeout(600);
 			expect(await skeletonsSeen(page)).toBe(0);
 		});
 
-		test("application pane: a hung request does not hide the settings", async ({
+		test("Chats screen: a hung request does not hide the settings", async ({
 			page,
 			db,
 			session,
 		}) => {
 			await installUserSession(db, session.sessionId);
 			await page.route(/\/api\/v2\/user\/document-reader$/, () => new Promise(() => {}));
-			await page.goto(`${E2E_APP_BASE}/settings/application`, { waitUntil: "domcontentloaded" });
-			// Past the cap the pane shows, theme and language controls included.
-			await expect(page.getByTestId("about-server")).toBeVisible({ timeout: 10_000 });
-			await expect(page.getByText("Theme", { exact: true }).first()).toBeVisible();
-			await expect(page.locator("[data-region=application]")).toHaveCount(0);
+			await page.goto(`${E2E_APP_BASE}/settings/chats`, { waitUntil: "domcontentloaded" });
+			// Past the cap the pane shows, the other settings included.
+			await expect(page.getByTestId("delete-all-chats")).toBeVisible({ timeout: 10_000 });
+			await expect(page.getByText("How replies appear", { exact: true })).toBeVisible();
+			await expect(page.locator("[data-region=chats]")).toHaveCount(0);
 			await expect(page.getByTestId("document-reader-setting")).toHaveCount(0);
 		});
 
-		test("application pane: the skeleton and the settings are never on screen together", async ({
+		test("Chats screen: the skeleton and the settings are never on screen together", async ({
 			page,
 			db,
 			session,
@@ -456,8 +454,8 @@ for (const vp of VIEWPORTS) {
 				const w = window as unknown as { __both: number };
 				w.__both = 0;
 				const tick = () => {
-					const about = document.querySelector("[data-testid=about-server]");
-					if (document.querySelector("[data-region=application]") && about?.getClientRects().length)
+					const last = document.querySelector("[data-testid=delete-all-chats]");
+					if (document.querySelector("[data-region=chats]") && last?.getClientRects().length)
 						w.__both++;
 					requestAnimationFrame(tick);
 				};
@@ -465,9 +463,9 @@ for (const vp of VIEWPORTS) {
 			});
 			// The slowest request answers at about 250 ms: the skeleton shows (after 150 ms) and is held.
 			await delay(page, /\/api\/v2\/user\/document-reader$/, 250);
-			await page.goto(`${E2E_APP_BASE}/settings/application`);
+			await page.goto(`${E2E_APP_BASE}/settings/chats`);
 			await expect(page.getByTestId("document-reader-setting")).toBeVisible();
-			await expect(page.locator("[data-region=application]")).toHaveCount(0);
+			await expect(page.locator("[data-region=chats]")).toHaveCount(0);
 			expect(await page.evaluate(() => (window as unknown as { __both: number }).__both)).toBe(0);
 		});
 

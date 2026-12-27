@@ -165,7 +165,7 @@ with httpx.Client(follow_redirects=True, timeout=90) as c:
     )
     check(
         "Settings is a panel row again",
-        "/chat/settings/application" in home,
+        'href="/chat/settings"' in home,
         "no settings row in the panel",
     )
     check(
@@ -261,11 +261,11 @@ with httpx.Client(follow_redirects=True, timeout=90) as c:
         f'href="/chat/settings/{first}"' not in home,
         "a link to the removed page is still rendered",
     )
-    r = c.get(f"{CHAT}/settings/application")
+    r = c.get(f"{CHAT}/settings/chats")
     check("the settings screen itself still works", r.status_code == 200, str(r.status_code))
     check(
-        "and its model list no longer links to the page",
-        'href="/chat/settings/' not in r.text.replace('href="/chat/settings/application"', ""),
+        "and its list has no link per model",
+        f'href="/chat/settings/{first}"' not in r.text,
         "the settings nav still links per model",
     )
 

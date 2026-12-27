@@ -200,7 +200,6 @@
 <div class={s.EMBEDDED}>
 	<div class={s.PANEL}>
 		<div class={s.HEADER}>
-			<h2 class={s.TITLE}>{m["memory.manager.title"]()}</h2>
 			<p class={s.SUBTITLE}>
 				{m["memory.manager.subtitle"]()}
 			</p>

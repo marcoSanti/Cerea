@@ -158,7 +158,7 @@ describe("the Permissions sheet: what reaches you", () => {
 		expect(document.body.textContent).not.toMatch(/this machine's limit|older galopin|Refused/i);
 		await expect
 			.element(screen.getByTestId("permission-agents-link"))
-			.toHaveAttribute("href", "/workspace?tab=agents");
+			.toHaveAttribute("href", "/resources?tab=agents&topic=rules");
 	});
 
 	it("says what Plan, Ask and Allow mean in one sentence; the class rows are for Auto only", async () => {

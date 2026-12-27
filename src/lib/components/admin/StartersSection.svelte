@@ -1,104 +1,28 @@
 <!--
-	Starter suggestions: four ideas under the greeting on a new chat. Off by
-	default. A section of the Assistant tab.
+	Starter suggestions: four ideas under the greeting on a new chat. Off by default
+	(`/admin/assistant/starters`).
 -->
 <script lang="ts">
-	import { delayedLoading } from "#lib/utils/delayedLoading.svelte.ts";
-	import SkeletonBusy from "#lib/components/skeleton/SkeletonBusy.svelte";
-	import SkeletonFormRow from "#lib/components/skeleton/SkeletonFormRow.svelte";
-	import { onMount } from "svelte";
-	import { base } from "#lib/utils/base.ts";
 	import { m } from "#lib/paraglide/messages.js";
+	import TopicBody from "#lib/components/settings/TopicBody.svelte";
+	import SettingsCard from "#lib/components/settings/SettingsCard.svelte";
+	import SwitchRow from "#lib/components/settings/SwitchRow.svelte";
+	import { adminSettings } from "#lib/settings/adminSettings.svelte.ts";
 
-	let enabled = $state(false);
-	let saved = $state(false);
-	let configurable = $state(true);
-	let loading = $state(true);
-	const sk = delayedLoading(() => loading);
-	let busy = $state(false);
-	let failure = $state<string | null>(null);
-	let note = $state<string | null>(null);
-
-	const dirty = $derived(enabled !== saved);
-
-	async function problem(response: Response): Promise<Error> {
-		const parsed = (await response.json().catch(() => null)) as { message?: string } | null;
-		return new Error(
-			parsed?.message ?? m["admin.common.error_status"]({ status: response.status })
-		);
-	}
-
-	onMount(async () => {
-		try {
-			const response = await fetch(`${base}/api/v2/admin/starters`);
-			if (!response.ok) throw await problem(response);
-			const data = (await response.json()) as { enabled: boolean; configurable?: boolean };
-			saved = enabled = data.enabled;
-			configurable = data.configurable !== false;
-		} catch (err) {
-			failure = err instanceof Error ? err.message : m["admin.common.read_failed"]();
-		} finally {
-			loading = false;
-		}
-	});
-
-	async function save() {
-		busy = true;
-		failure = null;
-		note = null;
-		try {
-			const response = await fetch(`${base}/api/v2/admin/starters`, {
-				method: "PUT",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ enabled }),
-			});
-			if (!response.ok) throw await problem(response);
-			saved = enabled = ((await response.json()) as { enabled: boolean }).enabled;
-			note = m["admin.starters.saved"]();
-		} catch (err) {
-			failure = err instanceof Error ? err.message : m["admin.common.save_failed"]();
-		} finally {
-			busy = false;
-		}
-	}
+	const setting = adminSettings().starters;
 </script>
 
-<section id="starters" class="flex flex-col gap-4 rounded-lg border border-line p-5">
-	<h2 class="font-medium">{m["admin.starters.title"]()}</h2>
-
-	{#if failure}
-		<p class="rounded-lg border border-danger/25 bg-danger-subtle p-3 text-sm text-danger">
-			{failure}
-		</p>
-	{/if}
-
-	{#if sk.visible}
-		<SkeletonBusy label={m["admin.common.loading"]()}>
-			<SkeletonFormRow count={3} />
-		</SkeletonBusy>
-	{:else if loading}
-		<!-- inside the delay: nothing yet -->
-	{:else}
-		<label class="flex cursor-pointer items-center gap-3 text-sm">
-			<input
-				type="checkbox"
-				bind:checked={enabled}
-				disabled={busy || !configurable}
-				data-testid="starters-enabled"
+<TopicBody {setting} intro={m["admin.starters.intro"]()} envName="STARTER_SUGGESTIONS">
+	{#snippet children(data)}
+		<SettingsCard>
+			<SwitchRow
+				name="starters"
+				label={m["admin.starters.label"]()}
+				checked={data.enabled}
+				disabled={!data.configurable}
+				testid="starters-enabled"
+				onchange={(enabled) => void setting.save({ enabled }, { shown: { enabled } })}
 			/>
-			{m["admin.starters.label"]()}
-		</label>
-		<div class="flex items-center justify-between gap-3">
-			<p class="text-xs text-ink-faint">{note ?? ""}</p>
-			<button
-				type="button"
-				onclick={save}
-				disabled={busy || !dirty || !configurable}
-				class="btn min-h-9 rounded-lg bg-accent-solid px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-solid-hover disabled:opacity-50 max-sm:min-h-11"
-				data-testid="save-starters"
-			>
-				{busy ? m["admin.common.saving"]() : m["admin.common.save"]()}
-			</button>
-		</div>
-	{/if}
-</section>
+		</SettingsCard>
+	{/snippet}
+</TopicBody>

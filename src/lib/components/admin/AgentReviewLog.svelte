@@ -161,15 +161,15 @@
 		})[o]();
 </script>
 
-<section aria-labelledby="auto-log-title" class="flex flex-col gap-3" data-testid="auto-log">
-	<div>
-		<h2 id="auto-log-title" class="text-lg font-semibold" data-scope={scope}>
-			{m["admin.auto.log.title"]()}
-		</h2>
-		<p class="mt-1 text-sm text-ink-muted">
-			{scope === "own" ? m["admin.auto.log.intro_own"]() : m["admin.auto.log.intro"]()}
-		</p>
-	</div>
+<section
+	aria-label={m["admin.auto.log.title"]()}
+	class="flex flex-col gap-3"
+	data-testid="auto-log"
+	data-scope={scope}
+>
+	<p class="text-sm text-ink-muted">
+		{scope === "own" ? m["admin.auto.log.intro_own"]() : m["admin.auto.log.intro"]()}
+	</p>
 	<div class="flex flex-wrap gap-2">
 		<select
 			bind:value={machine}

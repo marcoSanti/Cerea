@@ -12,13 +12,15 @@ import Connectors from "./connectors/+page.svelte";
 import Knowledge from "./knowledge/+page.svelte";
 import Storage from "./storage/+page.svelte";
 import Web from "./web/+page.svelte";
-import Assistant from "./assistant/+page.svelte";
+import Assistant from "./assistant/[topic]/+page.svelte";
 import { renderWithApp, unmountRendered } from "#lib/components/__tests__/renderWithApp.ts";
 import {
 	unbracketedWords,
 	useEnglish,
 	usePseudoLocale,
 } from "#lib/components/__tests__/enXaManage.ts";
+import { ASSISTANT_TOPICS, assistantLabel } from "#lib/settings/adminMenu.ts";
+import { resetAdminSettings } from "#lib/settings/adminSettings.svelte.ts";
 import { m } from "#lib/paraglide/messages.js";
 
 vi.mock("$env/dynamic/public", () => ({ env: { PUBLIC_APP_NAME: "chat-ui" } }));
@@ -40,6 +42,7 @@ function stub(routes: Record<string, unknown>) {
 
 afterEach(async () => {
 	await unmountRendered();
+	resetAdminSettings();
 	useEnglish();
 	vi.unstubAllGlobals();
 	document.body.innerHTML = "";
@@ -70,7 +73,7 @@ describe("Administration, in the pseudo-locale", () => {
 		expect(unbracketedWords()).toEqual([]);
 	});
 
-	it("renders Assistant: instructions, sub-agents and voice", async () => {
+	it("renders every screen of the assistant", async () => {
 		usePseudoLocale();
 		stub({
 			"/admin/delegation": { enabled: true, configurable: false },
@@ -108,7 +111,12 @@ describe("Administration, in the pseudo-locale", () => {
 				available_models: [{ id: "m1", name: "Model one", reasoning: false }],
 				configurable: false,
 			},
-			"/admin/hidden-models": { configurable: false, models: [] },
+			"/admin/hidden-models": {
+				configurable: false,
+				models: [
+					{ id: "m1", name: "Model one", reasoning: false, hidden: false, env_unlisted: false },
+				],
+			},
 			"/admin/slides": { defaults: {}, configurable: false },
 			"/admin/starters": { enabled: false, configurable: false },
 			"/admin/browser": {
@@ -128,32 +136,32 @@ describe("Administration, in the pseudo-locale", () => {
 				configurable: false,
 			},
 		});
-		await renderWithApp(Assistant, {});
-		await expect.element(page.getByText(en("admin.instructions.title"))).toBeVisible();
-		await expect.element(page.getByText(en("admin.delegation.title"))).toBeVisible();
-		await expect.element(page.getByText(en("admin.chat_tools.title"))).toBeVisible();
-		await expect.element(page.getByText(en("admin.code_mode.title"))).toBeVisible();
-		await expect.element(page.getByText(en("admin.compaction.title"))).toBeVisible();
-		await expect.element(page.getByText(en("admin.voice.option.browser.title"))).toBeVisible();
-		await expect.element(page.getByText(en("admin.images.label"))).toBeVisible();
-		await expect.element(page.getByText(en("admin.titles.label"))).toBeVisible();
-		await expect.element(page.getByText(en("admin.starters.label"))).toBeVisible();
-		expect(
-			unbracketedWords([
-				"ADMIN_INSTRUCTIONS",
-				"CHAT_DELEGATION",
-				"CHAT_DICTATION",
-				"CHAT_BROWSER_ENABLED",
-				"CHAT_TRANSCRIPTION_MODEL",
-				"CHAT_IMAGE_MODEL",
-				"generate_image",
-				"flux-2-klein-4b",
-				"Model one",
-				"whisper",
-				"research",
-				"delegate",
-			])
-		).toEqual([]);
+		for (const topic of ASSISTANT_TOPICS) {
+			await renderWithApp(Assistant, { data: { topic } } as never);
+			await expect
+				.poll(() => document.querySelector('[data-testid^="topic-body"], input, select, textarea'))
+				.not.toBeNull();
+			expect(document.title).toContain(assistantLabel[topic]());
+			expect(
+				unbracketedWords([
+					"ADMIN_INSTRUCTIONS",
+					"CHAT_DELEGATION",
+					"CHAT_DICTATION",
+					"CHAT_BROWSER_ENABLED",
+					"CHAT_TRANSCRIPTION_MODEL",
+					"CHAT_IMAGE_MODEL",
+					"generate_image",
+					"flux-2-klein-4b",
+					"Model one",
+					"whisper",
+					"research",
+					"delegate",
+				]),
+				topic
+			).toEqual([]);
+			await unmountRendered();
+			document.body.innerHTML = "";
+		}
 	});
 
 	it("renders Web: web search and fetching", async () => {
@@ -174,7 +182,9 @@ describe("Administration, in the pseudo-locale", () => {
 		await renderWithApp(Web, {});
 		await expect.element(page.getByText(en("admin.web_search.backend.label"))).toBeVisible();
 		await expect.element(page.getByText(en("admin.fetch.browser"))).toBeVisible();
-		expect(unbracketedWords(["FETCH_BACKEND", "PLAYWRIGHT_WS_ENDPOINT", "refused"])).toEqual([]);
+		expect(
+			unbracketedWords(["FETCH_BACKEND", "PLAYWRIGHT_WS_ENDPOINT", "refused", "old-backend"])
+		).toEqual([]);
 	});
 
 	it("renders Storage", async () => {

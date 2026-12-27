@@ -341,7 +341,7 @@ The kit's `.env` also holds Pystino's settings; see the
 ## Images
 
 The assistant draws with a gateway image model, as the signed-in user, billed to them. The model is
-the administrator's choice (Administration → Assistant → Images), else `CHAT_IMAGE_MODEL`, else the
+the administrator's choice (Administration → Images), else `CHAT_IMAGE_MODEL`, else the
 first image model the user may use. Without one, image tools are not offered. The "Ask before
 generating images" switch on the same screen has no variable.
 
@@ -353,7 +353,7 @@ CHAT_IMAGE_MODEL=flux-2-klein-4b
 
 Audio is transcribed by a gateway transcription model, as the signed-in user, billed per minute of
 audio. It is used for audio attachments (transcribed once, at upload) and for dictation when
-Administration → Assistant → Voice & audio is set to "Transcription model". The model is the choice on
+Administration → Voice & audio is set to "Transcription model". The model is the choice on
 that screen, else `CHAT_TRANSCRIPTION_MODEL`, else the first one the user may use.
 **The gateway's redaction does not screen audio.**
 

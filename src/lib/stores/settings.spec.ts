@@ -189,12 +189,12 @@ describe("the settings store", () => {
 		expect(row).toMatchObject({ webSearchEnabled: false, memoryEnabled: true });
 	});
 
-	it("says nothing of a refused save, and the next one carries what it held", async () => {
+	it("does not call a refused save saved, and the next one carries what it held", async () => {
 		outcomes = [500];
 		const settings = createSettingsStore(initial());
 		settings.update((s) => ({ ...s, webSearchEnabled: false }));
 		await debounce();
-		expect(get(settings).recentlySaved).toBe(true);
+		expect(get(settings).recentlySaved).toBe(false);
 		expect(row.webSearchEnabled).toBe(true);
 		settings.update((s) => ({ ...s, memoryEnabled: true }));
 		await debounce();
@@ -206,7 +206,7 @@ describe("the settings store", () => {
 		await settings.instantSet({ activeModel: "m2" });
 		expect(row.activeModel).toBe("m2");
 		outcomes = [503];
-		await expect(settings.instantSet({ activeModel: "m3" })).resolves.toBeUndefined();
+		await expect(settings.instantSet({ activeModel: "m3" })).resolves.toBe(false);
 		outcomes = ["offline"];
 		await expect(settings.instantSet({ activeModel: "m4" })).rejects.toThrow("offline");
 		expect(get(settings).activeModel).toBe("m4");

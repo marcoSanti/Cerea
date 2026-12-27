@@ -9,8 +9,7 @@
 ![A chat answered with web search, showing the cited source.](assets/screenshots/chat-web-search.webp)
 
 The assistant searches the web whenever it needs to, as long as your administrator has set up a search
-service. There is no search button in the message box. To stop it, turn off **Use web search when
-available** in **Settings → Application settings** (on by default; applies to all your chats). A
+service. There is no search button in the message box. To stop it, turn off **Use web search when available** in **Settings → Chats** (on by default; applies to all your chats). A
 [project](knowledge.md) can also switch it off for its chats, while your own setting wins when it is
 off.
 
@@ -45,7 +44,7 @@ PDF. Replies written before this check have no marks.
 
 ## Location
 
-**Settings → Application settings → Location** lets the assistant use where you are, for weather, local time and
+**Settings → Language and location** lets the assistant use where you are, for weather, local time and
 nearby places. It is off by default.
 
 - **A place I type**, for example "Torino, Italy" (up to 100 characters).

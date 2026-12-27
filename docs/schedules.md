@@ -103,7 +103,7 @@ behind (your sign-in service may show a consent screen for it, once per browser)
 chat schedules stay on but each run is **skipped** ("sign in again") until you sign in again. Skipped
 runs are not made up.
 
-**Stop background access for schedules**, in **Settings → Application settings**, switches your chat
+**Stop background access for schedules**, in **Settings → Chats**, switches your chat
 schedules off. It does not sign you out. Turning one on again, or signing in again, gives access back.
 
 !!! warning "Stopping it stops more than schedules"
@@ -128,8 +128,8 @@ Nothing runs in the chat.
 - **Plan:** reads only.
 - **Ask:** stops at the first approval and **waits**, with a card in **Needs you**. Nobody is watching,
   so use this only if you will answer.
-- **Auto:** each kind of action runs, goes to your reviewer or comes to you, as set in **Resources →
-  Agents**. Use this for work that must finish on its own.
+- **Auto:** each kind of action runs, goes to your reviewer or comes to you, as set in **Resources → What
+  Auto may do**. Use this for work that must finish on its own.
 
 Some actions always come to you (edits to CI configuration or `.git`, repeated actions). What touches a
 secret can too, depending on your rows. See [Permissions](agent-permissions.md).
@@ -151,15 +151,15 @@ above; pausing or deleting the schedule that started it is how it stops.
 
 **What asks you** (the card shows the whole schedule, or what changes):
 
-| The agent wants to                           | Plan    | Ask  | Auto                                             | Allow |
-| -------------------------------------------- | ------- | ---- | ------------------------------------------------ | ----- |
-| List schedules                               | runs    | runs | runs                                             | runs  |
-| Create one                                   | refused | asks | as you set for **Agents**, in Resources → Agents | runs  |
-| Create one from a session a schedule started | refused | asks | as for **Create one**                            | runs  |
-| Create one, in a run of a run's schedule     | refused | asks | asks                                             | runs  |
-| Plan another check of its own schedule       | runs    | runs | runs                                             | runs  |
-| Pause or delete the schedule that started it | runs    | runs | runs                                             | runs  |
-| Change, pause or delete any other            | refused | asks | asks                                             | runs  |
+| The agent wants to                           | Plan    | Ask  | Auto                                                       | Allow |
+| -------------------------------------------- | ------- | ---- | ---------------------------------------------------------- | ----- |
+| List schedules                               | runs    | runs | runs                                                       | runs  |
+| Create one                                   | refused | asks | as you set for **Agents**, in Resources → What Auto may do | runs  |
+| Create one from a session a schedule started | refused | asks | as for **Create one**                                      | runs  |
+| Create one, in a run of a run's schedule     | refused | asks | asks                                                       | runs  |
+| Plan another check of its own schedule       | runs    | runs | runs                                                       | runs  |
+| Pause or delete the schedule that started it | runs    | runs | runs                                                       | runs  |
+| Change, pause or delete any other            | refused | asks | asks                                                       | runs  |
 
 With a reviewer on, an Auto card can go to it first ([Permissions](agent-permissions.md)). A computer set
 up to refuse agent actions refuses all changes.

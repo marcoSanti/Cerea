@@ -21,7 +21,7 @@ Vibe have no plan agent: there galopin itself refuses every change, the session 
 engine's own mode, and it stays on Plan after galopin restarts (other steps go back to Ask).
 
 New sessions start on **Ask**. To start on another step, set **Begin in** under
-**Resources → Agents → New coding sessions**.
+**Resources → New coding sessions**.
 
 !!! danger "These checks are guardrails, not a sandbox"
 
@@ -59,7 +59,7 @@ only when the computer [keeps Vibe's own providers](agent-engines.md#using-your-
 
 [^3]: On Auto a `.env` file is an ordinary file. Reading one inside the project runs; editing it, naming it in a command or reaching one outside the project follows that row. Where the row is **Reviewer** or **You**, the **secrets** row decides too ([Auto](#auto)).
 
-[^4]: Listing sessions never asks, and reading a session this one started is allowed even on Plan. A session and the one it started can also message each other without a card on Ask. On Ask and Auto, reading or messaging a session in another workspace asks even where the row runs, and so does a message sent by a subagent. A call to **another computer** asks on Ask, Auto and Allow, except listing.
+[^4]: Listing sessions never asks, and reading a session this one started is allowed even on Plan. A session and the one it started can also message each other without a card on Ask. On Ask and Auto, reading or messaging a session in another workspace asks even where the row runs, and so does a message sent by a subagent. A call to **another computer** is refused on Plan and asks on Ask; on Allow it runs, and on Auto it follows the agents row. It also asks when Cerea has no record that you chose the session's step, or a computer needs a galopin update. Listing never asks. See [Sessions on other computers](agent-delegation.md#sessions-on-other-computers).
 
 [^5]: The **secrets** row decides, and the action's own row on **You** keeps it with you ([Auto](#auto)). With outside access on **Secret rules**, the file tools open a credential store without asking.
 
@@ -90,7 +90,7 @@ you a file and starting a subagent need no approval: the subagent's own actions 
 
 ## Auto
 
-On Auto, each kind of action has a row, under **Resources → Agents → On Auto, per kind of action**.
+On Auto, each kind of action has a row, under **Resources → What Auto may do**.
 
 | Kind of action            | Starts as        | Choices                           |
 | ------------------------- | ---------------- | --------------------------------- |
@@ -152,7 +152,7 @@ not updated since sends you every command that opens a credential store while ou
 
 ### The reviewer
 
-The reviewer is a decision model that you choose under **Resources → Agents → Reviewer**. It needs
+The reviewer is a decision model that you choose under **Resources → Reviewer**. It needs
 your administrator to switch reviewers on, and it works only where the chat is connected to a
 gateway. To use it:
 
@@ -177,7 +177,7 @@ the model's provider** and counts against your quota. To keep one computer's com
 from it, choose **Never auto review requests** in the computer's **⋯** menu.
 
 It never judges actions naming the agent's own configuration, edits to CI configuration or `.git`, a
-repeating agent, calls to your other computers, or, with outside access on Secret rules, anything
+repeating agent, or, with outside access on Secret rules, anything
 seen sending a secret off the computer. All of these come to you, except that what names the agent's
 own configuration may instead be refused, or run where its row is on **Runs**. The temporary folder
 galopin gives the agent does not count as its configuration. An action also comes to you when the
@@ -186,7 +186,8 @@ computer, or when you have turned off background access (sign in again to turn i
 
 When it judges an action that galopin's secret check marked, it is told which key or file was seen,
 never the value on its own. The command itself is sent as written. For a connector or other tool call
-it sees the call's name, not its arguments.
+it sees the call's name, not its arguments. For a call to another of your computers it is sent the whole
+message or prompt, and where it goes.
 
 #### The default policy
 

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { userEvent } from "vitest/browser";
 import LocationSettings from "./LocationSettings.svelte";
+import { renderScreen, saveBar } from "#lib/components/__tests__/settingsScreen.ts";
 import type { LocationMode } from "#lib/utils/location.ts";
 
 type Handlers = {
@@ -55,7 +56,7 @@ describe("LocationSettings", () => {
 		expect(getCurrentPosition).not.toHaveBeenCalled();
 	});
 
-	it("choosing a typed place reports the mode without asking the browser, and takes text", async () => {
+	it("choosing a typed place reports the mode without asking the browser, and keeps the text on Save", async () => {
 		const onchange = vi.fn();
 		const screen = await render(LocationSettings, { mode: "off", place: "", onchange });
 		await userEvent.selectOptions(
@@ -65,10 +66,13 @@ describe("LocationSettings", () => {
 		expect(onchange).toHaveBeenCalledWith({ mode: "place" });
 		expect(getCurrentPosition).not.toHaveBeenCalled();
 
-		const typed = await render(LocationSettings, { mode: "place", place: "", onchange });
+		await screen.unmount();
+		const typed = await renderScreen(LocationSettings, { mode: "place", place: "", onchange });
 		const input = typed.getByRole("textbox");
-		await userEvent.type(input, "Torino");
-		expect(onchange).toHaveBeenLastCalledWith({ place: expect.stringMatching(/^[A-Za-z]+$/) });
+		await userEvent.type(input, "Torino ");
+		expect(onchange).toHaveBeenCalledTimes(1);
+		await saveBar.save().click();
+		expect(onchange).toHaveBeenLastCalledWith({ place: "Torino" });
 		expect(input.element().getAttribute("maxlength")).toBe("100");
 	});
 

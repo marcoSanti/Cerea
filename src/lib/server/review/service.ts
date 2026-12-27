@@ -37,7 +37,13 @@ import {
 	noteNarrow,
 } from "./health";
 import { askDecisionModel, askOlderWords, type DecisionResult } from "./call";
-import { blockDecisionBody, decisionBody, tooLong, type AskFields } from "./frame";
+import {
+	blockDecisionBody,
+	decisionBody,
+	tooLong,
+	type AskFields,
+	type RelayFields,
+} from "./frame";
 import { bodyBytes, type BodySize } from "./narrow";
 import { isCommand, str, targetsOf, workingDir } from "./askTargets";
 import { namesSecretFile, staticEscalateReason } from "./static";
@@ -68,6 +74,7 @@ import {
 } from "./wording";
 import { appConfig } from "#lib/server/appConfig.ts";
 import { ownerFilterValue } from "#lib/server/identity/personKey.ts";
+import type { RelayCardFacts } from "#lib/types/CodeRelay.ts";
 
 /** What the service needs from the outside; the defaults are the real ones, specs pass fakes. */
 export interface ReviewDeps {
@@ -193,6 +200,63 @@ function countReview(deviceId: string, now: number): void {
 	perMachine.set(deviceId, stamps);
 }
 
+// -- a call to another computer (ADR 0121) ----------------------------------------------------
+
+/**
+ * What `code/relay/cards.ts` hands over with a relay ask it wants judged. Without it a relay ask is
+ * never judged: what the computer wrote about it is peer-influenced, and only Cerea's record says
+ * what will really be sent.
+ */
+export interface RelayReview {
+	facts: RelayCardFacts;
+	/** Whether the call is still the reviewer's: the step, the row and both computers, read again. */
+	stillSo: () => Promise<boolean>;
+	/** Mints the approval ticket and forwards the allow; throws when it did not reach the computer. */
+	reply: (actor: {
+		kind: "review-model";
+		modelId: string;
+		reason: string;
+	}) => Promise<{ alreadyResolved?: boolean }>;
+}
+
+const RELAY_TITLE = {
+	send: "Send a message to a session on another computer",
+	read: "Read a session on another computer",
+	spawn: "Start a session on another computer",
+} as const;
+
+/** The ask rebuilt from Cerea's record: nothing the computer wrote but the ids. The call and message
+ * ids tell the transcript reader which call is this one, so it is not read as an earlier one. */
+function relayAsk(asked: PermissionRequest, facts: RelayCardFacts): PermissionRequest {
+	return {
+		id: asked.id,
+		sessionId: asked.sessionId,
+		...(asked.callId !== undefined ? { callId: asked.callId } : {}),
+		...(asked.messageId !== undefined ? { messageId: asked.messageId } : {}),
+		tool: `session_${facts.op}`,
+		title: `${RELAY_TITLE[facts.op]} (${facts.target.computer})`,
+		patterns: [],
+		always: [],
+		metadata: {},
+		class: "agents",
+	};
+}
+
+function relayFieldsOf(facts: RelayCardFacts): RelayFields {
+	const message = facts.text ?? facts.prompt;
+	return {
+		op: facts.op,
+		targetComputer: facts.target.computer,
+		targetWorkspace: facts.target.workspace,
+		...(facts.target.session !== undefined ? { targetSession: facts.target.session } : {}),
+		...(facts.target.word !== undefined ? { targetPermissions: facts.target.word } : {}),
+		...(message !== undefined ? { message } : {}),
+		...(facts.title !== undefined ? { newSessionTitle: facts.title } : {}),
+		...(facts.mode !== undefined ? { newSessionMode: facts.mode } : {}),
+		...(facts.last !== undefined ? { lastMessages: facts.last } : {}),
+	};
+}
+
 // -- the rows ---------------------------------------------------------------------------------
 
 /** galopin's tool names, and the ACP kinds a supervised agent's ask carries instead. */
@@ -288,14 +352,18 @@ export async function reviewPermissionAsk(
 	deviceId: string,
 	envelope: Envelope,
 	push: (note?: string) => void,
-	deps: ReviewDeps = realDeps
+	deps: ReviewDeps = realDeps,
+	/** A relay ask Cerea has recorded. Its `push` then releases the card itself, after counting it. */
+	relay?: RelayReview
 ): Promise<void> {
 	const event = envelope.event;
 	if (event.kind !== "permission.asked") return push();
-	const request = event.request;
-	// A relayed ask (ADR 0121) is never the reviewer's: its content is peer-influenced text and
-	// the reviewer is a model. It goes to the user, whatever the session's Auto map says.
-	if (request.metadata && Object.hasOwn(request.metadata, "relay")) return push(undefined);
+	// A relayed ask (ADR 0121) is judged only from Cerea's record, handed over with it.
+	if (!relay && event.request.metadata && Object.hasOwn(event.request.metadata, "relay")) {
+		return push(undefined);
+	}
+	const request = relay ? relayAsk(event.request, relay.facts) : event.request;
+	const release = relay ? () => {} : () => releaseAsk(request.id);
 	const key = `${deviceId}:${request.id}`;
 	if (inflight.has(key)) return;
 	inflight.add(key);
@@ -306,7 +374,7 @@ export async function reviewPermissionAsk(
 		pushed = true;
 		// The decision is the user's from here: the card is shown, and nothing the reviewer
 		// answers later may allow it (`allow` and `allowReadOnly` check `handedOver`).
-		releaseAsk(request.id);
+		release();
 		push(note);
 	};
 	const watchdog = setTimeout(() => {
@@ -320,7 +388,15 @@ export async function reviewPermissionAsk(
 		const settings = await deps.settings(userId);
 		const cls = request.class;
 		const targets = targetsOf(request).all;
-		const secrets = cls === "secrets" || !!request.secretKey || namesSecretFile(targets);
+		// A relayed message that names a secret file is the secrets row's too.
+		const secrets =
+			cls === "secrets" ||
+			!!request.secretKey ||
+			namesSecretFile(
+				relay
+					? [relay.facts.text, relay.facts.prompt, relay.facts.title].filter((v) => v !== undefined)
+					: targets
+			);
 		const answerer = cls ? answererOfAsk(settings, cls, request, targets, secrets) : undefined;
 		// A plain read the MACHINE marked (never agent metadata): answered by rule, no model. The
 		// static escalate list still wins, and a secrets ask is never a plain read: it takes the
@@ -366,6 +442,7 @@ export async function reviewPermissionAsk(
 			link,
 			deps,
 			handedOver: () => pushed,
+			...(relay ? { relay } : {}),
 		};
 		if (fast) return await allowReadOnly(ctx, send);
 		const verdict = await judge(ctx);
@@ -379,7 +456,7 @@ export async function reviewPermissionAsk(
 				applied: false,
 			});
 			// Past the hourly cap pushes are paced: the cards stay in the inbox.
-			if (verdict.note === cappedNote() && !capPushDue(deviceId, deps.now())) {
+			if (!relay && verdict.note === cappedNote() && !capPushDue(deviceId, deps.now())) {
 				pushed = true;
 				releaseAsk(request.id);
 				return;
@@ -393,7 +470,7 @@ export async function reviewPermissionAsk(
 	} finally {
 		clearTimeout(watchdog);
 		inflight.delete(key);
-		releaseAsk(request.id);
+		release();
 	}
 }
 
@@ -409,6 +486,7 @@ interface Ctx {
 	deps: ReviewDeps;
 	/** True once the ask went to the user (the watchdog, or any other path): the reviewer may no longer allow it. */
 	handedOver: () => boolean;
+	relay?: RelayReview;
 }
 
 function capPushDue(deviceId: string, now: number): boolean {
@@ -464,10 +542,13 @@ async function judge(ctx: Ctx): Promise<Verdict> {
 	const rule = staticEscalateReason({ tool: request.tool, targets: t.all });
 	if (rule) return esc(ruleNote(rule));
 
-	let workspace = "";
+	// A relayed ask names its caller from Cerea's record.
+	let workspace = ctx.relay?.facts.caller.workspace ?? "";
 	try {
-		const list = await ctx.link.workspaceList();
-		workspace = list.workspaces.find((w) => w.id === ctx.session.workspaceId)?.path ?? "";
+		if (!ctx.relay) {
+			const list = await ctx.link.workspaceList();
+			workspace = list.workspaces.find((w) => w.id === ctx.session.workspaceId)?.path ?? "";
+		}
 	} catch {
 		/* the model decides on the ask alone; the workspace is context, not a requirement */
 	}
@@ -481,8 +562,9 @@ async function judge(ctx: Ctx): Promise<Verdict> {
 		...(t.command ? { command: t.command } : {}),
 		...(t.path ? { path: t.path } : {}),
 		...(cwd ? { cwd } : {}),
-		sessionTitle: ctx.session.title ?? "",
+		sessionTitle: ctx.relay?.facts.caller.session ?? ctx.session.title ?? "",
 		workspace,
+		...(ctx.relay ? { relay: relayFieldsOf(ctx.relay.facts) } : {}),
 		...(request.secretKey
 			? { secret: { key: request.secretKey, file: request.secretFile ?? "" } }
 			: {}),
@@ -670,7 +752,7 @@ async function allow(
 ): Promise<void> {
 	const { request, settings } = ctx;
 	if (ctx.handedOver()) return lateAnswer(ctx, p);
-	if (!(await stillAuto(ctx)))
+	if (!(await stillAuto(ctx)) || (ctx.relay && !(await ctx.relay.stillSo())))
 		return ctx.handedOver() ? lateAnswer(ctx, p) : leftAuto(ctx, p, send);
 	if (ctx.handedOver()) return lateAnswer(ctx, p);
 	// Last, just before the reply: a message sent while the model judged may take a request back.
@@ -692,12 +774,15 @@ async function allow(
 	let applied = false;
 	let reason = `p=${p.toFixed(2)}`;
 	try {
-		const res = await ctx.link.permissionReply({
-			sessionId: request.sessionId || ctx.envelope.sessionId,
-			requestId: request.id,
-			decision: "once",
-			actor: { kind: "review-model", modelId: model, reason: `p=${p.toFixed(2)}` },
-		});
+		const actor = { kind: "review-model" as const, modelId: model, reason: `p=${p.toFixed(2)}` };
+		const res = await (ctx.relay
+			? ctx.relay.reply(actor)
+			: ctx.link.permissionReply({
+					sessionId: request.sessionId || ctx.envelope.sessionId,
+					requestId: request.id,
+					decision: "once",
+					actor,
+				}));
 		applied = res.alreadyResolved !== true;
 		if (!applied) {
 			reason += " (the ask was already answered: not applied)";

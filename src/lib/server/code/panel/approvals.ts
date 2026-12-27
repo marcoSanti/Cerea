@@ -2,8 +2,9 @@
  * What agents on a computer wait to be allowed, and the rules they were given: shared by the code
  * panel's routes and `/api/v3/agents`.
  *
- * `replyPermission` is the only place that may mint a relay ticket (ADR 0121 section 5), in the
- * order mint, forward, revoke. Never a second path to it, and never a reviewer's or a rule's reply.
+ * `replyPermission` is where the user's answer mints a relay ticket (ADR 0121 section 5), in the
+ * order mint, forward, revoke. The only other mint is `relay/cards.ts`, for what the user's
+ * permissions allow without a card; no other reply mints.
  */
 import { error, type RequestEvent } from "@sveltejs/kit";
 import { recordApproval, APPROVAL_WAIT_MS } from "#lib/server/code/approvalRecords.ts";
@@ -119,10 +120,10 @@ export async function replyPermission(
 	const requestId = body.requestId;
 	const owner = event.locals.user;
 	if (!owner) error(401, "Login required");
-	// Relayed coordination (ADR 0121 section 5): this function, and only this one, mints the approval
-	// ticket of a relay card, for the signed-in owner answering once. The reviewer's and the rules'
-	// replies go through `MachineLink.permissionReply` directly and never pass here, so they cannot
-	// mint. Order matters: mint (an atomic asked to approved), forward, and revoke the ticket if
+	// Relayed coordination (ADR 0121 section 5): the approval ticket of a relay card is minted here
+	// for the signed-in owner answering once. A call their permissions allow without a card is
+	// minted by `relay/cards.ts` instead; `MachineLink.permissionReply` itself never mints. A ticket
+	// that was settled there first is not `asked`, so this mints nothing. Order matters: mint (an atomic asked to approved), forward, and revoke the ticket if
 	// forwarding fails or the machine says the ask was already answered. "Always" is once for a relay
 	// card: nothing is stored for it.
 	let decision = body.decision;

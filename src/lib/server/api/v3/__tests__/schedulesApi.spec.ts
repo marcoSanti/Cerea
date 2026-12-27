@@ -603,8 +603,9 @@ describe("the old routes and these", () => {
 		await viaOld(oldOne.DELETE, "DELETE", `/api/v2/code/schedules/${theirs}`, at(theirs));
 		await call(root.DELETE, web(), { query: `scheduleId=${mine}` });
 		expect(await db().schedules.countDocuments({})).toBe(0);
-		// Neither leaves an audit row of its own.
-		expect(await audit()).toEqual(before);
+		// Neither route leaves an audit row of its own: the two are each run's record of the step the
+		// user chose for the schedule.
+		expect(await audit()).toEqual([...before, "permission.mode", "permission.mode"]);
 	});
 
 	it("stop background access alike", async () => {

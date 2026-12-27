@@ -121,7 +121,7 @@ are recorded, never the content.
 
 A reviewer is a gateway model of kind **decision** that answers some permission cards on Auto. Switch it on under
 **Administration → Agents** (**Let users use a reviewer for Auto**). Each user then picks their own model,
-threshold, policy and which kinds of action go to it, under **Resources → Agents**.
+threshold, policy and which kinds of action go to it, in **Resources**, under **For your agents**.
 
 - **Who pays.** Reviews use the user's own background sign-in and quota. Users without it (or who turned
   background access off) get the cards themselves. There is no reviewer without a gateway.

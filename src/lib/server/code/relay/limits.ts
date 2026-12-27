@@ -21,6 +21,8 @@ export const LIMITS = {
 	pendingAsksPerOwner: 20,
 	/** Cards asked per owner per hour. */
 	asksPerOwnerPerHour: 60,
+	/** Asks one computer may have settled without a card, per minute; past it they are cards. */
+	settledPerComputerPerMinute: 30,
 	/** coord.list calls per computer per minute. */
 	listPerMinute: 10,
 	/** The most computers one list reaches. */
@@ -144,8 +146,16 @@ export async function askCapReason(
 ): Promise<string | null> {
 	const owner = await ownerFilterValue(userId);
 	const [device, asked, hour] = await Promise.all([
-		collections.codeRelayTickets.countDocuments({ deviceId, state: "asked" }),
-		collections.codeRelayTickets.countDocuments({ userId: owner, state: "asked" }),
+		collections.codeRelayTickets.countDocuments({
+			deviceId,
+			state: "asked",
+			settling: { $ne: true },
+		}),
+		collections.codeRelayTickets.countDocuments({
+			userId: owner,
+			state: "asked",
+			settling: { $ne: true },
+		}),
 		collections.codeRelayEvents.countDocuments({
 			userId: owner,
 			kind: "ask",
@@ -162,6 +172,28 @@ export async function askCapReason(
 		return `${LIMITS.asksPerOwnerPerHour} requests to other computers were asked in the last hour (the limit). Try again later.`;
 	}
 	return null;
+}
+
+/** Count one ask to settle without a card; false past the limit. Call it in the owner's queue. */
+export async function takeSettle(
+	userId: ObjectId,
+	deviceId: string,
+	now = Date.now()
+): Promise<boolean> {
+	const n = await collections.codeRelayEvents.countDocuments({
+		deviceId,
+		kind: "settle",
+		at: { $gte: since(MINUTE, now) },
+	});
+	if (n >= LIMITS.settledPerComputerPerMinute) return false;
+	await collections.codeRelayEvents.insertOne({
+		_id: new ObjectId(),
+		kind: "settle",
+		userId: await writeOwnerKey(userId),
+		deviceId,
+		at: new Date(now),
+	});
+	return true;
 }
 
 /** Count a card asked, for the hourly cap. */

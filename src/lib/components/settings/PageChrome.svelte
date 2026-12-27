@@ -1,9 +1,7 @@
 <!--
-	The frame of Settings, Resources, Tools and Administration: one title, the phone's section
-	switcher, the tab strip from `md` up, and the page underneath. The four screens used to repeat
-	this markup with small differences (a 29px title, 12px tabs on a phone, different gutters); they
-	now share it, so the page header and the rhythm under it are the same everywhere. The classes are
-	the recipes in `overlay/styles.ts`.
+	The frame of Tools: one title, the phone's section switcher, the tab strip from `md` up, and the
+	page underneath. (Settings, Resources and Administration are walked through as lists:
+	`SettingsFrame`, ADR 0175.) The classes are the recipes in `overlay/styles.ts`.
 
 	The page scrolls in its own pane under the pinned tabs, not the window: the root shell is
 	`fixed h-dvh overflow-hidden`, so `h-full min-h-0` bounds the frame to the row it is given.

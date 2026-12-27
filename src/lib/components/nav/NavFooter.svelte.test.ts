@@ -95,7 +95,7 @@ describe("NavFooter user menu", () => {
 			(el.textContent ?? "").trim()
 		);
 		expect(items).toEqual(["Settings", "Dark theme", "Reload", "Sign out"]);
-		expect(menu()?.querySelector('a[href="/settings/application"]')).not.toBeNull();
+		expect(menu()?.querySelector('a[href="/settings"]')).not.toBeNull();
 	});
 
 	it("shows Admin only for an administrator", async () => {
@@ -216,7 +216,7 @@ describe("NavFooter user menu", () => {
 			await open(failing);
 			await vi.waitFor(() => expect(usageCalls).toBe(2));
 			expect(quota()).toBeNull();
-			expect(menu()?.querySelector('a[href="/settings/application"]')).not.toBeNull();
+			expect(menu()?.querySelector('a[href="/settings"]')).not.toBeNull();
 		});
 	});
 
