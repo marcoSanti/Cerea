@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 
@@ -502,6 +503,42 @@ func Load(path string) (Policy, error) {
 func Save(path string, p Policy) error {
 	p.Permission.Normalize()
 	body, err := json.MarshalIndent(p, "", "  ")
+	if err != nil {
+		return err
+	}
+	return fsutil.WriteFileAtomic(path, append(body, '\n'), 0o600)
+}
+
+// SaveKeepingUnknown is Save, keeping the top-level settings already in the
+// file that this version does not know: another program's newer galopin may use
+// the same file.
+func SaveKeepingUnknown(path string, p Policy) error {
+	existing, err := fsutil.ReadFileOrEmpty(path)
+	if err != nil {
+		return err
+	}
+	var old, next map[string]json.RawMessage
+	if existing != nil {
+		if err := json.Unmarshal(existing, &old); err != nil {
+			return fmt.Errorf("parsing %s: %w", path, err)
+		}
+	}
+	p.Permission.Normalize()
+	body, err := json.Marshal(p)
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(body, &next); err != nil {
+		return err
+	}
+	for _, f := range reflect.VisibleFields(reflect.TypeOf(p)) {
+		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		delete(old, name)
+	}
+	for name, value := range old {
+		next[name] = value
+	}
+	body, err = json.MarshalIndent(next, "", "  ")
 	if err != nil {
 		return err
 	}

@@ -60,7 +60,9 @@ add coding agents.
 
 In **Resources → Connectors**, **Remove computer** on the computer's card removes it from Cerea: its
 connectors leave your chats, and it must be enrolled again to come back. On a computer that also runs
-coding agents, removing it ends those agents too. A cloud environment has no button here: delete it in
+coding agents, removing it ends those agents too. The question before it says what stops working, and
+says so when the computer is the Cerea desktop app's: that one shows as offline when the app is not running,
+and is connected again in the app. A cloud environment has no button here: delete it in
 **Computers** in the sidebar, which removes its container as well.
 
 Cerea also asks where you sign in to end that computer's sign-in, also when the computer is off. Whether

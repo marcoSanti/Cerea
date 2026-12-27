@@ -165,6 +165,11 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 		if err != nil {
 			return err
 		}
+		if opts.stateDir == "" {
+			if err := refuseBesideApp(path); err != nil {
+				return err
+			}
+		}
 		credsPath = path
 	}
 	// A machine revoked earlier also had its tokens cleared from the

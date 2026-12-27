@@ -23,6 +23,7 @@ import { deviceView } from "#lib/server/codeDevices.ts";
 import { localConnectorsAccessFor, localConnectorsEnabled } from "#lib/server/codeEnabled.ts";
 import { machineView } from "#lib/server/localConnectors.ts";
 import { galopinNeedsUpgrade, upgradeInstructions } from "#lib/galopinUpgrade.ts";
+import { displayRunMode } from "#lib/galopinRunMode.ts";
 import { GALOPIN_LAST_CHANGED } from "#lib/utils/appVersion.ts";
 import { machineMode } from "#lib/types/machineProtocol.ts";
 import type { CodeDevice } from "#lib/types/CodeAgent.ts";
@@ -114,6 +115,7 @@ async function item(
 			: null;
 	const reason = agentsReason(device, caller);
 	const reenroll = deviceView(device, online).reenroll;
+	const runMode = displayRunMode(device);
 	return {
 		id,
 		name: device.name,
@@ -124,6 +126,7 @@ async function item(
 				? "browser"
 				: "computer",
 		system: device.agentOs ?? null,
+		...(runMode ? { runMode } : {}),
 		pending: device.status === "pending",
 		enrollAgain: reenroll ?? null,
 		removable: !device.cloudEnvironmentId,
