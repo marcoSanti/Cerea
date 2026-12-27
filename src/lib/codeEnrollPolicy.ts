@@ -121,6 +121,11 @@ export function maxTerminalsProblem(value: number): string | null {
 	return Number.isInteger(value) && value >= 1 ? null : m["code.enroll.whole_number"]();
 }
 
+/** Whether `--allow-opencode-provider` applies: goose has no providers of its own. */
+export function keepsOwnProviders(choices: EnrollPolicyChoices): boolean {
+	return choices.engine !== "goose" && choices.allowOpencodeProvider;
+}
+
 /** Whether `--no-vibe-search` applies: Vibe's search exists only with its own providers. */
 export function vibeSearchDisabled(choices: EnrollPolicyChoices): boolean {
 	return choices.engine === "vibe" && choices.allowOpencodeProvider && choices.noVibeSearch;
@@ -147,7 +152,7 @@ export function policyFlagArgs(choices: EnrollPolicyChoices): string[] {
 	if (!choices.allowCommandShell) args.push("--no-command-shell");
 	if (!choices.allowBackgroundSubagents) args.push("--no-background-subagents");
 	if (choices.noAgentTools) args.push("--no-agent-tools");
-	if (choices.allowOpencodeProvider) args.push("--allow-opencode-provider");
+	if (keepsOwnProviders(choices)) args.push("--allow-opencode-provider");
 	if (vibeSearchDisabled(choices)) args.push("--no-vibe-search");
 	for (const root of listed(choices.workspaceRoots)) {
 		args.push("--workspace-root", quoteShellArg(root));
@@ -170,7 +175,7 @@ export function advancedChangedCount(choices: EnrollPolicyChoices): number {
 		!choices.allowCommandShell,
 		!choices.allowBackgroundSubagents,
 		choices.noAgentTools,
-		choices.allowOpencodeProvider,
+		keepsOwnProviders(choices),
 		vibeSearchDisabled(choices),
 		listed(choices.workspaceRoots).length > 0,
 		choices.noFiles,

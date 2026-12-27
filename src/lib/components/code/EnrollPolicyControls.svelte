@@ -253,17 +253,19 @@
 				m["code.enroll.no_tools_text"]()
 			)}
 			<!-- opencode's own providers, and Vibe's (its built-in Mistral provider, signed in with
-			     Vibe itself). goose has none, and shows the opencode wording as before. -->
-			{@render flag(
-				"allowOpencodeProvider",
-				"enroll-allow-opencode-provider",
-				choices.engine === "vibe"
-					? m["code.enroll.provider_label_vibe"]()
-					: m["code.enroll.provider_label"](),
-				choices.engine === "vibe"
-					? m["code.enroll.provider_text_vibe"]()
-					: m["code.enroll.provider_text"]()
-			)}
+			     Vibe itself). goose has none to keep. -->
+			{#if choices.engine !== "goose"}
+				{@render flag(
+					"allowOpencodeProvider",
+					"enroll-allow-opencode-provider",
+					choices.engine === "vibe"
+						? m["code.enroll.provider_label_vibe"]()
+						: m["code.enroll.provider_label"](),
+					choices.engine === "vibe"
+						? m["code.enroll.provider_text_vibe"]()
+						: m["code.enroll.provider_text"]()
+				)}
+			{/if}
 			{#if choices.engine === "vibe" && choices.allowOpencodeProvider}
 				<div class="ml-6">
 					{@render flag(

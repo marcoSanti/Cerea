@@ -424,7 +424,7 @@ func runEnroll(args []string) error {
 	opts.set = set
 	// Here and not in enrollPolicy, which runs twice.
 	if set["allow-free-models"] {
-		fmt.Fprintln(os.Stderr, "note: --allow-free-models was removed and does nothing; --allow-opencode-provider keeps opencode's own models.")
+		fmt.Fprintln(os.Stderr, "note: --allow-free-models was removed and does nothing"+keepOwnProvidersHint(opts.engine))
 	}
 	// A bad permission flag fails now, not after the person has signed in.
 	if _, err := enrollPolicy(&opts); err != nil {
@@ -1054,8 +1054,8 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 	if opts.base != nil {
 		fmt.Fprintln(os.Stderr, "note: re-enrolled: the settings already on this machine were kept except the options you passed ('galopin reset' returns the policy to the defaults).")
 	}
-	if !goose && !vibe && opts.base != nil && opts.base.AllowFreeModels && !pol.OutsideModelsAllowed() {
-		fmt.Fprintln(os.Stderr, "note: opencode's free models are no longer offered here; enroll with --allow-opencode-provider to keep opencode's own models.")
+	if opts.base != nil && opts.base.OutsideModelsAllowed() && !pol.OutsideModelsAllowed() {
+		fmt.Fprintln(os.Stderr, "note: models outside the gateway were allowed on this machine and no longer are"+keepOwnProvidersHint(opts.engine))
 	}
 	// opencode loads the user's own global config into every session, so a
 	// model pinned there outside Pystino would bypass this gateway (or break
@@ -1475,6 +1475,18 @@ func remoteUpgradePolicySummary(pol policy.Policy) string {
 		return "Remote upgrade: OFF — Cerea's Upgrade button is not offered for this computer; upgrade it with the install command's --upgrade."
 	}
 	return "Remote upgrade: ON — the owner can upgrade galopin from Cerea's Upgrade button (only where it runs as its systemd user unit)."
+}
+
+// keepOwnProvidersHint ends a note with the option that keeps the engine's own
+// models, for the engines that have some.
+func keepOwnProvidersHint(engine string) string {
+	switch engine {
+	case engineGoose:
+		return "."
+	case engineVibe:
+		return "; --allow-opencode-provider keeps Vibe's own providers."
+	}
+	return "; --allow-opencode-provider keeps opencode's own models, its free ones included."
 }
 
 // freshEnrollPolicy is what a machine with no policy gets from `enroll` with

@@ -266,7 +266,7 @@ func TestRetiredAllowFreeModelsFlag(t *testing.T) {
 		if n := strings.Count(notes, "--allow-free-models was removed"); n != 1 || !strings.Contains(notes, "--allow-opencode-provider keeps opencode's own models") {
 			t.Errorf("%s: note printed %d times:\n%s", flagWord, n, notes)
 		}
-		if !strings.Contains(notes, "opencode's free models are no longer offered here") {
+		if !strings.Contains(notes, "models outside the gateway were allowed on this machine and no longer are") {
 			t.Errorf("%s: turning the earlier pairing's free models off is not said:\n%s", flagWord, notes)
 		}
 		if p := loadPol(t, creds); p.AllowFreeModels || p.OutsideModelsAllowed() {
@@ -282,6 +282,15 @@ func TestRetiredAllowFreeModelsFlag(t *testing.T) {
 	}
 	if strings.Contains(enrollUsage, "allow-free-models") {
 		t.Error("the help still offers --allow-free-models")
+	}
+}
+
+func TestKeepOwnProvidersHintNamesTheEngine(t *testing.T) {
+	for engine, want := range map[string]string{"": "opencode's own models", engineVibe: "Vibe's own providers", engineGoose: ""} {
+		got := keepOwnProvidersHint(engine)
+		if !strings.Contains(got, want) || strings.Contains(got, "--allow-opencode-provider") != (want != "") {
+			t.Errorf("%q: %q", engine, got)
+		}
 	}
 }
 

@@ -464,9 +464,14 @@ describe("keeping the engine's own providers", () => {
 		await screen.getByTestId("enroll-allow-opencode-provider").click();
 		await expect.element(screen.getByTestId("enroll-no-vibe-search")).not.toBeInTheDocument();
 		expect(policyPart(screen)).not.toContain("--no-vibe-search");
-		// goose has no providers of its own to keep: the control stays as it was.
+		// goose has no providers of its own to keep: no control, and a tick made before is not printed.
+		await screen.getByTestId("enroll-allow-opencode-provider").click();
+		expect(policyPart(screen)).toContain("--allow-opencode-provider");
 		await screen.getByTestId("enroll-engine").selectOptions("goose");
-		expect(control()?.textContent).toContain("opencode");
+		await expect
+			.element(screen.getByTestId("enroll-allow-opencode-provider"))
+			.not.toBeInTheDocument();
+		expect(policyPart(screen)).not.toContain("--allow-opencode-provider");
 	});
 
 	it("is the only way to other models: no free models option, and opencode's text includes them", async () => {
