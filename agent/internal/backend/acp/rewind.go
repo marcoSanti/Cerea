@@ -342,8 +342,8 @@ func (b *Backend) checkRewindPaths(workspaceDir string, paths []string) error {
 
 // rewindPlan is what a rewind to messageID would do: the agent's entry id for the message
 // and the files it would restore, refused if any may not be written. On success the session
-// is reserved, and the caller calls done.
-func (b *Backend) rewindPlan(ctx context.Context, workspaceDir, sessionID, messageID string) (st *sessionState, entry string, paths []string, done func(), err error) {
+// is reserved, and the caller calls done. A running preview is waited for, not refused.
+func (b *Backend) rewindPlan(ctx context.Context, workspaceDir, sessionID, messageID string, preview bool) (st *sessionState, entry string, paths []string, done func(), err error) {
 	if !b.cfg.Rewind {
 		return nil, "", nil, nil, fmt.Errorf("acp: this agent cannot roll a session back")
 	}
@@ -352,6 +352,16 @@ func (b *Backend) rewindPlan(ctx context.Context, workspaceDir, sessionID, messa
 		return nil, "", nil, nil, unknownSession(sessionID)
 	}
 	st.mu.Lock()
+	for st.previewing != nil {
+		running := st.previewing
+		st.mu.Unlock()
+		select {
+		case <-running:
+		case <-ctx.Done():
+			return nil, "", nil, nil, ctx.Err()
+		}
+		st.mu.Lock()
+	}
 	if st.parentID != "" {
 		st.mu.Unlock()
 		return nil, "", nil, nil, fmt.Errorf("acp: a subagent's session cannot be rolled back")
@@ -360,8 +370,24 @@ func (b *Backend) rewindPlan(ctx context.Context, workspaceDir, sessionID, messa
 		st.mu.Unlock()
 		return nil, "", nil, nil, err
 	}
+	var mine chan struct{}
+	if preview {
+		mine = make(chan struct{})
+		st.previewing = mine
+	}
 	st.mu.Unlock()
-	done = func() { b.release(workspaceDir, st) }
+	done = func() {
+		// release first: what was queued goes out before anything that waited
+		b.release(workspaceDir, st)
+		if mine != nil {
+			st.mu.Lock()
+			if st.previewing == mine {
+				st.previewing = nil
+			}
+			st.mu.Unlock()
+			close(mine)
+		}
+	}
 	defer func() {
 		if err != nil {
 			done()
@@ -408,7 +434,7 @@ func (b *Backend) rewindPlan(ctx context.Context, workspaceDir, sessionID, messa
 
 // RevertPreview implements backend.RevertPreviewer.
 func (b *Backend) RevertPreview(ctx context.Context, workspaceDir, sessionID, messageID string) ([]string, error) {
-	_, _, paths, done, err := b.rewindPlan(ctx, workspaceDir, sessionID, messageID)
+	_, _, paths, done, err := b.rewindPlan(ctx, workspaceDir, sessionID, messageID, true)
 	if err != nil {
 		return nil, err
 	}
@@ -442,7 +468,7 @@ func workspaceRelative(workspaceDir string, paths []string) []string {
 
 // Revert implements backend.Reverter over the agent's rewind.
 func (b *Backend) Revert(ctx context.Context, workspaceDir, sessionID, messageID string) error {
-	st, entry, _, done, err := b.rewindPlan(ctx, workspaceDir, sessionID, messageID)
+	st, entry, _, done, err := b.rewindPlan(ctx, workspaceDir, sessionID, messageID, false)
 	if err != nil {
 		return err
 	}
@@ -755,7 +781,7 @@ func (b *Backend) upsertChildLocked(st *sessionState, childID, title, task, resp
 		child.status = backend.StatusIdle
 	}
 	child.updatedAt = time.Now()
-	sess := child.toSession(b.ID())
+	sess := b.toSession(child)
 	return &sess
 }
 
@@ -768,7 +794,7 @@ func (b *Backend) finishChildrenLocked(st *sessionState) []backend.Session {
 			child.mu.Lock()
 			if child.status != backend.StatusIdle {
 				child.status = backend.StatusIdle
-				changed = append(changed, child.toSession(b.ID()))
+				changed = append(changed, b.toSession(child))
 			}
 			child.mu.Unlock()
 		}
@@ -797,7 +823,7 @@ func (b *Backend) Children(_ context.Context, _, sessionID string) ([]backend.Se
 	for _, id := range ids {
 		if child, ok := b.reg.get(id); ok {
 			child.mu.Lock()
-			out = append(out, child.toSession(b.ID()))
+			out = append(out, b.toSession(child))
 			child.mu.Unlock()
 		}
 	}

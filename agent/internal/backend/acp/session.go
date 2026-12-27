@@ -2,6 +2,7 @@ package acp
 
 import (
 	"encoding/json"
+	"slices"
 	"sync"
 	"time"
 
@@ -88,6 +89,8 @@ type sessionState struct {
 	draining bool
 	// rewinding is held for a whole rewind or fork: prompts queue behind it, commands wait.
 	rewinding bool
+	// previewing is non-nil while the rewind held is only a preview; closed when it is done.
+	previewing chan struct{}
 	// recentIDs are the clientMessageIds of prompts already sent (oldest first), so a retry
 	// of one is not sent twice.
 	recentIDs []string
@@ -216,6 +219,17 @@ func (s *sessionState) appendDelta(partID, text string) {
 		msgIdx := s.partOwner[partID]
 		s.messages[msgIdx].Parts[idx].Text += text
 	}
+}
+
+// toSession is st on the wire (st.mu held).
+func (b *Backend) toSession(st *sessionState) backend.Session {
+	sess := st.toSession(b.ID())
+	// A kept level the model does not offer is not what the agent runs on (effortTarget).
+	// The model is unknown until the session is opened.
+	if st.modelID != "" && !slices.Contains(b.offeredEfforts(st), st.effort) {
+		sess.Effort = ""
+	}
+	return sess
 }
 
 func (s *sessionState) toSession(backendID string) backend.Session {

@@ -759,10 +759,10 @@ describe("messages and turns", () => {
 		expect(ops(m, "session.revertPreview")).toEqual([{ sessionId, messageId: "m2" }]);
 		expect((await api(revertPreview.POST, { ...input, messageId: null })).status).toBe(400);
 		m.onOp("session.revertPreview", () => {
-			throw new OpError("invalid", "It would restore a file outside the workspace.");
+			throw new OpError("backend", "It would restore a file outside the workspace.");
 		});
 		const refused = await api(revertPreview.POST, { ...input, messageId: "m2" });
-		expect(refused.body.code).toBe("invalid_request");
+		expect([refused.status, refused.body.code]).toEqual([502, "upstream_error"]);
 		expect(refused.body.detail).toContain("outside the workspace");
 		m.onOp("session.revertPreview", () => {
 			throw new OpError("unsupported", "No preview.");

@@ -118,7 +118,7 @@ func (b *Backend) held(workspaceDir string) []backend.Session {
 			st.mu.Unlock()
 			continue
 		}
-		out = append(out, st.toSession(b.ID()))
+		out = append(out, b.toSession(st))
 		st.mu.Unlock()
 	}
 	return out
@@ -142,7 +142,7 @@ func (b *Backend) GetSession(ctx context.Context, workspaceDir, sessionID string
 	}
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	return st.toSession(b.ID()), nil
+	return b.toSession(st), nil
 }
 
 func (b *Backend) CreateSession(ctx context.Context, workspaceDir string, opts backend.CreateSessionOptions) (backend.Session, error) {
@@ -273,7 +273,7 @@ func (b *Backend) RenameSession(ctx context.Context, workspaceDir, sessionID, ti
 	st.mu.Lock()
 	st.title = title
 	st.updatedAt = time.Now()
-	sess := st.toSession(b.ID())
+	sess := b.toSession(st)
 	st.mu.Unlock()
 	return sess, nil
 }
@@ -671,7 +671,7 @@ func (b *Backend) SetMode(ctx context.Context, workspaceDir, sessionID, modeID s
 	st.modeID = modeID
 	st.modeGen++
 	st.updatedAt = time.Now()
-	sess := st.toSession(b.ID())
+	sess := b.toSession(st)
 	st.mu.Unlock()
 	return sess, nil
 }
@@ -733,7 +733,7 @@ func (b *Backend) SetModel(ctx context.Context, workspaceDir, sessionID, modelID
 	// (or the default) goes back on
 	b.syncEffort(ctx, workspaceDir, st)
 	st.mu.Lock()
-	sess := st.toSession(b.ID())
+	sess := b.toSession(st)
 	st.mu.Unlock()
 	return sess, nil
 }
@@ -1010,7 +1010,16 @@ func (b *Backend) openSession(ctx context.Context, workspaceDir string, st *sess
 		}
 	}
 	if err != nil {
-		if ep != nil {
+		switch {
+		case ep == nil:
+		case method == "session/load" && errors.Is(err, context.DeadlineExceeded):
+			// The agent may finish the load and keep the session with this endpoint,
+			// ignoring the servers of the next: keep it, and offer it again.
+			b.adoptMCP(st, ep)
+			st.mu.Lock()
+			st.agentHolds = true
+			st.mu.Unlock()
+		default:
 			ep.Revoke()
 		}
 		return fmt.Errorf("acp: %s: %w", method, err)

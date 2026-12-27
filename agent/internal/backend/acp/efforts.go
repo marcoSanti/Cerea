@@ -49,7 +49,7 @@ func (b *Backend) SetEffort(ctx context.Context, workspaceDir, sessionID, effort
 	}
 	st.mu.Lock()
 	st.updatedAt = time.Now()
-	sess := st.toSession(b.ID())
+	sess := b.toSession(st)
 	st.mu.Unlock()
 	b.reg.efforts.set(sessionID, effort)
 	b.emit(workspaceDir, sessionID, backend.Event{Kind: backend.EventSession, Session: &sess})

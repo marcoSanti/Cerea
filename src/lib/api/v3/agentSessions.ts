@@ -525,7 +525,7 @@ export const previewRevertAgentEndpoint = defineEndpoint({
 	name: "previewRevertAgent",
 	method: "POST",
 	path: "/api/v3/agents/revert/preview",
-	summary: `The files a revert to before that user message would restore, as paths in the workspace. Changes nothing. \`invalid_request\` during a turn, or when the revert would restore files outside the workspace (the detail says so), \`not_supported_by_computer\` when the engine cannot tell.`,
+	summary: `The files a revert to before that user message would restore, as paths in the workspace. Changes nothing. \`invalid_request\` during a turn, \`upstream_error\` when the revert would restore files outside the workspace (the detail says so), \`not_supported_by_computer\` when the engine cannot tell.`,
 	body: z.object({ ...ofAgent, messageId: agentsRevert.body.shape.messageId }),
 	errors: COMPUTER_CALL_ERRORS,
 	response: z.object({ files: z.array(z.string()) }),

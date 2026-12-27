@@ -31,10 +31,10 @@ type Protected struct {
 	OwnDirs []string
 	// SecretDirs are absolute credential directories (and files).
 	SecretDirs []string
-	// ReadableDirs are directories directly under a protected one that a
-	// file-reading request may reach as if unprotected: the skills folder of the
-	// user's own Vibe home. Changes there, commands, and sending a file off the
-	// computer are not excepted.
+	// ReadableDirs are directories directly under a protected one whose files a
+	// plain read may reach as if unprotected: the skills folder of the user's own
+	// Vibe home. Searches, changes, commands, and sending a file off the computer
+	// are not excepted.
 	ReadableDirs []string
 	// WorkspaceGlobs are workspace-relative globs for WRITES only. `**` matches
 	// any depth.
@@ -121,6 +121,10 @@ func NewProtected(home, stateDir string, extraOwn ...string) Protected {
 		vibe = append(vibe, filepath.Join(home, ".vibe"))
 	}
 	if root := os.Getenv("VIBE_HOME"); root != "" {
+		// a literal ~/ is expanded, as for the skill paths Vibe is given
+		if rest, ok := strings.CutPrefix(root, "~/"); ok && home != "" {
+			root = filepath.Join(home, rest)
+		}
 		vibe = append(vibe, root)
 	}
 	add(&pr.OwnDirs, vibe...)
@@ -271,9 +275,10 @@ func (pr Protected) hit(dirs []string, r Request) (string, bool) {
 		if ok && real != abs {
 			forms = append(forms, real)
 		}
-		// a path that cannot be resolved, or whose spelling cannot be trusted,
-		// gets no exception
-		reading := ok && r.readsFiles() && plainPath(pat)
+		// Only a plain read of an existing file is excepted. A folder could be
+		// searched and meet a link to the key; a path that cannot be resolved, or
+		// whose spelling cannot be trusted, gets nothing either.
+		reading := ok && r.Key == "read" && plainPath(pat) && regularFile(real)
 		for _, d := range dirs {
 			for _, f := range forms {
 				if under(pr.cmp(d), pr.cmp(f)) && !(reading && pr.readable(d, f)) {
@@ -285,19 +290,9 @@ func (pr Protected) hit(dirs []string, r Request) (string, bool) {
 	return "", false
 }
 
-// readsFiles reports a request that only reads files: ACP's reads and searches
-// (both "read"), opencode's read, glob, grep, list and lsp, and the
-// external_directory ask one of those tools raised. external_directory does not
-// say by itself whether a read or a change follows, and any other key is not
-// taken for a read.
-func (r Request) readsFiles() bool {
-	switch r.Key {
-	case "read", "glob", "grep", "list", "lsp":
-		return true
-	case "external_directory":
-		return r.ReadTool
-	}
-	return false
+func regularFile(p string) bool {
+	info, err := os.Stat(p)
+	return err == nil && info.Mode().IsRegular()
 }
 
 // plainPath reports a pattern that means the path it cleans to. After a link,

@@ -1077,6 +1077,15 @@ describe("AgentView rollback confirmation: the files it restores", () => {
 			.not.toBeInTheDocument();
 	});
 
+	it("still says files are restored when the list fails, on a computer that restores them", async () => {
+		const { screen } = await open({ revertFiles: true });
+		fake.previews[0].reject(new Error("No answer."));
+		await expect.element(screen.getByText("No answer.")).toBeVisible();
+		await expect
+			.element(screen.getByText("Files the agent changed from that point on are restored too."))
+			.toBeVisible();
+	});
+
 	it("keeps the general sentence for a computer that cannot list them", async () => {
 		const { screen, confirm } = await open({ revertPreview: false });
 		await expect.element(screen.getByText(/Files on disk are NOT restored/)).toBeVisible();

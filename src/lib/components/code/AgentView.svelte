@@ -610,6 +610,13 @@
 			?.backends?.find((b) => b.id === agent?.provider)?.capabilities;
 		return Boolean(caps?.steer || caps?.queue);
 	});
+	/** The capability alone, whatever git says: for a computer that lists the files itself. */
+	let revertFilesSupported = $derived.by(() => {
+		const caps = codeDeviceList.devices
+			.find((d) => d.id === deviceId)
+			?.backends?.find((b) => b.id === agent?.provider)?.capabilities;
+		return Boolean(caps?.revertFiles);
+	});
 	let revertRestoresFiles = $derived.by(() => {
 		const caps = codeDeviceList.devices
 			.find((d) => d.id === deviceId)
@@ -2321,6 +2328,9 @@
 
 {#snippet restoreList()}
 	{#if restore}
+		{#if restore.status === "failed" && revertFilesSupported}
+			<p class="mt-3 text-sm text-ink-muted">{m["code.view.files_restored"]()}</p>
+		{/if}
 		<p
 			id="code-restore-files"
 			class="mt-3 text-sm {restore.status === 'failed' ? 'text-danger' : 'text-ink-muted'}"

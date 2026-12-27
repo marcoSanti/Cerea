@@ -457,6 +457,8 @@ export function opDeadlineMs(op: OpName): number {
 	if (op === "session.sync") return 20_000;
 	// Relayed coordination (ADR 0121): a list is bounded at 5 s, the rest at 20 s.
 	if (op === "coord.list") return 5_000;
+	// A rollback and its preview may load the session and wait for the engine.
+	if (op === "session.revert" || op === "session.revertPreview") return 60_000;
 	// machine.upgrade answers once the installer has fetched itself and detached.
 	if (op === "machine.upgrade") return 60_000;
 	// A search runs 5 s machine-side (§9.3); Cerea gives it 10 s.

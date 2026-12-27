@@ -8,7 +8,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -100,10 +99,6 @@ func (mc *machine) askRequest(dir string, req backend.PermissionRequest) decide.
 		key, patterns = n.NormalizeAsk(req)
 	}
 	dr := decide.Request{Key: key, Patterns: patterns, Workspace: dir}
-	if key == "external_directory" {
-		tool, _ := req.Metadata[backend.MetaSourceTool].(string)
-		dr.ReadTool = slices.Contains([]string{"read", "glob", "grep", "list", "lsp"}, tool)
-	}
 	if key == "bash" {
 		dr.Command = askCommand(req.Metadata)
 		dr.Workdir = askWorkdir(req.Metadata)

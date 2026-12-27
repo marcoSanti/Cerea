@@ -60,37 +60,36 @@ func TestVibeSkillsCanBeReadAndNothingElse(t *testing.T) {
 	v := filepath.Join(home, ".vibe")
 	for _, tc := range []struct {
 		name, key, pattern string
-		readTool, open     bool
+		open               bool
 	}{
-		{"a bundled file", "read", v + "/skills/a/SKILL.md", false, true},
-		{"the tilde spelling", "read", "~/.vibe/skills/a/SKILL.md", false, true},
-		{"the folder", "read", v + "/skills", false, true},
-		{"a file not there yet", "read", v + "/skills/a/none", false, true},
-		{"opencode glob", "glob", v + "/skills/**/*.md", false, true},
-		{"opencode grep", "grep", v + "/skills/a", false, true},
-		{"opencode list", "list", v + "/skills/a", false, true},
-		{"opencode lsp", "lsp", v + "/skills/a/SKILL.md", false, true},
-		{"the directory ask of a read", "external_directory", v + "/skills/a/*", true, true},
-		{"the directory ask of an unknown tool", "external_directory", v + "/skills/a/*", false, false},
-		{"an edit", "edit", v + "/skills/a/SKILL.md", false, false},
-		{"an edit of a new file", "edit", v + "/skills/a/new", false, false},
-		{"an unknown key", "acp_other", v + "/skills/a/SKILL.md", false, false},
-		{"the skill tool", "skill", v + "/skills/a/SKILL.md", false, false},
-		{"the key", "read", v + "/.env", false, false},
-		{"the config", "read", v + "/config.toml", false, false},
-		{"the whole folder", "read", v, false, false},
-		{"a search rooted at it", "glob", v + "/**", false, false},
-		{"the directory ask of a search rooted at it", "external_directory", v + "/*", true, false},
-		{"a name that starts like the folder", "read", v + "/skills-old/x", false, false},
-		{"dot dot", "read", v + "/skills/../.env", false, false},
-		{"dot dot to the config", "read", v + "/skills/../config.toml", false, false},
-		{"dot dot after a link", "read", v + "/skills/logs/../config.toml", false, false},
-		{"braces", "glob", v + "/skills/{..,a}/config.toml", false, false},
-		{"a link to the key", "read", v + "/skills/envlink", false, false},
-		{"a link to the folder above", "read", v + "/skills/up/config.toml", false, false},
-		{"the directory ask through that link", "external_directory", v + "/skills/up/*", true, false},
+		{"a bundled file", "read", v + "/skills/a/SKILL.md", true},
+		{"the tilde spelling", "read", "~/.vibe/skills/a/SKILL.md", true},
+		// only the plain read of a file: a folder can be searched into a link
+		{"the folder", "read", v + "/skills", false},
+		{"a skill's folder (an ACP search rooted there)", "read", v + "/skills/a", false},
+		{"a file not there yet", "read", v + "/skills/a/none", false},
+		{"a glob pattern", "read", v + "/skills/a/*.md", false},
+		{"opencode glob", "glob", v + "/skills/a/SKILL.md", false},
+		{"opencode grep", "grep", v + "/skills/a/SKILL.md", false},
+		{"opencode list", "list", v + "/skills/a", false},
+		{"opencode lsp", "lsp", v + "/skills/a/SKILL.md", false},
+		{"the directory ask", "external_directory", v + "/skills/a/*", false},
+		{"an edit", "edit", v + "/skills/a/SKILL.md", false},
+		{"an edit of a new file", "edit", v + "/skills/a/new", false},
+		{"an unknown key", "acp_other", v + "/skills/a/SKILL.md", false},
+		{"the skill tool", "skill", v + "/skills/a/SKILL.md", false},
+		{"the key", "read", v + "/.env", false},
+		{"the config", "read", v + "/config.toml", false},
+		{"the whole folder", "read", v, false},
+		{"a name that starts like the folder", "read", v + "/skills-old/x", false},
+		{"dot dot", "read", v + "/skills/../.env", false},
+		{"dot dot to the config", "read", v + "/skills/../config.toml", false},
+		{"dot dot after a link", "read", v + "/skills/logs/../config.toml", false},
+		{"braces", "read", v + "/skills/{..,a}/config.toml", false},
+		{"a link to the key", "read", v + "/skills/envlink", false},
+		{"a link to the folder above", "read", v + "/skills/up/config.toml", false},
 	} {
-		r := Request{Key: tc.key, Patterns: []string{tc.pattern}, Workspace: ws, ReadTool: tc.readTool}
+		r := Request{Key: tc.key, Patterns: []string{tc.pattern}, Workspace: ws}
 		if _, own := p.Protected.OwnHit(r); own == tc.open {
 			t.Errorf("%s: own hit = %v", tc.name, own)
 		}
@@ -203,35 +202,59 @@ func TestVibeSkillsFolderLinks(t *testing.T) {
 }
 
 func TestVibeHomeFromTheEnvironment(t *testing.T) {
-	t.Setenv("VIBE_HOME", "/srv/vibe")
-	pr := NewProtected("/home/u", "/state", "/creds/vibe")
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	home, custom, creds, state := filepath.Join(root, "u"), filepath.Join(root, "vibe"), filepath.Join(root, "creds"), filepath.Join(root, "state")
+	for _, d := range []string{filepath.Join(home, ".vibe"), custom, creds, filepath.Join(state, "vibe")} {
+		writeFile(t, filepath.Join(d, "skills", "s"))
+	}
+	writeFile(t, filepath.Join(custom, ".env"))
 	open := func(pr Protected, p string) bool {
 		_, hit := pr.OwnHit(Request{Key: "read", Patterns: []string{p}, Workspace: "/work"})
 		return !hit
 	}
-	if !open(pr, "/srv/vibe/skills/s") || !open(pr, "/home/u/.vibe/skills/s") || open(pr, "/srv/vibe/.env") {
+	t.Setenv("VIBE_HOME", custom)
+	pr := NewProtected(home, state, creds)
+	if !open(pr, custom+"/skills/s") || !open(pr, home+"/.vibe/skills/s") || open(pr, custom+"/.env") {
 		t.Error("VIBE_HOME")
 	}
-	if open(pr, "/creds/vibe/skills/s") {
+	if open(pr, creds+"/skills/s") {
 		t.Error("galopin's own Vibe home is readable")
 	}
 	// VIBE_HOME is galopin's own home, or inside its state: no exception
-	for _, own := range []string{"/creds/vibe", "/state/vibe"} {
+	for _, own := range []string{creds, filepath.Join(state, "vibe")} {
 		t.Setenv("VIBE_HOME", own)
-		if open(NewProtected("/home/u", "/state", "/creds/vibe"), own+"/skills/s") {
+		if open(NewProtected(home, state, creds), own+"/skills/s") {
 			t.Error(own, "is readable")
 		}
+	}
+	// a literal ~ is the home directory, as for the skill paths Vibe is given
+	t.Setenv("VIBE_HOME", "~/v")
+	writeFile(t, filepath.Join(home, "v", "config.toml"))
+	writeFile(t, filepath.Join(home, "v", "skills", "s"))
+	pr = NewProtected(home, state)
+	if open(pr, home+"/v/config.toml") || !open(pr, home+"/v/skills/s") {
+		t.Error("VIBE_HOME=~/v")
 	}
 }
 
 func TestVibeSkillsFoldsCaseAsTheRest(t *testing.T) {
 	t.Setenv("VIBE_HOME", "")
-	pr := NewProtected("/home/u", "/state")
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := filepath.Join(root, "u")
+	f := filepath.Join(home, ".Vibe", "Skills", "s")
+	writeFile(t, f)
+	pr := NewProtected(home, "/state")
 	pr.fold = true
-	if _, hit := pr.OwnHit(Request{Key: "read", Patterns: []string{"/Home/U/.Vibe/Skills/s"}, Workspace: "/w"}); hit {
+	if _, hit := pr.OwnHit(Request{Key: "read", Patterns: []string{f}, Workspace: "/w"}); hit {
 		t.Error("another spelling of the folder is refused on a folding filesystem")
 	}
-	if _, hit := pr.OwnHit(Request{Key: "edit", Patterns: []string{"/Home/U/.Vibe/Skills/s"}, Workspace: "/w"}); !hit {
+	if _, hit := pr.OwnHit(Request{Key: "edit", Patterns: []string{f}, Workspace: "/w"}); !hit {
 		t.Error("an edit under another spelling passes")
 	}
 }

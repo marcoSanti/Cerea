@@ -528,7 +528,7 @@ launch` does not write it.
   rollback or fork needs one, galopin sends `session/load` for the open session, which replays the
   history with the ids, and pairs the messages by order and text (`learnEntryIDs`). A message it
   cannot pair for certain is refused. `session.revertPreview` answers the `rewind/preview` paths after
-  the same checks as a rollback.
+  the same checks as a rollback. A second preview, or a rollback, waits for a running preview.
 - Background commands (`tools.process.start`) ask like any command, but nothing over ACP says that one
   is running or has ended: the session shows finished when its turn ends.
 - `web_fetch` (since 3.2.3) asks for each site and reads from the computer (`source = "local"`).

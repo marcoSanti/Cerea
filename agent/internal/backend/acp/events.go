@@ -157,7 +157,7 @@ func (b *Backend) handleNotify(method string, params json.RawMessage) {
 	case "config_option_update":
 		b.applyConfig(st.workspaceDir, st, parseSessionConfig(upd, b.cfg.ModelProvider))
 		st.mu.Lock()
-		sess := st.toSession(b.ID())
+		sess := b.toSession(st)
 		workspaceDir := st.workspaceDir
 		st.mu.Unlock()
 		b.emit(workspaceDir, st.id, backend.Event{Kind: backend.EventSession, Session: &sess})
@@ -448,7 +448,7 @@ func (b *Backend) handleModeUpdate(st *sessionState, upd map[string]any) {
 	st.modeGen++
 	gen := st.modeGen
 	st.updatedAt = time.Now()
-	sess := st.toSession(b.ID())
+	sess := b.toSession(st)
 	workspaceDir := st.workspaceDir
 	st.mu.Unlock()
 	b.emit(workspaceDir, st.id, backend.Event{Kind: backend.EventSession, Session: &sess})
@@ -481,7 +481,7 @@ func (b *Backend) handleModeUpdate(st *sessionState, upd map[string]any) {
 				return
 			}
 			st.modeID = now
-			sess := st.toSession(b.ID())
+			sess := b.toSession(st)
 			st.mu.Unlock()
 			b.emit(workspaceDir, st.id, backend.Event{Kind: backend.EventSession, Session: &sess})
 		}()
@@ -574,7 +574,7 @@ func (b *Backend) handleSessionInfo(st *sessionState, upd map[string]any) {
 		st.updatedAt = t
 		changed = true
 	}
-	sess := st.toSession(b.ID())
+	sess := b.toSession(st)
 	workspaceDir := st.workspaceDir
 	st.mu.Unlock()
 	if changed {

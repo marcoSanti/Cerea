@@ -19,7 +19,6 @@ import (
 	"strings"
 	"sync"
 
-	"galopin/internal/backend"
 	"galopin/internal/permrules"
 )
 
@@ -408,7 +407,6 @@ func v1Permission(d map[string]any) map[string]any {
 		"always":     getSlice(d, "save"),
 	}
 	if md := getMap(d, "metadata"); md != nil {
-		delete(md, backend.MetaSourceTool) // galopin's own to set
 		out["metadata"] = md
 	}
 	if src := getMap(d, "source"); src != nil {
@@ -819,16 +817,12 @@ func (st *asmState) adapt(typ string, created float64, d map[string]any) []frame
 		st.askSession[getStr(d, "id")] = sid
 		st.mu.Unlock()
 		p := v1Permission(d)
-		tool := ""
 		if src := getMap(d, "source"); src != nil {
 			st.mu.Lock()
-			key := getStr(src, "messageID") + ":" + getStr(src, "id")
-			in := st.inputs[key]
-			tool = st.tools[key]
+			in := st.inputs[getStr(src, "messageID")+":"+getStr(src, "id")]
 			st.mu.Unlock()
 			addAskMetadata(p, in)
 		}
-		setSourceTool(p, tool)
 		return []frame{{"permission.asked", p}}
 
 	case "permission.replied":
@@ -954,21 +948,6 @@ func addAskMetadata(p map[string]any, in map[string]any) {
 		}
 	}
 	p["metadata"] = md
-}
-
-// setSourceTool names the tool that raised an ask, and drops the name from an
-// ask whose tool is not known.
-func setSourceTool(p map[string]any, tool string) {
-	md, _ := p["metadata"].(map[string]any)
-	if tool == "" {
-		delete(md, backend.MetaSourceTool)
-		return
-	}
-	if md == nil {
-		md = map[string]any{}
-		p["metadata"] = md
-	}
-	md[backend.MetaSourceTool] = tool
 }
 
 // sessionOfAsk is the session a permission request was raised in, or fallback.

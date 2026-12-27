@@ -162,23 +162,3 @@ func TestAShellAsksWorkdirComesFromTheToolInput(t *testing.T) {
 		t.Errorf("metadata = %v, want the command and the workdir of the tool input", req.Metadata)
 	}
 }
-
-func TestAskNamesItsToolAndAnAgentCannot(t *testing.T) {
-	st := newAsmState()
-	ask := func(source map[string]any) any {
-		d := map[string]any{"id": "per", "sessionID": "s", "action": "external_directory", "resources": []any{"/x/*"},
-			"metadata": map[string]any{backend.MetaSourceTool: "read"}}
-		if source != nil {
-			d["source"] = source
-		}
-		frames := st.adapt("permission.asked", 1, d)
-		return permissionFromMap(frames[0].props).Metadata[backend.MetaSourceTool]
-	}
-	if got := ask(nil); got != nil {
-		t.Errorf("no source: %v", got)
-	}
-	st.tools = map[string]string{"m:c": "write"}
-	if got := ask(map[string]any{"messageID": "m", "id": "c"}); got != "write" {
-		t.Errorf("source: %v", got)
-	}
-}

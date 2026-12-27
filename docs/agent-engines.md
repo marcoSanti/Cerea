@@ -147,8 +147,8 @@ Vibe sessions see the skills in your `~/.agents/skills/`, `~/.claude/skills/` an
 (or `skills/` in your `VIBE_HOME`). For a name used twice, `~/.agents/skills/` wins. A repository's
 skills (`.vibe/`, `.agents/`, `.claude/`) are not loaded.
 
-An agent can read the files bundled with a skill in `~/.vibe/skills/`, but a command cannot use
-them. Put a skill with scripts to run in `~/.agents/skills/` or `~/.claude/skills/`.
+A Vibe session can read the files bundled with a skill in `~/.vibe/skills/`, one file at a time; a
+command cannot use them, and opencode sessions cannot read them. Put a skill with scripts to run in `~/.agents/skills/` or `~/.claude/skills/`.
 
 A repository's own `.vibe/` is never loaded. Its `AGENTS.md` (or `CLAUDE.md`, up
 to 32 KiB) is read only with `--allow-project-config`, and a change to it reaches
