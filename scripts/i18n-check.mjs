@@ -395,7 +395,8 @@ export async function usedKeys(files) {
 	const bracket = /\bm\[\s*"([^"]+)"\s*\]/g;
 	// `m.something(` — a key with no dots. The call parenthesis keeps it apart
 	// from a lambda parameter named `m`.
-	const dotted = /\bm\.([A-Za-z_][A-Za-z0-9_]*)\s*\(/g;
+	// Not the flag of a regular expression (`/x/m.exec(text)`).
+	const dotted = /(?<!\/)\bm\.([A-Za-z_][A-Za-z0-9_]*)\s*\(/g;
 	// `m` is a common name for a lambda parameter, so only a file that imported
 	// the catalogue is searched at all.
 	const importsMessages = /from\s+["'][^"']*paraglide\/messages(\.js)?["']/;

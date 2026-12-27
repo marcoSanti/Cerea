@@ -123,6 +123,13 @@ export const snapshotElementSchema = z.object({
 	search: z.literal(true).optional(),
 	/** A real search box: `role=search` or `type=search`. */
 	searchBox: z.literal(true).optional(),
+	/**
+	 * A click on it, by itself, only places the cursor (`field`), opens a list of choices (`list`),
+	 * turns to a tab (`tab`) or counts one down (`counter`), whatever its name says.
+	 */
+	clickOnly: z.enum(["field", "list", "tab", "counter"]).optional(),
+	/** The suggestion the page says is highlighted in the field's open list: Enter takes it. */
+	picksOption: z.string().max(500).optional(),
 	/** For a control with no accessible name: its title, aria-description, icon text or symbol. Only ever shown in a sentence. */
 	hint: z.string().max(120).optional(),
 	/** The name of the form the element is in (its label, name or legend). Only ever shown in a sentence. */
