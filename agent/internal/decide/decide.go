@@ -289,8 +289,13 @@ func (p Policy) planPath(workspace, pat string) bool {
 		if permrules.Match(pat, ".opencode/plans/*.md") && !strings.Contains(pat, "..") {
 			return true
 		}
-	} else if strings.HasSuffix(pat, ".md") && underReal(filepath.Join(workspace, ".opencode", "plans"), p.patternPath(workspace, pat)) {
-		return true
+	} else if strings.HasSuffix(pat, ".md") {
+		// under the workspace's own plans folder, even if that is a link
+		ws, ok := resolve(workspace)
+		to, toOK := resolve(p.patternPath(workspace, pat))
+		if ok && toOK && under(filepath.Join(ws, ".opencode", "plans"), to) {
+			return true
+		}
 	}
 	return underAny(p.PlanDirs, pat)
 }

@@ -56,6 +56,7 @@ type bashAnalysis struct {
 	blind    bool     // a word it could not follow shows no text at all (`$f`, `"$(…)"`); read only without Secret rules
 	cdpath   bool     // the line sets CDPATH: cd targets are unknown
 	overflow bool     // the line is too large to check
+	globUp   bool     // a `..` after a glob: where it leads is unknown
 }
 
 type cachedAnalysis struct {
@@ -280,6 +281,10 @@ func (pr Protected) analyze(r Request) *bashAnalysis {
 	gseen := map[string]bool{}
 	for _, g := range globWords {
 		for _, c := range pathCandidates(g) {
+			// `..` after a glob leaves whatever folder the glob found
+			if at := strings.IndexAny(c, `*?[`); at >= 0 && strings.Contains(c[at:], "/..") {
+				a.globUp = true
+			}
 			var pats []string
 			if filepath.IsAbs(c) {
 				pats = globForms(c)
@@ -493,6 +498,8 @@ func (pr Protected) bashUnknown(r Request) (string, bool) {
 	switch {
 	case a.overflow:
 		return "command too large to check for secret paths", true
+	case a.globUp:
+		return "command goes up from a folder named by a wildcard, so its path is unknown", true
 	case a.cdpath:
 		return "command sets CDPATH, so where cd goes is unknown", true
 	}
@@ -504,7 +511,7 @@ func (pr Protected) bashUnknown(r Request) (string, bool) {
 // the line is one the analysis cannot vouch for.
 func (pr Protected) bashSensitive(r Request) bool {
 	a := pr.analysis(r)
-	if a.overflow || a.cdpath {
+	if a.overflow || a.globUp || a.cdpath {
 		return true
 	}
 	for _, p := range a.paths {

@@ -170,6 +170,21 @@ func TestPlanFilesStayInThePlansFolder(t *testing.T) {
 	}
 }
 
+// A plans folder that is itself a link does not widen what Plan may write.
+func TestLinkedPlansFolderIsNotOne(t *testing.T) {
+	p, ws, _ := linkFixture(t)
+	if err := os.Mkdir(filepath.Join(ws, ".opencode"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("..", filepath.Join(ws, ".opencode", "plans")); err != nil {
+		t.Fatal(err)
+	}
+	r := Request{Key: "edit", Patterns: []string{".opencode/plans/AGENTS.md"}, Workspace: ws}
+	if got := Decide(p, State{Mode: permrules.Deny}, r); got.Verdict != Reject {
+		t.Errorf("%v (%s)", got.Verdict, got.Step)
+	}
+}
+
 // A glob is looked up where `..` really leads.
 func TestSecretGlobAfterALink(t *testing.T) {
 	home, ws := t.TempDir(), t.TempDir()
@@ -185,7 +200,7 @@ func TestSecretGlobAfterALink(t *testing.T) {
 		t.Fatal(err)
 	}
 	pr := NewProtected(home, filepath.Join(home, ".config", "galopin"))
-	for _, c := range []string{"cat h/../.ssh/id_*", "cd h && cat ../.ssh/id_*", "cat h/../.ss?/id_rsa"} {
+	for _, c := range []string{"cat h/../.ssh/id_*", "cd h && cat ../.ssh/id_*", "cat h/../.ss?/id_rsa", "cat h*/../.ssh/id_rsa"} {
 		if _, hit := pr.SecretHit(Request{Key: "bash", Patterns: []string{c}, Command: c, Workspace: ws}); !hit {
 			t.Errorf("%s: not seen", c)
 		}
