@@ -254,11 +254,13 @@ once more with less in it.
 
 !!! warning "In a very long session, an old limit may be missed"
 
-    At most ten such checks are made for one action, about 60,000 characters in all, or less with a
-    model that takes only short requests. When your older messages need more than that, none of them is
-    checked, and no card appears for that reason. Your requests then do not count, but the reviewer can
-    still allow an action that one of those messages forbids. Repeat a limit that matters in a new
-    message, or use **Ask**.
+    At most ten such checks are made for one action, often enough for 30,000 to 50,000 characters, and
+    fewer with a model that takes only short requests. When your older messages need more than that,
+    none of them is checked. Cerea also keeps only the first and last 8,000 characters of one message,
+    and about 64,000 characters or 200 messages of a session; it does not check the rest. No card
+    appears for these reasons. Your requests then do not count, but the reviewer can still allow an
+    action that one of those messages forbids. Repeat a limit that matters in a new message, or use
+    **Ask**.
 
 **Pasted text** can limit what the reviewer allows, but is never a request of yours. With an agent on
 a computer, a message holding pasted text is not shown with your requests at all: all of it, what you
