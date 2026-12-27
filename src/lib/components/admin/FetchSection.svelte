@@ -16,6 +16,7 @@
 	import * as s from "#lib/components/overlay/styles.ts";
 	import { onMount } from "svelte";
 	import { base } from "#lib/utils/base.ts";
+	import { thrownSentence } from "#lib/utils/apiV3Sentence.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import Rich from "#lib/i18n/Rich.svelte";
 
@@ -38,7 +39,7 @@
 			renderer = data.renderer ?? null;
 			retiredSetting = data.retiredSetting === true;
 		} catch (err) {
-			failure = err instanceof Error ? err.message : m["admin.common.read_failed"]();
+			failure = thrownSentence(err, m["admin.common.read_failed"]());
 		} finally {
 			loading = false;
 		}

@@ -24,6 +24,8 @@
 	import ItemRow, { ROWS } from "#lib/components/settings/ItemRow.svelte";
 	import { getMcpServerFaviconUrl, hostOf } from "#lib/utils/favicon.ts";
 	import { base } from "#lib/utils/base.ts";
+	import { thrownSentence } from "#lib/utils/apiV3Sentence.ts";
+	import { saveNote } from "#lib/settings/saveNote.svelte.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import Rich from "#lib/i18n/Rich.svelte";
 	import LucideTrash2 from "~icons/lucide/trash-2";
@@ -148,8 +150,10 @@
 		target: { kind: "base"; name: string } | { kind: "connector"; id: string },
 		change: { mode?: ConnectorMode; alwaysLoaded?: boolean; appsAllowed?: boolean }
 	) {
-		const beforeEnv = envList;
-		const beforeShared = connectors;
+		const beforeEnv = envList.find((row) => target.kind === "base" && row.name === target.name);
+		const beforeShared = connectors.find(
+			(row) => target.kind === "connector" && row.id === target.id
+		);
 		const apply = <
 			T extends { mode?: ConnectorMode; alwaysLoaded?: boolean; appsAllowed?: boolean },
 		>(
@@ -166,6 +170,7 @@
 			connectors = connectors.map((row) => (row.id === target.id ? apply(row) : row));
 		}
 		failure = null;
+		saveNote.clear();
 		try {
 			const response = await fetch(`${base}/api/v2/admin/connector-modes`, {
 				method: "PUT",
@@ -173,10 +178,12 @@
 				body: JSON.stringify({ ...target, ...change }),
 			});
 			if (!response.ok) throw new Error(m["admin.connectors.mode.save_failed"]());
+			saveNote.show();
 		} catch (err) {
-			envList = beforeEnv;
-			connectors = beforeShared;
-			failure = err instanceof Error ? err.message : m["admin.connectors.mode.save_failed"]();
+			// This row alone: another one may have been changed, and kept, meanwhile.
+			envList = envList.map((row) => (row.name === beforeEnv?.name ? beforeEnv : row));
+			connectors = connectors.map((row) => (row.id === beforeShared?.id ? beforeShared : row));
+			failure = thrownSentence(err, m["admin.connectors.mode.save_failed"]());
 		}
 	}
 
@@ -215,7 +222,7 @@
 			connectors = listed.data;
 			if (env.ok) envList = (await env.json()) as MCPServer[];
 		} catch (err) {
-			failure = err instanceof Error ? err.message : m["admin.connectors.load_failed"]();
+			failure = thrownSentence(err, m["admin.connectors.load_failed"]());
 		} finally {
 			loading = false;
 		}
@@ -225,6 +232,8 @@
 	const APPS_OPTIONS = ["off", "deployment", "all"] as const;
 	type AppsMode = (typeof APPS_OPTIONS)[number];
 	let appsMode = $state<AppsMode>("all");
+	/** What the server has, to put the choice back to. */
+	let keptAppsMode: AppsMode = "all";
 	let appsConfigurable = $state(true);
 	const appsLabel = (mode: AppsMode) =>
 		mode === "off"
@@ -238,7 +247,7 @@
 			const response = await fetch(`${base}/api/v2/admin/mcp-apps`);
 			if (!response.ok) return;
 			const data = (await response.json()) as { mode: AppsMode; configurable: boolean };
-			appsMode = data.mode;
+			appsMode = keptAppsMode = data.mode;
 			appsConfigurable = data.configurable;
 		} catch {
 			// The setting stays at its default on screen; the next load tries again.
@@ -246,9 +255,9 @@
 	}
 
 	async function saveAppsMode(next: AppsMode) {
-		const before = appsMode;
 		appsMode = next;
 		failure = null;
+		saveNote.clear();
 		try {
 			const response = await fetch(`${base}/api/v2/admin/mcp-apps`, {
 				method: "PATCH",
@@ -259,9 +268,11 @@
 				const parsed = (await response.json().catch(() => null)) as { message?: string } | null;
 				throw new Error(parsed?.message ?? m["admin.connectors.mode.save_failed"]());
 			}
+			keptAppsMode = next;
+			saveNote.show();
 		} catch (err) {
-			appsMode = before;
-			failure = err instanceof Error ? err.message : m["admin.connectors.mode.save_failed"]();
+			appsMode = keptAppsMode;
+			failure = thrownSentence(err, m["admin.connectors.mode.save_failed"]());
 		}
 	}
 
@@ -374,7 +385,7 @@
 			if (err instanceof ConnectorNameTakenError) {
 				nameError = m["mcp.connectors.error.name_taken"]({ name: name.trim() });
 			} else {
-				failure = err instanceof Error ? err.message : m["admin.connectors.add_failed"]();
+				failure = thrownSentence(err, m["admin.connectors.add_failed"]());
 			}
 		} finally {
 			busy = false;
@@ -459,7 +470,7 @@
 			if (err instanceof ConnectorNameTakenError) {
 				nameError = m["mcp.connectors.error.name_taken"]({ name: editName.trim() });
 			} else {
-				failure = err instanceof Error ? err.message : m["admin.connectors.edit_failed"]();
+				failure = thrownSentence(err, m["admin.connectors.edit_failed"]());
 			}
 		} finally {
 			busy = false;
@@ -489,7 +500,7 @@
 			detailsFor = null;
 			await load();
 		} catch (err) {
-			failure = err instanceof Error ? err.message : m["admin.connectors.edit_failed"]();
+			failure = thrownSentence(err, m["admin.connectors.edit_failed"]());
 		} finally {
 			busy = false;
 		}
@@ -518,7 +529,7 @@
 			testKeys[connector.id] = "";
 			await load();
 		} catch (err) {
-			failure = err instanceof Error ? err.message : m["admin.connectors.check_failed"]();
+			failure = thrownSentence(err, m["admin.connectors.check_failed"]());
 		} finally {
 			checking = null;
 		}
@@ -536,7 +547,7 @@
 			await api(`/connectors/${connector.id}?scope=deployment`, { method: "DELETE" });
 			await load();
 		} catch (err) {
-			failure = err instanceof Error ? err.message : m["admin.connectors.remove_failed"]();
+			failure = thrownSentence(err, m["admin.connectors.remove_failed"]());
 		} finally {
 			busy = false;
 		}

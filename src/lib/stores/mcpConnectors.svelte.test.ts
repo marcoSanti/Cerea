@@ -12,6 +12,7 @@ import {
 	refreshConnectors,
 	setConnectorEnabled,
 } from "./mcpConnectors";
+import { saveNote } from "#lib/settings/saveNote.svelte.ts";
 import { allMcpServers, forgetOldMcpSelections } from "./mcpServers";
 import type { McpConnectorView } from "#lib/types/McpConnector.ts";
 import type { MCPServer } from "#lib/types/Tool.ts";
@@ -100,6 +101,25 @@ describe("setConnectorEnabled", () => {
 		await expect(setConnectorEnabled("connector:a", false)).rejects.toThrow("kept on");
 
 		expect(get(connectors)[0].enabled).toBe(true);
+	});
+
+	it("puts back only the switch that failed, not one kept meanwhile", async () => {
+		connectors.set([view("a"), view("b")]);
+		let fail = () => {};
+		vi.stubGlobal(
+			"fetch",
+			vi.fn((_url: string, init?: { body?: string }) =>
+				init?.body?.includes("connector:a")
+					? new Promise((_, no) => (fail = () => no(new TypeError("Failed to fetch"))))
+					: Promise.resolve(Response.json({}))
+			)
+		);
+		const failing = setConnectorEnabled("connector:a", false);
+		await setConnectorEnabled("connector:b", false);
+		expect(saveNote.visible).toBe(true);
+		fail();
+		await expect(failing).rejects.toThrow("Could not change that. Try again.");
+		expect(get(connectors).map((c) => c.enabled)).toEqual([true, false]);
 	});
 
 	it("words a lost sign-in itself, not in the server's English", async () => {

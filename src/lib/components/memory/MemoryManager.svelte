@@ -24,6 +24,7 @@
 	import { base } from "#lib/utils/base.ts";
 	import { apiV3, ApiV3Error } from "#lib/utils/apiV3.ts";
 	import { apiV3All } from "#lib/utils/apiV3Pages.ts";
+	import { thrownSentence } from "#lib/utils/apiV3Sentence.ts";
 	import { accountSentence } from "#lib/utils/accountSentence.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import * as s from "#lib/components/overlay/styles.ts";
@@ -77,9 +78,7 @@
 					() => m["app.login_required"](),
 					(status) => m["memory.manager.error_status"]({ status })
 				)
-			: err instanceof Error
-				? err.message
-				: fallback;
+			: thrownSentence(err, fallback);
 
 	async function load() {
 		loading = true;

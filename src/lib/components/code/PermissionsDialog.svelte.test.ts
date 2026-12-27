@@ -150,7 +150,7 @@ describe("the Permissions sheet: what reaches you", () => {
 		await expect.element(cell(screen, "outcome", "edit")).toMatchTextContent("Runs");
 		await expect
 			.element(cell(screen, "reason", "edit"))
-			.toMatchTextContent("Set in Resources, Agents");
+			.toMatchTextContent("Set in Resources, What Auto may do");
 		await expect.element(cell(screen, "outcome", "command")).toMatchTextContent("Reviewed");
 		await expect.element(cell(screen, "outcome", "secrets")).toMatchTextContent("Comes to you");
 		await expect.element(cell(screen, "reason", "loop")).toMatchTextContent("Always comes to you");

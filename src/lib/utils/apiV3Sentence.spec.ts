@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiV3Error } from "./apiV3.ts";
-import { errorSentence } from "./apiV3Sentence.ts";
+import { errorSentence, thrownSentence } from "./apiV3Sentence.ts";
 
 const refusal = (status: number, code: string | undefined) =>
 	new ApiV3Error(status, code ? { code, detail: "From the server." } : null, "Bad Gateway");
@@ -46,5 +46,14 @@ describe("errorSentence", () => {
 	it("keeps another error's message, and has a fallback for what is no error", () => {
 		expect(errorSentence(new Error("Offline."), "Failed.")).toBe("Offline.");
 		expect(errorSentence("nothing", "Failed.")).toBe("Failed.");
+	});
+
+	it("does not show the browser's words for a request that never reached the server", () => {
+		expect(errorSentence(new TypeError("Failed to fetch"), "Failed.")).toBe("Failed.");
+		expect(thrownSentence(new TypeError("Load failed"), "Failed.")).toBe("Failed.");
+		expect(thrownSentence(new DOMException("signal timed out", "TimeoutError"), "Failed.")).toBe(
+			"Failed."
+		);
+		expect(thrownSentence(new Error(""), "Failed.")).toBe("Failed.");
 	});
 });

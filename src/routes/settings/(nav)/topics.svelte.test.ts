@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { writable } from "svelte/store";
 import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
+import { saveNote } from "#lib/settings/saveNote.svelte.ts";
 import { m } from "#lib/paraglide/messages.js";
 import { overwriteGetLocale } from "#lib/paraglide/runtime.js";
 import { page } from "#lib/components/__tests__/appMocks.ts";
@@ -101,6 +102,33 @@ describe("Settings > Language, the language picker", () => {
 		await expect.element(chosen.getByLabelText("Language")).toBeVisible();
 		expect(select()?.value).toBe("it");
 		expect(select()?.selectedOptions[0]?.textContent).toBe("Italiano");
+	});
+});
+
+describe("Settings > Language, a choice the server did not keep", () => {
+	it("goes back to the language it had, and says it was not saved", async () => {
+		saveNote.clear();
+		const store = writable<{ activeModel: string; locale?: string }>({ activeModel: "" });
+		const sent: unknown[] = [];
+		const instantSet = vi.fn(async (patch: { locale?: string }) => {
+			store.update((s) => ({ ...s, ...patch }));
+			sent.push(patch.locale);
+			// The first is lost; the one that puts it back arrives.
+			if (sent.length === 1) throw new TypeError("Failed to fetch");
+			saveNote.show();
+			return true;
+		});
+		const context = new Map<unknown, unknown>([
+			["settings", { subscribe: store.subscribe, update: vi.fn(), instantSet, set: vi.fn() }],
+		]);
+		const screen = await renderWithApp(Language, {}, { context, page });
+		const select = screen.getByLabelText("Language");
+		await select.selectOptions("it");
+		await expect.poll(() => saveNote.failed).toBe(true);
+		expect(sent).toEqual(["it", "auto"]);
+		expect(saveNote.visible).toBe(false);
+		await expect.element(select).toHaveValue("auto");
+		expect(document.cookie).not.toContain("=it");
 	});
 });
 

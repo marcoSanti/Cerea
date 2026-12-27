@@ -642,6 +642,23 @@ describe("LocalConnectors", () => {
 			await vi.waitFor(() => expect(boxes()).toHaveLength(2));
 			expect(boxes().map((b) => b.checked)).toEqual([true, false]);
 		});
+
+		it("unticks the default again, and keeps saying why, when it could not be saved", async () => {
+			stubApi(
+				() => [machine({ id: "m1", name: "a", browser: "ready" })],
+				[],
+				() => {
+					throw new TypeError("Failed to fetch");
+				}
+			);
+			const screen = await mount({ browserUseEnabled: true });
+			const box = screen.getByTestId("local-machine-browser-default");
+			await box.click();
+			await expect
+				.element(screen.getByText("Could not change the default computer."))
+				.toBeInTheDocument();
+			await expect.element(box).not.toBeChecked();
+		});
 	});
 });
 

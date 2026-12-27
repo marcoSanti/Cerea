@@ -204,7 +204,7 @@ reviewer is the only check on a secret leaving the computer. The input's compute
 read inside `sh -c '…'` for file names, so a `.env` sent from there has no `secretKey`.
 
 **What `reviewPermissionAsk` builds.** After the fast read-only path, the opt-out, the Auto checks, the static
-rules, the length, cap, health and grant checks, and never for a relayed ask, `judge` calls
+rules, the length, cap, health and grant checks, `judge` calls (a relayed ask is judged from Cerea's own record of the call, `RelayFields`)
 `buildMachineContext` (inside the in-flight count, before the model call), under a budget of
 `CONTEXT_BUDGET_MS` (3 s, and at most a quarter of `AUTO_REVIEW_WATCHDOG_SECONDS`):
 

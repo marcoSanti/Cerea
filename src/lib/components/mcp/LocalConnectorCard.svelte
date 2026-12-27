@@ -7,6 +7,7 @@
 	sign-in tokens stay on the computer.
 -->
 <script lang="ts">
+	import { thrownSentence } from "#lib/utils/apiV3Sentence.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import { page } from "$app/state";
 	import Switch from "#lib/components/Switch.svelte";
@@ -35,7 +36,7 @@
 		if (connector.enabled === on) return;
 		failure = null;
 		setConnectorEnabled(connector.key, on).catch((err: unknown) => {
-			failure = err instanceof Error ? err.message : m["mcp.connectors.switch_failed"]();
+			failure = thrownSentence(err, m["mcp.connectors.switch_failed"]());
 		});
 	}
 
@@ -48,7 +49,7 @@
 			for (const key of ["mcp", "mcpDetail", "mcpConnector"]) back.searchParams.delete(key);
 			window.location.href = await startLocalSignIn(connector.id, `${back.pathname}${back.search}`);
 		} catch (err) {
-			failure = err instanceof Error ? err.message : m["mcp.connectors.error.sign_in_start"]();
+			failure = thrownSentence(err, m["mcp.connectors.error.sign_in_start"]());
 			busy = false;
 		}
 	}

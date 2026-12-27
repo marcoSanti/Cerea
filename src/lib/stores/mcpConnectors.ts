@@ -1,3 +1,4 @@
+import { saveNote } from "#lib/settings/saveNote.svelte.ts";
 import { m } from "#lib/paraglide/messages.js";
 /**
  * Which connectors this person has, and which are on (ADR 0064, ADR 0104).
@@ -63,26 +64,40 @@ export const enabledConnectorsCount = derived([allMcpServers, connectors], ([$se
 	);
 });
 
+/** Switches being saved: what the server has for each, and how many saves are on their way. */
+const switching = new Map<string, { kept: boolean; count: number }>();
+
 /**
  * Switch one connector on or off for this person. Shown at once and put back if the server
  * refuses (a connector the deployment keeps on cannot be switched off). `key` is the
  * connector's `key`: `base:<name>`, `connector:<id>` or a machine's `local:` id.
  */
 export async function setConnectorEnabled(key: string, enabled: boolean): Promise<void> {
-	const before = { servers: get(allMcpServers), connectors: get(connectors) };
-	allMcpServers.update(($s) => $s.map((s) => (s.key === key ? { ...s, enabled } : s)));
-	connectors.update(($c) => $c.map((c) => (c.key === key ? { ...c, enabled } : c)));
+	const show = (on: boolean) => {
+		allMcpServers.update(($s) => $s.map((s) => (s.key === key ? { ...s, enabled: on } : s)));
+		connectors.update(($c) => $c.map((c) => (c.key === key ? { ...c, enabled: on } : c)));
+	};
+	// Only this switch is put back, and to what the server has: others may have been kept
+	// meanwhile, and a second quick tap starts from a state that is not saved yet.
+	const saving = switching.get(key) ?? { kept: !enabled, count: 0 };
+	saving.count++;
+	switching.set(key, saving);
+	show(enabled);
+	saveNote.clear();
 	try {
 		await apiV3("/connectors", { method: "PATCH", body: { id: key, enabled } });
+		saving.kept = enabled;
+		saveNote.show();
 	} catch (error) {
-		allMcpServers.set(before.servers);
-		connectors.set(before.connectors);
+		show(saving.kept);
 		throw new Error(
 			errorSentence(error, m["mcp.connectors.switch_failed"](), (status) =>
 				m["chat.errors.request_failed"]({ status })
 			),
 			{ cause: error }
 		);
+	} finally {
+		if (--saving.count === 0) switching.delete(key);
 	}
 }
 

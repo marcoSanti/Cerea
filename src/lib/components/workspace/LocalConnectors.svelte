@@ -17,6 +17,8 @@
 -->
 <script lang="ts">
 	import { visibleInterval } from "#lib/utils/visibleInterval.ts";
+	import { thrownSentence } from "#lib/utils/apiV3Sentence.ts";
+	import { saveNote } from "#lib/settings/saveNote.svelte.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import { formatDate } from "#lib/i18n/format.ts";
 	import { dropCodeDevice, refreshCodeDevices } from "#lib/stores/codeDeviceList.svelte.ts";
@@ -110,24 +112,28 @@
 			toasts?.pushMessage(m["workspace.local.browser.opened"]({ computer: machine.name }));
 		} catch (err) {
 			// i18n: server text (busy, offline)
-			failure = err instanceof Error ? err.message : m["workspace.local.browser.open_failed"]();
+			failure = thrownSentence(err, m["workspace.local.browser.open_failed"]());
 		} finally {
 			openingBrowser = null;
 		}
 	}
 
 	/** One default per user: turning it on here turns it off on the others. */
-	async function toggleBrowserDefault(machine: LocalMachineView, on: boolean) {
+	async function toggleBrowserDefault(machine: LocalMachineView, box: HTMLInputElement) {
+		const on = box.checked;
 		failure = null;
+		saveNote.clear();
 		try {
 			await setBrowserDefault(on ? machine.id : null);
 			machines = machines.map((x) => ({
 				...x,
 				browserDefault: on && x.id === machine.id ? true : undefined,
 			}));
+			saveNote.show();
 		} catch (err) {
-			failure = err instanceof Error ? err.message : m["workspace.local.browser.default_failed"]();
-			void refresh();
+			failure = thrownSentence(err, m["workspace.local.browser.default_failed"]());
+			// The box holds the tap; the list did not change, so nothing else puts it back.
+			box.checked = !on;
 		}
 	}
 
@@ -149,8 +155,7 @@
 				failure = null;
 			}
 		} catch (err) {
-			if (mine === epoch)
-				failure = err instanceof Error ? err.message : m["workspace.local.could_not_load"]();
+			if (mine === epoch) failure = thrownSentence(err, m["workspace.local.could_not_load"]());
 		} finally {
 			loading = false;
 		}
@@ -177,7 +182,7 @@
 			if (err instanceof LocalConnectorsApiError && err.code === "reauth_required") {
 				needsFreshSignIn = "approve";
 			} else {
-				failure = err instanceof Error ? err.message : m["workspace.local.could_not_approve"]();
+				failure = thrownSentence(err, m["workspace.local.could_not_approve"]());
 			}
 		} finally {
 			busy = null;
@@ -197,8 +202,7 @@
 			if (err instanceof CodeApiError && err.status === 401) {
 				needsFreshSignIn = "agents";
 			} else {
-				failure =
-					err instanceof Error ? err.message : m["workspace.local.could_not_use_for_agents"]();
+				failure = thrownSentence(err, m["workspace.local.could_not_use_for_agents"]());
 			}
 		} finally {
 			busy = null;
@@ -228,12 +232,12 @@
 			machines = machines.filter((m) => m.id !== machine.id);
 			void refresh();
 		} catch (err) {
-			failure =
-				err instanceof Error
-					? err.message
-					: verb === "reject"
-						? m["workspace.local.could_not_reject"]()
-						: m["workspace.local.could_not_revoke"]();
+			failure = thrownSentence(
+				err,
+				verb === "reject"
+					? m["workspace.local.could_not_reject"]()
+					: m["workspace.local.could_not_revoke"]()
+			);
 		} finally {
 			busy = null;
 		}
@@ -707,7 +711,7 @@ loginctl enable-linger "$USER"`;
 										type="checkbox"
 										checked={machine.browserDefault === true}
 										data-testid="local-machine-browser-default"
-										onchange={(e) => void toggleBrowserDefault(machine, e.currentTarget.checked)}
+										onchange={(e) => void toggleBrowserDefault(machine, e.currentTarget)}
 									/>
 									{m["workspace.local.browser.default_label"]()}
 								</label>
