@@ -90,6 +90,18 @@ The result comes back as a synthetic `<background-result kind="shell" id state c
 Nothing in it is escaped, and a command that exits non-zero is still `completed`, with a last line
 `Exit code: N`: `parseShellResult` (`code/machineTimeline.ts`) reads both.
 
+## Plan, modes and failed turns
+
+- `plan` and `build` are opencode's agents. A newer galopin turns `plan` into the permission step
+  `deny` on an engine without one; an older one ignores the word. So every path that starts or reuses a
+  session and then applies a step uses `planHeld` / `holdPlan` (`code/agentSessions.ts`): Plan asked
+  for and another `modeId` came back means `deny`, before any prompt, or the call fails. A step the user
+  picks later on an existing session is not held.
+- Which engine a mode control is for: `utils/engineModes.ts`, from `agent.provider` or the device's
+  backends.
+- A turn's `error` event keeps its reason through the `idle` that ends the turn, until the next
+  `busy` (`code/machineTimeline.ts`). An assistant message carrying `error` shows it once.
+
 ## The /code Agents panel
 
 `agent/PROTOCOL.md` is the wire protocol, binding for both this app and the Go

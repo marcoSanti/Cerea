@@ -806,30 +806,28 @@ export function providerRefusalReason(
 	return `The model's provider refused the request: ${message}${hint}`;
 }
 
-/** One live `error` event's reason. A code that reads as an HTTP status marks
- * a provider refusal; anything else (a command that would not run, an ACP
- * failure) already says what happened and shows as it is. */
 /** galopin's `error` code for a loop it stopped (the loop class's limit is `stop`): the turn was cancelled on
  * purpose, so it is read as finished, with this reason for the view's plain line. */
 const LOOP_STOPPED_CODE = "loop_stopped";
 /** A turn cut short by the end of the agent process: the `idle` that follows must not end it as done. */
 const PROCESS_RESTARTED_CODE = "process_restarted";
 
+/** One live `error` event's reason. A code that reads as an HTTP status marks
+ * a provider refusal; anything else (a command that would not run, an ACP
+ * failure) already says what happened and shows as it is. */
 function errorEventReason(message: string | undefined, code?: string): string | undefined {
 	if (!message) return undefined;
 	if (isHttpStatus(code)) return providerRefusalReason(message, code);
 	return message;
 }
 
-/** The reason a provider-refusal `error` event leaves in the caller's tracked
- * `lastAssistantError`, so the `idle` that follows the error event ends the
- * turn on the same framed text the event itself emitted (undefined: nothing
- * to upgrade — other failures stay with whatever the transcript carries). */
+/** The reason an `error` event leaves in the caller's tracked `lastAssistantError`, so the `idle`
+ * that follows ends the turn on the text the event itself showed, not as done. A later assistant
+ * message without an error (a failure the turn went past), or the next `busy`, forgets it. */
 export function trackedErrorReason(event: { message: string; code?: string }): string | undefined {
 	if (event.code === LOOP_STOPPED_CODE) return LOOP_STOPPED_REASON;
 	if (event.code === PROCESS_RESTARTED_CODE) return event.message;
-	if (!isHttpStatus(event.code) || !event.message) return undefined;
-	return providerRefusalReason(event.message, event.code);
+	return errorEventReason(event.message, event.code);
 }
 
 /** `status` → turn state (spec §8): `busy`/`retry` are running, `idle` is
@@ -1372,8 +1370,11 @@ export function snapshotToUpdates(
  * same shape the fold's own tracking carries. */
 export function lastAssistantErrorOf(transcript: Transcript): string | undefined {
 	let lastAssistantError: string | undefined;
+	const running = transcript.status === "busy" || transcript.status === "retry";
 	for (const { message } of transcript.messages ?? []) {
 		if (message.role === "assistant") lastAssistantError = providerRefusalReason(message.error);
+		// A prompt under a running turn: the failure above it was an earlier turn's.
+		else if (running) lastAssistantError = undefined;
 	}
 	return lastAssistantError;
 }
@@ -1449,11 +1450,15 @@ export function foldEnvelopeEvents(
 				commandMarkers.set(event.message.id, event.message.command);
 			}
 		}
-		// A provider refusal says so with an HTTP status (PROTOCOL.md §7):
-		// remembering its framed reason here is what keeps the hint on the
-		// failed turn through the `idle` that follows the error event.
+		// A new turn forgets the last one's failure.
+		if (!child && event.kind === "status" && event.status === "busy") {
+			lastAssistantError = undefined;
+		}
+		// A failed turn's reason stays through the `idle` that follows the error event. When the
+		// message already recorded it, its own framing is kept.
 		if (!child && event.kind === "error") {
-			lastAssistantError = trackedErrorReason(event) ?? lastAssistantError;
+			const reason = trackedErrorReason(event);
+			if (reason && !lastAssistantError?.includes(reason)) lastAssistantError = reason;
 		}
 		updates.push(
 			...eventToUpdates(

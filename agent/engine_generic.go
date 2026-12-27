@@ -93,6 +93,7 @@ func startEngineBackend(ctx context.Context, m *engineManifest, credsPath string
 			return nil, fmt.Errorf("galopin's %s config is missing under %s: re-run 'galopin enroll --engine %s'", m.DisplayName, home, m.ID)
 		}
 		cfg.Env = m.environ(home, os.Environ())
+		cfg.PlanPath = filepath.Join(home, planSessionsFile)
 		if err := m.prepare(&cfg, home, pol, protect, logf); err != nil {
 			return nil, err
 		}
@@ -129,6 +130,7 @@ func (m *engineManifest) prepare(cfg *backendacp.Config, home string, pol policy
 		cfg.Models = func() []backend.Model { return vibeConfiguredModels(home) }
 		if pol.AllowEngineProviders {
 			cfg.ErrorHint = vibeErrorHint
+			cfg.ModelErrorHint = vibeModelErrorHint(home)
 		}
 	}
 	for _, e := range m.Extensions {

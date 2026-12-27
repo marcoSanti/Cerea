@@ -110,6 +110,12 @@ type Config struct {
 	// EffortsPath is the file galopin keeps each session's chosen level in, so that it
 	// survives a restart (efforts.go); "" keeps it in memory only.
 	EffortsPath string
+	// PlanPath is the file galopin keeps the sessions on Plan in, so that they stay on
+	// Plan after a restart (permissions.go); "" keeps them in memory only.
+	PlanPath string
+	// ModelErrorHint, when set, may add to a failed turn's message, knowing the model
+	// the session is on. "" keeps it. ErrorHint comes first.
+	ModelErrorHint func(modelID, message string) string
 	// ErrorHint, when set, may rewrite the message of an error the agent answered a prompt
 	// or a model change with, into one that says what the person can do (Vibe: a
 	// Mistral model picked with no sign-in stored). It returns the message unchanged, or
@@ -240,13 +246,15 @@ func New(cfg Config) *Backend {
 	}
 	reg := newRegistry()
 	reg.efforts = loadEfforts(cfg.EffortsPath, cfg.Logf)
-	return &Backend{
+	b := &Backend{
 		cfg:   cfg,
 		att:   attach.New(0),
 		reg:   reg,
 		diffs: filediff.New(cfg.Protect),
 		ready: make(chan struct{}),
 	}
+	b.sels.load(cfg.PlanPath, cfg.Logf)
+	return b
 }
 
 func (b *Backend) ID() string {

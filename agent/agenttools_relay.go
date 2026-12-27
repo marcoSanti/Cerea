@@ -521,9 +521,15 @@ func (at *agentTools) relaySpawn(ctx context.Context, tc *toolCaller, call backe
 		// carries no cancel or delete (ADR 0129).
 		at.noteRemoteKid(tc.session.ID, remoteKid{ComputerID: computerID, Computer: rc.computer, SessionID: id, Title: title})
 	}
-	res["permissionMode"] = string(permrules.Ask)
+	note := "it starts on Ask"
+	if rc.mode == "plan" {
+		// which word it got depends on the other computer's engine
+		note = "it starts read-only (the plan agent, or Plan where the engine has none)"
+	} else {
+		res["permissionMode"] = string(permrules.Ask)
+	}
 	res["fireAndForget"] = true
-	res["note"] = "it starts on Ask under that computer's own limits and does not report back; read it with session_read (the person approves each read)"
+	res["note"] = note + " under that computer's own limits and does not report back; read it with session_read (the person approves each read)"
 	body, _ := json.Marshal(res)
 	return string(body), to, nil
 }

@@ -412,11 +412,13 @@ func (at *agentTools) coordSpawn(ctx context.Context, a coordArgs) (any, *link.O
 	if !ok {
 		return nil, at.coordRefuse(op, a, "not_found", "no such workspace on this computer")
 	}
+	// An engine with modes of its own takes both words, whether it lists them or not
+	// (modewords.go).
 	modes, merr := at.mc.back.Modes(ctx, w.Path)
 	if merr != nil {
 		return nil, backendErr(merr)
 	}
-	found := false
+	_, found := at.mc.back.(backend.OwnModes)
 	for _, m := range modes {
 		found = found || m.ID == mode
 	}
@@ -439,7 +441,7 @@ func (at *agentTools) coordSpawn(ctx context.Context, a coordArgs) (any, *link.O
 	if err := at.mc.checkSend(ctx, w.Path); err != nil {
 		return nil, at.coordRefuse(op, a, "backend", "no session was created: %v", err)
 	}
-	child, err := at.mc.back.CreateSession(ctx, w.Path, backend.CreateSessionOptions{
+	child, err := at.mc.createSession(ctx, w.Path, backend.CreateSessionOptions{
 		Title: full, ModeID: mode,
 		SpawnedBy: &backend.SpawnedBy{
 			SessionID: cleanLabel(a.From.SessionID, 64), Title: cleanLabel(a.From.Title, maxFromTitle),
@@ -454,9 +456,11 @@ func (at *agentTools) coordSpawn(ctx context.Context, a coordArgs) (any, *link.O
 	// The new session starts on Ask: whatever word the sender had, and none of
 	// its exceptions (the local spawn copies them; a remote one must not, so
 	// nothing the owner allowed on one computer widens another). The ceiling
-	// still caps it, composed last.
-	if err := rh.SetPermissionMode(ctx, w.Path, child.ID, permrules.Ask); err != nil {
-		return nil, at.coordRefuse(op, a, "backend", "the new session %q was created but its permission word could not be set: %v", child.ID, err)
+	// still caps it, composed last. One createSession put on Plan stays there.
+	if !(mode == "plan" && rh.PermissionMode(child.ID) == permrules.Deny) {
+		if err := rh.SetPermissionMode(ctx, w.Path, child.ID, permrules.Ask); err != nil {
+			return nil, at.coordRefuse(op, a, "backend", "the new session %q was created but its permission word could not be set: %v", child.ID, err)
+		}
 	}
 	at.mu.Lock()
 	at.born[child.ID] = at.now()

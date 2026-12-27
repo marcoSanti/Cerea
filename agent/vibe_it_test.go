@@ -1302,7 +1302,7 @@ func TestVibeEngineOwnProviderModelsAndMissingSignIn(t *testing.T) {
 	for _, m := range models {
 		byID[m.ID] = m
 	}
-	for id, label := range map[string]string{"mistral-large-4-0": "Mistral Large 4", "mistral-medium-3.5": "Mistral Medium 3.5"} {
+	for id, label := range map[string]string{"mistral-large-4-0": "Mistral Large 4 (your Mistral account)", "mistral-medium-3.5": "Mistral Medium 3.5 (your Mistral account)", "own-account-mistral-5-flash": "Mistral 5 Flash (your Mistral account)", "own-account-mistral-5-nano": "Mistral 5 Nano (your Mistral account)"} {
 		m, ok := byID[id]
 		if !ok {
 			t.Fatalf("model %s is not offered: %+v", id, models)
@@ -1311,7 +1311,7 @@ func TestVibeEngineOwnProviderModelsAndMissingSignIn(t *testing.T) {
 			t.Errorf("%s is stamped as a gateway model", id)
 		}
 		if m.Label != label {
-			t.Errorf("%s label = %q, want Vibe's own %q", id, m.Label, label)
+			t.Errorf("%s label = %q, want %q", id, m.Label, label)
 		}
 	}
 	if byID["mock-model"].ProviderID != policy.GatewayProviderID {
@@ -1335,7 +1335,7 @@ func TestVibeEngineOwnProviderModelsAndMissingSignIn(t *testing.T) {
 	for _, m := range reported {
 		got[m.ID] = m
 	}
-	for _, id := range []string{"mistral-large-4-0", "mistral-medium-3.5"} {
+	for _, id := range []string{"mistral-large-4-0", "mistral-medium-3.5", "own-account-mistral-5-flash", "own-account-mistral-5-nano"} {
 		m, ok := got[id]
 		if !ok {
 			t.Errorf("after CreateSession model %s is not reported: %+v", id, reported)

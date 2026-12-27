@@ -420,6 +420,70 @@ describe("always this session", () => {
 	});
 });
 
+describe("Plan on an engine without a plan agent", () => {
+	/** A galopin that ignores the word: the session takes the engine's own mode, on Ask. */
+	function otherEngine(usual: string) {
+		machine.onOp<{ workspaceId: string; title?: string }>("session.create", (args) => {
+			const session = sessionRow(`s-${usual}`, args.workspaceId, args.title ?? "t", {
+				backend: `acp:${usual === "approve" ? "goose" : "vibe"}`,
+				modeId: usual,
+				permissionMode: "ask",
+			});
+			machine.model.sessions.push(session);
+			return { session };
+		});
+		machine.onOp<{ sessionId: string }>("session.setMode", ({ sessionId }) => ({
+			session: { ...machine.model.sessions.find((s) => s.id === sessionId) },
+		}));
+	}
+
+	const words = () =>
+		ops("session.setPermissionMode").map((o) => (o.args as { mode: string }).mode);
+
+	it.each(["ask", "approve"])("holds a new session on Deny (usual mode %s)", async (usual) => {
+		otherEngine(usual);
+		const row = await make({}, { modeId: "plan", permissionMode: "allow" });
+		await runNow(row.userId as ObjectId, row._id.toString());
+		expect(words()).toEqual(["deny"]);
+		expect(ops("session.prompt")).toHaveLength(1);
+		expect((await listRuns(row.userId as ObjectId, row._id.toString()))[0].detail).toContain(
+			"with Deny permissions"
+		);
+	});
+
+	it("holds a reused session when the schedule says Plan", async () => {
+		otherEngine("ask");
+		machine.model.sessions.push(
+			sessionRow("s1", "ws1", "Pinned", { backend: "acp:vibe", modeId: "ask" })
+		);
+		const row = await make(
+			{},
+			{ sessionMode: "existing", sessionId: "s1", modeId: "plan", permissionMode: "ask" }
+		);
+		await runNow(row.userId as ObjectId, row._id.toString());
+		expect(words()).toEqual(["deny"]);
+		expect(ops("session.prompt")).toHaveLength(1);
+	});
+
+	it("keeps the step of a schedule stored with the engine's own mode", async () => {
+		otherEngine("ask");
+		const row = await make({}, { modeId: "ask", permissionMode: "allow" });
+		await runNow(row.userId as ObjectId, row._id.toString());
+		expect(words()).toEqual(["ask"]);
+	});
+
+	it("sends nothing when Deny cannot be set", async () => {
+		otherEngine("ask");
+		machine.onOp("session.setPermissionMode", () => {
+			throw new OpError("unsupported", "no selector");
+		});
+		const row = await make({}, { modeId: "plan", permissionMode: "ask" });
+		await runNow(row.userId as ObjectId, row._id.toString());
+		expect(ops("session.prompt")).toHaveLength(0);
+		expect((await listRuns(row.userId as ObjectId, row._id.toString()))[0].status).toBe("failed");
+	});
+});
+
 describe("when the machine is not there", () => {
 	it("records missed-offline when it is offline, and queues nothing", async () => {
 		const row = await make();
@@ -678,7 +742,12 @@ describe("the deployment switch for /code", () => {
 	});
 });
 
-function sessionRow(id: string, workspaceId: string, title: string) {
+function sessionRow(
+	id: string,
+	workspaceId: string,
+	title: string,
+	over: Record<string, unknown> = {}
+) {
 	const now = new Date().toISOString();
 	return {
 		id,
@@ -694,5 +763,6 @@ function sessionRow(id: string, workspaceId: string, title: string) {
 		createdAt: now,
 		updatedAt: now,
 		usage: null,
+		...over,
 	};
 }

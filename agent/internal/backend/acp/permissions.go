@@ -7,17 +7,23 @@ package acp
 // and the ceiling cannot refuse what it does not see (the docs say so).
 //
 // The selector, exceptions and coordination grant are galopin's own state, kept
-// here in memory per session: a restart of galopin starts every session on Ask,
-// the safe side.
+// here in memory per session: a restart of galopin starts every session on Ask.
+// The one exception is Plan (deny), kept in Config.PlanPath: on an engine with no
+// plan agent it is all that makes a plan session one.
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
 	"sort"
 	"strings"
 	"sync"
 
 	"galopin/internal/backend"
+	"galopin/internal/fsutil"
 	"galopin/internal/permrules"
 )
 
@@ -25,6 +31,55 @@ type selectors struct {
 	mu  sync.Mutex
 	sel map[string]permrules.Selector
 	fn  func()
+	// path keeps the sessions on Plan ("" keeps them in memory only).
+	path string
+	logf func(string, ...any)
+}
+
+// loadSelectors starts the sessions kept on Plan on Plan again.
+func (s *selectors) load(path string, logf func(string, ...any)) {
+	s.path, s.logf = path, logf
+	if path == "" {
+		return
+	}
+	var ids []string
+	body, err := os.ReadFile(path)
+	if err == nil {
+		err = json.Unmarshal(body, &ids)
+	}
+	if err != nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			logf("acp: reading the sessions on Plan: %v", err)
+		}
+		return
+	}
+	s.sel = map[string]permrules.Selector{}
+	for _, id := range ids {
+		s.sel[id] = permrules.Selector{Mode: permrules.Deny}
+	}
+}
+
+// save writes the sessions on Plan (s.mu held).
+func (s *selectors) save() error {
+	if s.path == "" {
+		return nil
+	}
+	ids := []string{}
+	for id, sel := range s.sel {
+		if sel.Mode == permrules.Deny {
+			ids = append(ids, id)
+		}
+	}
+	sort.Strings(ids)
+	body, err := json.Marshal(ids)
+	if err == nil {
+		err = fsutil.WriteFileAtomic(s.path, body, 0o600)
+	}
+	if err != nil {
+		err = fmt.Errorf("keeping the session on Plan: %w", err)
+		s.logf("acp: %v", err)
+	}
+	return err
 }
 
 func (s *selectors) get(id string) permrules.Selector {
@@ -33,21 +88,38 @@ func (s *selectors) get(id string) permrules.Selector {
 	return s.sel[id]
 }
 
-func (s *selectors) update(id string, f func(permrules.Selector) permrules.Selector) {
+// update changes a session's selector. A failed write of the Plan list is an
+// error, and never leaves the session looser than it was.
+func (s *selectors) update(id string, f func(permrules.Selector) permrules.Selector) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.sel == nil {
 		s.sel = map[string]permrules.Selector{}
 	}
-	s.sel[id] = f(s.sel[id])
+	old := s.sel[id]
+	next := f(old)
+	s.sel[id] = next
+	if (old.Mode == permrules.Deny) == (next.Mode == permrules.Deny) {
+		return nil
+	}
+	err := s.save()
+	if err != nil && next.Mode != permrules.Deny {
+		s.sel[id] = old
+	}
+	return err
 }
 
 // forget drops the selectors of deleted sessions, whose ids may be given out again.
 func (s *selectors) forget(ids ...string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	plan := false
 	for _, id := range ids {
+		plan = plan || s.sel[id].Mode == permrules.Deny
 		delete(s.sel, id)
+	}
+	if plan {
+		_ = s.save()
 	}
 }
 
@@ -113,12 +185,11 @@ func (b *Backend) PermissionMode(sessionID string) permrules.Action {
 	return b.sels.get(sessionID).Effective()
 }
 func (b *Backend) SetPermissionMode(_ context.Context, _, sessionID string, mode permrules.Action) error {
-	b.sels.update(sessionID, func(s permrules.Selector) permrules.Selector {
+	return b.sels.update(sessionID, func(s permrules.Selector) permrules.Selector {
 		s.Mode = mode
 		s.Auto, s.AutoClasses = false, nil
 		return s
 	})
-	return nil
 }
 func (b *Backend) AutoClasses(sessionID string) (map[string]string, bool) {
 	s := b.sels.get(sessionID)
@@ -132,32 +203,31 @@ func (b *Backend) AutoClasses(sessionID string) (map[string]string, bool) {
 	return out, true
 }
 func (b *Backend) SetAuto(_ context.Context, _, sessionID string, classes map[string]string) error {
-	b.sels.update(sessionID, func(s permrules.Selector) permrules.Selector {
+	return b.sels.update(sessionID, func(s permrules.Selector) permrules.Selector {
 		s.Mode, s.Auto, s.AutoClasses = permrules.Ask, true, classes
 		return s
 	})
-	return nil
 }
 func (b *Backend) Exceptions(sessionID string) []permrules.Exception {
 	return append([]permrules.Exception(nil), b.sels.get(sessionID).Exceptions...)
 }
 func (b *Backend) AddException(_ context.Context, _, sessionID string, e permrules.Exception) (permrules.Exception, error) {
 	var kept permrules.Exception
-	b.sels.update(sessionID, func(s permrules.Selector) permrules.Selector {
+	err := b.sels.update(sessionID, func(s permrules.Selector) permrules.Selector {
 		next, k := s.With(e)
 		kept = k
 		return next
 	})
-	return kept, nil
+	return kept, err
 }
 func (b *Backend) RemoveException(_ context.Context, _, sessionID, id string) (bool, error) {
 	found := false
-	b.sels.update(sessionID, func(s permrules.Selector) permrules.Selector {
+	err := b.sels.update(sessionID, func(s permrules.Selector) permrules.Selector {
 		next, ok := s.Without(id)
 		found = ok
 		return next
 	})
-	return found, nil
+	return found, err
 }
 func (b *Backend) Coordination(sessionID string) []string {
 	return append([]string(nil), b.sels.get(sessionID).Coordination...)
@@ -165,8 +235,7 @@ func (b *Backend) Coordination(sessionID string) []string {
 func (b *Backend) SetCoordination(_ context.Context, _, sessionID string, keys []string) error {
 	keys = append([]string(nil), keys...)
 	sort.Strings(keys)
-	b.sels.update(sessionID, func(s permrules.Selector) permrules.Selector { s.Coordination = keys; return s })
-	return nil
+	return b.sels.update(sessionID, func(s permrules.Selector) permrules.Selector { s.Coordination = keys; return s })
 }
 
 // PendingAsks: an ACP agent's pending request dies with its connection, and

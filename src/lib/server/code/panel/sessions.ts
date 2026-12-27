@@ -6,8 +6,8 @@ import { randomUUID } from "node:crypto";
 import { error } from "@sveltejs/kit";
 import { autoClassesFor } from "#lib/server/agentReview.ts";
 import { forgetEarlierSession } from "#lib/server/code/reusedSessionId.ts";
-import { agentFeedSession } from "#lib/server/code/agentFeed.ts";
-import { modelDrivable, modelRefusalMessage } from "#lib/server/code/agentSessions.ts";
+import { agentFeedForget, agentFeedSession } from "#lib/server/code/agentFeed.ts";
+import { holdPlan, modelDrivable, modelRefusalMessage } from "#lib/server/code/agentSessions.ts";
 import { recordCodeAudit } from "#lib/server/code/audit.ts";
 import { releaseSession } from "#lib/server/code/chatWake.ts";
 import { withoutQueued } from "#lib/server/code/sessionRemovals.ts";
@@ -106,7 +106,31 @@ export async function createSession(
 	await forgetEarlierSession(device.userId, deviceId, session.id);
 	// Cerea created it: the reviewer then knows no words reached it before Cerea's (ADR 0156).
 	await recordSessionCreated({ userId: device.userId, deviceId, sessionId: session.id });
-	return session;
+	try {
+		return await callOp(() => holdPlan(link, session, input.modeId));
+	} catch (err) {
+		// Plan could not be set: the create failed, so no session is left that would not only read.
+		await discardSession(link, deviceId, session.id);
+		throw err;
+	}
+}
+
+/** Removes a session that was just made and must not be used, as far as the computer can. */
+export async function discardSession(link: MachineLink, deviceId: string, sessionId: string) {
+	try {
+		await link.sessionArchive({ sessionId });
+		agentFeedForget(deviceId, sessionId);
+	} catch {
+		// The computer could not: it stays in the list, empty.
+	}
+}
+
+/** The mode switch. Plan asked of an engine without a plan agent is held on Deny. */
+export async function setSessionMode(link: MachineLink, sessionId: string, modeId: string) {
+	await callOp(async () => {
+		const { session } = await link.sessionSetMode({ sessionId, modeId });
+		if (modeId === "plan") await holdPlan(link, session, modeId);
+	});
 }
 
 export async function setSessionModel(

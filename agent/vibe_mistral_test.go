@@ -52,7 +52,7 @@ func TestVibeConfigWithEngineProvidersAddsMistralProviderAndModels(t *testing.T)
 	cfg := string(b)
 	for _, want := range []string{
 		`active_model = "alpha"`, // the gateway default stays the active model
-		`allowed_models = ["alpha", "beta", "mistral-large-4-0", "mistral-vibe-cli-latest"]`,
+		`allowed_models = ["alpha", "beta", "mistral-large-4-0", "mistral-vibe-cli-latest", "mistral-5-flash", "mistral-5-nano"]`,
 		"[[providers]]\nname = \"mistral\"\napi_base = \"https://api.mistral.ai/v1\"\napi_key_env_var = \"MISTRAL_API_KEY\"\nbrowser_auth_base_url = \"https://console.mistral.ai\"\nbrowser_auth_api_base_url = \"https://console.mistral.ai/api\"\nbackend = \"mistral\"",
 		"name = \"mistral-large-4-0\"\nprovider = \"mistral\"\nalias = \"mistral-large-4-0\"",
 		"name = \"mistral-vibe-cli-latest\"\nprovider = \"mistral\"\nalias = \"mistral-medium-3.5\"",
@@ -74,8 +74,8 @@ func TestVibeConfigWithEngineProvidersAddsMistralProviderAndModels(t *testing.T)
 	}
 }
 
-// A gateway model that already has one of Mistral's aliases wins: Vibe refuses duplicates.
-func TestVibeMistralModelWithAGatewayAliasIsLeftOut(t *testing.T) {
+// A gateway model that already has one of Mistral's aliases keeps it: Vibe refuses duplicates.
+func TestVibeMistralModelWithAGatewayAliasIsListedUnderAnother(t *testing.T) {
 	home := filepath.Join(t.TempDir(), "vibe")
 	if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, []gatewayModel{{ID: "mistral-large-4-0", ContextWindow: 40000}}, true, true); err != nil {
 		t.Fatal(err)
@@ -100,7 +100,7 @@ func TestVibeMistralModelsAreNotGatewayModels(t *testing.T) {
 	if got := prov("gw"); got != policy.GatewayProviderID {
 		t.Errorf("gateway model stamped %q", got)
 	}
-	for _, id := range []string{"mistral-large-4-0", "mistral-medium-3.5"} {
+	for _, id := range []string{"mistral-large-4-0", "mistral-medium-3.5", "own-account-mistral-5-flash", "own-account-mistral-5-nano"} {
 		if got := prov(id); got != "" {
 			t.Errorf("%s stamped %q: a user's own plan is not a gateway model", id, got)
 		}
@@ -110,8 +110,8 @@ func TestVibeMistralModelsAreNotGatewayModels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(models) != 1 || models[0].ID != "gw" || hidden != 2 {
-		t.Errorf("closed machine offers %+v hidden %d, want only gw and 2 hidden", models, hidden)
+	if len(models) != 1 || models[0].ID != "gw" || hidden != 4 {
+		t.Errorf("closed machine offers %+v hidden %d, want only gw and 4 hidden", models, hidden)
 	}
 	pol := policy.Default()
 	pol.AllowFreeModels = true
@@ -120,7 +120,7 @@ func TestVibeMistralModelsAreNotGatewayModels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if hidden != 0 || len(models) != 3 {
+	if hidden != 0 || len(models) != 5 {
 		t.Fatalf("open machine offers %d hidden %d: %+v", len(models), hidden, models)
 	}
 	for _, m := range models {
@@ -356,7 +356,7 @@ func TestEnrollAllowOpencodeProviderOnVibeIsPersistedShownAndKept(t *testing.T) 
 	if !p.AllowEngineProviders || p.AllowFreeModels {
 		t.Fatalf("policy = %+v", p)
 	}
-	if b, _ := os.ReadFile(cfgPath); !strings.Contains(string(b), `provider = "mistral"`) || !strings.Contains(string(b), `display_name = "Mistral Large 4"`) {
+	if b, _ := os.ReadFile(cfgPath); !strings.Contains(string(b), `provider = "mistral"`) || !strings.Contains(string(b), `display_name = "Mistral Large 4 (your Mistral account)"`) {
 		t.Fatalf("no Mistral in the config:\n%s", b)
 	}
 	// Like opencode (which rebuilds opencode.json from the flag on every enroll), the flag
@@ -458,5 +458,59 @@ func TestRefreshVibeConfigFollowsThePolicy(t *testing.T) {
 	cfg, _ = os.ReadFile(filepath.Join(vibeHomeFor(creds), "config.toml"))
 	if strings.Contains(string(cfg), "mistral") {
 		t.Errorf("Mistral stayed after the choice went away:\n%s", cfg)
+	}
+}
+
+// A gateway model under one of Mistral's aliases keeps it, and the user's own moves to
+// "own-account-<alias>"; the two Mistral 5 models never take a gateway's id.
+func TestVibeOwnModelsNeverShareAGatewayModelsID(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "vibe")
+	gw := []gatewayModel{{ID: "mistral-large-4-0", ContextWindow: 40000}, {ID: "mistral-5-flash", ContextWindow: 40000}}
+	if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, gw, true, true); err != nil {
+		t.Fatal(err)
+	}
+	prov := vibeModelProvider(home)
+	for _, id := range []string{"mistral-large-4-0", "mistral-5-flash"} {
+		if prov(id) != policy.GatewayProviderID {
+			t.Errorf("%s is not the gateway's", id)
+		}
+	}
+	labels := map[string]string{}
+	entries, _ := vibeConfigEntries(home)
+	for _, e := range entries {
+		if labels[e.alias] != "" {
+			t.Errorf("alias %s twice", e.alias)
+		}
+		labels[e.alias] = e.label
+		if e.provider == vibeMistralProvider && !strings.HasSuffix(e.label, " (your Mistral account)") {
+			t.Errorf("%s is labelled %q", e.alias, e.label)
+		}
+	}
+	for _, id := range []string{"own-account-mistral-large-4-0", "mistral-medium-3.5", "own-account-mistral-5-flash", "own-account-mistral-5-nano"} {
+		if labels[id] == "" || prov(id) != "" {
+			t.Errorf("own model %s: label %q provider %q", id, labels[id], prov(id))
+		}
+	}
+	cfg, _ := os.ReadFile(filepath.Join(home, "config.toml"))
+	if !strings.Contains(string(cfg), "allowed_models = [\"mistral-5-flash\", \"mistral-large-4-0\", \"mistral-vibe-cli-latest\", \"mistral-5-nano\"]") {
+		t.Errorf("allowed_models:\n%s", cfg)
+	}
+}
+
+func TestVibeModelErrorHintOnlyForOwnModels(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "vibe")
+	if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, []gatewayModel{{ID: "gw", ContextWindow: 40000}}, true, true); err != nil {
+		t.Fatal(err)
+	}
+	hint := vibeModelErrorHint(home)
+	const refused = "The model provider refused this request: nope."
+	if got := hint("own-account-mistral-5-nano", refused); !strings.HasPrefix(got, "The model provider refused this request: nope. ") || !strings.Contains(got, "may not include this model") {
+		t.Errorf("own model: %q", got)
+	}
+	if got := hint("gw", refused); got != "" {
+		t.Errorf("gateway model: %q", got)
+	}
+	if got := hint("own-account-mistral-5-nano", "Rate limit exceeded"); got != "" {
+		t.Errorf("another error: %q", got)
 	}
 }

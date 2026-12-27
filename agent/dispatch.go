@@ -742,7 +742,7 @@ func (mc *machine) opSessionCreate(ctx context.Context, args json.RawMessage) (a
 	if err := mc.checkSend(ctx, w.Path); err != nil {
 		return nil, backendErr(err)
 	}
-	s, err := mc.back.CreateSession(ctx, w.Path, backend.CreateSessionOptions{Title: a.Title, ModeID: a.ModeID, ModelID: a.ModelID})
+	s, err := mc.createSession(ctx, w.Path, backend.CreateSessionOptions{Title: a.Title, ModeID: a.ModeID, ModelID: a.ModelID})
 	if err != nil {
 		return nil, backendErr(err)
 	}
@@ -850,9 +850,20 @@ func (mc *machine) opSessionFork(ctx context.Context, args json.RawMessage) (any
 	if status, known := mc.mat.Status(a.SessionID); known && (status == backend.StatusBusy || status == backend.StatusRetry) {
 		return nil, opErrf("invalid", "the session is mid-turn; stop it before forking")
 	}
+	// The fork of a session on Plan stays on Plan, where Plan is all there is of it.
+	_, ownModes := mc.back.(backend.OwnModes)
+	onPlan := ownModes && mc.permissionMode(a.SessionID) == string(permrules.Deny)
 	s, err := forker.Fork(ctx, dir, a.SessionID, a.MessageID, a.Title)
 	if err != nil {
 		return nil, backendErr(err)
+	}
+	if onPlan {
+		if err := mc.holdOnPlan(ctx, dir, s.ID); err != nil {
+			if derr := mc.back.DeleteSession(ctx, dir, s.ID); derr != nil {
+				logf("warning: the fork %s, which could not be put on Plan, was not deleted: %v", s.ID, derr)
+			}
+			return nil, backendErr(err)
+		}
 	}
 	if w, ok := mc.workspaces.Get(workspaceID); ok {
 		mc.trackNewSession(w, s)
@@ -1013,7 +1024,7 @@ func (mc *machine) opSessionSetMode(ctx context.Context, args json.RawMessage) (
 	if operr != nil {
 		return nil, operr
 	}
-	s, err := mc.back.SetMode(ctx, dir, a.SessionID, a.ModeID)
+	s, err := mc.setSessionMode(ctx, dir, a.SessionID, a.ModeID)
 	if err != nil {
 		return nil, backendErr(err)
 	}

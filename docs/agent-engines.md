@@ -19,7 +19,8 @@ Mistral Vibe, or Claude Code with your own subscription.
 | Docker image       | yes             | no               | no                                    | no                              |
 
 Plan, Ask, Auto and Allow work with all of them (see [Permissions](agent-permissions.md)).
-With goose and Vibe, their own modes that skip asking are not offered.
+With goose and Vibe, their own modes that skip asking are not offered. Neither has a plan
+agent: on them **Plan** is the permission step alone, and galopin refuses every change.
 
 ## Choosing an engine
 
@@ -126,6 +127,7 @@ For a goose in a terminal that needs nothing running, use
 
 **Needs:** [uv](https://docs.astral.sh/uv/) and the pinned release (the
 installer's `-s -- --engine vibe`). Every package is checked against a hash.
+Mistral Vibe can't be installed on Intel Macs: a package it needs has no ready-made build for them.
 
 Vibe runs with its own home, never your `~/.vibe`, on your gateway's chat models.
 Telemetry, update checks and Vibe's own connectors are off.
@@ -156,9 +158,11 @@ the next session.
 
 ### Using your own Mistral plan
 
-You can run a Vibe session on your own Mistral subscription. Vibe's Mistral models
-(Mistral Large 4 and Mistral Medium 3.5) then appear next to your gateway's, and
-you choose per session.
+You can run a Vibe session on your own Mistral subscription. Four Mistral models
+(Mistral Large 4, Mistral Medium 3.5, Mistral 5 Flash and Mistral 5 Nano) then appear
+next to your gateway's, each marked **(your Mistral account)**, and you choose per
+session. A gateway model with the same name stays a separate entry, billed to the
+gateway.
 
 **Needs:** a Mistral account, and galopin installed from the command line on a
 computer with a **system keyring** (macOS Keychain, or GNOME Keyring or KWallet on
@@ -191,8 +195,8 @@ machines have no keyring.
 3. Start galopin again with `galopin run` or `galopin service install`, which also
    restarts a service that is running. Give any options you had after `--` again.
 4. In the panel, click **Confirm this computer** if it is pending. Then start a
-   **New session** on it and pick **Mistral Large 4** or **Mistral Medium 3.5** in
-   the model picker. Your gateway's model stays the default.
+   **New session** on it and pick a model marked **(your Mistral account)** in the
+   model picker. Your gateway's model stays the default.
 
 **What it uses.** Requests go from your computer straight to Mistral. They are
 billed to your Mistral account, and your gateway's quotas, usage reports and
@@ -217,6 +221,7 @@ turned on pay-as-you-go.
 | The Mistral models are not listed     | Enroll again with both options                                                              |
 | "Vibe has no working Mistral sign-in" | Do step 2, then step 3. Vibe remembers a missing sign-in until it restarts                  |
 | Mistral Medium 3.5 is refused         | Mistral no longer includes it in Free and Pro: choose Mistral Large 4                       |
+| "may not include this model"          | Mistral refused the model for your account: pick another, or check your plan                |
 | It worked until you enrolled again    | Every enroll reads `--allow-opencode-provider`: leave it out and the provider is turned off |
 
 **Good to know:**

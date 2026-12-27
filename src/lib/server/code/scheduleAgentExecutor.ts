@@ -48,6 +48,7 @@ import {
 	busyReason,
 	checkOwnedTarget,
 	createOrReuseSession,
+	planHeld,
 	ownedDevice,
 	sendPrompt,
 	workspaceNameOn,
@@ -309,14 +310,17 @@ registerExecutor({
 			ids: { deviceId: target.deviceId, workspaceId: target.workspaceId, sessionId: session.id },
 			label: session.title,
 		};
+		// A new session with no stored mode starts on Plan; a reused one keeps its own.
+		const asked = target.modeId ?? (existing ? undefined : "plan");
+		const permissionMode = planHeld(session, asked) ? "deny" : target.permissionMode;
 		try {
 			// A schedule's "allow" keeps meaning Auto (ADR 0109): an unattended run is still routed to
 			// the owner's reviewer or to them, never silently hands off.
 			await applyPermissionWord(
 				link,
 				session,
-				target.permissionMode === "allow" ? "auto" : target.permissionMode,
-				target.permissionMode === "allow" ? await autoClassesFor(userId) : undefined
+				permissionMode === "allow" ? "auto" : permissionMode,
+				permissionMode === "allow" ? await autoClassesFor(userId) : undefined
 			);
 		} catch (err) {
 			return { ...failedFrom(err, "setting the permission mode"), result };
@@ -355,12 +359,7 @@ registerExecutor({
 			const outcome = failedFrom(err, "sending the prompt");
 			return { ...outcome, result };
 		}
-		const word =
-			target.permissionMode === "ask"
-				? "Ask"
-				: target.permissionMode === "allow"
-					? "Allow"
-					: "Deny";
+		const word = permissionMode === "ask" ? "Ask" : permissionMode === "allow" ? "Allow" : "Deny";
 		return {
 			status: "sent",
 			result,

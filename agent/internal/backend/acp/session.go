@@ -243,6 +243,13 @@ func (s *sessionState) toSession(backendID string) backend.Session {
 func (s *sessionState) toTranscript() backend.Transcript {
 	tr := backend.Transcript{Status: s.status, Todos: append([]backend.Todo{}, s.todos...)}
 	tr.Messages = append(tr.Messages, s.messages...)
+	// An idle session whose last message failed reads as failed, as opencode's does.
+	// Only the last one: a later turn does not carry an older error.
+	if n := len(s.messages); tr.Status == backend.StatusIdle && n > 0 {
+		if m := s.messages[n-1].Message; m.Role == "assistant" && m.Error != "" {
+			tr.Status = backend.StatusError
+		}
+	}
 	for _, p := range s.pending {
 		tr.Permissions = append(tr.Permissions, p.request)
 	}

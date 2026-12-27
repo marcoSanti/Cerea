@@ -82,6 +82,7 @@
 	import * as s from "#lib/components/overlay/styles.ts";
 	import type { CodeProviderMode, CodeProviderModel } from "#lib/types/CodeAgent.ts";
 	import { resolveActiveModel } from "#lib/utils/activeModel.ts";
+	import { hasCustomAgents, inUnusualMode } from "#lib/utils/engineModes.ts";
 	import ModelEffortPicker from "#lib/components/chat/ModelEffortPicker.svelte";
 	import ModelPickerDialog from "#lib/components/ModelPickerDialog.svelte";
 	import { error as errorToast } from "#lib/stores/errors.ts";
@@ -704,6 +705,7 @@
 			revert: revertSupported,
 			unrevert: unrevertSupported,
 			efforts: effortsSupported,
+			mode: !modesHidden,
 		});
 	});
 
@@ -746,6 +748,7 @@
 			revert: revertSupported,
 			unrevert: unrevertSupported,
 			efforts: effortsSupported,
+			mode: !modesHidden,
 		});
 		const panelNames = new Set(panel.concat(panelCommands).map((c) => c.name.toLowerCase()));
 		const backend = backendCommands.map((command) => {
@@ -935,9 +938,18 @@
 			? (modes ?? []).filter((x) => !SELECTOR_AGENTS.includes(x.id))
 			: (modes ?? [])
 	);
-	/** The mode pill stays only when there is a custom agent to pick. */
+	/** Another engine's session, driven by the selector: its modes are not offered while it sits
+	 * in the usual one. */
+	let modesHidden = $derived(
+		showPermissionSelector &&
+			!isSubagent &&
+			!hasCustomAgents(agent?.provider) &&
+			!inUnusualMode(agent?.provider ?? "", agent?.modeId, modes ?? [])
+	);
+	/** The mode pill stays only when there is a custom agent to pick, or a mode to leave. */
 	let showModePill = $derived(
-		!(showPermissionSelector && !isSubagent) || listedModes.length > 0 || modes === null
+		!modesHidden &&
+			(!(showPermissionSelector && !isSubagent) || listedModes.length > 0 || modes === null)
 	);
 
 	let modeLabel = $derived.by(() => {

@@ -2397,3 +2397,63 @@ describe("a background command's result", () => {
 		]);
 	});
 });
+
+describe("a failed turn's reason", () => {
+	const envelopes = (...events: NormalizedEvent[]): Envelope[] =>
+		events.map((event, i) => ({ sessionId: "s", epoch: "e", seq: i + 1, event }));
+	const turns = (updates: AgentStreamUpdate[]) =>
+		updates.flatMap((u) =>
+			u.type === MessageUpdateType.TurnState ? [[u.state, u.reason ?? ""]] : []
+		);
+	const failed = {
+		kind: "error",
+		message: "Internal error",
+		code: "-32603",
+	} as NormalizedEvent;
+	const status = (s: "busy" | "idle") => ({ kind: "status", status: s }) as NormalizedEvent;
+	const answer = (error?: string) =>
+		({
+			kind: "message",
+			message: {
+				id: "a1",
+				role: "assistant",
+				createdAt: "2026-01-01T00:00:00Z",
+				...(error ? { error } : {}),
+			},
+		}) as NormalizedEvent;
+
+	it("stays through the idle that ends the turn, whatever the code", () => {
+		for (const error of [failed, { kind: "error", message: "Internal error" } as NormalizedEvent]) {
+			const { updates } = foldEnvelopeEvents(envelopes(status("busy"), error, status("idle")));
+			expect(turns(updates).at(-1)).toEqual(["failed", "Internal error"]);
+		}
+	});
+
+	it("is forgotten when the next turn starts", () => {
+		const { updates } = foldEnvelopeEvents(
+			envelopes(failed, status("idle"), status("busy"), status("idle"))
+		);
+		expect(turns(updates).at(-1)).toEqual(["done", ""]);
+	});
+
+	it("keeps the message's own words when the message records the failure too", () => {
+		const { updates } = foldEnvelopeEvents(
+			envelopes(status("busy"), answer("Internal error"), failed, status("idle"))
+		);
+		expect(turns(updates).at(-1)).toEqual([
+			"failed",
+			"The model's provider refused the request: Internal error",
+		]);
+	});
+
+	it("is not left over from an earlier turn under a running one", () => {
+		const transcript = {
+			status: "busy",
+			messages: [
+				{ message: { id: "a1", role: "assistant", error: "old" }, parts: [] },
+				{ message: { id: "u2", role: "user" }, parts: [] },
+			],
+		} as unknown as Transcript;
+		expect(lastAssistantErrorOf(transcript)).toBeUndefined();
+	});
+});

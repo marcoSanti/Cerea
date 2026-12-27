@@ -605,7 +605,20 @@ func (at *agentTools) spawnCore(ctx context.Context, tc *toolCaller, call backen
 		return "", "", err
 	}
 	childMode, escalates := spawnMode(tc.session.ModeID, args["mode"])
-	if childMode != "" {
+	// "plan" or "build" on an engine with neither: a permission word, not a mode
+	// (modewords.go). Plan is never an escalation; build is one only from a mode of
+	// the engine's that asks for less than its safe one.
+	asked := strings.TrimSpace(args["mode"])
+	lacks, err := at.mc.selectorWord(ctx, tc.dir, tc.session.ID, asked)
+	if err != nil {
+		return "", "", err
+	}
+	if lacks {
+		caller := tc.session.ModeID
+		escalates = asked == "build" && caller != "" && caller != "build" && caller != at.mc.back.(backend.OwnModes).SafeMode()
+		childMode = asked
+	}
+	if childMode != "" && !lacks {
 		modes, merr := at.mc.back.Modes(ctx, tc.dir)
 		if merr != nil {
 			return "", "", merr
@@ -638,6 +651,9 @@ func (at *agentTools) spawnCore(ctx context.Context, tc *toolCaller, call backen
 		if word := rh.PermissionMode(tc.session.ID); word.Valid() {
 			childWord = word
 		}
+	}
+	if lacks && asked == "plan" {
+		childWord = permrules.Deny
 	}
 
 	// Fork-bomb limits, all before any ask is raised.
@@ -701,7 +717,7 @@ func (at *agentTools) spawnCore(ctx context.Context, tc *toolCaller, call backen
 	if err := at.mc.checkSend(ctx, tc.dir); err != nil {
 		return "", "", refuse("no session was created: %v", err)
 	}
-	child, err := at.mc.back.CreateSession(ctx, tc.dir, backend.CreateSessionOptions{
+	child, err := at.mc.createSession(ctx, tc.dir, backend.CreateSessionOptions{
 		Title: title, ModeID: childMode, ModelID: childModel,
 		SpawnedBy: &backend.SpawnedBy{SessionID: tc.session.ID, Title: tc.session.Title},
 	})

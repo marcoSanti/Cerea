@@ -457,6 +457,17 @@ type SavedApproval struct {
 	GrantedAt  string   `json:"grantedAt,omitempty"`
 }
 
+// OwnModes is implemented by a backend whose modes are the engine's own, which may
+// include neither "plan" nor "build" (ACP). On such an engine the word is a matter of
+// the permission mode (PROTOCOL.md §6 "Modes"). opencode does not implement it: its
+// agents may not be listed yet, which does not mean they are missing.
+type OwnModes interface {
+	// LacksMode says whether the session's engine has no mode of this id.
+	LacksMode(ctx context.Context, workspaceDir, sessionID, modeID string) (bool, error)
+	// SafeMode is the engine's mode that asks before changing anything, "" if unknown.
+	SafeMode() string
+}
+
 // RuleHost is the optional "permissions" capability: a ROOT session's selector
 // (Plan·Ask·Allow, stored as deny|ask|allow), its exceptions and coordination
 // grant, which are galopin's own state (ADR 0097), plus what the backend can

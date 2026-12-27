@@ -556,7 +556,8 @@ func startBackend(ctx context.Context, opts *runOptions, stateDir string, pol po
 			return nil, fmt.Errorf("--acp-command must not be empty")
 		}
 		acpBackend := backendacp.New(backendacp.Config{
-			Command: cmd,
+			PlanPath: filepath.Join(stateDir, planSessionsFile),
+			Command:  cmd,
 			// galopin's coordination tools, offered over MCP when the agent can
 			// use an HTTP MCP server (PROTOCOL.md §6).
 			Tools:   pol.AgentToolsAllowed(),

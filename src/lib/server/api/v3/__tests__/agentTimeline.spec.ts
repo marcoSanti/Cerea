@@ -1713,3 +1713,39 @@ describe("an ask that belongs to no message", () => {
 		expect(web).toMatchObject({ subtype: "resolved", asked: request });
 	});
 });
+
+describe("a turn that failed", () => {
+	const reason = "Internal error";
+	const failure: Step = { kind: "error", message: reason, code: "-32603" };
+	const first: Step[] = [
+		...prompted("u1", "Go"),
+		busy,
+		msg("a1"),
+		part("a1", "t1", "text", "One."),
+		idle,
+		...prompted("u2", "Again"),
+		busy,
+	];
+	const failures = (messages: { id: string; updates: { turnState?: { reason?: string } }[] }[]) =>
+		messages.flatMap((m) =>
+			m.updates.flatMap((u) => (u.turnState?.reason ? [[m.id, u.turnState.reason]] : []))
+		);
+
+	it("with nothing written leaves the earlier answer alone", async () => {
+		const s = await start();
+		const client = await joining(s, first, [failure, idle]);
+		expect(failures(client.messages as never)).toEqual([]);
+	});
+
+	it("says its reason once, live and after a reload, when the message records it", async () => {
+		const s = await start();
+		const failedMessage: Step = {
+			kind: "message",
+			message: { id: "a2", role: "assistant", createdAt: harness.AT, error: reason },
+		};
+		const client = await joining(s, first, [failedMessage, failure, idle]);
+		const framed = [["a2", `The model's provider refused the request: ${reason}`]];
+		expect(failures(client.messages as never)).toEqual(framed);
+		expect(failures((await load(s)).messages as never)).toEqual(framed);
+	});
+});

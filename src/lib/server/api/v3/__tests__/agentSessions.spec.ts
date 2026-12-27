@@ -820,6 +820,61 @@ describe("messages and turns", () => {
 		]);
 	});
 
+	it("copies a session held on Plan onto Deny, on an engine without a plan agent", async () => {
+		const { m, deviceId, sessionId } = await machine();
+		Object.assign(m.model.sessions[0], {
+			backend: "acp:vibe",
+			modeId: "ask",
+			permissionMode: "deny",
+		});
+		m.onOp<{ workspaceId: string }>("session.create", (args) => {
+			const made = session("copy", { ...args, backend: "acp:vibe", modeId: "ask" });
+			m.model.sessions.push(made);
+			return { session: made };
+		});
+		const input = { computerId: deviceId, agentId: sessionId, prompt: "go", carry: false };
+		const copy = await api(handoff.POST, input);
+		expect([copy.status, copy.body.agent.permissions]).toEqual([201, "deny"]);
+		const names = m.opLog.map((e) => e.op);
+		expect(names.indexOf("session.setPermissionMode")).toBeGreaterThan(-1);
+		expect(names.indexOf("session.setPermissionMode")).toBeLessThan(
+			names.indexOf("session.prompt")
+		);
+	});
+
+	it("starts and switches to Plan on Deny where the engine has no plan agent", async () => {
+		const { m, deviceId } = await machine();
+		m.onOp<{ workspaceId: string }>("session.create", (args) => {
+			const made = session("new", { ...args, backend: "acp:vibe", modeId: "ask" });
+			m.model.sessions.push(made);
+			return { session: made };
+		});
+		const made = await api(agents.POST, { computerId: deviceId, workspaceId: "ws1" });
+		expect(made.body.agent.permissions).toBe("deny");
+		m.onOp("session.setMode", () => ({
+			session: session("new", { backend: "acp:vibe", modeId: "ask" }),
+		}));
+		await api(agents.PATCH, { computerId: deviceId, agentId: "new", mode: "plan" });
+		expect(ops(m, "session.setPermissionMode")).toHaveLength(2);
+		// Moving off Plan with the selector is the user's to do.
+		await api(agents.PATCH, { computerId: deviceId, agentId: "new", permissions: "ask" });
+		expect(ops(m, "session.setPermissionMode").at(-1)).toMatchObject({ mode: "ask" });
+	});
+
+	it("leaves no session behind when Plan cannot be set", async () => {
+		const { m, deviceId } = await machine();
+		m.onOp<{ workspaceId: string }>("session.create", (args) => ({
+			session: session("new", { ...args, backend: "acp:vibe", modeId: "ask" }),
+		}));
+		m.onOp("session.setPermissionMode", () => {
+			throw new OpError("unsupported", "no selector");
+		});
+		m.onOp("session.archive", () => ({}));
+		const made = await api(agents.POST, { computerId: deviceId, workspaceId: "ws1" });
+		expect(made.status).toBeGreaterThanOrEqual(400);
+		expect(ops(m, "session.archive")).toEqual([{ sessionId: "new" }]);
+	});
+
 	it("falls back from a native fork only when the computer cannot fork", async () => {
 		const { m, deviceId, sessionId } = await machine();
 		const input = {

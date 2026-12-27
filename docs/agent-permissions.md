@@ -16,6 +16,10 @@ tool call follows it, even in the middle of a turn. The selector shows what the 
 | **Auto**  | Each kind of action runs, is judged by your reviewer model or comes to you, as you set                       |
 | **Allow** | Never asks. Everything runs, except what is listed under [Limits that always hold](#limits-that-always-hold) |
 
+**Plan** works on every engine. opencode also switches to its plan agent. goose and Mistral
+Vibe have no plan agent: there galopin itself refuses every change, the session keeps its
+engine's own mode, and it stays on Plan after galopin restarts (other steps go back to Ask).
+
 New sessions start on **Ask**. To start on another step, set **Begin in** under
 **Resources → Agents → New coding sessions**.
 

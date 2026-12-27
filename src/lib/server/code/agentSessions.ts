@@ -264,6 +264,26 @@ export async function applyPermissionWord(
 	}
 }
 
+/**
+ * Plan must only read, on every engine. A session that did not take the `plan` mode it was asked
+ * for has no plan agent, so it is held on Deny, whatever step the caller had in mind. A newer
+ * galopin says Deny itself; an older one ignores the word, and Cerea sets it here.
+ */
+export function planHeld(session: Pick<Session, "modeId">, askedMode: string | undefined): boolean {
+	return askedMode === "plan" && session.modeId !== "plan";
+}
+
+/** Holds such a session on Deny. Throws when that cannot be set: then nothing may be sent to it. */
+export async function holdPlan(
+	link: MachineLink,
+	session: Session,
+	askedMode: string | undefined
+): Promise<Session> {
+	if (!planHeld(session, askedMode)) return session;
+	await applyPermissionWord(link, session, "deny");
+	return { ...session, permissionMode: "deny", autoClasses: undefined };
+}
+
 /** Who is sending a prompt, and what kind of sender it is (ADR 0156). */
 export interface PromptSender {
 	userId: ObjectId;
@@ -318,7 +338,9 @@ export async function startAgentSession(
 		throw new AgentStepError("create", err);
 	}
 	try {
-		await applyPermissionWord(link, session, input.permissionMode, input.autoClasses);
+		// No mode means Plan here, as in `createOrReuseSession`.
+		const step = planHeld(session, input.modeId ?? "plan") ? "deny" : input.permissionMode;
+		await applyPermissionWord(link, session, step, input.autoClasses);
 	} catch (err) {
 		throw new AgentStepError("permission", err, session.id);
 	}
