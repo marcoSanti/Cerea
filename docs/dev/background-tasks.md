@@ -71,16 +71,31 @@ large thread is compacted first (`compact.ts`: older tool results cut short,
 then the oldest rounds replaced by one note, never splitting a call from its
 result).
 
-**Continue in background.** `delegate` and `research` take a `background` argument (offered
+**Moving to the background.** `delegate` and `research` take a `background` argument (offered
 where tasks are): it starts a task at once (`handoff.ts`, `startBackgroundTask`). A call that is
-already working registers in `liveSubAgents.ts` under its card id; the card's button
-(`POST /api/v3/conversations/:id/subagents/:uuid/background`) asks it to move: the loop is
-stopped (it runs on its own abort signal, which a Stop of the turn also ends, so a task never
-inherits a turn's stop), its thread so far plus a note that it was moved becomes the task's thread,
-the call returns a note to the model, and the card reads "Continues in background". Only a
-round that finished is kept: the call in flight when the user clicks is redone by the task. The
-registry is per process: a click that reaches another instance finds nothing and says it has
-already finished.
+already working, also one that carries on after an approval, moves in two ways:
+
+- **A message of the user** (`moveForMessage.ts`). The helpers of one reply watch for a waiting
+  message ([public-api-send.md](public-api-send.md#messages-sent-while-a-reply-runs)) that names
+  their reply. They look when they start or end and at each ring of the owner's `live` doorbell. All
+  move or none: one left behind would hold the reply anyway. None moves when they do not all fit under
+  the per-user cap (they look again when a task ends), or when there is no background access for
+  their later run; each card's `activity` then says why the message waits. Once moved, the round
+  ends and the reply makes way for the message. A message taken back afterwards changes nothing.
+- **An app's request**, `POST /api/v3/conversations/:id/subagents/:uuid/background`, found by card
+  id in `liveSubAgents.ts`. The web had a button for it until 0.102.0. Both registries are per process.
+
+`NestedAgentSpec.move` stops the loop: a model request, or a round of Cerea's own reads, is cut off and
+made again by the task. A round with a connector's call finishes first and is kept, as the call may
+have acted; a call in it that would still need an approval is answered "not run" instead of asked
+about. A Stop of the turn wins over a move, and does not reach the task afterwards. The thread so far
+plus a note that it was moved becomes the task's, the call returns a note to the model (`movedText`:
+answer the message, or say that the work carries on), and the card reads "Continues in
+background". Room under the cap is reserved before the loop is stopped (`reserveTaskRoom`), so that
+moves at once cannot lose a helper's work.
+
+A helper that is paused for an approval is not working: the reply waits for the answer, and the message
+with it.
 
 **Routing eval.** `scripts/routing-eval.ts` has nine cases for the choice between a background task and
 the turn (`routingEval/cases.ts`, `withTasks`): three long requests that should start a task, three

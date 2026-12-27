@@ -92,6 +92,13 @@ helper searches the web, reads sources, checks them against each other and cites
 Each helper is a card in the answer, with its title, its model, what it is doing and, when done, its
 answer and steps. **Stop** ends the message and every helper with it.
 
+You can write while helpers work. Your message sends all of them to the
+[background](#background-tasks), with what they have done so far, and the assistant answers you at once.
+Their results come to the chat when they finish. A helper that is using a connector finishes that step
+first. Your message waits for the helpers, and their cards say so, when moving them would pass
+the limit on running background tasks, or when they could not go on without you (background access is off).
+It also waits where your administrator has turned background tasks off.
+
 You can also ask the chat to tidy up: it can archive, restore or delete its helpers and background
 tasks, with the same effect as [in the panel](artifacts.md#archive-or-delete). It asks for no
 confirmation first, and a delete cannot be undone. A scheduled run, or a turn the chat starts by
@@ -136,7 +143,7 @@ ask one at a time. The time you take does not count against the helper's limits.
   gets one more try.
 - Helper time does not count against the message's time limit, so such a message can run much longer
   than usual.
-- A helper you move to the background starts its counts again.
+- A helper that moves to the background starts its counts again.
 
 Your administrator can turn helpers off. Coding agents have their own, separate
 [delegation](agent-delegation.md).
@@ -144,8 +151,8 @@ Your administrator can turn helpers off. Coding agents have their own, separate
 ## Background tasks { #background-tasks }
 
 For long jobs, the assistant can start a **background task**: a helper that keeps working after the
-answer is written, even if you close the tab. You can also press **Continue in background** on a
-running helper's card. When the task finishes or fails, the chat is woken and the assistant reports.
+answer is written, even if you close the tab. A helper that is working when you send a message becomes
+one too. When the task finishes or fails, the chat is woken and the assistant reports.
 
 - Tasks are listed under **Background work** in the **In this chat** panel, with their state (Working,
   Needs you, Done, Failed, Interrupted, Cancelled), and can be cancelled or resumed there, and

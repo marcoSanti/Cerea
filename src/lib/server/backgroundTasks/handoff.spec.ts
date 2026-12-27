@@ -1,6 +1,7 @@
 /**
- * Continue in background (ADR 0143): a working `delegate` or `research` call becomes a background
- * task and keeps its thread; the `background` argument starts one at once. Real tools, runner,
+ * Moving to the background (ADR 0143): a working `delegate` or `research` call becomes a background
+ * task and keeps its thread, because the user sent a message or an app asked; the `background`
+ * argument starts one at once. Real tools, runner,
  * store and registry over a scripted model.
  */
 import { ObjectId } from "mongodb";
@@ -9,21 +10,41 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { collections, ready } from "#lib/server/database.ts";
 import { cleanupTestData, createTestUser } from "#lib/server/api/__tests__/testHelpers.ts";
 
-const flags = vi.hoisted(() => ({ max: 3 }));
+const flags = vi.hoisted(() => ({ max: 3, access: true }));
 vi.mock("#lib/server/backgroundTasks/limits.ts", () => ({
 	maxRunningTasksPerUser: () => flags.max,
 	backgroundTasksEnabled: () => true,
 	DEFAULT_MAX_RUNNING_TASKS_PER_USER: 3,
 }));
 vi.mock("#lib/server/push/notify.ts", () => ({ notifyUser: vi.fn(async () => ({})) }));
+vi.mock("#lib/server/schedules/chatTurn.ts", async (original) => {
+	const real = await original<typeof import("#lib/server/schedules/chatTurn.ts")>();
+	return {
+		...real,
+		backgroundToken: async (...args: Parameters<typeof real.backgroundToken>) =>
+			flags.access
+				? real.backgroundToken(...args)
+				: { ok: false, reason: "refused", message: "refused" },
+	};
+});
+const connector = vi.hoisted(() => ({ call: vi.fn() }));
+vi.mock("#lib/server/mcp/httpClient.ts", async (original) => ({
+	...(await original<typeof import("#lib/server/mcp/httpClient.ts")>()),
+	callMcpTool: connector.call,
+}));
+vi.mock("#lib/server/mcp/clientPool.ts", () => ({ getClient: async () => ({}) }));
 vi.mock("../../../routes/conversation/+server", () => ({ POST: vi.fn() }));
 
 const { createDelegateTools } =
 	await import("#lib/server/textGeneration/builtinTools/delegateTool.ts");
 const { requestHandoff } = await import("./liveSubAgents");
 const { abortRunsOf } = await import("./runner");
-const { MOVED_NOTE } = await import("./handoff");
-import type { NestedAgentDeps } from "#lib/server/textGeneration/builtinTools/nestedAgent.ts";
+const { MOVED_NOTE, reserveTaskRoom } = await import("./handoff");
+const { ringLive } = await import("#lib/server/bus/channels.ts");
+import type {
+	NestedAgentBuiltinTool,
+	NestedAgentDeps,
+} from "#lib/server/textGeneration/builtinTools/nestedAgent.ts";
 import type {
 	BuiltinTool,
 	BuiltinToolContext,
@@ -158,6 +179,10 @@ beforeAll(async () => {
 
 beforeEach(async () => {
 	flags.max = 3;
+	flags.access = true;
+	connector.call.mockReset();
+	await collections.waitingMessages.deleteMany({});
+	await collections.subAgentRuns.deleteMany({});
 	await cleanupTestData();
 	await collections.backgroundTasks.deleteMany({});
 	await collections.chatWakes.deleteMany({});
@@ -169,7 +194,7 @@ afterEach(async () => {
 	await abortRunsOf(rows.map((r) => r.conversationId));
 });
 
-describe("Continue in background", () => {
+describe("moved by an app", () => {
 	it.each([
 		["the app that moved a web reply's sub-agent", undefined, "app:mover", "app:mover"],
 		["the reply's own app, whoever moved it", "app:reply", "app:mover", "app:reply"],
@@ -410,6 +435,318 @@ describe("Continue in background", () => {
 		await call;
 		expect(await requestHandoff(ctx.uuid, who)).toEqual({ ok: false, reason: "gone" });
 		expect(await collections.backgroundTasks.countDocuments({ userId: person.user._id })).toBe(0);
+	});
+});
+
+describe("moved by a message the user sends", () => {
+	/** A gate the scripted model waits at, and a way to open it. */
+	function gate() {
+		let open!: () => void;
+		const opened = new Promise<void>((resolve) => (open = resolve));
+		return { open, opened };
+	}
+
+	/** As `addWaitingMessage` stores one, with its doorbell. */
+	async function sendMessage(conversationId: ObjectId, over: Record<string, unknown> = {}) {
+		const now = new Date();
+		const _id = new ObjectId();
+		await collections.waitingMessages.insertOne({
+			_id,
+			id: _id.toString(),
+			conversationId,
+			userId: person.user._id,
+			sessionId: "web",
+			waitsFor: "a1",
+			state: "waiting",
+			fingerprint: "f",
+			text: "What did you find?",
+			uploads: [],
+			files: [],
+			abilities: [],
+			createdAt: now,
+			updatedAt: now,
+			...over,
+		} as never);
+		ringLive({ userId: person.user._id });
+		return _id;
+	}
+
+	/** A card's activity lines, as it sends them. */
+	function withCard(ctx: BuiltinToolContext) {
+		const lines: (string | undefined)[] = [];
+		const elicitationSink = {
+			emit: (update: { type: string; activity?: string }) => {
+				if (update.type === "subAgent") lines.push(update.activity);
+			},
+		};
+		return { ctx: { ...ctx, elicitationSink } as unknown as BuiltinToolContext, lines };
+	}
+	const tasks = () => collections.backgroundTasks.find({ userId: person.user._id }).toArray();
+	const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
+
+	/** Deps with one connector tool, `srv_do`. */
+	const withConnector = (openai: OpenAI, extra: Partial<NestedAgentDeps> = {}) =>
+		({
+			...depsFor(openai),
+			servers: [{ name: "srv", url: "https://srv.test/mcp" }],
+			mapping: { srv_do: { fnName: "srv_do", server: "srv", tool: "do" } },
+			mcpTools: [
+				{
+					type: "function",
+					function: { name: "srv_do", description: "do", parameters: { type: "object" } },
+				},
+			],
+			...extra,
+		}) as unknown as NestedAgentDeps;
+
+	it("moves every helper of the reply, and tells the model to answer the message", async () => {
+		const conversationId = await seedConversation();
+		const { open, opened } = gate();
+		const { openai, requests } = scripted([async () => (await opened, { content: "Found." })]);
+		const { delegate, research } = toolsFor(depsFor(openai));
+		const calls = [
+			delegate.execute(
+				{ title: "Sky", task: "Find the colour of the sky" },
+				ctxFor(conversationId)
+			),
+			research.execute({ question: "What colour is the sea?" }, ctxFor(conversationId)),
+		];
+		await until(async () => requests.length >= 2);
+
+		await sendMessage(conversationId);
+		const results = (await Promise.all(calls)).map(text);
+
+		for (const result of results) {
+			expect(result).toContain("moved to the background");
+			expect(result).toContain("the user sent a message");
+			expect(result).not.toContain("chose to stop waiting");
+		}
+		expect((await tasks()).map((task) => task.originMessageId)).toEqual(["a1", "a1"]);
+		open();
+		await until(async () => (await tasks()).every((task) => task.state === "done"));
+		// Each result comes back to the chat.
+		await until(async () => {
+			const wakes = await collections.chatWakes.find({ conversationId }).toArray();
+			return wakes.flatMap((wake) => wake.tasks ?? []).length === 2;
+		});
+		// The room kept for the moves was given back.
+		expect(await reserveTaskRoom(person.user._id, 3)).not.toBeNull();
+	});
+
+	it("moves a helper that starts when the message waits already", async () => {
+		const conversationId = await seedConversation();
+		await sendMessage(conversationId);
+		const { open, opened } = gate();
+		const { openai } = scripted([async () => (await opened, { content: "Found." })]);
+		const { delegate } = toolsFor(depsFor(openai));
+
+		const moved = await delegate.execute(
+			{ title: "Sky", task: "Find the colour of the sky" },
+			ctxFor(conversationId)
+		);
+
+		expect(text(moved)).toContain("moved to the background");
+		expect((await onlyTask())?.thread[0]).toEqual({
+			role: "user",
+			content: "Find the colour of the sky",
+		});
+		open();
+	});
+
+	it("leaves it for a message of another reply, or one that was taken back", async () => {
+		const conversationId = await seedConversation();
+		await sendMessage(conversationId, { waitsFor: "a0" });
+		await sendMessage(conversationId, { state: "withdrawn" });
+		const { open, opened } = gate();
+		const { openai } = scripted([async () => (await opened, { content: "In the reply." })]);
+		const { delegate } = toolsFor(depsFor(openai));
+		const call = delegate.execute(
+			{ title: "Sky", task: "Find the colour of the sky" },
+			ctxFor(conversationId)
+		);
+		await settle();
+		open();
+		expect(text(await call)).toBe("In the reply.");
+		expect(await tasks()).toEqual([]);
+	});
+
+	it("moves none when they do not all fit, says so, and moves them once they do", async () => {
+		flags.max = 1;
+		const conversationId = await seedConversation();
+		const { open, opened } = gate();
+		const { openai, requests } = scripted([async () => (await opened, { content: "Found." })]);
+		const { delegate } = toolsFor(depsFor(openai));
+		const cards = [withCard(ctxFor(conversationId)), withCard(ctxFor(conversationId))];
+		const calls = cards.map(({ ctx }) =>
+			delegate.execute({ title: "Sky", task: "Find the colour of the sky" }, ctx)
+		);
+		await until(async () => requests.length >= 2);
+		const message = await sendMessage(conversationId);
+		await until(async () =>
+			cards.every(({ lines }) => /most background tasks/.test(lines.at(-1) ?? ""))
+		);
+		expect(await tasks()).toEqual([]);
+
+		// Taken back: the cards say what they do again.
+		await collections.waitingMessages.deleteOne({ _id: message });
+		ringLive({ userId: person.user._id });
+		await until(async () => cards.every(({ lines }) => !/message waits/.test(lines.at(-1) ?? "")));
+
+		await sendMessage(conversationId);
+		await until(async () =>
+			cards.every(({ lines }) => /most background tasks/.test(lines.at(-1) ?? ""))
+		);
+		// A task ended elsewhere: its doorbell makes them look again.
+		flags.max = 3;
+		ringLive({ userId: person.user._id });
+		for (const result of await Promise.all(calls)) {
+			expect(text(result)).toContain("moved to the background");
+		}
+		open();
+	});
+
+	it("keeps it in the reply when it could not run on its own later", async () => {
+		flags.access = false;
+		const conversationId = await seedConversation();
+		const { open, opened } = gate();
+		const { openai } = scripted([async () => (await opened, { content: "In the reply." })]);
+		const { delegate } = toolsFor(depsFor(openai));
+		const { ctx, lines } = withCard(ctxFor(conversationId));
+		const call = delegate.execute({ title: "Sky", task: "Find the colour of the sky" }, ctx);
+		await sendMessage(conversationId);
+		await until(async () => /cannot carry on in the background/.test(lines.at(-1) ?? ""));
+		open();
+		expect(text(await call)).toBe("In the reply.");
+		expect(await tasks()).toEqual([]);
+	});
+
+	it("lets a connector's call finish and keeps its result: it is not made twice", async () => {
+		const conversationId = await seedConversation();
+		const { open, opened } = gate();
+		connector.call.mockImplementation(async () => {
+			await opened;
+			return { text: "created ticket 7", content: [] };
+		});
+		const { openai } = scripted([
+			{ calls: [{ name: "srv_do" }] },
+			{ content: "Ticket 7 is created." },
+		]);
+		const { delegate } = toolsFor(withConnector(openai));
+		const call = delegate.execute(
+			{ title: "Ticket", task: "Create the ticket, then report it" },
+			ctxFor(conversationId)
+		);
+		await until(async () => connector.call.mock.calls.length === 1);
+		await sendMessage(conversationId);
+		await settle();
+		expect(await tasks()).toEqual([]);
+		open();
+		expect(text(await call)).toContain("moved to the background");
+		await until(async () => (await onlyTask())?.state === "done");
+		expect(connector.call).toHaveBeenCalledTimes(1);
+		expect(JSON.stringify((await onlyTask())?.thread)).toContain("created ticket 7");
+	});
+
+	it("cuts off a read, which the task makes again", async () => {
+		const conversationId = await seedConversation();
+		const { openai } = scripted([
+			{ calls: [{ name: "web_search", args: { query: "sky" } }] },
+			{ calls: [{ name: "web_search", args: { query: "sky" } }] },
+			{ content: "Blue." },
+		]);
+		const deps = depsFor(openai);
+		let searches = 0;
+		deps.hostBuiltinTools[0].execute = async (_args, ctx) => {
+			searches += 1;
+			if (searches > 1) return { resultText: "blue" };
+			await new Promise((resolve) => ctx.abortSignal?.addEventListener("abort", resolve));
+			return { error: "aborted" };
+		};
+		const { delegate } = toolsFor(deps);
+		const call = delegate.execute(
+			{ title: "Sky", task: "Find the colour of the sky" },
+			ctxFor(conversationId)
+		);
+		await until(async () => searches === 1);
+		await sendMessage(conversationId);
+		expect(text(await call)).toContain("moved to the background");
+		await until(async () => (await onlyTask())?.state === "done");
+		const thread = (await onlyTask())?.thread ?? [];
+		expect(thread.map((m) => m.role)).toEqual(["user", "user", "assistant", "tool", "assistant"]);
+		expect(JSON.stringify(thread)).not.toContain("aborted");
+	});
+
+	it("moves a helper that carries on after an approval, with its brief", async () => {
+		const conversationId = await seedConversation();
+		const { open, opened } = gate();
+		connector.call.mockResolvedValue({ text: "done it", content: [] });
+		const { openai } = scripted([
+			{ calls: [{ name: "srv_do" }] },
+			async () => (await opened, { content: "never seen" }),
+			{ content: "All done." },
+		]);
+		const { delegate } = toolsFor(
+			withConnector(openai, {
+				toolApproval: { policy: "manual", approvedTools: new Set(), relay: true },
+			})
+		);
+		const { ctx } = withCard(ctxFor(conversationId));
+		const brief = "Do it, then report what happened";
+		expect(await delegate.execute({ title: "Do", task: brief }, ctx)).toEqual({
+			awaitingInput: true,
+		});
+		const run = await collections.subAgentRuns.findOne({ conversationId });
+		if (!run) throw new Error("no paused run");
+		await sendMessage(conversationId);
+
+		const resumed = await (delegate as NestedAgentBuiltinTool).resumeRun?.(
+			{ ...run, decision: { allow: true } },
+			ctx
+		);
+
+		expect(text(resumed)).toContain("moved to the background");
+		// What the user allowed ran, once, before it moved.
+		expect(connector.call).toHaveBeenCalledTimes(1);
+		const task = await onlyTask();
+		expect(task?.task).toBe(brief);
+		expect(JSON.stringify(task?.thread)).toContain("done it");
+		open();
+	});
+
+	it("does not stop to ask for an approval once it is to move", async () => {
+		const conversationId = await seedConversation();
+		await sendMessage(conversationId);
+		const read = gate();
+		connector.call.mockImplementation(
+			async () => (await read.opened, { text: "read", content: [] })
+		);
+		const { openai } = scripted([
+			{ calls: [{ name: "srv_read" }, { name: "srv_do" }] },
+			{ content: "Could not do it." },
+		]);
+		const deps = withConnector(openai, {
+			toolApproval: { policy: "manual", approvedTools: new Set(["srv:read"]), relay: true },
+		});
+		deps.mapping.srv_read = { fnName: "srv_read", server: "srv", tool: "read" } as never;
+		deps.mcpTools.push({
+			type: "function",
+			function: { name: "srv_read", description: "read", parameters: { type: "object" } },
+		});
+		// No room yet: it moves while the first call of the round runs.
+		flags.max = 0;
+		const { delegate } = toolsFor(deps);
+		const { ctx } = withCard(ctxFor(conversationId));
+		const call = delegate.execute({ title: "Do", task: "Read it, then do it" }, ctx);
+		await until(async () => connector.call.mock.calls.length === 1);
+		flags.max = 3;
+		ringLive({ userId: person.user._id });
+		await settle();
+		read.open();
+
+		expect(text(await call)).toContain("moved to the background");
+		expect(await collections.subAgentRuns.countDocuments({ conversationId })).toBe(0);
+		expect(connector.call).toHaveBeenCalledTimes(1);
+		expect(JSON.stringify((await onlyTask())?.thread)).toContain("Not run: you were moved");
 	});
 });
 

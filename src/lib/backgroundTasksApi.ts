@@ -85,25 +85,6 @@ export async function cancelChatTask(
 }
 
 /**
- * Ask a working sub-agent's call to carry on as a background task ("Continue in background"):
- * `ok`, `gone` (it has finished, or is not working here), `limit` (the user has the most tasks
- * running at once) or `failed`.
- */
-export async function moveSubAgentToBackground(
-	conversationId: string,
-	cardId: string
-): Promise<"ok" | "gone" | "limit" | "failed"> {
-	try {
-		await apiV3(`${subAgentPath(conversationId, cardId)}/background`, { method: "POST" });
-		return "ok";
-	} catch (err) {
-		if (err instanceof ApiV3Error && err.status === 404) return "gone";
-		if (err instanceof ApiV3Error && err.status === 409) return "limit";
-		return "failed";
-	}
-}
-
-/**
  * What a sub-agent did; null when nothing was kept for it. With `since` (the `updatedAt` already
  * held), "unchanged" when there is nothing newer.
  */

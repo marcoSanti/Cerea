@@ -164,6 +164,8 @@ named in `waitsFor` ends, whether or not the sender is still there (ADR 0172,
   only writing, goes to its end first; a parked one ends once it is resumed. The model is told with
   that message that it came while it was working. `/api/v3` publishes neither mark (`madeWay` on the
   reply, `sentWhileWorking` on the message).
+- **Helpers make way.** A helper that works in the reply moves to the background when a message waits,
+  so that the round ends ([background-tasks.md](background-tasks.md)). An app has nothing to do for it.
 - **Only for a message that can go** (`reserveForReply`). The reply goes on, and the message follows
   it, when the sender could not send now: no usable sign-in, a message limit reached, or for an app a
   live reply further up. Otherwise the message is reserved in the same step: it still reads

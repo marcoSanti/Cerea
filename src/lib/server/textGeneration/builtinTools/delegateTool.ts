@@ -3,6 +3,7 @@ import type { BuiltinTool, BuiltinToolContext, BuiltinToolResult } from "./types
 import {
 	APPROVAL_REFUSAL_PREFIX,
 	makeTruncator,
+	MOVED_AWAY,
 	runNestedAgent,
 	type NestedAgentBuiltinTool,
 	type NestedAgentDeps,
@@ -27,6 +28,7 @@ import {
 	type HandoffAnswer,
 	type LiveSubAgent,
 } from "#lib/server/backgroundTasks/liveSubAgents.ts";
+import { watchForMessage, type HeldBecause } from "#lib/server/backgroundTasks/moveForMessage.ts";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
 import type { PausedCard, SubAgentRun } from "#lib/types/SubAgentRun.ts";
 import { pauseSubAgent } from "./subAgentApprovals";
@@ -135,6 +137,11 @@ export function deriveTitle(task: string): string {
 	return singleLine(task.split("\n")[0] ?? task, 48) || "Sub-agent";
 }
 
+const HELD_NOTICE: Record<HeldBecause, string> = {
+	limit: "your message waits for this: you have the most background tasks running at once",
+	access: "your message waits for this: it cannot carry on in the background",
+};
+
 /**
  * Tracks one sub-agent's state and re-sends it whole on each change, as the
  * card's single source of truth (`MessageSubAgentUpdate`).
@@ -150,8 +157,11 @@ function createCardState(
 	const blocked = new Set<string>(restored?.blocked ?? []);
 	let activity: string | undefined = restored ? "carrying on" : "starting";
 	let status: SubAgentStatus = "running";
+	/** Stands in for the activity while a message of the user waits for this sub-agent. */
+	let notice: string | undefined;
 
 	const emit = () => {
+		const line = notice ?? activity;
 		const update: MessageSubAgentUpdate = {
 			type: MessageUpdateType.SubAgent,
 			uuid: ctx.uuid,
@@ -159,7 +169,7 @@ function createCardState(
 			model: base.model,
 			...(base.preset ? { preset: base.preset } : {}),
 			status,
-			...((status === "running" || status === "waiting") && activity ? { activity } : {}),
+			...((status === "running" || status === "waiting") && line ? { activity: line } : {}),
 			steps: steps.slice(-MAX_STEPS_SHOWN),
 		};
 		ctx.elicitationSink?.emit(update);
@@ -215,8 +225,16 @@ function createCardState(
 				blocked: [...blocked],
 			};
 		},
+		/** A message waits and this cannot move to the background for it, or no longer. */
+		held(because: HeldBecause | undefined) {
+			const next = because && HELD_NOTICE[because];
+			if (next === notice) return;
+			notice = next;
+			emit();
+		},
 		/** Paused on a call the person has to approve (ADR 0147). */
 		waiting() {
+			notice = undefined;
 			status = "waiting";
 			activity = "waiting for your approval";
 			emit();
@@ -230,6 +248,7 @@ function createCardState(
 		finish(next: SubAgentStatus) {
 			status = next;
 			activity = undefined;
+			notice = undefined;
 			// Calls still marked running when the run ended were cut short.
 			for (const [i, s] of steps.entries()) {
 				if (s.outcome === "running") steps[i] = { ...s, outcome: "error" };
@@ -247,7 +266,7 @@ interface SharedState {
 }
 
 interface RunParams {
-	/** Offered the `background` argument and the "Continue in background" move (ADR 0143). */
+	/** Offered the `background` argument, and may move there while it works (ADR 0143). */
 	background?: boolean;
 	label: string;
 	displayName: string;
@@ -377,28 +396,35 @@ async function runSubAgent(
 	if (resume) card.running();
 	else card.emit();
 
-	// The user may ask this call to carry on as a background task (`liveSubAgents.ts`): the loop
-	// then stops at once, and its thread so far becomes the task's. The loop runs on its own
-	// signal, which a Stop of the turn also ends, so a task never inherits a turn's stop.
-	const ownAbort = new AbortController();
-	const stopWithTurn = () => ownAbort.abort();
-	ctx.abortSignal?.addEventListener("abort", stopWithTurn, { once: true });
+	// A message the user sends, or an app, makes this call carry on as a background task
+	// (`moveForMessage.ts`, `liveSubAgents.ts`): the loop then stops as soon as it can without
+	// losing a call that may have acted, and its thread so far becomes the task's.
+	type Move = { because: "message" | "asked"; appSession?: string; release: () => void };
+	const moveAsked = new AbortController();
+	let move: Move | undefined;
+	let ended = false;
+	const startMove = (next: Move) => {
+		if (move || ended) return next.release();
+		move = next;
+		card.held(undefined);
+		moveAsked.abort();
+	};
+	spec.move = moveAsked.signal;
 	let thread: ChatCompletionMessageParam[] = [];
-	let asked: (() => void) | undefined;
-	const handoffAsked = new Promise<"handoff">((resolve) => {
-		asked = () => resolve("handoff");
-	});
 	let live: LiveSubAgent | undefined;
-	let movedBy: string | undefined;
-	if (!resume && params.background && ctx.userId && ctx.conversationId) {
-		const userId = ctx.userId;
+	let unwatch: (() => void) | undefined;
+	if (params.background && ctx.userId && ctx.conversationId) {
+		const { userId, conversationId, messageId } = ctx;
 		live = {
 			uuid: ctx.uuid,
 			userId: userId.toString(),
-			conversationId: ctx.conversationId.toString(),
+			conversationId: conversationId.toString(),
 			async handoff(appSession): Promise<HandoffAnswer> {
-				const { hasRoomForTask } = await import("#lib/server/backgroundTasks/handoff.ts");
-				if (!(await hasRoomForTask(userId))) {
+				// Already on its way, for a message: that is what was asked for.
+				if (move) return { ok: true };
+				const { reserveTaskRoom } = await import("#lib/server/backgroundTasks/handoff.ts");
+				const room = await reserveTaskRoom(userId, 1);
+				if (!room) {
 					const { TaskLimitError } = await import("#lib/server/backgroundTasks/store.ts");
 					const { maxRunningTasksPerUser } = await import("#lib/server/backgroundTasks/limits.ts");
 					return {
@@ -407,12 +433,21 @@ async function runSubAgent(
 						message: new TaskLimitError(maxRunningTasksPerUser()).message,
 					};
 				}
-				movedBy = appSession;
-				asked?.();
+				startMove({ because: "asked", ...(appSession ? { appSession } : {}), release: room[0] });
 				return { ok: true };
 			},
 		};
 		registerLiveSubAgent(live);
+		if (messageId) {
+			unwatch = watchForMessage({
+				conversationId,
+				messageId,
+				userId,
+				...(deps.appSession ? { appSession: deps.appSession } : {}),
+				move: (ask) => startMove({ because: "message", ...ask }),
+				held: (because) => card.held(because),
+			});
+		}
 	}
 	spec.onThread = (next) => {
 		thread = next;
@@ -425,31 +460,27 @@ async function runSubAgent(
 	// The turn's clocks stop while this works; the extra minutes are for its last answer.
 	const workDone = deps.subAgentTime?.working(SUBAGENT_TIMEOUT_MS + SUBAGENT_HOLD_GRACE_MS);
 	try {
-		const run = runNestedAgent(spec, { ...ctx, abortSignal: ownAbort.signal }, runDeps);
-		const first = await Promise.race([
-			run.then((result) => ({ result }) as const),
-			handoffAsked.then(() => "handoff" as const),
-		]);
-		if (first === "handoff") {
-			ownAbort.abort();
-			await run.catch(() => undefined);
+		outcome = await runNestedAgent(spec, ctx, runDeps);
+		if (outcome === MOVED_AWAY && move) {
 			const { moveToBackground } = await import("#lib/server/backgroundTasks/handoff.ts");
 			moved = true;
-			const appSession = deps.appSession ?? movedBy;
-			outcome = await moveToBackground({
-				ctx,
-				deps: appSession ? { ...deps, appSession } : deps,
-				models,
-				title: params.title,
-				task: params.task,
-				allowed: new Set(toolList()),
-				model: modelId,
-				...(params.preset ? { preset: params.preset } : {}),
-				thread,
-				movedFrom: ctx.uuid,
-			});
-		} else {
-			outcome = first.result;
+			const appSession = deps.appSession ?? move.appSession;
+			outcome = await moveToBackground(
+				{
+					ctx,
+					deps: appSession ? { ...deps, appSession } : deps,
+					models,
+					title: params.title,
+					// A run that carried on after an approval has its brief in its thread only.
+					task: params.task || briefOf(thread),
+					allowed: new Set(toolList()),
+					model: modelId,
+					...(params.preset ? { preset: params.preset } : {}),
+					thread,
+					movedFrom: ctx.uuid,
+				},
+				move.because
+			);
 		}
 	} catch (err) {
 		logger.warn({ err: String(err), label: params.label }, "[delegate] sub-agent crashed");
@@ -459,7 +490,9 @@ async function runSubAgent(
 	} finally {
 		workDone?.();
 		state.active -= 1;
-		ctx.abortSignal?.removeEventListener("abort", stopWithTurn);
+		ended = true;
+		move?.release();
+		unwatch?.();
 		if (live) unregisterLiveSubAgent(ctx.uuid, live);
 	}
 
@@ -497,6 +530,12 @@ async function runSubAgent(
 		return { error: `${outcome.error}${approvalNote(card.blocked)}` };
 	}
 	return outcome;
+}
+
+/** The brief a sub-agent was given: its thread's first message. */
+function briefOf(thread: ChatCompletionMessageParam[]): string {
+	const first = thread[0];
+	return first?.role === "user" && typeof first.content === "string" ? first.content : "";
 }
 
 function approvalNote(blocked: Set<string>): string {
@@ -651,6 +690,7 @@ export function createDelegateTools(params: DelegateToolsParams): NestedAgentBui
 			state,
 			params.models,
 			{
+				background: params.background,
 				label: run.tool,
 				displayName: research ? "Research agent" : "Sub-agent",
 				title: run.params.title,

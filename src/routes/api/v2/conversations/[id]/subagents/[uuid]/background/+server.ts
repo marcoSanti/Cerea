@@ -7,7 +7,7 @@ import { collections } from "#lib/server/database.ts";
 import { requestHandoff } from "#lib/server/backgroundTasks/liveSubAgents.ts";
 
 /**
- * "Continue in background" on a working sub-agent card (ADR 0143): the call stops waiting and its
+ * Move a working sub-agent to the background (ADR 0143), for pages open during an update: the call stops waiting and its
  * work so far becomes a background task. 404 when the call is not working (it finished, or is
  * not on this server), 409 past the per-user running limit.
  */

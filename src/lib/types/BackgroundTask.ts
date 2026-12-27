@@ -72,7 +72,7 @@ export interface BackgroundTask extends Timestamps {
 	finishedAt?: Date;
 	/** When the owner archived it: out of the list, restorable. A new run brings it back. */
 	archivedAt?: Date;
-	/** The uuid of the sub-agent's call it was moved from ("Continue in background"). */
+	/** The uuid of the sub-agent's call it was moved from (`moveToBackground`). */
 	movedFrom?: string;
 }
 

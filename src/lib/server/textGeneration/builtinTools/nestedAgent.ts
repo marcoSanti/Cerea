@@ -28,6 +28,7 @@ import { buildSubAgentPolicy, type SubAgentCallAsk } from "../agentLoop/subAgent
 
 export {
 	createSubAgentApprovalGuard,
+	MOVED_AWAY,
 	reviewContextForCall,
 	subAgentCallAsk,
 	type SubAgentCallAsk,
@@ -205,6 +206,12 @@ export interface NestedAgentSpec {
 	};
 	/** Carry on a paused run: its state, and what the person decided about the call it asked on. */
 	resume?: { paused: PausedNestedRun; allow: boolean };
+	/**
+	 * Aborts when the run is to stop and carry on elsewhere (a move to the background): it then
+	 * returns `MOVED_AWAY`. A model request and Cerea's own reads are cut off, as they can be made
+	 * again; a connector's call may have acted already, so its round finishes first and is kept.
+	 */
+	move?: AbortSignal;
 	/** Rounds, the engine's structural bound: repair rounds make no calls. */
 	maxIterations: number;
 	/**

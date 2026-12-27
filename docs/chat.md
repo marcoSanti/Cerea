@@ -87,7 +87,9 @@ it waits above the box and is sent even if you close the page meanwhile.
 
 - While the assistant works with tools, it reads your message at the next step: the reply stops
   there, your message follows it, and a new reply carries on with the work, taking your message into
-  account. A long step, such as a helper or a timer, has to end first.
+  account. Working [helpers](chat-tools.md#helpers) do not hold it up: they carry on in the
+  background, and their results come to the chat when they finish. Any other long step, such as a
+  timer, has to end first.
 - While the assistant is only writing, your message is sent when the reply ends.
 - The pencil takes a waiting message back into the box, to change it. The cross drops it.
 - Several waiting messages are sent together, as one. A chat holds at most 10.
