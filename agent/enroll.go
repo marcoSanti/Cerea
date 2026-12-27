@@ -376,7 +376,7 @@ func newEnrollFlagSet(opts *enrollOptions) (fs *flag.FlagSet, noDiscover *bool) 
 	return fs, noDiscover
 }
 
-func runEnroll(args []string) (err error) {
+func runEnroll(args []string) error {
 	opts := enrollOptions{}
 	fs, noDiscover := newEnrollFlagSet(&opts)
 	if err := fs.Parse(args); err != nil {
@@ -437,8 +437,8 @@ func runEnroll(args []string) (err error) {
 			}
 		}
 	}
-	opts.appPairing = !opts.connectorsOnly && os.Getenv(desktopAppEnv) == "" && inAppPairing(opts.creds) && fileExists(opts.creds)
-	if opts.appPairing {
+	if path, ok := appPairingPath(opts.creds); ok && !opts.connectorsOnly {
+		opts.creds, opts.appPairing = path, true
 		app, err := checkAppPairing(opts.creds, opts.issuer)
 		if err != nil {
 			return err
@@ -462,11 +462,6 @@ func runEnroll(args []string) (err error) {
 		if unlockInstance, err = stopAppGalopin(opts.creds, err, opts.yes); err != nil {
 			return err
 		}
-		defer func() {
-			if err != nil {
-				fmt.Fprintln(os.Stderr, "note: the Cerea app's galopin was stopped: press Start in the app if this Mac stays offline.")
-			}
-		}()
 	}
 	defer unlockInstance()
 	if applyRecordedDefaults(&opts, set) {
@@ -814,7 +809,11 @@ func enroll(ctx context.Context, opts *enrollOptions) error {
 		if opts.appMachineID, err = appMachineID(opts.creds, next); err != nil {
 			return err
 		}
-		if account, err = appAccount(ctx, opts.creds, doc); err != nil {
+		account, err = appAccount(ctx, opts.creds, doc)
+		if errors.Is(err, errAppSignInEnded) {
+			return fmt.Errorf("%w: renew it with 'galopin auth login --creds %q', then enroll again", err, opts.creds)
+		}
+		if err != nil {
 			return err
 		}
 	}
@@ -1056,7 +1055,7 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 	}
 	fmt.Fprintf(os.Stderr, "%s\n", billingStartupLine(creds))
 	if opts.appPairing {
-		fmt.Fprintf(os.Stderr, "next: open the Cerea app, which runs galopin (press Start there if this Mac stays offline), then confirm this computer in Cerea under Computers, or turn its coding agents on there if you had turned them off.\n")
+		fmt.Fprintf(os.Stderr, "next: open the Cerea app, which runs galopin (press Start or Try Again there if this Mac stays offline), then confirm this computer in Cerea under Computers, or turn its coding agents on there if you had turned them off.\n")
 	} else {
 		fmt.Fprintf(os.Stderr, "next: run 'galopin run', then confirm this machine in the chat's /code panel.\n")
 		fmt.Fprintf(os.Stderr, "      (for opencode on its own without the panel, 'galopin serve' runs just the local gateway proxy.)\n")

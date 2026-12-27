@@ -164,7 +164,7 @@ func TestEnrollAddsAgentsToTheAppsPairing(t *testing.T) {
 	if fileExists(def) {
 		t.Fatal("a second pairing was made")
 	}
-	for _, want := range []string{"Adding coding agents to the Cerea app's entry", "open the Cerea app, which runs galopin (press Start there"} {
+	for _, want := range []string{"Adding coding agents to the Cerea app's entry", "open the Cerea app, which runs galopin (press Start or Try Again there"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}
@@ -498,7 +498,7 @@ func TestServiceInstallRefusesTheAppsPairing(t *testing.T) {
 // Many sign-in servers give tokens that say nothing: the account is asked for.
 func TestEnrollAsksTheSignInServerForTheAccount(t *testing.T) {
 	for name, c := range map[string]struct {
-		app  string // the account the app's token belongs to, "" for one the server refuses
+		app  string // the account the app's token belongs to, "" when the server tells of none
 		want string
 	}{
 		"same account":    {app: "u1"},
@@ -518,7 +518,7 @@ func TestEnrollAsksTheSignInServerForTheAccount(t *testing.T) {
 					})
 				case "/userinfo":
 					sub := map[string]string{"Bearer opaque-new": "u1", "Bearer opaque-app": c.app}[r.Header.Get("Authorization")]
-					if sub == "" {
+					if sub == "" || c.app == "" {
 						w.WriteHeader(http.StatusUnauthorized)
 						return
 					}
@@ -542,8 +542,12 @@ func TestEnrollAsksTheSignInServerForTheAccount(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Fatalf("err = %v, want %q", err, c.want)
 			}
-			if c.app == "" && signIns != 0 {
-				t.Fatal("asked for a sign-in it could not use")
+			if c.app == "" {
+				// The app's token was renewed to find out, and nothing else.
+				if got, err := loadCredentials(app); signIns != 0 || err != nil || got.Mode != modeConnectors {
+					t.Fatalf("%d sign-ins, credentials %+v %v", signIns, got, err)
+				}
+				return
 			}
 			sameSnapshot(t, filepath.Dir(app), before)
 		})
@@ -594,7 +598,7 @@ func TestEnrollLooksAgainAfterTheSignIn(t *testing.T) {
 		meanwhile func(t *testing.T, dir string)
 		want      string
 	}{
-		"disconnected":    {func(t *testing.T, dir string) { _ = os.Rename(dir, dir+".unpaired-1") }, "cannot be added"},
+		"disconnected":    {func(t *testing.T, dir string) { _ = os.Rename(dir, dir+".unpaired-1") }, "disconnected in the Cerea app"},
 		"connected again": {func(t *testing.T, dir string) { writeFile(t, filepath.Join(dir, machineIDFileName), "other\n") }, "connected again"},
 		"changing": {func(t *testing.T, dir string) {
 			writeFileIn(t, filepath.Join(dir, "before-switch", "credentials.json"), "{}")
@@ -639,7 +643,64 @@ func TestTheAppsPairingByNameIsProtectedToo(t *testing.T) {
 	if err := runAuth([]string{"login", "--device", "--creds", app}); err == nil || !strings.Contains(err.Error(), "another account") {
 		t.Fatalf("auth login: %v", err)
 	}
+	t.Chdir(filepath.Dir(app))
+	if _, err := runEnrollSaying(t, appEnrollArgs(srv, "--creds", "credentials.json")); err == nil || !strings.Contains(err.Error(), "another account") {
+		t.Fatalf("enroll with a relative path: %v", err)
+	}
 	sameSnapshot(t, filepath.Dir(app), before)
+}
+
+// auth login renews an app sign-in that has ended, which is what it is for.
+func TestAuthLoginRenewsTheAppsEndedSignIn(t *testing.T) {
+	for name, c := range map[string]struct {
+		old, want string
+		yes       bool
+		asked     int
+	}{
+		"same account":           {old: subJWT("u1")},
+		"another account":        {old: subJWT("u2"), want: "another account"},
+		"not told, user says so": {old: "opaque", yes: true, asked: 1},
+		"not told, user says no": {old: "opaque", want: "has ended", asked: 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root, _ := appMac(t)
+			srv := enrollServer(t, subJWT("u1"))
+			inner := srv.Config.Handler
+			srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/token" && r.FormValue("grant_type") == "refresh_token" {
+					w.WriteHeader(http.StatusBadRequest)
+					_ = json.NewEncoder(w).Encode(map[string]string{"error": "invalid_grant"})
+					return
+				}
+				inner.ServeHTTP(w, r)
+			})
+			app := writePairing(t, filepath.Join(root, "galopin", "credentials.json"), modeConnectors, srv.URL, srv.URL, c.old)
+			creds, err := loadCredentials(app)
+			if err != nil {
+				t.Fatal(err)
+			}
+			creds.ObtainedAt = 1
+			if err := saveCredentials(app, creds); err != nil {
+				t.Fatal(err)
+			}
+			asked := 0
+			appConfirm = func(string) bool { asked++; return c.yes }
+			if c.old == "opaque" {
+				_, err := runEnrollSaying(t, appEnrollArgs(srv, srv.URL))
+				if err == nil || !strings.Contains(err.Error(), "auth login --creds "+strconv.Quote(app)) {
+					t.Fatalf("enroll: %v", err)
+				}
+			}
+			err = runAuth([]string{"login", "--device", "--creds", app})
+			if (c.want == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), c.want)) || asked != c.asked {
+				t.Fatalf("auth login: %v, asked %d", err, asked)
+			}
+			got, err := loadCredentials(app)
+			if err != nil || (got.RefreshToken == "new-rt") != (c.want == "") {
+				t.Fatalf("credentials: %+v %v", got, err)
+			}
+		})
+	}
 }
 
 func TestRunAndServeLeaveTheAppsPairingToTheApp(t *testing.T) {

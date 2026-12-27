@@ -129,7 +129,7 @@ func runStatus(args []string) error {
 	default:
 		fmt.Fprintf(env.out, "Enrolled:  yes (%s)\n", credsPath)
 	}
-	if inAppPairing(credsPath) {
+	if _, ok := appPairingPath(credsPath); ok {
 		if env.runHere() {
 			env.say("Run mode: the Cerea app runs it")
 			env.say("Stop it:  in the app, under This Mac")

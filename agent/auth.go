@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -169,12 +170,22 @@ func authLogin(ctx context.Context, opts *authCommandOptions) error {
 	if useDevice {
 		fmt.Fprintln(os.Stderr, deviceFlowAnnouncement(doc))
 	}
-	app, account := inAppPairing(credsPath), ""
+	appPath, app := appPairingPath(credsPath)
+	account, machineID := "", ""
 	if app {
+		credsPath = appPath
 		if err := appMidChange(credsPath); err != nil {
 			return err
 		}
-		if account, err = appAccount(ctx, credsPath, doc); err != nil {
+		if machineID, err = readMachineID(credsPath); err != nil {
+			return err
+		}
+		account, err = appAccount(ctx, credsPath, doc)
+		if errors.Is(err, errAppSignInEnded) {
+			if !appConfirm("The Cerea app's sign-in on this Mac has ended. Will you sign in with the same account the app uses? Its shared folders go with it. [y/N] ") {
+				return fmt.Errorf("%w: sign in again with the app's account", err)
+			}
+		} else if err != nil {
 			return err
 		}
 	}
@@ -182,11 +193,8 @@ func authLogin(ctx context.Context, opts *authCommandOptions) error {
 	if err != nil {
 		return err
 	}
-	if app {
+	if account != "" {
 		if err := checkSameAccount(ctx, doc, account, tokens); err != nil {
-			return err
-		}
-		if err := appMidChange(credsPath); err != nil {
 			return err
 		}
 	}
@@ -218,6 +226,15 @@ func authLogin(ctx context.Context, opts *authCommandOptions) error {
 		return fmt.Errorf("locking the credentials for writing: %w", err)
 	}
 	defer unlock()
+	if app {
+		if err := appMidChange(credsPath); err != nil {
+			return err
+		}
+		id, err := readMachineID(credsPath)
+		if err != nil || id != machineID {
+			return errors.New("this Mac was disconnected or connected again in the Cerea app meanwhile, so nothing was changed")
+		}
+	}
 	latest, err := lenientLoadCredentials(credsPath)
 	if err != nil {
 		return err

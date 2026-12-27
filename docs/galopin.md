@@ -219,8 +219,8 @@ in Cerea. For a separate entry, pass `--creds` with another file.
 Sign in with the account the app uses; another account is refused, because the
 app's shared folders belong to that entry. If the app is running galopin,
 `enroll` asks to stop it while you sign in (with `--yes` it does not ask).
-Afterwards, open the app, which runs galopin (press **Start** if the Mac stays
-offline), and confirm the computer under **Computers**. If the app has more than
+Afterwards, open the app, which runs galopin (press **Start** or **Try
+Again** if the Mac stays offline), and confirm the computer under **Computers**. If the app has more than
 one account or server for the same Cerea, `enroll` lists their files: pass the
 one you want with `--creds`.
 
