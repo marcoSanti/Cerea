@@ -1,7 +1,7 @@
 # The sidebar, and signing out at both ends
 
-**One sidebar, one list.** From the top: the logo and product name, **New chat**, the rows **All
-chats**, **Tools** and **Resources**, the branches **Projects** and **Computers**, then one list of
+**One sidebar, one list.** From the top: one line with the logo (a link home; the product
+name is its label, not drawn) and **New chat**, then the rows **All chats**, **Tools** and **Resources**, the branches **Projects** and **Computers**, then one list of
 chats and agent sessions by date, then the user's foot. There is no switch between chats and agents. `components/nav/` holds the pieces:
 `NewMenu`, `ProjectsBranch`, `ComputersBranch`, `SidebarList`, `SessionMark`, `TreeBranch`,
 `TreeLeaf`, `RowMenu` and `NavFooter`.
