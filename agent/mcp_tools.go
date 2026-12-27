@@ -26,7 +26,7 @@ var mcpTools = []mcpserve.Tool{
 		Name: "session_read",
 		Description: "Read another session's recent text (by id from session_list): its last user and assistant messages, oldest first, with role and time; no tool output or reasoning. " +
 			"A session you spawned is readable with no card; any other asks the person unless this machine's rules allow it. Not for yourself. You do not need it to collect a spawned session's result: that is reported to you.",
-		Schema: json.RawMessage(`{"type":"object","properties":{"target":{"type":"string","description":"The session id to read, from session_list; <computerId>:<sessionId> for a session on another computer (always asks the person)."},` +
+		Schema: json.RawMessage(`{"type":"object","properties":{"target":{"type":"string","description":"The session id to read, from session_list; <computerId>:<sessionId> for a session on another computer (the person's permissions decide whether they are asked)."},` +
 			`"last":{"type":"number","description":"How many recent messages: 1 to 50 (0 for the default, 10)."}},"required":["target"]}`),
 	},
 	{
@@ -40,7 +40,7 @@ var mcpTools = []mcpserve.Tool{
 			`"mode":{"type":"string","description":"The new session's mode: \"plan\", \"build\", or \"inherit\" for your own."},` +
 			`"profile":{"type":"string","description":"A delegate profile name from session_profiles; \"\" for the machine's default profile (or your own model when it has none)."},` +
 			`"report":{"type":"boolean","description":"Default true: its result is delivered to you. false for fire-and-forget."},` +
-			`"computer":{"type":"string","description":"A computerId from session_list (computers:true) to start the session on the person's OTHER computer, in workspaceId; omit for this one. It always asks the person, starts on Ask, does not report back and uses that computer's own default model."},` +
+			`"computer":{"type":"string","description":"A computerId from session_list (computers:true) to start the session on the person's OTHER computer, in workspaceId; omit for this one. The person's permissions decide whether they are asked; it starts on Ask, does not report back and uses that computer's own default model."},` +
 			`"workspaceId":{"type":"string","description":"With computer: the workspace id on that computer (from session_list, computers:true)."}},"required":["title","prompt"]}`),
 	},
 	{
@@ -63,7 +63,7 @@ var mcpTools = []mcpserve.Tool{
 		Description: "Send a message to ANOTHER session (by id from session_list); it arrives as a prompt marked as coming from you, folded into its running turn if it is busy. " +
 			"The answer comes back by itself, as a message to you, when the target's turn ends: do not poll or ask it to send the answer (not from a session on another computer). " +
 			"Between you and a session you spawned (either way) it needs no card; any other session asks the person unless this machine's rules allow it. Not for your own subagents or yourself. Limits apply (hops, rate).",
-		Schema: json.RawMessage(`{"type":"object","properties":{"target":{"type":"string","description":"The target session id, from session_list; <computerId>:<sessionId> for a session on another computer (always asks the person; the text arrives marked as a peer's)."},` +
+		Schema: json.RawMessage(`{"type":"object","properties":{"target":{"type":"string","description":"The target session id, from session_list; <computerId>:<sessionId> for a session on another computer (the person's permissions decide whether they are asked; the text arrives marked as a peer's)."},` +
 			`"text":{"type":"string","description":"The message."}},"required":["target","text"]}`),
 	},
 	{

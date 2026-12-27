@@ -61,8 +61,8 @@ interface Deps {
 		push: (note?: string) => void
 	) => Promise<void>;
 	/**
-	 * Relayed coordination (ADR 0121): a relay ask is held, recorded as a ticket from Cerea's own
-	 * reads and only then released and pushed, and it is never given to the reviewer. Absent in
+	 * Relayed coordination (ADR 0121): a relay ask is held and recorded as a ticket from Cerea's own
+	 * reads, then answered by what the user's permissions allow, or released and pushed. Absent in
 	 * specs of the push triggers alone: a relay ask then goes out as an ordinary one.
 	 */
 	relay?: (
@@ -435,8 +435,8 @@ export function observeMachineEvent(
 				});
 			};
 			// A relay ask (ADR 0121) is Cerea's to record before anything else sees it: held, written
-			// as a ticket from Cerea's own reads, then released and pushed with its own words. The
-			// reviewer, an LLM, never decides it: its content is peer-influenced text.
+			// as a ticket from Cerea's own reads, then answered or released and pushed with its own
+			// words. The reviewer sees one only through that record (`code/relay/cards.ts`).
 			if (
 				event.kind === "permission.asked" &&
 				event.request.metadata !== undefined &&

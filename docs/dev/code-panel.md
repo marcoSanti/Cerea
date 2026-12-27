@@ -320,12 +320,17 @@ through Cerea. The wire contract is `agent/PROTOCOL.md` section 11; this is the 
   `decide.CoordinationFor(..., relayed)`. Cerea: `src/lib/server/code/machineCoord.ts` (the call handler, the
   order of checks is the ADR's section 3), `code/relay/` (`tickets.ts`, `limits.ts`, `facts.ts`, `cards.ts`,
   `views.ts`, `hash.ts`, `switch.ts`, `boot.ts`), the reply route, `ToolApprovalCard.svelte`.
-- **The ticket is the enforcement.** Cerea, not the asking galopin, proves the owner approved: the ticket is
-  written when the relay `permission.asked` arrives (`push/watch.ts` holds the ask, `relay/cards.ts` records
-  it), minted **only** in the HTTP `permission.reply` route (`approveTicket`, before forwarding; revoked when
-  forwarding fails) and consumed once by the call (`consumeTicket`, an atomic delete). Never mint in
-  `MachineLink.permissionReply`: the reviewer's and the rules' replies use it. A test that fails without each
-  guard is in `machineCoord.spec.ts` and `relayTickets.spec.ts`.
+- **The ticket is the enforcement.** Cerea, not the asking galopin, decides that a call may happen: the ticket
+  is written when the relay `permission.asked` arrives (`push/watch.ts` holds the ask, `relay/cards.ts` records
+  it) and consumed once by the call (`consumeTicket`, an atomic delete). It is minted by the HTTP
+  `permission.reply` route (`approveTicket`) or, with no card, by `settleTicket` for a rule or the reviewer;
+  either way before forwarding, and revoked or returned when forwarding fails. Never mint in
+  `MachineLink.permissionReply`: every reply goes through it. A test that fails without each guard is in
+  `machineCoord.spec.ts`, `relayTickets.spec.ts` and `relayRules.spec.ts`.
+- **Who answers** is `relay/policy.ts`, from Cerea's own `codeAudit` rows and the user's `perClass.agents`
+  row, never the computer's report: a step with no record that the user chose it is a card. A scheduled run
+  writes that record only for a step a person saved (`Schedule.permissionWrittenBy`). The reviewer is shown the call
+  from the ticket's record (`review/frame.ts`, `RelayFields`), and both computers need `relayedByRule`.
 - **The card is Cerea's record.** `withReviewNote` (the one place every card, inbox row and re-sent ask passes
   through) replaces a relay ask's title and metadata with `relayRequest`'s; a relay ask with no record draws as
   "cannot be approved from here". Do not render a relay ask from request metadata anywhere new.
@@ -366,8 +371,8 @@ Owner decision (galopin's trust model): "Allow is allow, full stop". `decide.Dec
 that is not Auto; every lift to a card after that point (credential stores, a secret leaving the machine, git
 internals and CI configuration, loop alerts, the secrets class) now applies only to Ask and Auto, and Plan refuses as
 before. In `permissions.go` `decideAsk` answers galopin's own `gp_` asks `once` on Allow too, except a relayed call to
-another computer (`metadata.relay`): Cerea mints the ticket that proves a person approved it only from the reply to its
-card (ADR 0121), so an automatic answer would only make the call fail. The question tool (`OwnAskUser`) is untouched. A
+another computer (`metadata.relay`): Cerea holds the ticket such a call needs (ADR 0121) and answers it from the
+user's settings, so a local automatic answer would only make the call fail. The question tool (`OwnAskUser`) is untouched. A
 schedule's Allow runs as Auto (Cerea maps it), so unattended runs keep their cards. The text below describes what Ask
 and Auto still do.
 

@@ -1523,6 +1523,10 @@ export class Database {
 		codeAudit
 			.createIndex({ userId: 1, at: -1 })
 			.catch((e) => logger.error(e, "Error creating index for codeAudit by userId"));
+		// The newest step the user put one session on (`code/relay/policy.ts`).
+		codeAudit
+			.createIndex({ userId: 1, deviceId: 1, sessionId: 1, at: -1 })
+			.catch((e) => logger.error(e, "Error creating index for codeAudit by session"));
 
 		// Relayed coordination (ADR 0121). One ticket per galopin card; the TTL is the expiry
 		// (the code also checks `expiresAt`: Mongo's TTL monitor runs once a minute).

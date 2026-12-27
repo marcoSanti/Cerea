@@ -61,12 +61,34 @@ func (mc *machine) rootState(rh backend.RuleHost, sessionID string) decide.State
 	return st
 }
 
+// relayedByRule says whether Cerea's rule may answer the card of a relayed call
+// (ADR 0121): this computer's own state has to agree that the calling root runs
+// it, on Allow or on Auto with its agents class running.
+func (mc *machine) relayedByRule(sessionID string, req backend.PermissionRequest) bool {
+	if relayed, _ := req.Metadata["relay"].(bool); !relayed || !strings.HasPrefix(req.ID, "gp_") {
+		return false
+	}
+	rh, ok := mc.ruleHost()
+	if !ok || !mc.pol.RelayedCoordinationAllowed() || mc.decidePolicy(rh).Deny[decide.ClassAgents] {
+		return false
+	}
+	st := mc.rootState(rh, sessionID)
+	if st.Mode == permrules.Deny {
+		return false
+	}
+	if st.Auto {
+		return st.AutoRun[decide.ClassAgents]
+	}
+	return st.Mode == permrules.Allow
+}
+
 // decideAsk is the one decision for an ask the backend raised (ADR 0097).
 // galopin's own gp_ asks were already decided before they were raised, so
 // they are a card unless the root is on Plan, or on Allow, which never asks. The
 // one exception is a relayed call to another computer (metadata.relay): Cerea
-// mints the ticket that proves a person approved it only from a reply to its card
-// (ADR 0121), so an automatic answer would only make the call fail.
+// holds the ticket the call needs and answers the card itself where the user's
+// permissions allow it (ADR 0121), so an answer from here would only make the
+// call fail.
 func (mc *machine) decideAsk(rh backend.RuleHost, dir string, req backend.PermissionRequest) decide.Result {
 	st := mc.rootState(rh, req.SessionID)
 	if strings.HasPrefix(req.ID, "gp_") {

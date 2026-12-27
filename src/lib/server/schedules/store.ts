@@ -7,6 +7,7 @@
  * executor for its kind (`executors.ts`) and stores what comes back.
  */
 
+import { isDeepStrictEqual } from "node:util";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
 import { claimScheduleSlot, releaseScheduleSlot } from "./slots";
@@ -188,6 +189,7 @@ export async function createSchedule(
 		...(options.createdBy ? { createdBy: options.createdBy } : {}),
 		// Never from the body. A caller that does not say leaves it unstamped, which reads as "not known".
 		...(options.promptWrittenBy ? { promptWrittenBy: options.promptWrittenBy } : {}),
+		...(options.promptWrittenBy ? { permissionWrittenBy: options.promptWrittenBy } : {}),
 	};
 	// The slot is taken atomically, after validation so a refusal costs nothing, and given back if
 	// the row does not land. A cap lowered below the count leaves rows alone and refuses new ones.
@@ -290,6 +292,12 @@ async function updateOnce(
 			existing.target
 		);
 		set.consecutiveFailures = 0;
+		// Who chose the step a run sets (`code/relay/policy.ts` counts only the user's): the user
+		// saving the target chose it; anyone else who changes anything in the target takes it over.
+		if (options.promptWrittenBy === "person" || !isDeepStrictEqual(set.target, existing.target)) {
+			if (options.promptWrittenBy) set.permissionWrittenBy = options.promptWrittenBy;
+			else unset.permissionWrittenBy = "";
+		}
 	}
 
 	const enabled = patch.enabled ?? existing.enabled;

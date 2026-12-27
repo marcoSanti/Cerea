@@ -3,8 +3,8 @@ import type { OwnerKey } from "#lib/types/OwnerKey.ts";
 
 /**
  * Relayed coordination (ADR 0121): the records Cerea keeps so that an agent on one of a user's
- * computers can read, message and start sessions on another, always after the owner approved
- * that exact call. Tickets, counters and the hop ledger live in Mongo, not in process memory, so
+ * computers can read, message and start sessions on another, each call bound to a one-shot
+ * ticket: the owner's own answer, or what their permissions allow. Tickets, counters and the hop ledger live in Mongo, not in process memory, so
  * they survive a restart and hold across replicas later.
  */
 
@@ -66,6 +66,10 @@ export interface CodeRelayTicket {
 	callerSessionId: string;
 	facts: RelayCardFacts;
 	state: RelayTicketState;
+	/** Cerea is settling it without a card: it does not count as one that waits for the user. */
+	settling?: true;
+	/** Approved without a card, by the user's permissions or their reviewer; absent for their click. */
+	settledBy?: "rule" | "reviewer";
 	askedAt: Date;
 	approvedAt?: Date;
 	approvedBy?: OwnerKey;
@@ -85,10 +89,10 @@ export interface CodeRelayLedgerRow {
 	at: Date;
 }
 
-/** One counted event: a relayed call, a list, or a card asked. Short-lived. */
+/** One counted event: a relayed call, a list, a card asked, or an ask Cerea set out to settle. */
 export interface CodeRelayEvent {
 	_id: ObjectId;
-	kind: "call" | "list" | "ask";
+	kind: "call" | "list" | "ask" | "settle";
 	/** For a call: send, read or spawn. */
 	op?: string;
 	userId: OwnerKey;

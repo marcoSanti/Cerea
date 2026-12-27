@@ -11,10 +11,12 @@ import { ownerFilterValue, writeOwnerKey } from "#lib/server/identity/personKey.
  *
  * - **Written at ask time** (`recordTicket`), as `asked`, with the facts the card shows and the
  *   hash of what the call will carry.
- * - **Minted only in the HTTP `permission.reply` route**, before the reply is forwarded
- *   (`approveTicket`): `asked` to `approved` atomically, for a signed-in owner answering `once`.
- *   Never in `MachineLink.permissionReply`, so the reviewer's and the rules' replies cannot mint.
- *   Deleted if forwarding fails (`revokeTicket`), on a reject (`rejectTicket`), on expiry.
+ * - **Minted by Cerea, before the reply is forwarded**, `asked` to `approved` atomically. Two ways:
+ *   the HTTP `permission.reply` route, for a signed-in owner answering `once` (`approveTicket`); and
+ *   `relay/cards.ts`, when the session's step and the user's agents row, or their reviewer, allow the
+ *   call without a card (`settleTicket`). Never in `MachineLink.permissionReply`, so no other reply
+ *   can mint. A user's ticket is deleted if forwarding fails (`revokeTicket`); a settled one goes
+ *   back to `asked`, to be a card (`returnTicket`). A reject (`rejectTicket`) and expiry delete.
  * - **Consumed once** by the `coord.send|read|spawn` call (`consumeTicket`): an atomic delete, so
  *   two calls racing for one ticket cannot both have it.
  *
@@ -37,7 +39,12 @@ export interface NewTicket {
 }
 
 /** Write the ticket of a card just asked. A second ask with the same id changes nothing. */
-export async function recordTicket(t: NewTicket, now = Date.now()): Promise<CodeRelayTicket> {
+export async function recordTicket(
+	t: NewTicket,
+	now = Date.now(),
+	/** Cerea is about to try to settle it without a card: it is not one that waits for the user. */
+	settling = false
+): Promise<CodeRelayTicket> {
 	const doc: CodeRelayTicket = {
 		_id: new ObjectId(),
 		deviceId: t.deviceId,
@@ -47,6 +54,7 @@ export async function recordTicket(t: NewTicket, now = Date.now()): Promise<Code
 		callerSessionId: t.callerSessionId,
 		facts: t.facts,
 		state: "asked",
+		...(settling ? { settling: true as const } : {}),
 		askedAt: new Date(now),
 		expiresAt: new Date(now + ASKED_TTL_MS),
 	};
@@ -64,9 +72,11 @@ export function findTicket(deviceId: string, requestId: string): Promise<CodeRel
 
 async function auditApproval(
 	ticket: CodeRelayTicket,
-	outcome: "approved" | "rejected" | "expired",
+	outcome: "approved" | "rejected" | "expired" | "undelivered",
 	/** Set when an app answered. */
-	appSignInId?: string
+	appSignInId?: string,
+	/** Who approved or rejected; absent for an expiry. */
+	approver?: "user" | "rule" | "reviewer"
 ): Promise<void> {
 	await recordCodeAuditRow(ticket.userId, {
 		action: "coord.approval",
@@ -77,12 +87,13 @@ async function auditApproval(
 		origin: "agent",
 		outcome,
 		appSignInId,
+		approver,
 	});
 }
 
 /**
- * Mint: move the owner's own `asked` ticket to `approved`, atomically. Returns the ticket, or null
- * when there is none to move (no record, another owner's, already answered, expired): in which
+ * Mint for the user: move their own `asked` ticket to `approved`, atomically. Returns the ticket, or
+ * null when there is none to move (no record, another owner's, already answered, expired): in which
  * case nothing was minted. Called by the HTTP reply route alone.
  */
 export async function approveTicket(
@@ -113,11 +124,72 @@ export async function approveTicket(
 				approvedBy: await writeOwnerKey(userId),
 				expiresAt: new Date(now + APPROVED_TTL_MS),
 			},
+			$unset: { settling: "" },
 		},
 		{ returnDocument: "after", includeResultMetadata: false }
 	);
-	if (ticket) await auditApproval(ticket, "approved", appSignInId);
+	if (ticket) await auditApproval(ticket, "approved", appSignInId, "user");
 	return ticket;
+}
+
+/**
+ * Mint for the rule or the reviewer, atomically, bound like the user's to the computer, the card id,
+ * the calling session, the hash and the owner. Null when the ticket is no longer Cerea's to settle (it
+ * became the user's card, they answered first, the switch went off, it expired): nothing was minted.
+ */
+export async function settleTicket(
+	userId: ObjectId,
+	ticket: Pick<CodeRelayTicket, "deviceId" | "requestId" | "callerSessionId" | "hash">,
+	by: "rule" | "reviewer",
+	now = Date.now()
+): Promise<CodeRelayTicket | null> {
+	const minted = await collections.codeRelayTickets.findOneAndUpdate(
+		{
+			deviceId: ticket.deviceId,
+			requestId: ticket.requestId,
+			userId: await ownerFilterValue(userId),
+			callerSessionId: ticket.callerSessionId,
+			hash: ticket.hash,
+			state: "asked",
+			settling: true,
+			expiresAt: { $gt: new Date(now) },
+		},
+		{
+			$set: {
+				state: "approved",
+				settledBy: by,
+				approvedAt: new Date(now),
+				approvedBy: await writeOwnerKey(userId),
+				expiresAt: new Date(now + APPROVED_TTL_MS),
+			},
+		},
+		{ returnDocument: "after", includeResultMetadata: false }
+	);
+	if (minted) await auditApproval(minted, "approved", undefined, by);
+	return minted;
+}
+
+/**
+ * A settled ticket whose reply could not be forwarded waits for the user again, as a card. False
+ * when it is no longer there: the call already used it, or the user's switch removed it.
+ */
+export async function returnTicket(
+	userId: ObjectId,
+	deviceId: string,
+	requestId: string,
+	by: "rule" | "reviewer",
+	now = Date.now()
+): Promise<boolean> {
+	const ticket = await collections.codeRelayTickets.findOneAndUpdate(
+		{ deviceId, requestId, userId: await ownerFilterValue(userId), state: "approved" },
+		{
+			$set: { state: "asked", expiresAt: new Date(now + ASKED_TTL_MS) },
+			$unset: { approvedAt: "", approvedBy: "", settledBy: "" },
+		},
+		{ returnDocument: "after", includeResultMetadata: false }
+	);
+	if (ticket) await auditApproval(ticket, "undelivered", undefined, by);
+	return !!ticket;
 }
 
 /**
@@ -171,7 +243,7 @@ export async function rejectTicket(
 		{ deviceId, requestId, userId: await ownerFilterValue(userId) },
 		{ includeResultMetadata: false }
 	);
-	if (ticket) await auditApproval(ticket, "rejected", appSignInId);
+	if (ticket) await auditApproval(ticket, "rejected", appSignInId, "user");
 }
 
 /**

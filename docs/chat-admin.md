@@ -314,7 +314,9 @@ policy and which actions run, in **Resources**, under **For your agents** ([Perm
 Reviews are made with the computer owner's background access and billed to them, so a user without it
 gets cards. They need a gateway. The provider sees command text and file paths from users' computers,
 a secret typed into a command included. The reviewer never judges edits to CI configuration or `.git`,
-repeated actions, calls to a user's other computers or anything naming the agent's own configuration.
+repeated actions or anything naming the agent's own configuration. A call to a user's other computer goes
+to it when the calling session is on Auto and the user's agents row is **Reviewer**: it then reads the
+whole message or prompt being sent.
 Whether it judges what touches credential stores, `.env` files or a secret leaving a computer is each
 user's choice ([Permissions](agent-permissions.md#auto)). The **Review log** (90 days) is here for
 everyone and under **Settings → Review log** for each user.

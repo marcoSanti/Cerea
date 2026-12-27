@@ -338,7 +338,9 @@ test.describe("the permission selector", () => {
 		await expect(page.getByTestId("permission-mode-note")).toHaveCount(0);
 		await page.getByTestId("permission-details").click();
 		await expect(page.getByTestId("permission-step")).toContainText("hands off");
-		await expect(page.getByTestId("permission-step")).toContainText("Nothing is ever asked");
+		await expect(page.getByTestId("permission-step")).toContainText(
+			"Everything runs without asking"
+		);
 	});
 
 	test("a subagent's view shows its root's word, disabled, (its title says it follows the main session)", async ({

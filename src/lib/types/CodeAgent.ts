@@ -647,6 +647,8 @@ export interface CodeAuditEntry {
 	/** The hop the call carried, and the id that joins the caller's, Cerea's and the target's lines. */
 	hop?: number;
 	relayId?: string;
+	/** Who answered a relayed call's approval (`coord.approval`): never the computer. */
+	approver?: "user" | "rule" | "reviewer";
 	ip?: string;
 	userAgent?: string;
 	at: Date;
