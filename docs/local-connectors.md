@@ -63,7 +63,7 @@ connectors leave your chats, and it must be enrolled again to come back. On a co
 coding agents, removing it ends those agents too. The question before it says what stops working, and
 says so when the computer is the Cerea desktop app's: that one shows as offline when the app is not running,
 and is connected again in the app. A cloud environment has no button here: delete it in
-**Computers** in the sidebar, which removes its container as well.
+**Computers** in the sidebar or on the Computers page, which removes its container as well.
 
 Cerea also asks where you sign in to end that computer's sign-in, also when the computer is off. Whether
 and when that ends it depends on that provider (one without a revocation endpoint is not asked), so if the
@@ -71,7 +71,7 @@ computer is lost, end the sign-in there too. For a [browser extension](browser-e
 while the extension is connected.
 
 Enrolling a computer again adds a new entry, so two can carry the same name. Each card says when it
-was added.
+was added. Adding coding agents to a connectors-only computer keeps its entry.
 
 ## `mcp.json`
 

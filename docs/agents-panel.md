@@ -48,7 +48,7 @@ A label next to a computer's name says how galopin runs there: **service**, **te
 **container**, **Desktop app**, or **retired app** (install the desktop app instead). A computer
 with an older galopin offers **Upgrade**, here and on the Computers page; see [Installing and running galopin](galopin.md).
 
-You can also create a computer in the cloud from the sidebar where your deployment offers it; see
+You can also create a computer in the cloud, here or on the Computers page, where your deployment offers it; see
 [Cloud environments](cloud-environments.md).
 
 ![A workspace screen: the workspace folder, a New session button, its sessions, and Terminal and Files at the top right.](assets/screenshots/agents-workspace-screen.webp)
@@ -63,6 +63,8 @@ environment** (where your deployment offers it) and **New session**, then:
   each workspace with a **+** for a new session and its three latest sessions; **All sessions** opens
   the workspace. A computer used only for [connectors](local-connectors.md) has one line.
 - Offline computers come last, dimmed.
+
+![The Computers page: the sessions waiting for you, then each computer with its workspaces and latest sessions.](assets/screenshots/computers-page.webp){ loading=lazy }
 
 Start a session from a workspace, or with **New session**. The dialog asks for a **Mode** (the
 permission step, preset from your defaults), a model and an optional title. Set your defaults under
@@ -128,6 +130,8 @@ the chat (over it on a phone): its transcript, what it asks, **Stop**, and a mes
 agent. The chat stays where it was; **Close panel** on the card closes it again. Files, changes and the terminal are on the session's own page, with
 **Open session**. An approval or question is answered on the newest card of the session, or in the side
 panel while it is open.
+
+![A session open beside the chat that started it, waiting for an approval.](assets/screenshots/chat-follow-session.webp){ loading=lazy }
 
 ## Needs you and notifications
 
@@ -404,8 +408,8 @@ You can still open and steer them; writing in one does not change that.
 
 Deleting a chat from an older app keeps its sessions.
 
-After **Remove computer** the computer is refused; to pair it again, run `enroll` again, which makes
-a new computer. Cerea also asks where you sign in to end that computer's sign-in, also when it is off.
+After **Remove computer** the computer is refused; to pair it again, run `enroll` again, or, for the
+Cerea desktop app, connect it again in the app. Either makes a new computer. Cerea also asks where you sign in to end that computer's sign-in, also when it is off.
 Whether and when that ends it depends on that provider (one without a revocation endpoint is not asked),
 so if the computer is lost, end the sign-in there too. Where you may use local connectors, **Stop using for agents**
 instead keeps it for its [connectors](local-connectors.md#stop-using-a-computer-for-agents) only, and

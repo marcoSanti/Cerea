@@ -22,10 +22,12 @@ import {
 	MOCK_OPENAI_BASE_URL,
 	SESSION_COOKIE_NAME,
 	seedSettings,
+	waitForHydration,
 	sessionIdFromSecret,
 	type TestSession,
 } from "../../tests/fixtures.ts";
 import { stopTree } from "../../tests/e2eProc.ts";
+import type { UsageReport } from "../../src/lib/types/UsageReport.ts";
 import { BROWSER_EXTENSION_ID } from "../../src/lib/types/browserExtension.ts";
 import { launchBrowser } from "../../extension/test/e2e/harness.mjs";
 import { seedUser } from "../../tests/machineHarness.ts";
@@ -47,8 +49,10 @@ import {
 	connectFake,
 	confirmPairing,
 	shopModel,
+	sessionRow,
 	text,
 	MIN,
+	afternoonZone,
 	openShop,
 	openWaiting,
 	phonePage,
@@ -62,7 +66,7 @@ const DESKTOP = { width: 1280, height: 800 };
 test.use({
 	viewport: DESKTOP,
 	deviceScaleFactor: 1.25,
-	timezoneId: "Europe/Rome",
+	timezoneId: afternoonZone(),
 	locale: "en-GB",
 });
 // eslint-disable-next-line no-empty-pattern
@@ -201,62 +205,69 @@ test("chat web search", async ({ page, db, session }) => {
 	await shoot(page, "chat-web-search");
 });
 
-test("schedules", async ({ page, db, session }) => {
-	const userId = await signInAda(db, session, TITLES);
-	const fake = await connectFake("ada-workstation", "ada-sub", emptyModel());
-	try {
-		await confirmPairing(page, "ada-workstation");
-		const device = await db.collection("codeDevices").findOne({ userId });
-		// Tomorrow at h:00 in Rome (UTC+1 in winter).
-		const next = (days: number, h: number) => {
-			const now = new Date();
-			return new Date(
-				Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + days, h - 1)
-			);
-		};
-		const common = {
-			userId,
-			timezone: "Europe/Rome",
-			anchorAt: new Date(),
-			enabled: true,
-			consecutiveFailures: 0,
-			firedCount: 0,
-			createdAt: new Date(),
-			updatedAt: new Date(),
-		};
-		await db.collection("schedules").insertMany([
-			{
-				...common,
-				kind: "agent",
-				name: "Nightly test run",
-				target: {
-					deviceId: String(device?._id),
-					workspaceId: "ws-shop",
-					sessionMode: "new",
-					permissionMode: "ask",
-					labels: { machine: "ada-workstation", workspace: "shop-api" },
+test.describe("in Rome", () => {
+	// The times of the schedules are shown in the browser's time zone.
+	test.use({ timezoneId: "Europe/Rome" });
+
+	test("schedules", async ({ page, db, session }) => {
+		const userId = await signInAda(db, session, TITLES);
+		const fake = await connectFake("ada-workstation", "ada-sub", emptyModel());
+		try {
+			await confirmPairing(page, "ada-workstation");
+			const device = await db.collection("codeDevices").findOne({ userId });
+			// Tomorrow at h:00 in Rome (UTC+1 in winter).
+			const next = (days: number, h: number) => {
+				const now = new Date();
+				return new Date(
+					Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + days, h - 1)
+				);
+			};
+			/** The first weekday from tomorrow on, as days from today. */
+			const weekday = [1, 2, 3].find((days) => ![0, 6].includes(next(days, 8).getUTCDay())) ?? 1;
+			const common = {
+				userId,
+				timezone: "Europe/Rome",
+				anchorAt: new Date(),
+				enabled: true,
+				consecutiveFailures: 0,
+				firedCount: 0,
+				createdAt: new Date(),
+				updatedAt: new Date(),
+			};
+			await db.collection("schedules").insertMany([
+				{
+					...common,
+					kind: "agent",
+					name: "Daily test run",
+					target: {
+						deviceId: String(device?._id),
+						workspaceId: "ws-shop",
+						sessionMode: "new",
+						permissionMode: "ask",
+						labels: { machine: "ada-workstation", workspace: "shop-api" },
+					},
+					prompt: "Run the tests and summarise any failures.",
+					recurrence: { type: "daily", at: "09:00" },
+					nextRunAt: next(1, 9),
 				},
-				prompt: "Run the tests and summarise any failures.",
-				recurrence: { type: "daily", at: "09:00" },
-				nextRunAt: next(1, 9),
-			},
-			{
-				...common,
-				kind: "chat",
-				name: "Morning digest",
-				target: { mode: "new" },
-				prompt: "Summarise yesterday's news about our product.",
-				recurrence: { type: "weekdays", at: "08:00" },
-				nextRunAt: next(1, 8),
-			},
-		] as never);
-		await page.goto(`${E2E_APP_BASE}/schedules`);
-		await expect(page.getByText("Nightly test run")).toBeVisible();
-		await expect(page.getByText("Morning digest")).toBeVisible();
-		await shoot(page, "schedules");
-	} finally {
-		fake.close();
-	}
+				{
+					...common,
+					kind: "chat",
+					name: "Morning digest",
+					target: { mode: "new" },
+					prompt: "Summarise yesterday's news about our product.",
+					recurrence: { type: "weekdays", at: "08:00" },
+					nextRunAt: next(weekday, 8),
+				},
+			] as never);
+			await page.goto(`${E2E_APP_BASE}/schedules`);
+			await expect(page.getByText("Daily test run")).toBeVisible();
+			await expect(page.getByText("Morning digest")).toBeVisible();
+			await shoot(page, "schedules");
+		} finally {
+			fake.close();
+		}
+	});
 });
 
 // ── agents ───────────────────────────────────────────────────────────────────
@@ -342,6 +353,208 @@ test("agents workspace screen", async ({ page, db, session }) => {
 	}
 });
 
+test("computers page", async ({ page, db, session }) => {
+	const { fake } = await openShop(page, db, session);
+	const laptop = emptyModel();
+	laptop.workspaces = [
+		{
+			id: "ws-notes",
+			name: "field-notes",
+			path: "/Users/ada/field-notes",
+			createdAt: new Date(Date.now() - 9 * 24 * 3600e3).toISOString(),
+			isGitRepo: true,
+			branch: "main",
+		},
+	];
+	laptop.sessions = [
+		sessionRow("ses-index", "ws-notes", "Build the search index", 35, 0),
+		sessionRow("ses-typos", "ws-notes", "Fix typos in chapter 2", 300, 0),
+	];
+	const second = await connectFake("ada-laptop", "ada-sub", laptop);
+	try {
+		await confirmPairing(page, "ada-laptop");
+		await page.setViewportSize({ width: 1280, height: 1000 });
+		await page.goto(`${E2E_APP_BASE}/code`);
+		await expect(page.getByRole("heading", { name: "Computers", exact: true })).toBeVisible();
+		await expect(page.getByText("All 8 sessions")).toBeVisible({ timeout: 30_000 });
+		await expect(page.getByTestId("agents-start-waiting").getByText("Needs you")).toHaveCount(4);
+		await expect(page.getByText("field-notes").nth(1)).toBeVisible({ timeout: 30_000 });
+		await shoot(page, "computers-page");
+	} finally {
+		second.close();
+		fake.close();
+	}
+});
+
+test("follow a session from a chat", async ({ page, db, session, seedConversation }) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	const shop = await openShop(page, db, session);
+	try {
+		const user = await db.collection("users").findOne({ username: "ada.lovelace" });
+		const answer =
+			"I started a session on ada-workstation to fix the coupon. I will tell you what changed when it is done.";
+		const id = await seedConversation({
+			title: "Coupon takes too much off",
+			raw: { userId: user?._id },
+			messages: [
+				{ from: "system", content: "" },
+				{
+					from: "user",
+					content:
+						"SAVE10 takes 10 euro off instead of 10 percent. Ask an agent to fix it in shop-api and run the tests.",
+				},
+				{
+					from: "assistant",
+					content: answer,
+					extra: {
+						updates: [
+							{
+								type: "agentSession",
+								action: "started",
+								deviceId: shop.deviceId,
+								workspaceId: "ws-shop",
+								sessionId: shop.waiting,
+								title: "Fix coupon rounding",
+								labels: { device: "ada-workstation", workspace: "shop-api" },
+							},
+							finalAnswer(answer),
+						],
+					},
+				},
+			],
+		});
+		await db.collection("agentSessionChats").insertOne({
+			_id: new ObjectId(),
+			userId: user?._id,
+			deviceId: shop.deviceId,
+			sessionId: shop.waiting,
+			conversationId: new ObjectId(id),
+			startedIn: new ObjectId(id),
+			title: "Fix coupon rounding",
+			machine: "ada-workstation",
+			workspaceId: "ws-shop",
+			workspace: "shop-api",
+			createdAt: new Date(),
+			updatedAt: new Date(),
+		});
+		await page.goto(`${E2E_APP_BASE}/conversation/${id}`);
+		const chatRow = page
+			.getByTestId("sidebar-list")
+			.locator("div.group", { hasText: "Coupon takes too much off" });
+		await expect(chatRow.getByTestId("session-mark")).toHaveText("Needs you", { timeout: 30_000 });
+		const card = page.getByTestId("agent-session-card");
+		await card
+			.getByRole("button", { name: "Follow Fix coupon rounding here" })
+			.click({ timeout: 30_000 });
+		const pane = page.getByTestId("agent-session-pane");
+		await expect(pane.getByRole("button", { name: "Allow once" })).toBeVisible({
+			timeout: 30_000,
+		});
+		await expect(pane.getByText("Model: ")).toBeVisible();
+		await shoot(page, "chat-follow-session", true);
+	} finally {
+		shop.fake.close();
+	}
+});
+
+/** A chat of several short turns, for the message rail. */
+const RAIL_TURNS: Array<[string, string]> = [
+	[
+		"We have 30 people for two training days in October. What should we plan first?",
+		"Start with the three things that fix the rest:\n\n1. **The dates**, two weekdays next to each other.\n2. **The room**, for 30 people, with a projector.\n3. **The trainers**, who need the dates to confirm.",
+	],
+	[
+		"What does a room for 30 usually need?",
+		"- Tables that can be moved into groups of five\n- A projector and a second screen or a flip chart\n- A step-free entrance\n- A corner for coffee, so that breaks stay short",
+	],
+	[
+		"Draft an agenda for the first day.",
+		"| Time | Session |\n| --- | --- |\n| 09:00 | Welcome and introductions |\n| 09:45 | How the programme works |\n| 11:15 | Practice in groups of five |\n| 14:00 | Safety and first aid |\n| 16:00 | Questions and close |",
+	],
+	[
+		"And the second day?",
+		"The second day is hands-on:\n\n- **Morning:** two rounds of supervised shifts\n- **Midday:** lunch with the current volunteers\n- **Afternoon:** each group presents one thing it would change",
+	],
+	[
+		"How much should we set aside for lunch and coffee?",
+		"For 30 people over two days, about **900 euro**: 12 euro a head for lunch and 3 euro for coffee, each day. Ask the venue first, as some include coffee in the price of the room.",
+	],
+	[
+		"Write a short invitation I can send to the volunteers.",
+		"**Join us for two training days**\n\nWe are running two days of training for new and returning volunteers in October. Lunch and coffee are on us. Please reply by the end of September, and tell us about anything we should know, such as food you cannot eat.",
+	],
+];
+
+test("chat rail", async ({ page, db, session, seedConversation }) => {
+	const userId = await signInAda(db, session, TITLES);
+	const id = await seedConversation({
+		title: "Autumn training days",
+		raw: { userId },
+		messages: [
+			{ from: "system", content: "" },
+			...RAIL_TURNS.flatMap(([question, answer]) => [
+				{ from: "user" as const, content: question },
+				{
+					from: "assistant" as const,
+					content: answer,
+					extra: { updates: [finalAnswer(answer)] },
+				},
+			]),
+		],
+	});
+	await page.goto(`${E2E_APP_BASE}/conversation/${id}`);
+	const ticks = page.getByTestId("chat-rail").getByRole("button");
+	await expect(ticks).toHaveCount(RAIL_TURNS.length);
+	await ticks.nth(2).hover();
+	await expect(page.getByTestId("chat-rail-preview")).toContainText("Draft an agenda");
+	await shoot(page, "chat-rail");
+});
+
+test("chat waiting message", async ({ page, db, session, mockOpenAI }) => {
+	await signInAda(db, session, TITLES);
+	const plan =
+		"Here is a plan for the two days.\n\n**Day one** is about how the programme works: introductions, the rota and safety. Keep the afternoon for practice in groups of five.\n\n**Day two** is hands-on, with two rounds of supervised shifts in the morning and";
+	// The rest of the reply takes longer than the picture.
+	await mockOpenAI.setDefaultScenario({
+		content: [plan, ...Array.from({ length: 20 }, () => " ")],
+		chunkDelayMs: 1500,
+	});
+	await page.goto(`${E2E_APP_BASE}/`);
+	await waitForHydration(page);
+	await send(page, "Plan two training days for 30 new volunteers.");
+	await page.waitForURL(/\/conversation\/[a-f0-9]{24}/);
+	await expect(page.getByText("supervised shifts in the morning")).toBeVisible({ timeout: 30_000 });
+	await send(page, "Lunch is at 12:30 on both days, so end the morning sessions before that.");
+	await expect(page.getByTestId("queued-message")).toContainText("Lunch is at 12:30");
+	await expect(page.getByRole("button", { name: "Edit this message" })).toBeEnabled();
+	await shoot(page, "chat-waiting-message");
+	await page.getByRole("button", { name: "Stop generating" }).click();
+});
+
+test("chat unseen link", async ({ page, db, session }) => {
+	// Not example.org: addresses reserved for examples are never marked. Neither shows in the picture.
+	const answer =
+		"The library is open from 9:00 to 19:00 on weekdays, as [its page](https://site.org/hours) says. There is also a [guide to booking a room](https://site.org/rooms/booking-guide).";
+	const chat = await chatWithReply(
+		db,
+		session,
+		"Library opening hours",
+		"When is the library open, and can I book a room there?",
+		answer,
+		[]
+	);
+	await db
+		.collection("conversations")
+		.updateOne(
+			{ _id: chat.id },
+			{ $set: { "messages.2.unseenLinks": ["https://site.org/rooms/booking-guide"] } }
+		);
+	await page.goto(`${E2E_APP_BASE}/conversation/${chat.id}`);
+	const reply = page.locator('[data-message-role="assistant"]').last();
+	await expect(reply.locator("[data-link-note]")).toBeVisible({ timeout: 30_000 });
+	await shoot(page, "chat-unseen-link");
+});
+
 test("chat share dialog", async ({ page, db, session, mockOpenAI }) => {
 	const userId = await signInAda(db, session, TITLES);
 	await docChat(page, db, userId, mockOpenAI);
@@ -393,38 +606,34 @@ test("workspace agents connectors", async ({ page, db, session }) => {
 
 // ── the screens the docs describe by name ────────────────────────────────────
 
-/** `GET /api/v2/usage` as the Usage tab and the user menu read it (the mock gateway has no usage). */
+/** `GET /api/v3/usage` as the Usage tab and the user menu read it (the mock gateway has no usage). */
 async function sampleUsage(page: Page) {
-	const { default: superjson } = await import("superjson");
-	await page.route("**/api/v2/usage", (route) =>
-		route.fulfill({
-			contentType: "application/json",
-			body: superjson.stringify({
-				sections: [
+	const report: UsageReport = {
+		sections: [
+			{
+				title: "Quotas",
+				entries: [
 					{
-						title: "Quotas",
-						entries: [
-							{
-								label: "Monthly allowance",
-								used: 6.4,
-								limit: 10,
-								unit: "EUR",
-								period: "per month",
-							},
-						],
-					},
-					{
-						title: "Your spending",
-						entries: [
-							{ label: "Requests", used: 412, unit: "requests", period: "per month" },
-							{ label: "Tokens", used: 391235, unit: "tokens", period: "per month" },
-							{ label: "Spend", used: 6.4, unit: "EUR", period: "per month" },
-						],
+						label: "Monthly allowance",
+						used: 6.4,
+						limit: 10,
+						unit: "EUR",
+						period: "per month",
+						scope: "user",
 					},
 				],
-			}),
-		})
-	);
+			},
+			{
+				title: "Your spending",
+				entries: [
+					{ label: "Requests", used: 412, unit: "requests", period: "per month" },
+					{ label: "Tokens", used: 391235, unit: "tokens", period: "per month" },
+					{ label: "Spend", used: 6.4, unit: "EUR", period: "per month" },
+				],
+			},
+		],
+	};
+	await page.route("**/api/v3/usage", (route) => route.fulfill({ json: report }));
 }
 
 /** The knowledge screens ask the gateway as the user, so the session needs a token (the mock accepts any). */
@@ -446,6 +655,7 @@ test("user menu quota", async ({ page, db, session }) => {
 	await expect(page.getByText("Draft a document")).toBeVisible();
 	await page.getByRole("button", { name: /ada\.lovelace/ }).click();
 	await expect(page.getByRole("menuitem", { name: "Settings" })).toBeVisible();
+	await expect(page.getByRole("menu").getByText("per month")).toBeVisible();
 	await shoot(page, "user-menu-quota");
 });
 
@@ -1215,9 +1425,8 @@ test("browser extension", async ({ db, mockOpenAI, request }) => {
 		const machine = resources.getByTestId("local-machine");
 		await expect(machine).toContainText("Connected");
 		const use = machine.getByTestId("local-connector").getByRole("switch");
-		await use.click();
+		// On from the start.
 		await expect(use).toHaveAttribute("aria-checked", "true");
-		await expect.poll(() => db.collection("connectorSwitches").findOne({})).not.toBeNull();
 		await resources
 			.getByText("Connect a computer", { exact: true })
 			.evaluate((el) => el.scrollIntoView({ block: "start" }));
@@ -1236,6 +1445,10 @@ test("browser extension", async ({ db, mockOpenAI, request }) => {
 		const frame = () => panel.frames().find((f) => f.url().startsWith(app.url));
 		await expect.poll(() => frame()?.url()).toContain("/conversation/");
 		const conversation = frame()?.url().split("/conversation/")[1]?.split("?")[0] as string;
+
+		await db
+			.collection("conversations")
+			.updateOne({ _id: new ObjectId(conversation) }, { $set: { title: "Park clean-up sign-up" } });
 
 		const turn = async (
 			ask: string,

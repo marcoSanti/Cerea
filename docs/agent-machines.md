@@ -104,7 +104,7 @@ or use Apple's `container` tool on a Mac, see
 ![An agent session waiting for you: an edit approval card, the Plan, Ask, Auto and Allow selector and the pane buttons.](assets/screenshots/agents-session-waiting-dark.webp#only-dark)
 
 **Computers** in the sidebar lists your computers, their workspaces and their sessions. A session
-reads like a chat, with pills for the mode, the model and the permission setting.
+reads like a chat, with the permission setting and the model at the message box.
 An inbox gathers every approval and question waiting for you. You can see and
 revert what a session changed, browse and edit files, open a terminal, and check
 context use and cost: see [The Agents panel](agents-panel.md). A session can hand

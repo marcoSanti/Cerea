@@ -175,7 +175,7 @@ export async function docChat(
 			},
 		],
 		content: [
-			"One sentence: I've created a markdown document titled **Quota policy recommendation** with the requested headings and bullet points.",
+			"I've created a markdown document titled **Quota policy recommendation** with the requested headings and bullet points.",
 		],
 		chunkDelayMs: 5,
 	});
@@ -190,7 +190,7 @@ export async function docChat(
 			.getByLabel("File panel", { exact: true })
 			.getByRole("heading", { name: "Recommendation", exact: true })
 	).toBeVisible({ timeout: 30_000 });
-	await expect(page.getByText("One sentence: I've created")).toBeVisible({ timeout: 30_000 });
+	await expect(page.getByText("I've created")).toBeVisible({ timeout: 30_000 });
 	await retitle(db, page, "Quota policy recommendation");
 	await page.goto(`${page.url().split("?")[0]}?artifact=quota-policy`);
 	await expect(
@@ -252,6 +252,16 @@ export async function confirmPairing(page: Page, name: string) {
 	});
 	await page.getByRole("button", { name: "Confirm this computer" }).click();
 	await expect(page.getByRole("button", { name: "Confirm this computer" })).toHaveCount(0);
+}
+
+/**
+ * A time zone in which it is afternoon now. The sidebar groups chats by calendar day, so a run just
+ * after midnight would put a chat of an hour ago under "This week".
+ */
+export function afternoonZone(): string {
+	const ahead = Math.min(15 - new Date().getUTCHours(), 14);
+	// The sign of these names is the other way round: Etc/GMT-2 is two hours ahead of UTC.
+	return ahead === 0 ? "Etc/GMT" : `Etc/GMT${ahead > 0 ? "-" : "+"}${Math.abs(ahead)}`;
 }
 
 export const MIN = 60_000;
