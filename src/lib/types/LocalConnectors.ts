@@ -1,5 +1,8 @@
 import type { McpLocalView } from "./McpConnector";
 
+/** The managed browser's name on the machine link (ADR 0144): internal, never shown to users. */
+export const PLAYWRIGHT_BROWSER_SERVER = "cerea-playwright";
+
 /** One server of a machine, as the Local connectors tab shows it. */
 export interface LocalServerView {
 	/** `local:<deviceId>:<server>`: what the chat's selection and the MCP panel call it. */

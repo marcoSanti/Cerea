@@ -83,7 +83,8 @@ async function startSite(): Promise<Site> {
 		res.end(`<!doctype html><title>Contact form</title><h1>Contact</h1>
 <form method="POST" action="/save"><label>Note <input name="note" type="text"></label>
 <button type="button" onclick="this.textContent='Shown'">Show details</button>
-<button type="submit">Save</button></form>`);
+<button type="submit">Save</button></form>
+<label>Post code <input type="text"></label>`);
 	});
 	await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
 	return {
@@ -282,12 +283,10 @@ test.describe("the browser extension with the built app", () => {
 		await expect(resources.getByTestId("local-pending-machine")).toHaveCount(0);
 		const name = (await machine.getByRole("heading").first().innerText()).trim();
 		expect(name).toMatch(/^Chrome on /);
-		// A computer that connected by itself starts with its switch off: the user turns it on.
+		// It starts switched on. Turned off by the user, it stays off (step 6).
 		const use = machine.getByTestId("local-connector").getByRole("switch");
-		await expect(use).toHaveAttribute("aria-checked", "false");
-		await use.click();
 		await expect(use).toHaveAttribute("aria-checked", "true");
-		await expect.poll(() => db.collection("connectorSwitches").findOne({})).not.toBeNull();
+		await expect(machine.getByTestId("local-connector")).not.toContainText("cerea-playwright");
 		await shot(resources, "connectors");
 
 		// 3. The chat, framed in the panel: the app's one framing policy lets this extension in.
@@ -340,6 +339,7 @@ test.describe("the browser extension with the built app", () => {
 				note: refIn(results, /textbox "Note"/),
 				show: refIn(results, /button "Show details"/),
 				save: refIn(results, /button "Save"/),
+				postCode: refIn(results, /textbox "Post code"/),
 			};
 		};
 
@@ -353,6 +353,26 @@ test.describe("the browser extension with the built app", () => {
 			.filter((r) => r.conversationId === conversation && r.stream)
 			.at(-1);
 		expect(JSON.stringify(offered?.body)).toContain("browser_click");
+
+		// An element that is gone is said to the assistant, and a field is only a field: no card.
+		await turn(
+			[
+				{ name: "browser_click", args: { element: "Departure", target: "e99999" } },
+				{ name: "browser_click", args: { element: "Post code", target: refs.postCode } },
+			],
+			"I clicked the field."
+		);
+		await finished("I clicked the field.");
+		await expect(card).toHaveCount(0);
+		const [gone, field] = (await toolResults(mockOpenAI, conversation)).slice(-2);
+		expect(gone.content).toContain("this ref no longer exists");
+		expect(field.content).not.toMatch(/refused|error/i);
+		// Enter in that field: the gate reads what has the focus through the extension too.
+		await turn([{ name: "browser_press_key", args: { key: "Enter" } }], "I left it.");
+		await expect(card).toBeVisible({ timeout: 90_000 });
+		await expect(chat.getByText('Press Enter in "Post code" on 127.0.0.1').first()).toBeVisible();
+		await chat.getByRole("button", { name: "Deny" }).click();
+		await finished("I left it.");
 
 		await turn(
 			[
@@ -483,6 +503,10 @@ test.describe("the browser extension with the built app", () => {
 		await expect.poll(() => target.posts).toEqual(["/save note=hello", "/save note="]);
 
 		// The page is reloaded while a card waits, then the user stops the turn there.
+		// Saving left the form: its button is gone until the page is opened again.
+		await turn(open, "The form is back.");
+		await finished("The form is back.");
+		refs = await fields();
 		await turn(
 			[{ name: "browser_click", args: { element: "Save", target: refs.save } }],
 			"Never sent."
@@ -504,7 +528,7 @@ test.describe("the browser extension with the built app", () => {
 		expect(target.posts).toEqual(["/save note=hello", "/save note="]);
 		await elsewhere.goto(`${cerea}/resources?tab=mcp`);
 
-		// 6. Signing out and in again is the same browser in Cerea, its switch still on.
+		// 6. Signing out and in again is the same browser in Cerea, its switch as the user left it.
 		const signOut = async () => {
 			await panel.bringToFront();
 			await panel.click("#menu-button");
@@ -527,6 +551,15 @@ test.describe("the browser extension with the built app", () => {
 		await expect(machine).toHaveCount(1);
 		await expect(machine).toContainText("Connected");
 		await expect(use).toHaveAttribute("aria-checked", "true");
+		await use.click();
+		await expect(use).toHaveAttribute("aria-checked", "false");
+		await expect.poll(() => db.collection("connectorSwitches").findOne({})).not.toBeNull();
+		await signOut();
+		await signIn();
+		await resources.bringToFront();
+		await resources.reload();
+		await expect(machine).toContainText("Connected");
+		await expect(use).toHaveAttribute("aria-checked", "false");
 
 		// 7. Signing out takes the browser offline; removing it in Cerea signs the extension out.
 		await panel.bringToFront();

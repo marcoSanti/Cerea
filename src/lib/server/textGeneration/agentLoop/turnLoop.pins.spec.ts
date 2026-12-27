@@ -1665,6 +1665,27 @@ describe("turn loop pins: the user's browser", () => {
 		expect(JSON.stringify(entries("request"))).toContain("BROWSER: the user has a browser");
 	});
 
+	it("a switched-off browser is named, with where to turn it on", async () => {
+		script([{ content: "done" }]);
+		const key = "local:0123456789abcdef01234567:cerea-playwright";
+		await turn({
+			locals: {
+				mcp: {
+					unavailable: [],
+					connectors: [],
+					blocked: [{ key, name: "Browser · on Chrome", reason: "switched off" }],
+					loadedKeys: [],
+					servers: [],
+				},
+			},
+		});
+		const sent = JSON.stringify(entries("request"));
+		// The name is the computer's own claim: it stays out of the prompt.
+		expect(sent).not.toContain("Browser · on Chrome");
+		expect(sent).toContain("it is switched off for chats");
+		expect(sent).not.toContain("BROWSER: the user has a browser");
+	});
+
 	it("page text is trimmed in the id recovery request", async () => {
 		await browser();
 		script([

@@ -98,6 +98,22 @@ of its own, so every call to it is judged in Cerea before `tools/call`:
   `Document` or `Node` globals (libraries replace them): getters and methods are looked up on the
   node's own prototype chain. A page that patches its own prototypes can
   lie to them; the machine's `allowedTools` is the only runtime-side limit.
+- **An element that is not there never asks** (ADR 0131, amended). When the fact read is answered with
+  "Ref … not found", a selector that matches nothing or several elements, or an open dialog
+  (`NOT_THERE`), the action would get the same answer, so the call is refused with Cerea's own words
+  (the browser's quote the page) and the assistant takes a new snapshot. A page renumbers its elements
+  when a pop-up hides the rest of it, so old refs are common. Any other failed read still asks.
+- **A key press** that acts (Enter, Space) is judged by the field the page says has the focus
+  (`FOCUS_FACTS_FUNCTION`), when it is a place to type. Anything else (a button, a frame, a custom
+  element) goes by the focus the gate remembers from the last result, whose names come from the
+  snapshot; with neither, it asks.
+- **Clicks that do nothing by themselves** (`clickOnly`) run whatever the name says: the cursor in a
+  native field or an editor, opening a list (`role=combobox` with a popup), a tab in a tab list, and one
+  half of a counter ("Remove adult", a number, "Add adult", nothing else, and only for what a booking
+  counts: `COUNTED`). Not when it submits a form, sits inside another control or holds one, or is a
+  read-only or `onclick` field: its name decides then. Enter on a list that takes no typing asks. Enter on a suggestion the field marks as highlighted
+  (`picksOption`) is judged by the suggestion's name; in a form, or when the suggestion holds a
+  link, it still asks.
 - **Decision.** The call becomes a `BrowserAction` and `classifyAction` and `decide` run unchanged,
   with `browserSettings().rules` and `ceilingOf(policy)`. What has no `BrowserAction` (script, drag,
   dialog, upload by path, closing a tab) goes straight to `decide` with the reasons `script`,

@@ -344,8 +344,10 @@ func (at *agentTools) observe(env sessions.Envelope) {
 		}
 		return
 	case backend.EventPart:
-		// parts are frequent: only a user's text matters here
-		if p := env.Event.Part; p != nil && p.Role == "user" && p.Type == backend.PartText {
+		// parts are frequent: only a user's text and a reply's first one matter
+		if p := env.Event.Part; p != nil && p.Role == "assistant" {
+			at.noteReplyPart(env.SessionID, p.MessageID)
+		} else if p != nil && p.Role == "user" && p.Type == backend.PartText {
 			at.noteUserPart(env.SessionID, p)
 		}
 		return
