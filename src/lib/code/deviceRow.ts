@@ -73,6 +73,7 @@ export function connectorsRow(computer: ComputerItem): CodeDeviceView {
 		machineId: computer.machineId,
 		name: computer.name,
 		status: "paired",
+		...(computer.agents.switchable ? { agentsOff: true as const } : {}),
 		backends: [],
 		policy: undefined,
 		credentialState: undefined,

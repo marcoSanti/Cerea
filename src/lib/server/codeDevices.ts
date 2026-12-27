@@ -70,6 +70,8 @@ export interface CodeDeviceView {
 	agentRunMode?: string;
 	/** The Cerea desktop app runs its galopin. Set by the page's own rows (`code/deviceRow.ts`). */
 	desktopApp?: true;
+	/** Switched off for agents, and can be switched on again. Set there too. */
+	agentsOff?: true;
 	/** The upgrade started from Cerea, as shown now (a run past its timeout reads failed). */
 	upgrade?: UpgradeRun;
 	policy: CodeDevice["policy"];

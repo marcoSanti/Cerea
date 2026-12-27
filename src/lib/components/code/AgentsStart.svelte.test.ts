@@ -274,7 +274,7 @@ describe("the Computers page", () => {
 
 	it.each([
 		{ desktopApp: true as const, says: "This is the Cerea desktop app", again: "in the app" },
-		{ desktopApp: undefined, says: "shared folders and connectors stop", again: "enroll it again" },
+		{ desktopApp: undefined, says: "What it offers to your chats", again: "enroll it again" },
 	])("says what removing a connectors computer ends (app: $desktopApp)", async (row) => {
 		codeDeviceList.devices = [];
 		codeDeviceList.connectorsOnly = [
@@ -286,7 +286,7 @@ describe("the Computers page", () => {
 		const dialog = page.getByRole("dialog");
 		await expect.element(dialog).toMatchTextContent(row.says);
 		await expect.element(dialog).toMatchTextContent(row.again);
-		await expect.element(dialog).toMatchTextContent("connectors stop working in your chats");
+		await expect.element(dialog).toMatchTextContent("shared folders, connectors or its browser");
 		expect(dialog.element().textContent?.includes("desktop app")).toBe(row.desktopApp === true);
 		// It runs no agent, so there is no session to lose.
 		expect(dialog.element().textContent).not.toContain("coding sessions");

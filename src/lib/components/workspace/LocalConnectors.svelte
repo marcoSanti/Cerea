@@ -208,7 +208,8 @@
 		const question = machine.extension
 			? m["workspace.local.extension.remove_confirm"]({ name })
 			: `${m["workspace.local.revoke_confirm"]({ name })}\n\n${removeComputerText({
-					connectorsOnly: machine.mode === "connectors",
+					agents: machine.mode === "agent" ? "on" : machine.canUseForAgents ? "off" : "never",
+					connectors: true,
 					desktopApp: machine.desktopApp === true,
 				})}`;
 		if (verb === "revoke" && !confirm(question)) return;

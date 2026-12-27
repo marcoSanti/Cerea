@@ -100,7 +100,7 @@ test("each computer is a section with its connectors and its Remove button", asy
 		});
 		await box.getByRole("button", { name: "Remove computer" }).click();
 		await expect(page.getByRole("region", { name: "Dev box" })).toHaveCount(0);
-		expect(question).toContain("ends coding agents");
+		expect(question).toContain("Its coding sessions and terminals stop");
 		// Gone for good, from both lists, not only from this page's own copy.
 		await page.reload();
 		await expect(page.getByTestId("local-connectors")).toBeVisible();

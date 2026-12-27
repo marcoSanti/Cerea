@@ -5,14 +5,19 @@
 import { m } from "#lib/paraglide/messages.js";
 
 export function removeComputerText(computer: {
-	connectorsOnly: boolean;
-	/** The Cerea desktop app runs it: offline then only means that the app is closed. */
+	/** `off`: switched off for agents, so its sessions were kept for when they are on again. */
+	agents: "on" | "off" | "never";
+	/** The user may use what it offers to chats. */
+	connectors: boolean;
+	/** The Cerea desktop app runs it: offline then usually only means that the app is not running. */
 	desktopApp: boolean;
 }): string {
-	const { connectorsOnly, desktopApp } = computer;
+	const { agents, connectors, desktopApp } = computer;
 	return [
 		...(desktopApp ? [m["code.nav.remove_is_app"]()] : []),
-		connectorsOnly ? m["code.nav.remove_ends_connectors"]() : m["code.nav.remove_ends_agents"](),
+		...(agents === "on" ? [m["code.nav.remove_ends_agents"]()] : []),
+		...(agents === "off" ? [m["code.nav.remove_ends_kept_sessions"]()] : []),
+		...(connectors ? [m["code.nav.remove_ends_connectors"]()] : []),
 		desktopApp ? m["code.nav.remove_again_app"]() : m["code.nav.remove_again"](),
 		m["code.nav.remove_lost"](),
 	].join(" ");

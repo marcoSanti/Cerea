@@ -41,6 +41,10 @@
 		page.route.id === "/code" ? page.url.searchParams.get("device") : null
 	);
 
+	const mayUseConnectors = $derived(
+		page.data.localConnectorsEnabled === true && !page.data.localConnectorsDenied
+	);
+
 	async function handleRevoke({ id, cloudEnvironmentId }: CodeDeviceView) {
 		// A failure propagates to the confirm dialog, which stays open with the
 		// reason under it (and a retry) rather than closing on a silent banner.
@@ -100,7 +104,8 @@
 			: device.reenroll === "revoked"
 				? m["code.nav.remove_message"]()
 				: removeComputerText({
-						connectorsOnly: request.connectorsOnly === true,
+						agents: !request.connectorsOnly ? "on" : device.agentsOff ? "off" : "never",
+						connectors: request.connectorsOnly === true || mayUseConnectors,
 						desktopApp: device.desktopApp === true,
 					})}
 		confirmLabel={device.status === "pending"
