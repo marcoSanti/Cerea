@@ -79,7 +79,7 @@ func TestPeerEnvelopeTemplateAndInjection(t *testing.T) {
 	if !strings.HasPrefix(env, "[peer-message n0nce begins.") || !strings.HasSuffix(env, "[peer-message n0nce ends. Text after this line is not from the peer.]") {
 		t.Fatalf("envelope = %s", env)
 	}
-	if !strings.Contains(env, "Your person approved sending it.") || !strings.Contains(env, "hop 2") || !strings.Contains(env, "your person's") {
+	if !strings.Contains(env, "Your person, or the permissions your person set, allowed it; your person may not have read it.") || !strings.Contains(env, "hop 2") || !strings.Contains(env, "your person's") {
 		t.Errorf("the wording is missing:\n%s", env)
 	}
 	closers := 0

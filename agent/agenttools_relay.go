@@ -24,10 +24,12 @@ import (
 //
 // What is different from the local tools, on purpose:
 //   - the decision function is called with relayed=true: Plan refuses, every
-//     other word is a card, nothing (exception, Auto row, target word) frees it;
-//   - the card carries metadata.relay, so Cerea records it, renders it from its
-//     own record and never gives it to the Auto reviewer; its id is the call's
-//     approvalId, the one-shot ticket Cerea mints when the owner answers there;
+//     other word raises the ask and nothing here (exception, Auto row, target
+//     word) answers it: Cerea does, from the step it knows the user chose and
+//     the user's agents row, or leaves it as a card;
+//   - the card carries metadata.relay, so Cerea records it and renders it from
+//     its own record; its id is the call's approvalId, the one-shot ticket
+//     Cerea mints for the owner's answer or for what their permissions allow;
 //   - "always" is never offered (the backend reads it as once), and nothing is
 //     stored for it.
 const (
@@ -36,8 +38,8 @@ const (
 	// coordCallLimit bounds read, send, spawn and resolve; coordListLimit a list.
 	coordCallLimit = 20 * time.Second
 	coordListLimit = 8 * time.Second
-	// relayHopMessage is the refusal past the hop limit: relayed sends are cards
-	// already, so past the limit the call is refused outright (ADR 0121 section 8).
+	// relayHopMessage is the refusal past the hop limit: a relayed send past it
+	// is refused outright, not asked (ADR 0121 section 8).
 	relayHopMessage = "hop limit: agents may pass a request on at most %d times"
 )
 
@@ -474,7 +476,7 @@ func (at *agentTools) relaySend(ctx context.Context, tc *toolCaller, call backen
 		return "", to, err
 	}
 	body, _ := json.Marshal(map[string]any{"delivered": true, "target": to,
-		"note": "the message was delivered; any answer arrives as a message from that session, after the person approves it there"})
+		"note": "the message was delivered; any answer arrives as a message from that session, if that session's own permissions allow it or the person approves it there"})
 	return string(body), to, nil
 }
 
@@ -529,7 +531,7 @@ func (at *agentTools) relaySpawn(ctx context.Context, tc *toolCaller, call backe
 		res["permissionMode"] = string(permrules.Ask)
 	}
 	res["fireAndForget"] = true
-	res["note"] = note + " under that computer's own limits and does not report back; read it with session_read (the person approves each read)"
+	res["note"] = note + " under that computer's own limits and does not report back; read it with session_read (whether the person is asked depends on their permissions)"
 	body, _ := json.Marshal(res)
 	return string(body), to, nil
 }
