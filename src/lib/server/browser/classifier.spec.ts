@@ -1597,6 +1597,10 @@ describe("phrases that only look like a commit", () => {
 		"Ordina per: ritiro in negozio",
 		"Ordina per data e ora scelte",
 		"Attiva/disattiva abbonamento",
+		"Attiva/disattiva carta",
+		"Carica altro credito",
+		"Carica altri PDF",
+		"Ordina per data, 2 persone, 40 €",
 	])("%s still is", (name) => expect(nameMeansCommit(name)).toBe(true));
 	it("pairs the two halves of a counter, and nothing else", () => {
 		expect(isCounterPair("Remove adult", "Add adult")).toBe(true);
@@ -1606,7 +1610,15 @@ describe("phrases that only look like a commit", () => {
 		expect(isCounterPair("Remove adult", "Add child")).toBe(false);
 		expect(isCounterPair("Delete adult", "Add adult")).toBe(false);
 		expect(isCounterPair("Remove", "Add")).toBe(false);
-		for (const thing of ["member", "utente", "admin", "item", "payment method"]) {
+		for (const thing of [
+			"member",
+			"utente",
+			"admin",
+			"item",
+			"payment method",
+			"student account",
+			"guest access",
+		]) {
 			expect(isCounterPair(`Remove ${thing}`, `Add ${thing}`)).toBe(false);
 		}
 		expect(isCounterPair("Remove payment", "Add payment and pay")).toBe(false);

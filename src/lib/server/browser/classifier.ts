@@ -284,15 +284,13 @@ const HELD_THINGS: ReadonlySet<string> = new Set([
 
 /**
  * Italian phrases built on a commit word that means something else in them: "Carica altri" loads
- * more, "Attiva/disattiva" toggles (what "Toggle" is in English, which does not ask), "Ordina per
- * prezzo" sorts. Kept narrow: "Carica altri 50 €" tops up, "Carica altri file" uploads, "Ordina per
- * domani" places an order.
+ * more, "Attiva/disattiva la sottosezione" folds, "Ordina per prezzo" sorts. Only with these nouns:
+ * "Carica altri 50 €" tops up, "Attiva/disattiva carta" blocks a card, "Ordina per domani" orders.
  */
-const TOGGLE = /\battiva\s*\/\s*disattiva\b/g;
 const HARMLESS_PHRASES = [
-	/\bcarica\s+(?:altr[oiae]|(?:di\s+)?piu|ancora)\b(?!.*(?:[\d€$£]|\b(?:euro|file|foto|video|document|allegat|immagin)))/g,
-	TOGGLE,
-	/\bordina\s+per\s*:?\s*(?:prezzo|rilevanza|data|nome|popolarita|valutazion[ei]|recensioni|novita|distanza|durata|consigliati)(?:\s+(?:de)?crescente)?(?=\s*(?:$|[/,;(]))/g,
+	/\bcarica\s+(?:altr[oiae]|(?:di\s+)?piu|ancora)(?:\s+(?:risultati|commenti|recensioni|articoli|notizie|prodotti|offerte|voli|elementi|contenuti))?(?=\s*(?:$|\/))/g,
+	/\battiva\s*\/\s*disattiva\s+(?:(?:il|la|l'|lo)\s*)?(?:sottosezione|sezione|menu|sommario|indice|barra laterale)\b/g,
+	/\bordina\s+per\s*:?\s*(?:prezzo|rilevanza|data|nome|popolarita|valutazion[ei]|recensioni|novita|distanza|durata|consigliati)(?:\s+(?:de)?crescente)?(?=\s*(?:$|\/))/g,
 ];
 
 /** The name without the phrases above: any other commit word in it still counts. */
@@ -321,8 +319,7 @@ export function nameMeansSpending(name: string): boolean {
 export function nameMeansCommit(name: string): boolean {
 	const text = withoutHarmlessPhrases(name);
 	const words = wordsOf(text);
-	const ends = words.some((w) => CANCEL_WORDS.has(w)) || normalizeName(name).search(TOGGLE) !== -1;
-	if (ends && words.some((w) => HELD_THINGS.has(w))) return true;
+	if (words.some((w) => CANCEL_WORDS.has(w)) && words.some((w) => HELD_THINGS.has(w))) return true;
 	return words.some((word) => {
 		if (!COMMIT_WORDS.has(word)) return false;
 		return !(word === "sign" && NOT_A_SIGNATURE.test(text));
@@ -344,6 +341,14 @@ const COUNTED: ReadonlySet<string> = new Set(
 	).split(" ")
 );
 
+/** What may follow it: an age or a seat. "Remove student account" is not a counter. */
+const COUNTED_HOW: ReadonlySet<string> = new Set(
+	(
+		"aged age ages year years yr yrs month months old to on in lap seat under over and up " +
+		"dai ai agli di da a anno anni mese mesi in seggiolino grembo"
+	).split(" ")
+);
+
 /**
  * Whether two buttons with a number between them are the two halves of one counter: "Remove adult"
  * and "Add adult". The rest of the two names must be the same, start with something a booking counts, and hold no
@@ -355,6 +360,7 @@ export function isCounterPair(minus: string, plus: string): boolean {
 	if (!REMOVE_WORDS.has(first ?? "") || !ADD_WORDS.has(other ?? "")) return false;
 	return (
 		COUNTED.has(rest[0] ?? "") &&
+		rest.slice(1).every((word) => COUNTED_HOW.has(word)) &&
 		rest.join(" ") === same.join(" ") &&
 		!nameMeansCommit(rest.join(" "))
 	);

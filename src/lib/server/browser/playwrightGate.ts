@@ -520,7 +520,7 @@ export const FACTS_FUNCTION = `(el) => {
   // A click that by itself only places the cursor, opens a list, turns to a tab or counts down.
   // Never inside something else that is clicked, and never the submit of a form.
   const parent = up(el);
-  const CLICKED = 'a[href], button, summary, [role=button], [role=link], [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=option], [role=switch], [onclick]';
+  const CLICKED = 'a[href], button, summary, [role=button], [role=link], [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=option], [role=switch], [role=checkbox], [role=radio], [role=treeitem], [onclick]';
   let within = false;
   let inTabs = false;
   for (let n = parent; n && !within; n = up(n)) {
@@ -529,24 +529,38 @@ export const FACTS_FUNCTION = `(el) => {
     inTabs = inTabs || attrOf(n, 'role') === 'tablist';
   }
   // A click lands in the middle of the element: on whatever control is inside it.
-  const holds = (more) => !!call(el, 'querySelector', CLICKED + ', select, input:not([type=hidden])' + more);
+  const custom = (n) => tagOf(n).includes('-');
+  const holds = (more) => list(call(el, 'querySelectorAll', '*')).some((n) => custom(n) || call(n, 'matches', CLICKED + ', select, input:not([type=hidden]), label, [role=tab], [tabindex], [contenteditable=false]' + more));
   const role = String(attrOf(el, 'role') || '').trim().toLowerCase();
   const TYPED = ['text', 'search', 'email', 'url', 'tel', 'number', 'password', 'date', 'time', 'month', 'week', 'datetime-local'];
-  const custom = tag.includes('-');
   const wired = attrOf(el, 'onclick') !== null;
   let clickOnly = '';
-  if (!within && !isSubmit && !custom && t === el) {
+  if (!within && !isSubmit && !custom(el) && t === el) {
     if (tag === 'select' || ((tag === 'textarea' || (tag === 'input' && TYPED.includes(type))) && !wired && !call(el, 'hasAttribute', 'readonly'))) clickOnly = 'field';
-    else if (tag !== 'input' && !href && role === 'combobox' && !html(el, 'isContentEditable') && (attr('aria-haspopup') || attr('aria-expanded')) && !holds('')) clickOnly = 'list';
+    else if (tag !== 'input' && !href && role === 'combobox' && !html(el, 'isContentEditable') && ((attr('aria-haspopup') || 'false') !== 'false' || attr('aria-expanded')) && !holds('')) clickOnly = 'list';
     else if (!href && role === 'tab' && inTabs && !holds(', textarea')) clickOnly = 'tab';
   }
-  if (!within && !clickOnly && !custom && !wired && !['button', 'a', 'input'].includes(tag) && (role === '' || role === 'textbox' || role === 'combobox') && html(el, 'isContentEditable') && attrOf(el, 'contenteditable') !== null && !holds('')) clickOnly = 'field';
+  if (!within && !clickOnly && !custom(el) && !wired && !['button', 'a', 'input'].includes(tag) && (role === '' || role === 'textbox' || role === 'combobox') && html(el, 'isContentEditable') && attrOf(el, 'contenteditable') !== null && !holds('')) clickOnly = 'field';
   // Enter takes the suggestion the field says is highlighted.
   const lit = tag === 'input' && attr('aria-expanded') === 'true' && attr('aria-activedescendant');
   const litNode = lit ? list(call(rootOf(t), 'querySelectorAll', '[role=option]')).find((n) => attrOf(n, 'id') === lit) : null;
-  // A suggestion that is or holds a link goes somewhere: not taken for a mere choice.
-  const litName = litNode && !call(litNode, 'matches', 'a, [download]') && !call(litNode, 'querySelector', 'a[href], button, [download]')
-    ? [attrOf(litNode, 'aria-label'), html(litNode, 'innerText'), attrOf(litNode, 'title')].filter(Boolean).join(' / ').slice(0, 500) : '';
+  // Everything that names an element: what labels it, its own words, and those of pictures in it.
+  const wordsFor = (n) => {
+    const ids = String(attrOf(n, 'aria-labelledby') || '').split(' ').filter(Boolean);
+    const by = ids.length ? list(call(rootOf(n), 'querySelectorAll', '[id]')).filter((x) => ids.includes(attrOf(x, 'id'))) : [];
+    const inner = list(call(n, 'querySelectorAll', '[aria-label], [alt], [title], title'));
+    return [attrOf(n, 'aria-label'), ...by.map((x) => prop(x, 'textContent')), html(n, 'innerText'), attrOf(n, 'title'),
+      ...inner.map((x) => [attrOf(x, 'aria-label'), attrOf(x, 'alt'), attrOf(x, 'title'), tagOf(x) === 'title' ? prop(x, 'textContent') : ''].filter(Boolean).join(' '))]
+      .filter(Boolean).join(' / ');
+  };
+  // Only a suggestion that shows, can be taken, and is no link or button inside or out. A name too
+  // long to read whole is not one.
+  const litOut = (n) => { for (let p = up(n); p; p = up(p)) if (isElement(p) && call(p, 'matches', 'a[href], button, [role=link], [role=button], [onclick]')) return true; return false; };
+  const taken = litNode && call(litNode, 'getClientRects').length > 0 && attrOf(litNode, 'aria-disabled') !== 'true'
+    && !custom(litNode) && !call(litNode, 'matches', 'a, button, [download], [disabled]') && !litOut(litNode)
+    && !list(call(litNode, 'querySelectorAll', '*')).some((n) => custom(n) || call(n, 'matches', CLICKED + ', a, [download]'));
+  const litWords = taken ? wordsFor(litNode) : '';
+  const litName = litWords.length <= 500 ? litWords : '';
   // The other half of a counter: "Remove adult", a number, "Add adult", and no other button.
   let counterPlus = '';
   if (!isSubmit && !href && (tag === 'button' || attr('role') === 'button')) {
@@ -558,9 +572,9 @@ export const FACTS_FUNCTION = `(el) => {
       const all = list(call(p, 'querySelectorAll', '*'));
       const from = all.indexOf(t);
       const to = all.indexOf(buttons[1]);
-      // Between the two there is the number and nothing else.
+      // Between the two there is the number and nothing else (a tooltip and what is read aloud aside).
       const said = all.slice(from + 1, to)
-        .filter((n) => !call(t, 'contains', n) && !prop(n, 'childElementCount'))
+        .filter((n) => !call(t, 'contains', n) && !prop(n, 'childElementCount') && !closest(n, '[role=tooltip], [aria-live]'))
         .map((n) => String(tagOf(n) === 'input' ? n.value : prop(n, 'textContent')).trim()).filter(Boolean);
       if (said.length === 1 && /^[0-9]{1,2}$/.test(said[0])) counterPlus = String(attrOf(buttons[1], 'aria-label') || attrOf(buttons[1], 'title') || html(buttons[1], 'innerText') || '').slice(0, 200);
       break;
@@ -617,7 +631,7 @@ export const FACTS_FUNCTION = `(el) => {
     picksOption: litName,
     counterPlus,
     // The words of the field's <label>, for a field the snapshot did not name.
-    fieldLabel: native && native === t && native.labels ? list(native.labels).map((n) => html(n, 'innerText')).join(' ').slice(0, 200) : '',
+fieldLabel: native && native === t ? [...(native.labels ? list(native.labels).map((n) => html(n, 'innerText')) : []), attr('aria-labelledby') ? wordsFor(t) : ''].filter(Boolean).join(' ').slice(0, 200) : '',
     // The submit button around or behind the element says what the click does.
     ownerName: isSubmit && native !== t ? nameOf(native) : '',
     hint: String(attr('title') || attr('aria-description') || '').slice(0, 120),
@@ -939,9 +953,16 @@ async function focusedElement(deps: PlaywrightGateDeps): Promise<SnapshotElement
 		if (err instanceof NotThereError) return undefined;
 		throw err;
 	});
-	const el = facts && elementFrom(facts, "focus", undefined, {});
-	// The page itself, a frame or a custom element that hides what is inside it: not known.
-	return el && FOCUSABLE_ROLES.has(el.role) ? el : undefined;
+	if (!facts) return undefined;
+	// Only a place to type. A button's name is what decides, and the snapshot knows it better than
+	// these facts (a label elsewhere, a picture, a style); a frame or a custom element hides its own.
+	const typed =
+		facts.editable ||
+		["textarea", "select"].includes(facts.tag ?? "") ||
+		(facts.tag === "input" && ["textbox", "searchbox"].includes(ROLE_OF_TAG(facts)));
+	return typed
+		? { ...elementFrom(facts, "focus", undefined, {}), clickOnly: "field" as const }
+		: undefined;
 }
 
 function elementFrom(

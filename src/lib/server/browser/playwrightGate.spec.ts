@@ -3221,6 +3221,14 @@ describe("clicks that do nothing by themselves", () => {
 		["a tab", tabs],
 		["a counter", counter("Remove adult", "<span>2</span>", "Add adult")],
 		[
+			"a counter with a tooltip",
+			counter(
+				"Rimuovi adulto",
+				'<i role="tooltip">Rimuovi adulto</i><i aria-live="polite">1 adulto</i><i>1</i>',
+				"Aggiungi adulto"
+			),
+		],
+		[
 			"a counter with a field",
 			counter("Remove adult", '<input type="text" value="2">', "Add adult"),
 		],
@@ -3273,6 +3281,15 @@ describe("clicks that do nothing by themselves", () => {
 			'<div id="x" contenteditable="true" role="textbox"><div contenteditable="false"><button type="button">Send invoice</button></div></div>',
 		],
 		[
+			"an editor holding a custom element",
+			'<div id="x" contenteditable="true" aria-label="Post"><my-c>Send</my-c></div>',
+		],
+		[
+			"a list whose popup is false",
+			'<div id="x" role="combobox" aria-haspopup="false">Delete</div>',
+		],
+		["a field in a tree item", '<div role="treeitem"><input id="x" aria-label="Delete"></div>'],
+		[
 			"a list holding a button",
 			'<div id="x" role="combobox" aria-expanded="false" aria-haspopup="listbox" aria-label="Share with"><button>Delete Anna</button></div>',
 		],
@@ -3295,6 +3312,10 @@ describe("a key press goes by what has the focus", () => {
 		const dom = new JSDOM(html, { url: FORMS, runScripts: "outside-only" });
 		dom.window.eval(
 			'Object.defineProperty(HTMLElement.prototype, "innerText", { get() { return this.textContent; } })'
+		);
+		// jsdom has no layout either: everything not `hidden` shows.
+		dom.window.eval(
+			"Element.prototype.getClientRects = function () { return this.closest('[hidden]') ? [] : [1]; }"
 		);
 		if (id) dom.window.eval(`document.getElementById("${id}").focus()`);
 		return JSON.parse(
@@ -3320,6 +3341,28 @@ describe("a key press goes by what has the focus", () => {
 		expect((await press(list('<a href="https://other.test/">Partner</a>'), "x")).asks).toHaveLength(
 			1
 		);
+	});
+	it.each([
+		["hidden", list("New York").replace("<ul ", "<ul hidden ")],
+		["disabled", list("No results").replace('id="o"', 'id="o" aria-disabled="true"')],
+		["in a link", list("Partner").replace("<ul", '<a href="https://other.test/"><ul')],
+		["holding a link role", list('<span role="link">Partner</span>')],
+		["named by a picture", list('<img alt="Delete"> acme')],
+		[
+			"named by another element",
+			`<b id="n">Delete</b>${list("acme").replace('id="o"', 'id="o" aria-labelledby="n"')}`,
+		],
+	])("Enter on a suggestion %s asks", async (_label, html) => {
+		expect((await press(html, "x")).asks).toHaveLength(1);
+	});
+	it("a focused button, checkbox or link is not judged by the page's facts alone", async () => {
+		for (const html of [
+			'<b id="l">Delete</b><button id="x" type="button" aria-labelledby="l"></button>',
+			'<button id="x" type="button"><img alt="Send"></button>',
+			'<form method="post"><input id="x" type="checkbox"><button>Pay</button></form>',
+		]) {
+			expect((await press(html, "x")).asks).toMatchObject([{ reason: "unknown-element" }]);
+		}
 	});
 	it("Enter asks where it may send", async () => {
 		expect((await press(list("New York").replace('id="o"', ""), "x")).asks).toHaveLength(1);

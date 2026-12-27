@@ -94,8 +94,8 @@ order or booking). This works in English, Italian, Spanish, French and German.
   form that only fetches.
 - Clicking a text field, opening a list, changing tab, or the minus of a passenger or guest counter
   ("Remove adult") does not ask, even when its name has one of those words.
-- Enter on a suggestion highlighted in a list picks it, and asks only when the suggestion's own name
-  would.
+- Enter on a suggestion highlighted in a list picks it. It asks when the suggestion has one of those
+  words or holds a link, or when the field is in a form that submits.
 - If the page changed and the element is gone, nothing is asked: the assistant looks at the page again.
 - A button that is only a symbol (an arrow, a chevron, a `⋯` menu) does not ask unless it submits a
   form, downloads, leads to another site or is titled with one of those words.
