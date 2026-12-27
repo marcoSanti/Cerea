@@ -17,7 +17,7 @@
 </script>
 
 <!--
-	The left panel, top to bottom: the logo and the app's name, "New chat", the rows (All chats,
+	The left panel, top to bottom: one line with the logo (a link home) and "New chat", the rows (All chats,
 	Tools, Resources), the two branches (Projects and Computers), one list by date, then the user
 	row with its menu.
 
@@ -221,22 +221,24 @@
 	});
 </script>
 
-<div class="sticky top-0 flex flex-none touch-none flex-col gap-3 px-2.5 pt-4 pb-3 max-sm:pt-0">
-	<!-- The logo and the app's name, one link home. -->
-	<div class="flex" data-testid="sidebar-head">
-		<a
-			class="flex min-w-0 items-center gap-2 rounded-lg px-2.5 select-none focus-visible:shadow-focus focus-visible:outline-hidden"
-			href="{publicConfig.PUBLIC_ORIGIN}{base}/"
-			data-testid="sidebar-logo"
-		>
-			<Logo variant="tile" decorative classNames="h-8 w-8 flex-none max-sm:h-9 max-sm:w-9" />
-			<span class="truncate text-base font-semibold text-ink" data-testid="sidebar-wordmark"
-				>{publicConfig.PUBLIC_APP_NAME}</span
-			>
-		</a>
+<!-- One line: the logo, a link home that says the app's name to assistive tech and on hover,
+     and New chat with its arrow. -->
+<div
+	class="sticky top-0 flex flex-none touch-none items-stretch gap-1 px-2.5 pt-4 pb-3 max-sm:pt-0"
+	data-testid="sidebar-head"
+>
+	<a
+		class="flex flex-none items-center rounded-lg pr-1 pl-2.5 select-none focus-visible:shadow-focus focus-visible:outline-hidden"
+		href="{publicConfig.PUBLIC_ORIGIN}{base}/"
+		aria-label={publicConfig.PUBLIC_APP_NAME}
+		title={publicConfig.PUBLIC_APP_NAME}
+		data-testid="sidebar-logo"
+	>
+		<Logo variant="tile" decorative classNames="h-8 w-8 flex-none max-sm:h-9 max-sm:w-9" />
+	</a>
+	<div class="min-w-0 flex-1">
+		<NewMenu agents={codeAgentsEnabled} />
 	</div>
-
-	<NewMenu agents={codeAgentsEnabled} />
 </div>
 
 <div
