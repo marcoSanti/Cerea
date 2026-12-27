@@ -8,6 +8,8 @@
 
 	interface Props {
 		label: string;
+		/** An id on the label, for a control that names itself by it. */
+		labelId?: string;
 		/** The id of the control the label names. */
 		for?: string;
 		description?: string | Snippet;
@@ -21,6 +23,7 @@
 
 	let {
 		label,
+		labelId,
 		for: forId,
 		description,
 		stacked = false,
@@ -35,7 +38,12 @@
 		class="flex flex-col gap-2 {stacked ? '' : 'sm:flex-row sm:items-center sm:justify-between'}"
 	>
 		<div class="min-w-0">
-			<label for={forId} class="block text-sm font-medium text-ink">{label}</label>
+			<svelte:element
+				this={forId ? "label" : "div"}
+				id={labelId}
+				for={forId}
+				class="block text-sm font-medium text-ink">{label}</svelte:element
+			>
 			{#if description}
 				<div class="mt-0.5 text-xs text-ink-muted">
 					{#if typeof description === "string"}{description}{:else}{@render description()}{/if}

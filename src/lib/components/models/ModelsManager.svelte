@@ -30,11 +30,11 @@
 	import LucideSearch from "~icons/lucide/search";
 	import LucideExternalLink from "~icons/lucide/external-link";
 	import LucideSettings from "~icons/lucide/settings";
-	import LucideArrowLeft from "~icons/lucide/arrow-left";
 	import LucideHammer from "~icons/lucide/hammer";
 	import LucideImage from "~icons/lucide/image";
 	import LucideBoxes from "~icons/lucide/boxes";
 	import LucideBrain from "~icons/lucide/brain";
+	import { offerItem } from "#lib/settings/topicItem.svelte.ts";
 	import * as s from "#lib/components/overlay/styles.ts";
 
 	interface ModelCard {
@@ -120,6 +120,12 @@
 		view = "list";
 		current = null;
 	}
+
+	offerItem(() =>
+		view === "detail" && current
+			? { key: "model", title: modelLabel(current), close: backToList }
+			: null
+	);
 
 	// ---- one model's own settings -------------------------------------------
 	//
@@ -216,9 +222,6 @@
 <div class={s.EMBEDDED}>
 	<div class={s.PANEL}>
 		<div class={s.HEADER}>
-			<h2 id="models-panel-title" class={s.TITLE}>
-				{view === "list" ? m["models.manager.title"]() : current ? modelLabel(current) : ""}
-			</h2>
 			<p class={s.SUBTITLE}>
 				{#if view === "list"}
 					{m["models.manager.subtitle"]()}
@@ -404,10 +407,6 @@
 						</div>
 					</div>
 					<div class="flex gap-2">
-						<button onclick={backToList} class={s.SECONDARY}>
-							<LucideArrowLeft class="size-4" />
-							{m["models.manager.detail.all"]()}
-						</button>
 						{#if !isDefault}
 							<button onclick={() => setDefault(model)} class={s.PRIMARY}>
 								<LucideCircleCheck class="size-4" />

@@ -18,6 +18,7 @@ import LucideFoldVertical from "~icons/lucide/fold-vertical";
 import LucideGlobe from "~icons/lucide/globe";
 import LucideImage from "~icons/lucide/image";
 import LucideLightbulb from "~icons/lucide/lightbulb";
+import LucideLink from "~icons/lucide/link";
 import LucideMic from "~icons/lucide/mic";
 import LucidePlug from "~icons/lucide/plug";
 import LucidePresentation from "~icons/lucide/presentation";
@@ -159,12 +160,22 @@ const assistant = (key: AssistantTopic): SettingsTopic => ({
 	value: valueOf(key),
 });
 
-const page = (key: string, label: string, icon: SettingsTopic["icon"]): SettingsTopic => ({
-	key,
-	href: `${base}/admin/${key}`,
-	label,
-	icon,
-});
+const page = (
+	key: string,
+	label: string,
+	icon: SettingsTopic["icon"],
+	value?: string | null
+): SettingsTopic => ({ key, href: `${base}/admin/${key}`, label, icon, value });
+
+function keptFor(): string | null {
+	const { data } = adminSettings().storage;
+	return (
+		data &&
+		(data.retentionDays
+			? m["admin.menu.days"]({ days: data.retentionDays })
+			: m["admin.menu.forever"]())
+	);
+}
 
 export function adminMenu(options: { knowledge: boolean }): SettingsMenuGroup[] {
 	return [
@@ -203,8 +214,14 @@ export function adminMenu(options: { knowledge: boolean }): SettingsMenuGroup[] 
 		{
 			label: m["admin.menu.system"](),
 			topics: [
-				page("agents", m["admin.layout.section.agents"](), LucideShield),
-				page("storage", m["admin.layout.section.storage"](), LucideDatabase),
+				page(
+					"agents",
+					m["admin.layout.section.agents"](),
+					LucideShield,
+					onOff(adminSettings().agentReview.data)
+				),
+				page("storage", m["admin.layout.section.storage"](), LucideDatabase, keptFor()),
+				page("shared-links", m["share.admin.title"](), LucideLink),
 				page("services", m["admin.layout.section.services"](), LucideActivity),
 			],
 		},
@@ -227,6 +244,8 @@ export function loadAdminMenu(): void {
 		s.dictation,
 		s.images,
 		s.slides,
+		s.agentReview,
+		s.storage,
 	]) {
 		void setting.load();
 	}

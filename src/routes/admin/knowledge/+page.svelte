@@ -20,147 +20,70 @@
 	*this* deployment.
 -->
 <script lang="ts">
-	import { SELECT_NATIVE } from "#lib/components/overlay/styles.ts";
-	import { onMount } from "svelte";
-	import { delayedLoading } from "#lib/utils/delayedLoading.svelte.ts";
-	import SkeletonBusy from "#lib/components/skeleton/SkeletonBusy.svelte";
-	import SkeletonFormRow from "#lib/components/skeleton/SkeletonFormRow.svelte";
+	import {
+		INPUT,
+		NOTICE_WARN,
+		SELECT_NATIVE,
+		CARD_ACTION,
+		ERROR,
+	} from "#lib/components/overlay/styles.ts";
 	import { base } from "#lib/utils/base.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import { formatDateTime } from "#lib/i18n/format.ts";
 	import Rich from "#lib/i18n/Rich.svelte";
+	import TopicBody from "#lib/components/settings/TopicBody.svelte";
+	import SettingsCard from "#lib/components/settings/SettingsCard.svelte";
+	import SettingRow from "#lib/components/settings/SettingRow.svelte";
 	import { MAX_PREFIX_LENGTH, detectPreset, validatePrefix } from "#lib/embeddingPrefix.ts";
+	import { adminSettings } from "#lib/settings/adminSettings.svelte.ts";
+	import type {
+		BaseSummary,
+		KnowledgeChange,
+		KnowledgeSetting,
+	} from "#lib/settings/adminKnowledge.ts";
+	import { Draft, offerDraft, saveOnEnter } from "#lib/settings/draft.svelte.ts";
 
-	interface BaseSummary {
-		id: string;
-		name: string;
-		description: string;
-		owner_email: string | null;
-		group_name: string | null;
-		embedding_model: string | null;
-		dimensions: number | null;
-		document_count: number;
-		chunk_count: number;
-		failed_count: number;
-		stale: boolean;
-		prefix_stale?: boolean;
-		memory_of?: { project_id: string; project_name: string } | null;
-		share_count: number;
-		created_at: string;
-	}
+	const setting = adminSettings().knowledge;
+	const status = $derived(setting.data);
 
-	interface ConfigEntry {
-		id: string;
-		embedding_model: string | null;
-		extractor_model: string | null;
-		chunk_chars: number | null;
-		chunk_overlap: number | null;
-		reason: string;
-		changed_by: string | null;
-		created_at: string;
-	}
-
-	interface ExtractorCandidate {
-		id: string;
-		/** This deployment's own infrastructure — Pystino's `?include=ocr`
-		 * `local: true`, hidden from every other listing. */
-		local: boolean;
-	}
-
-	interface Status {
-		enabled: boolean;
-		ready: boolean;
-		embedding_model: string | null;
-		passage_prefix?: string;
-		query_prefix?: string;
-		/** What an upload would actually be read with — already resolved:
-		 * env, then the screen's own stored choice, then the local extractor,
-		 * then the first reader, then null. Never "Automatic": there is no
-		 * value left that means "let the deployment decide and show nothing". */
-		extractor_model: string | null;
-		/** `"env"` means `extractor_model` is fixed by the deployment's own
-		 * configuration and the picker is read-only; every other value is
-		 * choosable. */
-		extractor_source: "env" | "stored" | "local-default" | "first-available" | "none";
-		vector_store: string;
-		chunk_chars: number;
-		chunk_overlap: number;
-		max_upload_bytes: number;
-		source: string;
-		propagation_seconds: number;
-		detail: string | null;
-		available_embedding_models: string[];
-		available_extractor_models: ExtractorCandidate[];
-		bases: BaseSummary[];
-		stale_base_count: number;
-		history: ConfigEntry[];
-	}
-
-	let status = $state<Status | null>(null);
-	let loadError = $state<string | null>(null);
-	let saving = $state(false);
-	let saveError = $state<string | null>(null);
-	let notice = $state<string | null>(null);
-	let reindexing = $state<string | null>(null);
 	// Project chat memory is its own category: an administrator still sees it
 	// (and can update it), but it is not one of the bases people make.
 	const ordinaryBases = $derived((status?.bases ?? []).filter((row) => !row.memory_of));
 	const memoryBases = $derived((status?.bases ?? []).filter((row) => row.memory_of));
 
-	let embedding = $state("");
-	let extractor = $state("");
-	let queryPrefix = $state("");
-	let passagePrefix = $state("");
-	let chunkChars = $state("1200");
-	let chunkOverlap = $state("150");
+	// The embedding model waits for Save with its prefixes, unlike other choices: a model with
+	// another model's prefixes would index badly, and what is indexed meanwhile keeps them.
+	const read = {
+		embedding_model: (from: KnowledgeSetting | null) => from?.embedding_model ?? "",
+		query_prefix: (from: KnowledgeSetting | null) => from?.query_prefix ?? "",
+		passage_prefix: (from: KnowledgeSetting | null) => from?.passage_prefix ?? "",
+		chunk_chars: (from: KnowledgeSetting | null) => from?.chunk_chars ?? null,
+		chunk_overlap: (from: KnowledgeSetting | null) => from?.chunk_overlap ?? null,
+	};
+	const embedding = new Draft(() => read.embedding_model(setting.data));
+	const queryPrefix = new Draft(() => read.query_prefix(setting.data));
+	const passagePrefix = new Draft(() => read.passage_prefix(setting.data));
+	const chunkChars = new Draft<number | null>(() => read.chunk_chars(setting.data));
+	const chunkOverlap = new Draft<number | null>(() => read.chunk_overlap(setting.data));
+	const drafts = {
+		embedding_model: embedding,
+		query_prefix: queryPrefix,
+		passage_prefix: passagePrefix,
+		chunk_chars: chunkChars,
+		chunk_overlap: chunkOverlap,
+	};
+	type Field = keyof typeof drafts;
+	const FIELDS = Object.keys(drafts) as Field[];
+	/** Not `Draft.dirty`: in a prefix, a space at the end is part of it. */
+	const changed = (field: Field) => drafts[field].value !== read[field](setting.data);
 
-	function seed(next: Status) {
-		status = next;
-		// Pre-selected, not left on an empty "none chosen": the deployment's
-		// resolved default (embedding: the first available model; the
-		// document reader: `extractor_model`, already resolved the same way
-		// `extractDocument.ts` would). Untouched, a save has nothing to send —
-		// the diff below compares against this same default, not against a
-		// stored value that may be null.
-		embedding = next.embedding_model ?? next.available_embedding_models[0] ?? "";
-		extractor = next.extractor_model ?? "";
-		queryPrefix = next.query_prefix ?? "";
-		passagePrefix = next.passage_prefix ?? "";
-		chunkChars = String(next.chunk_chars);
-		chunkOverlap = String(next.chunk_overlap);
-	}
-
-	async function load() {
-		loadError = null;
-		const response = await fetch(`${base}/api/v2/admin/knowledge`);
-		if (!response.ok) {
-			// The gateway's own words. A 403 here means "you are not an
-			// administrator of this deployment", which is a different and more
-			// useful statement than "forbidden".
-			const body = await response.text();
-			loadError = body || m["admin.knowledge.gateway_answered"]({ status: response.status });
-			return;
-		}
-		seed((await response.json()) as Status);
-	}
-
-	onMount(load);
-	const sk = delayedLoading(() => status === null && loadError === null);
-
-	// Compared against what is stored, not what the picker shows: with nothing
-	// stored the picker pre-selects the first model, and comparing against that
-	// made Save answer "Nothing to change" and store nothing — knowledge then
-	// stayed "no embedding model" with one visibly selected.
-	const embeddingDefault = $derived(status ? (status.embedding_model ?? "") : "");
-	const extractorDefault = $derived(status ? (status.extractor_model ?? "") : "");
-
-	const preset = $derived(detectPreset(embedding));
+	const preset = $derived(detectPreset(embedding.value));
 
 	/** Only on request: it fills the two fields, the save still decides. */
 	function usePreset() {
 		if (!preset) return;
-		queryPrefix = preset.query;
-		passagePrefix = preset.passage;
+		queryPrefix.value = preset.query;
+		passagePrefix.value = preset.passage;
 	}
 
 	function prefixProblem(value: string): string | null {
@@ -170,68 +93,48 @@
 			? m["admin.knowledge.prefix.too_long"]({ max: MAX_PREFIX_LENGTH })
 			: m["admin.knowledge.prefix.control"]();
 	}
-	const queryProblem = $derived(prefixProblem(queryPrefix));
-	const passageProblem = $derived(prefixProblem(passagePrefix));
+	const queryProblem = $derived(prefixProblem(queryPrefix.value));
+	const passageProblem = $derived(prefixProblem(passagePrefix.value));
+	const charsBad = $derived(
+		!Number.isInteger(chunkChars.value) ||
+			Number(chunkChars.value) < 80 ||
+			Number(chunkChars.value) > 20000
+	);
+	const overlapBad = $derived(
+		!Number.isInteger(chunkOverlap.value) ||
+			Number(chunkOverlap.value) < 0 ||
+			Number(chunkOverlap.value) > 5000
+	);
 
-	async function save(event: SubmitEvent) {
-		event.preventDefault();
-		if (!status) return;
-		saveError = null;
-		notice = null;
-
-		// Only what changed. The gateway reads a null column as "this row does
-		// not decide", so sending a whole document would overwrite settings
-		// nobody touched — and silently re-chunk every base created afterwards.
-		const body: Record<string, unknown> = {};
-		if (embedding && embedding !== embeddingDefault) {
-			body.embedding_model = embedding;
-		}
-		if (queryProblem || passageProblem) return;
-		if (queryPrefix !== (status.query_prefix ?? "")) body.query_prefix = queryPrefix;
-		if (passagePrefix !== (status.passage_prefix ?? "")) body.passage_prefix = passagePrefix;
-		if (status.extractor_source !== "env" && extractor !== extractorDefault) {
-			body.extractor_model = extractor;
-		}
-		if (Number(chunkChars) !== status.chunk_chars) body.chunk_chars = Number(chunkChars);
-		if (Number(chunkOverlap) !== status.chunk_overlap) {
-			body.chunk_overlap = Number(chunkOverlap);
-		}
-
-		if (Object.keys(body).length === 0) {
-			notice = m["admin.knowledge.nothing_to_change"]();
-			return;
-		}
-
-		saving = true;
-		try {
-			const response = await fetch(`${base}/api/v2/admin/knowledge`, {
-				method: "PUT",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify(body),
-			});
-			if (!response.ok) {
-				saveError =
-					(await response.text()) ||
-					m["admin.knowledge.gateway_answered"]({ status: response.status });
-				return;
-			}
-			const next = (await response.json()) as Status;
-			seed(next);
-			// The consequence, not the acknowledgement. "Saved" alone would
-			// leave somebody unaware they have just stranded four bases on a
-			// model nothing new will use.
-			notice =
-				next.stale_base_count > 0
-					? m["admin.knowledge.saved_stale"]({ count: next.stale_base_count })
-					: m["admin.knowledge.saved"]();
-		} finally {
-			saving = false;
+	async function save() {
+		const fields = FIELDS.filter(changed);
+		const from = new Map(fields.map((field) => [field, drafts[field].over]));
+		const change = Object.fromEntries(
+			fields.map((field) => [field, drafts[field].value])
+		) as Partial<KnowledgeChange>;
+		const kept = await setting.save(change, {
+			unchanged: (now) => fields.every((field) => read[field](now) === from.get(field)),
+		});
+		for (const field of FIELDS) {
+			if (kept) drafts[field].reset();
+			else drafts[field].rebase();
 		}
 	}
+	offerDraft(() => ({
+		dirty: FIELDS.some(changed),
+		invalid: Boolean(queryProblem || passageProblem) || charsBad || overlapBad,
+		busy: setting.busy,
+		save,
+		discard: () => FIELDS.forEach((field) => drafts[field].reset()),
+	}));
+
+	let reindexing = $state<string | null>(null);
+	let reindexFailure = $state<string | null>(null);
+	let notice = $state<string | null>(null);
 
 	async function reindex(target: BaseSummary) {
 		reindexing = target.id;
-		saveError = null;
+		reindexFailure = null;
 		notice = null;
 		try {
 			const response = await fetch(`${base}/api/v2/admin/knowledge/reindex`, {
@@ -240,13 +143,15 @@
 				body: JSON.stringify({ base_id: target.id }),
 			});
 			if (!response.ok) {
-				saveError =
+				reindexFailure =
 					(await response.text()) ||
 					m["admin.knowledge.gateway_answered"]({ status: response.status });
 				return;
 			}
-			seed((await response.json()) as Status);
 			notice = m["admin.knowledge.reindexing_notice"]({ name: target.name });
+			await setting.load();
+		} catch {
+			reindexFailure = m["admin.common.save_failed"]();
 		} finally {
 			reindexing = null;
 		}
@@ -257,119 +162,147 @@
 
 {#snippet code(text: string)}<code class="text-xs">{text}</code>{/snippet}
 
-<!-- No title of its own and no inset of its own: the tab strip above already says
-     "Knowledge", and the other admin tabs start straight at their first card. -->
-<div class="flex flex-col gap-6">
-	<p class="text-sm text-ink-faint">
-		{m["admin.knowledge.description"]()}
-	</p>
-
-	{#if loadError}
-		<div class="rounded-lg border border-danger/25 bg-danger-subtle p-4 text-sm text-danger">
-			{loadError}
-		</div>
-	{:else if sk.visible}
-		<SkeletonBusy region="admin-knowledge" label={m["admin.common.loading"]()}>
-			<SkeletonFormRow count={4} />
-		</SkeletonBusy>
-	{:else if !status}
-		<!-- inside the delay: nothing yet -->
-	{:else}
+<TopicBody {setting} intro={m["admin.knowledge.description"]()}>
+	{#snippet children(status)}
+		{@const seconds = Math.round(status.propagation_seconds)}
 		{#if status.detail}
-			<div class="rounded-lg border border-warn/20 bg-warn-subtle p-4 text-sm text-warn">
-				{status.detail}
-			</div>
+			<p class={NOTICE_WARN}>{status.detail}</p>
 		{/if}
 
-		<form class="flex flex-col gap-5 rounded-lg border border-line p-5" onsubmit={save}>
-			<div class="flex flex-col gap-1">
-				<h2 class="font-medium">{m["admin.knowledge.pipeline.title"]()}</h2>
-				<p class="text-xs text-ink-faint">
-					{#if Math.round(status.propagation_seconds) <= 0}
-						{status.source === "console"
-							? m["admin.knowledge.pipeline.decided_here_now"]()
-							: m["admin.knowledge.pipeline.decided_env_now"]()}
-					{:else}
-						{status.source === "console"
-							? m["admin.knowledge.pipeline.decided_here"]({
-									seconds: Math.round(status.propagation_seconds),
-								})
-							: m["admin.knowledge.pipeline.decided_env"]({
-									seconds: Math.round(status.propagation_seconds),
-								})}
-					{/if}
-				</p>
-			</div>
-
-			<label class="flex flex-col gap-1">
-				<span class="text-sm font-medium">{m["admin.knowledge.embedding.label"]()}</span>
+		<SettingsCard
+			title={m["admin.knowledge.pipeline.title"]()}
+			note={seconds <= 0
+				? status.source === "console"
+					? m["admin.knowledge.pipeline.decided_here_now"]()
+					: m["admin.knowledge.pipeline.decided_env_now"]()
+				: status.source === "console"
+					? m["admin.knowledge.pipeline.decided_here"]({ seconds })
+					: m["admin.knowledge.pipeline.decided_env"]({ seconds })}
+		>
+			<SettingRow
+				label={m["admin.knowledge.embedding.label"]()}
+				for="knowledge-embedding"
+				description={status.available_embedding_models.length === 0
+					? m["admin.knowledge.embedding.none"]()
+					: m["admin.knowledge.embedding.hint"]()}
+			>
 				<select
-					class={SELECT_NATIVE}
-					bind:value={embedding}
+					id="knowledge-embedding"
+					class="{SELECT_NATIVE} sm:w-full"
+					bind:value={embedding.value}
 					disabled={status.available_embedding_models.length === 0}
+					data-testid="knowledge-embedding"
 				>
+					{#if !status.embedding_model}
+						<option value="" disabled>{m["admin.knowledge.embedding.choose"]()}</option>
+					{:else if !status.available_embedding_models.includes(status.embedding_model)}
+						<option value={status.embedding_model}>{status.embedding_model}</option>
+					{/if}
 					{#each status.available_embedding_models as name (name)}
 						<option value={name}>{name}</option>
 					{/each}
 				</select>
-				<span class="text-xs text-ink-faint">
-					{#if status.available_embedding_models.length === 0}
-						{m["admin.knowledge.embedding.none"]()}
-					{:else}
-						{m["admin.knowledge.embedding.hint"]()}
-					{/if}
-				</span>
-			</label>
-
-			<div class="flex flex-col gap-1">
-				<div class="grid gap-2 sm:grid-cols-2">
+			</SettingRow>
+			<div class="flex flex-col gap-2 p-4">
+				<div class="grid gap-3 sm:grid-cols-2">
 					<label class="flex flex-col gap-1">
-						<span class="text-xs font-medium">{m["admin.knowledge.prefix.query"]()}</span>
+						<span class="text-sm font-medium text-ink">{m["admin.knowledge.prefix.query"]()}</span>
 						<input
 							type="text"
 							data-testid="query-prefix"
-							class="min-h-9 rounded-lg border border-line bg-surface px-3 py-2 font-mono text-sm focus:border-line-strong focus:outline-hidden focus-visible:shadow-focus max-sm:min-h-11"
-							bind:value={queryPrefix}
+							class="{INPUT} font-mono"
+							bind:value={queryPrefix.value}
+							onkeydown={saveOnEnter}
 							autocomplete="off"
 						/>
 						{#if queryProblem}<span class="text-xs text-danger">{queryProblem}</span>{/if}
 					</label>
 					<label class="flex flex-col gap-1">
-						<span class="text-xs font-medium">{m["admin.knowledge.prefix.passage"]()}</span>
+						<span class="text-sm font-medium text-ink">{m["admin.knowledge.prefix.passage"]()}</span
+						>
 						<input
 							type="text"
 							data-testid="passage-prefix"
-							class="min-h-9 rounded-lg border border-line bg-surface px-3 py-2 font-mono text-sm focus:border-line-strong focus:outline-hidden focus-visible:shadow-focus max-sm:min-h-11"
-							bind:value={passagePrefix}
+							class="{INPUT} font-mono"
+							bind:value={passagePrefix.value}
+							onkeydown={saveOnEnter}
 							autocomplete="off"
 						/>
 						{#if passageProblem}<span class="text-xs text-danger">{passageProblem}</span>{/if}
 					</label>
 				</div>
-				<p class="text-xs text-ink-faint">
-					{m["admin.knowledge.prefix.help"]()}
-					<button
-						type="button"
-						data-testid="prefix-preset"
-						class="underline disabled:no-underline disabled:opacity-50"
-						disabled={!preset}
-						onclick={usePreset}>{m["admin.knowledge.prefix.preset"]()}</button
-					>
-				</p>
+				<p class="text-xs text-ink-muted">{m["admin.knowledge.prefix.help"]()}</p>
+				<button
+					type="button"
+					data-testid="prefix-preset"
+					class="min-h-8 w-fit text-sm text-accent hover:underline disabled:text-ink-faint disabled:no-underline max-lg:min-h-11"
+					disabled={!preset}
+					onclick={usePreset}>{m["admin.knowledge.prefix.preset"]()}</button
+				>
 			</div>
+			<SettingRow
+				label={m["admin.knowledge.chunk.chars"]()}
+				for="knowledge-chunk-chars"
+				description={m["admin.knowledge.chunk.hint"]()}
+			>
+				<input
+					id="knowledge-chunk-chars"
+					type="number"
+					inputmode="numeric"
+					min="80"
+					max="20000"
+					class="{INPUT} !w-28"
+					bind:value={chunkChars.value}
+					onkeydown={saveOnEnter}
+					aria-invalid={charsBad}
+				/>
+			</SettingRow>
+			<SettingRow label={m["admin.knowledge.chunk.overlap"]()} for="knowledge-chunk-overlap">
+				<input
+					id="knowledge-chunk-overlap"
+					type="number"
+					inputmode="numeric"
+					min="0"
+					max="5000"
+					class="{INPUT} !w-28"
+					bind:value={chunkOverlap.value}
+					onkeydown={saveOnEnter}
+					aria-invalid={overlapBad}
+				/>
+			</SettingRow>
+		</SettingsCard>
 
-			<label class="flex flex-col gap-1">
-				<span class="text-sm font-medium">{m["admin.knowledge.extractor.label"]()}</span>
+		{#snippet readerHint()}
+			{#if status.available_extractor_models.length === 0}
+				{m["admin.knowledge.extractor.none"]()}
+			{:else if status.extractor_source === "env"}
+				<Rich
+					parts={m["admin.knowledge.extractor.env_hint"].parts({ name: "CHAT_OCR_MODEL" })}
+					tags={{ code }}
+				/>
+			{:else}
+				{m["admin.knowledge.extractor.hint"]()}
+			{/if}
+		{/snippet}
+		<SettingsCard title={m["admin.knowledge.extractor.label"]()}>
+			<SettingRow
+				label={m["admin.knowledge.extractor.label"]()}
+				for="knowledge-reader"
+				description={readerHint}
+			>
 				{#if status.extractor_source === "env"}
-					<div class="rounded-lg border border-line bg-sunken p-2 text-sm text-ink-muted">
-						{status.extractor_model} —
-						<span class="text-xs">{m["admin.knowledge.extractor.from_env"]()}</span>
-					</div>
+					<p class="text-sm text-ink">{status.extractor_model}</p>
 				{:else}
 					<select
-						class={SELECT_NATIVE}
-						bind:value={extractor}
+						id="knowledge-reader"
+						class="{SELECT_NATIVE} sm:w-full"
+						value={status.extractor_model ?? ""}
 						disabled={status.available_extractor_models.length === 0}
+						onchange={(event) => {
+							const extractor_model = event.currentTarget.value;
+							void setting.save({ extractor_model }, { shown: { extractor_model } });
+						}}
+						data-testid="knowledge-reader"
 					>
 						{#each status.available_extractor_models as candidate (candidate.id)}
 							<option value={candidate.id}>
@@ -380,66 +313,14 @@
 						{/each}
 					</select>
 				{/if}
-				<span class="text-xs text-ink-faint">
-					{#if status.available_extractor_models.length === 0}
-						{m["admin.knowledge.extractor.none"]()}
-					{:else if status.extractor_source === "env"}
-						<Rich
-							parts={m["admin.knowledge.extractor.env_hint"].parts({ name: "CHAT_OCR_MODEL" })}
-							tags={{ code }}
-						/>
-					{:else}
-						{m["admin.knowledge.extractor.hint"]()}
-					{/if}
-				</span>
-			</label>
+			</SettingRow>
+		</SettingsCard>
 
-			<div class="flex flex-wrap gap-4">
-				<label class="flex flex-1 flex-col gap-1">
-					<span class="text-sm font-medium">{m["admin.knowledge.chunk.chars"]()}</span>
-					<input
-						type="number"
-						min="80"
-						max="20000"
-						class="min-h-9 rounded-lg border border-line bg-surface px-3 py-2 text-sm focus:border-line-strong focus:outline-hidden focus-visible:shadow-focus max-sm:min-h-11"
-						bind:value={chunkChars}
-					/>
-				</label>
-				<label class="flex flex-1 flex-col gap-1">
-					<span class="text-sm font-medium">{m["admin.knowledge.chunk.overlap"]()}</span>
-					<input
-						type="number"
-						min="0"
-						max="5000"
-						class="min-h-9 rounded-lg border border-line bg-surface px-3 py-2 text-sm focus:border-line-strong focus:outline-hidden focus-visible:shadow-focus max-sm:min-h-11"
-						bind:value={chunkOverlap}
-					/>
-				</label>
-			</div>
-			<p class="-mt-3 text-xs text-ink-faint">
-				{m["admin.knowledge.chunk.hint"]()}
-			</p>
-
-			{#if saveError}
-				<p class="text-sm text-danger">{saveError}</p>
-			{/if}
-			{#if notice}
-				<p class="text-sm text-ink-muted">{notice}</p>
-			{/if}
-
-			<div class="flex justify-end">
-				<button
-					type="submit"
-					disabled={saving}
-					class="btn min-h-9 rounded-lg bg-accent-solid px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-solid-hover disabled:opacity-50 max-sm:min-h-11"
-				>
-					{saving ? m["admin.common.saving"]() : m["admin.common.save"]()}
-				</button>
-			</div>
-		</form>
+		{#if reindexFailure}<p class={ERROR} role="alert">{reindexFailure}</p>{/if}
+		{#if notice}<p class="text-sm text-ink-muted" role="status">{notice}</p>{/if}
 
 		{#snippet baseTable(rows: BaseSummary[])}
-			<div class="overflow-x-auto">
+			<div class="overflow-x-auto rounded-lg border border-line bg-surface px-4 py-2">
 				<table class="w-full text-sm">
 					<thead class="text-left text-xs text-ink-faint uppercase">
 						<tr>
@@ -496,8 +377,8 @@
 									<button
 										type="button"
 										onclick={() => reindex(row)}
-										disabled={reindexing !== null || !status?.ready}
-										class="rounded-full border border-line px-3 py-1 text-xs disabled:opacity-50"
+										disabled={reindexing !== null || !setting.data?.ready}
+										class={CARD_ACTION}
 									>
 										{reindexing === row.id
 											? m["admin.knowledge.bases.reindexing"]()
@@ -511,10 +392,10 @@
 			</div>
 		{/snippet}
 
-		<section class="flex flex-col gap-3 rounded-lg border border-line p-5">
+		<section class="flex flex-col gap-3">
 			<div class="flex flex-col gap-1">
-				<h2 class="font-medium">{m["admin.knowledge.bases.title"]()}</h2>
-				<p class="text-xs text-ink-faint">
+				<h2 class="text-md font-semibold text-ink">{m["admin.knowledge.bases.title"]()}</h2>
+				<p class="text-sm text-ink-muted">
 					{#if status.stale_base_count > 0}
 						{m["admin.knowledge.bases.stale"]({
 							stale: status.stale_base_count,
@@ -547,16 +428,16 @@
 		</section>
 
 		{#if status.history.length > 0}
-			<section class="flex flex-col gap-3 rounded-lg border border-line p-5">
+			<section class="flex flex-col gap-3">
 				<div class="flex flex-col gap-1">
-					<h2 class="font-medium">{m["admin.knowledge.history.title"]()}</h2>
+					<h2 class="text-md font-semibold text-ink">{m["admin.knowledge.history.title"]()}</h2>
 					<p class="text-xs text-ink-faint">
 						{m["admin.knowledge.history.description"]()}
 					</p>
 				</div>
-				<ul class="flex flex-col gap-2 text-sm">
+				<ul class="flex flex-col gap-2 rounded-lg border border-line bg-surface px-4 py-2 text-sm">
 					{#each status.history as entry (entry.id)}
-						<li class="border-t border-line-quiet pt-2">
+						<li class="border-line-quiet pt-2 not-first:border-t">
 							<div class="text-xs text-ink-faint">
 								{formatDateTime(entry.created_at)} · {entry.changed_by ??
 									m["admin.knowledge.erased"]()}
@@ -573,5 +454,5 @@
 				</ul>
 			</section>
 		{/if}
-	{/if}
-</div>
+	{/snippet}
+</TopicBody>

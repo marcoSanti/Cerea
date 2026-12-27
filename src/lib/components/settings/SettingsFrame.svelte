@@ -1,6 +1,7 @@
 <!--
 	The frame of Resources and Administration (ADR 0175): a grouped list of screens, and one topic
-	per screen.
+	per screen. An item opened inside a topic (a skill, a knowledge base) is one level more
+	(`offerItem`): it titles the screen, and the arrow goes up to the topic.
 
 	Below `lg` the list is a screen (`home`), and a topic another one, with an arrow up to the list.
 	From `lg` up the list stays on the left and the topic is beside it, so `home` opens the first
@@ -23,6 +24,7 @@
 	import ConfirmDialog from "#lib/components/settings/ConfirmDialog.svelte";
 	import type { SettingsMenuGroup } from "#lib/settings/menu.ts";
 	import { topicDraft } from "#lib/settings/draft.svelte.ts";
+	import { topicItem } from "#lib/settings/topicItem.svelte.ts";
 	import { saveNote } from "#lib/settings/saveNote.svelte.ts";
 	import { useSettingsStore } from "#lib/stores/settings.ts";
 	import { setMobileHeader } from "#lib/stores/mobileHeader.svelte.ts";
@@ -78,19 +80,26 @@
 			pane?.scrollTo({ top: 0 });
 		}
 	});
+	const item = $derived(topicItem.current);
 	function up(event: MouseEvent) {
 		if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
 		event.preventDefault();
-		if (listIsBehind) history.back();
+		if (item) topicItem.leave();
+		else if (listIsBehind) history.back();
 		else void goto(home, { replaceState: true });
 	}
+
+	$effect(() => {
+		void item?.title;
+		pane?.scrollTo({ top: 0 });
+	});
 
 	// Typed text that is not saved yet is not dropped by a tap elsewhere.
 	const draft = $derived(topicDraft.current);
 	let leavingTo = $state<{ url: URL; delta?: number } | null>(null);
 	let discarding = false;
 	beforeNavigate((navigation) => {
-		if (discarding || !topicDraft.current?.dirty) return;
+		if (discarding || !(topicDraft.current?.dirty || topicItem.current?.dirty)) return;
 		navigation.cancel();
 		// Closing or reloading the page: the browser asks in its own words.
 		if (navigation.willUnload || !navigation.to) return;
@@ -127,7 +136,9 @@
 	>
 		<BackToChat class="max-md:hidden" />
 		<div class="flex items-center justify-between gap-3 px-1 lg:px-2.5">
-			<svelte:element this={topic ? "p" : "h1"} class="{PAGE_TITLE} min-w-0 lg:text-base">{title}</svelte:element>
+			<svelte:element this={topic ? "p" : "h1"} class="{PAGE_TITLE} min-w-0 lg:text-base"
+				>{title}</svelte:element
+			>
 			{@render actions?.()}
 		</div>
 		<SettingsMenu {label} {groups} {current} />
@@ -136,20 +147,22 @@
 	<div class="min-h-0 min-w-0 flex-1 flex-col {topic ? 'flex' : 'hidden lg:flex'}">
 		{#if topic}
 			<header class="flex flex-col gap-1 px-4 pt-4 pb-3 sm:px-6 lg:pt-6">
-				<div class="flex items-center justify-between gap-3 lg:hidden">
+				<div class="flex items-center justify-between gap-3 {item ? '' : 'lg:hidden'}">
 					<a
-						href={home}
+						href={item ? topic.href : home}
 						onclick={up}
 						data-testid="settings-up"
 						class="-ml-2 flex min-h-11 items-center gap-1 rounded-lg pr-3 pl-1 text-sm text-ink-muted no-underline hover:bg-hover hover:text-ink focus-visible:shadow-focus focus-visible:outline-hidden"
 					>
 						<LucideChevronLeft class="size-5 shrink-0" />
-						{title}
+						{item ? topic.label : title}
 					</a>
-					<BackToChat class="max-md:hidden" />
+					<BackToChat class="max-md:hidden lg:hidden" />
 				</div>
 				<div class="flex min-h-8 items-center justify-between gap-3">
-					<h1 class="min-w-0 text-lg font-semibold text-ink">{topic.label}</h1>
+					<h1 class="min-w-0 text-lg font-semibold break-words text-ink">
+						{item?.title || topic.label}
+					</h1>
 					<span role="status" class="shrink-0">
 						{#if saved}
 							<span class="flex items-center gap-1 text-sm text-ok" data-testid="settings-saved">
@@ -185,14 +198,17 @@
 	</div>
 </div>
 
-{#if leavingTo}
+{#if leavingTo || topicItem.asking}
 	<ConfirmDialog
 		title={m["settings.leave.title"]()}
 		body={m["settings.leave.body"]()}
 		cancel={m["settings.leave.stay"]()}
 		confirm={m["settings.leave.discard"]()}
 		testid="settings-leave"
-		oncancel={() => (leavingTo = null)}
-		onconfirm={leave}
+		oncancel={() => {
+			leavingTo = null;
+			topicItem.answer(false);
+		}}
+		onconfirm={() => (leavingTo ? leave() : topicItem.answer(true))}
 	/>
 {/if}

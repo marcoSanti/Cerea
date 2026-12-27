@@ -39,6 +39,7 @@
 		resourcesMenu,
 		type AgentTopic,
 	} from "#lib/settings/resourcesMenu.ts";
+	import { topicItem } from "#lib/settings/topicItem.svelte.ts";
 	import { useSettingsStore } from "#lib/stores/settings.ts";
 	import { CUSTOM_MODELS_ID, ON_YOUR_MACHINES_ID } from "#lib/utils/workspaceTabs.ts";
 	import { scrollWithin } from "#lib/utils/scrollWithin.ts";
@@ -120,9 +121,17 @@
 >
 	{#key `${current}:${initialItemId ?? ""}:${customId ?? ""}`}
 		{#if tab === "models"}
-			<ModelsManager models={data.models} initialId={initialItemId} />
+			<!-- An open item has the screen to itself. -->
+			<div hidden={topicItem.current?.key === "custom-model"}>
+				<ModelsManager models={data.models} initialId={initialItemId} />
+			</div>
 			<!-- Custom models: the user's own models, a section of this tab. -->
-			<section id={CUSTOM_MODELS_ID} class="mt-8 scroll-mt-2" data-testid="custom-models-section">
+			<section
+				id={CUSTOM_MODELS_ID}
+				class="scroll-mt-2 {topicItem.current ? '' : 'mt-8'}"
+				hidden={topicItem.current?.key === "model"}
+				data-testid="custom-models-section"
+			>
 				<CustomModelsManager
 					models={data.models}
 					customModels={data.customModels ?? []}

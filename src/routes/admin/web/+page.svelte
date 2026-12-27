@@ -1,9 +1,6 @@
 <!--
-	Web: the two halves of how the assistant reaches the open web, stacked as
-	sections of one tab — which backend searches, and which backend fetches a
-	URL. They were separate tabs; two short forms do not each need a tab, and
-	the tab row no longer wraps. Each section keeps its own loading and saving,
-	so nothing here is shared between them.
+	Web: the two halves of how the assistant reaches the open web: which backend searches, and how a
+	URL is read. Each section keeps its own loading and saving.
 -->
 <script lang="ts">
 	import { m } from "#lib/paraglide/messages.js";
@@ -13,7 +10,7 @@
 
 <svelte:head><title>{m["admin.web.page_title"]()}</title></svelte:head>
 
-<div class="flex flex-col gap-6">
+<div class="flex flex-col gap-8">
 	<WebSearchSection />
 	<FetchSection />
 </div>

@@ -316,7 +316,7 @@
 		</div>
 	{:else}
 		<!-- No account, so no user menu: Settings stays one click away as a row. -->
-		<a href="{base}/settings/application" class="{ROW} no-underline">
+		<a href="{base}/settings" class="{ROW} no-underline">
 			<LucideSettings class="size-4 shrink-0" />
 			{m["app.nav.settings"]()}
 		</a>

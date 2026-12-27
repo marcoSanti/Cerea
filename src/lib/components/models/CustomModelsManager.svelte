@@ -28,6 +28,8 @@
 	import { m } from "#lib/paraglide/messages.js";
 	import Rich from "#lib/i18n/Rich.svelte";
 	import { invalidateAll } from "$app/navigation";
+	import { offerItem } from "#lib/settings/topicItem.svelte.ts";
+	import { Draft, offerDraft } from "#lib/settings/draft.svelte.ts";
 	import * as s from "#lib/components/overlay/styles.ts";
 	import { useSettingsStore } from "#lib/stores/settings.ts";
 	import {
@@ -42,7 +44,6 @@
 	import LucidePlus from "~icons/lucide/plus";
 	import LucidePencil from "~icons/lucide/pencil";
 	import LucideTrash2 from "~icons/lucide/trash-2";
-	import LucideArrowLeft from "~icons/lucide/arrow-left";
 
 	interface ModelOption {
 		id: string;
@@ -90,16 +91,16 @@
 
 	// ---- the global prompt --------------------------------------------------
 
-	let globalDraft = $state(untrack(() => $settings.globalSystemPrompt ?? ""));
-	let globalSaved = $state(false);
-	const globalDirty = $derived(globalDraft !== ($settings.globalSystemPrompt ?? ""));
-
+	const globalPrompt = new Draft(() => $settings.globalSystemPrompt ?? "");
 	async function saveGlobal() {
-		await settings.instantSet({ globalSystemPrompt: globalDraft.trim() });
-		globalDraft = globalDraft.trim();
-		globalSaved = true;
-		setTimeout(() => (globalSaved = false), 3000);
+		await settings.instantSet({ globalSystemPrompt: globalPrompt.value.trim() });
+		globalPrompt.reset();
 	}
+	offerDraft(() => ({
+		dirty: globalPrompt.dirty,
+		save: saveGlobal,
+		discard: () => globalPrompt.reset(),
+	}));
 
 	// ---- custom models ------------------------------------------------------
 
@@ -133,6 +134,24 @@
 		editing = null;
 		failure = null;
 	}
+
+	const typed = $derived(
+		name !== (editing?.name ?? "") ||
+			description !== (editing?.description ?? "") ||
+			systemPrompt !== (editing?.systemPrompt ?? "")
+	);
+	offerItem(() =>
+		view === "form"
+			? {
+					key: "custom-model",
+					title: editing
+						? m["models.custom.edit_title"]({ name: editing.name })
+						: m["models.custom.new_title"](),
+					close: backToList,
+					dirty: typed,
+				}
+			: null
+	);
 
 	const canSave = $derived(
 		name.trim().length > 0 && baseModelId !== "" && systemPrompt.trim().length > 0 && !busy
@@ -192,13 +211,7 @@
 <div class={s.EMBEDDED}>
 	<div class={s.PANEL}>
 		<div class={s.HEADER}>
-			<h2 class={s.TITLE}>
-				{view === "list"
-					? m["models.custom.title"]()
-					: editing
-						? m["models.custom.edit_title"]({ name: editing.name })
-						: m["models.custom.new_title"]()}
-			</h2>
+			{#if view === "list"}<h2 class={s.TITLE}>{m["models.custom.title"]()}</h2>{/if}
 			<p class={s.SUBTITLE}>
 				{#if view === "list"}
 					{m["models.custom.subtitle"]()}
@@ -257,24 +270,9 @@
 						class="{s.INPUT} min-h-32 font-mono text-xs"
 						placeholder={m["models.custom.global.placeholder"]()}
 						maxlength={GLOBAL_SYSTEM_PROMPT_MAX}
-						bind:value={globalDraft}
+						bind:value={globalPrompt.value}
 					></textarea>
-					<div class="mt-1 flex items-center justify-between gap-3">
-						<p class={s.HINT}>
-							{m["models.custom.global.hint"]()}
-						</p>
-						<div class="flex shrink-0 items-center gap-2">
-							{#if globalSaved && !globalDirty}
-								<span class="{s.PILL} {s.PILL_TONES.good}">
-									<LucideCircleCheck class="size-3" />
-									{m["models.custom.global.saved"]()}
-								</span>
-							{/if}
-							<button type="button" class={s.PRIMARY} disabled={!globalDirty} onclick={saveGlobal}>
-								{m["models.custom.global.save"]()}
-							</button>
-						</div>
-					</div>
+					<p class="{s.HINT} mt-1">{m["models.custom.global.hint"]()}</p>
 				</div>
 
 				<div>
@@ -397,13 +395,6 @@
 			</div>
 		{:else}
 			<div class={s.STACK}>
-				<div class="flex">
-					<button type="button" class={s.SECONDARY} onclick={backToList}>
-						<LucideArrowLeft class="size-4" />
-						{m["models.custom.form.all"]()}
-					</button>
-				</div>
-
 				<div>
 					<label class={s.LABEL} for="custom-model-name">{m["models.custom.form.name"]()}</label>
 					<input

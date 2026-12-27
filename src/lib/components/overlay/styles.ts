@@ -42,7 +42,7 @@ export const OVERLAY_NARROW = "w-[600px]";
  */
 export const OVERLAY_PICKER = "w-[420px]";
 
-export const PANEL = "py-4 sm:p-6";
+export const PANEL = "pb-4 sm:p-6";
 
 /**
  * The manager as a workspace tab. Models, MCP servers and knowledge moved from

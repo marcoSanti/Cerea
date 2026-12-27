@@ -43,12 +43,12 @@
 	import LucideCircleCheck from "~icons/lucide/circle-check";
 	import LucideTriangleAlert from "~icons/lucide/triangle-alert";
 	import LucideClock from "~icons/lucide/clock";
-	import LucideArrowLeft from "~icons/lucide/arrow-left";
 	import LucideShare2 from "~icons/lucide/share-2";
 	import LucideFileText from "~icons/lucide/file-text";
 	import LucideEye from "~icons/lucide/eye";
 	import LucideDownload from "~icons/lucide/download";
 	import LucideLibrary from "~icons/lucide/library";
+	import { offerItem } from "#lib/settings/topicItem.svelte.ts";
 	import * as s from "#lib/components/overlay/styles.ts";
 
 	interface Props {
@@ -207,6 +207,21 @@
 	let busy = $state(false);
 	let progress = $state<string | null>(null);
 	let rejected = $state<string[]>([]);
+
+	offerItem(() =>
+		view === "list"
+			? null
+			: view === "create"
+				? {
+						title: m["knowledge.manager.new_title"](),
+						close: backToList,
+						dirty: Boolean(name || description || pending.length || note),
+					}
+				: {
+						title: current?.name ?? m["knowledge.manager.fallback_title"](),
+						close: backToList,
+					}
+	);
 
 	function resetForm() {
 		name = "";
@@ -709,15 +724,6 @@
 <div class={s.EMBEDDED}>
 	<div class={s.PANEL}>
 		<div class={s.HEADER}>
-			<h2 id="knowledge-panel-title" class={s.TITLE}>
-				{#if view === "list"}
-					{m["knowledge.manager.title"]()}
-				{:else if view === "create"}
-					{m["knowledge.manager.new_title"]()}
-				{:else}
-					{current?.name ?? m["knowledge.manager.fallback_title"]()}
-				{/if}
-			</h2>
 			<p class={s.SUBTITLE}>
 				{#if view === "list"}
 					{m["knowledge.manager.subtitle"]()}
@@ -1004,10 +1010,6 @@
 						</div>
 					</div>
 					<div class="flex flex-wrap items-center gap-2">
-						<button onclick={backToList} class={s.SECONDARY}>
-							<LucideArrowLeft class="size-4" />
-							{m["knowledge.manager.detail.all"]()}
-						</button>
 						{#if current.owned && reindexNeeded}
 							<button onclick={() => reindex()} disabled={busy} class={s.SECONDARY}>
 								<LucideRefreshCw class="size-4" />

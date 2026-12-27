@@ -101,7 +101,7 @@
 				onSelect={() => {
 					// noScroll: SvelteKit's own hash scroll would shift the fixed
 					// app shell; the settings page scrolls its pane itself.
-					void goto(`${base}/settings/application#tool-approvals`, { reset: false });
+					void goto(`${base}/settings/chats#tool-approvals`, { reset: false });
 				}}
 			>
 				{m["chat.input.shield_per_tool"]()}

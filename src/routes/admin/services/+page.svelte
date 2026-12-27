@@ -194,13 +194,10 @@
 	});
 </script>
 
-<div class="flex flex-col gap-6">
-	<section class="flex flex-col gap-4 rounded-lg border border-line p-4 sm:p-5">
-		<div class="flex flex-wrap items-start justify-between gap-3">
-			<div class="flex min-w-0 flex-col gap-1">
-				<h2 class="font-medium">{m["admin.services.title"]()}</h2>
-				<p class="text-xs text-ink-faint">{m["admin.services.intro"]()}</p>
-			</div>
+<div class="flex max-w-3xl flex-col gap-8">
+	<section class="flex flex-col gap-3">
+		<div class="flex flex-wrap items-center justify-between gap-3">
+			<p class="min-w-0 text-sm text-ink-muted">{m["admin.services.intro"]()}</p>
 			<div class="flex items-center gap-3">
 				{#if report}
 					<span class="text-xs text-ink-faint" data-testid="services-checked">
@@ -230,7 +227,7 @@
 		{#if report}
 			<ul
 				aria-label={m["admin.services.list_label"]()}
-				class="flex flex-col divide-y divide-line-quiet"
+				class="flex flex-col divide-y divide-line-quiet rounded-lg border border-line bg-surface px-4 py-1"
 			>
 				{#each report.rows as row (row.id)}
 					<li
@@ -257,11 +254,11 @@
 		{/if}
 	</section>
 
-	<section class="flex flex-col gap-3 rounded-lg border border-line p-4 sm:p-5">
+	<section class="flex flex-col gap-3">
 		<div class="flex flex-wrap items-start justify-between gap-3">
 			<div class="flex min-w-0 flex-col gap-1">
-				<h2 class="font-medium">{m["admin.services.updates.title"]()}</h2>
-				<p class="text-xs text-ink-faint">
+				<h2 class="text-md font-semibold text-ink">{m["admin.services.updates.title"]()}</h2>
+				<p class="text-sm text-ink-muted">
 					{m["admin.services.updates.intro"]()}
 				</p>
 			</div>

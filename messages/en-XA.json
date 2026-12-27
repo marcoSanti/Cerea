@@ -3258,9 +3258,7 @@
 	"admin.common.error_status": "[Śóḿéťȟíńǧ ŵéńť ŵŕóńǧ ({status}). Ťŕý áǧáíń.]",
 	"admin.common.loading": "[Ĺóáďíńǧ…]",
 	"admin.common.read_failed": "[Ćóúľď ńóť ŕéáď ťȟé śéťťíńǧ.]",
-	"admin.common.save": "[Śáǚé]",
 	"admin.common.save_failed": "[Ćóúľď ńóť śáǚé íť.]",
-	"admin.common.saving": "[Śáǚíńǧ…]",
 	"admin.connectors.add": "[Áďď]",
 	"admin.connectors.add_failed": "[Ćóúľď ńóť áďď íť. Ťŕý áǧáíń.]",
 	"admin.connectors.auth.none": "[ńó śíǧń-íń]",
@@ -3372,7 +3370,6 @@
 	"admin.connectors.remove_confirm": "[Ŕéḿóǚé “{name}” ƒóŕ éǚéŕýóńé? Áńýóńé ŵȟó śíǧńéď íń ťó íť ŵíľľ ľóśé ťȟáť ćóńńéćťíóń.]",
 	"admin.connectors.remove_failed": "[Ćóúľď ńóť ŕéḿóǚé íť. Ťŕý áǧáíń.]",
 	"admin.connectors.form.url_secret_warning": "[Ťȟíś áďďŕéśś ȟáś {names} íń íť, ŵȟíćȟ ľóóķś ľíķé á ķéý. Þúť ťȟé ķéý íń ťȟé ķéý ƒíéľď íńśťéáď, śó íť íś ńóť ķéþť íń ťȟé áďďŕéśś.]",
-	"admin.connectors.title": "[Ćóńńéćťóŕś ƒóŕ éǚéŕýóńé]",
 	"admin.delegation.allow.description": "[Óƒƒéŕéď ťó ḿóďéľś ťȟáť ćáń ćáľľ ťóóľś. Ťúŕń íť óƒƒ ťó ŕéḿóǚé {#code}{delegate}{/code} áńď {#code}{research}{/code} ƒŕóḿ éǚéŕý ćȟáť.]",
 	"admin.delegation.allow.title": "[Áľľóŵ śúƀ-áǧéńťś]",
 	"admin.delegation.description": "[Ĺéťś ťȟé áśśíśťáńť ȟáńď á śúƀ-ťáśķ ťó á śúƀ-áǧéńť ťȟáť ŵóŕķś óń íťś óŵń áńď ŕéťúŕńś óńľý íťś áńśŵéŕ, úþ ťó ťȟŕéé áť á ťíḿé. Ťȟé {#code}{preset}{/code} þŕéśéť íś á śúƀ-áǧéńť ťȟáť śéáŕćȟéś ťȟé ŵéƀ áńď ŕéáďś śóúŕćéś. Éáćȟ śúƀ-áǧéńť ḿáķéś íťś óŵń ḿóďéľ ćáľľś, ƀíľľéď ťó ťȟé úśéŕ ľíķé áńý ḿéśśáǧé, áńď ćáń úśé ťȟé ćȟáť'ś ťóóľś, íńćľúďíńǧ ćóńńéćťóŕ ťóóľś ťȟé ćȟáť áľŕéáďý áľľóŵś. Íť ńéǚéŕ ŕáíśéś áń áþþŕóǚáľ ćáŕď: á ťóóľ ťȟáť ńééďś áþþŕóǚáľ íś ŕéƒúśéď.]",
@@ -3436,7 +3433,6 @@
 	"admin.knowledge.embedding.none": "[Ťȟíś śéŕǚíćé ȟáś ńó éḿƀéďďíńǧ ḿóďéľ áť áľľ. Óńé ȟáś ťó ƀé ćŕéáťéď íń ťȟé ǧáťéŵáý'ś óŵń ćóńśóľé ƒíŕśť, ťȟéń ćȟóśéń ȟéŕé áś ťȟé ďéƒáúľť.]",
 	"admin.knowledge.erased": "[éŕáśéď]",
 	"admin.knowledge.extractor.env_hint": "[Śéť ŵíťȟ {#code}{name}{/code} íń ťȟé éńǚíŕóńḿéńť, śó íť ćáńńóť ƀé ćȟáńǧéď ȟéŕé.]",
-	"admin.knowledge.extractor.from_env": "[śéť íń ťȟé éńǚíŕóńḿéńť]",
 	"admin.knowledge.extractor.hint": "[Ťȟé ŕéáďéŕ úśéď ƒóŕ ÞĎƑś áńď íḿáǧéś ŵȟéń á úśéŕ óŕ á ķńóŵľéďǧé ƀáśé ȟáś ńóť ćȟóśéń óńé. Úśéŕś ćȟóóśé ťȟéíŕ óŵń ƒóŕ ćȟáť úþľóáďś, áńď éáćȟ ķńóŵľéďǧé ƀáśé ćáń ćȟóóśé ťóó. Ŵóŕď, Éẋćéľ áńď ÞóŵéŕÞóíńť ƒíľéś ǧó ťó á ľóćáľ ŕéáďéŕ. Á śćáń ńééďś áń ÓĆŔ ḿóďéľ, ŵȟíćȟ śéńďś ťȟé ďóćúḿéńť ťó ťȟáť þŕóǚíďéŕ.]",
 	"admin.knowledge.extractor.label": "[Ďéƒáúľť ŕéáďéŕ]",
 	"admin.knowledge.extractor.local_option": "[Ĺóćáľ éẋťŕáćťóŕ ({id}): óń ťȟíś śéŕǚéŕ, ťéẋť-ľáýéŕ ÞĎƑś áńď Óƒƒíćé ƒíľéś]",
@@ -3446,7 +3442,6 @@
 	"admin.knowledge.history.no_embedding": "[ńó éḿƀéďďíńǧ ḿóďéľ]",
 	"admin.knowledge.history.no_reader": "[ńó ŕéáďéŕ ćȟóśéń]",
 	"admin.knowledge.history.title": "[Ćȟáńǧéś]",
-	"admin.knowledge.nothing_to_change": "[Ńóťȟíńǧ ťó ćȟáńǧé.]",
 	"admin.knowledge.page_title": "[Ķńóŵľéďǧé · áďḿíńíśťŕáťíóń]",
 	"admin.knowledge.pipeline.decided_env": "[Śéť íń ťȟé éńǚíŕóńḿéńť. Á ćȟáńǧé ťáķéś úþ ťó {seconds}ś ťó áþþľý.]",
 	"admin.knowledge.pipeline.decided_env_now": "[Śéť íń ťȟé éńǚíŕóńḿéńť. Ćȟáńǧéś áþþľý ŕíǧȟť áŵáý.]",
@@ -3454,22 +3449,6 @@
 	"admin.knowledge.pipeline.decided_here": "[Śéť óń ťȟíś þáǧé. Á ćȟáńǧé ťáķéś úþ ťó {seconds}ś ťó áþþľý.]",
 	"admin.knowledge.pipeline.title": "[Ďóćúḿéńť þŕóćéśśíńǧ]",
 	"admin.knowledge.reindexing_notice": "[Ŕéíńďéẋíńǧ {name}. Íťś ďóćúḿéńťś śȟóŵ áś íń þŕóǧŕéśś úńťíľ éǚéŕý þáśśáǧé íś ŕé-éḿƀéďďéď.]",
-	"admin.knowledge.saved": "[Śáǚéď.]",
-	"admin.knowledge.saved_stale": [
-		{
-			"declarations": [
-				"input count",
-				"local countPlural = count: plural"
-			],
-			"selectors": [
-				"countPlural"
-			],
-			"match": {
-				"countPlural=one": "[Śáǚéď. {count} ķńóŵľéďǧé ƀáśé íś ńóŵ óń áń óľďéŕ éḿƀéďďíńǧ śéťúþ. Íť śťíľľ áńśŵéŕś śéáŕćȟéś.]",
-				"countPlural=other": "[Śáǚéď. {count} ķńóŵľéďǧé ƀáśéś áŕé ńóŵ óń áń óľďéŕ éḿƀéďďíńǧ śéťúþ. Ťȟéý śťíľľ áńśŵéŕ śéáŕćȟéś.]"
-			}
-		}
-	],
 	"admin.layout.console_link": "[Ḿáńáǧé þŕóǚíďéŕś, ḿóďéľś, ľíḿíťś áńď úśéŕś íń ťȟé ćóńśóľé]",
 	"admin.layout.denied.body": "[Ýóú áŕé śíǧńéď íń áś {who}, áńď ťȟíś śéŕǚíćé'ś ǧáťéŵáý ďóéś ńóť ľíśť ýóú áś áń áďḿíńíśťŕáťóŕ. Ńóťȟíńǧ ȟéŕé íś ȟíďďéń ƒŕóḿ ýóú óúť óƒ ćáúťíóń — ťȟéśé áŕé śéťťíńǧś ťȟáť ćȟáńǧé ťȟé ćȟáť ƒóŕ éǚéŕýƀóďý.]",
 	"admin.layout.denied.title": "[Ťȟíś áŕéá íś ƒóŕ áďḿíńíśťŕáťóŕś.]",
@@ -3484,7 +3463,6 @@
 	"admin.layout.sections_label": "[Áďḿíńíśťŕáťíóń śéćťíóńś]",
 	"admin.layout.title": "[Áďḿíńíśťŕáťíóń]",
 	"admin.skills.page_title": "[Śķíľľś · áďḿíńíśťŕáťíóń]",
-	"admin.storage.days_label": "[Ďáýś ťó ķééþ þŕóďúćéď ƒíľéś]",
 	"admin.storage.days_unit": "[ďáýś]",
 	"admin.storage.default_days": "[Ďéƒáúľť: {days} ďáýś.]",
 	"admin.storage.description": "[Ďóćúḿéńťś, śþŕéáďśȟééťś, ÞĎƑś áńď ćȟáŕťś ťȟé áśśíśťáńť'ś ćóďé ŵŕíťéś íń ťȟé Þýťȟóń śáńďƀóẋ. Ťéẋť áŕťíƒáćťś áńď ťȟé ƒíľéś úśéŕś úþľóáď áŕé ķéþť ŵíťȟ ťȟéíŕ ćȟáť áńď ńéǚéŕ éẋþíŕé; ďéľéťíńǧ á ćȟáť ďéľéťéś éǚéŕýťȟíńǧ íń íť.]",
@@ -3509,8 +3487,6 @@
 			}
 		}
 	],
-	"admin.storage.saved.forever": "[Śáǚéď. Þŕóďúćéď ƒíľéś áŕé ńóŵ ķéþť úńťíľ ťȟéíŕ ćȟáť íś ďéľéťéď.]",
-	"admin.storage.saved.sweep": "[Śáǚéď. Íť áþþľíéś ŵíťȟíń ťȟé ȟóúŕ.]",
 	"admin.storage.size.gb": "[{value} ǦƁ]",
 	"admin.storage.size.kb": "[{value} ĶƁ]",
 	"admin.storage.size.mb": "[{value} ḾƁ]",
@@ -3521,7 +3497,6 @@
 	"admin.storage.versions.invalid": "[Á ŵȟóľé ńúḿƀéŕ ƒŕóḿ 0 ťó {max}.]",
 	"admin.storage.versions.label": "[Ǚéŕśíóńś ťó ķééþ þéŕ áŕťíƒáćť]",
 	"admin.storage.versions.reset": "[Úśé ťȟé éńǚíŕóńḿéńť'ś ǚáľúé]",
-	"admin.storage.versions.saved": "[Śáǚéď. Óľďéŕ ǚéŕśíóńś áŕé ŕéḿóǚéď ŵíťȟíń ťȟé ȟóúŕ.]",
 	"admin.storage.versions.title": "[Ǚéŕśíóńś þéŕ áŕťíƒáćť]",
 	"admin.storage.versions.unlimited": "[Ńó ľíḿíť]",
 	"admin.storage.usage.some": [
@@ -3540,7 +3515,6 @@
 			}
 		}
 	],
-	"admin.web_search.backend.from_env": "[śéť íń ťȟé éńǚíŕóńḿéńť]",
 	"admin.web_search.backend.label": "[Śéáŕćȟ ƀáćķéńď]",
 	"admin.web_search.backend.not_offered": "[(ńóť óƒƒéŕéď ťó ýóú)]",
 	"admin.web_search.backend.policy_option": "[Ɓíľľíńǧ ǧŕóúþ'ś śéáŕćȟ þóľíćý (ǧáťéŵáý ďéƒáúľť)]",
@@ -3550,7 +3524,6 @@
 	"admin.web_search.hint.shared": "[Úśéď ƀý éǚéŕýóńé ŵȟó íś ǧŕáńťéď íť; éǚéŕýóńé éľśé ƒóľľóŵś ťȟéíŕ ƀíľľíńǧ ǧŕóúþ'ś þóľíćý.]",
 	"admin.web_search.hint.stale": "[Ťȟé śáǚéď ƀáćķéńď “{backend}” íś ńóť óƒƒéŕéď ťó ýóú, śó śéáŕćȟéś ƒáľľ ƀáćķ ťó ťȟé ƀíľľíńǧ ǧŕóúþ'ś þóľíćý. Ćȟóóśé áńóťȟéŕ.]",
 	"admin.web_search.hint.unchosen": "[Ńóńé ćȟóśéń: ťȟé ǧáťéŵáý'ś ƀíľľíńǧ-ǧŕóúþ śéáŕćȟ þóľíćý ďéćíďéś, áńď á ǧŕóúþ ŵíťȟóúť óńé ćáńńóť śéáŕćȟ. Ćȟóóśé á ƀáćķéńď ťó ƀé śúŕé ŵéƀ śéáŕćȟ ŵóŕķś.]",
-	"admin.web_search.saved": "[Śáǚéď. Íť áþþľíéś ťó ťȟé ńéẋť śéáŕćȟ.]",
 	"admin.web_search.title": "[Ŵéƀ śéáŕćȟ]",
 	"error.not_found.chat_link": "[Ǧó ťó ťȟé ćȟáť]",
 	"error.not_found.text": "[Ťȟéŕé'ś ńóťȟíńǧ áť ťȟíś áďďŕéśś.]",
@@ -3600,7 +3573,6 @@
 	"knowledge.manager.created_partial": "[Ťȟé ķńóŵľéďǧé ƀáśé ŵáś ćŕéáťéď, ƀúť śóḿé ƒíľéś ćóúľď ńóť ƀé áďďéď.]",
 	"knowledge.manager.delete_confirm": "[Ďéľéťé “{name}” áńď éǚéŕýťȟíńǧ íń íť?]",
 	"knowledge.manager.delete_failed": "[Ćóúľď ńóť ďéľéťé íť. Ťŕý áǧáíń.]",
-	"knowledge.manager.detail.all": "[Áľľ ķńóŵľéďǧé ƀáśéś]",
 	"knowledge.manager.detail.count": [
 		{
 			"declarations": [
@@ -3726,7 +3698,6 @@
 	"knowledge.manager.tips.scan": "[• Á śćáń ŵíťȟ ńó ŕéáľ ťéẋť íń íť ćáńńóť ƀé ŕéáď ȟéŕé úńľéśś áń áďḿíńíśťŕáťóŕ śéťś úþ á śćáń ŕéáďéŕ.]",
 	"knowledge.manager.tips.sharing": "[• Śȟáŕíńǧ ľéťś śóḿéóńé ŕéáď á ķńóŵľéďǧé ƀáśé. Óńľý ýóú ćáń ćȟáńǧé íť.]",
 	"knowledge.manager.tips.title": "[Ǫúíćķ ťíþś]",
-	"knowledge.manager.title": "[Ķńóŵľéďǧé ƀáśéś]",
 	"knowledge.manager.tone.empty": "[éḿþťý]",
 	"knowledge.manager.tone.failed": "[{count} ƒáíľéď]",
 	"knowledge.manager.tone.indexing": "[{count} íńďéẋíńǧ]",
@@ -3801,7 +3772,6 @@
 	"memory.manager.tips.limit": "[Úþ ťó {max} ƒáćťś ćáń ƀé śáǚéď. Íƒ ťȟéŕé áŕé ťóó ḿáńý ťó ƒíť íń á ćóńǚéŕśáťíóń, ťȟé óľďéśť śťóþ ƀéíńǧ úśéď; ťȟéý áŕé ḿáŕķéď ȟéŕé ŵȟéń ťȟáť ȟáþþéńś.]",
 	"memory.manager.tips.no_secrets": "[Ńéǚéŕ ķééþ á þáśśŵóŕď óŕ ķéý ȟéŕé: éǚéŕý ćȟáť ŵóúľď śéé íť.]",
 	"memory.manager.tips.title": "[Ǫúíćķ ťíþś]",
-	"memory.manager.title": "[Ḿéḿóŕý]",
 	"memory.manager.detail_title": "[Ḿéḿóŕý]",
 	"memory.manager.close": "[Ćľóśé]",
 	"memory.manager.source_chat": "[Ćȟáť íť ćáḿé ƒŕóḿ]",
@@ -3840,7 +3810,6 @@
 	"models.custom.empty.detail": "[Þíćķ á ḿóďéľ, ŵŕíťé íťś íńśťŕúćťíóńś, áńď íť śȟóŵś úþ ŵȟéń ýóú ćȟóóśé á ḿóďéľ.]",
 	"models.custom.empty.title": "[Ńó ćúśťóḿ ḿóďéľś ýéť]",
 	"models.custom.error_status": "[Śóḿéťȟíńǧ ŵéńť ŵŕóńǧ ({status}). Ťŕý áǧáíń.]",
-	"models.custom.form.all": "[Áľľ ćúśťóḿ ḿóďéľś]",
 	"models.custom.form.base": "[Óŕíǧíńáľ ḿóďéľ]",
 	"models.custom.form.base_gone": "[{id} (ńó ľóńǧéŕ áǚáíľáƀľé)]",
 	"models.custom.form.base_hint": "[Ťȟé ḿóďéľ ťȟáť ďóéś ťȟé ŵóŕķ. Íťś áƀíľíťíéś ćáŕŕý óǚéŕ.]",
@@ -3863,8 +3832,6 @@
 	"models.custom.form_subtitle": "[Áń éẋíśťíńǧ ḿóďéľ þľúś íńśťŕúćťíóńś óƒ ýóúŕ óŵń. Óńľý ýóú ćáń śéé íť.]",
 	"models.custom.global.hint": "[Úśéď íń éǚéŕý ćȟáť, ƀéƒóŕé á ćúśťóḿ ḿóďéľ'ś óŵń íńśťŕúćťíóńś áńď á þŕóĵéćť'ś. Ńóť úśéď ƀý Áǧéńťś, óŕ ťó ńáḿé á ćȟáť.]",
 	"models.custom.global.placeholder": "[Íńśťŕúćťíóńś éǚéŕý ćȟáť śťáŕťś ŵíťȟ, ŵȟáťéǚéŕ ťȟé ḿóďéľ.]",
-	"models.custom.global.save": "[Śáǚé]",
-	"models.custom.global.saved": "[Śáǚéď]",
 	"models.custom.global.title": "[Íńśťŕúćťíóńś ƒóŕ éǚéŕý ćȟáť]",
 	"models.custom.global_set": "[Íńśťŕúćťíóńś ƒóŕ éǚéŕý ćȟáť áŕé śéť]",
 	"models.custom.global_unset": "[Ńó íńśťŕúćťíóńś ƒóŕ éǚéŕý ćȟáť]",
@@ -3917,7 +3884,6 @@
 	"models.manager.card.edit": "[Éďíť]",
 	"models.manager.card.is_default": "[Íś ťȟé ďéƒáúľť]",
 	"models.manager.card.set_default": "[Śéť áś ďéƒáúľť]",
-	"models.manager.detail.all": "[Áľľ ḿóďéľś]",
 	"models.manager.detail.hint": "[Ɓý ďéƒáúľť ťȟéśé ƒóľľóŵ ŵȟáť ťȟé ḿóďéľ śáýś íť ćáń ďó. Úśé ťȟé śŵíťćȟéś ťó ćȟáńǧé ťȟáť, éíťȟéŕ ŵáý, íƒ ťȟé íńƒóŕḿáťíóń íś ŵŕóńǧ óŕ ḿíśśíńǧ.]",
 	"models.manager.detail.is_default": "[Ťȟé ďéƒáúľť ƒóŕ ńéŵ ćȟáťś]",
 	"models.manager.detail.may_do": "[Ŵȟáť íť ḿáý ďó]",
@@ -3939,7 +3905,6 @@
 	"models.manager.tips.router": "[• Á ŕóúťéŕ þíćķś á ḿóďéľ ƒóŕ éáćȟ ḿéśśáǧé íńśťéáď óƒ áľŵáýś úśíńǧ ťȟé śáḿé óńé.]",
 	"models.manager.tips.title": "[Ǫúíćķ ťíþś]",
 	"models.manager.tips.yours": "[• Ťȟéśé áŕé {#strong}ýóúŕ{/strong} śéťťíńǧś ƒóŕ ťȟíś ḿóďéľ, ńóť éǚéŕýóńé'ś.]",
-	"models.manager.title": "[Ḿóďéľś]",
 	"models.manager.trait.images": "[íḿáǧéś]",
 	"models.manager.trait.reasoning": "[ŕéáśóńíńǧ]",
 	"models.manager.trait.tools": "[ťóóľś]",
@@ -4263,12 +4228,10 @@
 	"settings.schedule_access.title": "[Ɓáćķǧŕóúńď áććéśś ƒóŕ śćȟéďúľéś]",
 	"settings.title": "[Śéťťíńǧś]",
 	"settings.sections_label": "[Śéťťíńǧś śéćťíóńś]",
-	"settings.tabs.application": "[Áþþľíćáťíóń śéťťíńǧś]",
 	"settings.tabs.notifications": "[Ńóťíƒíćáťíóńś]",
 	"settings.review_log.unavailable": "[Ťȟé ŕéǚíéŵ ľóǧ íś áǚáíľáƀľé ťó śíǧńéď-íń úśéŕś ŵȟéŕé ćóďíńǧ áǧéńťś áŕé ťúŕńéď óń.]",
 	"settings.tabs.review_log": "[Ŕéǚíéŵ ľóǧ]",
 	"settings.tabs.usage": "[Úśáǧé]",
-	"settings.saved": "[Śáǚéď]",
 	"settings.application.api_base_url": "[ÁÞÍ áďďŕéśś:]",
 	"settings.application.admin_mode": "[Ýóú'ŕé áń áďḿíńíśťŕáťóŕ]",
 	"settings.application.about": "[Áƀóúť ťȟíś śéŕǚéŕ]",
@@ -4524,7 +4487,6 @@
 			}
 		}
 	],
-	"mcp.manager.title": "[Ćóńńéćťóŕś]",
 	"nav.footer.account": "[Áććóúńť]",
 	"nav.footer.dark": "[Ďáŕķ ťȟéḿé]",
 	"nav.footer.light": "[Ĺíǧȟť ťȟéḿé]",
@@ -4653,7 +4615,6 @@
 	],
 	"skills.manager.admin.empty_title": "[Ńó ƀúíľť-íń śķíľľś]",
 	"skills.manager.admin.enabled": "[{count} éńáƀľéď · ćȟáńǧéś ȟéŕé áþþľý ťó éǚéŕýóńé]",
-	"skills.manager.back": "[Ɓáćķ ťó śķíľľś]",
 	"skills.manager.builtin.heading": "[Ɓúíľť-íń śķíľľś ({count}) — ŕéáď-óńľý]",
 	"skills.manager.builtin.pill": "[Ďéƒáúľť]",
 	"skills.manager.bundled_files": [
@@ -4738,8 +4699,6 @@
 	"skills.manager.tips.mention": "[• Ťýþé @ńáḿé íń á ćȟáť ťó ḿáķé ťȟé áśśíśťáńť úśé ťȟáť śķíľľ]",
 	"skills.manager.tips.python": "[• Śķíľľś ťȟáť úśé Þýťȟóń ŕúń íť íń ýóúŕ ƀŕóŵśéŕ, óŕ óń á śéŕǚéŕ íƒ ýóúŕ áďḿíńíśťŕáťóŕ śéť óńé úþ. Śóḿé éẋťŕá þáćķáǧéś ćáń ƀé íńśťáľľéď, ƀúť óńľý íń ťȟé ƀŕóŵśéŕ.]",
 	"skills.manager.tips.title": "[Ǫúíćķ ťíþś]",
-	"skills.manager.title": "[Śķíľľś]",
-	"skills.manager.title_admin": "[Śķíľľś ƒóŕ éǚéŕýóńé]",
 	"skills.manager.user.count": [
 		{
 			"declarations": [
@@ -4926,9 +4885,7 @@
 	"admin.auto.killswitch": "[Áúťó-áþþŕóǚáľ íś śŵíťćȟéď óƒƒ íń ťȟé éńǚíŕóńḿéńť (ĆȞÁŤ_ÁÚŤÓ_ÞÉŔḾÍŚŚÍÓŃŚ): ńó ŕéǚíéŵéŕ ŕúńś, ŵȟáťéǚéŕ íś śéť ȟéŕé óŕ ƀý úśéŕś. Áúťó'ś ćáŕďś ćóḿé ťó ťȟé úśéŕ.]",
 	"admin.auto.enabled": "[Ĺéť úśéŕś úśé á ŕéǚíéŵéŕ ƒóŕ Áúťó]",
 	"admin.auto.enabled_detail": "[Óƒƒ: ńóƀóďý'ś ŕéǚíéŵéŕ ŕúńś áńď ťȟé ćáŕďś óƒ áń Áúťó śéśśíóń ćóḿé ťó ťȟé úśéŕ. Óń: éáćȟ úśéŕ ŵȟó ťúŕńś ťȟéíŕ óŵń ŕéǚíéŵéŕ óń íń Ŕéśóúŕćéś, Áǧéńťś ȟáś íť áńśŵéŕ ƒóŕ ťȟéḿ.]",
-	"admin.auto.saved": "[Śáǚéď.]",
 	"admin.auto.log.link": "[Ŕéǚíéŵ ľóǧ]",
-	"admin.auto.log.back": "[Ɓáćķ ťó Áǧéńťś]",
 	"admin.auto.log.title": "[Ŕéǚíéŵ ľóǧ]",
 	"admin.auto.log.reauth": "[Ýóúŕ śíǧń-íń ƒóŕ áǧéńťś ȟáś éẋþíŕéď. Śíǧń íń áǧáíń ťó śéé ťȟé ŕéǚíéŵ ľóǧ.]",
 	"admin.auto.log.reauth_button": "[Śíǧń íń áǧáíń]",
@@ -5280,7 +5237,6 @@
 	"chat.turn_details.type.DATE_TIME.one": "[ďáťé óŕ ťíḿé]",
 	"chat.turn_details.type.DATE_TIME.other": "[ďáťéś óŕ ťíḿéś]",
 	"admin.layout.section.services": "[Śéŕǚíćéś]",
-	"admin.services.title": "[Śéŕǚíćéś]",
 	"admin.services.intro": "[Ŵȟáť ťȟíś ďéþľóýḿéńť ŕúńś áńď ŵȟéťȟéŕ íť íś ŵóŕķíńǧ. Ŕéśúľťś áŕé ķéþť ƒóŕ 30 śéćóńďś.]",
 	"admin.services.refresh": "[Ŕéƒŕéśȟ]",
 	"admin.services.refreshing": "[Ćȟéćķíńǧ…]",
@@ -5450,7 +5406,6 @@
 	"share.dialog.update_latest": "[Úþďáťé ťó ľáťéśť ǚéŕśíóń]",
 	"share.dialog.create": "[Ćŕéáťé ľíńķ]",
 	"settings.tabs.shared_links": "[Śȟáŕéď ľíńķś]",
-	"share.list.title": "[Śȟáŕéď ľíńķś]",
 	"share.list.intro": "[Þúƀľíć ľíńķś ýóú ḿáďé ťó áŕťíƒáćťś. Éáćȟ śȟóŵś á ćóþý óƒ óńé ǚéŕśíóń, ťó ťȟé áúďíéńćé ýóú ćȟóśé.]",
 	"share.list.empty": "[Ýóú ȟáǚé ńóť śȟáŕéď áńýťȟíńǧ.]",
 	"share.list.loading": "[Ĺóáďíńǧ…]",
@@ -5480,7 +5435,6 @@
 	"share.admin.state_off": "[óƒƒ]",
 	"share.admin.app_origin_warning": "[Þúƀľíć (áńýóńé) ľíńķś ťó ȞŤḾĹ áŕťíƒáćťś ŕúń óń ťȟíś śíťé'ś óŵń áďďŕéśś, íśóľáťéď óńľý ƀý ťȟé ƀŕóŵśéŕ śáńďƀóẋ. Á śéþáŕáťé śȟáŕé áďďŕéśś íś śáƒéŕ: śéť íť ŵíťȟ ./ćóńƒíǧúŕé. Śíǧńéď-íń ľíńķś áľŵáýś úśé ťȟé áþþ'ś áďďŕéśś.]",
 	"share.admin.empty": "[Ńó ľíńķś ȟáǚé ƀééń ḿáďé.]",
-	"share.admin.saved": "[Śáǚéď.]",
 	"share.admin.error": "[Ťȟáť ďíď ńóť ŵóŕķ. Ťŕý áǧáíń.]",
 	"settings.notifications.push.ios_install": "[Óń áń íÞȟóńé óŕ íÞáď, ńóťíƒíćáťíóńś ŵóŕķ óńľý óńćé ťȟé áþþ íś áďďéď ťó ťȟé Ȟóḿé Śćŕééń (íÓŚ 16.4 óŕ ľáťéŕ): ťáþ Śȟáŕé, ťȟéń Áďď ťó Ȟóḿé Śćŕééń, áńď óþéń íť ƒŕóḿ ťȟéŕé.]",
 	"settings.notifications.push.insecure": "[Ńóťíƒíćáťíóńś ńééď á śéćúŕé (ȟťťþś) ćóńńéćťíóń.]",
@@ -6010,5 +5964,18 @@
 	"workspace.agents.local.apps": "[Áþþś óń ýóúŕ ćóḿþúťéŕś]",
 	"workspace.agents.local.yours": "[Ýóúŕ Ćéŕéá ćóńńéćťóŕś]",
 	"workspace.agents.test.title": "[Ťŕý íť]",
-	"settings.value.not_set": "[Ńóť śéť]"
+	"settings.value.not_set": "[Ńóť śéť]",
+	"admin.menu.days": "[{days} ďáýś]",
+	"admin.menu.forever": "[Ƒóŕéǚéŕ]",
+	"admin.storage.confirm_expire.title": "[Ďéľéťé ťȟéśé ƒíľéś áƒťéŕ {days} ďáýś?]",
+	"admin.storage.confirm_expire.body": "[Ƒíľéś þŕóďúćéď ƀý ćóďé ťȟáť áŕé áľŕéáďý óľďéŕ ťȟáń ťȟáť áŕé ďéľéťéď ŵíťȟíń ťȟé ȟóúŕ.]",
+	"admin.storage.confirm_expire.confirm": "[Ĺéť ťȟéḿ éẋþíŕé]",
+	"admin.knowledge.embedding.choose": "[Ćȟóóśé á ḿóďéľ…]",
+	"settings.menu.app": "[Ťȟíś áþþ]",
+	"settings.menu.work": "[Ćȟáťś áńď áǧéńťś]",
+	"settings.menu.account": "[Ýóúŕ áććóúńť áńď ťȟíś śéŕǚéŕ]",
+	"settings.menu.language": "[Ĺáńǧúáǧé áńď ľóćáťíóń]",
+	"settings.menu.chats": "[Ćȟáťś]",
+	"settings.chats.new": "[Ńéŵ ćȟáťś]",
+	"settings.chats.reading": "[Ŵŕíťíńǧ áńď ŕéáďíńǧ]"
 }

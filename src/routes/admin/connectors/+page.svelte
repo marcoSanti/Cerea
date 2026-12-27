@@ -580,14 +580,9 @@
 	</div>
 {/snippet}
 
-<section class="flex flex-col gap-5 rounded-lg border border-line p-5">
-	<div class="flex items-start justify-between gap-3">
-		<div class="flex flex-col gap-1">
-			<h2 class="font-medium">{m["admin.connectors.title"]()}</h2>
-			<p class="text-xs text-ink-faint">
-				{m["admin.connectors.description"]()}
-			</p>
-		</div>
+<section class="flex max-w-3xl flex-col gap-5">
+	<div class="flex items-start justify-between gap-3 max-sm:flex-col">
+		<p class="text-sm text-ink-muted">{m["admin.connectors.description"]()}</p>
 		<button
 			type="button"
 			onclick={() => (adding = !adding)}
@@ -599,7 +594,7 @@
 	</div>
 
 	{#if failure}
-		<p class="rounded-lg border border-danger/25 bg-danger-subtle p-3 text-sm text-danger">
+		<p class={s.ERROR}>
 			{failure}
 		</p>
 	{/if}
