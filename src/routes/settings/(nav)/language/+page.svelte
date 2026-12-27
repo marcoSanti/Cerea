@@ -3,6 +3,7 @@
 	import { page } from "$app/state";
 	import { SELECT_NATIVE } from "#lib/components/overlay/styles.ts";
 	import { useSettingsStore } from "#lib/stores/settings.ts";
+	import { saveNote } from "#lib/settings/saveNote.svelte.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import { forgetLocaleCookie, localeLabel, rememberLocaleCookie } from "#lib/i18n/locale.ts";
 	import { parseLocale, selectableLocales } from "#lib/i18n/resolve.ts";
@@ -27,8 +28,18 @@
 	// Whether the person has chosen a language (the saved setting), or follows the browser's.
 	const languageChoice = $derived(parseLocale($settings.locale, pseudoAllowed) ?? "auto");
 
-	/** Whether the server kept it. When it did not, the title says so: a reload would hide that. */
-	const keep = (locale: string) => settings.instantSet({ locale }).catch(() => false);
+	/**
+	 * Whether the server kept it. When it did not, the old choice is back in the list and the title
+	 * says so: a reload would hide that.
+	 */
+	async function keep(locale: string): Promise<boolean> {
+		const before = $settings.locale ?? "auto";
+		if (await settings.instantSet({ locale }).catch(() => false)) return true;
+		// Chosen again, so that the refused language is not sent with the next setting.
+		await settings.instantSet({ locale: before }).catch(() => false);
+		saveNote.fail();
+		return false;
+	}
 
 	async function chooseLanguage(value: string) {
 		if (value === "auto") {

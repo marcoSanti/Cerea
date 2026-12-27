@@ -88,11 +88,14 @@
 		}
 		const body = (await response.json()) as { data: State & { publicKey: string | null } };
 		view = body.data;
+		kept = { ...body.data.events };
 		publicKey = body.data.publicKey;
 		loadError = null;
 	}
 
 	let publicKey: string | null = null;
+	/** What the server has, to put a switch back to: two quick taps must not end on the other's guess. */
+	let kept: Partial<Record<PushEvent, boolean>> = {};
 
 	async function readThisBrowser() {
 		support = pushSupport();
@@ -159,9 +162,9 @@
 
 	async function setEvent(event: PushEvent, on: boolean) {
 		if (!view) return;
-		const before = view.events[event];
 		view.events[event] = on;
 		notice = null;
+		saveNote.clear();
 		// No answer at all is a change that was not saved, like a refusal.
 		const response = await fetch(`${base}/api/v2/push`, {
 			method: "PATCH",
@@ -169,10 +172,11 @@
 			body: JSON.stringify({ events: { [event]: on } }),
 		}).catch(() => null);
 		if (response?.ok) {
+			kept[event] = on;
 			saveNote.show();
 			return;
 		}
-		view.events[event] = before;
+		view.events[event] = kept[event] ?? !on;
 		notice = { kind: "error", text: m["settings.notifications.notice.save_failed"]() };
 	}
 

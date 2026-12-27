@@ -165,6 +165,27 @@ describe("NotificationSettings", () => {
 		await expect.poll(() => saveNote.visible).toBe(true);
 	});
 
+	it("ends two quick taps that both fail on what the server has, with no Saved left over", async () => {
+		stubFetch();
+		const { container } = await renderWithApp(NotificationSettings);
+		await expect.poll(() => switches(container).length).toBe(5);
+		must(switches(container)[0]).click();
+		await expect.poll(() => saveNote.visible).toBe(true);
+		const answers: Array<() => void> = [];
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(() => new Promise((_, no) => answers.push(() => no(new TypeError("Failed to fetch")))))
+		);
+		must(switches(container)[4]).click();
+		await expect.poll(() => answers.length).toBe(1);
+		must(switches(container)[4]).click();
+		await expect.poll(() => answers.length).toBe(2);
+		for (const answer of answers) answer();
+		await expect.poll(() => container.textContent).toContain("Could not save that.");
+		expect(must(switches(container)[4]).getAttribute("aria-checked")).toBe("false");
+		expect(saveNote.visible).toBe(false);
+	});
+
 	it.each([
 		["refuses", () => Promise.resolve(Response.json({}, { status: 500 }))],
 		["cannot be reached", () => Promise.reject(new TypeError("Failed to fetch"))],

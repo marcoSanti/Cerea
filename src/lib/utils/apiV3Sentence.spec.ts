@@ -51,6 +51,9 @@ describe("errorSentence", () => {
 	it("does not show the browser's words for a request that never reached the server", () => {
 		expect(errorSentence(new TypeError("Failed to fetch"), "Failed.")).toBe("Failed.");
 		expect(thrownSentence(new TypeError("Load failed"), "Failed.")).toBe("Failed.");
+		expect(thrownSentence(new DOMException("signal timed out", "TimeoutError"), "Failed.")).toBe(
+			"Failed."
+		);
 		expect(thrownSentence(new Error(""), "Failed.")).toBe("Failed.");
 	});
 });

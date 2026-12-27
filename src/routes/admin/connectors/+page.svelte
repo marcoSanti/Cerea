@@ -150,8 +150,10 @@
 		target: { kind: "base"; name: string } | { kind: "connector"; id: string },
 		change: { mode?: ConnectorMode; alwaysLoaded?: boolean; appsAllowed?: boolean }
 	) {
-		const beforeEnv = envList;
-		const beforeShared = connectors;
+		const beforeEnv = envList.find((row) => target.kind === "base" && row.name === target.name);
+		const beforeShared = connectors.find(
+			(row) => target.kind === "connector" && row.id === target.id
+		);
 		const apply = <
 			T extends { mode?: ConnectorMode; alwaysLoaded?: boolean; appsAllowed?: boolean },
 		>(
@@ -168,6 +170,7 @@
 			connectors = connectors.map((row) => (row.id === target.id ? apply(row) : row));
 		}
 		failure = null;
+		saveNote.clear();
 		try {
 			const response = await fetch(`${base}/api/v2/admin/connector-modes`, {
 				method: "PUT",
@@ -177,8 +180,9 @@
 			if (!response.ok) throw new Error(m["admin.connectors.mode.save_failed"]());
 			saveNote.show();
 		} catch (err) {
-			envList = beforeEnv;
-			connectors = beforeShared;
+			// This row alone: another one may have been changed, and kept, meanwhile.
+			envList = envList.map((row) => (row.name === beforeEnv?.name ? beforeEnv : row));
+			connectors = connectors.map((row) => (row.id === beforeShared?.id ? beforeShared : row));
 			failure = thrownSentence(err, m["admin.connectors.mode.save_failed"]());
 		}
 	}
@@ -228,6 +232,8 @@
 	const APPS_OPTIONS = ["off", "deployment", "all"] as const;
 	type AppsMode = (typeof APPS_OPTIONS)[number];
 	let appsMode = $state<AppsMode>("all");
+	/** What the server has, to put the choice back to. */
+	let keptAppsMode: AppsMode = "all";
 	let appsConfigurable = $state(true);
 	const appsLabel = (mode: AppsMode) =>
 		mode === "off"
@@ -241,7 +247,7 @@
 			const response = await fetch(`${base}/api/v2/admin/mcp-apps`);
 			if (!response.ok) return;
 			const data = (await response.json()) as { mode: AppsMode; configurable: boolean };
-			appsMode = data.mode;
+			appsMode = keptAppsMode = data.mode;
 			appsConfigurable = data.configurable;
 		} catch {
 			// The setting stays at its default on screen; the next load tries again.
@@ -249,9 +255,9 @@
 	}
 
 	async function saveAppsMode(next: AppsMode) {
-		const before = appsMode;
 		appsMode = next;
 		failure = null;
+		saveNote.clear();
 		try {
 			const response = await fetch(`${base}/api/v2/admin/mcp-apps`, {
 				method: "PATCH",
@@ -262,9 +268,10 @@
 				const parsed = (await response.json().catch(() => null)) as { message?: string } | null;
 				throw new Error(parsed?.message ?? m["admin.connectors.mode.save_failed"]());
 			}
+			keptAppsMode = next;
 			saveNote.show();
 		} catch (err) {
-			appsMode = before;
+			appsMode = keptAppsMode;
 			failure = thrownSentence(err, m["admin.connectors.mode.save_failed"]());
 		}
 	}

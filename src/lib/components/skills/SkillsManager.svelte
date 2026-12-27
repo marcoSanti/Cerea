@@ -205,6 +205,7 @@
 
 	async function toggle(skill: UserSkill, deployment = false) {
 		failure = null;
+		saveNote.clear();
 		try {
 			const updated = await skillsApi.update(skill.id, { enabled: !skill.enabled });
 			if (deployment) {

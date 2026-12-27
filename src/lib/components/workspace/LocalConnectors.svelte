@@ -119,8 +119,10 @@
 	}
 
 	/** One default per user: turning it on here turns it off on the others. */
-	async function toggleBrowserDefault(machine: LocalMachineView, on: boolean) {
+	async function toggleBrowserDefault(machine: LocalMachineView, box: HTMLInputElement) {
+		const on = box.checked;
 		failure = null;
+		saveNote.clear();
 		try {
 			await setBrowserDefault(on ? machine.id : null);
 			machines = machines.map((x) => ({
@@ -130,7 +132,8 @@
 			saveNote.show();
 		} catch (err) {
 			failure = thrownSentence(err, m["workspace.local.browser.default_failed"]());
-			void refresh();
+			// The box holds the tap; the list did not change, so nothing else puts it back.
+			box.checked = !on;
 		}
 	}
 
@@ -708,7 +711,7 @@ loginctl enable-linger "$USER"`;
 										type="checkbox"
 										checked={machine.browserDefault === true}
 										data-testid="local-machine-browser-default"
-										onchange={(e) => void toggleBrowserDefault(machine, e.currentTarget.checked)}
+										onchange={(e) => void toggleBrowserDefault(machine, e.currentTarget)}
 									/>
 									{m["workspace.local.browser.default_label"]()}
 								</label>

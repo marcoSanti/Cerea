@@ -49,6 +49,7 @@
 		const previous = saved;
 		saving = true;
 		failure = null;
+		saveNote.clear();
 		try {
 			const response = await fetch(`${base}/api/v2/user/document-reader`, {
 				method: "PUT",

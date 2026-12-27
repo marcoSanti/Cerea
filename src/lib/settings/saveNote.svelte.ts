@@ -24,7 +24,7 @@ export const saveNote = {
 		clearTimeout(timer);
 		timer = setTimeout(() => (visible = false), SHOWN_MS);
 	},
-	/** Another screen opened: the note was about the last one. */
+	/** Another screen opened, or another change is on its way: the note was about the last one. */
 	clear() {
 		clearTimeout(timer);
 		visible = false;

@@ -70,7 +70,7 @@
 			await goto(`${base}/`, { refreshAll: true });
 		} catch (err) {
 			console.error(err);
-			$error = errorSentence(err, String(err));
+			$error = errorSentence(err, m["chat.entries.delete_failed"]());
 		}
 	}
 

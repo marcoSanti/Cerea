@@ -73,6 +73,7 @@ export class RemoteSetting<T extends object, P extends object = Partial<T>> {
 		const shown = options.shown ?? {};
 		this.#pending = [...this.#pending, shown];
 		this.saveFailure = null;
+		saveNote.clear();
 		return this.#next(async () => {
 			try {
 				if (options.unchanged) {

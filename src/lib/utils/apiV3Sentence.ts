@@ -8,10 +8,12 @@ const OWN_SENTENCE: ReadonlySet<ErrorCode> = new Set(["gateway_unavailable", "in
 
 /**
  * What a failed request says for itself, or `fallback` where it says nothing for users: a request
- * that never reached the server throws the browser's own words ("Failed to fetch").
+ * that never reached the server, or was given up, throws the browser's own words ("Failed to fetch").
  */
 export function thrownSentence(err: unknown, fallback: string): string {
-	return err instanceof Error && !(err instanceof TypeError) && err.message
+	return err instanceof Error &&
+		!(err instanceof TypeError || err instanceof DOMException) &&
+		err.message
 		? err.message
 		: fallback;
 }
