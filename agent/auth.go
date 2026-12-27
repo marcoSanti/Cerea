@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -103,7 +104,7 @@ func runAuthLogin(args []string) error {
 		return fmt.Errorf("--device and --loopback conflict: pick one flow")
 	}
 	if opts.creds == "" {
-		path, err := resolveDefaultCredsPath()
+		path, err := resolveCredsPath()
 		if err != nil {
 			return err
 		}
@@ -169,9 +170,33 @@ func authLogin(ctx context.Context, opts *authCommandOptions) error {
 	if useDevice {
 		fmt.Fprintln(os.Stderr, deviceFlowAnnouncement(doc))
 	}
+	appPath, app := appPairingPath(credsPath)
+	account, machineID := "", ""
+	if app {
+		credsPath = appPath
+		if err := appMidChange(credsPath); err != nil {
+			return err
+		}
+		if machineID, err = readMachineID(credsPath); err != nil {
+			return err
+		}
+		account, err = appAccount(ctx, credsPath, doc)
+		if errors.Is(err, errAppSignInEnded) {
+			if !appConfirm("The Cerea app's sign-in on this Mac has ended. Will you sign in with the same account the app uses? Its shared folders go with it. [y/N] ") {
+				return fmt.Errorf("%w: sign in again with the app's account", err)
+			}
+		} else if err != nil {
+			return err
+		}
+	}
 	tokens, err := signIn(ctx, doc, rec.ClientID, useDevice, defaultDeviceHooks())
 	if err != nil {
 		return err
+	}
+	if account != "" {
+		if err := checkSameAccount(ctx, doc, account, tokens); err != nil {
+			return err
+		}
 	}
 
 	// The gateway verifies both the fresh token and the recorded billing
@@ -201,6 +226,15 @@ func authLogin(ctx context.Context, opts *authCommandOptions) error {
 		return fmt.Errorf("locking the credentials for writing: %w", err)
 	}
 	defer unlock()
+	if app {
+		if err := appMidChange(credsPath); err != nil {
+			return err
+		}
+		id, err := readMachineID(credsPath)
+		if err != nil || id != machineID {
+			return errors.New("this Mac was disconnected or connected again in the Cerea app meanwhile, so nothing was changed")
+		}
+	}
 	latest, err := lenientLoadCredentials(credsPath)
 	if err != nil {
 		return err
@@ -238,7 +272,7 @@ func runAuthGroup(args []string) error {
 		return fmt.Errorf("--default and the billing group %q conflict: follow your default, or pin %q", name, name)
 	}
 	if credsPath == "" {
-		path, err := resolveDefaultCredsPath()
+		path, err := resolveCredsPath()
 		if err != nil {
 			return err
 		}
@@ -417,7 +451,7 @@ func runAuthStatus(args []string) error {
 		return fmt.Errorf("unexpected arguments: %s", strings.Join(fs.Args(), " "))
 	}
 	if credsPath == "" {
-		path, err := resolveDefaultCredsPath()
+		path, err := resolveCredsPath()
 		if err != nil {
 			return err
 		}
@@ -482,26 +516,34 @@ func authStatus(credsPath string) error {
 // "which account does this machine run as", not "is this token good". A
 // bearer token from an IdP that does not issue JWTs yields nothing.
 func jwtUser(token string) string {
-	if strings.Count(token, ".") != 2 {
-		return ""
-	}
-	parts := strings.Split(token, ".")
-	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
-	if err != nil {
-		return ""
-	}
-	var claims struct {
-		Email             string `json:"email"`
-		PreferredUsername string `json:"preferred_username"`
-		Sub               string `json:"sub"`
-	}
-	if json.Unmarshal(payload, &claims) != nil {
-		return ""
-	}
+	claims := jwtClaims(token)
 	for _, v := range []string{claims.Email, claims.PreferredUsername} {
 		if v != "" {
 			return v
 		}
 	}
 	return claims.Sub
+}
+
+// jwtSub is the token's sub claim, "" when it cannot be read.
+func jwtSub(token string) string { return jwtClaims(token).Sub }
+
+type tokenClaims struct {
+	Email             string `json:"email"`
+	PreferredUsername string `json:"preferred_username"`
+	Sub               string `json:"sub"`
+}
+
+// jwtClaims reads a token's claims unverified; empty for a token that is not a JWT.
+func jwtClaims(token string) tokenClaims {
+	var claims tokenClaims
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 {
+		return claims
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil || json.Unmarshal(payload, &claims) != nil {
+		return tokenClaims{}
+	}
+	return claims
 }

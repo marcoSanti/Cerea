@@ -45112,6 +45112,18 @@
 							"null"
 						]
 					},
+					"runMode": {
+						"description": "How galopin is kept running there, when it says; `desktop_app` is the Cerea desktop app. The computer's own word: show it, decide nothing by it.",
+						"type": "string",
+						"x-extensible-enum": [
+							"service",
+							"system_service",
+							"terminal",
+							"mac_app",
+							"desktop_app",
+							"docker"
+						]
+					},
 					"pending": {
 						"type": "boolean",
 						"description": "It waits for the user's confirmation. For a computer with coding agents (`agents.used`) that is a click in the web interface: open `<issuer>/code` in the browser, with `issuer` from the discovery document, and the `computer` event tells when it is done."

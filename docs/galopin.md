@@ -210,6 +210,26 @@ sign-in method), `--device-endpoint`, `--output` (the opencode config file,
 `--shim-port` (default 41871), `--no-discover`, `--group-choice-cmd` and `--yes`
 (never prompt).
 
+### A Mac with the Cerea app
+
+The Cerea app for Mac has its own pairing for the Mac. If galopin has none of
+its own there, or only one that was removed in Cerea, `galopin enroll <Cerea>`
+in Terminal adds coding agents to the app's entry, so the Mac stays one computer
+in Cerea. For a separate entry, pass `--creds` with another file.
+
+Sign in with the account the app uses; another account is refused, because the
+app's shared folders belong to that entry. If the app is running galopin,
+`enroll` asks to stop it while you sign in (with `--yes` it does not ask).
+Afterwards, open the app, which runs galopin (press **Start** or **Try
+Again** if the Mac stays offline), and confirm the computer under **Computers**. If the app has more than
+one account or server for the same Cerea, `enroll` lists their files: pass the
+one you want with `--creds`.
+
+Later `galopin` commands without `--creds` use the app's pairing too, as long
+as it is the only one there with coding agents. The app runs galopin itself, so
+`galopin run`, `serve` and `service install` refuse. If the app's entry already
+has coding agents, change them in the app, under **This Mac**.
+
 ### Changing the policy later
 
 ```sh

@@ -30,6 +30,8 @@ export interface LocalMachineView {
 	canUseForAgents?: true;
 	/** A cloud environment's computer: deleted from the sidebar (Computers), not from here. */
 	cloud?: true;
+	/** The Cerea desktop app runs its galopin, by the computer's own word. */
+	desktopApp?: true;
 	online: boolean;
 	/** The user's own browser, connected by the Cerea extension (ADR 0149); nothing else runs there. */
 	extension?: true;

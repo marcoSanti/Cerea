@@ -90,7 +90,7 @@ func runPolicy(args []string) error {
 func policyStateDir(credsPath, stateDir string) (string, error) {
 	if credsPath == "" && stateDir == "" {
 		var err error
-		credsPath, err = defaultCredsPath()
+		credsPath, err = pickCredsPath("")
 		if err != nil {
 			return "", err
 		}

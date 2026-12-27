@@ -273,7 +273,7 @@ func startLaunch(opts launchOptions) (*launchSession, error) {
 		if err := migrateLegacyState(); err != nil {
 			return nil, err
 		}
-		p, err := defaultCredsPath()
+		p, err := pickCredsPath(opts.stateDir)
 		if err != nil {
 			return nil, err
 		}
