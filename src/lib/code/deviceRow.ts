@@ -11,6 +11,9 @@ export type AgentComputer = ComputerItem & { agents: { detail: Detail } };
 export const runsAgents = (computer: ComputerItem): computer is AgentComputer =>
 	computer.agents.detail !== undefined;
 
+const appOf = (computer: ComputerItem) =>
+	computer.runMode === "desktop_app" ? { desktopApp: true as const } : {};
+
 export function deviceRow(computer: AgentComputer): CodeDeviceView {
 	const { detail } = computer.agents;
 	const web = detail.web;
@@ -26,6 +29,7 @@ export function deviceRow(computer: AgentComputer): CodeDeviceView {
 		...(computer.galopin?.version ? { agentVersion: computer.galopin.version } : {}),
 		...(web?.agentContainer ? { agentContainer: true } : {}),
 		...(web?.agentUpgrade ? { agentUpgrade: web.agentUpgrade } : {}),
+		...appOf(computer),
 		...(web?.agentRunMode ? { agentRunMode: web.agentRunMode } : {}),
 		...(run
 			? {
@@ -72,6 +76,7 @@ export function connectorsRow(computer: ComputerItem): CodeDeviceView {
 		backends: [],
 		policy: undefined,
 		credentialState: undefined,
+		...appOf(computer),
 		online: computer.online,
 		createdAt: new Date(computer.createdAt),
 		...(computer.lastSeenAt ? { lastSeenAt: new Date(computer.lastSeenAt) } : {}),

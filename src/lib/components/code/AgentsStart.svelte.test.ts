@@ -272,6 +272,26 @@ describe("the Computers page", () => {
 		expect(page.getByRole("menuitem").elements()).toHaveLength(1);
 	});
 
+	it.each([
+		{ desktopApp: true as const, says: "This is the Cerea desktop app", again: "in the app" },
+		{ desktopApp: undefined, says: "shared folders and connectors stop", again: "enroll it again" },
+	])("says what removing a connectors computer ends (app: $desktopApp)", async (row) => {
+		codeDeviceList.devices = [];
+		codeDeviceList.connectorsOnly = [
+			{ ...device(false), id: "c1", name: "Mac", desktopApp: row.desktopApp },
+		];
+		const screen = await mount();
+		await screen.getByRole("button", { name: "Computer settings" }).click();
+		await page.getByRole("menuitem", { name: "Remove computer" }).click();
+		const dialog = page.getByRole("dialog");
+		await expect.element(dialog).toMatchTextContent(row.says);
+		await expect.element(dialog).toMatchTextContent(row.again);
+		await expect.element(dialog).toMatchTextContent("connectors stop working in your chats");
+		expect(dialog.element().textContent?.includes("desktop app")).toBe(row.desktopApp === true);
+		// It runs no agent, so there is no session to lose.
+		expect(dialog.element().textContent).not.toContain("coding sessions");
+	});
+
 	it("offers the update of an older galopin, which starts it on that computer", async () => {
 		codeDeviceList.devices = [
 			{

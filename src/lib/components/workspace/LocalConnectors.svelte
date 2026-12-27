@@ -20,6 +20,7 @@
 	import { m } from "#lib/paraglide/messages.js";
 	import { formatDate } from "#lib/i18n/format.ts";
 	import { dropCodeDevice, refreshCodeDevices } from "#lib/stores/codeDeviceList.svelte.ts";
+	import { removeComputerText } from "#lib/code/removeComputerText.ts";
 	import { CodeApiError, setAgentUse } from "#lib/codeApi.ts";
 	import { dropCachedTree } from "#lib/stores/codeTreeCache.svelte.ts";
 	import { useNotificationsStore } from "#lib/stores/notifications.svelte.ts";
@@ -203,14 +204,14 @@
 	}
 
 	async function remove(machine: LocalMachineView, verb: "reject" | "revoke") {
+		const { name } = machine;
 		const question = machine.extension
-			? m["workspace.local.extension.remove_confirm"]
-			: machine.mode === "agent"
-				? m["workspace.local.revoke_agent_confirm"]
-				: m["workspace.local.revoke_confirm"];
-		if (verb === "revoke" && !confirm(question({ name: machine.name }))) {
-			return;
-		}
+			? m["workspace.local.extension.remove_confirm"]({ name })
+			: `${m["workspace.local.revoke_confirm"]({ name })}\n\n${removeComputerText({
+					connectorsOnly: machine.mode === "connectors",
+					desktopApp: machine.desktopApp === true,
+				})}`;
+		if (verb === "revoke" && !confirm(question)) return;
 		busy = machine.id;
 		failure = null;
 		try {

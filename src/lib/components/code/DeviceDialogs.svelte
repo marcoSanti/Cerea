@@ -21,6 +21,7 @@
 	import { base } from "#lib/utils/base.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import LucideUnplug from "~icons/lucide/unplug";
+	import { removeComputerText } from "#lib/code/removeComputerText.ts";
 	import { revokeDevice, setAgentUse } from "#lib/codeApi.ts";
 	import { dropCodeDevice, refreshCodeDevices } from "#lib/stores/codeDeviceList.svelte.ts";
 	import { dropCachedTree, loadDeviceTree } from "#lib/stores/codeTreeCache.svelte.ts";
@@ -89,19 +90,19 @@
 	<DeviceRunModeDialog device={request.device} {onclose} />
 {:else if request?.kind === "remove"}
 	{@const device = request.device}
-	{@const connectorsOnly = request.connectorsOnly}
 	<CodeConfirmDialog
 		title={device.status === "pending"
 			? m["code.nav.reject_title"]()
 			: m["code.nav.remove_machine"]()}
 		target={device.name}
-		message={connectorsOnly
-			? m["workspace.local.revoke_confirm"]({ name: device.name })
-			: device.status === "pending"
-				? m["code.nav.reject_message"]()
-				: device.reenroll === "revoked"
-					? m["code.nav.remove_message"]()
-					: m["code.nav.revoke_message"]()}
+		message={device.status === "pending"
+			? m["code.nav.reject_message"]()
+			: device.reenroll === "revoked"
+				? m["code.nav.remove_message"]()
+				: removeComputerText({
+						connectorsOnly: request.connectorsOnly === true,
+						desktopApp: device.desktopApp === true,
+					})}
 		confirmLabel={device.status === "pending"
 			? m["code.nav.reject_machine"]()
 			: m["code.nav.remove_machine_button"]()}

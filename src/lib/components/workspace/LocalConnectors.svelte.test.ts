@@ -393,7 +393,8 @@ describe("LocalConnectors", () => {
 		const screen = await mount();
 		await screen.getByRole("button", { name: "Remove computer" }).click();
 		await vi.waitFor(() => expect(asked).toHaveLength(1));
-		expect(asked[0]).not.toContain("coding agents");
+		expect(asked[0]).toContain("shared folders and connectors stop working in your chats");
+		expect(asked[0]).not.toContain("coding sessions");
 		expect(seen).toHaveLength(0);
 		answer = true;
 		await screen.getByRole("button", { name: "Remove computer" }).click();
@@ -441,7 +442,7 @@ describe("LocalConnectors", () => {
 		await vi.waitFor(() => expect(seen).toHaveLength(1));
 		expect(seen[0]).toMatchObject({ method: "DELETE" });
 		expect(seen[0].url).toContain("/api/v3/computers?id=m2");
-		expect(asked[0]).toContain("ends coding agents on that computer");
+		expect(asked[0]).toContain("Its coding sessions stop");
 		await vi.waitFor(() => expect(codeDeviceList.devices.map((d) => d.id)).toEqual(["other"]));
 		release();
 		codeDeviceList.devices = [];

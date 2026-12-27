@@ -2,14 +2,14 @@
 	"openapi": "3.1.0",
 	"info": {
 		"title": "Cerea API",
-		"version": "3.0.6",
+		"version": "3.0.7",
 		"license": {
 			"name": "Apache-2.0",
 			"identifier": "Apache-2.0"
 		},
 		"description": "The public API of a Cerea server (status: preview). Clients ignore fields and event kinds they do not know, and treat an unknown error code by its HTTP status.",
 		"x-status": "preview",
-		"x-revision": 6
+		"x-revision": 7
 	},
 	"servers": [
 		{
@@ -44912,6 +44912,18 @@
 						"type": [
 							"string",
 							"null"
+						]
+					},
+					"runMode": {
+						"description": "How galopin is kept running there, when it says; `desktop_app` is the Cerea desktop app. The computer's own word: show it, decide nothing by it.",
+						"type": "string",
+						"x-extensible-enum": [
+							"service",
+							"system_service",
+							"terminal",
+							"mac_app",
+							"desktop_app",
+							"docker"
 						]
 					},
 					"pending": {

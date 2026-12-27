@@ -68,6 +68,8 @@ export interface CodeDeviceView {
 	/** How galopin is kept running there (`hello.agent.runMode`): service, terminal, mac_app, docker.
 	 * REMOVE AFTER v0.69.0: `mac_app` is the retired Cerea connector app on macOS (ADR 0124), kept for old installs only. */
 	agentRunMode?: string;
+	/** The Cerea desktop app runs its galopin. Set by the page's own rows (`code/deviceRow.ts`). */
+	desktopApp?: true;
 	/** The upgrade started from Cerea, as shown now (a run past its timeout reads failed). */
 	upgrade?: UpgradeRun;
 	policy: CodeDevice["policy"];
