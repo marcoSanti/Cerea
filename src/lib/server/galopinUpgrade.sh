@@ -399,7 +399,10 @@ upgrade_prune_backups() {
 		n=0
 		while IFS= read -r b; do
 			n=$((n + 1))
-			if [ "$n" -gt 3 ]; then rm -rf "$b"; fi
+			[ "$n" -gt 3 ] || continue
+			# Mistral Vibe keeps its plugin packages in read-only folders, which rm can't empty.
+			find "$b" -type d ! -perm -200 -exec chmod u+w {} + 2>/dev/null
+			rm -rf "$b"
 		done
 	}
 }

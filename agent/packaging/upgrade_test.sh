@@ -158,8 +158,11 @@ run --upgrade
 [ "$rc" -eq 0 ] || fail "second upgrade failed ($rc)"
 [ "$(ls -d "$cfg"/backups/pre-upgrade-* | wc -l)" -eq 2 ] || fail "expected a second backup"
 [ "$("$bin/galopin.prev" version)" = 0.1.0 ] || fail "a rerun must not overwrite galopin.prev with the incoming binary"
-for _ in 1 2 3; do run --upgrade; sleep 1; done
+# Mistral Vibe keeps its plugin packages in read-only folders: an old backup of them goes too.
+mkdir -p "$cfg/vibe/plugins/p"; echo x > "$cfg/vibe/plugins/p/f"; chmod 555 "$cfg/vibe/plugins/p"
+for _ in 1 2 3 4; do run --upgrade; hasnt "$t/out" "ermission denied"; sleep 1; done
 [ "$(ls -d "$cfg"/backups/pre-upgrade-* | wc -l)" -le 3 ] || fail "only the last 3 backups are kept"
+chmod -R u+w "$cfg"
 echo "ok 3: idempotent, prev kept, 3 backups kept"
 
 # 4. A bad checksum: found before anything is stopped.
