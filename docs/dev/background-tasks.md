@@ -77,7 +77,8 @@ already working, also one that carries on after an approval, moves in two ways:
 
 - **A message of the user** (`moveForMessage.ts`). The helpers of one reply watch for a waiting
   message ([public-api-send.md](public-api-send.md#messages-sent-while-a-reply-runs)) that names
-  their reply. They look when they start or end and at each ring of the owner's `live` doorbell. All
+  their reply. They look when they start or end, at each ring of the owner's `live` doorbell and every 10 seconds. They stay when
+  the message could not be sent now (`wouldMakeWay`). All
   move or none: one left behind would hold the reply anyway. None moves when they do not all fit under
   the per-user cap (they look again when a task ends), or when there is no background access for
   their later run; each card's `activity` then says why the message waits. Once moved, the round
@@ -91,11 +92,12 @@ have acted; a call in it that would still need an approval is answered "not run"
 about. A Stop of the turn wins over a move, and does not reach the task afterwards. The thread so far
 plus a note that it was moved becomes the task's, the call returns a note to the model (`movedText`:
 answer the message, or say that the work carries on), and the card reads "Continues in
-background". Room under the cap is reserved before the loop is stopped (`reserveTaskRoom`), so that
-moves at once cannot lose a helper's work.
+background". Room under the cap is reserved before the loop is stopped (`reserveTaskRoom`, per process): other
+starts and resumes count it as taken, and the move is not refused, so no helper loses its work to the cap.
 
 A helper that is paused for an approval is not working: the reply waits for the answer, and the message
-with it.
+with it. Its working siblings move all the same, so that nothing but the answer is left to wait for; the
+answered helper then moves too.
 
 **Routing eval.** `scripts/routing-eval.ts` has nine cases for the choice between a background task and
 the turn (`routingEval/cases.ts`, `withTasks`): three long requests that should start a task, three

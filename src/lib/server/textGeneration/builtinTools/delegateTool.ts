@@ -228,7 +228,8 @@ function createCardState(
 		/** A message waits and this cannot move to the background for it, or no longer. */
 		held(because: HeldBecause | undefined) {
 			const next = because && HELD_NOTICE[because];
-			if (next === notice) return;
+			// Paused meanwhile: the line says that it waits for the user.
+			if (next === notice || status !== "running") return;
 			notice = next;
 			emit();
 		},
@@ -422,10 +423,10 @@ async function runSubAgent(
 			async handoff(appSession): Promise<HandoffAnswer> {
 				// Already on its way, for a message: that is what was asked for.
 				if (move) return { ok: true };
-				const { reserveTaskRoom } = await import("#lib/server/backgroundTasks/handoff.ts");
+				const { reserveTaskRoom, TaskLimitError } =
+					await import("#lib/server/backgroundTasks/store.ts");
 				const room = await reserveTaskRoom(userId, 1);
 				if (!room) {
-					const { TaskLimitError } = await import("#lib/server/backgroundTasks/store.ts");
 					const { maxRunningTasksPerUser } = await import("#lib/server/backgroundTasks/limits.ts");
 					return {
 						ok: false,
@@ -444,6 +445,7 @@ async function runSubAgent(
 				messageId,
 				userId,
 				...(deps.appSession ? { appSession: deps.appSession } : {}),
+				...(deps.wouldMakeWay ? { wouldMakeWay: deps.wouldMakeWay } : {}),
 				move: (ask) => startMove({ because: "message", ...ask }),
 				held: (because) => card.held(because),
 			});
@@ -461,7 +463,8 @@ async function runSubAgent(
 	const workDone = deps.subAgentTime?.working(SUBAGENT_TIMEOUT_MS + SUBAGENT_HOLD_GRACE_MS);
 	try {
 		outcome = await runNestedAgent(spec, ctx, runDeps);
-		if (outcome === MOVED_AWAY && move) {
+		if (outcome === MOVED_AWAY && ctx.abortSignal?.aborted) outcome = { error: "Aborted by user" };
+		else if (outcome === MOVED_AWAY && move) {
 			const { moveToBackground } = await import("#lib/server/backgroundTasks/handoff.ts");
 			moved = true;
 			const appSession = deps.appSession ?? move.appSession;
@@ -478,6 +481,7 @@ async function runSubAgent(
 					...(params.preset ? { preset: params.preset } : {}),
 					thread,
 					movedFrom: ctx.uuid,
+					hasRoom: true,
 				},
 				move.because
 			);

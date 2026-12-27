@@ -41,6 +41,47 @@ export class TaskLimitError extends Error {
 /** Tasks of one chat that are listed, the newest; older ones stay until the chat is deleted. */
 export const MAX_TASKS_PER_CONVERSATION = 50;
 
+/** Room kept for sub-agents on their way to become tasks, by owner: their rows do not exist yet. */
+const reserved = new Map<string, number>();
+let lastLook: Promise<unknown> = Promise.resolve();
+
+const reservationKey = async (userId: OwnerKey) => (await writeOwnerKey(userId)).toString();
+
+/** The user's running tasks, and the room kept for more. */
+async function takenRoom(userId: OwnerKey): Promise<number> {
+	const running = await collections.backgroundTasks.countDocuments({
+		userId: await ownerFilterValue(userId),
+		state: "running",
+	});
+	return running + (reserved.get(await reservationKey(userId)) ?? 0);
+}
+
+/**
+ * Room for `count` more running tasks of this user, all or none: kept before a sub-agent is stopped
+ * to move, as one that finds no room afterwards has lost its work. One function for each, to be
+ * called once its task exists or is not needed; null where they do not fit. Per process.
+ */
+export function reserveTaskRoom(userId: OwnerKey, count: number): Promise<(() => void)[] | null> {
+	// One look at a time, or two could take the same room.
+	const look = lastLook.then(async () => {
+		const key = await reservationKey(userId);
+		if ((await takenRoom(userId)) + count > maxRunningTasksPerUser()) return null;
+		reserved.set(key, (reserved.get(key) ?? 0) + count);
+		return Array.from({ length: count }, () => {
+			let over = false;
+			return () => {
+				if (over) return;
+				over = true;
+				const left = (reserved.get(key) ?? 1) - 1;
+				if (left > 0) reserved.set(key, left);
+				else reserved.delete(key);
+			};
+		});
+	});
+	lastLook = look.catch(() => undefined);
+	return look;
+}
+
 export function toView(task: BackgroundTask): BackgroundTaskView {
 	return {
 		id: task._id.toString(),
@@ -81,6 +122,8 @@ export async function createTask(input: {
 	/** A thread to start from (a sub-agent moved to the background keeps its own). */
 	thread?: ChatCompletionMessageParam[];
 	movedFrom?: string;
+	/** Its place was kept by `reserveTaskRoom`. */
+	hasRoom?: boolean;
 }): Promise<{ task: BackgroundTask; runId: string }> {
 	const now = new Date();
 	const runId = new ObjectId().toHexString();
@@ -107,11 +150,7 @@ export async function createTask(input: {
 	};
 	await collections.backgroundTasks.insertOne(task);
 	const limit = maxRunningTasksPerUser();
-	const running = await collections.backgroundTasks.countDocuments({
-		userId: await ownerFilterValue(input.userId),
-		state: "running",
-	});
-	if (running > limit) {
+	if (!input.hasRoom && (await takenRoom(input.userId)) > limit) {
 		await collections.backgroundTasks.deleteOne({ _id: task._id });
 		throw new TaskLimitError(limit);
 	}
@@ -389,11 +428,7 @@ export async function claimResume(
 	});
 	if (!prior) return null;
 	const limit = maxRunningTasksPerUser();
-	const running = await collections.backgroundTasks.countDocuments({
-		userId: await ownerFilterValue(userId),
-		state: "running",
-	});
-	if (running > limit) {
+	if ((await takenRoom(userId)) > limit) {
 		// Back to how it was, if the claim is still ours.
 		if (hold !== undefined) {
 			await collections.backgroundTasks.updateOne(

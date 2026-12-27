@@ -39,7 +39,9 @@ const { createDelegateTools } =
 	await import("#lib/server/textGeneration/builtinTools/delegateTool.ts");
 const { requestHandoff } = await import("./liveSubAgents");
 const { abortRunsOf } = await import("./runner");
-const { MOVED_NOTE, reserveTaskRoom } = await import("./handoff");
+const { MOVED_NOTE } = await import("./handoff");
+const { reserveTaskRoom } = await import("./store");
+const { wouldMakeWay } = await import("#lib/server/generation/waitingMessages.ts");
 const { ringLive } = await import("#lib/server/bus/channels.ts");
 import type {
 	NestedAgentBuiltinTool,
@@ -530,7 +532,9 @@ describe("moved by a message the user sends", () => {
 			return wakes.flatMap((wake) => wake.tasks ?? []).length === 2;
 		});
 		// The room kept for the moves was given back.
-		expect(await reserveTaskRoom(person.user._id, 3)).not.toBeNull();
+		const room = await reserveTaskRoom(person.user._id, 3);
+		expect(room).toHaveLength(3);
+		room?.forEach((release) => release());
 	});
 
 	it("moves a helper that starts when the message waits already", async () => {
@@ -645,6 +649,91 @@ describe("moved by a message the user sends", () => {
 		await until(async () => (await onlyTask())?.state === "done");
 		expect(connector.call).toHaveBeenCalledTimes(1);
 		expect(JSON.stringify((await onlyTask())?.thread)).toContain("created ticket 7");
+	});
+
+	it("keeps its place while a connector's call finishes: a task started meanwhile is refused", async () => {
+		flags.max = 1;
+		const conversationId = await seedConversation();
+		const { open, opened } = gate();
+		connector.call.mockImplementation(async () => {
+			await opened;
+			return { text: "created ticket 7", content: [] };
+		});
+		const { openai } = scripted([{ calls: [{ name: "srv_do" }] }, { content: "Created." }]);
+		const { delegate } = toolsFor(withConnector(openai));
+		const call = delegate.execute(
+			{ title: "Ticket", task: "Create the ticket, then report it" },
+			ctxFor(conversationId)
+		);
+		await until(async () => connector.call.mock.calls.length === 1);
+		await sendMessage(conversationId);
+		await until(async () => {
+			const room = await reserveTaskRoom(person.user._id, 1);
+			room?.forEach((release) => release());
+			return room === null;
+		});
+
+		const other = await delegate.execute(
+			{ title: "Other", task: "Something else entirely", background: true },
+			ctxFor(conversationId)
+		);
+		expect(text(other)).toMatch(/^ERR You already have 1 background tasks/);
+		open();
+		expect(text(await call)).toContain("moved to the background");
+		expect((await tasks()).map((task) => task.title)).toEqual(["Ticket"]);
+	});
+
+	it("does not move after a Stop that came while the call finished", async () => {
+		const conversationId = await seedConversation();
+		const { open, opened } = gate();
+		connector.call.mockImplementation(async () => {
+			await opened;
+			return { text: "done", content: [] };
+		});
+		const { openai } = scripted([{ calls: [{ name: "srv_do" }] }, { content: "Done." }]);
+		const { delegate } = toolsFor(withConnector(openai));
+		const turn = new AbortController();
+		const call = delegate.execute(
+			{ title: "Do", task: "Do it, then report it" },
+			ctxFor(conversationId, turn.signal)
+		);
+		await until(async () => connector.call.mock.calls.length === 1);
+		await sendMessage(conversationId);
+		await settle();
+		turn.abort();
+		open();
+		expect(text(await call)).toBe("ERR Aborted by user");
+		expect(await tasks()).toEqual([]);
+	});
+
+	it("goes on in the reply when the message could not be sent now", async () => {
+		const conversationId = await seedConversation();
+		const { open, opened } = gate();
+		const { openai } = scripted([async () => (await opened, { content: "In the reply." })]);
+		let may = false;
+		const asked = vi.fn();
+		const { delegate } = toolsFor({
+			...depsFor(openai),
+			wouldMakeWay: async () => {
+				asked();
+				// The real check: this sender's own sign-in, or nobody's.
+				const locals = may ? { ...person.locals, sessionId: "web" } : undefined;
+				return wouldMakeWay(conversationId, "a1", { locals });
+			},
+		});
+		const call = delegate.execute(
+			{ title: "Sky", task: "Find the colour of the sky" },
+			ctxFor(conversationId)
+		);
+		await sendMessage(conversationId);
+		await until(async () => asked.mock.calls.length > 0);
+		await settle();
+		expect(await tasks()).toEqual([]);
+
+		may = true;
+		ringLive({ userId: person.user._id });
+		expect(text(await call)).toContain("moved to the background");
+		open();
 	});
 
 	it("cuts off a read, which the task makes again", async () => {

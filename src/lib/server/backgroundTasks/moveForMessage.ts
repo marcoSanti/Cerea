@@ -5,12 +5,13 @@
  * The working helpers of one reply are watched together: moving only some of them would gain
  * nothing, the reply would still wait for the others. So all move or none does, and then each
  * helper's card says why the message waits. It is looked at again whenever the owner's doorbell
- * rings (a message added or taken back, a task that ended) and when a helper starts or ends.
+ * rings (a message added or taken back, a task that ended), when a helper starts or ends, and
+ * every few seconds in case a ring was lost.
  */
 import type { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
 import { logger } from "#lib/server/logger.ts";
-import { getBus } from "#lib/server/bus/index.ts";
+import { getBus, POLL_MS } from "#lib/server/bus/index.ts";
 import { liveChannel } from "#lib/server/bus/channels.ts";
 import { writeOwnerKey } from "#lib/server/identity/personKey.ts";
 import { isAppSessionId } from "#lib/server/appSignIn/sessionId.ts";
@@ -25,6 +26,8 @@ export interface WatchedHelper {
 	userId: ObjectId;
 	/** The app that holds the reply, which then holds the task. */
 	appSession?: string;
+	/** Whether the reply would end for the message: not when its sender could not send it now. */
+	wouldMakeWay?: () => Promise<boolean>;
 	/** Move it. `release` gives back the room kept for its task, once that exists or is not needed. */
 	move(ask: { appSession?: string; release: () => void }): void;
 	/** A message waits and it cannot move; `undefined` once that is no longer so. */
@@ -60,6 +63,9 @@ class ReplyWatch {
 		const on = (owner: { toString(): string }) =>
 			getBus().subscribe(liveChannel({ userId: owner }), () => this.look());
 		this.stops.push(on(userId));
+		const poll = setInterval(() => this.look(), POLL_MS.liveFeed.up);
+		poll.unref?.();
+		this.stops.push(() => clearInterval(poll));
 		// A row may be kept under the user's other key: whoever writes it rings that one.
 		writeOwnerKey(userId)
 			.then((owner) => {
@@ -76,17 +82,21 @@ class ReplyWatch {
 			this.again = true;
 			return;
 		}
+		void this.lookUntilSettled();
+	}
+
+	private async lookUntilSettled(): Promise<void> {
 		this.looking = true;
-		void (async () => {
+		try {
 			do {
 				this.again = false;
 				await this.lookOnce();
 			} while (this.again && this.helpers.size > 0);
-		})()
-			.catch((err) => logger.warn({ err: String(err) }, "helpers_move_for_message_failed"))
-			.finally(() => {
-				this.looking = false;
-			});
+		} catch (err) {
+			logger.warn({ err: String(err) }, "helpers_move_for_message_failed");
+		} finally {
+			this.looking = false;
+		}
 	}
 
 	private async lookOnce(): Promise<void> {
@@ -97,10 +107,12 @@ class ReplyWatch {
 		);
 		const wanted = [...this.helpers];
 		if (!message || wanted.length === 0) return this.hold(undefined);
+		// It could not go now: the reply goes on, and better with what the helpers find.
+		if ((await wanted[0].wouldMakeWay?.()) === false) return this.hold(undefined);
 
 		// Loaded here: they import the helper's own tool.
 		const { backgroundToken } = await import("#lib/server/schedules/chatTurn.ts");
-		const { reserveTaskRoom } = await import("./handoff");
+		const { reserveTaskRoom } = await import("./store");
 		const appSession =
 			wanted[0].appSession ?? (isAppSessionId(message.sessionId) ? message.sessionId : undefined);
 		// In the reply it can finish on the user's own sign-in: not given up for a run that could not.

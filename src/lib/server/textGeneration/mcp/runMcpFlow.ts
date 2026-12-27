@@ -70,6 +70,7 @@ import type { Message } from "#lib/types/Message.ts";
 import { userMessagesOf, withRunContext } from "#lib/server/review/runHistory.ts";
 import { resumeAnsweredSubAgents } from "../builtinTools/subAgentApprovals";
 import { createSubAgentTime } from "#lib/server/generation/subAgentTime.ts";
+import { wouldMakeWay } from "#lib/server/generation/waitingMessages.ts";
 import { createRefreshAuth } from "../utils/freshAuth";
 import { isAppSessionId } from "#lib/server/appSignIn/sessionId.ts";
 import { getSchedule } from "#lib/server/schedules/store.ts";
@@ -969,6 +970,9 @@ async function* runMcpFlowInner({
 		const nestedAgentDeps = {
 			openai,
 			subAgentTime,
+			...(messageId
+				? { wouldMakeWay: () => wouldMakeWay(conv._id, messageId, { locals, ip }) }
+				: {}),
 			...(refreshAuth ? { refreshAuth } : {}),
 			...(appSession ? { appSession } : {}),
 			completionBase,

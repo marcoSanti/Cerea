@@ -14,12 +14,8 @@ import type {
 import type { NestedAgentDeps } from "#lib/server/textGeneration/builtinTools/nestedAgent.ts";
 import type { DelegateModel } from "#lib/server/textGeneration/builtinTools/delegateTool.ts";
 import { createTask, TaskLimitError } from "./store";
-import { ownerFilterValue } from "#lib/server/identity/personKey.ts";
 import { startRun } from "./runner";
-import { maxRunningTasksPerUser } from "./limits";
 import { MOVED_NOTE } from "#lib/server/subAgentTranscripts/notes.ts";
-import { collections } from "#lib/server/database.ts";
-import type { ObjectId } from "mongodb";
 
 export { MOVED_NOTE };
 
@@ -35,6 +31,8 @@ export interface BackgroundStart {
 	preset?: "research";
 	/** A thread to carry on from (a sub-agent moved to the background keeps its own). */
 	thread?: ChatCompletionMessageParam[];
+	/** Its place under the per-user cap was kept (`reserveTaskRoom`): it is not refused for it. */
+	hasRoom?: boolean;
 	/** The uuid of the call it was moved from: its transcript goes when the task is deleted. */
 	movedFrom?: string;
 }
@@ -59,6 +57,7 @@ export async function startBackgroundTask(
 		...(input.preset ? { preset: input.preset } : {}),
 		...(input.thread ? { thread: input.thread } : {}),
 		...(input.movedFrom ? { movedFrom: input.movedFrom } : {}),
+		...(input.hasRoom ? { hasRoom: true } : {}),
 	});
 	startRun(created.task, created.runId, {
 		deps: input.deps,
@@ -82,47 +81,13 @@ export type MovedBecause = "message" | "asked";
 export const movedText = (id: string, title: string, because: MovedBecause = "asked") =>
 	`The sub-agent was moved to the background as task ${id} "${title}", with everything it had done so far. ` +
 	(because === "message"
-		? "It has not finished: it moved because the user sent a message meanwhile, which you read next. " +
+		? "It has not finished: it moved because the user sent a message meanwhile. " +
 			"You will be woken when it finishes, fails or needs the user; do not wait or poll, and do not do its work again yourself. " +
-			"Answer the user's message. If it is about this work, say that it is still running and what is known so far. " +
-			"If it changes or stops this work, tell the task (task_send) or cancel it (task_cancel)."
+			"The message comes after this, once anything that waits for the user's approval is answered: answer it then. If it is about this work, say that it is still running and what is known so far. " +
+			"If it changes or stops this work, tell the task (task_send) or cancel it (task_cancel). " +
+			"If no message follows, tell the user that the work carries on in the background."
 		: "The user chose to stop waiting for it. You will be woken when it finishes, fails or needs the user; do not wait or poll. " +
 			"Tell the user it carries on in the background, and carry on with anything else they asked.");
-
-/** Room kept for moves on their way, by user: their tasks do not exist yet. */
-const reserved = new Map<string, number>();
-let lastLook: Promise<unknown> = Promise.resolve();
-
-/**
- * Room for `count` more running tasks of this user, all or none: checked before a sub-agent is
- * stopped to move, as one that finds no room afterwards has lost its work. One function for each,
- * to be called once its task exists or is not needed; null where they do not fit.
- */
-export function reserveTaskRoom(userId: ObjectId, count: number): Promise<(() => void)[] | null> {
-	// One look at a time, or two could take the same room.
-	const look = lastLook.then(async () => {
-		const running = await collections.backgroundTasks.countDocuments({
-			userId: await ownerFilterValue(userId),
-			state: "running",
-		});
-		const key = userId.toString();
-		const kept = reserved.get(key) ?? 0;
-		if (running + kept + count > maxRunningTasksPerUser()) return null;
-		reserved.set(key, kept + count);
-		return Array.from({ length: count }, () => {
-			let over = false;
-			return () => {
-				if (over) return;
-				over = true;
-				const left = (reserved.get(key) ?? 1) - 1;
-				if (left > 0) reserved.set(key, left);
-				else reserved.delete(key);
-			};
-		});
-	});
-	lastLook = look.catch(() => undefined);
-	return look;
-}
 
 /** Move a stopped sub-agent into a task: its thread plus the note that it carries on. */
 export async function moveToBackground(

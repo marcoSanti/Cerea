@@ -129,6 +129,8 @@ export interface NestedAgentDeps {
 	 * time (`generation/subAgentTime.ts`).
 	 */
 	subAgentTime?: SubAgentTime;
+	/** Whether the reply would end now for a message that waits for it, once its helpers are out of the way. */
+	wouldMakeWay?: () => Promise<boolean>;
 }
 
 /** What a run reports as it goes, for a surface that shows it live. */
